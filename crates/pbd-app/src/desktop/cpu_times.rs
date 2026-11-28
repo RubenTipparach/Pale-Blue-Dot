@@ -74,6 +74,9 @@ pub mod system_times {
     /// the last report.
     pub static MESH_CHANGES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     pub static BIG_CHANGES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    /// How often each mesh was modified since the last report.
+    static CHANGED_IDS: LazyLock<Mutex<HashMap<AssetId<Mesh>, u32>>> =
+        LazyLock::new(|| Mutex::new(HashMap::new()));
 
     pub fn count_mesh_changes(
         mut events: MessageReader<AssetEvent<Mesh>>,
@@ -82,6 +85,9 @@ pub mod system_times {
         for e in events.read() {
             if let AssetEvent::Modified { id } = e {
                 MESH_CHANGES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                if let Ok(mut ids) = CHANGED_IDS.lock() {
+                    *ids.entry(*id).or_default() += 1;
+                }
                 if meshes.get(*id).is_some_and(|m| m.count_vertices() > 65_536) {
                     BIG_CHANGES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                 }
@@ -133,6 +139,40 @@ pub mod system_times {
             .map(|(k, v)| format!("{k}={:.0}", v.2 as f64 / 1000.0))
             .collect();
         info!("SYSTEM_WORST {}", worst.join(" "));
+        // Who owns the meshes that changed: each mesh's entity, named by the
+        // first of its components from this crate (or its parent's).
+        let ids = CHANGED_IDS
+            .lock()
+            .map(|mut m| std::mem::take(&mut *m))
+            .unwrap_or_default();
+        let mut owners: HashMap<String, u32> = HashMap::new();
+        let mut q = world.query::<(Entity, &Mesh3d, Option<&ChildOf>)>();
+        let found: Vec<(Entity, AssetId<Mesh>, Option<Entity>)> = q
+            .iter(world)
+            .map(|(e, m, p)| (e, m.0.id(), p.map(|p| p.parent())))
+            .collect();
+        let label = |world: &World, e: Entity| -> Option<String> {
+            world
+                .inspect_entity(e)
+                .ok()?
+                .map(|c| c.name().to_string())
+                .find(|n| n.starts_with("pbd_app::"))
+        };
+        for (e, id, parent) in found {
+            let Some(&count) = ids.get(&id) else { continue };
+            let name = label(world, e)
+                .or_else(|| parent.and_then(|p| label(world, p)))
+                .unwrap_or_else(|| String::from("?"));
+            *owners.entry(name).or_default() += count;
+        }
+        let mut owners: Vec<_> = owners.into_iter().collect();
+        owners.sort_by_key(|o| std::cmp::Reverse(o.1));
+        let owners: Vec<String> = owners
+            .iter()
+            .take(12)
+            .map(|(k, v)| format!("{k}={:.1}", *v as f64 / n))
+            .collect();
+        info!("MESH_CHANGERS {}", owners.join(" "));
         info!(
             "SYSTEM_TIMES frames={} entities={} meshes={} changed={changed:.1}/frame big={biggest:.1}/frame materials={} images={} {}",
             n,

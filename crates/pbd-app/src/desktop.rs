@@ -2603,10 +2603,19 @@ pub fn run(args: &[String]) {
     if launch.showcase.is_some() {
         overrides.auto_step = Some(true);
     }
-    let (player, mut keys, kept) = pbd_app::settings::for_launch(
-        launch.capture.is_some() || launch.frame_log.is_some(),
-        &overrides,
-    );
+    // A benchmark is a scripted run, not any run with a frame log: a game the
+    // owner plays while it is logged keeps the owner's settings
+    // (`play-slowdown`: every monitored playtest ran without them).
+    let benchmark = launch.frame_log.is_some()
+        && (launch.tour
+            || launch.route
+            || launch.walk_distance.is_some()
+            || launch.stroll.is_some()
+            || launch.stand.is_some()
+            || launch.coast_walk.is_some()
+            || launch.walk_river);
+    let (player, mut keys, kept) =
+        pbd_app::settings::for_launch(launch.capture.is_some() || benchmark, &overrides);
     info!(
         "PLAYER_SETTINGS frame_limit={} render_scale={}% auto_step={} rain_shadows={} pixel_grass={} file={}",
         player.frame_limit.label(),
@@ -2906,14 +2915,10 @@ pub fn run(args: &[String]) {
         );
     }
     // Sound (`audio-and-ambience`): the device, or the mock backend stepped
-    // with a fixed-step capture; default volumes in a capture, a benchmark
-    // or a take (`PBD_TAKE_SOUND=1`).
+    // with a fixed-step capture; always at the player's volumes.
     {
         let mut audio = launch.audio.clone();
         audio.capture = launch.capture.is_some() && !launch.real_time;
-        audio.default_volumes = launch.capture.is_some()
-            || launch.frame_log.is_some()
-            || std::env::var_os("PBD_TAKE_SOUND").is_some_and(|v| v == "1");
         app.add_plugins(pbd_app::audio::AudioPlugin(audio));
         sounds::register(&mut app);
     }

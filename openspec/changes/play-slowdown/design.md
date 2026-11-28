@@ -232,3 +232,25 @@ when there are none; no thread started outside it (a build-time lint, as
 the locale lint); an `OVERSUBSCRIBED` log line when busy threads exceed
 cores; perf runs with sound on, on the owner's world and route, and capped
 to 4 cores for a laptop.
+
+## Found: the owner's own settings were off in every monitored playtest
+
+The owner: "fix audio sliders ... I tweaked them but the audio levels arent
+changing", "I've asked this before and it isnt fixed". Two rules took any
+`--frame-log` launch for a benchmark, and every playtest launched for the
+owner to be watched carries `--frame-log`:
+- `settings::for_launch(isolated)` read no file: the frame limit off, the
+  rain shadow on, the default volumes, and nothing the owner changed kept;
+- the mixer took the default volumes over the sliders (`default_volumes`).
+
+Measured (the final mix as written by `--audio-wav`, standing 60 s on the
+World 19 clone, `PBD_AUDIO_KEEP_FOCUS=1` so a click elsewhere does not
+mute it): effects, ambience, music and menus at 100 and at 20 read
+-22.5 and -22.4 dB before, and -22.3 and -22.5 dB with only the mixer's
+bypass removed; the log says `file=none`.
+
+The fix: the mixer always plays the sliders (owner: "default_volume should
+be setting the sliders, not bypassing them"); and a launch is isolated only
+when it is a capture or a scripted benchmark (a tour or route, a measuring
+walk, stroll, stand, coast or river walk), never a played game that is only
+being logged.

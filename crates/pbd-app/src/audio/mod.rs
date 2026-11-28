@@ -54,8 +54,6 @@ pub struct AudioLaunch {
     /// A fixed-step `--capture`: the mock backend, one frame's samples per
     /// frame, fixed dice, so the WAV is the same every run.
     pub capture: bool,
-    /// `PBD_TAKE_SOUND=1`, a capture or a benchmark: default volumes.
-    pub default_volumes: bool,
 }
 
 pub struct AudioPlugin(pub AudioLaunch);
@@ -378,7 +376,6 @@ pub struct Mixer {
     log: bool,
     wav: Option<WavWriter>,
     volumes: Option<Volumes>,
-    default_volumes: bool,
     focused: bool,
     world_state: (bool, bool, bool, i32, i32),
     since_meter: f32,
@@ -428,7 +425,6 @@ impl Plugin for AudioPlugin {
             log: launch.log,
             wav: None,
             volumes: None,
-            default_volumes: launch.default_volumes,
             focused: true,
             world_state: (false, false, false, 0, 0),
             since_meter: 0.0,
@@ -607,13 +603,16 @@ fn mix_frame(
     let dt = time.delta_secs();
     let mix = &data.mix;
 
-    // The player's volumes, applied when they change.
-    let volumes = if mixer.default_volumes {
-        Volumes::default()
-    } else {
-        settings.map_or_else(Volumes::default, |s| s.volumes)
-    };
-    let focused = windows.iter().next().is_none_or(|w| w.focused) || engine.is_mock();
+    // The player's volumes, applied when they change. The defaults are only
+    // where the sliders start; nothing overrides them (owner, 2026-11-28:
+    // "default_volume should be setting the sliders, not bypassing them").
+    // A capture that wants fixed levels names its own file (`PBD_SETTINGS`).
+    let volumes = settings.map_or_else(Volumes::default, |s| s.volumes);
+    // MEASUREMENT: `PBD_AUDIO_KEEP_FOCUS=1` mixes as if focused, so a recorded
+    // test does not go silent when someone clicks another window.
+    let focused = windows.iter().next().is_none_or(|w| w.focused)
+        || engine.is_mock()
+        || std::env::var_os("PBD_AUDIO_KEEP_FOCUS").is_some();
     let air_db = decibels(env.air.clamp(0.0, 1.0));
     let shelter_db = if env.sheltered { mix.shelter_db } else { 0.0 };
     // The world's state, rounded so a tiny change does not re-send.
