@@ -187,7 +187,11 @@ pub mod system_times {
                                 .collect()
                         })
                         .unwrap_or_default();
-                    format!("?[{}]", names.join("+"))
+                    let named = |x: Entity| world.get::<Name>(x).map(|n| n.as_str().to_string());
+                    let name = named(e)
+                        .or_else(|| parent.and_then(named))
+                        .unwrap_or_default();
+                    format!("?{name}[{}]", names.join("+"))
                 });
             *owners.entry(name).or_default() += count;
         }
