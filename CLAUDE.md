@@ -162,7 +162,26 @@ terrain meshes and houses". Every model in the world is a model file:
 - a variation (a coat, a size, a growth stage) is a tint, a scale or a
   separate baked file, not a mesh built for it;
 - the exceptions are the terrain's meshes and houses (the building
-  planner's pieces), which stay generated in code.
+  planner's pieces), which stay generated in code, and water (owner, the
+  same day: "Water would be an exception to add too"): the sea, rivers,
+  lakes, falls and poured water.
+
+Also generated in code, shaped by the world or the player at run time
+(recommendation taken, ask only with screenshots; not the owner's words):
+- the sky, clouds, atmosphere, rain and snow (rendering, not models);
+- roads and paths, the world's and the player's paving, which follow the
+  ground;
+- whatever spans two points: the fishing line and the rod's bend, ropes,
+  power lines, rails and cart track;
+- whatever the player builds from cells: placed and dug cells (terrain),
+  bridges and civil works, player-built ships and craft, cell-built wrecks;
+- build previews: the planner's ghosts, survey stakes' marked lines, the
+  crack overlay on a cell being broken.
+
+Baked pieces placed by code: trees, grass tufts, crops and plants are
+baked per species and stage, and code only scatters them; particles
+(sparks, splashes, smoke, flames) are a baked sprite or mesh that code
+moves.
 
 The textures, lighting and look rules above apply to the baked files as
 they did to the built ones.
