@@ -254,3 +254,33 @@ be setting the sliders, not bypassing them"); and a launch is isolated only
 when it is a capture or a scripted benchmark (a tour or route, a measuring
 walk, stroll, stand, coast or river walk), never a played game that is only
 being logged.
+
+## Found: who rewrites meshes every frame (4.2)
+
+`MESH_CHANGERS` (`system-times`): each modified mesh asset named by its
+entity's own component (past the lighting markers, up to the grandparent),
+on the owner's path, per frame:
+
+| Owner | Meshes modified a frame |
+| --- | ---: |
+| Herd and wild animals (`husbandry::draw`: `rig::build` then `builder.write(mesh)`) | 5-16 |
+| Fish schools (`fish::draw::SchoolMesh`) | 2-9 |
+| The hand's shading (`held::HandShading`) | 1.1-2.8 |
+| The near shower (`weather::Shower`) | 0.3-1.0 |
+
+Each rewrite is a free and a new allocation in Bevy's mesh allocator
+(`allocate_and_free_meshes`, ~10 ms of the main thread a frame) and an
+upload.
+
+### The cut: animals posed by bones, not rebuilt
+
+An animal is rigid boxes (`forms::bx`: a centre, three axes, a colour). Its
+mesh is built once: a unit box per `bx` call, its vertices weighted wholly to
+that box's joint, coloured as now. Each frame the same `forms` code runs and
+records each box's centre and axes as its joint's transform; the mesh is not
+touched. A new mesh only when the box count changes (a growth stage, a
+saddle). Same boxes, same places, same colours, same flat normals (each
+face's normal is along one of the box's own axes, which a joint's scale
+keeps parallel). Then the fish schools the same way. Measured on the owner's
+path before and after: meshes modified a frame, `allocate_and_free_meshes`,
+main thread, fps.

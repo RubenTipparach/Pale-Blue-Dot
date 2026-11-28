@@ -40,7 +40,7 @@
 
 - [ ] 4.1 A tick that moves water copies the whole fine set and re-uploads
   the whole tier (`cascade-perf`, "Next"): write only what changed.
-- [ ] 4.2 ~7 ms a frame in Bevy's `allocate_and_free_meshes`, standing:
+- [ ] 4.2 ~7-10 ms a frame in Bevy's `allocate_and_free_meshes` (design, "who rewrites meshes"): the herd posed by joints, then the fish schools; measured on the owner's path. Was:, standing:
   ~17 meshes modified every frame (fish schools, critters, the herd).
 - [ ] 4.3 The path bot plans its steps (owner, 2026-11-28: "avoid holes,
   perfect climbing, gather resources if it needs help climbing"): look

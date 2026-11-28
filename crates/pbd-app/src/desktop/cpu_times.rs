@@ -156,13 +156,39 @@ pub mod system_times {
                 .inspect_entity(e)
                 .ok()?
                 .map(|c| c.name().to_string())
-                .find(|n| n.starts_with("pbd_app::"))
+                // The lighting markers are on everything in the world;
+                // name the entity by what it is instead.
+                .find(|n| n.starts_with("pbd_app::") && !n.starts_with("pbd_app::field_light::"))
         };
         for (e, id, parent) in found {
             let Some(&count) = ids.get(&id) else { continue };
             let name = label(world, e)
                 .or_else(|| parent.and_then(|p| label(world, p)))
-                .unwrap_or_else(|| String::from("?"));
+                .or_else(|| {
+                    // And the grandparent: a part under a body under a root.
+                    let p = parent?;
+                    let g = world.get::<ChildOf>(p)?.parent();
+                    label(world, g)
+                })
+                .unwrap_or_else(|| {
+                    // None of ours: its components, short, past the usual.
+                    let names: Vec<String> = world
+                        .inspect_entity(e)
+                        .map(|cs| {
+                            cs.map(|c| c.name().to_string())
+                                .filter(|n| {
+                                    !n.contains("Transform")
+                                        && !n.contains("Visibility")
+                                        && !n.contains("field_light")
+                                        && !n.contains("Aabb")
+                                        && !n.contains("ChildOf")
+                                })
+                                .map(|n| n.rsplit("::").next().unwrap_or("").to_string())
+                                .collect()
+                        })
+                        .unwrap_or_default();
+                    format!("?[{}]", names.join("+"))
+                });
             *owners.entry(name).or_default() += count;
         }
         let mut owners: Vec<_> = owners.into_iter().collect();
