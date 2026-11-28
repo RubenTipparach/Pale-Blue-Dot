@@ -24,8 +24,10 @@
   A/B, taken out.
 - [x] 3.3 The A/B: the digging walk, release, interleaved: no slowdown in
   either build (89-91 fps before, 80-87 after, noise).
-- [ ] 3.4 The owner's next session with the instrument at release, to
-  name the system that grows on a run that slows.
+- [x] 3.4 The owner's session at release (11:07): a plain walk saturates the CPU; the fine set rebuilds back to back (7 to 25 s).
+
+- [ ] 3.5 Name the background jobs that fill the cores (pool task kind and time).
+- [ ] 3.6 The bot walks the owner's `PATH` at their pace on a clone of the forked save.
 
 ## 4. Not done here
 

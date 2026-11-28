@@ -136,3 +136,29 @@ other programs. Next: the instrument at release (`--release --features
 system-times`; spans cost less there, measured against plain release) in
 the owner's next session, so the system that grows is named on the run that
 shows it.
+
+## Reproduced by the owner: a plain walk (2026-11-28, 11:07)
+
+World 19, release with `system-times`, sound on, the owner's settings,
+`tools/perf/cpu_sampler.py` beside it. The owner "just walked a route":
+from 27.542 18.745 west to 28.211 10.993 (`--at` degrees), about 1 km in
+90 s (~11 m/s), no digging (two water ticks in the whole run).
+
+| Window | fps | main p50 | render p50 | game CPU | machine CPU |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 30-60 s | 41 | 20 ms | 15 ms | 3-4 cores | 65-85 % |
+| 120-150 s | 37 | 20 ms | 17 ms | ~5.8 cores | 99 % |
+| 150-180 s | 20 | 20 ms | 19 ms | ~5.8 cores | 99-100 % |
+
+- The fine set rebuilt back to back, each longer: 7.1, 9.3, 10.7, 11.0,
+  11.2, 19.8, 18.0, 24.8 s, some re-anchored with the player 10-20 m off.
+- The extra cores are short-lived background threads; the fine set's build
+  is held to a quarter of the cores, so other work fills the rest. Which is
+  not yet named.
+- `allocate_and_free_meshes`, a flat 10 ms a frame (16-32 meshes changed).
+- Not water, not digging. A walk at the owner's pace on the owner's world
+  saturates the CPU; the bot's walks did not (slower, and fresh worlds).
+
+Next: name the background jobs (a log of each pool task's kind and time),
+and the bot walks the owner's `PATH` lines at their pace on a clone of
+`output/save-forks/world-19-preplay-20261128`.
