@@ -14,7 +14,6 @@ mod equipment;
 mod eye_path;
 mod farm;
 mod fire_play;
-mod fish_map;
 mod forge;
 mod frame_graph;
 mod fruit;
@@ -2380,14 +2379,8 @@ pub fn run(args: &[String]) {
                 pack::paint,
             )
                 .chain(),
-            (
-                guide::press,
-                guide::show_on_map,
-                guide::paint,
-                guide::thumbs,
-                guide::scroll,
-            )
-                .chain(),
+            guide::press,
+            guide::paint,
             hud::near_field,
             compass_bar::update,
             (
@@ -3256,7 +3249,6 @@ fn arrive(world: &mut World) {
     if switched && world.contains_resource::<map_screen::MapRaster>() {
         // The map's picture of the other planet goes with it.
         world.insert_resource(map_screen::MapRaster::default());
-        world.insert_resource(fish_map::FishMaps::default());
     }
     // The water of the world being left is not this world's water.
     if let Some(mut fishery) = world.get_resource_mut::<pbd_app::fish::Fishery>() {

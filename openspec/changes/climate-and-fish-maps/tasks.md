@@ -4,18 +4,6 @@ Step 2c of the owner's plan. The layers are shown first in the `world-map`
 mockup. The Rust starts after the map screen and its layer registry exist
 (`world-map` groups 3 and 5).
 
-## 0. The fish part, asked for by the owner (2026-11-28)
-
-Built ahead of the gate (design F1 to F4). These retarget 2.1, 2.2, 4.1
-(the "now" half) and 4.3.
-
-- [ ] 0.1 `fauna::Species::can_spawn` and `fauna::sea_class`, the spawner calling them. Verify: the fauna tests pass unchanged, and a core test that `can_spawn` is exactly `lives_in && fits && env_allows`.
-- [ ] 0.2 The water raster and the per-species "now" mask on the pool, cached. Verify: an app test that seeded pixels of the mask agree with `can_spawn` on the raster's inputs, and that frozen water is never marked.
-- [ ] 0.3 The guide as a wiki: the list and the entry scroll, the groove and grip. Verify: an app test that the wheel over the list scrolls it and the groove shows while it overflows.
-- [ ] 0.4 The range thumbnail and "Show on map". Verify: an app test that the button opens the map on the fish layer for that species.
-- [ ] 0.5 The overlay cleared by another layer or by leaving the map. Verify: an app test of each.
-- [ ] 0.6 Screenshots of the guide and the map's fish layer. For the desktop session's playtest.
-
 ## 1. On the mockup
 
 - [ ] 1.1 The mockup's fish layer from the `fish_ranges` fields and the `fauna.ron` rules: a species picker, "now" at a chosen day, and the all-year and part-year ranges. Verify: a headless screenshot per species, and the ranges match `docs/wiki/fish-ranges/` for the same run.

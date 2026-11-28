@@ -641,8 +641,6 @@ guide:
   new: new to Pale Blue Dot
   not_caught: not caught in this world yet
   nothing_lives: Nothing lives in the water here.
-  show_on_map: Show on map
-  spawns_now: Where it spawns now
   tip: "TIP  {tip}"
   title: FIELD GUIDE
 husbandry:
@@ -1131,8 +1129,6 @@ loading:
 map:
   clouds_and_rain: Clouds and rain
   east: E
-  fish_key: Can spawn now
-  fish_note: "{species}: where a school can spawn now, over the grayed base."
   help: M close  Esc close  wheel zoom  drag pan  right-click mark  Home find me
   herds: Herds
   lat_lon: "{lat}{ns} {lon}{ew}"

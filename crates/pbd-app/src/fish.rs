@@ -1295,7 +1295,9 @@ fn try_spawn(
         .iter()
         .enumerate()
         .filter(|(i, sp)| {
-            sp.can_spawn(class, temperature, depth, here, &settings.water)
+            sp.lives_in(class, temperature, &settings.water)
+                && sp.fits(depth)
+                && sp.env_allows(here)
                 && colony_allows(sp, direction, colonies)
                 && if sp.can_bite() { fish_room } else { life_room }
                 && (at_float.is_some()
