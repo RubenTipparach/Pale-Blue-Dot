@@ -284,3 +284,19 @@ face's normal is along one of the box's own axes, which a joint's scale
 keeps parallel). Then the fish schools the same way. Measured on the owner's
 path before and after: meshes modified a frame, `allocate_and_free_meshes`,
 main thread, fps.
+
+### Measured: the herd posed by joints (2026-11-28)
+
+The owner's path, release with `system-times`, interleaved, sound on
+(`after-fix` = before this cut, `herd-after` = 9645231b):
+
+| Run | meshes modified a frame | fps | p50 / p99 | main p50 | `allocate_and_free_meshes` |
+| --- | ---: | ---: | --- | ---: | ---: |
+| herd-after 1 | 16.7 | 60.3 | 15.7 / 25.0 ms | 13.8 ms | 5.95 ms |
+| before 2 | 29.7 | 59.6 | 15.8 / 25.3 ms | 14.0 ms | 5.72 ms |
+| herd-after 3 | 17.0 | 62.3 | 15.4 / 24.4 ms | 13.5 ms | 5.80 ms |
+| before 4 | 29.9 | 57.4 | 16.3 / 27.3 ms | 14.4 ms | 6.47 ms |
+
+About 13 fewer mesh rewrites a frame, ~0.5 ms of main thread and ~2 fps.
+The allocator's ~6 ms did not move: it is not the rewrites. Next: count the
+meshes added and removed a frame and what adds them.
