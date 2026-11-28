@@ -90,13 +90,20 @@ pub fn water_class(
     if is_river(terrain, direction) {
         return Some(WaterClass::River);
     }
-    Some(if depth_m <= limits.shallows_max_m {
+    Some(sea_class(depth_m, limits))
+}
+
+/// The sea's class by its depth alone: the bands [`water_class`] puts open
+/// water in, which the map's fish layer reads too (`climate-and-fish-maps`
+/// design F1).
+pub fn sea_class(depth_m: f32, limits: &WaterLimits) -> WaterClass {
+    if depth_m <= limits.shallows_max_m {
         WaterClass::Shallows
     } else if depth_m <= limits.shelf_max_m {
         WaterClass::Shelf
     } else {
         WaterClass::Deep
-    })
+    }
 }
 
 /// Whether the ground at a direction is below the sea only because the river
@@ -465,6 +472,21 @@ impl Species {
             && self.water.contains(&class)
             && temperature_c >= self.temp_c.0
             && temperature_c <= self.temp_c.1
+    }
+
+    /// Whether a school of it can spawn at a place: its water class and
+    /// temperature ([`Self::lives_in`]), the column's depth ([`Self::fits`])
+    /// and the sea's place ([`Self::env_allows`]). The spawner and the map's
+    /// fish layer both decide by this (`climate-and-fish-maps` design F1).
+    pub fn can_spawn(
+        &self,
+        class: WaterClass,
+        temperature_c: f32,
+        depth_m: f32,
+        here: Option<Environment>,
+        limits: &WaterLimits,
+    ) -> bool {
+        self.lives_in(class, temperature_c, limits) && self.fits(depth_m) && self.env_allows(here)
     }
 
     /// Whether the water column here is one a school of it fits in: deep

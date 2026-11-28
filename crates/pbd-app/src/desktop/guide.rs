@@ -10,15 +10,24 @@
 //! Nothing on an entry is written twice: the text is the species record's
 //! guide, the numbers are `fish::guide_facts` off the same record the schools
 //! and the hook read, and the catches are the save's.
+//!
+//! It reads as a wiki (`climate-and-fish-maps` design F3): the list and the
+//! entry each scroll under the wheel, with a stone groove and an oak grip
+//! while they overflow, and each entry has its species' "now" map
+//! (`fish_map`) and a "Show on map" plaque that puts it on the map.
 
+use super::fish_map::FishMaps;
+use super::map_screen::{MapChoice, MapOverlay, MapRaster, MapView};
 use super::menu::{self, MenuAction, Panel, Screen};
 use super::slots::ItemIcons;
+use bevy::input::mouse::{MouseScrollUnit, MouseWheel};
 use bevy::prelude::*;
+use bevy::ui::RelativeCursorPosition;
 use pbd_app::config::FaunaConfig;
 use pbd_app::fish::{Body, guide_facts};
 use pbd_app::hotbar::Hotbar;
 use pbd_app::saves::WorldSave;
-use pbd_app::ui_kit::{self, KitText, Set, UiKit, plaque};
+use pbd_app::ui_kit::{self, KitPiece, KitText, Set, UiKit, plaque, plaque_label};
 use pbd_core::fauna::Origin;
 use pbd_core::inventory::Item;
 use pbd_core::locale::{tr, tr_with};
@@ -36,6 +45,77 @@ pub struct GuideEntry;
 /// A list row's catch count, by roster index.
 #[derive(Component)]
 pub struct GuideCount(pub u16);
+
+/// The guide's two scrolling panes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Pane {
+    List,
+    Entry,
+}
+
+/// A pane's scroll area.
+#[derive(Component)]
+pub struct GuideScroll(pub Pane);
+
+/// A pane's groove, shown while it overflows.
+#[derive(Component)]
+pub struct GuideTrack(pub Pane);
+
+/// The oak grip in a pane's groove.
+#[derive(Component)]
+pub struct GuideKnob(pub Pane);
+
+/// The entry's range thumbnail: the base under it, and the mask over it.
+#[derive(Component)]
+pub struct GuideThumbBase;
+#[derive(Component)]
+pub struct GuideThumbMask;
+
+/// The entry's "Show on map" plaque, for its species.
+#[derive(Component)]
+pub struct GuideShowOnMap(pub u16);
+
+/// How tall the panes stand before they scroll, native px.
+const PANE_HEIGHT: f32 = 250.0;
+/// The grip's height, native px (`oak/slider-knob`, 9 x 13).
+const KNOB_HEIGHT: f32 = 13.0;
+/// The range thumbnail, native px: twice as wide as tall, as the map is.
+const THUMB_W: f32 = 240.0;
+const THUMB_H: f32 = 120.0;
+/// The base under the mask, dimmed as the map greys it under an overlay.
+const THUMB_DIM: Color = Color::srgb(0.55, 0.55, 0.58);
+
+/// A pane's groove and grip beside it, hidden until it overflows.
+fn groove(parent: &mut ChildSpawnerCommands, kit: &UiKit, pane: Pane) {
+    parent
+        .spawn((
+            kit.nine(Set::Stone, "slider-track"),
+            KitPiece("slider-track".into()),
+            Node {
+                width: px(8),
+                flex_shrink: 0.0,
+                display: Display::None,
+                ..default()
+            },
+            Button,
+            RelativeCursorPosition::default(),
+            GuideTrack(pane),
+        ))
+        .with_children(|groove| {
+            groove.spawn((
+                kit.whole(Set::Oak, "slider-knob"),
+                Node {
+                    position_type: PositionType::Absolute,
+                    left: px(-1),
+                    top: px(0),
+                    width: px(9),
+                    height: px(KNOB_HEIGHT),
+                    ..default()
+                },
+                GuideKnob(pane),
+            ));
+        });
+}
 
 const DIM: Color = ui_kit::TEXT_DIM;
 const AMBER: Color = ui_kit::TITLE;
@@ -78,13 +158,20 @@ pub fn spawn(
                         })
                         .with_children(|columns| {
                             columns
-                                .spawn(Node {
-                                    flex_direction: FlexDirection::Column,
-                                    row_gap: px(1),
-                                    width: px(120),
-                                    flex_shrink: 0.0,
-                                    ..default()
-                                })
+                                .spawn((
+                                    Node {
+                                        flex_direction: FlexDirection::Column,
+                                        row_gap: px(1),
+                                        width: px(120),
+                                        max_height: px(PANE_HEIGHT),
+                                        overflow: Overflow::scroll_y(),
+                                        flex_shrink: 0.0,
+                                        ..default()
+                                    },
+                                    ScrollPosition::default(),
+                                    RelativeCursorPosition::default(),
+                                    GuideScroll(Pane::List),
+                                ))
                                 .with_children(|list| {
                                     if roster.is_empty() {
                                         list.spawn(text(tr("guide.nothing_lives"), 10.0, DIM));
@@ -93,15 +180,22 @@ pub fn spawn(
                                         row(list, &kit, index as u16, &species.name(), &icons);
                                     }
                                 });
+                            groove(columns, &kit, Pane::List);
                             columns.spawn((
                                 Node {
                                     flex_direction: FlexDirection::Column,
                                     row_gap: px(4),
                                     flex_grow: 1.0,
+                                    max_height: px(PANE_HEIGHT),
+                                    overflow: Overflow::scroll_y(),
                                     ..default()
                                 },
+                                ScrollPosition::default(),
+                                RelativeCursorPosition::default(),
+                                GuideScroll(Pane::Entry),
                                 GuideEntry,
                             ));
+                            groove(columns, &kit, Pane::Entry);
                         });
                 });
         });
@@ -187,8 +281,9 @@ pub fn paint(
     body: Res<Body>,
     icons: Res<ItemIcons>,
     save: Option<Res<WorldSave>>,
-    entry: Query<Entity, With<GuideEntry>>,
+    mut entry: Query<(Entity, &mut ScrollPosition), With<GuideEntry>>,
     mut counts: Query<(&GuideCount, &mut Text)>,
+    kit: Res<UiKit>,
 ) {
     if *screen != Screen::Guide {
         return;
@@ -208,9 +303,13 @@ pub fn paint(
     let Some(species) = roster.get(page.species as usize) else {
         return;
     };
-    let Ok(entry) = entry.single() else {
+    let Ok((entry, mut scrolled)) = entry.single_mut() else {
         return;
     };
+    // A new entry is read from its top.
+    if page.is_changed() || screen.is_changed() {
+        scrolled.0 = Vec2::ZERO;
+    }
     let record = catches.and_then(|c| c.get(&page.species)).copied();
     let facts = guide_facts(species, &fauna.0.fishing);
     commands.entity(entry).despawn_children();
@@ -290,7 +389,188 @@ pub fn paint(
                 ..default()
             },
         ));
+        // Where it spawns now (design F3): the base, dimmed, with the mask
+        // over it, compass north up as the map draws it.
+        entry.spawn(text(tr("guide.spawns_now"), 9.0, DIM));
+        entry
+            .spawn((
+                Node {
+                    width: px(THUMB_W),
+                    height: px(THUMB_H),
+                    flex_shrink: 0.0,
+                    border: UiRect::all(px(1)),
+                    ..default()
+                },
+                BorderColor::all(ui_kit::WELL),
+                BackgroundColor(Color::srgb(0.03, 0.07, 0.13)),
+            ))
+            .with_children(|thumb| {
+                let full = || Node {
+                    position_type: PositionType::Absolute,
+                    left: px(0),
+                    top: px(0),
+                    width: percent(100.0),
+                    height: percent(100.0),
+                    ..default()
+                };
+                thumb.spawn((
+                    ImageNode {
+                        color: THUMB_DIM,
+                        flip_y: true,
+                        ..default()
+                    },
+                    full(),
+                    GuideThumbBase,
+                ));
+                thumb.spawn((
+                    ImageNode {
+                        flip_y: true,
+                        ..default()
+                    },
+                    full(),
+                    GuideThumbMask,
+                ));
+            });
+        entry
+            .spawn(Node {
+                flex_shrink: 0.0,
+                ..default()
+            })
+            .with_children(|row| {
+                row.spawn((plaque(&kit, Set::Stone, 30.0), GuideShowOnMap(page.species)))
+                    .with_children(|b| {
+                        b.spawn(plaque_label(Set::Stone, tr("guide.show_on_map")));
+                    });
+            });
     });
+}
+
+/// Put the built pictures in the open entry's thumbnail: the base once the
+/// map has it, and the species' mask once `fish_map` has built it.
+pub fn thumbs(
+    screen: Res<Screen>,
+    page: Res<GuidePage>,
+    raster: Option<Res<MapRaster>>,
+    fish: Option<Res<FishMaps>>,
+    mut bases: Query<&mut ImageNode, (With<GuideThumbBase>, Without<GuideThumbMask>)>,
+    mut masks: Query<&mut ImageNode, (With<GuideThumbMask>, Without<GuideThumbBase>)>,
+) {
+    if *screen != Screen::Guide {
+        return;
+    }
+    let base = raster.and_then(|r| r.base.clone()).unwrap_or_default();
+    let mask = fish.and_then(|f| f.mask(page.species)).unwrap_or_default();
+    for mut node in &mut bases {
+        if node.image != base {
+            node.image = base.clone();
+        }
+    }
+    for mut node in &mut masks {
+        if node.image != mask {
+            node.image = mask.clone();
+        }
+    }
+}
+
+/// "Show on map": the map, zoomed out to the whole planet, with this
+/// species' fish overlay (design F4).
+pub fn show_on_map(
+    buttons: Query<(&Interaction, &GuideShowOnMap), Changed<Interaction>>,
+    mut screen: ResMut<Screen>,
+    mut choice: ResMut<MapChoice>,
+    mut view: ResMut<MapView>,
+) {
+    for (interaction, button) in &buttons {
+        if *interaction == Interaction::Pressed && *screen == Screen::Guide {
+            choice.overlay = MapOverlay::Fish(button.0);
+            // The widest view: `MapView::clamped` takes it to the planet.
+            view.px_per_turn = 1.0;
+            *screen = Screen::Map;
+        }
+    }
+}
+
+/// How far a scroll area can scroll, logical px, by last frame's layout.
+fn scroll_room(node: &ComputedNode) -> f32 {
+    (node.content_size.y - node.size.y + node.scrollbar_size.y).max(0.0) * node.inverse_scale_factor
+}
+
+/// The wheel scrolls the pane under the pointer, and a press or drag on a
+/// pane's groove scrolls it to the cursor. Each groove shows only while its
+/// pane overflows, its grip as far down as the pane is scrolled.
+#[allow(clippy::type_complexity)]
+pub fn scroll(
+    screen: Res<Screen>,
+    mut wheel: MessageReader<MouseWheel>,
+    mut panes: Query<(
+        &GuideScroll,
+        &mut ScrollPosition,
+        &ComputedNode,
+        &RelativeCursorPosition,
+    )>,
+    mut tracks: Query<
+        (
+            &GuideTrack,
+            &Interaction,
+            &RelativeCursorPosition,
+            &ComputedNode,
+            &mut Node,
+        ),
+        Without<GuideKnob>,
+    >,
+    mut knobs: Query<(&GuideKnob, &mut Node), Without<GuideTrack>>,
+) {
+    if *screen != Screen::Guide {
+        wheel.clear();
+        return;
+    }
+    let dy: f32 = wheel
+        .read()
+        .map(|w| match w.unit {
+            MouseScrollUnit::Line => w.y * 24.0,
+            MouseScrollUnit::Pixel => w.y,
+        })
+        .sum();
+    for (pane, mut at, computed, cursor) in &mut panes {
+        let room = scroll_room(computed);
+        if dy != 0.0 && cursor.cursor_over {
+            at.0.y = (at.0.y - dy).clamp(0.0, room);
+        }
+        for (track, interaction, pointer, groove, mut node) in &mut tracks {
+            if track.0 != pane.0 {
+                continue;
+            }
+            let display = if room > 0.0 {
+                Display::Flex
+            } else {
+                Display::None
+            };
+            if node.display != display {
+                node.display = display;
+            }
+            let tall = groove.size.y * groove.inverse_scale_factor;
+            let run = (tall - KNOB_HEIGHT).max(1.0);
+            if room > 0.0
+                && *interaction == Interaction::Pressed
+                && let Some(c) = pointer.normalized
+            {
+                // Normalised is centred on the node: -0.5 at the top.
+                let y = c.y + 0.5;
+                at.0.y = ((y * tall - KNOB_HEIGHT / 2.0) / run).clamp(0.0, 1.0) * room;
+            }
+            let share = if room > 0.0 {
+                (at.0.y / room).clamp(0.0, 1.0)
+            } else {
+                0.0
+            };
+            let top = px(share * (tall - KNOB_HEIGHT).max(0.0));
+            for (knob, mut node) in &mut knobs {
+                if knob.0 == pane.0 && node.top != top {
+                    node.top = top;
+                }
+            }
+        }
+    }
 }
 
 #[cfg(test)]
@@ -327,5 +607,108 @@ mod tests {
         assert_eq!(app.world().resource::<GuidePage>().species, 3);
         tap_j(&mut app);
         assert_eq!(*app.world().resource::<Screen>(), Screen::Playing);
+    }
+
+    /// "Show on map" opens the map on that species' fish overlay
+    /// (`climate-and-fish-maps` 0.4).
+    #[test]
+    fn show_on_map_opens_the_map_on_the_species_fish_layer() {
+        let mut app = App::new();
+        app.insert_resource(Screen::Guide)
+            .init_resource::<MapChoice>()
+            .init_resource::<MapView>()
+            .add_systems(Update, show_on_map);
+        app.world_mut()
+            .spawn((Interaction::Pressed, GuideShowOnMap(5)));
+        app.update();
+        assert_eq!(*app.world().resource::<Screen>(), Screen::Map);
+        assert_eq!(
+            app.world().resource::<MapChoice>().overlay,
+            MapOverlay::Fish(5)
+        );
+    }
+
+    /// A pane taller than its window scrolls under the wheel only while the
+    /// pointer is over it, no further than its content, and its groove shows
+    /// with the grip moved down (`climate-and-fish-maps` 0.3).
+    #[test]
+    fn the_wheel_scrolls_the_pane_under_the_pointer() {
+        use bevy::input::mouse::MouseWheel;
+        let mut app = App::new();
+        app.insert_resource(Screen::Guide)
+            .add_message::<MouseWheel>()
+            .add_systems(Update, scroll);
+        let computed = ComputedNode {
+            size: Vec2::new(120.0, 250.0),
+            content_size: Vec2::new(120.0, 650.0),
+            inverse_scale_factor: 1.0,
+            ..default()
+        };
+        let over = |on: bool| RelativeCursorPosition {
+            cursor_over: on,
+            ..default()
+        };
+        let list = app
+            .world_mut()
+            .spawn((
+                GuideScroll(Pane::List),
+                ScrollPosition::default(),
+                computed,
+                over(true),
+            ))
+            .id();
+        let entry = app
+            .world_mut()
+            .spawn((
+                GuideScroll(Pane::Entry),
+                ScrollPosition::default(),
+                computed,
+                over(false),
+            ))
+            .id();
+        let track = app
+            .world_mut()
+            .spawn((
+                GuideTrack(Pane::List),
+                Interaction::None,
+                RelativeCursorPosition::default(),
+                ComputedNode {
+                    size: Vec2::new(8.0, 250.0),
+                    inverse_scale_factor: 1.0,
+                    ..default()
+                },
+                Node {
+                    display: Display::None,
+                    ..default()
+                },
+            ))
+            .id();
+        let knob = app
+            .world_mut()
+            .spawn((GuideKnob(Pane::List), Node::default()))
+            .id();
+        let turn = |app: &mut App, y: f32| {
+            app.world_mut().write_message(MouseWheel {
+                unit: MouseScrollUnit::Line,
+                x: 0.0,
+                y,
+                window: Entity::PLACEHOLDER,
+            });
+            app.update();
+        };
+        turn(&mut app, -3.0);
+        let at = |app: &App, e| app.world().get::<ScrollPosition>(e).unwrap().0.y;
+        assert_eq!(at(&app, list), 72.0, "three lines down");
+        assert_eq!(at(&app, entry), 0.0, "the pane not under the pointer");
+        assert_eq!(
+            app.world().get::<Node>(track).unwrap().display,
+            Display::Flex,
+            "the groove shows while the list overflows"
+        );
+        assert_ne!(app.world().get::<Node>(knob).unwrap().top, px(0));
+        turn(&mut app, -100.0);
+        assert_eq!(at(&app, list), 400.0, "no further than the content");
+        turn(&mut app, 100.0);
+        assert_eq!(at(&app, list), 0.0);
     }
 }
