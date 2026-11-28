@@ -300,3 +300,7 @@ The owner's path, release with `system-times`, interleaved, sound on
 About 13 fewer mesh rewrites a frame, ~0.5 ms of main thread and ~2 fps.
 The allocator's ~6 ms did not move: it is not the rewrites. Next: count the
 meshes added and removed a frame and what adds them.
+
+Meshes added and removed a frame on the same path: 0.2-0.4 and 0.2-0.5.
+Neither rewrites nor churn explain `allocate_and_free_meshes`' ~6 ms; next
+is a look inside it (Tracy, or Bevy's own spans within the system).

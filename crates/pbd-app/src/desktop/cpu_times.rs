@@ -74,6 +74,9 @@ pub mod system_times {
     /// the last report.
     pub static MESH_CHANGES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     pub static BIG_CHANGES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    /// Mesh assets added and removed since the last report.
+    pub static MESH_ADDED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    pub static MESH_REMOVED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     /// How often each mesh was modified since the last report.
     static CHANGED_IDS: LazyLock<Mutex<HashMap<AssetId<Mesh>, u32>>> =
         LazyLock::new(|| Mutex::new(HashMap::new()));
@@ -83,6 +86,18 @@ pub mod system_times {
         meshes: Res<Assets<Mesh>>,
     ) {
         for e in events.read() {
+            match e {
+                AssetEvent::Added { id } => {
+                    MESH_ADDED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                    if let Ok(mut ids) = CHANGED_IDS.lock() {
+                        *ids.entry(*id).or_default() += 1;
+                    }
+                }
+                AssetEvent::Removed { .. } | AssetEvent::Unused { .. } => {
+                    MESH_REMOVED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                }
+                _ => {}
+            }
             if let AssetEvent::Modified { id } = e {
                 MESH_CHANGES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                 if let Ok(mut ids) = CHANGED_IDS.lock() {
@@ -202,7 +217,12 @@ pub mod system_times {
             .take(12)
             .map(|(k, v)| format!("{k}={:.1}", *v as f64 / n))
             .collect();
-        info!("MESH_CHANGERS {}", owners.join(" "));
+        info!(
+            "MESH_CHANGERS added={:.1}/frame removed={:.1}/frame (added counted with modified below) {}",
+            MESH_ADDED.swap(0, std::sync::atomic::Ordering::Relaxed) as f64 / n,
+            MESH_REMOVED.swap(0, std::sync::atomic::Ordering::Relaxed) as f64 / n,
+            owners.join(" ")
+        );
         info!(
             "SYSTEM_TIMES frames={} entities={} meshes={} changed={changed:.1}/frame big={biggest:.1}/frame materials={} images={} {}",
             n,
