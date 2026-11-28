@@ -4152,6 +4152,10 @@ struct WalkProgress {
     anchor: Option<(Vec3, Instant)>,
     turns: u32,
     done: bool,
+    /// `PBD_WALK_PATH`'s points, unit directions, and the one walked toward.
+    path: Option<Vec<Vec3>>,
+    next_point: usize,
+    point_since: Option<(usize, Instant)>,
 }
 
 /// The `--walk-distance` instrument: sprint forward, measure the path actually
@@ -4205,6 +4209,55 @@ fn walk_script(
         }
     }
     progress.last = Some(here);
+    // MEASUREMENT (`play-slowdown`): `PBD_WALK_PATH=<file>` of `lat lon`
+    // lines (`--at` degrees, a player's `PATH` log) steers through them in
+    // order, the next once within 8 m; the walk ends after the last.
+    if let Some(path) = std::env::var_os("PBD_WALK_PATH") {
+        let points = progress
+            .path
+            .get_or_insert_with(|| {
+                std::fs::read_to_string(&path)
+                    .unwrap_or_default()
+                    .lines()
+                    .filter_map(|l| {
+                        let mut it = l.split_whitespace().map(|v| v.parse::<f32>().ok());
+                        let (lat, lon) = (it.next()??, it.next()??);
+                        Some(pbd_core::geo::direction(pbd_core::geo::LatLon {
+                            lat: lat.to_radians(),
+                            lon: lon.to_radians(),
+                        }))
+                    })
+                    .collect()
+            })
+            .clone();
+        let up = here.normalize_or(Vec3::Y);
+        // A point not reached in 20 s is given up, whatever held the walker.
+        let first = (progress.next_point, now);
+        let (point, since) = *progress.point_since.get_or_insert(first);
+        if point == progress.next_point && now.duration_since(since).as_secs_f32() > 20.0 {
+            info!("WALK_PATH gave up point {point}");
+            progress.next_point += 1;
+        }
+        while let Some(&next) = points.get(progress.next_point)
+            && ground_m(up, next) < 8.0
+        {
+            progress.next_point += 1;
+        }
+        if progress
+            .point_since
+            .is_some_and(|(p, _)| p != progress.next_point)
+        {
+            progress.point_since = Some((progress.next_point, now));
+        }
+        let Some(&next) = points.get(progress.next_point) else {
+            progress.done = true;
+            info!("WALK_DONE path end, {:.0} m", progress.walked_m);
+            exit.write(AppExit::Success);
+            return;
+        };
+        let toward = (next - up * next.dot(up)).normalize_or(state.view().0);
+        state.face(up, toward);
+    }
     keys.press(KeyCode::KeyW);
     // MEASUREMENT: a slow walk (`PBD_WALK_AXIS_SCALE`) walks, not sprints.
     if std::env::var_os("PBD_WALK_AXIS_SCALE").is_none() {
@@ -4239,6 +4292,10 @@ fn walk_script(
             let turned = Quat::from_axis_angle(up, std::f32::consts::FRAC_PI_4) * ahead;
             state.face(up, turned);
             progress.turns += 1;
+            // On a path, a stall gives up the point it could not reach.
+            if progress.path.is_some() {
+                progress.next_point += 1;
+            }
             progress.anchor = Some((here, now));
             info!("WALK_TURN stalled 7 s at {:.0} m walked", progress.walked_m);
         }

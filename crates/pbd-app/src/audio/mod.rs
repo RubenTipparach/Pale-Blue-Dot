@@ -730,7 +730,9 @@ fn mix_frame(
             voice.rate = request.rate;
             continue;
         }
-        let takes: &[kira::sound::static_sound::StaticSoundData] = if cue.stream {
+        // Streamed only when the bank has no decoded take (`play-slowdown`).
+        let stream = cue.stream && !bank.sounds.get(request.cue).is_some_and(|t| !t.is_empty());
+        let takes: &[kira::sound::static_sound::StaticSoundData] = if stream {
             &[]
         } else {
             match bank.sounds.get(request.cue).filter(|t| !t.is_empty()) {
@@ -743,7 +745,7 @@ fn mix_frame(
                 }
             }
         };
-        let take_count = if cue.stream {
+        let take_count = if stream {
             cue.takes.max(1) as usize
         } else {
             takes.len()
@@ -823,7 +825,7 @@ fn mix_frame(
         let loop_from = mixer.dice.unit() as f64;
         // A capture decodes what is otherwise streamed, so the mock mixer
         // never waits on a stream's thread and its WAV is the same each run.
-        let sound = if cue.stream && engine.is_mock() {
+        let sound = if stream && engine.is_mock() {
             let file = &cue.files(request.cue)[take];
             match kira::sound::static_sound::StaticSoundData::from_file(
                 engine::audio_dir().join("sfx").join(file),
@@ -850,7 +852,7 @@ fn mix_frame(
                     continue;
                 }
             }
-        } else if cue.stream {
+        } else if stream {
             let file = &cue.files(request.cue)[take];
             match StreamingSoundData::from_file(engine::audio_dir().join("sfx").join(file)) {
                 Ok(data) => {

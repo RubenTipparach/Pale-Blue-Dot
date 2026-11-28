@@ -162,3 +162,73 @@ from 27.542 18.745 west to 28.211 10.993 (`--at` degrees), about 1 km in
 Next: name the background jobs (a log of each pool task's kind and time),
 and the bot walks the owner's `PATH` lines at their pace on a clone of
 `output/save-forks/world-19-preplay-20261128`.
+
+## Found: the sound's stream threads, which no bot run had (2026-11-28)
+
+The bot replayed the owner's `PATH` on a clone of the forked World 19 with
+sound on (every earlier bot run was `--no-audio`). Standing still on that
+clone, each busy thread named and dated (`GetThreadDescription`, the
+thread's birth against the log):
+
+| Thread | CPU, sound on | CPU, `--no-audio` |
+| --- | ---: | ---: |
+| Bevy's compute pool, 4 threads | 34-39 % each | 36-43 % each |
+| 4 unnamed, born with the first placed loops | 30-31 % each | gone |
+| `cpal_wasapi_out` | 6 % | gone |
+| render (unnamed, born with the window) | 20 % | 21 % |
+
+The four are kira's streaming decoders: every streamed sound gets a thread
+that sleeps 1 ms and looks again, for as long as it plays
+(`kira decode_scheduler.rs:100`). The beds stopped streaming for this in
+`main-perf-2026-11`; 13 placed loops still stream, the waterfalls among
+them (`fall_light`, `fall_medium`, `fall_roar`, cap 4 each), fires, hulls,
+rotors, thunder. A walk up a river passes fall after fall: up to a dozen
+stream threads at once, on 8 cores, beside the fine set's build, Bevy's
+pools and the render thread. That is the owner's slowdown on a river and
+the bots' lack of one.
+
+Also found: the fine set's bands are laid one thread per band (4), whatever
+`background_threads()` allows (2), `planet_lod.rs` `generate_fine_live`.
+
+### The cut
+
+Every cue is decoded once into the bank at load (1.3 MB of OGG, ~20 MB
+decoded), and a placed voice plays its decoded take: no stream threads, no
+file opened on the main thread when a loop starts. Same files, same mix,
+same loops (loop region, start offset and fade as before): nothing heard
+changes. Then the band threads held to the build's thread count.
+Measured on the owner's path before and after.
+
+### Measured: the owner's path, before and after (2026-11-28)
+
+Release with `system-times`, sound on, a fresh clone of the forked World 19
+each run, the bot on the owner's `PATH` (`PBD_WALK_PATH`), interleaved;
+whole runs past 30 s. `before` is the branch without the two cuts, `after`
+with them, the bot the same in both.
+
+| Run | fps | p50 / p99 | over 50 ms | machine CPU | game CPU | unnamed threads |
+| --- | ---: | --- | ---: | ---: | ---: | ---: |
+| after 5 | 50.6 | 19.1 / 33.0 ms | 31 | 55 % | 2.4 cores | 0.5 |
+| after 7 | 50.4 | 18.9 / 36.0 ms | 19 | 58 % | 2.5 cores | 0.7 |
+| before 6 | ~44 | | | 85 % | 4.6 cores | |
+| before 8 | 42.7 | 21.4 / 55.1 ms | 54 | 94 % | 5.2 cores | 2.4 |
+
+(Before 3, the earlier sitting's one before run that walked the path well:
+28-36 fps, 41-94 frames over 50 ms each 30 s.) The cuts halve the game's
+CPU and leave the machine near half idle. What is left at ~50 fps is the
+main thread's own ~16-19 ms, 10 ms of it `allocate_and_free_meshes`
+(4.2), and the instrument's spans. The bot still gives points up (it
+walked 525-738 m of the owner's ~1 km; 4.3).
+
+## Next: one thread budget, scaled to the cores (owner, 2026-11-28)
+
+The owner: "the game should be scaling for cpu cores, knowing how many
+cores are availible shouldve been trivial". The core count is read in
+several places; nothing holds the game to it. Planned: one budget from the
+core count that keeps the frame's threads (main, render, Bevy's compute
+pool) and gives background work only the rest; every background job
+(fine set, fills, bakes, the map, decoding) takes threads from it and waits
+when there are none; no thread started outside it (a build-time lint, as
+the locale lint); an `OVERSUBSCRIBED` log line when busy threads exceed
+cores; perf runs with sound on, on the owner's world and route, and capped
+to 4 cores for a laptop.

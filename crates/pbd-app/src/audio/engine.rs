@@ -51,7 +51,9 @@ pub fn decode_bank(dir: &Path, book: &CueBook) -> Bank {
     let jobs: Vec<(String, usize, PathBuf)> = book
         .cues
         .iter()
-        .filter(|(_, cue)| !cue.stream)
+        // Every cue, the once-streamed loops too: kira gives a stream a
+        // thread that wakes each millisecond for as long as it plays, and a
+        // walk up a river ran a dozen (`play-slowdown`).
         .flat_map(|(name, cue)| {
             cue.files(name)
                 .into_iter()
