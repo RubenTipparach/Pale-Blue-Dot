@@ -171,8 +171,8 @@ Also generated in code, shaped by the world or the player at run time
 - the sky, clouds, atmosphere, rain and snow (rendering, not models);
 - roads and paths, the world's and the player's paving, which follow the
   ground;
-- whatever spans two points: the fishing line and the rod's bend, ropes,
-  power lines, rails and cart track;
+- whatever spans two points: the fishing line, ropes, power lines, rails
+  and cart track;
 - whatever the player builds from cells: placed and dug cells (terrain),
   bridges and civil works, player-built ships and craft, cell-built wrecks;
 - build previews: the planner's ghosts, survey stakes' marked lines, the
@@ -181,7 +181,9 @@ Also generated in code, shaped by the world or the player at run time
 Baked pieces placed by code: trees, grass tufts, crops and plants are
 baked per species and stage, and code only scatters them; particles
 (sparks, splashes, smoke, flames) are a baked sprite or mesh that code
-moves.
+moves. A baked model that flexes (the fishing rod's bend) bends on the GPU,
+in its vertex shader from one value or by a chain of joints, never by
+rewriting its vertices (owner: "Rods bend is a vertex shader? Isn't it").
 
 The textures, lighting and look rules above apply to the baked files as
 they did to the built ones.
