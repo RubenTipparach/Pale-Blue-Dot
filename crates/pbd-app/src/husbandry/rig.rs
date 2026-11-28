@@ -26,38 +26,6 @@ pub struct Builder {
     /// Whether any box was textured: only then are UVs written, so an
     /// animal's mesh keeps the layout its pipeline was built for.
     pub textured: bool,
-    /// When set, a hide box is recorded here instead of built: the
-    /// boxes' places for the joints of a skinned animal ([`place`]).
-    pub record: Option<Vec<Placed>>,
-}
-
-/// One hide box of an animal as placed this frame (`play-slowdown` 4.2):
-/// its centre and turn in the form's frame, and what its geometry is made
-/// from. Two frames with the same layout share one mesh.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Placed {
-    pub o: Vec3,
-    pub q: Quat,
-    pub dims: Vec3,
-    pub cell: u8,
-    pub row: u8,
-    pub tint: [f32; 3],
-}
-
-impl Placed {
-    /// Whether two boxes share a mesh: the same hide, tint and tile cuts
-    /// (a stretching neck is one box scaled by its joint).
-    fn same_shape(&self, other: &Placed) -> bool {
-        super::forms::pieces(self.cell, self.dims) == super::forms::pieces(other.cell, other.dims)
-            && self.cell == other.cell
-            && self.row == other.row
-            && self.tint == other.tint
-    }
-}
-
-/// Whether two animals' boxes build the same mesh.
-pub fn same_layout(a: &[Placed], b: &[Placed]) -> bool {
-    a.len() == b.len() && a.iter().zip(b).all(|(x, y)| x.same_shape(y))
 }
 
 impl Builder {
@@ -217,9 +185,39 @@ pub fn build(
     pose: &Pose,
     basis: [Vec3; 3],
 ) {
-    let mut body = Builder::default();
-    form(&mut body, species, genome, sex, pose);
+    use super::forms;
+    let s = genome.size_factor();
+    let coat = coat(species, genome);
     let m = Mat3::from_cols(basis[0], basis[1], basis[2]);
+    let stance = forms::Stance {
+        phase: pose.phase,
+        walk: (pose.swing / 0.45).clamp(0.0, 1.0),
+        head_down: pose.head_down,
+        glance: pose.glance,
+        bob: pose.bob,
+        tail: pose.tail,
+        shift: pose.shift,
+        down: pose.down,
+        saddled: false,
+    };
+    let mut body = Builder::default();
+    match (species.plan, forms::Beast::of_id(&species.id)) {
+        (Plan::Bird, _) => forms::bird(&mut body, &coat, sex, &stance, s * species.height_m / 0.42),
+        (_, kind) => {
+            let kind = kind.unwrap_or(if species.plan == Plan::Horse {
+                forms::Beast::Horse
+            } else {
+                forms::Beast::Plodder
+            });
+            forms::beast(
+                &mut body,
+                kind,
+                &coat,
+                &stance,
+                s * species.height_m / kind.withers_m(),
+            );
+        }
+    }
     // Model space faces -Z with +X right; the rig's basis is forward, up,
     // right.
     let to = |p: [f32; 3]| m * Vec3::new(-p[2], p[1], p[0]);
@@ -232,103 +230,4 @@ pub fn build(
     out.uvs.extend(body.uvs);
     out.textured |= body.textured;
     out.indices.extend(body.indices.iter().map(|i| i + base));
-}
-
-/// An animal's form at its pose into `body`, in model space.
-fn form(body: &mut Builder, species: &LandSpecies, genome: &Genome, sex: Sex, pose: &Pose) {
-    use super::forms;
-    let s = genome.size_factor();
-    let coat = coat(species, genome);
-    let stance = forms::Stance {
-        phase: pose.phase,
-        walk: (pose.swing / 0.45).clamp(0.0, 1.0),
-        head_down: pose.head_down,
-        glance: pose.glance,
-        bob: pose.bob,
-        tail: pose.tail,
-        shift: pose.shift,
-        down: pose.down,
-        saddled: false,
-    };
-    match (species.plan, forms::Beast::of_id(&species.id)) {
-        (Plan::Bird, _) => forms::bird(body, &coat, sex, &stance, s * species.height_m / 0.42),
-        (_, kind) => {
-            let kind = kind.unwrap_or(if species.plan == Plan::Horse {
-                forms::Beast::Horse
-            } else {
-                forms::Beast::Plodder
-            });
-            forms::beast(
-                body,
-                kind,
-                &coat,
-                &stance,
-                s * species.height_m / kind.withers_m(),
-            );
-        }
-    }
-}
-
-/// An animal's boxes at its pose, placed but not built: what [`build`]
-/// would build, as one joint per box (`play-slowdown` 4.2).
-pub fn place(species: &LandSpecies, genome: &Genome, sex: Sex, pose: &Pose) -> Vec<Placed> {
-    let mut body = Builder {
-        record: Some(Vec::new()),
-        ..Builder::default()
-    };
-    form(&mut body, species, genome, sex, pose);
-    body.record.unwrap_or_default()
-}
-
-/// A box's joint in the mesh's space, for the rig's `basis` (forward, up,
-/// right: orthonormal and right-handed). The form's frame maps to the
-/// rig's through `basis` alone, since model space and back cancel.
-///
-/// `built` is the box as the mesh was built: a box that has stretched
-/// since (a neck reaching to graze) is scaled along its own axes to its
-/// size now, its hide stretched with it.
-pub fn joint(p: &Placed, built: &Placed, basis: [Vec3; 3]) -> Transform {
-    let m = Mat3::from_cols(basis[0], basis[1], basis[2]);
-    let scale = p.dims / built.dims.max(Vec3::splat(1e-6));
-    Transform::from_translation(m * p.o)
-        .with_rotation(Quat::from_mat3(&m) * p.q)
-        .with_scale(scale)
-}
-
-/// The skinned mesh of an animal's boxes: each box built about its own
-/// centre, weighted wholly to its joint (the box's index), so posing the
-/// joints with [`joint`] puts every vertex where [`build`] would.
-pub fn skin(boxes: &[Placed]) -> Mesh {
-    use bevy::mesh::{Indices, PrimitiveTopology, VertexAttributeValues};
-    let mut out = Builder::default();
-    let mut joints: Vec<[u16; 4]> = Vec::new();
-    // Model space back to the form's frame.
-    let back = |v: &[f32; 3]| [-v[2], v[1], v[0]];
-    for (j, p) in boxes.iter().enumerate() {
-        let mut one = Builder::default();
-        super::forms::hide_box(&mut one, p.row, p.cell, p.dims, p.tint);
-        let base = out.positions.len() as u32;
-        out.positions.extend(one.positions.iter().map(back));
-        out.normals.extend(one.normals.iter().map(back));
-        out.colours.extend(one.colours);
-        out.uvs.extend(one.uvs);
-        out.indices.extend(one.indices.iter().map(|i| i + base));
-        joints.resize(out.positions.len(), [j as u16, 0, 0, 0]);
-    }
-    let weights = vec![[1.0f32, 0.0, 0.0, 0.0]; joints.len()];
-    let mut mesh = Mesh::new(
-        PrimitiveTopology::TriangleList,
-        bevy::asset::RenderAssetUsages::default(),
-    );
-    mesh.insert_attribute(Mesh::ATTRIBUTE_POSITION, out.positions);
-    mesh.insert_attribute(Mesh::ATTRIBUTE_NORMAL, out.normals);
-    mesh.insert_attribute(Mesh::ATTRIBUTE_COLOR, out.colours);
-    mesh.insert_attribute(Mesh::ATTRIBUTE_UV_0, out.uvs);
-    mesh.insert_attribute(
-        Mesh::ATTRIBUTE_JOINT_INDEX,
-        VertexAttributeValues::Uint16x4(joints),
-    );
-    mesh.insert_attribute(Mesh::ATTRIBUTE_JOINT_WEIGHT, weights);
-    mesh.insert_indices(Indices::U32(out.indices));
-    mesh
 }

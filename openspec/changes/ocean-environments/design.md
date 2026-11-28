@@ -3044,3 +3044,25 @@ and one above or below at about its distance (`sea_ssr_solid`), so a sliver
 a pixel wide is not a mirror. Before and after:
 `docs/screenshots/fishing-line-glints/fishing-line-glints-before-after.png`
 (the few dots left at the float are there with reflections off too).
+
+## Owner direction: tropical reef fish, whales, deep squid (2026-11-28)
+
+The owner, on the fish coverage: "We may need to define tropical fish and
+have them grow in the regions with reefs and big whales and squids in deep
+trenches". Planned species, on the `fauna.ron` rules the spawner and the
+field guide already share (`Environment` tags, water classes, a temperature
+window):
+
+| Species | Where (`env`, water) | Temperature | Notes |
+| --- | --- | --- | --- |
+| Tropical reef fish (a few kinds, bright) | `Reef` only, sea | warm (tropical band) | schools over the reef; the reef is a `Reef` place (`ocean::places`) |
+| Great whale | `Open`, deep sea | cold to temperate | big, slow, surfaces to breathe; seen more than caught; seasonal |
+| Deep squid (giant) | `Trench` (and `Vent`) | cold deep water | the trench floor carved where plates close (B10); glow squid already sits in the vent row above |
+| Deep-sea fish: the lanternjaw (an angler, its lure lit; already drawn in M9), and a few more of the dark: a gulper, a viperfish-like fangjaw, a hatchet-like silverside | `Trench`, `Vent`, the floor of the deep `Open` sea | cold deep water | the owner: "maybe some deep sea fishes like anglers and such"; their lures and photophores are lights in the dark (the vents row's lighting), caught on a deep line or seen from the submersible |
+
+Open: how a whale is met (seen, followed, not hooked?) and a squid caught
+(deep line, the submersible), their art (16 px icons, models in the
+creature style), and whether they join the first fishing loop or wait for
+the underwater overhaul. Checked against the coverage map
+(`tools/fish_ranges.py` richness) so the open deep sea, today home to one or
+two species, gains its whales and the trenches their squid.

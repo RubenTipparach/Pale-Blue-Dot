@@ -327,7 +327,9 @@ fn the_wiki_page_holds_to_the_roster() {
         env!("CARGO_MANIFEST_DIR"),
         "/../../docs/wiki/fish.md"
     ))
-    .expect("docs/wiki/fish.md: run tools/gen_fish_wiki.py");
+    .expect("docs/wiki/fish.md: run tools/gen_fish_wiki.py")
+    // A Windows checkout may give it CRLF endings.
+    .replace("\r\n", "\n");
     let fauna = pbd_core::fauna::FaunaSettings::default();
     let sections: Vec<&str> = page.split("\n### ").skip(1).collect();
     let species: Vec<_> = fauna.bodies.values().flatten().collect();

@@ -421,18 +421,6 @@ impl Hide<'_> {
     /// tinted by `tint` (linear multiplier, 1 the hide's own).
     fn bx(&mut self, f: &Frame, cell: u8, dims: Vec3, c: Vec3, turn: Quat, tint: [f32; 3]) {
         let b = f.child(c, turn);
-        if let Some(record) = self.out.record.as_mut() {
-            record.push(super::rig::Placed {
-                o: b.o,
-                q: b.q,
-                dims,
-                cell,
-                row: self.row,
-                tint,
-            });
-            self.out.textured = true;
-            return;
-        }
         let rep = if cell == tile::BODY { 0.9 } else { 1.3 };
         let colour = [tint[0], tint[1], tint[2], 1.0];
         let half = dims * 0.5;
@@ -509,29 +497,6 @@ impl Hide<'_> {
         }
         self.out.textured = true;
     }
-}
-
-/// How many tile pieces a hide box's faces are cut into along each of its
-/// axes, as [`Hide::bx`] cuts them: boxes alike in this stretch into one
-/// another by a joint's scale.
-pub fn pieces(cell: u8, dims: Vec3) -> [u32; 3] {
-    let rep = if cell == tile::BODY { 0.9 } else { 1.3 };
-    dims.to_array().map(|len| {
-        let tiles = len * rep;
-        let mut k = 1.0;
-        let mut n = 1;
-        while k < tiles - 1e-3 {
-            k += 1.0;
-            n += 1;
-        }
-        n
-    })
-}
-
-/// One hide box about the origin, unturned, in model space: a skinned
-/// animal's box before its joint places it (`play-slowdown` 4.2).
-pub fn hide_box(out: &mut Builder, row: u8, cell: u8, dims: Vec3, tint: [f32; 3]) {
-    Hide { out, row }.bx(&Frame::ROOT, cell, dims, Vec3::ZERO, Quat::IDENTITY, tint);
 }
 
 /// A coat's tint, linear, on the hide's own colours.

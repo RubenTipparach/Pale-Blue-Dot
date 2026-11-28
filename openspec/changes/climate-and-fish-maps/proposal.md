@@ -22,13 +22,27 @@ across the year: which coasts freeze in winter, where it is always dry. That
 is the question a player choosing where to settle, or where to fish, is
 asking.
 
+**The owner (2026-11-28), the request to build the fish part:** "Can you fix
+up the fish species menu? It should be like a wiki with a scroll bar since
+there's so many fish. It should also show a map of the planet with regions
+where the fish spawn highlighted. And you can click on a button to overlay on
+the map. This overlay is cleared if you click on another layer or leave the
+map". That is the request to build (CLAUDE.md, "Approved means build"), and
+it stands in for the mockup gate (task 1.3) for the fish "now" layer and the
+field guide only. The climate layer and the through-the-year ranges are not
+asked for and stay planned behind the gate.
+
 ## What Changes
+
 
 - **A fish layer on the map.** For the species the player picks in the
   legend, it shows where a school can spawn now, by exactly the rule the
   spawner uses. It also shows the species' range through the year: water where
   it lives all year, and water where it comes and goes with the seasons, the
   way the field-guide range maps do.
+- **The field guide is a wiki (owner, 2026-11-28).** The species list
+  scrolls, with a scroll bar in the stone kit, and so does the entry when it
+  is longer than the page.
 - **The field guide links to the map.** Each species' entry gains its range
   thumbnail and a "show on map" action, which opens the map on the fish layer
   for that species.

@@ -30,7 +30,6 @@ use crate::walking::{HALF_HEIGHT, Walker, WalkingCamera, WalkingReadout};
 use avian3d::prelude::Position;
 use bevy::asset::RenderAssetUsages;
 use bevy::mesh::PrimitiveTopology;
-use bevy::mesh::skinning::{SkinnedMesh, SkinnedMeshInverseBindposes};
 use bevy::prelude::*;
 use pbd_core::daylight::DAY_S;
 use pbd_core::fauna::{Rng, hash2};
@@ -143,7 +142,7 @@ struct Beast {
     range: Range,
     shown: f32,
     leaving: bool,
-    entity: Option<Drawn>,
+    entity: Option<(Entity, Handle<Mesh>)>,
     clock_s: f32,
     /// A kept animal's birth day, for its life stage (design 13, E1).
     born: Option<f64>,
@@ -578,7 +577,6 @@ fn spawn(
     mut commands: Commands,
     mut yard: ResMut<Farmyard>,
     mut meshes: ResMut<Assets<Mesh>>,
-    mut binds: ResMut<Assets<SkinnedMeshInverseBindposes>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     config: Res<HusbandryConfig>,
     assets: Option<Res<AssetServer>>,
@@ -642,26 +640,36 @@ fn spawn(
         reflectance: 0.2,
         ..default()
     }));
-    // Skinned, as every animal is drawn (`play-slowdown` 4.2).
+    let mut builder = rig::Builder::default();
     if let Some(sp) = config.0.roster(pbd_core::fauna::HOME_BODY).first() {
-        let boxes = rig::place(sp, &Genome::default(), Sex::F, &rig::Pose::default());
-        let mut drawn = None;
-        draw_one(
-            &mut commands,
-            &mut meshes,
-            &mut binds,
-            &material,
-            &mut drawn,
-            Name::new("Husbandry prewarm template"),
-            &boxes,
+        rig::build(
+            &mut builder,
+            sp,
+            &Genome::default(),
+            Sex::F,
+            &rig::Pose::default(),
             [Vec3::X, Vec3::Y, Vec3::Z],
-            Transform::from_xyz(0.0, -1.0e5, 0.0),
-            Faded(1.0),
         );
-        if let Some(d) = drawn {
-            commands.entity(d.root).insert(Visibility::Hidden);
-        }
     }
+    let mut mesh = Mesh::new(
+        PrimitiveTopology::TriangleList,
+        RenderAssetUsages::default(),
+    );
+    builder.write(&mut mesh);
+    commands
+        .spawn((
+            Name::new("Husbandry prewarm template"),
+            LitByField,
+            LitLikeTerrain,
+            Faded(1.0),
+            Transform::from_xyz(0.0, -1.0e5, 0.0),
+            Visibility::Hidden,
+        ))
+        .with_child((
+            Mesh3d(meshes.add(mesh)),
+            MeshMaterial3d(material.clone()),
+            Transform::default(),
+        ));
     commands.spawn((
         Name::new("Fences"),
         FenceRoot,
@@ -2113,14 +2121,13 @@ fn wander_goal(b: &mut Beast, bird: bool, o: &SimOrigin) -> Option<Vec3> {
     }
 }
 
-/// One entity per animal, posed from its rig each frame by its joints and
+/// One entity per animal, its mesh rebuilt from its rig each frame and
 /// faded through the terrain's mask.
 fn draw(
     mut commands: Commands,
     world: World,
     mut yard: ResMut<Farmyard>,
     mut meshes: ResMut<Assets<Mesh>>,
-    mut binds: ResMut<Assets<SkinnedMeshInverseBindposes>>,
 ) {
     let roster = world.roster().to_vec();
     let Some(material) = yard.material.clone() else {
@@ -2133,8 +2140,8 @@ fn draw(
             continue;
         };
         if b.leaving && b.shown <= 0.0 {
-            if let Some(d) = b.entity.take() {
-                commands.entity(d.root).despawn();
+            if let Some((e, _)) = b.entity.take() {
+                commands.entity(e).despawn();
             }
             continue;
         }
@@ -2160,9 +2167,15 @@ fn draw(
             // A carcass lies, a warning predator crouches.
             down: hunt::drawn_down(b),
         };
-        let boxes = rig::place(sp, &b.genome, b.sex, &pose);
-        // Along the ground, so the basis is a rotation for the joints.
-        let forward = up.cross(right);
+        let mut builder = rig::Builder::default();
+        rig::build(
+            &mut builder,
+            sp,
+            &b.genome,
+            b.sex,
+            &pose,
+            [b.facing, up, right],
+        );
         // Local to render space, in f64 before the cast.
         let at = crate::render_origin::render_from_physics(&world.frame, b.pos);
         // A young animal is drawn at its stage's size (design 13, E1).
@@ -2175,109 +2188,39 @@ fn draw(
         let place = Transform::from_translation(at + up * lift)
             .with_rotation(Quat::from_axis_angle(right, pitch))
             .with_scale(Vec3::splat(size));
-        draw_one(
-            &mut commands,
-            &mut meshes,
-            &mut binds,
-            &material,
-            &mut b.entity,
-            Name::new(sp.id.clone()),
-            &boxes,
-            [forward, up, right],
-            place,
-            Faded(1.0 - b.shown),
-        );
-    }
-}
-
-/// An animal's drawn entities (`play-slowdown` 4.2): its root, its skinned
-/// mesh and one joint per box, and the boxes the mesh was built from.
-struct Drawn {
-    root: Entity,
-    skin: Entity,
-    joints: Vec<Entity>,
-    layout: Vec<rig::Placed>,
-}
-
-/// Draw one animal: its mesh built once per layout of boxes, posed each
-/// frame by moving its joints, never by rewriting the mesh.
-#[allow(clippy::too_many_arguments)]
-fn draw_one(
-    commands: &mut Commands,
-    meshes: &mut Assets<Mesh>,
-    binds: &mut Assets<SkinnedMeshInverseBindposes>,
-    material: &Handle<StandardMaterial>,
-    drawn: &mut Option<Drawn>,
-    name: Name,
-    boxes: &[rig::Placed],
-    basis: [Vec3; 3],
-    place: Transform,
-    faded: Faded,
-) {
-    let d = drawn.get_or_insert_with(|| {
-        let root = commands
-            .spawn((
-                name,
-                LitByField,
-                LitLikeTerrain,
-                faded,
-                place,
-                Visibility::default(),
-            ))
-            .id();
-        Drawn {
-            root,
-            skin: Entity::PLACEHOLDER,
-            joints: Vec::new(),
-            layout: Vec::new(),
-        }
-    });
-    commands.entity(d.root).insert((place, faded));
-    if d.skin == Entity::PLACEHOLDER || !rig::same_layout(&d.layout, boxes) {
-        // A new layout (a growth stage, lying as a hen, a new animal): a
-        // new mesh and its joints.
-        if d.skin != Entity::PLACEHOLDER {
-            commands.entity(d.skin).despawn();
-        }
-        for j in d.joints.drain(..) {
-            commands.entity(j).despawn();
-        }
-        let root = d.root;
-        d.joints = boxes
-            .iter()
-            .map(|p| {
-                commands
+        match &b.entity {
+            Some((e, handle)) => {
+                if let Some(mesh) = meshes.get_mut(handle) {
+                    builder.write(mesh);
+                }
+                commands.entity(*e).insert((place, Faded(1.0 - b.shown)));
+            }
+            None => {
+                let mut mesh = Mesh::new(
+                    PrimitiveTopology::TriangleList,
+                    RenderAssetUsages::default(),
+                );
+                builder.write(&mut mesh);
+                let handle = meshes.add(mesh);
+                let e = commands
                     .spawn((
-                        rig::joint(p, p, basis),
-                        Visibility::Inherited,
-                        ChildOf(root),
+                        Name::new(sp.id.clone()),
+                        LitByField,
+                        LitLikeTerrain,
+                        Faded(1.0 - b.shown),
+                        place,
+                        Visibility::default(),
                     ))
-                    .id()
-            })
-            .collect();
-        let inverse_bindposes = binds.add(SkinnedMeshInverseBindposes::from(vec![
-            Mat4::IDENTITY;
-            boxes.len()
-        ]));
-        d.skin = commands
-            .spawn((
-                Mesh3d(meshes.add(rig::skin(boxes))),
-                MeshMaterial3d(material.clone()),
-                SkinnedMesh {
-                    inverse_bindposes,
-                    joints: d.joints.clone(),
-                },
-                Transform::default(),
-                Visibility::Inherited,
-                bevy::camera::visibility::NoFrustumCulling,
-                ChildOf(root),
-            ))
-            .id();
-        d.layout = boxes.to_vec();
-        return;
-    }
-    for ((j, p), built) in d.joints.iter().zip(boxes).zip(&d.layout) {
-        commands.entity(*j).insert(rig::joint(p, built, basis));
+                    .with_child((
+                        Mesh3d(handle.clone()),
+                        MeshMaterial3d(material.clone()),
+                        Transform::default(),
+                        bevy::camera::visibility::NoFrustumCulling,
+                    ))
+                    .id();
+                b.entity = Some((e, handle));
+            }
+        }
     }
 }
 
