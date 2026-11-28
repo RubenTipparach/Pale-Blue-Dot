@@ -147,6 +147,26 @@ is a flat-coloured mesh:
   real creases (a board's edge, a hoof), and a curved silhouette has the
   segments to read as curved.
 
+## Models are baked, not built in code (owner, 2026-11-28)
+
+**Standing instruction from the user:** "Bake all models as models. No
+need to generate them with code. ... The only thing generated via code are
+terrain meshes and houses". Every model in the world is a model file:
+- creatures, fish, birds, props, tools, crops, plants, furniture, carts,
+  boats and craft are glTF files in `assets/models/`, made once (in
+  Blender, or by a committed bake script in `tools/art/` that writes the
+  file) and loaded by the game;
+- the game never assembles a model's mesh from boxes or vertices at run
+  time, and never rewrites a model's mesh to animate it: motion is joints
+  (a skinned mesh) or transforms;
+- a variation (a coat, a size, a growth stage) is a tint, a scale or a
+  separate baked file, not a mesh built for it;
+- the exceptions are the terrain's meshes and houses (the building
+  planner's pieces), which stay generated in code.
+
+The textures, lighting and look rules above apply to the baked files as
+they did to the built ones.
+
 ## Notes stay out of the game (owner, 2026-11-15)
 
 **Standing instruction from the user:** "notes belong in mockups and chats,
