@@ -83,6 +83,10 @@ struct Field {
     look: vec4<f32>,
     // x the first of its room lights in `room`, y how many.
     lights: vec4<f32>,
+    // A swimmer's body wave and tint (`baked-models` design 7), read by
+    // `swim_vertex.wgsl`: phase, amplitude, bend, carried; rgb, carried.
+    swim: vec4<f32>,
+    tint: vec4<f32>,
 }
 
 // A building's own light (`cities-in-the-world` decision 7a): where, in the

@@ -15,6 +15,7 @@ mod equipment;
 mod eye_path;
 mod farm;
 mod fire_play;
+mod fish_map;
 mod forge;
 mod frame_graph;
 mod fruit;
@@ -34,6 +35,8 @@ mod overlay_ui;
 mod pack;
 mod path_picker;
 mod planner;
+mod plant_map;
+mod regrow_view;
 mod repro;
 mod scene;
 mod scroll_list;
@@ -2216,6 +2219,7 @@ pub fn run(args: &[String]) {
             overlay_ui::spawn,
             cracks::spawn,
             farm::make_looks,
+            regrow_view::make_looks,
             farm::spawn_note,
             pbd_app::interact::spawn_prompt.run_if(resource_exists::<pbd_app::ui_kit::UiKit>),
             pbd_app::interact::spawn_fish_keys.run_if(resource_exists::<pbd_app::ui_kit::UiKit>),
@@ -2389,10 +2393,19 @@ pub fn run(args: &[String]) {
                 pack::paint_hold,
                 furniture::paint,
                 pack::paint,
+                pack::relay_counts,
             )
                 .chain(),
-            guide::press,
-            guide::paint,
+            (
+                guide::press,
+                guide::tab,
+                guide::show_on_map,
+                guide::show_plant_on_map,
+                guide::paint,
+                guide::thumbs,
+                guide::scroll,
+            )
+                .chain(),
             hud::near_field,
             compass_bar::update,
             (
@@ -2419,6 +2432,8 @@ pub fn run(args: &[String]) {
                 .chain()
                 .before(pbd_app::fish::FishSet),
             digging::scripted_dig,
+            // A well's shaft struck is dug (`building-planner` design 18).
+            digging::dig_shafts.after(digging::dig_and_place),
             // A photograph is of the world, not of the loading screen.
             // After the screen lifts, so a capture's frame 1 is the first
             // open frame, as it was before the screen existed.
@@ -2485,7 +2500,8 @@ pub fn run(args: &[String]) {
             kitchen::scripted.after(farm::scripted),
             glow_plants::hold_script.run_if(pbd_app::loading::ready),
             (survival_kit::give_kit, survival_kit::lay_weapons).run_if(pbd_app::loading::ready),
-            (farm::show, farm::show_note),
+            (farm::show, farm::show_note, regrow_view::show),
+            farm::step_water.run_if(pbd_app::loading::ready),
             farm::scripted.after(digging::scripted_dig),
             farm::scripted_gather.after(digging::scripted_dig),
             farm::scripted_pick_wild.after(digging::scripted_dig),
@@ -2596,7 +2612,10 @@ pub fn run(args: &[String]) {
     // sample buffers it still makes for every frame in flight ran out under
     // slow frames ("Cannot allocate sample buffer", a crash). The clouds'
     // boundary timer measures them there instead (`cloud-puffs`).
-    if !cfg!(target_os = "macos") {
+    // Bevy adds it itself with Tracy on (`--features tracy`).
+    if !cfg!(target_os = "macos")
+        && !app.is_plugin_added::<bevy::render::diagnostic::RenderDiagnosticsPlugin>()
+    {
         app.add_plugins(bevy::render::diagnostic::RenderDiagnosticsPlugin);
     }
     // Towns are lit by the field in every run, a still from above as much as
@@ -2615,10 +2634,19 @@ pub fn run(args: &[String]) {
     if launch.showcase.is_some() {
         overrides.auto_step = Some(true);
     }
-    let (player, mut keys, kept) = pbd_app::settings::for_launch(
-        launch.capture.is_some() || launch.frame_log.is_some(),
-        &overrides,
-    );
+    // A benchmark is a scripted run, not any run with a frame log: a game the
+    // owner plays while it is logged keeps the owner's settings
+    // (`play-slowdown`: every monitored playtest ran without them).
+    let benchmark = launch.frame_log.is_some()
+        && (launch.tour
+            || launch.route
+            || launch.walk_distance.is_some()
+            || launch.stroll.is_some()
+            || launch.stand.is_some()
+            || launch.coast_walk.is_some()
+            || launch.walk_river);
+    let (player, mut keys, kept) =
+        pbd_app::settings::for_launch(launch.capture.is_some() || benchmark, &overrides);
     info!(
         "PLAYER_SETTINGS frame_limit={} render_scale={}% auto_step={} rain_shadows={} pixel_grass={} file={}",
         player.frame_limit.label(),
@@ -2918,14 +2946,10 @@ pub fn run(args: &[String]) {
         );
     }
     // Sound (`audio-and-ambience`): the device, or the mock backend stepped
-    // with a fixed-step capture; default volumes in a capture, a benchmark
-    // or a take (`PBD_TAKE_SOUND=1`).
+    // with a fixed-step capture; always at the player's volumes.
     {
         let mut audio = launch.audio.clone();
         audio.capture = launch.capture.is_some() && !launch.real_time;
-        audio.default_volumes = launch.capture.is_some()
-            || launch.frame_log.is_some()
-            || std::env::var_os("PBD_TAKE_SOUND").is_some_and(|v| v == "1");
         app.add_plugins(pbd_app::audio::AudioPlugin(audio));
         sounds::register(&mut app);
     }
@@ -3256,6 +3280,8 @@ fn arrive(world: &mut World) {
     if switched && world.contains_resource::<map_screen::MapRaster>() {
         // The map's picture of the other planet goes with it.
         world.insert_resource(map_screen::MapRaster::default());
+        world.insert_resource(fish_map::FishMaps::default());
+        world.insert_resource(plant_map::PlantMaps::default());
     }
     // The water of the world being left is not this world's water.
     if let Some(mut fishery) = world.get_resource_mut::<pbd_app::fish::Fishery>() {
@@ -4164,6 +4190,10 @@ struct WalkProgress {
     anchor: Option<(Vec3, Instant)>,
     turns: u32,
     done: bool,
+    /// `PBD_WALK_PATH`'s points, unit directions, and the one walked toward.
+    path: Option<Vec<Vec3>>,
+    next_point: usize,
+    point_since: Option<(usize, Instant)>,
 }
 
 /// The `--walk-distance` instrument: sprint forward, measure the path actually
@@ -4217,6 +4247,55 @@ fn walk_script(
         }
     }
     progress.last = Some(here);
+    // MEASUREMENT (`play-slowdown`): `PBD_WALK_PATH=<file>` of `lat lon`
+    // lines (`--at` degrees, a player's `PATH` log) steers through them in
+    // order, the next once within 8 m; the walk ends after the last.
+    if let Some(path) = std::env::var_os("PBD_WALK_PATH") {
+        let points = progress
+            .path
+            .get_or_insert_with(|| {
+                std::fs::read_to_string(&path)
+                    .unwrap_or_default()
+                    .lines()
+                    .filter_map(|l| {
+                        let mut it = l.split_whitespace().map(|v| v.parse::<f32>().ok());
+                        let (lat, lon) = (it.next()??, it.next()??);
+                        Some(pbd_core::geo::direction(pbd_core::geo::LatLon {
+                            lat: lat.to_radians(),
+                            lon: lon.to_radians(),
+                        }))
+                    })
+                    .collect()
+            })
+            .clone();
+        let up = here.normalize_or(Vec3::Y);
+        // A point not reached in 20 s is given up, whatever held the walker.
+        let first = (progress.next_point, now);
+        let (point, since) = *progress.point_since.get_or_insert(first);
+        if point == progress.next_point && now.duration_since(since).as_secs_f32() > 20.0 {
+            info!("WALK_PATH gave up point {point}");
+            progress.next_point += 1;
+        }
+        while let Some(&next) = points.get(progress.next_point)
+            && ground_m(up, next) < 8.0
+        {
+            progress.next_point += 1;
+        }
+        if progress
+            .point_since
+            .is_some_and(|(p, _)| p != progress.next_point)
+        {
+            progress.point_since = Some((progress.next_point, now));
+        }
+        let Some(&next) = points.get(progress.next_point) else {
+            progress.done = true;
+            info!("WALK_DONE path end, {:.0} m", progress.walked_m);
+            exit.write(AppExit::Success);
+            return;
+        };
+        let toward = (next - up * next.dot(up)).normalize_or(state.view().0);
+        state.face(up, toward);
+    }
     keys.press(KeyCode::KeyW);
     // MEASUREMENT: a slow walk (`PBD_WALK_AXIS_SCALE`) walks, not sprints.
     if std::env::var_os("PBD_WALK_AXIS_SCALE").is_none() {
@@ -4251,6 +4330,10 @@ fn walk_script(
             let turned = Quat::from_axis_angle(up, std::f32::consts::FRAC_PI_4) * ahead;
             state.face(up, turned);
             progress.turns += 1;
+            // On a path, a stall gives up the point it could not reach.
+            if progress.path.is_some() {
+                progress.next_point += 1;
+            }
             progress.anchor = Some((here, now));
             info!("WALK_TURN stalled 7 s at {:.0} m walked", progress.walked_m);
         }

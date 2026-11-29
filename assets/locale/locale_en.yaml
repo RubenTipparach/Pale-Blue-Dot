@@ -91,11 +91,16 @@ blueprint:
     cottage: Cottage
     house: Two-storey house
     hut: Straw hut
+    palisade: Palisade
     shop: Shop
     stable: Stable
+    stone-wall: Stone wall
+    stone-wall-towers: Stone wall with towers
     tower: Tower
     townhouse: Townhouse
     warehouse: Warehouse
+    well: Well
+    well-house: Well house
     workshop: Workshop
   size:
     large: Large
@@ -203,9 +208,12 @@ build:
     furniture: furniture
     lantern: lantern
     post: post
+    rampart: town wall
     roof: roof
     stair: stair
+    tower: tower
     wall: wall
+    well: well
   refused:
     clear: "A stair is there"
     door_clear: In a doorway
@@ -314,7 +322,7 @@ controls:
     pack: "the pack: thirty more slots"
     paddle: paddle forward or back
     paddle_steer: steer with the paddle
-    place: place the held block, plant a seed, or wind the line in
+    place: "right hand: place or use the hotbar item, swing a hotbar tool, wind the line in"
     pour_water: pour water
     repro: copy the location for a bug report
     road_menu: "with survey stakes, hold for the road planner; the wheel picks"
@@ -331,7 +339,7 @@ controls:
     turn: turn
     unload_log: put a log in the water
     up_down: up and down
-    use_tool: "use the tool in hand: dig, or cast, hook and reel"
+    use_tool: "left hand: dig with the tool slot's tool, or cast and reel"
     walk_or_fly: walk or fly
     weather: cycle the weather
     wind_in: wind the line in
@@ -517,13 +525,37 @@ crew_mission:
       "0": Raise walls
     title: Raise the walls
 crop:
+  strawberry:
+    caps: STRAWBERRY
+    entry: A low berry plant. It grows in mild fields and in the cold.
+    name: strawberry
+  potato:
+    caps: POTATO
+    entry: A filling root crop. It grows in mild fields and in the cold.
+    name: potato
+  onion:
+    caps: ONION
+    entry: A bulb crop. It grows in mild fields and where it is hot.
+    name: onion
+  tomato:
+    caps: TOMATO
+    entry: A vine fruit. It grows where it is hot and in mild fields.
+    name: tomato
   chili:
+    caps: CHILI
+    entry: A hot pepper. It only grows where it is hot, in the desert and the jungle.
     name: chili
   frost-kale:
+    caps: FROST KALE
+    entry: A hardy leaf crop. It grows in the cold and in mild fields.
     name: frost kale
   turnip:
+    caps: TURNIP
+    entry: A quick root crop. It grows in mild fields and in the cold.
     name: turnip
   wheat:
+    caps: WHEAT
+    entry: A grain crop. It grows in mild fields.
     name: wheat
 daylight:
   season:
@@ -551,22 +583,41 @@ equipment:
   picker_hint: wheel to choose, let go of G
 farm:
   fertilized: "{crop} fertilized"
-  already_growing: Something is already growing here
+  already_growing: Something is growing here
+  bucket_empty: The bucket is empty
+  climate_or: "{a} or {b}"
   harvested: "+{produce} {crop}, +{seeds} seed"
   no_room: No room in the pack
   no_room_harvest: No room in the pack for the harvest
   picked_wild: "Picked wild {crop}: +{seeds} seed"
   planted: "Planted {crop}"
   ripe_in: "{crop}: ripe in {hours} game hours"
-  seeds_need_tilled: Seeds need tilled soil
+  sapling_needs_stump: Plant it where a tree was cut down
+  sapling_planted: Sapling planted
+  plant_planted: "Planted {plant}"
+  needs_sand: Needs sand
+  needs_earth: Needs grass or dirt
+  needs_earth_or_sand: Needs earth or sand
+  needs_earth_or_snow: Needs earth or snow
+  needs_bare: Sow it on bare dirt
+  too_cold: Too cold here
+  too_hot: Too hot here
+  nothing_grows: Nothing grows here
+  seeds_need_tilled: Till the ground first
   till_under_block: "Can't till under a block"
   tilled: Tilled
   too_far: Too far
   tree_first: Cut down the tree first
-  wrong_climate: "{crop} does not grow in a {climate} climate"
+  watered: "Watered {crop}"
+  wrong_climate: "Needs a {climates} climate"
+  needs_water: Needs water
+  hours_left: "{hours}h left"
+  withered: "Withered {crop}"
+  salt_water: Salt water
+  cleared: "+{seeds} seed"
+  growing: "{crop} is growing"
 farming:
   climate:
-    barren: barren
     cold: cold
     hot: hot
     temperate: temperate
@@ -641,9 +692,44 @@ furniture:
 guide:
   caught: "caught {count}, best {best} cm"
   from_tenebris: "from Tenebris ({kind})"
+  grows_here: Where it grows
   new: new to Pale Blue Dot
   not_caught: not caught in this world yet
   nothing_lives: Nothing lives in the water here.
+  plant:
+    days:
+      one: "{count} day"
+      other: "{count} days"
+    from_grass: Till grass where it grows, or pick a wild one
+    from_felling: Fell a grown one
+    from_digging_grass: Dig grass
+    from_digging_ferns: Dig grass where ferns grow
+    planted_on: Planted on
+    grown_in: Grown in
+    ground:
+      earth: grass or dirt
+      sand: sand
+      earth_or_sand: earth or sand
+      earth_or_snow: earth or snow
+      bare: bare dirt
+    from_grass_or_sand: Till grass or desert sand where it grows, or pick a wild one
+    water: Water
+    water_best: "Best at {low} to {high}%"
+    dry: Dry
+    withers_in:
+      one: "Withers in {count} hour"
+      other: "Withers in {count} hours"
+    gives: Gives
+    grows_in: Grows in
+    ripe_in: Ripe in
+    seeds_back: Seeds back
+    seeds_from: Seeds from
+    yield: "{item} x {count}"
+  show_on_map: Show on map
+  spawns_now: Where it spawns now
+  tab:
+    fish: Fish
+    plants: Plants
   tip: "TIP  {tip}"
   title: FIELD GUIDE
 husbandry:
@@ -772,12 +858,15 @@ husbandry:
 interact:
   act:
     fertilize: "Fertilize {thing}"
+    plant: "Plant {thing}"
+    water: "Water {thing}"
     gather_sea: "Gather {thing}"
     sip: "Sip {thing}"
     take_ornament: "Take up {thing}"
     board: "Board {thing}"
     build: "Build {thing}"
     check: "Check {thing}"
+    clear: "Clear {thing}"
     collect: "Collect {thing}"
     drink: "Drink {thing}"
     drive: "Drive {thing}"
@@ -815,6 +904,7 @@ interact:
     till: "Till {thing}"
     unhitch: "Unhitch {thing}"
     use_still: "Use {thing}"
+    draw_water: "Draw water from {thing}"
   key: F
 inventory:
   fish: fish
@@ -831,6 +921,60 @@ item:
     name: bucket of sea water
   charcoal:
     name: charcoal
+  sapling:
+    name: sapling
+  oak-sapling:
+    name: oak sapling
+  birch-sapling:
+    name: birch sapling
+  kapok-sapling:
+    name: kapok sapling
+  palm-sapling:
+    name: palm sapling
+  acacia-sapling:
+    name: acacia sapling
+  pine-sapling:
+    name: pine sapling
+  willow-sapling:
+    name: willow sapling
+  cactus-cutting:
+    name: cactus cutting
+  fern-frond:
+    name: fern frond
+  grass-seed:
+    name: grass seed
+  strawberry-runners:
+    name: strawberry runners
+  strawberry:
+    name: strawberry
+  seed-potato:
+    name: seed potato
+  potato:
+    name: potato
+  onion-set:
+    name: onion set
+  onion:
+    name: onion
+  tomato-seed:
+    name: tomato seed
+  tomato:
+    name: tomato
+  apple-sapling:
+    name: apple sapling
+  orange-sapling:
+    name: orange sapling
+  lemon-sapling:
+    name: lemon sapling
+  baked-potato:
+    name: baked potato
+  garden-stew:
+    name: garden stew
+  orange:
+    many: oranges
+    name: orange
+  lemon:
+    many: lemons
+    name: lemon
   straw:
     name: straw
   stone-spear:
@@ -1141,6 +1285,8 @@ loading:
 map:
   clouds_and_rain: Clouds and rain
   east: E
+  fish_key: Can spawn now
+  fish_note: "{species}: where a school can spawn now, over the grayed base."
   help: M close  Esc close  wheel zoom  drag pan  right-click mark  Home find me
   herds: Herds
   lat_lon: "{lat}{ns} {lon}{ew}"
@@ -1153,6 +1299,8 @@ map:
   north: "N"
   on_the_map: ON THE MAP
   overlay: OVERLAY
+  plant_key: Can grow here
+  plant_note: "{crop}: where it can be grown, over the grayed base."
   scale: "{metres} m a pixel"
   show_on_globe: Show on globe
   snow: "{value} snow"
@@ -1215,6 +1363,7 @@ menu:
     ultra: ULTRA
   quit: QUIT
   rain_shadow: Rain shadow
+  wet_lens: Wet lens
   reflections: Reflections
   render_scale: Render scale
   reset_tab: RESET TAB
@@ -1488,7 +1637,7 @@ mission:
       "1": Twist rope
     title: Planks and rope
   plant:
-    help: Plant wheat seed on tilled soil with the right button.
+    help: Plant wheat seed on tilled soil with the right button. Water it.
     objective:
       "0": Plant wheat seeds
     title: Plant a field
@@ -1745,6 +1894,59 @@ pack:
   hotbar: HOTBAR
   pack: PACK
   stats: STATS
+plant:
+  oak:
+    caps: OAK
+    entry: A broad leafy tree of the mild fields.
+    name: oak
+  birch:
+    caps: BIRCH
+    entry: A pale tree of mild fields and the cold.
+    name: birch
+  kapok:
+    caps: KAPOK
+    entry: A tall jungle tree. It needs the heat.
+    name: kapok
+  palm:
+    caps: PALM
+    entry: A warm tree of beaches and the jungle. It takes sand.
+    name: palm
+  acacia:
+    caps: ACACIA
+    entry: A flat-topped tree of dry, warm grass.
+    name: acacia
+  pine:
+    caps: PINE
+    entry: A conifer of the cold and the mountains.
+    name: pine
+  willow:
+    caps: WILLOW
+    entry: A drooping tree of mild, wet ground.
+    name: willow
+  cactus:
+    caps: CACTUS
+    entry: Grows from a cutting, only on sand in the heat.
+    name: cactus
+  fern:
+    caps: FERN
+    entry: A leafy clump of forest and jungle floors.
+    name: fern
+  apple-tree:
+    caps: APPLE TREE
+    entry: A fruit tree of the mild fields. Its apples grow back after picking.
+    name: apple tree
+  orange-tree:
+    caps: ORANGE TREE
+    entry: A fruit tree of the heat. Its oranges grow back after picking.
+    name: orange tree
+  lemon-tree:
+    caps: LEMON TREE
+    entry: A fruit tree of the heat. Its lemons grow back after picking.
+    name: lemon tree
+  grass:
+    caps: GRASS
+    entry: Sown on bare dirt, it covers the ground again.
+    name: grass
 planner:
   adopted: Your house
   bill: Materials
@@ -1825,6 +2027,10 @@ planner:
     iso: Isometric
     top: Top down
 recipe:
+  baked-potato:
+    name: BAKED POTATO
+  garden-stew:
+    name: GARDEN STEW
   straw:
     name: STRAW
   stone-spear:
@@ -2354,6 +2560,7 @@ time:
   day_on: "+1 DAY"
   fast: "TIME {rate}x"
   hour_on: "+1 HOUR"
+  plus_hours: "+{hours} H"
   line: "TIME  {hours}:{minutes}"
   night: NIGHT
   rate: "{rate}x"
@@ -2694,6 +2901,13 @@ vehicles:
     step_off: step off
     tied_up: "{craft} - tied up"
     weigh_anchor: "weigh the anchor"
+wall:
+  refused:
+    crosses: The wall crosses itself
+    no_way_in: No way in
+    short: Needs another stake
+    steep: Too steep for a wall
+    too_long: Too long for a wall
 weather:
   line: "WEATHER  {forcing}  {percent}%"
   natural: NATURAL
@@ -2701,6 +2915,8 @@ weather:
   showers: SHOWERS
   storm: STORM
   title: WEATHER
+well:
+  no_water: No water here
 window:
   title: "Pale Blue Dot | Planet Explorer"
 world_map:

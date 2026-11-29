@@ -244,6 +244,7 @@ fn use_places(
     ),
     walkers: Query<&avian3d::prelude::Position, With<Walker>>,
     space: pbd_app::SimSpace,
+    farm: Option<Res<pbd_app::config::FarmConfig>>,
 ) {
     if !keys.just_pressed(KeyCode::KeyF) || *screen != Screen::Playing {
         return;
@@ -284,7 +285,15 @@ fn use_places(
         Verb::Drink => {
             let held = hotbar.0.held().map(|s| s.item);
             let salt = held == Some(Item::Good(Good::SEA_BUCKET));
-            if let Some(sipped) = places::drink_bucket(&mut save, &mut hotbar.0, water_now) {
+            if let Some(sipped) = places::drink_bucket(
+                &mut save,
+                &mut hotbar.0,
+                water_now,
+                farm.as_deref().map_or_else(
+                    || pbd_core::farming::FarmSettings::default().bucket_waterings,
+                    |f| f.0.bucket_waterings,
+                ),
+            ) {
                 take_sip(
                     &mut save,
                     &mut survival,

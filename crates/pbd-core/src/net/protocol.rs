@@ -17,11 +17,15 @@ use crate::world_frame::{FrameId, WorldPos};
 use glam::DVec3;
 
 /// This build's protocol. 2: `ToClient::Slots` (design 22), `Drop` and
-/// `DropLeft` (design 23). 3: a pose's [`Seat`] (`player-character` 4.2).
-pub const PROTOCOL: u16 = 3;
-/// The oldest protocol this build still speaks (design 15.9). A version-2
-/// game reads a pose a byte short, so it is refused rather than misread.
-pub const PROTOCOL_MIN: u16 = 3;
+/// `DropLeft` (design 23). 3: `Request::Water` and its refusals
+/// (`crop-water` design 6). 4: `Request::DrawWater` at a well and its
+/// refusals (`building-planner` design 18). 5: a pose's [`Seat`]
+/// (`player-character` 4.2).
+pub const PROTOCOL: u16 = 5;
+/// The oldest protocol this build still speaks (design 15.9). An older
+/// game reads a pose a byte short or sends requests a host cannot read,
+/// so it is refused rather than left to disagree.
+pub const PROTOCOL_MIN: u16 = 5;
 /// The longest chat line or name, in bytes.
 pub const MAX_TEXT: usize = 512;
 /// The most items any one list may hold, which bounds what a malformed
@@ -83,8 +87,14 @@ pub enum Request {
     /// Sow the seed in `slot` on the tilled soil at the cell's layer
     /// (design 26).
     Plant { cell: u32, layer: u16, slot: u8 },
-    /// Harvest the crop on the cell.
+    /// Harvest the crop on the cell, or clear it if it withered.
     Harvest { cell: u32 },
+    /// Water the crop on the cell from the bucket in hand (`crop-water`
+    /// design 6).
+    Water { cell: u32 },
+    /// Fill the empty bucket in hand at the finished well in `cell` whose
+    /// ground is `layer` (`building-planner` design 18).
+    DrawWater { cell: u32, layer: u16 },
 }
 
 /// Why a request was refused. No undo rides with it: the server re-sends
@@ -117,6 +127,23 @@ pub enum Refusal {
     NotRipe,
     /// No room in the pack for all of it.
     NoRoom,
+    /// The bucket holds sea water, which waters nothing.
+    SaltWater,
+    /// The crop takes no water now.
+    NoWater,
+    /// No finished well there (`building-planner` design 18).
+    NoWell,
+    /// The hand holds no empty bucket.
+    NoBucket,
+}
+
+impl From<crate::building::well::Refused> for Refusal {
+    fn from(r: crate::building::well::Refused) -> Self {
+        match r {
+            crate::building::well::Refused::NoWell => Refusal::NoWell,
+            crate::building::well::Refused::NoBucket => Refusal::NoBucket,
+        }
+    }
 }
 
 impl From<crate::farming::accept::Refused> for Refusal {
@@ -130,6 +157,8 @@ impl From<crate::farming::accept::Refused> for Refusal {
             F::NoCrop => Refusal::NoCrop,
             F::NotRipe => Refusal::NotRipe,
             F::NoRoom => Refusal::NoRoom,
+            F::SaltWater => Refusal::SaltWater,
+            F::NoWater => Refusal::NoWater,
         }
     }
 }
@@ -581,7 +610,7 @@ const JOIN_REFUSALS: [JoinRefusal; 6] = [
     JoinRefusal::Banned,
     JoinRefusal::WrongPassword,
 ];
-const REFUSALS: [Refusal; 13] = [
+const REFUSALS: [Refusal; 17] = [
     Refusal::OutOfWorld,
     Refusal::Unchanged,
     Refusal::EmptySlot,
@@ -595,6 +624,10 @@ const REFUSALS: [Refusal; 13] = [
     Refusal::NoCrop,
     Refusal::NotRipe,
     Refusal::NoRoom,
+    Refusal::SaltWater,
+    Refusal::NoWater,
+    Refusal::NoWell,
+    Refusal::NoBucket,
 ];
 
 fn code_of<T: PartialEq>(table: &[T], v: &T) -> u8 {
@@ -670,6 +703,15 @@ impl ToServer {
                     Request::Harvest { cell } => {
                         w.u8(7);
                         w.u32(cell);
+                    }
+                    Request::Water { cell } => {
+                        w.u8(8);
+                        w.u32(cell);
+                    }
+                    Request::DrawWater { cell, layer } => {
+                        w.u8(9);
+                        w.u32(cell);
+                        w.u16(layer);
                     }
                     Request::Toss { slot, count, at_mm } => {
                         w.u8(5);
@@ -776,6 +818,11 @@ impl ToServer {
                         slot: r.u8()?,
                     },
                     7 => Request::Harvest { cell: r.u32()? },
+                    8 => Request::Water { cell: r.u32()? },
+                    9 => Request::DrawWater {
+                        cell: r.u32()?,
+                        layer: r.u16()?,
+                    },
                     5 => Request::Toss {
                         slot: r.u8()?,
                         count: r.u16()?,
@@ -1128,6 +1175,17 @@ mod tests {
             ToServer::Request {
                 id: 14,
                 request: Request::Harvest { cell: 9 },
+            },
+            ToServer::Request {
+                id: 15,
+                request: Request::Water { cell: 9 },
+            },
+            ToServer::Request {
+                id: 16,
+                request: Request::DrawWater {
+                    cell: 9,
+                    layer: 150,
+                },
             },
             ToServer::Request {
                 id: 12,

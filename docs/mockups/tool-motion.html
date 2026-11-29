@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Tools in Hand</title>
-<meta name="description" content="Mockup M36: the pickaxe, shovel, axe, rod and bare hands in first person, today's motion against the proposed strike, punch and rod motion, by day and by lantern at night.">
+<meta name="description" content="Mockup M36: the pickaxe, shovel, axe, hexel hammer and mallet, rod and bare hands in first person, today's motion against the proposed strike, punch and rod motion, pieces fading in stroke by stroke, by day and by lantern at night.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@500;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
 <style>
@@ -58,6 +58,8 @@
   .hitmark { position: absolute; left: 50%; top: 50%; width: 34px; height: 34px; transform: translate(-50%, -50%); pointer-events: none; opacity: 0; }
   .hitmark line { stroke: #fff; stroke-width: 2.5; stroke-linecap: square; }
   .hud { position: absolute; left: 50%; bottom: 7%; transform: translateX(-50%); display: grid; justify-items: center; gap: 4px; pointer-events: none; }
+  .hud .offer { font: 12px "IBM Plex Mono", monospace; color: #fffefe; text-shadow: 1px 1px 0 #000; white-space: nowrap; }
+  .hud .offer:empty, .hud .say:empty { display: none; }
   .hud .say { font: 12px "IBM Plex Mono", monospace; color: #f2d485; text-shadow: 1px 1px 0 #000; white-space: nowrap; }
   .hud .meter { width: 130px; height: 6px; border: 1px solid rgba(140, 191, 189, 0.6); background: rgba(5, 15, 20, 0.72); }
   .hud .meter > i { display: block; height: 100%; width: 0; background: #f0b53d; }
@@ -159,7 +161,7 @@
         <li><strong>Arcs:</strong> the fist swings about the shoulder, and the rod tip arcs over on the cast.</li>
         <li><strong>Secondary action:</strong> chips, the hit marker, the camera kick (0 unless raised), the sleeve and cuff, the idle breathing sway between strokes.</li>
         <li><strong>Timing:</strong> one steady beat from the dig's own clock; heavier tools wind up slower and hold the impact longer; lower tiers a little slower.</li>
-        <li><strong>Exaggeration:</strong> one <code>exaggerate</code> value (0–1.5) pushes or calms the raise, recoil and kick together.</li>
+        <li><strong>Exaggeration:</strong> one <code>exaggerate</code> value (0-1.5) pushes or calms the raise, recoil and kick together.</li>
         <li><strong>Solid drawing:</strong> the Hand tab shows each pose from any side; the fist must read as one solid fist and the arm must leave the screen edge.</li>
         <li><strong>Appeal:</strong> the owner's call, on this page.</li>
       </ul>
@@ -168,15 +170,32 @@
       <p>The line is the game's own rules, <code>pbd_core::fishing</code>, with <code>fauna.ron</code>'s numbers and the species' pull and strength. Left button: hold to charge and let go to cast, click when the float goes under to strike, then <strong>hold to reel</strong>. Right click winds an empty line in.</p>
       <ul>
         <li><strong>Tension</strong> (the meter) starts at 0.2 on the strike. While you reel it rises 0.35 a second, plus 0.8 × the fish's pull × its stamina while it runs. With the button up it falls 0.7 a second.</li>
-        <li><strong>The fish runs and rests</strong> in turns: a run of 0.8–2&nbsp;s at its full pull, a rest of 1.2–3&nbsp;s. While it runs, reeling takes in less line (1.8&nbsp;m/s × (1 − 0.6 × min(pull / 1.5, 1))) and the tension climbs much faster; with the button up it takes line back out at 1.2 × pull × stamina m/s.</li>
+        <li><strong>The fish runs and rests</strong> in turns: a run of 0.8-2&nbsp;s at its full pull, a rest of 1.2-3&nbsp;s. While it runs, reeling takes in less line (1.8&nbsp;m/s × (1 − 0.6 × min(pull / 1.5, 1))) and the tension climbs much faster; with the button up it takes line back out at 1.2 × pull × stamina m/s.</li>
         <li><strong>Stamina</strong> falls 0.08 a second while the fish runs against a line over 0.25 tension, never under 0.15: a tired fish pulls less.</li>
         <li><strong>The line snaps</strong> when the tension reaches 1. <strong>The fish is landed</strong> when the line is down to 1.3&nbsp;m, or the float is in water under 0.15&nbsp;m deep.</li>
         <li>So the fight is: reel while it rests, ease off when it runs (the tension shoots up and the line goes out), and reel again. Holding the button the whole way snaps the line in about two seconds; never reeling never lands it.</li>
         <li>The meter is green to 0.55, amber to 0.8 and red above, as the game's HUD. The prompts are the game's (<code>fish.rs</code>): "Hold to reel - ease off when it runs", "The line snapped - the … is gone", "&lt;name&gt; - N cm", and the others.</li>
         <li><strong>What shows the run:</strong> in the game, only the line: the float stays pulled under at the bite's depth through the fight, and while the fish runs the place the line enters the water weaves 0.12 × pull rad either side. The page adds ripples there while it runs, and its readout under the view names the run and the stamina. The game has no run prompt; a cue could be added if this is still hard to read.</li>
         <li><strong>Land</strong> and <strong>Snap</strong> hook a fish and let a bot play it: Land reels while the tension is low and eases off when it climbs or the fish runs; Snap holds the button down. <strong>Fight</strong> hooks one and hands it to you. <strong>Play all</strong> casts, waits for the bite, strikes and lands it.</li>
-        <li><strong>Approximated:</strong> when a fish comes to the float (the game's schools) is the page's: 0.8–2.4&nbsp;s after the splash time. The nibbles, bite window, fight, snap and landing are the game's rules.</li>
+        <li><strong>Approximated:</strong> when a fish comes to the float (the game's schools) is the page's: 0.8-2.4&nbsp;s after the splash time. The nibbles, bite window, fight, snap and landing are the game's rules.</li>
       </ul>
+      <h3>The hammer and the mallet (the Hammer tab, <code>hammers</code>; version 20)</h3>
+      <p>The owner, 2026-11-29: <em>"We need to introduce hammers to carpentry"</em>, and <em>"Hammer for assembling houses, wooden structures etc"</em>. A construction site is assembled piece by piece with the tool in hand. Then, on the survey: <em>"These tools should look more like existing tools made out of hexagons"</em> (G25), <em>"Mallet would make more sense for stone masonry. Hammer for wood stuff"</em> (G27) and <em>"No nails ever please. Simplify this to show some kind of shader noise alpha cuttaway fade in pattern"</em> (G26). And on version 17: <em>"the hammer is oriented wrong. The flat end of the hammer should point towards the target that we are hammering."</em>, then <em>"The hammer orientation shouldnt change depending on where the target is. The target im talking about is the crosshair."</em> And: <em>"Similar to mining, not finishing hammering a piece doesnt consume hammer durability or resources. The shader animation just reverts it back if the part wasn't completed."</em></p>
+      <ul>
+        <li><strong>Two tools.</strong> The <strong>Mallet</strong>, a wooden mallet with a big squarish wooden head, strikes stone pieces: the stone wall, a tower, the well, the stone aqueduct. The <strong>Hammer</strong>, a carpenter's hammer with no claw, a round face and a cross peen, in <strong>Stone</strong>, <strong>Bronze</strong> and <strong>Iron</strong>, strikes wood pieces: a house's floors, walls, roof and stairs, the palisade, the wood aqueduct.</li>
+        <li><strong>Sites</strong>: <strong>House</strong>, a timber house on a hex floor, its back walls and posts up, the front walls and the roof to build; <strong>Stone work</strong>, a short garden wall beside it, one course laid and three to build, in the settlement set's ashlar. Picking the mallet goes to the stone, a hammer to the house, and picking a site brings its tool. Hold on the view, or press <strong>Strike</strong>; after the last piece the site starts again.</li>
+        <li><strong>Hexel tools</strong> (G25): each is one profile filled with hexes at the held set's spacing, a handle and a head, meshed as the pickaxe, shovel and axe are (<code>hexel::mesh</code>, the same face shades, the same held material and light), in the set's own palette: the wood and grip colours for handles and the mallet's head, the iron greys for a hammer's head, tinted per tier by the game's <code>tier_tint</code> as the other tools' heads are, except bronze: through <code>tier_tint</code> the greys came out a tan beside the handle's wood, so the page gives the bronze head its own warm gold-orange with a brighter worn face. That is a mockup tint, to carry into <code>tier_tint</code> if the owner likes it. The hammer's head is necked behind a worn bright face, with a collar each side of the eye and the peen tapering to an edge; the stone hammer's head is a shaped hammerstone lashed on with cord; the mallet's head has its grain along it, end grain on both faces and every edge chamfered. They are held in the axe's grip.</li>
+        <li><strong>The face points at the crosshair, whatever is struck</strong> (version 20). There is one stroke, in view space, the same for every piece and every tool, the mallet included, as the punch is: nothing in it depends on what is under the crosshair. At rest the face looks along the line from the head to the view ray through the crosshair, the head held up beside it, the peen back toward the player. At the top of the windup it is cocked back, the face still turned roughly toward the centre. At the hit it drives straight toward the crosshair (<code>drive_m</code> forward along the view), ending just short of it to its right, square to the view ray, like the fist's punch forward into the view. The recoil bounces it back along the same line. The eye stands where version 17 stood at the house, the whole house in view, and at a comfortable standing view of the course at the stone wall; its pitch is whatever frames the piece.</li>
+        <li><strong>The fade-in</strong> (G26; no pegs, no nails): from its first stroke a piece's ghost is replaced by the piece itself, textured and lit by the sun or moon and the lamps, drawn through a noise cutaway: a fixed noise per piece on a 1/16&nbsp;m grid (the textures' texel), and every fragment above the piece's progress is not drawn. Each stroke moves the progress on by 1/strokes, easing up over <code>fade_s</code> (0.15&nbsp;s) from the impact, so the piece fills in stroke by stroke and is solid on the last. A thin warm edge glows along the front. Each impact still shakes the piece and puffs sawdust off wood, grit off stone. Only the piece in hand shows its ghost.</li>
+        <li><strong>An unfinished piece reverts</strong>, as an unfinished dig does: letting go of <strong>Strike</strong> (or, in the game, the aim leaving the piece) before its last stroke puts the count back to 0, and the fade-in runs back down to the ghost over <code>revert_s</code> (0.3&nbsp;s). Nothing is spent: the goods and the tool's wear are taken only when a piece is placed. This page shows neither counter; on this page the aim never leaves the piece, so letting go is how a stroke stops.</li>
+        <li><strong>Strokes</strong>: <code>max(1, round(base &times; mult))</code>. The mallet's mult is 1.0 (<code>mallet_strokes</code>); the hammer's are stone 1.0, bronze 0.6 and iron 0.4 (<code>hammer_strokes</code>): the stone hammer is the first wood tier and takes today's counts. A wall or a course (base 3) takes 3, 3, 2 and 1; the roof (base 2) 2, 1, 1.</li>
+        <li><strong>Today</strong>: the game today. F on a ghost counts its first stroke on the press and one every <code>stroke_s</code> (0.5&nbsp;s), always the base count; nothing is drawn in the hand, which keeps the slot's tool (the axe here) standing still, and the piece appears whole on the last stroke.</li>
+        <li><strong>Proposed</strong>: the tool in the approved hand, swung in four stages. <strong>Windup</strong> (<code>windup_s</code>, eased out): the forearm lifts on the shoulder arc (<code>raise_rad</code>) and the wrist cocks the head back (<code>windup_rad</code>). <strong>Anticipation</strong> (<code>anticipate_s</code>, <code>anticipate_rad</code>): a little further back, held. <strong>Hit</strong> (<code>strike_s</code>, t&sup3;, fastest at contact; <code>impact_hold_s</code>): the head drives forward toward the crosshair, turning by <code>strike_rad</code> and driving <code>drive_m</code>, the arm stretching <code>extend_m</code>. <strong>Recoil</strong> (<code>recoil_s</code>, <code>bounce_rad</code>, <code>recover_s</code>): the head bounces back along the same line with an overshoot, then eases to rest or into the next windup.</li>
+        <li>Every impact lands on a stroke event of the rule: the first <code>first_stroke_s</code> (0.23&nbsp;s) after the press, so the tool can rise before it falls, then one every <code>stroke_s</code> through piece after piece. A stroke longer than the beat shortens its windup, anticipation and recover, never the hit. A heavier head (<code>*_weight</code>) winds up slower within the same beat: the mallet's is 1.3, the heaviest.</li>
+        <li><strong>Tune</strong> holds the rule's values (<code>building_planner.ron</code>: the beat, the first stroke and the two multiplier sets) and the stroke's (<code>held.ron</code>'s <code>hammer</code> block, with <code>fade_s</code>, <code>revert_s</code> and <code>drive_m</code>), and prints both.</li>
+        <li>Approximated: the house pieces and the wall's courses are plain panels and blocks in the settlement textures (<code>halftimber</code>, <code>plank</code>, <code>timber</code>, <code>thatch</code>, <code>stone</code>), not the planner's cut pieces; the ghost is a flat cyan tint, dimmed at night; the lamps are the page's lanterns, one at the house's corner by the wall and one inside. The house is one storey, so no upper storey is shown. The bench of version 17 is gone with the pegs: furniture comes second.</li>
+      </ul>
+
       <h3>The rod (Proposed)</h3>
       <p><code>rod-motion</code> design 2: a damped spring toward each phase's target (<code>spring_hz</code>, <code>damping</code>), so a phase change never pops. The cast is an overhead cast in four stages (owner, 2026-11-17: "the casting fishing line the hand should be raised above shoulder"): the <strong>windup</strong> raises the fist on an arc about the shoulder, <code>cast_raise_m</code> up and <code>cast_back_m</code> back toward the head, so it ends above the right shoulder with the rod pointing up and back, <code>draw_rad</code> back from rest; the <strong>anticipation</strong> is a held coil at the top while the charge fills; the <strong>hit</strong>, on release, drives the arm forward and down along the arc to chest height (<code>cast_reach_m</code> past rest) as the rod flicks to −<code>flick_rad</code> in <code>flick_s</code>, pointing at the water; the <strong>recoil</strong> is the tip's wobble and the settle; a nibble twitches the tip; a bite dips it; while a fish is on the rod is held up at <code>fight_rad</code>, pulled down by <code>run_dip_rad</code> while the fish runs, rolled toward its pull up to <code>roll_rad</code>, and shakes by <code>fight_shake_rad</code> × the live tension; reeling turns the fist in a <code>crank_m</code> circle; a catch dips then lifts by <code>catch_rad</code>. <strong>Today</strong>: the rod stands still in every phase.</p>
 
@@ -197,7 +216,7 @@
   </dialog>
 
   <nav class="ptabs" role="tablist" aria-label="Tools">
-    <button role="tab" data-tab="dig">Dig</button><button role="tab" data-tab="chop">Chop</button><button role="tab" data-tab="punch">Punch</button><button role="tab" data-tab="fish">Fish</button><button role="tab" data-tab="hand">Hand</button>
+    <button role="tab" data-tab="dig">Dig</button><button role="tab" data-tab="chop">Chop</button><button role="tab" data-tab="punch">Punch</button><button role="tab" data-tab="hammer">Hammer</button><button role="tab" data-tab="fish">Fish</button><button role="tab" data-tab="hand">Hand</button>
     <span class="spacer"></span>
     <span class="seg" id="daynight" role="group" aria-label="Time of day"></span>
   </nav>
@@ -262,6 +281,28 @@
         <label class="chk"><input type="checkbox" data-ctl="poses"> Show poses</label>
       </div>
       <details class="tune"><summary>Tune</summary><span class="label">Punch</span><div class="sliders" data-ctl="punch-sliders"></div><span class="label">Air and refused</span><div class="sliders" data-ctl="swing-sliders"></div><textarea class="ron" readonly data-ctl="ron" aria-label="held.ron"></textarea></details>
+    </div>
+  </section>
+
+  <!-- Hammer -->
+  <section id="tab-hammer" class="tabpanel" role="tabpanel" hidden>
+    <div class="panel">
+      <div class="view" data-view="hammer"><canvas aria-label="First-person view: hold to strike with the hammer or the mallet"></canvas><div class="crosshair"></div>
+        <svg class="hitmark" viewBox="0 0 34 34" aria-hidden="true"><line x1="5" y1="5" x2="12" y2="12"/><line x1="29" y1="5" x2="22" y2="12"/><line x1="5" y1="29" x2="12" y2="22"/><line x1="29" y1="29" x2="22" y2="22"/></svg>
+        <div class="hud"><span class="offer"></span><span class="say"></span></div>
+        <span class="mode"></span><span class="stage"></span></div>
+      <div class="row">
+        <span class="seg" data-ctl="mode"></span>
+        <span class="seg" data-ctl="at"></span>
+        <button data-ctl="hold" aria-pressed="false">Strike</button>
+        <span class="stat" data-ctl="stat"></span>
+      </div>
+      <div class="row">
+        <span class="label">Tool</span><span class="seg" data-ctl="tier"></span>
+        <label class="chk"><input type="checkbox" data-ctl="slow"> Slow ×0.25</label>
+        <label class="chk"><input type="checkbox" data-ctl="poses"> Show poses</label>
+      </div>
+      <details class="tune"><summary>Tune</summary><span class="label">The rule (building_planner.ron)</span><div class="sliders" data-ctl="rule-sliders"></div><span class="label">The stroke (held.ron, drawn only)</span><div class="sliders" data-ctl="sliders"></div><textarea class="ron" readonly data-ctl="ron" aria-label="building_planner.ron and held.ron"></textarea></details>
     </div>
   </section>
 
@@ -344,7 +385,7 @@
 // The game's own tools and hands: assets/models/held_tools.ron as JSON
 // (tools/gen_held_tools.py writes the RON). hexes are flat [q, r, colour, depth].
 const HELD = /*HELD-DATA*/{"spacing":0.25,"colours":[[238,243,244],[125,138,143],[201,211,214],[94,58,24],[122,77,34],[138,90,43],[114,71,31],[224,123,42],[185,162,122],[156,134,94],[227,93,74],[154,166,171]],"tools":[{"id":"pickaxe","butt":[0.299211,-0.484212,-0.533947],"rotation":[0.421189,0.567979,0.449027,0.546237],"scale":0.0380208,"fist":[0.29,-0.3,-0.58],"tip":[0.263842,0.223161,-0.71079],"hexes":[67,-21,0,0.33,68,-21,0,0.33,69,-21,0,0.33,70,-21,0,0.33,71,-21,0,0.33,72,-21,0,0.33,73,-21,0,0.33,70,-20,1,0.44,71,-20,1,0.44,72,-20,1,0.44,73,-20,0,0.35,74,-20,0,0.35,75,-20,0,0.35,72,-19,1,0.47,73,-19,1,0.47,74,-19,2,0.47,75,-19,0,0.37,76,-19,0,0.37,73,-18,1,0.49,74,-18,2,0.49,75,-18,2,0.49,76,-18,0,0.4,77,-18,0,0.4,74,-17,1,0.52,75,-17,2,0.52,76,-17,2,0.52,77,-17,0,0.42,78,-17,0,0.42,74,-16,1,0.55,75,-16,1,0.55,76,-16,2,0.55,77,-16,2,0.55,78,-16,0,0.44,75,-15,1,0.58,76,-15,2,0.58,77,-15,2,0.58,78,-15,0,0.47,79,-15,0,0.47,75,-14,1,0.61,76,-14,2,0.61,77,-14,2,0.61,78,-14,2,0.61,79,-14,0,0.49,75,-13,1,0.64,76,-13,2,0.64,77,-13,2,0.64,78,-13,2,0.64,79,-13,0,0.51,75,-12,1,0.67,76,-12,2,0.67,77,-12,2,0.67,78,-12,2,0.67,79,-12,0,0.54,75,-11,1,0.7,76,-11,2,0.7,77,-11,2,0.7,78,-11,2,0.7,79,-11,0,0.56,75,-10,1,0.73,76,-10,2,0.73,77,-10,2,0.73,78,-10,2,0.73,79,-10,0,0.58,75,-9,1,0.75,76,-9,2,0.75,77,-9,2,0.75,78,-9,2,0.75,79,-9,0,0.6,75,-8,1,0.75,76,-8,2,0.75,77,-8,2,0.75,78,-8,2,0.75,79,-8,0,0.6,75,-7,1,0.75,76,-7,2,0.75,77,-7,2,0.75,78,-7,2,0.75,79,-7,0,0.6,75,-6,1,0.75,76,-6,2,0.75,77,-6,2,0.75,78,-6,2,0.75,79,-6,0,0.6,74,-5,1,0.75,75,-5,2,0.75,76,-5,2,0.75,77,-5,2,0.75,78,-5,0,0.6,74,-4,1,0.75,75,-4,2,0.75,76,-4,2,0.75,77,-4,2,0.75,78,-4,0,0.6,71,-3,1,1.15,72,-3,1,1.15,73,-3,1,1.15,74,-3,1,1.15,75,-3,1,1.15,76,-3,1,1.15,77,-3,2,0.75,78,-3,0,0.6,0,-2,3,1.0,1,-2,4,0.67,2,-2,3,0.67,3,-2,3,0.67,4,-2,3,0.67,5,-2,4,0.67,6,-2,3,0.67,7,-2,3,0.67,8,-2,3,0.67,9,-2,4,0.67,10,-2,3,0.67,11,-2,3,0.67,12,-2,4,0.67,13,-2,5,0.59,14,-2,5,0.59,15,-2,5,0.59,16,-2,5,0.59,17,-2,5,0.59,18,-2,5,0.59,19,-2,5,0.59,20,-2,5,0.59,21,-2,5,0.59,22,-2,5,0.59,23,-2,5,0.59,24,-2,5,0.59,25,-2,5,0.59,26,-2,5,0.59,27,-2,5,0.59,28,-2,5,0.59,29,-2,5,0.59,30,-2,5,0.59,31,-2,5,0.59,32,-2,5,0.59,33,-2,5,0.59,34,-2,5,0.59,35,-2,5,0.59,36,-2,5,0.59,37,-2,5,0.59,38,-2,5,0.59,39,-2,5,0.59,40,-2,5,0.59,41,-2,5,0.59,42,-2,5,0.59,43,-2,5,0.59,44,-2,5,0.59,45,-2,5,0.59,46,-2,5,0.59,47,-2,5,0.59,48,-2,5,0.59,49,-2,5,0.59,50,-2,5,0.59,51,-2,5,0.59,52,-2,5,0.59,53,-2,5,0.59,54,-2,5,0.59,55,-2,5,0.59,56,-2,5,0.59,57,-2,5,0.59,58,-2,5,0.59,59,-2,5,0.59,60,-2,5,0.59,61,-2,5,0.59,62,-2,5,0.59,63,-2,5,0.59,64,-2,5,0.59,65,-2,5,0.59,66,-2,5,0.59,67,-2,5,0.59,68,-2,5,0.59,69,-2,5,0.59,70,-2,5,0.59,71,-2,1,1.15,72,-2,1,1.15,73,-2,1,1.15,74,-2,1,1.15,75,-2,1,1.15,76,-2,2,0.75,77,-2,0,0.6,0,-1,3,1.0,1,-1,4,0.97,2,-1,3,0.97,3,-1,3,0.97,4,-1,3,0.97,5,-1,3,0.97,6,-1,3,0.97,7,-1,3,0.97,8,-1,4,0.97,9,-1,3,0.97,10,-1,3,0.97,11,-1,3,0.97,12,-1,4,0.97,13,-1,6,0.89,14,-1,6,0.89,15,-1,5,0.89,16,-1,5,0.89,17,-1,6,0.89,18,-1,6,0.89,19,-1,6,0.89,20,-1,5,0.89,21,-1,5,0.89,22,-1,6,0.89,23,-1,6,0.89,24,-1,6,0.89,25,-1,6,0.89,26,-1,6,0.89,27,-1,5,0.89,28,-1,5,0.89,29,-1,6,0.89,30,-1,6,0.89,31,-1,6,0.89,32,-1,5,0.89,33,-1,5,0.89,34,-1,6,0.89,35,-1,6,0.89,36,-1,6,0.89,37,-1,6,0.89,38,-1,6,0.89,39,-1,5,0.89,40,-1,5,0.89,41,-1,6,0.89,42,-1,6,0.89,43,-1,5,0.89,44,-1,5,0.89,45,-1,5,0.89,46,-1,6,0.89,47,-1,6,0.89,48,-1,6,0.89,49,-1,6,0.89,50,-1,5,0.89,51,-1,5,0.89,52,-1,5,0.89,53,-1,6,0.89,54,-1,6,0.89,55,-1,5,0.89,56,-1,5,0.89,57,-1,6,0.89,58,-1,6,0.89,59,-1,6,0.89,60,-1,6,0.89,61,-1,6,0.89,62,-1,5,0.89,63,-1,5,0.89,64,-1,5,0.89,65,-1,6,0.89,66,-1,6,0.89,67,-1,5,0.89,68,-1,5,0.89,69,-1,6,0.89,70,-1,1,1.15,71,-1,1,1.15,72,-1,1,1.15,73,-1,1,1.15,74,-1,1,1.15,75,-1,1,1.15,76,-1,2,0.75,77,-1,0,0.6,-1,0,3,1.0,0,0,4,1.03,1,0,3,1.03,2,0,3,1.03,3,0,3,1.03,4,0,4,1.03,5,0,3,1.03,6,0,3,1.03,7,0,3,1.03,8,0,4,1.03,9,0,3,1.03,10,0,3,1.03,11,0,4,1.03,12,0,5,0.95,13,0,5,0.95,14,0,5,0.95,15,0,5,0.95,16,0,5,0.95,17,0,5,0.95,18,0,5,0.95,19,0,5,0.95,20,0,5,0.95,21,0,5,0.95,22,0,5,0.95,23,0,5,0.95,24,0,5,0.95,25,0,5,0.95,26,0,5,0.95,27,0,5,0.95,28,0,5,0.95,29,0,5,0.95,30,0,5,0.95,31,0,5,0.95,32,0,5,0.95,33,0,5,0.95,34,0,5,0.95,35,0,5,0.95,36,0,5,0.95,37,0,5,0.95,38,0,5,0.95,39,0,5,0.95,40,0,5,0.95,41,0,5,0.95,42,0,5,0.95,43,0,5,0.95,44,0,5,0.95,45,0,5,0.95,46,0,5,0.95,47,0,5,0.95,48,0,5,0.95,49,0,5,0.95,50,0,5,0.95,51,0,5,0.95,52,0,5,0.95,53,0,5,0.95,54,0,5,0.95,55,0,5,0.95,56,0,5,0.95,57,0,5,0.95,58,0,5,0.95,59,0,5,0.95,60,0,5,0.95,61,0,5,0.95,62,0,5,0.95,63,0,5,0.95,64,0,5,0.95,65,0,5,0.95,66,0,5,0.95,67,0,5,0.95,68,0,5,0.95,69,0,5,0.95,70,0,1,1.15,71,0,1,1.15,72,0,1,1.15,73,0,1,1.15,74,0,1,1.15,75,0,2,0.75,76,0,0,0.6,-1,1,3,1.0,0,1,4,0.97,1,1,3,0.97,2,1,3,0.97,3,1,3,0.97,4,1,3,0.97,5,1,3,0.97,6,1,3,0.97,7,1,4,0.97,8,1,3,0.97,9,1,3,0.97,10,1,3,0.97,11,1,4,0.97,12,1,5,0.89,13,1,5,0.89,14,1,6,0.89,15,1,6,0.89,16,1,6,0.89,17,1,6,0.89,18,1,6,0.89,19,1,5,0.89,20,1,5,0.89,21,1,6,0.89,22,1,6,0.89,23,1,6,0.89,24,1,5,0.89,25,1,5,0.89,26,1,6,0.89,27,1,6,0.89,28,1,6,0.89,29,1,6,0.89,30,1,6,0.89,31,1,5,0.89,32,1,5,0.89,33,1,6,0.89,34,1,6,0.89,35,1,5,0.89,36,1,5,0.89,37,1,5,0.89,38,1,6,0.89,39,1,6,0.89,40,1,6,0.89,41,1,6,0.89,42,1,5,0.89,43,1,5,0.89,44,1,5,0.89,45,1,6,0.89,46,1,6,0.89,47,1,5,0.89,48,1,5,0.89,49,1,6,0.89,50,1,6,0.89,51,1,6,0.89,52,1,6,0.89,53,1,6,0.89,54,1,5,0.89,55,1,5,0.89,56,1,6,0.89,57,1,6,0.89,58,1,6,0.89,59,1,5,0.89,60,1,5,0.89,61,1,6,0.89,62,1,6,0.89,63,1,6,0.89,64,1,6,0.89,65,1,6,0.89,66,1,5,0.89,67,1,5,0.89,68,1,6,0.89,69,1,1,1.15,70,1,1,1.15,71,1,1,1.15,72,1,1,1.15,73,1,1,1.15,74,1,1,1.15,75,1,2,0.75,76,1,0,0.6,-2,2,3,1.0,-1,2,4,0.67,0,2,3,0.67,1,2,3,0.67,2,2,3,0.67,3,2,4,0.67,4,2,3,0.67,5,2,3,0.67,6,2,3,0.67,7,2,4,0.67,8,2,3,0.67,9,2,3,0.67,10,2,4,0.67,11,2,5,0.59,12,2,5,0.59,13,2,5,0.59,14,2,5,0.59,15,2,5,0.59,16,2,5,0.59,17,2,5,0.59,18,2,5,0.59,19,2,5,0.59,20,2,5,0.59,21,2,5,0.59,22,2,5,0.59,23,2,5,0.59,24,2,5,0.59,25,2,5,0.59,26,2,5,0.59,27,2,5,0.59,28,2,5,0.59,29,2,5,0.59,30,2,5,0.59,31,2,5,0.59,32,2,5,0.59,33,2,5,0.59,34,2,5,0.59,35,2,5,0.59,36,2,5,0.59,37,2,5,0.59,38,2,5,0.59,39,2,5,0.59,40,2,5,0.59,41,2,5,0.59,42,2,5,0.59,43,2,5,0.59,44,2,5,0.59,45,2,5,0.59,46,2,5,0.59,47,2,5,0.59,48,2,5,0.59,49,2,5,0.59,50,2,5,0.59,51,2,5,0.59,52,2,5,0.59,53,2,5,0.59,54,2,5,0.59,55,2,5,0.59,56,2,5,0.59,57,2,5,0.59,58,2,5,0.59,59,2,5,0.59,60,2,5,0.59,61,2,5,0.59,62,2,5,0.59,63,2,5,0.59,64,2,5,0.59,65,2,5,0.59,66,2,5,0.59,67,2,5,0.59,68,2,5,0.59,69,2,1,1.15,70,2,1,1.15,71,2,1,1.15,72,2,1,1.15,73,2,1,1.15,74,2,2,0.75,75,2,0,0.6,68,3,1,1.15,69,3,1,1.15,70,3,1,1.15,71,3,1,1.15,72,3,1,1.15,73,3,1,1.15,74,3,2,0.75,75,3,0,0.6,70,4,1,0.75,71,4,2,0.75,72,4,2,0.75,73,4,2,0.75,74,4,0,0.6,69,5,1,0.75,70,5,2,0.75,71,5,2,0.75,72,5,2,0.75,73,5,0,0.6,69,6,1,0.75,70,6,2,0.75,71,6,2,0.75,72,6,2,0.75,73,6,0,0.6,68,7,1,0.75,69,7,2,0.75,70,7,2,0.75,71,7,2,0.75,72,7,0,0.6,67,8,1,0.75,68,8,2,0.75,69,8,2,0.75,70,8,2,0.75,71,8,0,0.6,66,9,1,0.75,67,9,2,0.75,68,9,2,0.75,69,9,2,0.75,70,9,0,0.6,65,10,1,0.73,66,10,2,0.73,67,10,2,0.73,68,10,2,0.73,69,10,0,0.58,64,11,1,0.7,65,11,2,0.7,66,11,2,0.7,67,11,2,0.7,68,11,0,0.56,63,12,1,0.67,64,12,2,0.67,65,12,2,0.67,66,12,2,0.67,67,12,0,0.54,62,13,1,0.64,63,13,2,0.64,64,13,2,0.64,65,13,2,0.64,66,13,0,0.51,61,14,1,0.61,62,14,2,0.61,63,14,2,0.61,64,14,2,0.61,65,14,0,0.49,60,15,1,0.58,61,15,2,0.58,62,15,2,0.58,63,15,0,0.47,64,15,0,0.47,58,16,1,0.55,59,16,1,0.55,60,16,2,0.55,61,16,2,0.55,62,16,0,0.44,57,17,1,0.52,58,17,2,0.52,59,17,2,0.52,60,17,0,0.42,61,17,0,0.42,55,18,1,0.49,56,18,2,0.49,57,18,2,0.49,58,18,0,0.4,59,18,0,0.4,53,19,1,0.47,54,19,1,0.47,55,19,2,0.47,56,19,0,0.37,57,19,0,0.37,50,20,1,0.44,51,20,1,0.44,52,20,1,0.44,53,20,0,0.35,54,20,0,0.35,55,20,0,0.35,46,21,0,0.33,47,21,0,0.33,48,21,0,0.33,49,21,0,0.33,50,21,0,0.33,51,21,0,0.33,52,21,0,0.33],"hand":[{"axis":[0.0853,-0.8729,-0.4804],"at":[4.6159,1.1732,1.7209],"radius":0.6955,"length":4.9745,"across":[0.9964,0.0747,0.0411],"width":1.9739,"colour":[227,176,137]},{"axis":[0.1287,0.0922,-0.9874],"at":[6.3541,-0.6165,-0.003],"radius":0.4827,"length":2.0066,"colour":[227,176,137]},{"axis":[-0.0904,0.9832,0.1584],"at":[6.4204,0.036,-0.8214],"radius":0.4827,"length":1.3181,"colour":[195,151,118]},{"axis":[-0.1786,0.5352,0.8257],"at":[6.285,0.8532,-0.3445],"radius":0.4345,"length":1.0972,"colour":[227,176,137]},{"axis":[0.1759,0.1779,-0.9682],"at":[5.4803,-0.6639,-0.1872],"radius":0.5073,"length":2.1907,"colour":[227,176,137]},{"axis":[-0.0192,0.9431,0.332],"at":[5.646,0.1375,-0.9496],"radius":0.5073,"length":1.4805,"colour":[195,151,118]},{"axis":[-0.1094,0.4909,0.8643],"at":[5.5825,0.9865,-0.3297],"radius":0.4565,"length":1.0923,"colour":[227,176,137]},{"axis":[0.2313,0.2889,-0.929],"at":[4.5263,-0.588,-0.2277],"radius":0.4786,"length":1.9972,"colour":[227,176,137]},{"axis":[0.0483,0.9263,0.3738],"at":[4.7697,0.2794,-0.8364],"radius":0.4786,"length":1.4645,"colour":[195,151,118]},{"axis":[-0.1192,0.2775,0.9533],"at":[4.7558,0.9871,-0.2314],"radius":0.4308,"length":0.9225,"colour":[227,176,137]},{"axis":[0.2927,0.4388,-0.8496],"at":[3.544,-0.486,-0.2342],"radius":0.4173,"length":1.3042,"colour":[227,176,137]},{"axis":[0.1508,0.8521,0.5012],"at":[3.7805,0.1579,-0.4872],"radius":0.4173,"length":1.0878,"colour":[195,151,118]},{"axis":[-0.08,0.2912,0.9533],"at":[3.8259,0.641,0.0374],"radius":0.3755,"length":0.7781,"colour":[227,176,137]},{"axis":[0.3218,-0.446,-0.8352],"at":[5.9769,2.1244,0.9781],"radius":0.6075,"length":1.8712,"colour":[227,176,137]},{"axis":[0.1516,-0.6103,-0.7775],"at":[6.3553,1.3261,-0.2667],"radius":0.5245,"length":1.532,"colour":[195,151,118]},{"axis":[-0.0239,-0.6924,-0.7211],"at":[6.4486,0.614,-1.1055],"radius":0.4692,"length":1.0141,"colour":[227,176,137]},{"axis":[-0.6428,0.6717,0.3683],"at":[3.9646,3.6108,3.0614],"radius":1.0227,"length":1.4318,"colour":[227,176,137]},{"axis":[-0.6428,0.6717,0.3683],"at":[3.2679,4.339,3.4606],"radius":1.35,"length":0.7364,"colour":[58,82,110]},{"axis":[-0.6428,0.6717,0.3683],"at":[-0.913,8.7082,5.8559],"radius":1.2682,"length":12.2727,"colour":[77,106,140]}]},{"id":"shovel","butt":[0.29809,-0.461792,-0.539552],"rotation":[-0.0842777,0.0884648,0.718609,0.684596],"scale":0.0333934,"fist":[0.29,-0.3,-0.58],"tip":[0.258612,0.327752,-0.736938],"hexes":[78,-11,1,0.5,79,-11,1,0.5,80,-11,0,0.26,81,-11,0,0.26,82,-11,0,0.26,83,-11,0,0.26,84,-11,0,0.26,85,-11,0,0.26,86,-11,0,0.26,87,-11,0,0.26,88,-11,0,0.26,89,-11,0,0.26,90,-11,0,0.26,91,-11,0,0.26,77,-10,1,0.5,78,-10,1,0.5,79,-10,0,0.26,80,-10,0,0.26,81,-10,0,0.26,82,-10,0,0.26,83,-10,0,0.26,84,-10,0,0.26,85,-10,0,0.26,86,-10,0,0.26,87,-10,0,0.26,88,-10,0,0.26,89,-10,0,0.26,90,-10,0,0.26,91,-10,0,0.26,92,-10,0,0.26,93,-10,0,0.26,94,-10,0,0.26,77,-9,1,0.5,78,-9,1,0.5,79,-9,2,0.36,80,-9,2,0.36,81,-9,2,0.36,82,-9,2,0.36,83,-9,2,0.36,84,-9,2,0.36,85,-9,2,0.36,86,-9,2,0.36,87,-9,2,0.36,88,-9,2,0.36,89,-9,2,0.36,90,-9,2,0.36,91,-9,2,0.36,92,-9,2,0.36,93,-9,2,0.36,94,-9,0,0.26,95,-9,0,0.26,96,-9,0,0.26,76,-8,1,0.5,77,-8,1,0.5,78,-8,2,0.36,79,-8,2,0.36,80,-8,2,0.36,81,-8,2,0.36,82,-8,2,0.36,83,-8,2,0.36,84,-8,2,0.36,85,-8,2,0.36,86,-8,2,0.36,87,-8,2,0.36,88,-8,2,0.36,89,-8,2,0.36,90,-8,2,0.36,91,-8,2,0.36,92,-8,2,0.36,93,-8,2,0.36,94,-8,2,0.36,95,-8,0,0.26,96,-8,0,0.26,76,-7,1,0.5,77,-7,1,0.5,78,-7,2,0.36,79,-7,2,0.36,80,-7,2,0.36,81,-7,2,0.36,82,-7,2,0.36,83,-7,2,0.36,84,-7,2,0.36,85,-7,2,0.36,86,-7,2,0.36,87,-7,2,0.36,88,-7,2,0.36,89,-7,2,0.36,90,-7,2,0.36,91,-7,2,0.36,92,-7,2,0.36,93,-7,2,0.36,94,-7,2,0.36,95,-7,2,0.36,96,-7,0,0.26,97,-7,0,0.26,75,-6,1,0.5,76,-6,1,0.5,77,-6,2,0.36,78,-6,2,0.36,79,-6,2,0.36,80,-6,2,0.36,81,-6,2,0.36,82,-6,2,0.36,83,-6,2,0.36,84,-6,2,0.36,85,-6,2,0.36,86,-6,2,0.36,87,-6,2,0.36,88,-6,2,0.36,89,-6,2,0.36,90,-6,2,0.36,91,-6,2,0.36,92,-6,2,0.36,93,-6,2,0.36,94,-6,2,0.36,95,-6,2,0.36,96,-6,2,0.36,97,-6,0,0.26,75,-5,1,0.5,76,-5,1,0.5,77,-5,2,0.36,78,-5,2,0.36,79,-5,2,0.36,80,-5,2,0.36,81,-5,2,0.36,82,-5,2,0.36,83,-5,2,0.36,84,-5,2,0.36,85,-5,2,0.36,86,-5,2,0.36,87,-5,2,0.36,88,-5,2,0.36,89,-5,2,0.36,90,-5,2,0.36,91,-5,2,0.36,92,-5,2,0.36,93,-5,2,0.36,94,-5,2,0.36,95,-5,2,0.36,96,-5,2,0.36,97,-5,0,0.26,98,-5,0,0.26,74,-4,1,0.5,75,-4,1,0.5,76,-4,2,0.36,77,-4,2,0.36,78,-4,2,0.36,79,-4,2,0.36,80,-4,2,0.36,81,-4,2,0.36,82,-4,2,0.36,83,-4,2,0.36,84,-4,2,0.36,85,-4,2,0.36,86,-4,2,0.36,87,-4,2,0.36,88,-4,2,0.36,89,-4,2,0.36,90,-4,2,0.36,91,-4,2,0.36,92,-4,2,0.36,93,-4,2,0.36,94,-4,2,0.36,95,-4,2,0.36,96,-4,2,0.36,97,-4,0,0.26,98,-4,0,0.26,74,-3,1,0.5,75,-3,1,0.5,76,-3,2,0.36,77,-3,2,0.36,78,-3,2,0.36,79,-3,2,0.36,80,-3,2,0.36,81,-3,2,0.36,82,-3,2,0.36,83,-3,2,0.36,84,-3,2,0.36,85,-3,2,0.36,86,-3,2,0.36,87,-3,2,0.36,88,-3,2,0.36,89,-3,2,0.36,90,-3,2,0.36,91,-3,2,0.36,92,-3,2,0.36,93,-3,2,0.36,94,-3,2,0.36,95,-3,2,0.36,96,-3,2,0.36,97,-3,0,0.26,98,-3,0,0.26,1,-2,3,0.76,2,-2,3,0.76,3,-2,7,0.76,4,-2,7,0.76,5,-2,7,0.76,6,-2,7,0.76,7,-2,7,0.76,8,-2,7,0.76,9,-2,7,0.76,10,-2,7,0.76,11,-2,7,0.76,12,-2,5,0.71,13,-2,5,0.71,14,-2,5,0.71,15,-2,5,0.71,16,-2,5,0.71,17,-2,5,0.71,18,-2,5,0.71,19,-2,5,0.71,20,-2,5,0.71,21,-2,5,0.71,22,-2,5,0.71,23,-2,5,0.71,24,-2,5,0.71,25,-2,5,0.71,26,-2,5,0.71,27,-2,5,0.71,28,-2,5,0.71,29,-2,5,0.71,30,-2,5,0.71,31,-2,5,0.71,32,-2,5,0.71,33,-2,5,0.71,34,-2,5,0.71,35,-2,5,0.71,36,-2,5,0.71,37,-2,5,0.71,38,-2,5,0.71,39,-2,5,0.71,40,-2,5,0.71,41,-2,5,0.71,42,-2,5,0.71,43,-2,5,0.71,44,-2,5,0.71,45,-2,5,0.71,46,-2,5,0.71,47,-2,5,0.71,48,-2,5,0.71,49,-2,5,0.71,50,-2,5,0.71,51,-2,5,0.71,52,-2,5,0.71,53,-2,5,0.71,54,-2,5,0.71,55,-2,5,0.71,56,-2,5,0.71,57,-2,5,0.71,58,-2,5,0.71,59,-2,5,0.71,60,-2,5,0.71,61,-2,5,0.71,62,-2,5,0.71,63,-2,5,0.71,64,-2,5,0.71,65,-2,5,0.71,66,-2,5,0.71,67,-2,5,0.71,68,-2,5,0.71,69,-2,1,0.9,70,-2,1,0.9,71,-2,1,0.9,72,-2,1,0.9,73,-2,1,0.5,74,-2,1,0.5,75,-2,2,0.36,76,-2,2,0.36,77,-2,2,0.36,78,-2,2,0.36,79,-2,2,0.36,80,-2,2,0.36,81,-2,2,0.36,82,-2,2,0.36,83,-2,2,0.36,84,-2,2,0.36,85,-2,2,0.36,86,-2,2,0.36,87,-2,2,0.36,88,-2,2,0.36,89,-2,2,0.36,90,-2,2,0.36,91,-2,2,0.36,92,-2,2,0.36,93,-2,2,0.36,94,-2,2,0.36,95,-2,2,0.36,96,-2,2,0.36,97,-2,0,0.26,98,-2,0,0.26,1,-1,3,0.95,2,-1,7,0.95,3,-1,7,0.95,4,-1,7,0.95,5,-1,7,0.95,6,-1,7,0.95,7,-1,7,0.95,8,-1,7,0.95,9,-1,7,0.95,10,-1,7,0.95,11,-1,6,0.9,12,-1,6,0.9,13,-1,6,0.9,14,-1,6,0.9,15,-1,5,0.9,16,-1,5,0.9,17,-1,6,0.9,18,-1,6,0.9,19,-1,6,0.9,20,-1,5,0.9,21,-1,5,0.9,22,-1,6,0.9,23,-1,6,0.9,24,-1,6,0.9,25,-1,6,0.9,26,-1,6,0.9,27,-1,5,0.9,28,-1,5,0.9,29,-1,6,0.9,30,-1,6,0.9,31,-1,6,0.9,32,-1,5,0.9,33,-1,5,0.9,34,-1,6,0.9,35,-1,6,0.9,36,-1,6,0.9,37,-1,6,0.9,38,-1,6,0.9,39,-1,5,0.9,40,-1,5,0.9,41,-1,6,0.9,42,-1,6,0.9,43,-1,5,0.9,44,-1,5,0.9,45,-1,5,0.9,46,-1,6,0.9,47,-1,6,0.9,48,-1,6,0.9,49,-1,6,0.9,50,-1,5,0.9,51,-1,5,0.9,52,-1,5,0.9,53,-1,6,0.9,54,-1,6,0.9,55,-1,5,0.9,56,-1,5,0.9,57,-1,6,0.9,58,-1,6,0.9,59,-1,6,0.9,60,-1,6,0.9,61,-1,6,0.9,62,-1,5,0.9,63,-1,5,0.9,64,-1,5,0.9,65,-1,6,0.9,66,-1,6,0.9,67,-1,5,0.9,68,-1,1,0.9,69,-1,1,0.9,70,-1,1,0.9,71,-1,1,0.9,72,-1,1,0.9,73,-1,1,0.8,74,-1,1,0.8,75,-1,1,0.8,76,-1,1,0.8,77,-1,1,0.8,78,-1,1,0.8,79,-1,1,0.8,80,-1,1,0.8,81,-1,1,0.8,82,-1,1,0.8,83,-1,1,0.8,84,-1,1,0.8,85,-1,1,0.8,86,-1,1,0.8,87,-1,2,0.36,88,-1,2,0.36,89,-1,2,0.36,90,-1,2,0.36,91,-1,2,0.36,92,-1,2,0.36,93,-1,2,0.36,94,-1,2,0.36,95,-1,2,0.36,96,-1,2,0.36,97,-1,0,0.26,0,0,3,1.0,1,0,3,1.0,2,0,7,1.0,3,0,7,1.0,4,0,7,1.0,5,0,7,1.0,6,0,7,1.0,7,0,7,1.0,8,0,7,1.0,9,0,7,1.0,10,0,7,1.0,11,0,5,0.95,12,0,5,0.95,13,0,5,0.95,14,0,5,0.95,15,0,5,0.95,16,0,5,0.95,17,0,5,0.95,18,0,5,0.95,19,0,5,0.95,20,0,5,0.95,21,0,5,0.95,22,0,5,0.95,23,0,5,0.95,24,0,5,0.95,25,0,5,0.95,26,0,5,0.95,27,0,5,0.95,28,0,5,0.95,29,0,5,0.95,30,0,5,0.95,31,0,5,0.95,32,0,5,0.95,33,0,5,0.95,34,0,5,0.95,35,0,5,0.95,36,0,5,0.95,37,0,5,0.95,38,0,5,0.95,39,0,5,0.95,40,0,5,0.95,41,0,5,0.95,42,0,5,0.95,43,0,5,0.95,44,0,5,0.95,45,0,5,0.95,46,0,5,0.95,47,0,5,0.95,48,0,5,0.95,49,0,5,0.95,50,0,5,0.95,51,0,5,0.95,52,0,5,0.95,53,0,5,0.95,54,0,5,0.95,55,0,5,0.95,56,0,5,0.95,57,0,5,0.95,58,0,5,0.95,59,0,5,0.95,60,0,5,0.95,61,0,5,0.95,62,0,5,0.95,63,0,5,0.95,64,0,5,0.95,65,0,5,0.95,66,0,5,0.95,67,0,5,0.95,68,0,1,0.9,69,0,1,0.9,70,0,1,0.9,71,0,1,0.9,72,0,1,0.8,73,0,1,0.8,74,0,1,0.8,75,0,1,0.8,76,0,1,0.8,77,0,1,0.8,78,0,1,0.8,79,0,1,0.8,80,0,1,0.8,81,0,1,0.8,82,0,1,0.8,83,0,1,0.8,84,0,1,0.8,85,0,1,0.8,86,0,1,0.8,87,0,2,0.36,88,0,2,0.36,89,0,2,0.36,90,0,2,0.36,91,0,2,0.36,92,0,2,0.36,93,0,2,0.36,94,0,2,0.36,95,0,2,0.36,96,0,2,0.36,97,0,0,0.26,0,1,3,0.95,1,1,7,0.95,2,1,7,0.95,3,1,7,0.95,4,1,7,0.95,5,1,7,0.95,6,1,7,0.95,7,1,7,0.95,8,1,7,0.95,9,1,7,0.95,10,1,6,0.9,11,1,6,0.9,12,1,5,0.9,13,1,5,0.9,14,1,6,0.9,15,1,6,0.9,16,1,6,0.9,17,1,6,0.9,18,1,6,0.9,19,1,5,0.9,20,1,5,0.9,21,1,6,0.9,22,1,6,0.9,23,1,6,0.9,24,1,5,0.9,25,1,5,0.9,26,1,6,0.9,27,1,6,0.9,28,1,6,0.9,29,1,6,0.9,30,1,6,0.9,31,1,5,0.9,32,1,5,0.9,33,1,6,0.9,34,1,6,0.9,35,1,5,0.9,36,1,5,0.9,37,1,5,0.9,38,1,6,0.9,39,1,6,0.9,40,1,6,0.9,41,1,6,0.9,42,1,5,0.9,43,1,5,0.9,44,1,5,0.9,45,1,6,0.9,46,1,6,0.9,47,1,5,0.9,48,1,5,0.9,49,1,6,0.9,50,1,6,0.9,51,1,6,0.9,52,1,6,0.9,53,1,6,0.9,54,1,5,0.9,55,1,5,0.9,56,1,6,0.9,57,1,6,0.9,58,1,6,0.9,59,1,5,0.9,60,1,5,0.9,61,1,6,0.9,62,1,6,0.9,63,1,6,0.9,64,1,6,0.9,65,1,6,0.9,66,1,5,0.9,67,1,1,0.9,68,1,1,0.9,69,1,1,0.9,70,1,1,0.9,71,1,1,0.9,72,1,1,0.8,73,1,1,0.8,74,1,1,0.8,75,1,1,0.8,76,1,1,0.8,77,1,1,0.8,78,1,1,0.8,79,1,1,0.8,80,1,1,0.8,81,1,1,0.8,82,1,1,0.8,83,1,1,0.8,84,1,1,0.8,85,1,1,0.8,86,1,2,0.36,87,1,2,0.36,88,1,2,0.36,89,1,2,0.36,90,1,2,0.36,91,1,2,0.36,92,1,2,0.36,93,1,2,0.36,94,1,2,0.36,95,1,2,0.36,96,1,0,0.26,-1,2,3,0.76,0,2,3,0.76,1,2,7,0.76,2,2,7,0.76,3,2,7,0.76,4,2,7,0.76,5,2,7,0.76,6,2,7,0.76,7,2,7,0.76,8,2,7,0.76,9,2,7,0.76,10,2,5,0.71,11,2,5,0.71,12,2,5,0.71,13,2,5,0.71,14,2,5,0.71,15,2,5,0.71,16,2,5,0.71,17,2,5,0.71,18,2,5,0.71,19,2,5,0.71,20,2,5,0.71,21,2,5,0.71,22,2,5,0.71,23,2,5,0.71,24,2,5,0.71,25,2,5,0.71,26,2,5,0.71,27,2,5,0.71,28,2,5,0.71,29,2,5,0.71,30,2,5,0.71,31,2,5,0.71,32,2,5,0.71,33,2,5,0.71,34,2,5,0.71,35,2,5,0.71,36,2,5,0.71,37,2,5,0.71,38,2,5,0.71,39,2,5,0.71,40,2,5,0.71,41,2,5,0.71,42,2,5,0.71,43,2,5,0.71,44,2,5,0.71,45,2,5,0.71,46,2,5,0.71,47,2,5,0.71,48,2,5,0.71,49,2,5,0.71,50,2,5,0.71,51,2,5,0.71,52,2,5,0.71,53,2,5,0.71,54,2,5,0.71,55,2,5,0.71,56,2,5,0.71,57,2,5,0.71,58,2,5,0.71,59,2,5,0.71,60,2,5,0.71,61,2,5,0.71,62,2,5,0.71,63,2,5,0.71,64,2,5,0.71,65,2,5,0.71,66,2,5,0.71,67,2,1,0.9,68,2,1,0.9,69,2,1,0.9,70,2,1,0.9,71,2,1,0.5,72,2,1,0.5,73,2,2,0.36,74,2,2,0.36,75,2,2,0.36,76,2,2,0.36,77,2,2,0.36,78,2,2,0.36,79,2,2,0.36,80,2,2,0.36,81,2,2,0.36,82,2,2,0.36,83,2,2,0.36,84,2,2,0.36,85,2,2,0.36,86,2,2,0.36,87,2,2,0.36,88,2,2,0.36,89,2,2,0.36,90,2,2,0.36,91,2,2,0.36,92,2,2,0.36,93,2,2,0.36,94,2,2,0.36,95,2,0,0.26,96,2,0,0.26,71,3,1,0.5,72,3,1,0.5,73,3,2,0.36,74,3,2,0.36,75,3,2,0.36,76,3,2,0.36,77,3,2,0.36,78,3,2,0.36,79,3,2,0.36,80,3,2,0.36,81,3,2,0.36,82,3,2,0.36,83,3,2,0.36,84,3,2,0.36,85,3,2,0.36,86,3,2,0.36,87,3,2,0.36,88,3,2,0.36,89,3,2,0.36,90,3,2,0.36,91,3,2,0.36,92,3,2,0.36,93,3,2,0.36,94,3,0,0.26,95,3,0,0.26,70,4,1,0.5,71,4,1,0.5,72,4,2,0.36,73,4,2,0.36,74,4,2,0.36,75,4,2,0.36,76,4,2,0.36,77,4,2,0.36,78,4,2,0.36,79,4,2,0.36,80,4,2,0.36,81,4,2,0.36,82,4,2,0.36,83,4,2,0.36,84,4,2,0.36,85,4,2,0.36,86,4,2,0.36,87,4,2,0.36,88,4,2,0.36,89,4,2,0.36,90,4,2,0.36,91,4,2,0.36,92,4,2,0.36,93,4,0,0.26,94,4,0,0.26,70,5,1,0.5,71,5,1,0.5,72,5,2,0.36,73,5,2,0.36,74,5,2,0.36,75,5,2,0.36,76,5,2,0.36,77,5,2,0.36,78,5,2,0.36,79,5,2,0.36,80,5,2,0.36,81,5,2,0.36,82,5,2,0.36,83,5,2,0.36,84,5,2,0.36,85,5,2,0.36,86,5,2,0.36,87,5,2,0.36,88,5,2,0.36,89,5,2,0.36,90,5,2,0.36,91,5,2,0.36,92,5,0,0.26,93,5,0,0.26,69,6,1,0.5,70,6,1,0.5,71,6,2,0.36,72,6,2,0.36,73,6,2,0.36,74,6,2,0.36,75,6,2,0.36,76,6,2,0.36,77,6,2,0.36,78,6,2,0.36,79,6,2,0.36,80,6,2,0.36,81,6,2,0.36,82,6,2,0.36,83,6,2,0.36,84,6,2,0.36,85,6,2,0.36,86,6,2,0.36,87,6,2,0.36,88,6,2,0.36,89,6,2,0.36,90,6,2,0.36,91,6,0,0.26,69,7,1,0.5,70,7,1,0.5,71,7,2,0.36,72,7,2,0.36,73,7,2,0.36,74,7,2,0.36,75,7,2,0.36,76,7,2,0.36,77,7,2,0.36,78,7,2,0.36,79,7,2,0.36,80,7,2,0.36,81,7,2,0.36,82,7,2,0.36,83,7,2,0.36,84,7,2,0.36,85,7,2,0.36,86,7,2,0.36,87,7,2,0.36,88,7,2,0.36,89,7,0,0.26,90,7,0,0.26,68,8,1,0.5,69,8,1,0.5,70,8,2,0.36,71,8,2,0.36,72,8,2,0.36,73,8,2,0.36,74,8,2,0.36,75,8,2,0.36,76,8,2,0.36,77,8,2,0.36,78,8,2,0.36,79,8,2,0.36,80,8,2,0.36,81,8,2,0.36,82,8,2,0.36,83,8,2,0.36,84,8,2,0.36,85,8,2,0.36,86,8,2,0.36,87,8,0,0.26,88,8,0,0.26,68,9,1,0.5,69,9,1,0.5,70,9,2,0.36,71,9,2,0.36,72,9,2,0.36,73,9,2,0.36,74,9,2,0.36,75,9,2,0.36,76,9,2,0.36,77,9,2,0.36,78,9,2,0.36,79,9,2,0.36,80,9,2,0.36,81,9,2,0.36,82,9,2,0.36,83,9,2,0.36,84,9,2,0.36,85,9,0,0.26,86,9,0,0.26,87,9,0,0.26,67,10,1,0.5,68,10,1,0.5,69,10,0,0.26,70,10,0,0.26,71,10,0,0.26,72,10,0,0.26,73,10,0,0.26,74,10,0,0.26,75,10,0,0.26,76,10,0,0.26,77,10,0,0.26,78,10,0,0.26,79,10,0,0.26,80,10,0,0.26,81,10,0,0.26,82,10,0,0.26,83,10,0,0.26,84,10,0,0.26,67,11,1,0.5,68,11,1,0.5,69,11,0,0.26,70,11,0,0.26,71,11,0,0.26,72,11,0,0.26,73,11,0,0.26,74,11,0,0.26,75,11,0,0.26,76,11,0,0.26,77,11,0,0.26,78,11,0,0.26,79,11,0,0.26,80,11,0,0.26],"hand":[{"axis":[0.0853,0.4698,-0.8786],"at":[4.5646,-1.9341,1.3532],"radius":0.7882,"length":5.6378,"across":[0.9964,-0.0402,0.0752],"width":2.237,"colour":[227,176,137]},{"axis":[0.1287,0.9884,0.0803],"at":[6.5346,-0.0051,-0.6987],"radius":0.5471,"length":2.2741,"colour":[227,176,137]},{"axis":[-0.0904,-0.1465,0.9851],"at":[6.6097,0.9314,0.0296],"radius":0.5471,"length":1.4938,"colour":[195,151,118]},{"axis":[-0.1786,-0.8191,0.5451],"at":[6.4563,0.4021,0.9622],"radius":0.4924,"length":1.2435,"colour":[227,176,137]},{"axis":[0.1759,0.9703,0.1661],"at":[5.5443,0.203,-0.7549],"radius":0.5749,"length":2.4828,"colour":[227,176,137]},{"axis":[-0.0192,-0.3205,0.9471],"at":[5.7321,1.078,0.1428],"radius":0.5749,"length":1.6779,"colour":[195,151,118]},{"axis":[-0.1094,-0.8583,0.5013],"at":[5.6602,0.3872,1.1134],"radius":0.5174,"length":1.2379,"colour":[227,176,137]},{"axis":[0.2313,0.9324,0.2776],"at":[4.4631,0.2499,-0.6695],"radius":0.5425,"length":2.2635,"colour":[227,176,137]},{"axis":[0.0483,-0.3625,0.9307],"at":[4.739,0.9516,0.3051],"radius":0.5425,"length":1.6598,"colour":[195,151,118]},{"axis":[-0.1192,-0.9499,0.289],"at":[4.7232,0.2758,1.1155],"radius":0.4882,"length":1.0455,"colour":[227,176,137]},{"axis":[0.2927,0.8548,0.4285],"at":[3.3499,0.2588,-0.554],"radius":0.4729,"length":1.4781,"colour":[227,176,137]},{"axis":[0.1508,-0.4909,0.8581],"at":[3.6179,0.5543,0.1723],"radius":0.4729,"length":1.2328,"colour":[195,151,118]},{"axis":[-0.08,-0.9497,0.3027],"at":[3.6694,-0.0336,0.7269],"radius":0.4256,"length":0.8818,"colour":[227,176,137]},{"axis":[0.3218,0.8297,-0.4561],"at":[6.1072,-1.0792,2.421],"radius":0.6885,"length":2.1207,"colour":[227,176,137]},{"axis":[0.1516,0.7701,-0.6197],"at":[6.536,0.3205,1.4991],"radius":0.5944,"length":1.7363,"colour":[195,151,118]},{"axis":[-0.0239,0.7127,-0.7011],"at":[6.6417,1.2612,0.6806],"radius":0.5318,"length":1.1494,"colour":[227,176,137]},{"axis":[-0.6428,-0.3601,0.6761],"at":[3.8265,-3.4198,4.1339],"radius":1.1591,"length":1.6227,"colour":[227,176,137]},{"axis":[-0.6428,-0.3601,0.6761],"at":[3.037,-3.8622,4.9646],"radius":1.53,"length":0.8345,"colour":[58,82,110]},{"axis":[-0.6428,-0.3601,0.6761],"at":[-1.7014,-6.5167,9.9489],"radius":1.4373,"length":13.9091,"colour":[77,106,140]}]},{"id":"axe","butt":[0.299066,-0.481313,-0.534672],"rotation":[-0.546237,-0.449027,0.567979,0.421189],"scale":0.0374227,"fist":[0.29,-0.3,-0.58],"tip":[0.263891,0.222183,-0.710546],"hexes":[77,-22,0,0.3,78,-22,0,0.3,79,-22,0,0.3,80,-22,0,0.3,81,-22,0,0.3,82,-22,0,0.3,83,-22,0,0.3,84,-22,0,0.3,85,-22,0,0.3,86,-22,0,0.3,73,-21,0,0.3,74,-21,0,0.3,75,-21,0,0.3,76,-21,0,0.3,77,-21,0,0.3,78,-21,0,0.3,79,-21,0,0.3,80,-21,0,0.3,81,-21,0,0.3,82,-21,0,0.3,83,-21,0,0.3,84,-21,0,0.3,85,-21,0,0.3,86,-21,0,0.3,87,-21,0,0.3,88,-21,0,0.3,89,-21,0,0.3,71,-20,0,0.3,72,-20,0,0.3,73,-20,0,0.3,74,-20,0,0.3,75,-20,2,0.39,76,-20,2,0.39,77,-20,2,0.39,78,-20,2,0.39,79,-20,2,0.39,80,-20,2,0.39,81,-20,2,0.39,82,-20,2,0.39,83,-20,2,0.39,84,-20,2,0.39,85,-20,2,0.39,86,-20,2,0.39,87,-20,0,0.3,88,-20,0,0.3,89,-20,0,0.3,90,-20,0,0.3,71,-19,1,0.42,72,-19,2,0.42,73,-19,2,0.42,74,-19,2,0.42,75,-19,2,0.42,76,-19,2,0.42,77,-19,2,0.42,78,-19,2,0.42,79,-19,2,0.42,80,-19,2,0.42,81,-19,2,0.42,82,-19,2,0.42,83,-19,2,0.42,84,-19,2,0.42,85,-19,2,0.42,86,-19,2,0.42,87,-19,2,0.42,88,-19,2,0.42,89,-19,0,0.3,71,-18,1,0.45,72,-18,2,0.45,73,-18,2,0.45,74,-18,2,0.45,75,-18,2,0.45,76,-18,2,0.45,77,-18,2,0.45,78,-18,2,0.45,79,-18,2,0.45,80,-18,2,0.45,81,-18,2,0.45,82,-18,2,0.45,83,-18,2,0.45,84,-18,2,0.45,85,-18,2,0.45,86,-18,2,0.45,87,-18,2,0.45,88,-18,1,0.45,71,-17,1,0.48,72,-17,2,0.48,73,-17,2,0.48,74,-17,2,0.48,75,-17,2,0.48,76,-17,2,0.48,77,-17,2,0.48,78,-17,2,0.48,79,-17,2,0.48,80,-17,2,0.48,81,-17,2,0.48,82,-17,2,0.48,83,-17,2,0.48,84,-17,2,0.48,85,-17,2,0.48,86,-17,2,0.48,87,-17,1,0.48,71,-16,1,0.51,72,-16,2,0.51,73,-16,2,0.51,74,-16,2,0.51,75,-16,2,0.51,76,-16,2,0.51,77,-16,2,0.51,78,-16,2,0.51,79,-16,2,0.51,80,-16,2,0.51,81,-16,2,0.51,82,-16,2,0.51,83,-16,2,0.51,84,-16,2,0.51,85,-16,2,0.51,86,-16,1,0.51,70,-15,1,0.54,71,-15,1,0.54,72,-15,2,0.54,73,-15,2,0.54,74,-15,2,0.54,75,-15,2,0.54,76,-15,2,0.54,77,-15,2,0.54,78,-15,2,0.54,79,-15,2,0.54,80,-15,2,0.54,81,-15,2,0.54,82,-15,2,0.54,83,-15,2,0.54,84,-15,2,0.54,85,-15,1,0.54,70,-14,1,0.57,71,-14,2,0.57,72,-14,2,0.57,73,-14,2,0.57,74,-14,2,0.57,75,-14,2,0.57,76,-14,2,0.57,77,-14,2,0.57,78,-14,2,0.57,79,-14,2,0.57,80,-14,2,0.57,81,-14,2,0.57,82,-14,2,0.57,83,-14,2,0.57,84,-14,2,0.57,85,-14,1,0.57,70,-13,1,0.6,71,-13,2,0.6,72,-13,2,0.6,73,-13,2,0.6,74,-13,2,0.6,75,-13,2,0.6,76,-13,2,0.6,77,-13,2,0.6,78,-13,2,0.6,79,-13,2,0.6,80,-13,2,0.6,81,-13,2,0.6,82,-13,2,0.6,83,-13,2,0.6,84,-13,1,0.6,70,-12,1,0.63,71,-12,2,0.63,72,-12,2,0.63,73,-12,2,0.63,74,-12,2,0.63,75,-12,2,0.63,76,-12,2,0.63,77,-12,2,0.63,78,-12,2,0.63,79,-12,2,0.63,80,-12,2,0.63,81,-12,2,0.63,82,-12,2,0.63,83,-12,1,0.63,70,-11,1,0.66,71,-11,2,0.66,72,-11,2,0.66,73,-11,2,0.66,74,-11,2,0.66,75,-11,2,0.66,76,-11,2,0.66,77,-11,2,0.66,78,-11,2,0.66,79,-11,2,0.66,80,-11,2,0.66,81,-11,2,0.66,82,-11,1,0.66,70,-10,1,0.69,71,-10,2,0.69,72,-10,2,0.69,73,-10,2,0.69,74,-10,2,0.69,75,-10,2,0.69,76,-10,2,0.69,77,-10,2,0.69,78,-10,2,0.69,79,-10,2,0.69,80,-10,2,0.69,81,-10,1,0.69,70,-9,1,0.72,71,-9,2,0.72,72,-9,2,0.72,73,-9,2,0.72,74,-9,2,0.72,75,-9,2,0.72,76,-9,2,0.72,77,-9,2,0.72,78,-9,2,0.72,79,-9,2,0.72,80,-9,1,0.72,70,-8,1,0.75,71,-8,2,0.75,72,-8,2,0.75,73,-8,2,0.75,74,-8,2,0.75,75,-8,2,0.75,76,-8,2,0.75,77,-8,2,0.75,78,-8,2,0.75,79,-8,1,0.75,70,-7,1,0.78,71,-7,2,0.78,72,-7,2,0.78,73,-7,2,0.78,74,-7,2,0.78,75,-7,2,0.78,76,-7,2,0.78,77,-7,2,0.78,78,-7,1,0.78,70,-6,1,0.81,71,-6,2,0.81,72,-6,2,0.81,73,-6,2,0.81,74,-6,2,0.81,75,-6,2,0.81,76,-6,2,0.81,77,-6,1,0.81,70,-5,1,0.84,71,-5,1,0.84,72,-5,1,0.84,73,-5,1,0.84,74,-5,1,0.84,75,-5,1,0.84,76,-5,1,0.84,68,-4,1,1.15,69,-4,1,1.15,70,-4,1,1.15,71,-4,1,1.15,72,-4,1,1.15,73,-4,1,1.15,74,-4,1,1.15,75,-4,1,1.15,76,-4,1,1.15,77,-4,1,1.15,68,-3,1,1.15,69,-3,1,1.15,70,-3,1,1.15,71,-3,1,1.15,72,-3,1,1.15,73,-3,1,1.15,74,-3,1,1.15,75,-3,1,1.15,76,-3,1,1.15,1,-2,4,0.67,2,-2,3,0.67,3,-2,3,0.67,4,-2,3,0.67,5,-2,4,0.67,6,-2,3,0.67,7,-2,3,0.67,8,-2,3,0.67,9,-2,4,0.67,10,-2,3,0.67,11,-2,3,0.67,12,-2,4,0.67,13,-2,5,0.59,14,-2,5,0.59,15,-2,5,0.59,16,-2,5,0.59,17,-2,5,0.59,18,-2,5,0.59,19,-2,5,0.59,20,-2,5,0.59,21,-2,5,0.59,22,-2,5,0.59,23,-2,5,0.59,24,-2,5,0.59,25,-2,5,0.59,26,-2,5,0.59,27,-2,5,0.59,28,-2,5,0.59,29,-2,5,0.59,30,-2,5,0.59,31,-2,5,0.59,32,-2,5,0.59,33,-2,5,0.59,34,-2,5,0.59,35,-2,5,0.59,36,-2,5,0.59,37,-2,5,0.59,38,-2,5,0.59,39,-2,5,0.59,40,-2,5,0.59,41,-2,5,0.59,42,-2,5,0.59,43,-2,5,0.59,44,-2,5,0.59,45,-2,5,0.59,46,-2,5,0.59,47,-2,5,0.59,48,-2,5,0.59,49,-2,5,0.59,50,-2,5,0.59,51,-2,5,0.59,52,-2,5,0.59,53,-2,5,0.59,54,-2,5,0.59,55,-2,5,0.59,56,-2,5,0.59,57,-2,5,0.59,58,-2,5,0.59,59,-2,5,0.59,60,-2,5,0.59,61,-2,5,0.59,62,-2,5,0.59,63,-2,5,0.59,64,-2,5,0.59,65,-2,5,0.59,66,-2,5,0.59,67,-2,1,1.15,68,-2,1,1.15,69,-2,1,1.15,70,-2,1,1.15,71,-2,1,1.15,72,-2,1,1.15,73,-2,1,1.15,74,-2,1,1.15,75,-2,1,1.15,76,-2,1,1.15,77,-2,5,0.59,78,-2,5,0.59,1,-1,4,0.97,2,-1,3,0.97,3,-1,3,0.97,4,-1,3,0.97,5,-1,3,0.97,6,-1,3,0.97,7,-1,3,0.97,8,-1,4,0.97,9,-1,3,0.97,10,-1,3,0.97,11,-1,3,0.97,12,-1,4,0.97,13,-1,6,0.89,14,-1,6,0.89,15,-1,5,0.89,16,-1,5,0.89,17,-1,6,0.89,18,-1,6,0.89,19,-1,6,0.89,20,-1,5,0.89,21,-1,5,0.89,22,-1,6,0.89,23,-1,6,0.89,24,-1,6,0.89,25,-1,6,0.89,26,-1,6,0.89,27,-1,5,0.89,28,-1,5,0.89,29,-1,6,0.89,30,-1,6,0.89,31,-1,6,0.89,32,-1,5,0.89,33,-1,5,0.89,34,-1,6,0.89,35,-1,6,0.89,36,-1,6,0.89,37,-1,6,0.89,38,-1,6,0.89,39,-1,5,0.89,40,-1,5,0.89,41,-1,6,0.89,42,-1,6,0.89,43,-1,5,0.89,44,-1,5,0.89,45,-1,5,0.89,46,-1,6,0.89,47,-1,6,0.89,48,-1,6,0.89,49,-1,6,0.89,50,-1,5,0.89,51,-1,5,0.89,52,-1,5,0.89,53,-1,6,0.89,54,-1,6,0.89,55,-1,5,0.89,56,-1,5,0.89,57,-1,6,0.89,58,-1,6,0.89,59,-1,6,0.89,60,-1,6,0.89,61,-1,6,0.89,62,-1,5,0.89,63,-1,5,0.89,64,-1,5,0.89,65,-1,6,0.89,66,-1,6,0.89,67,-1,1,1.15,68,-1,1,1.15,69,-1,1,1.15,70,-1,1,1.15,71,-1,1,1.15,72,-1,1,1.15,73,-1,1,1.15,74,-1,1,1.15,75,-1,1,1.15,76,-1,6,0.89,77,-1,6,0.89,78,-1,6,0.89,0,0,4,1.03,1,0,3,1.03,2,0,3,1.03,3,0,3,1.03,4,0,4,1.03,5,0,3,1.03,6,0,3,1.03,7,0,3,1.03,8,0,4,1.03,9,0,3,1.03,10,0,3,1.03,11,0,4,1.03,12,0,5,0.95,13,0,5,0.95,14,0,5,0.95,15,0,5,0.95,16,0,5,0.95,17,0,5,0.95,18,0,5,0.95,19,0,5,0.95,20,0,5,0.95,21,0,5,0.95,22,0,5,0.95,23,0,5,0.95,24,0,5,0.95,25,0,5,0.95,26,0,5,0.95,27,0,5,0.95,28,0,5,0.95,29,0,5,0.95,30,0,5,0.95,31,0,5,0.95,32,0,5,0.95,33,0,5,0.95,34,0,5,0.95,35,0,5,0.95,36,0,5,0.95,37,0,5,0.95,38,0,5,0.95,39,0,5,0.95,40,0,5,0.95,41,0,5,0.95,42,0,5,0.95,43,0,5,0.95,44,0,5,0.95,45,0,5,0.95,46,0,5,0.95,47,0,5,0.95,48,0,5,0.95,49,0,5,0.95,50,0,5,0.95,51,0,5,0.95,52,0,5,0.95,53,0,5,0.95,54,0,5,0.95,55,0,5,0.95,56,0,5,0.95,57,0,5,0.95,58,0,5,0.95,59,0,5,0.95,60,0,5,0.95,61,0,5,0.95,62,0,5,0.95,63,0,5,0.95,64,0,5,0.95,65,0,5,0.95,66,0,1,1.15,67,0,1,1.15,68,0,1,1.15,69,0,1,1.15,70,0,1,1.15,71,0,1,1.15,72,0,1,1.15,73,0,1,1.15,74,0,1,1.15,75,0,1,1.15,76,0,5,0.95,77,0,5,0.95,0,1,4,0.97,1,1,3,0.97,2,1,3,0.97,3,1,3,0.97,4,1,3,0.97,5,1,3,0.97,6,1,3,0.97,7,1,4,0.97,8,1,3,0.97,9,1,3,0.97,10,1,3,0.97,11,1,4,0.97,12,1,5,0.89,13,1,5,0.89,14,1,6,0.89,15,1,6,0.89,16,1,6,0.89,17,1,6,0.89,18,1,6,0.89,19,1,5,0.89,20,1,5,0.89,21,1,6,0.89,22,1,6,0.89,23,1,6,0.89,24,1,5,0.89,25,1,5,0.89,26,1,6,0.89,27,1,6,0.89,28,1,6,0.89,29,1,6,0.89,30,1,6,0.89,31,1,5,0.89,32,1,5,0.89,33,1,6,0.89,34,1,6,0.89,35,1,5,0.89,36,1,5,0.89,37,1,5,0.89,38,1,6,0.89,39,1,6,0.89,40,1,6,0.89,41,1,6,0.89,42,1,5,0.89,43,1,5,0.89,44,1,5,0.89,45,1,6,0.89,46,1,6,0.89,47,1,5,0.89,48,1,5,0.89,49,1,6,0.89,50,1,6,0.89,51,1,6,0.89,52,1,6,0.89,53,1,6,0.89,54,1,5,0.89,55,1,5,0.89,56,1,6,0.89,57,1,6,0.89,58,1,6,0.89,59,1,5,0.89,60,1,5,0.89,61,1,6,0.89,62,1,6,0.89,63,1,6,0.89,64,1,6,0.89,65,1,6,0.89,66,1,1,1.15,67,1,1,1.15,68,1,1,1.15,69,1,1,1.15,70,1,1,1.15,71,1,1,1.15,72,1,1,1.15,73,1,1,1.15,74,1,1,1.15,75,1,6,0.89,76,1,6,0.89,77,1,6,0.89,-1,2,4,0.67,0,2,3,0.67,1,2,3,0.67,2,2,3,0.67,3,2,4,0.67,4,2,3,0.67,5,2,3,0.67,6,2,3,0.67,7,2,4,0.67,8,2,3,0.67,9,2,3,0.67,10,2,4,0.67,11,2,5,0.59,12,2,5,0.59,13,2,5,0.59,14,2,5,0.59,15,2,5,0.59,16,2,5,0.59,17,2,5,0.59,18,2,5,0.59,19,2,5,0.59,20,2,5,0.59,21,2,5,0.59,22,2,5,0.59,23,2,5,0.59,24,2,5,0.59,25,2,5,0.59,26,2,5,0.59,27,2,5,0.59,28,2,5,0.59,29,2,5,0.59,30,2,5,0.59,31,2,5,0.59,32,2,5,0.59,33,2,5,0.59,34,2,5,0.59,35,2,5,0.59,36,2,5,0.59,37,2,5,0.59,38,2,5,0.59,39,2,5,0.59,40,2,5,0.59,41,2,5,0.59,42,2,5,0.59,43,2,5,0.59,44,2,5,0.59,45,2,5,0.59,46,2,5,0.59,47,2,5,0.59,48,2,5,0.59,49,2,5,0.59,50,2,5,0.59,51,2,5,0.59,52,2,5,0.59,53,2,5,0.59,54,2,5,0.59,55,2,5,0.59,56,2,5,0.59,57,2,5,0.59,58,2,5,0.59,59,2,5,0.59,60,2,5,0.59,61,2,5,0.59,62,2,5,0.59,63,2,5,0.59,64,2,5,0.59,65,2,1,1.15,66,2,1,1.15,67,2,1,1.15,68,2,1,1.15,69,2,1,1.15,70,2,1,1.15,71,2,1,1.15,72,2,1,1.15,73,2,1,1.15,74,2,1,1.15,75,2,5,0.59,76,2,5,0.59,65,3,1,1.15,66,3,1,1.15,67,3,1,1.15,68,3,1,1.15,69,3,1,1.15,70,3,1,1.15,71,3,1,1.15,72,3,1,1.15,73,3,1,1.15,64,4,1,1.15,65,4,1,1.15,66,4,1,1.15,67,4,1,1.15,68,4,1,1.15,69,4,1,1.15,70,4,1,1.15,71,4,1,1.15,72,4,1,1.15,73,4,1,1.15,65,5,1,0.9,66,5,1,0.9,67,5,1,0.9,68,5,1,0.9,69,5,1,0.9,70,5,1,0.9,71,5,1,0.9,64,6,1,0.9,65,6,1,0.9,66,6,1,0.9,67,6,1,0.9,68,6,1,0.9,69,6,1,0.9,70,6,1,0.9,71,6,1,0.9,64,7,1,0.9,65,7,1,0.9,66,7,1,0.9,67,7,1,0.9,68,7,1,0.9,69,7,1,0.9,70,7,1,0.9,63,8,1,0.9,64,8,1,0.9,65,8,1,0.9,66,8,1,0.9,67,8,1,0.9,68,8,1,0.9,69,8,1,0.9,70,8,1,0.9],"hand":[{"axis":[0.0853,0.8729,0.4804],"at":[4.6159,-1.1732,-1.7209],"radius":0.6955,"length":4.9745,"across":[0.9964,-0.0747,-0.0411],"width":1.9739,"colour":[227,176,137]},{"axis":[0.1287,-0.0922,0.9874],"at":[6.3541,0.6165,0.003],"radius":0.4827,"length":2.0066,"colour":[227,176,137]},{"axis":[-0.0904,-0.9832,-0.1584],"at":[6.4204,-0.036,0.8214],"radius":0.4827,"length":1.3181,"colour":[195,151,118]},{"axis":[-0.1786,-0.5352,-0.8257],"at":[6.285,-0.8532,0.3445],"radius":0.4345,"length":1.0972,"colour":[227,176,137]},{"axis":[0.1759,-0.1779,0.9682],"at":[5.4803,0.6639,0.1872],"radius":0.5073,"length":2.1907,"colour":[227,176,137]},{"axis":[-0.0192,-0.9431,-0.332],"at":[5.646,-0.1375,0.9496],"radius":0.5073,"length":1.4805,"colour":[195,151,118]},{"axis":[-0.1094,-0.4909,-0.8643],"at":[5.5825,-0.9865,0.3297],"radius":0.4565,"length":1.0923,"colour":[227,176,137]},{"axis":[0.2313,-0.2889,0.929],"at":[4.5263,0.588,0.2277],"radius":0.4786,"length":1.9972,"colour":[227,176,137]},{"axis":[0.0483,-0.9263,-0.3738],"at":[4.7697,-0.2794,0.8364],"radius":0.4786,"length":1.4645,"colour":[195,151,118]},{"axis":[-0.1192,-0.2775,-0.9533],"at":[4.7558,-0.9871,0.2314],"radius":0.4308,"length":0.9225,"colour":[227,176,137]},{"axis":[0.2927,-0.4388,0.8496],"at":[3.544,0.486,0.2342],"radius":0.4173,"length":1.3042,"colour":[227,176,137]},{"axis":[0.1508,-0.8521,-0.5012],"at":[3.7805,-0.1579,0.4872],"radius":0.4173,"length":1.0878,"colour":[195,151,118]},{"axis":[-0.08,-0.2912,-0.9533],"at":[3.8259,-0.641,-0.0374],"radius":0.3755,"length":0.7781,"colour":[227,176,137]},{"axis":[0.3218,0.446,0.8352],"at":[5.9769,-2.1244,-0.9781],"radius":0.6075,"length":1.8712,"colour":[227,176,137]},{"axis":[0.1516,0.6103,0.7775],"at":[6.3553,-1.3261,0.2667],"radius":0.5245,"length":1.532,"colour":[195,151,118]},{"axis":[-0.0239,0.6924,0.7211],"at":[6.4486,-0.614,1.1055],"radius":0.4692,"length":1.0141,"colour":[227,176,137]},{"axis":[-0.6428,-0.6717,-0.3683],"at":[3.9646,-3.6108,-3.0614],"radius":1.0227,"length":1.4318,"colour":[227,176,137]},{"axis":[-0.6428,-0.6717,-0.3683],"at":[3.2679,-4.339,-3.4606],"radius":1.35,"length":0.7364,"colour":[58,82,110]},{"axis":[-0.6428,-0.6717,-0.3683],"at":[-0.913,-8.7082,-5.8559],"radius":1.2682,"length":12.2727,"colour":[77,106,140]}]},{"id":"rod","butt":[0.301468,-0.445429,-0.557064],"rotation":[0.546788,0.651636,0.337933,0.402733],"scale":0.0615301,"fist":[0.29,-0.3,-0.58],"tip":[0.214025,0.663465,-0.73195],"hexes":[1,-1,8,0.46,2,-1,8,0.46,3,-1,9,0.46,4,-1,8,0.46,5,-1,8,0.46,6,-1,1,0.62,7,-1,1,0.62,8,-1,1,0.62,9,-1,1,0.62,10,-1,1,0.62,11,-1,8,0.46,12,-1,8,0.46,13,-1,8,0.46,14,-1,8,0.46,15,-1,9,0.46,16,-1,1,0.5,72,-1,10,0.4,73,-1,10,0.4,0,0,9,0.56,1,0,8,0.56,2,0,8,0.56,3,0,8,0.56,4,0,8,0.56,5,0,1,0.62,6,0,1,0.62,7,0,1,0.62,8,0,1,0.62,9,0,1,0.62,10,0,1,0.62,11,0,8,0.56,12,0,9,0.56,13,0,8,0.56,14,0,8,0.56,15,0,8,0.56,16,0,1,0.5,17,0,3,0.44,18,0,3,0.44,19,0,3,0.44,20,0,3,0.44,21,0,3,0.44,22,0,3,0.44,23,0,3,0.44,24,0,3,0.44,25,0,3,0.44,26,0,3,0.44,27,0,3,0.44,28,0,3,0.44,29,0,3,0.44,30,0,3,0.44,31,0,3,0.44,32,0,3,0.44,33,0,3,0.44,34,0,3,0.44,35,0,3,0.44,36,0,3,0.44,37,0,3,0.44,38,0,3,0.44,39,0,3,0.44,40,0,3,0.44,41,0,3,0.44,42,0,3,0.44,43,0,3,0.44,44,0,3,0.44,45,0,3,0.44,46,0,3,0.44,47,0,3,0.44,48,0,3,0.44,49,0,3,0.44,50,0,3,0.44,51,0,3,0.44,52,0,3,0.44,53,0,3,0.44,54,0,3,0.44,55,0,3,0.44,56,0,3,0.44,57,0,3,0.44,58,0,3,0.44,59,0,3,0.44,60,0,3,0.44,61,0,3,0.44,62,0,3,0.44,63,0,3,0.44,64,0,3,0.44,65,0,3,0.44,66,0,3,0.44,67,0,3,0.44,68,0,3,0.44,69,0,3,0.44,70,0,3,0.44,71,0,10,0.4,72,0,10,0.4,73,0,10,0.4,0,1,8,0.46,1,1,8,0.46,2,1,9,0.46,3,1,8,0.46,4,1,8,0.46,5,1,1,0.62,6,1,1,0.62,7,1,1,0.62,8,1,1,0.62,9,1,1,0.62,10,1,8,0.46,11,1,8,0.46,12,1,8,0.46,13,1,8,0.46,14,1,9,0.46,15,1,1,0.5,27,1,1,0.3,28,1,1,0.3,43,1,1,0.3,44,1,1,0.3,57,1,1,0.3,58,1,1,0.3,67,1,1,0.3,71,1,10,0.4,72,1,10,0.4,6,2,1,0.6,7,2,1,0.6,27,2,1,0.3,43,2,1,0.3,57,2,1,0.3,66,2,1,0.3,4,3,1,0.9,5,3,1,0.9,6,3,1,0.9,7,3,1,0.9,8,3,1,0.9,26,3,1,0.3,27,3,1,0.3,42,3,1,0.3,43,3,1,0.3,56,3,1,0.3,57,3,1,0.3,65,3,1,0.3,66,3,1,0.3,3,4,1,0.9,4,4,11,0.9,5,4,11,0.9,6,4,11,0.9,7,4,11,0.9,8,4,1,0.9,25,4,1,0.3,27,4,1,0.3,41,4,1,0.3,43,4,1,0.3,55,4,1,0.3,57,4,1,0.3,64,4,1,0.3,66,4,1,0.3,2,5,1,0.9,3,5,11,0.9,4,5,11,0.9,5,5,11,0.9,6,5,11,0.9,7,5,11,0.9,8,5,1,0.9,25,5,1,0.3,26,5,1,0.3,41,5,1,0.3,42,5,1,0.3,55,5,1,0.3,56,5,1,0.3,65,5,1,0.3,1,6,1,0.9,2,6,11,0.9,3,6,11,0.9,4,6,1,1.1,5,6,1,1.1,6,6,11,0.9,7,6,11,0.9,8,6,1,0.9,1,7,11,0.9,2,7,11,0.9,3,7,1,1.1,4,7,1,1.1,5,7,1,1.1,6,7,11,0.9,7,7,11,0.9,8,7,1,0.9,0,8,1,0.9,1,8,11,0.9,2,8,11,0.9,3,8,1,1.1,4,8,1,1.1,5,8,11,0.9,6,8,11,0.9,7,8,1,0.9,0,9,1,0.9,1,9,11,0.9,2,9,11,0.9,3,9,11,0.9,4,9,11,0.9,5,9,11,0.9,6,9,1,0.9,0,10,1,0.9,1,10,1,0.9,2,10,11,0.9,3,10,11,0.9,4,10,11,0.9,5,10,1,0.9,1,11,1,0.9,2,11,1,0.9,3,11,1,0.9],"hand":[{"axis":[0.0853,-0.9958,-0.0333],"at":[2.161,1.1356,0.6243],"radius":0.4327,"length":3.0953,"across":[0.9964,0.0852,0.0028],"width":1.2282,"colour":[227,176,137]},{"axis":[0.1287,-0.3647,-0.9222],"at":[3.2425,-0.3429,0.172],"radius":0.3004,"length":1.2485,"colour":[227,176,137]},{"axis":[-0.0904,0.9484,-0.3038],"at":[3.2838,-0.2114,-0.4659],"radius":0.3004,"length":0.8201,"colour":[195,151,118]},{"axis":[-0.1786,0.8509,0.494],"at":[3.1995,0.3763,-0.4314],"radius":0.2703,"length":0.6827,"colour":[227,176,137]},{"axis":[0.1759,-0.2797,-0.9438],"at":[2.6988,-0.4211,0.0832],"radius":0.3156,"length":1.3631,"colour":[227,176,137]},{"axis":[-0.0192,0.9912,-0.1309],"at":[2.8019,-0.1911,-0.5656],"radius":0.3156,"length":0.9212,"colour":[195,151,118]},{"axis":[-0.1094,0.829,0.5485],"at":[2.7625,0.4544,-0.4608],"radius":0.2841,"length":0.6796,"colour":[227,176,137]},{"axis":[0.2313,-0.1629,-0.9591],"at":[2.1052,-0.3904,0.0393],"radius":0.2978,"length":1.2427,"colour":[227,176,137]},{"axis":[0.0483,0.9951,-0.086],"at":[2.2567,-0.0806,-0.5427],"radius":0.2978,"length":0.9113,"colour":[195,151,118]},{"axis":[-0.1192,0.679,0.7244],"at":[2.248,0.4825,-0.4064],"radius":0.268,"length":0.574,"colour":[227,176,137]},{"axis":[0.2927,0.0067,-0.9562],"at":[1.4941,-0.3356,0.0069],"radius":0.2596,"length":0.8115,"colour":[227,176,137]},{"axis":[0.1508,0.9867,0.0612],"at":[1.6412,-0.0496,-0.3148],"radius":0.2596,"length":0.6768,"colour":[195,151,118]},{"axis":[-0.08,0.6912,0.7182],"at":[1.6695,0.3662,-0.1598],"radius":0.2337,"length":0.4841,"colour":[227,176,137]},{"axis":[0.3218,-0.7758,-0.5428],"at":[3.0079,1.4542,-0.0557],"radius":0.378,"length":1.1643,"colour":[227,176,137]},{"axis":[0.1516,-0.8962,-0.417],"at":[3.2433,0.6606,-0.5215],"radius":0.3263,"length":0.9533,"colour":[195,151,118]},{"axis":[-0.0239,-0.9438,-0.3295],"at":[3.3013,0.0293,-0.7863],"radius":0.292,"length":0.631,"colour":[227,176,137]},{"axis":[-0.6428,0.7657,0.0243],"at":[1.7557,2.8656,0.6815],"radius":0.6364,"length":0.8909,"colour":[227,176,137]},{"axis":[-0.6428,0.7657,0.0243],"at":[1.3223,3.3821,0.6979],"radius":0.84,"length":0.4582,"colour":[58,82,110]},{"axis":[-0.6428,0.7657,0.0243],"at":[-1.2792,6.4809,0.7962],"radius":0.7891,"length":7.6364,"colour":[77,106,140]}]}]};
-const HAND_FINDINGS = "<p><strong>What is wrong: it is the colouring, not the normals.</strong> Every finger and the thumb have their middle segment painted a second, darker skin tone, (195,&nbsp;151,&nbsp;118), between segments of (227,&nbsp;176,&nbsp;137) (<code>held_tools.ron</code>). In linear light that band is about 28% darker, which is as big a step as the whole shading range (0.62 to 1.0), so each finger carries a dark stripe across its middle that reads as a face turned the wrong way. The side-normal fix (<code>8a769c43</code>) could not change that: it only moves the four slanted faces of the flattened back of the hand, and every finger is round, so the hand looked the same. <strong>Flat part colours</strong> shows the band with no shading at all.</p> <ul>   <li><strong>The normals are right.</strong> <strong>Normals as colour</strong> paints each face by its eye-space normal: every face is one even colour, outward, and the old radial normals differ only on the back of the hand (<strong>Old radial normals</strong>).</li>   <li><strong>The shade is weak and flat where it is not lit.</strong> 0.62&nbsp;+&nbsp;0.38·max(n·l,&nbsp;0) puts every face turned from the light on the same 0.62. Measured on the four grips from the eye: 9–11% of the hand's visible area sits on that floor, and most of the skin is between 0.62 and 0.77, so the real form is a soft step next to the painted band's hard one. The sleeve's faces jump between 0.64 and 0.95.</li>   <li><strong>The light is fixed in the tool's frame at the rest pose.</strong> It is right at rest, and wrong once the tool swings: in today's chop (0.85&nbsp;rad) and the proposed stroke the lit side turns with the hand.</li>   <li><strong>The prisms run into each other at the joints.</strong> With two tones, the darker middle segments' end caps show as dark slivers at the knuckles; with one tone the overlaps disappear.</li>   <li><strong>The game's tone curve</strong> (exposure, then PBR Neutral, from 0.76 up) flattens the lit faces further when the eye's exposure is over 1: the skin's red channel at full shade is 0.77, right on the knee. <strong>Game tone</strong> under Tune shows it; this page could not measure the game's exposure at the eye.</li> </ul> <p><strong>Recommendation (the Proposed hand):</strong></p> <ul>   <li><strong>One skin tone</strong> for the whole hand; the sleeve one cloth colour, the cuff one band.</li>   <li><strong>A wrapped light</strong>: 0.45&nbsp;+&nbsp;0.55·(0.5&nbsp;+&nbsp;0.5·n·l)², plus a soft fill from below and behind, 0.12·max(n·f,&nbsp;0). Every face gets its own tone and none clamps.</li>   <li><strong>The light in eye space every frame</strong>, taken into the model through the drawn pose, so the hand stays lit from above while it swings. It is still unlit and baked, multiplied by the field's light at the eye (the lantern at night). That ports to Bevy as it stands: re-bake the hand's vertex colours when its pose changes (under 5,000 vertices), or move the same sum into a small vertex shader on the hand's normals.</li>   <li><strong>A better model, still blocky</strong>: the same bones (so every grip closes on its handle at the fist), each a chamfered block (an octagonal section with bevelled ends), flat faces with the chamfer bands carrying the in-between normals. Flat rather than smooth, because the game is hard-edged and the shade is baked per face. Each finger is turned so a flat face is its back. There are nail plates on the five tips, a darker bevel at each knuckle (the crease), a wrist that runs into the cuff, and a hem ring on the sleeve.</li>   <li><strong>Textures</strong>, 16×16 and nearest-sampled at one texel per 0.24 tool units on every part: skin with a faint mottle, paler nails, cloth with a weave, and the cuff with two stitch rows. They are drawn in code, with no outlines. <strong>Copy hand data</strong> under Tune gives the parts per grip and the PNGs, for <code>tools/gen_held_tools.py</code> → <code>assets/models/held_tools.ron</code> and <code>assets/textures/hand/*.png</code>.</li>   <li><strong>Version 15</strong> (2026-11-19): the <strong>Punch</strong> tab&rsquo;s fist re-posed to the owner&rsquo;s photo of their own fist (&ldquo;Fisty position is wrong. See reference&rdquo;): the forearm comes in long from the lower right, aimed from a virtual elbow (<code>elbow_*</code>, <code>elbow_follow</code>) rather than the shoulder, and stays in view through the whole stroke; the wrist is straight; the back of the hand faces the eye, the fingers&rsquo; segments stand in a column on the leading edge, the thumb tucked under; the hit lands at the crosshair&rsquo;s left. The same approved hand, re-posed: <code>bend_rad</code>, <code>hit_cock_rad</code> are new, the guard and hit values changed, and the hollow&rsquo;s plug is a shade of the skin so the gaps between the fingers read as creases (held-swing decision 10).</li>  <li><strong>Version 14</strong> (2026-11-19): the <strong>Punch</strong> tab: the bare-hand punch on the dig&rsquo;s beat with the tree shaking on each punch, and a swing on every click: a whiff at the air, a thud at a refused block, for the hands and the tools (held-swing decisions 10 to 12). Version 13 was the fishing buttons and the taut line after version 12.</li>  <li><strong>Version 12</strong>: the rod flexes as it casts (the owner's lure-rod GIF): it loads on the draw, whips through bent and springs straight, then is held out low while the float flies. The line follows the float's path from behind the head. The Fish tab lists the steps beside the view. Right click cancels at any time before a fish is hooked, and only the left button hooks; both buttons show in the bottom-left corner in every phase, the idle one dimmed. The thumb grows out of the palm.</li>  <li><strong>Version 10</strong> (the owner, on version 9, with photos of their own fist): the palm is one shaped piece traced off the bones, not a box. It is full across the knuckles, narrows to the wrist on the little finger's side, and swells out on the thumb's side up to the thumb's root, so the thumb grows out of it. The fingers are slimmer and taper to the tips, and the thumb is only a little thicker than a finger, with a rounder tip. The palm has its own UV island with the heart, head and life lines, and each finger has folds at its joints. AO is baked from the bones and the handle, and the fingertips flush redder. <strong>Grip turn</strong> turns the whole hand about the handle: 45° shows the back of the hand and the thumb to the eye, like the owner's fist; 0° is version 9's grip.</li>  <li><strong>Palm and back</strong> (the owner, on the hand in the game: <em>&ldquo;usually back of the hand and fingers a little darker than palm, and palm has kind of that palm texture&rdquo;</em>): each skin face is the back or the palm by which way it faces. Faces turned toward the handle are the palm: paler and pinker (0.28 of the way to a pale pink), with crease rows in their own texture. The rest is the back, 0.92 of the skin tone. The <strong>Palm and back</strong> switch shows version 8's one tone.</li>  <li>Dig, Chop and Fish show the Proposed hand in their Proposed mode.</li>   <li>The skin picker's tones besides the game's are the Fields folk swatches from the Townsfolk mockup. The game has no player skin list yet.</li> </ul> ";
+const HAND_FINDINGS = "<p><strong>What is wrong: it is the colouring, not the normals.</strong> Every finger and the thumb have their middle segment painted a second, darker skin tone, (195,&nbsp;151,&nbsp;118), between segments of (227,&nbsp;176,&nbsp;137) (<code>held_tools.ron</code>). In linear light that band is about 28% darker, which is as big a step as the whole shading range (0.62 to 1.0), so each finger carries a dark stripe across its middle that reads as a face turned the wrong way. The side-normal fix (<code>8a769c43</code>) could not change that: it only moves the four slanted faces of the flattened back of the hand, and every finger is round, so the hand looked the same. <strong>Flat part colours</strong> shows the band with no shading at all.</p> <ul>   <li><strong>The normals are right.</strong> <strong>Normals as colour</strong> paints each face by its eye-space normal: every face is one even colour, outward, and the old radial normals differ only on the back of the hand (<strong>Old radial normals</strong>).</li>   <li><strong>The shade is weak and flat where it is not lit.</strong> 0.62&nbsp;+&nbsp;0.38·max(n·l,&nbsp;0) puts every face turned from the light on the same 0.62. Measured on the four grips from the eye: 9-11% of the hand's visible area sits on that floor, and most of the skin is between 0.62 and 0.77, so the real form is a soft step next to the painted band's hard one. The sleeve's faces jump between 0.64 and 0.95.</li>   <li><strong>The light is fixed in the tool's frame at the rest pose.</strong> It is right at rest, and wrong once the tool swings: in today's chop (0.85&nbsp;rad) and the proposed stroke the lit side turns with the hand.</li>   <li><strong>The prisms run into each other at the joints.</strong> With two tones, the darker middle segments' end caps show as dark slivers at the knuckles; with one tone the overlaps disappear.</li>   <li><strong>The game's tone curve</strong> (exposure, then PBR Neutral, from 0.76 up) flattens the lit faces further when the eye's exposure is over 1: the skin's red channel at full shade is 0.77, right on the knee. <strong>Game tone</strong> under Tune shows it; this page could not measure the game's exposure at the eye.</li> </ul> <p><strong>Recommendation (the Proposed hand):</strong></p> <ul>   <li><strong>One skin tone</strong> for the whole hand; the sleeve one cloth colour, the cuff one band.</li>   <li><strong>A wrapped light</strong>: 0.45&nbsp;+&nbsp;0.55·(0.5&nbsp;+&nbsp;0.5·n·l)², plus a soft fill from below and behind, 0.12·max(n·f,&nbsp;0). Every face gets its own tone and none clamps.</li>   <li><strong>The light in eye space every frame</strong>, taken into the model through the drawn pose, so the hand stays lit from above while it swings. It is still unlit and baked, multiplied by the field's light at the eye (the lantern at night). That ports to Bevy as it stands: re-bake the hand's vertex colours when its pose changes (under 5,000 vertices), or move the same sum into a small vertex shader on the hand's normals.</li>   <li><strong>A better model, still blocky</strong>: the same bones (so every grip closes on its handle at the fist), each a chamfered block (an octagonal section with bevelled ends), flat faces with the chamfer bands carrying the in-between normals. Flat rather than smooth, because the game is hard-edged and the shade is baked per face. Each finger is turned so a flat face is its back. There are nail plates on the five tips, a darker bevel at each knuckle (the crease), a wrist that runs into the cuff, and a hem ring on the sleeve.</li>   <li><strong>Textures</strong>, 16×16 and nearest-sampled at one texel per 0.24 tool units on every part: skin with a faint mottle, paler nails, cloth with a weave, and the cuff with two stitch rows. They are drawn in code, with no outlines. <strong>Copy hand data</strong> under Tune gives the parts per grip and the PNGs, for <code>tools/gen_held_tools.py</code> → <code>assets/models/held_tools.ron</code> and <code>assets/textures/hand/*.png</code>.</li>   <li><strong>Version 15</strong> (2026-11-19): the <strong>Punch</strong> tab&rsquo;s fist re-posed to the owner&rsquo;s photo of their own fist (&ldquo;Fisty position is wrong. See reference&rdquo;): the forearm comes in long from the lower right, aimed from a virtual elbow (<code>elbow_*</code>, <code>elbow_follow</code>) rather than the shoulder, and stays in view through the whole stroke; the wrist is straight; the back of the hand faces the eye, the fingers&rsquo; segments stand in a column on the leading edge, the thumb tucked under; the hit lands at the crosshair&rsquo;s left. The same approved hand, re-posed: <code>bend_rad</code>, <code>hit_cock_rad</code> are new, the guard and hit values changed, and the hollow&rsquo;s plug is a shade of the skin so the gaps between the fingers read as creases (held-swing decision 10).</li>  <li><strong>Version 14</strong> (2026-11-19): the <strong>Punch</strong> tab: the bare-hand punch on the dig&rsquo;s beat with the tree shaking on each punch, and a swing on every click: a whiff at the air, a thud at a refused block, for the hands and the tools (held-swing decisions 10 to 12). Version 13 was the fishing buttons and the taut line after version 12.</li>  <li><strong>Version 12</strong>: the rod flexes as it casts (the owner's lure-rod GIF): it loads on the draw, whips through bent and springs straight, then is held out low while the float flies. The line follows the float's path from behind the head. The Fish tab lists the steps beside the view. Right click cancels at any time before a fish is hooked, and only the left button hooks; both buttons show in the bottom-left corner in every phase, the idle one dimmed. The thumb grows out of the palm.</li>  <li><strong>Version 10</strong> (the owner, on version 9, with photos of their own fist): the palm is one shaped piece traced off the bones, not a box. It is full across the knuckles, narrows to the wrist on the little finger's side, and swells out on the thumb's side up to the thumb's root, so the thumb grows out of it. The fingers are slimmer and taper to the tips, and the thumb is only a little thicker than a finger, with a rounder tip. The palm has its own UV island with the heart, head and life lines, and each finger has folds at its joints. AO is baked from the bones and the handle, and the fingertips flush redder. <strong>Grip turn</strong> turns the whole hand about the handle: 45° shows the back of the hand and the thumb to the eye, like the owner's fist; 0° is version 9's grip.</li>  <li><strong>Palm and back</strong> (the owner, on the hand in the game: <em>&ldquo;usually back of the hand and fingers a little darker than palm, and palm has kind of that palm texture&rdquo;</em>): each skin face is the back or the palm by which way it faces. Faces turned toward the handle are the palm: paler and pinker (0.28 of the way to a pale pink), with crease rows in their own texture. The rest is the back, 0.92 of the skin tone. The <strong>Palm and back</strong> switch shows version 8's one tone.</li>  <li>Dig, Chop and Fish show the Proposed hand in their Proposed mode.</li>   <li>The skin picker's tones besides the game's are the Fields folk swatches from the Townsfolk mockup. The game has no player skin list yet.</li> </ul> ";
 const TOOL = Object.fromEntries(HELD.tools.map(t => [t.id, t]));
 const S3 = Math.sqrt(3);
 const v3 = (a) => new THREE.Vector3(a[0], a[1], a[2]);
@@ -377,12 +418,23 @@ function Mesher() {
     },
   };
 }
-function hexMesh(tool) {
-  const s = HELD.spacing, R = s / S3, m = Mesher(), H = tool.hexes, depth = new Map();
+// opts.tint: a tier's tint on a head's grey, in linear light, as the
+// game's tint_held does (a colour is a head's metal when it is a grey).
+// The head's greys are the iron palette (edge, iron, ironDark).
+const toSrgb8 = l => 255 * (l <= 0.0031308 ? l * 12.92 : 1.055 * Math.pow(l, 1 / 2.4) - 0.055);
+const HEAD_GREYS = [[238, 243, 244], [201, 211, 214], [125, 138, 143]];
+function tinted(col, tint) {
+  const k = HEAD_GREYS.findIndex(g => g[0] === col[0] && g[1] === col[1] && g[2] === col[2]);
+  if (k < 0) return col;
+  if (tint.greys) return tint.greys[k];   // a head-only colour per grey (the mockup's bronze)
+  return col.map((c, i) => toSrgb8(Math.min(1, lin8(c) * tint[i])));
+}
+function hexMesh(tool, opts) {
+  const s = HELD.spacing, R = s / S3, m = Mesher(), H = tool.hexes, depth = new Map(), tint = opts && opts.tint;
   for (let i = 0; i < H.length; i += 4) depth.set(H[i] + "," + H[i + 1], H[i + 3]);
   const Z = new THREE.Vector3(0, 0, 1), NZ = new THREE.Vector3(0, 0, -1);
   for (let i = 0; i < H.length; i += 4) {
-    const q = H[i], r = H[i + 1], col = HELD.colours[H[i + 2]], half = H[i + 3] * 0.5;
+    const q = H[i], r = H[i + 1], col = tint ? tinted(HELD.colours[H[i + 2]], tint) : HELD.colours[H[i + 2]], half = H[i + 3] * 0.5;
     const cx = s * (q + r / 2), cy = -s * r * S3 / 2;
     const corner = (k, z) => { const an = (30 + 60 * k) * Math.PI / 180; return new THREE.Vector3(cx + Math.cos(an) * R, cy + Math.sin(an) * R, z); };
     for (let k = 0; k < 6; k++) {
@@ -1268,7 +1320,7 @@ function keys() {
     recoil: { a: ST.strike_rad - ST.recoil_rad * ex, phi: -(ST.reach_rad + ST.follow_rad), ext: ST.extend_m * 0.7, ov: 0, thrust: 0, lift: 0, yaw: ST.sweep_rad * 0.9 },
   };
 }
-const mixPose = (p, q, t) => p.shovel ? mixS(p, SREST, t) : ({ a: lerp(p.a, q.a, t), phi: lerp(p.phi, q.phi, t), ext: lerp(p.ext, q.ext, t), ov: lerp(p.ov, q.ov, t), thrust: lerp(p.thrust || 0, q.thrust || 0, t), lift: lerp(p.lift || 0, q.lift || 0, t), yaw: lerp(p.yaw || 0, q.yaw || 0, t) });
+const mixPose = (p, q, t) => p.shovel ? mixS(p, SREST, t) : ({ a: lerp(p.a, q.a, t), phi: lerp(p.phi, q.phi, t), ext: lerp(p.ext, q.ext, t), ov: lerp(p.ov, q.ov, t), thrust: lerp(p.thrust || 0, q.thrust || 0, t), lift: lerp(p.lift || 0, q.lift || 0, t), dz: lerp(p.dz || 0, q.dz || 0, t), yaw: lerp(p.yaw || 0, q.yaw || 0, t) });
 // The pose e seconds into a stroke that began from pose `from`.
 function strokeAt(e, from, T, tool) {
   if (tool === "shovel") return shovelAt(e, T);
@@ -1306,6 +1358,7 @@ function strokePose(s, sLag, h) {
   const shift = fist.sub(FIST0);
   if (h && s.thrust) shift.addScaledVector(h.tip.clone().sub(h.fist).normalize().applyAxisAngle(QX, pitch).applyAxisAngle(QY, yawLag), s.thrust);
   if (s.lift) shift.y += s.lift;
+  if (s.dz) shift.z += s.dz;
   return { pitch, shift, yaw: yawLag };
 }
 // The cast (rod-motion decision 7; owner, 2026-11-17: "the casting fishing
@@ -2718,8 +2771,532 @@ views.hand = View("hand", v => {
 document.getElementById("hand-findings").innerHTML = HAND_FINDINGS;
 
 // ---------------------------------------------------------------------------
+// Hammer (`hammers`; the owner, 2026-11-29: "We need to introduce hammers to
+// carpentry", and "Hammer for assembling houses, wooden structures etc").
+// A construction site's pieces struck stroke by stroke: the timber house
+// with the hammer (stone, bronze and iron), the stone wall's courses with
+// the mallet (survey G27), each piece fading in through a noise cutaway as
+// it is struck (G26). The textures are the settlement set's, sampled
+// nearest.
+const HAMMER_TEX = /*HAMMER-TEX*/{"plank": "data:image/png;base64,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", "halftimber": "data:image/png;base64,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", "thatch": "data:image/png;base64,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", "boards": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAG2ElEQVR4AcSXaVrcRhCGvy5pBvsiOUR+5gI5Rk6TuyR5EjtOvMTExnjB493xBoMNBgyYHWaRZvK9hecMCHokddfSUr1V3Yqff/phepEtNveOtXc80OHpULuHZ9o5ONX6zpE+fjnQ+897Wtnc15f9E+0cnqYc523LLLu/v3WgDxt7+rR9mDL7J4M8I7Px9Tj7sfNu/avtHabdG72+juxr++BEyETbTjWZTDRqWrU+t9Op+Bu3E3WqUJSis1GT57oqqiPEUfzTWKaK0NQ6k8lU2OrWlWrrZZ/7G9uvoqT9uj7XxbZd2YIUKrJDKezoUrdOY6PxxJOapmPGK48hfTZsLDvNMRzNDNuP+6WqKsL4aNzajtImExk1EyE/9INgh8kiO7FiPHqzobsv1vTv80+69WRV919/1vOVL3q1uqM3n3b15P2Wlt5t5vi9V+uaf/ZJi6/X9ejthp4tf9Fryz35sKUH/33W7acftfByTcgx/th6L/rbaaf3flM92zo+G+muZfCJ7/jx++90kS0AZ333KOH57POm4fl6dKaTwUjDcZNnIAVExoEKkA4M3IwbAKYBL2Ahu3d8pmPbQGbgV8818K7tHCZ8M7lwGHTZsW8MFDEhRsSNM/cRRYxxX0UITrgGtNY6M1nOHUMW5mVgBsaOO7bRrc1GsRI6QMw1chFFAUgI0oCj26kMU4j+ugoBpHy0ppwJIeNb4QADQzvDOfojZxIOIXBqobHvGTuXUWaZu1VKyYcKn22j5KtmwCO+bsUsG6fPcNSaZPmpK5+L7U4lpi/JitmYMBOt/JS8Sd4C912/DYvZ6TR1sz8idQYOLfdjv6Ugng+dCVDbM7XQTN+s3XRm3OytJvnI3XeWQDIZc+X+B9GuP+4LmTvOJjIAObJllll/La3oz4fLuv3sY2YImYXcorPp4rNg18SfDsffiG3E6zk6G2ZWrLocQz3l+kavr3HbClkyAKK3XMbJDMr31t5JlvOhX29jOagnE9Zc1rFDppFd6DKGDJkTjUluXRe7Bs6nDPHQYLWGDkiSeoeeeAIgIBLjjuVLKRnTU6eZfLQ2gA5AUhqrcMyLB/zf2h79MHPOR0nQ41KnSiJlY7VBYkLduuI2yydKl+dqcVRREtC6CjV2BkSUXXzMdSvNdSzHjdvUM2CyOMTGnG2G9XkI+cAPduIfl0+Aufrgg/4wVAB1y+DdN2yLhoSGDOAxfu3RcgKVpdTlmPJKyaUM/720klACJlDSh9xTl2rszBvC6wb26oNlzexcPIRABRSAtus1HzBOhyNRRHjNEfKqOM6SfKPXTzhZz89G4wSSQgNQlG50scN+gIbc1KFwdAXAQwNK6Qd8SjH+XIqnGn6DyJy48rVm4py65MPFghiW4sA6dh3HP0f9M9cxP2bB3S5S/CqLDvEtvg3HnAn6UrX1aN268r5h4uJWm7Oi6LiD5olaqLhTApywMuRyrnwNbPIx8oR4EgDDEQ6qiMwG5Esppjuy4XDgaorMDFhkztvEk3aVBL5bQOf1fN5rPdXsmqvW74vv9cvdt/p14V1CRxUDRGBaeLkuYKK6AdRv994JAOcN2YLXehryjNOPDfxQEW/2+rl3AE58XTyEVDLgAZhR04gqCGC73qCy2WSc/cCuAR15daONfQZc1n3AXPOmlKoHiIBLeLBDA0bG046rLtUQ+8BJKKOqjLmk5EBmwI0Y4YgYhuM/MKTh2HLtU65wxN9q+U+1HJsNbhqfGasiRB8rK7ZnfiJK7ilPB+PkJqhMQIJS67KMg2JLGA3fYKSKojTgdEg5k+9LVRHioC8na3n/+xGUTsgS3hZ9+HDieKycO3bn0IAGQjxx2AkCOBp4LeCpR37VljOtcmpONLACjnHW9XrPmHyUwpSVW28usTOzSzjQqSLScevJl1JIOmtKwZpNg1YaGXDHO2T2BZTYpbebuRdAhngjA91kAX2zzOCakk1WQPwVl/Zbzq7FbyU9M8NlHzl8YAd7F58FlEbW8lV/ZrFu86nF7pZPJ9Z81m9Ihnhk+Bz7aOrJEDKDp9j3px3jlOE173r7W/v5WTaTQW7XWYUv9gX4oPX9eZelmFh3HNPW+0Cg5POsCsesKOOWfa7TxZwQOKqiw+iYT7g1jCVL69gZwFhjOyPzg02rqZSSckDXdeUN39NKKZRulCsBHnBFGBBrlWIlGkRJCSHMJ9W+t4hYK3ypoZ0NDS7iQAyA9DOR2nsMnF7yfoEJod+pvJ9wxgFksGYvuLQ+92dWz59PL1a2xacWZRUYbxokNpAJpDetfLLxucUGdt6wAiFldcElGGDZcCKLnaW3G5p3eSdMM2jZsPKph53nK9v6HwAA//8ksSoaAAAABklEQVQDAE2v11s/+Cp3AAAAAElFTkSuQmCC", "timber": "data:image/png;base64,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", "ashlar": "data:image/png;base64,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"};
+let hImgs = null;
+const HIMG = {};
+function hammerImages() {
+  if (hImgs) return hImgs;
+  hImgs = Promise.all(Object.entries(HAMMER_TEX).map(([k, src]) => new Promise(res => { const im = new Image(); im.onload = () => { HIMG[k] = im; res(); }; im.onerror = () => res(); im.src = src; })));
+  return hImgs;
+}
+// A nearest-sampled texture painted from the game's PNGs once they load.
+function hTex(w, h, paint, rx, ry) {
+  const c = document.createElement("canvas"); c.width = w; c.height = h;
+  const t = new THREE.CanvasTexture(c);
+  t.magFilter = THREE.NearestFilter; t.minFilter = THREE.NearestFilter; t.generateMipmaps = false;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.encoding = THREE.sRGBEncoding; t.repeat.set(rx || 1, ry || 1);
+  hammerImages().then(() => { const x = c.getContext("2d"); x.imageSmoothingEnabled = false; paint(x, w, h); t.needsUpdate = true; });
+  return t;
+}
+const tileImg = (x, name, x0, y0, w, h) => { const im = HIMG[name]; if (!im) return; x.save(); x.fillStyle = x.createPattern(im, "repeat"); x.translate(x0, y0); x.fillRect(0, 0, w, h); x.restore(); };
+// The hammer and the mallet are hexel tools, as the pickaxe, shovel and axe
+// are (survey G25, the owner, 2026-11-29: "These tools should look more like
+// existing tools made out of hexagons"): one profile filled with hexes at the
+// held set's spacing (HELD.spacing), each hex a colour from the set's own
+// palette and a depth, meshed by hexMesh with its face shades and drawn in
+// the held material under the held light. Tool units as gen_held_tools.py's:
+// x along the handle from the butt, y across it (the striking face +y, the
+// axe's edge side), the hex grid pointy-top with row 0 on y = 0. They are
+// held in the axe's pose (its grip at x = 5), so the hand closes on them
+// where it closes on the axe. A head's grey is the iron palette, tinted per
+// tier in linear light by the game's own tier_tint (held.rs), as the other
+// tools' heads are.
+const HCOL = name => {
+  const hex = { edge: "#eef3f4", iron: "#c9d3d6", ironDark: "#7d8a8f", wood: "#8a5a2b", woodDark: "#72471f", grip: "#5e3a18", wrap: "#7a4d22", cork: "#b9a27a", corkDark: "#9c865e" }[name];
+  const c = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
+  return HELD.colours.findIndex(k => k[0] === c[0] && k[1] === c[1] && k[2] === c[2]);
+};
+// The game's tier_tint (held.rs), except bronze: through the tint the iron
+// greys came out a tan beside the handle's wood, so the mockup gives the
+// bronze head its own warm gold-orange, the worn face brighter (for
+// tier_tint if the owner likes it).
+const TIER_TINT = { stone: [0.36, 0.33, 0.29], bronze: { greys: [[250, 214, 128], [214, 138, 46], [150, 84, 26]] }, iron: [1, 1, 1] };
+// Piecewise-linear through [x, value] knots.
+const knots = (K, x) => { if (x <= K[0][0]) return K[0][1]; for (let i = 1; i < K.length; i++) if (x <= K[i][0]) return lerp(K[i - 1][1], K[i][1], (x - K[i - 1][0]) / (K[i][0] - K[i - 1][0])); return K[K.length - 1][1]; };
+const roundDepth = (y, half, lo, hi) => lo + (hi - lo) * Math.sqrt(clamp01(1 - (y / half) * (y / half)));
+// A handle: its half-width along x from knots, rounded in depth like the
+// held set's handles, a grain on whole rows, a leather grip (`grip` and
+// `wrap`) up to x = gripTo, or bare wood darkened at the butt.
+function hexHandle(x, y, r, K, len, gripTo) {
+  if (x < 0 || x > len) return null;
+  const half = knots(K, x);
+  if (Math.abs(y) > half) return null;
+  const d = roundDepth(y, half, 0.45, 0.95) * (half / 0.45);
+  if (gripTo && x < gripTo) return [(x % 0.9) < 0.2 ? "wrap" : "grip", d + 0.08];
+  if (x < 0.5) return ["grip", d];
+  const grain = Math.abs(r) % 3 === 1 && (Math.floor(x * 1.7) * 7 + r * 3) % 5 < 3;
+  return [grain ? "woodDark" : "wood", d];
+}
+// The carpenter's hammer, claw-less (survey G27: "Hammer for wood stuff"):
+// a round face, a necked cheek round the eye, a cross peen tapering to an
+// edge. HX is where the head crosses the handle.
+const HX = 14.0;
+const HAMMER_HALF = [[0, 0.5], [0.8, 0.56], [1.6, 0.5], [5, 0.48], [9.5, 0.37], [12.6, 0.47], [15, 0.47]];
+const HEAD_W = [[-2.9, 0.26], [-2.3, 0.5], [-1.15, 0.86], [-0.95, 0.97], [0.95, 0.97], [1.2, 0.76], [1.95, 0.72], [2.3, 0.95], [2.95, 0.9]];
+function clawless(x, y, r) {
+  const dx = x - HX;
+  if (y >= -2.95 && y <= 2.95) {
+    const w = knots(HEAD_W, y);
+    if (Math.abs(dx) <= w) {
+      if (y > 2.62) return ["edge", roundDepth(dx, w + 0.1, 0.85, 1.35)];            // the face, worn bright
+      if (y < -2.62) return ["edge", 1.05];                                          // the peen's edge
+      if (y > 2.2) return [Math.abs(dx) > w - 0.22 ? "ironDark" : "iron", roundDepth(dx, w + 0.1, 0.95, 1.45)];
+      if (y > 0.95) return ["iron", 1.18];                                           // the neck
+      if (y < -0.95) return [Math.abs(dx) > w - 0.2 ? "ironDark" : "iron", 1.32 - 0.25 * clamp01((-y - 1) / 1.7)];
+      // The cheeks round the eye, a forged collar at each end.
+      return [Math.abs(y) > 0.72 || Math.abs(dx) > 0.78 ? "ironDark" : "iron", 1.55];
+    }
+  }
+  return hexHandle(x, y, r, HAMMER_HALF, HX + 0.6, 3.4);
+}
+// The stone hammer: a shaped hammerstone lashed into the handle with cord
+// (`cork`), its face battered paler.
+function stoneHead(x, y, r) {
+  const dx = x - HX - 0.05, dy = y - 0.15, a = Math.atan2(dy, dx);
+  const k = 1 + 0.07 * Math.sin(3 * a + 0.4) + 0.05 * Math.sin(5 * a + 1.7);
+  const rho = Math.hypot(dx / (1.25 * k), dy / (2.55 * k));
+  // The lashing: cord wound over the head where the handle meets it, and
+  // down the handle below it.
+  if (Math.abs(y) <= 0.62 && Math.abs(dx) <= 1.42 && rho <= 1.12) return [((r + Math.round(x * 4) * 2) % 4 + 4) % 4 < 2 ? "cork" : "corkDark", roundDepth(dx, 1.5, 1.2, 2.0) + 0.14];
+  if (rho <= 1) {
+    const hsh = Math.sin(r * 12.9898 + Math.round(x * 4) * 78.233) * 43758.5453, n = hsh - Math.floor(hsh);
+    // Under the stone tint the iron greys come out a mid and a pale stone:
+    // the body pale, mottled and rimmed in the mid, flecked darker.
+    const col = n < 0.1 ? "ironDark" : rho > 0.86 || n < 0.32 ? "iron" : "edge";
+    return [col, 0.95 + 0.95 * Math.sqrt(clamp01(1 - rho * rho))];
+  }
+  if (x > HX - 2.6 && x < HX - 1.1 && Math.abs(y) <= 0.6) return [((r + Math.round(x * 4)) % 3 + 3) % 3 === 0 ? "corkDark" : "cork", 1.1];
+  return hexHandle(x, y, r, HAMMER_HALF, HX + 0.6, 0);
+}
+// The mallet (survey G27: "Mallet would make more sense for stone
+// masonry"): a big squarish wooden head, chamfered on every edge, its grain
+// running along the head and its end grain on the two faces, on a thicker
+// plain handle.
+const MX = 13.6, MALLET_HALF = [[0, 0.55], [0.8, 0.6], [1.6, 0.55], [6, 0.52], [10, 0.45], [12, 0.52], [14.6, 0.52]];
+function mallet(x, y, r) {
+  const dx = Math.abs(x - MX), dy = Math.abs(y);
+  if (dx <= 1.8 && dy <= 2.65 && dx + dy <= 3.95) {
+    const chamfer = Math.max(0, dx - 1.35) * 2.4 + Math.max(0, dy - 2.3) * 1.6;
+    const d = 3.4 - chamfer;
+    if (dy > 2.38) return [((Math.round(x * 4) + r) & 3) === 0 ? "grip" : "wrap", d];   // end grain, its rings
+    const band = Math.floor((x - MX + 1.8) * 2.2);
+    return [band % 3 === 1 || (band % 4 === 3 && (r & 1)) ? "woodDark" : "wood", d];
+  }
+  return hexHandle(x, y, r, MALLET_HALF, MX + 0.6, 0);
+}
+function hexesOf(shape) {
+  const s = HELD.spacing, out = [], rMax = Math.ceil(3.2 / (s * S3 / 2));
+  for (let r = -rMax; r <= rMax; r++) for (let q = Math.floor(-0.5 / s - r / 2) - 1; q <= Math.ceil(16 / s - r / 2) + 2; q++) {
+    const x = s * (q + r / 2), y = -s * r * S3 / 2, h = shape(x, y, r);
+    if (h) out.push(q, r, HCOL(h[0]), Math.round(h[1] * 100) / 100);
+  }
+  return out;
+}
+// The line: the mallet for stone, the hammer in three tiers for wood.
+const HAMMERS = {
+  mallet: { name: "Mallet", shape: mallet, tint: null, site: "stone", face: [MX, 2.65] },
+  stone: { name: "Stone", shape: stoneHead, tint: "stone", site: "house", face: [HX + 0.05, 2.7] },
+  bronze: { name: "Bronze", shape: clawless, tint: "bronze", site: "house", face: [HX, 2.95] },
+  iron: { name: "Iron", shape: clawless, tint: "iron", site: "house", face: [HX, 2.95] },
+};
+const HAMMER_TIERS = ["mallet", "stone", "bronze", "iron"];
+// The face points the way the stroke travels, as the axe's edge does: ahead
+// and down at rest, square onto the piece at the hit, the peen back toward
+// the player (the owner, 2026-11-29, on version 17's head turned to the
+// side: "The flat end of the hammer should point towards the target that we
+// are hammering"). No turn about the handle.
+const HAMMER_TURN = 0;
+function makeHammer(id, mat) {
+  const H = HAMMERS[id], mesh = new THREE.Mesh(hexMesh({ hexes: hexesOf(H.shape) }, { tint: H.tint && TIER_TINT[H.tint] }), mat);
+  mesh.rotation.x = HAMMER_TURN; mesh.frustumCulled = false;
+  return { id, mesh };
+}
+
+// The noise fade-in (survey G26, the owner, 2026-11-29: "No nails ever
+// please. Simplify this to show some kind of shader noise alpha cuttaway
+// fade in pattern"). A piece being struck is drawn as itself, textured and
+// lit by the scene's sun, moon and lamps, with every fragment whose fixed
+// noise is above the piece's progress discarded. The noise is on a 1/16 m
+// grid in the piece's own space (the settlement textures' texel), seeded per
+// piece, so the piece fills in pixel by pixel; a thin warm edge glows along
+// the front.
+const DISSOLVE_GLSL = `
+uniform float uProgress; uniform float uSeed; uniform vec3 uEdge;
+varying vec3 vDPos;
+float dHash(vec3 p) { p = fract(p * 0.3183099 + vec3(0.71, 0.113, 0.419) + uSeed); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+float dValue(vec3 p) {
+  vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(mix(dHash(i), dHash(i + vec3(1,0,0)), f.x), mix(dHash(i + vec3(0,1,0)), dHash(i + vec3(1,1,0)), f.x), f.y),
+             mix(mix(dHash(i + vec3(0,0,1)), dHash(i + vec3(1,0,1)), f.x), mix(dHash(i + vec3(0,1,1)), dHash(i + vec3(1,1,1)), f.x), f.y), f.z);
+}
+float dNoise() {
+  vec3 q = (floor(vDPos * 16.0) + 0.5) / 16.0;
+  float n = 0.6 * dValue(q * 3.1) + 0.28 * dValue(q * 7.3 + 4.1) + 0.12 * dHash(floor(vDPos * 16.0));
+  return clamp((n - 0.24) / 0.52, 0.0, 0.999);
+}
+`;
+function dissolveMat(base, seed) {
+  const m = base.clone();
+  m.userData.d = { uProgress: { value: 1 }, uSeed: { value: seed }, uEdge: { value: new THREE.Color(1.0, 0.55, 0.22) } };
+  m.onBeforeCompile = sh => {
+    Object.assign(sh.uniforms, m.userData.d);
+    sh.vertexShader = "varying vec3 vDPos;\n" + sh.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\nvDPos = position;");
+    sh.fragmentShader = DISSOLVE_GLSL + sh.fragmentShader
+      .replace("#include <clipping_planes_fragment>", "#include <clipping_planes_fragment>\nfloat dN = dNoise(); if (dN > uProgress) discard;\nfloat dGlow = (1.0 - smoothstep(0.0, 0.035, uProgress - dN)) * step(uProgress, 0.995);")
+      .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\ntotalEmissiveRadiance += uEdge * dGlow * 0.55;");
+  };
+  m.customProgramCacheKey = () => "pbd-dissolve";
+  return m;
+}
+
+// The values: the site's rule (building_planner.ron) and the stroke
+// (held.ron's hammer block, drawn only).
+const HAMMER_RULE_DEF = { stroke_s: 0.5, first_stroke_s: 0.23, mallet_mult: 1.0, stone_mult: 1.0, bronze_mult: 0.6, iron_mult: 0.4 };
+const HAMMER_RULE_SL = [["stroke_s", 0.25, 1.0, 0.01], ["first_stroke_s", 0.05, 0.5, 0.01], ["mallet_mult", 0.2, 1.5, 0.05], ["stone_mult", 0.2, 1.5, 0.05], ["bronze_mult", 0.2, 1.5, 0.05], ["iron_mult", 0.2, 1.5, 0.05]];
+const HAMMER_DEF = {
+  windup_s: 0.12, raise_rad: 0.12, windup_rad: 0.42, anticipate_s: 0.06, anticipate_rad: 0.08,
+  strike_s: 0.05, strike_rad: 0.5, reach_rad: 0.05, extend_m: 0.04, impact_hold_s: 0.03, arm_follow: 0.45,
+  recoil_s: 0.07, bounce_rad: 0.22, recover_s: 0.14, lag_s: 0.02, overlap_rad: 0.05,
+  exaggerate: 1.0, camera_kick_rad: 0.0, fade_s: 0.15, revert_s: 0.3, drive_m: 0.1,
+  mallet_weight: 1.3, stone_weight: 1.15, bronze_weight: 1.0, iron_weight: 0.95,
+};
+const HAMMER_SL = [
+  ["windup_s", 0.02, 0.3, 0.005], ["raise_rad", 0, 1, 0.01], ["windup_rad", 0, 1.2, 0.01], ["anticipate_s", 0, 0.2, 0.005], ["anticipate_rad", 0, 0.4, 0.005],
+  ["strike_s", 0.02, 0.2, 0.005], ["strike_rad", 0.2, 1.5, 0.01], ["reach_rad", -0.3, 0.4, 0.01], ["extend_m", 0, 0.2, 0.005], ["impact_hold_s", 0, 0.15, 0.005], ["arm_follow", 0, 1, 0.05],
+  ["recoil_s", 0.02, 0.2, 0.005], ["bounce_rad", 0, 0.6, 0.01], ["recover_s", 0.04, 0.4, 0.01], ["lag_s", 0, 0.1, 0.005], ["overlap_rad", 0, 0.2, 0.005],
+  ["exaggerate", 0, 1.5, 0.05], ["camera_kick_rad", 0, 0.12, 0.005], ["fade_s", 0.02, 0.5, 0.01], ["revert_s", 0.05, 1, 0.01], ["drive_m", 0, 0.25, 0.005],
+  ["mallet_weight", 0.5, 1.6, 0.05], ["stone_weight", 0.5, 1.6, 0.05], ["bronze_weight", 0.5, 1.6, 0.05], ["iron_weight", 0.5, 1.6, 0.05],
+];
+const HR = Object.assign({}, HAMMER_RULE_DEF), HM = Object.assign({}, HAMMER_DEF);
+function hammerRon() {
+  const L = ["// assets/config/building_planner.ron, the rule (hammers design 3)", `stroke_s: ${fmt(HR.stroke_s)},               // seconds: the hammer's beat`, `first_stroke_s: ${fmt(HR.first_stroke_s)},         // seconds: the first stroke after F`, `mallet_strokes: (mallet: ${fmt(HR.mallet_mult)}),      // stone pieces`, `hammer_strokes: (stone: ${fmt(HR.stone_mult)}, bronze: ${fmt(HR.bronze_mult)}, iron: ${fmt(HR.iron_mult)}),   // wood pieces`, "", "// assets/config/held.ron, drawn only (hammers design 10)", "hammer: ("];
+  const NOTE = { drive_m: "   // m: the hit drives the head this far forward along the view, toward the crosshair", fade_s: "   // s: a stroke's fade-in eases up over this", revert_s: "   // s: a piece let go before its last stroke fades back to its ghost over this" };
+  for (const [k] of HAMMER_SL) L.push(`    ${k}: ${fmt(HM[k])},${NOTE[k] || ""}`);
+  L.push("),");
+  return L.join("\n");
+}
+const strokesFor = (base, tier) => Math.max(1, Math.floor(base * HR[tier + "_mult"] + 0.5 + 1e-9));
+function hammerTimings(w, P, first) {
+  let wu = HM.windup_s * w, an = HM.anticipate_s * w, rv = HM.recover_s;
+  const st = HM.strike_s, ho = HM.impact_hold_s * w, rc = HM.recoil_s;
+  const fixed = st + ho + rc, soft = wu + an + rv;
+  if (fixed + soft > P) { const k = Math.max(0.1, (P - fixed) / soft); wu *= k; an *= k; rv *= k; }
+  if (first != null && wu + an + st > first) { const k = Math.max(0.05, (first - st) / (wu + an)); wu *= k; an *= k; }
+  return { wu, an, st, ho, rc, rv, impact: wu + an + st, len: wu + an + st + ho + rc + rv };
+}
+// One stroke, in view space, the same for every piece and every tool:
+// the flat face points at the crosshair (the owner, 2026-11-29: "The hammer
+// orientation shouldnt change depending on where the target is. The target
+// im talking about is the crosshair"). HCAL turns the rest key and the hit
+// key (pitch `a`, `yaw`) so the face looks from the head along the line to
+// AIM_AT on the view ray through the screen's centre; the windup takes the
+// rest key's turn (cocked back, the face still roughly toward the centre),
+// the recoil the hit's (bouncing back along the same line). The hit drives
+// the head forward along the view (drive_m), like the fist's punch. The
+// Hammer tab sets HCAL from the tool in hand (calibrateHammer).
+const HCAL = { rest: { a: 0, yaw: 0 }, hit: { a: 0, yaw: 0 } }, AIM_AT = new THREE.Vector3(0, 0, -2.5);
+const hammerRest = () => Object.assign({}, REST, { a: HCAL.rest.a, yaw: HCAL.rest.yaw });
+function hammerKeys() {
+  const ex = HM.exaggerate, R0 = HCAL.rest, H1 = HCAL.hit;
+  return {
+    top: { a: -HM.windup_rad * ex + R0.a, phi: HM.raise_rad * ex, ext: -0.02, ov: 0, yaw: -0.04 * ex + R0.yaw, dz: HM.drive_m * 0.3 },
+    coil: { a: -(HM.windup_rad + HM.anticipate_rad) * ex + R0.a, phi: (HM.raise_rad + HM.anticipate_rad * 0.4) * ex, ext: -0.025, ov: 0, yaw: -0.05 * ex + R0.yaw, dz: HM.drive_m * 0.4 },
+    hit: { a: HM.strike_rad + H1.a, phi: -HM.reach_rad, ext: HM.extend_m, ov: HM.overlap_rad, yaw: H1.yaw, dz: -HM.drive_m },
+    recoil: { a: HM.strike_rad - HM.bounce_rad * ex + H1.a, phi: -HM.reach_rad * 0.4, ext: HM.extend_m * 0.6, ov: 0, yaw: H1.yaw, dz: -HM.drive_m * 0.4 },
+  };
+}
+function hammerAt(e, from, T) {
+  const K = hammerKeys();
+  if (e < 0) return Object.assign({ stage: "" }, from);
+  if (e < T.wu) return Object.assign(mixPose(from, K.top, easeOut(e / T.wu)), { stage: "WINDUP" });
+  e -= T.wu;
+  if (e < T.an) return Object.assign(mixPose(K.top, K.coil, smooth(e / Math.max(1e-4, T.an * 0.7))), { stage: "ANTICIPATION" });
+  e -= T.an;
+  if (e < T.st) { const u = e / T.st, p = mixPose(K.coil, K.hit, u * u * u); p.ov = K.hit.ov * u * u * u; return Object.assign(p, { stage: "HIT" }); }
+  e -= T.st;
+  if (e < T.ho) return Object.assign(Object.assign({}, K.hit), { stage: "HIT" });
+  e -= T.ho;
+  if (e < T.rc) { const u = e / T.rc, p = mixPose(K.hit, K.recoil, backOut(u)); p.ov = K.hit.ov * (1 - easeOut(u)); return Object.assign(p, { stage: "RECOIL" }); }
+  e -= T.rc;
+  if (e < T.rv) return Object.assign(mixPose(K.recoil, hammerRest(), smooth(e / T.rv)), { stage: "RECOIL" });
+  return Object.assign(hammerRest(), { stage: "" });
+}
+function hammerKeyed(name) { const K = hammerKeys(); return name === "TOP" ? K.coil : name === "HIT" ? K.hit : name === "RECOIL" ? K.recoil : hammerRest(); }
+
+views.hammer = View("hammer", v => {
+  const S = { tier: "stone", mode: "proposed", at: "house", holding: false, button: false, tc: 0, clk: 0, count: 0, piece: 0, shakeT: 0, resetAt: -1, rel: null, last: null, poseT: 0, hitAt: -9, kickAt: -9, yaw: 0, pitch: -0.12 };
+  const modeTag = v.q(".mode"), stageTag = v.q(".stage"), hitmark = v.q(".hitmark"), stat = v.q('[data-ctl="stat"]'), slow = v.q('[data-ctl="slow"]'), poses = v.q('[data-ctl="poses"]');
+  const sayEl = v.q(".say"), offerEl = v.q(".offer");
+  // The hand: the approved hand's grip on the axe, holding the hammer or the
+  // mallet where it holds the axe (the same tool frame), in the held
+  // material under the held light. Today it holds the slot's axe.
+  const holder = makeHeld("axe"); v.cam.add(holder.group);
+  const hammers = {};
+  for (const id of HAMMER_TIERS) { hammers[id] = makeHammer(id, holder.mat); hammers[id].mesh.visible = false; holder.group.add(hammers[id].mesh); }
+  const grassTop = pm("grass", 41, 3, 3), dirtSide = pm("dirt", 42, 6, 1);
+  groundCells(v.scene, null, () => [dirtSide, grassTop, dirtSide]);
+  scenery(v.scene, 57, 13);
+  const sett = (name, w, h, rx, ry) => phong({ map: hTex(w, h, (x) => tileImg(x, name, 0, 0, w, h), rx, ry) });
+  const ghostMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.15, 0.62, 0.81), transparent: true, opacity: 0.35, depthWrite: false });
+  // A piece to strike: its ghost, and itself drawn through the noise cutaway
+  // (its own material, so its own progress and seed).
+  let seeds = 0;
+  function piece(group, name, base, geo, mat, pos, rotY) {
+    const dm = dissolveMat(mat, (++seeds * 0.618) % 1), solid = new THREE.Mesh(geo, dm), ghost = new THREE.Mesh(geo, ghostMat);
+    for (const m of [solid, ghost]) { m.position.copy(pos); m.rotation.y = rotY; group.add(m); }
+    return { name, base, solid, ghost, pos, rotY, built: false, from: 0, to: 0, at: -9, d: dm.userData.d };
+  }
+  // ---- House: a timber house on a hex floor, its back walls and posts up,
+  // the front walls and the roof as the planner's ghosts. Wood: the hammer.
+  const houseG = new THREE.Group(); v.scene.add(houseG);
+  const C = cellAt(1, 0), APO = CELL_W / 2, EDGE = CELL_R, FLOOR = 0.12, WALL_H = 2.4;
+  const wallM = sett("halftimber", 32, 64, 1, 1), plankM = sett("plank", 32, 32, 2, 2), timberM = sett("timber", 32, 32, 1, 2), thatchM = sett("thatch", 32, 32, 6, 2);
+  const floor = new THREE.Mesh(new THREE.CylinderGeometry(CELL_R + 0.05, CELL_R + 0.08, FLOOR, 6).rotateY(Math.PI / 6), [timberM, plankM, timberM]);
+  floor.position.set(C.x, FLOOR / 2, C.z); houseG.add(floor);
+  const at = (phi, r) => new THREE.Vector3(C.x + Math.sin(phi) * r, 0, C.z + Math.cos(phi) * r);
+  for (let i = 0; i < 6; i++) {
+    const phi = Math.PI / 6 + i * Math.PI / 3, p = at(phi, CELL_R - 0.02);
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.1, WALL_H + 0.1, 6), timberM); post.position.set(p.x, FLOOR + (WALL_H + 0.1) / 2, p.z); houseG.add(post);
+  }
+  const wallGeo = new THREE.BoxGeometry(EDGE - 0.17, WALL_H, 0.14);
+  for (const deg of [120, 180, 240]) { const phi = deg * Math.PI / 180, p = at(phi, APO - 0.07); const m = new THREE.Mesh(wallGeo, wallM); m.position.set(p.x, FLOOR + WALL_H / 2, p.z); m.rotation.y = phi; houseG.add(m); }
+  const HOUSE = [0, -60, 60].map(deg => {
+    const phi = deg * Math.PI / 180, p = at(phi, APO - 0.07); p.y = FLOOR + WALL_H / 2;
+    return piece(houseG, "Wall", 3, wallGeo, wallM, p, phi);
+  });
+  const roofGeo = new THREE.ConeGeometry(CELL_R * 1.16, 1.35, 6, 1).rotateY(Math.PI / 6);
+  HOUSE.push(piece(houseG, "Roof", 2, roofGeo, thatchM, new THREE.Vector3(C.x, FLOOR + WALL_H + 0.67, C.z), 0));
+  v.world.lantern(new THREE.Vector3(-1.75, 0, -1.25), 1.7);
+  v.world.lantern(new THREE.Vector3(C.x + 0.5, FLOOR, C.z - 0.6), 1.2);   // a lamp inside, through the open side
+  // ---- Stone work: a short garden wall beside the house, laid in courses
+  // of the settlement set's ashlar (2 m a repeat, its four block rows one
+  // course each), each course stepped half a block on the last at the ends,
+  // as a wall is bonded. The first course is laid; the mallet strikes the
+  // next three.
+  const stoneG = new THREE.Group(); stoneG.position.set(-3.0, 0, -0.4); stoneG.rotation.y = 0.3; v.scene.add(stoneG);
+  const ashlarM = sett("ashlar", 32, 32, 1, 1);
+  const COURSE_H = 0.22, WALL_T = 0.42, RUN = 2.3;
+  function courseGeo(i) {
+    // A box whose UVs are laid in metres: 2 m a repeat across, a course to
+    // a block row up, the rows running on course to course.
+    const len = RUN, g = new THREE.BoxGeometry(len, COURSE_H, WALL_T), uv = g.attributes.uv;
+    const dims = [[WALL_T, COURSE_H], [WALL_T, COURSE_H], [len, WALL_T], [len, WALL_T], [len, COURSE_H], [len, COURSE_H]];
+    for (let f = 0; f < 6; f++) for (let k = 0; k < 4; k++) {
+      const j = f * 4 + k, [du, dv] = dims[f], side = f < 2 || f > 3;
+      uv.setXY(j, uv.getX(j) * du / 2 + (i % 2) * 0.19, side ? uv.getY(j) * 0.25 + i * 0.25 : uv.getY(j) * dv / 2);
+    }
+    return g;
+  }
+  const courseAt = i => new THREE.Vector3((i % 2 ? 0.14 : -0.14), COURSE_H * (i + 0.5), 0);
+  const laid = new THREE.Mesh(courseGeo(0), ashlarM); laid.position.copy(courseAt(0)); stoneG.add(laid);
+  stoneG.updateMatrixWorld(true);
+  const STONE = [1, 2, 3].map(i => piece(stoneG, "Course", 3, courseGeo(i), ashlarM, courseAt(i), 0));
+  // Sawdust off the wood, grit off the stone: small chips that fall.
+  const dustM = phong({ color: new THREE.Color("#c9a26b").convertSRGBToLinear() });
+  const chips = [...Array(18)].map(() => { const m = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.018, 0.018), dustM); m.visible = false; v.scene.add(m); return { m, vel: new THREE.Vector3(), life: 0 }; });
+  function burst(p, count, speed) { let n = 0; for (const c of chips) { if (c.m.visible || n >= count) continue; n++; c.m.visible = true; c.m.position.copy(p); c.life = 0.7; c.vel.set((Math.random() - 0.5) * 1.6 * speed, (0.6 + Math.random()) * speed, (0.3 + Math.random() * 0.6) * speed); } }
+
+  const list = () => S.at === "house" ? HOUSE : STONE;
+  const cur = () => list()[Math.min(S.piece, list().length - 1)];
+  const need = () => S.mode === "today" ? cur().base : strokesFor(cur().base, S.tier);
+  // How far a piece has faded in: eased up over fade_s from each stroke.
+  const shown = p => lerp(p.from, p.to, easeOut((S.clk - p.at) / Math.max(1e-3, p.dur || HM.fade_s)));
+  const fadeTo = (p, to, dur) => { p.from = shown(p); p.to = to; p.at = S.clk; p.dur = dur || HM.fade_s; };
+  function resetSite() { for (const p of [...HOUSE, ...STONE]) { p.built = false; p.from = p.to = 0; p.at = -9; } S.piece = 0; S.count = 0; }
+  // Where the eye stands: at the house where version 17 stood, the whole
+  // house in view; at the stone wall a comfortable standing view of the
+  // course. The eye's pitch frames the piece; nothing in the stroke depends
+  // on what is under the crosshair.
+  const EYE = 1.62;
+  const pieceAt = p => p.solid.getWorldPosition(new THREE.Vector3());
+  function aimPoint() {
+    const p = cur(), w = pieceAt(p);
+    if (S.at === "stone") return w.setY(w.y + COURSE_H / 2);
+    return p.name === "Roof" ? w.setY(FLOOR + WALL_H + 0.25) : w.setY(1.45);
+  }
+  function stand() {
+    const P = aimPoint();
+    const e = S.at === "house" ? new THREE.Vector3(0, EYE, 2.0) : stoneG.localToWorld(new THREE.Vector3(0, 0, 1.75)).setY(EYE);
+    const d = P.clone().sub(e);
+    return { pos: e, yaw: Math.atan2(-d.x, -d.z), pitch: Math.atan2(d.y, Math.hypot(d.x, d.z)), P };
+  }
+  function hitPoint() {
+    const P = aimPoint(), toCam = v.cam.position.clone().sub(P).setY(0).normalize();
+    return S.at === "stone" ? P.addScaledVector(toCam, WALL_T / 2).setY(P.y + COURSE_H / 2) : P.addScaledVector(toCam, 0.12);
+  }
+  // The stroke's turn toward the crosshair, for the tool in hand: each key's
+  // face (from the head's centre to its face, eye space) turned onto the
+  // line from the head to AIM_AT. A few rounds, as the turn moves the head.
+  function faceAt(K) {
+    const P = strokePose(K, K, holder);
+    applyPose(holder, P.pitch, 0, P.shift, P.yaw);
+    holder.group.updateMatrix(); const m = hammers[S.tier].mesh; m.updateMatrix();
+    const [fx, fy] = HAMMERS[S.tier].face, to = u => u.applyMatrix4(m.matrix).applyMatrix4(holder.group.matrix);
+    const F = to(new THREE.Vector3(fx, fy, 0)), C0 = to(new THREE.Vector3(fx, 0, 0));
+    return { F, C: C0, D: F.clone().sub(C0).normalize() };
+  }
+  let calKey = "";
+  function calibrateHammer() {
+    const key = S.tier + JSON.stringify(HM);
+    if (key === calKey) return; calKey = key;
+    for (const [name, get] of [["rest", () => hammerRest()], ["hit", () => hammerKeys().hit]]) {
+      for (let i = 0; i < 6; i++) {
+        const { C: H, D } = faceAt(get()), want = AIM_AT.clone().sub(H).normalize();
+        HCAL[name].a -= Math.atan2(want.y, Math.hypot(want.x, want.z)) - Math.atan2(D.y, Math.hypot(D.x, D.z));
+        HCAL[name].yaw += Math.atan2(-want.x, -want.z) - Math.atan2(-D.x, -D.z);
+      }
+    }
+  }
+  function place() {
+    const p = cur(); p.built = true;
+    burst(hitPoint(), 12, 1.2);
+    S.count = 0;
+    if (S.piece < list().length - 1) S.piece++; else S.resetAt = S.tc + Math.min(0.45, HR.stroke_s * 0.9);
+  }
+  function impact(t) {
+    S.hitAt = t; S.kickAt = t;
+    if (S.resetAt >= 0) { resetSite(); S.resetAt = -1; }
+    S.count++; S.shakeT = 0.09;
+    const p = cur(), done = S.count >= need();
+    // Proposed: each stroke fades the piece further in, solid on the last.
+    // Today: the ghost stands until the last stroke, and the piece appears.
+    if (S.mode === "proposed") fadeTo(p, Math.min(1, S.count / need())); else if (done) { p.from = p.to = 1; }
+    burst(hitPoint(), 3, 0.8);
+    if (done) place();
+  }
+  // Events of the rule: today the first on the press and one a beat after;
+  // proposed the first first_stroke_s after the press.
+  const firstAt = () => S.mode === "today" ? 0 : HR.first_stroke_s;
+  const eventAt = k => firstAt() + k * HR.stroke_s;
+  const weight = () => HM[S.tier + "_weight"];
+  const Tof = k => hammerTimings(weight(), HR.stroke_s, k === 0 ? HR.first_stroke_s : null);
+  function poseAt(tc) {
+    let k = -1;
+    for (let j = 0; j < 4000; j++) { if (eventAt(j) - Tof(j).impact <= tc) k = j; else break; }
+    if (k < 0) return Object.assign(hammerRest(), { stage: "" });
+    const start = j => eventAt(j) - Tof(j).impact;
+    let from = hammerRest();
+    if (k >= 1) { const prevFrom = k >= 2 ? hammerAt(start(k - 1) - start(k - 2), hammerRest(), Tof(k - 2)) : hammerRest(); from = hammerAt(start(k) - start(k - 1), prevFrom, Tof(k - 1)); }
+    return hammerAt(tc - start(k), from, Tof(k));
+  }
+  // The mallet goes to the stone, a hammer to the house: picking either the
+  // tool or the site brings the other with it.
+  let tierSeg = null, atSeg = null;
+  function choose(tier, site) {
+    if (tier && HAMMERS[tier].site !== S.at) site = HAMMERS[tier].site;
+    if (site && !tier && HAMMERS[S.tier].site !== site) tier = site === "stone" ? "mallet" : "stone";
+    if (tier) { S.tier = tier; tierSeg && tierSeg(tier); }
+    if (site && site !== S.at) { S.at = site; atSeg && atSeg(site); S.tc = 0; resetSite(); snapView(); }
+    S.count = 0;
+  }
+  tierSeg = seg(v.q('[data-ctl="tier"]'), HAMMER_TIERS.map(id => [HAMMERS[id].name, id]), S.tier, t => choose(t, null));
+  const modeSeg = seg(v.q('[data-ctl="mode"]'), [["Today", "today"], ["Proposed", "proposed"]], S.mode, m => { S.mode = m; S.count = 0; S.tc = 0; S.rel = null; resetSite(); });
+  atSeg = seg(v.q('[data-ctl="at"]'), [["House", "house"], ["Stone work", "stone"]], S.at, a => choose(null, a));
+  const holdBtn = v.q('[data-ctl="hold"]');
+  holdBtn.addEventListener("click", () => { S.button = !S.button; holdBtn.setAttribute("aria-pressed", String(S.button)); });
+  v.box.addEventListener("pointerdown", e => { if (e.button !== 0) return; S.holding = true; try { v.box.setPointerCapture(e.pointerId); } catch (_) {} e.preventDefault(); });
+  const up = () => { S.holding = false; };
+  v.box.addEventListener("pointerup", up); v.box.addEventListener("pointercancel", up);
+  poses.addEventListener("change", () => { S.poseT = 0; });
+  const ronEl = v.q('[data-ctl="ron"]'), refresh = () => { ronEl.value = hammerRon(); };
+  sliders(v.q('[data-ctl="rule-sliders"]'), HAMMER_RULE_SL, HR, HAMMER_RULE_DEF, () => { refresh(); S.count = 0; });
+  sliders(v.q('[data-ctl="sliders"]'), HAMMER_SL, HM, HAMMER_DEF, refresh);
+  refresh();
+  function snapView() { calibrateHammer(); const s = stand(); S.cam = s.pos.clone(); S.yaw = s.yaw; S.pitch = s.pitch; }
+  resetSite(); snapView();
+  let wasWorking = false;
+  return {
+    S, hammers, holder, HOUSE, STONE, strikeAt: () => stand().P, faceAt: k => faceAt(k === "hit" ? hammerKeys().hit : hammerRest()), HCAL,
+    set: o => {
+      if (o.mode) { S.mode = o.mode; modeSeg(o.mode); }
+      if (o.tier || o.at) choose(o.tier || null, o.at || null);
+      if (o.reset) { resetSite(); snapView(); }
+      if (o.hold != null) S.button = o.hold;
+      if (o.poses != null) { poses.checked = o.poses; S.poseT = o.poseT || 0; }
+      if (o.count != null) S.count = o.count;
+    },
+    helds: () => [{ mats: holder.mats }],
+    update(dt, t) {
+      const working = S.holding || S.button, cdt = dt * (slow.checked ? 0.25 : 1), proposed = S.mode === "proposed";
+      S.clk += cdt;
+      calibrateHammer();
+      modeTag.textContent = proposed ? "PROPOSED" : "TODAY";
+      let pose = hammerRest(), lagPose = pose, stage = "";
+      if (proposed && poses.checked) {
+        S.poseT += dt;
+        const name = POSES[Math.floor(S.poseT / 1.2) % POSES.length]; pose = lagPose = hammerKeyed(name); stage = name + " (pose)";
+        stat.textContent = "";
+      } else if (working) {
+        if (!wasWorking) { S.tc = -1e-6; S.count = 0; S.rel = null; }
+        const t0 = S.tc; S.tc += cdt;
+        for (let k = 0; k < 4000; k++) { const e = eventAt(k); if (e > S.tc) break; if (e > t0) impact(e); }
+        if (proposed) { pose = poseAt(S.tc); lagPose = poseAt(Math.max(0, S.tc - HM.lag_s)); stage = pose.stage; S.last = { pose, lagPose }; }
+        const T = Tof(1);
+        stat.textContent = `${cur().name.toLowerCase()} ${S.count}/${need()} · beat ${HR.stroke_s.toFixed(2)} s · first ${firstAt().toFixed(2)} s · stroke ${T.len.toFixed(2)} s`;
+      } else {
+        // Letting go before the last stroke, like stopping a dig: the count
+        // goes back to 0 and the fade-in runs back down to the ghost over
+        // revert_s. Nothing is spent: goods and wear are taken only when a
+        // piece is placed (the owner, 2026-11-29). The aim never leaves the
+        // piece on this page, so letting go is the one way to stop.
+        if (wasWorking) { S.count = 0; const p = cur(); if (!p.built && p.to > 0) fadeTo(p, 0, HM.revert_s); if (proposed && S.last) S.rel = { pose: S.last.pose, lag: S.last.lagPose, t: 0 }; }
+        if (S.rel) { S.rel.t += cdt; const k = smooth(S.rel.t / HM.recover_s); pose = mixPose(S.rel.pose, hammerRest(), k); lagPose = mixPose(S.rel.lag, hammerRest(), k); if (k >= 1) S.rel = null; }
+        stat.textContent = "";
+      }
+      wasWorking = working && !(proposed && poses.checked);
+      stageTag.textContent = stage;
+      // The HUD: the offer and the count, as the game's note shows it.
+      const p = cur();
+      offerEl.textContent = p.built ? "" : `F  Build ${p.name.toLowerCase()}`;
+      sayEl.textContent = working && S.count > 0 ? `${S.count} of ${need()}` : "";
+      const since = S.tc - S.hitAt;
+      hitmark.style.opacity = working && proposed && since >= 0 && since < 0.09 ? String(1 - since / 0.09 * 0.6) : "0";
+      // The eye turns to the next piece, eased; a small kick on impact.
+      const a = stand(), ke = 1 - Math.exp(-dt * 5);
+      S.cam.lerp(a.pos, ke);
+      let dy = a.yaw - S.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); S.yaw += dy * ke; S.pitch += (a.pitch - S.pitch) * ke;
+      let kick = 0; const sk = S.tc - S.kickAt;
+      if (working && proposed && sk >= 0 && sk < 0.14) { const u = sk / 0.14; kick = HM.camera_kick_rad * HM.exaggerate * (u < 0.15 ? u / 0.15 : (1 - (u - 0.15) / 0.85) ** 2); }
+      v.cam.position.copy(S.cam); v.cam.rotation.set(S.pitch - kick, S.yaw, 0);
+      // Each piece: its ghost until its first stroke, then itself, faded in
+      // as far as its strokes have taken it; the struck piece shakes.
+      S.shakeT = Math.max(0, S.shakeT - cdt);
+      const sh = S.shakeT / 0.09, struck = cur();
+      for (const q of [...HOUSE, ...STONE]) {
+        const k = shown(q), started = q.built || q.to > 0 || k > 0.002;
+        q.d.uProgress.value = k;
+        // Only the piece in hand shows its ghost: the planner's next step.
+        q.solid.visible = started; q.ghost.visible = !started && q === struck;
+        for (const m of [q.solid, q.ghost]) m.position.copy(q.pos);
+        if (q === struck && !q.built && sh > 0) { const m = started ? q.solid : q.ghost; m.position.x += Math.sin(t * 173) * 0.02 * sh; m.position.y += Math.cos(t * 211) * 0.01 * sh; }
+      }
+      ghostMat.opacity = NIGHT.on ? 0.3 : 0.35; ghostMat.color.setRGB(0.15, 0.62, 0.81).multiplyScalar(NIGHT.on ? 0.45 : 1);
+      dustM.color.set(S.at === "stone" ? "#a39f97" : "#c9a26b").convertSRGBToLinear();
+      for (const c of chips) if (c.m.visible) { c.vel.y -= 9.8 * cdt; c.m.position.addScaledVector(c.vel, cdt); c.m.rotation.x += cdt * 9; c.life -= cdt; if (c.life <= 0) c.m.visible = false; }
+      // The hand: today the slot's axe, standing still; proposed the hammer
+      // or the mallet.
+      const Pp = strokePose(pose, lagPose, holder);
+      applyPose(holder, Pp.pitch, 0, Pp.shift.add(swayAt(t)), Pp.yaw);
+      // The hammer is swung from the wrist: the forearm follows only
+      // arm_follow of the head's turn, so it never swings up into the view.
+      holder.pair.bend(proposed ? -(1 - HM.arm_follow) * Pp.pitch : 0);
+      holder.toolMesh.visible = !proposed;
+      for (const id of HAMMER_TIERS) hammers[id].mesh.visible = proposed && id === S.tier;
+      holder.look(proposed);
+    },
+  };
+});
+
+// ---------------------------------------------------------------------------
 // Tabs: one 3D view at a time; the open tab is the URL's bare hash.
-const TABS = ["dig", "chop", "punch", "fish", "hand"];
+const TABS = ["dig", "chop", "punch", "hammer", "fish", "hand"];
 const tabOf = h => { h = String(h || "").replace(/^#/, ""); return TABS.includes(h) ? h : null; };
 let TAB = null;
 function fitTab() {
@@ -2752,7 +3329,7 @@ infoDlg.addEventListener("click", e => { if (e.target === infoDlg) infoDlg.close
 refreshRon();
 setTab(tabOf(location.hash) || "dig", false);
 // For checking: the page's state, read by the screenshot script.
-window.__toolMotion = { views, NIGHT, ST, ROD, HS, SHOVEL, HAND_SHAPE, HAND_LOOK, PU, SW, TOOL, THREE, FIST, advance: s => views[TAB].advance(s) };
+window.__toolMotion = { views, NIGHT, HM, HR, ST, ROD, HS, SHOVEL, HAND_SHAPE, HAND_LOOK, PU, SW, TOOL, THREE, FIST, advance: s => views[TAB].advance(s) };
 })();
 </script>
 </body>

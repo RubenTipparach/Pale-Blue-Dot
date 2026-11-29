@@ -170,3 +170,86 @@ unchanged, and SHALL build as free building.
 
 - **WHEN** a site with five pieces built is saved and the world reopened
 - **THEN** the same five pieces are built and the rest are ghosts
+
+### Requirement: A town wall is traced with survey stakes on the hex grid
+
+A town wall preset SHALL be set out by driving survey stakes at its turns,
+its line between two stakes being the straight hex line the road planner
+uses; driving a stake on the first SHALL close the ring, and a wall SHALL
+also run open. Each run SHALL stand on its own cell's ground, its walk
+stepping with the ground, and a step of more than `max_footing` layers
+between two runs SHALL be refused with "Too steep for a wall". A closed wall
+SHALL need a gate before it is set out.
+
+#### Scenario: A ring of six stakes
+
+- **WHEN** the player drives six stakes round a hamlet and a seventh on the
+  first, and sets a gate on the south run
+- **THEN** the wall's line is the six hex lines between them, closed, with
+  a gate of two runs, and every cell of the line is a ghost
+
+#### Scenario: A closed wall without a gate
+
+- **WHEN** the player closes a ring and sets it out with no gate
+- **THEN** it is refused with "No way in" and nothing is set out
+
+### Requirement: A player's stone wall is cut as the world's town walls are
+
+A stone wall run, its merlons, its walk and a gate's passage SHALL be cut by
+the same function that cuts a world town's masonry, so a player's wall and
+a world wall of the same height have the same sides, walk, merlons and
+solids; a tower SHALL be the `tower` kit's one-cell tower.
+
+#### Scenario: Beside the world's wall
+
+- **WHEN** a player's stone run is built against a world town's wall cell of
+  the same height
+- **THEN** the two meet as two masonry cells, with no side drawn between
+  them, and a walker walks from one walk onto the other
+
+### Requirement: A wall is built and changed like any site
+
+A wall SHALL be a construction site built piece by piece from the pack with
+the mallet, its runs in courses so the wall rises along its length, and it
+SHALL be changed mid-build by moving, adding or removing a stake, moving the
+gate or swapping the preset, built runs no longer on the line being marked
+for removal and their goods given back when taken down.
+
+#### Scenario: A stake moved half built
+
+- **WHEN** a wall is built to half height and one stake is moved inward by
+  two cells
+- **THEN** the runs still on the line keep what is built, the new cells are
+  ghosts, and the built runs off the line are marked for removal
+
+### Requirement: Wells are building planner presets
+
+The planner SHALL offer a well and a well house as presets, set out and
+built piece by piece; a well's shaft SHALL go `well_depth` layers below its
+ground and SHALL be refused in a desert, on bare rock and on an airless body
+with "No water here". A finished well SHALL fill an empty bucket with fresh
+water without being used up and SHALL serve `well_serves` residents of the
+town it stands in.
+
+#### Scenario: Drawing water
+
+- **WHEN** the player presses F at a finished well with an empty bucket
+- **THEN** the bucket is full of fresh water, and the well can be drawn from
+  again at once
+
+#### Scenario: A well in the desert
+
+- **WHEN** the player sets out a well in a desert biome
+- **THEN** it is refused with "No water here"
+
+### Requirement: Old saves have no walls and open unchanged
+
+Wall and well pieces SHALL be piece records and dug cells, and a wall site
+SHALL be the existing site record with an optional wall plan, so a save made
+before them SHALL open unchanged and a world town's own wall SHALL stay
+derived from its template.
+
+#### Scenario: An old site
+
+- **WHEN** a save with a house site from before town walls is opened
+- **THEN** the site reads with no wall plan and is unchanged

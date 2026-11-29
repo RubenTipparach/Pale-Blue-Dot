@@ -18,11 +18,17 @@ pub fn idle_burn_fp_per_s(cfg: &SurvivalConfig, shivering: bool) -> f32 {
 /// A tree's crop that is not eaten: the pine cone is wood (`values.ron`).
 const NOT_EATEN: [&str; 1] = ["pine-cone"];
 
+/// Fruit grown on the farm or a planted tree (`more-crops` design 5), eaten
+/// raw as the wild trees' fruit is.
+pub const FARMED_FRUIT: [&str; 3] = ["strawberry", "orange", "lemon"];
+
 /// The code a good is eaten as in `survival.ron`'s tables: every tree fruit
 /// (`flora::FRUIT_GOODS`, less the pine cone) is the one `fruit` row;
 /// anything else is itself.
 pub fn food_code(good: &str) -> &str {
-    if crate::flora::FRUIT_GOODS.contains(&good) && !NOT_EATEN.contains(&good) {
+    if (crate::flora::FRUIT_GOODS.contains(&good) || FARMED_FRUIT.contains(&good))
+        && !NOT_EATEN.contains(&good)
+    {
         "fruit"
     } else {
         good

@@ -219,6 +219,14 @@ pub enum MapOverlay {
     None,
     Layer(usize),
     Weather(Overlay),
+    /// Where a species can spawn now, by its roster index: put up from the
+    /// field guide's "Show on map", and cleared when another overlay is
+    /// chosen or the map is left (`climate-and-fish-maps` design F4).
+    Fish(u16),
+    /// Where a crop can grow, by its row in `farming::CROPS`: put up from
+    /// the guide's Plants tab and cleared as the fish overlay is
+    /// (`plant-guide` design P4).
+    Plant(u8),
 }
 
 impl MapOverlay {
@@ -1300,6 +1308,33 @@ pub fn paint_key(
     commands.entity(key).despawn_related::<Children>();
     match choice.overlay {
         MapOverlay::None => {}
+        MapOverlay::Fish(_) | MapOverlay::Plant(_) => {
+            let ([r, g, b, _], words) = if matches!(choice.overlay, MapOverlay::Plant(_)) {
+                (super::plant_map::PLANT_MARK, tr("map.plant_key"))
+            } else {
+                (super::fish_map::MARK, tr("map.fish_key"))
+            };
+            commands.entity(key).with_children(|rows| {
+                rows.spawn(Node {
+                    column_gap: px(3),
+                    align_items: AlignItems::Center,
+                    ..default()
+                })
+                .with_children(|line| {
+                    line.spawn((
+                        Node {
+                            width: px(7),
+                            height: px(5),
+                            border: UiRect::all(px(1)),
+                            ..default()
+                        },
+                        BorderColor::all(Color::srgba(0.0, 0.0, 0.0, 0.4)),
+                        BackgroundColor(Color::srgb_u8(r, g, b)),
+                    ));
+                    line.spawn(key_text(words));
+                });
+            });
+        }
         MapOverlay::Layer(index) => {
             let Some(layer) = layers.rasters.get(index) else {
                 return;
@@ -1405,6 +1440,17 @@ pub fn press(
     }
 }
 
+/// Leaving the map clears a fish or plant overlay, so the map next opens
+/// without it (`climate-and-fish-maps` design F4, `plant-guide` P4). Another overlay chosen replaces it
+/// in `press`, as any overlay is replaced.
+pub fn clear_fish(screen: Res<Screen>, mut choice: ResMut<MapChoice>) {
+    if *screen != Screen::Map
+        && matches!(choice.overlay, MapOverlay::Fish(_) | MapOverlay::Plant(_))
+    {
+        choice.overlay = MapOverlay::None;
+    }
+}
+
 /// "Show on globe" sets the globe's overlay to the map's: one mode, set from
 /// the legend (decision 6). Only a change to the switch or to the map's
 /// weather overlay writes it, so the launch's `--overlay` and the pause
@@ -1435,6 +1481,8 @@ pub fn paint_legend(
     layers: Res<MapLayers>,
     mut buttons: Query<(&MapButton, &mut Plaque)>,
     mut notes: Query<&mut Text, With<MapNote>>,
+    fauna: Option<Res<pbd_app::config::FaunaConfig>>,
+    body: Option<Res<pbd_app::fish::Body>>,
 ) {
     if !choice.is_changed() {
         return;
@@ -1458,6 +1506,20 @@ pub fn paint_legend(
                 .rasters
                 .get(index)
                 .map_or(String::new(), |l| tr(l.note).into()),
+            MapOverlay::Fish(species) => fauna
+                .as_ref()
+                .zip(body.as_ref())
+                .and_then(|(f, b)| f.0.roster(&b.0).get(species as usize).map(|sp| sp.name()))
+                .map_or(String::new(), |name| {
+                    tr_with("map.fish_note", &[("species", &name)]).into()
+                }),
+            MapOverlay::Plant(crop) => pbd_core::farming::CROPS
+                .get(crop as usize)
+                .map(|row| row.name())
+                .or_else(|| super::guide::wild_of(crop).map(|p| p.row().name()))
+                .map_or(String::new(), |name| {
+                    tr_with("map.plant_note", &[("crop", &name)]).into()
+                }),
             MapOverlay::Weather(overlay) => {
                 let (low, high) = overlay.range();
                 tr_with(
@@ -1547,7 +1609,9 @@ pub fn keep_raster(
     mut raster: ResMut<MapRaster>,
     mut images: ResMut<Assets<Image>>,
 ) {
-    if *screen != Screen::Map {
+    // The guide's range thumbnails are drawn over the base too
+    // (`climate-and-fish-maps` design F3), so it is built for either.
+    if !matches!(*screen, Screen::Map | Screen::Guide) {
         return;
     }
     let in_place = !sun.running;
@@ -1627,7 +1691,7 @@ pub fn keep_raster(
     }
     // The tiles the view needs, at the level it needs.
     let level = view.level();
-    if level == BASE {
+    if level == BASE || *screen != Screen::Map {
         return;
     }
     let Ok(window) = windows.single() else {
@@ -1768,6 +1832,8 @@ pub fn lay_out(
     tile_layer: Query<Entity, With<TileLayer>>,
     mut tiles: TileQuery,
     ui_scale: Option<Res<UiScale>>,
+    fish: Option<Res<super::fish_map::FishMaps>>,
+    plants: Option<Res<super::plant_map::PlantMaps>>,
 ) {
     if *screen != Screen::Map {
         return;
@@ -1795,6 +1861,8 @@ pub fn lay_out(
     }
     let layer = match choice.overlay {
         MapOverlay::Layer(index) => raster.layers.get(&index).cloned(),
+        MapOverlay::Fish(species) => fish.as_ref().and_then(|f| f.mask(species)),
+        MapOverlay::Plant(crop) => plants.as_ref().and_then(|p| p.mask(crop)),
         _ => None,
     };
     for (copy, mut image, mut node) in &mut copies {
@@ -2305,6 +2373,8 @@ impl Plugin for MapScreenPlugin {
             .add_plugins(UiMaterialPlugin::<MapImageMaterial>::default())
             .init_resource::<MapView>()
             .init_resource::<MapRaster>()
+            .init_resource::<super::fish_map::FishMaps>()
+            .init_resource::<super::plant_map::PlantMaps>()
             .init_resource::<MapLayers>()
             .init_resource::<MapLaunch>()
             .init_resource::<super::map_sites::DrawnSites>()
@@ -2321,6 +2391,7 @@ impl Plugin for MapScreenPlugin {
             .add_systems(
                 Update,
                 (
+                    clear_fish,
                     first_view,
                     steer,
                     mark,
@@ -2329,6 +2400,8 @@ impl Plugin for MapScreenPlugin {
                     to_globe,
                     paint_legend,
                     keep_raster,
+                    super::fish_map::keep,
+                    super::plant_map::keep,
                     paint_key,
                     lay_out,
                     live,
@@ -2861,6 +2934,54 @@ mod tests {
             texts,
             vec![tr("map.layer.places")],
             "its plaque, in the kit's font"
+        );
+    }
+
+    /// The fish overlay is cleared by another layer chosen, and by leaving
+    /// the map (`climate-and-fish-maps` 0.5).
+    #[test]
+    fn the_fish_overlay_clears_on_another_layer_or_leaving_the_map() {
+        let mut app = App::new();
+        app.insert_resource(Screen::Map)
+            .insert_resource(MapChoice {
+                overlay: MapOverlay::Fish(2),
+                ..default()
+            })
+            .add_systems(Update, (clear_fish, press).chain());
+        app.update();
+        assert_eq!(
+            app.world().resource::<MapChoice>().overlay,
+            MapOverlay::Fish(2),
+            "kept while the map is open"
+        );
+        let biomes = app
+            .world_mut()
+            .spawn((
+                MapButton::Overlay(MapOverlay::Layer(0)),
+                Interaction::Pressed,
+            ))
+            .id();
+        app.update();
+        assert_eq!(
+            app.world().resource::<MapChoice>().overlay,
+            MapOverlay::Layer(0),
+            "another layer replaces it"
+        );
+        app.world_mut().despawn(biomes);
+        app.world_mut().resource_mut::<MapChoice>().overlay = MapOverlay::Fish(2);
+        *app.world_mut().resource_mut::<Screen>() = Screen::Playing;
+        app.update();
+        assert_eq!(
+            app.world().resource::<MapChoice>().overlay,
+            MapOverlay::None,
+            "leaving the map clears it"
+        );
+        // Leaving keeps any other layer.
+        app.world_mut().resource_mut::<MapChoice>().overlay = MapOverlay::Layer(0);
+        app.update();
+        assert_eq!(
+            app.world().resource::<MapChoice>().overlay,
+            MapOverlay::Layer(0)
         );
     }
 

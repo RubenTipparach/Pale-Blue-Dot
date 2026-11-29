@@ -1108,6 +1108,139 @@ fn a_guests_crop_is_sown_sent_and_harvested_through_the_server() {
     assert_eq!(bare.crop(), None);
 }
 
+/// `crop-water` task 2.2: the world takes up the water rule once; a joined
+/// player's F with a water bucket is `Request::Water`, decided by the same
+/// rule as the host's own, so both plot records hold the same moisture; the
+/// bucket is a tenth used for each, in each player's own bucket record; a
+/// sea bucket is refused as salt water.
+#[test]
+fn a_guest_and_the_host_water_by_one_rule() {
+    use pbd_core::farming::water::{BUCKET_KIND, BucketSips, CROP_WATER_KIND};
+    use pbd_core::farming::{Crop, PLOT_KIND, PLOT_SCHEMA, Plot};
+    use pbd_core::goods::Good;
+    use pbd_core::inventory::Stack;
+    let (mut s, mut st) = server();
+    let since = s.open_crop_water(&mut st).expect("written");
+    assert_eq!(since, 1000.0);
+    s.clock_s = 2000.0;
+    assert_eq!(s.open_crop_water(&mut st), Some(1000.0), "once a world");
+    assert!(st.records.get(CROP_WATER_KIND, 0).is_some());
+    let cells = dry_cells(&s, 2);
+    for &(cell, top) in &cells {
+        let plot = Plot::sown(top, Crop::WHEAT, 1500.0);
+        st.records
+            .put(Record::of(PLOT_KIND, u64::from(cell), PLOT_SCHEMA, &plot));
+    }
+    let mut carried = Slots::default();
+    carried.set(0, Some(Stack::new(Item::Good(Good::WATER_BUCKET), 1)));
+    let players = joined(&mut s, &[1, 2], carried.clone());
+    let water = |s: &mut Server, st: &mut MemoryStore, player, id, cell| {
+        s.handle(
+            st,
+            player,
+            ToServer::Request {
+                id,
+                request: Request::Water { cell },
+            },
+        );
+        s.drain()
+    };
+    let host = water(&mut s, &mut st, players[0], 1, cells[0].0);
+    let guest = water(&mut s, &mut st, players[1], 2, cells[1].0);
+    for (sent, id) in [(&host, 1), (&guest, 2)] {
+        assert!(
+            sent.iter()
+                .any(|(_, m)| matches!(m, ToClient::Accepted { id: got, .. } if *got == id)),
+            "{sent:?}"
+        );
+    }
+    let read = |st: &MemoryStore, cell: u32| -> Plot {
+        st.records
+            .get(PLOT_KIND, u64::from(cell))
+            .unwrap()
+            .read()
+            .unwrap()
+    };
+    let (a, b) = (read(&st, cells[0].0), read(&st, cells[1].0));
+    assert!(a.moisture.is_some());
+    assert_eq!(a.moisture, b.moisture, "the same rule for both");
+    assert_eq!((a.moisture_s, a.grown_s), (b.moisture_s, b.grown_s));
+    for p in [players[0], players[1]] {
+        let used: BucketSips = st
+            .records
+            .get(BUCKET_KIND, u64::from(p))
+            .unwrap()
+            .read()
+            .unwrap();
+        assert_eq!(used.watered, 1);
+    }
+    // A sea bucket waters nothing.
+    let mut sea = Slots::default();
+    sea.set(0, Some(Stack::new(Item::Good(Good::SEA_BUCKET), 1)));
+    s.players.get_mut(&players[1]).unwrap().slots = sea;
+    let salt = water(&mut s, &mut st, players[1], 3, cells[1].0);
+    assert!(salt.iter().any(|(_, m)| *m
+        == ToClient::Refused {
+            id: 3,
+            reason: Refusal::SaltWater
+        }));
+    assert_eq!(read(&st, cells[1].0), b, "unchanged");
+}
+
+/// `building-planner` design 18: a joined player's F with an empty bucket at
+/// a finished well is `Request::DrawWater`, decided by the core's one rule:
+/// the bucket comes back full of fresh water and the well can be drawn from
+/// again at once; no well there, or no empty bucket in hand, is refused.
+#[test]
+fn a_guest_draws_water_at_a_finished_well_again_and_again() {
+    use pbd_core::building::{placed, well};
+    use pbd_core::goods::Good;
+    use pbd_core::inventory::Stack;
+    let (mut s, mut st) = server();
+    let (cell, top) = dry_cells(&s, 1)[0];
+    let mut empty = Slots::default();
+    empty.set(0, Some(Stack::new(Item::Good(Good::BUCKET), 1)));
+    let players = joined(&mut s, &[1], empty.clone());
+    let draw = |s: &mut Server, st: &mut MemoryStore, id| {
+        s.handle(
+            st,
+            players[0],
+            ToServer::Request {
+                id,
+                request: Request::DrawWater { cell, layer: top },
+            },
+        );
+        s.drain()
+    };
+    let refused = draw(&mut s, &mut st, 1);
+    assert!(
+        refused.iter().any(|(_, m)| *m
+            == ToClient::Refused {
+                id: 1,
+                reason: Refusal::NoWell
+            }),
+        "{refused:?}"
+    );
+    st.records.put(placed(&well::windlass(cell, top)));
+    for id in [2, 3] {
+        let sent = draw(&mut s, &mut st, id);
+        assert!(
+            sent.iter()
+                .any(|(_, m)| matches!(m, ToClient::Accepted { id: got, .. } if *got == id)),
+            "{sent:?}"
+        );
+        let held = s.players[&players[0]].slots.held().map(|h| h.item);
+        assert_eq!(held, Some(Item::Good(Good::WATER_BUCKET)));
+        let full = draw(&mut s, &mut st, id + 10);
+        assert!(full.iter().any(|(_, m)| *m
+            == ToClient::Refused {
+                id: id + 10,
+                reason: Refusal::NoBucket
+            }));
+        s.players.get_mut(&players[0]).unwrap().slots = empty.clone();
+    }
+}
+
 /// Design 29: the digest rotation visits every region with an edit, in
 /// order, and starts over; each digest goes to every player.
 #[test]

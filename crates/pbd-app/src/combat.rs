@@ -581,7 +581,9 @@ pub fn swing(
         ),
     };
     let tool = tools.as_deref().and_then(|t| {
-        t.held()
+        // The tool in front swings (`dual-wield` design 1).
+        t.hands(hotbar.as_deref())
+            .shown()
             .and_then(|tool| t.tier(tool).map(|tier| (tool, tier)))
     });
     let item_now = item.as_deref().and_then(|i| i.0);

@@ -46,8 +46,9 @@ use std::time::{Duration, Instant};
 /// reads as the new default, LOW (owner, 2026-11-17: "reduce to 2? 1024");
 /// version 11 added `antialiasing` (`smaa-option`), which an older file
 /// reads as off, the look it had; version 12 added `time_controls`
-/// (`time-speed`), which an older file reads as off.
-pub const VERSION: u32 = 12;
+/// (`time-speed`), which an older file reads as off; version 13 added
+/// `lens_drops`, which an older file reads as on, the look it had.
+pub const VERSION: u32 = 13;
 
 /// The five sound volumes (`audio-and-ambience` design section 2), each a
 /// whole percent 0..=100 in steps of 10. 0 is silent.
@@ -205,6 +206,9 @@ pub struct PlayerSettings {
     /// debug menu where this is toggled off by default but can be toggled
     /// on for test"): the speeds, the jumps ahead and the held brackets.
     pub time_controls: bool,
+    /// WET LENS: rain gathers on the lens (`weather-rain` R3). On by
+    /// default (owner, 2026-11-28: "toggle the wet lense off").
+    pub lens_drops: bool,
 }
 
 /// A new player's settings, the owner's choice (2026-11-13, "default to
@@ -225,6 +229,7 @@ impl Default for PlayerSettings {
             shadows: crate::config::ShadowQuality::Low,
             antialiasing: false,
             time_controls: false,
+            lens_drops: true,
         }
     }
 }
@@ -254,6 +259,7 @@ impl PlayerSettings {
         shadows: crate::config::ShadowQuality::Ultra,
         antialiasing: false,
         time_controls: false,
+        lens_drops: true,
     };
 }
 
@@ -276,6 +282,7 @@ struct File {
     shadows: crate::config::ShadowQuality,
     antialiasing: bool,
     time_controls: bool,
+    lens_drops: bool,
     /// Slot name to key name (`controls::KeyBinds::to_names`).
     keys: BTreeMap<String, String>,
 }
@@ -297,6 +304,7 @@ impl Default for File {
             shadows: base.shadows,
             antialiasing: base.antialiasing,
             time_controls: base.time_controls,
+            lens_drops: base.lens_drops,
             keys: BTreeMap::new(),
         }
     }
@@ -343,6 +351,7 @@ impl PlayerSettings {
             shadows: file.shadows,
             antialiasing: file.antialiasing,
             time_controls: file.time_controls,
+            lens_drops: file.lens_drops,
         };
         let (keys, skipped) = KeyBinds::from_names(&file.keys);
         for rebind in skipped {
@@ -368,6 +377,7 @@ impl PlayerSettings {
                 shadows: self.shadows,
                 antialiasing: self.antialiasing,
                 time_controls: self.time_controls,
+                lens_drops: self.lens_drops,
                 keys: keys.to_names(),
             },
             ron::ser::PrettyConfig::default(),
@@ -417,6 +427,7 @@ impl PlayerSettings {
             shadows: overrides.shadows.unwrap_or(self.shadows),
             antialiasing: overrides.antialiasing.unwrap_or(self.antialiasing),
             time_controls: self.time_controls,
+            lens_drops: self.lens_drops,
         }
     }
 }
@@ -762,6 +773,17 @@ pub fn follow_rain_shadows(
     }
 }
 
+/// The lens's drops follow WET LENS, for the render world
+/// (`planet_water::LensDrops`).
+pub fn follow_lens_drops(
+    settings: Res<PlayerSettings>,
+    mut drops: ResMut<crate::planet::LensDrops>,
+) {
+    if drops.0 != settings.lens_drops {
+        drops.0 = settings.lens_drops;
+    }
+}
+
 /// The reflections' level follows the setting, for the render world
 /// (`config::ReflectQuality`, `reflection-quality`).
 pub fn follow_reflections(
@@ -854,6 +876,7 @@ impl Plugin for PlayerSettingsPlugin {
                     apply_render_scale.before(bevy::camera::CameraUpdateSystems),
                     follow_auto_step,
                     follow_rain_shadows,
+                    follow_lens_drops,
                     follow_reflections,
                     follow_shadows,
                     follow_antialiasing,
@@ -985,6 +1008,7 @@ mod tests {
                 // Version 11's: off, the look it had.
                 antialiasing: false,
                 time_controls: false,
+                lens_drops: true,
             }
         );
         assert!(
@@ -1130,6 +1154,7 @@ mod tests {
             shadows: crate::config::ShadowQuality::Low,
             antialiasing: true,
             time_controls: false,
+            lens_drops: true,
         };
         let mut keys = KeyBinds::default();
         let roll = crate::controls::slots()
@@ -1416,6 +1441,7 @@ mod tests {
             shadows: crate::config::ShadowQuality::Low,
             antialiasing: false,
             time_controls: false,
+            lens_drops: true,
         };
         let flags = Overrides {
             render_scale: Some(100),
@@ -1464,6 +1490,7 @@ mod tests {
         app.insert_resource(PlayerSettings {
             antialiasing: true,
             time_controls: false,
+            lens_drops: true,
             ..PlayerSettings::ISOLATED
         })
         .add_systems(Update, follow_antialiasing);

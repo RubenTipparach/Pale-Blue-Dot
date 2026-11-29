@@ -39,6 +39,8 @@ pub(crate) mod tier_gpu;
 pub(crate) mod topology;
 #[path = "planet_trees.rs"]
 pub(crate) mod trees;
+/// The tree kit's tiles, for the planted trees' draw (`regrow-everything` 4).
+pub use trees::read_textures as tree_textures;
 #[cfg(test)]
 #[path = "planet_visibility_tests.rs"]
 mod visibility_tests;
@@ -57,7 +59,7 @@ pub use terrain::{
     switch_generator, terrain_config, terrain_epoch, terrain_radius, tileset_slot,
 };
 pub use water::{
-    EyeWater, EyeWaterState, RainShadows, emerge, eye_surface_radius, eye_under_water,
+    EyeWater, EyeWaterState, LensDrops, RainShadows, emerge, eye_surface_radius, eye_under_water,
     eye_water_at, inland_surface, submersion,
 };
 
@@ -347,6 +349,7 @@ impl Plugin for PlanetPlugin {
             ExtractResourcePlugin::<PlanetArt>::default(),
             ExtractResourcePlugin::<water::EyeWaterState>::default(),
             ExtractResourcePlugin::<water::RainShadows>::default(),
+            ExtractResourcePlugin::<water::LensDrops>::default(),
             ExtractResourcePlugin::<PlanetRenderFrame>::default(),
             ExtractComponentPlugin::<PlanetSurface>::default(),
             ExtractResourcePlugin::<bounce::BounceField>::default(),
@@ -358,7 +361,15 @@ impl Plugin for PlanetPlugin {
         // design 12.5): felled trees and picked fruit the draw leaves out.
         .add_plugins(ExtractResourcePlugin::<crate::trees_taken::TreesTaken>::default())
         .init_resource::<crate::trees_taken::TreesTaken>()
-        .add_systems(Update, crate::trees_taken::refresh)
+        .add_systems(
+            Update,
+            (
+                crate::trees_taken::refresh,
+                // And the saplings planted where trees were felled, grown
+                // back into them (`tree-saplings`).
+                crate::trees_taken::grow_saplings,
+            ),
+        )
         // And what a hand took from the ground clutter (`gather-by-hand`).
         .add_plugins(ExtractResourcePlugin::<crate::clutter::ClutterTaken>::default())
         .init_resource::<crate::clutter::ClutterTaken>()
@@ -386,6 +397,7 @@ impl Plugin for PlanetPlugin {
         )
         .init_resource::<PlanetClock>()
         .init_resource::<water::RainShadows>()
+        .init_resource::<water::LensDrops>()
         .init_resource::<PlanetRenderFrame>()
         .init_resource::<lod::LodRefresh>()
         .init_resource::<lod::NearField>()

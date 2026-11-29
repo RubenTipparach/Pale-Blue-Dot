@@ -757,6 +757,103 @@ impl WorldSave {
         })
     }
 
+    /// Decide this game's own sapling planting through the server
+    /// (`tree-saplings` design 3): the sapling in `slot` on `cell`'s
+    /// `layer`, where its tree was felled. The slots after, or why not.
+    pub fn decide_plant_sapling(
+        &mut self,
+        at: (u32, u16, usize),
+        axe_logs: u16,
+        now_s: f64,
+        carried: &Slots,
+    ) -> Result<Slots, pbd_core::net::protocol::Refusal> {
+        self.with_server(carried, None, |server, store| {
+            server.plant_sapling(store, 0, 0, at, axe_logs, now_s, carried.clone())
+        })
+    }
+
+    /// Decide this game's own planting of a propagule through the server
+    /// (`regrow-everything` design 7): what slot `at.2` holds on `cell`'s
+    /// `layer`. `tree_stands` is whether the cell's generated tree stands.
+    /// The slots after, or why not.
+    pub fn decide_plant_propagule(
+        &mut self,
+        at: (u32, u16, usize),
+        tree_stands: bool,
+        axe_logs: u16,
+        now_s: f64,
+        carried: &Slots,
+    ) -> Result<Slots, pbd_core::net::protocol::Refusal> {
+        self.with_server(carried, None, |server, store| {
+            server.plant_propagule(
+                store,
+                0,
+                0,
+                at,
+                tree_stands,
+                axe_logs,
+                now_s,
+                carried.clone(),
+            )
+        })
+    }
+
+    /// A cell's planted plant, read.
+    pub fn planted(&self, cell: u32) -> Option<pbd_core::regrow::Planted> {
+        self.records
+            .get(pbd_core::regrow::PLANT_KIND, u64::from(cell))?
+            .read()
+    }
+
+    /// The world grows the saplings due at `now_s` into their trees
+    /// (`tree-saplings` design 4): for each, the cell's `tree` record back
+    /// to no logs taken and the sapling marked grown, in one store named
+    /// for the `sapling` process. How many grew.
+    pub fn grow_saplings(
+        &mut self,
+        settings: &pbd_core::saplings::SaplingSettings,
+        now_s: f64,
+    ) -> usize {
+        use pbd_core::gather::{TREE_KIND, TREE_SCHEMA};
+        use pbd_core::saplings::{GROW_PROCESS, SAPLING_KIND, SAPLING_SCHEMA, Sapling};
+        let due: Vec<(u64, Sapling)> = self
+            .records
+            .of_kind(SAPLING_KIND)
+            .filter_map(|r| r.read::<Sapling>().map(|s| (r.id, s)))
+            .filter(|(_, s)| s.due(settings, now_s))
+            .collect();
+        let mut grew = 0;
+        for (id, sapling) in due {
+            let author = Author::World {
+                process: GROW_PROCESS.to_string(),
+                kind: SAPLING_KIND.to_string(),
+                id,
+            };
+            let records = vec![
+                StoredRecord::of(
+                    TREE_KIND,
+                    id,
+                    TREE_SCHEMA,
+                    &pbd_core::saplings::standing_tree(),
+                ),
+                StoredRecord::of(
+                    SAPLING_KIND,
+                    id,
+                    SAPLING_SCHEMA,
+                    &Sapling {
+                        grown: true,
+                        ..sapling
+                    },
+                ),
+            ];
+            if self.store(&author, records).is_none() {
+                break;
+            }
+            grew += 1;
+        }
+        grew
+    }
+
     /// Decide this game's own harvest of `cell` through the server, with
     /// `farm`'s tuning (design 26).
     pub fn decide_harvest(
@@ -767,9 +864,109 @@ impl WorldSave {
         carried: &Slots,
     ) -> Result<Slots, pbd_core::net::protocol::Refusal> {
         self.with_server(carried, None, |server, store| {
-            server.set_farm(*farm);
+            server.set_farm(farm.clone());
             server.harvest(store, 0, 0, cell, now_s, carried.clone())
         })
+    }
+
+    /// Decide this game's own watering of `cell` from the bucket in hand
+    /// through the server, the same rule a joined player's
+    /// `Request::Water` is decided by (`crop-water` design 6).
+    pub fn decide_water(
+        &mut self,
+        cell: u32,
+        now_s: f64,
+        farm: &pbd_core::farming::FarmSettings,
+        carried: &Slots,
+    ) -> Result<Slots, pbd_core::net::protocol::Refusal> {
+        let watered = self.with_server(carried, None, |server, store| {
+            server.set_farm(farm.clone());
+            server.water(store, 0, 0, cell, now_s, carried.clone())
+        });
+        if watered.is_ok() {
+            use pbd_core::farming::water::{BUCKET_KIND, BUCKET_SCHEMA};
+            self.note_record_kinds(&[(BUCKET_KIND, BUCKET_SCHEMA)]);
+        }
+        watered
+    }
+
+    /// The world time this world took up the water rule, from its
+    /// `crop_water` record (`crop-water` design 7); `None` before.
+    pub fn crop_water_since(&self) -> Option<f64> {
+        use pbd_core::farming::water::{CROP_WATER_ID, CROP_WATER_KIND, Since};
+        self.records
+            .get(CROP_WATER_KIND, CROP_WATER_ID)?
+            .read::<Since>()
+            .map(|s| s.since_s)
+    }
+
+    /// The first time a world opens under the water rule: its one
+    /// `crop_water` line, written as the world's creation at `now_s`
+    /// (design 7). Nothing is written per plot. A joined game leaves it to
+    /// the host. The record's time.
+    pub fn open_crop_water(&mut self, now_s: f64) -> Option<f64> {
+        use pbd_core::farming::water::{CROP_WATER_ID, CROP_WATER_KIND, CROP_WATER_SCHEMA, Since};
+        if let Some(since) = self.crop_water_since() {
+            return Some(since);
+        }
+        if self.joined() {
+            return None;
+        }
+        let record = StoredRecord::of(
+            CROP_WATER_KIND,
+            CROP_WATER_ID,
+            CROP_WATER_SCHEMA,
+            &Since { since_s: now_s },
+        );
+        self.store(&Author::Creation, vec![record])?;
+        self.note_record_kinds(&[(CROP_WATER_KIND, CROP_WATER_SCHEMA)]);
+        Some(now_s)
+    }
+
+    /// The `crop-water` world process's step at `now_s` (design 6): for
+    /// each plot `rain_of` says is in the loaded area, the rain on it over
+    /// the last `hours` game hours (0..1, `None` where it is not loaded or
+    /// not open to the sky), and any wither found, written as the world's,
+    /// one line a plot it changed (`@wcropwater:plot/<cell>`). Drying and
+    /// growth are derived and never written. The plots it changed.
+    pub fn step_crop_water(
+        &mut self,
+        farm: &pbd_core::farming::FarmSettings,
+        now_s: f64,
+        hours: f32,
+        mut place_of: impl FnMut(u32, u16) -> Option<(pbd_core::farming::Soil, f32)>,
+    ) -> usize {
+        use pbd_core::farming::{PLOT_KIND, PLOT_SCHEMA, Plot};
+        let changed: Vec<(u64, Plot)> = self
+            .records
+            .of_kind(PLOT_KIND)
+            .filter_map(|r| Some((r.id, r.read::<Plot>()?)))
+            .filter(|(_, p)| p.crop().is_some())
+            .filter_map(|(id, plot)| {
+                let (soil, rain) = place_of(id as u32, plot.layer)?;
+                let adds = farm.water.rain_adds(rain, hours);
+                let after = if adds > 0.0 {
+                    plot.watered(farm, soil, adds, now_s)
+                } else {
+                    plot.wither_found(farm, soil, now_s)
+                }?;
+                (after != plot).then_some((id, after))
+            })
+            .collect();
+        let mut wrote = 0;
+        for (id, plot) in changed {
+            let author = Author::World {
+                process: pbd_core::farming::water::PROCESS.to_string(),
+                kind: PLOT_KIND.to_string(),
+                id,
+            };
+            let record = StoredRecord::of(PLOT_KIND, id, PLOT_SCHEMA, &plot);
+            if self.store(&author, vec![record]).is_none() {
+                break;
+            }
+            wrote += 1;
+        }
+        wrote
     }
 
     /// A world record the server sent this joined game (design 26): held as
@@ -1102,6 +1299,7 @@ impl WorldSave {
             versions,
         };
         let mut server = pbd_server::Server::new(world, self.world_seconds.unwrap_or(0.0));
+        server.set_bucket_sips(crate::survival::rules().drinks.bucket.sips);
         let hello = ToServer::Hello {
             versions,
             key: [0; 16],
@@ -1859,6 +2057,178 @@ mod tests {
         }
         let log = |slot: &Slot| std::fs::read(root.join(&slot.id).join(LOG)).unwrap();
         assert_eq!(log(&a), log(&b), "byte for byte");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// `tree-saplings` 5.2: a sapling is planted only where the cell's tree
+    /// was felled, once, with one sapling taken; when it is due the world
+    /// stands the tree again and marks it grown, and a reopened save reads
+    /// both back. A save with no `sapling` record grows nothing.
+    #[test]
+    fn a_sapling_planted_on_a_felled_tree_grows_it_back() {
+        use pbd_core::gather::{TREE_KIND, TREE_SCHEMA, TreeTaken};
+        use pbd_core::goods::Good;
+        use pbd_core::saplings::{SAPLING_KIND, Sapling, SaplingSettings};
+        let root = temporary("sapling-grows");
+        let slot = create(&root, "Saplings", 12).unwrap();
+        let (cell, top) = dry_tops(1)[0];
+        let settings = SaplingSettings::default();
+        let mut carried = Slots::new();
+        carried.give(Item::Good(Good::SAPLING), 2);
+        {
+            let mut save = WorldSave::open(root.clone(), slot.clone());
+            assert_eq!(save.grow_saplings(&settings, 1.0e9), 0, "nothing planted");
+            // Earth to plant in (already earth is fine: then nothing changes).
+            let _ = save.accept(
+                Edit {
+                    cell,
+                    layer: top,
+                    material: Material::Dirt,
+                },
+                None,
+                &carried,
+            );
+            assert_eq!(
+                save.decide_plant_sapling((cell, top, 0), 4, 10.0, &carried),
+                Err(pbd_core::net::protocol::Refusal::NotTilled),
+                "no felled tree here"
+            );
+            let felled = StoredRecord::of(
+                TREE_KIND,
+                u64::from(cell),
+                TREE_SCHEMA,
+                &TreeTaken { logs: 4 },
+            );
+            assert!(save.store_with_hands(felled, TREE_SCHEMA, &carried));
+            let after = save
+                .decide_plant_sapling((cell, top, 0), 4, 10.0, &carried)
+                .expect("a sapling on a felled tree's earth is planted");
+            assert_eq!(after.count(Item::Good(Good::SAPLING)), 1);
+            assert_eq!(
+                save.decide_plant_sapling((cell, top, 0), 4, 11.0, &after),
+                Err(pbd_core::net::protocol::Refusal::Growing)
+            );
+            let day = f64::from(pbd_core::daylight::DAY_S);
+            assert_eq!(save.grow_saplings(&settings, 10.0 + day), 0, "still young");
+            let due = 10.0 + day * settings.grow_days;
+            assert_eq!(save.grow_saplings(&settings, due), 1);
+            assert_eq!(save.grow_saplings(&settings, due + 1.0), 0, "once");
+            save.drain();
+        }
+        let listed = list(&root);
+        let reopened = WorldSave::open(root.clone(), listed[0].clone());
+        let tree: TreeTaken = reopened
+            .records
+            .get(TREE_KIND, u64::from(cell))
+            .and_then(|r| r.read())
+            .unwrap();
+        assert_eq!(tree.logs, 0, "the tree stands again");
+        let sapling: Sapling = reopened
+            .records
+            .get(SAPLING_KIND, u64::from(cell))
+            .and_then(|r| r.read())
+            .unwrap();
+        assert!(sapling.grown);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// `regrow-everything` 4.2: grass seed is sown on bare dirt through the
+    /// server, once, with one seed taken; a grown tree's record stands until
+    /// its logs are taken; a reopened save reads the plant back, grown on
+    /// the clock; and the old generic sapling still has its own rule.
+    #[test]
+    fn a_propagule_is_planted_grows_and_survives_a_reload() {
+        use pbd_core::goods::Good;
+        use pbd_core::regrow::{PLANT_KIND, PLANT_SCHEMA, Planted, RegrowSettings};
+        let root = temporary("regrow");
+        let slot = create(&root, "Regrow", 12).unwrap();
+        let tops = dry_tops(2);
+        let (cell, top) = tops[0];
+        let mut carried = Slots::new();
+        carried.give(Item::Good(Good::GRASS_SEED), 2);
+        carried.give(Item::Good(Good::SAPLING), 1);
+        let settings = RegrowSettings::default();
+        {
+            let mut save = WorldSave::open(root.clone(), slot.clone());
+            let _ = save.accept(
+                Edit {
+                    cell,
+                    layer: top,
+                    material: Material::Dirt,
+                },
+                None,
+                &carried,
+            );
+            let seed_slot = (0..64)
+                .find(|&i| {
+                    carried
+                        .get(i)
+                        .is_some_and(|s| s.item == Item::Good(Good::GRASS_SEED))
+                })
+                .unwrap();
+            assert_eq!(
+                save.decide_plant_propagule((cell, top, seed_slot), true, 4, 10.0, &carried),
+                Err(pbd_core::net::protocol::Refusal::Growing),
+                "a standing tree holds the cell"
+            );
+            let after = save
+                .decide_plant_propagule((cell, top, seed_slot), false, 4, 10.0, &carried)
+                .expect("grass seed on bare dirt is sown");
+            assert_eq!(after.count(Item::Good(Good::GRASS_SEED)), 1);
+            assert_eq!(
+                save.decide_plant_propagule((cell, top, seed_slot), false, 4, 11.0, &after),
+                Err(pbd_core::net::protocol::Refusal::Growing),
+                "not twice"
+            );
+            // A planted pine, grown, felled log by log on its own record.
+            let (pine_cell, pine_top) = tops[1];
+            let pine = Planted {
+                plant: "pine".into(),
+                layer: pine_top,
+                planted_s: 0.0,
+                logs: 0,
+                picked_s: None,
+            };
+            let grown = settings.tree_days * f64::from(pbd_core::daylight::DAY_S);
+            assert!(pine.standing_tree(&settings, grown, 4));
+            let felled = StoredRecord::of(
+                PLANT_KIND,
+                u64::from(pine_cell),
+                PLANT_SCHEMA,
+                &Planted { logs: 4, ..pine },
+            );
+            assert!(save.store_with_hands(felled, PLANT_SCHEMA, &after));
+            assert!(
+                !save
+                    .planted(pine_cell)
+                    .unwrap()
+                    .standing_tree(&settings, grown, 4),
+                "felled"
+            );
+            // The old sapling: still refused off a felled tree's ground.
+            let sap_slot = (0..64)
+                .find(|&i| {
+                    after
+                        .get(i)
+                        .is_some_and(|s| s.item == Item::Good(Good::SAPLING))
+                })
+                .unwrap();
+            assert_eq!(
+                save.decide_plant_sapling((tops[1].0, tops[1].1, sap_slot), 4, 10.0, &after),
+                Err(pbd_core::net::protocol::Refusal::NotTilled)
+            );
+            save.drain();
+        }
+        let listed = list(&root);
+        let reopened = WorldSave::open(root.clone(), listed[0].clone());
+        let grass = reopened.planted(cell).expect("the plant reads back");
+        assert_eq!((grass.plant.as_str(), grass.layer), ("grass", top));
+        assert_eq!(grass.stage(&settings, 10.0), Some(0));
+        let day = f64::from(pbd_core::daylight::DAY_S);
+        assert_eq!(
+            grass.stage(&settings, 10.0 + day * settings.grass_days),
+            None
+        );
         let _ = std::fs::remove_dir_all(&root);
     }
 
@@ -2673,6 +3043,135 @@ mod tests {
             Some(format!("{landmark}\n"))
         );
         assert_eq!(reopened.edits.for_cell(77), &[(200, Material::Air)]);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// `crop-water` design 7, task 1.5: a save written before crops needed
+    /// water opens with every crop at its stage, watered to the migrated
+    /// level and alive a day on; the first open writes one `crop_water` line
+    /// and no plot line; the old plot lines read back byte for byte.
+    #[test]
+    fn a_save_from_before_crop_water_opens_with_its_crops_alive_and_watered() {
+        use pbd_core::farming::water::{CROP_WATER_KIND, HOUR_S};
+        use pbd_core::farming::{Climate, FarmSettings, PLOT_KIND, Plot, Soil, Stage};
+        let root = temporary("crop-water-old");
+        let slot = create(&root, "Old farm", 31).unwrap();
+        // Plot lines as a build before `crop-water` wrote them: a wheat field
+        // sown at 0, and a turnip sown at 28000 s and watered under the old rule.
+        let old_lines = [
+            (5u64, "(layer:60,crop:Some(\"wheat\"),planted_s:0.0)"),
+            (
+                6u64,
+                "(layer:61,crop:Some(\"turnip\"),planted_s:28000.0,watered_s:Some(28500.0))",
+            ),
+        ];
+        let log: String = old_lines
+            .iter()
+            .map(|(id, body)| {
+                StoredRecord {
+                    kind: PLOT_KIND.into(),
+                    id: *id,
+                    schema: 1,
+                    body: (*body).into(),
+                }
+                .line(&Author::Player(0))
+            })
+            .collect();
+        std::fs::write(root.join(&slot.id).join(LOG), &log).unwrap();
+        let farm = FarmSettings::default();
+        let opened_at = 30_000.0;
+        {
+            let mut save = WorldSave::open(root.clone(), slot.clone());
+            assert_eq!(save.crop_water_since(), None);
+            assert_eq!(save.open_crop_water(opened_at), Some(opened_at));
+            assert_eq!(
+                save.open_crop_water(opened_at + 5.0),
+                Some(opened_at),
+                "once"
+            );
+            for (id, _) in old_lines {
+                let plot: Plot = save.records.get(PLOT_KIND, id).unwrap().read().unwrap();
+                let soil = Soil {
+                    climate: Some(Climate::Temperate),
+                    since_s: save.crop_water_since(),
+                };
+                let old = Soil {
+                    since_s: None,
+                    ..soil
+                };
+                let now = plot.growth(&farm, soil, opened_at).unwrap();
+                let before = plot.growth(&farm, old, opened_at).unwrap();
+                assert_eq!(now.stage, before.stage, "plot {id} at its stage");
+                assert_eq!(now.progress, before.progress);
+                assert!((now.moisture - farm.water.migrated_moisture).abs() < 1e-6);
+                assert_eq!(now.hours_left, None, "watered, not dry");
+                let a_day_on = opened_at + 24.0 * HOUR_S;
+                assert_ne!(plot.stage(&farm, soil, a_day_on), Some(Stage::Withered));
+            }
+            let turnip: Plot = save.records.get(PLOT_KIND, 6).unwrap().read().unwrap();
+            let soil = Soil {
+                climate: Some(Climate::Temperate),
+                since_s: Some(opened_at),
+            };
+            assert_eq!(turnip.stage(&farm, soil, opened_at), Some(Stage::Sprout));
+            save.drain();
+        }
+        let text = std::fs::read_to_string(root.join(&slot.id).join(LOG)).unwrap();
+        assert!(text.starts_with(&log), "the old lines are untouched");
+        let added: Vec<&str> = text[log.len()..].lines().collect();
+        assert_eq!(added.len(), 1, "one line: {added:?}");
+        assert!(added[0].contains(CROP_WATER_KIND) && added[0].contains("@c"));
+        let reopened = WorldSave::open(root.clone(), list(&root)[0].clone());
+        assert_eq!(reopened.crop_water_since(), Some(opened_at));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// `crop-water` design 6, task 2.1: the world process's step rains on
+    /// the plots in the loaded area, one line each as the world's
+    /// (`@wcropwater:plot/<cell>`), leaves a plot out of it alone, and
+    /// writes nothing for a dry hour on a growing crop (drying is derived).
+    #[test]
+    fn the_crop_water_step_rains_on_loaded_plots_as_the_world() {
+        use pbd_core::farming::{Climate, Crop, FarmSettings, PLOT_KIND, PLOT_SCHEMA, Plot, Soil};
+        let root = temporary("crop-water-step");
+        let slot = create(&root, "Rainy farm", 32).unwrap();
+        let farm = FarmSettings::default();
+        let mut save = WorldSave::open(root.clone(), slot.clone());
+        save.open_crop_water(0.0).unwrap();
+        for cell in [7u64, 8] {
+            let plot = Plot::sown(60, Crop::WHEAT, 10.0);
+            save.store(
+                &Author::Player(0),
+                vec![StoredRecord::of(PLOT_KIND, cell, PLOT_SCHEMA, &plot)],
+            )
+            .unwrap();
+        }
+        let soil = Soil {
+            climate: Some(Climate::Temperate),
+            since_s: Some(0.0),
+        };
+        let place = |rain: f32| move |cell: u32, _| (cell == 7).then_some((soil, rain));
+        assert_eq!(
+            save.step_crop_water(&farm, 200.0, 1.0, place(0.0)),
+            0,
+            "dry hour"
+        );
+        assert_eq!(save.step_crop_water(&farm, 320.0, 1.0, place(1.0)), 1);
+        let read = |save: &WorldSave, cell| -> Plot {
+            save.records.get(PLOT_KIND, cell).unwrap().read().unwrap()
+        };
+        let wet = read(&save, 7);
+        let m = wet.moisture.unwrap();
+        let expect = Plot::sown(60, Crop::WHEAT, 10.0)
+            .watered(&farm, soil, farm.water.rain_adds(1.0, 1.0), 320.0)
+            .unwrap();
+        assert_eq!(wet, expect);
+        assert!(m > 0.4);
+        assert_eq!(read(&save, 8).moisture, None, "not loaded: no rain");
+        save.drain();
+        drop(save);
+        let text = std::fs::read_to_string(root.join(&slot.id).join(LOG)).unwrap();
+        assert!(text.contains("@wcropwater:plot/7"), "{text}");
         let _ = std::fs::remove_dir_all(&root);
     }
 

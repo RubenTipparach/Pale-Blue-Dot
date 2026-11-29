@@ -232,6 +232,13 @@ pub(super) struct WaterView {
     /// The lights players carry (`glowing-mushrooms` design 9), two vec4s a
     /// light (`carried_light::CarriedLights::packed`).
     carried: [Vec4; 2 * crate::carried_light::MAX_CARRIED_LIGHTS],
+    /// The held light's glow card (`carried_light::HeldGlow::lanes`): its
+    /// centre from the camera (w one while drawn), its right and up half
+    /// edges, the body frame's axes, and its colour times strength.
+    held_glow_at: Vec4,
+    held_glow_right: Vec4,
+    held_glow_up: Vec4,
+    held_glow_colour: Vec4,
 }
 
 /// `weather-rain` 7: the height fog's lane. Only with the rain volume off,
@@ -276,6 +283,17 @@ fn water_light(e: f32, cover: f32) -> (Vec3, [Vec4; 9]) {
 pub struct RainShadows(pub bool);
 
 impl Default for RainShadows {
+    fn default() -> Self {
+        Self(true)
+    }
+}
+
+/// Whether rain gathers on the lens (`weather-rain` R3): the player's WET
+/// LENS. On where nothing has chosen (a capture, a test).
+#[derive(Resource, Clone, Copy, ExtractResource)]
+pub struct LensDrops(pub bool);
+
+impl Default for LensDrops {
     fn default() -> Self {
         Self(true)
     }
@@ -1573,6 +1591,7 @@ pub(super) struct WaterSky<'w> {
     lighting: Option<Res<'w, crate::config::LightingSettings>>,
     fine: Option<Res<'w, super::lod::PlanetFine>>,
     rain_shadows: Option<Res<'w, RainShadows>>,
+    lens_drops: Option<Res<'w, LensDrops>>,
     /// The player's REFLECTIONS (`reflection-quality`).
     reflect_quality: Option<Res<'w, crate::config::ReflectQuality>>,
     /// The game's own water the sheet does not draw (`water-flow` E6).
@@ -1587,6 +1606,8 @@ pub(super) struct WaterSky<'w> {
     columns: Option<Res<'w, crate::config::ColumnSettings>>,
     /// The lights players carry (`glowing-mushrooms`).
     carried: Option<Res<'w, crate::carried_light::CarriedLights>>,
+    /// The held light's glow card, which the water lays back over itself.
+    held_glow: Option<Res<'w, crate::carried_light::HeldGlow>>,
 }
 
 /// The sky's mean radiance for a sun at elevation sine `e` under `cover`:
@@ -1637,6 +1658,7 @@ fn prepare_water_views(
         lighting,
         fine,
         rain_shadows,
+        lens_drops,
         reflect_quality,
         flowing,
         ease,
@@ -1644,6 +1666,7 @@ fn prepare_water_views(
         fall_feet,
         columns,
         carried,
+        held_glow,
     } = sky;
     // The fall splash's quads, within the buffer's room.
     let splash_lanes: &[[f32; 4]] = splash.as_deref().map_or(&[], |q| {
@@ -1664,6 +1687,7 @@ fn prepare_water_views(
     let ease = ease.as_deref().copied().unwrap_or_default();
     let lit_rain = lighting.as_ref().is_some_and(|l| l.new_model_on());
     let rain_shadows = rain_shadows.is_none_or(|r| r.0);
+    let lens_drops = lens_drops.is_none_or(|r| r.0);
     // `lighting-model`: under the new model the rain's rings on the water are
     // as many as it is raining (the terrain's own rule), not one a cell.
     let rings_follow_rain = lighting.as_ref().is_some_and(|l| l.new_model_on());
@@ -1716,7 +1740,11 @@ fn prepare_water_views(
             0.0
         };
         // And on the lens only when nothing solid is over the eye.
-        let lens_rain = if weather.sheltered { 0.0 } else { sea_rain };
+        let lens_rain = if weather.sheltered || !lens_drops {
+            0.0
+        } else {
+            sea_rain
+        };
         // What the lens holds of it, eased both ways, and the drops' own
         // clock, which stops while no rain reaches the glass (`weather-rain`
         // R3; owner: "fade out instead of abruptly cut", "gradually increase
@@ -1818,6 +1846,16 @@ fn prepare_water_views(
                 )
             });
         let (open_water_light, sky_sh) = water_light(sun.elevation(camera), weather.cover);
+        // The glow card in the frame the view turns the eye into: the body
+        // frame's axes, from the camera.
+        let [
+            held_glow_at,
+            held_glow_right,
+            held_glow_up,
+            held_glow_colour,
+        ] = held_glow
+            .as_deref()
+            .map_or([Vec4::ZERO; 4], |g| g.lanes(&view.world_from_view));
         let params = WaterView {
             clip_from_local: clip_from_body,
             local_from_clip: clip_from_body.as_dmat4().inverse().as_mat4(),
@@ -2059,6 +2097,10 @@ fn prepare_water_views(
                 [Vec4::ZERO; 2 * crate::carried_light::MAX_CARRIED_LIGHTS],
                 crate::carried_light::CarriedLights::packed,
             ),
+            held_glow_at,
+            held_glow_right,
+            held_glow_up,
+            held_glow_colour,
             height_fog: height_fog_lane(
                 !rain_shadows
                     && state <= 0.75
@@ -3391,7 +3433,7 @@ mod tests {
         // And the sky's nine coefficients (`water-lit`).
         let sh = block.matches("array<vec4<f32>, 9>").count();
         let vec4 = block.matches("vec4<f32>").count() + 7 * eights + 8 * sh;
-        assert_eq!((mat4, vec4, eights, sh), (4, 109, 4, 1));
+        assert_eq!((mat4, vec4, eights, sh), (4, 113, 4, 1));
         assert_eq!(crate::water_flow::FALL_FEET_MAX, 8);
         assert!(block.contains("sea: SeaView,"));
         let sea = crate::shader_tests::sea_source();

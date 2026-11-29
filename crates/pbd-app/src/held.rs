@@ -1667,7 +1667,7 @@ fn arm_bend(rest: Quat, wrist: Vec3, bend: f32) -> Transform {
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 fn hold(
     settings: Res<HeldConfig>,
-    tools: Res<ToolSlot>,
+    (tools, hotbar): (Res<ToolSlot>, Option<Res<crate::hotbar::Hotbar>>),
     walking: Option<Res<WalkingReadout>>,
     aboard: Option<Res<crate::vehicles::Aboard>>,
     view: Option<Res<crate::vehicles::view::VehicleView>>,
@@ -1707,7 +1707,9 @@ fn hold(
     let on_foot = walking.is_some_and(|w| w.active)
         || (seated_afloat(aboard.as_deref(), view.as_deref(), &vehicles) && !rowing);
     // The stroke reads the dig's beat and the button; bare hands punch.
-    let in_hand = tools.held();
+    // A tool picked on the hotbar is in the right hand and drawn in front
+    // (`dual-wield` design 1 and 5); otherwise the tool slot's.
+    let in_hand = tools.hands(hotbar.as_deref()).shown();
     // With nothing in the tool slot a light is held in the right hand
     // (`light::hold_lights`), and the fist is put away.
     let light_in_hand = item
@@ -1716,7 +1718,7 @@ fn hold(
         .is_some_and(|i| light::LightKind::of(i).is_some() || weapon::weapon_of(i).is_some());
     let (kind, posed_from) = stroke_tool(in_hand);
     let tier = in_hand
-        .and_then(|tool| tools.tier(tool))
+        .map(|tool| tools.tier(tool).unwrap_or(Tier::Stone))
         .map_or(0, |tier| tier.digit());
     let model = models().get(posed_from);
     let gear = Gear {

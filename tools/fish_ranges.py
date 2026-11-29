@@ -54,7 +54,7 @@ def roster(path=FAUNA, body="home"):
     species = [
         dict(
             id=sp["id"],
-            name=sp["name"],
+            name=sp.get("name", sp["id"].replace("_", " ").capitalize()),
             water=[w.lower() for w in sp["water"]],
             temp=tuple(sp["temp_c"]),
             kind=sp.get("class", "Fish"),

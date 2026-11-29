@@ -134,6 +134,34 @@ pub(crate) fn refresh(
     }
 }
 
+/// Grow the planted saplings that are due into their trees, once a second
+/// (`tree-saplings` design 4): the world's change, on the durable path. A
+/// joined game leaves it to the host, whose records come back to it.
+pub(crate) fn grow_saplings(
+    time: Res<Time>,
+    mut wait: Local<f32>,
+    save: Option<ResMut<WorldSave>>,
+    sun: Option<Res<crate::sky::Sun>>,
+    saplings: Option<Res<crate::config::SaplingConfig>>,
+) {
+    *wait -= time.delta_secs();
+    if *wait > 0.0 {
+        return;
+    }
+    *wait = 1.0;
+    let (Some(mut save), Some(sun)) = (save, sun) else {
+        return;
+    };
+    if save.joined() {
+        return;
+    }
+    let settings = saplings.map_or_else(Default::default, |s| s.0);
+    let grew = save.grow_saplings(&settings, sun.clock.seconds);
+    if grew > 0 {
+        info!("SAPLINGS {grew} grew into trees");
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -58,6 +58,8 @@ pub mod memory_trace;
 #[cfg(feature = "desktop")]
 pub mod missions;
 #[cfg(feature = "desktop")]
+pub mod models;
+#[cfg(feature = "desktop")]
 pub mod motion_trace;
 pub mod net_play;
 pub mod sim_origin;

@@ -10,9 +10,15 @@
     forward_io::VertexOutput,
     view_transformations::position_world_to_clip,
 }
-#import pbd::swim::{SwimRow, swim_body}
+#import pbd::swim::{SwimRow, swim_body, swim_params, swim_tint}
 
 @group(#{MATERIAL_BIND_GROUP}) @binding(106) var<storage, read> swim_rows: array<SwimRow>;
+// Each mesh's field row (`field_lit.wgsl`'s `Field`, eleven vec4s), found by
+// its `MeshTag`: a creature's wave is its tenth, its tint its eleventh.
+struct FieldRowRaw {
+    v: array<vec4<f32>, 11>,
+}
+@group(#{MATERIAL_BIND_GROUP}) @binding(104) var<storage, read> field_rows: array<FieldRowRaw>;
 
 struct Vertex {
     @builtin(instance_index) instance_index: u32,
@@ -32,9 +38,11 @@ fn vertex(vertex: Vertex) -> VertexOutput {
     var out: VertexOutput;
     var position = vertex.position;
     var normal = vertex.normal;
-    // Zero amplitude and bend (a crab, a bird, a body with no wave) is the
-    // body as laid.
-    if (vertex.swim_wave.y != 0.0 || vertex.swim_wave.z != 0.0) {
+    let field_row = field_rows[mesh_functions::get_tag(vertex.instance_index)];
+    let wave = swim_params(vertex.swim_wave, field_row.v[9]);
+    // Zero amplitude and bend (a crab, a bird, a body with no wave, a
+    // creature's moving part) is the body as laid.
+    if (wave.y != 0.0 || wave.z != 0.0) {
         let count = arrayLength(&swim_rows);
         let index = min(u32(max(vertex.swim_up.w, 0.0)), count - 1u);
         let swum = swim_body(
@@ -44,9 +52,9 @@ fn vertex(vertex: Vertex) -> VertexOutput {
             vertex.swim_up.xyz,
             vertex.swim_axes.w,
             vertex.swim_wave.w,
-            vertex.swim_wave.x,
-            vertex.swim_wave.y,
-            vertex.swim_wave.z,
+            wave.x,
+            wave.y,
+            wave.z,
             swim_rows[index],
         );
         position = swum.position;
@@ -63,7 +71,7 @@ fn vertex(vertex: Vertex) -> VertexOutput {
     out.uv = vertex.uv;
 #endif
 #ifdef VERTEX_COLORS
-    out.color = vertex.color;
+    out.color = swim_tint(vertex.color, field_row.v[10]);
 #endif
 #ifdef VERTEX_OUTPUT_INSTANCE_INDEX
     out.instance_index = vertex.instance_index;

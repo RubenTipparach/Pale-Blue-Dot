@@ -1,0 +1,15 @@
+// Saplings (`pbd_core::saplings`, openspec/changes/tree-saplings): a felled
+// tree may drop one, and one planted where a tree was cut grows that tree
+// back.
+//
+// The code defaults written out; a test holds the two together.
+(
+    // The share of felled trees that drop saplings, 0 to 1.
+    drop_chance: 0.6,
+    // How many saplings a tree that drops them gives.
+    drop_count: 1,
+    // Game days from planting to a full tree.
+    grow_days: 3.0,
+    // How many young stages it shows before it is a tree.
+    stages: 3,
+)

@@ -40,12 +40,12 @@ const { chromium } = require("playwright");
   await page.waitForTimeout(300);
   await shot(page, "infra-done-fit");
   await page.evaluate(() => window.missionTree.setStep(window.missionTree.sample));
-  for (const key of ["stone", "roads", "civil", "town", "mill", "wind", "water", "lines", "appl"]) {
+  for (const key of ["stone", "roads", "walls", "town", "mill", "wind", "water", "lines", "appl"]) {
     await page.evaluate((k) => window.missionTree.focusPath(k), key);
     await page.waitForTimeout(700);
     await shot(page, `infra-branch-${key}`);
   }
-  for (const id of ["stone-bridge", "gears", "race", "two-towns", "grinder"]) {
+  for (const id of ["stone-wall", "gears", "walled", "two-towns", "grinder"]) {
     await page.evaluate((m) => { window.missionTree.select(m); window.missionTree.focus(m, 7); }, id);
     await page.waitForTimeout(400);
     await shot(page, `infra-selected-${id}`);
@@ -64,7 +64,7 @@ const { chromium } = require("playwright");
     await p.click("#fitBtn");
     await p.waitForTimeout(400);
     await shot(p, "infra-fit-phone");
-    await p.evaluate(() => window.missionTree.select("stone-bridge"));
+    await p.evaluate(() => window.missionTree.select("stone-wall"));
     await p.waitForTimeout(300);
     await shot(p, "infra-selected-phone");
     await p.close();

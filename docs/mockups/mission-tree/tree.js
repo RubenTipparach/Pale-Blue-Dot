@@ -209,7 +209,7 @@
       help: "Board a rowboat or a cog at a town's quay (E) and head out." },
   ];
 
-  // ---- the town tree (town-missions-tree design 2): a trunk and five branches (Carpentry from `furniture`), a strict tree, every
+  // ---- the town tree (town-missions-tree design 2): a trunk and its branches (Carpentry from `furniture`, its tools and two paths from `hammers` design 13), a strict tree, every
   // mission paying coins. Its unlocks are recipes and stations the game does not have yet (NEW). Version 12: the Roads branch
   // moved to the infrastructure tree (owner, 2026-11-27: "Maybe move roads over to this section"); Carts hang off
   // "A job from the board", which unlocks the wheel (infrastructure-missions design 3, town-missions-tree design 13).
@@ -230,8 +230,10 @@
     { key: "trade", name: "1 · TRADE" },
     { key: "jobs", name: "2 · JOBS" },
     { key: "carts", name: "3 · CARTS" },
-    { key: "houses", name: "4 · HOUSES & LOGS" },
-    { key: "carpentry", name: "5 · CARPENTRY" },
+    { key: "tools", name: "4 · CARPENTRY TOOLS" },
+    { key: "wood", name: "5 · WOOD PATH" },
+    { key: "stone", name: "6 · STONE PATH" },
+    { key: "houses", name: "7 · LOGS" },
   ];
   const T_M = [
     // 0. Town: opens the first time you reach a town
@@ -278,36 +280,60 @@
     { id: "road-trip", b: "carts", icon: "horse-cart", title: "On the road", needs: [["horse-cart"]], coins: 50,
       obj: [o("drive on road (m)", 500, "drive the horse cart 500 m on road", true)], unl: [], help: "Off the road a cart is four times slower." },
 
-    // 4. Houses and logs
-    { id: "house", b: "houses", icon: "house", title: "A house of your own", needs: [["first-job"]], coins: 40,
+    // 4. Carpentry's tools (hammers design 13; owner, 2026-11-29: "add hammer/mallet crafting before we start
+    // carpentry. Also two carpentry paths, one stone and the other wood"): side by side off the board's first job
+    { id: "hammer", b: "tools", icon: "stone-hammer", title: "Make a hammer", needs: [["first-job"]], coins: 10,
+      obj: [o("hammer", 1, "make a stone, bronze or iron hammer at the workbench", true)], unl: [],
+      help: "Make a stone hammer at the workbench. A hammer builds in wood." },
+    { id: "mallet", b: "tools", icon: "mallet", title: "Make a mallet", needs: [["first-job"]], coins: 10,
+      obj: [o("mallet", 1, "make a mallet at the workbench")], unl: [],
+      help: "Make a mallet at the workbench. A mallet builds in stone." },
+
+    // 5. The wood path, off the hammer (hammers design 13): the carpenter's bench and the furniture made at it
+    // (furniture design 12), then the house, moved from Houses and logs
+    { id: "carpenter", b: "wood", icon: "carpenter", title: "A carpenter's bench", needs: [["hammer"]], coins: 10,
+      obj: [o("carpenter's bench", 1, "make a carpenter's bench at the workbench", true), o("place it", 1, "place the carpenter's bench")], unl: [],
+      help: "Make a carpenter's bench at the workbench and set it down." },
+    { id: "chair", b: "wood", icon: "chair", title: "Make a chair", needs: [["carpenter"]], coins: 10,
+      obj: [o("chair", 1, "make a chair at the carpenter's bench", true)], unl: [], help: "Make a chair at the carpenter's bench." },
+    { id: "sit", b: "wood", icon: "stool", title: "Take a seat", needs: [["chair"]], coins: 5,
+      obj: [o("sit", 1, "sit on a chair, stool or bench", true)], unl: [], help: "Press F at a chair, stool or bench to sit." },
+    { id: "table", b: "wood", icon: "table", title: "Make a table", needs: [["sit"]], coins: 10,
+      obj: [o("table", 1, "make a table at the carpenter's bench", true)], unl: [], help: "Make a table at the carpenter's bench." },
+    { id: "bed", b: "wood", icon: "bed", title: "Make a bed", needs: [["table"]], coins: 15,
+      obj: [o("bed", 1, "make a bed from planks and wool", true)], unl: [], help: "A bed takes planks and wool." },
+    { id: "lie", b: "wood", icon: "bed", title: "Lie in a bed", needs: [["bed"]], coins: 5,
+      obj: [o("lie down", 1, "lie down on a bed", true)], unl: [], help: "Press F at a bed to lie down." },
+    { id: "chest", b: "wood", icon: "chest", title: "Make a chest", needs: [["lie"]], coins: 15,
+      obj: [o("chest", 1, "make a chest from planks and rope", true)], unl: ["banded-chest"], help: "A chest takes planks and rope." },
+    { id: "furnish", b: "wood", icon: "drawers", title: "Furnish a room", needs: [["chest"]], coins: 30,
+      obj: [o("furniture", 4, "place 4 pieces of furniture", true)], unl: ["closet"],
+      help: "Place four pieces of furniture with the build tools." },
+    { id: "find", b: "wood", icon: "banded-chest", title: "Look in a town chest", needs: [["furnish"]], coins: 15,
+      obj: [o("take", 1, "take something from a chest in a town house", true)], unl: [],
+      help: "Open a chest in a town house and take something." },
+    { id: "house", b: "wood", icon: "house", title: "A house of your own", needs: [["hammer"]], coins: 40,
       obj: [o("build walls", 6, "build 6 walls", true), o("build a door", 1, "build 1 door", true), o("fit a roof", 1, "fit a roof over them", true)], unl: [],
       help: "Build walls, a door and a roof on the hex grid." },
+
+    // 6. The stone path, off the mallet (hammers design 13): masonry, a well and a stone wall with a tower
+    { id: "mason", b: "stone", icon: "stone-course", title: "Lay stone", needs: [["mallet"]], coins: 10,
+      obj: [o("stone pieces", 4, "build 4 stone pieces with the mallet", true)], unl: [],
+      help: "Build stone pieces of a site with the mallet." },
+    { id: "well", b: "stone", icon: "well", title: "Dig a well", needs: [["mason"]], coins: 15,
+      obj: [o("well", 1, "build a well", true)], unl: [], help: "Set out a well at the drafting table and build it." },
+    { id: "draw", b: "stone", icon: "water-bucket", title: "Draw water", needs: [["well"]], coins: 5,
+      obj: [o("draw water", 3, "draw water at a well 3 times", true)], unl: [], help: "Hold a bucket and press F at a well." },
+    { id: "stone-wall", b: "stone", icon: "stone-wall", title: "Raise a stone wall", needs: [["draw"]], coins: 25,
+      obj: [o("rampart", 8, "build 8 pieces of stone wall", true)], unl: [], help: "Stake a wall line and build it in stone." },
+    { id: "tower", b: "stone", icon: "wall-tower", title: "Build a tower", needs: [["stone-wall"]], coins: 20,
+      obj: [o("tower", 1, "build a stone tower", true)], unl: [], help: "A tower stands where the wall turns." },
+
+    // 7. Logs, after the house in the wood path's column
     { id: "logs", b: "houses", icon: "log", title: "Float logs", needs: [["house"]], coins: 20,
       obj: [o("float logs", 4, "float 4 logs down a river until they stop", true)], unl: [],
       help: "Drop logs in a river; they stop where the water stops." },
 
-    // 5. Carpentry (furniture design 12): the carpenter's bench and the furniture made at it
-    { id: "carpenter", b: "carpentry", icon: "carpenter", title: "A carpenter's bench", needs: [["first-job"]], coins: 10,
-      obj: [o("carpenter's bench", 1, "make a carpenter's bench at the workbench", true), o("place it", 1, "place the carpenter's bench")], unl: [],
-      help: "Make a carpenter's bench at the workbench and set it down." },
-    { id: "chair", b: "carpentry", icon: "chair", title: "Make a chair", needs: [["carpenter"]], coins: 10,
-      obj: [o("chair", 1, "make a chair at the carpenter's bench", true)], unl: [], help: "Make a chair at the carpenter's bench." },
-    { id: "sit", b: "carpentry", icon: "stool", title: "Take a seat", needs: [["chair"]], coins: 5,
-      obj: [o("sit", 1, "sit on a chair, stool or bench", true)], unl: [], help: "Press F at a chair, stool or bench to sit." },
-    { id: "table", b: "carpentry", icon: "table", title: "Make a table", needs: [["sit"]], coins: 10,
-      obj: [o("table", 1, "make a table at the carpenter's bench", true)], unl: [], help: "Make a table at the carpenter's bench." },
-    { id: "bed", b: "carpentry", icon: "bed", title: "Make a bed", needs: [["table"]], coins: 15,
-      obj: [o("bed", 1, "make a bed from planks and wool", true)], unl: [], help: "A bed takes planks and wool." },
-    { id: "lie", b: "carpentry", icon: "bed", title: "Lie in a bed", needs: [["bed"]], coins: 5,
-      obj: [o("lie down", 1, "lie down on a bed", true)], unl: [], help: "Press F at a bed to lie down." },
-    { id: "chest", b: "carpentry", icon: "chest", title: "Make a chest", needs: [["lie"]], coins: 15,
-      obj: [o("chest", 1, "make a chest from planks and rope", true)], unl: ["banded-chest"], help: "A chest takes planks and rope." },
-    { id: "furnish", b: "carpentry", icon: "drawers", title: "Furnish a room", needs: [["chest"]], coins: 30,
-      obj: [o("furniture", 4, "place 4 pieces of furniture", true)], unl: ["closet"],
-      help: "Place four pieces of furniture with the build tools." },
-    { id: "find", b: "carpentry", icon: "banded-chest", title: "Look in a town chest", needs: [["furnish"]], coins: 15,
-      obj: [o("take", 1, "take something from a chest in a town house", true)], unl: [],
-      help: "Open a chest in a town house and take something." },
   ];
 
   // ---- the Survival tab (survival-mode design 18, version 11): the starter tree as a Survival
@@ -514,29 +540,25 @@
       help: "Too much on one line and everything slows. Build a second mill." },
   ];
   // ---- the Infrastructure tab (infrastructure-missions design 2, version 12): phase 4a's tree, opened by
-  // the town tree's "A job from the board". A trunk (Stoneworks) and four branches: Roads, Civil works,
-  // Town and Power (early power, above). Coins as the town tree's; Power pays none. Icons for the new
+  // the town tree's "A job from the board". A trunk (Stoneworks) and four branches: Roads, Town walls
+  // (in place of Civil works, dropped by the owner on 2026-11-29), Town and Power (early power, above). Coins as the town tree's; Power pays none. Icons for the new
   // goods, stations and blueprints are stand-ins (tools/art/infrastructure_icons.py).
   const I_U = Object.assign({
     "crushed-stone": { name: "Crushed stone", icon: "crushed-stone", kind: "recipe", rec: r("grinder", "2 stone", "3 crushed stone") },
     mixer: { name: "Mixer", icon: "mixer", kind: "station", rec: r("workbench", "8 planks, 2 rope, 1 iron ingot, 1 bucket", "1 mixer") },
     "mixed-gravel": { name: "Gravel (at the mixer)", icon: "gravel", kind: "recipe", rec: r("mixer", "3 crushed stone, 1 sand block", "4 gravel") },
     "survey-stakes": { name: "Survey stakes", icon: "survey-stakes", kind: "recipe", rec: r("hand", "1 planks, 1 fibre", "4 survey stakes") },
-    milestone: { name: "Milestone", icon: "signpost", kind: "recipe", new: true, rec: r("mason's bench", "2 dressed stone", "1 milestone") },
-    "dressed-stone": { name: "Dressed stone", icon: "dressed-stone", kind: "recipe", new: true, rec: r("mason's bench", "1 stone block", "1 dressed stone") },
-    mortar: { name: "Mortar", icon: "mortar", kind: "recipe", new: true, rec: r("mixer", "2 sand, 1 crushed stone, 1 water bucket", "4 mortar") },
-    "bp-well": { name: "Well", icon: "well", kind: "blueprint", new: true, rec: r("drafting table", "12 dressed stone, 4 mortar, 2 log, 1 rope, 1 bucket", "1 cell") },
-    "bp-retaining-wall": { name: "Retaining wall", icon: "retaining-wall", kind: "blueprint", new: true, rec: r("drafting table", "6 dressed stone, 2 mortar a cell", "1 to 12 cells") },
-    "bp-culvert": { name: "Culvert", icon: "culvert", kind: "blueprint", new: true, rec: r("drafting table", "10 dressed stone, 4 mortar, 4 gravel", "1 road cell") },
-    "bp-mill-race": { name: "Mill race", icon: "mill-race", kind: "blueprint", new: true, rec: r("drafting table", "4 dressed stone, 1 mortar a cell, 1 sluice board", "3 to 16 cells") },
-    "bp-stone-bridge": { name: "Stone bridge", icon: "stone-bridge", kind: "blueprint", new: true, rec: r("drafting table", "14 dressed stone, 6 mortar, 2 gravel a cell", "3 to 10 cells") },
-    "bp-ferry": { name: "Ferry", icon: "ferry", kind: "blueprint", new: true, rec: r("drafting table", "8 planks, 4 log, 30 rope, 2 posts", "7 to 20 cells") },
-    "bp-market": { name: "Market stall", icon: "market", kind: "blueprint", new: true, rec: r("drafting table", "10 planks, 4 log, 4 wool, 2 dressed stone", "2 cells") },
+    milestone: { name: "Milestone", icon: "signpost", kind: "recipe", new: true, rec: r("workbench", "2 stone blocks", "1 milestone") },
+    "bp-palisade": { name: "Palisade", icon: "palisade", kind: "blueprint", new: true, rec: r("drafting table", "3 log a cell; a gate 6 log, 2 rope", "4 to 96 cells") },
+    "bp-stone-wall": { name: "Stone wall", icon: "stone-wall", kind: "blueprint", new: true, rec: r("drafting table", "12 stone a cell; a gate 10 planks, 2 iron ingot", "4 to 96 cells") },
+    "bp-stone-wall-towers": { name: "Stone wall with towers", icon: "wall-tower", kind: "blueprint", new: true, rec: r("drafting table", "the stone wall's, and 30 stone, 6 planks a tower", "4 to 96 cells") },
+    "bp-well": { name: "Well", icon: "well", kind: "blueprint", new: true, rec: r("drafting table", "10 stone, 2 log, 1 rope, 1 bucket", "1 cell") },
+    "bp-market": { name: "Market stall", icon: "market", kind: "blueprint", new: true, rec: r("drafting table", "10 planks, 4 log, 4 wool, 2 stone", "2 cells") },
   }, P_U);
   const I_BRANCHES = [
     { key: "stone", name: "0 · STONEWORKS" },
     { key: "roads", name: "1 · ROADS" },
-    { key: "civil", name: "2 · CIVIL WORKS" },
+    { key: "walls", name: "2 · TOWN WALLS" },
     { key: "town", name: "3 · TOWN" },
   ].concat(P_BRANCHES);
   const I_M = [
@@ -551,7 +573,7 @@
       obj: [o("craft a mixer", 1, "craft a mixer at the workbench", true), o("place it", 1, "place the mixer")], unl: ["mixed-gravel"],
       help: "Make a mixer at the workbench and set it down." },
     { id: "gravel", b: "stone", icon: "gravel", title: "Mix gravel", needs: [["mixer"]], coins: 10,
-      obj: [o("make gravel", 8, "make 8 gravel at the mixer from crushed stone and sand", true)], unl: ["survey-stakes"],
+      obj: [o("make gravel", 8, "make 8 gravel at the mixer from crushed stone and sand", true)], unl: ["survey-stakes", "bp-palisade"],
       help: "Put crushed stone and sand in the mixer (F)." },
     // 1. Roads: moved from the town tree, and a road between two towns
     { id: "mark", b: "roads", icon: "survey-stakes", title: "Mark a road", needs: [["gravel"]], coins: 10,
@@ -568,32 +590,27 @@
       obj: [o("join two towns", 1, "pave a road that joins two towns", true)], unl: ["milestone"],
       help: "Pave a road from one town to another." },
 
-    // 2. Civil works: blueprints of the planner's civil kit, set out and built piece by piece
-    { id: "mason", b: "civil", icon: "mason-bench", title: "A mason's bench", needs: [["gravel"]], coins: 10,
-      obj: [o("mason's bench", 1, "craft a mason's bench at the workbench", true), o("place it", 1, "place the mason's bench")],
-      unl: ["dressed-stone", "mortar", "bp-well"], help: "Make a mason's bench at the workbench and set it down." },
-    { id: "well", b: "civil", icon: "well", title: "Dig a well", needs: [["mason"]], coins: 20,
-      obj: [o("set out a well", 1, "set out a well from the drafting table", true), o("finish the well", 1, "build every piece of the well", true)],
-      unl: ["bp-retaining-wall"], help: "Set out a well at the drafting table and build it." },
-    { id: "retaining", b: "civil", icon: "retaining-wall", title: "Hold the bank", needs: [["well"]], coins: 25,
-      obj: [o("wall (cells)", 4, "finish a retaining wall 4 cells long", true)], unl: ["bp-culvert", "bp-mill-race"],
-      help: "A retaining wall keeps a cut bank from falling in." },
-    { id: "culvert", b: "civil", icon: "culvert", title: "Under the road", needs: [["retaining"]], coins: 25,
-      obj: [o("finish a culvert", 1, "finish a culvert where a road crosses a stream", true)], unl: ["bp-stone-bridge"],
-      help: "Set a culvert where your road meets a stream." },
-    { id: "stone-bridge", b: "civil", icon: "stone-bridge", title: "A stone bridge", needs: [["culvert"]], coins: 60,
-      obj: [o("build the bridge", 1, "finish a stone bridge of 3 cells or more over a river", true)], unl: ["bp-ferry"],
-      help: "A stone bridge spans up to 10 cells." },
-    { id: "ferry", b: "civil", icon: "ferry", title: "A ferry", needs: [["stone-bridge"]], coins: 30,
-      obj: [o("rig a ferry", 1, "rig a ferry over a river too wide to bridge", true), o("cross on it", 1, "cross the river on the ferry", true)], unl: [],
-      help: "Too wide to bridge? Rig a ferry and pull it across with F." },
-    { id: "race", b: "civil", icon: "mill-race", title: "Cut a mill race", needs: [["retaining"]], after: ["water-mill"], coins: 40,
-      obj: [o("finish the race", 1, "finish a mill race to a water mill", true), o("run the mill full", 1, "run the water mill at full output", true)], unl: [],
-      help: "A race brings the river to the wheel faster." },
+    // 2. Town walls: the building planner's wall presets, traced with stakes and built piece by piece
+    // (owner, 2026-11-29: "just the ability to build those town walls would be nice")
+    { id: "palisade", b: "walls", icon: "palisade", title: "Raise a palisade", needs: [["gravel"]], coins: 15,
+      obj: [o("palisade (cells)", 6, "finish 6 cells of palisade", true)], unl: ["bp-stone-wall"],
+      help: "Stake a wall line and build it with logs." },
+    { id: "stone-wall", b: "walls", icon: "stone-wall", title: "A stone wall", needs: [["palisade"]], coins: 25,
+      obj: [o("stone wall (cells)", 8, "finish 8 cells of stone wall", true)], unl: ["bp-stone-wall-towers"],
+      help: "Stone walls have a walk on top." },
+    { id: "wall-gate", b: "walls", icon: "wall-gate", title: "A gate in the wall", needs: [["stone-wall"]], coins: 20,
+      obj: [o("hang the doors", 1, "build a wall gate and hang its doors", true)], unl: [],
+      help: "Set the gate on the line where the road comes in." },
+    { id: "wall-tower", b: "walls", icon: "wall-tower", title: "A wall tower", needs: [["wall-gate"]], coins: 30,
+      obj: [o("finish a tower", 1, "finish a tower on a wall", true)], unl: [],
+      help: "A tower stands where the wall turns." },
+    { id: "walled", b: "walls", icon: "town-tier", title: "Wall a town", needs: [["wall-tower"]], coins: 60,
+      obj: [o("close the wall", 1, "close a wall with a gate round a town", true)], unl: [],
+      help: "Close a wall round a town, with a gate." },
 
     // 3. Town: a town grown on the grid
     { id: "plot", b: "town", icon: "plot", title: "Lay a plot", needs: [["grinder"]], coins: 15,
-      obj: [o("set out a site", 1, "set out a site from a blueprint beside a town", true)], unl: ["bp-market"],
+      obj: [o("set out a site", 1, "set out a site from a blueprint beside a town", true)], unl: ["bp-market", "bp-well"],
       help: "Pick a blueprint at the drafting table and set it out by a town." },
     { id: "raise", b: "town", icon: "house", title: "Raise a building", needs: [["plot"]], coins: 30,
       obj: [o("finish a site", 1, "build every piece of the site", true)], unl: [],
@@ -669,7 +686,7 @@
       return;
     }
     if (INF) {
-      // branch by branch, but a mission waits for its hidden gates (the mill race for the water mill)
+      // branch by branch, but a mission waits for its hidden gates (the power branch's iron age)
       const done = new Set(), left = order.filter((id) => !byId[id].pend);
       while (left.length) {
         const i = left.findIndex((id) => isOpen(byId[id], done));
@@ -1305,7 +1322,7 @@
 
   // ---- a world partway through: the bot in the middle of "Go fishing" (cast, one fish of three), or on
   // the Town tab in the middle of "Mark a road" (both stakes driven, four cells of eight marked)
-  const SAMPLE = TREE === "town" ? { m: "haul", i: 0 } : TREE === "survival" ? { m: "fire", pick: true } : INF ? { m: "retaining", i: 0 } : { m: "go-fishing", i: 1 };
+  const SAMPLE = TREE === "town" ? { m: "haul", i: 0 } : TREE === "survival" ? { m: "fire", pick: true } : INF ? { m: "stone-wall", i: 0 } : { m: "go-fishing", i: 1 };
   // the Survival tab opens on the picker, the moment the fire is lit
   const sample = SAMPLE.pick ? steps.findIndex((s) => s.t === "pick") + 1 : steps.findIndex((s) => s.t === "obj" && s.m === SAMPLE.m && s.i === SAMPLE.i) + 1;
   // centre a mission at a level (used by the stills; the page never calls it on its own)

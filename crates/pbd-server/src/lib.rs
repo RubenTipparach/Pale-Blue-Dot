@@ -364,6 +364,9 @@ pub struct Server {
     crew: Option<Crew>,
     /// Farming's tuning, for harvests (design 26).
     farm: pbd_core::farming::FarmSettings,
+    /// Sips in a full water bucket, for its share used by a watering
+    /// (`crop-water` design 4; `survival.ron`'s `drinks.bucket.sips`).
+    bucket_sips: u8,
     /// Where the digest rotation is: the next region after this one
     /// (design 29).
     digest_after: Option<u32>,
@@ -386,6 +389,10 @@ impl Server {
             outbox: Vec::new(),
             crew: None,
             farm: pbd_core::farming::FarmSettings::default(),
+            bucket_sips: pbd_core::survival::SurvivalConfig::shipped()
+                .drinks
+                .bucket
+                .sips,
             digest_after: None,
             cheats: Cheats::default(),
             flagged: Vec::new(),
@@ -462,7 +469,8 @@ impl Server {
                 at_cell(cell, Some(layer))
             }
             Request::Plant { cell, layer, .. } => at_cell(cell, Some(layer)),
-            Request::Harvest { cell } => at_cell(cell, None),
+            Request::Harvest { cell } | Request::Water { cell } => at_cell(cell, None),
+            Request::DrawWater { cell, layer } => at_cell(cell, Some(layer)),
             Request::Pick { drop } => store.drop(drop).map(|d| d.position),
             Request::Toss { at_mm, .. } => {
                 Some(glam::DVec3::new(at_mm[0] as f64, at_mm[1] as f64, at_mm[2] as f64) / 1000.0)
@@ -474,6 +482,49 @@ impl Server {
     /// Farming's tuning, as the world's config has it (design 26).
     pub fn set_farm(&mut self, farm: pbd_core::farming::FarmSettings) {
         self.farm = farm;
+    }
+
+    /// Sips in a full water bucket, as the world's survival rules have it.
+    pub fn set_bucket_sips(&mut self, sips: u8) {
+        self.bucket_sips = sips;
+    }
+
+    /// The world time this world took up the water rule (`crop-water`
+    /// design 7): the `crop_water` record's, written now as the world's
+    /// creation if the world has none, the first time it opens under the
+    /// rule. `None` if the store refused it.
+    pub fn open_crop_water(&mut self, store: &mut impl Store) -> Option<f64> {
+        use pbd_core::farming::water::{CROP_WATER_ID, CROP_WATER_KIND, CROP_WATER_SCHEMA, Since};
+        if let Some(since) = crop_water_since(store) {
+            return Some(since);
+        }
+        let since = Since {
+            since_s: self.clock_s,
+        };
+        let record = Record::of(CROP_WATER_KIND, CROP_WATER_ID, CROP_WATER_SCHEMA, &since);
+        store
+            .commit_record(&Author::Creation, record)
+            .then_some(since.since_s)
+    }
+
+    /// What a plot on `cell` with its ground at `layer` is read with: its
+    /// climate and the world's `crop_water` time (`crop-water` design 1, 7).
+    fn soil(&self, store: &impl Store, cell: u32, layer: u16) -> pbd_core::farming::Soil {
+        pbd_core::farming::Soil {
+            climate: self.climate_of(cell, layer),
+            since_s: crop_water_since(store),
+        }
+    }
+
+    fn climate_of(&self, cell: u32, layer: u16) -> Option<pbd_core::farming::Climate> {
+        pbd_core::cell_key::key_direction(cell).and_then(|d| {
+            let height = column::layer_altitude(usize::from(layer)) + 1.0;
+            pbd_core::farming::Climate::of(pbd_core::planet_gen::biome_at(
+                &self.world.terrain,
+                d,
+                height,
+            ))
+        })
     }
 
     /// Count the crew chain `chain` from here on, from `progress` as the
@@ -845,6 +896,19 @@ impl Server {
                     .harvest(store, player, id, cell, made_s, slots)
                     .map(no_edit);
             }
+            Request::Water { cell } => {
+                let slots = self.players[&player].slots.clone();
+                let made_s = self.clock_s;
+                return self
+                    .water(store, player, id, cell, made_s, slots)
+                    .map(no_edit);
+            }
+            Request::DrawWater { cell, layer } => {
+                let slots = self.players[&player].slots.clone();
+                return self
+                    .draw_water(store, player, id, (cell, layer), slots)
+                    .map(no_edit);
+            }
             Request::Toss { slot, count, at_mm } => {
                 let slots = self.players[&player].slots.clone();
                 let at =
@@ -1145,14 +1209,7 @@ impl Server {
                 && column.material(pl) == Material::Tilled
                 && column.material(pl + 1) == Material::Air
         });
-        let climate = pbd_core::cell_key::key_direction(cell).and_then(|d| {
-            let height = column::layer_altitude(l) + 1.0;
-            pbd_core::farming::Climate::of(pbd_core::planet_gen::biome_at(
-                &self.world.terrain,
-                d,
-                height,
-            ))
-        });
+        let climate = self.climate_of(cell, layer);
         let (plot, after, _) = match pbd_core::farming::accept::plant(
             ground, over, growing, climate, &slots, slot, layer, now_s,
         ) {
@@ -1178,12 +1235,237 @@ impl Server {
         let Some(plot) = plot_of(store, cell) else {
             return Err(self.refuse_hands(player, id, Refusal::NoCrop));
         };
+        let soil = self.soil(store, cell, plot.layer);
         let (bare, after, ..) =
-            match pbd_core::farming::accept::harvest(&plot, &self.farm, &slots, now_s) {
+            match pbd_core::farming::accept::harvest(&plot, &self.farm, soil, &slots, now_s) {
                 Ok(done) => done,
                 Err(refused) => return Err(self.refuse_hands(player, id, refused.into())),
             };
         self.commit_plot(store, player, id, cell, &bare, after)
+    }
+
+    /// Decide a watering of `cell` by `player` from the bucket held in
+    /// `slots` (`crop-water` design 4 and 6): the plot with the bucket's
+    /// share of moisture, and the player's bucket record a tenth more used,
+    /// the slot an empty bucket at the last. One rule for single player and
+    /// every joined player.
+    pub fn water(
+        &mut self,
+        store: &mut impl Store,
+        player: u32,
+        id: u32,
+        cell: u32,
+        now_s: f64,
+        slots: Slots,
+    ) -> Result<Slots, Refusal> {
+        use pbd_core::farming::water::{BUCKET_KIND, BUCKET_SCHEMA, BucketSips};
+        if !self.players.contains_key(&player) {
+            return Err(Refusal::Cheat);
+        }
+        let Some(plot) = plot_of(store, cell) else {
+            return Err(self.refuse_hands(player, id, Refusal::NoCrop));
+        };
+        let soil = self.soil(store, cell, plot.layer);
+        let wet = match pbd_core::farming::accept::water(&plot, &self.farm, soil, &slots, now_s) {
+            Ok(wet) => wet,
+            Err(refused) => return Err(self.refuse_hands(player, id, refused.into())),
+        };
+        let used: BucketSips = store
+            .record(BUCKET_KIND, u64::from(player))
+            .and_then(|r| r.read())
+            .unwrap_or_default();
+        let (used, empty) = used.watered_once(self.bucket_sips, self.farm.bucket_waterings);
+        let mut after = slots;
+        if empty {
+            let at = after.selected();
+            after.set(
+                at,
+                Some(pbd_core::inventory::Stack::new(
+                    pbd_core::inventory::Item::Good(pbd_core::goods::Good::BUCKET),
+                    1,
+                )),
+            );
+        }
+        let bucket = Record::of(BUCKET_KIND, u64::from(player), BUCKET_SCHEMA, &used);
+        if !store.commit_record(&Author::Player(player), bucket) {
+            return Err(self.refuse_hands(player, id, Refusal::NotSaved));
+        }
+        self.commit_plot(store, player, id, cell, &wet, after)
+    }
+
+    /// Decide a bucket filled at a well by `player` from `slots`
+    /// (`building-planner` design 18): the finished well in `cell` on
+    /// ground `layer` (its windlass's `piece` record stands) fills the empty
+    /// bucket in hand with fresh water and is not used up. The bucket's sips
+    /// start over with it, written with the slots.
+    pub fn draw_water(
+        &mut self,
+        store: &mut impl Store,
+        player: u32,
+        id: u32,
+        (cell, layer): (u32, u16),
+        slots: Slots,
+    ) -> Result<Slots, Refusal> {
+        use pbd_core::building::well;
+        use pbd_core::building::{PIECE_RECORD, PieceBody};
+        use pbd_core::farming::water::{BUCKET_KIND, BUCKET_SCHEMA, BucketSips};
+        if !self.players.contains_key(&player) {
+            return Err(Refusal::Cheat);
+        }
+        let windlass = well::windlass(cell, layer);
+        let standing = store
+            .record(PIECE_RECORD, windlass.id())
+            .and_then(|r| r.read::<PieceBody>())
+            .and_then(|b| b.piece)
+            .is_some_and(|p| p == windlass);
+        let after = match well::draw(standing, &slots) {
+            Ok(after) => after,
+            Err(refused) => return Err(self.refuse_hands(player, id, refused.into())),
+        };
+        let bucket = Record::of(
+            BUCKET_KIND,
+            u64::from(player),
+            BUCKET_SCHEMA,
+            &BucketSips::default(),
+        );
+        if !store.commit_record_with_hands(&Author::Player(player), bucket, &after) {
+            return Err(self.refuse_hands(player, id, Refusal::NotSaved));
+        }
+        self.players.get_mut(&player).expect("checked").slots = after.clone();
+        self.send(
+            To::Player(player),
+            ToClient::Accepted {
+                id,
+                region: 0,
+                seq: 0,
+            },
+        );
+        Ok(after)
+    }
+
+    /// Decide a sapling planted by `player` from `slots` (`tree-saplings`
+    /// design 3): the sapling in slot `at.2` on layer `at.1` of cell
+    /// `at.0`, where the cell's tree has given all `axe_logs` and no sapling
+    /// grows. The `sapling` record is written with the slots and sent to all.
+    #[allow(clippy::too_many_arguments)]
+    pub fn plant_sapling(
+        &mut self,
+        store: &mut impl Store,
+        player: u32,
+        id: u32,
+        at: (u32, u16, usize),
+        axe_logs: u16,
+        now_s: f64,
+        slots: Slots,
+    ) -> Result<Slots, Refusal> {
+        use pbd_core::saplings::{SAPLING_KIND, SAPLING_SCHEMA, Sapling};
+        let (cell, layer, slot) = at;
+        if !self.players.contains_key(&player) {
+            return Err(Refusal::Cheat);
+        }
+        let Some(column) = self.column(store.edits(), cell) else {
+            return Err(self.refuse_hands(player, id, Refusal::OutOfWorld));
+        };
+        let l = usize::from(layer);
+        let (ground, over) = (column.material(l), column.material(l + 1));
+        let felled = store
+            .record(pbd_core::gather::TREE_KIND, u64::from(cell))
+            .and_then(|r| r.read::<pbd_core::gather::TreeTaken>())
+            .is_some_and(|t| t.logs >= axe_logs);
+        let growing = store
+            .record(SAPLING_KIND, u64::from(cell))
+            .and_then(|r| r.read::<Sapling>())
+            .is_some_and(|s| s.growing());
+        let (sapling, after) = match pbd_core::saplings::accept::plant(
+            ground, over, felled, growing, &slots, slot, layer, now_s,
+        ) {
+            Ok(done) => done,
+            Err(refused) => return Err(self.refuse_hands(player, id, refused.into())),
+        };
+        let record = Record::of(SAPLING_KIND, u64::from(cell), SAPLING_SCHEMA, &sapling);
+        if !store.commit_record_with_hands(&Author::Player(player), record.clone(), &after) {
+            return Err(self.refuse_hands(player, id, Refusal::NotSaved));
+        }
+        self.players.get_mut(&player).expect("checked").slots = after.clone();
+        self.send(
+            To::Player(player),
+            ToClient::Accepted {
+                id,
+                region: 0,
+                seq: 0,
+            },
+        );
+        self.broadcast(ToClient::Record { record });
+        Ok(after)
+    }
+
+    /// Decide a propagule planted by `player` from `slots`
+    /// (`regrow-everything` design 7): what slot `at.2` holds on layer
+    /// `at.1` of cell `at.0`, on its ground, in its climate, where no crop,
+    /// sapling or planted plant grows and `tree_stands` (the generated tree,
+    /// as the caller sees it) is false. The `plant` record is written with
+    /// the slots and sent to all.
+    #[allow(clippy::too_many_arguments)]
+    pub fn plant_propagule(
+        &mut self,
+        store: &mut impl Store,
+        player: u32,
+        id: u32,
+        at: (u32, u16, usize),
+        tree_stands: bool,
+        axe_logs: u16,
+        now_s: f64,
+        slots: Slots,
+    ) -> Result<Slots, Refusal> {
+        use pbd_core::regrow::{PLANT_KIND, PLANT_SCHEMA, Planted};
+        let (cell, layer, slot) = at;
+        if !self.players.contains_key(&player) {
+            return Err(Refusal::Cheat);
+        }
+        let Some(column) = self.column(store.edits(), cell) else {
+            return Err(self.refuse_hands(player, id, Refusal::OutOfWorld));
+        };
+        let l = usize::from(layer);
+        let (ground, over) = (column.material(l), column.material(l + 1));
+        let climate = pbd_core::cell_key::key_direction(cell).and_then(|d| {
+            let height = column::layer_altitude(l) + 1.0;
+            pbd_core::farming::Climate::of(pbd_core::planet_gen::biome_at(
+                &self.world.terrain,
+                d,
+                height,
+            ))
+        });
+        let crop = plot_of(store, cell).is_some_and(|p| p.crop().is_some());
+        let sapling = store
+            .record(pbd_core::saplings::SAPLING_KIND, u64::from(cell))
+            .and_then(|r| r.read::<pbd_core::saplings::Sapling>())
+            .is_some_and(|s| s.growing());
+        let planted = store
+            .record(PLANT_KIND, u64::from(cell))
+            .and_then(|r| r.read::<Planted>())
+            .is_some_and(|p| p.stands(axe_logs));
+        let occupied = tree_stands || crop || sapling || planted;
+        let (plant, after) = match pbd_core::regrow::accept::plant(
+            ground, over, climate, occupied, &slots, slot, layer, now_s,
+        ) {
+            Ok(done) => done,
+            Err(refused) => return Err(self.refuse_hands(player, id, refused.into())),
+        };
+        let record = Record::of(PLANT_KIND, u64::from(cell), PLANT_SCHEMA, &plant);
+        if !store.commit_record_with_hands(&Author::Player(player), record.clone(), &after) {
+            return Err(self.refuse_hands(player, id, Refusal::NotSaved));
+        }
+        self.players.get_mut(&player).expect("checked").slots = after.clone();
+        self.send(
+            To::Player(player),
+            ToClient::Accepted {
+                id,
+                region: 0,
+                seq: 0,
+            },
+        );
+        self.broadcast(ToClient::Record { record });
+        Ok(after)
     }
 
     /// Write a plot with the slots after, answer, and send the record to all.
@@ -1272,6 +1554,15 @@ impl Server {
             self.send(To::Player(player), message.clone());
         }
     }
+}
+
+/// The world's `crop_water` time, if it has taken up the rule.
+fn crop_water_since(store: &impl Store) -> Option<f64> {
+    use pbd_core::farming::water::{CROP_WATER_ID, CROP_WATER_KIND, Since};
+    store
+        .record(CROP_WATER_KIND, CROP_WATER_ID)?
+        .read::<Since>()
+        .map(|s| s.since_s)
 }
 
 /// A cell's plot record, read (design 26).

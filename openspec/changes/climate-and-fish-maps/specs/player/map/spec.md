@@ -68,3 +68,19 @@ rather than draw anything.
 
 - **WHEN** the climate asset was made for another seed or generator version
 - **THEN** the climate layer is greyed out in the legend, with the reason
+
+### Requirement: The fish overlay is cleared by another layer or by leaving
+
+The fish overlay SHALL be one choice among the map's overlays. Choosing any
+other overlay SHALL replace it, and closing the map SHALL clear it, so the
+map next opens without it.
+
+#### Scenario: Another layer
+
+- **WHEN** the fish overlay shows and the player picks the biomes layer
+- **THEN** the biomes show and the fish overlay does not
+
+#### Scenario: Leaving the map
+
+- **WHEN** the fish overlay shows and the player closes the map
+- **THEN** the map opens next time with no fish overlay

@@ -359,6 +359,7 @@ pub fn sync(world: &mut World) {
     for (plot, c) in cuts.into_iter().enumerate() {
         let root = spawn_plot(world, &c.meshes, &c.solids.lights);
         spawn_leaves(world, root, plot, &c);
+        spawn_props(world, root, &c.props);
         drawn.push(root);
         casting.push(std::sync::Arc::new(crate::towns::casting_of(&c.meshes)));
         solids.push(c.solids);
@@ -442,6 +443,93 @@ pub fn spawn_plot(
         world.entity_mut(root).add_child(child);
     }
     root
+}
+
+/// Where the town walls' and wells' baked props are
+/// (`tools/art/wall_props.py`, `building-planner` design 17, 18).
+pub const WALL_PROPS_GLB: &str = "assets/models/props/wall_props.glb";
+const WALL_PROPS: &[u8] = include_bytes!("../../../assets/models/props/wall_props.glb");
+const WALL_PROPS_RON: &str = include_str!("../../../assets/models/props/wall_props.ron");
+
+/// One baked prop's row in `wall_props.ron`.
+#[derive(Clone, Debug, serde::Deserialize)]
+pub struct PropRow {
+    pub model: String,
+    pub texture: String,
+    pub height_m: f32,
+}
+
+/// The committed props: each model's mesh and row, by name.
+pub fn committed_props() -> Result<BTreeMap<String, (crate::models::BakeMesh, PropRow)>, String> {
+    let rows: Vec<PropRow> = ron::from_str(WALL_PROPS_RON).map_err(|e| e.to_string())?;
+    let meshes = crate::models::read_glb(WALL_PROPS)?;
+    rows.into_iter()
+        .map(|row| {
+            let mesh = meshes
+                .iter()
+                .find(|m| m.name == row.model)
+                .cloned()
+                .ok_or_else(|| format!("{WALL_PROPS_GLB}: no mesh {}", row.model))?;
+            Ok((row.model.clone(), (mesh, row)))
+        })
+        .collect()
+}
+
+/// The props loaded once: each model's mesh, texture and baked height.
+#[derive(Resource, Default)]
+pub struct WallProps(BTreeMap<String, (Handle<Mesh>, String, f32)>);
+
+/// A plot's baked props under its root (a palisade's logs, a well's
+/// windlass), each lit by the field as the terrain is, as the plot's own
+/// faces are.
+fn spawn_props(world: &mut World, root: Entity, props: &[pbd_core::building::cut::Prop]) {
+    if props.is_empty() {
+        return;
+    }
+    if world
+        .get_resource::<WallProps>()
+        .is_none_or(|p| p.0.is_empty())
+    {
+        let baked = committed_props().unwrap_or_else(|e| panic!("{WALL_PROPS_GLB}: {e}"));
+        let mut loaded = BTreeMap::new();
+        for (name, (mesh, row)) in baked {
+            let n = mesh.positions.len();
+            let mesh = mesh
+                .to_mesh()
+                .with_inserted_attribute(Mesh::ATTRIBUTE_UV_1, vec![UNBAKED; n])
+                .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, vec![UNBAKED_BEFORE; n]);
+            let handle = world.resource_mut::<Assets<Mesh>>().add(mesh);
+            loaded.insert(name, (handle, row.texture, row.height_m.max(0.01)));
+        }
+        world.insert_resource(WallProps(loaded));
+    }
+    for prop in props {
+        let Some((mesh, texture, height)) =
+            world.resource::<WallProps>().0.get(prop.model).cloned()
+        else {
+            continue;
+        };
+        let image = crate::towns::texture(world.resource::<AssetServer>(), &texture);
+        let material = crate::towns::town_material(world, Some(image), false);
+        let right = prop.up.cross(prop.front).normalize_or_zero();
+        let front = right.cross(prop.up).normalize_or_zero();
+        let rotation = Quat::from_mat3(&Mat3::from_cols(right, prop.up, front));
+        let stretch = prop.tall_m.map_or(1.0, |t| t / height);
+        let child = world
+            .spawn((
+                Mesh3d(mesh),
+                MeshMaterial3d(material),
+                Transform {
+                    translation: prop.at,
+                    rotation,
+                    scale: Vec3::new(1.0, stretch, 1.0),
+                },
+                BakedField::default(),
+                RoomLights(Vec::new()),
+            ))
+            .id();
+        world.entity_mut(root).add_child(child);
+    }
 }
 
 /// A player's door leaf in the world (design B8): its plot and door in the
@@ -729,6 +817,9 @@ mod tests {
             Class::Lantern,
             Class::Roof,
             Class::Door,
+            Class::Rampart,
+            Class::Tower,
+            Class::Well,
         ] {
             let key = format!("build.piece.{}", class.id());
             assert!(locale.get(&key).is_some(), "{key}");
@@ -737,6 +828,63 @@ mod tests {
             let key = format!("build.kit.{}", kit.name);
             assert!(locale.get(&key).is_some(), "{key}");
         }
+        // The town walls' and wells' reasons and presets (`building-planner`
+        // design 15, 18).
+        use pbd_core::building::wall::WallRefusal;
+        for why in [
+            WallRefusal::Short,
+            WallRefusal::TooLong,
+            WallRefusal::Crosses,
+            WallRefusal::NoWayIn,
+            WallRefusal::Pentagon,
+            WallRefusal::Chart,
+            WallRefusal::Steep,
+        ] {
+            assert!(locale.get(why.key()).is_some(), "{}", why.key());
+        }
+        assert!(
+            locale
+                .get(pbd_core::building::well::NoWater.key())
+                .is_some()
+        );
+        let presets = pbd_core::building::presets::Presets::shipped();
+        for id in presets
+            .walls
+            .iter()
+            .map(|w| &w.id)
+            .chain(presets.wells.iter().map(|w| &w.id))
+        {
+            let key = format!("blueprint.preset.{id}");
+            assert!(locale.get(&key).is_some(), "{key}");
+        }
+    }
+
+    /// `building-planner` design 17, 18: every prop the core places is in
+    /// the committed bake, textured in a settlement texture, and shaded
+    /// smooth round its curves.
+    #[test]
+    fn the_wall_props_are_baked_textured_and_smooth() {
+        use pbd_core::building::cut::{PALISADE_LOGS, WINDLASS};
+        let baked = committed_props().unwrap();
+        for name in PALISADE_LOGS.iter().chain([&WINDLASS]) {
+            let (mesh, row) = baked.get(*name).unwrap_or_else(|| panic!("{name}"));
+            let tex = crate::paths::assets_dir()
+                .join("textures/settlement")
+                .join(format!("{}.png", row.texture));
+            assert!(tex.exists(), "{name}: {}", tex.display());
+            assert_eq!(mesh.uvs.len(), mesh.positions.len(), "{name} is textured");
+            // Smooth: most normals lean off every axis (a round body's).
+            let round = mesh
+                .normals
+                .iter()
+                .filter(|n| n.iter().filter(|c| c.abs() > 0.999).count() == 0)
+                .count();
+            assert!(round * 2 > mesh.normals.len(), "{name} is smooth-shaded");
+        }
+        assert!(
+            (baked["palisade_log_a"].1.height_m - 4.2).abs() < 1e-3,
+            "a log as tall as the palisade's"
+        );
     }
 
     /// A placed piece is a record in the save, and a world opened again from

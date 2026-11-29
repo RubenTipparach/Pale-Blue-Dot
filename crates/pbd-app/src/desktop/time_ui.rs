@@ -80,6 +80,24 @@ pub fn spawn(panel: &mut ChildSpawnerCommands, kit: &UiKit) {
             small(row, kit, tr("time.day"), MenuAction::Time(NOON as u8));
             small(row, kit, tr("time.night"), MenuAction::Time(MIDNIGHT as u8));
         });
+    // Jumps ahead on the WORLD page, for every player (owner, 2026-11-28:
+    // "advance time button in world menu, +1hour, +5hour +10 hours").
+    panel
+        .spawn(Node {
+            column_gap: px(2),
+            margin: UiRect::bottom(px(3)),
+            ..default()
+        })
+        .with_children(|row| {
+            for hours in [1u8, 5, 10] {
+                small(
+                    row,
+                    kit,
+                    tr_with("time.plus_hours", &[("hours", &hours.to_string())]),
+                    MenuAction::Skip(hours),
+                );
+            }
+        });
 }
 
 /// The clock's speed and the jumps ahead, on the DEBUG page (`time-speed`;
@@ -167,7 +185,7 @@ pub fn press(
         }
         match action {
             MenuAction::Time(hour) => sun.clock = at_hour(sun.clock, f32::from(*hour)),
-            MenuAction::Speed(_) | MenuAction::Skip(_) if !player.time_controls => {}
+            MenuAction::Speed(_) if !player.time_controls => {}
             MenuAction::Speed(rate) => {
                 speed.0 = f32::from(*rate);
                 info!("time speed {rate}x");

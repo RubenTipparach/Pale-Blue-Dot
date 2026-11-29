@@ -297,6 +297,41 @@ pub struct Edited<'a> {
     pub now_s: f64,
 }
 
+/// A well's shaft layer struck with the mallet (`building-planner` design
+/// 18): the block there dug out through the one edit path a dig takes, the
+/// soil to the pack as a dig's is.
+#[allow(clippy::too_many_arguments)]
+pub fn dig_shafts(
+    mut shafts: MessageReader<super::construction::DigShaft>,
+    mut fine: ResMut<PlanetFine>,
+    mut contact: ResMut<PlanetContact>,
+    mut save: ResMut<WorldSave>,
+    mut slots: ResMut<super::slots::Hotbar>,
+    mut drops: ResMut<Drops>,
+    sun: Res<pbd_app::sky::Sun>,
+) {
+    for shaft in shafts.read() {
+        let taken = apply_edit(
+            &mut Edited {
+                fine: &mut fine,
+                contact: &mut contact,
+                save: &mut save,
+                slots: &mut slots,
+                drops: &mut drops,
+                now_s: sun.clock.seconds,
+            },
+            Hands::Take,
+            shaft.cell,
+            usize::from(shaft.layer),
+            Material::Air,
+        );
+        info!(
+            "WELL dug cell {} layer {}: {taken:?}",
+            shaft.cell, shaft.layer
+        );
+    }
+}
+
 /// Accept a dig or a place, and put the world back together.
 ///
 /// Returns the material taken, if any. Everything it touches is what the
@@ -684,7 +719,7 @@ pub fn dig_and_place(
     ),
     // The fell's dust and leaves (`tree_fx`); and whether the tool in hand
     // is broken, which digs as bare hands (`survival-mode` design 11).
-    (mut tree_fx, broken, claim, fire): (
+    (mut tree_fx, broken, claim, fire, (saplings, regrow)): (
         Option<ResMut<pbd_app::tree_fx::TreeFxQueue>>,
         Option<Res<pbd_app::survival::HeldBroken>>,
         // A click that is a strike's (`survival-mode` combat C1).
@@ -694,9 +729,16 @@ pub fn dig_and_place(
             Option<Res<pbd_app::wildfire::FireNow>>,
             Option<Res<pbd_app::wildfire::FireRules>>,
         ),
+        // What a felled tree drops, and how a sapling grows (`tree-saplings`);
+        // how planted plants grow (`regrow-everything`).
+        (
+            Option<Res<pbd_app::config::SaplingConfig>>,
+            Option<Res<pbd_app::config::RegrowConfig>>,
+        ),
     ),
 ) {
     let broken = broken.is_some_and(|b| b.0);
+    let regrow_settings = regrow.as_deref().map_or_else(Default::default, |r| r.0);
     if let Some(ground) = ground.as_mut() {
         ground.0 = None;
     }
@@ -709,12 +751,24 @@ pub fn dig_and_place(
         mining.breaking.step(dt, false, None, between);
         return;
     }
+    // Which hand works the ground (`dual-wield` design 1 and 2): the left
+    // button the tool slot's tool, the right button a tool picked on the
+    // hotbar.
+    let hands = tools.hands(Some(&*slots));
+    let hand = hands.working(
+        buttons.pressed(MouseButton::Left),
+        buttons.pressed(MouseButton::Right),
+    );
+    let button = match hand {
+        pbd_core::inventory::Hand::Left => MouseButton::Left,
+        pbd_core::inventory::Hand::Right => MouseButton::Right,
+    };
     // The walker has the pointer, and a digger is in hand (bare hands or a
     // digging tool; the rod casts).
     let captured = walking
         .as_deref()
         .is_some_and(|readout| readout.active && readout.captured);
-    let a_digger = tools.bare_handed() || broken || tools.digging().is_some();
+    let a_digger = hands.bare(hand) || broken || hands.digging(hand, &tools.0).is_some();
     // The tool in hand strokes on the dig's beat (`held-swing` decision 5):
     // last frame's answer, a frame behind, which nobody can see. While a
     // block breaks, its time and how far in; in the pause after it, on
@@ -742,7 +796,7 @@ pub fn dig_and_place(
             }
             None if captured
                 && a_digger
-                && buttons.pressed(MouseButton::Left)
+                && buttons.pressed(button)
                 && mining.meets != Meets::Breaks =>
             {
                 DigBeat {
@@ -813,21 +867,40 @@ pub fn dig_and_place(
     }
     // What breaks: bare hands dig soft ground (`tool-crafting` decision 1),
     // a tool at its tier; the rod nothing.
-    let digger = if tools.bare_handed() || broken {
+    let digger = if hands.bare(hand) || broken {
         Some(Digger::Hands)
     } else {
-        tools.digging().map(|(tool, tier)| Digger::Tool(tool, tier))
+        hands
+            .digging(hand, &tools.0)
+            .map(|(tool, tier)| Digger::Tool(tool, tier))
     };
     // A tree's trunk nearer than the ground is worked for a log (decision 3).
-    if buttons.pressed(MouseButton::Left)
+    if buttons.pressed(button)
         && digger.is_some()
         && let Some(tree) = tree_or_snag_on_ray(
             &fine,
             eye,
             look,
             solid_m.unwrap_or(aim::REACH_M),
-            |cell| tree_standing(&edits, gather.0.axe_logs, cell),
+            |cell| {
+                planted_tree_stands(
+                    &edits,
+                    regrow_settings,
+                    sun.clock.seconds,
+                    gather.0.axe_logs,
+                    cell,
+                ) || tree_standing(&edits, gather.0.axe_logs, cell)
+            },
             |cell| is_snag(fire.0.as_deref(), cell),
+            |cell| {
+                planted_tree_stands(
+                    &edits,
+                    regrow_settings,
+                    sun.clock.seconds,
+                    gather.0.axe_logs,
+                    cell,
+                )
+            },
         )
     {
         let by_axe = matches!(digger, Some(Digger::Tool(Tool::Axe, _)));
@@ -872,7 +945,29 @@ pub fn dig_and_place(
             } else {
                 note.say(time.elapsed_secs(), tr("farm.no_room"));
             }
+        } else if let Step::Broken(_) = step
+            && planted_tree_stands(
+                &edits,
+                regrow_settings,
+                sun.clock.seconds,
+                gather.0.axe_logs,
+                tree,
+            )
+        {
+            take_planted_log(
+                &mut edits,
+                &mut slots,
+                &gather,
+                tree,
+                by_axe,
+                &mut note,
+                time.elapsed_secs(),
+                (&mut gained, &mut did),
+                tree_fx.as_deref_mut(),
+                saplings.as_deref(),
+            );
         } else if let Step::Broken(_) = step {
+            let species = species_of(&fine, tree);
             take_log(
                 &mut edits,
                 &mut slots,
@@ -884,6 +979,8 @@ pub fn dig_and_place(
                 &mut gained,
                 &mut did,
                 tree_fx.as_deref_mut(),
+                saplings.as_deref(),
+                species.map(|s| (s, regrow_settings)),
             );
         }
         return;
@@ -914,10 +1011,10 @@ pub fn dig_and_place(
     // 8); every other tool digs, the right one fastest.
     let block = (target.dig.cell, target.dig.layer);
     let rooted = under_standing_tree(&fine, &edits, gather.0.axe_logs, block);
-    if rooted && buttons.just_pressed(MouseButton::Left) && digger.is_some() {
+    if rooted && buttons.just_pressed(button) && digger.is_some() {
         note.say(time.elapsed_secs(), tr("farm.tree_first"));
     }
-    let held = buttons.pressed(MouseButton::Left) && digger.is_some() && !rooted;
+    let held = buttons.pressed(button) && digger.is_some() && !rooted;
     let secs = match digger {
         // Keen (`cooking` design S5): a break takes its time over the
         // effect's strength while it runs.
@@ -927,7 +1024,7 @@ pub fn dig_and_place(
         _ => Err(Refusal::NotABlock),
     };
     // Say once, on the press, why a block will not break.
-    if buttons.just_pressed(MouseButton::Left)
+    if buttons.just_pressed(button)
         && let Err(why) = secs
     {
         let wall_s = time.elapsed_secs();
@@ -967,12 +1064,17 @@ pub fn dig_and_place(
             );
             return;
         }
-        // Dug grass turns up a seed, one cell in a few (decision 14).
+        // Dug grass turns up a seed, one cell in a few (decision 14); or
+        // grass seed, or where ferns grow a frond (`regrow-everything` 5).
         let seed = was
             .filter(|m| pbd_core::farming::sprouts_seed(*m))
             .and_then(|_| {
-                farm.0
-                    .grass_seed(cell, super::farm::climate_at(&fine, cell, layer))
+                let climate = super::farm::climate_at(&fine, cell, layer);
+                farm.0.grass_seed(cell, climate).or_else(|| {
+                    let ferns = super::farm::biome_at_cell(&fine, cell, layer)
+                        .is_some_and(|b| pbd_core::flora::BIOME_FLORA[b as usize].fern > 0.0);
+                    regrow_settings.dug_grass(cell, climate, ferns)
+                })
             });
         // And tier 0 (`tool-crafting` decision 2): fibre from grass, loose
         // stone from earth, never from a block a player placed.
@@ -1095,6 +1197,39 @@ pub fn dig_and_place(
             );
             return;
         }
+        // A propagule is planted on the open ground the ray meets
+        // (`regrow-everything` design 7).
+        if let Some(Item::Good(good)) = slots.held().map(|stack| stack.item)
+            && pbd_core::regrow::Plant::of_good(good).is_some()
+        {
+            plant_propagule(
+                &fine,
+                &mut edits,
+                &mut slots,
+                (target.dig.cell, target.dig.layer),
+                gather.0.axe_logs,
+                sun.clock.seconds,
+                &mut note,
+                wall_s,
+            );
+            return;
+        }
+        // A sapling is planted on the ground of a felled tree the ray meets
+        // (`tree-saplings` design 3).
+        if let Some(Item::Good(good)) = slots.held().map(|stack| stack.item)
+            && good == Good::SAPLING
+        {
+            plant_sapling(
+                &mut edits,
+                &mut slots,
+                (target.dig.cell, target.dig.layer),
+                gather.0.axe_logs,
+                sun.clock.seconds,
+                &mut note,
+                wall_s,
+            );
+            return;
+        }
         // The wooden bucket (`water-flow` E11): an empty one takes the
         // source the eye meets, a full one pours where a block would go.
         if let Some(Item::Good(good)) = slots.held().map(|stack| stack.item)
@@ -1161,6 +1296,9 @@ pub fn dig_and_place(
             )
             .is_some()
             {
+                // The bucket swapped is full or empty: its fill starts over
+                // (`crop-watering` 2).
+                pbd_app::survival::places::reset_bucket(&mut edits, &slots.0);
                 info!(
                     "{} cell {cell} layer {layer} with the bucket",
                     if full {
@@ -1304,6 +1442,7 @@ pub fn tree_or_snag_on_ray(
     before_m: f32,
     standing: impl Fn(u32) -> bool,
     snag: impl Fn(u32) -> bool,
+    planted: impl Fn(u32) -> bool,
 ) -> Option<u32> {
     let reach = before_m.min(aim::REACH_M);
     let toward = eye.normalize_or(Vec3::Y);
@@ -1319,7 +1458,8 @@ pub fn tree_or_snag_on_ray(
                 &pbd_app::planet::terrain_config().trees,
                 record.spare[0],
                 record.metadata[1],
-            ) || snag(record.key()))
+            ) || snag(record.key())
+                || planted(record.key()))
         {
             continue;
         }
@@ -1360,6 +1500,283 @@ pub fn tree_or_snag_on_ray(
     best.map(|(_, key)| key)
 }
 
+/// Plant the held sapling on `block`, the ground of a felled tree, through
+/// the server's rule (`tree-saplings` design 3), with a note either way.
+pub(super) fn plant_sapling(
+    save: &mut WorldSave,
+    slots: &mut super::slots::Hotbar,
+    (cell, layer): Block,
+    axe_logs: u16,
+    now_s: f64,
+    note: &mut super::farm::FarmNote,
+    wall_s: f32,
+) -> bool {
+    use pbd_core::net::protocol::Refusal;
+    // A joined game has no request for it yet: the host's rule is the one
+    // that would decide (`tree-saplings` task 3.4).
+    if save.joined() {
+        note.say(wall_s, tr("farm.sapling_needs_stump"));
+        return false;
+    }
+    let slot = slots.0.selected();
+    match save.decide_plant_sapling((cell, layer as u16, slot), axe_logs, now_s, &slots.0) {
+        Ok(moved) => {
+            slots.0 = moved;
+            note.say(wall_s, tr("farm.sapling_planted"));
+            info!("SAPLING planted at cell {cell} layer {layer}");
+            true
+        }
+        Err(Refusal::Growing) => {
+            note.say(wall_s, tr("farm.already_growing"));
+            false
+        }
+        Err(Refusal::NotTilled) => {
+            note.say(wall_s, tr("farm.sapling_needs_stump"));
+            false
+        }
+        Err(refusal) => {
+            error!("sapling BLOCKED: {refusal:?}");
+            false
+        }
+    }
+}
+
+/// Whether a cell holds a grown planted tree the axe can work.
+pub(super) fn planted_tree_stands(
+    save: &WorldSave,
+    settings: pbd_core::regrow::RegrowSettings,
+    now_s: f64,
+    axe_logs: u16,
+    cell: u32,
+) -> bool {
+    save.planted(cell)
+        .is_some_and(|p| p.standing_tree(&settings, now_s, axe_logs))
+}
+
+/// The species of the generated tree a cell stands, by the foliage pass's
+/// roll on its record.
+pub(super) fn species_of(fine: &PlanetFine, cell: u32) -> Option<pbd_core::tree_kit::Species> {
+    let r = &fine.set.finest_records()[record_of(fine, cell)?];
+    pbd_core::tree_kit::pick_word(r.spare[0], r.metadata[1]).map(|p| p.species)
+}
+
+/// Whether the generated tree of a cell stands: the cell grows one and the
+/// axe has not felled it.
+pub(super) fn generated_tree_stands(
+    fine: &PlanetFine,
+    save: &WorldSave,
+    axe_logs: u16,
+    cell: u32,
+) -> bool {
+    record_of(fine, cell).is_some_and(|i| {
+        let r = &fine.set.finest_records()[i];
+        pbd_core::flora::grows_tree(
+            &pbd_app::planet::terrain_config().trees,
+            r.spare[0],
+            r.metadata[1],
+        )
+    }) && tree_standing(save, axe_logs, cell)
+}
+
+/// The plain note for a planting the rule refuses (`regrow-everything` 7).
+pub(super) fn plant_refusal(
+    plant: pbd_core::regrow::Plant,
+    why: pbd_core::regrow::accept::Refused,
+) -> pbd_core::locale::Localized {
+    use pbd_core::farming::Climate;
+    use pbd_core::regrow::{Ground, accept::Refused};
+    let mild = plant.row().climates.contains(&Climate::Temperate);
+    match why {
+        Refused::EmptySlot | Refused::Occupied => tr("farm.already_growing"),
+        Refused::Ground(g) => tr(match g {
+            Ground::Sand => "farm.needs_sand",
+            Ground::Earth => "farm.needs_earth",
+            Ground::EarthOrSand => "farm.needs_earth_or_sand",
+            Ground::EarthOrSnow => "farm.needs_earth_or_snow",
+            Ground::Bare => "farm.needs_bare",
+        }),
+        Refused::Climate(None) => tr("farm.nothing_grows"),
+        Refused::Climate(Some(Climate::Cold)) => tr("farm.too_cold"),
+        Refused::Climate(Some(Climate::Hot)) if mild => tr("farm.too_hot"),
+        Refused::Climate(Some(_)) => tr_with(
+            "farm.wrong_climate",
+            &[(
+                "climates",
+                &super::farm::climates_list(plant.row().climates),
+            )],
+        ),
+    }
+}
+
+/// Plant the held propagule on `block` through the server's rule
+/// (`regrow-everything` design 7), with a note either way.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn plant_propagule(
+    fine: &PlanetFine,
+    save: &mut WorldSave,
+    slots: &mut super::slots::Hotbar,
+    (cell, layer): Block,
+    axe_logs: u16,
+    now_s: f64,
+    note: &mut super::farm::FarmNote,
+    wall_s: f32,
+) -> bool {
+    let Some(Item::Good(good)) = slots.0.held().map(|s| s.item) else {
+        return false;
+    };
+    let Some(plant) = pbd_core::regrow::Plant::of_good(good) else {
+        return false;
+    };
+    if save.joined() {
+        note.say(wall_s, tr("farm.already_growing"));
+        return false;
+    }
+    let tree = generated_tree_stands(fine, save, axe_logs, cell);
+    // The rule asked first, for the plain note; the server decides.
+    if let Err(why) = super::farm::propagule_takes(fine, save, plant, (cell, layer), tree, axe_logs)
+    {
+        note.say(wall_s, plant_refusal(plant, why));
+        return false;
+    }
+    let slot = slots.0.selected();
+    match save.decide_plant_propagule((cell, layer as u16, slot), tree, axe_logs, now_s, &slots.0) {
+        Ok(moved) => {
+            slots.0 = moved;
+            note.say(
+                wall_s,
+                tr_with("farm.plant_planted", &[("plant", &plant.row().name())]),
+            );
+            info!(
+                "PLANT {} planted at cell {cell} layer {layer}",
+                plant.row().code
+            );
+            true
+        }
+        Err(refusal) => {
+            error!("plant BLOCKED: {refusal:?}");
+            note.say(wall_s, tr("farm.already_growing"));
+            false
+        }
+    }
+}
+
+/// A log from a grown planted tree into the slots, counted on its `plant`
+/// record, in one saved line; the last brings its sapling
+/// (`regrow-everything` design 8).
+#[allow(clippy::too_many_arguments)]
+fn take_planted_log(
+    save: &mut WorldSave,
+    slots: &mut super::slots::Hotbar,
+    gather: &pbd_app::config::GatherConfig,
+    tree: u32,
+    by_axe: bool,
+    note: &mut super::farm::FarmNote,
+    wall_s: f32,
+    (gained, did): (
+        &mut MessageWriter<pbd_app::hotbar::Gained>,
+        &mut MessageWriter<pbd_app::missions::Did>,
+    ),
+    fx: Option<&mut pbd_app::tree_fx::TreeFxQueue>,
+    saplings: Option<&pbd_app::config::SaplingConfig>,
+) {
+    use pbd_core::regrow::{PLANT_KIND, PLANT_SCHEMA, Planted};
+    let Some(planted) = save.planted(tree) else {
+        return;
+    };
+    let Some(plant) = planted.kind() else { return };
+    if gather.0.tree_gives(planted.logs, by_axe).is_err() {
+        note.say(wall_s, tr("digging.no_wood"));
+        return;
+    }
+    let log = Item::Good(pbd_core::goods::Good::LOG);
+    let mut moved = slots.0.clone();
+    if moved.give(log, 1) > 0 {
+        note.say(wall_s, tr("farm.no_room"));
+        return;
+    }
+    let fibre = Item::Good(pbd_core::goods::Good::FIBRE);
+    let got_fibre = moved.give(fibre, 1) == 0;
+    let felling = gather.0.tree_gives(planted.logs + 1, by_axe).is_err();
+    let n = if felling {
+        saplings.map_or_else(Default::default, |s| s.0).drops(tree)
+    } else {
+        0
+    };
+    let sapling = Item::Good(plant.row().good);
+    let got = if n > 0 {
+        let mut with = moved.clone();
+        if with.give(sapling, n) == 0 {
+            moved = with;
+            n
+        } else {
+            0
+        }
+    } else {
+        0
+    };
+    // Felled by hand or axe: the record says every log is taken.
+    let logs = if felling {
+        (planted.logs + 1).max(gather.0.axe_logs)
+    } else {
+        planted.logs + 1
+    };
+    let record = pbd_core::records::Record::of(
+        PLANT_KIND,
+        u64::from(tree),
+        PLANT_SCHEMA,
+        &Planted { logs, ..planted },
+    );
+    if !save.store_with_hands(record, PLANT_SCHEMA, &moved) {
+        error!("log BLOCKED: the save did not accept it");
+        return;
+    }
+    slots.0 = moved;
+    gained.write(pbd_app::hotbar::Gained {
+        item: log,
+        count: 1,
+        how: pbd_app::hotbar::How::Found,
+    });
+    if got_fibre {
+        gained.write(pbd_app::hotbar::Gained {
+            item: fibre,
+            count: 1,
+            how: pbd_app::hotbar::How::Found,
+        });
+    }
+    if got > 0 {
+        gained.write(pbd_app::hotbar::Gained {
+            item: sapling,
+            count: got,
+            how: pbd_app::hotbar::How::Found,
+        });
+    }
+    if felling {
+        did.write(pbd_app::missions::Did::new(
+            pbd_core::missions::Kind::Fell,
+            "tree",
+            1,
+        ));
+        info!("felled the planted tree at cell {tree}");
+        if let Some(fx) = fx {
+            fx.0.push(pbd_app::tree_fx::TreeFxEvent::Felled { cell: tree });
+        }
+    }
+}
+
+/// How many saplings the log the tree gives next brings: none unless it is
+/// the last (`after` is the tree's answer once it has given it), then the
+/// cell's roll (`tree-saplings` design 2).
+pub(super) fn sapling_drop(
+    saplings: Option<&pbd_app::config::SaplingConfig>,
+    tree: u32,
+    after: Result<(), pbd_core::gather::TreeSpent>,
+) -> u16 {
+    if after.is_ok() {
+        return 0;
+    }
+    saplings.map_or_else(Default::default, |s| s.0).drops(tree)
+}
+
 /// A log from a worked tree into the slots, and what the tree has given, in
 /// one saved line (`tool-crafting` decision 3).
 #[allow(clippy::too_many_arguments)]
@@ -1374,8 +1791,14 @@ fn take_log(
     gained: &mut MessageWriter<pbd_app::hotbar::Gained>,
     did: &mut MessageWriter<pbd_app::missions::Did>,
     fx: Option<&mut pbd_app::tree_fx::TreeFxQueue>,
+    saplings: Option<&pbd_app::config::SaplingConfig>,
+    species: Option<(
+        pbd_core::tree_kit::Species,
+        pbd_core::regrow::RegrowSettings,
+    )>,
 ) {
     use pbd_core::gather::{TREE_KIND, TREE_SCHEMA, TreeSpent, TreeTaken};
+    let (species, regrow) = (species.map(|s| s.0), species.map(|s| s.1));
     let taken: TreeTaken = save
         .records
         .get(TREE_KIND, u64::from(tree))
@@ -1399,6 +1822,38 @@ fn take_log(
     // for it; the log is not held back for want of room for the fibre.
     let fibre = Item::Good(pbd_core::goods::Good::FIBRE);
     let got_fibre = moved.give(fibre, 1) == 0;
+    // The last log may bring saplings with it (`tree-saplings` design 2):
+    // as many as the cell's roll gives, in the same line, when all fit.
+    let saplings = sapling_drop(saplings, tree, gather.0.tree_gives(taken.logs + 1, by_axe));
+    // The tree's own species' sapling (`regrow-everything` design 5).
+    let sapling = Item::Good(species.map_or(pbd_core::goods::Good::SAPLING, |s| {
+        pbd_core::regrow::Plant::of_species(s).row().good
+    }));
+    let got_saplings = if saplings > 0 {
+        let mut with = moved.clone();
+        if with.give(sapling, saplings) == 0 {
+            moved = with;
+            saplings
+        } else {
+            0
+        }
+    } else {
+        0
+    };
+    // A fruit-tree sapling too, now and then (`more-crops` design 4).
+    let fruit_sapling = match (species, regrow) {
+        (Some(s), Some(r)) if gather.0.tree_gives(taken.logs + 1, by_axe).is_err() => {
+            pbd_core::regrow::fruit_sapling(&r, s, tree).filter(|g| {
+                let mut with = moved.clone();
+                let fits = with.give(Item::Good(*g), 1) == 0;
+                if fits {
+                    moved = with;
+                }
+                fits
+            })
+        }
+        _ => None,
+    };
     let record = pbd_core::records::Record::of(
         TREE_KIND,
         u64::from(tree),
@@ -1421,6 +1876,20 @@ fn take_log(
         gained.write(pbd_app::hotbar::Gained {
             item: fibre,
             count: 1,
+            how: pbd_app::hotbar::How::Found,
+        });
+    }
+    if let Some(good) = fruit_sapling {
+        gained.write(pbd_app::hotbar::Gained {
+            item: Item::Good(good),
+            count: 1,
+            how: pbd_app::hotbar::How::Found,
+        });
+    }
+    if got_saplings > 0 {
+        gained.write(pbd_app::hotbar::Gained {
+            item: sapling,
+            count: got_saplings,
             how: pbd_app::hotbar::How::Found,
         });
     }

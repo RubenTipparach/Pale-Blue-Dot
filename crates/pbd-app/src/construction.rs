@@ -85,6 +85,9 @@ pub struct Sites {
 /// pieces. `None` where the cells there no longer chart it (a world whose
 /// cells cannot change, so a corrupt record).
 pub fn chart_site(body: &SiteBody) -> Option<(Arc<Patch>, Charted)> {
+    if body.wall.is_some() || body.well.is_some() {
+        return chart_traced(body);
+    }
     let direction = pbd_core::cell_key::key_direction(body.chart.origin)?;
     let patch = Arc::new(patch_round(direction, PATCH_REACH_M));
     let at = patch.keys.iter().position(|&k| k == body.chart.origin)?;
@@ -96,6 +99,63 @@ pub fn chart_site(body: &SiteBody) -> Option<(Arc<Patch>, Charted)> {
         body.chart.base,
     )
     .ok()?;
+    Some((patch, charted))
+}
+
+/// The presets and tunables a traced site's pieces are read with: the
+/// shipped files, which the planner's data reads too.
+fn traced_data() -> &'static (Presets, Tunables) {
+    static DATA: std::sync::OnceLock<(Presets, Tunables)> = std::sync::OnceLock::new();
+    DATA.get_or_init(|| {
+        let d = load();
+        (d.presets, d.tun)
+    })
+}
+
+/// The cells a traced site's pieces stand on, and how far round them a
+/// patch reaches: the middle of its line and the farthest cell from it.
+pub fn traced_reach(body: &SiteBody) -> Option<(Vec3, f32)> {
+    let cells: Vec<u32> = match (&body.wall, &body.well) {
+        (Some(w), _) => pbd_core::building::wall::trace(w),
+        (None, Some(w)) => vec![w.cell],
+        _ => return None,
+    };
+    reach_over(&cells)
+}
+
+/// The middle of `cells` and how far round it a patch must reach to hold
+/// them all.
+pub fn reach_over(cells: &[u32]) -> Option<(Vec3, f32)> {
+    let dirs: Vec<Vec3> = cells
+        .iter()
+        .filter_map(|&c| pbd_core::cell_key::key_direction(c))
+        .collect();
+    let mid = dirs
+        .iter()
+        .fold(Vec3::ZERO, |s, d| s + *d)
+        .try_normalize()?;
+    let far = dirs
+        .iter()
+        .map(|d| d.angle_between(mid))
+        .fold(0.0f32, f32::max);
+    Some((mid, far * crate::planet::PLANET_RADIUS + 12.0))
+}
+
+/// A town wall's or a well's site charted where it stands (design 16,
+/// 18): a patch round its line and the core's pieces of it.
+/// The patch over `cells`, for a wall changed mid-build: its old line and
+/// its new one.
+pub fn patch_over(cells: &[u32]) -> Option<Arc<Patch>> {
+    let (mid, reach) = reach_over(cells)?;
+    Some(Arc::new(patch_round(mid, reach)))
+}
+
+fn chart_traced(body: &SiteBody) -> Option<(Arc<Patch>, Charted)> {
+    let (mid, reach) = traced_reach(body)?;
+    let patch = Arc::new(patch_round(mid, reach));
+    let (presets, tun) = traced_data();
+    let cells = pbd_core::building::Cells::new(&patch);
+    let charted = pbd_core::building::wall::site_pieces(body, presets, tun, &cells)?;
     Some((patch, charted))
 }
 
@@ -119,6 +179,8 @@ impl Sites {
             if let Some(old) = self.by_id.remove(&id)
                 && old.body.plan == body.plan
                 && old.body.chart == body.chart
+                && old.body.wall == body.wall
+                && old.body.well == body.well
             {
                 by_id.insert(id, SiteShown { body, ..old });
                 continue;
@@ -252,6 +314,23 @@ pub fn site_marks(records: &pbd_core::records::Records) -> SiteMarks {
         if progress(&charted, body.marked.len(), &pieces).finished {
             continue;
         }
+        // A wall's lime runs along its line, cell to cell, its stakes at its
+        // turns; a well's is its one cell.
+        if let Some(w) = &body.wall {
+            let line = pbd_core::building::wall::trace(w);
+            let n = line.len();
+            for (i, &key) in line.iter().enumerate() {
+                let before = (i > 0 || w.closed).then(|| line[(i + n - 1) % n]);
+                let after = (i + 1 < n || w.closed).then(|| line[(i + 1) % n]);
+                marks.push((key, (before, after)));
+            }
+            stakes.extend(w.stakes.iter().copied());
+            continue;
+        }
+        if let Some(w) = &body.well {
+            marks.push((w.cell, (None, None)));
+            continue;
+        }
         let Some(at) = patch.keys.iter().position(|&k| k == body.chart.origin) else {
             continue;
         };
@@ -322,6 +401,8 @@ mod tests {
             marked: BTreeMap::new(),
             scaffold: BTreeSet::from([1]),
             cleared: false,
+            wall: None,
+            well: None,
         };
         let records_before;
         {
@@ -354,6 +435,95 @@ mod tests {
             BuildingSetting::Free,
             "an old world stays Free"
         );
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// `building-planner` design 19 (task 5.4): a save written before town
+    /// walls, its house site on disk as that build wrote it, opens with the
+    /// site as it was and no wall plan; a wall and a well set out in it come
+    /// back after a restart, charted where they stand, the wall's lime along
+    /// its line, and the old site unchanged beside them.
+    #[test]
+    fn an_old_save_opens_unchanged_and_keeps_a_wall_and_a_well() {
+        use pbd_core::building::wall::{self, WallPlan};
+        let root = std::env::temp_dir().join(format!("pbd-walls-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let slot = crate::saves::create(&root, "Walled", 32).unwrap();
+        let identity_path = root.join(&slot.id).join(crate::saves::IDENTITY);
+        let mut identity = crate::saves::format::Identity::legacy(32, 1);
+        identity.tools = 1;
+        std::fs::write(&identity_path, identity.to_ron()).unwrap();
+        // The old build's site record, byte for byte: no `wall`, no `well`.
+        let old_body = r#"(name:"blueprint.preset.hut",preset:Some(("hut",Standard)),plan:(kit:"straw",roof:Cone,storeys:[[(0,0)]],edges:{},stairs:[],lanterns:[],slots:[]),chart:(origin:5,turn:0,base:150),marked:{},scaffold:[],cleared:false)"#;
+        let line = pbd_core::records::Record {
+            kind: SITE_RECORD.into(),
+            id: 1,
+            schema: SITE_SCHEMA,
+            body: old_body.into(),
+        }
+        .line(&Author::Player(0));
+        std::fs::write(
+            root.join(&slot.id).join("edits.v1.log"),
+            format!("77 200 0\n{line}"),
+        )
+        .unwrap();
+        let d = Vec3::new(0.31, 0.62, 0.72).normalize();
+        let east = d.any_orthonormal_vector();
+        let north = d.cross(east);
+        let key = |e: f32, n: f32| {
+            pbd_core::roads::nearest_key(
+                (d + (east * e + north * n) / crate::planet::PLANET_RADIUS).normalize(),
+            )
+            .unwrap()
+        };
+        let mut plan = WallPlan::new("palisade");
+        for (e, n) in [(14.0, 0.0), (0.0, 14.0), (-14.0, 0.0), (0.0, -14.0)] {
+            plan.drive(key(e, n));
+        }
+        plan.drive(plan.stakes[0]);
+        let line_cells = wall::trace(&plan);
+        plan.gate = Some(line_cells[2]);
+        let plan = wall::with_ground(&plan, &line_cells, &|_| Some(150));
+        let wall_body = wall::site_body(plan.clone(), "blueprint.preset.palisade");
+        let mut well_body = wall::site_body(WallPlan::default(), "blueprint.preset.well");
+        well_body.wall = None;
+        well_body.well = Some(pbd_core::building::well::WellPlan {
+            preset: "well".into(),
+            cell: key(0.0, 0.0),
+            ground: 150,
+        });
+        let old;
+        {
+            let mut save = WorldSave::open(root.clone(), slot.clone());
+            old = sites(&save.records)[&1].clone();
+            assert_eq!((old.wall.as_ref(), old.well.as_ref()), (None, None));
+            assert_eq!(old.preset, Some(("hut".into(), Size::Standard)));
+            assert_eq!(set_out(&mut save, &wall_body), Some(2));
+            assert_eq!(set_out(&mut save, &well_body), Some(3));
+            save.drain();
+        }
+        let reopened = WorldSave::open(root.clone(), crate::saves::list(&root)[0].clone());
+        let back = sites(&reopened.records);
+        assert_eq!(back[&1], old, "the old site unchanged");
+        assert_eq!(
+            reopened.records.get(SITE_RECORD, 1).unwrap().body,
+            old_body,
+            "its record as the old build wrote it"
+        );
+        assert_eq!(back[&2], wall_body);
+        assert_eq!(back[&3], well_body);
+        let (_, charted) = chart_site(&back[&2]).expect("the wall charts");
+        let walled: BTreeSet<u32> = charted.iter().flat_map(|(_, p)| p.shape.cells()).collect();
+        assert_eq!(walled, line_cells.iter().copied().collect());
+        let (_, well) = chart_site(&back[&3]).expect("the well charts");
+        assert_eq!(well.len(), 7);
+        let (marks, stakes) = site_marks(&reopened.records);
+        for c in &line_cells {
+            assert!(marks.iter().any(|(k, _)| k == c), "lime on {c}");
+        }
+        for s in &plan.stakes {
+            assert!(stakes.contains(s));
+        }
         let _ = std::fs::remove_dir_all(&root);
     }
 

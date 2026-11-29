@@ -782,8 +782,9 @@ fn the_rain_volume_is_not_drawn_under_the_sea() {
         "the small rain gathers under the sea"
     );
     assert!(
-        wgsl_fn_body(&src, "rain")
-            .contains("if (range <= 0.0 || rain_under_water()) { return vec4<f32>(scene,1.0); }"),
+        wgsl_fn_body(&src, "rain").contains(
+            "if (range <= 0.0 || rain_under_water()) { return vec4<f32>(scene + glow,1.0); }"
+        ),
         "the full-size rain draws under the sea"
     );
     let cpu = include_str!("planet_water.rs");
@@ -1186,8 +1187,31 @@ fn the_body_wave_module_compiles_and_the_school_vertex_stage_imports_it() {
         .join("\n");
     validated_entry_points("swim.wgsl", &module);
     let vertex = include_str!("../../../assets/shaders/swim_vertex.wgsl");
-    assert!(vertex.contains("#import pbd::swim::{SwimRow, swim_body}"));
+    assert!(vertex.contains("#import pbd::swim::{SwimRow, swim_body, swim_params, swim_tint}"));
     assert!(module.contains("fn swim_body(") && module.contains("struct SwimRow"));
+    assert!(module.contains("fn swim_params(") && module.contains("fn swim_tint("));
+    // `baked-models` design 7: the creature's wave and tint are its field
+    // row's tenth and eleventh vec4s, as `FieldRow` packs them and
+    // `field_lit.wgsl`'s `Field` declares them.
+    assert!(vertex.contains("@binding(104)") && vertex.contains("array<vec4<f32>, 11>"));
+    assert!(vertex.contains("field_row.v[9]") && vertex.contains("field_row.v[10]"));
+    let lit = include_str!("../../../assets/shaders/field_lit.wgsl");
+    let field = &lit[lit.find("struct Field {").unwrap()..];
+    let field = &field[..field
+        .find(
+            "
+}",
+        )
+        .unwrap()];
+    let members: Vec<&str> = field
+        .lines()
+        .map(str::trim)
+        .filter(|l| l.ends_with(',') && !l.starts_with("//"))
+        .collect();
+    assert_eq!(members.len(), 9, "{members:?}");
+    assert!(members[7].starts_with("swim:") && members[8].starts_with("tint:"));
+    assert!(members[2].starts_with("fade:"));
+    assert_eq!(crate::field_light::FIELD_ROW_VEC4S, 11);
     // The attributes it reads are the ones `FieldLit::specialize` lays out.
     for location in [
         "@location(10) swim_axes",

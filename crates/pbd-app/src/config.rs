@@ -1695,7 +1695,7 @@ impl Validated for pbd_core::farming::FarmSettings {
 }
 
 /// The crops' days and yields (`farming.ron`), loaded once.
-#[derive(Resource, Clone, Copy, Debug, PartialEq, Default)]
+#[derive(Resource, Clone, Debug, PartialEq, Default)]
 pub struct FarmConfig(pub pbd_core::farming::FarmSettings);
 
 /// `farming.ron` read again, for what needs the wild plants outside the ECS
@@ -1719,6 +1719,26 @@ impl Validated for pbd_core::gather::GatherSettings {
 /// Tier 0 off the ground (`gather.ron`, `tool-crafting`), loaded once.
 #[derive(Resource, Clone, Copy, Debug, PartialEq, Default)]
 pub struct GatherConfig(pub pbd_core::gather::GatherSettings);
+
+impl Validated for pbd_core::saplings::SaplingSettings {
+    fn validate(&self) -> Result<(), String> {
+        pbd_core::saplings::SaplingSettings::validate(self)
+    }
+}
+
+/// Saplings (`saplings.ron`, `tree-saplings`), loaded once.
+#[derive(Resource, Clone, Copy, Debug, PartialEq, Default)]
+pub struct SaplingConfig(pub pbd_core::saplings::SaplingSettings);
+
+impl Validated for pbd_core::regrow::RegrowSettings {
+    fn validate(&self) -> Result<(), String> {
+        pbd_core::regrow::RegrowSettings::validate(self)
+    }
+}
+
+/// Regrowing wild plants (`regrow.ron`, `regrow-everything`), loaded once.
+#[derive(Resource, Clone, Copy, Debug, PartialEq, Default)]
+pub struct RegrowConfig(pub pbd_core::regrow::RegrowSettings);
 
 /// Every station's recipes (`recipes.ron`, then the kitchen's from
 /// `cooking.ron`), resolved once: one book, so every station follows one
@@ -2269,6 +2289,8 @@ impl Plugin for ConfigPlugin {
             .insert_resource(DigConfig(load("dig")))
             .insert_resource(FarmConfig(load("farming")))
             .insert_resource(GatherConfig(load("gather")))
+            .insert_resource(SaplingConfig(load("saplings")))
+            .insert_resource(RegrowConfig(load("regrow")))
             .insert_resource(recipes)
             .insert_resource(kitchen);
         #[cfg(feature = "desktop")]

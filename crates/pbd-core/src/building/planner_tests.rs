@@ -558,6 +558,8 @@ fn an_old_save_has_no_sites_and_a_site_reads_back() {
         marked: BTreeMap::new(),
         scaffold: BTreeSet::new(),
         cleared: false,
+        wall: None,
+        well: None,
     };
     let record = site_record(1, &body);
     // Through the journal's line and back, as a reopened world reads it.

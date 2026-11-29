@@ -39,6 +39,19 @@ use std::sync::Mutex;
 pub struct ToolSlot(pub Equipment);
 
 impl ToolSlot {
+    /// Both hands (`dual-wield` design 1): this tool slot in the left, the
+    /// selected hotbar slot in the right. Without a hotbar, the right hand
+    /// is empty.
+    pub fn hands(&self, hotbar: Option<&Hotbar>) -> pbd_core::inventory::Hands {
+        match hotbar {
+            Some(h) => pbd_core::inventory::Hands::of(&self.0, &h.0),
+            None => pbd_core::inventory::Hands {
+                left: self.0.held(),
+                right: None,
+            },
+        }
+    }
+
     /// The tool slot a world opens with: the save's; or, in a world that
     /// never recorded one, nothing for a world made with tool crafting and
     /// all four at the stone tier for one made before (`tool-crafting`
@@ -482,7 +495,7 @@ fn fish(
     // away, or board or step off, and the line comes in.
     let walking =
         (world.walking.as_ref().is_some_and(|w| w.active) && aboard.is_none()) || afloat.is_some();
-    let rod = tools.held() == Some(Tool::Rod);
+    let rod = tools.hands(hotbar.as_deref()).shown() == Some(Tool::Rod);
     let moved = *was_aboard != aboard;
     *was_aboard = aboard;
     if (!rod || !walking || moved) && fishery.line.phase != Phase::Ready {
@@ -1295,9 +1308,7 @@ fn try_spawn(
         .iter()
         .enumerate()
         .filter(|(i, sp)| {
-            sp.lives_in(class, temperature, &settings.water)
-                && sp.fits(depth)
-                && sp.env_allows(here)
+            sp.can_spawn(class, temperature, depth, here, &settings.water)
                 && colony_allows(sp, direction, colonies)
                 && if sp.can_bite() { fish_room } else { life_room }
                 && (at_float.is_some()
@@ -1681,7 +1692,9 @@ pub mod places;
 
 /// A mesh's attribute buffers taken back to be laid into again
 /// (`memory-leak`): emptied, their capacity kept, so a mesh rebuilt every
-/// frame stops allocating once it has reached its size.
+/// frame stops allocating once it has reached its size. The tests' reference
+/// school mesh only, since `baked-models` design 7.
+#[cfg(test)]
 pub(crate) mod kept {
     use bevy::mesh::{Mesh, MeshVertexAttribute, VertexAttributeValues, triangle_normal};
 
@@ -1735,12 +1748,102 @@ pub(crate) mod draw {
     //! The fish, the rod, the float and the line, drawn.
     use super::*;
 
-    /// A school's drawn root: which school, and its mesh (on a child, so the
-    /// root's [`crate::field_light::Faded`] reaches it).
+    /// A school's drawn root: which school. Its creatures are its children
+    /// (so the root's [`crate::field_light::Faded`] reaches them).
     #[derive(Component)]
     pub struct SchoolMesh {
         pub index: usize,
-        pub mesh: Handle<Mesh>,
+    }
+
+    /// One creature of a school, drawn from its baked body (`baked-models`
+    /// design 7): its body's row of the wave table, which names its meshes.
+    #[derive(Component, Clone, Copy, Debug, PartialEq)]
+    pub struct Creature {
+        pub row: u32,
+    }
+
+    /// A creature's moving part (a wing, a flipper, an arm, a lid).
+    #[derive(Component, Clone, Copy, Debug)]
+    pub struct CreaturePart;
+
+    /// Every baked body's meshes, added once at startup, by wave row: the
+    /// base and each moving part (`bodies::baked_meshes`).
+    #[derive(Resource, Clone, Default)]
+    pub struct LifeBodies(pub Vec<(Handle<Mesh>, Vec<Handle<Mesh>>)>);
+
+    impl LifeBodies {
+        pub fn add(meshes: &mut Assets<Mesh>) -> Self {
+            Self(
+                bodies::all_bodies()
+                    .into_iter()
+                    .map(|b| {
+                        let (base, parts) = bodies::baked_meshes(b);
+                        (
+                            meshes.add(base),
+                            parts.into_iter().map(|m| meshes.add(m)).collect(),
+                        )
+                    })
+                    .collect(),
+            )
+        }
+    }
+
+    /// A creature's field-row wave and tint (`swim_vertex.wgsl`).
+    pub fn swimmer_of(d: &CreatureDraw) -> crate::field_light::Swimmer {
+        crate::field_light::Swimmer {
+            wave: d.wave.map_or(Vec4::new(0.0, 0.0, 0.0, 1.0), |w| {
+                Vec4::new(w.phase, w.amp, w.bend, 1.0)
+            }),
+            tint: Vec3::from(d.tint).extend(1.0),
+        }
+    }
+
+    /// A part's row: no wave of its own, its creature's tint.
+    pub fn part_swimmer(d: &CreatureDraw) -> crate::field_light::Swimmer {
+        crate::field_light::Swimmer {
+            wave: Vec4::new(0.0, 0.0, 0.0, 1.0),
+            tint: Vec3::from(d.tint).extend(1.0),
+        }
+    }
+
+    /// Spawn a school's creatures under `root` from their baked bodies.
+    pub fn spawn_creatures(
+        commands: &mut Commands,
+        root: Entity,
+        draws: &[CreatureDraw],
+        life: &LifeBodies,
+        material: &Handle<StandardMaterial>,
+    ) {
+        for d in draws {
+            let Some((base, parts)) = life.0.get(d.body.wave_row as usize) else {
+                continue;
+            };
+            let creature = commands
+                .spawn((
+                    Creature {
+                        row: d.body.wave_row,
+                    },
+                    Mesh3d(base.clone()),
+                    MeshMaterial3d(material.clone()),
+                    bodies::placed(d.body, &d.look, &d.place),
+                    swimmer_of(d),
+                    Visibility::default(),
+                    ChildOf(root),
+                ))
+                .id();
+            for (mesh, t) in parts.iter().zip(bodies::parts_placed(d.body, &d.look)) {
+                commands.spawn((
+                    CreaturePart,
+                    Mesh3d(mesh.clone()),
+                    MeshMaterial3d(material.clone()),
+                    t,
+                    part_swimmer(d),
+                    crate::field_light::FieldFrom(creature),
+                    Visibility::default(),
+                    ChildOf(creature),
+                ));
+            }
+        }
     }
 
     #[derive(Component)]
@@ -2098,6 +2201,8 @@ pub(crate) mod draw {
             )],
         ));
         commands.insert_resource(LifeMaterial(life));
+        // Every baked body's meshes, once (`baked-models` design 7).
+        commands.insert_resource(LifeBodies::add(&mut meshes));
         let red = materials.add(StandardMaterial {
             base_color: Color::srgb(0.85, 0.2, 0.15),
             perceptual_roughness: 0.5,
@@ -2266,7 +2371,7 @@ pub(crate) mod draw {
     /// that carries its fade (`ocean-environments` B18): made and dropped as
     /// schools come and go, and drawn through the terrain's screen-door mask
     /// as a school fades in on spawning and out before it is dropped.
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments, clippy::type_complexity)]
     pub fn schools(
         mut commands: Commands,
         mut fishery: ResMut<Fishery>,
@@ -2276,13 +2381,32 @@ pub(crate) mod draw {
         float: Res<DrawnFloat>,
         (mut headings, mut swim): (ResMut<DrawnHeadings>, ResMut<DrawnSwim>),
         time: Res<Time>,
-        mut meshes: ResMut<Assets<Mesh>>,
-        mut drawn: Query<(
-            Entity,
-            &SchoolMesh,
-            &mut Transform,
-            &mut crate::field_light::Faded,
-        )>,
+        bodies_drawn: Option<Res<LifeBodies>>,
+        (mut drawn, mut creatures, mut parts): (
+            Query<
+                (
+                    Entity,
+                    &SchoolMesh,
+                    &mut Transform,
+                    &mut crate::field_light::Faded,
+                    Option<&Children>,
+                ),
+                (Without<Creature>, Without<CreaturePart>),
+            >,
+            Query<
+                (
+                    &Creature,
+                    &mut Transform,
+                    &mut crate::field_light::Swimmer,
+                    Option<&Children>,
+                ),
+                (Without<SchoolMesh>, Without<CreaturePart>),
+            >,
+            Query<
+                (&mut Transform, &mut crate::field_light::Swimmer),
+                (With<CreaturePart>, Without<SchoolMesh>, Without<Creature>),
+            >,
+        ),
         life: Res<LifeMaterial>,
         water: Option<Res<crate::config::WaterSettings>>,
         sea: Option<Res<Sea>>,
@@ -2394,9 +2518,12 @@ pub(crate) mod draw {
                 (surface, under)
             })
         };
+        let Some(life_bodies) = bodies_drawn else {
+            return;
+        };
         headings.begin();
         let mut seen = vec![false; fishery.schools.len()];
-        for (entity, school_mesh, mut transform, mut faded) in &mut drawn {
+        for (entity, school_mesh, mut transform, mut faded, children) in &mut drawn {
             let Some(school) = fishery.schools.get(school_mesh.index) else {
                 commands.entity(entity).despawn();
                 continue;
@@ -2411,18 +2538,57 @@ pub(crate) mod draw {
             if faded.0 != fade {
                 faded.0 = fade;
             }
-            if let Some(mesh) = meshes.get_mut(&school_mesh.mesh) {
-                build(
-                    &o,
-                    mesh,
-                    school,
-                    species,
-                    now,
-                    dim(school),
-                    alpha,
-                    held,
-                    (&mut headings, &swim, dt),
-                );
+            let draws = pose(
+                &o,
+                school,
+                species,
+                now,
+                dim(school),
+                alpha,
+                held,
+                (&mut headings, &swim, dt),
+            );
+            // Each creature moved by its transform and its field row; a
+            // school whose creatures changed (one caught) has its creatures
+            // spawned again from the same baked meshes.
+            let kids: &[Entity] = children.map_or(&[], |c| c);
+            let same = kids.len() == draws.len()
+                && kids.iter().zip(&draws).all(|(e, d)| {
+                    creatures
+                        .get(*e)
+                        .is_ok_and(|(c, ..)| c.row == d.body.wave_row)
+                });
+            if !same {
+                for e in kids {
+                    commands.entity(*e).despawn();
+                }
+                spawn_creatures(&mut commands, entity, &draws, &life_bodies, &life.0);
+                continue;
+            }
+            for (e, d) in kids.iter().zip(&draws) {
+                let Ok((_, mut t, mut swimmer, part_kids)) = creatures.get_mut(*e) else {
+                    continue;
+                };
+                let placed = bodies::placed(d.body, &d.look, &d.place);
+                if *t != placed {
+                    *t = placed;
+                }
+                let row = swimmer_of(d);
+                if *swimmer != row {
+                    *swimmer = row;
+                }
+                let part_kids: &[Entity] = part_kids.map_or(&[], |c| c);
+                let part_row = part_swimmer(d);
+                for (pe, pt) in part_kids.iter().zip(bodies::parts_placed(d.body, &d.look)) {
+                    if let Ok((mut t, mut swimmer)) = parts.get_mut(*pe) {
+                        if *t != pt {
+                            *t = pt;
+                        }
+                        if *swimmer != part_row {
+                            *swimmer = part_row;
+                        }
+                    }
+                }
             }
         }
         for (index, school) in fishery.schools.iter().enumerate() {
@@ -2432,14 +2598,8 @@ pub(crate) mod draw {
             let Some(species) = roster.get(school.species as usize) else {
                 continue;
             };
-            let material = life.0.clone();
-            let mut mesh = Mesh::new(
-                PrimitiveTopology::TriangleList,
-                RenderAssetUsages::default(),
-            );
-            build(
+            let draws = pose(
                 &o,
-                &mut mesh,
                 school,
                 species,
                 now,
@@ -2448,14 +2608,10 @@ pub(crate) mod draw {
                 held,
                 (&mut headings, &swim, dt),
             );
-            let handle = meshes.add(mesh);
-            commands
+            let root = commands
                 .spawn((
                     Name::new(format!("{} school", species.id)),
-                    SchoolMesh {
-                        index,
-                        mesh: handle.clone(),
-                    },
+                    SchoolMesh { index },
                     crate::field_light::LitByField,
                     // Lit as the seabed and the shore are, by the
                     // terrain's fill, sun and lamps (`ocean-environments`
@@ -2468,14 +2624,8 @@ pub(crate) mod draw {
                     )),
                     Visibility::default(),
                 ))
-                .with_children(|root| {
-                    root.spawn((
-                        Mesh3d(handle),
-                        MeshMaterial3d(material),
-                        Transform::default(),
-                        Visibility::default(),
-                    ));
-                });
+                .id();
+            spawn_creatures(&mut commands, root, &draws, &life_bodies, &life.0);
         }
         headings.end();
     }
@@ -2530,7 +2680,19 @@ pub(crate) mod draw {
     /// How far under a diving duck is drawn when wholly dived, m.
     const DUCK_UNDER_M: f32 = 0.8;
 
-    /// A school's creatures as one triangle list: each its own low-poly body
+    /// One creature of a school as drawn this frame: its baked body, its
+    /// look, its place in the school's frame, its tint and its body wave
+    /// (`baked-models` design 7). What the creature entities are set from.
+    #[derive(Clone, Debug)]
+    pub struct CreatureDraw {
+        pub body: &'static bodies::Body,
+        pub look: bodies::Look,
+        pub place: bodies::Place,
+        pub tint: [f32; 3],
+        pub wave: Option<fauna::swim::Wave>,
+    }
+
+    /// Every creature of a school posed for this frame: each its own low-poly body
     /// (`bodies`, `ocean-environments` design B8), posed for what it is doing
     /// (7.2), swayed, scaled to its length and turned along its heading.
     ///
@@ -2541,9 +2703,8 @@ pub(crate) mod draw {
     /// a diver under the water is not drawn and a hidden octopus is small in
     /// its den.
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn build(
+    pub(crate) fn pose(
         o: &SimOrigin,
-        mesh: &mut Mesh,
         school: &School,
         species: &Species,
         now: Option<(f64, Vec3)>,
@@ -2551,19 +2712,8 @@ pub(crate) mod draw {
         alpha: f32,
         held: Vec3,
         (headings, swim, dt): (&mut DrawnHeadings, &DrawnSwim, f32),
-    ) {
-        // Laid into the buffers the mesh already holds (`memory-leak`): a
-        // school is laid every frame, and new buffers grown from empty each
-        // time were most of the game's large allocations.
-        let mut positions = kept::float3(mesh, Mesh::ATTRIBUTE_POSITION);
-        let mut colours = kept::float4(mesh, Mesh::ATTRIBUTE_COLOR);
-        let mut uvs = kept::float2(mesh, Mesh::ATTRIBUTE_UV_0);
-        let mut waves = bodies::SwimAttributes {
-            axes: kept::float4(mesh, bodies::ATTRIBUTE_SWIM_AXES),
-            wave: kept::float4(mesh, bodies::ATTRIBUTE_SWIM_WAVE),
-            up: kept::float4(mesh, bodies::ATTRIBUTE_SWIM_UP),
-        };
-        let mut normals = kept::float3(mesh, Mesh::ATTRIBUTE_NORMAL);
+    ) -> Vec<CreatureDraw> {
+        let mut out = Vec::new();
         let t = now.map_or(0.0, |(seconds, _)| seconds.rem_euclid(3600.0) as f32);
         // The beavers and otters are drawn with their own skinned bodies
         // (`crate::critters`, `ocean-environments` B29), not in the school's
@@ -2680,12 +2830,62 @@ pub(crate) mod draw {
                 up: top,
                 scale,
             };
-            bodies::emit_swimmer(
+            out.push(CreatureDraw {
                 body,
-                &look,
-                &place,
+                look,
+                place,
                 tint,
                 wave,
+            });
+        }
+        out
+    }
+
+    /// The school's creatures laid into one mesh, as before `baked-models`
+    /// design 7: kept only as the tests' reference for what the creatures
+    /// drawn from their baked bodies must match.
+    #[cfg(test)]
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn build(
+        o: &SimOrigin,
+        mesh: &mut Mesh,
+        school: &School,
+        species: &Species,
+        now: Option<(f64, Vec3)>,
+        dim: Option<(f32, super::places::UnderWater)>,
+        alpha: f32,
+        held: Vec3,
+        (headings, swim, dt): (&mut DrawnHeadings, &DrawnSwim, f32),
+    ) {
+        let draws = pose(
+            o,
+            school,
+            species,
+            now,
+            dim,
+            alpha,
+            held,
+            (headings, swim, dt),
+        );
+        // Laid into the buffers the mesh already holds (`memory-leak`): a
+        // school is laid every frame, and new buffers grown from empty each
+        // time were most of the game's large allocations.
+        let mut positions = kept::float3(mesh, Mesh::ATTRIBUTE_POSITION);
+        let mut colours = kept::float4(mesh, Mesh::ATTRIBUTE_COLOR);
+        let mut uvs = kept::float2(mesh, Mesh::ATTRIBUTE_UV_0);
+        let mut waves = bodies::SwimAttributes {
+            axes: kept::float4(mesh, bodies::ATTRIBUTE_SWIM_AXES),
+            wave: kept::float4(mesh, bodies::ATTRIBUTE_SWIM_WAVE),
+            up: kept::float4(mesh, bodies::ATTRIBUTE_SWIM_UP),
+        };
+        let mut normals = kept::float3(mesh, Mesh::ATTRIBUTE_NORMAL);
+        for d in &draws {
+            bodies::emit_swimmer(
+                d.body,
+                &d.look,
+                &d.place,
+                d.tint,
+                d.wave,
                 &mut positions,
                 &mut colours,
                 &mut uvs,
@@ -2723,7 +2923,7 @@ pub(crate) mod draw {
     #[allow(clippy::too_many_arguments, clippy::type_complexity)]
     pub fn tackle(
         fishery: Res<Fishery>,
-        tools: Res<ToolSlot>,
+        (tools, hotbar): (Res<ToolSlot>, Option<Res<Hotbar>>),
         walking: Option<Res<WalkingReadout>>,
         frame: Res<crate::planet::PlanetRenderFrame>,
         sea: Option<Res<Sea>>,
@@ -2789,7 +2989,7 @@ pub(crate) mod draw {
             .filter(|v| v.craft.kind.paddled())
             .map(|v| &v.craft);
         let walking = (walking.is_some_and(|w| w.active) && aboard.is_none()) || afloat.is_some();
-        let rod_out = walking && tools.held() == Some(Tool::Rod);
+        let rod_out = walking && tools.hands(hotbar.as_deref()).shown() == Some(Tool::Rod);
         let camera = cameras.iter().next();
         // The rod itself is the held tool's model (`held.rs`); this draws
         // what leaves it.

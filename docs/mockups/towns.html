@@ -164,6 +164,42 @@ body.rpmode .opts .stairsonly{display:none}
   .rp{top:auto;bottom:calc(234px + env(safe-area-inset-bottom,0px));width:auto;left:auto;right:16px;max-width:calc(100vw - 32px)}
   .rp[data-open="true"]{left:16px;max-height:52%;overflow:auto}
 }
+.tgp{right:16px;bottom:calc(16px + env(safe-area-inset-bottom,0px));width:300px;padding:10px 12px;display:grid;gap:7px;max-height:calc(100% - 190px);overflow:auto}
+.tgp[hidden]{display:none!important}
+.tgp header{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.tgp[data-open="false"] > :not(header){display:none}
+.tgstages{display:grid;grid-template-columns:repeat(3,1fr)}
+.tgpeople{font-size:13px;color:var(--muted)}.tgpeople b{color:var(--ink);font-size:16px}
+.tgneeds{display:grid;gap:4px}
+.tgneed{display:grid;grid-template-columns:58px 1fr 92px;align-items:center;gap:8px;font-size:12px}
+.tgneed i{display:block;height:7px;border-radius:4px;background:rgba(226,206,160,.12);overflow:hidden}
+.tgneed i b{display:block;height:100%;background:#8fb860;border-radius:4px}
+.tgneed.short i b{background:var(--warn,#e0704a)}.tgneed.short em{color:var(--warn,#e0704a)}
+.tgneed.off{opacity:.5}
+.tgneed em{font-style:normal;font-family:var(--mono);font-size:11px;text-align:right;white-space:nowrap}
+.tgnext{display:flex;flex-wrap:wrap;gap:4px;align-items:center}.tgnext .eyebrow{width:100%}
+.tgacts{display:grid;grid-template-columns:1fr 1fr;gap:5px}
+.tgacts .small{font-size:12px;padding:5px 2px}
+.tgacts .small[aria-pressed="true"]{border-color:var(--amber);color:var(--amber)}
+.tgbuilt summary{cursor:pointer;font-size:12px;color:var(--muted)}
+.tgpow{font-size:12px;color:var(--muted);padding-left:66px}
+.tgboard{display:grid;gap:3px}.tgboard .eyebrow{margin-bottom:1px}
+.tgjob{font-size:12.5px;padding:4px 7px;border:1px solid var(--line);border-radius:4px;background:rgba(216,204,176,.06);display:flex;justify-content:space-between;gap:8px}
+.tgjob.marked{border-color:rgba(226,206,160,.45)}.tgjob em{font-style:normal;font-size:11px;color:var(--amber);white-space:nowrap}
+.tgbuilt table{width:100%;border-collapse:collapse;font-size:12px;margin-top:4px}
+.tgbuilt td{padding:1px 0}.tgbuilt td.town{color:#9fc0e0;text-align:right}.tgbuilt td.you{color:var(--amber);text-align:right}
+.plp{width:320px}
+#plCanvas{width:100%;height:270px;display:block;border-radius:4px;background:#1a1c15;touch-action:none;cursor:crosshair}
+.plbrushes{display:grid;grid-template-columns:repeat(4,1fr);gap:4px}
+.plbrushes button{font:500 12px/1.1 var(--body,Barlow),sans-serif;padding:5px 2px;display:flex;align-items:center;justify-content:center;gap:4px;background:rgba(0,0,0,.25);color:var(--ink);border:1px solid var(--line);border-radius:4px;cursor:pointer}
+.plbrushes button i{width:9px;height:9px;border-radius:2px;display:inline-block;flex:none}
+.plbrushes button[aria-pressed="true"]{border-color:var(--amber);color:var(--amber)}
+body.tgmode .opts .stairsonly{display:none}
+@media (max-width:860px){
+  .tgp{left:16px;right:16px;width:auto;bottom:calc(16px + env(safe-area-inset-bottom,0px));max-height:48%}
+  body.tgmode .inst,body.tgmode .opts{display:none}
+  #plCanvas{height:200px}
+}
 @media (prefers-reduced-motion: reduce){ .toast{transition:none} }
 /* the chest panel: the game's stone rock and wells (desktop/furniture.rs) */
 .chestui{left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);padding:12px 14px;background:#2b2722;border:2px solid #57504a;box-shadow:inset 0 0 0 2px #1a1714,0 6px 18px rgba(0,0,0,.5);border-radius:3px;max-width:calc(100vw - 32px);z-index:20}
@@ -208,6 +244,8 @@ body.rpmode .opts .stairsonly{display:none}
         <option value="paving">Paving: marked cells, a paved run, grinder and mixer</option>
         <option value="roadplanner">Road planner: waypoints walked in first person</option>
         <option value="furniture">Furniture: a furnished house, the carpenter's pieces</option>
+        <option value="grow">Town growth: hamlet, village, town</option>
+        <option value="plan">Town plan: plots on the hex grid</option>
       </select></div>
     <div class="seg" role="group" aria-label="View">
       <button id="vWalk" aria-pressed="true">Walk <span class="src">V</span></button>
@@ -268,6 +306,30 @@ body.rpmode .opts .stairsonly{display:none}
     <div class="status rpnote" id="rpNote"></div>
     <div class="rpacts"><button class="small" id="rpKeep" aria-pressed="false">Keep paving</button><button class="small" id="rpEdit">Edit mid-build</button><button class="small" id="rpReset">Reset</button><button class="small" id="rpFill">Fill pack</button><button class="small" id="rpRec">Record</button></div>
   </section>
+  <section class="panel tgp" id="tg" data-open="true" hidden aria-label="Town growth">
+    <header><span class="eyebrow">Stage</span><button class="small" id="tgHide">Hide</button></header>
+    <div class="seg tgstages" role="group" aria-label="Stage">
+      <button id="tgS0" aria-pressed="false">Hamlet</button><button id="tgS1" aria-pressed="true">Village</button><button id="tgS2" aria-pressed="false">Town</button>
+    </div>
+    <div class="tgpeople" id="tgPeople"></div>
+    <div class="tgneeds" id="tgNeeds"></div>
+    <div class="tgboard" id="tgBoard"></div>
+    <div class="chips tgnext" id="tgNext"></div>
+    <div class="status rpnote" id="tgNote"></div>
+    <div class="tgacts"><button class="small" id="tgFail" aria-pressed="false">Food fails</button><button class="small" id="tgMarks" aria-pressed="true">Plot marks</button></div>
+    <details class="tgbuilt"><summary>Built on your jobs</summary><table id="tgBuilt"></table></details>
+  </section>
+  <section class="panel tgp plp" id="pl" data-open="true" hidden aria-label="Town plan">
+    <header><span class="eyebrow">Town plan</span><button class="small" id="plHide">Hide</button></header>
+    <canvas id="plCanvas" aria-label="The town plan on the hex grid. Click or drag to paint."></canvas>
+    <div class="plbrushes" id="plBrushes" role="group" aria-label="Brush">
+      <button data-b="house" aria-pressed="true"><i style="background:#b05a40"></i>House</button><button data-b="field" aria-pressed="false"><i style="background:#c9a940"></i>Field</button><button data-b="pasture" aria-pressed="false"><i style="background:#6f8f48"></i>Pasture</button><button data-b="market" aria-pressed="false"><i style="background:#5a80a8"></i>Market</button>
+      <button data-b="work" aria-pressed="false"><i style="background:#8a827a"></i>Workshop</button><button data-b="civic" aria-pressed="false"><i style="background:#e0d8c0"></i>Civic</button><button data-b="street" aria-pressed="false"><i style="background:#a89a78"></i>Street</button><button data-b="erase" aria-pressed="false"><i style="background:transparent;border:1px solid var(--muted)"></i>Erase</button>
+    </div>
+    <div class="tgacts"><button class="small" id="plReset">Reset</button></div>
+    <div class="tgneeds" id="plNeeds"></div>
+    <div class="status rpnote" id="plNote"></div>
+  </section>
   <div class="panel rpaim" id="rpAim" hidden></div>
   <div class="radial" id="radial" hidden role="dialog" aria-label="Width and surface">
     <div class="ring">
@@ -291,6 +353,20 @@ body.rpmode .opts .stairsonly{display:none}
 <div class="modal" id="infoModal" hidden role="dialog" aria-modal="true" aria-labelledby="infoTitle">
   <div class="modal-card panel">
     <header><h2 id="infoTitle">About this mockup</h2><button class="small" id="infoClose" aria-label="Close">&#x2715;</button></header>
+      <h3>Town growth (town-growth, M15 version 12)</h3>
+      <ul>
+        <li><b>Grow</b> shows one of the world's towns on a world road at its three stages. The stage buttons rebuild it in place; the view and the hour stay where you left them.</li>
+        <li><b>No founding, no charter</b> (the owner, survey G19, 2026-11-29: <i>"No starting towns, my idea was to take on missions to build out hoses for people"</i>). The player does not start towns. A town grows when the player takes jobs from its board and builds houses for its people.</li>
+        <li><b>The town board</b> stands on the green by the hall. Its first job at each stage is a house: "Build a house for the weaver" in the hamlet, "the potter" in the village, "a farmhand" in the town. Taking it marks its plot: lime dust round the plot's edge and a stake with the house's red cloth. The other jobs (a well, a stall, a workshop, an inn) mark theirs the same way when taken. The panel lists the board.</li>
+        <li><b>The town never builds by itself</b> (G21, "nowhere"). The hamlet as the world made it (the hall, the stone house, two cottages, the first fields) is there from the start; every building after it is the player's, built on a job. <b>Built on your jobs</b> lists them.</li>
+        <li><b>The needs</b>, per resident a world day: a bed, 1 food (crops, eggs, milk, fish, dishes from the town store), water (a well serves 16, open water nearby 8), a job for every two, and at town stage power. A household moves in a day while beds are free and food and water are met; one leaves after three short days.</li>
+        <li><b>Stages</b> (G22). Village at 8 people with a well and a market; town at 24 with a workshop, an inn and a paved road to another town. A stage is kept even if the town shrinks. The town's bounds grow with it, 8 cells round the hall's door, then 12, then 16, marked by boundary stones where the edge meets a road.</li>
+        <li><b>Power at town stage</b> (G24): power lets people cook, run hot water and run conveyor belts. The houses on the line cook on a stove: at night their window glows warmer than a candle's. The needs panel says what the power is for.</li>
+        <li><b>Food fails</b> shows the town after three hungry days: households gone, two houses empty, dark at night and weathered (grey boards). Nothing is torn down (G23).</li>
+        <li><b>Night.</b> Lanterns on posts, fires, a brazier on the green, the forge and candles behind windows light what is near them. At town stage the lamp posts are on the line from the water mill.</li>
+        <li><b>Plan</b> is the plan table in the hall: the 2D plan of the town's cells beside the world. Pick a brush and click or drag on the plan; each plot is drawn into the world as you paint it, and each house plot is a "Build a house" job on the board. A plot that fronts no street, or is over 12 cells, is refused: red on the plan, a madder-red outline on the ground. The readout says how many people the plan would hold.</li>
+        <li>No townsfolk are drawn in these two scenes: the game's townsfolk are M5's, and the old box figures are not reused for new work.</li>
+      </ul>
       <h3>Roads (townsfolk design 10 and 11)</h3>
       <ul>
         <li><b>A road cell is an ordinary cell with a road top.</b> Flat where the road is level; where the next cell of the road stands a layer higher, its top is a plane rising from the middle of the edge the road comes in by to the middle of the edge it climbs out of: one layer over 2.833 m straight through (19&deg;), over 2.45 m round a 60&deg; bend (22&deg;). Never more than a layer a cell, so a road has no step. The slope is the walker's floor, as a street step's pitch line is: the Eye jumps readout stays at nought all the way up.</li>
@@ -373,6 +449,8 @@ body.rpmode .opts .stairsonly{display:none}
         <li><b>Version 8</b> (2026-11-24): the Road planner's New road, a road set by its start and its end.</li>
         <li><b>Version 9</b> (2026-11-24): the Road planner starts empty; a click on the ground starts a road and the next click ends it (staked every 24 cells), each road its own segment; the Eraser (4) deletes a road.</li>
         <li><b>Version 10</b> (2026-11-24): a click on a stake starts a new road from it, so roads are only ever added; Shift-click moves a stake; the tools have icons.</li>
+        <li><b>Version 11</b>: the Town growth and Town plan scenes, a town at three stages and its plan table.</li>
+        <li><b>Version 12</b> (2026-11-29, the survey's answers): towns are not founded and never build by themselves; they grow by the jobs on the town board, "Build a house for ...", each marking its plot. Village at 8 people, town at 24. At town stage power runs stoves and hot water, and the powered houses' windows glow from the stove.</li>
       </ul>
     
       <h3>What is modelled</h3>
@@ -1695,7 +1773,7 @@ const BOBBERS = [];          // things that float: moored boats
 const INDOOR_SHAPES = [];    // round rooms (igloos) the per-cell sky test cannot see
 
 function resetWorld() {
-  rpClear();
+  rpClear(); tgClear();
   for (const k of Object.keys(BUF)) delete BUF[k];
   TOP.fill(0); TOPMAT.fill("grass"); SIDEMAT.fill("dirt"); AREA.fill("");
   for (let i = 0; i < NC * NR; i++) { RUNS[i] = []; INDOOR[i] = []; PLACES[i] = []; }
@@ -3861,8 +3939,10 @@ function windowGlow(share) {
       tri(P(-hw, wi.yb), P(hw, wi.yb), P(hw, wi.ye)); tri(P(-hw, wi.yb), P(hw, wi.ye), P(-hw, wi.ye));
     }
     const h = Math.abs(Math.sin(wi.x * 12.9898 + wi.z * 78.233 + wi.yb * 3.17) * 43758.5453) % 1;
-    if (h > share) continue;
+    if ((h > share && !wi.stove) || wi.dark) continue;
     const k = 0.55 + 0.45 * ((h * 7.31) % 1), my = (wi.yb + wi.ye) / 2;
+    // a house on the line cooks on an electric stove: its window glows warmer (town-growth, survey G24)
+    if (wi.stove) { LIGHTS.push({ x: wi.x - wi.nx * 0.8, y: wi.yb + 0.1, z: wi.z - wi.nz * 0.8, color: 0xff7a34, kind: "candle", power: 0.95 }, { x: wi.x + wi.nx * 0.6, y: my, z: wi.z + wi.nz * 0.6, color: 0xff8a44, kind: "window", power: 0.5 }); continue; }
     LIGHTS.push({ x: wi.x - wi.nx * 0.8, y: wi.yb + 0.2, z: wi.z - wi.nz * 0.8, color: 0xffb060, kind: "candle", power: 0.45 * k });
     LIGHTS.push({ x: wi.x + wi.nx * 0.6, y: my, z: wi.z + wi.nz * 0.6, color: 0xffb060, kind: "window", power: 0.3 * k });
   }
@@ -3903,7 +3983,7 @@ function nightLamps() {
 function doorLamps() {
   const ROOM = roomsOf();
   DOORS.forEach((d, k) => {
-    if (d.hut || d.nx === undefined) return;
+    if (d.hut || d.nx === undefined || d.dark) return;
     if (roomAt(d.x + d.nx * 0.8, d.y + 1, d.z + d.nz * 0.8, ROOM)) return;   // opens into another room, not outdoors
     const s = k % 2 ? 1 : -1, off = d.w / 2 + 0.16, wt = (d.t || 0.3) / 2;
     wallLamp(d.x + d.tx * s * off + d.nx * wt, d.y + 2.45, d.z + d.tz * s * off + d.nz * wt, d.nx, d.nz);
@@ -5360,6 +5440,554 @@ function teleport(g) {
 }
 
 // =====================================================================
+// Town growth (openspec/changes/town-growth, M15 version 12): one of the
+// world's towns at its three stages (Grow, #grow), grown only by the jobs the
+// player takes from its board, and the plan table's view of a town's plots
+// (Plan, #plan). A job's plot is the ground's own mark (lime dust), staked
+// with a cloth dyed by the plot's kind; crops are lofted rows, the well, the
+// water wheel and the boundary stones are one lofted form each. Everything is
+// lit as the ground is.
+// =====================================================================
+Object.assign(PAINT, {
+  // Ochre dust (unused since version 12: the town never builds, so no plot is kept from it).
+  ochredust(px, rnd, w, h) {
+    fill(px, rnd, w, h, hex2rgb(0x9a7a46), 0.12);
+    for (let i = 0; i < 240; i++) { const x = rnd() * w | 0, y = rnd() * h | 0; px(x, y, hex2rgb([0x6f8a3c, 0x587232, 0x86713e][rnd() * 3 | 0])); }
+    for (let i = 0; i < 30; i++) px(rnd() * w | 0, rnd() * h | 0, hex2rgb(0xb08a50));
+  },
+  // A stake's cloth for each kind of plot, all faded wool dyes.
+  rag_house(px, rnd, w, h) { fill(px, rnd, w, h, hex2rgb(0x9a4a34), 0.12); for (let y = 0; y < h; y += 3) for (let x = 0; x < w; x++) if (rnd() < 0.3) px(x, y, hex2rgb(0x7e3a28)); },
+  rag_field(px, rnd, w, h) { fill(px, rnd, w, h, hex2rgb(0xb89a3a), 0.12); for (let y = 0; y < h; y += 3) for (let x = 0; x < w; x++) if (rnd() < 0.3) px(x, y, hex2rgb(0x957a2c)); },
+  rag_pasture(px, rnd, w, h) { fill(px, rnd, w, h, hex2rgb(0x5f7a3e), 0.12); for (let y = 0; y < h; y += 3) for (let x = 0; x < w; x++) if (rnd() < 0.3) px(x, y, hex2rgb(0x4a6030)); },
+  rag_market(px, rnd, w, h) { fill(px, rnd, w, h, hex2rgb(0x4a6a8a), 0.12); for (let y = 0; y < h; y += 3) for (let x = 0; x < w; x++) if (rnd() < 0.3) px(x, y, hex2rgb(0x3a5470)); },
+  rag_work(px, rnd, w, h) { fill(px, rnd, w, h, hex2rgb(0x5a5450), 0.12); for (let y = 0; y < h; y += 3) for (let x = 0; x < w; x++) if (rnd() < 0.3) px(x, y, hex2rgb(0x46403c)); },
+  rag_civic(px, rnd, w, h) { fill(px, rnd, w, h, hex2rgb(0xc8c0a8), 0.1); for (let y = 0; y < h; y += 3) for (let x = 0; x < w; x++) if (rnd() < 0.3) px(x, y, hex2rgb(0xa8a088)); },
+  // The town board's face: weathered boards, three job notes pinned on it,
+  // their lines of writing a few darker pixels. Mapped once over the face.
+  notice(px, rnd, w, h) {
+    fill(px, rnd, w, h, hex2rgb(0x6e5034), 0.1);
+    for (let y = 0; y < h; y += 8) for (let x = 0; x < w; x++) { px(x, y, hex2rgb(0x4e3824)); if (rnd() < 0.15) px(x, y + 3, hex2rgb(0x5e442c)); }
+    for (const [x0, y0, nw, nh, tilt] of [[3, 4, 11, 13, 0], [17, 3, 11, 11, 1], [10, 19, 12, 10, -1]]) {
+      for (let y = 0; y < nh; y++) for (let x = 0; x < nw; x++) { const xx = x0 + x + (tilt * y / 6 | 0); px(xx, y0 + y, hex2rgb(y === 0 || x === nw - 1 ? 0xbfb196 : 0xd8ccb0), 0.94 + rnd() * 0.1); }
+      for (let y = 3; y < nh - 1; y += 2) for (let x = 2; x < nw - 2; x++) if (rnd() < 0.7) px(x0 + x + (tilt * y / 6 | 0), y0 + y, hex2rgb(0x7a6a58));
+      px(x0 + (nw >> 1), y0 + 1, hex2rgb(0x3a3a40));
+    }
+  },
+  // Tilled earth between crop rows.
+  tilled(px, rnd, w, h) {
+    fill(px, rnd, w, h, hex2rgb(0x5e4630), 0.1);
+    for (let y = 0; y < h; y += 4) for (let x = 0; x < w; x++) { if (rnd() < 0.6) px(x, y, hex2rgb(0x4a3624)); if (rnd() < 0.25) px(x, y + 1, hex2rgb(0x6e543a)); }
+  },
+});
+Object.assign(REP, { notice: 0, ochredust: 2, rag_house: 0.5, rag_field: 0.5, rag_pasture: 0.5, rag_market: 0.5, rag_work: 0.5, rag_civic: 0.5, tilled: 1 });
+
+const TG_KINDS = {
+  house:   { label: "House", rag: "rag_house", col: "#b05a40" },
+  field:   { label: "Field", rag: "rag_field", col: "#c9a940" },
+  pasture: { label: "Pasture", rag: "rag_pasture", col: "#6f8f48" },
+  market:  { label: "Market", rag: "rag_market", col: "#5a80a8" },
+  work:    { label: "Workshop", rag: "rag_work", col: "#8a827a" },
+  civic:   { label: "Civic", rag: "rag_civic", col: "#e0d8c0" },
+};
+const TG = { stage: 1, fail: false, marks: true };
+const TG_LAYER = [];
+function tgClear() { if (typeof rpClearLayer === "function") rpClearLayer(TG_LAYER); }
+
+// A staked plot: a band of dust inside every outside edge of its cells,
+// ragged and broken, painted on the cells' own tops; a stake at one corner
+// with the kind's cloth. `m`: limedust (the town may build), ochredust (kept).
+function plotMarks(cells, kind, m = "limedust", stake = true) {
+  const inP = (c, r) => cells.some(([a, b]) => a === c && b === r);
+  for (const [c, r] of cells) {
+    const i = idx(c, r), y = TOP[i] + 0.013, X = cx(c, r), Z = cz(c, r); NO_TREE.add(i);
+    for (let d = 0; d < 6; d++) {
+      const [a, b] = nb(c, r, d); if (inP(a, b)) continue;
+      const [A, B] = edgeEnds(c, r, d), n = 4;
+      const P = (t, inset) => { const ex = A[0] + (B[0] - A[0]) * t, ez = A[1] + (B[1] - A[1]) * t; return [ex + (X - ex) * inset, y, ez + (Z - ez) * inset]; };
+      for (let j = 0; j < n; j++) {
+        if (hash2(c * 31 + r * 7 + d, j + 3) < 0.12) continue;
+        const w0 = 0.08 + 0.06 * hash2(c + j, r * 3 + d), w1 = 0.08 + 0.06 * hash2(c + j + 1, r * 3 + d);
+        const t0 = j / n, t1 = (j + 1) / n;
+        face(m, [P(t0, w0), P(t1, w1), P(t1, w1 + 0.2), P(t0, w0 + 0.2)], [0, 1, 0]);
+      }
+    }
+  }
+  if (stake) {
+    const [c, r] = cells[0], [A] = edgeEnds(c, r, 3), X = cx(c, r), Z = cz(c, r);
+    tgStake(A[0] + (X - A[0]) * 0.3, TOP[idx(c, r)], A[1] + (Z - A[1]) * 0.3, 7 + c * 3 + r, TG_KINDS[kind].rag);
+  }
+}
+// surveyStake with the plot's cloth.
+function tgStake(x, y, z, seed, rag) {
+  const lean = [(hash2(seed, 3) - 0.5) * 0.08, 1, (hash2(seed, 5) - 0.5) * 0.08];
+  loftAxis([x, y, z], lean, [[-0.22, 0.004, "timber"], [-0.04, 0.05, "timber"], [0.02, 0.058, "timber"], [0.62, 0.047, rag], [0.7, 0.05, "timber"], [0.8, 0.045, "timber"], [0.85, 0.058, "timber"], [0.9, 0.05, "timber"], [0.92, 0.03]],
+    6, { seed, jit: 0.22, capEnd: "timber" });
+  const a = hash2(seed, 11) * Math.PI * 2, ca = Math.cos(a), sa = Math.sin(a), p = (dx, dy, dz) => [x + ca * dx - sa * dz + lean[0] * dy, y + dy, z + sa * dx + ca * dz + lean[2] * dy];
+  face(rag, [p(0.05, 0.69, -0.02), p(0.05, 0.69, 0.025), p(0.17, 0.52, 0.04), p(0.16, 0.5, -0.005)], [ca, 0.2, sa]);
+  face(rag, [p(0.16, 0.5, -0.005), p(0.17, 0.52, 0.04), p(0.21, 0.38, 0.03), p(0.19, 0.37, 0.0)], [ca, 0.1, sa]);
+}
+// A field cell: tilled earth and three rows of crop, each one soft lofted
+// ridge with an uneven top, its foot sunk in the soil.
+function cropRows(c, r) {
+  const i = idx(c, r), y = TOP[i], X = cx(c, r), Z = cz(c, r);
+  TOPMAT[i] = "tilled"; NO_TREE.add(i); AREA[i] = AREA[i] || "A field";
+  for (let k = -1; k <= 1; k++) {
+    const half = k === 0 ? W / 2 - 0.25 : W / 2 - 0.7, z = Z + k * 0.72, s = c * 13 + r * 5 + k;
+    loftSmooth([X - half, y - 0.05, z], [1, 0, 0], [[0, 0.05, "leaves"], [0.3, 0.2, "leaves"], [half, 0.25, "leaves"], [2 * half - 0.3, 0.2, "leaves"], [2 * half, 0.04]], 7, { seed: s, jit: 0.35 });
+  }
+}
+// A well (a building planner preset, building-planner design 18): a drum of fieldstone rounded over at its lip, dark
+// water just under it, two hewn posts, a crossbar and a little shingle roof.
+function tgWell(c, r) {
+  const i = idx(c, r), y = TOP[i], x = cx(c, r), z = cz(c, r); NO_TREE.add(i);
+  loftSmooth([x, y - 0.15, z], [0, 1, 0], [[0, 1.02, "fieldstone"], [0.5, 0.96, "fieldstone"], [0.86, 0.98, "fieldstone"], [0.97, 0.86, "fieldstone"], [1.0, 0.74]], 12, { seed: c * 7 + r, jit: 0.07, capEnd: "cavewater" });
+  for (const s of [-1, 1]) beam("timber", [x + s * 0.88, y + 0.7, z], [x + s * 0.88, y + 2.35, z], 0.15);
+  beam("timber", [x - 1.0, y + 2.2, z], [x + 1.0, y + 2.2, z], 0.12);
+  for (const s of [-1, 1]) face("shingle", [[x - 1.25, y + 2.95, z], [x + 1.25, y + 2.95, z], [x + 1.25, y + 2.3, z + s * 0.9], [x - 1.25, y + 2.3, z + s * 0.9]], [0, 1, s * 0.6]);
+  for (const s of [-1, 1]) face("shingle", [[x - 1.25, y + 2.95, z], [x + 1.25, y + 2.95, z], [x + 1.25, y + 2.3, z + s * 0.9], [x - 1.25, y + 2.3, z + s * 0.9]], [0, -1, -s * 0.6]);
+  addSolid({ type: "circ", x, z, r: 1.02, y0: y, y1: y + 0.9, cls: "wall", label: "Well" });
+  AREA[i] = "The well";
+}
+// A boundary stone: one weathered marker stone, wider at its foot, set where
+// the town's edge meets a street or the road.
+function claimStone(x, y, z, seed) {
+  const lean = [(hash2(seed, 2) - 0.5) * 0.12, 1, (hash2(seed, 9) - 0.5) * 0.12];
+  loftSmooth([x, y - 0.25, z], lean, [[0, 0.3, "stone"], [0.3, 0.27, "stone"], [0.65, 0.22, "stone"], [0.86, 0.14, "stone"], [0.95, 0.02]], 8, { seed, jit: 0.28 });
+  addSolid({ type: "circ", x, z, r: 0.3, y0: y, y1: y + 0.7, cls: "wall", label: "Boundary stone" });
+}
+// The town board: two hewn posts sunk in the green, a board of weathered
+// planks between them with the jobs pinned on it (painted), a little shingle
+// roof over. A player takes a job here; a house job marks its plot.
+function tgBoard(c, r, ang) {
+  const x = cx(c, r), z = cz(c, r), y = TOP[idx(c, r)], ca = Math.cos(ang), sa = Math.sin(ang);
+  const P = (u, h, v = 0) => [x + ca * u - sa * v, y + h, z + sa * u + ca * v];
+  for (const s of [-1, 1]) beam("timber", P(s * 0.85, -0.2), P(s * 0.85, 2.35), 0.16);
+  box("timber", x, y + 0.92, z, 1.62, 1.16, 0.12, ang);
+  face("notice", [P(-0.74, 0.98, 0.065), P(0.74, 0.98, 0.065), P(0.74, 2.02, 0.065), P(-0.74, 2.02, 0.065)], [-sa, 0, ca], (q, n) => { const u = ((q[0] - x) * ca + (q[2] - z) * sa + 0.74) / 1.48; return [u, (q[1] - y - 0.98) / 1.04]; });
+  box("timber", x, y + 2.08, z, 1.9, 0.1, 0.2, ang);
+  for (const s of [-1, 1]) { const f = [P(-1.08, 2.55, 0), P(1.08, 2.55, 0), P(1.08, 2.16, s * 0.42), P(-1.08, 2.16, s * 0.42)]; face("shingle", f, [-sa * s, 0.8, ca * s]); face("shingle", f.slice().reverse(), [sa * s, -0.8, -ca * s]); }
+  addSolid({ type: "circ", x, z, r: 0.9, y0: y, y1: y + 2.5, cls: "wall", label: "Town board" });
+  AREA[idx(c, r)] = "The town board"; NO_TREE.add(idx(c, r));
+  return { x: x - sa * 2.4, z: z + ca * 2.4, y, look: [x, z], pitch: -0.05 };
+}
+function claimRing(hc, hr, rad, every = 4) {
+  const isRoad = i => /road|gravel|dirt/.test(TOPMAT[i]) || MARKED.has(i);
+  const free = (c, r) => { if (!inMap(c, r)) return false; const i = idx(c, r); return !INDOOR[i].length && !isRoad(i) && TOP[i] > 0.9 && TOPMAT[i] !== "tilled"; };
+  let k = 0;
+  for (const [c, r] of hexRing(hc, hr, rad)) {
+    const i = idx(c, r);
+    if (isRoad(i)) { // where the edge crosses a road or street: a stone on its verge
+      for (const d of [4, 5, 1, 2, 0, 3]) { const [a, b] = nb(c, r, d); if (free(a, b) && hexDist(a, b, hc, hr) >= rad) { claimStone(cx(a, b), TOP[idx(a, b)], cz(a, b), a * 17 + b * 5); NO_TREE.add(idx(a, b)); break; } }
+    } else if (k % every === 0 && free(c, r) && !NO_TREE.has(i)) { claimStone(cx(c, r), TOP[i], cz(c, r), c * 17 + r * 5); NO_TREE.add(i); }
+    k++;
+  }
+}
+// The power line: lamp posts on the line, a sagging wire between their tops.
+function powerLine(pts) {
+  pts.forEach(([x, y, z, ax, az]) => {
+    rpLamp(x, y, z, ax, az, null, DRESS);
+  });
+  for (let k = 0; k + 1 < pts.length; k++) {
+    const A = [pts[k][0], pts[k][1] + 2.62, pts[k][2]], B = [pts[k + 1][0], pts[k + 1][1] + 2.62, pts[k + 1][2]], n = 8, sag = 0.35;
+    let prev = A;
+    for (let j = 1; j <= n; j++) { const t = j / n, p = [A[0] + (B[0] - A[0]) * t, A[1] + (B[1] - A[1]) * t - 4 * sag * t * (1 - t), A[2] + (B[2] - A[2]) * t]; beam("iron", prev, p, 0.028); prev = p; }
+  }
+}
+// A water wheel beside the mill, turned by the stream: a hub, eight spokes,
+// a rim of hewn timbers and boards for paddles. Baked into its own meshes so
+// it can turn about its axle (the world moves it, so it moves).
+function waterWheel(x, y, z, ax, az, Rw = 1.4) {
+  const parts = [], l = Math.hypot(ax, az); ax /= l; az /= l;
+  const u = [ax, 0, az], v = [0, 1, 0], w = [-az, 0, ax];
+  const P = (a, rr, off = 0) => [x + w[0] * Math.sin(a) * rr + u[0] * off, y + Math.cos(a) * rr, z + w[2] * Math.sin(a) * rr + u[2] * off];
+  rpBake(() => {
+    loftSmooth([x - ax * 0.5, y, z - az * 0.5], u, [[0, 0.14, "timber"], [0.1, 0.22, "timber"], [0.9, 0.22, "timber"], [1.0, 0.14]], 8, { seed: 4, capEnd: "timber" });
+    for (const off of [-0.32, 0.32]) {
+      for (let k = 0; k < 8; k++) beam("timber", P(k / 8 * Math.PI * 2, 0.2, off), P(k / 8 * Math.PI * 2, Rw, off), 0.1);
+      for (let k = 0; k < 16; k++) beam("timber", P(k / 16 * Math.PI * 2, Rw, off), P((k + 1) / 16 * Math.PI * 2, Rw, off), 0.13);
+    }
+    for (let k = 0; k < 16; k++) {
+      const a = (k + 0.5) / 16 * Math.PI * 2, q = [P(a, Rw - 0.05, -0.38), P(a, Rw - 0.05, 0.38), P(a, Rw + 0.36, 0.38), P(a, Rw + 0.36, -0.38)];
+      const t = [w[0] * Math.cos(a), -Math.sin(a), w[2] * Math.cos(a)];
+      face("boards", q, t); face("boards", q, [-t[0], -t[1], -t[2]]);
+    }
+  }, parts);
+  const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(1, 0, 0), new THREE.Vector3(ax, 0, az)), qi = q.clone().invert();
+  const pivot = new THREE.Group(); pivot.position.set(x, y, z); pivot.quaternion.copy(q);
+  const spin = new THREE.Group(); pivot.add(spin);
+  for (const m of parts) { scene.remove(m); m.geometry.translate(-x, -y, -z); m.geometry.applyMatrix4(new THREE.Matrix4().makeRotationFromQuaternion(qi)); spin.add(m); }
+  scene.add(pivot); DRESS.push(pivot);
+  SPINNERS.push({ obj: spin, axis: "x", speed: -0.45 });
+}
+// A workshop shed (the smithy), as the village has it, without its smith.
+function tgSmithy(c0, r0, y, name) {
+  const x0 = cx(c0, r0) - W / 2, x1 = cx(c0 + 2, r0 + 1) + W / 2, z0 = cz(c0, r0) - R, z1 = cz(c0 + 2, r0 + 1) + R;
+  for (const [x, z] of [[x0, z0], [x1, z0], [x0, z1], [x1, z1], [(x0 + x1) / 2, z0], [(x0 + x1) / 2, z1]]) solidCyl("timber", x, y, z, 0.15, 3.2, { n: 8 });
+  gableRoof(x0, x1, z0, z1, y + 3.2, { m: "shingle", pitch: 0.7, gable: "timber", name });
+  for (let r = r0; r <= r0 + 1; r++) for (let c = c0; c <= c0 + 2; c++) { indoor(c, r, y - 0.1, y + 3.2); AREA[idx(c, r)] = name; TOPMAT[idx(c, r)] = "dirt"; RUNS[idx(c, r)].push([y + 3.2, y + 3.4, "ceiling"]); NO_TREE.add(idx(c, r)); }
+  const fx = cx(c0 + 2, r0 + 1) + 0.3, fz = cz(c0 + 2, r0 + 1) + 0.6;
+  solidBox("stone", fx, y, fz, 1.6, 0.9, 1.3, 0); box("dirt", fx, y + 0.9, fz, 1.2, 0.05, 0.9); box("stone", fx, y + 1.4, fz, 1.3, 1.8, 1.0, 0);
+  addFire(fx, y + 0.95, fz, 0.9, "forge");
+  solidBox("iron", cx(c0 + 1, r0 + 1), y, cz(c0 + 1, r0 + 1), 0.5, 0.55, 0.4, 0.3); box("iron", cx(c0 + 1, r0 + 1), y + 0.55, cz(c0 + 1, r0 + 1), 0.9, 0.22, 0.3, 0.3);
+  return { x: cx(c0 + 1, r0 - 1), z: cz(c0 + 1, r0 - 1), y, look: [cx(c0 + 1, r0 + 1), cz(c0 + 1, r0 + 1)] };
+}
+// A house left empty: no candle behind its windows, no lamp at its door, no
+// fire in its hearth; weathered, it is drawn in the grey boards kit.
+function darkHouse(fn) {
+  const w0 = WINDOWS.length, d0 = DOORS.length, l0 = LIGHTS.length, f0 = FIRES.length;
+  const out = fn();
+  for (let k = w0; k < WINDOWS.length; k++) WINDOWS[k].dark = true;
+  for (let k = d0; k < DOORS.length; k++) DOORS[k].dark = true;
+  LIGHTS.splice(l0); FIRES.splice(f0);
+  return out;
+}
+function tgCells(c0, c1, r0, r1) { const o = []; for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) o.push([c, r]); return o; }
+
+// ---- Grow: the stages ----------------------------------------------------------
+// Each plot: its cells, kind, the stage it is built at (9: never, in view),
+// and the builder call. `by`: "world" for the hamlet as the world made it,
+// "you" for everything after: the town never builds by itself (survey G21),
+// every new building is a job the player took from its board (G19).
+const TG_HALL = [24, 11];
+const TG_HOMES = [
+  { id: "A", hm: { kit: "stone", c0: 10, c1: 12, r0: 15, r1: 16, front: 16, newel: [10, 15], trade: "hearth", name: "Stone house" }, at: 0, by: "world" },
+  { id: "B", hm: { kit: "halftimber", c0: 15, c1: 18, r0: 15, r1: 16, front: 16, flight: true, trade: "weaver", name: "Weaver's house" }, at: 1, by: "you" },
+  { id: "C", hm: { kit: "timber", c0: 31, c1: 33, r0: 15, r1: 16, front: 16, newel: [33, 15], trade: "cooper", name: "Cooper's house" }, at: 1, by: "you", fails: true },
+  { id: "D", hm: { kit: "brick", c0: 36, c1: 39, r0: 15, r1: 16, front: 16, flight: true, trade: "hearth", name: "Brick house" }, at: 2, by: "you" },
+  { id: "E", hm: { kit: "timber", c0: 10, c1: 13, r0: 18, r1: 19, front: 18, flight: true, trade: "baker", name: "Bakehouse" }, at: 1, by: "you" },
+  { id: "F", hm: { kit: "stone", c0: 16, c1: 18, r0: 18, r1: 19, front: 18, newel: [16, 19], trade: "hearth", name: "Fieldstone house" }, at: 1, by: "you", fails: true },
+  { id: "G", hm: { kit: "halftimber", c0: 31, c1: 34, r0: 18, r1: 19, front: 18, flight: true, trade: "hearth", name: "Half-timbered house" }, at: 2, by: "you" },
+  { id: "H", hm: { kit: "brickbuff", c0: 37, c1: 39, r0: 18, r1: 19, front: 18, newel: [39, 19], trade: "potter", name: "Potter's house" }, at: 2, by: "you" },
+  { id: "I", hm: { kit: "halftimber", c0: 21, c1: 24, r0: 22, r1: 23, front: 22, flight: true, trade: "hearth", name: "The Lamplighter inn" }, at: 2, by: "you" },
+];
+// The board's jobs at each stage; the first marks its plot (a home's id, or cells).
+const TG_JOBS = [
+  [["Build a house for the weaver", "B"], ["Dig a well", null], ["Build a market stall", null]],
+  [["Build a house for the potter", "H"], ["Build a workshop", null], ["Build an inn", null]],
+  [["Build a house for a farmhand", [[26, 25], [27, 25], [28, 25], [26, 26], [27, 26], [28, 26]]], ["Mend the cooper's roof", null]],
+];
+// Houses with power cook on a stove and run hot water (G24): a stove's glow in their windows.
+const TG_POWERED = new Set(["A", "B", "D", "E", "I"]);
+const TG_NEEDS = [
+  // people, then [have, want] for housing, food, water, work, power (null: not a need yet)
+  { people: 5, housing: [6, 5], food: [8, 5], water: [8, 5], work: [3, 3], power: null, label: "Hamlet" },
+  { people: 10, housing: [12, 10], food: [14, 10], water: [16, 10], work: [6, 5], power: null, label: "Village" },
+  { people: 26, housing: [28, 26], food: [30, 26], water: [48, 26], work: [14, 13], power: [4.0, 3.4], label: "Town" },
+];
+const TG_FAIL = [
+  { people: 3, housing: [6, 3], food: [2, 5], water: [8, 3], work: [3, 2], power: null },
+  { people: 7, housing: [12, 7], food: [5, 10], water: [16, 7], work: [6, 4], power: null },
+  { people: 20, housing: [28, 20], food: [12, 26], water: [48, 20], work: [14, 10], power: [4.0, 2.8] },
+];
+const TG_NEXT = [
+  ["8 people", "A well", "A market stall"],
+  ["24 people", "A workshop", "An inn", "A paved road to another town"],
+  [],
+];
+const TG_BUILT = []; // [name, by, stage] for the panel
+
+// Open water in a few low cells (a mill pond, a brook): one sheet over
+// those cells only, at the water's level, so the far ground round the map
+// stays dry.
+function lowWater(level = 0.6, color = 0x3a6a70) {
+  const pos = [];
+  for (let r = 0; r < NR; r++) for (let c = 0; c < NC; c++) {
+    if (TOP[idx(c, r)] > 0.5) continue;
+    const h = hexPts(c, r), X = cx(c, r), Z = cz(c, r);
+    for (let k = 0; k < 6; k++) { const a = h[k], b = h[(k + 1) % 6]; pos.push(X, level, Z, b[0], level, b[1], a[0], level, a[1]); }
+  }
+  if (!pos.length) return;
+  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals();
+  const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: lin(color), roughness: 0.3, metalness: 0, transparent: true, opacity: 0.86 }));
+  m.receiveShadow = true; scene.add(m); DRESS.push(m);
+}
+function makeGrow() {
+  STAIR_CELLS.clear(); MARKED.clear(); TG_BUILT.length = 0;
+  const S = TG.stage, fail = TG.fail;
+  const pond = (c, r) => Math.hypot(c - 44.5, (r - 27) * 0.87) < 4.3;
+  ground((c, r) => {
+    const p = pond(c, r);
+    return { h: p ? 0 : 1, top: p ? "sand" : "meadow", side: "dirt", area: p ? "The mill pond" : "The town" };
+  });
+  const roadMat = S >= 2 ? "gravel" : "roaddirt", streetMat = S >= 2 ? "gravel" : "dirt";
+  // the world's road, west to east, and the town's streets off it
+  for (let c = 0; c < NC; c++) { const i = idx(c, 17); if (TOP[i] === 1) { TOPMAT[i] = roadMat; AREA[i] = S >= 2 ? "The road, paved" : "The world's road"; NO_TREE.add(i); } }
+  const north = [], south = [];
+  for (let r = 12; r <= 16; r++) north.push([25, r]);
+  for (let r = 18; r <= (S >= 1 ? 27 : 21); r++) south.push([25, r]);
+  for (const [c, r] of north) { const i = idx(c, r); TOPMAT[i] = streetMat; AREA[i] = "Hall street"; NO_TREE.add(i); }
+  if (S >= 1) for (const [c, r] of south) { const i = idx(c, r); TOPMAT[i] = streetMat; AREA[i] = "Mill street"; NO_TREE.add(i); }
+  else markPlan(south);
+  // the town hall, the world's: a plan table inside, the board on the green
+  building({ kit: "timber", c0: 23, c1: 25, r0: 10, r1: 11, base: 1, storeys: 1, tall: 1.4, name: "Town hall", pitch: 0.85, doors: [[24, 11, 1, 0, "open"]], window: (c, r, d) => d === 2 || d === 4 || d === 5 || d === 0 || d === 3 });
+  table(cx(24, 10), 1, cz(24, 10) + 0.2, 0, 2.0); bench(cx(24, 10), 1, cz(24, 10) + 1.0, 0, 1.8);
+  GOTO.hall = outsideDoor(24, 11, 1, 1);
+  GOTO.board = tgBoard(22, 12, 0);
+  // the board's first job marks its plot; nothing else is marked, nothing builds itself
+  const job = TG_JOBS[S][0][1], jobCells = typeof job === "string" ? (h => tgCells(h.hm.c0, h.hm.c1, h.hm.r0, h.hm.r1))(TG_HOMES.find(h => h.id === job)) : job;
+  if (TG.marks && jobCells) { plotMarks(jobCells, "house"); const [jc, jr] = jobCells[jobCells.length - 1]; GOTO.plot = { x: cx(jc, jr + 2), z: cz(jc, jr + 2), y: 1, look: [cx(jobCells[0][0], jobCells[0][1]), cz(jobCells[0][0], jobCells[0][1])], pitch: -0.25 }; }
+  // houses: the hamlet's own, then each one a job the player took
+  TG_HOMES.forEach((h, n) => {
+    if (S < h.at) return;
+    const empty = fail && h.fails;
+    const hm = empty ? { ...h.hm, kit: "driftwood", name: h.hm.name + " (empty)" } : h.hm;
+    const w0 = WINDOWS.length, out = empty ? darkHouse(() => townHouse(hm, n)) : townHouse(hm, n);
+    if (S >= 2 && !empty && TG_POWERED.has(h.id)) { let lo = null; for (let k = w0; k < WINDOWS.length; k++) if (!lo || WINDOWS[k].yb < lo.yb) lo = WINDOWS[k]; if (lo) lo.stove = true; }
+    if (n === 0) GOTO.house = out; if (h.id === "I") GOTO.inn = out; if (empty && !GOTO.empty) GOTO.empty = out;
+    if (h.by === "you") TG_BUILT.push([hm.name, h.at]);
+  });
+  // the hamlet's cottages
+  hut("straw", [[9, 21]], "Cottage"); hut("straw", [[12, 23]], "Cottage");
+  // the fields north of the road: the hamlet's, then more on each stage's jobs
+  const fieldTo = [20, 30, 41][S];
+  for (let r = 4; r <= 7; r++) for (let c = 8; c <= fieldTo; c++) if (c !== 25) cropRows(c, r);
+  for (let c = 8; c <= fieldTo; c++) if (c !== 25) { fenceEdge(c, 7, 1, 1); fenceEdge(c, 7, 2, 1); }
+  for (let r = 4; r <= 7; r++) for (let c = 8; c <= fieldTo; c++) if (c === 25) { const i = idx(c, r); TOPMAT[i] = "dirt"; NO_TREE.add(i); }
+  if (S) TG_BUILT.push(["Fields", 1]);
+  // the green: a fire pit by the hall at first, a brazier later
+  if (S === 0) firePit(cx(22, 14), 1, cz(22, 14)); else brazier(cx(22, 14), 1, cz(22, 14));
+  // the well and the market: a village's
+  if (S >= 1) { tgWell(27, 13); GOTO.well = { x: cx(27, 14) - 1.5, z: cz(27, 14) + 1.2, y: 1, look: [cx(27, 13), cz(27, 13)], pitch: -0.2 }; TG_BUILT.push(["Well", 1]); }
+  if (S >= 1) { marketStall(29, 13, "cloth", 1); marketStall(29, 11, "cloth2", 1, ["barrel", "wool"]); TG_BUILT.push(["Market stalls", 1]); GOTO.market = { x: cx(29, 14), z: cz(29, 14) + 1, y: 1, look: [cx(29, 13), cz(29, 13)] }; }
+  if (S >= 2) { tgWell(19, 21); tgWell(35, 21); marketStall(31, 11, "cloth", 1, ["sand", "leaves"]); TG_BUILT.push(["Two wells", 2]); }
+  // the workshop
+  if (S >= 1) { GOTO.smithy = tgSmithy(27, 22, 1, "The smithy"); TG_BUILT.push(["Smithy", 1]); }
+  // the mill on the pond and its line: a town's power
+  if (S >= 2) {
+    building({ kit: "timber", cells: [[40, 23], [41, 23], [40, 22]], base: 1, storeys: 1, tall: 1.2, name: "The mill", doors: [[40, 22, 3, 0]], window: (c, r, d) => d === 4 || d === 5 });
+    waterWheel(cx(41, 23) + W / 2 + 0.55, 1.2, cz(41, 23), 1, 0);
+    TG_BUILT.push(["Water mill", 2]);
+    GOTO.mill = { x: cx(38, 25), z: cz(38, 25), y: 1, look: [cx(42, 23), cz(42, 23)], pitch: -0.15 };
+    const RL = c => [cx(c, 17), 1, cz(c, 17) + 0.9, 1, 0];
+    powerLine([[cx(41, 21), 1, cz(41, 21), 1, 0], RL(41), RL(35), RL(27), RL(20), RL(14), RL(8)]);
+    powerLine([RL(27), [cx(25, 19) + 1.0, 1, cz(25, 19), 1, 0], [cx(25, 23) + 1.0, 1, cz(25, 23), 1, 0], [cx(25, 27) + 1.0, 1, cz(25, 27), 1, 0]].map((p, k) => k ? p : p));
+    TG_BUILT.push(["Lamp posts on the line", 2]);
+  } else {
+    for (const c of [8, 20, 29, 42]) lantern(cx(c, 17), 1, cz(c, 17) + 0.9);
+    if (S >= 1) { lantern(cx(25, 21) + 1.5, 1, cz(25, 21)); lantern(cx(25, 25) + 1.5, 1, cz(25, 25)); }
+  }
+  lantern(cx(23, 13) - 0.4, 1, cz(23, 13));
+  // the town's bounds and their stones
+  const rad = [8, 12, 16][S];
+  claimRing(TG_HALL[0], TG_HALL[1] + 1, rad, 5);
+  // trees: few inside the town, more beyond it
+  for (const [c, r] of [...north, ...south]) for (let d = 0; d < 6; d++) { const [a, b] = nb(c, r, d); if (inMap(a, b)) NO_TREE.add(idx(a, b)); }
+  scatter((c, r) => TOP[idx(c, r)] < 0.9 ? 0 : hexDist(c, r, TG_HALL[0], TG_HALL[1] + 1) > rad + 2 ? 0.07 : 0.008, (x, y, z, rn) => rpTree(x, y, z, 0.85 + rn() * 0.5, (x * 7 + z * 3) | 0), 13);
+  GOTO.green = { x: cx(24, 14), z: cz(24, 14) + 1, y: 1, look: [cx(24, 11), cz(24, 11)], pitch: -0.05 };
+  GOTO.fields = { x: cx(25, 9), z: cz(25, 9), y: 1, look: [cx(18, 5), cz(18, 5)], pitch: -0.2 };
+  GOTO.road = { x: cx(5, 17), z: cz(5, 17), y: 1, look: [cx(24, 17), cz(24, 17)], pitch: -0.05 };
+  if (!GOTO.empty) GOTO.empty = GOTO.house;
+  if (!GOTO.plot) GOTO.plot = GOTO.board;
+  buildTerrain(); buildPosts(); lowWater();
+}
+
+// ---- Plan: the plan table --------------------------------------------------
+// A hamlet's hall beside the world's road; its plan covers the cells within 8
+// of the hall's door. The player paints plots and streets on the 2D plan; each
+// plot is drawn into the world as it is painted, each house plot is a job on
+// the town's board, and the needs readout follows.
+const PL = { hall: [24, 11], door: [24, 12], rad: 8, brush: "house", kept: false, plots: new Map(), streets: new Set(), drag: false };
+function plKey(c, r) { return c + ":" + r; }
+function plCells(kind) { return [...PL.plots].filter(([, p]) => !kind || p.kind === kind).map(([k]) => k.split(":").map(Number)); }
+function plReset() {
+  PL.plots.clear(); PL.streets.clear();
+  const put = (cells, kind, kept = false) => { for (const [c, r] of cells) if (plInClaim(c, r)) PL.plots.set(plKey(c, r), { kind, kept }); };
+  for (let r = 18; r <= 21; r++) PL.streets.add(plKey(25, r));
+  put(tgCells(19, 21, 15, 16), "house"); put(tgCells(28, 30, 15, 16), "house");
+  put(tgCells(26, 27, 18, 19), "house");
+  put([[26, 14]], "civic");
+  put(tgCells(26, 28, 20, 20), "field");
+  put(tgCells(23, 24, 19, 20), "market");
+  put(tgCells(20, 21, 19, 20), "house");   // off the street: refused
+}
+function plInClaim(c, r) { return inMap(c, r) && hexDist(c, r, PL.door[0], PL.door[1]) <= PL.rad; }
+function plIsStreet(c, r) { return inMap(c, r) && (/road/.test(TOPMAT[idx(c, r)]) || PL.streets.has(plKey(c, r)) || (c === 25 && r >= 12 && r <= 16)); }
+function plTaken(c, r) { return !inMap(c, r) || INDOOR[idx(c, r)].length > 0 || (c >= 23 && c <= 25 && r >= 10 && r <= 11); }
+// Plots: cells of one kind that touch join one plot; each is checked whole.
+function plGroups() {
+  const seen = new Set(), out = [];
+  for (const [k, p] of PL.plots) {
+    if (seen.has(k)) continue;
+    const g = { kind: p.kind, kept: p.kept, cells: [] }, st = [k]; seen.add(k);
+    while (st.length) { const q = st.pop(), [c, r] = q.split(":").map(Number); g.cells.push([c, r]); for (let d = 0; d < 6; d++) { const [a, b] = nb(c, r, d), kk = plKey(a, b), o = PL.plots.get(kk); if (o && !seen.has(kk) && o.kind === p.kind) { seen.add(kk); st.push(kk); } } }
+    g.front = g.cells.some(([c, r]) => { for (let d = 0; d < 6; d++) { const [a, b] = nb(c, r, d); if (plIsStreet(a, b)) return true; } return false; });
+    g.big = g.cells.length > 12;
+    g.ok = g.front && !g.big;
+    out.push(g);
+  }
+  return out;
+}
+function plNeeds(groups) {
+  let beds = 0, food = 0, water = 0, jobs = 1;
+  for (const g of groups) {
+    if (!g.ok) continue; const n = g.cells.length;
+    if (g.kind === "house") beds += n === 1 ? 2 : n <= 5 ? 4 : 6;
+    if (g.kind === "field") { food += n * 1; jobs += n * 0.5; }
+    if (g.kind === "pasture") { food += n * 1.5; jobs += 1; }
+    if (g.kind === "market") jobs += 2;
+    if (g.kind === "work") jobs += 3;
+    if (g.kind === "civic") water += 16;
+  }
+  water = water || 0;
+  const people = Math.floor(Math.max(0, Math.min(beds, food, water || 8, jobs * 2)));
+  return { beds, food, water: water || 8, jobs: Math.floor(jobs), people };
+}
+function makePlan() {
+  STAIR_CELLS.clear(); MARKED.clear();
+  if (!PL.plots.size) plReset();
+  const brook = (c, r) => Math.abs(c - 6 - Math.sin(r * 0.35) * 1.5) < 1.3;
+  ground((c, r) => { const b = brook(c, r); return { h: b ? 0 : 1, top: b ? "sand" : "meadow", side: "dirt", area: b ? "The brook" : plInClaim(c, r) ? "The town" : "The meadow" }; });
+  for (let c = 0; c < NC; c++) { const i = idx(c, 17); if (TOP[i] === 1) { TOPMAT[i] = "roaddirt"; AREA[i] = "The world's road"; NO_TREE.add(i); } }
+  for (let r = 12; r <= 16; r++) { const i = idx(25, r); TOPMAT[i] = "dirt"; AREA[i] = "Hall street"; NO_TREE.add(i); }
+  building({ kit: "timber", c0: 23, c1: 25, r0: 10, r1: 11, base: 1, storeys: 1, tall: 1.4, name: "Town hall", pitch: 0.85, doors: [[24, 11, 1, 0, "open"]], window: (c, r, d) => d === 2 || d === 4 || d === 5 || d === 0 || d === 3 });
+  table(cx(24, 10), 1, cz(24, 10) + 0.2, 0, 2.0); bench(cx(24, 10), 1, cz(24, 10) + 1.0, 0, 1.8);
+  GOTO.hall = outsideDoor(24, 11, 1, 1);
+  GOTO.table = { x: cx(24, 10) + 0.2, z: cz(24, 10) + 1.4, y: 1, look: [cx(24, 10), cz(24, 10)], pitch: -0.6 };
+  firePit(cx(22, 13), 1, cz(22, 13));
+  for (const c of [10, 18, 32, 40]) lantern(cx(c, 17), 1, cz(0, 17) - 1.6);
+  lantern(cx(26, 13) + 0.3, 1, cz(26, 13));
+  claimRing(PL.door[0], PL.door[1], PL.rad, 4);
+  for (const [c, r] of hexRing(PL.door[0], PL.door[1], PL.rad)) NO_TREE.add(idx(c, r));
+  scatter((c, r) => plInClaim(c, r) || TOP[idx(c, r)] < 0.9 ? 0.0 : 0.08, (x, y, z, rn) => rpTree(x, y, z, 0.85 + rn() * 0.5, (x * 5 + z * 11) | 0), 17);
+  for (let k = 0; k < 4; k++) { const [c, r] = [[20, 18], [28, 13], [31, 19], [17, 12]][k]; rpTree(cx(c, r), 1, cz(c, r), 1.1, 40 + k); NO_TREE.add(idx(c, r)); }
+  GOTO.road = { x: cx(14, 17), z: cz(14, 17), y: 1, look: [cx(24, 15), cz(24, 15)], pitch: -0.1 };
+  GOTO.plots = { x: cx(24, 15), z: cz(24, 15), y: 1, look: [cx(20, 16), cz(20, 16)], pitch: -0.25 };
+  GOTO.edge = { x: cx(32, 17), z: cz(32, 17) + 0.6, y: 1, look: [cx(24, 14), cz(24, 14)], pitch: -0.1 };
+  buildTerrain(); buildPosts(); lowWater();
+}
+// The plan's marks in the world: rebaked as the plan changes, lit as the ground.
+function plMarks() {
+  tgClear();
+  if (SCENE !== "plan") return;
+  const groups = plGroups();
+  rpBake(() => {
+    MARKED.clear();
+    const st = [...PL.streets].map(k => k.split(":").map(Number)).sort((a, b) => a[1] - b[1] || a[0] - b[0]);
+    for (const [c, r] of st) { const nbS = []; for (let d = 0; d < 6; d++) { const [a, b] = nb(c, r, d); if (plIsStreet(a, b)) nbS.push(d); } markBand(c, r, nbS[0] ?? -1, nbS[1] ?? -1); }
+    for (const g of groups) {
+      if (!g.ok) { plotMarks(g.cells, g.kind, "rag", false); continue; }
+      plotMarks(g.cells, g.kind, "limedust");
+    }
+  }, TG_LAYER);
+}
+
+// ---- the panels ------------------------------------------------------------
+function tgBar(name, v, unit) {
+  if (!v) return `<div class="tgneed off"><span>${name}</span><i><b style="width:0"></b></i><em>from a town</em></div>`;
+  const [have, want] = v, f = want ? Math.min(1, have / want) : 1, ok = have >= want;
+  return `<div class="tgneed ${ok ? "ok" : "short"}"><span>${name}</span><i><b style="width:${Math.round(f * 100)}%"></b></i><em>${have} / ${want}${unit || ""}</em></div>`;
+}
+function tgPaint() {
+  const S = TG.stage, N = (TG.fail ? TG_FAIL : TG_NEEDS)[S];
+  for (let k = 0; k < 3; k++) $("tgS" + k).setAttribute("aria-pressed", k === S);
+  $("tgFail").setAttribute("aria-pressed", TG.fail); $("tgMarks").setAttribute("aria-pressed", TG.marks);
+  $("tgPeople").innerHTML = `<b>${N.people}</b> people`;
+  $("tgNeeds").innerHTML = tgBar("Housing", N.housing, " beds") + tgBar("Food", N.food, "") + tgBar("Water", N.water) + tgBar("Work", N.work, " jobs") + tgBar("Power", N.power, " kW") + (N.power ? `<div class="tgpow">Power: cooking, hot water</div>` : "");
+  $("tgBoard").innerHTML = `<span class="eyebrow">Town board</span>` + TG_JOBS[S].map(([t, plot], k) => `<div class="tgjob${k ? "" : " marked"}">${t}${!k && plot && TG.marks ? "<em>Plot marked</em>" : ""}</div>`).join("");
+  const next = TG_NEXT[S];
+  $("tgNext").innerHTML = next.length ? `<span class="eyebrow">${S ? "To be a town" : "To be a village"}</span>` + next.map(t => `<span class="chip">${t}</span>`).join("") : `<span class="eyebrow">A town</span>`;
+  $("tgNote").innerHTML = TG.fail ? `<span class="bad">Food short 3 days: households left</span>` : "";
+  $("tgBuilt").innerHTML = TG_BUILT.length ? TG_BUILT.map(([n]) => `<tr><td>${n}</td><td class="you">You</td></tr>`).join("") : `<tr><td>Nothing yet</td><td></td></tr>`;
+}
+const PLC = { s: 15, ox: 0, oy: 0 };
+function plCanvasCell(px, py) {
+  // the canvas draws the plan's bounding box of cells; find the nearest centre
+  let best = null, bd = 1e9;
+  for (let r = PL.door[1] - PL.rad - 1; r <= PL.door[1] + PL.rad + 1; r++) for (let c = PL.door[0] - PL.rad - 2; c <= PL.door[0] + PL.rad + 2; c++) {
+    if (!inMap(c, r)) continue; const [x, y] = plToPx(c, r), d = (x - px) ** 2 + (y - py) ** 2; if (d < bd) { bd = d; best = [c, r]; }
+  }
+  return bd < PLC.s * PLC.s ? best : null;
+}
+function plToPx(c, r) { const k = PLC.s / W; return [PLC.ox + (cx(c, r) - cx(PL.door[0], PL.door[1])) * k, PLC.oy + (cz(c, r) - cz(PL.door[0], PL.door[1])) * k]; }
+function plDraw() {
+  const cv = $("plCanvas"); if (!cv) return;
+  const dpr = Math.min(2, devicePixelRatio || 1), Wd = cv.clientWidth, Ht = cv.clientHeight;
+  if (cv.width !== Wd * dpr) { cv.width = Wd * dpr; cv.height = Ht * dpr; }
+  const g = cv.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, Wd, Ht);
+  PLC.s = Math.min(Wd / ((PL.rad * 2 + 2.4) * W), Ht / ((PL.rad * 2 + 2.6) * ROW)) * W; PLC.ox = Wd / 2; PLC.oy = Ht / 2;
+  const groups = plGroups(), bad = new Set(); for (const gr of groups) if (!gr.ok) for (const [c, r] of gr.cells) bad.add(plKey(c, r));
+  const hexPath = (c, r, sh = 0.96) => { const [x, y] = plToPx(c, r), rr = PLC.s / Math.sqrt(3) * sh; g.beginPath(); for (let k = 0; k < 6; k++) { const a = (60 * k - 30) * Math.PI / 180; g[k ? "lineTo" : "moveTo"](x + rr * Math.cos(a), y + rr * Math.sin(a)); } g.closePath(); };
+  for (let r = PL.door[1] - PL.rad - 1; r <= PL.door[1] + PL.rad + 1; r++) for (let c = PL.door[0] - PL.rad - 2; c <= PL.door[0] + PL.rad + 2; c++) {
+    if (!inMap(c, r)) continue; const inC = plInClaim(c, r), i = idx(c, r), k = plKey(c, r), p = PL.plots.get(k);
+    hexPath(c, r);
+    let fillc = inC ? "#3d4a2c" : "#262a1e";
+    if (TOP[i] < 0.9) fillc = "#2c4a52";
+    if (/road/.test(TOPMAT[i]) || (c === 25 && r >= 12 && r <= 16)) fillc = "#7a6a4e";
+    if (PL.streets.has(k)) fillc = "#a89a78";
+    if (plTaken(c, r) && inC) fillc = "#8a6a44";
+    if (p) fillc = TG_KINDS[p.kind].col;
+    g.fillStyle = fillc; g.globalAlpha = inC ? 1 : 0.55; g.fill(); g.globalAlpha = 1;
+    if (p && p.kept) { g.strokeStyle = "#d8a850"; g.lineWidth = 2; hexPath(c, r, 0.72); g.stroke(); }
+    if (bad.has(k)) { g.strokeStyle = "#ff6a50"; g.lineWidth = 2; hexPath(c, r, 0.86); g.stroke(); }
+  }
+  // the town's edge
+  g.strokeStyle = "rgba(240,180,60,.9)"; g.lineWidth = 1.5;
+  for (const [c, r] of hexRing(PL.door[0], PL.door[1], PL.rad)) { const [x, y] = plToPx(c, r); g.beginPath(); g.arc(x, y, 1.8, 0, 6.283); g.stroke(); }
+  // the hall
+  { g.fillStyle = "#ece4d2"; g.font = "600 11px Barlow Condensed, sans-serif"; g.textAlign = "center"; g.fillText("HALL", plToPx(24, 10)[0], plToPx(24, 10)[1] + PLC.s * 0.5); }
+  const N = plNeeds(groups);
+  const nb2 = (n, v, w) => tgBar(n, [Math.round(v), w]);
+  const want = Math.max(N.people, 2);
+  $("plNeeds").innerHTML = `<div class="tgpeople"><b>${N.people}</b> people when built</div>` + nb2("Housing", N.beds, want) + nb2("Food", N.food, want) + nb2("Water", N.water, want) + nb2("Work", N.jobs * 2, want);
+  const bads = groups.filter(gr => !gr.ok);
+  $("plNote").innerHTML = bads.length ? `<span class="bad">${TG_KINDS[bads[0].kind].label} plot: ${bads[0].big ? "Too big" : "Needs a street"}</span>` : `${groups.length} plots, ${groups.filter(gr => gr.kind === "house").length} house jobs on the board`;
+}
+function plPaint(c, r) {
+  if (!c && c !== 0) return;
+  const k = plKey(c, r);
+  if (!plInClaim(c, r)) { toast("Outside the claim"); return; }
+  if (PL.brush === "erase") { PL.plots.delete(k); PL.streets.delete(k); }
+  else if (plTaken(c, r) || /road/.test(TOPMAT[idx(c, r)]) || (c === 25 && r >= 12 && r <= 16)) { toast("Taken"); return; }
+  else if (TOP[idx(c, r)] < 0.9) { toast("Water"); return; }
+  else if (PL.brush === "street") { PL.plots.delete(k); PL.streets.add(k); }
+  else { PL.streets.delete(k); PL.plots.set(k, { kind: PL.brush, kept: PL.kept }); }
+  plDraw();
+}
+let plDirty = 0;
+function plQueueMarks() { clearTimeout(plDirty); plDirty = setTimeout(plMarks, 120); }
+function tgSetupUI() {
+  for (let k = 0; k < 3; k++) $("tgS" + k).onclick = () => tgReload({ stage: k });
+  $("tgFail").onclick = () => tgReload({ fail: !TG.fail });
+  $("tgMarks").onclick = () => tgReload({ marks: !TG.marks });
+  $("tgHide").onclick = () => { const p = $("tg"); p.dataset.open = p.dataset.open === "false" ? "true" : "false"; $("tgHide").textContent = p.dataset.open === "false" ? "Town" : "Hide"; };
+  $("plHide").onclick = () => { const p = $("pl"); p.dataset.open = p.dataset.open === "false" ? "true" : "false"; $("plHide").textContent = p.dataset.open === "false" ? "Plan" : "Hide"; if (p.dataset.open === "true") plDraw(); };
+  document.querySelectorAll("#plBrushes button").forEach(b => b.onclick = () => { PL.brush = b.dataset.b; document.querySelectorAll("#plBrushes button").forEach(o => o.setAttribute("aria-pressed", o === b)); });
+  $("plReset").onclick = () => { plReset(); plDraw(); plMarks(); };
+  const cv = $("plCanvas");
+  const at = e => { const b = cv.getBoundingClientRect(); return plCanvasCell(e.clientX - b.left, e.clientY - b.top); };
+  let last = "";
+  cv.addEventListener("pointerdown", e => { PL.drag = true; cv.setPointerCapture(e.pointerId); const h = at(e); if (h) { last = plKey(...h); plPaint(...h); plQueueMarks(); } e.preventDefault(); });
+  cv.addEventListener("pointermove", e => { if (!PL.drag) return; const h = at(e); if (h && plKey(...h) !== last) { last = plKey(...h); plPaint(...h); plQueueMarks(); } });
+  addEventListener("pointerup", () => { PL.drag = false; last = ""; });
+  addEventListener("resize", () => { if (SCENE === "plan") plDraw(); });
+}
+// Reload the Grow scene in place: the same view, the same hour.
+function tgReload(o) {
+  Object.assign(TG, o);
+  const keep = { ...ORB }, view = STATE.view, p = { x: P.x, z: P.z, yaw: P.yaw, pitch: P.pitch };
+  $("loading").hidden = false; $("loading").textContent = "Growing the town...";
+  setTimeout(() => { loadScene("grow"); Object.assign(ORB, keep); setView(view); if (view === "walk") { teleport({ x: p.x, z: p.z, y: 1 }); P.yaw = p.yaw; P.pitch = p.pitch; } $("loading").hidden = true; }, 30);
+}
+function tgShowUI(key) {
+  const grow = key === "grow", plan = key === "plan";
+  $("tg").hidden = !grow; $("pl").hidden = !plan;
+  document.body.classList.toggle("tgmode", grow || plan);
+  if (grow || plan) $("optsTitle").textContent = grow ? "Town growth" : "Town plan";
+  if (grow) tgPaint();
+  if (plan) { plDraw(); plMarks(); }
+}
+SCENES.grow = { label: "Town growth: hamlet, village, town", build: makeGrow, start: "green",
+  orbit: { tx: W * 26, tz: ROW * 17, dist: 88, yaw: -1.75, pitch: 0.72 },
+  places: [["green", "The green"], ["board", "The town board"], ["plot", "The job's plot"], ["hall", "Town hall"], ["house", "The stone house"], ["well", "The well"], ["market", "The market"], ["smithy", "Smithy"], ["inn", "The inn"], ["mill", "Water mill"], ["empty", "An empty house"], ["fields", "Fields"], ["road", "The road in"]],
+  litWindows: 0.55,
+  env: { fog: [80, 380], water: null, far: { color: 0x55743c, y: 0.3 } } };
+SCENES.plan = { label: "Town plan: plots on the hex grid", build: makePlan, start: "plots",
+  orbit: { tx: cx(24, 15), tz: cz(24, 15), dist: 62, yaw: -1.62, pitch: 0.95 },
+  places: [["plots", "The plots"], ["hall", "Town hall"], ["table", "The plan table"], ["edge", "The town's edge"], ["road", "The road"]],
+  litWindows: 0.5,
+  env: { fog: [80, 380], water: null, far: { color: 0x55743c, y: 0.3 } } };
+
+// =====================================================================
 // Scene
 // =====================================================================
 const canvas = document.getElementById("view");
@@ -5819,7 +6447,7 @@ function loadScene(key) {
   nightLamps();
   finalize();
   buildDressing();
-  rpShowUI(key === "roadplanner"); $("tUse").textContent = key === "roadplanner" ? "Use" : "Door"; renderKeys();
+  rpShowUI(key === "roadplanner"); tgShowUI(key); $("tUse").textContent = key === "roadplanner" ? "Use" : "Door"; renderKeys();
   if (SCENES[key].after) SCENES[key].after();
   fillList("places");
   Object.assign(ORB, { ty: 2, yaw: -1.9, pitch: 0.72 }, SCENES[key].orbit);
@@ -5829,7 +6457,8 @@ function loadScene(key) {
   try { history.replaceState(null, "", "#" + key); } catch (e) {}
 }
 function boot() {
-  buildUI(); rpSetupUI();
+  buildUI(); rpSetupUI(); tgSetupUI();
+  addEventListener("hashchange", () => { const h = location.hash.slice(1); if (SCENES[h] && h !== SCENE) { $("loading").hidden = false; setTimeout(() => { loadScene(h); $("loading").hidden = true; }, 30); } });
   chestReset();
   $("chestClose").onclick = () => chestOpen(false);
   $("chestCoins").onclick = () => { if (CHEST.coins) { CHEST.purse += CHEST.coins; toast(CHEST.coins + " coins to the purse"); CHEST.coins = 0; chestPaint(); } };
@@ -5841,6 +6470,7 @@ function boot() {
   $("loading").hidden = true;
   requestAnimationFrame(t => { last = t; frame(t); });
 }
+window.__tg = { TG, PL, tgReload, setNight, loadScene, setView, ORB };
 window.__town = { rp: { RP, RP_TUNE, rpAct, rpSetTool, rpMenu, rpApply, rpAfterBuild, rpEditDemo, rpReset, rpUpdateAim, rpKeepStep, rpRecord, rpUI, rpPlanLayer, rpDelete, rpCancelGrab, hexLine, rpAnalyse, rpRoute }, BUF, TOPMAT, WINDOWS, FACADES, P, MODE, DOORS, GOTO, tick, teleport, standAt, setWalker, useDoor, setView, setTime, cellAt, TOP, idx, nb, intervalsAt, nearSolids, pushOut, SOLIDS, RUNS, POOL, LIGHTS, ROOFS, ROOF_CLASHES, KIT_SPOT, HUT_SPOTS, TOUCH, ORB, loadScene, SCENES, NPCS, three: scene, DRESS, get scene() { return SCENE; } };
 setTimeout(boot, 30);
 </script>

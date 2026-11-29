@@ -1316,23 +1316,73 @@ pub fn cut_masonry(
         .get(&(c, r))
         .ok_or_else(|| format!("masonry ({c}, {r}) is not charted"))?;
     let here = &patch.cells[at.cell];
-    let y = here.direction;
-    let along = (here.corners[at.d0] + here.corners[(at.d0 + 1) % here.corners.len()]) * 0.5
-        - here.direction;
-    let x = (along - y * along.dot(y)).normalize();
-    let frame = Frame {
-        origin: y * (radius_m + ground_m),
-        x,
-        y,
-        z: x.cross(y),
-    };
+    let frame = masonry_frame(here, at.d0, radius_m + ground_m);
     let mut corners = [Vec2::ZERO; 6];
     for (d, corner) in corners.iter_mut().enumerate() {
         let s = chart.side(c, r, d).expect("charted");
         *corner = frame.plane(here.corners[(s + 1) % 6]);
     }
-    let (y0, y1) = (bottom_m - ground_m, top_m - ground_m);
+    let merlons: Vec<usize> = cell.merlons.iter().map(|&m| usize::from(m) % 6).collect();
     let mut sink = Sink::new(meshes, repeat_m, frame);
+    masonry_column(
+        &mut sink,
+        corners,
+        (bottom_m - ground_m, top_m - ground_m),
+        &merlons,
+        &|d| against(d).map(|(bottom, top)| (bottom - ground_m, top - ground_m)),
+        radius_m + ground_m,
+        material,
+    );
+    let reach_m = corners.iter().map(|p| p.length()).fold(0.0f32, f32::max) + 1.0;
+    Ok(BuildingSolids {
+        frame,
+        reach_m,
+        solids: sink.solids,
+        roof_plan: Vec::new(),
+        surfaces: sink.surfaces,
+        doors: Vec::new(),
+        top_m: 0.0,
+        rooms: Meshes::new(),
+        lights: Vec::new(),
+        furniture: Vec::new(),
+    })
+}
+
+/// A masonry cell's frame (slice 4g): its origin on the cell's centre at
+/// `altitude_m` from the planet's centre, its x along the middle of the
+/// cell's edge `d0`, its y up the cell.
+pub fn masonry_frame(here: &crate::topology::DualCell, d0: usize, altitude_m: f32) -> Frame {
+    let y = here.direction;
+    let along =
+        (here.corners[d0] + here.corners[(d0 + 1) % here.corners.len()]) * 0.5 - here.direction;
+    let x = (along - y * along.dot(y)).normalize();
+    Frame {
+        origin: y * altitude_m,
+        x,
+        y,
+        z: x.cross(y),
+    }
+}
+
+/// One column of masonry in `sink`'s frame (slice 4g, `town-gates`): the
+/// one cut of a world town's masonry cell and a player's town wall's run
+/// (`building-planner` design 14), so the two have the same sides, walk,
+/// merlons and solids. `corners` are the cell's six in plan, edge `d` from
+/// corner `d` to `d + 1`; `span` its bottom and top over the frame's origin
+/// (a bottom over it is a gate's vault, seen from the passage under it);
+/// `merlons` the edges with two merlons each; `against` what masonry stands
+/// against each edge, bottom to top in the same frame, where no side is
+/// drawn; `seam_radius_m` the frame's origin's distance from the planet's
+/// centre, which the walk's seams across to its neighbours are read off.
+pub fn masonry_column(
+    sink: &mut Sink,
+    corners: [Vec2; 6],
+    (y0, y1): (f32, f32),
+    merlons: &[usize],
+    against: &dyn Fn(usize) -> Option<(f32, f32)>,
+    seam_radius_m: f32,
+    material: &super::MasonryMaterial,
+) {
     let outline = ccw(corners.to_vec());
     sink.face(
         &material.top,
@@ -1356,10 +1406,7 @@ pub fn cut_masonry(
     for d in 0..6 {
         let (a, b) = (corners[d], corners[(d + 1) % 6]);
         let mid = (a + b) * 0.5 - centre;
-        for (lo, hi) in open_spans(
-            (y0, y1),
-            against(d).map(|(bottom, top)| (bottom - ground_m, top - ground_m)),
-        ) {
+        for (lo, hi) in open_spans((y0, y1), against(d)) {
             sink.face(
                 &material.wall,
                 &[
@@ -1387,10 +1434,10 @@ pub fn cut_masonry(
     // two neighbours lean apart by the angle between their centres. Every
     // edge without merlons (more wall, a tower, the town) reaches across
     // the wedge with a strip of floor, which is not drawn and not solid.
-    for d in (0..6).filter(|d| !cell.merlons.iter().any(|&m| usize::from(m) % 6 == *d)) {
+    for d in (0..6).filter(|d| !merlons.contains(d)) {
         let (a, b) = (corners[d], corners[(d + 1) % 6]);
         let half = (a + b) * 0.5 - centre;
-        let seam = y1 * 2.0 * half.length() / (radius_m + ground_m);
+        let seam = y1 * 2.0 * half.length() / seam_radius_m;
         let out = half.normalize_or_zero() * seam;
         sink.surfaces.push(Surface::Floor {
             outline: ccw(vec![a, b, b + out, a + out]),
@@ -1399,8 +1446,7 @@ pub fn cut_masonry(
         });
     }
     let (w, h, t) = MERLON_M;
-    for &d in &cell.merlons {
-        let d = usize::from(d) % 6;
+    for &d in merlons {
         let (a, b) = (corners[d], corners[(d + 1) % 6]);
         let edge = b - a;
         let out = ((a + b) * 0.5 - centre).normalize_or_zero();
@@ -1411,19 +1457,6 @@ pub fn cut_masonry(
             sink.solid_box(p.x, y1, p.y, Vec3::new(w, h, t), ang);
         }
     }
-    let reach_m = corners.iter().map(|p| p.length()).fold(0.0f32, f32::max) + 1.0;
-    Ok(BuildingSolids {
-        frame,
-        reach_m,
-        solids: sink.solids,
-        roof_plan: Vec::new(),
-        surfaces: sink.surfaces,
-        doors: Vec::new(),
-        top_m: 0.0,
-        rooms: Meshes::new(),
-        lights: Vec::new(),
-        furniture: Vec::new(),
-    })
 }
 
 fn edge_ends(plan: &Plan, i: usize, d: usize) -> (Vec2, Vec2) {

@@ -43,6 +43,8 @@ pub const DATA_PREFIXES: &[&str] = &[
     "controls.key.",
     "controls.group.",
     "controls.does.",
+    // `regrow::PLANTS`: each regrown plant's name, capitals and entry by code.
+    "plant.",
     // `goods::GOODS`: each good's name by its saved code.
     "item.",
     // `inventory::Tool`: each tool's capitals and tiered names by code.
@@ -115,6 +117,9 @@ pub const DATA_PREFIXES: &[&str] = &[
     "planner.roof.",
     "planner.view.",
     "site.refused.",
+    // The town walls' reasons (`building::wall::WallRefusal`), held as keys
+    // in build mode's reason line (`builds::tests`).
+    "wall.refused.",
     "planner.adopted",
     "planner.saved",
     "site.planned_only",

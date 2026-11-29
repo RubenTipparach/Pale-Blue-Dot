@@ -21,3 +21,5 @@ drawn in code with the balatro-pixel-art kit, `tools/art/building_art.py`) is th
 which the game does not have yet, and the piece icons.
 
 The building planner's bill of materials (the Planner and Site tabs, `building-planner`) shows the pack goods by their own icons: `items/{planks,stone,log,rope,fibre}.png`, byte-identical copies of `assets/items/goods/<name>.png`, 16 px, shown at 2x.
+
+The Town walls tab (`building-planner` design 13 to 22) adds `rubble.png` and `door.png` (`assets/textures/settlement/<name>.png`, `repeat_m` 2.0 and mapped once per door face) and, for its bill, `items/iron-ingot.png`, a byte-identical copy of `assets/items/goods/iron-ingot.png`, 16 px, shown at 2x.

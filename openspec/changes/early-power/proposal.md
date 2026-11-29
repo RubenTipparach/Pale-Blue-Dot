@@ -1,11 +1,13 @@
 # Proposal: early power, windmills, water mills and the first lines
 
-Status: **planning only**. Nothing here is built. The mockup is M33's
-INFRASTRUCTURE tab (`docs/mockups/mission-tree.html#infrastructure`, was
-`#power`, the tree with Power as a branch, and its recipes) and its
-MILLS tab (`#mills`, a windmill on a rise and a water mill on a river joined
-by a pole line, by day and lit at night). The game code waits on the owner's
-look at the mockup and a request to build it.
+Status: **approved for build** (owner, 2026-11-29: "Approved everything for
+build. Only thing that I wanted extra was aquaducts (made of stone or
+wood)"). The mockups are M33's INFRASTRUCTURE tab
+(`docs/mockups/mission-tree.html#infrastructure`, was `#power`) and MILLS
+tab (`#mills`), and M20's EARLY GRID tab
+(`docs/mockups/industry.html#early-grid`). The owner's survey answers of the
+same day (G12 to G14, G24) are folded in (design 13.11 and 14); the game code
+starts after this write-up.
 
 ## Why
 
@@ -18,7 +20,8 @@ The owner, 2026-11-26, verbatim:
 
 and, the same day: "phase 4 is two parts that can be worked on in parallel:
 infrastructure and survival". Early power is phase 4's infrastructure part,
-beside town building and civil works (CLAUDE.md, "The first game loop";
+beside town building and town walls (civil works were dropped, owner
+2026-11-29; CLAUDE.md, "The first game loop";
 power generation's first rungs, water and wind, were bumped to phase 4 on
 2026-11-21).
 
@@ -51,11 +54,30 @@ change is that rung, and it leads into M20 without contradicting it.
 - **The first appliances**, proposals: an electric lamp, a motor for the
   grinder and the mixer (`townsfolk` design 41's stations), and a bellows
   for the forge.
+- **Power in a town** (owner, 2026-11-29, survey G24: "Power allows people
+  to be able to cook food, run hot water, power conveyor belts"): an
+  electric stove and a hot water boiler join the appliances, and powered
+  belts draw on the line (`early-automation` design 17). A list of
+  near-steam-age ideas is set out for the owner to pick from (design 14.2).
+  Coal and oil power, vehicles, more appliances and basic computing come with
+  phase 5, mass transportation (the owner's words).
+- **Electric windmills come later, with batteries** (owner, 2026-11-29,
+  survey G14: "because wind isn't as reliable as water it will need battery
+  to store power").
 - **New goods and blocks**, proposals: wooden gear, axle, millstone, flour,
   loaf, feed mash, copper wire, dynamo, power pole, electric lamp, motor,
   bellows; the windmill and the water mill.
-- **Config**: `assets/config/power.ron` (proposed shape in design 8), every
+- **Config**: `assets/config/power.ron` (proposed shape in design 9), every
   number a first guess with its unit.
+- **How power works** (design 13, 2026-11-29, the owner: "propose how were
+  gonna do power stuff"): shaft power and electric power; the network as a
+  derived union of pole, mill and appliance records, joined in reach and
+  split when a pole is broken; a once-a-second server tick; the share rule in
+  twentieths; station checkpoints so a job on a changing share stays derived;
+  what the player sees (lamps as the meter, a look-at line, a panel row);
+  stored records against derived state; one server rule in `pbd-core`; and
+  the hand-over to M20's tier II. Automation on this power is its own change,
+  `early-automation`.
 
 ## What does not change
 
@@ -70,10 +92,13 @@ change is that rung, and it leads into M20 without contradicting it.
 
 - `assets/config/power.ron` (new), `recipes.ron` (new rows), the Power
   branch's rows in `infrastructure_missions.ron` (new), `locale_en.yaml` (names and help lines).
-- `pbd-core`: a power network (`power.rs`) beside `station.rs`; the
+- `pbd-core`: a power network (`power.rs`) beside `station.rs`, the one
+  rule the server runs (design 13); the
   windmill's and water mill's rules read `wind::wind_at` and the river's
   flow (`water-flow`, `log_drive`'s water sample).
 - `pbd-app`: the two mills, the poles and the line as lit, textured models
   (`field_light::LitByField`, `LitLikeTerrain`).
 - Mockup: M33 version 10, POWER and MILLS tabs; from version 12 the POWER
   tab is the INFRASTRUCTURE tab (`#infrastructure`, `#power` redirects).
+  M20 (`docs/mockups/industry.html`) gains the EARLY GRID tab
+  (`#early-grid`, design 12 and 13), the network working in one valley.

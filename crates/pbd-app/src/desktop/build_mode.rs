@@ -568,13 +568,18 @@ pub(super) fn reference(piece: &Piece) -> Option<Vec3> {
         Shape::Furniture { .. } => 0.5,
         // At the posts' tops.
         Shape::Beam { .. } => 2.8,
+        // A wall's course and a tower at their middle; a well at its rim.
+        Shape::Rampart { base, top, .. } | Shape::Tower { base, top, .. } => {
+            f32::from(top.saturating_sub(base)) * 0.5
+        }
+        Shape::Well { .. } => 0.5,
     };
     let alt = column::layer_altitude(piece.shape.layer() as usize) + lift;
     Some(mean * (PLANET_RADIUS + alt))
 }
 
 /// Aim, check, show and build: one frame of build mode.
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn aim_and_build(
     mut mode: ResMut<BuildMode>,
     cameras: Query<(&GlobalTransform, &Camera), With<Camera3d>>,
@@ -593,11 +598,13 @@ pub fn aim_and_build(
     ),
     mut cache: Local<GroundCache>,
     mut patch_cache: Local<Option<(u32, std::sync::Arc<pbd_core::settlement::chart::Patch>)>>,
-    (mut did, choices, data, mut in_hand): (
+    (mut did, choices, data, mut in_hand, mut stakes, sites): (
         MessageWriter<pbd_app::missions::Did>,
         Res<super::construction::PlanChoices>,
         Res<pbd_app::construction::PlannerData>,
         ResMut<super::construction::PlanInHand>,
+        ResMut<super::construction::WallStakes>,
+        Res<pbd_app::construction::Sites>,
     ),
 ) {
     if !mode.on || mode.picker || mode.quiet {
@@ -720,6 +727,9 @@ pub fn aim_and_build(
     let mut remove = None;
     let planned = save.identity.building() == pbd_core::building::site::BuildingSetting::Planned;
     let mut setting_out = None;
+    // A town wall or a well (`building-planner` design 15, 18): traced, its
+    // stakes driven and its site set out by the core's rules.
+    let mut traced: Option<(Option<String>, Option<u64>)> = None;
     let candidate: Option<Vec<Piece>> = match tool {
         Tool::Wall => wall(Opening::None),
         // A door from the pack, aimed at a doorway with none (design B8);
@@ -789,6 +799,28 @@ pub fn aim_and_build(
                 ),
             )]),
         },
+        Tool::Blueprint
+            if choices
+                .0
+                .get(mode.choice % choices.0.len().max(1))
+                .is_some_and(|h| h.traced.is_some()) =>
+        {
+            let hand = choices.0[mode.choice % choices.0.len().max(1)].clone();
+            let (shown, set) = super::construction::traced_here(
+                &fine,
+                &mut save,
+                &mut cache,
+                &data,
+                &near,
+                &mut stakes,
+                (&sites, &builds.pieces),
+                &hand,
+                cell,
+                (mode.place, mode.take),
+            );
+            traced = Some((shown.reason, set));
+            Some(shown.pieces)
+        }
         Tool::Blueprint => {
             // A plan: the planner's, a preset or the player's own
             // (`building-planner` design 5), charted on the ground here.
@@ -870,10 +902,20 @@ pub fn aim_and_build(
             }
             None => (true, None),
         }
+    } else if let Some((reason, _)) = &traced {
+        (reason.is_none(), reason.clone())
     } else if let Some((site_patch, base, charted, hand)) = &setting_out {
         // A whole plan, checked against the world (`building-planner` 5).
         match super::construction::check_here(
-            &fine, &save, &mut cache, site_patch, charted, *base, &near, &data, &hand.plan,
+            &fine,
+            &save,
+            &mut cache,
+            site_patch,
+            charted,
+            *base,
+            &near,
+            &data,
+            Some(&hand.plan),
         ) {
             Ok(()) => (true, None),
             Err((why, _)) => (false, Some(why.key())),
@@ -912,7 +954,12 @@ pub fn aim_and_build(
         note.say_for(now, text, 0.25);
     }
     let is_door = |p: &Piece| matches!(p.shape, Shape::Door { .. });
-    if mode.place && remove.is_none() {
+    if let Some((_, set)) = &traced {
+        if let Some(id) = set {
+            info!("SITE {id} traced and set out");
+            note.say(now, tr("site.set_out"));
+        }
+    } else if mode.place && remove.is_none() {
         if ok
             && planned
             && let Some((_, base, _, hand)) = &setting_out
@@ -1254,7 +1301,10 @@ pub fn spawn_ui(
                 },
             ));
             for (index, k) in assets.kits.kits.iter().enumerate() {
-                let texture = |name: &str| server.load(format!("textures/settlement/{name}.png"));
+                // The towns' own loader: the first load of a path fixes its
+                // sampler, and a plain load here left the town walls that
+                // share these textures clamped and linear (streaked).
+                let texture = |name: &str| pbd_app::towns::texture(&server, name);
                 panel
                     .spawn((
                         Node {

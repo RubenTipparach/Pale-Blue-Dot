@@ -1,0 +1,9 @@
+// The town walls' and wells' baked props (tools/art/wall_props.py):
+// each mesh's name in wall_props.glb, its settlement texture and its
+// height as baked, metres. Written by the script; do not edit.
+[
+    (model: "palisade_log_a", texture: "bark", height_m: 4.200),
+    (model: "palisade_log_b", texture: "bark", height_m: 4.200),
+    (model: "palisade_log_c", texture: "bark", height_m: 4.200),
+    (model: "windlass", texture: "timber", height_m: 1.250),
+]

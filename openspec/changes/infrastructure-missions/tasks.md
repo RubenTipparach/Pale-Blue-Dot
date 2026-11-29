@@ -1,8 +1,9 @@
 # Tasks: infrastructure-missions
 
-Phase 4a. Section 1 is this write-up and the mockup; the rest waits for the
-owner to look at M33's INFRASTRUCTURE tab and ask for the build (CLAUDE.md,
-"Write it up before touching code").
+Phase 4a. Approved for build (owner, 2026-11-29: "Approved everything for
+build. Only thing that I wanted extra was aquaducts (made of stone or
+wood)"). Section 1 is the write-up and the mockup; sections 2 to 4 are the
+build.
 
 ## 1. The write-up and the mockup
 
@@ -19,7 +20,8 @@ owner to look at M33's INFRASTRUCTURE tab and ask for the build (CLAUDE.md,
 - [x] 1.4 Screenshots in `docs/screenshots/infrastructure-missions/`
       (headless Chromium, software rendering, said so).
 - [x] 1.5 The tracker's M33 card and roadmap step 4a, `mockup-work.md`.
-- [ ] 1.6 Published (the owner's session) and the owner's review.
+- [x] 1.6 Published and the owner's review: approved for build,
+      2026-11-29.
 
 ## 2. Moving the roads (the game; waits on a request)
 
@@ -52,11 +54,16 @@ of this is done in this round.
       (today).
 - [ ] 3.2 `site` and `raise` from the building planner's events: Lay a plot,
       Raise a building (today).
-- [ ] 3.3 The mason's bench, dressed stone, mortar and the civil kit's
-      presets (`bp-*`, design 4) with their rules; `works`: the Civil works
-      branch.
-- [ ] 3.4 `ask` and `grow`, with town growth on the grid (M15, M22).
+- [ ] 3.3 The Town walls branch on `raise` by preset and cells and
+      `walled`, with `building-planner` task 5.4's wall presets; `bp-well`
+      with the well preset. (Was the Civil works branch, dropped 2026-11-29.)
+- [ ] 3.4 `ask` and `grow`, with town growth on the grid (M15, M22): `ask`
+      counts a handed-in want mission, the house mission first
+      (`town-growth` design 5).
 - [ ] 3.5 The Power branch, with `early-power`'s build.
+- [ ] 3.6 The Automation branch (`early-automation` design 7, eight
+      missions with `aqueduct`, `boats` and `belt`), with that change's
+      build; M33's Infrastructure tab gains it (the mockup session).
 
 ## 4. Proof
 

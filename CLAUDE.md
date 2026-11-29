@@ -147,6 +147,47 @@ is a flat-coloured mesh:
   real creases (a board's edge, a hoof), and a curved silhouette has the
   segments to read as curved.
 
+## Models are baked, not built in code (owner, 2026-11-28)
+
+**Standing instruction from the user:** "Bake all models as models. No
+need to generate them with code. ... The only thing generated via code are
+terrain meshes and houses". Every model in the world is a model file:
+- creatures, fish, birds, props, tools, crops, plants, furniture, carts,
+  boats and craft are glTF files in `assets/models/`, made once (in
+  Blender, or by a committed bake script in `tools/art/` that writes the
+  file) and loaded by the game;
+- the game never assembles a model's mesh from boxes or vertices at run
+  time, and never rewrites a model's mesh to animate it: motion is joints
+  (a skinned mesh) or transforms;
+- a variation (a coat, a size, a growth stage) is a tint, a scale or a
+  separate baked file, not a mesh built for it;
+- the exceptions are the terrain's meshes and houses (the building
+  planner's pieces), which stay generated in code, and water (owner, the
+  same day: "Water would be an exception to add too"): the sea, rivers,
+  lakes, falls and poured water.
+
+Also generated in code, shaped by the world or the player at run time
+(recommendation taken, ask only with screenshots; not the owner's words):
+- the sky, clouds, atmosphere, rain and snow (rendering, not models);
+- roads and paths, the world's and the player's paving, which follow the
+  ground;
+- whatever spans two points: the fishing line, ropes, power lines, rails
+  and cart track;
+- whatever the player builds from cells: placed and dug cells (terrain),
+  bridges and civil works, player-built ships and craft, cell-built wrecks;
+- build previews: the planner's ghosts, survey stakes' marked lines, the
+  crack overlay on a cell being broken.
+
+Baked pieces placed by code: trees, grass tufts, crops and plants are
+baked per species and stage, and code only scatters them; particles
+(sparks, splashes, smoke, flames) are a baked sprite or mesh that code
+moves. A baked model that flexes (the fishing rod's bend) bends on the GPU,
+in its vertex shader from one value or by a chain of joints, never by
+rewriting its vertices (owner: "Rods bend is a vertex shader? Isn't it").
+
+The textures, lighting and look rules above apply to the baked files as
+they did to the built ones.
+
 ## Notes stay out of the game (owner, 2026-11-15)
 
 **Standing instruction from the user:** "notes belong in mockups and chats,
@@ -692,10 +733,22 @@ which wait for a request.
   **Phase 4 is two parts, worked on in parallel** (owner, 2026-11-26:
   "phase 4 is two parts that can be worked on in parallel: infrastructure
   and survival"):
-  - **Infrastructure**: town building, civil works and early power
-    (windmills that grind food, water mills for hydro power to run
-    appliances, power lines, no batteries yet; `early-power`, M33's Power
-    tab);
+  - **Infrastructure**: town building (`town-growth`, M15), town walls
+    and wells in the building planner, and early power (windmills that
+    grind food, water mills for hydro power to run appliances, power
+    lines, no batteries yet; `early-power`, `early-automation`, M20 and
+    M33). Civil works are dropped (owner, 2026-11-29: "I would get rid of
+    civil works, just the ability to build those town walls would be
+    nice, you can roll that into the ouse building/architecture system",
+    and "make the wells part of the building planner too";
+    `building-planner`, M6's Town walls tab). From the survey (owner,
+    2026-11-29): aqueducts that carry water and items in little boats
+    come in phase 4's automation ("Aquaducts too"); crops need water
+    (`crop-water`); towns grow by missions to build houses for their
+    people, never on their own ("my idea was to take on missions to build
+    out hoses for people"); power lets people cook, run hot water and run
+    conveyor belts; electric windmills come later with batteries ("wind
+    isn't as reliable as water it will need battery to store power");
   - **Survival**: below (`survival-mode`, `wildfire`, M39).
   Survival comes in phase 4 too (owner, 2026-11-22: "bump surivival to
   phase 4 s well"; first planned as 3c, 2026-11-18: "3c will add survival
@@ -729,7 +782,11 @@ which wait for a request.
   `land-transport`; the hand cart and the horse cart moved to phase 3 on
   2026-11-22, above), hiring
   workers to transport goods, and
-  basic conveyors, aqueducts and minecart track (M20, M28).
+  minecart track (M20, M28); basic conveyors and aqueducts come earlier, in
+  phase 4's automation (owner, 2026-11-29). With it, coal and oil power,
+  vehicles, appliances and basic computing (owner, 2026-11-29: "Mass
+  transportation will introduce coal and oil power and we'll have all our
+  vehicle, appliances, basic computing etc").
 - **Then the age of flight and industry** ("after mass transit we'll get
   into age of flight and mass mining, oil, industrialization, advanced power
   generation"): aircraft (M24), mass mining, oil, industry and the power

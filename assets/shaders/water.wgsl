@@ -172,6 +172,14 @@ struct WaterView {
     feet_more: array<vec4<f32>, 8>,
     // `glowing-mushrooms`: the carried lights, two a light (`carried_light`).
     carried: array<vec4<f32>, 8>,
+    // The held light's glow card (`carried_light::HeldGlow`; `glowing-
+    // mushrooms`, "The held glow over water"): its centre from the camera,
+    // w one while it is drawn, and its two half edges, the body frame's
+    // axes; rgb its colour times strength.
+    held_glow_at: vec4<f32>,
+    held_glow_right: vec4<f32>,
+    held_glow_up: vec4<f32>,
+    held_glow_colour: vec4<f32>,
 }
 @group(0) @binding(0) var<uniform> view: WaterView;
 @group(0) @binding(1) var<storage,read> cells: array<Cell>;
@@ -818,6 +826,81 @@ fn carried_light(lights: array<vec4<f32>, 8>, p: vec3<f32>, n: vec3<f32>) -> vec
     return sum;
 }
 
+// The held light's glow (`glowing-mushrooms`, "The held glow over water"):
+// an additive card in eye space, drawn in the main pass before the water and
+// writing no depth, so the water laid over the scene by its cover replaced
+// the glow it covered. The water adds it back exactly as the card draws it:
+// the view ray meets the card's plane, the card's UV reads the glow
+// texture's alpha (`assets/textures/held_light/glow.png`, 16 px, one colour)
+// bilinearly and clamped to the edge as the card's linear sampler does, and
+// the unlit additive material gives its colour times that alpha. The table
+// is the texture's alpha, four texels a word, low byte first, rows from the
+// top; a test holds it to the PNG, and `HeldGlow::along` is the Rust twin.
+const HELD_GLOW_SIZE: i32 = 16;
+const HELD_GLOW_ALPHA: array<u32, 64> = array<u32, 64>(
+    0x00000000u, 0x01000000u, 0x00000001u, 0x00000000u,
+    0x00000000u, 0x09070402u, 0x02040709u, 0x00000000u,
+    0x03000000u, 0x18150f09u, 0x090f1518u, 0x00000003u,
+    0x0b030000u, 0x302a2015u, 0x15202a30u, 0x0000030bu,
+    0x15090200u, 0x4f463725u, 0x2537464fu, 0x00020915u,
+    0x200f0400u, 0x76674f37u, 0x374f6776u, 0x00040f20u,
+    0x2a150700u, 0xa48a6746u, 0x46678aa4u, 0x0007152au,
+    0x30180901u, 0xd4a4764fu, 0x4f76a4d4u, 0x01091830u,
+    0x30180901u, 0xd4a4764fu, 0x4f76a4d4u, 0x01091830u,
+    0x2a150700u, 0xa48a6746u, 0x46678aa4u, 0x0007152au,
+    0x200f0400u, 0x76674f37u, 0x374f6776u, 0x00040f20u,
+    0x15090200u, 0x4f463725u, 0x2537464fu, 0x00020915u,
+    0x0b030000u, 0x302a2015u, 0x15202a30u, 0x0000030bu,
+    0x03000000u, 0x18150f09u, 0x090f1518u, 0x00000003u,
+    0x00000000u, 0x09070402u, 0x02040709u, 0x00000000u,
+    0x00000000u, 0x01000000u, 0x00000001u, 0x00000000u
+);
+fn held_glow_texel(x: i32, y: i32) -> f32 {
+    let i = clamp(y, 0, HELD_GLOW_SIZE - 1)*HELD_GLOW_SIZE + clamp(x, 0, HELD_GLOW_SIZE - 1);
+    let word = HELD_GLOW_ALPHA[i/4];
+    return f32((word >> (u32(i%4)*8u)) & 255u)/255.0;
+}
+// The glow over a pixel whose view ray from the camera is `ray`, where the
+// card is met before `reach` ray lengths; none while no glow is drawn.
+fn held_glow(ray: vec3<f32>, reach: f32) -> vec3<f32> {
+    if (view.held_glow_at.w <= 0.0) { return vec3<f32>(0.0); }
+    let c = view.held_glow_at.xyz;
+    let r = view.held_glow_right.xyz;
+    let u = view.held_glow_up.xyz;
+    let n = cross(r, u);
+    let dn = dot(ray, n);
+    if (abs(dn) < 1e-20) { return vec3<f32>(0.0); }
+    let t = dot(c, n)/dn;
+    if (t <= 0.0 || t >= reach) { return vec3<f32>(0.0); }
+    let p = ray*t - c;
+    let s = dot(p, r)/max(dot(r, r), 1e-12);
+    let w = dot(p, u)/max(dot(u, u), 1e-12);
+    if (abs(s) > 1.0 || abs(w) > 1.0) { return vec3<f32>(0.0); }
+    let xy = vec2<f32>(0.5 + 0.5*s, 0.5 - 0.5*w)*f32(HELD_GLOW_SIZE) - 0.5;
+    let i0 = floor(xy);
+    let f = xy - i0;
+    let x = i32(i0.x);
+    let y = i32(i0.y);
+    let a = mix(mix(held_glow_texel(x, y), held_glow_texel(x + 1, y), f.x),
+        mix(held_glow_texel(x, y + 1), held_glow_texel(x + 1, y + 1), f.x), f.y);
+    return view.held_glow_colour.rgb*a;
+}
+// The glow over the screen point `uv`, wherever behind it the scene is.
+fn held_glow_at_uv(uv: vec2<f32>) -> vec3<f32> {
+    if (view.held_glow_at.w <= 0.0) { return vec3<f32>(0.0); }
+    return held_glow(reconstruct_local(uv, 0.01) - view.camera_time.xyz, 1.0e30);
+}
+// The glow the main pass laid over the screen point `uv`: only where the card
+// is nearer than what is drawn there, as the card's depth test has it, so a
+// thing nearer than the card (the torch's own head) takes none ("The held
+// glow over the sky").
+fn held_glow_over(uv: vec2<f32>) -> vec3<f32> {
+    if (view.held_glow_at.w <= 0.0) { return vec3<f32>(0.0); }
+    let depth = load_depth(uv);
+    if (depth <= 1e-7) { return held_glow_at_uv(uv); }
+    return held_glow(reconstruct_local(uv, depth) - view.camera_time.xyz, 1.0);
+}
+
 // The lamps near the eye on a point (`lampLight` with a wrap of one), as the
 // mist and the bubbles take them.
 fn fall_lamps(p: vec3<f32>, n: vec3<f32>) -> vec3<f32> {
@@ -1099,7 +1182,12 @@ fn fragment(in: VertexOut, @builtin(front_facing) front: bool) -> @location(0) v
     // the water reads it (`ocean-environments` B24).
     let csize = vec2<i32>(textureDimensions(scene_color));
     let rpx = clamp(vec2<i32>(refracted_uv*vec2<f32>(csize)),vec2<i32>(0),csize-1);
-    let scene = textureLoad(scene_color,rpx,0).rgb;
+    // The held glow is in the scene's colour (drawn in the main pass); what
+    // the water shows through itself is the scene behind it, and the glow
+    // is laid over the water whole below.
+    let scene = max(textureLoad(scene_color,rpx,0).rgb
+        - held_glow_at_uv((vec2<f32>(rpx) + 0.5)/vec2<f32>(csize)), vec3<f32>(0.0));
+    let glow_here = held_glow(in.local_position - view.camera_time.xyz, 1.0);
     let to_camera = view.camera_time.xyz-in.local_position;
     let camera_distance = length(to_camera);
     let look = safe_normal(to_camera);
@@ -1166,7 +1254,7 @@ fn fragment(in: VertexOut, @builtin(front_facing) front: bool) -> @location(0) v
         // composite draws them in front of the seabed (`ocean-environments`
         // B5): the sheet is drawn over the composite, so it carries its own.
         seen += under_water_light(view.camera_time.xyz, -look, camera_distance);
-        return vec4<f32>(seen,water_cover(in));
+        return vec4<f32>(seen + glow_here,water_cover(in));
     }
     var reflected_ray = reflect(-look,normal);
     // A wall of the game's water (a fall, a sheet's edge) mirrors the sky as
@@ -1291,8 +1379,8 @@ fn fragment(in: VertexOut, @builtin(front_facing) front: bool) -> @location(0) v
     let fog = distance_fog(in.local_position,radial,sun_direction);
     let fogged = mix(color,fog.rgb,fog.a*clamp(in.sky_light,0.,1.));
     // The clouds over this water are the clouds pass's, drawn after the sheet
-    // over everything against depth.
-    return vec4<f32>(fogged,water_cover(in));
+    // over everything against depth. The held glow is in front of it all.
+    return vec4<f32>(fogged + glow_here,water_cover(in));
 }
 
 // ---- The sea's screen trace (`lighting-model` L8, 10.3) ----------------------
@@ -2909,7 +2997,9 @@ fn rain_depth_m(uv: vec2<f32>) -> f32 {
 @fragment
 fn rain_compose(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
     let uv = in.uv;
-    let scene = textureSampleLevel(scene_color,scene_sampler,uv,0.0).rgb;
+    // The held glow goes over the haze, as in `rain`.
+    let glow = held_glow_over(uv);
+    let scene = max(textureSampleLevel(scene_color,scene_sampler,uv,0.0).rgb - glow, vec3<f32>(0.0));
     let size = vec2<f32>(textureDimensions(rain_half_tex));
     let at = uv*size - 0.5;
     let corner = floor(at);
@@ -2932,22 +3022,25 @@ fn rain_compose(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
         if (gap < nearest_gap) { nearest_gap = gap; nearest = gathered; }
     }
     let gathered = select(nearest, sum/max(weight, 1e-6), weight > 1e-3);
-    return vec4<f32>(scene*gathered.a + gathered.rgb, 1.0);
+    return vec4<f32>(scene*gathered.a + gathered.rgb + glow, 1.0);
 }
 
 @fragment
 fn rain(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
     let uv = in.uv;
-    let scene = textureSampleLevel(scene_color,scene_sampler,uv,0.0).rgb;
+    // The held glow is nearer than any rain ("The held glow over the sky"):
+    // the haze is laid over the scene without it, and it goes back on top.
+    let glow = held_glow_over(uv);
+    let scene = max(textureSampleLevel(scene_color,scene_sampler,uv,0.0).rgb - glow, vec3<f32>(0.0));
     let range = view.rain_look.w;
-    if (range <= 0.0 || rain_under_water()) { return vec4<f32>(scene,1.0); }
+    if (range <= 0.0 || rain_under_water()) { return vec4<f32>(scene + glow,1.0); }
     let ray = view_ray(uv);
     let center = view.planet_center.xyz;
     let eye = ray.origin-center;
     let base = view.cloud_clouds.x;
     // From above the cloud base the clouds are in front of the rain and the
     // storm reads through them; the volume is for looking along and up at it.
-    if (length(eye) >= base) { return vec4<f32>(scene,1.0); }
+    if (length(eye) >= base) { return vec4<f32>(scene + glow,1.0); }
     var far = range;
     let depth = load_depth(uv);
     if (depth > 1e-7) {
@@ -2957,14 +3050,14 @@ fn rain(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
     if (sea.x > 0.0 && !sea_gap(uv)) { far = min(far,sea.x); }
     let ceiling = cloud_sphere_hit(eye,ray.direction,base);
     if (ceiling.y > 0.0) { far = min(far,ceiling.y); }
-    if (far <= 1.0) { return vec4<f32>(scene,1.0); }
+    if (far <= 1.0) { return vec4<f32>(scene + glow,1.0); }
     if (view.rain_shell.w > 0.5) {
         let pixel = in.uv*vec2<f32>(textureDimensions(scene_color));
         let jitter = fract(52.9829189*fract(dot(pixel, vec2<f32>(0.06711056, 0.00583715))));
-        return rain_shells(scene,eye,ray.direction,far,range,jitter);
+        return rain_shells(scene,eye,ray.direction,far,range,jitter) + vec4<f32>(glow, 0.0);
     }
     let gathered = rain_volume(uv, eye, ray.direction, far);
-    return vec4<f32>(scene*gathered.a + gathered.rgb, 1.0);
+    return vec4<f32>(scene*gathered.a + gathered.rgb + glow, 1.0);
 }
 
 // The volume's sixteen jittered steps along the ray through `uv` up to

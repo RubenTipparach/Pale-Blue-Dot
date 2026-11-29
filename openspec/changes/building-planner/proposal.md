@@ -71,6 +71,21 @@ build that design.
 - **Phase 3.** CLAUDE.md's roadmap and the tracker's Roadmap list it with the
   townsfolk.
 
+## Town walls and wells (phase 4a, added 2026-11-29)
+
+The owner, 2026-11-29: "I would get rid of civil works, just the ability to
+build those town walls would be nice, you can roll that into the ouse
+building/architecture system", and "make the wells part of the building
+planner too". The civil works change is withdrawn. Town walls (a palisade, a
+stone wall, a stone wall with towers, matched to the world's walled towns)
+and wells (a well and a well house) become presets of this planner: a wall
+traced with survey stakes on the hex grid as a road is, built piece by piece
+as a site and changed mid-build. Design 13 to 22; M6's Town walls tab
+(`building.html#walls`). Approved for build (owner, 2026-11-29: "Approved
+everything for build. Only thing that I wanted extra was aquaducts (made of
+stone or wood)"); W28 to W30 answered the same day, the recommendations
+accepted (design 20).
+
 ## Capabilities
 
 ### New Capabilities

@@ -75,4 +75,18 @@
             roof: [("fibre", 3), ("log", 1)],
         ),
     },
+    // Town walls and wells (design 17, 18), first guesses: a stone run is
+    // four courses (12 stone a cell), a palisade run a bank and its logs, a
+    // well 10 stone, 2 log, 1 rope and 1 bucket (its shaft is dug, not paid
+    // for), a well house's roof 4 planks and 2 log more.
+    walls: (
+        rampart: [("stone", 3)],
+        bank: [("block:dirt", 2)],
+        palisade: [("log", 3)],
+        tower: [("stone", 30), ("planks", 6)],
+        well_lining: [("stone", 6)],
+        well_parapet: [("stone", 4)],
+        windlass: [("log", 2), ("rope", 1), ("bucket", 1)],
+        well_roof: [("planks", 4), ("log", 2)],
+    ),
 )

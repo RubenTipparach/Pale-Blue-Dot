@@ -219,6 +219,17 @@ select{font:14px var(--body);background:var(--raise);color:var(--ink);border:1px
   .plist{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}
 }
 @media (max-width:480px){.tab{font-size:15px;padding:7px 10px}.ptop{top:6px}.seg.auto .btn{font-size:12.5px;padding:3px 6px}.editbar{bottom:126px}}
+/* the Town walls tab */
+.walls .stage{background:#0e1424}
+.walls .seg.stages{display:grid;grid-template-columns:repeat(8,1fr);gap:3px;background:none;padding:0}
+.walls .seg.stages .btn{padding:4px 0;text-align:center}
+.walls .seg.views,.walls .seg.pre{background:none;padding:0}
+.stepline{font-size:12.5px;color:var(--muted);line-height:1.35}
+.wplan{width:100%;height:220px;display:block;border:1px solid var(--line);border-radius:4px;background:#0f2433;cursor:crosshair;touch-action:manipulation}
+.walls .bom .row{grid-template-columns:24px 1fr auto auto}
+.walls .bom img{width:24px;height:24px}
+.walls .pill.bad{background:#7a2a22;color:#ffe0d8}
+@media (max-width:1000px){.walls .dbg{max-width:calc(100% - 90px)}}
 #err{position:fixed;left:8px;bottom:8px;max-width:60ch;background:#400;color:#fff;font:12px var(--mono);padding:6px;white-space:pre-wrap;z-index:9}
 </style>
 
@@ -231,6 +242,7 @@ select{font:14px var(--body);background:var(--raise);color:var(--ink);border:1px
       <button class="tab" role="tab" data-tab="planner" aria-selected="false">Planner</button>
       <button class="tab" role="tab" data-tab="site" aria-selected="false">Site</button>
       <button class="tab" role="tab" data-tab="builder" aria-selected="false">Free building</button>
+      <button class="tab" role="tab" data-tab="walls" aria-selected="false">Town walls</button>
     </nav>
   </header>
 
@@ -324,15 +336,36 @@ select{font:14px var(--body);background:var(--raise);color:var(--ink);border:1px
     </div>
   </section>
 
+  <section class="pane" id="pane-walls" data-pane="walls" hidden aria-label="Town walls">
+    <div class="builder site walls">
+      <div class="stage">
+        <canvas id="wcv" tabindex="0" aria-label="A hamlet of four houses round a well, with a town wall being built round it. Drag to turn the view."></canvas>
+        <div class="dbg" id="wtop"></div>
+        <div class="sbom" id="wbom"></div>
+        <div class="ghostline"><span class="pill" id="wpill"></span></div>
+      </div>
+      <aside class="side" aria-label="Town walls controls">
+        <div class="field"><span>Preset</span><div class="seg auto pre" id="wpre"></div></div>
+        <div class="field"><span>Wall line: tap a cell for a stake, a stake to pull it</span><canvas id="wplan" class="wplan" aria-label="The wall's plan from above: the stakes numbered, built runs filled, ghosts dashed, the gate amber"></canvas><div class="seg"><button class="btn" id="wring">Ring</button><button class="btn" id="wclear">Clear</button><button class="btn" id="wclose" aria-pressed="true">Closed</button><button class="btn" id="wgL" aria-label="Move the gate back along the line">Gate &#x2190;</button><button class="btn" id="wgR" aria-label="Move the gate on along the line">Gate &#x2192;</button></div></div>
+        <div class="field"><span>Build stage</span><div class="seg auto stages" id="wstages"></div><div class="seg"><button class="btn" id="wprev">&#x2190; Back</button><button class="btn go" id="wnext">Next &#x2192;</button></div><div class="stepline" id="wstep"></div></div>
+        <div class="field"><span>Bill</span><div class="bom" id="wbill"></div></div>
+        <div class="field"><span>Gate doors</span><div class="seg"><button class="btn" id="wdOpen" aria-pressed="true">Open</button><button class="btn" id="wdShut" aria-pressed="false">Shut</button></div></div>
+        <div class="field"><span>Well</span><div class="seg"><button class="btn" id="wwOpen" aria-pressed="true">Open well</button><button class="btn" id="wwHouse" aria-pressed="false">Well house</button></div></div>
+        <div class="field"><span>Time</span><div class="seg"><button class="btn" id="wtNight" aria-pressed="true">22:00</button><button class="btn" id="wtDay" aria-pressed="false">14:00</button></div></div>
+        <div class="field"><span>Look at</span><div class="seg auto views" id="wviews"></div></div>
+        <div class="keys">Drag to turn &middot; right-drag or <kbd>Shift</kbd>-drag to slide &middot; wheel or pinch to zoom</div>
+      </aside>
+    </div>
+  </section>
 
 </div>
 <dialog class="infomodal" id="modal" aria-labelledby="mtitle">
   <div class="mhead"><b id="mtitle">Hex House Builder (M6)</b><button id="mclose" aria-label="Close">&#x2715;</button></div>
-  <nav class="mnav"><a href="#m-about">About</a><a href="#m-planner">Planner</a><a href="#m-site">Site</a><a href="#m-tune">Tunables</a><a href="#m-free">Free building</a><a href="#p-h">Pieces</a><a href="#c-h">Checks</a><a href="#q-h">Questions</a></nav>
+  <nav class="mnav"><a href="#m-about">About</a><a href="#m-planner">Planner</a><a href="#m-site">Site</a><a href="#m-tune">Tunables</a><a href="#m-free">Free building</a><a href="#m-walls">Town walls</a><a href="#p-h">Pieces</a><a href="#c-h">Checks</a><a href="#q-h">Questions</a></nav>
   <div class="mbody">
     <h2 id="m-about">About</h2>
     <p>Building on the hex grid, from a plan. The owner, 2026-11-23: <q>Make presets for houses and buildings too. I want the player to be able to design structures and build according to blue prints. That way we avoid the jankiness of free building. Buildings can be modified mid builds in the building planner too. Please mock this up so I can fine tune it.</q> The OpenSpec change is <code>building-planner</code> (phase 3); it builds on <code>player-building</code>, whose build mode is the <b>Free building</b> tab. Everything on this page is proposed, not built.</p>
-    <p>Three tabs, one 3D view at a time: <b>Planner</b> (the drafting table's screen, drawn flat as the game's screen would be), <b>Site</b> (the plan set out and built in the world, in 3D) and <b>Free building</b> (today's single-piece builder). The open tab is in the link: <code>#planner</code>, <code>#site</code>, <code>#builder</code>. Only the open tab's view is made and drawn; a 3D view is made the first time its tab opens.</p>
+    <p>Four tabs, one 3D view at a time: <b>Planner</b> (the drafting table's screen, drawn flat as the game's screen would be), <b>Site</b> (the plan set out and built in the world, in 3D), <b>Free building</b> (today's single-piece builder) and <b>Town walls</b> (a town wall and a well round a hamlet; phase 4a). The open tab is in the link: <code>#planner</code>, <code>#site</code>, <code>#builder</code>, <code>#walls</code>. Only the open tab's view is made and drawn; a 3D view is made the first time its tab opens.</p>
     <p>Sizes are the engine's: a cell is 2.833 m flat to flat, a layer 1 m, a storey 3 layers. Walls, floors, roofs and ground are the game's own textures (the settlement set and the terrain atlas, sampled nearest); the goods in the bill of materials are the game's own pack icons.</p>
 
     <h2 id="m-planner">Planner</h2>
@@ -363,6 +396,19 @@ select{font:14px var(--body);background:var(--raise);color:var(--ink);border:1px
 
     <h2 id="m-tune">Tunables</h2>
     <p>Each slider is one of <code>building_planner.ron</code>'s tunables (design 12): the ghost's strength and the waiting ghost's, its colour, strokes a piece (a scale on wall 3, floor 2, roof 2 a cell, stair 4, post and lantern 1), the mallet's beat, the turn step in sixths, the steepest ground a footing fills, the cost scale over the whole cost table, the share of goods back from a piece taken down, scaffolding on or off, and whether dropped built pieces are marked or come back at once. The preset sizes are the Small, Standard and Large buttons; the plan limits are on the planner. Say which values feel right and they go into the change.</p>
+    <h2 id="m-walls">Town walls</h2>
+    <p>The owner, 2026-11-29: <q>I would get rid of civil works, just the ability to build those town walls would be nice, you can roll that into the ouse building/architecture system</q>, and <q>make the wells part of the building planner too</q>. So the Civil works tab is gone, and town walls and wells are presets of the building planner (<code>building-planner</code> design 13 to 22). Everything in this tab is proposed, not built. One hamlet of four houses round a well on the game's cells (2.833 m flat to flat, 1 m layers), its ground the terrain atlas's own tiles and its walls the settlement set's (<code>rubble</code>, <code>flag</code>, <code>stone</code>, <code>slate</code>, <code>plank</code>, <code>bark</code>, <code>timber</code>, <code>door</code>), sampled nearest.</p>
+    <ul>
+      <li><b>Matched to the world's walled towns</b> (design 13): a stone run is a masonry cell from its ground to its walk, rubble sides and a flag walk, cut by the same function as a world wall; the merlons are the world's (two to an edge, 0.62 m wide, 1.2 m high), here one parapet with the run, rising from a low breastwork on bevelled shoulders; the gate is two cells, a 5.67 m passage under a dressed stone arch to 4.2 m (the world's vault is flat at 4 m); a tower is the town's one-cell stair tower, stone to 10 m under a slate cone, with a door onto the walk each side and slits lit from inside at night.</li>
+      <li><b>Presets</b> (design 17): <b>Palisade</b>, logs about 3.7 m on an earth bank, rails along the inside, a gate of two log leaves under a lintel, no walk; <b>Stone wall</b>, its walk at 5 layers, merlons, a stair up the inside each side of the gate; <b>With towers</b>, the world's own, its walk at 8 layers, a tower at every turn and each side of the gate, climbed by the towers' stairs.</li>
+      <li><b>The wall line</b> (design 15): tap a cell on the plan to drive a survey stake there, a stake to pull it. The line between two stakes is the straight hex line between them (the road planner's <code>hex_line</code>); <b>Closed</b> joins the last stake to the first, <b>Open</b> leaves it a run. <b>Ring</b> puts back six stakes round the hamlet. The gate falls where the road meets the line; <b>Gate</b> arrows move it along. Each run stands on its own ground, so the walk steps where the ground does (a layer north of the well), with three treads cut in at each step. Red is a cell in the way (a house, the well, a tree); more than 2 layers between two runs is too steep.</li>
+      <li><b>Building it</b> (design 16), with the <b>build stage</b> control: 0 set out (stakes at the turns, lime along the line, the whole wall a ghost); then the footing course along the whole line, every run to half height, every run to its walk, the gate's arch and doors, the towers (or the wall stairs; for a palisade the bank, half the logs, all the logs, the gate, the rails, the braziers), the walk and merlons, and 7 finished, stakes and lime gone and the lanterns and braziers lit. A long wall rises along its whole length, never one cell at a time.</li>
+      <li><b>Changed mid-build</b> (design 16): move, add or pull a stake, move the gate or change the preset with the wall half built. Runs still on the line keep what is built, new cells are ghosts, and built runs off the line are marked (a pale wash) to come down, their goods shown as coming back in the bill. The next stage takes the marked runs down.</li>
+      <li><b>The bill</b> is the wall's goods built against the whole (design 17, a first guess at every number), and what marked runs give back; the chips over the view are what is still needed.</li>
+      <li><b>The well</b> (design 18, the owner's: <q>make the wells part of the building planner too</q>): the planner's <b>well</b> preset, a fieldstone shaft 4 layers down (<code>well_depth</code>) with water at its foot, a parapet ring with a rounded coping, posts and a windlass; <b>Well house</b> is the same under a shingle roof on four posts. A well fills a bucket with fresh water and serves 16 residents of its town (<code>town-growth</code>). <b>Well</b> in Look at goes to it.</li>
+      <li><b>At 22:00</b> the gate's two lanterns, the braziers on the walk, the houses' windows and door lamps, the street lamps, the well's lamp and the towers' slits each light what is near them; while it is a site, a works brazier inside the gate. The moon is as dim as the game's night. <b>14:00</b> is the sun. Only the flames move.</li>
+      <li>Mockup-only: the gate doors are plain planks (their iron bands go in a door texture in the game), the palisade's logs, the lanterns, braziers and windlass are drawn in code here (baked models in the game). Screenshots: <code>docs/screenshots/town-walls/</code>, software rendered in a cloud session.</li>
+    </ul>
     <h2 id="m-free">Free building</h2>
     <p class="lede">Walls on cell edges, floors in cells, a storey every three layers: the town's own cut, put in the player's hands. Pick a piece, aim at the plot, click. The ghost is green when the town's rules accept it and red with the reason when they do not. It is night, so what you build is lit by the lanterns you place.</p>
     <p class="note">This is the build mockup <span class="src">openspec/changes/player-building</span> asks for first (it names it <span class="src">build.html</span>), grown from the towns mockup's cut and checks, on a plot of 91 cells. It runs on <span class="src">dig-and-place</span>'s journal and <span class="src">lamps-and-lanterns</span>' lights. Everything here is <b>proposed</b>, not built behaviour. Walls, roofs, floors and ground are <b>the game's own textures</b>: the settlement set (<span class="src">assets/textures/settlement</span>) at the manifest's scale, and the terrain atlas's own tiles on hex columns 1 m a layer (the fields sheet's sward, sward-over-earth and earth; the lunar regolith sheet on the moon), with the game's trees, all sampled nearest. The hotbar is the game's (<span class="src">desktop/slots.rs</span>: ten 44 px slots), its lantern the game's own icon (<span class="src">assets/items/lights</span>), removing the game's pickaxe. <b>Mockup-only</b>, because the game has none yet: the habitat's metal panel and glass, and the piece icons, all <b>pixel art drawn in code with the balatro-pixel-art kit, the solitaire collection's style</b> (<span class="src">tools/art/building_art.py</span>): the icons 32 px, the metal and glass 32 px tiles like the game's settlement textures, all shown at whole-number scales and sampled nearest.</p>
@@ -988,4 +1034,5 @@ $("tiers").innerHTML = TIERS.map(([k, t, tx, from, txt]) => `<div class="tier"><
 for (const b of document.querySelectorAll("[data-kit2]")) b.addEventListener("click", () => { $("modal").close(); openTab("builder"); window.__setKit(b.dataset.kit2); });
 
 </script>
-<script src="building/planner.js?v=2"></script>
+<script src="building/planner.js?v=4"></script>
+<script src="building/walls.js?v=1"></script>

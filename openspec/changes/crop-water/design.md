@@ -1,0 +1,225 @@
+# Design: crop-water
+
+Approved for build (owner, 2026-11-29: "Approved everything for build. Only
+thing that I wanted extra was aquaducts (made of stone or wood)"). The rule
+is the owner's (survey G16, quoted in the proposal); every number below is a
+first guess, a recommendation taken (ask only with screenshots), tuned in
+`farming.ron`.
+
+## Context
+
+- A crop's stage is derived from `Plot::planted_s` and the world time
+  (`pbd_core::farming`, `FarmSettings::stage`); growing writes nothing.
+- `crop-watering` (built 2026-11-28): F with a water bucket waters a crop,
+  using a tenth of the bucket; a watered crop grows `water_speed` (2.0)
+  times as fast for `water_days` (1.0); `Plot::watered_s` (serde default)
+  records it, and `grown_from_s` folds the bonus. Watering is optional.
+- Fertiliser (`sea-gathering` 6) moves `planted_s` back a third of the time
+  left and adds one produce.
+- A game day is `DAY_S` = 2,880 s of world time (48 minutes of play); a game
+  hour is 120 s. World time passes only while the world is played.
+- Rain at a place is `pbd_core::weather::rain_at(atmosphere, direction)`,
+  0 to 1, from the live atmosphere (no history is kept).
+- The noria and flume, and now the aqueduct, are `early-automation`'s.
+
+## Goals / Non-Goals
+
+**Goals**: crops need water; more water helps up to a point and too much
+slows them; a dry crop says so with the hours it has left; every way of
+watering is one rule; no crop in an existing save dies or slows on load.
+
+**Non-Goals**: soil types holding water differently (a later idea); a
+moisture number on screen (the owner: "trial and error, or look at the
+wiki"); sprinklers and pipes (M20, later); weeds, pests.
+
+## Decisions
+
+### 1. Moisture: a level per crop cell, dried on world time
+
+- Each plot has a moisture level `m`, 0 (dry) to 1 (waterlogged). It is
+  stored only when something adds water or changes the cell's irrigation,
+  as `(m, at_s)`: the level at a world time. Between those writes it is
+  derived: `m(t) = max(floor, m - dry_per_day * scale * (t - at_s) / DAY_S)`,
+  where `floor` is the irrigated level while the cell is irrigated (decision
+  4) and 0 otherwise, and `scale` is the climate's (`dry_scale`: cold 0.7,
+  temperate 1.0, hot 1.5). So a hot field dries in a little over a day and a
+  cold one in nearly three.
+- Water added above 1 is lost: the cell is waterlogged at 1.
+- A new sowing starts at `sown_moisture` (0.4): enough for most of a game
+  day before it needs water.
+
+### 2. Growth follows a curve, rising to an optimum and falling past it
+
+- The growth rate is a piecewise linear curve of moisture, in `farming.ron`
+  as points `(moisture, rate)`; rate 1.0 is today's speed:
+
+| Moisture | Rate | Reads as |
+| ---: | ---: | --- |
+| 0.00 | 0.0 | dry: no growth |
+| 0.15 | 0.6 | barely damp |
+| 0.35 | 1.0 | damp: today's speed |
+| 0.55 | 1.5 | the optimum band starts |
+| 0.75 | 1.5 | the optimum band ends |
+| 0.90 | 0.7 | soaked |
+| 1.00 | 0.4 | waterlogged |
+
+- Growth is stored as `grown_s` (growth seconds at rate 1) as of `at_s`, and
+  read in closed form: between writes `m` falls linearly in time, the curve
+  is linear between its points, so the rate is piecewise linear in time and
+  its integral is a sum of trapezoids. The stage is `grown_s + integral`
+  over the crop's `days * DAY_S`, as `progress` is today. Growing still
+  writes nothing.
+- Validated at load: points ascending in moisture from 0 to 1, rates finite
+  and at least 0, the rate at 0 moisture exactly 0 (dry stops growth); every
+  other number positive and finite. Zero is a value, never a fallback.
+- Fertiliser keeps its effect: feeding adds a third of the growth left to
+  `grown_s` and one produce, as now.
+
+### 3. "Needs water", 24 hours, then withered
+
+- When `m` reaches 0 (and the cell is not irrigated) the crop stops growing
+  and a countdown starts: `dry_hours` (24) game hours. The look-at line on
+  the crop is "Needs water" over "{hours}h left" (whole hours, rounded up).
+  Water before it runs out and the countdown is gone; the growth so far is
+  kept.
+- At 0 hours left the crop **withers**: a fifth stage, `Withered`, drawn as
+  its own dry card (a baked sprite set per crop, as every stage is, in the
+  ground's palette, no outline). The use key clears it and gives
+  `withered_seeds` (1) seed back, so a lost field is not a lost line of
+  seed. A withered crop never grows again, however it is watered after.
+- Wither is derived from the stored state (the time `m` reached 0, plus 24
+  hours), so a far field withers without anything being written; anything
+  that adds water first folds the plot's state to that moment, so water
+  arriving after the wither finds it withered and records `withered: true`.
+
+### 4. How a cell is watered
+
+| Source | What it does | Where it comes from |
+| --- | --- | --- |
+| Water bucket, F | adds `bucket_adds` (0.3); a tenth of the bucket, as now | `crop-watering` decisions 1 and 2, kept |
+| Rain | adds `rain_per_hour` (0.08) times `rain_at` each game hour, on a cell open to the sky | the weather |
+| Noria flume | holds the cells it waters at `irrigated` (0.65) while the noria turns | `early-automation` A4 |
+| Aqueduct outlet | the same, on the cells round its outlet, while water runs in it | `early-automation` A10 |
+
+- **Irrigation is a floor, not an addition**: an irrigated cell never dries
+  below 0.65 (the optimum band) but rain or a bucket can still soak it past
+  the band, so too much water is still possible by hand or in a storm.
+- **Rain** counts only where the hourly step runs (decision 6): the loaded
+  area round a player. A field nobody is near dries on its clock and gets no
+  rain credit, because the atmosphere keeps no history to read back. This
+  is a trade-off, stated: an irrigated field is the way to leave one.
+- **The once-a-day limit on the bucket goes**: F waters any growing crop
+  below 1, so over-watering by hand is the player's to learn.
+- **Salt water waters nothing**: a sea bucket already does not water
+  (`crop-watering` 1); a flume or aqueduct fed from salt water irrigates no
+  cell, and F with one says "Salt water".
+
+### 5. What the player sees
+
+- **The soil**: a tilled cell under a crop is drawn in one of four bands
+  from its derived moisture: dry (pale, cracked), damp, ideal (dark) and
+  soaked (dark with a wet sheen). Two new 32 px tilled-soil textures (damp,
+  soaked) in the ground's palette, drawn by a committed script in
+  `tools/art/` with their manifest rows; dry and ideal are the two ends of
+  them. This is how trial and error reads in the world.
+- **The look-at line**: the crop's name and stage as now; "Needs water" and
+  "{hours}h left" when dry; "Withered {crop}" when withered. No moisture
+  number, no curve, no explanations on screen.
+- **The field guide** (J, `plant-guide`'s Plants tab): one line per crop,
+  "Water: best at {low} to {high}%", and one under it, "Dry for a day, it
+  withers". Plain game text from the locale file.
+- **The wiki**: `docs/wiki/farming/water.md` gives the exact curve, the
+  drying rates per climate, what each source adds and the countdown,
+  written by `tools/wiki/farm_water.py` from `farming.ron`, so the page and
+  the game never disagree. This is the "wiki will say exactly" of the
+  owner's note.
+
+### 6. The hourly step, and one rule on the server
+
+- `pbd_core::farming::water` holds the rule as pure functions: `moisture_at`,
+  `rate`, `grown_at` (the closed form), `withers_at`, `add_water`,
+  `set_irrigated`. No Bevy.
+- **The `crop-water` world process** runs once a game hour (120 world s)
+  over the plots in the loaded area: it samples rain at each open cell and
+  each irrigation source's state, and writes one journal line per step
+  holding every plot whose stored state changed (water added, irrigation
+  started or stopped, a wither found), authored as the world (`@wcropwater`).
+  Drying and growth are derived, never written.
+- **The server** (the host in single player) is the only caller that
+  writes. A joined player's F is `Request::Water { cell }`, accepted by the
+  same `add_water` (`crop-watering` task 3.3, now part of this change).
+  Clients draw stages, the soil band and the countdown from the records.
+- **A test** holds the closed form to an hour-by-hour step over a season of
+  mixed rain, buckets and irrigation, within one second of growth.
+
+### 7. Old saves: nothing planted dies or slows on load
+
+- **The first time a world opens under this rule**, one record is written,
+  `crop_water { since_s }`, the world time at that moment, authored as the
+  world's creation of a new version's state (the persistence rule for what
+  is generated once when a world is first opened under a new version).
+- **A plot with no moisture of its own** (every plot from before) reads its
+  growth up to `since_s` by the old rule (`planted_s`, with `crop-watering`'s
+  `watered_s` bonus and fertiliser, exactly as today), and from `since_s` as
+  if watered to `migrated_moisture` (0.65, in the optimum band) at
+  `since_s`. So on load every old crop is where it was, then grows a little
+  faster while it dries, and needs water only about a game day and a third
+  of play later, with its 24 hours on top.
+- Nothing is written per plot on load: the plot's first write (a watering,
+  rain, a harvest) folds it into the new fields.
+- The new `Plot` fields (`moisture`, `moisture_s`, `grown_s`, `withered`)
+  are serde defaults, absent in every old line. `watered_s` stays readable
+  and is no longer written. A build from before this change reading a newer
+  plot line ignores the new fields and grows it by `planted_s`, which the
+  new build keeps writing as the sowing time, so a rollback loses nothing.
+
+### 8. `assets/config/farming.ron`, the added shape
+
+```ron
+    // crop-water (survey G16): moisture 0 dry to 1 waterlogged.
+    water: (
+        curve: [(0.0, 0.0), (0.15, 0.6), (0.35, 1.0), (0.55, 1.5),
+                (0.75, 1.5), (0.9, 0.7), (1.0, 0.4)], // (moisture, growth rate)
+        dry_per_day: 0.5,        // moisture lost a game day, temperate
+        dry_scale: (cold: 0.7, temperate: 1.0, hot: 1.5),
+        sown_moisture: 0.4,
+        migrated_moisture: 0.65, // an old save's crops, from `since_s`
+        dry_hours: 24.0,         // game hours from dry to withered
+        withered_seeds: 1,
+        bucket_adds: 0.3,
+        rain_per_hour: 0.08,     // at full rain, a cell open to the sky
+        irrigated: 0.65,         // the floor under a flume or aqueduct
+        step_hours: 1.0,         // the world process's period
+    ),
+```
+
+`water_speed` and `water_days` stay in the file, read only for plots from
+before `since_s`; `bucket_waterings` (10) is kept.
+
+### 9. Game text
+
+Locale keys, plain: `farm.needs_water` "Needs water", `farm.hours_left`
+"{hours}h left", `farm.withered` "Withered {crop}", `farm.salt_water` "Salt
+water", `guide.plant.water_best` "Water: best at {low} to {high}%",
+`guide.plant.water_dry` "Dry for a day, it withers". `farm.watered`
+"Watered {crop}" stays.
+
+## Risks / Trade-offs
+
+- **Crops can now be lost.** A field left alone withers in a little over two
+  game days (under two hours of play). That is the owner's rule; the
+  noria and the aqueduct are the answer, and the starter missions' farming
+  step teaches the bucket.
+- **Rain is local.** It waters only where the step runs. A player who
+  expects a storm to water a far field will find it dry; the wiki says so.
+- **The closed form is more arithmetic than today's.** A trapezoid per
+  curve segment per read; a few hundred plots in view is still small, but
+  the stage of a crop in view is cached per frame as it is now.
+- **The starter mission "farm x plants"** gets harder; its counts stay,
+  and its help line gains "Water it" (a locale key).
+
+## Migration Plan
+
+- First open under this build: one `crop_water` line; nothing per plot.
+- Rollback: an older build ignores the new fields and the new record and
+  grows every crop by `planted_s`.

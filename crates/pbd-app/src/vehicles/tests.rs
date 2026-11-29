@@ -844,7 +844,9 @@ fn a_world_saved_with_a_kestrel_opens_with_its_boats_and_keeps_the_record() {
     app.world_mut().resource_mut::<Fleet>().dirty = true;
     app.update();
     app.world().resource::<crate::saves::WorldSave>().drain();
-    let written = std::fs::read_to_string(&path).unwrap();
+    let written = std::fs::read_to_string(&path)
+        .unwrap()
+        .replace("\r\n", "\n");
     let file: VehicleFile = ron::from_str(&written).unwrap();
     assert_eq!(file.version, 1);
     let loon_now = file.vehicles.iter().find(|r| r.id == loon_id).unwrap();
@@ -929,7 +931,9 @@ fn a_world_saved_with_harbour_terns_keeps_every_record() {
     app.world_mut().resource_mut::<Fleet>().dirty = true;
     app.update();
     app.world().resource::<crate::saves::WorldSave>().drain();
-    let written = std::fs::read_to_string(&path).unwrap();
+    let written = std::fs::read_to_string(&path)
+        .unwrap()
+        .replace("\r\n", "\n");
     let file: VehicleFile = ron::from_str(&written).unwrap();
     assert!(file.vehicles.ends_with(&held), "{written}");
     assert_eq!(file.vehicles.len(), old.vehicles.len(), "nothing dropped");
@@ -1249,7 +1253,9 @@ fn a_world_saved_with_rowboats_and_a_cog_keeps_every_record() {
     app.world_mut().resource_mut::<Fleet>().dirty = true;
     app.update();
     app.world().resource::<crate::saves::WorldSave>().drain();
-    let written = std::fs::read_to_string(&path).unwrap();
+    let written = std::fs::read_to_string(&path)
+        .unwrap()
+        .replace("\r\n", "\n");
     let file: VehicleFile = ron::from_str(&written).unwrap();
     assert!(file.vehicles.ends_with(&held), "{written}");
     assert_eq!(file.vehicles.len(), old.vehicles.len(), "nothing dropped");
