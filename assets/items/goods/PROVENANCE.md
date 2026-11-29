@@ -155,3 +155,9 @@ ramp swapped for that tier's.
 outline, its rings cracked and two embers in them, drawn by
 `tools/art/fire_art.py` (no model: it is a snag's yield, `wildfire`
 design 8).
+
+## tree-saplings: sapling
+
+`sapling`: a young tree on its clod of earth, in the log and fibre icons'
+own bark, leaf and earth colours with the 1 px icon outline, drawn by
+`tools/art/sapling_icon.py` (`tree-saplings` design 2).

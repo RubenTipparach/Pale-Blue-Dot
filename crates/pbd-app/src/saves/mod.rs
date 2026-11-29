@@ -757,6 +757,70 @@ impl WorldSave {
         })
     }
 
+    /// Decide this game's own sapling planting through the server
+    /// (`tree-saplings` design 3): the sapling in `slot` on `cell`'s
+    /// `layer`, where its tree was felled. The slots after, or why not.
+    pub fn decide_plant_sapling(
+        &mut self,
+        at: (u32, u16, usize),
+        axe_logs: u16,
+        now_s: f64,
+        carried: &Slots,
+    ) -> Result<Slots, pbd_core::net::protocol::Refusal> {
+        self.with_server(carried, None, |server, store| {
+            server.plant_sapling(store, 0, 0, at, axe_logs, now_s, carried.clone())
+        })
+    }
+
+    /// The world grows the saplings due at `now_s` into their trees
+    /// (`tree-saplings` design 4): for each, the cell's `tree` record back
+    /// to no logs taken and the sapling marked grown, in one store named
+    /// for the `sapling` process. How many grew.
+    pub fn grow_saplings(
+        &mut self,
+        settings: &pbd_core::saplings::SaplingSettings,
+        now_s: f64,
+    ) -> usize {
+        use pbd_core::gather::{TREE_KIND, TREE_SCHEMA};
+        use pbd_core::saplings::{GROW_PROCESS, SAPLING_KIND, SAPLING_SCHEMA, Sapling};
+        let due: Vec<(u64, Sapling)> = self
+            .records
+            .of_kind(SAPLING_KIND)
+            .filter_map(|r| r.read::<Sapling>().map(|s| (r.id, s)))
+            .filter(|(_, s)| s.due(settings, now_s))
+            .collect();
+        let mut grew = 0;
+        for (id, sapling) in due {
+            let author = Author::World {
+                process: GROW_PROCESS.to_string(),
+                kind: SAPLING_KIND.to_string(),
+                id,
+            };
+            let records = vec![
+                StoredRecord::of(
+                    TREE_KIND,
+                    id,
+                    TREE_SCHEMA,
+                    &pbd_core::saplings::standing_tree(),
+                ),
+                StoredRecord::of(
+                    SAPLING_KIND,
+                    id,
+                    SAPLING_SCHEMA,
+                    &Sapling {
+                        grown: true,
+                        ..sapling
+                    },
+                ),
+            ];
+            if self.store(&author, records).is_none() {
+                break;
+            }
+            grew += 1;
+        }
+        grew
+    }
+
     /// Decide this game's own harvest of `cell` through the server, with
     /// `farm`'s tuning (design 26).
     pub fn decide_harvest(
@@ -1846,6 +1910,78 @@ mod tests {
         }
         let log = |slot: &Slot| std::fs::read(root.join(&slot.id).join(LOG)).unwrap();
         assert_eq!(log(&a), log(&b), "byte for byte");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// `tree-saplings` 5.2: a sapling is planted only where the cell's tree
+    /// was felled, once, with one sapling taken; when it is due the world
+    /// stands the tree again and marks it grown, and a reopened save reads
+    /// both back. A save with no `sapling` record grows nothing.
+    #[test]
+    fn a_sapling_planted_on_a_felled_tree_grows_it_back() {
+        use pbd_core::gather::{TREE_KIND, TREE_SCHEMA, TreeTaken};
+        use pbd_core::goods::Good;
+        use pbd_core::saplings::{SAPLING_KIND, Sapling, SaplingSettings};
+        let root = temporary("sapling-grows");
+        let slot = create(&root, "Saplings", 12).unwrap();
+        let (cell, top) = dry_tops(1)[0];
+        let settings = SaplingSettings::default();
+        let mut carried = Slots::new();
+        carried.give(Item::Good(Good::SAPLING), 2);
+        {
+            let mut save = WorldSave::open(root.clone(), slot.clone());
+            assert_eq!(save.grow_saplings(&settings, 1.0e9), 0, "nothing planted");
+            // Earth to plant in (already earth is fine: then nothing changes).
+            let _ = save.accept(
+                Edit {
+                    cell,
+                    layer: top,
+                    material: Material::Dirt,
+                },
+                None,
+                &carried,
+            );
+            assert_eq!(
+                save.decide_plant_sapling((cell, top, 0), 4, 10.0, &carried),
+                Err(pbd_core::net::protocol::Refusal::NotTilled),
+                "no felled tree here"
+            );
+            let felled = StoredRecord::of(
+                TREE_KIND,
+                u64::from(cell),
+                TREE_SCHEMA,
+                &TreeTaken { logs: 4 },
+            );
+            assert!(save.store_with_hands(felled, TREE_SCHEMA, &carried));
+            let after = save
+                .decide_plant_sapling((cell, top, 0), 4, 10.0, &carried)
+                .expect("a sapling on a felled tree's earth is planted");
+            assert_eq!(after.count(Item::Good(Good::SAPLING)), 1);
+            assert_eq!(
+                save.decide_plant_sapling((cell, top, 0), 4, 11.0, &after),
+                Err(pbd_core::net::protocol::Refusal::Growing)
+            );
+            let day = f64::from(pbd_core::daylight::DAY_S);
+            assert_eq!(save.grow_saplings(&settings, 10.0 + day), 0, "still young");
+            let due = 10.0 + day * settings.grow_days;
+            assert_eq!(save.grow_saplings(&settings, due), 1);
+            assert_eq!(save.grow_saplings(&settings, due + 1.0), 0, "once");
+            save.drain();
+        }
+        let listed = list(&root);
+        let reopened = WorldSave::open(root.clone(), listed[0].clone());
+        let tree: TreeTaken = reopened
+            .records
+            .get(TREE_KIND, u64::from(cell))
+            .and_then(|r| r.read())
+            .unwrap();
+        assert_eq!(tree.logs, 0, "the tree stands again");
+        let sapling: Sapling = reopened
+            .records
+            .get(SAPLING_KIND, u64::from(cell))
+            .and_then(|r| r.read())
+            .unwrap();
+        assert!(sapling.grown);
         let _ = std::fs::remove_dir_all(&root);
     }
 

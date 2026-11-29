@@ -906,7 +906,12 @@ fn switch_mode(world: &mut World) {
         return;
     };
     let toggle = keys.just_pressed(KeyCode::KeyR);
-    let reset = keys.just_pressed(KeyCode::KeyH);
+    // Back to spawn is a test tool, behind the DEBUG page's switch (owner,
+    // 2026-11-28: "why does H teleport me?", "that shoudlnt happen").
+    let debug = world
+        .get_resource::<crate::settings::PlayerSettings>()
+        .is_some_and(|p| p.time_controls);
+    let reset = debug && keys.just_pressed(KeyCode::KeyH);
     let active = world.resource::<WalkingState>().active;
     if active && reset {
         let up = world.resource::<WalkingState>().spawn_direction;

@@ -1284,12 +1284,15 @@ fn clumps_mesh(size: f32, ring: f32) -> Mesh {
 }
 
 /// A sprite cut out by an alpha test, both sides, never blended (M8).
+/// Not `double_sided`: that flips the back face's normal down and draws one
+/// side dark. Both sides keep the card's up normal, one shade lit as the
+/// ground is (owner, 2026-11-28: "stick to one shade of color").
 fn cutout(texture: Handle<Image>) -> StandardMaterial {
     StandardMaterial {
         base_color_texture: Some(texture),
         alpha_mode: AlphaMode::Mask(0.5),
         cull_mode: None,
-        double_sided: true,
+        double_sided: false,
         perceptual_roughness: 0.95,
         reflectance: 0.1,
         ..default()

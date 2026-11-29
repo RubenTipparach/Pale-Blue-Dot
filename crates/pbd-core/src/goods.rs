@@ -194,6 +194,9 @@ pub const GOODS: &[GoodRow] = &[
     row("sea-bucket", 1, "items/goods/sea-bucket.png"),
     // wildfire design 8: what a burnt tree's snag gives the axe.
     row("charcoal", 32, "items/goods/charcoal.png"),
+    // tree-saplings design 2: what a felled tree may drop, planted where a
+    // tree was cut to grow it back.
+    row("sapling", 16, "items/goods/sapling.png"),
 ];
 
 /// The row a code names, at compile time: a constant that cannot point at the
@@ -294,6 +297,7 @@ impl Good {
     pub const BEDROLL: Good = by_code_const("bedroll");
     pub const MEAT_STEW: Good = by_code_const("meat-stew");
     pub const SEA_BUCKET: Good = by_code_const("sea-bucket");
+    pub const SAPLING: Good = by_code_const("sapling");
 
     /// Every good, in table order.
     pub fn all() -> impl Iterator<Item = Good> {

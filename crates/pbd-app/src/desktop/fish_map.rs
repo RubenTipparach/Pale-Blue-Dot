@@ -8,7 +8,7 @@
 //! Both are built on the pool and kept; a mask is rebuilt when the
 //! atmosphere has moved on, and the old one shows until the new one lands.
 
-use super::guide::GuidePage;
+use super::guide::{Book, GuidePage};
 use super::map_screen::{MapChoice, MapOverlay, MapRaster};
 use super::menu::Screen;
 use bevy::asset::RenderAssetUsages;
@@ -176,10 +176,11 @@ fn mask_image(width: usize, height: usize, rgba: Vec<u8>) -> Image {
     image
 }
 
-/// The species wanted now: the guide's page, or the map's fish overlay.
+/// The species wanted now: the guide's page on its Fish tab, or the map's
+/// fish overlay.
 fn wanted(screen: Screen, page: &GuidePage, choice: &MapChoice) -> Option<u16> {
     match (screen, choice.overlay) {
-        (Screen::Guide, _) => Some(page.species),
+        (Screen::Guide, _) => (page.book == Book::Fish).then_some(page.species),
         (Screen::Map, MapOverlay::Fish(species)) => Some(species),
         _ => None,
     }

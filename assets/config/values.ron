@@ -197,5 +197,7 @@
         ("sea-bucket", 6, goods),
         // wildfire: a snag's charcoal, worth what coal is.
         ("charcoal", 3, ore),
+        // tree-saplings: a felled tree's sapling, worth a pine cone.
+        ("sapling", 1, wood),
     ],
 )

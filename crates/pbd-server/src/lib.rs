@@ -1144,6 +1144,62 @@ impl Server {
         self.commit_plot(store, player, id, cell, &bare, after)
     }
 
+    /// Decide a sapling planted by `player` from `slots` (`tree-saplings`
+    /// design 3): the sapling in slot `at.2` on layer `at.1` of cell
+    /// `at.0`, where the cell's tree has given all `axe_logs` and no sapling
+    /// grows. The `sapling` record is written with the slots and sent to all.
+    #[allow(clippy::too_many_arguments)]
+    pub fn plant_sapling(
+        &mut self,
+        store: &mut impl Store,
+        player: u32,
+        id: u32,
+        at: (u32, u16, usize),
+        axe_logs: u16,
+        now_s: f64,
+        slots: Slots,
+    ) -> Result<Slots, Refusal> {
+        use pbd_core::saplings::{SAPLING_KIND, SAPLING_SCHEMA, Sapling};
+        let (cell, layer, slot) = at;
+        if !self.players.contains_key(&player) {
+            return Err(Refusal::Cheat);
+        }
+        let Some(column) = self.column(store.edits(), cell) else {
+            return Err(self.refuse_hands(player, id, Refusal::OutOfWorld));
+        };
+        let l = usize::from(layer);
+        let (ground, over) = (column.material(l), column.material(l + 1));
+        let felled = store
+            .record(pbd_core::gather::TREE_KIND, u64::from(cell))
+            .and_then(|r| r.read::<pbd_core::gather::TreeTaken>())
+            .is_some_and(|t| t.logs >= axe_logs);
+        let growing = store
+            .record(SAPLING_KIND, u64::from(cell))
+            .and_then(|r| r.read::<Sapling>())
+            .is_some_and(|s| s.growing());
+        let (sapling, after) = match pbd_core::saplings::accept::plant(
+            ground, over, felled, growing, &slots, slot, layer, now_s,
+        ) {
+            Ok(done) => done,
+            Err(refused) => return Err(self.refuse_hands(player, id, refused.into())),
+        };
+        let record = Record::of(SAPLING_KIND, u64::from(cell), SAPLING_SCHEMA, &sapling);
+        if !store.commit_record_with_hands(&Author::Player(player), record.clone(), &after) {
+            return Err(self.refuse_hands(player, id, Refusal::NotSaved));
+        }
+        self.players.get_mut(&player).expect("checked").slots = after.clone();
+        self.send(
+            To::Player(player),
+            ToClient::Accepted {
+                id,
+                region: 0,
+                seq: 0,
+            },
+        );
+        self.broadcast(ToClient::Record { record });
+        Ok(after)
+    }
+
     /// Write a plot with the slots after, answer, and send the record to all.
     fn commit_plot(
         &mut self,

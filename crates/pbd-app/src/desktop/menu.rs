@@ -151,6 +151,8 @@ pub enum MenuAction {
     AutoStep,
     /// Turn the rain shadow (the rain volume) on or off.
     RainShadows,
+    /// Turn WET LENS (rain drops on the lens) on or off.
+    LensDrops,
     /// Set REFLECTIONS: off, low, medium, high (`reflection-quality`).
     Reflections,
     /// Set SHADOW QUALITY: low, medium, high, ultra (`shadow-quality`).
@@ -527,6 +529,7 @@ fn settings_checked(
     Some(match action {
         MenuAction::Bloom => graphics.bloom,
         MenuAction::RainShadows => player.rain_shadows,
+        MenuAction::LensDrops => player.lens_drops,
         MenuAction::Antialiasing => player.antialiasing,
         MenuAction::MissionLine => player.mission_line,
         MenuAction::FlowArrows => player.flow_arrows,
@@ -557,6 +560,7 @@ pub fn press_graphics(
             }
             MenuAction::AutoStep => changed.auto_step = !changed.auto_step,
             MenuAction::RainShadows => changed.rain_shadows = !changed.rain_shadows,
+            MenuAction::LensDrops => changed.lens_drops = !changed.lens_drops,
             MenuAction::Antialiasing => changed.antialiasing = !changed.antialiasing,
             MenuAction::MissionLine => changed.mission_line = !changed.mission_line,
             MenuAction::FlowArrows => changed.flow_arrows = !changed.flow_arrows,
@@ -1235,6 +1239,7 @@ pub fn spawn(mut commands: Commands, kit: Res<UiKit>, mut images: ResMut<Assets<
                         // On PICTURE beside Reflections (owner, 2026-11-16:
                         // "rain shadow should be under picture").
                         check_row(rows, kit, tr("menu.rain_shadow"), MenuAction::RainShadows);
+                        check_row(rows, kit, tr("menu.wet_lens"), MenuAction::LensDrops);
                         check_row(rows, kit, tr("menu.flow_arrows"), MenuAction::FlowArrows);
                     });
                     let weather = page(panel, 1);
@@ -2336,6 +2341,7 @@ pub fn press(
             | MenuAction::RenderScale
             | MenuAction::AutoStep
             | MenuAction::RainShadows
+            | MenuAction::LensDrops
             | MenuAction::Reflections
             | MenuAction::Shadows
             | MenuAction::Antialiasing

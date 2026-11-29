@@ -1720,6 +1720,16 @@ impl Validated for pbd_core::gather::GatherSettings {
 #[derive(Resource, Clone, Copy, Debug, PartialEq, Default)]
 pub struct GatherConfig(pub pbd_core::gather::GatherSettings);
 
+impl Validated for pbd_core::saplings::SaplingSettings {
+    fn validate(&self) -> Result<(), String> {
+        pbd_core::saplings::SaplingSettings::validate(self)
+    }
+}
+
+/// Saplings (`saplings.ron`, `tree-saplings`), loaded once.
+#[derive(Resource, Clone, Copy, Debug, PartialEq, Default)]
+pub struct SaplingConfig(pub pbd_core::saplings::SaplingSettings);
+
 /// Every station's recipes (`recipes.ron`, then the kitchen's from
 /// `cooking.ron`), resolved once: one book, so every station follows one
 /// set of rules (`cooking` design S4).
@@ -2269,6 +2279,7 @@ impl Plugin for ConfigPlugin {
             .insert_resource(DigConfig(load("dig")))
             .insert_resource(FarmConfig(load("farming")))
             .insert_resource(GatherConfig(load("gather")))
+            .insert_resource(SaplingConfig(load("saplings")))
             .insert_resource(recipes)
             .insert_resource(kitchen);
         #[cfg(feature = "desktop")]

@@ -33,6 +33,7 @@ mod overlay_ui;
 mod pack;
 mod path_picker;
 mod planner;
+mod plant_map;
 mod repro;
 mod scene;
 mod scroll_list;
@@ -2382,7 +2383,9 @@ pub fn run(args: &[String]) {
                 .chain(),
             (
                 guide::press,
+                guide::tab,
                 guide::show_on_map,
+                guide::show_plant_on_map,
                 guide::paint,
                 guide::thumbs,
                 guide::scroll,
@@ -3260,6 +3263,7 @@ fn arrive(world: &mut World) {
         // The map's picture of the other planet goes with it.
         world.insert_resource(map_screen::MapRaster::default());
         world.insert_resource(fish_map::FishMaps::default());
+        world.insert_resource(plant_map::PlantMaps::default());
     }
     // The water of the world being left is not this world's water.
     if let Some(mut fishery) = world.get_resource_mut::<pbd_app::fish::Fishery>() {

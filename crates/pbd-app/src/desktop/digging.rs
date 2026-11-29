@@ -684,7 +684,7 @@ pub fn dig_and_place(
     ),
     // The fell's dust and leaves (`tree_fx`); and whether the tool in hand
     // is broken, which digs as bare hands (`survival-mode` design 11).
-    (mut tree_fx, broken, claim, fire): (
+    (mut tree_fx, broken, claim, fire, saplings): (
         Option<ResMut<pbd_app::tree_fx::TreeFxQueue>>,
         Option<Res<pbd_app::survival::HeldBroken>>,
         // A click that is a strike's (`survival-mode` combat C1).
@@ -694,6 +694,8 @@ pub fn dig_and_place(
             Option<Res<pbd_app::wildfire::FireNow>>,
             Option<Res<pbd_app::wildfire::FireRules>>,
         ),
+        // What a felled tree drops, and how a sapling grows (`tree-saplings`).
+        Option<Res<pbd_app::config::SaplingConfig>>,
     ),
 ) {
     let broken = broken.is_some_and(|b| b.0);
@@ -884,6 +886,7 @@ pub fn dig_and_place(
                 &mut gained,
                 &mut did,
                 tree_fx.as_deref_mut(),
+                saplings.as_deref(),
             );
         }
         return;
@@ -1092,6 +1095,22 @@ pub fn dig_and_place(
                 &mut note,
                 wall_s,
                 &mut planted,
+            );
+            return;
+        }
+        // A sapling is planted on the ground of a felled tree the ray meets
+        // (`tree-saplings` design 3).
+        if let Some(Item::Good(good)) = slots.held().map(|stack| stack.item)
+            && good == Good::SAPLING
+        {
+            plant_sapling(
+                &mut edits,
+                &mut slots,
+                (target.dig.cell, target.dig.layer),
+                gather.0.axe_logs,
+                sun.clock.seconds,
+                &mut note,
+                wall_s,
             );
             return;
         }
@@ -1360,6 +1379,61 @@ pub fn tree_or_snag_on_ray(
     best.map(|(_, key)| key)
 }
 
+/// Plant the held sapling on `block`, the ground of a felled tree, through
+/// the server's rule (`tree-saplings` design 3), with a note either way.
+fn plant_sapling(
+    save: &mut WorldSave,
+    slots: &mut super::slots::Hotbar,
+    (cell, layer): Block,
+    axe_logs: u16,
+    now_s: f64,
+    note: &mut super::farm::FarmNote,
+    wall_s: f32,
+) -> bool {
+    use pbd_core::net::protocol::Refusal;
+    // A joined game has no request for it yet: the host's rule is the one
+    // that would decide (`tree-saplings` task 3.4).
+    if save.joined() {
+        note.say(wall_s, tr("farm.sapling_needs_stump"));
+        return false;
+    }
+    let slot = slots.0.selected();
+    match save.decide_plant_sapling((cell, layer as u16, slot), axe_logs, now_s, &slots.0) {
+        Ok(moved) => {
+            slots.0 = moved;
+            note.say(wall_s, tr("farm.sapling_planted"));
+            info!("SAPLING planted at cell {cell} layer {layer}");
+            true
+        }
+        Err(Refusal::Growing) => {
+            note.say(wall_s, tr("farm.already_growing"));
+            false
+        }
+        Err(Refusal::NotTilled) => {
+            note.say(wall_s, tr("farm.sapling_needs_stump"));
+            false
+        }
+        Err(refusal) => {
+            error!("sapling BLOCKED: {refusal:?}");
+            false
+        }
+    }
+}
+
+/// How many saplings the log the tree gives next brings: none unless it is
+/// the last (`after` is the tree's answer once it has given it), then the
+/// cell's roll (`tree-saplings` design 2).
+pub(super) fn sapling_drop(
+    saplings: Option<&pbd_app::config::SaplingConfig>,
+    tree: u32,
+    after: Result<(), pbd_core::gather::TreeSpent>,
+) -> u16 {
+    if after.is_ok() {
+        return 0;
+    }
+    saplings.map_or_else(Default::default, |s| s.0).drops(tree)
+}
+
 /// A log from a worked tree into the slots, and what the tree has given, in
 /// one saved line (`tool-crafting` decision 3).
 #[allow(clippy::too_many_arguments)]
@@ -1374,6 +1448,7 @@ fn take_log(
     gained: &mut MessageWriter<pbd_app::hotbar::Gained>,
     did: &mut MessageWriter<pbd_app::missions::Did>,
     fx: Option<&mut pbd_app::tree_fx::TreeFxQueue>,
+    saplings: Option<&pbd_app::config::SaplingConfig>,
 ) {
     use pbd_core::gather::{TREE_KIND, TREE_SCHEMA, TreeSpent, TreeTaken};
     let taken: TreeTaken = save
@@ -1399,6 +1474,21 @@ fn take_log(
     // for it; the log is not held back for want of room for the fibre.
     let fibre = Item::Good(pbd_core::goods::Good::FIBRE);
     let got_fibre = moved.give(fibre, 1) == 0;
+    // The last log may bring saplings with it (`tree-saplings` design 2):
+    // as many as the cell's roll gives, in the same line, when all fit.
+    let saplings = sapling_drop(saplings, tree, gather.0.tree_gives(taken.logs + 1, by_axe));
+    let sapling = Item::Good(pbd_core::goods::Good::SAPLING);
+    let got_saplings = if saplings > 0 {
+        let mut with = moved.clone();
+        if with.give(sapling, saplings) == 0 {
+            moved = with;
+            saplings
+        } else {
+            0
+        }
+    } else {
+        0
+    };
     let record = pbd_core::records::Record::of(
         TREE_KIND,
         u64::from(tree),
@@ -1421,6 +1511,13 @@ fn take_log(
         gained.write(pbd_app::hotbar::Gained {
             item: fibre,
             count: 1,
+            how: pbd_app::hotbar::How::Found,
+        });
+    }
+    if got_saplings > 0 {
+        gained.write(pbd_app::hotbar::Gained {
+            item: sapling,
+            count: got_saplings,
             how: pbd_app::hotbar::How::Found,
         });
     }

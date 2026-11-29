@@ -223,6 +223,10 @@ pub enum MapOverlay {
     /// field guide's "Show on map", and cleared when another overlay is
     /// chosen or the map is left (`climate-and-fish-maps` design F4).
     Fish(u16),
+    /// Where a crop can grow, by its row in `farming::CROPS`: put up from
+    /// the guide's Plants tab and cleared as the fish overlay is
+    /// (`plant-guide` design P4).
+    Plant(u8),
 }
 
 impl MapOverlay {
@@ -1304,8 +1308,12 @@ pub fn paint_key(
     commands.entity(key).despawn_related::<Children>();
     match choice.overlay {
         MapOverlay::None => {}
-        MapOverlay::Fish(_) => {
-            let [r, g, b, _] = super::fish_map::MARK;
+        MapOverlay::Fish(_) | MapOverlay::Plant(_) => {
+            let ([r, g, b, _], words) = if matches!(choice.overlay, MapOverlay::Plant(_)) {
+                (super::plant_map::PLANT_MARK, tr("map.plant_key"))
+            } else {
+                (super::fish_map::MARK, tr("map.fish_key"))
+            };
             commands.entity(key).with_children(|rows| {
                 rows.spawn(Node {
                     column_gap: px(3),
@@ -1323,7 +1331,7 @@ pub fn paint_key(
                         BorderColor::all(Color::srgba(0.0, 0.0, 0.0, 0.4)),
                         BackgroundColor(Color::srgb_u8(r, g, b)),
                     ));
-                    line.spawn(key_text(tr("map.fish_key")));
+                    line.spawn(key_text(words));
                 });
             });
         }
@@ -1432,11 +1440,13 @@ pub fn press(
     }
 }
 
-/// Leaving the map clears a fish overlay, so the map next opens without it
-/// (`climate-and-fish-maps` design F4). Another overlay chosen replaces it
+/// Leaving the map clears a fish or plant overlay, so the map next opens
+/// without it (`climate-and-fish-maps` design F4, `plant-guide` P4). Another overlay chosen replaces it
 /// in `press`, as any overlay is replaced.
 pub fn clear_fish(screen: Res<Screen>, mut choice: ResMut<MapChoice>) {
-    if *screen != Screen::Map && matches!(choice.overlay, MapOverlay::Fish(_)) {
+    if *screen != Screen::Map
+        && matches!(choice.overlay, MapOverlay::Fish(_) | MapOverlay::Plant(_))
+    {
         choice.overlay = MapOverlay::None;
     }
 }
@@ -1502,6 +1512,11 @@ pub fn paint_legend(
                 .and_then(|(f, b)| f.0.roster(&b.0).get(species as usize).map(|sp| sp.name()))
                 .map_or(String::new(), |name| {
                     tr_with("map.fish_note", &[("species", &name)]).into()
+                }),
+            MapOverlay::Plant(crop) => pbd_core::farming::CROPS
+                .get(crop as usize)
+                .map_or(String::new(), |row| {
+                    tr_with("map.plant_note", &[("crop", &row.name())]).into()
                 }),
             MapOverlay::Weather(overlay) => {
                 let (low, high) = overlay.range();
@@ -1816,6 +1831,7 @@ pub fn lay_out(
     mut tiles: TileQuery,
     ui_scale: Option<Res<UiScale>>,
     fish: Option<Res<super::fish_map::FishMaps>>,
+    plants: Option<Res<super::plant_map::PlantMaps>>,
 ) {
     if *screen != Screen::Map {
         return;
@@ -1844,6 +1860,7 @@ pub fn lay_out(
     let layer = match choice.overlay {
         MapOverlay::Layer(index) => raster.layers.get(&index).cloned(),
         MapOverlay::Fish(species) => fish.as_ref().and_then(|f| f.mask(species)),
+        MapOverlay::Plant(crop) => plants.as_ref().and_then(|p| p.mask(crop)),
         _ => None,
     };
     for (copy, mut image, mut node) in &mut copies {
@@ -2355,6 +2372,7 @@ impl Plugin for MapScreenPlugin {
             .init_resource::<MapView>()
             .init_resource::<MapRaster>()
             .init_resource::<super::fish_map::FishMaps>()
+            .init_resource::<super::plant_map::PlantMaps>()
             .init_resource::<MapLayers>()
             .init_resource::<MapLaunch>()
             .init_resource::<super::map_sites::DrawnSites>()
@@ -2381,6 +2399,7 @@ impl Plugin for MapScreenPlugin {
                     paint_legend,
                     keep_raster,
                     super::fish_map::keep,
+                    super::plant_map::keep,
                     paint_key,
                     lay_out,
                     live,
