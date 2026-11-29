@@ -644,3 +644,46 @@ torch and lantern too, which share the hold.
 - **G5: keep it faint**: a mushroom is a small light, held and planted read one value (level 3).
 - **A4: keep the warm light for now**; a colour per light is its own change later.
 - Under water a glowing mushroom keeps glowing (survey W21's note; `ocean-environments` task 21.1).
+
+## The held glow over water (owner, 2026-11-29)
+
+**The ask.** "light halos over water need fixing a bit", then, on a close
+shot of a held torch over a swamp at night: "I sked you to fix the water
+rendering when blending with the halo", "its not blending correctly, its
+showing over the glow when the background is blending with the glow". The
+glow's own look stays exactly as it is (an earlier change to its size and
+strength was reverted on the owner's word: "I didnt ask for you to change
+the look of the halo").
+
+**What happens (read, 2026-11-29).** The held light's glow is an additive
+card in eye space (`held/light.rs`, `Fx::Glow`), drawn in the main pass and
+writing no depth. The water is drawn later, in its own composite node
+between `Node3d::EndMainPass` and post-processing (`planet_water.rs`,
+`WaterCompositeNode`), blended over the scene by its cover (`water_cover`,
+alpha blending). So where water lies behind the glow, the water replaces the
+glow it covers: the glow shows over land and sky and is cut in dark,
+water-shaped patches over the water. Opaque things in hand (the torch, the
+flame cards) write depth, so the water already stays behind them.
+
+**The fix: the water adds the glow it covers.** The water's surface
+fragment adds the held glow's contribution at its pixel to its own colour
+before it returns `vec4(colour, cover)`. With alpha blending the result is
+`scene_with_glow * (1 - cover) + (water + glow) * cover`, which is the water
+with the whole glow over it, and exactly the glow alone where there is no
+water. No pass is added and the glow card stays where it is.
+- The water needs the glow at its pixel exactly as the card draws it, or a
+  seam shows where water meets land. So the view uniform carries the card:
+  its centre and its two half-edge vectors in the water's own frame, and its
+  colour times strength (`glow_k` times the card's tint), zero when no light
+  is held. The fragment intersects its view ray with the card's plane, takes
+  the card's UV, and reads the same glow texture's alpha the card does
+  (`assets/textures/held_light/glow.png`, 16 px, linear), as a WGSL table
+  with bilinear sampling, so the two agree to the texel. A test holds the
+  table to the PNG.
+- Only where the card is in front of the water (always, in hand) and only
+  on the water's lit surface paths that blend by cover; falls, splashes and
+  the under-water view, which do not draw under the glow, are left alone.
+- Verify: a test that the table matches the PNG, a test that the glow at a
+  card point computed in Rust matches the card's texel, and one capture of
+  a torch held over water at night, before and after (the owner asked for a
+  screenshot of the fix).
