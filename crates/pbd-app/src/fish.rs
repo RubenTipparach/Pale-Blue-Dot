@@ -39,6 +39,19 @@ use std::sync::Mutex;
 pub struct ToolSlot(pub Equipment);
 
 impl ToolSlot {
+    /// Both hands (`dual-wield` design 1): this tool slot in the left, the
+    /// selected hotbar slot in the right. Without a hotbar, the right hand
+    /// is empty.
+    pub fn hands(&self, hotbar: Option<&Hotbar>) -> pbd_core::inventory::Hands {
+        match hotbar {
+            Some(h) => pbd_core::inventory::Hands::of(&self.0, &h.0),
+            None => pbd_core::inventory::Hands {
+                left: self.0.held(),
+                right: None,
+            },
+        }
+    }
+
     /// The tool slot a world opens with: the save's; or, in a world that
     /// never recorded one, nothing for a world made with tool crafting and
     /// all four at the stone tier for one made before (`tool-crafting`
@@ -482,7 +495,7 @@ fn fish(
     // away, or board or step off, and the line comes in.
     let walking =
         (world.walking.as_ref().is_some_and(|w| w.active) && aboard.is_none()) || afloat.is_some();
-    let rod = tools.held() == Some(Tool::Rod);
+    let rod = tools.hands(hotbar.as_deref()).shown() == Some(Tool::Rod);
     let moved = *was_aboard != aboard;
     *was_aboard = aboard;
     if (!rod || !walking || moved) && fishery.line.phase != Phase::Ready {
@@ -2910,7 +2923,7 @@ pub(crate) mod draw {
     #[allow(clippy::too_many_arguments, clippy::type_complexity)]
     pub fn tackle(
         fishery: Res<Fishery>,
-        tools: Res<ToolSlot>,
+        (tools, hotbar): (Res<ToolSlot>, Option<Res<Hotbar>>),
         walking: Option<Res<WalkingReadout>>,
         frame: Res<crate::planet::PlanetRenderFrame>,
         sea: Option<Res<Sea>>,
@@ -2976,7 +2989,7 @@ pub(crate) mod draw {
             .filter(|v| v.craft.kind.paddled())
             .map(|v| &v.craft);
         let walking = (walking.is_some_and(|w| w.active) && aboard.is_none()) || afloat.is_some();
-        let rod_out = walking && tools.held() == Some(Tool::Rod);
+        let rod_out = walking && tools.hands(hotbar.as_deref()).shown() == Some(Tool::Rod);
         let camera = cameras.iter().next();
         // The rod itself is the held tool's model (`held.rs`); this draws
         // what leaves it.

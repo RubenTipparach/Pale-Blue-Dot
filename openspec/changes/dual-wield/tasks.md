@@ -1,13 +1,13 @@
 ## 1. Rule
 
-- [ ] 1.1 `pbd_core::inventory::Hands` (`of`, `right_tool`, `tool_for`, `shown`) with unit tests (written; build and test held while the owner plays)
-- [ ] 1.2 `held.rs` draws `Hands::shown()` (the bug fix; written, held for the build)
-- [ ] 1.3 `pbd-server` actions read `Hands`
+- [x] 1.1 `pbd_core::inventory::Hands` (`of`, `right_tool`, `tool_for`, `shown`) with unit tests
+- [x] 1.2 `held.rs` draws `Hands::shown()`
+- [x] 1.3 `pbd-server` reads no tool today; nothing to move (design 3a)
 
 ## 2. Readers
 
-- [ ] 2.1 Route the rule readers of design 6 through `Hands`
-- [ ] 2.2 The right button with a hotbar tool swings it; one break at a time
+- [x] 2.1 Route the rule readers through `Hands` (design 3a lists what is moved and what is not yet)
+- [x] 2.2 The right button with a hotbar tool swings it; one break at a time
 - [ ] 2.3 Lights and weapons per design 4
 
 ## 3. Drawing
@@ -17,7 +17,7 @@
 
 ## 4. Input
 
-- [ ] 4.1 `hand_left` / `hand_right` actions, the rebind page, settings migration, locale keys
+- [x] 4.1 Left and right hand rows on the input page; no migration, mouse buttons are not rebindable (design 3a)
 
 ## 5. Checks
 

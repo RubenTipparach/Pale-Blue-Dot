@@ -716,12 +716,24 @@ pub fn dig_and_place(
         mining.breaking.step(dt, false, None, between);
         return;
     }
+    // Which hand works the ground (`dual-wield` design 1 and 2): the left
+    // button the tool slot's tool, the right button a tool picked on the
+    // hotbar.
+    let hands = tools.hands(Some(&*slots));
+    let hand = hands.working(
+        buttons.pressed(MouseButton::Left),
+        buttons.pressed(MouseButton::Right),
+    );
+    let button = match hand {
+        pbd_core::inventory::Hand::Left => MouseButton::Left,
+        pbd_core::inventory::Hand::Right => MouseButton::Right,
+    };
     // The walker has the pointer, and a digger is in hand (bare hands or a
     // digging tool; the rod casts).
     let captured = walking
         .as_deref()
         .is_some_and(|readout| readout.active && readout.captured);
-    let a_digger = tools.bare_handed() || broken || tools.digging().is_some();
+    let a_digger = hands.bare(hand) || broken || hands.digging(hand, &tools.0).is_some();
     // The tool in hand strokes on the dig's beat (`held-swing` decision 5):
     // last frame's answer, a frame behind, which nobody can see. While a
     // block breaks, its time and how far in; in the pause after it, on
@@ -749,7 +761,7 @@ pub fn dig_and_place(
             }
             None if captured
                 && a_digger
-                && buttons.pressed(MouseButton::Left)
+                && buttons.pressed(button)
                 && mining.meets != Meets::Breaks =>
             {
                 DigBeat {
@@ -820,7 +832,7 @@ pub fn dig_and_place(
     }
     // What breaks: bare hands dig soft ground (`tool-crafting` decision 1),
     // a tool at its tier; the rod nothing.
-    let digger = if tools.bare_handed() || broken {
+    let digger = if hands.bare(hand) || broken {
         Some(Digger::Hands)
     } else {
         hands
@@ -828,7 +840,7 @@ pub fn dig_and_place(
             .map(|(tool, tier)| Digger::Tool(tool, tier))
     };
     // A tree's trunk nearer than the ground is worked for a log (decision 3).
-    if buttons.pressed(MouseButton::Left)
+    if buttons.pressed(button)
         && digger.is_some()
         && let Some(tree) = tree_or_snag_on_ray(
             &fine,
@@ -933,7 +945,7 @@ pub fn dig_and_place(
                 &mut did,
                 tree_fx.as_deref_mut(),
                 saplings.as_deref(),
-                species,
+                species.map(|s| (s, regrow_settings)),
             );
         }
         return;
@@ -964,10 +976,10 @@ pub fn dig_and_place(
     // 8); every other tool digs, the right one fastest.
     let block = (target.dig.cell, target.dig.layer);
     let rooted = under_standing_tree(&fine, &edits, gather.0.axe_logs, block);
-    if rooted && buttons.just_pressed(MouseButton::Left) && digger.is_some() {
+    if rooted && buttons.just_pressed(button) && digger.is_some() {
         note.say(time.elapsed_secs(), tr("farm.tree_first"));
     }
-    let held = buttons.pressed(MouseButton::Left) && digger.is_some() && !rooted;
+    let held = buttons.pressed(button) && digger.is_some() && !rooted;
     let secs = match digger {
         // Keen (`cooking` design S5): a break takes its time over the
         // effect's strength while it runs.

@@ -52,6 +52,31 @@ The only new behaviour is the last row.
 The left button acts with `Hands::tool_for(Hand::Left)`, the tool slot, as
 today; a bare left hand digs bare as today.
 
+### 3a. Built (2026-11-29)
+
+- `Hands` adds `holds(tool)` (either hand: the shovel for tilling and paving,
+  F actions), `digging(hand, equipment)`, `bare(hand)` and `working(left_down,
+  right_down)`: the right hand works the ground while the right button is down
+  and it holds a tool, else the left; a held left button keeps the left hand
+  (one break at a time).
+- A rod picked on the hotbar fishes with both buttons as the rod does today
+  (left casts, right reels), and the left hand digs nothing while it is
+  picked. Recommendation taken (ask only with screenshots).
+- `ToolSlot::hands(hotbar)` is the one way the app asks. Readers moved: the
+  drawn tool and stroke (`held.rs`), digging and chopping (`digging.rs`),
+  the shovel for farm F actions (`farm.rs`) and road work (`roads.rs`), the
+  rod (`fish.rs`), the melee tool (`combat.rs`) and tool wear
+  (`survival_play.rs`). The tool-slot UI keeps showing the tool slot.
+- The server takes accepted edits and reads no tool today, so there is no
+  server reader to move; when it judges tools, it calls `Hands`.
+- Input: the mouse buttons are not rebindable on the input page (only
+  keyboard slots are), so there is no binding to migrate; the two rows now
+  read as the left and right hand. Rebindable mouse hands are a follow-up.
+- Not moved yet: the light/weapon "hand busy" checks (`held/light.rs`,
+  `held/weapon.rs`), cart/boat free-hand checks, paving's tick, tree-hit dust,
+  survival bare-hand actions and the showcase bots; they read the tool slot
+  as before.
+
 ### 4. Lights and weapons
 
 A light or weapon in the item slot is held in the right hand today only when
