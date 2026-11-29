@@ -21,3 +21,5 @@ drawn in code with the balatro-pixel-art kit, `tools/art/building_art.py`) is th
 which the game does not have yet, and the piece icons.
 
 The building planner's bill of materials (the Planner and Site tabs, `building-planner`) shows the pack goods by their own icons: `items/{planks,stone,log,rope,fibre}.png`, byte-identical copies of `assets/items/goods/<name>.png`, 16 px, shown at 2x.
+
+The Civil works tab (`civil-works`) adds `items/gravel.png` and `items/mallet.png`, byte-identical copies of `assets/items/goods/<name>.png`, 16 px, shown at 2x in its bill. Its dressed stone and mortar icons are mockup-only stand-ins in `../civil/`, byte-identical copies of `docs/mockups/mission-tree/items/{dressed-stone,mortar}.png` (drawn by `tools/art/infrastructure_icons.py`), until the game has its own.

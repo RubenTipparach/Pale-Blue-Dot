@@ -376,3 +376,7 @@ mockup's cards have them, for example:
   coins, the civil works as planner presets, Carts off `first-job`: every one
   a recommendation taken (ask only with screenshots); the owner judges them
   on the INFRASTRUCTURE tab.
+
+Town growth (the `ask` and `grow` missions, plots, needs and stages) is designed in `town-growth`.
+
+The civil kit these missions wait on is written up in `civil-works` (the works, their rules with the water, span limits and the `civil-site` record; M6's Civil works tab).

@@ -219,6 +219,16 @@ select{font:14px var(--body);background:var(--raise);color:var(--ink);border:1px
   .plist{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}
 }
 @media (max-width:480px){.tab{font-size:15px;padding:7px 10px}.ptop{top:6px}.seg.auto .btn{font-size:12.5px;padding:3px 6px}.editbar{bottom:126px}}
+/* the Civil works tab */
+.civil .stage{background:#0e1424}
+.civil .seg.stages{display:grid;grid-template-columns:repeat(8,1fr);gap:3px;background:none;padding:0}
+.civil .seg.stages .btn{padding:4px 0;text-align:center}
+.civil .seg.views{background:none;padding:0}
+.stepline{font-size:12.5px;color:var(--muted);line-height:1.35}
+.cplan{width:100%;height:150px;display:block;border:1px solid var(--line);border-radius:4px;background:#0f2433}
+.civil .bom .row{grid-template-columns:24px 1fr auto auto}
+.civil .bom img{width:24px;height:24px}
+@media (max-width:1000px){.civil .dbg{max-width:calc(100% - 90px)}}
 #err{position:fixed;left:8px;bottom:8px;max-width:60ch;background:#400;color:#fff;font:12px var(--mono);padding:6px;white-space:pre-wrap;z-index:9}
 </style>
 
@@ -231,6 +241,7 @@ select{font:14px var(--body);background:var(--raise);color:var(--ink);border:1px
       <button class="tab" role="tab" data-tab="planner" aria-selected="false">Planner</button>
       <button class="tab" role="tab" data-tab="site" aria-selected="false">Site</button>
       <button class="tab" role="tab" data-tab="builder" aria-selected="false">Free building</button>
+      <button class="tab" role="tab" data-tab="civil" aria-selected="false">Civil works</button>
     </nav>
   </header>
 
@@ -324,15 +335,34 @@ select{font:14px var(--body);background:var(--raise);color:var(--ink);border:1px
     </div>
   </section>
 
+  <section class="pane" id="pane-civil" data-pane="civil" hidden aria-label="Civil works">
+    <div class="builder site civil">
+      <div class="stage">
+        <canvas id="ccv" tabindex="0" aria-label="A river valley with a stone bridge being built, a culvert, a mill race, a retaining wall and a well. Drag to turn the view."></canvas>
+        <div class="dbg" id="ctop"></div>
+        <div class="sbom" id="cbom"></div>
+        <div class="ghostline"><span class="pill" id="cpill"></span></div>
+      </div>
+      <aside class="side" aria-label="Civil works controls">
+        <div class="field"><span>Stone bridge: build stage</span><div class="seg auto stages" id="cstages"></div><div class="seg"><button class="btn" id="cprev">&#x2190; Back</button><button class="btn go" id="cnext">Next &#x2192;</button></div><div class="stepline" id="cstep"></div></div>
+        <div class="field"><span>Blueprint</span><canvas id="cplan" class="cplan" aria-label="The bridge's elevation: built pieces filled, this stage in amber, the rest dashed"></canvas></div>
+        <div class="field"><span>Bridge bill</span><div class="bom" id="cbill"></div></div>
+        <div class="field"><span>Mill race head gate</span><div class="seg"><button class="btn" id="cgOpen" aria-pressed="true">Open</button><button class="btn" id="cgShut" aria-pressed="false">Shut</button></div></div>
+        <div class="field"><span>Time</span><div class="seg"><button class="btn" id="ctNight" aria-pressed="true">22:00</button><button class="btn" id="ctDay" aria-pressed="false">14:00</button></div></div>
+        <div class="field"><span>Look at</span><div class="seg auto views" id="cviews"></div></div>
+        <div class="keys">Drag to turn &middot; right-drag or <kbd>Shift</kbd>-drag to slide &middot; wheel or pinch to zoom</div>
+      </aside>
+    </div>
+  </section>
 
 </div>
 <dialog class="infomodal" id="modal" aria-labelledby="mtitle">
   <div class="mhead"><b id="mtitle">Hex House Builder (M6)</b><button id="mclose" aria-label="Close">&#x2715;</button></div>
-  <nav class="mnav"><a href="#m-about">About</a><a href="#m-planner">Planner</a><a href="#m-site">Site</a><a href="#m-tune">Tunables</a><a href="#m-free">Free building</a><a href="#p-h">Pieces</a><a href="#c-h">Checks</a><a href="#q-h">Questions</a></nav>
+  <nav class="mnav"><a href="#m-about">About</a><a href="#m-planner">Planner</a><a href="#m-site">Site</a><a href="#m-tune">Tunables</a><a href="#m-free">Free building</a><a href="#m-civil">Civil works</a><a href="#p-h">Pieces</a><a href="#c-h">Checks</a><a href="#q-h">Questions</a></nav>
   <div class="mbody">
     <h2 id="m-about">About</h2>
     <p>Building on the hex grid, from a plan. The owner, 2026-11-23: <q>Make presets for houses and buildings too. I want the player to be able to design structures and build according to blue prints. That way we avoid the jankiness of free building. Buildings can be modified mid builds in the building planner too. Please mock this up so I can fine tune it.</q> The OpenSpec change is <code>building-planner</code> (phase 3); it builds on <code>player-building</code>, whose build mode is the <b>Free building</b> tab. Everything on this page is proposed, not built.</p>
-    <p>Three tabs, one 3D view at a time: <b>Planner</b> (the drafting table's screen, drawn flat as the game's screen would be), <b>Site</b> (the plan set out and built in the world, in 3D) and <b>Free building</b> (today's single-piece builder). The open tab is in the link: <code>#planner</code>, <code>#site</code>, <code>#builder</code>. Only the open tab's view is made and drawn; a 3D view is made the first time its tab opens.</p>
+    <p>Four tabs, one 3D view at a time: <b>Planner</b> (the drafting table's screen, drawn flat as the game's screen would be), <b>Site</b> (the plan set out and built in the world, in 3D), <b>Free building</b> (today's single-piece builder) and <b>Civil works</b> (a bridge, a culvert, a mill race, a retaining wall and a well; phase 4a). The open tab is in the link: <code>#planner</code>, <code>#site</code>, <code>#builder</code>, <code>#civil</code>. Only the open tab's view is made and drawn; a 3D view is made the first time its tab opens.</p>
     <p>Sizes are the engine's: a cell is 2.833 m flat to flat, a layer 1 m, a storey 3 layers. Walls, floors, roofs and ground are the game's own textures (the settlement set and the terrain atlas, sampled nearest); the goods in the bill of materials are the game's own pack icons.</p>
 
     <h2 id="m-planner">Planner</h2>
@@ -363,6 +393,22 @@ select{font:14px var(--body);background:var(--raise);color:var(--ink);border:1px
 
     <h2 id="m-tune">Tunables</h2>
     <p>Each slider is one of <code>building_planner.ron</code>'s tunables (design 12): the ghost's strength and the waiting ghost's, its colour, strokes a piece (a scale on wall 3, floor 2, roof 2 a cell, stair 4, post and lantern 1), the mallet's beat, the turn step in sixths, the steepest ground a footing fills, the cost scale over the whole cost table, the share of goods back from a piece taken down, scaffolding on or off, and whether dropped built pieces are marked or come back at once. The preset sizes are the Small, Standard and Large buttons; the plan limits are on the planner. Say which values feel right and they go into the change.</p>
+    <h2 id="m-civil">Civil works</h2>
+    <p>The civil kit of phase 4a (owner, 2026-11-29: <q>mockup stuff for rest of phase 4</q>; the roadmap: <q>Wells, retaining walls, culverts, stone bridges, ferries and mill races, each a blueprint built piece by piece</q>). The OpenSpec change is <code>civil-works</code>; its missions are <code>infrastructure-missions</code>' Civil works branch. Everything in this tab is proposed, not built. One river valley on the game's cells (2.833 m flat to flat, 1 m layers), the ground the terrain atlas's own tiles and the stone the settlement set's (<code>stone</code> for dressed stone, <code>fieldstone</code> for rubble), sampled nearest.</p>
+    <ul>
+      <li><b>One way to build</b>: a civil work is a civil blueprint set out as a site and built piece by piece with the mallet (and the shovel or pickaxe for its cuts), exactly as a house site on the Site tab: ghosts, stakes and lime lines, the count left and the goods still needed, changeable mid-build (design 1). Linear works (a wall, a race, steps) are drawn with survey stakes; the bridge is set out with one stake on each bank and fitted to the gap (design 2).</li>
+      <li><b>Cells, pieces, models</b>: everything that carries load, holds ground or holds water is cells (dressed stone and rubble on the edit log); parapets, a well's lining and a gate's frame are pieces on cell edges; a windlass, a water wheel and a ferry raft are baked models; a ferry's rope is a span drawn in code (design 3).</li>
+      <li><b>The stone bridge</b> (design 6), with the <b>build stage</b> control: 0 set out (stakes and lime on both banks, the whole bridge a cyan ghost); 1 the abutments; 2 the timber centring on legs in the river; 3 the ring laid from both springings; 4 the keystone, buildable only once both haunches are; 5 the centring struck (its planks and logs back) and the rubble spandrels; 6 the gravel deck, the parapets with their chamfered coping, the approach ramps; 7 finished, the stakes gone and the bridge's lamps lit. The arch is segmental, its clear span 3 cells (8.5 m), its rise 3 layers, its crown 3 layers over the water. Its underside is cut by the arc on the ring's cells, smooth across the ring, the ashlar courses following the curve: a shape on the cells that collision reads, as a road's slope is (design 3).</li>
+      <li><b>Span limits by material</b>: a plank deck (today's road bridge) 6 cells; a rubble arch 1 cell a span, 6 longest; a dressed stone arch 3 cells a span, 10 longest, with piers between; an iron truss later (phase 5). Wider water is the ferry's: a raft pulled along a rope up to 40 cells (not in this scene).</li>
+      <li><b>The culvert</b> (design 8): the road crosses the mill race on a culvert, the race's channel left open under a dressed stone cover with a shallow arch, headwalls up to the road. The water runs through by the rule; a log stops at its mouth.</li>
+      <li><b>The mill race</b> (design 9): from a head gate on the river (a cell: open is air, shut is the gate, an edit each way), four cells level, a step down a layer (the water rule gains 4 levels where it falls, so a step every 4 cells keeps the water running for any length), four more, the wheel pit a layer lower, and a tail race back to the river below the rapids. The water mill reads the fall onto its wheel as full flow. <b>Shut</b> the gate and the race dries and the wheel stands: the gate is the mill's sluice.</li>
+      <li><b>The retaining wall</b> (design 5): mortared fieldstone three layers high with a dressed coping, holding the slope behind the mill's levelled yard. Ground does not slump in the game and this does not add it; the wall's terrace is level ground for a site's footing and lets a road cut up to its height.</li>
+      <li><b>The well</b> (design 4): a shaft dug to the water table (here the river's surface, within 6 cells of it; 5 layers under grassland elsewhere, 12 under desert), lined through the loose ground, a parapet ring with a rounded coping, posts, a windlass and a bucket. The well draws a bucket without using up its source.</li>
+      <li><b>Not in this tier</b>: a weir or dam (the water rule never raises a river behind a wall: M20's tier II), aqueducts (phase 5).</li>
+      <li><b>At 22:00</b> the bridge's lamps (once finished), the brazier at the works, the gate's lantern, the road's lamps, the well's lamp and the mill's door lamp and windows each light what is near them, the water included; the moon is as dim as the game's night. <b>14:00</b> is the sun. The water runs and the wheel turns because the water moves them; nothing else moves. <b>Look at</b> jumps the view to each work.</li>
+      <li><b>The blueprint</b> is the bridge's elevation as the planner would draw it: built pieces filled, this stage's in amber, the rest dashed. The <b>bill</b> is what the bridge takes so far against the whole (design 6, a first guess at every number); the centring's planks and logs are lent and come back.</li>
+      <li>Mockup-only: the windlass, the water wheel and the mill house are drawn in code here (in the game they are baked models and <code>early-power</code>'s building); the dressed stone and mortar icons are M33's stand-ins. Screenshots: <code>docs/screenshots/civil-works/</code>, software rendered in a cloud session.</li>
+    </ul>
     <h2 id="m-free">Free building</h2>
     <p class="lede">Walls on cell edges, floors in cells, a storey every three layers: the town's own cut, put in the player's hands. Pick a piece, aim at the plot, click. The ghost is green when the town's rules accept it and red with the reason when they do not. It is night, so what you build is lit by the lanterns you place.</p>
     <p class="note">This is the build mockup <span class="src">openspec/changes/player-building</span> asks for first (it names it <span class="src">build.html</span>), grown from the towns mockup's cut and checks, on a plot of 91 cells. It runs on <span class="src">dig-and-place</span>'s journal and <span class="src">lamps-and-lanterns</span>' lights. Everything here is <b>proposed</b>, not built behaviour. Walls, roofs, floors and ground are <b>the game's own textures</b>: the settlement set (<span class="src">assets/textures/settlement</span>) at the manifest's scale, and the terrain atlas's own tiles on hex columns 1 m a layer (the fields sheet's sward, sward-over-earth and earth; the lunar regolith sheet on the moon), with the game's trees, all sampled nearest. The hotbar is the game's (<span class="src">desktop/slots.rs</span>: ten 44 px slots), its lantern the game's own icon (<span class="src">assets/items/lights</span>), removing the game's pickaxe. <b>Mockup-only</b>, because the game has none yet: the habitat's metal panel and glass, and the piece icons, all <b>pixel art drawn in code with the balatro-pixel-art kit, the solitaire collection's style</b> (<span class="src">tools/art/building_art.py</span>): the icons 32 px, the metal and glass 32 px tiles like the game's settlement textures, all shown at whole-number scales and sampled nearest.</p>
@@ -988,4 +1034,5 @@ $("tiers").innerHTML = TIERS.map(([k, t, tx, from, txt]) => `<div class="tier"><
 for (const b of document.querySelectorAll("[data-kit2]")) b.addEventListener("click", () => { $("modal").close(); openTab("builder"); window.__setKit(b.dataset.kit2); });
 
 </script>
-<script src="building/planner.js?v=2"></script>
+<script src="building/planner.js?v=3"></script>
+<script src="building/civil.js?v=1"></script>
