@@ -276,33 +276,6 @@ const PHASES = [
       { id: 'phase-3b-launcher.2', blocking: true, text: 'How a free game downloads from itch is not documented. A spike comes first.' } ] },
   ] },
   { id: 'phase-4', num: '4', name: 'Town building, infrastructure and survival', qs: [
-      { id: 'G25', q: 'Hammers for building: today one mallet (a log and a stone) strikes every site piece. Keep the mallet as the first, wooden hammer, with stone, bronze and iron hammers after it, or replace it?',
-        options: ['Keep the mallet as the first tier', 'Replace it with the stone hammer'], rec: 0,
-        why: 'A day-one tool from a log and a stone, and every save that holds a mallet keeps it working under its own name. A better hammer takes fewer strokes on the same 0.5 s beat: a wall is 3, 2, 2 and 1.',
-        change: 'hammers (design 2 and 3)', asked: '2026-11-29',
-        link: { url: 'https://claude.ai/artifact/CwwZtbNGjZSVtjivQAMuzL#hammer', label: 'Tools in Hand (M36), the Hammer tab' },
-        images: [
-          { src: 'img/g25-tiers.jpg', alt: 'Four hammers held in the first-person hand: a wooden mallet, a stone lashed on with rope, a bronze hammer and an iron hammer', caption: 'Mallet, stone, bronze and iron in the hand.' },
-          { src: 'img/g25-iron-top.jpg', alt: 'The iron hammer cocked back at the top of its swing beside a timber house frame', caption: 'The stroke at the top of its windup.' },
-        ] },
-      { id: 'G26', q: 'Nails: should building and furniture need iron nails from the forge, or do a piece\'s own planks pay for its pegs?',
-        options: ['No nails, wooden pegs', 'Iron nails from the forge (1 iron ingot to 12)'], rec: 0,
-        why: 'Nails would block every house until the player has iron and add a line to every bill; the banded chest and the gate doors already ask for iron where it shows.',
-        change: 'hammers (design 8)', asked: '2026-11-29',
-        link: { url: 'https://claude.ai/artifact/CwwZtbNGjZSVtjivQAMuzL#hammer', label: 'Tools in Hand (M36), the Hammer tab' },
-        images: [
-          { src: 'img/g26-peg.jpg', alt: 'A cleat across two planks on the carpenter\'s bench, wooden pegs driven in with a bronze hammer', caption: 'Pegs at the bench.' },
-          { src: 'img/g26-nail.jpg', alt: 'The same cleat with iron nails driven in with an iron hammer', caption: 'Iron nails, for comparison.' },
-        ] },
-      { id: 'G27', q: 'Stone work: does the same hammer build the stone wall, the well and the stone aqueduct, or do stone pieces need a mason\'s tool of their own?',
-        options: ['One hammer for every site piece', 'A mason\'s tool for stone pieces'], rec: 0,
-        why: 'One tool to make and carry, and walls and wells already go up on the same site path as houses; a chisel can come later as a look, not a rule.',
-        change: 'hammers (design 1)', asked: '2026-11-29',
-        link: { url: 'https://claude.ai/artifact/CwwZtbNGjZSVtjivQAMuzL#hammer', label: 'Tools in Hand (M36), the Hammer tab' },
-        images: [
-          { src: 'img/g27-house.jpg', alt: 'A timber house being assembled: two front walls up, the third a cyan ghost struck with the mallet', caption: 'A timber house, struck piece by piece.' },
-          { src: 'img/g27-stone-wall.jpg', alt: 'A stone town wall half built, its next runs as cyan ghosts, from M6\'s Town walls tab', caption: 'The stone wall on the same site path (M6).' },
-        ] },
     ], issues: [] },
   { id: 'phase-5', num: '5', name: 'Mass transportation', qs: [], issues: [] },
   { id: 'phase-6', num: '6', name: 'Age of flight and industry', qs: [], issues: [] },
@@ -315,6 +288,9 @@ const PHASES = [
 
 // The "Already decided" list, newest first. Rows to 2026-10-02 are the first survey's (the Claude Doc), copied as they stood.
 const DECIDED = [
+  {"date": "2026-11-29", "phase": "4", "id": "G27", "text": "\"Mallet would make more sense for stone masonry. Hammer for wood stuff\": the mallet strikes stone pieces (stone wall, towers, well lining, stone aqueduct) and the hammer wood pieces (houses, palisade, wood aqueduct, the bench).", "where": "hammers (design 0)"},
+  {"date": "2026-11-29", "phase": "4", "id": "G26", "text": "No nails, wooden pegs, and \"No nails ever please. Simplify this to show some kind of shader noise alpha cuttaway fade in pattenr\": no nail or peg is drawn; a struck piece fades in through a noise cutaway, stroke by stroke.", "where": "hammers (design 0)"},
+  {"date": "2026-11-29", "phase": "4", "id": "G25", "text": "\"These tools should look more like existing tools made out of hexagons\": the mallet and the stone, bronze and iron hammers are hexel tools like the pickaxe and axe. The mallet keeps its id as the masonry tool.", "where": "hammers (design 0)"},
   {"date": "2026-11-29", "phase": "4", "id": "", "text": "\"Approved everything for build. Only thing that I wanted extra was aquaducts (made of stone or wood)\": phase 4a (town growth, town walls and wells, early power, automation with aqueducts, crop water and the infrastructure missions) is approved for build.", "where": "early-power, early-automation, crop-water, town-growth, building-planner, infrastructure-missions"},
   {"date": "2026-11-29", "phase": "4", "id": "W30", "text": "(recommendation accepted) Where the ground steps, the wall's walk steps with it, with treads cut in at each step.", "where": "building-planner (design 15, 20)"},
   {"date": "2026-11-29", "phase": "4", "id": "W29", "text": "(recommendation accepted) The first wall is a palisade as drawn: logs on an earth bank, a log gate, no walk.", "where": "building-planner (design 17, 20)"},
