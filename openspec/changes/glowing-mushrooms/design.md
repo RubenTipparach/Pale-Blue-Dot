@@ -738,3 +738,56 @@ that the drawn card and the water both read.
   the glow back over it the same way left the sky as it was, and it drew
   the glow over the torch's own head, so it was taken out. Left for the
   owner to judge on a GPU.
+
+### The held glow over the sky (owner, 2026-11-29)
+
+**The ask.** On the water fix's after shot: "water looks good but theres a
+strong sillohute to the sky". Over the water and the sand the glow is
+whole; over the sky just above the horizon it nearly goes, so the card's
+outline cuts across the horizon.
+
+**What happens (measured, 2026-11-29).** Two temporary shader-only
+instruments, on the same shot as the water fix, both taken out again:
+- The clouds composite drew the sky less the computed glow: the sky came
+  out bare, with no hole, so the glow reaches the clouds composite whole
+  over the sky. The sky dome is drawn before it (the dome's entity stands
+  at the planet's centre, in front of the eye here, so the back-to-front
+  sort draws it first), and the clouds composite does not dim it (laying
+  the glow back over that pass changed the sky by a level or two).
+- The clouds composite drew the glow alone on black. After every later
+  pass the disc was a quarter dimmer above the horizon than below it, with
+  a step at the horizon. With `PBD_PASS_OFF=rain` the step was gone and
+  the disc was even.
+
+So it is the rain volume (the owner's "rain shadow"; `rain`, `rain_half`
+and `rain_compose` in `water.wgsl`). It is drawn over the composed scene
+after the clouds and lays its haze by `scene*a + haze` along each ray to
+the scene, or to its range where the scene is sky. A sky ray is the
+longest, and the rain map has rain somewhere in it even when none falls
+at the eye, so the sky's share of the glow was taken by `a`. The glow is
+0.6 m from the eye, nearer than any rain, so none of it should be.
+
+**The fix: the rain lays its haze under the glow.** `rain` and
+`rain_compose` read the scene less the glow over that pixel, apply the
+haze to that, and put the glow back on top whole, as the water does.
+- The glow over a pixel is taken only where the card is nearer than what
+  the main pass drew there (`held_glow_over`: the ray to the scene's own
+  depth, or a far ray over the sky), as the card's depth test has it, so
+  the torch's own head, nearer than the card, takes no glow.
+- Nothing else in the rain changes. With RAIN SHADOW off there is no rain
+  volume and nothing to fix.
+- Verify: a test that the rain passes take the glow out and put it back,
+  and the same before and after shot, with crops of the horizon.
+
+**As built (2026-11-29).** `water.wgsl`: `held_glow_over(uv)` (the glow
+over a pixel, only where the card is nearer than the main pass's depth
+there), and `rain` and `rain_compose` subtract it from the scene they read
+and add it back on every way out, the shells' path included. No Rust
+changed: the lanes are the water fix's. Test:
+`the_rain_lays_its_haze_under_the_glow`, and
+`the_rain_volume_is_not_drawn_under_the_sea` follows its return line. The
+same shot as the water fix, before from `5f40f8a5`, rendered on lavapipe
+(no GPU; the frame cost was not measured):
+`docs/screenshots/glowing-mushrooms/held-glow-over-sky-before-after.jpg`.
+Only sky pixels changed: the step at the horizon is gone, and the water,
+the sand and the torch's head are as they were.

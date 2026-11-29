@@ -890,6 +890,16 @@ fn held_glow_at_uv(uv: vec2<f32>) -> vec3<f32> {
     if (view.held_glow_at.w <= 0.0) { return vec3<f32>(0.0); }
     return held_glow(reconstruct_local(uv, 0.01) - view.camera_time.xyz, 1.0e30);
 }
+// The glow the main pass laid over the screen point `uv`: only where the card
+// is nearer than what is drawn there, as the card's depth test has it, so a
+// thing nearer than the card (the torch's own head) takes none ("The held
+// glow over the sky").
+fn held_glow_over(uv: vec2<f32>) -> vec3<f32> {
+    if (view.held_glow_at.w <= 0.0) { return vec3<f32>(0.0); }
+    let depth = load_depth(uv);
+    if (depth <= 1e-7) { return held_glow_at_uv(uv); }
+    return held_glow(reconstruct_local(uv, depth) - view.camera_time.xyz, 1.0);
+}
 
 // The lamps near the eye on a point (`lampLight` with a wrap of one), as the
 // mist and the bubbles take them.
@@ -2987,7 +2997,9 @@ fn rain_depth_m(uv: vec2<f32>) -> f32 {
 @fragment
 fn rain_compose(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
     let uv = in.uv;
-    let scene = textureSampleLevel(scene_color,scene_sampler,uv,0.0).rgb;
+    // The held glow goes over the haze, as in `rain`.
+    let glow = held_glow_over(uv);
+    let scene = max(textureSampleLevel(scene_color,scene_sampler,uv,0.0).rgb - glow, vec3<f32>(0.0));
     let size = vec2<f32>(textureDimensions(rain_half_tex));
     let at = uv*size - 0.5;
     let corner = floor(at);
@@ -3010,22 +3022,25 @@ fn rain_compose(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
         if (gap < nearest_gap) { nearest_gap = gap; nearest = gathered; }
     }
     let gathered = select(nearest, sum/max(weight, 1e-6), weight > 1e-3);
-    return vec4<f32>(scene*gathered.a + gathered.rgb, 1.0);
+    return vec4<f32>(scene*gathered.a + gathered.rgb + glow, 1.0);
 }
 
 @fragment
 fn rain(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
     let uv = in.uv;
-    let scene = textureSampleLevel(scene_color,scene_sampler,uv,0.0).rgb;
+    // The held glow is nearer than any rain ("The held glow over the sky"):
+    // the haze is laid over the scene without it, and it goes back on top.
+    let glow = held_glow_over(uv);
+    let scene = max(textureSampleLevel(scene_color,scene_sampler,uv,0.0).rgb - glow, vec3<f32>(0.0));
     let range = view.rain_look.w;
-    if (range <= 0.0 || rain_under_water()) { return vec4<f32>(scene,1.0); }
+    if (range <= 0.0 || rain_under_water()) { return vec4<f32>(scene + glow,1.0); }
     let ray = view_ray(uv);
     let center = view.planet_center.xyz;
     let eye = ray.origin-center;
     let base = view.cloud_clouds.x;
     // From above the cloud base the clouds are in front of the rain and the
     // storm reads through them; the volume is for looking along and up at it.
-    if (length(eye) >= base) { return vec4<f32>(scene,1.0); }
+    if (length(eye) >= base) { return vec4<f32>(scene + glow,1.0); }
     var far = range;
     let depth = load_depth(uv);
     if (depth > 1e-7) {
@@ -3035,14 +3050,14 @@ fn rain(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
     if (sea.x > 0.0 && !sea_gap(uv)) { far = min(far,sea.x); }
     let ceiling = cloud_sphere_hit(eye,ray.direction,base);
     if (ceiling.y > 0.0) { far = min(far,ceiling.y); }
-    if (far <= 1.0) { return vec4<f32>(scene,1.0); }
+    if (far <= 1.0) { return vec4<f32>(scene + glow,1.0); }
     if (view.rain_shell.w > 0.5) {
         let pixel = in.uv*vec2<f32>(textureDimensions(scene_color));
         let jitter = fract(52.9829189*fract(dot(pixel, vec2<f32>(0.06711056, 0.00583715))));
-        return rain_shells(scene,eye,ray.direction,far,range,jitter);
+        return rain_shells(scene,eye,ray.direction,far,range,jitter) + vec4<f32>(glow, 0.0);
     }
     let gathered = rain_volume(uv, eye, ray.direction, far);
-    return vec4<f32>(scene*gathered.a + gathered.rgb, 1.0);
+    return vec4<f32>(scene*gathered.a + gathered.rgb + glow, 1.0);
 }
 
 // The volume's sixteen jittered steps along the ray through `uv` up to

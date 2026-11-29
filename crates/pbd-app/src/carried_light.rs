@@ -598,4 +598,39 @@ mod tests {
         assert!(surface.contains("return vec4<f32>(seen + glow_here,water_cover(in));"));
         assert!(surface.contains("return vec4<f32>(fogged + glow_here,water_cover(in));"));
     }
+
+    /// The rain volume lays its haze over the scene without the glow and
+    /// puts the glow back on top ("The held glow over the sky"), and takes
+    /// the glow only where the card is nearer than the scene.
+    #[test]
+    fn the_rain_lays_its_haze_under_the_glow() {
+        let src = include_str!("../../../assets/shaders/water.wgsl").replace("\r\n", "\n");
+        let body = |name: &str| {
+            let head = format!("fn {name}(");
+            let start = src
+                .find(&head)
+                .unwrap_or_else(|| panic!("water.wgsl: {name}"));
+            let end = start + src[start..].find("\n}\n").unwrap();
+            src[start..end].to_string()
+        };
+        let over = body("held_glow_over");
+        assert!(over.contains("if (depth <= 1e-7) { return held_glow_at_uv(uv); }"));
+        assert!(over.contains(
+            "return held_glow(reconstruct_local(uv, depth) - view.camera_time.xyz, 1.0);"
+        ));
+        let less = "let scene = max(textureSampleLevel(scene_color,scene_sampler,uv,0.0).rgb - glow, vec3<f32>(0.0));";
+        for name in ["rain", "rain_compose"] {
+            let pass = body(name);
+            assert!(pass.contains("let glow = held_glow_over(uv);"), "{name}");
+            assert!(pass.contains(less), "{name}");
+            assert!(
+                pass.contains("scene*gathered.a + gathered.rgb + glow"),
+                "{name}"
+            );
+            // Every way out puts the glow back.
+            for line in pass.lines().filter(|l| l.contains("return ")) {
+                assert!(line.contains("glow"), "{name}: {line}");
+            }
+        }
+    }
 }

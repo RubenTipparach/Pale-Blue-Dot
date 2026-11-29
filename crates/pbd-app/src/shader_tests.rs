@@ -782,8 +782,9 @@ fn the_rain_volume_is_not_drawn_under_the_sea() {
         "the small rain gathers under the sea"
     );
     assert!(
-        wgsl_fn_body(&src, "rain")
-            .contains("if (range <= 0.0 || rain_under_water()) { return vec4<f32>(scene,1.0); }"),
+        wgsl_fn_body(&src, "rain").contains(
+            "if (range <= 0.0 || rain_under_water()) { return vec4<f32>(scene + glow,1.0); }"
+        ),
         "the full-size rain draws under the sea"
     );
     let cpu = include_str!("planet_water.rs");
