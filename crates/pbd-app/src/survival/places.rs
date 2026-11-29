@@ -196,13 +196,76 @@ pub const BUCKET_SCHEMA: u32 = 1;
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BucketSips {
     pub taken: u8,
+    /// Crops watered from it (`crop-watering` 2). Absent in a record
+    /// written before, which reads as none.
+    #[serde(default)]
+    pub watered: u8,
+}
+
+impl BucketSips {
+    /// Whether its sips (of `sips`) and waterings (of `waterings`) together
+    /// have used the bucket up.
+    pub fn used_up(&self, sips: u8, waterings: u8) -> bool {
+        let (sips, waterings) = (u32::from(sips.max(1)), u32::from(waterings.max(1)));
+        u32::from(self.taken) * waterings + u32::from(self.watered) * sips >= sips * waterings
+    }
+}
+
+/// The bucket record as saved: none reads as a full bucket.
+pub fn bucket_used(save: &WorldSave) -> BucketSips {
+    save.records
+        .get(BUCKET_KIND, 0)
+        .and_then(|r| r.read())
+        .unwrap_or_default()
+}
+
+/// The bucket record for one more watering from the water bucket selected
+/// in `carried` (`crop-watering` 2), and the slots after it: at the last,
+/// the record back to full and the slot an empty bucket. `None` when no
+/// water bucket is selected. The caller stores both.
+pub fn water_from_bucket(
+    save: &WorldSave,
+    carried: &Slots,
+    waterings: u8,
+) -> Option<(StoredRecord, Slots, bool)> {
+    let Some(Item::Good(Good::WATER_BUCKET)) = carried.held().map(|s| s.item) else {
+        return None;
+    };
+    let mut used = bucket_used(save);
+    used.watered = used.watered.saturating_add(1);
+    let mut after = carried.clone();
+    let empty = used.used_up(rules().drinks.bucket.sips, waterings);
+    if empty {
+        used = BucketSips::default();
+        let at = after.selected();
+        after.set(at, Some(Stack::new(Item::Good(Good::BUCKET), 1)));
+    }
+    Some((
+        StoredRecord::of(BUCKET_KIND, 0, BUCKET_SCHEMA, &used),
+        after,
+        empty,
+    ))
+}
+
+/// The bucket record back to full, after a pour or a fill swapped the
+/// bucket in hand (`crop-watering` 2). Nothing written when it already is.
+pub fn reset_bucket(save: &mut WorldSave, carried: &Slots) {
+    if bucket_used(save) != BucketSips::default() {
+        let record = StoredRecord::of(BUCKET_KIND, 0, BUCKET_SCHEMA, &BucketSips::default());
+        save.store_with_hands(record, BUCKET_SCHEMA, carried);
+    }
 }
 
 /// A sip from the bucket in the selected slot (Survival only): a water
 /// bucket gives fresh water and, at its last sip, becomes an empty bucket in
 /// the same slot, in one saved line with the hands; a sea bucket gives
 /// nothing and "Salt water". `None` when no full bucket is held.
-pub fn drink_bucket(save: &mut WorldSave, carried: &mut Slots, water_now: f32) -> Option<Sip> {
+pub fn drink_bucket(
+    save: &mut WorldSave,
+    carried: &mut Slots,
+    water_now: f32,
+    waterings: u8,
+) -> Option<Sip> {
     let cfg = rules();
     let Some(Item::Good(good)) = carried.held().map(|s| s.item) else {
         return None;
@@ -213,15 +276,11 @@ pub fn drink_bucket(save: &mut WorldSave, carried: &mut Slots, water_now: f32) -
     if good != Good::WATER_BUCKET || !save.mode().is_survival() {
         return None;
     }
-    let mut sips: BucketSips = save
-        .records
-        .get(BUCKET_KIND, 0)
-        .and_then(|r| r.read())
-        .unwrap_or_default();
+    let mut sips = bucket_used(save);
     let mut after = carried.clone();
-    sips.taken += 1;
-    if sips.taken >= cfg.drinks.bucket.sips {
-        sips.taken = 0;
+    sips.taken = sips.taken.saturating_add(1);
+    if sips.used_up(cfg.drinks.bucket.sips, waterings) {
+        sips = BucketSips::default();
         let at = after.selected();
         after.set(at, Some(Stack::new(Item::Good(Good::BUCKET), 1)));
     }

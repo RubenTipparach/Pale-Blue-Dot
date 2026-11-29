@@ -556,7 +556,9 @@ equipment:
   picker_hint: wheel to choose, let go of G
 farm:
   fertilized: "{crop} fertilized"
-  already_growing: Something is already growing here
+  already_growing: Something is growing here
+  bucket_empty: The bucket is empty
+  climate_or: "{a} or {b}"
   harvested: "+{produce} {crop}, +{seeds} seed"
   no_room: No room in the pack
   no_room_harvest: No room in the pack for the harvest
@@ -565,15 +567,15 @@ farm:
   ripe_in: "{crop}: ripe in {hours} game hours"
   sapling_needs_stump: Plant it where a tree was cut down
   sapling_planted: Sapling planted
-  seeds_need_tilled: Seeds need tilled soil
+  seeds_need_tilled: Till the ground first
   till_under_block: "Can't till under a block"
   tilled: Tilled
   too_far: Too far
   tree_first: Cut down the tree first
-  wrong_climate: "{crop} does not grow in a {climate} climate"
+  watered: "Watered {crop}"
+  wrong_climate: "Needs a {climates} climate"
 farming:
   climate:
-    barren: barren
     cold: cold
     hot: hot
     temperate: temperate
@@ -797,6 +799,8 @@ husbandry:
 interact:
   act:
     fertilize: "Fertilize {thing}"
+    plant: "Plant {thing}"
+    water: "Water {thing}"
     gather_sea: "Gather {thing}"
     sip: "Sip {thing}"
     take_ornament: "Take up {thing}"

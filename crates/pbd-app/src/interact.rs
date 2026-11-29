@@ -118,6 +118,10 @@ pub enum Act {
     TakeOrnament,
     /// Feed a growing crop fertiliser (`sea-gathering` design 6).
     Fertilize,
+    /// Water a growing crop from the bucket (`crop-watering` 1).
+    Water,
+    /// Sow the seed in hand on tilled soil (`crop-watering` 5).
+    Plant,
     /// Take a laid bedroll back up (`survival-mode` task 6.3).
     TakeUpBedroll,
     /// Pour into or drink from a still (`survival-mode` design 15, 18).
@@ -146,7 +150,7 @@ const fn row(act: Act, verb: &'static str, reader: Reader) -> Row {
 
 /// Everything F does, highest priority first: the one table the prompt and
 /// the readers share.
-pub const ACTS: [Row; 46] = [
+pub const ACTS: [Row; 48] = [
     // A cart in hand, a seat or a back taken comes first: F lets it go.
     row(Act::LetGo, "let_go", Reader::Carts),
     row(Act::StepDown, "step_down", Reader::Carts),
@@ -168,7 +172,9 @@ pub const ACTS: [Row; 46] = [
     row(Act::Open, "open", Reader::Farm),
     row(Act::Plan, "plan", Reader::Planner),
     row(Act::Harvest, "harvest", Reader::Farm),
+    row(Act::Water, "water", Reader::Farm),
     row(Act::Fertilize, "fertilize", Reader::Farm),
+    row(Act::Plant, "plant", Reader::Farm),
     row(Act::Check, "check", Reader::Farm),
     row(Act::PickWild, "pick_wild", Reader::Farm),
     row(Act::Gather, "gather", Reader::Farm),

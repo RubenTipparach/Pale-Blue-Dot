@@ -150,6 +150,13 @@ pub struct FarmSettings {
     /// One grassy cell in this many turns up a seed when it is dug
     /// (decision 14), cells.
     pub grass_seed_one_in: u32,
+    /// How many times as fast a watered crop grows (`crop-watering` 3).
+    pub water_speed: f32,
+    /// How long a watering lasts, game days; a crop is watered again once
+    /// it is out.
+    pub water_days: f32,
+    /// Waterings in one full water bucket.
+    pub bucket_waterings: u8,
 }
 
 impl Default for FarmSettings {
@@ -168,6 +175,9 @@ impl Default for FarmSettings {
             wild_one_in: 40,
             wild_seeds: 2,
             grass_seed_one_in: 4,
+            water_speed: 2.0,
+            water_days: 1.0,
+            bucket_waterings: 10,
         }
     }
 }
@@ -194,6 +204,15 @@ impl FarmSettings {
         }
         if self.wild_one_in == 0 || self.grass_seed_one_in == 0 {
             return Err("wild_one_in and grass_seed_one_in are one in N, N above zero".into());
+        }
+        if !(self.water_speed.is_finite() && self.water_speed >= 1.0) {
+            return Err("water_speed is at least one".into());
+        }
+        if !(self.water_days.is_finite() && self.water_days > 0.0) {
+            return Err("water_days must be above zero".into());
+        }
+        if self.bucket_waterings == 0 {
+            return Err("a bucket waters at least once".into());
         }
         if self.wild_seeds == 0 {
             return Err("a wild plant gives at least one seed".into());
@@ -355,6 +374,10 @@ pub struct Plot {
     /// 6). Absent in a plot written before, which reads as unfed.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub fed: bool,
+    /// When this sowing was last watered (`crop-watering` 3). Absent in a
+    /// plot written before, which reads as never watered.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub watered_s: Option<f64>,
 }
 
 impl Plot {
@@ -364,6 +387,7 @@ impl Plot {
             crop: Some(crop.row().code.to_string()),
             planted_s,
             fed: false,
+            watered_s: None,
         }
     }
 
@@ -373,6 +397,7 @@ impl Plot {
             crop: None,
             planted_s: 0.0,
             fed: false,
+            watered_s: None,
         }
     }
 
@@ -384,10 +409,44 @@ impl Plot {
     /// Whether fertiliser can be used on it at `now_s`: a crop is growing,
     /// not yet ripe, and not fed this sowing (`sea-gathering` design 6).
     pub fn can_feed(&self, farm: &FarmSettings, now_s: f64) -> bool {
-        !self.fed
-            && self
-                .crop()
-                .is_some_and(|crop| farm.stage(crop, self.planted_s, now_s) != Stage::Ripe)
+        !self.fed && self.unripe(farm, now_s)
+    }
+
+    /// A crop grows here and is not ripe at `now_s`.
+    fn unripe(&self, farm: &FarmSettings, now_s: f64) -> bool {
+        self.crop().is_some_and(|crop| {
+            farm.stage(crop, self.grown_from_s(farm, now_s), now_s) != Stage::Ripe
+        })
+    }
+
+    /// The sowing time its stage is read from at `now_s`: `planted_s`, less
+    /// the extra growth a watering has given so far (`crop-watering` 3).
+    /// DERIVED, so a watered crop writes nothing while it grows.
+    pub fn grown_from_s(&self, farm: &FarmSettings, now_s: f64) -> f64 {
+        let Some(watered) = self.watered_s else {
+            return self.planted_s;
+        };
+        let window = f64::from(farm.water_days) * f64::from(DAY_S);
+        let wet = (now_s - watered).clamp(0.0, window);
+        self.planted_s - (f64::from(farm.water_speed) - 1.0) * wet
+    }
+
+    /// Whether it can be watered at `now_s`: growing, not ripe, and its last
+    /// watering is out.
+    pub fn can_water(&self, farm: &FarmSettings, now_s: f64) -> bool {
+        let window = f64::from(farm.water_days) * f64::from(DAY_S);
+        self.unripe(farm, now_s) && self.watered_s.is_none_or(|w| now_s - w >= window)
+    }
+
+    /// The plot watered at `now_s`: the growth the last watering gave is
+    /// folded into `planted_s`, and the new one starts. `None` where it
+    /// cannot be watered.
+    pub fn watered_at(&self, farm: &FarmSettings, now_s: f64) -> Option<Plot> {
+        self.can_water(farm, now_s).then(|| Plot {
+            planted_s: self.grown_from_s(farm, now_s),
+            watered_s: Some(now_s),
+            ..self.clone()
+        })
     }
 
     /// The plot fed at `now_s` (M8's compost, `sea-gathering` design 6): the
@@ -399,7 +458,7 @@ impl Plot {
             return None;
         }
         let crop = self.crop()?;
-        let left = farm.left_s(crop, self.planted_s, now_s);
+        let left = farm.left_s(crop, self.grown_from_s(farm, now_s), now_s);
         Some(Plot {
             planted_s: self.planted_s - left / 3.0,
             fed: true,
@@ -482,7 +541,7 @@ pub mod accept {
         now_s: f64,
     ) -> Result<(Plot, Slots, Crop, u16, u16), Refused> {
         let crop = plot.crop().ok_or(Refused::NoCrop)?;
-        if farm.stage(crop, plot.planted_s, now_s) != Stage::Ripe {
+        if farm.stage(crop, plot.grown_from_s(farm, now_s), now_s) != Stage::Ripe {
             return Err(Refused::NotRipe);
         }
         let row = crop.row();
@@ -616,6 +675,35 @@ mod tests {
     }
 
     const DAY: f64 = DAY_S as f64;
+
+    /// `crop-watering` 3: a watered crop grows twice as fast for a day, is
+    /// watered again only once the day is out, and its growth never jumps
+    /// back; an old plot line reads as never watered.
+    #[test]
+    fn a_watered_crop_grows_faster_for_a_day() {
+        let farm = FarmSettings::default();
+        let plot = Plot::sown(7, Crop::WHEAT, 0.0);
+        let wet = plot.watered_at(&farm, DAY).expect("a growing crop waters");
+        assert!(!wet.can_water(&farm, DAY + DAY / 2.0));
+        assert_eq!(wet.grown_from_s(&farm, DAY), 0.0);
+        // Half a day on: half a day's extra growth; a day on, a whole day.
+        assert!((wet.grown_from_s(&farm, 1.5 * DAY) + 0.5 * DAY).abs() < 1e-6);
+        assert!((wet.grown_from_s(&farm, 3.0 * DAY) + DAY).abs() < 1e-6);
+        // Wheat (6 days) watered once ripens a day early.
+        assert_eq!(
+            farm.stage(Crop::WHEAT, wet.grown_from_s(&farm, 5.0 * DAY), 5.0 * DAY),
+            Stage::Ripe
+        );
+        let again = wet.watered_at(&farm, 2.0 * DAY).expect("the day is out");
+        assert!(
+            (again.grown_from_s(&farm, 2.0 * DAY) - wet.grown_from_s(&farm, 2.0 * DAY)).abs()
+                < 1e-6
+        );
+        let old: Plot = ron::from_str("(layer:7,crop:Some(\"wheat\"),planted_s:10.0)").unwrap();
+        assert_eq!(old.watered_s, None);
+        assert_eq!(old.grown_from_s(&farm, 99.0), 10.0);
+        assert!(Plot::bare(7).watered_at(&farm, DAY).is_none());
+    }
 
     /// Wheat, six days to ripe, passes M8's thresholds at the days they
     /// fall on, and stays ripe.

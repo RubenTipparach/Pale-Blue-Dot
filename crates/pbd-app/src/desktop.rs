@@ -2379,6 +2379,7 @@ pub fn run(args: &[String]) {
                 pack::paint_hold,
                 furniture::paint,
                 pack::paint,
+                pack::relay_counts,
             )
                 .chain(),
             (

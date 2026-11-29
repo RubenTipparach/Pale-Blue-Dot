@@ -15,4 +15,11 @@
     wild_one_in: 40,
     wild_seeds: 2,
     grass_seed_one_in: 4,
+    // Watering from the bucket (`crop-watering` 3): a watered crop grows
+    // `water_speed` times as fast for `water_days` game days, and may be
+    // watered again once they are out. A full water bucket waters
+    // `bucket_waterings` crops.
+    water_speed: 2.0,
+    water_days: 1.0,
+    bucket_waterings: 10,
 )

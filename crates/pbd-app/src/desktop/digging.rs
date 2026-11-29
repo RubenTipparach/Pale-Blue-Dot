@@ -1180,6 +1180,9 @@ pub fn dig_and_place(
             )
             .is_some()
             {
+                // The bucket swapped is full or empty: its fill starts over
+                // (`crop-watering` 2).
+                pbd_app::survival::places::reset_bucket(&mut edits, &slots.0);
                 info!(
                     "{} cell {cell} layer {layer} with the bucket",
                     if full {
@@ -1381,7 +1384,7 @@ pub fn tree_or_snag_on_ray(
 
 /// Plant the held sapling on `block`, the ground of a felled tree, through
 /// the server's rule (`tree-saplings` design 3), with a note either way.
-fn plant_sapling(
+pub(super) fn plant_sapling(
     save: &mut WorldSave,
     slots: &mut super::slots::Hotbar,
     (cell, layer): Block,

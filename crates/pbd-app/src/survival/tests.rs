@@ -470,18 +470,51 @@ fn the_still_makes_fresh_water_only_beside_a_lit_fire() {
     );
 }
 
+/// `crop-watering` 2: ten waterings empty a full water bucket, and sips
+/// and waterings share the one bucket.
+#[test]
+fn ten_waterings_empty_a_bucket_and_share_it_with_sips() {
+    let mut save = survival_memory();
+    let mut fresh = held("water-bucket");
+    for k in 0..10 {
+        assert_eq!(
+            fresh.held().map(|s| s.item),
+            Some(Item::Good(pbd_core::goods::Good::WATER_BUCKET)),
+            "full before watering {k}"
+        );
+        let (record, after, empty) = places::water_from_bucket(&save, &fresh, 10).unwrap();
+        assert_eq!(empty, k == 9);
+        assert!(save.store_with_hands(record, places::BUCKET_SCHEMA, &after));
+        fresh = after;
+    }
+    assert_eq!(
+        fresh.held().map(|s| s.item),
+        Some(Item::Good(pbd_core::goods::Good::BUCKET))
+    );
+    assert!(places::water_from_bucket(&save, &fresh, 10).is_none());
+    // Half the sips and half the waterings use it up.
+    let sips = rules().drinks.bucket.sips;
+    let half = places::BucketSips {
+        taken: sips / 2,
+        watered: 5,
+    };
+    assert_eq!(half.used_up(sips, 10), sips % 2 == 0);
+    let old: places::BucketSips = ron::from_str("(taken:2)").unwrap();
+    assert_eq!(old.watered, 0);
+}
+
 #[test]
 fn a_bucket_filled_at_the_sea_says_salt_water_and_a_fresh_one_empties_in_four_sips() {
     let mut save = survival_memory();
     let mut sea = held("sea-bucket");
-    let sipped = places::drink_bucket(&mut save, &mut sea, 40.0).unwrap();
+    let sipped = places::drink_bucket(&mut save, &mut sea, 40.0, 10).unwrap();
     assert_eq!(sipped.water, 0.0);
     assert_eq!(sipped.note, Some(Note::SaltWater));
     assert!(!sipped.counts);
     let mut fresh = held("water-bucket");
     let sips = rules().drinks.bucket.sips;
     for k in 0..sips {
-        let sipped = places::drink_bucket(&mut save, &mut fresh, 40.0).unwrap();
+        let sipped = places::drink_bucket(&mut save, &mut fresh, 40.0, 10).unwrap();
         assert!(sipped.water > 0.0 && sipped.counts, "sip {k}");
     }
     assert_eq!(

@@ -149,20 +149,9 @@ pub fn plant(
                 return false;
             }
             Err(Refusal::Climate) => {
-                let climate = climate_at(world.fine, cell, layer);
                 note.say(
                     wall_s,
-                    tr_with(
-                        "farm.wrong_climate",
-                        &[
-                            ("crop", &crop.row().name()),
-                            (
-                                "climate",
-                                &climate
-                                    .map_or_else(|| tr("farming.climate.barren"), Climate::name),
-                            ),
-                        ],
-                    ),
+                    tr_with("farm.wrong_climate", &[("climates", &climates_of(crop))]),
                 );
                 return false;
             }
@@ -178,6 +167,95 @@ pub fn plant(
         tr_with("farm.planted", &[("crop", &crop.row().name())]),
     );
     true
+}
+
+/// The climates a crop grows in, as the refusal names them: "hot",
+/// "cold or temperate".
+pub fn climates_of(crop: Crop) -> String {
+    crop.row()
+        .climates
+        .iter()
+        .map(|c| c.name().to_string())
+        .reduce(|a, b| tr_with("farm.climate_or", &[("a", &a), ("b", &b)]).to_string())
+        .unwrap_or_default()
+}
+
+/// The tilled soil the eye is on where a seed would be sown: tilled, air
+/// over it, nothing growing (`crop-watering` 5).
+fn sow_on(
+    fine: &PlanetFine,
+    save: &WorldSave,
+    aim: Option<&pbd_core::aim::Target>,
+) -> Option<(u32, usize)> {
+    let t = aim?;
+    let (cell, layer) = (t.dig.cell, t.dig.layer);
+    (digging::material_of(fine, save, (cell, layer)) == Some(Material::Tilled)
+        && digging::material_of(fine, save, (cell, layer + 1)) == Some(Material::Air)
+        && live_crop(fine, save, cell).is_none())
+    .then_some((cell, layer))
+}
+
+/// Whether the selected slot holds a sapling.
+fn holds_sapling(slots: Option<&super::slots::Hotbar>) -> bool {
+    slots.and_then(|s| s.0.held()).map(|s| s.item) == Some(Item::Good(Good::SAPLING))
+}
+
+/// Whether the held sapling would take where the eye is: the ground of a
+/// felled tree with air over it and no sapling growing, by the server's own
+/// rule (`saplings::accept::plant`), asked without planting.
+fn sapling_takes(
+    fine: &PlanetFine,
+    save: &WorldSave,
+    slots: &pbd_core::inventory::Slots,
+    aim: Option<&pbd_core::aim::Target>,
+    axe_logs: u16,
+    now_s: f64,
+) -> bool {
+    use pbd_core::saplings::{SAPLING_KIND, Sapling};
+    let Some(t) = aim else {
+        return false;
+    };
+    let (cell, layer) = (t.dig.cell, t.dig.layer);
+    let (Some(ground), Some(over)) = (
+        digging::material_of(fine, save, (cell, layer)),
+        digging::material_of(fine, save, (cell, layer + 1)),
+    ) else {
+        return false;
+    };
+    let felled = save
+        .records
+        .get(pbd_core::gather::TREE_KIND, u64::from(cell))
+        .and_then(|r| r.read::<pbd_core::gather::TreeTaken>())
+        .is_some_and(|taken| taken.logs >= axe_logs);
+    let growing = save
+        .records
+        .get(SAPLING_KIND, u64::from(cell))
+        .and_then(|r| r.read::<Sapling>())
+        .is_some_and(|s| s.growing());
+    pbd_core::saplings::accept::plant(
+        ground,
+        over,
+        felled,
+        growing,
+        slots,
+        slots.selected(),
+        layer as u16,
+        now_s,
+    )
+    .is_ok()
+}
+
+/// The seed in the selected slot, if it is one.
+fn held_seed(slots: Option<&super::slots::Hotbar>) -> Option<Good> {
+    match slots?.0.held().map(|s| s.item) {
+        Some(Item::Good(good)) if Crop::of_seed(good).is_some() => Some(good),
+        _ => None,
+    }
+}
+
+/// Whether the selected slot holds a water bucket.
+fn holds_water(slots: Option<&super::slots::Hotbar>) -> bool {
+    slots.and_then(|s| s.0.held()).map(|s| s.item) == Some(Item::Good(Good::WATER_BUCKET))
 }
 
 /// Clear a cell's crop after its soil was dug out from under it.
@@ -348,8 +426,24 @@ pub fn station_state(
 }
 
 /// The radius and height of a sown crop's three clumps, m: what the eye
-/// ray finds it by.
+/// ray finds it by. Its height is the stage's own (`crop_shape`).
 const CROP_SHAPE_M: (f32, f32) = (0.9, 1.1);
+
+/// The shape the eye ray finds a crop by at `stage`: as tall as the
+/// stage's sprite stands on its 1.1 m card (the tallest opaque row of the
+/// crops' stage sprites, measured 2026-11-29: 0.22, 0.38, 0.72 and 0.94
+/// of the card), so a sprout is not picked by a ray passing well over it
+/// on its way to the ground beyond.
+pub fn crop_shape(stage: Stage) -> (f32, f32) {
+    let (radius, full) = CROP_SHAPE_M;
+    let height = match stage {
+        Stage::Sown => 0.25,
+        Stage::Sprout => 0.45,
+        Stage::Growing => 0.8,
+        Stage::Ripe => full,
+    };
+    (radius, height)
+}
 /// The same for a wild plant's one bush.
 const WILD_SHAPE_M: (f32, f32) = (0.55, 0.95);
 
@@ -440,7 +534,7 @@ pub fn plant_on_ray(
     let mut sown = std::collections::HashSet::new();
     for record in save.records.of_kind(PLOT_KIND) {
         let cell = record.id as u32;
-        let Some((plot, _)) = live_crop(fine, save, cell) else {
+        let Some((plot, crop)) = live_crop(fine, save, cell) else {
             continue;
         };
         sown.insert(cell);
@@ -455,7 +549,8 @@ pub fn plant_on_ray(
         }
         let layer = usize::from(plot.layer);
         let base = up * (PLANET_RADIUS + column::layer_altitude(layer) + 1.0);
-        if let Some(distance) = ray_meets_upright(eye, look, base, up, CROP_SHAPE_M, reach) {
+        let stage = farm.0.stage(crop, plot.grown_from_s(&farm.0, now_s), now_s);
+        if let Some(distance) = ray_meets_upright(eye, look, base, up, crop_shape(stage), reach) {
             take(PlantHit {
                 cell,
                 layer,
@@ -591,7 +686,7 @@ pub fn farm_act(
             .filter(|(p, _)| usize::from(p.layer) == layer)
             .map(|(plot, crop)| FarmAct::Crop {
                 cell,
-                ripe: farm.0.stage(crop, plot.planted_s, now_s) == Stage::Ripe,
+                ripe: farm.0.stage(crop, plot.grown_from_s(&farm.0, now_s), now_s) == Stage::Ripe,
                 plot,
                 crop,
             })
@@ -749,13 +844,80 @@ pub fn offer(
             .is_some_and(|s| s.0.count(Item::Good(Good::FERTILIZER)) > 0);
         interact.offer(match &act {
             FarmAct::Crop { plot, crop, .. }
+                if holds_water(slots.as_deref()) && plot.can_water(&farm.0, sun.clock.seconds) =>
+            {
+                Offer::new(Act::Water, crop.row().name())
+            }
+            FarmAct::Crop { plot, crop, .. }
                 if fertilizer && plot.can_feed(&farm.0, sun.clock.seconds) =>
             {
                 Offer::new(Act::Fertilize, crop.row().name())
             }
             _ => act.offer(),
         });
+    } else if let Some(seed) = held_seed(slots.as_deref())
+        && sow_on(&fine, &save, aim.target.as_ref()).is_some()
+    {
+        interact.offer(Offer::new(Act::Plant, seed.name()));
+    } else if let Some(held) = slots.as_deref().filter(|s| holds_sapling(Some(s)))
+        && sapling_takes(
+            &fine,
+            &save,
+            &held.0,
+            aim.target.as_ref(),
+            axe_logs(gathering.as_deref()),
+            sun.clock.seconds,
+        )
+    {
+        interact.offer(Offer::new(Act::Plant, Good::SAPLING.name()));
     }
+}
+
+/// F on a growing crop with a water bucket in hand (`crop-watering` 1): a
+/// tenth of the bucket used, no water placed, and the plot written watered.
+/// Whether it was watered.
+#[allow(clippy::too_many_arguments)]
+fn water(
+    save: &mut WorldSave,
+    slots: &mut super::slots::Hotbar,
+    farm: &FarmConfig,
+    cell: u32,
+    plot: &Plot,
+    crop: Crop,
+    now_s: f64,
+    note: &mut FarmNote,
+    wall_s: f32,
+) -> bool {
+    // A joined game has no request for it yet (design 7).
+    if save.joined() {
+        info!("WATER refused: not in a joined game yet");
+        return false;
+    }
+    let Some(wet) = plot.watered_at(&farm.0, now_s) else {
+        return false;
+    };
+    let Some((bucket, after, empty)) =
+        pbd_app::survival::places::water_from_bucket(save, &slots.0, farm.0.bucket_waterings)
+    else {
+        return false;
+    };
+    if !save.store_with_hands(plot_record(cell, &wet), PLOT_SCHEMA, &after)
+        || !save.store_with_hands(bucket, pbd_app::survival::places::BUCKET_SCHEMA, &after)
+    {
+        error!("water BLOCKED: the save did not accept it");
+        return false;
+    }
+    slots.0 = after;
+    note.say(
+        wall_s,
+        if empty {
+            tr("farm.bucket_empty")
+        } else {
+            tr_with("farm.watered", &[("crop", &crop.row().name())])
+        },
+    );
+    info!("WATERED cell {cell} {}", crop.row().code);
+    true
 }
 
 /// F on a growing crop with fertiliser in the pack (`sea-gathering` design
@@ -812,7 +974,11 @@ pub fn use_key(
         Option<Res<pbd_app::config::GatherConfig>>,
         Option<Res<pbd_app::planet::PlanetRenderFrame>>,
     ),
-    (mut gained, mut did): (MessageWriter<Gained>, MessageWriter<pbd_app::missions::Did>),
+    (mut gained, mut did, mut planted): (
+        MessageWriter<Gained>,
+        MessageWriter<pbd_app::missions::Did>,
+        MessageWriter<Planted>,
+    ),
     (mut fine, mut contact, mut save, mut slots, mut drops, sun): (
         ResMut<PlanetFine>,
         ResMut<PlanetContact>,
@@ -875,6 +1041,44 @@ pub fn use_key(
         axe_logs(gathering.as_deref()),
     );
     let Some(act) = act else {
+        // A seed in hand: F sows it, or says why not (`crop-watering` 5).
+        if let Some(seed) = held_seed(Some(&slots))
+            && let Some(target) = aim.target
+        {
+            self::plant(
+                &mut Edited {
+                    fine: &mut fine,
+                    contact: &mut contact,
+                    save: &mut save,
+                    slots: &mut slots,
+                    drops: &mut drops,
+                    now_s,
+                },
+                target.dig.cell,
+                target.dig.layer,
+                seed,
+                &mut note,
+                wall_s,
+                &mut planted,
+            );
+            return;
+        }
+        // A sapling in hand: F plants it where a tree was cut down, or says
+        // where it goes (`tree-saplings` design 3).
+        if holds_sapling(Some(&slots))
+            && let Some(target) = aim.target
+        {
+            digging::plant_sapling(
+                &mut save,
+                &mut slots,
+                (target.dig.cell, target.dig.layer),
+                axe_logs(gathering.as_deref()),
+                now_s,
+                &mut note,
+                wall_s,
+            );
+            return;
+        }
         // Tillable ground under a block or a tree: say why F does nothing.
         if shovel
             && let Some(target) = aim.target
@@ -915,6 +1119,24 @@ pub fn use_key(
             // The kitchen's stations have their own panel (`cooking` design S4).
             *screen = super::kitchen::screen_for(row);
             info!("opened the {} at cell {cell} layer {layer}", row.name());
+            return;
+        }
+        FarmAct::Crop {
+            cell,
+            plot,
+            crop,
+            ripe: false,
+        } if holds_water(Some(&slots)) && plot.can_water(&farm.0, now_s) => {
+            if water(
+                &mut save, &mut slots, &farm, cell, &plot, crop, now_s, &mut note, wall_s,
+            ) {
+                // The starter missions' pour water step (design 4).
+                did.write(pbd_app::missions::Did::new(
+                    pbd_core::missions::Kind::Pour,
+                    "water",
+                    1,
+                ));
+            }
             return;
         }
         FarmAct::Crop {
@@ -1039,7 +1261,9 @@ fn harvest(
     let moved = match save.decide_harvest(cell, now_s, &farm.0, &slots.0) {
         Ok(moved) => moved,
         Err(Refusal::NotRipe) => {
-            let left_h = farm.0.left_s(crop, plot.planted_s, now_s)
+            let left_h = farm
+                .0
+                .left_s(crop, plot.grown_from_s(&farm.0, now_s), now_s)
                 / f64::from(pbd_core::daylight::DAY_S)
                 * 24.0;
             note.say(
@@ -1567,7 +1791,7 @@ pub fn show(
         if near(index, layer).is_none() {
             continue;
         }
-        let stage = farm.0.stage(crop, plot.planted_s, now_s);
+        let stage = farm.0.stage(crop, plot.grown_from_s(&farm.0, now_s), now_s);
         wanted.insert(cell, (crop, stage, plot.layer, index, false));
     }
     // The wild plants (decision 14): derived, on the grassy tops near the
@@ -2712,6 +2936,20 @@ mod tests {
 
     /// Every crop's four stage sprites are on disk, 32 px square, and the
     /// forge's flame too.
+    /// `crop-watering` 6: a climate refusal names the climates the seed
+    /// needs, plainly.
+    #[test]
+    fn a_climate_refusal_names_the_climates_the_seed_needs() {
+        let say =
+            |crop| tr_with("farm.wrong_climate", &[("climates", &climates_of(crop))]).to_string();
+        assert_eq!(say(Crop::CHILI), "Needs a hot climate");
+        assert_eq!(say(Crop::TURNIP), "Needs a temperate or cold climate");
+        assert_eq!(
+            tr("farm.seeds_need_tilled").to_string(),
+            "Till the ground first"
+        );
+    }
+
     #[test]
     fn every_stage_has_its_sprite() {
         let assets = std::path::PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets"));
@@ -2756,6 +2994,27 @@ mod tests {
         assert!(
             ray_meets_upright(Vec3::new(-3.0, 0.5, 0.0), Vec3::X, base, up, shape, 2.0).is_none()
         );
+    }
+
+    /// The eye on the grass 2 m past a sprout passes over it: a sprout is
+    /// found by its own small shape, not the ripe crop's (playtest
+    /// 2026-11-28, "Check frost kale" with the crosshair on the grass).
+    #[test]
+    fn a_ray_to_the_grass_past_a_sprout_passes_over_it() {
+        let (base, up) = (Vec3::new(1.8, 0.0, 0.0), Vec3::Y);
+        let eye = Vec3::new(0.0, 1.7, 0.0);
+        let look = (Vec3::new(3.8, 0.0, 0.0) - eye).normalize();
+        let meets = |stage| ray_meets_upright(eye, look, base, up, crop_shape(stage), 5.0);
+        assert!(meets(Stage::Sprout).is_none());
+        assert!(meets(Stage::Sown).is_none());
+        assert!(
+            meets(Stage::Ripe).is_some(),
+            "a ripe crop stands in the way"
+        );
+        let heights =
+            [Stage::Sown, Stage::Sprout, Stage::Growing, Stage::Ripe].map(|s| crop_shape(s).1);
+        assert!(heights.windows(2).all(|w| w[0] < w[1]));
+        assert_eq!(crop_shape(Stage::Ripe), CROP_SHAPE_M);
     }
 
     /// A grassy cell and where to look at it from: its cell, its top layer,
@@ -2852,6 +3111,7 @@ mod tests {
             .init_resource::<StationAt>()
             .init_resource::<Interact>()
             .add_message::<Gained>()
+            .add_message::<Planted>()
             .add_message::<pbd_app::missions::Did>()
             .configure_sets(
                 PostUpdate,
@@ -3110,6 +3370,7 @@ mod tests {
             .init_resource::<StationAt>()
             .init_resource::<Interact>()
             .add_message::<Gained>()
+            .add_message::<Planted>()
             .add_message::<pbd_app::missions::Did>()
             .configure_sets(
                 PostUpdate,
