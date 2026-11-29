@@ -80,6 +80,8 @@ pub struct PlantRow {
     pub grows: Grows,
     pub climates: &'static [Climate],
     pub ground: Ground,
+    /// The fruit a grown one bears (`more-crops` design 3), if any.
+    pub fruit: Option<Good>,
 }
 
 impl PlantRow {
@@ -100,6 +102,7 @@ pub const PLANTS: &[PlantRow] = &[
         grows: Grows::Tree(Species::Oak),
         climates: &[Temperate],
         ground: Ground::Earth,
+        fruit: None,
     },
     PlantRow {
         code: "birch",
@@ -107,6 +110,7 @@ pub const PLANTS: &[PlantRow] = &[
         grows: Grows::Tree(Species::Birch),
         climates: &[Temperate, Cold],
         ground: Ground::Earth,
+        fruit: None,
     },
     PlantRow {
         code: "kapok",
@@ -114,6 +118,7 @@ pub const PLANTS: &[PlantRow] = &[
         grows: Grows::Tree(Species::Kapok),
         climates: &[Hot],
         ground: Ground::Earth,
+        fruit: None,
     },
     PlantRow {
         code: "palm",
@@ -121,6 +126,7 @@ pub const PLANTS: &[PlantRow] = &[
         grows: Grows::Tree(Species::Palm),
         climates: &[Hot, Temperate],
         ground: Ground::EarthOrSand,
+        fruit: None,
     },
     PlantRow {
         code: "acacia",
@@ -128,6 +134,7 @@ pub const PLANTS: &[PlantRow] = &[
         grows: Grows::Tree(Species::Acacia),
         climates: &[Hot, Temperate],
         ground: Ground::Earth,
+        fruit: None,
     },
     PlantRow {
         code: "pine",
@@ -135,6 +142,7 @@ pub const PLANTS: &[PlantRow] = &[
         grows: Grows::Tree(Species::Pine),
         climates: &[Cold, Temperate],
         ground: Ground::EarthOrSnow,
+        fruit: None,
     },
     PlantRow {
         code: "willow",
@@ -142,6 +150,7 @@ pub const PLANTS: &[PlantRow] = &[
         grows: Grows::Tree(Species::Willow),
         climates: &[Temperate],
         ground: Ground::Earth,
+        fruit: None,
     },
     PlantRow {
         code: "cactus",
@@ -149,6 +158,7 @@ pub const PLANTS: &[PlantRow] = &[
         grows: Grows::Tree(Species::Cactus),
         climates: &[Hot],
         ground: Ground::Sand,
+        fruit: None,
     },
     PlantRow {
         code: "fern",
@@ -156,6 +166,7 @@ pub const PLANTS: &[PlantRow] = &[
         grows: Grows::Fern,
         climates: &[Temperate, Hot],
         ground: Ground::Earth,
+        fruit: None,
     },
     PlantRow {
         code: "grass",
@@ -163,6 +174,32 @@ pub const PLANTS: &[PlantRow] = &[
         grows: Grows::Grass,
         climates: &[Temperate, Hot, Cold],
         ground: Ground::Bare,
+        fruit: None,
+    },
+    // more-crops design 2: fruit trees, on the oak's model.
+    PlantRow {
+        code: "apple-tree",
+        good: Good::APPLE_SAPLING,
+        grows: Grows::Tree(Species::Oak),
+        climates: &[Temperate],
+        ground: Ground::Earth,
+        fruit: Some(Good::APPLE),
+    },
+    PlantRow {
+        code: "orange-tree",
+        good: Good::ORANGE_SAPLING,
+        grows: Grows::Tree(Species::Oak),
+        climates: &[Hot],
+        ground: Ground::Earth,
+        fruit: Some(Good::ORANGE),
+    },
+    PlantRow {
+        code: "lemon-tree",
+        good: Good::LEMON_SAPLING,
+        grows: Grows::Tree(Species::Oak),
+        climates: &[Hot],
+        ground: Ground::Earth,
+        fruit: Some(Good::LEMON),
     },
 ];
 
@@ -195,7 +232,7 @@ impl Plant {
             s => s,
         };
         Plant::all()
-            .find(|p| p.row().grows == Grows::Tree(species))
+            .find(|p| p.row().grows == Grows::Tree(species) && p.row().fruit.is_none())
             .expect("every species has its sapling")
     }
     pub fn grows_in(self, climate: Option<Climate>) -> bool {
@@ -221,6 +258,13 @@ pub struct RegrowSettings {
     pub grass_seed_one_in: u32,
     /// And a fern frond, where the biome grows ferns, in one in this many.
     pub frond_one_in: u32,
+    /// Fruit trees (`more-crops` design 2 to 4): game days to grow, fruit a
+    /// grown one bears, game days for picked fruit to hang again, and one
+    /// felled tree in this many also gives a fruit-tree sapling.
+    pub fruit_tree_days: f64,
+    pub fruit_count: u16,
+    pub fruit_regrow_days: f64,
+    pub fruit_sapling_one_in: u32,
 }
 
 impl Default for RegrowSettings {
@@ -233,6 +277,10 @@ impl Default for RegrowSettings {
             stages: 3,
             grass_seed_one_in: 3,
             frond_one_in: 5,
+            fruit_tree_days: 4.0,
+            fruit_count: 3,
+            fruit_regrow_days: 6.0,
+            fruit_sapling_one_in: 4,
         }
     }
 }
@@ -244,6 +292,8 @@ impl RegrowSettings {
             ("cactus_days", self.cactus_days),
             ("fern_days", self.fern_days),
             ("grass_days", self.grass_days),
+            ("fruit_tree_days", self.fruit_tree_days),
+            ("fruit_regrow_days", self.fruit_regrow_days),
         ] {
             if !(d.is_finite() && d > 0.0) {
                 return Err(format!("regrow.{name} must be above 0"));
@@ -252,7 +302,7 @@ impl RegrowSettings {
         if self.stages == 0 {
             return Err("regrow.stages must be at least 1".into());
         }
-        if self.grass_seed_one_in == 0 || self.frond_one_in == 0 {
+        if self.grass_seed_one_in == 0 || self.frond_one_in == 0 || self.fruit_sapling_one_in == 0 {
             return Err("regrow.*_one_in must be at least 1".into());
         }
         Ok(())
@@ -260,6 +310,9 @@ impl RegrowSettings {
 
     /// Game days a plant takes to grow.
     pub fn days(&self, plant: Plant) -> f64 {
+        if plant.row().fruit.is_some() {
+            return self.fruit_tree_days;
+        }
         match plant.row().grows {
             Grows::Tree(Species::Cactus) => self.cactus_days,
             Grows::Tree(_) => self.tree_days,
@@ -274,9 +327,7 @@ impl RegrowSettings {
     /// cell always answers the same (a hash of its key).
     pub fn dug_grass(&self, cell: u32, climate: Option<Climate>, ferns: bool) -> Option<Good> {
         let h = mix(u64::from(cell) ^ 0x9a55_5eed_0001);
-        if climate.is_none() {
-            return None;
-        }
+        climate?;
         if h.is_multiple_of(u64::from(self.grass_seed_one_in)) {
             return Some(Good::GRASS_SEED);
         }
@@ -298,6 +349,9 @@ pub struct Planted {
     /// Logs taken from it once grown (a tree).
     #[serde(default)]
     pub logs: u16,
+    /// Game seconds its fruit was last picked (`more-crops` design 3).
+    #[serde(default)]
+    pub picked_s: Option<f64>,
 }
 
 impl Planted {
@@ -355,6 +409,53 @@ impl Planted {
         self.kind().is_some_and(Plant::is_tree)
             && self.stage(settings, now_s).is_none()
             && !self.spent(axe_logs)
+    }
+}
+
+impl Planted {
+    /// The fruit hanging on it now: a grown fruit tree, standing, not
+    /// picked within `fruit_regrow_days`. The good and how many.
+    pub fn fruit(
+        &self,
+        settings: &RegrowSettings,
+        now_s: f64,
+        axe_logs: u16,
+    ) -> Option<(Good, u16)> {
+        let good = self.kind()?.row().fruit?;
+        if !self.standing_tree(settings, now_s, axe_logs) {
+            return None;
+        }
+        let back = settings.fruit_regrow_days * f64::from(crate::daylight::DAY_S);
+        self.picked_s
+            .is_none_or(|p| now_s - p >= back)
+            .then_some((good, settings.fruit_count))
+    }
+
+    /// Game days until picked fruit hangs again, if it is still bare.
+    pub fn bare_days(&self, settings: &RegrowSettings, now_s: f64) -> Option<f64> {
+        let day = f64::from(crate::daylight::DAY_S);
+        let left = self.picked_s? + settings.fruit_regrow_days * day - now_s;
+        (left > 0.0).then(|| left / day)
+    }
+}
+
+/// The fruit-tree sapling a felled generated tree of `species` may also
+/// give (`more-crops` design 4): one tree in `fruit_sapling_one_in`, by a
+/// hash of its cell; an apple from a temperate broadleaf, an orange or a
+/// lemon from a tree of the heat.
+pub fn fruit_sapling(settings: &RegrowSettings, species: Species, cell: u32) -> Option<Good> {
+    let h = mix(u64::from(cell) ^ 0xf7_0175_ee00);
+    if !h.is_multiple_of(u64::from(settings.fruit_sapling_one_in)) {
+        return None;
+    }
+    match species {
+        Species::Oak | Species::Birch => Some(Good::APPLE_SAPLING),
+        Species::Kapok | Species::Palm | Species::Acacia => Some(if (h >> 33) & 1 == 0 {
+            Good::ORANGE_SAPLING
+        } else {
+            Good::LEMON_SAPLING
+        }),
+        _ => None,
     }
 }
 
@@ -449,6 +550,7 @@ pub mod accept {
                 layer,
                 planted_s: now_s,
                 logs: 0,
+                picked_s: None,
             },
             after,
         ))
@@ -608,6 +710,7 @@ mod tests {
             layer: 3,
             planted_s: 100.0,
             logs: 0,
+            picked_s: None,
         };
         assert_eq!(p.stage(&s, 100.0), Some(0));
         assert_eq!(p.stage(&s, 100.0 + day * s.tree_days * 0.5), Some(1));
@@ -677,6 +780,47 @@ mod tests {
         );
     }
 
+    /// A grown fruit tree bears its fruit; picked, it is bare until the
+    /// regrowth; felled, it bears none. Fruit-tree saplings come from the
+    /// right trees, about one in `fruit_sapling_one_in`.
+    #[test]
+    fn fruit_trees_bear_and_bear_again() {
+        let s = RegrowSettings::default();
+        let day = f64::from(crate::daylight::DAY_S);
+        let orange = Plant::of_good(Good::ORANGE_SAPLING).unwrap();
+        assert!(orange.is_tree() && orange.grows_in(Some(Hot)) && !orange.grows_in(Some(Cold)));
+        assert_eq!(s.days(orange), s.fruit_tree_days);
+        let mut t = Planted {
+            plant: "orange-tree".into(),
+            layer: 1,
+            planted_s: 0.0,
+            logs: 0,
+            picked_s: None,
+        };
+        assert_eq!(t.fruit(&s, day, 4), None, "young");
+        let grown = s.fruit_tree_days * day;
+        assert_eq!(t.fruit(&s, grown, 4), Some((Good::ORANGE, s.fruit_count)));
+        t.picked_s = Some(grown);
+        assert_eq!(t.fruit(&s, grown + day, 4), None);
+        assert!(t.bare_days(&s, grown + day).unwrap() > 0.0);
+        let back = grown + s.fruit_regrow_days * day;
+        assert_eq!(t.fruit(&s, back, 4), Some((Good::ORANGE, s.fruit_count)));
+        assert_eq!(t.bare_days(&s, back), None);
+        t.logs = 4;
+        assert_eq!(t.fruit(&s, back, 4), None, "felled");
+        assert_eq!(Plant::of_species(Species::Oak).row().code, "oak");
+        let n = 8000u32;
+        let apples = (0..n)
+            .filter(|&c| fruit_sapling(&s, Species::Oak, c) == Some(Good::APPLE_SAPLING))
+            .count();
+        assert!((apples as f32 / n as f32 - 0.25).abs() < 0.03, "{apples}");
+        assert!((0..n).all(|c| fruit_sapling(&s, Species::Pine, c).is_none()));
+        let warm: Vec<_> = (0..n)
+            .filter_map(|c| fruit_sapling(&s, Species::Palm, c))
+            .collect();
+        assert!(warm.contains(&Good::ORANGE_SAPLING) && warm.contains(&Good::LEMON_SAPLING));
+    }
+
     /// The record reads back, an older body without `logs` reads as none
     /// taken, and the config file agrees with the code's defaults.
     #[test]
@@ -686,6 +830,7 @@ mod tests {
             layer: 2,
             planted_s: 5.5,
             logs: 1,
+            picked_s: Some(3.0),
         };
         let back: Planted = ron::from_str(&ron::to_string(&p).unwrap()).unwrap();
         assert_eq!(back, p);

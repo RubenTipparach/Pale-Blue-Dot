@@ -2073,6 +2073,7 @@ mod tests {
                 layer: pine_top,
                 planted_s: 0.0,
                 logs: 0,
+                picked_s: None,
             };
             let grown = settings.tree_days * f64::from(pbd_core::daylight::DAY_S);
             assert!(pine.standing_tree(&settings, grown, 4));

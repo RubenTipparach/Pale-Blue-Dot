@@ -514,6 +514,22 @@ crew_mission:
       "0": Raise walls
     title: Raise the walls
 crop:
+  strawberry:
+    caps: STRAWBERRY
+    entry: A low berry plant. It grows in mild fields and in the cold.
+    name: strawberry
+  potato:
+    caps: POTATO
+    entry: A filling root crop. It grows in mild fields and in the cold.
+    name: potato
+  onion:
+    caps: ONION
+    entry: A bulb crop. It grows in mild fields and where it is hot.
+    name: onion
+  tomato:
+    caps: TOMATO
+    entry: A vine fruit. It grows where it is hot and in mild fields.
+    name: tomato
   chili:
     caps: CHILI
     entry: A hot pepper. It only grows where it is hot, in the desert and the jungle.
@@ -902,6 +918,38 @@ item:
     name: fern frond
   grass-seed:
     name: grass seed
+  strawberry-runners:
+    name: strawberry runners
+  strawberry:
+    name: strawberry
+  seed-potato:
+    name: seed potato
+  potato:
+    name: potato
+  onion-set:
+    name: onion set
+  onion:
+    name: onion
+  tomato-seed:
+    name: tomato seed
+  tomato:
+    name: tomato
+  apple-sapling:
+    name: apple sapling
+  orange-sapling:
+    name: orange sapling
+  lemon-sapling:
+    name: lemon sapling
+  baked-potato:
+    name: baked potato
+  garden-stew:
+    name: garden stew
+  orange:
+    many: oranges
+    name: orange
+  lemon:
+    many: lemons
+    name: lemon
   straw:
     name: straw
   stone-spear:
@@ -1848,6 +1896,18 @@ plant:
     caps: FERN
     entry: A leafy clump of forest and jungle floors.
     name: fern
+  apple-tree:
+    caps: APPLE TREE
+    entry: A fruit tree of the mild fields. Its apples grow back after picking.
+    name: apple tree
+  orange-tree:
+    caps: ORANGE TREE
+    entry: A fruit tree of the heat. Its oranges grow back after picking.
+    name: orange tree
+  lemon-tree:
+    caps: LEMON TREE
+    entry: A fruit tree of the heat. Its lemons grow back after picking.
+    name: lemon tree
   grass:
     caps: GRASS
     entry: Sown on bare dirt, it covers the ground again.
@@ -1932,6 +1992,10 @@ planner:
     iso: Isometric
     top: Top down
 recipe:
+  baked-potato:
+    name: BAKED POTATO
+  garden-stew:
+    name: GARDEN STEW
   straw:
     name: STRAW
   stone-spear:

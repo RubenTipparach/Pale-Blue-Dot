@@ -1757,9 +1757,13 @@ fn take_log(
     did: &mut MessageWriter<pbd_app::missions::Did>,
     fx: Option<&mut pbd_app::tree_fx::TreeFxQueue>,
     saplings: Option<&pbd_app::config::SaplingConfig>,
-    species: Option<pbd_core::tree_kit::Species>,
+    species: Option<(
+        pbd_core::tree_kit::Species,
+        pbd_core::regrow::RegrowSettings,
+    )>,
 ) {
     use pbd_core::gather::{TREE_KIND, TREE_SCHEMA, TreeSpent, TreeTaken};
+    let (species, regrow) = (species.map(|s| s.0), species.map(|s| s.1));
     let taken: TreeTaken = save
         .records
         .get(TREE_KIND, u64::from(tree))
@@ -1801,6 +1805,20 @@ fn take_log(
     } else {
         0
     };
+    // A fruit-tree sapling too, now and then (`more-crops` design 4).
+    let fruit_sapling = match (species, regrow) {
+        (Some(s), Some(r)) if gather.0.tree_gives(taken.logs + 1, by_axe).is_err() => {
+            pbd_core::regrow::fruit_sapling(&r, s, tree).filter(|g| {
+                let mut with = moved.clone();
+                let fits = with.give(Item::Good(*g), 1) == 0;
+                if fits {
+                    moved = with;
+                }
+                fits
+            })
+        }
+        _ => None,
+    };
     let record = pbd_core::records::Record::of(
         TREE_KIND,
         u64::from(tree),
@@ -1822,6 +1840,13 @@ fn take_log(
     if got_fibre {
         gained.write(pbd_app::hotbar::Gained {
             item: fibre,
+            count: 1,
+            how: pbd_app::hotbar::How::Found,
+        });
+    }
+    if let Some(good) = fruit_sapling {
+        gained.write(pbd_app::hotbar::Gained {
+            item: Item::Good(good),
             count: 1,
             how: pbd_app::hotbar::How::Found,
         });

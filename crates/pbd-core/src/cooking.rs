@@ -287,6 +287,9 @@ impl Default for CookingFile {
                 dish("kelp-crisps", Effect::Stride, 4.0),
                 // `survival-mode` design 17: the stew, Survival's own.
                 dish("meat-stew", Effect::Stride, 10.0),
+                // `more-crops` design 5.
+                dish("baked-potato", Effect::Steady, 5.0),
+                dish("garden-stew", Effect::Keen, 8.0),
             ],
             glow: GlowSettings::default(),
             awaited: vec!["egg".into(), "milk".into(), "raw-meat".into()],
@@ -385,6 +388,27 @@ impl Default for CookingFile {
                         vec![pair("meat-stew", 1), pair("bucket", 1)],
                     )
                 },
+                // `more-crops` design 5: potatoes baked in the embers, and a
+                // stew of the garden, the bucket given back.
+                recipe(
+                    "baked-potato",
+                    "campfire",
+                    25.0,
+                    vec![pair("potato", 2)],
+                    vec![pair("baked-potato", 2)],
+                ),
+                recipe(
+                    "garden-stew",
+                    "campfire",
+                    40.0,
+                    vec![
+                        pair("potato", 1),
+                        pair("onion", 1),
+                        pair("tomato", 1),
+                        pair("water-bucket", 1),
+                    ],
+                    vec![pair("garden-stew", 1), pair("bucket", 1)],
+                ),
             ],
         }
     }
@@ -693,9 +717,10 @@ mod tests {
         // Seven dishes (roast meat live since a kill gives raw meat,
         // `survival-mode` 4.10), a fertile egg fried like an egg
         // (`animal-husbandry` E3), the two sea dishes (`sea-gathering`
-        // design 7); and in a Survival world the stew.
-        assert_eq!(book.at("campfire").count(), 10);
-        assert_eq!(book.for_mode(true).at("campfire").count(), 11);
+        // design 7), the garden's two (`more-crops` design 5); and in a
+        // Survival world the stew.
+        assert_eq!(book.at("campfire").count(), 12);
+        assert_eq!(book.for_mode(true).at("campfire").count(), 13);
         let row = station_by_code("campfire").unwrap();
         assert_eq!(row.material, Some(Material::Campfire));
         assert_eq!(

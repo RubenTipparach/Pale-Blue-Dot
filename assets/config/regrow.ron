@@ -15,4 +15,11 @@
     // and otherwise a fern frond, where ferns grow, in one in this many.
     grass_seed_one_in: 3,
     frond_one_in: 5,
+    // Fruit trees (more-crops): game days to grow, fruit a grown one bears,
+    // game days for picked fruit to hang again, and one felled tree in this
+    // many also gives a fruit-tree sapling.
+    fruit_tree_days: 4.0,
+    fruit_count: 3,
+    fruit_regrow_days: 6.0,
+    fruit_sapling_one_in: 4,
 )
