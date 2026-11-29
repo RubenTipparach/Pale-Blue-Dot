@@ -150,30 +150,46 @@ loads its bodies from the file; the builders run only in the bake and its
 test. The look is unchanged: the loaded bodies equal the builders' within
 1e-4 (positions; colours and UVs exactly).
 
-Step two (not built; the per-frame cost): a school still lays every
-creature into one mesh each frame (`fish.rs` `build`), because three things
-are per creature: its place, its body wave (phase, amplitude, bend, carried
-per vertex for `swim_vertex.wgsl`), its tint (the water's albedo by depth;
-an octopus's flush) and its moving parts' pose (`bodies::animate`: a duck's
-head and wings, a ray's wings, flippers, arms, a clam's shell). The plan:
+Step two (built): a school's creatures are entities drawn from the baked
+bodies; no school mesh is laid or modified per frame.
 
-- one entity per creature sharing its body's baked mesh, placed by its
-  transform (origin, forward, up, scale as `bodies::Place` gives them);
-- a `MeshTag` on each naming its row of a per-frame storage buffer of
-  creature rows (wave phase, amplitude, bend, tint, fade), written as a
-  buffer, never as a mesh; `swim_vertex.wgsl` reads the row by
-  `mesh_functions::get_tag` instead of per-vertex attributes, and the
-  per-vertex `u` and `d` (fixed per body) are baked into the file's
-  attributes;
-- the moving parts as the file's joints, posed by `bodies::animate`
-  through a skinned mesh (the herd's way), or for the cheap rigid kinds,
-  as separate part entities;
-- the beavers and otters stay `crate::critters`'s.
+- Each body's meshes are added once at startup (`fish::draw::LifeBodies`,
+  from `bodies::baked_meshes`): the base, in its own model space, with what
+  is fixed of its body wave per vertex (`u`, `d`, the axes a body length
+  (`Z * spine`, `Y * spine`), its table row, and `swim_wave.y` one where
+  it waves), and each moving part. Same attributes as before, so the same
+  prewarmed pipeline (no `LATE_PIPELINE`).
+- A school's root keeps its `Faded` and `LitByField`; each creature is a
+  child entity sharing its body's mesh, placed by `bodies::placed` (its
+  origin, forward, up, scale and a dabbler's upending, exactly what
+  `emit_with` did to each point); each moving part is a child of its
+  creature placed by `bodies::parts_placed` (pivot, turn, stretch).
+- What is per creature goes in its field row, the row its `MeshTag` already
+  names (`field_light::FieldRow` grows two vec4s, `swim` and `tint`, from a
+  `field_light::Swimmer` component the school sets each frame).
+  `swim_vertex.wgsl` reads the row by `get_tag`: `swim_params` takes the
+  row's phase, amplitude and bend for a vertex that waves, `swim_tint`
+  multiplies the colour. A mesh laid with its wave in its vertices (the
+  capture instruments' `life_script` and `lineup`) carries no row wave
+  (`w` zero) and is bent as before.
+- A part reads no field of its own: `field_light::FieldFrom` copies its
+  creature's lighting and fade into its row.
+- A school whose creatures change (one caught, one gone under for good) has
+  its creatures spawned again from the same meshes.
+- The old `build` (one mesh a school) is kept under `#[cfg(test)]` as the
+  reference the test compares against.
 
-What could change in the picture: nothing intended. The CPU-bent bodies of
-the sea's places (`bodies::emit` with a wave) would bend on the GPU as the
-schools already do. The desktop A/B (frame time and a look check) is owed
-before this lands.
+What could change in the picture:
+- each creature is lit from the field at its own bounds instead of the
+  school's (the field is smooth over a school, so the same within its
+  interpolation; parts take their creature's);
+- normals of sliver triangles (almost no area) are computed in model space,
+  not a kilometre from the origin: rounding only;
+- Bevy culls each creature by its own bounds; a tail bent past its body's
+  box at the screen's edge could be culled a frame early.
+Cost: one field row per creature and part (rows rewritten per frame) and the
+field read at each creature's eight corners when it moves, instead of one per
+school; the desktop A/B measures it against the old per-frame mesh.
 
 ## 8. Cart and ridden animals
 

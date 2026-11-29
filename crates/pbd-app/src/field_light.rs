@@ -130,7 +130,28 @@ pub struct FieldRow {
     pub look: Vec4,
     /// x the first of its room lights in `room_lights`, y how many.
     pub lights: Vec4,
+    /// A swimmer's body wave (`baked-models` design 7, [`Swimmer`]): x its
+    /// phase, y its amplitude, z its bend, w one where the row carries it.
+    pub swim: Vec4,
+    /// A swimmer's tint, rgb, w one where the row carries it.
+    pub tint: Vec4,
 }
+
+/// A creature drawn from a baked body (`baked-models` design 7): what its
+/// field row carries for `swim_vertex.wgsl`, set each frame by its school.
+#[derive(Component, Clone, Copy, Debug, Default, PartialEq)]
+pub struct Swimmer {
+    /// x phase, y amplitude, z bend; w one where it carries a wave.
+    pub wave: Vec4,
+    /// rgb multiplying its colours, w one.
+    pub tint: Vec4,
+}
+
+/// A mesh lit by another's field row (`baked-models` design 7): a moving
+/// part of a creature takes its body's light, fade and all, and reads no
+/// field of its own.
+#[derive(Component, Clone, Copy, Debug, PartialEq)]
+pub struct FieldFrom(pub Entity);
 
 /// One room light as `field_lit.wgsl` reads it ([`RoomLights::pack`]): where
 /// (planet frame) and how far; colour times power, w one for a candle; the
@@ -179,9 +200,13 @@ fn vec4_bytes<'a>(vec4s: impl IntoIterator<Item = &'a Vec4>) -> Vec<u8> {
         .collect()
 }
 
+/// How many vec4s a [`FieldRow`] packs: `field_lit.wgsl`'s `Field` and
+/// `swim_vertex.wgsl`'s raw row read the same.
+pub const FIELD_ROW_VEC4S: usize = 11;
+
 impl FieldRow {
-    const BYTES: u64 = 9 * 16;
-    fn vec4s(&self) -> [Vec4; 9] {
+    const BYTES: u64 = FIELD_ROW_VEC4S as u64 * 16;
+    fn vec4s(&self) -> [Vec4; FIELD_ROW_VEC4S] {
         [
             self.low,
             self.high,
@@ -192,6 +217,8 @@ impl FieldRow {
             self.block[1],
             self.look,
             self.lights,
+            self.swim,
+            self.tint,
         ]
     }
 }
@@ -826,6 +853,8 @@ fn light_from_the_field(
             Option<&SkyShare>,
             Option<&ChildOf>,
             Option<&BakedField>,
+            Option<&Swimmer>,
+            Option<&FieldFrom>,
         ),
         With<MeshMaterial3d<FieldLitMaterial>>,
     >,
@@ -891,11 +920,16 @@ fn light_from_the_field(
     // MEASUREMENT (`baked-light-ease`): still meshes whose corners a new
     // field moved this frame, and the most any corner moved.
     let mut corners_moved = (0usize, 0.0f32);
-    for (entity, transform, aabb, share, parent, baked) in &meshes {
+    let mut borrowed = Vec::new();
+    for (entity, transform, aabb, share, parent, baked, swimmer, from) in &meshes {
         let Some(slot) = rows.slots.get(&entity).copied() else {
             continue;
         };
         seen += 1;
+        if let Some(from) = from {
+            borrowed.push((slot.row, from.0, swimmer.copied()));
+            continue;
+        }
         let current = rows.rows[slot.row as usize];
         let (low, high) = world_bounds(transform, aabb);
         let gone = parent
@@ -1017,12 +1051,16 @@ fn light_from_the_field(
             block,
             look: current.look,
             lights: current.lights,
+            swim: swimmer.map_or(Vec4::ZERO, |s| s.wave),
+            tint: swimmer.map_or(Vec4::ZERO, |s| s.tint),
         };
         row.look.y = share.map_or(1.0, |s| s.sky);
         row.look.z = share.map_or(0.0, |s| s.bounce);
         let moved = (current.low - row.low).abs().max_element() > 1e-3
             || current.look != row.look
             || current.fade != row.fade
+            || current.swim != row.swim
+            || current.tint != row.tint
             || (current.high - row.high).abs().max_element() > 1e-3
             || (0..2).any(|k| {
                 (current.sky[k] - row.sky[k]).abs().max_element() > 1e-3
@@ -1030,6 +1068,24 @@ fn light_from_the_field(
             });
         if moved {
             rows.set_row(slot.row, row);
+            rewritten += 1;
+        }
+    }
+    // A creature's parts: its body's light, their own wave and tint.
+    for (row, from, swimmer) in borrowed {
+        let Some(source) = rows.slots.get(&from).map(|s| rows.rows[s.row as usize]) else {
+            continue;
+        };
+        let current = rows.rows[row as usize];
+        let next = FieldRow {
+            look: current.look,
+            lights: current.lights,
+            swim: swimmer.map_or(Vec4::ZERO, |s| s.wave),
+            tint: swimmer.map_or(Vec4::ZERO, |s| s.tint),
+            ..source
+        };
+        if next != current {
+            rows.set_row(row, next);
             rewritten += 1;
         }
     }

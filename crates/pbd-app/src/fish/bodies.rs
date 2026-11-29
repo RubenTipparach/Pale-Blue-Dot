@@ -1204,7 +1204,7 @@ pub struct Look {
 }
 
 /// A part's turn and stretch this frame (the mockup's `animate`).
-fn animate(kind: Kind, name: &str, index: usize, yaw: f32, look: &Look) -> (Quat, Vec3) {
+pub(crate) fn animate(kind: Kind, name: &str, index: usize, yaw: f32, look: &Look) -> (Quat, Vec3) {
     let (t, ph) = (look.t, look.phase);
     let e = |x: f32, y: f32, z: f32| Quat::from_euler(EulerRot::XYZ, x, y, z);
     let one = Vec3::ONE;
@@ -1465,4 +1465,130 @@ pub fn emit_swimmer(
             }
         }
     }
+}
+
+// ---- drawn from the baked bodies (`baked-models` design 7) ------------------
+
+/// Every body the game draws, by its row of the body-wave table: the row is
+/// its index here.
+pub fn all_bodies() -> Vec<&'static Body> {
+    let mut all: Vec<&'static Body> = fish_bodies()
+        .values()
+        .chain(other_bodies().values())
+        .collect();
+    all.sort_by_key(|b| b.wave_row);
+    all
+}
+
+/// The flat normal of each triangle of an unindexed list, three a face.
+fn flat(positions: &[Vec3]) -> Vec<[f32; 3]> {
+    positions
+        .as_chunks::<3>()
+        .0
+        .iter()
+        .flat_map(|t| {
+            let n = bevy::mesh::triangle_normal(t[0].to_array(), t[1].to_array(), t[2].to_array());
+            [n; 3]
+        })
+        .collect()
+}
+
+fn shape_mesh(s: &Shape, axes: Vec<[f32; 4]>, wave: Vec<[f32; 4]>, up: Vec<[f32; 4]>) -> Mesh {
+    use bevy::asset::RenderAssetUsages;
+    use bevy::mesh::PrimitiveTopology;
+    let mut mesh = Mesh::new(
+        PrimitiveTopology::TriangleList,
+        RenderAssetUsages::default(),
+    );
+    mesh.insert_attribute(
+        Mesh::ATTRIBUTE_POSITION,
+        s.positions.iter().map(|p| p.to_array()).collect::<Vec<_>>(),
+    );
+    mesh.insert_attribute(Mesh::ATTRIBUTE_NORMAL, flat(&s.positions));
+    mesh.insert_attribute(Mesh::ATTRIBUTE_UV_0, s.uvs.clone());
+    mesh.insert_attribute(Mesh::ATTRIBUTE_COLOR, s.colours.clone());
+    mesh.insert_attribute(ATTRIBUTE_SWIM_AXES, axes);
+    mesh.insert_attribute(ATTRIBUTE_SWIM_WAVE, wave);
+    mesh.insert_attribute(ATTRIBUTE_SWIM_UP, up);
+    mesh
+}
+
+/// A baked body's meshes in its own model space: the base, carrying what
+/// is fixed of its body wave (each vertex's `u` and `d`, the axes a body
+/// length, its table row, and `swim_wave.y` one where it waves; the wave's
+/// phase, amplitude and bend are the creature's field row), and each moving
+/// part, which does not wave. Colours are the body's own, untinted.
+pub fn baked_meshes(body: &Body) -> (Mesh, Vec<Mesh>) {
+    let n = body.base.positions.len();
+    let (axes, wave, up) = if body.wave_kind().is_some() {
+        let s = body.spine;
+        (
+            body.base
+                .positions
+                .iter()
+                .map(|p| [0.0, 0.0, s, (body.nose - p.x) / s])
+                .collect(),
+            body.base
+                .positions
+                .iter()
+                .map(|p| [0.0, 1.0, 0.0, p.z / s])
+                .collect(),
+            vec![[0.0, s, 0.0, body.wave_row as f32]; n],
+        )
+    } else {
+        (vec![[0.0; 4]; n], vec![[0.0; 4]; n], vec![[0.0; 4]; n])
+    };
+    let base = shape_mesh(&body.base, axes, wave, up);
+    let parts = body
+        .parts
+        .iter()
+        .map(|p| {
+            let k = p.shape.positions.len();
+            shape_mesh(
+                &p.shape,
+                vec![[0.0; 4]; k],
+                vec![[0.0; 4]; k],
+                vec![[0.0; 4]; k],
+            )
+        })
+        .collect();
+    (base, parts)
+}
+
+/// Where a creature's body is put in its school's frame: what
+/// [`emit_with`] does to each model point, as one transform (its place,
+/// scale and a dabbler's upending).
+pub fn placed(body: &Body, look: &Look, place: &Place) -> Transform {
+    let side = place.forward.cross(place.up);
+    let tipped = body.kind == Kind::Bird && look.pose == Pose::TippedUp;
+    let (pre, lift) = if tipped {
+        (Quat::from_rotation_z(-1.7), 0.04)
+    } else {
+        (Quat::IDENTITY, 0.0)
+    };
+    let s = place.scale;
+    let m = Mat4::from_cols(
+        (place.forward * s).extend(0.0),
+        (place.up * s).extend(0.0),
+        (side * s).extend(0.0),
+        (place.origin + place.up * lift * s).extend(1.0),
+    ) * Mat4::from_quat(pre);
+    Transform::from_matrix(m)
+}
+
+/// Each moving part's transform in its body's model space this frame: its
+/// pivot, its turn and its stretch.
+pub fn parts_placed(body: &Body, look: &Look) -> Vec<Transform> {
+    body.parts
+        .iter()
+        .enumerate()
+        .map(|(index, part)| {
+            let (turn, stretch) = animate(body.kind, part.name, index, part.yaw, look);
+            Transform {
+                translation: part.at,
+                rotation: turn,
+                scale: stretch,
+            }
+        })
+        .collect()
 }

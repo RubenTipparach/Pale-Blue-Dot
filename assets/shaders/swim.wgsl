@@ -108,3 +108,23 @@ fn swim_body(
     }
     return out;
 }
+
+// A creature drawn from its baked body (`baked-models` design 7) carries its
+// wave in its field row (`row_swim`, w one) and marks the vertices that wave
+// with `swim_wave.y` one; a mesh laid with the wave in its vertices (a
+// capture's) carries no row wave (w zero) and keeps its own. Phase,
+// amplitude and bend.
+fn swim_params(vertex_wave: vec4<f32>, row_swim: vec4<f32>) -> vec3<f32> {
+    if (row_swim.w > 0.5) {
+        return select(vec3<f32>(0.0), row_swim.xyz, vertex_wave.y != 0.0);
+    }
+    return vertex_wave.xyz;
+}
+
+// A creature's colour: its body's times its row's tint where it carries one.
+fn swim_tint(color: vec4<f32>, row_tint: vec4<f32>) -> vec4<f32> {
+    if (row_tint.w > 0.5) {
+        return vec4<f32>(color.rgb * row_tint.rgb, color.a);
+    }
+    return color;
+}

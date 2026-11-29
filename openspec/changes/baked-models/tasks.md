@@ -18,7 +18,8 @@
 ## 4. Next kinds (design 4)
 
 - [x] 4.1a Water life's bodies baked and loaded (design 7, step one)
-- [ ] 4.1b Schools drawn from the baked bodies, MeshTag rows, no per-frame mesh (design 7, step two)
+- [x] 4.1b Schools drawn from the baked bodies, MeshTag rows, no per-frame mesh (design 7, step two)
+- [ ] 4.1c Desktop look check and frame-time A/B of the schools (for the desktop session)
 - [ ] 4.2 Rod GPU bend, held tools, flames
 - [x] 4.3a Cart and ridden animals from the herd's baked variants (design 8)
 - [ ] 4.3b Cart bodies and wheels, oars
