@@ -733,10 +733,15 @@ which wait for a request.
   **Phase 4 is two parts, worked on in parallel** (owner, 2026-11-26:
   "phase 4 is two parts that can be worked on in parallel: infrastructure
   and survival"):
-  - **Infrastructure**: town building, civil works and early power
-    (windmills that grind food, water mills for hydro power to run
-    appliances, power lines, no batteries yet; `early-power`, M33's Power
-    tab);
+  - **Infrastructure**: town building (`town-growth`, M15), town walls
+    and wells in the building planner, and early power (windmills that
+    grind food, water mills for hydro power to run appliances, power
+    lines, no batteries yet; `early-power`, `early-automation`, M20 and
+    M33). Civil works are dropped (owner, 2026-11-29: "I would get rid of
+    civil works, just the ability to build those town walls would be
+    nice, you can roll that into the ouse building/architecture system",
+    and "make the wells part of the building planner too";
+    `building-planner`, M6's Town walls tab);
   - **Survival**: below (`survival-mode`, `wildfire`, M39).
   Survival comes in phase 4 too (owner, 2026-11-22: "bump surivival to
   phase 4 s well"; first planned as 3c, 2026-11-18: "3c will add survival
