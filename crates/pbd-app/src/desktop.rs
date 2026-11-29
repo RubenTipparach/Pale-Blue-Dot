@@ -2487,6 +2487,7 @@ pub fn run(args: &[String]) {
             glow_plants::hold_script.run_if(pbd_app::loading::ready),
             (survival_kit::give_kit, survival_kit::lay_weapons).run_if(pbd_app::loading::ready),
             (farm::show, farm::show_note, regrow_view::show),
+            farm::step_water.run_if(pbd_app::loading::ready),
             farm::scripted.after(digging::scripted_dig),
             farm::scripted_gather.after(digging::scripted_dig),
             farm::scripted_pick_wild.after(digging::scripted_dig),

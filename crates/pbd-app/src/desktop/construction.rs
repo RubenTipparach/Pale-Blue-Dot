@@ -212,7 +212,7 @@ pub fn plant_stands(
         || super::farm::wild_at(
             fine,
             save,
-            &pbd_app::config::FarmConfig(*farm),
+            &pbd_app::config::FarmConfig(farm.clone()),
             cell,
             top,
             // A plant picked is gone to a site; one grown back blocks it

@@ -617,7 +617,27 @@ pub fn plant_facts(crop: Crop, farm: &FarmSettings) -> Vec<(Localized, Localized
             ),
         ),
         (tr("guide.plant.seeds_from"), seeds_from(crop)),
+        // `crop-water` design 5: where it grows best, and how long it lasts
+        // dry; the exact curve is the wiki's.
+        (tr("guide.plant.water"), water_best(farm)),
+        (
+            tr("guide.plant.dry"),
+            tr_with(
+                "guide.plant.withers_in",
+                &[("count", &format!("{}", farm.water.dry_hours))],
+            ),
+        ),
     ]
+}
+
+/// The moisture band a crop grows best in, as whole percents.
+pub fn water_best(farm: &FarmSettings) -> Localized {
+    let (low, high) = farm.water.best_band();
+    let pct = |m: f32| format!("{:.0}", m * 100.0);
+    tr_with(
+        "guide.plant.water_best",
+        &[("low", &pct(low)), ("high", &pct(high))],
+    )
 }
 
 /// Where a crop's seeds turn up: tilled grass where it grows, and the
@@ -1213,7 +1233,9 @@ mod tests {
         let farm = FarmSettings::default();
         for crop in Crop::all() {
             let facts = plant_facts(crop, &farm);
-            assert_eq!(facts.len(), 5);
+            assert_eq!(facts.len(), 7);
+            assert_eq!(facts[5].1.clone().into_string(), "Best at 55 to 75%");
+            assert_eq!(facts[6].1.clone().into_string(), "Withers in 24 hours");
             let ripe = facts[1].1.clone().into_string();
             assert!(ripe.contains(&format!("{}", farm.of(crop).days)), "{ripe}");
             let sand = seeds_from(crop) == tr("guide.plant.from_grass_or_sand");

@@ -66,6 +66,8 @@ pub enum Act {
     PickGlow,
     Open,
     Harvest,
+    /// Clear a withered crop for a seed (`crop-water` design 3).
+    Clear,
     Check,
     PickWild,
     /// Take a stone or fibre from the ground clutter (`gather-by-hand`).
@@ -150,7 +152,7 @@ const fn row(act: Act, verb: &'static str, reader: Reader) -> Row {
 
 /// Everything F does, highest priority first: the one table the prompt and
 /// the readers share.
-pub const ACTS: [Row; 48] = [
+pub const ACTS: [Row; 49] = [
     // A cart in hand, a seat or a back taken comes first: F lets it go.
     row(Act::LetGo, "let_go", Reader::Carts),
     row(Act::StepDown, "step_down", Reader::Carts),
@@ -172,6 +174,7 @@ pub const ACTS: [Row; 48] = [
     row(Act::Open, "open", Reader::Farm),
     row(Act::Plan, "plan", Reader::Planner),
     row(Act::Harvest, "harvest", Reader::Farm),
+    row(Act::Clear, "clear", Reader::Farm),
     row(Act::Water, "water", Reader::Farm),
     row(Act::Fertilize, "fertilize", Reader::Farm),
     row(Act::Plant, "plant", Reader::Farm),
@@ -226,11 +229,26 @@ pub struct Offer {
     pub act: Act,
     /// What it is done to: "wheat", "Yard hen", "workbench".
     pub thing: Localized,
+    /// A line of the thing's state after the words: a dry crop's "Needs
+    /// water  20h left" (`crop-water` design 5).
+    pub detail: Option<Localized>,
 }
 
 impl Offer {
     pub fn new(act: Act, thing: Localized) -> Self {
-        Self { act, thing }
+        Self {
+            act,
+            thing,
+            detail: None,
+        }
+    }
+
+    /// The same offer with `detail` shown after its words.
+    pub fn with_detail(self, detail: Localized) -> Self {
+        Self {
+            detail: Some(detail),
+            ..self
+        }
     }
 
     /// The prompt's words after the key: the verb and the thing,
@@ -585,9 +603,17 @@ pub fn show_prompt(
     let (label, line) = match shown {
         Some(offer) => {
             let none = crate::controls::KeyBinds::default();
+            let mut line = caps(&offer.words());
+            if let Some(detail) = &offer.detail {
+                line = Localized::verbatim(format!(
+                    "{}  {}",
+                    line.into_string(),
+                    caps(detail).into_string()
+                ));
+            }
             (
                 crate::controls::key_label(key(binds.as_deref().unwrap_or(&none))),
-                caps(&offer.words()),
+                line,
             )
         }
         None => return,

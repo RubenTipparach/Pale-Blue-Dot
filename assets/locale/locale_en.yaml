@@ -599,6 +599,12 @@ farm:
   tree_first: Cut down the tree first
   watered: "Watered {crop}"
   wrong_climate: "Needs a {climates} climate"
+  needs_water: Needs water
+  hours_left: "{hours}h left"
+  withered: "Withered {crop}"
+  salt_water: Salt water
+  cleared: "+{seeds} seed"
+  growing: "{crop} is growing"
 farming:
   climate:
     cold: cold
@@ -696,6 +702,12 @@ guide:
       earth_or_snow: earth or snow
       bare: bare dirt
     from_grass_or_sand: Till grass or desert sand where it grows, or pick a wild one
+    water: Water
+    water_best: "Best at {low} to {high}%"
+    dry: Dry
+    withers_in:
+      one: "Withers in {count} hour"
+      other: "Withers in {count} hours"
     gives: Gives
     grows_in: Grows in
     ripe_in: Ripe in
@@ -843,6 +855,7 @@ interact:
     board: "Board {thing}"
     build: "Build {thing}"
     check: "Check {thing}"
+    clear: "Clear {thing}"
     collect: "Collect {thing}"
     drink: "Drink {thing}"
     drive: "Drive {thing}"
@@ -1602,7 +1615,7 @@ mission:
       "1": Twist rope
     title: Planks and rope
   plant:
-    help: Plant wheat seed on tilled soil with the right button.
+    help: Plant wheat seed on tilled soil with the right button. Water it.
     objective:
       "0": Plant wheat seeds
     title: Plant a field

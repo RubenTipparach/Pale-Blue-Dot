@@ -17,12 +17,13 @@ use crate::world_frame::{FrameId, WorldPos};
 use glam::DVec3;
 
 /// This build's protocol. 2: `ToClient::Slots` (design 22), `Drop` and
-/// `DropLeft` (design 23).
-pub const PROTOCOL: u16 = 2;
-/// The oldest protocol this build still speaks (design 15.9). A version-1
-/// game cannot read its own slots, so it is refused rather than left with
-/// an empty hotbar (design 22).
-pub const PROTOCOL_MIN: u16 = 2;
+/// `DropLeft` (design 23). 3: `Request::Water` and its refusals
+/// (`crop-water` design 6).
+pub const PROTOCOL: u16 = 3;
+/// The oldest protocol this build still speaks (design 15.9). A version-2
+/// game grows crops without water, so its fields would read differently
+/// from the host's; it is refused rather than left to disagree.
+pub const PROTOCOL_MIN: u16 = 3;
 /// The longest chat line or name, in bytes.
 pub const MAX_TEXT: usize = 512;
 /// The most items any one list may hold, which bounds what a malformed
@@ -84,8 +85,11 @@ pub enum Request {
     /// Sow the seed in `slot` on the tilled soil at the cell's layer
     /// (design 26).
     Plant { cell: u32, layer: u16, slot: u8 },
-    /// Harvest the crop on the cell.
+    /// Harvest the crop on the cell, or clear it if it withered.
     Harvest { cell: u32 },
+    /// Water the crop on the cell from the bucket in hand (`crop-water`
+    /// design 6).
+    Water { cell: u32 },
 }
 
 /// Why a request was refused. No undo rides with it: the server re-sends
@@ -118,6 +122,10 @@ pub enum Refusal {
     NotRipe,
     /// No room in the pack for all of it.
     NoRoom,
+    /// The bucket holds sea water, which waters nothing.
+    SaltWater,
+    /// The crop takes no water now.
+    NoWater,
 }
 
 impl From<crate::farming::accept::Refused> for Refusal {
@@ -131,6 +139,8 @@ impl From<crate::farming::accept::Refused> for Refusal {
             F::NoCrop => Refusal::NoCrop,
             F::NotRipe => Refusal::NotRipe,
             F::NoRoom => Refusal::NoRoom,
+            F::SaltWater => Refusal::SaltWater,
+            F::NoWater => Refusal::NoWater,
         }
     }
 }
@@ -557,7 +567,7 @@ const JOIN_REFUSALS: [JoinRefusal; 6] = [
     JoinRefusal::Banned,
     JoinRefusal::WrongPassword,
 ];
-const REFUSALS: [Refusal; 13] = [
+const REFUSALS: [Refusal; 15] = [
     Refusal::OutOfWorld,
     Refusal::Unchanged,
     Refusal::EmptySlot,
@@ -571,6 +581,8 @@ const REFUSALS: [Refusal; 13] = [
     Refusal::NoCrop,
     Refusal::NotRipe,
     Refusal::NoRoom,
+    Refusal::SaltWater,
+    Refusal::NoWater,
 ];
 
 fn code_of<T: PartialEq>(table: &[T], v: &T) -> u8 {
@@ -645,6 +657,10 @@ impl ToServer {
                     }
                     Request::Harvest { cell } => {
                         w.u8(7);
+                        w.u32(cell);
+                    }
+                    Request::Water { cell } => {
+                        w.u8(8);
                         w.u32(cell);
                     }
                     Request::Toss { slot, count, at_mm } => {
@@ -752,6 +768,7 @@ impl ToServer {
                         slot: r.u8()?,
                     },
                     7 => Request::Harvest { cell: r.u32()? },
+                    8 => Request::Water { cell: r.u32()? },
                     5 => Request::Toss {
                         slot: r.u8()?,
                         count: r.u16()?,
@@ -1103,6 +1120,10 @@ mod tests {
             ToServer::Request {
                 id: 14,
                 request: Request::Harvest { cell: 9 },
+            },
+            ToServer::Request {
+                id: 15,
+                request: Request::Water { cell: 9 },
             },
             ToServer::Request {
                 id: 12,

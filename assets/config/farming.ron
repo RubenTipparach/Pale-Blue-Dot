@@ -20,11 +20,27 @@
     wild_one_in: 40,
     wild_seeds: 2,
     grass_seed_one_in: 4,
-    // Watering from the bucket (`crop-watering` 3): a watered crop grows
-    // `water_speed` times as fast for `water_days` game days, and may be
-    // watered again once they are out. A full water bucket waters
-    // `bucket_waterings` crops.
+    // The old watering rule (`crop-watering` 3): a watered crop grew
+    // `water_speed` times as fast for `water_days` game days. Read only for
+    // a crop's growth before its world took up `crop-water` (design 7). A
+    // full water bucket waters `bucket_waterings` crops.
     water_speed: 2.0,
     water_days: 1.0,
     bucket_waterings: 10,
+    // crop-water (survey G16): moisture 0 dry to 1 waterlogged. Levels are
+    // 0..1; a game day is 24 game hours of 120 s of world time.
+    water: (
+        curve: [(0.0, 0.0), (0.15, 0.6), (0.35, 1.0), (0.55, 1.5),
+                (0.75, 1.5), (0.9, 0.7), (1.0, 0.4)], // (moisture, growth rate)
+        dry_per_day: 0.5,        // moisture lost a game day, temperate
+        dry_scale: (cold: 0.7, temperate: 1.0, hot: 1.5),
+        sown_moisture: 0.4,
+        migrated_moisture: 0.65, // an old save's crops, from `since_s`
+        dry_hours: 24.0,         // game hours from dry to withered
+        withered_seeds: 1,       // seeds a withered crop gives back, items
+        bucket_adds: 0.3,        // one watering from the bucket
+        rain_per_hour: 0.08,     // at full rain, a cell open to the sky
+        irrigated: 0.65,         // the floor under a flume or aqueduct
+        step_hours: 1.0,         // the world process's period, game hours
+    ),
 )

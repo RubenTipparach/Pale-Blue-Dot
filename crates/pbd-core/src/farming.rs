@@ -12,6 +12,8 @@ use crate::planet_gen::Biome;
 use crate::terrain::Material;
 use serde::{Deserialize, Serialize};
 
+pub mod water;
+
 /// A climate a crop grows in outdoors (M8's "climate" column).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Climate {
@@ -164,7 +166,7 @@ pub struct CropTuning {
 }
 
 /// Farming's tunables (`assets/config/farming.ron`).
-#[derive(Clone, Copy, Debug, PartialEq, Deserialize, Serialize)]
+#[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct FarmSettings {
     pub wheat: CropTuning,
@@ -185,13 +187,16 @@ pub struct FarmSettings {
     /// One grassy cell in this many turns up a seed when it is dug
     /// (decision 14), cells.
     pub grass_seed_one_in: u32,
-    /// How many times as fast a watered crop grows (`crop-watering` 3).
+    /// How many times as fast a watered crop grew under the old rule
+    /// (`crop-watering` 3); read only for a plot's growth before the
+    /// world's `crop_water` record (`crop-water` design 7).
     pub water_speed: f32,
-    /// How long a watering lasts, game days; a crop is watered again once
-    /// it is out.
+    /// How long an old-rule watering lasted, game days.
     pub water_days: f32,
     /// Waterings in one full water bucket.
     pub bucket_waterings: u8,
+    /// Crops need water (`crop-water` design 8).
+    pub water: water::WaterSettings,
 }
 
 impl Default for FarmSettings {
@@ -217,6 +222,7 @@ impl Default for FarmSettings {
             water_speed: 2.0,
             water_days: 1.0,
             bucket_waterings: 10,
+            water: water::WaterSettings::default(),
         }
     }
 }
@@ -260,7 +266,7 @@ impl FarmSettings {
         if self.wild_seeds == 0 {
             return Err("a wild plant gives at least one seed".into());
         }
-        Ok(())
+        self.water.validate()
     }
 
     /// The wild crop growing on a grassy cell of a world with seed
@@ -303,15 +309,47 @@ impl FarmSettings {
         let span = f64::from(self.of(crop).days) * f64::from(DAY_S);
         (planted_s + span - now_s).max(0.0)
     }
+
+    /// Growth seconds from sowing to ripe at rate 1.
+    pub fn span_s(&self, crop: Crop) -> f64 {
+        f64::from(self.of(crop).days) * f64::from(DAY_S)
+    }
 }
 
-/// M8's four stage sprites.
+/// Where a plot lies and when its world took up the water rule: what a
+/// plot's moisture and growth are read with besides the plot itself
+/// (`crop-water` design 1 and 7).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Soil {
+    /// The cell's climate, which sets how fast it dries.
+    pub climate: Option<Climate>,
+    /// The `crop_water` record's time, or `None` in a world that has not
+    /// yet been opened under the rule, which reads every plot by the old one.
+    pub since_s: Option<f64>,
+}
+
+/// A crop's state at a moment, all of it derived (`crop-water`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Growth {
+    /// 0 sown to 1 ripe.
+    pub progress: f32,
+    pub stage: Stage,
+    /// Its moisture now, 0..1; the rule's migrated level for a plot read
+    /// by the old rule.
+    pub moisture: f32,
+    /// While dry: game hours left before it withers.
+    pub hours_left: Option<u32>,
+}
+
+/// M8's four stage sprites, and the withered crop (`crop-water` design 3).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Stage {
     Sown = 0,
     Sprout = 1,
     Growing = 2,
     Ripe = 3,
+    /// Dry too long: it never grows again, and is cleared for a seed.
+    Withered = 4,
 }
 
 impl Stage {
@@ -331,6 +369,15 @@ impl Stage {
     pub fn index(self) -> usize {
         self as usize
     }
+
+    /// Every stage, in order.
+    pub const ALL: [Stage; 5] = [
+        Stage::Sown,
+        Stage::Sprout,
+        Stage::Growing,
+        Stage::Ripe,
+        Stage::Withered,
+    ];
 }
 
 /// Whether a top block tills (decision 2): the grasses, the earths and sand.
@@ -408,6 +455,8 @@ pub const PLOT_SCHEMA: u32 = 1;
 
 /// A plot record's body (decision 4): the tilled layer, the crop on it by
 /// code (none once harvested or uprooted), and the world time it was sown.
+/// `planted_s` stays the sowing time under the water rule, so a build from
+/// before it grows the crop by `planted_s` and a rollback loses nothing.
 #[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
 pub struct Plot {
     pub layer: u16,
@@ -417,10 +466,33 @@ pub struct Plot {
     /// 6). Absent in a plot written before, which reads as unfed.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub fed: bool,
-    /// When this sowing was last watered (`crop-watering` 3). Absent in a
-    /// plot written before, which reads as never watered.
+    /// When this sowing was last watered under the old rule (`crop-watering`
+    /// 3). Read for its growth before the world's `crop_water` record, and no
+    /// longer written.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub watered_s: Option<f64>,
+    /// Its moisture at `moisture_s`, 0..1 (`crop-water` design 1). Absent in
+    /// a plot written before the rule, or never watered since it: such a
+    /// plot reads as sown at `sown_moisture`, or for an older sowing as
+    /// watered to `migrated_moisture` at the world's `crop_water` time.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub moisture: Option<f32>,
+    /// The world time `moisture` and `grown_s` hold at.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub moisture_s: f64,
+    /// Growth seconds at rate 1 as of `moisture_s` (design 2).
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub grown_s: f64,
+    /// Held at the irrigated floor by a running flume or aqueduct outlet.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub irrigated: bool,
+    /// Withered for good (design 3).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub withered: bool,
+}
+
+fn is_zero(v: &f64) -> bool {
+    *v == 0.0
 }
 
 impl Plot {
@@ -431,16 +503,19 @@ impl Plot {
             planted_s,
             fed: false,
             watered_s: None,
+            moisture: None,
+            moisture_s: 0.0,
+            grown_s: 0.0,
+            irrigated: false,
+            withered: false,
         }
     }
 
     pub fn bare(layer: u16) -> Self {
         Self {
-            layer,
             crop: None,
             planted_s: 0.0,
-            fed: false,
-            watered_s: None,
+            ..Self::sown(layer, Crop::WHEAT, 0.0)
         }
     }
 
@@ -449,23 +524,10 @@ impl Plot {
         self.crop.as_deref().and_then(Crop::by_code)
     }
 
-    /// Whether fertiliser can be used on it at `now_s`: a crop is growing,
-    /// not yet ripe, and not fed this sowing (`sea-gathering` design 6).
-    pub fn can_feed(&self, farm: &FarmSettings, now_s: f64) -> bool {
-        !self.fed && self.unripe(farm, now_s)
-    }
-
-    /// A crop grows here and is not ripe at `now_s`.
-    fn unripe(&self, farm: &FarmSettings, now_s: f64) -> bool {
-        self.crop().is_some_and(|crop| {
-            farm.stage(crop, self.grown_from_s(farm, now_s), now_s) != Stage::Ripe
-        })
-    }
-
-    /// The sowing time its stage is read from at `now_s`: `planted_s`, less
-    /// the extra growth a watering has given so far (`crop-watering` 3).
-    /// DERIVED, so a watered crop writes nothing while it grows.
-    pub fn grown_from_s(&self, farm: &FarmSettings, now_s: f64) -> f64 {
+    /// The sowing time its stage is read from at `now_s` under the OLD rule
+    /// (`crop-watering` 3): `planted_s`, less the extra growth a watering
+    /// gave so far. Read only for growth before the `crop_water` record.
+    pub fn old_grown_from_s(&self, farm: &FarmSettings, now_s: f64) -> f64 {
         let Some(watered) = self.watered_s else {
             return self.planted_s;
         };
@@ -474,38 +536,225 @@ impl Plot {
         self.planted_s - (f64::from(farm.water_speed) - 1.0) * wet
     }
 
-    /// Whether it can be watered at `now_s`: growing, not ripe, and its last
-    /// watering is out.
-    pub fn can_water(&self, farm: &FarmSettings, now_s: f64) -> bool {
-        let window = f64::from(farm.water_days) * f64::from(DAY_S);
-        self.unripe(farm, now_s) && self.watered_s.is_none_or(|w| now_s - w >= window)
+    /// Growth seconds by the old rule at `now_s`.
+    fn old_grown_s(&self, farm: &FarmSettings, now_s: f64) -> f64 {
+        (now_s - self.old_grown_from_s(farm, now_s)).max(0.0)
     }
 
-    /// The plot watered at `now_s`: the growth the last watering gave is
-    /// folded into `planted_s`, and the new one starts. `None` where it
-    /// cannot be watered.
-    pub fn watered_at(&self, farm: &FarmSettings, now_s: f64) -> Option<Plot> {
-        self.can_water(farm, now_s).then(|| Plot {
-            planted_s: self.grown_from_s(farm, now_s),
-            watered_s: Some(now_s),
-            ..self.clone()
+    /// Its water and growth as stored or as migrated (design 7), or `None`
+    /// in a world not yet under the rule.
+    pub fn wet(&self, farm: &FarmSettings, soil: Soil) -> Option<water::Wet> {
+        if let Some(m) = self.moisture {
+            return Some(water::Wet {
+                m,
+                at_s: self.moisture_s,
+                grown_s: self.grown_s,
+                irrigated: self.irrigated,
+                withered: self.withered,
+            });
+        }
+        let since = soil.since_s?;
+        let w = &farm.water;
+        Some(if self.planted_s >= since {
+            water::Wet {
+                m: w.sown_moisture,
+                at_s: self.planted_s,
+                grown_s: 0.0,
+                irrigated: self.irrigated,
+                withered: self.withered,
+            }
+        } else {
+            water::Wet {
+                m: w.migrated_moisture,
+                at_s: since,
+                grown_s: self.old_grown_s(farm, since),
+                irrigated: self.irrigated,
+                withered: self.withered,
+            }
         })
     }
 
-    /// The plot fed at `now_s` (M8's compost, `sea-gathering` design 6): the
-    /// growth left runs half again as fast, so the sowing moves back a
-    /// third of the time left and ripens in two thirds of it; and `fed`,
-    /// for one more produce at harvest. `None` where it cannot be fed.
-    pub fn fed_at(&self, farm: &FarmSettings, now_s: f64) -> Option<Plot> {
-        if !self.can_feed(farm, now_s) {
+    fn reading<'a>(&self, farm: &'a FarmSettings, soil: Soil, crop: Crop) -> water::Reading<'a> {
+        water::Reading {
+            water: &farm.water,
+            dry_rate: farm.water.dry_rate(soil.climate),
+            span_s: farm.span_s(crop),
+        }
+    }
+
+    /// The crop's state at `now_s`, or `None` on bare ground.
+    pub fn growth(&self, farm: &FarmSettings, soil: Soil, now_s: f64) -> Option<Growth> {
+        let crop = self.crop()?;
+        let span = farm.span_s(crop);
+        let Some(wet) = self.wet(farm, soil) else {
+            let progress = (self.old_grown_s(farm, now_s) / span).clamp(0.0, 1.0) as f32;
+            return Some(Growth {
+                progress,
+                stage: Stage::at(progress),
+                moisture: farm.water.migrated_moisture,
+                hours_left: None,
+            });
+        };
+        let r = self.reading(farm, soil, crop);
+        let progress = if now_s < wet.at_s && self.moisture.is_none() {
+            // Before the rule took over: the old rule's reading.
+            self.old_grown_s(farm, now_s)
+        } else {
+            wet.grown_at(&r, now_s)
+        };
+        let progress = (progress / span).clamp(0.0, 1.0) as f32;
+        let withered = wet.withered_at(&r, now_s);
+        Some(Growth {
+            progress,
+            stage: if withered {
+                Stage::Withered
+            } else {
+                Stage::at(progress)
+            },
+            moisture: wet.moisture_at(&r, now_s),
+            hours_left: wet.hours_left(&r, now_s),
+        })
+    }
+
+    /// Its stage at `now_s`, `None` on bare ground.
+    pub fn stage(&self, farm: &FarmSettings, soil: Soil, now_s: f64) -> Option<Stage> {
+        self.growth(farm, soil, now_s).map(|g| g.stage)
+    }
+
+    /// A crop grows here, neither ripe nor withered at `now_s`.
+    fn unripe(&self, farm: &FarmSettings, soil: Soil, now_s: f64) -> bool {
+        self.growth(farm, soil, now_s)
+            .is_some_and(|g| g.stage < Stage::Ripe)
+    }
+
+    /// Game seconds until ripe if no water comes, or `None` if it will dry
+    /// out first (or is not growing).
+    pub fn ripe_in_s(&self, farm: &FarmSettings, soil: Soil, now_s: f64) -> Option<f64> {
+        let crop = self.crop()?;
+        let span = farm.span_s(crop);
+        let at = |t: f64| self.growth(farm, soil, t).map_or(0.0, |g| g.progress);
+        if !self.unripe(farm, soil, now_s) {
+            return None;
+        }
+        // Growth never falls, so the moment it ripens is found by halving,
+        // within four spans (a crop that grows slower than a quarter speed
+        // all the way is not one this answer is for).
+        let mut hi = now_s + 4.0 * span + f64::from(DAY_S);
+        if at(hi) < 1.0 {
+            return None;
+        }
+        let mut lo = now_s;
+        for _ in 0..48 {
+            let mid = 0.5 * (lo + hi);
+            if at(mid) >= 1.0 {
+                hi = mid;
+            } else {
+                lo = mid;
+            }
+        }
+        Some(hi - now_s)
+    }
+
+    /// The plot with its water folded to `now_s` and the given state: the
+    /// new fields written, the old watering no longer.
+    fn with_wet(&self, wet: water::Wet) -> Plot {
+        Plot {
+            moisture: Some(wet.m),
+            moisture_s: wet.at_s,
+            grown_s: wet.grown_s,
+            irrigated: wet.irrigated,
+            withered: wet.withered,
+            watered_s: None,
+            ..self.clone()
+        }
+    }
+
+    /// Whether the bucket can water it at `now_s` (design 4): a growing
+    /// crop, not ripe or withered, below waterlogged. There is no
+    /// once-a-day limit; over-watering is the player's to learn.
+    pub fn can_water(&self, farm: &FarmSettings, soil: Soil, now_s: f64) -> bool {
+        self.unripe(farm, soil, now_s)
+            && self
+                .growth(farm, soil, now_s)
+                .is_some_and(|g| g.moisture < 1.0)
+    }
+
+    /// `amount` of water added at `now_s` (the bucket, rain): the plot after
+    /// it, or `None` where nothing grows or the world is not under the rule.
+    /// Water reaching a withered crop records the wither and adds nothing.
+    pub fn watered(
+        &self,
+        farm: &FarmSettings,
+        soil: Soil,
+        amount: f32,
+        now_s: f64,
+    ) -> Option<Plot> {
+        let crop = self.crop()?;
+        let wet = self.wet(farm, soil)?;
+        let r = self.reading(farm, soil, crop);
+        Some(self.with_wet(wet.add(&r, amount, now_s)))
+    }
+
+    /// Irrigation started or stopped at `now_s` by a flume or an aqueduct
+    /// outlet (`early-automation`): the hook those outlets call. Salt water
+    /// waters nothing, so a salt source changes nothing.
+    pub fn irrigated_by(
+        &self,
+        farm: &FarmSettings,
+        soil: Soil,
+        source: Option<water::Source>,
+        now_s: f64,
+    ) -> Option<Plot> {
+        let crop = self.crop()?;
+        let wet = self.wet(farm, soil)?;
+        let on = source.is_some_and(water::Source::waters);
+        if on == wet.irrigated {
+            return None;
+        }
+        let r = self.reading(farm, soil, crop);
+        Some(self.with_wet(wet.irrigate(&r, on, now_s)))
+    }
+
+    /// The plot with a wither found by `now_s` recorded, if it withered and
+    /// does not say so yet.
+    pub fn wither_found(&self, farm: &FarmSettings, soil: Soil, now_s: f64) -> Option<Plot> {
+        let crop = self.crop()?;
+        let wet = self.wet(farm, soil)?;
+        let r = self.reading(farm, soil, crop);
+        (!wet.withered && wet.withered_at(&r, now_s)).then(|| self.with_wet(wet.fold(&r, now_s)))
+    }
+
+    /// Whether fertiliser can be used on it at `now_s`: a crop is growing,
+    /// not yet ripe, and not fed this sowing (`sea-gathering` design 6).
+    pub fn can_feed(&self, farm: &FarmSettings, soil: Soil, now_s: f64) -> bool {
+        !self.fed && self.unripe(farm, soil, now_s)
+    }
+
+    /// The plot fed at `now_s` (M8's compost, `sea-gathering` design 6): a
+    /// third of the growth left is added, so it ripens in two thirds of it
+    /// at the same water; and `fed`, for one more produce at harvest. Under
+    /// the old rule, the sowing moves back a third of the time left, which
+    /// is the same. `None` where it cannot be fed.
+    pub fn fed_at(&self, farm: &FarmSettings, soil: Soil, now_s: f64) -> Option<Plot> {
+        if !self.can_feed(farm, soil, now_s) {
             return None;
         }
         let crop = self.crop()?;
-        let left = farm.left_s(crop, self.grown_from_s(farm, now_s), now_s);
+        let span = farm.span_s(crop);
+        let Some(wet) = self.wet(farm, soil) else {
+            let left = farm.left_s(crop, self.old_grown_from_s(farm, now_s), now_s);
+            return Some(Plot {
+                planted_s: self.planted_s - left / 3.0,
+                fed: true,
+                ..self.clone()
+            });
+        };
+        let r = self.reading(farm, soil, crop);
+        let mut now = wet.fold(&r, now_s);
+        now.grown_s += (span - now.grown_s).max(0.0) / 3.0;
         Some(Plot {
-            planted_s: self.planted_s - left / 3.0,
             fed: true,
-            ..self.clone()
+            ..self.with_wet(now)
         })
     }
 
@@ -518,7 +767,8 @@ impl Plot {
 /// Sowing and harvesting as the server decides them (`multiplayer` design
 /// 26): one rule for single player and for every joined player.
 pub mod accept {
-    use super::{Climate, Crop, FarmSettings, Plot, Stage};
+    use super::{Climate, Crop, FarmSettings, Plot, Soil, Stage};
+    use crate::goods::Good;
     use crate::inventory::{Item, Slots};
     use crate::terrain::Material;
 
@@ -539,6 +789,11 @@ pub mod accept {
         NotRipe,
         /// The pack has no room for all the harvest gives.
         NoRoom,
+        /// The bucket holds the sea's water, which waters nothing
+        /// (`crop-water` design 4).
+        SaltWater,
+        /// It takes no water now: ripe, withered, or waterlogged.
+        NoWater,
     }
 
     /// Sow the seed in `slot` on the tilled soil at `layer`: the plot sown at
@@ -576,20 +831,23 @@ pub mod accept {
     }
 
     /// What a harvest gives: the bare plot, the slots with its produce and
-    /// seeds, and how many of each. All of it fits, or nothing is given.
+    /// seeds, and how many of each. All of it fits, or nothing is given. A
+    /// withered crop is cleared for `withered_seeds` seeds and no produce
+    /// (`crop-water` design 3).
     pub fn harvest(
         plot: &Plot,
         farm: &FarmSettings,
+        soil: Soil,
         slots: &Slots,
         now_s: f64,
     ) -> Result<(Plot, Slots, Crop, u16, u16), Refused> {
         let crop = plot.crop().ok_or(Refused::NoCrop)?;
-        if farm.stage(crop, plot.grown_from_s(farm, now_s), now_s) != Stage::Ripe {
-            return Err(Refused::NotRipe);
-        }
         let row = crop.row();
-        let produce = plot.produce(farm, crop);
-        let seeds = farm.of(crop).seeds;
+        let (produce, seeds) = match plot.stage(farm, soil, now_s) {
+            Some(Stage::Ripe) => (plot.produce(farm, crop), farm.of(crop).seeds),
+            Some(Stage::Withered) => (0, farm.water.withered_seeds),
+            _ => return Err(Refused::NotRipe),
+        };
         let mut after = slots.clone();
         let left =
             after.give(Item::Good(row.produce), produce) + after.give(Item::Good(row.seed), seeds);
@@ -599,9 +857,39 @@ pub mod accept {
         Ok((Plot::bare(plot.layer), after, crop, produce, seeds))
     }
 
+    /// Water a crop from the bucket held in `slots` at `now_s` (`crop-water`
+    /// design 4): the plot with `bucket_adds` more moisture. A sea bucket
+    /// waters nothing. The bucket's tenth is the caller's
+    /// ([`super::water::BucketSips::watered_once`]).
+    pub fn water(
+        plot: &Plot,
+        farm: &FarmSettings,
+        soil: Soil,
+        slots: &Slots,
+        now_s: f64,
+    ) -> Result<Plot, Refused> {
+        match slots.held().map(|s| s.item) {
+            Some(Item::Good(Good::WATER_BUCKET)) => {}
+            Some(Item::Good(Good::SEA_BUCKET)) => return Err(Refused::SaltWater),
+            _ => return Err(Refused::EmptySlot),
+        }
+        plot.crop().ok_or(Refused::NoCrop)?;
+        if !plot.can_water(farm, soil, now_s) {
+            return Err(Refused::NoWater);
+        }
+        plot.watered(farm, soil, farm.water.bucket_adds, now_s)
+            .ok_or(Refused::NoWater)
+    }
+
     #[cfg(test)]
     mod tests {
         use super::*;
+
+        /// A world not yet under the water rule: the old reading.
+        const OLD: Soil = Soil {
+            climate: None,
+            since_s: None,
+        };
 
         fn seeds(count: u16) -> Slots {
             let mut slots = Slots::new();
@@ -660,12 +948,12 @@ pub mod accept {
             let plot = Plot::sown(7, Crop::WHEAT, 0.0);
             let empty = Slots::new();
             assert_eq!(
-                harvest(&plot, &farm, &empty, 0.0).err(),
+                harvest(&plot, &farm, OLD, &empty, 0.0).err(),
                 Some(Refused::NotRipe)
             );
             let ripe_s = 1.0e9;
             let (bare, after, crop, produce, seed_count) =
-                harvest(&plot, &farm, &empty, ripe_s).expect("ripe");
+                harvest(&plot, &farm, OLD, &empty, ripe_s).expect("ripe");
             assert_eq!(bare, Plot::bare(7));
             assert_eq!(crop, Crop::WHEAT);
             assert_eq!(produce, farm.of(crop).produce);
@@ -691,11 +979,11 @@ pub mod accept {
                 );
             }
             assert_eq!(
-                harvest(&plot, &farm, &full, ripe_s).err(),
+                harvest(&plot, &farm, OLD, &full, ripe_s).err(),
                 Some(Refused::NoRoom)
             );
             assert_eq!(
-                harvest(&Plot::bare(7), &farm, &empty, ripe_s).err(),
+                harvest(&Plot::bare(7), &farm, OLD, &empty, ripe_s).err(),
                 Some(Refused::NoCrop)
             );
         }
@@ -719,33 +1007,29 @@ mod tests {
 
     const DAY: f64 = DAY_S as f64;
 
-    /// `crop-watering` 3: a watered crop grows twice as fast for a day, is
-    /// watered again only once the day is out, and its growth never jumps
-    /// back; an old plot line reads as never watered.
+    /// A world not yet under the water rule: the old reading.
+    const OLD: Soil = Soil {
+        climate: None,
+        since_s: None,
+    };
+
+    /// `crop-watering` 3, now read only for growth before the world's
+    /// `crop_water` record: an old-rule watering gave a day at twice the
+    /// speed, and an old plot line reads as never watered.
     #[test]
-    fn a_watered_crop_grows_faster_for_a_day() {
+    fn an_old_watering_still_reads_as_it_grew() {
         let farm = FarmSettings::default();
-        let plot = Plot::sown(7, Crop::WHEAT, 0.0);
-        let wet = plot.watered_at(&farm, DAY).expect("a growing crop waters");
-        assert!(!wet.can_water(&farm, DAY + DAY / 2.0));
-        assert_eq!(wet.grown_from_s(&farm, DAY), 0.0);
-        // Half a day on: half a day's extra growth; a day on, a whole day.
-        assert!((wet.grown_from_s(&farm, 1.5 * DAY) + 0.5 * DAY).abs() < 1e-6);
-        assert!((wet.grown_from_s(&farm, 3.0 * DAY) + DAY).abs() < 1e-6);
-        // Wheat (6 days) watered once ripens a day early.
-        assert_eq!(
-            farm.stage(Crop::WHEAT, wet.grown_from_s(&farm, 5.0 * DAY), 5.0 * DAY),
-            Stage::Ripe
-        );
-        let again = wet.watered_at(&farm, 2.0 * DAY).expect("the day is out");
-        assert!(
-            (again.grown_from_s(&farm, 2.0 * DAY) - wet.grown_from_s(&farm, 2.0 * DAY)).abs()
-                < 1e-6
-        );
+        let wet = Plot {
+            watered_s: Some(DAY),
+            ..Plot::sown(7, Crop::WHEAT, 0.0)
+        };
+        assert_eq!(wet.old_grown_from_s(&farm, DAY), 0.0);
+        assert!((wet.old_grown_from_s(&farm, 1.5 * DAY) + 0.5 * DAY).abs() < 1e-6);
+        assert!((wet.old_grown_from_s(&farm, 3.0 * DAY) + DAY).abs() < 1e-6);
+        assert_eq!(wet.stage(&farm, OLD, 5.0 * DAY), Some(Stage::Ripe));
         let old: Plot = ron::from_str("(layer:7,crop:Some(\"wheat\"),planted_s:10.0)").unwrap();
         assert_eq!(old.watered_s, None);
-        assert_eq!(old.grown_from_s(&farm, 99.0), 10.0);
-        assert!(Plot::bare(7).watered_at(&farm, DAY).is_none());
+        assert_eq!(old.old_grown_from_s(&farm, 99.0), 10.0);
     }
 
     /// Wheat, six days to ripe, passes M8's thresholds at the days they
@@ -894,16 +1178,22 @@ mod tests {
         let farm = FarmSettings::default();
         let day = f64::from(DAY_S);
         let plot = Plot::sown(3, Crop::WHEAT, 0.0);
-        let fed = plot.fed_at(&farm, 3.0 * day).expect("growing wheat feeds");
+        let fed = plot
+            .fed_at(&farm, OLD, 3.0 * day)
+            .expect("growing wheat feeds");
         assert!(fed.fed);
         assert!((farm.left_s(Crop::WHEAT, fed.planted_s, 3.0 * day) - 2.0 * day).abs() < 1e-6);
         assert_eq!(
             fed.produce(&farm, Crop::WHEAT),
             plot.produce(&farm, Crop::WHEAT) + 1
         );
-        assert_eq!(fed.fed_at(&farm, 3.5 * day), None, "once a sowing");
-        assert_eq!(plot.fed_at(&farm, 6.0 * day), None, "not once ripe");
-        assert_eq!(Plot::bare(3).fed_at(&farm, 0.0), None, "not on bare ground");
+        assert_eq!(fed.fed_at(&farm, OLD, 3.5 * day), None, "once a sowing");
+        assert_eq!(plot.fed_at(&farm, OLD, 6.0 * day), None, "not once ripe");
+        assert_eq!(
+            Plot::bare(3).fed_at(&farm, OLD, 0.0),
+            None,
+            "not on bare ground"
+        );
         let old: Plot =
             ron::from_str("(layer: 3, crop: Some(\"wheat\"), planted_s: 10.0)").unwrap();
         assert!(!old.fed);

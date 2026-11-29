@@ -154,6 +154,9 @@ fn serve_on<S: pbd_server::Store>(
         options.clock_s,
     );
     server.set_cheats(options.cheats);
+    // Crops need water from the first time a world opens under the rule
+    // (`crop-water` design 7).
+    server.open_crop_water(&mut store);
     let mut players: BTreeMap<u64, u32> = BTreeMap::new();
     let mut served = Served::default();
     log(

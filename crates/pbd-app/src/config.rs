@@ -1695,7 +1695,7 @@ impl Validated for pbd_core::farming::FarmSettings {
 }
 
 /// The crops' days and yields (`farming.ron`), loaded once.
-#[derive(Resource, Clone, Copy, Debug, PartialEq, Default)]
+#[derive(Resource, Clone, Debug, PartialEq, Default)]
 pub struct FarmConfig(pub pbd_core::farming::FarmSettings);
 
 /// `farming.ron` read again, for what needs the wild plants outside the ECS

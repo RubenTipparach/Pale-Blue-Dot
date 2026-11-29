@@ -189,27 +189,9 @@ pub fn start_near_fresh_water(
 // ------------------------------------------------------------ the bucket
 
 /// Sips taken from the fresh water bucket in hand (design 15), one record
-/// of the player's: none taken reads as a full bucket.
-pub const BUCKET_KIND: &str = "bucket";
-pub const BUCKET_SCHEMA: u32 = 1;
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct BucketSips {
-    pub taken: u8,
-    /// Crops watered from it (`crop-watering` 2). Absent in a record
-    /// written before, which reads as none.
-    #[serde(default)]
-    pub watered: u8,
-}
-
-impl BucketSips {
-    /// Whether its sips (of `sips`) and waterings (of `waterings`) together
-    /// have used the bucket up.
-    pub fn used_up(&self, sips: u8, waterings: u8) -> bool {
-        let (sips, waterings) = (u32::from(sips.max(1)), u32::from(waterings.max(1)));
-        u32::from(self.taken) * waterings + u32::from(self.watered) * sips >= sips * waterings
-    }
-}
+/// of the player's: none taken reads as a full bucket. The rule is the
+/// core's, so the server reads the same bucket (`crop-water` design 4).
+pub use pbd_core::farming::water::{BUCKET_KIND, BUCKET_SCHEMA, BucketSips};
 
 /// The bucket record as saved: none reads as a full bucket.
 pub fn bucket_used(save: &WorldSave) -> BucketSips {

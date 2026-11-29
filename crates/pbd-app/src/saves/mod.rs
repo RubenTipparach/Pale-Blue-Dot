@@ -864,9 +864,109 @@ impl WorldSave {
         carried: &Slots,
     ) -> Result<Slots, pbd_core::net::protocol::Refusal> {
         self.with_server(carried, None, |server, store| {
-            server.set_farm(*farm);
+            server.set_farm(farm.clone());
             server.harvest(store, 0, 0, cell, now_s, carried.clone())
         })
+    }
+
+    /// Decide this game's own watering of `cell` from the bucket in hand
+    /// through the server, the same rule a joined player's
+    /// `Request::Water` is decided by (`crop-water` design 6).
+    pub fn decide_water(
+        &mut self,
+        cell: u32,
+        now_s: f64,
+        farm: &pbd_core::farming::FarmSettings,
+        carried: &Slots,
+    ) -> Result<Slots, pbd_core::net::protocol::Refusal> {
+        let watered = self.with_server(carried, None, |server, store| {
+            server.set_farm(farm.clone());
+            server.water(store, 0, 0, cell, now_s, carried.clone())
+        });
+        if watered.is_ok() {
+            use pbd_core::farming::water::{BUCKET_KIND, BUCKET_SCHEMA};
+            self.note_record_kinds(&[(BUCKET_KIND, BUCKET_SCHEMA)]);
+        }
+        watered
+    }
+
+    /// The world time this world took up the water rule, from its
+    /// `crop_water` record (`crop-water` design 7); `None` before.
+    pub fn crop_water_since(&self) -> Option<f64> {
+        use pbd_core::farming::water::{CROP_WATER_ID, CROP_WATER_KIND, Since};
+        self.records
+            .get(CROP_WATER_KIND, CROP_WATER_ID)?
+            .read::<Since>()
+            .map(|s| s.since_s)
+    }
+
+    /// The first time a world opens under the water rule: its one
+    /// `crop_water` line, written as the world's creation at `now_s`
+    /// (design 7). Nothing is written per plot. A joined game leaves it to
+    /// the host. The record's time.
+    pub fn open_crop_water(&mut self, now_s: f64) -> Option<f64> {
+        use pbd_core::farming::water::{CROP_WATER_ID, CROP_WATER_KIND, CROP_WATER_SCHEMA, Since};
+        if let Some(since) = self.crop_water_since() {
+            return Some(since);
+        }
+        if self.joined() {
+            return None;
+        }
+        let record = StoredRecord::of(
+            CROP_WATER_KIND,
+            CROP_WATER_ID,
+            CROP_WATER_SCHEMA,
+            &Since { since_s: now_s },
+        );
+        self.store(&Author::Creation, vec![record])?;
+        self.note_record_kinds(&[(CROP_WATER_KIND, CROP_WATER_SCHEMA)]);
+        Some(now_s)
+    }
+
+    /// The `crop-water` world process's step at `now_s` (design 6): for
+    /// each plot `rain_of` says is in the loaded area, the rain on it over
+    /// the last `hours` game hours (0..1, `None` where it is not loaded or
+    /// not open to the sky), and any wither found, written as the world's,
+    /// one line a plot it changed (`@wcropwater:plot/<cell>`). Drying and
+    /// growth are derived and never written. The plots it changed.
+    pub fn step_crop_water(
+        &mut self,
+        farm: &pbd_core::farming::FarmSettings,
+        now_s: f64,
+        hours: f32,
+        mut place_of: impl FnMut(u32, u16) -> Option<(pbd_core::farming::Soil, f32)>,
+    ) -> usize {
+        use pbd_core::farming::{PLOT_KIND, PLOT_SCHEMA, Plot};
+        let changed: Vec<(u64, Plot)> = self
+            .records
+            .of_kind(PLOT_KIND)
+            .filter_map(|r| Some((r.id, r.read::<Plot>()?)))
+            .filter(|(_, p)| p.crop().is_some())
+            .filter_map(|(id, plot)| {
+                let (soil, rain) = place_of(id as u32, plot.layer)?;
+                let adds = farm.water.rain_adds(rain, hours);
+                let after = if adds > 0.0 {
+                    plot.watered(farm, soil, adds, now_s)
+                } else {
+                    plot.wither_found(farm, soil, now_s)
+                }?;
+                (after != plot).then_some((id, after))
+            })
+            .collect();
+        let mut wrote = 0;
+        for (id, plot) in changed {
+            let author = Author::World {
+                process: pbd_core::farming::water::PROCESS.to_string(),
+                kind: PLOT_KIND.to_string(),
+                id,
+            };
+            let record = StoredRecord::of(PLOT_KIND, id, PLOT_SCHEMA, &plot);
+            if self.store(&author, vec![record]).is_none() {
+                break;
+            }
+            wrote += 1;
+        }
+        wrote
     }
 
     /// A world record the server sent this joined game (design 26): held as
@@ -1186,6 +1286,7 @@ impl WorldSave {
             versions,
         };
         let mut server = pbd_server::Server::new(world, self.world_seconds.unwrap_or(0.0));
+        server.set_bucket_sips(crate::survival::rules().drinks.bucket.sips);
         let hello = ToServer::Hello {
             versions,
             key: [0; 16],
@@ -2929,6 +3030,135 @@ mod tests {
             Some(format!("{landmark}\n"))
         );
         assert_eq!(reopened.edits.for_cell(77), &[(200, Material::Air)]);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// `crop-water` design 7, task 1.5: a save written before crops needed
+    /// water opens with every crop at its stage, watered to the migrated
+    /// level and alive a day on; the first open writes one `crop_water` line
+    /// and no plot line; the old plot lines read back byte for byte.
+    #[test]
+    fn a_save_from_before_crop_water_opens_with_its_crops_alive_and_watered() {
+        use pbd_core::farming::water::{CROP_WATER_KIND, HOUR_S};
+        use pbd_core::farming::{Climate, FarmSettings, PLOT_KIND, Plot, Soil, Stage};
+        let root = temporary("crop-water-old");
+        let slot = create(&root, "Old farm", 31).unwrap();
+        // Plot lines as a build before `crop-water` wrote them: a wheat field
+        // sown at 0, and a turnip sown at 28000 s and watered under the old rule.
+        let old_lines = [
+            (5u64, "(layer:60,crop:Some(\"wheat\"),planted_s:0.0)"),
+            (
+                6u64,
+                "(layer:61,crop:Some(\"turnip\"),planted_s:28000.0,watered_s:Some(28500.0))",
+            ),
+        ];
+        let log: String = old_lines
+            .iter()
+            .map(|(id, body)| {
+                StoredRecord {
+                    kind: PLOT_KIND.into(),
+                    id: *id,
+                    schema: 1,
+                    body: (*body).into(),
+                }
+                .line(&Author::Player(0))
+            })
+            .collect();
+        std::fs::write(root.join(&slot.id).join(LOG), &log).unwrap();
+        let farm = FarmSettings::default();
+        let opened_at = 30_000.0;
+        {
+            let mut save = WorldSave::open(root.clone(), slot.clone());
+            assert_eq!(save.crop_water_since(), None);
+            assert_eq!(save.open_crop_water(opened_at), Some(opened_at));
+            assert_eq!(
+                save.open_crop_water(opened_at + 5.0),
+                Some(opened_at),
+                "once"
+            );
+            for (id, _) in old_lines {
+                let plot: Plot = save.records.get(PLOT_KIND, id).unwrap().read().unwrap();
+                let soil = Soil {
+                    climate: Some(Climate::Temperate),
+                    since_s: save.crop_water_since(),
+                };
+                let old = Soil {
+                    since_s: None,
+                    ..soil
+                };
+                let now = plot.growth(&farm, soil, opened_at).unwrap();
+                let before = plot.growth(&farm, old, opened_at).unwrap();
+                assert_eq!(now.stage, before.stage, "plot {id} at its stage");
+                assert_eq!(now.progress, before.progress);
+                assert!((now.moisture - farm.water.migrated_moisture).abs() < 1e-6);
+                assert_eq!(now.hours_left, None, "watered, not dry");
+                let a_day_on = opened_at + 24.0 * HOUR_S;
+                assert_ne!(plot.stage(&farm, soil, a_day_on), Some(Stage::Withered));
+            }
+            let turnip: Plot = save.records.get(PLOT_KIND, 6).unwrap().read().unwrap();
+            let soil = Soil {
+                climate: Some(Climate::Temperate),
+                since_s: Some(opened_at),
+            };
+            assert_eq!(turnip.stage(&farm, soil, opened_at), Some(Stage::Sprout));
+            save.drain();
+        }
+        let text = std::fs::read_to_string(root.join(&slot.id).join(LOG)).unwrap();
+        assert!(text.starts_with(&log), "the old lines are untouched");
+        let added: Vec<&str> = text[log.len()..].lines().collect();
+        assert_eq!(added.len(), 1, "one line: {added:?}");
+        assert!(added[0].contains(CROP_WATER_KIND) && added[0].contains("@c"));
+        let reopened = WorldSave::open(root.clone(), list(&root)[0].clone());
+        assert_eq!(reopened.crop_water_since(), Some(opened_at));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// `crop-water` design 6, task 2.1: the world process's step rains on
+    /// the plots in the loaded area, one line each as the world's
+    /// (`@wcropwater:plot/<cell>`), leaves a plot out of it alone, and
+    /// writes nothing for a dry hour on a growing crop (drying is derived).
+    #[test]
+    fn the_crop_water_step_rains_on_loaded_plots_as_the_world() {
+        use pbd_core::farming::{Climate, Crop, FarmSettings, PLOT_KIND, PLOT_SCHEMA, Plot, Soil};
+        let root = temporary("crop-water-step");
+        let slot = create(&root, "Rainy farm", 32).unwrap();
+        let farm = FarmSettings::default();
+        let mut save = WorldSave::open(root.clone(), slot.clone());
+        save.open_crop_water(0.0).unwrap();
+        for cell in [7u64, 8] {
+            let plot = Plot::sown(60, Crop::WHEAT, 10.0);
+            save.store(
+                &Author::Player(0),
+                vec![StoredRecord::of(PLOT_KIND, cell, PLOT_SCHEMA, &plot)],
+            )
+            .unwrap();
+        }
+        let soil = Soil {
+            climate: Some(Climate::Temperate),
+            since_s: Some(0.0),
+        };
+        let place = |rain: f32| move |cell: u32, _| (cell == 7).then_some((soil, rain));
+        assert_eq!(
+            save.step_crop_water(&farm, 200.0, 1.0, place(0.0)),
+            0,
+            "dry hour"
+        );
+        assert_eq!(save.step_crop_water(&farm, 320.0, 1.0, place(1.0)), 1);
+        let read = |save: &WorldSave, cell| -> Plot {
+            save.records.get(PLOT_KIND, cell).unwrap().read().unwrap()
+        };
+        let wet = read(&save, 7);
+        let m = wet.moisture.unwrap();
+        let expect = Plot::sown(60, Crop::WHEAT, 10.0)
+            .watered(&farm, soil, farm.water.rain_adds(1.0, 1.0), 320.0)
+            .unwrap();
+        assert_eq!(wet, expect);
+        assert!(m > 0.4);
+        assert_eq!(read(&save, 8).moisture, None, "not loaded: no rain");
+        save.drain();
+        drop(save);
+        let text = std::fs::read_to_string(root.join(&slot.id).join(LOG)).unwrap();
+        assert!(text.contains("@wcropwater:plot/7"), "{text}");
         let _ = std::fs::remove_dir_all(&root);
     }
 
