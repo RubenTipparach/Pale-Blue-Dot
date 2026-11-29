@@ -1018,7 +1018,10 @@ pub fn road_hands(
         *beat = 0.0;
         return;
     };
-    let shovel = tools.is_some_and(|t| t.0.held() == Some(pbd_core::inventory::Tool::Shovel));
+    let shovel = tools.is_some_and(|t| {
+        t.hands(Some(&*hotbar))
+            .holds(pbd_core::inventory::Tool::Shovel)
+    });
     let config = *crate::planet::terrain_config();
     let cfg = settings.0.clone();
     let key = roads::nearest_key(point.normalize_or(Vec3::Y));

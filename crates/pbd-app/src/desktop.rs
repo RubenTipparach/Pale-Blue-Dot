@@ -34,6 +34,7 @@ mod pack;
 mod path_picker;
 mod planner;
 mod plant_map;
+mod regrow_view;
 mod repro;
 mod scene;
 mod scroll_list;
@@ -2215,6 +2216,7 @@ pub fn run(args: &[String]) {
             overlay_ui::spawn,
             cracks::spawn,
             farm::make_looks,
+            regrow_view::make_looks,
             farm::spawn_note,
             pbd_app::interact::spawn_prompt.run_if(resource_exists::<pbd_app::ui_kit::UiKit>),
             pbd_app::interact::spawn_fish_keys.run_if(resource_exists::<pbd_app::ui_kit::UiKit>),
@@ -2484,7 +2486,7 @@ pub fn run(args: &[String]) {
             kitchen::scripted.after(farm::scripted),
             glow_plants::hold_script.run_if(pbd_app::loading::ready),
             (survival_kit::give_kit, survival_kit::lay_weapons).run_if(pbd_app::loading::ready),
-            (farm::show, farm::show_note),
+            (farm::show, farm::show_note, regrow_view::show),
             farm::scripted.after(digging::scripted_dig),
             farm::scripted_gather.after(digging::scripted_dig),
             farm::scripted_pick_wild.after(digging::scripted_dig),

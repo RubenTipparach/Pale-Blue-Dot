@@ -772,6 +772,39 @@ impl WorldSave {
         })
     }
 
+    /// Decide this game's own planting of a propagule through the server
+    /// (`regrow-everything` design 7): what slot `at.2` holds on `cell`'s
+    /// `layer`. `tree_stands` is whether the cell's generated tree stands.
+    /// The slots after, or why not.
+    pub fn decide_plant_propagule(
+        &mut self,
+        at: (u32, u16, usize),
+        tree_stands: bool,
+        axe_logs: u16,
+        now_s: f64,
+        carried: &Slots,
+    ) -> Result<Slots, pbd_core::net::protocol::Refusal> {
+        self.with_server(carried, None, |server, store| {
+            server.plant_propagule(
+                store,
+                0,
+                0,
+                at,
+                tree_stands,
+                axe_logs,
+                now_s,
+                carried.clone(),
+            )
+        })
+    }
+
+    /// A cell's planted plant, read.
+    pub fn planted(&self, cell: u32) -> Option<pbd_core::regrow::Planted> {
+        self.records
+            .get(pbd_core::regrow::PLANT_KIND, u64::from(cell))?
+            .read()
+    }
+
     /// The world grows the saplings due at `now_s` into their trees
     /// (`tree-saplings` design 4): for each, the cell's `tree` record back
     /// to no logs taken and the sapling marked grown, in one store named
@@ -1982,6 +2015,105 @@ mod tests {
             .and_then(|r| r.read())
             .unwrap();
         assert!(sapling.grown);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// `regrow-everything` 4.2: grass seed is sown on bare dirt through the
+    /// server, once, with one seed taken; a grown tree's record stands until
+    /// its logs are taken; a reopened save reads the plant back, grown on
+    /// the clock; and the old generic sapling still has its own rule.
+    #[test]
+    fn a_propagule_is_planted_grows_and_survives_a_reload() {
+        use pbd_core::goods::Good;
+        use pbd_core::regrow::{PLANT_KIND, PLANT_SCHEMA, Planted, RegrowSettings};
+        let root = temporary("regrow");
+        let slot = create(&root, "Regrow", 12).unwrap();
+        let tops = dry_tops(2);
+        let (cell, top) = tops[0];
+        let mut carried = Slots::new();
+        carried.give(Item::Good(Good::GRASS_SEED), 2);
+        carried.give(Item::Good(Good::SAPLING), 1);
+        let settings = RegrowSettings::default();
+        {
+            let mut save = WorldSave::open(root.clone(), slot.clone());
+            let _ = save.accept(
+                Edit {
+                    cell,
+                    layer: top,
+                    material: Material::Dirt,
+                },
+                None,
+                &carried,
+            );
+            let seed_slot = (0..64)
+                .find(|&i| {
+                    carried
+                        .get(i)
+                        .is_some_and(|s| s.item == Item::Good(Good::GRASS_SEED))
+                })
+                .unwrap();
+            assert_eq!(
+                save.decide_plant_propagule((cell, top, seed_slot), true, 4, 10.0, &carried),
+                Err(pbd_core::net::protocol::Refusal::Growing),
+                "a standing tree holds the cell"
+            );
+            let after = save
+                .decide_plant_propagule((cell, top, seed_slot), false, 4, 10.0, &carried)
+                .expect("grass seed on bare dirt is sown");
+            assert_eq!(after.count(Item::Good(Good::GRASS_SEED)), 1);
+            assert_eq!(
+                save.decide_plant_propagule((cell, top, seed_slot), false, 4, 11.0, &after),
+                Err(pbd_core::net::protocol::Refusal::Growing),
+                "not twice"
+            );
+            // A planted pine, grown, felled log by log on its own record.
+            let (pine_cell, pine_top) = tops[1];
+            let pine = Planted {
+                plant: "pine".into(),
+                layer: pine_top,
+                planted_s: 0.0,
+                logs: 0,
+            };
+            let grown = settings.tree_days * f64::from(pbd_core::daylight::DAY_S);
+            assert!(pine.standing_tree(&settings, grown, 4));
+            let felled = StoredRecord::of(
+                PLANT_KIND,
+                u64::from(pine_cell),
+                PLANT_SCHEMA,
+                &Planted { logs: 4, ..pine },
+            );
+            assert!(save.store_with_hands(felled, PLANT_SCHEMA, &after));
+            assert!(
+                !save
+                    .planted(pine_cell)
+                    .unwrap()
+                    .standing_tree(&settings, grown, 4),
+                "felled"
+            );
+            // The old sapling: still refused off a felled tree's ground.
+            let sap_slot = (0..64)
+                .find(|&i| {
+                    after
+                        .get(i)
+                        .is_some_and(|s| s.item == Item::Good(Good::SAPLING))
+                })
+                .unwrap();
+            assert_eq!(
+                save.decide_plant_sapling((tops[1].0, tops[1].1, sap_slot), 4, 10.0, &after),
+                Err(pbd_core::net::protocol::Refusal::NotTilled)
+            );
+            save.drain();
+        }
+        let listed = list(&root);
+        let reopened = WorldSave::open(root.clone(), listed[0].clone());
+        let grass = reopened.planted(cell).expect("the plant reads back");
+        assert_eq!((grass.plant.as_str(), grass.layer), ("grass", top));
+        assert_eq!(grass.stage(&settings, 10.0), Some(0));
+        let day = f64::from(pbd_core::daylight::DAY_S);
+        assert_eq!(
+            grass.stage(&settings, 10.0 + day * settings.grass_days),
+            None
+        );
         let _ = std::fs::remove_dir_all(&root);
     }
 

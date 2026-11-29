@@ -20,6 +20,8 @@ use bevy::tasks::{AsyncComputeTaskPool, Task, block_on, futures_lite::future};
 use pbd_app::world_map::{BASE, level_size};
 use pbd_core::farming::{Climate, Crop, tillable};
 use pbd_core::map::Texel;
+use pbd_core::regrow::{Ground, Plant};
+use pbd_core::terrain::Material;
 
 /// A marked pixel: ground where the crop grows.
 pub const PLANT_MARK: [u8; 4] = [128, 214, 92, 235];
@@ -31,6 +33,9 @@ pub struct PlantGround {
     pub width: usize,
     pub height: usize,
     pub climates: Vec<Option<Climate>>,
+    /// Each pixel's climate off the sea, whatever its top, and its top: the
+    /// regrown plants' masks (`regrow-everything` design 10).
+    pub tops: Vec<(Option<Climate>, Material)>,
 }
 
 /// What one base texel offers a crop: its biome's climate, where it tills.
@@ -47,17 +52,44 @@ pub fn pool_ground(base: &[Texel], width: usize) -> PlantGround {
     let height = base.len() / width.max(1);
     let (w, h) = (width / POOL, height / POOL);
     let mut climates = Vec::with_capacity(w * h);
+    let mut tops = Vec::with_capacity(w * h);
     for y in 0..h {
         for x in 0..w {
             let centre = &base[(y * POOL + POOL / 2) * width + x * POOL + POOL / 2];
             climates.push(ground_of(centre));
+            tops.push(if centre.sea {
+                (None, Material::Water)
+            } else {
+                (Climate::of(centre.biome), centre.top)
+            });
         }
     }
     PlantGround {
         width: w,
         height: h,
         climates,
+        tops,
     }
+}
+
+/// A regrown plant's mask: where its climate and its ground are. Grass,
+/// sown on bare dirt, is marked wherever earth is (dug grass leaves dirt).
+pub fn plant_mask(ground: &PlantGround, plant: Plant) -> Vec<u8> {
+    let takes = |m: Material| match plant.row().ground {
+        Ground::Bare => Ground::Earth.takes(m),
+        g => g.takes(m),
+    };
+    ground
+        .tops
+        .iter()
+        .flat_map(|&(c, m)| {
+            if plant.grows_in(c) && takes(m) {
+                PLANT_MARK
+            } else {
+                [0; 4]
+            }
+        })
+        .collect()
 }
 
 /// A crop's mask, RGBA row by row: [`PLANT_MARK`] where it grows, clear
@@ -82,7 +114,7 @@ pub struct PlantMaps {
     task: Option<Task<PlantGround>>,
     /// The generator the masks were made for.
     generator: Option<u32>,
-    /// By crop index.
+    /// By crop index, then the regrown plants after the crops.
     pub masks: Vec<Handle<Image>>,
 }
 
@@ -145,9 +177,9 @@ pub fn keep(
         if let Some(ground) = block_on(future::poll_once(task)) {
             maps.task = None;
             maps.masks = Crop::all()
-                .map(|crop| {
-                    images.add(mask_image(ground.width, ground.height, mask(&ground, crop)))
-                })
+                .map(|crop| mask(&ground, crop))
+                .chain(Plant::all().map(|plant| plant_mask(&ground, plant)))
+                .map(|rgba| images.add(mask_image(ground.width, ground.height, rgba)))
                 .collect();
             maps.generator = Some(generator);
         }
@@ -162,7 +194,6 @@ pub fn keep(
 mod tests {
     use super::*;
     use pbd_core::planet_gen::Biome;
-    use pbd_core::terrain::Material;
 
     fn texel(biome: Biome, top: Material, sea: bool) -> Texel {
         Texel {
@@ -240,8 +271,31 @@ mod tests {
                 Material::DesertSand,
                 false,
             ))],
+            tops: vec![],
         };
         assert_ne!(mask(&sand, Crop::CHILI)[3], 0);
         assert_eq!(mask(&sand, Crop::WHEAT)[3], 0);
+    }
+
+    /// A cactus is marked on the desert's sand and not on fields' grass; an
+    /// oak the other way round (`regrow-everything` 3.3).
+    #[test]
+    fn regrown_plants_are_marked_by_climate_and_ground() {
+        let base = vec![texel(Biome::Desert, Material::DesertSand, false); POOL * POOL]
+            .into_iter()
+            .chain(vec![
+                texel(Biome::Fields, Material::Grass, false);
+                POOL * POOL
+            ])
+            .collect::<Vec<_>>();
+        // Two pooled pixels stacked: desert above fields.
+        let ground = pool_ground(&base, POOL);
+        let cactus = Plant::of_good(pbd_core::goods::Good::CACTUS_CUTTING).unwrap();
+        let oak = Plant::of_good(pbd_core::goods::Good::OAK_SAPLING).unwrap();
+        let (c, o) = (plant_mask(&ground, cactus), plant_mask(&ground, oak));
+        assert_ne!(c[3], 0);
+        assert_eq!(c[7], 0);
+        assert_eq!(o[3], 0);
+        assert_ne!(o[7], 0);
     }
 }

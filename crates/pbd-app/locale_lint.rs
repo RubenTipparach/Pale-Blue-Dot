@@ -43,6 +43,8 @@ pub const DATA_PREFIXES: &[&str] = &[
     "controls.key.",
     "controls.group.",
     "controls.does.",
+    // `regrow::PLANTS`: each regrown plant's name, capitals and entry by code.
+    "plant.",
     // `goods::GOODS`: each good's name by its saved code.
     "item.",
     // `inventory::Tool`: each tool's capitals and tiered names by code.

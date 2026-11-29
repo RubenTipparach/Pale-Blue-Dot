@@ -1194,7 +1194,10 @@ fn fires_near(
 fn wear_from_deeds(
     mut deeds: MessageReader<pbd_app::missions::Did>,
     mut save: ResMut<WorldSave>,
-    tools: Res<pbd_app::fish::ToolSlot>,
+    (tools, hotbar): (
+        Res<pbd_app::fish::ToolSlot>,
+        Option<Res<pbd_app::hotbar::Hotbar>>,
+    ),
     mut survival: ResMut<Survival>,
     (sfx, listener): (
         Option<ResMut<pbd_app::audio::Sfx>>,
@@ -1206,7 +1209,10 @@ fn wear_from_deeds(
     if !save.mode().is_survival() {
         return;
     }
-    let Some(tool) = tools.0.held() else { return };
+    // The tool that did the work wears (`dual-wield` design 1).
+    let Some(tool) = tools.hands(hotbar.as_deref()).shown() else {
+        return;
+    };
     let Some(tier) = tools.0.tier(tool) else {
         return;
     };

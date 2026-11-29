@@ -38,6 +38,7 @@ use pbd_core::fauna::Origin;
 use pbd_core::inventory::Item;
 use pbd_core::locale::{Localized, sentence, tr, tr_with};
 use pbd_core::planet_gen::Biome;
+use pbd_core::regrow::{Plant, RegrowSettings};
 use pbd_core::terrain::Material;
 
 /// The guide's two books, one tab each (`plant-guide` design P1).
@@ -236,6 +237,9 @@ pub fn spawn(
                                         for crop in Crop::all() {
                                             plant_row(list, &kit, crop, &icons);
                                         }
+                                        for plant in Plant::all() {
+                                            wild_row(list, &kit, plant, &icons);
+                                        }
                                     });
                                 });
                             groove(columns, &kit, Pane::List);
@@ -345,6 +349,162 @@ fn plant_row(list: &mut ChildSpawnerCommands, kit: &UiKit, crop: Crop, icons: &I
     });
 }
 
+/// The guide's index of a regrown plant: after the crops.
+pub fn wild_index(plant: Plant) -> u8 {
+    (pbd_core::farming::CROPS.len() + plant.index()) as u8
+}
+
+/// The regrown plant an index past the crops names.
+pub fn wild_of(index: u8) -> Option<Plant> {
+    Plant::all().nth((index as usize).checked_sub(pbd_core::farming::CROPS.len())?)
+}
+
+/// One row of the plant list for a regrown plant (`regrow-everything` 10).
+fn wild_row(list: &mut ChildSpawnerCommands, kit: &UiKit, plant: Plant, icons: &ItemIcons) {
+    let row = plant.row();
+    list.spawn((plaque(kit, Set::Stone, 48.0), GuidePlant(wild_index(plant))))
+        .insert(Node {
+            align_items: AlignItems::Center,
+            column_gap: px(4),
+            height: px(22),
+            padding: UiRect::axes(px(6), px(3)),
+            flex_shrink: 0.0,
+            ..default()
+        })
+        .with_children(|line| {
+            if let Some(icon) = icons.goods.get(row.good.index()) {
+                line.spawn((
+                    ImageNode::new(icon.clone()),
+                    Node {
+                        width: px(16),
+                        height: px(16),
+                        ..default()
+                    },
+                ));
+            }
+            line.spawn((
+                text(sentence(&row.name()), 10.0, ui_kit::LABEL),
+                Node {
+                    flex_grow: 1.0,
+                    ..default()
+                },
+            ));
+        });
+}
+
+/// A regrown plant's facts: its climates, its ground, how long it takes
+/// and where its propagule comes from, read off its row and `regrow.ron`.
+pub fn wild_facts(plant: Plant, regrow: &RegrowSettings) -> Vec<(Localized, Localized)> {
+    use pbd_core::regrow::{Ground, Grows};
+    let row = plant.row();
+    let climates = row
+        .climates
+        .iter()
+        .map(|c| c.name().into_string())
+        .collect::<Vec<_>>()
+        .join(", ");
+    let ground = tr(match row.ground {
+        Ground::Earth => "guide.plant.ground.earth",
+        Ground::Sand => "guide.plant.ground.sand",
+        Ground::EarthOrSand => "guide.plant.ground.earth_or_sand",
+        Ground::EarthOrSnow => "guide.plant.ground.earth_or_snow",
+        Ground::Bare => "guide.plant.ground.bare",
+    });
+    let days = format!("{}", regrow.days(plant));
+    let from = tr(match row.grows {
+        Grows::Tree(_) => "guide.plant.from_felling",
+        Grows::Fern => "guide.plant.from_digging_ferns",
+        Grows::Grass => "guide.plant.from_digging_grass",
+    });
+    vec![
+        (tr("guide.plant.grows_in"), Localized::verbatim(climates)),
+        (tr("guide.plant.planted_on"), ground),
+        (
+            tr("guide.plant.grown_in"),
+            tr_with("guide.plant.days", &[("count", &days)]),
+        ),
+        (tr("guide.plant.seeds_from"), from),
+    ]
+}
+
+/// A regrown plant's entry: icon and name, where it grows, its facts.
+fn wild_entry(
+    entry: &mut ChildSpawnerCommands,
+    kit: &UiKit,
+    icons: &ItemIcons,
+    regrow: &RegrowSettings,
+    plant: Plant,
+) {
+    let row = plant.row();
+    entry
+        .spawn(Node {
+            column_gap: px(7),
+            align_items: AlignItems::Center,
+            ..default()
+        })
+        .with_children(|head| {
+            if let Some(icon) = icons.goods.get(row.good.index()) {
+                head.spawn((
+                    ImageNode::new(icon.clone()),
+                    Node {
+                        width: px(48),
+                        height: px(48),
+                        flex_shrink: 0.0,
+                        ..default()
+                    },
+                ));
+            }
+            head.spawn(
+                KitText::new(tr(&format!("plant.{}.caps", row.code)), ui_kit::TITLE)
+                    .shadow(ui_kit::INK)
+                    .size(2),
+            );
+        });
+    entry.spawn(text(tr("guide.grows_here"), 9.0, DIM));
+    thumbnail(entry);
+    entry
+        .spawn(Node {
+            flex_shrink: 0.0,
+            ..default()
+        })
+        .with_children(|line| {
+            line.spawn((
+                plaque(kit, Set::Stone, 30.0),
+                GuidePlantOnMap(wild_index(plant)),
+            ))
+            .with_children(|b| {
+                b.spawn(plaque_label(Set::Stone, tr("guide.show_on_map")));
+            });
+        });
+    entry.spawn((
+        text(tr(&format!("plant.{}.entry", row.code)), 10.0, INK),
+        Node {
+            max_width: px(260),
+            ..default()
+        },
+    ));
+    entry
+        .spawn(Node {
+            display: Display::Grid,
+            grid_template_columns: vec![GridTrack::px(60.0), GridTrack::flex(1.0)],
+            row_gap: px(1),
+            column_gap: px(5),
+            ..default()
+        })
+        .with_children(|grid| {
+            for (key, value) in wild_facts(plant, regrow) {
+                grid.spawn(text(key, 9.0, DIM));
+                grid.spawn((
+                    text(value, 10.0, INK),
+                    Node {
+                        max_width: px(190),
+                        ..default()
+                    },
+                ));
+            }
+        });
+}
+
 /// The crop a held good is the seed or the produce of.
 pub fn crop_of_good(good: pbd_core::goods::Good) -> Option<Crop> {
     Crop::of_seed(good).or_else(|| Crop::all().find(|c| c.row().produce == good))
@@ -371,6 +531,9 @@ pub fn open(
                 Some(Item::Good(good)) => {
                     if let Some(crop) = crop_of_good(good) {
                         page.crop = crop.index() as u8;
+                        page.book = Book::Plants;
+                    } else if let Some(plant) = Plant::of_good(good) {
+                        page.crop = wild_index(plant);
                         page.book = Book::Plants;
                     }
                 }
@@ -482,7 +645,7 @@ pub fn paint(
     mut entry: Query<(Entity, &mut ScrollPosition), With<GuideEntry>>,
     mut counts: Query<(&GuideCount, &mut Text)>,
     kit: Res<UiKit>,
-    farm: Res<FarmConfig>,
+    (farm, regrow): (Res<FarmConfig>, Option<Res<pbd_app::config::RegrowConfig>>),
     mut tabs: Query<(&GuideTab, &mut Plaque)>,
     mut lists: Query<(&GuideList, &mut Node)>,
     mut seen: Local<Option<std::collections::BTreeMap<u16, pbd_app::saves::CatchRecord>>>,
@@ -534,6 +697,12 @@ pub fn paint(
             commands.entity(entry).despawn_children();
             commands.entity(entry).with_children(|entry| {
                 plant_entry(entry, &kit, &icons, &farm.0, crop);
+            });
+        } else if let Some(plant) = wild_of(page.crop) {
+            let regrow = regrow.as_deref().map_or_else(Default::default, |r| r.0);
+            commands.entity(entry).despawn_children();
+            commands.entity(entry).with_children(|entry| {
+                wild_entry(entry, &kit, &icons, &regrow, plant);
             });
         }
         return;

@@ -24,7 +24,7 @@ fn assets() -> std::path::PathBuf {
     crate::config::config_dir().join("..")
 }
 
-fn read_textures() -> Textures {
+pub fn read_textures() -> Textures {
     let atlas = image::open(assets().join("tilesets/atlas.png"))
         .expect("assets/tilesets/atlas.png decodes")
         .to_rgb8();
