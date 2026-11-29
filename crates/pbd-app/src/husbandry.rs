@@ -13,6 +13,7 @@
 //! every frame (S11), faded in and out through the terrain's mask. Wild ones
 //! are derived from the world seed and never saved (S10).
 
+pub mod baked;
 pub mod breed;
 pub mod forms;
 pub mod hunt;
@@ -643,13 +644,15 @@ fn spawn(
         ..default()
     }));
     // Skinned, as every animal is drawn (`play-slowdown` 4.2).
+    // The herd's baked bodies (`baked-models` design 5), loaded once.
+    let herd = baked::BakedHerd::load(&mut meshes, &mut binds);
     if let Some(sp) = config.0.roster(pbd_core::fauna::HOME_BODY).first() {
         let boxes = rig::place(sp, &Genome::default(), Sex::F, &rig::Pose::default());
         let mut drawn = None;
         draw_one(
             &mut commands,
-            &mut meshes,
-            &mut binds,
+            &herd,
+            &sp.id,
             &material,
             &mut drawn,
             Name::new("Husbandry prewarm template"),
@@ -662,6 +665,7 @@ fn spawn(
             commands.entity(d.root).insert(Visibility::Hidden);
         }
     }
+    commands.insert_resource(herd);
     commands.spawn((
         Name::new("Fences"),
         FenceRoot,
@@ -2119,9 +2123,11 @@ fn draw(
     mut commands: Commands,
     world: World,
     mut yard: ResMut<Farmyard>,
-    mut meshes: ResMut<Assets<Mesh>>,
-    mut binds: ResMut<Assets<SkinnedMeshInverseBindposes>>,
+    herd: Option<Res<baked::BakedHerd>>,
 ) {
+    let Some(herd) = herd else {
+        return;
+    };
     let roster = world.roster().to_vec();
     let Some(material) = yard.material.clone() else {
         return;
@@ -2177,8 +2183,8 @@ fn draw(
             .with_scale(Vec3::splat(size));
         draw_one(
             &mut commands,
-            &mut meshes,
-            &mut binds,
+            &herd,
+            &sp.id,
             &material,
             &mut b.entity,
             Name::new(sp.id.clone()),
@@ -2191,21 +2197,21 @@ fn draw(
 }
 
 /// An animal's drawn entities (`play-slowdown` 4.2): its root, its skinned
-/// mesh and one joint per box, and the boxes the mesh was built from.
+/// mesh and one joint per box, and the baked variant it is drawn from.
 struct Drawn {
     root: Entity,
     skin: Entity,
     joints: Vec<Entity>,
-    layout: Vec<rig::Placed>,
+    variant: Option<usize>,
 }
 
-/// Draw one animal: its mesh built once per layout of boxes, posed each
-/// frame by moving its joints, never by rewriting the mesh.
+/// Draw one animal from its baked variant (`baked-models` design 5), posed
+/// each frame by moving its joints; no mesh is built or rewritten.
 #[allow(clippy::too_many_arguments)]
 fn draw_one(
     commands: &mut Commands,
-    meshes: &mut Assets<Mesh>,
-    binds: &mut Assets<SkinnedMeshInverseBindposes>,
+    herd: &baked::BakedHerd,
+    species: &str,
     material: &Handle<StandardMaterial>,
     drawn: &mut Option<Drawn>,
     name: Name,
@@ -2229,11 +2235,21 @@ fn draw_one(
             root,
             skin: Entity::PLACEHOLDER,
             joints: Vec::new(),
-            layout: Vec::new(),
+            variant: None,
         }
     });
     commands.entity(d.root).insert((place, faded));
-    if d.skin == Entity::PLACEHOLDER || !rig::same_layout(&d.layout, boxes) {
+    let keep = d
+        .variant
+        .filter(|&k| rig::same_layout(&herd.variants[k].1, boxes));
+    let variant = match keep.or_else(|| herd.pick(species, boxes)) {
+        Some(k) => k,
+        None => {
+            warn_once!("no baked body for {species}; rebake the herd");
+            return;
+        }
+    };
+    if d.skin == Entity::PLACEHOLDER || d.variant != Some(variant) {
         // A new layout (a growth stage, lying as a hen, a new animal): a
         // new mesh and its joints.
         if d.skin != Entity::PLACEHOLDER {
@@ -2255,13 +2271,10 @@ fn draw_one(
                     .id()
             })
             .collect();
-        let inverse_bindposes = binds.add(SkinnedMeshInverseBindposes::from(vec![
-            Mat4::IDENTITY;
-            boxes.len()
-        ]));
+        let inverse_bindposes = herd.binds[variant].clone();
         d.skin = commands
             .spawn((
-                Mesh3d(meshes.add(rig::skin(boxes))),
+                Mesh3d(herd.variants[variant].0.clone()),
                 MeshMaterial3d(material.clone()),
                 SkinnedMesh {
                     inverse_bindposes,
@@ -2273,10 +2286,10 @@ fn draw_one(
                 ChildOf(root),
             ))
             .id();
-        d.layout = boxes.to_vec();
-        return;
+        d.variant = Some(variant);
     }
-    for ((j, p), built) in d.joints.iter().zip(boxes).zip(&d.layout) {
+    let built = &herd.variants[variant].1;
+    for ((j, p), built) in d.joints.iter().zip(boxes).zip(built) {
         commands.entity(*j).insert(rig::joint(p, built, basis));
     }
 }

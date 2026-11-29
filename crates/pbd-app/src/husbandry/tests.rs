@@ -759,12 +759,21 @@ fn a_moving_herd_modifies_no_mesh() {
     struct Herd(Vec<Option<Drawn>>, u32);
     #[derive(Resource, Default)]
     struct Events(u32, u32);
-    fn pose_herd(
+    fn load(
         mut commands: Commands,
-        mut herd: ResMut<Herd>,
         mut meshes: ResMut<Assets<Mesh>>,
         mut binds: ResMut<Assets<SkinnedMeshInverseBindposes>>,
     ) {
+        commands.insert_resource(baked::BakedHerd::load(&mut meshes, &mut binds));
+    }
+    fn pose_herd(
+        mut commands: Commands,
+        mut herd: ResMut<Herd>,
+        baked: Option<Res<baked::BakedHerd>>,
+    ) {
+        let Some(baked) = baked else {
+            return;
+        };
         let settings = HusbandrySettings::default();
         let roster = settings.roster("home");
         herd.1 += 1;
@@ -789,8 +798,8 @@ fn a_moving_herd_modifies_no_mesh() {
             let right = forward.cross(up);
             draw_one(
                 &mut commands,
-                &mut meshes,
-                &mut binds,
+                &baked,
+                &sp.id,
                 &Handle::default(),
                 drawn,
                 Name::new(sp.id.clone()),
@@ -821,21 +830,102 @@ fn a_moving_herd_modifies_no_mesh() {
         .init_asset::<SkinnedMeshInverseBindposes>()
         .init_resource::<Herd>()
         .init_resource::<Events>()
+        .add_systems(Startup, load)
         .add_systems(Update, (pose_herd, count).chain());
     for _ in 0..3 {
         app.update();
     }
     let added = app.world().resource::<Events>().0;
-    assert!(added > 0, "the herd's meshes were added");
-    app.world_mut().resource_mut::<Events>().1 = 0;
+    assert!(added > 0, "the baked herd's meshes were loaded");
+    *app.world_mut().resource_mut::<Events>() = Events(0, 0);
     for _ in 0..120 {
         app.update();
     }
     let events = app.world().resource::<Events>();
     assert_eq!(events.1, 0, "no mesh modified while the herd moves");
-    assert!(
-        events.0 <= added * 6,
-        "a mesh only on a stance change: {} after {added}",
-        events.0
+    // `baked-models`: none built after load, a stance change included.
+    assert_eq!(events.0, 0, "no mesh added while the herd moves");
+}
+
+/// `baked-models` design 3: the committed bake is what the builders bake
+/// now, so a stale bake fails.
+#[test]
+fn the_committed_herd_bake_is_current() {
+    let (glb, ron) = baked::bake(&HusbandrySettings::default());
+    let (meshes, layouts) = baked::committed().expect("the committed bake reads");
+    assert_eq!(
+        layouts,
+        ron::from_str::<Vec<baked::Variant>>(&ron).unwrap(),
+        "herd.ron is stale: cargo run --profile fast -p pbd-app --example bake_models"
     );
+    assert_eq!(
+        meshes,
+        crate::models::read_glb(&glb).unwrap(),
+        "herd.glb is stale: cargo run --profile fast -p pbd-app --example bake_models"
+    );
+}
+
+/// `baked-models` design 5: every baked mesh is the builder's skinned mesh
+/// of its layout within 1e-4, and every standing animal of the roster, of
+/// any coat, pattern and size, has its own exact variant.
+#[test]
+fn baked_bodies_are_the_builders() {
+    use bevy::mesh::VertexAttributeValues as V;
+    let (meshes, layouts) = baked::committed().unwrap();
+    for (m, v) in meshes.iter().zip(&layouts) {
+        let built = rig::skin(&v.layout());
+        let Some(V::Float32x3(pos)) = built.attribute(Mesh::ATTRIBUTE_POSITION) else {
+            panic!("no positions");
+        };
+        let Some(V::Float32x3(nor)) = built.attribute(Mesh::ATTRIBUTE_NORMAL) else {
+            panic!("no normals");
+        };
+        let Some(V::Float32x2(uv)) = built.attribute(Mesh::ATTRIBUTE_UV_0) else {
+            panic!("no uvs");
+        };
+        let Some(V::Float32x4(col)) = built.attribute(Mesh::ATTRIBUTE_COLOR) else {
+            panic!("no colours");
+        };
+        assert_eq!(m.positions.len(), pos.len(), "{}", v.species);
+        let close = |a: &[f32], b: &[f32]| a.iter().zip(b).all(|(x, y)| (x - y).abs() < 1e-4);
+        for i in 0..pos.len() {
+            assert!(close(&m.positions[i], &pos[i]), "{} vertex {i}", v.species);
+            assert!(close(&m.normals[i], &nor[i]), "{} normal {i}", v.species);
+            assert!(close(&m.uvs[i], &uv[i]), "{} uv {i}", v.species);
+            assert!(close(&m.colours[i], &col[i]), "{} colour {i}", v.species);
+        }
+        let idx: Vec<u32> = built.indices().unwrap().iter().map(|i| i as u32).collect();
+        assert_eq!(m.indices, idx, "{}", v.species);
+    }
+    let mut meshes_a = Assets::<Mesh>::default();
+    let mut binds = Assets::<SkinnedMeshInverseBindposes>::default();
+    let herd = baked::BakedHerd::load(&mut meshes_a, &mut binds);
+    let settings = HusbandrySettings::default();
+    for sp in settings.roster("home") {
+        for (sex, size) in [(Sex::F, 0u8), (Sex::M, 200), (Sex::F, 255)] {
+            let mut g = Genome::default();
+            g.0[0] = size;
+            g.0[1] = size;
+            for pose in [
+                rig::Pose::default(),
+                rig::Pose {
+                    down: 1.0,
+                    ..rig::Pose::default()
+                },
+            ] {
+                let boxes = rig::place(sp, &g, sex, &pose);
+                let k = herd.pick(&sp.id, &boxes).expect("a baked body");
+                assert!(
+                    rig::same_layout(&herd.variants[k].1, &boxes),
+                    "{} exact",
+                    sp.id
+                );
+            }
+        }
+        // Every sampled pose finds a body to pose, exact or stretched.
+        for pose in sample_poses() {
+            let boxes = rig::place(sp, &Genome::default(), Sex::F, &pose);
+            assert!(herd.pick(&sp.id, &boxes).is_some(), "{} {pose:?}", sp.id);
+        }
+    }
 }

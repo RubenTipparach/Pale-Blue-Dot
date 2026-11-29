@@ -4,15 +4,15 @@
 
 ## 2. Pipeline
 
-- [ ] 2.1 `models.rs` glb writer and reader
-- [ ] 2.2 `examples/bake_models.rs`
-- [ ] 2.3 Stale-bake and geometry tests
+- [x] 2.1 `models.rs` glb writer and reader
+- [x] 2.2 `examples/bake_models.rs`
+- [x] 2.3 Stale-bake and geometry tests
 
 ## 3. Herd
 
-- [ ] 3.1 Bake the herd's variants to `assets/models/herd/`
-- [ ] 3.2 Draw the herd from the baked variants
-- [ ] 3.3 App test: no mesh added or modified over 120 frames
+- [x] 3.1 Bake the herd's variants to `assets/models/herd/`
+- [x] 3.2 Draw the herd from the baked variants
+- [x] 3.3 App test: no mesh added or modified over 120 frames
 - [ ] 3.4 Desktop A/B and look check (for the desktop session's playtest)
 
 ## 4. Next kinds (design 4)
