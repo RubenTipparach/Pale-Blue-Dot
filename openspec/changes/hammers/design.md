@@ -105,8 +105,16 @@ These overrule the decisions below where they disagree.
   piece, its pixels shown where the noise is under the piece's progress
   (strokes landed over strokes needed), eased up over 0.15 s on each impact,
   so it fills in stroke by stroke and is solid on the last. The ghost shows
-  until the first stroke. The progress is drawn only, from the site record's
-  stroke count, which is already saved; the bench's drawn peg (design 6) is
+  until the first stroke. The progress is drawn only, from the strike's
+  stroke count in memory, never saved.
+- **An unfinished piece costs nothing and reverts (owner, 2026-11-29).**
+  The owner: "Similar to mining, not finishing hammering a piece doesnt
+  consume hammer durability or resources. The shader animation just reverts
+  it back if the part wasn't completed". Goods leave the pack and a use of
+  wear is spent only on the stroke that places the piece. Letting go of F,
+  or the aim leaving the piece, before then sets its strokes back to 0, as
+  the game's strike does today, and the cutaway runs back to the ghost over
+  `revert_s` (0.3 s, drawn only); the bench's drawn peg (design 6) is
   dropped, and the stroke there lands on the plank.
 
 - **The face meets the work (owner, 2026-11-29, on the Hammer tab).** The owner: "the hammer is oriented wrong. The flat end of the hammer should
