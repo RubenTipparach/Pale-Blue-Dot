@@ -108,6 +108,11 @@ pub struct LightHold {
     pub flame_fps: f32,
     /// The held torch's flame, m tall.
     pub flame_m: f32,
+    /// The soft glow round the flame: its card across, times `flame_m`,
+    /// and its strength while the light is lit and while it is not.
+    pub glow_size: f32,
+    pub glow_lit: f32,
+    pub glow_dim: f32,
     pub torch: Hold,
     pub lantern: Hold,
     pub mushroom: Hold,
@@ -122,6 +127,11 @@ impl Default for LightHold {
             torch_flicker: 0.15,
             flame_fps: 11.0,
             flame_m: 0.19,
+            // Smaller and fainter than the mockup's 3.0 and 0.5 (owner,
+            // 2026-11-29: "light halos over water need fixing a bit").
+            glow_size: 2.0,
+            glow_lit: 0.25,
+            glow_dim: 0.08,
             torch: Hold {
                 grip: [0.24, -0.33, -0.52],
                 up: [-0.12, 1.0, -0.35],
@@ -157,6 +167,12 @@ impl LightHold {
         }
         if !ok(self.flame_fps, 4.0, 24.0) || !ok(self.flame_m, 0.02, 1.0) {
             return Err("held.light: flame_fps is 4..24 and flame_m 0.02..1".into());
+        }
+        if !ok(self.glow_size, 1.0, 4.0)
+            || !ok(self.glow_lit, 0.0, 1.0)
+            || !ok(self.glow_dim, 0.0, 1.0)
+        {
+            return Err("held.light: glow_size is 1..4, glow_lit and glow_dim 0..1".into());
         }
         let s = &self.sway;
         if [
@@ -1154,7 +1170,7 @@ pub(super) fn hold_lights(
         {
             m.base_color = cap.into();
         }
-        let glow_k = (if lit { 0.5 } else { 0.08 }) * flick;
+        let glow_k = (if lit { s.glow_lit } else { s.glow_dim }) * flick;
         if let Some(m) = materials.get_mut(&looks.glow) {
             m.base_color = Color::linear_rgba(glow_k, glow_k, glow_k, 1.0);
         }
@@ -1245,7 +1261,7 @@ pub(super) fn hold_lights(
             }
             Fx::Glow => {
                 if let Some(base) = flame_base {
-                    let size = s.flame_m * 3.0;
+                    let size = s.flame_m * s.glow_size;
                     let centre = base + up_eye * (s.flame_m * 0.3);
                     let toward = -centre.normalize_or(Vec3::Z);
                     let right = up_eye.cross(toward).normalize_or(Vec3::X);
@@ -1457,5 +1473,31 @@ mod tests {
             ..LightHold::default()
         };
         assert!(bad.validate().is_err());
+    }
+
+    /// The torch's glow is smaller and fainter than the mockup's (owner,
+    /// 2026-11-29: "light halos over water need fixing a bit"), and the
+    /// shipped file says so.
+    #[test]
+    fn the_glow_is_smaller_and_fainter_and_checked() {
+        let d = LightHold::default();
+        assert!(d.glow_size < 3.0 && d.glow_lit < 0.5, "{d:?}");
+        let shipped: crate::held::HeldSettings =
+            ron::from_str(include_str!("../../../../assets/config/held.ron")).unwrap();
+        assert_eq!(shipped.light.glow_size, d.glow_size);
+        assert_eq!(shipped.light.glow_lit, d.glow_lit);
+        for bad in [
+            LightHold {
+                glow_size: 0.5,
+                ..d
+            },
+            LightHold { glow_lit: 1.5, ..d },
+            LightHold {
+                glow_dim: -0.1,
+                ..d
+            },
+        ] {
+            assert!(bad.validate().is_err());
+        }
     }
 }

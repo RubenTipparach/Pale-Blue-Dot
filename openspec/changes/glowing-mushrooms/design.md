@@ -644,3 +644,31 @@ torch and lantern too, which share the hold.
 - **G5: keep it faint**: a mushroom is a small light, held and planted read one value (level 3).
 - **A4: keep the warm light for now**; a colour per light is its own change later.
 - Under water a glowing mushroom keeps glowing (survey W21's note; `ocean-environments` task 21.1).
+
+## The torch's glow is smaller and fainter (owner, 2026-11-29)
+
+**The ask.** "light halos over water need fixing a bit", on a shot of a
+held torch at dusk over a swamp: a flat orange disc round the flame,
+filling half the screen over the dark water and trees.
+
+**What it is (read, 2026-11-29).** Not the water: the held light's own
+glow card (`held/light.rs`, `Fx::Glow`), an additive quad round the flame
+drawn in eye space in front of everything. It is `3 x flame_m` (0.57 m)
+across, half a metre from the eye, so about 60 degrees of the view, and
+at night it adds `0.5 x` its texture (orange, alpha 0.83 at the centre):
+about 0.4 of orange at the middle of the screen. Over a lit ground it
+reads as the torch's light; over dark water and sky nothing round it is
+lit to match, and it reads as a disc. The bloom adds a little more on top.
+
+**The fix, a look change on the owner's ask.**
+- `held.ron`'s `light` gains `glow_size` (times `flame_m`, was a fixed 3.0,
+  now 2.0) and `glow_lit` (the glow's strength while the light is lit, was
+  a fixed 0.5, now 0.25); `glow_dim` keeps the unlit 0.08. The card then
+  covers about 40 degrees and adds about 0.2 at its middle: the flame keeps
+  a warm haze, and the dark beyond it stays dark.
+- Nothing else changes: the flame, the embers, the carried light on the
+  ground and water, and the bloom.
+- Verify: the config parses and validates (ranges 1 to 4 and 0 to 1), a
+  test that the glow card's size follows `glow_size`; the look is for the
+  desktop session's playtest, and the numbers are the owner's to retune in
+  `held.ron`.
