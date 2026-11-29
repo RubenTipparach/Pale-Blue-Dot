@@ -1200,6 +1200,75 @@ impl Server {
         Ok(after)
     }
 
+    /// Decide a propagule planted by `player` from `slots`
+    /// (`regrow-everything` design 7): what slot `at.2` holds on layer
+    /// `at.1` of cell `at.0`, on its ground, in its climate, where no crop,
+    /// sapling or planted plant grows and `tree_stands` (the generated tree,
+    /// as the caller sees it) is false. The `plant` record is written with
+    /// the slots and sent to all.
+    #[allow(clippy::too_many_arguments)]
+    pub fn plant_propagule(
+        &mut self,
+        store: &mut impl Store,
+        player: u32,
+        id: u32,
+        at: (u32, u16, usize),
+        tree_stands: bool,
+        axe_logs: u16,
+        now_s: f64,
+        slots: Slots,
+    ) -> Result<Slots, Refusal> {
+        use pbd_core::regrow::{PLANT_KIND, PLANT_SCHEMA, Planted};
+        let (cell, layer, slot) = at;
+        if !self.players.contains_key(&player) {
+            return Err(Refusal::Cheat);
+        }
+        let Some(column) = self.column(store.edits(), cell) else {
+            return Err(self.refuse_hands(player, id, Refusal::OutOfWorld));
+        };
+        let l = usize::from(layer);
+        let (ground, over) = (column.material(l), column.material(l + 1));
+        let climate = pbd_core::cell_key::key_direction(cell).and_then(|d| {
+            let height = column::layer_altitude(l) + 1.0;
+            pbd_core::farming::Climate::of(pbd_core::planet_gen::biome_at(
+                &self.world.terrain,
+                d,
+                height,
+            ))
+        });
+        let crop = plot_of(store, cell).is_some_and(|p| p.crop().is_some());
+        let sapling = store
+            .record(pbd_core::saplings::SAPLING_KIND, u64::from(cell))
+            .and_then(|r| r.read::<pbd_core::saplings::Sapling>())
+            .is_some_and(|s| s.growing());
+        let planted = store
+            .record(PLANT_KIND, u64::from(cell))
+            .and_then(|r| r.read::<Planted>())
+            .is_some_and(|p| p.stands(axe_logs));
+        let occupied = tree_stands || crop || sapling || planted;
+        let (plant, after) = match pbd_core::regrow::accept::plant(
+            ground, over, climate, occupied, &slots, slot, layer, now_s,
+        ) {
+            Ok(done) => done,
+            Err(refused) => return Err(self.refuse_hands(player, id, refused.into())),
+        };
+        let record = Record::of(PLANT_KIND, u64::from(cell), PLANT_SCHEMA, &plant);
+        if !store.commit_record_with_hands(&Author::Player(player), record.clone(), &after) {
+            return Err(self.refuse_hands(player, id, Refusal::NotSaved));
+        }
+        self.players.get_mut(&player).expect("checked").slots = after.clone();
+        self.send(
+            To::Player(player),
+            ToClient::Accepted {
+                id,
+                region: 0,
+                seq: 0,
+            },
+        );
+        self.broadcast(ToClient::Record { record });
+        Ok(after)
+    }
+
     /// Write a plot with the slots after, answer, and send the record to all.
     fn commit_plot(
         &mut self,

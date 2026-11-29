@@ -678,6 +678,63 @@ pub fn vine_mask(uv: [f32; 2]) -> bool {
     })
 }
 
+/// The shader's `leaf_mask` (`planet_surface.wgsl`): a card's shape cut
+/// from its tile by a pixel mask (1 leaves up a twig, 2 a needle spray, 3 a
+/// vine, 4 a frond). v = 0 is the root edge. The planted trees' draw cuts
+/// its leaf tile with it (`regrow-everything` design 4).
+pub fn leaf_mask(uv: [f32; 2], m: u32) -> bool {
+    if m == VINE_MASK {
+        return vine_mask(uv);
+    }
+    let q = uv.map(|c| ((c.clamp(0.0, 0.999) * 32.0).floor() + 0.5) / 32.0);
+    let (x, y) = (q[0] - 0.5, q[1]);
+    let ax = x.abs();
+    match m {
+        1 => {
+            if ax < 0.04 && y < 0.8 {
+                return true;
+            }
+            (0..5u32).any(|k| {
+                let fk = k as f32;
+                let s = (k % 2) as f32 * 2.0 - 1.0;
+                let (c, a2) = if k == 4 {
+                    ([0.0, 0.8], [0.0, 1.0])
+                } else {
+                    let n = (s * s * 0.64 + 1.0f32).sqrt();
+                    (
+                        [s * 0.2 * (1.0 - fk * 0.1), 0.2 + fk * 0.14],
+                        [s * 0.8 / n, 1.0 / n],
+                    )
+                };
+                let d = [x - c[0], y - c[1]];
+                let a = d[0] * a2[0] + d[1] * a2[1];
+                let b = -d[0] * a2[1] + d[1] * a2[0];
+                let wd = 0.11 * (1.0 - a.abs() / 0.17 * 0.7);
+                a.abs() < 0.17 && b.abs() < wd
+            })
+        }
+        2 => {
+            if ax < 0.035 && y < 0.95 {
+                return true;
+            }
+            if ax > 0.46 * (1.0 - y * 0.8) || y > 0.95 {
+                return false;
+            }
+            (y * 10.0 - ax * 1.8).rem_euclid(1.0) >= 0.45
+        }
+        _ => {
+            let env = 0.46 * (std::f32::consts::PI * y.clamp(0.0, 1.0)).sin().powf(0.7);
+            if ax < 0.035 && y < 0.97 {
+                return true;
+            }
+            if ax > env {
+                return false;
+            }
+            (y * 12.0 - ax * 2.5).rem_euclid(1.0) >= 0.35
+        }
+    }
+}
+
 /// How far above the horizontal the bake looks down (`BAKE_TILT`).
 pub const BAKE_TILT: f64 = 0.55;
 

@@ -197,6 +197,17 @@ pub const GOODS: &[GoodRow] = &[
     // tree-saplings design 2: what a felled tree may drop, planted where a
     // tree was cut to grow it back.
     row("sapling", 16, "items/goods/sapling.png"),
+    // regrow-everything design 1: each wild plant's own propagule.
+    row("oak-sapling", 32, "items/goods/oak-sapling.png"),
+    row("birch-sapling", 32, "items/goods/birch-sapling.png"),
+    row("kapok-sapling", 32, "items/goods/kapok-sapling.png"),
+    row("palm-sapling", 32, "items/goods/palm-sapling.png"),
+    row("acacia-sapling", 32, "items/goods/acacia-sapling.png"),
+    row("pine-sapling", 32, "items/goods/pine-sapling.png"),
+    row("willow-sapling", 32, "items/goods/willow-sapling.png"),
+    row("cactus-cutting", 32, "items/goods/cactus-cutting.png"),
+    row("fern-frond", 32, "items/goods/fern-frond.png"),
+    row("grass-seed", 32, "items/goods/grass-seed.png"),
 ];
 
 /// The row a code names, at compile time: a constant that cannot point at the
@@ -298,6 +309,16 @@ impl Good {
     pub const MEAT_STEW: Good = by_code_const("meat-stew");
     pub const SEA_BUCKET: Good = by_code_const("sea-bucket");
     pub const SAPLING: Good = by_code_const("sapling");
+    pub const OAK_SAPLING: Good = by_code_const("oak-sapling");
+    pub const BIRCH_SAPLING: Good = by_code_const("birch-sapling");
+    pub const KAPOK_SAPLING: Good = by_code_const("kapok-sapling");
+    pub const PALM_SAPLING: Good = by_code_const("palm-sapling");
+    pub const ACACIA_SAPLING: Good = by_code_const("acacia-sapling");
+    pub const PINE_SAPLING: Good = by_code_const("pine-sapling");
+    pub const WILLOW_SAPLING: Good = by_code_const("willow-sapling");
+    pub const CACTUS_CUTTING: Good = by_code_const("cactus-cutting");
+    pub const FERN_FROND: Good = by_code_const("fern-frond");
+    pub const GRASS_SEED: Good = by_code_const("grass-seed");
 
     /// Every good, in table order.
     pub fn all() -> impl Iterator<Item = Good> {

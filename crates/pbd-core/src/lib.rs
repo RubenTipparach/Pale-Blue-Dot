@@ -52,6 +52,7 @@ pub mod ore;
 pub mod overlay;
 pub mod planet_gen;
 pub mod records;
+pub mod regrow;
 pub mod river_cache;
 pub mod rivers;
 pub mod roads;

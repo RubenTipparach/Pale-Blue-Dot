@@ -1515,8 +1515,10 @@ pub fn paint_legend(
                 }),
             MapOverlay::Plant(crop) => pbd_core::farming::CROPS
                 .get(crop as usize)
-                .map_or(String::new(), |row| {
-                    tr_with("map.plant_note", &[("crop", &row.name())]).into()
+                .map(|row| row.name())
+                .or_else(|| super::guide::wild_of(crop).map(|p| p.row().name()))
+                .map_or(String::new(), |name| {
+                    tr_with("map.plant_note", &[("crop", &name)]).into()
                 }),
             MapOverlay::Weather(overlay) => {
                 let (low, high) = overlay.range();

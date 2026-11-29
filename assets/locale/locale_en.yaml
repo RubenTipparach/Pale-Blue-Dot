@@ -567,6 +567,15 @@ farm:
   ripe_in: "{crop}: ripe in {hours} game hours"
   sapling_needs_stump: Plant it where a tree was cut down
   sapling_planted: Sapling planted
+  plant_planted: "Planted {plant}"
+  needs_sand: Needs sand
+  needs_earth: Needs grass or dirt
+  needs_earth_or_sand: Needs earth or sand
+  needs_earth_or_snow: Needs earth or snow
+  needs_bare: Sow it on bare dirt
+  too_cold: Too cold here
+  too_hot: Too hot here
+  nothing_grows: Nothing grows here
   seeds_need_tilled: Till the ground first
   till_under_block: "Can't till under a block"
   tilled: Tilled
@@ -659,6 +668,17 @@ guide:
       one: "{count} day"
       other: "{count} days"
     from_grass: Till grass where it grows, or pick a wild one
+    from_felling: Fell a grown one
+    from_digging_grass: Dig grass
+    from_digging_ferns: Dig grass where ferns grow
+    planted_on: Planted on
+    grown_in: Grown in
+    ground:
+      earth: grass or dirt
+      sand: sand
+      earth_or_sand: earth or sand
+      earth_or_snow: earth or snow
+      bare: bare dirt
     from_grass_or_sand: Till grass or desert sand where it grows, or pick a wild one
     gives: Gives
     grows_in: Grows in
@@ -862,6 +882,26 @@ item:
     name: charcoal
   sapling:
     name: sapling
+  oak-sapling:
+    name: oak sapling
+  birch-sapling:
+    name: birch sapling
+  kapok-sapling:
+    name: kapok sapling
+  palm-sapling:
+    name: palm sapling
+  acacia-sapling:
+    name: acacia sapling
+  pine-sapling:
+    name: pine sapling
+  willow-sapling:
+    name: willow sapling
+  cactus-cutting:
+    name: cactus cutting
+  fern-frond:
+    name: fern frond
+  grass-seed:
+    name: grass seed
   straw:
     name: straw
   stone-spear:
@@ -1771,6 +1811,47 @@ pack:
   hotbar: HOTBAR
   pack: PACK
   stats: STATS
+plant:
+  oak:
+    caps: OAK
+    entry: A broad leafy tree of the mild fields.
+    name: oak
+  birch:
+    caps: BIRCH
+    entry: A pale tree of mild fields and the cold.
+    name: birch
+  kapok:
+    caps: KAPOK
+    entry: A tall jungle tree. It needs the heat.
+    name: kapok
+  palm:
+    caps: PALM
+    entry: A warm tree of beaches and the jungle. It takes sand.
+    name: palm
+  acacia:
+    caps: ACACIA
+    entry: A flat-topped tree of dry, warm grass.
+    name: acacia
+  pine:
+    caps: PINE
+    entry: A conifer of the cold and the mountains.
+    name: pine
+  willow:
+    caps: WILLOW
+    entry: A drooping tree of mild, wet ground.
+    name: willow
+  cactus:
+    caps: CACTUS
+    entry: Grows from a cutting, only on sand in the heat.
+    name: cactus
+  fern:
+    caps: FERN
+    entry: A leafy clump of forest and jungle floors.
+    name: fern
+  grass:
+    caps: GRASS
+    entry: Sown on bare dirt, it covers the ground again.
+    name: grass
 planner:
   adopted: Your house
   bill: Materials

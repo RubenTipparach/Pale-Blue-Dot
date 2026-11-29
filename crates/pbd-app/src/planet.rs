@@ -39,6 +39,8 @@ pub(crate) mod tier_gpu;
 pub(crate) mod topology;
 #[path = "planet_trees.rs"]
 pub(crate) mod trees;
+/// The tree kit's tiles, for the planted trees' draw (`regrow-everything` 4).
+pub use trees::read_textures as tree_textures;
 #[cfg(test)]
 #[path = "planet_visibility_tests.rs"]
 mod visibility_tests;

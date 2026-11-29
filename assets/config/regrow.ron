@@ -1,0 +1,18 @@
+// Regrowing every wild plant (`pbd_core::regrow`, openspec/changes/
+// regrow-everything): how long each kind takes to grow from its propagule,
+// and how often dug grass turns up grass seed or a fern frond.
+//
+// The code defaults written out; a test holds the two together.
+(
+    // Game days from planting to grown (a game day is 2880 s of world time).
+    tree_days: 3.0,
+    cactus_days: 2.0,
+    fern_days: 1.0,
+    grass_days: 0.5,
+    // How many young stages a plant shows before it is grown.
+    stages: 3,
+    // Digging a grassy cell turns up grass seed in one cell in this many,
+    // and otherwise a fern frond, where ferns grow, in one in this many.
+    grass_seed_one_in: 3,
+    frond_one_in: 5,
+)

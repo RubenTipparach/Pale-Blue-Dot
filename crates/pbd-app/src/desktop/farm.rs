@@ -172,12 +172,61 @@ pub fn plant(
 /// The climates a crop grows in, as the refusal names them: "hot",
 /// "cold or temperate".
 pub fn climates_of(crop: Crop) -> String {
-    crop.row()
-        .climates
+    climates_list(crop.row().climates)
+}
+
+/// Climates as a note says them: "hot", "cold or temperate".
+pub fn climates_list(climates: &[Climate]) -> String {
+    climates
         .iter()
         .map(|c| c.name().to_string())
         .reduce(|a, b| tr_with("farm.climate_or", &[("a", &a), ("b", &b)]).to_string())
         .unwrap_or_default()
+}
+
+/// The biome of a cell whose ground is at `layer`.
+pub fn biome_at_cell(
+    fine: &PlanetFine,
+    cell: u32,
+    layer: usize,
+) -> Option<pbd_core::planet_gen::Biome> {
+    let record = digging::record_of(fine, cell)?;
+    let direction = direction_of(fine, record)?;
+    let height = column::layer_altitude(layer) + 1.0;
+    Some(pbd_core::planet_gen::biome_at(
+        pbd_app::planet::terrain_config(),
+        direction,
+        height,
+    ))
+}
+
+/// Whether `plant` would take on `block` by the server's own rule
+/// (`regrow::accept::takes`), asked without planting: nothing growing or
+/// standing there (`tree` the generated tree), its ground, its climate.
+pub fn propagule_takes(
+    fine: &PlanetFine,
+    save: &WorldSave,
+    plant: pbd_core::regrow::Plant,
+    (cell, layer): (u32, usize),
+    tree: bool,
+    axe_logs: u16,
+) -> Result<(), pbd_core::regrow::accept::Refused> {
+    use pbd_core::regrow::accept::Refused;
+    let (Some(ground), Some(over)) = (
+        digging::material_of(fine, save, (cell, layer)),
+        digging::material_of(fine, save, (cell, layer + 1)),
+    ) else {
+        return Err(Refused::Ground(plant.row().ground));
+    };
+    let occupied = tree
+        || plot_at(save, cell).is_some_and(|p| p.crop().is_some())
+        || save
+            .records
+            .get(pbd_core::saplings::SAPLING_KIND, u64::from(cell))
+            .and_then(|r| r.read::<pbd_core::saplings::Sapling>())
+            .is_some_and(|s| s.growing())
+        || save.planted(cell).is_some_and(|p| p.stands(axe_logs));
+    pbd_core::regrow::accept::takes(plant, ground, over, climate_at(fine, cell, layer), occupied)
 }
 
 /// The tilled soil the eye is on where a seed would be sown: tilled, air
@@ -827,7 +876,7 @@ pub fn offer(
             )
         });
     }
-    let shovel = tools.0.held() == Some(Tool::Shovel);
+    let shovel = tools.hands(slots.as_deref()).holds(Tool::Shovel);
     if let Some(act) = farm_act(
         &fine,
         &save,
@@ -870,6 +919,24 @@ pub fn offer(
         )
     {
         interact.offer(Offer::new(Act::Plant, Good::SAPLING.name()));
+    } else if let Some((good, plant)) = held_propagule(slots.as_deref())
+        && let Some(t) = aim.target.as_ref()
+    {
+        let logs = axe_logs(gathering.as_deref());
+        let block = (t.dig.cell, t.dig.layer);
+        let tree = digging::generated_tree_stands(&fine, &save, logs, block.0);
+        if propagule_takes(&fine, &save, plant, block, tree, logs).is_ok() {
+            interact.offer(Offer::new(Act::Plant, good.name()));
+        }
+    }
+}
+
+/// The propagule in the selected slot and the plant it grows, if it is one
+/// (`regrow-everything` design 1).
+fn held_propagule(slots: Option<&super::slots::Hotbar>) -> Option<(Good, pbd_core::regrow::Plant)> {
+    match slots?.0.held().map(|s| s.item) {
+        Some(Item::Good(good)) => pbd_core::regrow::Plant::of_good(good).map(|p| (good, p)),
+        _ => None,
     }
 }
 
@@ -1028,7 +1095,7 @@ pub fn use_key(
                 look,
             )
         });
-    let shovel = tools.0.held() == Some(Tool::Shovel);
+    let shovel = tools.hands(Some(&*slots)).holds(Tool::Shovel);
     let act = farm_act(
         &fine,
         &save,
@@ -1060,6 +1127,23 @@ pub fn use_key(
                 &mut note,
                 wall_s,
                 &mut planted,
+            );
+            return;
+        }
+        // A propagule in hand: F plants it, or says why not
+        // (`regrow-everything` design 7).
+        if held_propagule(Some(&slots)).is_some()
+            && let Some(target) = aim.target
+        {
+            digging::plant_propagule(
+                &fine,
+                &mut save,
+                &mut slots,
+                (target.dig.cell, target.dig.layer),
+                axe_logs(gathering.as_deref()),
+                now_s,
+                &mut note,
+                wall_s,
             );
             return;
         }
@@ -1354,9 +1438,9 @@ pub fn show_note(
 // ---------------------------------------------------------------- drawing
 
 /// How far from the eye crops and forges are drawn, m.
-const SHOWN_M: f32 = 64.0;
+pub(super) const SHOWN_M: f32 = 64.0;
 /// How long a crop takes to fade in or out, s.
-const FADE_S: f32 = 0.6;
+pub(super) const FADE_S: f32 = 0.6;
 
 /// The crops' and forges' meshes and materials, made once.
 #[derive(Resource)]
@@ -1470,7 +1554,7 @@ pub fn stage_sprite(crop: Crop, stage: Stage) -> String {
 /// Three clumps, each a pair of crossed quads `size` metres square, on a
 /// ring of `ring` metres. Normals point up, as the ground clutter's do, so a
 /// clump is lit like the ground under it rather than like a wall.
-fn clumps_mesh(size: f32, ring: f32) -> Mesh {
+pub(super) fn clumps_mesh(size: f32, ring: f32) -> Mesh {
     let (mut positions, mut normals, mut uvs, mut indices) = (
         Vec::<[f32; 3]>::new(),
         Vec::new(),
@@ -1511,7 +1595,7 @@ fn clumps_mesh(size: f32, ring: f32) -> Mesh {
 /// Not `double_sided`: that flips the back face's normal down and draws one
 /// side dark. Both sides keep the card's up normal, one shade lit as the
 /// ground is (owner, 2026-11-28: "stick to one shade of color").
-fn cutout(texture: Handle<Image>) -> StandardMaterial {
+pub(super) fn cutout(texture: Handle<Image>) -> StandardMaterial {
     StandardMaterial {
         base_color_texture: Some(texture),
         alpha_mode: AlphaMode::Mask(0.5),
@@ -1675,7 +1759,12 @@ impl ForgeView {
 pub struct Flame;
 
 /// Where a cell's top is, and the turn that stands a thing up on it.
-fn standing(fine: &PlanetFine, record: usize, layer: usize, turn: f32) -> Option<Transform> {
+pub(super) fn standing(
+    fine: &PlanetFine,
+    record: usize,
+    layer: usize,
+    turn: f32,
+) -> Option<Transform> {
     let up = direction_of(fine, record)?;
     let at = up * (PLANET_RADIUS + column::layer_altitude(layer) + 1.0);
     let rotation = Quat::from_rotation_arc(Vec3::Y, up) * Quat::from_rotation_y(turn);
