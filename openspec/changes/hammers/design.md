@@ -64,9 +64,54 @@ other tool has.
 
 ## Decisions
 
+### 0. Owner answers (survey, 2026-11-29)
+
+These overrule the decisions below where they disagree.
+
+- **G27, two tools by material.** The owner: "Mallet would make more sense
+  for stone masonry. Hammer for wood stuff" (picked option 0, one hammer,
+  and the note overrules it). So:
+  - the **mallet** strikes stone pieces: the stone wall's footing, courses,
+    walk and parapet, a stone tower, a well's lining and parapet, the stone
+    aqueduct's runs, piers and arches;
+  - the **hammer** strikes wood pieces: a house's floors, walls, stairs,
+    posts, lanterns and roof cells, the palisade's bank, logs and rails, the
+    wood aqueduct, and the carpenter's bench;
+  - a piece's tool comes from its material in the piece table
+    (`building_costs.ron`, a `tool: Mallet | Hammer` per row; a piece of both,
+    a timber well house on a stone lining, is split into its stone and wood
+    pieces already);
+  - F on a ghost whose tool is not in the pack says **"Needs a mallet"** or
+    **"Needs a hammer"**, and nothing is struck.
+- **G25, the line.** There is no choice, only a note: "These tools should look more like existing
+  tools made out of hexagons". The mallet keeps its id, recipe and icon, and is
+  now the masonry tool, one tier, `mallet: 1.0`. The hammer line is three
+  tiers, `stone-hammer`, `bronze-hammer` and `iron-hammer` (design 2's
+  recipes), with `hammer_strokes = (stone: 1.0, bronze: 0.6, iron: 0.4)`, so
+  the first wood hammer takes today's counts. The mallet leaves the wood
+  line: a world built with the mallet today has its standing pieces kept,
+  and a wood piece still to strike needs a stone hammer, made at the
+  workbench from 2 stone, 1 planks and 1 rope, open from the start.
+- **The look (G25's note).** The mallet and the three hammers are hexel tools,
+  as the pickaxe, shovel and axe are: hexes in `assets/models/held_tools.ron`,
+  written by `tools/gen_held_tools.py` and meshed by `hexel::mesh` with its
+  face shades, in the held material. They replace design 11's lofted
+  `bake_hammers.py` forms. The hexes are each tool's data; no mesh is built for
+  one tool alone.
+- **G26, no nails ever, and no pegs drawn.** The owner: "No nails ever
+  please. Simplify this to show some kind of shader noise alpha cuttaway
+  fade in pattenr". No nail good, no peg drawn or modelled. A piece being
+  struck is drawn as itself through a noise alpha cutaway: a fixed noise per
+  piece, its pixels shown where the noise is under the piece's progress
+  (strokes landed over strokes needed), eased up over 0.15 s on each impact,
+  so it fills in stroke by stroke and is solid on the last. The ghost shows
+  until the first stroke. The progress is drawn only, from the site record's
+  stroke count, which is already saved; the bench's drawn peg (design 6) is
+  dropped, and the stroke there lands on the plank.
+
 Every decision below is a recommendation taken (ask only with screenshots)
 unless it says it is asked. The three asked in the survey are marked with
-their ids; until the owner answers, the recommendation is the plan.
+their ids; their answers are in decision 0.
 
 ### 1. What the hammer does: it assembles everything on a site
 
@@ -459,11 +504,5 @@ owner's approval of the Hammer tab.
 
 ## Open Questions
 
-Asked in the survey with screenshots (`docs/design/survey.html`, phase 4):
-
-- **G25**: the mallet stays as the wooden first tier (recommended), or the
-  hammer replaces it.
-- **G26**: no nails, the planks pay for pegs (recommended), or iron nails
-  from the forge.
-- **G27**: one hammer for all site work, stone included (recommended), or a
-  mason's tool for stone pieces.
+None. G25, G26 and G27 were answered on 2026-11-29 (decision 0). The Hammer
+tab of M36 shows the answers and waits for the owner's approval for build.

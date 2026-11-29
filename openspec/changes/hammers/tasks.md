@@ -15,8 +15,11 @@
       tracker's M36 card.
 - [x] 1.5 Survey G25, G26, G27 with their screenshots.
 - [ ] 1.6 Published to M36's link and the survey's (the parent session).
-- [ ] 1.7 The owner's review of the Hammer tab and the survey answers,
-      folded in here.
+- [x] 1.7 The survey answers folded in (design 0): mallet for stone,
+      hammer for wood, hexel tools, a noise fade-in and no nails or pegs.
+- [x] 1.8 M36's Hammer tab redone to the answers: the hexel mallet and
+      hammers, a stone work site for the mallet, the noise fade-in.
+- [ ] 1.9 The owner's approval of the redone Hammer tab for build.
 
 ## 2. The rule (pbd-core)
 
@@ -49,13 +52,18 @@
       four-stage stroke on the site's schedule, the hammer drawn while F
       strikes a site; tests pinning the impacts on the stroke events and no
       pop on letting go.
-- [ ] 3.6 Drawn nailing at a running bench with F held (design 6).
+- [ ] 3.6 Drawn striking at a running bench with F held (design 6), on the
+      plank, no peg.
+- [ ] 3.7 The site piece's noise cutaway fade-in from its stroke count
+      (design 0), on the site material, lit as the terrain.
+- [ ] 3.8 Each piece row's `tool` (Mallet or Hammer) in
+      `building_costs.ron` and "Needs a mallet" or "Needs a hammer" by it.
 
 ## 4. Art
 
-- [ ] 4.1 `tools/art/bake_hammers.py`: four glb files in
-      `assets/models/tools/`, their painted head textures with manifest
-      rows, their `held_tools.ron` rows; looked at close up before use.
+- [ ] 4.1 The mallet and three hammers as hexel tools (design 0): their
+      hexes in `assets/models/held_tools.ron` from `tools/gen_held_tools.py`;
+      looked at close up before use.
 - [ ] 4.2 `tools/art/hammer_icons.py`: three icons and the broken look,
       `goods.rs` rows, `PROVENANCE.md`.
 

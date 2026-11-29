@@ -18,6 +18,15 @@ tool that builds every house, wall, well and aqueduct has none of that.
 
 ## What Changes
 
+- **Owner answers (survey, 2026-11-29; design 0)**: the mallet strikes
+  stone pieces and the hammer wood pieces ("Mallet would make more sense
+  for stone masonry. Hammer for wood stuff"); both are hexel tools like the
+  pickaxe and axe ("These tools should look more like existing tools made
+  out of hexagons"); no nails ever, and a struck piece fades in through a
+  noise alpha cutaway instead ("No nails ever please. Simplify this to show
+  some kind of shader noise alpha cuttaway fade in pattenr"). The bullets
+  below are the first plan; where they disagree with design 0, design 0
+  holds.
 - **The hammer is the building tool.** It assembles a construction site
   piece by piece: a house's floors, walls, doors, stairs, posts, lanterns
   and roof, and every other structure on the site path, the palisade and
