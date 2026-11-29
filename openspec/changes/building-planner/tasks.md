@@ -117,14 +117,85 @@ code is 5.4 and 5.5.
       (recommendations accepted) and the walls and wells approved for build
       (owner, 2026-11-29: "Approved everything for build. Only thing that I
       wanted extra was aquaducts (made of stone or wood)").
-- [ ] 5.4 Core: `building::wall` (tracing by `hex_line`, the checks, a run's
+- [x] 5.4 Core: `building::wall` (tracing by `hex_line`, the checks, a run's
       pieces through `cut_masonry`, towers, the gate, the diff), the wall
       plan on the site record, the wall and well presets and costs; tests,
       including an old save's site reading unchanged and a player's run
-      matching a world wall cell's solids.
+      matching a world wall cell's solids. Built 2026-11-29 (design, "As
+      built: town walls and wells"):
+      - [x] 5.4a `Shape::Rampart` and `Shape::Tower` (and `Shape::Well`),
+            their slots, classes, rules (a course on the ground, the course
+            under it or a gate's neighbours; a well dug from the top down)
+            and costs (`building_costs.ron`'s `walls`);
+            `wall::tests::a_wall_is_built_course_by_course_by_the_building_rules`,
+            `every_wall_and_well_piece_has_a_cost`.
+      - [x] 5.4b Tracing with stakes, closed or open, by `hex_line`;
+            "Too steep for a wall", "No way in", too long, crossing;
+            `a_ring_of_six_stakes_is_six_hex_lines_closed`,
+            `a_closed_wall_without_a_gate_has_no_way_in`,
+            `a_stake_on_the_first_closes_the_ring`,
+            `a_step_of_more_than_max_footing_is_too_steep_for_a_wall`,
+            `a_wall_is_never_too_long_and_never_crosses_itself`.
+      - [x] 5.4c Towers at every turn and every `tower_every` (8) cells,
+            added or taken away, never on the gate;
+            `towers_stand_at_every_turn_and_every_eight_cells`.
+      - [x] 5.4d The three wall presets and the two wells in
+            `blueprints.ron`; `the_three_wall_presets_are_cut_as_drawn`.
+      - [x] 5.4e The cut: a stone run's courses merged and cut by the
+            world's own `masonry_column` (`cut_masonry` split round it),
+            the bank, the logs placed as baked props, the tower of the
+            `tower` kit with a doorway and floor at each walk, the well's
+            lining, parapet, windlass and roof;
+            `a_players_run_is_cut_as_the_worlds_masonry`,
+            `towers_logs_and_windlass_are_cut_and_placed`.
+      - [x] 5.4f Changing a wall mid-build (`wall::change`): pieces still on
+            the line kept, new cells ghosts, built runs off it marked with
+            their goods back; `a_stake_moved_half_built_marks_the_runs_left_off_the_line`.
+      - [x] 5.4g The site record's optional `wall` and `well` (serde
+            default, never written when absent); an old site reads and
+            writes back byte for byte;
+            `an_old_site_reads_with_no_wall_plan_and_unchanged`.
+      - [x] 5.4h Wells (`building::well`): the shaft `well_depth` (4) layers
+            down a piece a layer, "No water here" in a desert, on bare rock
+            and on a dry body, a bucket filled and the well not used up,
+            `well_serves` (16) for `town-growth` (`well::served`);
+            `well::tests::*` (4).
+      - [x] 5.4i One rule for single player and the server:
+            `Request::DrawWater` (protocol 4, minimum 4, as `crop-water`
+            bumped it), `Refusal::NoWell` and `NoBucket`;
+            `pbd-server` `a_guest_draws_water_at_a_finished_well_again_and_again`.
 - [ ] 5.5 Game: stakes for a wall, the ghost and lime along the line, the
       gate doors, the palisade's baked logs, the well's bucket; captures for
       the desktop session's playtest.
+      - [x] 5.5a Build mode's Blueprint slot steps through the wall and well
+            presets; a click drives a stake (on the first, the ring
+            closes), a click on a closed ring's line sets its gate and sets
+            the wall out, Enter sets an open wall out, Backspace pulls the
+            last stake, a right click pulls them all; a click on a set-out
+            wall's stake picks it up and the next sets it down, the wall
+            changed by `wall::change`; the reason line names the core's
+            refusal (`desktop::construction::traced_here`).
+      - [x] 5.5b A wall's or well's site charted from its record
+            (`construction::chart_site`), its lime along the line and its
+            stakes at its turns (`site_marks`), struck with the mallet as
+            any site; a struck shaft layer dug through the dig's own edit
+            path (`digging::dig_shafts`).
+      - [x] 5.5c The palisade's logs and the windlass baked by
+            `tools/art/wall_props.py` (`assets/models/props/wall_props.glb`,
+            bark and timber), placed by the plot under its field-lit root;
+            `builds::tests::the_wall_props_are_baked_textured_and_smooth`.
+      - [x] 5.5d F with an empty bucket at a finished well fills it
+            (`draw_well_water`, `interact` `DrawWater`); a joined game sends
+            `Request::DrawWater`.
+      - [ ] 5.5e The gate doors (two leaves on the outer face, opened with
+            F): not built; the gate is an open passage, as the world's
+            gates are. Braziers on the walk are not baked yet: the gate's
+            walk carries the `tower` kit's lanterns.
+      - [ ] 5.5f For the desktop session's playtest: staking a ring and an
+            open wall, the ghost and the lime along the line, building
+            course by course with the mallet, a stake moved half built, the
+            logs and windlass in the world at night, a well dug and drawn
+            from; captures in `docs/screenshots/town-walls/`.
 - [ ] 5.6 The wall's staking, ghost and site path shared with
       `early-automation`'s aqueducts (its design 16.5), so the two use one
       tracing rule (`hex_line`) and one site path.

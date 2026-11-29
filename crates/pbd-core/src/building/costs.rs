@@ -29,6 +29,24 @@ pub struct FamilyCosts {
     pub roof: Goods,
 }
 
+/// What a town wall's and a well's pieces cost (design 17, 18).
+#[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct WallCosts {
+    /// A stone run's course.
+    pub rampart: Goods,
+    /// A palisade's earth bank.
+    pub bank: Goods,
+    /// A palisade's course of logs.
+    pub palisade: Goods,
+    pub tower: Goods,
+    pub well_lining: Goods,
+    pub well_parapet: Goods,
+    /// The posts, windlass and bucket.
+    pub windlass: Goods,
+    pub well_roof: Goods,
+}
+
 /// `assets/config/building_costs.ron`.
 #[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -40,6 +58,8 @@ pub struct CostTable {
     pub locked: BTreeMap<String, String>,
     /// Each family's costs.
     pub costs: BTreeMap<String, FamilyCosts>,
+    /// Town walls and wells.
+    pub walls: WallCosts,
 }
 
 /// Why a kit cannot be built: the locale key of its reason.
@@ -62,6 +82,26 @@ impl CostTable {
             }
             if self.locked.contains_key(kit) {
                 return Err(format!("kit {kit} is both costed and locked"));
+            }
+        }
+        let w = &self.walls;
+        for list in [
+            &w.rampart,
+            &w.bank,
+            &w.palisade,
+            &w.tower,
+            &w.well_lining,
+            &w.well_parapet,
+            &w.windlass,
+            &w.well_roof,
+        ] {
+            for (item, n) in list {
+                if crate::station::item_named(item).is_none() {
+                    return Err(format!("walls: no such good {item}"));
+                }
+                if *n == 0 {
+                    return Err(format!("walls: {item} costs nothing"));
+                }
             }
         }
         for (family, row) in &self.costs {
@@ -102,6 +142,31 @@ impl CostTable {
     /// What `piece` costs at `scale`: each count times the cells it covers
     /// times the scale, rounded up, never below 1 where the table has one.
     pub fn cost_of(&self, piece: &Piece, scale: f32) -> Result<Goods, Locked> {
+        use super::well::Part;
+        let w = &self.walls;
+        let walls = match &piece.shape {
+            Shape::Rampart { .. } => Some(match piece.kit.as_str() {
+                super::wall::BANK_KIT => &w.bank,
+                super::wall::PALISADE_KIT => &w.palisade,
+                _ => &w.rampart,
+            }),
+            Shape::Tower { .. } => Some(&w.tower),
+            Shape::Well { part, .. } => match part {
+                // Dug, not paid for.
+                Part::Shaft => return Ok(Vec::new()),
+                Part::Lining => Some(&w.well_lining),
+                Part::Parapet => Some(&w.well_parapet),
+                Part::Windlass => Some(&w.windlass),
+                Part::Roof => Some(&w.well_roof),
+            },
+            _ => None,
+        };
+        if let Some(list) = walls {
+            return Ok(list
+                .iter()
+                .map(|(item, count)| (item.clone(), scaled(*count, scale)))
+                .collect());
+        }
         let row = self.kit(&piece.kit)?;
         let (list, n) = match &piece.shape {
             Shape::Wall { opening, .. } => (
@@ -120,6 +185,10 @@ impl CostTable {
             Shape::Roof { cells, .. } => (&row.roof, cells.len().max(1) as u32),
             // Paid with its wall's door row; furniture by placing the piece.
             Shape::Door { .. } | Shape::Furniture { .. } => return Ok(Vec::new()),
+            // Priced from the walls' row above.
+            Shape::Rampart { .. } | Shape::Tower { .. } | Shape::Well { .. } => {
+                return Ok(Vec::new());
+            }
         };
         Ok(list
             .iter()

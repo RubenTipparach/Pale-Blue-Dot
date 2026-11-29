@@ -1754,6 +1754,7 @@ pub fn press(
                         None => tr("planner.untitled").to_string(),
                     },
                     preset: planner.preset.clone(),
+                    traced: None,
                 });
                 *screen = Screen::Playing;
                 info!("PLANNER set out");

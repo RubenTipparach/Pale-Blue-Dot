@@ -155,6 +155,13 @@ pub enum PlanPiece {
         shape: RoofShape,
     },
     Slot(PlanSlot),
+    /// A piece of a traced plan (a town wall, `wall::chart`) or a well: its
+    /// line cell's index and its place in the building order. It has no
+    /// plan cells.
+    Line {
+        at: u16,
+        part: u16,
+    },
 }
 
 impl PlanPiece {
@@ -169,6 +176,7 @@ impl PlanPiece {
             PlanPiece::Post(p) => p.storey,
             PlanPiece::Lantern(l) => l.storey,
             PlanPiece::Slot(s) => s.storey,
+            PlanPiece::Line { .. } => 0,
         }
     }
 
@@ -185,6 +193,7 @@ impl PlanPiece {
             PlanPiece::Lantern(l) => vec![l.cell],
             PlanPiece::Roof { cells, .. } => cells.clone(),
             PlanPiece::Slot(s) => vec![s.cell],
+            PlanPiece::Line { .. } => Vec::new(),
         }
     }
 }
@@ -688,6 +697,7 @@ pub fn chart_plan(
                 },
                 kind: o.kind,
             },
+            PlanPiece::Line { .. } => continue,
         };
         out.push((p, Piece::new(k, shape)));
     }

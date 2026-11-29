@@ -294,6 +294,37 @@ fn rests_on(upper: &Shape, lower: &Shape) -> bool {
         (Shape::Beam { a, b, layer }, Shape::Post { cells, layer: l }) => {
             (a == cells || b == cells) && layer == l
         }
+        // A wall's course on the course under it, a lantern on its walk.
+        (Shape::Rampart { cell, base, .. }, Shape::Rampart { cell: c, top, .. }) => {
+            cell == c && base == top
+        }
+        (Shape::Lantern { cell, layer }, Shape::Rampart { cell: c, top, .. }) => {
+            cell == c && layer == top
+        }
+        // A well's parts on the ones they are built on.
+        (
+            Shape::Well {
+                cell,
+                layer,
+                part: up,
+            },
+            Shape::Well {
+                cell: c,
+                layer: l,
+                part: down,
+            },
+        ) => {
+            use super::well::Part;
+            cell == c
+                && match (up, down) {
+                    (Part::Shaft, Part::Shaft) => layer + 1 == *l,
+                    (Part::Lining, Part::Shaft) => layer == l,
+                    (Part::Parapet, Part::Lining)
+                    | (Part::Windlass, Part::Parapet)
+                    | (Part::Roof, Part::Windlass) => true,
+                    _ => false,
+                }
+        }
         // A door hangs in its wall (design B8).
         (
             Shape::Door { a, b, layer },
@@ -393,6 +424,18 @@ fn held_up<'a>(
     let stands = |cell: u32, layer: u16| {
         site.on_ground(cell, layer) || floor_at(others.clone(), cell, layer)
     };
+    // A course or a tower's top in the cell at `layer`: a wall's walk.
+    let walk_at = |cell: u32, layer: u16| {
+        others.clone().any(
+            |o| matches!(o.shape, Shape::Rampart { cell: c, top, .. } if c == cell && top == layer),
+        )
+    };
+    let well_part = |cell: u32, layer: u16, part: super::well::Part| {
+        others.clone().any(|o| {
+            matches!(o.shape, Shape::Well { cell: c, layer: l, part: p }
+                if c == cell && l == layer && p == part)
+        })
+    };
     match *shape {
         Shape::Floor { cell, layer } => {
             site.on_ground(cell, layer) || walled_below(cell, layer) || floor_beside(cell, layer)
@@ -411,11 +454,41 @@ fn held_up<'a>(
                     matches!(o.shape, Shape::Post { cells: c, layer: l } if c == cells && l + STOREY == layer)
                 })
         }
+        Shape::Lantern { cell, layer } => stands(cell, layer) || walk_at(cell, layer),
         Shape::Stair { foot, layer, .. }
-        | Shape::Lantern { cell: foot, layer }
         | Shape::Furniture {
             cell: foot, layer, ..
         } => stands(foot, layer),
+        // A wall's course stands on the ground or on the course under it.
+        // A gate's runs span the passage from the runs either side.
+        Shape::Rampart { cell, base, .. } => {
+            site.on_ground(cell, base)
+                || walk_at(cell, base)
+                || others.clone().any(|o| {
+                    matches!(o.shape, Shape::Rampart { cell: c, base: b, top, .. }
+                        if c != cell && b <= base && top >= base && site.cells.adjacent(c, cell))
+                })
+        }
+        Shape::Tower { cell, base, .. } => site.on_ground(cell, base),
+        // A well is dug from the top down: each layer of its shaft under the
+        // one over it, the lining at its foot, then the parapet, the
+        // windlass and a well house's roof, each on the last.
+        Shape::Well { cell, layer, part } => {
+            use super::well::Part;
+            match part {
+                Part::Shaft => {
+                    site.on_ground(cell, layer)
+                        && ((site.ground)(cell) == Some(layer + 1)
+                            || well_part(cell, layer + 1, Part::Shaft))
+                }
+                Part::Lining => well_part(cell, layer, Part::Shaft),
+                Part::Parapet => others.clone().any(|o| {
+                    matches!(o.shape, Shape::Well { cell: c, part: Part::Lining, .. } if c == cell)
+                }),
+                Part::Windlass => well_part(cell, layer, Part::Parapet),
+                Part::Roof => well_part(cell, layer, Part::Windlass),
+            }
+        }
         // A roof is held by its room's walls: the room rule; a door by its
         // wall: the doorway rule; a beam by its posts: the posts rule.
         Shape::Roof { .. } | Shape::Door { .. } | Shape::Beam { .. } => true,

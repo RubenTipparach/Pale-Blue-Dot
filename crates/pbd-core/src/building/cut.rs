@@ -39,6 +39,10 @@ pub const FOOTING: &str = "footing";
 /// shows where the two meet.
 pub const FOOTING_SINK_M: f32 = 0.1;
 
+#[path = "cut_walls.rs"]
+mod walls;
+pub use walls::{PALISADE_LOGS, Prop, WINDLASS};
+
 /// A plot cut: its meshes by texture, and its solids for the walker.
 #[derive(Clone, Debug)]
 pub struct Cut {
@@ -47,6 +51,9 @@ pub struct Cut {
     /// The door piece each of `solids.doors` is, by its id, in order
     /// (design B8): what its open-or-shut record is keyed by.
     pub door_ids: Vec<u64>,
+    /// The baked models its pieces place: a palisade's logs, a well's
+    /// windlass (`building-planner` design 17, 18).
+    pub props: Vec<Prop>,
 }
 
 /// The tangent frame at `anchor`, its origin at the altitude of `layer`.
@@ -84,6 +91,10 @@ struct Cutter<'a> {
     door_ids: Vec<u64>,
     top_m: f32,
     reach_m: f32,
+    props: Vec<Prop>,
+    /// Each town wall cell's courses, merged, by kit and cell: their foot,
+    /// top and the top course's merlons.
+    columns: walls::Columns,
 }
 
 /// Cut `pieces` in the frame at `anchor`. A piece whose cells are not all in
@@ -142,9 +153,20 @@ pub fn cut_on(
         door_ids: Vec::new(),
         top_m: 0.0,
         reach_m: 1.0,
+        props: Vec::new(),
+        columns: walls::columns(pieces),
     };
+    c.ramparts();
     for piece in pieces {
-        let Some(kit) = kits.get(&piece.kit).or_else(|| kits.kits.first()) else {
+        if matches!(piece.shape, Shape::Rampart { .. }) {
+            continue;
+        }
+        // A well's posts and roof are the timber kit's.
+        let name = match piece.shape {
+            Shape::Well { .. } => super::well::ROOF_KIT,
+            _ => piece.kit.as_str(),
+        };
+        let Some(kit) = kits.get(name).or_else(|| kits.kits.first()) else {
             continue;
         };
         c.piece(kit, &piece.shape);
@@ -165,6 +187,7 @@ pub fn cut_on(
             furniture: Vec::new(),
         },
         door_ids: c.door_ids,
+        props: c.props,
     })
 }
 
@@ -407,6 +430,10 @@ impl Cutter<'_> {
                 layer,
                 shape,
             } => self.roof(kit, cells, *layer, *shape),
+            // Cut a column at a time by `ramparts`.
+            Shape::Rampart { .. } => {}
+            Shape::Tower { cell, base, top } => self.tower(kit, *cell, *base, *top),
+            Shape::Well { cell, layer, part } => self.well(kit, *cell, *layer, *part),
         }
     }
 

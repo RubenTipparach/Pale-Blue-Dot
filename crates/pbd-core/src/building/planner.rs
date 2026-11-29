@@ -30,6 +30,28 @@ pub struct Strokes {
     pub lantern: u32,
     /// A doorway's door, hung with its wall.
     pub door: u32,
+    /// A course of a town wall's run (design 16).
+    pub rampart: u32,
+    /// A wall's tower.
+    pub tower: u32,
+    /// A part of a well: a layer of its shaft dug, its lining, parapet,
+    /// windlass or roof (design 18).
+    pub well: u32,
+}
+
+/// The town walls' and wells' tunables (design 21).
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct WallTunables {
+    /// Cells: the longest wall.
+    pub max_wall_cells: usize,
+    /// Cells: a tower on a straight run this often, for a preset with
+    /// towers.
+    pub tower_every: usize,
+    /// Layers: how deep a well's shaft goes.
+    pub well_depth: u16,
+    /// Residents: how many a well serves (`town-growth`).
+    pub well_serves: u32,
 }
 
 /// What scaffolding costs (design 6): planks a bay, and a rope for every so
@@ -79,6 +101,8 @@ pub struct Tunables {
     pub refund_share: f32,
     /// Every cost is scaled by this.
     pub cost_scale: f32,
+    /// Town walls and wells (design 21).
+    pub walls: WallTunables,
 }
 
 impl Tunables {
@@ -114,6 +138,15 @@ impl Tunables {
                 return Err(format!("{name} {v} must be above zero"));
             }
         }
+        if self.walls.max_wall_cells < 3 {
+            return Err("walls.max_wall_cells must be at least 3".into());
+        }
+        if self.walls.tower_every < 2 {
+            return Err("walls.tower_every must be at least 2".into());
+        }
+        if self.walls.well_depth == 0 || self.walls.well_serves == 0 {
+            return Err("walls.well_depth and walls.well_serves must be above zero".into());
+        }
         if self.scaffold_cost.bays_per_rope == 0 {
             return Err("scaffold_cost.bays_per_rope must be above zero".into());
         }
@@ -141,6 +174,9 @@ impl Tunables {
             Shape::Door { .. } => s.door,
             Shape::Roof { cells, .. } => s.roof_cell * cells.len().max(1) as u32,
             Shape::Furniture { .. } => 0,
+            Shape::Rampart { .. } => s.rampart,
+            Shape::Tower { .. } => s.tower,
+            Shape::Well { .. } => s.well,
         }
         .max(u32::from(!matches!(piece.shape, Shape::Furniture { .. })))
     }

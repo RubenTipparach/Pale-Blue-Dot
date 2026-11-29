@@ -91,11 +91,16 @@ blueprint:
     cottage: Cottage
     house: Two-storey house
     hut: Straw hut
+    palisade: Palisade
     shop: Shop
     stable: Stable
+    stone-wall: Stone wall
+    stone-wall-towers: Stone wall with towers
     tower: Tower
     townhouse: Townhouse
     warehouse: Warehouse
+    well: Well
+    well-house: Well house
     workshop: Workshop
   size:
     large: Large
@@ -203,9 +208,12 @@ build:
     furniture: furniture
     lantern: lantern
     post: post
+    rampart: town wall
     roof: roof
     stair: stair
+    tower: tower
     wall: wall
+    well: well
   refused:
     clear: "A stair is there"
     door_clear: In a doorway
@@ -893,6 +901,7 @@ interact:
     till: "Till {thing}"
     unhitch: "Unhitch {thing}"
     use_still: "Use {thing}"
+    draw_water: "Draw water from {thing}"
   key: F
 inventory:
   fish: fish
@@ -2879,6 +2888,13 @@ vehicles:
     step_off: step off
     tied_up: "{craft} - tied up"
     weigh_anchor: "weigh the anchor"
+wall:
+  refused:
+    crosses: The wall crosses itself
+    no_way_in: No way in
+    short: Needs another stake
+    steep: Too steep for a wall
+    too_long: Too long for a wall
 weather:
   line: "WEATHER  {forcing}  {percent}%"
   natural: NATURAL
@@ -2886,6 +2902,8 @@ weather:
   showers: SHOWERS
   storm: STORM
   title: WEATHER
+well:
+  no_water: No water here
 window:
   title: "Pale Blue Dot | Planet Explorer"
 world_map:

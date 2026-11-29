@@ -297,6 +297,41 @@ pub struct Edited<'a> {
     pub now_s: f64,
 }
 
+/// A well's shaft layer struck with the mallet (`building-planner` design
+/// 18): the block there dug out through the one edit path a dig takes, the
+/// soil to the pack as a dig's is.
+#[allow(clippy::too_many_arguments)]
+pub fn dig_shafts(
+    mut shafts: MessageReader<super::construction::DigShaft>,
+    mut fine: ResMut<PlanetFine>,
+    mut contact: ResMut<PlanetContact>,
+    mut save: ResMut<WorldSave>,
+    mut slots: ResMut<super::slots::Hotbar>,
+    mut drops: ResMut<Drops>,
+    sun: Res<pbd_app::sky::Sun>,
+) {
+    for shaft in shafts.read() {
+        let taken = apply_edit(
+            &mut Edited {
+                fine: &mut fine,
+                contact: &mut contact,
+                save: &mut save,
+                slots: &mut slots,
+                drops: &mut drops,
+                now_s: sun.clock.seconds,
+            },
+            Hands::Take,
+            shaft.cell,
+            usize::from(shaft.layer),
+            Material::Air,
+        );
+        info!(
+            "WELL dug cell {} layer {}: {taken:?}",
+            shaft.cell, shaft.layer
+        );
+    }
+}
+
 /// Accept a dig or a place, and put the world back together.
 ///
 /// Returns the material taken, if any. Everything it touches is what the

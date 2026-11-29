@@ -2420,6 +2420,8 @@ pub fn run(args: &[String]) {
                 .chain()
                 .before(pbd_app::fish::FishSet),
             digging::scripted_dig,
+            // A well's shaft struck is dug (`building-planner` design 18).
+            digging::dig_shafts.after(digging::dig_and_place),
             // A photograph is of the world, not of the loading screen.
             // After the screen lifts, so a capture's frame 1 is the first
             // open frame, as it was before the screen existed.

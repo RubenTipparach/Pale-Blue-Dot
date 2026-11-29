@@ -84,6 +84,14 @@ pub struct SiteBody {
     /// Whether the site was given up (nothing built stays a site).
     #[serde(default)]
     pub cleared: bool,
+    /// A town wall's plan (design 19): its pieces are traced from it, and
+    /// `plan` is empty. Absent from every site set out before town walls,
+    /// which read unchanged.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wall: Option<super::wall::WallPlan>,
+    /// A well's (design 18), likewise.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub well: Option<super::well::WellPlan>,
 }
 
 /// The id after the highest a kind has used: ids are counted up and never
@@ -215,6 +223,18 @@ pub fn check_site(
     if check_plan(plan, tun).iter().any(|i| i.check.refuses()) {
         return Err((Refusal::Plan, Vec::new()));
     }
+    check_world(world, charted, base, tun)
+}
+
+/// [`check_site`] past the plan's own checks: the charted pieces against
+/// the world, for a house's plan and a wall's or a well's traced pieces
+/// alike (design 15, 18).
+pub fn check_world(
+    world: &World,
+    charted: &Charted,
+    base: u16,
+    tun: &Tunables,
+) -> Result<(), (Refusal, Vec<usize>)> {
     let cells = world.site.cells;
     // A pentagon under or beside it.
     let near_pentagon = |c: u32| {
@@ -276,6 +296,11 @@ pub fn check_site(
                     inside.iter().all(|&c| blocks(c))
                 }
                 Shape::Roof { .. } => false,
+                // A well's shaft and lining are dug into the ground.
+                Shape::Well {
+                    part: super::well::Part::Shaft | super::well::Part::Lining,
+                    ..
+                } => false,
                 _ => p.shape.cells().iter().any(|&c| blocks(c)),
             }
         })

@@ -790,6 +790,75 @@ braziers, the houses' windows and the well's lamp, each lighting what is
 near it. Views: Gate, Corner, Walk, Well, All. Screenshots
 `docs/screenshots/town-walls/`, software rendered in a cloud session.
 
+### As built: town walls and wells (2026-11-29, a cloud session)
+
+Built on the owner's approval of 2026-11-29 ("Approved everything for
+build"), unit and app tested; nothing was played or captured (CLAUDE.md,
+"Cloud sessions implement and unit test"). Where the build differs from
+decisions 13 to 21, and why (recommendations taken, ask only with
+screenshots; not the owner's words):
+- **One rule** is `pbd_core::building::wall` (tracing, checks, towers, the
+  gate, the pieces, `change`) and `building::well` (`water_here`, `draw`,
+  `served`); the cut is `building::cut` with `cut_walls.rs`. The world's
+  `settlement::pieces::cut_masonry` is split round a shared
+  `masonry_column`, which cuts both the world's masonry cells and the
+  player's runs; a test holds a player's run's solids to a world cell's of
+  the same height, to the centimetre.
+- **Courses are pieces, the column is one cut.** A stone run's four
+  courses (to a layer, to half height, to below the walk, the walk with its
+  merlons) are four `Shape::Rampart` records; the cut merges a cell's
+  standing courses into one masonry column, so a finished run is exactly a
+  world cell. Pieces are charted in order of how high their foot is over
+  the ground, so a long wall rises along its length; a gate's runs over the
+  passage are held up by the runs either side (a rule: a course beside a
+  course reaching its foot).
+- **The ground of each line cell is kept in the wall plan** (`ground`),
+  read once when it is set out or changed: a later dig under a built wall
+  never moves its pieces' ids. The line's cells are still never stored.
+- **Merlons face out** of a closed ring (a cell's side whose neighbour is
+  off the line and outside the ring's outline); on an open wall they face
+  the right hand going from the first stake to the last.
+- **A tower is one piece** (`Shape::Tower`), its body and its cone cut
+  together, the `tower` kit's walls with a doorway and a floor across at
+  each walk that meets it. Its newel stair is not built: a tower is reached
+  along the walk, not climbed from the ground yet.
+- **A palisade run is two pieces**, the earth bank (dirt sides, turf top)
+  and the logs; the back rails are left out. The logs are baked props
+  (`tools/art/wall_props.py`, three variants), placed 0.32 m apart along
+  the line through the cell with a seeded lean and height, solid along
+  them.
+- **Gate doors are not built.** The gate is an open passage, as the world's
+  gates are; the doors wait for their leaf texture and a gate-sized leaf.
+  Braziers are not baked either: the gate's walk carries the `tower` kit's
+  lanterns (ordinary `Lantern` pieces, lit by the field).
+- **Scaffolding beside a stone run** and wall stairs (for a wall without
+  towers) are not built. Neither is a wall meeting a world town's wall
+  across a plot's edge: two runs in different plots each draw their side.
+- **Wells**: a well's shaft is `Shape::Well` pieces, one a layer, each
+  struck with the mallet and dug as it is struck through the dig's own edit
+  path (the soil to the pack); its lining (fieldstone, with still water at
+  its foot), parapet (one ring with a rounded coping, solid) and roof are
+  cut in code as planner pieces; the windlass is baked. "No water here" in
+  a desert, on bare rock or sand, and on a dry body (the home world has
+  water under its soil, so `dry_body` is false until other worlds come).
+  The bucket is filled by the core's `well::draw`; a joined player's F is
+  `Request::DrawWater` (protocol 4).
+- **Controls** in build mode's Blueprint slot, wall presets: a click drives
+  a stake, on the first the ring closes, a click on a closed ring's line
+  sets the gate and sets the wall out; Enter sets an open wall out,
+  Backspace pulls the last stake, a right click pulls them all. A wall is
+  changed mid-build by clicking one of its stakes with its preset in hand
+  and clicking where it goes (Esc puts it back): `wall::change` re-traces
+  it, keeps what still stands on the line, ghosts the new cells and marks
+  the runs left off it, taken down with the mallet for their goods. Adding
+  a stake to a set-out wall, moving its gate, adding or taking away a tower
+  and swapping its preset are in the core's plan (`WallPlan`) and its
+  `change`, with no control in the game yet; the planner screen has no
+  wall tab.
+- Tunables added (decision 21): `walls.max_wall_cells`, `tower_every`,
+  `well_depth`, `well_serves` in `building_planner.ron`; strokes `rampart`,
+  `tower`, `well`; costs `building_costs.ron`'s `walls`.
+
 ## Risks / Trade-offs
 
 - **Two ways to build.** Free and planned worlds behave differently. Kept to

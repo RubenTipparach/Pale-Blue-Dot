@@ -449,6 +449,7 @@ impl Server {
             }
             Request::Plant { cell, layer, .. } => at_cell(cell, Some(layer)),
             Request::Harvest { cell } | Request::Water { cell } => at_cell(cell, None),
+            Request::DrawWater { cell, layer } => at_cell(cell, Some(layer)),
             Request::Pick { drop } => store.drop(drop).map(|d| d.position),
             Request::Toss { at_mm, .. } => {
                 Some(glam::DVec3::new(at_mm[0] as f64, at_mm[1] as f64, at_mm[2] as f64) / 1000.0)
@@ -860,6 +861,12 @@ impl Server {
                     .water(store, player, id, cell, made_s, slots)
                     .map(no_edit);
             }
+            Request::DrawWater { cell, layer } => {
+                let slots = self.players[&player].slots.clone();
+                return self
+                    .draw_water(store, player, id, (cell, layer), slots)
+                    .map(no_edit);
+            }
             Request::Toss { slot, count, at_mm } => {
                 let slots = self.players[&player].slots.clone();
                 let at =
@@ -1242,6 +1249,56 @@ impl Server {
             return Err(self.refuse_hands(player, id, Refusal::NotSaved));
         }
         self.commit_plot(store, player, id, cell, &wet, after)
+    }
+
+    /// Decide a bucket filled at a well by `player` from `slots`
+    /// (`building-planner` design 18): the finished well in `cell` on
+    /// ground `layer` (its windlass's `piece` record stands) fills the empty
+    /// bucket in hand with fresh water and is not used up. The bucket's sips
+    /// start over with it, written with the slots.
+    pub fn draw_water(
+        &mut self,
+        store: &mut impl Store,
+        player: u32,
+        id: u32,
+        (cell, layer): (u32, u16),
+        slots: Slots,
+    ) -> Result<Slots, Refusal> {
+        use pbd_core::building::well;
+        use pbd_core::building::{PIECE_RECORD, PieceBody};
+        use pbd_core::farming::water::{BUCKET_KIND, BUCKET_SCHEMA, BucketSips};
+        if !self.players.contains_key(&player) {
+            return Err(Refusal::Cheat);
+        }
+        let windlass = well::windlass(cell, layer);
+        let standing = store
+            .record(PIECE_RECORD, windlass.id())
+            .and_then(|r| r.read::<PieceBody>())
+            .and_then(|b| b.piece)
+            .is_some_and(|p| p == windlass);
+        let after = match well::draw(standing, &slots) {
+            Ok(after) => after,
+            Err(refused) => return Err(self.refuse_hands(player, id, refused.into())),
+        };
+        let bucket = Record::of(
+            BUCKET_KIND,
+            u64::from(player),
+            BUCKET_SCHEMA,
+            &BucketSips::default(),
+        );
+        if !store.commit_record_with_hands(&Author::Player(player), bucket, &after) {
+            return Err(self.refuse_hands(player, id, Refusal::NotSaved));
+        }
+        self.players.get_mut(&player).expect("checked").slots = after.clone();
+        self.send(
+            To::Player(player),
+            ToClient::Accepted {
+                id,
+                region: 0,
+                seq: 0,
+            },
+        );
+        Ok(after)
     }
 
     /// Decide a sapling planted by `player` from `slots` (`tree-saplings`

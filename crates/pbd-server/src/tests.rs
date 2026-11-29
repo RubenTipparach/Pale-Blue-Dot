@@ -1186,6 +1186,60 @@ fn a_guest_and_the_host_water_by_one_rule() {
     assert_eq!(read(&st, cells[1].0), b, "unchanged");
 }
 
+/// `building-planner` design 18: a joined player's F with an empty bucket at
+/// a finished well is `Request::DrawWater`, decided by the core's one rule:
+/// the bucket comes back full of fresh water and the well can be drawn from
+/// again at once; no well there, or no empty bucket in hand, is refused.
+#[test]
+fn a_guest_draws_water_at_a_finished_well_again_and_again() {
+    use pbd_core::building::{placed, well};
+    use pbd_core::goods::Good;
+    use pbd_core::inventory::Stack;
+    let (mut s, mut st) = server();
+    let (cell, top) = dry_cells(&s, 1)[0];
+    let mut empty = Slots::default();
+    empty.set(0, Some(Stack::new(Item::Good(Good::BUCKET), 1)));
+    let players = joined(&mut s, &[1], empty.clone());
+    let draw = |s: &mut Server, st: &mut MemoryStore, id| {
+        s.handle(
+            st,
+            players[0],
+            ToServer::Request {
+                id,
+                request: Request::DrawWater { cell, layer: top },
+            },
+        );
+        s.drain()
+    };
+    let refused = draw(&mut s, &mut st, 1);
+    assert!(
+        refused.iter().any(|(_, m)| *m
+            == ToClient::Refused {
+                id: 1,
+                reason: Refusal::NoWell
+            }),
+        "{refused:?}"
+    );
+    st.records.put(placed(&well::windlass(cell, top)));
+    for id in [2, 3] {
+        let sent = draw(&mut s, &mut st, id);
+        assert!(
+            sent.iter()
+                .any(|(_, m)| matches!(m, ToClient::Accepted { id: got, .. } if *got == id)),
+            "{sent:?}"
+        );
+        let held = s.players[&players[0]].slots.held().map(|h| h.item);
+        assert_eq!(held, Some(Item::Good(Good::WATER_BUCKET)));
+        let full = draw(&mut s, &mut st, id + 10);
+        assert!(full.iter().any(|(_, m)| *m
+            == ToClient::Refused {
+                id: id + 10,
+                reason: Refusal::NoBucket
+            }));
+        s.players.get_mut(&players[0]).unwrap().slots = empty.clone();
+    }
+}
+
 /// Design 29: the digest rotation visits every region with an edit, in
 /// order, and starts over; each digest goes to every player.
 #[test]

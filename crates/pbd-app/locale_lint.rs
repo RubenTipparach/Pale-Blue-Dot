@@ -117,6 +117,9 @@ pub const DATA_PREFIXES: &[&str] = &[
     "planner.roof.",
     "planner.view.",
     "site.refused.",
+    // The town walls' reasons (`building::wall::WallRefusal`), held as keys
+    // in build mode's reason line (`builds::tests`).
+    "wall.refused.",
     "planner.adopted",
     "planner.saved",
     "site.planned_only",

@@ -46,6 +46,47 @@ pub struct InHand {
     /// The player's words, or a preset's or a town's locale key.
     pub name: String,
     pub preset: Option<(String, Size)>,
+    /// A town wall or a well, traced rather than charted (design 15, 18).
+    pub traced: Option<Traced>,
+}
+
+/// A traced preset in build mode's Blueprint slot, by its id.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Traced {
+    Wall(String),
+    Well(String),
+}
+
+/// The wall being staked out in build mode (design 15): its stakes so far,
+/// and whether Enter asked for an open wall to be set out.
+#[derive(Resource, Default, Debug)]
+pub struct WallStakes {
+    pub plan: Option<pbd_core::building::wall::WallPlan>,
+    pub finish: bool,
+    /// A wall site's stake picked up to move (design 16): the site, and the
+    /// stake's place in its plan.
+    pub moving: Option<(u64, usize)>,
+}
+
+/// A survey stake's survey keys (design 15): Enter sets an open wall out,
+/// Backspace pulls the last stake up.
+pub fn stake_keys(keys: Res<ButtonInput<KeyCode>>, mut stakes: ResMut<WallStakes>) {
+    if keys.just_pressed(KeyCode::Enter) && stakes.plan.is_some() {
+        stakes.finish = true;
+    }
+    if keys.just_pressed(KeyCode::Escape) {
+        stakes.moving = None;
+    }
+    if keys.just_pressed(KeyCode::Backspace)
+        && let Some(plan) = stakes.plan.as_mut()
+    {
+        if plan.closed {
+            plan.closed = false;
+            plan.gate = None;
+        } else {
+            plan.stakes.pop();
+        }
+    }
 }
 
 /// The plan the planner sent out to be set out (design 5).
@@ -65,6 +106,14 @@ pub struct ChangeAsked(pub Option<(u64, Plan)>);
 /// the planner, it becomes a site.
 #[derive(Resource, Default)]
 pub struct Adopting(pub Option<SiteBody>);
+
+/// A well's shaft layer struck (design 18): the block there dug out, as a
+/// dig is, by `digging::dig_shafts`.
+#[derive(Message, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DigShaft {
+    pub cell: u32,
+    pub layer: u16,
+}
 
 /// The next piece to build, for the compass's tick (design 6).
 #[derive(Resource, Default)]
@@ -130,6 +179,28 @@ pub fn choices(
             plan: preset.plan(Size::Standard),
             name: format!("blueprint.preset.{}", preset.id),
             preset: Some((preset.id.clone(), Size::Standard)),
+            traced: None,
+        });
+    }
+    // The town walls and wells (design 17, 18).
+    let traced = data
+        .presets
+        .walls
+        .iter()
+        .map(|w| Traced::Wall(w.id.clone()))
+        .chain(
+            data.presets
+                .wells
+                .iter()
+                .map(|w| Traced::Well(w.id.clone())),
+        );
+    for t in traced {
+        let (Traced::Wall(id) | Traced::Well(id)) = &t;
+        list.push(InHand {
+            plan: Plan::new(pbd_core::building::wall::TOWER_KIT),
+            name: format!("blueprint.preset.{id}"),
+            preset: None,
+            traced: Some(t.clone()),
         });
     }
     for body in mine.into_values() {
@@ -138,6 +209,7 @@ pub fn choices(
                 plan,
                 name: body.name,
                 preset: body.preset,
+                traced: None,
             });
         }
     }
@@ -272,7 +344,7 @@ pub fn check_here(
     base: u16,
     near: &[Piece],
     data: &PlannerData,
-    plan: &Plan,
+    plan: Option<&Plan>,
 ) -> Result<(), (Refusal, Vec<usize>)> {
     let cells = Cells::new(patch);
     let mut tops: HashMap<u32, Option<u16>> = HashMap::new();
@@ -303,7 +375,10 @@ pub fn check_here(
         pieces: near,
     };
     let charted: Vec<(PlanPiece, Piece)> = charted.to_vec();
-    check_site(&world, &charted, base, &data.tun, plan)
+    match plan {
+        Some(plan) => check_site(&world, &charted, base, &data.tun, plan),
+        None => pbd_core::building::site::check_world(&world, &charted, base, &data.tun),
+    }
 }
 
 /// The ground's first air layer round a site's pieces, for the rules.
@@ -678,7 +753,10 @@ pub fn strike(
     mut striking: ResMut<Striking>,
     mut note: ResMut<FarmNote>,
     mut tick: ResMut<SiteTick>,
-    mut did: MessageWriter<pbd_app::missions::Did>,
+    (mut did, mut shafts): (
+        MessageWriter<pbd_app::missions::Did>,
+        MessageWriter<DigShaft>,
+    ),
     mut cache: Local<GroundCache>,
 ) {
     let (Some(fine), Some(save)) = (fine, save.as_deref_mut()) else {
@@ -777,6 +855,15 @@ pub fn strike(
             if builds.place_with_hands(save, piece.clone(), &after) {
                 hotbar.0 = after;
                 info!("SITE {} built {:?}", target.site, piece.shape.class());
+                // A well's shaft is dug as it is struck.
+                if let Shape::Well {
+                    cell,
+                    layer,
+                    part: pbd_core::building::well::Part::Shaft,
+                } = piece.shape
+                {
+                    shafts.write(DigShaft { cell, layer });
+                }
                 did.write(pbd_app::missions::Did::new(
                     pbd_core::missions::Kind::Build,
                     pbd_app::town_missions::build_name(&piece.shape),
@@ -1014,7 +1101,7 @@ pub fn apply_change(
         old.chart.base,
         &near,
         &data,
-        &new_body.plan,
+        Some(&new_body.plan),
     ) {
         // Its own pieces dropped by the change are not in the way.
         let mine: Vec<u64> = old_charted.iter().map(|(_, p)| p.id()).collect();
@@ -1032,7 +1119,7 @@ pub fn apply_change(
             old.chart.base,
             &others,
             &data,
-            &new_body.plan,
+            Some(&new_body.plan),
         )
         .is_err()
         {
@@ -1217,6 +1304,8 @@ pub fn open_from_build_mode(
                     marked: BTreeMap::new(),
                     scaffold: Default::default(),
                     cleared: false,
+                    wall: None,
+                    well: None,
                 });
                 planner.editing = Some(0);
                 open_planner(
@@ -1413,6 +1502,8 @@ pub fn set_out_here(
         marked: BTreeMap::new(),
         scaffold: Default::default(),
         cleared: false,
+        wall: None,
+        well: None,
     };
     let id = set_out(save, &body)?;
     if in_hand.0.as_ref() == Some(hand) {
@@ -1423,6 +1514,328 @@ pub fn set_out_here(
         chart.origin, chart.turn
     );
     Some(id)
+}
+
+/// F at a finished well with an empty bucket in hand (design 18): the
+/// bucket filled with fresh water, the well never used up; a joined game
+/// asks the host with `Request::DrawWater`. The rule is the core's
+/// (`building::well::draw`), the server's too.
+#[allow(clippy::too_many_arguments)]
+pub fn draw_well_water(
+    keys: Res<ButtonInput<KeyCode>>,
+    screen: Res<Screen>,
+    walking: Option<Res<pbd_app::walking::WalkingReadout>>,
+    cameras: Query<(&GlobalTransform, &Camera), With<Camera3d>>,
+    frame: Option<Res<PlanetRenderFrame>>,
+    mut save: Option<ResMut<WorldSave>>,
+    (builds, data): (Res<Builds>, Res<PlannerData>),
+    mut hotbar: ResMut<Hotbar>,
+    mut interact: ResMut<Interact>,
+    mut note: ResMut<FarmNote>,
+    time: Res<Time>,
+) {
+    use pbd_core::building::well::{self, Part};
+    let Some(save) = save.as_deref_mut() else {
+        return;
+    };
+    let on_foot = walking.is_some_and(|w| w.active && w.captured) && *screen == Screen::Playing;
+    if !on_foot
+        || hotbar.0.held().map(|s| s.item) != Some(Item::Good(pbd_core::goods::Good::BUCKET))
+    {
+        return;
+    }
+    let Some((camera, _)) = cameras.iter().find(|(_, c)| c.is_active) else {
+        return;
+    };
+    let eye = pbd_app::render_origin::local_of(frame.as_deref(), camera.translation());
+    let look = camera.forward().as_vec3();
+    // The finished well the eye is on, within reach.
+    let reach = data.tun.reach_m + 1.0;
+    let aimed = builds
+        .pieces
+        .values()
+        .filter_map(|p| match p.shape {
+            Shape::Well {
+                cell,
+                layer,
+                part: Part::Windlass,
+            } => {
+                let d = pbd_core::cell_key::key_direction(cell)?;
+                let at = d
+                    * (PLANET_RADIUS + pbd_core::column::layer_altitude(usize::from(layer)) + 0.6);
+                let to = at - eye;
+                (to.length() <= reach && to.normalize_or_zero().dot(look) > 0.8).then_some((
+                    to.length(),
+                    cell,
+                    layer,
+                ))
+            }
+            _ => None,
+        })
+        .min_by(|a, b| a.0.total_cmp(&b.0));
+    let Some((_, cell, layer)) = aimed else {
+        return;
+    };
+    interact.offer(Offer::new(Act::DrawWater, tr("blueprint.preset.well")));
+    if !keys.just_pressed(KeyCode::KeyF) || !pbd_app::interact::may(Some(&interact), Reader::Site) {
+        return;
+    }
+    if save.joined() {
+        save.send_request(pbd_core::net::protocol::Request::DrawWater { cell, layer });
+        return;
+    }
+    let now = time.elapsed_secs();
+    match well::draw(well::finished(&builds.pieces, cell, layer), &hotbar.0) {
+        Ok(after) => {
+            use pbd_core::farming::water::{BUCKET_KIND, BUCKET_SCHEMA, BucketSips};
+            let record = pbd_core::records::Record::of(
+                BUCKET_KIND,
+                0,
+                BUCKET_SCHEMA,
+                &BucketSips::default(),
+            );
+            if save.store_with_hands(record, BUCKET_SCHEMA, &after) {
+                hotbar.0 = after;
+                info!("WELL drew water at cell {cell}");
+            }
+        }
+        Err(_) => note.say(now, tr("well.no_water")),
+    }
+}
+
+/// What build mode shows and does with a traced preset in the Blueprint
+/// slot (design 15, 18): the ghost's pieces, and the reason it is refused.
+pub struct TracedShown {
+    pub pieces: Vec<Piece>,
+    pub reason: Option<String>,
+}
+
+/// A town wall or a well in build mode's Blueprint slot, aimed at `cell`
+/// (design 15, 18). A wall: a click drives a stake there (on the first, it
+/// closes the ring), a click on a closed ring's line sets its gate, and a
+/// closed ring with a gate, or an open wall on Enter, is checked and set
+/// out; a right click pulls every stake up. A well: its pieces on the
+/// ground here, refused with "No water here" where there is none, set out
+/// on a click. The rules are the core's (`building::wall`, `well`).
+#[allow(clippy::too_many_arguments)]
+pub fn traced_here(
+    fine: &PlanetFine,
+    save: &mut WorldSave,
+    cache: &mut GroundCache,
+    data: &PlannerData,
+    near: &[Piece],
+    stakes: &mut WallStakes,
+    (sites, standing): (&Sites, &BTreeMap<u64, Piece>),
+    hand: &InHand,
+    cell: u32,
+    (place, take): (bool, bool),
+) -> (TracedShown, Option<u64>) {
+    use pbd_core::building::wall::{self, Driven, WallPlan};
+    let none = |reason: Option<String>| TracedShown {
+        pieces: Vec::new(),
+        reason,
+    };
+    let Some(traced) = hand.traced.as_ref() else {
+        return (none(None), None);
+    };
+    match traced {
+        Traced::Well(id) => {
+            let Some(g) = ground_top(fine, save, cache, cell) else {
+                return (none(None), None);
+            };
+            let top =
+                super::digging::material_of(fine, save, (cell, usize::from(g.saturating_sub(1))))
+                    .unwrap_or(Material::Stone);
+            let desert = super::farm::biome_at_cell(fine, cell, usize::from(g))
+                == Some(pbd_core::planet_gen::Biome::Desert);
+            let body = SiteBody {
+                name: hand.name.clone(),
+                preset: None,
+                plan: hand.plan.clone(),
+                chart: SiteChart {
+                    origin: cell,
+                    turn: 0,
+                    base: g,
+                },
+                marked: BTreeMap::new(),
+                scaffold: Default::default(),
+                cleared: false,
+                wall: None,
+                well: Some(pbd_core::building::well::WellPlan {
+                    preset: id.clone(),
+                    cell,
+                    ground: g,
+                }),
+            };
+            let Some((patch, charted)) = chart_site(&body) else {
+                return (none(None), None);
+            };
+            let pieces: Vec<Piece> = charted.iter().map(|(_, p)| p.clone()).collect();
+            // On the home world there is water under any soil; a dry body's
+            // wells wait for its worlds.
+            let water =
+                pbd_core::building::well::water_here(pbd_core::building::well::WellGround {
+                    top,
+                    desert,
+                    dry_body: false,
+                });
+            let reason = match water {
+                Err(no) => Some(no.key().to_string()),
+                Ok(()) => check_here(fine, save, cache, &patch, &charted, g, near, data, None)
+                    .err()
+                    .map(|(why, _)| why.key()),
+            };
+            let set = if place && reason.is_none() {
+                set_out(save, &body)
+            } else {
+                None
+            };
+            (TracedShown { pieces, reason }, set)
+        }
+        Traced::Wall(id) => {
+            if take {
+                stakes.plan = None;
+                stakes.finish = false;
+                stakes.moving = None;
+                return (none(None), None);
+            }
+            // A wall site's stake picked up and set down here: the wall
+            // changed mid-build, by the core's diff (design 16).
+            if let Some((site, i)) = stakes.moving {
+                let Some(old) = sites.by_id.get(&site).map(|s| s.body.clone()) else {
+                    stakes.moving = None;
+                    return (none(None), None);
+                };
+                let Some(mut moved) = old.wall.clone() else {
+                    stakes.moving = None;
+                    return (none(None), None);
+                };
+                if !moved.move_stake(i, cell) {
+                    return (none(None), None);
+                }
+                let old_line = old.wall.as_ref().map(wall::trace).unwrap_or_default();
+                let new_line = wall::trace(&moved);
+                let all: Vec<u32> = old_line.iter().chain(&new_line).copied().collect();
+                let Some(patch) = pbd_app::construction::patch_over(&all) else {
+                    return (none(None), None);
+                };
+                let cells = Cells::new(&patch);
+                let tops: BTreeMap<u32, Option<u16>> = new_line
+                    .iter()
+                    .map(|&c| (c, ground_top(fine, save, cache, c)))
+                    .collect();
+                let changed = wall::change(
+                    &old,
+                    &moved,
+                    &data.presets,
+                    &data.tun,
+                    &cells,
+                    &|c| tops.get(&c).copied().flatten(),
+                    standing,
+                    &data.costs,
+                );
+                return match changed {
+                    Err((why, _)) => (none(Some(why.key().to_string())), None),
+                    Ok((body, d)) => {
+                        let mut pieces = d.new.clone();
+                        pieces.extend(d.unchanged.iter().cloned());
+                        if place && store_site(save, site, &body) {
+                            stakes.moving = None;
+                            info!(
+                                "SITE {site} wall changed: {} new, {} to take down",
+                                d.new.len(),
+                                d.marked.len()
+                            );
+                        }
+                        (
+                            TracedShown {
+                                pieces,
+                                reason: None,
+                            },
+                            None,
+                        )
+                    }
+                };
+            }
+            // A click on a stake of a wall already set out picks it up.
+            if place && stakes.plan.is_none() {
+                let picked = sites.by_id.iter().find_map(|(&id, s)| {
+                    let w = s.body.wall.as_ref()?;
+                    let i = w.stakes.iter().position(|&k| k == cell)?;
+                    Some((id, i))
+                });
+                if picked.is_some() {
+                    stakes.moving = picked;
+                    return (none(None), None);
+                }
+            }
+            if stakes.plan.as_ref().is_some_and(|p| p.preset != *id) {
+                stakes.plan = None;
+            }
+            let plan = stakes.plan.clone().unwrap_or_else(|| WallPlan::new(id));
+            // What a click here makes: a stake, the ring closed, or its gate
+            // on the closed line.
+            let mut next = plan.clone();
+            if plan.closed {
+                if wall::trace(&plan).contains(&cell) {
+                    next.gate = Some(cell);
+                }
+            } else if next.drive(cell) == Driven::Refused {
+                next = plan.clone();
+            }
+            let finish = std::mem::take(&mut stakes.finish);
+            if place {
+                stakes.plan = Some(next.clone());
+            }
+            // Shown: the stakes with this one; set out: a closed ring once
+            // its gate is set, an open wall on Enter.
+            let (shown, setting) = if place || !finish {
+                (next.clone(), place && next.closed && next.gate.is_some())
+            } else {
+                (plan.clone(), !plan.closed && plan.stakes.len() >= 2)
+            };
+            let line = wall::trace(&shown);
+            let tops: BTreeMap<u32, Option<u16>> = line
+                .iter()
+                .map(|&c| (c, ground_top(fine, save, cache, c)))
+                .collect();
+            let filled = wall::with_ground(&shown, &line, &|c| tops.get(&c).copied().flatten());
+            let body = wall::site_body(filled, &hand.name);
+            let Some((patch, charted)) = chart_site(&body) else {
+                return (none(None), None);
+            };
+            let pieces: Vec<Piece> = charted.iter().map(|(_, p)| p.clone()).collect();
+            let cells = Cells::new(&patch);
+            let known = |c: u32| tops.get(&c).copied().flatten();
+            let reason = match wall::check(&shown, &data.tun, &line, &known, &|c| cells.pentagon(c))
+            {
+                Err((why, _)) => Some(why.key().to_string()),
+                Ok(()) => check_here(
+                    fine,
+                    save,
+                    cache,
+                    &patch,
+                    &charted,
+                    body.chart.base,
+                    near,
+                    data,
+                    None,
+                )
+                .err()
+                .map(|(why, _)| why.key()),
+            };
+            let set = if setting && reason.is_none() {
+                let set = set_out(save, &body);
+                if set.is_some() {
+                    stakes.plan = None;
+                }
+                set
+            } else {
+                None
+            };
+            (TracedShown { pieces, reason }, set)
+        }
+    }
 }
 
 /// The construction systems.
@@ -1436,6 +1849,8 @@ pub fn plugin(app: &mut App) {
         .init_resource::<SiteTick>()
         .init_resource::<Striking>()
         .init_resource::<Scaffolds>()
+        .init_resource::<WallStakes>()
+        .add_message::<DigShaft>()
         .init_resource::<Planner>()
         .init_resource::<super::planner::TownPlans>()
         .add_systems(Startup, spawn_ghosts)
@@ -1475,6 +1890,8 @@ pub fn plugin(app: &mut App) {
                     .before(pbd_app::builds::sync),
                 dim_ghosts,
                 paint_hud,
+                stake_keys,
+                draw_well_water.run_if(resource_exists::<PlanetFine>),
             )
                 .chain()
                 .after(follow),
@@ -1651,6 +2068,7 @@ pub fn scripted(
                 plan: preset.plan(size),
                 name: format!("blueprint.preset.{id}"),
                 preset: Some((id.clone(), size)),
+                traced: None,
             };
             let turn = num("turn", 0.0) as usize % 6;
             // The cell ahead first, then its neighbours out to two rings,
@@ -1691,7 +2109,15 @@ pub fn scripted(
                 }
                 let near = builds.near(target, PATCH_REACH_M);
                 match check_here(
-                    &fine, &save, &mut cache, &patch, &charted, base, &near, &data, &hand.plan,
+                    &fine,
+                    &save,
+                    &mut cache,
+                    &patch,
+                    &charted,
+                    base,
+                    &near,
+                    &data,
+                    Some(&hand.plan),
                 ) {
                     Ok(()) => {
                         let chart = SiteChart {

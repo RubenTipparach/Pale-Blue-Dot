@@ -134,6 +134,8 @@ pub enum Act {
     Drink,
     /// A lit torch held to a plant, or a torch lit again (`wildfire`).
     Kindle,
+    /// Fill the empty bucket at a finished well (`building-planner` 18).
+    DrawWater,
 }
 
 /// One row of the table: an act, the verb the prompt names it by (the
@@ -152,7 +154,7 @@ const fn row(act: Act, verb: &'static str, reader: Reader) -> Row {
 
 /// Everything F does, highest priority first: the one table the prompt and
 /// the readers share.
-pub const ACTS: [Row; 49] = [
+pub const ACTS: [Row; 50] = [
     // A cart in hand, a seat or a back taken comes first: F lets it go.
     row(Act::LetGo, "let_go", Reader::Carts),
     row(Act::StepDown, "step_down", Reader::Carts),
@@ -190,6 +192,7 @@ pub const ACTS: [Row; 49] = [
     row(Act::Fill, "fill", Reader::Site),
     row(Act::TakeDown, "take_down", Reader::Site),
     row(Act::Build, "build", Reader::Site),
+    row(Act::DrawWater, "draw_water", Reader::Site),
     row(Act::Till, "till", Reader::Farm),
     row(Act::TakeLog, "take_log", Reader::Logs),
     row(Act::Board, "board", Reader::Boats),

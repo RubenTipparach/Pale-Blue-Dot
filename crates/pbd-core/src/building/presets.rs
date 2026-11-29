@@ -55,6 +55,10 @@ pub struct Preset {
 #[serde(deny_unknown_fields)]
 pub struct Presets {
     pub presets: Vec<Preset>,
+    /// The town walls (design 17).
+    pub walls: Vec<super::wall::WallPreset>,
+    /// The wells (design 18).
+    pub wells: Vec<super::well::WellPreset>,
 }
 
 impl Presets {
@@ -65,6 +69,16 @@ impl Presets {
 
     pub fn get(&self, id: &str) -> Option<&Preset> {
         self.presets.iter().find(|p| p.id == id)
+    }
+
+    /// A town wall preset by id.
+    pub fn wall(&self, id: &str) -> Option<&super::wall::WallPreset> {
+        self.walls.iter().find(|p| p.id == id)
+    }
+
+    /// A well preset by id.
+    pub fn well(&self, id: &str) -> Option<&super::well::WellPreset> {
+        self.wells.iter().find(|p| p.id == id)
     }
 }
 

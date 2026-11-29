@@ -19,6 +19,8 @@ pub mod presets;
 pub mod rules;
 pub mod scaffold;
 pub mod site;
+pub mod wall;
+pub mod well;
 
 #[cfg(test)]
 mod planner_tests;
@@ -102,6 +104,28 @@ pub enum Shape {
         b: [u32; 3],
         layer: u16,
     },
+    /// A course of a town wall's run in `cell` (`building-planner` design
+    /// 14, 19): a masonry column from `base` up to `top`, cut as a world
+    /// town's masonry cell is, its merlons on the cell's sides `merlons`
+    /// (sorted) when it is the walk's course. A palisade's bank and logs are
+    /// courses too, told apart by the piece's kit.
+    Rampart {
+        cell: u32,
+        base: u16,
+        top: u16,
+        merlons: Vec<u8>,
+    },
+    /// A wall's one-cell tower in `cell`, the `tower` kit's, its walls from
+    /// `base` up to `top` under a cone (design 14).
+    Tower { cell: u32, base: u16, top: u16 },
+    /// A part of a well in `cell` at `layer` (design 18): a layer of its
+    /// shaft, the lining at its foot, the parapet, the windlass, or the well
+    /// house's roof, on the ground's layer.
+    Well {
+        cell: u32,
+        layer: u16,
+        part: well::Part,
+    },
 }
 
 /// A piece's class: what the slot rule and the palette speak of.
@@ -116,6 +140,9 @@ pub enum Class {
     Door,
     Furniture,
     Beam,
+    Rampart,
+    Tower,
+    Well,
 }
 
 impl Class {
@@ -131,6 +158,9 @@ impl Class {
             Class::Door => "door",
             Class::Furniture => "furniture",
             Class::Beam => "beam",
+            Class::Rampart => "rampart",
+            Class::Tower => "tower",
+            Class::Well => "well",
         }
     }
 }
@@ -147,6 +177,9 @@ impl Shape {
             Shape::Door { .. } => Class::Door,
             Shape::Furniture { .. } => Class::Furniture,
             Shape::Beam { .. } => Class::Beam,
+            Shape::Rampart { .. } => Class::Rampart,
+            Shape::Tower { .. } => Class::Tower,
+            Shape::Well { .. } => Class::Well,
         }
     }
 
@@ -160,8 +193,10 @@ impl Shape {
             | Shape::Lantern { layer, .. }
             | Shape::Roof { layer, .. }
             | Shape::Door { layer, .. }
-            | Shape::Beam { layer, .. } => *layer,
+            | Shape::Beam { layer, .. }
+            | Shape::Well { layer, .. } => *layer,
             Shape::Furniture { layer, .. } => *layer,
+            Shape::Rampart { base, .. } | Shape::Tower { base, .. } => *base,
         }
     }
 
@@ -171,7 +206,10 @@ impl Shape {
             Shape::Wall { a, b, .. } | Shape::Door { a, b, .. } => vec![*a, *b],
             Shape::Floor { cell, .. }
             | Shape::Lantern { cell, .. }
-            | Shape::Furniture { cell, .. } => vec![*cell],
+            | Shape::Furniture { cell, .. }
+            | Shape::Rampart { cell, .. }
+            | Shape::Tower { cell, .. }
+            | Shape::Well { cell, .. } => vec![*cell],
             Shape::Stair { foot, head, .. } => vec![*foot, *head],
             Shape::Post { cells, .. } => cells.to_vec(),
             Shape::Roof { cells, .. } => cells.clone(),
@@ -207,6 +245,13 @@ impl Shape {
                 "beam:{}:{}:{}:{}:{}:{}:{layer}",
                 a[0], a[1], a[2], b[0], b[1], b[2]
             ),
+            // A course's slot is its cell and its foot: its top and merlons
+            // are not part of it, so a course re-cut taller is one slot.
+            Shape::Rampart { cell, base, .. } => format!("rampart:{cell}:{base}"),
+            Shape::Tower { cell, base, .. } => format!("tower:{cell}:{base}"),
+            Shape::Well { cell, layer, part } => {
+                format!("well:{cell}:{}:{layer}", part.id())
+            }
         }
     }
 
@@ -255,6 +300,18 @@ impl Shape {
             a: a.min(b),
             b: a.max(b),
             layer,
+        }
+    }
+
+    /// A wall's course in `cell` from `base` to `top`, its merlons sorted.
+    pub fn rampart(cell: u32, base: u16, top: u16, mut merlons: Vec<u8>) -> Self {
+        merlons.sort_unstable();
+        merlons.dedup();
+        Shape::Rampart {
+            cell,
+            base,
+            top,
+            merlons,
         }
     }
 
