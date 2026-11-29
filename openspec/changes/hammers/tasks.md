@@ -21,7 +21,8 @@
       hammers, a stone work site for the mallet, the noise fade-in.
 - [x] 1.9 The owner's approval of the redone Hammer tab for build (2026-11-29:
       "All hammering tools approved").
-- [ ] 1.10 M33's Town tab: the tools root and the wood and stone paths.
+- [x] 1.10 M33's Town tab: the tools root and the wood and stone paths
+      (version 14, approved 2026-11-29: "Mission tree looks good , approving").
 
 ## 2. The rule (pbd-core)
 
