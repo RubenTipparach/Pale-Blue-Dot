@@ -1,0 +1,138 @@
+{
+ "thatch": {
+  "repeat_m": 2.0,
+  "from": "assets/textures/settlement/thatch.png"
+ },
+ "poles": {
+  "repeat_m": 2.0,
+  "from": "assets/textures/settlement/poles.png"
+ },
+ "reed": {
+  "repeat_m": 2.0,
+  "from": "assets/textures/settlement/reed.png"
+ },
+ "rope": {
+  "repeat_m": 1.0,
+  "from": "assets/textures/settlement/rope.png"
+ },
+ "linen": {
+  "repeat_m": 1.0,
+  "from": "assets/textures/settlement/linen.png"
+ },
+ "hide": {
+  "repeat_m": 0.6,
+  "from": "assets/textures/settlement/hide.png"
+ },
+ "shingle": {
+  "repeat_m": 2.0,
+  "from": "assets/textures/settlement/shingle.png"
+ },
+ "plaster": {
+  "repeat_m": 2.0,
+  "from": "assets/textures/settlement/plaster.png"
+ },
+ "gravel": {
+  "repeat_m": 2.0,
+  "from": "assets/textures/settlement/gravel.png"
+ },
+ "barrel": {
+  "repeat_m": 1.0,
+  "from": "assets/textures/settlement/barrel.png"
+ },
+ "net": {
+  "repeat_m": 1.0,
+  "from": "assets/textures/settlement/net.png"
+ },
+ "turf": {
+  "repeat_m": 2.0,
+  "from": "assets/textures/settlement/turf.png"
+ },
+ "plank": {
+  "repeat_m": 2.0,
+  "from": "assets/textures/settlement/plank.png"
+ },
+ "timber": {
+  "repeat_m": 1.0,
+  "from": "assets/textures/settlement/timber.png"
+ },
+ "fieldstone": {
+  "repeat_m": 2.0,
+  "from": "assets/textures/settlement/fieldstone.png"
+ },
+ "iron": {
+  "repeat_m": 1.0,
+  "from": "assets/textures/settlement/iron.png"
+ },
+ "boards": {
+  "repeat_m": 2.0,
+  "from": "assets/textures/settlement/boards.png"
+ },
+ "cobble": {
+  "repeat_m": 2.0,
+  "from": "assets/textures/settlement/cobble.png"
+ },
+ "stone": {
+  "repeat_m": 2.0,
+  "from": "assets/textures/settlement/stone.png"
+ },
+ "bark": {
+  "repeat_m": 1.0,
+  "from": "assets/textures/settlement/bark.png"
+ },
+ "embers": {
+  "repeat_m": 1.0,
+  "from": "assets/textures/settlement/embers.png"
+ },
+ "still_water": {
+  "repeat_m": 1.0,
+  "from": "assets/textures/settlement/still_water.png"
+ },
+ "litter": {
+  "repeat_m": 2.0,
+  "from": "assets/textures/settlement/litter.png"
+ },
+ "leaves": {
+  "repeat_m": 2.0,
+  "from": "assets/textures/settlement/leaves.png"
+ },
+ "sailcloth": {
+  "repeat_m": 2.0,
+  "from": "docs/mockups/mission-tree/tex/sailcloth.png (tools/art/early_power_art.py)"
+ },
+ "millwheel": {
+  "repeat_m": 1.0,
+  "from": "docs/mockups/mission-tree/tex/millwheel.png (tools/art/early_power_art.py)"
+ },
+ "riverwater": {
+  "repeat_m": 4.0,
+  "from": "docs/mockups/mission-tree/tex/riverwater.png (tools/art/early_power_art.py)"
+ },
+ "copperwire": {
+  "repeat_m": 0.25,
+  "from": "docs/mockups/mission-tree/tex/copperwire.png (tools/art/early_power_art.py)"
+ },
+ "wheat": {
+  "repeat_m": 1.0,
+  "from": "tools/art/early_automation_art.py"
+ },
+ "grain": {
+  "repeat_m": 0.5,
+  "from": "tools/art/early_automation_art.py"
+ },
+ "flour": {
+  "repeat_m": 0.5,
+  "from": "tools/art/early_automation_art.py"
+ },
+ "mash": {
+  "repeat_m": 0.5,
+  "from": "tools/art/early_automation_art.py"
+ },
+ "motor": {
+  "repeat_m": 0.5,
+  "from": "tools/art/early_automation_art.py"
+ },
+ "tilled": {
+  "repeat_m": 2.0,
+  "from": "tools/art/early_automation_art.py"
+ }
+}

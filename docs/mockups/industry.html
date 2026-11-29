@@ -152,6 +152,13 @@ section{display:grid;gap:14px;min-width:0}
 .q p{font-size:14px;color:var(--muted)}
 .rec b{color:var(--ok)}
 footer{font-size:12.5px;color:var(--muted);border-top:1px solid var(--line);padding-top:14px}
+/* the info modal: every descriptive note on the page (CLAUDE.md, "Descriptive text goes in modals") */
+.ibtn{width:32px;height:32px;padding:0;display:inline-grid;place-items:center;font-family:var(--mono);font-size:15px;font-weight:600;border-radius:50%}
+dialog.info{width:min(980px,calc(100vw - 24px));max-height:calc(100vh - 24px);padding:0;border:1px solid var(--line);border-radius:8px;background:var(--panel-solid);color:var(--ink)}
+dialog.info::backdrop{background:rgba(0,0,0,.6)}
+dialog.info .ihead{position:sticky;top:0;z-index:1;display:flex;align-items:center;gap:10px;padding:10px 14px;background:var(--raise);border-bottom:1px solid var(--line)}
+dialog.info .ihead h2{font-size:20px;flex:1}
+dialog.info .ibody{padding:14px;display:grid;gap:28px;overflow:auto}
 #err{position:fixed;left:8px;bottom:8px;max-width:60ch;background:#400;color:#fff;font:12px var(--mono);padding:6px;white-space:pre-wrap;z-index:9}
 @media (prefers-reduced-motion:reduce){#grid .wire.on{animation:none}}
 </style>
@@ -161,7 +168,6 @@ footer{font-size:12.5px;color:var(--muted);border-top:1px solid var(--line);padd
     <div class="eyebrow">Pale Blue Dot &middot; design mockup &middot; <span class="badge">Proposal, not built</span></div>
     <h1>Pits, plants and power</h1>
     <p class="pbd-tracker" style="margin:2px 0 0;font:500 12px/1.4 ui-monospace,Menlo,Consolas,monospace"><a href="https://claude.ai/artifact/VyvoqUcJ869F7Hi6C5dxuA" target="_blank" rel="noopener" style="color:inherit">All Pale Blue Dot mockups (the tracker)</a></p>
-    <p class="lede">Industry on the hex grid: an open pit cut a layer at a time, the machines that turn its ore into plates, a siphon that cleans lake water and, much later, a mast that draws matter out of the ether, the power ladder that runs all of it, from a coal plant to fusion, antimatter and a Dyson swarm round the star, and oil: a field under the ground, a pumpjack over it, a drilling rig, an offshore platform that is a rig and a power plant in one, a distillation column and an oil plant on the ladder. Five tiers dig the pit (hired townsfolk, an excavator, a quarry frame, a bucket-wheel, a drone hive), and section 6 moves it all: wires, pipes, belts, pneumatic tubes and freighters. Drag to turn, wheel to zoom. Night is on the toggle; at night only lamps, furnaces, flares and windows light the ground. Machines stand still until <b>Run machines</b> is pressed.</p>
   </header>
 
   <div class="tabs" role="tablist" aria-label="Sections">
@@ -171,9 +177,12 @@ footer{font-size:12.5px;color:var(--muted);border-top:1px solid var(--line);padd
     <button class="btn tab" role="tab" data-tab="power"><img src="industry/wind.png" alt="" width="32" height="32">4 Power, to the Dyson swarm</button>
     <button class="btn tab" role="tab" data-tab="oil"><img src="industry/pumpjack.png?v=2" alt="" width="32" height="32">5 Oil</button>
     <button class="btn tab" role="tab" data-tab="transport"><img src="industry/belt.png?v=2" alt="" width="32" height="32">6 Transport</button>
+    <button class="btn tab" role="tab" data-tab="early-grid"><img src="industry/early/icon-water-mill.png?v=1" alt="" width="32" height="32">Early grid</button>
+    <button class="btn tab" role="tab" data-tab="automation"><img src="industry/early/icon-grinder.png?v=1" alt="" width="32" height="32">Automation</button>
     <span class="sp"></span>
     <button class="btn" id="tRun" aria-pressed="false" title="Machines stand still until this is pressed">Run machines</button>
     <button class="btn" id="tDay" aria-pressed="true">Day 14:00</button><button class="btn" id="tNight" aria-pressed="false">Night 22:00</button>
+    <button class="btn ibtn" id="tInfo" aria-haspopup="dialog" aria-label="About this tab" title="About this tab">i</button>
   </div>
 
   <div class="view">
@@ -188,19 +197,25 @@ footer{font-size:12.5px;color:var(--muted);border-top:1px solid var(--line);padd
     <aside class="side" id="side" aria-label="Section controls"></aside>
   </div>
 
-  <div id="sheets"></div>
+  <dialog class="info" id="info" aria-labelledby="infoH">
+    <div class="ihead"><h2 id="infoH">About this tab</h2><button class="btn" id="infoX" aria-label="Close">&#x2715;</button></div>
+    <div class="ibody">
+      <p class="lede">Industry on the hex grid: an open pit cut a layer at a time, the machines that turn its ore into plates, a siphon that cleans lake water and, much later, a mast that draws matter out of the ether, the power ladder that runs all of it, from a coal plant to fusion, antimatter and a Dyson swarm round the star, and oil: a field under the ground, a pumpjack over it, a drilling rig, an offshore platform that is a rig and a power plant in one, a distillation column and an oil plant on the ladder. Five tiers dig the pit (hired townsfolk, an excavator, a quarry frame, a bucket-wheel, a drone hive), and section 6 moves it all: wires, pipes, belts, pneumatic tubes and freighters. Drag to turn, wheel to zoom. Night is on the toggle; at night only lamps, furnaces, flares and windows light the ground. Machines stand still until <b>Run machines</b> is pressed.</p>
+      <div id="sheets"></div>
+      <section aria-labelledby="art-h">
+        <div class="sec-head"><div class="eyebrow">About the art</div><h2 id="art-h">What is the game's, what is new</h2></div>
+        <p class="note"><b>The game's own, copied byte for byte</b> (<span class="src">docs/mockups/industry/game/README.md</span>): every hex column's top and side is a tile of the terrain atlas (<span class="src">assets/tilesets/atlas.png</span>): the fields sheet's grass, dirt, limestone and <b>copper ore in limestone</b>; the mountains sheet's slate, granite and <b>iron ore</b>; the redwood sheet's <b>ancient charcoal</b> as the coal seam; the basalt wastes' ash, basalt and sulfur round the geothermal plant; the beach sheet at the lake. Walls, yards and the spoil heap are the settlement textures (<span class="src">assets/textures/settlement</span>, at the manifest's <span class="src">repeat_m</span>); the trees and lamp posts are built as the game builds them; the pickaxe, shovel, hand, torch, lantern and brazier are the game's item icons. <b>Mockup-only</b>, pixel art drawn in code with the balatro-pixel-art kit (Sweaft-64): the machine, generator and item icons, and the machine paint, belt, concrete, hazard stripe, white cladding, furnace grate and ether textures (<span class="src">tools/art/industry_art.py</span>); the oil chain's pumpjack, column, oil plant, crude, fuel oil, diesel and asphalt icons and the asphalt, flare-stack band and lit-window textures are drawn the same way in the same script; the oil field and the map under it are noise from a seed, computed in the page, as the game would derive them; the raw ore, coal and ingot icons, and the polymer standing for polymer feed, are the crafting mockup's (<span class="src">tools/art/crafting_art.py</span>); the habitat metal and glass are the building mockup's; the home world's map in the space view is the planets mockup's, and the star's pixel surface is drawn in the page from Sweaft-64 tones. Water is a flat tint, as the game draws it. Numbers are first guesses, chosen to be easy to change.</p>
+      </section>
 
-  <section aria-labelledby="art-h">
-    <div class="sec-head"><div class="eyebrow">About the art</div><h2 id="art-h">What is the game's, what is new</h2></div>
-    <p class="note"><b>The game's own, copied byte for byte</b> (<span class="src">docs/mockups/industry/game/README.md</span>): every hex column's top and side is a tile of the terrain atlas (<span class="src">assets/tilesets/atlas.png</span>): the fields sheet's grass, dirt, limestone and <b>copper ore in limestone</b>; the mountains sheet's slate, granite and <b>iron ore</b>; the redwood sheet's <b>ancient charcoal</b> as the coal seam; the basalt wastes' ash, basalt and sulfur round the geothermal plant; the beach sheet at the lake. Walls, yards and the spoil heap are the settlement textures (<span class="src">assets/textures/settlement</span>, at the manifest's <span class="src">repeat_m</span>); the trees and lamp posts are built as the game builds them; the pickaxe, shovel, hand, torch, lantern and brazier are the game's item icons. <b>Mockup-only</b>, pixel art drawn in code with the balatro-pixel-art kit (Sweaft-64): the machine, generator and item icons, and the machine paint, belt, concrete, hazard stripe, white cladding, furnace grate and ether textures (<span class="src">tools/art/industry_art.py</span>); the oil chain's pumpjack, column, oil plant, crude, fuel oil, diesel and asphalt icons and the asphalt, flare-stack band and lit-window textures are drawn the same way in the same script; the oil field and the map under it are noise from a seed, computed in the page, as the game would derive them; the raw ore, coal and ingot icons, and the polymer standing for polymer feed, are the crafting mockup's (<span class="src">tools/art/crafting_art.py</span>); the habitat metal and glass are the building mockup's; the home world's map in the space view is the planets mockup's, and the star's pixel surface is drawn in the page from Sweaft-64 tones. Water is a flat tint, as the game draws it. Numbers are first guesses, chosen to be easy to change.</p>
-  </section>
-
-  <footer>Mockup for the owner, 2026-11-12, made to <span class="src">docs/mockups/ART-DIRECTION.md</span>. Proposal only: nothing on this page is built behaviour. No OpenSpec change yet; it would sit beside the crafting mockup's. Oil (section 5, the oil plant in section 4) added 2026-11-13 to <span class="src">openspec/changes/steer-and-sail/design.md</span>, decisions 5 and 6. Mining tiers, the drilling rig, the offshore platform, the carriers and freighters (section 6) added 2026-11-14 to <span class="src">openspec/changes/industry-tiers</span>.</footer>
+      <footer>Mockup for the owner, 2026-11-12, made to <span class="src">docs/mockups/ART-DIRECTION.md</span>. Proposal only: nothing on this page is built behaviour. No OpenSpec change yet; it would sit beside the crafting mockup's. Oil (section 5, the oil plant in section 4) added 2026-11-13 to <span class="src">openspec/changes/steer-and-sail/design.md</span>, decisions 5 and 6. Mining tiers, the drilling rig, the offshore platform, the carriers and freighters (section 6) added 2026-11-14 to <span class="src">openspec/changes/industry-tiers</span>.</footer>
+    </div>
+  </dialog>
 </div>
 <div id="err" hidden></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="building/scene-kit.js?v=1"></script>
+<script src="industry/early.js?v=1"></script>
 <script>
 "use strict";
 window.addEventListener("error", e => { const el = document.getElementById("err"); el.hidden = false; el.textContent += (e.message || e) + " @" + (e.lineno || "") + "\n"; });
@@ -242,10 +257,10 @@ function atlasTex(s, i) {
 }
 const atlasURL = (s, i) => new Promise(res => whenAtlas(() => { const cv = document.createElement("canvas"); cv.width = cv.height = 32; cv.getContext("2d").drawImage(ATLAS, (s % 4) * 128 + (i % 4) * 32, Math.floor(s / 4) * 128 + Math.floor(i / 4) * 32, 32, 32, 0, 0, 32, 32); res(cv.toDataURL()); }));
 const loader = new THREE.TextureLoader();
-const fileOf = k => k.startsWith("m:") ? "industry/" + k.slice(2) + ".png?v=2" : k.startsWith("b:") ? "building/" + k.slice(2) + ".png?v=2" : "industry/game/" + k + ".png?v=1";
+const fileOf = k => k.startsWith("e:") ? "industry/early/" + k.slice(2) + ".png?v=1" : k.startsWith("m:") ? "industry/" + k.slice(2) + ".png?v=2" : k.startsWith("b:") ? "building/" + k.slice(2) + ".png?v=2" : "industry/game/" + k + ".png?v=1";
 function texOf(k) { if (k.startsWith("a:")) { const [, s, i] = k.split(":"); return atlasTex(+s, +i); } return TEXC[k] || (TEXC[k] = prep(loader.load(fileOf(k)))); }
 const REP = { brick: 2, cobble: 2, flag: 2.5, iron: 1, plank: 2, timber: 1, rubble: 2, basalt: 2, granite: 2, sand: 2, boards: 2, stone: 2, slate: 2, fieldstone: 2 };
-const repOf = k => { k = k.replace(/^glow:/, "").split("#")[0]; return k.startsWith("a:") ? 2 : k.startsWith("m:") ? 2 : k.startsWith("b:") ? 1.5 : (REP[k] || 2); };
+const repOf = k => { k = k.replace(/^glow:/, "").split("#")[0]; return k.startsWith("e:") ? (EARLY.REP[k.slice(2)] || 2) : k.startsWith("a:") ? 2 : k.startsWith("m:") ? 2 : k.startsWith("b:") ? 1.5 : (REP[k] || 2); };
 const MATS = {}, GLOWS = [], OVMATS = [];
 function mat(k) {
   if (MATS[k]) return MATS[k];
@@ -1233,8 +1248,8 @@ function setCrew(v, S = CUR) { ST.crew = v; if (!S || !S.crewG) return; S.crewG.
 // ===================================================================
 const SCENES = {};
 let CUR = null;
-const sceneId = () => ST.tab === "power" ? (ST.gen === "platform" ? "offshore" : "power-" + ST.gen + (ST.gen === "dyson" && ST.space ? "-space" : "")) : ST.tab === "oil" && ST.oilView === "platform" ? "offshore" : ST.tab;
-function getScene(id) { if (!SCENES[id]) { SCENES[id] = id === "mining" ? buildMining() : id === "offshore" ? buildOffshore() : id === "transport" ? buildTransport() : id === "oil" ? buildOil() : id === "refining" ? buildRefining() : id === "ether" ? buildEther() : id === "power-dyson-space" ? buildSwarm() : buildPower(id.slice(6)); SCENES[id].group.visible = false; scene.add(SCENES[id].group); } return SCENES[id]; }
+const sceneId = () => EARLY.TABS.includes(ST.tab) ? ST.tab : ST.tab === "power" ? (ST.gen === "platform" ? "offshore" : "power-" + ST.gen + (ST.gen === "dyson" && ST.space ? "-space" : "")) : ST.tab === "oil" && ST.oilView === "platform" ? "offshore" : ST.tab;
+function getScene(id) { if (!SCENES[id]) { SCENES[id] = id === "early-grid" ? EARLY.buildEarlyGrid() : id === "automation" ? EARLY.buildAutomation() : id === "mining" ? buildMining() : id === "offshore" ? buildOffshore() : id === "transport" ? buildTransport() : id === "oil" ? buildOil() : id === "refining" ? buildRefining() : id === "ether" ? buildEther() : id === "power-dyson-space" ? buildSwarm() : buildPower(id.slice(6)); SCENES[id].group.visible = false; scene.add(SCENES[id].group); } return SCENES[id]; }
 const ORB = { tx: 0, ty: 0, tz: 0, dist: 40, yaw: 0.5, pitch: 0.5 };
 function show() {
   if (CUR) CUR.group.visible = false;
@@ -1260,7 +1275,7 @@ function applyTime() {
 }
 function placeCam() { const cp = Math.cos(ORB.pitch); camera.position.set(ORB.tx + Math.sin(ORB.yaw) * cp * ORB.dist, ORB.ty + Math.sin(ORB.pitch) * ORB.dist, ORB.tz + Math.cos(ORB.yaw) * cp * ORB.dist); camera.lookAt(ORB.tx, ORB.ty, ORB.tz); }
 function status() { if (CUR) $("topline").textContent = `${CUR.status()} | ${ST.night ? "22:00" : "14:00"}`; }
-const ICON = k => k.startsWith("g:") ? `industry/game/items/${k.slice(2)}.png` : k.startsWith("c:") ? `crafting/${k.slice(2)}.png?v=2` : `industry/${k.slice(2)}.png?v=2`;
+const ICON = k => k.startsWith("e:") ? `industry/early/${k.slice(2)}.png?v=1` : k.startsWith("g:") ? `industry/game/items/${k.slice(2)}.png` : k.startsWith("c:") ? `crafting/${k.slice(2)}.png?v=2` : `industry/${k.slice(2)}.png?v=2`;
 function hotbar() {
   $("hotbar").innerHTML = CUR.hot.map(([k, l, n], i) => `<button data-i="${i}" aria-pressed="${i === CUR.sel}" title="${l}" aria-label="${l}"><img src="${ICON(k)}" alt="" width="32" height="32">${n > 1 ? `<span class="n">${n}</span>` : ""}</button>`).join("");
   $("held").textContent = CUR.hot[CUR.sel][1];
@@ -1317,6 +1332,7 @@ const ITEMICON = { "Dirt": "a:4:2", "Stone": "c:stone", "Copper ore": "c:copper-
 const itemChip = (n, v) => { const ic = ITEMICON[n]; return `<div class="row"><span>${ic.startsWith("a:") ? tileImg(ic) : img(ic)}</span><span>${n}</span><span class="v">${v}</span></div>`; };
 function side() {
   const el = $("side");
+  if (EARLY.TABS.includes(ST.tab)) { EARLY.side(el); return; }
   if (ST.tab === "mining") {
     const { out, secs } = markedYield();
     const T = MT[ST.mineTier], { left } = markedYield();
@@ -1468,6 +1484,7 @@ function sheets() {
       <div class="flow" aria-label="Propellant from crude and air">${[["m:crude", "Crude", "pipe"], ["m:oil-refinery", "Column", "150 kW"], ["m:diesel", "Diesel cut", "1 t"], ["m:lox", "Air separation", "300 kW, 1 t LOX/h"], ["m:tank", "Depot", "30 kW"], ["m:launchpad", "Launch pad", "200 kW"]].map(([k, n, sub], i) => `${i ? `<span class="ar">${i === 3 ? "+" : "&rarr;"}</span>` : ""}<div class="st"><div class="slot">${img(k, 64)}</div>${n}<small>${sub}</small></div>`).join("")}</div>
       <p class="note">A rocket's propellant is 1 t of the diesel cut to 2.4 t of liquid oxygen, piped to the depot and from the depot to the pad. Everything here runs only while the world is played.</p></section>`,
   };
+  if (EARLY.TABS.includes(ST.tab)) { S.innerHTML = EARLY.NOTES[ST.tab]; paintTiles(S); return; }
   S.innerHTML = blocks[ST.tab] + `<section style="margin-top:28px"><div class="sec-head"><div class="eyebrow">Decisions</div><h2>Recommendations taken</h2><p class="lede">Nothing here is asked of the owner: none of it has a choice to look at side by side. Each is recorded as "recommendation taken (ask only with screenshots)" and can be overturned on the tracker.</p></div><div class="qs">${DEC.map(([q, r]) => `<div class="q"><h3>${q}</h3><p class="rec"><b>Taken:</b> ${r}</p></div>`).join("")}</div></section>`;
   paintTiles(S); if (ST.tab === "power") grid();
 }
@@ -1531,8 +1548,9 @@ function grid() {
 // Routing (#mining, #power-wind-night ...), loop
 // ===================================================================
 function route() {
-  const parts = (location.hash.slice(1) || "mining").split("-");
-  ST.tab = ["mining", "refining", "ether", "power", "oil", "transport"].includes(parts[0]) ? parts[0] : "mining";
+  const raw = location.hash.slice(1) || "mining", parts = raw.startsWith("early-grid") ? ["early-grid", ...raw.slice(10).split("-").filter(Boolean)] : raw.split("-");
+  ST.tab = ["mining", "refining", "ether", "power", "oil", "transport", ...EARLY.TABS].includes(parts[0]) ? parts[0] : "mining";
+  if (EARLY.TABS.includes(ST.tab)) EARLY.read(ST.tab, parts);
   if (ST.tab === "oil") ST.oilView = ["well", "refinery", "rig", "platform"].includes(parts[1]) ? parts[1] : "overview";
   if (ST.tab === "mining") ST.mineTier = MT[parts[1]] ? parts[1] : "excavator";
   if (ST.tab === "transport") ST.crew = parts.includes("auto") ? "auto" : "hired";
@@ -1545,12 +1563,16 @@ function route() {
   show(); if (CUR.tiers) setMineTier(ST.mineTier); if (CUR.crewG) setCrew(ST.crew); side(); sheets();
   if (ST.tab === "ether" && ST.stage === 2) $("st2").click();
 }
-const hashFor = () => ST.tab + (ST.tab === "mining" ? "-" + ST.mineTier : "") + (ST.tab === "transport" && ST.crew === "auto" ? "-auto" : "") + (ST.tab === "oil" && ST.oilView !== "overview" ? "-" + ST.oilView : "") + (ST.tab === "power" ? "-" + ST.gen + (ST.gen === "dyson" && ST.space ? "-space" : "") : "") + (ST.night ? "-night" : "");
+const hashFor = () => ST.tab + (ST.tab === "mining" ? "-" + ST.mineTier : "") + (ST.tab === "transport" && ST.crew === "auto" ? "-auto" : "") + (ST.tab === "oil" && ST.oilView !== "overview" ? "-" + ST.oilView : "") + (ST.tab === "power" ? "-" + ST.gen + (ST.gen === "dyson" && ST.space ? "-space" : "") : "") + EARLY.flags(ST.tab) + (ST.night ? "-night" : "");
 for (const b of document.querySelectorAll("[data-tab]")) b.addEventListener("click", () => { ST.tab = b.dataset.tab; location.hash = hashFor(); });
 $("tRun").addEventListener("click", () => setRun(!ST.run));
 $("tDay").addEventListener("click", () => { ST.night = false; history.replaceState(null, "", "#" + hashFor()); applyTime(); status(); });
 $("tNight").addEventListener("click", () => { ST.night = true; history.replaceState(null, "", "#" + hashFor()); applyTime(); status(); });
 window.addEventListener("hashchange", route);
+{ const dlg = $("info"), names = { mining: "Strip mining", refining: "Refining", ether: "Ether mining", power: "Power, to the Dyson swarm", oil: "Oil", transport: "Transport", "early-grid": "Early grid", automation: "Automation" };
+  $("tInfo").addEventListener("click", () => { $("infoH").textContent = names[ST.tab] || "About this tab"; dlg.showModal(); });
+  $("infoX").addEventListener("click", () => dlg.close());
+  dlg.addEventListener("click", e => { if (e.target === dlg) dlg.close(); }); }
 function resize() { const b = canvas.parentElement.getBoundingClientRect(); renderer.setSize(b.width, b.height, false); camera.aspect = b.width / Math.max(1, b.height); camera.updateProjectionMatrix(); }
 new ResizeObserver(resize).observe(canvas.parentElement);
 const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;

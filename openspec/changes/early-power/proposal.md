@@ -54,8 +54,17 @@ change is that rung, and it leads into M20 without contradicting it.
 - **New goods and blocks**, proposals: wooden gear, axle, millstone, flour,
   loaf, feed mash, copper wire, dynamo, power pole, electric lamp, motor,
   bellows; the windmill and the water mill.
-- **Config**: `assets/config/power.ron` (proposed shape in design 8), every
+- **Config**: `assets/config/power.ron` (proposed shape in design 9), every
   number a first guess with its unit.
+- **How power works** (design 13, 2026-11-29, the owner: "propose how were
+  gonna do power stuff"): shaft power and electric power; the network as a
+  derived union of pole, mill and appliance records, joined in reach and
+  split when a pole is broken; a once-a-second server tick; the share rule in
+  twentieths; station checkpoints so a job on a changing share stays derived;
+  what the player sees (lamps as the meter, a look-at line, a panel row);
+  stored records against derived state; one server rule in `pbd-core`; and
+  the hand-over to M20's tier II. Automation on this power is its own change,
+  `early-automation`.
 
 ## What does not change
 
@@ -70,10 +79,13 @@ change is that rung, and it leads into M20 without contradicting it.
 
 - `assets/config/power.ron` (new), `recipes.ron` (new rows), the Power
   branch's rows in `infrastructure_missions.ron` (new), `locale_en.yaml` (names and help lines).
-- `pbd-core`: a power network (`power.rs`) beside `station.rs`; the
+- `pbd-core`: a power network (`power.rs`) beside `station.rs`, the one
+  rule the server runs (design 13); the
   windmill's and water mill's rules read `wind::wind_at` and the river's
   flow (`water-flow`, `log_drive`'s water sample).
 - `pbd-app`: the two mills, the poles and the line as lit, textured models
   (`field_light::LitByField`, `LitLikeTerrain`).
 - Mockup: M33 version 10, POWER and MILLS tabs; from version 12 the POWER
   tab is the INFRASTRUCTURE tab (`#infrastructure`, `#power` redirects).
+  M20 (`docs/mockups/industry.html`) gains the EARLY GRID tab
+  (`#early-grid`, design 12 and 13), the network working in one valley.

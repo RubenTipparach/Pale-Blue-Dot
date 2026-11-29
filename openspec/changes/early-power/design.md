@@ -207,16 +207,23 @@ That is the shape on purpose: a second mill or a choice of what to run.
         rise_radius_cells: 3,
         tree_clear_cells: 2,
         grinder_speed: 2.0,   // a grinder on its floor at full wind
+        shaft_kw: 3.0,        // its worth at full wind, for the readout only
+        wind_mean_s: 60.0,    // the wind it turns on is a mean over this
     ),
     water_mill: (
         min_flow_m_s: 0.4,    // placement
         full_flow_m_s: 1.2,
         rated_kw: 6.0,
+        flow_mean_s: 60.0,    // the flow it turns on is a mean over this
     ),
     line: (
         pole_reach_cells: 4,
         join_reach_cells: 1,
         capacity_kw: 20.0,
+    ),
+    network: (
+        tick_s: 1.0,          // world seconds between ticks (decision 13.3)
+        share_steps: 20,      // the share is published in twentieths
     ),
     appliances: [
         (code: "electric-lamp", draw_kw: 0.1),
@@ -228,7 +235,8 @@ That is the shape on purpose: a second mill or a choice of what to run.
 ```
 
 Validated at load: speeds ascending (`cut_in < full < furl`), every draw and
-capacity positive and finite, every `time_scale` in (0, 1]. Zero is a valid
+capacity positive and finite, every `time_scale` in (0, 1], `tick_s` and the
+two means positive, `share_steps` at least 1. Zero is a valid
 value, not a sentinel; nothing falls back silently.
 
 ### 10. Game text
@@ -264,6 +272,198 @@ M33 version 10:
   still until **Turn** is pressed; **Sluice** shuts the wheel and puts the
   lamps out (no batteries).
 - Stand-in icons from `tools/art/early_power_icons.py`.
+- **M20's EARLY GRID tab** (`docs/mockups/industry.html#early-grid`,
+  2026-11-29, decision 13): the network of decision 13 working in one valley,
+  a windmill on a rise, a water mill on a river and a pole line to a
+  farmstead with a motor grinder, a motor mixer, forge bellows and a lamp
+  row; Day and Night, a river-flow and a wind slider, Shut sluice and Calm,
+  each appliance switchable, and the supply, demand and share readout. It is
+  M20's power page, so the tier below its ladder sits on it (CLAUDE.md,
+  "Update the existing artifact"). Screenshots in
+  `docs/screenshots/early-automation/`.
+
+### 13. How power works (2026-11-29)
+
+The owner, 2026-11-29: "mockup stuff for rest of phase 4, propose how were
+gonna do power stuff, and what kind of automations we cando". This section is
+the power half; the automation half is its own change, `early-automation`,
+built on this one. Everything below is recommendation taken (ask only with
+screenshots) unless it quotes the owner; the open questions are at the end.
+The mockup is M20's EARLY GRID tab (`docs/mockups/industry.html#early-grid`).
+
+#### 13.1 Two kinds of power
+
+- **Shaft power** is a turning axle. A mill's shaft drives what is built
+  into it or set on its floor, and nothing further away. The windmill's
+  shaft turns its millstones, or one machine set on its floor (decision 4).
+  A shaft is never carried by a line, and there is no line shaft between
+  buildings in this tier.
+- **Electric power** is the water mill's dynamo, carried by the line to
+  appliances on it. Only the water mill makes electricity in this tier.
+- Both use the same share rule (13.4), so a slow wind and a low river read
+  the same way: everything driven runs at one share of its speed.
+
+#### 13.2 The network
+
+- **Nodes** are records: a water mill (a source), a power pole, and an
+  appliance (a sink: a lamp, a motor on a station, bellows on a forge, a
+  switch or lever from `early-automation`).
+- **Joins**: a pole joins every pole within `pole_reach_cells` (4) of it,
+  measured as hex distance between their cells, layer ignored; a mill or an
+  appliance joins a pole within `join_reach_cells` (1). Two nodes in the same
+  cell join. The wire is drawn between joined poles; it is not a record.
+- **A network** is a connected set of nodes. It is derived, never saved: it
+  is rebuilt with a union-find over the node records in the area whenever a
+  node record is added or removed, in record-id order so the result is the
+  same on every machine. Its id is the smallest record id in it.
+- **Splits**: breaking a pole removes its record, and the union-find runs
+  again. Each part is its own network from the next tick, with its own
+  supply and demand. A part with no mill has supply 0: its appliances wait
+  and its lamps go dark. Setting the pole again joins them back.
+- **A lever** (`early-automation`) open on a pole is a pole that joins
+  nothing past itself, so it splits the line the same way, by a player's
+  choice instead of an axe.
+
+#### 13.3 The tick
+
+- The server runs `pbd_core::power::tick` once a world second
+  (`tick_s`, 1.0) for every network in the loaded area. A network outside it
+  is not ticked: its stations wait, as a station's queue already waits on the
+  player. (World time only passes while the world is played.)
+- Each tick: supply = the sum of its sources' output now; demand = the sum
+  of its appliances' draw now (13.5); share = `min(1, supply / demand)`,
+  rounded down to twentieths (`share_steps`, 20), and 1 when demand is 0.
+- The share is the only thing a tick publishes. It changes the world's
+  look and the stations' speed only when its twentieth changes, so a gust
+  does not flicker the lamps.
+
+#### 13.4 Supply from each mill
+
+- **Water mill**: `rated_kw * clamp(flow / full_flow_m_s, 0, 1)`, 6 kW at
+  1.2 m/s or more (decision 5). `flow` is the river's surface flow at the
+  wheel's cell (`water-flow`'s sample), as a mean over `flow_mean_s` (60 s)
+  so a ripple is not a brownout. Frozen water gives 0. The flow is derived
+  from the world (the river and its rain), never saved.
+- **The sluice** is the mill's one stored setting: open or shut, set with F
+  at the mill house. Shut, the wheel is lifted out of the race and stands,
+  and the mill gives 0 kW at once.
+- **Windmill**: shaft only. Its share is the wind share of decision 4 from
+  the 10 m wind at the mill (`wind::wind_at`), also as a mean over
+  `wind_mean_s` (60 s): 0 below 3 m/s, `(v - 3) / 5` from 3 to 8, 1 from 8 to
+  20, 0 above 20 with the sails furled. For the readout it is worth
+  `shaft_kw` (3.0) at full wind, so a player can compare it with the line.
+- **Line capacity**: a light line carries `capacity_kw` (20). Supply past it
+  is not carried (share uses `min(supply, capacity)`). Three water mills on
+  one light line reach it; that is the hint that M20's heavier wire exists.
+
+#### 13.5 Demand and the share rule
+
+- An appliance draws its `draw_kw` only while it works: a motor while its
+  station has a job, bellows while the forge has one, a lamp while it is on.
+  A station with an empty queue draws nothing.
+- **Every appliance on a network runs at the same share.** A station's job
+  advances `share` world seconds of recipe time per world second (a motor's
+  `time_scale` applies on top); a lamp's light is its full light times the
+  share; a motor at share 0 stops and its queue waits, losing nothing.
+- No priority, no order, no appliance that takes its fill first. The player
+  decides what runs by what is on the line: a lever, a daylight switch on the
+  lamps (`early-automation`), or a second mill.
+- **Worked example** (the EARLY GRID tab): one water mill at full flow (6.0
+  kW) feeds a motor grinder (2.0), forge bellows (1.5), a motor mixer (2.5)
+  and ten lamps (1.0): 7.0 kW asked of 6.0, so the share is 0.85 (17
+  twentieths, rounded down from 0.857). The grinder's 4 s job takes 4 * 0.5 /
+  0.85 = 2.35 s; every lamp burns at 85%. Turn the mixer off and the share is
+  1. Shut the sluice and it is 0: the wheel stands, the lamps go out, the
+  grinder stops with its job half done and finishes when the sluice opens.
+
+#### 13.6 Stations on a shifting share stay derived
+
+A station's queue is derived from world time (`farming-and-smelting`
+decision 7, `station.rs`): nothing is written while a job runs. A powered
+station keeps that with a **checkpoint**:
+
+- when its network's share changes twentieth, the station's record gets one
+  line: the world time, the job's work done so far, and the new share. Its
+  progress after that is `done + share * (now - at)`, derived as before.
+- The share is a function of stored records (mills, sluices, poles, levers,
+  appliances and their switches) and derived inputs (the wind and the flow,
+  means over a minute, from the seed and world time). So the checkpoint is a
+  cache that keeps a load from replaying hours of ticks, not the only copy of
+  anything: a lost checkpoint is recomputed from the records and the clock.
+- The 60 s means and the twentieths keep this to a few lines a minute for a
+  whole farmstead, written as one journal line per network (13.8).
+
+#### 13.7 What the player sees
+
+- **On a pole or a mill** (looking at it): one line, `Power 85%`, or `6.0 of
+  7.0 kW` when held with the readout key; `No power` at 0; `Sluice shut` on
+  the mill. Plain, from the locale file.
+- **In a station's panel**: a power row under its queue, a bar and `Power
+  85%`, or `No power`; for the windmill, `Wind 85%` or `No wind`.
+- **In the world**: lamps dim with the share and go dark at 0; a motor's
+  rollers, a bellows' stroke and the windmill's stones turn at the share; the
+  water wheel stands when the sluice is shut or the river is still; the
+  sails stand in a calm and are furled in a gale. The look follows the
+  published share, so every client sees the same lamps dim.
+- No HUD meter, no overlay and no number on screen while walking: the lamps
+  are the meter (recommendation taken; an overlay is a question below).
+
+#### 13.8 Saves
+
+- **Stored records** (each names its author, through the durable path the
+  moment it is accepted): a mill (kind, cell, facing, the sluice), a pole
+  (cell), an appliance fitting (the station it is on, or a lamp's cell), a
+  switch or lever setting, and a station's checkpoint.
+- **Derived, never saved**: the networks, their joins, supply, demand and
+  share, the wind and the river's flow, the wire between poles.
+- New record kinds only, absent from every world made before, so no save
+  changes (CLAUDE.md, "Saved games survive every change"). A world opened
+  before the Power branch has none of them and loads as it is.
+
+#### 13.9 Multiplayer: one rule, the server's
+
+- `pbd_core::power` (a new module beside `station.rs`) holds the union-find,
+  the tick, the share and the checkpoint arithmetic, with no Bevy in it. The
+  server (the host in single player) is the only caller that publishes a
+  share. Clients receive `(network id, share in twentieths)` when it changes,
+  and draw lamps, wheels and sails from it; they never compute a share that
+  decides anything (CLAUDE.md, "one authoritative implementation").
+- Placing, breaking or switching a node is a request the server accepts or
+  refuses, as an edit is; the union-find runs on the server and the new
+  shares go out on its next tick.
+- The sails' and the wheel's turn are cosmetic and may run on each client
+  from the derived wind and flow, with the share deciding only whether they
+  turn.
+
+#### 13.10 Handing over to M20's tier II
+
+- **The same network, bigger nodes.** M20's wind turbine (150 kW) and hydro
+  dam (5 kW a percent of flow) are new source rows in the same
+  `pbd_core::power`; its substations and pylons are new pole rows with a
+  longer reach. The tick, the share rule and M20's "every machine at N%"
+  brownout readout are this rule unchanged.
+- **The same poles, heavier wire.** M20's wire on wood poles 4 cells apart
+  carries 2,000 kW; this tier's light line carries 20. Re-stringing a pole is
+  an upgrade of its record (`wire: light` to `heavy`), not a new pole, so a
+  farmstead's line is kept.
+- **The windmill stays a mill.** Electric wind is M20's turbine; the
+  windmill keeps grinding food beside it.
+- **Storage waits.** No battery in this tier or in tier II's first rung
+  (owner: "no battery storage for awhile"). When storage comes it is a source
+  and a sink on the same network, and the share rule does not change.
+
+#### 13.11 Questions for the owner (asked with the EARLY GRID screenshots)
+
+1. **Brownout rule.** Options: (a) everything on the line slows by the same
+   share (the plan, the owner's words in this change); (b) lamps first, then
+   machines; (c) the line trips off when over. Recommendation: (a), because
+   it is one rule a player reads from the lamps, and it is M20's.
+2. **A power readout while walking.** Options: (a) none, the lamps and the
+   look-at line are the meter; (b) a small HUD line near a pole; (c) an
+   overlay key showing networks. Recommendation: (a) now, (c) with M20.
+3. **Windmill electricity in this tier.** Options: (a) none, shaft only (the
+   owner's "windmills for processing food"); (b) a dynamo on a windmill at
+   half the water mill's rating. Recommendation: (a).
 
 ## Risks / Trade-offs
 
@@ -279,3 +479,5 @@ M33 version 10:
   screenshots); the owner judges them on the POWER tab.
 - Windmill food, water mill power, lines, no batteries: the owner's words.
 - Every number in decision 9: recommendation taken.
+- Decision 13 (how power works): recommendation taken, except the owner's
+  words it quotes; its questions are 13.11.
