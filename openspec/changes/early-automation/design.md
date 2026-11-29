@@ -161,8 +161,9 @@ mixer (60 crushed a minute), not the chute.
   with no logic behind it has nothing else to switch.
 - **Sensors and logic**: phase 6 (`industry-tiers`). The only senses in this
   tier are built in: an empty hopper waits, a full bin stops its station.
-- **Weir**: a weir is a work across a river, which is civil works (phase
-  4a's other half); the fish trap is fishing's part of it.
+- **Weir**: a weir is a work across a river; civil works were dropped
+  (owner, 2026-11-29), so a weir waits for M20's tier II dam. The fish trap
+  is fishing's part of it.
 - **An electric windmill**: M20's turbine (`early-power` 13.10).
 
 ### 5. What waits for phase 5

@@ -12,15 +12,15 @@ The owner, 2026-11-27: "where are missions for infrastructure and power".
 Phase 4 is two parts worked in parallel (owner, 2026-11-26: "phase 4 is two
 parts that can be worked on in parallel: infrastructure and survival").
 Survival has its missions (`survival-mode` design 18, M33's SURVIVAL tab).
-Infrastructure, phase 4a (town building, civil works and early power;
+Infrastructure, phase 4a (town building and early power;
 CLAUDE.md, "The first game loop"), has only the early power tree
 (`early-power`, 17 missions on M33's POWER tab) and no mission at all for
-growing a town or for civil works.
+growing a town.
 
 The same day, on the first draft of this tree: "Maybe move roads over to
 this section". The town tree's Roads branch (the grinder, crushed stone, the
-mixer, gravel, survey stakes, paving, joining a town) is road building, which
-is civil works; it moves here, with a new mission for a paved road between
+mixer, gravel, survey stakes, paving, joining a town) is road building, the
+town's works; it moves here, with a new mission for a paved road between
 two towns.
 
 ## What changes
@@ -28,14 +28,16 @@ two towns.
 - **A third tree, INFRASTRUCTURE**, in the Missions screen beside STARTER
   and TOWN: its own file
   (`assets/config/infrastructure_missions.ron`), its own record
-  (`infrastructure_missions`), its own tab. 37 missions in a trunk and four
+  (`infrastructure_missions`), its own tab. 35 missions in a trunk and four
   branches:
   - **Stoneworks** (the trunk, moved from the town tree): build a grinder,
     crush stone, build a mixer, mix gravel;
   - **Roads** (moved from the town tree, plus one): mark a road, pave it,
     join a town, and **Town to town**, a paved road between two towns;
-  - **Civil works** (new): a mason's bench, a well, a retaining wall, a
-    culvert, a stone bridge, a ferry, a mill race;
+  - **Town walls** (new; replaced Civil works on 2026-11-29, owner: "I
+    would get rid of civil works, just the ability to build those town walls
+    would be nice"): raise a palisade, a stone wall, a gate in the wall, a
+    wall tower, and wall a town;
   - **Town** (new): lay a plot, raise a building from a blueprint, a street
     to its door, the building a town asks for, a town that grows a tier;
   - **Power** (early-power's 17 missions, folded in unchanged): Millwright,
@@ -55,13 +57,13 @@ two towns.
   whose `town_missions` record holds any moved mission writes the
   infrastructure record with those missions done and their counts carried,
   and coins already paid are never paid again (design 5).
-- **New objective kinds**: `site`, `raise`, `works`, `ask`, `grow`, and new
-  things on `pave` (`towns`, `street`) and `travel` (`ferry`); the power
+- **New objective kinds**: `site`, `raise`, `ask`, `grow`, and new
+  things on `pave` (`towns`, `street`) and `raise` (`walled`); the power
   kinds early-power listed (`rise`, `grind`, `drive`, `flow`, `power`,
   `pole`, `line`, `sluice`).
-- **New goods, stations and blueprints**, proposals: the mason's bench,
-  dressed stone, mortar, and the civil kit's blueprints (well, retaining
-  wall, culvert, stone bridge, ferry, mill race, market stall).
+- **New blueprints**, proposals: the building planner's wall presets
+  (palisade, stone wall, stone wall with towers), the well and the market
+  stall.
 - **M33 version 12**: the POWER tab becomes INFRASTRUCTURE (`#infrastructure`,
   with `#power` redirecting to it), the whole tree with Power as a branch;
   the TOWN tab no longer shows roads. MILLS stays.
@@ -99,5 +101,5 @@ two towns.
 - `pbd-app`: the Missions tab's third tree tab; the HUD's one focus across
   every tree.
 - Depends on unbuilt systems for some branches (design 6 lists them): towns
-  that grow on the grid (M15, M22), early power, the civil kit's blueprints.
+  that grow on the grid (M15, M22), early power, the building planner's wall and well presets.
   Stoneworks and Roads are in the game today and move as they are.

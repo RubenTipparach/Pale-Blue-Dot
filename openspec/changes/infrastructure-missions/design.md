@@ -12,7 +12,13 @@ tab (`docs/mockups/mission-tree.html#infrastructure`).
   section".
 - **Phase 4a, infrastructure** (owner, 2026-11-26: "phase 4 is two parts
   that can be worked on in parallel: infrastructure and survival"): town
-  building, civil works and early power (CLAUDE.md, "The first game loop").
+  building and early power (CLAUDE.md, "The first game loop").
+- **Civil works are dropped** (owner, 2026-11-29: "I would get rid of civil
+  works, just the ability to build those town walls would be nice, you can
+  roll that into the ouse building/architecture system"; and "make the wells
+  part of the building planner too"). Town walls and wells are building
+  planner presets (`building-planner` design 13 to 22); this tree's Civil
+  works branch is replaced by a short Town walls branch.
 - **The starter tree** (`missions.ron`) and **the town tree**
   (`town_missions.ron`, record `town_missions`) are built. The town tree's
   rules: its own file, its own record, its own tab; a strict tree, one parent
@@ -30,17 +36,16 @@ tab (`docs/mockups/mission-tree.html#infrastructure`).
   a site, built piece by piece, the `site` and `blueprint` records. **Towns
   that grow on the grid are not** (M15, M22; phase 4).
 - **Player roads bridge water** with a plank deck up to 6 cells (`townsfolk`
-  design 42); a ford is a shallow crossing. There is no stone bridge, culvert
-  or ferry.
+  design 42); a ford is a shallow crossing.
 
 ## Goals / Non-Goals
 
-**Goals**: one tree for phase 4a, with town growth, civil works, roads and
+**Goals**: one tree for phase 4a, with town growth, town walls, roads and
 power as its branches; the roads moved from the town tree without losing a
 player's progress; early power kept whole as a branch.
 
-**Non-Goals**: building the systems the branches need (town growth, the civil
-kit, early power: each is its own change); M20's power ladder past early
+**Non-Goals**: building the systems the branches need (town growth, town
+walls and wells, early power: each is its own change); M20's power ladder past early
 power; any change to the starter tree.
 
 ## Decisions
@@ -59,9 +64,9 @@ power; any change to the starter tree.
   - the roads move here (decision 3), so a player who could start paving
     yesterday must be able to start it today: opening at `first-job` keeps
     the moved missions open at exactly the moment they were;
-  - civil works and town building are town work: a player has met the town,
+  - town walls and town building are town work: a player has met the town,
     traded and done a job for its board before the town asks for wells and
-    bridges;
+    walls;
   - "after the whole town tree" (34 missions) or after "Join a town" would
     shut away the roads behind work that has nothing to do with them.
 - **The opening is the tree's own rule, not a gate on a mission**, as the
@@ -77,7 +82,7 @@ game does not raise yet (decision 7). Status: **in the game** (moves as it
 is), **today** (the systems are built; only the mission and its kind are
 new), or **waits on** a named unbuilt system.
 
-Coins: the moved missions keep theirs; Civil works and Town pay coins (the
+Coins: the moved missions keep theirs; Town walls and Town pay coins (the
 town pays for its works); Power pays none, as early-power had it.
 
 **0. Stoneworks** (the trunk; moved from the town tree's Roads)
@@ -87,7 +92,7 @@ town pays for its works); Power pays none, as early-power had it.
 | `grinder` | Build a grinder | (tree opens) | craft and place a grinder | `crushed-stone` | 10 | in the game |
 | `crush` | Crush stone | `grinder` | make 9 crushed stone | `mixer` | 10 | in the game |
 | `mixer` | Build a mixer | `crush` | craft and place a mixer | `mixed-gravel` | 10 | in the game |
-| `gravel` | Mix gravel | `mixer` | make 8 gravel | `survey-stakes` | 10 | in the game |
+| `gravel` | Mix gravel | `mixer` | make 8 gravel | `survey-stakes`, `bp-palisade` | 10 | in the game; `bp-palisade` new |
 
 **1. Roads** (off `gravel`; moved, plus one)
 
@@ -102,47 +107,35 @@ town pays for its works); Power pays none, as early-power had it.
 cells it meets, joins the footprints of two towns, and the player paved at
 least 30 cells of that run. It is the owner's "paved road between two towns".
 
-**2. Civil works** (off `gravel`; new)
+**2. Town walls** (off `gravel`; new; replaces the dropped Civil works)
 
-Each work is a **civil blueprint**: a preset of the building planner's civil
-kit, set out as a site and built piece by piece with the mallet, exactly as a
-house preset is (`building-planner` design 1 to 7). A work is finished when
-its site is (`works`). Recommendation taken (ask only with screenshots): one
-way to build everything, and the planner's checks (held up, headroom, the
-water's edge) already exist.
+Each wall is a preset of the building planner, traced with survey stakes on
+the hex grid and built piece by piece as a site (`building-planner` design 13
+to 17). Its missions count the planner's own `raise` event, by preset and by
+cells, so the branch needs no kind of its own.
 
 | id | Mission | Parent (after) | Objectives | Unlocks | Coins | Status |
 | --- | --- | --- | --- | --- | ---: | --- |
-| `mason` | A mason's bench | `gravel` | craft and place a mason's bench | `dressed-stone`, `mortar`, `bp-well` | 10 | waits on the mason's bench |
-| `well` | Dig a well | `mason` | set out a well (**`site`** `well`); finish it (**`works`** `well`) | `bp-retaining-wall` | 20 | waits on the civil kit |
-| `retaining` | Hold the bank | `well` | finish a retaining wall 4 cells long (**`works`** `retaining-wall`, cells) | `bp-culvert`, `bp-mill-race` | 25 | waits on the civil kit |
-| `culvert` | Under the road | `retaining` | finish a culvert where a road crosses a stream (**`works`** `culvert`) | `bp-stone-bridge` | 25 | waits on the civil kit |
-| `stone-bridge` | A stone bridge | `culvert` | finish a stone bridge of 3 cells or more over a river (**`works`** `stone-bridge`) | `bp-ferry` | 60 | waits on the civil kit |
-| `ferry` | A ferry | `stone-bridge` | rig a ferry over a river too wide to bridge (**`works`** `ferry`); cross on it (**`travel`** `ferry`) | | 30 | waits on the civil kit |
-| `race` | Cut a mill race | `retaining` (`water-mill`) | finish a mill race to a water mill (**`works`** `mill-race`); run the mill at full output (**`power`** `full`) | | 40 | waits on the civil kit and early power |
+| `palisade` | Raise a palisade | `gravel` | finish 6 cells of palisade (**`raise`** `palisade`, cells) | `bp-stone-wall` | 15 | waits on town walls |
+| `stone-wall` | A stone wall | `palisade` | finish 8 cells of stone wall (**`raise`** `stone-wall`, cells) | `bp-stone-wall-towers` | 25 | waits on town walls |
+| `wall-gate` | A gate in the wall | `stone-wall` | hang a wall gate's doors (**`raise`** `wall-gate`) | | 20 | waits on town walls |
+| `wall-tower` | A wall tower | `wall-gate` | finish a wall tower (**`raise`** `wall-tower`) | | 30 | waits on town walls |
+| `walled` | Wall a town | `wall-tower` | close a wall with a gate round a town (**`raise`** **`walled`**, new thing) | | 60 | waits on town walls |
 
-- **The well** draws fresh water: a bucket filled at it is fresh
-  (`survival-mode`'s drink, `bucket`), so it is a Survival world's water in
-  town as well as a work.
-- **The retaining wall** holds a cut bank: the cells behind it do not slump
-  when the cell in front is dug (the dig rules already keep a placed block).
-- **The culvert** carries a stream under a road cell: the road stays dry and
-  paved over running water, where today it fords or decks.
-- **The stone bridge** spans wider than a plank deck (up to 10 cells against
-  6) and never rots; it is the bridge the world's own roads may later use.
-- **The ferry** is a raft on a rope across water too wide to bridge ("Too
-  wide to bridge" is the paving's refusal today), pulled with F.
-- **The mill race** leads river water to a water mill's wheel through a
-  channel: the mill reads the race's flow (full) rather than the river's, so
-  a slow river can still turn a wheel at its rated 6 kW. It is the civil
-  works' link to power, gated on `water-mill` (a hidden `after` inside this
-  tree). A dam stays M20's tier II.
+- `walled` counts once when a closed wall the player built, with at least
+  one gate, rings a town's footprint (`building-planner` design 20's walled
+  town).
+- **No shipped id is removed.** None of the dropped Civil works ids
+  (`mason`, `well`, `retaining`, `culvert`, `stone-bridge`, `ferry`, `race`)
+  was ever in a data file or a save: the tree is not built. They are not
+  reused for other missions, so a later tree never gives an old id a new
+  meaning.
 
 **3. Town** (off `grinder`; growing a town on the grid; new)
 
 | id | Mission | Parent (after) | Objectives | Unlocks | Coins | Status |
 | --- | --- | --- | --- | --- | ---: | --- |
-| `plot` | Lay a plot | `grinder` | set out a site from a preset beside a town (**`site`** `any`) | `bp-market` | 15 | today |
+| `plot` | Lay a plot | `grinder` | set out a site from a preset beside a town (**`site`** `any`) | `bp-market`, `bp-well` | 15 | today; `bp-well` waits on the well preset |
 | `raise` | Raise a building | `plot` | finish a site built from a preset (**`raise`** `any`) | | 30 | today |
 | `street` | A street to the door | `raise` | pave 6 cells from its door to a town street (**`pave`** `street`) | | 20 | today |
 | `ask` | What the town needs | `street` | raise the building a town's board asks for, a market stall or a well (**`ask`** `any`) | | 50 | waits on town growth |
@@ -175,15 +168,15 @@ What changes from early-power's own tree:
 The two recipes early-power opened with its tree (`wooden-gear`, `axle`) open
 when this tree opens. Status: **waits on early power** (every mission).
 
-**Totals**: 37 missions (4 + 4 + 7 + 5 + 17); 625 coins (the moved 140, Town
-to town 80, Civil works 210, Town 195; Power none). Ids are unique within the
+**Totals**: 35 missions (4 + 4 + 5 + 5 + 17); 565 coins (the moved 140, Town
+to town 80, Town walls 150, Town 195; Power none). Ids are unique within the
 tree (the power branch's `lamps` and the town tree's `lamps` are in different
 trees and never meet).
 
 ### 3. Roads move from the town tree (owner, 2026-11-27)
 
 The owner, on this tree's first draft: **"Maybe move roads over to this
-section"**. Roads are civil works, so the town tree's Roads branch becomes
+section"**. Roads are the town's works, so the town tree's Roads branch becomes
 this tree's Stoneworks trunk (the grinder, the mixer and gravel, which every
 road and work is made of) and its Roads branch (stakes, paving, joining),
 with Town to town added.
@@ -217,30 +210,27 @@ with Town to town added.
 - **The open rule** is the starter tree's `Chain::recipe_open`, now asking
   three chains: a recipe is open when no mission of any tree names it, or a
   mission that names it is done, or the world already holds its output.
-- **New recipes and stations** (proposals; every input is a good the game
-  has):
+- **New recipes** (proposals; every input is a good the game has). The
+  mason's bench, dressed stone and mortar that the Civil works branch asked
+  for are dropped with it: walls and wells are built of stone, logs, planks,
+  rope and iron.
 
 | Code | Station | Secs | Inputs | Outputs |
 | --- | --- | ---: | --- | --- |
-| `mason-bench` | workbench | 6 | 4 planks, 4 block:stone, 1 iron-ingot | 1 block:mason's bench |
-| `dressed-stone` | mason's bench | 4 | 1 block:stone | 1 dressed stone |
-| `mortar` | mixer | 6 | 2 sand, 1 crushed stone, 1 water bucket | 4 mortar |
-| `milestone` | mason's bench | 6 | 2 dressed stone | 1 milestone |
+| `milestone` | workbench | 6 | 2 block:stone | 1 milestone |
 
-- **Blueprints as unlocks** (`bp-*`): a civil preset is shown in the
-  planner's list only once its mission's parent unlocks it, by the same open
-  rule (a blueprint id is a code like a recipe's). The civil presets' pieces
-  are dressed stone, mortar, planks, logs and rope:
+- **Blueprints as unlocks** (`bp-*`): a preset is shown in the planner's
+  list only once its mission's parent unlocks it, by the same open rule (a
+  blueprint id is a code like a recipe's). Their goods are
+  `building-planner` design 17 and 18's:
 
 | Blueprint | Pieces (proposal) | Size |
 | --- | --- | --- |
-| `bp-well` | 12 dressed stone, 4 mortar, 2 log, 1 rope, 1 bucket | 1 cell |
-| `bp-retaining-wall` | 6 dressed stone, 2 mortar a cell | 1 to 12 cells, 1 to 3 layers |
-| `bp-culvert` | 10 dressed stone, 4 mortar, 4 gravel | 1 road cell over a stream |
-| `bp-stone-bridge` | 14 dressed stone, 6 mortar, 2 gravel a cell | 3 to 10 cells |
-| `bp-ferry` | 8 planks, 4 log, 30 rope, 2 posts | a river 7 to 20 cells |
-| `bp-mill-race` | 4 dressed stone, 1 mortar a cell; 1 sluice board | 3 to 16 cells to a mill |
-| `bp-market` | 10 planks, 4 log, 4 cloth (wool), 2 dressed stone | 2 cells |
+| `bp-palisade` | 3 log a cell; a gate 6 log, 2 rope | 4 to 96 cells |
+| `bp-stone-wall` | 12 stone a cell; a gate 10 planks, 2 iron ingot; a stair 8 stone | 4 to 96 cells |
+| `bp-stone-wall-towers` | the stone wall's, and 30 stone, 6 planks a tower | 4 to 96 cells |
+| `bp-well` | 10 stone, 2 log, 1 rope, 1 bucket | 1 cell |
+| `bp-market` | 10 planks, 4 log, 4 cloth (wool), 2 stone | 2 cells |
 
 - **The milestone** is the Town to town reward: a stone a player may set by
   their road (a placed block, named on the map by the road's two towns).
@@ -290,7 +280,7 @@ worlds today, so the move keeps all of it:
 | Stoneworks | 4 | the grinder and mixer | in the game; moves as it is |
 | Roads | 4 | paving (`townsfolk` 39 to 41) | 3 in the game; Town to town needs the `towns` thing on `pave` |
 | Town | 5 | the building planner (built); town growth on the grid (M15, M22) | `plot`, `raise`, `street` today; `ask`, `grow` wait on town growth |
-| Civil works | 7 | the mason's bench, the civil kit's presets and their rules | waits; `race` also waits on early power |
+| Town walls | 5 | the building planner's wall presets (`building-planner` 13 to 17) | waits on town walls |
 | Power | 17 | `early-power` | waits on early power |
 
 A mission whose kind no event raises yet ships **pending** by the starter
@@ -303,17 +293,15 @@ and the rest pending, as the town tree shipped with its Roads pending.
 | Kind | Counts | Raised by |
 | --- | --- | --- |
 | `site` | a site set out from a preset (`<preset>`, or `any`) | the planner's set-out (`building-planner` 3.3) |
-| `raise` | a site finished, every piece built (`<preset>`, `any`) | the site's last piece placed |
-| `works` | a civil work finished (`well`, `retaining-wall` by cells, `culvert`, `stone-bridge`, `ferry`, `mill-race`) | the civil site's last piece |
+| `raise` | a site finished, every piece built (`<preset>`, `any`); for a wall preset, cells built, and `walled` | the site's last piece placed; a wall's runs as they are finished |
 | `ask` | a building a town asked for raised in its footprint (`<site>:asked`, `any`) | the board's new building job |
 | `grow` | a town reaching its next tier (`any`) | town growth (M15) |
 
 New things on existing kinds: `pave` `towns` (two towns joined by a paved
 run, decision 2) and `pave` `street` (cells paved from a site's door to a
-town street cell); `travel` `ferry` (a crossing on a ferry). Early power's
+town street cell); `raise` `walled` (decision 2, Town walls). Early power's
 kinds (`rise`, `grind`, `drive`, `flow`, `power`, `pole`, `line`, `sluice`)
-come with this tree's Power branch; `race` adds `power` `full` (a mill at its
-rated output).
+come with this tree's Power branch.
 
 ### 8. On the screen
 
@@ -329,7 +317,7 @@ rated output).
 Plain and short, from the locale file (CLAUDE.md). Keys
 `mission_tree.tree.infrastructure: INFRASTRUCTURE`,
 `mission_tree.branch.stoneworks: STONEWORKS`, `.roads: ROADS`,
-`.civil: "CIVIL WORKS"`, `.town_works: TOWN`, `.power: POWER`, and per mission
+`.walls: "TOWN WALLS"`, `.town_works: TOWN`, `.power: POWER`, and per mission
 `infra_mission.<id>.title`, `.help`, `.objective."<n>"`. The moved missions'
 words move from `town_mission.<id>.*` to `infra_mission.<id>.*` in the same
 commit (the locale lint fails a key no code reads). Help lines as the
@@ -338,9 +326,8 @@ mockup's cards have them, for example:
 | key | text |
 | --- | --- |
 | `infra_mission.two-towns.help` | Pave a road from one town to another. |
-| `infra_mission.well.help` | Set out a well at the drafting table and build it. |
-| `infra_mission.stone-bridge.help` | A stone bridge spans up to 10 cells. |
-| `infra_mission.ferry.help` | Too wide to bridge? Rig a ferry and pull it across with F. |
+| `infra_mission.palisade.help` | Stake a wall line and build it with logs. |
+| `infra_mission.walled.help` | Close a wall round a town, with a gate. |
 | `infra_mission.ask.help` | Towns post the buildings they need on the board. |
 
 ### 10. The mockup (M33 version 12)
@@ -361,7 +348,7 @@ mockup's cards have them, for example:
   function each over every chain; only the data is three files.
 - **Moving built missions** is a save migration; decision 5 keeps it to
   writing a new record from the old one, with the old one untouched.
-- **Pending missions.** Civil works and Power will read NOT YET for a while;
+- **Pending missions.** Town walls and Power will read NOT YET for a while;
   the town tree shipped the same way.
 - **Power under the grinder.** Early power opened on The iron age alone; now
   it also needs `first-job` (the tree's opening) and a grinder. A player who
@@ -373,10 +360,10 @@ mockup's cards have them, for example:
 
 - Roads move here: the owner's words (2026-11-27).
 - The opening at `first-job`, the branches, their parents, the counts, the
-  coins, the civil works as planner presets, Carts off `first-job`: every one
+  coins, the town walls as planner presets, Carts off `first-job`: every one
   a recommendation taken (ask only with screenshots); the owner judges them
   on the INFRASTRUCTURE tab.
 
 Town growth (the `ask` and `grow` missions, plots, needs and stages) is designed in `town-growth`.
 
-The civil kit these missions wait on is written up in `civil-works` (the works, their rules with the water, span limits and the `civil-site` record; M6's Civil works tab).
+The town walls and wells these missions wait on are written up in `building-planner` (design 13 to 22; M6's Town walls tab). The Civil works branch and the `civil-works` change it pointed at were dropped (owner, 2026-11-29: "I would get rid of civil works").

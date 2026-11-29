@@ -564,7 +564,7 @@
         <tr><td>Electric fence</td><td>Electric</td><td>Survival only: a predator that touches it turns away</td><td class="num">0.05 kW a cell</td><td>Herding</td></tr></tbody></table></div>
       <div class="cards">
         <div class="card"><h3>The decision it makes</h3><p>One water mill, 6 kW. Grinder and mixer: 4.5 kW by day. The six lamps come on at night: 5.1. Turn the saw bench's lever on at night: 7.1 asked, everything at 80%, until the lever goes off or a second mill is built.</p></div>
-        <div class="card"><h3>Stays manual</h3><p>Fishing with the rod, planting and harvest, cooking, taming and collecting, tools at the workbench, mining. Cut: the sprinkler (pipes are phase 5), the trip-hammer, a timer, sensors and logic (phase 6), the weir (civil works).</p></div>
+        <div class="card"><h3>Stays manual</h3><p>Fishing with the rod, planting and harvest, cooking, taming and collecting, tools at the workbench, mining. Cut: the sprinkler (pipes are phase 5), the trip-hammer, a timer, sensors and logic (phase 6), the weir (with the dam, tier II).</p></div>
         <div class="card"><h3>Waits for phase 5</h3><p>Belts (goods on the flat and uphill), aqueducts (water across distance), minecart track. A belt will start at a bin and end at a hopper, so nothing here is replaced.</p></div>
         <div class="card"><h3>Saves and the server</h3><p>Every piece is a stored record. The automation world process settles each chain every 10 world seconds as one journal line, and when a piece is opened; a player's take is never put back. The server runs <span class="src">pbd_core::automation</span>; clients draw the goods from each settle. Nothing in transit is an entity.</p></div>
       </div>

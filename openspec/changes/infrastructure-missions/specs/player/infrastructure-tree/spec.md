@@ -2,7 +2,7 @@
 
 ## Purpose
 
-A third mission tree, for phase 4a: stoneworks, roads, civil works, a town
+A third mission tree, for phase 4a: stoneworks, roads, town walls, a town
 grown on the grid and early power. Proposed; nothing here is built.
 
 ## ADDED Requirements

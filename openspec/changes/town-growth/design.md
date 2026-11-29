@@ -3,8 +3,9 @@
 ## Context
 
 Phase 4a, infrastructure, has three parts worked on beside each other: early
-power (`early-power`), civil works (the infrastructure tree's Civil works
-branch) and town building. This is town building: how a player founds, plans
+power (`early-power`), town walls and wells (presets of the building planner,
+`building-planner` design 13 to 22; civil works were dropped, owner
+2026-11-29) and town building. This is town building: how a player founds, plans
 and grows a town on the hex grid, and how towns grow by themselves.
 
 What it builds on, as it is today:
@@ -48,8 +49,8 @@ What it builds on, as it is today:
 - Every old save opens with its towns as they were.
 
 **Non-Goals:**
-- Civil works themselves (the well, bridges, retaining walls, the mill race):
-  the Civil works branch designs them; this change only counts them.
+- Town walls and wells themselves: they are `building-planner` presets
+  (design 13 to 22); this change only counts them.
 - Power itself: `early-power` designs mills, lines and lamps; this change
   reads whether a town's lamps are on a live line.
 - New building kinds: every building a town raises is a `building-planner`
@@ -145,7 +146,7 @@ need, shown as a bar on the needs readout. Per resident per world day, from
 | --- | --- | --- |
 | Housing | a bed each, and 2 free to grow | beds in finished houses |
 | Food | 1 food a day | the town store's food goods, used oldest first |
-| Water | one well per 16, or 8 within 4 cells of open water | wells (civil works), a river or lake cell in the claim |
+| Water | one well per 16, or 8 within 4 cells of open water | wells (`building-planner` design 18), a river or lake cell in the claim |
 | Work | one job per 2 residents | field cell 0.5, pasture 1, stall 2, workshop 3, inn 3, hall 1 |
 | Power (town stage) | 1 kW per 16 residents at night | the town's lamps on a live line (`early-power`) |
 
@@ -310,9 +311,16 @@ need, shown as a bar on the needs readout. Per resident per world day, from
 - **Power** (`early-power`): a line into the claim lights the town's lamp
   posts at night and counts as the power need; a motor-driven mill or
   grinder in a workshop plot counts as work.
-- **Civil works**: the well is the Civil works branch's well preset and is the
-  water need; a bridge lets a plot across a river front a street; a
-  retaining wall lets a plot step down a slope.
+- **Wells** (owner, 2026-11-29: "make the wells part of the building
+  planner too"): a well is the building planner's `well` or `well-house`
+  preset (`building-planner` design 18), set out and built piece by piece
+  like any blueprint, by the player or as a growth plot; each serves
+  `well_serves` (16) residents and is the water need.
+- **Town walls** (owner, 2026-11-29: "just the ability to build those town
+  walls would be nice, you can roll that into the ouse
+  building/architecture system"): a wall closed round the claim with a gate
+  makes a walled town (`building-planner` design 20). A town at town stage
+  may ask for one on its board; it never raises a wall by itself.
 - **Trade** (`townsfolk` 6, 7, 37): food and building goods sold at the market
   fill the town store; a village's trader stays, a town's has two shelves.
 - **Town missions** (`infrastructure-missions` branch 3): the wants feed the

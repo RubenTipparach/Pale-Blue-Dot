@@ -52,9 +52,9 @@ of this is done in this round.
       (today).
 - [ ] 3.2 `site` and `raise` from the building planner's events: Lay a plot,
       Raise a building (today).
-- [ ] 3.3 The mason's bench, dressed stone, mortar and the civil kit's
-      presets (`bp-*`, design 4) with their rules; `works`: the Civil works
-      branch.
+- [ ] 3.3 The Town walls branch on `raise` by preset and cells and
+      `walled`, with `building-planner` task 5.4's wall presets; `bp-well`
+      with the well preset. (Was the Civil works branch, dropped 2026-11-29.)
 - [ ] 3.4 `ask` and `grow`, with town growth on the grid (M15, M22).
 - [ ] 3.5 The Power branch, with `early-power`'s build.
 

@@ -7,8 +7,9 @@ building, civil engineerring". **2026-11-26:** "phase 4 is two parts that can
 be worked on in parallel: infrastructure and survival". **2026-11-29:**
 "mockup stuff for rest of phase 4".
 
-Phase 4a's infrastructure is three parts: early power, civil works and town
-building. This change is the third: building and growing towns on the hex
+Phase 4a's infrastructure is three parts: early power, town walls and wells
+(building-planner presets; civil works were dropped, owner 2026-11-29) and
+town building. This change is the third: building and growing towns on the hex
 grid (M15, M22, M33).
 
 What is in the game today (phase 3, `tenebris-towns`, `townsfolk`,

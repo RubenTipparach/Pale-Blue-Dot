@@ -97,3 +97,29 @@ scaffold's ladder bay came after (design, "The scaffold's ladder bay",
 solid block, a standing tree, a cactus and a wild plant are); a dropped piece taken down with a
 full pack is refused rather than left in a crate; the turnable 3D preview
 waits for the build camera.
+
+## 5. Town walls and wells (phase 4a, owner 2026-11-29)
+
+The owner, 2026-11-29: "I would get rid of civil works, just the ability to
+build those town walls would be nice, you can roll that into the ouse
+building/architecture system", and "make the wells part of the building
+planner too". Design 13 to 22. The game waits for the owner to look at M6's
+Town walls tab and ask.
+
+- [x] 5.1 The write-up: design 13 to 22 and the spec delta's wall and well
+      requirements; `civil-works` withdrawn and deleted; `town-growth`,
+      `early-power` and `infrastructure-missions` updated;
+      `openspec validate --all` passes.
+- [x] 5.2 M6 version 5: the Town walls tab (`#walls`) in place of Civil
+      works; screenshots in `docs/screenshots/town-walls/` (headless
+      Chromium, software rendered).
+- [ ] 5.3 Published (the owner's session) and the owner's review; W28 to
+      W30 answered.
+- [ ] 5.4 Core: `building::wall` (tracing by `hex_line`, the checks, a run's
+      pieces through `cut_masonry`, towers, the gate, the diff), the wall
+      plan on the site record, the wall and well presets and costs; tests,
+      including an old save's site reading unchanged and a player's run
+      matching a world wall cell's solids.
+- [ ] 5.5 Game: stakes for a wall, the ghost and lime along the line, the
+      gate doors, the palisade's baked logs, the well's bucket; captures for
+      the desktop session's playtest.

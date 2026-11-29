@@ -548,6 +548,237 @@ between two stringers, which the walker walks up.
   its risers each under `HOLD_M` and its head level with the boards, and
   an app test that the walker walks up it onto the boards with no jump.
 
+## Town walls and wells (phase 4a, 2026-11-29)
+
+**The owner, 2026-11-29:** "I would get rid of civil works, just the
+ability to build those town walls would be nice, you can roll that into the
+ouse building/architecture system". And, the same day: "make the wells part
+of the building planner too".
+
+So the civil works change is withdrawn (its directory is deleted; git keeps
+the record), and two things it held come here, as presets of this planner:
+the town wall and the well. Bridges, culverts, retaining walls, ferries,
+mill races and steps are dropped. Nothing here is built; the game code waits
+for the owner to look at M6's Town walls tab (`building.html#walls`) and ask.
+
+### 13. What a world town's wall is today
+
+A player's wall matches the walls the world already raises, so it is read
+off them, not invented:
+- **Masonry cells** (`settlement::MasonryCell`, `assets/settlements/v1/town.json`):
+  a whole hex column from the cell's ground (`from`) to the walk (`to`, 9
+  over the datum on the walled town: 8 m over its ground on most of the
+  ring). Cut by `settlement::pieces::cut_masonry`: sides in the town's
+  `MasonryMaterial.wall` (`rubble`), the walk's top in `.top` (`flag`), a
+  side drawn wherever its neighbour does not fill it (`town-gates`).
+- **Merlons** on the edges named in the cell's `merlons` (the outward ones):
+  two to an edge at 0.19 and 0.81 of it, `MERLON_M` 0.62 m wide, 1.2 m
+  high, 0.5 m deep, solid.
+- **A gate** is two masonry cells side by side whose `from` is 4 m over the
+  passage's ground: a 5.67 m wide, 4 m high passage under a vault of
+  dressed `stone` (`MasonryMaterial::vault`). The world's gates have no
+  doors.
+- **Stair towers** are one-cell buildings of the `tower` kit
+  (`assets/config/kits.ron`: `stone` walls 0.5 m, a `slate` cone roof,
+  `flag` floor), walls to 10 m, a newel stair to the walk at 7 m with a
+  doorway onto it.
+- **The ground steps** under the ring (the walled town is `terraced`): each
+  cell stands on its own ground, so the walk steps where the ground does.
+- There is no palisade in the world. Its logs are new pieces; its textures
+  are the settlement set's `bark` and `timber`.
+
+### 14. Wall pieces in the planner
+
+A town wall is a **wall plan**: a plan of its own kind beside the house
+plan of decision 1, made of a line of cells and the pieces the preset puts
+on them. Its pieces, each with the planner's checks and the site's ghost:
+- **Wall run**: one per cell of the line. Stone: a masonry cell cut by
+  `cut_masonry`, the same function as the world's, from the cell's ground
+  to the preset's walk height, rubble sides and a flag walk; one
+  implementation for the world's walls and the player's. Palisade: a row of
+  logs along the line through the cell (decision 17), on a low earth bank.
+- **Merlons**: the parapet on the run's outward edges, the world's
+  `MERLON_M` and spacing. In the cut they are one parapet with the run
+  (the merlons rising from a low breastwork, their shoulders bevelled),
+  not boxes set on the walk; the solids stay the world's boxes, so a walker
+  meets the same wall.
+- **Wall walk**: the run's flag top; where two runs differ by a layer, a
+  three-tread stair is cut into the higher run's edge (CLAUDE.md, the
+  owner's rule of 2026-11-14 that a step on a path gets stairs). A palisade
+  has no walk.
+- **Gate**: two runs side by side, a passage under them as the world's (4 m
+  stone, 3 m palisade), and **gate doors**: two leaves of planks banded with
+  iron, hung on the outer face, shaped to the passage's arch, opened and
+  shut with F like a house door (a door piece, `player-building` B8, the
+  same record). A palisade gate is two log leaves under a log lintel.
+- **Towers**: a corner tower stands where the line turns, a wall tower on a
+  straight run; both are the `tower` kit's one-cell tower with its newel up
+  to the walk and a doorway onto it on each side the walk meets, its walls
+  to the preset's tower height and a slate cone. The tower takes its cell's
+  place in the line.
+- **Wall stairs**: a straight stone flight against the run's inner face,
+  rising four cells' length to the walk, so a wall without towers is still
+  climbed. One stepped form fitted to the wall's face, cut as a stair piece.
+- **Lights**: lantern brackets on the gate's faces and braziers on the walk,
+  ordinary `Lantern` pieces (lit by the cell light field, `lamps-and-lanterns`).
+
+### 15. Laying a wall out: traced on the hex grid
+
+- **Traced like a road**, with survey stakes (`townsfolk` 39, the road
+  planner, design 42). With a wall preset picked at the drafting table (or
+  the Blueprint slot in build mode), the player drives a stake at each turn
+  of the wall. The wall's line between two stakes is the straight hex line
+  between their cells, `roads::hex_line`, the road planner's own function, so
+  a wall and a road are traced the same way.
+- **Closed or open.** Driving a stake on the first one closes the ring round
+  the town; a wall may also run open (along a cliff, or a river bank). An
+  open wall's ends are finished with a tower or a squared end.
+- **It follows the ground in steps.** Each run stands on its own cell's
+  ground and its walk is that ground plus the preset's height, so the walk
+  steps by whole layers where the ground does (decision 14's stairs). A step
+  of more than `max_footing` (2) layers between two runs is refused: "Too
+  steep for a wall".
+- **The gate** is set on the line with the gate piece: aimed at a run, the
+  gate takes it and its neighbour along the line. A closed wall needs one
+  gate before it can be set out ("No way in", the planner's `way_in`, a
+  refusal for a closed wall rather than a warning). A world road or a
+  player's road crossing the line becomes a gate's place by default.
+- **Towers** fall at every stake where the line turns, and on a straight run
+  every `tower_every` (8) cells, for a preset with towers; the planner can
+  add or take one away on any run.
+- **Checks**: decision 5's whole-site check, per cell of the line (a
+  pentagon, a tree, a solid block, a piece already there: "Something is in
+  the way"); the line may not cross a house, a town's footprint or another
+  wall except at a gate; `max_wall_cells` (96) cells long. A wall against a
+  world town's wall is allowed and meets it as two masonry cells meet.
+- **On the map and in the planner** the wall plan is drawn as the planner's
+  other plans are: the line's cells, stakes, gate and towers, red where a
+  check fails.
+
+### 16. Building a wall
+
+- **A construction site**, exactly as a house (decision 6): the
+  `building-site` record, stakes at every turn, lime lines along the line's
+  cells, every piece a ghost, the count left and the bill, struck with the
+  mallet from the pack.
+- **Pieces in order of what holds them up**: a stone run is four pieces
+  (the footing course to a layer, the wall to half its height, the wall to
+  its walk, the walk with its parapet), so a long wall rises along its whole length, never one finished
+  cell at a time; a tower is its body then its roof; a gate is its arch,
+  then its doors; a palisade run is its bank, then its logs, then its rails.
+  Scaffolding goes up beside a stone run above 3 layers, as for a house's
+  upper storey (decision 6).
+- **Changed mid-build like any blueprint** (decision 7): move a stake, add
+  one, move the gate, add a tower, or swap the preset. The line is re-traced,
+  the diff is by cell and piece: runs still on the line keep what is built;
+  new cells are ghosts; built runs no longer on the line are **marked** and
+  give back `refund_share` when taken down. A palisade swapped for stone
+  marks its logs and ghosts the stone on the same cells.
+- **Finished** when every piece is built: the stakes and lime go, the
+  lanterns and braziers are lit at dusk as every lantern is.
+
+### 17. Presets and materials
+
+`assets/config/blueprints.ron` gains a wall group (ids never renamed):
+
+| Preset | Height | Pieces | Materials | Goods (first guesses) |
+| --- | --- | --- | --- | --- |
+| `palisade` | logs 4 m | runs of logs on an earth bank, back rails, a log gate | `bark`, `timber`, `dirt` | 3 log a cell; gate 6 log, 2 rope |
+| `stone-wall` | walk 5 layers, merlons 1.2 m | runs, gate with doors, wall stairs | `rubble`, `flag`, `stone` vault, `plank` doors, `iron` | 12 stone a cell; gate 10 planks, 2 iron ingot; stair 8 stone |
+| `stone-wall-towers` | walk 8 layers (the world's), towers 10 m | the stone wall, with towers at every turn and every 8 cells | as above, towers `stone` with `slate` cones | as above; a tower 30 stone, 6 planks |
+
+- All in the game's own settlement textures at the manifest's `repeat_m`,
+  sampled nearest. The doors' leaves are `plank` with their iron bands
+  painted into a new 32 px texture by a committed script in `tools/art/`
+  (CLAUDE.md, "Every model is textured"), with its manifest row; the mockup
+  uses the planks alone.
+- **The palisade's logs are baked** (CLAUDE.md, "Models are baked"): three
+  log variants (`assets/models/props/palisade_log_{a,b,c}.glb`, bark
+  textured, sharpened, smooth across the round), placed by code along the
+  line 0.32 m apart with a seeded lean and height, as trees are scattered.
+  The bank and the stone runs are cut in code, as houses are.
+- Costs go in `building_costs.ron` under the wall pieces; `cost_scale`
+  applies; free worlds ignore them.
+
+### 18. Wells (owner, 2026-11-29: "make the wells part of the building planner too")
+
+- **Presets**: `well`, an open well, and `well-house`, the same under a
+  shingle roof on four posts. One cell each, set out and built piece by
+  piece like any blueprint.
+- **Pieces**: the shaft (dug, one piece a layer, with the shovel or the
+  pickaxe), the lining (fieldstone, one piece), the parapet (a fieldstone
+  ring with a rounded coping, one form), the posts and windlass (a baked
+  model), the bucket (filled by placing a bucket), and for the well house
+  its posts and roof.
+- **The water rule, kept simple**: a well's shaft goes `well_depth` (4)
+  layers below its ground and holds water at its foot. The water is a look
+  and a source of buckets, not a cell of the water rule: it never flows and
+  never floods the shaft. A well can be dug on any ground with soil under it
+  on a body with water; it is refused in a desert biome, on bare rock and
+  on an airless body, "No water here".
+- **What it gives**: F with an empty bucket fills it with fresh water
+  (`survival-mode`'s drink), without using the well up; and it serves
+  `well_serves` (16) residents of the town it stands in (`town-growth`
+  design 5's water need).
+- Goods: 10 stone, 2 log, 1 rope, 1 bucket; the well house adds 4 planks,
+  2 log.
+
+### 19. Saves and multiplayer
+
+- **Pieces are cells or records, the same as houses.** A stone run, a tower
+  and a gate's masonry are `piece` records with new shapes
+  (`Shape::Rampart { cell, base, top, merlons }`, `Shape::Tower { cell,
+  base, top }`); their solids and meshes are derived by `cut_masonry` and the
+  tower kit's cut. Doors, stairs and lanterns are the existing shapes. A
+  well's shaft is a dug cell column (the edit log, as any dig); its lining,
+  parapet and windlass are pieces.
+- **A wall site** is the existing `building-site` record with an optional
+  wall plan (the stakes in order, closed or open, the gate's run, the towers
+  added or taken away, the preset); the line's cells are re-derived from the
+  stakes by `hex_line`, never stored. Serde default, so every existing site
+  reads unchanged.
+- **Old saves are unaffected**: they have no wall pieces or wall sites, and
+  a world town's own wall stays derived from its template, as it is.
+- **One server rule**: `pbd_core::building::wall` (tracing, the checks, the
+  pieces of a run, the diff) runs in single player and on the server in
+  multiplayer; a client sends stakes and strikes, never cells.
+
+### 20. Town growth: a walled town
+
+- A wall closed round a town's claim (`town-growth` design 3) with at least
+  one gate makes it a **walled town**: the town record notes it, townsfolk
+  read it as the world's walled towns' `townsfolk::Walls` (home inside the
+  wall at night), and the map draws it.
+- A town at town stage may ask for a wall on its board (`ask` kind
+  `stone-wall`), and asks for a well when its water need is short
+  (`ask` kind `well`). A town never raises a wall by itself; a well it may
+  raise as a growth plot, from the `well` preset.
+- Recommendation taken (ask only with screenshots) for everything in
+  decisions 13 to 20 that is not the owner's words above, except what the
+  survey asks with the Town walls tab's screenshots (W28 to W30).
+
+### 21. Tunables added
+
+| Tunable | Default | Unit | What it changes |
+| --- | --- | --- | --- |
+| `max_wall_cells` | 96 | cells | the longest wall |
+| `tower_every` | 8 | cells | towers on a straight run |
+| `well_depth` | 4 | layers | how deep a well's shaft goes |
+| `well_serves` | 16 | residents | how many a well serves (`town-growth`) |
+
+### 22. The mockup (M6 version 5)
+
+The Civil works tab is gone; **Town walls** (`#walls`, `docs/mockups/building/walls.js`)
+takes its place. A hamlet of four houses round a well on stepped ground, a
+plan canvas to trace the wall's stakes on the hex grid (a ring of six, or
+open), the three presets, the ghost and the bill, the build stage by stage
+(set out, footings, half height, the whole wall, the gate, towers, walk and
+merlons, finished), the gate's doors open or shut, and a change mid-build
+(marked runs). By day and at night, lit by the gate's lanterns, the walk's
+braziers, the houses' windows and the well's lamp, each lighting what is
+near it. Views: Gate, Corner, Walk, Well, All. Screenshots
+`docs/screenshots/town-walls/`, software rendered in a cloud session.
+
 ## Risks / Trade-offs
 
 - **Two ways to build.** Free and planned worlds behave differently. Kept to
@@ -565,6 +796,9 @@ between two stringers, which the walker walks up.
   house.
 - **Costs are new.** Every number in decision 8 is a first guess, in the
   mockup's sliders; the owner tunes them there.
+- **A wall is long.** 96 cells of masonry is a big site; its pieces are
+  four to a cell so the ghost and the HUD stay small, and only the cells
+  within `ghost_reach_m` draw their ghost.
 
 ## Migration Plan
 

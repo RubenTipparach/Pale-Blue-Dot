@@ -11,7 +11,7 @@ The owner, 2026-11-29, verbatim:
 > mockup stuff for rest of phase 4, propose how were gonna do power stuff,
 > and what kind of automations we cando
 
-Phase 4a is infrastructure: town building, civil works and early power
+Phase 4a is infrastructure: town building (with town walls) and early power
 (CLAUDE.md, "The first game loop"). `early-power` gives the player a
 windmill's shaft, a water mill's few kW and a pole line, with no batteries.
 This change is what that power is for: the first things a player can leave

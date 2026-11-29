@@ -18,7 +18,8 @@ The owner, 2026-11-26, verbatim:
 
 and, the same day: "phase 4 is two parts that can be worked on in parallel:
 infrastructure and survival". Early power is phase 4's infrastructure part,
-beside town building and civil works (CLAUDE.md, "The first game loop";
+beside town building and town walls (civil works were dropped, owner
+2026-11-29; CLAUDE.md, "The first game loop";
 power generation's first rungs, water and wind, were bumped to phase 4 on
 2026-11-21).
 

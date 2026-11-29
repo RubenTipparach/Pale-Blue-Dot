@@ -155,7 +155,11 @@ New goods and blocks are proposals; every input is a good the game has.
   flow of 1.2 m/s or more. A frozen river gives 0. Rain that raises the flow
   raises the output, as M20's dam does.
 - **The sluice** (F at the house) lifts the wheel out of the race: 0 kW
-  while shut. It is the only way to stop a mill short of breaking it.
+  while shut. It is the only way to stop a mill short of breaking it. The
+  sluice and the race under the wheel are the mill's own pieces, part of the
+  mill house; no dug mill race feeds it. Civil works, which planned a mill
+  race with a head gate, were dropped (owner, 2026-11-29: "I would get rid of
+  civil works"), so the mill reads the river's own flow, as above.
 - **Leads into M20**: 6 kW a mill against M20's 500 kW dam at full flow and
   150 kW turbine; the dam is the same rule (flow) at a step it needs.
 

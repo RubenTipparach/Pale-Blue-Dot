@@ -1,10 +1,9 @@
 """Stand-in item icons for M33's INFRASTRUCTURE tab (docs/mockups/mission-tree.html#infrastructure).
 
 The game has no icon yet for infrastructure-missions' new goods, stations and
-works (design 3): a mason's bench, dressed stone, mortar, the civil works'
-blueprints (a well, a retaining wall, a culvert, a stone bridge, a ferry, a
-mill race), a plot, a blueprint sheet, a market stall, a signpost for a road
-between towns, and a town that grows a tier. These are 16 x 16 UI icons in the
+works (design 3): the town walls' blueprints (a palisade, a stone wall, a gate
+and a tower; the civil works were dropped, owner 2026-11-29), a well, a plot,
+a blueprint sheet, a market stall, a signpost for a road between towns, and a town that grows a tier. These are 16 x 16 UI icons in the
 item set's manner, drawn with early_power_icons.py's kit (a ramp lit from the
 top left and the 1 px dark outline UI icons keep; CLAUDE.md keeps outlines to
 UI icons), for the mockup only and labelled there as stand-ins; the game's own
@@ -27,32 +26,6 @@ C.update({
 })
 
 
-def mason_bench(d):
-    rect(d, (1, 8, 14, 10), "W")
-    line(d, (1, 8), (14, 8), "T")
-    rect(d, (2, 11, 3, 15), "w")
-    rect(d, (12, 11, 13, 15), "w")
-    rect(d, (4, 4, 10, 7), "S")
-    line(d, (4, 7), (10, 7), "s")
-    line(d, (11, 2), (14, 5), "I", 2)
-    rect(d, (9, 1, 11, 3), "w")
-
-
-def dressed_stone(d):
-    poly(d, [(2, 6), (8, 3), (14, 6), (8, 9)], "S")
-    poly(d, [(2, 6), (8, 9), (8, 15), (2, 12)], "s")
-    poly(d, [(8, 9), (14, 6), (14, 12), (8, 15)], "z")
-    line(d, (4, 6), (8, 4), "F")
-
-
-def mortar(d):
-    poly(d, [(1, 8), (15, 8), (13, 14), (3, 14)], "w")
-    line(d, (2, 9), (14, 9), "W")
-    ell(d, (2, 4, 14, 10), "f")
-    px(d, [(5, 6), (9, 5), (11, 7)], "s")
-    line(d, (10, 1), (13, 6), "v", 2)
-
-
 def well(d):
     rect(d, (2, 9, 13, 14), "s")
     for x in (2, 6, 10):
@@ -66,57 +39,48 @@ def well(d):
     px(d, [(5, 13), (10, 12)], "A")
 
 
-def retaining_wall(d):
-    poly(d, [(0, 4), (8, 4), (8, 15), (0, 15)], "D")
-    px(d, [(2, 7), (5, 10), (3, 13)], "d")
-    for y, off in ((5, 0), (8, 2), (11, 0)):
-        rect(d, (8, y, 15, y + 2), "S")
-        line(d, (8, y + 2), (15, y + 2), "s")
-        line(d, (11 + off, y), (11 + off, y + 2), "z")
-    rect(d, (8, 14, 15, 15), "s")
-    line(d, (0, 4), (8, 4), "g")
+def palisade(d):
+    poly(d, [(0, 15), (2, 12), (14, 12), (15, 15)], "D")
+    for i, x in enumerate(range(1, 15, 3)):
+        top = 2 + (i % 2)
+        rect(d, (x, top + 2, x + 1, 13), "W")
+        line(d, (x + 1, top + 2), (x + 1, 13), "w")
+        px(d, [(x, top + 1), (x + 1, top + 1)], "w")
+        px(d, [(x, top)], "v")
+    line(d, (0, 7), (15, 7), "v")
 
 
-def culvert(d):
-    rect(d, (0, 3, 15, 6), "D")
-    line(d, (0, 3), (15, 3), "f")
-    rect(d, (0, 6, 15, 13), "s")
-    ell(d, (4, 7, 11, 16), "z")
-    ell(d, (5, 8, 10, 16), "a")
-    rect(d, (0, 13, 15, 15), "A")
-    px(d, [(2, 14), (12, 14), (7, 12)], "c")
-    line(d, (0, 6), (15, 6), "S")
+def stone_wall(d):
+    for x in (1, 5, 9, 13):
+        rect(d, (x, 2, x + 1, 4), "S")
+    rect(d, (0, 4, 15, 15), "S")
+    for y, off in ((6, 0), (9, 2), (12, 0)):
+        line(d, (0, y), (15, y), "s")
+        for x in range(1 + off, 15, 4):
+            line(d, (x, y - 2), (x, y), "z")
+    line(d, (0, 15), (15, 15), "z")
 
 
-def stone_bridge(d):
-    rect(d, (0, 12, 15, 15), "A")
-    px(d, [(2, 13), (11, 14)], "c")
-    rect(d, (0, 4, 15, 7), "S")
-    line(d, (0, 4), (15, 4), "F")
-    rect(d, (0, 7, 15, 12), "s")
-    ell(d, (3, 8, 12, 18), "a")
-    ell(d, (3, 9, 12, 19), "A")
-    for x in (2, 7, 12):
-        line(d, (x, 5), (x, 6), "z")
+def wall_gate(d):
+    rect(d, (0, 3, 15, 15), "S")
+    for x in (0, 4, 8, 12):
+        rect(d, (x, 1, x + 1, 3), "S")
+    line(d, (0, 7), (15, 7), "s")
+    poly(d, [(4, 15), (4, 9), (6, 7), (9, 7), (11, 9), (11, 15)], "W")
+    line(d, (7, 8), (7, 15), "v")
+    line(d, (4, 11), (11, 11), "j")
+    px(d, [(6, 12), (9, 12)], "i")
 
 
-def ferry(d):
-    line(d, (0, 3), (15, 3), "f")
-    rect(d, (0, 2, 1, 15), "w")
-    rect(d, (14, 2, 15, 15), "w")
-    rect(d, (2, 11, 15, 15), "A")
-    rect(d, (4, 8, 11, 10), "W")
-    line(d, (4, 10), (11, 10), "v")
-    line(d, (7, 3), (7, 8), "t")
-    px(d, [(3, 13), (12, 14)], "c")
-
-
-def mill_race(d):
-    poly(d, [(0, 2), (6, 2), (12, 12), (15, 12), (15, 15), (9, 15), (2, 6), (0, 6)], "s")
-    poly(d, [(0, 3), (5, 3), (11, 13), (15, 13), (15, 14), (10, 14), (3, 5), (0, 5)], "A")
-    px(d, [(2, 4), (7, 8), (12, 13)], "c")
-    ell(d, (9, 1, 15, 7), "w")
-    ell(d, (11, 3, 13, 5), "W")
+def wall_tower(d):
+    rect(d, (0, 9, 15, 15), "s")
+    rect(d, (4, 5, 11, 15), "S")
+    line(d, (4, 9), (11, 9), "s")
+    line(d, (4, 12), (11, 12), "s")
+    poly(d, [(3, 5), (7, 0), (8, 0), (12, 5)], "j")
+    line(d, (8, 1), (11, 5), "i")
+    rect(d, (7, 7, 8, 8), "O")
+    rect(d, (6, 12, 9, 15), "v")
 
 
 def plot(d):
@@ -174,15 +138,11 @@ def town_tier(d):
 
 
 ICONS = {
-    "mason-bench": mason_bench,
-    "dressed-stone": dressed_stone,
-    "mortar": mortar,
+    "palisade": palisade,
+    "stone-wall": stone_wall,
+    "wall-gate": wall_gate,
+    "wall-tower": wall_tower,
     "well": well,
-    "retaining-wall": retaining_wall,
-    "culvert": culvert,
-    "stone-bridge": stone_bridge,
-    "ferry": ferry,
-    "mill-race": mill_race,
     "plot": plot,
     "blueprint": blueprint,
     "market": market,
