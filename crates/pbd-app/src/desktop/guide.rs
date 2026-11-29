@@ -15,28 +15,64 @@
 //! entry each scroll under the wheel, with a stone groove and an oak grip
 //! while they overflow, and each entry has its species' "now" map
 //! (`fish_map`) and a "Show on map" plaque that puts it on the map.
+//!
+//! A Plants tab beside the Fish one (`plant-guide`) lists the crops the same
+//! way: what each grows in, how long it takes, what it gives, where its
+//! seeds come from, and where on the planet it grows (`plant_map`).
 
 use super::fish_map::FishMaps;
 use super::map_screen::{MapChoice, MapOverlay, MapRaster, MapView};
 use super::menu::{self, MenuAction, Panel, Screen};
+use super::plant_map::PlantMaps;
 use super::slots::ItemIcons;
 use bevy::input::mouse::{MouseScrollUnit, MouseWheel};
 use bevy::prelude::*;
 use bevy::ui::RelativeCursorPosition;
-use pbd_app::config::FaunaConfig;
+use pbd_app::config::{FarmConfig, FaunaConfig};
 use pbd_app::fish::{Body, guide_facts};
 use pbd_app::hotbar::Hotbar;
 use pbd_app::saves::WorldSave;
-use pbd_app::ui_kit::{self, KitPiece, KitText, Set, UiKit, plaque, plaque_label};
+use pbd_app::ui_kit::{self, KitPiece, KitText, Plaque, Set, UiKit, plaque, plaque_label};
+use pbd_core::farming::{Climate, Crop, FarmSettings, sprouts_seed};
 use pbd_core::fauna::Origin;
 use pbd_core::inventory::Item;
-use pbd_core::locale::{tr, tr_with};
+use pbd_core::locale::{Localized, sentence, tr, tr_with};
+use pbd_core::planet_gen::Biome;
+use pbd_core::terrain::Material;
+
+/// The guide's two books, one tab each (`plant-guide` design P1).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Book {
+    #[default]
+    Fish,
+    Plants,
+}
 
 /// Which entry the guide is on.
 #[derive(Resource, Default, Clone, Copy, Debug)]
 pub struct GuidePage {
     pub species: u16,
+    /// The open tab.
+    pub book: Book,
+    /// The plant entry, by its row in `farming::CROPS`.
+    pub crop: u8,
 }
+
+/// A tab plaque, for its book.
+#[derive(Component)]
+pub struct GuideTab(pub Book);
+
+/// A book's list, shown while its tab is open.
+#[derive(Component)]
+pub struct GuideList(pub Book);
+
+/// A plant list row, by crop index.
+#[derive(Component)]
+pub struct GuidePlant(pub u8);
+
+/// A plant entry's "Show on map" plaque, for its crop.
+#[derive(Component)]
+pub struct GuidePlantOnMap(pub u8);
 
 /// The part of the page rebuilt when the entry changes.
 #[derive(Component)]
@@ -151,6 +187,23 @@ pub fn spawn(
                     menu::lintel(panel, &kit, tr("guide.title"));
                     panel
                         .spawn(Node {
+                            column_gap: px(4),
+                            margin: UiRect::bottom(px(4)),
+                            ..default()
+                        })
+                        .with_children(|tabs| {
+                            for (book, words) in [
+                                (Book::Fish, tr("guide.tab.fish")),
+                                (Book::Plants, tr("guide.tab.plants")),
+                            ] {
+                                tabs.spawn((plaque(&kit, Set::Stone, 50.0), GuideTab(book)))
+                                    .with_children(|b| {
+                                        b.spawn(plaque_label(Set::Stone, words));
+                                    });
+                            }
+                        });
+                    panel
+                        .spawn(Node {
                             column_gap: px(9),
                             ..default()
                         })
@@ -171,12 +224,19 @@ pub fn spawn(
                                     GuideScroll(Pane::List),
                                 ))
                                 .with_children(|list| {
-                                    if roster.is_empty() {
-                                        list.spawn(text(tr("guide.nothing_lives"), 10.0, DIM));
-                                    }
-                                    for (index, species) in roster.iter().enumerate() {
-                                        row(list, &kit, index as u16, &species.name(), &icons);
-                                    }
+                                    list.spawn(list_column(Book::Fish)).with_children(|list| {
+                                        if roster.is_empty() {
+                                            list.spawn(text(tr("guide.nothing_lives"), 10.0, DIM));
+                                        }
+                                        for (index, species) in roster.iter().enumerate() {
+                                            row(list, &kit, index as u16, &species.name(), &icons);
+                                        }
+                                    });
+                                    list.spawn(list_column(Book::Plants)).with_children(|list| {
+                                        for crop in Crop::all() {
+                                            plant_row(list, &kit, crop, &icons);
+                                        }
+                                    });
                                 });
                             groove(columns, &kit, Pane::List);
                             columns.spawn((
@@ -197,6 +257,23 @@ pub fn spawn(
                         });
                 });
         });
+}
+
+/// A book's column in the list pane, shown while its tab is open.
+fn list_column(book: Book) -> impl Bundle {
+    (
+        Node {
+            flex_direction: FlexDirection::Column,
+            row_gap: px(1),
+            display: if book == Book::Fish {
+                Display::Flex
+            } else {
+                Display::None
+            },
+            ..default()
+        },
+        GuideList(book),
+    )
 }
 
 /// One row of the species list: a pressable thumbnail, name and count.
@@ -232,6 +309,47 @@ fn row(list: &mut ChildSpawnerCommands, kit: &UiKit, index: u16, name: &str, ico
         });
 }
 
+/// One row of the plant list: a pressable icon and name.
+fn plant_row(list: &mut ChildSpawnerCommands, kit: &UiKit, crop: Crop, icons: &ItemIcons) {
+    let row = crop.row();
+    list.spawn((
+        plaque(kit, Set::Stone, 48.0),
+        GuidePlant(crop.index() as u8),
+    ))
+    .insert(Node {
+        align_items: AlignItems::Center,
+        column_gap: px(4),
+        height: px(22),
+        padding: UiRect::axes(px(6), px(3)),
+        flex_shrink: 0.0,
+        ..default()
+    })
+    .with_children(|line| {
+        if let Some(icon) = icons.goods.get(row.produce.index()) {
+            line.spawn((
+                ImageNode::new(icon.clone()),
+                Node {
+                    width: px(16),
+                    height: px(16),
+                    ..default()
+                },
+            ));
+        }
+        line.spawn((
+            text(sentence(&row.name()), 10.0, ui_kit::LABEL),
+            Node {
+                flex_grow: 1.0,
+                ..default()
+            },
+        ));
+    });
+}
+
+/// The crop a held good is the seed or the produce of.
+pub fn crop_of_good(good: pbd_core::goods::Good) -> Option<Crop> {
+    Crop::of_seed(good).or_else(|| Crop::all().find(|c| c.row().produce == good))
+}
+
 /// J opens the guide from the world and closes it again. `PreUpdate` after
 /// `menu::toggle`, before the world's readers, like every key a menu owns.
 pub fn open(
@@ -245,8 +363,18 @@ pub fn open(
     }
     match *screen {
         Screen::Playing => {
-            if let Some(Item::Fish(species)) = hotbar.and_then(|h| h.held()).map(|s| s.item) {
-                page.species = species;
+            match hotbar.and_then(|h| h.held()).map(|s| s.item) {
+                Some(Item::Fish(species)) => {
+                    page.species = species;
+                    page.book = Book::Fish;
+                }
+                Some(Item::Good(good)) => {
+                    if let Some(crop) = crop_of_good(good) {
+                        page.crop = crop.index() as u8;
+                        page.book = Book::Plants;
+                    }
+                }
+                _ => {}
             }
             *screen = Screen::Guide;
         }
@@ -257,9 +385,10 @@ pub fn open(
     }
 }
 
-/// A species row pressed: turn to its entry.
+/// A species or plant row pressed: turn to its entry.
 pub fn press(
     rows: Query<(&Interaction, &MenuAction), Changed<Interaction>>,
+    plants: Query<(&Interaction, &GuidePlant), Changed<Interaction>>,
     mut page: ResMut<GuidePage>,
 ) {
     for (interaction, action) in &rows {
@@ -267,6 +396,77 @@ pub fn press(
             page.species = *index;
         }
     }
+    for (interaction, plant) in &plants {
+        if *interaction == Interaction::Pressed {
+            page.crop = plant.0;
+        }
+    }
+}
+
+/// A tab pressed: open its book.
+pub fn tab(
+    tabs: Query<(&Interaction, &GuideTab), Changed<Interaction>>,
+    mut page: ResMut<GuidePage>,
+) {
+    for (interaction, tab) in &tabs {
+        if *interaction == Interaction::Pressed && page.book != tab.0 {
+            page.book = tab.0;
+        }
+    }
+}
+
+/// A crop's facts as the entry lists them, read off the crop's row and its
+/// tuning, never written twice (`plant-guide` design P2).
+pub fn plant_facts(crop: Crop, farm: &FarmSettings) -> Vec<(Localized, Localized)> {
+    let row = crop.row();
+    let tuning = farm.of(crop);
+    let climates = row
+        .climates
+        .iter()
+        .map(|c| c.name().into_string())
+        .collect::<Vec<_>>()
+        .join(", ");
+    let days = format!("{}", tuning.days);
+    vec![
+        (tr("guide.plant.grows_in"), Localized::verbatim(climates)),
+        (
+            tr("guide.plant.ripe_in"),
+            tr_with("guide.plant.days", &[("count", &days)]),
+        ),
+        (
+            tr("guide.plant.gives"),
+            tr_with(
+                "guide.plant.yield",
+                &[
+                    ("item", &sentence(&row.produce.name())),
+                    ("count", &tuning.produce),
+                ],
+            ),
+        ),
+        (
+            tr("guide.plant.seeds_back"),
+            tr_with(
+                "guide.plant.yield",
+                &[
+                    ("item", &sentence(&row.seed.name())),
+                    ("count", &tuning.seeds),
+                ],
+            ),
+        ),
+        (tr("guide.plant.seeds_from"), seeds_from(crop)),
+    ]
+}
+
+/// Where a crop's seeds turn up: tilled grass where it grows, and the
+/// desert's sand too when the desert's climate is one of its own (the rule
+/// `sprouts_seed` digs by), or a wild plant picked.
+pub fn seeds_from(crop: Crop) -> Localized {
+    let sand = sprouts_seed(Material::DesertSand) && crop.grows_in(Climate::of(Biome::Desert));
+    tr(if sand {
+        "guide.plant.from_grass_or_sand"
+    } else {
+        "guide.plant.from_grass"
+    })
 }
 
 /// Fill the open page: the counts down the list and the entry beside it.
@@ -282,11 +482,21 @@ pub fn paint(
     mut entry: Query<(Entity, &mut ScrollPosition), With<GuideEntry>>,
     mut counts: Query<(&GuideCount, &mut Text)>,
     kit: Res<UiKit>,
+    farm: Res<FarmConfig>,
+    mut tabs: Query<(&GuideTab, &mut Plaque)>,
+    mut lists: Query<(&GuideList, &mut Node)>,
+    mut seen: Local<Option<std::collections::BTreeMap<u16, pbd_app::saves::CatchRecord>>>,
 ) {
     if *screen != Screen::Guide {
         return;
     }
-    let saved = save.as_ref().is_some_and(|s| s.is_changed());
+    // The save changes nearly every frame in play; rebuild only on a new
+    // catch, or the kit text never lives long enough to be laid out.
+    let now = save.as_ref().map(|s| s.catches.clone());
+    let saved = *seen != now;
+    if saved {
+        *seen = now;
+    }
     if !screen.is_changed() && !page.is_changed() && !saved {
         return;
     }
@@ -296,6 +506,37 @@ pub fn paint(
             .and_then(|c| c.get(&count.0))
             .map_or(0, |record| record.count);
         label.0 = if n == 0 { "-".into() } else { format!("x{n}") };
+    }
+    for (tab, mut plaque) in &mut tabs {
+        let on = tab.0 == page.book;
+        if plaque.latched != on {
+            plaque.latched = on;
+        }
+    }
+    for (list, mut node) in &mut lists {
+        let display = if list.0 == page.book {
+            Display::Flex
+        } else {
+            Display::None
+        };
+        if node.display != display {
+            node.display = display;
+        }
+    }
+    if page.book == Book::Plants {
+        let Ok((entry, mut scrolled)) = entry.single_mut() else {
+            return;
+        };
+        if page.is_changed() || screen.is_changed() {
+            scrolled.0 = Vec2::ZERO;
+        }
+        if let Some(crop) = Crop::all().nth(page.crop as usize) {
+            commands.entity(entry).despawn_children();
+            commands.entity(entry).with_children(|entry| {
+                plant_entry(entry, &kit, &icons, &farm.0, crop);
+            });
+        }
+        return;
     }
     let roster = fauna.0.roster(&body.0);
     let Some(species) = roster.get(page.species as usize) else {
@@ -355,6 +596,21 @@ pub fn paint(
                     words.spawn(text(caught, 10.0, INK));
                 });
             });
+        // Where it spawns now (design F3): the base, dimmed, with the mask
+        // over it, compass north up as the map draws it.
+        entry.spawn(text(tr("guide.spawns_now"), 9.0, DIM));
+        thumbnail(entry);
+        entry
+            .spawn(Node {
+                flex_shrink: 0.0,
+                ..default()
+            })
+            .with_children(|row| {
+                row.spawn((plaque(&kit, Set::Stone, 30.0), GuideShowOnMap(page.species)))
+                    .with_children(|b| {
+                        b.spawn(plaque_label(Set::Stone, tr("guide.show_on_map")));
+                    });
+            });
         entry.spawn((
             text(species.entry(), 10.0, INK),
             Node {
@@ -387,60 +643,130 @@ pub fn paint(
                 ..default()
             },
         ));
-        // Where it spawns now (design F3): the base, dimmed, with the mask
-        // over it, compass north up as the map draws it.
-        entry.spawn(text(tr("guide.spawns_now"), 9.0, DIM));
-        entry
-            .spawn((
-                Node {
-                    width: px(THUMB_W),
-                    height: px(THUMB_H),
-                    flex_shrink: 0.0,
-                    border: UiRect::all(px(1)),
+    });
+}
+
+/// The range thumbnail: the dimmed base with a mask over it, compass north
+/// up as the map draws it.
+fn thumbnail(entry: &mut ChildSpawnerCommands) {
+    entry
+        .spawn((
+            Node {
+                width: px(THUMB_W),
+                height: px(THUMB_H),
+                flex_shrink: 0.0,
+                border: UiRect::all(px(1)),
+                ..default()
+            },
+            BorderColor::all(ui_kit::WELL),
+            BackgroundColor(Color::srgb(0.03, 0.07, 0.13)),
+        ))
+        .with_children(|thumb| {
+            let full = || Node {
+                position_type: PositionType::Absolute,
+                left: px(0),
+                top: px(0),
+                width: percent(100.0),
+                height: percent(100.0),
+                ..default()
+            };
+            thumb.spawn((
+                ImageNode {
+                    color: ui_kit::MAP_DIM,
+                    flip_y: true,
                     ..default()
                 },
-                BorderColor::all(ui_kit::WELL),
-                BackgroundColor(Color::srgb(0.03, 0.07, 0.13)),
-            ))
-            .with_children(|thumb| {
-                let full = || Node {
-                    position_type: PositionType::Absolute,
-                    left: px(0),
-                    top: px(0),
-                    width: percent(100.0),
-                    height: percent(100.0),
+                full(),
+                GuideThumbBase,
+            ));
+            thumb.spawn((
+                ImageNode {
+                    flip_y: true,
                     ..default()
-                };
-                thumb.spawn((
-                    ImageNode {
-                        color: ui_kit::MAP_DIM,
-                        flip_y: true,
+                },
+                full(),
+                GuideThumbMask,
+            ));
+        });
+}
+
+/// A crop's entry: its icon and name, where it grows on the planet, and its
+/// facts (`plant-guide` design P2).
+fn plant_entry(
+    entry: &mut ChildSpawnerCommands,
+    kit: &UiKit,
+    icons: &ItemIcons,
+    farm: &FarmSettings,
+    crop: Crop,
+) {
+    let row = crop.row();
+    entry
+        .spawn(Node {
+            column_gap: px(7),
+            align_items: AlignItems::Center,
+            ..default()
+        })
+        .with_children(|head| {
+            if let Some(icon) = icons.goods.get(row.produce.index()) {
+                head.spawn((
+                    ImageNode::new(icon.clone()),
+                    Node {
+                        width: px(48),
+                        height: px(48),
+                        flex_shrink: 0.0,
                         ..default()
                     },
-                    full(),
-                    GuideThumbBase,
                 ));
-                thumb.spawn((
-                    ImageNode {
-                        flip_y: true,
+            }
+            head.spawn(
+                KitText::new(tr(&format!("crop.{}.caps", row.code)), ui_kit::TITLE)
+                    .shadow(ui_kit::INK)
+                    .size(2),
+            );
+        });
+    entry.spawn(text(tr("guide.grows_here"), 9.0, DIM));
+    thumbnail(entry);
+    entry
+        .spawn(Node {
+            flex_shrink: 0.0,
+            ..default()
+        })
+        .with_children(|line| {
+            line.spawn((
+                plaque(kit, Set::Stone, 30.0),
+                GuidePlantOnMap(crop.index() as u8),
+            ))
+            .with_children(|b| {
+                b.spawn(plaque_label(Set::Stone, tr("guide.show_on_map")));
+            });
+        });
+    entry.spawn((
+        text(tr(&format!("crop.{}.entry", row.code)), 10.0, INK),
+        Node {
+            max_width: px(260),
+            ..default()
+        },
+    ));
+    entry
+        .spawn(Node {
+            display: Display::Grid,
+            grid_template_columns: vec![GridTrack::px(60.0), GridTrack::flex(1.0)],
+            row_gap: px(1),
+            column_gap: px(5),
+            ..default()
+        })
+        .with_children(|grid| {
+            for (key, value) in plant_facts(crop, farm) {
+                grid.spawn(text(key, 9.0, DIM));
+                grid.spawn((
+                    text(value, 10.0, INK),
+                    Node {
+                        max_width: px(190),
                         ..default()
                     },
-                    full(),
-                    GuideThumbMask,
                 ));
-            });
-        entry
-            .spawn(Node {
-                flex_shrink: 0.0,
-                ..default()
-            })
-            .with_children(|row| {
-                row.spawn((plaque(&kit, Set::Stone, 30.0), GuideShowOnMap(page.species)))
-                    .with_children(|b| {
-                        b.spawn(plaque_label(Set::Stone, tr("guide.show_on_map")));
-                    });
-            });
-    });
+            }
+        });
 }
 
 /// Put the built pictures in the open entry's thumbnail: the base once the
@@ -450,6 +776,7 @@ pub fn thumbs(
     page: Res<GuidePage>,
     raster: Option<Res<MapRaster>>,
     fish: Option<Res<FishMaps>>,
+    plants: Option<Res<PlantMaps>>,
     mut bases: Query<&mut ImageNode, (With<GuideThumbBase>, Without<GuideThumbMask>)>,
     mut masks: Query<&mut ImageNode, (With<GuideThumbMask>, Without<GuideThumbBase>)>,
 ) {
@@ -457,7 +784,11 @@ pub fn thumbs(
         return;
     }
     let base = raster.and_then(|r| r.base.clone()).unwrap_or_default();
-    let mask = fish.and_then(|f| f.mask(page.species)).unwrap_or_default();
+    let mask = match page.book {
+        Book::Fish => fish.and_then(|f| f.mask(page.species)),
+        Book::Plants => plants.and_then(|p| p.mask(page.crop)),
+    }
+    .unwrap_or_default();
     for mut node in &mut bases {
         if node.image != base {
             node.image = base.clone();
@@ -482,6 +813,23 @@ pub fn show_on_map(
         if *interaction == Interaction::Pressed && *screen == Screen::Guide {
             choice.overlay = MapOverlay::Fish(button.0);
             // The widest view: `MapView::clamped` takes it to the planet.
+            view.px_per_turn = 1.0;
+            *screen = Screen::Map;
+        }
+    }
+}
+
+/// A plant's "Show on map": the whole planet with where that crop grows
+/// (`plant-guide` design P4).
+pub fn show_plant_on_map(
+    buttons: Query<(&Interaction, &GuidePlantOnMap), Changed<Interaction>>,
+    mut screen: ResMut<Screen>,
+    mut choice: ResMut<MapChoice>,
+    mut view: ResMut<MapView>,
+) {
+    for (interaction, button) in &buttons {
+        if *interaction == Interaction::Pressed && *screen == Screen::Guide {
+            choice.overlay = MapOverlay::Plant(button.0);
             view.px_per_turn = 1.0;
             *screen = Screen::Map;
         }
@@ -624,6 +972,84 @@ mod tests {
             app.world().resource::<MapChoice>().overlay,
             MapOverlay::Fish(5)
         );
+    }
+
+    /// "Show on map" on a plant opens the map on its plant overlay, and
+    /// leaving the map clears it (`plant-guide` 2.2).
+    #[test]
+    fn show_plant_on_map_opens_and_leaving_clears() {
+        let mut app = App::new();
+        app.insert_resource(Screen::Guide)
+            .init_resource::<MapChoice>()
+            .init_resource::<MapView>()
+            .add_systems(Update, show_plant_on_map);
+        app.world_mut()
+            .spawn((Interaction::Pressed, GuidePlantOnMap(3)));
+        app.update();
+        assert_eq!(*app.world().resource::<Screen>(), Screen::Map);
+        assert_eq!(
+            app.world().resource::<MapChoice>().overlay,
+            MapOverlay::Plant(3)
+        );
+        app.insert_resource(Screen::Playing)
+            .add_systems(Update, super::super::map_screen::clear_fish);
+        app.update();
+        assert_eq!(
+            app.world().resource::<MapChoice>().overlay,
+            MapOverlay::None
+        );
+    }
+
+    /// A tab press opens its book (`plant-guide` 1.1).
+    #[test]
+    fn a_tab_press_switches_the_book() {
+        let mut app = App::new();
+        app.init_resource::<GuidePage>().add_systems(Update, tab);
+        app.world_mut()
+            .spawn((Interaction::Pressed, GuideTab(Book::Plants)));
+        app.update();
+        assert_eq!(app.world().resource::<GuidePage>().book, Book::Plants);
+    }
+
+    /// J with a seed in hand opens the Plants tab on its crop (1.3).
+    #[test]
+    fn j_opens_the_plants_tab_on_the_seed_in_hand() {
+        let mut hotbar = Hotbar::default();
+        let seed = pbd_core::goods::Good::CHILI_SEED;
+        assert_eq!(hotbar.give(Item::Good(seed), 1), 0);
+        let slot = (0..SLOTS)
+            .find(|i| hotbar.get(*i).is_some_and(|s| s.item == Item::Good(seed)))
+            .expect("the seed went in");
+        hotbar.select(slot);
+        let mut app = App::new();
+        app.init_resource::<ButtonInput<KeyCode>>()
+            .insert_resource(Screen::Playing)
+            .init_resource::<GuidePage>()
+            .insert_resource(hotbar)
+            .add_systems(Update, open);
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .press(KeyCode::KeyJ);
+        app.update();
+        let page = *app.world().resource::<GuidePage>();
+        assert_eq!(*app.world().resource::<Screen>(), Screen::Guide);
+        assert_eq!(page.book, Book::Plants);
+        assert_eq!(page.crop as usize, pbd_core::farming::Crop::CHILI.index());
+    }
+
+    /// The facts come from the crop's tuning, and only a crop of the
+    /// desert's climate names desert sand (1.2).
+    #[test]
+    fn plant_facts_read_the_tuning_and_only_hot_crops_name_sand() {
+        let farm = FarmSettings::default();
+        for crop in Crop::all() {
+            let facts = plant_facts(crop, &farm);
+            assert_eq!(facts.len(), 5);
+            let ripe = facts[1].1.clone().into_string();
+            assert!(ripe.contains(&format!("{}", farm.of(crop).days)), "{ripe}");
+            let sand = seeds_from(crop) == tr("guide.plant.from_grass_or_sand");
+            assert_eq!(sand, crop == Crop::CHILI, "{}", crop.row().code);
+        }
     }
 
     /// A pane taller than its window scrolls under the wheel only while the

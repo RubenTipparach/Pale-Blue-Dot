@@ -1254,7 +1254,10 @@ pub fn spawn_ui(
                 },
             ));
             for (index, k) in assets.kits.kits.iter().enumerate() {
-                let texture = |name: &str| server.load(format!("textures/settlement/{name}.png"));
+                // The towns' own loader: the first load of a path fixes its
+                // sampler, and a plain load here left the town walls that
+                // share these textures clamped and linear (streaked).
+                let texture = |name: &str| pbd_app::towns::texture(&server, name);
                 panel
                     .spawn((
                         Node {

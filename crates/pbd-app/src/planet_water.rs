@@ -288,6 +288,17 @@ impl Default for RainShadows {
     }
 }
 
+/// Whether rain gathers on the lens (`weather-rain` R3): the player's WET
+/// LENS. On where nothing has chosen (a capture, a test).
+#[derive(Resource, Clone, Copy, ExtractResource)]
+pub struct LensDrops(pub bool);
+
+impl Default for LensDrops {
+    fn default() -> Self {
+        Self(true)
+    }
+}
+
 /// Where the shells' fall wraps, m: a multiple of every shell's streak cycle
 /// (`RAIN_SHELL_CYCLE_M` in `water.wgsl`, powers of two up to 512), so the
 /// pattern never jumps when it wraps.
@@ -1580,6 +1591,7 @@ pub(super) struct WaterSky<'w> {
     lighting: Option<Res<'w, crate::config::LightingSettings>>,
     fine: Option<Res<'w, super::lod::PlanetFine>>,
     rain_shadows: Option<Res<'w, RainShadows>>,
+    lens_drops: Option<Res<'w, LensDrops>>,
     /// The player's REFLECTIONS (`reflection-quality`).
     reflect_quality: Option<Res<'w, crate::config::ReflectQuality>>,
     /// The game's own water the sheet does not draw (`water-flow` E6).
@@ -1646,6 +1658,7 @@ fn prepare_water_views(
         lighting,
         fine,
         rain_shadows,
+        lens_drops,
         reflect_quality,
         flowing,
         ease,
@@ -1674,6 +1687,7 @@ fn prepare_water_views(
     let ease = ease.as_deref().copied().unwrap_or_default();
     let lit_rain = lighting.as_ref().is_some_and(|l| l.new_model_on());
     let rain_shadows = rain_shadows.is_none_or(|r| r.0);
+    let lens_drops = lens_drops.is_none_or(|r| r.0);
     // `lighting-model`: under the new model the rain's rings on the water are
     // as many as it is raining (the terrain's own rule), not one a cell.
     let rings_follow_rain = lighting.as_ref().is_some_and(|l| l.new_model_on());
@@ -1726,7 +1740,11 @@ fn prepare_water_views(
             0.0
         };
         // And on the lens only when nothing solid is over the eye.
-        let lens_rain = if weather.sheltered { 0.0 } else { sea_rain };
+        let lens_rain = if weather.sheltered || !lens_drops {
+            0.0
+        } else {
+            sea_rain
+        };
         // What the lens holds of it, eased both ways, and the drops' own
         // clock, which stops while no rain reaches the glass (`weather-rain`
         // R3; owner: "fade out instead of abruptly cut", "gradually increase

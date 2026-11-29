@@ -286,11 +286,13 @@ pub fn tillable(material: Material) -> bool {
     )
 }
 
-/// Whether tilling this top turns up a seed: a grassy one.
+/// Whether tilling this top turns up a seed: a grassy one, or the desert's
+/// sand, so a desert's own crop (chili) has seeds where it grows (owner,
+/// 2026-11-28: "chillis work in the desert but you cant get seeds out there").
 pub fn sprouts_seed(material: Material) -> bool {
     matches!(
         material,
-        Material::Grass | Material::DryGrass | Material::JungleGrass
+        Material::Grass | Material::DryGrass | Material::JungleGrass | Material::DesertSand
     )
 }
 
@@ -663,6 +665,14 @@ mod tests {
         }
         assert_eq!(seen.len(), 3, "wheat, turnip and kale on a meadow");
         assert_eq!(seed_turned_up(7, None), None);
+    }
+
+    #[test]
+    fn desert_sand_turns_up_a_desert_seed() {
+        assert!(sprouts_seed(Material::DesertSand));
+        let desert = Climate::of(Biome::Desert);
+        let seed = seed_turned_up(11, desert).unwrap();
+        assert!(Crop::of_seed(seed).unwrap().grows_in(desert));
     }
 
     #[test]

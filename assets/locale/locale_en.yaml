@@ -515,12 +515,20 @@ crew_mission:
     title: Raise the walls
 crop:
   chili:
+    caps: CHILI
+    entry: A hot pepper. It only grows where it is hot, in the desert and the jungle.
     name: chili
   frost-kale:
+    caps: FROST KALE
+    entry: A hardy leaf crop. It grows in the cold and in mild fields.
     name: frost kale
   turnip:
+    caps: TURNIP
+    entry: A quick root crop. It grows in mild fields and in the cold.
     name: turnip
   wheat:
+    caps: WHEAT
+    entry: A grain crop. It grows in mild fields.
     name: wheat
 daylight:
   season:
@@ -555,6 +563,8 @@ farm:
   picked_wild: "Picked wild {crop}: +{seeds} seed"
   planted: "Planted {crop}"
   ripe_in: "{crop}: ripe in {hours} game hours"
+  sapling_needs_stump: Plant it where a tree was cut down
+  sapling_planted: Sapling planted
   seeds_need_tilled: Seeds need tilled soil
   till_under_block: "Can't till under a block"
   tilled: Tilled
@@ -638,11 +648,27 @@ furniture:
 guide:
   caught: "caught {count}, best {best} cm"
   from_tenebris: "from Tenebris ({kind})"
+  grows_here: Where it grows
   new: new to Pale Blue Dot
   not_caught: not caught in this world yet
   nothing_lives: Nothing lives in the water here.
+  plant:
+    days:
+      one: "{count} day"
+      other: "{count} days"
+    from_grass: Till grass where it grows, or pick a wild one
+    from_grass_or_sand: Till grass or desert sand where it grows, or pick a wild one
+    gives: Gives
+    grows_in: Grows in
+    ripe_in: Ripe in
+    seeds_back: Seeds back
+    seeds_from: Seeds from
+    yield: "{item} x {count}"
   show_on_map: Show on map
   spawns_now: Where it spawns now
+  tab:
+    fish: Fish
+    plants: Plants
   tip: "TIP  {tip}"
   title: FIELD GUIDE
 husbandry:
@@ -830,6 +856,8 @@ item:
     name: bucket of sea water
   charcoal:
     name: charcoal
+  sapling:
+    name: sapling
   straw:
     name: straw
   stone-spear:
@@ -1145,6 +1173,8 @@ map:
   north: "N"
   on_the_map: ON THE MAP
   overlay: OVERLAY
+  plant_key: Can grow here
+  plant_note: "{crop}: where it can be grown, over the grayed base."
   scale: "{metres} m a pixel"
   show_on_globe: Show on globe
   snow: "{value} snow"
@@ -1206,6 +1236,7 @@ menu:
     ultra: ULTRA
   quit: QUIT
   rain_shadow: Rain shadow
+  wet_lens: Wet lens
   reflections: Reflections
   render_scale: Render scale
   reset_tab: RESET TAB
@@ -2345,6 +2376,7 @@ time:
   day_on: "+1 DAY"
   fast: "TIME {rate}x"
   hour_on: "+1 HOUR"
+  plus_hours: "+{hours} H"
   line: "TIME  {hours}:{minutes}"
   night: NIGHT
   rate: "{rate}x"

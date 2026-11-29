@@ -55,6 +55,7 @@ pub mod records;
 pub mod river_cache;
 pub mod rivers;
 pub mod roads;
+pub mod saplings;
 pub mod scatter;
 pub mod sea;
 pub mod sea_gather;
