@@ -175,12 +175,6 @@
         torch_flicker: 0.15,
         flame_fps: 11.0,
         flame_m: 0.19,
-        // The soft glow round the flame: across, times flame_m; its
-        // strength lit and unlit (owner, 2026-11-29: "light halos over water
-        // need fixing a bit"; it was 3.0 and 0.5).
-        glow_size: 2.0,
-        glow_lit: 0.25,
-        glow_dim: 0.08,
         torch: (grip: (0.24, -0.33, -0.52), up: (-0.12, 1.0, -0.35)),
         lantern: (grip: (0.25, -0.07, -0.62), up: (1.0, -0.05, 0.25)),
         mushroom: (grip: (0.22, -0.31, -0.46), up: (-0.15, 1.0, -0.5)),
