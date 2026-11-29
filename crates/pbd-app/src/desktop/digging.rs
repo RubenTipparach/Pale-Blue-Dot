@@ -989,7 +989,7 @@ pub fn dig_and_place(
         _ => Err(Refusal::NotABlock),
     };
     // Say once, on the press, why a block will not break.
-    if buttons.just_pressed(MouseButton::Left)
+    if buttons.just_pressed(button)
         && let Err(why) = secs
     {
         let wall_s = time.elapsed_secs();
