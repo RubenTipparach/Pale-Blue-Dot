@@ -313,3 +313,19 @@ what changes: a mesh over the large threshold (256 KiB) gets a buffer of its
 own, made and dropped on every change. The fish schools, every fish in one
 mesh rewritten each frame, are the likely large one; their bake
 (`baked-models` design 4, item 1) is measured against this.
+
+### Measured: the fish schools drawn from baked bodies (2026-11-28)
+
+The owner's path, release with `system-times`, interleaved (`fish-before` =
+the herd cut, `fish-after` = 95a15a84):
+
+| Run | meshes modified a frame | `allocate_and_free_meshes` | fps | p50 / p99 | main p50 |
+| --- | ---: | ---: | ---: | --- | ---: |
+| after 1 | 6.2 | 0.14 ms | 78.5 | 12.6 / 17.6 ms | 11.7 ms |
+| before 2 | 17.2 | 6.04 ms | 65.1 | 14.8 / 23.2 ms | 13.0 ms |
+| after 3 | 6.1 | 0.14 ms | 77.4 | 12.9 / 17.8 ms | 11.9 ms |
+| before 4 | 14.2 | 5.36 ms | 60.3 | 16.2 / 25.1 ms | 14.5 ms |
+
+The allocator was the schools' large per-frame mesh: ~6 ms to 0.14 ms. The
+path's p99 is now inside 16.7 ms plus a frame; no `LATE_PIPELINE`. The look
+check on screen (design 7 of `baked-models`) is still owed.
