@@ -741,7 +741,14 @@ which wait for a request.
     civil works, just the ability to build those town walls would be
     nice, you can roll that into the ouse building/architecture system",
     and "make the wells part of the building planner too";
-    `building-planner`, M6's Town walls tab);
+    `building-planner`, M6's Town walls tab). From the survey (owner,
+    2026-11-29): aqueducts that carry water and items in little boats
+    come in phase 4's automation ("Aquaducts too"); crops need water
+    (`crop-water`); towns grow by missions to build houses for their
+    people, never on their own ("my idea was to take on missions to build
+    out hoses for people"); power lets people cook, run hot water and run
+    conveyor belts; electric windmills come later with batteries ("wind
+    isn't as reliable as water it will need battery to store power");
   - **Survival**: below (`survival-mode`, `wildfire`, M39).
   Survival comes in phase 4 too (owner, 2026-11-22: "bump surivival to
   phase 4 s well"; first planned as 3c, 2026-11-18: "3c will add survival
@@ -775,7 +782,11 @@ which wait for a request.
   `land-transport`; the hand cart and the horse cart moved to phase 3 on
   2026-11-22, above), hiring
   workers to transport goods, and
-  basic conveyors, aqueducts and minecart track (M20, M28).
+  minecart track (M20, M28); basic conveyors and aqueducts come earlier, in
+  phase 4's automation (owner, 2026-11-29). With it, coal and oil power,
+  vehicles, appliances and basic computing (owner, 2026-11-29: "Mass
+  transportation will introduce coal and oil power and we'll have all our
+  vehicle, appliances, basic computing etc").
 - **Then the age of flight and industry** ("after mass transit we'll get
   into age of flight and mass mining, oil, industrialization, advanced power
   generation"): aircraft (M24), mass mining, oil, industry and the power
