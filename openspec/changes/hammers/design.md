@@ -109,6 +109,13 @@ These overrule the decisions below where they disagree.
   stroke count, which is already saved; the bench's drawn peg (design 6) is
   dropped, and the stroke there lands on the plank.
 
+- **The face meets the work (owner, 2026-11-29, on the Hammer tab).** The owner: "the hammer is oriented wrong. The flat end of the hammer should
+  point towards the target that we are hammering". The head's axis is
+  across the handle in the plane of the swing: at the hit the striking face
+  is square onto the piece along the stroke's travel, the peen behind it; at
+  rest the face points forward and down at the crosshair. It holds for the
+  mallet and every hammer, in the mockup and in `held.ron`'s grip.
+
 Every decision below is a recommendation taken (ask only with screenshots)
 unless it says it is asked. The three asked in the survey are marked with
 their ids; their answers are in decision 0.
