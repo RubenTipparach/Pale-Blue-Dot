@@ -1180,6 +1180,9 @@ pub fn dig_and_place(
             )
             .is_some()
             {
+                // The bucket swapped is full or empty: its fill starts over
+                // (`crop-watering` 2).
+                pbd_app::survival::places::reset_bucket(&mut edits, &slots.0);
                 info!(
                     "{} cell {cell} layer {layer} with the bucket",
                     if full {
