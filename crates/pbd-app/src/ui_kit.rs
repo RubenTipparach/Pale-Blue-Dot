@@ -109,6 +109,9 @@ pub const STONE_MID: Color = hex(0x5d778d);
 /// Behind the loading slab.
 pub const NIGHT: Color = hex(0x010e1a);
 /// Over the world behind an out-of-play (timber) menu.
+/// The planet under a map overlay in a small map (the field guide's range
+/// thumbnail), dimmed as the map screen greys it.
+pub const MAP_DIM: Color = Color::srgb(0.55, 0.55, 0.58);
 pub const DIMMER: Color = Color::srgba(1.0 / 255.0, 14.0 / 255.0, 26.0 / 255.0, 0.45);
 
 /// The shadow under a line of body text: one native pixel down and right,

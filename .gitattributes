@@ -1,0 +1,5 @@
+# Tests read these files as text and look for "
+": keep them LF on every
+# checkout, Windows included.
+*.ron text eol=lf
+*.wgsl text eol=lf

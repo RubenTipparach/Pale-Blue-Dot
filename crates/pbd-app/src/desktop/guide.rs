@@ -82,8 +82,6 @@ const KNOB_HEIGHT: f32 = 13.0;
 /// The range thumbnail, native px: twice as wide as tall, as the map is.
 const THUMB_W: f32 = 240.0;
 const THUMB_H: f32 = 120.0;
-/// The base under the mask, dimmed as the map greys it under an overlay.
-const THUMB_DIM: Color = Color::srgb(0.55, 0.55, 0.58);
 
 /// A pane's groove and grip beside it, hidden until it overflows.
 fn groove(parent: &mut ChildSpawnerCommands, kit: &UiKit, pane: Pane) {
@@ -415,7 +413,7 @@ pub fn paint(
                 };
                 thumb.spawn((
                     ImageNode {
-                        color: THUMB_DIM,
+                        color: ui_kit::MAP_DIM,
                         flip_y: true,
                         ..default()
                     },
