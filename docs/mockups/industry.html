@@ -69,6 +69,7 @@ button{font:inherit;color:inherit}
 .tag3d{position:absolute;left:0;top:0;font:11px/1.3 var(--mono);color:var(--hud);background:rgba(5,15,20,.8);border:1px solid var(--hudline);padding:1px 6px;white-space:nowrap;pointer-events:none;transform:translate(-50%,-100%)}
 .tag3d.late{border-color:var(--ether);color:#f3c6e0}
 .tag3d.warm{border-color:rgba(255,138,61,.6)}
+.tag3d.look{font:12px/1.3 var(--body);color:#f4efe2;background:rgba(10,10,8,.62);border:0;border-radius:3px;padding:2px 8px;text-shadow:0 1px 0 #000}
 /* side panel */
 .field{display:grid;gap:5px}
 .field > span{font-family:var(--display);letter-spacing:.1em;text-transform:uppercase;font-size:11.5px;color:var(--muted)}
@@ -215,7 +216,7 @@ dialog.info .ibody{padding:14px;display:grid;gap:28px;overflow:auto}
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="building/scene-kit.js?v=1"></script>
-<script src="industry/early.js?v=1"></script>
+<script src="industry/early.js?v=2"></script>
 <script>
 "use strict";
 window.addEventListener("error", e => { const el = document.getElementById("err"); el.hidden = false; el.textContent += (e.message || e) + " @" + (e.lineno || "") + "\n"; });

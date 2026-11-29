@@ -1,7 +1,8 @@
-// The towns mockup's Grow and Plan scenes (`town-growth` task 1.3, M15
-// version 7): each stage by day (15:30) and at 22:30, the town with its food
-// failing at night, a walk-in view at each stage, and the plan table, at
-// desktop width and at phone width.
+// The towns mockup's Grow and Plan scenes (`town-growth`, M15 version 12):
+// each stage by day (15:30) and at 22:30, the town board and the plot its
+// house job marks at each stage, the town with its food failing at night,
+// the powered houses' stove glow at night, a walk-in view at each stage, and
+// the plan table, at desktop width and at phone width.
 // Usage: THREE_JS=<path to three.min.js r128> NODE_PATH=$(npm root -g)
 // node tools/mockup_town_growth_shots.js <towns.html> <out dir>
 // SwiftShader (software GL): for a container with no GPU only (CLAUDE.md).
@@ -38,6 +39,9 @@ const fs = require("fs"); const { chromium } = require("playwright");
         await page.evaluate(() => { teleport(GOTO.road); window.__tg.setView("walk"); });
         await snap(`grow-${nm}-walk-day`);
         await night(true); await snap(`grow-${nm}-walk-night`);
+        await night(false);
+        await page.evaluate(() => { teleport(GOTO.board); window.__tg.setView("walk"); }); await snap(`grow-${nm}-board-day`);
+        await page.evaluate(() => { teleport(GOTO.plot); window.__tg.setView("walk"); }); await snap(`grow-${nm}-job-plot-day`);
       }
     }
     if (!tag) {
@@ -50,6 +54,8 @@ const fs = require("fs"); const { chromium } = require("playwright");
       await night(false); await snap("grow-town-mill-day");
       await page.evaluate(() => { teleport(GOTO.green); window.__tg.setView("walk"); });
       await night(true); await snap("grow-town-green-night");
+      await page.evaluate(() => { const o = window.__tg.ORB; Object.assign(o, { ty: 2, tx: cx(14, 17), tz: cz(14, 17), dist: 24, yaw: -1.75, pitch: 0.4 }); window.__tg.setView("overview"); });
+      await snap("grow-town-stove-night");
     }
     // the plan
     await page.evaluate(() => window.__tg.loadScene("plan")); await page.waitForTimeout(300);

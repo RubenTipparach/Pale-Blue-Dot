@@ -66,17 +66,26 @@ const TYPES = { ".html": "text/html", ".js": "text/javascript", ".png": "image/p
     await p.evaluate(() => { EARLY.AU.saw = true; side(); }); await stage("automation-night-saw-on");
     await p.evaluate(() => { EARLY.AU.saw = false; side(); setRun(true); }); await p.waitForTimeout(2500); await stage("automation-night-running");
     await p.evaluate(() => setRun(false));
+    await cam({ tx: -12, ty: 2.5, tz: 4.5, dist: 12, yaw: 0.5, pitch: 0.4 }); await stage("automation-night-grinder-lamp");
+    await cam({ tx: -12, ty: 1.8, tz: -7.4, dist: 9, yaw: 1.65, pitch: 0.4 }); await stage("automation-night-belt");
     await go("automation"); await cam({ tx: -11, ty: 2.5, tz: 5, dist: 13, yaw: 0.35, pitch: 0.35 }); await stage("automation-day-grinder-chute-mixer");
-    await cam({ tx: 10, ty: 1.5, tz: -4, dist: 16, yaw: 0.25, pitch: 0.4 }); await stage("automation-day-noria-flume");
+    await cam({ tx: 10, ty: 2, tz: -3.2, dist: 13, yaw: 0.35, pitch: 0.25 }); await stage("automation-day-aqueduct-stone");
+    await cam({ tx: 2, ty: 1.8, tz: -3.4, dist: 7, yaw: 0.55, pitch: 0.6 }); await stage("automation-day-aqueduct-boats");
+    await cam({ tx: 8, ty: 0.8, tz: -8, dist: 13, yaw: 0.25, pitch: 0.55 }); await stage("automation-day-crops-water");
+    await cam({ tx: -12.3, ty: 1.8, tz: -7.6, dist: 7.5, yaw: 1.65, pitch: 0.35 }); await stage("automation-day-belt");
     await cam({ tx: 3, ty: 1, tz: 1, dist: 12, yaw: 0.7, pitch: 0.45 }); await stage("automation-day-pen-feeder");
     await cam({ tx: hx(-5, -5) + 4, ty: 5, tz: hz(-5, -5) + 4, dist: 14, yaw: 0.6, pitch: 0.3 }); await stage("automation-day-windmill-floor");
     await cam({ tx: -3, ty: 1, tz: 10.6, dist: 9, yaw: 0.2, pitch: 0.4 }); await stage("automation-day-saw-bench");
     await cam({ tx: 18, ty: 0, tz: 7.4, dist: 7, yaw: 0.6, pitch: 0.5 }); await stage("automation-day-fish-trap");
     await p.click("#tInfo"); await shot("automation-info"); await p.keyboard.press("Escape");
+    await go("automation-wood"); await shot("automation-day-wood");
+    await cam({ tx: 10, ty: 2, tz: -3.2, dist: 13, yaw: 0.35, pitch: 0.25 }); await stage("automation-day-aqueduct-wood");
+    await cam({ tx: 2, ty: 1.8, tz: -3.4, dist: 7, yaw: 0.55, pitch: 0.6 }); await stage("automation-day-aqueduct-wood-boats");
+    await go("automation-wood-night"); await cam({ tx: 2, ty: 1.5, tz: -3.5, dist: 20, yaw: 0.4, pitch: 0.4 }); await stage("automation-night-aqueduct-wood");
   }
   if (want("phone")) {
     const q = await page(390, 844);
-    for (const h of ["early-grid-night", "automation"]) { await q.goto(base + "#" + h); await q.waitForTimeout(3500); await q.screenshot({ path: path.join(OUT, "phone-" + h + ".png"), fullPage: true }); console.log("phone-" + h); }
+    for (const h of ["early-grid-night", "automation", "automation-night"]) { await q.goto(base + "#" + h); await q.waitForTimeout(3500); await q.screenshot({ path: path.join(OUT, "phone-" + h + ".png"), fullPage: true }); console.log("phone-" + h); }
   }
   console.log(errs.length ? "ERRORS " + errs.join(" | ") : "no page errors");
   await b.close();

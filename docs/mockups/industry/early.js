@@ -22,7 +22,7 @@
   const shareOf = (sup, dem) => dem <= 0 ? 1 : Math.floor(Math.min(1, Math.min(sup, P.cap) / dem) * P.steps + 1e-9) / P.steps;
 
   const EG = { flow: 1.2, wind: 9, sluice: true, calm: false, on: { grinder: true, mixer: true, bellows: true, lamps: true } };
-  const AU = { flow: 1.2, wind: 9, sluice: true, calm: false, saw: false };
+  const AU = { flow: 1.2, wind: 9, sluice: true, calm: false, saw: false, wood: false };
   const APPL = [["grinder", "Motor grinder", 2.0, "e:icon-grinder"], ["mixer", "Motor mixer", 2.5, "e:icon-mixer"], ["bellows", "Forge bellows", 1.5, "e:icon-bellows"], ["lamps", "Lamp row", 0, "e:icon-electric-lamp"]];
 
   // ---------------------------------------------------------------- geometry: fitted, bevelled, smooth
@@ -71,6 +71,31 @@
     m.quaternion.setFromRotationMatrix(new T.Matrix4().makeBasis(xa, ya, za));
     m.position.set(a[0], a[1], a[2]); m.geometry.translate(L / 2, -t / 2, 0); return m;
   }
+  // UVs laid flat on each face by its main axis, in metres over rep (as rbox lays them)
+  function planarUV(g, rep = 1) {
+    const p = g.attributes.position, n = g.attributes.normal, uv = g.attributes.uv || new T.BufferAttribute(new Float32Array(p.count * 2), 2);
+    for (let i = 0; i < p.count; i++) { const ax = Math.abs(n.getX(i)), ay = Math.abs(n.getY(i)), az = Math.abs(n.getZ(i));
+      if (ax >= ay && ax >= az) uv.setXY(i, p.getZ(i) / rep, p.getY(i) / rep); else if (ay >= az) uv.setXY(i, p.getX(i) / rep, p.getZ(i) / rep); else uv.setXY(i, p.getX(i) / rep, p.getY(i) / rep); }
+    g.setAttribute("uv", uv); return g;
+  }
+  // smooth normals across a curve, hard at a real crease (faces more than deg apart keep their own)
+  function crease(g, deg = 40) {
+    if (g.index) g = g.toNonIndexed();
+    const p = g.attributes.position, nrm = new Float32Array(p.count * 3), fn = [], key = i => `${p.getX(i).toFixed(3)},${p.getY(i).toFixed(3)},${p.getZ(i).toFixed(3)}`, at = new Map();
+    const a = new T.Vector3(), b = new T.Vector3(), c = new T.Vector3();
+    for (let f = 0; f < p.count / 3; f++) { a.fromBufferAttribute(p, f * 3); b.fromBufferAttribute(p, f * 3 + 1); c.fromBufferAttribute(p, f * 3 + 2);
+      const n = new T.Vector3().crossVectors(b.clone().sub(a), c.clone().sub(a)); const ar = n.length(); fn.push(ar > 1e-9 ? n.divideScalar(ar) : n); }
+    for (let i = 0; i < p.count; i++) { const k = key(i); if (!at.has(k)) at.set(k, []); at.get(k).push(i); }
+    const cs = Math.cos(deg * Math.PI / 180);
+    for (let i = 0; i < p.count; i++) { const me = fn[Math.floor(i / 3)], s = new T.Vector3();
+      for (const j of at.get(key(i))) { const o = fn[Math.floor(j / 3)]; if (o.dot(me) >= cs) s.add(o); }
+      if (s.lengthSq() < 1e-9) s.copy(me); s.normalize(); nrm.set([s.x, s.y, s.z], i * 3); }
+    g.setAttribute("normal", new T.BufferAttribute(nrm, 3)); return g;
+  }
+  // a tied grain sack, one turned form, linen
+  const sackGeo = () => { const g = lathe([[0, 0], [0.1, 0.006], [0.145, 0.05], [0.15, 0.15], [0.12, 0.215], [0.05, 0.255], [0.035, 0.27], [0.055, 0.3], [0, 0.31]], 0.5, 14); g.scale(1, 0.85, 0.78); return g; };
+  // a little flat-bottomed boat: one turned shell with its wall's thickness, drawn out long, planks
+  const boatGeo = () => { const g = lathe([[0, 0], [0.13, 0.005], [0.2, 0.05], [0.225, 0.15], [0.232, 0.19], [0.212, 0.19], [0.205, 0.15], [0.182, 0.065], [0.12, 0.035], [0, 0.035]], 0.5, 20); g.scale(2.1, 1, 1); return g; };
   function wire(parent, a, b, sag) {
     const mid = new T.Vector3((a[0] + b[0]) / 2, (a[1] + b[1]) / 2 - sag, (a[2] + b[2]) / 2);
     const c = new T.QuadraticBezierCurve3(new T.Vector3(...a), mid, new T.Vector3(...b));
@@ -357,9 +382,10 @@
     // watered soil is darker: a wet tint laid on the watered cells
     { const G = new PBD.Geo(); for (let q = -N; q <= N; q++) for (let r = -N; r <= N; r++) if (hexDist(q, r) <= N && watered(q, r)) G.face(hexPts(q, r).map(p => [p[0], 0.012, p[1]]), [0, 1, 0], PBD.cellUV(hx(q, r), hz(q, r)));
       const m = new T.Mesh(G.build(2), PBD.litMaterial(texOf(E("tilled")), 0x7a6a5e)); m.receiveShadow = true; S.group.add(m); }
-    // wheat: crossed cards on every tilled cell, taller where watered (it grows 1.5 times as fast)
-    { const wm = PBD.litMaterial(texOf(E("wheat")), 0xffffff, { alphaTest: 0.5, side: T.DoubleSide }), GS = new PBD.Geo();
-      for (let q = -N; q <= N; q++) for (let r = -N; r <= N; r++) { if (hexDist(q, r) > N || !field(q, r)) continue; const cx = hx(q, r), cz = hz(q, r), hh = watered(q, r) ? 0.95 : 0.5;
+    // wheat: crossed cards on every tilled cell. Crops need water (survey G16): the watered cells grow
+    // tall and gold; the dry ones stand short and pale, counting down to dying
+    for (const wet of [true, false]) { const wm = PBD.litMaterial(texOf(E("wheat")), wet ? 0xffffff : 0xb89a70, { alphaTest: 0.5, side: T.DoubleSide }), GS = new PBD.Geo();
+      for (let q = -N; q <= N; q++) for (let r = -N; r <= N; r++) { if (hexDist(q, r) > N || !field(q, r) || watered(q, r) !== wet) continue; const cx = hx(q, r), cz = hz(q, r), hh = wet ? 0.95 : 0.42;
         for (let i = 0; i < 7; i++) { const a = H2(q * 7 + i, r * 3) * 6.28, rr = 0.25 + H2(q + i, r * 5 + i) * 0.85, x = cx + Math.cos(i * 2.4) * rr, z = cz + Math.sin(i * 2.4) * rr, s = hh * (0.85 + 0.3 * H2(q + i * 3, r - i));
           for (const b of [a, a + Math.PI / 2]) { const dx = Math.cos(b) * 0.42, dz = Math.sin(b) * 0.42; GS.face([[x - dx, 0, z - dz], [x + dx, 0, z + dz], [x + dx, s, z + dz], [x - dx, s, z - dz]], null, p => [Math.hypot(p[0] - (x - dx), p[2] - (z - dz)) / 0.84, p[1] / s]); } } }
       const g = GS.build(1); const nr = g.attributes.normal; for (let i = 0; i < nr.count; i++) nr.setXYZ(i, 0, 1, 0);
@@ -422,23 +448,81 @@
     put(nor, new T.CylinderGeometry(0.12, 0.12, 1.6, 12), E("iron"), 0, 0, 0, { rx: Math.PI / 2 });
     for (const s of [-1, 1]) { const ax = NX + s * 0.7; boardBetween(S.group, E("timber"), [ax, -1.0, NZ - 1.5], [ax, 1.75, NZ], 0.2, 0.18, 1, [1, 0, 0]); boardBetween(S.group, E("timber"), [ax, -1.0, NZ + 1.5], [ax, 1.75, NZ], 0.2, 0.18, 1, [1, 0, 0]); }
     S.anim.push((t, dt) => { nspin.rotation.z -= dt * 0.35 * clamp(AU.flow / P.fullFlow, 0, 1.25); });
-    // the flume: a trough of boards on trestles, 3 cells west to the field's edge, water running in it
-    const fy = 2.0, f0 = [NX - 2.4, fy, NZ], f1 = [FE[0], fy - 0.25, FE[1]];
-    { const dx = f1[0] - f0[0], dz = f1[2] - f0[2], L = Math.hypot(dx, dz), sd = [-dz / L, 0, dx / L], w = 0.6;
-      boardBetween(S.group, E("plank"), f0, f1, w, 0.06, 2);
-      for (const s of [-1, 1]) { const o = sd.map(c => c * s * w / 2); boardBetween(S.group, E("plank"), [f0[0] + o[0], f0[1] + 0.28, f0[2] + o[2]], [f1[0] + o[0], f1[1] + 0.28, f1[2] + o[2]], 0.06, 0.32, 2, sd.map(c => c * s)); }
-      for (let i = 0; i <= 3; i++) { const f = i / 3, x = f0[0] + dx * f, z = f0[2] + dz * f, y = f0[1] + (f1[1] - f0[1]) * f - 0.06, g0 = S.gAt(x, z);
-        for (const s of [-1, 1]) boardBetween(S.group, E("timber"), [x + sd[0] * s * 0.55, g0, z + sd[2] * s * 0.55], [x + sd[0] * s * 0.2, y, z + sd[2] * s * 0.2], 0.12, 0.12, 1, [sd[0], 0, sd[2]]);
-        put(S.group, rbox(0.12, 0.12, 0.9, 0.03, 1), E("timber"), x, y - 0.12, z, { ry: -Math.atan2(dz, dx) }); }
-      const wt = freshTex(E("riverwater")); wt.repeat.set(1, 1); S.flumeTex = wt;
-      const wg = new T.PlaneGeometry(L, w - 0.08); wg.rotateX(-Math.PI / 2); const uv = wg.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * L / 2, uv.getY(i) * 0.3);
-      const wmsh = new T.Mesh(wg, PBD.litMaterial(wt, 0xffffff, { transparent: true, opacity: 0.9, depthWrite: false })); wmsh.position.set((f0[0] + f1[0]) / 2, (f0[1] + f1[1]) / 2 + 0.12, (f0[2] + f1[2]) / 2); wmsh.rotation.y = -Math.atan2(dz, dx); wmsh.rotation.z = Math.atan((f0[1] - f1[1]) / L) * Math.sign(dx) * -1; S.group.add(wmsh);
-      S.anim.push((t, dt) => { wt.offset.x += dt * 0.5 * clamp(AU.flow / P.fullFlow, 0, 1.25) * Math.sign(-dx); }); }
-    // a falling sheet at the flume's end into the water trough
-    { const tz = FE[1] + 2.0, tr = new T.Group(); tr.position.set(FE[0], 0, tz); S.group.add(tr);
-      put(tr, rbox(1.9, 0.55, 0.8, 0.05, 2), E("plank")); const ws = put(tr, new T.PlaneGeometry(1.7, 0.6), PBD.litMaterial(texOf(E("still_water")), 0x9ac8e0, { transparent: true, opacity: 0.85 }), 0, 0.5, 0, { rx: -Math.PI / 2, cast: false }); void ws;
-      const fall = put(S.group, new T.PlaneGeometry(0.4, 1.3), PBD.litMaterial(S.flumeTex, 0xcfe8f0, { transparent: true, opacity: 0.75, depthWrite: false, side: T.DoubleSide }), FE[0] - 0.05, 1.05, FE[1] + 0.35, { cast: false }); fall.rotation.y = 0.2;
-      label(S, "Noria and flume: field watered", (NX + FE[0]) / 2, 4.2, NZ - 0.6); label(S, "Water trough", FE[0], 1.6, tz + 0.4); }
+    // ---- the aqueduct (survey, 2026-11-29: "Aquaducts too", "made of stone or wood"): from the noria's
+    // head west past the field to a landing under the windmill's terrace. It drops a layer at each joint,
+    // at least one every 4 cells, and carries the field's water and little boats of grain sacks. The one
+    // line is built twice, a stone channel on arches and a plank flume on trestles; the toggle shows one.
+    const AQ = { stone: new T.Group(), wood: new T.Group() }; S.group.add(AQ.stone, AQ.wood); S.aq = AQ; AQ.wood.visible = false;
+    const aqTex = freshTex(E("riverwater")); S.aqTex = aqTex;
+    const aqWater = PBD.litMaterial(aqTex, 0xffffff, { transparent: true, opacity: 0.88, depthWrite: false });
+    const fallMat = PBD.litMaterial(aqTex, 0xcfe8f0, { transparent: true, opacity: 0.75, depthWrite: false, side: T.DoubleSide });
+    // [from [x, z], to [x, z], channel floor y]: 3.1, 3.9 and 2.6 cells long
+    const SEGS = [[[NX - 0.45, NZ], [6.8, NZ], 2.4], [[7.15, NZ], [-3.95, NZ], 1.4], [[-3.55, NZ - 0.05], [-10.2, -6.3], 0.4]];
+    const uShape = (ho, hi, bot, top, r) => { const s = new T.Shape(); s.moveTo(-ho, bot); s.lineTo(ho, bot); s.lineTo(ho, top - r); s.quadraticCurveTo(ho, top, ho - r, top); s.lineTo(hi + r, top); s.quadraticCurveTo(hi, top, hi, top - r); s.lineTo(hi, r); s.quadraticCurveTo(hi, 0, hi - r, 0); s.lineTo(-hi + r, 0); s.quadraticCurveTo(-hi, 0, -hi, r); s.lineTo(-hi, top - r); s.quadraticCurveTo(-hi, top, -hi - r, top); s.lineTo(-ho + r, top); s.quadraticCurveTo(-ho, top, -ho, top - r); s.closePath(); return s; };
+    // a U trough run along local +x for L metres, its rims rounded, its ends bevelled
+    const troughGeo = (shape, L, bev, rep) => { const g = new T.ExtrudeGeometry(shape, { depth: L, bevelEnabled: bev > 0, bevelThickness: bev, bevelSize: bev * 0.7, bevelSegments: 2, curveSegments: 4 }); g.rotateY(Math.PI / 2); return planarUV(crease(g), rep); };
+    const path = [];
+    SEGS.forEach(([a, b, fy], si) => {
+      const dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz), ry = -Math.atan2(dz, dx), W = lx => [a[0] + dx / L * lx, a[1] + dz / L * lx];
+      const mk = grp => { const g = new T.Group(); g.position.set(a[0], fy, a[1]); g.rotation.y = ry; grp.add(g); return g; };
+      const gs = mk(AQ.stone), gw = mk(AQ.wood);
+      // stone: a dressed channel, its cornice proud of an arcade cut through one wall
+      put(gs, troughGeo(uShape(0.56, 0.3, -0.3, 0.42, 0.06), L, 0.03, 2), E("stone"));
+      { const a0 = si === 0 ? 0.7 : 0.15, a1 = L - 0.15, gl = lx => Math.min(...[-0.6, 0, 0.6].map(o => S.gAt(...W(clamp(lx + o, 0, L))))) - fy;
+        const yb = Math.min(gl(a0), gl(a1), gl((a0 + a1) / 2)) - 0.6, top = -0.3, sh = new T.Shape(); sh.moveTo(a0, yb); sh.lineTo(a1, yb); sh.lineTo(a1, top); sh.lineTo(a0, top); sh.closePath();
+        const n = Math.max(1, Math.round((a1 - a0) / 2.4)), bay = (a1 - a0) / n;
+        for (let i = 0; i < n; i++) { const x0 = a0 + i * bay + 0.32, x1 = a0 + (i + 1) * bay - 0.32, s2 = (x1 - x0) / 2, g0 = gl((x0 + x1) / 2), room = top - 0.26 - g0; if (room < 0.5) continue;
+          const rv = Math.min(s2, room * 0.6), sp = top - 0.26 - rv, h = new T.Path(); h.moveTo(x0, g0 - 0.3); h.lineTo(x1, g0 - 0.3); h.lineTo(x1, sp); h.absellipse((x0 + x1) / 2, sp, s2, rv, 0, Math.PI, false); h.lineTo(x0, g0 - 0.3); sh.holes.push(h); }
+        const ag = new T.ExtrudeGeometry(sh, { depth: 0.78, bevelEnabled: true, bevelThickness: 0.04, bevelSize: 0.03, bevelSegments: 2, curveSegments: 12 }); ag.translate(0, 0, -0.39); put(gs, planarUV(crease(ag), 2), E("stone")); }
+      // wood: a plank flume, yoked across the top, on raked timber trestles
+      put(gw, troughGeo(uShape(0.37, 0.3, -0.07, 0.36, 0.02), L, 0.015, 2), E("plank"));
+      for (let lx = 0.5; lx < L - 0.2; lx += 1.4) put(gw, rbox(0.09, 0.07, 0.84, 0.025, 1), E("timber"), lx, 0.36, 0);
+      const nT = Math.max(1, Math.round(L / 2.2));
+      for (let i = 0; i <= nT; i++) { const lx = clamp(i * L / nT, 0.35, L - 0.35); if (si === 0 && lx < 0.9) continue; const gy = S.gAt(...W(lx)) - fy; if (gy > -0.25) continue;
+        put(gw, rbox(0.14, 0.12, 1.0, 0.03, 1), E("timber"), lx, -0.19, 0);
+        for (const s of [-1, 1]) boardBetween(gw, E("timber"), [lx, gy - 0.1, s * 0.62], [lx, -0.19, s * 0.36], 0.13, 0.13, 1, [1, 0, 0]);
+        if (-0.19 - gy > 1.3) boardBetween(gw, E("timber"), [lx, gy + 0.35, -0.55], [lx, -0.55, 0.42], 0.08, 0.08, 1, [1, 0, 0]); }
+      // the water in it, the head and the tail closed, a sheet falling at each step
+      for (const grp of [gs, gw]) { const wg = new T.PlaneGeometry(L - 0.02, 0.58); wg.rotateX(-Math.PI / 2); wg.translate(L / 2, 0.34, 0); const uv = wg.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * L / 2, uv.getY(i) * 0.3); put(grp, wg, aqWater, 0, 0, 0, { cast: false }); }
+      for (const lx of si === 0 ? [0.1] : si === 2 ? [L - 0.1] : []) { put(gs, rbox(0.2, 0.7, 1.1, 0.05, 2), E("stone"), lx, -0.3, 0); put(gw, rbox(0.07, 0.42, 0.72, 0.02, 2), E("plank"), lx, -0.07, 0); }
+      if (si < 2) for (const grp of [gs, gw]) put(grp, new T.PlaneGeometry(0.5, 1.02), fallMat, L + 0.04, -0.2, 0, { ry: Math.PI / 2, cast: false });
+      // the boats' way: along the water, down each step
+      const y = fy + 0.34;
+      if (si === 0) { const s0 = W(0.9); path.push([s0[0], y, s0[1]]); }
+      else path.push([path[path.length - 1][0], y, path[path.length - 1][2]]);
+      const e = W(si === 2 ? L - 0.75 : L); path.push([e[0], y, e[1]]);
+    });
+    S.anim.push((t, dt) => { aqTex.offset.x -= dt * 0.45 * clamp(AU.flow / P.fullFlow, 0, 1.25); });
+    // little boats, two sacks of grain in each, floated from the landing by the field to the belt
+    { const segL = [], at = d => { for (let i = 0; i < segL.length; i++) { if (d <= segL[i] || i === segL.length - 1) { const p = path[i], q = path[i + 1], f = segL[i] > 0 ? clamp(d / segL[i], 0, 1) : 1; return [p[0] + (q[0] - p[0]) * f, p[1] + (q[1] - p[1]) * f, p[2] + (q[2] - p[2]) * f]; } d -= segL[i]; } };
+      for (let i = 0; i + 1 < path.length; i++) segL.push(Math.hypot(path[i + 1][0] - path[i][0], path[i + 1][1] - path[i][1], path[i + 1][2] - path[i][2]));
+      const total = segL.reduce((a, b) => a + b, 0), BG = boatGeo(), SG = sackGeo(), boats = [];
+      for (let i = 0; i < 3; i++) { const bt = new T.Group(); S.group.add(bt); put(bt, BG, matDS(E("plank")), 0, -0.1, 0);
+        for (const [sx, rz] of [[-0.17, 0.2], [0.16, -0.18]]) put(bt, SG, E("linen"), sx, -0.07, 0, { rz }); boats.push(bt); }
+      const place = (bt, d) => { const p = at(d), q = at(Math.min(total, d + 0.4)), r = at(Math.max(0, d - 0.4)); bt.position.set(...p); const hx2 = q[0] - r[0], hz2 = q[2] - r[2]; if (Math.hypot(hx2, hz2) > 1e-3) bt.rotation.y = -Math.atan2(hz2, hx2); };
+      // the landing: boats are loaded from a bin on a stage by the field's edge
+      S.mach.push((t, dt) => { S.boatT = ((S.boatT || 0) + dt * 0.55 * clamp(AU.flow / P.fullFlow, 0, 1.25)) % total; boats.forEach((bt, i) => place(bt, (S.boatT + i * total / 3) % total)); });
+      S.parked.push(() => boats.forEach((bt, i) => place(bt, [0.28, 0.5, 0.86][i] * total))); }
+    { const lx = 1.0, lz = NZ - 1.25, g = new T.Group(); g.position.set(lx, 0, lz); S.group.add(g);
+      for (const [px, pz] of [[-0.8, -0.5], [0.8, -0.5], [-0.8, 0.5], [0.8, 0.5]]) put(g, rbox(0.13, 0.5, 0.13, 0.03, 1), E("timber"), px, 0, pz);
+      put(g, rbox(1.9, 0.1, 1.2, 0.03, 2), E("boards"), 0, 0.5, 0);
+      bin(S, lx - 0.25, 0.6, lz - 0.05, "grain", { w: 1.0, d: 0.8, h: 0.55 });
+      for (const [sx, sz, ry] of [[0.55, -0.25, 0.3], [0.62, 0.25, -0.4]]) put(g, sackGeo(), E("linen"), sx, 0.6, sz, { ry });
+      boardBetween(S.group, E("timber"), [lx + 1.0, 0, lz + 0.55], [lx + 0.95, 0.6, lz + 0.1], 0.32, 0.06, 1); // a step up to it
+      label(S, "Grain landing", lx, 2.6, lz); }
+    // spouts from the channel's side: one to the field's edge, one to the water trough
+    const spout = (a, b) => { const w = 0.3, dir = [b[0] - a[0], 0, b[2] - a[2]], L = Math.hypot(dir[0], dir[2]), side = [-dir[2] / L, 0, dir[0] / L];
+      boardBetween(S.group, E("plank"), a, b, w, 0.04, 2);
+      for (const s of [-1, 1]) { const o = side.map(c => c * s * (w / 2)); boardBetween(S.group, E("plank"), [a[0] + o[0], a[1] + 0.12, a[2] + o[2]], [b[0] + o[0], b[1] + 0.12, b[2] + o[2]], 0.04, 0.15, 2, side.map(c => c * s)); }
+      const fall = put(S.group, new T.PlaneGeometry(0.22, b[1] - 0.05), fallMat, b[0] + dir[0] / L * 0.08, (b[1] - 0.05) / 2, b[2] + dir[2] / L * 0.08, { cast: false }); fall.rotation.y = Math.atan2(dir[0], dir[2]); };
+    spout([FE[0], 1.66, NZ - 0.34], [FE[0], 1.05, NZ - 1.35]);
+    spout([FE[0] + 0.5, 1.66, NZ + 0.34], [FE[0] + 0.5, 1.0, NZ + 1.45]);
+    { const tz = FE[1] + 2.0, tr = new T.Group(); tr.position.set(FE[0] + 0.5, 0, tz); S.group.add(tr);
+      put(tr, rbox(1.9, 0.55, 0.8, 0.05, 2), E("plank")); put(tr, new T.PlaneGeometry(1.7, 0.6), PBD.litMaterial(texOf(E("still_water")), 0x9ac8e0, { transparent: true, opacity: 0.85 }), 0, 0.5, 0, { rx: -Math.PI / 2, cast: false });
+      label(S, "Water trough", FE[0] + 0.5, 1.4, tz + 0.5); }
+    label(S, "Noria", NX, 5.0, NZ); label(S, "Aqueduct", 9.0, 3.5, NZ);
+    // the look-at line, as the game shows it on a crop: a watered one and a dry one
+    tag(S, "Wheat &middot; Watered", FE[0] - 1.0, 1.4, -6.4, "look"); tag(S, "Needs water 18h left", 11.8, 0.9, -12.6, "look");
     // ---- the pen: a fence of poles, its feed trough under a hopper of mash (A5)
     { const px = 4.5, pz = 2.4, rx = 4.6, rz = 3.0, posts = [];
       for (let i = 0; i < 14; i++) { const a = i / 14 * Math.PI * 2, x = px + Math.cos(a) * rx, z = pz + Math.sin(a) * rz; if (i === 3) continue; posts.push([x, z]); put(S.group, lathe([[0.09, 0], [0.08, 0.9], [0.06, 1.15], [0, 1.18]], 1, 10), E("poles"), x, S.gAt(x, z), z); }
@@ -448,7 +532,7 @@
       for (const s of [-0.75, 0.75]) put(tg, rbox(0.12, 1.75, 0.12, 0.03, 1), E("timber"), s, 0, -0.35);
       put(tg, rbox(1.7, 0.1, 0.12, 0.03, 1), E("timber"), 0, 1.6, -0.35);
       hopper(S, tg, 0, 1.0, 0, "mash", 1.0, 0.35, 0.65); put(tg, rbox(0.3, 0.42, 0.3, 0.04, 1), E("plank"), 0, 0.62, 0.0);
-      label(S, "Auto-feeder", tx, 3.0, tz); }
+      label(S, "Auto-feeder", tx + 0.6, 2.1, tz + 1.0); }
     // ---- the fish trap: a wicker cone in the current, staked to the bank (A6)
     { const z = 7.4, x = riverX(z) - 0.4, g = new T.Group(); g.position.set(x, -0.5, z); g.rotation.set(Math.PI / 2, 0, 0.08); S.group.add(g);
       put(g, lathe([[0.0, -0.9], [0.18, -0.85], [0.36, -0.5], [0.45, 0], [0.46, 0.55], [0.4, 0.6]], 1, 18), matDS(E("reed")));
@@ -468,12 +552,37 @@
     const bp = [[-1.0, 4.6], [-2.0, -1.6], [-1.6, -7.8]], br = bp.map(([x, z], i) => pole(S, x, z, { ang: lineAng(bp[Math.max(0, i - 1)], bp[Math.max(1, i)]) }));
     string(S, main[1], br[0], 0.4); string(S, br[0], br[1], 0.45); string(S, br[1], br[2], 0.45); box(br[0], "day"); label(S, "Daylight switch", br[0].x, br[0].y + 2.5, br[0].z);
     br.forEach(p => { lampOn(S, p.x, p.top - 1.9, p.z, 0.1, "day"); lampOn(S, p.x, p.top - 1.9, p.z, 0.1 + Math.PI, "day"); });
+    // a lamp on the line's last pole, over the grinder and the chute
+    { const p = main[3]; lampOn(S, p.x, p.top - 1.9, p.z, Math.atan2(GZ - p.z, GX - p.x), "day"); }
+    // ---- a powered belt (survey G24: power runs belts): two cells from the aqueduct's tail up onto the
+    // terrace, sacks from the boats to a grain bin beside the windmill's floor
+    { const gb2 = bin(S, -14.1, S.gAt(-14.1, -8.9), -8.9, "grain", { w: 1.1, d: 0.9, h: 0.5, ry: 0.6 });
+      const a = [-10.75, 0.98, -6.62], b = [-13.75, gb2.top + 0.18, -8.68];
+      const dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2], L = Math.hypot(dx, dy, dz), w = 0.5;
+      const xa = new T.Vector3(dx, dy, dz).normalize(), za = new T.Vector3().crossVectors(xa, new T.Vector3(0, 1, 0)).normalize(), ya = new T.Vector3().crossVectors(za, xa);
+      const g = new T.Group(); g.position.set(...a); g.quaternion.setFromRotationMatrix(new T.Matrix4().makeBasis(xa, ya, za)); S.group.add(g);
+      const bt = freshTex(E("hide")); const band = put(g, rbox(L + 0.2, 0.05, w, 0.02, 1), PBD.litMaterial(bt, 0xffffff), L / 2, -0.05, 0); void band;
+      for (const s of [-1, 1]) put(g, rbox(L + 0.3, 0.2, 0.06, 0.02, 1), E("timber"), L / 2, -0.17, s * (w / 2 + 0.04));
+      for (const x of [-0.1, L + 0.1]) put(g, new T.CylinderGeometry(0.075, 0.075, w + 0.04, 16), E("iron"), x, -0.08, 0, { rx: Math.PI / 2 });
+      const cleats = []; for (let i = 0; i < 7; i++) cleats.push(put(g, rbox(0.05, 0.05, w - 0.06, 0.015, 0.5), E("timber"), 0, 0, 0));
+      const SG = sackGeo(), sacks = [0, 1].map(() => put(g, SG, E("linen"), 0, 0.01, 0, { rz: Math.PI / 2 - 0.1 }));
+      const lay = f => { cleats.forEach((c, i) => c.position.x = ((f + i / cleats.length) % 1) * L); sacks.forEach((s2, i) => s2.position.x = 0.15 + ((f * 0.5 + i / 2 + 0.07) % 1) * (L - 0.3)); };
+      // legs at the foot, the middle and the head
+      for (const f of [0.05, 0.5, 0.95]) { const x = a[0] + dx * f, z = a[2] + dz * f, y = a[1] + dy * f - 0.27; for (const s of [-1, 1]) { const px = x + za.x * s * 0.3, pz = z + za.z * s * 0.3, gy = S.gAt(px, pz); if (y - gy > 0.1) put(S.group, lathe([[0.065, 0], [0.055, y - gy], [0, y - gy + 0.01]], 1, 10), E("timber"), px, gy, pz); } }
+      const mx = a[0] - za.x * 0.85, mz = a[2] - za.z * 0.85, pul = motor(S, S.group, mx, S.gAt(mx, mz), mz, -Math.atan2(za.z, za.x) + Math.PI / 2, [a[0], a[1] - 0.08, a[2]]);
+      S.mach.push((t, dt) => { const k = S.shareOf("belt"); S.beltT = ((S.beltT || 0) + dt * 0.35 * k) % 1; lay(S.beltT); bt.offset.x -= dt * 0.35 * k * L; pul.rotation.x += dt * 10 * k; });
+      S.parked.push(() => lay(0.1));
+      // its pole off the lamp branch, a lamp over the tail of the aqueduct
+      const bpP = pole(S, -8.4, -4.2, { ang: lineAng([br[1].x, br[1].z], [-8.4, -4.2]) }); string(S, br[1], bpP, 0.45);
+      wire(S.group, bpP.tips[0], [mx, S.gAt(mx, mz) + 0.55, mz], 0.35);
+      lampOn(S, bpP.x, bpP.top - 1.9, bpP.z, Math.atan2(a[2] - bpP.z, a[0] - bpP.x), "day");
+      label(S, "Belt", a[0], a[1] + 1.1, a[2]); label(S, "Grain bin", gb2.x, gb2.top + 1.3, gb2.z); }
     finish(S);
     S.cam = { tx: -1, ty: 1.5, tz: 1, dist: 52, yaw: 0.5, pitch: 0.55 };
     S.parked.forEach(f => f());
-    // the network: grinder 2.0 and mixer 2.5 always; the saw bench 2.0 on its lever; lamps on the
-    // daylight switch at night (early-automation design 3)
-    S.net = () => { const sup = millKW(AU.flow, AU.sluice), lamps = ST.night ? S.bulbs.length * P.lampKW : 0, dem = 2.0 + 2.5 + (AU.saw ? 2.0 : 0) + lamps; return { sup, dem, share: shareOf(sup, dem), lamps, ws: windShare(AU.wind, AU.calm) }; };
+    // the network: grinder 2.0, mixer 2.5 and the belt 0.5 always; the saw bench 2.0 on its lever;
+    // lamps on the daylight switch at night (early-automation design 3)
+    S.net = () => { const sup = millKW(AU.flow, AU.sluice), lamps = ST.night ? S.bulbs.length * P.lampKW : 0, dem = 2.0 + 2.5 + 0.5 + (AU.saw ? 2.0 : 0) + lamps; return { sup, dem, share: shareOf(sup, dem), lamps, ws: windShare(AU.wind, AU.calm) }; };
     S.share = () => S.net().share;
     S.shareOf = k => k === "saw" && !AU.saw ? 0 : S.net().share;
     S.anim.push((t, dt) => {
@@ -481,11 +590,12 @@
       S.mill.spin.rotation.z -= dt * 0.9 * (AU.sluice ? clamp(AU.flow / P.fullFlow, 0, 1.25) : 0); S.water.offset.y -= dt * 0.18 * Math.max(0.2, AU.flow);
       const gt = AU.sluice ? S.mill.gate.userData.up : S.mill.gate.userData.down; S.mill.gate.position.y += (gt - S.mill.gate.position.y) * Math.min(1, dt * 4);
       if (S.leverH) S.leverH.rotation.z = AU.saw ? -0.6 : 0.6;
+      S.aq.stone.visible = !AU.wood; S.aq.wood.visible = AU.wood;
       const lit = ST.night ? n.share : 0;
       for (const b of S.bulbs) { b.L.p = b.L.full * lit; b.m.color.setRGB(...(ST.night ? [0.18 + 0.82 * lit, 0.15 + 0.79 * lit, 0.12 + 0.63 * lit] : [0.36, 0.36, 0.34])); }
     });
     S.status = () => { const n = S.net(); return `automation | ${ST.run ? "running" : "machines still"} | line ${n.dem.toFixed(1)} of ${n.sup.toFixed(1)} kW | power ${Math.round(n.share * 100)}% | lamps ${ST.night ? "on" : "off by daylight"}`; };
-    S.hot = [["e:icon-grinder", "Hopper", 4], ["e:icon-crate", "Bin", 4], ["e:icon-planks", "Chute", 12], ["e:icon-wheel", "Noria", 1], ["e:icon-water-bucket", "Flume", 6], ["e:icon-feed-mash", "Feed mash", 24], ["e:icon-perch", "Fish trap", 2], ["e:icon-electric-lamp", "Daylight switch", 1], ["g:hand", "Hand"]];
+    S.hot = [["e:icon-grinder", "Hopper", 4], ["e:icon-crate", "Bin", 4], ["e:icon-planks", "Chute", 12], ["e:icon-wheel", "Noria", 1], ["e:icon-water-bucket", "Aqueduct", 12], ["e:icon-motor", "Belt", 2], ["e:icon-feed-mash", "Feed mash", 24], ["e:icon-perch", "Fish trap", 2], ["e:icon-electric-lamp", "Daylight switch", 1], ["g:hand", "Hand"]];
     S.sel = 0;
     return S;
   }
@@ -502,7 +612,7 @@
     if (ST.tab === "early-grid") {
       el.innerHTML = mills + line + `<div class="field"><span>On the line</span><div class="rows" id="eRows"></div></div><div class="field"><span>Windmill</span><div class="sd" id="eWm"></div></div>`;
     } else {
-      el.innerHTML = mills + line + `<div class="field"><span>Saw bench lever</span><div class="seg"><button class="btn" id="eSaw" aria-pressed="${AU.saw}">${AU.saw ? "On" : "Off"}</button></div></div><div class="field"><span>The set</span><div class="rows" id="eRows"></div></div>`;
+      el.innerHTML = mills + line + `<div class="field"><span>Aqueduct</span><div class="seg"><button class="btn" id="eStone" aria-pressed="${!AU.wood}">Stone</button><button class="btn" id="eWood" aria-pressed="${AU.wood}">Wood</button></div></div><div class="field"><span>Saw bench lever</span><div class="seg"><button class="btn" id="eSaw" aria-pressed="${AU.saw}">${AU.saw ? "On" : "Off"}</button></div></div><div class="field"><span>The set</span><div class="rows" id="eRows"></div></div>`;
     }
     const upd = () => {
       const n = S.net(), sh = n.share;
@@ -518,7 +628,10 @@
           ["e:icon-gravel", "Motor mixer", "Electric", n.sup > 0 ? Math.round(80 * sh) + " gravel a min" : "No power"],
           ["e:icon-planks", "Saw bench", "Electric", !AU.saw ? "Lever off" : n.sup > 0 ? Math.round(120 * sh) + " planks a min" : "No power"],
           ["e:icon-crate", "Chutes", "Gravity", "2 a second"],
-          ["e:icon-water-drop", "Noria", "Water", AU.flow > 0 ? "12 cells watered" : "Still"],
+          ["e:icon-wheel", "Noria", "Water", AU.flow > 0 ? "Lifting water" : "Still"],
+          ["e:icon-water-bucket", AU.wood ? "Aqueduct, wood" : "Aqueduct, stone", "Water", AU.flow > 0 ? "Water and 3 boats" : "Still"],
+          ["e:icon-water-drop", "Field", "Water", AU.flow > 0 ? "12 cells watered" : "Needs water"],
+          ["e:icon-motor", "Belt", "Electric", n.sup > 0 ? Math.round(40 * sh) + " sacks a min" : "No power"],
           ["e:icon-feed-mash", "Auto-feeder", "Gravity", "Pen fed"],
           ["e:icon-perch", "Fish trap", "Water", AU.flow > 0 ? "1 fish in 10 min" : "Still"],
           ["e:icon-electric-lamp", "Daylight switch", "Electric", ST.night ? "Lamps on, " + (n.sup > 0 ? pct(sh) : "dark") : "Lamps off"]];
@@ -531,6 +644,7 @@
     $("eFlow").addEventListener("input", e => { A.flow = +e.target.value; $("eFv").textContent = A.flow.toFixed(1); upd(); });
     $("eWind").addEventListener("input", e => { A.wind = +e.target.value; $("eWv").textContent = A.wind; upd(); });
     if ($("eSaw")) $("eSaw").addEventListener("click", () => { AU.saw = !AU.saw; side(el); });
+    for (const [id, v] of [["eStone", false], ["eWood", true]]) if ($(id)) $(id).addEventListener("click", () => { AU.wood = v; history.replaceState(null, "", "#" + hashFor()); side(el); });
     upd(); S.upd = upd;
   }
 
@@ -550,33 +664,37 @@
       <div class="qs"><div class="q"><h3>Open: the brownout rule</h3><p>(a) everything slows by one share; (b) lamps first, then machines; (c) the line trips off. <span class="rec"><b>Recommended: (a)</b>, one rule a player reads from the lamps.</span></p></div>
       <div class="q"><h3>Open: a power readout while walking</h3><p>(a) none, the lamps and the look-at line; (b) a HUD line near a pole; (c) a networks overlay key. <span class="rec"><b>Recommended: (a)</b> now, (c) with M20.</span></p></div></div></section>`,
     automation: `<section><div class="sec-head"><div class="eyebrow">Automation &middot; openspec/changes/early-automation</div><h2>What the mills can run on their own</h2>
-      <p class="lede">The owner, 2026-11-29: "what kind of automations we cando". Phase 4's set, before phase 5's belts, aqueducts and minecarts. Each takes a chore the first loop already has and lets a mill do it. Run machines moves the goods (off until pressed); the sails and the wheels turn because the wind and the river move them. Night turns the lamps on through the daylight switch.</p></div>
+      <p class="lede">The owner, 2026-11-29: "what kind of automations we cando". Phase 4's set, before phase 5's minecart track. Each takes a chore the first loop already has and lets a mill do it. From the survey the same day, aqueducts join the set ("Aquaducts too", "made of stone or wood"), crops need water, and power runs conveyor belts. Run machines moves the goods and the boats (off until pressed); the sails, the wheels and the water move because the wind and the river move them. Night turns the lamps on through the daylight switch. The Aqueduct buttons show the same line built in stone or in wood.</p></div>
       <div class="tbl"><table><thead><tr><th>Piece</th><th>Drive</th><th>What it does</th><th>Rate at full power</th><th>Loop</th></tr></thead><tbody>
         <tr><td>Hopper and bin</td><td>Wind or electric</td><td>A powered station with a standing order takes inputs from its hopper and drops outputs in its bin</td><td class="num">windmill 20 flour/min</td><td>Cooking, herding</td></tr>
         <tr><td>Chute</td><td>Gravity</td><td>A bin into a hopper up to 2 cells away, a layer down per 2 cells</td><td class="num">2 items/s</td><td>Crafting</td></tr>
         <tr><td>Motor grinder and mixer</td><td>Electric</td><td>Stone to crushed stone to road gravel, chained by a chute</td><td class="num">90 crushed, 80 gravel/min</td><td>Crafting, roads</td></tr>
         <tr><td>Saw bench</td><td>Electric or wind</td><td>1 log to 6 planks (4 by hand)</td><td class="num">120 planks/min</td><td>Crafting</td></tr>
-        <tr><td>Noria and flume</td><td>Water</td><td>Lifts water 2 layers into a 3-cell flume; tilled cells within 2 of its end grow 1.5x as fast; a water trough stays full</td><td class="num">12 cells</td><td>Farming, herding</td></tr>
+        <tr><td>Noria</td><td>Water</td><td>A wheel of buckets turned by the river lifts water 3 layers into the head of an aqueduct</td><td class="num">enough for 1 aqueduct</td><td>Farming, herding</td></tr>
+        <tr><td>Aqueduct</td><td>Water</td><td>A channel, stone on arches or a plank flume on trestles, stepping down a layer at least every 4 cells. Carries the water it was fed (fresh from a river, salt from the sea) to spouts on its sides, and floats items in little boats from a landing to its tail</td><td class="num">3 boats, 2 sacks each</td><td>Farming, herding, all</td></tr>
+        <tr><td>Belt</td><td>Electric</td><td>Carries goods level or uphill, from a bin or an aqueduct's tail to a hopper or a bin</td><td class="num">0.5 kW, 40 sacks/min</td><td>All</td></tr>
         <tr><td>Auto-feeder</td><td>Gravity</td><td>A hopper over a feed trough keeps it full</td><td class="num">4 slots</td><td>Herding</td></tr>
         <tr><td>Fish trap</td><td>Water</td><td>Small common fish from the cell's fish map</td><td class="num">1 per 10 min, 6 slots</td><td>Fishing</td></tr>
         <tr><td>Daylight switch, lever</td><td>Electric</td><td>Lamps past it on at dusk, off at dawn; a lever cuts the line past it</td><td class="num">draws nothing</td><td>All</td></tr>
         <tr><td>Hired hand</td><td>Hand</td><td>Works one hand station from hopper to bin by day</td><td class="num">3 coins a day</td><td>Crafting</td></tr>
         <tr><td>Electric fence</td><td>Electric</td><td>Survival only: a predator that touches it turns away</td><td class="num">0.05 kW a cell</td><td>Herding</td></tr></tbody></table></div>
       <div class="cards">
-        <div class="card"><h3>The decision it makes</h3><p>One water mill, 6 kW. Grinder and mixer: 4.5 kW by day. The six lamps come on at night: 5.1. Turn the saw bench's lever on at night: 7.1 asked, everything at 80%, until the lever goes off or a second mill is built.</p></div>
+        <div class="card"><h3>Crops need water</h3><p>The owner (G16): "Crops without water will have : need water 24 hours left. More water speeds up growth, too much water slows growth". A planted cell with no water counts down 24 world hours; looking at it reads "Needs water 18h left", and at 0 the crop dies. Rain, a watering can or a spout resets it. Water speeds growth up to a best amount; past it, a waterlogged cell grows slower again. The field here: the cells within 2 of the spout are watered and stand tall; the rest are dry and short.</p></div>
+        <div class="card"><h3>The aqueduct's water and boats</h3><p>Its water is the source's: a noria on a river fills it fresh, one on the shore fills it salt, and salt water on a field does it no good. Every step is a small fall. A boat is an item stack in a slot of the channel, not an entity: the settle moves the slots along. Loaded from a bin beside a landing, unloaded at the tail into a bin or onto a belt.</p></div>
+        <div class="card"><h3>The decision it makes</h3><p>One water mill, 6 kW. Grinder, mixer and the belt: 5.0 kW by day. The eight lamps come on at night: 5.8. Turn the saw bench's lever on at night: 7.8 asked, everything at 75%, until the lever goes off or a second mill is built.</p></div>
         <div class="card"><h3>Stays manual</h3><p>Fishing with the rod, planting and harvest, cooking, taming and collecting, tools at the workbench, mining. Cut: the sprinkler (pipes are phase 5), the trip-hammer, a timer, sensors and logic (phase 6), the weir (with the dam, tier II).</p></div>
-        <div class="card"><h3>Waits for phase 5</h3><p>Belts (goods on the flat and uphill), aqueducts (water across distance), minecart track. A belt will start at a bin and end at a hopper, so nothing here is replaced.</p></div>
-        <div class="card"><h3>Saves and the server</h3><p>Every piece is a stored record. The automation world process settles each chain every 10 world seconds as one journal line, and when a piece is opened; a player's take is never put back. The server runs <span class="src">pbd_core::automation</span>; clients draw the goods from each settle. Nothing in transit is an entity.</p></div>
+        <div class="card"><h3>Waits for phase 5</h3><p>Minecart track, and coal and oil power. Belts and aqueducts came forward to phase 4 (survey, 2026-11-29).</p></div>
+        <div class="card"><h3>Saves and the server</h3><p>Every piece is a stored record. The automation world process settles each chain every 10 world seconds as one journal line, and when a piece is opened; a player's take is never put back. The server runs <span class="src">pbd_core::automation</span>; clients draw the goods and the boats from each settle. Nothing in transit is an entity.</p></div>
       </div>
-      <div class="qs"><div class="q"><h3>Open: chutes fall only</h3><p>(a) gravity only, a layer down per 2 cells; (b) flat chutes too; (c) no chutes until belts. <span class="rec"><b>Recommended: (a)</b>, so belts are the first thing that moves goods level.</span></p></div>
-      <div class="q"><h3>Open: watering</h3><p>(a) watered crops grow 1.5x, unwatered as now; (b) crops need water; (c) no watering. <span class="rec"><b>Recommended: (a)</b>, it only adds.</span></p></div>
-      <div class="q"><h3>Open: lamps burn by day</h3><p>(a) a lamp on the line is on until a switch says otherwise; (b) every lamp turns itself off by day. <span class="rec"><b>Recommended: (a)</b>, it makes the daylight switch worth building.</span></p></div>
-      <div class="q"><h3>Open: the set</h3><p>(a) all nine; (b) without the hired hand and the fence; (c) hopper, bin and chute only. <span class="rec"><b>Recommended: (a)</b>.</span></p></div></div></section>`,
+      <div class="qs"><div class="q"><h3>Decided: watering (survey G16, 2026-11-29)</h3><p>(b) crops need water: 24 hours dry and the crop dies; more water grows it faster, too much slower.</p></div>
+      <div class="q"><h3>Decided: belts and aqueducts (survey, 2026-11-29)</h3><p>Both in phase 4. Power runs belts (G24). Aqueducts in stone or wood carry water and little boats of items.</p></div>
+      <div class="q"><h3>Open: chutes fall only</h3><p>(a) gravity only, a layer down per 2 cells; (b) flat chutes too; (c) no chutes, belts only. <span class="rec"><b>Recommended: (a)</b>, so belts are the thing that moves goods level.</span></p></div>
+      <div class="q"><h3>Open: lamps burn by day</h3><p>(a) a lamp on the line is on until a switch says otherwise; (b) every lamp turns itself off by day. <span class="rec"><b>Recommended: (a)</b>, it makes the daylight switch worth building.</span></p></div></div></section>`,
   };
 
-  // the hash flags a tab keeps (#early-grid-shut-calm-night, #automation-saw-run)
-  const flags = tab => tab === "early-grid" ? (EG.sluice ? "" : "-shut") + (EG.calm ? "-calm" : "") : tab === "automation" ? (AU.sluice ? "" : "-shut") + (AU.calm ? "-calm" : "") + (AU.saw ? "-saw" : "") : "";
-  function read(tab, parts) { const A = tab === "early-grid" ? EG : AU; A.sluice = !parts.includes("shut"); A.calm = parts.includes("calm"); if (tab === "automation") AU.saw = parts.includes("saw"); }
+  // the hash flags a tab keeps (#early-grid-shut-calm-night, #automation-saw-wood-night)
+  const flags = tab => tab === "early-grid" ? (EG.sluice ? "" : "-shut") + (EG.calm ? "-calm" : "") : tab === "automation" ? (AU.sluice ? "" : "-shut") + (AU.calm ? "-calm" : "") + (AU.saw ? "-saw" : "") + (AU.wood ? "-wood" : "") : "";
+  function read(tab, parts) { const A = tab === "early-grid" ? EG : AU; A.sluice = !parts.includes("shut"); A.calm = parts.includes("calm"); if (tab === "automation") { AU.saw = parts.includes("saw"); AU.wood = parts.includes("wood"); } }
   // still poses for screenshots: park the goods partway down their chutes
   function park(S) { (S.parked || []).forEach(f => f()); }
   window.EARLY = { REP, buildEarlyGrid, buildAutomation, side, NOTES, flags, read, park, EG, AU, TABS: ["early-grid", "automation"] };
