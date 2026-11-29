@@ -1384,7 +1384,7 @@ pub fn tree_or_snag_on_ray(
 
 /// Plant the held sapling on `block`, the ground of a felled tree, through
 /// the server's rule (`tree-saplings` design 3), with a note either way.
-fn plant_sapling(
+pub(super) fn plant_sapling(
     save: &mut WorldSave,
     slots: &mut super::slots::Hotbar,
     (cell, layer): Block,

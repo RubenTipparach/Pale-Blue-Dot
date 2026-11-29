@@ -195,6 +195,56 @@ fn sow_on(
     .then_some((cell, layer))
 }
 
+/// Whether the selected slot holds a sapling.
+fn holds_sapling(slots: Option<&super::slots::Hotbar>) -> bool {
+    slots.and_then(|s| s.0.held()).map(|s| s.item) == Some(Item::Good(Good::SAPLING))
+}
+
+/// Whether the held sapling would take where the eye is: the ground of a
+/// felled tree with air over it and no sapling growing, by the server's own
+/// rule (`saplings::accept::plant`), asked without planting.
+fn sapling_takes(
+    fine: &PlanetFine,
+    save: &WorldSave,
+    slots: &pbd_core::inventory::Slots,
+    aim: Option<&pbd_core::aim::Target>,
+    axe_logs: u16,
+    now_s: f64,
+) -> bool {
+    use pbd_core::saplings::{SAPLING_KIND, Sapling};
+    let Some(t) = aim else {
+        return false;
+    };
+    let (cell, layer) = (t.dig.cell, t.dig.layer);
+    let (Some(ground), Some(over)) = (
+        digging::material_of(fine, save, (cell, layer)),
+        digging::material_of(fine, save, (cell, layer + 1)),
+    ) else {
+        return false;
+    };
+    let felled = save
+        .records
+        .get(pbd_core::gather::TREE_KIND, u64::from(cell))
+        .and_then(|r| r.read::<pbd_core::gather::TreeTaken>())
+        .is_some_and(|taken| taken.logs >= axe_logs);
+    let growing = save
+        .records
+        .get(SAPLING_KIND, u64::from(cell))
+        .and_then(|r| r.read::<Sapling>())
+        .is_some_and(|s| s.growing());
+    pbd_core::saplings::accept::plant(
+        ground,
+        over,
+        felled,
+        growing,
+        slots,
+        slots.selected(),
+        layer as u16,
+        now_s,
+    )
+    .is_ok()
+}
+
 /// The seed in the selected slot, if it is one.
 fn held_seed(slots: Option<&super::slots::Hotbar>) -> Option<Good> {
     match slots?.0.held().map(|s| s.item) {
@@ -376,8 +426,24 @@ pub fn station_state(
 }
 
 /// The radius and height of a sown crop's three clumps, m: what the eye
-/// ray finds it by.
+/// ray finds it by. Its height is the stage's own (`crop_shape`).
 const CROP_SHAPE_M: (f32, f32) = (0.9, 1.1);
+
+/// The shape the eye ray finds a crop by at `stage`: as tall as the
+/// stage's sprite stands on its 1.1 m card (the tallest opaque row of the
+/// crops' stage sprites, measured 2026-11-29: 0.22, 0.38, 0.72 and 0.94
+/// of the card), so a sprout is not picked by a ray passing well over it
+/// on its way to the ground beyond.
+pub fn crop_shape(stage: Stage) -> (f32, f32) {
+    let (radius, full) = CROP_SHAPE_M;
+    let height = match stage {
+        Stage::Sown => 0.25,
+        Stage::Sprout => 0.45,
+        Stage::Growing => 0.8,
+        Stage::Ripe => full,
+    };
+    (radius, height)
+}
 /// The same for a wild plant's one bush.
 const WILD_SHAPE_M: (f32, f32) = (0.55, 0.95);
 
@@ -468,7 +534,7 @@ pub fn plant_on_ray(
     let mut sown = std::collections::HashSet::new();
     for record in save.records.of_kind(PLOT_KIND) {
         let cell = record.id as u32;
-        let Some((plot, _)) = live_crop(fine, save, cell) else {
+        let Some((plot, crop)) = live_crop(fine, save, cell) else {
             continue;
         };
         sown.insert(cell);
@@ -483,7 +549,8 @@ pub fn plant_on_ray(
         }
         let layer = usize::from(plot.layer);
         let base = up * (PLANET_RADIUS + column::layer_altitude(layer) + 1.0);
-        if let Some(distance) = ray_meets_upright(eye, look, base, up, CROP_SHAPE_M, reach) {
+        let stage = farm.0.stage(crop, plot.grown_from_s(&farm.0, now_s), now_s);
+        if let Some(distance) = ray_meets_upright(eye, look, base, up, crop_shape(stage), reach) {
             take(PlantHit {
                 cell,
                 layer,
@@ -792,6 +859,17 @@ pub fn offer(
         && sow_on(&fine, &save, aim.target.as_ref()).is_some()
     {
         interact.offer(Offer::new(Act::Plant, seed.name()));
+    } else if let Some(held) = slots.as_deref().filter(|s| holds_sapling(Some(s)))
+        && sapling_takes(
+            &fine,
+            &save,
+            &held.0,
+            aim.target.as_ref(),
+            axe_logs(gathering.as_deref()),
+            sun.clock.seconds,
+        )
+    {
+        interact.offer(Offer::new(Act::Plant, Good::SAPLING.name()));
     }
 }
 
@@ -982,6 +1060,22 @@ pub fn use_key(
                 &mut note,
                 wall_s,
                 &mut planted,
+            );
+            return;
+        }
+        // A sapling in hand: F plants it where a tree was cut down, or says
+        // where it goes (`tree-saplings` design 3).
+        if holds_sapling(Some(&slots))
+            && let Some(target) = aim.target
+        {
+            digging::plant_sapling(
+                &mut save,
+                &mut slots,
+                (target.dig.cell, target.dig.layer),
+                axe_logs(gathering.as_deref()),
+                now_s,
+                &mut note,
+                wall_s,
             );
             return;
         }
@@ -2900,6 +2994,27 @@ mod tests {
         assert!(
             ray_meets_upright(Vec3::new(-3.0, 0.5, 0.0), Vec3::X, base, up, shape, 2.0).is_none()
         );
+    }
+
+    /// The eye on the grass 2 m past a sprout passes over it: a sprout is
+    /// found by its own small shape, not the ripe crop's (playtest
+    /// 2026-11-28, "Check frost kale" with the crosshair on the grass).
+    #[test]
+    fn a_ray_to_the_grass_past_a_sprout_passes_over_it() {
+        let (base, up) = (Vec3::new(1.8, 0.0, 0.0), Vec3::Y);
+        let eye = Vec3::new(0.0, 1.7, 0.0);
+        let look = (Vec3::new(3.8, 0.0, 0.0) - eye).normalize();
+        let meets = |stage| ray_meets_upright(eye, look, base, up, crop_shape(stage), 5.0);
+        assert!(meets(Stage::Sprout).is_none());
+        assert!(meets(Stage::Sown).is_none());
+        assert!(
+            meets(Stage::Ripe).is_some(),
+            "a ripe crop stands in the way"
+        );
+        let heights =
+            [Stage::Sown, Stage::Sprout, Stage::Growing, Stage::Ripe].map(|s| crop_shape(s).1);
+        assert!(heights.windows(2).all(|w| w[0] < w[1]));
+        assert_eq!(crop_shape(Stage::Ripe), CROP_SHAPE_M);
     }
 
     /// A grassy cell and where to look at it from: its cell, its top layer,
