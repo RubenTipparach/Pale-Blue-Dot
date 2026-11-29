@@ -43,7 +43,7 @@ header.top h1 { font: 600 24px/1.1 var(--display); color: var(--title); margin: 
 .legend .l-locked i { opacity: .45; }
 
 /* ---- the two trees, one at a time: oak tabs from the kit, the open one a bare #anchor ---- */
-nav.trees { display: flex; gap: 2px; padding: 4px 16px 0; background: var(--page); border-bottom: 4px solid var(--stone-2); }
+nav.trees { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 4px 2px; padding: 4px 16px 0; background: var(--page); border-bottom: 4px solid var(--stone-2); }
 .ttab { border-style: solid; border-width: 12px 12px 0; border-image: url(mission-tree/ui/oak-tab-shut.png) 56 56 0 fill stretch; image-rendering: pixelated;
   color: var(--label); font: 19px/1 var(--body); padding: 0 8px 6px; text-decoration: none; letter-spacing: 1px; }
 .ttab[aria-selected="true"] { border-image-source: url(mission-tree/ui/oak-tab-open.png); color: var(--oak-label); }
