@@ -145,6 +145,8 @@ pub struct Pose {
     pub shift: f32,
     /// 0 standing to 1 lying or roosting.
     pub down: f32,
+    /// A blanket where a rider sits (`land-transport` riding).
+    pub saddled: bool,
 }
 
 /// An animal's colours: body, accent, legs and head, its coat and pattern
@@ -248,7 +250,7 @@ fn form(body: &mut Builder, species: &LandSpecies, genome: &Genome, sex: Sex, po
         tail: pose.tail,
         shift: pose.shift,
         down: pose.down,
-        saddled: false,
+        saddled: pose.saddled,
     };
     match (species.plan, forms::Beast::of_id(&species.id)) {
         (Plan::Bird, _) => forms::bird(body, &coat, sex, &stance, s * species.height_m / 0.42),

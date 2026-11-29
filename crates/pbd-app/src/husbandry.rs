@@ -2165,6 +2165,7 @@ fn draw(
             },
             // A carcass lies, a warning predator crouches.
             down: hunt::drawn_down(b),
+            saddled: false,
         };
         let boxes = rig::place(sp, &b.genome, b.sex, &pose);
         // Along the ground, so the basis is a rotation for the joints.
@@ -2198,11 +2199,50 @@ fn draw(
 
 /// An animal's drawn entities (`play-slowdown` 4.2): its root, its skinned
 /// mesh and one joint per box, and the baked variant it is drawn from.
-struct Drawn {
-    root: Entity,
+pub(crate) struct Drawn {
+    pub(crate) root: Entity,
     skin: Entity,
     joints: Vec<Entity>,
     variant: Option<usize>,
+}
+
+/// An animal in a cart's shafts or ridden (`land-transport`), drawn from
+/// the herd's baked variants in its parent's model space (-Z forward), its
+/// gait from `stance`. Whether its root was made this call (to be parented).
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn draw_puller(
+    commands: &mut Commands,
+    herd: &baked::BakedHerd,
+    species: &pbd_core::husbandry::LandSpecies,
+    genome: &Genome,
+    stance: &forms::Stance,
+    material: &Handle<StandardMaterial>,
+    drawn: &mut Option<Drawn>,
+    name: Name,
+    place: Transform,
+) -> bool {
+    let pose = rig::Pose {
+        phase: stance.phase,
+        swing: stance.walk * 0.45,
+        head_down: stance.head_down,
+        saddled: stance.saddled,
+        ..rig::Pose::default()
+    };
+    let boxes = rig::place(species, genome, Sex::F, &pose);
+    let made = drawn.is_none();
+    draw_one(
+        commands,
+        herd,
+        &species.id,
+        material,
+        drawn,
+        name,
+        &boxes,
+        [Vec3::NEG_Z, Vec3::Y, Vec3::X],
+        place,
+        Faded(0.0),
+    );
+    made
 }
 
 /// Draw one animal from its baked variant (`baked-models` design 5), posed

@@ -44,7 +44,7 @@ pub struct Part {
 }
 
 /// How a body is animated.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Kind {
     Fish,
     Ray,
@@ -60,7 +60,7 @@ pub enum Kind {
 }
 
 /// How a swimmer's body waves (`fish-behaviour` design 8).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Sway {
     None,
     Fish,
@@ -919,6 +919,7 @@ fn m9_body(p: &FishPlan) -> Body {
     body
 }
 
+pub mod baked;
 mod creatures;
 
 // ---- the species ------------------------------------------------------------
@@ -1100,40 +1101,48 @@ pub fn model_for(species: &str, id: u32) -> &'static Body {
 }
 
 /// Every M9 fish's body by species and variant, each given its row of the
-/// body-wave table in the plans' order.
-fn fish_bodies() -> &'static HashMap<(String, u32), Body> {
-    static FISH: OnceLock<HashMap<(String, u32), Body>> = OnceLock::new();
-    FISH.get_or_init(|| {
-        atlas()
-            .fish
-            .iter()
-            .enumerate()
-            .map(|(row, plan)| {
-                let mut body = m9_body(plan);
-                body.wave_row = row as u32;
-                ((plan.id.clone(), plan.variant), body)
-            })
-            .collect()
-    })
+/// body-wave table in the plans' order: the builders' bodies, for the bake
+/// (`baked-models`) and its tests; the game loads [`fish_bodies`].
+pub fn built_fish_bodies() -> Vec<((String, u32), Body)> {
+    atlas()
+        .fish
+        .iter()
+        .enumerate()
+        .map(|(row, plan)| {
+            let mut body = m9_body(plan);
+            body.wave_row = row as u32;
+            ((plan.id.clone(), plan.variant), body)
+        })
+        .collect()
 }
 
-/// Every other model's body, its rows after the fish's in `MODELS` order.
+/// Every other model's body, its rows after the fish's in `MODELS` order:
+/// the builders', for the bake.
+pub fn built_other_bodies() -> Vec<(&'static str, Body)> {
+    let fish = built_fish_bodies();
+    let first = atlas().fish.len();
+    MODELS
+        .iter()
+        .filter(|m| !fish.iter().any(|((id, v), _)| id == *m && *v == 0))
+        .enumerate()
+        .map(|(k, m)| {
+            let mut body = build(m);
+            body.wave_row = (first + k) as u32;
+            (*m, body)
+        })
+        .collect()
+}
+
+/// The fish's baked bodies (`assets/models/fish/`), loaded once.
+fn fish_bodies() -> &'static HashMap<(String, u32), Body> {
+    static FISH: OnceLock<HashMap<(String, u32), Body>> = OnceLock::new();
+    FISH.get_or_init(|| baked::load().0.into_iter().collect())
+}
+
+/// Every other model's baked body, loaded once.
 fn other_bodies() -> &'static HashMap<&'static str, Body> {
     static OTHERS: OnceLock<HashMap<&'static str, Body>> = OnceLock::new();
-    OTHERS.get_or_init(|| {
-        let fish = fish_bodies();
-        let first = atlas().fish.len();
-        MODELS
-            .iter()
-            .filter(|m| !fish.contains_key(&(m.to_string(), 0)))
-            .enumerate()
-            .map(|(k, m)| {
-                let mut body = build(m);
-                body.wave_row = (first + k) as u32;
-                (*m, body)
-            })
-            .collect()
-    })
+    OTHERS.get_or_init(|| baked::load().1.into_iter().collect())
 }
 
 /// One row of the body-wave table per body, in row order: its wave and its

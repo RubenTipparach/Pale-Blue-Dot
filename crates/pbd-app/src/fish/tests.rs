@@ -1027,3 +1027,65 @@ fn a_beaver_is_offered_only_by_a_colony() {
     colony.state = State::Gone;
     assert!(!colony_allows(beaver, at, &[colony]), "a gone colony");
 }
+
+/// `baked-models` design 7: the committed bodies are what the builders bake
+/// now (a stale bake fails), and each loaded body is the builder's within
+/// 1e-4: its shapes, its parts' pivots and its numbers.
+#[test]
+fn the_baked_bodies_are_the_builders() {
+    use super::bodies::baked;
+    let (glb, ron) = baked::bake();
+    let committed = baked::committed().expect("the committed bodies read");
+    let fresh = crate::models::read_glb(&glb).unwrap();
+    let records: Vec<baked::BakedBody> = ron::from_str(&ron).unwrap();
+    let stale = "bodies are stale: cargo run --profile fast -p pbd-app --example bake_models";
+    assert_eq!(committed.len(), records.len(), "{stale}");
+    for ((r, m), (fr, fm)) in committed.iter().zip(records.iter().zip(&fresh)) {
+        assert_eq!(r, fr, "{stale}");
+        assert_eq!(m, fm, "{stale}");
+    }
+    let close = |a: Vec3, b: Vec3| a.distance(b) < 1e-4;
+    let (fish, others) = baked::load();
+    for (rec, built) in baked::built_bodies() {
+        let loaded = if rec.fish {
+            &fish
+                .iter()
+                .find(|(k, _)| k.0 == rec.model && k.1 == rec.variant)
+                .unwrap()
+                .1
+        } else {
+            &others.iter().find(|(k, _)| *k == rec.model).unwrap().1
+        };
+        assert_eq!(loaded.kind, built.kind);
+        assert_eq!(loaded.sway, built.sway);
+        assert_eq!(loaded.wave_row, built.wave_row);
+        for (a, b) in [
+            (loaded.length, built.length),
+            (loaded.nose, built.nose),
+            (loaded.spine, built.spine),
+            (loaded.span, built.span),
+        ] {
+            assert!((a - b).abs() < 1e-4, "{}", rec.model);
+        }
+        let same = |x: &bodies::Shape, y: &bodies::Shape| {
+            x.positions.len() == y.positions.len()
+                && x.positions
+                    .iter()
+                    .zip(&y.positions)
+                    .all(|(a, b)| close(*a, *b))
+                && x.colours == y.colours
+                && x.uvs == y.uvs
+        };
+        assert!(same(&loaded.base, &built.base), "{} base", rec.model);
+        assert_eq!(loaded.parts.len(), built.parts.len());
+        for (a, b) in loaded.parts.iter().zip(&built.parts) {
+            assert_eq!(a.name, b.name);
+            assert!(
+                close(a.at, b.at) && (a.yaw - b.yaw).abs() < 1e-6,
+                "{}",
+                rec.model
+            );
+            assert!(same(&a.shape, &b.shape), "{} {}", rec.model, a.name);
+        }
+    }
+}

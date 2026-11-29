@@ -137,6 +137,57 @@ converted.
 - Young stages are the root's scale, as today. The coat is the variant's
   vertex tint.
 
+## 7. The water life's bodies and the schools
+
+Step one (built): every body `fish/bodies.rs` builds (each M9 fish's four
+variants and every other model in `MODELS`) is baked by the same bake step
+into `assets/models/fish/bodies.glb`, one mesh a body: the rigid base first,
+then each moving part, every part's vertices weighted to its own joint at
+its pivot (so the file opens assembled in Blender). The numbers the game
+needs besides the geometry (kind, sway, length, nose, spine, span, wave row,
+each part's name, pivot, yaw and vertex count) are in `bodies.ron`. The game
+loads its bodies from the file; the builders run only in the bake and its
+test. The look is unchanged: the loaded bodies equal the builders' within
+1e-4 (positions; colours and UVs exactly).
+
+Step two (not built; the per-frame cost): a school still lays every
+creature into one mesh each frame (`fish.rs` `build`), because three things
+are per creature: its place, its body wave (phase, amplitude, bend, carried
+per vertex for `swim_vertex.wgsl`), its tint (the water's albedo by depth;
+an octopus's flush) and its moving parts' pose (`bodies::animate`: a duck's
+head and wings, a ray's wings, flippers, arms, a clam's shell). The plan:
+
+- one entity per creature sharing its body's baked mesh, placed by its
+  transform (origin, forward, up, scale as `bodies::Place` gives them);
+- a `MeshTag` on each naming its row of a per-frame storage buffer of
+  creature rows (wave phase, amplitude, bend, tint, fade), written as a
+  buffer, never as a mesh; `swim_vertex.wgsl` reads the row by
+  `mesh_functions::get_tag` instead of per-vertex attributes, and the
+  per-vertex `u` and `d` (fixed per body) are baked into the file's
+  attributes;
+- the moving parts as the file's joints, posed by `bodies::animate`
+  through a skinned mesh (the herd's way), or for the cheap rigid kinds,
+  as separate part entities;
+- the beavers and otters stay `crate::critters`'s.
+
+What could change in the picture: nothing intended. The CPU-bent bodies of
+the sea's places (`bodies::emit` with a wave) would bend on the GPU as the
+schools already do. The desktop A/B (frame time and a look check) is owed
+before this lands.
+
+## 8. Cart and ridden animals
+
+The animal in a cart's shafts (`vehicles/carts.rs` `draw`) and the ridden
+animal (`vehicles/carts/riding.rs` `draw`) were laid into a mesh every frame
+by `carts::model::puller`. They are now drawn by `husbandry::draw_puller`
+from the herd's baked variants, posed by joints, in the cart's model space
+(-Z forward, the basis `[-Z, Y, X]`). The bake adds the ridden stance (the
+blanket where a rider sits, `rig::Pose::saddled`) to its stances.
+
+Differences: an animal whose species record is missing (no roster entry for
+its record) was drawn as a default horse and is now not drawn; the
+standing-tile rule of section 5 applies to a grazing neck as for the herd.
+
 ## 6. Out of scope
 
 Everything that stays in code (section 1); the look of any model (this change

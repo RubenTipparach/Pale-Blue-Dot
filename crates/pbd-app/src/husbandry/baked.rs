@@ -81,6 +81,11 @@ pub fn variants(settings: &HusbandrySettings) -> Vec<Variant> {
             down: 1.0,
             ..rig::Pose::default()
         },
+        // Ridden (`land-transport` riding): the blanket where a rider sits.
+        rig::Pose {
+            saddled: true,
+            ..rig::Pose::default()
+        },
     ];
     for roster in settings.land.values() {
         for sp in roster {

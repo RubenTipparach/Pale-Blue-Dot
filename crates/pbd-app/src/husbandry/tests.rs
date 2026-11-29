@@ -929,3 +929,81 @@ fn baked_bodies_are_the_builders() {
         }
     }
 }
+
+/// `baked-models`: a cart's animal and a ridden one, walked by
+/// `draw_puller` as the carts' systems walk them, add and modify no mesh
+/// over 120 frames after load.
+#[test]
+fn a_cart_animal_and_a_ridden_one_build_no_mesh() {
+    #[derive(Resource, Default)]
+    struct Pullers([Option<Drawn>; 2], u32);
+    #[derive(Resource, Default)]
+    struct Events(u32, u32);
+    fn load(
+        mut commands: Commands,
+        mut meshes: ResMut<Assets<Mesh>>,
+        mut binds: ResMut<Assets<SkinnedMeshInverseBindposes>>,
+    ) {
+        commands.insert_resource(baked::BakedHerd::load(&mut meshes, &mut binds));
+    }
+    fn walk(mut commands: Commands, mut p: ResMut<Pullers>, herd: Option<Res<baked::BakedHerd>>) {
+        let Some(herd) = herd else {
+            return;
+        };
+        let settings = HusbandrySettings::default();
+        let roster = settings.roster("home");
+        let horse = roster
+            .iter()
+            .find(|s| s.plan == Plan::Horse)
+            .unwrap_or(&roster[0]);
+        p.1 += 1;
+        let t = p.1 as f32 * 0.1;
+        for (k, drawn) in p.0.iter_mut().enumerate() {
+            let walk = (t * 0.5).sin() * 0.5 + 0.5;
+            draw_puller(
+                &mut commands,
+                &herd,
+                horse,
+                &Genome::default(),
+                &forms::Stance {
+                    phase: t * 3.0,
+                    walk,
+                    head_down: if walk < 0.05 { 0.25 } else { 0.0 },
+                    saddled: k == 1,
+                    ..Default::default()
+                },
+                &Handle::default(),
+                drawn,
+                Name::new("puller"),
+                Transform::from_xyz(k as f32 * 3.0, 0.0, 0.0),
+            );
+            assert!(drawn.is_some(), "{} has a baked body", horse.id);
+        }
+    }
+    fn count(mut reader: MessageReader<AssetEvent<Mesh>>, mut events: ResMut<Events>) {
+        for e in reader.read() {
+            match e {
+                AssetEvent::Added { .. } => events.0 += 1,
+                AssetEvent::Modified { .. } => events.1 += 1,
+                _ => {}
+            }
+        }
+    }
+    let mut app = App::new();
+    app.add_plugins((MinimalPlugins, AssetPlugin::default()))
+        .init_asset::<Mesh>()
+        .init_asset::<SkinnedMeshInverseBindposes>()
+        .init_resource::<Pullers>()
+        .init_resource::<Events>()
+        .add_systems(Startup, load)
+        .add_systems(Update, (walk, count).chain());
+    for _ in 0..3 {
+        app.update();
+    }
+    *app.world_mut().resource_mut::<Events>() = Events(0, 0);
+    for _ in 0..120 {
+        app.update();
+    }
+    let events = app.world().resource::<Events>();
+    assert_eq!((events.0, events.1), (0, 0), "no mesh added or modified");
+}

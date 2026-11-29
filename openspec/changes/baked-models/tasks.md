@@ -17,9 +17,11 @@
 
 ## 4. Next kinds (design 4)
 
-- [ ] 4.1 Fish schools
+- [x] 4.1a Water life's bodies baked and loaded (design 7, step one)
+- [ ] 4.1b Schools drawn from the baked bodies, MeshTag rows, no per-frame mesh (design 7, step two)
 - [ ] 4.2 Rod GPU bend, held tools, flames
-- [ ] 4.3 Carts, oars
+- [x] 4.3a Cart and ridden animals from the herd's baked variants (design 8)
+- [ ] 4.3b Cart bodies and wheels, oars
 - [ ] 4.4 Kelp, swaying plants, leaves
 - [ ] 4.5 Townsfolk, crops, weapons, logs, bedroll, drops, stakes
 - [ ] 4.6 Trees and tufts audit; critters to glb

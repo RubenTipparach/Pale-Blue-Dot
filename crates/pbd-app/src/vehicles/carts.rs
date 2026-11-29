@@ -75,7 +75,7 @@ pub struct CartThing {
     pub cart: Cart,
     /// Its wood and its iron (`model::WOOD`, `model::IRON_PART`).
     mesh: Option<[Handle<Mesh>; 2]>,
-    horse: Option<(Entity, Handle<Mesh>)>,
+    horse: Option<crate::husbandry::Drawn>,
     /// What the mesh was built for: rebuilt only when it changes.
     drawn: Option<(i32, i32, bool)>,
     /// Seconds still since it last moved; `None` once written at rest.
@@ -117,7 +117,7 @@ pub struct Carts {
     /// The animal ridden (design 14), stepped here; its record says so.
     pub riding: Option<pbd_core::vehicle::ride::Ride>,
     /// The ridden animal's drawing: its root and mesh.
-    ride_mesh: Option<(Entity, Handle<Mesh>)>,
+    ride_mesh: Option<crate::husbandry::Drawn>,
     /// This world's ridden records have been put back beside the walker.
     ride_restored: Option<u64>,
     materials: Option<CartMaterials>,
@@ -735,11 +735,11 @@ pub fn unhitch(world: &mut World, entity: Entity) {
     if let Some(mut yard) = world.get_resource_mut::<Farmyard>() {
         yard.take_back(id, &body, local, up.as_vec3(), facing, FOLLOW_S);
     }
-    if let Some((e, _)) = world
+    if let Some(d) = world
         .get_mut::<CartThing>(entity)
         .and_then(|mut t| t.horse.take())
     {
-        world.entity_mut(e).despawn();
+        world.entity_mut(d.root).despawn();
     }
     let name = animal_name(world, id);
     say(
@@ -1142,6 +1142,7 @@ fn draw(
     carts: Res<Carts>,
     save: Option<Res<WorldSave>>,
     land: Option<Res<crate::config::HusbandryConfig>>,
+    herd: Option<Res<crate::husbandry::baked::BakedHerd>>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut things: Query<(Entity, &mut CartThing, &mut Transform)>,
 ) {
@@ -1226,8 +1227,8 @@ fn draw(
         }
         // The horse in the shafts: its gait by the distance rolled.
         let Some(id) = c.horse else {
-            if let Some((e, _)) = t.horse.take() {
-                commands.entity(e).despawn();
+            if let Some(d) = t.horse.take() {
+                commands.entity(d.root).despawn();
             }
             continue;
         };
@@ -1239,9 +1240,14 @@ fn draw(
         let genome = body.as_ref().map(|b| b.genome()).unwrap_or_default();
         let stride = species.map_or(1.7, |s| s.stride_m) as f64;
         let walk = (c.speed.abs() / 1.2).min(1.0) as f32;
-        let mut b = crate::husbandry::rig::Builder::default();
-        model::puller(
-            &mut b,
+        // The herd's baked body, posed by its joints (`baked-models`).
+        let (Some(herd), Some(species)) = (herd.as_deref(), species) else {
+            continue;
+        };
+        let place = Transform::from_xyz(0.0, 0.0, -(HORSE_AHEAD_M as f32));
+        let made = crate::husbandry::draw_puller(
+            &mut commands,
+            herd,
             species,
             &genome,
             &crate::husbandry::forms::Stance {
@@ -1250,32 +1256,13 @@ fn draw(
                 head_down: if walk < 0.05 { 0.25 } else { 0.0 },
                 ..default()
             },
+            &materials.coat,
+            &mut t.horse,
+            Name::new("Cart animal"),
+            place,
         );
-        let place = Transform::from_xyz(0.0, 0.0, -(HORSE_AHEAD_M as f32));
-        match &t.horse {
-            Some((_, h)) => {
-                if let Some(mesh) = meshes.get_mut(h) {
-                    b.write(mesh);
-                }
-            }
-            None => {
-                let mut mesh = Mesh::new(
-                    PrimitiveTopology::TriangleList,
-                    RenderAssetUsages::default(),
-                );
-                b.write(&mut mesh);
-                let handle = meshes.add(mesh);
-                let child = commands
-                    .spawn((
-                        Mesh3d(handle.clone()),
-                        MeshMaterial3d(materials.coat.clone()),
-                        place,
-                        bevy::camera::visibility::NoFrustumCulling,
-                    ))
-                    .id();
-                commands.entity(entity).add_child(child);
-                t.horse = Some((child, handle));
-            }
+        if made && let Some(d) = &t.horse {
+            commands.entity(entity).add_child(d.root);
         }
     }
 }
