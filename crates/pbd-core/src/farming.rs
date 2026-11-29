@@ -84,6 +84,31 @@ pub const CROPS: &[CropRow] = &[
         seed: Good::CHILI_SEED,
         produce: Good::CHILI,
     },
+    // more-crops design 1.
+    CropRow {
+        code: "strawberry",
+        climates: &[Climate::Temperate, Climate::Cold],
+        seed: Good::STRAWBERRY_RUNNERS,
+        produce: Good::STRAWBERRY,
+    },
+    CropRow {
+        code: "potato",
+        climates: &[Climate::Temperate, Climate::Cold],
+        seed: Good::SEED_POTATO,
+        produce: Good::POTATO,
+    },
+    CropRow {
+        code: "onion",
+        climates: &[Climate::Temperate, Climate::Hot],
+        seed: Good::ONION_SET,
+        produce: Good::ONION,
+    },
+    CropRow {
+        code: "tomato",
+        climates: &[Climate::Hot, Climate::Temperate],
+        seed: Good::TOMATO_SEED,
+        produce: Good::TOMATO,
+    },
 ];
 
 /// A crop, by its row in [`CROPS`].
@@ -95,6 +120,10 @@ impl Crop {
     pub const TURNIP: Crop = Crop(1);
     pub const FROST_KALE: Crop = Crop(2);
     pub const CHILI: Crop = Crop(3);
+    pub const STRAWBERRY: Crop = Crop(4);
+    pub const POTATO: Crop = Crop(5);
+    pub const ONION: Crop = Crop(6);
+    pub const TOMATO: Crop = Crop(7);
 
     pub fn all() -> impl Iterator<Item = Crop> {
         (0..CROPS.len() as u8).map(Crop)
@@ -142,6 +171,12 @@ pub struct FarmSettings {
     pub turnip: CropTuning,
     pub frost_kale: CropTuning,
     pub chili: CropTuning,
+    /// `more-crops` design 1; an older `farming.ron` without them reads
+    /// with the defaults.
+    pub strawberry: CropTuning,
+    pub potato: CropTuning,
+    pub onion: CropTuning,
+    pub tomato: CropTuning,
     /// One grassy cell in this many grows a wild plant of a crop that suits
     /// its climate (decision 14), cells.
     pub wild_one_in: u32,
@@ -172,6 +207,10 @@ impl Default for FarmSettings {
             turnip: tuning(4.0, 2),
             frost_kale: tuning(5.0, 2),
             chili: tuning(5.0, 4),
+            strawberry: tuning(4.0, 3),
+            potato: tuning(5.0, 4),
+            onion: tuning(4.0, 3),
+            tomato: tuning(5.0, 4),
             wild_one_in: 40,
             wild_seeds: 2,
             grass_seed_one_in: 4,
@@ -188,7 +227,11 @@ impl FarmSettings {
             0 => &self.wheat,
             1 => &self.turnip,
             2 => &self.frost_kale,
-            _ => &self.chili,
+            3 => &self.chili,
+            4 => &self.strawberry,
+            5 => &self.potato,
+            6 => &self.onion,
+            _ => &self.tomato,
         }
     }
 
@@ -751,7 +794,11 @@ mod tests {
             assert!(crop.grows_in(fields));
             seen.insert(crop.index());
         }
-        assert_eq!(seen.len(), 3, "wheat, turnip and kale on a meadow");
+        assert_eq!(
+            seen.len(),
+            Crop::all().filter(|c| c.grows_in(fields)).count(),
+            "every crop of a meadow"
+        );
         assert_eq!(seed_turned_up(7, None), None);
     }
 

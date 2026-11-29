@@ -1217,7 +1217,12 @@ mod tests {
             let ripe = facts[1].1.clone().into_string();
             assert!(ripe.contains(&format!("{}", farm.of(crop).days)), "{ripe}");
             let sand = seeds_from(crop) == tr("guide.plant.from_grass_or_sand");
-            assert_eq!(sand, crop == Crop::CHILI, "{}", crop.row().code);
+            assert_eq!(
+                sand,
+                crop.grows_in(Climate::of(Biome::Desert)),
+                "{}",
+                crop.row().code
+            );
         }
     }
 

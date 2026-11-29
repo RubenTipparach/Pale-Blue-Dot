@@ -208,6 +208,26 @@ pub const GOODS: &[GoodRow] = &[
     row("cactus-cutting", 32, "items/goods/cactus-cutting.png"),
     row("fern-frond", 32, "items/goods/fern-frond.png"),
     row("grass-seed", 32, "items/goods/grass-seed.png"),
+    // more-crops: four crops, two fruits, three fruit trees, two dishes.
+    row(
+        "strawberry-runners",
+        99,
+        "items/goods/strawberry-runners.png",
+    ),
+    row("strawberry", 99, "items/goods/strawberry.png"),
+    row("seed-potato", 99, "items/goods/seed-potato.png"),
+    row("potato", 99, "items/goods/potato.png"),
+    row("onion-set", 99, "items/goods/onion-set.png"),
+    row("onion", 99, "items/goods/onion.png"),
+    row("tomato-seed", 99, "items/goods/tomato-seed.png"),
+    row("tomato", 99, "items/goods/tomato.png"),
+    row("orange", 32, "items/goods/orange.png"),
+    row("lemon", 32, "items/goods/lemon.png"),
+    row("apple-sapling", 32, "items/goods/apple-sapling.png"),
+    row("orange-sapling", 32, "items/goods/orange-sapling.png"),
+    row("lemon-sapling", 32, "items/goods/lemon-sapling.png"),
+    row("baked-potato", 16, "items/goods/baked-potato.png"),
+    row("garden-stew", 16, "items/goods/garden-stew.png"),
 ];
 
 /// The row a code names, at compile time: a constant that cannot point at the
@@ -319,6 +339,22 @@ impl Good {
     pub const CACTUS_CUTTING: Good = by_code_const("cactus-cutting");
     pub const FERN_FROND: Good = by_code_const("fern-frond");
     pub const GRASS_SEED: Good = by_code_const("grass-seed");
+    pub const STRAWBERRY_RUNNERS: Good = by_code_const("strawberry-runners");
+    pub const STRAWBERRY: Good = by_code_const("strawberry");
+    pub const SEED_POTATO: Good = by_code_const("seed-potato");
+    pub const POTATO: Good = by_code_const("potato");
+    pub const ONION_SET: Good = by_code_const("onion-set");
+    pub const ONION: Good = by_code_const("onion");
+    pub const TOMATO_SEED: Good = by_code_const("tomato-seed");
+    pub const TOMATO: Good = by_code_const("tomato");
+    pub const APPLE: Good = by_code_const("apple");
+    pub const ORANGE: Good = by_code_const("orange");
+    pub const LEMON: Good = by_code_const("lemon");
+    pub const APPLE_SAPLING: Good = by_code_const("apple-sapling");
+    pub const ORANGE_SAPLING: Good = by_code_const("orange-sapling");
+    pub const LEMON_SAPLING: Good = by_code_const("lemon-sapling");
+    pub const BAKED_POTATO: Good = by_code_const("baked-potato");
+    pub const GARDEN_STEW: Good = by_code_const("garden-stew");
 
     /// Every good, in table order.
     pub fn all() -> impl Iterator<Item = Good> {

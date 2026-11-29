@@ -45,6 +45,9 @@
         (good: "kelp-crisps", effect: Stride, minutes: 4.0),
         // `survival-mode` design 17: the stew, Survival's own.
         (good: "meat-stew", effect: Stride, minutes: 10.0),
+        // `more-crops` design 5.
+        (good: "baked-potato", effect: Steady, minutes: 5.0),
+        (good: "garden-stew", effect: Keen, minutes: 8.0),
     ],
     glow: (
         level: 10,
@@ -146,6 +149,22 @@
             inputs: [("raw-meat", 1), ("turnip", 1), ("water-bucket", 1)],
             outputs: [("meat-stew", 1), ("bucket", 1)],
             survival: true,
+        ),
+        // `more-crops` design 5: potatoes baked in the embers, and a stew of
+        // the garden in a bucket of water, the bucket given back.
+        (
+            code: "baked-potato",
+            station: "campfire",
+            secs: 25.0,
+            inputs: [("potato", 2)],
+            outputs: [("baked-potato", 2)],
+        ),
+        (
+            code: "garden-stew",
+            station: "campfire",
+            secs: 40.0,
+            inputs: [("potato", 1), ("onion", 1), ("tomato", 1), ("water-bucket", 1)],
+            outputs: [("garden-stew", 1), ("bucket", 1)],
         ),
     ],
 )

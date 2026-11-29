@@ -23,7 +23,49 @@ use std::collections::HashMap;
 
 /// Each plant's look, by plant index: its meshes and their materials.
 #[derive(Resource, Default)]
-pub struct RegrowLooks(pub Vec<Vec<(Handle<Mesh>, Handle<StandardMaterial>)>>);
+pub struct RegrowLooks(
+    pub Vec<Vec<(Handle<Mesh>, Handle<StandardMaterial>)>>,
+    /// A fruit tree's hanging fruit (`more-crops` design 3), by plant index.
+    pub Vec<Option<(Handle<Mesh>, Handle<StandardMaterial>)>>,
+);
+
+/// Fruit cards at a model's fruit anchors: two crossed quads each, `size`
+/// metres, normals up as the crops' cards are.
+fn fruit_mesh(anchors: &[[f32; 3]], size: f32) -> Mesh {
+    let (mut positions, mut normals, mut uvs, mut indices) = (
+        Vec::<[f32; 3]>::new(),
+        Vec::new(),
+        Vec::new(),
+        Vec::<u32>::new(),
+    );
+    for a in anchors {
+        let c = Vec3::from_array(*a);
+        for q in 0..2 {
+            let turn = q as f32 * std::f32::consts::FRAC_PI_2 + 0.3;
+            let across = Vec3::new(turn.cos(), 0.0, turn.sin()) * (size * 0.5);
+            let base = positions.len() as u32;
+            for (corner, uv) in [
+                (c - across - Vec3::Y * size * 0.5, [0.0, 1.0]),
+                (c + across - Vec3::Y * size * 0.5, [1.0, 1.0]),
+                (c + across + Vec3::Y * size * 0.5, [1.0, 0.0]),
+                (c - across + Vec3::Y * size * 0.5, [0.0, 0.0]),
+            ] {
+                positions.push(corner.to_array());
+                normals.push([0.0, 1.0, 0.0]);
+                uvs.push(uv);
+            }
+            indices.extend([base, base + 1, base + 2, base, base + 2, base + 3]);
+        }
+    }
+    Mesh::new(
+        bevy::mesh::PrimitiveTopology::TriangleList,
+        RenderAssetUsages::default(),
+    )
+    .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, positions)
+    .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, normals)
+    .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, uvs)
+    .with_inserted_indices(bevy::mesh::Indices::U32(indices))
+}
 
 /// A drawn planted plant.
 #[derive(Component)]
@@ -143,7 +185,22 @@ pub fn make_looks(
             )],
         })
         .collect();
-    commands.insert_resource(RegrowLooks(looks));
+    let fruit = Plant::all()
+        .map(|plant| {
+            let good = plant.row().fruit?;
+            let Grows::Tree(species) = plant.row().grows else {
+                return None;
+            };
+            let model = tree_kit::build(species, 0);
+            Some((
+                meshes.add(fruit_mesh(&model.anchors, 0.35)),
+                materials.add(cutout(
+                    assets.load(format!("items/plants/fruit-{}.png", good.code())),
+                )),
+            ))
+        })
+        .collect();
+    commands.insert_resource(RegrowLooks(looks, fruit));
 }
 
 /// Keep the drawn plants in step with the records and the clock.
@@ -231,7 +288,11 @@ pub fn show(
         if t.translation.distance(eye) >= SHOWN_M {
             continue;
         }
-        let size = (planted.scale(&settings, now_s) * 100.0).round() as u16;
+        // The size in hundredths, and a thousand more while fruit hangs, so
+        // a picking or a regrowth redraws it.
+        let fruit = planted.fruit(&settings, now_s, axe_logs).is_some();
+        let size =
+            (planted.scale(&settings, now_s) * 100.0).round() as u16 + u16::from(fruit) * 1000;
         wanted.insert(cell, (plant, size, index, planted.layer));
     }
     for (_, mut view, _) in &mut views {
@@ -252,7 +313,7 @@ pub fn show(
         };
         transform.translation =
             pbd_app::render_origin::drawn_of(frame.as_deref(), transform.translation);
-        transform.scale = Vec3::splat(f32::from(size) / 100.0);
+        transform.scale = Vec3::splat(f32::from(size % 1000) / 100.0);
         commands
             .spawn((
                 transform,
@@ -269,6 +330,11 @@ pub fn show(
             ))
             .with_children(|parent| {
                 for (mesh, material) in &looks.0[plant.index()] {
+                    parent.spawn((Mesh3d(mesh.clone()), MeshMaterial3d(material.clone())));
+                }
+                if size >= 1000
+                    && let Some((mesh, material)) = &looks.1[plant.index()]
+                {
                     parent.spawn((Mesh3d(mesh.clone()), MeshMaterial3d(material.clone())));
                 }
             });

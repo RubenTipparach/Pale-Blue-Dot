@@ -93,6 +93,35 @@ fn fruit_on_ray(
     best.map(|(_, key)| key)
 }
 
+/// The planted fruit tree the eye ray meets (`more-crops` design 3): a
+/// grown one, standing, by its cell.
+fn planted_fruit_tree(
+    fine: &PlanetFine,
+    save: &WorldSave,
+    regrow: &pbd_core::regrow::RegrowSettings,
+    now_s: f64,
+    axe_logs: u16,
+    eye: Vec3,
+    look: Vec3,
+) -> Option<(u32, pbd_core::regrow::Planted)> {
+    let fruit_tree = |cell: u32| {
+        save.planted(cell).is_some_and(|p| {
+            p.kind().is_some_and(|k| k.row().fruit.is_some())
+                && p.standing_tree(regrow, now_s, axe_logs)
+        })
+    };
+    let cell = super::digging::tree_or_snag_on_ray(
+        fine,
+        eye,
+        look,
+        pbd_core::aim::REACH_M,
+        fruit_tree,
+        |_| false,
+        fruit_tree,
+    )?;
+    Some((cell, save.planted(cell)?))
+}
+
 /// The fruiting tree on the eye ray, if one bears anything.
 #[allow(clippy::too_many_arguments)]
 fn on_tree(
@@ -161,6 +190,7 @@ pub fn offer(
     time: Res<Time>,
     mut interact: ResMut<Interact>,
     mut last: Local<(pbd_app::interact::Recheck, Option<Offer>)>,
+    regrow: Option<Res<pbd_app::config::RegrowConfig>>,
 ) {
     let (Some(fine), Some(save), Some(scatter), Some(gather)) = (fine, save, scatter, gather)
     else {
@@ -181,7 +211,22 @@ pub fn offer(
         *offered = on_tree(&fine, &save, &scatter, &gather, sun.as_deref(), eye, look)
             .filter(OnTree::has_fruit)
             .and_then(|tree| Good::by_code(FRUIT_GOODS[tree.kind]))
-            .map(|good| Offer::new(Act::PickFruit, many(good)));
+            .map(|good| Offer::new(Act::PickFruit, many(good)))
+            .or_else(|| {
+                let settings = regrow.as_deref().map_or_else(Default::default, |r| r.0);
+                let now_s = sun.as_deref().map_or(0.0, |s| s.clock.seconds);
+                let (_, planted) = planted_fruit_tree(
+                    &fine,
+                    &save,
+                    &settings,
+                    now_s,
+                    gather.0.axe_logs,
+                    eye,
+                    look,
+                )?;
+                let (good, _) = planted.fruit(&settings, now_s, gather.0.axe_logs)?;
+                Some(Offer::new(Act::PickFruit, many(good)))
+            });
     }
     if let Some(offer) = offered.clone() {
         interact.offer(offer);
@@ -211,6 +256,7 @@ pub fn pick(
         MessageWriter<Gained>,
         Option<Res<Interact>>,
     ),
+    regrow: Option<Res<pbd_app::config::RegrowConfig>>,
 ) {
     // A still capture has no walker, hands or gathering: nothing to pick.
     let (Some(scatter), Some(gather), Some(mut slots), Some(mut note)) =
@@ -238,7 +284,58 @@ pub fn pick(
         transform.forward().as_vec3(),
     );
     let Some(tree) = on_tree(&fine, save, &scatter, &gather, sun.as_deref(), eye, look) else {
-        // A tree that bears nothing: the F is someone else's.
+        // A planted fruit tree (`more-crops` design 3), or else the F is
+        // someone else's.
+        let settings = regrow.as_deref().map_or_else(Default::default, |r| r.0);
+        let now_s = sun.as_deref().map_or(0.0, |s| s.clock.seconds);
+        let Some((cell, planted)) =
+            planted_fruit_tree(&fine, save, &settings, now_s, gather.0.axe_logs, eye, look)
+        else {
+            return;
+        };
+        keys.clear_just_pressed(KeyCode::KeyF);
+        let wall_s = time.elapsed_secs();
+        if let Some(left) = planted.bare_days(&settings, now_s) {
+            note.say(
+                wall_s,
+                tr_with("fruit.grows_back", &[("days", &format!("{left:.0}"))]),
+            );
+            return;
+        }
+        let Some((good, count)) = planted.fruit(&settings, now_s, gather.0.axe_logs) else {
+            return;
+        };
+        let item = Item::Good(good);
+        let mut moved = slots.0.clone();
+        let took = count - moved.give(item, count);
+        if took == 0 {
+            note.say(wall_s, tr("fruit.no_room"));
+            return;
+        }
+        let body = pbd_core::regrow::Planted {
+            picked_s: Some(now_s),
+            ..planted
+        };
+        let line = Record::of(
+            pbd_core::regrow::PLANT_KIND,
+            u64::from(cell),
+            pbd_core::regrow::PLANT_SCHEMA,
+            &body,
+        );
+        if !save.store_with_hands(line, pbd_core::regrow::PLANT_SCHEMA, &moved) {
+            error!("fruit BLOCKED: the save did not accept it");
+            return;
+        }
+        slots.0 = moved;
+        gained.write(Gained {
+            item,
+            count: took,
+            how: How::Picked,
+        });
+        info!(
+            "picked {took} {} from the planted tree at cell {cell}",
+            good.code()
+        );
         return;
     };
     keys.clear_just_pressed(KeyCode::KeyF);
