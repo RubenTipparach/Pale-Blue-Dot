@@ -1,8 +1,14 @@
-// M36's Hammer tab (`hammers` task 1.3): each tier in the hand, the stroke's
-// keyed poses, a timber house part built, the bench with a peg and a nail,
-// today beside proposed, by day and at night, and at phone width. The clock
-// is stopped and stepped, so each shot is a set moment.
+// M36's Hammer tab (`hammers`, version 19): the hammer and the mallet in
+// the hand at rest, at the top of the windup and at the hit, at the house
+// (the aimed, forward stroke into a wall, the eave struck from below) and at
+// the stone wall (the down stroke onto a course); side views from outside
+// the first-person view; pieces half faded in by day and at night; each
+// tool in hand; and the page at phone width. The clock is stopped and
+// stepped, so each shot is a set moment.
 // Usage: NODE_PATH=$(npm root -g) node tools/mockup_hammer_shots.js <tool-motion.html> <out dir>
+// The controls it sets through the tab's logic: tier ("mallet", "stone",
+// "bronze", "iron"), at ("house", "stone"), mode ("today", "proposed"),
+// hold, poses, reset; and the page's Day / Night.
 const fs = require("fs"); const { chromium } = require("playwright");
 (async () => {
   const [html, out] = process.argv.slice(2);
@@ -10,74 +16,88 @@ const fs = require("fs"); const { chromium } = require("playwright");
   const browser = await chromium.launch({ args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
   const errors = [];
   async function open(vp) {
-    const page = await browser.newPage({ viewport: vp });
+    const page = await browser.newPage({ viewport: vp, deviceScaleFactor: 1 });
     page.on("pageerror", (e) => errors.push(String(e)));
-    page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
+    page.on("console", (m) => { if (m.type() === "error") errors.push(m.text().slice(0, 300)); });
     await page.goto(`file://${html}#hammer`);
-    await page.waitForFunction(() => window.__toolMotion && window.__toolMotion.views.hammer.logic, null, { timeout: 30000 });
-    await page.waitForTimeout(800);
-    await page.evaluate(() => { window.__toolMotion.views.hammer.frozen = true; });
+    await page.waitForFunction(() => window.__toolMotion && window.__toolMotion.views.hammer.logic, null, { timeout: 60000 });
+    await page.waitForTimeout(1000);
     return page;
   }
-  // Set the tab's state, step the clock, and shoot the view.
-  async function shot(page, name, o, secs, full) {
-    await page.evaluate(([o, secs]) => {
-      const T = window.__toolMotion, v = T.views.hammer;
-      if (o.night != null) { T.NIGHT.on = o.night; for (const id of Object.keys(T.views)) T.views[id].setNight(o.night); }
-      v.logic.set(o);
+  // From a fresh site: settle, apply `o`, then hold for `secs` (or just
+  // step, without hold). `side` renders the same moment from outside the
+  // first-person view: beside the eye and a little behind, looking past
+  // the tool to the piece.
+  async function shot(page, name, o, secs, mode) {
+    await page.evaluate(([o, secs, mode]) => {
+      const T = window.__toolMotion, v = T.views.hammer, L = v.logic, THREE = T.THREE;
+      v.frozen = true; if (!v.running) v.show();
+      T.NIGHT.on = !!o.night; for (const id of Object.keys(T.views)) T.views[id].setNight(!!o.night);
+      L.set({ hold: false, poses: false }); v.advance(0.8);
+      L.set({ mode: o.mode || "proposed", tier: o.tier, at: o.at, reset: true }); v.advance(1.5);
+      if (o.piece != null) { L.S.piece = o.piece; v.advance(1.5); }
+      if (o.hold) L.set({ hold: true });
       v.advance(secs);
-    }, [o, secs]);
-    await page.waitForTimeout(250);
-    const el = full ? page : await page.$('[data-view="hammer"]');
-    await el.screenshot({ path: `${out}/${name}.png` });
-    if (o.close) {
-      // A close crop of the work on the bench (the view's middle).
-      const r = await (await page.$('[data-view="hammer"]')).boundingBox();
-      await page.screenshot({ path: `${out}/${name}-close.png`, clip: { x: r.x + r.width * 0.36, y: r.y + r.height * 0.35, width: r.width * 0.33, height: r.height * 0.39 } });
-    }
+      if (mode === "side") {
+        v.hide(); v.cam.updateMatrixWorld(true);
+        const st = L.strikeAt(), eye = v.cam.position.clone();
+        const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(v.cam.quaternion); fwd.y = 0; fwd.normalize();
+        const right = new THREE.Vector3(-fwd.z, 0, fwd.x);
+        const c2 = new THREE.PerspectiveCamera(42, v.canvas.clientWidth / v.canvas.clientHeight, 0.02, 400);
+        if (L.S.at === "house") {
+          // The piece is across the room from the eye: frame the tool
+          // nearest, the wall beyond it.
+          const near = eye.clone().addScaledVector(fwd, 0.75);
+          c2.position.copy(near).addScaledVector(right, 1.0).addScaledVector(fwd, -0.35); c2.position.y += 0.05;
+          c2.lookAt(near.lerp(st.P, 0.12));
+        } else {
+          const tgt = st.P.clone().lerp(eye, 0.3);
+          c2.position.copy(tgt).addScaledVector(right, 1.6).addScaledVector(st.N.clone().setY(0).normalize(), 0.5); c2.position.y += 0.1;
+          c2.lookAt(tgt);
+        }
+        v.renderer.render(v.scene, c2);
+      }
+    }, [o, secs, mode]);
+    await page.waitForTimeout(300);
+    const el = await page.$('[data-view="hammer"]');
+    if (mode === "hand") {
+      const r = await el.boundingBox();
+      await page.screenshot({ path: `${out}/${name}.png`, clip: { x: r.x + r.width * 0.4, y: r.y, width: r.width * 0.6, height: r.height } });
+    } else if (mode === "page") await page.screenshot({ path: `${out}/${name}.png` });
+    else await el.screenshot({ path: `${out}/${name}.png` });
   }
-  const page = await open({ width: 1280, height: 860 });
-  // Each tier at rest in the hand, by day.
-  for (const t of ["mallet", "stone", "bronze", "iron"]) await shot(page, `hammer-tier-${t}`, { tier: t, mode: "proposed", at: "build", hold: false, poses: false, night: false }, 0.6);
-  // The keyed poses (Show poses: REST, TOP, HIT, RECOIL, 1.2 s each).
-  const P = ["rest", "top", "hit", "recoil"];
-  for (let i = 0; i < 4; i++) await shot(page, `hammer-pose-${P[i]}`, { tier: "iron", poses: true, poseT: i * 1.2 + 0.3, night: false }, 0.01);
-  await page.evaluate(() => window.__toolMotion.views.hammer.logic.set({ poses: false }));
-  // Building: held through two walls and into the third, with the mallet and
-  // with the iron hammer; mid-hit and mid-windup.
-  await shot(page, "hammer-build-mallet-hit", { tier: "mallet", at: "build", hold: true, night: false }, 2.73 + 0.015);
-  await page.evaluate(() => window.__toolMotion.views.hammer.logic.set({ hold: false }));
-  await page.evaluate(() => window.__toolMotion.views.hammer.advance(0.6));
-  await shot(page, "hammer-build-iron-windup", { tier: "iron", at: "build", hold: true, night: false }, 1.23 + 0.12);
-  await page.evaluate(() => window.__toolMotion.views.hammer.logic.set({ hold: false }));
-  await page.evaluate(() => window.__toolMotion.views.hammer.advance(0.6));
-  // Today: the axe stands still while the count rises.
-  await shot(page, "hammer-build-today", { mode: "today", tier: "mallet", at: "build", hold: true, night: false }, 1.2);
-  await page.evaluate(() => window.__toolMotion.views.hammer.logic.set({ hold: false, mode: "proposed" }));
-  await page.evaluate(() => window.__toolMotion.views.hammer.advance(0.6));
-  // The bench: a peg, then a nail, part driven.
-  await shot(page, "hammer-bench-peg", { at: "bench", fix: "peg", tier: "bronze", hold: true, night: false, close: true }, 0.23 + 0.5 + 0.02);
-  await page.evaluate(() => window.__toolMotion.views.hammer.logic.set({ hold: false }));
-  await page.evaluate(() => window.__toolMotion.views.hammer.advance(0.6));
-  await shot(page, "hammer-bench-nail", { at: "bench", fix: "nail", tier: "iron", hold: true, night: false, close: true }, 0.23 + 0.5 + 0.02);
-  await page.evaluate(() => window.__toolMotion.views.hammer.logic.set({ hold: false }));
-  await page.evaluate(() => window.__toolMotion.views.hammer.advance(0.6));
-  // Night: the house and the bench by their lanterns.
-  await shot(page, "hammer-night-build", { at: "build", fix: "peg", tier: "bronze", hold: true, night: true }, 2.0 + 0.1);
-  await page.evaluate(() => window.__toolMotion.views.hammer.logic.set({ hold: false }));
-  await page.evaluate(() => window.__toolMotion.views.hammer.advance(0.6));
-  await shot(page, "hammer-night-bench", { at: "bench", tier: "iron", hold: true, night: true }, 0.23 + 0.02);
-  await page.evaluate(() => window.__toolMotion.views.hammer.logic.set({ hold: false }));
-  // The whole page with its controls, and the info modal.
-  await shot(page, "hammer-page", { at: "build", tier: "stone", night: false }, 0.5, true);
+  const page = await open({ width: 1280, height: 720 });
+  // The first impact is first_stroke_s (0.23 s) after the press; the hit
+  // pose holds just after it. The top of the windup is about 0.16 s in.
+  const HIT = 0.25, TOP = 0.16;
+  // The hammer at the house: the front wall, then the eave.
+  await shot(page, "house-rest", { tier: "stone", at: "house" }, 0.5);
+  await shot(page, "house-top", { tier: "stone", at: "house", hold: true }, TOP);
+  await shot(page, "house-hit", { tier: "stone", at: "house", hold: true }, HIT);
+  await shot(page, "house-hit-side", { tier: "stone", at: "house", hold: true }, HIT, "side");
+  await shot(page, "roof-top", { tier: "stone", at: "house", piece: 3, hold: true }, TOP);
+  await shot(page, "roof-hit", { tier: "stone", at: "house", piece: 3, hold: true }, HIT);
+  // The mallet at the stone wall.
+  await shot(page, "stone-rest", { tier: "mallet", at: "stone" }, 0.5);
+  await shot(page, "stone-top", { tier: "mallet", at: "stone", hold: true }, TOP + 0.01);
+  await shot(page, "stone-hit", { tier: "mallet", at: "stone", hold: true }, HIT);
+  await shot(page, "stone-hit-side", { tier: "mallet", at: "stone", hold: true }, HIT, "side");
+  // Each tool in hand, early in the windup.
+  for (const t of ["mallet", "stone", "bronze", "iron"]) await shot(page, `hand-${t}`, { tier: t, hold: true }, 0.12, "hand");
+  // Half faded in: bronze takes 2 strokes on a wall, so half after the
+  // first; the mallet takes 3 on a course, so about half just after the
+  // second. By day and at night.
+  for (const night of [false, true]) {
+    const tag = night ? "-night" : "";
+    await shot(page, `house-half${tag}`, { tier: "bronze", at: "house", hold: true, night }, 0.5);
+    await shot(page, `stone-half${tag}`, { tier: "mallet", at: "stone", hold: true, night }, 0.8);
+  }
+  // Today: the axe standing still while the count rises.
+  await shot(page, "house-today", { mode: "today", tier: "stone", at: "house", hold: true }, 0.8);
   await page.close();
   // Phone width.
   const phone = await open({ width: 390, height: 844 });
-  await shot(phone, "hammer-phone", { at: "build", tier: "bronze", hold: true, night: false }, 0.23 + 0.5 + 0.015, true);
-  await phone.evaluate(() => { window.__toolMotion.views.hammer.logic.set({ hold: false }); document.getElementById("info-open").click(); });
-  await phone.waitForTimeout(300);
-  await phone.evaluate(() => { const h = [...document.querySelectorAll("#info h3")].find(x => x.textContent.startsWith("The hammer")); if (h) h.scrollIntoView(); });
-  await phone.screenshot({ path: `${out}/hammer-phone-info.png` });
+  await shot(phone, "phone", { tier: "mallet", at: "stone", hold: true }, 0.8, "page");
   await phone.close();
   console.log("errors:", errors.length ? errors.join("; ") : "none");
   await browser.close();
