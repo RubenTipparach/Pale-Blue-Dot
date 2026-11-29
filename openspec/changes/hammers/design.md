@@ -425,19 +425,42 @@ wood ramp, stone's greys, bronze's and iron's ramps) writes
 rows in `goods.rs` and `PROVENANCE.md`. The mallet's icon stays. A broken
 hammer's icon is the same with a crack, as the broken tools'.
 
-### 13. Missions
+### 13. Missions: the tools first, then two paths (owner, 2026-11-29)
 
-- **Town tree, Carpentry branch** (`furniture` design 12): one new mission,
-  `hammer`, "Make a stone hammer" (`craft`, `stone-hammer|bronze-hammer|
-  iron-hammer`, 1), after `carpenter` and before `chair`, 10 coins. A world
-  whose player already made the chair keeps it done; the new mission shows
-  as open beside it (the tree's rule for a mission added later).
-- **Town tree, Houses branch**: unchanged. The `house` mission is still met
-  with the mallet.
-- **Starter tree**: unchanged. It is the first loop (crafting tools,
-  fishing, farming, herding, cooking), with no building in it.
+The owner, approving the Hammer tab: "All hammering tools approved. Can you
+also add hammer/mallet crafting before we start carpentry. Also two
+carpentry paths, one stone and the other wood". The town tree's Carpentry
+branch becomes a root of two tool missions and two paths
+(`town-missions-tree` design 14):
+
+| Id | Path | Mission | Objective | Needs | Coins |
+| --- | --- | --- | --- | --- | ---: |
+| `hammer` | tools | Make a hammer | craft `stone-hammer\|bronze-hammer\|iron-hammer`, 1 | `first-job` | 10 |
+| `mallet` | tools | Make a mallet | craft `mallet`, 1 | `first-job` | 10 |
+| `carpenter` | wood | (unchanged) | the carpenter's bench, made and placed | `hammer` | 10 |
+| `chair` to `find` | wood | (unchanged) | as today | as today | 105 |
+| `house` | wood (moved from Houses) | (unchanged) | 6 walls, a door, a roof | `hammer` | 40 |
+| `mason` | stone | Lay stone | build 4 stone pieces (`stone`) | `mallet` | 10 |
+| `well` | stone | Dig a well | build `well`, 1 | `mason` | 15 |
+| `draw` | stone | Draw water | draw water at a well, 3 | `well` | 5 |
+| `stone-wall` | stone | Raise a stone wall | build 8 `rampart` | `draw` | 25 |
+| `tower` | stone | Build a tower | build `tower`, 1 | `stone-wall` | 20 |
+
+- The branch is drawn as the two tools side by side, the wood path under the
+  hammer and the stone path under the mallet. The Houses branch keeps
+  `logs`, now after `house` in the wood path's column.
+- New objective kind `draw` (water drawn at a finished well), counted where
+  `Request::DrawWater` is answered; `build` gains the names `stone` (any
+  piece whose tool is the mallet), `well`, `rampart` and `tower`.
+- **Saves**: a mission done stays done. A world that made the bench before
+  this change keeps `carpenter` and everything after it done, with `hammer`
+  shown open beside it (the tree's rule for a mission added later); a world
+  that built a house keeps `house` done in its new place. Coins already paid
+  are never paid again.
+- **Starter tree**: unchanged.
 - **Infrastructure missions** (phase 4a): their wall, well and aqueduct
-  objectives say nothing about the tool; any hammer meets them.
+  objectives say nothing about the tool; the right tool for each piece meets
+  them.
 
 ### 14. Locale
 

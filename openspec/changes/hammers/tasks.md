@@ -19,7 +19,9 @@
       hammer for wood, hexel tools, a noise fade-in and no nails or pegs.
 - [x] 1.8 M36's Hammer tab redone to the answers: the hexel mallet and
       hammers, a stone work site for the mallet, the noise fade-in.
-- [ ] 1.9 The owner's approval of the redone Hammer tab for build.
+- [x] 1.9 The owner's approval of the redone Hammer tab for build (2026-11-29:
+      "All hammering tools approved").
+- [ ] 1.10 M33's Town tab: the tools root and the wood and stone paths.
 
 ## 2. The rule (pbd-core)
 
@@ -44,7 +46,7 @@
       test on the schedule.
 - [ ] 3.2 Locale keys (design 14); `site.needs_mallet` removed with its
       last use; the locale lint passes.
-- [ ] 3.3 Town tree: the `hammer` mission in Carpentry (design 13); its
+- [ ] 3.3 Town tree: the tools root and the wood and stone paths (design 13); its
       test.
 - [ ] 3.4 The server's strike and the bench's check through the same core
       functions (design 15); a server test.
