@@ -179,21 +179,20 @@
         <li><strong>Land</strong> and <strong>Snap</strong> hook a fish and let a bot play it: Land reels while the tension is low and eases off when it climbs or the fish runs; Snap holds the button down. <strong>Fight</strong> hooks one and hands it to you. <strong>Play all</strong> casts, waits for the bite, strikes and lands it.</li>
         <li><strong>Approximated:</strong> when a fish comes to the float (the game's schools) is the page's: 0.8-2.4&nbsp;s after the splash time. The nibbles, bite window, fight, snap and landing are the game's rules.</li>
       </ul>
-      <h3>The hammer and the mallet (the Hammer tab, <code>hammers</code>; version 19)</h3>
-      <p>The owner, 2026-11-29: <em>"We need to introduce hammers to carpentry"</em>, and <em>"Hammer for assembling houses, wooden structures etc"</em>. A construction site is assembled piece by piece with the tool in hand. Then, on the survey: <em>"These tools should look more like existing tools made out of hexagons"</em> (G25), <em>"Mallet would make more sense for stone masonry. Hammer for wood stuff"</em> (G27) and <em>"No nails ever please. Simplify this to show some kind of shader noise alpha cuttaway fade in pattern"</em> (G26). And on version 17: <em>"the hammer is oriented wrong. The flat end of the hammer should point towards the target that we are hammering."</em></p>
+      <h3>The hammer and the mallet (the Hammer tab, <code>hammers</code>; version 20)</h3>
+      <p>The owner, 2026-11-29: <em>"We need to introduce hammers to carpentry"</em>, and <em>"Hammer for assembling houses, wooden structures etc"</em>. A construction site is assembled piece by piece with the tool in hand. Then, on the survey: <em>"These tools should look more like existing tools made out of hexagons"</em> (G25), <em>"Mallet would make more sense for stone masonry. Hammer for wood stuff"</em> (G27) and <em>"No nails ever please. Simplify this to show some kind of shader noise alpha cuttaway fade in pattern"</em> (G26). And on version 17: <em>"the hammer is oriented wrong. The flat end of the hammer should point towards the target that we are hammering."</em>, then <em>"The hammer orientation shouldnt change depending on where the target is. The target im talking about is the crosshair."</em> And: <em>"Similar to mining, not finishing hammering a piece doesnt consume hammer durability or resources. The shader animation just reverts it back if the part wasn't completed."</em></p>
       <ul>
         <li><strong>Two tools.</strong> The <strong>Mallet</strong>, a wooden mallet with a big squarish wooden head, strikes stone pieces: the stone wall, a tower, the well, the stone aqueduct. The <strong>Hammer</strong>, a carpenter's hammer with no claw, a round face and a cross peen, in <strong>Stone</strong>, <strong>Bronze</strong> and <strong>Iron</strong>, strikes wood pieces: a house's floors, walls, roof and stairs, the palisade, the wood aqueduct.</li>
         <li><strong>Sites</strong>: <strong>House</strong>, a timber house on a hex floor, its back walls and posts up, the front walls and the roof to build; <strong>Stone work</strong>, a short garden wall beside it, one course laid and three to build, in the settlement set's ashlar. Picking the mallet goes to the stone, a hammer to the house, and picking a site brings its tool. Hold on the view, or press <strong>Strike</strong>; after the last piece the site starts again.</li>
         <li><strong>Hexel tools</strong> (G25): each is one profile filled with hexes at the held set's spacing, a handle and a head, meshed as the pickaxe, shovel and axe are (<code>hexel::mesh</code>, the same face shades, the same held material and light), in the set's own palette: the wood and grip colours for handles and the mallet's head, the iron greys for a hammer's head, tinted per tier by the game's <code>tier_tint</code> as the other tools' heads are, except bronze: through <code>tier_tint</code> the greys came out a tan beside the handle's wood, so the page gives the bronze head its own warm gold-orange with a brighter worn face. That is a mockup tint, to carry into <code>tier_tint</code> if the owner likes it. The hammer's head is necked behind a worn bright face, with a collar each side of the eye and the peen tapering to an edge; the stone hammer's head is a shaped hammerstone lashed on with cord; the mallet's head has its grain along it, end grain on both faces and every edge chamfered. They are held in the axe's grip.</li>
-        <li><strong>Which way the head points</strong> (the owner on version 17): the face leads the stroke, as the axe's edge does. At rest it points ahead and a little down, toward the crosshair, the peen back toward the player.</li>
-        <li><strong>The aimed stroke</strong> (version 19): the eye stays at standing height, 1.6&nbsp;m (an upper storey's floor plus 1.6&nbsp;m), and looks at the piece with an ordinary pitch; at the house it stands where version 17 stood, the whole house in view. The stroke bends toward the struck face instead. Its weight comes from that face's normal in view space at the aim point: 0 for a top surface below the eye (a floor, a course, a sill), where the plain <strong>down stroke</strong> lands square, and 1 for a wall square ahead, where it is the <strong>forward stroke</strong>: the windup cocked back beside the shoulder, the arm swinging roughly level, the face driven straight into the wall and bouncing back off it. <code>aim_blend_rad</code> is how far up the forward stroke turns from the down stroke; at its default (0.85, the angle the down stroke falls below the view at the hit) the flat face lands square on any face, along its travel. A face seen at an angle turns the stroke toward it too. The roof is struck at its eave from the storey below, the stroke tilted up as far as it needs (weight 1.4); no scaffold. At the stone wall the eye stands in reach of the course and looks down at it, and the down stroke reaches lower for a low course (the fist drops at the hit), with no crouch. The readout under the view shows the weight as <strong>aim</strong>.</li>
-        <li><strong>Reach</strong>: at the stone wall the face meets the course. At the house the eye stands about 3&nbsp;m from the walls to keep the house in view, so the face is square to the wall but the wall is beyond the arm's reach, as a tool in hand is in first person.</li>
-        <li><strong>The fade-in</strong> (G26; no pegs, no nails): from its first stroke a piece's ghost is replaced by the piece itself, textured and lit by the sun or moon and the lamps, drawn through a noise cutaway: a fixed noise per piece on a 1/16&nbsp;m grid (the textures' texel), and every fragment above the piece's progress is not drawn. Each stroke moves the progress on by 1/strokes, easing up over <code>fade_s</code> (0.15&nbsp;s) from the impact, so the piece fills in stroke by stroke and is solid on the last. A thin warm edge glows along the front. Each impact still shakes the piece and puffs sawdust off wood, grit off stone. Letting go before the last stroke loses the count, and the piece fades back to its ghost. Only the piece in hand shows its ghost.</li>
+        <li><strong>The face points at the crosshair, whatever is struck</strong> (version 20). There is one stroke, in view space, the same for every piece and every tool, the mallet included, as the punch is: nothing in it depends on what is under the crosshair. At rest the face looks along the line from the head to the view ray through the crosshair, the head held up beside it, the peen back toward the player. At the top of the windup it is cocked back, the face still turned roughly toward the centre. At the hit it drives straight toward the crosshair (<code>drive_m</code> forward along the view), ending just short of it to its right, square to the view ray, like the fist's punch forward into the view. The recoil bounces it back along the same line. The eye stands where version 17 stood at the house, the whole house in view, and at a comfortable standing view of the course at the stone wall; its pitch is whatever frames the piece.</li>
+        <li><strong>The fade-in</strong> (G26; no pegs, no nails): from its first stroke a piece's ghost is replaced by the piece itself, textured and lit by the sun or moon and the lamps, drawn through a noise cutaway: a fixed noise per piece on a 1/16&nbsp;m grid (the textures' texel), and every fragment above the piece's progress is not drawn. Each stroke moves the progress on by 1/strokes, easing up over <code>fade_s</code> (0.15&nbsp;s) from the impact, so the piece fills in stroke by stroke and is solid on the last. A thin warm edge glows along the front. Each impact still shakes the piece and puffs sawdust off wood, grit off stone. Only the piece in hand shows its ghost.</li>
+        <li><strong>An unfinished piece reverts</strong>, as an unfinished dig does: letting go of <strong>Strike</strong> (or, in the game, the aim leaving the piece) before its last stroke puts the count back to 0, and the fade-in runs back down to the ghost over <code>revert_s</code> (0.3&nbsp;s). Nothing is spent: the goods and the tool's wear are taken only when a piece is placed. This page shows neither counter; on this page the aim never leaves the piece, so letting go is how a stroke stops.</li>
         <li><strong>Strokes</strong>: <code>max(1, round(base &times; mult))</code>. The mallet's mult is 1.0 (<code>mallet_strokes</code>); the hammer's are stone 1.0, bronze 0.6 and iron 0.4 (<code>hammer_strokes</code>): the stone hammer is the first wood tier and takes today's counts. A wall or a course (base 3) takes 3, 3, 2 and 1; the roof (base 2) 2, 1, 1.</li>
         <li><strong>Today</strong>: the game today. F on a ghost counts its first stroke on the press and one every <code>stroke_s</code> (0.5&nbsp;s), always the base count; nothing is drawn in the hand, which keeps the slot's tool (the axe here) standing still, and the piece appears whole on the last stroke.</li>
-        <li><strong>Proposed</strong>: the tool in the approved hand, swung in four stages. <strong>Windup</strong> (<code>windup_s</code>, eased out): the forearm lifts on the shoulder arc (<code>raise_rad</code>) and the wrist cocks the head back (<code>windup_rad</code>). <strong>Anticipation</strong> (<code>anticipate_s</code>, <code>anticipate_rad</code>): a little further back, held. <strong>Hit</strong> (<code>strike_s</code>, t&sup3;, fastest at contact; <code>impact_hold_s</code>): the head drives down by <code>strike_rad</code>, the arm stretching <code>extend_m</code>. <strong>Recoil</strong> (<code>recoil_s</code>, <code>bounce_rad</code>, <code>recover_s</code>): the head bounces back off the piece with an overshoot, then eases to rest or into the next windup.</li>
+        <li><strong>Proposed</strong>: the tool in the approved hand, swung in four stages. <strong>Windup</strong> (<code>windup_s</code>, eased out): the forearm lifts on the shoulder arc (<code>raise_rad</code>) and the wrist cocks the head back (<code>windup_rad</code>). <strong>Anticipation</strong> (<code>anticipate_s</code>, <code>anticipate_rad</code>): a little further back, held. <strong>Hit</strong> (<code>strike_s</code>, t&sup3;, fastest at contact; <code>impact_hold_s</code>): the head drives forward toward the crosshair, turning by <code>strike_rad</code> and driving <code>drive_m</code>, the arm stretching <code>extend_m</code>. <strong>Recoil</strong> (<code>recoil_s</code>, <code>bounce_rad</code>, <code>recover_s</code>): the head bounces back along the same line with an overshoot, then eases to rest or into the next windup.</li>
         <li>Every impact lands on a stroke event of the rule: the first <code>first_stroke_s</code> (0.23&nbsp;s) after the press, so the tool can rise before it falls, then one every <code>stroke_s</code> through piece after piece. A stroke longer than the beat shortens its windup, anticipation and recover, never the hit. A heavier head (<code>*_weight</code>) winds up slower within the same beat: the mallet's is 1.3, the heaviest.</li>
-        <li><strong>Tune</strong> holds the rule's values (<code>building_planner.ron</code>: the beat, the first stroke and the two multiplier sets) and the stroke's (<code>held.ron</code>'s <code>hammer</code> block, with <code>fade_s</code> and <code>aim_blend_rad</code>), and prints both.</li>
+        <li><strong>Tune</strong> holds the rule's values (<code>building_planner.ron</code>: the beat, the first stroke and the two multiplier sets) and the stroke's (<code>held.ron</code>'s <code>hammer</code> block, with <code>fade_s</code>, <code>revert_s</code> and <code>drive_m</code>), and prints both.</li>
         <li>Approximated: the house pieces and the wall's courses are plain panels and blocks in the settlement textures (<code>halftimber</code>, <code>plank</code>, <code>timber</code>, <code>thatch</code>, <code>stone</code>), not the planner's cut pieces; the ghost is a flat cyan tint, dimmed at night; the lamps are the page's lanterns, one at the house's corner by the wall and one inside. The house is one storey, so no upper storey is shown. The bench of version 17 is gone with the pegs: furniture comes second.</li>
       </ul>
 
@@ -1321,7 +1320,7 @@ function keys() {
     recoil: { a: ST.strike_rad - ST.recoil_rad * ex, phi: -(ST.reach_rad + ST.follow_rad), ext: ST.extend_m * 0.7, ov: 0, thrust: 0, lift: 0, yaw: ST.sweep_rad * 0.9 },
   };
 }
-const mixPose = (p, q, t) => p.shovel ? mixS(p, SREST, t) : ({ a: lerp(p.a, q.a, t), phi: lerp(p.phi, q.phi, t), ext: lerp(p.ext, q.ext, t), ov: lerp(p.ov, q.ov, t), thrust: lerp(p.thrust || 0, q.thrust || 0, t), lift: lerp(p.lift || 0, q.lift || 0, t), dz: lerp(p.dz || 0, q.dz || 0, t), dx: lerp(p.dx || 0, q.dx || 0, t), yaw: lerp(p.yaw || 0, q.yaw || 0, t) });
+const mixPose = (p, q, t) => p.shovel ? mixS(p, SREST, t) : ({ a: lerp(p.a, q.a, t), phi: lerp(p.phi, q.phi, t), ext: lerp(p.ext, q.ext, t), ov: lerp(p.ov, q.ov, t), thrust: lerp(p.thrust || 0, q.thrust || 0, t), lift: lerp(p.lift || 0, q.lift || 0, t), dz: lerp(p.dz || 0, q.dz || 0, t), yaw: lerp(p.yaw || 0, q.yaw || 0, t) });
 // The pose e seconds into a stroke that began from pose `from`.
 function strokeAt(e, from, T, tool) {
   if (tool === "shovel") return shovelAt(e, T);
@@ -1360,7 +1359,6 @@ function strokePose(s, sLag, h) {
   if (h && s.thrust) shift.addScaledVector(h.tip.clone().sub(h.fist).normalize().applyAxisAngle(QX, pitch).applyAxisAngle(QY, yawLag), s.thrust);
   if (s.lift) shift.y += s.lift;
   if (s.dz) shift.z += s.dz;
-  if (s.dx) shift.x += s.dx;
   return { pitch, shift, yaw: yawLag };
 }
 // The cast (rod-motion decision 7; owner, 2026-11-17: "the casting fishing
@@ -2966,20 +2964,20 @@ const HAMMER_DEF = {
   windup_s: 0.12, raise_rad: 0.12, windup_rad: 0.42, anticipate_s: 0.06, anticipate_rad: 0.08,
   strike_s: 0.05, strike_rad: 0.5, reach_rad: 0.05, extend_m: 0.04, impact_hold_s: 0.03, arm_follow: 0.45,
   recoil_s: 0.07, bounce_rad: 0.22, recover_s: 0.14, lag_s: 0.02, overlap_rad: 0.05,
-  exaggerate: 1.0, camera_kick_rad: 0.0, fade_s: 0.15, aim_blend_rad: 0.85,
+  exaggerate: 1.0, camera_kick_rad: 0.0, fade_s: 0.15, revert_s: 0.3, drive_m: 0.1,
   mallet_weight: 1.3, stone_weight: 1.15, bronze_weight: 1.0, iron_weight: 0.95,
 };
 const HAMMER_SL = [
   ["windup_s", 0.02, 0.3, 0.005], ["raise_rad", 0, 1, 0.01], ["windup_rad", 0, 1.2, 0.01], ["anticipate_s", 0, 0.2, 0.005], ["anticipate_rad", 0, 0.4, 0.005],
   ["strike_s", 0.02, 0.2, 0.005], ["strike_rad", 0.2, 1.5, 0.01], ["reach_rad", -0.3, 0.4, 0.01], ["extend_m", 0, 0.2, 0.005], ["impact_hold_s", 0, 0.15, 0.005], ["arm_follow", 0, 1, 0.05],
   ["recoil_s", 0.02, 0.2, 0.005], ["bounce_rad", 0, 0.6, 0.01], ["recover_s", 0.04, 0.4, 0.01], ["lag_s", 0, 0.1, 0.005], ["overlap_rad", 0, 0.2, 0.005],
-  ["exaggerate", 0, 1.5, 0.05], ["camera_kick_rad", 0, 0.12, 0.005], ["fade_s", 0.02, 0.5, 0.01], ["aim_blend_rad", 0, 1.6, 0.01],
+  ["exaggerate", 0, 1.5, 0.05], ["camera_kick_rad", 0, 0.12, 0.005], ["fade_s", 0.02, 0.5, 0.01], ["revert_s", 0.05, 1, 0.01], ["drive_m", 0, 0.25, 0.005],
   ["mallet_weight", 0.5, 1.6, 0.05], ["stone_weight", 0.5, 1.6, 0.05], ["bronze_weight", 0.5, 1.6, 0.05], ["iron_weight", 0.5, 1.6, 0.05],
 ];
 const HR = Object.assign({}, HAMMER_RULE_DEF), HM = Object.assign({}, HAMMER_DEF);
 function hammerRon() {
   const L = ["// assets/config/building_planner.ron, the rule (hammers design 3)", `stroke_s: ${fmt(HR.stroke_s)},               // seconds: the hammer's beat`, `first_stroke_s: ${fmt(HR.first_stroke_s)},         // seconds: the first stroke after F`, `mallet_strokes: (mallet: ${fmt(HR.mallet_mult)}),      // stone pieces`, `hammer_strokes: (stone: ${fmt(HR.stone_mult)}, bronze: ${fmt(HR.bronze_mult)}, iron: ${fmt(HR.iron_mult)}),   // wood pieces`, "", "// assets/config/held.ron, drawn only (hammers design 10)", "hammer: ("];
-  const NOTE = { aim_blend_rad: "   // rad: how far up the forward stroke (a wall ahead) turns from the down stroke (a top below); the struck face's normal in view space weights it", fade_s: "   // s: a stroke's fade-in eases up over this" };
+  const NOTE = { drive_m: "   // m: the hit drives the head this far forward along the view, toward the crosshair", fade_s: "   // s: a stroke's fade-in eases up over this", revert_s: "   // s: a piece let go before its last stroke fades back to its ghost over this" };
   for (const [k] of HAMMER_SL) L.push(`    ${k}: ${fmt(HM[k])},${NOTE[k] || ""}`);
   L.push("),");
   return L.join("\n");
@@ -2993,21 +2991,25 @@ function hammerTimings(w, P, first) {
   if (first != null && wu + an + st > first) { const k = Math.max(0.05, (first - st) / (wu + an)); wu *= k; an *= k; }
   return { wu, an, st, ho, rc, rv, impact: wu + an + st, len: wu + an + st + ho + rc + rv };
 }
-// The aimed stroke. `d` turns the windup, the hit and the recoil up from
-// the down stroke by d radians, a share of it (AIM_ARM) lifting the forearm
-// on the shoulder arc and the rest turning the wrist, so at d near
-// aim_blend_rad the arm swings roughly level: cocked back beside the
-// shoulder, the face driven straight ahead into a wall, bouncing back off
-// it. `yaw` turns the whole stroke toward a face seen at an angle. `lift`, `dz` and `dx` move the fist at the hit (eye space, metres) to reach
-// a piece lower than the stroke falls. Set per piece by the Hammer tab.
-const HAIM = { d: 0, yaw: 0, lift: 0, dz: 0, dx: 0 }, AIM_ARM = 0.35;
+// One stroke, in view space, the same for every piece and every tool:
+// the flat face points at the crosshair (the owner, 2026-11-29: "The hammer
+// orientation shouldnt change depending on where the target is. The target
+// im talking about is the crosshair"). HCAL turns the rest key and the hit
+// key (pitch `a`, `yaw`) so the face looks from the head along the line to
+// AIM_AT on the view ray through the screen's centre; the windup takes the
+// rest key's turn (cocked back, the face still roughly toward the centre),
+// the recoil the hit's (bouncing back along the same line). The hit drives
+// the head forward along the view (drive_m), like the fist's punch. The
+// Hammer tab sets HCAL from the tool in hand (calibrateHammer).
+const HCAL = { rest: { a: 0, yaw: 0 }, hit: { a: 0, yaw: 0 } }, AIM_AT = new THREE.Vector3(0, 0, -2.5);
+const hammerRest = () => Object.assign({}, REST, { a: HCAL.rest.a, yaw: HCAL.rest.yaw });
 function hammerKeys() {
-  const ex = HM.exaggerate, up = HAIM.d * AIM_ARM, turn = HAIM.d - up, wt = 0.55;   // the windup takes wt of the aim, so it stays beside the shoulder
+  const ex = HM.exaggerate, R0 = HCAL.rest, H1 = HCAL.hit;
   return {
-    top: { a: -HM.windup_rad * ex - turn * wt, phi: HM.raise_rad * ex + up * wt, ext: -0.02, ov: 0, yaw: -0.04 * ex + HAIM.yaw },
-    coil: { a: -(HM.windup_rad + HM.anticipate_rad) * ex - turn * wt, phi: (HM.raise_rad + HM.anticipate_rad * 0.4) * ex + up * wt, ext: -0.025, ov: 0, yaw: -0.05 * ex + HAIM.yaw },
-    hit: { a: HM.strike_rad - turn, phi: -HM.reach_rad + up, ext: HM.extend_m, ov: HM.overlap_rad, yaw: 0.04 + HAIM.yaw, lift: HAIM.lift, dz: HAIM.dz, dx: HAIM.dx },
-    recoil: { a: HM.strike_rad - HM.bounce_rad * ex - turn, phi: -HM.reach_rad * 0.4 + up, ext: HM.extend_m * 0.6, ov: 0, yaw: 0.03 + HAIM.yaw, lift: HAIM.lift * 0.6, dz: HAIM.dz * 0.6, dx: HAIM.dx * 0.6 },
+    top: { a: -HM.windup_rad * ex + R0.a, phi: HM.raise_rad * ex, ext: -0.02, ov: 0, yaw: -0.04 * ex + R0.yaw, dz: HM.drive_m * 0.3 },
+    coil: { a: -(HM.windup_rad + HM.anticipate_rad) * ex + R0.a, phi: (HM.raise_rad + HM.anticipate_rad * 0.4) * ex, ext: -0.025, ov: 0, yaw: -0.05 * ex + R0.yaw, dz: HM.drive_m * 0.4 },
+    hit: { a: HM.strike_rad + H1.a, phi: -HM.reach_rad, ext: HM.extend_m, ov: HM.overlap_rad, yaw: H1.yaw, dz: -HM.drive_m },
+    recoil: { a: HM.strike_rad - HM.bounce_rad * ex + H1.a, phi: -HM.reach_rad * 0.4, ext: HM.extend_m * 0.6, ov: 0, yaw: H1.yaw, dz: -HM.drive_m * 0.4 },
   };
 }
 function hammerAt(e, from, T) {
@@ -3023,10 +3025,10 @@ function hammerAt(e, from, T) {
   e -= T.ho;
   if (e < T.rc) { const u = e / T.rc, p = mixPose(K.hit, K.recoil, backOut(u)); p.ov = K.hit.ov * (1 - easeOut(u)); return Object.assign(p, { stage: "RECOIL" }); }
   e -= T.rc;
-  if (e < T.rv) return Object.assign(mixPose(K.recoil, REST, smooth(e / T.rv)), { stage: "RECOIL" });
-  return Object.assign({}, REST, { stage: "" });
+  if (e < T.rv) return Object.assign(mixPose(K.recoil, hammerRest(), smooth(e / T.rv)), { stage: "RECOIL" });
+  return Object.assign(hammerRest(), { stage: "" });
 }
-function hammerKeyed(name) { const K = hammerKeys(); return name === "TOP" ? K.coil : name === "HIT" ? K.hit : name === "RECOIL" ? K.recoil : REST; }
+function hammerKeyed(name) { const K = hammerKeys(); return name === "TOP" ? K.coil : name === "HIT" ? K.hit : name === "RECOIL" ? K.recoil : hammerRest(); }
 
 views.hammer = View("hammer", v => {
   const S = { tier: "stone", mode: "proposed", at: "house", holding: false, button: false, tc: 0, clk: 0, count: 0, piece: 0, shakeT: 0, resetAt: -1, rel: null, last: null, poseT: 0, hitAt: -9, kickAt: -9, yaw: 0, pitch: -0.12 };
@@ -3065,23 +3067,12 @@ views.hammer = View("hammer", v => {
   }
   const wallGeo = new THREE.BoxGeometry(EDGE - 0.17, WALL_H, 0.14);
   for (const deg of [120, 180, 240]) { const phi = deg * Math.PI / 180, p = at(phi, APO - 0.07); const m = new THREE.Mesh(wallGeo, wallM); m.position.set(p.x, FLOOR + WALL_H / 2, p.z); m.rotation.y = phi; houseG.add(m); }
-  // Each piece is struck where the face lands flush on it: a wall on its
-  // outer face (the eye standing, the height where a flush hit falls), the
-  // roof on its front slope, a course on its top.
   const HOUSE = [0, -60, 60].map(deg => {
     const phi = deg * Math.PI / 180, p = at(phi, APO - 0.07); p.y = FLOOR + WALL_H / 2;
-    const q = piece(houseG, "Wall", 3, wallGeo, wallM, p, phi), N = new THREE.Vector3(Math.sin(phi), 0, Math.cos(phi));
-    q.surf = { P: p.clone().addScaledVector(N, 0.07).setY(1.45), N };
-    return q;
+    return piece(houseG, "Wall", 3, wallGeo, wallM, p, phi);
   });
   const roofGeo = new THREE.ConeGeometry(CELL_R * 1.16, 1.35, 6, 1).rotateY(Math.PI / 6);
   HOUSE.push(piece(houseG, "Roof", 2, roofGeo, thatchM, new THREE.Vector3(C.x, FLOOR + WALL_H + 0.67, C.z), 0));
-  {
-    // The roof is struck at its front eave from the storey below: the
-    // eave's edge, bevelled to face out and down.
-    const ap = CELL_R * 1.16 * S3 / 2, eave = FLOOR + WALL_H;
-    HOUSE[3].surf = { P: new THREE.Vector3(C.x, eave + 0.03, C.z + ap), N: new THREE.Vector3(0, -0.5, 0.866) };
-  }
   v.world.lantern(new THREE.Vector3(-1.75, 0, -1.25), 1.7);
   v.world.lantern(new THREE.Vector3(C.x + 0.5, FLOOR, C.z - 0.6), 1.2);   // a lamp inside, through the open side
   // ---- Stone work: a short garden wall beside the house, laid in courses
@@ -3106,12 +3097,7 @@ views.hammer = View("hammer", v => {
   const courseAt = i => new THREE.Vector3((i % 2 ? 0.14 : -0.14), COURSE_H * (i + 0.5), 0);
   const laid = new THREE.Mesh(courseGeo(0), ashlarM); laid.position.copy(courseAt(0)); stoneG.add(laid);
   stoneG.updateMatrixWorld(true);
-  const wallFront = new THREE.Vector3(Math.sin(stoneG.rotation.y), 0, Math.cos(stoneG.rotation.y));
-  const STONE = [1, 2, 3].map(i => {
-    const q = piece(stoneG, "Course", 3, courseGeo(i), ashlarM, courseAt(i), 0);
-    q.surf = { P: stoneG.localToWorld(new THREE.Vector3(courseAt(i).x, COURSE_H * (i + 1), WALL_T / 2 - 0.1)), N: new THREE.Vector3(0, 1, 0), front: wallFront };
-    return q;
-  });
+  const STONE = [1, 2, 3].map(i => piece(stoneG, "Course", 3, courseGeo(i), ashlarM, courseAt(i), 0));
   // Sawdust off the wood, grit off the stone: small chips that fall.
   const dustM = phong({ color: new THREE.Color("#c9a26b").convertSRGBToLinear() });
   const chips = [...Array(18)].map(() => { const m = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.018, 0.018), dustM); m.visible = false; v.scene.add(m); return { m, vel: new THREE.Vector3(), life: 0 }; });
@@ -3121,64 +3107,53 @@ views.hammer = View("hammer", v => {
   const cur = () => list()[Math.min(S.piece, list().length - 1)];
   const need = () => S.mode === "today" ? cur().base : strokesFor(cur().base, S.tier);
   // How far a piece has faded in: eased up over fade_s from each stroke.
-  const shown = p => lerp(p.from, p.to, easeOut((S.clk - p.at) / Math.max(1e-3, HM.fade_s)));
-  const fadeTo = (p, to) => { p.from = shown(p); p.to = to; p.at = S.clk; };
+  const shown = p => lerp(p.from, p.to, easeOut((S.clk - p.at) / Math.max(1e-3, p.dur || HM.fade_s)));
+  const fadeTo = (p, to, dur) => { p.from = shown(p); p.to = to; p.at = S.clk; p.dur = dur || HM.fade_s; };
   function resetSite() { for (const p of [...HOUSE, ...STONE]) { p.built = false; p.from = p.to = 0; p.at = -9; } S.piece = 0; S.count = 0; }
-  // Where the eye stands, and how the stroke is aimed. The eye is always at
-  // standing height. At the house it stands where version 17 stood, the
-  // whole house in view, and looks at the piece with an ordinary pitch; at
-  // the stone wall it stands in reach of the course, looking down at it.
-  // The stroke is then aimed at the struck face: theta is the face's tilt
-  // toward the eye in view space (0 for a top seen straight down, a right
-  // angle for a wall square ahead, more for an eave above), theta0 the tilt
-  // the plain down stroke meets square, and the weight w runs from 0 there
-  // to 1 at a wall: d = w * aim_blend_rad. At its default (the angle the
-  // down stroke falls below the view at the hit) the face lands square on
-  // any face; a low course is reached by the fist dropping (lift, dz).
-  const EYE = 1.62, STAND_M = 0.85, _e = new THREE.Euler(0, 0, 0, "YXZ"), _q = new THREE.Quaternion();
-  function faceAtHit() {
-    const K = hammerKeyed("HIT"), P = strokePose(K, K, holder);
+  // Where the eye stands: at the house where version 17 stood, the whole
+  // house in view; at the stone wall a comfortable standing view of the
+  // course. The eye's pitch frames the piece; nothing in the stroke depends
+  // on what is under the crosshair.
+  const EYE = 1.62;
+  const pieceAt = p => p.solid.getWorldPosition(new THREE.Vector3());
+  function aimPoint() {
+    const p = cur(), w = pieceAt(p);
+    if (S.at === "stone") return w.setY(w.y + COURSE_H / 2);
+    return p.name === "Roof" ? w.setY(FLOOR + WALL_H + 0.25) : w.setY(1.45);
+  }
+  function stand() {
+    const P = aimPoint();
+    const e = S.at === "house" ? new THREE.Vector3(0, EYE, 2.0) : stoneG.localToWorld(new THREE.Vector3(0, 0, 1.75)).setY(EYE);
+    const d = P.clone().sub(e);
+    return { pos: e, yaw: Math.atan2(-d.x, -d.z), pitch: Math.atan2(d.y, Math.hypot(d.x, d.z)), P };
+  }
+  function hitPoint() {
+    const P = aimPoint(), toCam = v.cam.position.clone().sub(P).setY(0).normalize();
+    return S.at === "stone" ? P.addScaledVector(toCam, WALL_T / 2).setY(P.y + COURSE_H / 2) : P.addScaledVector(toCam, 0.12);
+  }
+  // The stroke's turn toward the crosshair, for the tool in hand: each key's
+  // face (from the head's centre to its face, eye space) turned onto the
+  // line from the head to AIM_AT. A few rounds, as the turn moves the head.
+  function faceAt(K) {
+    const P = strokePose(K, K, holder);
     applyPose(holder, P.pitch, 0, P.shift, P.yaw);
     holder.group.updateMatrix(); const m = hammers[S.tier].mesh; m.updateMatrix();
     const [fx, fy] = HAMMERS[S.tier].face, to = u => u.applyMatrix4(m.matrix).applyMatrix4(holder.group.matrix);
-    const F = to(new THREE.Vector3(fx, fy, 0)), D = F.clone().sub(to(new THREE.Vector3(fx, 0, 0))).normalize();
-    return { F, D };
+    const F = to(new THREE.Vector3(fx, fy, 0)), C0 = to(new THREE.Vector3(fx, 0, 0));
+    return { F, C: C0, D: F.clone().sub(C0).normalize() };
   }
-  // The plain down stroke's face at the hit (no aim, no reach).
-  function plainHit() { const keep = Object.assign({}, HAIM); HAIM.d = HAIM.yaw = HAIM.lift = HAIM.dz = HAIM.dx = 0; const r = faceAtHit(); Object.assign(HAIM, keep); return r; }
-  function stand(p) {
-    const { F, D } = plainHit(), N = p.surf.N, P = p.surf.P.clone();
-    const elevD = Math.atan2(D.y, -D.z), theta0 = Math.PI / 2 + elevD;
-    if (S.at === "house") {
-      const e = new THREE.Vector3(0, EYE, 2.0), d = P.clone().sub(e);
-      return { pos: e, yaw: Math.atan2(-d.x, -d.z), pitch: Math.atan2(d.y, Math.hypot(d.x, d.z)), P, theta0 };
+  let calKey = "";
+  function calibrateHammer() {
+    const key = S.tier + JSON.stringify(HM);
+    if (key === calKey) return; calKey = key;
+    for (const [name, get] of [["rest", () => hammerRest()], ["hit", () => hammerKeys().hit]]) {
+      for (let i = 0; i < 6; i++) {
+        const { C: H, D } = faceAt(get()), want = AIM_AT.clone().sub(H).normalize();
+        HCAL[name].a -= Math.atan2(want.y, Math.hypot(want.x, want.z)) - Math.atan2(D.y, Math.hypot(D.x, D.z));
+        HCAL[name].yaw += Math.atan2(-want.x, -want.z) - Math.atan2(-D.x, -D.z);
+      }
     }
-    // A course: the eye stands STAND_M back from it, looking at it, and the
-    // stroke aimed from there reaches it, the fist moving at the hit (reach,
-    // eye space) to put the face on the course.
-    const f = p.surf.front, yaw = Math.atan2(f.x, f.z), keep = Object.assign({}, HAIM);
-    const pos = P.clone().addScaledVector(f, STAND_M); pos.y = EYE;
-    const pitch = Math.atan2(P.y - EYE, STAND_M), rot = _e.set(pitch, yaw, 0), qi = _q.setFromEuler(rot).clone().invert();
-    const n = p.surf.N.clone().applyQuaternion(qi);
-    HAIM.d = (Math.atan2(n.z, n.y) - theta0) / Math.max(1e-3, Math.PI / 2 - theta0) * HM.aim_blend_rad; HAIM.yaw = HAIM.lift = HAIM.dz = HAIM.dx = 0;
-    const Fe = faceAtHit().F;
-    Object.assign(HAIM, keep);
-    const reach = P.clone().sub(pos).applyQuaternion(qi).sub(Fe);
-    if (reach.length() > 0.7) reach.setLength(0.7);
-    return { pos, yaw, pitch, P, theta0, reach };
   }
-  // The aim for the eye as it is now: the struck face's normal in view space.
-  function aimFor(p, s) {
-    const n = p.surf.N.clone().applyQuaternion(_q.setFromEuler(_e.set(S.pitch, S.yaw, 0)).invert());
-    const theta = Math.atan2(n.z, n.y), w = (theta - s.theta0) / Math.max(1e-3, Math.PI / 2 - s.theta0);
-    HAIM.d = w * HM.aim_blend_rad;
-    // A face seen at an angle: the stroke turns toward its normal as far as
-    // the stroke is a forward one.
-    HAIM.yaw = Math.max(-1.1, Math.min(1.1, Math.atan2(n.x, n.z))) * clamp01(w);
-    const r = s.reach; HAIM.lift = r ? r.y : 0; HAIM.dz = r ? r.z : 0; HAIM.dx = r ? r.x : 0;
-    return w;
-  }
-  const hitPoint = () => stand(cur()).P;
   function place() {
     const p = cur(); p.built = true;
     burst(hitPoint(), 12, 1.2);
@@ -3205,10 +3180,10 @@ views.hammer = View("hammer", v => {
   function poseAt(tc) {
     let k = -1;
     for (let j = 0; j < 4000; j++) { if (eventAt(j) - Tof(j).impact <= tc) k = j; else break; }
-    if (k < 0) return Object.assign({}, REST, { stage: "" });
+    if (k < 0) return Object.assign(hammerRest(), { stage: "" });
     const start = j => eventAt(j) - Tof(j).impact;
-    let from = REST;
-    if (k >= 1) { const prevFrom = k >= 2 ? hammerAt(start(k - 1) - start(k - 2), REST, Tof(k - 2)) : REST; from = hammerAt(start(k) - start(k - 1), prevFrom, Tof(k - 1)); }
+    let from = hammerRest();
+    if (k >= 1) { const prevFrom = k >= 2 ? hammerAt(start(k - 1) - start(k - 2), hammerRest(), Tof(k - 2)) : hammerRest(); from = hammerAt(start(k) - start(k - 1), prevFrom, Tof(k - 1)); }
     return hammerAt(tc - start(k), from, Tof(k));
   }
   // The mallet goes to the stone, a hammer to the house: picking either the
@@ -3234,11 +3209,11 @@ views.hammer = View("hammer", v => {
   sliders(v.q('[data-ctl="rule-sliders"]'), HAMMER_RULE_SL, HR, HAMMER_RULE_DEF, () => { refresh(); S.count = 0; });
   sliders(v.q('[data-ctl="sliders"]'), HAMMER_SL, HM, HAMMER_DEF, refresh);
   refresh();
-  function snapView() { const s = stand(cur()); S.cam = s.pos.clone(); S.yaw = s.yaw; S.pitch = s.pitch; aimFor(cur(), s); }
+  function snapView() { calibrateHammer(); const s = stand(); S.cam = s.pos.clone(); S.yaw = s.yaw; S.pitch = s.pitch; }
   resetSite(); snapView();
   let wasWorking = false;
   return {
-    S, hammers, holder, HOUSE, STONE, strikeAt: () => { const p = cur(); return { P: stand(p).P, N: (p.surf.front || p.surf.N).clone() }; },
+    S, hammers, holder, HOUSE, STONE, strikeAt: () => stand().P, faceAt: k => faceAt(k === "hit" ? hammerKeys().hit : hammerRest()), HCAL,
     set: o => {
       if (o.mode) { S.mode = o.mode; modeSeg(o.mode); }
       if (o.tier || o.at) choose(o.tier || null, o.at || null);
@@ -3251,10 +3226,9 @@ views.hammer = View("hammer", v => {
     update(dt, t) {
       const working = S.holding || S.button, cdt = dt * (slow.checked ? 0.25 : 1), proposed = S.mode === "proposed";
       S.clk += cdt;
-      // Aim the stroke at the piece in hand, from where the eye is now.
-      const aimS = stand(cur()), aimW = aimFor(cur(), aimS);
+      calibrateHammer();
       modeTag.textContent = proposed ? "PROPOSED" : "TODAY";
-      let pose = REST, lagPose = REST, stage = "";
+      let pose = hammerRest(), lagPose = pose, stage = "";
       if (proposed && poses.checked) {
         S.poseT += dt;
         const name = POSES[Math.floor(S.poseT / 1.2) % POSES.length]; pose = lagPose = hammerKeyed(name); stage = name + " (pose)";
@@ -3265,12 +3239,15 @@ views.hammer = View("hammer", v => {
         for (let k = 0; k < 4000; k++) { const e = eventAt(k); if (e > S.tc) break; if (e > t0) impact(e); }
         if (proposed) { pose = poseAt(S.tc); lagPose = poseAt(Math.max(0, S.tc - HM.lag_s)); stage = pose.stage; S.last = { pose, lagPose }; }
         const T = Tof(1);
-        stat.textContent = `${cur().name.toLowerCase()} ${S.count}/${need()} · aim ${aimW.toFixed(2)} · beat ${HR.stroke_s.toFixed(2)} s · first ${firstAt().toFixed(2)} s · stroke ${T.len.toFixed(2)} s`;
+        stat.textContent = `${cur().name.toLowerCase()} ${S.count}/${need()} · beat ${HR.stroke_s.toFixed(2)} s · first ${firstAt().toFixed(2)} s · stroke ${T.len.toFixed(2)} s`;
       } else {
-        // Letting go before the last stroke loses the piece's count: it
-        // fades back out to its ghost.
-        if (wasWorking) { S.count = 0; const p = cur(); if (!p.built && p.to > 0) fadeTo(p, 0); if (proposed && S.last) S.rel = { pose: S.last.pose, lag: S.last.lagPose, t: 0 }; }
-        if (S.rel) { S.rel.t += cdt; const k = smooth(S.rel.t / HM.recover_s); pose = mixPose(S.rel.pose, REST, k); lagPose = mixPose(S.rel.lag, REST, k); if (k >= 1) S.rel = null; }
+        // Letting go before the last stroke, like stopping a dig: the count
+        // goes back to 0 and the fade-in runs back down to the ghost over
+        // revert_s. Nothing is spent: goods and wear are taken only when a
+        // piece is placed (the owner, 2026-11-29). The aim never leaves the
+        // piece on this page, so letting go is the one way to stop.
+        if (wasWorking) { S.count = 0; const p = cur(); if (!p.built && p.to > 0) fadeTo(p, 0, HM.revert_s); if (proposed && S.last) S.rel = { pose: S.last.pose, lag: S.last.lagPose, t: 0 }; }
+        if (S.rel) { S.rel.t += cdt; const k = smooth(S.rel.t / HM.recover_s); pose = mixPose(S.rel.pose, hammerRest(), k); lagPose = mixPose(S.rel.lag, hammerRest(), k); if (k >= 1) S.rel = null; }
         stat.textContent = "";
       }
       wasWorking = working && !(proposed && poses.checked);
@@ -3282,7 +3259,7 @@ views.hammer = View("hammer", v => {
       const since = S.tc - S.hitAt;
       hitmark.style.opacity = working && proposed && since >= 0 && since < 0.09 ? String(1 - since / 0.09 * 0.6) : "0";
       // The eye turns to the next piece, eased; a small kick on impact.
-      const a = aimS, ke = 1 - Math.exp(-dt * 5);
+      const a = stand(), ke = 1 - Math.exp(-dt * 5);
       S.cam.lerp(a.pos, ke);
       let dy = a.yaw - S.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); S.yaw += dy * ke; S.pitch += (a.pitch - S.pitch) * ke;
       let kick = 0; const sk = S.tc - S.kickAt;

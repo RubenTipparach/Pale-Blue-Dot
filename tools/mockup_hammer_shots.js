@@ -1,10 +1,10 @@
-// M36's Hammer tab (`hammers`, version 19): the hammer and the mallet in
-// the hand at rest, at the top of the windup and at the hit, at the house
-// (the aimed, forward stroke into a wall, the eave struck from below) and at
-// the stone wall (the down stroke onto a course); side views from outside
-// the first-person view; pieces half faded in by day and at night; each
-// tool in hand; and the page at phone width. The clock is stopped and
-// stepped, so each shot is a set moment.
+// M36's Hammer tab (`hammers`, version 20): the hammer and the mallet in
+// the hand at rest, at the top of the windup and at the hit, the face toward
+// the crosshair, at the house and at the stone wall; a side view from
+// outside the first-person view with the view ray through the crosshair
+// drawn in; pieces half faded in by day and at night, and one reverted after
+// letting go; each tool in hand; and the page at phone width. The clock is
+// stopped and stepped, so each shot is a set moment.
 // Usage: NODE_PATH=$(npm root -g) node tools/mockup_hammer_shots.js <tool-motion.html> <out dir>
 // The controls it sets through the tab's logic: tier ("mallet", "stone",
 // "bronze", "iron"), at ("house", "stone"), mode ("today", "proposed"),
@@ -38,24 +38,21 @@ const fs = require("fs"); const { chromium } = require("playwright");
       if (o.piece != null) { L.S.piece = o.piece; v.advance(1.5); }
       if (o.hold) L.set({ hold: true });
       v.advance(secs);
+      if (o.release != null) { L.set({ hold: false }); v.advance(o.release); }
       if (mode === "side") {
+        // From beside the eye and a little behind it, with the view ray
+        // through the crosshair drawn in as a thin line (the shot only).
         v.hide(); v.cam.updateMatrixWorld(true);
-        const st = L.strikeAt(), eye = v.cam.position.clone();
-        const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(v.cam.quaternion); fwd.y = 0; fwd.normalize();
-        const right = new THREE.Vector3(-fwd.z, 0, fwd.x);
+        const eye = v.cam.position.clone(), fwd3 = new THREE.Vector3(0, 0, -1).applyQuaternion(v.cam.quaternion);
+        const fwd = fwd3.clone().setY(0).normalize(), right = new THREE.Vector3(-fwd.z, 0, fwd.x);
+        const ray = new THREE.Line(new THREE.BufferGeometry().setFromPoints([eye, eye.clone().addScaledVector(fwd3, 3)]), new THREE.LineBasicMaterial({ color: 0xffe08a }));
+        v.scene.add(ray);
+        const near = eye.clone().addScaledVector(fwd3, 0.7);
         const c2 = new THREE.PerspectiveCamera(42, v.canvas.clientWidth / v.canvas.clientHeight, 0.02, 400);
-        if (L.S.at === "house") {
-          // The piece is across the room from the eye: frame the tool
-          // nearest, the wall beyond it.
-          const near = eye.clone().addScaledVector(fwd, 0.75);
-          c2.position.copy(near).addScaledVector(right, 1.0).addScaledVector(fwd, -0.35); c2.position.y += 0.05;
-          c2.lookAt(near.lerp(st.P, 0.12));
-        } else {
-          const tgt = st.P.clone().lerp(eye, 0.3);
-          c2.position.copy(tgt).addScaledVector(right, 1.6).addScaledVector(st.N.clone().setY(0).normalize(), 0.5); c2.position.y += 0.1;
-          c2.lookAt(tgt);
-        }
+        c2.position.copy(near).addScaledVector(right, 1.1).addScaledVector(fwd, -0.3); c2.position.y += 0.1;
+        c2.lookAt(near);
         v.renderer.render(v.scene, c2);
+        v.scene.remove(ray);
       }
     }, [o, secs, mode]);
     await page.waitForTimeout(300);
@@ -70,18 +67,13 @@ const fs = require("fs"); const { chromium } = require("playwright");
   // The first impact is first_stroke_s (0.23 s) after the press; the hit
   // pose holds just after it. The top of the windup is about 0.16 s in.
   const HIT = 0.25, TOP = 0.16;
-  // The hammer at the house: the front wall, then the eave.
-  await shot(page, "house-rest", { tier: "stone", at: "house" }, 0.5);
-  await shot(page, "house-top", { tier: "stone", at: "house", hold: true }, TOP);
-  await shot(page, "house-hit", { tier: "stone", at: "house", hold: true }, HIT);
-  await shot(page, "house-hit-side", { tier: "stone", at: "house", hold: true }, HIT, "side");
-  await shot(page, "roof-top", { tier: "stone", at: "house", piece: 3, hold: true }, TOP);
-  await shot(page, "roof-hit", { tier: "stone", at: "house", piece: 3, hold: true }, HIT);
-  // The mallet at the stone wall.
-  await shot(page, "stone-rest", { tier: "mallet", at: "stone" }, 0.5);
-  await shot(page, "stone-top", { tier: "mallet", at: "stone", hold: true }, TOP + 0.01);
-  await shot(page, "stone-hit", { tier: "mallet", at: "stone", hold: true }, HIT);
-  await shot(page, "stone-hit-side", { tier: "mallet", at: "stone", hold: true }, HIT, "side");
+  // The hammer at the house, the mallet at the stone wall.
+  for (const [site, tier] of [["house", "stone"], ["stone", "mallet"]]) {
+    await shot(page, `${site}-rest`, { tier, at: site }, 0.5);
+    await shot(page, `${site}-top`, { tier, at: site, hold: true }, TOP);
+    await shot(page, `${site}-hit`, { tier, at: site, hold: true }, HIT);
+    await shot(page, `${site}-hit-side`, { tier, at: site, hold: true }, HIT, "side");
+  }
   // Each tool in hand, early in the windup.
   for (const t of ["mallet", "stone", "bronze", "iron"]) await shot(page, `hand-${t}`, { tier: t, hold: true }, 0.12, "hand");
   // Half faded in: bronze takes 2 strokes on a wall, so half after the
@@ -92,6 +84,9 @@ const fs = require("fs"); const { chromium } = require("playwright");
     await shot(page, `house-half${tag}`, { tier: "bronze", at: "house", hold: true, night }, 0.5);
     await shot(page, `stone-half${tag}`, { tier: "mallet", at: "stone", hold: true, night }, 0.8);
   }
+  // Let go before the last stroke: the piece fades back to its ghost.
+  await shot(page, "stone-revert-mid", { tier: "mallet", at: "stone", hold: true, release: 0.12 }, 0.8);
+  await shot(page, "stone-reverted", { tier: "mallet", at: "stone", hold: true, release: 0.5 }, 0.8);
   // Today: the axe standing still while the count rises.
   await shot(page, "house-today", { mode: "today", tier: "stone", at: "house", hold: true }, 0.8);
   await page.close();
