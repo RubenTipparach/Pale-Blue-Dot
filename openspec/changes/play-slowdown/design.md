@@ -304,3 +304,12 @@ meshes added and removed a frame and what adds them.
 Meshes added and removed a frame on the same path: 0.2-0.4 and 0.2-0.5.
 Neither rewrites nor churn explain `allocate_and_free_meshes`' ~6 ms; next
 is a look inside it (Tracy, or Bevy's own spans within the system).
+
+Tracy 0.14 (`--features tracy`, `tracy-capture` 45 s on the owner's path,
+release): `allocate_and_free_meshes` mean 4.5 ms a frame, max 37 ms, with no
+spans inside it. Bevy's allocator only frees and reallocates the meshes that
+changed (`bevy_render` `mesh/allocator.rs:371`), so the cost is the size of
+what changes: a mesh over the large threshold (256 KiB) gets a buffer of its
+own, made and dropped on every change. The fish schools, every fish in one
+mesh rewritten each frame, are the likely large one; their bake
+(`baked-models` design 4, item 1) is measured against this.

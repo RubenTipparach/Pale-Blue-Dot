@@ -2591,7 +2591,10 @@ pub fn run(args: &[String]) {
     // sample buffers it still makes for every frame in flight ran out under
     // slow frames ("Cannot allocate sample buffer", a crash). The clouds'
     // boundary timer measures them there instead (`cloud-puffs`).
-    if !cfg!(target_os = "macos") {
+    // Bevy adds it itself with Tracy on (`--features tracy`).
+    if !cfg!(target_os = "macos")
+        && !app.is_plugin_added::<bevy::render::diagnostic::RenderDiagnosticsPlugin>()
+    {
         app.add_plugins(bevy::render::diagnostic::RenderDiagnosticsPlugin);
     }
     // Towns are lit by the field in every run, a still from above as much as
