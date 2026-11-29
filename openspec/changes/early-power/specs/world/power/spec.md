@@ -49,3 +49,22 @@ rule and send each change to clients, and a client SHALL never publish a share.
 #### Scenario: A client breaks a pole
 - **WHEN** a client's request to break a pole is accepted
 - **THEN** the server rebuilds the networks and both machines show the new shares from its next tick
+
+### Requirement: A stove, a boiler and a belt draw on the line
+An electric stove SHALL draw its configured kW while it cooks, a hot water
+boiler while it heats and a powered belt while goods are on it, each at its
+network's share like every other appliance; at a share of 0 each SHALL stop
+and lose nothing.
+
+#### Scenario: Supper on a low river
+- **WHEN** a mill making 3 kW feeds two stoves cooking and a boiler heating
+- **THEN** the share is 0.85 (in twentieths), and each stove cooks and the boiler heats at 85% of its speed
+
+### Requirement: The windmill makes no electricity in this tier
+A windmill SHALL turn only its own stones and the one machine on its floor,
+and SHALL join no network, until a later tier brings batteries.
+
+#### Scenario: A windmill beside a pole
+- **WHEN** a windmill stands within a cell of a pole
+- **THEN** the pole's network gains no supply from it
+

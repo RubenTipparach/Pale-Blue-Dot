@@ -1,9 +1,10 @@
 # Proposal: infrastructure-missions
 
-Status: **planning only**. The write-up and M33's INFRASTRUCTURE tab
+Status: **approved for build** (owner, 2026-11-29: "Approved everything for
+build. Only thing that I wanted extra was aquaducts (made of stone or
+wood)"). The write-up and M33's INFRASTRUCTURE tab
 (`docs/mockups/mission-tree.html#infrastructure`; `#power` still opens it).
-No game code, no data file and no save changes until the owner has looked at
-the tab and asks for the build.
+The game code starts after this write-up.
 
 ## Why
 

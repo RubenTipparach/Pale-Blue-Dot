@@ -103,8 +103,8 @@ waits for the build camera.
 The owner, 2026-11-29: "I would get rid of civil works, just the ability to
 build those town walls would be nice, you can roll that into the ouse
 building/architecture system", and "make the wells part of the building
-planner too". Design 13 to 22. The game waits for the owner to look at M6's
-Town walls tab and ask.
+planner too". Design 13 to 22. Approved for build on 2026-11-29; the game
+code is 5.4 and 5.5.
 
 - [x] 5.1 The write-up: design 13 to 22 and the spec delta's wall and well
       requirements; `civil-works` withdrawn and deleted; `town-growth`,
@@ -113,8 +113,10 @@ Town walls tab and ask.
 - [x] 5.2 M6 version 5: the Town walls tab (`#walls`) in place of Civil
       works; screenshots in `docs/screenshots/town-walls/` (headless
       Chromium, software rendered).
-- [ ] 5.3 Published (the owner's session) and the owner's review; W28 to
-      W30 answered.
+- [x] 5.3 Published and the owner's review: W28 to W30 answered
+      (recommendations accepted) and the walls and wells approved for build
+      (owner, 2026-11-29: "Approved everything for build. Only thing that I
+      wanted extra was aquaducts (made of stone or wood)").
 - [ ] 5.4 Core: `building::wall` (tracing by `hex_line`, the checks, a run's
       pieces through `cut_masonry`, towers, the gate, the diff), the wall
       plan on the site record, the wall and well presets and costs; tests,
@@ -123,3 +125,6 @@ Town walls tab and ask.
 - [ ] 5.5 Game: stakes for a wall, the ghost and lime along the line, the
       gate doors, the palisade's baked logs, the well's bucket; captures for
       the desktop session's playtest.
+- [ ] 5.6 The wall's staking, ghost and site path shared with
+      `early-automation`'s aqueducts (its design 16.5), so the two use one
+      tracing rule (`hex_line`) and one site path.

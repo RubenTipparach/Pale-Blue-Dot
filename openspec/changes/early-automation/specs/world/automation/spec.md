@@ -33,18 +33,56 @@ that moment and SHALL never write a field the player wrote.
 - **WHEN** the player takes all the flour from a windmill's bin 4 s after a settle
 - **THEN** the next settle adds only the flour made since and does not put back what was taken
 
-### Requirement: Watering only speeds a crop
-A tilled cell within the reach of a noria's flume SHALL be watered, and a
-watered crop SHALL grow 1.5 times as fast. An unwatered crop SHALL grow
-exactly as it does without this change.
+### Requirement: The noria and the aqueduct irrigate by the crop water rule
+A tilled cell within the reach of a running noria's flume, or of an
+aqueduct's outlet carrying fresh water, SHALL be irrigated: by `crop-water`'s
+rule it SHALL not dry below the irrigated level while the water runs. An
+aqueduct carrying salt water SHALL irrigate nothing.
 
 #### Scenario: A field half in the flume's reach
-- **WHEN** wheat is sown on cells inside and outside a flume's reach at the same moment
-- **THEN** the watered wheat is ripe first and the rest ripens when it would have without the noria
+- **WHEN** wheat is sown on cells inside and outside a flume's reach at the same moment and no one waters it
+- **THEN** the irrigated wheat grows on and the rest needs water once its cells dry
+
+### Requirement: An aqueduct runs downhill on the water rule's grade
+An aqueduct, wood or stone, SHALL be traced from a source to an outlet and
+SHALL be refused where it rises, where it runs further on one level than the
+water rule's range, where a support is taller than its build allows, or where
+a span between supports is longer than its build allows. Its water SHALL be
+fresh or salt by its source and SHALL never become liquid cells of the water
+rule.
+
+#### Scenario: A trace uphill
+- **WHEN** the player stakes an aqueduct whose next cell is a layer higher than the last
+- **THEN** the ghost is red at that cell with "Runs uphill" and nothing is set out
+
+#### Scenario: Wood against stone
+- **WHEN** the player stakes a run 6 layers above the ground at a support
+- **THEN** a wooden build is refused with "Too high" and a stone build is accepted
+
+### Requirement: Aqueduct boats carry goods downhill
+A loader on an aqueduct with boats in its slots SHALL put up to one stack of
+one kind into a boat at most once every launch time, the boat SHALL float to
+the outlet at the configured speed while water runs, and an unloader there
+SHALL put its cargo into the bin under it and keep the empty boat. A full bin
+SHALL hold the boats in the channel and lose nothing.
+
+#### Scenario: Flour down the valley
+- **WHEN** a windmill's flour bin is chuted into a loader with boats at the head of a 20-cell aqueduct
+- **THEN** the flour arrives in the bin under the unloader 40 s after each launch, and the boats wait in the unloader
+
+### Requirement: A powered belt moves goods level or a little uphill
+A belt run SHALL move goods from a bin to a hopper at most the configured
+items a second, rising at most one layer per 2 cells over at most 12 cells,
+at its network's share, and SHALL stop and hold its goods at a share of 0.
+
+#### Scenario: A belt with no power
+- **WHEN** the sluice is shut on the mill that feeds a belt carrying gravel
+- **THEN** the belt stops with "No power" and the gravel on it stays
 
 ### Requirement: Nothing in transit is an entity
-Goods moving on a chute or through a hopper SHALL be drawn from the chain's
-settled state in batches and SHALL NOT be entities or physics bodies.
+Goods moving on a chute, a belt, through a hopper or in an aqueduct's boats,
+and the boats themselves, SHALL be drawn from the chain's settled state in
+batches and SHALL NOT be entities or physics bodies.
 
 #### Scenario: A busy chute
 - **WHEN** a chute moves 2 items a second for a minute

@@ -49,3 +49,10 @@ Fertiliser on F is the precedent for an F act on a growing crop: a pure
 
 - Two lines rather than one for a watering: a crash between them leaves a
   crop watered with the bucket not yet spent, in the player's favour.
+
+## Superseded in part (2026-11-29)
+
+The owner's survey answer G16 ("Crops need water to grow") replaces
+decision 3's "Watering is not required" and its once-a-day limit: see
+`crop-water`. Decisions 1, 2 and 4 to 7 stand; plots watered under this rule
+keep their bonus up to the moment `crop-water` first meets the world.

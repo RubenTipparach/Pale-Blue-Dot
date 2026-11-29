@@ -1,9 +1,11 @@
 # Design: early power
 
-Everything here is proposed. Numbers are first guesses to tune, not
-measurements of the game. Where nothing can be compared side by side, the
-recommendation is taken (CLAUDE.md, "Ask only with screenshots") and marked
-so; the owner judges the tree and the mills on M33's POWER and MILLS tabs.
+Approved for build (owner, 2026-11-29: "Approved everything for build. Only
+thing that I wanted extra was aquaducts (made of stone or wood)"). Numbers
+are first guesses to tune, not measurements of the game. Where nothing can
+be compared side by side, the recommendation is taken (CLAUDE.md, "Ask only
+with screenshots") and marked so. The owner's survey answers of 2026-11-29
+are in 13.11 and design 14.
 
 ## Context
 
@@ -29,8 +31,9 @@ power is used as it is made. It leads into M20's tier II without changing
 any of its numbers.
 
 **Non-Goals**: batteries or any storage (owner: "no battery storage for
-awhile"); electric windmills (they come with M20's turbines); a grid tier
-past this one; anything that changes an existing world.
+awhile"); electric windmills (they come later, together with batteries:
+the owner's G14 note, 13.11); a grid tier past this one; anything that
+changes an existing world.
 
 ## Decisions
 
@@ -410,7 +413,7 @@ station keeps that with a **checkpoint**:
   sails stand in a calm and are furled in a gale. The look follows the
   published share, so every client sees the same lamps dim.
 - No HUD meter, no overlay and no number on screen while walking: the lamps
-  are the meter (recommendation taken; an overlay is a question below).
+  are the meter (survey G13, 2026-11-29: recommendation accepted).
 
 #### 13.8 Saves
 
@@ -450,24 +453,91 @@ station keeps that with a **checkpoint**:
   carries 2,000 kW; this tier's light line carries 20. Re-stringing a pole is
   an upgrade of its record (`wire: light` to `heavy`), not a new pole, so a
   farmstead's line is kept.
-- **The windmill stays a mill.** Electric wind is M20's turbine; the
-  windmill keeps grinding food beside it.
+- **The windmill stays a mill in this tier.** The owner, 2026-11-29 (survey
+  G14): "Power windmills will be used to generate electricity later, but
+  because wind isn't as reliable as water it will need battery to store
+  power". So electric wind (a power windmill, or M20's turbine) comes in the
+  same later tier as batteries, and never before them; the food windmill
+  keeps grinding beside it.
 - **Storage waits.** No battery in this tier or in tier II's first rung
   (owner: "no battery storage for awhile"). When storage comes it is a source
   and a sink on the same network, and the share rule does not change.
 
-#### 13.11 Questions for the owner (asked with the EARLY GRID screenshots)
+#### 13.11 The owner's answers (survey, 2026-11-29)
 
-1. **Brownout rule.** Options: (a) everything on the line slows by the same
-   share (the plan, the owner's words in this change); (b) lamps first, then
-   machines; (c) the line trips off when over. Recommendation: (a), because
-   it is one rule a player reads from the lamps, and it is M20's.
-2. **A power readout while walking.** Options: (a) none, the lamps and the
-   look-at line are the meter; (b) a small HUD line near a pole; (c) an
-   overlay key showing networks. Recommendation: (a) now, (c) with M20.
-3. **Windmill electricity in this tier.** Options: (a) none, shaft only (the
-   owner's "windmills for processing food"); (b) a dynamo on a windmill at
-   half the water mill's rating. Recommendation: (a).
+1. **Brownout rule (G12)**: "Everything on the line gets the same share".
+   13.5 stands as written.
+2. **A power readout while walking (G13)**: left blank, so the
+   recommendation is accepted: no readout; the lamps and the look-at line
+   are the meter (13.7). (recommendation accepted)
+3. **Windmill electricity in this tier (G14)**: "Shaft only", with the
+   note, verbatim: "Power windmills will be used to generate electricity
+   later, but because wind isn't as reliable as water it will need battery
+   to store power". This tier stays shaft only (decision 4). The plan for a
+   later tier: electric windmills come together with batteries, as a source
+   and a storage on the same network, with the share rule unchanged
+   (13.10).
+4. **Power at town stage (G24)**, asked in `town-growth`: design 14.
+
+### 14. What power does in a town (owner, 2026-11-29, survey G24)
+
+The owner picked no option and wrote, verbatim: "Power allows people to be
+able to cook food, run hot water, power conveyor belts. Idk we'll have to
+bounce more ideas around for things that are like close to steam age but not
+quite. Mass transportation will introduce coal and oil power and we'll have
+all our vehicle, appliances, basic computing etc".
+
+#### 14.1 The three uses, in this tier
+
+| Appliance | Draws | What it does | Where it counts |
+| --- | ---: | --- | --- |
+| Electric stove | 1.0 kW while cooking | a cooking station: the campfire's dishes, cooked by the player as now, in 0.6 of the time and with no fuel; in a town house, the household's cooking | a player's kitchen; a town's houses (`town-growth`'s power want) |
+| Hot water boiler | 1.5 kW while heating | a tank by a house or a bath house: hot water; in a Survival world a hot bath lifts cold stress (`survival-mode`'s heat and cold) | a player's house; a town's bath house and houses |
+| Powered belt | 0.1 kW a cell while carrying | moves goods level or a little uphill (`early-automation` design 17) | any chain on the line |
+
+- **Belts are pulled into phase 4 by this answer** (before it, every belt
+  waited for phase 5). They are written up in `early-automation` design 17;
+  this change only gives them their draw on the network.
+- Both new appliances are stations or fittings on the network like the
+  motor grinder (13.2), with their draw in `power.ron`'s `appliances` and a
+  recipe each (design 3's table gains `electric-stove`: 4 iron-ingot, 2
+  copper wire, 2 stone; `boiler`: 6 iron-ingot, 2 copper wire, 1 bucket).
+  Recommendation taken (ask only with screenshots) for the numbers; the uses
+  are the owner's.
+- So one 6 kW mill runs a town's stoves at supper and its boilers in the
+  morning, and the share says when it is not enough.
+
+#### 14.2 Near-steam-age ideas to bounce around (proposals for the owner)
+
+The owner asked to "bounce more ideas around for things that are like close
+to steam age but not quite". **These are proposals only**, none is planned
+or built until the owner picks:
+
+- **An electric kiln**: bricks, pottery and glass from clay and sand, faster
+  than a fire kiln.
+- **A cold store or ice house**: a chilled room that keeps food, if food
+  spoilage comes; or makes ice for a summer drink in a hot biome.
+- **A lift or hoist**: a powered rope hoist up a mine shaft, a cliff or a
+  tall building, carrying the player or a crate.
+- **Lit signs and street lamps**: a town's streets and its inn sign lit from
+  the line (street lamps are the town's lamp posts already).
+- **A sawmill**: the saw bench grown into a mill house by a river, logs in
+  from a log drive (`log-drives`) and planks out.
+- **A water pump for a town tank**: a pump lifting well or river water to a
+  tank on a tower, which feeds taps and troughs by gravity.
+- **A fan or bellows**: a forge's bellows already (design 8); a fan for a
+  mine's air, or a winnowing fan for grain.
+- **A telegraph**: a wire between two towns' halls that carries a message
+  (a trade order, a mission's news) along the pole line.
+
+#### 14.3 What waits for phase 5
+
+The owner: "Mass transportation will introduce coal and oil power and we'll
+have all our vehicle, appliances, basic computing etc". So coal and oil
+power, vehicles, the wider run of appliances and basic computing come with
+phase 5, mass transportation. CLAUDE.md's roadmap puts coal and oil in phase
+6 (the age of flight and industry); the main session updates CLAUDE.md, and
+M20's power ladder (`industry-tiers`) follows whichever it settles on.
 
 ## Risks / Trade-offs
 
@@ -484,4 +554,8 @@ station keeps that with a **checkpoint**:
 - Windmill food, water mill power, lines, no batteries: the owner's words.
 - Every number in decision 9: recommendation taken.
 - Decision 13 (how power works): recommendation taken, except the owner's
-  words it quotes; its questions are 13.11.
+  words it quotes; its questions were answered on 2026-11-29 (13.11).
+- Design 14: the three uses and the phase 5 line are the owner's words; the
+  appliances' numbers and recipes are a recommendation taken; 14.2 is a
+  list of proposals for the owner, not a plan.
+- The approval for build: the owner's words, 2026-11-29.

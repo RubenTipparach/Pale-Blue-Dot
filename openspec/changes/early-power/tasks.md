@@ -1,40 +1,39 @@
 # Tasks
 
-Planning only. Nothing below the mockup starts until the owner asks for it
-(CLAUDE.md, "Write it up before touching code").
+Approved for build (owner, 2026-11-29: "Approved everything for build. Only
+thing that I wanted extra was aquaducts (made of stone or wood)"). The
+survey answers of the same day (G12 to G14, G24) are folded in (design
+13.11 and 14). Build in this order; `early-automation` follows on this
+network.
 
 ## 0. The write-up and the mockup
 - [x] 0.1 This change: the owner's words, the tree, the recipes, the mills,
       the lines, no batteries, the first appliances, `power.ron`'s shape.
 - [x] 0.2 M33 version 10: the POWER tab (`#power`) and the MILLS tab
-      (`#mills`, one lazy 3D view, lit at night, still until Turn); icons by
-      `tools/art/early_power_icons.py`, sails and wheel textures by
-      `tools/art/early_power_art.py`.
+      (`#mills`); icons by `tools/art/early_power_icons.py`, sails and wheel
+      textures by `tools/art/early_power_art.py`.
 - [x] 0.3 Screenshots in `docs/screenshots/early-power/` (headless,
-      SwiftShader, said so); the tracker's M33 card and roadmap step 4a
-      updated in the repo.
-- [ ] 0.4 The owner approves the mockup for build on the tracker.
+      SwiftShader, said so); the tracker's M33 card and roadmap step 4a.
+- [x] 0.4 The owner approves for build (2026-11-29).
 - [ ] 0.5 The step's video, for the owner's batch.
-- [x] 0.6 Design 13, how power works (2026-11-29): the network, the tick,
-      supply, demand and the share, what the player sees, saves,
-      multiplayer and the hand-over to M20; `power.ron` gains its `network`
-      block and the two means; spec delta `specs/world/power/spec.md`.
-- [x] 0.7 M20's EARLY GRID tab (`docs/mockups/industry.html#early-grid`):
-      the valley, Day and Night, flow and wind, Shut sluice and Calm, the
-      readout; screenshots in `docs/screenshots/early-automation/`
-      (headless, software rendered).
-- [ ] 0.8 The owner answers design 13.11 on the survey, with the EARLY GRID
-      screenshots.
+- [x] 0.6 Design 13, how power works; spec delta `specs/world/power/spec.md`.
+- [x] 0.7 M20's EARLY GRID tab (`docs/mockups/industry.html#early-grid`)
+      and its screenshots.
+- [x] 0.8 The owner's answers to 13.11 (G12 to G14) and G24 folded in
+      (13.11, design 14).
 
 ## 1. Data
-- [ ] 1.1 `assets/config/power.ron` with its validation; a test that loads it
-      and refuses a bad row.
-- [ ] 1.2 The recipes of design 3 in `recipes.ron`, names in the locale file.
+- [ ] 1.1 `assets/config/power.ron` (design 9, with the stove's and the
+      boiler's rows) and its validation; a test that loads it and refuses a
+      bad row.
+- [ ] 1.2 The recipes of design 3 and 14.1 (`electric-stove`, `boiler`) in
+      `recipes.ron`, names in the locale file.
 - [ ] 1.3 The Power branch of design 2 in `infrastructure_missions.ron`
       (`infrastructure-missions` task 3.5), not a file or record of its own.
 
 ## 2. Rules (`pbd-core`)
-- [ ] 2.1 The windmill's wind share and rise rule; tests at 2, 5, 9 and 22 m/s.
+- [ ] 2.1 The windmill's wind share and rise rule; tests at 2, 5, 9 and 22
+      m/s; a test that a windmill joins no network (G14).
 - [ ] 2.2 The water mill's output from flow; the sluice.
 - [ ] 2.3 The network: poles in reach, joins, supply and demand per tick, the
       share; a test that a shut sluice stops every appliance the same tick.
@@ -43,20 +42,31 @@ Planning only. Nothing below the mockup starts until the owner asks for it
       mill at share 0, and that the union-find gives the same ids whatever
       order the records were added in.
 - [ ] 2.5 The share in twentieths and the worked example of design 13.5
-      (6.0 kW for 7.0 kW is 0.85) as a test.
+      (6.0 kW for 7.0 kW is 0.85) as a test; one share for everything (G12).
 - [ ] 2.6 Station checkpoints (design 13.6): a job's progress across three
       share changes equals the integral, and a load with the checkpoint
       dropped recomputes the same progress from the records and the clock.
 - [ ] 2.7 Server authority (design 13.9): clients get `(network, share)`
       and never publish one; an app test with a server and a client world.
+- [ ] 2.8 The electric stove (a cooking station: the campfire's dishes in
+      0.6 of the time, no fuel) and the hot water boiler (hot water; a hot
+      bath lifts cold stress in a Survival world), each drawing only while
+      working; tests at shares 1, 0.5 and 0.
 
 ## 3. In the world (`pbd-app`)
-- [ ] 3.1 The windmill, water mill, poles, wire and lamps as textured,
-      smooth-shaded models, lit as the terrain is.
+- [ ] 3.1 The windmill, water mill, poles, wire, lamps, stove and boiler as
+      baked, textured, smooth-shaded models, lit as the terrain is.
 - [ ] 3.2 Placement messages; the station panels show the wind or the kW.
 - [ ] 3.3 Lamps dim with the published share; motors, bellows and stones
-      turn at it; the wheel stands with the sluice shut (design 13.7).
+      turn at it; the wheel stands with the sluice shut (design 13.7). No
+      HUD readout while walking (G13).
 
 ## 4. Proof
 - [ ] 4.1 Before-and-after screenshots; the bot plays the Power branch
       (for the desktop session's playtest).
+
+## Later (not this change)
+- Electric windmills, with batteries (the owner's G14 note).
+- The near-steam-age ideas of design 14.2, once the owner picks.
+- Coal and oil power, vehicles, appliances and basic computing, with phase 5
+  (the owner's G24 note).

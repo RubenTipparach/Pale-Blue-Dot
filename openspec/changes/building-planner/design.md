@@ -719,7 +719,7 @@ on them. Its pieces, each with the planner's checks and the site's ghost:
 - **What it gives**: F with an empty bucket fills it with fresh water
   (`survival-mode`'s drink), without using the well up; and it serves
   `well_serves` (16) residents of the town it stands in (`town-growth`
-  design 5's water need).
+  design 6's water need).
 - Goods: 10 stone, 2 log, 1 rope, 1 bucket; the well house adds 4 planks,
   2 log.
 
@@ -745,17 +745,28 @@ on them. Its pieces, each with the planner's checks and the site's ghost:
 
 ### 20. Town growth: a walled town
 
-- A wall closed round a town's claim (`town-growth` design 3) with at least
+- A wall closed round a town's claim (`town-growth` design 1) with at least
   one gate makes it a **walled town**: the town record notes it, townsfolk
   read it as the world's walled towns' `townsfolk::Walls` (home inside the
   wall at night), and the map draws it.
 - A town at town stage may ask for a wall on its board (`ask` kind
   `stone-wall`), and asks for a well when its water need is short
-  (`ask` kind `well`). A town never raises a wall by itself; a well it may
-  raise as a growth plot, from the `well` preset.
+  (`ask` kind `well`). A town never raises a wall or a well by itself: it
+  builds nothing on its own (owner, 2026-11-29, survey G21: "Nowhere";
+  `town-growth` design 2). Every wall and well is the player's.
 - Recommendation taken (ask only with screenshots) for everything in
-  decisions 13 to 20 that is not the owner's words above, except what the
-  survey asks with the Town walls tab's screenshots (W28 to W30).
+  decisions 13 to 20 that is not the owner's words above. The survey's W28
+  to W30 (asked with the Town walls tab's screenshots) were answered on
+  2026-11-29 with the recommendations accepted: the two stone presets as
+  drawn (Stone wall, walk at 5 layers; With towers, at 8, as the world's),
+  the palisade as drawn (logs on an earth bank, a log gate, no walk), and the
+  walk stepping with the ground, treads at each step. (recommendation
+  accepted, each)
+- **Approved for build** (owner, 2026-11-29: "Approved everything for build.
+  Only thing that I wanted extra was aquaducts (made of stone or wood)"): the
+  town walls and wells of decisions 13 to 22. The aqueducts the owner asked
+  for are traced and built the same way, with survey stakes and the site
+  path (`early-automation` design 16.5).
 
 ### 21. Tunables added
 

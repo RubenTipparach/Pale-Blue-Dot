@@ -1,9 +1,10 @@
 # Design: infrastructure-missions
 
-Everything here is proposed. Counts and coins are first guesses to tune.
-Every choice the owner did not make is marked **recommendation taken (ask
-only with screenshots)**; the owner judges the tree on M33's INFRASTRUCTURE
-tab (`docs/mockups/mission-tree.html#infrastructure`).
+Approved for build (owner, 2026-11-29: "Approved everything for build. Only
+thing that I wanted extra was aquaducts (made of stone or wood)"). Counts and
+coins are first guesses to tune. Every choice the owner did not make is
+marked **recommendation taken (ask only with screenshots)**. The tree is
+M33's INFRASTRUCTURE tab (`docs/mockups/mission-tree.html#infrastructure`).
 
 ## Context
 
@@ -138,15 +139,19 @@ cells, so the branch needs no kind of its own.
 | `plot` | Lay a plot | `grinder` | set out a site from a preset beside a town (**`site`** `any`) | `bp-market`, `bp-well` | 15 | today; `bp-well` waits on the well preset |
 | `raise` | Raise a building | `plot` | finish a site built from a preset (**`raise`** `any`) | | 30 | today |
 | `street` | A street to the door | `raise` | pave 6 cells from its door to a town street (**`pave`** `street`) | | 20 | today |
-| `ask` | What the town needs | `street` | raise the building a town's board asks for, a market stall or a well (**`ask`** `any`) | | 50 | waits on town growth |
+| `ask` | What the town needs | `street` | hand in a want mission from a town's board: build a house for a family, a well, a market stall (**`ask`** `any`) | | 50 | waits on town growth |
 | `grow` | The town grows | `ask` | a town you built for reaches its next tier (**`grow`** `any`) | | 80 | waits on town growth |
 
 - `plot` and `raise` count the building planner's own events (a site set
   out, a site finished) and can be built today.
 - `ask` is a new kind of town job: a town that wants a building posts it on
-  its board ("Build a market stall"); raising that preset inside the town's
-  footprint hands it in. It needs towns that grow (M15's growth on the grid),
-  which decides what a town wants next.
+  its board ("Build a house for the {family}", "Build a market stall");
+  raising that preset in the town's claim hands it in. It needs towns that
+  grow (M15's growth on the grid), which decides what a town wants next. The
+  house mission is how towns grow (owner, 2026-11-29, survey G19: "No
+  starting towns, my idea was to take on missions to build out hoses for
+  people"); the player founds no town and a town builds nothing by itself
+  (G21: "Nowhere"), `town-growth` design 0 and 5.
 - `grow` is a town reaching its next tier (hamlet, village, town) because of
   what was built for it.
 
@@ -367,3 +372,8 @@ mockup's cards have them, for example:
 Town growth (the `ask` and `grow` missions, plots, needs and stages) is designed in `town-growth`.
 
 The town walls and wells these missions wait on are written up in `building-planner` (design 13 to 22; M6's Town walls tab). The Civil works branch and the `civil-works` change it pointed at were dropped (owner, 2026-11-29: "I would get rid of civil works").
+
+The Automation branch (`early-automation` design 7: eight missions after
+the Power branch's `line`, `noria` and `chute`, with the aqueduct and belt
+missions of 2026-11-29) is placed in this tree as its fifth branch when the
+tree is built (task 3.6).
