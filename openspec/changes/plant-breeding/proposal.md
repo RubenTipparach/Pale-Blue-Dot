@@ -20,7 +20,7 @@ working on a crop over many harvests.
   draws the offspring's traits, seeded, and hands back seeds of a new strain.
   Grown and re-crossed with itself over generations, a strain becomes stable
   and breeds true.
-- **Naming.** A stable strain gets a name the player types ("Ruben's Wheat"),
+- **Naming.** A stable strain gets a name the player types ("Meadow Wheat"),
   kept in the world's strain book and shown on its seed.
 - **Pests, minimal.** Blight (wet seasons, warm and temperate climates) and
   aphids (dry, warm seasons) may strike a growing crop. A struck crop stops
