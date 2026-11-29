@@ -149,6 +149,19 @@ fn log_spawn(
     }
 }
 
+/// `PATH <seconds> <place>` every 2 s (`play-slowdown`, measurement only):
+/// the route a player took, for a bot to walk again.
+fn log_path(time: Res<Time<Real>>, mut next: Local<f32>, place: Res<CameraPlace>) {
+    let now = time.elapsed_secs();
+    if now < *next {
+        return;
+    }
+    *next = now + 2.0;
+    if let Some(place) = place.0 {
+        info!("PATH {now:.1} {}", place.line());
+    }
+}
+
 /// [`CameraPlace`] kept current, and the `PLACE spawn` line.
 pub struct PlacePlugin;
 
@@ -156,7 +169,8 @@ impl Plugin for PlacePlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<CameraPlace>().add_systems(
             PostUpdate,
-            (follow, log_spawn).after(bevy::transform::TransformSystems::Propagate),
+            (follow, log_spawn, log_path.after(follow))
+                .after(bevy::transform::TransformSystems::Propagate),
         );
     }
 }

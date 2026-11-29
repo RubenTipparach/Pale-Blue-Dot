@@ -2,6 +2,7 @@ mod arrival;
 mod boat;
 mod breeding;
 mod build_mode;
+mod character_ui;
 mod compass_bar;
 mod construction;
 mod cpu_times;
@@ -13,6 +14,7 @@ mod equipment;
 mod eye_path;
 mod farm;
 mod fire_play;
+mod fish_map;
 mod forge;
 mod frame_graph;
 mod fruit;
@@ -1143,7 +1145,7 @@ impl Launch {
                     result.settings_tab = menu::SETTINGS_TABS
                         .iter()
                         .position(|t| t.eq_ignore_ascii_case(name))
-                        .expect("--settings-tab takes picture, weather, world, movement, input or sound")
+                        .expect("--settings-tab takes picture, weather, world, movement, input, sound, debug or character")
                         as u8;
                 }
                 "--input-tab" => {
@@ -1822,9 +1824,17 @@ pub fn run(args: &[String]) {
         eprintln!("terrain generator: {why}");
     }
     let saved_seconds = world.world_seconds;
-    let hotbar = slots::Hotbar::restore(&mut world);
+    let mut hotbar = slots::Hotbar::restore(&mut world);
+    // A joined game carries what the host holds for this player (design 22).
+    if let Some(from_server) = world.remote_slots() {
+        pbd_app::net_play::follow(&mut hotbar.0, from_server);
+    }
     let tools = pbd_app::fish::ToolSlot::restore(&world);
-    let drops = pbd_app::drops::Drops::restore(&world);
+    let mut drops = pbd_app::drops::Drops::restore(&world);
+    // A joined game's drops are the ones the host told it of (design 23).
+    for news in world.drop_news() {
+        pbd_app::net_play::apply_drop_news(&mut drops, &news);
+    }
     // The saves page is the front door of a plain launch: a player picks the
     // world rather than being put in the last one.
     let opening = menu::opening_screen(
@@ -2142,9 +2152,18 @@ pub fn run(args: &[String]) {
     // rather than appearing when the player first walks.
     .insert_resource(world)
     // The network, hosting or joined (`multiplayer` design 20).
+    .init_resource::<pbd_app::net_play::Others>()
+    // The player's own character (`player-character`).
+    .insert_resource(pbd_app::character::PlayerLook::load())
     .add_systems(
         Update,
-        pbd_app::net_play::play.after(digging::dig_and_place),
+        (
+            pbd_app::net_play::play.after(digging::dig_and_place),
+            // Other players: this one's pose out, theirs drawn (design 24).
+            pbd_app::net_play::send_presence,
+            pbd_app::net_play::draw_others.after(pbd_app::net_play::play),
+            pbd_app::net_play::send_look.after(pbd_app::net_play::play),
+        ),
     )
     // The clock: pinned and stopped where a capture asked for an hour, so a
     // picture is a function of its flags rather than of when it was taken.
@@ -2209,7 +2228,10 @@ pub fn run(args: &[String]) {
         (
             fruit::offer.in_set(pbd_app::interact::InteractSet::Offer),
             glow_plants::offer.in_set(pbd_app::interact::InteractSet::Offer),
-            sea_gather::offer.in_set(pbd_app::interact::InteractSet::Offer),
+            // A photograph has no walker and no sea places (`photo`).
+            sea_gather::offer
+                .in_set(pbd_app::interact::InteractSet::Offer)
+                .run_if(resource_exists::<pbd_app::fish::places::SeaAim>),
             farm::offer
                 .in_set(pbd_app::interact::InteractSet::Offer)
                 .run_if(resource_exists::<pbd_app::planet::PlanetFine>)
@@ -2302,6 +2324,17 @@ pub fn run(args: &[String]) {
         (repro::scripted_press, repro::scripted_keys).run_if(resource_exists::<CaptureState>),
     )
     .add_systems(Update, (breeding::press, breeding::paint).chain())
+    // The Character page (`player-character` design 7).
+    .add_systems(
+        Update,
+        (
+            character_ui::offer,
+            character_ui::press,
+            character_ui::show,
+            character_ui::preview,
+        )
+            .chain(),
+    )
     .add_systems(Update, (boat::press, boat::paint).chain())
     .add_systems(
         Update,
@@ -2347,8 +2380,14 @@ pub fn run(args: &[String]) {
                 pack::paint,
             )
                 .chain(),
-            guide::press,
-            guide::paint,
+            (
+                guide::press,
+                guide::show_on_map,
+                guide::paint,
+                guide::thumbs,
+                guide::scroll,
+            )
+                .chain(),
             hud::near_field,
             compass_bar::update,
             (
@@ -2552,7 +2591,10 @@ pub fn run(args: &[String]) {
     // sample buffers it still makes for every frame in flight ran out under
     // slow frames ("Cannot allocate sample buffer", a crash). The clouds'
     // boundary timer measures them there instead (`cloud-puffs`).
-    if !cfg!(target_os = "macos") {
+    // Bevy adds it itself with Tracy on (`--features tracy`).
+    if !cfg!(target_os = "macos")
+        && !app.is_plugin_added::<bevy::render::diagnostic::RenderDiagnosticsPlugin>()
+    {
         app.add_plugins(bevy::render::diagnostic::RenderDiagnosticsPlugin);
     }
     // Towns are lit by the field in every run, a still from above as much as
@@ -2571,10 +2613,19 @@ pub fn run(args: &[String]) {
     if launch.showcase.is_some() {
         overrides.auto_step = Some(true);
     }
-    let (player, mut keys, kept) = pbd_app::settings::for_launch(
-        launch.capture.is_some() || launch.frame_log.is_some(),
-        &overrides,
-    );
+    // A benchmark is a scripted run, not any run with a frame log: a game the
+    // owner plays while it is logged keeps the owner's settings
+    // (`play-slowdown`: every monitored playtest ran without them).
+    let benchmark = launch.frame_log.is_some()
+        && (launch.tour
+            || launch.route
+            || launch.walk_distance.is_some()
+            || launch.stroll.is_some()
+            || launch.stand.is_some()
+            || launch.coast_walk.is_some()
+            || launch.walk_river);
+    let (player, mut keys, kept) =
+        pbd_app::settings::for_launch(launch.capture.is_some() || benchmark, &overrides);
     info!(
         "PLAYER_SETTINGS frame_limit={} render_scale={}% auto_step={} rain_shadows={} pixel_grass={} file={}",
         player.frame_limit.label(),
@@ -2874,14 +2925,10 @@ pub fn run(args: &[String]) {
         );
     }
     // Sound (`audio-and-ambience`): the device, or the mock backend stepped
-    // with a fixed-step capture; default volumes in a capture, a benchmark
-    // or a take (`PBD_TAKE_SOUND=1`).
+    // with a fixed-step capture; always at the player's volumes.
     {
         let mut audio = launch.audio.clone();
         audio.capture = launch.capture.is_some() && !launch.real_time;
-        audio.default_volumes = launch.capture.is_some()
-            || launch.frame_log.is_some()
-            || std::env::var_os("PBD_TAKE_SOUND").is_some_and(|v| v == "1");
         app.add_plugins(pbd_app::audio::AudioPlugin(audio));
         sounds::register(&mut app);
     }
@@ -3212,6 +3259,7 @@ fn arrive(world: &mut World) {
     if switched && world.contains_resource::<map_screen::MapRaster>() {
         // The map's picture of the other planet goes with it.
         world.insert_resource(map_screen::MapRaster::default());
+        world.insert_resource(fish_map::FishMaps::default());
     }
     // The water of the world being left is not this world's water.
     if let Some(mut fishery) = world.get_resource_mut::<pbd_app::fish::Fishery>() {
@@ -4120,6 +4168,10 @@ struct WalkProgress {
     anchor: Option<(Vec3, Instant)>,
     turns: u32,
     done: bool,
+    /// `PBD_WALK_PATH`'s points, unit directions, and the one walked toward.
+    path: Option<Vec<Vec3>>,
+    next_point: usize,
+    point_since: Option<(usize, Instant)>,
 }
 
 /// The `--walk-distance` instrument: sprint forward, measure the path actually
@@ -4173,6 +4225,55 @@ fn walk_script(
         }
     }
     progress.last = Some(here);
+    // MEASUREMENT (`play-slowdown`): `PBD_WALK_PATH=<file>` of `lat lon`
+    // lines (`--at` degrees, a player's `PATH` log) steers through them in
+    // order, the next once within 8 m; the walk ends after the last.
+    if let Some(path) = std::env::var_os("PBD_WALK_PATH") {
+        let points = progress
+            .path
+            .get_or_insert_with(|| {
+                std::fs::read_to_string(&path)
+                    .unwrap_or_default()
+                    .lines()
+                    .filter_map(|l| {
+                        let mut it = l.split_whitespace().map(|v| v.parse::<f32>().ok());
+                        let (lat, lon) = (it.next()??, it.next()??);
+                        Some(pbd_core::geo::direction(pbd_core::geo::LatLon {
+                            lat: lat.to_radians(),
+                            lon: lon.to_radians(),
+                        }))
+                    })
+                    .collect()
+            })
+            .clone();
+        let up = here.normalize_or(Vec3::Y);
+        // A point not reached in 20 s is given up, whatever held the walker.
+        let first = (progress.next_point, now);
+        let (point, since) = *progress.point_since.get_or_insert(first);
+        if point == progress.next_point && now.duration_since(since).as_secs_f32() > 20.0 {
+            info!("WALK_PATH gave up point {point}");
+            progress.next_point += 1;
+        }
+        while let Some(&next) = points.get(progress.next_point)
+            && ground_m(up, next) < 8.0
+        {
+            progress.next_point += 1;
+        }
+        if progress
+            .point_since
+            .is_some_and(|(p, _)| p != progress.next_point)
+        {
+            progress.point_since = Some((progress.next_point, now));
+        }
+        let Some(&next) = points.get(progress.next_point) else {
+            progress.done = true;
+            info!("WALK_DONE path end, {:.0} m", progress.walked_m);
+            exit.write(AppExit::Success);
+            return;
+        };
+        let toward = (next - up * next.dot(up)).normalize_or(state.view().0);
+        state.face(up, toward);
+    }
     keys.press(KeyCode::KeyW);
     // MEASUREMENT: a slow walk (`PBD_WALK_AXIS_SCALE`) walks, not sprints.
     if std::env::var_os("PBD_WALK_AXIS_SCALE").is_none() {
@@ -4207,6 +4308,10 @@ fn walk_script(
             let turned = Quat::from_axis_angle(up, std::f32::consts::FRAC_PI_4) * ahead;
             state.face(up, turned);
             progress.turns += 1;
+            // On a path, a stall gives up the point it could not reach.
+            if progress.path.is_some() {
+                progress.next_point += 1;
+            }
             progress.anchor = Some((here, now));
             info!("WALK_TURN stalled 7 s at {:.0} m walked", progress.walked_m);
         }

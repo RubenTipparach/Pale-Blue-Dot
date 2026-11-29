@@ -12,15 +12,12 @@
 use super::{
     Carts, HALF_HEIGHT, animal_body, animal_name, puller_species, say, species_id, walker_feet,
 };
-use crate::field_light::{LitByField, LitLikeTerrain};
 use crate::husbandry::Farmyard;
 use crate::missions::Did;
 use crate::planet::PlanetRenderFrame;
 use crate::saves::WorldSave;
 use crate::walking::{EYE_HEIGHT, Pace, WalkingState};
 use avian3d::prelude::{LinearVelocity, Position};
-use bevy::asset::RenderAssetUsages;
-use bevy::mesh::PrimitiveTopology;
 use bevy::prelude::*;
 use pbd_core::DVec3;
 use pbd_core::husbandry::record::{self as animal, AnimalBody};
@@ -134,8 +131,8 @@ pub fn get_off(world: &mut World) {
         return;
     };
     world.resource_mut::<Pace>().cap_mps = None;
-    if let Some((e, _)) = world.resource_mut::<Carts>().ride_mesh.take() {
-        world.entity_mut(e).despawn();
+    if let Some(d) = world.resource_mut::<Carts>().ride_mesh.take() {
+        world.entity_mut(d.root).despawn();
     }
     let up = ride.up();
     let right = ride.heading.cross(up);
@@ -256,9 +253,11 @@ pub fn draw(
     mut carts: ResMut<Carts>,
     save: Option<Res<WorldSave>>,
     land: Option<Res<crate::config::HusbandryConfig>>,
-    mut meshes: ResMut<Assets<Mesh>>,
-    mut roots: Query<&mut Transform>,
+    herd: Option<Res<crate::husbandry::baked::BakedHerd>>,
 ) {
+    let Some(herd) = herd else {
+        return;
+    };
     let Some(ride) = carts.riding.clone() else {
         return;
     };
@@ -277,9 +276,15 @@ pub fn draw(
     let genome = body.as_ref().map(|b| b.genome()).unwrap_or_default();
     let stride = species.map_or(1.7, |s| s.stride_m) as f64;
     let walk = (ride.speed.abs() / 1.2).min(1.0) as f32;
-    let mut b = crate::husbandry::rig::Builder::default();
-    super::model::puller(
-        &mut b,
+    let Some(species) = species else {
+        return;
+    };
+    let place = Transform::from_translation((frame.center + ride.at).as_vec3())
+        .with_rotation(crate::vehicles::place::facing(ride.up(), ride.heading).as_quat());
+    // The herd's baked body, posed by its joints (`baked-models`).
+    crate::husbandry::draw_puller(
+        &mut commands,
+        &herd,
         species,
         &genome,
         &crate::husbandry::forms::Stance {
@@ -289,43 +294,11 @@ pub fn draw(
             saddled: true,
             ..default()
         },
+        &materials.coat,
+        &mut carts.ride_mesh,
+        Name::new("Ridden animal"),
+        place,
     );
-    let place = Transform::from_translation((frame.center + ride.at).as_vec3())
-        .with_rotation(crate::vehicles::place::facing(ride.up(), ride.heading).as_quat());
-    match &carts.ride_mesh {
-        Some((e, h)) => {
-            if let Some(mesh) = meshes.get_mut(h) {
-                b.write(mesh);
-            }
-            if let Ok(mut t) = roots.get_mut(*e) {
-                *t = place;
-            }
-        }
-        None => {
-            let mut mesh = Mesh::new(
-                PrimitiveTopology::TriangleList,
-                RenderAssetUsages::default(),
-            );
-            b.write(&mut mesh);
-            let handle = meshes.add(mesh);
-            let root = commands
-                .spawn((
-                    Name::new("Ridden animal"),
-                    place,
-                    Visibility::default(),
-                    LitByField,
-                    LitLikeTerrain,
-                ))
-                .with_child((
-                    Mesh3d(handle.clone()),
-                    MeshMaterial3d(materials.coat.clone()),
-                    Transform::default(),
-                    bevy::camera::visibility::NoFrustumCulling,
-                ))
-                .id();
-            carts.ride_mesh = Some((root, handle));
-        }
-    }
 }
 
 /// Once a world is open and the walker stands in it: every animal its save

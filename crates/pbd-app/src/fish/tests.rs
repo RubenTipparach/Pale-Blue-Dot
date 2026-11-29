@@ -327,7 +327,9 @@ fn the_wiki_page_holds_to_the_roster() {
         env!("CARGO_MANIFEST_DIR"),
         "/../../docs/wiki/fish.md"
     ))
-    .expect("docs/wiki/fish.md: run tools/gen_fish_wiki.py");
+    .expect("docs/wiki/fish.md: run tools/gen_fish_wiki.py")
+    // A Windows checkout may give it CRLF endings.
+    .replace("\r\n", "\n");
     let fauna = pbd_core::fauna::FaunaSettings::default();
     let sections: Vec<&str> = page.split("\n### ").skip(1).collect();
     let species: Vec<_> = fauna.bodies.values().flatten().collect();
@@ -1024,4 +1026,334 @@ fn a_beaver_is_offered_only_by_a_colony() {
     );
     colony.state = State::Gone;
     assert!(!colony_allows(beaver, at, &[colony]), "a gone colony");
+}
+
+/// `baked-models` design 7: the committed bodies are what the builders bake
+/// now (a stale bake fails), and each loaded body is the builder's within
+/// 1e-4: its shapes, its parts' pivots and its numbers.
+#[test]
+fn the_baked_bodies_are_the_builders() {
+    use super::bodies::baked;
+    let (glb, ron) = baked::bake();
+    let committed = baked::committed().expect("the committed bodies read");
+    let fresh = crate::models::read_glb(&glb).unwrap();
+    let records: Vec<baked::BakedBody> = ron::from_str(&ron).unwrap();
+    let stale = "bodies are stale: cargo run --profile fast -p pbd-app --example bake_models";
+    assert_eq!(committed.len(), records.len(), "{stale}");
+    for ((r, m), (fr, fm)) in committed.iter().zip(records.iter().zip(&fresh)) {
+        assert_eq!(r, fr, "{stale}");
+        assert_eq!(m, fm, "{stale}");
+    }
+    let close = |a: Vec3, b: Vec3| a.distance(b) < 1e-4;
+    let (fish, others) = baked::load();
+    for (rec, built) in baked::built_bodies() {
+        let loaded = if rec.fish {
+            &fish
+                .iter()
+                .find(|(k, _)| k.0 == rec.model && k.1 == rec.variant)
+                .unwrap()
+                .1
+        } else {
+            &others.iter().find(|(k, _)| *k == rec.model).unwrap().1
+        };
+        assert_eq!(loaded.kind, built.kind);
+        assert_eq!(loaded.sway, built.sway);
+        assert_eq!(loaded.wave_row, built.wave_row);
+        for (a, b) in [
+            (loaded.length, built.length),
+            (loaded.nose, built.nose),
+            (loaded.spine, built.spine),
+            (loaded.span, built.span),
+        ] {
+            assert!((a - b).abs() < 1e-4, "{}", rec.model);
+        }
+        let same = |x: &bodies::Shape, y: &bodies::Shape| {
+            x.positions.len() == y.positions.len()
+                && x.positions
+                    .iter()
+                    .zip(&y.positions)
+                    .all(|(a, b)| close(*a, *b))
+                && x.colours == y.colours
+                && x.uvs == y.uvs
+        };
+        assert!(same(&loaded.base, &built.base), "{} base", rec.model);
+        assert_eq!(loaded.parts.len(), built.parts.len());
+        for (a, b) in loaded.parts.iter().zip(&built.parts) {
+            assert_eq!(a.name, b.name);
+            assert!(
+                close(a.at, b.at) && (a.yaw - b.yaw).abs() < 1e-6,
+                "{}",
+                rec.model
+            );
+            assert!(same(&a.shape, &b.shape), "{} {}", rec.model, a.name);
+        }
+    }
+}
+
+/// `baked-models` design 7: the schools drawn from their baked bodies.
+mod baked_schools {
+    use super::*;
+    use bevy::mesh::VertexAttributeValues as V;
+
+    struct Deep;
+    impl Water for Deep {
+        fn surface(&self, point: Vec3) -> f32 {
+            let _ = point;
+            1000.0
+        }
+        fn bed(&self, point: Vec3) -> f32 {
+            let _ = point;
+            990.0
+        }
+    }
+
+    fn schools() -> Vec<(School, Species)> {
+        let roster = FaunaConfig::default().0.roster(HOME_BODY).to_vec();
+        roster
+            .iter()
+            .enumerate()
+            .take(6)
+            .map(|(k, sp)| {
+                let school =
+                    School::spawn(&PLANET, k as u16, sp, Vec3::Y * 995.0, 11 + k as u64, &Deep);
+                (school, sp.clone())
+            })
+            .filter(|(s, _)| !s.is_empty())
+            .collect()
+    }
+
+    fn f3(m: &Mesh, a: bevy::mesh::MeshVertexAttribute) -> Vec<[f32; 3]> {
+        match m.attribute(a) {
+            Some(V::Float32x3(v)) => v.clone(),
+            _ => panic!("{}", a.name),
+        }
+    }
+    fn f4(m: &Mesh, a: bevy::mesh::MeshVertexAttribute) -> Vec<[f32; 4]> {
+        match m.attribute(a) {
+            Some(V::Float32x4(v)) => v.clone(),
+            _ => panic!("{}", a.name),
+        }
+    }
+
+    /// What the vertex stage makes of a creature's row and its baked
+    /// vertices (`swim.wgsl`'s `swim_params` and `swim_tint`) is what the
+    /// school's mesh carried per vertex: the same wave (phase, amplitude,
+    /// bend), the same axes, `u`, `d` and table row, the same tinted
+    /// colour, and the same rigid point and normal, within 1e-4.
+    #[test]
+    fn a_creatures_row_and_baked_body_are_what_the_school_mesh_carried() {
+        let mut checked = 0;
+        for (school, species) in schools() {
+            let swim = draw::DrawnSwim::default();
+            let (mut a, mut b) = (
+                draw::DrawnHeadings::default(),
+                draw::DrawnHeadings::default(),
+            );
+            let mut old = Mesh::new(
+                PrimitiveTopology::TriangleList,
+                RenderAssetUsages::default(),
+            );
+            let draws = draw::pose(
+                &PLANET,
+                &school,
+                &species,
+                None,
+                None,
+                0.5,
+                Vec3::ZERO,
+                (&mut a, &swim, 1.0 / 60.0),
+            );
+            draw::build(
+                &PLANET,
+                &mut old,
+                &school,
+                &species,
+                None,
+                None,
+                0.5,
+                Vec3::ZERO,
+                (&mut b, &swim, 1.0 / 60.0),
+            );
+            if draws.is_empty() {
+                continue;
+            }
+            let pos = f3(&old, Mesh::ATTRIBUTE_POSITION);
+            let nor = f3(&old, Mesh::ATTRIBUTE_NORMAL);
+            let col = f4(&old, Mesh::ATTRIBUTE_COLOR);
+            let axes = f4(&old, bodies::ATTRIBUTE_SWIM_AXES);
+            let wave = f4(&old, bodies::ATTRIBUTE_SWIM_WAVE);
+            let up = f4(&old, bodies::ATTRIBUTE_SWIM_UP);
+            let mut at = 0;
+            for d in &draws {
+                let (base, parts) = bodies::baked_meshes(d.body);
+                let body_t = bodies::placed(d.body, &d.look, &d.place).to_matrix();
+                let row = draw::swimmer_of(d);
+                let part_row = draw::part_swimmer(d);
+                let mut meshes = vec![(base, body_t, row)];
+                for (m, t) in parts.into_iter().zip(bodies::parts_placed(d.body, &d.look)) {
+                    meshes.push((m, body_t * t.to_matrix(), part_row));
+                }
+                for (m, mat, row) in meshes {
+                    let (bp, bn, bc) = (
+                        f3(&m, Mesh::ATTRIBUTE_POSITION),
+                        f3(&m, Mesh::ATTRIBUTE_NORMAL),
+                        f4(&m, Mesh::ATTRIBUTE_COLOR),
+                    );
+                    let (ba, bw, bu) = (
+                        f4(&m, bodies::ATTRIBUTE_SWIM_AXES),
+                        f4(&m, bodies::ATTRIBUTE_SWIM_WAVE),
+                        f4(&m, bodies::ATTRIBUTE_SWIM_UP),
+                    );
+                    let normal_m = Mat3::from_mat4(mat).inverse().transpose();
+                    for k in 0..bp.len() {
+                        let i = at + k;
+                        let p = mat.transform_point3(Vec3::from(bp[k]));
+                        assert!(
+                            p.distance(Vec3::from(pos[i])) < 1e-4,
+                            "{} point {i}",
+                            species.id
+                        );
+                        let n = (normal_m * Vec3::from(bn[k])).normalize_or_zero();
+                        // A sliver's normal is rounding (the old one was
+                        // taken a kilometre from the origin): not compared.
+                        let t = &bp[(k / 3) * 3..(k / 3) * 3 + 3];
+                        let (e1, e2) = (
+                            Vec3::from(t[1]) - Vec3::from(t[0]),
+                            Vec3::from(t[2]) - Vec3::from(t[0]),
+                        );
+                        let sliver = e1.cross(e2).length() < 0.05 * e1.length() * e2.length();
+                        assert!(
+                            sliver || n.distance(Vec3::from(nor[i])) < 1e-3,
+                            "{} normal {i}: {n} vs {:?} at {:?}",
+                            species.id,
+                            nor[i],
+                            &bp[(k / 3) * 3..(k / 3) * 3 + 3]
+                        );
+                        // `swim_params`: the row's wave where the vertex waves.
+                        let params = if row.wave.w > 0.5 {
+                            if bw[k][1] != 0.0 {
+                                row.wave.truncate()
+                            } else {
+                                Vec3::ZERO
+                            }
+                        } else {
+                            Vec3::new(bw[k][0], bw[k][1], bw[k][2])
+                        };
+                        let was = Vec3::new(wave[i][0], wave[i][1], wave[i][2]);
+                        assert!(
+                            params.distance(was) < 1e-5,
+                            "{} wave {i}: {params} vs {was}",
+                            species.id
+                        );
+                        if was.y != 0.0 || was.z != 0.0 {
+                            // The axes, `u`, `d` and row, placed.
+                            let side =
+                                mat.transform_vector3(Vec3::new(ba[k][0], ba[k][1], ba[k][2]));
+                            let upv =
+                                mat.transform_vector3(Vec3::new(bu[k][0], bu[k][1], bu[k][2]));
+                            assert!(
+                                side.distance(Vec4::from(axes[i]).truncate()) < 1e-4,
+                                "{} side {i}",
+                                species.id
+                            );
+                            assert!(
+                                upv.distance(Vec4::from(up[i]).truncate()) < 1e-4,
+                                "{} up {i}",
+                                species.id
+                            );
+                            assert!((ba[k][3] - axes[i][3]).abs() < 1e-5);
+                            assert!((bw[k][3] - wave[i][3]).abs() < 1e-5);
+                            assert_eq!(bu[k][3], up[i][3]);
+                        }
+                        // `swim_tint`.
+                        let c = Vec4::from(bc[k]);
+                        let tinted = (c.truncate() * row.tint.truncate()).extend(c.w);
+                        assert!(
+                            tinted.distance(Vec4::from(col[i])) < 1e-5,
+                            "{} colour {i}",
+                            species.id
+                        );
+                    }
+                    at += bp.len();
+                }
+                checked += 1;
+            }
+            assert_eq!(at, pos.len(), "{}: every vertex accounted for", species.id);
+        }
+        assert!(checked >= 6, "several creatures checked: {checked}");
+    }
+
+    /// Schools swimming for 120 frames through `draw::schools` add and
+    /// modify no mesh: every creature is its baked body, moved by its
+    /// transform and its field row.
+    #[test]
+    fn swimming_schools_add_and_modify_no_mesh() {
+        #[derive(Resource, Default)]
+        struct Events(u32, u32, u32);
+        fn turn(mut fishery: ResMut<Fishery>, mut frames: Local<u32>) {
+            *frames += 1;
+            let a = *frames as f32 * 0.05;
+            for school in &mut fishery.schools {
+                for (k, v) in school.velocities.iter_mut().enumerate() {
+                    *v = Quat::from_rotation_y(a + k as f32) * Vec3::X * 0.4;
+                }
+            }
+        }
+        fn count(
+            mut reader: MessageReader<AssetEvent<Mesh>>,
+            mut events: ResMut<Events>,
+            creatures: Query<(), With<draw::Creature>>,
+        ) {
+            for e in reader.read() {
+                match e {
+                    AssetEvent::Added { .. } => events.0 += 1,
+                    AssetEvent::Modified { .. } => events.1 += 1,
+                    _ => {}
+                }
+            }
+            events.2 = creatures.iter().count() as u32;
+        }
+        fn load(mut commands: Commands, mut meshes: ResMut<Assets<Mesh>>) {
+            commands.insert_resource(draw::LifeBodies::add(&mut meshes));
+        }
+        let fishery = Fishery {
+            schools: schools().into_iter().map(|(s, _)| s).collect(),
+            ..Default::default()
+        };
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, AssetPlugin::default()))
+            .init_asset::<Mesh>()
+            .init_asset::<StandardMaterial>()
+            .insert_resource(fishery)
+            .insert_resource(FaunaConfig::default())
+            .insert_resource(Body(HOME_BODY.to_string()))
+            .init_resource::<crate::planet::PlanetRenderFrame>()
+            .init_resource::<draw::DrawnFloat>()
+            .init_resource::<draw::DrawnHeadings>()
+            .init_resource::<draw::DrawnSwim>()
+            .insert_resource(draw::LifeMaterial(Handle::default()))
+            .init_resource::<Events>()
+            .add_systems(Startup, load)
+            .add_systems(Update, (turn, draw::schools, count).chain());
+        for _ in 0..3 {
+            app.update();
+        }
+        let added = app.world().resource::<Events>().0;
+        assert!(added > 0, "the baked bodies were added");
+        assert!(
+            app.world().resource::<Events>().2 > 0,
+            "creatures are drawn"
+        );
+        *app.world_mut().resource_mut::<Events>() = Events::default();
+        for _ in 0..120 {
+            app.update();
+        }
+        let e = app.world().resource::<Events>();
+        assert_eq!(
+            (e.0, e.1),
+            (0, 0),
+            "no mesh added or modified while they swim"
+        );
+        assert!(e.2 > 0);
+    }
 }

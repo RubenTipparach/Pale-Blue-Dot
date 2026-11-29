@@ -635,3 +635,375 @@ fn animals_run_from_a_burning_cell() {
     );
     assert!(fire_goal(&cfg, &FireNow::default(), &o, near).is_none());
 }
+
+/// Poses for the skinned-herd tests: standing, mid-stride, grazing and
+/// glancing, lying.
+fn sample_poses() -> Vec<rig::Pose> {
+    vec![
+        rig::Pose::default(),
+        rig::Pose {
+            phase: 1.3,
+            swing: 0.45,
+            bob: 0.02,
+            tail: 0.3,
+            shift: 0.03,
+            ..rig::Pose::default()
+        },
+        rig::Pose {
+            phase: 4.0,
+            swing: 0.2,
+            head_down: 0.9,
+            glance: -0.5,
+            ..rig::Pose::default()
+        },
+        rig::Pose {
+            down: 1.0,
+            head_down: -0.3,
+            ..rig::Pose::default()
+        },
+    ]
+}
+
+/// `play-slowdown` 4.2: an animal's skinned boxes, posed by their joints,
+/// put every vertex where the per-frame builder put it, with the same
+/// normals, colours and UVs.
+#[test]
+#[allow(clippy::needless_range_loop)]
+fn posed_joints_reproduce_the_built_animal() {
+    use bevy::mesh::VertexAttributeValues as V;
+    let settings = HusbandrySettings::default();
+    let up = Vec3::new(0.3, 0.9, -0.2).normalize();
+    let forward = up.any_orthonormal_vector();
+    let right = forward.cross(up);
+    let basis = [forward, up, right];
+    let mut checked = 0;
+    for sp in settings.roster("home") {
+        for sex in [Sex::F, Sex::M] {
+            for pose in sample_poses() {
+                let genome = Genome::default();
+                let mut old = rig::Builder::default();
+                rig::build(&mut old, sp, &genome, sex, &pose, basis);
+                let boxes = rig::place(sp, &genome, sex, &pose);
+                let mesh = rig::skin(&boxes);
+                let attr = |a| match mesh.attribute(a) {
+                    Some(V::Float32x3(v)) => v.clone(),
+                    _ => panic!("no attribute"),
+                };
+                let (pos, nor) = (attr(Mesh::ATTRIBUTE_POSITION), attr(Mesh::ATTRIBUTE_NORMAL));
+                let Some(V::Uint16x4(joints)) = mesh.attribute(Mesh::ATTRIBUTE_JOINT_INDEX) else {
+                    panic!("no joints");
+                };
+                assert_eq!(pos.len(), old.positions.len(), "{}", sp.id);
+                let mats: Vec<Mat4> = boxes
+                    .iter()
+                    .map(|p| rig::joint(p, p, basis).to_matrix())
+                    .collect();
+                for i in 0..pos.len() {
+                    let m = mats[joints[i][0] as usize];
+                    let p = m.transform_point3(Vec3::from(pos[i]));
+                    let n = m.transform_vector3(Vec3::from(nor[i]));
+                    let (op, on) = (Vec3::from(old.positions[i]), Vec3::from(old.normals[i]));
+                    assert!(p.distance(op) < 1e-4, "{} vertex {i}: {p} vs {op}", sp.id);
+                    assert!(n.distance(on) < 1e-4, "{} normal {i}", sp.id);
+                }
+                let Some(V::Float32x2(uvs)) = mesh.attribute(Mesh::ATTRIBUTE_UV_0) else {
+                    panic!("no uvs");
+                };
+                assert_eq!(uvs, &old.uvs, "{}", sp.id);
+                let Some(V::Float32x4(cols)) = mesh.attribute(Mesh::ATTRIBUTE_COLOR) else {
+                    panic!("no colours");
+                };
+                assert_eq!(cols, &old.colours, "{}", sp.id);
+                assert_eq!(
+                    mesh.indices().map(|i| i.iter().collect::<Vec<_>>()),
+                    Some(old.indices.iter().map(|i| *i as usize).collect())
+                );
+                checked += 1;
+                // Posed from the standing mesh: a box that stretched (a
+                // neck to the grass) is its joint's scale, its corners
+                // where the builder put them.
+                let rest = rig::place(sp, &genome, sex, &rig::Pose::default());
+                if !rig::same_layout(&rest, &boxes) {
+                    continue;
+                }
+                let stood = rig::skin(&rest);
+                let Some(V::Float32x3(rest_pos)) = stood.attribute(Mesh::ATTRIBUTE_POSITION) else {
+                    panic!("no positions");
+                };
+                let mut at = 0;
+                for (p, r) in boxes.iter().zip(&rest) {
+                    let mut one = rig::Builder::default();
+                    forms::hide_box(&mut one, r.row, r.cell, r.dims, r.tint);
+                    let n = one.positions.len();
+                    if forms::pieces(p.cell, p.dims) == [1, 1, 1] {
+                        let m = rig::joint(p, r, basis).to_matrix();
+                        for i in at..at + n {
+                            let q = m.transform_point3(Vec3::from(rest_pos[i]));
+                            let op = Vec3::from(old.positions[i]);
+                            assert!(q.distance(op) < 1e-4, "{} stretched {i}", sp.id);
+                        }
+                    }
+                    at += n;
+                }
+            }
+        }
+    }
+    assert!(checked >= 8, "several species and poses");
+}
+
+/// `play-slowdown` 4.2: a herd walking, grazing and turning modifies no
+/// mesh asset frame to frame, and builds none after its first frame.
+#[test]
+fn a_moving_herd_modifies_no_mesh() {
+    #[derive(Resource, Default)]
+    struct Herd(Vec<Option<Drawn>>, u32);
+    #[derive(Resource, Default)]
+    struct Events(u32, u32);
+    fn load(
+        mut commands: Commands,
+        mut meshes: ResMut<Assets<Mesh>>,
+        mut binds: ResMut<Assets<SkinnedMeshInverseBindposes>>,
+    ) {
+        commands.insert_resource(baked::BakedHerd::load(&mut meshes, &mut binds));
+    }
+    fn pose_herd(
+        mut commands: Commands,
+        mut herd: ResMut<Herd>,
+        baked: Option<Res<baked::BakedHerd>>,
+    ) {
+        let Some(baked) = baked else {
+            return;
+        };
+        let settings = HusbandrySettings::default();
+        let roster = settings.roster("home");
+        herd.1 += 1;
+        let t = herd.1 as f32 * 0.1;
+        let n = roster.len();
+        herd.0.resize_with(n, || None);
+        for (k, drawn) in herd.0.iter_mut().enumerate() {
+            let sp = &roster[k];
+            let pose = rig::Pose {
+                phase: t * 3.0 + k as f32,
+                swing: 0.45 * (t.sin() * 0.5 + 0.5),
+                head_down: (t * 0.7).sin().max(0.0),
+                glance: (t * 0.3).sin() * 0.5,
+                tail: t.cos() * 0.3,
+                // Lying down and getting up: a stance change.
+                down: ((t * 0.4).sin() * 1.5).clamp(0.0, 1.0),
+                ..rig::Pose::default()
+            };
+            let boxes = rig::place(sp, &Genome::default(), Sex::F, &pose);
+            let up = Vec3::Y;
+            let forward = Quat::from_rotation_y(t) * Vec3::X;
+            let right = forward.cross(up);
+            draw_one(
+                &mut commands,
+                &baked,
+                &sp.id,
+                &Handle::default(),
+                drawn,
+                Name::new(sp.id.clone()),
+                &boxes,
+                [forward, up, right],
+                Transform::from_xyz(k as f32 * 2.0 + t, 0.0, 0.0),
+                Faded(0.0),
+            );
+        }
+    }
+    fn count(mut reader: MessageReader<AssetEvent<Mesh>>, mut events: ResMut<Events>) {
+        for e in reader.read() {
+            match e {
+                AssetEvent::Added { .. } => events.0 += 1,
+                AssetEvent::Modified { .. } => events.1 += 1,
+                _ => {}
+            }
+        }
+    }
+    // The wild ones the owner's path meets among them.
+    let settings = HusbandrySettings::default();
+    for id in ["meadow-hen", "rootling", "hare"] {
+        assert!(settings.roster("home").iter().any(|s| s.id == id), "{id}");
+    }
+    let mut app = App::new();
+    app.add_plugins((MinimalPlugins, AssetPlugin::default()))
+        .init_asset::<Mesh>()
+        .init_asset::<SkinnedMeshInverseBindposes>()
+        .init_resource::<Herd>()
+        .init_resource::<Events>()
+        .add_systems(Startup, load)
+        .add_systems(Update, (pose_herd, count).chain());
+    for _ in 0..3 {
+        app.update();
+    }
+    let added = app.world().resource::<Events>().0;
+    assert!(added > 0, "the baked herd's meshes were loaded");
+    *app.world_mut().resource_mut::<Events>() = Events(0, 0);
+    for _ in 0..120 {
+        app.update();
+    }
+    let events = app.world().resource::<Events>();
+    assert_eq!(events.1, 0, "no mesh modified while the herd moves");
+    // `baked-models`: none built after load, a stance change included.
+    assert_eq!(events.0, 0, "no mesh added while the herd moves");
+}
+
+/// `baked-models` design 3: the committed bake is what the builders bake
+/// now, so a stale bake fails.
+#[test]
+fn the_committed_herd_bake_is_current() {
+    let (glb, ron) = baked::bake(&HusbandrySettings::default());
+    let (meshes, layouts) = baked::committed().expect("the committed bake reads");
+    assert_eq!(
+        layouts,
+        ron::from_str::<Vec<baked::Variant>>(&ron).unwrap(),
+        "herd.ron is stale: cargo run --profile fast -p pbd-app --example bake_models"
+    );
+    assert_eq!(
+        meshes,
+        crate::models::read_glb(&glb).unwrap(),
+        "herd.glb is stale: cargo run --profile fast -p pbd-app --example bake_models"
+    );
+}
+
+/// `baked-models` design 5: every baked mesh is the builder's skinned mesh
+/// of its layout within 1e-4, and every standing animal of the roster, of
+/// any coat, pattern and size, has its own exact variant.
+#[test]
+fn baked_bodies_are_the_builders() {
+    use bevy::mesh::VertexAttributeValues as V;
+    let (meshes, layouts) = baked::committed().unwrap();
+    for (m, v) in meshes.iter().zip(&layouts) {
+        let built = rig::skin(&v.layout());
+        let Some(V::Float32x3(pos)) = built.attribute(Mesh::ATTRIBUTE_POSITION) else {
+            panic!("no positions");
+        };
+        let Some(V::Float32x3(nor)) = built.attribute(Mesh::ATTRIBUTE_NORMAL) else {
+            panic!("no normals");
+        };
+        let Some(V::Float32x2(uv)) = built.attribute(Mesh::ATTRIBUTE_UV_0) else {
+            panic!("no uvs");
+        };
+        let Some(V::Float32x4(col)) = built.attribute(Mesh::ATTRIBUTE_COLOR) else {
+            panic!("no colours");
+        };
+        assert_eq!(m.positions.len(), pos.len(), "{}", v.species);
+        let close = |a: &[f32], b: &[f32]| a.iter().zip(b).all(|(x, y)| (x - y).abs() < 1e-4);
+        for i in 0..pos.len() {
+            assert!(close(&m.positions[i], &pos[i]), "{} vertex {i}", v.species);
+            assert!(close(&m.normals[i], &nor[i]), "{} normal {i}", v.species);
+            assert!(close(&m.uvs[i], &uv[i]), "{} uv {i}", v.species);
+            assert!(close(&m.colours[i], &col[i]), "{} colour {i}", v.species);
+        }
+        let idx: Vec<u32> = built.indices().unwrap().iter().map(|i| i as u32).collect();
+        assert_eq!(m.indices, idx, "{}", v.species);
+    }
+    let mut meshes_a = Assets::<Mesh>::default();
+    let mut binds = Assets::<SkinnedMeshInverseBindposes>::default();
+    let herd = baked::BakedHerd::load(&mut meshes_a, &mut binds);
+    let settings = HusbandrySettings::default();
+    for sp in settings.roster("home") {
+        for (sex, size) in [(Sex::F, 0u8), (Sex::M, 200), (Sex::F, 255)] {
+            let mut g = Genome::default();
+            g.0[0] = size;
+            g.0[1] = size;
+            for pose in [
+                rig::Pose::default(),
+                rig::Pose {
+                    down: 1.0,
+                    ..rig::Pose::default()
+                },
+            ] {
+                let boxes = rig::place(sp, &g, sex, &pose);
+                let k = herd.pick(&sp.id, &boxes).expect("a baked body");
+                assert!(
+                    rig::same_layout(&herd.variants[k].1, &boxes),
+                    "{} exact",
+                    sp.id
+                );
+            }
+        }
+        // Every sampled pose finds a body to pose, exact or stretched.
+        for pose in sample_poses() {
+            let boxes = rig::place(sp, &Genome::default(), Sex::F, &pose);
+            assert!(herd.pick(&sp.id, &boxes).is_some(), "{} {pose:?}", sp.id);
+        }
+    }
+}
+
+/// `baked-models`: a cart's animal and a ridden one, walked by
+/// `draw_puller` as the carts' systems walk them, add and modify no mesh
+/// over 120 frames after load.
+#[test]
+fn a_cart_animal_and_a_ridden_one_build_no_mesh() {
+    #[derive(Resource, Default)]
+    struct Pullers([Option<Drawn>; 2], u32);
+    #[derive(Resource, Default)]
+    struct Events(u32, u32);
+    fn load(
+        mut commands: Commands,
+        mut meshes: ResMut<Assets<Mesh>>,
+        mut binds: ResMut<Assets<SkinnedMeshInverseBindposes>>,
+    ) {
+        commands.insert_resource(baked::BakedHerd::load(&mut meshes, &mut binds));
+    }
+    fn walk(mut commands: Commands, mut p: ResMut<Pullers>, herd: Option<Res<baked::BakedHerd>>) {
+        let Some(herd) = herd else {
+            return;
+        };
+        let settings = HusbandrySettings::default();
+        let roster = settings.roster("home");
+        let horse = roster
+            .iter()
+            .find(|s| s.plan == Plan::Horse)
+            .unwrap_or(&roster[0]);
+        p.1 += 1;
+        let t = p.1 as f32 * 0.1;
+        for (k, drawn) in p.0.iter_mut().enumerate() {
+            let walk = (t * 0.5).sin() * 0.5 + 0.5;
+            draw_puller(
+                &mut commands,
+                &herd,
+                horse,
+                &Genome::default(),
+                &forms::Stance {
+                    phase: t * 3.0,
+                    walk,
+                    head_down: if walk < 0.05 { 0.25 } else { 0.0 },
+                    saddled: k == 1,
+                    ..Default::default()
+                },
+                &Handle::default(),
+                drawn,
+                Name::new("puller"),
+                Transform::from_xyz(k as f32 * 3.0, 0.0, 0.0),
+            );
+            assert!(drawn.is_some(), "{} has a baked body", horse.id);
+        }
+    }
+    fn count(mut reader: MessageReader<AssetEvent<Mesh>>, mut events: ResMut<Events>) {
+        for e in reader.read() {
+            match e {
+                AssetEvent::Added { .. } => events.0 += 1,
+                AssetEvent::Modified { .. } => events.1 += 1,
+                _ => {}
+            }
+        }
+    }
+    let mut app = App::new();
+    app.add_plugins((MinimalPlugins, AssetPlugin::default()))
+        .init_asset::<Mesh>()
+        .init_asset::<SkinnedMeshInverseBindposes>()
+        .init_resource::<Pullers>()
+        .init_resource::<Events>()
+        .add_systems(Startup, load)
+        .add_systems(Update, (walk, count).chain());
+    for _ in 0..3 {
+        app.update();
+    }
+    *app.world_mut().resource_mut::<Events>() = Events(0, 0);
+    for _ in 0..120 {
+        app.update();
+    }
+    let events = app.world().resource::<Events>();
+    assert_eq!((events.0, events.1), (0, 0), "no mesh added or modified");
+}

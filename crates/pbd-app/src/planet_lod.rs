@@ -1324,18 +1324,35 @@ pub(crate) fn generate_fine_live_on(
             .and_then(|old| cover_ring(k, anchor, old, regen))
     };
     let bands: Vec<Band> = if threads > 1 {
+        // `threads` threads, the bands dealt round them: one thread a band
+        // took four cores where the playing build may take two
+        // (`play-slowdown`).
+        let ways = threads.min(FINE_LEVELS.len());
+        let mut laid: Vec<Option<Band>> = (0..FINE_LEVELS.len()).map(|_| None).collect();
         std::thread::scope(|scope| {
-            let handles: Vec<_> = (0..FINE_LEVELS.len())
-                .map(|k| {
-                    let cover = cover(k);
-                    scope.spawn(move || lay_band(k, anchor, &live, regen, cover, width))
+            let handles: Vec<_> = (0..ways)
+                .map(|t| {
+                    let mine: Vec<(usize, Option<[f32; 2]>)> = (t..FINE_LEVELS.len())
+                        .step_by(ways)
+                        .map(|k| (k, cover(k)))
+                        .collect();
+                    let live = &live;
+                    scope.spawn(move || {
+                        mine.into_iter()
+                            .map(|(k, cover)| (k, lay_band(k, anchor, live, regen, cover, width)))
+                            .collect::<Vec<_>>()
+                    })
                 })
                 .collect();
-            handles
-                .into_iter()
-                .map(|handle| handle.join().expect("a band laid"))
-                .collect()
-        })
+            for handle in handles {
+                for (k, band) in handle.join().expect("a band laid") {
+                    laid[k] = Some(band);
+                }
+            }
+        });
+        laid.into_iter()
+            .map(|b| b.expect("every band laid"))
+            .collect()
     } else {
         (0..FINE_LEVELS.len())
             .map(|k| lay_band(k, anchor, &live, regen, cover(k), width))

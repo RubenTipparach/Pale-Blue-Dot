@@ -13,6 +13,7 @@ pub mod build_view;
 pub mod builds;
 #[cfg(feature = "desktop")]
 pub mod carried_light;
+pub mod character;
 #[cfg(feature = "desktop")]
 pub mod chests;
 pub mod clutter;
@@ -56,6 +57,8 @@ pub mod logs;
 pub mod memory_trace;
 #[cfg(feature = "desktop")]
 pub mod missions;
+#[cfg(feature = "desktop")]
+pub mod models;
 #[cfg(feature = "desktop")]
 pub mod motion_trace;
 pub mod net_play;

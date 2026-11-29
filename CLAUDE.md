@@ -147,6 +147,47 @@ is a flat-coloured mesh:
   real creases (a board's edge, a hoof), and a curved silhouette has the
   segments to read as curved.
 
+## Models are baked, not built in code (owner, 2026-11-28)
+
+**Standing instruction from the user:** "Bake all models as models. No
+need to generate them with code. ... The only thing generated via code are
+terrain meshes and houses". Every model in the world is a model file:
+- creatures, fish, birds, props, tools, crops, plants, furniture, carts,
+  boats and craft are glTF files in `assets/models/`, made once (in
+  Blender, or by a committed bake script in `tools/art/` that writes the
+  file) and loaded by the game;
+- the game never assembles a model's mesh from boxes or vertices at run
+  time, and never rewrites a model's mesh to animate it: motion is joints
+  (a skinned mesh) or transforms;
+- a variation (a coat, a size, a growth stage) is a tint, a scale or a
+  separate baked file, not a mesh built for it;
+- the exceptions are the terrain's meshes and houses (the building
+  planner's pieces), which stay generated in code, and water (owner, the
+  same day: "Water would be an exception to add too"): the sea, rivers,
+  lakes, falls and poured water.
+
+Also generated in code, shaped by the world or the player at run time
+(recommendation taken, ask only with screenshots; not the owner's words):
+- the sky, clouds, atmosphere, rain and snow (rendering, not models);
+- roads and paths, the world's and the player's paving, which follow the
+  ground;
+- whatever spans two points: the fishing line, ropes, power lines, rails
+  and cart track;
+- whatever the player builds from cells: placed and dug cells (terrain),
+  bridges and civil works, player-built ships and craft, cell-built wrecks;
+- build previews: the planner's ghosts, survey stakes' marked lines, the
+  crack overlay on a cell being broken.
+
+Baked pieces placed by code: trees, grass tufts, crops and plants are
+baked per species and stage, and code only scatters them; particles
+(sparks, splashes, smoke, flames) are a baked sprite or mesh that code
+moves. A baked model that flexes (the fishing rod's bend) bends on the GPU,
+in its vertex shader from one value or by a chain of joints, never by
+rewriting its vertices (owner: "Rods bend is a vertex shader? Isn't it").
+
+The textures, lighting and look rules above apply to the baked files as
+they did to the built ones.
+
 ## Notes stay out of the game (owner, 2026-11-15)
 
 **Standing instruction from the user:** "notes belong in mockups and chats,
@@ -398,8 +439,17 @@ the same step that first publishes it, and the page carries an "All Pale Blue
 Dot mockups (the tracker)" link near its top. Approvals are the owner's, read
 back with `ArtifactData` (collection `reviews`) and recorded in
 `docs/mockups/mockup-work.md` and the mockup's OpenSpec change; an approval
-for the game still waits for a request before any game code. The
+is the request to build (see "Approved means build"). The
 `mockup-tracker` skill (`.claude/skills/mockup-tracker`) says how.
+
+## Approved means build (owner, 2026-11-28)
+
+**Standing instruction from the user:** "approved = build" (after
+"character creator approved" was answered with a question about whether to
+build it). When the owner approves a mockup or a plan, in chat or on the
+tracker, that is the request to build it: start the game code in the same
+turn, after its write-up, without asking again. Record the approval as
+always (the tracker, `docs/mockups/mockup-work.md`, the change).
 
 ## Saved games survive every change (owner, 2026-09-28)
 

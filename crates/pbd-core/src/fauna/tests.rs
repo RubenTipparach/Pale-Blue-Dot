@@ -945,3 +945,46 @@ fn every_species_has_its_words() {
         }
     }
 }
+
+/// The one place rule the spawner and the map read is exactly the three
+/// gates together (`climate-and-fish-maps` design F1), and the sea's depth
+/// bands are `water_class`'s.
+#[test]
+fn can_spawn_is_lives_in_fits_and_env_allows() {
+    let limits = WaterLimits::default();
+    let classes = [
+        WaterClass::River,
+        WaterClass::Shallows,
+        WaterClass::Shelf,
+        WaterClass::Deep,
+    ];
+    let mut places: Vec<Option<Environment>> = vec![None];
+    for sp in roster() {
+        places.extend(sp.env.iter().copied().map(Some));
+    }
+    for sp in roster() {
+        for class in classes {
+            for t in [-5.0, 0.0, 8.0, 15.0, 24.0, 30.0] {
+                for depth in [0.2, 1.0, 3.0, 8.0, 25.0, 80.0, 400.0] {
+                    for &here in &places {
+                        assert_eq!(
+                            sp.can_spawn(class, t, depth, here, &limits),
+                            sp.lives_in(class, t, &limits) && sp.fits(depth) && sp.env_allows(here),
+                            "{} {class:?} {t} C {depth} m {here:?}",
+                            sp.id
+                        );
+                    }
+                }
+            }
+        }
+    }
+    assert_eq!(
+        sea_class(limits.shallows_max_m, &limits),
+        WaterClass::Shallows
+    );
+    assert_eq!(sea_class(limits.shelf_max_m, &limits), WaterClass::Shelf);
+    assert_eq!(
+        sea_class(limits.shelf_max_m + 1.0, &limits),
+        WaterClass::Deep
+    );
+}
