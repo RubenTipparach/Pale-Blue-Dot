@@ -115,6 +115,13 @@ These overrule the decisions below where they disagree.
   is square onto the piece along the stroke's travel, the peen behind it; at
   rest the face points forward and down at the crosshair. It holds for the
   mallet and every hammer, in the mockup and in `held.ron`'s grip.
+  Then (owner, the same day): "The hammer orientation shouldnt change
+  depending on where the target is. The target im talking about is the
+  crosshair". So the stroke is one fixed motion in view space, like the
+  punch: the flat face points at the crosshair at rest, stays turned to it
+  through the windup, and drives along the view ray toward it at the hit,
+  for every piece and for the mallet alike. Nothing in the stroke depends on
+  what is struck; the aimed blend tried in M36 version 19 is dropped.
 
 Every decision below is a recommendation taken (ask only with screenshots)
 unless it says it is asked. The three asked in the survey are marked with
