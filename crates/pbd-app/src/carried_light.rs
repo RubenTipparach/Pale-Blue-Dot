@@ -94,6 +94,138 @@ impl Default for HeldLightAt {
     }
 }
 
+/// The glow texture the held light's card draws (`held/light.rs`, `Fx::Glow`).
+pub const GLOW_PNG: &[u8] = include_bytes!("../../../assets/textures/held_light/glow.png");
+
+/// The glow texture's side, texels.
+pub const GLOW_SIZE: usize = 16;
+
+/// An sRGB-encoded channel in 0..1 as linear, the decode the GPU makes when
+/// it samples an sRGB texture.
+fn srgb_to_linear(c: f32) -> f32 {
+    if c <= 0.04045 {
+        c / 12.92
+    } else {
+        ((c + 0.055) / 1.055).powf(2.4)
+    }
+}
+
+/// The glow texture as the card samples it: rgb decoded from sRGB, alpha
+/// linear, rows from the top.
+pub fn glow_texels() -> &'static [[f32; 4]] {
+    static TEXELS: std::sync::OnceLock<Vec<[f32; 4]>> = std::sync::OnceLock::new();
+    TEXELS.get_or_init(|| {
+        let image = image::load_from_memory(GLOW_PNG)
+            .expect("assets/textures/held_light/glow.png: tools/gen_held_lights.py writes it")
+            .to_rgba8();
+        assert_eq!(image.dimensions(), (GLOW_SIZE as u32, GLOW_SIZE as u32));
+        image
+            .pixels()
+            .map(|p| {
+                let [r, g, b, a] = p.0;
+                [
+                    srgb_to_linear(f32::from(r) / 255.0),
+                    srgb_to_linear(f32::from(g) / 255.0),
+                    srgb_to_linear(f32::from(b) / 255.0),
+                    f32::from(a) / 255.0,
+                ]
+            })
+            .collect()
+    })
+}
+
+/// The glow texture's alpha at `uv`, bilinear and clamped to the edge, as
+/// the card's linear sampler reads it.
+pub fn glow_alpha(uv: Vec2) -> f32 {
+    let texels = glow_texels();
+    let n = GLOW_SIZE as i32;
+    let at = |x: i32, y: i32| texels[(y.clamp(0, n - 1) * n + x.clamp(0, n - 1)) as usize][3];
+    let xy = uv * GLOW_SIZE as f32 - 0.5;
+    let i0 = xy.floor();
+    let f = xy - i0;
+    let (x, y) = (i0.x as i32, i0.y as i32);
+    let top = at(x, y) + (at(x + 1, y) - at(x, y)) * f.x;
+    let bottom = at(x, y + 1) + (at(x + 1, y + 1) - at(x, y + 1)) * f.x;
+    top + (bottom - top) * f.y
+}
+
+/// The held light's glow as it is drawn this frame (`held/light.rs`,
+/// `Fx::Glow`; "The held glow over water"): an additive card in eye space,
+/// written by the held view, which the water adds back over itself where it
+/// lies over the card's background (`water.wgsl`, `held_glow`).
+#[derive(Resource, Clone, Copy, Default, Debug, PartialEq, ExtractResource)]
+pub struct HeldGlow {
+    /// The card's centre and its right and up half edges, eye space, m.
+    pub centre: Vec3,
+    pub right: Vec3,
+    pub up: Vec3,
+    /// What the unlit additive material draws per unit of the texture's
+    /// alpha: its tint times the texture's colour, linear. Zero while no
+    /// glow is drawn.
+    pub colour: Vec3,
+}
+
+impl HeldGlow {
+    /// The card drawn with the material's grey `tint` (`glow_k`).
+    pub fn card(centre: Vec3, right: Vec3, up: Vec3, tint: f32) -> Self {
+        // The texture is one colour (a test holds it), so its bilinear
+        // colour is that colour wherever it is read.
+        let [r, g, b, _] = glow_texels()[0];
+        Self {
+            centre,
+            right,
+            up,
+            colour: Vec3::new(r, g, b) * tint,
+        }
+    }
+
+    /// Whether a glow is drawn.
+    pub fn drawn(&self) -> bool {
+        self.colour.max_element() > 0.0
+    }
+
+    /// The glow added over a pixel whose view ray from the eye is `ray` (in
+    /// the card's frame), where the card is met before `reach` ray lengths:
+    /// `water.wgsl`'s `held_glow`, term for term.
+    pub fn along(&self, ray: Vec3, reach: f32) -> Vec3 {
+        if !self.drawn() {
+            return Vec3::ZERO;
+        }
+        let n = self.right.cross(self.up);
+        let dn = ray.dot(n);
+        if dn.abs() < 1e-20 {
+            return Vec3::ZERO;
+        }
+        let t = self.centre.dot(n) / dn;
+        if t <= 0.0 || t >= reach {
+            return Vec3::ZERO;
+        }
+        let p = ray * t - self.centre;
+        let s = p.dot(self.right) / self.right.length_squared().max(1e-12);
+        let w = p.dot(self.up) / self.up.length_squared().max(1e-12);
+        if s.abs() > 1.0 || w.abs() > 1.0 {
+            return Vec3::ZERO;
+        }
+        self.colour * glow_alpha(Vec2::new(0.5 + 0.5 * s, 0.5 - 0.5 * w))
+    }
+
+    /// The water's four lanes: the card's centre from the camera (w one
+    /// while drawn), its half edges, in the frame `world_from_view` turns
+    /// the eye into (the body frame's axes), and its colour.
+    pub fn lanes(&self, world_from_view: &GlobalTransform) -> [Vec4; 4] {
+        if !self.drawn() {
+            return [Vec4::ZERO; 4];
+        }
+        let m = world_from_view.affine();
+        [
+            m.transform_vector3(self.centre).extend(1.0),
+            m.transform_vector3(self.right).extend(0.0),
+            m.transform_vector3(self.up).extend(0.0),
+            self.colour.extend(0.0),
+        ]
+    }
+}
+
 /// Whether `PBD_CARRIED=0` turned the carried light off.
 fn switched_off() -> bool {
     static OFF: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
@@ -200,8 +332,12 @@ impl Plugin for CarriedLightPlugin {
             .init_resource::<NearLights>()
             .init_resource::<HeldItem>()
             .init_resource::<HeldLightAt>()
+            .init_resource::<HeldGlow>()
             .add_plugins(bevy::render::extract_resource::ExtractResourcePlugin::<
                 CarriedLights,
+            >::default())
+            .add_plugins(bevy::render::extract_resource::ExtractResourcePlugin::<
+                HeldGlow,
             >::default())
             // From the eye where it is drawn this frame: after the
             // transforms are propagated, before the frame is extracted.
@@ -332,5 +468,134 @@ mod tests {
         let half = at(170.0).unwrap();
         assert!((half[1] / whole[1] - 0.5).abs() < 1e-4);
         assert_eq!(at(180.0), None, "out at the end");
+    }
+
+    /// The water's table of the glow's alpha is the PNG's, texel for texel
+    /// ("The held glow over water").
+    #[test]
+    fn the_water_s_glow_table_is_the_png() {
+        let shader = include_str!("../../../assets/shaders/water.wgsl");
+        let head = "const HELD_GLOW_ALPHA: array<u32, 64> = array<u32, 64>(";
+        let start = shader.find(head).expect("water.wgsl's glow table") + head.len();
+        let body = &shader[start..start + shader[start..].find(");").unwrap()];
+        let words: Vec<u32> = body
+            .split(',')
+            .map(str::trim)
+            .filter(|w| !w.is_empty())
+            .map(|w| {
+                u32::from_str_radix(w.trim_start_matches("0x").trim_end_matches('u'), 16).unwrap()
+            })
+            .collect();
+        assert_eq!(words.len(), GLOW_SIZE * GLOW_SIZE / 4);
+        assert!(shader.contains(&format!("const HELD_GLOW_SIZE: i32 = {GLOW_SIZE};")));
+        let png = image::load_from_memory(GLOW_PNG).unwrap().to_rgba8();
+        for (i, p) in png.pixels().enumerate() {
+            let byte = (words[i / 4] >> ((i % 4) * 8)) & 255;
+            assert_eq!(byte, u32::from(p.0[3]), "texel {i}");
+        }
+    }
+
+    /// The texture is one colour, so the water carries it as one colour and
+    /// a table of alpha; the colour is the material's grey tint times the
+    /// texel decoded from sRGB.
+    #[test]
+    fn the_glow_is_one_colour_times_the_tint() {
+        let png = image::load_from_memory(GLOW_PNG).unwrap().to_rgba8();
+        let first = png.get_pixel(0, 0).0;
+        assert!(png.pixels().all(|p| p.0[..3] == first[..3]));
+        let card = HeldGlow::card(Vec3::NEG_Z, Vec3::X, Vec3::Y, 0.5);
+        let want = Vec3::new(
+            srgb_to_linear(f32::from(first[0]) / 255.0),
+            srgb_to_linear(f32::from(first[1]) / 255.0),
+            srgb_to_linear(f32::from(first[2]) / 255.0),
+        ) * 0.5;
+        assert!((card.colour - want).abs().max_element() < 1e-6);
+        assert!(card.drawn());
+        assert!(!HeldGlow::default().drawn());
+        assert_eq!(HeldGlow::default().along(Vec3::NEG_Z, 1e9), Vec3::ZERO);
+    }
+
+    /// The water's glow at a point of the card is the card's texel there:
+    /// at a texel's centre exactly its alpha, between texels the bilinear
+    /// mix, and nothing off the card, behind the eye or past the water.
+    #[test]
+    fn the_water_s_glow_is_the_card_s_texel() {
+        // A card as the held view builds one: off to the right and down,
+        // tilted to the eye.
+        let up_eye = Vec3::new(0.1, 1.0, 0.05).normalize();
+        let base = Vec3::new(0.28, -0.12, -0.62);
+        let (centre, right, up) = crate::held::light::glow_card(base, up_eye, 0.19);
+        let card = HeldGlow::card(centre, right, up, 0.5);
+        let png = image::load_from_memory(GLOW_PNG).unwrap().to_rgba8();
+        // The card's point at UV (u, v), as the quad's corners lay them.
+        let point = |u: f32, v: f32| centre + right * (2.0 * u - 1.0) + up * (1.0 - 2.0 * v);
+        for (x, y) in [(7, 7), (8, 8), (3, 10), (12, 4), (0, 7), (15, 8)] {
+            let uv = Vec2::new((x as f32 + 0.5) / 16.0, (y as f32 + 0.5) / 16.0);
+            let a = f32::from(png.get_pixel(x, y).0[3]) / 255.0;
+            let got = card.along(point(uv.x, uv.y) * 2.0, 1.0);
+            assert!(
+                (got - card.colour * a).abs().max_element() < 1e-5,
+                "texel {x},{y}: {got} against {}",
+                card.colour * a
+            );
+        }
+        // Halfway between (7, 7) and (8, 7): the mean of the two.
+        let a = |x, y| f32::from(png.get_pixel(x, y).0[3]) / 255.0;
+        let got = card.along(point(8.0 / 16.0, 7.5 / 16.0), 2.0);
+        assert!(
+            (got - card.colour * 0.5 * (a(7, 7) + a(8, 7)))
+                .abs()
+                .max_element()
+                < 1e-5
+        );
+        // Clamped to the edge, as the linear sampler is.
+        let edge = card.along(point(0.01, 7.5 / 16.0), 2.0);
+        assert!((edge - card.colour * a(0, 7)).abs().max_element() < 1e-5);
+        // Off the card, behind the eye, and a water nearer than the card.
+        assert_eq!(card.along(point(1.2, 0.5), 2.0), Vec3::ZERO);
+        assert_eq!(card.along(-point(0.5, 0.5), 2.0), Vec3::ZERO);
+        assert_eq!(card.along(point(0.5, 0.5) * 0.5, 1.0), Vec3::ZERO);
+    }
+
+    /// The lanes turn the eye-space card by the camera, keep its centre
+    /// from the camera, and are zero while no glow is drawn.
+    #[test]
+    fn the_lanes_are_the_card_in_the_view_s_frame() {
+        let card = HeldGlow::card(Vec3::new(0.2, 0.0, -0.6), Vec3::X * 0.3, Vec3::Y * 0.3, 0.5);
+        let turn = Quat::from_rotation_y(0.7);
+        let view = GlobalTransform::from(
+            Transform::from_translation(Vec3::new(4000.0, 2000.0, -10.0)).with_rotation(turn),
+        );
+        let [at, right, up, colour] = card.lanes(&view);
+        assert!((at.truncate() - turn * card.centre).length() < 1e-5);
+        assert_eq!(at.w, 1.0);
+        assert!((right.truncate() - turn * card.right).length() < 1e-5);
+        assert!((up.truncate() - turn * card.up).length() < 1e-5);
+        assert_eq!(colour.truncate(), card.colour);
+        assert_eq!(HeldGlow::default().lanes(&view), [Vec4::ZERO; 4]);
+    }
+
+    /// The water's surface lays the glow back over what it draws, from above
+    /// and below, and reads the scene behind itself without it.
+    #[test]
+    fn the_water_lays_the_glow_back_on_top() {
+        let src = include_str!("../../../assets/shaders/water.wgsl").replace("\r\n", "\n");
+        let body = |name: &str| {
+            let head = format!("fn {name}(");
+            let start = src
+                .find(&head)
+                .unwrap_or_else(|| panic!("water.wgsl: {name}"));
+            let end = start + src[start..].find("\n}\n").unwrap();
+            src[start..end].to_string()
+        };
+        let surface = body("fragment");
+        assert!(surface.contains("- held_glow_at_uv((vec2<f32>(rpx) + 0.5)/vec2<f32>(csize))"));
+        assert!(
+            surface.contains(
+                "let glow_here = held_glow(in.local_position - view.camera_time.xyz, 1.0);"
+            )
+        );
+        assert!(surface.contains("return vec4<f32>(seen + glow_here,water_cover(in));"));
+        assert!(surface.contains("return vec4<f32>(fogged + glow_here,water_cover(in));"));
     }
 }

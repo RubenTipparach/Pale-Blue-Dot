@@ -27,7 +27,7 @@ use super::{
     HandShading, Held, HeldConfig, HeldMaterials, HeldModel, HeldPose, Texture, hand_colours,
     hand_image, hand_mesh, models, seated_afloat,
 };
-use crate::carried_light::{HeldItem, HeldLightAt};
+use crate::carried_light::{HeldGlow, HeldItem, HeldLightAt};
 use crate::fish::ToolSlot;
 use crate::walking::{WalkingCamera, WalkingReadout};
 use bevy::asset::RenderAssetUsages;
@@ -1027,7 +1027,11 @@ pub(super) fn hold_lights(
     mut panes: Query<&mut MeshMaterial3d<StandardMaterial>, With<Panes>>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
-    (mut state, torch_out): (Local<LightState>, Option<Res<crate::wildfire::TorchOut>>),
+    (mut state, torch_out, held_glow): (
+        Local<LightState>,
+        Option<Res<crate::wildfire::TorchOut>>,
+        Option<ResMut<HeldGlow>>,
+    ),
 ) {
     let s = &settings.0.light;
     let dt = time.delta_secs().clamp(0.0, 0.1);
@@ -1125,6 +1129,7 @@ pub(super) fn hold_lights(
             *transform = want;
         }
     }
+    let glow_k = (if lit { 0.5 } else { 0.08 }) * flick;
     if let Some(looks) = looks.as_deref() {
         let want = if lit {
             &looks.pane_lit
@@ -1154,7 +1159,6 @@ pub(super) fn hold_lights(
         {
             m.base_color = cap.into();
         }
-        let glow_k = (if lit { 0.5 } else { 0.08 }) * flick;
         if let Some(m) = materials.get_mut(&looks.glow) {
             m.base_color = Color::linear_rgba(glow_k, glow_k, glow_k, 1.0);
         }
@@ -1218,6 +1222,17 @@ pub(super) fn hold_lights(
         // In the world: the eye's own motion is taken off.
         ember.off += ember.vel * dt - moved;
     }
+    // The glow as it is drawn this frame, for the water to lay back over
+    // itself (`glowing-mushrooms`, "The held glow over water").
+    if let Some(mut held_glow) = held_glow {
+        let want = flame_base.map_or(HeldGlow::default(), |base| {
+            let (centre, right, up) = glow_card(base, up_eye, s.flame_m);
+            HeldGlow::card(centre, right, up, glow_k)
+        });
+        if *held_glow != want {
+            *held_glow = want;
+        }
+    }
     let idle = flame_base.is_none() && state.embers.iter().all(|e| e.t <= 0.0);
     if idle && state.fx_empty {
         return;
@@ -1245,18 +1260,14 @@ pub(super) fn hold_lights(
             }
             Fx::Glow => {
                 if let Some(base) = flame_base {
-                    let size = s.flame_m * 3.0;
-                    let centre = base + up_eye * (s.flame_m * 0.3);
+                    let (centre, right, up) = glow_card(base, up_eye, s.flame_m);
                     let toward = -centre.normalize_or(Vec3::Z);
-                    let right = up_eye.cross(toward).normalize_or(Vec3::X);
-                    let up = toward.cross(right);
-                    let h = size * 0.5;
                     b.quad(
                         [
-                            centre - right * h - up * h,
-                            centre + right * h - up * h,
-                            centre + right * h + up * h,
-                            centre - right * h + up * h,
+                            centre - right - up,
+                            centre + right - up,
+                            centre + right + up,
+                            centre - right + up,
                         ],
                         toward,
                         [[0.0, 1.0], [1.0, 1.0], [1.0, 0.0], [0.0, 0.0]],
@@ -1312,6 +1323,20 @@ pub(super) fn hold_lights(
         mesh.insert_attribute(Mesh::ATTRIBUTE_UV_0, b.uv);
         mesh.insert_attribute(Mesh::ATTRIBUTE_COLOR, b.c);
     }
+}
+
+/// The glow's card round the flame at `base` (eye space): its centre and
+/// its right and up half edges, facing the eye about the view's up. The
+/// card drawn and the one the water adds back over itself
+/// (`carried_light::HeldGlow`) are both this.
+pub(crate) fn glow_card(base: Vec3, up_eye: Vec3, flame_m: f32) -> (Vec3, Vec3, Vec3) {
+    let size = flame_m * 3.0;
+    let centre = base + up_eye * (flame_m * 0.3);
+    let toward = -centre.normalize_or(Vec3::Z);
+    let right = up_eye.cross(toward).normalize_or(Vec3::X);
+    let up = toward.cross(right);
+    let h = size * 0.5;
+    (centre, right * h, up * h)
 }
 
 /// The flame's three cards (the mockup's `FLAME_VS`): each facing the eye

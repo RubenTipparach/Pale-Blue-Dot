@@ -687,3 +687,54 @@ water. No pass is added and the glow card stays where it is.
   card point computed in Rust matches the card's texel, and one capture of
   a torch held over water at night, before and after (the owner asked for a
   screenshot of the fix).
+
+**As built (2026-11-29).** The glow's look is untouched: the card, its
+size, its tint (`glow_k`), its texture and its sampler are as they were,
+and its corners now come from one function (`held/light.rs`, `glow_card`)
+that the drawn card and the water both read.
+- The held view writes the card each frame as `carried_light::HeldGlow`
+  (eye space: centre, right and up half edges, and its colour, the
+  material's grey tint times the texture's one colour decoded from sRGB;
+  zero while no flame burns). It is extracted to the render world, where
+  `planet_water.rs` turns it by the view's own `world_from_view` into four
+  `WaterView` lanes (`held_glow_at`, `_right`, `_up`, `_colour`): the
+  centre from the camera and the edges in the body frame's axes, small
+  vectors, so nothing planet-sized enters them.
+- `water.wgsl`'s `held_glow` meets the view ray with the card's plane,
+  takes the card's UV as its corners lay it, and reads `HELD_GLOW_ALPHA`
+  (the PNG's alpha, four texels a word) bilinearly, clamped to the edge,
+  as the card's linear sampler does; the colour is one colour, so the
+  unlit additive output is that colour times the alpha.
+- The surface `fragment` adds the glow at its own pixel (where the card is
+  nearer than the water) to what it returns, from above and from below.
+  The scene the water shows through itself is read with the glow taken
+  out (the glow at that scene pixel, subtracted), because the scene copy
+  already holds the glow and it would otherwise be counted twice.
+- Every face `fragment` draws takes it (the sea, the rivers and the
+  game's water, falls' faces included): the glow is in front of all of
+  them and nothing of their own look changes. The splash, the bubbles and
+  the under-water compose are untouched.
+- Tests: `the_water_s_glow_table_is_the_png`, `the_glow_is_one_colour_times_the_tint`,
+  `the_water_s_glow_is_the_card_s_texel` (the Rust twin `HeldGlow::along`
+  at texel centres, between texels, at the clamped edge, and off the
+  card), `the_lanes_are_the_card_in_the_view_s_frame`,
+  `the_water_lays_the_glow_back_on_top`, and the `WaterView` size test
+  with its four new lanes.
+- Measured once with a temporary instrument (a shader-only edit, taken
+  out again): the water drew the scene under it less its own computed
+  glow. Over the whole card the result was the bare seabed, with no
+  halo left and no hole cut, so the glow the water adds is the glow the
+  card put there, to a display level or two.
+- The capture the owner asked for, rendered on lavapipe in a cloud
+  container (no GPU; the frame cost was not measured), a fast build with
+  `--walk --at 24.0 122.46 --time 15 --weather-at 0 --hold block:torch
+  --yaw 65 --pitch -10 --no-readout` at 1280 x 720, the before from the
+  build at `c99fb3b2` with its own `water.wgsl`:
+  `docs/screenshots/glowing-mushrooms/held-glow-over-water-before-after.jpg`.
+  The glow now runs on over the water from the sand beside it.
+- Seen in the capture, not changed: over the night sky the same glow
+  reads fainter than over the sand and now the water (it did before as
+  well, beside the sand). The clouds' composite is not the cause: laying
+  the glow back over it the same way left the sky as it was, and it drew
+  the glow over the torch's own head, so it was taken out. Left for the
+  owner to judge on a GPU.
