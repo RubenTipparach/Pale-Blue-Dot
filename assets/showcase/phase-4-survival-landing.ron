@@ -11,14 +11,14 @@
     survival: true,
     shots: [
         (
-            caption: "A fall onto dry ground",
-            max_s: 400.0,
-            acts: [Pillar(5), Still, Leap("land"), Wait(3.0), Still],
+            caption: "A fall into deep water",
+            max_s: 500.0,
+            acts: [DeepShore, Pillar(5), Still, StepOff("water"), Wait(4.0), Still],
         ),
         (
-            caption: "A fall into the sea",
-            max_s: 400.0,
-            acts: [Shore, Pillar(6), Still, Leap("water"), Wait(4.0), Still],
+            caption: "The same fall onto dry ground",
+            max_s: 500.0,
+            acts: [Away(25.0), Pillar(5), Still, StepOff("land"), Wait(3.0), Still],
         ),
     ],
 )

@@ -365,6 +365,8 @@ struct Bot {
     /// Times a station's F aim missed it this act (`station`): each miss
     /// tries the next way in (another point, backing off, climbing out).
     station_misses: u32,
+    /// When `spare_stations` last logged a spared dig.
+    spare_logged: f32,
     mark: Tally,
     goal: Option<Goal>,
     used: HashSet<u32>,
@@ -475,6 +477,8 @@ struct Bot {
     /// runs, held for the act.
     pillar_from: Option<f32>,
     leap_way: Option<Vec3>,
+    /// The deep water `DeepShore` stood beside, for `StepOff("water")`.
+    deep_water: Option<Vec3>,
     swim_way: Option<Vec3>,
     /// Seconds the hunt has seen a panel up, not play.
     off_play_s: f32,
@@ -3046,6 +3050,54 @@ impl Bot {
             .map(|(k, top, _)| (k, top))
     }
 
+    /// Never a dig stroke at the ground round a placed station (survival
+    /// bot run 8: the bot dug itself into holes beside two campfires, then
+    /// the block under one): any cell whose hit lies within
+    /// [`STATION_SPARE_M`] of a campfire, workbench or forge, at or below
+    /// its top, is left alone. The station's own cell is not spared (a far
+    /// campfire's stones are picked up), nor a strike at a creature.
+    fn spare_stations(&mut self, s: &Sight, out: &mut Intent) {
+        if !(out.lmb || out.lmb_tap) || out.strike {
+            return;
+        }
+        let Some(target) = s.aim else {
+            return;
+        };
+        let hit = s.eye + s.look * target.distance;
+        let aimed = (target.dig.cell, target.dig.layer);
+        let mut spare = None;
+        for edit in s.save.edits.all() {
+            if !matches!(
+                edit.material,
+                Material::Campfire | Material::Workbench | Material::Forge
+            ) {
+                continue;
+            }
+            if aimed == (edit.cell, usize::from(edit.layer)) {
+                return;
+            }
+            let Some(top) = self.top_of(s, edit.cell) else {
+                continue;
+            };
+            let at = top.normalize()
+                * (PLANET_RADIUS + pbd_core::column::layer_altitude(usize::from(edit.layer)));
+            if station_spares(at, hit, s.up) {
+                spare = Some(edit.material);
+            }
+        }
+        if let Some(m) = spare {
+            out.lmb = false;
+            out.lmb_tap = false;
+            if s.now - self.spare_logged > 5.0 {
+                self.spare_logged = s.now;
+                info!(
+                    "showcase: not digging cell {} layer {} beside the {m:?}",
+                    aimed.0, aimed.1
+                );
+            }
+        }
+    }
+
     fn aimed_cell(&self, s: &Sight) -> Option<(u32, usize)> {
         s.aim.map(|t| (t.dig.cell, t.dig.layer))
     }
@@ -3800,6 +3852,7 @@ pub fn drive(
                 pbd_app::walking::put_ashore(world, to);
             });
         }
+        bot.spare_stations(&sight, &mut out);
         out.work_right = sight.screen == Screen::Playing && work_right(&sight, out.strike);
         apply(bot, &mut hands, &w, &mut pending, out);
         return;
@@ -3917,6 +3970,7 @@ pub fn drive(
             pbd_app::walking::put_ashore(world, to);
         });
     }
+    bot.spare_stations(&sight, &mut out);
     out.work_right = sight.screen == Screen::Playing && work_right(&sight, out.strike);
     apply(bot, &mut hands, &w, &mut pending, out);
 }
@@ -4243,6 +4297,7 @@ fn run(
             | Act::Seek(_)
             | Act::Shore
             | Act::Fresh
+            | Act::DeepShore
             | Act::Hunt(..)
             | Act::Fish(_)
             | Act::Chop(_)
@@ -4422,6 +4477,9 @@ fn run(
         Act::Repair => station(bot, Material::Workbench, REPAIR, 1, s, out),
         Act::UseAt(name) => use_at(bot, name, s, out),
         Act::Pillar(blocks) => {
+            // Standing still on purpose: no rescue (run 7: the rescue moved
+            // the bot off its pillar before the leap).
+            bot.rescue_anchor = None;
             let altitude = s.feet.length() - PLANET_RADIUS;
             let from = *bot.pillar_from.get_or_insert(altitude);
             if pillar_done(from, altitude, *blocks) {
@@ -4445,6 +4503,65 @@ fn run(
                 bot.climb_s -= 6.0;
             }
             bot.climb(s, out);
+            Status::Running
+        }
+        Act::DeepShore => match bot.phase {
+            0 => match deep_shore(s) {
+                Some((water, stand)) => {
+                    bot.deep_water = Some(water);
+                    bot.goal = Some(Goal::Point(water, stand));
+                    bot.next_phase();
+                    Status::Running
+                }
+                None => Status::Fail("no shore beside deep water within 600 m".into()),
+            },
+            1 => {
+                let Some(Goal::Point(_, stand)) = bot.goal else {
+                    return Status::Fail("lost the shore".into());
+                };
+                if bot.walk_to(s, out, stand, 0.8) == Walked::There {
+                    bot.next_phase();
+                }
+                Status::Running
+            }
+            _ => {
+                let Some(Goal::Point(water, _)) = bot.goal else {
+                    return Status::Fail("lost the shore".into());
+                };
+                let toward = tangent(water - s.feet, s.up);
+                if bot.steer(s, out, toward, -0.15) || bot.phase_s > 3.0 {
+                    info!(
+                        "showcase: DEEP_SHORE standing {:.1} m above the sea, water {:.1} m off, {:.1} m deep",
+                        s.feet.length() - PLANET_RADIUS,
+                        toward.length(),
+                        -surface_height(water.normalize())
+                    );
+                    bot.goal = None;
+                    Status::Done
+                } else {
+                    Status::Running
+                }
+            }
+        },
+        Act::StepOff(to) => {
+            bot.rescue_anchor = None;
+            let way = *bot.leap_way.get_or_insert_with(|| {
+                let water = match bot.deep_water {
+                    Some(w) => tangent(w - s.feet, s.up),
+                    None => shore(s, false).map_or_else(
+                        || tangent(s.feet - dry_ground(s), s.up),
+                        |(water, _)| tangent(water - s.feet, s.up),
+                    ),
+                };
+                let water = water.normalize_or(s.heading);
+                if to == "land" { -water } else { water }
+            });
+            if bot.act_s > 3.0 {
+                bot.leap_way = None;
+                return Status::Done;
+            }
+            bot.steer(s, out, way, 0.0);
+            out.held.insert(KeyCode::KeyW);
             Status::Running
         }
         Act::Leap(to) => {
@@ -6175,6 +6292,19 @@ enum StationRetry {
     ClimbOut,
 }
 
+/// How far round a placed station the bot never digs, metres: about two
+/// cells (a tile is 2.8 m across).
+const STATION_SPARE_M: f32 = 5.0;
+
+/// Whether a dig hit at `hit` is spared for the station whose floor (the
+/// bottom of its cell) is at `at`: within [`STATION_SPARE_M`] across the
+/// ground and no higher than a cell over its floor (a block over the head
+/// in a hole may still be dug out of the way).
+fn station_spares(at: Vec3, hit: Vec3, up: Vec3) -> bool {
+    let rise = (hit - at).dot(up);
+    tangent(hit - at, up).length() < STATION_SPARE_M && rise < 1.0
+}
+
 fn station_retry(misses: u32) -> StationRetry {
     match misses % 4 {
         1 => StationRetry::AimAgain,
@@ -6315,6 +6445,21 @@ fn station(
                     tangent(at - s.feet, s.up).length(),
                     rise
                 );
+            }
+            // Not there in 45 s without digging near it: a fresh one on
+            // open ground here, as a player would (survival bot run 8).
+            if bot.phase_s > 45.0 && !made.is_empty() && bot.injected.is_empty() && affordable {
+                info!("showcase: the {made} not reached in 45 s; making one here on open ground");
+                if carried(s.slots, block) == 0 {
+                    if material == Material::Workbench && carried(s.slots, "planks") < 6 {
+                        bot.injected.push_back(file::Act::Craft("planks".into(), 2));
+                    }
+                    bot.injected.push_back(file::Act::Craft(made.into(), 1));
+                    bot.injected.push_back(file::Act::Wait(5.0));
+                }
+                bot.injected.push_back(file::Act::Place(block.into()));
+                bot.phase_s = 0.0;
+                return Status::Running;
             }
             if rise > 0.9 && tangent(at - s.feet, s.up).length() < 3.5 {
                 bot.climb(s, out);
@@ -6616,6 +6761,33 @@ fn dry_ground(s: &Sight) -> Vec3 {
         })
         .max_by(|a, b| a.1.total_cmp(&b.1))
         .map_or(s.feet, |(p, _)| p)
+}
+
+/// A dry shore cell with deep water beside it (`DeepShore`): the stand at
+/// least 0.3 m above the sea, and the ground 2.5 m and 5 m on toward the
+/// sea both more than two layers under it. Returns the water (at the sea's
+/// level, 3 m on) and the stand.
+fn deep_shore(s: &Sight) -> Option<(Vec3, Vec3)> {
+    let up = s.up;
+    let east = Vec3::Y.cross(up).normalize_or(Vec3::X);
+    let north = up.cross(east);
+    for r in (2..600).step_by(2) {
+        let r = r as f32;
+        for a in 0..72 {
+            let a = a as f32 / 72.0 * std::f32::consts::TAU;
+            let along = east * a.cos() + north * a.sin();
+            let at = |m: f32| (up * PLANET_RADIUS + along * m).normalize();
+            if surface_height(at(r)) > 0.3
+                && surface_height(at(r + 2.5)) < -2.0
+                && surface_height(at(r + 5.0)) < -2.0
+            {
+                let stand = at(r) * (PLANET_RADIUS + surface_height(at(r)));
+                info!("showcase: a shore beside deep water {r:.0} m off");
+                return Some((at(r + 3.0) * PLANET_RADIUS, stand));
+            }
+        }
+    }
+    None
 }
 
 /// The sea's edge nearest the feet: a point on the water and where to stand
@@ -9109,6 +9281,33 @@ pub fn warm_stills(mut commands: Commands, player: Res<Player>, mut done: Local<
 
 #[cfg(test)]
 mod tests {
+    /// The ground round a station is never dug: its neighbours and the
+    /// block under it, but a block over the head still is, and ground
+    /// farther off is.
+    #[test]
+    fn the_ground_round_a_station_is_spared() {
+        use bevy::math::Vec3;
+        let up = Vec3::Y;
+        let fire = Vec3::new(0.0, 10.0, 0.0);
+        assert!(super::station_spares(fire, fire - up * 0.5, up), "under it");
+        assert!(
+            super::station_spares(fire, fire + Vec3::X * 2.8, up),
+            "beside it"
+        );
+        assert!(
+            super::station_spares(fire, fire + Vec3::X * 4.5 - up * 2.0, up),
+            "a hole beside it"
+        );
+        assert!(
+            !super::station_spares(fire, fire + Vec3::X * 2.0 + up * 2.2, up),
+            "over the head"
+        );
+        assert!(
+            !super::station_spares(fire, fire + Vec3::X * 6.0, up),
+            "farther off"
+        );
+    }
+
     /// A missed station aim never repeats the same plan twice running: it
     /// aims elsewhere, backs off, climbs out, and the aim point moves.
     #[test]

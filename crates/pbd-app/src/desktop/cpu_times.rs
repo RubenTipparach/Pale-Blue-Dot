@@ -115,6 +115,14 @@ pub mod system_times {
     /// `ContentSize`, `ComputedNode` and the rest, named by their first
     /// component of ours (or their parent's), logged with `SYSTEM_TIMES`
     /// as `UI_CHANGES`. Run in `Last`, so a change is counted once.
+    /// MEASUREMENT (`survival-mode` design, "Run 8"): every system call
+    /// over 12 ms, with the seconds since start, logged with
+    /// `SYSTEM_TIMES` as `SYSTEM_SLOW`, so a spike's period and owner
+    /// can be read off the log.
+    pub static SLOW: LazyLock<Mutex<Vec<(f32, String, u64)>>> =
+        LazyLock::new(|| Mutex::new(Vec::new()));
+    pub static START: LazyLock<Instant> = LazyLock::new(Instant::now);
+
     pub static UI_COUNTS: LazyLock<Mutex<HashMap<String, u64>>> =
         LazyLock::new(|| Mutex::new(HashMap::new()));
 
@@ -225,6 +233,15 @@ pub mod system_times {
             .map(|(k, v)| format!("{k}={:.0}", v.2 as f64 / 1000.0))
             .collect();
         info!("SYSTEM_WORST {}", worst.join(" "));
+        for (at, name, us) in SLOW
+            .lock()
+            .map(|mut s| std::mem::take(&mut *s))
+            .unwrap_or_default()
+        {
+            if !name.ends_with("run_main_gated") {
+                info!("SYSTEM_SLOW t={at:.2} {name}={:.1}", us as f64 / 1000.0);
+            }
+        }
         let ui = UI_COUNTS
             .lock()
             .map(|mut m| std::mem::take(&mut *m))
@@ -375,6 +392,15 @@ where
                     e.0 += us;
                     e.1 += 1;
                     e.2 = e.2.max(us);
+                }
+                if us > 12_000
+                    && let Ok(mut slow) = system_times::SLOW.lock()
+                {
+                    slow.push((
+                        system_times::START.elapsed().as_secs_f32(),
+                        name.clone(),
+                        us,
+                    ));
                 }
             }
             return;

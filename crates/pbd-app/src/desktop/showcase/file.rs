@@ -265,6 +265,14 @@ pub enum Act {
     /// Off the top of a pillar or a ledge: "water" toward the nearest
     /// water, "land" away from it, running and jumping for three seconds.
     Leap(String),
+    /// To a shore cell whose next cell seaward is at least two layers deep
+    /// (`survival-mode` design, "Run 8"), standing on the dry cell, facing
+    /// the water.
+    DeepShore,
+    /// Off the top of a pillar at a walk, no jump and no run: "water"
+    /// toward the deep water `DeepShore` found, "land" away from the
+    /// nearest sea. Three seconds.
+    StepOff(String),
 }
 
 /// Where the showcases live.
