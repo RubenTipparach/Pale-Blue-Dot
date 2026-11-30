@@ -483,6 +483,11 @@ struct Bot {
     /// The deep water `DeepShore` stood beside, for `StepOff("water")`.
     deep_water: Option<Vec3>,
     swim_way: Option<Vec3>,
+    /// A swim out's way so far: the place last a metre on, when, and the
+    /// metres swum (run 9: the swim ran aground on a far bank and held W
+    /// against it, the mission's 100 m never swum).
+    swim_last: Option<(Vec3, f32)>,
+    swim_path: f32,
     /// Seconds the hunt has seen a panel up, not play.
     off_play_s: f32,
     /// Walking away from a pit given up on: this way, until then.
@@ -4678,11 +4683,40 @@ fn run(
         // `Shift+W`: several keys held together (a sprint).
         Act::SwimOut(metres) => {
             let from = *bot.swim_from.get_or_insert(s.feet);
-            let gone = tangent(s.feet - from, s.up).length();
+            let (last, last_at) = *bot.swim_last.get_or_insert((from, s.now));
+            let step = tangent(s.feet - last, s.up).length();
+            // Metres the missions count: over the sea floor a metre down,
+            // the feet under the sea's level (`missions::watch`). A walk on
+            // land is not swimming, and five seconds without a swum metre
+            // turns the swimmer.
+            let swimming = swum_here(surface_height(s.up), s.feet.length() - PLANET_RADIUS);
+            if !swimming {
+                bot.swim_last = Some((s.feet, last_at));
+            }
+            if swimming && step >= 1.0 {
+                bot.swim_path += step.min(3.0);
+                bot.swim_last = Some((s.feet, s.now));
+            } else if s.now - last_at > 5.0 {
+                // Aground or held: toward the deepest water round about,
+                // not back the way that held (a blind turn walked it inland
+                // and off banks, run 9).
+                if let Some(way) = bot.swim_way {
+                    bot.swim_way = Some(deepest_way(s, Some(way)));
+                }
+                info!(
+                    "showcase: swim out: held {:.0} s at {:.0} m swum; toward deeper water",
+                    s.now - last_at,
+                    bot.swim_path
+                );
+                bot.swim_last = Some((s.feet, s.now));
+            }
+            let gone = bot.swim_path;
             if gone >= *metres || bot.act_s > 300.0 {
                 info!("showcase: swim out: {gone:.0} m in {:.0} s", bot.act_s);
                 bot.swim_from = None;
                 bot.swim_way = None;
+                bot.swim_last = None;
+                bot.swim_path = 0.0;
                 return Status::Done;
             }
             // Away from the land, read once at the start and held (read
@@ -4690,14 +4724,16 @@ fn run(
             // the swimmer went back and forth over three metres).
             let away = *bot.swim_way.get_or_insert_with(|| {
                 // From the standing place out over the water's edge.
-                let from_land = shore(s, false).map_or_else(
-                    || tangent(s.feet - dry_ground(s), s.up),
-                    |(water, stand)| tangent(water - stand, s.up),
-                );
-                swim_out_way(from_land, s.heading)
+                // Toward the deepest water round about (run 9: straight off
+                // the land ran aground on a bank across a bay).
+                deepest_way(s, None)
             });
             bot.steer(s, out, away, 0.0);
-            out.held.insert(KeyCode::Space);
+            // Space a third of each second, as `Swim` does: held all the time
+            // it lifts the feet out of the water the missions count.
+            if (bot.act_s % 1.0) < 0.35 {
+                out.held.insert(KeyCode::Space);
+            }
             out.held.insert(KeyCode::KeyW);
             Status::Running
         }
@@ -4706,10 +4742,12 @@ fn run(
             if bot.deaths > from || s.screen == Screen::Dead {
                 info!("showcase: dive: drowned, and back");
                 bot.dive_from = None;
+                bot.swim_way = None;
                 return Status::Done;
             }
             if bot.act_s > *secs {
                 bot.dive_from = None;
+                bot.swim_way = None;
                 return Status::Done;
             }
             // Not over water 2 m deep (a run resumed on land, or a swim that
@@ -4722,7 +4760,13 @@ fn run(
                 bot.injected.push_back(file::Act::SwimOut(30.0));
                 return Status::Running;
             }
-            if dive_swims_out(surface_height(s.up)) {
+            // Still near the top after eight seconds (held on a shelf the
+            // ground's own height does not show, run 9: 1.1 m under for
+            // minutes, the breath never spent): on toward deeper water.
+            let altitude = s.feet.length() - PLANET_RADIUS;
+            if dive_swims_out(surface_height(s.up)) || (bot.act_s > 8.0 && altitude > -1.6) {
+                let way = *bot.swim_way.get_or_insert_with(|| deepest_way(s, None));
+                bot.steer(s, out, way, 0.0);
                 out.held.insert(KeyCode::KeyW);
             } else if (bot.act_s % 5.0) < s.dt {
                 info!(
@@ -5839,19 +5883,38 @@ fn stale_panel(up_s: f32) -> bool {
     up_s > 8.0
 }
 
-/// The way a swim out heads: away from the land, or on ahead when the
-/// land is right underfoot (no way away from it to read).
-fn swim_out_way(from_land: Vec3, heading: Vec3) -> Vec3 {
-    if from_land.length() < 0.5 {
-        heading
-    } else {
-        from_land.normalize()
-    }
-}
-
 /// Whether a dive still swims out: the sea under it is under three metres.
 fn dive_swims_out(ground: f32) -> bool {
     ground > -3.0
+}
+
+/// The way round (one of 24) whose water 10 to 40 m on is deepest, other
+/// than within 45 degrees of `not`: where a swimmer held at a bank goes.
+fn deepest_way(s: &Sight, not: Option<Vec3>) -> Vec3 {
+    let east = Vec3::Y.cross(s.up).normalize_or(Vec3::X);
+    let north = s.up.cross(east);
+    let mut best: Option<(f32, Vec3)> = None;
+    for k in 0..24 {
+        let a = k as f32 / 24.0 * std::f32::consts::TAU;
+        let way = east * a.cos() + north * a.sin();
+        if not.is_some_and(|n| n.normalize_or_zero().dot(way) > 45f32.to_radians().cos()) {
+            continue;
+        }
+        let depth: f32 = [10.0, 20.0, 30.0, 40.0]
+            .iter()
+            .map(|m| surface_height((s.up * PLANET_RADIUS + way * *m).normalize()))
+            .sum();
+        if best.is_none_or(|b| depth < b.0) {
+            best = Some((depth, way));
+        }
+    }
+    best.map_or(s.heading, |b| b.1)
+}
+
+/// Whether a swimmer here is swimming as the missions count it: the sea
+/// floor over a metre down and the feet under the sea's level.
+fn swum_here(ground: f32, altitude: f32) -> bool {
+    ground < -1.0 && altitude < -0.3
 }
 
 /// Whether a dive must first go to the sea: the ground under the feet is
@@ -9459,9 +9522,13 @@ mod tests {
     }
 
     #[test]
-    fn a_swim_out_heads_away_from_the_land() {
-        assert_eq!(swim_out_way(Vec3::X * 10.0, Vec3::Z), Vec3::X);
-        assert_eq!(swim_out_way(Vec3::X * 0.1, Vec3::Z), Vec3::Z);
+    fn a_swim_counts_where_the_missions_do() {
+        assert!(swum_here(-3.0, -0.5));
+        assert!(!swum_here(-0.5, -0.5));
+        assert!(!swum_here(-3.0, 0.2));
+        assert!(dive_needs_sea(-1.0, true));
+        assert!(dive_needs_sea(-5.0, false));
+        assert!(!dive_needs_sea(-5.0, true));
     }
 
     #[test]

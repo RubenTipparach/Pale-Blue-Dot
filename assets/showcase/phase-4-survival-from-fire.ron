@@ -82,10 +82,11 @@
             caption: "A long swim",
             until: ["long-swim"],
             max_s: 300.0,
-            acts: [Shore, SwimOut(160.0), Still],
+            acts: [Shore, SwimOut(130.0), Still],
         ),
         (
             caption: "Hold your breath: under until it runs out",
+            until: ["hold-breath"],
             max_s: 400.0,
             acts: [Dive(300.0), Still],
         ),
