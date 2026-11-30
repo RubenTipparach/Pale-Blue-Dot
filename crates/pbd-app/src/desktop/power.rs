@@ -556,6 +556,22 @@ fn is_lamp(save: &WorldSave, n: &Node) -> bool {
     material_at(save, n.cell, (n.id & 0xffff) as u16) == Some(Material::ElectricLamp)
 }
 
+/// Early power's systems (`early-power` tasks 3.1 to 3.3).
+pub fn plugin(app: &mut App) {
+    app.init_resource::<PowerNow>()
+        .add_systems(PostStartup, load_looks)
+        .add_systems(
+            Update,
+            (
+                pbd_app::power::tick.run_if(resource_exists::<WorldSave>),
+                show.run_if(resource_exists::<WorldSave>),
+                turn.run_if(resource_exists::<WorldSave>),
+                sluice.run_if(resource_exists::<PlanetFine>),
+            )
+                .chain(),
+        );
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -622,20 +638,4 @@ mod tests {
         assert!(lowest < -0.1, "{lowest}");
         assert!(p.iter().all(|v| v[1] < 0.05));
     }
-}
-
-/// Early power's systems (`early-power` tasks 3.1 to 3.3).
-pub fn plugin(app: &mut App) {
-    app.init_resource::<PowerNow>()
-        .add_systems(PostStartup, load_looks)
-        .add_systems(
-            Update,
-            (
-                pbd_app::power::tick.run_if(resource_exists::<WorldSave>),
-                show.run_if(resource_exists::<WorldSave>),
-                turn.run_if(resource_exists::<WorldSave>),
-                sluice.run_if(resource_exists::<PlanetFine>),
-            )
-                .chain(),
-        );
 }
