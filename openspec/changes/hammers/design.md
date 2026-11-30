@@ -105,9 +105,31 @@ These overrule the decisions below where they disagree.
   piece, its pixels shown where the noise is under the piece's progress
   (strokes landed over strokes needed), eased up over 0.15 s on each impact,
   so it fills in stroke by stroke and is solid on the last. The ghost shows
-  until the first stroke. The progress is drawn only, from the site record's
-  stroke count, which is already saved; the bench's drawn peg (design 6) is
+  until the first stroke. The progress is drawn only, from the strike's
+  stroke count in memory, never saved.
+- **An unfinished piece costs nothing and reverts (owner, 2026-11-29).**
+  The owner: "Similar to mining, not finishing hammering a piece doesnt
+  consume hammer durability or resources. The shader animation just reverts
+  it back if the part wasn't completed". Goods leave the pack and a use of
+  wear is spent only on the stroke that places the piece. Letting go of F,
+  or the aim leaving the piece, before then sets its strokes back to 0, as
+  the game's strike does today, and the cutaway runs back to the ghost over
+  `revert_s` (0.3 s, drawn only); the bench's drawn peg (design 6) is
   dropped, and the stroke there lands on the plank.
+
+- **The face meets the work (owner, 2026-11-29, on the Hammer tab).** The owner: "the hammer is oriented wrong. The flat end of the hammer should
+  point towards the target that we are hammering". The head's axis is
+  across the handle in the plane of the swing: at the hit the striking face
+  is square onto the piece along the stroke's travel, the peen behind it; at
+  rest the face points forward and down at the crosshair. It holds for the
+  mallet and every hammer, in the mockup and in `held.ron`'s grip.
+  Then (owner, the same day): "The hammer orientation shouldnt change
+  depending on where the target is. The target im talking about is the
+  crosshair". So the stroke is one fixed motion in view space, like the
+  punch: the flat face points at the crosshair at rest, stays turned to it
+  through the windup, and drives along the view ray toward it at the hit,
+  for every piece and for the mallet alike. Nothing in the stroke depends on
+  what is struck; the aimed blend tried in M36 version 19 is dropped.
 
 Every decision below is a recommendation taken (ask only with screenshots)
 unless it says it is asked. The three asked in the survey are marked with
@@ -403,19 +425,42 @@ wood ramp, stone's greys, bronze's and iron's ramps) writes
 rows in `goods.rs` and `PROVENANCE.md`. The mallet's icon stays. A broken
 hammer's icon is the same with a crack, as the broken tools'.
 
-### 13. Missions
+### 13. Missions: the tools first, then two paths (owner, 2026-11-29)
 
-- **Town tree, Carpentry branch** (`furniture` design 12): one new mission,
-  `hammer`, "Make a stone hammer" (`craft`, `stone-hammer|bronze-hammer|
-  iron-hammer`, 1), after `carpenter` and before `chair`, 10 coins. A world
-  whose player already made the chair keeps it done; the new mission shows
-  as open beside it (the tree's rule for a mission added later).
-- **Town tree, Houses branch**: unchanged. The `house` mission is still met
-  with the mallet.
-- **Starter tree**: unchanged. It is the first loop (crafting tools,
-  fishing, farming, herding, cooking), with no building in it.
+The owner, approving the Hammer tab: "All hammering tools approved. Can you
+also add hammer/mallet crafting before we start carpentry. Also two
+carpentry paths, one stone and the other wood". The town tree's Carpentry
+branch becomes a root of two tool missions and two paths
+(`town-missions-tree` design 14):
+
+| Id | Path | Mission | Objective | Needs | Coins |
+| --- | --- | --- | --- | --- | ---: |
+| `hammer` | tools | Make a hammer | craft `stone-hammer\|bronze-hammer\|iron-hammer`, 1 | `first-job` | 10 |
+| `mallet` | tools | Make a mallet | craft `mallet`, 1 | `first-job` | 10 |
+| `carpenter` | wood | (unchanged) | the carpenter's bench, made and placed | `hammer` | 10 |
+| `chair` to `find` | wood | (unchanged) | as today | as today | 105 |
+| `house` | wood (moved from Houses) | (unchanged) | 6 walls, a door, a roof | `hammer` | 40 |
+| `mason` | stone | Lay stone | build 4 stone pieces (`stone`) | `mallet` | 10 |
+| `well` | stone | Dig a well | build `well`, 1 | `mason` | 15 |
+| `draw` | stone | Draw water | draw water at a well, 3 | `well` | 5 |
+| `stone-wall` | stone | Raise a stone wall | build 8 `rampart` | `draw` | 25 |
+| `tower` | stone | Build a tower | build `tower`, 1 | `stone-wall` | 20 |
+
+- The branch is drawn as the two tools side by side, the wood path under the
+  hammer and the stone path under the mallet. The Houses branch keeps
+  `logs`, now after `house` in the wood path's column.
+- New objective kind `draw` (water drawn at a finished well), counted where
+  `Request::DrawWater` is answered; `build` gains the names `stone` (any
+  piece whose tool is the mallet), `well`, `rampart` and `tower`.
+- **Saves**: a mission done stays done. A world that made the bench before
+  this change keeps `carpenter` and everything after it done, with `hammer`
+  shown open beside it (the tree's rule for a mission added later); a world
+  that built a house keeps `house` done in its new place. Coins already paid
+  are never paid again.
+- **Starter tree**: unchanged.
 - **Infrastructure missions** (phase 4a): their wall, well and aqueduct
-  objectives say nothing about the tool; any hammer meets them.
+  objectives say nothing about the tool; the right tool for each piece meets
+  them.
 
 ### 14. Locale
 

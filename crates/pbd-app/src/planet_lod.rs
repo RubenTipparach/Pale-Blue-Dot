@@ -3284,7 +3284,8 @@ mod landing_replay {
                 layer as u32 + 1,
                 "{lamp:?}: its record draws it"
             );
-            if !lamp.dusk_lit() {
+            // An electric lamp is dark until its line lights it.
+            if !lamp.dusk_lit() && lamp != Material::ElectricLamp {
                 assert_eq!(
                     set.columns.light_at(slot, layer).block(),
                     lamp.emission(),

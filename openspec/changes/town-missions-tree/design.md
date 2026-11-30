@@ -377,6 +377,17 @@ with the town mission's lamp icon and "Town missions unlocked", shown and
 faded as an item's toast is. A toast is a row of that column with its own
 words in place of an item's name and count.
 
+## 14. The Carpentry branch: tools, then wood and stone (owner, 2026-11-29)
+
+The owner: "add hammer/mallet crafting before we start carpentry. Also two
+carpentry paths, one stone and the other wood". The branch's root is two
+missions, Make a hammer and Make a mallet, off `first-job`; the wood path
+(the carpenter's bench, the furniture missions, and the house moved from
+Houses and logs) hangs off the hammer, and a new stone path (Lay stone, Dig
+a well, Draw water, Raise a stone wall, Build a tower) off the mallet. The
+table, the new `draw` kind and the save rules are `hammers` design 13. The
+tree is then 34 missions. M33's Town tab draws it.
+
 ## Risks / Trade-offs
 
 - **Two trees to keep in step.** The counting, unlocks and focus are one

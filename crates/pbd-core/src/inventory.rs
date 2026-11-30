@@ -395,6 +395,12 @@ fn material_key(material: Material) -> &'static str {
         Material::DraftingTable => "block.drafting_table.name",
         Material::TanningRack => "block.tanning_rack.name",
         Material::Still => "block.still.name",
+        Material::Windmill => "block.windmill.name",
+        Material::WaterMill => "block.water_mill.name",
+        Material::PowerPole => "block.power_pole.name",
+        Material::ElectricLamp => "block.electric_lamp.name",
+        Material::ElectricStove => "block.electric_stove.name",
+        Material::Boiler => "block.boiler.name",
         crate::flowing_water!() => "block.flowing_water.name",
     }
 }

@@ -1,0 +1,68 @@
+// Early power (`early-power` design 9 and 13, pbd_core::power): the
+// windmill's wind, the water mill's flow, the light line, the network's
+// tick and every appliance's draw.
+//
+// Units are in the names: m/s, kW, cells (hex distance, layer ignored),
+// layers, seconds of world time. Zero is a valid value, not a sentinel;
+// nothing falls back silently. Validated at load: the windmill's speeds
+// ascending (cut_in < full < furl), every draw and capacity positive and
+// finite, every time_scale in (0, 1], tick_s and both means above zero,
+// share_steps from 1 to 255.
+//
+// The code defaults written out; a test holds the two together.
+(
+    windmill: (
+        // The sails stand below this wind.
+        cut_in_m_s: 3.0,
+        // Full speed from here.
+        full_m_s: 8.0,
+        // Furled, and standing, above this.
+        furl_m_s: 20.0,
+        // On a rise: its ground this many layers above every cell within
+        // rise_radius_cells.
+        rise_layers: 2,
+        rise_radius_cells: 3,
+        // No tree within this many cells of the sails.
+        tree_clear_cells: 2,
+        // A grinder on its floor, at full wind, times the hand's speed.
+        grinder_speed: 2.0,
+        // Its worth at full wind, for the panel only: it joins no line.
+        shaft_kw: 3.0,
+        // The wind it turns on is a mean over this, s.
+        wind_mean_s: 60.0,
+    ),
+    water_mill: (
+        // The slowest water it may be set on, m/s.
+        min_flow_m_s: 0.4,
+        // Its rated output from this flow, m/s.
+        full_flow_m_s: 1.2,
+        rated_kw: 6.0,
+        // The flow it turns on is a mean over this, s.
+        flow_mean_s: 60.0,
+    ),
+    line: (
+        // A pole joins every pole this many cells away or nearer.
+        pole_reach_cells: 4,
+        // A mill or an appliance joins a pole this near.
+        join_reach_cells: 1,
+        // What a light line carries, kW.
+        capacity_kw: 20.0,
+    ),
+    network: (
+        // World seconds between ticks.
+        tick_s: 1.0,
+        // The share is published in this many steps (twentieths).
+        share_steps: 20,
+    ),
+    // What each appliance draws while it works, kW, and the share of its
+    // recipe time a job takes on power (a stove's dish in 0.6 of the
+    // campfire's time). `belt` is early-automation's, a kW a cell.
+    appliances: [
+        (code: "electric-lamp", draw_kw: 0.1),
+        (code: "motor-grinder", draw_kw: 2.0, time_scale: Some(0.5)),
+        (code: "motor-mixer", draw_kw: 2.5, time_scale: Some(0.5)),
+        (code: "bellows", draw_kw: 1.5, time_scale: Some(0.6)),
+        (code: "electric-stove", draw_kw: 1.0, time_scale: Some(0.6)),
+        (code: "boiler", draw_kw: 1.5),
+    ],
+)

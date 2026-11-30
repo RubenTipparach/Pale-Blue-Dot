@@ -228,6 +228,18 @@ pub const GOODS: &[GoodRow] = &[
     row("lemon-sapling", 32, "items/goods/lemon-sapling.png"),
     row("baked-potato", 16, "items/goods/baked-potato.png"),
     row("garden-stew", 16, "items/goods/garden-stew.png"),
+    // ---- early-power design 3 and 14: the millwright's parts, the line's
+    // wire and motors, the mill's flour and the boiler's hot water.
+    row("wooden-gear", 32, "items/goods/wooden-gear.png"),
+    row("axle", 16, "items/goods/axle.png"),
+    row("millstone", 8, "items/goods/millstone.png"),
+    row("copper-wire", 99, "items/goods/copper-wire.png"),
+    row("dynamo", 8, "items/goods/dynamo.png"),
+    row("motor", 8, "items/goods/motor.png"),
+    row("bellows", 8, "items/goods/bellows.png"),
+    row("flour", 99, "items/goods/flour.png"),
+    row("loaf", 16, "items/goods/loaf.png"),
+    row("hot-water", 1, "items/goods/hot-water.png"),
 ];
 
 /// The row a code names, at compile time: a constant that cannot point at the

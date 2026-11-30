@@ -291,6 +291,10 @@ const LAMP_HANGING: u32 = 3u;
 const LAMP_BRAZIER: u32 = 4u;
 const LAMP_CANDLE: u32 = 5u;
 const LAMP_CAMPFIRE: u32 = 6u;
+// An electric lamp (`early-power` design 8): a baked model stands in its
+// cell, so the column pass draws no body for it, as for a torch; its light
+// is the record's.
+const LAMP_ELECTRIC: u32 = 7u;
 // The column pass's lamps are their own draw kind, so the fragment colours
 // them from the part (iron, wax, glass, flame) rather than from the layer's
 // material, which for a lamp's cell is nothing that looks like a lamp.
@@ -1620,7 +1624,7 @@ fn vertex(@builtin(vertex_index) vertex: u32, @builtin(instance_index) instance:
                 // model, an entity near the eye (`held::placed`,
                 // playtest-fixes design 4), and its 30 vertices stay on the
                 // cell's centre, degenerate. Its light is the record's.
-                if layer != 0u && which != LAMP_TORCH {
+                if layer != 0u && which != LAMP_TORCH && which != LAMP_ELECTRIC {
                     let foot = params.settings.x+COLUMN_BASE_M+f32(layer-1u);
                     kind = KIND_LAMP;
                     // The frame: across the cell, and up. A wall lantern turns

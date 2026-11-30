@@ -1,0 +1,837 @@
+//! Early power (`early-power` design 4 to 9 and 13): the windmill's wind,
+//! the water mill's flow, the light line's networks, the share every
+//! appliance runs at, and the work clock a powered station keeps.
+//!
+//! ONE rule for single player and the server (design 13.9): no Bevy here.
+//! The host (the server in multiplayer) is the only caller that publishes a
+//! share; a joined client reads the shares it was sent and derives the same
+//! networks from the same records, so it never computes a share that decides
+//! anything.
+//!
+//! - **Nodes are stored**: a mill, a pole, an appliance is a block an edit
+//!   placed (its record id is its cell and layer, as a station's is). The
+//!   sluice is the mill's one setting, a `power-mill` record.
+//! - **Networks are derived** ([`networks`]): a union-find over the nodes in
+//!   record-id order, never saved. Its id is the smallest record id in it.
+//! - **The tick** ([`tick`]): supply, demand and the share in twentieths.
+//! - **Nothing is stored between ticks**: there is no battery.
+//! - **A powered station's queue** runs on a work clock ([`WorkClock`]): one
+//!   checkpoint when its share changes, and progress derived from it.
+
+use serde::{Deserialize, Serialize};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
+
+/// The shipped `assets/config/power.ron`.
+pub const POWER_RON: &str = include_str!("../../../assets/config/power.ron");
+
+/// The windmill (design 4).
+#[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct WindmillSettings {
+    /// The sails stand below this wind, m/s.
+    pub cut_in_m_s: f32,
+    /// Full speed from here, m/s.
+    pub full_m_s: f32,
+    /// Furled above this, m/s.
+    pub furl_m_s: f32,
+    /// On a rise: its ground this many layers above every cell within
+    /// `rise_radius_cells`.
+    pub rise_layers: u16,
+    pub rise_radius_cells: u16,
+    /// No tree within this many cells.
+    pub tree_clear_cells: u16,
+    /// A grinder on its floor at full wind, times the hand's speed.
+    pub grinder_speed: f32,
+    /// Its worth at full wind, kW, for the panel only.
+    pub shaft_kw: f32,
+    /// The wind it turns on is a mean over this, s.
+    pub wind_mean_s: f32,
+}
+
+/// The water mill (design 5).
+#[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct WaterMillSettings {
+    /// The slowest water it may be set on, m/s.
+    pub min_flow_m_s: f32,
+    /// Its rated output from this flow, m/s.
+    pub full_flow_m_s: f32,
+    pub rated_kw: f32,
+    /// The flow it turns on is a mean over this, s.
+    pub flow_mean_s: f32,
+}
+
+/// The light line (design 6).
+#[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct LineSettings {
+    /// A pole joins every pole this many cells away or nearer.
+    pub pole_reach_cells: u16,
+    /// A mill or an appliance joins a pole this near.
+    pub join_reach_cells: u16,
+    /// What a line carries, kW.
+    pub capacity_kw: f32,
+}
+
+/// The tick (design 13.3).
+#[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct NetworkSettings {
+    /// World seconds between ticks.
+    pub tick_s: f32,
+    /// The share is published in this many steps.
+    pub share_steps: u8,
+}
+
+/// One appliance's draw (design 8, 14.1).
+#[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct ApplianceRow {
+    pub code: String,
+    /// kW while it works.
+    pub draw_kw: f32,
+    /// The share of its recipe time a job takes on power; none is 1.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub time_scale: Option<f32>,
+}
+
+impl ApplianceRow {
+    /// Recipe seconds a world second at full power.
+    pub fn speed(&self) -> f64 {
+        1.0 / f64::from(self.time_scale.unwrap_or(1.0))
+    }
+}
+
+/// `assets/config/power.ron`.
+#[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct PowerSettings {
+    pub windmill: WindmillSettings,
+    pub water_mill: WaterMillSettings,
+    pub line: LineSettings,
+    pub network: NetworkSettings,
+    pub appliances: Vec<ApplianceRow>,
+}
+
+impl Default for PowerSettings {
+    fn default() -> Self {
+        let row = |code: &str, draw_kw: f32, time_scale: Option<f32>| ApplianceRow {
+            code: code.to_string(),
+            draw_kw,
+            time_scale,
+        };
+        Self {
+            windmill: WindmillSettings {
+                cut_in_m_s: 3.0,
+                full_m_s: 8.0,
+                furl_m_s: 20.0,
+                rise_layers: 2,
+                rise_radius_cells: 3,
+                tree_clear_cells: 2,
+                grinder_speed: 2.0,
+                shaft_kw: 3.0,
+                wind_mean_s: 60.0,
+            },
+            water_mill: WaterMillSettings {
+                min_flow_m_s: 0.4,
+                full_flow_m_s: 1.2,
+                rated_kw: 6.0,
+                flow_mean_s: 60.0,
+            },
+            line: LineSettings {
+                pole_reach_cells: 4,
+                join_reach_cells: 1,
+                capacity_kw: 20.0,
+            },
+            network: NetworkSettings {
+                tick_s: 1.0,
+                share_steps: 20,
+            },
+            appliances: vec![
+                row(LAMP, 0.1, None),
+                row("motor-grinder", 2.0, Some(0.5)),
+                row("motor-mixer", 2.5, Some(0.5)),
+                row("bellows", 1.5, Some(0.6)),
+                row(STOVE, 1.0, Some(0.6)),
+                row(BOILER, 1.5, None),
+            ],
+        }
+    }
+}
+
+/// The appliance codes this change places as blocks.
+pub const LAMP: &str = "electric-lamp";
+pub const STOVE: &str = "electric-stove";
+pub const BOILER: &str = "boiler";
+
+impl PowerSettings {
+    /// The shipped file, parsed and checked.
+    pub fn shipped() -> Self {
+        let s: Self = ron::from_str(POWER_RON).expect("power.ron parses");
+        s.validate().expect("power.ron is valid");
+        s
+    }
+
+    pub fn validate(&self) -> Result<(), String> {
+        let finite = |name: &str, v: f32| {
+            if v.is_finite() {
+                Ok(())
+            } else {
+                Err(format!("{name} must be finite"))
+            }
+        };
+        let positive = |name: &str, v: f32| {
+            finite(name, v)?;
+            if v > 0.0 {
+                Ok(())
+            } else {
+                Err(format!("{name} must be above zero, got {v}"))
+            }
+        };
+        let w = &self.windmill;
+        for (n, v) in [
+            ("windmill.cut_in_m_s", w.cut_in_m_s),
+            ("windmill.full_m_s", w.full_m_s),
+            ("windmill.furl_m_s", w.furl_m_s),
+        ] {
+            finite(n, v)?;
+        }
+        if !(0.0 <= w.cut_in_m_s && w.cut_in_m_s < w.full_m_s && w.full_m_s < w.furl_m_s) {
+            return Err("windmill speeds must ascend: cut_in < full < furl".into());
+        }
+        positive("windmill.grinder_speed", w.grinder_speed)?;
+        positive("windmill.shaft_kw", w.shaft_kw)?;
+        positive("windmill.wind_mean_s", w.wind_mean_s)?;
+        let m = &self.water_mill;
+        finite("water_mill.min_flow_m_s", m.min_flow_m_s)?;
+        if m.min_flow_m_s < 0.0 {
+            return Err("water_mill.min_flow_m_s must not be negative".into());
+        }
+        positive("water_mill.full_flow_m_s", m.full_flow_m_s)?;
+        positive("water_mill.rated_kw", m.rated_kw)?;
+        positive("water_mill.flow_mean_s", m.flow_mean_s)?;
+        positive("line.capacity_kw", self.line.capacity_kw)?;
+        if self.line.pole_reach_cells == 0 {
+            return Err("line.pole_reach_cells must be at least 1".into());
+        }
+        positive("network.tick_s", self.network.tick_s)?;
+        if self.network.share_steps == 0 {
+            return Err("network.share_steps must be at least 1".into());
+        }
+        let mut seen = BTreeSet::new();
+        for a in &self.appliances {
+            if !crate::records::is_word(&a.code) {
+                return Err(format!("appliance {:?} is not a word", a.code));
+            }
+            if !seen.insert(a.code.as_str()) {
+                return Err(format!("appliance {} twice", a.code));
+            }
+            positive(&format!("{}.draw_kw", a.code), a.draw_kw)?;
+            if let Some(t) = a.time_scale
+                && !(t.is_finite() && t > 0.0 && t <= 1.0)
+            {
+                return Err(format!("{}.time_scale must be in (0, 1], got {t}", a.code));
+            }
+        }
+        for code in [LAMP, STOVE, BOILER] {
+            if !seen.contains(code) {
+                return Err(format!("no appliance row {code}"));
+            }
+        }
+        Ok(())
+    }
+
+    pub fn appliance(&self, code: &str) -> Option<&ApplianceRow> {
+        self.appliances.iter().find(|a| a.code == code)
+    }
+
+    /// A share's fraction, 0..=1.
+    pub fn fraction(&self, share: u8) -> f32 {
+        fraction(share, self.network.share_steps)
+    }
+
+    /// The full share.
+    pub fn full(&self) -> u8 {
+        self.network.share_steps
+    }
+}
+
+// ---- The windmill (design 4) ----------------------------------------------
+
+/// The share of its speed a windmill works at in a wind of `v` m/s: none
+/// below cut in, rising to full, full to the furl, none above it.
+pub fn wind_share(s: &WindmillSettings, v: f32) -> f32 {
+    if !v.is_finite() || v < s.cut_in_m_s || v > s.furl_m_s {
+        0.0
+    } else if v >= s.full_m_s {
+        1.0
+    } else {
+        (v - s.cut_in_m_s) / (s.full_m_s - s.cut_in_m_s)
+    }
+}
+
+/// The windmill's share in steps, rounded down as the line's is.
+pub fn wind_steps(s: &PowerSettings, v: f32) -> u8 {
+    steps_of(wind_share(&s.windmill, v), s.network.share_steps)
+}
+
+/// Why a mill was not placed (design 4, 5, 10).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Refused {
+    /// A windmill not on a rise: "Needs higher ground".
+    LowGround,
+    /// A windmill with a tree too near: "Trees in the way".
+    Trees,
+    /// A water mill not on moving water: "Needs moving water".
+    StillWater,
+    /// A sluice asked of something that is no water mill.
+    NoMill,
+}
+
+impl Refused {
+    /// Its words, from the locale file.
+    pub fn text(self) -> crate::locale::Localized {
+        crate::locale::tr(match self {
+            Refused::LowGround => "power.needs_rise",
+            Refused::Trees => "power.trees",
+            Refused::StillWater => "power.needs_flow",
+            Refused::NoMill => "power.no_mill",
+        })
+    }
+}
+
+/// Whether a windmill may stand on ground at layer `here`: it stands
+/// `rise_layers` above every cell within `rise_radius_cells` (`around`,
+/// each cell's distance and ground layer; cells further out are ignored),
+/// and no tree is within `tree_clear_cells` (`trees`, each tree's
+/// distance).
+pub fn windmill_site(
+    s: &WindmillSettings,
+    here: i32,
+    around: impl IntoIterator<Item = (u16, i32)>,
+    trees: impl IntoIterator<Item = u16>,
+) -> Result<(), Refused> {
+    let rise = i32::from(s.rise_layers);
+    for (d, top) in around {
+        if d > 0 && d <= s.rise_radius_cells && here < top + rise {
+            return Err(Refused::LowGround);
+        }
+    }
+    if trees.into_iter().any(|d| d <= s.tree_clear_cells) {
+        return Err(Refused::Trees);
+    }
+    Ok(())
+}
+
+// ---- The water mill (design 5) --------------------------------------------
+
+/// Whether a water mill may stand where its wheel meets water flowing at
+/// `flow_m_s` (the flow sample; none over dry ground).
+pub fn water_mill_site(s: &WaterMillSettings, flow_m_s: Option<f32>) -> Result<(), Refused> {
+    match flow_m_s {
+        Some(v) if v.is_finite() && v >= s.min_flow_m_s => Ok(()),
+        _ => Err(Refused::StillWater),
+    }
+}
+
+/// What a water mill makes, kW: its rating times its flow's share of the
+/// full flow, none with its sluice shut or its river frozen.
+pub fn mill_kw(s: &WaterMillSettings, flow_m_s: f32, sluice_open: bool, frozen: bool) -> f32 {
+    if !sluice_open || frozen || !flow_m_s.is_finite() {
+        return 0.0;
+    }
+    s.rated_kw * (flow_m_s / s.full_flow_m_s).clamp(0.0, 1.0)
+}
+
+/// The record a water mill's sluice is kept in (design 13.4): its one
+/// stored setting. A mill with none is open.
+pub const MILL_KIND: &str = "power-mill";
+pub const MILL_SCHEMA: u32 = 1;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
+pub struct MillRecord {
+    pub sluice_open: bool,
+}
+
+impl Default for MillRecord {
+    fn default() -> Self {
+        Self { sluice_open: true }
+    }
+}
+
+/// A mill's sluice as the records hold it: open unless a record says shut.
+pub fn sluice_open(records: &crate::records::Records, id: u64) -> bool {
+    records
+        .get(MILL_KIND, id)
+        .and_then(|r| r.read::<MillRecord>())
+        .unwrap_or_default()
+        .sluice_open
+}
+
+/// Set the sluice of the block at `(cell, layer)`, which is `material` now:
+/// the record to journal, or why not. The rule the host and the server
+/// both decide `Request::Sluice` with.
+pub fn set_sluice(
+    material: crate::terrain::Material,
+    cell: u32,
+    layer: u16,
+    open: bool,
+) -> Result<crate::records::Record, Refused> {
+    if material != crate::terrain::Material::WaterMill {
+        return Err(Refused::NoMill);
+    }
+    Ok(crate::records::Record::of(
+        MILL_KIND,
+        crate::station::record_id(cell, layer),
+        MILL_SCHEMA,
+        &MillRecord { sluice_open: open },
+    ))
+}
+
+// ---- A mean over a window (design 13.4) -----------------------------------
+
+/// The mean of a sampled value over the last `window_s` world seconds, so a
+/// ripple is not a brownout and a gust does not flicker the lamps. Derived:
+/// rebuilt from the samples after a load, never saved.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Mean {
+    samples: VecDeque<(f64, f32)>,
+}
+
+impl Mean {
+    /// Take a sample at `at_s` and give the mean over `window_s` to it.
+    pub fn push(&mut self, at_s: f64, value: f32, window_s: f32) -> f32 {
+        if let Some(&(last, _)) = self.samples.back()
+            && at_s < last
+        {
+            // The clock went back (a world reopened): start again.
+            self.samples.clear();
+        }
+        self.samples.push_back((at_s, value));
+        while let Some(&(t, _)) = self.samples.front() {
+            if at_s - t > f64::from(window_s) && self.samples.len() > 1 {
+                self.samples.pop_front();
+            } else {
+                break;
+            }
+        }
+        self.value()
+    }
+
+    pub fn value(&self) -> f32 {
+        if self.samples.is_empty() {
+            return 0.0;
+        }
+        self.samples.iter().map(|s| s.1).sum::<f32>() / self.samples.len() as f32
+    }
+}
+
+// ---- The network (design 13.2) --------------------------------------------
+
+/// What a node is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum NodeKind {
+    /// A water mill: a source.
+    Mill,
+    /// A power pole.
+    Pole,
+    /// Anything that draws: a lamp, a stove, a boiler, a motor, a belt.
+    Appliance,
+    /// A windmill: shaft power only, it joins no network (survey G14).
+    Windmill,
+}
+
+/// One node: its record id (its cell and layer, [`crate::station::record_id`]),
+/// its cell and what it is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Node {
+    pub id: u64,
+    pub cell: u32,
+    pub kind: NodeKind,
+}
+
+impl Node {
+    pub fn new(cell: u32, layer: u16, kind: NodeKind) -> Self {
+        Self {
+            id: crate::station::record_id(cell, layer),
+            cell,
+            kind,
+        }
+    }
+}
+
+/// The node kind a block is, if it is one.
+pub fn node_kind(material: crate::terrain::Material) -> Option<NodeKind> {
+    use crate::terrain::Material as M;
+    Some(match material {
+        M::WaterMill => NodeKind::Mill,
+        M::PowerPole => NodeKind::Pole,
+        M::ElectricLamp | M::ElectricStove | M::Boiler => NodeKind::Appliance,
+        M::Windmill => NodeKind::Windmill,
+        _ => return None,
+    })
+}
+
+/// Every power node an edit placed, in record-id order: the nodes are the
+/// blocks themselves, so a pole broken is a node gone with no list kept
+/// beside the edits to forget it in.
+pub fn nodes_of(edits: &crate::edits::Edits) -> Vec<Node> {
+    let mut nodes: Vec<Node> = edits
+        .all()
+        .into_iter()
+        .filter_map(|e| node_kind(e.material).map(|k| Node::new(e.cell, e.layer, k)))
+        .collect();
+    nodes.sort();
+    nodes
+}
+
+/// The appliance row a block draws by.
+pub fn appliance_code(material: crate::terrain::Material) -> Option<&'static str> {
+    use crate::terrain::Material as M;
+    match material {
+        M::ElectricLamp => Some(LAMP),
+        M::ElectricStove => Some(STOVE),
+        M::Boiler => Some(BOILER),
+        _ => None,
+    }
+}
+
+/// Every node's network: derived, never saved.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Networks {
+    /// Each joined node's network id, by node id. A windmill is in none.
+    pub of: BTreeMap<u64, u64>,
+}
+
+impl Networks {
+    /// The network a node is on.
+    pub fn network(&self, node: u64) -> Option<u64> {
+        self.of.get(&node).copied()
+    }
+
+    /// Every network id, in order.
+    pub fn ids(&self) -> BTreeSet<u64> {
+        self.of.values().copied().collect()
+    }
+
+    /// The nodes on one network, in id order.
+    pub fn members(&self, network: u64) -> Vec<u64> {
+        self.of
+            .iter()
+            .filter(|(_, n)| **n == network)
+            .map(|(id, _)| *id)
+            .collect()
+    }
+}
+
+/// The cells within `reach` steps of `cell`, with their distance (the cell
+/// itself at 0), found by `neighbours`.
+pub fn within(cell: u32, reach: u16, neighbours: &impl Fn(u32) -> Vec<u32>) -> BTreeMap<u32, u16> {
+    let mut seen = BTreeMap::from([(cell, 0u16)]);
+    let mut edge = vec![cell];
+    for d in 1..=reach {
+        let mut next = Vec::new();
+        for c in edge {
+            for n in neighbours(c) {
+                if let std::collections::btree_map::Entry::Vacant(e) = seen.entry(n) {
+                    e.insert(d);
+                    next.push(n);
+                }
+            }
+        }
+        edge = next;
+    }
+    seen
+}
+
+/// The networks of `nodes` (design 13.2): a pole joins every pole within
+/// `pole_reach_cells`, a mill or an appliance joins a pole within
+/// `join_reach_cells`, two nodes in one cell join; a windmill joins nothing.
+/// A union-find in record-id order, its result the same whatever order the
+/// nodes are given in; each network's id is its smallest node id.
+pub fn networks(
+    nodes: &[Node],
+    line: &LineSettings,
+    neighbours: impl Fn(u32) -> Vec<u32>,
+) -> Networks {
+    let mut sorted: Vec<Node> = nodes
+        .iter()
+        .copied()
+        .filter(|n| n.kind != NodeKind::Windmill)
+        .collect();
+    sorted.sort();
+    sorted.dedup_by_key(|n| n.id);
+    let mut parent: Vec<usize> = (0..sorted.len()).collect();
+    fn root(parent: &mut [usize], mut i: usize) -> usize {
+        while parent[i] != i {
+            parent[i] = parent[parent[i]];
+            i = parent[i];
+        }
+        i
+    }
+    let join = |parent: &mut Vec<usize>, a: usize, b: usize| {
+        let (ra, rb) = (root(parent, a), root(parent, b));
+        // The smaller index (the smaller id) stays the root.
+        if ra < rb {
+            parent[rb] = ra;
+        } else if rb < ra {
+            parent[ra] = rb;
+        }
+    };
+    let mut by_cell: BTreeMap<u32, Vec<usize>> = BTreeMap::new();
+    for (i, n) in sorted.iter().enumerate() {
+        by_cell.entry(n.cell).or_default().push(i);
+    }
+    // Two nodes in one cell.
+    for list in by_cell.values() {
+        for w in list.windows(2) {
+            join(&mut parent, w[0], w[1]);
+        }
+    }
+    for (i, n) in sorted.iter().enumerate() {
+        if n.kind != NodeKind::Pole {
+            continue;
+        }
+        let reach = line.pole_reach_cells.max(line.join_reach_cells);
+        for (cell, d) in within(n.cell, reach, &neighbours) {
+            let Some(there) = by_cell.get(&cell) else {
+                continue;
+            };
+            for &j in there {
+                let limit = if sorted[j].kind == NodeKind::Pole {
+                    line.pole_reach_cells
+                } else {
+                    line.join_reach_cells
+                };
+                if d <= limit {
+                    join(&mut parent, i, j);
+                }
+            }
+        }
+    }
+    let mut of = BTreeMap::new();
+    for i in 0..sorted.len() {
+        let r = root(&mut parent, i);
+        of.insert(sorted[i].id, sorted[r].id);
+    }
+    Networks { of }
+}
+
+/// The networks of nodes on the planet's own cells.
+pub fn networks_on_planet(nodes: &[Node], line: &LineSettings) -> Networks {
+    networks(nodes, line, crate::roads::neighbours)
+}
+
+// ---- The tick and the share (design 13.3 to 13.5) --------------------------
+
+/// A fraction in `steps`, rounded down, for a value in 0..=1.
+pub fn steps_of(fraction: f32, steps: u8) -> u8 {
+    if !fraction.is_finite() || fraction <= 0.0 {
+        return 0;
+    }
+    // A hair over, so 6/6 is a whole and not 19.999 twentieths.
+    let n = (f64::from(fraction.min(1.0)) * f64::from(steps) + 1e-6).floor();
+    n.clamp(0.0, f64::from(steps)) as u8
+}
+
+/// A share's fraction, 0..=1.
+pub fn fraction(share: u8, steps: u8) -> f32 {
+    f32::from(share.min(steps)) / f32::from(steps.max(1))
+}
+
+/// The share a network gives with `supply_kw` made and `demand_kw` asked:
+/// `min(1, min(supply, capacity) / demand)` rounded down to `steps`, and
+/// whole when nothing draws.
+pub fn share_of(supply_kw: f32, demand_kw: f32, capacity_kw: f32, steps: u8) -> u8 {
+    if demand_kw.is_nan() || demand_kw <= 0.0 {
+        return steps;
+    }
+    let carried = supply_kw.max(0.0).min(capacity_kw);
+    steps_of(carried / demand_kw, steps)
+}
+
+/// One network after a tick.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct NetState {
+    pub supply_kw: f32,
+    pub demand_kw: f32,
+    /// In `share_steps`.
+    pub share: u8,
+}
+
+/// One tick (design 13.3): each network's supply (its mills' output now,
+/// `supply` by node id), its demand (its working appliances' draw now,
+/// `loads` by node id) and its share. A node not on a network is ignored.
+pub fn tick(
+    networks: &Networks,
+    supply: &BTreeMap<u64, f32>,
+    loads: &BTreeMap<u64, f32>,
+    s: &PowerSettings,
+) -> BTreeMap<u64, NetState> {
+    let mut out: BTreeMap<u64, NetState> = networks
+        .ids()
+        .into_iter()
+        .map(|id| {
+            (
+                id,
+                NetState {
+                    supply_kw: 0.0,
+                    demand_kw: 0.0,
+                    share: 0,
+                },
+            )
+        })
+        .collect();
+    for (node, kw) in supply {
+        if let Some(n) = networks.network(*node).and_then(|n| out.get_mut(&n)) {
+            n.supply_kw += kw.max(0.0);
+        }
+    }
+    for (node, kw) in loads {
+        if let Some(n) = networks.network(*node).and_then(|n| out.get_mut(&n)) {
+            n.demand_kw += kw.max(0.0);
+        }
+    }
+    for n in out.values_mut() {
+        n.share = share_of(
+            n.supply_kw,
+            n.demand_kw,
+            s.line.capacity_kw,
+            s.network.share_steps,
+        );
+    }
+    out
+}
+
+/// The shares as published: each network's, by id.
+pub type Shares = BTreeMap<u64, u8>;
+
+/// What changed between two publications: every network whose share moved
+/// or that is new. A network gone is not sent; a node on no network known
+/// reads as 0.
+pub fn changed(before: &Shares, after: &Shares) -> Vec<(u64, u8)> {
+    after
+        .iter()
+        .filter(|(id, s)| before.get(id) != Some(s))
+        .map(|(id, s)| (*id, *s))
+        .collect()
+}
+
+/// The share a node runs at, as `shares` has its network's.
+pub fn node_share(networks: &Networks, shares: &Shares, node: u64) -> u8 {
+    networks
+        .network(node)
+        .and_then(|n| shares.get(&n).copied())
+        .unwrap_or(0)
+}
+
+// ---- A powered station's work clock (design 13.6) --------------------------
+
+/// The record a powered station's checkpoint is kept in: its id is the
+/// station's ([`crate::station::record_id`]).
+pub const CLOCK_KIND: &str = "power-clock";
+pub const CLOCK_SCHEMA: u32 = 1;
+
+/// One checkpoint: at world second `at_s` the station had worked `done_s`
+/// recipe seconds, and from then on it works at `share` (in `steps`) times
+/// `speed` recipe seconds a world second.
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize, Serialize)]
+pub struct Checkpoint {
+    pub at_s: f64,
+    pub done_s: f64,
+    pub share: u8,
+}
+
+/// A powered station's clock: the recipe seconds it has worked, which its
+/// queue runs on in place of world time ([`crate::station::StationState`]
+/// takes it as its `now_s`). A station with no checkpoint has not worked.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Deserialize, Serialize)]
+pub struct WorkClock {
+    pub last: Option<Checkpoint>,
+}
+
+impl WorkClock {
+    /// Recipe seconds worked by world second `now_s`.
+    pub fn at(&self, now_s: f64, steps: u8, speed: f64) -> f64 {
+        match self.last {
+            None => 0.0,
+            Some(c) => {
+                c.done_s + f64::from(fraction(c.share, steps)) * speed * (now_s - c.at_s).max(0.0)
+            }
+        }
+    }
+
+    /// The share it runs at now (none before its first checkpoint).
+    pub fn share(&self) -> u8 {
+        self.last.map_or(0, |c| c.share)
+    }
+
+    /// Run at `share` from world second `now_s`: a new checkpoint when the
+    /// share moved (the record's one new line), none when it did not.
+    pub fn reshare(&mut self, now_s: f64, share: u8, steps: u8, speed: f64) -> bool {
+        if self.last.is_some_and(|c| c.share == share) {
+            return false;
+        }
+        let done_s = self.at(now_s, steps, speed);
+        self.last = Some(Checkpoint {
+            at_s: now_s,
+            done_s,
+            share,
+        });
+        true
+    }
+
+    /// The clock recomputed with no checkpoint (design 13.6): from world
+    /// second `from_s`, when it had `done_s`, to `now_s`, one tick of
+    /// `tick_s` at a time at the share `share_at` gives for that tick's
+    /// start. What a lost checkpoint is rebuilt from: the records and the
+    /// clock.
+    pub fn recompute(
+        from_s: f64,
+        done_s: f64,
+        now_s: f64,
+        tick_s: f64,
+        steps: u8,
+        speed: f64,
+        share_at: impl Fn(f64) -> u8,
+    ) -> f64 {
+        let mut done = done_s;
+        let mut t = from_s;
+        while t < now_s {
+            let next = (t + tick_s).min(now_s);
+            done += f64::from(fraction(share_at(t), steps)) * speed * (next - t);
+            t = next;
+        }
+        done
+    }
+}
+
+/// A station's work clock as the records hold it.
+pub fn work_clock(records: &crate::records::Records, id: u64) -> WorkClock {
+    records
+        .get(CLOCK_KIND, id)
+        .and_then(|r| r.read::<WorkClock>())
+        .unwrap_or_default()
+}
+
+/// The record a work clock is written as.
+pub fn clock_record(id: u64, clock: &WorkClock) -> crate::records::Record {
+    crate::records::Record::of(CLOCK_KIND, id, CLOCK_SCHEMA, clock)
+}
+
+/// What a powered station draws now, kW: its row's draw while it has a job
+/// being worked, nothing with an empty queue (design 13.5). A job stopped
+/// at a share of 0 still asks, so the share it waits on is the one that
+/// would run it.
+pub fn draw_kw(row: &ApplianceRow, working: bool) -> f32 {
+    if working { row.draw_kw } else { 0.0 }
+}
+
+/// The light a lamp gives on `share` (0..=steps), on the field's 0..15
+/// scale: its full level times the share, dark at 0.
+pub fn lamp_level(full: u8, share: u8, steps: u8) -> u8 {
+    (f32::from(full) * fraction(share, steps)).round() as u8
+}
+
+#[cfg(test)]
+mod tests;

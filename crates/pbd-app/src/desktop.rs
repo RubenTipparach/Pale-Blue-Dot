@@ -36,6 +36,7 @@ mod pack;
 mod path_picker;
 mod planner;
 mod plant_map;
+mod power;
 mod regrow_view;
 mod repro;
 mod scene;
@@ -2011,6 +2012,7 @@ pub fn run(args: &[String]) {
     .add_plugins(furniture::plugin)
     // The building planner and construction sites (`building-planner`).
     .add_plugins(construction::plugin)
+    .add_plugins(power::plugin)
     .init_resource::<build_mode::BuildMode>()
     .init_resource::<build_mode::Blueprints>()
     .init_resource::<pbd_app::build_view::BuildView>()

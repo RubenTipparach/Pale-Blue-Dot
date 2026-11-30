@@ -86,6 +86,12 @@ is the piece's strokes landed over strokes needed, solid on the last. The
 game SHALL draw no nail or peg. The cutaway SHALL be drawn only, from the
 site's saved stroke count, and SHALL NOT change what counts or is placed.
 
+#### Scenario: Let go before the last stroke
+
+- **WHEN** a house wall that needs 3 strokes has taken 2 and F is let go
+- **THEN** no goods leave the pack, no wear is spent, the wall's strokes go
+  back to 0, and its cutaway runs back to the ghost
+
 #### Scenario: Half struck
 
 - **WHEN** a house wall that needs 2 strokes has taken 1

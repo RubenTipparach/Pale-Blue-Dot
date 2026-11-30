@@ -368,6 +368,10 @@ struct Outgoing {
     resync_waiting: std::collections::BTreeSet<u32>,
     /// The world clock the server last sent, s (design 15.8), not yet taken.
     clock_s: Option<f64>,
+    /// Each power network's share as the server last sent it
+    /// (`early-power` design 13.9): a joined game draws its lamps from
+    /// these and never computes one.
+    power: pbd_core::power::Shares,
 }
 
 /// The save as the in-process server's store (`multiplayer` design 18):
@@ -1225,6 +1229,29 @@ impl WorldSave {
     /// The server's clock, once, for the sky to follow.
     pub fn remote_clock(&mut self) -> Option<f64> {
         self.outgoing.as_mut().and_then(|out| out.clock_s.take())
+    }
+
+    /// A power network's share the server sent (`early-power` design 13.9).
+    pub fn take_remote_power(&mut self, network: u64, share: u8) {
+        if let Some(out) = self.outgoing.as_mut() {
+            out.power.insert(network, share);
+        }
+    }
+
+    /// The shares the server sent, on a joined game; none otherwise.
+    pub fn remote_power(&self) -> &pbd_core::power::Shares {
+        static NONE: pbd_core::power::Shares = pbd_core::power::Shares::new();
+        self.outgoing.as_ref().map_or(&NONE, |out| &out.power)
+    }
+
+    /// The host's power tick decided these shares (`early-power` design
+    /// 13.9): the in-process server publishes each change to everyone
+    /// joined. With no server made yet there is nobody to tell, and the
+    /// next tick after one is made sends them all.
+    pub fn serve_power(&mut self, shares: &pbd_core::power::Shares) {
+        if let Some(server) = self.local.as_mut() {
+            server.publish_power(shares);
+        }
     }
 
     /// The host's next digest, to everyone joined (design 29).

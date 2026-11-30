@@ -48,6 +48,9 @@ pub enum Reader {
     Survival,
     /// Fire: a torch held to a plant or to a torch (`wildfire` design 6, 9).
     Fire,
+    /// A water mill's sluice, and what the eye on a power block reads
+    /// (`early-power` design 13.4, 13.7).
+    Power,
 }
 
 /// A thing F can do.
@@ -136,6 +139,11 @@ pub enum Act {
     Kindle,
     /// Fill the empty bucket at a finished well (`building-planner` 18).
     DrawWater,
+    /// Shut or open a water mill's sluice (`early-power` design 13.4).
+    ShutSluice,
+    OpenSluice,
+    /// A power block looked at: what its line gives (`early-power` 13.7).
+    Power,
 }
 
 /// One row of the table: an act, the verb the prompt names it by (the
@@ -154,7 +162,7 @@ const fn row(act: Act, verb: &'static str, reader: Reader) -> Row {
 
 /// Everything F does, highest priority first: the one table the prompt and
 /// the readers share.
-pub const ACTS: [Row; 50] = [
+pub const ACTS: [Row; 53] = [
     // A cart in hand, a seat or a back taken comes first: F lets it go.
     row(Act::LetGo, "let_go", Reader::Carts),
     row(Act::StepDown, "step_down", Reader::Carts),
@@ -193,6 +201,9 @@ pub const ACTS: [Row; 50] = [
     row(Act::TakeDown, "take_down", Reader::Site),
     row(Act::Build, "build", Reader::Site),
     row(Act::DrawWater, "draw_water", Reader::Site),
+    row(Act::ShutSluice, "shut_sluice", Reader::Power),
+    row(Act::OpenSluice, "open_sluice", Reader::Power),
+    row(Act::Power, "check", Reader::Power),
     row(Act::Till, "till", Reader::Farm),
     row(Act::TakeLog, "take_log", Reader::Logs),
     row(Act::Board, "board", Reader::Boats),

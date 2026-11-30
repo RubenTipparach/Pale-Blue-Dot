@@ -20,12 +20,14 @@ use glam::DVec3;
 /// `DropLeft` (design 23). 3: `Request::Water` and its refusals
 /// (`crop-water` design 6). 4: `Request::DrawWater` at a well and its
 /// refusals (`building-planner` design 18). 5: a pose's [`Seat`]
-/// (`player-character` 4.2).
-pub const PROTOCOL: u16 = 5;
+/// (`player-character` 4.2). 6: `Request::Sluice` at a water mill,
+/// `Refusal::NoMill` and `ToClient::Power`, a network's share
+/// (`early-power` design 13.9).
+pub const PROTOCOL: u16 = 6;
 /// The oldest protocol this build still speaks (design 15.9). An older
 /// game reads a pose a byte short or sends requests a host cannot read,
 /// so it is refused rather than left to disagree.
-pub const PROTOCOL_MIN: u16 = 5;
+pub const PROTOCOL_MIN: u16 = 6;
 /// The longest chat line or name, in bytes.
 pub const MAX_TEXT: usize = 512;
 /// The most items any one list may hold, which bounds what a malformed
@@ -95,6 +97,9 @@ pub enum Request {
     /// Fill the empty bucket in hand at the finished well in `cell` whose
     /// ground is `layer` (`building-planner` design 18).
     DrawWater { cell: u32, layer: u16 },
+    /// Open or shut the sluice of the water mill in `cell` at `layer`
+    /// (`early-power` design 13.4).
+    Sluice { cell: u32, layer: u16, open: bool },
 }
 
 /// Why a request was refused. No undo rides with it: the server re-sends
@@ -135,6 +140,8 @@ pub enum Refusal {
     NoWell,
     /// The hand holds no empty bucket.
     NoBucket,
+    /// No water mill there (`early-power` design 13.4).
+    NoMill,
 }
 
 impl From<crate::building::well::Refused> for Refusal {
@@ -371,6 +378,13 @@ pub enum ToClient {
     Look {
         player: u32,
         look: crate::townsfolk::look::Look,
+    },
+    /// A power network's share changed (`early-power` design 13.9): the
+    /// network's id (its smallest node's record id) and its share in
+    /// twentieths. Only the server sends one.
+    Power {
+        network: u64,
+        share: u8,
     },
 }
 
@@ -610,7 +624,7 @@ const JOIN_REFUSALS: [JoinRefusal; 6] = [
     JoinRefusal::Banned,
     JoinRefusal::WrongPassword,
 ];
-const REFUSALS: [Refusal; 17] = [
+const REFUSALS: [Refusal; 18] = [
     Refusal::OutOfWorld,
     Refusal::Unchanged,
     Refusal::EmptySlot,
@@ -628,6 +642,7 @@ const REFUSALS: [Refusal; 17] = [
     Refusal::NoWater,
     Refusal::NoWell,
     Refusal::NoBucket,
+    Refusal::NoMill,
 ];
 
 fn code_of<T: PartialEq>(table: &[T], v: &T) -> u8 {
@@ -712,6 +727,12 @@ impl ToServer {
                         w.u8(9);
                         w.u32(cell);
                         w.u16(layer);
+                    }
+                    Request::Sluice { cell, layer, open } => {
+                        w.u8(10);
+                        w.u32(cell);
+                        w.u16(layer);
+                        w.u8(u8::from(open));
                     }
                     Request::Toss { slot, count, at_mm } => {
                         w.u8(5);
@@ -822,6 +843,15 @@ impl ToServer {
                     9 => Request::DrawWater {
                         cell: r.u32()?,
                         layer: r.u16()?,
+                    },
+                    10 => Request::Sluice {
+                        cell: r.u32()?,
+                        layer: r.u16()?,
+                        open: match r.u8()? {
+                            0 => false,
+                            1 => true,
+                            _ => return Err(Decode::Invalid),
+                        },
                     },
                     5 => Request::Toss {
                         slot: r.u8()?,
@@ -986,6 +1016,11 @@ impl ToClient {
                 w.u32(*player);
                 crate::townsfolk::character::encode(look, &mut w.0);
             }
+            Self::Power { network, share } => {
+                w.u8(18);
+                w.u64(*network);
+                w.u8(*share);
+            }
             Self::Record { record } => {
                 w.u8(16);
                 w.bytes(record.kind.as_bytes());
@@ -1090,6 +1125,10 @@ impl ToClient {
                 left: r.u16()?,
             },
             15 => Self::Gone { player: r.u32()? },
+            18 => Self::Power {
+                network: r.u64()?,
+                share: r.u8()?,
+            },
             17 => Self::Look {
                 player: r.u32()?,
                 look: r.look()?,
@@ -1185,6 +1224,14 @@ mod tests {
                 request: Request::DrawWater {
                     cell: 9,
                     layer: 150,
+                },
+            },
+            ToServer::Request {
+                id: 17,
+                request: Request::Sluice {
+                    cell: 9,
+                    layer: 150,
+                    open: false,
                 },
             },
             ToServer::Request {
@@ -1290,6 +1337,10 @@ mod tests {
             },
             ToClient::DropLeft { id: 41, left: 0 },
             ToClient::Gone { player: 3 },
+            ToClient::Power {
+                network: 1 << 40,
+                share: 17,
+            },
             ToClient::Look {
                 player: 2,
                 look: crate::townsfolk::character::rolled(&[9; 16]),

@@ -209,7 +209,7 @@
       help: "Board a rowboat or a cog at a town's quay (E) and head out." },
   ];
 
-  // ---- the town tree (town-missions-tree design 2): a trunk and five branches (Carpentry from `furniture`), a strict tree, every
+  // ---- the town tree (town-missions-tree design 2): a trunk and its branches (Carpentry from `furniture`, its tools and two paths from `hammers` design 13), a strict tree, every
   // mission paying coins. Its unlocks are recipes and stations the game does not have yet (NEW). Version 12: the Roads branch
   // moved to the infrastructure tree (owner, 2026-11-27: "Maybe move roads over to this section"); Carts hang off
   // "A job from the board", which unlocks the wheel (infrastructure-missions design 3, town-missions-tree design 13).
@@ -230,8 +230,10 @@
     { key: "trade", name: "1 · TRADE" },
     { key: "jobs", name: "2 · JOBS" },
     { key: "carts", name: "3 · CARTS" },
-    { key: "houses", name: "4 · HOUSES & LOGS" },
-    { key: "carpentry", name: "5 · CARPENTRY" },
+    { key: "tools", name: "4 · CARPENTRY TOOLS" },
+    { key: "wood", name: "5 · WOOD PATH" },
+    { key: "stone", name: "6 · STONE PATH" },
+    { key: "houses", name: "7 · LOGS" },
   ];
   const T_M = [
     // 0. Town: opens the first time you reach a town
@@ -278,36 +280,60 @@
     { id: "road-trip", b: "carts", icon: "horse-cart", title: "On the road", needs: [["horse-cart"]], coins: 50,
       obj: [o("drive on road (m)", 500, "drive the horse cart 500 m on road", true)], unl: [], help: "Off the road a cart is four times slower." },
 
-    // 4. Houses and logs
-    { id: "house", b: "houses", icon: "house", title: "A house of your own", needs: [["first-job"]], coins: 40,
+    // 4. Carpentry's tools (hammers design 13; owner, 2026-11-29: "add hammer/mallet crafting before we start
+    // carpentry. Also two carpentry paths, one stone and the other wood"): side by side off the board's first job
+    { id: "hammer", b: "tools", icon: "stone-hammer", title: "Make a hammer", needs: [["first-job"]], coins: 10,
+      obj: [o("hammer", 1, "make a stone, bronze or iron hammer at the workbench", true)], unl: [],
+      help: "Make a stone hammer at the workbench. A hammer builds in wood." },
+    { id: "mallet", b: "tools", icon: "mallet", title: "Make a mallet", needs: [["first-job"]], coins: 10,
+      obj: [o("mallet", 1, "make a mallet at the workbench")], unl: [],
+      help: "Make a mallet at the workbench. A mallet builds in stone." },
+
+    // 5. The wood path, off the hammer (hammers design 13): the carpenter's bench and the furniture made at it
+    // (furniture design 12), then the house, moved from Houses and logs
+    { id: "carpenter", b: "wood", icon: "carpenter", title: "A carpenter's bench", needs: [["hammer"]], coins: 10,
+      obj: [o("carpenter's bench", 1, "make a carpenter's bench at the workbench", true), o("place it", 1, "place the carpenter's bench")], unl: [],
+      help: "Make a carpenter's bench at the workbench and set it down." },
+    { id: "chair", b: "wood", icon: "chair", title: "Make a chair", needs: [["carpenter"]], coins: 10,
+      obj: [o("chair", 1, "make a chair at the carpenter's bench", true)], unl: [], help: "Make a chair at the carpenter's bench." },
+    { id: "sit", b: "wood", icon: "stool", title: "Take a seat", needs: [["chair"]], coins: 5,
+      obj: [o("sit", 1, "sit on a chair, stool or bench", true)], unl: [], help: "Press F at a chair, stool or bench to sit." },
+    { id: "table", b: "wood", icon: "table", title: "Make a table", needs: [["sit"]], coins: 10,
+      obj: [o("table", 1, "make a table at the carpenter's bench", true)], unl: [], help: "Make a table at the carpenter's bench." },
+    { id: "bed", b: "wood", icon: "bed", title: "Make a bed", needs: [["table"]], coins: 15,
+      obj: [o("bed", 1, "make a bed from planks and wool", true)], unl: [], help: "A bed takes planks and wool." },
+    { id: "lie", b: "wood", icon: "bed", title: "Lie in a bed", needs: [["bed"]], coins: 5,
+      obj: [o("lie down", 1, "lie down on a bed", true)], unl: [], help: "Press F at a bed to lie down." },
+    { id: "chest", b: "wood", icon: "chest", title: "Make a chest", needs: [["lie"]], coins: 15,
+      obj: [o("chest", 1, "make a chest from planks and rope", true)], unl: ["banded-chest"], help: "A chest takes planks and rope." },
+    { id: "furnish", b: "wood", icon: "drawers", title: "Furnish a room", needs: [["chest"]], coins: 30,
+      obj: [o("furniture", 4, "place 4 pieces of furniture", true)], unl: ["closet"],
+      help: "Place four pieces of furniture with the build tools." },
+    { id: "find", b: "wood", icon: "banded-chest", title: "Look in a town chest", needs: [["furnish"]], coins: 15,
+      obj: [o("take", 1, "take something from a chest in a town house", true)], unl: [],
+      help: "Open a chest in a town house and take something." },
+    { id: "house", b: "wood", icon: "house", title: "A house of your own", needs: [["hammer"]], coins: 40,
       obj: [o("build walls", 6, "build 6 walls", true), o("build a door", 1, "build 1 door", true), o("fit a roof", 1, "fit a roof over them", true)], unl: [],
       help: "Build walls, a door and a roof on the hex grid." },
+
+    // 6. The stone path, off the mallet (hammers design 13): masonry, a well and a stone wall with a tower
+    { id: "mason", b: "stone", icon: "stone-course", title: "Lay stone", needs: [["mallet"]], coins: 10,
+      obj: [o("stone pieces", 4, "build 4 stone pieces with the mallet", true)], unl: [],
+      help: "Build stone pieces of a site with the mallet." },
+    { id: "well", b: "stone", icon: "well", title: "Dig a well", needs: [["mason"]], coins: 15,
+      obj: [o("well", 1, "build a well", true)], unl: [], help: "Set out a well at the drafting table and build it." },
+    { id: "draw", b: "stone", icon: "water-bucket", title: "Draw water", needs: [["well"]], coins: 5,
+      obj: [o("draw water", 3, "draw water at a well 3 times", true)], unl: [], help: "Hold a bucket and press F at a well." },
+    { id: "stone-wall", b: "stone", icon: "stone-wall", title: "Raise a stone wall", needs: [["draw"]], coins: 25,
+      obj: [o("rampart", 8, "build 8 pieces of stone wall", true)], unl: [], help: "Stake a wall line and build it in stone." },
+    { id: "tower", b: "stone", icon: "wall-tower", title: "Build a tower", needs: [["stone-wall"]], coins: 20,
+      obj: [o("tower", 1, "build a stone tower", true)], unl: [], help: "A tower stands where the wall turns." },
+
+    // 7. Logs, after the house in the wood path's column
     { id: "logs", b: "houses", icon: "log", title: "Float logs", needs: [["house"]], coins: 20,
       obj: [o("float logs", 4, "float 4 logs down a river until they stop", true)], unl: [],
       help: "Drop logs in a river; they stop where the water stops." },
 
-    // 5. Carpentry (furniture design 12): the carpenter's bench and the furniture made at it
-    { id: "carpenter", b: "carpentry", icon: "carpenter", title: "A carpenter's bench", needs: [["first-job"]], coins: 10,
-      obj: [o("carpenter's bench", 1, "make a carpenter's bench at the workbench", true), o("place it", 1, "place the carpenter's bench")], unl: [],
-      help: "Make a carpenter's bench at the workbench and set it down." },
-    { id: "chair", b: "carpentry", icon: "chair", title: "Make a chair", needs: [["carpenter"]], coins: 10,
-      obj: [o("chair", 1, "make a chair at the carpenter's bench", true)], unl: [], help: "Make a chair at the carpenter's bench." },
-    { id: "sit", b: "carpentry", icon: "stool", title: "Take a seat", needs: [["chair"]], coins: 5,
-      obj: [o("sit", 1, "sit on a chair, stool or bench", true)], unl: [], help: "Press F at a chair, stool or bench to sit." },
-    { id: "table", b: "carpentry", icon: "table", title: "Make a table", needs: [["sit"]], coins: 10,
-      obj: [o("table", 1, "make a table at the carpenter's bench", true)], unl: [], help: "Make a table at the carpenter's bench." },
-    { id: "bed", b: "carpentry", icon: "bed", title: "Make a bed", needs: [["table"]], coins: 15,
-      obj: [o("bed", 1, "make a bed from planks and wool", true)], unl: [], help: "A bed takes planks and wool." },
-    { id: "lie", b: "carpentry", icon: "bed", title: "Lie in a bed", needs: [["bed"]], coins: 5,
-      obj: [o("lie down", 1, "lie down on a bed", true)], unl: [], help: "Press F at a bed to lie down." },
-    { id: "chest", b: "carpentry", icon: "chest", title: "Make a chest", needs: [["lie"]], coins: 15,
-      obj: [o("chest", 1, "make a chest from planks and rope", true)], unl: ["banded-chest"], help: "A chest takes planks and rope." },
-    { id: "furnish", b: "carpentry", icon: "drawers", title: "Furnish a room", needs: [["chest"]], coins: 30,
-      obj: [o("furniture", 4, "place 4 pieces of furniture", true)], unl: ["closet"],
-      help: "Place four pieces of furniture with the build tools." },
-    { id: "find", b: "carpentry", icon: "banded-chest", title: "Look in a town chest", needs: [["furnish"]], coins: 15,
-      obj: [o("take", 1, "take something from a chest in a town house", true)], unl: [],
-      help: "Open a chest in a town house and take something." },
   ];
 
   // ---- the Survival tab (survival-mode design 18, version 11): the starter tree as a Survival

@@ -539,6 +539,81 @@ phase 5, mass transportation. CLAUDE.md's roadmap puts coal and oil in phase
 6 (the age of flight and industry); the main session updates CLAUDE.md, and
 M20's power ladder (`industry-tiers`) follows whichever it settles on.
 
+## As built (2026-11-29)
+
+Tasks 1.1, 1.2 and 2.1 to 2.7 are built and unit tested in a cloud session
+(no GPU, no playtest); the world side (tasks 3.1 to 3.3) is built and waits
+on the desktop session's playtest. Frame cost was not measured. Where the
+build departs from the design it is a recommendation taken (ask only with
+screenshots), listed here.
+
+- **One rule, `pbd_core::power`.** The config (`power.ron`, design 9, with
+  the stove's and the boiler's rows), the wind share, the rise rule, the
+  water mill's kW, the sluice record, the union-find, the tick, the share in
+  twentieths, the work clock and its recompute, the appliances' draw. The
+  host's tick is `pbd_app::power::tick`; the server publishes with
+  `Server::publish_power` and `ToClient::Power`, a joined game reads the
+  shares it was sent and never computes one. Recommendation taken (ask only
+  with screenshots).
+- **Protocol 6, not 5.** 5 was taken by `player-character`'s seat while this
+  was built, so `Request::Sluice`, `Refusal::NoMill` and `ToClient::Power`
+  are protocol 6 (minimum 6). Recommendation taken (ask only with
+  screenshots).
+- **Nodes are blocks.** The windmill, the water mill, the power pole, the
+  electric lamp, the electric stove and the boiler are blocks (codes 52 to
+  57, clear of Survival's 48 to 51), placed from the pack like a station;
+  each node's record id is its cell and layer, as a station's is. The
+  networks are derived from the edits whenever their revision moves. The
+  sluice is a `power-mill` record and a powered station's checkpoint a
+  `power-clock` record: hyphenated, since a world author's token (the clock
+  is written by the `power` process) takes words only. Recommendation taken
+  (ask only with screenshots).
+- **The water mill is one cell.** It stands on the bank, its wheel turned to
+  the moving water beside it; its flow is the fastest fresh water in its
+  cell or a neighbour's, at its layer or the one under, sampled each tick
+  and meaned over a minute. A frozen river is not told apart yet (its flow
+  is what the water says). Recommendation taken (ask only with
+  screenshots).
+- **The windmill's rise is checked, its trees are not.** "Needs higher
+  ground" is the core's rule over the fine set's columns; the core's "Trees
+  in the way" rule exists and is tested, but the game does not yet read the
+  generated trees round a placement. Recommendation taken (ask only with
+  screenshots).
+- **The windmill is a station.** It grinds `flour` (3 wheat, 6 s) on a work
+  clock that runs at its wind share; it joins no network. The grinder on its
+  floor, feed mash and its herd effect are not built.
+- **A powered station runs on a work clock.** The stove (the campfire's
+  dishes, the kitchen's panel, 0.6 of the time, no fuel) and the boiler
+  (`hot-water`: a water bucket heated to a bucket of hot water in 90 s, the
+  bench panel) keep their queues on `power::WorkClock`: one checkpoint line
+  when the share moves, the queue's own rules unchanged, fed the clock in
+  place of world time. A network out of the mill's sight gives no supply, so
+  its stations wait. The Survival hot bath that lifts cold stress is not
+  built (the `hot-water` good is its hook). Recommendation taken (ask only
+  with screenshots).
+- **Lamps are the meter.** An electric lamp is a light (`Material::LAMPS`'s
+  eighth), dark with no power and at its share of a street lantern's level
+  (13) on the line, relit when its level moves; the column pass draws no
+  body for it and a baked lamp stands in its cell. The look-at line reads
+  `Power 85%`, `No power`, `Sluice shut`, `Wind 85%` or `No wind`; held with
+  left Alt, `6.0 of 7.0 kW`. No HUD readout (G13). A power row inside the
+  station panels is not built; the look-at line carries it.
+- **The models are baked** by `tools/art/power_props.py`
+  (`assets/models/props/power_props.glb`) in the settlement textures and
+  three drawn by `tools/art/early_power_art.py --game` (sailcloth,
+  millwheel, copperwire); the sails turn about their hub and the wheel about
+  its axle by a transform, at the share. The wire is the one mesh made in
+  code: a sagging tube between joined poles and from a pole to the mills and
+  appliances it holds. The power pole is solid.
+- **Not built here.** The Power branch of the infrastructure tree (task 1.3:
+  `infrastructure_missions.ron` waits on `infrastructure-missions`); motors
+  and bellows fitted to a grinder, a mixer or a forge (their goods, recipes
+  and `power.ron` rows are in, the fitting is not); the belt (the tick takes
+  any load by node id, which is `early-automation`'s hook).
+- **Not moved into `openspec/specs/`.** The requirements are proven by
+  tests, but the change stays unarchived until the owner has played it, as
+  the phase changes do.
+
 ## Risks / Trade-offs
 
 - A cross-tree `after` gate is new to the tree's rules; the alternative, a
