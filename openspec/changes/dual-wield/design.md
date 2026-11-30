@@ -114,6 +114,17 @@ today; a bare left hand digs bare as today.
   survival bare-hand actions and the showcase bots; they read the tool slot
   as before.
 
+### 3b. A weapon beside a tool leaves the tool's button free (2026-11-30)
+
+Found by the survival bot (run 4): with a spear selected beside the shovel,
+no block could be dug at all. `combat::swing` set `CombatClaim` whenever a
+weapon was in hand, and `digging::dig_and_place` drops its aim and its
+stroke while the claim stands, so the right hand's tool never aimed or
+dug. The claim is now `weapon_claims`: a weapon held alone claims every
+click, as before; beside a tool (dual) it claims only while its own left
+button is down or its swing runs on, so the tool's aim shows and the right
+button digs. Pinned by `a_weapon_beside_a_tool_leaves_the_tools_button_to_dig`.
+
 ### 4. Lights and weapons
 
 A light or weapon in the item slot is held in the right hand today only when

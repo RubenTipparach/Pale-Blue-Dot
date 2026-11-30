@@ -113,6 +113,12 @@
             acts: [Hour(21.0), Still, Hour(6.5), Still],
         ),
         (
+            caption: "Stars at seven: look up at the sky",
+            max_s: 120.0,
+            rate: Some(240.0),
+            acts: [Hour(7.0), Look(0.0, 60.0, 1.5), Still, Look(0.0, -10.0, 1.0)],
+        ),
+        (
             caption: "Choose a path: In the water",
             max_s: 40.0,
             acts: [Path("water")],
@@ -121,7 +127,17 @@
             caption: "A long swim",
             until: ["long-swim"],
             max_s: 300.0,
-            acts: [Shore, Hold("W", 50.0), Still],
+            acts: [Shore, Swim("reef"), Still],
+        ),
+        (
+            caption: "Hold your breath: under until it runs out",
+            max_s: 400.0,
+            acts: [Dive(300.0), Still],
+        ),
+        (
+            caption: "Wake up and fetch the dropped pack",
+            max_s: 600.0,
+            acts: [Revive, Pack(3.0), Still],
         ),
     ],
 )

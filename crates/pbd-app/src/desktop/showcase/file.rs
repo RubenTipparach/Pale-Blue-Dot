@@ -242,6 +242,14 @@ pub enum Act {
     Tap(String),
     /// A key held for seconds; `Shift+W` holds several together.
     Hold(String, f32),
+    /// Under water for up to seconds, or until the death screen: swum out
+    /// ahead to sea at least three metres deep, then every key let go, so
+    /// the walker sinks (the game has no dive key: a swimmer sinks unless
+    /// the jump is held).
+    Dive(f32),
+    /// Swim out from the shore on the surface for this many metres, the
+    /// jump held, heading away from the nearest dry ground.
+    SwimOut(f32),
 }
 
 /// Where the showcases live.

@@ -1468,6 +1468,39 @@ before the code (recommendations taken, ask only with screenshots):
   bot's clock steps at most 0.1 s a frame, so a run takes many times its
   game time. Its stills say so.
 
+### Run 4 (2026-11-30): the bot's fixes, and checkpoints
+
+Run 3 (`docs/screenshots/2026-11-29-survival-bot-3/`) stalled in a pit, hunted
+with soil in hand and never closed on an animal. Fixed in the bot
+(`desktop/showcase.rs`, recommendations taken, ask only with screenshots),
+each with a unit test where it is pure:
+
+- **Pit escape** never repeats a plan: a one-block rim with room over it is
+  jumped first; each give-up after 90 s takes the next exit cell
+  (`pit_exit_choice`) and walks away 90, 180, 270 degrees round
+  (`pit_leave_turn`) for eight seconds before trying again.
+- **The hunt** re-selects its weapon before every approach and stroke (a
+  climb out's block select was taking the slot; the game's pickups were not:
+  `Slots::give` fills the first empty slot, never the selected one). It
+  strikes only near the animal, so a planned dig on the way is the tool's on
+  its own button; runs straight at a live animal within 16 m while not held
+  (`hunt_chases`), sprinting past 6 m; a panel left up past 8 s is shut.
+- **`Dive(s)`** swims out to three metres of water and lets every key go
+  (the game has no dive key: a swimmer sinks unless the jump is held), until
+  the death; **`Revive`** sinks onto a bag on a sea floor and swims to shore
+  after; **`SwimOut(m)`** swims away from the shore. The long swim is
+  `Swim("reef")`: open water from the shore out to the nearest reef.
+- **Far stations**: a campfire or bench far off and short of what a new one
+  takes gathers it (stone dug, logs chopped) and makes one where it is; a
+  chest made for junk gets planks enough for the bench and the chest.
+- **Checkpoints** (owner, 2026-11-30: "You also shouldn't have to start from
+  scratch every time. Save checkpoints"): a showcase playing `--world <w>`
+  copies the world to `<w>-ckpt-<next shot>` after each passed shot, and
+  `--world <that> --showcase-from <n>` resumes it at the saved place and
+  clock (`Launch::resume_checkpoint`).
+- **The heat, the still and the drown** have a second shot list,
+  `phase-4-survival-kit` (with `--survival-kit`), starting in Tahal's desert.
+
 ## Eating in a Survival world (2026-11-27)
 
 Found while checking why fruit gave no water: in the game, nothing eaten

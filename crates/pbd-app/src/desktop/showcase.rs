@@ -451,6 +451,22 @@ struct Bot {
     /// height, so a pit under a tree on its rim is climbed out of too.
     climb_to: Option<f32>,
     climb_out_s: f32,
+    /// Climbs out given up since the last that reached open sky: each
+    /// picks another way out (2026-11-29: the same plan into the same wall
+    /// for 6.5 minutes).
+    climb_fails: u32,
+    /// Deaths seen this run; a `Dive` ends at the first after it began.
+    deaths: u32,
+    /// The deaths when the running `Dive` began (not reset with the act:
+    /// the revive runs between).
+    dive_from: Option<u32>,
+    /// Where the running `SwimOut` began.
+    swim_from: Option<Vec3>,
+    swim_way: Option<Vec3>,
+    /// Seconds the hunt has seen a panel up, not play.
+    off_play_s: f32,
+    /// Walking away from a pit given up on: this way, until then.
+    pit_leave: Option<(Vec3, f32)>,
     plan_avoid_for: Option<Vec3>,
     rmb_down: bool,
     tap_lmb_down: bool,
@@ -760,6 +776,20 @@ impl Bot {
 
     /// Walk toward a point on the ground, hopping what stalls it. Whether it
     /// has arrived; `stuck` after seconds of not getting anywhere.
+    /// The walk's stuck clock: seconds with under half a metre covered in
+    /// the last second.
+    fn track_headway(&mut self, s: &Sight) {
+        self.trail.push((s.now, s.feet.normalize_or(s.up)));
+        let keep = s.now - 3.0;
+        self.trail.retain(|(t, _)| *t >= keep);
+        let headway = pbd_app::river_walk::moved_in_last_second(&self.trail);
+        if headway.is_some_and(|m| m < 0.5) {
+            self.stuck_s += s.dt;
+        } else {
+            self.stuck_s = 0.0;
+        }
+    }
+
     fn walk_to(&mut self, s: &Sight, out: &mut Intent, point: Vec3, within: f32) -> Walked {
         let to = tangent(point - s.feet, s.up);
         let dist = to.length();
@@ -791,15 +821,7 @@ impl Bot {
             _ => self.nearest = Some((s.feet, dist, s.now)),
         }
         // No headway for a while: face the way and dig through.
-        self.trail.push((s.now, s.feet.normalize_or(s.up)));
-        let keep = s.now - 3.0;
-        self.trail.retain(|(t, _)| *t >= keep);
-        let headway = pbd_app::river_walk::moved_in_last_second(&self.trail);
-        if headway.is_some_and(|m| m < 0.5) {
-            self.stuck_s += s.dt;
-        } else {
-            self.stuck_s = 0.0;
-        }
+        self.track_headway(s);
         // Twenty seconds swimming on a walk: out at the nearest shore's
         // standing place, then on (2026-11-23: treading water at a cliff
         // drifts enough that "no headway" never held; eight minutes in the
@@ -1094,6 +1116,7 @@ impl Bot {
             return false;
         };
         let covered = (feet + 2..feet + 10).any(|l| ground.block(here, l).solid());
+        let sky_open = !covered;
         // An open pit: every neighbour solid at the chest, nowhere to step.
         let walled = ground
             .neighbours(here)
@@ -1146,7 +1169,9 @@ impl Bot {
         if !covered {
             if self.climbing_out {
                 info!("showcase: up and out: open sky over the head");
+                self.climb_fails = 0;
             }
+            self.pit_leave = None;
             self.climbing_out = false;
             self.climb_to = None;
             self.climb_out_s = 0.0;
@@ -1161,7 +1186,14 @@ impl Bot {
         // Ninety seconds, and five more for every metre still to climb.
         let to_climb = self.climb_to.map_or(0.0, |to| (to - altitude).max(0.0));
         if self.climb_out_s > 90.0 + 5.0 * to_climb {
-            warn!("showcase: up and out: gave up after 90 s");
+            self.climb_fails += 1;
+            let way = pit_leave_way(s.heading, s.up, self.climb_fails);
+            warn!(
+                "showcase: up and out: gave up after 90 s ({} in a row); walking away {:.0} degrees round",
+                self.climb_fails,
+                pit_leave_turn(self.climb_fails).to_degrees()
+            );
+            self.pit_leave = Some((way, s.now + PIT_LEAVE_S));
             self.climbing_out = false;
             self.climb_to = None;
             self.climb_out_s = 0.0;
@@ -1170,6 +1202,51 @@ impl Bot {
         }
         let centre = Vec3::from_slice(&records[here].direction_height[..3]).normalize();
         let key = records[here].key();
+        // Walking away after a give-up: along the pit, jumping, a new way
+        // each time.
+        if let Some((way, until)) = self.pit_leave {
+            if s.now < until {
+                self.steer(s, out, way, 0.0);
+                out.held.insert(KeyCode::KeyW);
+                if (s.now % 0.8) < s.dt * 1.5 {
+                    out.taps.push(KeyCode::Space);
+                }
+                return true;
+            }
+            self.pit_leave = None;
+        }
+        // A rim one block up with room over it: jumped, nothing dug or
+        // placed (a one-block pit). Another rim on each failure.
+        let step_clear = |n: usize| {
+            ground.block(n, feet).solid()
+                && !ground.block(n, feet + 1).solid()
+                && !ground.block(n, feet + 2).solid()
+                && !ground.block(here, feet + 2).solid()
+        };
+        let rims: Vec<(usize, f32)> = ground
+            .neighbours(here)
+            .into_iter()
+            .filter(|&n| step_clear(n))
+            .map(|n| {
+                let c = ground.centre(n);
+                (
+                    n,
+                    tangent(c - centre, s.up).normalize_or_zero().dot(s.heading),
+                )
+            })
+            .collect();
+        if sky_open && let Some(n) = pit_exit_choice(rims, self.climb_fails) {
+            let to = tangent(
+                ground.centre(n) * PLANET_RADIUS - s.feet.normalize_or(s.up) * PLANET_RADIUS,
+                s.up,
+            );
+            self.steer(s, out, to, -0.1);
+            out.held.insert(KeyCode::KeyW);
+            if (s.now % 0.8) < s.dt * 1.5 {
+                out.taps.push(KeyCode::Space);
+            }
+            return true;
+        }
         // The head room first: the whole column over the head dug to the sky,
         // lowest first, with each block's tool (the owner, 2026-11-22, out of
         // the bot's tunnel: the pickaxe, the column dug to the grass, then a
@@ -1329,12 +1406,13 @@ impl Bot {
             let c = ground.centre(n);
             tangent(c - centre, s.up).normalize_or_zero().dot(s.heading)
         };
-        let Some(next) = ground
+        let stairs: Vec<(usize, f32)> = ground
             .neighbours(here)
             .into_iter()
             .filter(|&n| fits(n))
-            .max_by(|&a, &b| along(a).total_cmp(&along(b)))
-        else {
+            .map(|n| (n, along(n)))
+            .collect();
+        let Some(next) = pit_exit_choice(stairs, self.climb_fails) else {
             warn!("showcase: up and out: no cell round to stair up into");
             self.climbing_out = false;
             return false;
@@ -2484,9 +2562,12 @@ impl Bot {
                     .stations(s, Material::Workbench)
                     .is_some_and(|(_, _, at)| at.distance(s.feet) < 40.0);
                 let planks_needed = if bench_near { 8 } else { 14 };
-                if carried(s.slots, "planks") < planks_needed {
+                // Enough crafts for all of it, four planks a log (2026-11-30:
+                // two crafts made 8, the bench took 6, the chest wanted 8).
+                let crafts = planks_crafts(carried(s.slots, "planks"), planks_needed);
+                if crafts > 0 {
                     self.injected
-                        .push_back(file::Act::Craft("planks".into(), 2));
+                        .push_back(file::Act::Craft("planks".into(), crafts));
                 }
                 if !bench_near {
                     self.injected
@@ -3624,6 +3705,7 @@ pub fn drive(
     // with what was being done.
     if sight.screen == Screen::Dead && bot.injected.front() != Some(&file::Act::Revive) {
         info!("showcase: died; waking up to fetch the bag");
+        bot.deaths += 1;
         bot.injected.push_front(file::Act::Revive);
         bot.reset_act(&sight);
     }
@@ -3721,6 +3803,7 @@ pub fn drive(
             bot.act = 0;
             bot.shot_s = 0.0;
             bot.reset_act(&sight);
+            checkpoint(sight.save, bot.shot + 1);
         }
         Status::Done => {
             bot.act += 1;
@@ -4094,6 +4177,7 @@ fn run(
             | Act::Seek(_)
             | Act::Shore
             | Act::Fresh
+            | Act::Hunt(..)
             | Act::Fish(_)
             | Act::Chop(_)
             | Act::Dig(..)
@@ -4115,6 +4199,21 @@ fn run(
     // Not while making room in the pack, nor while fetching an item from it
     // (it opened it on purpose; 2026-11-21: food for a woolback fetched for
     // a quarter of an hour, the pack shut by this the frame it opened).
+    // A panel up past eight seconds in an act out in the world, with a
+    // pack move or a store left mid-step by a caller that let go of it (a
+    // climb out's block select, a hunt's re-select): the move forgotten and
+    // the panel shut (2026-11-30: the pack open minutes on a chop and a
+    // hunt, no select running).
+    let panel_up = s.screen != Screen::Playing && s.screen != Screen::Dead;
+    bot.off_play_s = if in_world && panel_up {
+        bot.off_play_s + s.dt
+    } else {
+        0.0
+    };
+    if stale_panel(bot.off_play_s) {
+        bot.sel = (0, 0.0);
+        bot.room = (0, 0.0);
+    }
     if in_world
         && bot.room.0 == 0
         && bot.sel.0 == 0
@@ -4342,6 +4441,52 @@ fn run(
             None => Status::Fail(format!("no key named {key}")),
         },
         // `Shift+W`: several keys held together (a sprint).
+        Act::SwimOut(metres) => {
+            let from = *bot.swim_from.get_or_insert(s.feet);
+            let gone = tangent(s.feet - from, s.up).length();
+            if gone >= *metres || bot.act_s > 300.0 {
+                info!("showcase: swim out: {gone:.0} m in {:.0} s", bot.act_s);
+                bot.swim_from = None;
+                bot.swim_way = None;
+                return Status::Done;
+            }
+            // Away from the land, read once at the start and held (read
+            // again each few seconds, the way flipped between two banks and
+            // the swimmer went back and forth over three metres).
+            let away = *bot.swim_way.get_or_insert_with(|| {
+                // From the standing place out over the water's edge.
+                let from_land = shore(s, false).map_or_else(
+                    || tangent(s.feet - dry_ground(s), s.up),
+                    |(water, stand)| tangent(water - stand, s.up),
+                );
+                swim_out_way(from_land, s.heading)
+            });
+            bot.steer(s, out, away, 0.0);
+            out.held.insert(KeyCode::Space);
+            out.held.insert(KeyCode::KeyW);
+            Status::Running
+        }
+        Act::Dive(secs) => {
+            let from = *bot.dive_from.get_or_insert(bot.deaths);
+            if bot.deaths > from || s.screen == Screen::Dead {
+                info!("showcase: dive: drowned, and back");
+                bot.dive_from = None;
+                return Status::Done;
+            }
+            if bot.act_s > *secs {
+                bot.dive_from = None;
+                return Status::Done;
+            }
+            if dive_swims_out(surface_height(s.up)) {
+                out.held.insert(KeyCode::KeyW);
+            } else if (bot.act_s % 5.0) < s.dt {
+                info!(
+                    "showcase: dive: letting go, {:.1} m under the surface",
+                    -(s.feet.length() - PLANET_RADIUS)
+                );
+            }
+            Status::Running
+        }
         Act::Hold(key, secs) => match key.split('+').map(key_named).collect::<Option<Vec<_>>>() {
             Some(codes) if bot.act_s < *secs => {
                 out.held.extend(codes);
@@ -4560,6 +4705,15 @@ fn hand(bot: &mut Bot, name: &str, s: &Sight, out: &mut Intent) -> Status {
         0 => {
             if s.tools.held() == want {
                 return Status::Done;
+            }
+            // The wheel opens only in play: a station's panel left up by a
+            // failed bench act is shut first (2026-11-30: "the picker never
+            // showed the shovel" with the forge's panel open).
+            if s.screen != Screen::Playing {
+                if (bot.phase_s % 0.6) < s.dt * 1.5 {
+                    out.taps.push(KeyCode::Escape);
+                }
+                return Status::Running;
             }
             out.held.insert(KeyCode::KeyG);
             bot.next_phase();
@@ -5181,9 +5335,10 @@ fn hunt(bot: &mut Bot, species: &str, until: &Until, s: &Sight, out: &mut Intent
         return Status::Done;
     }
     // The hunt walks to its quarry; it digs only out of a hole. Its strokes
-    // are the weapon's.
+    // at the animal are the weapon's; a dig on the way is the tool's, on its
+    // own button (2026-11-30: every stroke the spear's, a planned dig never
+    // dug, the plan made again for minutes 107 m off).
     bot.no_dig = true;
-    out.strike = true;
     let wanted: Vec<&str> = species.split('|').collect();
     let skip = bot.hunt_skip.clone();
     let target = s
@@ -5225,6 +5380,24 @@ fn hunt(bot: &mut Bot, species: &str, until: &Until, s: &Sight, out: &mut Intent
         return Status::Running;
     };
     bot.herd_goal = None;
+    // The weapon in hand before every approach and stroke: a climb out of a
+    // hole puts a block in the slot (2026-11-29: hunting with soil in hand
+    // after `Select("stone-spear")`, the climb's block select taking over).
+    let is_weapon = |item: Item| pbd_app::held::weapon::weapon_of(item).is_some();
+    let held_weapon = s.slots.held().is_some_and(|st| is_weapon(st.item));
+    let carried_weapon = (0..CARRIED).any(|k| s.slots.get(k).is_some_and(|st| is_weapon(st.item)));
+    if !held_weapon && carried_weapon && !bot.climbing_out {
+        if (bot.act_s % 5.0) < s.dt {
+            info!("showcase: hunt: the weapon back in hand");
+        }
+        if let Status::Running = bot.select(s, out, &is_weapon) {
+            return Status::Running;
+        }
+    }
+    // A panel left up with no move under way (a climb's block select let
+    // go mid-swap): shut, back to the hunt (2026-11-30: the pack open five
+    // minutes 5 m from a hen).
+    // (A panel left up past its time is shut before the act runs.)
     let dist = tangent(animal.pos - s.feet, s.up).length();
     // The loop guard: no metre nearer this animal in `HUNT_GIVE_UP_S` and
     // it is out of reach (over a ledge, across water): another is picked,
@@ -5260,12 +5433,31 @@ fn hunt(bot: &mut Bot, species: &str, until: &Until, s: &Sight, out: &mut Intent
         // stroke at the ground ahead (that dug, 2026-11-29).
         if dist < 3.0 && bot.aim_at(s, out, centre) {
             out.held.insert(KeyCode::KeyW);
+            out.strike = true;
             out.lmb = true;
+        } else if hunt_chases(dist, animal.dead, bot.stuck_s) {
+            // Near a live one on open ground: run straight at it, no plan
+            // (2026-11-30: a plan made again each time the hen stepped, the
+            // bot never inside 7 m in four minutes). Held, the planner.
+            bot.track_headway(s);
+            let to = tangent(animal.pos - s.feet, s.up);
+            bot.steer(s, out, to, -0.1);
+            if bot.stuck_s > 0.6 && (s.now % 0.8) < s.dt * 1.5 {
+                out.taps.push(KeyCode::Space);
+            }
+            out.held.insert(KeyCode::KeyW);
+            out.held.insert(KeyCode::ShiftLeft);
         } else {
             bot.walk_to(s, out, animal.pos, 1.6);
+            // Far off a live one: sprint to close before it wanders or
+            // flees (2026-11-29: nine minutes 9 to 60 m off at a walk).
+            if hunt_sprints(dist, animal.dead, s.screen == Screen::Playing) {
+                out.held.insert(KeyCode::ShiftLeft);
+            }
         }
     } else {
         bot.aim_at(s, out, centre);
+        out.strike = true;
         out.lmb = true;
         if bot
             .stilled
@@ -5276,6 +5468,136 @@ fn hunt(bot: &mut Bot, species: &str, until: &Until, s: &Sight, out: &mut Intent
     }
     Status::Running
 }
+
+/// A checkpoint after a passed shot (owner, 2026-11-30: "You also
+/// shouldn't have to start from scratch every time. Save checkpoints"): a
+/// showcase playing a saved world (`--world`) copies it to
+/// `<world>-ckpt-<next shot>`, which `--world <that> --showcase-from <next
+/// shot>` resumes. A memory-only run has nothing to copy.
+fn checkpoint(save: &WorldSave, next_shot: usize) {
+    let Some(slot) = save.slot() else { return };
+    let from = save.root().join(&slot.id);
+    let to = save.root().join(checkpoint_id(&slot.id, next_shot));
+    let _ = std::fs::remove_dir_all(&to);
+    match copy_dir(&from, &to) {
+        Ok(()) => info!(
+            "SHOWCASE_CHECKPOINT {} (resume with --showcase-from {next_shot})",
+            to.display()
+        ),
+        Err(e) => warn!("showcase: checkpoint {} failed: {e}", to.display()),
+    }
+}
+
+/// The checkpoint's directory: the world's own id, without any checkpoint
+/// suffix it was resumed from, and the shot it resumes at.
+fn checkpoint_id(id: &str, next_shot: usize) -> String {
+    let base = id.split("-ckpt-").next().unwrap_or(id);
+    format!("{base}-ckpt-{next_shot}")
+}
+
+fn copy_dir(from: &std::path::Path, to: &std::path::Path) -> std::io::Result<()> {
+    std::fs::create_dir_all(to)?;
+    for entry in std::fs::read_dir(from)? {
+        let entry = entry?;
+        let target = to.join(entry.file_name());
+        if entry.file_type()?.is_dir() {
+            copy_dir(&entry.path(), &target)?;
+        } else {
+            std::fs::copy(entry.path(), target)?;
+        }
+    }
+    Ok(())
+}
+
+/// Seconds spent walking away from a pit given up on.
+const PIT_LEAVE_S: f32 = 8.0;
+
+/// The way out of a pit, pure: the candidates (a cell and how far along
+/// the heading it lies) best first, then the next best on each failure, so
+/// a give-up never retries the same plan.
+fn pit_exit_choice(mut cands: Vec<(usize, f32)>, fails: u32) -> Option<usize> {
+    if cands.is_empty() {
+        return None;
+    }
+    cands.sort_by(|a, b| b.1.total_cmp(&a.1).then(a.0.cmp(&b.0)));
+    Some(cands[fails as usize % cands.len()].0)
+}
+
+/// How far round from the heading a walk away from a pit turns, by the
+/// failures so far: 90, 180, 270 degrees, then round again.
+fn pit_leave_turn(fails: u32) -> f32 {
+    std::f32::consts::FRAC_PI_2 * (1 + (fails.max(1) - 1) % 3) as f32
+}
+
+fn pit_leave_way(heading: Vec3, up: Vec3, fails: u32) -> Vec3 {
+    Quat::from_axis_angle(up, pit_leave_turn(fails)) * heading
+}
+
+/// The acts that gather `n` of a station's input by hand and tool: stone
+/// dug with the shovel, logs chopped with the axe.
+fn gather_for(item: Item, n: u16) -> Option<Vec<file::Act>> {
+    let n = u32::from(n);
+    let named = |name: &str| pbd_core::station::item_named(name) == Some(item);
+    if named("stone") || item == Item::Block(Material::Stone) {
+        Some(vec![
+            file::Act::Hand("shovel".into()),
+            file::Act::Dig(file::Until::Have("stone".into(), n), 2),
+        ])
+    } else if named("log") {
+        Some(vec![
+            file::Act::Hand("axe".into()),
+            file::Act::Chop(file::Until::Have("log".into(), n)),
+        ])
+    } else {
+        None
+    }
+}
+
+/// Plank crafts (four planks from a log) to go from `have` to `need`.
+fn planks_crafts(have: u32, need: u32) -> u32 {
+    need.saturating_sub(have).div_ceil(4)
+}
+
+/// Whether a revive sinks onto its bag: within 2.5 m across and more than
+/// 1.5 m down.
+fn revive_sinks(across: f32, below: f32) -> bool {
+    across < 2.5 && below > 1.5
+}
+
+/// Whether a panel up this long in an act out in the world is a move let
+/// go of mid-step: eight seconds (a pack swap takes about two).
+fn stale_panel(up_s: f32) -> bool {
+    up_s > 8.0
+}
+
+/// The way a swim out heads: away from the land, or on ahead when the
+/// land is right underfoot (no way away from it to read).
+fn swim_out_way(from_land: Vec3, heading: Vec3) -> Vec3 {
+    if from_land.length() < 0.5 {
+        heading
+    } else {
+        from_land.normalize()
+    }
+}
+
+/// Whether a dive still swims out: the sea under it is under three metres.
+fn dive_swims_out(ground: f32) -> bool {
+    ground > -3.0
+}
+
+/// Whether the hunt runs straight at a live animal: within 16 m and not
+/// held at something (the walk's own stuck clock under two seconds).
+fn hunt_chases(dist: f32, dead: bool, stuck_s: f32) -> bool {
+    !dead && dist < 16.0 && stuck_s < 2.0
+}
+
+/// Whether the hunt sprints: a live animal more than `HUNT_SPRINT_M` off.
+fn hunt_sprints(dist: f32, dead: bool, playing: bool) -> bool {
+    playing && !dead && dist > HUNT_SPRINT_M
+}
+
+/// Past this, m, the hunt sprints at its quarry.
+const HUNT_SPRINT_M: f32 = 6.0;
 
 /// Seconds without a metre nearer before a hunt gives an animal up.
 const HUNT_GIVE_UP_S: f32 = 45.0;
@@ -5321,6 +5643,18 @@ fn revive(bot: &mut Bot, s: &Sight, out: &mut Intent) -> Status {
         .into_iter()
         .max_by_key(|(id, _)| *id);
     let Some((id, bag)) = newest else {
+        // Back in the pack under water: up and to the shore before the
+        // breath runs out (2026-11-30: a bag fetched off a sea floor 18 m
+        // down, and the swimmer drowning again over it).
+        let altitude = s.feet.length() - PLANET_RADIUS;
+        if surface_height(s.up) < 0.0 && altitude < -0.3 && bot.act_s < 300.0 {
+            out.held.insert(KeyCode::Space);
+            if let Some((_, stand)) = shore(s, false) {
+                out.held.insert(KeyCode::KeyW);
+                bot.steer(s, out, tangent(stand - s.feet, s.up), 0.3);
+            }
+            return Status::Running;
+        }
         info!("showcase: the bag is back in the pack");
         return Status::Done;
     };
@@ -5328,6 +5662,13 @@ fn revive(bot: &mut Bot, s: &Sight, out: &mut Intent) -> Status {
         return Status::Fail(format!("could not reach bag {id}"));
     }
     let at = bag.at.pos.as_vec3();
+    // A bag on a sea or lake floor: over it, every key let go so the
+    // swimmer sinks to it (no dive key; the walk swims at the surface).
+    let below = s.feet.length() - at.length();
+    if revive_sinks(tangent(at - s.feet, s.up).length(), below) {
+        bot.steer(s, out, tangent(at - s.feet, s.up), -1.2);
+        return Status::Running;
+    }
     if bot.walk_to(s, out, at, 0.8) == Walked::There {
         // On it: a step either way until the walker picks it up.
         out.held.insert(if (bot.act_s % 2.0) < 1.0 {
@@ -5361,6 +5702,12 @@ fn empty_hand(bot: &mut Bot, s: &Sight, out: &mut Intent) -> Status {
         if bot.act_s < 120.0 {
             bot.store_now = true;
             if bot.make_room(s, out) {
+                return Status::Running;
+            }
+            // A chest being made for the junk (queued by make_room): the
+            // queue runs first (2026-11-30: stalled at 42 s with the chest
+            // queued, which then freed the slot on resume).
+            if !bot.injected.is_empty() {
                 return Status::Running;
             }
         }
@@ -5736,6 +6083,26 @@ fn station(
             bot.injected.push_back(file::Act::Wait(5.0));
         }
         bot.injected.push_back(file::Act::Place(block.into()));
+        return Status::Running;
+    }
+    // Far off and short of what a new one takes: gathered here, once, then
+    // made here (2026-11-30: the campfire 89 m off over a ridge, the walk
+    // held for minutes, one stone short of a new one).
+    if bot.phase == 0
+        && !made.is_empty()
+        && at.distance(s.feet) > 2.0 * STATION_NEAR_M
+        && bot.injected.is_empty()
+        && !affordable
+        && bot.tries == 0
+        && let Some((item, n)) = short_of(s, "hand", made)
+        && let Some(acts) = gather_for(item, n)
+    {
+        info!(
+            "showcase: the {made} is {:.0} m off and a new one is short of {item:?}; gathering it",
+            at.distance(s.feet)
+        );
+        bot.tries = 1;
+        bot.injected.extend(acts);
         return Status::Running;
     }
     let row = pbd_core::station::station_of(material).expect("a station");
@@ -8473,6 +8840,100 @@ pub fn warm_stills(mut commands: Commands, player: Res<Player>, mut done: Local<
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_pit_given_up_on_is_left_another_way_each_time() {
+        let cands = vec![(7, 0.2), (3, 0.9), (5, -0.5)];
+        assert_eq!(
+            pit_exit_choice(cands.clone(), 0),
+            Some(3),
+            "best along the heading first"
+        );
+        assert_eq!(pit_exit_choice(cands.clone(), 1), Some(7), "then the next");
+        assert_eq!(pit_exit_choice(cands.clone(), 2), Some(5));
+        assert_eq!(pit_exit_choice(cands, 3), Some(3), "and round again");
+        assert_eq!(pit_exit_choice(Vec::new(), 2), None);
+        let turns: Vec<f32> = (1..=4)
+            .map(|f| pit_leave_turn(f).to_degrees().round())
+            .collect();
+        assert_eq!(
+            turns,
+            vec![90.0, 180.0, 270.0, 90.0],
+            "never the same way twice running"
+        );
+        let way = pit_leave_way(Vec3::X, Vec3::Y, 2);
+        assert!(way.distance(-Vec3::X) < 1e-5);
+    }
+
+    #[test]
+    fn the_hunt_chases_straight_only_near_and_unheld() {
+        assert!(hunt_chases(10.0, false, 0.0));
+        assert!(!hunt_chases(30.0, false, 0.0), "far: the planner");
+        assert!(
+            !hunt_chases(10.0, false, 3.0),
+            "held at a wall: the planner"
+        );
+        assert!(!hunt_chases(10.0, true, 0.0));
+    }
+
+    #[test]
+    fn the_hunt_sprints_only_at_a_live_animal_far_off() {
+        assert!(hunt_sprints(20.0, false, true));
+        assert!(!hunt_sprints(4.0, false, true), "near: walk in and strike");
+        assert!(!hunt_sprints(20.0, true, true), "a kill does not run");
+        assert!(!hunt_sprints(20.0, false, false), "not with a panel open");
+    }
+
+    #[test]
+    fn a_far_station_is_gathered_for_stone_and_logs_only() {
+        let stone = gather_for(pbd_core::station::item_named("stone").unwrap(), 5).expect("stone");
+        assert_eq!(
+            stone[1],
+            file::Act::Dig(file::Until::Have("stone".into(), 5), 2)
+        );
+        let logs = gather_for(pbd_core::station::item_named("log").unwrap(), 2).expect("logs");
+        assert_eq!(logs[0], file::Act::Hand("axe".into()));
+        assert!(gather_for(Item::Block(Material::Soil), 1).is_none());
+    }
+
+    #[test]
+    fn a_chest_and_bench_get_planks_enough_for_both() {
+        assert_eq!(planks_crafts(0, 14), 4);
+        assert_eq!(planks_crafts(2, 8), 2);
+        assert_eq!(planks_crafts(9, 8), 0);
+    }
+
+    #[test]
+    fn a_revive_sinks_onto_a_bag_under_it_only() {
+        assert!(revive_sinks(1.0, 17.0));
+        assert!(!revive_sinks(10.0, 17.0), "far across: swim to it first");
+        assert!(!revive_sinks(1.0, 0.5), "on the same ground: walk over it");
+    }
+
+    #[test]
+    fn a_panel_left_up_is_shut_after_eight_seconds() {
+        assert!(!stale_panel(2.0));
+        assert!(stale_panel(8.5));
+    }
+
+    #[test]
+    fn a_swim_out_heads_away_from_the_land() {
+        assert_eq!(swim_out_way(Vec3::X * 10.0, Vec3::Z), Vec3::X);
+        assert_eq!(swim_out_way(Vec3::X * 0.1, Vec3::Z), Vec3::Z);
+    }
+
+    #[test]
+    fn a_dive_swims_out_to_three_metres_then_lets_go() {
+        assert!(dive_swims_out(1.0));
+        assert!(dive_swims_out(-2.0));
+        assert!(!dive_swims_out(-4.0));
+    }
+
+    #[test]
+    fn a_checkpoint_is_named_off_the_world_not_the_checkpoint_it_came_from() {
+        assert_eq!(checkpoint_id("bot4", 9), "bot4-ckpt-9");
+        assert_eq!(checkpoint_id("bot4-ckpt-9", 13), "bot4-ckpt-13");
+    }
     use bevy::time::TimeUpdateStrategy;
     use std::time::Duration;
 

@@ -561,6 +561,8 @@ pub struct Watch {
     /// Climbed metres not yet spent.
     climbed_m: f32,
     body_c_was: Option<f32>,
+    /// Seconds since the last `SURVIVAL_FEEL` line.
+    feel_log_s: f32,
     /// The body's state last frame: a change to fine counts `cool` or
     /// `warm` for the missions.
     state_was: Option<pbd_core::survival::temperature::BodyState>,
@@ -728,6 +730,25 @@ pub(crate) fn tick(
     };
     survival.feel_c = tick.feel_c;
     let vitals = save.vitals();
+    // MEASUREMENT (survival bot run 4): what the body feels, every ten
+    // seconds of play, so a run's log says why the body is or is not warming.
+    watch.feel_log_s += dt;
+    if watch.feel_log_s >= 10.0 {
+        watch.feel_log_s = 0.0;
+        let e = &conditions.exposure;
+        info!(
+            "SURVIVAL_FEEL air {:.1} C sun {:.0} W/m2 humid {:.2} wind {:.1} shaded {} sheltered {} wet {} feel {:.1} C body {:.2} C",
+            e.air_c,
+            e.sunlight_wm2,
+            e.humidity,
+            e.wind_mps,
+            e.shaded,
+            e.sheltered,
+            e.wet,
+            tick.feel_c,
+            vitals.as_ref().map_or(f32::NAN, |v| v.body_c)
+        );
+    }
     if let Some(v) = vitals.as_ref() {
         if let Some(was) = watch.body_c_was
             && dt > 0.0

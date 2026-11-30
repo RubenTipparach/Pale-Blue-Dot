@@ -1736,7 +1736,22 @@ impl Launch {
                 || result.fly,
             "--height requires --fly, or --view shore or dive with a static --capture"
         );
+        result.resume_checkpoint();
         result
+    }
+
+    /// A showcase resumed from a checkpoint (`--world` with `--showcase-from`
+    /// past the first shot; owner, 2026-11-30: "You also shouldn't have to
+    /// start from scratch every time. Save checkpoints"): the saved world's
+    /// own place and clock stand, not the shot list's start.
+    fn resume_checkpoint(&mut self) {
+        if self.showcase.is_some() && self.world.is_some() && self.showcase_from > 1 {
+            self.at = None;
+            self.spawn = None;
+            self.yaw = None;
+            self.time = None;
+            self.day = None;
+        }
     }
 }
 
@@ -6476,6 +6491,36 @@ mod tests {
     /// `planet_gen::tests::version_4_makes_the_ground_every_old_world_was_made_on`.
     /// Version 5 moves the moisture, not the heights, and the spawn is on
     /// fields there too.
+    #[test]
+    fn a_showcase_resumed_from_a_checkpoint_keeps_the_saves_place_and_clock() {
+        let args = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        let fresh = Launch::parse(&args(&["--showcase", "phase-4-survival"]));
+        assert!(
+            fresh.at.is_some() && fresh.time.is_some(),
+            "a fresh run starts where the file says"
+        );
+        let resumed = Launch::parse(&args(&[
+            "--showcase",
+            "phase-4-survival",
+            "--world",
+            "ckpt",
+            "--showcase-from",
+            "9",
+        ]));
+        assert_eq!(resumed.showcase_from, 9);
+        assert!(resumed.at.is_none() && resumed.time.is_none() && resumed.yaw.is_none());
+        let first = Launch::parse(&args(&[
+            "--showcase",
+            "phase-4-survival",
+            "--world",
+            "ckpt",
+        ]));
+        assert!(
+            first.at.is_some(),
+            "a named world from shot 1 is a new start"
+        );
+    }
+
     #[test]
     fn an_old_worlds_spawn_column_is_the_ground_it_was() {
         let old = pbd_app::saves::Slot {
