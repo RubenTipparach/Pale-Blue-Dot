@@ -5,6 +5,12 @@
   descriptive text in its info modal; on the tracker. Verify: the owner
   approves it.
 
+- [x] 1.2 M41 version 6: the beam into first person, the cabin, the one-take
+  departure through the planet's LOD and out of the system, and the three
+  planet kits (dead, city with its new blocks and three tiers, green) as
+  tabs; `tools/art/city_blocks_art.py` for the new textures. Verify: the
+  owner approves it.
+
 ## 2. The game (after approval)
 
 - [ ] 2.1 The bedroll block and recipe, and the one mission A night's sleep (make, place, sleep);

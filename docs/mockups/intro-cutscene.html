@@ -85,6 +85,9 @@ dialog .x { float: right; font: 20px/1 var(--body); background: none; border: 0;
   <a href="#missions" role="tab" data-tab="missions">MISSIONS</a>
   <a href="#cutscene" role="tab" data-tab="cutscene">CUTSCENE</a>
   <a href="#wake" role="tab" data-tab="wake">WAKE UP</a>
+  <a href="#dead" role="tab" data-tab="dead">DEAD WORLD</a>
+  <a href="#city" role="tab" data-tab="city">CITY WORLD</a>
+  <a href="#green" role="tab" data-tab="green">GREEN WORLD</a>
 </nav>
 
 <main>
@@ -126,6 +129,18 @@ dialog .x { float: right; font: 20px/1 var(--body); background: none; border: 0;
 <section id="tab-wake" data-panel="wake" hidden>
   <div id="wakePanel" style="display:flex;justify-content:center;padding:28px 0"></div>
 </section>
+<section id="kit-dead" data-panel="dead" hidden>
+  <div class="stage"><canvas style="touch-action:none"></canvas></div>
+  <div class="controls"></div>
+</section>
+<section id="kit-city" data-panel="city" hidden>
+  <div class="stage"><canvas style="touch-action:none"></canvas></div>
+  <div class="controls"></div>
+</section>
+<section id="kit-green" data-panel="green" hidden>
+  <div class="stage"><canvas style="touch-action:none"></canvas></div>
+  <div class="controls"></div>
+</section>
 </main>
 
 <dialog id="info">
@@ -134,22 +149,31 @@ dialog .x { float: right; font: 20px/1 var(--body); background: none; border: 0;
   <p>The owner, 2026-11-30: after Make a fire, a bedroll from plant fibre and a night's sleep in it. The night comes as you sleep (already night, the scene plays at once). A flying saucer's light wakes you, its beam lifts you aboard, and aliens take you on a ride: out of the window the world falls away. They show you three star systems, a dead world, a prosperous ecumenopolis and a solarpunk world, a taste of what is ahead. "What path will you take?" Beams of knowledge, a vortex of technology, and you wake by your bedroll and pick the branch to follow.</p>
   <h2>Tabs</h2>
   <ul>
-    <li><b>Missions</b>: the trunk's end as the missions screen shows it, with the new node, A night's sleep (make a bedroll, set it down, sleep in it: version 3, on the owner's "Sleep and bedroll should be one mission"), and the branches that now wait on it.</li>
-    <li><b>Cutscene</b>: the nine shots. PLAY runs them all (about 75 s); a numbered button jumps to a shot and holds it. Nothing moves until you press one.</li>
+    <li><b>Missions</b>: the trunk's end as the missions screen shows it, with the new node, A night's sleep (make a bedroll, set it down, sleep in it), and the branches that now wait on it.</li>
+    <li><b>Cutscene</b>: the ten shots. PLAY runs them all (about 106 s); a numbered button jumps to a shot and holds it. Nothing moves until you press one.</li>
     <li><b>Wake up</b>: the branch picker by itself.</li>
+    <li><b>Dead world, City world, Green world</b> (version 6): each planet type's asset kit, to look round. Drag to turn, wheel or pinch to zoom, DAY and NIGHT. The city's TIERS tints its three detail tiers: near blocks, seven-cell districts, and the ring of lit night windows that stands for the rest of the ecumenopolis.</li>
   </ul>
   <h2>The shots</h2>
   <ol>
     <li>Asleep: the sky turns from dusk to night over the camp; a light grows overhead.</li>
-    <li>The saucer hangs over the camp; its beam lifts you.</li>
-    <li>Inside: two aliens either side of the round window; the planet falls away.</li>
-    <li>A dead world under a dim red star.</li>
-    <li>An ecumenopolis, its night side one city.</li>
-    <li>A solarpunk world with orbital gardens.</li>
-    <li>"What path will you take?" and the beams.</li>
-    <li>The vortex: windmill, gear, cart wheel, train, rocket, reactor, station ring.</li>
+    <li>The beam: seen from outside as you are drawn up out of the bedroll, then the view goes into your own eyes as you are lifted and stays there, looking up into the saucer.</li>
+    <li>Aboard, in first person: a round cabin of ribbed alien panels, a ring of windows, a curved console of lit glyphs, a turning star chart; two aliens at the console.</li>
+    <li>Departure, one take: the saucer rises from the camp, the camp's cells hand over to the far tier's coarser cells, those to the whole planet with its air, and on past the moon and a ringed gas giant until the star is one more light. Each hand-over is a fade over a second, never a pop.</li>
+    <li>A dead world under a dim red star, then down over its roofless town, dead trees and rusted machines.</li>
+    <li>An ecumenopolis, its night side one city, then low between its towers.</li>
+    <li>A green world with orbital gardens, then over its garden towers, solar canopies, mills and aqueducts.</li>
+    <li>"What path will you take?" and the beams, in first person.</li>
+    <li>The vortex: the game's own baked models, textured, flying past.</li>
     <li>Morning by the bedroll, and the branch picker.</li>
   </ol>
+  <h2>The planet kits (version 6)</h2>
+  <ul>
+    <li>Built from the game's pieces wherever one fits: the hex cell and its columns, the terrain and lunar atlas, the settlement textures (brick, slate, plaster, marble, timber, iron, thatch), the tree, and the baked windmill, water mill, noria, power pole, belt and aqueduct trestle.</li>
+    <li>New pieces where the game has none: city facade (with its lit-window map), cladding panel, landing pad, roof plant, vent, solar panel, and the saucer's alien panel and glyphs, 32 px tiles drawn by <code>tools/art/city_blocks_art.py</code> in the game's palette.</li>
+    <li>The ecumenopolis is too big to draw cell by cell, so it is drawn in tiers like the home planet: full blocks near, simplified districts further, lit windows on the horizon. In the game these become the LOD tiers of the planet renderer.</li>
+    <li>All three worlds are meant to be explorable in the game later (change <code>star-systems</code>); these kits are their first pieces.</li>
+  </ul>
   <h2>In the game</h2>
   <ul>
     <li>One mission, A night's sleep, is appended to the starter missions; the branches that needed Fire need it. A saved world that already has its branches open keeps them.</li>
@@ -163,9 +187,10 @@ dialog .x { float: right; font: 20px/1 var(--body); background: none; border: 0;
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
-<script src="intro-cutscene/scene-kit.js?v=1"></script>
+<script src="intro-cutscene/scene-kit.js?v=2"></script>
 <script src="intro-cutscene/figure-kit.js?v=1"></script>
-<script src="intro-cutscene/models.js?v=1"></script>
+<script src="intro-cutscene/models.js?v=2"></script>
+<script src="intro-cutscene/kits.js?v=1"></script>
 <script>
 "use strict";
 // ================================================================ tabs and modal
@@ -179,7 +204,6 @@ function openTab(name) {
   if (name === "cutscene") { if (!cut) cut = makeCutscene(); cut.start(); } else if (cut) cut.stop();
 }
 window.addEventListener("hashchange", () => openTab(location.hash.slice(1)));
-openTab(location.hash.slice(1) || "missions");
 const info = document.getElementById("info");
 document.getElementById("infoBtn").onclick = () => info.showModal();
 document.getElementById("infoX").onclick = () => info.close();
@@ -211,281 +235,301 @@ picker(document.getElementById("wakePanel"));
 // ================================================================ the cutscene, in the game's own art
 // The kit is M40's (intro-cutscene/scene-kit.js and figure-kit.js, copied from multiplayer/):
 // the game's hex cell, its terrain atlas and settlement textures, block light per pixel, its tree,
-// and M5's townsfolk figure. The props in the vortex are the game's baked models
-// (assets/models/props/power_props.glb, automation_props.glb, vehicles/loon/loon.glb).
+// and M5's townsfolk figure. kits.js adds the saucer's cabin, the three planet kits, the home
+// planet's far tier and the game's baked props textured from their .ron rows.
 const v3 = (x, y, z) => new THREE.Vector3(x, y, z);
 const lin = h => new THREE.Color(h).convertSRGBToLinear();
+const ease = t => t * t * (3 - 2 * t), mix = (a, b, t) => a + (b - a) * t, clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const lathe = (pts, seg) => { const g = new THREE.LatheGeometry(pts.map(([x, y]) => new THREE.Vector2(x, y)), seg || 24); g.computeVertexNormals(); return g; };
+const glow = (c, o = 0.5) => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: o, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false });
+// a soft round glow for sprites (a bare sprite draws as a square)
+let RADIAL = null;
+function radial() {
+  if (RADIAL) return RADIAL;
+  const cv = document.createElement("canvas"); cv.width = cv.height = 64; const g = cv.getContext("2d");
+  const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, "rgba(255,255,255,1)"); gr.addColorStop(0.25, "rgba(255,255,255,0.45)"); gr.addColorStop(1, "rgba(255,255,255,0)");
+  g.fillStyle = gr; g.fillRect(0, 0, 64, 64); return (RADIAL = new THREE.CanvasTexture(cv));
+}
+function starField(n, r) {
+  const g = new THREE.BufferGeometry(), p = [];
+  for (let i = 0; i < n; i++) { const a = Math.random() * Math.PI * 2, b = Math.acos(Math.random() * 2 - 1); p.push(Math.sin(b) * Math.cos(a) * r, Math.cos(b) * r, Math.sin(b) * Math.sin(a) * r); }
+  g.setAttribute("position", new THREE.Float32BufferAttribute(p, 3));
+  return new THREE.Points(g, new THREE.PointsMaterial({ color: 0xffffff, size: 2, sizeAttenuation: false, transparent: true, fog: false, depthWrite: false }));
+}
+// fade a group's meshes (their materials are their own: cloned once)
+function own(group) { group.traverse(o => { if (o.isMesh && !o.userData.own) { o.material = o.material.clone(); o.userData.own = true; } }); return group; }
+function fadeGroup(group, a) {
+  group.visible = a > 0.001;
+  group.traverse(o => { if (!o.isMesh || !o.material) return; const m = o.material; const t = a < 0.999; if (m.transparent !== t || (t && m.opacity !== a)) { m.transparent = t || !!o.userData.glass; m.opacity = t ? a : (o.userData.glass ? m.opacity : 1); m.depthWrite = !t; m.needsUpdate = m.transparent !== t; } });
+}
 
 function makeCutscene() {
   const canvas = document.getElementById("view"), stage = document.getElementById("stage");
-  const R = new THREE.WebGLRenderer({ canvas, antialias: true });
+  const R = new THREE.WebGLRenderer({ canvas, antialias: true, logarithmicDepthBuffer: true });
   R.outputEncoding = THREE.sRGBEncoding; R.setPixelRatio(Math.min(1.5, devicePixelRatio));
   R.shadowMap.enabled = true; R.shadowMap.type = THREE.PCFSoftShadowMap;
   const scene = new THREE.Scene();
-  const FOG = new THREE.Fog(0x0e1424, 40, 140); scene.fog = FOG;
-  const cam = new THREE.PerspectiveCamera(55, 16 / 9, 0.05, 6000);
+  const FOG = new THREE.Fog(0x0e1424, 60, 220); scene.fog = FOG;
+  const cam = new THREE.PerspectiveCamera(55, 16 / 9, 0.05, 2e7);
   const sub = document.getElementById("subline"), fade = document.getElementById("fade"), flash = document.getElementById("flash");
   const stagePicker = document.getElementById("stagePicker");
-  const lit = (name, extra) => PBD.mat(name, extra || {});
   const litMap = (tex, extra) => PBD.litMaterial(tex, 0xffffff, extra || {});
-  const glow = c => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false });
-  const lathe = (pts, seg) => { const g = new THREE.LatheGeometry(pts.map(([x, y]) => new THREE.Vector2(x, y)), seg || 24); g.computeVertexNormals(); return g; };
 
-  // the sun and moon, and the sky's fill (M40's night: a moon dim enough that the lamps read)
   const sunL = new THREE.DirectionalLight(0xffffff, 1.8); sunL.castShadow = true; sunL.shadow.mapSize.set(1024, 1024);
   Object.assign(sunL.shadow.camera, { left: -20, right: 20, top: 20, bottom: -20, near: 1, far: 140 }); scene.add(sunL); scene.add(sunL.target);
   const hemi = new THREE.HemisphereLight(0xffffff, 0x5a5040, 0.5); scene.add(hemi);
+  const stars = starField(2600, 1.5e7); scene.add(stars);
   function sky(kind, k) {
-    // kind: day | dusk | night, k blends dusk to night
     const DAY = new THREE.Color(0x9fc6e2), DUSK = new THREE.Color(0x6a5a8a), NIGHT = new THREE.Color(0x0e1424);
-    let c, sunI, hI;
-    if (kind === "day") { c = DAY; sunL.color.setHSL(0.09, 0.5, 0.85); sunI = 1.8; hI = 0.57; PBD.LU.uLamp.value = 0; }
-    else { c = DUSK.clone().lerp(NIGHT, k); sunL.color.set(0xffb070).lerp(new THREE.Color(0x8fa6d8), k); sunI = 0.6 * (1 - k) + 0.035 * k; hI = 0.25 * (1 - k) + 0.01 * k; PBD.LU.uLamp.value = 0.3 + 0.55 * k; }
-    scene.background = c.clone(); scene.fog.color.copy(c);
-    sunL.intensity = sunI; hemi.intensity = hI; hemi.color.copy(c).lerp(new THREE.Color(0xffffff), 0.35);
+    let c;
+    if (kind === "day") { c = DAY; sunL.color.setHSL(0.09, 0.5, 0.85); sunL.intensity = 1.8; hemi.intensity = 0.57; PBD.LU.uLamp.value = 0; }
+    else { c = DUSK.clone().lerp(NIGHT, k); sunL.color.set(0xffb070).lerp(new THREE.Color(0x8fa6d8), k); sunL.intensity = 0.6 * (1 - k) + 0.05 * k; hemi.intensity = 0.25 * (1 - k) + 0.02 * k; PBD.LU.uLamp.value = 0.3 + 0.55 * k; }
+    scene.background = c.clone(); FOG.color.copy(c);
+    hemi.color.copy(c).lerp(new THREE.Color(0xffffff), 0.35);
     stars.material.opacity = kind === "day" ? 0 : k;
   }
 
-  // ---------------- stars
-  const sg = new THREE.BufferGeometry(), sp = [];
-  for (let i = 0; i < 2500; i++) { const a = Math.random() * Math.PI * 2, b = Math.acos(Math.random() * 2 - 1); sp.push(Math.sin(b) * Math.cos(a) * 3000, Math.abs(Math.cos(b)) * 3000 - 200, Math.sin(b) * Math.sin(a) * 3000); }
-  sg.setAttribute("position", new THREE.Float32BufferAttribute(sp, 3));
-  const stars = new THREE.Points(sg, new THREE.PointsMaterial({ color: 0xffffff, size: 2, sizeAttenuation: false, transparent: true, fog: false }));
-  scene.add(stars);
-
-  // ---------------- the camp: the game's hex cells, trees, a campfire, the bedroll
+  // ---------------- the camp (the near tier): the game's hex cells, trees, the campfire, the bedroll
   const camp = new THREE.Group(); scene.add(camp);
-  const GS = new PBD.GeoSet();
-  const hexPts = (x, z) => { const p = []; for (let i = 0; i < 6; i++) { const a = Math.PI / 6 + i * Math.PI / 3; p.push([x + PBD.R * Math.cos(a), z + PBD.R * Math.sin(a)]); } return p; };
-  const cellXZ = (c, r) => [PBD.W * (c + 0.5 * PBD.par(r)), PBD.ROW * r];
-  const groundY = (c, r) => { const d = Math.hypot(c, r * 0.87); return d < 4 ? 0 : Math.floor(PBD.hash2(c, r) * 1.6 + (d > 9 ? 1 : 0)); };
-  for (let r = -16; r <= 16; r++) for (let c = -16; c <= 16; c++) {
-    const [x, z] = cellXZ(c, r); if (Math.hypot(x, z) > 46) continue;
-    const y = groundY(c, r), pts = hexPts(x, z);
-    GS.prism("a:grass", null, pts, y - 1, y, { uvTop: PBD.cellUV(x, z) });
-    for (let i = 0; i < 6; i++) { const a = pts[i], b = pts[(i + 1) % 6]; GS.g("a:grassside").face([[a[0], y - 3, a[1]], [b[0], y - 3, b[1]], [b[0], y, b[1]], [a[0], y, a[1]]], [(a[0] + b[0]) / 2 - x, 0, (a[1] + b[1]) / 2 - z], PBD.sideUV(a, b, y)); }
-    const d = Math.hypot(c, r * 0.87);
-    if (d > 5 && PBD.hash2(c * 3, r * 7) > 0.8) PBD.tree(GS, pts, x, z, y, c * 101 + r, "a:bark", "a:leaves");
+  {
+    const GS = new PBD.GeoSet();
+    const groundY = (c, r) => { const d = Math.hypot(c, r * 0.87); return d < 4 ? 0 : Math.floor(PBD.hash2(c, r) * 1.6 + (d > 9 ? 1 : 0)); };
+    for (let r = -16; r <= 16; r++) for (let c = -16; c <= 16; c++) {
+      const [x, z] = KITS.cellXZ(c, r); if (Math.hypot(x, z) > 44) continue;
+      const y = groundY(c, r), pts = KITS.column(GS, "a:grass", "a:grassside", x, z, y - 3, y);
+      if (Math.hypot(c, r * 0.87) > 5 && PBD.hash2(c * 3, r * 7) > 0.8) PBD.tree(GS, pts, x, z, y, c * 101 + r, "a:bark", "a:leaves");
+    }
+    KITS.add(GS, camp);
   }
-  PBD.addMeshes(GS, camp);
-  // the campfire: a ring of stone, two logs, the flame; the block light it throws
-  const FIRE = v3(0, 0, 0);
-  const stoneM = lit("a:stone"), logM = lit("timber");
+  const stoneM = PBD.mat("a:stone"), logM = PBD.mat("timber");
   for (let i = 0; i < 7; i++) { const a = i / 7 * Math.PI * 2; const s = new THREE.Mesh(lathe([[0, 0], [0.2, 0.02], [0.22, 0.14], [0.12, 0.24], [0, 0.26]], 6), stoneM); s.position.set(Math.cos(a) * 0.6, 0, Math.sin(a) * 0.6); s.rotation.y = a; s.castShadow = true; camp.add(s); }
   for (const a of [0.3, 1.9]) { const l = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.09, 1.0, 7), logM); l.rotation.set(0, a, Math.PI / 2); l.position.y = 0.1; camp.add(l); }
   const flame = new THREE.Mesh(lathe([[0, 0], [0.2, 0.1], [0.16, 0.35], [0.05, 0.65], [0, 0.72]], 8), new THREE.MeshBasicMaterial({ color: 0xff9a3a, fog: false }));
   flame.position.y = 0.12; camp.add(flame);
-  // the bedroll: one rolled linen form with its rope ties painted in, by the fire
-    // the bedroll: the game's own (survival_places.rs, `bedroll_mesh` and `bedroll_height`), one
-  // surface over a 14 x 48 grid, its pad's long edges rolled down into the ground and the rolled
-  // blanket at the head swelling out of it; tools/art/bedroll_texture.py's wool, hide binding and
-  // tie painted on, once across and twice along; normals from the height's own slope
+  // the bedroll: the game's own (survival_places.rs, `bedroll_mesh` and `bedroll_height`), its
+  // texture by tools/art/bedroll_texture.py, once across and twice along
   const BW = 0.78, BL = 1.95, PAD = 0.05, ROLLH = 0.15, ROLLS = 0.09;
   const sm = x => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); };
-  const bedH = (u, v) => {
-    const s = Math.abs(2 * u - 1), across = sm((1 - s) / 0.12), rollAcross = sm((1 - s) / 0.35);
-    const foot = sm((1 - v) / 0.04), head = Math.min(1, Math.max(0, v / 0.02)), r = Math.min(1, Math.max(-1, (v - ROLLS) / ROLLS));
-    return across * PAD * foot * head + ROLLH * Math.max(0, 1 - r * r) * rollAcross;
-  };
+  const bedH = (u, v) => { const s = Math.abs(2 * u - 1), across = sm((1 - s) / 0.12), rollAcross = sm((1 - s) / 0.35), foot = sm((1 - v) / 0.04), head = Math.min(1, Math.max(0, v / 0.02)), r = Math.min(1, Math.max(-1, (v - ROLLS) / ROLLS)); return across * PAD * foot * head + ROLLH * Math.max(0, 1 - r * r) * rollAcross; };
   const bedGeo = (() => {
-    const NX = 14, NZ = 48, P = [], N = [], U = [], I = [];
-    for (let j = 0; j <= NZ; j++) for (let i = 0; i <= NX; i++) {
-      const u = i / NX, v = j / NZ, e = 1e-3;
-      P.push((u - 0.5) * BW, 0.008 + bedH(u, v), (v - 0.5) * BL);
-      const dx = (bedH(Math.min(1, u + e), v) - bedH(Math.max(0, u - e), v)) / (2 * e * BW), dz = (bedH(u, Math.min(1, v + e)) - bedH(u, Math.max(0, v - e))) / (2 * e * BL);
-      const n = v3(-dx, 1, -dz).normalize(); N.push(n.x, n.y, n.z); U.push(u, 1 - v * 2);
-    }
+    const NX = 14, NZ = 48, Pp = [], N = [], U = [], I = [];
+    for (let j = 0; j <= NZ; j++) for (let i = 0; i <= NX; i++) { const u = i / NX, v = j / NZ, e = 1e-3; Pp.push((u - 0.5) * BW, 0.008 + bedH(u, v), (v - 0.5) * BL); const dx = (bedH(Math.min(1, u + e), v) - bedH(Math.max(0, u - e), v)) / (2 * e * BW), dz = (bedH(u, Math.min(1, v + e)) - bedH(u, Math.max(0, v - e))) / (2 * e * BL); const n = v3(-dx, 1, -dz).normalize(); N.push(n.x, n.y, n.z); U.push(u, 1 - v * 2); }
     for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) { const a = j * (NX + 1) + i, b = a + 1, c = a + NX + 1, d = c + 1; I.push(a, c, b, b, c, d); }
-    const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(N, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(U, 2)); g.setIndex(I);
-    return g;
+    const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(Pp, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(N, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(U, 2)); g.setIndex(I); return g;
   })();
-  // laid along +x from x0, its head (the mesh's -z) toward +x
   const ROLL = { x0: 1.0, len: BL, z: 0.7 };
-  const bedroll = new THREE.Mesh(bedGeo, litMap(PBD.game("bedroll")));
-  bedroll.rotation.y = -Math.PI / 2; bedroll.position.set(ROLL.x0 + BL / 2, 0, ROLL.z);
-  bedroll.receiveShadow = true; camp.add(bedroll);
+  const bedroll = new THREE.Mesh(bedGeo, litMap(PBD.game("bedroll"))); bedroll.rotation.y = -Math.PI / 2; bedroll.position.set(ROLL.x0 + BL / 2, 0, ROLL.z); bedroll.receiveShadow = true; camp.add(bedroll);
 
   // ---------------- the player: M5's townsfolk figure, the player's own look (M40)
   const spec = FK.genSpec(20261127, 0, window.FK_FIELDS);
   Object.assign(spec, { hair: "crop", beard: "none", mood: "sleepy" });
   const P = FK.friend(spec); FK.setExprOn(P, "sleepy", true); FK.liveFace(P, 0);
   P.g.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
-  camp.add(P.g);
+  scene.add(P.g);
+  const LIE_Q = new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2, 0, -Math.PI / 2, "XYZ"));
+  const LIE_P = v3(ROLL.x0 + ROLL.len * (1 - ROLLS) + 0.12 - spec.h, PAD + 0.14, ROLL.z);
+  const UP_Q = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, -1.2, 0));
 
-  // ---------------- the saucer: a lathed hull in the game's iron, a lit dome, rim lights
+  // ---------------- the home planet's other tiers (design 8): the far cells, the planet, its air
+  const HR = KITS.HOME_R;
+  const far = own(KITS.homeFar()); scene.add(far);
+  const fill = new THREE.Group(); scene.add(fill);   // the far tier's cells over the camp, for when the camp is gone
+  { const GS = new PBD.GeoSet(); for (let r = -4; r <= 4; r++) for (let c = -4; c <= 4; c++) { const [x, z] = KITS.cellXZ(c, r, 4); if (Math.hypot(x, z) > 44) continue; KITS.column(GS, "a:grass", "a:grassside", x, z, -8, Math.floor(PBD.hash2(c, r) * 2), 4); } KITS.add(GS, fill); own(fill); }
+  const homeMap = KITS.MAPS.home();
+  const homeSphere = new THREE.Mesh(new THREE.SphereGeometry(HR - 1.5, 96, 64), new THREE.MeshStandardMaterial({ map: homeMap, roughness: 1 }));
+  homeSphere.position.set(0, -HR, 0); scene.add(homeSphere);
+  const air = new THREE.Mesh(new THREE.SphereGeometry(HR * 1.05, 64, 48), new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, side: THREE.BackSide, blending: THREE.AdditiveBlending,
+    uniforms: { c: { value: new THREE.Color(0x6aa8ff) }, a: { value: 1 } },
+    vertexShader: "varying vec3 vN; varying vec3 vV; void main(){ vec4 w = modelViewMatrix * vec4(position,1.0); vN = normalize(normalMatrix*normal); vV = normalize(-w.xyz); gl_Position = projectionMatrix*w; }",
+    fragmentShader: "uniform vec3 c; uniform float a; varying vec3 vN; varying vec3 vV; void main(){ float f = pow(1.0 - abs(dot(vN, vV)), 3.0); gl_FragColor = vec4(c * f * 1.6 * a, f * a); }",
+  }));
+  air.position.copy(homeSphere.position); scene.add(air);
+  // the system: a moon (300 m, level 7), a ringed gas giant (9600 m, level 12), the star
+  const moon = new THREE.Mesh(new THREE.SphereGeometry(300, 48, 32), new THREE.MeshStandardMaterial({ map: KITS.MAPS.dead(), roughness: 1 })); moon.position.set(-5200, 900, -9000); scene.add(moon);
+  const giant = new THREE.Group(); scene.add(giant); giant.position.set(52000, 6000, -120000);
+  { const cv = document.createElement("canvas"); cv.width = 16; cv.height = 128; const g = cv.getContext("2d"); for (let y = 0; y < 128; y++) { const b = Math.sin(y * 0.31) * 0.5 + Math.sin(y * 0.09 + 1) * 0.5; g.fillStyle = `rgb(${200 + b * 30},${160 + b * 30},${110 + b * 20})`; g.fillRect(0, y, 16, 1); } const t = new THREE.CanvasTexture(cv); t.encoding = THREE.sRGBEncoding; t.magFilter = THREE.NearestFilter;
+    giant.add(new THREE.Mesh(new THREE.SphereGeometry(9600, 64, 48), new THREE.MeshStandardMaterial({ map: t, roughness: 1 })));
+    const ring = new THREE.Mesh(new THREE.RingGeometry(12500, 19500, 96, 1), new THREE.MeshStandardMaterial({ color: 0xd8c8a0, transparent: true, opacity: 0.55, side: THREE.DoubleSide, roughness: 1 })); ring.rotation.x = Math.PI / 2 - 0.35; giant.add(ring); }
+  const SUN_AT = v3(-600000, 80000, 900000);
+  const sunBall = new THREE.Mesh(new THREE.SphereGeometry(40000, 32, 16), new THREE.MeshBasicMaterial({ color: 0xfff2d0, fog: false })); sunBall.position.copy(SUN_AT); scene.add(sunBall);
+  const sunGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: radial(), color: 0xffe0a0, transparent: true, opacity: 0.6, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })); sunGlow.position.copy(SUN_AT); sunGlow.scale.setScalar(260000); scene.add(sunGlow);
+  const space = [homeSphere, air, moon, giant, sunBall, sunGlow];
+
+  // ---------------- the saucer: a lathed hull in the game's iron, a lit dome, rim lights, the beam
   const saucer = new THREE.Group(); scene.add(saucer);
   const ironM = litMap(PBD.game("iron"));
   const hull = new THREE.Mesh(lathe([[0, -0.7], [1.6, -0.6], [3.8, -0.08], [4.4, 0.05], [3.6, 0.5], [1.9, 0.78], [0, 0.82]], 48), ironM); hull.castShadow = true; saucer.add(hull);
-  const dome = new THREE.Mesh(lathe([[0, 0.78], [1.5, 0.8], [1.3, 1.4], [0.7, 1.85], [0, 1.95]], 32), new THREE.MeshStandardMaterial({ color: 0x84e3b5, emissive: 0x2a8a6a, roughness: 0.3, transparent: true, opacity: 0.85 }));
-  saucer.add(dome);
+  saucer.add(new THREE.Mesh(lathe([[0, 0.78], [1.5, 0.8], [1.3, 1.4], [0.7, 1.85], [0, 1.95]], 32), new THREE.MeshStandardMaterial({ color: 0x84e3b5, emissive: 0x2a8a6a, roughness: 0.3, transparent: true, opacity: 0.85 })));
   const rims = []; for (let i = 0; i < 18; i++) { const a = i / 18 * Math.PI * 2; const m = new THREE.Mesh(new THREE.SphereGeometry(0.14, 10, 8), new THREE.MeshBasicMaterial({ color: 0x9ff7d0, fog: false })); m.position.set(Math.cos(a) * 4.15, 0.02, Math.sin(a) * 4.15); saucer.add(m); rims.push(m); }
   const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 3.0, 1, 32, 1, true), glow(0x9ff7d0)); saucer.add(beam);
+  const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: radial(), color: 0x9ff7d0, transparent: true, opacity: 0.0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })); halo.scale.setScalar(26); saucer.add(halo);
+  const HOVER = v3(2.0, 13, ROLL.z);
 
-  // ---------------- inside the saucer: iron panels, a round window, the cabin's lamps, two aliens
-  const inside = new THREE.Group(); scene.add(inside);
-  const wallShape = new THREE.Shape(); wallShape.moveTo(-9, -3.2); wallShape.lineTo(9, -3.2); wallShape.lineTo(9, 5); wallShape.lineTo(-9, 5); wallShape.closePath();
-  const hole = new THREE.Path(); hole.absarc(0, 0.9, 1.9, 0, Math.PI * 2, true); wallShape.holes.push(hole);
-  const wg = new THREE.ShapeGeometry(wallShape, 48); { const uv = wg.attributes.uv, p = wg.attributes.position; for (let i = 0; i < uv.count; i++) uv.setXY(i, p.getX(i) / 1.5, p.getY(i) / 1.5); }
-  const ironWall = litMap(PBD.game("iron"), { side: THREE.DoubleSide });
-  inside.add(new THREE.Mesh(wg, ironWall));
-  const rimRing = new THREE.Mesh(new THREE.TorusGeometry(1.95, 0.14, 12, 48), ironM); rimRing.position.y = 0.9; inside.add(rimRing);
-  const floorG = new THREE.CircleGeometry(9, 6); { const uv = floorG.attributes.uv, p = floorG.attributes.position; for (let i = 0; i < uv.count; i++) uv.setXY(i, p.getX(i) / 1.5, p.getY(i) / 1.5); }
-  const floor = new THREE.Mesh(floorG, litMap(PBD.game("plank"))); floor.rotation.x = -Math.PI / 2; floor.position.set(0, -2.5, 3); inside.add(floor);
-  // the aliens: M5's figure, our own visitors, grey-green skin, big dark eyes, no hair, a silver suit
-  const alienSpec = i => ({ ...FK.genSpec(77 + i, i, window.FK_FIELDS), build: "tall", h: 1.55, head: 1.18, eye: 1.08, nose: "none", hair: "bald", beard: "none", ears: false,
-    skin: 0x9cc6a8, hairC: 0x9cc6a8, shirt: 0xbfcad7, pants: 0x92a3b2, shoe: 0x3e586e, mood: i ? "thinking" : "happy" });
-  const aliens = [0, 1].map(i => { const A = FK.friend(alienSpec(i)); FK.setExprOn(A, alienSpec(i).mood, true); FK.liveFace(A, 0); A.g.position.set(i ? 2.3 : -2.3, -2.5, 2.6); A.g.rotation.y = i ? -0.45 : 0.45; inside.add(A.g); return A; });
-  const beams = aliens.map(() => { const b = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.07, 1, 12, 1, true), glow(0xb8ffe4)); inside.add(b); return b; });
+  // ---------------- inside: the cabin (kits.js), set where the saucer hovers; two aliens at the console
+  const cabin = KITS.cabin(); scene.add(cabin.group); cabin.group.position.copy(HOVER).add(v3(0, -0.6, 0));
+  const alienSpec = i => ({ ...FK.genSpec(77 + i, i, window.FK_FIELDS), build: "tall", h: 1.55, head: 1.18, eye: 1.08, nose: "none", hair: "bald", beard: "none", ears: false, skin: 0x9cc6a8, hairC: 0x9cc6a8, shirt: 0xbfcad7, pants: 0x92a3b2, shoe: 0x3e586e, mood: i ? "thinking" : "happy" });
+  const aliens = [0, 1].map(i => { const A = FK.friend(alienSpec(i)); FK.setExprOn(A, alienSpec(i).mood, true); FK.liveFace(A, 0); A.g.position.set(i ? 1.5 : -1.5, 0, -2.2); A.g.rotation.y = i ? -0.35 : 0.35; cabin.group.add(A.g); return A; });
+  const beams = aliens.map(() => { const b = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.07, 1, 12, 1, true), glow(0xb8ffe4)); scene.add(b); return b; });
+  const EYE_IN = () => cabin.group.localToWorld(v3(0, 1.5, 1.6));
 
-  // ---------------- the worlds, painted from the game's own tiles
-  const space = new THREE.Group(); scene.add(space);
-  const planet = new THREE.Mesh(new THREE.SphereGeometry(10, 40, 28), new THREE.MeshStandardMaterial({ roughness: 1 })); space.add(planet);
-  const sun = new THREE.Mesh(new THREE.SphereGeometry(8, 32, 16), new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false })); space.add(sun);
-  const sunPL = new THREE.PointLight(0xffffff, 1.6, 0, 0); space.add(sunPL);
-  const gardens = new THREE.Group(); space.add(gardens);
-  const leavesM = lit("a:leaves");
-  for (let i = 0; i < 10; i++) { const a = i / 10 * Math.PI * 2; const m = new THREE.Mesh(new THREE.TorusGeometry(1.1, 0.4, 10, 20), leavesM); m.position.set(Math.cos(a) * 15, Math.sin(a * 2) * 0.6, Math.sin(a) * 15); m.lookAt(0, 0, 0); gardens.add(m); }
-  // a planet's map: tiles of the atlas laid by noise, 32 px a tile, as the map screen paints a world
-  const TILE = { grass: [4, 0, 0], sand: [4, 1, 1], dirt: [4, 2, 0], stone: [4, 3, 0], leaves: [4, 0, 2], lunar: [7, 0, 0], lunar2: [7, 1, 0], lunar3: [7, 2, 0] };
-  function paint(cv, pick, after) {
-    const ATL = new Image(); ATL.src = PBD.base + "game/atlas.png";
-    ATL.onload = () => {
-      const g = cv.getContext("2d"); g.imageSmoothingEnabled = false;
-      const tw = 16, th = 8;   // tiles across and down; each drawn at 32 px
-      for (let y = 0; y < th; y++) for (let x = 0; x < tw; x++) {
-        const t = pick(x, y, tw, th);
-        if (typeof t === "string" && t.startsWith("#")) { g.fillStyle = t; g.fillRect(x * 32, y * 32, 32, 32); continue; }
-        const [s, tx, ty] = TILE[t]; g.drawImage(ATL, (s % 4) * 128 + tx * 32, Math.floor(s / 4) * 128 + ty * 32, 32, 32, x * 32, y * 32, 32, 32);
-      }
-      if (after) after(g);
-      for (const k of Object.keys(MAPS)) if (MAPS[k].cv === cv) MAPS[k].tex.needsUpdate = true;
-    };
-  }
-  const MAPS = {};
-  function mapOf(name, pick, after) { const cv = document.createElement("canvas"); cv.width = 512; cv.height = 256; const tex = new THREE.CanvasTexture(cv); tex.encoding = THREE.sRGBEncoding; tex.magFilter = THREE.NearestFilter; MAPS[name] = { cv, tex }; paint(cv, pick, after); return tex; }
-  const n2 = (x, y, s) => PBD.hash2(Math.floor(x / s) + 3, Math.floor(y / s) + 9);
-  const ocean = "#2a5a8a", deep = "#1c4270";
-  const homeMap = mapOf("home", (x, y, w, h) => { const lat = Math.abs(y + 0.5 - h / 2) / (h / 2); if (lat > 0.8) return "#e6eef2"; const n = (n2(x, y, 2) + n2(x, y, 1)) / 2; return n > 0.62 ? "grass" : n > 0.55 ? "sand" : n > 0.4 ? ocean : deep; });
-  const deadMap = mapOf("dead", (x, y) => ["lunar", "lunar2", "lunar3", "stone"][Math.floor(n2(x, y, 1) * 4)]);
-  const cityMap = mapOf("city", () => "stone", g => { for (let i = 0; i < 2600; i++) { const x = Math.random() * 512, y = Math.random() * 256; g.fillStyle = Math.random() > 0.3 ? "#ffd27a" : "#9ff7d0"; g.fillRect(Math.floor(x), Math.floor(y), 2, 2); } });
-  const cityGlow = mapOf("cityglow", () => "#000000", g => { for (let i = 0; i < 2600; i++) { g.fillStyle = Math.random() > 0.3 ? "#ffcf6a" : "#8ff0c8"; g.fillRect(Math.floor(Math.random() * 512), Math.floor(Math.random() * 256), 2, 2); } });
-  const punkMap = mapOf("punk", (x, y, w, h) => { const lat = Math.abs(y + 0.5 - h / 2) / (h / 2); if (lat > 0.85) return "#eef6f2"; const n = (n2(x, y, 2) + n2(x, y, 1)) / 2; return n > 0.58 ? "leaves" : n > 0.5 ? "grass" : n > 0.45 ? "sand" : "#2f8aa0"; });
-  const WORLDS = {
-    home: { map: homeMap, sun: 0xfff2d0, p: 1.6 },
-    dead: { map: deadMap, sun: 0xd0502c, p: 1.4 },
-    city: { map: cityMap, emit: cityGlow, sun: 0xd8e4ff, p: 0.35 },
-    punk: { map: punkMap, sun: 0xfff6c8, p: 1.9 },
-  };
-  function world(kind) {
-    const w = WORLDS[kind], m = planet.material;
-    m.map = w.map; m.emissiveMap = w.emit || null; m.emissive.set(w.emit ? 0xffffff : 0x000000); m.emissiveIntensity = w.emit ? 1 : 0; m.needsUpdate = true;
-    sun.material.color.set(w.sun); sunPL.color.set(w.sun); sunPL.intensity = w.p; gardens.visible = kind === "punk";
-  }
+  // ---------------- the three worlds: orbit spheres and their kits
+  const orbitBall = new THREE.Mesh(new THREE.SphereGeometry(600, 64, 48), new THREE.MeshStandardMaterial({ roughness: 1 })); scene.add(orbitBall); orbitBall.position.set(0, 0, 0);
+  const orbitSun = new THREE.DirectionalLight(0xffffff, 1.6); scene.add(orbitSun);
+  const gardens = new THREE.Group(); orbitBall.add(gardens);
+  for (let i = 0; i < 10; i++) { const a = i / 10 * Math.PI * 2; const m = new THREE.Mesh(new THREE.TorusGeometry(60, 20, 10, 20), PBD.mat("a:leaves")); m.position.set(Math.cos(a) * 900, Math.sin(a * 2) * 30, Math.sin(a) * 900); m.lookAt(0, 0, 0); gardens.add(m); }
+  const MAP = { dead: KITS.MAPS.dead(), city: KITS.MAPS.city(), cityGlow: KITS.MAPS.cityGlow(), green: KITS.MAPS.green() };
+  const KIT = { dead: KITS.dead(), city: KITS.city(), green: KITS.green() };
+  for (const k of Object.values(KIT)) scene.add(k.group);
+  KIT.city.setNight(true);
 
-  // ---------------- the vortex: the game's own baked models flying past
+  // ---------------- the vortex: the game's own baked models, textured, flying past
   const vortex = new THREE.Group(); scene.add(vortex);
   const vg = new THREE.BufferGeometry(), vp = [], vc = [];
   for (let i = 0; i < 6000; i++) { const a = Math.random() * Math.PI * 2, r = 2.6 + Math.random() * 1.6, z = -Math.random() * 200; vp.push(Math.cos(a) * r, Math.sin(a) * r, z); const h = Math.random(); vc.push(0.5 + h * 0.5, 0.85, 1); }
   vg.setAttribute("position", new THREE.Float32BufferAttribute(vp, 3)); vg.setAttribute("color", new THREE.Float32BufferAttribute(vc, 3));
   const streaks = new THREE.Points(vg, new THREE.PointsMaterial({ size: 3, sizeAttenuation: false, vertexColors: true, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
-  vortex.add(streaks);
-  const vortexLight = new THREE.PointLight(0xd6f7e6, 2.4, 40, 1.5); vortexLight.position.set(0, 2, 6); vortex.add(vortexLight);
+  vortex.add(streaks); vortex.position.set(0, 50000, 0);
   const flying = [];
-  // which nodes of each file make one model; each is centred and scaled to about 2.4 m
-  const PICKS = [
-    ["power_props", /^windmill_/], ["power_props", /^water_mill_/], ["power_props", /^power_pole/], ["power_props", /^(electric_stove)$/], ["power_props", /^boiler/],
-    ["automation_props", /^saw_/], ["automation_props", /^noria_/], ["automation_props", /^belt/], ["automation_props", /^hopper/], ["loon", /^(hull|lining|gunwale|thwart|seat|bow_cap|stern_cap|skeg)/],
-  ];
-  const loader = new THREE.GLTFLoader();
-  const FILES = window.PBD_MODELS || {};
-  const loaded = {};
-  for (const [k, b64] of Object.entries(FILES)) {
-    const bin = atob(b64), buf = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i);
-    loader.parse(buf.buffer, "", g => { loaded[k] = g.scene; build(); }, e => console.warn("model", k, e));
-  }
-  function build() {
-    if (Object.keys(loaded).length < Object.keys(FILES).length || flying.length) return;
-    PICKS.forEach(([file, re], i) => {
-      const src = loaded[file], grp = new THREE.Group();
-      src.updateMatrixWorld(true);
-      src.traverse(o => { if (o.isMesh && re.test(o.name)) { const m = o.clone(); m.matrix.copy(o.matrixWorld); m.matrix.decompose(m.position, m.quaternion, m.scale); grp.add(m); } });
-      if (!grp.children.length) return;
-      const box = new THREE.Box3().setFromObject(grp), size = box.getSize(v3()), c = box.getCenter(v3());
-      grp.children.forEach(m => m.position.sub(c));
-      const holder = new THREE.Group(); holder.add(grp); holder.scale.setScalar(3.4 / Math.max(size.x, size.y, size.z));
-      holder.userData.at = i / PICKS.length; vortex.add(holder); flying.push(holder);
-    });
-  }
+  KITS.models(() => {
+    const PICKS = [["power_props", /^windmill_/], ["power_props", /^water_mill_/], ["power_props", /^power_pole/], ["power_props", /^electric_stove$/], ["power_props", /^boiler/], ["automation_props", /^saw_/], ["automation_props", /^noria_/], ["automation_props", /^belt/], ["automation_props", /^hopper/], ["wall_props", /^aqueduct_trestle/], ["loon", /^(hull|lining|gunwale|thwart|seat|bow_cap|stern_cap|skeg)/]];
+    PICKS.forEach(([f, re], i) => { const p = KITS.prop(f, re); const box = new THREE.Box3().setFromObject(p), s = box.getSize(v3()); p.scale.setScalar(3.4 / Math.max(s.x, s.y, s.z, 0.01)); const h = new THREE.Group(); p.position.y = -1.2; h.add(p); h.userData.at = i / PICKS.length; vortex.add(h); flying.push(h); });
+  });
 
   // ================================================================ the shots
-  const ease = t => t * t * (3 - 2 * t), mix = (a, b, t) => a + (b - a) * t, clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const FIRE_L = { x: 0, y: 0.8, z: 0, R: 9, c: lin(0xff9a4a), p: 1.6 };
-  function show(g) { scene.fog = g === camp ? FOG : null; for (const x of [camp, saucer, inside, space, vortex]) x.visible = x === g; stars.visible = g !== vortex && g !== inside; }
-  // lying on the back in the roll, the head out of its open end (head toward +x, face up)
-  const LIE_Q = new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2, 0, -Math.PI / 2, "XYZ"));
-  const LIE_P = v3(ROLL.x0 + ROLL.len * (1 - ROLLS) + 0.12 - spec.h, PAD + 0.14, ROLL.z);
-  const UP_Q = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, -1.2, 0));
-  function pose(kind) {
-    P.g.scale.setScalar(1);
-    if (kind === "lying") { P.g.quaternion.copy(LIE_Q); P.g.position.copy(LIE_P); }
-    else if (kind === "stand") { P.g.quaternion.setFromEuler(new THREE.Euler(0, -2.3, 0)); P.g.position.set(2.6, 0, 1.8); }
-  }
+  const ALL = [camp, far, fill, saucer, cabin.group, vortex, orbitBall, KIT.dead.group, KIT.city.group, KIT.green.group, ...space];
+  function show(...on) { for (const x of ALL) x.visible = on.includes(x); P.g.visible = on.includes(camp); beams.forEach(b => b.visible = false); orbitSun.intensity = 0; }
+  function lying() { P.g.quaternion.copy(LIE_Q); P.g.position.copy(LIE_P); }
+  const headOf = () => P.g.localToWorld(v3(0, spec.h - 0.12, 0.1));
   const lights = extra => PBD.setLights([FIRE_L, ...(extra || [])]);
+  // the departure's path (design 8): heights crossed at these shares of the shot
+  const ALT0 = 13, ALT1 = 3200, TA = 0.42;
+  const altAt = t => ALT0 * Math.pow(ALT1 / ALT0, clamp(t / TA, 0, 1));
+  const tOfAlt = h => TA * Math.log(h / ALT0) / Math.log(ALT1 / ALT0);
+  const FADE_S = 1.0;   // a hand-over's fade, seconds of the shot
+  const DEP_S = 24;
+  const handover = (t, alt) => clamp((t - tOfAlt(alt)) * DEP_S / FADE_S, 0, 1);
   const SHOTS = [
-    { name: "Asleep", s: 9, line: "", run(t) {
-      show(camp); pose("lying"); FK.setExprOn(P, "sleepy", true);
+    { name: "Asleep", s: 8, line: "", run(t) {
+      show(camp, far); lying(); FK.setExprOn(P, "sleepy", true);
       const k = ease(clamp(t / 0.6, 0, 1)); sky("dusk", k);
       sunL.position.set(-30, mix(14, 40, k), 20); sunL.target.position.set(0, 0, 0);
       const ufo = clamp((t - 0.72) / 0.28, 0, 1);
-      saucer.visible = ufo > 0; saucer.position.set(2.0, mix(70, 28, ufo), ROLL.z); beam.visible = false;
+      saucer.visible = ufo > 0; saucer.position.set(HOVER.x, mix(70, 28, ufo), HOVER.z); beam.visible = false;
       lights(ufo > 0 ? [{ x: 2, y: 3, z: 0.7, R: 14, c: lin(0x9ff7d0), p: 2.5 * ufo }] : []);
       cam.position.set(4.6, 1.5, 2.9); cam.lookAt(2.4, 0.3 + ufo * 3, 0.5);
     } },
-    { name: "The beam", s: 9, line: "", run(t) {
-      show(camp); saucer.visible = true; sky("dusk", 1); FK.setExprOn(P, "surprised", true);
-      saucer.position.set(2.0, 13, ROLL.z); saucer.rotation.y = t * 1.2;
-      beam.visible = true; beam.scale.set(1, 13, 1); beam.position.y = -6.5;
+    { name: "The beam", s: 10, line: "", run(t) {
+      show(camp, far, saucer); sky("dusk", 1); FK.setExprOn(P, "surprised", true);
+      saucer.position.copy(HOVER); saucer.rotation.y = t * 1.2; beam.visible = true; beam.scale.set(1, HOVER.y, 1); beam.position.y = -HOVER.y / 2;
       // still in the roll; drawn up out of it on the back; turned upright in the beam; lifted
-      const slip = ease(clamp((t - 0.12) / 0.3, 0, 1)), turn = ease(clamp((t - 0.3) / 0.3, 0, 1)), lift = ease(clamp((t - 0.45) / 0.55, 0, 1));
-      P.g.quaternion.copy(LIE_Q).slerp(UP_Q.clone().multiply(new THREE.Quaternion().setFromAxisAngle(v3(0, 1, 0), t * 4)), turn);
-      P.g.position.set(mix(LIE_P.x, 2.0 - 0.0, turn), LIE_P.y + slip * 0.9 + lift * 10.5, ROLL.z);
-      lights([{ x: 2.0, y: 2, z: ROLL.z, R: 12, c: lin(0x9ff7d0), p: 3 }]);
-      cam.position.set(8, 1.6, 8); cam.lookAt(2.0, 1.2 + lift * 7, ROLL.z);
+      const slip = ease(clamp((t - 0.08) / 0.25, 0, 1)), turn = ease(clamp((t - 0.22) / 0.25, 0, 1)), lift = ease(clamp((t - 0.38) / 0.62, 0, 1));
+      P.g.quaternion.copy(LIE_Q).slerp(UP_Q, turn);
+      P.g.position.set(mix(LIE_P.x, HOVER.x, turn), LIE_P.y + slip * 0.9 + lift * (HOVER.y - 2.4), HOVER.z);
+      lights([{ x: HOVER.x, y: 2, z: HOVER.z, R: 12, c: lin(0x9ff7d0), p: 3 }]);
+      // third person, then into the player's eyes as the lift begins, looking up into the beam, held
+      const third = v3(8, 1.6, 8), look3 = v3(HOVER.x, 1.2 + lift * 4, HOVER.z);
+      P.g.updateMatrixWorld(true);
+      const eye = headOf(), look1 = v3(HOVER.x + 0.3, HOVER.y, HOVER.z - 0.2);
+      const k = ease(clamp((t - 0.4) / 0.22, 0, 1));
+      cam.position.copy(third).lerp(eye, k); cam.lookAt(look3.clone().lerp(look1, k));
+      P.g.visible = k < 0.9;   // first person: the body is not drawn
+      flash.style.opacity = clamp((t - 0.88) / 0.12, 0, 1) * 0.9;
     } },
-    { name: "Aboard", s: 9, line: "", run(t) {
-      show(inside); space.visible = true; world("home"); scene.background = new THREE.Color(0x03050c); hemi.intensity = 0.05; sunL.intensity = 0;
-      PBD.LU.uLamp.value = 1;
-      PBD.setLights([{ x: 0, y: 3, z: 3, R: 14, c: lin(0x9ff7d0), p: 1.4 }, { x: -5, y: 2, z: 2, R: 8, c: lin(0xffd9a0), p: 1.0 }, { x: 5, y: 2, z: 2, R: 8, c: lin(0xffd9a0), p: 1.0 }]);
-      { const z = -16 - ease(t) * 80, eye = v3(0, -1.0, 6.2); planet.position.set(0, eye.y + (0.9 - eye.y) * (eye.z - z) / eye.z, z); } planet.rotation.y = t * 0.6; sun.position.set(220, 160, 260); sunPL.position.copy(sun.position);
-      beams.forEach(b => b.visible = false);
-      cam.position.set(0, -1.0, 6.2); cam.lookAt(0, -0.3, 0);
+    { name: "Aboard", s: 8, line: "", run(t) {
+      show(cabin.group, camp, far); sky("dusk", 1); scene.fog = null; PBD.LU.uLamp.value = 1;
+      flash.style.opacity = Math.max(0, 0.9 - t * 5);
+      cabin.update(t * 8 + 3); aliens.forEach((A, i) => FK.setExprOn(A, i ? "talking" : "happy", true));
+      PBD.setLights([FIRE_L, ...cabin.lamps.map(L => ({ ...L, x: L.x + cabin.group.position.x, y: L.y + cabin.group.position.y, z: L.z + cabin.group.position.z }))]);
+      // first person: from the beam well, a look round the cabin to the console
+      const e = EYE_IN(), a = mix(1.4, 0, ease(t)); cam.position.copy(e);
+      cam.lookAt(e.clone().add(v3(Math.sin(a) * -3, -0.2 - 0.3 * (1 - t), -Math.cos(a) * 3)));
     } },
-    ...[["dead", "A dead world"], ["city", "A city world"], ["punk", "A green world"]].map(([kind, name]) => ({ name, s: 8, line: "", run(t) {
-      show(space); world(kind); scene.background = new THREE.Color(0x02030a); hemi.intensity = kind === "city" ? 0.02 : 0.06; sunL.intensity = 0;
-      planet.position.set(0, 0, 0); planet.rotation.y = t * 0.5 + 1; sun.position.set(120, 25, -220); sunPL.position.copy(sun.position);
-      gardens.rotation.y = t * 0.4;
-      const a = 0.6 + t * 0.5; cam.position.set(Math.sin(a) * 30, 6 - t * 3, Math.cos(a) * 30); cam.lookAt(0, 0, 0);
+    { name: "Departure", s: DEP_S, line: "", run(t) {
+      // one take: the saucer rises from the camp through the planet's tiers and out of the system
+      show(saucer, camp, far, fill, ...space); scene.fog = null; beam.visible = false;
+      PBD.LU.uLamp.value = 0.85; lights([]);
+      const alt = altAt(t), up = v3(0, 1, 0);
+      // the night side's moonlight, a little brighter than at the camp so the tiers read
+      sunL.color.set(0x8fa6d8); sunL.intensity = 0.25; sunL.position.set(-30, 40, 20); hemi.intensity = 0.05;
+      const k = clamp((alt - 600) / 2500, 0, 1);
+      scene.background = new THREE.Color(0x0e1424).lerp(new THREE.Color(0x02030a), k); stars.material.opacity = 1;
+      // the hand-overs: the camp to the far tier's fill at 260 m; the cells to the planet at 1700 m
+      const a1 = handover(t, 260), a2 = handover(t, 1700);
+      fadeGroup(camp, 1 - a1); fadeGroup(fill, a1 * (1 - a2)); fadeGroup(far, 1 - a2);
+      homeSphere.material.transparent = a2 < 1; homeSphere.material.opacity = Math.max(0.0001, a2); homeSphere.visible = a2 > 0;
+      air.material.uniforms.a.value = clamp((alt - 400) / 1500, 0, 1) + (t > TA ? 1 : 0) * 0;
+      // the sun lights the planet from behind the camera once it is whole in view
+      orbitSun.intensity = 0; homeSphere.material.color.setScalar(mix(0.25, 1.0, clamp((t - TA) / 0.15, 0, 1)));
+      if (t <= TA) {
+        saucer.position.set(HOVER.x, alt, HOVER.z); saucer.rotation.y = t * 6; halo.material.opacity = 0;
+        const back = 18 + alt * 0.55, lift = 6 + alt * 0.25;
+        cam.position.set(HOVER.x + back * 0.7, alt + lift, HOVER.z + back * 0.7); cam.lookAt(HOVER.x, alt * 0.55, HOVER.z);
+      } else {
+        // out from the planet, past the moon and the gas giant, until the star is one more point
+        const u = (t - TA) / (1 - TA);
+        const keys = [
+          [0.0, v3(HOVER.x + 1800, ALT1 + 800, HOVER.z + 1800), v3(0, -HR * 0.2, 0)],
+          [0.22, v3(4000, 6000, 9000), v3(0, -HR, 0)],
+          [0.45, v3(-2000, 3000, -6000), moon.position],
+          [0.7, v3(30000, 9000, -90000), giant.position],
+          [1.0, v3(-2.4e6, 1.6e6, -2.6e6), SUN_AT],
+        ];
+        let i = 0; while (i < keys.length - 2 && u > keys[i + 1][0]) i++;
+        const [u0, p0, l0] = keys[i], [u1, p1, l1] = keys[i + 1], f = ease(clamp((u - u0) / (u1 - u0), 0, 1));
+        // distances grow by a factor, not a step: interpolate the position in log space from the planet
+        const lp = (a, b) => { const la = Math.log(a.length() + 1), lb = Math.log(b.length() + 1), d = a.clone().normalize().lerp(b.clone().normalize(), f).normalize(); return d.multiplyScalar(Math.exp(mix(la, lb, f)) - 1); };
+        cam.position.copy(lp(p0, p1)); cam.lookAt(l0.clone().lerp(l1, f));
+        // the saucer, ahead and below, its rim lit; far out only its glow
+        const fwd = v3(); cam.getWorldDirection(fwd); const right = fwd.clone().cross(up).normalize(), dn = right.clone().cross(fwd).normalize().negate();
+        saucer.position.copy(cam.position).addScaledVector(fwd, 38).addScaledVector(right, 7).addScaledVector(dn, 5); saucer.rotation.y = t * 8;
+        halo.material.opacity = 0.35;
+        sunL.intensity = 0.6; sunL.color.set(0xfff2d0); sunL.position.copy(saucer.position).add(SUN_AT.clone().normalize().multiplyScalar(30)); sunL.target.position.copy(saucer.position);
+      }
+      orbitSun.position.copy(SUN_AT); orbitSun.intensity = t > TA ? 1.4 : 0; orbitSun.target.position.set(0, -HR, 0);
+    } },
+    ...[["dead", "A dead world", 0xd0502c], ["city", "A city world", 0xd8e4ff], ["green", "A green world", 0xfff6c8]].map(([kind, name, sunC]) => ({ name, s: 10, line: "", run(t) {
+      const kit = KIT[kind], m = orbitBall.material;
+      if (t < 0.5) {
+        show(orbitBall); scene.fog = null; scene.background = new THREE.Color(0x02030a); stars.visible = true; stars.material.opacity = 1;
+        m.map = MAP[kind]; m.emissiveMap = kind === "city" ? MAP.cityGlow : null; m.emissive.set(kind === "city" ? 0xffffff : 0x000000); m.emissiveIntensity = kind === "city" ? 1 : 0; m.needsUpdate = true;
+        gardens.visible = kind === "green"; gardens.rotation.y = t * 0.6;
+        orbitSun.color.set(sunC); orbitSun.intensity = kind === "city" ? 0.4 : 1.6; orbitSun.position.set(2000, 600, -1200); orbitSun.target.position.set(0, 0, 0);
+        hemi.intensity = 0.04; sunL.intensity = 0;
+        orbitBall.rotation.y = t * 0.5 + 1; const a = 0.6 + t * 0.6; cam.position.set(Math.sin(a) * 1900, 500 - t * 300, Math.cos(a) * 1900); cam.lookAt(0, 0, 0);
+      } else {
+        // down to the surface: a low flight over the kit
+        show(kit.group); const night = kind !== "green";
+        scene.fog = new THREE.Fog(kit.sky[night ? 1 : 0], 80, 260); scene.background = new THREE.Color(kit.sky[night ? 1 : 0]); stars.visible = night; stars.material.opacity = night ? 1 : 0;
+        sunL.color.set(kit.sun.color); sunL.intensity = night ? (kind === "dead" ? 0.35 : 0.06) : kit.sun.dayI; sunL.position.copy(kit.sun.dir).multiplyScalar(60); sunL.target.position.set(0, 0, 0);
+        hemi.intensity = night ? 0.05 : 0.55; hemi.color.set(kit.sky[night ? 1 : 0]).lerp(new THREE.Color(0xffffff), 0.3);
+        PBD.LU.uLamp.value = night ? 0.9 : 0; kit.update(t * 10); PBD.setLights(kit.lamps);
+        const u = (t - 0.5) / 0.5, a = 2.2 + u * 1.2, r = mix(70, 34, ease(u)), y = mix(46, 14, ease(u));
+        cam.position.set(Math.cos(a) * r, y, Math.sin(a) * r); cam.lookAt(0, y * 0.35, 0);
+      }
+      const dip = 1 - Math.abs(t - 0.5) / 0.04; fade.dataset.dip = Math.max(0, dip);
     } })),
     { name: "The question", s: 8, line: "What path will you take?", run(t) {
-      show(inside); space.visible = true; world("punk"); scene.background = new THREE.Color(0x03050c); hemi.intensity = 0.05; sunL.intensity = 0; PBD.LU.uLamp.value = 1;
-      { const z = -70, eye = v3(0, -0.4, 6.5); planet.position.set(0, eye.y + (0.9 - eye.y) * (eye.z - z) / eye.z, z); } sun.position.set(220, 160, 260); sunPL.position.copy(sun.position);
-      cam.position.set(0, -0.4, 6.5); cam.lookAt(0, -0.2, 0);
-      const on = t > 0.45;
-      aliens.forEach((A, i) => FK.setExprOn(A, on ? "surprised" : "talking", true));
-      PBD.setLights([{ x: 0, y: 3, z: 3, R: 14, c: lin(0x9ff7d0), p: on ? 2.6 : 1.4 }]);
-      beams.forEach((b, i) => { b.visible = on; if (!on) return; const from = new THREE.Vector3(i ? 2.3 : -2.3, -0.85, 2.85), to = cam.position.clone().add(v3(0, -0.05, -0.6)); b.position.copy(from.clone().add(to).multiplyScalar(0.5)); b.scale.set(1 + Math.sin(t * 60) * 0.2, from.distanceTo(to), 1); b.lookAt(to); b.rotateX(Math.PI / 2); });
+      show(cabin.group, camp, far); sky("dusk", 1); scene.fog = null; PBD.LU.uLamp.value = 1;
+      cabin.update(t * 8 + 20);
+      const on = t > 0.45; aliens.forEach(A => FK.setExprOn(A, on ? "surprised" : "talking", true));
+      PBD.setLights([...cabin.lamps.map(L => ({ ...L, p: on ? L.p * 1.8 : L.p, x: L.x + cabin.group.position.x, y: L.y + cabin.group.position.y, z: L.z + cabin.group.position.z }))]);
+      const e = EYE_IN(); cam.position.copy(e); cam.lookAt(cabin.group.localToWorld(v3(0, 1.45, -2.2)));
+      beams.forEach((b, i) => { b.visible = on; if (!on) return; const from = aliens[i].g.localToWorld(v3(0, 1.45, 0.25)), to = cam.position.clone().add(v3(0, -0.05, 0)).addScaledVector(cam.getWorldDirection(v3()), 0.4); b.position.copy(from.clone().add(to).multiplyScalar(0.5)); b.scale.set(1 + Math.sin(t * 60) * 0.2, from.distanceTo(to), 1); b.lookAt(to); b.rotateX(Math.PI / 2); });
       flash.style.opacity = on ? (0.22 + Math.sin(t * 40) * 0.12) * clamp((t - 0.45) * 4, 0, 1) : 0;
     } },
     { name: "The vortex", s: 10, line: "", run(t) {
-      show(vortex); scene.background = new THREE.Color(0x030612); hemi.intensity = 0.5; hemi.color.set(0xbfe8ff); sunL.intensity = 0;
-      flash.style.opacity = Math.max(0, 0.9 - t * 6);
+      show(vortex); scene.fog = null; scene.background = new THREE.Color(0x030612); hemi.intensity = 0.7; hemi.color.set(0xbfe8ff); sunL.intensity = 0.8; sunL.position.set(5, 50010, 20); sunL.target.position.set(0, 50000, 0);
+      PBD.LU.uLamp.value = 0; flash.style.opacity = Math.max(0, 0.9 - t * 6);
       streaks.rotation.z = t * 9; streaks.position.z = (t * 300) % 100;
       flying.forEach((m, i) => { const k = (t * 1.4 + m.userData.at) % 1; m.position.set(Math.sin(i * 2.4 + t * 5) * 1.4, Math.cos(i * 2.4 + t * 5) * 1.0, mix(-70, 9, k)); m.rotation.set(t * 2 + i, t * 3 + i, 0); });
-      cam.position.set(0, 0, 10); cam.lookAt(0, 0, -50);
+      cam.position.set(0, 50000, 10); cam.lookAt(0, 50000, -50);
     } },
     { name: "Morning", s: 10, line: "", run(t) {
-      show(camp); sky("day", 0); flash.style.opacity = Math.max(0, 1 - t * 5); pose("stand"); FK.setExprOn(P, "thinking", true);
-      sunL.position.set(30, 30, 10); lights([]); FIRE_L.p = 0.4;
+      show(camp, far); scene.fog = FOG; sky("day", 0); flash.style.opacity = Math.max(0, 1 - t * 5);
+      P.g.quaternion.setFromEuler(new THREE.Euler(0, -2.3, 0)); P.g.position.set(2.6, 0, 1.8); FK.setExprOn(P, "thinking", true);
+      sunL.position.set(30, 30, 10); sunL.target.position.set(0, 0, 0); lights([]); FIRE_L.p = 0.4;
       cam.position.set(7, 1.9, 6.5); cam.lookAt(2.2, 0.9, 0.9);
       stagePicker.classList.toggle("show", t > 0.25);
     } },
@@ -494,7 +538,7 @@ function makeCutscene() {
 
   // ---------------- controls
   const controls = document.getElementById("controls"), playBtn = document.getElementById("play");
-  const shotBtns = SHOTS.map((s, i) => { const b = document.createElement("button"); b.textContent = (i + 1) + " " + s.name; b.onclick = () => { playing = false; playBtn.textContent = "PLAY"; at = SHOTS.slice(0, i).reduce((a, x) => a + x.s, 0) + s.s * 0.5; }; controls.appendChild(b); return b; });
+  const shotBtns = SHOTS.map((s, i) => { const b = document.createElement("button"); b.textContent = (i + 1) + " " + s.name; b.onclick = () => { playing = false; playBtn.textContent = "PLAY"; at = SHOTS.slice(0, i).reduce((a, x) => a + x.s, 0) + s.s * (i === 3 ? 0.3 : i >= 4 && i <= 6 ? 0.3 : 0.5); }; controls.appendChild(b); return b; });
   let at = 0.6, playing = false, running = false, last = 0;
   playBtn.onclick = () => { playing = !playing; if (playing && at >= total - 0.01) at = 0; playBtn.textContent = playing ? "PAUSE" : "PLAY"; last = performance.now(); };
   picker(stagePicker, () => {});
@@ -507,10 +551,11 @@ function makeCutscene() {
     let s0 = 0, i = 0;
     while (i < SHOTS.length - 1 && at >= s0 + SHOTS[i].s) { s0 += SHOTS[i].s; i++; }
     const t = clamp((at - s0) / SHOTS[i].s, 0, 1);
-    flash.style.opacity = 0; stagePicker.classList.remove("show"); FIRE_L.p = 1.6;
+    flash.style.opacity = 0; stagePicker.classList.remove("show"); FIRE_L.p = 1.6; fade.dataset.dip = 0; scene.fog = FOG; halo.material.opacity = 0;
+    fadeGroup(camp, 1); fadeGroup(far, 1); fadeGroup(fill, 0); homeSphere.material.opacity = 1; homeSphere.material.transparent = false; homeSphere.material.color.setScalar(1); air.material.uniforms.a.value = 1;
     try { SHOTS[i].run(t); } catch (e) { console.error("shot", i + 1, e); }
     const edge = Math.min(at - s0, s0 + SHOTS[i].s - at);
-    fade.style.opacity = i === 0 && at - s0 < 0.5 ? 1 - (at - s0) * 2 : edge < 0.35 ? 1 - edge / 0.35 : 0;
+    fade.style.opacity = Math.max(i === 0 && at - s0 < 0.5 ? 1 - (at - s0) * 2 : edge < 0.35 ? 1 - edge / 0.35 : 0, +fade.dataset.dip || 0);
     sub.textContent = SHOTS[i].line;
     shotBtns.forEach((b, j) => b.classList.toggle("on", j === i));
     flame.scale.y = 1 + Math.sin(at * 13) * 0.12;
@@ -527,9 +572,64 @@ function makeCutscene() {
   const api = {
     start() { if (running) return; running = true; size(); last = performance.now(); requestAnimationFrame(loop); },
     stop() { running = false; },
+    _at(s) { at = s; },
   };
   return api;
 }
+
+// ================================================================ the kit tabs
+// One 3D view each, made when its tab first opens, its loop stopped when the tab shuts. Drag to
+// turn, wheel or pinch to zoom; DAY and NIGHT; the city's TIERS tints its three tiers.
+function makeKitView(kind) {
+  const host = document.getElementById("kit-" + kind), canvas = host.querySelector("canvas"), ctl = host.querySelector(".controls");
+  const R = new THREE.WebGLRenderer({ canvas, antialias: true, logarithmicDepthBuffer: true });
+  R.outputEncoding = THREE.sRGBEncoding; R.setPixelRatio(Math.min(1.5, devicePixelRatio)); R.shadowMap.enabled = true; R.shadowMap.type = THREE.PCFSoftShadowMap;
+  const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(50, 16 / 9, 0.1, 5000);
+  const kit = KITS[kind](); scene.add(kit.group);
+  const sun = new THREE.DirectionalLight(0xffffff, 1.5); sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024); Object.assign(sun.shadow.camera, { left: -60, right: 60, top: 60, bottom: -60, near: 1, far: 300 }); scene.add(sun); scene.add(sun.target);
+  const hemi = new THREE.HemisphereLight(0xffffff, 0x404040, 0.5); scene.add(hemi);
+  const stars = starField(1500, 3000); scene.add(stars);
+  const O = { yaw: 0.7, pitch: 0.5, dist: kind === "city" ? 95 : 75 };
+  let night = kind === "city", tinted = false, running = false, last = 0, t0 = performance.now();
+  function setNight(n) {
+    night = n; const c = new THREE.Color(kit.sky[n ? 1 : 0]);
+    scene.background = c; scene.fog = new THREE.Fog(c, kind === "city" ? 260 : 140, kind === "city" ? 900 : 320);
+    sun.color.set(n ? 0x8fa6d8 : kit.sun.color); sun.intensity = n ? (kind === "dead" ? 0.3 : 0.05) : kit.sun.dayI;
+    hemi.intensity = n ? 0.03 : 0.55; hemi.color.copy(c).lerp(new THREE.Color(0xffffff), 0.35);
+    stars.material.opacity = n ? 1 : 0; if (kit.setNight) kit.setNight(n);
+    dayB.classList.toggle("on", !n); nightB.classList.toggle("on", n);
+  }
+  const btn = (label, f) => { const b = document.createElement("button"); b.textContent = label; b.onclick = f; ctl.appendChild(b); return b; };
+  const dayB = btn("DAY", () => setNight(false)), nightB = btn("NIGHT", () => setNight(true));
+  if (kit.tintTiers) { const tb = btn("TIERS", () => { tinted = !tinted; kit.tintTiers(tinted); tb.classList.toggle("on", tinted); }); }
+  setNight(night);
+  // drag to turn, wheel or pinch to zoom; nothing turns on its own
+  const pts = new Map(); let pinch = 0;
+  canvas.addEventListener("pointerdown", e => { canvas.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]); });
+  canvas.addEventListener("pointermove", e => { const p = pts.get(e.pointerId); if (!p) return;
+    if (pts.size === 2) { p[0] = e.clientX; p[1] = e.clientY; const [a, b] = [...pts.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (pinch) O.dist = clamp(O.dist * pinch / d, 12, 600); pinch = d; return; }
+    O.yaw -= (e.clientX - p[0]) * 0.008; O.pitch = clamp(O.pitch + (e.clientY - p[1]) * 0.006, 0.05, 1.4); p[0] = e.clientX; p[1] = e.clientY; });
+  const up = e => { pts.delete(e.pointerId); pinch = 0; }; canvas.addEventListener("pointerup", up); canvas.addEventListener("pointercancel", up);
+  canvas.addEventListener("wheel", e => { e.preventDefault(); O.dist = clamp(O.dist * (e.deltaY > 0 ? 1.12 : 0.89), 12, 600); }, { passive: false });
+  function size() { const w = canvas.clientWidth, h = canvas.clientHeight; R.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); }
+  window.addEventListener("resize", size);
+  function loop(now) {
+    if (!running) return;
+    const t = (now - t0) / 1000;
+    PBD.LU.uLamp.value = night ? 0.9 : 0; kit.update(t); PBD.setLights(kit.lamps);
+    sun.position.copy(kit.sun.dir).multiplyScalar(120); sun.target.position.set(0, 0, 0);
+    const cp = Math.cos(O.pitch); cam.position.set(Math.sin(O.yaw) * cp * O.dist, Math.sin(O.pitch) * O.dist + 4, Math.cos(O.yaw) * cp * O.dist); cam.lookAt(0, 6, 0);
+    R.render(scene, cam); requestAnimationFrame(loop);
+  }
+  return { start() { if (running) return; running = true; size(); requestAnimationFrame(loop); }, stop() { running = false; } };
+}
+const kitViews = {};
+function openKit(name) {
+  for (const [k, v] of Object.entries(kitViews)) if (k !== name) v.stop();
+  if (["dead", "city", "green"].includes(name)) { if (!kitViews[name]) kitViews[name] = makeKitView(name); kitViews[name].start(); }
+}
+window.addEventListener("hashchange", () => openKit(location.hash.slice(1)));
 // The tabs were opened before the kit was loaded: open the asked one again now it is.
-openTab(location.hash.slice(1) || "missions");
+openTab(location.hash.slice(1) || "missions"); openKit(location.hash.slice(1));
 </script>
+
