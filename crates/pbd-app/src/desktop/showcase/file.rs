@@ -240,7 +240,7 @@ pub enum Act {
     Revive,
     /// A key pressed once, as the player presses it (`F`, `W`, ...).
     Tap(String),
-    /// A key held for seconds.
+    /// A key held for seconds; `Shift+W` holds several together.
     Hold(String, f32),
 }
 

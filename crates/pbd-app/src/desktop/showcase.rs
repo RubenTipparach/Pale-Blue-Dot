@@ -144,6 +144,11 @@ struct Intent {
     held: HashSet<KeyCode>,
     taps: Vec<KeyCode>,
     lmb: bool,
+    /// The button a held `lmb` presses in play: the one for the hand that
+    /// holds what is being used (`work_right`). UI clicks stay on the left.
+    work_right: bool,
+    /// The stroke is a strike with the weapon on the hotbar, not a tool's.
+    strike: bool,
     lmb_tap: bool,
     rmb_tap: bool,
     look: Vec2,
@@ -397,6 +402,16 @@ struct Bot {
     /// Where the bot last got stuck, and until when it builds itself up.
     stuck_at: Option<Vec3>,
     climb_until: f32,
+    /// Set by an act that must not dig its way along (the hunt): the walk
+    /// digs only when the bot is trapped.
+    no_dig: bool,
+    /// Animals given up on this hunt (where they were): out of reach.
+    hunt_skip: Vec<Vec3>,
+    /// The hunt's target: where it was, the nearest the bot got, and since.
+    hunt_best: Option<(Vec3, f32, f32)>,
+    /// The progress watchdog: where the bot stood, the missions' and the
+    /// pack's state then, and when; nothing moving for long is a stall.
+    progress: Option<(Vec3, u64, f32)>,
     fail_frames: u32,
     /// Where the bot started: what it roams round before it has a bench.
     home: Option<Vec3>,
@@ -851,7 +866,12 @@ impl Bot {
         // Stuck under ground: up and out first, a block under the feet at a
         // time (owner, 2026-11-20: "dig straight up and place dirt blocks
         // below feet").
-        if (self.climbing_out || self.stuck_s > 6.0) && self.up_and_out(s, out) {
+        // An act that walks without digging (the hunt) digs only when it
+        // is trapped (owner, 2026-11-29: digging at the ground in the hunt).
+        // Held ten seconds at a wall the route cannot round (a river's bank
+        // two cells up, 2026-11-29) is trapped too, and digs through.
+        let may_dig = !self.no_dig || self.trapped(s) || self.stuck_s > 10.0;
+        if may_dig && (self.climbing_out || self.stuck_s > 6.0) && self.up_and_out(s, out) {
             return Walked::Going;
         }
         // Under water (a flooded hole, off a bank): up and on toward the
@@ -894,7 +914,10 @@ impl Bot {
         if let Some(walked) = self.follow_plan(s, out, point) {
             return walked;
         }
-        if (self.through.is_some() || self.stuck_s > 4.0) && self.dig_through(s, out, point) {
+        if may_dig
+            && (self.through.is_some() || self.stuck_s > 4.0)
+            && self.dig_through(s, out, point)
+        {
             return Walked::Going;
         }
         if !self.in_pit(s)
@@ -951,7 +974,9 @@ impl Bot {
         }
         // Or stuck twice over in the same spot: a trench of its own digging
         // the pit test misses. Up a few blocks, then on.
-        if self.in_pit(s) || s.now < self.climb_until {
+        // The climb (a block under the feet at a jump's top) only out of a
+        // hole: on open ground stalled twice it is a jump-and-dig loop.
+        if self.in_pit(s) || (s.now < self.climb_until && self.trapped(s)) {
             self.climb(s, out);
             return Walked::Going;
         }
@@ -962,10 +987,21 @@ impl Bot {
             self.walk_anchor = Some((s.feet, s.now));
         } else {
             let stalled = s.now - since;
-            if stalled > 0.8 && (stalled % 0.8) < s.dt * 1.5 {
+            // Measure the ledge before jumping (owner, 2026-11-29: "should
+            // measure height before jumping"): a jump clears about one
+            // cell, so a rise higher than that is routed round at once.
+            let ahead = (s.feet + s.heading * 1.0).normalize_or(s.up);
+            let rise = surface_height(ahead) - (s.feet.length() - PLANET_RADIUS);
+            let clearable = jump_clears(rise);
+            if clearable && stalled > 0.8 && (stalled % 0.8) < s.dt * 1.5 {
                 out.taps.push(KeyCode::Space);
             }
-            if stalled > 4.0 {
+            // Loop guard: three jumps here without ground covered, or a
+            // ledge too high to jump, and another way is tried.
+            if stalled > 2.6 || (!clearable && stalled > 0.8) {
+                if !clearable {
+                    info!("showcase: ledge {rise:.1} m ahead, too high to jump; round it");
+                }
                 // Round it: a quarter turn and a few steps.
                 self.walk_anchor = Some((s.feet, s.now));
                 self.detour_s = 1.5;
@@ -2124,6 +2160,12 @@ impl Bot {
         } else {
             Some(Tool::Shovel)
         }
+    }
+
+    /// Trapped: in a pit, or the feet more than `TRAPPED_BELOW_M` under the
+    /// generated ground (a trench or a hole of its own digging).
+    fn trapped(&self, s: &Sight) -> bool {
+        below_ground(surface_height(s.up), s.feet.length() - PLANET_RADIUS) || self.in_pit(s)
     }
 
     /// Whether the ground all round stands well over the feet: a pit.
@@ -3614,6 +3656,7 @@ pub fn drive(
                 pbd_app::walking::put_ashore(world, to);
             });
         }
+        out.work_right = sight.screen == Screen::Playing && work_right(&sight, out.strike);
         apply(bot, &mut hands, &w, &mut pending, out);
         return;
     }
@@ -3654,6 +3697,10 @@ pub fn drive(
     }
     let status = if bot.shot_s > shot.max_s && !live {
         Status::Fail(format!("over its {} s", shot.max_s))
+    } else if let Some(why) = bot.progress_watch(&sight)
+        && !live
+    {
+        Status::Fail(why)
     } else {
         status
     };
@@ -3725,11 +3772,39 @@ pub fn drive(
             pbd_app::walking::put_ashore(world, to);
         });
     }
+    out.work_right = sight.screen == Screen::Playing && work_right(&sight, out.strike);
     apply(bot, &mut hands, &w, &mut pending, out);
 }
 
 impl Bot {
+    /// The progress watchdog (owner, 2026-11-29: "the bot is STUCK"): no
+    /// three metres walked, no mission count and nothing in the pack
+    /// changed in `STALL_S`, and the act stalls out with that reason
+    /// rather than loop on.
+    fn progress_watch(&mut self, s: &Sight) -> Option<String> {
+        let state = progress_state(s);
+        match self.progress {
+            Some((at, was, since))
+                if was == state && tangent(s.feet - at, s.up).length() < 3.0 =>
+            {
+                stalled_for(s.now - since).then(|| {
+                    format!(
+                        "no progress in {STALL_S:.0} s (not three metres walked, no mission or pack change)"
+                    )
+                })
+            }
+            _ => {
+                self.progress = Some((s.feet, state, s.now));
+                None
+            }
+        }
+    }
+
     fn reset_act(&mut self, s: &Sight) {
+        self.progress = None;
+        self.no_dig = false;
+        self.hunt_skip.clear();
+        self.hunt_best = None;
         self.act_s = 0.0;
         self.phase = 0;
         self.phase_s = 0.0;
@@ -3757,6 +3832,60 @@ impl Bot {
         self.swim = None;
     }
 }
+
+/// Whether a work stroke goes on the right button (`dual-wield` design 1,
+/// owner 2026-11-29: "the buttons CHANGE ONLY WHEN DUAL WEILD ACTIVE").
+/// The game's own rule answers: the button whose hand holds the thing in
+/// use, a weapon's strike or the tool's stroke (`Hands::tool_for`).
+fn work_right(s: &Sight, strike: bool) -> bool {
+    let hands = pbd_core::inventory::Hands::of(s.tools, s.slots, pbd_app::held::left_handed);
+    stroke_on_right(&hands, strike)
+}
+
+fn stroke_on_right(hands: &pbd_core::inventory::Hands, strike: bool) -> bool {
+    use pbd_core::inventory::Hand;
+    // A strike is the weapon's hand: the left button, dual or not.
+    if strike {
+        return false;
+    }
+    hands.tool_for(Hand::Left).is_none() && hands.tool_for(Hand::Right).is_some()
+}
+
+/// The feet this far under the generated ground is a hole.
+const TRAPPED_BELOW_M: f32 = 0.8;
+
+fn below_ground(ground: f32, feet: f32) -> bool {
+    ground - feet > TRAPPED_BELOW_M
+}
+
+/// How long nothing may change before an act stalls out.
+const STALL_S: f32 = 150.0;
+
+fn stalled_for(secs: f32) -> bool {
+    secs > STALL_S
+}
+
+/// A hash of what counts as getting somewhere: the missions' counts and
+/// the pack's and hotbar's stacks.
+fn progress_state(s: &Sight) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    if let Some(m) = s.missions.progress.current(s.chain) {
+        m.id.hash(&mut h);
+        format!("{:?}", s.missions.progress.counts(m)).hash(&mut h);
+    }
+    format!("{:?}", s.slots).hash(&mut h);
+    h.finish()
+}
+
+/// Whether a step `rise` metres up (ground ahead less the feet) is one a
+/// jump clears: the walker's jump lifts it about a cell.
+fn jump_clears(rise: f32) -> bool {
+    rise < JUMP_CLEARS_M
+}
+
+/// The highest rise a jump takes: one cell and a little.
+const JUMP_CLEARS_M: f32 = 1.3;
 
 /// Press what the frame asks for.
 fn apply(bot: &mut Bot, hands: &mut Hands, w: &World, pending: &mut PendingClick, mut out: Intent) {
@@ -3805,11 +3934,27 @@ fn apply(bot: &mut Bot, hands: &mut Hands, w: &World, pending: &mut PendingClick
         hands.keys.press(key);
         bot.released.push(key);
     }
+    // The work stroke goes to the button of the hand in use; a switch of
+    // hands lets the other button up first.
+    let work = if out.work_right {
+        MouseButton::Right
+    } else {
+        MouseButton::Left
+    };
+    let other = if out.work_right {
+        MouseButton::Left
+    } else {
+        MouseButton::Right
+    };
     if out.lmb {
-        hands.mouse.press(MouseButton::Left);
+        if bot.lmb_down && hands.mouse.pressed(other) && !out.rmb_tap {
+            hands.mouse.release(other);
+        }
+        hands.mouse.press(work);
         bot.lmb_down = true;
     } else if bot.lmb_down {
         hands.mouse.release(MouseButton::Left);
+        hands.mouse.release(MouseButton::Right);
         bot.lmb_down = false;
     }
     if out.lmb_tap && !out.lmb {
@@ -4196,9 +4341,10 @@ fn run(
             }
             None => Status::Fail(format!("no key named {key}")),
         },
-        Act::Hold(key, secs) => match key_named(key) {
-            Some(code) if bot.act_s < *secs => {
-                out.held.insert(code);
+        // `Shift+W`: several keys held together (a sprint).
+        Act::Hold(key, secs) => match key.split('+').map(key_named).collect::<Option<Vec<_>>>() {
+            Some(codes) if bot.act_s < *secs => {
+                out.held.extend(codes);
                 Status::Running
             }
             Some(_) => Status::Done,
@@ -5034,7 +5180,12 @@ fn hunt(bot: &mut Bot, species: &str, until: &Until, s: &Sight, out: &mut Intent
     if bot.until_met(s, until) {
         return Status::Done;
     }
+    // The hunt walks to its quarry; it digs only out of a hole. Its strokes
+    // are the weapon's.
+    bot.no_dig = true;
+    out.strike = true;
     let wanted: Vec<&str> = species.split('|').collect();
+    let skip = bot.hunt_skip.clone();
     let target = s
         .yard
         .into_iter()
@@ -5045,6 +5196,7 @@ fn hunt(bot: &mut Bot, species: &str, until: &Until, s: &Sight, out: &mut Intent
                 && s.land
                     .get(a.species as usize)
                     .is_some_and(|sp| wanted.contains(&sp.id.as_str()))
+                && !skip.iter().any(|p| p.distance(a.pos) < 4.0)
         })
         .min_by(|a, b| a.pos.distance(s.feet).total_cmp(&b.pos.distance(s.feet)));
     if bot.act_s > 600.0 {
@@ -5074,6 +5226,27 @@ fn hunt(bot: &mut Bot, species: &str, until: &Until, s: &Sight, out: &mut Intent
     };
     bot.herd_goal = None;
     let dist = tangent(animal.pos - s.feet, s.up).length();
+    // The loop guard: no metre nearer this animal in `HUNT_GIVE_UP_S` and
+    // it is out of reach (over a ledge, across water): another is picked,
+    // and after `HUNT_MAX_SKIPS` the hunt stalls out with the reason.
+    match hunt_progress(bot.hunt_best, animal.pos, dist, s.now) {
+        HuntProgress::Closer(best) => bot.hunt_best = Some(best),
+        HuntProgress::Holding => {}
+        HuntProgress::GiveUp => {
+            bot.hunt_skip.push(animal.pos);
+            bot.hunt_best = None;
+            warn!(
+                "showcase: no nearer the {} at {dist:.1} m in {HUNT_GIVE_UP_S:.0} s; another",
+                if animal.dead { "kill" } else { "quarry" }
+            );
+            if bot.hunt_skip.len() >= HUNT_MAX_SKIPS {
+                return Status::Fail(format!(
+                    "{HUNT_MAX_SKIPS} animals out of reach ({species}), the last at {dist:.1} m"
+                ));
+            }
+            return Status::Running;
+        }
+    }
     if (bot.act_s % 5.0) < s.dt {
         info!(
             "showcase: hunting at {dist:.1} m (dead {}), {:?} in hand",
@@ -5083,9 +5256,13 @@ fn hunt(bot: &mut Bot, species: &str, until: &Until, s: &Sight, out: &mut Intent
     }
     let centre = animal.pos + animal.pos.normalize() * if animal.dead { 0.15 } else { 0.3 };
     if dist > 1.8 {
-        bot.walk_to(s, out, animal.pos, 1.6);
-        if dist < 3.0 {
+        // Near: look at it and swing as it comes in reach, never a blind
+        // stroke at the ground ahead (that dug, 2026-11-29).
+        if dist < 3.0 && bot.aim_at(s, out, centre) {
+            out.held.insert(KeyCode::KeyW);
             out.lmb = true;
+        } else {
+            bot.walk_to(s, out, animal.pos, 1.6);
         }
     } else {
         bot.aim_at(s, out, centre);
@@ -5098,6 +5275,37 @@ fn hunt(bot: &mut Bot, species: &str, until: &Until, s: &Sight, out: &mut Intent
         }
     }
     Status::Running
+}
+
+/// Seconds without a metre nearer before a hunt gives an animal up.
+const HUNT_GIVE_UP_S: f32 = 45.0;
+/// The metres nearer that count as getting somewhere (a creep of a metre
+/// a minute round a bank is not).
+const HUNT_GAIN_M: f32 = 3.0;
+/// Animals given up before the hunt stalls out.
+const HUNT_MAX_SKIPS: usize = 3;
+
+#[derive(Debug, PartialEq)]
+enum HuntProgress {
+    /// Nearer (or a new target): where it is, the best distance, and when.
+    Closer((Vec3, f32, f32)),
+    Holding,
+    GiveUp,
+}
+
+/// The hunt's loop guard, pure: `HUNT_GAIN_M` nearer the same animal (within 4 m
+/// of where it was) resets the clock; `HUNT_GIVE_UP_S` without is a give-up.
+fn hunt_progress(best: Option<(Vec3, f32, f32)>, pos: Vec3, dist: f32, now: f32) -> HuntProgress {
+    match best {
+        Some((at, near, since)) if at.distance(pos) < 4.0 && dist > near - HUNT_GAIN_M => {
+            if now - since > HUNT_GIVE_UP_S {
+                HuntProgress::GiveUp
+            } else {
+                HuntProgress::Holding
+            }
+        }
+        _ => HuntProgress::Closer((pos, dist, now)),
+    }
 }
 
 /// After a death: Enter to wake up, then walk to the newest bag lying in the
@@ -5148,6 +5356,14 @@ fn empty_hand(bot: &mut Bot, s: &Sight, out: &mut Intent) -> Status {
         return Status::Running;
     }
     let Some(k) = (0..SLOTS).find(|&k| s.slots.get(k).is_none()) else {
+        // A full hotbar: junk stored first, as a player clears a slot
+        // (2026-11-29: the drink stalled on a hotbar of blocks).
+        if bot.act_s < 120.0 {
+            bot.store_now = true;
+            if bot.make_room(s, out) {
+                return Status::Running;
+            }
+        }
         return Status::Fail("no empty hotbar slot".into());
     };
     if (bot.act_s % 0.5) < s.dt * 1.5 {
@@ -6262,6 +6478,7 @@ fn key_named(name: &str) -> Option<KeyCode> {
         "E" => KeyCode::KeyE,
         "Q" => KeyCode::KeyQ,
         "Space" => KeyCode::Space,
+        "Shift" => KeyCode::ShiftLeft,
         "O" => KeyCode::KeyO,
         "M" => KeyCode::KeyM,
         "Tab" => KeyCode::Tab,
@@ -8258,6 +8475,77 @@ mod tests {
     use super::*;
     use bevy::time::TimeUpdateStrategy;
     use std::time::Duration;
+
+    #[test]
+    fn a_jump_is_tried_only_at_a_ledge_it_clears() {
+        assert!(jump_clears(0.4));
+        assert!(jump_clears(1.0), "one cell is jumped");
+        assert!(!jump_clears(1.6), "a cell and a half is routed round");
+        assert!(!jump_clears(2.0));
+    }
+
+    #[test]
+    fn trapped_is_the_feet_under_the_ground() {
+        assert!(!below_ground(10.0, 10.0));
+        assert!(!below_ground(10.0, 9.5), "a step down is not a hole");
+        assert!(below_ground(10.0, 8.9));
+    }
+
+    #[test]
+    fn the_hunt_gives_up_an_animal_it_gets_no_nearer() {
+        let at = Vec3::new(5.0, 0.0, 0.0);
+        let HuntProgress::Closer(best) = hunt_progress(None, at, 20.0, 0.0) else {
+            panic!("a new target starts the clock");
+        };
+        assert_eq!(
+            hunt_progress(Some(best), at, 19.5, 30.0),
+            HuntProgress::Holding
+        );
+        assert_eq!(
+            hunt_progress(Some(best), at, 18.5, 50.0),
+            HuntProgress::GiveUp
+        );
+        // Three metres nearer resets the clock.
+        assert!(matches!(
+            hunt_progress(Some(best), at, 16.5, 50.0),
+            HuntProgress::Closer(_)
+        ));
+        // Another animal is a new target.
+        assert!(matches!(
+            hunt_progress(Some(best), at + Vec3::X * 10.0, 20.0, 50.0),
+            HuntProgress::Closer(_)
+        ));
+    }
+
+    #[test]
+    fn the_stroke_button_follows_the_hand_that_holds_it() {
+        use pbd_core::goods::Good;
+        use pbd_core::inventory::Hands;
+        let spear = Item::Good(Good::STONE_SPEAR);
+        // Only a shovel in the tool slot: the left button uses it.
+        let one = Hands {
+            hotbar: None,
+            slot: Some(Tool::Shovel),
+            dual: false,
+        };
+        assert!(!stroke_on_right(&one, false));
+        // Dual, a spear and a shovel: the strike on the left, the dig on
+        // the right.
+        let both = Hands {
+            hotbar: Some(spear),
+            slot: Some(Tool::Shovel),
+            dual: true,
+        };
+        assert!(!stroke_on_right(&both, true));
+        assert!(stroke_on_right(&both, false));
+        // A block on the hotbar (not dual): the shovel stays on the left.
+        let block = Hands {
+            hotbar: Some(Item::Block(pbd_core::terrain::Material::Stone)),
+            slot: Some(Tool::Shovel),
+            dual: false,
+        };
+        assert!(!stroke_on_right(&block, false));
+    }
 
     /// Turn the camera by the mouse's motion, as the walker's mouse-look
     /// does in the game: yaw about up, pitch about the camera's right.
