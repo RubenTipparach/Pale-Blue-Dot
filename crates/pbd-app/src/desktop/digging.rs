@@ -41,6 +41,19 @@ pub type Block = (u32, usize);
 /// the cracks leave it alone (`tool-crafting` decision 3).
 pub const TREE_LAYER: usize = usize::MAX;
 
+/// What the player is told when a block will not break, if anything. A
+/// worn-out tool goes to the pack (design 11, run 10), so "by hand" is only
+/// ever said with nothing in hand.
+fn refusal_line(why: Refusal) -> Option<pbd_core::locale::Localized> {
+    match why {
+        Refusal::NotByHand => Some(tr("digging.by_hand")),
+        Refusal::TierTooLow(tier) => {
+            Some(tr_with("digging.needs_pickaxe", &[("tier", &tier.name())]))
+        }
+        Refusal::NotADiggingTool | Refusal::NotABlock => None,
+    }
+}
+
 /// The block being broken and how far along it is (`pbd_core::dig`), kept
 /// between frames because breaking is a hold. The crack overlay reads
 /// `progress`.
@@ -1043,14 +1056,8 @@ pub fn dig_and_place(
     if buttons.just_pressed(button)
         && let Err(why) = secs
     {
-        let wall_s = time.elapsed_secs();
-        match why {
-            Refusal::NotByHand => note.say(wall_s, tr("digging.by_hand")),
-            Refusal::TierTooLow(tier) => note.say(
-                wall_s,
-                tr_with("digging.needs_pickaxe", &[("tier", &tier.name())]),
-            ),
-            Refusal::NotADiggingTool | Refusal::NotABlock => {}
+        if let Some(line) = refusal_line(why) {
+            note.say(time.elapsed_secs(), line);
         }
     }
     // What the stroke meets (`held-swing` decision 11): a block under a
@@ -2365,6 +2372,35 @@ mod tree_tests {
         assert!(!super::tree_felled(0, 4));
         assert!(!super::tree_felled(3, 4));
         assert!(super::tree_felled(4, 4));
+    }
+}
+
+/// Run 10, the owner's "TOO HARD TO DIG BY HAND" with a pickaxe drawn: a
+/// station picked on the hotbar and a pickaxe in the tool slot dig with the
+/// pickaxe; the "by hand" refusal came from the pickaxe being worn out
+/// (`HeldBroken`, design 11). A worn-out tool now leaves for the pack.
+#[cfg(test)]
+mod refusal_tests {
+    use super::*;
+    use pbd_core::inventory::{Equipment, Hand, Hands, Tier};
+
+    #[test]
+    fn a_station_on_the_hotbar_and_a_pickaxe_in_the_slot_dig_stone_with_the_pickaxe() {
+        let equipment =
+            Equipment::from_tiers([None, None, Some(Tier::Stone), None], Some(Tool::Pickaxe));
+        let hands = Hands {
+            hotbar: Some(Item::Block(Material::Campfire)),
+            slot: equipment.held(),
+            dual: false,
+        };
+        assert!(!hands.bare(Hand::Left));
+        assert_eq!(
+            hands.digging(Hand::Left, &equipment).map(|(t, _)| t),
+            Some(Tool::Pickaxe)
+        );
+        let secs = pbd_core::dig::DigSettings::default()
+            .secs_by(Material::Stone, Digger::Tool(Tool::Pickaxe, Tier::Stone));
+        assert!(secs.is_ok(), "{secs:?}");
     }
 }
 

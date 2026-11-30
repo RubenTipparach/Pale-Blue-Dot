@@ -1,21 +1,24 @@
-// The soft landing (`survival-mode` design 3, run 8): blocks dug a little
-// inland, a pillar of five built on a beach cell 2 m over the sea with
-// water 3 m deep the next cell out, and stepped off into it at a walk;
-// then the same pillar inland, stepped off onto dry ground.
+// The soft landing (`survival-mode` design 3, run 10): blocks dug a little
+// inland; on a bank 9 m over deep water, a pillar of nine a little inland,
+// stepped off onto the bank's dry top; then off the bank's edge, the same
+// 9 m, into water three layers deep. Dry first, so no shot has to climb
+// the bank back out of the sea (run 10: a stair dug up through its stone
+// wore the pickaxe out).
 // `SURVIVAL_LANDING` in the log names each landing, its drop and what it
 // hurt. Every act is the player's own input; nothing is set.
 (
     goal: "Goal: fall onto ground, then into deep water",
-    // A beach 2 m over the sea with water 3 m deep a cell out (found by
-    // `DeepShore` from the trunk's start, 222 m off).
-    at: Some((12.4029, -22.5515)),
+    // A bank 9 m over the sea with water 3 layers deep 3 to 5 m out, found
+    // offline (`pbd-core` test `deep_shore_finder`, run 10): no shore within
+    // 600 m of the old start (12.4029, -22.5515) had water that deep.
+    at: Some((28.0387, -23.0701)),
     hour: 10.0,
     survival: true,
     shots: [
         (
             caption: "Blocks for a pillar",
             max_s: 200.0,
-            acts: [Look(180.0, 0.0, 1.0), Walk(2.0), Hand("shovel"), Dig(Times(10), 1)],
+            acts: [Look(180.0, 0.0, 1.0), Walk(2.0), Hand("shovel"), Dig(Times(12), 1)],
         ),
         // Its own shot, so the checkpoint after it stands on the shore.
         (
@@ -24,14 +27,14 @@
             acts: [DeepShore],
         ),
         (
-            caption: "A fall into deep water",
+            caption: "A fall onto dry ground",
             max_s: 300.0,
-            acts: [DeepShore, Pillar(5), Still, StepOff("water"), Wait(4.0), Still],
+            acts: [DeepShore, Look(180.0, 0.0, 1.0), Walk(2.0), Pillar(8), Still, StepOff("land"), Wait(3.0), Still],
         ),
         (
-            caption: "The same fall onto dry ground",
+            caption: "The same fall into deep water",
             max_s: 300.0,
-            acts: [Away(25.0), Pillar(5), Still, StepOff("land"), Wait(3.0), Still],
+            acts: [DeepShore, Still, StepOff("water"), Wait(4.0), Still],
         ),
     ],
 )

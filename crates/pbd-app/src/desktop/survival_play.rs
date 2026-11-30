@@ -137,6 +137,7 @@ impl Plugin for SurvivalPlayPlugin {
                     rain_catch,
                     put_on,
                     wear_from_deeds,
+                    move_broken.after(wear_from_deeds),
                     (on_death, wake_up, pick_bags).after(play::SurvivalTick),
                     draw_bags,
                     (paint_stack, paint_overlay, paint_wear).after(play::SurvivalTick),
@@ -1276,6 +1277,30 @@ fn wear_from_deeds(
             }
         }
     }
+}
+
+/// A worn-out tool or weapon goes to the pack as its broken item (design
+/// 11, run 10), on the frame it breaks and on the first frame of a world
+/// saved while one stayed in its slot. Joined games take it from the host.
+fn move_broken(
+    mut save: ResMut<WorldSave>,
+    mut tools: ResMut<pbd_app::fish::ToolSlot>,
+    hotbar: Option<ResMut<pbd_app::hotbar::Hotbar>>,
+) {
+    let Some(mut hotbar) = hotbar else {
+        return;
+    };
+    if save.joined() || !save.mode().is_survival() {
+        return;
+    }
+    let (mut kit, mut slots) = (tools.0, hotbar.0.clone());
+    let moved = play::sweep_broken(&mut save, &mut kit, &mut slots);
+    if moved.is_empty() {
+        return;
+    }
+    info!("SURVIVAL to the pack broken: {moved:?}");
+    tools.0 = kit;
+    hotbar.0 = slots;
 }
 
 /// The wear bar along the bottom of the tool slot (design 11), Survival

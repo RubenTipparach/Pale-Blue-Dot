@@ -295,6 +295,15 @@ impl Equipment {
         Ok(())
     }
 
+    /// Give up a tool (`survival-mode` design 11: it broke and went to the
+    /// pack): no longer owned, and out of the hand if it was there.
+    pub fn lose(&mut self, tool: Tool) {
+        self.tiers[tool.index()] = None;
+        if self.held == Some(tool) {
+            self.held = None;
+        }
+    }
+
     /// Put a tool in hand, or empty the hands with `None`. Refused, and
     /// `false`, when the tool is not owned or is already held: only a real
     /// change is a change worth saving.

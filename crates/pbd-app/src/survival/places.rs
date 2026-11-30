@@ -428,7 +428,13 @@ pub fn sip_cactus(
     let mut after = carried.clone();
     let broke = spent == Spend::Broke;
     if broke {
-        after.take_item(Item::Good(Good::STRAW), 1);
+        // Into the pack as a broken straw (design 11, run 10), or, with no
+        // room, used up as before.
+        let mut kit = pbd_core::inventory::Equipment::new_world();
+        let whole = pbd_core::survival::broken::Whole::Good(Good::STRAW);
+        if !pbd_core::survival::broken::break_into_pack(&mut kit, &mut after, whole) {
+            after.take_item(Item::Good(Good::STRAW), 1);
+        }
         wear.repair(cfg, &wearer);
     }
     book.tools.insert(STRAW_WEAR.to_string(), wear);
@@ -762,6 +768,54 @@ pub fn mend_at_bench(
         return false;
     }
     *carried = after;
+    true
+}
+
+/// The broken tool selected in the hand (design 11, run 10), with what its
+/// repair is priced as: the whole it mends into.
+pub fn broken_in_hand(held_item: Option<Item>) -> Option<(Good, Mend)> {
+    use pbd_core::survival::broken::Whole;
+    let Some(Item::Good(broken)) = held_item else {
+        return None;
+    };
+    let mend = match Whole::of_broken(broken)? {
+        Whole::Tool(tool, tier) => Mend::Tool(tool, tier),
+        Whole::Good(good) => match pbd_core::building::hammer::Striker::of(good) {
+            Some(s) => Mend::Striker(s),
+            None => Mend::Weapon(good),
+        },
+    };
+    Some((broken, mend))
+}
+
+/// Mend a broken tool at the workbench: `price` and the broken item leave
+/// the hands, and the tool comes back into the tool slot (or the good into
+/// the pack), written with the hands and the tool slot's line. `false`,
+/// nothing changed, when the hands lack either or the slot refuses it.
+pub fn mend_broken_at_bench(
+    save: &mut WorldSave,
+    carried: &mut Slots,
+    equipment: &mut pbd_core::inventory::Equipment,
+    broken: Good,
+    price: &[(Item, u16)],
+) -> bool {
+    let mut after = carried.clone();
+    let mut kit = *equipment;
+    for &(item, n) in price {
+        if !after.take_item(item, n) {
+            return false;
+        }
+    }
+    if !pbd_core::survival::broken::mend(&mut kit, &mut after, broken) {
+        return false;
+    }
+    let book = WearBook::of(save);
+    let record = StoredRecord::of(WEAR_KIND, 0, WEAR_SCHEMA, &book);
+    if !save.store_with_hands(record, WEAR_SCHEMA, &after) || !save.record_hand(&kit) {
+        return false;
+    }
+    *carried = after;
+    *equipment = kit;
     true
 }
 
