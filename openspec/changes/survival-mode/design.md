@@ -214,7 +214,9 @@ The owner, 2026-11-22: "for planning survival: can you add tool degredation?".
   removed from equipment an placed as inventory with broken pickaxe icon";
   and "apply these rules to other tools as well, including hammers and
   mallets"). This replaces the first plan, a broken tool kept in its slot
-  that worked as bare hands.
+  that worked as bare hands. With no room in the pack, the broken item is
+  dropped at the feet as a world drop, written with the slots in the same
+  pass, and picked up like any other drop once there is room (run 11).
   - Every wearer has one: the rod, shovel, pickaxe and axe at each tier,
     each melee weapon, the bow, the straw, the mallet and each hammer. A
     broken one is a good, `broken-<tier>-<tool>` or `broken-<code>`, saved
@@ -2057,3 +2059,75 @@ Recommendations taken (ask only with screenshots):
 
   `dig_and_place` on a dug block is still 27-28 ms (34 before); what remains
   after the edit (the drops and the set's swap) is the next to measure.
+
+### Run 11 (2026-11-30): the dry step-off; a broken tool with a full pack; the server's worms
+
+The shots and their README are in `docs/screenshots/2026-11-30-survival-bot-11/`. Recommendations
+taken (ask only with screenshots):
+
+- **The dry fall from the landing checkpoint.** In run 10 the step-off from
+  the pillar ended after a fixed 3 s. `StepOff` now keeps walking until it
+  sees the drop. It counts a fall once the feet are 2 m down, stops pressing
+  keys after that, and finishes once the feet have gone no lower for a second.
+  It fails if nothing drops in 15 s. Each step-off logs its fall. `StepOff("land")`
+  now picks, out of twelve directions, the one whose generated ground 3 m out
+  is lowest while still above the sea. Straight inland, the ground rose:
+  8 blocks gave 4.7 m and 12 blocks gave 3.8 m. From `landing-03-deep-shore`,
+  with the same pillar of 8 (8.4 m up):
+
+  | Fall | Total fall | Judged drop | Impact | Hurt |
+  | --- | ---: | ---: | ---: | ---: |
+  | Off the pillar, onto dry ground | 8.7 m | 5.0 m | 17.9 m/s | 20.3 |
+  | Off the bank into 3 layers of water | 12.0 m | 10.5 m | 22.1 m/s | 0 |
+  | (run 10) into 2 layers / 2 layers / 3 layers | | 7.1 / 8.0 / 11.3 m | | 0 / 0 / 0 |
+  | (this run, other passes) into 2 layers | | 14.3 / 18.0 m | 28.8 / 29.6 m/s | 0 / 0 |
+
+  The dry drop came in two parts. The walker landed 5.0 m down, took 20.3
+  damage, and then went down the bank's slope another 3.7 m without a landing.
+  So 5 m onto dry ground hurts badly, and any drop into water two layers deep
+  or more hurts nothing.
+  One pass that chose a different direction logged no landing at all for a
+  3.6 m drop. A check that counts feet sinking faster than 4 m/s while the
+  walker reads as standing caught one frame of that, but did not change the
+  judged drop. It was taken out again because nothing showed it was the
+  cause. That pass is left open.
+- **A broken tool with a full pack** (design 11). `sweep_broken`, given the
+  feet and the world time, takes a worn-out tool or weapon that has no room
+  in the pack out of its slot and drops its broken item at the feet. The
+  drop is written with the slots (`record_toss`) and added to the live drops.
+  `pbd_core::survival::broken::break_to_ground` takes it out of the slot. Test:
+  `a_broken_tool_with_a_full_pack_drops_at_the_feet`. It has not been played
+  in the game. Like any drop, it goes after `drops::LIFE_S` (300 s) if
+  nobody picks it up.
+- **Perf: what was left of a dug block's cost.** The edit is now timed in
+  parts by an instrument, `PBD_EDIT_COST=1`, which logs an `info!` line per
+  edit. The old `debug!` line is compiled out of the fast build. On run 10's
+  build, the server's decision (`decide`) took 7-8.6 ms of a 14-16 ms edit. The server
+  gathered the worms for each dug column with `worms::gather`, which scans
+  the whole lattice. The cut, with the same picture: the server keeps one
+  worm region, 240 m wide (`WORM_REGION_M`). A new system,
+  `warm_server_worms`, gathers it on the async pool when the walker leaves
+  the middle quarter. A column inside half the region's width reads the
+  region's worms, and any other column still does its own gather.
+  `a_region_gather_makes_the_same_columns` (`pbd-server`) checks the columns
+  match, over 400 cells that cross the region. A first attempt gathered the
+  region on the frame and spiked the first dig to 35.8 ms, which is why it
+  moved to the pool.
+  Measured in one sitting: the desktop (RTX 3070), fast profile with
+  `system-times`, `landing-02-blocks` shot 1 (`Dig(Times(12))`), the
+  before exe then the after exe:
+
+  | | decide | clone | repack | contact | edit total | `dig_and_place` over 12 ms |
+  | --- | ---: | ---: | ---: | ---: | ---: | --- |
+  | before | 7.3-8.6 ms | 1.6-2.3 ms | 2.1-3.0 ms | 2.9-4.7 ms | 14.3-16.2 ms | every dig (14.4-16.3 ms) |
+  | after | 0.06-0.09 ms | 1.7-2.4 ms | 2.1-2.5 ms | 2.5-4.6 ms | 6.8-9.4 ms | none |
+
+  The edit no longer reaches 12 ms. The remaining parts (the set's copy, its
+  repack and the contact tier) are 2-3 ms each.
+- **Broken items had no price.** Run 10's 29 broken goods had no row in
+  `values.ron`, so `every_item_the_game_knows_has_a_value` failed. Each is
+  now worth a third of its whole tool as scrap, at least 1 coin. Broken
+  tools go by tier: 2, 4, 5 and 6 coins.
+- **Clippy** on the files this session's runs touched: an `if` that could
+  be collapsed in `digging.rs`, a test-only import in `pack.rs`, and
+  `is_multiple_of` in the survival tests.

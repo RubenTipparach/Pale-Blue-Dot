@@ -98,6 +98,27 @@ pub fn break_into_pack(equipment: &mut Equipment, slots: &mut Slots, whole: Whol
     true
 }
 
+/// Take a worn-out `whole` out of the tool slot or the slots with no room
+/// for its broken good (run 11: a full pack): it leaves as [`break_into_pack`]
+/// has it leave, and the broken good it returns is for the caller to drop at
+/// the feet. `None`, and nothing changed, when the whole is not there.
+pub fn break_to_ground(equipment: &mut Equipment, slots: &mut Slots, whole: Whole) -> Option<Good> {
+    match whole {
+        Whole::Tool(tool, tier) => {
+            if equipment.tier(tool) != Some(tier) {
+                return None;
+            }
+            equipment.lose(tool);
+        }
+        Whole::Good(good) => {
+            if !slots.take_item(Item::Good(good), 1) {
+                return None;
+            }
+        }
+    }
+    Some(whole.broken())
+}
+
 /// Mend a broken good carried in `slots`: it leaves the slots, and the tool
 /// comes back into the tool slot (in hand if the hand is empty) or the good
 /// into the pack. `false`, and nothing changed, when `broken` is not carried

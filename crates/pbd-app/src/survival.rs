@@ -420,14 +420,20 @@ pub fn spend_wear(
 /// What left reads full in its record again, so a second one carried is
 /// whole. One durable write with the hands, then the tool slot's line.
 /// Also what opens a save written while a broken tool stayed in its slot.
-/// A broken one with no room in the pack stays until there is room.
+/// A broken one with no room in the pack (run 11) is dropped at the feet
+/// as a world drop, picked up as any drop when there is room: `ground` is
+/// the feet (the body's frame, f64) and the world time, and each drop made
+/// is written with the slots after it and pushed onto `dropped`. With no
+/// `ground` it stays in its slot until there is room.
 /// Returns what was moved.
 pub fn sweep_broken(
     save: &mut WorldSave,
     equipment: &mut pbd_core::inventory::Equipment,
     carried: &mut Slots,
+    ground: Option<(bevy::math::DVec3, f64)>,
+    dropped: &mut Vec<pbd_core::drops::ItemDrop>,
 ) -> Vec<pbd_core::survival::broken::Whole> {
-    use pbd_core::survival::broken::{WEARING_GOODS, Whole, break_into_pack};
+    use pbd_core::survival::broken::{WEARING_GOODS, Whole, break_into_pack, break_to_ground};
     if !save.mode().is_survival() {
         return Vec::new();
     }
@@ -436,10 +442,27 @@ pub fn sweep_broken(
     let mut kit = *equipment;
     let mut after = carried.clone();
     let mut moved = Vec::new();
+    // Broken goods with no room in the pack, for the feet.
+    let mut to_ground = Vec::new();
+    let mut leave = |kit: &mut pbd_core::inventory::Equipment, after: &mut Slots, whole: Whole| {
+        if break_into_pack(kit, after, whole) {
+            return true;
+        }
+        if ground.is_none() {
+            return false;
+        }
+        match break_to_ground(kit, after, whole) {
+            Some(good) => {
+                to_ground.push(good);
+                true
+            }
+            None => false,
+        }
+    };
     for tool in Tool::ALL {
         if let Some(tier) = kit.tier(tool)
             && book.broken(tool, tier)
-            && break_into_pack(&mut kit, &mut after, Whole::Tool(tool, tier))
+            && leave(&mut kit, &mut after, Whole::Tool(tool, tier))
         {
             book.tools.remove(tool.code());
             moved.push(Whole::Tool(tool, tier));
@@ -458,7 +481,7 @@ pub fn sweep_broken(
             None if code == "straw" => false,
             None => weapons.broken(code),
         };
-        if broken && break_into_pack(&mut kit, &mut after, Whole::Good(good)) {
+        if broken && leave(&mut kit, &mut after, Whole::Good(good)) {
             match striker {
                 Some(_) => {
                     book.hammers.remove(code);
@@ -498,6 +521,15 @@ pub fn sweep_broken(
     let hands = StoredRecord::of(WEAR_KIND, 0, WEAR_SCHEMA, &book);
     if !save.store_with_hands(hands, WEAR_SCHEMA, &after) || !save.record_hand(&kit) {
         return Vec::new();
+    }
+    if let Some((feet, now_s)) = ground {
+        for good in to_ground {
+            let drop =
+                crate::drops::Drops::make(save, pbd_core::inventory::Item::Good(good), feet, now_s);
+            if save.record_toss(&drop, &after) {
+                dropped.push(drop);
+            }
+        }
     }
     *carried = after;
     *equipment = kit;

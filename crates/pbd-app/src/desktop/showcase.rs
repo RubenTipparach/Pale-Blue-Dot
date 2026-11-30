@@ -482,6 +482,9 @@ struct Bot {
     leap_way: Option<Vec3>,
     /// The deep water `DeepShore` stood beside, for `StepOff("water")`.
     deep_water: Option<Vec3>,
+    /// A `StepOff`'s fall (run 11): the feet's altitude at the start, the
+    /// lowest since, and the act's time it was last lower.
+    step_fall: Option<(f32, f32, f32)>,
     swim_way: Option<Vec3>,
     /// A swim out's way so far: the place last a metre on, when, and the
     /// metres swum (run 9: the swim ran aground on a far bank and held W
@@ -661,6 +664,25 @@ struct Sight<'a> {
     path_picker: bool,
     /// F would drink the water ahead (`survival-mode` 6.6).
     can_drink: bool,
+}
+
+/// Of twelve ways round, the one whose generated ground three metres out
+/// is lowest while still over the sea's level: a dry step-off's longest
+/// drop (run 11).
+fn lowest_dry_way(s: &Sight) -> Option<Vec3> {
+    let ahead = tangent(s.heading, s.up).normalize_or_zero();
+    if ahead == Vec3::ZERO {
+        return None;
+    }
+    (0..12)
+        .map(|k| Quat::from_axis_angle(s.up, k as f32 * std::f32::consts::TAU / 12.0) * ahead)
+        .map(|way| (way, surface_height((s.feet + way * 3.0).normalize())))
+        .filter(|(_, ground)| *ground > 0.5)
+        .min_by(|a, b| a.1.total_cmp(&b.1))
+        .map(|(way, ground)| {
+            info!("showcase: step off: dry ground {ground:.1} m that way");
+            way
+        })
 }
 
 fn tangent(v: Vec3, up: Vec3) -> Vec3 {
@@ -4572,12 +4594,43 @@ fn run(
                     ),
                 };
                 let water = water.normalize_or(s.heading);
-                if to == "land" { -water } else { water }
+                if to == "land" {
+                    // Off the side whose dry ground lies lowest three metres
+                    // out (run 11: straight inland from the bank, the ground
+                    // rose and the 12 m pillar dropped only 3.8 m).
+                    lowest_dry_way(s).unwrap_or(-water)
+                } else {
+                    water
+                }
             });
-            if bot.act_s > 3.0 {
+            // Walked until the drop is seen and over (run 11: the dry
+            // step-off from a 7.7 m pillar did not fall in a fixed 3 s): the
+            // fall counts from two metres down, and is over once the feet
+            // have gone no lower for a second; 15 s without one fails.
+            let altitude = s.feet.length() - PLANET_RADIUS;
+            let (from, low, low_s) = bot.step_fall.get_or_insert((altitude, altitude, bot.act_s));
+            if altitude < *low - 0.05 {
+                *low = altitude;
+                *low_s = bot.act_s;
+            }
+            let (from, low, low_s) = (*from, *low, *low_s);
+            let fell = from - low;
+            if fell > 2.0 && bot.act_s - low_s > 1.0 {
+                info!("showcase: step off: fell {fell:.1} m (from {from:.1} m to {low:.1} m)");
                 bot.leap_way = None;
                 bot.deep_water = None;
+                bot.step_fall = None;
                 return Status::Done;
+            }
+            if bot.act_s > 15.0 {
+                bot.leap_way = None;
+                bot.deep_water = None;
+                bot.step_fall = None;
+                return Status::Fail(format!("step off: no drop in 15 s ({fell:.1} m)"));
+            }
+            // Once falling, the keys are let go: the edge is passed.
+            if fell > 2.0 {
+                return Status::Running;
             }
             bot.steer(s, out, way, 0.0);
             out.held.insert(KeyCode::KeyW);

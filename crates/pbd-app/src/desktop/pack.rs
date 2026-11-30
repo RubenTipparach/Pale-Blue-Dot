@@ -30,8 +30,6 @@ use pbd_app::walking::WalkingReadout;
 use pbd_core::accept::PackMove;
 use pbd_core::chest::CHEST;
 use pbd_core::inventory::{CARRIED, PACK, SLOTS, Slots, Stack};
-#[cfg(test)]
-use pbd_core::terrain::Material;
 use pbd_core::vehicle::hold::{self, HOLD_MAX, Hold, Place};
 
 /// How near a raft must be, m, for the pack opened on foot to show its hold;

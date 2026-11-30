@@ -377,7 +377,16 @@ pub struct Server {
     power: pbd_core::power::Shares,
     /// Every failed check, in order: the player and what was seen.
     pub flagged: Vec<(u32, Flagged)>,
+    /// The worms round the last column asked for, gathered once for a
+    /// region [`WORM_REGION_M`] wide (survival run 11: gathering them for
+    /// every column was 7-8 ms of each dig). Derived, never saved.
+    worm_region: std::sync::Mutex<Option<(Vec3, std::sync::Arc<worms::Worms>)>>,
 }
+
+/// How far round its centre a column's gathered worms serve, m: a column
+/// within this of the centre reads the same worms a gather of its own would
+/// (`a_region_gather_makes_the_same_columns`).
+pub const WORM_REGION_M: f32 = 240.0;
 
 impl Server {
     /// A server over `world`, at world time `clock_s`.
@@ -400,6 +409,7 @@ impl Server {
             cheats: Cheats::default(),
             power: pbd_core::power::Shares::new(),
             flagged: Vec::new(),
+            worm_region: std::sync::Mutex::new(None),
         }
     }
 
@@ -832,7 +842,7 @@ impl Server {
     /// edits, the same pure function a client's tier builds.
     pub fn column(&self, edits: &Edits, cell: u32) -> Option<Column> {
         let direction: Vec3 = pbd_core::cell_key::key_direction(cell)?;
-        let near = worms::gather(&self.world.worms, &self.world.terrain, direction, 0.0);
+        let near = self.worms_near(direction);
         Some(column::generate_edited(
             &near,
             &self.world.worms,
@@ -840,6 +850,50 @@ impl Server {
             direction,
             edits.for_cell(cell),
         ))
+    }
+
+    /// The worms a column at `direction` is carved by: the region's while it
+    /// lies within half the region's width of its centre, else gathered for
+    /// the column alone. The region is gathered off the frame by the host
+    /// ([`Server::set_worm_region`]) and never here: a region's gather is
+    /// several times a column's.
+    fn worms_near(&self, direction: Vec3) -> std::sync::Arc<worms::Worms> {
+        let terrain = &self.world.terrain;
+        let serves = (0.5 * WORM_REGION_M / terrain.radius_m).cos();
+        if let Some((centre, worms)) = self.region().as_ref()
+            && centre.dot(direction) >= serves
+        {
+            return worms.clone();
+        }
+        std::sync::Arc::new(worms::gather(&self.world.worms, terrain, direction, 0.0))
+    }
+
+    fn region(&self) -> std::sync::MutexGuard<'_, Option<(Vec3, std::sync::Arc<worms::Worms>)>> {
+        self.worm_region
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    /// Whether the worm region is gathered round a centre that still serves
+    /// a player at `direction` with room to dig about: within a quarter of
+    /// the region's width. A host gathers a new one when it does not.
+    pub fn worm_region_near(&self, direction: Vec3) -> bool {
+        let near = (0.25 * WORM_REGION_M / self.world.terrain.radius_m).cos();
+        self.region()
+            .as_ref()
+            .is_some_and(|(centre, _)| centre.dot(direction) >= near)
+    }
+
+    /// The worms gathered for [`WORM_REGION_M`] round `centre` (a unit
+    /// direction), with this server's worm field and terrain: what the host
+    /// gathered off the frame. Refused, and `false`, when `field` is not
+    /// this server's.
+    pub fn set_worm_region(&self, centre: Vec3, field: &WormField, worms: worms::Worms) -> bool {
+        if *field != self.world.worms {
+            return false;
+        }
+        *self.region() = Some((centre, std::sync::Arc::new(worms)));
+        true
     }
 
     fn request(

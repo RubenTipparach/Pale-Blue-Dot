@@ -1286,6 +1286,10 @@ fn move_broken(
     mut save: ResMut<WorldSave>,
     mut tools: ResMut<pbd_app::fish::ToolSlot>,
     hotbar: Option<ResMut<pbd_app::hotbar::Hotbar>>,
+    walkers: Query<&avian3d::prelude::Position, With<Walker>>,
+    space: pbd_app::SimSpace,
+    sun: Option<Res<pbd_app::sky::Sun>>,
+    drops: Option<ResMut<pbd_app::drops::Drops>>,
 ) {
     let Some(mut hotbar) = hotbar else {
         return;
@@ -1293,12 +1297,28 @@ fn move_broken(
     if save.joined() || !save.mode().is_survival() {
         return;
     }
+    // The feet, for a broken one with no room in the pack (run 11).
+    let ground = match (walkers.single(), sun.as_deref(), drops.is_some()) {
+        (Ok(position), Some(sun), true) => {
+            let o = space.origin();
+            let feet = position.0 - o.up_at(position.0) * HALF_HEIGHT;
+            Some((o.to_world(feet).pos, sun.clock.seconds))
+        }
+        _ => None,
+    };
     let (mut kit, mut slots) = (tools.0, hotbar.0.clone());
-    let moved = play::sweep_broken(&mut save, &mut kit, &mut slots);
+    let mut dropped = Vec::new();
+    let moved = play::sweep_broken(&mut save, &mut kit, &mut slots, ground, &mut dropped);
     if moved.is_empty() {
         return;
     }
     info!("SURVIVAL to the pack broken: {moved:?}");
+    if !dropped.is_empty() {
+        info!("SURVIVAL pack full, broken dropped at the feet: {dropped:?}");
+        if let Some(mut drops) = drops {
+            drops.live.extend(dropped);
+        }
+    }
     tools.0 = kit;
     hotbar.0 = slots;
 }

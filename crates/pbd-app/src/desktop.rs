@@ -2458,6 +2458,7 @@ pub fn run(args: &[String]) {
             // (`townsfolk` design 39): before the digging.
             (
                 digging::server_worms,
+                digging::warm_server_worms,
                 pbd_app::roads::take_stakes,
                 digging::dig_and_place,
                 cracks::show,
