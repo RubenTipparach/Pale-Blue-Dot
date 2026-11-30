@@ -1,23 +1,30 @@
-// The soft landing (`survival-mode` design 3, run 7): a pillar built on
-// dry ground and stepped off, then a pillar built at the sea's edge and
-// leapt off into the water. `SURVIVAL_LANDING` in the log names each
-// landing, its drop and what it hurt: the dry fall hurts, deep water
-// does not. Played on a world with blocks in the pack (the trunk's last
-// checkpoint). Every act is the player's own input; nothing is set.
+// The soft landing (`survival-mode` design 3, run 8): blocks dug a little
+// inland, a pillar of five built on a beach cell 2 m over the sea with
+// water 3 m deep the next cell out, and stepped off into it at a walk;
+// then the same pillar inland, stepped off onto dry ground.
+// `SURVIVAL_LANDING` in the log names each landing, its drop and what it
+// hurt. Every act is the player's own input; nothing is set.
 (
     goal: "Goal: fall onto ground, then into deep water",
-    at: Some((11.5085, -25.0992)),
+    // A beach 2 m over the sea with water 3 m deep a cell out (found by
+    // `DeepShore` from the trunk's start, 222 m off).
+    at: Some((12.4029, -22.5515)),
     hour: 10.0,
     survival: true,
     shots: [
         (
+            caption: "Blocks for a pillar",
+            max_s: 200.0,
+            acts: [Look(180.0, 0.0, 1.0), Walk(2.0), Dig(Times(10), 1)],
+        ),
+        (
             caption: "A fall into deep water",
-            max_s: 500.0,
+            max_s: 300.0,
             acts: [DeepShore, Pillar(5), Still, StepOff("water"), Wait(4.0), Still],
         ),
         (
             caption: "The same fall onto dry ground",
-            max_s: 500.0,
+            max_s: 300.0,
             acts: [Away(25.0), Pillar(5), Still, StepOff("land"), Wait(3.0), Still],
         ),
     ],

@@ -337,6 +337,12 @@ pub struct Launch {
     /// `--survival-kit`: one of each survival good and both new stations in
     /// the pack (`survival-mode` 4.10, a capture instrument).
     pub survival_kit: bool,
+    /// `--intro-done`: a test start past the starter trunk's intro
+    /// (`survival-mode` design, "Run 8"): "Make a fire" and every mission
+    /// above it marked done in the world's record, and the intro's results
+    /// owned (stone axe, shovel and pickaxe, a workbench and a campfire in
+    /// the pack), so a Survival run starts at the path picker.
+    pub intro_done: bool,
     /// `--lay-weapons <m>`: each weapon laid as a drop in a row that far
     /// ahead (`survival-mode` 4.10, a capture instrument).
     pub lay_weapons: Option<f32>,
@@ -676,6 +682,7 @@ impl Launch {
             pick_glow: None,
             hold: None,
             survival_kit: false,
+            intro_done: false,
             lay_weapons: None,
             pitch: None,
             yaw: None,
@@ -1031,6 +1038,7 @@ impl Launch {
                     );
                 }
                 "--survival-kit" => result.survival_kit = true,
+                "--intro-done" => result.intro_done = true,
                 "--lay-weapons" => {
                     i += 1;
                     result.lay_weapons = Some(
@@ -1886,6 +1894,9 @@ pub fn run(args: &[String]) {
         .map(|slot| arrival::Arrival::new(&slot.file.name, restored.is_none()));
     let step = Duration::from_secs_f64(1.0 / FIXED_HZ);
     let mut app = App::new();
+    if launch.intro_done {
+        app.insert_resource(pbd_app::missions::IntroDone);
+    }
     app.add_plugins(
         DefaultPlugins
             .set(AssetPlugin {
@@ -2522,7 +2533,12 @@ pub fn run(args: &[String]) {
             (pbd_app::kitchen::refresh_effects, kitchen::show_effects),
             kitchen::scripted.after(farm::scripted),
             glow_plants::hold_script.run_if(pbd_app::loading::ready),
-            (survival_kit::give_kit, survival_kit::lay_weapons).run_if(pbd_app::loading::ready),
+            (
+                survival_kit::give_kit,
+                survival_kit::give_intro,
+                survival_kit::lay_weapons,
+            )
+                .run_if(pbd_app::loading::ready),
             (farm::show, farm::show_note, regrow_view::show),
             farm::step_water.run_if(pbd_app::loading::ready),
             farm::scripted.after(digging::scripted_dig),

@@ -240,6 +240,21 @@ pub struct Counting<'w, 's> {
     did: MessageReader<'w, 's, Did>,
     heard: ResMut<'w, Happenings>,
     eco: Option<Res<'w, crate::economy::Economy>>,
+    intro: Option<Res<'w, IntroDone>>,
+}
+
+/// A test start past the intro (`--intro-done`, `survival-mode` design,
+/// "Run 8"): on joining a world whose record has not got it, "Make a fire"
+/// is marked done, and with it every mission above it.
+#[derive(Resource, Clone, Copy, Debug, Default)]
+pub struct IntroDone;
+
+/// The mission the intro ends on.
+pub const INTRO_LAST: &str = "fire";
+
+/// Mark the intro done in `progress` when it is not: whether it changed.
+pub fn mark_intro(progress: &mut Progress) -> bool {
+    progress.done.insert(INTRO_LAST.to_string())
 }
 
 /// What the messages of this frame mean to the chain.
@@ -357,6 +372,11 @@ pub fn count(mut c: Counting) {
         missions.progress = progress_of(&save);
         missions.notice = None;
         missions.joined = Some(save.serial());
+        if c.intro.is_some() && mark_intro(&mut missions.progress) {
+            info!("INTRO_DONE the intro marked done");
+            done.push(INTRO_LAST.to_string());
+            changed = true;
+        }
         let step = missions.progress.settle(chain, &state);
         for id in &step.done {
             info!("mission {id} is met by what the world holds");

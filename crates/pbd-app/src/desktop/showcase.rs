@@ -4513,7 +4513,7 @@ fn run(
                     bot.next_phase();
                     Status::Running
                 }
-                None => Status::Fail("no shore beside deep water within 600 m".into()),
+                None => Status::Fail("no shore beside deep water within 1500 m".into()),
             },
             1 => {
                 let Some(Goal::Point(_, stand)) = bot.goal else {
@@ -6764,29 +6764,37 @@ fn dry_ground(s: &Sight) -> Vec3 {
 }
 
 /// A dry shore cell with deep water beside it (`DeepShore`): the stand at
-/// least 0.3 m above the sea, and the ground 2.5 m and 5 m on toward the
+/// 0.3 to 3 m above the sea (a beach, not a cliff), and the ground 2.5 m and 5 m on toward the
 /// sea both more than two layers under it. Returns the water (at the sea's
 /// level, 3 m on) and the stand.
 fn deep_shore(s: &Sight) -> Option<(Vec3, Vec3)> {
     let up = s.up;
     let east = Vec3::Y.cross(up).normalize_or(Vec3::X);
     let north = up.cross(east);
-    for r in (2..600).step_by(2) {
+    let mut steepest: Option<(f32, f32)> = None;
+    for r in (0..1500).step_by(2) {
         let r = r as f32;
         for a in 0..72 {
             let a = a as f32 / 72.0 * std::f32::consts::TAU;
             let along = east * a.cos() + north * a.sin();
             let at = |m: f32| (up * PLANET_RADIUS + along * m).normalize();
-            if surface_height(at(r)) > 0.3
-                && surface_height(at(r + 2.5)) < -2.0
-                && surface_height(at(r + 5.0)) < -2.0
-            {
+            if surface_height(at(r)) > 0.3 {
+                let next = surface_height(at(r + 3.0));
+                if steepest.is_none_or(|b| next < b.0) {
+                    steepest = Some((next, r));
+                }
+            }
+            if (0.3..3.0).contains(&surface_height(at(r))) && surface_height(at(r + 3.0)) < -2.0 {
                 let stand = at(r) * (PLANET_RADIUS + surface_height(at(r)));
-                info!("showcase: a shore beside deep water {r:.0} m off");
+                info!(
+                    "showcase: a shore beside deep water {r:.0} m off, {:.1} m above the sea",
+                    surface_height(at(r))
+                );
                 return Some((at(r + 3.0) * PLANET_RADIUS, stand));
             }
         }
     }
+    info!("showcase: no deep shore; the steepest {steepest:?} (depth beside, m off)");
     None
 }
 
