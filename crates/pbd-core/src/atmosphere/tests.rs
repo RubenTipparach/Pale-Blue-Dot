@@ -302,9 +302,7 @@ fn still() -> Atmosphere {
         thermal_pressure: 0.0,
         ..quiet()
     });
-    for w in &mut a.wind {
-        *w = Vec3::ZERO;
-    }
+    a.wind.fill(Vec3::ZERO);
     a.phi.fill(0.0);
     a.cloud.fill(0.0);
     a
