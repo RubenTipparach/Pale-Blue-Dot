@@ -857,6 +857,21 @@ pub fn dig_and_place(
         }
         sample
     });
+    // An empty bucket over open water with no ground in reach (a bank above
+    // the sea, run 5): the ray stops at the water, as the bucket's own march
+    // below does, so the click has a target and the bucket fills.
+    let empty_bucket = slots.held().map(|stack| stack.item) == Some(Item::Good(Good::BUCKET));
+    let target = match target {
+        None if empty_bucket => aim::march_to(eye, look, reach, |point| {
+            sample_at(&fine, &contact, point).map(|mut s| {
+                if material_of(&fine, &edits, (s.cell, s.layer)) == Some(Material::Water) {
+                    s.solid = true;
+                }
+                s
+            })
+        }),
+        found => found,
+    };
     aimed.target = target;
     if lifted {
         if let Some(ground) = ground.as_mut() {

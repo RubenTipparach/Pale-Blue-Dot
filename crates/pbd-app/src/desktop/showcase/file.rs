@@ -250,6 +250,13 @@ pub enum Act {
     /// Swim out from the shore on the surface for this many metres, the
     /// jump held, heading away from the nearest dry ground.
     SwimOut(f32),
+    /// At the nearest placed workbench with the worn tool or weapon in
+    /// hand: open it with F, press its REPAIR plaque, shut it
+    /// (`survival-mode` design 11).
+    Repair,
+    /// Walk to the nearest placed block of this code (`still`), look at it
+    /// and press F once, with what is in hand.
+    UseAt(String),
 }
 
 /// Where the showcases live.

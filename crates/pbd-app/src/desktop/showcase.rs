@@ -132,6 +132,8 @@ enum Click {
     Path(String),
     /// The Missions screen's Paths plaque, which opens the picker.
     Paths,
+    /// The workbench's REPAIR plaque (`survival-mode` design 11).
+    Repair,
 }
 
 /// How long a walk may go without three metres before the bot is put ashore
@@ -421,6 +423,10 @@ struct Bot {
     room_item: Option<Item>,
     /// The pack slot a junk stack was swapped out of.
     room_from: usize,
+    /// Swaps of a junk stack onto the hotbar tried in this clearing: past
+    /// two, the stack is dropped from the pack itself (run 5: the swap
+    /// looped for minutes with the hotbar all kit and tools).
+    room_swaps: u32,
     /// The climate a seek went for: fresh ground is dug and tilled only
     /// where the game's own rule gives it (`mission-playthrough` 5.3).
     climate: Option<pbd_core::farming::Climate>,
@@ -2347,6 +2353,7 @@ impl Bot {
             return false;
         }
         if phase == 0 && ((free >= 2 && !self.store_now) || junk.is_none()) {
+            self.room_swaps = 0;
             return false;
         }
         self.room.1 += s.dt;
@@ -2475,6 +2482,17 @@ impl Bot {
                     .filter(|&k| s.slots.get(k).is_some_and(|st| is_junk(st.item)))
                     .max_by_key(|&k| s.slots.get(k).map_or(0, |st| st.count))
                 else {
+                    // No junk left anywhere (run 5: the last stack dropped,
+                    // the swap then looped for minutes): the clearing is over.
+                    if junk.is_none() {
+                        info!("showcase: no junk left to clear");
+                        if s.screen == Screen::Pack {
+                            out.taps.push(KeyCode::Escape);
+                        }
+                        self.room = (0, 0.0);
+                        self.room_swaps = 0;
+                        return true;
+                    }
                     // None on the hotbar: a junk stack swapped onto it from
                     // the pack first, as a player would (2026-11-22: the
                     // hotbar all fish, seeds and tools, the junk in the pack).
@@ -2491,6 +2509,7 @@ impl Bot {
                         } else {
                             info!("showcase: no chest can be made here; dropped a junk stack");
                             self.room = (0, 0.0);
+                            self.room_swaps = 0;
                             return false;
                         }
                     }
@@ -2508,7 +2527,15 @@ impl Bot {
                 // clears a full pack (2026-11-23: the swap looped for minutes,
                 // "select stuck at step 11").
                 let pack_full = (SLOTS..CARRIED).all(|k| s.slots.get(k).is_some());
-                to(self, if pack_full { 40 } else { 31 });
+                self.room_swaps += 1;
+                to(
+                    self,
+                    if pack_full || self.room_swaps > 2 {
+                        40
+                    } else {
+                        31
+                    },
+                );
             }
             40 if since > 0.6 => match junk {
                 Some(k) => {
@@ -4093,6 +4120,7 @@ pub fn press_controls(
         Option<&super::furniture::StoreCoins>,
         Option<&super::path_picker::PathOf>,
         Option<&super::path_picker::PathsButton>,
+        Option<&super::survival_panels::BenchRepairPlaque>,
     )>,
 ) {
     let Some(click) = pending.0.take() else {
@@ -4113,6 +4141,7 @@ pub fn press_controls(
         coins,
         path_of,
         paths,
+        repair,
     ) in &mut controls
     {
         let this = match &click {
@@ -4141,6 +4170,7 @@ pub fn press_controls(
                 .and_then(|p| p.0.as_ref())
                 .is_some_and(|(b, open)| b == branch && *open),
             Click::Paths => paths.is_some(),
+            Click::Repair => repair.is_some(),
         };
         if this {
             *interaction = Interaction::Pressed;
@@ -4353,6 +4383,8 @@ fn run(
         Act::Bench(code, times) => station(bot, Material::Workbench, code, *times, s, out),
         Act::Cook(code, times) => station(bot, Material::Campfire, code, *times, s, out),
         Act::Smelt(code, times) => station(bot, Material::Forge, code, *times, s, out),
+        Act::Repair => station(bot, Material::Workbench, REPAIR, 1, s, out),
+        Act::UseAt(name) => use_at(bot, name, s, out),
         Act::Map(secs) => match bot.phase {
             0 => {
                 if s.screen != Screen::Map {
@@ -6118,7 +6150,11 @@ fn station(
     } else {
         Screen::Forge
     };
-    let k = s.recipes.0.at(row.code).position(|r| r.code == code);
+    let k = if code == REPAIR {
+        Some(0)
+    } else {
+        s.recipes.0.at(row.code).position(|r| r.code == code)
+    };
     let Some(k) = k else {
         return Status::Fail(format!("the {} makes no {code}", row.name()));
     };
@@ -6201,6 +6237,7 @@ fn station(
                     }
                 }
                 out.click = Some(match material {
+                    _ if code == REPAIR => Click::Repair,
                     Material::Campfire => Click::Cook(code.to_string()),
                     Material::Forge => Click::Smelt(code.to_string()),
                     _ => Click::Well(k),
@@ -6209,7 +6246,7 @@ fn station(
             }
         }
         4 if bot.phase_s > 0.5 => {
-            if material == Material::Workbench {
+            if material == Material::Workbench && code != REPAIR {
                 out.click = Some(Click::CraftBench);
             }
             if bot.stilled.insert(if material == Material::Campfire {
@@ -6240,6 +6277,46 @@ fn station(
     // The walk there counts too, and a station may be a long walk back.
     if bot.act_s > 600.0 + times as f32 * 40.0 {
         return Status::Fail(format!("{code} at the {} never finished", row.name()));
+    }
+    Status::Running
+}
+
+/// The `Repair` act's stand-in for a recipe code at the workbench.
+const REPAIR: &str = "repair";
+
+/// The `UseAt` act: walk to the nearest placed block named `name`
+/// (`still`), aim at it and press F once with what is in hand.
+fn use_at(bot: &mut Bot, name: &str, s: &Sight, out: &mut Intent) -> Status {
+    let Some(Item::Block(material)) = pbd_core::station::item_named(&format!("block:{name}"))
+    else {
+        return Status::Fail(format!("no block {name}"));
+    };
+    let Some((cell, layer, at)) = bot.stations(s, material) else {
+        return Status::Fail(format!("no {name} placed"));
+    };
+    match bot.phase {
+        0 => {
+            if bot.walk_to(s, out, at, 2.0) == Walked::There {
+                bot.next_phase();
+            }
+        }
+        1 => {
+            bot.aim_at(s, out, at + s.up * 0.3);
+            if bot.aimed_cell(s) == Some((cell, layer)) && bot.phase_s > 0.3 {
+                out.taps.push(KeyCode::KeyF);
+                info!("showcase: F at the {name} in cell {cell} layer {layer}");
+                bot.next_phase();
+            } else if bot.phase_s > 3.0 {
+                bot.phase = 0;
+                bot.phase_s = 0.0;
+                bot.walk_anchor = None;
+            }
+        }
+        _ if bot.phase_s > 1.0 => return Status::Done,
+        _ => {}
+    }
+    if bot.act_s > 120.0 {
+        return Status::Fail(format!("never reached the {name}"));
     }
     Status::Running
 }

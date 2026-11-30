@@ -14,7 +14,7 @@ use pbd_core::inventory::Item;
 use pbd_core::terrain::Material;
 
 /// The goods `--survival-kit` gives, in the pack's order.
-pub const KIT: [&str; 20] = [
+pub const KIT: [&str; 21] = [
     "raw-meat",
     "hide",
     "bone",
@@ -35,6 +35,8 @@ pub const KIT: [&str; 20] = [
     "wool-cloak",
     "bedroll",
     "meat-stew",
+    // The still is filled from a bucket of sea water.
+    "bucket",
 ];
 
 /// `--survival-kit`: give the kit once.

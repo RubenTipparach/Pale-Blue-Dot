@@ -689,7 +689,8 @@ pub(crate) fn tick(
         if let Some(landing) = landed {
             let dropped = watch.air_top.map_or(0.0, |top| (top - radius) as f32);
             let impact = fall::bounded_impact(watch.falling_mps, dropped, gravity);
-            let pts = fall::fall_damage(&cfg.fall, impact, gravity, landing);
+            let jump = config.as_deref().map_or(0.0, |c| c.jump_speed);
+            let pts = fall::fall_damage(&cfg.fall, impact, gravity, jump, landing);
             if pts > 0.0 {
                 hit(&mut save, &mut survival, Cause::Fall, pts);
             }

@@ -1,0 +1,82 @@
+// The phase-4 Survival showcase's third part (`survival-mode` 6.4, run 5):
+// with `--survival-kit` (which carries a bucket and the still), from the
+// trunk's start, the parts runs 3 and 4 did not reach: a tool worn to
+// breaking and mended at the workbench, and the still beside a lit fire
+// turning sea water fresh, drunk. Every act is the player's own input;
+// nothing is set.
+(
+    goal: "Goal: mend a broken tool and drink from the still",
+    at: Some((11.5085, -25.0992)),
+    hour: 10.0,
+    survival: true,
+    shots: [
+        (
+            caption: "Gather by hand: stones and fibre off the ground with F, then soil",
+            until: ["gather"],
+            max_s: 240.0,
+            acts: [Focus("gather"), PickUp(Have("fibre", 8)), PickUp(Have("stone", 9)), Dig(Mission("gather"), 2)],
+        ),
+        (
+            caption: "Open your pack with Tab",
+            until: ["pack"],
+            max_s: 30.0,
+            acts: [Focus("pack"), Pack(3.0)],
+        ),
+        (
+            caption: "Craft an axe",
+            until: ["axe"],
+            max_s: 90.0,
+            acts: [Focus("axe"), Chop(Have("log", 1)), Craft("stone-axe", 1)],
+        ),
+        (
+            caption: "Gather wood",
+            until: ["wood"],
+            max_s: 240.0,
+            acts: [Focus("wood"), Hand("axe"), Chop(Mission("wood"))],
+        ),
+        (
+            caption: "Make planks and rope",
+            until: ["planks-rope"],
+            max_s: 240.0,
+            acts: [Focus("planks-rope"), Craft("planks", 2), Hand("hand"), PickUp(Have("fibre", 6)), Craft("rope", 2)],
+        ),
+        (
+            caption: "Build a crafting bench",
+            until: ["crafting-table"],
+            max_s: 90.0,
+            acts: [Focus("crafting-table"), Craft("workbench", 1), Place("block:workbench"), Look(-150.0, -10.0, 1.2)],
+        ),
+        (
+            caption: "Stone tools at the bench",
+            until: ["stone-tools"],
+            max_s: 300.0,
+            acts: [Focus("stone-tools"), Craft("planks", 1), Dig(Have("stone", 6), 2), Bench("stone-shovel", 1), Bench("stone-pickaxe", 1), Still],
+        ),
+        (
+            caption: "Dig until the shovel breaks",
+            max_s: 900.0,
+            acts: [Hand("shovel"), Dig(Times(35), 1), Declutter, Hand("shovel"), Dig(Times(35), 1), Declutter, Dig(Have("stone", 4), 2), Hand("shovel"), Look(0.0, -20.0, 1.0), Still],
+        ),
+        (
+            caption: "Repair it at the workbench",
+            max_s: 300.0,
+            acts: [Hand("shovel"), Repair, Hand("shovel"), Still],
+        ),
+        (
+            caption: "Make a fire",
+            until: ["fire"],
+            max_s: 300.0,
+            acts: [Focus("fire"), Hand("axe"), Chop(Have("log", 2)), Hand("shovel"), Dig(Have("stone", 5), 2), Craft("campfire", 1), Place("block:campfire"), Still],
+        ),
+        (
+            caption: "A still by the fire, and sea water in it",
+            max_s: 400.0,
+            acts: [Hand("hand"), Look(90.0, -10.0, 1.0), Place("block:still"), Look(-60.0, -15.0, 1.0), Still, Select("bucket"), Shore, Walk(0.8), Look(0.0, -35.0, 1.0), Wait(0.6), Use, Wait(1.0), Select("sea-bucket"), UseAt("still"), Look(0.0, -20.0, 1.0), Still],
+        ),
+        (
+            caption: "Boiled fresh: drink from the still",
+            max_s: 300.0,
+            acts: [Wait(75.0), Select("bucket"), Tap("Q"), Wait(0.5), Tap("Q"), Wait(0.5), Tap("Q"), Wait(1.0), UseAt("still"), Wait(2.0), UseAt("still"), Look(0.0, -20.0, 1.0), Still],
+        ),
+    ],
+)

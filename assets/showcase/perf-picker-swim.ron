@@ -1,0 +1,28 @@
+// A measurement instrument (run 5, `survival-mode` design "Run 5"): with
+// the system-times build, the path picker up for a minute beside a
+// minute of play standing, then a swim, so `SYSTEM_TIMES` names what the
+// picker screen and the swim cost. Played on a checkpoint world with the
+// fire made and no path picked.
+(
+    goal: "Goal: measure the path picker and a swim",
+    at: Some((11.5085, -25.0992)),
+    hour: 10.0,
+    survival: true,
+    shots: [
+        (
+            caption: "Standing in play",
+            max_s: 120.0,
+            acts: [Wait(65.0)],
+        ),
+        (
+            caption: "The path picker up",
+            max_s: 120.0,
+            acts: [Missions(65.0), Still],
+        ),
+        (
+            caption: "A swim",
+            max_s: 300.0,
+            acts: [Shore, SwimOut(40.0), Wait(40.0), Still],
+        ),
+    ],
+)

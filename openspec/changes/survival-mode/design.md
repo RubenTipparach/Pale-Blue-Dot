@@ -1501,6 +1501,39 @@ each with a unit test where it is pure:
 - **The heat, the still and the drown** have a second shot list,
   `phase-4-survival-kit` (with `--survival-kit`), starting in Tahal's desert.
 
+### Run 5 (2026-11-30): repair, the still, a jump that hurt
+
+Shots and the README in `docs/screenshots/2026-11-30-survival-bot-5/`.
+Written up before each code change (recommendations taken, ask only with
+screenshots):
+
+- **A standing jump hurt in low gravity (game bug).** Walking about on the
+  trunk's start, every jump took `SURVIVAL hit Fall for 0.8`. The jump is
+  12 m/s on every body, and a jump comes down at the speed it went up; the
+  safe speed is `sqrt(2 g 3.5 m)`, which is under 12 m/s on any body below
+  about 0.82 g (13.2 m/s at 1 g; the start's body reads about 20 m/s^2,
+  11.8 m/s). Fix: a landing no faster than the walker's own jump speed plus
+  0.3 m/s never hurts (`fall::fall_damage` takes the jump speed; the tick
+  passes `WalkingConfig::jump_speed`). Falls past a jump's own speed are
+  judged as before. `fall::tests::a_standing_jump_never_hurts_in_low_gravity`.
+- **Bot: `Repair`** walks to the nearest workbench with the worn tool in
+  hand, F, presses the REPAIR plaque (`BenchRepairPlaque`, through the
+  same pointer press as every panel control), shuts it. **`UseAt(block)`**
+  walks to a placed block (the still), looks at it and presses F.
+- **Bot: a full pack of kit with no junk** looped its clearing for minutes
+  (the hotbar swap with nothing to swap); the clearing now stops when no
+  junk is left, and drops from the pack itself after two swaps.
+- **An empty bucket would not fill from a bank above the sea (game bug).**
+  With no ground in reach the click had no target, so the bucket never
+  filled though water lay inside reach. Fix: when the empty bucket is held
+  and the ray finds no solid ground, it marches again treating water as a
+  stop, the same rule the bucket's own fill march uses
+  (`digging::dig_and_place`).
+- `--survival-kit` carries a bucket for the still (a test instrument).
+- New shot lists: `phase-4-survival-rest` (wear, repair, the still),
+  `phase-4-survival-cold` (tundra at dusk), `phase-4-survival-heat` (a
+  desert at 13:30 on day 172).
+
 ## Eating in a Survival world (2026-11-27)
 
 Found while checking why fruit gave no water: in the game, nothing eaten
