@@ -1002,7 +1002,7 @@ pub fn collect_hands(
 
 /// Paint one well's icon.
 fn paint_well(
-    image: &mut ImageNode,
+    image: &mut impl std::ops::DerefMut<Target = ImageNode>,
     item: Option<(Item, u16, Option<Tier>)>,
     icons: &ItemIcons,
     images: &Assets<Image>,
@@ -1010,9 +1010,13 @@ fn paint_well(
     match item {
         Some((Item::Tool(tool), _, Some(tier))) => {
             let want = icons.tool_at(tool, tier);
-            image.image = want;
-            image.rect = None;
-            image.color = Color::WHITE;
+            // Written only on a change, as `slots::paint_icon` is.
+            if image.image != want || image.rect.is_some() || image.color != Color::WHITE {
+                let image = &mut **image;
+                image.image = want;
+                image.rect = None;
+                image.color = Color::WHITE;
+            }
         }
         Some((item, n, _)) => slots::paint_icon(image, Some(Stack::new(item, n)), icons, images),
         None => slots::paint_icon(image, None, icons, images),

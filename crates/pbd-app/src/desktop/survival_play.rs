@@ -558,18 +558,23 @@ fn paint_stack(
     }
     for (fill, mut node, mut colour) in &mut fills {
         let s = share(fill.0).clamp(0.0, 1.0);
-        node.width = percent(s * 100.0);
+        // Every write here only on a change (`survival-mode` design, "Run
+        // 7"): a `Node` written each frame is laid out again each frame.
+        let width = percent(s * 100.0);
+        if node.width != width {
+            node.width = width;
+        }
         let base = match fill.0 {
             Bar::Health => hp_colour(),
             Bar::Stamina => st_colour(),
             Bar::Food => fd_colour(),
             Bar::Water => wt_colour(),
         };
-        colour.0 = if flashing(fill.0) && !lit {
+        colour.set_if_neq(BackgroundColor(if flashing(fill.0) && !lit {
             base.with_alpha(0.3)
         } else {
             base
-        };
+        }));
     }
     // The strain owed, a faint band past the fill (the mockup's hatching),
     // flashing with the bar while winded.
@@ -580,8 +585,11 @@ fn paint_stack(
     };
     for (mut node, mut colour) in &mut strain {
         let s = ((v.stamina.pts + v.stamina.strain) / cfg.stamina.max_pts).clamp(0.0, 1.0);
-        node.width = px((BAR_W - 6.0) * s);
-        colour.0 = st_colour().with_alpha(strain_alpha);
+        let width = px((BAR_W - 6.0) * s);
+        if node.width != width {
+            node.width = width;
+        }
+        colour.set_if_neq(BackgroundColor(st_colour().with_alpha(strain_alpha)));
     }
     for mut node in &mut thermo {
         let display = if shown.thermometer {
@@ -594,8 +602,11 @@ fn paint_stack(
         }
     }
     for (mut node, mut colour) in &mut tube {
-        node.height = percent(((v.body_c - 33.0) / 8.0 * 100.0).clamp(8.0, 100.0));
-        colour.0 = temp_colour(v.body_c);
+        let height = percent(((v.body_c - 33.0) / 8.0 * 100.0).clamp(8.0, 100.0));
+        if node.height != height {
+            node.height = height;
+        }
+        colour.set_if_neq(BackgroundColor(temp_colour(v.body_c)));
     }
     // The kit font's own arrows (it has no degree sign: the unit is the
     // locale's).
@@ -613,16 +624,24 @@ fn paint_stack(
         if text.text != want {
             text.text = want;
         }
-        text.colour = temp_colour(v.body_c);
+        let colour = temp_colour(v.body_c);
+        if text.colour != colour {
+            text.colour = colour;
+        }
     }
     if let Some(icons) = icons {
         for (mut node, mut image) in &mut cause {
-            match survival.cause {
-                Some(c) => {
-                    node.display = Display::Flex;
-                    image.image = icons.cause(c);
-                }
-                None => node.display = Display::None,
+            let (display, want) = match survival.cause {
+                Some(c) => (Display::Flex, Some(icons.cause(c))),
+                None => (Display::None, None),
+            };
+            if node.display != display {
+                node.display = display;
+            }
+            if let Some(want) = want
+                && image.image != want
+            {
+                image.image = want;
             }
         }
     }
@@ -660,20 +679,30 @@ fn paint_overlay(
             (v.breath.breath_s / cfg.breath.under_s).min(v.breath.suit_s / cfg.suit_air.reserve_s);
         let left = (air.clamp(0.0, 1.0) * 10.0).ceil() as usize;
         for (b, mut image) in &mut bubble {
-            image.color = Color::WHITE.with_alpha(if b.0 < left { 1.0 } else { 0.18 });
+            // Written only on a change (`survival-mode` design, "Run 7").
+            let want = Color::WHITE.with_alpha(if b.0 < left { 1.0 } else { 0.18 });
+            if image.color != want {
+                image.color = want;
+            }
         }
     }
     let warn = playing && shown.is_some_and(|s| s.heat_warning);
     for mut node in &mut warning {
-        node.display = if warn { Display::Flex } else { Display::None };
+        let want = if warn { Display::Flex } else { Display::None };
+        if node.display != want {
+            node.display = want;
+        }
     }
     let said = survival.line.as_ref().filter(|_| playing && v.is_some());
     for mut node in &mut line {
-        node.display = if said.is_some() {
+        let want = if said.is_some() {
             Display::Flex
         } else {
             Display::None
         };
+        if node.display != want {
+            node.display = want;
+        }
     }
     if let Some(said) = said {
         for mut text in &mut line_text {

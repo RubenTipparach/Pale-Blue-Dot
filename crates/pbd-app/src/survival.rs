@@ -699,6 +699,14 @@ pub(crate) fn tick(
             let impact = fall::bounded_impact(watch.falling_mps, dropped, gravity);
             let jump = config.as_deref().map_or(0.0, |c| c.jump_speed);
             let pts = fall::fall_damage(&cfg.fall, impact, gravity, jump, landing);
+            // MEASUREMENT (survival bot run 7): every landing from past two
+            // metres, so a run's log says how a fall into water or onto
+            // the ground was judged.
+            if dropped > 2.0 {
+                info!(
+                    "SURVIVAL_LANDING {landing:?} drop {dropped:.1} m impact {impact:.1} m/s hurt {pts:.1}"
+                );
+            }
             if pts > 0.0 {
                 hit(&mut save, &mut survival, Cause::Fall, pts);
             }

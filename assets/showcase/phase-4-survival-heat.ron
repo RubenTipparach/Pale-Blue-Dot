@@ -1,12 +1,15 @@
 // The phase-4 Survival showcase's heat part (`survival-mode` 6.4, run 5):
-// the desert spawn (24 S) in its southern summer (day 355) at two in the afternoon, sprinting in the sun, the feel and the
+// the desert spawn (24 S) in its southern summer at half past one, sprinting in the sun, the feel and the
 // body read from `SURVIVAL_FEEL`. A measurement for the owner's climate
 // question; nothing is set.
 (
     goal: "Goal: find heat in the desert",
     spawn: Some("desert"),
     hour: 13.5,
-    day: Some(355),
+    // The year is 100 days and day 0 is the southern summer solstice
+    // (`daylight::YEAR_DAYS`): day 100 is midsummer at 24 S. Runs 5 and 6
+    // used Earth's 355 and 172, which are this world's winter (run 7).
+    day: Some(100),
     survival: true,
     shots: [
         (

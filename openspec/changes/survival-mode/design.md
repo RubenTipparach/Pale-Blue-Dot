@@ -1606,6 +1606,62 @@ the owner's call; nothing was changed.
   minutes. Bot issue, open; the body read 38.0 C beside the fire, the only
   "hot" seen in any run.
 
+### Run 7 (2026-11-30): the picker's text, the hole by the fire, the desert's day
+
+Shots and the README in `docs/screenshots/2026-11-30-survival-bot-7/`.
+Measured first, each finding written here before its change
+(performance needs no permission; the rest recommendations taken, ask
+only with screenshots):
+
+- **The path picker's 9-12 ms was the mission tree's text written every
+  frame (perf).** A change probe in the `system-times` build
+  (`cpu_times::system_times::count_ui_changes`, logged as `UI_CHANGES`:
+  entities per frame with a changed `Text`, `TextFont`, `Node`,
+  `ContentSize`, `ImageNode`... named by their first component of ours)
+  showed, with the picker up, `Text`, `TextColor` and `ContentSize`
+  changed on every card's title, sub, objectives and detail: about 330
+  texts a frame. `mission_tree::paint` runs whenever `Missions` is
+  touched (every frame in play) and its `set_text` compared before
+  writing but took `&mut Text`, so passing the query's `Mut` through
+  `DerefMut` marked each text changed anyway; Bevy then measured, laid
+  out and re-shaped them all. Fix: `set_text` takes the `Mut` and writes
+  only on a difference. The same probe found every hotbar and pack icon
+  (`SlotIcon`, 124 a frame) and the bench's wells (`WellIcon`, 80) marked
+  changed every frame in play by `slots::paint_icon` writing its fields
+  unconditionally, and the survival HUD's bar fills, breath bubbles,
+  heat warning and line written each frame; all now write only on a
+  change. The picture is the same: only writes of equal values are
+  skipped.
+  Before and after in one sitting (desktop, RTX 3070, 1440x900, fast
+  profile with `system-times`, `perf-picker-swim` on `bot7-ckpt-9`,
+  11.5 S 25.1 W): picker up, frame p50 31.9 -> 16.5 ms, p99 38.7 ->
+  22.4 ms, main thread p50 23.8 -> 13.8 ms; `measure_text_system`
+  5.1-5.4 -> under 0.1 ms, `text_system` 1.5 -> under 0.1 ms,
+  `ui_layout_system` 4.0-4.2 -> 2.3-2.5 ms. Standing in play and the
+  swim unchanged within the spread (p50 16.6 ms, vsync). The swim's
+  58 ms spike of run 6 did not recur (max 36.7 before, 31.8 after); the
+  main thread's 25-28 ms frames every 10 s in play are open, named by
+  `SYSTEM_WORST` (now listing calls over 8 ms) in the trunk run's log.
+- **The bot could not cook at a campfire beside its hole** (run 6's
+  stall): the aim at the fire's ground missed from the hole, and the walk
+  back in and the same aim looped. A miss now tries the next way in
+  (`station_retry`): another aim point, then backing off to 3.5 m, then
+  climbing out until level with the fire's ground.
+- **The bot hunted from a ravine for minutes**: its quarry 5 m off and
+  2 m up, the weapon select and the walk's way out took the slot in turn.
+  A hunt more than 1.4 m below a quarry within 10 m now builds up first
+  (`hunt_climbs`), and the climb takes dry grass and sand as well as dirt.
+- **The desert at 13 C was the shot list's day, not the climate.** The
+  year is 100 days (`daylight::YEAR_DAYS`) and day 0 is the summer
+  solstice of the compass's south; runs 5 and 6 used Earth's day numbers,
+  355 and 172, which put the sun north of the equator, the desert's
+  winter. `phase-4-survival-heat` now plays day 100;
+  `daylight::tests::the_southern_summer_is_day_zero_of_every_hundred`.
+  The air there is measured again in this run's README.
+- **Ordinary jumps no longer hurt** (run 6's `fall::judged_drop`): the
+  trunk's first 15 shots logged three `SURVIVAL hit Fall`, each a walk
+  off a 2-5 m ledge, none a jump on flat ground or a small step.
+
 ## Eating in a Survival world (2026-11-27)
 
 Found while checking why fruit gave no water: in the game, nothing eaten

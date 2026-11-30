@@ -362,6 +362,9 @@ struct Bot {
     phase_s: f32,
     count: u32,
     tries: u32,
+    /// Times a station's F aim missed it this act (`station`): each miss
+    /// tries the next way in (another point, backing off, climbing out).
+    station_misses: u32,
     mark: Tally,
     goal: Option<Goal>,
     used: HashSet<u32>,
@@ -468,6 +471,10 @@ struct Bot {
     dive_from: Option<u32>,
     /// Where the running `SwimOut` began.
     swim_from: Option<Vec3>,
+    /// The feet's altitude when a `Pillar` began, and the way a `Leap`
+    /// runs, held for the act.
+    pillar_from: Option<f32>,
+    leap_way: Option<Vec3>,
     swim_way: Option<Vec3>,
     /// Seconds the hunt has seen a panel up, not play.
     off_play_s: f32,
@@ -2298,7 +2305,13 @@ impl Bot {
             s.slots.get(k).is_some_and(|st| {
                 matches!(
                     st.item,
-                    Item::Block(Material::Dirt | Material::Grass | Material::Soil)
+                    Item::Block(
+                        Material::Dirt
+                            | Material::Grass
+                            | Material::Soil
+                            | Material::DryGrass
+                            | Material::Sand
+                    )
                 )
             })
         });
@@ -3920,6 +3933,7 @@ impl Bot {
         self.phase_s = 0.0;
         self.count = 0;
         self.tries = 0;
+        self.station_misses = 0;
         self.goal = None;
         self.sel = (0, 0.0);
         self.mark = s.tally;
@@ -4385,6 +4399,53 @@ fn run(
         Act::Smelt(code, times) => station(bot, Material::Forge, code, *times, s, out),
         Act::Repair => station(bot, Material::Workbench, REPAIR, 1, s, out),
         Act::UseAt(name) => use_at(bot, name, s, out),
+        Act::Pillar(blocks) => {
+            let altitude = s.feet.length() - PLANET_RADIUS;
+            let from = *bot.pillar_from.get_or_insert(altitude);
+            if pillar_done(from, altitude, *blocks) {
+                info!(
+                    "showcase: pillar: {:.1} m up in {:.0} s",
+                    altitude - from,
+                    bot.act_s
+                );
+                bot.pillar_from = None;
+                return Status::Done;
+            }
+            if bot.act_s > 30.0 + 10.0 * *blocks as f32 {
+                bot.pillar_from = None;
+                return Status::Fail(format!(
+                    "pillar of {blocks} only {:.1} m up",
+                    altitude - from
+                ));
+            }
+            // The build half of the climb, every second of it.
+            if bot.climb_s > 6.0 {
+                bot.climb_s -= 6.0;
+            }
+            bot.climb(s, out);
+            Status::Running
+        }
+        Act::Leap(to) => {
+            let way = *bot.leap_way.get_or_insert_with(|| {
+                let water = shore(s, false).map_or_else(
+                    || tangent(s.feet - dry_ground(s), s.up),
+                    |(water, _)| tangent(water - s.feet, s.up),
+                );
+                let water = water.normalize_or(s.heading);
+                if to == "land" { -water } else { water }
+            });
+            if bot.act_s > 3.0 {
+                bot.leap_way = None;
+                return Status::Done;
+            }
+            bot.steer(s, out, way, 0.0);
+            out.held.insert(KeyCode::KeyW);
+            out.held.insert(KeyCode::ShiftLeft);
+            if bot.act_s < 0.3 {
+                out.taps.push(KeyCode::Space);
+            }
+            Status::Running
+        }
         Act::Map(secs) => match bot.phase {
             0 => {
                 if s.screen != Screen::Map {
@@ -5418,7 +5479,11 @@ fn hunt(bot: &mut Bot, species: &str, until: &Until, s: &Sight, out: &mut Intent
     let is_weapon = |item: Item| pbd_app::held::weapon::weapon_of(item).is_some();
     let held_weapon = s.slots.held().is_some_and(|st| is_weapon(st.item));
     let carried_weapon = (0..CARRIED).any(|k| s.slots.get(k).is_some_and(|st| is_weapon(st.item)));
-    if !held_weapon && carried_weapon && !bot.climbing_out {
+    let below = hunt_climbs(
+        (animal.pos - s.feet).dot(s.up),
+        tangent(animal.pos - s.feet, s.up).length(),
+    );
+    if !held_weapon && carried_weapon && !bot.climbing_out && !below {
         if (bot.act_s % 5.0) < s.dt {
             info!("showcase: hunt: the weapon back in hand");
         }
@@ -5452,6 +5517,18 @@ fn hunt(bot: &mut Bot, species: &str, until: &Until, s: &Sight, out: &mut Intent
             return Status::Running;
         }
     }
+    // In a hole below its quarry (2026-11-30: a ravine 5 m from a hen for
+    // minutes, the weapon and the climb's block taking the slot in turn,
+    // the walk's way out digging dry grass): build up out of it first.
+    let rise = (animal.pos - s.feet).dot(s.up);
+    if hunt_climbs(rise, dist) {
+        if (bot.act_s % 5.0) < s.dt {
+            info!("showcase: hunt: {rise:.1} m below the quarry {dist:.1} m off; climbing out");
+        }
+        bot.climb(s, out);
+        return Status::Running;
+    }
+    bot.climb_s = 0.0;
     if (bot.act_s % 5.0) < s.dt {
         info!(
             "showcase: hunting at {dist:.1} m (dead {}), {:?} in hand",
@@ -5571,7 +5648,12 @@ fn gather_for(item: Item, n: u16) -> Option<Vec<file::Act>> {
     let n = u32::from(n);
     let named = |name: &str| pbd_core::station::item_named(name) == Some(item);
     if named("stone") || item == Item::Block(Material::Stone) {
+        // Off the ground by hand first, as the trunk's first shot gathers
+        // it; dug only for what is still short (2026-11-30: five minutes
+        // digging soil out of a pit for five stones, loose stones about).
         Some(vec![
+            file::Act::Hand("hand".into()),
+            file::Act::PickUp(file::Until::Have("stone".into(), n)),
             file::Act::Hand("shovel".into()),
             file::Act::Dig(file::Until::Have("stone".into(), n), 2),
         ])
@@ -5619,6 +5701,18 @@ fn dive_swims_out(ground: f32) -> bool {
 
 /// Whether the hunt runs straight at a live animal: within 16 m and not
 /// held at something (the walk's own stuck clock under two seconds).
+/// Whether a pillar of `blocks` stands under the feet: risen that many
+/// metres (a layer is one), less a little for the walker's footing.
+fn pillar_done(from: f32, altitude: f32, blocks: u32) -> bool {
+    altitude - from >= blocks as f32 - 0.3
+}
+
+/// Whether the hunt builds up first: its quarry stands more than a step
+/// above the feet and near, so the bot is in a hole beside it.
+fn hunt_climbs(rise: f32, dist: f32) -> bool {
+    rise > 1.4 && dist < 10.0
+}
+
 fn hunt_chases(dist: f32, dead: bool, stuck_s: f32) -> bool {
     !dead && dist < 16.0 && stuck_s < 2.0
 }
@@ -6047,6 +6141,31 @@ fn place(bot: &mut Bot, name: &str, s: &Sight, out: &mut Intent) -> Status {
 
 /// A station's panel: walk to the nearest placed one, F, press the recipe
 /// once per make and wait for it, F to shut.
+/// How a missed station aim tries again (`station`): the first misses
+/// aim at another point, then the bot backs off, then it climbs out.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum StationRetry {
+    AimAgain,
+    BackOff,
+    ClimbOut,
+}
+
+fn station_retry(misses: u32) -> StationRetry {
+    match misses % 4 {
+        1 => StationRetry::AimAgain,
+        2 => StationRetry::BackOff,
+        3 => StationRetry::ClimbOut,
+        _ => StationRetry::AimAgain,
+    }
+}
+
+/// How far below a lamp station's middle the aim goes, by misses: the
+/// ground's top face first, then lower into the block, then just under the
+/// top edge, so a ray clipping a pit's rim finds another way in.
+fn station_aim_drop(misses: u32) -> f32 {
+    [0.6, 0.9, 0.52, 1.2][(misses % 4) as usize]
+}
+
 fn station(
     bot: &mut Bot,
     material: Material,
@@ -6188,7 +6307,10 @@ fn station(
             // A campfire is a light the eye ray passes: F goes on the
             // ground it stands on.
             let (point, want) = if material.is_lamp() {
-                (at - s.up * 0.6, (cell, layer - 1))
+                (
+                    at - s.up * station_aim_drop(bot.station_misses),
+                    (cell, layer - 1),
+                )
             } else {
                 (at + s.up * 0.3, (cell, layer))
             };
@@ -6196,11 +6318,52 @@ fn station(
             let on = bot.aimed_cell(s) == Some(want);
             if on && bot.phase_s > 0.3 {
                 out.taps.push(KeyCode::KeyF);
+                bot.station_misses = 0;
                 bot.next_phase();
             } else if bot.phase_s > 3.0 {
+                // Missed (2026-11-30: in a pit beside the campfire the ray
+                // stayed on the pit's soil, and the walk back in and the
+                // same aim looped for minutes): the next way in each time.
+                bot.station_misses += 1;
+                let way = station_retry(bot.station_misses);
+                info!(
+                    "showcase: the {} aim missed ({:?} wanted, {:?} aimed); {way:?}",
+                    row.name(),
+                    want,
+                    bot.aimed_cell(s)
+                );
+                bot.phase = match way {
+                    StationRetry::AimAgain => 1,
+                    StationRetry::BackOff => 7,
+                    StationRetry::ClimbOut => 8,
+                };
+                bot.phase_s = 0.0;
+                bot.walk_anchor = None;
+                bot.climb_s = 0.0;
+            }
+        }
+        // Back off to 3.5 m from the station, then aim again from there.
+        7 => {
+            let away = tangent(s.feet - at, s.up).normalize_or(s.heading);
+            let off = tangent(s.feet - at, s.up).length();
+            if off > 3.5 || bot.phase_s > 4.0 {
+                bot.phase = 1;
+                bot.phase_s = 0.0;
+            } else {
+                let goal = s.feet + away * 2.0;
+                let _ = bot.walk_to(s, out, goal, 0.2);
+            }
+        }
+        // Climb out of the hole until the feet are level with the
+        // station's ground, then walk in again.
+        8 => {
+            let rise = (at - s.feet).dot(s.up);
+            if rise < 0.6 || bot.phase_s > 30.0 {
                 bot.phase = 0;
                 bot.phase_s = 0.0;
                 bot.walk_anchor = None;
+            } else {
+                bot.climb(s, out);
             }
         }
         2 => {
@@ -8916,6 +9079,40 @@ pub fn warm_stills(mut commands: Commands, player: Res<Player>, mut done: Local<
 
 #[cfg(test)]
 mod tests {
+    /// A missed station aim never repeats the same plan twice running: it
+    /// aims elsewhere, backs off, climbs out, and the aim point moves.
+    #[test]
+    fn a_pillar_is_done_at_its_height() {
+        assert!(!super::pillar_done(10.0, 12.0, 4));
+        assert!(super::pillar_done(10.0, 13.8, 4));
+    }
+
+    #[test]
+    fn a_hunt_in_a_hole_climbs_out_first() {
+        use super::hunt_climbs;
+        assert!(hunt_climbs(2.0, 5.0));
+        assert!(!hunt_climbs(1.0, 5.0), "a step is walked");
+        assert!(!hunt_climbs(2.0, 30.0), "far off, the walk plans its way");
+    }
+
+    #[test]
+    fn a_missed_station_aim_tries_another_way() {
+        use super::{StationRetry, station_aim_drop, station_retry};
+        let ways: Vec<_> = (1..=4).map(station_retry).collect();
+        assert_eq!(
+            ways,
+            [
+                StationRetry::AimAgain,
+                StationRetry::BackOff,
+                StationRetry::ClimbOut,
+                StationRetry::AimAgain
+            ]
+        );
+        for m in 0..4 {
+            assert_ne!(station_aim_drop(m), station_aim_drop(m + 1));
+        }
+    }
+
     use super::*;
 
     #[test]
@@ -8966,6 +9163,10 @@ mod tests {
         let stone = gather_for(pbd_core::station::item_named("stone").unwrap(), 5).expect("stone");
         assert_eq!(
             stone[1],
+            file::Act::PickUp(file::Until::Have("stone".into(), 5))
+        );
+        assert_eq!(
+            stone[3],
             file::Act::Dig(file::Until::Have("stone".into(), 5), 2)
         );
         let logs = gather_for(pbd_core::station::item_named("log").unwrap(), 2).expect("logs");

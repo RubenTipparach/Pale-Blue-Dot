@@ -257,6 +257,14 @@ pub enum Act {
     /// Walk to the nearest placed block of this code (`still`), look at it
     /// and press F once, with what is in hand.
     UseAt(String),
+    /// Build a pillar of this many blocks under the feet where the bot
+    /// stands, as a player does: a junk block (dirt, soil, grass, dry
+    /// grass, sand) in hand, looking straight down, a jump and the block
+    /// set under the feet at its top (`survival-mode` design, "Run 7").
+    Pillar(u32),
+    /// Off the top of a pillar or a ledge: "water" toward the nearest
+    /// water, "land" away from it, running and jumping for three seconds.
+    Leap(String),
 }
 
 /// Where the showcases live.

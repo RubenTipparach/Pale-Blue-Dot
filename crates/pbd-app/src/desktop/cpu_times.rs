@@ -110,6 +110,77 @@ pub mod system_times {
         }
     }
 
+    /// UI change probe (`survival-mode` design, "Run 7"): how many UI
+    /// entities each frame have a changed `Text`, `TextFont`, `Node`,
+    /// `ContentSize`, `ComputedNode` and the rest, named by their first
+    /// component of ours (or their parent's), logged with `SYSTEM_TIMES`
+    /// as `UI_CHANGES`. Run in `Last`, so a change is counted once.
+    pub static UI_COUNTS: LazyLock<Mutex<HashMap<String, u64>>> =
+        LazyLock::new(|| Mutex::new(HashMap::new()));
+
+    #[allow(clippy::type_complexity)]
+    pub fn count_ui_changes(
+        world: &mut World,
+        mut needs: Local<Option<QueryState<(Entity, &bevy::text::ComputedTextBlock)>>>,
+    ) {
+        use bevy::text::{TextColor, TextFont, TextLayout};
+        use bevy::ui::{ComputedNode, ContentSize, UiTransform};
+        let mut hits: Vec<(String, Entity)> = Vec::new();
+        // Built each frame: an exclusive system's `Changed` is since its
+        // own last run, and the filters differ in type.
+        macro_rules! count {
+            ($kind:literal, $f:ty) => {
+                let mut q = world.query_filtered::<Entity, $f>();
+                for e in q.iter(world) {
+                    hits.push(($kind.to_string(), e));
+                }
+            };
+        }
+        count!("Text", Changed<Text>);
+        count!("TextFont", Changed<TextFont>);
+        count!("TextLayout", Changed<TextLayout>);
+        count!("TextColor", Changed<TextColor>);
+        count!("Node", Changed<Node>);
+        count!("ContentSize", Changed<ContentSize>);
+        count!("ComputedNode", Changed<ComputedNode>);
+        count!("UiTransform", Changed<UiTransform>);
+        count!("ImageNode", Changed<ImageNode>);
+        count!("KitText", Changed<pbd_app::ui_kit::KitText>);
+        count!("Children", (Changed<Children>, With<Node>));
+        count!("Visibility", (Changed<Visibility>, With<Node>));
+        count!("Added", Added<Node>);
+        let needs = needs.get_or_insert_with(|| world.query());
+        for (e, c) in needs.iter(world) {
+            if c.needs_rerender() {
+                hits.push(("NeedsRerender".to_string(), e));
+            }
+        }
+        let label = |world: &World, e: Entity| -> Option<String> {
+            world
+                .inspect_entity(e)
+                .ok()?
+                .map(|c| c.name().to_string())
+                .find(|n| n.starts_with("pbd_app::"))
+                .map(|n| n.rsplit("::").next().unwrap_or("").to_string())
+        };
+        if let Ok(mut counts) = UI_COUNTS.lock() {
+            for (kind, e) in hits {
+                let mut at = Some(e);
+                let mut name = None;
+                for _ in 0..4 {
+                    let Some(x) = at else { break };
+                    if let Some(n) = label(world, x) {
+                        name = Some(n);
+                        break;
+                    }
+                    at = world.get::<ChildOf>(x).map(|p| p.parent());
+                }
+                let key = format!("{kind}:{}", name.unwrap_or_else(|| "?".into()));
+                *counts.entry(key).or_default() += 1;
+            }
+        }
+    }
+
     pub fn report(world: &mut World, mut last: Local<Option<Instant>>, mut frames: Local<u64>) {
         *frames += 1;
         let now = Instant::now();
@@ -146,7 +217,7 @@ pub mod system_times {
         let live = world.query::<Entity>().iter(world).count();
         let changed = MESH_CHANGES.swap(0, std::sync::atomic::Ordering::Relaxed) as f64 / n;
         let biggest = BIG_CHANGES.swap(0, std::sync::atomic::Ordering::Relaxed) as f64 / n;
-        let mut worst: Vec<_> = rows.iter().filter(|(_, v)| v.2 > 50_000).collect();
+        let mut worst: Vec<_> = rows.iter().filter(|(_, v)| v.2 > 8_000).collect();
         worst.sort_by_key(|r| std::cmp::Reverse(r.1.2));
         let worst: Vec<String> = worst
             .iter()
@@ -154,6 +225,18 @@ pub mod system_times {
             .map(|(k, v)| format!("{k}={:.0}", v.2 as f64 / 1000.0))
             .collect();
         info!("SYSTEM_WORST {}", worst.join(" "));
+        let ui = UI_COUNTS
+            .lock()
+            .map(|mut m| std::mem::take(&mut *m))
+            .unwrap_or_default();
+        let mut ui: Vec<_> = ui.into_iter().collect();
+        ui.sort_by_key(|r| std::cmp::Reverse(r.1));
+        let ui: Vec<String> = ui
+            .iter()
+            .take(30)
+            .map(|(k, v)| format!("{k}={:.1}", *v as f64 / n))
+            .collect();
+        info!("UI_CHANGES per frame {}", ui.join(" "));
         // Who owns the meshes that changed: each mesh's entity, named by the
         // first of its components from this crate (or its parent's).
         let ids = CHANGED_IDS
@@ -361,7 +444,12 @@ pub fn add(app: &mut App) {
     #[cfg(feature = "system-times")]
     app.add_systems(
         Last,
-        (system_times::count_mesh_changes, system_times::report).chain(),
+        (
+            system_times::count_mesh_changes,
+            system_times::count_ui_changes,
+            system_times::report,
+        )
+            .chain(),
     );
     if let Some(render) = app.get_sub_app_mut(RenderApp) {
         render.init_resource::<RenderClock>().add_systems(

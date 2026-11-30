@@ -1,0 +1,23 @@
+// The soft landing (`survival-mode` design 3, run 7): a pillar built on
+// dry ground and stepped off, then a pillar built at the sea's edge and
+// leapt off into the water. `SURVIVAL_LANDING` in the log names each
+// landing, its drop and what it hurt: the dry fall hurts, deep water
+// does not. Every act is the player's own input; nothing is set.
+(
+    goal: "Goal: fall onto ground, then into deep water",
+    at: Some((11.5085, -25.0992)),
+    hour: 10.0,
+    survival: true,
+    shots: [
+        (
+            caption: "A fall onto dry ground",
+            max_s: 400.0,
+            acts: [Dig(Have("soil", 16), 1), Pillar(5), Still, Leap("land"), Wait(3.0), Still],
+        ),
+        (
+            caption: "A fall into the sea",
+            max_s: 400.0,
+            acts: [Shore, Pillar(6), Still, Leap("water"), Wait(4.0), Still],
+        ),
+    ],
+)

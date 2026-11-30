@@ -1056,7 +1056,12 @@ pub(super) fn icon_or(
         color: Color::NONE,
         ..default()
     };
-    slots::paint_icon(&mut node, item.map(|i| Stack::new(i, 1)), icons, images);
+    slots::paint_icon(
+        &mut &mut node,
+        item.map(|i| Stack::new(i, 1)),
+        icons,
+        images,
+    );
     if let (None, Some(own)) = (item, own) {
         node.image = own.clone();
         node.rect = None;
@@ -1459,7 +1464,12 @@ fn basket_well(
         color: Color::NONE,
         ..default()
     };
-    slots::paint_icon(&mut node, item.map(|i| Stack::new(i, 1)), icons, images);
+    slots::paint_icon(
+        &mut &mut node,
+        item.map(|i| Stack::new(i, 1)),
+        icons,
+        images,
+    );
     wells
         .spawn((
             Button,
@@ -1676,7 +1686,12 @@ fn shelf_tab(
                 ..default()
             };
             let item = item_of(shelf.picture(), ids);
-            slots::paint_icon(&mut node, item.map(|i| Stack::new(i, 1)), icons, images);
+            slots::paint_icon(
+                &mut &mut node,
+                item.map(|i| Stack::new(i, 1)),
+                icons,
+                images,
+            );
             well.spawn((
                 node,
                 Node {
