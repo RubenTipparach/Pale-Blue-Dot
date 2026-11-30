@@ -2131,3 +2131,74 @@ taken (ask only with screenshots):
 - **Clippy** on the files this session's runs touched: an `if` that could
   be collapsed in `digging.rs`, a test-only import in `pack.rs`, and
   `is_multiple_of` in the survival tests.
+
+### Run 12 (2026-11-30): a fall ends where its speed is taken; the broken tool played
+
+The shots and their README are in `docs/screenshots/2026-11-30-survival-bot-12/`. Recommendations
+taken (ask only with screenshots):
+
+- **The 3.6 m step-off that logged no landing, found.** A measurement,
+  `PBD_FALL_TRACE=1`, logs every frame of a fall (radius, speed along up,
+  grounded, wet). It caught the same pass again. The bot's last pillar jump
+  put the block under the walker, and the walker drifted off the pillar's
+  edge before it landed on it. It was never grounded from the jump to the
+  ground, 3.85 m below the apex, and hit at 13.4 m/s. A jump was judged
+  only on the drop below its takeoff (`judged_drop`), and the impact speed
+  was capped by that drop. The takeoff was the layer under the new block,
+  so the drop came out under 2 m. That is the log's threshold, so no line
+  was written, and the impact was cut to the speed of that short drop.
+- **The rule, from physics** (`pbd_core::survival::fall::FallTracker`):
+  - Damage comes from the downward speed at impact.
+  - Water ends a fall at once.
+  - The ground ends a fall once contact has held `SETTLE_S` (0.1 s). A
+    shorter touch with more falling after it (a ledge's corner, a bank's
+    lip) does not reset the fall. The fall goes on from its own top and is
+    judged once, on the fastest speed seen.
+  - Leaving a touch rising (faster than 0.5 m/s, a jump) makes that touch
+    the landing.
+  - A slide that keeps contact is not a fall. A drop after the walker has
+    settled is a fall of its own.
+  - A jump's own rise comes back as its own speed, so it is taken off in
+    energy, not in height: the impact is `sqrt(v^2 - 2 g rise)`, where `v`
+    is capped by the whole drop from the apex. A jump that lands where it
+    left is judged at nothing. A jump off a ledge lands as a fall from the
+    takeoff. The run-6 case (12 m/s up, landing 0.5 m low in 20 m/s²)
+    still comes out at 4.5 m/s, unhurt.
+  - `SURVIVAL_LANDING` now gives the whole drop and the part below the
+    takeoff. It is logged when the part below the takeoff passes 2 m, or
+    when the landing hurts.
+  Tests: `a_straight_drop_is_judged_once_on_its_whole_height`,
+  `a_drop_onto_a_slope_then_a_slide_in_contact_is_judged_on_the_drop`,
+  `a_second_drop_after_settling_is_a_fall_of_its_own`,
+  `a_mid_fall_ledge_touch_does_not_end_the_fall`,
+  `a_jump_drifted_off_a_pillar_is_judged_from_its_takeoff`,
+  `a_jump_off_a_touch_ends_the_fall_there` and `water_ends_a_fall_at_once`
+  (`pbd-core`).
+- **The 8.7 m drop judged on 5.0 m.** This came up once more, in the first
+  pass on this build. It was before the trace, and before the jump rule
+  above. It did not come up in the four passes with the trace. There the
+  dry falls were one clean drop each: 4.0, 8.9, 14.0 and 2.8 m, with no
+  touch on the way down. Under the new rule a touch shorter than 0.1 s no
+  longer splits a fall. A walker that settles and then slides down in
+  contact is judged on its first drop, as the rule says. If the split
+  shows again, the trace will say which of the two it was. Left open until
+  it does.
+- **Falls from `landing-03-deep-shore`** (gravity about 25 m/s², safe speed 13.2 m/s):
+
+  | Fall | Drop | Impact | Hurt |
+  | --- | ---: | ---: | ---: |
+  | Dry | 2.8 / 4.0 / 8.9 / 14.0 m | 11.2 / 13.7 / 20.8 / 26.2 m/s | 0 / 2.2 / 33.0 / 56.6 |
+  | Into 2 layers | 7.0 / 15.2 m | 18.3 / 27.1 m/s | 0 / 0 |
+  | Into 3 layers | 9.1 / 10.2 m | 20.8 / 22.1 m/s | 0 / 0 |
+
+  The bot's pillar and its step-off direction differ between passes (the
+  pillar stood 3 to 8 m), so the heights differ. One pass's step-off "into
+  water" reached dry ground at the bank's foot, 10.0 m, and hurt 51.5.
+- **A broken tool with a full pack, played.** The new showcase is
+  `phase-4-survival-broken-drop`, on a copy of the checkpoint. The copy's
+  log was given a pack full of goods and a pickaxe two uses from breaking;
+  the bot's own room-making drops only loose ground. The pickaxe broke on
+  its second stone. The log shows `pack full, broken dropped at the feet`
+  (drop 31). Three roast meats were eaten, and the drop was pulled into the
+  freed slot. The save's line is `pick 31 ... gbroken-stone-pickaxe,1`. A
+  repro record at the drop is beside the shots.

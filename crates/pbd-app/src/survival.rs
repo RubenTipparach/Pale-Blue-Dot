@@ -669,22 +669,20 @@ pub fn thin_air_at(radius_m: f64) -> bool {
     pbd_core::survival::breath::thin_at(rules(), (radius_m - mean) as f32)
 }
 
+/// `PBD_FALL_TRACE=1`: log each frame of a fall (a measurement, run 12).
+static FALL_TRACE: std::sync::LazyLock<bool> =
+    std::sync::LazyLock::new(|| std::env::var_os("PBD_FALL_TRACE").is_some());
+
 /// What the tick keeps between frames to read falls and climbs off the
 /// walker's motion.
 #[derive(Default)]
 pub struct Watch {
-    /// The highest downward speed along up while airborne and dry, m/s.
-    falling_mps: f32,
-    was_grounded: bool,
-    was_wet: bool,
+    /// The fall in progress, if any (`fall::FallTracker`).
+    falls: fall::FallTracker,
+    /// Seconds of `FALL_TRACE` left (`PBD_FALL_TRACE=1`).
+    trace_s: f32,
     /// The radius the feet stood at last frame, while grounded.
     stood_at: Option<f64>,
-    /// The highest radius the feet reached while airborne, m from the
-    /// body's centre: a fall is judged against the drop from it.
-    air_top: Option<f64>,
-    /// The radius the feet left the ground at (the last grounded one): a
-    /// jump is judged on how far below it it lands (`fall::judged_drop`).
-    takeoff: Option<f64>,
     /// The feet's radius last frame, to tell a move by the game (a wake-up,
     /// a lift out of the ground) from a fall.
     radius_was: Option<f64>,
@@ -799,19 +797,10 @@ pub(crate) fn tick(
         // the spawn before its ground had loaded, lifted out of it and
         // judged a 7 m fall): no fall is carried across the move.
         if fall::moved_not_fell(watch.radius_was, radius, vertical, dt) {
-            watch.falling_mps = 0.0;
-            watch.air_top = None;
-            watch.takeoff = None;
+            watch.falls.reset();
             watch.stood_at = None;
         }
         watch.radius_was = Some(radius);
-        if !ground.grounded && !wet.body {
-            watch.falling_mps = watch.falling_mps.max(-vertical);
-            if watch.air_top.is_none() {
-                watch.takeoff = Some(watch.stood_at.unwrap_or(radius));
-            }
-            watch.air_top = Some(watch.air_top.map_or(radius, |top| top.max(radius)));
-        }
         let gravity = match (scene.as_deref(), frame.as_deref()) {
             (Some(scene), Some(frame)) => scene
                 .gravity_at(frame.0.origin + local.as_dvec3())
@@ -819,51 +808,63 @@ pub(crate) fn tick(
                 .length() as f32,
             _ => 0.0,
         };
-        let landed = if ground.grounded && !watch.was_grounded {
-            Some(Landing::Ground)
-        } else if wet.body && !watch.was_wet && !watch.was_grounded {
-            // The water's depth to its bed, not the few centimetres over the
-            // feet on the frame they first get wet (run 9).
-            let depth = match (sea.as_ref(), config.as_deref()) {
-                (Some(sea), Some(config)) => sea.depth_to_bed(config, point),
-                _ => wet.depth,
+        // A fall ends where its speed is taken: water at once, the ground
+        // once contact holds (`fall::FallTracker`, run 12).
+        // MEASUREMENT (run 12, `PBD_FALL_TRACE=1`): every frame of a fall
+        // and the two seconds after it, to see where a drop's metres went.
+        if *FALL_TRACE {
+            if watch.falls.falling() || !ground.grounded {
+                watch.trace_s = 2.0;
+            }
+            if watch.trace_s > 0.0 {
+                watch.trace_s -= dt;
+                info!(
+                    "FALL_TRACE r {radius:.2} v {vertical:.2} grounded {} wet {} on {:?} dt {dt:.4}",
+                    ground.grounded,
+                    wet.body,
+                    ground.on.is_some()
+                );
+            }
+        }
+        if let Some(ended) = watch
+            .falls
+            .step(radius, vertical, ground.grounded, wet.body, dt)
+        {
+            let landing = if ended.in_water {
+                // The water's depth to its bed, not the few centimetres over
+                // the feet on the frame they first get wet (run 9).
+                let depth = match (sea.as_ref(), config.as_deref()) {
+                    (Some(sea), Some(config)) => sea.depth_to_bed(config, point),
+                    _ => wet.depth,
+                };
+                // A whisker over, so a depth of exactly two layers is two.
+                let layers = (depth / crate::planet::terrain::ELEVATION_STEP + 1e-3)
+                    .floor()
+                    .max(0.0) as u32;
+                // MEASUREMENT (run 9): the water's depth a landing was judged by.
+                info!("SURVIVAL_WATER_DEPTH {depth:.2} m to the bed, {layers} layers");
+                Landing::Water {
+                    depth_layers: layers,
+                }
+            } else {
+                Landing::Ground
             };
-            // A whisker over, so a depth of exactly two layers is two.
-            let layers = (depth / crate::planet::terrain::ELEVATION_STEP + 1e-3)
-                .floor()
-                .max(0.0) as u32;
-            // MEASUREMENT (run 9): the water's depth a landing was judged by.
-            info!("SURVIVAL_WATER_DEPTH {depth:.2} m to the bed, {layers} layers");
-            Some(Landing::Water {
-                depth_layers: layers,
-            })
-        } else {
-            None
-        };
-        if let Some(landing) = landed {
-            let dropped = watch.air_top.map_or(0.0, |top| {
-                fall::judged_drop(top, watch.takeoff.unwrap_or(top), radius)
-            });
-            let impact = fall::bounded_impact(watch.falling_mps, dropped, gravity);
+            let dropped = ended.drop_m;
+            let impact = ended.impact_mps(gravity);
             let jump = config.as_deref().map_or(0.0, |c| c.jump_speed);
             let pts = fall::fall_damage(&cfg.fall, impact, gravity, jump, landing);
             // MEASUREMENT (survival bot run 7): every landing from past two
             // metres, so a run's log says how a fall into water or onto
             // the ground was judged.
-            if dropped > 2.0 {
+            if ended.below_takeoff_m > 2.0 || pts > 0.0 {
                 info!(
-                    "SURVIVAL_LANDING {landing:?} drop {dropped:.1} m impact {impact:.1} m/s hurt {pts:.1}"
+                    "SURVIVAL_LANDING {landing:?} drop {dropped:.1} m ({:.1} m below the takeoff) impact {impact:.1} m/s hurt {pts:.1}",
+                    ended.below_takeoff_m
                 );
             }
             if pts > 0.0 {
                 hit(&mut save, &mut survival, Cause::Fall, pts);
             }
-            watch.falling_mps = 0.0;
-        }
-        if ground.grounded || wet.body {
-            watch.falling_mps = 0.0;
-            watch.air_top = None;
-            watch.takeoff = None;
         }
         // ---- climbs: the feet rising while they stand (a layer stepped up)
         if ground.grounded {
@@ -877,8 +878,6 @@ pub(crate) fn tick(
         } else {
             watch.stood_at = None;
         }
-        watch.was_grounded = ground.grounded;
-        watch.was_wet = wet.body;
     }
     conditions.exposure.wet = wet_now;
     // ---- bursts: jumps and climbs

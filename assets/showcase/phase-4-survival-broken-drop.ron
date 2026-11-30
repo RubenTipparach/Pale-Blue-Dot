@@ -1,0 +1,27 @@
+// A broken tool with a full pack (`survival-mode` design 11, run 12): the
+// pickaxe worn to its last uses digs until it breaks; with no room in the
+// pack its broken item drops at the feet; three roast meats are eaten to
+// make room, and the drop is pulled in. Played from a copy of
+// `landing-03-deep-shore` whose pack was filled with goods (no loose ground,
+// which the bot would drop to make room) and whose pickaxe was set two uses
+// from breaking (the setup, said in run 12's README); every act here is the
+// player's own input. The repro record is taken on a resume from the
+// checkpoint after shot 1 (`PBD_PRESS_REPRO`).
+(
+    goal: "Goal: break a tool with a full pack, then pick it up",
+    at: Some((28.0387, -23.0701)),
+    hour: 10.0,
+    survival: true,
+    shots: [
+        (
+            caption: "Wear the pickaxe out",
+            max_s: 200.0,
+            acts: [Hand("pickaxe"), Dig(Times(4), 1), Wait(2.0), Look(0.0, -60.0, 1.0), Still],
+        ),
+        (
+            caption: "Make room and pick it up",
+            max_s: 200.0,
+            acts: [Eat("roast-meat"), Eat("roast-meat"), Eat("roast-meat"), Wait(4.0), Pack(3.0), Still],
+        ),
+    ],
+)

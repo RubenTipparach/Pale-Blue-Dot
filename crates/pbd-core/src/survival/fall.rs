@@ -61,6 +61,152 @@ pub fn moved_not_fell(was: Option<f64>, now: f64, vertical_mps: f32, dt: f32) ->
     was.is_some_and(|was| (now - was).abs() > 1.0 + 2.0 * f64::from(vertical_mps.abs() * dt))
 }
 
+/// Contact held this long ends a fall, s. A shorter touch followed by more
+/// falling (a ledge's corner brushed, a bank's lip clipped) is not a
+/// landing: the fall goes on from its own top and is judged once, where it
+/// ends (run 12, 2026-11-30: a 3.6 m step-off logged no landing; an 8.7 m
+/// drop was judged on its first 5.0 m).
+pub const SETTLE_S: f32 = 0.1;
+
+/// Leaving a touch rising faster than this is a jump off it, m/s: the touch
+/// was a landing.
+pub const JUMP_OFF_MPS: f32 = 0.5;
+
+/// A fall in progress.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Airborne {
+    top: f64,
+    takeoff: f64,
+    peak_mps: f32,
+    /// The radius and the seconds of a touch not yet settled.
+    touch: Option<(f64, f32)>,
+}
+
+/// A fall that has ended, to be judged.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Ended {
+    /// The whole drop, from the highest point reached to the landing, m.
+    pub drop_m: f32,
+    /// How far the walker's own jump lifted it above its takeoff, m (0 for
+    /// a plain step-off): that height comes back as the jump's own speed,
+    /// and is not a fall.
+    pub rise_m: f32,
+    /// The drop below the takeoff ([`judged_drop`]), m.
+    pub below_takeoff_m: f32,
+    /// The fastest downward speed along up seen while airborne, m/s.
+    pub peak_mps: f32,
+    /// It ended in water (the body wet), not on the ground.
+    pub in_water: bool,
+}
+
+impl Ended {
+    /// The impact speed the landing is judged at, m/s: the fastest
+    /// downward speed seen, never more than the whole drop could give
+    /// ([`bounded_impact`]), less the speed the walker's own jump gave it
+    /// (`v^2 - 2 g rise`). A jump that comes down where it left lands at
+    /// its own speed, judged as nothing; a jump off a ledge lands as a fall
+    /// from the takeoff (run 12: a jump from a pillar's top, drifted off
+    /// its edge, fell 3.85 m from the apex and was judged only on the
+    /// 2 m or less below the takeoff, so it logged no landing).
+    pub fn impact_mps(&self, gravity_mps2: f32) -> f32 {
+        let v = bounded_impact(self.peak_mps, self.drop_m, gravity_mps2);
+        (v * v - 2.0 * gravity_mps2.max(0.0) * self.rise_m)
+            .max(0.0)
+            .sqrt()
+    }
+}
+
+impl Airborne {
+    fn ended(&self, at: f64, in_water: bool) -> Ended {
+        let rise = self.top - self.takeoff;
+        Ended {
+            drop_m: (self.top - at).max(0.0) as f32,
+            rise_m: if rise > JUMP_RISE_M { rise as f32 } else { 0.0 },
+            below_takeoff_m: judged_drop(self.top, self.takeoff, at),
+            peak_mps: self.peak_mps,
+            in_water,
+        }
+    }
+}
+
+/// Reads falls off the walker's motion along up, frame by frame
+/// (`survival-mode` design 3). Damage comes from the speed at impact, so a
+/// fall ends where the body's downward speed is taken by what it meets:
+/// water at once, the ground once contact has held [`SETTLE_S`]. A slide
+/// that stays in contact is not a fall; a second drop after the body has
+/// settled is a fall of its own.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct FallTracker {
+    fall: Option<Airborne>,
+    /// The radius the feet last stood at: the takeoff of the next fall.
+    stood_at: Option<f64>,
+}
+
+impl FallTracker {
+    /// Forget any fall in progress (the game moved the walker).
+    pub fn reset(&mut self) {
+        *self = Self::default();
+    }
+
+    /// Whether a fall is in progress (airborne, or a touch not settled).
+    pub fn falling(&self) -> bool {
+        self.fall.is_some()
+    }
+
+    /// One frame: the feet's radius, the speed along up (m/s, rising
+    /// positive), whether the walker stands on something and whether the
+    /// body is in water. Returns a fall that ended this frame.
+    pub fn step(
+        &mut self,
+        radius: f64,
+        vertical_mps: f32,
+        grounded: bool,
+        wet: bool,
+        dt: f32,
+    ) -> Option<Ended> {
+        if wet {
+            self.stood_at = None;
+            let f = self.fall.take()?;
+            return Some(f.ended(f.touch.map_or(radius, |(r, _)| r), true));
+        }
+        if grounded {
+            self.stood_at = Some(radius);
+            let f = self.fall.as_mut()?;
+            let (at, held) = f.touch.get_or_insert((radius, 0.0));
+            *held += dt;
+            if *held + 1e-6 >= SETTLE_S {
+                let at = *at;
+                let f = self.fall.take()?;
+                return Some(f.ended(at, false));
+            }
+            return None;
+        }
+        // Airborne and dry.
+        let mut ended = None;
+        if let Some(f) = self.fall
+            && let Some((at, _)) = f.touch
+            && vertical_mps > JUMP_OFF_MPS
+        {
+            // Jumped off the touch: it was a landing.
+            ended = Some(f.ended(at, false));
+            self.fall = None;
+            self.stood_at = Some(at);
+        }
+        let takeoff = self.stood_at.take().unwrap_or(radius);
+        let f = self.fall.get_or_insert(Airborne {
+            top: radius,
+            takeoff,
+            peak_mps: 0.0,
+            touch: None,
+        });
+        // A brief touch with more falling after it: the fall goes on.
+        f.touch = None;
+        f.top = f.top.max(radius);
+        f.peak_mps = f.peak_mps.max(-vertical_mps);
+        ended
+    }
+}
+
 /// A rise above the takeoff past this is a jump, m.
 pub const JUMP_RISE_M: f64 = 0.2;
 
@@ -220,5 +366,146 @@ mod tests {
         let up = Vec3::new(0.0, 0.6, 0.8);
         assert!((impact_speed(-up * 20.0 + Vec3::X * 5.0, up) - 20.0).abs() < 1e-4);
         assert_eq!(impact_speed(up * 3.0, up), 0.0);
+    }
+
+    const DT: f32 = 1.0 / 60.0;
+
+    /// Runs a scripted motion (radius, speed along up, grounded) through a
+    /// tracker and collects the falls it judged.
+    fn drive(script: &[(f64, f32, bool)]) -> Vec<Ended> {
+        let mut t = FallTracker::default();
+        script
+            .iter()
+            .filter_map(|&(r, v, g)| t.step(r, v, g, false, DT))
+            .collect()
+    }
+
+    /// Falls from `from` to `to` under `g` from speed `v0`, at 60 Hz.
+    fn free_fall(from: f64, to: f64, v0: f32, g: f32) -> Vec<(f64, f32, bool)> {
+        let (mut r, mut v) = (from, v0);
+        let mut out = vec![];
+        loop {
+            v -= g * DT;
+            r = (r + f64::from(v * DT)).max(to);
+            if r <= to {
+                return out;
+            }
+            out.push((r, v, false));
+        }
+    }
+
+    fn stand(r: f64, frames: usize) -> Vec<(f64, f32, bool)> {
+        vec![(r, 0.0, true); frames]
+    }
+
+    #[test]
+    fn a_straight_drop_is_judged_once_on_its_whole_height() {
+        let mut s = stand(100.0, 10);
+        s.extend(free_fall(100.0, 91.3, 0.0, G));
+        s.extend(stand(91.3, 20));
+        let ended = drive(&s);
+        assert_eq!(ended.len(), 1, "{ended:?}");
+        assert!((ended[0].drop_m - 8.7).abs() < 0.05, "{ended:?}");
+        assert!(
+            (ended[0].peak_mps - landing_speed(8.7, G)).abs() < 0.6,
+            "{ended:?}"
+        );
+    }
+
+    #[test]
+    fn a_drop_onto_a_slope_then_a_slide_in_contact_is_judged_on_the_drop() {
+        let mut s = stand(100.0, 10);
+        s.extend(free_fall(100.0, 95.0, 0.0, G));
+        // Slides 3.7 m down the bank, the feet on it every frame.
+        for i in 0..60 {
+            s.push((95.0 - 3.7 * f64::from(i + 1) / 60.0, 0.0, true));
+        }
+        s.extend(stand(91.3, 20));
+        let ended = drive(&s);
+        assert_eq!(ended.len(), 1, "{ended:?}");
+        assert!((ended[0].drop_m - 5.0).abs() < 0.1, "{ended:?}");
+    }
+
+    #[test]
+    fn a_second_drop_after_settling_is_a_fall_of_its_own() {
+        let mut s = stand(100.0, 10);
+        s.extend(free_fall(100.0, 95.0, 0.0, G));
+        s.extend(stand(95.0, 30));
+        s.extend(free_fall(95.0, 91.3, 0.0, G));
+        s.extend(stand(91.3, 20));
+        let ended = drive(&s);
+        assert_eq!(ended.len(), 2, "{ended:?}");
+        assert!((ended[0].drop_m - 5.0).abs() < 0.05, "{ended:?}");
+        assert!((ended[1].drop_m - 3.7).abs() < 0.05, "{ended:?}");
+    }
+
+    #[test]
+    fn a_mid_fall_ledge_touch_does_not_end_the_fall() {
+        // A 3.6 m step-off that brushes a ledge 1.5 m down for two frames
+        // (the walker takes the speed it meets) and falls on.
+        let mut s = stand(100.0, 10);
+        s.extend(free_fall(100.0, 98.5, 0.0, G));
+        s.extend(stand(98.5, 2));
+        s.extend(free_fall(98.5, 96.4, 0.0, G));
+        s.extend(stand(96.4, 20));
+        let ended = drive(&s);
+        assert_eq!(ended.len(), 1, "{ended:?}");
+        assert!((ended[0].drop_m - 3.6).abs() < 0.05, "{ended:?}");
+        let v = ended[0].impact_mps(G);
+        assert!(v <= landing_speed(3.6, G) * 1.1 + 0.5, "{v}");
+    }
+
+    #[test]
+    fn a_jump_drifted_off_a_pillar_is_judged_from_its_takeoff() {
+        // Run 12: a jump from a pillar's top (takeoff 100), apex 1.3 m up,
+        // drifting off the edge and landing 2.6 m below the takeoff.
+        let g = 25.0;
+        let mut s = stand(100.0, 10);
+        s.extend(free_fall(100.0, 97.4, (2.0 * g * 1.3_f32).sqrt(), g));
+        s.extend(stand(97.4, 20));
+        let ended = drive(&s);
+        assert_eq!(ended.len(), 1, "{ended:?}");
+        let e = ended[0];
+        assert!((e.drop_m - 3.9).abs() < 0.1, "{e:?}");
+        assert!((e.rise_m - 1.3).abs() < 0.1, "{e:?}");
+        // As fast as a fall of the 2.6 m below the takeoff, not 3.9 m.
+        let v = e.impact_mps(g);
+        assert!((v - landing_speed(2.6, g)).abs() < 0.8, "{v} {e:?}");
+        // The same jump off a 9 m ledge hurts as a 9 m fall would.
+        let mut s = stand(100.0, 10);
+        s.extend(free_fall(100.0, 91.0, (2.0 * g * 1.3_f32).sqrt(), g));
+        s.extend(stand(91.0, 20));
+        let e = drive(&s)[0];
+        let cfg = SurvivalConfig::shipped().fall;
+        let jumped = fall_damage(&cfg, e.impact_mps(g), g, 12.0, Landing::Ground);
+        let fell = fall_damage(&cfg, landing_speed(9.0, g), g, 12.0, Landing::Ground);
+        assert!(
+            jumped > 0.0 && (jumped - fell).abs() < 4.0,
+            "{jumped} {fell}"
+        );
+    }
+
+    #[test]
+    fn a_jump_off_a_touch_ends_the_fall_there() {
+        let mut s = stand(100.0, 10);
+        s.extend(free_fall(100.0, 95.0, 0.0, G));
+        s.extend(stand(95.0, 2));
+        s.push((95.05, 5.0, false));
+        s.extend(free_fall(95.05, 95.0, 5.0, G));
+        s.extend(stand(95.0, 20));
+        let ended = drive(&s);
+        assert!(!ended.is_empty(), "{ended:?}");
+        assert!((ended[0].drop_m - 5.0).abs() < 0.05, "{ended:?}");
+    }
+
+    #[test]
+    fn water_ends_a_fall_at_once() {
+        let mut t = FallTracker::default();
+        t.step(100.0, 0.0, true, false, DT);
+        for (r, v, _) in free_fall(100.0, 90.0, 0.0, G) {
+            assert_eq!(t.step(r, v, false, false, DT), None);
+        }
+        let e = t.step(89.9, -14.0, false, true, DT).unwrap();
+        assert!(e.in_water && (e.drop_m - 10.1).abs() < 0.05, "{e:?}");
     }
 }
