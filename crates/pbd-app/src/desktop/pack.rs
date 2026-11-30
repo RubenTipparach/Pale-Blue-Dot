@@ -30,6 +30,7 @@ use pbd_app::walking::WalkingReadout;
 use pbd_core::accept::PackMove;
 use pbd_core::chest::CHEST;
 use pbd_core::inventory::{CARRIED, PACK, SLOTS, Slots, Stack};
+#[cfg(test)]
 use pbd_core::terrain::Material;
 use pbd_core::vehicle::hold::{self, HOLD_MAX, Hold, Place};
 
@@ -273,7 +274,7 @@ pub fn find_hold(
                     .map(|p| p.0.as_dvec3() - frame.physics_center());
                 let stands = fine.as_deref().is_some_and(|fine| {
                     super::digging::material_of(fine, &save, (cell, usize::from(layer)))
-                        == Some(Material::Chest)
+                        .is_some_and(pbd_app::automation::is_store)
                 });
                 let near = fine.as_deref().zip(feet).is_some_and(|(fine, feet)| {
                     chest_distance(fine, feet, cell, layer).is_some_and(|d| d <= HOLD_REACH_M)
@@ -1070,6 +1071,7 @@ mod tests {
             mixer: Handle::default(),
             tanning_rack: Handle::default(),
             still: Handle::default(),
+            power: Vec::new(),
             tiered: Vec::new(),
         });
         app.insert_resource(pbd_app::config::Recipes(

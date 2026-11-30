@@ -151,16 +151,16 @@ fn a_dearer_input_makes_a_dearer_good() {
 #[test]
 fn an_override_keeps_a_made_goods_row() {
     let text = VALUES.replace(
-        "    values: [",
-        "    overrides: [\"planks\"],\n    values: [",
+        "    overrides: [\"stone\"],",
+        "    overrides: [\"stone\", \"planks\"],",
     );
     let base = Values::parse(&text).unwrap();
     let d = deriver_with(base.clone());
     assert!(d.is_raw("planks"));
     assert_eq!(d.derive().values.get("planks"), base.get("planks"));
     let bad = VALUES.replace(
-        "    values: [",
-        "    overrides: [\"no-such\"],\n    values: [",
+        "    overrides: [\"stone\"],",
+        "    overrides: [\"stone\", \"no-such\"],",
     );
     assert!(Values::parse(&bad).is_err());
 }

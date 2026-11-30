@@ -1032,3 +1032,66 @@ fn thin_air_spends_the_suit_then_health() {
     }
     assert!((save.vitals().unwrap().breath.suit_s - reserve).abs() < 1e-3);
 }
+
+/// `hammers` design 5: a hammer wears one use a piece, in Survival only,
+/// breaks into a hammer that strikes nothing (the next best strikes), and is
+/// repaired at the workbench for half its head. A `wear` record written
+/// before hammers reads every hammer full.
+#[test]
+fn a_hammer_wears_breaks_and_is_repaired() {
+    use pbd_core::building::hammer::{Striker, best_hammer};
+    use pbd_core::goods::Good;
+    use pbd_core::survival::wear::Spend;
+    use places::Mend;
+    // An old `wear` record, with tools and no hammers.
+    let old = ron::from_str::<WearBook>("(tools: {})").unwrap();
+    assert!(old.hammers.is_empty());
+    assert!(!old.striker_broken(Good::STONE_HAMMER));
+    // Explorer never wears.
+    let mut explorer = WorldSave::memory_only();
+    assert_eq!(
+        crate::survival::spend_striker_wear(&mut explorer, Striker::Stone),
+        Spend::None
+    );
+    let mut save = survival_memory();
+    let uses = rules().wear.hammer_uses.stone;
+    for _ in 1..uses {
+        assert_eq!(
+            crate::survival::spend_striker_wear(&mut save, Striker::Stone),
+            Spend::Spent(1)
+        );
+    }
+    assert_eq!(
+        crate::survival::spend_striker_wear(&mut save, Striker::Stone),
+        Spend::Broke
+    );
+    assert!(crate::survival::striker_broken(&save, Good::STONE_HAMMER));
+    assert!(!crate::survival::striker_broken(&save, Good::IRON_HAMMER));
+    // A broken hammer strikes nothing; the mallet is not a hammer.
+    let mut pack = Slots::new();
+    pack.give(Item::Good(Good::STONE_HAMMER), 1);
+    pack.give(Item::Good(Good::MALLET), 1);
+    assert_eq!(
+        best_hammer(&pack, |g| crate::survival::striker_broken(&save, g)),
+        None
+    );
+    pack.give(Item::Good(Good::BRONZE_HAMMER), 1);
+    assert_eq!(
+        best_hammer(&pack, |g| crate::survival::striker_broken(&save, g)),
+        Some(Striker::Bronze)
+    );
+    // Mended at the workbench: half its head, one stone.
+    let file: pbd_core::station::RecipeFile =
+        ron::from_str(include_str!("../../../../assets/config/recipes.ron")).unwrap();
+    let book = file.resolve().unwrap().for_mode(true);
+    let (mend, share) =
+        places::worn_in_hand(&save, Some(Item::Good(Good::STONE_HAMMER)), None).unwrap();
+    assert_eq!(mend, Mend::Striker(Striker::Stone));
+    assert_eq!(share, 0.0);
+    let price = places::mend_price(&book, rules(), mend).unwrap();
+    assert_eq!(price, vec![(Item::Good(Good::LOOSE_STONE), 1)]);
+    let mut carried = Slots::new();
+    carried.give(Item::Good(Good::LOOSE_STONE), 1);
+    assert!(places::mend_at_bench(&mut save, &mut carried, mend, &price));
+    assert!(!crate::survival::striker_broken(&save, Good::STONE_HAMMER));
+}

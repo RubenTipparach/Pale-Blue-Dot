@@ -13,6 +13,7 @@ pub mod blueprint;
 pub mod costs;
 pub mod cut;
 pub mod door;
+pub mod hammer;
 pub mod plan;
 pub mod planner;
 pub mod presets;
@@ -126,6 +127,16 @@ pub enum Shape {
         layer: u16,
         part: well::Part,
     },
+    /// A piece of an aqueduct in `cell` from `base` up to `top`
+    /// (`early-automation` design 16.5): its run (the channel, its bed the
+    /// layer `base`), a pier or trestle from the ground to the bed, or a
+    /// stone arch's spandrel under the bed. Wood or stone by the piece's kit.
+    Aqueduct {
+        cell: u32,
+        base: u16,
+        top: u16,
+        part: crate::automation::aqueduct::Part,
+    },
 }
 
 /// A piece's class: what the slot rule and the palette speak of.
@@ -143,6 +154,7 @@ pub enum Class {
     Rampart,
     Tower,
     Well,
+    Aqueduct,
 }
 
 impl Class {
@@ -161,6 +173,7 @@ impl Class {
             Class::Rampart => "rampart",
             Class::Tower => "tower",
             Class::Well => "well",
+            Class::Aqueduct => "aqueduct",
         }
     }
 }
@@ -180,6 +193,7 @@ impl Shape {
             Shape::Rampart { .. } => Class::Rampart,
             Shape::Tower { .. } => Class::Tower,
             Shape::Well { .. } => Class::Well,
+            Shape::Aqueduct { .. } => Class::Aqueduct,
         }
     }
 
@@ -196,7 +210,9 @@ impl Shape {
             | Shape::Beam { layer, .. }
             | Shape::Well { layer, .. } => *layer,
             Shape::Furniture { layer, .. } => *layer,
-            Shape::Rampart { base, .. } | Shape::Tower { base, .. } => *base,
+            Shape::Rampart { base, .. }
+            | Shape::Tower { base, .. }
+            | Shape::Aqueduct { base, .. } => *base,
         }
     }
 
@@ -209,7 +225,8 @@ impl Shape {
             | Shape::Furniture { cell, .. }
             | Shape::Rampart { cell, .. }
             | Shape::Tower { cell, .. }
-            | Shape::Well { cell, .. } => vec![*cell],
+            | Shape::Well { cell, .. }
+            | Shape::Aqueduct { cell, .. } => vec![*cell],
             Shape::Stair { foot, head, .. } => vec![*foot, *head],
             Shape::Post { cells, .. } => cells.to_vec(),
             Shape::Roof { cells, .. } => cells.clone(),
@@ -252,6 +269,11 @@ impl Shape {
             Shape::Well { cell, layer, part } => {
                 format!("well:{cell}:{}:{layer}", part.id())
             }
+            // A run's slot is its cell and bed; a pier's or an arch's its
+            // cell and foot.
+            Shape::Aqueduct {
+                cell, base, part, ..
+            } => format!("aqueduct:{cell}:{}:{base}", part.id()),
         }
     }
 

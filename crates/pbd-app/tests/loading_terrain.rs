@@ -67,6 +67,12 @@ fn the_planet_built_once_is_the_planet_built_then_rebuilt() {
     let (grounds, kept) = grounds_of(held, &inputs.assets, &config);
     assert!(!kept.is_empty(), "the fresh world has towns");
     ground::install(Some(Ground::new(config, grounds)));
+    // The roads between the towns (`townsfolk` design 11), planned over the
+    // towns' ground and stored, as the roads' own system stores them: the
+    // loading path does the same in its own step, so a test that left them
+    // out compared one path's records with roads to the other's without.
+    let towns: Vec<_> = kept.iter().map(|h| h.site.clone()).collect();
+    pbd_app::roads::prepare(&mut old, &towns, &config, &pbd_app::roads::load_config());
     let twice =
         PreparedPlanet::build(inputs.near, &inputs.columns, &inputs.scatter, &old.edits).digest();
     ground::install(None);

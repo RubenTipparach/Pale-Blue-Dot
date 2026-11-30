@@ -92,7 +92,26 @@ pub struct SiteBody {
     /// A well's (design 18), likewise.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub well: Option<super::well::WellPlan>,
+    /// An aqueduct's (`early-automation` design 16.5), likewise: absent
+    /// from every site set out before aqueducts, which read unchanged.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub aqueduct: Option<crate::automation::aqueduct::AqueductPlan>,
+    /// The cost table it was set out under (`townsfolk` design 41b): 0, the
+    /// table before cement (`building_costs_v0.ron`), for every site set
+    /// out before there was a choice, so what is still to build, and what
+    /// comes back from taking a piece down, keep the bill it was set out
+    /// with; [`BILL_CEMENT`] for a site set out since.
+    #[serde(default, skip_serializing_if = "is_before_cement")]
+    pub bill: u32,
 }
+
+fn is_before_cement(bill: &u32) -> bool {
+    *bill == 0
+}
+
+/// The cost table a site set out today pays from: stone and brick with
+/// cement (`townsfolk` design 41b).
+pub const BILL_CEMENT: u32 = 1;
 
 /// The id after the highest a kind has used: ids are counted up and never
 /// reused.

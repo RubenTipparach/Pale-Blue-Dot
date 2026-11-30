@@ -372,6 +372,9 @@ pub struct Server {
     digest_after: Option<u32>,
     /// The cheat checks this server runs (design 30).
     cheats: Cheats,
+    /// Each power network's share as last published (`early-power` design
+    /// 13.9). Derived, never saved.
+    power: pbd_core::power::Shares,
     /// Every failed check, in order: the player and what was seen.
     pub flagged: Vec<(u32, Flagged)>,
 }
@@ -395,6 +398,7 @@ impl Server {
                 .sips,
             digest_after: None,
             cheats: Cheats::default(),
+            power: pbd_core::power::Shares::new(),
             flagged: Vec::new(),
         }
     }
@@ -470,7 +474,10 @@ impl Server {
             }
             Request::Plant { cell, layer, .. } => at_cell(cell, Some(layer)),
             Request::Harvest { cell } | Request::Water { cell } => at_cell(cell, None),
-            Request::DrawWater { cell, layer } => at_cell(cell, Some(layer)),
+            Request::DrawWater { cell, layer }
+            | Request::Sluice { cell, layer, .. }
+            | Request::Order { cell, layer, .. }
+            | Request::Lever { cell, layer, .. } => at_cell(cell, Some(layer)),
             Request::Pick { drop } => store.drop(drop).map(|d| d.position),
             Request::Toss { at_mm, .. } => {
                 Some(glam::DVec3::new(at_mm[0] as f64, at_mm[1] as f64, at_mm[2] as f64) / 1000.0)
@@ -627,6 +634,7 @@ impl Server {
             },
         );
         self.send_slots(number);
+        self.send_power(number);
         // Everyone already in, as they chose to look (`player-character`).
         let looks: Vec<(u32, pbd_core::townsfolk::look::Look)> = self
             .players
@@ -908,6 +916,28 @@ impl Server {
                 return self
                     .draw_water(store, player, id, (cell, layer), slots)
                     .map(no_edit);
+            }
+            Request::Sluice { cell, layer, open } => {
+                let slots = self.players[&player].slots.clone();
+                return self
+                    .sluice(store, player, id, (cell, layer), open)
+                    .map(|()| no_edit(slots));
+            }
+            Request::Order {
+                cell,
+                layer,
+                recipe,
+            } => {
+                let slots = self.players[&player].slots.clone();
+                return self
+                    .order(store, player, id, (cell, layer), recipe)
+                    .map(|()| no_edit(slots));
+            }
+            Request::Lever { cell, layer, on } => {
+                let slots = self.players[&player].slots.clone();
+                return self
+                    .lever(store, player, id, (cell, layer), on)
+                    .map(|()| no_edit(slots));
             }
             Request::Toss { slot, count, at_mm } => {
                 let slots = self.players[&player].slots.clone();
@@ -1340,7 +1370,172 @@ impl Server {
                 seq: 0,
             },
         );
+        // Counted where the draw is answered (`hammers` design 13).
+        self.count_crew(store, player, &Happened::new(Kind::Draw, "water", 1));
         Ok(after)
+    }
+
+    /// Decide `player` opening or shutting the sluice of the water mill in
+    /// `cell` at `layer` (`early-power` design 13.4): the core's rule
+    /// (`power::set_sluice`), the mill's `power-mill` record journaled
+    /// naming them and sent to all. The shares follow on the next power
+    /// tick ([`Server::publish_power`]).
+    pub fn sluice(
+        &mut self,
+        store: &mut impl Store,
+        player: u32,
+        id: u32,
+        (cell, layer): (u32, u16),
+        open: bool,
+    ) -> Result<(), Refusal> {
+        if !self.players.contains_key(&player) {
+            return Err(Refusal::Cheat);
+        }
+        let material = self
+            .column(store.edits(), cell)
+            .filter(|_| usize::from(layer) < column::LAYERS)
+            .map_or(Material::Air, |c| c.material(usize::from(layer)));
+        let record = match pbd_core::power::set_sluice(material, cell, layer, open) {
+            Ok(record) => record,
+            Err(_) => return Err(self.refuse_hands(player, id, Refusal::NoMill)),
+        };
+        if !store.commit_record(&Author::Player(player), record.clone()) {
+            return Err(self.refuse_hands(player, id, Refusal::NotSaved));
+        }
+        self.send(
+            To::Player(player),
+            ToClient::Accepted {
+                id,
+                region: 0,
+                seq: 0,
+            },
+        );
+        self.broadcast(ToClient::Record { record });
+        Ok(())
+    }
+
+    /// Decide `player` setting the standing order of the station in `cell`
+    /// at `layer` (`early-automation` design 6, 9): the core's rule
+    /// (`automation::set_order`), the `standing-order` record journaled
+    /// naming them and sent to all. `recipe` is the recipe code's hash
+    /// (`protocol::recipe_hash`), 0 for none.
+    pub fn order(
+        &mut self,
+        store: &mut impl Store,
+        player: u32,
+        id: u32,
+        (cell, layer): (u32, u16),
+        recipe: u64,
+    ) -> Result<(), Refusal> {
+        if !self.players.contains_key(&player) {
+            return Err(Refusal::Cheat);
+        }
+        let material = self
+            .column(store.edits(), cell)
+            .filter(|_| usize::from(layer) < column::LAYERS)
+            .map_or(Material::Air, |c| c.material(usize::from(layer)));
+        static BOOK: std::sync::OnceLock<pbd_core::station::RecipeBook> =
+            std::sync::OnceLock::new();
+        let book = BOOK.get_or_init(|| {
+            pbd_core::station::RecipeFile::default()
+                .resolve()
+                .unwrap_or_default()
+        });
+        let chosen = if recipe == 0 {
+            None
+        } else {
+            match book
+                .recipes
+                .iter()
+                .find(|r| pbd_core::net::protocol::recipe_hash(&r.code) == recipe)
+            {
+                Some(r) => Some(r),
+                None => return Err(self.refuse_hands(player, id, Refusal::NoOrder)),
+            }
+        };
+        let record = match pbd_core::automation::set_order(material, cell, layer, chosen) {
+            Ok(record) => record,
+            Err(_) => return Err(self.refuse_hands(player, id, Refusal::NoOrder)),
+        };
+        self.commit_player_record(store, player, id, record)
+    }
+
+    /// Decide `player` setting the lever or the aqueduct gate in `cell` at
+    /// `layer` (`early-automation` A7, 16.3): the core's rule
+    /// (`automation::set_switch`), its `switch` record journaled naming
+    /// them and sent to all. The networks follow on the next power tick.
+    pub fn lever(
+        &mut self,
+        store: &mut impl Store,
+        player: u32,
+        id: u32,
+        (cell, layer): (u32, u16),
+        on: bool,
+    ) -> Result<(), Refusal> {
+        if !self.players.contains_key(&player) {
+            return Err(Refusal::Cheat);
+        }
+        let material = self
+            .column(store.edits(), cell)
+            .filter(|_| usize::from(layer) < column::LAYERS)
+            .map_or(Material::Air, |c| c.material(usize::from(layer)));
+        let record = match pbd_core::automation::set_switch(material, cell, layer, on) {
+            Ok(record) => record,
+            Err(_) => return Err(self.refuse_hands(player, id, Refusal::NoSwitch)),
+        };
+        self.commit_player_record(store, player, id, record)
+    }
+
+    /// Journal a record a player's request set, naming them, accept the
+    /// request and send the record to all.
+    fn commit_player_record(
+        &mut self,
+        store: &mut impl Store,
+        player: u32,
+        id: u32,
+        record: pbd_core::records::Record,
+    ) -> Result<(), Refusal> {
+        if !store.commit_record(&Author::Player(player), record.clone()) {
+            return Err(self.refuse_hands(player, id, Refusal::NotSaved));
+        }
+        self.send(
+            To::Player(player),
+            ToClient::Accepted {
+                id,
+                region: 0,
+                seq: 0,
+            },
+        );
+        self.broadcast(ToClient::Record { record });
+        Ok(())
+    }
+
+    /// Publish the power networks' shares the host's tick decided
+    /// (`early-power` design 13.3, 13.9): the server is the only one that
+    /// publishes a share. Each share that changed, or a network that is
+    /// new, goes to every player; nothing else is sent. Returns what was
+    /// sent.
+    pub fn publish_power(&mut self, shares: &pbd_core::power::Shares) -> Vec<(u64, u8)> {
+        let changed = pbd_core::power::changed(&self.power, shares);
+        self.power = shares.clone();
+        for &(network, share) in &changed {
+            self.broadcast(ToClient::Power { network, share });
+        }
+        changed
+    }
+
+    /// The shares as last published.
+    pub fn power(&self) -> &pbd_core::power::Shares {
+        &self.power
+    }
+
+    /// Every share as published, sent to one player: a joining player's
+    /// first view of the lamps.
+    pub fn send_power(&mut self, player: u32) {
+        let all: Vec<(u64, u8)> = self.power.iter().map(|(k, v)| (*k, *v)).collect();
+        for (network, share) in all {
+            self.send(To::Player(player), ToClient::Power { network, share });
+        }
     }
 
     /// Decide a sapling planted by `player` from `slots` (`tree-saplings`

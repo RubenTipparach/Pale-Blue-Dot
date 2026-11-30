@@ -77,15 +77,37 @@ impl Class {
             | Material::Grinder
             | Material::Mixer
             | Material::TanningRack
+            | Material::Windmill
+            | Material::WaterMill
+            | Material::PowerPole
             | Material::Chest => Class::Wood,
-            Material::Still => Class::Stone,
+            Material::Hopper
+            | Material::Bin
+            | Material::Chute
+            | Material::SawBench
+            | Material::Noria
+            | Material::Flume
+            | Material::FeedHopper
+            | Material::FishTrap
+            | Material::ElectricFence
+            | Material::Belt
+            | Material::AqueductLoader
+            | Material::AqueductUnloader
+            | Material::AqueductGate => Class::Wood,
+            Material::Still
+            | Material::ElectricStove
+            | Material::Boiler
+            | Material::DaylightSwitch
+            | Material::Lever
+            | Material::BeltDrive => Class::Stone,
             Material::Torch
             | Material::LanternPost
             | Material::LanternWall
             | Material::LanternHanging
             | Material::Brazier
             | Material::Candle
-            | Material::Campfire => Class::Placed,
+            | Material::Campfire
+            | Material::ElectricLamp => Class::Placed,
             Material::Air | Material::Water | crate::flowing_water!() => return None,
         })
     }

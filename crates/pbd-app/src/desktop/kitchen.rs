@@ -30,7 +30,8 @@ const CAMPFIRE: &str = "campfire";
 /// Which panel a station opens: the campfire the kitchen's, every other the
 /// forge's.
 pub fn screen_for(row: &StationRow) -> Screen {
-    if row.code == CAMPFIRE {
+    // The electric stove cooks the campfire's dishes (`early-power` 14.1).
+    if station::makes(row.code) == CAMPFIRE {
         Screen::Kitchen
     } else {
         Screen::Forge
@@ -235,7 +236,11 @@ pub fn queue(
         );
         return false;
     };
-    let mut state = station_state(save, cell, layer, recipe.station);
+    // The stove's queue is the stove's, on its work clock (`early-power`
+    // design 13.6, 14.1); a campfire's on world time.
+    let row = super::craft::station_row_at(save, cell, layer).unwrap_or(recipe.station);
+    let now_s = pbd_app::power::station_now(save, station::record_id(cell, layer), now_s);
+    let mut state = station_state(save, cell, layer, row);
     let mut moved = hotbar.0.clone();
     match state.queue(&mut moved, &real, now_s) {
         Ok(()) => {}
@@ -250,7 +255,7 @@ pub fn queue(
             note.say(wall_s, tr("kitchen.fire_full"));
             return false;
         }
-        Err(station::Refused::Elsewhere) => return false,
+        Err(station::Refused::Elsewhere | station::Refused::NeedsHammer) => return false,
     }
     if !store(save, cell, layer, &state, &moved) {
         error!("cook BLOCKED: the save did not accept it");
@@ -278,9 +283,12 @@ pub fn collect(
     cooked: &mut MessageWriter<Cooked>,
     gained: &mut MessageWriter<Gained>,
 ) -> usize {
-    let Some(row) = station::station_by_code(CAMPFIRE) else {
+    let Some(row) = super::craft::station_row_at(save, cell, layer)
+        .or_else(|| station::station_by_code(CAMPFIRE))
+    else {
         return 0;
     };
+    let now_s = pbd_app::power::station_now(save, station::record_id(cell, layer), now_s);
     let mut state = station_state(save, cell, layer, row);
     let before = state.jobs.clone();
     let mut moved = hotbar.0.clone();
@@ -372,11 +380,14 @@ pub fn work(
         &mut cooked,
         &mut gained,
     );
-    let Some(row) = station::station_by_code(CAMPFIRE) else {
+    let Some(row) = super::craft::station_row_at(&save, at.0, at.1)
+        .or_else(|| station::station_by_code(CAMPFIRE))
+    else {
         return;
     };
     let state = station_state(&save, at.0, at.1, row);
-    let progress = state.head_progress(&recipes.0, now_s);
+    let clock_s = pbd_app::power::station_now(&save, station::record_id(at.0, at.1), now_s);
+    let progress = state.head_progress(&recipes.0, clock_s);
     let text = match state.jobs.first().and_then(|j| recipes.0.get(&j.recipe)) {
         Some(recipe) => {
             let waiting = state.jobs.len() - 1;

@@ -6,4 +6,5 @@
     (model: "palisade_log_b", texture: "bark", height_m: 4.200),
     (model: "palisade_log_c", texture: "bark", height_m: 4.200),
     (model: "windlass", texture: "timber", height_m: 1.250),
+    (model: "aqueduct_trestle", texture: "timber", height_m: 1.040),
 ]

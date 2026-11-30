@@ -578,3 +578,131 @@ numbers are a recommendation taken (ask only with screenshots).
 ## Open questions for the owner
 
 None in the survey. G15 to G18 were answered on 2026-11-29 (design 15).
+
+## As built (2026-11-30)
+
+The rules (tasks 1.1, 1.2, 2.1 to 2.12) are built and unit tested in a
+cloud session (no GPU, no playtest); the world side (tasks 3.1 to 3.5) is
+built and waits on the desktop session's playtest. Frame cost was not
+measured (a cloud session renders on lavapipe). Where the build departs
+from the design it is a recommendation taken (ask only with screenshots),
+listed here.
+
+- **One rule, `pbd_core::automation`** (and `automation::aqueduct`):
+  `automation.ron` (design 11) validated at load and held to the code's
+  defaults by a test; the pieces, their derived joins and chains
+  (`layout`), the standing order (`run_order`), chutes, belts, the settle
+  (`settle`), the flume's and the outlet's cells, the irrigation through
+  `Plot::irrigated_by`, the fish trap, the switches, the hired hand, the
+  fence, and the aqueduct's trace, grade, supports, pieces, source, gates
+  and boats. The host's settle is `pbd_app::automation::settle`; a joined
+  game never settles, it reads the records the host wrote. Recommendation
+  taken (ask only with screenshots).
+- **Pieces are blocks.** The hopper, bin, chute, saw bench, noria, flume,
+  feed hopper, fish trap, daylight switch, lever, electric fence, belt,
+  belt drive, aqueduct loader, unloader and gate are blocks (codes 58 to 63
+  and 80 to 89, clear of early power's 52 to 57 and the flowing water's 64
+  to 79), placed from the pack. Their record id is their cell and layer.
+  What a store holds is a record of the chest's kind, sized by the piece
+  (a hopper 4, a bin 8, a trap 6), so F opens it beside the pack as a chest
+  and breaking it spills it. Recommendation taken (ask only with
+  screenshots).
+- **Joins are derived, not stored.** A chute's two ends, a belt run's cells
+  and its drive, an unloader's bin are derived from where the blocks stand
+  (`layout`), as the power networks are, rather than written as records: a
+  hopper is the piece over a station, its bin the one beside it at its
+  layer or under, a chute pours from a bin on its cell a layer up or beside
+  it into the nearest hopper the rule allows, a belt run is the belt cells
+  joined side to side. Nothing in a save names a join, so nothing can name
+  a stale one. Recommendation taken (ask only with screenshots).
+- **A settle is one store call, not one line.** The journal writes a line a
+  record, so a chain's settle is the changed stores and the work carried
+  toward the next job written in one `store` call, every line under the
+  chain's author `@wauto:chain/<id>`. A trap writes under `@wauto:trap/<id>`,
+  an aqueduct's boats under `@wauto:aqueduct/<site>`, an irrigated plot
+  under `@wauto:plot/<cell>`. A settle reads the slots as they are, so what
+  the player took is never put back, and it never writes a standing order
+  or a lever. The last settle's time is kept in memory: a world opened
+  settles from its first frame on, and the seconds since its last settle
+  before it closed are not counted. Recommendation taken (ask only with
+  screenshots).
+- **The standing order runs beside the queue.** A station's order keeps its
+  own work (`order-work`, recipe seconds toward the next job) rather than
+  queuing jobs in the station's queue; a job queued by hand goes first, and
+  the order waits while one is in hand. Which stations take an order: the
+  windmill (its wind), the saw bench (its line) and a grinder or a mixer
+  with a hired hand. Motors and bellows fitted to stations are still
+  `early-power`'s open task, so a motor grinder, a motor mixer and a forge
+  with bellows take an order once they are built. Recommendation taken
+  (ask only with screenshots).
+- **The saw bench's draw is `automation.ron`'s** (`saw_bench.draw_kw`), as
+  the belt's and the fence's are: the power tick asks
+  `pbd_app::automation::draw_kw` for every automation block on the line (the
+  load hook), and the saw bench's queue runs on its work clock as early
+  power's stations do. Recommendation taken (ask only with screenshots).
+- **The switches are a node kind.** `power::NodeKind::Switch`: closed, a
+  pole; open, on no network (`power::networks_with`), so the line past it
+  is its own network or none. A lever's setting is a `switch` record, the
+  player's; a daylight switch is open by day by the dusk-lit lanterns' own
+  hysteresis (`Clock::is_dusk_lit`), derived and never saved. The gate
+  shares the lever's record kind. Recommendation taken (ask only with
+  screenshots).
+- **Aqueducts.** Staked in build mode's Blueprint slot (a wooden and a
+  stone aqueduct beside the walls and wells), each stake setting the bed at
+  the ground there plus a raise the player steps with `[` and `]`; Enter
+  sets it out, Backspace pulls the last stake. The bed falls evenly between
+  stakes and is never below the ground. Supports are placed by the rule
+  (every `span_cells`, and at both ends); a cell where none can stand (no
+  ground known) widens the gap and is refused "Gap too wide" past the span.
+  One `Shape::Aqueduct { cell, base, top, part }` with a `Part` of run,
+  pier or arch stands for the design's three shapes. A stone run, pier and
+  arch are cut as one masonry column a cell in the wall's dressed stone and
+  flagstone; an arch is a one-layer spandrel under the bed between piers,
+  square, not curved; a wooden run is a plank column a layer deep on baked
+  timber trestles (`tools/art/wall_props.py`, `aqueduct_trestle`), stretched
+  to the bed. The channel's side walls are not cut yet: the water is drawn
+  on the bed. Bills are `building_costs.ron`'s `aqueducts` rows with their
+  tools (the mallet for stone, a hammer for wood), struck on the site path.
+  The source: a turning noria or a well's windlass beside the head, or
+  water beside it (the sea salt, rivers and lakes fresh). A gate beside a
+  run cell, shut, stops the water past it; a run piece not standing (a
+  plank burnt) stops it at the gap. Recommendation taken (ask only with
+  screenshots).
+- **The water is drawn, never liquid cells**: a ribbon along the wet cells
+  over the bed, one mesh a run, rebuilt only when how far it is wet
+  changes, in a blended still-water texture rather than the planet water's
+  own shader (which draws the sea and the liquid cells from the column
+  tier). Recommendation taken (ask only with screenshots).
+- **Boats** are kept as a record (`aqueduct-boats`: each boat's place and
+  cargo, the next launch) and settled in closed form every `settle_s`; one
+  loader (the smallest beside any run cell) and one unloader (beside the
+  outlet) an aqueduct. Recommendation taken (ask only with screenshots).
+- **Nothing in transit is an entity.** The goods on the chutes and belts
+  and the boats are one batch: one entity whose mesh is the baked boat's
+  vertices placed at every boat and, small, at every good, rebuilt each
+  frame from the settled rates. The belts' slats scroll by their
+  material's UV transform. Recommendation taken (ask only with screenshots).
+- **The fish trap's fish** are the home roster's that bite, live in rivers
+  and are no longer than 0.35 m; it must stand on moving water, as the
+  water mill does, and so must a noria. Recommendation taken (ask only with
+  screenshots).
+- **The feed hopper** feeds a pen it stands in or beside while it holds
+  anything; a running flume's end in or beside a pen waters it. Its feed is
+  not drawn down by the herd yet. Recommendation taken (ask only with
+  screenshots).
+- **The fence** turns a predator at its cell or beside it, in a Survival
+  world only, while it has power, and the predator stays away `scare_s`.
+  Its draw reads a predator near from `AutomationNow::fence_alarm`, which
+  the hunt does not fill yet, so a fence draws nothing. Recommendation
+  taken (ask only with screenshots).
+- **The hired hand's rule is built** (its day, wages and leaving); hiring
+  one at a town's board is `townsfolk`'s panel and is not built here.
+- **Protocol 7.** `Request::Order` (the recipe by its code's hash, 0 for
+  none) and `Request::Lever`, with `Refusal::NoOrder` and
+  `Refusal::NoSwitch`; the minimum is 7. Recommendation taken (ask only
+  with screenshots).
+- **Saves.** Every kind is new (blocks, `standing-order`, `order-work`,
+  `switch`, `hired-hand`, `aqueduct-boats`, a site's `aqueduct`, a piece's
+  `Shape::Aqueduct`, `building_costs.ron`'s `aqueducts` with a default); an
+  old save opens and plays with its journal and identity byte for byte
+  unchanged (`automation::tests::an_old_save_opens_unchanged_and_keeps_a_hopper_a_bin_and_a_lever`).

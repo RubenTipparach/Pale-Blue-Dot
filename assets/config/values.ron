@@ -9,6 +9,10 @@
 // Codes: a good's code; `block:<name>` by the block's English name;
 // `tool:<code>`; `fish:<species id>` from `fauna.ron`.
 (
+    // Made codes that keep their typed row: loose stone is picked up and
+    // dug raw, and the grinder's `grind-stone` (townsfolk design 41a) also
+    // gives some back.
+    overrides: ["stone"],
     values: [
         // ---- goods: crops and seeds
         ("wheat-seed", 1, seed),
@@ -148,6 +152,11 @@
         // ---- building-planner design 3 and 6: the mallet (a log and a
         // stone) and the drafting table (6 planks and 2 rope).
         ("mallet", 4, goods),
+        // ---- hammers design 2: the three hammers, in step with the tools'
+        // materials (first guesses).
+        ("stone-hammer", 8, goods),
+        ("bronze-hammer", 30, goods),
+        ("iron-hammer", 40, goods),
         ("block:drafting table", 22, goods),
         // ---- storage-chests design 1: the workbench chest (8 planks).
         ("block:chest", 18, goods),
@@ -226,5 +235,42 @@
         ("lemon-sapling", 4, wood),
         ("baked-potato", 8, dish),
         ("garden-stew", 14, dish),
+        // early-power design 3 and 14.
+        ("wooden-gear", 3, wood),
+        ("axle", 18, goods),
+        ("millstone", 10, stone),
+        ("copper-wire", 3, ore),
+        ("dynamo", 50, goods),
+        ("motor", 40, goods),
+        ("bellows", 30, goods),
+        ("flour", 2, crop),
+        ("loaf", 8, dish),
+        ("hot-water", 8, goods),
+        ("block:windmill", 120, goods),
+        ("block:water mill", 140, goods),
+        ("block:power pole", 6, goods),
+        ("block:electric lamp", 9, light),
+        ("block:electric stove", 70, goods),
+        ("block:boiler", 90, goods),
+        // early-automation design 12.
+        ("block:hopper", 30, wood),
+        ("block:bin", 26, wood),
+        ("block:chute", 4, wood),
+        ("block:saw bench", 70, goods),
+        ("block:noria", 100, wood),
+        ("block:flume", 5, wood),
+        ("block:feed hopper", 30, wood),
+        ("block:fish trap", 12, wood),
+        ("block:daylight switch", 24, goods),
+        ("block:lever", 22, goods),
+        ("block:electric fence", 5, goods),
+        ("block:belt", 4, wood),
+        ("block:belt drive", 60, goods),
+        ("aqueduct-boat", 3, wood),
+        ("block:aqueduct loader", 30, wood),
+        ("block:aqueduct unloader", 30, wood),
+        ("block:aqueduct gate", 25, wood),
+        // ---- townsfolk design 41b: cement, crushed stone and water
+        ("cement", 2, stone),
     ],
 )

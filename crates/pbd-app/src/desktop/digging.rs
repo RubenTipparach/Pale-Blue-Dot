@@ -463,7 +463,8 @@ pub fn apply_edit(
     // at its cell, each stack on a line of its own, and its record is
     // written empty, before the dig's line drops the chest itself. First,
     // so the chest's own drop takes the next id after the spilled ones.
-    if was == Material::Chest && material != Material::Chest {
+    // A hopper, a bin or a trap (`early-automation`) spills as a chest does.
+    if pbd_app::automation::is_store(was) && material != was {
         let centre = fine
             .set
             .finest_records()
@@ -1357,6 +1358,38 @@ pub fn dig_and_place(
                 material_of(&fine, &edits, (place.cell, place.layer + 2)),
             );
             note.say(wall_s, tr("digging.no_room_above"));
+            return;
+        }
+        // A noria or a fish trap on moving water, a chute downhill, a belt
+        // within its rise, a fence in a Survival world (`early-automation`).
+        if let Err(why) = pbd_app::automation::may_place(
+            &edits,
+            Some(&contact),
+            material,
+            place.cell,
+            place.layer as u16,
+        ) {
+            info!(
+                "PLACE refused: {material:?} at cell {}: automation",
+                place.cell
+            );
+            note.say(wall_s, why);
+            return;
+        }
+        // A windmill on a rise, a water mill on moving water (`early-power`
+        // design 4, 5).
+        if let Err(why) = pbd_app::power::may_place(
+            &fine,
+            Some(&contact),
+            material,
+            place.cell,
+            place.layer as u16,
+        ) {
+            info!(
+                "PLACE refused: {material:?} at cell {}: {why:?}",
+                place.cell
+            );
+            note.say(wall_s, why.text());
             return;
         }
         if !underfoot && occupies(&fine, &contact, eye, place) {

@@ -904,7 +904,11 @@ pub fn offer(
         Option<Res<pbd_app::config::ScatterSettings>>,
         Option<Res<pbd_app::config::GatherConfig>>,
     ),
-    (mut interact, slots): (ResMut<Interact>, Option<Res<super::slots::Hotbar>>),
+    (mut interact, slots, power): (
+        ResMut<Interact>,
+        Option<Res<super::slots::Hotbar>>,
+        Option<Res<pbd_app::power::PowerNow>>,
+    ),
     mut last: Local<(
         pbd_app::interact::Recheck,
         Option<PlantHit>,
@@ -963,6 +967,28 @@ pub fn offer(
                 cell, plot, crop, ..
             } if fertilizer && plot.can_feed(&farm.0, soil_of(*cell, plot), sun.clock.seconds) => {
                 Offer::new(Act::Fertilize, crop.row().name())
+            }
+            // A powered station says its power (`early-power` design 13.7).
+            FarmAct::Open { cell, layer, row }
+                if power.is_some()
+                    && row
+                        .material
+                        .is_some_and(|m| pbd_core::power::node_kind(m).is_some()) =>
+            {
+                let node = pbd_core::power::Node::new(
+                    *cell,
+                    *layer as u16,
+                    row.material
+                        .and_then(pbd_core::power::node_kind)
+                        .expect("checked"),
+                );
+                let line = pbd_app::power::look_line(
+                    power.as_deref().expect("checked"),
+                    &save,
+                    &node,
+                    false,
+                );
+                act.offer().with_detail(line)
             }
             _ => act.offer(),
         });

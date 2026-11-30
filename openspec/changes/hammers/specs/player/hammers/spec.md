@@ -84,7 +84,7 @@ A ghost piece SHALL be drawn as its ghost until its first stroke lands, and
 from then as itself through a fixed noise alpha cutaway whose shown share
 is the piece's strokes landed over strokes needed, solid on the last. The
 game SHALL draw no nail or peg. The cutaway SHALL be drawn only, from the
-site's saved stroke count, and SHALL NOT change what counts or is placed.
+strike's stroke count in memory, and SHALL NOT change what counts or is placed.
 
 #### Scenario: Let go before the last stroke
 

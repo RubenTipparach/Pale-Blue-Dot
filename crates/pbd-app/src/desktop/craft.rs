@@ -228,6 +228,22 @@ pub fn queue(
     let Some(recipe) = recipes.0.get(code) else {
         return false;
     };
+    // A powered station's queue runs on its work clock (`early-power`
+    // design 13.6).
+    let now_s = pbd_app::power::station_now(save, id, now_s);
+    // The carpenter's bench takes a hammer carried, not broken (`hammers`
+    // design 6): the best one, which wears for the piece in Survival.
+    let hammer = station::needs_hammer(recipe)
+        .then(|| {
+            pbd_core::building::hammer::best_hammer(&hotbar.0, |g| {
+                pbd_app::survival::striker_broken(save, g)
+            })
+        })
+        .flatten();
+    if station::needs_hammer(recipe) && hammer.is_none() {
+        note.say(wall_s, tr("site.needs_hammer"));
+        return false;
+    }
     let mut state = state_of(save, id, recipe.station);
     let mut moved = hotbar.0.clone();
     match state.queue_for(
@@ -256,6 +272,10 @@ pub fn queue(
             );
             return false;
         }
+        Err(station::Refused::NeedsHammer) => {
+            note.say(wall_s, tr("site.needs_hammer"));
+            return false;
+        }
         Err(station::Refused::Elsewhere) => return false,
     }
     if !store(save, id, &state, &moved) {
@@ -263,6 +283,15 @@ pub fn queue(
         return false;
     }
     hotbar.0 = moved;
+    if let Some(hammer) = hammer
+        && pbd_app::survival::spend_striker_wear(save, hammer)
+            == pbd_core::survival::wear::Spend::Broke
+    {
+        note.say(
+            wall_s,
+            tr_with("survival.broke", &[("tool", &hammer.good().name())]),
+        );
+    }
     info!(
         "queued {code} at {} queue {id}, {} in it",
         recipe.station.code,
@@ -293,6 +322,7 @@ pub fn collect(
     if state.jobs.is_empty() {
         return 0;
     }
+    let now_s = pbd_app::power::station_now(save, id, now_s);
     let mut moved = hotbar.0.clone();
     let mut kit = tools.0;
     let done = state.collect_into(&mut moved, Some(&mut kit), &recipes.0, now_s);
@@ -697,6 +727,44 @@ pub fn spawn_carpenter(
     );
 }
 
+/// The windmill's and the boiler's panels (`early-power` design 4, 14.1):
+/// a bench's, each under its own lintel, their queues on their power.
+pub fn spawn_power_stations(
+    layer: &mut ChildSpawnerCommands,
+    kit: &UiKit,
+    atlas: &Handle<Image>,
+    recipes: &Recipes,
+) {
+    spawn_station_bench(
+        layer,
+        kit,
+        atlas,
+        recipes,
+        "windmill",
+        tr("craft.windmill"),
+        None,
+    );
+    spawn_station_bench(
+        layer,
+        kit,
+        atlas,
+        recipes,
+        "boiler",
+        tr("craft.boiler"),
+        None,
+    );
+    // `early-automation` A3: the saw bench, on the line.
+    spawn_station_bench(
+        layer,
+        kit,
+        atlas,
+        recipes,
+        "saw-bench",
+        tr("craft.saw_bench"),
+        None,
+    );
+}
+
 /// A bench station's panel: its lintel, a branch's name over its grid when
 /// it has one, its recipes as wells, the recipe row, and the queue's line
 /// and bar.
@@ -758,6 +826,11 @@ fn spawn_station_bench(
                     }
                 });
             craft_row(panel, kit, atlas, station, 3);
+            // A station that runs on its own (`early-automation` design 6):
+            // its standing order's plaque.
+            if matches!(station, "windmill" | "saw-bench") {
+                super::automation::spawn_run_button(panel, kit, station);
+            }
             // The queue's line and its bar, centred in the space under the
             // recipes rather than sat on the panel's bottom rim (owner,
             // 2026-11-26: "progress bar should be a little more vertically
@@ -1045,6 +1118,7 @@ pub fn paint(
             station_id(at.0)
         };
         let state = state_of(&save, id, recipe.station);
+        let clock_s = pbd_app::power::station_now(&save, id, now_s);
         let short = recipe
             .inputs
             .iter()
@@ -1052,7 +1126,13 @@ pub fn paint(
         let mut probe = state.clone();
         let mut slots = hotbar.0.clone();
         let refused = probe
-            .queue_for(&mut slots, Some(&tools.0), Some(&recipes.0), recipe, now_s)
+            .queue_for(
+                &mut slots,
+                Some(&tools.0),
+                Some(&recipes.0),
+                recipe,
+                clock_s,
+            )
             .is_err();
         let locked = locks.locked(&recipe.code).is_some();
         Some((recipe, state, short || refused || locked))
@@ -1258,7 +1338,8 @@ pub fn paint(
                 words.text = text.clone();
             }
         }
-        let want = percent(state.head_progress(&recipes.0, now_s).unwrap_or(0.0) * 100.0);
+        let clock_s = pbd_app::power::station_now(&save, station_id(at.0), now_s);
+        let want = percent(state.head_progress(&recipes.0, clock_s).unwrap_or(0.0) * 100.0);
         for mut node in fill.iter_mut() {
             if node.width != want {
                 node.width = want;

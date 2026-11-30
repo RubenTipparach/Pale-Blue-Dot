@@ -65,6 +65,7 @@ pub fn light_icon(material: Material) -> Option<&'static str> {
         Material::Brazier => "items/lights/brazier.png",
         Material::Candle => "items/lights/candle.png",
         Material::Campfire => "items/lights/campfire.png",
+        Material::ElectricLamp => "items/lights/electric_lamp.png",
         _ => return None,
     })
 }

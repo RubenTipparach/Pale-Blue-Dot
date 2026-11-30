@@ -48,6 +48,8 @@
         // `more-crops` design 5.
         (good: "baked-potato", effect: Steady, minutes: 5.0),
         (good: "garden-stew", effect: Keen, minutes: 8.0),
+        // `early-power` design 3: the flatbread's effect, twice its fill.
+        (good: "loaf", effect: Stride, minutes: 10.0),
     ],
     glow: (
         level: 10,
@@ -165,6 +167,14 @@
             secs: 40.0,
             inputs: [("potato", 1), ("onion", 1), ("tomato", 1), ("water-bucket", 1)],
             outputs: [("garden-stew", 1), ("bucket", 1)],
+        ),
+        // `early-power` design 3: flour from the windmill.
+        (
+            code: "loaf",
+            station: "campfire",
+            secs: 20.0,
+            inputs: [("flour", 2)],
+            outputs: [("loaf", 1)],
         ),
     ],
 )

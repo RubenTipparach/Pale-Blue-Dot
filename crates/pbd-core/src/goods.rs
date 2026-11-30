@@ -228,6 +228,27 @@ pub const GOODS: &[GoodRow] = &[
     row("lemon-sapling", 32, "items/goods/lemon-sapling.png"),
     row("baked-potato", 16, "items/goods/baked-potato.png"),
     row("garden-stew", 16, "items/goods/garden-stew.png"),
+    // ---- early-power design 3 and 14: the millwright's parts, the line's
+    // wire and motors, the mill's flour and the boiler's hot water.
+    row("wooden-gear", 32, "items/goods/wooden-gear.png"),
+    row("axle", 16, "items/goods/axle.png"),
+    row("millstone", 8, "items/goods/millstone.png"),
+    row("copper-wire", 99, "items/goods/copper-wire.png"),
+    row("dynamo", 8, "items/goods/dynamo.png"),
+    row("motor", 8, "items/goods/motor.png"),
+    row("bellows", 8, "items/goods/bellows.png"),
+    row("flour", 99, "items/goods/flour.png"),
+    row("loaf", 16, "items/goods/loaf.png"),
+    row("hot-water", 1, "items/goods/hot-water.png"),
+    // ---- hammers design 2: the three hammers that strike a site's wood
+    // pieces (the mallet strikes its stone ones), one to a slot.
+    row("stone-hammer", 1, "items/goods/stone-hammer.png"),
+    row("bronze-hammer", 1, "items/goods/bronze-hammer.png"),
+    row("iron-hammer", 1, "items/goods/iron-hammer.png"),
+    // townsfolk design 41b: cement, from the mixer (owner, 2026-11-29).
+    row("cement", 32, "items/goods/cement.png"),
+    // ---- early-automation design 16.4: the aqueduct's little boat.
+    row("aqueduct-boat", 16, "items/goods/aqueduct-boat.png"),
 ];
 
 /// The row a code names, at compile time: a constant that cannot point at the
@@ -299,11 +320,16 @@ impl Good {
     pub const GRAVEL: Good = by_code_const("gravel");
     // townsfolk design 41: the grinder's output, and a road's waypoints.
     pub const CRUSHED_STONE: Good = by_code_const("crushed-stone");
+    pub const CEMENT: Good = by_code_const("cement");
     pub const SURVEY_STAKES: Good = by_code_const("survey-stakes");
     // player-building: a door to hang in a doorway.
     pub const DOOR: Good = by_code_const("door");
     // building-planner: the mallet.
     pub const MALLET: Good = by_code_const("mallet");
+    // hammers design 2.
+    pub const STONE_HAMMER: Good = by_code_const("stone-hammer");
+    pub const BRONZE_HAMMER: Good = by_code_const("bronze-hammer");
+    pub const IRON_HAMMER: Good = by_code_const("iron-hammer");
     // sea-gathering design 6.
     pub const FERTILIZER: Good = by_code_const("fertilizer");
     // survival-mode design 15 to 17.

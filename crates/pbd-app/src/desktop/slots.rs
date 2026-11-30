@@ -91,6 +91,29 @@ pub fn block_art(material: Material) -> Option<BlockArt> {
         Material::Grinder | Material::Mixer => one(1., 3.),
         // Survival's stations: their slots draw their own pictures.
         Material::TanningRack | Material::Still => one(1., 3.),
+        // Early power's blocks (`early-power`): their slots draw their own
+        // pictures; a drop's face is the workbench's timber, the stove's
+        // and the boiler's the forge's slate.
+        Material::Windmill | Material::WaterMill | Material::PowerPole => one(1., 3.),
+        Material::ElectricStove | Material::Boiler => one(1., 3.),
+        // Early automation's blocks (`early-automation`): their slots draw
+        // their own pictures; a drop's face is the workbench's timber.
+        Material::Hopper
+        | Material::Bin
+        | Material::Chute
+        | Material::SawBench
+        | Material::Noria
+        | Material::Flume
+        | Material::FeedHopper
+        | Material::FishTrap
+        | Material::DaylightSwitch
+        | Material::Lever
+        | Material::ElectricFence
+        | Material::Belt
+        | Material::BeltDrive
+        | Material::AqueductLoader
+        | Material::AqueductUnloader
+        | Material::AqueductGate => one(1., 3.),
         // A chest (`storage-chests` design 1): the workbench's boards; its
         // slot draws its own picture.
         Material::Chest => one(1., 3.),
@@ -108,7 +131,8 @@ pub fn block_art(material: Material) -> Option<BlockArt> {
         | Material::LanternHanging
         | Material::Brazier
         | Material::Candle
-        | Material::Campfire => return None,
+        | Material::Campfire
+        | Material::ElectricLamp => return None,
     })
 }
 
@@ -155,6 +179,8 @@ pub struct ItemIcons {
     /// The tanning rack's and the still's (`survival-mode` design 17, 18).
     pub tanning_rack: Handle<Image>,
     pub still: Handle<Image>,
+    /// Early power's blocks (`early-power`), each its own picture.
+    pub power: Vec<(Material, Handle<Image>)>,
     /// A chest's (`storage-chests` design 1).
     pub chest: Handle<Image>,
     /// Each tool at stone, bronze and iron, in `Tool::ALL` order; steel
@@ -239,6 +265,31 @@ pub fn load_icons(
         mixer: assets.load("items/stations/mixer.png"),
         tanning_rack: assets.load("items/stations/tanning-rack.png"),
         still: assets.load("items/stations/still.png"),
+        power: [
+            (Material::Windmill, "items/stations/windmill.png"),
+            (Material::WaterMill, "items/stations/water-mill.png"),
+            (Material::PowerPole, "items/stations/power-pole.png"),
+            (Material::ElectricStove, "items/stations/electric-stove.png"),
+            (Material::Boiler, "items/stations/boiler.png"),
+        ]
+        .into_iter()
+        .map(|(m, path)| (m, assets.load(path)))
+        .chain(
+            pbd_core::automation::Kind::ALL
+                .iter()
+                .map(|k| k.material())
+                .chain([Material::SawBench])
+                .map(|m| {
+                    (
+                        m,
+                        assets.load(format!(
+                            "items/stations/{}.png",
+                            pbd_core::inventory::material_id(m).replace(' ', "-")
+                        )),
+                    )
+                }),
+        )
+        .collect(),
         chest: assets.load("items/stations/chest.png"),
         tiered: pbd_core::inventory::Tool::ALL
             .iter()
@@ -397,6 +448,15 @@ pub fn own_icon(item: Item, items: &ItemIcons) -> Option<Handle<Image>> {
         Item::Block(Material::TanningRack) => Some(items.tanning_rack.clone()),
         Item::Block(Material::Still) => Some(items.still.clone()),
         Item::Block(Material::Chest) => Some(items.chest.clone()),
+        Item::Block(material)
+            if pbd_core::power::node_kind(material).is_some() && !material.is_lamp() =>
+        {
+            items
+                .power
+                .iter()
+                .find(|(m, _)| *m == material)
+                .map(|(_, h)| h.clone())
+        }
         Item::Block(material) => Material::LAMPS
             .iter()
             .position(|&light| light == material)
@@ -705,6 +765,7 @@ mod tests {
             mixer: Handle::default(),
             tanning_rack: Handle::default(),
             still: Handle::default(),
+            power: Vec::new(),
             chest: Handle::default(),
             tiered: Vec::new(),
         };

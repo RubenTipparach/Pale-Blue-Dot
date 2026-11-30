@@ -23,43 +23,50 @@ network.
       (13.11, design 14).
 
 ## 1. Data
-- [ ] 1.1 `assets/config/power.ron` (design 9, with the stove's and the
+- [x] 1.1 `assets/config/power.ron` (design 9, with the stove's and the
       boiler's rows) and its validation; a test that loads it and refuses a
       bad row.
-- [ ] 1.2 The recipes of design 3 and 14.1 (`electric-stove`, `boiler`) in
+- [x] 1.2 The recipes of design 3 and 14.1 (`electric-stove`, `boiler`) in
       `recipes.ron`, names in the locale file.
 - [ ] 1.3 The Power branch of design 2 in `infrastructure_missions.ron`
       (`infrastructure-missions` task 3.5), not a file or record of its own.
+      Waits on `infrastructure-missions`, whose file is not built yet.
 
 ## 2. Rules (`pbd-core`)
-- [ ] 2.1 The windmill's wind share and rise rule; tests at 2, 5, 9 and 22
+- [x] 2.1 The windmill's wind share and rise rule; tests at 2, 5, 9 and 22
       m/s; a test that a windmill joins no network (G14).
-- [ ] 2.2 The water mill's output from flow; the sluice.
-- [ ] 2.3 The network: poles in reach, joins, supply and demand per tick, the
+- [x] 2.2 The water mill's output from flow; the sluice.
+- [x] 2.3 The network: poles in reach, joins, supply and demand per tick, the
       share; a test that a shut sluice stops every appliance the same tick.
-- [ ] 2.4 Joins and splits (design 13.2): a test that breaking the middle
+- [x] 2.4 Joins and splits (design 13.2): a test that breaking the middle
       pole of a run gives two networks on the next tick, the one without a
       mill at share 0, and that the union-find gives the same ids whatever
       order the records were added in.
-- [ ] 2.5 The share in twentieths and the worked example of design 13.5
+- [x] 2.5 The share in twentieths and the worked example of design 13.5
       (6.0 kW for 7.0 kW is 0.85) as a test; one share for everything (G12).
-- [ ] 2.6 Station checkpoints (design 13.6): a job's progress across three
+- [x] 2.6 Station checkpoints (design 13.6): a job's progress across three
       share changes equals the integral, and a load with the checkpoint
       dropped recomputes the same progress from the records and the clock.
-- [ ] 2.7 Server authority (design 13.9): clients get `(network, share)`
+- [x] 2.7 Server authority (design 13.9): clients get `(network, share)`
       and never publish one; an app test with a server and a client world.
 - [ ] 2.8 The electric stove (a cooking station: the campfire's dishes in
       0.6 of the time, no fuel) and the hot water boiler (hot water; a hot
       bath lifts cold stress in a Survival world), each drawing only while
-      working; tests at shares 1, 0.5 and 0.
+      working; tests at shares 1, 0.5 and 0. Built and tested but for the
+      Survival hot bath (the `hot-water` good is its hook).
 
 ## 3. In the world (`pbd-app`)
 - [ ] 3.1 The windmill, water mill, poles, wire, lamps, stove and boiler as
-      baked, textured, smooth-shaded models, lit as the terrain is.
+      baked, textured, smooth-shaded models, lit as the terrain is. Built
+      (`tools/art/power_props.py`); its look is for the desktop session's
+      playtest.
 - [ ] 3.2 Placement messages; the station panels show the wind or the kW.
+      Placement messages and the look-at line are built; a power row in the
+      panels is not. For the desktop session's playtest.
 - [ ] 3.3 Lamps dim with the published share; motors, bellows and stones
       turn at it; the wheel stands with the sluice shut (design 13.7). No
-      HUD readout while walking (G13).
+      HUD readout while walking (G13). Built; for the desktop session's
+      playtest.
 
 ## 4. Proof
 - [ ] 4.1 Before-and-after screenshots; the bot plays the Power branch

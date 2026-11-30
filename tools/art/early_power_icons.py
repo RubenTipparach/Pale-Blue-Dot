@@ -9,7 +9,12 @@ and the 1 px dark outline UI icons keep; CLAUDE.md keeps outlines to UI
 icons), drawn for the mockup only and labelled there as stand-ins; the game's
 own come from tools/gen_item_icons.py when the things are built.
 
-    python3 tools/art/early_power_icons.py
+    python3 tools/art/early_power_icons.py          # the mockup's stand-ins
+    python3 tools/art/early_power_icons.py --game   # and the game's icons
+
+With --game the built goods' and blocks' icons are also written into the
+game's item set (assets/items/goods, stations and lights), the same
+pixels, so the pack and the mockup show one picture.
 """
 
 from pathlib import Path
@@ -234,6 +239,36 @@ def bolt(d):
     poly(d, [(9, 1), (5, 8), (7, 8)], "e")
 
 
+def electric_stove(d):
+    rect(d, (2, 5, 13, 14), "i")
+    rect(d, (2, 4, 13, 5), "I")
+    rect(d, (4, 8, 11, 12), "j")
+    px(d, [(5, 9), (6, 9)], "o")
+    ell(d, (3, 2, 7, 4), "k")
+    ell(d, (8, 2, 12, 4), "k")
+    px(d, [(5, 3), (10, 3)], "o")
+
+
+def boiler(d):
+    rect(d, (3, 3, 12, 13), "k")
+    rect(d, (3, 3, 4, 13), "K")
+    for y in (5, 9):
+        line(d, (3, y), (12, y), "q")
+    rect(d, (6, 13, 9, 15), "j")
+    rect(d, (12, 10, 15, 11), "I")
+    px(d, [(7, 1), (8, 0), (9, 1)], "c")
+
+
+def hot_water(d):
+    poly(d, [(3, 6), (12, 6), (11, 14), (4, 14)], "w")
+    line(d, (4, 9), (11, 9), "v")
+    rect(d, (4, 6, 11, 7), "A")
+    px(d, [(5, 6), (8, 6)], "c")
+    line(d, (3, 6), (7, 2), "I")
+    line(d, (12, 6), (8, 2), "I")
+    px(d, [(6, 3), (9, 2), (10, 4)], "c")
+
+
 ICONS = {
     "wooden-gear": wooden_gear,
     "axle": axle,
@@ -251,9 +286,41 @@ ICONS = {
     "bellows": bellows,
     "sluice": sluice,
     "bolt": bolt,
+    "electric-stove": electric_stove,
+    "boiler": boiler,
+    "hot-water": hot_water,
+}
+
+# The game's copies (--game): where each built thing's icon goes.
+ROOT = Path(__file__).resolve().parents[2]
+GAME = {
+    "wooden-gear": "items/goods/wooden-gear.png",
+    "axle": "items/goods/axle.png",
+    "millstone": "items/goods/millstone.png",
+    "copper-wire": "items/goods/copper-wire.png",
+    "dynamo": "items/goods/dynamo.png",
+    "motor": "items/goods/motor.png",
+    "bellows": "items/goods/bellows.png",
+    "flour": "items/goods/flour.png",
+    "loaf": "items/goods/loaf.png",
+    "hot-water": "items/goods/hot-water.png",
+    "windmill": "items/stations/windmill.png",
+    "water-mill": "items/stations/water-mill.png",
+    "power-pole": "items/stations/power-pole.png",
+    "electric-stove": "items/stations/electric-stove.png",
+    "boiler": "items/stations/boiler.png",
+    "electric-lamp": "items/lights/electric_lamp.png",
 }
 
 if __name__ == "__main__":
+    import sys
+
     for name, fn in ICONS.items():
         draw(name, fn)
     print(f"{len(ICONS)} icons in {OUT}")
+    if "--game" in sys.argv:
+        for name, rel in GAME.items():
+            im = Image.new("RGBA", (16, 16), (0, 0, 0, 0))
+            ICONS[name](ImageDraw.Draw(im))
+            outlined(im).save(ROOT / "assets" / rel)
+        print(f"{len(GAME)} icons in assets/items")

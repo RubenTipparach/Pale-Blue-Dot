@@ -26,54 +26,59 @@
 
 ## 2. The rule (pbd-core)
 
-- [ ] 2.1 `goods`: `stone-hammer`, `bronze-hammer`, `iron-hammer` (one to
+- [x] 2.1 `goods`: `stone-hammer`, `bronze-hammer`, `iron-hammer` (one to
       a stack, values 8, 30, 40), a `hammer_tier(good)` lookup with the
       mallet at tier 0, and `best_hammer(pack, wear)`; tests.
-- [ ] 2.2 `building::planner`: `hammer_strokes` and `first_stroke_s` in
+- [x] 2.2 `building::planner`: `hammer_strokes` and `first_stroke_s` in
       the tunables, validated; `strokes_for(piece, tier)`; a test pinning
       design 3's table.
-- [ ] 2.3 `recipes.ron`: the three recipes (design 9); the recipe test.
-- [ ] 2.4 The station queue: the carpenter's bench refuses a furniture job
+- [x] 2.3 `recipes.ron`: the three recipes (design 9); the recipe test.
+- [x] 2.4 The station queue: the carpenter's bench refuses a furniture job
       without a hammer (`Refused` with its reason); tests.
-- [ ] 2.5 Survival wear: `wear.hammer_uses`, the `hammer` map in the wear
+- [x] 2.5 Survival wear: `wear.hammer_uses`, the `hammer` map in the wear
       record (absent reads full), the spend on place, take-down and
       furniture, broken hammers, repair inputs; tests including an old
       save's wear record.
 
 ## 3. The game (pbd-app)
 
-- [ ] 3.1 `desktop::construction::strike`: the best hammer, strokes by
+- [x] 3.1 `desktop::construction::strike`: the best hammer, strokes by
       tier, the first stroke at `first_stroke_s`, "Needs a hammer"; an app
       test on the schedule.
-- [ ] 3.2 Locale keys (design 14); `site.needs_mallet` removed with its
-      last use; the locale lint passes.
-- [ ] 3.3 Town tree: the tools root and the wood and stone paths (design 13); its
+- [x] 3.2 Locale keys (design 14); `site.needs_mallet` kept, since the
+      mallet still strikes stone pieces (design 0); the locale lint passes.
+- [x] 3.3 Town tree: the tools root and the wood and stone paths (design 13); its
       test.
-- [ ] 3.4 The server's strike and the bench's check through the same core
-      functions (design 15); a server test.
-- [ ] 3.5 `held`: the `hammer` block in `held.ron` with `validate`, the
+- [x] 3.4 The server's strike and the bench's check through the same core
+      functions (design 15): the server strikes no site and queues no
+      station in this build, so it counts `draw` only (As built); the
+      protocol stays 6.
+- [x] 3.5 `held`: the `hammer` block in `held.ron` with `validate`, the
       four-stage stroke on the site's schedule, the hammer drawn while F
       strikes a site; tests pinning the impacts on the stroke events and no
       pop on letting go.
 - [ ] 3.6 Drawn striking at a running bench with F held (design 6), on the
-      plank, no peg.
-- [ ] 3.7 The site piece's noise cutaway fade-in from its stroke count
+      plank, no peg. Not built (As built).
+- [x] 3.7 The site piece's noise cutaway fade-in from its stroke count
       (design 0), on the site material, lit as the terrain.
-- [ ] 3.8 Each piece row's `tool` (Mallet or Hammer) in
+- [x] 3.8 Each piece row's `tool` (Mallet or Hammer) in
       `building_costs.ron` and "Needs a mallet" or "Needs a hammer" by it.
 
 ## 4. Art
 
-- [ ] 4.1 The mallet and three hammers as hexel tools (design 0): their
+- [x] 4.1 The mallet and three hammers as hexel tools (design 0): their
       hexes in `assets/models/held_tools.ron` from `tools/gen_held_tools.py`;
       looked at close up before use.
-- [ ] 4.2 `tools/art/hammer_icons.py`: three icons and the broken look,
+- [x] 4.2 `tools/art/hammer_icons.py`: three icons and the broken look,
       `goods.rs` rows, `PROVENANCE.md`.
 
 ## 5. Checks
 
-- [ ] 5.1 `cargo fmt`, clippy, `cargo test`, `openspec validate --all`.
-- [ ] 5.2 The stroke and the tiers in the game, by day and at night, for
-      the desktop session's playtest (not ticked from the cloud).
+- [x] 5.1 `cargo fmt`, clippy, `cargo test`, `openspec validate --all`
+      (the one failure left is `fish::tests::the_baked_bodies_are_the_builders`,
+      known and unrelated).
+- [ ] 5.2 The stroke and the tiers in the game, by day and at night, and
+      the noise fade-in on a struck piece, for the desktop session's
+      playtest (not ticked from the cloud).
 - [ ] 5.3 Frame cost on real hardware, for the desktop session (not
       measured in the cloud).

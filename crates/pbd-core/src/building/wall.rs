@@ -570,6 +570,29 @@ pub fn site_pieces(
         let line = trace(wall);
         return Some(chart(wall, preset, &tun.walls, cells, &line));
     }
+    // An aqueduct's pieces, from its plan's ground (`early-automation`
+    // design 16.5); one that no longer checks charts nothing new.
+    if let Some(aq) = &body.aqueduct {
+        use crate::automation::aqueduct as a;
+        let line = a::trace(aq);
+        let s = crate::automation::AutomationSettings::get();
+        let cuts = a::check(aq, &s.aqueduct, &line, &|c| aq.ground.get(&c).copied()).ok()?;
+        return Some(
+            a::pieces(aq.build, &cuts)
+                .into_iter()
+                .enumerate()
+                .map(|(n, p)| {
+                    (
+                        PlanPiece::Line {
+                            at: n as u16,
+                            part: n as u16,
+                        },
+                        p,
+                    )
+                })
+                .collect(),
+        );
+    }
     let well = body.well.as_ref()?;
     let preset = presets.well(&well.preset)?;
     Some(
@@ -607,7 +630,9 @@ pub fn site_body(plan: WallPlan, name: &str) -> super::site::SiteBody {
         scaffold: BTreeSet::new(),
         cleared: false,
         wall: Some(plan),
+        bill: super::site::BILL_CEMENT,
         well: None,
+        aqueduct: None,
     }
 }
 

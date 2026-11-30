@@ -12,7 +12,81 @@
 arrival:
   new_world: A NEW WORLD
   welcome_back: WELCOME BACK
+automation:
+  run_on_its_own: Run on its own
+  stop_running: Stop
+  status:
+    running: Running
+    hopper_empty: Hopper empty
+    bin_full: Bin full
+    no_power: No power
+    no_wind: No wind
+    no_water: No water
+    salt_water: Salt water
+    no_boats: No boats
+    gate_shut: Gate shut
+    trap_full: Trap full
+    wages_due: Wages due
+    watered: Watered
+    idle: Idle
+  refused:
+    no_bin: No bin beside it
+    no_hopper: No hopper below it
+    not_downhill: Must run downhill
+    too_long: Too long
+    too_steep: Too steep
+    runs_uphill: Runs uphill
+    too_flat: Too flat
+    too_high: Too high
+    too_wide: Gap too wide
+    short: Needs two stakes
+    no_switch: Not a switch
+    survival_only: Survival worlds only
 block:
+  hopper:
+    name: hopper
+  bin:
+    name: bin
+  chute:
+    name: chute
+  saw_bench:
+    name: saw bench
+  noria:
+    name: noria
+  flume:
+    name: flume
+  feed_hopper:
+    name: feed hopper
+  fish_trap:
+    name: fish trap
+  daylight_switch:
+    name: daylight switch
+  lever:
+    name: lever
+  electric_fence:
+    name: electric fence
+  belt:
+    name: belt
+  belt_drive:
+    name: belt drive
+  aqueduct_loader:
+    name: aqueduct loader
+  aqueduct_unloader:
+    name: aqueduct unloader
+  aqueduct_gate:
+    name: aqueduct gate
+  windmill:
+    name: windmill
+  water_mill:
+    name: water mill
+  power_pole:
+    name: power pole
+  electric_lamp:
+    name: electric lamp
+  electric_stove:
+    name: electric stove
+  boiler:
+    name: boiler
   tanning_rack:
     name: tanning rack
   still:
@@ -87,6 +161,8 @@ block:
     name: workbench
 blueprint:
   preset:
+    aqueduct-wood: Wooden aqueduct
+    aqueduct-stone: Stone aqueduct
     barn: Barn
     cottage: Cottage
     house: Two-storey house
@@ -471,6 +547,9 @@ cooking:
     stride: STRIDE
 craft:
   carpenter: "CARPENTER'S BENCH"
+  saw_bench: SAW BENCH
+  windmill: WINDMILL
+  boiler: BOILER
   count: "X{count}"
   craft: CRAFT
   done: "{recipe} done"
@@ -866,6 +945,8 @@ interact:
     board: "Board {thing}"
     build: "Build {thing}"
     check: "Check {thing}"
+    switch_on: "Switch on the {thing}"
+    switch_off: "Switch off the {thing}"
     clear: "Clear {thing}"
     collect: "Collect {thing}"
     drink: "Drink {thing}"
@@ -905,10 +986,34 @@ interact:
     unhitch: "Unhitch {thing}"
     use_still: "Use {thing}"
     draw_water: "Draw water from {thing}"
+    shut_sluice: "Shut the {thing} sluice"
+    open_sluice: "Open the {thing} sluice"
   key: F
 inventory:
   fish: fish
 item:
+  aqueduct-boat:
+    name: aqueduct boat
+  wooden-gear:
+    name: wooden gear
+  axle:
+    name: axle
+  millstone:
+    name: millstone
+  copper-wire:
+    name: copper wire
+  dynamo:
+    name: dynamo
+  motor:
+    name: motor
+  bellows:
+    name: bellows
+  flour:
+    name: flour
+  loaf:
+    name: loaf
+  hot-water:
+    name: hot water
   raw-meat:
     name: raw meat
   hide:
@@ -1041,6 +1146,12 @@ item:
     name: kelp crisps
   mallet:
     name: mallet
+  stone-hammer:
+    name: stone hammer
+  bronze-hammer:
+    name: bronze hammer
+  iron-hammer:
+    name: iron hammer
   apple:
     many: apples
     name: apple
@@ -1082,6 +1193,8 @@ item:
     name: crate
   crushed-stone:
     name: crushed stone
+  cement:
+    name: cement
   drawers:
     name: chest of drawers
   egg:
@@ -1827,7 +1940,7 @@ mission_tree:
     getting_about: GETTING ABOUT
     hands_tools: HANDS TO TOOLS
     herding: HERDING
-    houses_logs: "HOUSES & LOGS"
+    houses_logs: LOGS
     hunting: HUNTING
     in_the_water: IN THE WATER
     jobs: JOBS
@@ -1835,8 +1948,11 @@ mission_tree:
     mining_smelting: "MINING & SMELTING"
     roads: ROADS
     shelter_weather: SHELTER AND WEATHER
+    stone: STONE PATH
+    tools: CARPENTRY TOOLS
     town: TOWN
     trade: TRADE
+    wood: WOOD PATH
   branch_label: "{number} · {name}"
   close: X
   done: DONE
@@ -2026,7 +2142,86 @@ planner:
   view:
     iso: Isometric
     top: Top down
+power:
+  needs_rise: Needs higher ground
+  trees: Trees in the way
+  needs_flow: Needs moving water
+  no_mill: No water mill
+  no_wind: No wind
+  no_power: No power
+  sluice_shut: Sluice shut
+  share: Power {percent}%
+  wind: Wind {percent}%
+  kw: "{supply} of {demand} kW"
 recipe:
+  hopper:
+    name: HOPPER
+  bin:
+    name: BIN
+  chute:
+    name: CHUTE
+  saw-bench:
+    name: SAW BENCH
+  sawn-planks:
+    name: SAWN PLANKS
+  noria:
+    name: NORIA
+  flume:
+    name: FLUME
+  feed-hopper:
+    name: FEED HOPPER
+  fish-trap:
+    name: FISH TRAP
+  daylight-switch:
+    name: DAYLIGHT SWITCH
+  lever:
+    name: LEVER
+  electric-fence:
+    name: ELECTRIC FENCE
+  belt:
+    name: BELT
+  belt-drive:
+    name: BELT DRIVE
+  aqueduct-boat:
+    name: AQUEDUCT BOAT
+  aqueduct-loader:
+    name: AQUEDUCT LOADER
+  aqueduct-unloader:
+    name: AQUEDUCT UNLOADER
+  aqueduct-gate:
+    name: AQUEDUCT GATE
+  wooden-gear:
+    name: WOODEN GEAR
+  axle:
+    name: AXLE
+  millstone:
+    name: MILLSTONE
+  windmill:
+    name: WINDMILL
+  flour:
+    name: FLOUR
+  copper-wire:
+    name: COPPER WIRE
+  dynamo:
+    name: DYNAMO
+  water-mill:
+    name: WATER MILL
+  power-pole:
+    name: POWER POLE
+  electric-lamp:
+    name: ELECTRIC LAMP
+  motor:
+    name: MOTOR
+  bellows:
+    name: BELLOWS
+  electric-stove:
+    name: ELECTRIC STOVE
+  boiler:
+    name: BOILER
+  hot-water:
+    name: HOT WATER
+  loaf:
+    name: LOAF
   baked-potato:
     name: BAKED POTATO
   garden-stew:
@@ -2105,6 +2300,12 @@ recipe:
     name: DRAFTING TABLE
   mallet:
     name: MALLET
+  stone-hammer:
+    name: STONE HAMMER
+  bronze-hammer:
+    name: BRONZE HAMMER
+  iron-hammer:
+    name: IRON HAMMER
   banded-chest:
     name: BANDED CHEST
   bed:
@@ -2137,6 +2338,10 @@ recipe:
     name: CRATE
   crushed-stone:
     name: CRUSH STONE
+  grind-stone:
+    name: GRIND STONE
+  cement:
+    name: CEMENT
   drawers:
     name: DRAWERS
   fence:
@@ -2257,6 +2462,7 @@ site:
   have: "{have}/{count}"
   left: "{left} of {total} left"
   needs: "Needs {count} {good}"
+  needs_hammer: Needs a hammer
   needs_mallet: Needs a mallet
   next: Next piece
   planned_only: Build from a plan
@@ -2461,6 +2667,14 @@ species:
     name: Woolback
     tip: Four feeds of wheat or turf, standing still. Pen them on grass and they feed themselves.
 station:
+  saw-bench:
+    name: saw bench
+  windmill:
+    name: windmill
+  electric-stove:
+    name: electric stove
+  boiler:
+    name: boiler
   tanning-rack:
     name: tanning rack
   still:
@@ -2648,6 +2862,11 @@ town_mission:
     objective:
       "0": Carry a parcel
     title: Carry a parcel
+  draw:
+    help: Hold a bucket and press F at a well.
+    objective:
+      "0": Draw water
+    title: Draw water
   find:
     help: Open a chest in a town house and take something.
     objective:
@@ -2685,6 +2904,11 @@ town_mission:
       "0": Build a grinder
       "1": Set it down
     title: Build a grinder
+  hammer:
+    help: Make a stone hammer at the workbench. A hammer builds in wood.
+    objective:
+      "0": Make a hammer
+    title: Make a hammer
   hand-cart:
     help: "Set the cart down, then press F at its handles to pull it."
     objective:
@@ -2739,12 +2963,22 @@ town_mission:
     objective:
       "0": Bring the villager home
     title: Bring them home
+  mallet:
+    help: Make a mallet at the workbench. A mallet builds in stone.
+    objective:
+      "0": Make a mallet
+    title: Make a mallet
   mark:
     help: Hold survey stakes and drive one at each turn of your road.
     objective:
       "0": Set stakes
       "1": Mark road cells
     title: Mark a road
+  mason:
+    help: Build stone pieces of a site with the mallet.
+    objective:
+      "0": Build stone pieces
+    title: Lay stone
   meet:
     help: Walk up to people in town and talk with F.
     objective:
@@ -2776,6 +3010,11 @@ town_mission:
     objective:
       "0": Sit down
     title: Take a seat
+  stone-wall:
+    help: Stake a wall line and build it in stone.
+    objective:
+      "0": Build stone wall
+    title: Raise a stone wall
   table:
     help: "Make a table at the carpenter's bench."
     objective:
@@ -2786,11 +3025,21 @@ town_mission:
     objective:
       "0": Finish jobs
     title: Three jobs
+  tower:
+    help: A tower stands where the wall turns.
+    objective:
+      "0": Build a tower
+    title: Build a tower
   trade-more:
     help: "Sell what you grow, catch and make."
     objective:
       "0": Sell goods
     title: Trade in earnest
+  well:
+    help: Set out a well at the drafting table and build it.
+    objective:
+      "0": Build a well
+    title: Dig a well
   wheels:
     help: Wheels take planks and an iron tyre.
     objective:

@@ -460,6 +460,8 @@ pub struct WearConfig {
     pub rod_uses: UsesByTier,
     pub straw_uses: u32,
     pub bow_uses: u32,
+    /// Uses of the mallet and each hammer (`hammers` design 5).
+    pub hammer_uses: crate::building::hammer::ByStriker<u32>,
     pub harder_block_uses: u32,
     pub handle_goods: Vec<String>,
     pub red_below_share: f32,
@@ -840,7 +842,11 @@ impl SurvivalConfig {
                 }
             }
         }
-        if we.straw_uses == 0 || we.bow_uses == 0 || we.harder_block_uses == 0 {
+        if we.straw_uses == 0
+            || we.bow_uses == 0
+            || we.harder_block_uses == 0
+            || we.hammer_uses.all().iter().any(|(_, n)| *n == 0)
+        {
             return Err("survival.ron wear uses must be 1 or more".into());
         }
         within("wear.red_below_share", we.red_below_share, 0.0, 1.0)?;

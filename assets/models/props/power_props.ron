@@ -1,0 +1,23 @@
+// Early power's baked models (tools/art/power_props.py): each mesh's
+// name in power_props.glb, the part it is drawn as, its settlement
+// texture and its height as baked, metres. Written by the script; do
+// not edit.
+[
+    (model: "windmill_tower", part: "windmill", texture: "timber", height_m: 3.800),
+    (model: "windmill_foot", part: "windmill", texture: "fieldstone", height_m: 0.600),
+    (model: "windmill_cap", part: "windmill", texture: "thatch", height_m: 5.150),
+    (model: "windmill_sails", part: "windmill_sails", texture: "sailcloth", height_m: 4.400),
+    (model: "windmill_hub", part: "windmill_sails", texture: "timber", height_m: 0.300),
+    (model: "water_mill_house", part: "water_mill", texture: "plank", height_m: 3.100),
+    (model: "water_mill_frame", part: "water_mill", texture: "timber", height_m: 2.150),
+    (model: "water_mill_roof", part: "water_mill", texture: "thatch", height_m: 3.100),
+    (model: "water_mill_wheel", part: "water_mill_wheel", texture: "millwheel", height_m: 1.263),
+    (model: "water_mill_axle", part: "water_mill_wheel", texture: "timber", height_m: 0.100),
+    (model: "power_pole", part: "power_pole", texture: "poles", height_m: 4.000),
+    (model: "power_pole_arm", part: "power_pole", texture: "timber", height_m: 3.760),
+    (model: "power_pole_insulators", part: "power_pole", texture: "iron", height_m: 3.950),
+    (model: "electric_lamp", part: "electric_lamp", texture: "iron", height_m: 2.260),
+    (model: "electric_stove", part: "electric_stove", texture: "iron", height_m: 0.940),
+    (model: "boiler", part: "boiler", texture: "iron", height_m: 1.700),
+    (model: "boiler_pipe", part: "boiler", texture: "copperwire", height_m: 1.150),
+]

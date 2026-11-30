@@ -16,7 +16,13 @@ Each is sampled nearest in the mockup at the `repeat_m` written in
 docs/mockups/mission-tree/tex/manifest.json (the settlement manifest's own
 value for the copied ones).
 
-    python3 tools/art/early_power_art.py
+    python3 tools/art/early_power_art.py          # the mockup's textures
+    python3 tools/art/early_power_art.py --game   # and the game's
+
+With --game the three the baked power models wear (sailcloth, millwheel,
+copperwire) are also written into assets/textures/settlement, the same
+pixels, with their manifest rows, so the game and the mockup show one
+texture (tools/art/power_props.py bakes the models).
 """
 
 import json
@@ -126,3 +132,19 @@ if __name__ == "__main__":
         manifest[name] = {"repeat_m": rep, "from": "tools/art/early_power_art.py"}
     (OUT / "manifest.json").write_text(json.dumps(manifest, indent=1) + "\n")
     print(f"{len(manifest)} textures in {OUT}")
+    import sys
+
+    if "--game" in sys.argv:
+        rows = (SRC / "manifest.ron").read_text()
+        for name in ("sailcloth", "millwheel", "copperwire"):
+            fn, rep = DRAWN[name]
+            fn(random.Random(name)).save(SRC / f"{name}.png")
+            if f'(name: "{name}",' not in rows:
+                row = (
+                    f"    // `early-power` design 4 to 6: drawn by tools/art/early_power_art.py.\n"
+                    f'    (name: "{name}", width: 32, height: 32, repeat_m: {rep}),\n'
+                )
+                at = rows.rstrip().rfind("  ],")
+                rows = rows[:at] + row + rows[at:]
+        (SRC / "manifest.ron").write_text(rows)
+        print("3 textures in assets/textures/settlement")

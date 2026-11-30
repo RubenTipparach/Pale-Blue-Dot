@@ -502,6 +502,25 @@ pub fn surface_family(material: Material) -> Option<Family> {
         | Material::TanningRack
         | Material::Chest => Family::Wood,
         Material::Still => Family::Stone,
+        // `early-power`: timber mills and poles; iron appliances sound as
+        // stone does.
+        Material::Windmill | Material::WaterMill | Material::PowerPole => Family::Wood,
+        Material::ElectricStove | Material::Boiler => Family::Stone,
+        // `early-automation`: timber pieces, and the iron switches and drive.
+        Material::Hopper
+        | Material::Bin
+        | Material::Chute
+        | Material::SawBench
+        | Material::Noria
+        | Material::Flume
+        | Material::FeedHopper
+        | Material::FishTrap
+        | Material::ElectricFence
+        | Material::Belt
+        | Material::AqueductLoader
+        | Material::AqueductUnloader
+        | Material::AqueductGate => Family::Wood,
+        Material::DaylightSwitch | Material::Lever | Material::BeltDrive => Family::Stone,
         Material::Water | crate::flowing_water!() => Family::Shallow,
         Material::Air
         | Material::Torch
@@ -510,7 +529,8 @@ pub fn surface_family(material: Material) -> Option<Family> {
         | Material::LanternHanging
         | Material::Brazier
         | Material::Candle
-        | Material::Campfire => return None,
+        | Material::Campfire
+        | Material::ElectricLamp => return None,
     })
 }
 

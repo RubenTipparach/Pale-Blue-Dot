@@ -24,7 +24,14 @@ use pbd_core::vehicle::hold::Hold;
 /// record, or one this build cannot read (which is kept in the save as it
 /// was).
 pub fn read(save: &WorldSave, cell: u32, layer: u16) -> Hold {
-    let mut chest = empty();
+    // A hopper, a bin or a trap (`early-automation`) is a chest of its own
+    // size.
+    let size = crate::automation::store_size(save, cell, layer);
+    let mut chest = if size == CHEST {
+        empty()
+    } else {
+        Hold::sized(size)
+    };
     let Some(record) = save.records.get(CHEST_KIND, record_id(cell, layer)) else {
         return chest;
     };
@@ -34,7 +41,7 @@ pub fn read(save: &WorldSave, cell: u32, layer: u16) -> Hold {
     let Ok(texts) = ron::from_str::<Vec<String>>(&record.body) else {
         return chest;
     };
-    for (slot, text) in chest.slots.iter_mut().zip(texts.iter().take(CHEST)) {
+    for (slot, text) in chest.slots.iter_mut().zip(texts.iter().take(size)) {
         *slot = stack_of(text).flatten();
     }
     chest

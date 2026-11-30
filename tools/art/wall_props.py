@@ -184,12 +184,44 @@ def windlass():
     return m
 
 
+def trestle():
+    """A wooden aqueduct's trestle (`early-automation` design 16.2): two
+    splayed timber legs under a cap beam, braced across, a metre tall; the
+    game stretches it to the channel's bed."""
+    m = Mesh("aqueduct_trestle", "timber")
+    rep = m.rep
+    for x0, x1 in ((-0.42, -0.3), (0.42, 0.3)):
+        # A leg leaning in from its foot to the cap: a bevelled post's
+        # section swept up the lean.
+        sides = 8
+        ring = lambda y, cx: [  # noqa: E731
+            (cx + 0.06 * math.cos(math.pi / 8 + k * math.pi / 4), y, 0.06 * math.sin(math.pi / 8 + k * math.pi / 4))
+            for k in range(sides)
+        ]
+        lo, hi = ring(0.0, x0), ring(0.92, x1)
+        for k in range(sides):
+            a, b = lo[k], lo[(k + 1) % sides]
+            c, d = hi[(k + 1) % sides], hi[k]
+            ang = math.pi / 8 + (k + 0.5) * math.pi / 4
+            n = (math.cos(ang), 0.0, math.sin(ang))
+            v = [m.vert(p, n, (k * 0.05 / rep * 8, p[1] / rep)) for p in (a, b, c, d)]
+            m.quad(v[0], v[3], v[2], v[1])
+    # The cap beam the channel rests on, its ends eased.
+    round_body(m, [(-0.5, 0.06), (-0.44, 0.08), (0.44, 0.08), (0.5, 0.06)], 8, x=0.96, z=0.0, axis="x")
+    cap(m, -0.5, 0.06, 8, up=False, x=0.96, axis="x")
+    cap(m, 0.5, 0.06, 8, up=True, x=0.96, axis="x")
+    # A brace across the legs.
+    round_body(m, [(-0.36, 0.035), (0.36, 0.035)], 6, x=0.45, z=0.0, axis="x")
+    return m
+
+
 def models():
     return [
         log("palisade_log_a", 0.17, 0.90, 0.0, 10, 1.3),
         log("palisade_log_b", 0.15, 0.92, 0.3, 9, 2.1),
         log("palisade_log_c", 0.19, 0.89, 0.6, 11, 0.8),
         windlass(),
+        trestle(),
     ]
 
 

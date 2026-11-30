@@ -26,6 +26,10 @@ pub struct StationRow {
     pub material: Option<Material>,
     /// The most jobs it holds at once.
     pub max_jobs: usize,
+    /// Another station whose recipes it makes (`early-power` design 14.1:
+    /// the electric stove cooks the campfire's dishes); `None` makes its
+    /// own.
+    pub recipes_of: Option<&'static str>,
 }
 
 /// Every station. **Append only.**
@@ -47,23 +51,27 @@ pub const STATIONS: &[StationRow] = &[
         code: "forge",
         material: Some(Material::Forge),
         max_jobs: 4,
+        recipes_of: None,
     },
     StationRow {
         code: "hand",
         material: None,
         max_jobs: 4,
+        recipes_of: None,
     },
     // `cooking` design S2: the kitchen's first station, also a light.
     StationRow {
         code: "campfire",
         material: Some(Material::Campfire),
         max_jobs: 4,
+        recipes_of: None,
     },
     // tool-crafting: tools, the rod and a forge (decision 5).
     StationRow {
         code: "workbench",
         material: Some(Material::Workbench),
         max_jobs: 4,
+        recipes_of: None,
     },
     // `storage-chests` design 1: a store, not a maker. It takes no jobs; F
     // opens its slots beside the pack (`pbd_core::chest`).
@@ -71,29 +79,34 @@ pub const STATIONS: &[StationRow] = &[
         code: "chest",
         material: Some(Material::Chest),
         max_jobs: 0,
+        recipes_of: None,
     },
     // `townsfolk` design 41: crushed stone, and gravel from it and sand.
     StationRow {
         code: "grinder",
         material: Some(Material::Grinder),
         max_jobs: 4,
+        recipes_of: None,
     },
     // furniture design 1: every piece of furniture, and nothing else.
     StationRow {
         code: "carpenter",
         material: Some(Material::Carpenter),
         max_jobs: 4,
+        recipes_of: None,
     },
     StationRow {
         code: "mixer",
         material: Some(Material::Mixer),
         max_jobs: 4,
+        recipes_of: None,
     },
     // `survival-mode` design 17: a hide tanned into leather.
     StationRow {
         code: "tanning-rack",
         material: Some(Material::TanningRack),
         max_jobs: 4,
+        recipes_of: None,
     },
     // `survival-mode` design 15 and 18: the still holds water, not jobs.
     // What it holds and boils is the survival rules' (`survival.ron`
@@ -102,6 +115,36 @@ pub const STATIONS: &[StationRow] = &[
         code: "still",
         material: Some(Material::Still),
         max_jobs: 0,
+        recipes_of: None,
+    },
+    // `early-power` design 4: flour from wheat, on the wind's share.
+    StationRow {
+        code: "windmill",
+        material: Some(Material::Windmill),
+        max_jobs: 4,
+        recipes_of: None,
+    },
+    // `early-power` design 14.1: the campfire's dishes on the line, in 0.6
+    // of the time and with no fuel.
+    StationRow {
+        code: "electric-stove",
+        material: Some(Material::ElectricStove),
+        max_jobs: 4,
+        recipes_of: Some("campfire"),
+    },
+    // `early-power` design 14.1: hot water on the line.
+    StationRow {
+        code: "boiler",
+        material: Some(Material::Boiler),
+        max_jobs: 2,
+        recipes_of: None,
+    },
+    // `early-automation` A3: logs into planks, on the line only.
+    StationRow {
+        code: "saw-bench",
+        material: Some(Material::SawBench),
+        max_jobs: 4,
+        recipes_of: None,
     },
 ];
 
@@ -122,6 +165,14 @@ pub fn station_of(material: Material) -> Option<&'static StationRow> {
 
 pub fn station_by_code(code: &str) -> Option<&'static StationRow> {
     STATIONS.iter().find(|s| s.code == code)
+}
+
+/// The station whose recipes a station makes: its own code, or the one it
+/// cooks as (`StationRow::recipes_of`).
+pub fn makes(code: &str) -> &str {
+    station_by_code(code)
+        .and_then(|s| s.recipes_of)
+        .unwrap_or(code)
 }
 
 /// The record kind a station's queue is stored as.
@@ -395,12 +446,33 @@ impl Default for RecipeFile {
                 &[("stone", 2)],
                 &[("crushed-stone", 3)],
             ),
+            // Owner, 2026-11-29: "The grinder should also produce loose
+            // stone as well", "the grinder produces crushed and loose
+            // stone. You can feed loose stones in to make more crushed
+            // stone": a stone block ground into both (townsfolk design 41a);
+            // the loose stone goes back in by `crushed-stone`.
+            recipe(
+                "grind-stone",
+                "grinder",
+                4.0,
+                &[("block:stone", 1)],
+                &[("crushed-stone", 2), ("stone", 2)],
+            ),
             recipe(
                 "mixed-gravel",
                 "mixer",
                 6.0,
                 &[("crushed-stone", 3), ("block:sand", 1)],
                 &[("gravel", 4)],
+            ),
+            // townsfolk design 41b (owner, 2026-11-29): "Water+ crushed rocks
+            // = cement"; the bucket comes back.
+            recipe(
+                "cement",
+                "mixer",
+                6.0,
+                &[("crushed-stone", 2), ("water-bucket", 1)],
+                &[("cement", 2), ("bucket", 1)],
             ),
             // land-transport design 10: the wheel and the two carts.
             recipe(
@@ -503,6 +575,28 @@ impl Default for RecipeFile {
                 2.0,
                 &[("log", 1), ("stone", 1)],
                 &[("mallet", 1)],
+            ),
+            // hammers design 9: the three hammers, into the pack.
+            recipe(
+                "stone-hammer",
+                "workbench",
+                3.0,
+                &[("stone", 2), ("planks", 1), ("rope", 1)],
+                &[("stone-hammer", 1)],
+            ),
+            recipe(
+                "bronze-hammer",
+                "workbench",
+                4.0,
+                &[("bronze-ingot", 2), ("planks", 1)],
+                &[("bronze-hammer", 1)],
+            ),
+            recipe(
+                "iron-hammer",
+                "workbench",
+                4.0,
+                &[("iron-ingot", 2), ("planks", 1)],
+                &[("iron-hammer", 1)],
             ),
         ]);
         // sea-gathering design 6: the grinder crushes each sea piece into
@@ -668,6 +762,255 @@ impl Default for RecipeFile {
             .into_iter()
             .map(survival),
         );
+        // `early-power` design 3 and 14: the mills, the line and its
+        // appliances, each block by its own name.
+        let power_block = |m: Material| format!("block:{}", crate::inventory::material_id(m));
+        file.recipes.extend([
+            recipe(
+                "wooden-gear",
+                "workbench",
+                3.0,
+                &[("planks", 3)],
+                &[("wooden-gear", 1)],
+            ),
+            recipe(
+                "axle",
+                "workbench",
+                4.0,
+                &[("log", 1), ("iron-ingot", 1)],
+                &[("axle", 1)],
+            ),
+            recipe(
+                "millstone",
+                "workbench",
+                6.0,
+                &[("block:stone", 2), ("stone", 4)],
+                &[("millstone", 1)],
+            ),
+            recipe(
+                "windmill",
+                "workbench",
+                10.0,
+                &[
+                    ("planks", 24),
+                    ("log", 6),
+                    ("rope", 4),
+                    ("wooden-gear", 4),
+                    ("axle", 1),
+                    ("millstone", 2),
+                    ("fibre", 6),
+                ],
+                &[(power_block(Material::Windmill).as_str(), 1)],
+            ),
+            recipe("flour", "windmill", 6.0, &[("wheat", 3)], &[("flour", 2)]),
+            recipe(
+                "copper-wire",
+                "workbench",
+                2.0,
+                &[("copper-ingot", 1)],
+                &[("copper-wire", 4)],
+            ),
+            recipe(
+                "dynamo",
+                "workbench",
+                8.0,
+                &[("copper-wire", 8), ("iron-ingot", 2), ("axle", 1)],
+                &[("dynamo", 1)],
+            ),
+            recipe(
+                "water-mill",
+                "workbench",
+                10.0,
+                &[
+                    ("planks", 20),
+                    ("log", 4),
+                    ("wooden-gear", 2),
+                    ("axle", 1),
+                    ("dynamo", 1),
+                    ("block:stone", 8),
+                ],
+                &[(power_block(Material::WaterMill).as_str(), 1)],
+            ),
+            recipe(
+                "power-pole",
+                "workbench",
+                2.0,
+                &[("log", 1), ("copper-wire", 2)],
+                &[(power_block(Material::PowerPole).as_str(), 1)],
+            ),
+            recipe(
+                "electric-lamp",
+                "workbench",
+                3.0,
+                &[("iron-ingot", 1), ("copper-wire", 1)],
+                &[(power_block(Material::ElectricLamp).as_str(), 2)],
+            ),
+            recipe(
+                "motor",
+                "workbench",
+                6.0,
+                &[("copper-wire", 6), ("iron-ingot", 2)],
+                &[("motor", 1)],
+            ),
+            recipe(
+                "bellows",
+                "workbench",
+                4.0,
+                &[("leather", 2), ("planks", 3), ("motor", 1)],
+                &[("bellows", 1)],
+            ),
+            recipe(
+                "electric-stove",
+                "workbench",
+                6.0,
+                &[("iron-ingot", 4), ("copper-wire", 2), ("stone", 2)],
+                &[(power_block(Material::ElectricStove).as_str(), 1)],
+            ),
+            recipe(
+                "boiler",
+                "workbench",
+                8.0,
+                &[("iron-ingot", 6), ("copper-wire", 2), ("bucket", 1)],
+                &[(power_block(Material::Boiler).as_str(), 1)],
+            ),
+            recipe(
+                "hot-water",
+                "boiler",
+                90.0,
+                &[("water-bucket", 1)],
+                &[("hot-water", 1)],
+            ),
+        ]);
+        // `early-automation` design 12.
+        let auto_block = |m: Material| format!("block:{}", crate::inventory::material_id(m));
+        file.recipes.extend([
+            recipe(
+                "hopper",
+                "workbench",
+                4.0,
+                &[("planks", 6), ("iron-ingot", 1)],
+                &[(auto_block(Material::Hopper).as_str(), 1)],
+            ),
+            recipe(
+                "bin",
+                "workbench",
+                4.0,
+                &[("planks", 8), ("rope", 2)],
+                &[(auto_block(Material::Bin).as_str(), 1)],
+            ),
+            recipe(
+                "chute",
+                "workbench",
+                2.0,
+                &[("planks", 3)],
+                &[(auto_block(Material::Chute).as_str(), 2)],
+            ),
+            recipe(
+                "saw-bench",
+                "workbench",
+                6.0,
+                &[("planks", 6), ("iron-ingot", 2), ("axle", 1)],
+                &[(auto_block(Material::SawBench).as_str(), 1)],
+            ),
+            recipe(
+                "sawn-planks",
+                "saw-bench",
+                3.0,
+                &[("log", 1)],
+                &[("planks", 6)],
+            ),
+            recipe(
+                "noria",
+                "workbench",
+                10.0,
+                &[("planks", 16), ("log", 4), ("axle", 1), ("bucket", 4)],
+                &[(auto_block(Material::Noria).as_str(), 1)],
+            ),
+            recipe(
+                "flume",
+                "workbench",
+                2.0,
+                &[("planks", 2)],
+                &[(auto_block(Material::Flume).as_str(), 1)],
+            ),
+            recipe(
+                "feed-hopper",
+                "workbench",
+                4.0,
+                &[("planks", 6), ("iron-ingot", 1)],
+                &[(auto_block(Material::FeedHopper).as_str(), 1)],
+            ),
+            recipe(
+                "fish-trap",
+                "hand",
+                3.0,
+                &[("fibre", 6), ("planks", 2)],
+                &[(auto_block(Material::FishTrap).as_str(), 1)],
+            ),
+            recipe(
+                "daylight-switch",
+                "workbench",
+                3.0,
+                &[("copper-wire", 2), ("iron-ingot", 1)],
+                &[(auto_block(Material::DaylightSwitch).as_str(), 1)],
+            ),
+            recipe(
+                "lever",
+                "workbench",
+                2.0,
+                &[("copper-wire", 1), ("iron-ingot", 1), ("planks", 1)],
+                &[(auto_block(Material::Lever).as_str(), 1)],
+            ),
+            survival(recipe(
+                "electric-fence",
+                "workbench",
+                3.0,
+                &[("copper-wire", 4), ("log", 2)],
+                &[(auto_block(Material::ElectricFence).as_str(), 4)],
+            )),
+            recipe(
+                "belt",
+                "workbench",
+                4.0,
+                &[("planks", 4), ("rope", 2)],
+                &[(auto_block(Material::Belt).as_str(), 4)],
+            ),
+            recipe(
+                "belt-drive",
+                "workbench",
+                6.0,
+                &[("iron-ingot", 2), ("copper-wire", 2), ("axle", 1)],
+                &[(auto_block(Material::BeltDrive).as_str(), 1)],
+            ),
+            recipe(
+                "aqueduct-boat",
+                "workbench",
+                2.0,
+                &[("planks", 2)],
+                &[("aqueduct-boat", 2)],
+            ),
+            recipe(
+                "aqueduct-loader",
+                "workbench",
+                4.0,
+                &[("planks", 6), ("iron-ingot", 1)],
+                &[(auto_block(Material::AqueductLoader).as_str(), 1)],
+            ),
+            recipe(
+                "aqueduct-unloader",
+                "workbench",
+                4.0,
+                &[("planks", 6), ("iron-ingot", 1)],
+                &[(auto_block(Material::AqueductUnloader).as_str(), 1)],
+            ),
+            recipe(
+                "aqueduct-gate",
+                "workbench",
+                3.0,
+                &[("planks", 4), ("iron-ingot", 1)],
+                &[(auto_block(Material::AqueductGate).as_str(), 1)],
+            ),
+        ]);
         file
     }
 }
@@ -826,6 +1169,7 @@ impl RecipeBook {
     /// A station's recipes this world offers, in file order: Survival's
     /// own only in a Survival world.
     pub fn at(&self, station: &str) -> impl Iterator<Item = &Recipe> {
+        let station = makes(station);
         self.offered().filter(move |r| r.station.code == station)
     }
 
@@ -874,6 +1218,18 @@ pub enum Refused {
     Full,
     /// Not this station's recipe.
     Elsewhere,
+    /// The carpenter's bench, with no hammer carried (`hammers` design 6).
+    NeedsHammer,
+}
+
+/// The station whose jobs need a hammer in the pack (`hammers` design 6).
+pub const HAMMER_STATION: &str = "carpenter";
+
+/// Whether `recipe` is queued only with a hammer carried, not broken: a
+/// piece of furniture at the carpenter's bench. The mallet does not count,
+/// and the hammer is not an input.
+pub fn needs_hammer(recipe: &Recipe) -> bool {
+    recipe.station.code == HAMMER_STATION
 }
 
 impl StationState {
@@ -943,11 +1299,15 @@ impl StationState {
         now_s: f64,
     ) -> Result<(), Refused> {
         let row = station_by_code(&self.station).ok_or(Refused::Elsewhere)?;
-        if recipe.station.code != row.code {
+        if recipe.station.code != makes(row.code) {
             return Err(Refused::Elsewhere);
         }
         if self.jobs.len() >= row.max_jobs {
             return Err(Refused::Full);
+        }
+        if needs_hammer(recipe) && crate::building::hammer::best_hammer(slots, |_| false).is_none()
+        {
+            return Err(Refused::NeedsHammer);
         }
         let mut after = slots.clone();
         for &(item, n) in &recipe.inputs {
@@ -1111,6 +1471,48 @@ mod tests {
 
     /// The shipped file is the defaults written out, and resolves.
     #[test]
+    fn the_carpenters_bench_needs_a_hammer_carried() {
+        let book = RecipeFile::default().resolve().unwrap();
+        let chair = book.get("chair").unwrap();
+        assert!(needs_hammer(chair));
+        assert!(!needs_hammer(book.get("stone-hammer").unwrap()));
+        let bench = station_by_code(HAMMER_STATION).unwrap();
+        let planks = Item::Good(crate::goods::Good::PLANKS);
+        // A chair without a hammer: refused, the planks stay. The mallet
+        // does not count.
+        let mut slots = Slots::default();
+        slots.give(planks, 10);
+        slots.give(Item::Good(crate::goods::Good::MALLET), 1);
+        let mut state = StationState::new(bench);
+        assert_eq!(
+            state.queue(&mut slots, chair, 0.0),
+            Err(Refused::NeedsHammer)
+        );
+        assert_eq!(slots.count(planks), 10);
+        // With a stone hammer: queued, the hammer stays in the pack.
+        let hammer = Item::Good(crate::goods::Good::STONE_HAMMER);
+        slots.give(hammer, 1);
+        assert_eq!(state.queue(&mut slots, chair, 0.0), Ok(()));
+        assert_eq!(slots.count(planks), 7);
+        assert_eq!(slots.count(hammer), 1);
+        // Its time does not hang on the hammer.
+        assert_eq!(state.schedule(&book), vec![(0.0, f64::from(chair.secs))]);
+        // A bronze hammer is made at the workbench from 2 ingots and a plank.
+        let bronze = book.get("bronze-hammer").unwrap();
+        let mut slots = Slots::default();
+        slots.give(Item::Good(crate::goods::Good::BRONZE_INGOT), 2);
+        slots.give(planks, 1);
+        let mut work = StationState::new(station_by_code("workbench").unwrap());
+        assert_eq!(work.queue(&mut slots, bronze, 0.0), Ok(()));
+        assert!(slots.iter().all(|s| s.is_none()));
+        assert_eq!(work.collect(&mut slots, &book, 10.0), 1);
+        assert_eq!(
+            slots.count(Item::Good(crate::goods::Good::BRONZE_HAMMER)),
+            1
+        );
+    }
+
+    #[test]
     fn the_shipped_recipes_resolve_and_agree_with_the_defaults() {
         let file: RecipeFile =
             ron::from_str(include_str!("../../../assets/config/recipes.ron")).unwrap();
@@ -1122,12 +1524,18 @@ mod tests {
         // Planks, rope, survey stakes (`townsfolk` design 41, in gravel's
         // old row), the workbench, the stone axe and torches by hand (`starter-missions` T.2); at the
         // bench the rest, fences and gates.
-        assert_eq!(book.at("hand").count(), 6);
+        assert_eq!(
+            book.at("hand").count(),
+            7,
+            "and the fish trap (`early-automation`)"
+        );
         assert_eq!(
             book.at("workbench").count(),
-            26,
-            "with the drafting table and the mallet (building-planner), the bucket (water-flow E11), the fence and gate (starter-missions T.2), the incubator (animal-husbandry E4), the tube and raft (small-boats; the rowboat retired), the door (player-building B8), the grinder and mixer (townsfolk design 41), the wheel and the two carts (land-transport), the carpenter's bench (furniture design 1), and the wood chest (storage-chests)"
+            57,
+            "with early automation's fifteen (the fence is Survival's), the three hammers (hammers design 9), early power's thirteen (`early-power` design 3, 14), the drafting table and the mallet (building-planner), the bucket (water-flow E11), the fence and gate (starter-missions T.2), the incubator (animal-husbandry E4), the tube and raft (small-boats; the rowboat retired), the door (player-building B8), the grinder and mixer (townsfolk design 41), the wheel and the two carts (land-transport), the carpenter's bench (furniture design 1), and the wood chest (storage-chests)"
         );
+        assert_eq!(book.at("windmill").count(), 1, "flour");
+        assert_eq!(book.at("boiler").count(), 1, "hot water");
         assert_eq!(
             book.get("wood-chest").map(|r| r.outputs.clone()),
             Some(vec![(Item::Block(Material::Chest), 1)])
@@ -1142,8 +1550,26 @@ mod tests {
         assert!(book.get("gravel").is_none(), "gravel by hand is retired");
         assert!(retired_inputs("gravel").is_some());
         // Crushed stone, and each sea piece crushed (`sea-gathering` 6).
-        assert_eq!(book.at("grinder").count(), 13);
-        assert_eq!(book.at("mixer").count(), 1);
+        // And loose stone from a stone block (design 41a, owner 2026-11-29).
+        assert_eq!(book.at("grinder").count(), 14);
+        let ground = book.get("grind-stone").unwrap();
+        assert_eq!(ground.station.code, "grinder");
+        assert_eq!(ground.inputs, vec![(Item::Block(Material::Stone), 1)]);
+        assert_eq!(
+            ground.outputs,
+            vec![
+                (Item::Good(Good::CRUSHED_STONE), 2),
+                (Item::Good(Good::LOOSE_STONE), 2)
+            ]
+        );
+        assert_eq!(book.at("mixer").count(), 2);
+        let cement = book.get("cement").unwrap();
+        assert_eq!(cement.station.code, "mixer");
+        assert_eq!(
+            cement.outputs,
+            vec![(Item::Good(Good::CEMENT), 2), (Item::Good(Good::BUCKET), 1)],
+            "the bucket comes back"
+        );
         let mixed = book.get("mixed-gravel").unwrap();
         assert_eq!(mixed.station.code, "mixer");
         assert_eq!(

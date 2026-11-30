@@ -290,6 +290,8 @@ impl Default for CookingFile {
                 // `more-crops` design 5.
                 dish("baked-potato", Effect::Steady, 5.0),
                 dish("garden-stew", Effect::Keen, 8.0),
+                // `early-power` design 3.
+                dish("loaf", Effect::Stride, 10.0),
             ],
             glow: GlowSettings::default(),
             awaited: vec!["egg".into(), "milk".into(), "raw-meat".into()],
@@ -408,6 +410,14 @@ impl Default for CookingFile {
                         pair("water-bucket", 1),
                     ],
                     vec![pair("garden-stew", 1), pair("bucket", 1)],
+                ),
+                // `early-power` design 3: flour from the windmill.
+                recipe(
+                    "loaf",
+                    "campfire",
+                    20.0,
+                    vec![pair("flour", 2)],
+                    vec![pair("loaf", 1)],
                 ),
             ],
         }
@@ -717,10 +727,13 @@ mod tests {
         // Seven dishes (roast meat live since a kill gives raw meat,
         // `survival-mode` 4.10), a fertile egg fried like an egg
         // (`animal-husbandry` E3), the two sea dishes (`sea-gathering`
-        // design 7), the garden's two (`more-crops` design 5); and in a
-        // Survival world the stew.
-        assert_eq!(book.at("campfire").count(), 12);
-        assert_eq!(book.for_mode(true).at("campfire").count(), 13);
+        // design 7), the garden's two (`more-crops` design 5), the loaf
+        // (`early-power` design 3); and in a Survival world the stew.
+        assert_eq!(book.at("campfire").count(), 13);
+        assert_eq!(book.for_mode(true).at("campfire").count(), 14);
+        // The electric stove cooks the campfire's dishes (`early-power`
+        // design 14.1).
+        assert_eq!(book.at("electric-stove").count(), 13);
         let row = station_by_code("campfire").unwrap();
         assert_eq!(row.material, Some(Material::Campfire));
         assert_eq!(

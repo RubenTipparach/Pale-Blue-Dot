@@ -77,7 +77,7 @@ fn the_shipped_town_tree_is_a_strict_tree_of_its_own() {
     let book = shipped_book();
     let file = town_file();
     let chain = town_chain();
-    assert_eq!(chain.missions.len(), 34);
+    assert_eq!(chain.missions.len(), 41);
     let roots: Vec<&str> = chain
         .missions
         .iter()
@@ -112,7 +112,7 @@ fn the_shipped_town_tree_is_a_strict_tree_of_its_own() {
             .iter()
             .map(|m| u64::from(m.coins))
             .sum::<u64>(),
-        640
+        735
     );
     // The two trees never name each other.
     let starter = starter_file();
@@ -166,6 +166,13 @@ fn the_roads_carts_and_lamps_wait_and_block_nothing_else() {
         "mark",
         "pave",
         "join",
+        "hammer",
+        "mallet",
+        "mason",
+        "well",
+        "draw",
+        "stone-wall",
+        "tower",
         "wheels",
         "hand-cart",
         "haul",
@@ -181,7 +188,7 @@ fn the_roads_carts_and_lamps_wait_and_block_nothing_else() {
     for id in ["meet", "first-trade", "first-job"] {
         progress.done.insert(id.into());
     }
-    for id in ["trade-more", "three-jobs", "house"] {
+    for id in ["trade-more", "three-jobs", "hammer", "mallet"] {
         let m = chain.get(id).unwrap();
         assert_eq!(progress.standing(&chain, m), Standing::Open, "{id}");
     }
@@ -232,6 +239,17 @@ fn each_town_kind_counts_from_its_event() {
     assert_eq!(step.done, ["first-trade"]);
     let step = p.record(&chain, &Happened::new(Kind::Job, "fish", 1), &none);
     assert_eq!(step.done, ["first-job"]);
+    // The tools (`hammers` design 13): the house waits for a hammer.
+    let house = chain.get("house").unwrap();
+    assert_eq!(p.standing(&chain, house), Standing::Locked);
+    let step = p.record(
+        &chain,
+        &Happened::new(Kind::Craft, "bronze-hammer", 1),
+        &none,
+    );
+    assert_eq!(step.done, ["hammer"]);
+    let step = p.record(&chain, &Happened::new(Kind::Craft, "mallet", 1), &none);
+    assert_eq!(step.done, ["mallet"]);
     // The house: walls, a door and a roof.
     for _ in 0..6 {
         p.record(&chain, &Happened::new(Kind::Build, "wall", 1), &none);
@@ -319,9 +337,25 @@ fn each_town_kind_counts_from_its_event() {
     assert!(p.is_done("furnish"));
     let step = p.record(&chain, &Happened::new(Kind::Loot, "21:planks", 3), &none);
     assert_eq!(step.done, ["find"]);
+    // The stone path (`hammers` design 13): pieces struck with the mallet,
+    // a well finished, water drawn at it, a stone wall and a tower.
+    for _ in 0..4 {
+        p.record(&chain, &Happened::new(Kind::Build, "stone", 1), &none);
+    }
+    assert!(p.is_done("mason"));
+    let step = p.record(&chain, &Happened::new(Kind::Build, "well", 1), &none);
+    assert_eq!(step.done, ["well"]);
+    for _ in 0..3 {
+        p.record(&chain, &Happened::new(Kind::Draw, "water", 1), &none);
+    }
+    assert!(p.is_done("draw"));
+    p.record(&chain, &Happened::new(Kind::Build, "rampart", 8), &none);
+    assert!(p.is_done("stone-wall"));
+    let step = p.record(&chain, &Happened::new(Kind::Build, "tower", 1), &none);
+    assert_eq!(step.done, ["tower"]);
     // Every mission is done, and nothing is open.
     assert_eq!(p.current(&chain), None);
-    assert_eq!(p.done.len(), 34);
+    assert_eq!(p.done.len(), 41);
 }
 
 /// Task 2.3: a mission's coins are paid by the count that finishes it, and
@@ -463,5 +497,70 @@ fn an_old_world_shows_a_town_visit() {
     assert!(
         !been_to_town(&records, &Progress::default()),
         "no job taken"
+    );
+}
+
+/// `hammers` design 13: a world saved before the tools moved to the root of
+/// Carpentry keeps every mission it finished, the bench and the house among
+/// them; its record reads unchanged. By the tree's rule a done mission's
+/// parents are done (`starter-missions`, "The first mission"), so `hammer`,
+/// now above the bench and the house, is done quietly with them and pays
+/// nothing; the mallet is open beside it.
+#[test]
+fn an_old_save_keeps_its_carpentry_and_house_done() {
+    let chain = town_chain();
+    let mut old = Progress::default();
+    for id in [
+        "meet",
+        "first-trade",
+        "first-job",
+        "carpenter",
+        "chair",
+        "house",
+    ] {
+        old.done.insert(id.into());
+    }
+    // The record as an older build wrote it, read back by this one.
+    let record = Record::of(
+        TOWN_MISSIONS_KIND,
+        TOWN_MISSIONS_ID,
+        TOWN_MISSIONS_SCHEMA,
+        &TownRecord {
+            opened: 3,
+            progress: old.clone(),
+        },
+    );
+    let back: TownRecord = record.read().unwrap();
+    assert_eq!(back.progress, old);
+    let mut p = back.progress;
+    let step = p.settle(&chain, &none);
+    assert!(step.done.is_empty(), "nothing is announced or paid");
+    for id in ["carpenter", "chair", "house", "hammer"] {
+        assert_eq!(
+            p.standing(&chain, chain.get(id).unwrap()),
+            Standing::Done,
+            "{id} is done"
+        );
+    }
+    for id in ["mallet", "sit", "logs"] {
+        assert_eq!(
+            p.standing(&chain, chain.get(id).unwrap()),
+            Standing::Open,
+            "{id} is open"
+        );
+    }
+    // The stone path waits for the mallet, which pays its coins once.
+    assert_eq!(
+        p.standing(&chain, chain.get("mason").unwrap()),
+        Standing::Locked
+    );
+    let mut purse = Purse::default();
+    let step = p.record(&chain, &Happened::new(Kind::Craft, "mallet", 1), &none);
+    assert_eq!(step.done, ["mallet"]);
+    assert_eq!(pay(&chain, &step.done, &mut purse), 10);
+    assert_eq!(pay(&chain, &step.done, &mut purse), 0);
+    assert_eq!(
+        p.standing(&chain, chain.get("mason").unwrap()),
+        Standing::Open
     );
 }

@@ -395,6 +395,17 @@ ICONS.update({
     ], PAVING),
 })
 
+# townsfolk design 41b (owner, 2026-11-29): cement, a sack of it, crushed
+# stone mixed with water at the mixer, in the paving palette.
+ICONS.update({
+    "goods/cement": ([
+        "................", "................", ".....kkkkkk.....", "....kfdkkdfk....",
+        ".....kffffk.....", "....kaaaaaak....", "...kaaaaaaaabk..", "..kaaabbbbaabk..",
+        "..kaabbccbbabck.", "..kaabcaacbabck.", "..kaabbccbbabck.", "..kaaabbbbaabck.",
+        "..kaaaaaaaabbck.", "..kbaaaaaabbcck.", "...kkkkkkkkkkk..", "................",
+    ], PAVING),
+})
+
 # land-transport design 10: the cart wheel and the two carts. The grids are
 # drawn by a few shapes (a ring of rim and iron tyre, spokes, planks, shafts)
 # and then given the 1 px ink outline of an inventory icon wherever an empty

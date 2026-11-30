@@ -1,0 +1,82 @@
+// Early automation (`early-automation` design 3, 11, 16, 17,
+// pbd_core::automation): the hopper and the bin a powered station runs on,
+// the chutes and belts between them, the noria and its flume, the fish
+// trap, the hired hand, the electric fence, the saw bench, and the
+// aqueducts in wood and stone with their little boats.
+//
+// Units are in the names: seconds of world time, items, slots, cells (hex
+// distance, layer ignored), layers, kW, coins, hours of the game day. Zero
+// is a valid value where it means none, never a fallback. Validated at
+// load: every count at least 1, every rate and time positive and finite,
+// from_hour before to_hour, grade_cells from 1 to the water rule's range
+// (liquid::RANGE, 8).
+//
+// The code defaults written out; a test holds the two together.
+(
+    // World seconds between a chain's settles.
+    settle_s: 10.0,
+    hopper_slots: 4,
+    bin_slots: 8,
+    chute: (
+        items_per_s: 2.0,
+        // A bin pours into a hopper this many cells away at most, and at
+        // least drop_layers lower for each 2 cells.
+        reach_cells: 2,
+        drop_layers: 1,
+    ),
+    noria: (
+        // Layers its buckets lift the river's water.
+        lift_layers: 2,
+        // Its flume runs this many cells at most.
+        flume_cells: 3,
+        // The tilled cells within this many cells of the flume's end are
+        // irrigated, at most max_cells of them.
+        water_radius_cells: 2,
+        max_cells: 12,
+    ),
+    fish_trap: (
+        secs_per_fish: 600.0,
+        slots: 6,
+    ),
+    hired_hand: (
+        wage_coins_per_day: 3,
+        from_hour: 6.0,
+        to_hour: 18.0,
+    ),
+    fence: (
+        // kW a fence cell draws while a predator is within wake_cells.
+        draw_kw_per_cell: 0.05,
+        wake_cells: 4,
+        // How long a struck predator stays away.
+        scare_s: 20.0,
+    ),
+    saw_bench: (
+        draw_kw: 2.0,
+    ),
+    belt: (
+        items_per_s: 2.0,
+        // kW a cell while goods are on it; none when it is empty.
+        draw_kw_per_cell: 0.1,
+        max_cells: 12,
+        // It rises at most one layer for this many cells.
+        rise_per_cells: 2,
+    ),
+    aqueduct: (
+        // The channel drops at least one layer every grade_cells cells.
+        grade_cells: 8,
+        // Items a boat carries, one kind.
+        boat_items: 16,
+        // A boat's speed down the channel.
+        flow_cells_per_s: 0.5,
+        // At most one launch this often.
+        launch_s: 4.0,
+        // The tilled cells within this many cells of the outlet are
+        // irrigated, at most outlet_max_cells of them.
+        outlet_radius_cells: 2,
+        outlet_max_cells: 12,
+        // Supports at most span_cells apart, the channel at most
+        // max_height_layers above the ground, a run at most max_cells long.
+        wood: (span_cells: 2, max_height_layers: 4, max_cells: 48, burns: true),
+        stone: (span_cells: 3, max_height_layers: 8, max_cells: 96, burns: false),
+    ),
+)

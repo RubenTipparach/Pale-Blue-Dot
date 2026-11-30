@@ -247,6 +247,30 @@ pub fn build_name(shape: &pbd_core::building::Shape) -> &'static str {
     }
 }
 
+/// What a placed piece counts as for the `build` objectives (`hammers`
+/// design 13): its name (`build_name`), and `stone` beside it for a piece
+/// struck with the mallet. A well counts as `well` once, when its windlass
+/// finishes it; its other parts as `well-part`, which no mission names.
+pub fn built_names(
+    shape: &pbd_core::building::Shape,
+    tool: Option<pbd_core::building::hammer::SiteTool>,
+) -> Vec<&'static str> {
+    use pbd_core::building::Shape;
+    use pbd_core::building::well::Part;
+    let mut out = vec![match shape {
+        Shape::Well {
+            part: Part::Windlass,
+            ..
+        } => "well",
+        Shape::Well { .. } => "well-part",
+        other => build_name(other),
+    }];
+    if tool == Some(pbd_core::building::hammer::SiteTool::Mallet) {
+        out.push("stone");
+    }
+    out
+}
+
 /// Load the town tree, unless one is already given (a test's).
 fn start(
     mut commands: Commands,

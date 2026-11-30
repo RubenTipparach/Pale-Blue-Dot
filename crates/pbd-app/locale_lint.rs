@@ -120,6 +120,10 @@ pub const DATA_PREFIXES: &[&str] = &[
     // The town walls' reasons (`building::wall::WallRefusal`), held as keys
     // in build mode's reason line (`builds::tests`).
     "wall.refused.",
+    // `early-automation`: a piece's state and a refusal, held as keys
+    // (`automation::Status`, `automation::Refused`; `automation::tests`).
+    "automation.status.",
+    "automation.refused.",
     "planner.adopted",
     "planner.saved",
     "site.planned_only",

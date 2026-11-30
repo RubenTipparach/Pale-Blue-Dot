@@ -298,6 +298,10 @@ pub const WEAR_SCHEMA: u32 = 1;
 pub struct WearBook {
     /// By the tool's code (`tool:pickaxe`'s `pickaxe`).
     pub tools: BTreeMap<String, Wear>,
+    /// The mallet's and each hammer's, by its good's code (`hammers` design
+    /// 5). Absent from a record written before them: every one reads full.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub hammers: BTreeMap<String, Wear>,
 }
 
 impl WearBook {
@@ -318,6 +322,59 @@ impl WearBook {
     pub fn broken(&self, tool: Tool, tier: pbd_core::inventory::Tier) -> bool {
         self.wear(tool, tier).is_broken()
     }
+
+    /// The mallet's or a hammer's wear: the saved count, or full.
+    pub fn striker(&self, striker: pbd_core::building::hammer::Striker) -> Wear {
+        Wear::of_saved(
+            rules(),
+            &Wearer::Striker(striker),
+            self.hammers.get(striker.good().code()).copied(),
+        )
+    }
+
+    /// Whether a good is a broken mallet or hammer: it strikes nothing.
+    pub fn striker_broken(&self, good: pbd_core::goods::Good) -> bool {
+        pbd_core::building::hammer::Striker::of(good).is_some_and(|s| self.striker(s).is_broken())
+    }
+}
+
+/// Whether `good` is a broken mallet or hammer in this world: never in
+/// Explorer (`hammers` design 5).
+pub fn striker_broken(save: &WorldSave, good: pbd_core::goods::Good) -> bool {
+    save.mode().is_survival() && WearBook::of(save).striker_broken(good)
+}
+
+/// Spend a use of `striker` for a piece placed, taken down or made
+/// (Survival only), saved at once. [`Spend::Broke`] on the use it broke on.
+pub fn spend_striker_wear(
+    save: &mut WorldSave,
+    striker: pbd_core::building::hammer::Striker,
+) -> Spend {
+    if !save.mode().is_survival() {
+        return Spend::None;
+    }
+    let mut book = WearBook::of(save);
+    let wearer = Wearer::Striker(striker);
+    let mut wear = book.striker(striker);
+    let spent = wear.spend(
+        rules(),
+        save.mode(),
+        &wearer,
+        pbd_core::survival::wear::Action::Used,
+    );
+    if spent == Spend::None {
+        return spent;
+    }
+    book.hammers.insert(striker.good().code().to_string(), wear);
+    let record = StoredRecord::of(WEAR_KIND, 0, WEAR_SCHEMA, &book);
+    if save
+        .store(&pbd_core::records::Author::Player(0), vec![record])
+        .is_none()
+    {
+        return Spend::None;
+    }
+    save.note_record_kinds(&[(WEAR_KIND, WEAR_SCHEMA)]);
+    spent
 }
 
 /// Whether the tool in hand is broken this frame (Survival only): it works

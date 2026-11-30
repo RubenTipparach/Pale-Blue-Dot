@@ -559,7 +559,9 @@ fn an_old_save_has_no_sites_and_a_site_reads_back() {
         scaffold: BTreeSet::new(),
         cleared: false,
         wall: None,
+        bill: crate::building::site::BILL_CEMENT,
         well: None,
+        aqueduct: None,
     };
     let record = site_record(1, &body);
     // Through the journal's line and back, as a reopened world reads it.
@@ -895,4 +897,133 @@ fn scaffolding_is_wanted_while_a_storey_is_worked_on() {
         ..t.clone()
     };
     assert!(!wants_scaffold(&charted, 1, &built, &off));
+}
+
+/// `hammers` design 0 and 3: each piece names its tool by its material, a
+/// stone course the mallet and a house's timber a hammer, and the tool's
+/// tier scales its strokes.
+#[test]
+fn each_piece_names_its_tool_and_its_strokes_by_tier() {
+    use super::hammer::{SiteTool, Striker};
+    let costs = CostTable::shipped();
+    let tun = tun();
+    let wall = Piece::new("timber", Shape::wall(1, 2, 120, Opening::None));
+    let course = Piece::new(
+        super::wall::RAMPART_KIT,
+        Shape::Rampart {
+            cell: 3,
+            base: 120,
+            top: 121,
+            merlons: Vec::new(),
+        },
+    );
+    let palisade = Piece::new(
+        super::wall::PALISADE_KIT,
+        Shape::Rampart {
+            cell: 3,
+            base: 120,
+            top: 123,
+            merlons: Vec::new(),
+        },
+    );
+    let tower = Piece::new(
+        super::wall::TOWER_KIT,
+        Shape::Tower {
+            cell: 4,
+            base: 120,
+            top: 128,
+        },
+    );
+    let well = |part| {
+        Piece::new(
+            super::well::WELL_KIT,
+            Shape::Well {
+                cell: 5,
+                layer: 120,
+                part,
+            },
+        )
+    };
+    use super::well::Part;
+    let tool = |p: &Piece| costs.tool_of(p).unwrap();
+    assert_eq!(tool(&wall), Some(SiteTool::Hammer));
+    assert_eq!(tool(&palisade), Some(SiteTool::Hammer));
+    assert_eq!(tool(&course), Some(SiteTool::Mallet));
+    assert_eq!(tool(&tower), Some(SiteTool::Mallet));
+    for part in [Part::Shaft, Part::Lining, Part::Parapet] {
+        assert_eq!(tool(&well(part)), Some(SiteTool::Mallet), "{part:?}");
+    }
+    for part in [Part::Windlass, Part::Roof] {
+        assert_eq!(tool(&well(part)), Some(SiteTool::Hammer), "{part:?}");
+    }
+    let stone_wall = Piece::new("stone", Shape::wall(1, 2, 120, Opening::None));
+    assert_eq!(tool(&stone_wall), Some(SiteTool::Mallet));
+    // A house wall (3 strokes): 3, 2 and 1 with stone, bronze and iron.
+    let by =
+        |p: &Piece| [Striker::Stone, Striker::Bronze, Striker::Iron].map(|s| tun.strokes_for(p, s));
+    assert_eq!(by(&wall), [3, 2, 1]);
+    // A stone course struck with the mallet keeps its count.
+    assert_eq!(
+        tun.strokes_for(&course, Striker::Mallet),
+        tun.strokes_of(&course)
+    );
+}
+
+/// `townsfolk` design 41b: a stone wall is laid in cement now, and a site
+/// set out before cement keeps the bill it was set out with: its record,
+/// written with no `bill`, reads back as 0, the frozen table's, so what is
+/// still to build and what a piece taken down returns are what they were.
+#[test]
+fn a_site_set_out_before_cement_keeps_its_bill() {
+    let wall = Piece::new(
+        "stone",
+        Shape::Wall {
+            a: 1,
+            b: 2,
+            layer: GROUND,
+            opening: Opening::None,
+        },
+    );
+    let now = CostTable::shipped();
+    now.validate().unwrap();
+    let before = CostTable::before_cement();
+    before.validate().unwrap();
+    let new = now.cost_of(&wall, 1.0).unwrap();
+    assert!(new.contains(&("cement".into(), 1)), "{new:?}");
+    assert!(new.contains(&("crushed-stone".into(), 2)), "{new:?}");
+    assert!(new.contains(&("stone".into(), 3)), "{new:?}");
+    let old = before.cost_of(&wall, 1.0).unwrap();
+    assert_eq!(old, vec![("stone".into(), 5), ("planks".into(), 1)]);
+    // An old record has no `bill`: it reads as the table before cement.
+    let body = SiteBody {
+        name: "x".into(),
+        preset: None,
+        plan: cottage(),
+        chart: SiteChart {
+            origin: 1,
+            turn: 0,
+            base: GROUND,
+        },
+        marked: BTreeMap::new(),
+        scaffold: BTreeSet::new(),
+        cleared: false,
+        wall: None,
+        well: None,
+        bill: 0,
+        aqueduct: None,
+    };
+    let mut records = Records::default();
+    records.put(site_record(1, &body));
+    let line = records
+        .of_kind(SITE_RECORD)
+        .next()
+        .unwrap()
+        .line(&crate::records::Author::Player(0));
+    let old_line = line.replace(",\"bill\":0", "");
+    assert!(!old_line.contains("bill"), "{old_line}");
+    let (_, back) = crate::records::Record::parse_line(&old_line).expect("a record line");
+    let mut reopened = Records::default();
+    reopened.put(back);
+    assert_eq!(sites(&reopened).get(&1).map(|s| s.bill), Some(0));
+    assert_ne!(BILL_CEMENT, 0);
 }

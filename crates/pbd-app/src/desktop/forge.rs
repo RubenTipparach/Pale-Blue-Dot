@@ -194,6 +194,7 @@ pub fn spawn(
                 });
             super::craft::spawn_bench(layer, kit, &atlas, &recipes);
             super::craft::spawn_carpenter(layer, kit, &atlas, &recipes);
+            super::craft::spawn_power_stations(layer, kit, &atlas, &recipes);
             // Survival's repair, beside the workbench (`survival-mode` 4.8).
             super::survival_panels::spawn_bench_repair(layer, kit, &atlas);
         });
@@ -247,7 +248,7 @@ pub fn queue(
             note.say(wall_s, tr("forge.queue_full"));
             return false;
         }
-        Err(station::Refused::Elsewhere) => return false,
+        Err(station::Refused::Elsewhere | station::Refused::NeedsHammer) => return false,
     }
     if !store(save, cell, layer, &state, &moved) {
         error!("queue BLOCKED: the save did not accept it");

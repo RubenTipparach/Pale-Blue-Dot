@@ -1,6 +1,7 @@
 //! Construction sites in play (`building-planner` design 5 to 7): a plan set
 //! out from build mode's Blueprint slot, its ghost drawn by the pieces still
-//! to build, each struck with the mallet on F from the pack's goods, the
+//! to build, each struck on F with its tool (the mallet for stone, a hammer
+//! for wood, `hammers`) from the pack's goods, the
 //! scaffolding put up and struck as the storeys rise, the HUD's count and
 //! bill, the compass tick on the next piece, and a site's plan changed in
 //! the planner, its dropped pieces marked and taken down.
@@ -55,6 +56,8 @@ pub struct InHand {
 pub enum Traced {
     Wall(String),
     Well(String),
+    /// An aqueduct (`early-automation` design 16), wood or stone.
+    Aqueduct(pbd_core::automation::aqueduct::Build),
 }
 
 /// The wall being staked out in build mode (design 15): its stakes so far,
@@ -66,13 +69,29 @@ pub struct WallStakes {
     /// A wall site's stake picked up to move (design 16): the site, and the
     /// stake's place in its plan.
     pub moving: Option<(u64, usize)>,
+    /// The aqueduct being staked out (`early-automation` design 16.5), and
+    /// how many layers over the ground its next stake sets the bed.
+    pub aqueduct: Option<pbd_core::automation::aqueduct::AqueductPlan>,
+    pub raise: u16,
 }
 
 /// A survey stake's survey keys (design 15): Enter sets an open wall out,
 /// Backspace pulls the last stake up.
 pub fn stake_keys(keys: Res<ButtonInput<KeyCode>>, mut stakes: ResMut<WallStakes>) {
-    if keys.just_pressed(KeyCode::Enter) && stakes.plan.is_some() {
+    if keys.just_pressed(KeyCode::Enter) && (stakes.plan.is_some() || stakes.aqueduct.is_some()) {
         stakes.finish = true;
+    }
+    // An aqueduct's next stake set higher or lower over the ground.
+    if keys.just_pressed(KeyCode::BracketRight) {
+        stakes.raise = (stakes.raise + 1).min(8);
+    }
+    if keys.just_pressed(KeyCode::BracketLeft) {
+        stakes.raise = stakes.raise.saturating_sub(1);
+    }
+    if keys.just_pressed(KeyCode::Backspace)
+        && let Some(plan) = stakes.aqueduct.as_mut()
+    {
+        plan.stakes.pop();
     }
     if keys.just_pressed(KeyCode::Escape) {
         stakes.moving = None;
@@ -127,12 +146,169 @@ pub struct Target {
     pub act: Act,
 }
 
-/// The mallet's work: the piece being struck and its strokes so far.
+/// The strike's work: the piece being struck, its strokes so far, and the
+/// rule's clock for this press (`hammers` design 3).
 #[derive(Resource, Default, Debug)]
 pub struct Striking {
     pub target: Option<Target>,
     pub strokes: u32,
-    since_s: f32,
+    /// The strokes the target takes with the tool striking it.
+    pub need: u32,
+    clock: pbd_core::building::hammer::StrikeClock,
+}
+
+/// The struck piece fading in (`hammers` design 0): from its first stroke
+/// it is drawn as itself through a fixed noise cutaway, as much of it as
+/// its strokes landed over its strokes needed, eased up over `fade_s` on
+/// each impact and back to its ghost over `revert_s` when it is let go
+/// unfinished. From the strike's count in memory; drawn only, never saved.
+#[derive(Resource, Default)]
+pub struct PieceFade {
+    /// The site and the piece fading, and the piece.
+    key: Option<(u64, u64)>,
+    piece: Option<Piece>,
+    from: f32,
+    to: f32,
+    at: f32,
+    over: f32,
+    root: Option<Entity>,
+    /// When it was placed: drawn whole a moment more, until the plot
+    /// draws it.
+    placed_at: Option<f32>,
+    /// The piece whose ghost is not drawn: the one fading in.
+    pub started: Option<u64>,
+}
+
+impl PieceFade {
+    /// The share shown at `now`.
+    pub fn shown(&self, now: f32) -> f32 {
+        let t = ((now - self.at) / self.over.max(1e-3)).clamp(0.0, 1.0);
+        let eased = 1.0 - (1.0 - t) * (1.0 - t);
+        self.from + (self.to - self.from) * eased
+    }
+
+    fn fade_to(&mut self, to: f32, over: f32, now: f32) {
+        self.from = self.shown(now);
+        self.to = to;
+        self.at = now;
+        self.over = over;
+    }
+
+    /// What it should do this frame, given the target `(site, piece)` and
+    /// its share struck (strokes over strokes needed), whether the piece
+    /// fading now stands, and the two times: the rule's of the fade.
+    pub fn follow(
+        &mut self,
+        target: Option<((u64, u64), &Piece, f32)>,
+        placed: bool,
+        (fade_s, revert_s): (f32, f32),
+        now: f32,
+    ) {
+        if placed && self.key.is_some() {
+            if self.placed_at.is_none() {
+                self.from = 1.0;
+                self.to = 1.0;
+                self.placed_at = Some(now);
+            }
+            return;
+        }
+        match target {
+            Some((key, _, share)) if self.key == Some(key) => {
+                if (share - self.to).abs() > 1e-4 {
+                    let over = if share > self.to { fade_s } else { revert_s };
+                    self.fade_to(share, over, now);
+                }
+            }
+            Some((key, piece, share)) if share > 0.0 => {
+                *self = Self {
+                    root: self.root,
+                    ..Self::default()
+                };
+                self.key = Some(key);
+                self.piece = Some(piece.clone());
+                self.at = now;
+                self.fade_to(share, fade_s, now);
+            }
+            _ => {
+                if self.to > 0.0 {
+                    self.fade_to(0.0, revert_s, now);
+                }
+            }
+        }
+    }
+
+    /// Whether it is drawn now.
+    pub fn drawn(&self, now: f32) -> bool {
+        match self.placed_at {
+            Some(at) => now - at < 0.1,
+            None => self.key.is_some() && (self.to > 0.0 || self.shown(now) > 0.002),
+        }
+    }
+}
+
+/// Draw the struck piece fading in (`hammers` design 0), through the
+/// field-lit material the plots use: lit as the terrain is.
+pub fn fade_struck(world: &mut bevy::ecs::world::World) {
+    let now = world.resource::<Time>().elapsed_secs();
+    let times = world
+        .get_resource::<pbd_app::config::HeldConfig>()
+        .map_or((0.15, 0.3), |c| (c.0.hammer.fade_s, c.0.hammer.revert_s));
+    let target = world.get_resource::<Striking>().and_then(|s| {
+        let t = s.target.as_ref().filter(|t| t.act == Act::Build)?;
+        let share = if s.need > 0 {
+            s.strokes as f32 / s.need as f32
+        } else {
+            0.0
+        };
+        Some(((t.site, t.piece.id()), t.piece.clone(), share))
+    });
+    let Some(mut fade) = world.remove_resource::<PieceFade>() else {
+        return;
+    };
+    let placed = fade
+        .piece
+        .as_ref()
+        .is_some_and(|p| is_built(&world.resource::<Builds>().pieces, p));
+    fade.follow(
+        target.as_ref().map(|(k, p, s)| (*k, p, *s)),
+        placed,
+        times,
+        now,
+    );
+    let shown = fade.shown(now);
+    if fade.drawn(now) {
+        if fade.root.is_none()
+            && let (Some((site, id)), Some(piece)) = (fade.key, fade.piece.clone())
+        {
+            let found = world
+                .resource::<Sites>()
+                .by_id
+                .get(&site)
+                .map(|s| (s.body.chart.origin, s.patch.clone()));
+            if let Some((anchor, patch)) = found {
+                let cells = Cells::new(&patch);
+                // A fixed seed per piece, from its id.
+                let seed = (id % 1000) as f32 * 0.618 % 1.0;
+                fade.root = pbd_app::builds::spawn_struck(world, &cells, anchor, &piece, seed);
+            }
+        }
+        if let Some(root) = fade.root
+            && let Ok(mut e) = world.get_entity_mut(root)
+            && let Some(mut a) = e.get_mut::<pbd_app::field_light::Assembling>()
+            && (a.shown - shown).abs() > 1e-4
+        {
+            a.shown = shown;
+        }
+        fade.started = fade.key.map(|(_, id)| id);
+    } else {
+        if let Some(root) = fade.root.take()
+            && let Ok(e) = world.get_entity_mut(root)
+        {
+            e.despawn();
+        }
+        fade = PieceFade::default();
+    }
+    world.insert_resource(fade);
 }
 
 /// The ghost's three meshes: buildable now, waiting on others, and marked
@@ -193,9 +369,17 @@ pub fn choices(
                 .wells
                 .iter()
                 .map(|w| Traced::Well(w.id.clone())),
-        );
+        )
+        // The aqueducts, wood and stone (`early-automation` design 16).
+        .chain([
+            Traced::Aqueduct(pbd_core::automation::aqueduct::Build::Wood),
+            Traced::Aqueduct(pbd_core::automation::aqueduct::Build::Stone),
+        ]);
     for t in traced {
-        let (Traced::Wall(id) | Traced::Well(id)) = &t;
+        let id = match &t {
+            Traced::Wall(id) | Traced::Well(id) => id.clone(),
+            Traced::Aqueduct(b) => b.kit().to_string(),
+        };
         list.push(InHand {
             plan: Plan::new(pbd_core::building::wall::TOWER_KIT),
             name: format!("blueprint.preset.{id}"),
@@ -402,6 +586,10 @@ fn buildable(site: &Site, standing: &[Piece], piece: &Piece) -> bool {
     !matches!(piece.shape, Shape::Furniture { .. }) && can_place(site, standing, piece).is_ok()
 }
 
+/// What the ghosts were last drawn for: the sites' and builds' revisions,
+/// the sites near, and the piece fading in (drawn as itself, not a ghost).
+type GhostKey = (u64, u64, Vec<u64>, Option<u64>);
+
 /// Draw the ghosts of every site near the player (design 5): the pieces
 /// left to build in the ghost's tint, those buildable now stronger than
 /// those waiting, and the pieces marked for removal in a chalk wash.
@@ -417,7 +605,8 @@ pub fn draw_ghosts(
     mut ghosts: Query<(&SiteGhost, &Mesh3d, &mut Visibility)>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut cache: Local<GroundCache>,
-    mut drawn: Local<Option<(u64, u64, Vec<u64>)>>,
+    mut drawn: Local<Option<GhostKey>>,
+    fading: Res<PieceFade>,
 ) {
     let (Some(fine), Some(save)) = (fine, save) else {
         return;
@@ -436,7 +625,7 @@ pub fn draw_ghosts(
         })
         .collect();
     let ids: Vec<u64> = near.iter().map(|(id, _)| **id).collect();
-    let key = (sites.revision, builds.revision, ids.clone());
+    let key = (sites.revision, builds.revision, ids.clone(), fading.started);
     if drawn.as_ref() == Some(&key) {
         return;
     }
@@ -459,7 +648,8 @@ pub fn draw_ghosts(
         };
         let mut groups: BTreeMap<u8, Vec<&Piece>> = BTreeMap::new();
         for (_, piece) in &site.charted {
-            if is_built(&builds.pieces, piece) {
+            // A piece fading in is drawn as itself, not as its ghost.
+            if is_built(&builds.pieces, piece) || fading.started == Some(piece.id()) {
                 continue;
             }
             let ready = buildable(&rules, &standing, piece);
@@ -734,10 +924,15 @@ fn piece_name(piece: &Piece) -> Localized {
     }
 }
 
-/// The mallet on F (design 6): offer what F would do to the aimed piece,
-/// strike it on the mallet's beat while F is held, and on the last stroke
-/// take its goods from the pack and place it, take a marked piece down and
-/// give its goods back, or set a carried piece of furniture in its slot.
+/// F on a site's piece (design 6; `hammers` design 0 to 5): offer what F
+/// would do to the aimed piece, strike it with its tool (the mallet for
+/// stone, the best hammer carried for wood) on the rule's beat while F is
+/// held, and on the placing stroke take its goods from the pack and place
+/// it, take a marked piece down and give its goods back, or set a carried
+/// piece of furniture in its slot. Letting go, or the aim leaving the
+/// piece, sets its strokes back to nought: nothing is spent until a piece
+/// is placed. The strokes and the clock are the core's
+/// (`building::hammer`), the server's too.
 #[allow(clippy::too_many_arguments)]
 pub fn strike(
     keys: Res<ButtonInput<KeyCode>>,
@@ -750,7 +945,7 @@ pub fn strike(
     (sites, mut builds, data): (Res<Sites>, ResMut<Builds>, Res<PlannerData>),
     mut hotbar: ResMut<Hotbar>,
     mut interact: ResMut<Interact>,
-    mut striking: ResMut<Striking>,
+    (mut striking, mut shown): (ResMut<Striking>, ResMut<pbd_app::construction::SiteStrike>),
     mut note: ResMut<FarmNote>,
     mut tick: ResMut<SiteTick>,
     (mut did, mut shafts): (
@@ -759,11 +954,22 @@ pub fn strike(
     ),
     mut cache: Local<GroundCache>,
 ) {
+    use pbd_core::building::hammer::best_striker;
+    let tun = &data.tun;
+    let idle = |striking: &mut Striking, shown: &mut pbd_app::construction::SiteStrike| {
+        striking.strokes = 0;
+        striking
+            .clock
+            .step(false, 0.0, tun.first_stroke_s, tun.stroke_s);
+        shown.striker = None;
+    };
     let (Some(fine), Some(save)) = (fine, save.as_deref_mut()) else {
+        idle(&mut striking, &mut shown);
         return;
     };
     let on_foot = walking.is_some_and(|w| w.active && w.captured) && *screen == Screen::Playing;
     let Some((camera, _)) = cameras.iter().find(|(_, c)| c.is_active) else {
+        idle(&mut striking, &mut shown);
         return;
     };
     let eye = pbd_app::render_origin::local_of(frame.as_deref(), camera.translation());
@@ -779,7 +985,7 @@ pub fn strike(
     tick.0 = target
         .as_ref()
         .and_then(|t| reference(&t.piece))
-        .or_else(|| next_piece_near(&sites, &builds, eye, data.tun.ghost_reach_m));
+        .or_else(|| next_piece_near(&sites, &builds, eye, tun.ghost_reach_m));
     if target.as_ref().map(|t| (t.site, t.piece.id(), t.act))
         != striking
             .target
@@ -788,53 +994,81 @@ pub fn strike(
     {
         striking.target = target.clone();
         striking.strokes = 0;
-        striking.since_s = 0.0;
     }
     let Some(target) = target else {
+        idle(&mut striking, &mut shown);
         return;
     };
     interact.offer(Offer::new(target.act, piece_name(&target.piece)));
     if !keys.pressed(KeyCode::KeyF) || !pbd_app::interact::may(Some(&interact), Reader::Site) {
-        striking.strokes = 0;
-        striking.since_s = 0.0;
+        idle(&mut striking, &mut shown);
         return;
     }
     let now = time.elapsed_secs();
     let planned = setting(save) == BuildingSetting::Planned;
-    // Building needs the mallet; furniture is set in its slot by hand.
-    if target.act != Act::Fill && hotbar.0.count(Item::Good(pbd_core::goods::Good::MALLET)) == 0 {
+    // Furniture is set in its slot by hand, on the press.
+    if target.act == Act::Fill {
+        idle(&mut striking, &mut shown);
         if keys.just_pressed(KeyCode::KeyF) {
-            note.say(now, tr("site.needs_mallet"));
+            fill(save, &mut builds, &mut hotbar, &target);
         }
         return;
     }
-    let need = if target.act == Act::Fill {
-        1
-    } else {
-        data.tun.strokes_of(&target.piece)
-    };
-    striking.since_s += time.delta_secs();
-    if keys.just_pressed(KeyCode::KeyF) || striking.since_s >= data.tun.stroke_s {
-        striking.since_s = 0.0;
-        striking.strokes += 1;
-        if striking.strokes < need {
-            note.say_for(
+    // Building and taking down need the piece's tool, not broken: the
+    // mallet for stone, the best hammer carried for wood.
+    let tool = data
+        .costs
+        .tool_of(&target.piece)
+        .ok()
+        .flatten()
+        .unwrap_or(pbd_core::building::hammer::SiteTool::Hammer);
+    let Some(striker) = best_striker(tool, &hotbar.0, |g| {
+        pbd_app::survival::striker_broken(save, g)
+    }) else {
+        if keys.just_pressed(KeyCode::KeyF) {
+            note.say(
                 now,
-                tr_with("site.stroke", &[("n", &striking.strokes), ("of", &need)]),
-                data.tun.stroke_s + 0.2,
+                match tool {
+                    pbd_core::building::hammer::SiteTool::Mallet => tr("site.needs_mallet"),
+                    pbd_core::building::hammer::SiteTool::Hammer => tr("site.needs_hammer"),
+                },
             );
-            return;
         }
-    } else {
+        idle(&mut striking, &mut shown);
+        return;
+    };
+    let need = tun.strokes_for(&target.piece, striker);
+    striking.need = need;
+    let landed = striking
+        .clock
+        .step(true, time.delta_secs(), tun.first_stroke_s, tun.stroke_s);
+    *shown = pbd_app::construction::SiteStrike {
+        striker: Some(striker),
+        since_s: striking.clock.since_s().unwrap_or(0.0),
+        first_s: tun.first_stroke_s,
+        beat_s: tun.stroke_s,
+    };
+    if landed == 0 {
         return;
     }
+    striking.strokes = (striking.strokes + landed).min(need);
+    if striking.strokes < need {
+        note.say_for(
+            now,
+            tr_with("site.stroke", &[("n", &striking.strokes), ("of", &need)]),
+            tun.stroke_s + 0.2,
+        );
+        return;
+    }
+    // The placing stroke: the goods and the wear are spent here, and only
+    // here.
     striking.strokes = 0;
     let piece = target.piece.clone();
-    match target.act {
+    let done = match target.act {
         Act::Build => {
             let goods = if planned {
-                data.costs
-                    .cost_of(&piece, data.tun.cost_scale)
+                data.costs_of_site(&sites, target.site)
+                    .cost_of(&piece, tun.cost_scale)
                     .unwrap_or_default()
             } else {
                 Vec::new()
@@ -852,9 +1086,15 @@ pub fn strike(
                     return;
                 }
             };
-            if builds.place_with_hands(save, piece.clone(), &after) {
+            let placed = builds.place_with_hands(save, piece.clone(), &after);
+            if placed {
                 hotbar.0 = after;
-                info!("SITE {} built {:?}", target.site, piece.shape.class());
+                info!(
+                    "SITE {} built {:?} with the {}",
+                    target.site,
+                    piece.shape.class(),
+                    striker.code()
+                );
                 // A well's shaft is dug as it is struck.
                 if let Shape::Well {
                     cell,
@@ -864,24 +1104,15 @@ pub fn strike(
                 {
                     shafts.write(DigShaft { cell, layer });
                 }
-                did.write(pbd_app::missions::Did::new(
-                    pbd_core::missions::Kind::Build,
-                    pbd_app::town_missions::build_name(&piece.shape),
-                    1,
-                ));
+                for name in pbd_app::town_missions::built_names(&piece.shape, Some(tool)) {
+                    did.write(pbd_app::missions::Did::new(
+                        pbd_core::missions::Kind::Build,
+                        name,
+                        1,
+                    ));
+                }
             }
-        }
-        Act::Fill => {
-            let Shape::Furniture { kind, .. } = piece.shape else {
-                return;
-            };
-            let mut after = hotbar.0.clone();
-            if after.take_item(Item::Good(kind.good()), 1)
-                && builds.place_with_hands(save, piece.clone(), &after)
-            {
-                hotbar.0 = after;
-                info!("SITE {} set a {} in its slot", target.site, kind.code());
-            }
+            placed
         }
         Act::TakeDown => {
             let standing: Vec<Piece> = builds.pieces.values().cloned().collect();
@@ -893,10 +1124,10 @@ pub fn strike(
             let back = if planned {
                 pbd_core::building::costs::refund(
                     &data
-                        .costs
-                        .cost_of(&piece, data.tun.cost_scale)
+                        .costs_of_site(&sites, target.site)
+                        .cost_of(&piece, tun.cost_scale)
                         .unwrap_or_default(),
-                    data.tun.refund_share,
+                    tun.refund_share,
                 )
             } else {
                 Vec::new()
@@ -905,7 +1136,8 @@ pub fn strike(
                 note.say(now, tr("furniture.full"));
                 return;
             };
-            if builds.remove_with_hands(save, piece.id(), &after) {
+            let removed = builds.remove_with_hands(save, piece.id(), &after);
+            if removed {
                 hotbar.0 = after;
                 if let Some(site) = sites.by_id.get(&target.site) {
                     let mut body = site.body.clone();
@@ -914,8 +1146,33 @@ pub fn strike(
                 }
                 info!("SITE {} took down {:?}", target.site, piece.shape.class());
             }
+            removed
         }
-        _ => {}
+        _ => false,
+    };
+    // One use of the tool for the piece, in Survival (`hammers` design 5).
+    if done
+        && pbd_app::survival::spend_striker_wear(save, striker)
+            == pbd_core::survival::wear::Spend::Broke
+    {
+        note.say(
+            now,
+            tr_with("survival.broke", &[("tool", &striker.good().name())]),
+        );
+    }
+}
+
+/// Set a carried piece of furniture in its slot (design 6).
+fn fill(save: &mut WorldSave, builds: &mut Builds, hotbar: &mut Hotbar, target: &Target) {
+    let Shape::Furniture { kind, .. } = target.piece.shape else {
+        return;
+    };
+    let mut after = hotbar.0.clone();
+    if after.take_item(Item::Good(kind.good()), 1)
+        && builds.place_with_hands(save, target.piece.clone(), &after)
+    {
+        hotbar.0 = after;
+        info!("SITE {} set a {} in its slot", target.site, kind.code());
     }
 }
 
@@ -1135,7 +1392,7 @@ pub fn apply_change(
         &old_pieces,
         &new_pieces,
         &builds.pieces,
-        &data.costs,
+        data.costs_for(new_body.bill),
         &data.tun,
     );
     for p in &d.marked {
@@ -1154,7 +1411,7 @@ pub fn apply_change(
             let back = if planned {
                 pbd_core::building::costs::refund(
                     &data
-                        .costs
+                        .costs_for(new_body.bill)
                         .cost_of(&p, data.tun.cost_scale)
                         .unwrap_or_default(),
                     data.tun.refund_share,
@@ -1223,7 +1480,7 @@ pub fn change_of(
         &old_pieces,
         &new_pieces,
         &builds.pieces,
-        &data.costs,
+        data.costs_for(old.bill),
         &data.tun,
     ))
 }
@@ -1305,7 +1562,9 @@ pub fn open_from_build_mode(
                     scaffold: Default::default(),
                     cleared: false,
                     wall: None,
+                    bill: pbd_core::building::site::BILL_CEMENT,
                     well: None,
+                    aqueduct: None,
                 });
                 planner.editing = Some(0);
                 open_planner(
@@ -1421,8 +1680,13 @@ pub fn paint_hud(
             commands.entity(c).despawn();
         }
     }
-    let need =
-        still_needed(&site.charted, &builds.pieces, &data.costs, &data.tun).unwrap_or_default();
+    let need = still_needed(
+        &site.charted,
+        &builds.pieces,
+        data.costs_for(site.body.bill),
+        &data.tun,
+    )
+    .unwrap_or_default();
     commands.entity(lines).with_children(|col| {
         col.spawn(
             KitText::new(site_display_name(&site.body.name), ui_kit::TITLE).shadow(ui_kit::INK),
@@ -1503,7 +1767,9 @@ pub fn set_out_here(
         scaffold: Default::default(),
         cleared: false,
         wall: None,
+        bill: pbd_core::building::site::BILL_CEMENT,
         well: None,
+        aqueduct: None,
     };
     let id = set_out(save, &body)?;
     if in_hand.0.as_ref() == Some(hand) {
@@ -1533,6 +1799,7 @@ pub fn draw_well_water(
     mut interact: ResMut<Interact>,
     mut note: ResMut<FarmNote>,
     time: Res<Time>,
+    mut did: MessageWriter<pbd_app::missions::Did>,
 ) {
     use pbd_core::building::well::{self, Part};
     let Some(save) = save.as_deref_mut() else {
@@ -1597,6 +1864,12 @@ pub fn draw_well_water(
             if save.store_with_hands(record, BUCKET_SCHEMA, &after) {
                 hotbar.0 = after;
                 info!("WELL drew water at cell {cell}");
+                // `hammers` design 13: the stone path's Draw water.
+                did.write(pbd_app::missions::Did::new(
+                    pbd_core::missions::Kind::Draw,
+                    "water",
+                    1,
+                ));
             }
         }
         Err(_) => note.say(now, tr("well.no_water")),
@@ -1639,6 +1912,106 @@ pub fn traced_here(
         return (none(None), None);
     };
     match traced {
+        Traced::Aqueduct(build) => {
+            use pbd_core::automation::aqueduct::{self as aq, AqueductPlan, Stake};
+            if take {
+                stakes.aqueduct = None;
+                stakes.finish = false;
+                return (none(None), None);
+            }
+            if stakes.aqueduct.as_ref().is_some_and(|p| p.build != *build) {
+                stakes.aqueduct = None;
+            }
+            let plan = stakes
+                .aqueduct
+                .clone()
+                .unwrap_or_else(|| AqueductPlan::new(*build));
+            let Some(g) = ground_top(fine, save, cache, cell) else {
+                return (none(None), None);
+            };
+            let mut next = plan.clone();
+            let _ = next.drive(Stake {
+                cell,
+                layer: g + stakes.raise,
+            });
+            let finish = std::mem::take(&mut stakes.finish);
+            if place {
+                stakes.aqueduct = Some(next.clone());
+            }
+            // Shown: the stakes with this one; set out on Enter.
+            let (shown, setting) = if finish {
+                (plan.clone(), plan.stakes.len() >= 2)
+            } else {
+                (next, false)
+            };
+            let line = aq::trace(&shown);
+            let tops: BTreeMap<u32, Option<u16>> = line
+                .iter()
+                .map(|&c| (c, ground_top(fine, save, cache, c)))
+                .collect();
+            let mut filled = shown.clone();
+            filled.ground = line
+                .iter()
+                .filter_map(|&c| tops.get(&c).copied().flatten().map(|g| (c, g)))
+                .collect();
+            let checked = aq::check(
+                &filled,
+                &pbd_core::automation::AutomationSettings::get().aqueduct,
+                &line,
+                &|c| filled.ground.get(&c).copied(),
+            );
+            let origin = line.first().copied().unwrap_or(cell);
+            let body = SiteBody {
+                name: hand.name.clone(),
+                preset: None,
+                plan: hand.plan.clone(),
+                chart: SiteChart {
+                    origin,
+                    turn: 0,
+                    base: filled.ground.get(&origin).copied().unwrap_or(g),
+                },
+                marked: BTreeMap::new(),
+                scaffold: Default::default(),
+                cleared: false,
+                bill: pbd_core::building::site::BILL_CEMENT,
+                wall: None,
+                well: None,
+                aqueduct: Some(filled),
+            };
+            let reason = match &checked {
+                Err((why, _)) => Some(why.key().to_string()),
+                Ok(_) => None,
+            };
+            let Some((patch, charted)) = chart_site(&body) else {
+                return (none(reason), None);
+            };
+            let pieces: Vec<Piece> = charted.iter().map(|(_, p)| p.clone()).collect();
+            let reason = reason.or_else(|| {
+                check_here(
+                    fine,
+                    save,
+                    cache,
+                    &patch,
+                    &charted,
+                    body.chart.base,
+                    near,
+                    data,
+                    None,
+                )
+                .err()
+                .map(|(why, _)| why.key())
+            });
+            let set = if setting && reason.is_none() {
+                let set = set_out(save, &body);
+                if set.is_some() {
+                    stakes.aqueduct = None;
+                }
+                set
+            } else {
+                None
+            };
+            (TracedShown { pieces, reason }, set)
+        }
         Traced::Well(id) => {
             let Some(g) = ground_top(fine, save, cache, cell) else {
                 return (none(None), None);
@@ -1661,11 +2034,13 @@ pub fn traced_here(
                 scaffold: Default::default(),
                 cleared: false,
                 wall: None,
+                bill: pbd_core::building::site::BILL_CEMENT,
                 well: Some(pbd_core::building::well::WellPlan {
                     preset: id.clone(),
                     cell,
                     ground: g,
                 }),
+                aqueduct: None,
             };
             let Some((patch, charted)) = chart_site(&body) else {
                 return (none(None), None);
@@ -1732,7 +2107,7 @@ pub fn traced_here(
                     &cells,
                     &|c| tops.get(&c).copied().flatten(),
                     standing,
-                    &data.costs,
+                    data.costs_for(old.bill),
                 );
                 return match changed {
                     Err((why, _)) => (none(Some(why.key().to_string())), None),
@@ -1848,6 +2223,8 @@ pub fn plugin(app: &mut App) {
         .init_resource::<Adopting>()
         .init_resource::<SiteTick>()
         .init_resource::<Striking>()
+        .init_resource::<pbd_app::construction::SiteStrike>()
+        .init_resource::<PieceFade>()
         .init_resource::<Scaffolds>()
         .init_resource::<WallStakes>()
         .add_message::<DigShaft>()
@@ -1883,8 +2260,10 @@ pub fn plugin(app: &mut App) {
             (
                 strike
                     .in_set(pbd_app::interact::InteractSet::Offer)
+                    .before(pbd_app::held::HoldSet)
                     .run_if(resource_exists::<PlanetFine>),
                 scaffolding,
+                fade_struck,
                 draw_ghosts
                     .run_if(resource_exists::<pbd_app::towns::TownAssets>)
                     .before(pbd_app::builds::sync),
@@ -1908,7 +2287,7 @@ pub fn plugin(app: &mut App) {
 /// `PBD_PLAN_SHOT`: a capture instrument (`building-planner` task 3.7),
 /// never read in play. A comma list, done once at its frame (`at:<frame>`,
 /// default 40), each step through the same paths as play:
-/// - `give`: goods, a mallet and lanterns into the pack (logged);
+/// - `give`: goods, a mallet, a hammer and lanterns into the pack (logged);
 /// - `table`: a drafting table set down `ahead` metres along the look;
 /// - `planner:<preset>`, `size:<0-2>`, `storey:<n>`, `iso`, `tool:<n>`,
 ///   `hover:<q>:<r>:<side>`, `upstairs`: the planner open on a preset (a
@@ -2003,11 +2382,12 @@ pub fn scripted(
                 (Good::LOG, 30),
                 (Good::ROPE, 30),
                 (Good::MALLET, 1),
+                (Good::STONE_HAMMER, 1),
             ] {
                 hotbar.0.give(Item::Good(good), n);
             }
             hotbar.0.give(Item::Block(Material::LanternPost), 6);
-            info!("PBD_PLAN_SHOT: goods, a mallet and lanterns put in the pack");
+            info!("PBD_PLAN_SHOT: goods, a mallet, a hammer and lanterns put in the pack");
         }
         if has("table")
             && let Some(g) = ground_top(&fine, &save, &mut cache, cell)
@@ -2195,7 +2575,7 @@ pub fn scripted(
                 continue;
             }
             let goods = data
-                .costs
+                .costs_for(site.body.bill)
                 .cost_of(piece, data.tun.cost_scale)
                 .unwrap_or_default();
             let Ok(after) = take_goods(&hotbar.0, &goods) else {
