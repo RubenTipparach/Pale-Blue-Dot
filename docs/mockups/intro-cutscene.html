@@ -157,13 +157,17 @@ dialog .x { float: right; font: 20px/1 var(--body); background: none; border: 0;
     <li>Bedroll and Sleep are appended to the starter missions; the branches that needed Fire need Sleep. A saved world that already has its branches open keeps them.</li>
     <li>Every branch stays open whatever is picked; the pick is the one the missions screen and the compass point at. In Survival it is the path picker the tree already has.</li>
     <li>The scene plays once per world and can be skipped with Esc.</li>
-    <li>The aliens, the saucer and the worlds here are blocked out to show the shots and their timing; the game builds them textured, in its palette, lit as the scene is.</li>
+    <li>Version 2 is drawn with the game's own art: the hex cells, terrain atlas and tree of M40's scene kit, its block light (the campfire lights what is near it at night, the moon stays dim), M5's townsfolk figure for you and for the aliens (grey-green, bald, big-eyed, in a silver suit), the settlement set's iron, plank and linen, worlds painted from the atlas's own tiles, and the vortex made of the game's baked models (the windmill, water mill, power pole, stove, boiler, saw bench, noria, belt, hopper and the Loon canoe). The saucer and the bedroll are new forms in those textures; in the game they would be baked models.</li>
   </ul>
   <h2>Recommendations taken (ask only with screenshots)</h2>
   <ul><li>The bedroll costs 6 fibre.</li><li>The scene plays once per world.</li></ul>
 </dialog>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
+<script src="intro-cutscene/scene-kit.js?v=1"></script>
+<script src="intro-cutscene/figure-kit.js?v=1"></script>
+<script src="intro-cutscene/models.js?v=1"></script>
 <script>
 "use strict";
 // ================================================================ tabs and modal
@@ -206,211 +210,254 @@ function picker(host, onGo) {
 }
 picker(document.getElementById("wakePanel"));
 
-// ================================================================ pixel textures
-function pix(w, h, fn) {
-  const c = document.createElement("canvas"); c.width = w; c.height = h;
-  const g = c.getContext("2d"), d = g.createImageData(w, h);
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const [r, gg, b] = fn(x, y); const i = (y * w + x) * 4; d.data[i] = r; d.data[i + 1] = gg; d.data[i + 2] = b; d.data[i + 3] = 255; }
-  g.putImageData(d, 0, 0);
-  const t = new THREE.CanvasTexture(c); t.magFilter = t.minFilter = THREE.NearestFilter; t.generateMipmaps = false; t.encoding = THREE.sRGBEncoding;
-  return t;
-}
-let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-const hash = (x, y) => { const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return s - Math.floor(s); };
+// ================================================================ the cutscene, in the game's own art
+// The kit is M40's (intro-cutscene/scene-kit.js and figure-kit.js, copied from multiplayer/):
+// the game's hex cell, its terrain atlas and settlement textures, block light per pixel, its tree,
+// and M5's townsfolk figure. The props in the vortex are the game's baked models
+// (assets/models/props/power_props.glb, automation_props.glb, vehicles/loon/loon.glb).
+const v3 = (x, y, z) => new THREE.Vector3(x, y, z);
+const lin = h => new THREE.Color(h).convertSRGBToLinear();
 
-// ================================================================ the cutscene
 function makeCutscene() {
   const canvas = document.getElementById("view"), stage = document.getElementById("stage");
   const R = new THREE.WebGLRenderer({ canvas, antialias: true });
   R.outputEncoding = THREE.sRGBEncoding; R.setPixelRatio(Math.min(2, devicePixelRatio));
+  R.shadowMap.enabled = true; R.shadowMap.type = THREE.PCFSoftShadowMap;
   const scene = new THREE.Scene();
-  const cam = new THREE.PerspectiveCamera(55, 16 / 9, 0.05, 4000);
+  const FOG = new THREE.Fog(0x0e1424, 40, 140); scene.fog = FOG;
+  const cam = new THREE.PerspectiveCamera(55, 16 / 9, 0.05, 6000);
   const sub = document.getElementById("subline"), fade = document.getElementById("fade"), flash = document.getElementById("flash");
   const stagePicker = document.getElementById("stagePicker");
-
-  const L = (c, s) => new THREE.MeshLambertMaterial({ color: c, ...(s || {}) });
-  const glow = c => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false });
+  const lit = (name, extra) => PBD.mat(name, extra || {});
+  const litMap = (tex, extra) => PBD.litMaterial(tex, 0xffffff, extra || {});
+  const glow = c => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false });
   const lathe = (pts, seg) => { const g = new THREE.LatheGeometry(pts.map(([x, y]) => new THREE.Vector2(x, y)), seg || 24); g.computeVertexNormals(); return g; };
 
-  // ---------------- the camp
-  const camp = new THREE.Group(); scene.add(camp);
-  const groundTex = pix(32, 32, (x, y) => { const n = hash(x, y); const g = n > .8 ? [70, 98, 46] : n > .5 ? [84, 112, 52] : [96, 124, 58]; return g; });
-  groundTex.wrapS = groundTex.wrapT = THREE.RepeatWrapping; groundTex.repeat.set(60, 60);
-  const ground = new THREE.Mesh(new THREE.CircleGeometry(160, 48), L(0xffffff, { map: groundTex }));
-  ground.rotation.x = -Math.PI / 2; camp.add(ground);
-  // the fire: a ring of stones shaped as one lumpy lathe, logs, and its flame
-  const stoneTex = pix(16, 16, (x, y) => { const n = hash(x + 3, y); return n > .6 ? [128, 124, 118] : [104, 100, 96]; });
-  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.55, 0.16, 6, 14), L(0xffffff, { map: stoneTex }));
-  ring.rotation.x = Math.PI / 2; ring.position.y = 0.08; camp.add(ring);
-  const logTex = pix(16, 16, (x, y) => (y % 5 === 0 ? [74, 48, 30] : [110, 74, 44]));
-  for (let i = 0; i < 3; i++) { const lg = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.09, 0.9, 7), L(0xffffff, { map: logTex })); lg.rotation.z = Math.PI / 2.4; lg.rotation.y = i * 2.1; lg.position.y = 0.2; camp.add(lg); }
-  const flame = new THREE.Mesh(lathe([[0, 0], [0.22, 0.12], [0.18, 0.4], [0.06, 0.75], [0, 0.85]], 10), new THREE.MeshBasicMaterial({ color: 0xffa040 }));
-  flame.position.y = 0.15; camp.add(flame);
-  const fireLight = new THREE.PointLight(0xff9a4a, 2.2, 14, 2); fireLight.position.set(0, 0.8, 0); camp.add(fireLight);
-  // the bedroll: one rounded roll, the sleeper's head out of its end
-  const rollTex = pix(16, 16, (x, y) => (x % 8 < 2 ? [92, 110, 70] : [120, 136, 84]));
-  const bedroll = new THREE.Mesh(lathe([[0, 0], [0.26, 0.05], [0.3, 0.4], [0.3, 1.5], [0.24, 1.75], [0, 1.8]], 16), L(0xffffff, { map: rollTex }));
-  bedroll.rotation.z = -Math.PI / 2; bedroll.scale.set(1, 1, 0.55); bedroll.position.set(1.4, 0.17, 0.6); camp.add(bedroll);
-  // the player: the townsfolk figure's blocky head and body in one piece each
-  const skin = L(0xe2ac80), shirt = L(0xd8c8a0), hair = L(0x3b2a1e), trousers = L(0x5c9a46);
-  const player = new THREE.Group();
-  const body = new THREE.Mesh(lathe([[0, 0], [0.2, 0.02], [0.24, 0.3], [0.2, 0.55], [0, 0.6]], 12), shirt); player.add(body);
-  const legs = new THREE.Mesh(lathe([[0, -0.45], [0.16, -0.42], [0.18, 0], [0, 0.02]], 10), trousers); player.add(legs);
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.28, 14, 10), skin); head.scale.set(1, 0.95, 0.95); head.position.y = 0.86; player.add(head);
-  const hairCap = new THREE.Mesh(new THREE.SphereGeometry(0.3, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.55), hair); hairCap.position.y = 0.9; player.add(hairCap);
-  camp.add(player);
-  // pines round the clearing, each one lathed trunk-to-tip
-  const pineTex = pix(16, 16, (x, y) => (hash(x, y) > .7 ? [36, 70, 44] : [46, 86, 52]));
-  const pine = lathe([[0, 0], [0.18, 0], [0.16, 0.9], [1.4, 1.0], [0.5, 2.4], [1.0, 2.5], [0.3, 3.8], [0.7, 3.9], [0, 5.4]], 9);
-  for (let i = 0; i < 26; i++) { const a = rnd() * Math.PI * 2, r = 9 + rnd() * 30; const t = new THREE.Mesh(pine, L(0xffffff, { map: pineTex })); t.position.set(Math.cos(a) * r, 0, Math.sin(a) * r); t.scale.setScalar(0.8 + rnd() * 0.9); camp.add(t); }
-  const moon = new THREE.DirectionalLight(0x8090c0, 0.25); moon.position.set(-20, 30, 10); camp.add(moon);
-  const sunL = new THREE.DirectionalLight(0xffe2b0, 0); sunL.position.set(30, 20, -10); camp.add(sunL);
-  const amb = new THREE.HemisphereLight(0x8aa8d8, 0x2a2418, 0.15); scene.add(amb);
+  // the sun and moon, and the sky's fill (M40's night: a moon dim enough that the lamps read)
+  const sunL = new THREE.DirectionalLight(0xffffff, 1.8); sunL.castShadow = true; sunL.shadow.mapSize.set(2048, 2048);
+  Object.assign(sunL.shadow.camera, { left: -20, right: 20, top: 20, bottom: -20, near: 1, far: 140 }); scene.add(sunL); scene.add(sunL.target);
+  const hemi = new THREE.HemisphereLight(0xffffff, 0x5a5040, 0.5); scene.add(hemi);
+  function sky(kind, k) {
+    // kind: day | dusk | night, k blends dusk to night
+    const DAY = new THREE.Color(0x9fc6e2), DUSK = new THREE.Color(0x6a5a8a), NIGHT = new THREE.Color(0x0e1424);
+    let c, sunI, hI;
+    if (kind === "day") { c = DAY; sunL.color.setHSL(0.09, 0.5, 0.85); sunI = 1.8; hI = 0.57; PBD.LU.uLamp.value = 0; }
+    else { c = DUSK.clone().lerp(NIGHT, k); sunL.color.set(0xffb070).lerp(new THREE.Color(0x8fa6d8), k); sunI = 0.6 * (1 - k) + 0.035 * k; hI = 0.25 * (1 - k) + 0.01 * k; PBD.LU.uLamp.value = 0.3 + 0.55 * k; }
+    scene.background = c.clone(); scene.fog.color.copy(c);
+    sunL.intensity = sunI; hemi.intensity = hI; hemi.color.copy(c).lerp(new THREE.Color(0xffffff), 0.35);
+    stars.material.opacity = kind === "day" ? 0 : k;
+  }
 
-  // ---------------- stars (shared by every shot)
+  // ---------------- stars
   const sg = new THREE.BufferGeometry(), sp = [];
-  for (let i = 0; i < 2500; i++) { const v = new THREE.Vector3(rnd() * 2 - 1, rnd() * 2 - 1, rnd() * 2 - 1).normalize().multiplyScalar(1500); sp.push(v.x, v.y, v.z); }
+  for (let i = 0; i < 2500; i++) { const a = Math.random() * Math.PI * 2, b = Math.acos(Math.random() * 2 - 1); sp.push(Math.sin(b) * Math.cos(a) * 3000, Math.abs(Math.cos(b)) * 3000 - 200, Math.sin(b) * Math.sin(a) * 3000); }
   sg.setAttribute("position", new THREE.Float32BufferAttribute(sp, 3));
-  const stars = new THREE.Points(sg, new THREE.PointsMaterial({ color: 0xffffff, size: 2, sizeAttenuation: false, transparent: true }));
+  const stars = new THREE.Points(sg, new THREE.PointsMaterial({ color: 0xffffff, size: 2, sizeAttenuation: false, transparent: true, fog: false }));
   scene.add(stars);
 
-  // ---------------- the saucer: one lathed hull, a dome, a rim of lights
-  const hullTex = pix(32, 8, (x, y) => (x % 8 === 0 ? [70, 84, 96] : y < 3 ? [150, 162, 172] : [120, 132, 142]));
-  hullTex.wrapS = THREE.RepeatWrapping; hullTex.repeat.set(4, 1);
-  const saucer = new THREE.Group();
-  saucer.add(new THREE.Mesh(lathe([[0, -0.6], [1.6, -0.5], [3.6, -0.05], [4.2, 0.05], [3.4, 0.45], [1.8, 0.7], [0, 0.75]], 40), L(0xffffff, { map: hullTex })));
-  saucer.add(new THREE.Mesh(lathe([[0, 0.7], [1.4, 0.72], [1.2, 1.3], [0.6, 1.7], [0, 1.8]], 30), new THREE.MeshLambertMaterial({ color: 0x84e3b5, emissive: 0x1d5a48, transparent: true, opacity: 0.8 })));
-  const rimLights = [];
-  for (let i = 0; i < 16; i++) { const a = i / 16 * Math.PI * 2; const m = new THREE.Mesh(new THREE.SphereGeometry(0.13, 8, 6), new THREE.MeshBasicMaterial({ color: 0x9ff7d0 })); m.position.set(Math.cos(a) * 3.95, 0.02, Math.sin(a) * 3.95); saucer.add(m); rimLights.push(m); }
-  const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 3.2, 1, 28, 1, true), glow(0x9ff7d0)); beam.material.side = THREE.DoubleSide;
-  saucer.add(beam);
-  const spot = new THREE.SpotLight(0xb8ffe4, 0, 60, 0.5, 0.5, 1.2); spot.position.set(0, -0.6, 0); saucer.add(spot); saucer.add(spot.target); spot.target.position.set(0, -20, 0);
-  scene.add(saucer);
-
-  // ---------------- inside the saucer: a curved wall with a round window, two aliens
-  const inside = new THREE.Group(); scene.add(inside);
-  const wallShape = new THREE.Shape(); wallShape.moveTo(-8, -5); wallShape.lineTo(8, -5); wallShape.lineTo(8, 5); wallShape.lineTo(-8, 5); wallShape.lineTo(-8, -5);
-  const hole = new THREE.Path(); hole.absarc(0, 0.6, 1.9, 0, Math.PI * 2, true); wallShape.holes.push(hole);
-  const panelTex = pix(32, 32, (x, y) => (x % 16 === 0 || y % 16 === 0 ? [40, 52, 66] : [66, 80, 96]));
-  panelTex.wrapS = panelTex.wrapT = THREE.RepeatWrapping; panelTex.repeat.set(0.5, 0.5);
-  const wall = new THREE.Mesh(new THREE.ShapeGeometry(wallShape, 32), L(0xffffff, { map: panelTex, side: THREE.DoubleSide }));
-  inside.add(wall);
-  const rim = new THREE.Mesh(new THREE.TorusGeometry(1.95, 0.12, 10, 48), L(0x9aa6b2)); rim.position.y = 0.6; inside.add(rim);
-  const floor = new THREE.Mesh(new THREE.CircleGeometry(8, 32), L(0x2a3644)); floor.rotation.x = -Math.PI / 2; floor.position.set(0, -2.6, 3); inside.add(floor);
-  const cabinLight = new THREE.PointLight(0x84e3b5, 1.6, 14, 2); cabinLight.position.set(0, 2.5, 4); inside.add(cabinLight);
-  function alien(x) {
-    const g = new THREE.Group();
-    const s = new THREE.MeshLambertMaterial({ color: 0x8fb8a0, emissive: 0x0c2018 });
-    g.add(new THREE.Mesh(lathe([[0, 0], [0.32, 0.05], [0.36, 0.5], [0.22, 1.1], [0.12, 1.3], [0, 1.32]], 16), s));
-    const hd = new THREE.Mesh(lathe([[0, -0.32], [0.22, -0.3], [0.4, 0], [0.5, 0.32], [0.44, 0.55], [0.2, 0.7], [0, 0.72]], 20), s); hd.position.y = 1.55; g.add(hd);
-    for (const sx of [-1, 1]) { const e = new THREE.Mesh(new THREE.SphereGeometry(0.13, 12, 8), new THREE.MeshBasicMaterial({ color: 0x06100c })); e.scale.set(1, 1.6, 0.4); e.position.set(sx * 0.17, 1.62, 0.38); e.rotation.z = sx * 0.4; g.add(e); }
-    const arm = new THREE.Mesh(lathe([[0, 0], [0.07, 0.02], [0.06, 0.6], [0.04, 0.85], [0, 0.88]], 8), s); arm.position.set(0.3, 1.05, 0); arm.rotation.z = -0.3; g.add(arm); g.userData.arm = arm;
-    g.position.set(x, -2.6, 1.6); g.rotation.y = x > 0 ? -0.5 : 0.5; inside.add(g); return g;
+  // ---------------- the camp: the game's hex cells, trees, a campfire, the bedroll
+  const camp = new THREE.Group(); scene.add(camp);
+  const GS = new PBD.GeoSet();
+  const hexPts = (x, z) => { const p = []; for (let i = 0; i < 6; i++) { const a = Math.PI / 6 + i * Math.PI / 3; p.push([x + PBD.R * Math.cos(a), z + PBD.R * Math.sin(a)]); } return p; };
+  const cellXZ = (c, r) => [PBD.W * (c + 0.5 * PBD.par(r)), PBD.ROW * r];
+  const groundY = (c, r) => { const d = Math.hypot(c, r * 0.87); return d < 4 ? 0 : Math.floor(PBD.hash2(c, r) * 1.6 + (d > 9 ? 1 : 0)); };
+  for (let r = -16; r <= 16; r++) for (let c = -16; c <= 16; c++) {
+    const [x, z] = cellXZ(c, r); if (Math.hypot(x, z) > 46) continue;
+    const y = groundY(c, r), pts = hexPts(x, z);
+    GS.prism("a:grass", null, pts, y - 1, y, { uvTop: PBD.cellUV(x, z) });
+    for (let i = 0; i < 6; i++) { const a = pts[i], b = pts[(i + 1) % 6]; GS.g("a:grassside").face([[a[0], y - 3, a[1]], [b[0], y - 3, b[1]], [b[0], y, b[1]], [a[0], y, a[1]]], [(a[0] + b[0]) / 2 - x, 0, (a[1] + b[1]) / 2 - z], PBD.sideUV(a, b, y)); }
+    const d = Math.hypot(c, r * 0.87);
+    if (d > 5 && PBD.hash2(c * 3, r * 7) > 0.8) PBD.tree(GS, pts, x, z, y, c * 101 + r, "a:bark", "a:leaves");
   }
-  const aliens = [alien(-3.1), alien(3.1)];
-  aliens[1].scale.setScalar(0.92);
-  const beams = aliens.map(() => { const b = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.08, 1, 12, 1, true), glow(0xb8ffe4)); b.material.side = THREE.DoubleSide; inside.add(b); return b; });
+  PBD.addMeshes(GS, camp);
+  // the campfire: a ring of stone, two logs, the flame; the block light it throws
+  const FIRE = v3(0, 0, 0);
+  const stoneM = lit("a:stone"), logM = lit("timber");
+  for (let i = 0; i < 7; i++) { const a = i / 7 * Math.PI * 2; const s = new THREE.Mesh(lathe([[0, 0], [0.2, 0.02], [0.22, 0.14], [0.12, 0.24], [0, 0.26]], 6), stoneM); s.position.set(Math.cos(a) * 0.6, 0, Math.sin(a) * 0.6); s.rotation.y = a; s.castShadow = true; camp.add(s); }
+  for (const a of [0.3, 1.9]) { const l = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.09, 1.0, 7), logM); l.rotation.set(0, a, Math.PI / 2); l.position.y = 0.1; camp.add(l); }
+  const flame = new THREE.Mesh(lathe([[0, 0], [0.2, 0.1], [0.16, 0.35], [0.05, 0.65], [0, 0.72]], 8), new THREE.MeshBasicMaterial({ color: 0xff9a3a, fog: false }));
+  flame.position.y = 0.12; camp.add(flame);
+  // the bedroll: one rolled linen form with its rope ties painted in, by the fire
+  const rollM = litMap(PBD.game("linen"));
+  const bedroll = new THREE.Mesh(lathe([[0, 0], [0.24, 0.04], [0.28, 0.3], [0.28, 1.6], [0.22, 1.82], [0, 1.86]], 18), rollM);
+  bedroll.rotation.z = Math.PI / 2; bedroll.scale.set(1, 1, 0.5); bedroll.position.set(2.6, 0.15, 0.7); bedroll.receiveShadow = bedroll.castShadow = true; camp.add(bedroll);
 
-  // ---------------- planets and their suns
+  // ---------------- the player: M5's townsfolk figure, the player's own look (M40)
+  const spec = FK.genSpec(20261127, 0, window.FK_FIELDS);
+  Object.assign(spec, { hair: "crop", beard: "none", mood: "sleepy" });
+  const P = FK.friend(spec); FK.setExprOn(P, "sleepy", true); FK.liveFace(P, 0);
+  P.g.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+  camp.add(P.g);
+
+  // ---------------- the saucer: a lathed hull in the game's iron, a lit dome, rim lights
+  const saucer = new THREE.Group(); scene.add(saucer);
+  const ironM = litMap(PBD.game("iron"));
+  const hull = new THREE.Mesh(lathe([[0, -0.7], [1.6, -0.6], [3.8, -0.08], [4.4, 0.05], [3.6, 0.5], [1.9, 0.78], [0, 0.82]], 48), ironM); hull.castShadow = true; saucer.add(hull);
+  const dome = new THREE.Mesh(lathe([[0, 0.78], [1.5, 0.8], [1.3, 1.4], [0.7, 1.85], [0, 1.95]], 32), new THREE.MeshStandardMaterial({ color: 0x84e3b5, emissive: 0x2a8a6a, roughness: 0.3, transparent: true, opacity: 0.85 }));
+  saucer.add(dome);
+  const rims = []; for (let i = 0; i < 18; i++) { const a = i / 18 * Math.PI * 2; const m = new THREE.Mesh(new THREE.SphereGeometry(0.14, 10, 8), new THREE.MeshBasicMaterial({ color: 0x9ff7d0, fog: false })); m.position.set(Math.cos(a) * 4.15, 0.02, Math.sin(a) * 4.15); saucer.add(m); rims.push(m); }
+  const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 3.0, 1, 32, 1, true), glow(0x9ff7d0)); saucer.add(beam);
+
+  // ---------------- inside the saucer: iron panels, a round window, the cabin's lamps, two aliens
+  const inside = new THREE.Group(); scene.add(inside);
+  const wallShape = new THREE.Shape(); wallShape.moveTo(-9, -3.2); wallShape.lineTo(9, -3.2); wallShape.lineTo(9, 5); wallShape.lineTo(-9, 5); wallShape.closePath();
+  const hole = new THREE.Path(); hole.absarc(0, 0.9, 1.9, 0, Math.PI * 2, true); wallShape.holes.push(hole);
+  const wg = new THREE.ShapeGeometry(wallShape, 48); { const uv = wg.attributes.uv, p = wg.attributes.position; for (let i = 0; i < uv.count; i++) uv.setXY(i, p.getX(i) / 1.5, p.getY(i) / 1.5); }
+  const ironWall = litMap(PBD.game("iron"), { side: THREE.DoubleSide });
+  inside.add(new THREE.Mesh(wg, ironWall));
+  const rimRing = new THREE.Mesh(new THREE.TorusGeometry(1.95, 0.14, 12, 48), ironM); rimRing.position.y = 0.9; inside.add(rimRing);
+  const floorG = new THREE.CircleGeometry(9, 6); { const uv = floorG.attributes.uv, p = floorG.attributes.position; for (let i = 0; i < uv.count; i++) uv.setXY(i, p.getX(i) / 1.5, p.getY(i) / 1.5); }
+  const floor = new THREE.Mesh(floorG, litMap(PBD.game("plank"))); floor.rotation.x = -Math.PI / 2; floor.position.set(0, -2.5, 3); inside.add(floor);
+  // the aliens: M5's figure, our own visitors, grey-green skin, big dark eyes, no hair, a silver suit
+  const alienSpec = i => ({ ...FK.genSpec(77 + i, i, window.FK_FIELDS), build: "tall", h: 1.55, head: 1.18, eye: 1.08, nose: "none", hair: "bald", beard: "none", ears: false,
+    skin: 0x9cc6a8, hairC: 0x9cc6a8, shirt: 0xbfcad7, pants: 0x92a3b2, shoe: 0x3e586e, mood: i ? "thinking" : "happy" });
+  const aliens = [0, 1].map(i => { const A = FK.friend(alienSpec(i)); FK.setExprOn(A, alienSpec(i).mood, true); FK.liveFace(A, 0); A.g.position.set(i ? 2.3 : -2.3, -2.5, 2.6); A.g.rotation.y = i ? -0.45 : 0.45; inside.add(A.g); return A; });
+  const beams = aliens.map(() => { const b = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.07, 1, 12, 1, true), glow(0xb8ffe4)); inside.add(b); return b; });
+
+  // ---------------- the worlds, painted from the game's own tiles
   const space = new THREE.Group(); scene.add(space);
-  const planet = new THREE.Mesh(new THREE.SphereGeometry(10, 48, 32), new THREE.MeshLambertMaterial({ color: 0xffffff })); space.add(planet);
-  const sun = new THREE.Mesh(new THREE.SphereGeometry(6, 24, 16), new THREE.MeshBasicMaterial({ color: 0xffffff })); space.add(sun);
-  const sunLight = new THREE.PointLight(0xffffff, 1.6, 0, 0); space.add(sunLight);
+  const planet = new THREE.Mesh(new THREE.SphereGeometry(10, 64, 48), new THREE.MeshStandardMaterial({ roughness: 1 })); space.add(planet);
+  const sun = new THREE.Mesh(new THREE.SphereGeometry(8, 32, 16), new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false })); space.add(sun);
+  const sunPL = new THREE.PointLight(0xffffff, 1.6, 0, 0); space.add(sunPL);
   const gardens = new THREE.Group(); space.add(gardens);
-  for (let i = 0; i < 9; i++) { const a = i / 9 * Math.PI * 2; const gTex = pix(8, 8, (x, y) => (hash(x + i, y) > .4 ? [96, 172, 84] : [70, 140, 120])); const m = new THREE.Mesh(new THREE.TorusGeometry(1.1, 0.35, 8, 16), new THREE.MeshLambertMaterial({ map: gTex, emissive: 0x0c2a10 })); m.position.set(Math.cos(a) * 15, 0, Math.sin(a) * 15); m.lookAt(0, 0, 0); gardens.add(m); }
-  const home = pix(128, 64, (x, y) => { const n = hash(Math.floor(x / 4), Math.floor(y / 4)); const lat = Math.abs(y - 32) / 32; if (lat > .85) return [220, 230, 236]; return n > .55 ? (n > .8 ? [150, 130, 90] : [84, 120, 60]) : [28, 70, 120]; });
-  const dead = pix(128, 64, (x, y) => { const n = hash(Math.floor(x / 3), Math.floor(y / 3)); const c = hash(Math.floor(x / 12), Math.floor(y / 12)) > .82 ? 60 : 0; const v = 92 + n * 40 - c; return [v + 12, v, v - 8]; });
-  const city = pix(256, 128, (x, y) => { const lit = (x % 4 === 0 || y % 4 === 0) && hash(x, y) > .35; const v = hash(Math.floor(x / 8), Math.floor(y / 8)); return lit ? [255, 200 + v * 40, 110] : [26 + v * 20, 28 + v * 20, 40 + v * 24]; });
-  const punk = pix(128, 64, (x, y) => { const n = hash(Math.floor(x / 3), Math.floor(y / 3)); const lat = Math.abs(y - 32) / 32; if (lat > .88) return [236, 244, 240]; return n > .5 ? (n > .85 ? [230, 220, 160] : [96, 180, 92]) : [40, 150, 170]; });
-  const SYSTEMS = {
-    home: { map: home, sun: 0xfff2d0, light: 1.4, emissive: 0x000000 },
-    dead: { map: dead, sun: 0xd0502c, light: 1.6, emissive: 0x000000 },
-    city: { map: city, sun: 0xd8e4ff, light: 0.5, emissive: 0xffffff },
-    punk: { map: punk, sun: 0xfff6c8, light: 1.8, emissive: 0x000000 },
+  const leavesM = lit("a:leaves");
+  for (let i = 0; i < 10; i++) { const a = i / 10 * Math.PI * 2; const m = new THREE.Mesh(new THREE.TorusGeometry(1.1, 0.4, 10, 20), leavesM); m.position.set(Math.cos(a) * 15, Math.sin(a * 2) * 0.6, Math.sin(a) * 15); m.lookAt(0, 0, 0); gardens.add(m); }
+  // a planet's map: tiles of the atlas laid by noise, 32 px a tile, as the map screen paints a world
+  const TILE = { grass: [4, 0, 0], sand: [4, 1, 1], dirt: [4, 2, 0], stone: [4, 3, 0], leaves: [4, 0, 2], lunar: [7, 0, 0], lunar2: [7, 1, 0], lunar3: [7, 2, 0] };
+  function paint(cv, pick, after) {
+    const ATL = new Image(); ATL.src = PBD.base + "game/atlas.png";
+    ATL.onload = () => {
+      const g = cv.getContext("2d"); g.imageSmoothingEnabled = false;
+      const tw = 16, th = 8;   // tiles across and down; each drawn at 32 px
+      for (let y = 0; y < th; y++) for (let x = 0; x < tw; x++) {
+        const t = pick(x, y, tw, th);
+        if (typeof t === "string" && t.startsWith("#")) { g.fillStyle = t; g.fillRect(x * 32, y * 32, 32, 32); continue; }
+        const [s, tx, ty] = TILE[t]; g.drawImage(ATL, (s % 4) * 128 + tx * 32, Math.floor(s / 4) * 128 + ty * 32, 32, 32, x * 32, y * 32, 32, 32);
+      }
+      if (after) after(g);
+      for (const k of Object.keys(MAPS)) if (MAPS[k].cv === cv) MAPS[k].tex.needsUpdate = true;
+    };
+  }
+  const MAPS = {};
+  function mapOf(name, pick, after) { const cv = document.createElement("canvas"); cv.width = 512; cv.height = 256; const tex = new THREE.CanvasTexture(cv); tex.encoding = THREE.sRGBEncoding; tex.magFilter = THREE.NearestFilter; MAPS[name] = { cv, tex }; paint(cv, pick, after); return tex; }
+  const n2 = (x, y, s) => PBD.hash2(Math.floor(x / s) + 3, Math.floor(y / s) + 9);
+  const ocean = "#2a5a8a", deep = "#1c4270";
+  const homeMap = mapOf("home", (x, y, w, h) => { const lat = Math.abs(y + 0.5 - h / 2) / (h / 2); if (lat > 0.8) return "#e6eef2"; const n = (n2(x, y, 2) + n2(x, y, 1)) / 2; return n > 0.62 ? "grass" : n > 0.55 ? "sand" : n > 0.4 ? ocean : deep; });
+  const deadMap = mapOf("dead", (x, y) => ["lunar", "lunar2", "lunar3", "stone"][Math.floor(n2(x, y, 1) * 4)]);
+  const cityMap = mapOf("city", () => "stone", g => { for (let i = 0; i < 2600; i++) { const x = Math.random() * 512, y = Math.random() * 256; g.fillStyle = Math.random() > 0.3 ? "#ffd27a" : "#9ff7d0"; g.fillRect(Math.floor(x), Math.floor(y), 2, 2); } });
+  const cityGlow = mapOf("cityglow", () => "#000000", g => { for (let i = 0; i < 2600; i++) { g.fillStyle = Math.random() > 0.3 ? "#ffcf6a" : "#8ff0c8"; g.fillRect(Math.floor(Math.random() * 512), Math.floor(Math.random() * 256), 2, 2); } });
+  const punkMap = mapOf("punk", (x, y, w, h) => { const lat = Math.abs(y + 0.5 - h / 2) / (h / 2); if (lat > 0.85) return "#eef6f2"; const n = (n2(x, y, 2) + n2(x, y, 1)) / 2; return n > 0.58 ? "leaves" : n > 0.5 ? "grass" : n > 0.45 ? "sand" : "#2f8aa0"; });
+  const WORLDS = {
+    home: { map: homeMap, sun: 0xfff2d0, p: 1.6 },
+    dead: { map: deadMap, sun: 0xd0502c, p: 1.4 },
+    city: { map: cityMap, emit: cityGlow, sun: 0xd8e4ff, p: 0.35 },
+    punk: { map: punkMap, sun: 0xfff6c8, p: 1.9 },
   };
   function world(kind) {
-    const s = SYSTEMS[kind];
-    planet.material.map = s.map; planet.material.emissive.set(s.emissive); planet.material.emissiveMap = kind === "city" ? s.map : null; planet.material.emissiveIntensity = kind === "city" ? 0.55 : 0; planet.material.needsUpdate = true;
-    sun.material.color.set(s.sun); sunLight.color.set(s.sun); sunLight.intensity = s.light;
-    gardens.visible = kind === "punk";
+    const w = WORLDS[kind], m = planet.material;
+    m.map = w.map; m.emissiveMap = w.emit || null; m.emissive.set(w.emit ? 0xffffff : 0x000000); m.emissiveIntensity = w.emit ? 1 : 0; m.needsUpdate = true;
+    sun.material.color.set(w.sun); sunPL.color.set(w.sun); sunPL.intensity = w.p; gardens.visible = kind === "punk";
   }
 
-  // ---------------- the vortex: rings of streaks and the technologies flying past
+  // ---------------- the vortex: the game's own baked models flying past
   const vortex = new THREE.Group(); scene.add(vortex);
   const vg = new THREE.BufferGeometry(), vp = [], vc = [];
-  for (let i = 0; i < 6000; i++) { const a = rnd() * Math.PI * 2, r = 2.5 + rnd() * 1.5, z = -rnd() * 200; vp.push(Math.cos(a) * r, Math.sin(a) * r, z); const h = rnd(); vc.push(0.5 + h * .5, 0.8, 1); }
+  for (let i = 0; i < 6000; i++) { const a = Math.random() * Math.PI * 2, r = 2.6 + Math.random() * 1.6, z = -Math.random() * 200; vp.push(Math.cos(a) * r, Math.sin(a) * r, z); const h = Math.random(); vc.push(0.5 + h * 0.5, 0.85, 1); }
   vg.setAttribute("position", new THREE.Float32BufferAttribute(vp, 3)); vg.setAttribute("color", new THREE.Float32BufferAttribute(vc, 3));
-  const streaks = new THREE.Points(vg, new THREE.PointsMaterial({ size: 3, sizeAttenuation: false, vertexColors: true, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false }));
+  const streaks = new THREE.Points(vg, new THREE.PointsMaterial({ size: 3, sizeAttenuation: false, vertexColors: true, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
   vortex.add(streaks);
-  const techMat = c => new THREE.MeshLambertMaterial({ color: c, emissive: c, emissiveIntensity: 0.35 });
-  function gear() { const s = new THREE.Shape(); const n = 12; for (let i = 0; i <= n * 2; i++) { const a = i / (n * 2) * Math.PI * 2, r = i % 2 ? 0.75 : 1; const px = Math.cos(a) * r, py = Math.sin(a) * r; i ? s.lineTo(px, py) : s.moveTo(px, py); } const h = new THREE.Path(); h.absarc(0, 0, 0.3, 0, Math.PI * 2, true); s.holes.push(h); return new THREE.ExtrudeGeometry(s, { depth: 0.25, bevelEnabled: true, bevelSize: 0.05, bevelThickness: 0.05, bevelSegments: 2 }); }
-  const TECH = [
-    () => { const g = new THREE.Group(); g.add(new THREE.Mesh(lathe([[0, -1.2], [0.45, -1.2], [0.3, 0.8], [0, 1]], 8), techMat(0xcfaa81))); for (let i = 0; i < 4; i++) { const b = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.3, 0.04), techMat(0xeab798)); b.position.set(0, 0.85, 0.35); b.rotation.z = i * Math.PI / 2; b.geometry.translate(0, 0.65, 0); g.add(b); } return g; },
-    () => new THREE.Mesh(gear(), techMat(0x92a3b2)),
-    () => { const g = new THREE.Group(); g.add(new THREE.Mesh(new THREE.TorusGeometry(0.9, 0.1, 8, 24), techMat(0x8a5a3a))); for (let i = 0; i < 6; i++) { const s = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 1.8, 6), techMat(0xb0884a)); s.rotation.z = i * Math.PI / 6; g.add(s); } return g; },
-    () => { const g = new THREE.Group(); g.add(new THREE.Mesh(lathe([[0, -1], [0.4, -0.95], [0.45, 0.6], [0.3, 0.9], [0, 1]], 14), techMat(0x6a8aa8))); g.rotation.z = Math.PI / 2; return g; },
-    () => new THREE.Mesh(lathe([[0, -1.3], [0.35, -1.25], [0.42, -0.6], [0.4, 0.6], [0.25, 1.1], [0, 1.45]], 18), techMat(0xdfe6ee)),
-    () => new THREE.Mesh(lathe([[0, -1], [0.9, -1], [0.62, 0.1], [0.7, 1], [0, 1]], 22), techMat(0xbfcad7)),
-    () => new THREE.Mesh(new THREE.TorusGeometry(1.1, 0.22, 10, 36), techMat(0x84e3b5)),
+  const vortexLight = new THREE.PointLight(0xd6f7e6, 2.4, 40, 1.5); vortexLight.position.set(0, 2, 6); vortex.add(vortexLight);
+  const flying = [];
+  // which nodes of each file make one model; each is centred and scaled to about 2.4 m
+  const PICKS = [
+    ["power_props", /^windmill_/], ["power_props", /^water_mill_/], ["power_props", /^power_pole/], ["power_props", /^(electric_stove)$/], ["power_props", /^boiler/],
+    ["automation_props", /^saw_/], ["automation_props", /^noria_/], ["automation_props", /^belt/], ["automation_props", /^hopper/], ["loon", /^(hull|lining|gunwale|thwart|seat|bow_cap|stern_cap|skeg)/],
   ];
-  const flying = TECH.map((make, i) => { const m = make(); m.userData.at = i / TECH.length; vortex.add(m); return m; });
+  const loader = new THREE.GLTFLoader();
+  const FILES = window.PBD_MODELS || {};
+  const loaded = {};
+  for (const [k, b64] of Object.entries(FILES)) {
+    const bin = atob(b64), buf = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i);
+    loader.parse(buf.buffer, "", g => { loaded[k] = g.scene; build(); }, e => console.warn("model", k, e));
+  }
+  function build() {
+    if (Object.keys(loaded).length < Object.keys(FILES).length || flying.length) return;
+    PICKS.forEach(([file, re], i) => {
+      const src = loaded[file], grp = new THREE.Group();
+      src.updateMatrixWorld(true);
+      src.traverse(o => { if (o.isMesh && re.test(o.name)) { const m = o.clone(); m.matrix.copy(o.matrixWorld); m.matrix.decompose(m.position, m.quaternion, m.scale); grp.add(m); } });
+      if (!grp.children.length) return;
+      const box = new THREE.Box3().setFromObject(grp), size = box.getSize(v3()), c = box.getCenter(v3());
+      grp.children.forEach(m => m.position.sub(c));
+      const holder = new THREE.Group(); holder.add(grp); holder.scale.setScalar(3.4 / Math.max(size.x, size.y, size.z));
+      holder.userData.at = i / PICKS.length; vortex.add(holder); flying.push(holder);
+    });
+  }
 
   // ================================================================ the shots
-  const sky = new THREE.Color();
-  const DUSK = new THREE.Color(0x6a5a8a), NIGHT = new THREE.Color(0x05070f), DAY = new THREE.Color(0x8fc4e8), BEAMSKY = new THREE.Color(0x10302a);
   const ease = t => t * t * (3 - 2 * t), mix = (a, b, t) => a + (b - a) * t, clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-  function show(g) { for (const x of [camp, saucer, inside, space, vortex]) x.visible = x === g || (g === camp && x === saucer); stars.visible = g !== vortex; }
-  function lying(on) {
-    if (on) { player.rotation.set(0, 0, -Math.PI / 2); player.position.set(2.7, 0.3, 0.6); }
-    else { player.rotation.set(0, 0, 0); player.position.set(2.2, 0.45, -0.4); }
+  const FIRE_L = { x: 0, y: 0.8, z: 0, R: 9, c: lin(0xff9a4a), p: 1.6 };
+  function show(g) { scene.fog = g === camp ? FOG : null; for (const x of [camp, saucer, inside, space, vortex]) x.visible = x === g; stars.visible = g !== vortex && g !== inside; }
+  function pose(kind) {
+    P.g.rotation.set(0, 0, 0); P.g.scale.setScalar(1);
+    if (kind === "lying") { P.g.rotation.set(-Math.PI / 2, 0, Math.PI / 2); P.g.position.set(3.55, 0.28, 0.7); }   // head out of the roll's end
+    else if (kind === "stand") { P.g.position.set(2.6, 0, 1.8); P.g.rotation.y = -2.3; }
   }
+  const lights = extra => PBD.setLights([FIRE_L, ...(extra || [])]);
   const SHOTS = [
     { name: "Asleep", s: 9, line: "", run(t) {
-      show(camp); saucer.visible = t > 0.75; lying(true);
-      sky.copy(DUSK).lerp(NIGHT, ease(clamp(t / 0.6, 0, 1)));
-      if (t > 0.75) sky.lerp(BEAMSKY, (t - 0.75) / 0.25 * 0.6);
-      moon.intensity = 0.25; sunL.intensity = mix(0.6, 0, ease(clamp(t / 0.6, 0, 1))); amb.intensity = mix(0.35, 0.12, t);
-      saucer.position.set(0, mix(60, 30, clamp((t - 0.75) / 0.25, 0, 1)), 0); beam.visible = false; spot.intensity = (t > .75 ? (t - .75) * 6 : 0);
-      cam.position.set(4.5, 1.6, 4.5); cam.lookAt(1.5, 0.6 + t * 3, 0);
+      show(camp); pose("lying"); FK.setExprOn(P, "sleepy", true);
+      const k = ease(clamp(t / 0.6, 0, 1)); sky("dusk", k);
+      sunL.position.set(-30, mix(14, 40, k), 20); sunL.target.position.set(0, 0, 0);
+      const ufo = clamp((t - 0.72) / 0.28, 0, 1);
+      saucer.visible = ufo > 0; saucer.position.set(1.2, mix(70, 28, ufo), 0.4); beam.visible = false;
+      lights(ufo > 0 ? [{ x: 2, y: 3, z: 0.7, R: 14, c: lin(0x9ff7d0), p: 2.5 * ufo }] : []);
+      cam.position.set(5.5, 1.7, 5); cam.lookAt(1.8, 0.4 + ufo * 3, 0.3);
     } },
     { name: "The beam", s: 9, line: "", run(t) {
-      show(camp); lying(false); sky.copy(BEAMSKY); amb.intensity = 0.18; sunL.intensity = 0;
-      saucer.position.set(0.6, 14, 0.3); saucer.rotation.y = t * 1.2;
-      beam.visible = true; beam.scale.set(1, 14, 1); beam.position.y = -7; spot.intensity = 3;
+      show(camp); saucer.visible = true; sky("dusk", 1); FK.setExprOn(P, "surprised", true);
+      saucer.position.set(2.2, 13, 0.8); saucer.rotation.y = t * 1.2;
+      beam.visible = true; beam.scale.set(1, 13, 1); beam.position.y = -6.5;
       const lift = ease(clamp((t - 0.25) / 0.75, 0, 1));
-      player.position.set(mix(2.2, 0.6, lift), 0.45 + lift * 12, mix(-0.4, 0.3, lift)); player.rotation.y = t * 3;
-      cam.position.set(9, 1.2, 9); cam.lookAt(0.6, 3 + lift * 8, 0);
+      pose("stand"); P.g.position.set(mix(2.6, 2.2, lift), lift * 11.5, mix(1.8, 0.8, lift)); P.g.rotation.y = t * 3;
+      lights([{ x: 2.2, y: 2, z: 0.8, R: 12, c: lin(0x9ff7d0), p: 3 }]);
+      cam.position.set(10, 1.4, 10); cam.lookAt(2.2, 2.5 + lift * 8, 0.8);
     } },
     { name: "Aboard", s: 9, line: "", run(t) {
-      show(inside); space.visible = true; world("home"); sky.copy(NIGHT);
-      planet.position.set(0, 0.6, -14 - ease(t) * 70); planet.rotation.y = t * 0.6; sun.position.set(-160, 60, -400); sunLight.position.copy(sun.position);
-      aliens.forEach((a, i) => { a.userData.arm.rotation.z = -0.3 - Math.sin(t * 9 + i) * 0.15; }); beams.forEach(b => b.visible = false);
-      cam.position.set(0, 0.2, 7.5); cam.lookAt(0, 0.4, 0);
+      show(inside); space.visible = true; world("home"); scene.background = new THREE.Color(0x03050c); hemi.intensity = 0.05; sunL.intensity = 0;
+      PBD.LU.uLamp.value = 1;
+      PBD.setLights([{ x: 0, y: 3, z: 3, R: 14, c: lin(0x9ff7d0), p: 1.4 }, { x: -5, y: 2, z: 2, R: 8, c: lin(0xffd9a0), p: 1.0 }, { x: 5, y: 2, z: 2, R: 8, c: lin(0xffd9a0), p: 1.0 }]);
+      { const z = -16 - ease(t) * 80, eye = v3(0, -1.0, 6.2); planet.position.set(0, eye.y + (0.9 - eye.y) * (eye.z - z) / eye.z, z); } planet.rotation.y = t * 0.6; sun.position.set(220, 160, 260); sunPL.position.copy(sun.position);
+      beams.forEach(b => b.visible = false);
+      cam.position.set(0, -1.0, 6.2); cam.lookAt(0, -0.3, 0);
     } },
     ...[["dead", "A dead world"], ["city", "A city world"], ["punk", "A green world"]].map(([kind, name]) => ({ name, s: 8, line: "", run(t) {
-      show(space); world(kind); sky.copy(NIGHT);
-      planet.position.set(0, 0, 0); planet.rotation.y = t * 0.5 + 1; sun.position.set(90, 20, -160); sunLight.position.copy(sun.position);
+      show(space); world(kind); scene.background = new THREE.Color(0x02030a); hemi.intensity = kind === "city" ? 0.02 : 0.06; sunL.intensity = 0;
+      planet.position.set(0, 0, 0); planet.rotation.y = t * 0.5 + 1; sun.position.set(120, 25, -220); sunPL.position.copy(sun.position);
       gardens.rotation.y = t * 0.4;
       const a = 0.6 + t * 0.5; cam.position.set(Math.sin(a) * 30, 6 - t * 3, Math.cos(a) * 30); cam.lookAt(0, 0, 0);
     } })),
     { name: "The question", s: 8, line: "What path will you take?", run(t) {
-      show(inside); space.visible = true; world("punk"); sky.copy(NIGHT); planet.position.set(0, 0.6, -60); sun.position.set(-160, 60, -400);
-      cam.position.set(0, 0.2, 6.5); cam.lookAt(0, 0.2, 0);
-      const on = t > 0.45; aliens.forEach((a, i) => { a.userData.arm.rotation.z = on ? -1.9 : -0.3; });
-      beams.forEach((b, i) => { b.visible = on; if (!on) return; const from = new THREE.Vector3(i ? 3.1 : -3.1, -0.8, 1.6), to = cam.position.clone().add(new THREE.Vector3(0, -0.1, -0.5)); const mid = from.clone().add(to).multiplyScalar(0.5); b.position.copy(mid); b.scale.set(1 + Math.sin(t * 60) * .2, from.distanceTo(to), 1); b.lookAt(to); b.rotateX(Math.PI / 2); });
-      flash.style.opacity = on ? (0.25 + Math.sin(t * 40) * 0.15) * clamp((t - .45) * 4, 0, 1) : 0;
+      show(inside); space.visible = true; world("punk"); scene.background = new THREE.Color(0x03050c); hemi.intensity = 0.05; sunL.intensity = 0; PBD.LU.uLamp.value = 1;
+      { const z = -70, eye = v3(0, -0.4, 6.5); planet.position.set(0, eye.y + (0.9 - eye.y) * (eye.z - z) / eye.z, z); } sun.position.set(220, 160, 260); sunPL.position.copy(sun.position);
+      cam.position.set(0, -0.4, 6.5); cam.lookAt(0, -0.2, 0);
+      const on = t > 0.45;
+      aliens.forEach((A, i) => FK.setExprOn(A, on ? "surprised" : "talking", true));
+      PBD.setLights([{ x: 0, y: 3, z: 3, R: 14, c: lin(0x9ff7d0), p: on ? 2.6 : 1.4 }]);
+      beams.forEach((b, i) => { b.visible = on; if (!on) return; const from = new THREE.Vector3(i ? 2.3 : -2.3, -0.85, 2.85), to = cam.position.clone().add(v3(0, -0.05, -0.6)); b.position.copy(from.clone().add(to).multiplyScalar(0.5)); b.scale.set(1 + Math.sin(t * 60) * 0.2, from.distanceTo(to), 1); b.lookAt(to); b.rotateX(Math.PI / 2); });
+      flash.style.opacity = on ? (0.22 + Math.sin(t * 40) * 0.12) * clamp((t - 0.45) * 4, 0, 1) : 0;
     } },
     { name: "The vortex", s: 10, line: "", run(t) {
-      show(vortex); sky.copy(new THREE.Color(0x030612)); flash.style.opacity = Math.max(0, 0.9 - t * 6);
+      show(vortex); scene.background = new THREE.Color(0x030612); hemi.intensity = 0.5; hemi.color.set(0xbfe8ff); sunL.intensity = 0;
+      flash.style.opacity = Math.max(0, 0.9 - t * 6);
       streaks.rotation.z = t * 9; streaks.position.z = (t * 300) % 100;
-      flying.forEach((m, i) => { const k = (t * 1.6 + m.userData.at) % 1; m.position.set(Math.sin(i * 2.4 + t * 5) * 1.3, Math.cos(i * 2.4 + t * 5) * 1.0, mix(-60, 9, k)); m.scale.setScalar(1.3); m.rotation.set(t * 4 + i, t * 3, 0); });
+      flying.forEach((m, i) => { const k = (t * 1.4 + m.userData.at) % 1; m.position.set(Math.sin(i * 2.4 + t * 5) * 1.4, Math.cos(i * 2.4 + t * 5) * 1.0, mix(-70, 9, k)); m.rotation.set(t * 2 + i, t * 3 + i, 0); });
       cam.position.set(0, 0, 10); cam.lookAt(0, 0, -50);
     } },
     { name: "Morning", s: 10, line: "", run(t) {
-      show(camp); saucer.visible = false; flash.style.opacity = Math.max(0, 1 - t * 5); lying(false);
-      player.position.set(2.2, 0.45, 1.6); player.rotation.set(0, -0.6, 0);
-      sky.copy(DAY); sunL.intensity = 0.9; amb.intensity = 0.55; moon.intensity = 0;
-      cam.position.set(6, 1.8, 6); cam.lookAt(1.4, 0.5, 0.6);
+      show(camp); sky("day", 0); flash.style.opacity = Math.max(0, 1 - t * 5); pose("stand"); FK.setExprOn(P, "thinking", true);
+      sunL.position.set(30, 30, 10); lights([]); FIRE_L.p = 0.4;
+      cam.position.set(7, 1.9, 6.5); cam.lookAt(2.2, 0.9, 0.9);
       stagePicker.classList.toggle("show", t > 0.25);
     } },
   ];
@@ -418,39 +465,39 @@ function makeCutscene() {
 
   // ---------------- controls
   const controls = document.getElementById("controls"), playBtn = document.getElementById("play");
-  const shotBtns = SHOTS.map((s, i) => { const b = document.createElement("button"); b.textContent = (i + 1) + " " + s.name; b.onclick = () => { playing = false; playBtn.textContent = "PLAY"; at = SHOTS.slice(0, i).reduce((a, x) => a + x.s, 0) + s.s * 0.5; frame(); }; controls.appendChild(b); return b; });
+  const shotBtns = SHOTS.map((s, i) => { const b = document.createElement("button"); b.textContent = (i + 1) + " " + s.name; b.onclick = () => { playing = false; playBtn.textContent = "PLAY"; at = SHOTS.slice(0, i).reduce((a, x) => a + x.s, 0) + s.s * 0.5; }; controls.appendChild(b); return b; });
   let at = 0, playing = false, running = false, last = 0;
   playBtn.onclick = () => { playing = !playing; if (playing && at >= total - 0.01) at = 0; playBtn.textContent = playing ? "PAUSE" : "PLAY"; last = performance.now(); };
   picker(stagePicker, () => {});
-
   function size() { const w = stage.clientWidth, h = stage.clientHeight; R.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); }
   window.addEventListener("resize", size);
 
-  function frame() {
+  function frame(dt) {
     let s0 = 0, i = 0;
     while (i < SHOTS.length - 1 && at >= s0 + SHOTS[i].s) { s0 += SHOTS[i].s; i++; }
     const t = clamp((at - s0) / SHOTS[i].s, 0, 1);
-    flash.style.opacity = 0; stagePicker.classList.remove("show");
+    flash.style.opacity = 0; stagePicker.classList.remove("show"); FIRE_L.p = 1.6;
     SHOTS[i].run(t);
-    // a fade at each cut
     const edge = Math.min(at - s0, s0 + SHOTS[i].s - at);
     fade.style.opacity = i === 0 && at - s0 < 0.5 ? 1 - (at - s0) * 2 : edge < 0.35 ? 1 - edge / 0.35 : 0;
     sub.textContent = SHOTS[i].line;
     shotBtns.forEach((b, j) => b.classList.toggle("on", j === i));
-    flame.scale.y = 1 + Math.sin(at * 13) * 0.12; fireLight.intensity = 2.2 + Math.sin(at * 17) * 0.4;
-    rimLights.forEach((m, j) => m.material.color.setHSL(0.42, 0.8, 0.5 + 0.3 * Math.sin(at * 6 + j)));
-    scene.background = sky;
+    flame.scale.y = 1 + Math.sin(at * 13) * 0.12;
+    rims.forEach((m, j) => m.material.color.setHSL(0.42, 0.8, 0.5 + 0.3 * Math.sin(at * 6 + j)));
+    FK.liveFace(P, dt); aliens.forEach(A => FK.liveFace(A, dt));
     R.render(scene, cam);
   }
   function loop(now) {
     if (!running) return;
-    if (playing) { at += (now - last) / 1000; last = now; if (at >= total) { at = total - 0.001; playing = false; playBtn.textContent = "PLAY"; } }
-    else last = now;
-    frame(); requestAnimationFrame(loop);
+    const dt = Math.min(0.05, (now - last) / 1000 || 0); last = now;
+    if (playing) { at += dt; if (at >= total) { at = total - 0.001; playing = false; playBtn.textContent = "PLAY"; } }
+    frame(dt); requestAnimationFrame(loop);
   }
   return {
     start() { if (running) return; running = true; size(); last = performance.now(); requestAnimationFrame(loop); },
     stop() { running = false; },
   };
 }
+// The tabs were opened before the kit was loaded: open the asked one again now it is.
+openTab(location.hash.slice(1) || "missions");
 </script>
