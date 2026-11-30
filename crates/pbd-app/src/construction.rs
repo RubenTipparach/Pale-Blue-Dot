@@ -29,9 +29,31 @@ use std::sync::Arc;
 pub struct PlannerData {
     pub tun: Tunables,
     pub costs: CostTable,
+    /// The table before cement (`building_costs_v0.ron`), kept for the sites
+    /// set out under it (`townsfolk` design 41b): never edited.
+    pub costs_v0: CostTable,
     pub presets: Presets,
     /// The wild plants' rule, for what stands in a site's cells.
     pub farm: pbd_core::farming::FarmSettings,
+}
+
+impl PlannerData {
+    /// The table a site with `bill` pays from (`SiteBody::bill`).
+    pub fn costs_for(&self, bill: u32) -> &CostTable {
+        if bill < pbd_core::building::site::BILL_CEMENT {
+            &self.costs_v0
+        } else {
+            &self.costs
+        }
+    }
+
+    /// The table site `id` pays from; today's for one not set out yet.
+    pub fn costs_of_site(&self, sites: &Sites, id: u64) -> &CostTable {
+        sites
+            .by_id
+            .get(&id)
+            .map_or(&self.costs, |s| self.costs_for(s.body.bill))
+    }
 }
 
 impl Default for PlannerData {
@@ -55,9 +77,14 @@ pub fn load() -> PlannerData {
     costs
         .validate()
         .unwrap_or_else(|e| panic!("building_costs.ron: {e}"));
+    let costs_v0: CostTable = read("building_costs_v0.ron");
+    costs_v0
+        .validate()
+        .unwrap_or_else(|e| panic!("building_costs_v0.ron: {e}"));
     PlannerData {
         tun,
         costs,
+        costs_v0,
         presets: read("blueprints.ron"),
         farm: crate::config::farm_settings(),
     }
@@ -417,6 +444,7 @@ mod tests {
             scaffold: BTreeSet::from([1]),
             cleared: false,
             wall: None,
+            bill: pbd_core::building::site::BILL_CEMENT,
             well: None,
             aqueduct: None,
         };

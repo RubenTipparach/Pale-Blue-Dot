@@ -1,0 +1,101 @@
+// FROZEN (townsfolk design 41b): the cost table before cement, for the
+// construction sites set out under it (`SiteBody::bill` 0). Never edit.
+// What a piece costs to build in a planned world (`building-planner`
+// design 8), read by pbd_core::building::costs::CostTable. Goods are named
+// as recipes.ron names items. Each kit pays from its family's column; a
+// roof's row is per cell it covers; a door's row is the doorway's wall and
+// the door hung in it. `cost_scale` (building_planner.ron) scales every
+// number, rounded up, never below one. A locked kit needs a material the
+// game does not make yet: its reason is `planner.locked.<id>`. Free worlds
+// ignore this table.
+//
+// Each row is `(tool, goods)`: the tool the piece is struck with, by its
+// material (`hammers` design 0): `Mallet` for stone, `Hammer` for wood (a
+// straw, timber or half-timber wall, a post, a lantern, a roof, a palisade,
+// a windlass and a well house's roof). A well's shaft is dug with the
+// mallet and paid for with nothing.
+(
+    families: {
+        "straw": "straw",
+        "mud": "straw",
+        "junglehut": "straw",
+        "timber": "timber",
+        "driftwood": "timber",
+        "poles": "timber",
+        "stone": "stone",
+        "ashlar": "stone",
+        "tower": "stone",
+        "keep": "stone",
+        "whitewash": "stone",
+        "granite": "stone",
+        "sandstone": "stone",
+        "halftimber": "halftimber",
+    },
+    locked: {
+        "brick": "bricks",
+        "brickbuff": "bricks",
+        "brickdark": "bricks",
+        "clay": "clay",
+        "adobe": "clay",
+        "marble": "marble",
+        "ice": "ice",
+        "igloo": "ice",
+    },
+    costs: {
+        "straw": (
+            wall: (Hammer, [("fibre", 3), ("log", 1)]),
+            door: (Hammer, [("fibre", 2), ("log", 1), ("planks", 2), ("rope", 1)]),
+            window: (Hammer, [("fibre", 2), ("log", 1), ("planks", 1)]),
+            floor: (Hammer, []),
+            stair: (Hammer, [("planks", 4)]),
+            post: (Hammer, [("log", 1)]),
+            lantern: (Hammer, [("block:street lantern", 1)]),
+            roof: (Hammer, [("fibre", 3), ("log", 1)]),
+        ),
+        "timber": (
+            wall: (Hammer, [("planks", 4)]),
+            door: (Hammer, [("planks", 5), ("rope", 1)]),
+            window: (Hammer, [("planks", 4)]),
+            floor: (Hammer, [("planks", 2)]),
+            stair: (Hammer, [("planks", 4)]),
+            post: (Hammer, [("log", 1)]),
+            lantern: (Hammer, [("block:street lantern", 1)]),
+            roof: (Hammer, [("planks", 3)]),
+        ),
+        "stone": (
+            wall: (Mallet, [("stone", 5), ("planks", 1)]),
+            door: (Mallet, [("stone", 4), ("planks", 3), ("rope", 1)]),
+            window: (Mallet, [("stone", 4), ("planks", 2)]),
+            floor: (Mallet, [("stone", 3)]),
+            stair: (Mallet, [("stone", 4)]),
+            post: (Hammer, [("log", 1)]),
+            lantern: (Hammer, [("block:street lantern", 1)]),
+            roof: (Hammer, [("fibre", 3), ("log", 1)]),
+        ),
+        "halftimber": (
+            wall: (Hammer, [("stone", 3), ("planks", 2)]),
+            door: (Hammer, [("stone", 2), ("planks", 4), ("rope", 1)]),
+            window: (Hammer, [("stone", 2), ("planks", 3)]),
+            floor: (Mallet, [("stone", 3)]),
+            stair: (Hammer, [("planks", 4)]),
+            post: (Hammer, [("log", 1)]),
+            lantern: (Hammer, [("block:street lantern", 1)]),
+            roof: (Hammer, [("fibre", 3), ("log", 1)]),
+        ),
+    },
+    // Town walls and wells (design 17, 18), first guesses: a stone run is
+    // four courses (12 stone a cell), a palisade run a bank and its logs, a
+    // well 10 stone, 2 log, 1 rope and 1 bucket (its shaft is dug, not paid
+    // for), a well house's roof 4 planks and 2 log more.
+    walls: (
+        rampart: (Mallet, [("stone", 3)]),
+        bank: (Hammer, [("block:dirt", 2)]),
+        palisade: (Hammer, [("log", 3)]),
+        tower: (Mallet, [("stone", 30), ("planks", 6)]),
+        well_shaft: (Mallet, []),
+        well_lining: (Mallet, [("stone", 6)]),
+        well_parapet: (Mallet, [("stone", 4)]),
+        windlass: (Hammer, [("log", 2), ("rope", 1), ("bucket", 1)]),
+        well_roof: (Hammer, [("planks", 4), ("log", 2)]),
+    ),
+)

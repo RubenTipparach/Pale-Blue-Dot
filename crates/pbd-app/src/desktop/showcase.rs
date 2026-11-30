@@ -2717,6 +2717,8 @@ impl Bot {
             .into_iter()
             .filter_map(|k| self.top_of(s, k))
             .collect();
+        // In a pit: the feet a metre or more under the generated ground.
+        let in_pit = surface_height(s.up) - (s.feet.length() - PLANET_RADIUS) > 0.8;
         for r in s.fine.set.finest_records() {
             let d = Vec3::from_slice(&r.direction_height[..3]);
             let Some(d) = d.try_normalize() else { continue };
@@ -2813,8 +2815,12 @@ impl Bot {
             if dist < near
                 || dist > far
                 // A rise matters only within reach: further off, the route
-                // walks up to it.
-                || (dist < 6.0 && rise.abs() > 1.6)
+                // walks up to it. From the floor of its own pit the walls
+                // are in reach up to head height, and are dug, which also
+                // opens the way out (2026-11-29: boxed in a trench for 7
+                // minutes, every wall refused as a 1.6 m rise and every
+                // roam out of it blocked by its own holes).
+                || (dist < 6.0 && rise.abs() > if in_pit { 2.6 } else { 1.6 })
                 || stations.iter().any(|st| st.distance(top) < 4.5)
             {
                 why[5] += 1;

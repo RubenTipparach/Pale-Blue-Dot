@@ -245,6 +245,8 @@ pub const GOODS: &[GoodRow] = &[
     row("stone-hammer", 1, "items/goods/stone-hammer.png"),
     row("bronze-hammer", 1, "items/goods/bronze-hammer.png"),
     row("iron-hammer", 1, "items/goods/iron-hammer.png"),
+    // townsfolk design 41b: cement, from the mixer (owner, 2026-11-29).
+    row("cement", 32, "items/goods/cement.png"),
     // ---- early-automation design 16.4: the aqueduct's little boat.
     row("aqueduct-boat", 16, "items/goods/aqueduct-boat.png"),
 ];
@@ -318,6 +320,7 @@ impl Good {
     pub const GRAVEL: Good = by_code_const("gravel");
     // townsfolk design 41: the grinder's output, and a road's waypoints.
     pub const CRUSHED_STONE: Good = by_code_const("crushed-stone");
+    pub const CEMENT: Good = by_code_const("cement");
     pub const SURVEY_STAKES: Good = by_code_const("survey-stakes");
     // player-building: a door to hang in a doorway.
     pub const DOOR: Good = by_code_const("door");

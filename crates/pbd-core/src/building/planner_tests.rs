@@ -559,6 +559,7 @@ fn an_old_save_has_no_sites_and_a_site_reads_back() {
         scaffold: BTreeSet::new(),
         cleared: false,
         wall: None,
+        bill: crate::building::site::BILL_CEMENT,
         well: None,
         aqueduct: None,
     };
@@ -966,4 +967,63 @@ fn each_piece_names_its_tool_and_its_strokes_by_tier() {
         tun.strokes_for(&course, Striker::Mallet),
         tun.strokes_of(&course)
     );
+}
+
+/// `townsfolk` design 41b: a stone wall is laid in cement now, and a site
+/// set out before cement keeps the bill it was set out with: its record,
+/// written with no `bill`, reads back as 0, the frozen table's, so what is
+/// still to build and what a piece taken down returns are what they were.
+#[test]
+fn a_site_set_out_before_cement_keeps_its_bill() {
+    let wall = Piece::new(
+        "stone",
+        Shape::Wall {
+            a: 1,
+            b: 2,
+            layer: GROUND,
+            opening: Opening::None,
+        },
+    );
+    let now = CostTable::shipped();
+    now.validate().unwrap();
+    let before = CostTable::before_cement();
+    before.validate().unwrap();
+    let new = now.cost_of(&wall, 1.0).unwrap();
+    assert!(new.contains(&("cement".into(), 1)), "{new:?}");
+    assert!(new.contains(&("crushed-stone".into(), 2)), "{new:?}");
+    assert!(new.contains(&("stone".into(), 3)), "{new:?}");
+    let old = before.cost_of(&wall, 1.0).unwrap();
+    assert_eq!(old, vec![("stone".into(), 5), ("planks".into(), 1)]);
+    // An old record has no `bill`: it reads as the table before cement.
+    let body = SiteBody {
+        name: "x".into(),
+        preset: None,
+        plan: cottage(),
+        chart: SiteChart {
+            origin: 1,
+            turn: 0,
+            base: GROUND,
+        },
+        marked: BTreeMap::new(),
+        scaffold: BTreeSet::new(),
+        cleared: false,
+        wall: None,
+        well: None,
+        bill: 0,
+        aqueduct: None,
+    };
+    let mut records = Records::default();
+    records.put(site_record(1, &body));
+    let line = records
+        .of_kind(SITE_RECORD)
+        .next()
+        .unwrap()
+        .line(&crate::records::Author::Player(0));
+    let old_line = line.replace(",\"bill\":0", "");
+    assert!(!old_line.contains("bill"), "{old_line}");
+    let (_, back) = crate::records::Record::parse_line(&old_line).expect("a record line");
+    let mut reopened = Records::default();
+    reopened.put(back);
+    assert_eq!(sites(&reopened).get(&1).map(|s| s.bill), Some(0));
+    assert_ne!(BILL_CEMENT, 0);
 }

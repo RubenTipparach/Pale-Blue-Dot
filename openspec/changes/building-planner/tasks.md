@@ -199,3 +199,10 @@ code is 5.4 and 5.5.
 - [ ] 5.6 The wall's staking, ghost and site path shared with
       `early-automation`'s aqueducts (its design 16.5), so the two use one
       tracing rule (`hex_line`) and one site path.
+- [x] 5.7 Walls laid in cement (design "Walls laid in cement"; owner
+      2026-11-29): `cement` at the mixer, stone and half-timber pieces,
+      ramparts, towers and wells costed in loose stone, crushed stone and
+      cement; old sites keep `building_costs_v0.ron` by `SiteBody::bill`.
+      Verify: `pbd_core::building::planner_tests::a_site_set_out_before_cement_keeps_its_bill`,
+      `wall::tests::every_wall_and_well_piece_has_a_cost`, the station test.
+      Desktop playtest owed: set out a stone cottage, make cement, build.

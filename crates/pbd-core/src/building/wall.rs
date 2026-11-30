@@ -630,6 +630,7 @@ pub fn site_body(plan: WallPlan, name: &str) -> super::site::SiteBody {
         scaffold: BTreeSet::new(),
         cleared: false,
         wall: Some(plan),
+        bill: super::site::BILL_CEMENT,
         well: None,
         aqueduct: None,
     }

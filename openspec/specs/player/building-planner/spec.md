@@ -92,3 +92,25 @@ world made since SHALL be Planned.
 
 - **WHEN** a world whose identity has no building setting is opened
 - **THEN** its building setting reads as Free
+
+### Requirement: Stone is laid in cement, and a site keeps its bill
+
+A stone or half-timber wall, door or window, a town wall's rampart course,
+a tower and a well's lining and parapet SHALL cost loose stone, crushed
+stone and cement (`cement`, made at the mixer from crushed stone and a
+fresh-water bucket, the bucket given back). A construction site SHALL keep
+the cost table it was set out with: a site set out before cement SHALL keep
+paying, and refunding, the table before it.
+
+#### Scenario: A stone wall today
+
+- **WHEN** a stone wall piece is costed for a site set out now
+- **THEN** it costs 3 stone, 2 crushed stone, 1 cement and 1 planks
+
+#### Scenario: A site set out before cement
+
+- **WHEN** a site record written before cement is read back
+- **THEN** its stone wall still costs 5 stone and 1 planks, and taking one
+  down gives back that bill's share
+
+Pinned by `pbd_core::building::planner_tests::a_site_set_out_before_cement_keeps_its_bill`.

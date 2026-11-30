@@ -446,12 +446,33 @@ impl Default for RecipeFile {
                 &[("stone", 2)],
                 &[("crushed-stone", 3)],
             ),
+            // Owner, 2026-11-29: "The grinder should also produce loose
+            // stone as well", "the grinder produces crushed and loose
+            // stone. You can feed loose stones in to make more crushed
+            // stone": a stone block ground into both (townsfolk design 41a);
+            // the loose stone goes back in by `crushed-stone`.
+            recipe(
+                "grind-stone",
+                "grinder",
+                4.0,
+                &[("block:stone", 1)],
+                &[("crushed-stone", 2), ("stone", 2)],
+            ),
             recipe(
                 "mixed-gravel",
                 "mixer",
                 6.0,
                 &[("crushed-stone", 3), ("block:sand", 1)],
                 &[("gravel", 4)],
+            ),
+            // townsfolk design 41b (owner, 2026-11-29): "Water+ crushed rocks
+            // = cement"; the bucket comes back.
+            recipe(
+                "cement",
+                "mixer",
+                6.0,
+                &[("crushed-stone", 2), ("water-bucket", 1)],
+                &[("cement", 2), ("bucket", 1)],
             ),
             // land-transport design 10: the wheel and the two carts.
             recipe(
@@ -1529,8 +1550,26 @@ mod tests {
         assert!(book.get("gravel").is_none(), "gravel by hand is retired");
         assert!(retired_inputs("gravel").is_some());
         // Crushed stone, and each sea piece crushed (`sea-gathering` 6).
-        assert_eq!(book.at("grinder").count(), 13);
-        assert_eq!(book.at("mixer").count(), 1);
+        // And loose stone from a stone block (design 41a, owner 2026-11-29).
+        assert_eq!(book.at("grinder").count(), 14);
+        let ground = book.get("grind-stone").unwrap();
+        assert_eq!(ground.station.code, "grinder");
+        assert_eq!(ground.inputs, vec![(Item::Block(Material::Stone), 1)]);
+        assert_eq!(
+            ground.outputs,
+            vec![
+                (Item::Good(Good::CRUSHED_STONE), 2),
+                (Item::Good(Good::LOOSE_STONE), 2)
+            ]
+        );
+        assert_eq!(book.at("mixer").count(), 2);
+        let cement = book.get("cement").unwrap();
+        assert_eq!(cement.station.code, "mixer");
+        assert_eq!(
+            cement.outputs,
+            vec![(Item::Good(Good::CEMENT), 2), (Item::Good(Good::BUCKET), 1)],
+            "the bucket comes back"
+        );
         let mixed = book.get("mixed-gravel").unwrap();
         assert_eq!(mixed.station.code, "mixer");
         assert_eq!(
