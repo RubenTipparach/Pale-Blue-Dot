@@ -184,3 +184,4 @@ Stages: **Listed** (not built), **Drafted** (published, waiting on the owner), *
 
 The thirteen of 2026-11-12 were published as one batch. Their commit (`d468860`) says "Fourteen",
 but it names thirteen subjects, and thirteen pages were published.
+| 60 (2026-11-18 account) | 2026-11-30 | M41 Intro cutscene added (`intro-cutscene`): Bedroll and Sleep after Make a fire, the nine-shot cutscene and the branch picker; https://claude.ai/artifact/UDFpDUV2D7wBzmwuWx8nCy. Waits for the owner's approval. |

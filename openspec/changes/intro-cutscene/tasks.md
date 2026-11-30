@@ -1,0 +1,17 @@
+## 1. Mockup
+
+- [ ] 1.1 (Published 2026-11-30: https://claude.ai/artifact/UDFpDUV2D7wBzmwuWx8nCy, on the tracker; waits for the owner's approval.) M41, `docs/mockups/intro-cutscene.html`: the new trunk nodes, the
+  cutscene's nine shots with Play, and the branch picker; lit at night;
+  descriptive text in its info modal; on the tracker. Verify: the owner
+  approves it.
+
+## 2. The game (after approval)
+
+- [ ] 2.1 The bedroll block and recipe, and the Bedroll and Sleep missions;
+  the branches need Sleep; a saved world keeps its open branches. Verify:
+  core tests on the mission chain with an old world's record.
+- [ ] 2.2 Sleeping runs the clock to night. Verify: an app test.
+- [ ] 2.3 The cutscene as a scripted scene, played once per world, skippable.
+  Verify: for the desktop session's playtest.
+- [ ] 2.4 The branch picker on waking. Verify: an app test that a pick pins
+  the branch.

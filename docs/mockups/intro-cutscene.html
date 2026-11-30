@@ -1,0 +1,456 @@
+<title>Intro Cutscene</title>
+<meta name="description" content="Pale Blue Dot's intro: a bedroll and a night's sleep after the campfire, the saucer, three star systems, the vortex of technology, and the branch picker on waking.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@400;600&family=VT323&display=swap">
+<style>
+:root {
+  --ink: #010000; --face: #1f3b52; --well: #011c34;
+  --text: #eab798; --text-dim: #cfaa81; --title: #faaf5c; --label: #fffefe; --label-dim: #92a3b2;
+  --stone-1: #1f3b52; --stone-2: #3e586e; --stone-3: #92a3b2; --oak: #8a5a3a; --oak-hi: #b0884a;
+  --rune: #84e3b5; --rune-dim: #53998b;
+  --page: #010e1a; --page-2: #011c34; --page-line: #1f3b52; --page-text: #bfcad7; --page-dim: #92a3b2;
+  --display: "Pixelify Sans", "VT323", ui-monospace, monospace;
+  --body: "VT323", ui-monospace, monospace;
+  color-scheme: dark;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --page: #010e1a; color-scheme: dark; } }
+:root[data-theme="dark"] { --page: #010e1a; color-scheme: dark; }
+* { box-sizing: border-box; }
+body { background: var(--page); color: var(--page-text); font: 18px/1.3 var(--body); margin: 0; overflow-x: hidden; }
+a { color: var(--rune); }
+header.top { padding: 8px 16px 6px; border-bottom: 1px solid var(--page-line); display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+header.top h1 { font: 600 24px/1.1 var(--display); color: var(--title); margin: 0; letter-spacing: 1px; text-shadow: 0 2px 0 var(--ink); }
+.infobtn { font: 600 18px/1 var(--body); width: 34px; height: 34px; border-radius: 50%; border: 1px solid var(--rune-dim); background: var(--page-2); color: var(--rune); cursor: pointer; }
+nav.tabs { display: flex; gap: 4px; padding: 6px 16px 0; border-bottom: 4px solid var(--stone-2); overflow-x: auto; }
+nav.tabs a { flex: none; padding: 6px 14px 4px; font: 20px/1 var(--body); letter-spacing: 1px; color: var(--label); text-decoration: none;
+  background: var(--stone-1); border: 2px solid var(--stone-2); border-bottom: 0; border-radius: 4px 4px 0 0; }
+nav.tabs a[aria-selected="true"] { background: var(--oak); border-color: var(--oak-hi); color: var(--ink); }
+main { padding: 12px 16px 24px; }
+section[hidden] { display: none !important; }
+
+/* ---- the mission tree (the game's missions screen) ---- */
+.tree { display: flex; align-items: center; gap: 0; overflow-x: auto; padding: 12px 0 20px; }
+.node { flex: none; width: 190px; background: var(--face); border: 3px solid var(--stone-2); border-radius: 3px; padding: 8px 10px; box-shadow: inset 0 0 0 2px var(--well); }
+.node h3 { margin: 0 0 4px; font: 600 18px/1.1 var(--display); color: var(--title); }
+.node .sub { color: var(--label-dim); font-size: 15px; }
+.node.new { border-color: var(--rune); box-shadow: 0 0 0 2px var(--rune-dim), inset 0 0 0 2px var(--well); }
+.node.now { border-color: var(--title); }
+.node ul { margin: 4px 0 0; padding: 0; list-style: none; font-size: 16px; color: var(--text); }
+.node li::before { content: "\25A1  "; color: var(--stone-3); }
+.wire { flex: none; width: 36px; height: 3px; background: var(--stone-3); }
+.tag { display: inline-block; font-size: 14px; color: var(--ink); background: var(--rune); padding: 0 5px; border-radius: 2px; margin-left: 4px; }
+.branches { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 8px; max-width: 900px; }
+.branches .node { width: auto; opacity: .55; }
+.lock { color: var(--label-dim); font-size: 15px; }
+h2.sec { font: 600 20px/1.2 var(--display); color: var(--title); margin: 8px 0 4px; }
+
+/* ---- the cutscene ---- */
+.stage { position: relative; width: 100%; max-width: 1100px; aspect-ratio: 16 / 9; background: #000; border: 3px solid var(--stone-2); }
+.stage canvas { width: 100%; height: 100%; display: block; }
+.sub-line { position: absolute; left: 0; right: 0; bottom: 6%; text-align: center; font: 600 clamp(16px, 2.6vw, 28px)/1.2 var(--display); color: #d6f7e6; text-shadow: 0 2px 0 #000, 0 0 12px #3fbf8f; pointer-events: none; }
+.flash { position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; }
+.fade { position: absolute; inset: 0; background: #000; opacity: 0; pointer-events: none; }
+.controls { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 8px 0; max-width: 1100px; }
+.controls button { font: 18px/1 var(--body); color: var(--label); background: var(--stone-1); border: 2px solid var(--stone-2); padding: 5px 10px; border-radius: 3px; cursor: pointer; }
+.controls button.on { background: var(--oak); color: var(--ink); border-color: var(--oak-hi); }
+.controls .play { background: var(--oak); color: var(--ink); border-color: var(--oak-hi); min-width: 84px; }
+.picker { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; }
+.picker.show { display: flex; }
+
+/* ---- the branch picker (the UI kit's timber panel) ---- */
+.panel { background: var(--face); border: 6px solid var(--oak); outline: 3px solid var(--ink); padding: 14px; width: min(560px, 94%); box-shadow: inset 0 0 0 3px var(--oak-hi); }
+.panel .lintel { font: 600 22px/1 var(--display); color: var(--ink); background: var(--oak-hi); display: inline-block; padding: 4px 12px; margin: -26px 0 10px; border: 2px solid var(--ink); }
+.panel .choices { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; }
+.panel button.choice { text-align: left; font: 18px/1.15 var(--body); background: var(--well); color: var(--text); border: 2px solid var(--stone-2); padding: 7px 9px; cursor: pointer; border-radius: 2px; }
+.panel button.choice b { display: block; color: var(--title); font: 600 18px/1.1 var(--display); }
+.panel button.choice[aria-pressed="true"] { border-color: var(--rune); box-shadow: 0 0 0 2px var(--rune-dim); }
+.panel .go { margin-top: 10px; display: flex; justify-content: flex-end; }
+.panel .go button { font: 20px/1 var(--body); background: var(--oak); color: var(--ink); border: 2px solid var(--oak-hi); padding: 6px 16px; cursor: pointer; }
+.panel .picked { color: var(--rune); min-height: 1.3em; margin-top: 6px; }
+
+/* ---- info modal ---- */
+dialog { max-width: min(720px, 94vw); background: var(--page-2); color: var(--page-text); border: 2px solid var(--stone-2); padding: 16px 20px; font: 18px/1.35 var(--body); }
+dialog::backdrop { background: rgba(0, 0, 0, .6); }
+dialog h2 { font: 600 20px/1.2 var(--display); color: var(--title); margin: 12px 0 4px; }
+dialog ol, dialog ul { padding-left: 22px; }
+dialog .x { float: right; font: 20px/1 var(--body); background: none; border: 0; color: var(--label); cursor: pointer; }
+@media (max-width: 500px) { .node { width: 160px; } }
+</style>
+
+<header class="top">
+  <h1>Intro Cutscene</h1>
+  <p style="margin:0"><a href="https://claude.ai/artifact/VyvoqUcJ869F7Hi6C5dxuA">All Pale Blue Dot mockups (the tracker)</a></p>
+  <button class="infobtn" id="infoBtn" aria-label="About this mockup">i</button>
+</header>
+<nav class="tabs" role="tablist">
+  <a href="#missions" role="tab" data-tab="missions">MISSIONS</a>
+  <a href="#cutscene" role="tab" data-tab="cutscene">CUTSCENE</a>
+  <a href="#wake" role="tab" data-tab="wake">WAKE UP</a>
+</nav>
+
+<main>
+<section id="tab-missions" data-panel="missions">
+  <h2 class="sec">0 · Hands to tools</h2>
+  <div class="tree" aria-label="The end of the starter trunk">
+    <div class="node"><h3>Stone tools</h3><div class="sub">trunk</div><ul><li>Make a stone pickaxe</li><li>Make a stone shovel</li></ul></div>
+    <div class="wire"></div>
+    <div class="node"><h3>Make a fire</h3><div class="sub">trunk</div><ul><li>Make a campfire</li><li>Set it down</li></ul></div>
+    <div class="wire"></div>
+    <div class="node new"><h3>Bedroll <span class="tag">NEW</span></h3><div class="sub">after Make a fire</div><ul><li>Make a bedroll 0/1</li><li>Set it down 0/1</li></ul><div class="lock">6 fibre</div></div>
+    <div class="wire"></div>
+    <div class="node new now"><h3>Sleep <span class="tag">NEW</span></h3><div class="sub">after Bedroll</div><ul><li>Sleep in the bedroll</li></ul></div>
+    <div class="wire" style="background:var(--rune)"></div>
+    <div class="node" style="border-style:dashed"><h3>???</h3><div class="sub">a night to remember</div></div>
+  </div>
+  <h2 class="sec">Opened by Sleep</h2>
+  <div class="branches">
+    <div class="node"><h3>Fishing</h3><ul><li>Make a fishing rod</li></ul></div>
+    <div class="node"><h3>Farming</h3><ul><li>Find seeds</li></ul></div>
+    <div class="node"><h3>Herding</h3><ul><li>Make fences</li></ul></div>
+    <div class="node"><h3>Mining</h3><ul><li>Dig into the hill</li></ul></div>
+    <div class="node"><h3>Building</h3><ul><li>Build a shelter</li></ul></div>
+    <div class="node"><h3>Storage</h3><ul><li>Make a chest</li></ul></div>
+  </div>
+</section>
+
+<section id="tab-cutscene" data-panel="cutscene" hidden>
+  <div class="stage" id="stage">
+    <canvas id="view"></canvas>
+    <div class="fade" id="fade"></div>
+    <div class="flash" id="flash"></div>
+    <div class="sub-line" id="subline"></div>
+    <div class="picker" id="stagePicker"></div>
+  </div>
+  <div class="controls" id="controls">
+    <button class="play" id="play">PLAY</button>
+  </div>
+</section>
+
+<section id="tab-wake" data-panel="wake" hidden>
+  <div id="wakePanel" style="display:flex;justify-content:center;padding:28px 0"></div>
+</section>
+</main>
+
+<dialog id="info">
+  <button class="x" id="infoX" aria-label="Close">✕</button>
+  <h2>The intro (change <code>intro-cutscene</code>, M41)</h2>
+  <p>The owner, 2026-11-30: after Make a fire, a bedroll from plant fibre and a night's sleep in it. The night comes as you sleep (already night, the scene plays at once). A flying saucer's light wakes you, its beam lifts you aboard, and aliens take you on a ride: out of the window the world falls away. They show you three star systems, a dead world, a prosperous ecumenopolis and a solarpunk world, a taste of what is ahead. "What path will you take?" Beams of knowledge, a vortex of technology, and you wake by your bedroll and pick the branch to follow.</p>
+  <h2>Tabs</h2>
+  <ul>
+    <li><b>Missions</b>: the trunk's end as the missions screen shows it, with the two new nodes, and the branches that now wait on Sleep.</li>
+    <li><b>Cutscene</b>: the nine shots. PLAY runs them all (about 75 s); a numbered button jumps to a shot and holds it. Nothing moves until you press one.</li>
+    <li><b>Wake up</b>: the branch picker by itself.</li>
+  </ul>
+  <h2>The shots</h2>
+  <ol>
+    <li>Asleep: the sky turns from dusk to night over the camp; a light grows overhead.</li>
+    <li>The saucer hangs over the camp; its beam lifts you.</li>
+    <li>Inside: two aliens either side of the round window; the planet falls away.</li>
+    <li>A dead world under a dim red star.</li>
+    <li>An ecumenopolis, its night side one city.</li>
+    <li>A solarpunk world with orbital gardens.</li>
+    <li>"What path will you take?" and the beams.</li>
+    <li>The vortex: windmill, gear, cart wheel, train, rocket, reactor, station ring.</li>
+    <li>Morning by the bedroll, and the branch picker.</li>
+  </ol>
+  <h2>In the game</h2>
+  <ul>
+    <li>Bedroll and Sleep are appended to the starter missions; the branches that needed Fire need Sleep. A saved world that already has its branches open keeps them.</li>
+    <li>Every branch stays open whatever is picked; the pick is the one the missions screen and the compass point at. In Survival it is the path picker the tree already has.</li>
+    <li>The scene plays once per world and can be skipped with Esc.</li>
+    <li>The aliens, the saucer and the worlds here are blocked out to show the shots and their timing; the game builds them textured, in its palette, lit as the scene is.</li>
+  </ul>
+  <h2>Recommendations taken (ask only with screenshots)</h2>
+  <ul><li>The bedroll costs 6 fibre.</li><li>The scene plays once per world.</li></ul>
+</dialog>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+"use strict";
+// ================================================================ tabs and modal
+const tabs = [...document.querySelectorAll("nav.tabs a")];
+const panels = [...document.querySelectorAll("[data-panel]")];
+let cut = null;
+function openTab(name) {
+  if (!panels.some(p => p.dataset.panel === name)) name = "missions";
+  tabs.forEach(t => t.setAttribute("aria-selected", String(t.dataset.tab === name)));
+  panels.forEach(p => { p.hidden = p.dataset.panel !== name; });
+  if (name === "cutscene") { if (!cut) cut = makeCutscene(); cut.start(); } else if (cut) cut.stop();
+}
+window.addEventListener("hashchange", () => openTab(location.hash.slice(1)));
+openTab(location.hash.slice(1) || "missions");
+const info = document.getElementById("info");
+document.getElementById("infoBtn").onclick = () => info.showModal();
+document.getElementById("infoX").onclick = () => info.close();
+info.addEventListener("click", e => { if (e.target === info) info.close(); });
+
+// ================================================================ the branch picker
+const BRANCHES = [
+  ["Fishing", "Make a fishing rod"], ["Farming", "Find seeds"], ["Herding", "Make fences"],
+  ["Mining", "Dig into the hill"], ["Building", "Build a shelter"], ["Storage", "Make a chest"],
+];
+function picker(host, onGo) {
+  host.innerHTML = "";
+  const p = document.createElement("div"); p.className = "panel";
+  p.innerHTML = '<div class="lintel">WHAT PATH WILL YOU TAKE?</div><div class="choices"></div><div class="picked"></div><div class="go"><button>FOLLOW</button></div>';
+  const box = p.querySelector(".choices"), said = p.querySelector(".picked");
+  let chosen = 0;
+  BRANCHES.forEach(([name, first], i) => {
+    const b = document.createElement("button"); b.className = "choice";
+    b.innerHTML = "<b>" + name + "</b>" + first;
+    b.setAttribute("aria-pressed", String(i === 0));
+    b.onclick = () => { chosen = i; box.querySelectorAll("button").forEach((x, j) => x.setAttribute("aria-pressed", String(j === i))); };
+    box.appendChild(b);
+  });
+  p.querySelector(".go button").onclick = () => { said.textContent = BRANCHES[chosen][0] + " pinned: " + BRANCHES[chosen][1]; if (onGo) onGo(); };
+  host.appendChild(p);
+}
+picker(document.getElementById("wakePanel"));
+
+// ================================================================ pixel textures
+function pix(w, h, fn) {
+  const c = document.createElement("canvas"); c.width = w; c.height = h;
+  const g = c.getContext("2d"), d = g.createImageData(w, h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const [r, gg, b] = fn(x, y); const i = (y * w + x) * 4; d.data[i] = r; d.data[i + 1] = gg; d.data[i + 2] = b; d.data[i + 3] = 255; }
+  g.putImageData(d, 0, 0);
+  const t = new THREE.CanvasTexture(c); t.magFilter = t.minFilter = THREE.NearestFilter; t.generateMipmaps = false; t.encoding = THREE.sRGBEncoding;
+  return t;
+}
+let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+const hash = (x, y) => { const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return s - Math.floor(s); };
+
+// ================================================================ the cutscene
+function makeCutscene() {
+  const canvas = document.getElementById("view"), stage = document.getElementById("stage");
+  const R = new THREE.WebGLRenderer({ canvas, antialias: true });
+  R.outputEncoding = THREE.sRGBEncoding; R.setPixelRatio(Math.min(2, devicePixelRatio));
+  const scene = new THREE.Scene();
+  const cam = new THREE.PerspectiveCamera(55, 16 / 9, 0.05, 4000);
+  const sub = document.getElementById("subline"), fade = document.getElementById("fade"), flash = document.getElementById("flash");
+  const stagePicker = document.getElementById("stagePicker");
+
+  const L = (c, s) => new THREE.MeshLambertMaterial({ color: c, ...(s || {}) });
+  const glow = c => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false });
+  const lathe = (pts, seg) => { const g = new THREE.LatheGeometry(pts.map(([x, y]) => new THREE.Vector2(x, y)), seg || 24); g.computeVertexNormals(); return g; };
+
+  // ---------------- the camp
+  const camp = new THREE.Group(); scene.add(camp);
+  const groundTex = pix(32, 32, (x, y) => { const n = hash(x, y); const g = n > .8 ? [70, 98, 46] : n > .5 ? [84, 112, 52] : [96, 124, 58]; return g; });
+  groundTex.wrapS = groundTex.wrapT = THREE.RepeatWrapping; groundTex.repeat.set(60, 60);
+  const ground = new THREE.Mesh(new THREE.CircleGeometry(160, 48), L(0xffffff, { map: groundTex }));
+  ground.rotation.x = -Math.PI / 2; camp.add(ground);
+  // the fire: a ring of stones shaped as one lumpy lathe, logs, and its flame
+  const stoneTex = pix(16, 16, (x, y) => { const n = hash(x + 3, y); return n > .6 ? [128, 124, 118] : [104, 100, 96]; });
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.55, 0.16, 6, 14), L(0xffffff, { map: stoneTex }));
+  ring.rotation.x = Math.PI / 2; ring.position.y = 0.08; camp.add(ring);
+  const logTex = pix(16, 16, (x, y) => (y % 5 === 0 ? [74, 48, 30] : [110, 74, 44]));
+  for (let i = 0; i < 3; i++) { const lg = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.09, 0.9, 7), L(0xffffff, { map: logTex })); lg.rotation.z = Math.PI / 2.4; lg.rotation.y = i * 2.1; lg.position.y = 0.2; camp.add(lg); }
+  const flame = new THREE.Mesh(lathe([[0, 0], [0.22, 0.12], [0.18, 0.4], [0.06, 0.75], [0, 0.85]], 10), new THREE.MeshBasicMaterial({ color: 0xffa040 }));
+  flame.position.y = 0.15; camp.add(flame);
+  const fireLight = new THREE.PointLight(0xff9a4a, 2.2, 14, 2); fireLight.position.set(0, 0.8, 0); camp.add(fireLight);
+  // the bedroll: one rounded roll, the sleeper's head out of its end
+  const rollTex = pix(16, 16, (x, y) => (x % 8 < 2 ? [92, 110, 70] : [120, 136, 84]));
+  const bedroll = new THREE.Mesh(lathe([[0, 0], [0.26, 0.05], [0.3, 0.4], [0.3, 1.5], [0.24, 1.75], [0, 1.8]], 16), L(0xffffff, { map: rollTex }));
+  bedroll.rotation.z = -Math.PI / 2; bedroll.scale.set(1, 1, 0.55); bedroll.position.set(1.4, 0.17, 0.6); camp.add(bedroll);
+  // the player: the townsfolk figure's blocky head and body in one piece each
+  const skin = L(0xe2ac80), shirt = L(0xd8c8a0), hair = L(0x3b2a1e), trousers = L(0x5c9a46);
+  const player = new THREE.Group();
+  const body = new THREE.Mesh(lathe([[0, 0], [0.2, 0.02], [0.24, 0.3], [0.2, 0.55], [0, 0.6]], 12), shirt); player.add(body);
+  const legs = new THREE.Mesh(lathe([[0, -0.45], [0.16, -0.42], [0.18, 0], [0, 0.02]], 10), trousers); player.add(legs);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.28, 14, 10), skin); head.scale.set(1, 0.95, 0.95); head.position.y = 0.86; player.add(head);
+  const hairCap = new THREE.Mesh(new THREE.SphereGeometry(0.3, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.55), hair); hairCap.position.y = 0.9; player.add(hairCap);
+  camp.add(player);
+  // pines round the clearing, each one lathed trunk-to-tip
+  const pineTex = pix(16, 16, (x, y) => (hash(x, y) > .7 ? [36, 70, 44] : [46, 86, 52]));
+  const pine = lathe([[0, 0], [0.18, 0], [0.16, 0.9], [1.4, 1.0], [0.5, 2.4], [1.0, 2.5], [0.3, 3.8], [0.7, 3.9], [0, 5.4]], 9);
+  for (let i = 0; i < 26; i++) { const a = rnd() * Math.PI * 2, r = 9 + rnd() * 30; const t = new THREE.Mesh(pine, L(0xffffff, { map: pineTex })); t.position.set(Math.cos(a) * r, 0, Math.sin(a) * r); t.scale.setScalar(0.8 + rnd() * 0.9); camp.add(t); }
+  const moon = new THREE.DirectionalLight(0x8090c0, 0.25); moon.position.set(-20, 30, 10); camp.add(moon);
+  const sunL = new THREE.DirectionalLight(0xffe2b0, 0); sunL.position.set(30, 20, -10); camp.add(sunL);
+  const amb = new THREE.HemisphereLight(0x8aa8d8, 0x2a2418, 0.15); scene.add(amb);
+
+  // ---------------- stars (shared by every shot)
+  const sg = new THREE.BufferGeometry(), sp = [];
+  for (let i = 0; i < 2500; i++) { const v = new THREE.Vector3(rnd() * 2 - 1, rnd() * 2 - 1, rnd() * 2 - 1).normalize().multiplyScalar(1500); sp.push(v.x, v.y, v.z); }
+  sg.setAttribute("position", new THREE.Float32BufferAttribute(sp, 3));
+  const stars = new THREE.Points(sg, new THREE.PointsMaterial({ color: 0xffffff, size: 2, sizeAttenuation: false, transparent: true }));
+  scene.add(stars);
+
+  // ---------------- the saucer: one lathed hull, a dome, a rim of lights
+  const hullTex = pix(32, 8, (x, y) => (x % 8 === 0 ? [70, 84, 96] : y < 3 ? [150, 162, 172] : [120, 132, 142]));
+  hullTex.wrapS = THREE.RepeatWrapping; hullTex.repeat.set(4, 1);
+  const saucer = new THREE.Group();
+  saucer.add(new THREE.Mesh(lathe([[0, -0.6], [1.6, -0.5], [3.6, -0.05], [4.2, 0.05], [3.4, 0.45], [1.8, 0.7], [0, 0.75]], 40), L(0xffffff, { map: hullTex })));
+  saucer.add(new THREE.Mesh(lathe([[0, 0.7], [1.4, 0.72], [1.2, 1.3], [0.6, 1.7], [0, 1.8]], 30), new THREE.MeshLambertMaterial({ color: 0x84e3b5, emissive: 0x1d5a48, transparent: true, opacity: 0.8 })));
+  const rimLights = [];
+  for (let i = 0; i < 16; i++) { const a = i / 16 * Math.PI * 2; const m = new THREE.Mesh(new THREE.SphereGeometry(0.13, 8, 6), new THREE.MeshBasicMaterial({ color: 0x9ff7d0 })); m.position.set(Math.cos(a) * 3.95, 0.02, Math.sin(a) * 3.95); saucer.add(m); rimLights.push(m); }
+  const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 3.2, 1, 28, 1, true), glow(0x9ff7d0)); beam.material.side = THREE.DoubleSide;
+  saucer.add(beam);
+  const spot = new THREE.SpotLight(0xb8ffe4, 0, 60, 0.5, 0.5, 1.2); spot.position.set(0, -0.6, 0); saucer.add(spot); saucer.add(spot.target); spot.target.position.set(0, -20, 0);
+  scene.add(saucer);
+
+  // ---------------- inside the saucer: a curved wall with a round window, two aliens
+  const inside = new THREE.Group(); scene.add(inside);
+  const wallShape = new THREE.Shape(); wallShape.moveTo(-8, -5); wallShape.lineTo(8, -5); wallShape.lineTo(8, 5); wallShape.lineTo(-8, 5); wallShape.lineTo(-8, -5);
+  const hole = new THREE.Path(); hole.absarc(0, 0.6, 1.9, 0, Math.PI * 2, true); wallShape.holes.push(hole);
+  const panelTex = pix(32, 32, (x, y) => (x % 16 === 0 || y % 16 === 0 ? [40, 52, 66] : [66, 80, 96]));
+  panelTex.wrapS = panelTex.wrapT = THREE.RepeatWrapping; panelTex.repeat.set(0.5, 0.5);
+  const wall = new THREE.Mesh(new THREE.ShapeGeometry(wallShape, 32), L(0xffffff, { map: panelTex, side: THREE.DoubleSide }));
+  inside.add(wall);
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(1.95, 0.12, 10, 48), L(0x9aa6b2)); rim.position.y = 0.6; inside.add(rim);
+  const floor = new THREE.Mesh(new THREE.CircleGeometry(8, 32), L(0x2a3644)); floor.rotation.x = -Math.PI / 2; floor.position.set(0, -2.6, 3); inside.add(floor);
+  const cabinLight = new THREE.PointLight(0x84e3b5, 1.6, 14, 2); cabinLight.position.set(0, 2.5, 4); inside.add(cabinLight);
+  function alien(x) {
+    const g = new THREE.Group();
+    const s = new THREE.MeshLambertMaterial({ color: 0x8fb8a0, emissive: 0x0c2018 });
+    g.add(new THREE.Mesh(lathe([[0, 0], [0.32, 0.05], [0.36, 0.5], [0.22, 1.1], [0.12, 1.3], [0, 1.32]], 16), s));
+    const hd = new THREE.Mesh(lathe([[0, -0.32], [0.22, -0.3], [0.4, 0], [0.5, 0.32], [0.44, 0.55], [0.2, 0.7], [0, 0.72]], 20), s); hd.position.y = 1.55; g.add(hd);
+    for (const sx of [-1, 1]) { const e = new THREE.Mesh(new THREE.SphereGeometry(0.13, 12, 8), new THREE.MeshBasicMaterial({ color: 0x06100c })); e.scale.set(1, 1.6, 0.4); e.position.set(sx * 0.17, 1.62, 0.38); e.rotation.z = sx * 0.4; g.add(e); }
+    const arm = new THREE.Mesh(lathe([[0, 0], [0.07, 0.02], [0.06, 0.6], [0.04, 0.85], [0, 0.88]], 8), s); arm.position.set(0.3, 1.05, 0); arm.rotation.z = -0.3; g.add(arm); g.userData.arm = arm;
+    g.position.set(x, -2.6, 1.6); g.rotation.y = x > 0 ? -0.5 : 0.5; inside.add(g); return g;
+  }
+  const aliens = [alien(-3.1), alien(3.1)];
+  aliens[1].scale.setScalar(0.92);
+  const beams = aliens.map(() => { const b = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.08, 1, 12, 1, true), glow(0xb8ffe4)); b.material.side = THREE.DoubleSide; inside.add(b); return b; });
+
+  // ---------------- planets and their suns
+  const space = new THREE.Group(); scene.add(space);
+  const planet = new THREE.Mesh(new THREE.SphereGeometry(10, 48, 32), new THREE.MeshLambertMaterial({ color: 0xffffff })); space.add(planet);
+  const sun = new THREE.Mesh(new THREE.SphereGeometry(6, 24, 16), new THREE.MeshBasicMaterial({ color: 0xffffff })); space.add(sun);
+  const sunLight = new THREE.PointLight(0xffffff, 1.6, 0, 0); space.add(sunLight);
+  const gardens = new THREE.Group(); space.add(gardens);
+  for (let i = 0; i < 9; i++) { const a = i / 9 * Math.PI * 2; const gTex = pix(8, 8, (x, y) => (hash(x + i, y) > .4 ? [96, 172, 84] : [70, 140, 120])); const m = new THREE.Mesh(new THREE.TorusGeometry(1.1, 0.35, 8, 16), new THREE.MeshLambertMaterial({ map: gTex, emissive: 0x0c2a10 })); m.position.set(Math.cos(a) * 15, 0, Math.sin(a) * 15); m.lookAt(0, 0, 0); gardens.add(m); }
+  const home = pix(128, 64, (x, y) => { const n = hash(Math.floor(x / 4), Math.floor(y / 4)); const lat = Math.abs(y - 32) / 32; if (lat > .85) return [220, 230, 236]; return n > .55 ? (n > .8 ? [150, 130, 90] : [84, 120, 60]) : [28, 70, 120]; });
+  const dead = pix(128, 64, (x, y) => { const n = hash(Math.floor(x / 3), Math.floor(y / 3)); const c = hash(Math.floor(x / 12), Math.floor(y / 12)) > .82 ? 60 : 0; const v = 92 + n * 40 - c; return [v + 12, v, v - 8]; });
+  const city = pix(256, 128, (x, y) => { const lit = (x % 4 === 0 || y % 4 === 0) && hash(x, y) > .35; const v = hash(Math.floor(x / 8), Math.floor(y / 8)); return lit ? [255, 200 + v * 40, 110] : [26 + v * 20, 28 + v * 20, 40 + v * 24]; });
+  const punk = pix(128, 64, (x, y) => { const n = hash(Math.floor(x / 3), Math.floor(y / 3)); const lat = Math.abs(y - 32) / 32; if (lat > .88) return [236, 244, 240]; return n > .5 ? (n > .85 ? [230, 220, 160] : [96, 180, 92]) : [40, 150, 170]; });
+  const SYSTEMS = {
+    home: { map: home, sun: 0xfff2d0, light: 1.4, emissive: 0x000000 },
+    dead: { map: dead, sun: 0xd0502c, light: 1.6, emissive: 0x000000 },
+    city: { map: city, sun: 0xd8e4ff, light: 0.5, emissive: 0xffffff },
+    punk: { map: punk, sun: 0xfff6c8, light: 1.8, emissive: 0x000000 },
+  };
+  function world(kind) {
+    const s = SYSTEMS[kind];
+    planet.material.map = s.map; planet.material.emissive.set(s.emissive); planet.material.emissiveMap = kind === "city" ? s.map : null; planet.material.emissiveIntensity = kind === "city" ? 0.55 : 0; planet.material.needsUpdate = true;
+    sun.material.color.set(s.sun); sunLight.color.set(s.sun); sunLight.intensity = s.light;
+    gardens.visible = kind === "punk";
+  }
+
+  // ---------------- the vortex: rings of streaks and the technologies flying past
+  const vortex = new THREE.Group(); scene.add(vortex);
+  const vg = new THREE.BufferGeometry(), vp = [], vc = [];
+  for (let i = 0; i < 6000; i++) { const a = rnd() * Math.PI * 2, r = 2.5 + rnd() * 1.5, z = -rnd() * 200; vp.push(Math.cos(a) * r, Math.sin(a) * r, z); const h = rnd(); vc.push(0.5 + h * .5, 0.8, 1); }
+  vg.setAttribute("position", new THREE.Float32BufferAttribute(vp, 3)); vg.setAttribute("color", new THREE.Float32BufferAttribute(vc, 3));
+  const streaks = new THREE.Points(vg, new THREE.PointsMaterial({ size: 3, sizeAttenuation: false, vertexColors: true, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false }));
+  vortex.add(streaks);
+  const techMat = c => new THREE.MeshLambertMaterial({ color: c, emissive: c, emissiveIntensity: 0.35 });
+  function gear() { const s = new THREE.Shape(); const n = 12; for (let i = 0; i <= n * 2; i++) { const a = i / (n * 2) * Math.PI * 2, r = i % 2 ? 0.75 : 1; const px = Math.cos(a) * r, py = Math.sin(a) * r; i ? s.lineTo(px, py) : s.moveTo(px, py); } const h = new THREE.Path(); h.absarc(0, 0, 0.3, 0, Math.PI * 2, true); s.holes.push(h); return new THREE.ExtrudeGeometry(s, { depth: 0.25, bevelEnabled: true, bevelSize: 0.05, bevelThickness: 0.05, bevelSegments: 2 }); }
+  const TECH = [
+    () => { const g = new THREE.Group(); g.add(new THREE.Mesh(lathe([[0, -1.2], [0.45, -1.2], [0.3, 0.8], [0, 1]], 8), techMat(0xcfaa81))); for (let i = 0; i < 4; i++) { const b = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.3, 0.04), techMat(0xeab798)); b.position.set(0, 0.85, 0.35); b.rotation.z = i * Math.PI / 2; b.geometry.translate(0, 0.65, 0); g.add(b); } return g; },
+    () => new THREE.Mesh(gear(), techMat(0x92a3b2)),
+    () => { const g = new THREE.Group(); g.add(new THREE.Mesh(new THREE.TorusGeometry(0.9, 0.1, 8, 24), techMat(0x8a5a3a))); for (let i = 0; i < 6; i++) { const s = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 1.8, 6), techMat(0xb0884a)); s.rotation.z = i * Math.PI / 6; g.add(s); } return g; },
+    () => { const g = new THREE.Group(); g.add(new THREE.Mesh(lathe([[0, -1], [0.4, -0.95], [0.45, 0.6], [0.3, 0.9], [0, 1]], 14), techMat(0x6a8aa8))); g.rotation.z = Math.PI / 2; return g; },
+    () => new THREE.Mesh(lathe([[0, -1.3], [0.35, -1.25], [0.42, -0.6], [0.4, 0.6], [0.25, 1.1], [0, 1.45]], 18), techMat(0xdfe6ee)),
+    () => new THREE.Mesh(lathe([[0, -1], [0.9, -1], [0.62, 0.1], [0.7, 1], [0, 1]], 22), techMat(0xbfcad7)),
+    () => new THREE.Mesh(new THREE.TorusGeometry(1.1, 0.22, 10, 36), techMat(0x84e3b5)),
+  ];
+  const flying = TECH.map((make, i) => { const m = make(); m.userData.at = i / TECH.length; vortex.add(m); return m; });
+
+  // ================================================================ the shots
+  const sky = new THREE.Color();
+  const DUSK = new THREE.Color(0x6a5a8a), NIGHT = new THREE.Color(0x05070f), DAY = new THREE.Color(0x8fc4e8), BEAMSKY = new THREE.Color(0x10302a);
+  const ease = t => t * t * (3 - 2 * t), mix = (a, b, t) => a + (b - a) * t, clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  function show(g) { for (const x of [camp, saucer, inside, space, vortex]) x.visible = x === g || (g === camp && x === saucer); stars.visible = g !== vortex; }
+  function lying(on) {
+    if (on) { player.rotation.set(0, 0, -Math.PI / 2); player.position.set(2.7, 0.3, 0.6); }
+    else { player.rotation.set(0, 0, 0); player.position.set(2.2, 0.45, -0.4); }
+  }
+  const SHOTS = [
+    { name: "Asleep", s: 9, line: "", run(t) {
+      show(camp); saucer.visible = t > 0.75; lying(true);
+      sky.copy(DUSK).lerp(NIGHT, ease(clamp(t / 0.6, 0, 1)));
+      if (t > 0.75) sky.lerp(BEAMSKY, (t - 0.75) / 0.25 * 0.6);
+      moon.intensity = 0.25; sunL.intensity = mix(0.6, 0, ease(clamp(t / 0.6, 0, 1))); amb.intensity = mix(0.35, 0.12, t);
+      saucer.position.set(0, mix(60, 30, clamp((t - 0.75) / 0.25, 0, 1)), 0); beam.visible = false; spot.intensity = (t > .75 ? (t - .75) * 6 : 0);
+      cam.position.set(4.5, 1.6, 4.5); cam.lookAt(1.5, 0.6 + t * 3, 0);
+    } },
+    { name: "The beam", s: 9, line: "", run(t) {
+      show(camp); lying(false); sky.copy(BEAMSKY); amb.intensity = 0.18; sunL.intensity = 0;
+      saucer.position.set(0.6, 14, 0.3); saucer.rotation.y = t * 1.2;
+      beam.visible = true; beam.scale.set(1, 14, 1); beam.position.y = -7; spot.intensity = 3;
+      const lift = ease(clamp((t - 0.25) / 0.75, 0, 1));
+      player.position.set(mix(2.2, 0.6, lift), 0.45 + lift * 12, mix(-0.4, 0.3, lift)); player.rotation.y = t * 3;
+      cam.position.set(9, 1.2, 9); cam.lookAt(0.6, 3 + lift * 8, 0);
+    } },
+    { name: "Aboard", s: 9, line: "", run(t) {
+      show(inside); space.visible = true; world("home"); sky.copy(NIGHT);
+      planet.position.set(0, 0.6, -14 - ease(t) * 70); planet.rotation.y = t * 0.6; sun.position.set(-160, 60, -400); sunLight.position.copy(sun.position);
+      aliens.forEach((a, i) => { a.userData.arm.rotation.z = -0.3 - Math.sin(t * 9 + i) * 0.15; }); beams.forEach(b => b.visible = false);
+      cam.position.set(0, 0.2, 7.5); cam.lookAt(0, 0.4, 0);
+    } },
+    ...[["dead", "A dead world"], ["city", "A city world"], ["punk", "A green world"]].map(([kind, name]) => ({ name, s: 8, line: "", run(t) {
+      show(space); world(kind); sky.copy(NIGHT);
+      planet.position.set(0, 0, 0); planet.rotation.y = t * 0.5 + 1; sun.position.set(90, 20, -160); sunLight.position.copy(sun.position);
+      gardens.rotation.y = t * 0.4;
+      const a = 0.6 + t * 0.5; cam.position.set(Math.sin(a) * 30, 6 - t * 3, Math.cos(a) * 30); cam.lookAt(0, 0, 0);
+    } })),
+    { name: "The question", s: 8, line: "What path will you take?", run(t) {
+      show(inside); space.visible = true; world("punk"); sky.copy(NIGHT); planet.position.set(0, 0.6, -60); sun.position.set(-160, 60, -400);
+      cam.position.set(0, 0.2, 6.5); cam.lookAt(0, 0.2, 0);
+      const on = t > 0.45; aliens.forEach((a, i) => { a.userData.arm.rotation.z = on ? -1.9 : -0.3; });
+      beams.forEach((b, i) => { b.visible = on; if (!on) return; const from = new THREE.Vector3(i ? 3.1 : -3.1, -0.8, 1.6), to = cam.position.clone().add(new THREE.Vector3(0, -0.1, -0.5)); const mid = from.clone().add(to).multiplyScalar(0.5); b.position.copy(mid); b.scale.set(1 + Math.sin(t * 60) * .2, from.distanceTo(to), 1); b.lookAt(to); b.rotateX(Math.PI / 2); });
+      flash.style.opacity = on ? (0.25 + Math.sin(t * 40) * 0.15) * clamp((t - .45) * 4, 0, 1) : 0;
+    } },
+    { name: "The vortex", s: 10, line: "", run(t) {
+      show(vortex); sky.copy(new THREE.Color(0x030612)); flash.style.opacity = Math.max(0, 0.9 - t * 6);
+      streaks.rotation.z = t * 9; streaks.position.z = (t * 300) % 100;
+      flying.forEach((m, i) => { const k = (t * 1.6 + m.userData.at) % 1; m.position.set(Math.sin(i * 2.4 + t * 5) * 1.3, Math.cos(i * 2.4 + t * 5) * 1.0, mix(-60, 9, k)); m.scale.setScalar(1.3); m.rotation.set(t * 4 + i, t * 3, 0); });
+      cam.position.set(0, 0, 10); cam.lookAt(0, 0, -50);
+    } },
+    { name: "Morning", s: 10, line: "", run(t) {
+      show(camp); saucer.visible = false; flash.style.opacity = Math.max(0, 1 - t * 5); lying(false);
+      player.position.set(2.2, 0.45, 1.6); player.rotation.set(0, -0.6, 0);
+      sky.copy(DAY); sunL.intensity = 0.9; amb.intensity = 0.55; moon.intensity = 0;
+      cam.position.set(6, 1.8, 6); cam.lookAt(1.4, 0.5, 0.6);
+      stagePicker.classList.toggle("show", t > 0.25);
+    } },
+  ];
+  const total = SHOTS.reduce((a, s) => a + s.s, 0);
+
+  // ---------------- controls
+  const controls = document.getElementById("controls"), playBtn = document.getElementById("play");
+  const shotBtns = SHOTS.map((s, i) => { const b = document.createElement("button"); b.textContent = (i + 1) + " " + s.name; b.onclick = () => { playing = false; playBtn.textContent = "PLAY"; at = SHOTS.slice(0, i).reduce((a, x) => a + x.s, 0) + s.s * 0.5; frame(); }; controls.appendChild(b); return b; });
+  let at = 0, playing = false, running = false, last = 0;
+  playBtn.onclick = () => { playing = !playing; if (playing && at >= total - 0.01) at = 0; playBtn.textContent = playing ? "PAUSE" : "PLAY"; last = performance.now(); };
+  picker(stagePicker, () => {});
+
+  function size() { const w = stage.clientWidth, h = stage.clientHeight; R.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); }
+  window.addEventListener("resize", size);
+
+  function frame() {
+    let s0 = 0, i = 0;
+    while (i < SHOTS.length - 1 && at >= s0 + SHOTS[i].s) { s0 += SHOTS[i].s; i++; }
+    const t = clamp((at - s0) / SHOTS[i].s, 0, 1);
+    flash.style.opacity = 0; stagePicker.classList.remove("show");
+    SHOTS[i].run(t);
+    // a fade at each cut
+    const edge = Math.min(at - s0, s0 + SHOTS[i].s - at);
+    fade.style.opacity = i === 0 && at - s0 < 0.5 ? 1 - (at - s0) * 2 : edge < 0.35 ? 1 - edge / 0.35 : 0;
+    sub.textContent = SHOTS[i].line;
+    shotBtns.forEach((b, j) => b.classList.toggle("on", j === i));
+    flame.scale.y = 1 + Math.sin(at * 13) * 0.12; fireLight.intensity = 2.2 + Math.sin(at * 17) * 0.4;
+    rimLights.forEach((m, j) => m.material.color.setHSL(0.42, 0.8, 0.5 + 0.3 * Math.sin(at * 6 + j)));
+    scene.background = sky;
+    R.render(scene, cam);
+  }
+  function loop(now) {
+    if (!running) return;
+    if (playing) { at += (now - last) / 1000; last = now; if (at >= total) { at = total - 0.001; playing = false; playBtn.textContent = "PLAY"; } }
+    else last = now;
+    frame(); requestAnimationFrame(loop);
+  }
+  return {
+    start() { if (running) return; running = true; size(); last = performance.now(); requestAnimationFrame(loop); },
+    stop() { running = false; },
+  };
+}
+</script>
