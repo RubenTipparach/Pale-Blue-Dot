@@ -1497,7 +1497,13 @@ pub fn tree_or_snag_on_ray(
     let toward = eye.normalize_or(Vec3::Y);
     let near = ((aim::REACH_M + 3.0) / PLANET_RADIUS).cos();
     let mut best: Option<(f32, u32)> = None;
-    for record in fine.set.finest_records() {
+    let records = fine.set.finest_records();
+    for record in fine
+        .set
+        .finest_near(toward, aim::REACH_M + 3.0)
+        .into_iter()
+        .map(|i| &records[i])
+    {
         let up = Vec3::from_slice(&record.direction_height[..3]);
         let Some(up) = up.try_normalize() else {
             continue;

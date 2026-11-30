@@ -30,7 +30,7 @@
             caption: "A cactus straw",
             until: ["straw"],
             max_s: 240.0,
-            acts: [PickUp(Have("fibre", 2)), Craft("straw", 1), Still],
+            acts: [Fresh, Hand("hand"), PickUp(Have("fibre", 2)), Craft("straw", 1), Still],
         ),
         (
             caption: "Choose a path: Hunting",
@@ -82,7 +82,7 @@
             caption: "A long swim",
             until: ["long-swim"],
             max_s: 300.0,
-            acts: [Shore, Swim("reef"), Still],
+            acts: [Shore, SwimOut(160.0), Still],
         ),
         (
             caption: "Hold your breath: under until it runs out",

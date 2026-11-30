@@ -610,10 +610,8 @@ pub fn plant_on_ray(
     let mut sown = std::collections::HashSet::new();
     for record in save.records.of_kind(PLOT_KIND) {
         let cell = record.id as u32;
-        let Some((plot, crop)) = live_crop(fine, save, cell) else {
-            continue;
-        };
-        sown.insert(cell);
+        // Out of reach first: a plot off the fine set or past the reach is
+        // passed by both loops alike, so its crop need not be read (run 9).
         let Some(index) = digging::record_of(fine, cell) else {
             continue;
         };
@@ -623,6 +621,10 @@ pub fn plant_on_ray(
         if up.dot(toward) < near {
             continue;
         }
+        let Some((plot, crop)) = live_crop(fine, save, cell) else {
+            continue;
+        };
+        sown.insert(cell);
         let layer = usize::from(plot.layer);
         let base = up * (PLANET_RADIUS + column::layer_altitude(layer) + 1.0);
         let stage = stage_of(fine, save, farm, cell, &plot, now_s);
@@ -635,7 +637,9 @@ pub fn plant_on_ray(
             });
         }
     }
-    for (index, record) in fine.set.finest_records().iter().enumerate() {
+    let records = fine.set.finest_records();
+    for index in fine.set.finest_near(toward, reach + 2.0) {
+        let record = &records[index];
         let up = Vec3::from_slice(&record.direction_height[..3]);
         if up.dot(toward) < near * up.length() {
             continue;

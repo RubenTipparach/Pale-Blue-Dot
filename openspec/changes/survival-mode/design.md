@@ -1727,6 +1727,39 @@ Recommendations taken (ask only with screenshots) unless marked as the owner's:
   chunks, `fill` for a slice, one `allow` with a reason on
   `farming::plant`'s eight inputs.
 
+### Run 9 (2026-11-30): the straw, the swim and the dive from checkpoints; the offers' scans
+
+Shots and the README in `docs/screenshots/2026-11-30-survival-bot-9/`.
+Recommendations taken (ask only with screenshots):
+
+- **The straw's fibre loop.** Run 8's shot 4 picked up fibre with the
+  shovel still in hand from the drink, so F tilled the grass and no fibre
+  came; each piece was given up after 40 s and the next tried. The shot
+  takes the bare hand first (`Hand("hand")`), as the spear shot already did.
+- **The long swim swims 100 m, not to a reef.** The mission counts 100 m
+  swum; the reef 440 m off was a target the walk could not reach (it waded
+  on a shallow bank, "no nearer in 30 s"). The shot is now `Shore,
+  SwimOut(160)`: to the sea's edge and straight out from the land.
+- **The dive goes to deep water first.** A dive begun with dry feet or over
+  water less than 2 m deep (a resume from a checkpoint on land, or a swim
+  that ended in the shallows) queues `Shore, SwimOut(30)` before it lets
+  go, at most twice (`dive_needs_sea`).
+- **The offers' scans (perf).** Run 8 measured `farm::offer` and
+  `fruit::offer` at about 1.5 ms a frame while walking and
+  `glow_plants::offer` at 0.9 ms. Each recheck (every frame the eye moves)
+  passed over every finest record, ~3,900, and the farm's read every
+  plot's crop before asking whether it was in reach. The plan: one grid of
+  the finest records by 16 m cells, built once per fine set on first use
+  (`FineSet::finest_near`), which hands back, in record order, a superset
+  of the records within a reach; the scans (`fruit_on_ray`,
+  `tree_or_snag_on_ray`, `glow_plants::on_ray`, `clutter_on_ray`, the farm's
+  wild pass) keep their own exact distance test over it, so what they find
+  is unchanged; the farm tests a plot's reach before reading its crop.
+  Test: `the_near_records_are_the_full_passs` (the grid's records within a
+  reach are the full pass's, in order). Measured before and after in one
+  sitting with one `system-times` exe, `PBD_NEAR_FULL_SCAN=1` giving the
+  old full pass (a measurement switch only).
+
 ## Eating in a Survival world (2026-11-27)
 
 Found while checking why fruit gave no water: in the game, nothing eaten

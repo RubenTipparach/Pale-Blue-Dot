@@ -57,7 +57,13 @@ fn fruit_on_ray(
     let near = ((reach + 8.0) / PLANET_RADIUS).cos();
     let table = &pbd_app::planet::terrain_config().trees;
     let mut best: Option<(f32, u32)> = None;
-    for record in fine.set.finest_records() {
+    let records = fine.set.finest_records();
+    for record in fine
+        .set
+        .finest_near(toward, reach + 8.0)
+        .into_iter()
+        .map(|i| &records[i])
+    {
         let Some(up) = Vec3::from_slice(&record.direction_height[..3]).try_normalize() else {
             continue;
         };

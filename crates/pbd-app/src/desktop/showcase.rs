@@ -471,6 +471,9 @@ struct Bot {
     /// The deaths when the running `Dive` began (not reset with the act:
     /// the revive runs between).
     dive_from: Option<u32>,
+    /// How many times a dive begun out of deep water was sent to the sea
+    /// first (run 9: the dive resumed from a checkpoint stood on land).
+    dive_outs: u8,
     /// Where the running `SwimOut` began.
     swim_from: Option<Vec3>,
     /// The feet's altitude when a `Pillar` began, and the way a `Leap`
@@ -4709,6 +4712,16 @@ fn run(
                 bot.dive_from = None;
                 return Status::Done;
             }
+            // Not over water 2 m deep (a run resumed on land, or a swim that
+            // ended in the shallows): to the sea's edge and out first, as a
+            // player wades in to dive (run 9), at most twice.
+            if dive_needs_sea(surface_height(s.up), feet_wet(s)) && bot.dive_outs < 2 {
+                bot.dive_outs += 1;
+                info!("showcase: dive: not over deep water; to the shore and out first");
+                bot.injected.push_back(file::Act::Shore);
+                bot.injected.push_back(file::Act::SwimOut(30.0));
+                return Status::Running;
+            }
             if dive_swims_out(surface_height(s.up)) {
                 out.held.insert(KeyCode::KeyW);
             } else if (bot.act_s % 5.0) < s.dt {
@@ -5839,6 +5852,12 @@ fn swim_out_way(from_land: Vec3, heading: Vec3) -> Vec3 {
 /// Whether a dive still swims out: the sea under it is under three metres.
 fn dive_swims_out(ground: f32) -> bool {
     ground > -3.0
+}
+
+/// Whether a dive must first go to the sea: the ground under the feet is
+/// not 2 m under the sea, or the feet are dry.
+fn dive_needs_sea(ground: f32, wet: bool) -> bool {
+    ground > -2.0 || !wet
 }
 
 /// Whether the hunt runs straight at a live animal: within 16 m and not
@@ -8252,6 +8271,12 @@ fn pick_up(bot: &mut Bot, until: &Until, s: &Sight, out: &mut Intent) -> Status 
             _ if bot.phase_s > 40.0 => give_up(bot),
             _ => {}
         },
+        // A tool in hand (the walk's own digging took the shovel up): F
+        // with it tills or digs, so the bare hand first (run 9: the straw's
+        // fibre was tilled at, never taken).
+        _ if s.tools.held().is_some() && bot.injected.is_empty() => {
+            bot.injected.push_back(file::Act::Hand("hand".into()));
+        }
         _ => {
             let aimed = bot.aim_at(s, out, centre);
             // A piece that three presses of F do not take (out of reach,
