@@ -253,7 +253,7 @@ dialog.keys .close{float:right}
 <div class="wrap">
 
 <header class="lede compact">
-  <div style="display:flex;gap:8px;flex-wrap:wrap"><span class="tag">Proposal, not built</span><span class="tag plain">Mockup, 2026-11-12</span><span class="tag plain">M24</span></div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap"><span class="tag">Proposal, not built</span><span class="tag plain">Mockup v2, 2026-11-30</span><span class="tag plain">M24</span></div>
   <h1>Hangar and Chibi Aircraft</h1>
   <p class="pbd-tracker" style="margin:4px 0 0;font:500 12px/1.4 ui-monospace,Menlo,Consolas,monospace"><a href="https://claude.ai/artifact/VyvoqUcJ869F7Hi6C5dxuA" target="_blank" rel="noopener" style="color:inherit">All Pale Blue Dot mockups (the tracker)</a></p>
   <details class="about"><summary>About this mockup: the owner's words, the idea, and which art is the game's</summary>
@@ -278,7 +278,7 @@ dialog.keys .close{float:right}
   <h4>Effects</h4>
   <p><label><input type="checkbox" id="fxChk" checked> Airflow lines, wingtip trails, prop swirl and rotor dust</label>. Lines stream past along the wind you fly through, more and longer the faster you go; a trail leaves each wingtip at speed and thickens as you pull G in a turn; a hovering rotor blows dust off the ground. The <b>Effects</b> button above the view turns them off too.</p>
   <h4>Airships</h4>
-  <table><tr><td><kbd>W</kbd> <kbd>S</kbd></td><td>Engines forward and back.</td></tr><tr><td><kbd>A</kbd> <kbd>D</kbd></td><td>Rudder: turn left, turn right.</td></tr><tr><td><kbd>&uarr;</kbd> <kbd>&darr;</kbd></td><td>Nose up, nose down.</td></tr><tr><td><kbd>Shift</kbd></td><td>Drop ballast water: it gets lighter and rises.</td></tr><tr><td><kbd>Ctrl</kbd></td><td>Let out gas: it gets heavier and comes down.</td></tr></table>
+  <table><tr><td><kbd>W</kbd> <kbd>S</kbd></td><td>Engines forward and back.</td></tr><tr><td><kbd>A</kbd> <kbd>D</kbd></td><td>Rudder: turn left, turn right.</td></tr><tr><td><kbd>&uarr;</kbd> <kbd>&darr;</kbd></td><td>Nose up, nose down.</td></tr><tr><td><kbd>Shift</kbd></td><td>Up: climbs while held, and stops when you let go.</td></tr><tr><td><kbd>Ctrl</kbd></td><td>Down: comes down while held. With no key it hovers where it is. It starts on the ground and only leaves it on Shift.</td></tr></table>
 </dialog>
 <div class="tabpanel view" id="tab-airfield" role="tabpanel">
 <section aria-labelledby="s1">
@@ -797,7 +797,7 @@ const AMOD = {
   C:{name:"Gondola", icon:"gondola", kg:110, env:true, under:true, cost:[["steel-ingot",2],["glass",2],["planks",3]], txt:"Hangs under the envelope. The first is the cockpit with its wheel, one seat; each one after it seats three passengers. Its windows light up at night."},
   E:{name:"Engine pod", icon:"engine-pod", kg:40, power:30, cost:[["steel-ingot",2],["copper-ingot",2],["circuit",1]], txt:"30 kW and a fat prop, on a strut from the hull's side. W and S set them."},
   F:{name:"Fin", icon:"airship-fin", kg:8, cost:[["cloth",1],["steel-ingot",1]], txt:"On the centre line it is the upper and lower fins with the rudder (A and D); out to the side it is a flat fin with the elevator (the arrow keys). Its authority grows with airspeed squared."},
-  B:{name:"Ballast tank", icon:"ballast", kg:5, water:40, env:true, under:true, cost:[["steel-ingot",1],["polymer",1]], txt:"40 kg of water under the envelope. Shift lets it go to climb; it does not come back until you land."},
+  B:{name:"Ballast tank", icon:"ballast", kg:5, water:40, env:true, under:true, cost:[["steel-ingot",1],["polymer",1]], txt:"40 kg of water under the envelope, carried as trim weight."},
   M:{name:"Mooring cone", icon:"mooring-cone", kg:6, cost:[["steel-ingot",2]], txt:"The nose's cup, which locks onto a mast. Without one an airship must be walked into its shed."},
 };
 const A_TRIM = new Set(["F", "M"]);
@@ -880,38 +880,53 @@ function airshipChecks(rows, gas) {
 // flight: buoyancy against weight, the air thinning with height; engines along the heading; fins whose
 // authority grows with airspeed squared; a steady wind it drifts in, so it crabs
 const WIND = [3.5, 0, 2.5];
-function newAirship(s, at) { return {p: at.p.slice(), v: [0, 0, 0], yaw: at.yaw || 0, r: 0, pitch: 0, throttle: 0, water: s.water, gas: 1, ground: true, rud: 0, elev: 0, rotorAngle: 0, airspeed: 0, gspeed: 0, freeKg: 0}; }
+// flown directly (owner, 2026-11-30: "shift to go up, ctrl to go down, start on the bottom, do not autolift the
+// blimp"): no ballast or vent, no buoyancy lag. Shift climbs and Ctrl descends at a rate that eases in over a quarter
+// second and stops quickly on release; with no key it hovers where it is. W/S and A/D are quick, with a little drift.
+const AIRSHIP_TUNE = {
+  climbRate: 7,        // m/s at full Shift or Ctrl
+  climbRise: 0.25,     // s from rest to the full climb rate
+  climbStop: 0.12,     // s from the full rate to a hover when the key is let go
+  speedMax: 16,        // m/s with the engines full forward (scaled down a little for a weak design)
+  reverseShare: 0.4,   // astern is this share of ahead
+  thrustRise: 0.6,     // s from rest to full speed
+  drift: 1.4,          // s for the speed to die away with the engines off: a little drift
+  sideDrift: 0.4,      // s for sideways slip to die away after a turn
+  yawRate: 0.7,        // rad/s at full rudder
+  yawRise: 0.22,       // s to the full turn rate, and back
+  pitchMax: 0.08,      // rad of nose up or down the hull shows on the elevator keys, a look only
+};
+function newAirship(s, at) { return {p: at.p.slice(), v: [0, 0, 0], yaw: at.yaw || 0, r: 0, pitch: 0, throttle: 0, vy: 0, ground: true, rud: 0, elev: 0, rotorAngle: 0, airspeed: 0, gspeed: 0}; }
+const approach = (x, goal, rate, dt) => x < goal ? Math.min(goal, x + rate * dt) : Math.max(goal, x - rate * dt);
 function stepAirship(s, st, inp, dt) {
-  const h = Math.max(0, st.p[1]), rho = RHO * Math.exp(-h / SCALE_H), hp = s.ceiling;
-  const liftKg = s.lift * st.gas * (h <= hp ? 1 : Math.exp(-(h - hp) / SCALE_H));
-  if (inp.drop) st.water = Math.max(0, st.water - 15 * dt);
-  if (inp.vent) st.gas = Math.max(0, st.gas - 0.02 * dt);
-  st.throttle = Math.max(-0.4, Math.min(1, st.throttle + inp.throttle * 0.4 * dt));
-  const mass = s.empty + st.water, mv = mass + 0.5 * rho * s.Vgas;   // with the air it drags along
-  st.freeKg = liftKg - mass;
+  const T = AIRSHIP_TUNE, gy = st.gy || 0;
+  // up and down: a target climb rate, reached fast and dropped faster
+  const top = gy + Math.max(40, s.floats || 0), h = st.p[1];
+  let want = inp.lift * T.climbRate;
+  if (want > 0) want *= Math.max(0, Math.min(1, (top - h) / 8));   // eases to a stop at its ceiling
+  const rate = Math.abs(want) > Math.abs(st.vy) && Math.sign(want || 1) === Math.sign(st.vy || want) ? T.climbRate / T.climbRise : T.climbRate / T.climbStop;
+  st.vy = approach(st.vy, want, rate, dt);
+  if (st.ground && st.vy < 0) st.vy = 0;
+  // engines: a target speed along the hull
+  const vmax = T.speedMax * Math.min(1, 0.5 + (s.power || 0) / 120);
+  st.throttle = approach(st.throttle, inp.throttle, 1 / T.thrustRise * 1.5, dt);
   const fw = [Math.cos(st.yaw), 0, -Math.sin(st.yaw)], rt = [Math.sin(st.yaw), 0, Math.cos(st.yaw)];
-  const va = [st.v[0] - WIND[0], st.v[1], st.v[2] - WIND[2]];
-  const u = va[0] * fw[0] + va[2] * fw[2], w = va[0] * rt[0] + va[2] * rt[2];   // along and across the hull
-  const q = 0.5 * rho * u * u;
-  st.airspeed = Math.hypot(u, w); st.gspeed = Math.hypot(st.v[0], st.v[2]);
-  // fins: the rudder and the elevators deflect up to 20 degrees; what they do grows with q
+  let u = st.v[0] * fw[0] + st.v[2] * fw[2], w = st.v[0] * rt[0] + st.v[2] * rt[2];
+  const goalU = inp.throttle >= 0 ? inp.throttle * vmax : inp.throttle * vmax * T.reverseShare;
+  u = inp.throttle ? approach(u, goalU, vmax / T.thrustRise, dt) : u * Math.exp(-dt / T.drift);
+  w *= Math.exp(-dt / T.sideDrift);
+  if (st.ground && st.vy <= 0) { u *= Math.exp(-dt * 3); w *= Math.exp(-dt * 3); }   // resting on the ground it does not slide
+  // the rudder: a target turn rate, eased
   st.rud = inp.rudder * 20; st.elev = inp.elevator * 20;
-  const len = s.len, Aside = len * s.wmax * 0.75, Atop = Aside;
-  const thrust = st.throttle * s.power * 1000 * 0.7 / Math.max(Math.abs(u), 4);
-  const Fu = thrust - 0.5 * rho * s.cd * s.A * u * Math.abs(u);
-  const Fw = -0.5 * rho * 0.6 * Aside * w * Math.abs(w);
-  st.pitch += ((st.elev / 20) * 0.14 * Math.min(1, q / 60) - st.pitch) * Math.min(1, dt * 0.8);
-  const Fy = (liftKg - mass) * G1 + q * Atop * 0.25 * st.pitch - 0.5 * rho * 0.8 * Atop * st.v[1] * Math.abs(st.v[1]);
-  for (const [i, f] of [[0, Fu * fw[0] + Fw * rt[0]], [2, Fu * fw[2] + Fw * rt[2]]]) st.v[i] += f / mv * dt;
-  st.v[1] += Fy / mv * dt;
-  // yaw: the rudder (A and D), the fins weathercocking into the air, damping
-  const beta = Math.atan2(w, Math.abs(u) + 0.01), I = mass * len * len / 12 + 0.5 * rho * s.Vgas * len * len / 16;
-  const tau = q * s.wmax * 2 * 0.02 * st.rud * len * 0.4 * Math.sign(u || 1) - q * Aside * 0.05 * beta * len * 0.4;
-  st.r += (tau / I - st.r * 0.6) * dt;
+  st.r = approach(st.r, inp.rudder * T.yawRate * (st.ground && st.vy <= 0 ? 0.5 : 1), T.yawRate / T.yawRise, dt);
   st.yaw += st.r * dt;
+  st.pitch = approach(st.pitch, inp.elevator * T.pitchMax, T.pitchMax * 4, dt);
+  const f2 = [Math.cos(st.yaw), 0, -Math.sin(st.yaw)], r2 = [Math.sin(st.yaw), 0, Math.cos(st.yaw)];
+  st.v = [u * f2[0] + w * r2[0], st.vy, u * f2[2] + w * r2[2]];
+  st.airspeed = Math.hypot(u, w); st.gspeed = Math.hypot(st.v[0], st.v[2]);
   for (let i = 0; i < 3; i++) st.p[i] += st.v[i] * dt;
   st.ground = false;
-  if (st.p[1] <= (st.gy || 0)) { st.p[1] = st.gy || 0; st.ground = true; if (st.v[1] < 0) st.v[1] = 0; st.v[0] *= Math.exp(-3 * dt); st.v[2] *= Math.exp(-3 * dt); st.r *= Math.exp(-3 * dt); }
+  if (st.p[1] <= gy) { st.p[1] = gy; st.ground = true; if (st.vy < 0) st.vy = 0; st.v[1] = 0; }
   st.rotorAngle += st.throttle * dt * 25;
   return st;
 }
@@ -1926,7 +1941,7 @@ uniform float uLampOn;`).replace("#include <lights_fragment_end>", `#include <li
   let fly = null;
   const keys = new Set(), hud = document.getElementById("flyHud"), flyBtn = document.getElementById("flyBtn");
   const FLYKEYS = new Set(["KeyW", "KeyA", "KeyS", "KeyD", "KeyQ", "KeyE", "KeyR", "KeyF", "ShiftLeft", "ShiftRight", "ControlLeft", "ControlRight", "ArrowUp", "ArrowDown"]);
-  window.addEventListener("keydown", e => { if (!fly || TAB !== "airfield" || (e.target.closest && e.target.closest("input,textarea"))) return; if (FLYKEYS.has(e.code)) { keys.add(e.code); e.preventDefault(); }
+  window.addEventListener("keydown", e => { if (!fly || TAB !== "airfield" || (e.target.closest && e.target.closest("input,textarea"))) return; if (FLYKEYS.has(e.code)) { keys.add(e.code); e.preventDefault(); } else if (e.ctrlKey || e.metaKey) e.preventDefault();   // Ctrl is "down": keep Ctrl+W, Ctrl+S and the rest from acting on the tab while flying
     if ((e.code === "BracketLeft" || e.code === "BracketRight") && fly.st && fly.st.trim !== undefined && !fly.air) { fly.st.trim = Math.max(-0.2, Math.min(0.3, fly.st.trim + (e.code === "BracketRight" ? TRIM_STEP : -TRIM_STEP))); e.preventDefault(); } });
   window.addEventListener("keyup", e => keys.delete(e.code));
   window.addEventListener("blur", () => keys.clear());
@@ -2001,10 +2016,10 @@ uniform float uLampOn;`).replace("#include <lights_fragment_end>", `#include <li
     if (home) home.visible = false;
     fly = {air: true, s: cs.s, c, outer, st: newAirship(cs.s, {p, yaw}), hide: src.hide, name: src.name, yawOff: 0, n: 0, home: {p, yaw}, crash: null};
     craftPoints(); fxSetup();
-    fly.st.ground = false;
+    groundClear(); fly.home = {p: fly.st.p.slice(), yaw: fly.st.yaw};
     cam.goal = null; cam.dist = Math.max(42, cs.s.len * 1.7); cam.pitch = 0.24; focused = "fly";
     hud.hidden = false; canvas.parentNode.classList.add("flying"), document.getElementById("yardBar").classList.add("flying"); flyBtn.textContent = "Stop flying"; flyBtn.setAttribute("aria-pressed", "true");
-    const yi = document.getElementById("yardInfo"); yi.hidden = false; yi.innerHTML = `<div><b>${src.name}</b> &middot; W/S engines &middot; A/D rudder &middot; &uarr;/&darr; nose &middot; Shift ballast &middot; Ctrl vent</div>`;
+    const yi = document.getElementById("yardInfo"); yi.hidden = false; yi.innerHTML = `<div><b>${src.name}</b> &middot; W/S engines &middot; A/D rudder &middot; &uarr;/&darr; nose &middot; Shift up &middot; Ctrl down</div>`;
     poseAir(); kick(); return true;
   }
   function poseAir() {
@@ -2013,18 +2028,17 @@ uniform float uLampOn;`).replace("#include <lights_fragment_end>", `#include <li
     c.surf.rud.forEach(a => a.o.rotation.y = -st.rud * r); c.surf.elev.forEach(a => a.o.rotation.z = -st.elev * r);
     c.spin.forEach((sp, i) => sp.o.rotation[sp.axis] = 0.5 + i * 0.37 + st.rotorAngle * sp.rate / 6);
   }
-  const airStick = () => ({throttle: k("KeyW") - k("KeyS"), rudder: k("KeyA") - k("KeyD"), elevator: k("ArrowUp") - k("ArrowDown"), drop: !!(k("ShiftLeft") + k("ShiftRight")), vent: !!(k("ControlLeft") + k("ControlRight"))});
+  const airStick = () => ({throttle: k("KeyW") - k("KeyS"), rudder: k("KeyA") - k("KeyD"), elevator: k("ArrowUp") - k("ArrowDown"), lift: Math.sign(k("ShiftLeft") + k("ShiftRight") - k("ControlLeft") - k("ControlRight"))});
   function drawAirHud() {
     const st = fly.st, s = fly.s, row = (kk, v) => `<div class="row"><span>${kk}</span><span>${v}</span></div>`, sgn = v => (v > 0 ? "+" : "") + v.toFixed(0);
     const hdg = ((90 + st.yaw * deg) % 360 + 360) % 360, trk = st.gspeed > 0.5 ? ((90 - Math.atan2(st.v[2], st.v[0]) * deg) % 360 + 360) % 360 : hdg;
     let crab = trk - hdg; crab = ((crab + 540) % 360) - 180;
-    hud.innerHTML = row("Height", `${Math.max(0, st.p[1] - (st.gy || 0)).toFixed(0)} m`) + row("Free lift", `${Math.round(st.freeKg)} kg`) +
-      row("Ballast", `${Math.round(st.water)} kg`) + row("Gas", `${Math.round(st.gas * 100)}% of ${s.gas}`) +
+    hud.innerHTML = row("Height", `${Math.max(0, st.p[1] - (st.gy || 0)).toFixed(0)} m`) + row("Climb", `${st.vy.toFixed(1)} m/s`) +
       row("Airspeed", `${st.airspeed.toFixed(1)} m/s`) + row("Ground speed", `${st.gspeed.toFixed(1)} m/s`) +
       row("Heading / track", `${hdg.toFixed(0)}&deg; / ${trk.toFixed(0)}&deg;`) + row("Crab", `${sgn(crab)}&deg;`) +
       row("Engines", `${Math.round(st.throttle * 100)}%`) + row("Rudder / elevator", `${sgn(st.rud)} ${sgn(st.elev)}&deg;`) +
       row("Floats at", `${Math.round(s.floats)} m`) + (fly.crash ? `<div class="stall">CRASHED into ${fly.crash.what}</div>` : "") +
-      `<div class="keys">W S engines, A D rudder, &uarr; &darr; elevator, Shift ballast, Ctrl vent; drag to look round</div>`;
+      `<div class="keys">W S engines, A D rudder, &uarr; &darr; nose, Shift up, Ctrl down; drag to look round</div>`;
   }
   function flyAirFrame(dt) {
     if (!SHOT) { const n = Math.max(1, Math.ceil(dt * 120)); for (let i = 0; i < n && fly; i++) simStep(dt / n); if (!fly) return; }
@@ -2068,6 +2082,34 @@ uniform float uLampOn;`).replace("#include <lights_fragment_end>", `#include <li
     if (fly.air) poseAir(); else pose();
     fly.ignore = touching(fly.air ? 4 : 0);   // the mast it rides at
   }
+  // an airship starts resting on open ground, its whole hull clear of the hangars, the shed, the masts and every
+  // parked craft by AIR_SPAWN_PAD metres: from its mast it steps out in widening rings until a spot is clear
+  const AIR_SPAWN_PAD = 2;
+  function spawnBounds() {
+    const W = worldPoints(), mn = [1e9, 1e9, 1e9], mx = [-1e9, -1e9, -1e9];
+    for (const w of W) for (let i = 0; i < 3; i++) { mn[i] = Math.min(mn[i], w[i]); mx[i] = Math.max(mx[i], w[i]); }
+    return {min: mn, max: mx};
+  }
+  function spawnClash(pad) {
+    const b = spawnBounds();
+    return fly.solids.find(o => b.min[0] < o.max[0] + pad && b.max[0] > o.min[0] - pad && b.min[1] < o.max[1] + pad && b.max[1] > o.min[1] - pad && b.min[2] < o.max[2] + pad && b.max[2] > o.min[2] - pad) || null;
+  }
+  function settle() {   // rest it on the highest ground under the gondola, and say how far the hull is buried elsewhere
+    const st = fly.st; st.p[1] = 0; let gy = -1e9; const W = worldPoints();
+    W.forEach((w, i) => { if (fly.gear[i]) gy = Math.max(gy, groundAt(w[0], w[2]) - w[1]); });
+    st.p[1] = gy; let buried = 0; worldPoints().forEach(w => buried = Math.max(buried, groundAt(w[0], w[2]) - w[1]));
+    return buried;
+  }
+  function groundClear() {
+    const st = fly.st, x0 = st.p[0], z0 = st.p[2];
+    for (let r = 0; r <= 120; r += 4) for (let a = 0, n = r ? Math.max(8, Math.round(r)) : 1; a < n; a++) {
+      const t = Math.PI / 2 + a / n * Math.PI * 2;   // south first, away from the shed
+      st.p[0] = x0 + Math.cos(t) * r; st.p[2] = z0 + Math.sin(t) * r;
+      if (settle() > 0.05 || groundAt(st.p[0], st.p[2]) < -0.4) continue;
+      if (!spawnClash(AIR_SPAWN_PAD)) { st.v = [0, 0, 0]; st.vy = 0; st.ground = true; st.gy = st.p[1]; fly.ignore = new Set(); poseAir(); return true; }
+    }
+    st.p[0] = x0; st.p[2] = z0; settle(); return false;
+  }
   // the solids within pad metres of a point: the mast an airship rides at is let go of only once it is clear
   function touching(pad) {
     const W = worldPoints(), set = new Set();
@@ -2099,7 +2141,7 @@ uniform float uLampOn;`).replace("#include <lights_fragment_end>", `#include <li
   }
   function resetFly() {
     fly.crash = null;
-    if (fly.air) { fly.st = newAirship(fly.s, {p: fly.home.p, yaw: fly.home.yaw}); fly.st.ground = false; }
+    if (fly.air) { fly.st = newAirship(fly.s, {p: fly.home.p, yaw: fly.home.yaw}); fly.ignore = new Set(); }
     else { fly.st = newFlight(fly.m, Object.assign({}, fly.home, {hc: fly.c.yc})); fly.st.expert = expert; fly.st.pitMax = fly.pitMax; }
     if (fly.air) poseAir(); else pose();
     fly.ignore = touching(fly.air ? 4 : 0);   // back at the mast it rides at
@@ -2413,6 +2455,7 @@ void main() {
   YARD.flyDesign = () => startFly({rows: rowsNow(), liv: Object.assign({}, livery), paint: paint.map(r => r.slice()), name: designName});
   // the player test (?test): fly a preset with the keys a player has, many steps at a time, and report
   if (Q.has("test")) window.__hangar = {
+    airSpawn() { const b = spawnBounds(); return {p: fly.st.p.slice(), min: b.min, max: b.max, ground: fly.st.ground, clash: spawnClash(0) && spawnClash(0).what, clashPad: spawnClash(AIR_SPAWN_PAD) && spawnClash(AIR_SPAWN_PAD).what, gap: Math.min(...fly.solids.map(o => Math.max(o.min[0] - b.max[0], b.min[0] - o.max[0], o.min[2] - b.max[2], b.min[2] - o.max[2], o.min[1] - b.max[1], b.min[1] - o.max[1])))}; },
     fly(id) { if (APRESETS[id]) { const a = AIR[id]; return startAir({air: true, rows: a.rows, liv: a.liv, paint: a.paint, name: APRESETS[id].name, hide: id}); } return startFly({rows: PRESETS[id].rows, liv: PRESETS[id].livery, paint: presetPaint(PRESETS[id]), name: PRESETS[id].name, hide: id}); },
     model(id) { const m = flightModel(PRESETS[id].rows); return {kind: m.kind, stall: m.s.stall, m: m.m}; },
     ground: (x, z) => groundAt(x, z), solids: () => SOLIDS.length, lamps: () => LAMPS.length, towns: () => TOWNS.map(t => ({name: t.name, x: t.x, z: t.z, h: t.h})),
@@ -2448,7 +2491,7 @@ void main() {
     if (APRESETS[id]) {   // an airship cruising over the field, crabbing in the wind
       const a = AIR[id]; if (!startAir({air: true, rows: a.rows, liv: a.liv, paint: a.paint, name: APRESETS[id].name, hide: id})) return;
       const st = fly.st; st.p = [-30, 75, -5]; st.yaw = 0.35; st.v = [Math.cos(0.35) * 12, 0, -Math.sin(0.35) * 12]; st.throttle = 0.8;
-      for (let t = 0; t < 4; t += 1 / 60) stepAirship(fly.s, st, {throttle: 0, rudder: 0.6, elevator: 0.3, drop: false, vent: false}, 1 / 60);
+      for (let t = 0; t < 4; t += 1 / 60) stepAirship(fly.s, st, {throttle: 0, rudder: 0.6, elevator: 0.3, lift: 0}, 1 / 60);
       st.rotorAngle = 3; fly.yawOff = 0.95; cam.pitch = 0.2; cam.dist = 70;
       cam.yaw = Math.atan2(-Math.cos(-st.yaw), -Math.sin(-st.yaw)) + fly.yawOff; poseAir(); drawAirHud(); return;
     }
