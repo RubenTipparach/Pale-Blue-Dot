@@ -13,6 +13,7 @@ pub mod blueprint;
 pub mod costs;
 pub mod cut;
 pub mod door;
+pub mod hammer;
 pub mod plan;
 pub mod planner;
 pub mod presets;

@@ -300,6 +300,29 @@ pub fn kits_in(world: &World) -> Arc<Kits> {
         .unwrap_or_else(|| Arc::new(crate::towns::load_kits()))
 }
 
+/// One site's piece drawn alone, as a plot's pieces are (field-lit like
+/// the terrain, the town textures), under its own root: the piece being
+/// struck (`hammers` design 0), shown through the noise cutaway of
+/// [`crate::field_light::Assembling`], `seed` its noise's seed. `None`
+/// where it does not cut. Drawn only.
+pub fn spawn_struck(
+    world: &mut World,
+    cells: &pbd_core::building::Cells,
+    anchor: u32,
+    piece: &Piece,
+    seed: f32,
+) -> Option<Entity> {
+    let kits = kits_in(world);
+    let repeat = crate::towns::repeat_in(world);
+    let c = pbd_core::building::cut::cut(cells, anchor, &[piece], &kits, &repeat, PLANET_RADIUS)?;
+    let root = spawn_plot(world, &c.meshes, &[]);
+    world.entity_mut(root).insert((
+        Name::new("Struck piece"),
+        crate::field_light::Assembling { shown: 0.0, seed },
+    ));
+    Some(root)
+}
+
 /// The first id a plot's shadow casters take in the sun's caster list,
 /// past every site's id (`player-building` design 9).
 pub const PLOT_CASTER_ID: u32 = 0xF000_0000;

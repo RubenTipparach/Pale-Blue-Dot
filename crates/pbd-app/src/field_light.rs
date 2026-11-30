@@ -74,6 +74,23 @@ impl RoomLights {
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq)]
 pub struct Faded(pub f32);
 
+/// A construction site's piece being struck (`hammers` design 0): drawn as
+/// itself through a fixed noise cutaway, `shown` of it (0..1, the strokes
+/// landed over the strokes it needs, eased), its noise seeded by `seed`. On
+/// the root of the piece's meshes, as [`Faded`] is. Drawn only.
+#[derive(Component, Clone, Copy, Debug, Default, PartialEq)]
+pub struct Assembling {
+    pub shown: f32,
+    pub seed: f32,
+}
+
+impl Assembling {
+    /// As the row's `build` carries it.
+    pub fn packed(self) -> Vec4 {
+        Vec4::new(self.shown.clamp(0.0, 1.0), self.seed, 1.0, 0.0)
+    }
+}
+
 /// One of two meshes drawn in one place in turn, cross-fading through the
 /// same screen-door mask (`townsfolk` 15.3: a face's pieces and its far
 /// card). Each carries the fade's share, 0 to 1 from the leaving mesh to
@@ -135,6 +152,9 @@ pub struct FieldRow {
     pub swim: Vec4,
     /// A swimmer's tint, rgb, w one where the row carries it.
     pub tint: Vec4,
+    /// A site's piece being struck ([`Assembling`]): x the share shown, y
+    /// its noise's seed, z one where the row carries it.
+    pub build: Vec4,
 }
 
 /// A creature drawn from a baked body (`baked-models` design 7): what its
@@ -202,7 +222,7 @@ fn vec4_bytes<'a>(vec4s: impl IntoIterator<Item = &'a Vec4>) -> Vec<u8> {
 
 /// How many vec4s a [`FieldRow`] packs: `field_lit.wgsl`'s `Field` and
 /// `swim_vertex.wgsl`'s raw row read the same.
-pub const FIELD_ROW_VEC4S: usize = 11;
+pub const FIELD_ROW_VEC4S: usize = 12;
 
 impl FieldRow {
     const BYTES: u64 = FIELD_ROW_VEC4S as u64 * 16;
@@ -219,6 +239,7 @@ impl FieldRow {
             self.lights,
             self.swim,
             self.tint,
+            self.build,
         ]
     }
 }
@@ -864,10 +885,11 @@ fn light_from_the_field(
     mut rows: ResMut<FieldRows>,
     mut read: Local<(u32, std::collections::HashMap<Entity, Corners>)>,
     frame_count: Option<Res<crate::loading::FrameCount>>,
-    (time, build_view, crossed): (
+    (time, build_view, crossed, assembling): (
         Option<Res<Time>>,
         Option<Res<crate::build_view::BuildView>>,
         Query<&CrossFaded>,
+        Query<&Assembling>,
     ),
 ) {
     let now_s = time.map_or(0.0, |t| t.elapsed_secs());
@@ -1053,6 +1075,9 @@ fn light_from_the_field(
             lights: current.lights,
             swim: swimmer.map_or(Vec4::ZERO, |s| s.wave),
             tint: swimmer.map_or(Vec4::ZERO, |s| s.tint),
+            build: parent
+                .and_then(|p| assembling.get(p.parent()).ok())
+                .map_or(Vec4::ZERO, |a| a.packed()),
         };
         row.look.y = share.map_or(1.0, |s| s.sky);
         row.look.z = share.map_or(0.0, |s| s.bounce);
@@ -1061,6 +1086,7 @@ fn light_from_the_field(
             || current.fade != row.fade
             || current.swim != row.swim
             || current.tint != row.tint
+            || current.build != row.build
             || (current.high - row.high).abs().max_element() > 1e-3
             || (0..2).any(|k| {
                 (current.sky[k] - row.sky[k]).abs().max_element() > 1e-3
@@ -1952,6 +1978,18 @@ mod tests {
         };
         assert_eq!(body(&town), body(&terrain));
         assert!(town.contains("if bayer4(in.position.xy) < field.fade.x {"));
+        // `hammers` design 0: a struck piece is cut by its noise against the
+        // share shown, from the row's twelfth vec4.
+        assert!(town.contains("if noise > field.build.x {"));
+        assert!(town.contains("    build: vec4<f32>,\n}"));
+        assert_eq!(
+            Assembling {
+                shown: 1.5,
+                seed: 0.25
+            }
+            .packed(),
+            Vec4::new(1.0, 0.25, 1.0, 0.0)
+        );
     }
 
     /// `roof-speckle`: a room light's band is widened on both edges by the

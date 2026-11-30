@@ -601,6 +601,8 @@ pub fn repair_for_coins(
 pub enum Mend {
     Tool(Tool, Tier),
     Weapon(Good),
+    /// The mallet or a hammer (`hammers` design 5), in the `wear` record.
+    Striker(pbd_core::building::hammer::Striker),
 }
 
 impl Mend {
@@ -608,6 +610,7 @@ impl Mend {
         match self {
             Mend::Tool(tool, tier) => Wearer::Tool(tool, tier),
             Mend::Weapon(good) => crate::combat::wearer_of(good.code()),
+            Mend::Striker(s) => Wearer::Striker(s),
         }
     }
 
@@ -616,6 +619,7 @@ impl Mend {
         match self {
             Mend::Tool(tool, tier) => WearBook::of(save).wear(tool, tier),
             Mend::Weapon(good) => crate::combat::WeaponWearBook::of(save).wear(good.code()),
+            Mend::Striker(s) => WearBook::of(save).striker(s),
         }
     }
 
@@ -629,6 +633,7 @@ impl Mend {
         match self {
             Mend::Tool(tool, tier) => pbd_core::inventory::tool_title(tool, tier),
             Mend::Weapon(good) => good.name(),
+            Mend::Striker(s) => s.good().name(),
         }
     }
 
@@ -637,6 +642,7 @@ impl Mend {
         match self {
             Mend::Tool(tool, _) => format!("tool:{}", tool.code()),
             Mend::Weapon(good) => good.code().to_string(),
+            Mend::Striker(s) => s.good().code().to_string(),
         }
     }
 
@@ -645,6 +651,7 @@ impl Mend {
         match self {
             Mend::Tool(tool, _) => Item::Tool(tool),
             Mend::Weapon(good) => Item::Good(good),
+            Mend::Striker(s) => Item::Good(s.good()),
         }
     }
 
@@ -658,6 +665,15 @@ impl Mend {
             Mend::Tool(tool, _) => {
                 let mut book = WearBook::of(save);
                 book.tools.insert(tool.code().to_string(), wear);
+                (
+                    StoredRecord::of(WEAR_KIND, 0, WEAR_SCHEMA, &book),
+                    WEAR_KIND,
+                    WEAR_SCHEMA,
+                )
+            }
+            Mend::Striker(s) => {
+                let mut book = WearBook::of(save);
+                book.hammers.insert(s.good().code().to_string(), wear);
                 (
                     StoredRecord::of(WEAR_KIND, 0, WEAR_SCHEMA, &book),
                     WEAR_KIND,
@@ -692,8 +708,13 @@ pub fn worn_in_hand(
     if !save.mode().is_survival() {
         return None;
     }
+    let striker = held_item.and_then(|i| match i {
+        Item::Good(g) => pbd_core::building::hammer::Striker::of(g),
+        _ => None,
+    });
     let mend = match held_item.and_then(crate::held::weapon::weapon_of) {
         Some(good) => Mend::Weapon(good),
+        None if striker.is_some() => Mend::Striker(striker.expect("checked")),
         None => {
             let (tool, tier) = tool?;
             Mend::Tool(tool, tier)
@@ -712,10 +733,11 @@ pub fn mend_price(
 ) -> Option<Vec<(Item, u16)>> {
     match mend {
         Mend::Tool(tool, tier) => repair_price(book, cfg, tool, tier),
-        Mend::Weapon(good) => {
+        Mend::Weapon(_) | Mend::Striker(_) => {
+            let good = mend.item();
             let recipe = book
                 .offered()
-                .find(|r| r.outputs.iter().any(|&(item, _)| item == Item::Good(good)))?;
+                .find(|r| r.outputs.iter().any(|&(item, _)| item == good))?;
             Some(price_of(cfg, &recipe.inputs))
         }
     }

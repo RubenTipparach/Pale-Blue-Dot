@@ -231,6 +231,19 @@ pub fn queue(
     // A powered station's queue runs on its work clock (`early-power`
     // design 13.6).
     let now_s = pbd_app::power::station_now(save, id, now_s);
+    // The carpenter's bench takes a hammer carried, not broken (`hammers`
+    // design 6): the best one, which wears for the piece in Survival.
+    let hammer = station::needs_hammer(recipe)
+        .then(|| {
+            pbd_core::building::hammer::best_hammer(&hotbar.0, |g| {
+                pbd_app::survival::striker_broken(save, g)
+            })
+        })
+        .flatten();
+    if station::needs_hammer(recipe) && hammer.is_none() {
+        note.say(wall_s, tr("site.needs_hammer"));
+        return false;
+    }
     let mut state = state_of(save, id, recipe.station);
     let mut moved = hotbar.0.clone();
     match state.queue_for(
@@ -259,6 +272,10 @@ pub fn queue(
             );
             return false;
         }
+        Err(station::Refused::NeedsHammer) => {
+            note.say(wall_s, tr("site.needs_hammer"));
+            return false;
+        }
         Err(station::Refused::Elsewhere) => return false,
     }
     if !store(save, id, &state, &moved) {
@@ -266,6 +283,15 @@ pub fn queue(
         return false;
     }
     hotbar.0 = moved;
+    if let Some(hammer) = hammer
+        && pbd_app::survival::spend_striker_wear(save, hammer)
+            == pbd_core::survival::wear::Spend::Broke
+    {
+        note.say(
+            wall_s,
+            tr_with("survival.broke", &[("tool", &hammer.good().name())]),
+        );
+    }
     info!(
         "queued {code} at {} queue {id}, {} in it",
         recipe.station.code,

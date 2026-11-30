@@ -400,7 +400,7 @@ pub fn rezoom(pan: Vec2, at: Vec2, from: &Level, to: &Level) -> Vec2 {
 }
 
 /// The branches in M33's order, with the keys of the names drawn over them.
-pub const BRANCHES: [(&str, &str); 19] = [
+pub const BRANCHES: [(&str, &str); 22] = [
     ("trunk", "mission_tree.branch.hands_tools"),
     // Survival's paths (`survival-mode` design 18), in the picker's order
     // among the starter tree's; an Explorer tree has none of them.
@@ -421,6 +421,10 @@ pub const BRANCHES: [(&str, &str); 19] = [
     ("jobs", "mission_tree.branch.jobs"),
     ("roads", "mission_tree.branch.roads"),
     ("carts", "mission_tree.branch.carts"),
+    // `hammers` design 13: the tools, then the wood and the stone paths.
+    ("tools", "mission_tree.branch.tools"),
+    ("wood", "mission_tree.branch.wood"),
+    ("stone", "mission_tree.branch.stone"),
     ("houses", "mission_tree.branch.houses_logs"),
     // `furniture` design 12.
     ("carpentry", "mission_tree.branch.carpentry"),

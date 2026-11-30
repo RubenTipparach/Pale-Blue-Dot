@@ -63,6 +63,21 @@ pub fn load() -> PlannerData {
     }
 }
 
+/// What the site's strike is doing this frame (`hammers` design 3, 10),
+/// written by the strike and read only to draw: the hammer in hand and the
+/// struck piece's fade-in. The strike's rule is the core's
+/// (`building::hammer::StrikeClock`); this is its state, shown.
+#[derive(Resource, Clone, Copy, Debug, Default, PartialEq)]
+pub struct SiteStrike {
+    /// The mallet or the hammer striking, while F works on a piece.
+    pub striker: Option<pbd_core::building::hammer::Striker>,
+    /// Seconds since F was pressed this press.
+    pub since_s: f32,
+    /// The rule's first stroke and beat, s (`building_planner.ron`).
+    pub first_s: f32,
+    pub beat_s: f32,
+}
+
 /// A site as it stands: its record, and its plan charted onto its cells.
 #[derive(Clone)]
 pub struct SiteShown {

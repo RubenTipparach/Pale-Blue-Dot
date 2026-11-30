@@ -240,6 +240,11 @@ pub const GOODS: &[GoodRow] = &[
     row("flour", 99, "items/goods/flour.png"),
     row("loaf", 16, "items/goods/loaf.png"),
     row("hot-water", 1, "items/goods/hot-water.png"),
+    // ---- hammers design 2: the three hammers that strike a site's wood
+    // pieces (the mallet strikes its stone ones), one to a slot.
+    row("stone-hammer", 1, "items/goods/stone-hammer.png"),
+    row("bronze-hammer", 1, "items/goods/bronze-hammer.png"),
+    row("iron-hammer", 1, "items/goods/iron-hammer.png"),
 ];
 
 /// The row a code names, at compile time: a constant that cannot point at the
@@ -316,6 +321,10 @@ impl Good {
     pub const DOOR: Good = by_code_const("door");
     // building-planner: the mallet.
     pub const MALLET: Good = by_code_const("mallet");
+    // hammers design 2.
+    pub const STONE_HAMMER: Good = by_code_const("stone-hammer");
+    pub const BRONZE_HAMMER: Good = by_code_const("bronze-hammer");
+    pub const IRON_HAMMER: Good = by_code_const("iron-hammer");
     // sea-gathering design 6.
     pub const FERTILIZER: Good = by_code_const("fertilizer");
     // survival-mode design 15 to 17.

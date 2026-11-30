@@ -120,6 +120,9 @@ pub enum Kind {
     Build,
     /// A log come to rest after floating down a river: `log`.
     Float,
+    /// Water drawn at a finished well with a bucket: `water` (`hammers`
+    /// design 13).
+    Draw,
     // ---- `furniture` design 12: the Carpentry branch's kinds.
     /// Sat down on a seat: the seat's code (`chair`, `stool`, `bench`).
     Sit,
@@ -191,7 +194,7 @@ impl Kind {
     /// `Drink`, `Kill`, `Cool`, `Warm`, `Wear`, `DriveOff`, `Relight` and
     /// `Douse` come with the survival mechanics; until then those missions
     /// stay open and uncounted rather than hidden.
-    pub const LIVE: [Kind; 59] = [
+    pub const LIVE: [Kind; 60] = [
         Kind::Gather,
         Kind::Craft,
         Kind::Place,
@@ -231,6 +234,7 @@ impl Kind {
         Kind::Goodwill,
         Kind::Build,
         Kind::Float,
+        Kind::Draw,
         Kind::Stake,
         Kind::Mark,
         Kind::Pave,
@@ -618,11 +622,18 @@ impl Catalog {
                     | "post"
                     | "lantern"
                     | "furniture"
+                    // `hammers` design 13: any piece struck with the mallet,
+                    // a finished well, a town wall's course and its tower.
+                    | "stone"
+                    | "well"
+                    | "rampart"
+                    | "tower"
             ),
             Kind::Sit => matches!(name, "chair" | "stool" | "bench"),
             Kind::Lie => name == "bed",
             Kind::Loot => item() || name == "coins",
             Kind::Float => name == "log",
+            Kind::Draw => name == "water",
             Kind::Stake => name == "stake",
             Kind::Mark => name == "cell",
             Kind::Pave => matches!(name, "gravel" | "joined"),

@@ -14,7 +14,11 @@
     ghost_reach_m: 40.0,         // metres: how near the ghost and the HUD show
     ghost_night: 0.12,           // 0..1: the ghost's brightness at night against the day's
     strokes: (wall: 3, floor: 2, roof_cell: 2, stair: 4, post: 1, lantern: 1, door: 1, rampart: 4, tower: 8, well: 3),
-    stroke_s: 0.5,               // seconds: the mallet's beat
+    stroke_s: 0.5,               // seconds: the beat of the mallet and every hammer
+    first_stroke_s: 0.23,        // seconds: the first stroke after F (a swing's windup, anticipation and hit)
+    // x: each tool's share of a piece's strokes (hammers design 3), rounded
+    // half up, never below one. The mallet strikes stone, a hammer wood.
+    hammer_strokes: (mallet: 1.0, stone: 1.0, bronze: 0.6, iron: 0.4),
     reach_m: 4.0,                // metres: how far F reaches a ghost
     scaffold: true,              // scaffolding round upper storeys
     scaffold_cost: (planks_per_bay: 2, bays_per_rope: 3), // given back when it comes down

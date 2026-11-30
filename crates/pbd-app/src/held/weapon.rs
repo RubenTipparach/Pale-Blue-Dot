@@ -196,6 +196,7 @@ pub(super) fn spawn_weapons(
                     arm,
                     dirt: None,
                     bare: None,
+                    site: None,
                 },
                 HeldWeaponView { good, rest, fist },
                 rest,

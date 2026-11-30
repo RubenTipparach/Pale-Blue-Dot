@@ -548,6 +548,28 @@ impl Default for RecipeFile {
                 &[("log", 1), ("stone", 1)],
                 &[("mallet", 1)],
             ),
+            // hammers design 9: the three hammers, into the pack.
+            recipe(
+                "stone-hammer",
+                "workbench",
+                3.0,
+                &[("stone", 2), ("planks", 1), ("rope", 1)],
+                &[("stone-hammer", 1)],
+            ),
+            recipe(
+                "bronze-hammer",
+                "workbench",
+                4.0,
+                &[("bronze-ingot", 2), ("planks", 1)],
+                &[("bronze-hammer", 1)],
+            ),
+            recipe(
+                "iron-hammer",
+                "workbench",
+                4.0,
+                &[("iron-ingot", 2), ("planks", 1)],
+                &[("iron-hammer", 1)],
+            ),
         ]);
         // sea-gathering design 6: the grinder crushes each sea piece into
         // fertiliser, at its own yield.
@@ -1038,6 +1060,18 @@ pub enum Refused {
     Full,
     /// Not this station's recipe.
     Elsewhere,
+    /// The carpenter's bench, with no hammer carried (`hammers` design 6).
+    NeedsHammer,
+}
+
+/// The station whose jobs need a hammer in the pack (`hammers` design 6).
+pub const HAMMER_STATION: &str = "carpenter";
+
+/// Whether `recipe` is queued only with a hammer carried, not broken: a
+/// piece of furniture at the carpenter's bench. The mallet does not count,
+/// and the hammer is not an input.
+pub fn needs_hammer(recipe: &Recipe) -> bool {
+    recipe.station.code == HAMMER_STATION
 }
 
 impl StationState {
@@ -1112,6 +1146,10 @@ impl StationState {
         }
         if self.jobs.len() >= row.max_jobs {
             return Err(Refused::Full);
+        }
+        if needs_hammer(recipe) && crate::building::hammer::best_hammer(slots, |_| false).is_none()
+        {
+            return Err(Refused::NeedsHammer);
         }
         let mut after = slots.clone();
         for &(item, n) in &recipe.inputs {
@@ -1275,6 +1313,48 @@ mod tests {
 
     /// The shipped file is the defaults written out, and resolves.
     #[test]
+    fn the_carpenters_bench_needs_a_hammer_carried() {
+        let book = RecipeFile::default().resolve().unwrap();
+        let chair = book.get("chair").unwrap();
+        assert!(needs_hammer(chair));
+        assert!(!needs_hammer(book.get("stone-hammer").unwrap()));
+        let bench = station_by_code(HAMMER_STATION).unwrap();
+        let planks = Item::Good(crate::goods::Good::PLANKS);
+        // A chair without a hammer: refused, the planks stay. The mallet
+        // does not count.
+        let mut slots = Slots::default();
+        slots.give(planks, 10);
+        slots.give(Item::Good(crate::goods::Good::MALLET), 1);
+        let mut state = StationState::new(bench);
+        assert_eq!(
+            state.queue(&mut slots, chair, 0.0),
+            Err(Refused::NeedsHammer)
+        );
+        assert_eq!(slots.count(planks), 10);
+        // With a stone hammer: queued, the hammer stays in the pack.
+        let hammer = Item::Good(crate::goods::Good::STONE_HAMMER);
+        slots.give(hammer, 1);
+        assert_eq!(state.queue(&mut slots, chair, 0.0), Ok(()));
+        assert_eq!(slots.count(planks), 7);
+        assert_eq!(slots.count(hammer), 1);
+        // Its time does not hang on the hammer.
+        assert_eq!(state.schedule(&book), vec![(0.0, f64::from(chair.secs))]);
+        // A bronze hammer is made at the workbench from 2 ingots and a plank.
+        let bronze = book.get("bronze-hammer").unwrap();
+        let mut slots = Slots::default();
+        slots.give(Item::Good(crate::goods::Good::BRONZE_INGOT), 2);
+        slots.give(planks, 1);
+        let mut work = StationState::new(station_by_code("workbench").unwrap());
+        assert_eq!(work.queue(&mut slots, bronze, 0.0), Ok(()));
+        assert!(slots.iter().all(|s| s.is_none()));
+        assert_eq!(work.collect(&mut slots, &book, 10.0), 1);
+        assert_eq!(
+            slots.count(Item::Good(crate::goods::Good::BRONZE_HAMMER)),
+            1
+        );
+    }
+
+    #[test]
     fn the_shipped_recipes_resolve_and_agree_with_the_defaults() {
         let file: RecipeFile =
             ron::from_str(include_str!("../../../assets/config/recipes.ron")).unwrap();
@@ -1289,8 +1369,8 @@ mod tests {
         assert_eq!(book.at("hand").count(), 6);
         assert_eq!(
             book.at("workbench").count(),
-            39,
-            "with early power's thirteen (`early-power` design 3, 14), the drafting table and the mallet (building-planner), the bucket (water-flow E11), the fence and gate (starter-missions T.2), the incubator (animal-husbandry E4), the tube and raft (small-boats; the rowboat retired), the door (player-building B8), the grinder and mixer (townsfolk design 41), the wheel and the two carts (land-transport), the carpenter's bench (furniture design 1), and the wood chest (storage-chests)"
+            42,
+            "with the three hammers (hammers design 9), early power's thirteen (`early-power` design 3, 14), the drafting table and the mallet (building-planner), the bucket (water-flow E11), the fence and gate (starter-missions T.2), the incubator (animal-husbandry E4), the tube and raft (small-boats; the rowboat retired), the door (player-building B8), the grinder and mixer (townsfolk design 41), the wheel and the two carts (land-transport), the carpenter's bench (furniture design 1), and the wood chest (storage-chests)"
         );
         assert_eq!(book.at("windmill").count(), 1, "flour");
         assert_eq!(book.at("boiler").count(), 1, "hot water");

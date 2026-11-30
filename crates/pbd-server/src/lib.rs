@@ -1353,6 +1353,8 @@ impl Server {
                 seq: 0,
             },
         );
+        // Counted where the draw is answered (`hammers` design 13).
+        self.count_crew(store, player, &Happened::new(Kind::Draw, "water", 1));
         Ok(after)
     }
 

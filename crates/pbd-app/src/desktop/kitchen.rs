@@ -255,7 +255,7 @@ pub fn queue(
             note.say(wall_s, tr("kitchen.fire_full"));
             return false;
         }
-        Err(station::Refused::Elsewhere) => return false,
+        Err(station::Refused::Elsewhere | station::Refused::NeedsHammer) => return false,
     }
     if !store(save, cell, layer, &state, &moved) {
         error!("cook BLOCKED: the save did not accept it");

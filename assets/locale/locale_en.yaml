@@ -1077,6 +1077,12 @@ item:
     name: kelp crisps
   mallet:
     name: mallet
+  stone-hammer:
+    name: stone hammer
+  bronze-hammer:
+    name: bronze hammer
+  iron-hammer:
+    name: iron hammer
   apple:
     many: apples
     name: apple
@@ -1863,7 +1869,7 @@ mission_tree:
     getting_about: GETTING ABOUT
     hands_tools: HANDS TO TOOLS
     herding: HERDING
-    houses_logs: "HOUSES & LOGS"
+    houses_logs: LOGS
     hunting: HUNTING
     in_the_water: IN THE WATER
     jobs: JOBS
@@ -1871,8 +1877,11 @@ mission_tree:
     mining_smelting: "MINING & SMELTING"
     roads: ROADS
     shelter_weather: SHELTER AND WEATHER
+    stone: STONE PATH
+    tools: CARPENTRY TOOLS
     town: TOWN
     trade: TRADE
+    wood: WOOD PATH
   branch_label: "{number} · {name}"
   close: X
   done: DONE
@@ -2184,6 +2193,12 @@ recipe:
     name: DRAFTING TABLE
   mallet:
     name: MALLET
+  stone-hammer:
+    name: STONE HAMMER
+  bronze-hammer:
+    name: BRONZE HAMMER
+  iron-hammer:
+    name: IRON HAMMER
   banded-chest:
     name: BANDED CHEST
   bed:
@@ -2336,6 +2351,7 @@ site:
   have: "{have}/{count}"
   left: "{left} of {total} left"
   needs: "Needs {count} {good}"
+  needs_hammer: Needs a hammer
   needs_mallet: Needs a mallet
   next: Next piece
   planned_only: Build from a plan
@@ -2733,6 +2749,11 @@ town_mission:
     objective:
       "0": Carry a parcel
     title: Carry a parcel
+  draw:
+    help: Hold a bucket and press F at a well.
+    objective:
+      "0": Draw water
+    title: Draw water
   find:
     help: Open a chest in a town house and take something.
     objective:
@@ -2770,6 +2791,11 @@ town_mission:
       "0": Build a grinder
       "1": Set it down
     title: Build a grinder
+  hammer:
+    help: Make a stone hammer at the workbench. A hammer builds in wood.
+    objective:
+      "0": Make a hammer
+    title: Make a hammer
   hand-cart:
     help: "Set the cart down, then press F at its handles to pull it."
     objective:
@@ -2824,12 +2850,22 @@ town_mission:
     objective:
       "0": Bring the villager home
     title: Bring them home
+  mallet:
+    help: Make a mallet at the workbench. A mallet builds in stone.
+    objective:
+      "0": Make a mallet
+    title: Make a mallet
   mark:
     help: Hold survey stakes and drive one at each turn of your road.
     objective:
       "0": Set stakes
       "1": Mark road cells
     title: Mark a road
+  mason:
+    help: Build stone pieces of a site with the mallet.
+    objective:
+      "0": Build stone pieces
+    title: Lay stone
   meet:
     help: Walk up to people in town and talk with F.
     objective:
@@ -2861,6 +2897,11 @@ town_mission:
     objective:
       "0": Sit down
     title: Take a seat
+  stone-wall:
+    help: Stake a wall line and build it in stone.
+    objective:
+      "0": Build stone wall
+    title: Raise a stone wall
   table:
     help: "Make a table at the carpenter's bench."
     objective:
@@ -2871,11 +2912,21 @@ town_mission:
     objective:
       "0": Finish jobs
     title: Three jobs
+  tower:
+    help: A tower stands where the wall turns.
+    objective:
+      "0": Build a tower
+    title: Build a tower
   trade-more:
     help: "Sell what you grow, catch and make."
     objective:
       "0": Sell goods
     title: Trade in earnest
+  well:
+    help: Set out a well at the drafting table and build it.
+    objective:
+      "0": Build a well
+    title: Dig a well
   wheels:
     help: Wheels take planks and an iron tyre.
     objective:

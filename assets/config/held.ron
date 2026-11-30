@@ -249,4 +249,37 @@
         ),
         exaggerate: 1.0,
     ),
+    // The mallet's and the hammers' stroke (`hammers` design 10; M36's
+    // Hammer tab, version 20): drawn only, one fixed motion in view space,
+    // each impact on a stroke event of the site's rule (building_planner.ron's
+    // first_stroke_s and stroke_s). Times s, angles rad, lengths m. The
+    // strike, the hold and the recoil at the heaviest weight fit under
+    // stroke_s; camera_kick_rad stays 0.
+    hammer: (
+        windup_s: 0.12,
+        raise_rad: 0.12,
+        windup_rad: 0.42,
+        anticipate_s: 0.06,
+        anticipate_rad: 0.08,
+        strike_s: 0.05,
+        strike_rad: 0.5,
+        reach_rad: 0.05,
+        extend_m: 0.04,
+        impact_hold_s: 0.03,
+        arm_follow: 0.45,      // 0..1: the forearm follows this share of the head's turn
+        recoil_s: 0.07,
+        bounce_rad: 0.22,
+        recover_s: 0.14,       // s: also the ease to rest when F is let go
+        lag_s: 0.02,
+        overlap_rad: 0.05,
+        exaggerate: 1.0,
+        camera_kick_rad: 0.0,
+        fade_s: 0.15,          // s: a stroke's fade-in eases up over this
+        revert_s: 0.3,         // s: a piece let go before its last stroke fades back to its ghost over this
+        drive_m: 0.1,          // m: the hit drives the head this far forward along the view, toward the crosshair
+        mallet_weight: 1.3,
+        stone_weight: 1.15,
+        bronze_weight: 1.0,
+        iron_weight: 0.95,
+    ),
 )

@@ -19,6 +19,8 @@ pub enum Wearer {
     Weapon(String),
     Bow,
     Straw,
+    /// The mallet or a hammer (`hammers` design 5).
+    Striker(crate::building::hammer::Striker),
 }
 
 impl Wearer {
@@ -38,6 +40,7 @@ impl Wearer {
             }
             Wearer::Bow => w.bow_uses,
             Wearer::Straw => w.straw_uses,
+            Wearer::Striker(s) => w.hammer_uses.of(*s),
         }
     }
 
@@ -49,7 +52,7 @@ impl Wearer {
                 .melee
                 .get(code)
                 .map_or(Tier::Stone, |m| m.tier()),
-            Wearer::Bow | Wearer::Straw => Tier::Stone,
+            Wearer::Bow | Wearer::Straw | Wearer::Striker(_) => Tier::Stone,
         }
     }
 }
