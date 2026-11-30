@@ -20,8 +20,9 @@ first path.
 
 ## What Changes
 
-- Two trunk missions after **Fire**: **Bedroll** (craft a bedroll from plant
-  fibre and set it down) and **Sleep** (sleep in it).
+- One trunk mission after **Fire**, **A night's sleep**: craft a bedroll from
+  plant fibre, set it down, and sleep in it (owner, 2026-11-30: "Sleep and
+  bedroll should be one mission").
 - Sleeping runs the clock to night, seen as it turns; already night, the
   scene starts at once.
 - The intro cutscene: the saucer's light, the lift, the aliens, the planet
@@ -35,9 +36,9 @@ first path.
 
 ## Impact
 
-- `assets/config/missions.ron`: two missions appended (ids are
+- `assets/config/missions.ron`: one mission appended, `sleep` (ids are
   append-only); the branches' `needs` move from `fire` to `sleep`. A world
-  that already finished Fire has Bedroll and Sleep opened, and its branches
+  that already finished Fire has it opened, and its branches
   stay open (a branch open in a saved world is never closed).
 - A bedroll block and recipe; the cutscene as a scripted scene of its own.
 - Saves: one record that the intro was seen, so it plays once per world.

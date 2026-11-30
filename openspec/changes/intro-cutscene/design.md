@@ -6,9 +6,10 @@ also needs Fire and is a trunk leaf.
 
 ## Decisions
 
-1. **Bedroll, then Sleep, after Fire.** Bedroll: craft `block:bedroll` from
-   plant fibre (6 fibre) at hand, and place it. Sleep: interact with the
-   bedroll at night. Every branch's `needs: ["fire"]` becomes
+1. **One mission after Fire: A night's sleep** (owner, 2026-11-30: "Sleep
+   and bedroll should be one mission"). Its three objectives: craft
+   `block:bedroll` from plant fibre (6 fibre) at hand, place it, and sleep in
+   it (a new objective kind, `sleep`). Every branch's `needs: ["fire"]` becomes
    `needs: ["sleep"]`, except in a world where a branch is already open,
    which keeps it (saved progress is never taken back).
 2. **Sleeping is the night coming.** Interacting with the bedroll by day

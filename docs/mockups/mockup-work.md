@@ -186,3 +186,4 @@ The thirteen of 2026-11-12 were published as one batch. Their commit (`d468860`)
 but it names thirteen subjects, and thirteen pages were published.
 | 60 (2026-11-18 account) | 2026-11-30 | M41 Intro cutscene added (`intro-cutscene`): Bedroll and Sleep after Make a fire, the nine-shot cutscene and the branch picker; https://claude.ai/artifact/UDFpDUV2D7wBzmwuWx8nCy. Waits for the owner's approval. |
 | 61 (2026-11-18 account) | 2026-11-30 | M41 version 2, on the owner's "Please use models and art style from the game": the cutscene redrawn with M40's scene kit (hex cells, terrain atlas, tree, block light), M5's townsfolk figure for the player and the aliens, the settlement textures, worlds painted from atlas tiles, and the vortex of the game's baked props. |
+| 62 (2026-11-18 account) | 2026-11-30 | M41 version 3, on the owner's "Sleep and bedroll should be one mission": one node, A night's sleep (make a bedroll, set it down, sleep in it). |

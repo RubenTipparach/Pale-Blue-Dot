@@ -1,14 +1,14 @@
 ## ADDED Requirements
 
-### Requirement: A bedroll and a night's sleep close the trunk
-The starter trunk SHALL have two missions after Fire: Bedroll (craft and
-place a bedroll made from plant fibre) and Sleep (sleep in it). The branches
-SHALL open when Sleep is done, except that a branch already open in a saved
+### Requirement: A night's sleep closes the trunk
+The starter trunk SHALL have one mission after Fire, A night's sleep: craft
+a bedroll from plant fibre, set it down, and sleep in it. The branches SHALL
+open when it is done, except that a branch already open in a saved
 world SHALL stay open.
 
 #### Scenario: An old world
 - **WHEN** a world saved with Fire done and its branches open is opened
-- **THEN** its branches stay open, and Bedroll and Sleep are offered
+- **THEN** its branches stay open, and A night's sleep is offered
 
 ### Requirement: The intro plays once, then the player picks a branch
 Sleeping SHALL run the clock to night, and then the intro cutscene SHALL

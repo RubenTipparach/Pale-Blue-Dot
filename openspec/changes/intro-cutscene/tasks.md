@@ -7,7 +7,7 @@
 
 ## 2. The game (after approval)
 
-- [ ] 2.1 The bedroll block and recipe, and the Bedroll and Sleep missions;
+- [ ] 2.1 The bedroll block and recipe, and the one mission A night's sleep (make, place, sleep);
   the branches need Sleep; a saved world keeps its open branches. Verify:
   core tests on the mission chain with an old world's record.
 - [ ] 2.2 Sleeping runs the clock to night. Verify: an app test.
