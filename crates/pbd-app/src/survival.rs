@@ -561,6 +561,9 @@ pub struct Watch {
     /// The radius the feet left the ground at (the last grounded one): a
     /// jump is judged on how far below it it lands (`fall::judged_drop`).
     takeoff: Option<f64>,
+    /// The feet's radius last frame, to tell a move by the game (a wake-up,
+    /// a lift out of the ground) from a fall.
+    radius_was: Option<f64>,
     /// Climbed metres not yet spent.
     climbed_m: f32,
     body_c_was: Option<f32>,
@@ -668,6 +671,16 @@ pub(crate) fn tick(
         };
         wet_now = wet.body;
         let radius = o.radius_at(local);
+        // Moved by the game, not by falling (2026-11-30, run 7: woken at
+        // the spawn before its ground had loaded, lifted out of it and
+        // judged a 7 m fall): no fall is carried across the move.
+        if fall::moved_not_fell(watch.radius_was, radius, vertical, dt) {
+            watch.falling_mps = 0.0;
+            watch.air_top = None;
+            watch.takeoff = None;
+            watch.stood_at = None;
+        }
+        watch.radius_was = Some(radius);
         if !ground.grounded && !wet.body {
             watch.falling_mps = watch.falling_mps.max(-vertical);
             if watch.air_top.is_none() {

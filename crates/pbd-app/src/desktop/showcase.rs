@@ -2293,7 +2293,10 @@ impl Bot {
             if cycle - s.dt <= 7.0 {
                 info!("showcase: cutting steps out of a pit");
             }
-            self.steer(s, out, s.heading, 0.25);
+            // Ahead and up, then straight up half the time: a block over
+            // the head stops the build ("No room above", 2026-11-30).
+            let pitch = if cycle > 10.5 { 1.45 } else { 0.25 };
+            self.steer(s, out, s.heading, pitch);
             out.lmb = true;
             out.held.insert(KeyCode::KeyW);
             if (cycle % 1.0) < s.dt * 1.5 {
@@ -2301,24 +2304,43 @@ impl Bot {
             }
             return;
         }
-        let dirt = (0..SLOTS).find(|&k| {
-            s.slots.get(k).is_some_and(|st| {
-                matches!(
-                    st.item,
-                    Item::Block(
-                        Material::Dirt
-                            | Material::Grass
-                            | Material::Soil
-                            | Material::DryGrass
-                            | Material::Sand
-                    )
+        let junk = |item: Item| {
+            matches!(
+                item,
+                Item::Block(
+                    Material::Dirt
+                        | Material::Grass
+                        | Material::Soil
+                        | Material::DryGrass
+                        | Material::Sand
                 )
-            })
-        });
+            )
+        };
+        let dirt = (0..SLOTS).find(|&k| s.slots.get(k).is_some_and(|st| junk(st.item)));
+        // A pack left open by the select, and a tool in hand (its right
+        // button tills, it does not set a block): both put away first.
+        if dirt.is_some() && s.screen == Screen::Pack {
+            if (self.climb_s % 0.5) < s.dt * 1.5 {
+                out.taps.push(KeyCode::KeyI);
+            }
+            return;
+        }
+        if dirt.is_some() && self.fetch_tool(s, out, None) {
+            return;
+        }
         if let Some(k) = dirt
             && s.slots.selected() != k
         {
             out.taps.push(DIGITS[k]);
+            return;
+        }
+        // None in the hotbar, some in the pack: brought down first
+        // (2026-11-30: a hole beside the fire, the hotbar's blocks used up,
+        // the climb jumping with a good in hand and setting nothing).
+        if dirt.is_none()
+            && (SLOTS..CARRIED).any(|k| s.slots.get(k).is_some_and(|st| junk(st.item)))
+        {
+            let _ = self.select(s, out, &junk);
             return;
         }
         self.steer(s, out, s.heading, -1.45);
@@ -5525,6 +5547,9 @@ fn hunt(bot: &mut Bot, species: &str, until: &Until, s: &Sight, out: &mut Intent
         if (bot.act_s % 5.0) < s.dt {
             info!("showcase: hunt: {rise:.1} m below the quarry {dist:.1} m off; climbing out");
         }
+        if bot.climb_s > 6.0 {
+            bot.climb_s -= 6.0;
+        }
         bot.climb(s, out);
         return Status::Running;
     }
@@ -6160,10 +6185,11 @@ fn station_retry(misses: u32) -> StationRetry {
 }
 
 /// How far below a lamp station's middle the aim goes, by misses: the
-/// ground's top face first, then lower into the block, then just under the
-/// top edge, so a ray clipping a pit's rim finds another way in.
+/// ground's top face first, then the fire itself, then lower into the
+/// block, then just under the top edge, so a ray clipping a pit's rim
+/// finds another way in.
 fn station_aim_drop(misses: u32) -> f32 {
-    [0.6, 0.9, 0.52, 1.2][(misses % 4) as usize]
+    [0.6, -0.1, 0.9, 0.52][(misses % 4) as usize]
 }
 
 fn station(
@@ -6315,7 +6341,11 @@ fn station(
                 (at + s.up * 0.3, (cell, layer))
             };
             bot.aim_at(s, out, point);
-            let on = bot.aimed_cell(s) == Some(want);
+            // A lamp's own cell too: aimed at the fire itself, the ray may
+            // stop on it (2026-11-30: from a hole beside the fire the ray
+            // found nothing on its ground for minutes).
+            let aimed = bot.aimed_cell(s);
+            let on = aimed == Some(want) || (material.is_lamp() && aimed == Some((cell, layer)));
             if on && bot.phase_s > 0.3 {
                 out.taps.push(KeyCode::KeyF);
                 bot.station_misses = 0;

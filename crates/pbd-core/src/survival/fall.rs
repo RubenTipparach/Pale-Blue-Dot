@@ -52,6 +52,15 @@ pub fn judged_drop(top: f64, takeoff: f64, landing: f64) -> f32 {
     }
 }
 
+/// Whether the feet's radius moved this frame by more than the body's own
+/// speed along up could carry them (with a metre to spare): the game moved
+/// the walker (a wake-up at the spawn, a lift out of the ground), and no
+/// fall is carried across it (run 7, 2026-11-30: woken at a spawn whose
+/// ground had not loaded, lifted out and judged a 7 m fall).
+pub fn moved_not_fell(was: Option<f64>, now: f64, vertical_mps: f32, dt: f32) -> bool {
+    was.is_some_and(|was| (now - was).abs() > 1.0 + 2.0 * f64::from(vertical_mps.abs() * dt))
+}
+
 /// A rise above the takeoff past this is a jump, m.
 pub const JUMP_RISE_M: f64 = 0.2;
 
@@ -86,6 +95,16 @@ const JUMP_MARGIN_MPS: f32 = 0.3;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_move_by_the_game_is_not_a_fall() {
+        // Falling 20 m/s for a 60th of a second: a third of a metre.
+        assert!(!moved_not_fell(Some(100.0), 99.67, -20.0, 1.0 / 60.0));
+        // Lifted 15 m in a frame, or put 10 m down: moved.
+        assert!(moved_not_fell(Some(100.0), 115.0, 0.0, 1.0 / 60.0));
+        assert!(moved_not_fell(Some(100.0), 90.0, -1.0, 1.0 / 60.0));
+        assert!(!moved_not_fell(None, 90.0, 0.0, 1.0 / 60.0));
+    }
     use crate::gravity::SURFACE_GRAVITY_MPS2_PER_G;
     use crate::survival::config::SurvivalConfig;
 

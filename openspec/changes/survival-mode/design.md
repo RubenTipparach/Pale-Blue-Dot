@@ -1657,10 +1657,26 @@ only with screenshots):
   355 and 172, which put the sun north of the equator, the desert's
   winter. `phase-4-survival-heat` now plays day 100;
   `daylight::tests::the_southern_summer_is_day_zero_of_every_hundred`.
-  The air there is measured again in this run's README.
+  Measured again on day 100 (24.12 S 2.96 W, 65.6 m, from 13:30): sun
+  818-825 W/m2 (733 on day 355), air still 14.2-14.6 C, feel 19.1-19.5 C,
+  body 37.00 C. No bug in the season, hemisphere or hour: the desert is
+  cool in the atmosphere as designed, and heat stays the owner's
+  question (run 6's open item).
 - **Ordinary jumps no longer hurt** (run 6's `fall::judged_drop`): the
   trunk's first 15 shots logged three `SURVIVAL hit Fall`, each a walk
   off a 2-5 m ledge, none a jump on flat ground or a small step.
+- **A fall was judged across a move by the game (game bug).** Woken
+  after drowning, the walker was put at the spawn before its ground had
+  loaded, lifted out of it and judged a 7 m fall (`SURVIVAL hit Fall for
+  22.1`). Fix: a frame whose radius moves by more than the body's own
+  speed along up could carry it (plus a metre) carries no fall across
+  (`fall::moved_not_fell`, `fall::tests::a_move_by_the_game_is_not_a_fall`).
+- **Cook meat stayed open**: six resumes in the same world left the bot in
+  holes beside two campfires, the last aim on the block under the fire's
+  dug-out ground. The shot was skipped and shots 16-22 passed to the end.
+- **The soft landing is staged but not yet judged**: `Pillar(n)` and
+  `Leap` acts and a `SURVIVAL_LANDING` log line; the pillar stands, the
+  leap landed in shallows after the bot's own rescue moved it.
 
 ## Eating in a Survival world (2026-11-27)
 
