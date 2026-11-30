@@ -698,7 +698,15 @@ pub(crate) fn tick(
         let landed = if ground.grounded && !watch.was_grounded {
             Some(Landing::Ground)
         } else if wet.body && !watch.was_wet && !watch.was_grounded {
-            let layers = (wet.depth / crate::planet::column::STEP_M).floor().max(0.0) as u32;
+            // The water's depth to its bed, not the few centimetres over the
+            // feet on the frame they first get wet (run 9).
+            let depth = match (sea.as_ref(), config.as_deref()) {
+                (Some(sea), Some(config)) => sea.depth_to_bed(config, point),
+                _ => wet.depth,
+            };
+            let layers = (depth / crate::planet::column::STEP_M).floor().max(0.0) as u32;
+            // MEASUREMENT (run 9): the water's depth a landing was judged by.
+            info!("SURVIVAL_WATER_DEPTH {depth:.2} m to the bed, {layers} layers");
             Some(Landing::Water {
                 depth_layers: layers,
             })

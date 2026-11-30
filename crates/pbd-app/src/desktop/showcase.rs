@@ -2316,6 +2316,8 @@ impl Bot {
             }
             return;
         }
+        // Any of the ground's own blocks: stone too (run 9: the landing's
+        // pillar on a beach had 4 sand and 7 stone, and stood 0 m up).
         let junk = |item: Item| {
             matches!(
                 item,
@@ -2325,6 +2327,8 @@ impl Bot {
                         | Material::Soil
                         | Material::DryGrass
                         | Material::Sand
+                        | Material::Stone
+                        | Material::Rock
                 )
             )
         };
@@ -4489,6 +4493,12 @@ fn run(
             // the bot off its pillar before the leap).
             bot.rescue_anchor = None;
             let altitude = s.feet.length() - PLANET_RADIUS;
+            // On a bank over the deep water found, already as high as the
+            // pillar would stand: the bank is the pillar (run 9).
+            if bot.deep_water.is_some() && bot.pillar_from.is_none() && altitude >= *blocks as f32 {
+                info!("showcase: pillar: the bank stands {altitude:.1} m over the sea; no pillar");
+                return Status::Done;
+            }
             let from = *bot.pillar_from.get_or_insert(altitude);
             if pillar_done(from, altitude, *blocks) {
                 info!(
@@ -4566,10 +4576,15 @@ fn run(
             });
             if bot.act_s > 3.0 {
                 bot.leap_way = None;
+                bot.deep_water = None;
                 return Status::Done;
             }
             bot.steer(s, out, way, 0.0);
             out.held.insert(KeyCode::KeyW);
+            // At a run, no jump (run 9: at a walk the fall came down beside
+            // the pillar, over the shallow cell before the deep one): the
+            // drop is the same, only the way out is longer.
+            out.held.insert(KeyCode::ShiftLeft);
             Status::Running
         }
         Act::Leap(to) => {
@@ -6849,6 +6864,10 @@ fn dry_ground(s: &Sight) -> Vec3 {
 /// 0.3 to 3 m above the sea (a beach, not a cliff), and the ground 2.5 m and 5 m on toward the
 /// sea both more than two layers under it. Returns the water (at the sea's
 /// level, 3 m on) and the stand.
+/// How deep by the height field the water beside a deep shore is: two
+/// layers to the bed under the drawn sheet, with a margin.
+const DEEP_SHORE_M: f32 = 3.5;
+
 fn deep_shore(s: &Sight) -> Option<(Vec3, Vec3)> {
     let up = s.up;
     let east = Vec3::Y.cross(up).normalize_or(Vec3::X);
@@ -6868,7 +6887,15 @@ fn deep_shore(s: &Sight) -> Option<(Vec3, Vec3)> {
                     steepest = Some((next, r));
                 }
             }
-            if (0.3..3.0).contains(&surface_height(at(r))) && surface_height(at(r + 3.0)) < -2.0 {
+            // A beach or a bank up to 10 m over the sea (run 9: the nearest
+            // beach was 118-134 m off and the walk there never arrived; a
+            // bank over deep water is a fall without a pillar).
+            // The water two layers deep to its bed: the height field's -2 m read
+            // 1.6-1.8 m from the sheet to the bed (run 9), one layer.
+            if (0.3..10.0).contains(&surface_height(at(r)))
+                && surface_height(at(r + 3.0)) < -DEEP_SHORE_M
+                && surface_height(at(r + 5.0)) < -DEEP_SHORE_M
+            {
                 let stand = at(r) * (PLANET_RADIUS + surface_height(at(r)));
                 info!(
                     "showcase: a shore beside deep water {r:.0} m off, {:.1} m above the sea",
