@@ -885,8 +885,8 @@ const WIND = [3.5, 0, 2.5];
 // second and stops quickly on release; with no key it hovers where it is. W/S and A/D are quick, with a little drift.
 const AIRSHIP_TUNE = {
   climbRate: 7,        // m/s at full Shift or Ctrl
-  climbRise: 0.25,     // s from rest to the full climb rate
-  climbStop: 0.12,     // s from the full rate to a hover when the key is let go
+  climbRise: 0.9,      // s from rest to the full climb rate: a gas bag gathers way, it does not jump
+  climbStop: 0.6,      // s from the full rate to a hover when the key is let go: it eases to a stop
   speedMax: 16,        // m/s with the engines full forward (scaled down a little for a weak design)
   reverseShare: 0.4,   // astern is this share of ahead
   thrustRise: 0.6,     // s from rest to full speed
@@ -895,6 +895,11 @@ const AIRSHIP_TUNE = {
   yawRate: 0.7,        // rad/s at full rudder
   yawRise: 0.22,       // s to the full turn rate, and back
   pitchMax: 0.08,      // rad of nose up or down the hull shows on the elevator keys, a look only
+  climbPitch: 0.05,    // rad of nose up per full climb rate (down on a descent), a look only
+  bobHeight: 0.25,     // m of slow rise and fall while it hovers off the ground, a look only
+  bobPeriod: 5,        // s for one bob
+  windShare: 0.3,      // share of the steady wind the airship drifts with once off the ground (owner: "some light wind pushing my blimp")
+  windRise: 3,         // s for the drift to build after lift-off
 };
 function newAirship(s, at) { return {p: at.p.slice(), v: [0, 0, 0], yaw: at.yaw || 0, r: 0, pitch: 0, throttle: 0, vy: 0, ground: true, rud: 0, elev: 0, rotorAngle: 0, airspeed: 0, gspeed: 0}; }
 const approach = (x, goal, rate, dt) => x < goal ? Math.min(goal, x + rate * dt) : Math.max(goal, x - rate * dt);
@@ -905,7 +910,7 @@ function stepAirship(s, st, inp, dt) {
   let want = inp.lift * T.climbRate;
   if (want > 0) want *= Math.max(0, Math.min(1, (top - h) / 8));   // eases to a stop at its ceiling
   const rate = Math.abs(want) > Math.abs(st.vy) && Math.sign(want || 1) === Math.sign(st.vy || want) ? T.climbRate / T.climbRise : T.climbRate / T.climbStop;
-  st.vy = approach(st.vy, want, rate, dt);
+  st.vy = approach(st.vy, want, rate * (0.35 + 0.65 * Math.min(1, Math.abs(want - st.vy) / T.climbRate)), dt);   // softer at the ends of the change
   if (st.ground && st.vy < 0) st.vy = 0;
   // engines: a target speed along the hull
   const vmax = T.speedMax * Math.min(1, 0.5 + (s.power || 0) / 120);
@@ -920,11 +925,16 @@ function stepAirship(s, st, inp, dt) {
   st.rud = inp.rudder * 20; st.elev = inp.elevator * 20;
   st.r = approach(st.r, inp.rudder * T.yawRate * (st.ground && st.vy <= 0 ? 0.5 : 1), T.yawRate / T.yawRise, dt);
   st.yaw += st.r * dt;
-  st.pitch = approach(st.pitch, inp.elevator * T.pitchMax, T.pitchMax * 4, dt);
+  st.pitch = approach(st.pitch, inp.elevator * T.pitchMax + T.climbPitch * st.vy / T.climbRate, T.pitchMax * 2, dt);
+  st.bobT = (st.bobT || 0) + dt;
   const f2 = [Math.cos(st.yaw), 0, -Math.sin(st.yaw)], r2 = [Math.sin(st.yaw), 0, Math.cos(st.yaw)];
   st.v = [u * f2[0] + w * r2[0], st.vy, u * f2[2] + w * r2[2]];
   st.airspeed = Math.hypot(u, w); st.gspeed = Math.hypot(st.v[0], st.v[2]);
+  const off = st.ground && st.vy <= 0 ? 0 : 1;
+  st.wind = st.wind || [0, 0];
+  for (const i of [0, 1]) st.wind[i] = approach(st.wind[i], off * WIND[i * 2] * T.windShare, Math.abs(WIND[i * 2]) * T.windShare / T.windRise + 1e-6, dt);
   for (let i = 0; i < 3; i++) st.p[i] += st.v[i] * dt;
+  st.p[0] += st.wind[0] * dt; st.p[2] += st.wind[1] * dt;   // the drift rides on top, never fed back into the hull's speed
   st.ground = false;
   if (st.p[1] <= gy) { st.p[1] = gy; st.ground = true; if (st.vy < 0) st.vy = 0; st.v[1] = 0; }
   st.rotorAngle += st.throttle * dt * 25;
@@ -1911,7 +1921,7 @@ uniform float uLampOn;`).replace("#include <lights_fragment_end>", `#include <li
   canvas.addEventListener("pointerdown", e => { canvas.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, [e.clientX, e.clientY]); if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; pinch0 = Math.hypot(a[0] - b[0], a[1] - b[1]); } });
   canvas.addEventListener("pointermove", e => {
     if (!ptrs.has(e.pointerId)) return; const [px, py] = ptrs.get(e.pointerId); ptrs.set(e.pointerId, [e.clientX, e.clientY]);
-    if (ptrs.size === 1) { if (fly) fly.yawOff -= (e.clientX - px) * 0.006; else cam.yaw -= (e.clientX - px) * 0.006; cam.pitch = Math.min(1.45, Math.max(0.05, cam.pitch + (e.clientY - py) * 0.005)); }
+    if (ptrs.size === 1) { if (fly) fly.yawOff -= (e.clientX - px) * 0.006; else cam.yaw -= (e.clientX - px) * 0.006; cam.pitch = Math.min(1.45, Math.max(fly ? -0.9 : 0.05, cam.pitch + (e.clientY - py) * 0.005)); /* flying, the eye may drop below the craft to look up */ }
     else if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; const d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (pinch0) cam.dist = Math.min(320, Math.max(6, cam.dist * pinch0 / d)); pinch0 = d; }
   });
   const up = e => { ptrs.delete(e.pointerId); pinch0 = 0; };
@@ -2024,7 +2034,8 @@ uniform float uLampOn;`).replace("#include <lights_fragment_end>", `#include <li
   }
   function poseAir() {
     const st = fly.st, c = fly.c, r = Math.PI / 180;
-    fly.outer.position.set(st.p[0], st.p[1], st.p[2]); fly.outer.rotation.set(0, st.yaw, 0); c.g.rotation.z = st.pitch;
+    const T = AIRSHIP_TUNE, bob = st.ground ? 0 : T.bobHeight * Math.sin((st.bobT || 0) * 2 * Math.PI / T.bobPeriod) * Math.max(0, 1 - Math.abs(st.vy) / T.climbRate);
+    fly.outer.position.set(st.p[0], st.p[1] + bob, st.p[2]); fly.outer.rotation.set(0, st.yaw, 0); c.g.rotation.z = st.pitch;
     c.surf.rud.forEach(a => a.o.rotation.y = -st.rud * r); c.surf.elev.forEach(a => a.o.rotation.z = -st.elev * r);
     c.spin.forEach((sp, i) => sp.o.rotation[sp.axis] = 0.5 + i * 0.37 + st.rotorAngle * sp.rate / 6);
   }
@@ -2084,7 +2095,7 @@ uniform float uLampOn;`).replace("#include <lights_fragment_end>", `#include <li
   }
   // an airship starts resting on open ground, its whole hull clear of the hangars, the shed, the masts and every
   // parked craft by AIR_SPAWN_PAD metres: from its mast it steps out in widening rings until a spot is clear
-  const AIR_SPAWN_PAD = 2;
+  const AIR_SPAWN_PAD = 10;   // m: clear of the shed by more than its roof overhang, so the tail cannot catch it on the climb
   function spawnBounds() {
     const W = worldPoints(), mn = [1e9, 1e9, 1e9], mx = [-1e9, -1e9, -1e9];
     for (const w of W) for (let i = 0; i < 3; i++) { mn[i] = Math.min(mn[i], w[i]); mx[i] = Math.max(mx[i], w[i]); }
@@ -2537,6 +2548,7 @@ void main() {
     if (fly) flyFrame(dt);
     if (cam.goal) { cam.target.lerp(cam.goal.t, 1 - Math.exp(-dt * 4)); cam.dist += (cam.goal.d - cam.dist) * (1 - Math.exp(-dt * 4)); if (cam.target.distanceTo(cam.goal.t) < 0.05 && Math.abs(cam.dist - cam.goal.d) < 0.1) cam.goal = null; }
     camera.position.set(cam.target.x + cam.dist * Math.cos(cam.pitch) * Math.sin(cam.yaw), cam.target.y + cam.dist * Math.sin(cam.pitch), cam.target.z + cam.dist * Math.cos(cam.pitch) * Math.cos(cam.yaw));
+    if (fly && fly.st) camera.position.y = Math.max(camera.position.y, (fly.st.gy || 0) + 1.5);   // never under the ground
     camera.lookAt(cam.target); camera.updateMatrixWorld();
     // the sky goes where the camera goes: stars and moon at their distance, the sun's shadows round what you look at
     stars.position.copy(camera.position); moonDisc.position.set(camera.position.x + 300, camera.position.y + 380, camera.position.z - 420);
