@@ -41,6 +41,9 @@ pub fn settings() -> &'static PowerSettings {
 pub fn station_speed(material: Material, s: &PowerSettings) -> Option<f64> {
     match material {
         Material::Windmill => Some(1.0),
+        // `early-automation` A3: the saw bench's recipe time is its own,
+        // its draw `automation.ron`'s.
+        Material::SawBench => Some(1.0),
         m => power::appliance_code(m)
             .filter(|_| pbd_core::station::station_of(m).is_some())
             .and_then(|code| s.appliance(code))
@@ -98,6 +101,11 @@ pub struct PowerNow {
     flow: BTreeMap<u64, Mean>,
     wind: BTreeMap<u64, Mean>,
     next_s: Option<f64>,
+    /// The switches open now (`early-automation` A7): levers set off and
+    /// daylight switches by day. Derived, never saved.
+    pub open: std::collections::BTreeSet<u64>,
+    /// Each daylight switch's state at the last tick, for its hysteresis.
+    daylight: BTreeMap<u64, bool>,
 }
 
 impl PowerNow {
@@ -109,7 +117,31 @@ impl PowerNow {
         }
         self.seen = Some(seen);
         self.nodes = power::nodes_of(&save.edits);
-        self.networks = power::networks_on_planet(&self.nodes, &settings().line);
+        self.rebuild();
+        true
+    }
+
+    /// The networks again, with the switches open now.
+    fn rebuild(&mut self) {
+        self.networks = power::networks_with(
+            &self.nodes,
+            &settings().line,
+            pbd_core::roads::neighbours,
+            &self.open,
+        );
+    }
+
+    /// Open the switches the levers and the sun say (`early-automation`
+    /// A7), rebuilding the networks when that changed.
+    pub fn set_switches(&mut self, save: &WorldSave, clock: pbd_core::daylight::Clock) -> bool {
+        let mut was = std::mem::take(&mut self.daylight);
+        let open = crate::automation::open_switches(save, &self.nodes, clock, &mut was);
+        self.daylight = was;
+        if open == self.open {
+            return false;
+        }
+        self.open = open;
+        self.rebuild();
         true
     }
 
@@ -194,6 +226,7 @@ pub fn tick(
     air: Option<Res<crate::atmosphere::Air>>,
     weather: Option<Res<crate::config::WeatherSettings>>,
     recipes: Option<Res<Recipes>>,
+    automation: Option<Res<crate::automation::AutomationNow>>,
 ) {
     let Some(sun) = sun else { return };
     let s = settings();
@@ -206,6 +239,7 @@ pub fn tick(
     }
     now.next_s = Some(now_s + tick_s);
     now.refresh(&save);
+    now.set_switches(&save, sun.clock);
     if save.joined() {
         now.shares = save.remote_power().clone();
         now.states.clear();
@@ -218,6 +252,7 @@ pub fn tick(
             air.as_deref(),
             weather.as_deref(),
             recipes.as_deref(),
+            automation.as_deref(),
         );
     }
     if let Some(fine) = fine {
@@ -235,6 +270,7 @@ fn decide(
     air: Option<&crate::atmosphere::Air>,
     weather: Option<&crate::config::WeatherSettings>,
     recipes: Option<&Recipes>,
+    automation: Option<&crate::automation::AutomationNow>,
 ) {
     let s = settings();
     let steps = s.full();
@@ -271,6 +307,25 @@ fn decide(
                 windmills.insert(node.id, power::wind_steps(s, mean));
             }
             NodeKind::Appliance => {
+                let hand_busy = || {
+                    recipes.is_some_and(|book| {
+                        save.records
+                            .get(STATION_KIND, node.id)
+                            .and_then(|r| r.read::<StationState>())
+                            .is_some_and(|st| {
+                                st.working(&book.0, station_now(save, node.id, now_s))
+                            })
+                    })
+                };
+                // `early-automation`'s loads: the saw bench, a belt's drive
+                // and the fence draw by `automation.ron`.
+                if let (Some(auto), Some(m)) = (automation, material)
+                    && let Some(kw) =
+                        crate::automation::draw_kw(auto, save, m, node.id, hand_busy())
+                {
+                    loads.insert(node.id, kw);
+                    continue;
+                }
                 let Some(row) = material
                     .and_then(power::appliance_code)
                     .and_then(|c| s.appliance(c))
@@ -292,7 +347,7 @@ fn decide(
                 };
                 loads.insert(node.id, power::draw_kw(row, working));
             }
-            NodeKind::Pole => {}
+            NodeKind::Pole | NodeKind::Switch => {}
         }
     }
     let states = power::tick(&now.networks, &supply, &loads, s);

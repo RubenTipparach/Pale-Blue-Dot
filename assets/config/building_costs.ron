@@ -96,4 +96,14 @@
         windlass: (Hammer, [("log", 2), ("rope", 1), ("bucket", 1)]),
         well_roof: (Hammer, [("planks", 4), ("log", 2)]),
     ),
+    // Aqueducts (`early-automation` design 16.2), first guesses: a wooden
+    // run a cell of plank flume, its timber trestle; a stone run a cell of
+    // dressed channel, a pier and an arch between two piers.
+    aqueducts: (
+        wood_run: (Hammer, [("planks", 3)]),
+        trestle: (Hammer, [("planks", 4), ("log", 2)]),
+        stone_run: (Mallet, [("stone", 6), ("gravel", 1)]),
+        pier: (Mallet, [("stone", 10), ("gravel", 2)]),
+        arch: (Mallet, [("stone", 8)]),
+    ),
 )

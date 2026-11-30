@@ -1,4 +1,5 @@
 mod arrival;
+mod automation;
 mod boat;
 mod breeding;
 mod build_mode;
@@ -2013,6 +2014,7 @@ pub fn run(args: &[String]) {
     // The building planner and construction sites (`building-planner`).
     .add_plugins(construction::plugin)
     .add_plugins(power::plugin)
+    .add_plugins(automation::plugin)
     .init_resource::<build_mode::BuildMode>()
     .init_resource::<build_mode::Blueprints>()
     .init_resource::<pbd_app::build_view::BuildView>()

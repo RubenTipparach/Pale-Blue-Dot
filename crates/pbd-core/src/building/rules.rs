@@ -489,6 +489,33 @@ fn held_up<'a>(
                 Part::Roof => well_part(cell, layer, Part::Windlass),
             }
         }
+        // An aqueduct's pier stands on the ground; an arch springs from a
+        // pier or an arch beside it; a run lies on the ground, on its own
+        // cell's pier or arch, or spans from a run or a pier beside it
+        // (`early-automation` design 16.5).
+        Shape::Aqueduct {
+            cell, base, part, ..
+        } => {
+            use crate::automation::aqueduct::Part;
+            let aqueduct_beside = |kinds: &[Part]| {
+                others.clone().any(|o| {
+                    matches!(o.shape, Shape::Aqueduct { cell: c, part: p, .. }
+                        if c != cell && kinds.contains(&p) && site.cells.adjacent(c, cell))
+                })
+            };
+            match part {
+                Part::Pier => site.on_ground(cell, base),
+                Part::Arch => site.on_ground(cell, base) || aqueduct_beside(&[Part::Pier, Part::Arch]),
+                Part::Run => {
+                    site.on_ground(cell, base)
+                        || others.clone().any(|o| {
+                            matches!(o.shape, Shape::Aqueduct { cell: c, top, .. }
+                                if c == cell && top == base)
+                        })
+                        || aqueduct_beside(&[Part::Run, Part::Pier])
+                }
+            }
+        }
         // A roof is held by its room's walls: the room rule; a door by its
         // wall: the doorway rule; a beam by its posts: the posts rule.
         Shape::Roof { .. } | Shape::Door { .. } | Shape::Beam { .. } => true,

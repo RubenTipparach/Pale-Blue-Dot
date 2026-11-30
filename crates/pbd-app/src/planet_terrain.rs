@@ -251,6 +251,22 @@ pub fn render_code(material: Material) -> u32 {
         // and the boiler iron on stone.
         Material::Windmill | Material::WaterMill | Material::PowerPole => WOOD,
         Material::ElectricStove | Material::Boiler => 5,
+        // Early automation's blocks (`early-automation`): modelled, drawn
+        // by none of the terrain; timber, the switches and drive iron.
+        Material::Hopper
+        | Material::Bin
+        | Material::Chute
+        | Material::SawBench
+        | Material::Noria
+        | Material::Flume
+        | Material::FeedHopper
+        | Material::FishTrap
+        | Material::ElectricFence
+        | Material::Belt
+        | Material::AqueductLoader
+        | Material::AqueductUnloader
+        | Material::AqueductGate => WOOD,
+        Material::DaylightSwitch | Material::Lever | Material::BeltDrive => 5,
         // A beaver's sticks (B25): the bark of the local trees, as the
         // workbench is drawn.
         Material::Sticks => WOOD,

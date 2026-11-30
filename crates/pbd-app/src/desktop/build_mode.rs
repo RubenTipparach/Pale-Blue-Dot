@@ -573,6 +573,8 @@ pub(super) fn reference(piece: &Piece) -> Option<Vec3> {
             f32::from(top.saturating_sub(base)) * 0.5
         }
         Shape::Well { .. } => 0.5,
+        // An aqueduct's piece at its middle (`early-automation`).
+        Shape::Aqueduct { base, top, .. } => f32::from(top.saturating_sub(base)) * 0.5,
     };
     let alt = column::layer_altitude(piece.shape.layer() as usize) + lift;
     Some(mean * (PLANET_RADIUS + alt))

@@ -139,6 +139,13 @@ pub const STATIONS: &[StationRow] = &[
         max_jobs: 2,
         recipes_of: None,
     },
+    // `early-automation` A3: logs into planks, on the line only.
+    StationRow {
+        code: "saw-bench",
+        material: Some(Material::SawBench),
+        max_jobs: 4,
+        recipes_of: None,
+    },
 ];
 
 /// The record id of the hands' queue (`tool-crafting` decision 4): kept like
@@ -853,6 +860,136 @@ impl Default for RecipeFile {
                 &[("hot-water", 1)],
             ),
         ]);
+        // `early-automation` design 12.
+        let auto_block = |m: Material| format!("block:{}", crate::inventory::material_id(m));
+        file.recipes.extend([
+            recipe(
+                "hopper",
+                "workbench",
+                4.0,
+                &[("planks", 6), ("iron-ingot", 1)],
+                &[(auto_block(Material::Hopper).as_str(), 1)],
+            ),
+            recipe(
+                "bin",
+                "workbench",
+                4.0,
+                &[("planks", 8), ("rope", 2)],
+                &[(auto_block(Material::Bin).as_str(), 1)],
+            ),
+            recipe(
+                "chute",
+                "workbench",
+                2.0,
+                &[("planks", 3)],
+                &[(auto_block(Material::Chute).as_str(), 2)],
+            ),
+            recipe(
+                "saw-bench",
+                "workbench",
+                6.0,
+                &[("planks", 6), ("iron-ingot", 2), ("axle", 1)],
+                &[(auto_block(Material::SawBench).as_str(), 1)],
+            ),
+            recipe(
+                "sawn-planks",
+                "saw-bench",
+                3.0,
+                &[("log", 1)],
+                &[("planks", 6)],
+            ),
+            recipe(
+                "noria",
+                "workbench",
+                10.0,
+                &[("planks", 16), ("log", 4), ("axle", 1), ("bucket", 4)],
+                &[(auto_block(Material::Noria).as_str(), 1)],
+            ),
+            recipe(
+                "flume",
+                "workbench",
+                2.0,
+                &[("planks", 2)],
+                &[(auto_block(Material::Flume).as_str(), 1)],
+            ),
+            recipe(
+                "feed-hopper",
+                "workbench",
+                4.0,
+                &[("planks", 6), ("iron-ingot", 1)],
+                &[(auto_block(Material::FeedHopper).as_str(), 1)],
+            ),
+            recipe(
+                "fish-trap",
+                "hand",
+                3.0,
+                &[("fibre", 6), ("planks", 2)],
+                &[(auto_block(Material::FishTrap).as_str(), 1)],
+            ),
+            recipe(
+                "daylight-switch",
+                "workbench",
+                3.0,
+                &[("copper-wire", 2), ("iron-ingot", 1)],
+                &[(auto_block(Material::DaylightSwitch).as_str(), 1)],
+            ),
+            recipe(
+                "lever",
+                "workbench",
+                2.0,
+                &[("copper-wire", 1), ("iron-ingot", 1), ("planks", 1)],
+                &[(auto_block(Material::Lever).as_str(), 1)],
+            ),
+            survival(recipe(
+                "electric-fence",
+                "workbench",
+                3.0,
+                &[("copper-wire", 4), ("log", 2)],
+                &[(auto_block(Material::ElectricFence).as_str(), 4)],
+            )),
+            recipe(
+                "belt",
+                "workbench",
+                4.0,
+                &[("planks", 4), ("rope", 2)],
+                &[(auto_block(Material::Belt).as_str(), 4)],
+            ),
+            recipe(
+                "belt-drive",
+                "workbench",
+                6.0,
+                &[("iron-ingot", 2), ("copper-wire", 2), ("axle", 1)],
+                &[(auto_block(Material::BeltDrive).as_str(), 1)],
+            ),
+            recipe(
+                "aqueduct-boat",
+                "workbench",
+                2.0,
+                &[("planks", 2)],
+                &[("aqueduct-boat", 2)],
+            ),
+            recipe(
+                "aqueduct-loader",
+                "workbench",
+                4.0,
+                &[("planks", 6), ("iron-ingot", 1)],
+                &[(auto_block(Material::AqueductLoader).as_str(), 1)],
+            ),
+            recipe(
+                "aqueduct-unloader",
+                "workbench",
+                4.0,
+                &[("planks", 6), ("iron-ingot", 1)],
+                &[(auto_block(Material::AqueductUnloader).as_str(), 1)],
+            ),
+            recipe(
+                "aqueduct-gate",
+                "workbench",
+                3.0,
+                &[("planks", 4), ("iron-ingot", 1)],
+                &[(auto_block(Material::AqueductGate).as_str(), 1)],
+            ),
+        ]);
         file
     }
 }
@@ -1366,11 +1503,15 @@ mod tests {
         // Planks, rope, survey stakes (`townsfolk` design 41, in gravel's
         // old row), the workbench, the stone axe and torches by hand (`starter-missions` T.2); at the
         // bench the rest, fences and gates.
-        assert_eq!(book.at("hand").count(), 6);
+        assert_eq!(
+            book.at("hand").count(),
+            7,
+            "and the fish trap (`early-automation`)"
+        );
         assert_eq!(
             book.at("workbench").count(),
-            42,
-            "with the three hammers (hammers design 9), early power's thirteen (`early-power` design 3, 14), the drafting table and the mallet (building-planner), the bucket (water-flow E11), the fence and gate (starter-missions T.2), the incubator (animal-husbandry E4), the tube and raft (small-boats; the rowboat retired), the door (player-building B8), the grinder and mixer (townsfolk design 41), the wheel and the two carts (land-transport), the carpenter's bench (furniture design 1), and the wood chest (storage-chests)"
+            57,
+            "with early automation's fifteen (the fence is Survival's), the three hammers (hammers design 9), early power's thirteen (`early-power` design 3, 14), the drafting table and the mallet (building-planner), the bucket (water-flow E11), the fence and gate (starter-missions T.2), the incubator (animal-husbandry E4), the tube and raft (small-boats; the rowboat retired), the door (player-building B8), the grinder and mixer (townsfolk design 41), the wheel and the two carts (land-transport), the carpenter's bench (furniture design 1), and the wood chest (storage-chests)"
         );
         assert_eq!(book.at("windmill").count(), 1, "flour");
         assert_eq!(book.at("boiler").count(), 1, "hot water");

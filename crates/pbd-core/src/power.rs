@@ -439,6 +439,11 @@ pub enum NodeKind {
     Appliance,
     /// A windmill: shaft power only, it joins no network (survey G14).
     Windmill,
+    /// A daylight switch or a lever (`early-automation` A7): closed, a pole
+    /// that joins as a pole does; open, a pole that joins nothing past
+    /// itself, so it splits the line by a player's choice or the sun's
+    /// (design 13.2).
+    Switch,
 }
 
 /// One node: its record id (its cell and layer, [`crate::station::record_id`]),
@@ -467,6 +472,10 @@ pub fn node_kind(material: crate::terrain::Material) -> Option<NodeKind> {
         M::WaterMill => NodeKind::Mill,
         M::PowerPole => NodeKind::Pole,
         M::ElectricLamp | M::ElectricStove | M::Boiler => NodeKind::Appliance,
+        // `early-automation`: the saw bench, a belt's drive and the fence
+        // draw on the line; the switches route it.
+        M::SawBench | M::BeltDrive | M::ElectricFence => NodeKind::Appliance,
+        M::DaylightSwitch | M::Lever => NodeKind::Switch,
         M::Windmill => NodeKind::Windmill,
         _ => return None,
     })
@@ -554,10 +563,33 @@ pub fn networks(
     line: &LineSettings,
     neighbours: impl Fn(u32) -> Vec<u32>,
 ) -> Networks {
+    networks_with(nodes, line, neighbours, &BTreeSet::new())
+}
+
+/// [`networks`] with the switches in `open` open (`early-automation` A7):
+/// an open switch is on no network at all, so the line past it is its own
+/// network, or none; a closed one joins as a pole.
+pub fn networks_with(
+    nodes: &[Node],
+    line: &LineSettings,
+    neighbours: impl Fn(u32) -> Vec<u32>,
+    open: &BTreeSet<u64>,
+) -> Networks {
     let mut sorted: Vec<Node> = nodes
         .iter()
         .copied()
         .filter(|n| n.kind != NodeKind::Windmill)
+        .filter(|n| !(n.kind == NodeKind::Switch && open.contains(&n.id)))
+        .map(|n| {
+            if n.kind == NodeKind::Switch {
+                Node {
+                    kind: NodeKind::Pole,
+                    ..n
+                }
+            } else {
+                n
+            }
+        })
         .collect();
     sorted.sort();
     sorted.dedup_by_key(|n| n.id);

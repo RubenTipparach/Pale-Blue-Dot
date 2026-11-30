@@ -92,6 +92,10 @@ pub struct SiteBody {
     /// A well's (design 18), likewise.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub well: Option<super::well::WellPlan>,
+    /// An aqueduct's (`early-automation` design 16.5), likewise: absent
+    /// from every site set out before aqueducts, which read unchanged.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub aqueduct: Option<crate::automation::aqueduct::AqueductPlan>,
 }
 
 /// The id after the highest a kind has used: ids are counted up and never

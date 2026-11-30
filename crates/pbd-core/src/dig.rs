@@ -81,7 +81,25 @@ impl Class {
             | Material::WaterMill
             | Material::PowerPole
             | Material::Chest => Class::Wood,
-            Material::Still | Material::ElectricStove | Material::Boiler => Class::Stone,
+            Material::Hopper
+            | Material::Bin
+            | Material::Chute
+            | Material::SawBench
+            | Material::Noria
+            | Material::Flume
+            | Material::FeedHopper
+            | Material::FishTrap
+            | Material::ElectricFence
+            | Material::Belt
+            | Material::AqueductLoader
+            | Material::AqueductUnloader
+            | Material::AqueductGate => Class::Wood,
+            Material::Still
+            | Material::ElectricStove
+            | Material::Boiler
+            | Material::DaylightSwitch
+            | Material::Lever
+            | Material::BeltDrive => Class::Stone,
             Material::Torch
             | Material::LanternPost
             | Material::LanternWall

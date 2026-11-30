@@ -56,6 +56,48 @@ pub struct WallCosts {
     pub well_roof: Row,
 }
 
+/// What an aqueduct's pieces cost (`early-automation` design 16.2): a
+/// wooden run a cell and its trestle; a stone run a cell, its pier and an
+/// arch.
+#[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct AqueductCosts {
+    pub wood_run: Row,
+    pub trestle: Row,
+    pub stone_run: Row,
+    pub pier: Row,
+    pub arch: Row,
+}
+
+impl Default for AqueductCosts {
+    fn default() -> Self {
+        let goods = |list: &[(&str, u32)]| -> Goods {
+            list.iter().map(|&(g, n)| (g.to_string(), n)).collect()
+        };
+        Self {
+            wood_run: Row(SiteTool::Hammer, goods(&[("planks", 3)])),
+            trestle: Row(SiteTool::Hammer, goods(&[("planks", 4), ("log", 2)])),
+            stone_run: Row(SiteTool::Mallet, goods(&[("stone", 6), ("gravel", 1)])),
+            pier: Row(SiteTool::Mallet, goods(&[("stone", 10), ("gravel", 2)])),
+            arch: Row(SiteTool::Mallet, goods(&[("stone", 8)])),
+        }
+    }
+}
+
+impl AqueductCosts {
+    /// The row an aqueduct piece pays from.
+    pub fn row(&self, wood: bool, part: crate::automation::aqueduct::Part) -> &Row {
+        use crate::automation::aqueduct::Part;
+        match (wood, part) {
+            (true, Part::Pier) => &self.trestle,
+            (true, _) => &self.wood_run,
+            (false, Part::Run) => &self.stone_run,
+            (false, Part::Pier) => &self.pier,
+            (false, Part::Arch) => &self.arch,
+        }
+    }
+}
+
 /// `assets/config/building_costs.ron`.
 #[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -69,6 +111,10 @@ pub struct CostTable {
     pub costs: BTreeMap<String, FamilyCosts>,
     /// Town walls and wells.
     pub walls: WallCosts,
+    /// Aqueducts (`early-automation`); a table written before them reads
+    /// the code's rows.
+    #[serde(default)]
+    pub aqueducts: AqueductCosts,
 }
 
 /// Why a kit cannot be built: the locale key of its reason.
@@ -116,6 +162,17 @@ impl CostTable {
                 }
             }
         }
+        let a = &self.aqueducts;
+        for Row(_, list) in [&a.wood_run, &a.trestle, &a.stone_run, &a.pier, &a.arch] {
+            for (item, n) in list {
+                if crate::station::item_named(item).is_none() {
+                    return Err(format!("aqueducts: no such good {item}"));
+                }
+                if *n == 0 {
+                    return Err(format!("aqueducts: {item} costs nothing"));
+                }
+            }
+        }
         for (family, row) in &self.costs {
             for Row(_, list) in [
                 &row.wall,
@@ -157,6 +214,10 @@ impl CostTable {
         use super::well::Part;
         let w = &self.walls;
         let walls = match &piece.shape {
+            Shape::Aqueduct { part, .. } => Some(
+                self.aqueducts
+                    .row(piece.kit == crate::automation::aqueduct::WOOD_KIT, *part),
+            ),
             Shape::Rampart { .. } => Some(match piece.kit.as_str() {
                 super::wall::BANK_KIT => &w.bank,
                 super::wall::PALISADE_KIT => &w.palisade,
@@ -198,7 +259,10 @@ impl CostTable {
             // Paid with its wall's door row; furniture by placing the piece.
             Shape::Door { .. } | Shape::Furniture { .. } => return Ok(Vec::new()),
             // Priced from the walls' row above.
-            Shape::Rampart { .. } | Shape::Tower { .. } | Shape::Well { .. } => {
+            Shape::Rampart { .. }
+            | Shape::Tower { .. }
+            | Shape::Well { .. }
+            | Shape::Aqueduct { .. } => {
                 return Ok(Vec::new());
             }
         };
@@ -217,6 +281,10 @@ impl CostTable {
         let row = match &piece.shape {
             Shape::Furniture { .. } => return Ok(None),
             Shape::Door { .. } => return Ok(Some(SiteTool::Hammer)),
+            // The mallet for stone, a hammer for wood (`hammers` design 0).
+            Shape::Aqueduct { part, .. } => self
+                .aqueducts
+                .row(piece.kit == crate::automation::aqueduct::WOOD_KIT, *part),
             Shape::Rampart { .. } => match piece.kit.as_str() {
                 super::wall::BANK_KIT => &w.bank,
                 super::wall::PALISADE_KIT => &w.palisade,

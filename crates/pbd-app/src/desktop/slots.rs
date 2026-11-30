@@ -96,6 +96,24 @@ pub fn block_art(material: Material) -> Option<BlockArt> {
         // and the boiler's the forge's slate.
         Material::Windmill | Material::WaterMill | Material::PowerPole => one(1., 3.),
         Material::ElectricStove | Material::Boiler => one(1., 3.),
+        // Early automation's blocks (`early-automation`): their slots draw
+        // their own pictures; a drop's face is the workbench's timber.
+        Material::Hopper
+        | Material::Bin
+        | Material::Chute
+        | Material::SawBench
+        | Material::Noria
+        | Material::Flume
+        | Material::FeedHopper
+        | Material::FishTrap
+        | Material::DaylightSwitch
+        | Material::Lever
+        | Material::ElectricFence
+        | Material::Belt
+        | Material::BeltDrive
+        | Material::AqueductLoader
+        | Material::AqueductUnloader
+        | Material::AqueductGate => one(1., 3.),
         // A chest (`storage-chests` design 1): the workbench's boards; its
         // slot draws its own picture.
         Material::Chest => one(1., 3.),
@@ -256,6 +274,21 @@ pub fn load_icons(
         ]
         .into_iter()
         .map(|(m, path)| (m, assets.load(path)))
+        .chain(
+            pbd_core::automation::Kind::ALL
+                .iter()
+                .map(|k| k.material())
+                .chain([Material::SawBench])
+                .map(|m| {
+                    (
+                        m,
+                        assets.load(format!(
+                            "items/stations/{}.png",
+                            pbd_core::inventory::material_id(m).replace(' ', "-")
+                        )),
+                    )
+                }),
+        )
         .collect(),
         chest: assets.load("items/stations/chest.png"),
         tiered: pbd_core::inventory::Tool::ALL

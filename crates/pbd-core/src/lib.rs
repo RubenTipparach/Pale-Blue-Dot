@@ -5,6 +5,7 @@ pub mod accept;
 pub mod aim;
 pub mod atmosphere;
 pub mod audio;
+pub mod automation;
 pub mod beaver;
 pub mod bounce;
 pub mod building;

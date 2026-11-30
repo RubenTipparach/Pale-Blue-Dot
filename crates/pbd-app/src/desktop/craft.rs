@@ -753,6 +753,16 @@ pub fn spawn_power_stations(
         tr("craft.boiler"),
         None,
     );
+    // `early-automation` A3: the saw bench, on the line.
+    spawn_station_bench(
+        layer,
+        kit,
+        atlas,
+        recipes,
+        "saw-bench",
+        tr("craft.saw_bench"),
+        None,
+    );
 }
 
 /// A bench station's panel: its lintel, a branch's name over its grid when
@@ -816,6 +826,11 @@ fn spawn_station_bench(
                     }
                 });
             craft_row(panel, kit, atlas, station, 3);
+            // A station that runs on its own (`early-automation` design 6):
+            // its standing order's plaque.
+            if matches!(station, "windmill" | "saw-bench") {
+                super::automation::spawn_run_button(panel, kit, station);
+            }
             // The queue's line and its bar, centred in the space under the
             // recipes rather than sat on the panel's bottom rim (owner,
             // 2026-11-26: "progress bar should be a little more vertically

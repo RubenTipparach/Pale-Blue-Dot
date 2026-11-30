@@ -192,6 +192,8 @@ impl Tunables {
             Shape::Rampart { .. } => s.rampart,
             Shape::Tower { .. } => s.tower,
             Shape::Well { .. } => s.well,
+            // An aqueduct's pieces are struck as a wall's courses.
+            Shape::Aqueduct { .. } => s.rampart,
         }
         .max(u32::from(!matches!(piece.shape, Shape::Furniture { .. })))
     }

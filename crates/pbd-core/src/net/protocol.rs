@@ -22,12 +22,15 @@ use glam::DVec3;
 /// refusals (`building-planner` design 18). 5: a pose's [`Seat`]
 /// (`player-character` 4.2). 6: `Request::Sluice` at a water mill,
 /// `Refusal::NoMill` and `ToClient::Power`, a network's share
-/// (`early-power` design 13.9).
-pub const PROTOCOL: u16 = 6;
+/// (`early-power` design 13.9). 7: `Request::Order`, a powered station's
+/// standing order, and `Request::Lever`, a lever's or an aqueduct gate's
+/// setting, with `Refusal::NoOrder` and `Refusal::NoSwitch`
+/// (`early-automation` design 9).
+pub const PROTOCOL: u16 = 7;
 /// The oldest protocol this build still speaks (design 15.9). An older
 /// game reads a pose a byte short or sends requests a host cannot read,
 /// so it is refused rather than left to disagree.
-pub const PROTOCOL_MIN: u16 = 6;
+pub const PROTOCOL_MIN: u16 = 7;
 /// The longest chat line or name, in bytes.
 pub const MAX_TEXT: usize = 512;
 /// The most items any one list may hold, which bounds what a malformed
@@ -100,6 +103,18 @@ pub enum Request {
     /// Open or shut the sluice of the water mill in `cell` at `layer`
     /// (`early-power` design 13.4).
     Sluice { cell: u32, layer: u16, open: bool },
+    /// Set the standing order of the station in `cell` at `layer`
+    /// (`early-automation` design 6): the recipe by its code's hash
+    /// ([`recipe_hash`]), or 0 to take the order off.
+    Order { cell: u32, layer: u16, recipe: u64 },
+    /// Set the lever or the aqueduct gate in `cell` at `layer` on (closed)
+    /// or off (`early-automation` A7, 16.3).
+    Lever { cell: u32, layer: u16, on: bool },
+}
+
+/// A recipe's code as `Request::Order` names it: its FNV hash, never 0.
+pub fn recipe_hash(code: &str) -> u64 {
+    crate::river_cache::fnv(code.as_bytes()).max(1)
 }
 
 /// Why a request was refused. No undo rides with it: the server re-sends
@@ -142,6 +157,11 @@ pub enum Refusal {
     NoBucket,
     /// No water mill there (`early-power` design 13.4).
     NoMill,
+    /// No station there that runs on its own, or not its recipe
+    /// (`early-automation` design 6).
+    NoOrder,
+    /// No lever or aqueduct gate there (`early-automation` A7).
+    NoSwitch,
 }
 
 impl From<crate::building::well::Refused> for Refusal {
@@ -624,7 +644,7 @@ const JOIN_REFUSALS: [JoinRefusal; 6] = [
     JoinRefusal::Banned,
     JoinRefusal::WrongPassword,
 ];
-const REFUSALS: [Refusal; 18] = [
+const REFUSALS: [Refusal; 20] = [
     Refusal::OutOfWorld,
     Refusal::Unchanged,
     Refusal::EmptySlot,
@@ -643,6 +663,8 @@ const REFUSALS: [Refusal; 18] = [
     Refusal::NoWell,
     Refusal::NoBucket,
     Refusal::NoMill,
+    Refusal::NoOrder,
+    Refusal::NoSwitch,
 ];
 
 fn code_of<T: PartialEq>(table: &[T], v: &T) -> u8 {
@@ -733,6 +755,22 @@ impl ToServer {
                         w.u32(cell);
                         w.u16(layer);
                         w.u8(u8::from(open));
+                    }
+                    Request::Order {
+                        cell,
+                        layer,
+                        recipe,
+                    } => {
+                        w.u8(11);
+                        w.u32(cell);
+                        w.u16(layer);
+                        w.u64(recipe);
+                    }
+                    Request::Lever { cell, layer, on } => {
+                        w.u8(12);
+                        w.u32(cell);
+                        w.u16(layer);
+                        w.u8(u8::from(on));
                     }
                     Request::Toss { slot, count, at_mm } => {
                         w.u8(5);
@@ -848,6 +886,20 @@ impl ToServer {
                         cell: r.u32()?,
                         layer: r.u16()?,
                         open: match r.u8()? {
+                            0 => false,
+                            1 => true,
+                            _ => return Err(Decode::Invalid),
+                        },
+                    },
+                    11 => Request::Order {
+                        cell: r.u32()?,
+                        layer: r.u16()?,
+                        recipe: r.u64()?,
+                    },
+                    12 => Request::Lever {
+                        cell: r.u32()?,
+                        layer: r.u16()?,
+                        on: match r.u8()? {
                             0 => false,
                             1 => true,
                             _ => return Err(Decode::Invalid),
@@ -1232,6 +1284,22 @@ mod tests {
                     cell: 9,
                     layer: 150,
                     open: false,
+                },
+            },
+            ToServer::Request {
+                id: 18,
+                request: Request::Order {
+                    cell: 9,
+                    layer: 150,
+                    recipe: recipe_hash("flour"),
+                },
+            },
+            ToServer::Request {
+                id: 19,
+                request: Request::Lever {
+                    cell: 9,
+                    layer: 151,
+                    on: false,
                 },
             },
             ToServer::Request {

@@ -12,7 +12,69 @@
 arrival:
   new_world: A NEW WORLD
   welcome_back: WELCOME BACK
+automation:
+  run_on_its_own: Run on its own
+  stop_running: Stop
+  status:
+    running: Running
+    hopper_empty: Hopper empty
+    bin_full: Bin full
+    no_power: No power
+    no_wind: No wind
+    no_water: No water
+    salt_water: Salt water
+    no_boats: No boats
+    gate_shut: Gate shut
+    trap_full: Trap full
+    wages_due: Wages due
+    watered: Watered
+    idle: Idle
+  refused:
+    no_bin: No bin beside it
+    no_hopper: No hopper below it
+    not_downhill: Must run downhill
+    too_long: Too long
+    too_steep: Too steep
+    runs_uphill: Runs uphill
+    too_flat: Too flat
+    too_high: Too high
+    too_wide: Gap too wide
+    short: Needs two stakes
+    no_switch: Not a switch
+    survival_only: Survival worlds only
 block:
+  hopper:
+    name: hopper
+  bin:
+    name: bin
+  chute:
+    name: chute
+  saw_bench:
+    name: saw bench
+  noria:
+    name: noria
+  flume:
+    name: flume
+  feed_hopper:
+    name: feed hopper
+  fish_trap:
+    name: fish trap
+  daylight_switch:
+    name: daylight switch
+  lever:
+    name: lever
+  electric_fence:
+    name: electric fence
+  belt:
+    name: belt
+  belt_drive:
+    name: belt drive
+  aqueduct_loader:
+    name: aqueduct loader
+  aqueduct_unloader:
+    name: aqueduct unloader
+  aqueduct_gate:
+    name: aqueduct gate
   windmill:
     name: windmill
   water_mill:
@@ -99,6 +161,8 @@ block:
     name: workbench
 blueprint:
   preset:
+    aqueduct-wood: Wooden aqueduct
+    aqueduct-stone: Stone aqueduct
     barn: Barn
     cottage: Cottage
     house: Two-storey house
@@ -483,6 +547,7 @@ cooking:
     stride: STRIDE
 craft:
   carpenter: "CARPENTER'S BENCH"
+  saw_bench: SAW BENCH
   windmill: WINDMILL
   boiler: BOILER
   count: "X{count}"
@@ -880,6 +945,8 @@ interact:
     board: "Board {thing}"
     build: "Build {thing}"
     check: "Check {thing}"
+    switch_on: "Switch on the {thing}"
+    switch_off: "Switch off the {thing}"
     clear: "Clear {thing}"
     collect: "Collect {thing}"
     drink: "Drink {thing}"
@@ -925,6 +992,8 @@ interact:
 inventory:
   fish: fish
 item:
+  aqueduct-boat:
+    name: aqueduct boat
   wooden-gear:
     name: wooden gear
   axle:
@@ -2083,6 +2152,42 @@ power:
   wind: Wind {percent}%
   kw: "{supply} of {demand} kW"
 recipe:
+  hopper:
+    name: HOPPER
+  bin:
+    name: BIN
+  chute:
+    name: CHUTE
+  saw-bench:
+    name: SAW BENCH
+  sawn-planks:
+    name: SAWN PLANKS
+  noria:
+    name: NORIA
+  flume:
+    name: FLUME
+  feed-hopper:
+    name: FEED HOPPER
+  fish-trap:
+    name: FISH TRAP
+  daylight-switch:
+    name: DAYLIGHT SWITCH
+  lever:
+    name: LEVER
+  electric-fence:
+    name: ELECTRIC FENCE
+  belt:
+    name: BELT
+  belt-drive:
+    name: BELT DRIVE
+  aqueduct-boat:
+    name: AQUEDUCT BOAT
+  aqueduct-loader:
+    name: AQUEDUCT LOADER
+  aqueduct-unloader:
+    name: AQUEDUCT UNLOADER
+  aqueduct-gate:
+    name: AQUEDUCT GATE
   wooden-gear:
     name: WOODEN GEAR
   axle:
@@ -2556,6 +2661,8 @@ species:
     name: Woolback
     tip: Four feeds of wheat or turf, standing still. Pen them on grass and they feed themselves.
 station:
+  saw-bench:
+    name: saw bench
   windmill:
     name: windmill
   electric-stove:

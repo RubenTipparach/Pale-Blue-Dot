@@ -126,6 +126,9 @@ struct Beast {
     goal: Option<Vec3>,
     mode: Mode,
     mode_s: f32,
+    /// Seconds a predator struck by an electric fence stays away
+    /// (`early-automation` A9).
+    scared_s: f32,
     idle_s: f32,
     phase: f32,
     swing: f32,
@@ -189,6 +192,7 @@ impl Beast {
             goal: None,
             mode: Mode::Idle,
             mode_s: 0.0,
+            scared_s: 0.0,
             idle_s: rng.range(0.5, 3.0),
             phase: rng.range(0.0, std::f32::consts::TAU),
             swing: 0.0,
@@ -477,11 +481,29 @@ struct World<'w, 's> {
     walkers: Query<'w, 's, &'static Position, With<Walker>>,
     cameras: Query<'w, 's, &'static GlobalTransform, With<WalkingCamera>>,
     space: crate::SimSpace<'w>,
+    /// The pens' feed hoppers and flumes, and the powered fences
+    /// (`early-automation` A5, A9).
+    automation: Option<Res<'w, crate::automation::AutomationNow>>,
 }
 
 impl World<'_, '_> {
     fn settings(&self) -> &HusbandrySettings {
         &self.config.0
+    }
+
+    /// Whether a point under `up` stands at a powered electric fence: its
+    /// cell or one beside it (`early-automation` A9).
+    fn fenced(&self, up: Vec3) -> bool {
+        let Some(auto) = self.automation.as_deref().filter(|a| !a.fence.is_empty()) else {
+            return false;
+        };
+        let Some(cell) = pbd_core::roads::nearest_key(up) else {
+            return false;
+        };
+        auto.fence.contains(&cell)
+            || pbd_core::roads::neighbours(cell)
+                .iter()
+                .any(|c| auto.fence.contains(c))
     }
 
     fn roster(&self) -> &[LandSpecies] {
@@ -772,9 +794,17 @@ fn conditions(world: &World, pen: Option<&Pen>, herd: &[(u16, Sex)]) -> Conditio
             });
         }
     }
+    // A fed feed hopper by the pen keeps it fed, a running flume's end by
+    // it keeps it watered (`early-automation` A4, A5).
+    let (fed, flume) = world.automation.as_deref().map_or((false, false), |a| {
+        (
+            pen.cells.iter().any(|c| a.fed.contains(c)),
+            pen.cells.iter().any(|c| a.watered.contains(c)),
+        )
+    });
     Conditions {
-        grazing: grass >= need(|k| k.grazing_cells),
-        water,
+        grazing: grass >= need(|k| k.grazing_cells) || fed,
+        water: water || flume,
         shelter: false,
         space: pen.cells.len() as f32 >= need(|k| k.space_cells),
     }
@@ -1785,17 +1815,25 @@ fn step(
         let night = world.night_at(up);
         let bird = sp.plan == Plan::Bird;
         if !b.posed {
-            bites.extend(hunt::drive(
-                b,
-                sp,
-                rules,
-                mode,
-                feet,
-                up,
-                night,
-                player_down,
-                dt,
-            ));
+            let bite = hunt::drive(b, sp, rules, mode, feet, up, night, player_down, dt);
+            // A predator at a powered electric fence turns away and stays
+            // away a while (`early-automation` A9): Survival only.
+            b.scared_s = (b.scared_s - dt).max(0.0);
+            let predator = rules.predators.contains_key(&sp.id);
+            if predator
+                && mode == pbd_core::survival::WorldMode::Survival
+                && (b.scared_s > 0.0 || world.fenced(up))
+            {
+                if b.scared_s <= 0.0 {
+                    b.scared_s = crate::automation::settings().fence.scare_s;
+                }
+                let away = feet.map_or(-b.facing, |f| (b.pos - f).normalize_or(-b.facing));
+                b.mode = Mode::Flee;
+                b.mode_s = 1.0;
+                b.goal = Some(b.pos + away * 12.0);
+            } else {
+                bites.extend(bite);
+            }
         }
         // A carcass lies where it fell (design 17).
         if b.game.dead_s.is_some() {

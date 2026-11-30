@@ -174,6 +174,44 @@ pub enum Material {
     ElectricStove = 56,
     /// The hot water boiler: a tank heated on the line. Solid. A station.
     Boiler = 57,
+    // `early-automation`'s blocks, 58 to 63 and 80 on. Each is drawn as a
+    // baked model standing in its cell, as early power's are.
+    /// A hopper (`early-automation` A1): a timber box over a station, what a
+    /// standing order takes its inputs from. Holds goods, as a chest does.
+    Hopper = 58,
+    /// A bin (A1): a timber bin beside a station, what a standing order drops
+    /// its outputs into. Holds goods.
+    Bin = 59,
+    /// A chute (A2): a wooden trough pouring a bin into a hopper below it.
+    Chute = 60,
+    /// The saw bench (A3): logs into planks, on the line. A station.
+    SawBench = 61,
+    /// A noria (A4): a wheel of buckets on a river, lifting water into its
+    /// flume or an aqueduct's head.
+    Noria = 62,
+    /// A cell of a noria's flume (A4): a plank trough on legs.
+    Flume = 63,
+    /// A feed hopper (A5): a hopper over a pen's feed, keeping the herd fed.
+    /// Codes 80 on: past the flowing water's 64 to 79.
+    FeedHopper = 80,
+    /// A fish trap (A6): a wicker trap set in moving water.
+    FishTrap = 81,
+    /// A daylight switch (A7): on a pole, it passes power from dusk to dawn.
+    DaylightSwitch = 82,
+    /// A lever (A7): on a pole, the player's switch on the line.
+    Lever = 83,
+    /// A cell of electric fence (A9), Survival worlds only.
+    ElectricFence = 84,
+    /// A cell of powered belt (design 17): a slatted bed on a frame.
+    Belt = 85,
+    /// A belt drive (design 17): the motor at a belt's end, on the line.
+    BeltDrive = 86,
+    /// An aqueduct's loader (design 16.4): boats and their cargo go in.
+    AqueductLoader = 87,
+    /// An aqueduct's unloader (design 16.4): over the outlet's bin.
+    AqueductUnloader = 88,
+    /// An aqueduct's gate (design 16.3): shut, it stops the run past it.
+    AqueductGate = 89,
     /// Flowing water (`water-flow`): Luanti's flowing liquid on the hex grid,
     /// at a level from 7 (beside its source) down to 0, a thin film. A
     /// `Fall` is the same with Luanti's "flowing down" set: the cell below is
@@ -292,6 +330,22 @@ impl Material {
                 | Material::PowerPole
                 | Material::ElectricStove
                 | Material::Boiler
+                | Material::Hopper
+                | Material::Bin
+                | Material::Chute
+                | Material::SawBench
+                | Material::Noria
+                | Material::Flume
+                | Material::FeedHopper
+                | Material::FishTrap
+                | Material::DaylightSwitch
+                | Material::Lever
+                | Material::ElectricFence
+                | Material::Belt
+                | Material::BeltDrive
+                | Material::AqueductLoader
+                | Material::AqueductUnloader
+                | Material::AqueductGate
         )
     }
 
@@ -345,7 +399,7 @@ impl Material {
     /// Every material, in code order. Codes need not be contiguous: two
     /// branches each take their own numbers, and a gap is a code another
     /// build holds.
-    pub const ALL: [Material; 41] = [
+    pub const ALL: [Material; 57] = [
         Material::Air,
         Material::Stone,
         Material::Soil,
@@ -387,6 +441,22 @@ impl Material {
         Material::ElectricLamp,
         Material::ElectricStove,
         Material::Boiler,
+        Material::Hopper,
+        Material::Bin,
+        Material::Chute,
+        Material::SawBench,
+        Material::Noria,
+        Material::Flume,
+        Material::FeedHopper,
+        Material::FishTrap,
+        Material::DaylightSwitch,
+        Material::Lever,
+        Material::ElectricFence,
+        Material::Belt,
+        Material::BeltDrive,
+        Material::AqueductLoader,
+        Material::AqueductUnloader,
+        Material::AqueductGate,
     ];
 
     /// Every light, in material order. The column pass's lamp kind is the
@@ -528,6 +598,23 @@ pub fn material_code(material: Material) -> u8 {
         Material::ElectricLamp => 55,
         Material::ElectricStove => 56,
         Material::Boiler => 57,
+        // `early-automation`: 58 to 63, then 80 on.
+        Material::Hopper => 58,
+        Material::Bin => 59,
+        Material::Chute => 60,
+        Material::SawBench => 61,
+        Material::Noria => 62,
+        Material::Flume => 63,
+        Material::FeedHopper => 80,
+        Material::FishTrap => 81,
+        Material::DaylightSwitch => 82,
+        Material::Lever => 83,
+        Material::ElectricFence => 84,
+        Material::Belt => 85,
+        Material::BeltDrive => 86,
+        Material::AqueductLoader => 87,
+        Material::AqueductUnloader => 88,
+        Material::AqueductGate => 89,
         // Flowing water (`water-flow` E4): 64 + level, 72 + level falling,
         // the material's own code, far from the blocks' run.
         flowing @ crate::flowing_water!() => flowing as u16 as u8,
@@ -577,6 +664,22 @@ pub fn material_of(code: u8) -> Option<Material> {
         55 => Material::ElectricLamp,
         56 => Material::ElectricStove,
         57 => Material::Boiler,
+        58 => Material::Hopper,
+        59 => Material::Bin,
+        60 => Material::Chute,
+        61 => Material::SawBench,
+        62 => Material::Noria,
+        63 => Material::Flume,
+        80 => Material::FeedHopper,
+        81 => Material::FishTrap,
+        82 => Material::DaylightSwitch,
+        83 => Material::Lever,
+        84 => Material::ElectricFence,
+        85 => Material::Belt,
+        86 => Material::BeltDrive,
+        87 => Material::AqueductLoader,
+        88 => Material::AqueductUnloader,
+        89 => Material::AqueductGate,
         64..=79 => Material::flowing((code - 64) % 8, code >= 72),
         _ => return None,
     })

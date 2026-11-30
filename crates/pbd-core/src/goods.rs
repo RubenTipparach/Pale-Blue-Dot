@@ -245,6 +245,8 @@ pub const GOODS: &[GoodRow] = &[
     row("stone-hammer", 1, "items/goods/stone-hammer.png"),
     row("bronze-hammer", 1, "items/goods/bronze-hammer.png"),
     row("iron-hammer", 1, "items/goods/iron-hammer.png"),
+    // ---- early-automation design 16.4: the aqueduct's little boat.
+    row("aqueduct-boat", 16, "items/goods/aqueduct-boat.png"),
 ];
 
 /// The row a code names, at compile time: a constant that cannot point at the

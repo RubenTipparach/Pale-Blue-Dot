@@ -161,6 +161,20 @@ pub fn cut_on(
         if matches!(piece.shape, Shape::Rampart { .. }) {
             continue;
         }
+        // An aqueduct's wooden trestles are props; the rest is masonry.
+        if let Shape::Aqueduct { part, .. } = piece.shape {
+            if part == crate::automation::aqueduct::Part::Pier
+                && piece.kit == crate::automation::aqueduct::WOOD_KIT
+            {
+                if let Shape::Aqueduct {
+                    cell, base, top, ..
+                } = piece.shape
+                {
+                    c.trestle(cell, base, top);
+                }
+            }
+            continue;
+        }
         // A well's posts and roof are the timber kit's.
         let name = match piece.shape {
             Shape::Well { .. } => super::well::ROOF_KIT,
@@ -434,6 +448,8 @@ impl Cutter<'_> {
             Shape::Rampart { .. } => {}
             Shape::Tower { cell, base, top } => self.tower(kit, *cell, *base, *top),
             Shape::Well { cell, layer, part } => self.well(kit, *cell, *layer, *part),
+            // Cut a column at a time by `ramparts`, or a trestle by `cut`.
+            Shape::Aqueduct { .. } => {}
         }
     }
 

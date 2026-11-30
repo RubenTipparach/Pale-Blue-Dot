@@ -474,9 +474,10 @@ impl Server {
             }
             Request::Plant { cell, layer, .. } => at_cell(cell, Some(layer)),
             Request::Harvest { cell } | Request::Water { cell } => at_cell(cell, None),
-            Request::DrawWater { cell, layer } | Request::Sluice { cell, layer, .. } => {
-                at_cell(cell, Some(layer))
-            }
+            Request::DrawWater { cell, layer }
+            | Request::Sluice { cell, layer, .. }
+            | Request::Order { cell, layer, .. }
+            | Request::Lever { cell, layer, .. } => at_cell(cell, Some(layer)),
             Request::Pick { drop } => store.drop(drop).map(|d| d.position),
             Request::Toss { at_mm, .. } => {
                 Some(glam::DVec3::new(at_mm[0] as f64, at_mm[1] as f64, at_mm[2] as f64) / 1000.0)
@@ -920,6 +921,22 @@ impl Server {
                 let slots = self.players[&player].slots.clone();
                 return self
                     .sluice(store, player, id, (cell, layer), open)
+                    .map(|()| no_edit(slots));
+            }
+            Request::Order {
+                cell,
+                layer,
+                recipe,
+            } => {
+                let slots = self.players[&player].slots.clone();
+                return self
+                    .order(store, player, id, (cell, layer), recipe)
+                    .map(|()| no_edit(slots));
+            }
+            Request::Lever { cell, layer, on } => {
+                let slots = self.players[&player].slots.clone();
+                return self
+                    .lever(store, player, id, (cell, layer), on)
                     .map(|()| no_edit(slots));
             }
             Request::Toss { slot, count, at_mm } => {
@@ -1382,6 +1399,102 @@ impl Server {
             Ok(record) => record,
             Err(_) => return Err(self.refuse_hands(player, id, Refusal::NoMill)),
         };
+        if !store.commit_record(&Author::Player(player), record.clone()) {
+            return Err(self.refuse_hands(player, id, Refusal::NotSaved));
+        }
+        self.send(
+            To::Player(player),
+            ToClient::Accepted {
+                id,
+                region: 0,
+                seq: 0,
+            },
+        );
+        self.broadcast(ToClient::Record { record });
+        Ok(())
+    }
+
+    /// Decide `player` setting the standing order of the station in `cell`
+    /// at `layer` (`early-automation` design 6, 9): the core's rule
+    /// (`automation::set_order`), the `standing-order` record journaled
+    /// naming them and sent to all. `recipe` is the recipe code's hash
+    /// (`protocol::recipe_hash`), 0 for none.
+    pub fn order(
+        &mut self,
+        store: &mut impl Store,
+        player: u32,
+        id: u32,
+        (cell, layer): (u32, u16),
+        recipe: u64,
+    ) -> Result<(), Refusal> {
+        if !self.players.contains_key(&player) {
+            return Err(Refusal::Cheat);
+        }
+        let material = self
+            .column(store.edits(), cell)
+            .filter(|_| usize::from(layer) < column::LAYERS)
+            .map_or(Material::Air, |c| c.material(usize::from(layer)));
+        static BOOK: std::sync::OnceLock<pbd_core::station::RecipeBook> =
+            std::sync::OnceLock::new();
+        let book = BOOK.get_or_init(|| {
+            pbd_core::station::RecipeFile::default()
+                .resolve()
+                .unwrap_or_default()
+        });
+        let chosen = if recipe == 0 {
+            None
+        } else {
+            match book
+                .recipes
+                .iter()
+                .find(|r| pbd_core::net::protocol::recipe_hash(&r.code) == recipe)
+            {
+                Some(r) => Some(r),
+                None => return Err(self.refuse_hands(player, id, Refusal::NoOrder)),
+            }
+        };
+        let record = match pbd_core::automation::set_order(material, cell, layer, chosen) {
+            Ok(record) => record,
+            Err(_) => return Err(self.refuse_hands(player, id, Refusal::NoOrder)),
+        };
+        self.commit_player_record(store, player, id, record)
+    }
+
+    /// Decide `player` setting the lever or the aqueduct gate in `cell` at
+    /// `layer` (`early-automation` A7, 16.3): the core's rule
+    /// (`automation::set_switch`), its `switch` record journaled naming
+    /// them and sent to all. The networks follow on the next power tick.
+    pub fn lever(
+        &mut self,
+        store: &mut impl Store,
+        player: u32,
+        id: u32,
+        (cell, layer): (u32, u16),
+        on: bool,
+    ) -> Result<(), Refusal> {
+        if !self.players.contains_key(&player) {
+            return Err(Refusal::Cheat);
+        }
+        let material = self
+            .column(store.edits(), cell)
+            .filter(|_| usize::from(layer) < column::LAYERS)
+            .map_or(Material::Air, |c| c.material(usize::from(layer)));
+        let record = match pbd_core::automation::set_switch(material, cell, layer, on) {
+            Ok(record) => record,
+            Err(_) => return Err(self.refuse_hands(player, id, Refusal::NoSwitch)),
+        };
+        self.commit_player_record(store, player, id, record)
+    }
+
+    /// Journal a record a player's request set, naming them, accept the
+    /// request and send the record to all.
+    fn commit_player_record(
+        &mut self,
+        store: &mut impl Store,
+        player: u32,
+        id: u32,
+        record: pbd_core::records::Record,
+    ) -> Result<(), Refusal> {
         if !store.commit_record(&Author::Player(player), record.clone()) {
             return Err(self.refuse_hands(player, id, Refusal::NotSaved));
         }

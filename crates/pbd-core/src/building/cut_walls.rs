@@ -5,6 +5,9 @@
 //! windlass and roof.
 
 use super::{Cutter, FLOOR_LIFT_M, POST_HALF_M, ccw, wall_of};
+use crate::automation::aqueduct::{
+    Part as AqueductPart, STONE_KIT as AQUEDUCT_STONE_KIT, WOOD_KIT as AQUEDUCT_WOOD_KIT,
+};
 use crate::building::wall::{BANK_KIT, PALISADE_KIT, RAMPART_KIT};
 use crate::building::well::Part;
 use crate::building::{Piece, RoofShape, STOREY, Shape};
@@ -21,6 +24,8 @@ use std::collections::BTreeMap;
 pub const PALISADE_LOGS: [&str; 3] = ["palisade_log_a", "palisade_log_b", "palisade_log_c"];
 /// The well's baked posts, windlass and bucket.
 pub const WINDLASS: &str = "windlass";
+/// A wooden aqueduct's baked trestle, a metre tall, stretched to its height.
+pub const TRESTLE: &str = "aqueduct_trestle";
 /// Metres between a palisade's logs, along its line.
 pub const LOG_SPACING_M: f32 = 0.32;
 /// A palisade log's half thickness, metres: its solid's.
@@ -64,6 +69,23 @@ pub(super) fn columns(pieces: &[&Piece]) -> Columns {
                 .or_default()
                 .push((*base, *top, merlons.clone()));
         }
+        // An aqueduct's stone piers, arches and runs are one masonry column
+        // a cell, as a wall's courses are; a wooden run is a plank one, its
+        // trestles baked props (`early-automation` design 16.5).
+        if let Shape::Aqueduct {
+            cell,
+            base,
+            top,
+            part,
+        } = &p.shape
+        {
+            let wood = p.kit == AQUEDUCT_WOOD_KIT;
+            if !(wood && *part == AqueductPart::Pier) {
+                by.entry((p.kit.clone(), *cell))
+                    .or_default()
+                    .push((*base, *top, Vec::new()));
+            }
+        }
     }
     for list in by.values_mut() {
         list.sort();
@@ -103,6 +125,39 @@ impl Cutter<'_> {
             }
         }
         self.columns = columns;
+    }
+
+    /// A wooden aqueduct's trestle in `cell` from `base` up to its bed
+    /// `top` (design 16.5): the baked trestle stood on the ground,
+    /// stretched to the bed, and a solid post through it.
+    pub(super) fn trestle(&mut self, cell: u32, base: u16, top: u16) {
+        let Some(here) = self.cells.cell(cell) else {
+            return;
+        };
+        let (centre, y0) = self.plan_y(here.direction, base);
+        let (_, y1) = self.plan_y(here.direction, top);
+        let up = here.direction.normalize();
+        let front = here.corners[0] - here.direction;
+        let at = self.frame.world(Vec3::new(centre.x, y0, centre.y));
+        self.props.push(Prop {
+            model: TRESTLE,
+            at,
+            up,
+            front: (front - up * front.dot(up)).normalize_or_zero(),
+            tall_m: Some((y1 - y0).max(0.1)),
+        });
+        let h = 0.2;
+        self.solids.push(Solid {
+            outline: ccw(vec![
+                centre + Vec2::new(-h, -h),
+                centre + Vec2::new(h, -h),
+                centre + Vec2::new(h, h),
+                centre + Vec2::new(-h, h),
+            ]),
+            y0,
+            y1,
+        });
+        self.reach(centre);
     }
 
     /// The masonry frame of `cell` with its origin on the layer `ground`,
@@ -154,6 +209,16 @@ impl Cutter<'_> {
             MasonryMaterial {
                 wall: "dirt".into(),
                 top: "turf".into(),
+            }
+        } else if kit == AQUEDUCT_WOOD_KIT {
+            MasonryMaterial {
+                wall: "plank".into(),
+                top: "boards".into(),
+            }
+        } else if kit == AQUEDUCT_STONE_KIT {
+            MasonryMaterial {
+                wall: "stone".into(),
+                top: "flag".into(),
             }
         } else {
             MasonryMaterial::default()

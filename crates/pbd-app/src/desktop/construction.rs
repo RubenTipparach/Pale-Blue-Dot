@@ -56,6 +56,8 @@ pub struct InHand {
 pub enum Traced {
     Wall(String),
     Well(String),
+    /// An aqueduct (`early-automation` design 16), wood or stone.
+    Aqueduct(pbd_core::automation::aqueduct::Build),
 }
 
 /// The wall being staked out in build mode (design 15): its stakes so far,
@@ -67,13 +69,29 @@ pub struct WallStakes {
     /// A wall site's stake picked up to move (design 16): the site, and the
     /// stake's place in its plan.
     pub moving: Option<(u64, usize)>,
+    /// The aqueduct being staked out (`early-automation` design 16.5), and
+    /// how many layers over the ground its next stake sets the bed.
+    pub aqueduct: Option<pbd_core::automation::aqueduct::AqueductPlan>,
+    pub raise: u16,
 }
 
 /// A survey stake's survey keys (design 15): Enter sets an open wall out,
 /// Backspace pulls the last stake up.
 pub fn stake_keys(keys: Res<ButtonInput<KeyCode>>, mut stakes: ResMut<WallStakes>) {
-    if keys.just_pressed(KeyCode::Enter) && stakes.plan.is_some() {
+    if keys.just_pressed(KeyCode::Enter) && (stakes.plan.is_some() || stakes.aqueduct.is_some()) {
         stakes.finish = true;
+    }
+    // An aqueduct's next stake set higher or lower over the ground.
+    if keys.just_pressed(KeyCode::BracketRight) {
+        stakes.raise = (stakes.raise + 1).min(8);
+    }
+    if keys.just_pressed(KeyCode::BracketLeft) {
+        stakes.raise = stakes.raise.saturating_sub(1);
+    }
+    if keys.just_pressed(KeyCode::Backspace)
+        && let Some(plan) = stakes.aqueduct.as_mut()
+    {
+        plan.stakes.pop();
     }
     if keys.just_pressed(KeyCode::Escape) {
         stakes.moving = None;
@@ -351,9 +369,17 @@ pub fn choices(
                 .wells
                 .iter()
                 .map(|w| Traced::Well(w.id.clone())),
-        );
+        )
+        // The aqueducts, wood and stone (`early-automation` design 16).
+        .chain([
+            Traced::Aqueduct(pbd_core::automation::aqueduct::Build::Wood),
+            Traced::Aqueduct(pbd_core::automation::aqueduct::Build::Stone),
+        ]);
     for t in traced {
-        let (Traced::Wall(id) | Traced::Well(id)) = &t;
+        let id = match &t {
+            Traced::Wall(id) | Traced::Well(id) => id.clone(),
+            Traced::Aqueduct(b) => b.kit().to_string(),
+        };
         list.push(InHand {
             plan: Plan::new(pbd_core::building::wall::TOWER_KIT),
             name: format!("blueprint.preset.{id}"),
@@ -1537,6 +1563,7 @@ pub fn open_from_build_mode(
                     cleared: false,
                     wall: None,
                     well: None,
+                    aqueduct: None,
                 });
                 planner.editing = Some(0);
                 open_planner(
@@ -1735,6 +1762,7 @@ pub fn set_out_here(
         cleared: false,
         wall: None,
         well: None,
+        aqueduct: None,
     };
     let id = set_out(save, &body)?;
     if in_hand.0.as_ref() == Some(hand) {
@@ -1877,6 +1905,105 @@ pub fn traced_here(
         return (none(None), None);
     };
     match traced {
+        Traced::Aqueduct(build) => {
+            use pbd_core::automation::aqueduct::{self as aq, AqueductPlan, Stake};
+            if take {
+                stakes.aqueduct = None;
+                stakes.finish = false;
+                return (none(None), None);
+            }
+            if stakes.aqueduct.as_ref().is_some_and(|p| p.build != *build) {
+                stakes.aqueduct = None;
+            }
+            let plan = stakes
+                .aqueduct
+                .clone()
+                .unwrap_or_else(|| AqueductPlan::new(*build));
+            let Some(g) = ground_top(fine, save, cache, cell) else {
+                return (none(None), None);
+            };
+            let mut next = plan.clone();
+            let _ = next.drive(Stake {
+                cell,
+                layer: g + stakes.raise,
+            });
+            let finish = std::mem::take(&mut stakes.finish);
+            if place {
+                stakes.aqueduct = Some(next.clone());
+            }
+            // Shown: the stakes with this one; set out on Enter.
+            let (shown, setting) = if finish {
+                (plan.clone(), plan.stakes.len() >= 2)
+            } else {
+                (next, false)
+            };
+            let line = aq::trace(&shown);
+            let tops: BTreeMap<u32, Option<u16>> = line
+                .iter()
+                .map(|&c| (c, ground_top(fine, save, cache, c)))
+                .collect();
+            let mut filled = shown.clone();
+            filled.ground = line
+                .iter()
+                .filter_map(|&c| tops.get(&c).copied().flatten().map(|g| (c, g)))
+                .collect();
+            let checked = aq::check(
+                &filled,
+                &pbd_core::automation::AutomationSettings::get().aqueduct,
+                &line,
+                &|c| filled.ground.get(&c).copied(),
+            );
+            let origin = line.first().copied().unwrap_or(cell);
+            let body = SiteBody {
+                name: hand.name.clone(),
+                preset: None,
+                plan: hand.plan.clone(),
+                chart: SiteChart {
+                    origin,
+                    turn: 0,
+                    base: filled.ground.get(&origin).copied().unwrap_or(g),
+                },
+                marked: BTreeMap::new(),
+                scaffold: Default::default(),
+                cleared: false,
+                wall: None,
+                well: None,
+                aqueduct: Some(filled),
+            };
+            let reason = match &checked {
+                Err((why, _)) => Some(why.key().to_string()),
+                Ok(_) => None,
+            };
+            let Some((patch, charted)) = chart_site(&body) else {
+                return (none(reason), None);
+            };
+            let pieces: Vec<Piece> = charted.iter().map(|(_, p)| p.clone()).collect();
+            let reason = reason.or_else(|| {
+                check_here(
+                    fine,
+                    save,
+                    cache,
+                    &patch,
+                    &charted,
+                    body.chart.base,
+                    near,
+                    data,
+                    None,
+                )
+                .err()
+                .map(|(why, _)| why.key())
+            });
+            let set = if setting && reason.is_none() {
+                let set = set_out(save, &body);
+                if set.is_some() {
+                    stakes.aqueduct = None;
+                }
+                set
+            } else {
+                None
+            };
+            (TracedShown { pieces, reason }, set)
+        }
         Traced::Well(id) => {
             let Some(g) = ground_top(fine, save, cache, cell) else {
                 return (none(None), None);
@@ -1904,6 +2031,7 @@ pub fn traced_here(
                     cell,
                     ground: g,
                 }),
+                aqueduct: None,
             };
             let Some((patch, charted)) = chart_site(&body) else {
                 return (none(None), None);

@@ -465,6 +465,22 @@ pub fn home_biome(material: Material) -> Option<Biome> {
         | Material::PowerPole
         | Material::ElectricStove
         | Material::Boiler
+        | Material::Hopper
+        | Material::Bin
+        | Material::Chute
+        | Material::SawBench
+        | Material::Noria
+        | Material::Flume
+        | Material::FeedHopper
+        | Material::FishTrap
+        | Material::ElectricFence
+        | Material::Belt
+        | Material::AqueductLoader
+        | Material::AqueductUnloader
+        | Material::AqueductGate
+        | Material::DaylightSwitch
+        | Material::Lever
+        | Material::BeltDrive
         | Material::Sticks => Biome::Fields,
         Material::JungleGrass => Biome::Jungle,
         Material::Sand => Biome::Beach,

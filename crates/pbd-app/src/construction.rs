@@ -418,6 +418,7 @@ mod tests {
             cleared: false,
             wall: None,
             well: None,
+            aqueduct: None,
         };
         let records_before;
         {

@@ -1673,3 +1673,113 @@ fn the_server_alone_publishes_a_share() {
         .count();
     assert_eq!(powers, 2);
 }
+
+/// `early-automation` design 9: a guest's standing order and lever go
+/// through the server by the core's rules, are journaled naming them and
+/// sent to all; an order for a station that cannot run on its own, a recipe
+/// made elsewhere, or a lever asked of a pole is refused.
+#[test]
+fn the_server_decides_a_standing_order_and_a_lever() {
+    use pbd_core::automation;
+    use pbd_core::net::protocol::recipe_hash;
+    let (mut s, mut st) = server();
+    let cells = dry_cells(&s, 1);
+    let (mill_cell, top) = cells[0];
+    let players = joined(&mut s, &[1, 2], Slots::default());
+    let (host, guest) = (players[0], players[1]);
+    let ring = pbd_core::roads::neighbours(mill_cell);
+    let (lever_cell, pole_cell) = (ring[0], ring[1]);
+    let layer = top + 1;
+    for (cell, material) in [
+        (mill_cell, Material::Windmill),
+        (lever_cell, Material::Lever),
+        (pole_cell, Material::PowerPole),
+    ] {
+        st.edits.set(Edit {
+            cell,
+            layer,
+            material,
+        });
+    }
+    let mill = pbd_core::station::record_id(mill_cell, layer);
+    s.handle(
+        &mut st,
+        guest,
+        ToServer::Request {
+            id: 3,
+            request: Request::Order {
+                cell: mill_cell,
+                layer,
+                recipe: recipe_hash("flour"),
+            },
+        },
+    );
+    let sent = s.drain();
+    assert!(
+        sent.iter().any(
+            |(to, m)| *to == To::Player(guest) && matches!(m, ToClient::Accepted { id: 3, .. })
+        )
+    );
+    assert!(sent.iter().any(|(to, m)| *to == To::Player(host)
+        && matches!(m, ToClient::Record { record } if record.kind == automation::ORDER_KIND)));
+    assert_eq!(
+        automation::order_of(&st.records, mill).as_deref(),
+        Some("flour")
+    );
+    // A recipe the windmill does not make.
+    s.handle(
+        &mut st,
+        guest,
+        ToServer::Request {
+            id: 4,
+            request: Request::Order {
+                cell: mill_cell,
+                layer,
+                recipe: recipe_hash("sawn-planks"),
+            },
+        },
+    );
+    assert!(s.drain().iter().any(|(_, m)| *m
+        == ToClient::Refused {
+            id: 4,
+            reason: Refusal::NoOrder
+        }));
+    // The lever off, then a lever asked of a pole.
+    s.handle(
+        &mut st,
+        guest,
+        ToServer::Request {
+            id: 5,
+            request: Request::Lever {
+                cell: lever_cell,
+                layer,
+                on: false,
+            },
+        },
+    );
+    s.drain();
+    assert!(!automation::switch_on(
+        &st.records,
+        pbd_core::station::record_id(lever_cell, layer)
+    ));
+    s.handle(
+        &mut st,
+        guest,
+        ToServer::Request {
+            id: 6,
+            request: Request::Lever {
+                cell: pole_cell,
+                layer,
+                on: false,
+            },
+        },
+    );
+    assert!(s.drain().iter().any(|(_, m)| *m
+        == ToClient::Refused {
+            id: 6,
+            reason: Refusal::NoSwitch
+        }));
+    // The order taken off.
+    s.order(&mut st, host, 7, (mill_cell, layer), 0).unwrap();
+    assert_eq!(automation::order_of(&st.records, mill), None);
+}

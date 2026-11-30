@@ -1715,6 +1715,17 @@ pub fn power_settings() -> pbd_core::power::PowerSettings {
     load("power")
 }
 
+impl Validated for pbd_core::automation::AutomationSettings {
+    fn validate(&self) -> Result<(), String> {
+        pbd_core::automation::AutomationSettings::validate(self)
+    }
+}
+
+/// `automation.ron` (`early-automation` design 11), read and checked.
+pub fn automation_settings() -> pbd_core::automation::AutomationSettings {
+    load("automation")
+}
+
 impl Validated for pbd_core::station::RecipeFile {
     fn validate(&self) -> Result<(), String> {
         pbd_core::station::RecipeFile::validate(self)

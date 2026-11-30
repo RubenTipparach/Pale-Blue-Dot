@@ -6,6 +6,8 @@ pub mod atmosphere;
 #[cfg(feature = "desktop")]
 pub mod audio;
 #[cfg(feature = "desktop")]
+pub mod automation;
+#[cfg(feature = "desktop")]
 pub mod beaver;
 #[cfg(feature = "desktop")]
 pub mod bloom;
@@ -14,7 +16,6 @@ pub mod builds;
 #[cfg(feature = "desktop")]
 pub mod carried_light;
 pub mod character;
-#[cfg(feature = "desktop")]
 pub mod chests;
 pub mod clutter;
 #[cfg(feature = "desktop")]
