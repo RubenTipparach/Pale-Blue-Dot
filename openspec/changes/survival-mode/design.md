@@ -1678,6 +1678,55 @@ only with screenshots):
   `Leap` acts and a `SURVIVAL_LANDING` log line; the pillar stands, the
   leap landed in shallows after the bot's own rescue moved it.
 
+### Run 8 (2026-11-30): spared stations, a start past the intro, repo checkpoints
+
+Shots and the README in `docs/screenshots/2026-11-30-survival-bot-8/`.
+Recommendations taken (ask only with screenshots) unless marked as the owner's:
+
+- **The bot never digs round a placed station.** Run 7's holes beside the
+  campfire came from the walk's fallbacks (dig through, up and out) and the
+  climb. Every dig stroke whose hit lies within 5 m across the ground of a
+  campfire, workbench or forge, and less than a cell over its floor, is
+  dropped (`showcase::spare_stations`, `station_spares`; the station's own
+  cell is still taken, a block over the head in a hole still dug). A
+  station not reached in 45 s is replaced: a fresh one made and placed
+  where the bot stands. Test: `the_ground_round_a_station_is_spared`.
+  Cook meat passed on the first try (from-fire shot 8).
+- **A start past the intro (owner: "the first few missions are intro
+  missions NOT related to actual SURVIVAL mechanics").** `--intro-done`
+  marks "Make a fire" done on joining a world (its parents close with it,
+  the picker opens) and gives the intro's results: stone axe, shovel and
+  pickaxe recorded in the save's hand, a workbench and a campfire in the
+  pack (`missions::IntroDone`, `survival_kit::give_intro`; test
+  `the_intro_is_marked_done_once`). `phase-4-survival-from-fire` plays the
+  trunk from the picker, the bench and fire set down by the bot's input.
+- **Checkpoints live in the repository (owner: "SAVE THEM IN THE GOD DAMN
+  REPO").** `assets/checkpoints/survival/<step>/`, about 2 MB each, one
+  after the intro and one before each survival step reached, overwritten
+  by newer passes; copied to `saves/` to resume. Listed in the README.
+- **The soft landing is staged, not yet judged.** `DeepShore` finds a beach
+  cell 0.3-3 m over the sea with water over two layers deep the next cell
+  out (one sample every 2 m round each ring); `StepOff` walks off a pillar
+  without a jump or a run, with no rescue while the pillar stands. The
+  walks to the shore stalled or ended on a bank and the pillar was begun on
+  a ledge, so no water landing was judged. Dry landings seen on the way:
+  4 m hurt 2.3-12.3, 5 m 9.5, 7 m 22.2, under 3 m none.
+- **The 25-28 ms main-thread frames (perf, measured, not fixed).** A
+  `SYSTEM_SLOW` probe (every system call over 12 ms, with its time) in the
+  `system-times` build over a 6-minute walk on the coast (12.4 S 22.5 W):
+  after the loading burst, the only call over 12 ms on the slow frames was
+  the instrument's own `system_times::report` (16.5 ms every 30 s). The
+  slow frames (20-28 ms main, at 3-5 s intervals, not a clean 10 s) are
+  several mid-size systems together while walking: `farm::offer` and
+  `fruit::offer` 1.5 ms each a frame, `glow_plants::offer` 0.9 ms (their
+  eye-ray rechecks run every frame the eye moves), with
+  `count_ui_changes` 1.5 ms of probe. `SURVIVAL_FEEL` is one log line every
+  10 s and is not among them. No change made, so no before/after; the next
+  step is the offers' rechecks while walking.
+- **Clippy on the new toolchain** (`pbd-core`): `as_chunks` for constant
+  chunks, `fill` for a slice, one `allow` with a reason on
+  `farming::plant`'s eight inputs.
+
 ## Eating in a Survival world (2026-11-27)
 
 Found while checking why fruit gave no water: in the game, nothing eaten

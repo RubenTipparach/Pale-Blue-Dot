@@ -4513,7 +4513,7 @@ fn run(
                     bot.next_phase();
                     Status::Running
                 }
-                None => Status::Fail("no shore beside deep water within 1500 m".into()),
+                None => Status::Fail("no shore beside deep water within 600 m".into()),
             },
             1 => {
                 let Some(Goal::Point(_, stand)) = bot.goal else {
@@ -6772,10 +6772,12 @@ fn deep_shore(s: &Sight) -> Option<(Vec3, Vec3)> {
     let east = Vec3::Y.cross(up).normalize_or(Vec3::X);
     let north = up.cross(east);
     let mut steepest: Option<(f32, f32)> = None;
-    for r in (0..1500).step_by(2) {
+    for r in (0..600).step_by(2) {
         let r = r as f32;
-        for a in 0..72 {
-            let a = a as f32 / 72.0 * std::f32::consts::TAU;
+        // One sample every 2 m round the ring (a beach cell is 2.8 m).
+        let ring = ((r * 3.2) as usize).max(72);
+        for a in 0..ring {
+            let a = a as f32 / ring as f32 * std::f32::consts::TAU;
             let along = east * a.cos() + north * a.sin();
             let at = |m: f32| (up * PLANET_RADIUS + along * m).normalize();
             if surface_height(at(r)) > 0.3 {
