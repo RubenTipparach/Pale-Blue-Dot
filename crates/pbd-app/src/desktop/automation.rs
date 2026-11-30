@@ -810,12 +810,11 @@ pub fn run_button(
     let id = pbd_core::station::record_id(cell, layer);
     let order = auto::order_of(&save.records, id);
     for (label, mut text) in &mut labels {
-        let want = if order.is_some() {
+        let want = if order.is_some() && label.0 != "hand" {
             tr("automation.stop_running")
         } else {
             tr("automation.run_on_its_own")
         };
-        let _ = label.0;
         if text.text != want {
             text.text = want;
         }

@@ -930,10 +930,8 @@ pub fn draw_kw(
         ),
         Material::BeltDrive => {
             let run = now.layout.belts.iter().find(|r| r.drive == Some(id))?;
-            let carrying = run.link.as_ref().is_some_and(|l| {
-                !read_store(save, l.from).is_empty()
-                    && now.flowing.get(&l.via).is_some_and(|f| f.0 > 0.0)
-            }) || run
+            // Goods wait in its bin: it carries (and draws) while they do.
+            let carrying = run
                 .link
                 .as_ref()
                 .is_some_and(|l| !read_store(save, l.from).is_empty());

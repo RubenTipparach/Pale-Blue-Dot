@@ -262,6 +262,7 @@ pub fn tick(
 
 /// The host's half of a tick (design 13.3): sample, decide, publish, and
 /// move the powered stations' clocks.
+#[allow(clippy::too_many_arguments)]
 fn decide(
     now: &mut PowerNow,
     save: &mut WorldSave,

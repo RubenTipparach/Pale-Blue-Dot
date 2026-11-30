@@ -162,16 +162,17 @@ pub fn cut_on(
             continue;
         }
         // An aqueduct's wooden trestles are props; the rest is masonry.
-        if let Shape::Aqueduct { part, .. } = piece.shape {
+        if let Shape::Aqueduct {
+            cell,
+            base,
+            top,
+            part,
+        } = piece.shape
+        {
             if part == crate::automation::aqueduct::Part::Pier
                 && piece.kit == crate::automation::aqueduct::WOOD_KIT
             {
-                if let Shape::Aqueduct {
-                    cell, base, top, ..
-                } = piece.shape
-                {
-                    c.trestle(cell, base, top);
-                }
+                c.trestle(cell, base, top);
             }
             continue;
         }

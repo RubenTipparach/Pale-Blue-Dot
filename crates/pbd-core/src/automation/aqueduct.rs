@@ -425,8 +425,8 @@ pub fn wet_to(source: Option<Source>, standing: &[bool], gate_shut: &[bool]) -> 
     if source.is_none() {
         return 0;
     }
-    for i in 0..standing.len() {
-        if !standing[i] {
+    for (i, &up) in standing.iter().enumerate() {
+        if !up {
             return i;
         }
         if gate_shut.get(i).copied().unwrap_or(false) {
