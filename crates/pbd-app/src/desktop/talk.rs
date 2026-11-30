@@ -548,9 +548,7 @@ pub fn spawn(
                 position_type: PositionType::Absolute,
                 bottom: px(slots::HOTBAR_BOTTOM + 4.0),
                 left: percent(50),
-                margin: UiRect::left(px(
-                    pbd_core::inventory::SLOTS as f32 * slots::SLOT / 2.0 + 6.0
-                )),
+                margin: UiRect::left(px(super::equipment::COINS_LEFT)),
                 align_items: AlignItems::Center,
                 column_gap: px(2),
                 ..default()

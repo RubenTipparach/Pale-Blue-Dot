@@ -398,7 +398,7 @@ controls:
     pack: "the pack: thirty more slots"
     paddle: paddle forward or back
     paddle_steer: steer with the paddle
-    place: "right hand: place or use the hotbar item, swing a hotbar tool, wind the line in"
+    place: "place or use the hotbar item, wind the line in; with two items held, the right hand's tool"
     pour_water: pour water
     repro: copy the location for a bug report
     road_menu: "with survey stakes, hold for the road planner; the wheel picks"
@@ -415,7 +415,7 @@ controls:
     turn: turn
     unload_log: put a log in the water
     up_down: up and down
-    use_tool: "left hand: dig with the tool slot's tool, or cast and reel"
+    use_tool: "use the item in hand, or cast; with two items held, the left hand's item"
     walk_or_fly: walk or fly
     weather: cycle the weather
     wind_in: wind the line in

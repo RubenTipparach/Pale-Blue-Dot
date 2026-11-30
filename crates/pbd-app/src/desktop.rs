@@ -2277,6 +2277,10 @@ pub fn run(args: &[String]) {
     .init_resource::<menu::Rebinding>()
     .add_systems(Startup, menu::spawn)
     .add_systems(
+        PostUpdate,
+        menu::one_close_x.after(bevy::ui::UiSystems::Layout),
+    )
+    .add_systems(
         PostStartup,
         (
             slots::spawn,

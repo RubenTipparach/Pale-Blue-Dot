@@ -1094,7 +1094,7 @@ fn lintel_in(parent: &mut ChildSpawnerCommands, kit: &UiKit, text: Localized, se
 /// lintel's parent, so every panel with a lintel has one.
 fn close_x(parent: &mut ChildSpawnerCommands, kit: &UiKit, set: Set) {
     parent
-        .spawn((plaque(kit, set, 18.0), MenuAction::Back))
+        .spawn((plaque(kit, set, 18.0), MenuAction::Back, CloseX))
         .insert(Node {
             position_type: PositionType::Absolute,
             top: px(-10),
@@ -1109,6 +1109,49 @@ fn close_x(parent: &mut ChildSpawnerCommands, kit: &UiKit, set: Set) {
         .with_children(|p| {
             p.spawn(plaque_label(set, tr("menu.close")));
         });
+}
+
+/// A panel's X (see [`close_x`]).
+#[derive(Component)]
+pub struct CloseX;
+
+/// Panels open together as one screen (the pack with its stats and craft
+/// panels, a station beside the pack) show one X, the rightmost, which
+/// closes them all (owner, 2026-11-29: "the 3 xs for closing the same
+/// panel"). A panel open on its own keeps its own. An X is open when its
+/// panel is laid out (a closed panel is `Display::None`, size zero) and its
+/// panel is visible.
+pub fn one_close_x(
+    mut xs: Query<
+        (
+            Entity,
+            &ComputedNode,
+            &bevy::ui::UiGlobalTransform,
+            &ChildOf,
+            &mut Visibility,
+        ),
+        With<CloseX>,
+    >,
+    shown: Query<&InheritedVisibility>,
+) {
+    let open = |node: &ComputedNode, parent: &ChildOf| {
+        node.size().x > 0.0 && shown.get(parent.parent()).is_ok_and(|v| v.get())
+    };
+    let keep = xs
+        .iter()
+        .filter(|(_, node, _, parent, _)| open(node, parent))
+        .max_by(|a, b| a.2.translation.x.total_cmp(&b.2.translation.x))
+        .map(|(e, ..)| e);
+    for (entity, node, _, parent, mut visibility) in &mut xs {
+        let want = if !open(node, parent) || Some(entity) == keep {
+            Visibility::Inherited
+        } else {
+            Visibility::Hidden
+        };
+        if *visibility != want {
+            *visibility = want;
+        }
+    }
 }
 
 /// A section label inside a panel, carved in the kit's font.
@@ -2471,6 +2514,48 @@ pub fn paint(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Three panels open side by side show one X, the rightmost; one open
+    /// alone shows its own.
+    #[test]
+    fn panels_open_together_show_one_x() {
+        let mut app = App::new();
+        app.add_systems(Update, one_close_x);
+        let mut spawn_x = |x: f32, w: f32| {
+            let world = app.world_mut();
+            let panel = world.spawn(InheritedVisibility::VISIBLE).id();
+            let mut node = ComputedNode::default();
+            node.size = Vec2::new(w, 22.0);
+            world
+                .spawn((
+                    CloseX,
+                    node,
+                    bevy::ui::UiGlobalTransform::from_translation(Vec2::new(x, 0.0)),
+                    Visibility::Inherited,
+                    ChildOf(panel),
+                ))
+                .id()
+        };
+        let a = spawn_x(100.0, 18.0);
+        let b = spawn_x(300.0, 18.0);
+        let c = spawn_x(500.0, 18.0);
+        let closed = spawn_x(900.0, 0.0);
+        app.update();
+        let vis = |app: &App, e| *app.world().get::<Visibility>(e).unwrap();
+        assert_eq!(vis(&app, a), Visibility::Hidden);
+        assert_eq!(vis(&app, b), Visibility::Hidden);
+        assert_eq!(
+            vis(&app, c),
+            Visibility::Inherited,
+            "the rightmost keeps its X"
+        );
+        assert_eq!(vis(&app, closed), Visibility::Inherited);
+        // Alone, a panel keeps its X.
+        app.world_mut().get_mut::<ComputedNode>(c).unwrap().size = Vec2::ZERO;
+        app.world_mut().get_mut::<ComputedNode>(b).unwrap().size = Vec2::ZERO;
+        app.update();
+        assert_eq!(vis(&app, a), Visibility::Inherited);
+    }
 
     /// Out of play is timber (owner, 2026-11-14: "pause menu = timber too"):
     /// the pause, settings and saves panels are framed in the carved oak, and

@@ -1042,6 +1042,8 @@ pub(super) fn hold_lights(
     let kind = item.0.and_then(LightKind::of).filter(|_| on_foot);
     let lit = dusk.is_some_and(|d| d.lit);
     // Beside a tool in the right hand, the light is in the left.
+    // In the left hand beside a tool: dual wielding, as `Hands::dual`
+    // reads it (`super::left_handed`).
     let left = tools.held().is_some();
     // The eye in the planet's frame (f64), how fast it walks, and its up.
     let eye = cameras.iter().next();

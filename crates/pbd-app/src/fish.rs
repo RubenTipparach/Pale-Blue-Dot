@@ -39,15 +39,16 @@ use std::sync::Mutex;
 pub struct ToolSlot(pub Equipment);
 
 impl ToolSlot {
-    /// Both hands (`dual-wield` design 1): this tool slot in the left, the
-    /// selected hotbar slot in the right. Without a hotbar, the right hand
-    /// is empty.
+    /// Both hands (`dual-wield` design 1): the selected hotbar slot and
+    /// this tool slot, dual wielding when the drawing puts the hotbar item
+    /// in the left hand. Without a hotbar, only the tool slot.
     pub fn hands(&self, hotbar: Option<&Hotbar>) -> pbd_core::inventory::Hands {
         match hotbar {
-            Some(h) => pbd_core::inventory::Hands::of(&self.0, &h.0),
+            Some(h) => pbd_core::inventory::Hands::of(&self.0, &h.0, crate::held::left_handed),
             None => pbd_core::inventory::Hands {
-                left: self.0.held(),
-                right: None,
+                hotbar: None,
+                slot: self.0.held(),
+                dual: false,
             },
         }
     }

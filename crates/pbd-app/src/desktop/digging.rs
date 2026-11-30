@@ -753,8 +753,8 @@ pub fn dig_and_place(
         return;
     }
     // Which hand works the ground (`dual-wield` design 1 and 2): the left
-    // button the tool slot's tool, the right button a tool picked on the
-    // hotbar.
+    // button a tool picked on the hotbar, the right button the tool slot's
+    // tool.
     let hands = tools.hands(Some(&*slots));
     let hand = hands.working(
         buttons.pressed(MouseButton::Left),
@@ -1005,7 +1005,7 @@ pub fn dig_and_place(
         return;
     };
 
-    // The left button is the tool in hand's, and breaking is a HOLD: the
+    // The working hand's button is its tool's, and breaking is a HOLD: the
     // block goes when the button has been down on it for its break time
     // (`pbd_core::dig`). A rod casts rather than digs, and the fishing system
     // has that button; bare hands break nothing (`inventory-grid` decision
@@ -1165,7 +1165,8 @@ pub fn dig_and_place(
         return;
     }
 
-    // With a line out, the right button winds it in and places nothing. This
+    // The left hand places what the hotbar holds (`dual-wield`, owner
+    // 2026-11-29). With a line out, it places nothing. This
     // runs before the fishing system, so it sees the line as it was when the
     // button went down.
     let line_out = fishery.is_some_and(|f| f.line.phase != pbd_core::fishing::Phase::Ready);
@@ -2563,7 +2564,8 @@ mod felled_tree_tests {
             .expect("a tree near the spawn")
     }
 
-    /// Hold the left button with a shovel for `frames`, looking at the foot
+    /// Hold the right button with a shovel in the tool slot (the right
+    /// hand, `dual-wield`) for `frames`, looking at the foot
     /// of a tree that is felled or standing: the logs the tree has given and
     /// the cells dug.
     fn hold_at_the_foot(felled: bool, frames: usize) -> (u16, usize) {
