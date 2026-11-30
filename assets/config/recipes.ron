@@ -243,12 +243,30 @@
             inputs: [("stone", 2)],
             outputs: [("crushed-stone", 3)],
         ),
+        // townsfolk design 41a (owner, 2026-11-29): a stone block ground
+        // into crushed and loose stone; loose stone goes back in above.
+        (
+            code: "grind-stone",
+            station: "grinder",
+            secs: 4.0,
+            inputs: [("block:stone", 1)],
+            outputs: [("crushed-stone", 2), ("stone", 2)],
+        ),
         (
             code: "mixed-gravel",
             station: "mixer",
             secs: 6.0,
             inputs: [("crushed-stone", 3), ("block:sand", 1)],
             outputs: [("gravel", 4)],
+        ),
+        // townsfolk design 41b (owner, 2026-11-29): "Water+ crushed rocks =
+        // cement"; the bucket comes back.
+        (
+            code: "cement",
+            station: "mixer",
+            secs: 6.0,
+            inputs: [("crushed-stone", 2), ("water-bucket", 1)],
+            outputs: [("cement", 2), ("bucket", 1)],
         ),
         // ---- land-transport design 10: the cart wheel (an iron tyre on a
         // plank wheel), and the hand cart and the horse cart made from two

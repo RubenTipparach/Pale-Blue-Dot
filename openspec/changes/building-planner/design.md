@@ -859,6 +859,35 @@ screenshots; not the owner's words):
   `well_depth`, `well_serves` in `building_planner.ron`; strokes `rampart`,
   `tower`, `well`; costs `building_costs.ron`'s `walls`.
 
+## Walls laid in cement (2026-11-29)
+
+Owner, 2026-11-29: "Walls should comprise of both loose and crushed stone
+and water. Water+ crushed rocks = cement a key ingredient for stone walls
+and brick houses".
+
+- **Cement** is a new good (`cement`, stack 32, 2 coins in `values.ron`,
+  icon in `tools/gen_item_icons.py`), made at the mixer (`townsfolk` design
+  41b): 2 crushed stone and a fresh-water bucket give 2 cement, the bucket
+  given back. A sea bucket is not water for it.
+- **Stone pays loose stone, crushed stone and cement.** In
+  `building_costs.ron`: the stone family's wall 3 stone, 2 crushed, 1
+  cement, 1 planks (was 5 stone, 1 planks); door and window likewise with 1
+  cement; its floor 2 stone and 1 crushed. Half-timber's walls, doors and
+  windows take 1 cement and 1 crushed in place of a stone. A town wall's
+  rampart course is 2 stone, 1 crushed, 1 cement (was 3 stone); a tower 18
+  stone, 8 crushed, 4 cement, 6 planks; a well's lining and parapet take
+  cement too. Timber, straw, palisade and bank are unchanged. The brick
+  kits stay locked (no bricks yet); when bricks come their row carries
+  cement. Ratios a recommendation taken (ask only with screenshots).
+- **Saves.** A site keeps the bill it was set out with: `SiteBody::bill`
+  (absent, read as 0, in every site set out before) picks the frozen
+  `building_costs_v0.ron`, never edited, for what is still to build, what a
+  piece costs as it goes up and what it gives back when taken down; a site
+  set out from now carries `BILL_CEMENT` (1) and pays today's table. A
+  changed site keeps its bill. Nothing delivered is lost, and no refund
+  hands out cement for a piece paid in stone. Pinned by
+  `a_site_set_out_before_cement_keeps_its_bill`.
+
 ## Risks / Trade-offs
 
 - **Two ways to build.** Free and planned worlds behave differently. Kept to

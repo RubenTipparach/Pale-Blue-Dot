@@ -235,6 +235,20 @@ held SHALL stay usable.
 
 Pinned by `pbd_core::station::tests::the_shipped_recipes_resolve_and_agree_with_the_defaults`.
 
+### Requirement: The grinder grinds a stone block into crushed and loose stone
+
+The grinder SHALL also turn one stone block into 2 crushed stone and 2 loose
+stone in one job (`grind-stone`, townsfolk design 41a), listed among its
+recipes; loose stone SHALL still go back into the grinder for crushed stone.
+
+#### Scenario: A block ground
+
+- **WHEN** the player puts a stone block in the grinder
+- **THEN** the job gives 2 crushed stone and 2 loose stone, and the 2 loose
+  stone ground again give 3 crushed stone
+
+Pinned by `pbd_core::station::tests::the_shipped_recipes_resolve_and_agree_with_the_defaults`.
+
 ### Requirement: A wide road shares one plane
 
 A player's road two or three cells wide SHALL take every cell's top, centre

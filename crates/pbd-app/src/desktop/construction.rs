@@ -833,7 +833,7 @@ pub fn strike(
     match target.act {
         Act::Build => {
             let goods = if planned {
-                data.costs
+                data.costs_of_site(&sites, target.site)
                     .cost_of(&piece, data.tun.cost_scale)
                     .unwrap_or_default()
             } else {
@@ -893,7 +893,7 @@ pub fn strike(
             let back = if planned {
                 pbd_core::building::costs::refund(
                     &data
-                        .costs
+                        .costs_of_site(&sites, target.site)
                         .cost_of(&piece, data.tun.cost_scale)
                         .unwrap_or_default(),
                     data.tun.refund_share,
@@ -1135,7 +1135,7 @@ pub fn apply_change(
         &old_pieces,
         &new_pieces,
         &builds.pieces,
-        &data.costs,
+        data.costs_for(new_body.bill),
         &data.tun,
     );
     for p in &d.marked {
@@ -1154,7 +1154,7 @@ pub fn apply_change(
             let back = if planned {
                 pbd_core::building::costs::refund(
                     &data
-                        .costs
+                        .costs_for(new_body.bill)
                         .cost_of(&p, data.tun.cost_scale)
                         .unwrap_or_default(),
                     data.tun.refund_share,
@@ -1223,7 +1223,7 @@ pub fn change_of(
         &old_pieces,
         &new_pieces,
         &builds.pieces,
-        &data.costs,
+        data.costs_for(old.bill),
         &data.tun,
     ))
 }
@@ -1305,6 +1305,7 @@ pub fn open_from_build_mode(
                     scaffold: Default::default(),
                     cleared: false,
                     wall: None,
+                    bill: pbd_core::building::site::BILL_CEMENT,
                     well: None,
                 });
                 planner.editing = Some(0);
@@ -1421,8 +1422,13 @@ pub fn paint_hud(
             commands.entity(c).despawn();
         }
     }
-    let need =
-        still_needed(&site.charted, &builds.pieces, &data.costs, &data.tun).unwrap_or_default();
+    let need = still_needed(
+        &site.charted,
+        &builds.pieces,
+        data.costs_for(site.body.bill),
+        &data.tun,
+    )
+    .unwrap_or_default();
     commands.entity(lines).with_children(|col| {
         col.spawn(
             KitText::new(site_display_name(&site.body.name), ui_kit::TITLE).shadow(ui_kit::INK),
@@ -1503,6 +1509,7 @@ pub fn set_out_here(
         scaffold: Default::default(),
         cleared: false,
         wall: None,
+        bill: pbd_core::building::site::BILL_CEMENT,
         well: None,
     };
     let id = set_out(save, &body)?;
@@ -1661,6 +1668,7 @@ pub fn traced_here(
                 scaffold: Default::default(),
                 cleared: false,
                 wall: None,
+                bill: pbd_core::building::site::BILL_CEMENT,
                 well: Some(pbd_core::building::well::WellPlan {
                     preset: id.clone(),
                     cell,
@@ -1732,7 +1740,7 @@ pub fn traced_here(
                     &cells,
                     &|c| tops.get(&c).copied().flatten(),
                     standing,
-                    &data.costs,
+                    data.costs_for(old.bill),
                 );
                 return match changed {
                     Err((why, _)) => (none(Some(why.key().to_string())), None),
@@ -2195,7 +2203,7 @@ pub fn scripted(
                 continue;
             }
             let goods = data
-                .costs
+                .costs_for(site.body.bill)
                 .cost_of(piece, data.tun.cost_scale)
                 .unwrap_or_default();
             let Ok(after) = take_goods(&hotbar.0, &goods) else {

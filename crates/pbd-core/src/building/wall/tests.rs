@@ -555,7 +555,10 @@ fn every_wall_and_well_piece_has_a_cost() {
             t.cost_scale,
         )
         .unwrap();
-    assert_eq!(bill.get("stone"), Some(&10));
+    // Laid in cement since townsfolk design 41b.
+    assert_eq!(bill.get("stone"), Some(&7));
+    assert_eq!(bill.get("crushed-stone"), Some(&2));
+    assert_eq!(bill.get("cement"), Some(&2));
     assert_eq!(bill.get("log"), Some(&2));
     assert_eq!(bill.get("rope"), Some(&1));
     assert_eq!(bill.get("bucket"), Some(&1));

@@ -9,6 +9,10 @@
 // Codes: a good's code; `block:<name>` by the block's English name;
 // `tool:<code>`; `fish:<species id>` from `fauna.ron`.
 (
+    // Made codes that keep their typed row: loose stone is picked up and
+    // dug raw, and the grinder's `grind-stone` (townsfolk design 41a) also
+    // gives some back.
+    overrides: ["stone"],
     values: [
         // ---- goods: crops and seeds
         ("wheat-seed", 1, seed),
@@ -243,5 +247,7 @@
         ("block:electric lamp", 9, light),
         ("block:electric stove", 70, goods),
         ("block:boiler", 90, goods),
+        // ---- townsfolk design 41b: cement, crushed stone and water
+        ("cement", 2, stone),
     ],
 )

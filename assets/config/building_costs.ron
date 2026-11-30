@@ -6,6 +6,12 @@
 // number, rounded up, never below one. A locked kit needs a material the
 // game does not make yet: its reason is `planner.locked.<id>`. Free worlds
 // ignore this table.
+//
+// Stone and half-timber walls, town walls and towers are laid in cement
+// (townsfolk design 41b; owner, 2026-11-29: "Walls should comprise of both
+// loose and crushed stone and water. Water+ crushed rocks = cement"). A site
+// set out before this keeps the table it was set out with,
+// `building_costs_v0.ron`, which is never edited.
 (
     families: {
         "straw": "straw",
@@ -55,19 +61,19 @@
             roof: [("planks", 3)],
         ),
         "stone": (
-            wall: [("stone", 5), ("planks", 1)],
-            door: [("stone", 4), ("planks", 3), ("rope", 1)],
-            window: [("stone", 4), ("planks", 2)],
-            floor: [("stone", 3)],
+            wall: [("stone", 3), ("crushed-stone", 2), ("cement", 1), ("planks", 1)],
+            door: [("stone", 2), ("crushed-stone", 2), ("cement", 1), ("planks", 3), ("rope", 1)],
+            window: [("stone", 2), ("crushed-stone", 1), ("cement", 1), ("planks", 2)],
+            floor: [("stone", 2), ("crushed-stone", 1)],
             stair: [("stone", 4)],
             post: [("log", 1)],
             lantern: [("block:street lantern", 1)],
             roof: [("fibre", 3), ("log", 1)],
         ),
         "halftimber": (
-            wall: [("stone", 3), ("planks", 2)],
-            door: [("stone", 2), ("planks", 4), ("rope", 1)],
-            window: [("stone", 2), ("planks", 3)],
+            wall: [("stone", 2), ("crushed-stone", 1), ("cement", 1), ("planks", 2)],
+            door: [("stone", 1), ("crushed-stone", 1), ("cement", 1), ("planks", 4), ("rope", 1)],
+            window: [("stone", 1), ("crushed-stone", 1), ("cement", 1), ("planks", 3)],
             floor: [("stone", 3)],
             stair: [("planks", 4)],
             post: [("log", 1)],
@@ -80,12 +86,12 @@
     // well 10 stone, 2 log, 1 rope and 1 bucket (its shaft is dug, not paid
     // for), a well house's roof 4 planks and 2 log more.
     walls: (
-        rampart: [("stone", 3)],
+        rampart: [("stone", 2), ("crushed-stone", 1), ("cement", 1)],
         bank: [("block:dirt", 2)],
         palisade: [("log", 3)],
-        tower: [("stone", 30), ("planks", 6)],
-        well_lining: [("stone", 6)],
-        well_parapet: [("stone", 4)],
+        tower: [("stone", 18), ("crushed-stone", 8), ("cement", 4), ("planks", 6)],
+        well_lining: [("stone", 4), ("crushed-stone", 2), ("cement", 1)],
+        well_parapet: [("stone", 3), ("cement", 1)],
         windlass: [("log", 2), ("rope", 1), ("bucket", 1)],
         well_roof: [("planks", 4), ("log", 2)],
     ),

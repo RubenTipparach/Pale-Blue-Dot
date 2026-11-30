@@ -73,6 +73,15 @@ impl CostTable {
             .expect("building_costs.ron parses")
     }
 
+    /// The table before cement (`townsfolk` design 41b), which the sites set
+    /// out under it keep (`SiteBody::bill` 0).
+    pub fn before_cement() -> Self {
+        ron::from_str(include_str!(
+            "../../../../assets/config/building_costs_v0.ron"
+        ))
+        .expect("building_costs_v0.ron parses")
+    }
+
     /// Every family named has its costs, and every good is one the game
     /// knows.
     pub fn validate(&self) -> Result<(), String> {

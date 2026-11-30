@@ -1600,6 +1600,22 @@ for wheels, `land-transport` design 9 gives each its own factor.
   in a pack stays there and paves. `craft::ROWS_SHOWN` stays 8 (bc54742e):
   the survey stakes take gravel's row, so every hand recipe still shows
   without scrolling, with one to spare.
+- **41a. Loose stone at the grinder (owner, 2026-11-29: "The grinder should
+  also produce loose stone as well"; then "the grinder produces crushed and
+  loose stone. You can feed loose stones in to make more crushed stone").**
+  Recipe `grind-stone`, grinder, 4 s: 1 `block:stone` gives 2 crushed stone
+  and 2 loose stone. The loose stone feeds the existing `crushed-stone`
+  recipe (2 stone to 3 crushed, unchanged for saves' queues), so a block is
+  at most 5 crushed stone and nothing loops back to a block. Ratios and time
+  are a recommendation taken (ask only with screenshots); data in
+  `recipes.ron`, name `recipe.grind-stone.name` ("GRIND STONE"). No new
+  good, so no `values.ron` row.
+- **41b. Cement at the mixer (owner, 2026-11-29: "Water+ crushed rocks =
+  cement a key ingredient for stone walls and brick houses").** Recipe
+  `cement`, mixer, 6 s: 2 crushed stone and 1 `water-bucket` give 2 cement
+  and the bucket back. New good `cement` (stack 32, `values.ron` 2 coins).
+  What it is spent on is `building-planner`'s "Walls laid in cement".
+  Recommendation taken (ask only with screenshots).
 - **The rest of phase 3 is unchanged**: `values.ron`'s gravel row (1 coin)
   stays; traders may stock gravel as before.
 

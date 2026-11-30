@@ -1118,6 +1118,8 @@ item:
     name: crate
   crushed-stone:
     name: crushed stone
+  cement:
+    name: cement
   drawers:
     name: chest of drawers
   egg:
@@ -2216,6 +2218,10 @@ recipe:
     name: CRATE
   crushed-stone:
     name: CRUSH STONE
+  grind-stone:
+    name: GRIND STONE
+  cement:
+    name: CEMENT
   drawers:
     name: DRAWERS
   fence:
