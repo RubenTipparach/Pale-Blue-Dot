@@ -73,6 +73,15 @@ button{font:inherit}
 .hudbar .hs .c{position:absolute;right:2px;bottom:0;font:600 10px var(--mono);color:#fff;text-shadow:0 1px 0 #000}
 @media (max-width:760px){.hudbar{display:none}}
 .shot .stage,.shot #tab-airfield .stage{position:fixed;inset:0;height:auto;min-height:0;z-index:50;border-radius:0}
+.ov.wind{left:10px;top:28px;padding:6px 8px;display:flex;align-items:center;gap:8px;z-index:2;touch-action:none}
+.ov.wind svg{width:64px;height:64px;cursor:grab;touch-action:none;display:block}
+.wd-ring{fill:rgba(10,14,18,.6);stroke:rgba(200,190,160,.55);stroke-width:2}
+.wd-ticks line{stroke:rgba(200,190,160,.5);stroke-width:2}
+.wd-n,.wd-c{font:700 12px var(--mono);fill:#e8dcb8;text-anchor:middle;pointer-events:none}.wd-c{fill:#9a927c;font-size:10px}
+.wd-arrow{fill:#e8b040}.wd-knob{fill:#e8b040;stroke:#1a160e;stroke-width:2}
+.wd-side{display:grid;gap:4px}.wd-lab{font:600 12px var(--mono);color:var(--ink);white-space:nowrap}
+.ov.wind input[type=range]{width:110px;height:28px;margin:0;accent-color:#e8b040;touch-action:none}
+@media (max-width:560px){.ov.wind{top:48px}}
 .ov.br{right:12px;bottom:12px;max-width:min(360px,calc(100% - 24px));font-size:13px;color:var(--muted)}
 .ov.br b{color:var(--ink);font-weight:600}
 .stage .loading{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font-family:var(--display);letter-spacing:.1em;color:var(--muted)}
@@ -253,7 +262,7 @@ dialog.keys .close{float:right}
 <div class="wrap">
 
 <header class="lede compact">
-  <div style="display:flex;gap:8px;flex-wrap:wrap"><span class="tag">Proposal, not built</span><span class="tag plain">Mockup v2, 2026-11-30</span><span class="tag plain">M24</span></div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap"><span class="tag">Proposal, not built</span><span class="tag plain">Mockup v3, 2026-11-30</span><span class="tag plain">M24</span></div>
   <h1>Hangar and Chibi Aircraft</h1>
   <p class="pbd-tracker" style="margin:4px 0 0;font:500 12px/1.4 ui-monospace,Menlo,Consolas,monospace"><a href="https://claude.ai/artifact/VyvoqUcJ869F7Hi6C5dxuA" target="_blank" rel="noopener" style="color:inherit">All Pale Blue Dot mockups (the tracker)</a></p>
   <details class="about"><summary>About this mockup: the owner's words, the idea, and which art is the game's</summary>
@@ -277,13 +286,15 @@ dialog.keys .close{float:right}
   <table><tr><td><kbd>Shift</kbd> <kbd>Ctrl</kbd></td><td>Up and down (the collective; on Puffin, the power).</td></tr><tr><td><kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd></td><td>Tilt forward, left, back, right, and it flies that way.</td></tr><tr><td><kbd>Q</kbd> <kbd>E</kbd></td><td>Turn left, turn right.</td></tr></table>
   <h4>Effects</h4>
   <p><label><input type="checkbox" id="fxChk" checked> Airflow lines, wingtip trails, prop swirl and rotor dust</label>. Lines stream past along the wind you fly through, more and longer the faster you go; a trail leaves each wingtip at speed and thickens as you pull G in a turn; a hovering rotor blows dust off the ground. The <b>Effects</b> button above the view turns them off too.</p>
+  <h4>Wind</h4>
+  <p>The dial at the top left of the airfield sets the wind: drag its knob round to where the wind blows from, or use the arrow keys on it; the slider sets its speed, from calm to 15 m/s. It starts at about 4 m/s from the north-west. Dust and chaff drift across the field with it, more and longer the stronger it blows, and the windsock swings downwind and fills; the <b>Effects</b> button hides the drifting dust. An airship off the ground drifts with nine tenths of the wind, which swells and slackens in slow gusts and leans the hull; the <b>Wind drift</b> row shows how fast it is being carried. A plane in the air rides the moving air and crabs across the ground. In a calm nothing drifts.</p>
   <h4>Airships</h4>
   <table><tr><td><kbd>W</kbd> <kbd>S</kbd></td><td>Engines forward and back.</td></tr><tr><td><kbd>A</kbd> <kbd>D</kbd></td><td>Rudder: turn left, turn right.</td></tr><tr><td><kbd>&uarr;</kbd> <kbd>&darr;</kbd></td><td>Nose up, nose down.</td></tr><tr><td><kbd>Shift</kbd></td><td>Up: climbs while held, and stops when you let go.</td></tr><tr><td><kbd>Ctrl</kbd></td><td>Down: comes down while held. With no key it hovers where it is. It starts on the ground and only leaves it on Shift.</td></tr></table>
 </dialog>
 <div class="tabpanel view" id="tab-airfield" role="tabpanel">
 <section aria-labelledby="s1">
   <h2 id="s1"><span class="n">1</span>The airfield</h2>
-  <details class="sdesc"><summary>What this shows, how to fly, and the keys</summary><p>A hangar of three bays with its roller doors up, an apron, a 230 m runway, a helipad, a windsock and a little tower with its beacon. Sharky and Gull are in their bays; Puffin and Dart wait on the apron; Bumble sits on the pad; the game's own Kestrel is parked beside them for scale. Drag to look around, scroll or pinch to zoom. <b>Fly it</b> takes the craft you are looking at (or your design from the Plane builder tab) off the runway. The stick is yours alone: W and S move the nose down and up, A and D roll, Q and E the rudder, Shift and Ctrl (or R and F) the throttle; nothing rolls, pitches or yaws the plane for you. The wing keeps its lift up to 35&deg;, so pulling up climbs instead of stalling. <b>Controls</b> lists every key. A helicopter flies on collective (Shift and Ctrl), cyclic (W, A, S, D) and its tail rotor (Q and E). The country runs on for kilometres: hills, a coast with the sea beyond it to the north, the town of Wendle a little over a minute's flight to the east and the fishing town of Saltby on the coast to the west-north-west, both lit at night. Everything is solid: wheels on the ground are a landing, anything else hitting the ground, a building, a mast or a parked craft fast is a crash, and two seconds later you are back on the runway. Drag to look round it as it flies. Lines of the airflow stream past as you go faster, a trail leaves each wingtip and thickens as you pull G, a prop leaves a faint swirl and a hovering rotor blows dust off the ground; the <b>Effects</b> button turns them off. At night every runway light, pad light, floodlight, hangar lamp and nav light lights what is near it, wherever the camera is, and the moon stays dim enough that they read.</p></details>
+  <details class="sdesc"><summary>What this shows, how to fly, and the keys</summary><p>A hangar of three bays with its roller doors up, an apron, a 230 m runway, a helipad, a windsock and a little tower with its beacon. Sharky and Gull are in their bays; Puffin and Dart wait on the apron; Bumble sits on the pad; the game's own Kestrel is parked beside them for scale. Drag to look around, scroll or pinch to zoom. <b>Fly it</b> takes the craft you are looking at (or your design from the Plane builder tab) off the runway. The stick is yours alone: W and S move the nose down and up, A and D roll, Q and E the rudder, Shift and Ctrl (or R and F) the throttle; nothing rolls, pitches or yaws the plane for you. The wing keeps its lift up to 35&deg;, so pulling up climbs instead of stalling. <b>Controls</b> lists every key. A helicopter flies on collective (Shift and Ctrl), cyclic (W, A, S, D) and its tail rotor (Q and E). The country runs on for kilometres: hills, a coast with the sea beyond it to the north, the town of Wendle a little over a minute's flight to the east and the fishing town of Saltby on the coast to the west-north-west, both lit at night. Everything is solid: wheels on the ground are a landing, anything else hitting the ground, a building, a mast or a parked craft fast is a crash, and two seconds later you are back on the runway. Drag to look round it as it flies. Lines of the airflow stream past as you go faster, a trail leaves each wingtip and thickens as you pull G, a prop leaves a faint swirl and a hovering rotor blows dust off the ground; the <b>Effects</b> button turns them off. The wind dial at the top left sets the wind's direction and speed: dust drifts with it, the windsock follows it, and airships and planes in the air drift in it. At night every runway light, pad light, floodlight, hangar lamp and nav light lights what is near it, wherever the camera is, and the moon stays dim enough that they read.</p></details>
   <div class="ybar" id="yardBar">
     <span class="ylab">Look at</span><div class="seg" id="shipSel" role="group" aria-label="Look at"></div>
     <span class="ysep s1"></span><div class="seg" id="timeSel" role="group" aria-label="Time of day">
@@ -296,6 +307,14 @@ dialog.keys .close{float:right}
     <div class="loading" id="loading">Loading the airfield</div>
     <div class="ov br" id="yardInfo"></div>
     <div class="ov fh" id="flyHud" hidden aria-live="off"></div>
+    <div class="ov wind" id="windW" role="group" aria-label="Wind">
+      <svg id="windDial" viewBox="-50 -50 100 100" role="slider" tabindex="0" aria-label="Wind direction, where it blows from" aria-valuemin="0" aria-valuemax="359" aria-valuenow="305">
+        <circle r="46" class="wd-ring"/><g class="wd-ticks"></g>
+        <text y="-31" class="wd-n">N</text><text x="33" y="4" class="wd-c">E</text><text y="39" class="wd-c">S</text><text x="-33" y="4" class="wd-c">W</text>
+        <g id="windArrow"><path d="M0,40 L-7,26 L-2.5,26 L-2.5,-34 L2.5,-34 L2.5,26 L7,26 Z" class="wd-arrow"/><circle cy="-40" r="6" class="wd-knob"/></g>
+      </svg>
+      <div class="wd-side"><span id="windLab" class="wd-lab">Wind 4 m/s from NW</span><input id="windSpd" type="range" min="0" max="15" step="0.5" value="4.5" aria-label="Wind speed, m/s"></div>
+    </div>
     <div class="hudline" aria-hidden="true">underfoot L0, column | airfield apron | 3 bays, 1 pad, runway 09/27</div>
     <div class="hudbar" id="hudbar" aria-label="Hotbar, as the game draws it"></div>
   </div>
@@ -879,7 +898,17 @@ function airshipChecks(rows, gas) {
 }
 // flight: buoyancy against weight, the air thinning with height; engines along the heading; fins whose
 // authority grows with airspeed squared; a steady wind it drifts in, so it crabs
+// WIND is the air's velocity (m/s, x east, z south), set by the wind widget on the airfield (owner, 2026-11-30:
+// "have some sort of widget for me to controll wind speed/direction"). It is changed in place by setWind, so every
+// reader sees the new wind at once: the airship's drift here, a plane's drift in simFlight, the windsock and the motes.
 const WIND = [3.5, 0, 2.5];
+const WIND_SET = {from: 305, speed: 4.3};   // compass bearing the wind blows FROM (0 north, 90 east) and its speed
+function setWind(from, speed) {
+  WIND_SET.from = ((from % 360) + 360) % 360; WIND_SET.speed = Math.max(0, Math.min(15, speed));
+  const to = (WIND_SET.from + 180) * Math.PI / 180;   // east is +x, north is -z
+  WIND[0] = WIND_SET.speed * Math.sin(to); WIND[1] = 0; WIND[2] = -WIND_SET.speed * Math.cos(to);
+}
+setWind(305, 4.3);
 // flown directly (owner, 2026-11-30: "shift to go up, ctrl to go down, start on the bottom, do not autolift the
 // blimp"): no ballast or vent, no buoyancy lag. Shift climbs and Ctrl descends at a rate that eases in over a quarter
 // second and stops quickly on release; with no key it hovers where it is. W/S and A/D are quick, with a little drift.
@@ -898,8 +927,11 @@ const AIRSHIP_TUNE = {
   climbPitch: 0.05,    // rad of nose up per full climb rate (down on a descent), a look only
   bobHeight: 0.25,     // m of slow rise and fall while it hovers off the ground, a look only
   bobPeriod: 5,        // s for one bob
-  windShare: 0.3,      // share of the steady wind the airship drifts with once off the ground (owner: "some light wind pushing my blimp")
-  windRise: 3,         // s for the drift to build after lift-off
+  windShare: 0.9,      // share of the steady wind the airship drifts with once off the ground (owner: "some light wind pushing my blimp")
+  windRise: 2,         // s for the drift to build after lift-off
+  gust: 0.5,           // the wind swells and slackens by this share, slowly
+  gustPeriod: 7,       // s for one swell
+  windRoll: 0.06,      // rad the hull leans away from a gust, a look only
 };
 function newAirship(s, at) { return {p: at.p.slice(), v: [0, 0, 0], yaw: at.yaw || 0, r: 0, pitch: 0, throttle: 0, vy: 0, ground: true, rud: 0, elev: 0, rotorAngle: 0, airspeed: 0, gspeed: 0}; }
 const approach = (x, goal, rate, dt) => x < goal ? Math.min(goal, x + rate * dt) : Math.max(goal, x - rate * dt);
@@ -930,9 +962,13 @@ function stepAirship(s, st, inp, dt) {
   const f2 = [Math.cos(st.yaw), 0, -Math.sin(st.yaw)], r2 = [Math.sin(st.yaw), 0, Math.cos(st.yaw)];
   st.v = [u * f2[0] + w * r2[0], st.vy, u * f2[2] + w * r2[2]];
   st.airspeed = Math.hypot(u, w); st.gspeed = Math.hypot(st.v[0], st.v[2]);
-  const off = st.ground && st.vy <= 0 ? 0 : 1;
+  const off = (st.ground && st.vy <= 0) || st.shelter ? 0 : 1;   // on the ground, or inside the shed, the wind does not carry it
   st.wind = st.wind || [0, 0];
-  for (const i of [0, 1]) st.wind[i] = approach(st.wind[i], off * WIND[i * 2] * T.windShare, Math.abs(WIND[i * 2]) * T.windShare / T.windRise + 1e-6, dt);
+  st.windT = (st.windT || 0) + dt;
+  const g = 1 + T.gust * (0.6 * Math.sin(st.windT * 2 * Math.PI / T.gustPeriod) + 0.4 * Math.sin(st.windT * 2 * Math.PI / (T.gustPeriod * 0.43) + 1.3));
+  st.gustNow = off * g;
+  const wsp = Math.hypot(WIND[0], WIND[2]);
+  for (const i of [0, 1]) st.wind[i] = approach(st.wind[i], off * g * WIND[i * 2] * T.windShare, (wsp * T.windShare + Math.abs(st.wind[i])) / T.windRise + 0.05, dt);   // builds and dies away over windRise, whichever way the widget moves it
   for (let i = 0; i < 3; i++) st.p[i] += st.v[i] * dt;
   st.p[0] += st.wind[0] * dt; st.p[2] += st.wind[1] * dt;   // the drift rides on top, never fed back into the hull's speed
   st.ground = false;
@@ -1740,9 +1776,9 @@ uniform float uLampOn;`).replace("#include <lights_fragment_end>", `#include <li
     put(boxM(2.2, 0.6, 1.0), IRON, x, 11.2, z);
     lamp(x, 10.6, z, 0xffc880, 2.4, 19, {size: 0.42});
   }
-  const SOCK = [98, 20];
+  const SOCK = [98, 20], YARD_SOCK = {g: null};
   put(boxM(0.25, 7, 0.25), IRON, SOCK[0], 3.5, SOCK[1]);
-  const sock = new THREE.Group(); sock.position.set(SOCK[0], 6.7, SOCK[1]); sock.rotation.z = -0.22; scene.add(sock);
+  const sock = new THREE.Group(); sock.position.set(SOCK[0], 6.7, SOCK[1]); sock.rotation.z = -0.22; scene.add(sock); YARD_SOCK.g = sock;
   { const SM = std({map: T("tex-sock"), roughness: 1}); let w = 1.0; for (let k = 0; k < 4; k++) { const m = new THREE.Mesh(octo(0.85, w, w, w * 0.84, w * 0.84), SM); m.position.x = k * 0.85; m.castShadow = true; sock.add(m); w *= 0.84; } }
   lamp(SOCK[0], 7.6, SOCK[1] + 0.6, 0xfff0c0, 2.2, 6, {size: 0.16});
 
@@ -2035,7 +2071,7 @@ uniform float uLampOn;`).replace("#include <lights_fragment_end>", `#include <li
   function poseAir() {
     const st = fly.st, c = fly.c, r = Math.PI / 180;
     const T = AIRSHIP_TUNE, bob = st.ground ? 0 : T.bobHeight * Math.sin((st.bobT || 0) * 2 * Math.PI / T.bobPeriod) * Math.max(0, 1 - Math.abs(st.vy) / T.climbRate);
-    fly.outer.position.set(st.p[0], st.p[1] + bob, st.p[2]); fly.outer.rotation.set(0, st.yaw, 0); c.g.rotation.z = st.pitch;
+    fly.outer.position.set(st.p[0], st.p[1] + bob, st.p[2]); fly.outer.rotation.set(0, st.yaw, 0); c.g.rotation.z = st.pitch; c.g.rotation.x = (st.gustNow || 0) * T.windRoll * Math.sin((st.windT || 0) * 2 * Math.PI / T.gustPeriod);
     c.surf.rud.forEach(a => a.o.rotation.y = -st.rud * r); c.surf.elev.forEach(a => a.o.rotation.z = -st.elev * r);
     c.spin.forEach((sp, i) => sp.o.rotation[sp.axis] = 0.5 + i * 0.37 + st.rotorAngle * sp.rate / 6);
   }
@@ -2044,7 +2080,7 @@ uniform float uLampOn;`).replace("#include <lights_fragment_end>", `#include <li
     const st = fly.st, s = fly.s, row = (kk, v) => `<div class="row"><span>${kk}</span><span>${v}</span></div>`, sgn = v => (v > 0 ? "+" : "") + v.toFixed(0);
     const hdg = ((90 + st.yaw * deg) % 360 + 360) % 360, trk = st.gspeed > 0.5 ? ((90 - Math.atan2(st.v[2], st.v[0]) * deg) % 360 + 360) % 360 : hdg;
     let crab = trk - hdg; crab = ((crab + 540) % 360) - 180;
-    hud.innerHTML = row("Height", `${Math.max(0, st.p[1] - (st.gy || 0)).toFixed(0)} m`) + row("Climb", `${st.vy.toFixed(1)} m/s`) +
+    hud.innerHTML = row("Height", `${Math.max(0, st.p[1] - (st.gy || 0)).toFixed(0)} m`) + row("Climb", `${st.vy.toFixed(1)} m/s`) + row("Wind drift", `${Math.hypot(st.wind ? st.wind[0] : 0, st.wind ? st.wind[1] : 0).toFixed(1)} m/s`) +
       row("Airspeed", `${st.airspeed.toFixed(1)} m/s`) + row("Ground speed", `${st.gspeed.toFixed(1)} m/s`) +
       row("Heading / track", `${hdg.toFixed(0)}&deg; / ${trk.toFixed(0)}&deg;`) + row("Crab", `${sgn(crab)}&deg;`) +
       row("Engines", `${Math.round(st.throttle * 100)}%`) + row("Rudder / elevator", `${sgn(st.rud)} ${sgn(st.elev)}&deg;`) +
@@ -2165,8 +2201,8 @@ uniform float uLampOn;`).replace("#include <lights_fragment_end>", `#include <li
     const st = fly.st, before = snap(st), vy0 = st.v[1], wasG = st.ground;
     // the ground the craft rests on: the highest cell under its wheels (or its gondola)
     let gy = -1e9; const W = worldPoints(); W.forEach((w, i) => { if (fly.gear[i]) gy = Math.max(gy, groundAt(w[0], w[2])); });
-    if (fly.air) { st.gy = gy; stepAirship(fly.s, st, airStick(), dt); }
-    else { st.gy = gy; stepFlight(fly.m, st, stick(), dt); }
+    if (fly.air) { st.gy = gy; st.shelter = st.p[0] > 88.6 && st.p[0] < 113.4 && st.p[2] > -62.4 && st.p[2] < -19.6 && st.p[1] < 27.6; stepAirship(fly.s, st, airStick(), dt); }
+    else { st.gy = gy; stepFlight(fly.m, st, stick(), dt); if (!st.ground) { st.p[0] += WIND[0] * dt; st.p[2] += WIND[2] * dt; } }   // in the air a plane rides the moving air mass: it crabs and drifts with the wind
     const c = contacts(), speed = Math.hypot(...before.v);
     if (fly.ignore.size) { const still = touching(fly.air ? 4 : 0); for (const b of [...fly.ignore]) if (!still.has(b)) fly.ignore.delete(b); }
     const solidHit = [...c.inside].find(b => !fly.ignore.has(b));
@@ -2444,6 +2480,77 @@ void main() {
   function setFx(on) { fxOn = on; fxBtn.setAttribute("aria-pressed", String(on)); fxChk.checked = on; try { localStorage.setItem("hangar.fx", on ? "1" : "0"); } catch (e) {} kick(); }
   fxBtn.addEventListener("click", () => setFx(!fxOn)); fxChk.addEventListener("change", () => setFx(fxChk.checked));
   fxBtn.setAttribute("aria-pressed", String(fxOn)); fxChk.checked = fxOn;
+  // ---- the wind (owner, 2026-11-30: "im not feeling any wind?", "can you create som fx for wind direciton? have some
+  // sort of widget for me to controll wind speed/direction"). The dial sets where it blows from, the slider its speed;
+  // motes of dust and chaff drift across the field with it, and the windsock swings downwind and fills. The motes are
+  // one mesh of camera-facing quads, lit by the sky and the lamps as the flight effects are, so at night they show only
+  // near a lamp; they follow the Effects toggle.
+  const COMPASS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
+  const windDial = document.getElementById("windDial"), windArrow = document.getElementById("windArrow"), windSpd = document.getElementById("windSpd"), windLab = document.getElementById("windLab");
+  { const g = windDial.querySelector(".wd-ticks"); for (let a = 0; a < 360; a += 45) { const r = a * Math.PI / 180, l = document.createElementNS("http://www.w3.org/2000/svg", "line"); l.setAttribute("x1", 42 * Math.sin(r)); l.setAttribute("y1", -42 * Math.cos(r)); l.setAttribute("x2", 46 * Math.sin(r)); l.setAttribute("y2", -46 * Math.cos(r)); g.appendChild(l); } }
+  function windUi() {
+    const w = WIND_SET; windArrow.setAttribute("transform", `rotate(${w.from.toFixed(1)})`); windDial.setAttribute("aria-valuenow", Math.round(w.from));
+    windSpd.value = w.speed; windLab.textContent = w.speed < 0.25 ? "Calm" : `Wind ${Math.round(w.speed)} m/s from ${COMPASS[Math.round(w.from / 45) % 8]}`;
+  }
+  function windSet(from, speed) { setWind(from, speed); windUi(); try { localStorage.setItem("hangar.wind", JSON.stringify(WIND_SET)); } catch (e) {} kick(); }
+  try { const w = JSON.parse(localStorage.getItem("hangar.wind") || "null"); if (w && isFinite(w.from) && isFinite(w.speed) && !Q.has("test") && !Q.has("shot")) setWind(w.from, w.speed); } catch (e) {}
+  if (Q.get("wind")) { const [f, v] = Q.get("wind").split(",").map(Number); if (isFinite(f) && isFinite(v)) setWind(f, v); }
+  windUi();
+  { let drag = false; const at = e => { const r = windDial.getBoundingClientRect(), x = e.clientX - r.left - r.width / 2, y = e.clientY - r.top - r.height / 2; if (x * x + y * y > 4) windSet(Math.atan2(x, -y) * 180 / Math.PI, WIND_SET.speed); };
+    windDial.addEventListener("pointerdown", e => { drag = true; windDial.setPointerCapture(e.pointerId); at(e); e.preventDefault(); e.stopPropagation(); });
+    windDial.addEventListener("pointermove", e => { if (drag) { at(e); e.preventDefault(); } });
+    windDial.addEventListener("pointerup", () => drag = false); windDial.addEventListener("pointercancel", () => drag = false);
+    windDial.addEventListener("keydown", e => { const k = {ArrowLeft: -15, ArrowDown: -15, ArrowRight: 15, ArrowUp: 15}[e.key]; if (k) { windSet(WIND_SET.from + k, WIND_SET.speed); e.preventDefault(); e.stopPropagation(); } });
+    windSpd.addEventListener("input", () => windSet(WIND_SET.from, +windSpd.value));
+    for (const el of [windDial, windSpd]) { el.addEventListener("keydown", e => e.stopPropagation()); el.addEventListener("keyup", e => e.stopPropagation()); }
+    document.getElementById("windW").addEventListener("pointerdown", e => e.stopPropagation()); }
+  const WN = 240, WS = {p: new Float32Array(WN * 3), v: new Float32Array(WN * 3), age: new Float32Array(WN), life: new Float32Array(WN), amp: new Float32Array(WN), cx: 0, cz: 0, seeded: false};
+  const wIdx = new Uint16Array(WN * 6); for (let i = 0; i < WN; i++) wIdx.set([i * 4, i * 4 + 1, i * 4 + 2, i * 4 + 1, i * 4 + 3, i * 4 + 2], i * 6);
+  const windMotes = new THREE.Mesh(fxGeo(WN * 4, wIdx), fxMat(0xe6dcc0, 0)); windMotes.frustumCulled = false; windMotes.visible = false; windMotes.renderOrder = 3; scene.add(windMotes);
+  let wDice = 7; const wr = () => { wDice = (wDice * 1664525 + 1013904223) >>> 0; return wDice / 4294967296; };
+  const wReach = () => Math.max(22, Math.min(60, cam.dist * 0.9));
+  function moteSpawn(i, spread) {
+    const R = wReach(), sp = Math.hypot(WIND[0], WIND[2]) || 1, ux = WIND[0] / sp, uz = WIND[2] / sp;
+    // born anywhere in the disc round the view, or (once the field is full) on its upwind side, so the air keeps coming
+    let x, z; if (spread) { const a = wr() * 6.2832, r = R * Math.sqrt(wr()); x = Math.cos(a) * r; z = Math.sin(a) * r; }
+    else { const s = (wr() * 2 - 1) * R; x = -ux * R * 0.95 - uz * s; z = -uz * R * 0.95 + ux * s; }
+    x += WS.cx; z += WS.cz;
+    const g = Math.max(groundAt(x, z), -0.4), ty = cam.target.y, high = ty - g > 18;
+    const y = high ? ty - 6 + 12 * wr() : g + 0.25 + 7 * wr() * wr();
+    WS.p[i * 3] = x; WS.p[i * 3 + 1] = y; WS.p[i * 3 + 2] = z;
+    const k = 0.75 + 0.5 * wr(); WS.v[i * 3] = WIND[0] * k; WS.v[i * 3 + 1] = (wr() - 0.5) * 0.4; WS.v[i * 3 + 2] = WIND[2] * k;
+    WS.life[i] = 1.6 + 2.2 * wr(); WS.age[i] = spread ? WS.life[i] * wr() : 0; WS.amp[i] = 0.35 + 0.4 * wr();
+  }
+  const wTmp = new Float64Array(6);
+  function windDraw(dt) {
+    const sp = Math.hypot(WIND[0], WIND[2]), show = fxOn && sp > 0.25;
+    // the windsock: points downwind, droops in a calm and stands out straight in a gale, and flutters as the air moves it
+    if (YARD_SOCK.g) { const f = Math.min(1, sp / 12), tw = (clock.elapsedTime || 0); YARD_SOCK.g.rotation.y = Math.atan2(-WIND[2], WIND[0]) + (sp > 0.25 ? 0.06 * f * Math.sin(tw * (3 + sp * 0.5)) : 0); YARD_SOCK.g.rotation.z = -1.35 + 1.3 * Math.pow(f, 0.7) + (sp > 0.25 ? 0.04 * Math.sin(tw * 4.1 + 1) : 0); }
+    windMotes.visible = show; if (!show) { WS.seeded = false; return; }
+    const A = FX_AMB[time]; windMotes.material.uniforms.uAmb.value.setRGB(A[0], A[1], A[2]);
+    const R = wReach(); WS.cx = cam.target.x; WS.cz = cam.target.z;
+    const f = Math.min(1, sp / 15), live = Math.round(WN * (0.12 + 0.88 * Math.pow(f, 0.8))), len = 0.35 + 0.28 * sp;
+    if (!WS.seeded) { for (let i = 0; i < WN; i++) moteSpawn(i, true); WS.seeded = true; }
+    const pos = windMotes.geometry.attributes.position.array, aa = windMotes.geometry.attributes.aA.array, C = camera.position, hw = 0.03 + 0.002 * sp;
+    for (let i = 0; i < WN; i++) {
+      WS.age[i] += dt;
+      let x = WS.p[i * 3] += WS.v[i * 3] * dt, y = WS.p[i * 3 + 1] += WS.v[i * 3 + 1] * dt, z = WS.p[i * 3 + 2] += WS.v[i * 3 + 2] * dt;
+      const dx = x - WS.cx, dz = z - WS.cz;
+      if (WS.age[i] >= WS.life[i] || dx * dx + dz * dz > R * R * 1.1) { moteSpawn(i, false); x = WS.p[i * 3]; y = WS.p[i * 3 + 1]; z = WS.p[i * 3 + 2]; }
+      const on = i < live ? 1 : 0, t = WS.age[i] / WS.life[i], a = on * WS.amp[i] * Math.min(1, t * 4, (1 - t) * 4);
+      // a streak along its own motion, as long as the wind is strong, turned to face the camera
+      const vx = WS.v[i * 3], vy = WS.v[i * 3 + 1], vz = WS.v[i * 3 + 2], vl = Math.sqrt(vx * vx + vy * vy + vz * vz) || 1;
+      const L = len * on, bx = x - vx / vl * L, by = y - vy / vl * L, bz = z - vz / vl * L;
+      const cx = C.x - x, cy = C.y - y, cz = C.z - z;
+      let px = vy * cz - vz * cy, py = vz * cx - vx * cz, pz = vx * cy - vy * cx; const pl = Math.sqrt(px * px + py * py + pz * pz) || 1; px *= hw / pl; py *= hw / pl; pz *= hw / pl;
+      const o = i * 12;
+      pos[o] = x + px; pos[o + 1] = y + py; pos[o + 2] = z + pz; pos[o + 3] = x - px; pos[o + 4] = y - py; pos[o + 5] = z - pz;
+      pos[o + 6] = bx + px; pos[o + 7] = by + py; pos[o + 8] = bz + pz; pos[o + 9] = bx - px; pos[o + 10] = by - py; pos[o + 11] = bz - pz;
+      aa[i * 4] = aa[i * 4 + 1] = a; aa[i * 4 + 2] = aa[i * 4 + 3] = a * 0.15;   // bright at the head, fading along the tail
+    }
+    windMotes.geometry.attributes.position.needsUpdate = true; windMotes.geometry.attributes.aA.needsUpdate = true;
+    WS.live = live; WS.len = len;
+  }
 
   function flyFrame(dt) {
     if (fly.air) return flyAirFrame(dt);
@@ -2472,6 +2579,9 @@ void main() {
     ground: (x, z) => groundAt(x, z), solids: () => SOLIDS.length, lamps: () => LAMPS.length, towns: () => TOWNS.map(t => ({name: t.name, x: t.x, z: t.z, h: t.h})),
     dihed(v) { DIHED = v; },
     fx: () => fxStats(), fxOn: on => setFx(on), fxDraw: () => fxDraw(),
+    wind(from, speed) { windSet(from, speed); return {from: WIND_SET.from, speed: WIND_SET.speed, v: [WIND[0], WIND[2]], label: windLab.textContent}; },
+    windFx: () => ({visible: windMotes.visible, live: WS.live, len: WS.len, sockYaw: YARD_SOCK.g && YARD_SOCK.g.rotation.y, sockDroop: YARD_SOCK.g && YARD_SOCK.g.rotation.z}),
+    airDrift: () => fly && fly.st ? {wind: (fly.st.wind || [0, 0]).slice(), hud: document.getElementById("flyHud").textContent} : null,
     fxBench(n) { const t0 = performance.now(); for (let i = 0; i < n; i++) { fxStep(1 / 120); fxDraw(); } return performance.now() - t0; },
     put(p, yaw, speed) { const st = fly.st; st.p = p.slice(); st.v = [Math.cos(yaw) * speed, 0, -Math.sin(yaw) * speed]; st.ground = false; if (fly.air) { st.yaw = yaw; st.r = 0; } else { st.q = qyaw(yaw); st.w = [0, 0, 0]; } fly.ignore = touching(0); },
     run(sec, script, dt = 1 / 120) {
@@ -2565,7 +2675,7 @@ void main() {
       U.uLampCol.value[i].set(L.c.r * L.i, L.c.g * L.i, L.c.b * L.i, L.r);
     }
     U.uLampCount.value = n;
-    fxDraw();
+    fxDraw(); windDraw(dt);
     renderer.render(scene, camera);
     if ((SHOT && ++shotFrames > 45) || (STILL && !fly && ++shotFrames > 3)) { if (SHOT) document.body.dataset.ready = "1"; running = false; return; }   // a screenshot: hold the picture
     requestAnimationFrame(frame);
