@@ -228,6 +228,9 @@ pub fn queue(
     let Some(recipe) = recipes.0.get(code) else {
         return false;
     };
+    // A powered station's queue runs on its work clock (`early-power`
+    // design 13.6).
+    let now_s = pbd_app::power::station_now(save, id, now_s);
     let mut state = state_of(save, id, recipe.station);
     let mut moved = hotbar.0.clone();
     match state.queue_for(
@@ -293,6 +296,7 @@ pub fn collect(
     if state.jobs.is_empty() {
         return 0;
     }
+    let now_s = pbd_app::power::station_now(save, id, now_s);
     let mut moved = hotbar.0.clone();
     let mut kit = tools.0;
     let done = state.collect_into(&mut moved, Some(&mut kit), &recipes.0, now_s);
@@ -697,6 +701,34 @@ pub fn spawn_carpenter(
     );
 }
 
+/// The windmill's and the boiler's panels (`early-power` design 4, 14.1):
+/// a bench's, each under its own lintel, their queues on their power.
+pub fn spawn_power_stations(
+    layer: &mut ChildSpawnerCommands,
+    kit: &UiKit,
+    atlas: &Handle<Image>,
+    recipes: &Recipes,
+) {
+    spawn_station_bench(
+        layer,
+        kit,
+        atlas,
+        recipes,
+        "windmill",
+        tr("craft.windmill"),
+        None,
+    );
+    spawn_station_bench(
+        layer,
+        kit,
+        atlas,
+        recipes,
+        "boiler",
+        tr("craft.boiler"),
+        None,
+    );
+}
+
 /// A bench station's panel: its lintel, a branch's name over its grid when
 /// it has one, its recipes as wells, the recipe row, and the queue's line
 /// and bar.
@@ -1045,6 +1077,7 @@ pub fn paint(
             station_id(at.0)
         };
         let state = state_of(&save, id, recipe.station);
+        let clock_s = pbd_app::power::station_now(&save, id, now_s);
         let short = recipe
             .inputs
             .iter()
@@ -1052,7 +1085,13 @@ pub fn paint(
         let mut probe = state.clone();
         let mut slots = hotbar.0.clone();
         let refused = probe
-            .queue_for(&mut slots, Some(&tools.0), Some(&recipes.0), recipe, now_s)
+            .queue_for(
+                &mut slots,
+                Some(&tools.0),
+                Some(&recipes.0),
+                recipe,
+                clock_s,
+            )
             .is_err();
         let locked = locks.locked(&recipe.code).is_some();
         Some((recipe, state, short || refused || locked))
@@ -1258,7 +1297,8 @@ pub fn paint(
                 words.text = text.clone();
             }
         }
-        let want = percent(state.head_progress(&recipes.0, now_s).unwrap_or(0.0) * 100.0);
+        let clock_s = pbd_app::power::station_now(&save, station_id(at.0), now_s);
+        let want = percent(state.head_progress(&recipes.0, clock_s).unwrap_or(0.0) * 100.0);
         for mut node in fill.iter_mut() {
             if node.width != want {
                 node.width = want;

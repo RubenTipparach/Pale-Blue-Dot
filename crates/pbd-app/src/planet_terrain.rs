@@ -246,6 +246,11 @@ pub fn render_code(material: Material) -> u32 {
         // A chest (`storage-chests` design 1): the workbench's wood, with an
         // iron hasp stood on it (`farm::show`).
         Material::Chest => WOOD,
+        // Early power's blocks (`early-power`): modelled, so the terrain
+        // draws none of them; the mills and the pole are timber, the stove
+        // and the boiler iron on stone.
+        Material::Windmill | Material::WaterMill | Material::PowerPole => WOOD,
+        Material::ElectricStove | Material::Boiler => 5,
         // A beaver's sticks (B25): the bark of the local trees, as the
         // workbench is drawn.
         Material::Sticks => WOOD,
@@ -674,6 +679,7 @@ mod tests {
             ("LAMP_BRAZIER", Material::Brazier),
             ("LAMP_CANDLE", Material::Candle),
             ("LAMP_CAMPFIRE", Material::Campfire),
+            ("LAMP_ELECTRIC", Material::ElectricLamp),
         ] {
             let index = Material::LAMPS.iter().position(|&m| m == lamp).unwrap();
             let line = format!("const {name}: u32 = {index}u;");

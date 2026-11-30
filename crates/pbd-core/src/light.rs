@@ -1227,6 +1227,7 @@ mod tests {
             (Material::Brazier, 15),
             (Material::Candle, 8),
             (Material::Campfire, 13),
+            (Material::ElectricLamp, 13),
         ];
         assert_eq!(levels.len(), Material::LAMPS.len());
         for (material, level) in levels {

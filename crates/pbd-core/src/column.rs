@@ -443,7 +443,8 @@ pub fn home_biome(material: Material) -> Option<Biome> {
         | Material::LanternHanging
         | Material::Brazier
         | Material::Candle
-        | Material::Campfire => return None,
+        | Material::Campfire
+        | Material::ElectricLamp => return None,
         Material::Grass
         | Material::DryGrass
         | Material::Soil
@@ -459,6 +460,11 @@ pub fn home_biome(material: Material) -> Option<Biome> {
         | Material::Chest
         | Material::TanningRack
         | Material::Still
+        | Material::Windmill
+        | Material::WaterMill
+        | Material::PowerPole
+        | Material::ElectricStove
+        | Material::Boiler
         | Material::Sticks => Biome::Fields,
         Material::JungleGrass => Biome::Jungle,
         Material::Sand => Biome::Beach,

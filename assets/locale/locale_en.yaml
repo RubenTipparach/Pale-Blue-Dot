@@ -13,6 +13,18 @@ arrival:
   new_world: A NEW WORLD
   welcome_back: WELCOME BACK
 block:
+  windmill:
+    name: windmill
+  water_mill:
+    name: water mill
+  power_pole:
+    name: power pole
+  electric_lamp:
+    name: electric lamp
+  electric_stove:
+    name: electric stove
+  boiler:
+    name: boiler
   tanning_rack:
     name: tanning rack
   still:
@@ -471,6 +483,8 @@ cooking:
     stride: STRIDE
 craft:
   carpenter: "CARPENTER'S BENCH"
+  windmill: WINDMILL
+  boiler: BOILER
   count: "X{count}"
   craft: CRAFT
   done: "{recipe} done"
@@ -905,10 +919,32 @@ interact:
     unhitch: "Unhitch {thing}"
     use_still: "Use {thing}"
     draw_water: "Draw water from {thing}"
+    shut_sluice: "Shut the {thing} sluice"
+    open_sluice: "Open the {thing} sluice"
   key: F
 inventory:
   fish: fish
 item:
+  wooden-gear:
+    name: wooden gear
+  axle:
+    name: axle
+  millstone:
+    name: millstone
+  copper-wire:
+    name: copper wire
+  dynamo:
+    name: dynamo
+  motor:
+    name: motor
+  bellows:
+    name: bellows
+  flour:
+    name: flour
+  loaf:
+    name: loaf
+  hot-water:
+    name: hot water
   raw-meat:
     name: raw meat
   hide:
@@ -2026,7 +2062,50 @@ planner:
   view:
     iso: Isometric
     top: Top down
+power:
+  needs_rise: Needs higher ground
+  trees: Trees in the way
+  needs_flow: Needs moving water
+  no_mill: No water mill
+  no_wind: No wind
+  no_power: No power
+  sluice_shut: Sluice shut
+  share: Power {percent}%
+  wind: Wind {percent}%
+  kw: "{supply} of {demand} kW"
 recipe:
+  wooden-gear:
+    name: WOODEN GEAR
+  axle:
+    name: AXLE
+  millstone:
+    name: MILLSTONE
+  windmill:
+    name: WINDMILL
+  flour:
+    name: FLOUR
+  copper-wire:
+    name: COPPER WIRE
+  dynamo:
+    name: DYNAMO
+  water-mill:
+    name: WATER MILL
+  power-pole:
+    name: POWER POLE
+  electric-lamp:
+    name: ELECTRIC LAMP
+  motor:
+    name: MOTOR
+  bellows:
+    name: BELLOWS
+  electric-stove:
+    name: ELECTRIC STOVE
+  boiler:
+    name: BOILER
+  hot-water:
+    name: HOT WATER
+  loaf:
+    name: LOAF
   baked-potato:
     name: BAKED POTATO
   garden-stew:
@@ -2461,6 +2540,12 @@ species:
     name: Woolback
     tip: Four feeds of wheat or turf, standing still. Pen them on grass and they feed themselves.
 station:
+  windmill:
+    name: windmill
+  electric-stove:
+    name: electric stove
+  boiler:
+    name: boiler
   tanning-rack:
     name: tanning rack
   still:

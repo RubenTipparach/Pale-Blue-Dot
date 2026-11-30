@@ -1359,6 +1359,22 @@ pub fn dig_and_place(
             note.say(wall_s, tr("digging.no_room_above"));
             return;
         }
+        // A windmill on a rise, a water mill on moving water (`early-power`
+        // design 4, 5).
+        if let Err(why) = pbd_app::power::may_place(
+            &fine,
+            Some(&contact),
+            material,
+            place.cell,
+            place.layer as u16,
+        ) {
+            info!(
+                "PLACE refused: {material:?} at cell {}: {why:?}",
+                place.cell
+            );
+            note.say(wall_s, why.text());
+            return;
+        }
         if !underfoot && occupies(&fine, &contact, eye, place) {
             info!(
                 "PLACE refused: {material:?} into cell {} layer {} is where the player stands",

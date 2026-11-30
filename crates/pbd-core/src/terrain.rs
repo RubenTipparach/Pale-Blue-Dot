@@ -156,6 +156,24 @@ pub enum Material {
     /// and a cane spout that turns sea water into fresh beside a lit
     /// campfire. Solid, drawn as its stone pot and spout stood on its cell.
     Still = 49,
+    /// Early power's blocks (`early-power` design 4 to 8, 14), codes 52 on:
+    /// clear of Survival's 48 to 51. Each is drawn as a baked model standing
+    /// in its cell ([`Material::modelled`]). The windmill: a timber tower on
+    /// a fieldstone foot, its sails turning its millstones. Solid. A station.
+    Windmill = 52,
+    /// The water mill: a mill house on the bank, its wheel in the race,
+    /// its dynamo the line's one source. Solid.
+    WaterMill = 53,
+    /// A power pole: carries the light line. Solid, as a fence post is.
+    PowerPole = 54,
+    /// An electric lamp: a light on the line, which dims with its share
+    /// and is dark without power. A light, like the lanterns.
+    ElectricLamp = 55,
+    /// The electric stove: the campfire's dishes on the line. Solid. A
+    /// station.
+    ElectricStove = 56,
+    /// The hot water boiler: a tank heated on the line. Solid. A station.
+    Boiler = 57,
     /// Flowing water (`water-flow`): Luanti's flowing liquid on the hex grid,
     /// at a level from 7 (beside its source) down to 0, a thin film. A
     /// `Fall` is the same with Luanti's "flowing down" set: the cell below is
@@ -247,6 +265,10 @@ impl Material {
             Material::Candle => 8,
             // A cook fire: a street lantern's reach, below the brazier.
             Material::Campfire => 13,
+            // An electric lamp at full power: a street lantern's reach
+            // (`early-power` design 8); the column pass dims it with its
+            // share.
+            Material::ElectricLamp => 13,
             _ => 0,
         }
     }
@@ -261,7 +283,16 @@ impl Material {
     /// (`station-models` design 1): still solid, walked on, lit, dug and
     /// saved as any block; only the terrain's own draw skips it.
     pub fn modelled(self) -> bool {
-        matches!(self, Material::Chest | Material::Workbench)
+        matches!(
+            self,
+            Material::Chest
+                | Material::Workbench
+                | Material::Windmill
+                | Material::WaterMill
+                | Material::PowerPole
+                | Material::ElectricStove
+                | Material::Boiler
+        )
     }
 
     /// Flowing water at `level` (0 to 7), falling or not.
@@ -314,7 +345,7 @@ impl Material {
     /// Every material, in code order. Codes need not be contiguous: two
     /// branches each take their own numbers, and a gap is a code another
     /// build holds.
-    pub const ALL: [Material; 35] = [
+    pub const ALL: [Material; 41] = [
         Material::Air,
         Material::Stone,
         Material::Soil,
@@ -350,11 +381,17 @@ impl Material {
         Material::Chest,
         Material::TanningRack,
         Material::Still,
+        Material::Windmill,
+        Material::WaterMill,
+        Material::PowerPole,
+        Material::ElectricLamp,
+        Material::ElectricStove,
+        Material::Boiler,
     ];
 
     /// Every light, in material order. The column pass's lamp kind is the
     /// index here, in three bits: one more fits.
-    pub const LAMPS: [Material; 7] = [
+    pub const LAMPS: [Material; 8] = [
         Material::Torch,
         Material::LanternPost,
         Material::LanternWall,
@@ -362,6 +399,7 @@ impl Material {
         Material::Brazier,
         Material::Candle,
         Material::Campfire,
+        Material::ElectricLamp,
     ];
 }
 
@@ -483,6 +521,13 @@ pub fn material_code(material: Material) -> u8 {
         // `survival-mode` design 17 and 18: Survival's stations, 48 on.
         Material::TanningRack => 48,
         Material::Still => 49,
+        // `early-power`: its blocks, 52 on.
+        Material::Windmill => 52,
+        Material::WaterMill => 53,
+        Material::PowerPole => 54,
+        Material::ElectricLamp => 55,
+        Material::ElectricStove => 56,
+        Material::Boiler => 57,
         // Flowing water (`water-flow` E4): 64 + level, 72 + level falling,
         // the material's own code, far from the blocks' run.
         flowing @ crate::flowing_water!() => flowing as u16 as u8,
@@ -526,6 +571,12 @@ pub fn material_of(code: u8) -> Option<Material> {
         42 => Material::Chest,
         48 => Material::TanningRack,
         49 => Material::Still,
+        52 => Material::Windmill,
+        53 => Material::WaterMill,
+        54 => Material::PowerPole,
+        55 => Material::ElectricLamp,
+        56 => Material::ElectricStove,
+        57 => Material::Boiler,
         64..=79 => Material::flowing((code - 64) % 8, code >= 72),
         _ => return None,
     })

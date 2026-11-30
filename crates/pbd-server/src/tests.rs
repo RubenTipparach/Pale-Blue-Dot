@@ -1473,3 +1473,168 @@ fn a_chat_line_is_cleaned_and_sent_to_everyone_once_in_a_while() {
     s.handle(&mut st, players[0], ToServer::Chat { text: "   ".into() });
     assert!(chats(s.drain()).is_empty(), "nothing to say");
 }
+
+/// `early-power` design 13.9, task 2.7: the server alone publishes a share.
+/// A guest shuts the sluice through the server; the host's tick, with the
+/// core's rule, publishes the new share, and the guest draws its lamp from
+/// the share it was sent and the networks it derives from its own edits.
+/// Breaking a pole is an edit like any, and the next tick splits the line.
+#[test]
+fn the_server_alone_publishes_a_share() {
+    use pbd_core::power::{self, PowerSettings};
+    let (mut s, mut st) = server();
+    let cells = dry_cells(&s, 1);
+    let (mill_cell, top) = cells[0];
+    let players = joined(&mut s, &[1, 2], Slots::default());
+    let (host, guest) = (players[0], players[1]);
+    // A mill, a pole beside it and a lamp beside the pole.
+    let ring = pbd_core::roads::neighbours(mill_cell);
+    let pole_cell = ring[0];
+    let lamp_cell = *pbd_core::roads::neighbours(pole_cell)
+        .iter()
+        .find(|c| **c != mill_cell && !ring.contains(c))
+        .unwrap();
+    let layer = top + 1;
+    for (cell, material) in [
+        (mill_cell, Material::WaterMill),
+        (pole_cell, Material::PowerPole),
+        (lamp_cell, Material::ElectricLamp),
+    ] {
+        st.edits.set(Edit {
+            cell,
+            layer,
+            material,
+        });
+    }
+    let cfg = PowerSettings::default();
+    // The host's tick: the core's rule over the store's records.
+    let host_tick = |s: &mut Server, st: &MemoryStore| {
+        let nodes = power::nodes_of(&st.edits);
+        let nets = power::networks_on_planet(&nodes, &cfg.line);
+        let mut supply = std::collections::BTreeMap::new();
+        let mut loads = std::collections::BTreeMap::new();
+        for n in &nodes {
+            match n.kind {
+                power::NodeKind::Mill => {
+                    let open = power::sluice_open(&st.records, n.id);
+                    supply.insert(n.id, power::mill_kw(&cfg.water_mill, 1.2, open, false));
+                }
+                power::NodeKind::Appliance => {
+                    loads.insert(n.id, cfg.appliance(power::LAMP).unwrap().draw_kw);
+                }
+                _ => {}
+            }
+        }
+        let shares: power::Shares = power::tick(&nets, &supply, &loads, &cfg)
+            .into_iter()
+            .map(|(k, v)| (k, v.share))
+            .collect();
+        s.publish_power(&shares);
+        shares
+    };
+    // What the guest sees: the shares sent to it.
+    let mut seen = power::Shares::new();
+    let hear = |sent: Vec<(To, ToClient)>, seen: &mut power::Shares| {
+        let mut heard = 0;
+        for (to, m) in sent {
+            if let (To::Player(p), ToClient::Power { network, share }) = (to, m)
+                && p == guest
+            {
+                seen.insert(network, share);
+                heard += 1;
+            }
+        }
+        heard
+    };
+    let lamp = pbd_core::station::record_id(lamp_cell, layer);
+    host_tick(&mut s, &st);
+    assert_eq!(hear(s.drain(), &mut seen), 1);
+    let guest_nets = power::networks_on_planet(&power::nodes_of(&st.edits), &cfg.line);
+    assert_eq!(power::node_share(&guest_nets, &seen, lamp), 20, "lit");
+    // Nothing moved: nothing is sent.
+    host_tick(&mut s, &st);
+    assert_eq!(hear(s.drain(), &mut seen), 0);
+    // The guest shuts the sluice: the record, then the share on the tick.
+    s.handle(
+        &mut st,
+        guest,
+        ToServer::Request {
+            id: 5,
+            request: Request::Sluice {
+                cell: mill_cell,
+                layer,
+                open: false,
+            },
+        },
+    );
+    let sent = s.drain();
+    assert!(
+        sent.iter().any(
+            |(to, m)| *to == To::Player(guest) && matches!(m, ToClient::Accepted { id: 5, .. })
+        ),
+        "{sent:?}"
+    );
+    assert!(sent.iter().any(|(to, m)| *to == To::Player(host)
+        && matches!(m, ToClient::Record { record } if record.kind == power::MILL_KIND)));
+    assert_eq!(hear(sent, &mut seen), 0, "a request publishes no share");
+    assert!(!power::sluice_open(
+        &st.records,
+        pbd_core::station::record_id(mill_cell, layer)
+    ));
+    host_tick(&mut s, &st);
+    hear(s.drain(), &mut seen);
+    assert_eq!(power::node_share(&guest_nets, &seen, lamp), 0, "dark");
+    // A sluice asked of a pole is refused.
+    s.handle(
+        &mut st,
+        guest,
+        ToServer::Request {
+            id: 6,
+            request: Request::Sluice {
+                cell: pole_cell,
+                layer,
+                open: true,
+            },
+        },
+    );
+    assert!(s.drain().iter().any(|(_, m)| *m
+        == ToClient::Refused {
+            id: 6,
+            reason: Refusal::NoMill
+        }));
+    // Open again, then the guest breaks the pole: two networks, the lamp's
+    // with no supply.
+    s.sluice(&mut st, host, 7, (mill_cell, layer), true)
+        .unwrap();
+    host_tick(&mut s, &st);
+    hear(s.drain(), &mut seen);
+    assert_eq!(power::node_share(&guest_nets, &seen, lamp), 20);
+    s.handle(
+        &mut st,
+        guest,
+        ToServer::Request {
+            id: 8,
+            request: Request::Dig {
+                cell: pole_cell,
+                layer,
+            },
+        },
+    );
+    s.drain();
+    let shares = host_tick(&mut s, &st);
+    hear(s.drain(), &mut seen);
+    let guest_nets = power::networks_on_planet(&power::nodes_of(&st.edits), &cfg.line);
+    assert_eq!(shares.len(), 2, "two networks");
+    assert_eq!(
+        power::node_share(&guest_nets, &seen, lamp),
+        0,
+        "the lamp has no mill"
+    );
+    // A late joiner is sent every share.
+    let late = s.join(9, &hello(3), Slots::default()).unwrap();
+    let powers = to_player(&mut s, late)
+        .into_iter()
+        .filter(|m| matches!(m, ToClient::Power { .. }))
+        .count();
+    assert_eq!(powers, 2);
+}

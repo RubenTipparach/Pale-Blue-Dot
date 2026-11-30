@@ -252,6 +252,10 @@ pub struct ColumnTier {
     /// burning, which light it, and the placed torches the rain put out,
     /// which do not.
     fire: TierFire,
+    /// The electric lamps' levels (`early-power` design 13.7): each lamp's
+    /// `(key, layer, level)`, in key order, from its network's share. A
+    /// lamp with none is dark: it has no power.
+    power: Vec<(u32, u16, u8)>,
     /// Whether an edit has changed the columns since the light was baked:
     /// the relight is baked off the main thread (`river-hitches` design 7,
     /// `planet::lod::relight_edits`), and swapped in when it is done.
@@ -870,6 +874,7 @@ impl ColumnTier {
             relit: 0,
             lamps: Vec::new(),
             fire: TierFire::default(),
+            power: Vec::new(),
             light_stale: false,
             water: TierWater::default(),
         }
@@ -913,6 +918,32 @@ impl ColumnTier {
 
     pub fn fire(&self) -> &TierFire {
         &self.fire
+    }
+
+    /// Light the electric lamps at their shares' levels (`early-power`):
+    /// `(key, layer, level)` in key order. Relights only when it changes;
+    /// true when it did.
+    pub fn set_power(&mut self, power: Vec<(u32, u16, u8)>) -> bool {
+        if self.power == power {
+            return false;
+        }
+        self.power = power;
+        self.relight();
+        true
+    }
+
+    pub fn power(&self) -> &[(u32, u16, u8)] {
+        &self.power
+    }
+
+    /// An electric lamp's level now: its share's, or dark.
+    fn power_level(&self, slot: usize, layer: u16) -> u8 {
+        let Some(&key) = self.water.keys.get(slot) else {
+            return 0;
+        };
+        self.power
+            .binary_search_by(|p| (p.0, p.1).cmp(&(key, layer)))
+            .map_or(0, |i| self.power[i].2)
     }
 
     /// The placed torches the rain put out, where they stand, at level
@@ -1418,7 +1449,12 @@ impl ColumnTier {
         for (slot, column) in self.columns.iter().enumerate() {
             for layer in 0..LAYERS {
                 let material = column.material(layer);
-                let level = material.emission();
+                let mut level = material.emission();
+                // An electric lamp gives its share of its light, and none
+                // off the line (`early-power` design 13.7).
+                if material == Material::ElectricLamp {
+                    level = self.power_level(slot, layer as u16);
+                }
                 // A torch the rain put out gives no light (`wildfire` 4.3).
                 if material == Material::Torch
                     && !self.fire.out.is_empty()
@@ -1518,6 +1554,7 @@ impl ColumnTier {
             relit: 0,
             lamps: Vec::new(),
             fire: TierFire::default(),
+            power: Vec::new(),
             light_stale: false,
             water: TierWater {
                 queue: liquid::Queue::new(),
@@ -2302,6 +2339,7 @@ pub fn build_with(
         relit: 0,
         lamps: Vec::new(),
         fire: TierFire::default(),
+        power: Vec::new(),
         light_stale: false,
         water: TierWater {
             queue: liquid::Queue::new(),
@@ -3572,6 +3610,7 @@ mod tests {
             relit: 0,
             lamps: Vec::new(),
             fire: TierFire::default(),
+            power: Vec::new(),
             light_stale: false,
             water: TierWater::default(),
         };
@@ -3788,6 +3827,36 @@ mod tests {
         );
     }
 
+    /// `early-power` design 13.7: an electric lamp gives its share of a
+    /// street lantern's light, and none with no power.
+    #[test]
+    fn an_electric_lamp_gives_its_share_of_its_light() {
+        let anchor = Vec3::new(0.8776, 0.4794, 0.0).normalize();
+        let mut set = lod::generate_fine(anchor, &ColumnSettings::default(), &Edits::new());
+        let tier = &mut set.columns;
+        let record = (0..tier.slots.len())
+            .find(|&index| tier.slots[index] != usize::MAX && tier.column(index).is_some())
+            .expect("a column");
+        let slot = tier.slots[record];
+        let top = tier.column(record).unwrap().surface().unwrap() + 1;
+        assert!(tier.set_layer(record, top, Material::ElectricLamp));
+        tier.repack(record);
+        tier.relight();
+        assert_eq!(tier.light_at(slot, top).block(), 0, "no power: dark");
+        let key = tier.water.keys[slot];
+        for (share, level) in [(20u8, 13u8), (17, 11), (0, 0)] {
+            assert_eq!(pbd_core::power::lamp_level(13, share, 20), level);
+            let want = if level > 0 {
+                vec![(key, top as u16, level)]
+            } else {
+                Vec::new()
+            };
+            tier.set_power(want);
+            assert_eq!(tier.light_at(slot, top).block(), level, "share {share}");
+        }
+        assert!(!tier.set_power(Vec::new()), "unchanged: no relight");
+    }
+
     /// A light placed in the tier lights at once, and taken back leaves the
     /// field exactly as it was (`lamps-and-lanterns`, "A light is placed and
     /// lights at once" and "A light is taken back"). The same three steps the
@@ -3811,9 +3880,15 @@ mod tests {
             assert!(tier.set_layer(record, top, lamp), "{lamp:?} placed");
             tier.repack(record);
             tier.relight();
+            // An electric lamp with no power is dark (`early-power`).
+            let lit = if lamp == Material::ElectricLamp {
+                0
+            } else {
+                lamp.emission()
+            };
             assert_eq!(
                 tier.light_at(slot, top).block(),
-                lamp.emission(),
+                lit,
                 "{lamp:?} lights its own cell at once"
             );
             assert_ne!(
@@ -3885,6 +3960,7 @@ mod tests {
             relit: 0,
             lamps: Vec::new(),
             fire: TierFire::default(),
+            power: Vec::new(),
             light_stale: false,
             water: TierWater::default(),
         };
@@ -3987,6 +4063,7 @@ mod water_tier_tests {
             relit: 0,
             lamps: Vec::new(),
             fire: TierFire::default(),
+            power: Vec::new(),
             light_stale: false,
             water: TierWater {
                 queue: liquid::Queue::new(),

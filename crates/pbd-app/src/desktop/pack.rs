@@ -1070,6 +1070,7 @@ mod tests {
             mixer: Handle::default(),
             tanning_rack: Handle::default(),
             still: Handle::default(),
+            power: Vec::new(),
             tiered: Vec::new(),
         });
         app.insert_resource(pbd_app::config::Recipes(
