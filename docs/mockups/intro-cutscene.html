@@ -219,7 +219,7 @@ const lin = h => new THREE.Color(h).convertSRGBToLinear();
 function makeCutscene() {
   const canvas = document.getElementById("view"), stage = document.getElementById("stage");
   const R = new THREE.WebGLRenderer({ canvas, antialias: true });
-  R.outputEncoding = THREE.sRGBEncoding; R.setPixelRatio(Math.min(2, devicePixelRatio));
+  R.outputEncoding = THREE.sRGBEncoding; R.setPixelRatio(Math.min(1.5, devicePixelRatio));
   R.shadowMap.enabled = true; R.shadowMap.type = THREE.PCFSoftShadowMap;
   const scene = new THREE.Scene();
   const FOG = new THREE.Fog(0x0e1424, 40, 140); scene.fog = FOG;
@@ -232,7 +232,7 @@ function makeCutscene() {
   const lathe = (pts, seg) => { const g = new THREE.LatheGeometry(pts.map(([x, y]) => new THREE.Vector2(x, y)), seg || 24); g.computeVertexNormals(); return g; };
 
   // the sun and moon, and the sky's fill (M40's night: a moon dim enough that the lamps read)
-  const sunL = new THREE.DirectionalLight(0xffffff, 1.8); sunL.castShadow = true; sunL.shadow.mapSize.set(2048, 2048);
+  const sunL = new THREE.DirectionalLight(0xffffff, 1.8); sunL.castShadow = true; sunL.shadow.mapSize.set(1024, 1024);
   Object.assign(sunL.shadow.camera, { left: -20, right: 20, top: 20, bottom: -20, near: 1, far: 140 }); scene.add(sunL); scene.add(sunL.target);
   const hemi = new THREE.HemisphereLight(0xffffff, 0x5a5040, 0.5); scene.add(hemi);
   function sky(kind, k) {
@@ -277,8 +277,12 @@ function makeCutscene() {
   flame.position.y = 0.12; camp.add(flame);
   // the bedroll: one rolled linen form with its rope ties painted in, by the fire
   const rollM = litMap(PBD.game("linen"));
-  const bedroll = new THREE.Mesh(lathe([[0, 0], [0.24, 0.04], [0.28, 0.3], [0.28, 1.6], [0.22, 1.82], [0, 1.86]], 18), rollM);
-  bedroll.rotation.z = Math.PI / 2; bedroll.scale.set(1, 1, 0.5); bedroll.position.set(2.6, 0.15, 0.7); bedroll.receiveShadow = bedroll.castShadow = true; camp.add(bedroll);
+  // a flat roll, closed at the foot and open at the head, lying along +x from x = 1.0
+  const ROLL = { x0: 1.0, len: 1.86, z: 0.7 };
+  const bedroll = new THREE.Mesh(lathe([[0, 0], [0.3, 0.04], [0.36, 0.3], [0.36, 1.7], [0.34, 1.86]], 20), rollM);
+  bedroll.material.side = THREE.DoubleSide;
+  bedroll.rotation.z = -Math.PI / 2; bedroll.scale.set(0.5, 1, 1); bedroll.position.set(ROLL.x0, 0.18, ROLL.z);
+  bedroll.receiveShadow = bedroll.castShadow = true; camp.add(bedroll);
 
   // ---------------- the player: M5's townsfolk figure, the player's own look (M40)
   const spec = FK.genSpec(20261127, 0, window.FK_FIELDS);
@@ -314,7 +318,7 @@ function makeCutscene() {
 
   // ---------------- the worlds, painted from the game's own tiles
   const space = new THREE.Group(); scene.add(space);
-  const planet = new THREE.Mesh(new THREE.SphereGeometry(10, 64, 48), new THREE.MeshStandardMaterial({ roughness: 1 })); space.add(planet);
+  const planet = new THREE.Mesh(new THREE.SphereGeometry(10, 40, 28), new THREE.MeshStandardMaterial({ roughness: 1 })); space.add(planet);
   const sun = new THREE.Mesh(new THREE.SphereGeometry(8, 32, 16), new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false })); space.add(sun);
   const sunPL = new THREE.PointLight(0xffffff, 1.6, 0, 0); space.add(sunPL);
   const gardens = new THREE.Group(); space.add(gardens);
@@ -396,10 +400,14 @@ function makeCutscene() {
   const ease = t => t * t * (3 - 2 * t), mix = (a, b, t) => a + (b - a) * t, clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const FIRE_L = { x: 0, y: 0.8, z: 0, R: 9, c: lin(0xff9a4a), p: 1.6 };
   function show(g) { scene.fog = g === camp ? FOG : null; for (const x of [camp, saucer, inside, space, vortex]) x.visible = x === g; stars.visible = g !== vortex && g !== inside; }
+  // lying on the back in the roll, the head out of its open end (head toward +x, face up)
+  const LIE_Q = new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2, 0, -Math.PI / 2, "XYZ"));
+  const LIE_P = v3(ROLL.x0 + ROLL.len + 0.32 - spec.h, 0.2, ROLL.z);
+  const UP_Q = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, -1.2, 0));
   function pose(kind) {
-    P.g.rotation.set(0, 0, 0); P.g.scale.setScalar(1);
-    if (kind === "lying") { P.g.rotation.set(-Math.PI / 2, 0, Math.PI / 2); P.g.position.set(3.55, 0.28, 0.7); }   // head out of the roll's end
-    else if (kind === "stand") { P.g.position.set(2.6, 0, 1.8); P.g.rotation.y = -2.3; }
+    P.g.scale.setScalar(1);
+    if (kind === "lying") { P.g.quaternion.copy(LIE_Q); P.g.position.copy(LIE_P); }
+    else if (kind === "stand") { P.g.quaternion.setFromEuler(new THREE.Euler(0, -2.3, 0)); P.g.position.set(2.6, 0, 1.8); }
   }
   const lights = extra => PBD.setLights([FIRE_L, ...(extra || [])]);
   const SHOTS = [
@@ -408,18 +416,20 @@ function makeCutscene() {
       const k = ease(clamp(t / 0.6, 0, 1)); sky("dusk", k);
       sunL.position.set(-30, mix(14, 40, k), 20); sunL.target.position.set(0, 0, 0);
       const ufo = clamp((t - 0.72) / 0.28, 0, 1);
-      saucer.visible = ufo > 0; saucer.position.set(1.2, mix(70, 28, ufo), 0.4); beam.visible = false;
+      saucer.visible = ufo > 0; saucer.position.set(2.0, mix(70, 28, ufo), ROLL.z); beam.visible = false;
       lights(ufo > 0 ? [{ x: 2, y: 3, z: 0.7, R: 14, c: lin(0x9ff7d0), p: 2.5 * ufo }] : []);
-      cam.position.set(5.5, 1.7, 5); cam.lookAt(1.8, 0.4 + ufo * 3, 0.3);
+      cam.position.set(4.6, 1.5, 2.9); cam.lookAt(2.4, 0.3 + ufo * 3, 0.5);
     } },
     { name: "The beam", s: 9, line: "", run(t) {
       show(camp); saucer.visible = true; sky("dusk", 1); FK.setExprOn(P, "surprised", true);
-      saucer.position.set(2.2, 13, 0.8); saucer.rotation.y = t * 1.2;
+      saucer.position.set(2.0, 13, ROLL.z); saucer.rotation.y = t * 1.2;
       beam.visible = true; beam.scale.set(1, 13, 1); beam.position.y = -6.5;
-      const lift = ease(clamp((t - 0.25) / 0.75, 0, 1));
-      pose("stand"); P.g.position.set(mix(2.6, 2.2, lift), lift * 11.5, mix(1.8, 0.8, lift)); P.g.rotation.y = t * 3;
-      lights([{ x: 2.2, y: 2, z: 0.8, R: 12, c: lin(0x9ff7d0), p: 3 }]);
-      cam.position.set(10, 1.4, 10); cam.lookAt(2.2, 2.5 + lift * 8, 0.8);
+      // still in the roll; drawn up out of it on the back; turned upright in the beam; lifted
+      const slip = ease(clamp((t - 0.12) / 0.3, 0, 1)), turn = ease(clamp((t - 0.3) / 0.3, 0, 1)), lift = ease(clamp((t - 0.45) / 0.55, 0, 1));
+      P.g.quaternion.copy(LIE_Q).slerp(UP_Q.clone().multiply(new THREE.Quaternion().setFromAxisAngle(v3(0, 1, 0), t * 4)), turn);
+      P.g.position.set(mix(LIE_P.x, 2.0 - 0.0, turn), LIE_P.y + slip * 0.9 + lift * 10.5, ROLL.z);
+      lights([{ x: 2.0, y: 2, z: ROLL.z, R: 12, c: lin(0x9ff7d0), p: 3 }]);
+      cam.position.set(8, 1.6, 8); cam.lookAt(2.0, 1.2 + lift * 7, ROLL.z);
     } },
     { name: "Aboard", s: 9, line: "", run(t) {
       show(inside); space.visible = true; world("home"); scene.background = new THREE.Color(0x03050c); hemi.intensity = 0.05; sunL.intensity = 0;
@@ -464,9 +474,11 @@ function makeCutscene() {
   // ---------------- controls
   const controls = document.getElementById("controls"), playBtn = document.getElementById("play");
   const shotBtns = SHOTS.map((s, i) => { const b = document.createElement("button"); b.textContent = (i + 1) + " " + s.name; b.onclick = () => { playing = false; playBtn.textContent = "PLAY"; at = SHOTS.slice(0, i).reduce((a, x) => a + x.s, 0) + s.s * 0.5; }; controls.appendChild(b); return b; });
-  let at = 0, playing = false, running = false, last = 0;
+  let at = 0.6, playing = false, running = false, last = 0;
   playBtn.onclick = () => { playing = !playing; if (playing && at >= total - 0.01) at = 0; playBtn.textContent = playing ? "PAUSE" : "PLAY"; last = performance.now(); };
   picker(stagePicker, () => {});
+  canvas.addEventListener("webglcontextlost", e => { e.preventDefault(); running = false; });
+  canvas.addEventListener("webglcontextrestored", () => { running = false; api.start(); });
   function size() { const w = stage.clientWidth, h = stage.clientHeight; R.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); }
   window.addEventListener("resize", size);
 
@@ -475,7 +487,7 @@ function makeCutscene() {
     while (i < SHOTS.length - 1 && at >= s0 + SHOTS[i].s) { s0 += SHOTS[i].s; i++; }
     const t = clamp((at - s0) / SHOTS[i].s, 0, 1);
     flash.style.opacity = 0; stagePicker.classList.remove("show"); FIRE_L.p = 1.6;
-    SHOTS[i].run(t);
+    try { SHOTS[i].run(t); } catch (e) { console.error("shot", i + 1, e); }
     const edge = Math.min(at - s0, s0 + SHOTS[i].s - at);
     fade.style.opacity = i === 0 && at - s0 < 0.5 ? 1 - (at - s0) * 2 : edge < 0.35 ? 1 - edge / 0.35 : 0;
     sub.textContent = SHOTS[i].line;
@@ -491,10 +503,11 @@ function makeCutscene() {
     if (playing) { at += dt; if (at >= total) { at = total - 0.001; playing = false; playBtn.textContent = "PLAY"; } }
     frame(dt); requestAnimationFrame(loop);
   }
-  return {
+  const api = {
     start() { if (running) return; running = true; size(); last = performance.now(); requestAnimationFrame(loop); },
     stop() { running = false; },
   };
+  return api;
 }
 // The tabs were opened before the kit was loaded: open the asked one again now it is.
 openTab(location.hash.slice(1) || "missions");

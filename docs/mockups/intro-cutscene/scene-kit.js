@@ -52,7 +52,9 @@
   PBD.atlasURL = (sheet, tx, ty) => new Promise(res => whenAtlas(() => { const cv = document.createElement("canvas"); cv.width = cv.height = 32; const [x, y] = atlasXY(sheet, tx, ty); cv.getContext("2d").drawImage(ATLAS, x, y, 32, 32, 0, 0, 32, 32); res(cv.toDataURL()); }));
 
   // ---- block light, per pixel ------------------------------------------------------------
-  const MAXL = 128;
+  // 16 here, not M40's 128: the intro never has more than a few lamps lit, and 128 is past a
+  // phone's fragment uniform budget (the owner's phone lost the page after the beam).
+  const MAXL = 16;
   const LU = { uLP: { value: [] }, uLC: { value: [] }, uLN: { value: 0 }, uLamp: { value: 1 } };
   for (let i = 0; i < MAXL; i++) { LU.uLP.value.push(new THREE.Vector4()); LU.uLC.value.push(new THREE.Vector4()); }
   PBD.LU = LU; PBD.MAXL = MAXL;
