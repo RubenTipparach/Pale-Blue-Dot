@@ -276,13 +276,34 @@ function makeCutscene() {
   const flame = new THREE.Mesh(lathe([[0, 0], [0.2, 0.1], [0.16, 0.35], [0.05, 0.65], [0, 0.72]], 8), new THREE.MeshBasicMaterial({ color: 0xff9a3a, fog: false }));
   flame.position.y = 0.12; camp.add(flame);
   // the bedroll: one rolled linen form with its rope ties painted in, by the fire
-  const rollM = litMap(PBD.game("linen"));
-  // a flat roll, closed at the foot and open at the head, lying along +x from x = 1.0
-  const ROLL = { x0: 1.0, len: 1.86, z: 0.7 };
-  const bedroll = new THREE.Mesh(lathe([[0, 0], [0.3, 0.04], [0.36, 0.3], [0.36, 1.7], [0.34, 1.86]], 20), rollM);
-  bedroll.material.side = THREE.DoubleSide;
-  bedroll.rotation.z = -Math.PI / 2; bedroll.scale.set(0.5, 1, 1); bedroll.position.set(ROLL.x0, 0.18, ROLL.z);
-  bedroll.receiveShadow = bedroll.castShadow = true; camp.add(bedroll);
+    // the bedroll: the game's own (survival_places.rs, `bedroll_mesh` and `bedroll_height`), one
+  // surface over a 14 x 48 grid, its pad's long edges rolled down into the ground and the rolled
+  // blanket at the head swelling out of it; tools/art/bedroll_texture.py's wool, hide binding and
+  // tie painted on, once across and twice along; normals from the height's own slope
+  const BW = 0.78, BL = 1.95, PAD = 0.05, ROLLH = 0.15, ROLLS = 0.09;
+  const sm = x => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); };
+  const bedH = (u, v) => {
+    const s = Math.abs(2 * u - 1), across = sm((1 - s) / 0.12), rollAcross = sm((1 - s) / 0.35);
+    const foot = sm((1 - v) / 0.04), head = Math.min(1, Math.max(0, v / 0.02)), r = Math.min(1, Math.max(-1, (v - ROLLS) / ROLLS));
+    return across * PAD * foot * head + ROLLH * Math.max(0, 1 - r * r) * rollAcross;
+  };
+  const bedGeo = (() => {
+    const NX = 14, NZ = 48, P = [], N = [], U = [], I = [];
+    for (let j = 0; j <= NZ; j++) for (let i = 0; i <= NX; i++) {
+      const u = i / NX, v = j / NZ, e = 1e-3;
+      P.push((u - 0.5) * BW, 0.008 + bedH(u, v), (v - 0.5) * BL);
+      const dx = (bedH(Math.min(1, u + e), v) - bedH(Math.max(0, u - e), v)) / (2 * e * BW), dz = (bedH(u, Math.min(1, v + e)) - bedH(u, Math.max(0, v - e))) / (2 * e * BL);
+      const n = v3(-dx, 1, -dz).normalize(); N.push(n.x, n.y, n.z); U.push(u, 1 - v * 2);
+    }
+    for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) { const a = j * (NX + 1) + i, b = a + 1, c = a + NX + 1, d = c + 1; I.push(a, c, b, b, c, d); }
+    const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(N, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(U, 2)); g.setIndex(I);
+    return g;
+  })();
+  // laid along +x from x0, its head (the mesh's -z) toward +x
+  const ROLL = { x0: 1.0, len: BL, z: 0.7 };
+  const bedroll = new THREE.Mesh(bedGeo, litMap(PBD.game("bedroll")));
+  bedroll.rotation.y = -Math.PI / 2; bedroll.position.set(ROLL.x0 + BL / 2, 0, ROLL.z);
+  bedroll.receiveShadow = true; camp.add(bedroll);
 
   // ---------------- the player: M5's townsfolk figure, the player's own look (M40)
   const spec = FK.genSpec(20261127, 0, window.FK_FIELDS);
@@ -402,7 +423,7 @@ function makeCutscene() {
   function show(g) { scene.fog = g === camp ? FOG : null; for (const x of [camp, saucer, inside, space, vortex]) x.visible = x === g; stars.visible = g !== vortex && g !== inside; }
   // lying on the back in the roll, the head out of its open end (head toward +x, face up)
   const LIE_Q = new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2, 0, -Math.PI / 2, "XYZ"));
-  const LIE_P = v3(ROLL.x0 + ROLL.len + 0.32 - spec.h, 0.2, ROLL.z);
+  const LIE_P = v3(ROLL.x0 + ROLL.len * (1 - ROLLS) + 0.12 - spec.h, PAD + 0.14, ROLL.z);
   const UP_Q = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, -1.2, 0));
   function pose(kind) {
     P.g.scale.setScalar(1);
