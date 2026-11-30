@@ -1732,18 +1732,56 @@ Recommendations taken (ask only with screenshots) unless marked as the owner's:
 Shots and the README in `docs/screenshots/2026-11-30-survival-bot-9/`.
 Recommendations taken (ask only with screenshots):
 
-- **The straw's fibre loop.** Run 8's shot 4 picked up fibre with the
-  shovel still in hand from the drink, so F tilled the grass and no fibre
-  came; each piece was given up after 40 s and the next tried. The shot
-  takes the bare hand first (`Hand("hand")`), as the spear shot already did.
+- **The straw's fibre loop.** Run 8's shot 4 picked up fibre with a tool
+  in hand: the drink had left the bot under the lake's surface, the walk
+  out dug with the shovel and pickaxe, and F with the shovel tilled the
+  grass, so no fibre came and each piece was given up after 40 s. The shot
+  now walks to the lake's bank first (`Fresh`), and `PickUp` puts any tool
+  away before it presses F. Passed from `04-straw` (fibre, then the straw,
+  in 37 s).
 - **The long swim swims 100 m, not to a reef.** The mission counts 100 m
   swum; the reef 440 m off was a target the walk could not reach (it waded
   on a shallow bank, "no nearer in 30 s"). The shot is now `Shore,
-  SwimOut(160)`: to the sea's edge and straight out from the land.
+  SwimOut(130)`. `SwimOut` heads for the deepest water round about (24
+  ways, the height field 10-40 m out), counts only the metres the missions
+  count (over a floor a metre down, the feet under the sea's level,
+  `swum_here`), holds Space a third of each second as `Swim` does (held
+  all the time it lifted the feet out of the counted water), and turns
+  toward deeper water after 5 s without a swum metre (it ran aground on a
+  bank across a bay at 89 m). Passed from `13-long-swim` in 35 s.
 - **The dive goes to deep water first.** A dive begun with dry feet or over
   water less than 2 m deep (a resume from a checkpoint on land, or a swim
   that ended in the shallows) queues `Shore, SwimOut(30)` before it lets
-  go, at most twice (`dive_needs_sea`).
+  go, at most twice (`dive_needs_sea`); a diver still within 1.6 m of the
+  top after 8 s swims on toward deeper water (it floated 1.1 m under for
+  minutes on a shelf). The shot ends on the mission (`until:
+  ["hold-breath"]`): after the drowning the dive's own death count had
+  reset and it ran its full 400 s. Passed from `14-hold-breath` in 43 s,
+  and wake-and-fetch after it.
+- **Checkpoints carry their edits.** A global `*.log` ignore kept every
+  checkpoint's `edits.v1.log` (the bench and fire set down, the ground
+  dug) out of the repository; `.gitignore` now lets them in and
+  `.gitattributes` keeps the checkpoints byte for byte (`-text`).
+- **A fall into water was always judged as no depth (a game bug, fixed).**
+  The landing read `WaterState::depth`, the water over the feet, which on
+  the frame a falling body first gets wet is a few centimetres: every
+  water landing logged `depth_layers: 0` and hurt as ground. Design 3
+  means the water's depth at the landing: `Sea::depth_to_bed` steps down
+  the column from the feet to the first solid layer (the height field's
+  floor off the tier) and the landing is judged by that
+  (`walking::tests::the_water_is_measured_down_to_its_bed`).
+  `SURVIVAL_WATER_DEPTH` logs it.
+- **The soft landing is still not judged in deep water.** From
+  `landing-03-deep-shore` the falls (bank 4.8 m plus a pillar, stepped off
+  at a run, which StepOff now holds so the body clears the shallow cell
+  next to the pillar) came down in water 1.55-1.83 m to the bed, one
+  layer: 10.1 m hurt 38.5, 5.0 m hurt 9.4. `DeepShore`'s "2 m deep" by
+  the height field is under 2 m from the drawn sheet to the bed; it now
+  asks 3.5 m at 3 and 5 m out (`DEEP_SHORE_M`), and no such shore lies
+  within 600 m of 12.40 S 22.55 W. A bank up to 10 m over the sea now
+  counts as a shore (the bank stands in for the pillar), and the climb
+  builds with stone as well as soil and sand (the pillar stood 0 m up
+  with 4 sand and 7 stone). Next: a start on a steep coast.
 - **The offers' scans (perf).** Run 8 measured `farm::offer` and
   `fruit::offer` at about 1.5 ms a frame while walking and
   `glow_plants::offer` at 0.9 ms. Each recheck (every frame the eye moves)
@@ -1757,8 +1795,22 @@ Recommendations taken (ask only with screenshots):
   is unchanged; the farm tests a plot's reach before reading its crop.
   Test: `the_near_records_are_the_full_passs` (the grid's records within a
   reach are the full pass's, in order). Measured before and after in one
-  sitting with one `system-times` exe, `PBD_NEAR_FULL_SCAN=1` giving the
-  old full pass (a measurement switch only).
+  sitting with one `system-times` fast exe, `PBD_NEAR_FULL_SCAN=1` giving
+  the old full pass (a measurement switch only), `--walk --at 12.4029
+  -22.5515 --walk-distance 900`, interleaved before, after, before, after
+  (the desktop, RTX 3070, 1440x900, frames after 20 s and 5 m walked):
+
+  | Run | `fruit::offer` | `farm::offer` | `glow_plants::offer` | main p50 | main p99 |
+  | --- | ---: | ---: | ---: | ---: | ---: |
+  | before 1 (300 m) | 0.95 ms | 0.69 ms | 0.47 ms | 15.2 ms | 37.4 ms |
+  | after 1 | < 0.08 ms | < 0.08 ms | < 0.08 ms | 8.7 ms | 145.5 ms |
+  | before 2 | 0.79-2.24 ms | 0.65-1.91 ms | 0.40-1.16 ms | 13.2 ms | 73.7 ms |
+  | after 2 | < 0.08 ms | < 0.08 ms | < 0.08 ms | 8.2 ms | 87.4 ms |
+
+  The offers fell out of the report's top 40 systems (the 40th was
+  0.077 ms). The p99 is the walk's terrain landings and loading, which
+  swing run to run (the after runs walked more frames over new ground);
+  the offers are not among the slow frames' systems.
 
 ## Eating in a Survival world (2026-11-27)
 

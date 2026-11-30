@@ -15,7 +15,13 @@
         (
             caption: "Blocks for a pillar",
             max_s: 200.0,
-            acts: [Look(180.0, 0.0, 1.0), Walk(2.0), Dig(Times(10), 1)],
+            acts: [Look(180.0, 0.0, 1.0), Walk(2.0), Hand("shovel"), Dig(Times(10), 1)],
+        ),
+        // Its own shot, so the checkpoint after it stands on the shore.
+        (
+            caption: "To a shore beside deep water",
+            max_s: 400.0,
+            acts: [DeepShore],
         ),
         (
             caption: "A fall into deep water",

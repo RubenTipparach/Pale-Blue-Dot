@@ -1632,6 +1632,48 @@ impl Sea<'_> {
             depth: (surface - feet).max(0.0),
         }
     }
+
+    /// How deep the water is at `point` from its surface down to the bed,
+    /// metres; 0 out of the water. What a fall into water is judged by
+    /// (`survival-mode` design 3, run 9): [`WaterState::depth`] is the water
+    /// over the feet, a few centimetres on the frame a falling body first
+    /// gets wet, so every water landing read as no depth and hurt as ground.
+    pub(crate) fn depth_to_bed(&self, config: &WalkingConfig, point: Vec3) -> f32 {
+        let state = self.state(config, point);
+        if !state.body {
+            return 0.0;
+        }
+        let direction = point.normalize_or(Vec3::Y);
+        let feet = point.length() - HALF_HEIGHT;
+        let floor = PLANET_RADIUS + crate::planet::surface_height(direction);
+        water_to_bed(feet + state.depth, feet, floor, |r| {
+            self.terrain
+                .column_material(direction * r)
+                .map(|m| !(m.is_water() || m == pbd_core::terrain::Material::Air))
+        })
+    }
+}
+
+/// The water's depth from `surface` down to the bed under `feet`: the
+/// first solid layer met stepping down from the feet a layer at a time
+/// (`solid_at(radius)`, `None` off the column tier, where the height
+/// field's `floor` is the bed). At most 64 layers.
+fn water_to_bed(
+    surface: f32,
+    feet: f32,
+    floor: f32,
+    solid_at: impl Fn(f32) -> Option<bool>,
+) -> f32 {
+    let step = crate::planet::column::STEP_M;
+    let mut bed = feet;
+    for _ in 0..64 {
+        match solid_at(bed - 0.5 * step) {
+            None => return (surface - floor).max(0.0),
+            Some(true) => break,
+            Some(false) => bed -= step,
+        }
+    }
+    (surface - bed).max(0.0)
 }
 
 /// Where the walker is against the water now, the same answer its own
@@ -2552,6 +2594,21 @@ mod swim_tests {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A fall's water is measured to its bed, not over the feet: a body
+    /// just wet over three layers of water reads three (run 9).
+    #[test]
+    fn the_water_is_measured_down_to_its_bed() {
+        let step = crate::planet::column::STEP_M;
+        let bed = 100.0 - 3.0 * step;
+        let solid = |r: f32| Some(r < bed);
+        let depth = water_to_bed(100.0, 99.95, 0.0, solid);
+        assert!((depth - 3.0 * step).abs() < step, "{depth}");
+        // Off the tier the height field's floor is the bed.
+        assert_eq!(water_to_bed(100.0, 99.9, 96.0, |_| None), 4.0);
+        // Standing on the bed: only the water over the feet.
+        assert!(water_to_bed(100.0, 99.5, 0.0, |_| Some(true)) < 0.6);
+    }
     use crate::{CelestialScene, flight_view::FlightViewPlugin};
     use bevy::time::TimeUpdateStrategy;
     use std::time::Duration;
