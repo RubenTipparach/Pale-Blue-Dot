@@ -87,6 +87,9 @@ struct Field {
     // `swim_vertex.wgsl`: phase, amplitude, bend, carried; rgb, carried.
     swim: vec4<f32>,
     tint: vec4<f32>,
+    // A site's piece being struck (`hammers` design 0, `Assembling`): x the
+    // share of it shown, y its noise's seed, z one where the row carries it.
+    build: vec4<f32>,
 }
 
 // A building's own light (`cities-in-the-world` decision 7a): where, in the
@@ -216,6 +219,37 @@ fn blend(corners: array<vec4<f32>, 2>, t: vec3<f32>) -> f32 {
     return mix(mix(x00, x10, t.y), mix(x01, x11, t.y), t.z);
 }
 
+// A site's piece fading in as it is struck (`hammers` design 0, M36's
+// Hammer tab): a fixed value noise per piece on a 1/16 m grid in its own
+// space (the textures' texel), seeded per piece, 0..1. A fragment whose
+// noise is over the share shown is not drawn, so the piece fills in pixel
+// by pixel, stroke by stroke, and is whole on its last.
+fn build_hash(p0: vec3<f32>, seed: f32) -> f32 {
+    var p = fract(p0 * 0.3183099 + vec3<f32>(0.71, 0.113, 0.419) + seed);
+    p = p * 17.0;
+    return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
+}
+fn build_value(p: vec3<f32>, seed: f32) -> f32 {
+    let i = floor(p);
+    var f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    let x00 = mix(build_hash(i, seed), build_hash(i + vec3<f32>(1.0, 0.0, 0.0), seed), f.x);
+    let x10 = mix(build_hash(i + vec3<f32>(0.0, 1.0, 0.0), seed), build_hash(i + vec3<f32>(1.0, 1.0, 0.0), seed), f.x);
+    let x01 = mix(build_hash(i + vec3<f32>(0.0, 0.0, 1.0), seed), build_hash(i + vec3<f32>(1.0, 0.0, 1.0), seed), f.x);
+    let x11 = mix(build_hash(i + vec3<f32>(0.0, 1.0, 1.0), seed), build_hash(i + vec3<f32>(1.0, 1.0, 1.0), seed), f.x);
+    return mix(mix(x00, x10, f.y), mix(x01, x11, f.y), f.z);
+}
+fn build_noise(at: vec3<f32>, seed: f32) -> f32 {
+    let cell = floor(at * 16.0);
+    let q = (cell + 0.5) / 16.0;
+    let n = 0.6 * build_value(q * 3.1, seed) + 0.28 * build_value(q * 7.3 + 4.1, seed)
+        + 0.12 * build_hash(cell, seed);
+    return clamp((n - 0.24) / 0.52, 0.0, 0.999);
+}
+// The warm edge along the front of a piece fading in, and how strongly.
+const BUILD_EDGE: vec3<f32> = vec3<f32>(1.0, 0.55, 0.22);
+const BUILD_EDGE_GAIN: f32 = 0.55;
+
 // An ordered 4 x 4 Bayer threshold for a pixel, 0..1: the terrain's own
 // screen-door mask (`planet_surface.wgsl`, `detail-fade`), which a test holds
 // the two shaders to.
@@ -321,6 +355,20 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
         }
     }
 #endif
+    // A site's piece fading in as it is struck (`hammers` design 0): every
+    // fragment whose noise is over the share shown is cut away. Not in a
+    // prepass, as the cutaway's: the piece casts its shadow whole.
+    var build_glow = 0.0;
+#ifndef PREPASS_PIPELINE
+    if field.build.z > 0.5 {
+        let noise = build_noise(in.world_position.xyz - field.low.xyz, field.build.y);
+        if noise > field.build.x {
+            discard;
+        }
+        build_glow = (1.0 - smoothstep(0.0, 0.035, field.build.x - noise))
+            * step(field.build.x, 0.995);
+    }
+#endif
     var tinted = in;
 #ifdef VERTEX_COLORS
     // A town's outside carries light in its vertex colour (the bake before
@@ -424,6 +472,7 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
         out.color = vec4<f32>(out.color.rgb * sun_up + ambient * (1.0 - sun_up) + mirrored + lamp,
             out.color.a);
     }
+    out.color = vec4<f32>(out.color.rgb + BUILD_EDGE * (build_glow * BUILD_EDGE_GAIN), out.color.a);
     out.color = main_pass_post_lighting_processing(pbr_input, out.color);
 #endif
     return out;

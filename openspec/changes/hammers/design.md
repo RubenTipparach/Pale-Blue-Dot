@@ -551,3 +551,83 @@ owner's approval of the Hammer tab.
 
 None. G25, G26 and G27 were answered on 2026-11-29 (decision 0). The Hammer
 tab of M36 shows the answers and waits for the owner's approval for build.
+
+## As built (2026-11-30, tasks 2, 3 and 4)
+
+Built on `claude/phase-2-1` in a cloud session: implemented and unit tested,
+not played (CLAUDE.md, "Cloud sessions implement and unit test"). Every
+departure below is a recommendation taken (ask only with screenshots).
+
+- **The rule is one module**, `pbd_core::building::hammer`: `SiteTool`
+  (`Mallet`, `Hammer`), `Striker` (the mallet and the three hammers, by
+  good), `hammer_tier`, `best_striker` and `best_hammer` (the highest tier
+  carried and not broken), `strokes_for(base, mult)` and the strike's
+  `StrikeClock`, whose strokes land at `first_stroke_s` after the press and
+  every `stroke_s` after it. `Tunables::strokes_for(piece, striker)` scales
+  a piece's base strokes.
+- **One multiplier map**, `hammer_strokes: (mallet: 1.0, stone: 1.0,
+  bronze: 0.6, iron: 0.4)` in `building_planner.ron`, the mallet's beside
+  the hammers' (the mockup printed `mallet_strokes` apart).
+- **Each piece row is `(tool, goods)`** in `building_costs.ron`, and
+  `CostTable::tool_of` reads it. By material: a straw or timber house is
+  struck with a hammer throughout; a stone house's walls, doorways,
+  windows, floors and stairs with the mallet, its posts, lanterns and roof
+  with a hammer; a half-timber house's floor with the mallet and the rest
+  with a hammer; a door leaf hung in its doorway with a hammer. A town
+  wall's stone course and tower, a well's lining and parapet, and its shaft
+  (a new `well_shaft: (Mallet, [])` row, dug and paid for with nothing)
+  with the mallet; the palisade's bank and logs, the windlass and the well
+  house's roof with a hammer.
+- **Wear** is kept by the good's code in an optional `hammers` map of the
+  `wear` record (absent reads full), so two hammers of one tier wear as
+  one and the tier alone chooses. A use is written in its own line after
+  the piece's line, not in the same one. A piece of furniture spends its
+  use when it is queued at the bench, where its planks are taken, not at
+  the job's finish. "Hammer broke" is the survival line already shown for
+  every tool, `{tool} broke`, with the hammer's name. Repair is the
+  workbench's and the smith's `Mend`, with a `Mend::Striker`.
+- **The stroke's weights are the mockup's version 20**: mallet 1.3, stone
+  1.15, bronze 1.0, iron 0.95 (design 10 had 1.15, 1.2, 1.0, 0.95), with
+  `fade_s`, `revert_s` and `drive_m` in the same `hammer` block of
+  `held.ron`. `HammerSettings::fits` holds the strike, the hold and the
+  recoil at the heaviest weight under `stroke_s`, and a test holds the
+  shipped block to it.
+- **The face's turn toward the crosshair is found from the model**
+  (`held::hammer::calibrate`, the mockup's `calibrateHammer`): each tool's
+  face point rides in `held_tools.ron` (`face`), and the four tools are
+  held in the axe's grip and hand, as on the page.
+- **The noise cutaway** is a twelfth vec4 of the field-lit row (`build`,
+  from `field_light::Assembling` on the piece's root), cut in
+  `field_lit.wgsl`'s main pass with the mockup's noise and its warm edge.
+  No new pipeline: the struck piece is drawn with the plots' own town
+  materials, lit as the terrain is (`LitByField`, `LitLikeTerrain`, the
+  terrain's sun and shadows). Not cut in a prepass, as architecture mode's
+  cutaway is not: the piece casts its shadow whole. It is cut as the ghost
+  is (`building::cut::cut`), without the plot's footings, and drawn whole
+  for 0.1 s past its placing, until the plot draws it.
+- **Old saves and the town tree**: the tree's own rule marks a done
+  mission's parents done (`starter-missions`, "The first mission"), so a
+  world that made the bench or built the house before this change has
+  `hammer` done with them, quietly and unpaid, rather than shown open; the
+  mallet is open beside it. The hammer mission is "Make a hammer" (M33
+  version 14), not design 14's "Make a stone hammer". The branches are
+  `tools`, `wood` and `stone`; `houses` keeps the logs and is named LOGS.
+- **`build` names**: `well` counts once, when the windlass finishes a well;
+  its other parts count as `well-part`, which no mission names. `stone` is
+  counted beside the piece's own name for every piece struck with the
+  mallet. A stone path mission's icon is the stone's or the water
+  bucket's: no well or wall icon exists yet.
+- **The server** strikes no site's piece and queues no station today (a
+  site is single player in this build), so nothing there calls the strike
+  or the bench's check; it counts `draw` where `Request::DrawWater` is
+  answered. The protocol is unchanged at 6.
+- **Left for later**: the drawn stroke at a running carpenter's bench (task
+  3.6); the broken icons are drawn but the pack slot still shows a broken
+  hammer with its whole icon; a weapon or a light in the right hand is not
+  put away while a hammer strikes (only the slot's tools are).
+
+The `loading_terrain` test (found while checking this change's build): its
+old path never planned the roads that the loading path plans and stores
+(`townsfolk` design 11, `f49c2306`), so the two paths' records differed in
+their `road` and `road-net` records on `f5610c86` as on the branch head.
+The old path now plans them as the roads' own step does.

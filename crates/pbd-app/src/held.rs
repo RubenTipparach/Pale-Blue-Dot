@@ -39,6 +39,7 @@ use pbd_core::inventory::{Tier, Tool};
 use serde::{Deserialize, Serialize};
 use std::sync::OnceLock;
 
+pub mod hammer;
 pub mod light;
 pub mod placed;
 pub mod punch;
@@ -78,6 +79,8 @@ pub struct HeldSettings {
     pub weapon: weapon::WeaponHold,
     /// The weapons' swings (`survival-mode` combat C1).
     pub weapon_swing: weapon_swing::WeaponSwings,
+    /// The mallet's and the hammers' stroke (`hammers` design 10).
+    pub hammer: hammer::HammerSettings,
 }
 
 /// The hand's wrapped light, in `held.hand_light`: a face's shade is
@@ -279,6 +282,7 @@ impl Default for HeldSettings {
             light: light::LightHold::default(),
             weapon: weapon::WeaponHold::default(),
             weapon_swing: weapon_swing::WeaponSwings::default(),
+            hammer: hammer::HammerSettings::default(),
         }
     }
 }
@@ -314,6 +318,7 @@ impl HeldSettings {
         self.light.validate()?;
         self.weapon.validate()?;
         self.weapon_swing.validate()?;
+        self.hammer.validate()?;
         self.rod.validate()
     }
 }
@@ -335,6 +340,11 @@ pub struct HeldModel {
     /// The far end of the tool in eye space: where the fishing line leaves
     /// the rod.
     pub tip: [f32; 3],
+    /// A site tool's striking face, tool units (x along the handle, y
+    /// across it): what its stroke turns toward the crosshair (`hammers`
+    /// design 0). None for the four slot tools.
+    #[serde(default)]
+    pub face: Option<[f32; 2]>,
     pub hexes: Vec<Hex>,
     /// The hand's 19 bones on this tool's grip, in its units: what the hand
     /// is built from (`hand-model`, `pbd_core::hand::build`).
@@ -372,10 +382,15 @@ impl HeldModels {
         if !self.hand.is_sound() {
             return Err("held_tools: the hand's look is not sound".into());
         }
-        for tool in Tool::ALL {
-            let n = self.tools.iter().filter(|m| m.tool == key(tool)).count();
+        let names = Tool::ALL.map(key).into_iter().chain(
+            pbd_core::building::hammer::Striker::ALL
+                .iter()
+                .map(|s| s.good().code()),
+        );
+        for name in names {
+            let n = self.tools.iter().filter(|m| m.tool == name).count();
             if n != 1 {
-                return Err(format!("held_tools: {} appears {n} times", key(tool)));
+                return Err(format!("held_tools: {name} appears {n} times"));
             }
         }
         for m in &self.tools {
@@ -404,6 +419,11 @@ impl HeldModels {
             }
         }
         Ok(())
+    }
+
+    /// A model by its name: a slot tool's, or a site tool's good code.
+    pub fn model(&self, name: &str) -> Option<&HeldModel> {
+        self.tools.iter().find(|m| m.tool == name)
     }
 
     pub fn get(&self, tool: Tool) -> &HeldModel {
@@ -1022,6 +1042,9 @@ pub struct Held {
     /// The bare fist's frame: this holder is the empty hand, not `tool`'s
     /// (it is posed from the pickaxe's model).
     bare: Option<punch::FistFrame>,
+    /// A site tool: this holder is the mallet or a hammer, held in the
+    /// axe's grip (`hammers` design 0), shown while it strikes.
+    site: Option<pbd_core::building::hammer::Striker>,
 }
 
 /// A hand mesh and what its light is re-baked from (`hand-model`): its
@@ -1470,6 +1493,7 @@ fn spawn(
                     arm,
                     dirt,
                     bare: None,
+                    site: None,
                 },
                 rest,
                 Visibility::Hidden,
@@ -1516,6 +1540,66 @@ fn spawn(
         );
         commands.entity(camera).add_child(holder);
     }
+    // The mallet and the hammers (`hammers` design 0), held in the axe's
+    // grip, their colours baked into their hexes.
+    for striker in pbd_core::building::hammer::Striker::ALL {
+        let Some(model) = all.model(striker.good().code()) else {
+            continue;
+        };
+        let rest = model.rest();
+        let built = self::meshes(
+            model,
+            all.spacing,
+            &all.hand,
+            settings.0.stroke.sleeve_extra,
+        );
+        let arm = commands
+            .spawn((Name::new("arm"), Transform::IDENTITY, Visibility::Inherited))
+            .id();
+        let holder = commands
+            .spawn((
+                Name::new(format!("{} in hand", striker.good().code())),
+                Held {
+                    tool: Tool::Axe,
+                    rest,
+                    fist: model.fist.into(),
+                    wrist: built.wrist,
+                    arm,
+                    dirt: None,
+                    bare: None,
+                    site: Some(striker),
+                },
+                rest,
+                Visibility::Hidden,
+            ))
+            .id();
+        let tool_mesh = commands
+            .spawn((
+                Name::new("tool"),
+                Mesh3d(meshes.add(bevy_mesh(built.tool))),
+                MeshMaterial3d(material.clone()),
+                Transform::IDENTITY,
+                Visibility::Inherited,
+                NotShadowCaster,
+            ))
+            .id();
+        commands.entity(holder).add_children(&[tool_mesh, arm]);
+        let hand = hand::Hand {
+            hand: built.hand,
+            arm: built.arm,
+            wrist: built.wrist,
+        };
+        spawn_hand_parts(
+            &mut commands,
+            &mut meshes,
+            &hand_materials,
+            (holder, arm),
+            &hand,
+            rest.rotation,
+            &light,
+        );
+        commands.entity(camera).add_child(holder);
+    }
     // The bare fist (`held-swing` decision 10): the hand with no tool, posed
     // as an arm by `punch::aimed`.
     let model = all.get(Tool::Pickaxe);
@@ -1535,6 +1619,7 @@ fn spawn(
                 arm,
                 dirt: None,
                 bare: Some(frame),
+                site: None,
             },
             rest,
             Visibility::Hidden,
@@ -1679,7 +1764,11 @@ fn hold(
     mut rod: ResMut<RodMotion>,
     mut tip_now: ResMut<RodTipNow>,
     mut clock: Local<StrokeClock>,
-    mut impacts: MessageWriter<StrokeImpact>,
+    (site, mut hammer_clock, mut impacts): (
+        Option<Res<crate::construction::SiteStrike>>,
+        Local<hammer::HammerClock>,
+        MessageWriter<StrokeImpact>,
+    ),
     mut held_tools: Query<
         (&Held, &mut Transform, &mut Visibility),
         (
@@ -1750,7 +1839,60 @@ fn hold(
         ..rod.pose
     };
     tip_now.0 = RodMotion::tip(&rod_pose, rod.bend);
+    // The mallet or a hammer while F strikes a site, and its ease back to
+    // rest (`hammers` design 10): it puts every other tool away.
+    let cue = site.as_deref().copied().unwrap_or_default();
+    let site_tool = if on_foot {
+        let model = cue
+            .striker
+            .or(hammer_clock.held())
+            .and_then(|s| models().model(s.good().code()));
+        let cal = model.map(|m| hammer::calibrate(&s.hammer, &motion, m));
+        cal.and_then(|cal| hammer_clock.step(&s.hammer, &cal, &cue, dt))
+    } else {
+        *hammer_clock = hammer::HammerClock::default();
+        None
+    };
     for (held, mut transform, mut visibility) in &mut held_tools {
+        if let Some(striker) = held.site {
+            let shown = site_tool.filter(|t| t.striker == striker);
+            let want = if shown.is_some() {
+                Visibility::Inherited
+            } else {
+                Visibility::Hidden
+            };
+            if *visibility != want {
+                *visibility = want;
+            }
+            let Some(shown) = shown else {
+                continue;
+            };
+            let pose = hammer::drawn(&motion, held.fist, shown.pose, shown.lag);
+            let pose = HeldPose {
+                shift: pose.shift + sway,
+                ..pose
+            };
+            *transform = pose.apply(held.rest, held.fist);
+            // Swung from the wrist: the forearm follows only `arm_follow`
+            // of the head's turn.
+            if let Ok((mut pivot, _)) = parts.get_mut(held.arm) {
+                let want = arm_bend(
+                    held.rest.rotation,
+                    held.wrist,
+                    -(1.0 - s.hammer.arm_follow) * pose.pitch,
+                );
+                if *pivot != want {
+                    *pivot = want;
+                }
+            }
+            continue;
+        }
+        if site_tool.is_some() {
+            if *visibility != Visibility::Hidden {
+                *visibility = Visibility::Hidden;
+            }
+            continue;
+        }
         let shown = if held.bare() {
             // Only while it punches, the ease back to rest included (owner,
             // 2026-11-22: "no need to show hand model unless punching
@@ -1975,6 +2117,7 @@ mod tests {
             arm: Entity::PLACEHOLDER,
             dirt: None,
             bare: None,
+            site: None,
         };
         let tip = rod_tip();
         assert!(held.posed(&rod.rest(), tip).distance(tip) < 1e-5);
@@ -2033,10 +2176,18 @@ mod tests {
         let mut holders = app.world_mut().query::<(&Held, &Visibility, &Children)>();
         let rows: Vec<(Tool, bool, usize)> = holders
             .iter(app.world())
-            .filter(|(h, _, _)| !h.bare())
+            .filter(|(h, _, _)| !h.bare() && h.site.is_none())
             .map(|(h, v, c)| (h.tool, *v != Visibility::Hidden, c.len()))
             .collect();
         assert_eq!(rows.len(), 4);
+        // The mallet and the three hammers (`hammers` design 0), hidden
+        // until F strikes a site.
+        let site: Vec<bool> = holders
+            .iter(app.world())
+            .filter(|(h, _, _)| h.site.is_some())
+            .map(|(_, v, _)| *v != Visibility::Hidden)
+            .collect();
+        assert_eq!(site, [false; 4]);
         // And the bare fist, hidden with a tool in hand: the arm's pivot and
         // the hand's skin and nails (one tone: no palm or fold faces).
         let fists: Vec<(bool, usize, Entity)> = holders

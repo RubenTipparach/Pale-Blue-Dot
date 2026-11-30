@@ -161,3 +161,14 @@ design 8).
 `sapling`: a young tree on its clod of earth, in the log and fibre icons'
 own bark, leaf and earth colours with the 1 px icon outline, drawn by
 `tools/art/sapling_icon.py` (`tree-saplings` design 2).
+
+## hammers: the stone, bronze and iron hammers
+
+`stone-hammer`, `bronze-hammer`, `iron-hammer` and each one's `-broken`
+look: a hammer held head up on the diagonal, beside the mallet's icon, in
+its style (`planner_icons.py`): the planks' wood ramp for the handle, a
+rounded hammerstone lashed with cord in stone's greys, a forged head with a
+worn bright face and a cross peen in the bronze ingot's warm ramp and the
+iron tools' greys, the 1 px icon outline; broken, a crack through the head
+and a split in the handle. Drawn by `tools/art/hammer_icons.py` (`hammers`
+design 12).

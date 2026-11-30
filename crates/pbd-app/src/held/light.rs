@@ -835,6 +835,7 @@ pub(super) fn spawn_lights(
                     arm,
                     dirt: None,
                     bare: None,
+                    site: None,
                 },
                 HeldLightView {
                     kind,

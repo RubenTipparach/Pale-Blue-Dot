@@ -389,6 +389,29 @@
             inputs: [("log", 1), ("stone", 1)],
             outputs: [("mallet", 1)],
         ),
+        // ---- hammers design 9: the three hammers that strike a site's wood
+        // pieces (the mallet above strikes its stone ones), into the pack.
+        (
+            code: "stone-hammer",
+            station: "workbench",
+            secs: 3.0,
+            inputs: [("stone", 2), ("planks", 1), ("rope", 1)],
+            outputs: [("stone-hammer", 1)],
+        ),
+        (
+            code: "bronze-hammer",
+            station: "workbench",
+            secs: 4.0,
+            inputs: [("bronze-ingot", 2), ("planks", 1)],
+            outputs: [("bronze-hammer", 1)],
+        ),
+        (
+            code: "iron-hammer",
+            station: "workbench",
+            secs: 4.0,
+            inputs: [("iron-ingot", 2), ("planks", 1)],
+            outputs: [("iron-hammer", 1)],
+        ),
         // ---- sea-gathering design 6: the grinder crushes each sea piece
         // into fertiliser, at its own yield (`sea_gather::SeaPiece::crush`).
         (

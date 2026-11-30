@@ -11,13 +11,14 @@ use serde::{Deserialize, Serialize};
 /// What a dropped built piece does when a site's plan is changed (design 7).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
 pub enum Removal {
-    /// Marked, and taken down with the mallet, top first.
+    /// Marked, and taken down with its tool, top first.
     Mark,
     /// Taken down at once on save, its goods to the pack.
     Return,
 }
 
-/// Mallet strokes a piece takes (design 6).
+/// Strokes a piece takes with the first tool of its line (design 6;
+/// `hammers` design 3 scales them by tool).
 #[derive(Clone, Copy, Debug, PartialEq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Strokes {
@@ -90,8 +91,13 @@ pub struct Tunables {
     /// sun instead, never left glowing in the dark.
     pub ghost_night: f32,
     pub strokes: Strokes,
-    /// Seconds, the mallet's beat.
+    /// Seconds, the beat of every striking tool.
     pub stroke_s: f32,
+    /// Seconds after F is pressed that the first stroke counts (`hammers`
+    /// design 3): one swing's windup, anticipation and hit.
+    pub first_stroke_s: f32,
+    /// What each tool does to a piece's strokes (`hammers` design 3), x.
+    pub hammer_strokes: super::hammer::ByStriker<f32>,
     /// Metres F reaches a ghost.
     pub reach_m: f32,
     pub scaffold: bool,
@@ -131,12 +137,21 @@ impl Tunables {
         for (name, v) in [
             ("ghost_reach_m", self.ghost_reach_m),
             ("stroke_s", self.stroke_s),
+            ("first_stroke_s", self.first_stroke_s),
             ("reach_m", self.reach_m),
             ("cost_scale", self.cost_scale),
         ] {
             if !(v.is_finite() && v > 0.0) {
                 return Err(format!("{name} {v} must be above zero"));
             }
+        }
+        for (s, m) in self.hammer_strokes.all() {
+            if !(m.is_finite() && m > 0.0 && m <= 4.0) {
+                return Err(format!("hammer_strokes.{} {m} must be in 0..4", s.code()));
+            }
+        }
+        if self.first_stroke_s > self.stroke_s {
+            return Err("first_stroke_s must not be longer than stroke_s".into());
         }
         if self.walls.max_wall_cells < 3 {
             return Err("walls.max_wall_cells must be at least 3".into());
@@ -179,6 +194,11 @@ impl Tunables {
             Shape::Well { .. } => s.well,
         }
         .max(u32::from(!matches!(piece.shape, Shape::Furniture { .. })))
+    }
+
+    /// The strokes a piece takes struck with `striker` (`hammers` design 3).
+    pub fn strokes_for(&self, piece: &super::Piece, striker: super::hammer::Striker) -> u32 {
+        super::hammer::strokes_for(self.strokes_of(piece), self.hammer_strokes.of(striker))
     }
 }
 

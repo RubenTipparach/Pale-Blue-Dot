@@ -1197,6 +1197,12 @@ fn a_guest_draws_water_at_a_finished_well_again_and_again() {
     use pbd_core::goods::Good;
     use pbd_core::inventory::Stack;
     let (mut s, mut st) = server();
+    // A crew mission of water drawn (`hammers` design 13: counted where the
+    // draw is answered).
+    s.set_crew(
+        draw_chain(),
+        pbd_core::missions::crew::CrewProgress::default(),
+    );
     let (cell, top) = dry_cells(&s, 1)[0];
     let mut empty = Slots::default();
     empty.set(0, Some(Stack::new(Item::Good(Good::BUCKET), 1)));
@@ -1239,6 +1245,35 @@ fn a_guest_draws_water_at_a_finished_well_again_and_again() {
             }));
         s.players.get_mut(&players[0]).unwrap().slots = empty.clone();
     }
+    // Two draws answered, one refused before the well stood: two counted.
+    let crew = s.crew().unwrap();
+    let mission = crew.chain.chain.get("draw").unwrap();
+    assert_eq!(crew.progress.total(mission, 0), 2);
+}
+
+/// A crew chain of one objective: water drawn at a well three times.
+fn draw_chain() -> pbd_core::missions::crew::CrewChain {
+    use pbd_core::missions::crew::{CrewFile, CrewMissionEntry, CrewObjectiveEntry};
+    let file = CrewFile {
+        grace_s: 300.0,
+        missions: vec![CrewMissionEntry {
+            id: "draw".into(),
+            needs: vec![],
+            icon: String::new(),
+            objectives: vec![CrewObjectiveEntry {
+                kind: Kind::Draw,
+                what: "water".into(),
+                count: 3,
+                hands: 1,
+                each: 0,
+            }],
+        }],
+    };
+    let catalog = pbd_core::missions::Catalog {
+        live: Kind::LIVE.into_iter().collect(),
+        ..Default::default()
+    };
+    file.resolve(&catalog, &[]).expect("resolves")
 }
 
 /// Design 29: the digest rotation visits every region with an edit, in

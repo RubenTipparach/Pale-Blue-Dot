@@ -8,6 +8,12 @@
 // number, rounded up, never below one. A locked kit needs a material the
 // game does not make yet: its reason is `planner.locked.<id>`. Free worlds
 // ignore this table.
+//
+// Each row is `(tool, goods)`: the tool the piece is struck with, by its
+// material (`hammers` design 0): `Mallet` for stone, `Hammer` for wood (a
+// straw, timber or half-timber wall, a post, a lantern, a roof, a palisade,
+// a windlass and a well house's roof). A well's shaft is dug with the
+// mallet and paid for with nothing.
 (
     families: {
         "straw": "straw",
@@ -37,44 +43,44 @@
     },
     costs: {
         "straw": (
-            wall: [("fibre", 3), ("log", 1)],
-            door: [("fibre", 2), ("log", 1), ("planks", 2), ("rope", 1)],
-            window: [("fibre", 2), ("log", 1), ("planks", 1)],
-            floor: [],
-            stair: [("planks", 4)],
-            post: [("log", 1)],
-            lantern: [("block:street lantern", 1)],
-            roof: [("fibre", 3), ("log", 1)],
+            wall: (Hammer, [("fibre", 3), ("log", 1)]),
+            door: (Hammer, [("fibre", 2), ("log", 1), ("planks", 2), ("rope", 1)]),
+            window: (Hammer, [("fibre", 2), ("log", 1), ("planks", 1)]),
+            floor: (Hammer, []),
+            stair: (Hammer, [("planks", 4)]),
+            post: (Hammer, [("log", 1)]),
+            lantern: (Hammer, [("block:street lantern", 1)]),
+            roof: (Hammer, [("fibre", 3), ("log", 1)]),
         ),
         "timber": (
-            wall: [("planks", 4)],
-            door: [("planks", 5), ("rope", 1)],
-            window: [("planks", 4)],
-            floor: [("planks", 2)],
-            stair: [("planks", 4)],
-            post: [("log", 1)],
-            lantern: [("block:street lantern", 1)],
-            roof: [("planks", 3)],
+            wall: (Hammer, [("planks", 4)]),
+            door: (Hammer, [("planks", 5), ("rope", 1)]),
+            window: (Hammer, [("planks", 4)]),
+            floor: (Hammer, [("planks", 2)]),
+            stair: (Hammer, [("planks", 4)]),
+            post: (Hammer, [("log", 1)]),
+            lantern: (Hammer, [("block:street lantern", 1)]),
+            roof: (Hammer, [("planks", 3)]),
         ),
         "stone": (
-            wall: [("stone", 5), ("planks", 1)],
-            door: [("stone", 4), ("planks", 3), ("rope", 1)],
-            window: [("stone", 4), ("planks", 2)],
-            floor: [("stone", 3)],
-            stair: [("stone", 4)],
-            post: [("log", 1)],
-            lantern: [("block:street lantern", 1)],
-            roof: [("fibre", 3), ("log", 1)],
+            wall: (Mallet, [("stone", 5), ("planks", 1)]),
+            door: (Mallet, [("stone", 4), ("planks", 3), ("rope", 1)]),
+            window: (Mallet, [("stone", 4), ("planks", 2)]),
+            floor: (Mallet, [("stone", 3)]),
+            stair: (Mallet, [("stone", 4)]),
+            post: (Hammer, [("log", 1)]),
+            lantern: (Hammer, [("block:street lantern", 1)]),
+            roof: (Hammer, [("fibre", 3), ("log", 1)]),
         ),
         "halftimber": (
-            wall: [("stone", 3), ("planks", 2)],
-            door: [("stone", 2), ("planks", 4), ("rope", 1)],
-            window: [("stone", 2), ("planks", 3)],
-            floor: [("stone", 3)],
-            stair: [("planks", 4)],
-            post: [("log", 1)],
-            lantern: [("block:street lantern", 1)],
-            roof: [("fibre", 3), ("log", 1)],
+            wall: (Hammer, [("stone", 3), ("planks", 2)]),
+            door: (Hammer, [("stone", 2), ("planks", 4), ("rope", 1)]),
+            window: (Hammer, [("stone", 2), ("planks", 3)]),
+            floor: (Mallet, [("stone", 3)]),
+            stair: (Hammer, [("planks", 4)]),
+            post: (Hammer, [("log", 1)]),
+            lantern: (Hammer, [("block:street lantern", 1)]),
+            roof: (Hammer, [("fibre", 3), ("log", 1)]),
         ),
     },
     // Town walls and wells (design 17, 18), first guesses: a stone run is
@@ -82,13 +88,14 @@
     // well 10 stone, 2 log, 1 rope and 1 bucket (its shaft is dug, not paid
     // for), a well house's roof 4 planks and 2 log more.
     walls: (
-        rampart: [("stone", 3)],
-        bank: [("block:dirt", 2)],
-        palisade: [("log", 3)],
-        tower: [("stone", 30), ("planks", 6)],
-        well_lining: [("stone", 6)],
-        well_parapet: [("stone", 4)],
-        windlass: [("log", 2), ("rope", 1), ("bucket", 1)],
-        well_roof: [("planks", 4), ("log", 2)],
+        rampart: (Mallet, [("stone", 3)]),
+        bank: (Hammer, [("block:dirt", 2)]),
+        palisade: (Hammer, [("log", 3)]),
+        tower: (Mallet, [("stone", 30), ("planks", 6)]),
+        well_shaft: (Mallet, []),
+        well_lining: (Mallet, [("stone", 6)]),
+        well_parapet: (Mallet, [("stone", 4)]),
+        windlass: (Hammer, [("log", 2), ("rope", 1), ("bucket", 1)]),
+        well_roof: (Hammer, [("planks", 4), ("log", 2)]),
     ),
 )

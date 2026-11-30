@@ -310,6 +310,10 @@
         rod_uses: (stone: 60, bronze: 160, iron: 320, steel: 640),
         straw_uses: 30,
         bow_uses: 120,
+        // hammers design 5: a site's striking tools, one use a piece placed
+        // or taken down and one a piece of furniture made with a hammer
+        // carried. A stroke on a piece left half struck costs nothing.
+        hammer_uses: (mallet: 40, stone: 60, bronze: 160, iron: 320),
         harder_block_uses: 2,
         handle_goods: ["planks", "rope", "log", "fibre", "leather"],
         // Below this share of uses left the slot's bar shows red.

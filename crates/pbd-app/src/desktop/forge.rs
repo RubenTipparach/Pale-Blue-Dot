@@ -248,7 +248,7 @@ pub fn queue(
             note.say(wall_s, tr("forge.queue_full"));
             return false;
         }
-        Err(station::Refused::Elsewhere) => return false,
+        Err(station::Refused::Elsewhere | station::Refused::NeedsHammer) => return false,
     }
     if !store(save, cell, layer, &state, &moved) {
         error!("queue BLOCKED: the save did not accept it");

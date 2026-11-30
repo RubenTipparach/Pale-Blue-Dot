@@ -544,7 +544,7 @@ fn paint_tool(
                 image.image = items.tool_at(tool, tier);
                 image.rect = None;
             }
-            Mend::Weapon(_) => {
+            Mend::Weapon(_) | Mend::Striker(_) => {
                 slots::paint_icon(&mut image, Some(Stack::new(mend.item(), 1)), items, images)
             }
         }

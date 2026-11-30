@@ -226,6 +226,142 @@ def rod(x, y, r):
     return None
 
 
+# ---- the mallet and the hammers (`hammers` design 0; M36's Hammer tab,
+# version 20, ported shape for shape from docs/mockups/tool-motion.html). They
+# are held in the axe's pose, so the hand closes on them where it closes on
+# the axe: the striking face is +y, the axe's edge side, ahead at rest.
+def knots(K, x):
+    """Piecewise-linear through [x, value] knots."""
+    if x <= K[0][0]:
+        return K[0][1]
+    for i in range(1, len(K)):
+        if x <= K[i][0]:
+            (x0, v0), (x1, v1) = K[i - 1], K[i]
+            return v0 + (v1 - v0) * (x - x0) / (x1 - x0)
+    return K[-1][1]
+
+
+def hex_handle(x, y, r, K, length, grip_to):
+    """A handle: its half-width from knots, rounded in depth, a grain on whole
+    rows, a leather grip up to x = grip_to, or bare wood darkened at the butt."""
+    if x < 0 or x > length:
+        return None
+    half = knots(K, x)
+    if abs(y) > half:
+        return None
+    d = round_depth(y, half, 0.45, 0.95) * (half / 0.45)
+    if grip_to and x < grip_to:
+        return ("wrap" if math.fmod(x, 0.9) < 0.2 else "grip", d + 0.08)
+    if x < 0.5:
+        return ("grip", d)
+    grain = abs(r) % 3 == 1 and math.fmod(math.floor(x * 1.7) * 7 + r * 3, 5) < 3
+    return ("woodDark" if grain else "wood", d)
+
+
+HX = 14.0
+HAMMER_HALF = [[0, 0.5], [0.8, 0.56], [1.6, 0.5], [5, 0.48], [9.5, 0.37], [12.6, 0.47], [15, 0.47]]
+HEAD_W = [[-2.9, 0.26], [-2.3, 0.5], [-1.15, 0.86], [-0.95, 0.97], [0.95, 0.97], [1.2, 0.76], [1.95, 0.72],
+          [2.3, 0.95], [2.95, 0.9]]
+
+
+def clawless(x, y, r):
+    """The carpenter's hammer, claw-less: a round face, a necked cheek round
+    the eye, a cross peen tapering to an edge."""
+    dx = x - HX
+    if -2.95 <= y <= 2.95:
+        w = knots(HEAD_W, y)
+        if abs(dx) <= w:
+            if y > 2.62:
+                return ("edge", round_depth(dx, w + 0.1, 0.85, 1.35))     # the face, worn bright
+            if y < -2.62:
+                return ("edge", 1.05)                                     # the peen's edge
+            if y > 2.2:
+                return ("ironDark" if abs(dx) > w - 0.22 else "iron", round_depth(dx, w + 0.1, 0.95, 1.45))
+            if y > 0.95:
+                return ("iron", 1.18)                                     # the neck
+            if y < -0.95:
+                return ("ironDark" if abs(dx) > w - 0.2 else "iron", 1.32 - 0.25 * clamp01((-y - 1) / 1.7))
+            # The cheeks round the eye, a forged collar at each end.
+            return ("ironDark" if abs(y) > 0.72 or abs(dx) > 0.78 else "iron", 1.55)
+    return hex_handle(x, y, r, HAMMER_HALF, HX + 0.6, 3.4)
+
+
+def stone_head(x, y, r):
+    """The stone hammer: a shaped hammerstone lashed into the handle with
+    cord, its face battered paler."""
+    dx, dy = x - HX - 0.05, y - 0.15
+    a = math.atan2(dy, dx)
+    k = 1 + 0.07 * math.sin(3 * a + 0.4) + 0.05 * math.sin(5 * a + 1.7)
+    rho = math.hypot(dx / (1.25 * k), dy / (2.55 * k))
+    if abs(y) <= 0.62 and abs(dx) <= 1.42 and rho <= 1.12:
+        lash = ((r + js_round(x * 4) * 2) % 4 + 4) % 4 < 2
+        return ("cork" if lash else "corkDark", round_depth(dx, 1.5, 1.2, 2.0) + 0.14)
+    if rho <= 1:
+        hsh = math.sin(r * 12.9898 + js_round(x * 4) * 78.233) * 43758.5453
+        n = hsh - math.floor(hsh)
+        col = "ironDark" if n < 0.1 else "iron" if rho > 0.86 or n < 0.32 else "edge"
+        return (col, 0.95 + 0.95 * math.sqrt(clamp01(1 - rho * rho)))
+    if HX - 2.6 < x < HX - 1.1 and abs(y) <= 0.6:
+        return ("corkDark" if ((r + js_round(x * 4)) % 3 + 3) % 3 == 0 else "cork", 1.1)
+    return hex_handle(x, y, r, HAMMER_HALF, HX + 0.6, 0)
+
+
+MX = 13.6
+MALLET_HALF = [[0, 0.55], [0.8, 0.6], [1.6, 0.55], [6, 0.52], [10, 0.45], [12, 0.52], [14.6, 0.52]]
+
+
+def mallet(x, y, r):
+    """The mallet: a big squarish wooden head, chamfered on every edge, its
+    grain along the head and its end grain on the two faces, on a thicker
+    plain handle."""
+    dx, dy = abs(x - MX), abs(y)
+    if dx <= 1.8 and dy <= 2.65 and dx + dy <= 3.95:
+        chamfer = max(0.0, dx - 1.35) * 2.4 + max(0.0, dy - 2.3) * 1.6
+        d = 3.4 - chamfer
+        if dy > 2.38:
+            return ("grip" if ((js_round(x * 4) + r) & 3) == 0 else "wrap", d)   # end grain, its rings
+        band = math.floor((x - MX + 1.8) * 2.2)
+        return ("woodDark" if band % 3 == 1 or (band % 4 == 3 and (r & 1)) else "wood", d)
+    return hex_handle(x, y, r, MALLET_HALF, MX + 0.6, 0)
+
+
+def lin(c):
+    c = c / 255.0
+    return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
+
+
+def srgb8(l):
+    return 255 * (l * 12.92 if l <= 0.0031308 else 1.055 * l ** (1 / 2.4) - 0.055)
+
+
+# A head's grey (edge, iron, ironDark) tinted per tier in linear light, as the
+# game's `tier_tint` (held.rs) tints a tool's head; bronze its own warm
+# gold-orange, the worn face brighter (the mockup's, approved with it).
+HEAD_GREYS = ["edge", "iron", "ironDark"]
+STONE_TINT = (0.36, 0.33, 0.29)
+BRONZE_GREYS = [(250, 214, 128), (214, 138, 46), (150, 84, 26)]
+
+
+def tinted(name, tint):
+    rgb = srgb_bytes(COL[name])
+    if tint is None or name not in HEAD_GREYS:
+        return rgb
+    if tint == "bronze":
+        return BRONZE_GREYS[HEAD_GREYS.index(name)]
+    return tuple(max(0, min(255, js_round(srgb8(min(1.0, lin(c) * k))))) for c, k in zip(rgb, tint))
+
+
+# The game's site tools, by their goods' codes: each its shape, its head's
+# tint, and where its striking face is (tool units), which the stroke turns
+# toward the crosshair.
+HAMMERS = [
+    {"id": "mallet", "shape": mallet, "tint": None, "face": (MX, 2.65)},
+    {"id": "stone-hammer", "shape": stone_head, "tint": STONE_TINT, "face": (HX + 0.05, 2.7)},
+    {"id": "bronze-hammer", "shape": clawless, "tint": "bronze", "face": (HX, 2.95)},
+    {"id": "iron-hammer", "shape": clawless, "tint": (1.0, 1.0, 1.0), "face": (HX, 2.95)},
+]
+
+
 # Each tool: its shape, its length (grip to head along x), where the fist
 # closes on it, and its held pose. `along` is the handle's direction from the
 # grip in eye space and `length` its reach at 1x, metres. `work` is the working
@@ -568,6 +704,20 @@ def model_ron():
             out.append(f"                ({q}, {r}, {fmt(srgb_bytes(COL[c]))}, {d:.6g}),")
         out += ["            ],", "            bones: ["]
         out += bones_ron(t)
+        out += ["            ],", "        ),"]
+    # The site's tools, held in the axe's pose and hand (`hammers` design 0).
+    axe = next(t for t in TOOLS if t["id"] == "axe")
+    rot, scale, butt = pose(axe, GAME_SIZE)
+    tip = add(butt, mul(mat_vec(rot, (axe["len"], 0.0, 0.0)), scale))
+    for h in HAMMERS:
+        out += ["        (", f'            tool: "{h["id"]}",', f"            butt: {fmt(butt)},",
+                f"            rotation: {fmt(quat(rot))},", f"            scale: {scale:.6g},",
+                f"            fist: {fmt(FIST_AT[GAME_SIZE])},", f"            tip: {fmt(tip)},",
+                f"            face: Some({fmt(h['face'])}),", "            hexes: ["]
+        for q, r, c, d in generate(dict(axe, shape=h["shape"]), GAME_DENSITY):
+            out.append(f"                ({q}, {r}, {fmt(tinted(c, h['tint']))}, {d:.6g}),")
+        out += ["            ],", "            bones: ["]
+        out += bones_ron(axe)
         out += ["            ],", "        ),"]
     out += ["    ],", ")", ""]
     return "\n".join(out)
