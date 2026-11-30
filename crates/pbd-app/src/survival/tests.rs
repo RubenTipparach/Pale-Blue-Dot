@@ -3,6 +3,7 @@
 
 use super::*;
 use crate::saves::{self, WorldSave};
+use pbd_core::goods::Good;
 use pbd_core::inventory::{Item, Stack, Tier};
 use pbd_core::survival::temperature::{Exposure, feel};
 use pbd_core::survival::water::sip;
@@ -1094,4 +1095,80 @@ fn a_hammer_wears_breaks_and_is_repaired() {
     carried.give(Item::Good(Good::LOOSE_STONE), 1);
     assert!(places::mend_at_bench(&mut save, &mut carried, mend, &price));
     assert!(!crate::survival::striker_broken(&save, Good::STONE_HAMMER));
+}
+
+/// Run 10 (design 11): a save written while a worn-out tool or weapon stayed
+/// in its slot opens with it moved to the pack as its broken item, every
+/// wearer of the roster alike; the broken item mends at the workbench back
+/// into the tool slot or the pack.
+#[test]
+fn a_broken_tool_in_its_slot_moves_to_the_pack_and_mends_back() {
+    use pbd_core::survival::broken::Whole;
+    use pbd_core::survival::wear::Action;
+    for whole in Whole::roster() {
+        // Straw is used, not kept: its breaking is the sip's, below.
+        if whole == Whole::Good(Good::STRAW) {
+            continue;
+        }
+        let mut save = WorldSave::memory_only();
+        save.identity.mode = Some(WorldMode::Survival);
+        let mut kit = pbd_core::inventory::Equipment::new_world();
+        let mut carried = Slots::new();
+        // Worn out, as an old save left it: still in its slot.
+        match whole {
+            Whole::Tool(tool, tier) => {
+                kit.grant(tool, tier).unwrap();
+                kit.hold(tool);
+                while spend_wear(&mut save, tool, tier, Action::TreeFelled) != Spend::Broke {}
+                assert!(WearBook::of(&save).broken(tool, tier));
+            }
+            Whole::Good(good) => {
+                carried.give(Item::Good(good), 1);
+                match pbd_core::building::hammer::Striker::of(good) {
+                    Some(s) => while spend_striker_wear(&mut save, s) != Spend::Broke {},
+                    None => {
+                        while crate::combat::spend_weapon_wear(
+                            &mut save,
+                            good.code(),
+                            Action::HitLanded,
+                        ) != Spend::Broke
+                        {}
+                    }
+                }
+            }
+        }
+        let moved = sweep_broken(&mut save, &mut kit, &mut carried);
+        assert_eq!(moved, vec![whole], "{whole:?}");
+        assert_eq!(carried.count(Item::Good(whole.broken())), 1, "{whole:?}");
+        assert_eq!(
+            save.carried.as_ref(),
+            Some(&carried),
+            "saved with the hands"
+        );
+        match whole {
+            Whole::Tool(tool, tier) => {
+                assert!(!kit.owns(tool), "{whole:?} left the tool slot");
+                assert!(!WearBook::of(&save).broken(tool, tier), "reads full again");
+                assert_eq!(save.equipment, Some(kit));
+            }
+            Whole::Good(good) => assert_eq!(carried.count(Item::Good(good)), 0),
+        }
+        // Nothing more to move.
+        assert!(sweep_broken(&mut save, &mut kit, &mut carried).is_empty());
+        // Mended at the bench, free here: back where it was.
+        let (broken, _) = crate::survival::places::broken_in_hand(Some(Item::Good(whole.broken())))
+            .expect("a broken item in hand");
+        assert!(crate::survival::places::mend_broken_at_bench(
+            &mut save,
+            &mut carried,
+            &mut kit,
+            broken,
+            &[]
+        ));
+        assert_eq!(carried.count(Item::Good(whole.broken())), 0);
+        match whole {
+            Whole::Tool(tool, tier) => assert_eq!(kit.tier(tool), Some(tier)),
+            Whole::Good(good) => assert_eq!(carried.count(Item::Good(good)), 1),
+        }
+    }
 }

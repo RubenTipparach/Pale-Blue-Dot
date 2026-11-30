@@ -208,14 +208,32 @@ The owner, 2026-11-22: "for planning survival: can you add tool degredation?".
   (`tool_uses`, by tier): stone 60, bronze 160, iron 320, steel 640. The rod
   has one number per tier as well. These are starting values for the owner
   to play with, not a balance claim.
-- **A worn-out tool breaks but is not lost.** At zero uses it becomes a
-  broken tool in the same slot: it works as bare hands (`held-swing`'s
-  punch), its icon is cracked, and the line "Pickaxe broke" shows once.
+- **A worn-out tool breaks but is not lost.** At zero uses it leaves the
+  tool slot and the hand at once and goes into the pack as a broken item
+  (the owner, 2026-11-30: "Broken pickaxe cannot be equipped it must be
+  removed from equipment an placed as inventory with broken pickaxe icon";
+  and "apply these rules to other tools as well, including hammers and
+  mallets"). This replaces the first plan, a broken tool kept in its slot
+  that worked as bare hands.
+  - Every wearer has one: the rod, shovel, pickaxe and axe at each tier,
+    each melee weapon, the bow, the straw, the mallet and each hammer. A
+    broken one is a good, `broken-<tier>-<tool>` or `broken-<code>`, saved
+    by its code like any good, named "Broken <name>", with the tool's own
+    icon cracked (`tools/art/broken_icons.py`, one script for the roster).
+  - A broken tool is not a tool: it cannot be put in the tool slot,
+    selected into the hand or used. If the pack is full it drops at the
+    feet. The line "Pickaxe broke" shows once, with the crack.
+  - The wear count of what broke reads full again once it has left, so a
+    second one of the same kind carried is not broken with it.
+  - A save that holds a broken tool in its slot (written before this) is
+    moved on open: the tool leaves the slot for the pack as its broken item.
   Nothing the player made disappears, in keeping with "Saved games survive".
 - **Repair.**
   - At the workbench: half the tool's head materials, rounded up (`tool-crafting`'s recipe for that tool and tier), restore all its uses.
   - In a town: the smith or the trader repairs it for coins, priced from the tool's value (`townsfolk` design 5) times the share worn.
-  - A broken tool is repaired the same way.
+  - A broken tool is repaired the same way: the workbench takes the broken
+    item with the materials and gives the working tool back, into the tool
+    slot if it is empty, else into the pack.
   - Repairing never raises a tier.
 - **What the player sees, Survival only:**
   - a thin bar along the bottom of the tool's slot icon (UI, so the icon's
@@ -1963,3 +1981,79 @@ the worn slots.
   read (CLAUDE.md, "Architecture and authority").
 - **Fighting townsfolk needs `townsfolk`** (phase 3) to have reputation and
   guards. Phase 4 comes after it, so it will.
+
+### Run 10 (2026-11-30): the soft landing in deep water; an edit's copies of the fine set
+
+Shots and the README in `docs/screenshots/2026-11-30-survival-bot-10/`.
+Recommendations taken (ask only with screenshots):
+
+- **A deep shore found offline.** No shore within 600 m of 12.40 S
+  22.55 W had water 3.5 m deep by the height field. The `pbd-core` test
+  `deep_shore_finder` (ignored; run by hand) scans the planet on a 12 m grid
+  for a dry bank 0.3-10 m over the sea with the height field under -2.5 m
+  3-8 m out and to both sides. One bank was found, 1.3 km off: 28.04,
+  -23.07 (frame degrees), 9 m over water three layers deep. A survey of
+  every dry cell found the sea within 5 m of land never deeper than 4 m,
+  so a coast deeper than that close in does not exist on this planet.
+  `landing-03-deep-shore` now stands on that bank (its `world.ron`
+  position moved there; nothing else changed) and the showcase starts there.
+- **The water's depth was read short twice (a game bug, fixed).**
+  `Sea::depth_to_bed` measured from the drawn sheet, which the water pass
+  draws `depth_offset_m` (0.4 m) under the sea's level, and to the feet
+  less a whole number of steps rather than the solid layer's top, so it was
+  up to half a layer off either way. Water two layers deep read 1.55-1.83 m,
+  one layer, and hurt as ground. It is now counted from the water's cells'
+  top (the sea's level where the surface is the sheet, a pool's own level
+  otherwise) to the top of the first solid layer, with a whisker so exactly
+  two layers is two (`walking::tests::the_water_is_measured_down_to_its_bed`,
+  `the_seas_depth_is_counted_from_its_level_not_the_drawn_sheet`).
+  `DEEP_SHORE_M` is 2.5 (a height of -3, three layers). The layer count
+  also divided by the walker's step height (`column::STEP_M`, 1.05 m), not
+  the layer (`ELEVATION_STEP`, 1 m), so 2.0 m read as one layer; it divides
+  by the layer now.
+- **Soft landing passed.** From the bank: 7.1 m into 2 layers hurt 0, 8.0 m
+  into 2 layers hurt 0, 11.3 m into 3 layers hurt 0. Before the fix, the
+  same 7.1 m into water then read as 1 layer hurt 22.2. Dry ground this
+  run: 3.0-3.9 m hurt 0-0.4, 4.0 m 2.2, 5.0 m 9.5 (run 9: 7 m 22.2, 8 m
+  21.6-38.7). The dry same-height step-off from a pillar on the bank did not
+  fall in the shot's 3 s and is still owed.
+- **Shot order.** Dry first, then the water: after the fall into the sea
+  the dry shot had to climb the 9 m bank and tunnelled up through its stone
+  until the pickaxe wore out.
+- **"Too hard to dig by hand" with a pickaxe drawn (the owner's shot).**
+  The run's log: "SURVIVAL the Pickaxe broke" at 18:44:18 while the bot dug
+  a stair up through the bank (cell 658117700, layer 156); from 18:45:33 it
+  aimed at 658117701/159 with the pickaxe in the slot and got "TOO HARD TO
+  DIG BY HAND". The hands were right: a station on the hotbar with a
+  pickaxe in the slot digs with the pickaxe
+  (`a_station_on_the_hotbar_and_a_pickaxe_in_the_slot_dig_stone_with_the_pickaxe`).
+  A broken tool digs as hands, and the message said "by hand". It now says
+  "Pickaxe is broken" (`a_broken_tool_is_named_not_digging_by_hand`). The
+  owner then asked for a broken tool to leave the slot for the pack, which
+  replaces this message (next item, below).
+- **The F3 graph** sits on the right, a third of the way down, clear of the
+  missions panel (a dev overlay only).
+- **Perf: an edit or a water tick copied the whole fine set.** Run 9's
+  87-145 ms p99 frames on the coast walk were measured with the
+  `system-times` build: every `dig_and_place` spike over 12 ms (25-35 ms)
+  was a block the walk dug, with a `tick_water` spike (15-20 ms) after it.
+  The debug "edit cost" line split it: a copy of the set 8.7-9.6 ms
+  (`(*fine.set).clone()`, all four levels' records to write the finest
+  one), and the contact tier's own copy of the finest records 5.6-7.0 ms.
+  The water tick paid the same two (`TICK_PARTS` clone 8.8-12.3, contact
+  6.0-7.1). The cut, the picture unchanged: the levels are shared
+  (`Arc<Vec<GpuCell>>`, written through `Arc::make_mut`, so only a written
+  level is copied), the contact tier reads the set's finest records and
+  neighbour table in place instead of copying them, and the near grid of
+  run 9 is built on the set's own task and shared. One sitting, one
+  scenario (`--walk --at 12.4029 -22.5515 --walk-distance 900`, 120 s),
+  before exe then after, the desktop (RTX 3070), fast profile with
+  `system-times`:
+
+  | | edit: clone | edit: contact | edit total | tick: clone | tick: contact | `tick_water` over 12 ms |
+  | --- | ---: | ---: | ---: | ---: | ---: | --- |
+  | before | 8.7-9.6 ms | 5.6-7.0 ms | 15.2-18.0 ms | 8.8-12.3 ms | 6.0-7.1 ms | yes (19.5 ms) |
+  | after | 3.0-3.1 ms | 4.3-5.4 ms | 11.6-11.8 ms | 2.0-3.2 ms | 3.7-4.1 ms | none |
+
+  `dig_and_place` on a dug block is still 27-28 ms (34 before); what remains
+  after the edit (the drops and the set's swap) is the next to measure.

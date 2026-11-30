@@ -6864,9 +6864,11 @@ fn dry_ground(s: &Sight) -> Vec3 {
 /// 0.3 to 3 m above the sea (a beach, not a cliff), and the ground 2.5 m and 5 m on toward the
 /// sea both more than two layers under it. Returns the water (at the sea's
 /// level, 3 m on) and the stand.
-/// How deep by the height field the water beside a deep shore is: two
-/// layers to the bed under the drawn sheet, with a margin.
-const DEEP_SHORE_M: f32 = 3.5;
+/// How deep by the height field the water beside a deep shore is: three
+/// layers (a height of -3) and more. Run 9 asked 3.5 m because the bed was
+/// read up to half a layer off (`walking::water_to_bed`, fixed in run 10);
+/// read on the layer's top, -3 is three layers, a layer's margin over two.
+const DEEP_SHORE_M: f32 = 2.5;
 
 fn deep_shore(s: &Sight) -> Option<(Vec3, Vec3)> {
     let up = s.up;

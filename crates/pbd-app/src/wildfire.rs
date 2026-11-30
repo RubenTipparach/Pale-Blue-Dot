@@ -223,7 +223,7 @@ pub fn apply_scars(
         let orig = *marked.entry(key).or_insert(w & (ROAD | CLEARED));
         let next = (w & !MARK_BITS) | orig | want.get(&key).copied().unwrap_or(0);
         if next != w {
-            set.levels[3][i].metadata[1] = next;
+            std::sync::Arc::make_mut(&mut set.levels[3])[i].metadata[1] = next;
             changed += 1;
         }
     }

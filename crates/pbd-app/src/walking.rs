@@ -1646,7 +1646,9 @@ impl Sea<'_> {
         let direction = point.normalize_or(Vec3::Y);
         let feet = point.length() - HALF_HEIGHT;
         let floor = PLANET_RADIUS + crate::planet::surface_height(direction);
-        water_to_bed(feet + state.depth, feet, floor, |r| {
+        let sea_level = PLANET_RADIUS + crate::planet::terrain_config().sea_level_m;
+        let surface = water_cells_top(feet + state.depth, self.sheet_radius(), sea_level);
+        water_to_bed(surface, feet, floor, |r| {
             self.terrain
                 .column_material(direction * r)
                 .map(|m| !(m.is_water() || m == pbd_core::terrain::Material::Air))
@@ -1654,22 +1656,44 @@ impl Sea<'_> {
     }
 }
 
+/// The top of the water's cells over a swimmer at `surface`: the sea's
+/// level where the surface is the drawn sheet, which the water pass draws
+/// `depth_offset_m` under it (run 10: water two layers deep read 1.6 m
+/// from the sheet, one layer), and the surface itself for a pool or a
+/// river at its own level.
+fn water_cells_top(surface: f32, sheet: f32, sea_level: f32) -> f32 {
+    if (surface - sheet).abs() < 0.01 {
+        sea_level.max(surface)
+    } else {
+        surface
+    }
+}
+
 /// The water's depth from `surface` down to the bed under `feet`: the
 /// first solid layer met stepping down from the feet a layer at a time
 /// (`solid_at(radius)`, `None` off the column tier, where the height
-/// field's `floor` is the bed). At most 64 layers.
+/// field's `floor` is the bed). At most 64 layers. The bed is the top of
+/// that solid layer, on the layer's boundary, not the feet less a whole
+/// number of steps (run 10: that was up to half a layer off either way, and
+/// water two layers deep read 1.55-1.83 m, one layer). A layer is the
+/// elevation step (1 m), not the walker's step height (1.05 m), which the
+/// count used to divide by.
 fn water_to_bed(
     surface: f32,
     feet: f32,
     floor: f32,
     solid_at: impl Fn(f32) -> Option<bool>,
 ) -> f32 {
-    let step = crate::planet::column::STEP_M;
+    let step = crate::planet::terrain::ELEVATION_STEP;
     let mut bed = feet;
     for _ in 0..64 {
         match solid_at(bed - 0.5 * step) {
             None => return (surface - floor).max(0.0),
-            Some(true) => break,
+            Some(true) => {
+                let solid = bed - 0.5 * step;
+                let top = PLANET_RADIUS + ((solid - PLANET_RADIUS) / step).floor() * step + step;
+                return (surface - top).max(0.0);
+            }
             Some(false) => bed -= step,
         }
     }
@@ -2599,15 +2623,42 @@ mod tests {
     /// just wet over three layers of water reads three (run 9).
     #[test]
     fn the_water_is_measured_down_to_its_bed() {
-        let step = crate::planet::column::STEP_M;
+        let step = crate::planet::terrain::ELEVATION_STEP;
         let bed = 100.0 - 3.0 * step;
         let solid = |r: f32| Some(r < bed);
         let depth = water_to_bed(100.0, 99.95, 0.0, solid);
-        assert!((depth - 3.0 * step).abs() < step, "{depth}");
+        assert!((depth - 3.0 * step).abs() < 1e-3, "{depth}");
+        // The bed is the solid layer's top wherever the feet are within a
+        // layer (run 10: feet a layer's fraction off read half a layer short).
+        for feet in [99.95, 99.6, 99.3, 99.05] {
+            let depth = water_to_bed(100.0, feet, 0.0, solid);
+            assert!((depth - 3.0 * step).abs() < 1e-3, "feet {feet}: {depth}");
+        }
         // Off the tier the height field's floor is the bed.
         assert_eq!(water_to_bed(100.0, 99.9, 96.0, |_| None), 4.0);
         // Standing on the bed: only the water over the feet.
-        assert!(water_to_bed(100.0, 99.5, 0.0, |_| Some(true)) < 0.6);
+        assert!(water_to_bed(100.0, 99.5, 0.0, |r| Some(r < 99.0)) < 1.01);
+    }
+
+    /// The sea's water is counted from its cells' top, the sea's level, not
+    /// from the sheet drawn under it (run 10): a sea two layers deep is two
+    /// layers, and a pool keeps its own level.
+    #[test]
+    fn the_seas_depth_is_counted_from_its_level_not_the_drawn_sheet() {
+        let (sheet, sea) = (99.6, 100.0);
+        assert_eq!(water_cells_top(sheet, sheet, sea), sea);
+        assert_eq!(
+            water_cells_top(103.0, sheet, sea),
+            103.0,
+            "a pool above the sea"
+        );
+        let solid = |r: f32| Some(r < 98.0);
+        let depth = water_to_bed(water_cells_top(sheet, sheet, sea), 99.0, 0.0, solid);
+        assert!((depth - 2.0).abs() < 1e-3, "{depth}");
+        assert_eq!(
+            (depth / crate::planet::terrain::ELEVATION_STEP + 1e-3).floor(),
+            2.0
+        );
     }
     use crate::{CelestialScene, flight_view::FlightViewPlugin};
     use bevy::time::TimeUpdateStrategy;

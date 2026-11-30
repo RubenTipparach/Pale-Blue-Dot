@@ -412,6 +412,98 @@ pub fn spend_wear(
     spent
 }
 
+/// Move every worn-out tool and weapon into the pack as its broken good
+/// (design 11, run 10: "Broken pickaxe cannot be equipped it must be
+/// removed from equipment an placed as inventory"), Survival only: an owned
+/// tool the `wear` record calls broken leaves the tool slot; a carried
+/// weapon, bow, mallet or hammer its record calls broken leaves its slot.
+/// What left reads full in its record again, so a second one carried is
+/// whole. One durable write with the hands, then the tool slot's line.
+/// Also what opens a save written while a broken tool stayed in its slot.
+/// A broken one with no room in the pack stays until there is room.
+/// Returns what was moved.
+pub fn sweep_broken(
+    save: &mut WorldSave,
+    equipment: &mut pbd_core::inventory::Equipment,
+    carried: &mut Slots,
+) -> Vec<pbd_core::survival::broken::Whole> {
+    use pbd_core::survival::broken::{WEARING_GOODS, Whole, break_into_pack};
+    if !save.mode().is_survival() {
+        return Vec::new();
+    }
+    let mut book = WearBook::of(save);
+    let mut weapons = crate::combat::WeaponWearBook::of(save);
+    let mut kit = *equipment;
+    let mut after = carried.clone();
+    let mut moved = Vec::new();
+    for tool in Tool::ALL {
+        if let Some(tier) = kit.tier(tool)
+            && book.broken(tool, tier)
+            && break_into_pack(&mut kit, &mut after, Whole::Tool(tool, tier))
+        {
+            book.tools.remove(tool.code());
+            moved.push(Whole::Tool(tool, tier));
+        }
+    }
+    for code in WEARING_GOODS {
+        let Some(good) = pbd_core::goods::Good::by_code(code) else {
+            continue;
+        };
+        if after.count(pbd_core::inventory::Item::Good(good)) == 0 {
+            continue;
+        }
+        let striker = pbd_core::building::hammer::Striker::of(good);
+        let broken = match striker {
+            Some(s) => book.striker(s).is_broken(),
+            None if code == "straw" => false,
+            None => weapons.broken(code),
+        };
+        if broken && break_into_pack(&mut kit, &mut after, Whole::Good(good)) {
+            match striker {
+                Some(_) => {
+                    book.hammers.remove(code);
+                }
+                None => {
+                    weapons.weapons.remove(code);
+                }
+            }
+            moved.push(Whole::Good(good));
+        }
+    }
+    if moved.is_empty() {
+        return moved;
+    }
+    let lines = vec![
+        StoredRecord::of(WEAR_KIND, 0, WEAR_SCHEMA, &book),
+        StoredRecord::of(
+            crate::combat::WEAPON_WEAR_KIND,
+            0,
+            crate::combat::WEAPON_WEAR_SCHEMA,
+            &weapons,
+        ),
+    ];
+    if save
+        .store(&pbd_core::records::Author::Player(0), lines)
+        .is_none()
+    {
+        return Vec::new();
+    }
+    save.note_record_kinds(&[
+        (WEAR_KIND, WEAR_SCHEMA),
+        (
+            crate::combat::WEAPON_WEAR_KIND,
+            crate::combat::WEAPON_WEAR_SCHEMA,
+        ),
+    ]);
+    let hands = StoredRecord::of(WEAR_KIND, 0, WEAR_SCHEMA, &book);
+    if !save.store_with_hands(hands, WEAR_SCHEMA, &after) || !save.record_hand(&kit) {
+        return Vec::new();
+    }
+    *carried = after;
+    *equipment = kit;
+    moved
+}
+
 /// Repair `tool` to full (design 11): the caller has taken its price (the
 /// workbench's materials or the smith's coins) in `carried`, which is saved
 /// with it in one line.
@@ -704,7 +796,10 @@ pub(crate) fn tick(
                 (Some(sea), Some(config)) => sea.depth_to_bed(config, point),
                 _ => wet.depth,
             };
-            let layers = (depth / crate::planet::column::STEP_M).floor().max(0.0) as u32;
+            // A whisker over, so a depth of exactly two layers is two.
+            let layers = (depth / crate::planet::terrain::ELEVATION_STEP + 1e-3)
+                .floor()
+                .max(0.0) as u32;
             // MEASUREMENT (run 9): the water's depth a landing was judged by.
             info!("SURVIVAL_WATER_DEPTH {depth:.2} m to the bed, {layers} layers");
             Some(Landing::Water {

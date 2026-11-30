@@ -992,6 +992,64 @@ interact:
 inventory:
   fish: fish
 item:
+  broken-stone-rod:
+    name: broken stone rod
+  broken-bronze-rod:
+    name: broken bronze rod
+  broken-iron-rod:
+    name: broken iron rod
+  broken-steel-rod:
+    name: broken steel rod
+  broken-stone-shovel:
+    name: broken stone shovel
+  broken-bronze-shovel:
+    name: broken bronze shovel
+  broken-iron-shovel:
+    name: broken iron shovel
+  broken-steel-shovel:
+    name: broken steel shovel
+  broken-stone-pickaxe:
+    name: broken stone pickaxe
+  broken-bronze-pickaxe:
+    name: broken bronze pickaxe
+  broken-iron-pickaxe:
+    name: broken iron pickaxe
+  broken-steel-pickaxe:
+    name: broken steel pickaxe
+  broken-stone-axe:
+    name: broken stone axe
+  broken-bronze-axe:
+    name: broken bronze axe
+  broken-iron-axe:
+    name: broken iron axe
+  broken-steel-axe:
+    name: broken steel axe
+  broken-stone-spear:
+    name: broken stone spear
+  broken-bronze-spear:
+    name: broken bronze spear
+  broken-iron-spear:
+    name: broken iron spear
+  broken-bronze-hunting-axe:
+    name: broken bronze hunting axe
+  broken-iron-hunting-axe:
+    name: broken iron hunting axe
+  broken-bronze-sword:
+    name: broken bronze sword
+  broken-iron-sword:
+    name: broken iron sword
+  broken-bow:
+    name: broken bow
+  broken-straw:
+    name: broken straw
+  broken-mallet:
+    name: broken mallet
+  broken-stone-hammer:
+    name: broken stone hammer
+  broken-bronze-hammer:
+    name: broken bronze hammer
+  broken-iron-hammer:
+    name: broken iron hammer
   aqueduct-boat:
     name: aqueduct boat
   wooden-gear:
