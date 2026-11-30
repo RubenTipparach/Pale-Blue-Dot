@@ -105,14 +105,14 @@ pub fn setup(
         .spawn((
             FrameGraph,
             // Over every panel (owner, 2026-11-22: "its being blocked by
-            // stuff"), on the right a third of the way down, clear of the
-            // missions panel at the top and the hotbar and bars at the foot
+            // stuff"), bottom right above the hotbar's line, clear of the
+            // missions panel at the top and the pack's panels in the middle
             // (run 10: top left, its pass list covered "Choose a path").
             GlobalZIndex(1000),
             Node {
                 position_type: PositionType::Absolute,
                 right: px(4),
-                top: percent(30),
+                bottom: px(64),
                 width: px(width + 4.0),
                 padding: UiRect::all(px(2)),
                 flex_direction: FlexDirection::Column,
