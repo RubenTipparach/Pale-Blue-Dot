@@ -1516,6 +1516,14 @@ screenshots):
   0.3 m/s never hurts (`fall::fall_damage` takes the jump speed; the tick
   passes `WalkingConfig::jump_speed`). Falls past a jump's own speed are
   judged as before. `fall::tests::a_standing_jump_never_hurts_in_low_gravity`.
+  **Run 6 found it was not enough:** the trunk run still logged
+  `SURVIVAL hit Fall for 0.8` a dozen times in its first minutes, each a
+  bot jump landing a few tenths of a metre lower than it left (12.5 m/s
+  against 12.3 allowed). Fix: a jump (the feet rose more than 0.2 m above
+  the takeoff) is judged on the drop below its takeoff, not from its apex
+  (`fall::judged_drop`; the tick keeps the takeoff radius). Jumping off a
+  real ledge still hurts by how far below the takeoff it lands.
+  `fall::tests::a_jump_landing_a_little_lower_never_hurts_in_low_gravity`.
 - **Bot: `Repair`** walks to the nearest workbench with the worn tool in
   hand, F, presses the REPAIR plaque (`BenchRepairPlaque`, through the
   same pointer press as every panel control), shuts it. **`UseAt(block)`**
@@ -1533,6 +1541,70 @@ screenshots):
 - New shot lists: `phase-4-survival-rest` (wear, repair, the still),
   `phase-4-survival-cold` (tundra at dusk), `phase-4-survival-heat` (a
   desert at 13:30 on day 172).
+
+### Open for the owner after run 6 (2026-11-30): heat, cold, the shovel icon
+
+Measured with `SURVIVAL_FEEL` (every 10 s) on the desktop, shots in
+`docs/screenshots/2026-11-30-survival-bot-5/`. Climate and the art are
+the owner's call; nothing was changed.
+
+- **Heat stroke is out of reach in normal play.** The config needs a feel
+  of at least 34.3 C to make the body hot (38 C) and 51 C (41 C with the
+  water bar under 15) for a heat stroke (40 C). Measured:
+  - `phase-4-survival-heat` (the `desert` spawn, 24.1 S 3.0 W, 66-72 m
+    elevation, on the ground, 13:30), day 172 (its winter) and day 355
+    (its summer): air 12.6-13.7 C, sun up to 733 W/m2, humidity
+    0.31-0.56, feel 12.6-18.0 C, body 37.00 C throughout, sprinting 60 s
+    included (`20-heat-desert-midday.png`).
+  - Run 4, Tahal (1.7 S 1.3 W, 15.9 m, noon): body 37.0 C after 150 s in
+    the sun.
+  - The trunk's start (11.5 S 25.0 W, about 5 m) at midday: air 23 C, feel
+    25.6 C.
+  The generated desert air never reaches the 34 C the body needs, so heat,
+  exhaustion and stroke never happen. Options: warmer desert air, a lower
+  comfort top (26 C) or hot target, or a stronger sun term (6 C at
+  1000 W/m2). Recommendation for the survey with these shots: raise the
+  desert's afternoon air to 35-45 C in a new generator version (saves keep
+  theirs), since a desert at 13 C is the odd number, not the body model.
+- **Cold barely bites on the tundra at dusk.** `phase-4-survival-cold`
+  (the `tundra` spawn, 64.6 S 28.4 E, 58.6 m, 1.6 m above ground on a
+  branch, 18:00 to 18:10): air 8.2-8.4 C, feel 7.7-8.7 C, body 36.94 ->
+  36.84 C in ten minutes (`21-cold-tundra-dusk.png`). The body is cool at
+  36 C, which needs a feel of 0 C or less; cold (35.5 C) needs -5 C and
+  hypothermia (34.5 C) -15 C. Wet and in water (-5 C, -4 C) and wind are
+  the only ways under it here. Same question as the heat: the tundra's air,
+  or `cold_c_per_c` (0.10).
+- **The shovel's icon** (`19-shovel-vs-spear-icons.png`): at hotbar size
+  the shovel (a grey blade on a thin dark haft with an orange butt) and the
+  stone spear (a pale point on a light haft) are both one diagonal line
+  with a blob at the top-right, and in run 5 the shovel was taken for the
+  spear in the shots. A redraw (a broader, flatter blade with a D-grip, or
+  a wooden haft unlike the spear's) is a look change: it goes to the survey
+  with the image. Not redrawn.
+- **The soft landing was not staged in the game.** `--height` needs
+  `--fly`, and no bot act climbs above deep water. The rule (water 2 layers
+  or deeper cancels a fall) is pinned by
+  `fall::tests::a_fall_into_deep_water_does_not_hurt`; staging it (a pillar
+  in the sea, then a step off) is left for the desktop's next run.
+
+### Run 6 measurements left open (2026-11-30)
+
+- **The path picker's main-thread cost is Bevy's text and layout.**
+  `perf-picker-swim` on `bot6-ckpt-9` with the `system-times` build
+  (desktop, RTX 3070, 1440x900, fast profile, 11.5 S 25.1 W): standing in
+  play, `ui_layout_system` about 0.9 ms and `measure_text_system` under
+  0.1 ms a frame; with the picker up over the mission tree,
+  `measure_text_system` 3.9-5.6 ms, `ui_layout_system` 3.4-4.5 ms and
+  `text_system` 1.6 ms, every frame. `path_picker::paint` and
+  `mission_tree::relayout` write only on a change, so the per-frame
+  re-measure is not found yet; the next step is a change-detection probe
+  (`Changed<Text>`/`Changed<Node>` counts per frame under the picker).
+  Not fixed this run, so no before/after.
+- **The bot cannot cook at a campfire in a pit** (trunk shot 15, 13.07 S
+  25.15 W, 20.9 m, in a dug pit): it stands 1.5 m from the fire with the
+  ray on the soil beside it (`aim Soil`, no F prompt) and retries for
+  minutes. Bot issue, open; the body read 38.0 C beside the fire, the only
+  "hot" seen in any run.
 
 ## Eating in a Survival world (2026-11-27)
 

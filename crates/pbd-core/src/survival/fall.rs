@@ -38,6 +38,23 @@ pub fn bounded_impact(peak_mps: f32, dropped_m: f32, gravity_mps2: f32) -> f32 {
     peak_mps.min(1.1 * free + 0.5)
 }
 
+/// The drop a landing is judged on, m. A plain fall is judged from the
+/// highest point reached (`top`). A jump (the feet rose more than
+/// [`JUMP_RISE_M`] above `takeoff`) is judged only on how far below the
+/// takeoff it lands: the jump's own height is the walker's, not a fall
+/// (run 6, 2026-11-30: a jump landing a few tenths of a metre lower than
+/// it left still hurt in low gravity).
+pub fn judged_drop(top: f64, takeoff: f64, landing: f64) -> f32 {
+    if top - takeoff > JUMP_RISE_M {
+        (takeoff - landing).max(0.0) as f32
+    } else {
+        (top - landing).max(0.0) as f32
+    }
+}
+
+/// A rise above the takeoff past this is a jump, m.
+pub const JUMP_RISE_M: f64 = 0.2;
+
 /// Health a landing takes: `max(0, v - v_safe) * k`, or nothing into deep
 /// water. `jump_mps` is the walker's own jump speed: a landing no faster
 /// than a standing jump never hurts, on any body (a jump comes down at the
@@ -90,6 +107,24 @@ mod tests {
             let v = landing_speed(h, G);
             assert_eq!(bounded_impact(v, h, G), v, "{h} m");
         }
+    }
+
+    #[test]
+    fn a_jump_landing_a_little_lower_never_hurts_in_low_gravity() {
+        let cfg = SurvivalConfig::shipped().fall;
+        let g = 20.0;
+        // 12 m/s up, 3.6 m apex, landing half a metre below the takeoff:
+        // the old judging read ~12.8 m/s off the apex and hurt.
+        let (takeoff, top, landing) = (100.0, 103.6, 99.5);
+        let drop = judged_drop(top, takeoff, landing);
+        assert!((drop - 0.5).abs() < 1e-4, "{drop}");
+        let v = bounded_impact(12.8, drop, g);
+        assert_eq!(fall_damage(&cfg, v, g, 12.0, Landing::Ground), 0.0);
+        // Jumping off a real ledge still hurts: 8 m below the takeoff.
+        let v = bounded_impact(20.0, judged_drop(103.6, 100.0, 92.0), g);
+        assert!(fall_damage(&cfg, v, g, 12.0, Landing::Ground) > 0.0);
+        // A plain fall is judged from its top.
+        assert!((judged_drop(100.1, 100.0, 95.0) - 5.1).abs() < 1e-4);
     }
 
     #[test]

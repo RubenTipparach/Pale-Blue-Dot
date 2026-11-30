@@ -558,6 +558,9 @@ pub struct Watch {
     /// The highest radius the feet reached while airborne, m from the
     /// body's centre: a fall is judged against the drop from it.
     air_top: Option<f64>,
+    /// The radius the feet left the ground at (the last grounded one): a
+    /// jump is judged on how far below it it lands (`fall::judged_drop`).
+    takeoff: Option<f64>,
     /// Climbed metres not yet spent.
     climbed_m: f32,
     body_c_was: Option<f32>,
@@ -667,6 +670,9 @@ pub(crate) fn tick(
         let radius = o.radius_at(local);
         if !ground.grounded && !wet.body {
             watch.falling_mps = watch.falling_mps.max(-vertical);
+            if watch.air_top.is_none() {
+                watch.takeoff = Some(watch.stood_at.unwrap_or(radius));
+            }
             watch.air_top = Some(watch.air_top.map_or(radius, |top| top.max(radius)));
         }
         let gravity = match (scene.as_deref(), frame.as_deref()) {
@@ -687,7 +693,9 @@ pub(crate) fn tick(
             None
         };
         if let Some(landing) = landed {
-            let dropped = watch.air_top.map_or(0.0, |top| (top - radius) as f32);
+            let dropped = watch.air_top.map_or(0.0, |top| {
+                fall::judged_drop(top, watch.takeoff.unwrap_or(top), radius)
+            });
             let impact = fall::bounded_impact(watch.falling_mps, dropped, gravity);
             let jump = config.as_deref().map_or(0.0, |c| c.jump_speed);
             let pts = fall::fall_damage(&cfg.fall, impact, gravity, jump, landing);
@@ -699,6 +707,7 @@ pub(crate) fn tick(
         if ground.grounded || wet.body {
             watch.falling_mps = 0.0;
             watch.air_top = None;
+            watch.takeoff = None;
         }
         // ---- climbs: the feet rising while they stand (a layer stepped up)
         if ground.grounded {
