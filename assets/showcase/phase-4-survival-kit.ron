@@ -1,0 +1,38 @@
+// The phase-4 Survival showcase's second half (`survival-mode` 6.4): with
+// `--survival-kit` (a pack of survival goods and the still), in the Tahal
+// desert at noon, the parts the trunk's run cannot reach in order: heat,
+// sprint, the still, drowning, the dropped pack and its recovery.
+// Every act is the player's own input; nothing is set.
+(
+    goal: "Goal: heat, the still and a death in Survival",
+    at: Some((-1.700, -1.300)),
+    hour: 11.0,
+    survival: true,
+    shots: [
+        (
+            caption: "Heat: out in the desert sun",
+            max_s: 600.0,
+            acts: [Look(90.0, 0.0, 1.0), Wait(150.0), Pack(3.0), Still, Wait(200.0), Pack(3.0), Still],
+        ),
+        (
+            caption: "Sprint: hold Shift",
+            max_s: 120.0,
+            acts: [Hold("Shift+W", 12.0), Still],
+        ),
+        (
+            caption: "Set a still",
+            max_s: 150.0,
+            acts: [Place("block:still"), Look(0.0, -20.0, 1.0), Wait(10.0), Still],
+        ),
+        (
+            caption: "Under water: out of breath",
+            max_s: 600.0,
+            acts: [Shore, Dive(240.0), Still],
+        ),
+        (
+            caption: "Wake up and recover the dropped pack",
+            max_s: 600.0,
+            acts: [Revive, Pack(3.0), Still],
+        ),
+    ],
+)

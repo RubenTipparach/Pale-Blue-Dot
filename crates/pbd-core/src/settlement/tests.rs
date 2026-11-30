@@ -1626,7 +1626,9 @@ fn a_gate_passage_is_walled_on_both_sides() {
     let first_hit = |from: Vec3, to: Vec3| {
         let dir = to - from;
         mesh.positions
-            .chunks_exact(3)
+            .as_chunks::<3>()
+            .0
+            .iter()
             .filter_map(|t| {
                 let (a, b, c) = (Vec3::from(t[0]), Vec3::from(t[1]), Vec3::from(t[2]));
                 let (e1, e2) = (b - a, c - a);

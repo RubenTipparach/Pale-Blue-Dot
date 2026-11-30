@@ -800,6 +800,10 @@ pub mod accept {
     /// `now_s`, and the slots with one seed taken. `ground` and `over` are the
     /// cell's materials at the layer and the one above; `growing` whether a
     /// live crop is on it.
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "each input is a distinct fact about the cell; a struct would only rename them"
+    )]
     pub fn plant(
         ground: Material,
         over: Material,

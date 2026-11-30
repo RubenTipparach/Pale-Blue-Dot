@@ -46,6 +46,13 @@ pub mod punch;
 pub mod stroke;
 pub mod weapon;
 pub mod weapon_swing;
+
+/// Whether a hotbar item is drawn in the left hand beside a tool in the
+/// tool slot (`dual-wield`): a weapon or a light. The one predicate the
+/// drawing mirrors by and [`pbd_core::inventory::Hands`] puts the buttons by.
+pub fn left_handed(item: pbd_core::inventory::Item) -> bool {
+    light::LightKind::of(item).is_some() || weapon::weapon_of(item).is_some()
+}
 use stroke::{
     DigBeat, Gear, Meets, Motion, PunchSettings, ShovelSettings, StrokeClock, StrokeSettings,
     StrokeTool, SwingSettings,
@@ -1801,10 +1808,7 @@ fn hold(
     let in_hand = tools.hands(hotbar.as_deref()).shown();
     // With nothing in the tool slot a light is held in the right hand
     // (`light::hold_lights`), and the fist is put away.
-    let light_in_hand = item
-        .as_deref()
-        .and_then(|i| i.0)
-        .is_some_and(|i| light::LightKind::of(i).is_some() || weapon::weapon_of(i).is_some());
+    let light_in_hand = item.as_deref().and_then(|i| i.0).is_some_and(left_handed);
     let (kind, posed_from) = stroke_tool(in_hand);
     let tier = in_hand
         .map(|tool| tools.tier(tool).unwrap_or(Tier::Stone))

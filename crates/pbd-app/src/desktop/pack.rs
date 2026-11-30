@@ -592,27 +592,28 @@ pub fn spawn(
                                         ..default()
                                     })
                                     .with_children(|foot| {
-                                        // The hand over the hotbar's first slot,
-                                        // as the HUD has it beside the hotbar
-                                        // (`pack-tool-slot` decision 3): the
-                                        // baked rock is the ten slots wide.
+                                        // The HOTBAR label, then the hand over
+                                        // the hotbar's last slot, on the side of
+                                        // the hand that holds it (`dual-wield`,
+                                        // owner 2026-11-29).
                                         foot.spawn(Node {
                                             align_items: AlignItems::End,
+                                            justify_content: JustifyContent::SpaceBetween,
                                             column_gap: px(4),
                                             margin: UiRect::bottom(px(3)),
                                             ..default()
                                         })
                                         .with_children(
                                             |line| {
-                                                super::equipment::spawn_pack_hand(
-                                                    line, kit, &icons,
-                                                );
                                                 line.spawn(
                                                     KitText::new(
                                                         tr("pack.hotbar"),
                                                         ui_kit::TEXT_DIM,
                                                     )
                                                     .shadow(ui_kit::INK),
+                                                );
+                                                super::equipment::spawn_pack_hand(
+                                                    line, kit, &icons,
                                                 );
                                             },
                                         );

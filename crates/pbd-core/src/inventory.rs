@@ -718,92 +718,108 @@ impl Slots {
     }
 }
 
-/// Which hand a button drives (`dual-wield` design 1): the left button the
-/// left hand, the right button the right.
+/// A mouse button (`dual-wield` design 1).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Hand {
     Left,
     Right,
 }
 
-/// What the two hands hold (`dual-wield` design 1). The left hand is the tool
-/// slot; the right hand is the selected hotbar slot. The one rule for "what is
-/// in hand", read by single player and the server alike.
+/// What is in hand and which button works it (`dual-wield` design 1, owner
+/// 2026-11-29: "the buttons CHANGE ONLY WHEN DUAL WEILD ACTIVE, if not dual
+/// weilding, then left click is right hand"). The one rule for "what is in
+/// hand", read by single player, the server and the drawing alike.
+///
+/// Dual wielding is a tool in the tool slot (drawn in the right hand) and a
+/// selected hotbar item that is drawn in the left hand beside it: a weapon or
+/// a light (`dual` is the app's predicate, the one the drawing mirrors by).
+/// Then the left button works the left hand (the hotbar item) and the right
+/// button the right (the tool slot's tool). Otherwise one thing is in hand,
+/// drawn in the right: the left button works it (a hotbar tool, else the tool
+/// slot's, else bare hands) and the right button places or uses the hotbar
+/// item, as before dual wield.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Hands {
-    pub left: Option<Tool>,
-    pub right: Option<Item>,
+    /// The selected hotbar slot's item.
+    pub hotbar: Option<Item>,
+    /// The tool slot's tool.
+    pub slot: Option<Tool>,
+    /// Whether the hotbar item is drawn in the left hand beside the tool.
+    pub dual: bool,
 }
 
 impl Hands {
-    pub fn of(equipment: &Equipment, slots: &Slots) -> Self {
+    /// Both hands, with `left_handed` telling which hotbar items are held in
+    /// the left hand beside a tool (weapons and lights, in the app).
+    pub fn of(equipment: &Equipment, slots: &Slots, left_handed: impl Fn(Item) -> bool) -> Self {
+        let hotbar = slots.held().map(|s| s.item);
+        let slot = equipment.held();
         Self {
-            left: equipment.held(),
-            right: slots.held().map(|s| s.item),
+            hotbar,
+            slot,
+            dual: slot.is_some() && hotbar.is_some_and(left_handed),
         }
     }
 
-    /// The tool in the right hand, if the selected hotbar slot holds one.
-    pub fn right_tool(&self) -> Option<Tool> {
-        match self.right {
+    /// The tool on the hotbar, if the selected slot holds one.
+    pub fn hotbar_tool(&self) -> Option<Tool> {
+        match self.hotbar {
             Some(Item::Tool(tool)) => Some(tool),
             _ => None,
-        }
-    }
-
-    /// The tool that hand's button swings.
-    pub fn tool_for(&self, hand: Hand) -> Option<Tool> {
-        match hand {
-            Hand::Left => self.left,
-            Hand::Right => self.right_tool(),
         }
     }
 
     /// The tool drawn in front: a tool picked on the hotbar, else the tool
     /// slot's.
     pub fn shown(&self) -> Option<Tool> {
-        self.right_tool().or(self.left)
+        self.hotbar_tool().or(self.slot)
     }
 
-    /// A rod picked on the hotbar fishes with both buttons, as the rod
-    /// does today (left casts, right reels), so the left hand digs nothing
-    /// while it is out (`dual-wield` design 2).
-    fn rod_takes_both(&self, hand: Hand) -> bool {
-        hand == Hand::Left && self.right_tool() == Some(Tool::Rod)
+    /// The rod in front fishes with both buttons (left casts, right reels),
+    /// so neither digs while it is out (`dual-wield` design 2).
+    pub fn rod_out(&self) -> bool {
+        self.shown() == Some(Tool::Rod)
     }
 
     /// Whether either hand holds this tool.
     pub fn holds(&self, tool: Tool) -> bool {
-        self.left == Some(tool) || self.right_tool() == Some(tool)
+        self.hotbar_tool() == Some(tool) || self.slot == Some(tool)
     }
 
-    /// The tool that hand digs with and its tier: the rod digs nothing. A
+    /// The tool that button swings: dual, the left button the hotbar item's
+    /// (a weapon or a light, no tool) and the right the tool slot's; else
+    /// the left button the tool in front and the right none (it places).
+    pub fn tool_for(&self, button: Hand) -> Option<Tool> {
+        match (self.dual, button) {
+            (true, Hand::Left) => None,
+            (true, Hand::Right) => self.slot,
+            (false, Hand::Left) => self.shown(),
+            (false, Hand::Right) => None,
+        }
+    }
+
+    /// The tool that button digs with and its tier: the rod digs nothing. A
     /// hotbar tool not owned in the tool slot works at stone (design 1).
-    pub fn digging(&self, hand: Hand, equipment: &Equipment) -> Option<(Tool, Tier)> {
-        if self.rod_takes_both(hand) {
+    pub fn digging(&self, button: Hand, equipment: &Equipment) -> Option<(Tool, Tier)> {
+        if self.rod_out() {
             return None;
         }
-        let tool = self.tool_for(hand).filter(|t| t.digs())?;
+        let tool = self.tool_for(button).filter(|t| t.digs())?;
         Some((tool, equipment.tier(tool).unwrap_or(Tier::Stone)))
     }
 
-    /// Whether that hand is empty of tools, so its button digs bare. The
-    /// right hand is bare only when the hotbar slot is empty too.
-    pub fn bare(&self, hand: Hand) -> bool {
-        if self.rod_takes_both(hand) {
-            return false;
-        }
-        match hand {
-            Hand::Left => self.left.is_none(),
-            Hand::Right => self.right.is_none(),
-        }
+    /// Whether that button digs bare: only the left, and only when nothing
+    /// is in hand to swing (not dual, no tool).
+    pub fn bare(&self, button: Hand) -> bool {
+        button == Hand::Left && !self.dual && self.shown().is_none()
     }
 
-    /// Which hand works the ground this frame (design 2): the right one
-    /// while its button is down and it holds a tool, else the left. One
-    /// break at a time, so a held left button keeps the left hand.
+    /// Which button works the ground this frame (design 2): dual, the right
+    /// one while it alone is down; else always the left. One break at a
+    /// time, so a held left button keeps the left.
     pub fn working(&self, left_down: bool, right_down: bool) -> Hand {
-        if right_down && !left_down && self.right_tool().is_some() {
+        let _ = right_down;
+        if self.dual && !left_down {
             Hand::Right
         } else {
             Hand::Left
@@ -815,49 +831,69 @@ impl Hands {
 mod tests {
     use super::*;
 
-    #[test]
-    fn a_hotbar_tool_is_in_the_right_hand() {
-        let kit = Equipment::from_parts([true; 4], Some(Tool::Axe));
+    /// The app's predicate stands in: a seed good is "held in the left".
+    fn left_handed(item: Item) -> bool {
+        matches!(item, Item::Good(_))
+    }
+
+    fn hands(slot: Option<Tool>, hotbar: Option<Item>) -> (Equipment, Hands) {
+        let kit = Equipment::from_parts([true; 4], slot);
         let mut slots = Slots::new();
-        slots.set(6, Some(Stack::new(Item::Tool(Tool::Shovel), 1)));
-        slots.select(6);
-        let hands = Hands::of(&kit, &slots);
-        assert_eq!(
-            hands.shown(),
-            Some(Tool::Shovel),
-            "the hotbar pick is drawn"
-        );
-        assert_eq!(hands.tool_for(Hand::Right), Some(Tool::Shovel));
-        assert_eq!(hands.tool_for(Hand::Left), Some(Tool::Axe));
-        assert_eq!(hands.working(false, true), Hand::Right);
-        assert_eq!(hands.working(true, true), Hand::Left, "one break at a time");
-        assert_eq!(
-            hands.digging(Hand::Right, &kit),
-            Some((Tool::Shovel, Tier::Stone))
-        );
-        assert_eq!(
-            hands.digging(Hand::Left, &kit),
-            Some((Tool::Axe, Tier::Stone))
-        );
+        slots.set(0, hotbar.map(|i| Stack::new(i, 1)));
+        slots.select(0);
+        let hands = Hands::of(&kit, &slots, left_handed);
+        (kit, hands)
     }
 
     #[test]
-    fn a_hotbar_item_leaves_the_tool_slot_in_front() {
-        let kit = Equipment::from_parts([true; 4], Some(Tool::Axe));
-        let mut slots = Slots::new();
-        slots.set(0, Some(Stack::new(Item::Block(Material::Dirt), 3)));
-        for selected in [0, 1] {
-            slots.select(selected);
-            let hands = Hands::of(&kit, &slots);
-            assert_eq!(hands.shown(), Some(Tool::Axe));
-            assert_eq!(hands.tool_for(Hand::Right), None);
-            assert_eq!(hands.tool_for(Hand::Left), Some(Tool::Axe));
-            assert_eq!(
-                hands.working(false, true),
-                Hand::Left,
-                "the right button places"
-            );
-        }
+    fn dual_wield_puts_each_button_on_its_hand() {
+        let (kit, h) = hands(
+            Some(Tool::Shovel),
+            Some(Item::Good(crate::goods::Good::STONE_SPEAR)),
+        );
+        assert!(h.dual);
+        assert_eq!(h.tool_for(Hand::Left), None, "the left hand's item");
+        assert_eq!(h.tool_for(Hand::Right), Some(Tool::Shovel));
+        assert_eq!(
+            h.digging(Hand::Right, &kit),
+            Some((Tool::Shovel, Tier::Stone))
+        );
+        assert!(!h.bare(Hand::Left));
+        assert_eq!(h.working(false, true), Hand::Right);
+        assert_eq!(h.working(true, true), Hand::Left, "one break at a time");
+    }
+
+    #[test]
+    fn one_thing_in_hand_is_on_the_left_button() {
+        // The tool slot alone, with a block (not held in the left) picked.
+        let (kit, h) = hands(Some(Tool::Axe), Some(Item::Block(Material::Dirt)));
+        assert!(!h.dual);
+        assert_eq!(h.digging(Hand::Left, &kit), Some((Tool::Axe, Tier::Stone)));
+        assert_eq!(h.tool_for(Hand::Right), None, "the right button places");
+        assert_eq!(h.working(false, true), Hand::Left);
+        // A hotbar tool is the one in hand, over the tool slot's.
+        let (kit, h) = hands(Some(Tool::Axe), Some(Item::Tool(Tool::Shovel)));
+        assert!(!h.dual);
+        assert_eq!(h.shown(), Some(Tool::Shovel));
+        assert_eq!(
+            h.digging(Hand::Left, &kit),
+            Some((Tool::Shovel, Tier::Stone))
+        );
+        // A left-handed item with no tool beside it is the one in hand.
+        let (_, h) = hands(None, Some(Item::Good(crate::goods::Good::STONE_SPEAR)));
+        assert!(!h.dual);
+        assert_eq!(h.working(true, false), Hand::Left);
+        // Nothing at all: the left button digs bare.
+        let (_, h) = hands(None, None);
+        assert!(h.bare(Hand::Left) && !h.bare(Hand::Right));
+    }
+
+    #[test]
+    fn a_rod_in_front_digs_nothing() {
+        let (kit, h) = hands(Some(Tool::Rod), Some(Item::Block(Material::Dirt)));
+        assert!(h.rod_out());
+        assert_eq!(h.digging(Hand::Left, &kit), None);
+        assert!(!h.bare(Hand::Left));
     }
 
     /// Every tool's names, and every tiered one's, are in the locale file.

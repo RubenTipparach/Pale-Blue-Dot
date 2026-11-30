@@ -558,9 +558,17 @@ pub struct Watch {
     /// The highest radius the feet reached while airborne, m from the
     /// body's centre: a fall is judged against the drop from it.
     air_top: Option<f64>,
+    /// The radius the feet left the ground at (the last grounded one): a
+    /// jump is judged on how far below it it lands (`fall::judged_drop`).
+    takeoff: Option<f64>,
+    /// The feet's radius last frame, to tell a move by the game (a wake-up,
+    /// a lift out of the ground) from a fall.
+    radius_was: Option<f64>,
     /// Climbed metres not yet spent.
     climbed_m: f32,
     body_c_was: Option<f32>,
+    /// Seconds since the last `SURVIVAL_FEEL` line.
+    feel_log_s: f32,
     /// The body's state last frame: a change to fine counts `cool` or
     /// `warm` for the missions.
     state_was: Option<pbd_core::survival::temperature::BodyState>,
@@ -663,8 +671,21 @@ pub(crate) fn tick(
         };
         wet_now = wet.body;
         let radius = o.radius_at(local);
+        // Moved by the game, not by falling (2026-11-30, run 7: woken at
+        // the spawn before its ground had loaded, lifted out of it and
+        // judged a 7 m fall): no fall is carried across the move.
+        if fall::moved_not_fell(watch.radius_was, radius, vertical, dt) {
+            watch.falling_mps = 0.0;
+            watch.air_top = None;
+            watch.takeoff = None;
+            watch.stood_at = None;
+        }
+        watch.radius_was = Some(radius);
         if !ground.grounded && !wet.body {
             watch.falling_mps = watch.falling_mps.max(-vertical);
+            if watch.air_top.is_none() {
+                watch.takeoff = Some(watch.stood_at.unwrap_or(radius));
+            }
             watch.air_top = Some(watch.air_top.map_or(radius, |top| top.max(radius)));
         }
         let gravity = match (scene.as_deref(), frame.as_deref()) {
@@ -685,9 +706,20 @@ pub(crate) fn tick(
             None
         };
         if let Some(landing) = landed {
-            let dropped = watch.air_top.map_or(0.0, |top| (top - radius) as f32);
+            let dropped = watch.air_top.map_or(0.0, |top| {
+                fall::judged_drop(top, watch.takeoff.unwrap_or(top), radius)
+            });
             let impact = fall::bounded_impact(watch.falling_mps, dropped, gravity);
-            let pts = fall::fall_damage(&cfg.fall, impact, gravity, landing);
+            let jump = config.as_deref().map_or(0.0, |c| c.jump_speed);
+            let pts = fall::fall_damage(&cfg.fall, impact, gravity, jump, landing);
+            // MEASUREMENT (survival bot run 7): every landing from past two
+            // metres, so a run's log says how a fall into water or onto
+            // the ground was judged.
+            if dropped > 2.0 {
+                info!(
+                    "SURVIVAL_LANDING {landing:?} drop {dropped:.1} m impact {impact:.1} m/s hurt {pts:.1}"
+                );
+            }
             if pts > 0.0 {
                 hit(&mut save, &mut survival, Cause::Fall, pts);
             }
@@ -696,6 +728,7 @@ pub(crate) fn tick(
         if ground.grounded || wet.body {
             watch.falling_mps = 0.0;
             watch.air_top = None;
+            watch.takeoff = None;
         }
         // ---- climbs: the feet rising while they stand (a layer stepped up)
         if ground.grounded {
@@ -728,6 +761,25 @@ pub(crate) fn tick(
     };
     survival.feel_c = tick.feel_c;
     let vitals = save.vitals();
+    // MEASUREMENT (survival bot run 4): what the body feels, every ten
+    // seconds of play, so a run's log says why the body is or is not warming.
+    watch.feel_log_s += dt;
+    if watch.feel_log_s >= 10.0 {
+        watch.feel_log_s = 0.0;
+        let e = &conditions.exposure;
+        info!(
+            "SURVIVAL_FEEL air {:.1} C sun {:.0} W/m2 humid {:.2} wind {:.1} shaded {} sheltered {} wet {} feel {:.1} C body {:.2} C",
+            e.air_c,
+            e.sunlight_wm2,
+            e.humidity,
+            e.wind_mps,
+            e.shaded,
+            e.sheltered,
+            e.wet,
+            tick.feel_c,
+            vitals.as_ref().map_or(f32::NAN, |v| v.body_c)
+        );
+    }
     if let Some(v) = vitals.as_ref() {
         if let Some(was) = watch.body_c_was
             && dt > 0.0

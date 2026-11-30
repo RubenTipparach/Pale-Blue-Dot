@@ -57,6 +57,11 @@ const SIZE: f32 = super::slots::SLOT;
 const HOTBAR: f32 = 10.0 * super::slots::SLOT;
 /// How far left of the hotbar the tool slot stands.
 const APART: f32 = 4.0;
+/// Width of a row of the G picker, px.
+const PICKER_ROW: f32 = 140.0;
+/// How far right of the hotbar's centre the HUD's coins begin: past the
+/// tool slot, which sits at the hotbar's right end.
+pub const COINS_LEFT: f32 = HOTBAR / 2.0 + APART + SIZE + 6.0;
 /// The lit row of the picker: the rune's dim step under it.
 fn lit_row() -> Color {
     ui_kit::RUNE_DIM.with_alpha(0.45)
@@ -259,7 +264,12 @@ pub fn spawn(
     if !existing.is_empty() {
         return;
     }
-    let left = -HOTBAR / 2.0 - APART - SIZE;
+    // Right of the hotbar, on the side of the hand that holds it
+    // (`dual-wield`, owner 2026-11-29); the coins sit right of it.
+    let left = HOTBAR / 2.0 + APART;
+    // The picker ends at the cell's right edge, so it opens over the hotbar
+    // rather than off the screen's side: its rows and frame padding.
+    let picker_left = left + SIZE - (PICKER_ROW + 2.0 * 14.0);
     // Hovered while the pack has the pointer: what is in hand.
     commands
         .spawn(tool_cell(
@@ -282,7 +292,7 @@ pub fn spawn(
                 position_type: PositionType::Absolute,
                 bottom: px(super::slots::HOTBAR_BOTTOM + SIZE + 6.0),
                 left: percent(50),
-                margin: UiRect::left(px(left)),
+                margin: UiRect::left(px(picker_left)),
                 flex_direction: FlexDirection::Column,
                 row_gap: px(2),
                 padding: UiRect::all(px(14)),
@@ -307,7 +317,7 @@ pub fn spawn(
                             align_items: AlignItems::Center,
                             column_gap: px(4),
                             padding: UiRect::axes(px(3), px(2)),
-                            width: px(140),
+                            width: px(PICKER_ROW),
                             ..default()
                         },
                         BackgroundColor(Color::NONE),

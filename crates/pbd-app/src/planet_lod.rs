@@ -442,10 +442,62 @@ pub struct FineSet {
     /// tree test searched the ~3900 records per call, thousands of calls a
     /// frame in a bot's plan).
     finest_index: std::sync::OnceLock<HashMap<u32, usize>>,
+    /// The finest records by a 16 m grid over the sphere, built on first use:
+    /// the records near the eye without a pass over every record (run 9: the
+    /// interact offers scanned them all on every frame the eye moved).
+    finest_grid: std::sync::OnceLock<HashMap<[i32; 3], Vec<u32>>>,
 }
+
+/// The side of a cell of [`FineSet::finest_near`]'s grid, metres.
+const NEAR_GRID_M: f32 = 16.0;
 
 impl FineSet {
     /// The finest record holding cell `key`, by the index.
+    /// The indices into [`Self::finest_records`], ascending, of every record
+    /// whose direction lies within `metres` along the ground of `toward` (and
+    /// a few more beyond): a superset of what a pass over every record with
+    /// `up.dot(toward) >= cos(metres / R)` keeps, in the same order, so a scan
+    /// over these finds what the full pass found.
+    pub fn finest_near(&self, toward: Vec3, metres: f32) -> Vec<usize> {
+        // MEASUREMENT (run 9's before and after in one sitting, one exe):
+        // `PBD_NEAR_FULL_SCAN=1` hands back every record, as the scans were.
+        static FULL: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        if *FULL.get_or_init(|| std::env::var_os("PBD_NEAR_FULL_SCAN").is_some()) {
+            return (0..self.levels[3].len()).collect();
+        }
+        let Some(dir) = toward.try_normalize() else {
+            return Vec::new();
+        };
+        let grid = self.finest_grid.get_or_init(|| {
+            let mut grid: HashMap<[i32; 3], Vec<u32>> = HashMap::default();
+            for (i, r) in self.levels[3].iter().enumerate() {
+                if let Some(d) = Vec3::from_slice(&r.direction_height[..3]).try_normalize() {
+                    grid.entry(near_bucket(d * PLANET_RADIUS))
+                        .or_default()
+                        .push(i as u32);
+                }
+            }
+            grid
+        });
+        let at = dir * PLANET_RADIUS;
+        let (lo, hi) = (
+            near_bucket(at - Vec3::splat(metres)),
+            near_bucket(at + Vec3::splat(metres)),
+        );
+        let mut out = Vec::new();
+        for x in lo[0]..=hi[0] {
+            for y in lo[1]..=hi[1] {
+                for z in lo[2]..=hi[2] {
+                    if let Some(v) = grid.get(&[x, y, z]) {
+                        out.extend(v.iter().map(|&i| i as usize));
+                    }
+                }
+            }
+        }
+        out.sort_unstable();
+        out
+    }
+
     pub fn finest_index_of(&self, key: u32) -> Option<usize> {
         self.finest_index
             .get_or_init(|| levels_index(&self.levels[3]))
@@ -1468,7 +1520,14 @@ pub(crate) fn generate_fine_live_on(
         river,
         // Built here, on the set's own task, not on the frame that first asks.
         finest_index,
+        finest_grid: Default::default(),
     }
+}
+
+/// A point's cell of the near grid.
+fn near_bucket(p: Vec3) -> [i32; 3] {
+    let c = (p / NEAR_GRID_M).floor();
+    [c.x as i32, c.y as i32, c.z as i32]
 }
 
 /// The finest records by cell key.
@@ -2309,6 +2368,40 @@ mod tests {
         }
         assert!(checked > 100, "{checked} shared cells checked");
     }
+
+    /// The near grid hands back, in order, every record a full pass keeps
+    /// within a reach, wherever the eye stands in the set (run 9).
+    #[test]
+    fn the_near_records_are_the_full_passs() {
+        let anchor = Vec3::new(0.3, 0.8, -0.5).normalize();
+        let set = generate_fine(anchor, &ColumnSettings::default(), &Edits::new());
+        let records = set.finest_records();
+        for (k, metres) in [(0usize, 7.0_f32), (97, 9.0), (1201, 13.0), (2500, 5.0)] {
+            let toward = Vec3::from_slice(&records[k.min(records.len() - 1)].direction_height[..3])
+                * 1.0001
+                + Vec3::new(0.0, 1e-5, 0.0);
+            let cos = (metres / PLANET_RADIUS).cos();
+            let t = toward.normalize();
+            let full: Vec<usize> = (0..records.len())
+                .filter(|&i| {
+                    Vec3::from_slice(&records[i].direction_height[..3])
+                        .try_normalize()
+                        .is_some_and(|u| u.dot(t) >= cos)
+                })
+                .collect();
+            let near: Vec<usize> = set
+                .finest_near(toward, metres)
+                .into_iter()
+                .filter(|&i| {
+                    Vec3::from_slice(&records[i].direction_height[..3])
+                        .try_normalize()
+                        .is_some_and(|u| u.dot(t) >= cos)
+                })
+                .collect();
+            assert!(!full.is_empty());
+            assert_eq!(near, full, "at record {k}, {metres} m");
+        }
+    }
 }
 
 #[cfg(test)]
@@ -2330,6 +2423,7 @@ mod near_field_tests {
             columns: ColumnTier::empty(),
             river: Default::default(),
             finest_index: Default::default(),
+            finest_grid: Default::default(),
         }
     }
 

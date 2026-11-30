@@ -337,6 +337,12 @@ pub struct Launch {
     /// `--survival-kit`: one of each survival good and both new stations in
     /// the pack (`survival-mode` 4.10, a capture instrument).
     pub survival_kit: bool,
+    /// `--intro-done`: a test start past the starter trunk's intro
+    /// (`survival-mode` design, "Run 8"): "Make a fire" and every mission
+    /// above it marked done in the world's record, and the intro's results
+    /// owned (stone axe, shovel and pickaxe, a workbench and a campfire in
+    /// the pack), so a Survival run starts at the path picker.
+    pub intro_done: bool,
     /// `--lay-weapons <m>`: each weapon laid as a drop in a row that far
     /// ahead (`survival-mode` 4.10, a capture instrument).
     pub lay_weapons: Option<f32>,
@@ -676,6 +682,7 @@ impl Launch {
             pick_glow: None,
             hold: None,
             survival_kit: false,
+            intro_done: false,
             lay_weapons: None,
             pitch: None,
             yaw: None,
@@ -1031,6 +1038,7 @@ impl Launch {
                     );
                 }
                 "--survival-kit" => result.survival_kit = true,
+                "--intro-done" => result.intro_done = true,
                 "--lay-weapons" => {
                     i += 1;
                     result.lay_weapons = Some(
@@ -1736,7 +1744,22 @@ impl Launch {
                 || result.fly,
             "--height requires --fly, or --view shore or dive with a static --capture"
         );
+        result.resume_checkpoint();
         result
+    }
+
+    /// A showcase resumed from a checkpoint (`--world` with `--showcase-from`
+    /// past the first shot; owner, 2026-11-30: "You also shouldn't have to
+    /// start from scratch every time. Save checkpoints"): the saved world's
+    /// own place and clock stand, not the shot list's start.
+    fn resume_checkpoint(&mut self) {
+        if self.showcase.is_some() && self.world.is_some() && self.showcase_from > 1 {
+            self.at = None;
+            self.spawn = None;
+            self.yaw = None;
+            self.time = None;
+            self.day = None;
+        }
     }
 }
 
@@ -1871,6 +1894,9 @@ pub fn run(args: &[String]) {
         .map(|slot| arrival::Arrival::new(&slot.file.name, restored.is_none()));
     let step = Duration::from_secs_f64(1.0 / FIXED_HZ);
     let mut app = App::new();
+    if launch.intro_done {
+        app.insert_resource(pbd_app::missions::IntroDone);
+    }
     app.add_plugins(
         DefaultPlugins
             .set(AssetPlugin {
@@ -2277,6 +2303,10 @@ pub fn run(args: &[String]) {
     .init_resource::<menu::Rebinding>()
     .add_systems(Startup, menu::spawn)
     .add_systems(
+        PostUpdate,
+        menu::one_close_x.after(bevy::ui::UiSystems::Layout),
+    )
+    .add_systems(
         PostStartup,
         (
             slots::spawn,
@@ -2503,7 +2533,12 @@ pub fn run(args: &[String]) {
             (pbd_app::kitchen::refresh_effects, kitchen::show_effects),
             kitchen::scripted.after(farm::scripted),
             glow_plants::hold_script.run_if(pbd_app::loading::ready),
-            (survival_kit::give_kit, survival_kit::lay_weapons).run_if(pbd_app::loading::ready),
+            (
+                survival_kit::give_kit,
+                survival_kit::give_intro,
+                survival_kit::lay_weapons,
+            )
+                .run_if(pbd_app::loading::ready),
             (farm::show, farm::show_note, regrow_view::show),
             farm::step_water.run_if(pbd_app::loading::ready),
             farm::scripted.after(digging::scripted_dig),
@@ -6472,6 +6507,36 @@ mod tests {
     /// `planet_gen::tests::version_4_makes_the_ground_every_old_world_was_made_on`.
     /// Version 5 moves the moisture, not the heights, and the spawn is on
     /// fields there too.
+    #[test]
+    fn a_showcase_resumed_from_a_checkpoint_keeps_the_saves_place_and_clock() {
+        let args = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        let fresh = Launch::parse(&args(&["--showcase", "phase-4-survival"]));
+        assert!(
+            fresh.at.is_some() && fresh.time.is_some(),
+            "a fresh run starts where the file says"
+        );
+        let resumed = Launch::parse(&args(&[
+            "--showcase",
+            "phase-4-survival",
+            "--world",
+            "ckpt",
+            "--showcase-from",
+            "9",
+        ]));
+        assert_eq!(resumed.showcase_from, 9);
+        assert!(resumed.at.is_none() && resumed.time.is_none() && resumed.yaw.is_none());
+        let first = Launch::parse(&args(&[
+            "--showcase",
+            "phase-4-survival",
+            "--world",
+            "ckpt",
+        ]));
+        assert!(
+            first.at.is_some(),
+            "a named world from shot 1 is a new start"
+        );
+    }
+
     #[test]
     fn an_old_worlds_spawn_column_is_the_ground_it_was() {
         let old = pbd_app::saves::Slot {

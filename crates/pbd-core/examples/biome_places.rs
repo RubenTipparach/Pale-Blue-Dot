@@ -33,7 +33,7 @@ fn main() {
     let mut best = f32::MAX;
     for d in sphere(400_000) {
         let (lat, lon) = geo::lat_lon(d).degrees();
-        let e = (lat as f32 - SPAWN.0).powi(2) + (lon as f32 - SPAWN.1).powi(2);
+        let e = (lat - SPAWN.0).powi(2) + (lon - SPAWN.1).powi(2);
         if e < best {
             best = e;
             spawn = d;

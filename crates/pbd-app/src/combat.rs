@@ -616,8 +616,20 @@ pub fn swing(
     // The claim: a weapon's click is always a strike's; a tool's only on a
     // creature or a townsperson in Survival, or while its swing runs on.
     let running = combat.clock.under().is_some();
-    claim.0 = (weapon && (captured || combat.scripted.is_some()))
-        || (mode.is_survival() && (something || running) && (left_down || running));
+    // Dual wielding (`dual-wield` design 1), the tool slot's tool works the
+    // ground on the right button: the weapon claims only its own button
+    // and its swing, so the tool can aim and dig beside it (2026-11-30: a
+    // spear held beside the shovel, and no block could be dug at all).
+    let dual = tools
+        .as_deref()
+        .is_some_and(|t| t.hands(hotbar.as_deref()).dual);
+    claim.0 = weapon_claims(
+        weapon,
+        captured || combat.scripted.is_some(),
+        dual,
+        left_down,
+        running,
+    ) || (mode.is_survival() && (something || running) && (left_down || running));
     // The melee swing's rule.
     let melee_pressed =
         left_down && claim.0 && !matches!(hand.left, Some(SwingKind::Bow)) && combat.held.is_none();
@@ -1466,6 +1478,13 @@ impl Plugin for CombatPlugin {
                     .run_if(crate::world_open),
             );
     }
+}
+
+/// Whether a weapon in hand claims the click (`survival-mode` combat C1,
+/// `dual-wield` design 1): always, held alone; beside a tool, only while
+/// its own (left) button is down or its swing runs on.
+fn weapon_claims(weapon: bool, playing: bool, dual: bool, left_down: bool, running: bool) -> bool {
+    weapon && playing && (!dual || left_down || running)
 }
 
 #[cfg(test)]

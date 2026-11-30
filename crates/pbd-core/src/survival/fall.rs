@@ -38,9 +38,44 @@ pub fn bounded_impact(peak_mps: f32, dropped_m: f32, gravity_mps2: f32) -> f32 {
     peak_mps.min(1.1 * free + 0.5)
 }
 
+/// The drop a landing is judged on, m. A plain fall is judged from the
+/// highest point reached (`top`). A jump (the feet rose more than
+/// [`JUMP_RISE_M`] above `takeoff`) is judged only on how far below the
+/// takeoff it lands: the jump's own height is the walker's, not a fall
+/// (run 6, 2026-11-30: a jump landing a few tenths of a metre lower than
+/// it left still hurt in low gravity).
+pub fn judged_drop(top: f64, takeoff: f64, landing: f64) -> f32 {
+    if top - takeoff > JUMP_RISE_M {
+        (takeoff - landing).max(0.0) as f32
+    } else {
+        (top - landing).max(0.0) as f32
+    }
+}
+
+/// Whether the feet's radius moved this frame by more than the body's own
+/// speed along up could carry them (with a metre to spare): the game moved
+/// the walker (a wake-up at the spawn, a lift out of the ground), and no
+/// fall is carried across it (run 7, 2026-11-30: woken at a spawn whose
+/// ground had not loaded, lifted out and judged a 7 m fall).
+pub fn moved_not_fell(was: Option<f64>, now: f64, vertical_mps: f32, dt: f32) -> bool {
+    was.is_some_and(|was| (now - was).abs() > 1.0 + 2.0 * f64::from(vertical_mps.abs() * dt))
+}
+
+/// A rise above the takeoff past this is a jump, m.
+pub const JUMP_RISE_M: f64 = 0.2;
+
 /// Health a landing takes: `max(0, v - v_safe) * k`, or nothing into deep
-/// water.
-pub fn fall_damage(cfg: &FallConfig, impact_mps: f32, gravity_mps2: f32, landing: Landing) -> f32 {
+/// water. `jump_mps` is the walker's own jump speed: a landing no faster
+/// than a standing jump never hurts, on any body (a jump comes down at the
+/// speed it went up, and on a body under about 0.82 g the 12 m/s jump is
+/// faster than the safe height's speed; run 5, 2026-11-30).
+pub fn fall_damage(
+    cfg: &FallConfig,
+    impact_mps: f32,
+    gravity_mps2: f32,
+    jump_mps: f32,
+    landing: Landing,
+) -> f32 {
     if let Landing::Water { depth_layers } = landing
         && depth_layers >= cfg.water_depth_layers
     {
@@ -49,12 +84,27 @@ pub fn fall_damage(cfg: &FallConfig, impact_mps: f32, gravity_mps2: f32, landing
     if !impact_mps.is_finite() || gravity_mps2 < 0.1 {
         return 0.0;
     }
-    (impact_mps - safe_speed(cfg, gravity_mps2)).max(0.0) * cfg.pts_per_mps
+    let safe = safe_speed(cfg, gravity_mps2).max(jump_mps.max(0.0) + JUMP_MARGIN_MPS);
+    (impact_mps - safe).max(0.0) * cfg.pts_per_mps
 }
+
+/// Over a standing jump's own speed, m/s: a frame's sampling of the
+/// landing, so a jump onto its own level never reads a hair faster.
+const JUMP_MARGIN_MPS: f32 = 0.3;
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_move_by_the_game_is_not_a_fall() {
+        // Falling 20 m/s for a 60th of a second: a third of a metre.
+        assert!(!moved_not_fell(Some(100.0), 99.67, -20.0, 1.0 / 60.0));
+        // Lifted 15 m in a frame, or put 10 m down: moved.
+        assert!(moved_not_fell(Some(100.0), 115.0, 0.0, 1.0 / 60.0));
+        assert!(moved_not_fell(Some(100.0), 90.0, -1.0, 1.0 / 60.0));
+        assert!(!moved_not_fell(None, 90.0, 0.0, 1.0 / 60.0));
+    }
     use crate::gravity::SURFACE_GRAVITY_MPS2_PER_G;
     use crate::survival::config::SurvivalConfig;
 
@@ -66,7 +116,7 @@ mod tests {
         // A 1 m drop under a push that reads 40 m/s for one frame.
         let v = bounded_impact(40.0, 1.0, G);
         assert!(v < 8.5, "{v}");
-        assert_eq!(fall_damage(&cfg.fall, v, G, Landing::Ground), 0.0);
+        assert_eq!(fall_damage(&cfg.fall, v, G, 0.0, Landing::Ground), 0.0);
         assert_eq!(bounded_impact(40.0, 0.0, G), 0.5);
     }
 
@@ -79,9 +129,27 @@ mod tests {
     }
 
     #[test]
+    fn a_jump_landing_a_little_lower_never_hurts_in_low_gravity() {
+        let cfg = SurvivalConfig::shipped().fall;
+        let g = 20.0;
+        // 12 m/s up, 3.6 m apex, landing half a metre below the takeoff:
+        // the old judging read ~12.8 m/s off the apex and hurt.
+        let (takeoff, top, landing) = (100.0, 103.6, 99.5);
+        let drop = judged_drop(top, takeoff, landing);
+        assert!((drop - 0.5).abs() < 1e-4, "{drop}");
+        let v = bounded_impact(12.8, drop, g);
+        assert_eq!(fall_damage(&cfg, v, g, 12.0, Landing::Ground), 0.0);
+        // Jumping off a real ledge still hurts: 8 m below the takeoff.
+        let v = bounded_impact(20.0, judged_drop(103.6, 100.0, 92.0), g);
+        assert!(fall_damage(&cfg, v, g, 12.0, Landing::Ground) > 0.0);
+        // A plain fall is judged from its top.
+        assert!((judged_drop(100.1, 100.0, 95.0) - 5.1).abs() < 1e-4);
+    }
+
+    #[test]
     fn no_gravity_no_fall_damage() {
         let cfg = SurvivalConfig::shipped();
-        assert_eq!(fall_damage(&cfg.fall, 30.0, 0.0, Landing::Ground), 0.0);
+        assert_eq!(fall_damage(&cfg.fall, 30.0, 0.0, 0.0, Landing::Ground), 0.0);
     }
 
     /// The speed after falling `layers` metres from rest under `g`.
@@ -93,18 +161,30 @@ mod tests {
     fn a_two_layer_step_never_hurts() {
         let cfg = SurvivalConfig::shipped().fall;
         assert_eq!(
-            fall_damage(&cfg, landing_speed(2.0, G), G, Landing::Ground),
+            fall_damage(&cfg, landing_speed(2.0, G), G, 0.0, Landing::Ground),
             0.0
         );
         // Nor a standing jump's 12 m/s landing.
-        assert_eq!(fall_damage(&cfg, 12.0, G, Landing::Ground), 0.0);
+        assert_eq!(fall_damage(&cfg, 12.0, G, 0.0, Landing::Ground), 0.0);
+    }
+
+    /// Run 5: on a body of 0.8 g the 12 m/s standing jump came down 0.8
+    /// points harder than the safe height; a landing at the jump's own speed
+    /// never hurts, and a real fall past it still does.
+    #[test]
+    fn a_standing_jump_never_hurts_in_low_gravity() {
+        let cfg = SurvivalConfig::shipped().fall;
+        let g = 0.8 * G;
+        assert!(safe_speed(&cfg, g) < 12.0);
+        assert_eq!(fall_damage(&cfg, 12.0, g, 12.0, Landing::Ground), 0.0);
+        assert!(fall_damage(&cfg, landing_speed(6.0, g), g, 12.0, Landing::Ground) > 0.0);
     }
 
     #[test]
     fn a_twenty_layer_fall_takes_about_80() {
         let cfg = SurvivalConfig::shipped().fall;
-        let twenty = fall_damage(&cfg, landing_speed(20.0, G), G, Landing::Ground);
-        let ten = fall_damage(&cfg, landing_speed(10.0, G), G, Landing::Ground);
+        let twenty = fall_damage(&cfg, landing_speed(20.0, G), G, 0.0, Landing::Ground);
+        let ten = fall_damage(&cfg, landing_speed(10.0, G), G, 0.0, Landing::Ground);
         assert!((twenty - 80.0).abs() < 1.0, "{twenty}");
         assert!((ten - 40.0).abs() < 1.0, "{ten}");
         assert!(ten < twenty);
@@ -113,8 +193,14 @@ mod tests {
     #[test]
     fn the_same_fall_hurts_less_on_a_half_gravity_body() {
         let cfg = SurvivalConfig::shipped().fall;
-        let home = fall_damage(&cfg, landing_speed(20.0, G), G, Landing::Ground);
-        let half = fall_damage(&cfg, landing_speed(20.0, G / 2.0), G / 2.0, Landing::Ground);
+        let home = fall_damage(&cfg, landing_speed(20.0, G), G, 0.0, Landing::Ground);
+        let half = fall_damage(
+            &cfg,
+            landing_speed(20.0, G / 2.0),
+            G / 2.0,
+            0.0,
+            Landing::Ground,
+        );
         assert!(half > 0.0 && half < home, "{half} against {home}");
     }
 
@@ -123,10 +209,10 @@ mod tests {
         let cfg = SurvivalConfig::shipped().fall;
         let v = landing_speed(20.0, G);
         assert_eq!(
-            fall_damage(&cfg, v, G, Landing::Water { depth_layers: 2 }),
+            fall_damage(&cfg, v, G, 0.0, Landing::Water { depth_layers: 2 }),
             0.0
         );
-        assert!(fall_damage(&cfg, v, G, Landing::Water { depth_layers: 1 }) > 70.0);
+        assert!(fall_damage(&cfg, v, G, 0.0, Landing::Water { depth_layers: 1 }) > 70.0);
     }
 
     #[test]
