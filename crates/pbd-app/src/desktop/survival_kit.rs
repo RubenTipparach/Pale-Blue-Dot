@@ -71,15 +71,18 @@ pub fn give_intro(
     hotbar: Option<ResMut<Hotbar>>,
     tools: Option<ResMut<pbd_app::fish::ToolSlot>>,
     save: Option<ResMut<pbd_app::saves::WorldSave>>,
-    mut done: Local<bool>,
+    mut done: Local<Option<u64>>,
 ) {
     let (Some(mut hotbar), Some(mut tools), Some(mut save)) = (hotbar, tools, save) else {
         return;
     };
-    if !launch.intro_done || *done {
+    // Once a world: a `--new-world` start opens a second world after the
+    // first (Day pass 2: the kit went to the first and the cold leg had no
+    // campfire to set down).
+    if !launch.intro_done || *done == Some(save.serial()) {
         return;
     }
-    *done = true;
+    *done = Some(save.serial());
     use pbd_core::inventory::{Tier, Tool};
     for tool in [Tool::Axe, Tool::Shovel, Tool::Pickaxe] {
         let _ = tools.0.grant(tool, Tier::Stone);
