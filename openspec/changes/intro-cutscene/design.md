@@ -399,10 +399,12 @@ also needs Fire and is a trunk leaf.
         private.";
       - Necromoria, Quo: "Still warm down there. Don't touch anything.";
         Zib: "Look, caveman. Their windmills outlived them.";
-      - Metropoline, after Quo's line on the air, Zib: "Hands off the hatch,
-        Quo. You'll spend all our fuel.";
-      - Solaria, Zib: "Water mills on every stream, gardens on every
-        roof."; Quo: "Not one shopping mall. Tragic."
+      - Metropoline, after Quo's line on the air, Quo (the owner's line,
+        2026-12-01): "I wanna get some Prodermon cards, maybe we'll come back
+        after we drop off caveman.";
+      - Solaria (the owner's lines, 2026-12-01), Zib: "People and plants
+        living in harmony. It's a utopia!"; Quo: "Not one shopping mall.
+        Tragic."
     - **The pee break is asked for on leaving home** ("the pee comment
       should start when we are about to fly away from Tenebris to Sequoia"):
       Quo's line moves from the cabin to the end of the orbit of home, just
