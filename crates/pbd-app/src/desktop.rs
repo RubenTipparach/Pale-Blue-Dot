@@ -3151,7 +3151,15 @@ fn load_on_cue(
     if let Some(name) = launch.new_world.as_deref() {
         *asked = true;
         let seed = pbd_core::planet_gen::TerrainConfig::TENEBRIS.seed;
-        match saves::create(&pbd_app::paths::saves_dir(), name, seed) {
+        // A Survival showcase's new world is a Survival one, as its memory
+        // world is (overnight 5: `--new-world` made an Explorer world, so a
+        // drink shot's F was never offered and `Drink` stalled).
+        let mode = if launch.showcase.as_ref().is_some_and(|(_, f)| f.survival) {
+            pbd_core::survival::WorldMode::Survival
+        } else {
+            pbd_core::survival::WorldMode::Explorer
+        };
+        match saves::create_in(&pbd_app::paths::saves_dir(), name, seed, mode) {
             Ok(slot) => {
                 info!(
                     "--new-world: made '{name}' ({}) at frame {}",

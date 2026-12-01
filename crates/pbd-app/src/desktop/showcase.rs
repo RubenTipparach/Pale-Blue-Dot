@@ -575,6 +575,10 @@ struct Bot {
     /// (`map::river_water`); each walk on heads for it (night run: ten
     /// minutes walked straight away from the start found none).
     fresh_toward: Option<Vec3>,
+    /// The water a `Fresh` or `Shore` act ended facing: the `Drink` after
+    /// it walks toward this point, not on along whatever heading the body
+    /// has (overnight 5: it walked 25 s on past the river into a pit).
+    drink_water: Option<Vec3>,
     /// Tame: the centre of the nearest herd of the wanted kind, walked to.
     herd_goal: Option<Vec3>,
     /// The hex route being walked (`mission-playthrough` 3.7), the goal it
@@ -4815,6 +4819,7 @@ fn run(
                 };
                 let toward = tangent(water - stand, s.up);
                 if bot.steer(s, out, toward, -0.15) || bot.phase_s > 3.0 {
+                    bot.drink_water = Some(water);
                     Status::Done
                 } else {
                     Status::Running
@@ -4968,10 +4973,17 @@ fn run(
                 if step.drink {
                     bot.next_phase();
                 } else {
+                    // Toward the water the shore act found, while it is
+                    // still ahead; on along the heading without one.
+                    let way = bot
+                        .drink_water
+                        .map(|w| tangent(w - s.feet, s.up))
+                        .filter(|t| t.length() > 0.5)
+                        .map_or(s.heading, Vec3::normalize);
                     if step.forward {
                         out.held.insert(KeyCode::KeyW);
                     }
-                    bot.steer(s, out, s.heading, DRINK_PITCH);
+                    bot.steer(s, out, way, DRINK_PITCH);
                     if bot.act_s > 25.0 {
                         return Status::Fail("no water in reach to drink".into());
                     }
@@ -4988,6 +5000,7 @@ fn run(
                 }
             }
             if bot.phase_s > gap * (*n as f32 + 1.0) {
+                bot.drink_water = None;
                 Status::Done
             } else {
                 Status::Running
@@ -7232,36 +7245,59 @@ fn map_fresh_water(up: Vec3) -> Option<Vec3> {
     None
 }
 
+/// `Fresh`: the highest a bank may stand over the water it leads to, m. The
+/// drink looks down at [`DRINK_PITCH`] with a 3 m reach from an eye 1.6 m
+/// up, so water much more than a layer and a half under the feet is out of
+/// reach from the bank.
+const FRESH_BANK_M: f32 = 1.5;
+
 fn fresh_shore(s: &Sight, east: Vec3, north: Vec3) -> Option<(Vec3, Vec3)> {
     let up = s.up;
     let at = |along: Vec3, m: f32| (up * PLANET_RADIUS + along * m).normalize();
     let heights = |d: Vec3| pbd_app::river_walk::cell_heights(Some(s.contact), d);
+    // Only water the live ground holds (overnight 5: a column not yet
+    // loaded fell back to the generated river's height, and the walk was
+    // led to a dry hollow at 11.323 S 23.029 W where F found no water).
+    let live = |d: Vec3| {
+        s.contact
+            .column_water(d * (PLANET_RADIUS + 400.0))
+            .is_some()
+    };
     let open = |d: Vec3| {
         let (ground, top) = heights(d);
-        top > 0.6 && top - ground > 0.9
+        live(d) && top > 0.6 && top - ground > 0.9
+    };
+    // The dry stand before the water on a bearing, m from the feet, if the
+    // bank there is low enough for the drink's reach to meet the water.
+    let stand_for = |along: Vec3, r: f32| {
+        let mut stand = r - 2.0;
+        while stand > 0.0 {
+            let (ground, top) = heights(at(along, stand));
+            if top - ground < 0.05 {
+                break;
+            }
+            stand -= 1.0;
+        }
+        let water = heights(at(along, r + 1.0)).1;
+        let bank = heights(at(along, stand.max(0.0))).0;
+        (bank - water < FRESH_BANK_M).then_some(stand)
     };
     for r in (4..400).step_by(2) {
         let r = r as f32;
-        let mut best: Option<(Vec3, f32)> = None;
+        let mut best: Option<(Vec3, f32, f32)> = None;
         for a in 0..64 {
             let a = a as f32 / 64.0 * std::f32::consts::TAU;
             let along = east * a.cos() + north * a.sin();
             if open(at(along, r)) && open(at(along, r + 2.0)) {
                 let turn = signed_angle(s.heading, along, up).abs();
-                if best.is_none_or(|b| turn < b.1) {
-                    best = Some((along, turn));
+                if best.is_none_or(|b| turn < b.1)
+                    && let Some(stand) = stand_for(along, r)
+                {
+                    best = Some((along, turn, stand));
                 }
             }
         }
-        if let Some((along, _)) = best {
-            let mut stand = r - 2.0;
-            while stand > 0.0 {
-                let (ground, top) = heights(at(along, stand));
-                if top - ground < 0.05 {
-                    break;
-                }
-                stand -= 1.0;
-            }
+        if let Some((along, _, stand)) = best {
             let d = at(along, r + 1.0);
             let water = d * (PLANET_RADIUS + heights(d).1);
             let g = at(along, stand.max(0.0));
