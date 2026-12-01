@@ -603,6 +603,42 @@ also needs Fire and is a trunk leaf.
        from there the saucer is in sunlight. A body's material is its own,
        so no other is darkened with it.
 
+    m. **The question in the engine** (step 4). After the voyage, back in
+       the cabin in first person facing Zib and Quo: Zib's line; 5 s in the
+       dish's 11 s of choreography (M41's): the hatch in the dome lights,
+       the dish (baked in `cabin.glb`, M41's profile at 0.6, its arm, bowl
+       and emitter one lathed form) drops on its arm between the player and
+       the aliens, above their heads, turns its emitter to the eyes, its
+       three rings close in as it charges (the aliens surprised), and it
+       fires: a shot from the emitter to the eyes and white. Its charge goes
+       into the light field. The look follows it down as M41's.
+    n. **The vortex in the engine** (step 4). A baked tunnel round the
+       camera (`tools/art/vortex_model.py`: a tube seen from inside, its
+       streaks painted, drawn additive and tinted era by era, cooling from
+       firelight to violet), turning and sliding faster as the eras pass, 3.2
+       s each, the machines flying past from far down it (M41's paths). The
+       first tools' era flies the game's own baked props (the windmill with
+       its sails, the water mill with its wheel, the power pole, the
+       electric lamp). The later eras fly lathed stand-ins baked in the
+       game's textures: the airship; the coal plant's chimney and the
+       refinery; the reactor's cooling tower and the rocket; the station's
+       ring and the fusion ship. Not baked yet, so not flown: the car, the
+       steam train, the sailing ship, the aeroplane, the jet and the
+       antimatter ship. The vortex music swells from 2.2 s before it, the
+       rush loops through it. It is lit by its own lamp (no field reaches
+       it).
+    o. **Morning, the picker and the hint** (step 4). White fades into the
+       camp at dawn: the night slept is put on the clock as the morning
+       comes (to 06:00 for `--intro`), the player stands by the bedroll, the
+       saucer climbs away and Quo calls down ("We'll be keeping an eye on
+       you!"), then the cutscene ends after 5 s and the sleep is counted:
+       the game's own path picker opens on the Missions screen (A night's
+       sleep done), and FOLLOW lights the chosen lane on the tree, as M41
+       version 22 does. While that screen is open the hint shows under it:
+       "Press O to open missions at any time, and pick any available
+       missions you like to unlock new gear!" (`intro.hint`); it goes when
+       the screen closes.
+
 ## Open questions (recommendations taken, ask only with screenshots)
 
 - Bedroll recipe: 6 fibre (recommended) or fibre and a hide.

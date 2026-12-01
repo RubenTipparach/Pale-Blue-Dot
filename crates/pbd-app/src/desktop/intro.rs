@@ -83,7 +83,23 @@ fn sweep_t(frame: u32, voyage: f64) -> Option<f64> {
     }
     let t =
         VOYAGE_AT + CLIMB_HOLDS_S[CLIMB_HOLDS_S.len() - 1] + f64::from(frame - held) * SWEEP_STEP_S;
-    (t <= VOYAGE_AT + voyage).then_some(t)
+    if t <= VOYAGE_AT + voyage {
+        return Some(t);
+    }
+    // then the shots after the voyage: the dish, its shot, the vortex's eras, the morning
+    let swept =
+        ((voyage - CLIMB_HOLDS_S[CLIMB_HOLDS_S.len() - 1]) / SWEEP_STEP_S).ceil() as u32 + 1;
+    let q = VOYAGE_AT + voyage;
+    let later = [
+        q + 9.0,
+        q + 14.5,
+        q + shots::QUESTION_S + 2.0,
+        q + shots::QUESTION_S + 9.0,
+        q + shots::QUESTION_S + 15.0,
+        q + shots::QUESTION_S + shots::VORTEX_S + 1.0,
+    ];
+    let k = (frame - held).saturating_sub(swept) / CLIMB_HOLD_FRAMES;
+    later.get(k as usize).copied()
 }
 
 /// The saucer's outer ring's turn, rad/s: slow over the camp, fast between
@@ -136,6 +152,12 @@ pub struct IntroCutscene {
     after_sleep: Option<f32>,
     /// `--cutscene-done`: mark it played in the world once it is open.
     mark_done: bool,
+    /// The morning's clock has been moved on.
+    morning: bool,
+    /// A sleep started it and the night is on the clock: count it at the end.
+    slept: bool,
+    /// It was started by a sleep (not `--intro`).
+    started_by_sleep: bool,
     /// The camp the opening is shot round.
     camp: Option<Camp>,
     /// The aliens' lines, timed.
@@ -169,11 +191,14 @@ impl IntroCutscene {
         self.state = IntroState::Idle;
         self.armed = true;
         self.after_sleep = Some(secs);
+        self.started_by_sleep = true;
     }
 
     /// The cutscene's whole length, s.
     fn total(&self) -> f64 {
-        VOYAGE_AT + self.voyage.as_ref().map_or(0.0, |v| v.duration)
+        self.voyage
+            .as_ref()
+            .map_or(VOYAGE_AT, |v| talk::After::of(v).end)
     }
 
     /// The time the camera is at, s into the cutscene: the sweep while
@@ -184,6 +209,14 @@ impl IntroCutscene {
         }
         let duration = self.voyage.as_ref().map_or(0.0, |v| v.duration);
         sweep_t(self.warm_frames, duration).unwrap_or(0.0)
+    }
+
+    /// The shots after the voyage at the shown time, if it is past it.
+    fn after_shot(&self) -> Option<shots::After> {
+        let (voyage, camp) = (self.voyage.as_ref()?, self.camp.as_ref()?);
+        let question = talk::After::of(voyage).question;
+        let t = self.shown_t();
+        (t >= question).then(|| shots::after(camp, t - question))
     }
 
     fn driving(&self) -> bool {
@@ -316,6 +349,16 @@ pub fn start(
         ))
         .id();
     super::intro_models::spawn_cabin(&mut commands, cabin, &assets, &mut meshes, &mut materials);
+    super::intro_models::spawn_dish(&mut commands, cabin, &assets, &mut meshes, &mut materials);
+    // The vortex (design 23n), shown after the dish fires.
+    let vortex = commands
+        .spawn((
+            IntroVortex,
+            Transform::from_translation(Vec3::new(0.0, -1.0e6, 0.0)),
+            Visibility::Hidden,
+        ))
+        .id();
+    super::intro_models::spawn_vortex(&mut commands, vortex, &assets, &mut meshes, &mut materials);
     // The white of the beam's top and the dialog bar, over the world.
     commands.spawn((
         IntroFlash,
@@ -339,6 +382,14 @@ pub fn start(
 /// The cabin's root.
 #[derive(Component)]
 pub struct IntroCabin;
+
+/// The vortex's root.
+#[derive(Component)]
+pub struct IntroVortex;
+
+/// The hint on the Missions screen after the cutscene.
+#[derive(Component)]
+pub struct IntroHint;
 
 /// The white flash over the screen as the player passes into the well.
 #[derive(Component)]
@@ -486,14 +537,20 @@ pub fn finish(world: &mut World) {
     let (skipped, clock_ran, saved, t, slept) = {
         let mut intro = world.resource_mut::<IntroCutscene>();
         intro.voyage = None;
+        let slept = intro.after_sleep.take();
+        // counted for the missions whether its night went on the clock in the morning or now
+        let counted = slept.is_some() || std::mem::take(&mut intro.slept) && intro.started_by_sleep;
+        intro.morning = false;
+        intro.started_by_sleep = false;
         (
             intro.skipped,
             intro.clock_ran,
             intro.saved.take(),
             intro.t,
-            intro.after_sleep.take(),
+            (slept, counted),
         )
     };
+    let (slept, counted) = slept;
     if skipped {
         info!("INTRO_SKIPPED at {t:.2} s");
     } else {
@@ -510,7 +567,9 @@ pub fn finish(world: &mut World) {
             info!("SLEPT under the intro to {:.2}", sun.clock.hour());
         }
     }
-    if slept.is_some() {
+    if counted {
+        // the Missions screen shows the hint when it next opens (the picker)
+        spawn_hint(world);
         world.write_message(pbd_app::missions::Did::new(
             pbd_core::missions::Kind::Sleep,
             "bedroll",
@@ -529,6 +588,7 @@ pub fn finish(world: &mut World) {
         With<IntroBlack>,
         With<IntroSaucer>,
         With<IntroCabin>,
+        With<IntroVortex>,
         With<IntroFlash>,
         With<IntroUi>,
     )>>();
@@ -575,6 +635,60 @@ pub fn finish(world: &mut World) {
     );
 }
 
+/// The hint over the Missions screen after the cutscene (M41 version 22):
+/// shown while the screen is open, gone when it closes.
+fn spawn_hint(world: &mut World) {
+    let Some(kit) = world.get_resource::<pbd_app::ui_kit::UiKit>() else {
+        return;
+    };
+    let text = pbd_app::ui_kit::tr("intro.hint");
+    let rows = talk::wrap(kit, text.as_str(), 420);
+    world
+        .spawn((
+            IntroHint,
+            Node {
+                position_type: PositionType::Absolute,
+                left: Val::Percent(0.0),
+                right: Val::Percent(0.0),
+                bottom: Val::Px(18.0),
+                flex_direction: FlexDirection::Column,
+                align_items: AlignItems::Center,
+                row_gap: Val::Px(3.0),
+                ..default()
+            },
+            GlobalZIndex(5_200),
+            Visibility::Hidden,
+        ))
+        .with_children(|col| {
+            for row in rows {
+                col.spawn(
+                    pbd_app::ui_kit::KitText::new(
+                        pbd_app::ui_kit::Localized::verbatim(row),
+                        pbd_app::ui_kit::TITLE,
+                    )
+                    .shadow(pbd_app::ui_kit::INK),
+                );
+            }
+        });
+}
+
+/// Show the hint while the Missions screen is open; once it has been seen
+/// and the screen closes, it goes.
+pub fn hint(
+    mut commands: Commands,
+    screen: Res<Screen>,
+    mut hints: Query<(Entity, &mut Visibility), With<IntroHint>>,
+) {
+    for (entity, mut shown) in &mut hints {
+        let open = *screen == Screen::Missions;
+        if open && *shown != Visibility::Inherited {
+            *shown = Visibility::Inherited;
+        } else if !open && *shown == Visibility::Inherited {
+            commands.entity(entity).despawn();
+        }
+    }
+}
+
 /// A planet-frame point in render space: less the physics frame's origin
 /// and the render origin, in f64 before the cast (as `scene::move_bodies`).
 fn render_of(
@@ -589,19 +703,37 @@ type Cameras<'w, 's> = Query<
     'w,
     's,
     (&'static Camera, &'static mut Transform),
-    (With<Camera3d>, Without<IntroSaucer>, Without<IntroCabin>),
+    (
+        With<Camera3d>,
+        Without<IntroSaucer>,
+        Without<IntroCabin>,
+        Without<IntroVortex>,
+    ),
 >;
 type Saucers<'w, 's> = Query<
     'w,
     's,
     (&'static mut Transform, &'static mut Visibility),
-    (With<IntroSaucer>, Without<Camera3d>, Without<IntroCabin>),
+    (
+        With<IntroSaucer>,
+        Without<Camera3d>,
+        Without<IntroCabin>,
+        Without<IntroVortex>,
+    ),
 >;
 type Cabins<'w, 's> = Query<
     'w,
     's,
-    (&'static mut Transform, &'static mut Visibility),
-    (With<IntroCabin>, Without<Camera3d>, Without<IntroSaucer>),
+    (
+        &'static mut Transform,
+        &'static mut Visibility,
+        Has<IntroVortex>,
+    ),
+    (
+        Or<(With<IntroCabin>, With<IntroVortex>)>,
+        Without<Camera3d>,
+        Without<IntroSaucer>,
+    ),
 >;
 
 /// The camera, the saucer and the cabin where the shot has them, planet
@@ -622,9 +754,26 @@ fn place(
         return;
     };
     let t = intro.shown_t();
+    let question = talk::After::of(voyage).question;
+    let mut in_vortex = false;
     let (eye, look, saucer, cabin) = if t < VOYAGE_AT {
         let f = shots::frame(camp, t);
         (f.eye, f.look, f.saucer, f.cabin)
+    } else if t >= question {
+        match shots::after(camp, t - question) {
+            shots::After::Question { eye, look, .. } => (eye, look, None, true),
+            shots::After::Vortex { eye, look, .. } => {
+                in_vortex = true;
+                (eye, look, None, false)
+            }
+            shots::After::Morning {
+                eye, look, saucer, ..
+            } => (eye, look, saucer.map(|s| (s, camp.turn())), false),
+            shots::After::Done => {
+                let f = shots::frame(camp, 0.0);
+                (f.eye, f.look, None, false)
+            }
+        }
     } else {
         let v = t - VOYAGE_AT;
         let (eye, look) = voyage.camera_at(v);
@@ -656,10 +805,15 @@ fn place(
             *shown = want;
         }
     }
-    for (mut transform, mut shown) in cabins.iter_mut() {
-        transform.translation = render_of(camp.at(shots::CABIN), physics, render);
+    for (mut transform, mut shown, is_vortex) in cabins.iter_mut() {
+        let (at, on) = if is_vortex {
+            (shots::VORTEX, in_vortex)
+        } else {
+            (shots::CABIN, cabin)
+        };
+        transform.translation = render_of(camp.at(at), physics, render);
         transform.rotation = camp.turn().as_quat();
-        let want = if cabin {
+        let want = if on {
             Visibility::Visible
         } else {
             Visibility::Hidden
@@ -752,13 +906,31 @@ pub fn stage_people(
             was.0 = true;
         }
         _ => {
-            if std::mem::take(&mut was.0) {
+            let morning = matches!(
+                intro.after_shot().filter(|_| on),
+                Some(shots::After::Morning { .. })
+            );
+            if !morning && std::mem::take(&mut was.0) {
                 folk.unvisit(SLEEPER);
             }
         }
     }
     // The aliens, aboard.
-    let aboard = frame.is_some_and(|f| f.cabin);
+    let after = intro.after_shot().filter(|_| on);
+    let question = match after {
+        Some(shots::After::Question { dish, .. }) => Some(dish),
+        _ => None,
+    };
+    // The sleeper again in the morning, up by the bedroll.
+    if let (Some(camp), Some(shots::After::Morning { .. })) = (camp, after) {
+        let me = look.as_deref().map(|l| l.0);
+        let feet = camp.pillow + camp.lying * 1.6;
+        folk.visit(SLEEPER, feet, -camp.lying, false, me, 0);
+        let id = pbd_app::townsfolk::player_id(SLEEPER);
+        folk.set_expression(id, pbd_core::townsfolk::face::Expression::Thinking, 0.5);
+        was.0 = true;
+    }
+    let aboard = frame.is_some_and(|f| f.cabin) || question.is_some();
     if let (Some(camp), true) = (camp, aboard) {
         let speaking = talk::speaking(&intro.lines, t);
         for (i, (feet, forward)) in shots::aliens(&camp).into_iter().enumerate() {
@@ -772,7 +944,9 @@ pub fn stage_people(
             );
             let id = pbd_app::townsfolk::player_id(ZIB_QUO[i]);
             // Zib happy, Quo thinking, as M41's; the mouth moves while their line types.
-            let face = if i == 0 {
+            let face = if question.is_some_and(|d| d.charge > 0.0) {
+                pbd_core::townsfolk::face::Expression::Surprised
+            } else if i == 0 {
                 pbd_core::townsfolk::face::Expression::Happy
             } else {
                 pbd_core::townsfolk::face::Expression::Thinking
@@ -786,6 +960,182 @@ pub fn stage_people(
         for who in ZIB_QUO {
             folk.unvisit(who);
         }
+    }
+}
+
+/// The colours the vortex's tunnel cools through, era by era (M41's).
+const TUNNEL: [[f32; 3]; 5] = [
+    [1.0, 0.81, 0.54],
+    [1.0, 0.69, 0.44],
+    [0.72, 0.88, 1.0],
+    [0.62, 0.91, 1.0],
+    [0.78, 0.66, 1.0],
+];
+
+/// The question and the vortex: the dish dropping, aiming, charging and
+/// firing; the tunnel turning, speeding and cooling through the eras, the
+/// machines flying past; and the morning's clock (design 23m and n).
+#[allow(clippy::type_complexity, clippy::too_many_arguments)]
+pub fn stage_after(
+    mut intro: ResMut<IntroCutscene>,
+    mut sun: ResMut<pbd_app::sky::Sun>,
+    mut dish: Query<(&mut Transform, &mut Visibility), With<super::intro_models::DishRoot>>,
+    mut rings: Query<
+        (
+            &super::intro_models::DishRing,
+            &mut Transform,
+            &MeshMaterial3d<StandardMaterial>,
+        ),
+        Without<super::intro_models::DishRoot>,
+    >,
+    hatch: Query<&MeshMaterial3d<StandardMaterial>, With<super::intro_models::DishHatch>>,
+    mut shot: Query<
+        (&mut Transform, &mut Visibility),
+        (
+            With<super::intro_models::DishShot>,
+            Without<super::intro_models::DishRoot>,
+            Without<super::intro_models::DishRing>,
+        ),
+    >,
+    mut tunnel: Query<
+        (&mut Transform, &MeshMaterial3d<StandardMaterial>),
+        (
+            With<super::intro_models::VortexTunnel>,
+            Without<super::intro_models::DishRoot>,
+            Without<super::intro_models::DishRing>,
+            Without<super::intro_models::DishShot>,
+        ),
+    >,
+    mut flyers: Query<
+        (&super::intro_models::Flyer, &mut Transform, &mut Visibility),
+        (
+            Without<super::intro_models::VortexTunnel>,
+            Without<super::intro_models::DishRoot>,
+            Without<super::intro_models::DishRing>,
+            Without<super::intro_models::DishShot>,
+        ),
+    >,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+) {
+    let after = intro.after_shot().filter(|_| intro.driving());
+    // the dish
+    let question = match after {
+        Some(shots::After::Question { dish, .. }) => Some(dish),
+        _ => None,
+    };
+    let d = question.unwrap_or(shots::Dish {
+        at: DVec3::new(0.0, 6.6, -0.55),
+        aim: DVec3::NEG_Y,
+        charge: 0.0,
+        fire: 0.0,
+        hatch: 0.0,
+        shown: false,
+    });
+    for (mut transform, mut shown) in &mut dish {
+        transform.translation = d.at.as_vec3();
+        transform.rotation = Quat::from_rotation_arc(Vec3::NEG_Y, d.aim.as_vec3());
+        let want = if d.shown {
+            Visibility::Inherited
+        } else {
+            Visibility::Hidden
+        };
+        if *shown != want {
+            *shown = want;
+        }
+    }
+    for (ring, mut transform, material) in &mut rings {
+        let u = ((d.charge * 3.0 + ring.0 as f64 / 3.0) % 1.0) as f32;
+        let size = 0.75 + (0.08 - 0.75) * u;
+        // the dish's emitter is 0.34 m under its origin; the rings ride down it
+        transform.translation = Vec3::new(0.0, -0.1 - 0.09 * u, 0.0);
+        // M41's rings: 1 m round at their widest, the dish's 0.6 scale on
+        transform.scale = Vec3::splat(size * 1.2);
+        let alpha = if d.charge > 0.0 { 0.9 * (1.0 - u) } else { 0.0 };
+        if let Some(m) = materials.get_mut(&material.0) {
+            m.base_color = m.base_color.with_alpha(alpha);
+        }
+    }
+    for material in &hatch {
+        let alpha = (d.hatch * 0.8) as f32;
+        if let Some(m) = materials.get(&material.0)
+            && (m.base_color.alpha() - alpha).abs() > 0.01
+            && let Some(m) = materials.get_mut(&material.0)
+        {
+            m.base_color = m.base_color.with_alpha(alpha);
+        }
+    }
+    for (mut transform, mut shown) in &mut shot {
+        let on = d.fire > 0.0;
+        if on {
+            let from = d.at + d.aim * 0.34;
+            // to just short of the eyes, so the shot is seen coming
+            let to = DVec3::new(0.0, 1.5, 1.0);
+            let mid = (from + to) / 2.0;
+            let wide = 1.0 + d.fire * 1.5;
+            transform.translation = mid.as_vec3();
+            transform.rotation =
+                Quat::from_rotation_arc(Vec3::Y, (to - from).normalize().as_vec3());
+            transform.scale = Vec3::new(wide as f32, from.distance(to) as f32, wide as f32);
+        }
+        let want = if on {
+            Visibility::Inherited
+        } else {
+            Visibility::Hidden
+        };
+        if *shown != want {
+            *shown = want;
+        }
+    }
+    // the vortex
+    if let Some(shots::After::Vortex {
+        era, through, t, ..
+    }) = after
+    {
+        let pace = 1.0 + t / shots::ERA_S * 0.6;
+        for (mut transform, material) in &mut tunnel {
+            let slide = ((t * 30.0 * pace) % 100.0) as f32 - 50.0;
+            transform.translation = Vec3::new(0.0, 0.0, slide * 0.25);
+            transform.rotation = Quat::from_rotation_z((t * (1.0 + t * 0.08)) as f32)
+                * Quat::from_rotation_x(std::f32::consts::FRAC_PI_2);
+            let (a, b) = (TUNNEL[era.min(4)], TUNNEL[(era + 1).min(4)]);
+            let k = (through * through * (3.0 - 2.0 * through)) as f32;
+            let c = [0, 1, 2].map(|i| a[i] + (b[i] - a[i]) * k);
+            if let Some(m) = materials.get_mut(&material.0) {
+                m.base_color = Color::linear_rgb(c[0], c[1], c[2]);
+            }
+        }
+        for (flyer, mut transform, mut shown) in &mut flyers {
+            let at = shots::flyer(flyer.era, flyer.k, flyer.n, t);
+            if let Some((p, spin)) = at {
+                transform.translation = p.as_vec3();
+                transform.rotation =
+                    Quat::from_euler(EulerRot::XYZ, spin.x as f32, spin.y as f32, spin.z as f32);
+            }
+            let want = if at.is_some() {
+                Visibility::Inherited
+            } else {
+                Visibility::Hidden
+            };
+            if *shown != want {
+                *shown = want;
+            }
+        }
+    }
+    // the morning: the night slept through, put on the clock as it comes
+    if intro.state == IntroState::Playing
+        && matches!(after, Some(shots::After::Morning { .. }))
+        && !intro.morning
+    {
+        intro.morning = true;
+        let secs = intro.after_sleep.take().unwrap_or_else(|| {
+            // `--intro`: on to the next 06:00, as a sleep would
+            let day = pbd_core::daylight::DAY_S;
+            let hour = sun.clock.hour();
+            ((6.0 - hour).rem_euclid(24.0)) / 24.0 * day
+        });
+        intro.slept = true;
+        sun.clock.advance(secs);
+        info!("INTRO morning: the clock on to {:.2}", sun.clock.hour());
     }
 }
 
@@ -848,9 +1198,6 @@ pub fn lights(intro: Res<IntroCutscene>, mut near: ResMut<pbd_app::carried_light
         return;
     };
     let t = intro.shown_t();
-    if t >= VOYAGE_AT {
-        return;
-    }
     let mint = [0.345_f32, 0.930, 0.630];
     let warm = [1.0_f32, 0.70, 0.36];
     let light = |at: DVec3, colour: [f32; 3], power: f64, reach: f32| {
@@ -862,6 +1209,18 @@ pub fn lights(intro: Res<IntroCutscene>, mut near: ResMut<pbd_app::carried_light
             reach,
         )
     };
+    if let Some(shots::After::Question { dish, .. }) = intro.after_shot() {
+        let cabin = shots::CABIN;
+        near.0.extend([
+            light(cabin + DVec3::new(0.0, 3.2, 0.0), mint, 1.3, 9.0),
+            light(cabin + DVec3::new(4.0, 2.6, 2.0), warm, 0.7, 5.0),
+            light(cabin + dish.at, mint, 2.5 * dish.charge.max(dish.fire), 5.0),
+        ]);
+        return;
+    }
+    if t >= VOYAGE_AT {
+        return;
+    }
     let f = shots::frame(camp, t);
     if f.cabin {
         let cabin = shots::CABIN;
@@ -916,10 +1275,12 @@ pub fn stage_sound(
 ) {
     let playing = intro.state == IntroState::Playing;
     let t = intro.shown_t();
-    let total = intro.total();
     if let Some(music) = music.as_deref_mut() {
         let want = if playing {
-            talk::music_at(t, total)
+            intro
+                .voyage
+                .as_ref()
+                .and_then(|v| talk::music_at(t, &talk::After::of(v)))
         } else {
             None
         };
@@ -941,7 +1302,9 @@ pub fn stage_sound(
             eye,
         );
         if playing {
-            for (i, (cue, db)) in talk::loops_at(t, total).into_iter().enumerate() {
+            let after = intro.voyage.as_ref().map(|v| talk::After::of(v));
+            let loops = after.map(|a| talk::loops_at(t, &a)).unwrap_or_default();
+            for (i, (cue, db)) in loops.into_iter().enumerate() {
                 sfx.keep(
                     ("intro_loop", i as u64),
                     cue,
@@ -962,10 +1325,17 @@ pub fn stage_sound(
             }
         }
     }
-    let (beam, len, white) = match intro.camp.as_ref() {
-        Some(camp) if t < VOYAGE_AT && intro.driving() => {
+    let (beam, len, white) = match (intro.camp.as_ref(), intro.after_shot()) {
+        (Some(camp), _) if t < VOYAGE_AT && intro.driving() => {
             let f = shots::frame(camp, t);
             (f.beam.0, f.beam.1, f.flash)
+        }
+        (_, Some(shots::After::Question { flash, .. }))
+        | (_, Some(shots::After::Vortex { flash, .. }))
+        | (_, Some(shots::After::Morning { flash, .. }))
+            if intro.driving() =>
+        {
+            (0.0, 0.0, flash)
         }
         _ => (0.0, 0.0, 0.0),
     };

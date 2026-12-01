@@ -11,6 +11,10 @@ const SAUCER_GLB: &[u8] = include_bytes!("../../../../assets/models/props/saucer
 const SAUCER_RON: &str = include_str!("../../../../assets/models/props/saucer.ron");
 const CABIN_GLB: &[u8] = include_bytes!("../../../../assets/models/props/cabin.glb");
 const CABIN_RON: &str = include_str!("../../../../assets/models/props/cabin.ron");
+const VORTEX_GLB: &[u8] = include_bytes!("../../../../assets/models/props/vortex.glb");
+const VORTEX_RON: &str = include_str!("../../../../assets/models/props/vortex.ron");
+const POWER_GLB: &[u8] = include_bytes!("../../../../assets/models/props/power_props.glb");
+const POWER_RON: &str = include_str!("../../../../assets/models/props/power_props.ron");
 
 /// The beam's mint (M41's 0x9ff7d0), linear.
 const MINT: LinearRgba = LinearRgba::rgb(0.345, 0.930, 0.630);
@@ -24,6 +28,7 @@ pub struct PartRow {
     pub part: String,
     pub texture: String,
     /// Its emissive map, when it is lit.
+    #[serde(default)]
     pub glow: Option<String>,
     pub height_m: f32,
 }
@@ -204,6 +209,9 @@ pub fn spawn_cabin(
     materials: &mut Assets<StandardMaterial>,
 ) {
     for (mesh, row) in parts(CABIN_GLB, CABIN_RON, "cabin") {
+        if row.part != "hull" {
+            continue;
+        }
         let mut look = material(
             assets,
             &row,
@@ -242,6 +250,214 @@ pub fn spawn_cabin(
     }
 }
 
+/// The knowledge dish (design 11): its root, placed and aimed by the
+/// question; its charge rings; the hatch it drops through; its shot.
+#[derive(Component)]
+pub struct DishRoot;
+#[derive(Component)]
+pub struct DishRing(pub usize);
+#[derive(Component)]
+pub struct DishHatch;
+#[derive(Component)]
+pub struct DishShot;
+
+/// Spawn the dish (hidden), its rings, the hatch and the shot under the
+/// cabin's root.
+pub fn spawn_dish(
+    commands: &mut Commands,
+    cabin: Entity,
+    assets: &AssetServer,
+    meshes: &mut Assets<Mesh>,
+    materials: &mut Assets<StandardMaterial>,
+) {
+    let dish = commands
+        .spawn((
+            DishRoot,
+            Transform::default(),
+            Visibility::Hidden,
+            ChildOf(cabin),
+        ))
+        .id();
+    for (mesh, row) in parts(CABIN_GLB, CABIN_RON, "cabin") {
+        let mesh = meshes.add(mesh);
+        match row.part.as_str() {
+            "dish" => {
+                let mut look = material(assets, &row, 0.0, None);
+                look.emissive = LinearRgba::rgb(0.02, 0.08, 0.06);
+                commands.spawn((
+                    Mesh3d(mesh),
+                    MeshMaterial3d(materials.add(look)),
+                    Transform::default(),
+                    ChildOf(dish),
+                ));
+            }
+            "dish_ring" => {
+                for k in 0..3 {
+                    commands.spawn((
+                        DishRing(k),
+                        Mesh3d(mesh.clone()),
+                        MeshMaterial3d(materials.add(glow_material(0.0))),
+                        Transform::default(),
+                        ChildOf(dish),
+                    ));
+                }
+            }
+            "hatch" => {
+                commands.spawn((
+                    DishHatch,
+                    Mesh3d(mesh),
+                    MeshMaterial3d(materials.add(glow_material(0.0))),
+                    Transform::default(),
+                    ChildOf(cabin),
+                ));
+            }
+            _ => {}
+        }
+    }
+    let shot = ConicalFrustum {
+        radius_top: 0.03,
+        radius_bottom: 0.09,
+        height: 1.0,
+    };
+    commands.spawn((
+        DishShot,
+        Mesh3d(meshes.add(shot.mesh().resolution(16).segments(1))),
+        MeshMaterial3d(materials.add(StandardMaterial {
+            base_color: Color::srgba(0.91, 1.0, 0.96, 0.9),
+            alpha_mode: AlphaMode::Add,
+            unlit: true,
+            double_sided: true,
+            cull_mode: None,
+            ..default()
+        })),
+        Transform::default(),
+        Visibility::Hidden,
+        bevy::light::NotShadowCaster,
+        ChildOf(cabin),
+    ));
+}
+
+/// A mint glow, additive and unlit, at `alpha`.
+pub fn glow_material(alpha: f32) -> StandardMaterial {
+    StandardMaterial {
+        base_color: Color::from(MINT).with_alpha(alpha),
+        alpha_mode: AlphaMode::Add,
+        unlit: true,
+        double_sided: true,
+        cull_mode: None,
+        ..default()
+    }
+}
+
+/// A machine of the vortex: its era, its baked meshes, its scale.
+type Machine = (usize, Vec<(Mesh, PartRow)>, f32);
+
+/// The vortex's tunnel, turned and slid down its length as the eras pass.
+#[derive(Component)]
+pub struct VortexTunnel;
+
+/// One of the vortex's machines: its era, its place in the era, how many
+/// fly with it.
+#[derive(Component)]
+pub struct Flyer {
+    pub era: usize,
+    pub k: usize,
+    pub n: usize,
+}
+
+/// Spawn the vortex under `root` (its z down the tunnel toward the eye):
+/// the tunnel, and the eras' machines, hidden until each flies. The first
+/// era flies the game's own baked props (the windmill, the water mill, the
+/// power pole and the electric lamp); the rest the stand-ins of `vortex.ron`. Lit
+/// by its own lamp at the eye (no light field reaches it).
+pub fn spawn_vortex(
+    commands: &mut Commands,
+    root: Entity,
+    assets: &AssetServer,
+    meshes: &mut Assets<Mesh>,
+    materials: &mut Assets<StandardMaterial>,
+) {
+    // the props of each machine, as groups of baked meshes
+    let mut machines: Vec<Machine> = Vec::new();
+    let power = parts(POWER_GLB, POWER_RON, "power_props");
+    for (set, prefixes) in [
+        (&power, &["windmill"][..]),
+        (&power, &["water_mill"][..]),
+        (&power, &["power_pole"][..]),
+        (&power, &["electric_lamp"][..]),
+    ] {
+        let group: Vec<(Mesh, PartRow)> = set
+            .iter()
+            .filter(|(_, r)| prefixes.iter().any(|p| r.part.starts_with(p)))
+            .cloned()
+            .collect();
+        let top = group.iter().map(|(_, r)| r.height_m).fold(0.5, f32::max);
+        machines.push((0, group, 3.4 / top));
+    }
+    for (mesh, row) in parts(VORTEX_GLB, VORTEX_RON, "vortex") {
+        if row.part == "tunnel" {
+            let mut look = material(assets, &row, 0.0, None);
+            look.unlit = true;
+            look.alpha_mode = AlphaMode::Add;
+            commands.spawn((
+                VortexTunnel,
+                Mesh3d(meshes.add(mesh)),
+                MeshMaterial3d(materials.add(look)),
+                Transform::from_rotation(Quat::from_rotation_x(std::f32::consts::FRAC_PI_2)),
+                ChildOf(root),
+            ));
+            continue;
+        }
+        let era = row.part.trim_start_matches("era").parse().unwrap_or(1);
+        machines.push((era, vec![(mesh, row)], 3.8));
+    }
+    let count = |era: usize| machines.iter().filter(|m| m.0 == era).count();
+    let mut k_of = [0usize; 5];
+    let counts: Vec<usize> = (0..5).map(count).collect();
+    for (era, group, scale) in machines {
+        let k = k_of[era];
+        k_of[era] += 1;
+        let flyer = commands
+            .spawn((
+                Flyer {
+                    era,
+                    k,
+                    n: counts[era],
+                },
+                Transform::from_scale(Vec3::splat(scale)),
+                Visibility::Hidden,
+                ChildOf(root),
+            ))
+            .id();
+        for (mesh, row) in group {
+            // the sails and the wheel are baked round their own axles
+            // (`desktop/power.rs`'s HUB and AXLE)
+            let axle = match row.part.as_str() {
+                "windmill_sails" => Vec3::new(0.0, 4.1, 1.05),
+                "water_mill_wheel" => Vec3::new(1.8, 0.9, 0.0),
+                _ => Vec3::ZERO,
+            };
+            commands.spawn((
+                Mesh3d(meshes.add(mesh)),
+                MeshMaterial3d(materials.add(material(assets, &row, 0.0, None))),
+                Transform::from_translation(axle + Vec3::new(0.0, -0.35, 0.0)),
+                ChildOf(flyer),
+            ));
+        }
+    }
+    commands.spawn((
+        PointLight {
+            color: Color::srgb(0.85, 0.93, 1.0),
+            intensity: 2_000_000.0,
+            range: 60.0,
+            shadows_enabled: false,
+            ..default()
+        },
+        Transform::from_xyz(0.0, 3.0, 6.0),
+        ChildOf(root),
+    ));
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -273,7 +489,10 @@ mod tests {
     #[test]
     fn the_cabin_is_baked_whole() {
         let parts = parts(CABIN_GLB, CABIN_RON, "cabin");
-        assert_eq!(parts.len(), 7);
+        assert_eq!(parts.iter().filter(|(_, r)| r.part == "hull").count(), 7);
+        assert!(parts.iter().any(|(_, r)| r.part == "dish"));
+        let vortex = super::parts(VORTEX_GLB, VORTEX_RON, "vortex");
+        assert_eq!(vortex.len(), 8);
         let meshes = pbd_app::models::read_glb(CABIN_GLB).unwrap();
         let console = meshes.iter().find(|m| m.name == "cabin_console").unwrap();
         assert!(

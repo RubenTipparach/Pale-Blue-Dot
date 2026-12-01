@@ -10,7 +10,32 @@ use pbd_app::audio::{MusicCue, Sfx, Where};
 use pbd_app::ui_kit::{self, KitText, Localized, Set, UiKit, tr};
 use pbd_core::intro::Voyage;
 
-use super::intro_shots::{ABOARD_AT, BEAM_AT, VOYAGE_AT};
+use super::intro_shots::{
+    ABOARD_AT, BEAM_AT, DISH_AT, DISH_S, MORNING_S, QUESTION_S, VORTEX_S, VOYAGE_AT,
+};
+
+/// When the shots after the voyage begin, s into the cutscene.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct After {
+    pub question: f64,
+    pub vortex: f64,
+    pub morning: f64,
+    pub end: f64,
+}
+
+impl After {
+    pub fn of(voyage: &Voyage) -> Self {
+        let question = VOYAGE_AT + voyage.duration;
+        let vortex = question + QUESTION_S;
+        let morning = vortex + VORTEX_S;
+        Self {
+            question,
+            vortex,
+            morning,
+            end: morning + MORNING_S,
+        }
+    }
+}
 
 /// Characters typed a second (M41's `CPS`).
 pub const CPS: f64 = 30.0;
@@ -48,11 +73,14 @@ impl Line {
 pub fn schedule(voyage: &Voyage) -> Vec<Line> {
     let fly = voyage.fly_windows();
     let at = |k: usize, d: f64| fly.get(k).map_or(voyage.duration, |w| w.0) + d;
+    let after = After::of(voyage);
     let script = [
         (ABOARD_AT + 1.0, 0, tr("intro.line.welcome")),
         (VOYAGE_AT + at(1, -9.0), 0, tr("intro.line.planets")),
         (VOYAGE_AT + at(1, 0.6), 1, tr("intro.line.chloe")),
         (VOYAGE_AT + at(2, 0.6), 1, tr("intro.line.frostbite")),
+        (after.question + 0.8, 0, tr("intro.line.question")),
+        (after.morning + 0.4, 1, tr("intro.line.goodbye")),
     ];
     let mut end = 0.0_f64;
     script
@@ -79,43 +107,44 @@ pub fn speaking(lines: &[Line], t: f64) -> Option<usize> {
 }
 
 /// The music at `t` (M41's `MUSIC`): the night cue under the camp, the
-/// beam and the cabin; the voyage's loop under the voyage. Fades out into
-/// the next.
-pub fn music_at(t: f64, end: f64) -> Option<MusicCue> {
+/// beam and the cabin; the voyage's loop under the voyage, to the dish's
+/// start; the vortex swell from just before the vortex through the
+/// morning. Each fades out into the next.
+pub fn music_at(t: f64, after: &After) -> Option<MusicCue> {
     let level = 20.0 * 0.55_f32.log10();
+    let cue = |name, from_s, looped, fade_s| MusicCue {
+        name,
+        from_s,
+        looped,
+        db: level,
+        fade_s,
+    };
     if t < VOYAGE_AT {
-        Some(MusicCue {
-            name: "intro-night",
-            from_s: t,
-            looped: false,
-            db: level,
-            fade_s: 2.5,
-        })
-    } else if t < end {
-        Some(MusicCue {
-            name: "intro-voyage",
-            from_s: t - VOYAGE_AT,
-            looped: true,
-            db: level,
-            fade_s: 3.0,
-        })
+        Some(cue("intro-night", t, false, 2.5))
+    } else if t < after.question + DISH_AT {
+        Some(cue("intro-voyage", t - VOYAGE_AT, true, 3.0))
+    } else if t >= after.vortex - 2.2 && t < after.end {
+        Some(cue("intro-vortex", t - (after.vortex - 2.2), false, 2.0))
     } else {
         None
     }
 }
 
 /// The effects' loops on at `t` (M41's `SFX_LOOPS`): their cue and level.
-pub fn loops_at(t: f64, end: f64) -> Vec<(&'static str, f32)> {
+pub fn loops_at(t: f64, after: &After) -> Vec<(&'static str, f32)> {
     let db = |g: f32| 20.0 * g.log10();
     let mut on = Vec::new();
     if (5.8..ABOARD_AT).contains(&t) {
         on.push(("saucer_hum", db(0.5)));
     }
-    if (VOYAGE_AT..end).contains(&t) {
+    if (VOYAGE_AT..after.question).contains(&t) {
         on.push(("saucer_hum", db(0.35)));
     }
     if (BEAM_AT + 0.3..ABOARD_AT - 0.6).contains(&t) {
         on.push(("tractor_beam", db(0.55)));
+    }
+    if (after.vortex..after.morning - 0.4).contains(&t) {
+        on.push(("vortex_rush", db(0.5)));
     }
     on
 }
@@ -123,13 +152,21 @@ pub fn loops_at(t: f64, end: f64) -> Vec<(&'static str, f32)> {
 /// The one-shot effects (M41's `SFX_AT`): when, the cue, the level.
 pub fn shots(voyage: &Voyage) -> Vec<(f64, &'static str, f32)> {
     let db = |g: f32| 20.0 * g.log10();
-    let mut out = vec![(BEAM_AT + 0.34 * 11.0, "beam_lift", db(0.8))];
+    let after = After::of(voyage);
+    let dish = after.question + DISH_AT;
+    let mut out = vec![
+        (BEAM_AT + 0.34 * 11.0, "beam_lift", db(0.8)),
+        (dish + 0.62 * DISH_S, "dish_charge", db(0.7)),
+        (dish + 0.84 * DISH_S, "dish_fire", db(0.85)),
+        (after.morning + 0.2, "morning_wake", db(0.6)),
+    ];
     // The photographs (design 18): at Chloe and Frostbite, as M41's fly-bys.
     for &(from, _) in voyage.fly_windows().iter().skip(1).take(2) {
         for d in [1.0, 1.7, 2.2, 3.1] {
             out.push((VOYAGE_AT + from + d, "camera_shutter", db(0.7)));
         }
     }
+    out.sort_by(|a, b| a.0.total_cmp(&b.0));
     out
 }
 
@@ -318,13 +355,15 @@ mod tests {
     fn the_lines_fit_their_shots() {
         let v = voyage();
         let lines = schedule(&v);
-        assert_eq!(lines.len(), 4);
+        assert_eq!(lines.len(), 6);
         assert!(lines[0].t0 >= ABOARD_AT && lines[0].t1 <= VOYAGE_AT);
         for pair in lines.windows(2) {
             assert!(pair[1].t0 >= pair[0].t1 + 0.39);
         }
+        let after = After::of(&v);
+        assert!(lines[4].t0 >= after.question && lines[4].t1 <= after.vortex);
         let last = lines.last().unwrap();
-        assert!(last.t1 <= VOYAGE_AT + v.duration);
+        assert!(last.t0 >= after.morning);
         // half a line in, half of it is typed
         let (l, n) = line_at(&lines, lines[0].t0 + 1.0).unwrap();
         assert_eq!((l.who, n), (0, 30));
@@ -333,14 +372,16 @@ mod tests {
     /// The music is the night's under the opening and the voyage's after.
     #[test]
     fn the_music_follows_the_shots() {
-        assert_eq!(music_at(1.0, 100.0).unwrap().name, "intro-night");
+        let after = After::of(&voyage());
+        assert_eq!(music_at(1.0, &after).unwrap().name, "intro-night");
         assert_eq!(
-            music_at(VOYAGE_AT + 1.0, 100.0).unwrap().name,
+            music_at(VOYAGE_AT + 1.0, &after).unwrap().name,
             "intro-voyage"
         );
-        assert!(music_at(100.0, 100.0).is_none());
+        assert_eq!(music_at(after.vortex, &after).unwrap().name, "intro-vortex");
+        assert!(music_at(after.end, &after).is_none());
         assert!(
-            loops_at(BEAM_AT + 1.0, 100.0)
+            loops_at(BEAM_AT + 1.0, &after)
                 .iter()
                 .any(|l| l.0 == "tractor_beam")
         );
