@@ -1,6 +1,6 @@
 ## 1. Mockup
 
-- [ ] 1.1 (Published 2026-11-30: https://claude.ai/artifact/UDFpDUV2D7wBzmwuWx8nCy, on the tracker; waits for the owner's approval.) M41, `docs/mockups/intro-cutscene.html`: the new trunk nodes, the
+- [x] 1.1 (Published 2026-11-30: https://claude.ai/artifact/UDFpDUV2D7wBzmwuWx8nCy, on the tracker; approved for the game 2026-12-01: "too scale system looks great, lets get this cutscene in the game!".) M41, `docs/mockups/intro-cutscene.html`: the new trunk nodes, the
   cutscene's nine shots with Play, and the branch picker; lit at night;
   descriptive text in its info modal; on the tracker. Verify: the owner
   approves it.
@@ -43,6 +43,13 @@
   props' turning parts at their pivots, the dialogue's holds and timing, the
   low-flight lines, the aliens in the dish shot). Verify: the owner approves.
 
+- [x] 1.10 M41 version 24: the home system is Aubade as M1 draws it, every
+  planet and moon on its orbit with M1's maps; the voyage flies past Chloe
+  (in Glaucus's place) and its five moons, then Frostbite and Hoar ("change
+  ice planet to frostbite"). Verify: the owner approves M1 version 4 and M41
+  version 24 (owner, 2026-12-01: "show me the updated star system mockup ...
+  I will review and approve it so we can build this cutscene in game engine").
+
 ## 2. The game (after approval)
 
 - [ ] 2.1 The bedroll block and recipe, and the one mission A night's sleep (make, place, sleep);
@@ -54,13 +61,6 @@
 - [ ] 2.4 The branch picker on waking. Verify: an app test that a pick pins
   the branch.
 
-- [x] 1.10 M41 version 24: the home system is Aubade as M1 draws it, every
-  planet and moon on its orbit with M1's maps; the voyage flies past Chloe
-  (in Glaucus's place) and its five moons, then Frostbite and Hoar ("change
-  ice planet to frostbite"). Verify: the owner approves M1 version 4 and M41
-  version 24 (owner, 2026-12-01: "show me the updated star system mockup ...
-  I will review and approve it so we can build this cutscene in game engine").
-
 ## 3. In the engine (after that approval; owner, 2026-12-01)
 
 The owner: "lets get this stuff implmented in game! in engine! We may need to
@@ -69,7 +69,10 @@ cruise from planet to planet. ... make sure all the planets are in the game
 too, but most of them will be basic without all the details on tenebris for
 now." Written up in the design before code.
 
-- [ ] 3.1 Every Aubade body in the game as a basic body on its analytic orbit
+- [ ] 3.1 (2026-12-01: the catalog `assets/config/aubade.ron` and `pbd_core::system` with 7 tests, every
+  body drawn in its map on its orbit, Lantern in the old moon's place, `--look-at <body>`; the air
+  shells still to do. Screenshot: `docs/screenshots/intro-engine/step1-chloe-from-the-camp-2200.png`.)
+  Every Aubade body in the game as a basic body on its analytic orbit
   (radius on the ladder, its map, airless or its air colour), Tenebris keeping
   all its detail; a save names none of them, so none is touched.
 - [ ] 3.2 The cutscene's route, camera rig and floating origin in the engine,

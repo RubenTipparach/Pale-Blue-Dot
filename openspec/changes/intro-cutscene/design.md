@@ -427,6 +427,81 @@ also needs Fire and is a trunk leaf.
       but above their heads, and the view stays on the aliens with the
       dish above them, so all three are in frame as it fires.
 
+23. **In the engine** (owner, 2026-12-01, approving M1 version 4 and M41
+    version 24: "lets get this cutscene in the game! and show people how
+    awesome our game engine really is!"; and before it: "We may need to warm
+    up the LOD stuff before cutscenes start so that it plays seemlessly as we
+    cruise from planet to planet ... make sure all the planets are in the game
+    too, but most of them will be basic without all the details on tenebris
+    for now"). What the engine has today (measured 2026-12-01): one planet,
+    Tenebris, 4,800 m at the origin with its full hex terrain; one plain 850 m
+    moon on a hard-coded 26 km orbit (`desktop/scene.rs`, `move_moon`); the sun
+    a direction (`daylight::Clock::sun_in_system`), its disc a quad in the sky;
+    no body catalog; no way to build a planet's detail ahead of the camera.
+
+    a. **The Aubade catalog is data** (`assets/config/aubade.ron`, read by
+       `pbd_core::system`): every body of M1's Orbit view with its parent, orbit
+       radius and phase in km and radians, radius in metres on the ladder, its
+       map, whether it has air (and its colour) and whether it is ringed. One
+       source: M1's table, the same numbers. Validated on load (radii on the
+       ladder, parents exist, no two orbits round one parent closer than the
+       two bodies' radii, as M1's check).
+    b. **Where they are.** The star is the sun the game already has: it sits
+       300 km from Tenebris along the clock's sun direction in the system
+       frame, so the light, the sun disc and the catalog agree. A planet stands
+       on its orbit round the star at its phase (the orbits are not yet run
+       with the year: the planets hold their places while the moons go round,
+       which is what the sky can show in a play session); a moon runs on its
+       `CircularOrbit` round its planet from world time. Positions are f64 in
+       the system frame, turned into the planet's by the sky rotation (as
+       `move_moon` does) and made render-local by the floating origin before
+       the cast to f32.
+    c. **Basic bodies.** Every body but Tenebris is a sphere with its M1 map
+       (nearest sampling, the pixel art kept), lit by the sun, a ring for
+       Amber; no terrain, no landing, no collision yet. Lantern replaces the
+       untextured moon. Bodies with air get a thin shell in their air colour.
+       None is in a save, so no save changes.
+    d. **The cutscene runs in the engine's own frames.** One `IntroCutscene`
+       resource holds the timeline (M41's shots, in seconds) and is the only
+       writer of the camera while it plays; player input is held. The voyage's
+       waypoints, speed by a factor, rounded corners and the camera rig with
+       capped turn rates are ported from M41 to `pbd_core::intro` as pure
+       functions with tests (the mockup's measured "never more than 6 degrees a
+       frame" becomes a test). The camera rides the floating origin
+       (`SimOrigin` and the render origin rebase as it goes), so it is exact at
+       the camp and four light years out. Past 2,000 km a body is drawn at
+       2,000 km scaled by the same factor (scaled space), as in M41.
+    e. **Warm before it plays** (the owner's ask). The cutscene opens on a
+       black hold while it: loads every body's and kit's textures and models;
+       draws each new material once in front of the camera so its pipeline is
+       compiled (the loading screen's `PrewarmProxy` method), with a
+       `LATE_PIPELINE` during the cutscene counted as a bug; builds the far
+       worlds' surface kits on the task pool and holds them ready; and waits for
+       Tenebris's terrain tiers to be quiet. It starts only when all of that is
+       done. Verify: a run logs no `LATE_PIPELINE` and no frame over 33 ms in
+       the voyage (`--intro --frame-log`).
+    g. **Where it hooks in** (measured 2026-12-01): sleeping is the `Verb::Sleep`
+       arm of `survival_places::use_places`, which today jumps the clock to
+       06:00; the first sleep of a world starts the cutscene there instead and
+       the clock runs to morning under it. A `Screen::Cutscene` holds every
+       input through `controls::MenuOpen` (as `Screen::Dead` does) and keeps
+       the path picker back until it returns to `Playing`; Esc skips. The camera
+       is written after the walker's and the flight camera's, as
+       `eye_path::drive` does, from the cutscene's own clock. The music and
+       most effects are already committed (`assets/audio/music/intro-*.ogg`,
+       `cues.ron`); the talk warble needs its OGG and cue, and the game needs a
+       music player on `engine.music`. The aliens are townsfolk figures with
+       their skin added to the figure atlas's swatches. In space there is no
+       light field to read, so the saucer and cabin carry their own lights.
+    f. **Built in steps**, each pushed with its test: (1) the catalog and the
+       basic bodies in the sky; (2) the cutscene runner with the voyage through
+       Aubade and the warm-up, triggered by sleeping in the bedroll the first
+       time and by `--intro`, skippable with Esc; (3) the saucer, the cabin and
+       the aliens as baked models (CLAUDE.md, "Models are baked"), the dialogue
+       through the locale file, the sound and music; (4) the three far worlds'
+       kits, the vortex, and waking to the branch picker and the Missions
+       screen.
+
 ## Open questions (recommendations taken, ask only with screenshots)
 
 - Bedroll recipe: 6 fibre (recommended) or fibre and a hide.
