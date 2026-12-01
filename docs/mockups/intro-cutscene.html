@@ -474,12 +474,15 @@ function makeCutscene() {
   const ironM = litMap(PBD.game("iron"));
   // the underside and the well, one profile: up the well wall, its lip, then out in stepped rings to the rim
   const under = new THREE.Mesh(lathe([[1.15, 0.55], [1.15, -0.56], [1.05, -0.64], [1.32, -0.72], [1.7, -0.66], [1.78, -0.58], [2.55, -0.52], [2.64, -0.44], [3.4, -0.33], [3.5, -0.25], [4.2, -0.08], [4.46, 0.03]], 56), panelM);
-  under.castShadow = true; saucer.add(under);
+  // only the outer ring turns (design 13): the underside, the rim's lamps and the upper hull; the dome,
+  // the cabin under it, the well and the beam stay still
+  const ring = new THREE.Group(); saucer.add(ring);
+  under.castShadow = true; ring.add(under);
   const lampTex = stripTex(64, 8, g => { g.fillStyle = "#1c2a26"; g.fillRect(0, 0, 64, 8); for (let i = 0; i < 8; i++) { g.fillStyle = "#c8fff0"; g.fillRect(i * 8 + 2, 2, 4, 4); } });
   lampTex.repeat.set(9, 1);
   const rimBand = new THREE.Mesh(lathe([[4.46, 0.03], [4.52, 0.12], [4.46, 0.21]], 72), new THREE.MeshStandardMaterial({ map: lampTex, emissiveMap: lampTex, emissive: new THREE.Color(0x9ff7d0), roughness: 0.6 }));
-  saucer.add(rimBand);
-  const upper = new THREE.Mesh(lathe([[4.46, 0.21], [3.9, 0.4], [3.0, 0.56], [2.2, 0.68], [1.62, 0.76], [1.56, 0.8]], 56), ironM); upper.castShadow = true; saucer.add(upper);
+  ring.add(rimBand);
+  const upper = new THREE.Mesh(lathe([[4.46, 0.21], [3.9, 0.4], [3.0, 0.56], [2.2, 0.68], [1.62, 0.76], [1.56, 0.8]], 56), ironM); upper.castShadow = true; ring.add(upper);
   // the dome (design 19): the cabin's own roof seen from outside, in the alien panel's green-grey with
   // its ribs, a ring of six round lit portholes (one for each round window in the cabin wall) and a lit
   // cap, all painted into one texture on one lathed form
@@ -806,7 +809,7 @@ function makeCutscene() {
     const kU = E.near ? ease(clamp((E.alt / E.near.R - 0.08) / 1.3, 0, 1)) : 1;
     const sUp = E.up.clone(), ax = sUp.clone().cross(up), ang = sUp.angleTo(up);
     if (ax.lengthSq() > 1e-12) sUp.applyAxisAngle(ax.normalize(), ang * kU); else if (kU > 0.5) sUp.copy(up);
-    saucer.quaternion.setFromUnitVectors(v3(0, 1, 0), sUp.normalize()); saucer.rotateY(T * 6);
+    saucer.quaternion.setFromUnitVectors(v3(0, 1, 0), sUp.normalize()); ring.rotation.y = T * 6;
     // what is drawn: everything placed, then the near tiers by their fades
     show(saucer, dust, flashSpr, flashCone, ...PLACED.map(E => E.obj)); beam.visible = false; motes.visible = false;
     const a1 = homeCamp(T), a2 = homeCells(T), nearHome = S.sys === 0;
@@ -911,7 +914,7 @@ function makeCutscene() {
     } },
     { name: "The beam", s: 11, line: "", run(t) {
       show(camp, far, saucer); sky("dusk", 1); FK.setExprOn(P, "surprised", true);
-      saucer.position.copy(HOVER); saucer.rotation.y = t * 0.8;
+      saucer.position.copy(HOVER); ring.rotation.y = t * 0.8;
       // the belly light comes on; the beam, a cone from the opening's rim to the ground, motes rising in it
       const on = ease(clamp(t / 0.08, 0, 1)), bh = HOVER.y - 0.7;
       beam.visible = true; beam.material.opacity = 0.3 * on; beam.scale.set(1, bh, 1); beam.position.y = -0.7 - bh / 2;
@@ -1004,7 +1007,7 @@ function makeCutscene() {
       sunL.position.set(30, 30, 10); sunL.target.position.set(0, 0, 0); lights([]); FIRE_L.p = 0.4;
       // the saucer climbs away over the camp while Quo calls down (design 16); then the picker
       const camM = v3(7, 1.9, 6.5), dir = v3(2.2, 0.9, 0.9).sub(camM).normalize(), go = ease(clamp(t / 0.42, 0, 1));
-      saucer.visible = t < 0.45; saucer.position.copy(camM).addScaledVector(dir, mix(28, 170, go)).add(v3(0, mix(9, 60, go), 0)); saucer.rotation.y = t * 9;
+      saucer.visible = t < 0.45; saucer.position.copy(camM).addScaledVector(dir, mix(28, 170, go)).add(v3(0, mix(9, 60, go), 0)); ring.rotation.y = t * 9;
       const lookUp = 2.0 * (1 - ease(clamp((t - 0.32) / 0.14, 0, 1)));
       cam.position.copy(camM); cam.lookAt(2.2, 0.9 + lookUp, 0.9);
       stagePicker.classList.toggle("show", t > 0.42);

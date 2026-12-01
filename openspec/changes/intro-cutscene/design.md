@@ -233,6 +233,11 @@ also needs Fire and is a trunk leaf.
       dome, and an **opening in its belly**: a round well up into the
       cabin, its walls and ceiling lit from inside. The cabin of decision 7
       sits above that well (the beam well in its floor).
+      Only the outer ring turns: the stepped underside, the rim's lamps and
+      the upper hull spin about the axis; the dome with its portholes, the
+      cabin under it, the well and the beam stay still (owner, 2026-12-01:
+      "the middle module of the spaceship shouldn't spin, because that would
+      be very disorienting").
     - **The light comes from that opening**: a real light shining down
       from the belly (it lights the ground, the camp and the sleeper), the
       beam a cone from the opening's rim to the ground, motes rising in it.
