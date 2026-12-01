@@ -1702,11 +1702,6 @@ mission:
       "0": Make a campfire
       "1": Set it down
     title: Make a fire
-  first-night:
-    help: "Keep warm, fed and watered until morning."
-    objective:
-      "0": See the dawn
-    title: The first night
   flock:
     help: "Woolbacks and plodders graze in open country; tame one as you did the hen."
     objective:

@@ -696,26 +696,15 @@
                 (kind: drive_off, what: "predator", count: 1),
             ],
         ),
-        // -- Shelter and weather.
-        (
-            id: "first-night",
-            branch: "shelter",
-            icon: "lights/campfire",
-            mode: survival,
-            coins: 5,
-            needs: ["fire"],
-            objectives: [
-                (kind: dawn, what: "night", count: 1),
-            ],
-            unlocks: ["bedroll"],
-        ),
+        // -- Shelter and weather. ("The first night", a dawn seen through,
+        // was removed, owner 2026-12-01: "that mission pointless".)
         (
             id: "warm-up",
             branch: "shelter",
             icon: "lights/campfire",
             mode: survival,
             coins: 3,
-            needs: ["first-night"],
+            needs: ["fire"],
             objectives: [
                 (kind: warm, what: "fire", count: 1),
             ],
@@ -738,7 +727,7 @@
             icon: "goods/water-bucket",
             mode: survival,
             coins: 3,
-            needs: ["first-night"],
+            needs: ["fire"],
             objectives: [
                 (kind: cool, what: "heat", count: 1),
             ],
@@ -749,7 +738,7 @@
             icon: "lights/torch",
             mode: survival,
             coins: 3,
-            needs: ["first-night"],
+            needs: ["fire"],
             after: ["torch"],
             objectives: [
                 (kind: relight, what: "torch", count: 1),

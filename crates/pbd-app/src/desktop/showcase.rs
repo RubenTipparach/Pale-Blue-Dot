@@ -613,6 +613,9 @@ struct Bot {
     /// a second (2026-11-23: "planned 0 steps" every frame by the forge's
     /// pit, the game stalled).
     plan_failed_at: Option<f32>,
+    /// Moving the hotbar's last stack into the pack for an empty hand: the
+    /// stage, when it was reached, and the pack slot it goes to.
+    stash: (u8, f32, Option<usize>),
     /// Seconds in water on a walk, for swimming out at the shore.
     water_s: f32,
     /// The shore it swims out to, and when it was found (found again every
@@ -4869,6 +4872,11 @@ fn run(
             }
         }
         Act::Hour(hour) => {
+            // Waited out in the world, the pack shut (Day pass 2: the night
+            // waited with the pack open after a drink).
+            if s.screen == Screen::Pack && (bot.act_s % 0.6) < s.dt * 1.5 {
+                out.taps.push(KeyCode::Escape);
+            }
             let behind = (hour - s.hour).rem_euclid(24.0);
             if !(0.5..=23.5).contains(&behind) {
                 Status::Done
@@ -6765,6 +6773,31 @@ fn revive(bot: &mut Bot, s: &Sight, out: &mut Intent) -> Status {
     Status::Running
 }
 
+/// One step of moving the hotbar's last stack into the pack.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Stash {
+    Open,
+    Pick,
+    Put,
+    Close,
+    /// The pack never opened: begin again.
+    Restart,
+}
+
+/// The step due at stage `stage`, `since` seconds after the last, the pack
+/// open or not; `None` while it waits.
+fn stash_step(stage: u8, since: f32, pack_open: bool) -> Option<Stash> {
+    match stage {
+        0 => Some(Stash::Open),
+        1 if pack_open && since > 0.5 => Some(Stash::Pick),
+        1 if since > 3.0 => Some(Stash::Restart),
+        2 if since > 0.4 => Some(Stash::Put),
+        3 if since > 0.4 => Some(Stash::Close),
+        4.. => Some(Stash::Restart),
+        _ => None,
+    }
+}
+
 /// An empty hand: bare hands in the tool slot, then an empty hotbar slot by
 /// its number key (the drink, the rain).
 fn empty_hand(bot: &mut Bot, s: &Sight, out: &mut Intent) -> Status {
@@ -6772,8 +6805,44 @@ fn empty_hand(bot: &mut Bot, s: &Sight, out: &mut Intent) -> Status {
         return hand(bot, "hand", s, out);
     }
     let selected_empty = s.slots.get(s.slots.selected()).is_none();
-    if selected_empty && s.screen == Screen::Playing {
+    if selected_empty && s.screen == Screen::Playing && bot.stash.0 == 0 {
         return Status::Done;
+    }
+    // A full hotbar with room in the pack: its last stack moved into the
+    // pack, as a player clears a slot (Day pass 2: a hotbar of grass, seeds
+    // and fish and no junk on it, the junk dropped from the pack over and
+    // over while the hotbar stayed full, for two minutes).
+    let hot_free = (0..SLOTS).any(|k| s.slots.get(k).is_none());
+    let pack_free = (SLOTS..CARRIED).find(|&k| s.slots.get(k).is_none());
+    if !hot_free || bot.stash.0 > 0 {
+        if let Some(j) = bot.stash.2.filter(|_| bot.stash.0 > 0).or(pack_free) {
+            if let Some(step) =
+                stash_step(bot.stash.0, s.now - bot.stash.1, s.screen == Screen::Pack)
+            {
+                match step {
+                    Stash::Open => out.taps.push(KeyCode::KeyI),
+                    Stash::Pick => {
+                        out.click = Some(Click::Cell(SLOTS - 1));
+                        out.lmb_tap = true;
+                    }
+                    Stash::Put => {
+                        out.click = Some(Click::Cell(j));
+                        out.lmb_tap = true;
+                    }
+                    Stash::Close => {
+                        out.taps.push(KeyCode::Escape);
+                        info!("showcase: empty hand: a hotbar stack moved into the pack");
+                    }
+                    Stash::Restart => {}
+                }
+                bot.stash = match step {
+                    Stash::Close | Stash::Restart => (0, s.now, None),
+                    _ => (bot.stash.0 + 1, s.now, Some(j)),
+                };
+            }
+            return Status::Running;
+        }
+        bot.stash = (0, s.now, None);
     }
     if s.screen != Screen::Playing {
         if (bot.act_s % 0.6) < s.dt * 1.5 {
@@ -10755,6 +10824,21 @@ mod tests {
         assert!(dive_swims_out(1.0));
         assert!(dive_swims_out(-2.0));
         assert!(!dive_swims_out(-4.0));
+    }
+
+    #[test]
+    fn a_hotbar_stack_is_moved_into_the_pack_in_order() {
+        assert_eq!(stash_step(0, 0.0, false), Some(Stash::Open));
+        assert_eq!(
+            stash_step(1, 0.2, true),
+            None,
+            "waits for the pack to settle"
+        );
+        assert_eq!(stash_step(1, 0.6, true), Some(Stash::Pick));
+        assert_eq!(stash_step(1, 1.0, false), None);
+        assert_eq!(stash_step(1, 3.5, false), Some(Stash::Restart));
+        assert_eq!(stash_step(2, 0.5, true), Some(Stash::Put));
+        assert_eq!(stash_step(3, 0.5, true), Some(Stash::Close));
     }
 
     #[test]

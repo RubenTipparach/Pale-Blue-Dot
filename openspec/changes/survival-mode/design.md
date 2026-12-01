@@ -656,11 +656,11 @@ which to follow.
 | | `fend-off` | Drive off a predator | `sword` | make a predator flee or kill it (**new** kind `drive-off`) | - |
 | Fishing (`fishing`) | `rod` ... `sea-fishing` | the starter tree's own | `fire` | as `missions.ron` | as today |
 | Farming (`farming`) | `find-seeds` ... `feast` | the starter tree's own | `fire` | as `missions.ron` | as today |
-| Shelter and weather (`shelter`) | `first-night` | The first night | `fire` | be out past 20:00 and alive at 06:00 (**new** kind `dawn`) | `bedroll` |
-| | `warm-up` | Warm by the fire | `first-night` | warm from cold to fine within a fire's reach (**new** kind `warm`) | `wool-cloak` |
+| Shelter and weather (`shelter`) | ~~`first-night`~~ | ~~The first night~~ (removed 2026-12-01, owner: "remove see dawn mission please", "that mission pointless"; sleeping and the dawn are taught by the trunk's "A night's sleep" after "Make a fire") | - | - | - |
+| | `warm-up` | Warm by the fire | `fire` | warm from cold to fine within a fire's reach (**new** kind `warm`) | `wool-cloak` |
 | | `dress-weather` | Dress for the weather | `warm-up` | wear a straw hat or a wool cloak (**new** kind `wear`) | - |
-| | `cool-down` | Out of the heat | `first-night` | cool from hot to fine (**new** kind `cool`) | - |
-| | `relight` | Relight a torch | `first-night` (`torch`) | relight a torch the rain put out (`wildfire`; **new** kind `relight`) | - |
+| | `cool-down` | Out of the heat | `fire` | cool from hot to fine (**new** kind `cool`) | - |
+| | `relight` | Relight a torch | `fire` (`torch`) | relight a torch the rain put out (`wildfire`; **new** kind `relight`) | - |
 | | `put-out` | Put out a fire | `relight` | put out 3 burning cells with water (`wildfire`; **new** kind `douse`) | - |
 | In the water (`water`) | `long-swim` | A long swim | `fire` | swim 100 m without being winded (kind `swim`, held) | - |
 | | `hold-breath` | Hold your breath | `long-swim` | stay under for 15 s and surface (**new** kind `dive`) | - |

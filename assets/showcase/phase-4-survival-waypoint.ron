@@ -8,7 +8,7 @@
 // from the picker on. Its checkpoints are kept in the repository under
 // `assets/checkpoints/survival/` (copied to `saves/` to resume).
 (
-    goal: "Goal: survive the first night in Survival",
+    goal: "Goal: the first day in Survival",
     at: Some((11.5085, -25.0992)),
     hour: 10.0,
     survival: true,
@@ -62,13 +62,6 @@
             caption: "Choose a path: Shelter and weather",
             max_s: 40.0,
             acts: [Path("shelter")],
-        ),
-        (
-            caption: "The first night: out past eight, alive at dawn",
-            until: ["first-night"],
-            max_s: 600.0,
-            rate: Some(240.0),
-            acts: [Hour(21.0), Still, Hour(6.5), Still],
         ),
         (
             caption: "Stars at seven: look up at the sky",

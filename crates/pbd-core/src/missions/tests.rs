@@ -806,7 +806,7 @@ fn to_the_fire() -> Vec<Happened> {
     ]
 }
 
-const SURVIVAL_IDS: [&str; 25] = [
+const SURVIVAL_IDS: [&str; 24] = [
     "drink",
     "forage",
     "cook-meal",
@@ -823,7 +823,6 @@ const SURVIVAL_IDS: [&str; 25] = [
     "hunting-axe",
     "sword",
     "fend-off",
-    "first-night",
     "warm-up",
     "dress-weather",
     "cool-down",
@@ -834,7 +833,7 @@ const SURVIVAL_IDS: [&str; 25] = [
     "soft-landing",
 ];
 
-/// 6.1: the shipped file's 25 survival missions are Survival's only, each
+/// 6.1: the shipped file's 24 survival missions are Survival's only, each
 /// on its path, and an Explorer world's tree has none of them and counts
 /// none of their deeds.
 #[test]
@@ -857,11 +856,11 @@ fn an_explorer_world_shows_and_counts_no_survival_mission() {
         // A path's head hangs off the fire; nothing hangs off the pack.
         assert_ne!(m.needs, ["pack"], "{}", m.id);
     }
-    for head in ["drink", "spear", "first-night", "long-swim"] {
+    for head in ["drink", "spear", "warm-up", "long-swim"] {
         assert_eq!(full.get(head).unwrap().needs, [PATHS_FROM], "{head}");
     }
     let explorer = full.for_mode(Mode::Explorer);
-    assert_eq!(explorer.missions.len(), full.missions.len() - 25);
+    assert_eq!(explorer.missions.len(), full.missions.len() - 24);
     assert!(explorer.missions.iter().all(|m| m.mode.is_none()));
     let survival_tree = full.for_mode(Mode::Survival);
     assert_eq!(survival_tree.missions.len(), full.missions.len());
@@ -967,7 +966,7 @@ fn a_survival_world_opens_the_paths_with_the_fire() {
     let open: Vec<&str> = progress.open(&chain).map(|m| m.id.as_str()).collect();
     for id in [
         "drink",
-        "first-night",
+        "warm-up",
         "long-swim",
         "rod",
         "find-seeds",
@@ -1233,5 +1232,34 @@ fn a_mission_for_every_world_never_waits_on_one_mode() {
 fn zz_print_pending() {
     for (id, why) in shipped_chain().pending() {
         println!("PENDING {id}: {why:?}");
+    }
+}
+
+/// Owner, 2026-12-01: "remove see dawn mission please" / "that mission
+/// pointless". A save that finished "The first night", or was on it, still
+/// loads: the retired id is kept, never shown, and the shelter path it led
+/// to opens off the fire.
+#[test]
+fn a_save_on_or_past_the_retired_first_night_still_plays() {
+    let chain = shipped_chain().for_mode(Mode::Survival);
+    assert!(chain.get("first-night").is_none());
+    for retired_done in [true, false] {
+        let mut progress = Progress::default();
+        for event in to_the_fire() {
+            progress.record(&chain, &event, &none);
+        }
+        if retired_done {
+            progress.done.insert("first-night".into());
+        } else {
+            progress.counts.insert("first-night".into(), vec![0]);
+        }
+        progress.focus = Some("first-night".into());
+        let text = ron::to_string(&progress).unwrap();
+        let back: Progress = ron::from_str(&text).unwrap();
+        assert_eq!(back.is_done("first-night"), retired_done);
+        let focused = back.focused(&chain).expect("a mission to be on");
+        assert_ne!(focused.id, "first-night");
+        let open: Vec<&str> = back.open(&chain).map(|m| m.id.as_str()).collect();
+        assert!(open.contains(&"warm-up"), "{open:?}");
     }
 }
