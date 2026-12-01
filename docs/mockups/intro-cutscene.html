@@ -57,6 +57,16 @@ h2.sec { font: 20px/1.2 var(--display); color: var(--title); margin: 8px 0 4px; 
 .controls button.on { background: var(--oak); color: var(--ink); border-color: var(--oak-hi); }
 .controls .play { background: var(--oak); color: var(--ink); border-color: var(--oak-hi); min-width: 84px; }
 .picker { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; }
+/* full screen: the scene fills the screen, the controls stay behind (click or Space pauses, Esc leaves) */
+.stage:fullscreen { max-width: none; width: 100vw; height: 100vh; aspect-ratio: auto; border: 0; cursor: none; }
+.stage:-webkit-full-screen { max-width: none; width: 100vw; height: 100vh; aspect-ratio: auto; border: 0; cursor: none; }
+/* a local recording (?record, never in the published link): the scene alone, 16:9 across the window */
+body.rec { background: #000; overflow: hidden; }
+.rec header.top, .rec nav.tabs, .rec .controls { display: none !important; }
+.rec main { padding: 0; }
+.rec .stage { position: fixed; left: 0; top: 0; width: 100vw; height: 56.25vw; max-width: none; aspect-ratio: auto; border: 0; cursor: none; }
+.rec.cal .stage { background: #ff00ff; }
+.rec.cal .stage > * { visibility: hidden; }
 .picker.show { display: flex; }
 
 /* ---- the branch picker (the UI kit's timber panel) ---- */
@@ -70,6 +80,24 @@ h2.sec { font: 20px/1.2 var(--display); color: var(--title); margin: 8px 0 4px; 
 .panel .go { margin-top: 10px; display: flex; justify-content: flex-end; }
 .panel .go button { font: 20px/1 var(--body); background: var(--oak); color: var(--ink); border: 2px solid var(--oak-hi); padding: 6px 16px; cursor: pointer; }
 .panel .picked { color: var(--rune); min-height: 1.3em; margin-top: 6px; }
+/* after FOLLOW: the missions tree, the line from A night's sleep flowing to the branch picked */
+.follow { display: grid; grid-template-columns: 150px 90px 1fr; align-items: center; }
+.follow .node { width: auto; padding: 6px 8px; }
+.follow .node h3 { font-size: 17px; margin: 0; }
+.follow .done { border-color: var(--rune-dim); }
+.follow .done .sub { color: var(--rune); }
+.follow svg { width: 90px; height: 100%; overflow: visible; display: block; }
+.follow svg path { fill: none; stroke: var(--stone-2); stroke-width: 3; }
+.follow svg path.flow { stroke: var(--rune); stroke-width: 4; filter: drop-shadow(0 0 3px var(--rune)); }
+.follow .col { display: grid; grid-auto-rows: 30px; row-gap: 5px; }
+.follow .col .node { display: grid; grid-template-columns: 22px 1fr; column-gap: 6px; align-items: center; padding: 2px 8px; opacity: .6; transition: opacity .4s, border-color .4s, box-shadow .4s; }
+.follow .col .node img { width: 20px; height: 20px; image-rendering: pixelated; }
+.follow .col .node.lit { opacity: 1; border-color: var(--rune); box-shadow: 0 0 0 2px var(--rune-dim), 0 0 14px var(--rune-dim), inset 0 0 0 2px var(--well); }
+.followbox { width: min(560px, 94%); }
+.followbox .panel { width: 100%; }
+.hint { margin-top: 10px; background: rgba(14, 20, 30, 0.88); border: 2px solid var(--oak-hi); padding: 6px 12px 8px; font: 20px/1.25 var(--body); color: #e8f2ec; opacity: 0; transition: opacity .5s; }
+.hint.show { opacity: 1; }
+.hint kbd { font: 18px/1 var(--display); color: var(--ink); background: var(--oak-hi); border: 2px solid var(--ink); padding: 0 5px; border-radius: 2px; }
 
 /* ---- info modal ---- */
 dialog { max-width: min(720px, 94vw); background: var(--page-2); color: var(--page-text); border: 2px solid var(--stone-2); padding: 16px 20px; font: 18px/1.35 var(--body); }
@@ -251,8 +279,40 @@ function picker(host, onGo) {
     b.onclick = () => { chosen = i; box.querySelectorAll("button").forEach((x, j) => x.setAttribute("aria-pressed", String(j === i))); };
     box.appendChild(b);
   });
-  p.querySelector(".go button").onclick = () => { said.textContent = BRANCHES[chosen][0] + " pinned: " + BRANCHES[chosen][1]; if (onGo) onGo(); };
+  p.querySelector(".go button").onclick = () => { follow(host, chosen); if (onGo) onGo(); };
+  delete host.dataset.followed;
   host.appendChild(p);
+}
+// FOLLOW: the missions tree from A night's sleep to the six branches; the line to the one picked
+// fills along its length, then that node lights, then the hint about the missions key
+function follow(host, chosen) {
+  host.innerHTML = ""; host.dataset.followed = "1";
+  const box = document.createElement("div"); box.className = "followbox";
+  const p = document.createElement("div"); p.className = "panel";
+  p.innerHTML = '<div class="lintel">Missions</div><div class="follow"><div class="node done"><h3>A night\'s sleep</h3><div class="sub">Done</div></div><svg></svg><div class="col"></div></div>';
+  const col = p.querySelector(".col"), svg = p.querySelector("svg");
+  const nodes = BRANCHES.map(([name, , icon], i) => {
+    const n = document.createElement("div"); n.className = "node";
+    n.innerHTML = '<img alt="" src="intro-cutscene/game/icons/' + icon + '.png"><h3>' + name + "</h3>";
+    col.appendChild(n); return n;
+  });
+  const hint = document.createElement("div"); hint.className = "hint";
+  hint.innerHTML = "Press <kbd>O</kbd> to open missions at any time, and pick any available missions you like to unlock new gear!";
+  box.append(p, hint); host.appendChild(box);
+  // the wires, drawn once the rows have their places
+  requestAnimationFrame(() => {
+    const H = svg.getBoundingClientRect().height, top = svg.getBoundingClientRect().top, NS = "http://www.w3.org/2000/svg";
+    const ys = nodes.map(n => { const r = n.getBoundingClientRect(); return r.top + r.height / 2 - top; });
+    svg.setAttribute("viewBox", "0 0 90 " + H);
+    const wire = (y, cls) => { const path = document.createElementNS(NS, "path"); path.setAttribute("d", "M0 " + H / 2 + " C45 " + H / 2 + " 45 " + y + " 90 " + y); if (cls) path.setAttribute("class", cls); svg.appendChild(path); return path; };
+    ys.forEach(y => wire(y));
+    const flow = wire(ys[chosen], "flow"), len = flow.getTotalLength();
+    flow.style.strokeDasharray = len; flow.style.strokeDashoffset = len;
+    flow.getBoundingClientRect();
+    flow.style.transition = "stroke-dashoffset 1.1s ease-in-out"; flow.style.strokeDashoffset = 0;
+    setTimeout(() => nodes[chosen].classList.add("lit"), 1100);
+    setTimeout(() => hint.classList.add("show"), 1700);
+  });
 }
 picker(document.getElementById("wakePanel"));
 
@@ -1013,6 +1073,7 @@ function makeCutscene() {
       const lookUp = 2.0 * (1 - ease(clamp((t - 0.32) / 0.14, 0, 1)));
       cam.position.copy(camM); cam.lookAt(2.2, 0.9 + lookUp, 0.9);
       stagePicker.classList.toggle("show", t > 0.42);
+      if (t <= 0.42 && stagePicker.dataset.followed) picker(stagePicker, () => {});   // played again: the picker again
     } },
   ];
   const total = SHOTS.reduce((a, s) => a + s.s, 0);
@@ -1149,6 +1210,19 @@ function makeCutscene() {
   const scrub = document.getElementById("scrub"); scrub.max = 1000;
   scrub.oninput = () => { playing = false; playBtn.textContent = "PLAY"; at = scrub.value / 1000 * total; };
   let at = 0.6, playing = false, running = false, last = 0;
+  const fullBtn = document.createElement("button"); fullBtn.textContent = "FULL SCREEN";
+  fullBtn.onclick = () => {
+    const go = stage.requestFullscreen || stage.webkitRequestFullscreen;
+    if (!go) return;
+    Promise.resolve(go.call(stage)).then(() => { if (!playing) playBtn.onclick(); }).catch(() => {});
+  };
+  controls.appendChild(fullBtn);
+  const isFull = () => (document.fullscreenElement || document.webkitFullscreenElement) === stage;
+  // in full screen the controls are out of sight: a click on the scene or Space plays and pauses
+  stage.addEventListener("click", e => { if (isFull() && !e.target.closest(".picker")) playBtn.onclick(); });
+  document.addEventListener("keydown", e => { if (e.code === "Space" && isFull()) { e.preventDefault(); playBtn.onclick(); } });
+  document.addEventListener("fullscreenchange", () => size());
+  document.addEventListener("webkitfullscreenchange", () => size());
   const soundBtn = document.createElement("button"); soundBtn.textContent = "SOUND ON"; soundBtn.className = "on";
   soundBtn.onclick = () => { AUD.on = !AUD.on; soundBtn.textContent = AUD.on ? "SOUND ON" : "SOUND OFF"; soundBtn.classList.toggle("on", AUD.on); if (AUD.gain) AUD.gain.gain.value = AUD.on ? 1 : 0; };
   controls.appendChild(soundBtn);
@@ -1193,6 +1267,7 @@ function makeCutscene() {
     start() { if (running) return; running = true; size(); last = performance.now(); requestAnimationFrame(loop); },
     stop() { running = false; },
     _at(s) { at = s; },
+    _state() { return { at, total, playing }; },
     _route: { shipAt, fwdAt, toSys, VT, camAt, CH, PEE, FLY: FLY.map(f => [f[0], f[1]]), DLG, V0: SHOTS.slice(0, 3).reduce((a, x) => a + x.s, 0) },
     _audio() { return { ctx: !!AUD.ctx, state: AUD.ctx && AUD.ctx.state, loaded: Object.keys(AUD.buf).length, cue: mus.cue && mus.cue.name, talk: !!talkSrc, loops: [...loopsOn.keys()].map(L => L.name) }; },
     _step(s) { at = s; noDraw = true; try { frame(0); } finally { noDraw = false; } let s0 = 0, i = 0; while (i < SHOTS.length - 1 && at >= s0 + SHOTS[i].s) { s0 += SHOTS[i].s; i++; } return { q: cam.quaternion.toArray(), su: v3(0, 1, 0).applyQuaternion(saucer.quaternion).toArray(), sv: saucer.visible, shot: i, s0, total }; },
@@ -1254,5 +1329,27 @@ function openKit(name) {
 window.addEventListener("hashchange", () => openKit(location.hash.slice(1)));
 // The tabs were opened before the kit was loaded: open the asked one again now it is.
 openTab(location.hash.slice(1) || "missions"); openKit(location.hash.slice(1));
+
+// A local recording (`?record`, which the published link never carries): the scene alone, played
+// once from the start after its sounds are in. The recorder's server answers /__go when it is
+// recording; the page reports /__ready and /__done.
+if (new URLSearchParams(location.search).has("record")) (async () => {
+  const wait = ms => new Promise(r => setTimeout(r, ms));
+  const ping = path => fetch(path, { cache: "no-store" }).then(r => r.ok).catch(() => false);
+  document.body.classList.add("rec", "cal");
+  openTab("cutscene");
+  const play = document.getElementById("play");
+  play.click(); play.click();   // 14 effects, the talk loop and 3 cues (18); loads the sounds (and starts the audio) without moving on
+  cut._at(0);
+  for (let i = 0; i < 300 && cut._audio().loaded < 18; i++) await wait(100);
+  await ping("/__ready?loaded=" + cut._audio().loaded);
+  while (!(await ping("/__go"))) await wait(100);
+  document.body.classList.remove("cal");
+  await wait(1500);
+  cut._at(0); play.click();
+  while (cut._state().playing) await wait(200);
+  await wait(4000);   // the branch picker holds on screen
+  await ping("/__done?total=" + cut._state().total.toFixed(1));
+})();
 </script>
 
