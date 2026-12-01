@@ -1225,3 +1225,17 @@ fn a_broken_tool_with_a_full_pack_drops_at_the_feet() {
     assert_eq!(save.next_drop_id(), dropped[0].id + 1, "saved as a drop");
     assert_eq!(save.carried.as_ref(), Some(&carried));
 }
+
+/// Owner, 2026-12-01: "A broken tool cannot be held". Every broken good is
+/// drawn as no weapon and no tool: a broken tool has left the tool slot
+/// (`a_broken_tool_in_its_slot_moves_to_the_pack_and_mends_back`), and a
+/// broken weapon is its own good, which the hand never draws as the weapon.
+#[test]
+fn a_broken_tool_or_weapon_is_never_held_as_one() {
+    use pbd_core::survival::broken::{Whole, is_broken};
+    for whole in Whole::roster() {
+        let item = Item::Good(whole.broken());
+        assert!(is_broken(item), "{whole:?}");
+        assert_eq!(crate::held::weapon::weapon_of(item), None, "{whole:?}");
+    }
+}

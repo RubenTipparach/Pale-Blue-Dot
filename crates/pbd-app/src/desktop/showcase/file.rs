@@ -110,6 +110,10 @@ pub enum Act {
     /// Mark a place this many metres away on the map: open it with M, put
     /// the pointer on dry ground that far off, right-click, close it.
     Mark(f32),
+    /// A waypoint on the nearest placed campfire, as the Mark puts one
+    /// (owner, 2026-12-01: "Use waypoints to get back to campfire, that's
+    /// what they're for"). Injected by the bot when it uses a fire.
+    MarkFire,
     /// Plan from the map (`mission-playthrough` 5.8): open it with M, pick a
     /// layer by its legend row (`places`, `biomes`), find the pixel of a
     /// class of its key (`reef`, `kelp_forest`, `desert`) nearest the

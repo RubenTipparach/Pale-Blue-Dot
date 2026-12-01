@@ -1594,13 +1594,8 @@ the owner's call; nothing was changed.
   hypothermia (34.5 C) -15 C. Wet and in water (-5 C, -4 C) and wind are
   the only ways under it here. Same question as the heat: the tundra's air,
   or `cold_c_per_c` (0.10).
-- **The shovel's icon** (`19-shovel-vs-spear-icons.png`): at hotbar size
-  the shovel (a grey blade on a thin dark haft with an orange butt) and the
-  stone spear (a pale point on a light haft) are both one diagonal line
-  with a blob at the top-right, and in run 5 the shovel was taken for the
-  spear in the shots. A redraw (a broader, flatter blade with a D-grip, or
-  a wooden haft unlike the spear's) is a look change: it goes to the survey
-  with the image. Not redrawn.
+- **The shovel's icon: closed (owner, 2026-12-01: "I didn't have problems
+  with how weapons look. That's a you problem").** Not an open item.
 - **The soft landing was not staged in the game.** `--height` needs
   `--fly`, and no bot act climbs above deep water. The rule (water 2 layers
   or deeper cancels a fall) is pinned by
@@ -2642,9 +2637,9 @@ Recommendations taken (ask only with screenshots):
     drops one raw meat and the hunt mission ends at one kill, so a player
     opened the campfire with "1/1" against "0 of 2" and no word why. The
     mission's help now says a hen or a hare gives one and to hunt again.
-  - *The hunt ran 230 m from the camp's fire (open).* The chase leaves the
-    player far from their campfire; the bot built a new one. A placed fire
-    is not on the compass. Left for a look with screenshots.
+  - *The hunt ran 230 m from the camp's fire: answered (owner,
+    2026-12-01: "Use waypoints to get back to campfire, that's what
+    they're for").* See overnight pass 7.
   - *Drowned on the long swim (bot, open).* The swim held at 36 m "toward
     deeper water" under a shaded overhang for 30 s and drowned (bag 0). The
     swim then drowned a second time (bag 1), and the queued `Revive`
@@ -2653,3 +2648,41 @@ Recommendations taken (ask only with screenshots):
     would surface; the bot's swim steering and its bag walk are the cause.
   - The night (rate 240) and the coins on each path mission (3 and 5)
     came as before.
+
+### Overnight pass 7 (2026-12-01): waypoints to the fire, no such thing as stuck
+
+Owner's answers, 2026-12-01 (verbatim), applied:
+
+1. "Use waypoints to get back to campfire, that's what they're for." The
+   bot puts a waypoint on its campfire from the map (M, right click on the
+   fire, as `Mark` does; act `MarkFire`) the first time it uses one, and
+   from past 25 m it follows that waypoint (the compass's pin, `to_mark`)
+   back to the fire instead of building a new one (`fire_way`, test
+   `the_campfire_is_marked_and_found_again_by_its_waypoint`). The
+   "campfire not on the compass" item is closed: a waypoint is what puts
+   it there.
+2. "No such thing as stuck in this game. Place down blocks to rescue
+   self". The bot's put-ashore rescue (`bot-rescue`, which moved the
+   walker by the game's rule) is removed. In its place one unstick
+   routine, checked every frame outside every act: under water asking for
+   air with no rise in 4 s (a roof over the head) it digs up and builds
+   up; going for a place over 5 m off with no 3 m made in 40 s (a pit, a
+   ledge, a bank, the revive's walk to its bag) it builds a pillar under
+   itself, cuts a step and digs over its head, 45 s a go. Before an act
+   that can strand it (swims, the dive, hunts, seeks, shores) it digs a
+   stack of ground blocks when it carries under 8. Pure parts tested in
+   `the_unstick_digs_and_builds_its_way_out`.
+3. "I didn't have problems with how weapons look. That's a you problem. A
+   broken tool cannot be held". The shovel/spear icon item and the
+   "broken tool looks broken while held" item are closed. A broken tool
+   leaves the tool slot (`a_broken_tool_in_its_slot_moves_to_the_pack_and_mends_back`),
+   and no broken good is drawn as a weapon
+   (`a_broken_tool_or_weapon_is_never_held_as_one`).
+
+Played from the checkpoints (`docs/screenshots/2026-12-01-survival-unstick/`):
+the long swim done in 423 s with no drowning, hold breath and the dropped
+pack fetched (the revive's walk built itself out four times), to
+`SHOWCASE_END`. One fix from play: a shot whose mission lands the frame
+after its acts end now has 5 s of grace (`ACTS_END_GRACE_S`). The roof case
+was not met in play; its detector is pinned on synthetic tracks (pit,
+overhang, water, ledge) in `the_unstick_digs_and_builds_its_way_out`.

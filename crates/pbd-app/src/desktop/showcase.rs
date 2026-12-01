@@ -136,10 +136,6 @@ enum Click {
     Repair,
 }
 
-/// How long a walk may go without three metres before the bot is put ashore
-/// (`bot-rescue`), s.
-const RESCUE_AFTER_S: f32 = 100.0;
-
 /// One frame's inputs.
 #[derive(Default)]
 struct Intent {
@@ -159,9 +155,6 @@ struct Intent {
     /// The pointer moved to this place in the window, logical pixels, as a
     /// player's hand moves the mouse over an open screen.
     pointer: Option<Vec2>,
-    /// The last resort (`bot-rescue`): the walker put on dry land near this
-    /// direction, the game's own put-ashore rule. Logged `BOT_RESCUE`.
-    rescue: Option<Vec3>,
 }
 
 /// What an act says after a frame.
@@ -385,10 +378,6 @@ struct Bot {
     walk_anchor: Option<(Vec3, f32)>,
     /// The watchdog: the goal walked to, the nearest it came, and when.
     nearest: Option<(Vec3, f32, f32)>,
-    /// The rescue's own watch (`bot-rescue`): where the walk last made three
-    /// metres of ground, and when. Never reset by up-and-out or a replan,
-    /// so a loop of those cannot hold the bot forever.
-    rescue_anchor: Option<(Vec3, f32)>,
     detour_s: f32,
     roam_to: Option<Vec3>,
     climb_s: f32,
@@ -561,6 +550,22 @@ struct Bot {
     /// and when (night run: the walk held short of a bag in the sea for
     /// minutes, and the last shot waited on it).
     bag_best: Option<(f32, f32)>,
+    /// The campfire (its cell) a waypoint was last put on, so a failed mark
+    /// is not tried over and over.
+    fire_mark_tried: Option<u32>,
+    /// The unstick routine under way (owner, 2026-12-01: "No such thing as
+    /// stuck in this game. Place down blocks to rescue self").
+    unstick: Option<Unstick>,
+    /// The unstick's water watch: the altitude while the bot asks to come
+    /// up for air, and since when it has not risen.
+    surf_anchor: Option<(f32, f32)>,
+    /// The unstick's ground watch: where the bot last made three metres
+    /// toward what it is going for, and when.
+    held_anchor: Option<(Vec3, f32)>,
+    /// Seconds the eye has been out of the water during an unstick.
+    unstick_dry_s: f32,
+    /// When blocks were last dug for the unstick.
+    blocks_dug_at: Option<f32>,
     /// Seconds the eye has been under water without a dive asked for: past
     /// [`SURFACE_AFTER_S`] the bot comes up for air, as a player does
     /// (2026-12-01, overnight 3: drowned twice, standing in a river after a
@@ -737,6 +742,8 @@ fn wanted(name: &str, item: Item) -> bool {
     match (name, item) {
         ("fish", Item::Fish(_)) => true,
         ("seed", Item::Good(good)) => pbd_core::farming::Crop::of_seed(good).is_some(),
+        // Any of the ground's own blocks, kept for building out (unstick).
+        ("blocks", item) => junk_block(item),
         _ => pbd_core::station::item_named(name) == Some(item),
     }
 }
@@ -1114,53 +1121,6 @@ impl Bot {
             }
         }
         Walked::Going
-    }
-
-    /// The last resort (`bot-rescue`; owner, 2026-11-27: "improve bot
-    /// scripts so it never gets stuck like this ever"): with a point to go
-    /// to more than 5 m off, 100 s without three metres of ground,
-    /// whatever was tried (a plan, up and out, a dig, a tool swapped over and
-    /// over), and the walker is put ashore 20 m toward the goal by the game's
-    /// own rule. Checked every frame, outside every act, so no loop inside
-    /// one can hold it.
-    fn rescue_watch(&mut self, s: &Sight, out: &mut Intent) {
-        let Some(Goal::Point(point, _)) = self.goal else {
-            self.rescue_anchor = None;
-            return;
-        };
-        let dist = tangent(point - s.feet, s.up).length();
-        if dist < 5.0 {
-            self.rescue_anchor = None;
-            return;
-        }
-        let Some((anchor, since)) = self.rescue_anchor else {
-            self.rescue_anchor = Some((s.feet, s.now));
-            return;
-        };
-        if tangent(s.feet - anchor, s.up).length() >= 3.0 {
-            self.rescue_anchor = Some((s.feet, s.now));
-            return;
-        }
-        if s.now - since < RESCUE_AFTER_S {
-            return;
-        }
-        let way = tangent(point - s.feet, s.up).normalize_or(s.heading);
-        let to = (s.up * PLANET_RADIUS + way * 20.0).normalize_or(s.up);
-        warn!(
-            "BOT_RESCUE {:.0} s without 3 m, {dist:.0} m from the goal; put ashore 20 m on",
-            s.now - since
-        );
-        out.rescue = Some(to);
-        self.rescue_anchor = None;
-        self.climbing_out = false;
-        self.climb_to = None;
-        self.plan = None;
-        self.plan_avoid.clear();
-        self.through = None;
-        self.route = None;
-        self.nearest = None;
-        self.walk_anchor = None;
-        self.stuck_s = 0.0;
     }
 
     /// Up and out of a hole (`bot-path-planner` design 5.1, `place-underfoot`):
@@ -2367,20 +2327,7 @@ impl Bot {
         }
         // Any of the ground's own blocks: stone too (run 9: the landing's
         // pillar on a beach had 4 sand and 7 stone, and stood 0 m up).
-        let junk = |item: Item| {
-            matches!(
-                item,
-                Item::Block(
-                    Material::Dirt
-                        | Material::Grass
-                        | Material::Soil
-                        | Material::DryGrass
-                        | Material::Sand
-                        | Material::Stone
-                        | Material::Rock
-                )
-            )
-        };
+        let junk = junk_block;
         let dirt = (0..SLOTS).find(|&k| s.slots.get(k).is_some_and(|st| junk(st.item)));
         // A pack left open by the select, and a tool in hand (its right
         // button tills, it does not set a block): both put away first.
@@ -3907,15 +3854,10 @@ pub fn drive(
                 bot.reset_act(&sight);
             }
         }
-        bot.rescue_watch(&sight, &mut out);
-        if let Some(to) = out.rescue.take() {
-            commands.queue(move |world: &mut bevy::prelude::World| {
-                pbd_app::walking::put_ashore(world, to);
-            });
-        }
         bot.spare_stations(&sight, &mut out);
         out.work_right = sight.screen == Screen::Playing && work_right(&sight, out.strike);
         bot.surface(&sight, Some(&act), &mut out);
+        bot.unstick_watch(&sight, Some(&act), &mut out);
         apply(bot, &mut hands, &w, &mut pending, out);
         return;
     }
@@ -3937,6 +3879,11 @@ pub fn drive(
             } else if shot.repeat {
                 bot.act = 0;
                 bot.reset_act(&sight);
+                Status::Running
+            } else if bot.act_s < ACTS_END_GRACE_S {
+                // The mission's count lands a frame or two after the act
+                // that earned it (overnight 7: the long swim's "done" one
+                // frame after the shot failed on it).
                 Status::Running
             } else {
                 Status::Fail(format!(
@@ -4026,16 +3973,11 @@ pub fn drive(
             return;
         }
     }
-    bot.rescue_watch(&sight, &mut out);
-    if let Some(to) = out.rescue.take() {
-        commands.queue(move |world: &mut bevy::prelude::World| {
-            pbd_app::walking::put_ashore(world, to);
-        });
-    }
     bot.spare_stations(&sight, &mut out);
     out.work_right = sight.screen == Screen::Playing && work_right(&sight, out.strike);
     let act = shot.acts.get(bot.act).cloned();
     bot.surface(&sight, act.as_ref(), &mut out);
+    bot.unstick_watch(&sight, act.as_ref(), &mut out);
     apply(bot, &mut hands, &w, &mut pending, out);
 }
 
@@ -4189,6 +4131,323 @@ impl Bot {
         } else {
             self.surfacing_s = 0.0;
         }
+    }
+}
+
+/// What holds the bot, for the unstick routine (owner, 2026-12-01: "No
+/// such thing as stuck in this game. Place down blocks to rescue self").
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum StuckBy {
+    /// Under water, asking for air, and not rising: a ceiling over the head
+    /// (the long swim held 36 m out under an overhang and drowned).
+    Roof,
+    /// Going for a place more than 5 m off and no three metres nearer: a
+    /// pit, a ledge, a bank (the revive's walk that never reached its bag).
+    Held,
+}
+
+/// An unstick under way: why, since when, and the altitude and feet then.
+#[derive(Clone, Copy, Debug)]
+struct Unstick {
+    by: StuckBy,
+    since: f32,
+    alt: f32,
+    feet: Vec3,
+}
+
+/// One move of the unstick, as a player gets out: dig the block over the
+/// head, build a block under the feet, or cut a step ahead and walk up it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum UnstickMove {
+    DigUp,
+    Build,
+    CutStep,
+}
+
+/// Seconds asking for air without rising 0.3 m before the roof is dug.
+const UNSTICK_ROOF_S: f32 = 4.0;
+/// Seconds without three metres toward the place gone for before the bot
+/// builds itself out.
+const UNSTICK_HELD_S: f32 = 8.0;
+/// One go of the unstick, seconds, before the act has the keys again.
+const UNSTICK_MAX_S: f32 = 45.0;
+/// Ground blocks the bot keeps in the pack for building itself out.
+const UNSTICK_KEEP: u32 = 8;
+/// Seconds a shot's acts may have ended before its missions must be done.
+const ACTS_END_GRACE_S: f32 = 5.0;
+
+/// Whether a swimmer asking for air this long and risen this much is under
+/// a roof.
+fn roof_held(asking_s: f32, risen: f32) -> bool {
+    asking_s > UNSTICK_ROOF_S && risen < 0.3
+}
+
+/// Whether a walk to a place `off` metres away is held: under
+/// `UNSTICK_GAIN_M` made (across or up) in `held_s` seconds.
+fn ground_held(held_s: f32, moved: f32, off: f32) -> bool {
+    off > 5.0 && moved < UNSTICK_GAIN_M && held_s > UNSTICK_HELD_S
+}
+
+/// Metres across or up that count as getting somewhere.
+const UNSTICK_GAIN_M: f32 = 1.5;
+
+/// The stuck detector, pure (CLAUDE.md "A bot is never stuck"): asking for
+/// air `asking_s` with `risen` m is a roof; the feet `below` m under the
+/// ground around for `held_s` is a pit; a place `off` m away with `moved`
+/// m made in `held_s` is a ledge, a bank or a hole.
+fn detect_stuck(
+    asking_s: f32,
+    risen: f32,
+    below: f32,
+    held_s: f32,
+    moved: f32,
+    off: f32,
+) -> Option<StuckBy> {
+    if roof_held(asking_s, risen) {
+        Some(StuckBy::Roof)
+    } else if (below > 1.0 && held_s > 3.0 && moved < UNSTICK_GAIN_M)
+        || ground_held(held_s, moved, off)
+    {
+        Some(StuckBy::Held)
+    } else {
+        None
+    }
+}
+
+/// The move `t` seconds into an unstick: under a roof, dig up, then build
+/// up on what was dug; held on the ground, build up, then cut a step, then
+/// dig over the head. With no blocks, only the digging (which gives some).
+fn unstick_move(by: StuckBy, t: f32, have_blocks: bool) -> UnstickMove {
+    match by {
+        StuckBy::Roof if t % 8.0 < 4.0 || !have_blocks => UnstickMove::DigUp,
+        StuckBy::Roof => UnstickMove::Build,
+        StuckBy::Held if have_blocks && t % 14.0 < 7.0 => UnstickMove::Build,
+        StuckBy::Held if t % 14.0 < 10.5 => UnstickMove::CutStep,
+        StuckBy::Held => UnstickMove::DigUp,
+    }
+}
+
+/// Whether the unstick has freed the bot: out of the water two seconds or
+/// up 1.5 m from under a roof; three metres on or two up from where it was
+/// held.
+fn unstick_freed(by: StuckBy, risen: f32, moved: f32, dry_s: f32) -> bool {
+    match by {
+        StuckBy::Roof => dry_s > 2.0 || risen > 1.5,
+        // Above a jump's top (about 1.3 m), so a jump is not a way out.
+        StuckBy::Held => moved >= 3.0 || risen >= 2.5,
+    }
+}
+
+/// Ground blocks to dig before an act that can strand the bot: a stack up
+/// to twice the keep when under it, none otherwise.
+fn blocks_to_gather(have: u32) -> u32 {
+    if have < UNSTICK_KEEP {
+        2 * UNSTICK_KEEP - have
+    } else {
+        0
+    }
+}
+
+/// The ground's own blocks, which the bot builds with.
+fn junk_block(item: Item) -> bool {
+    matches!(
+        item,
+        Item::Block(
+            Material::Dirt
+                | Material::Grass
+                | Material::Soil
+                | Material::DryGrass
+                | Material::Sand
+                | Material::Stone
+                | Material::Rock
+        )
+    )
+}
+
+/// Ground blocks carried.
+fn blocks_carried(slots: &pbd_core::inventory::Slots) -> u32 {
+    (0..CARRIED)
+        .filter_map(|k| slots.get(k))
+        .filter(|st| junk_block(st.item))
+        .map(|st| u32::from(st.count))
+        .sum()
+}
+
+/// Whether an act can strand the bot, so it keeps blocks for it.
+fn strands(act: &file::Act) -> bool {
+    matches!(
+        act,
+        file::Act::Swim(_)
+            | file::Act::SwimOut(_)
+            | file::Act::Dive(_)
+            | file::Act::Hunt(..)
+            | file::Act::Seek(_)
+            | file::Act::ToMark
+            | file::Act::Shore
+            | file::Act::Fresh
+    )
+}
+
+impl Bot {
+    /// Where the bot is going, for the ground watch: the walk's point, the
+    /// swim's place, or the newest dropped bag on a revive.
+    fn going_to(&self, s: &Sight, act: Option<&file::Act>) -> Option<Vec3> {
+        if let Some(Goal::Point(point, _)) = self.goal {
+            return Some(point);
+        }
+        if let Some(run) = self.swim {
+            return Some(run.target * (PLANET_RADIUS + surface_height(run.target)));
+        }
+        if matches!(act, Some(file::Act::Revive)) {
+            return pbd_app::survival::bags(s.save)
+                .into_iter()
+                .max_by_key(|(id, _)| *id)
+                .map(|(_, bag)| bag.at.pos.as_vec3());
+        }
+        None
+    }
+
+    /// The unstick routine, checked every frame outside every act so no
+    /// loop inside one can hold the bot: under a roof in the water it digs
+    /// up and builds up; held short of where it is going it builds a pillar
+    /// under itself, cuts steps and digs over its head, with the blocks it
+    /// keeps (and what it digs). Never a put-ashore: the player's own moves.
+    fn unstick_watch(&mut self, s: &Sight, act: Option<&file::Act>, out: &mut Intent) {
+        let on_purpose = matches!(
+            act,
+            Some(
+                file::Act::Dive(_)
+                    | file::Act::Pillar(_)
+                    | file::Act::StepOff(_)
+                    | file::Act::Leap(_)
+                    | file::Act::Burst(_)
+                    | file::Act::Hold(..)
+            )
+        );
+        if s.screen != Screen::Playing || on_purpose {
+            self.unstick = None;
+            self.surf_anchor = None;
+            self.held_anchor = None;
+            return;
+        }
+        let alt = s.feet.length() - PLANET_RADIUS;
+        if let Some(u) = self.unstick {
+            let t = s.now - u.since;
+            if eye_wet(s) {
+                self.unstick_dry_s = 0.0;
+            } else {
+                self.unstick_dry_s += s.dt;
+            }
+            let moved = tangent(s.feet - u.feet, s.up).length();
+            let risen = alt - u.alt;
+            if unstick_freed(u.by, risen, moved, self.unstick_dry_s) || t > UNSTICK_MAX_S {
+                info!(
+                    "UNSTICK {} {:?} after {t:.0} s: {moved:.1} m on, {risen:.1} m up",
+                    if t > UNSTICK_MAX_S {
+                        "gave back"
+                    } else {
+                        "freed"
+                    },
+                    u.by
+                );
+                self.unstick = None;
+                self.surf_anchor = None;
+                self.held_anchor = Some((s.feet, s.now));
+                self.climb_s = 0.0;
+                self.plan = None;
+                self.route = None;
+                self.walk_anchor = None;
+                self.stuck_s = 0.0;
+                return;
+            }
+            *out = Intent::default();
+            let blocks = blocks_carried(s.slots) > 0;
+            match unstick_move(u.by, t, blocks) {
+                UnstickMove::DigUp => {
+                    self.steer(s, out, s.heading, 1.45);
+                    out.lmb = true;
+                    if u.by == StuckBy::Roof {
+                        out.held.insert(KeyCode::Space);
+                    }
+                }
+                UnstickMove::Build => {
+                    // The build half of the climb only.
+                    if self.climb_s > 6.0 {
+                        self.climb_s -= 6.0;
+                    }
+                    self.climb(s, out);
+                }
+                UnstickMove::CutStep => {
+                    self.steer(s, out, s.heading, 0.25);
+                    out.lmb = true;
+                    out.held.insert(KeyCode::KeyW);
+                    if (t % 1.0) < s.dt * 1.5 {
+                        out.taps.push(KeyCode::Space);
+                    }
+                }
+            }
+            return;
+        }
+        // The water watch: asking for air (the jump held) with the eye under.
+        let asking =
+            eye_wet(s) && self.under_s > SURFACE_AFTER_S && out.held.contains(&KeyCode::Space);
+        if asking {
+            let (from, since) = *self.surf_anchor.get_or_insert((alt, s.now));
+            if alt - from >= 0.3 {
+                self.surf_anchor = Some((alt, s.now));
+            } else if roof_held(s.now - since, alt - from) {
+                warn!(
+                    "UNSTICK roof: {:.0} s under, no rise in {:.0} s; digging up",
+                    self.under_s,
+                    s.now - since
+                );
+                self.start_unstick(StuckBy::Roof, s, alt);
+                return;
+            }
+        } else {
+            self.surf_anchor = None;
+        }
+        // The ground watch.
+        let off = self
+            .going_to(s, act)
+            .map_or(0.0, |to| tangent(to - s.feet, s.up).length());
+        // Down on purpose: a dig or a mine climbs out by its own steps.
+        let digging = matches!(act, Some(file::Act::Dig(..) | file::Act::Mine(..)));
+        let below = if digging {
+            0.0
+        } else if self.in_pit(s) {
+            2.0
+        } else {
+            surface_height(s.up) - alt
+        };
+        if off <= 5.0 && below <= 1.0 {
+            self.held_anchor = None;
+            return;
+        }
+        let (anchor, since) = *self.held_anchor.get_or_insert((s.feet, s.now));
+        let moved = tangent(s.feet - anchor, s.up)
+            .length()
+            .max((s.feet - anchor).dot(s.up));
+        if moved >= UNSTICK_GAIN_M {
+            self.held_anchor = Some((s.feet, s.now));
+        } else if detect_stuck(0.0, 1.0, below, s.now - since, moved, off) == Some(StuckBy::Held) {
+            warn!(
+                "UNSTICK held: {:.0} s without 3 m, {off:.0} m from where it goes; building out",
+                s.now - since
+            );
+            self.start_unstick(StuckBy::Held, s, alt);
+        }
+    }
+
+    fn start_unstick(&mut self, by: StuckBy, s: &Sight, alt: f32) {
+        self.unstick = Some(Unstick {
+            by,
+            since: s.now,
+            alt,
+            feet: s.feet,
+        });
+        self.unstick_dry_s = 0.0;
+        self.climb_s = 0.0;
     }
 }
 
@@ -4389,6 +4648,29 @@ fn run(
     commands: &mut Commands,
     stills: Option<&PathBuf>,
 ) -> Status {
+    // Blocks kept for the unstick before an act that can strand the bot,
+    // dug on dry ground (owner, 2026-12-01: "Place down blocks to rescue
+    // self"); once in five minutes at most, so a dig that cannot is no loop.
+    if strands(act)
+        && bot.act_s <= s.dt * 1.5
+        && bot.injected.is_empty()
+        && !feet_wet(s)
+        && s.now - bot.blocks_dug_at.unwrap_or(f32::MIN) > 300.0
+    {
+        let n = blocks_to_gather(blocks_carried(s.slots));
+        if n > 0 {
+            info!(
+                "showcase: {} blocks carried; digging {n} for building out",
+                blocks_carried(s.slots)
+            );
+            bot.blocks_dug_at = Some(s.now);
+            let want = blocks_carried(s.slots) + n;
+            bot.injected.push_back(Act::Hand("shovel".into()));
+            bot.injected
+                .push_back(Act::Dig(file::Until::Have("blocks".into(), want), 1));
+            return Status::Running;
+        }
+    }
     // An act out in the world with a panel left open (a failed smelt left
     // the forge's up, and the mining after it stood still ten minutes):
     // Escape first, one step back to the world.
@@ -4587,7 +4869,7 @@ fn run(
         Act::Pillar(blocks) => {
             // Standing still on purpose: no rescue (run 7: the rescue moved
             // the bot off its pillar before the leap).
-            bot.rescue_anchor = None;
+            bot.held_anchor = None;
             let altitude = s.feet.length() - PLANET_RADIUS;
             // On a bank over the deep water found, already as high as the
             // pillar would stand: the bank is the pillar (run 9).
@@ -4658,7 +4940,7 @@ fn run(
             }
         },
         Act::StepOff(to) => {
-            bot.rescue_anchor = None;
+            bot.held_anchor = None;
             let way = *bot.leap_way.get_or_insert_with(|| {
                 let water = match bot.deep_water {
                     Some(w) => tangent(w - s.feet, s.up),
@@ -4753,7 +5035,11 @@ fn run(
             2 if bot.phase_s > 0.4 => Status::Done,
             _ => Status::Running,
         },
-        Act::Mark(metres) => mark(bot, *metres, s, out),
+        Act::Mark(metres) => mark(bot, *metres, None, s, out),
+        Act::MarkFire => match bot.stations(s, Material::Campfire) {
+            Some((_, _, at)) => mark(bot, 0.0, Some(at), s, out),
+            None => Status::Fail("no campfire to mark".into()),
+        },
         Act::MapGoal(layer, class) => map_goal(bot, layer, class, s, out),
         Act::ToMark => match super::map_screen::marks_of(s.save).last().copied() {
             None => Status::Fail("no mark on the map".into()),
@@ -6691,6 +6977,41 @@ fn station_aim_drop(misses: u32) -> f32 {
     [0.6, -0.1, 0.9, 0.52][(misses % 4) as usize]
 }
 
+/// The player's waypoint standing on a campfire at `at`, if one does.
+fn fire_mark(s: &Sight, at: Vec3) -> Option<pbd_core::map::Mark> {
+    super::map_screen::marks_of(s.save)
+        .into_iter()
+        .rev()
+        .find(|m| m.direction().distance(at.normalize()) * PLANET_RADIUS < FIRE_MARK_M)
+}
+
+/// How near a waypoint stands to a campfire to be its waypoint, metres.
+const FIRE_MARK_M: f32 = 4.0;
+
+/// How the bot gets to its campfire.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum FireWay {
+    /// At it with no waypoint on it: put one there.
+    Mark,
+    /// Far from it with a waypoint on it: follow the waypoint back.
+    Follow,
+    /// The usual walk (near, or no waypoint to follow).
+    Walk,
+}
+
+/// The way to the campfire `off` metres away, pure: a waypoint is put on
+/// it once from beside it (`tried` stops a failed mark repeating), and a
+/// marked fire past `STATION_NEAR_M` is gone back to by its waypoint.
+fn fire_way(off: f32, marked: bool, tried: bool) -> FireWay {
+    if !marked && off <= STATION_NEAR_M && !tried {
+        FireWay::Mark
+    } else if marked && off > STATION_NEAR_M {
+        FireWay::Follow
+    } else {
+        FireWay::Walk
+    }
+}
+
 fn station(
     bot: &mut Bot,
     material: Material,
@@ -6738,6 +7059,39 @@ fn station(
         }
         return Status::Fail(format!("no {material:?} placed"));
     };
+    // The campfire is found by its waypoint (owner, 2026-12-01: "Use
+    // waypoints to get back to campfire, that's what they're for"): one is
+    // put on it the first time the bot is at it, and from far off (a hunt
+    // 230 m away) the bot follows that waypoint back instead of making a
+    // new fire.
+    if material == Material::Campfire && bot.phase == 0 && bot.injected.is_empty() {
+        let marked = fire_mark(s, at);
+        let off = tangent(at - s.feet, s.up).length();
+        match fire_way(off, marked.is_some(), bot.fire_mark_tried == Some(cell)) {
+            FireWay::Mark => {
+                info!("showcase: at the campfire; a waypoint on it");
+                bot.fire_mark_tried = Some(cell);
+                bot.injected.push_back(file::Act::MarkFire);
+                return Status::Running;
+            }
+            FireWay::Follow => {
+                if let Some(m) = marked {
+                    if (bot.act_s % 10.0) < s.dt {
+                        info!(
+                            "showcase: following waypoint W{} back to the campfire, {off:.0} m off",
+                            m.number
+                        );
+                    }
+                    let _ = to_mark(bot, m, s, out);
+                    // The 45 s "not reached" clock runs from the waypoint's
+                    // end, not across the walk back.
+                    bot.phase_s = 0.0;
+                    return Status::Running;
+                }
+            }
+            FireWay::Walk => {}
+        }
+    }
     if bot.phase == 0
         && !made.is_empty()
         && at.distance(s.feet) > STATION_NEAR_M
@@ -7035,10 +7389,10 @@ fn use_at(bot: &mut Bot, name: &str, s: &Sight, out: &mut Intent) -> Status {
 /// The `Mark` act: open the map, put the pointer on dry ground `metres`
 /// away, right-click it, and close the map, as a player marks a place
 /// (`starter-missions` G5).
-fn mark(bot: &mut Bot, metres: f32, s: &Sight, out: &mut Intent) -> Status {
+fn mark(bot: &mut Bot, metres: f32, at: Option<Vec3>, s: &Sight, out: &mut Intent) -> Status {
     match bot.phase {
         0 => {
-            let Some(goal) = far_dry_ground(s, metres) else {
+            let Some(goal) = at.or_else(|| far_dry_ground(s, metres)) else {
                 return Status::Fail(format!("no dry ground {metres} m away"));
             };
             bot.mark_goal = Some(goal);
@@ -9842,6 +10196,79 @@ mod tests {
     }
 
     use super::*;
+
+    /// Owner, 2026-12-01: "No such thing as stuck in this game. Place down
+    /// blocks to rescue self". Under a roof in the water the bot digs up
+    /// and builds; held on the ground it builds, cuts a step and digs up;
+    /// with no blocks it only digs; it is freed by rising or moving on.
+    #[test]
+    fn the_unstick_digs_and_builds_its_way_out() {
+        assert!(!roof_held(3.0, 0.0), "not yet");
+        assert!(roof_held(5.0, 0.1), "under a roof");
+        assert!(!roof_held(5.0, 0.5), "rising: no roof");
+        assert!(!ground_held(60.0, 1.0, 4.0), "there already");
+        assert!(!ground_held(60.0, 3.5, 40.0), "moving");
+        assert!(ground_held(9.0, 1.0, 40.0), "held");
+        // Synthetic tracks through the one detector.
+        let pit = detect_stuck(0.0, 0.0, 2.0, 4.0, 0.2, 0.0);
+        let overhang = detect_stuck(5.0, 0.1, 0.0, 5.0, 0.0, 36.0);
+        let water_rising = detect_stuck(5.0, 0.8, 0.0, 1.0, 0.0, 36.0);
+        let ledge = detect_stuck(0.0, 0.0, 0.0, 9.0, 0.4, 30.0);
+        let walking = detect_stuck(0.0, 0.0, 0.0, 9.0, 2.0, 30.0);
+        assert_eq!(pit, Some(StuckBy::Held), "pit");
+        assert_eq!(overhang, Some(StuckBy::Roof), "overhang");
+        assert_eq!(water_rising, None, "coming up for air");
+        assert_eq!(ledge, Some(StuckBy::Held), "ledge");
+        assert_eq!(walking, None, "walking on");
+        assert_eq!(unstick_move(StuckBy::Roof, 1.0, true), UnstickMove::DigUp);
+        assert_eq!(unstick_move(StuckBy::Roof, 5.0, true), UnstickMove::Build);
+        assert_eq!(unstick_move(StuckBy::Roof, 5.0, false), UnstickMove::DigUp);
+        assert_eq!(unstick_move(StuckBy::Held, 1.0, true), UnstickMove::Build);
+        assert_eq!(
+            unstick_move(StuckBy::Held, 1.0, false),
+            UnstickMove::CutStep
+        );
+        assert_eq!(unstick_move(StuckBy::Held, 8.0, true), UnstickMove::CutStep);
+        assert_eq!(unstick_move(StuckBy::Held, 12.0, true), UnstickMove::DigUp);
+        assert!(unstick_freed(StuckBy::Roof, 0.0, 0.0, 2.5));
+        assert!(unstick_freed(StuckBy::Roof, 1.6, 0.0, 0.0));
+        assert!(
+            !unstick_freed(StuckBy::Roof, 0.5, 5.0, 0.0),
+            "sideways under the roof"
+        );
+        assert!(unstick_freed(StuckBy::Held, 0.0, 3.0, 0.0));
+        assert!(unstick_freed(StuckBy::Held, 2.6, 0.0, 0.0));
+        assert!(!unstick_freed(StuckBy::Held, 2.0, 0.0, 0.0), "a jump's top");
+        assert!(!unstick_freed(StuckBy::Held, 1.0, 1.0, 9.0));
+        // Blocks kept: a stack dug when under the keep.
+        assert_eq!(blocks_to_gather(0), 2 * UNSTICK_KEEP);
+        assert_eq!(blocks_to_gather(UNSTICK_KEEP - 1), UNSTICK_KEEP + 1);
+        assert_eq!(blocks_to_gather(UNSTICK_KEEP), 0);
+        assert!(junk_block(Item::Block(Material::Dirt)));
+        assert!(!junk_block(Item::Block(Material::Campfire)));
+        assert!(strands(&file::Act::Swim("reef".into())));
+        assert!(!strands(&file::Act::Still));
+    }
+
+    /// Owner, 2026-12-01: "Use waypoints to get back to campfire, that's
+    /// what they're for". A waypoint goes on the fire once from beside it,
+    /// and from far off the marked fire is gone back to by it.
+    #[test]
+    fn the_campfire_is_marked_and_found_again_by_its_waypoint() {
+        assert_eq!(fire_way(3.0, false, false), FireWay::Mark);
+        assert_eq!(
+            fire_way(3.0, false, true),
+            FireWay::Walk,
+            "a failed mark is not retried"
+        );
+        assert_eq!(fire_way(3.0, true, false), FireWay::Walk);
+        assert_eq!(fire_way(230.0, true, false), FireWay::Follow);
+        assert_eq!(
+            fire_way(230.0, false, false),
+            FireWay::Walk,
+            "no waypoint: the old way"
+        );
+    }
 
     /// Overnight 4: the drink's walk on stops with the feet wet, and a body
     /// whose eyes are under holds up and does not sip until they are out.
