@@ -228,7 +228,7 @@ section.tabpanel,.tabpanel section{padding-block:12px 8px}
 <div id="tab-system" class="tabpanel" role="tabpanel">
 <div class="orbit" id="orbit" data-fit>
   <div class="labels" id="labels"></div>
-  <div class="okey">Orbits are analytic and on rails: each body's position is a function of world time alone. <b style="color:var(--ink);font-weight:500">Not to scale</b>: sizes are enlarged and moon orbits spread so you can see them. True numbers are on the cards. The night side shows each world's own lights.</div>
+  <div class="okey">Orbits are analytic and on rails: each body's position is a function of world time alone. <span id="scaleNote"><b style="color:var(--ink);font-weight:500">Not to scale</b>: sizes are enlarged and moon orbits spread so you can see them (To scale shows the true view).</span> True numbers are on the cards. The night side shows each world's own lights.</div>
   <div class="ohud">
     <span class="day" id="dayOut">Day 0.0</span>
     <button class="btn" id="spd0" data-s="0">Pause</button>
@@ -236,6 +236,7 @@ section.tabpanel,.tabpanel section{padding-block:12px 8px}
     <button class="btn" id="spd2" data-s="2">2 days/s</button>
     <button class="btn" id="spd3" data-s="12">12 days/s</button>
     <button class="btn" id="sysBtn">Whole system</button>
+    <button class="btn" id="scaleBtn" aria-pressed="false">To scale</button>
     <button class="btn" id="toBody">Inspect selected</button>
     <button class="btn" id="toSurface">Its surface</button>
   </div>
@@ -300,7 +301,7 @@ section.tabpanel,.tabpanel section{padding-block:12px 8px}
     <div class="two">
       <div style="display:grid;gap:10px;align-content:start">
         <div class="eyebrow">How you get there</div><h2>Star lanes: the travel page's lanes, between stars</h2>
-        <p class="note">Nothing here is a warp drive. Ships keep the Newtonian flight, limits and dampeners of the travel page (<span class="mono">travel.html</span>), and the fusion and antimatter tiers of <span class="mono">ship-tiers.html</span> never fly faster than their thrust allows. What crosses light years is a <b>lane</b>, the same idea as the travel page's lane gates, which already carry a ship from one gate to its partner "with nothing simulated in between". A <b>star lane</b> is a pair of such gates, one at the edge of each system, <span class="mono">1,800 km</span> from its star (past Glaucus at Aubade). Fly in aligned and slow; the passage takes <b>30 s of play per light year</b>; the ship comes out of the far gate in that star's frame at the speed it went in. The game's systems are already drawn small (Tenebris orbits 300 km from Aubade), so the light years are the map's distances, not a speed any ship reaches.</p>
+        <p class="note">Nothing here is a warp drive. Ships keep the Newtonian flight, limits and dampeners of the travel page (<span class="mono">travel.html</span>), and the fusion and antimatter tiers of <span class="mono">ship-tiers.html</span> never fly faster than their thrust allows. What crosses light years is a <b>lane</b>, the same idea as the travel page's lane gates, which already carry a ship from one gate to its partner "with nothing simulated in between". A <b>star lane</b> is a pair of such gates, one at the edge of each system, <span class="mono">1,800 km</span> from its star (past Chloe at Aubade). Fly in aligned and slow; the passage takes <b>30 s of play per light year</b>; the ship comes out of the far gate in that star's frame at the speed it went in. The game's systems are already drawn small (Tenebris orbits 300 km from Aubade), so the light years are the map's distances, not a speed any ship reaches.</p>
         <p class="note">The <b>first</b> passage to a star carries a gate kit one way, uncrewed: a seed run. The kit builds the far gate, and only then is the lane open both ways, so nobody is ever stranded. Gates are a late goal: they take the antimatter collider's power (the third ship tier) and platinum, which is why Lode matters. World time passes in a passage as in any other play.</p>
       </div>
       <div class="tablewrap"><table class="grid" id="laneTable"></table></div>
@@ -341,7 +342,7 @@ section.tabpanel,.tabpanel section{padding-block:12px 8px}
       <div><div class="eyebrow">Tenebris's own bodies, in the home system &middot; mockup only, no game code</div><h2>Tenebris and Sequoia</h2></div>
       <label class="pick">World <select id="tenPick" aria-label="World from Tenebris to show"></select></label>
     </div>
-    <p class="sub">The home world <b>is</b> Tenebris (the owner, 2026-11-14: "pale blue = tenebris, so call it that, sequoia is the sister planet"): the game's planet, its generator <span class="mono">TENEBRIS</span> v5, its radius, orbit and look, unchanged, with no save touched. Its sister <b>Sequoia</b> rides the next orbit out, 380 km from Aubade, as it rode beyond Tenebris in Tenebris's own system. Tenebris's other bodies joined them in Aubade: Crag inside Ochre, Frostbite beyond Glaucus, Selene as the home world's second moon, Sprout round Sequoia, Quartz round Crag, Hoar (Tenebris's Rime, renamed) round Frostbite, and the ten belt rocks in Aubade's belt.</p>
+    <p class="sub">The home world <b>is</b> Tenebris (the owner, 2026-11-14: "pale blue = tenebris, so call it that, sequoia is the sister planet"): the game's planet, its generator <span class="mono">TENEBRIS</span> v5, its radius, orbit and look, unchanged, with no save touched. Its sister <b>Sequoia</b> rides the next orbit out, 380 km from Aubade, as it rode beyond Tenebris in Tenebris's own system. Tenebris's other bodies joined them in Aubade: Crag inside Ochre, Frostbite beyond Chloe, Selene as the home world's second moon, Sprout round Sequoia, Quartz round Crag, Hoar (Tenebris's Rime, renamed) round Frostbite, and the ten belt rocks in Aubade's belt.</p>
     <div class="tengrid">
       <div id="tenVigHost"></div>
       <div class="facts" id="tenFacts"></div>
@@ -507,7 +508,7 @@ section.tabpanel,.tabpanel section{padding-block:12px 8px}
     <li><b>Walter</b> and <b>Boota</b>: Pluto-like. Nitrogen ice plains and ridges, a thin blue haze at the limb, and red-brown dirt showing through in patches. Boota is the smaller and redder.</li>
     <li><b>Catsby</b>: after Titan. A thick green-gold haze hides the ground; <i>Under the haze</i> shows the dark methane lakes and seas toward its poles.</li>
   </ul>
-  <p>Sizes are proposed on the gold-standard ladder (radius = 300 m &times; 2<sup>L&minus;7</sup>): Walter 600 m, Boota 300 m, Catsby 1,200 m. Orbits are proposed, and the view is not to scale. Which star Chloe orbits is still open.</p>
+  <p>Sizes are proposed on the gold-standard ladder (radius = 300 m &times; 2<sup>L&minus;7</sup>): Walter 600 m, Boota 300 m, Catsby 1,200 m. Orbits are proposed, and the view is not to scale. Chloe orbits Aubade at 1,600 km in Glaucus's place (owner, 2026-12-01), and Glaucus's moons are Chloe's: Hollow at 50 km, Walter 65, Boota 75, Tidewater 90 and Catsby 120 (see it in the Orbit view).</p>
   <p>Change: <code>star-systems</code>, &ldquo;Chloe and its moons&rdquo;. Drag to turn, scroll to zoom, click a body to look at it.</p>
 </dialog>
 </div>
@@ -612,22 +613,37 @@ const B = [
     weather: "Methane drizzle; haze always",
     biomes: ["Tholin dunes", "Methane seas", "Ice bedrock highlands"], life: [],
     doing: ["Pump methane from the seas", "Fly by instruments: you see 200 m", "Sail a methane sea"] },
-  { id: "glaucus", name: "Glaucus", kind: "Ice giant", parent: "star", a: 1600, dA: 160, dR: 5, R: 9600, L: 12, nocells: true, g: 1.2, day: 36, air: "hydrogen, methane", airC: 0xbff4ff,
-    one: "Pale cyan and far out. No landing: deep airship work, and the far gate.", res: ["helium3", "methane"],
-    weather: "Faint bands; a dark storm",
-    biomes: ["No ground: methane decks over a hydrogen sea (see Gas giants)"], life: [],
-    doing: ["Work an airship deep in its methane decks for helium-3", "The far end of the lanes, if lanes are built", "Two moons, both landable"] },
-  { id: "hollow", name: "Hollow", kind: "Moon of Glaucus, caves", parent: "glaucus", a: 50, T: 3, dA: 8.5, dR: 0.7, R: 600, L: 8, g: 0.25, locked: true, air: false, caverns: true,
+  { id: "hollow", sys: "aubade", name: "Hollow", kind: "Moon of Chloe, caves", parent: "chloe", a: 50, T: 3, dA: 6.5, dR: 0.7, R: 600, L: 8, g: 0.25, locked: true, air: false, caverns: true,
     one: "A pitted crust over caverns that glow violet.", res: ["glowcrystal", "iron", "ice"],
     biomes: ["Pitted crust", "Sinkholes", "Glow caverns (sealed air, see P4)"],
     life: ["None on the surface", "In sealed caverns only (proposed): glow fungus, cave crickets"],
     doing: ["Climb down the sinkholes", "Mine glowcrystal: it lights a cave for ever", "Build a cavern settlement lit by its crystals"] },
-  { id: "tidewater", name: "Tidewater", kind: "Moon of Glaucus, ocean", parent: "glaucus", a: 90, T: 6, dA: 12, dR: 1.6, R: 2400, L: 10, g: 0.80, locked: true, air: "Earthlike, salty", airC: 0x8cd2ff, sky: 0x9ec9e4,
+  { id: "tidewater", sys: "aubade", name: "Tidewater", kind: "Moon of Chloe, ocean", parent: "chloe", a: 90, T: 6, dA: 12.4, dR: 1.6, R: 2400, L: 10, g: 0.80, locked: true, air: "Earthlike, salty", airC: 0x8cd2ff, sky: 0x9ec9e4,
     one: "One ocean, a reef ring, and the giant fixed in the sky.", res: ["fish", "water", "timber"],
     weather: "Squalls; big tides twice a day",
     biomes: ["Ocean", "Reef ring under the giant (new)", "Beach", "Palm islets"],
     life: ["Palm, beach grass", "Silverfin, ray, deepback, sea serpent", "Sea birds", "Townsfolk in stilt fishing villages"],
-    doing: ["Sail and fish", "The big tides strand and float your boat", "Glaucus never moves in the sky"] },
+    doing: ["Sail and fish", "The big tides strand and float your boat", "Chloe never moves in the sky"] },
+  // Chloe and its moons (owner, 2026-11-27: "Chloe - a blue gas giant, a multi system with some moons Walter,
+  // Boota, and Catsby"). In Aubade since 2026-12-01, in Glaucus's place (owner, 2026-12-01: "chloe instad of
+  // galucus, move glaucus mooons to chloe planet"): Glaucus is gone, and Hollow and Tidewater are Chloe's.
+  { id: "chloe", sys: "aubade", name: "Chloe", kind: "Gas giant, blue", parent: "star", a: 1600, dA: 168, dR: 5, R: 9600, L: 12, nocells: true, g: 1.1, day: 28, air: "hydrogen, helium, methane", airC: 0x9fd4ff,
+    one: "A blue giant of pale and deep bands, with a dark storm in its south. No landing.", res: ["helium3", "methane"],
+    weather: "Soft bands; a dark storm",
+    biomes: ["No ground: cloud decks over a hydrogen sea (see Gas giants)"], life: [],
+    doing: ["Skim its cloud decks from an airship for helium-3", "Five moons: two of ice and red dirt, one under green haze, a cave moon and an ocean moon"] },
+  { id: "walter", sys: "aubade", name: "Walter", kind: "Moon of Chloe, Pluto-like", parent: "chloe", a: 65, T: 4.5, dA: 8.3, dR: 0.6, R: 600, L: 8, g: 0.12, locked: true, air: "thin nitrogen", airC: 0xbfe0ff, haze: 0.08,
+    one: "Nitrogen ice plains and ridges, red dirt showing through in patches.", res: ["ice", "regolith"],
+    biomes: ["Nitrogen ice plains", "Ice ridges", "Red dirt patches"], life: [],
+    doing: ["Cut ice; dig the red dirt under it", "Long jumps in low gravity"] },
+  { id: "boota", sys: "aubade", name: "Boota", kind: "Moon of Chloe, Pluto-like", parent: "chloe", a: 75, T: 5, dA: 9.9, dR: 0.45, R: 300, L: 7, g: 0.06, locked: true, air: "thinner nitrogen", airC: 0xbfe0ff, haze: 0.05,
+    one: "Smaller and redder than Walter: more dirt bared through cracked ice.", res: ["ice", "regolith"],
+    biomes: ["Cracked ice", "Red dirt fields"], life: [],
+    doing: ["Mine red dirt in the cracks", "A jump clears a house"] },
+  { id: "catsby", sys: "aubade", name: "Catsby", kind: "Moon of Chloe, Titan-like", parent: "chloe", a: 120, T: 9, dA: 15.3, dR: 0.9, R: 1200, L: 9, g: 0.14, locked: true, air: "thick nitrogen, methane haze", airC: 0xb8d878, sky: 0x9aa860, haze: 0.6,
+    one: "A hazy green moon with methane lakes and seas toward its poles.", res: ["methane", "ice"],
+    biomes: ["Green-gold dunes", "Methane lakes and seas", "Ice bedrock"], life: [],
+    doing: ["Fly low under the haze: wings work in thick air", "Draw methane from the lakes", "Slow, heavy methane rain"] },
 ];
 // =====================================================================
 // The systems (star-systems, 2026-11-14), each its own frame. Aubade is home: the
@@ -661,7 +677,7 @@ const NEW_BODIES = [
     ten: { r: 50, g: 0.25, was: "barren dark moon" },
     one: "A dark little moon, the home world's outer one, as it was in Tenebris.", res: ["regolith", "iron"], biomes: ["Dark regolith", "Craters"], life: [],
     doing: ["Strip it for iron", "Watch Tenebris rise over a 40 m horizon"] },
-  { id: "sequoia", sys: "aubade", name: "Sequoia", kind: "Habitable world, Tenebris's sister", parent: "star", a: 380, dA: 56, dR: 3.0, R: 4800, L: 11, g: 1.1, day: 53, air: "thick, dusty brown", airC: 0xe6a070, sky: 0xc8a078,
+  { id: "sequoia", sys: "aubade", name: "Sequoia", kind: "Habitable world, Tenebris's sister", parent: "star", a: 380, dA: 60, dR: 3.0, R: 4800, L: 11, g: 1.1, day: 53, air: "thick, dusty brown", airC: 0xe6a070, sky: 0xc8a078,
     ten: { r: 360, g: 1.1, was: "the green sister planet: an archipelago, brown air, green water, giant redwoods and mushrooms, two-legged animals" },
     one: "An older, wetter, woodier world: giant redwoods, glowing fungus flats, rivers, green seas.", res: ["redwood", "spores", "fish", "water"],
     weather: "Brown cloud decks; river mist; spore haze over the Sporewood",
@@ -743,9 +759,32 @@ for (const g of B.filter(b => b.rings)) {
     if (m.dA - m.dR <= 2.3 * g.dR) console.error(`${m.name} crosses ${g.name}'s rings`);
   }
 }   // the Aubade orbit view draws these; the neighbours have their own views
+// Nothing in the Orbit view may touch in orbit (owner, 2026-12-01: "make sure moons and planets dont hit
+// eachotehr in orbit"): round each parent, neighbouring orbits are further apart than the two bodies drawn on
+// them (with a ring, the ring's outer edge), and round the star each planet's whole moon system clears its
+// neighbours'. Checked on load; a clash is a console error, and the capture checks fail on it.
+{
+  const reach = b => (b.rings ? b.dR * 2.3 : b.dR);
+  const kids = {}; for (const b of B) if (b.parent && (b.sys || "aubade") === "aubade") (kids[b.parent] = kids[b.parent] || []).push(b);
+  const span = b => Math.max(reach(b), ...(kids[b.id] || []).map(k => k.dA + k.dR));
+  const clash = [];
+  for (const [pid, list] of Object.entries(kids)) {
+    const sorted = list.slice().sort((x, y) => x.dA - y.dA), P = B.find(x => x.id === pid);
+    const inner = pid === "star" ? 0 : P ? reach(P) : 0;
+    sorted.forEach((b, i) => {
+      const r = pid === "star" ? span(b) : b.dR;
+      if (i === 0 && b.dA - r <= inner) clash.push(`${b.name} touches ${P ? P.name : "the star"}`);
+      const n = sorted[i + 1]; if (!n) return;
+      const rn = pid === "star" ? span(n) : n.dR;
+      if (n.dA - b.dA <= r + rn + 0.3) clash.push(`${b.name} and ${n.name} (${b.dA}+${r.toFixed(1)} against ${n.dA}-${rn.toFixed(1)})`);
+    });
+  }
+  window.ORBIT_CLASHES = clash;
+  if (clash.length) console.error("orbits that touch:", clash.join("; "));
+}
 for (const b of B) {
   if (b.parent === "star") b.T = yearOf(b.a);
-  b.phase = ((b.id.charCodeAt(0) * 37 + b.id.length * 101) % 360) * Math.PI / 180;
+  b.phase = b.phase ?? ((b.id.charCodeAt(0) * 37 + b.id.length * 101) % 360) * Math.PI / 180;
 }
 
 const fmt = (v, d = 0) => v.toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d });
@@ -878,7 +917,7 @@ for (const b of BA) {
   const g = new THREE.BufferGeometry(), p = [];
   for (let i = 0; i < 1800; i++) { const a = Math.random() * Math.PI * 2, r = 84 + Math.random() * 14; p.push(Math.cos(a) * r, (Math.random() - 0.5) * 1.6, Math.sin(a) * r); }
   g.setAttribute("position", new THREE.Float32BufferAttribute(p, 3));
-  S1.add(new THREE.Points(g, new THREE.PointsMaterial({ color: 0x8a7f74, size: 0.35, transparent: true, opacity: 0.8 })));
+  S1.add(window.BELT = new THREE.Points(g, new THREE.PointsMaterial({ color: 0x8a7f74, size: 0.35, transparent: true, opacity: 0.8 })));
 }
 // labels
 const labelsEl = document.getElementById("labels");
@@ -945,6 +984,25 @@ function pick(e) {
   if (hit) select(hit.object.userData.id, true);
 }
 document.getElementById("sysBtn").addEventListener("click", () => { cam.follow = null; cam.wantDist = 300; });
+// To scale (owner, 2026-12-01: "I know its not to scale, but I'd like a button to SEE what to scale looks
+// like"): every orbit and radius from its true km, one scale for all (Frostbite's 2,400 km orbit lands where
+// it is drawn now), so the worlds shrink to specks. The star is drawn at 20 km (Aubade has no radius yet).
+// Click again for the spread-out view.
+{
+  const K = 196 / 2400, STAR_KM = 20, btn = document.getElementById("scaleBtn");
+  for (const b of BA) { b.dA0 = b.dA; b.dR0 = b.dR; }
+  btn.addEventListener("click", () => {
+    const on = btn.getAttribute("aria-pressed") !== "true"; btn.setAttribute("aria-pressed", String(on));
+    for (const b of BA) {
+      if (b.id === "star") { sunMesh.scale.setScalar(on ? STAR_KM * K / 7 : 1); sunGlow.scale.setScalar(on ? 60 * STAR_KM * K / 7 : 60); continue; }
+      b.dA = on ? b.a * K : b.dA0; b.dR = on ? b.R / 1000 * K : b.dR0;
+      const n = NODES[b.id]; n.group.scale.setScalar(b.dR / b.dR0); n.line.scale.setScalar(b.dA / b.dA0);
+    }
+    if (window.BELT) BELT.scale.setScalar(on ? 650 * K / 91 : 1);
+    document.getElementById("scaleNote").innerHTML = on ? '<b style="color:var(--ink);font-weight:500">To scale</b>: every orbit and radius in true km on one scale; the worlds are specks. Zoom in on one to see its moons.' : '<b style="color:var(--ink);font-weight:500">Not to scale</b>: sizes are enlarged and moon orbits spread so you can see them (To scale shows the true view).';
+    placeAll(worldDay);
+  });
+}
 for (const id of ["spd0", "spd1", "spd2", "spd3"]) {
   const el = document.getElementById(id);
   el.addEventListener("click", () => {
@@ -1454,7 +1512,7 @@ const VIG = {
     for (const [x, z, h] of [[0, -2, 2.6], [4, 1, 2.0], [3, -6, 3.0], [-3, 2, 1.8], [6, -3, 2.2]]) crystal(x, z, h, 0xb070ff, [2.4, 1.2, 3.4]);
     { const x = -1, z = -5, y = topAt(x, z); box(x, y, z, 3, 2.2, 2.6, 0x8a8494); V.bag.three(new THREE.BoxGeometry(0.8, 0.7, 0.06), M4(x, y + 1.2, z + 1.32), lin(0xfff0c8), null, EL); light(x, y + 1.2, z + 1.8, "window", 0xffc890, 5, 0.8); }
     mast(-12, 8, 6);
-    return { sky: 0x000000, airless: true, skyBody: { id: "glaucus", dir: [0.4, 0.13, -0.9], size: 320 } };
+    return { sky: 0x000000, airless: true, skyBody: { id: "chloe", dir: [0.4, 0.13, -0.9], size: 320 } };
   },
   tidewater() {
     terrain({
@@ -1473,7 +1531,7 @@ const VIG = {
     }
     boat(14, -12, 0.6, 0.4);
     fire(-5, -1);
-    return { sky: 0x9ec9e4, dusk: 0xf0a070, haze: 0.012, skyBody: { id: "glaucus", dir: [0.3, 0.12, -0.94], size: 420 } };
+    return { sky: 0x9ec9e4, dusk: 0xf0a070, haze: 0.012, skyBody: { id: "chloe", dir: [0.3, 0.12, -0.94], size: 420 } };
   },
   pebble() {
     terrain({
@@ -1623,7 +1681,7 @@ const CAPTION = {
   cinder: "Sulfur plains around lava pools. The lava lights everything near it day and night; the outpost's lamps only at night.",
   murk: "An outpost on the shore of a methane sea. The haze swallows everything past a few cells.",
   hollow: "The lip of a sinkhole. Violet crystals at its floor light the hole for ever; a cave hut sits among them.",
-  tidewater: "A palm islet with a jetty and two stilt houses on the reef. Glaucus never moves in this sky.",
+  tidewater: "A palm islet with a jetty and two stilt houses on the reef. Chloe never moves in this sky.",
   pebble: "A mining claim on a 300 m rock: a beacon, a drill, a ship. The ground falls away in every direction: the patch is bent by its own 300 m radius.",
 };
 // =====================================================================
@@ -2242,13 +2300,13 @@ const GIANTS = {
       { name: "Ammonium hydrosulfide deck", alt: -350, col: 0xc48a52, what: "The tan and brown belts" },
       { name: "Water cloud deck", alt: -750, col: 0xcfc8bc, lightning: true, what: "Towers of water cloud; the lightning lives here" },
     ] },
-  glaucus: { sky: 0xa8e4f0, night: 0x06090d, band: [-60, -560], platform: -100, crush: -1200, sea: -5400, core: -9600,
-    pts: [{ alt: 600, p: 0.1, T: -220 }, { alt: 0, p: 0.5, T: -210 }, { alt: -300, p: 3, T: -140 }, { alt: -650, p: 8, T: -40 }, { alt: -1200, p: 40, T: 120 }, { alt: -5400, p: 2000, T: 1800 }, { alt: -9600, p: 5e5, T: 5000 }],
+  chloe: { sky: 0x9fd4ff, night: 0x050a12, band: [-70, -620], platform: -110, crush: -1300, sea: -5800, core: -9600,
+    pts: [{ alt: 700, p: 0.1, T: -200 }, { alt: 0, p: 0.6, T: -180 }, { alt: -320, p: 2.5, T: -110 }, { alt: -700, p: 6, T: -10 }, { alt: -1300, p: 35, T: 130 }, { alt: -5800, p: 2000, T: 1700 }, { alt: -9600, p: 6e5, T: 5200 }],
     layers: [
-      { name: "Methane haze", alt: 600, col: 0xbfeef8, haze: true, what: "Blue-green haze: methane drinks the red" },
-      { name: "Methane ice deck: the cloud tops", alt: 0, col: 0xd8f6fc, what: "Pale cyan bands; the platform floats just under it" },
-      { name: "Hydrogen sulfide deck", alt: -300, col: 0x8fc4cc, what: "Dim, foul-smelling grey-blue cloud" },
-      { name: "Water and ammonia deck", alt: -650, col: 0x6f9aa6, lightning: true, what: "Deep storm cloud, lit by lightning" },
+      { name: "Blue haze", alt: 700, col: 0xa8d8ff, haze: true, what: "Methane drinks the red: a deep blue sky" },
+      { name: "Methane and ammonia deck: the cloud tops", alt: 0, col: 0xcfe8ff, what: "The pale bands seen from space" },
+      { name: "Hydrogen sulfide deck", alt: -320, col: 0x4a7fb8, what: "The deep blue belts" },
+      { name: "Water cloud deck", alt: -700, col: 0x3a5a8a, lightning: true, what: "The dark storm's lightning lives here" },
     ] },
   censer: { sky: 0xb05a40, night: 0x0c0606, band: [-80, -720], platform: -120, crush: -1400, sea: -6400, core: -9600,
     pts: [{ alt: 900, p: 0.05, T: -140 }, { alt: 0, p: 0.7, T: -110 }, { alt: -380, p: 2.2, T: -50 }, { alt: -800, p: 6, T: 15 }, { alt: -1400, p: 35, T: 160 }, { alt: -6400, p: 2000, T: 1600 }, { alt: -9600, p: 1e6, T: 8000 }],
@@ -2479,7 +2537,8 @@ function dTable() {
   document.getElementById("ladderTable").innerHTML = `<thead><tr><th>Level</th><th style="text-align:right">Radius</th><th style="text-align:right">Tile width</th><th style="text-align:right">Cells</th><th>Bodies on this rung</th></tr></thead><tbody>${rows.join("")}</tbody>`;
 }
 // a body can be linked: planets.html#lantern
-const fromHash = () => { const id = location.hash.slice(1); return BY[id] ? id : null; };
+// a tab's own anchor wins over a body of the same name (#chloe is the Chloe tab; the body is #body)
+const fromHash = () => { const id = location.hash.slice(1); return BY[id] && !tabOf(location.hash) ? id : null; };
 const qt = new URLSearchParams(location.search).get("t");   // ?t=10.5 sets the vignette's hour (for captures)
 if (qt !== null && isFinite(+qt)) timeEl.value = +qt;
 for (const p of document.querySelectorAll(".bodypick")) {
@@ -2527,7 +2586,7 @@ else setTab(TAB, false);
 
 // the art section's sprite rows, at whole-number scales
 document.getElementById("pxSpecies").innerHTML = Object.keys(SPECIES_NAMES).map(n => `<img src="planets/species/${n}.png${AV}" width="64" height="64" alt="${n}" title="${SPECIES_NAMES[n]}">`).join("");
-document.getElementById("pxPortraits").innerHTML = ["star","home","verdance","ochre","lantern","rime","cinder","murk","hollow","tidewater","pebble","amber","glaucus","sequoia","sprout","crag","quartz","selene","frostbite","hoar","tallow","sconce","wick","censer","snuff","gemel","gemelb","shale","fallow","lode"].map(n => `<img src="planets/portrait_${n}.png${AV}" width="96" height="96" alt="${n}" title="${n}">`).join("");
+document.getElementById("pxPortraits").innerHTML = ["star","home","verdance","ochre","lantern","rime","cinder","murk","hollow","tidewater","pebble","amber","chloe","sequoia","sprout","crag","quartz","selene","frostbite","hoar","tallow","sconce","wick","censer","snuff","gemel","gemelb","shale","fallow","lode"].map(n => `<img src="planets/portrait_${n}.png${AV}" width="96" height="96" alt="${n}" title="${n}">`).join("");
 document.getElementById("pxRes").innerHTML = ["ice","iron","sulfur","helium3","methane","timber","fish","glowcrystal","obsidian","regolith","water","redwood","spores","blackwood","emberglass","platinum","fleece"].map(n => `<img src="planets/res_${n}.png${AV}" width="64" height="64" alt="${n}" title="${n}">`).join("");
 
 // The game's HUD over the vignette: the debug line and the hotbar as desktop/slots.rs draws
@@ -2553,17 +2612,23 @@ function hudLine(b) {
     chloe:  { name: "Chloe", kind: "Gas giant, blue", air: "Hydrogen and helium, blue with methane",
               one: "A blue giant of pale and deep bands, with a dark storm in its south.", res: ["helium-3", "methane"],
               doing: ["No landing: skim its cloud decks from an airship", "Helium-3 for fusion pellets"], dR: 3.2 },
-    walter: { name: "Walter", kind: "Moon of Chloe, Pluto-like", parent: "chloe", a: 9, T: 6, R: 600, L: 8, g: 0.12, air: "Thin nitrogen, a faint blue haze",
+    hollow: { name: "Hollow", kind: "Moon of Chloe, caves (Glaucus's, moved 2026-12-01)", parent: "chloe", a: 7.5, T: 4, R: 600, L: 8, g: 0.25, air: "None on the surface",
+              one: "A pitted crust over caverns that glow violet.", res: ["glowcrystal", "iron", "ice"],
+              doing: ["Climb down the sinkholes", "Mine glowcrystal: it lights a cave for ever"], dR: 0.5, map: "hollow" },
+    walter: { name: "Walter", kind: "Moon of Chloe, Pluto-like", parent: "chloe", a: 10, T: 6, R: 600, L: 8, g: 0.12, air: "Thin nitrogen, a faint blue haze",
               one: "Nitrogen ice plains and ridges, red dirt showing through in patches.", res: ["ice", "regolith"],
               doing: ["Cut ice; dig the red dirt under it", "Long jumps in low gravity"], dR: 0.55, red: 0.16 },
-    boota:  { name: "Boota", kind: "Moon of Chloe, Pluto-like", parent: "chloe", a: 13, T: 11, R: 300, L: 7, g: 0.06, air: "Thinner still, a faint blue haze",
+    boota:  { name: "Boota", kind: "Moon of Chloe, Pluto-like", parent: "chloe", a: 12.5, T: 9, R: 300, L: 7, g: 0.06, air: "Thinner still, a faint blue haze",
               one: "Smaller and redder than Walter: more dirt bared through cracked ice.", res: ["ice", "regolith"],
               doing: ["Mine red dirt in the cracks", "A jump clears a house"], dR: 0.42, red: 0.3 },
-    catsby: { name: "Catsby", kind: "Moon of Chloe, Titan-like", parent: "chloe", a: 18, T: 18, R: 1200, L: 9, g: 0.14, air: "Thick nitrogen, green-gold methane haze",
+    tidewater: { name: "Tidewater", kind: "Moon of Chloe, ocean (Glaucus's, moved 2026-12-01)", parent: "chloe", a: 15, T: 12, R: 2400, L: 10, g: 0.80, air: "Earthlike, salty",
+              one: "One ocean, a reef ring, and Chloe fixed in the sky.", res: ["fish", "water", "timber"],
+              doing: ["Sail and fish", "The big tides strand and float your boat"], dR: 1.0, map: "tidewater" },
+    catsby: { name: "Catsby", kind: "Moon of Chloe, Titan-like", parent: "chloe", a: 19, T: 18, R: 1200, L: 9, g: 0.14, air: "Thick nitrogen, green-gold methane haze",
               one: "A hazy green moon with methane lakes and seas toward its poles.", res: ["methane", "ice"],
               doing: ["Fly low under the haze: wings work in thick air", "Draw methane from the lakes", "Slow, heavy methane rain"], dR: 0.8 },
   };
-  const ORDER = ["chloe", "walter", "boota", "catsby"];
+  const ORDER = ["chloe", "hollow", "walter", "boota", "tidewater", "catsby"];
   const host = document.getElementById("chHost"), facts = document.getElementById("chFacts"), labels = document.getElementById("chLabels");
   const dlg = document.getElementById("chDlg");
   document.getElementById("chInfoBtn").onclick = () => dlg.showModal();
@@ -2628,11 +2693,12 @@ function hudLine(b) {
     scene.add(new THREE.Points(sg, new THREE.PointsMaterial({ color: 0xaab4c8, size: 0.6 })));
     for (const id of ORDER) {
       const b = CH[id];
-      const tex = id === "chloe" ? giantTex() : id === "catsby" ? catsbyGround() : plutoTex(id === "walter" ? 11 : 23, b.red);
+      const tex = id === "chloe" ? giantTex() : id === "catsby" ? catsbyGround() : b.map ? (t => { t.magFilter = t.minFilter = THREE.NearestFilter; t.generateMipmaps = false; return t; })(new THREE.TextureLoader().load("planets/map_" + b.map + ".png")) : plutoTex(id === "walter" ? 11 : 23, b.red);
       const m = new THREE.Mesh(new THREE.SphereGeometry(b.dR, 64, 32), new THREE.MeshLambertMaterial({ map: tex }));
       m.userData.id = id; scene.add(m); M[id] = m; pick.push(m);
       if (id === "chloe") { m.rotation.z = 0.12; shell(m, b.dR * 1.03, 0x9fd8ff, 0.16); }
       if (id === "walter" || id === "boota") shell(m, b.dR * 1.04, 0x8fb4ff, 0.12);
+      if (id === "tidewater") shell(m, b.dR * 1.05, 0x8cd2ff, 0.2);
       if (id === "catsby") { catsbyHaze = shell(m, b.dR * 1.06, 0x9aab48, 0.93); shell(m, b.dR * 1.12, 0xb8c86a, 0.22); }
       if (b.parent) {
         const pts = []; for (let i = 0; i <= 128; i++) { const a = i / 128 * Math.PI * 2; pts.push(new THREE.Vector3(Math.cos(a) * b.a, 0, Math.sin(a) * b.a)); }

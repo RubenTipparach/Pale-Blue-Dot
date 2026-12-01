@@ -220,7 +220,7 @@ dialog .x { float: right; font: 20px/1 var(--body); background: none; border: 0;
     <li>Asleep: the sky turns from dusk to night over the camp; a light grows overhead.</li>
     <li>The beam: the saucer's belly light comes on, a cone of light from the opening in its underside down to the camp, motes rising in it. Seen from outside you are drawn up out of the bedroll and lifted, turning slowly; then the view goes into your own eyes, looking up into the lit well as you rise through it into the ship.</li>
     <li>Aboard, in first person: a round cabin of ribbed alien panels, a ring of windows, a curved console of lit glyphs, a turning star chart; the two aliens, Zib and Quo, facing you. Zib welcomes you; Quo needs a pee break first.</li>
-    <li><b>The voyage, one unbroken take</b> (version 7, on the owner's "I don't want any cuts ... unedited single take of following the spaceship around"): the camera follows the saucer as it moves off along the ground and rises on one curve to orbit, the camera level behind it at first and tilting to look down as it climbs, through the home planet's levels of detail; down through Sequoia's brown air to a redwood grove, where the saucer hangs over the river while Quo goes down the beam to the bank and back; then past a frozen world and the ringed gas giant, taking pictures of each with flashes from the saucer (no moons, no pass by the sun); across 4.2 light years to a red dwarf and down to the dead world's surface, along it and up; across to the city world and down between its towers on the night side; across to the green world and down over its gardens by day; and away.</li>
+    <li><b>The voyage, one unbroken take</b> (version 7, on the owner's "I don't want any cuts ... unedited single take of following the spaceship around"): the camera follows the saucer as it moves off along the ground and rises on one curve to orbit, the camera level behind it at first and tilting to look down as it climbs, through the home planet's levels of detail; down through Sequoia's brown air to a redwood grove, where the saucer hangs over the river while Quo goes down the beam to the bank and back; then out past Chloe, the blue giant, and its moons, and Frostbite, the ice world, taking pictures of each with flashes from the saucer (version 24: the home system is Aubade, every planet on its orbit, as M1 has it; no pass by the sun); across 4.2 light years to a red dwarf and down to the dead world's surface, along it and up; across to the city world and down between its towers on the night side; across to the green world and down over its gardens by day; and away.</li>
     <li>Zib: "Caveman, we are now going to bestow upon you the knowledge...", facing the aliens: a hatch opens in the dome, a dish drops out on its arm, aims at your eyes, charges and fires; the white of its beam is the way into the vortex.</li>
     <li>The vortex: technology advancing, era by era, the tunnel cooling and speeding up: the game's windmill, water mill, noria, canoe and power pole; then cars, trains, ships and airships; aeroplanes, power plants and refineries; reactors and rockets; stations and starships, each the model its own mockup builds.</li>
     <li>Morning by the bedroll, and the branch picker.</li>
@@ -241,7 +241,7 @@ dialog .x { float: right; font: 20px/1 var(--body); background: none; border: 0;
     <li><b>The camera rig</b> (version 9). Rules say where the camera wants to be: behind and above the saucer, above it when it climbs away from a world, and on a fly-by or in orbit above and behind it looking down past it at the body below. The rig chases that at a capped rate, 70 degrees a second round the saucer and 45 for its roll, carrying its up along with the view, so it can swing but never flip. Far from every body, up is the leg's own, turning slowly about the line of travel. Measured at 60 frames a second over the whole voyage, the camera never turns more than 6 degrees between frames.</li>
     <li><b>Levels of detail by height.</b> At home: the camp's cells, then coarser cells, then the planet. On each world, below its height its kit (the same pieces as the kit tabs, bent onto the sphere) fades in over one second; going up, it fades out. Each fade starts when the saucer crosses the height and finishes in its time.</li>
     <li><b>Air and light.</b> Coming down through a world's air the sky turns from black to its own colour and its haze closes in; the dead world has none. Each system is lit by its own star: the red dwarf low at dusk, the city world from behind (its night side), the green world from high up. The camp side of home is at night, so a little moonlight shows it.</li>
-    <li>Body sizes are on the gold-standard ladder: the moon 300 m, home and the dead and green worlds 1,200 m, the frozen world and the city world 2,400 m, the gas giant 9,600 m.</li>
+    <li>Body sizes are on the gold-standard ladder. The home system is Aubade as M1 draws it (version 24): Crag and Quartz, Ochre, Tenebris with Lantern and Selene, Sequoia and Sprout, Verdance, ringed Amber with Cinder, Rime and Murk, Chloe (9,600 m, in Glaucus's place) with Hollow, Walter, Boota, Tidewater and Catsby, and Frostbite (2,400 m) with Hoar, each on its orbit in the game's km and in M1's maps. The home planet keeps the mockup's 1,200 m (the game's is 4,800 m); the dead and green worlds 1,200 m, the city world 2,400 m</li>
   </ul>
   <h2>The planet kits (version 6)</h2>
   <ul>
@@ -580,8 +580,10 @@ function makeCutscene() {
   }
   const stdMap = (map, o) => new THREE.MeshStandardMaterial({ map, roughness: 1, ...(o || {}) });
 
-  // ---- the home system: the home planet (R 1200 m, level 9), its moon, a frozen world, the ringed
-  // gas giant and two moons of its own, the sun below the camp's horizon (it is night there)
+  // ---- the home system, Aubade (star-systems design 3, M1's Orbit view): every body on its orbit round the
+  // star, in the game's km, with M1's own maps. The voyage flies out past Chloe and its five moons (in
+  // Glaucus's place since 2026-12-01) and Frostbite with Hoar; the rest are seen on the way. The home
+  // planet keeps the mockup's 1,200 m (the game's is 4,800 m); the sun is below the camp's horizon.
   const HP = v3(0, -HR, 0);
   const homeSphere = new THREE.Mesh(new THREE.SphereGeometry(HR - 1.5, 96, 64), stdMap(KITS.MAPS.home())); scene.add(homeSphere);
   homeSphere.rotation.x = Math.PI / 2;   // the map's poles away from the camp and the orbit
@@ -590,14 +592,37 @@ function makeCutscene() {
   const HOME = { name: "home", sys: 0, c: HP, R: HR, g: homeSphere, air, sky: 0x0e1424, night: true };
   BODIES.push(HOME);
   own(camp); place(camp, 0, v3(0, 0, 0), true); place(far, 0, v3(0, 0, 0), true); place(fill, 0, v3(0, 0, 0), true);
-  const MOON = body("moon", 0, HP.clone().add(v3(-5200, 2100, -9000)), 300, stdMap(KITS.MAPS.dead()));
-  const ICE = body("frozen", 0, HP.clone().add(v3(-30000, 9000, -62000)), 2400, stdMap(KITS.MAPS.ice(), { roughness: 0.8 }), { airC: 0xcfe6ff });
-  const bands = (() => { const cv = document.createElement("canvas"); cv.width = 16; cv.height = 128; const g = cv.getContext("2d"); for (let y = 0; y < 128; y++) { const b = Math.sin(y * 0.31) * 0.5 + Math.sin(y * 0.09 + 1) * 0.5; g.fillStyle = `rgb(${200 + b * 30},${160 + b * 30},${110 + b * 20})`; g.fillRect(0, y, 16, 1); } const t = new THREE.CanvasTexture(cv); t.encoding = THREE.sRGBEncoding; t.magFilter = THREE.NearestFilter; return t; })();
-  const GIANT = body("giant", 0, HP.clone().add(v3(20000, 16000, -160000)), 9600, stdMap(bands));
-  { const ring = new THREE.Mesh(new THREE.RingGeometry(12500, 19500, 96, 1), new THREE.MeshStandardMaterial({ color: 0xd8c8a0, transparent: true, opacity: 0.55, side: THREE.DoubleSide, roughness: 1 })); ring.rotation.x = Math.PI / 2 - 0.35; GIANT.g.add(ring); }
-  const GM1 = body("giant's moon", 0, GIANT.c.clone().add(v3(26000, 3000, 8000)), 600, stdMap(KITS.MAPS.dead(), { color: 0xd8c0a0 }));
-  const GM2 = body("giant's small moon", 0, GIANT.c.clone().add(v3(-24000, -2000, -20000)), 300, stdMap(KITS.MAPS.ice()));
-  const SUN0 = star("sun", 0, HP.clone().add(v3(250000, -400000, -500000)), 60000, 0xfff2d0, 1.6);
+  const pmap = (n, o) => stdMap(PBD.tex("intro-cutscene/planets/map_" + n + ".png"), o);
+  const SUN_C = HP.clone().add(v3(250000, -400000, -500000).normalize().multiplyScalar(300000));   // Tenebris orbits at 300 km
+  const OE1 = HP.clone().sub(SUN_C).normalize(), OE2 = OE1.clone().cross(v3(0, 1, 0)).normalize(), ON = OE1.clone().cross(OE2);
+  const orbitAt = (km, th) => SUN_C.clone().addScaledVector(OE1, km * 1000 * Math.cos(th)).addScaledVector(OE2, km * 1000 * Math.sin(th));
+  const near = (C, km, d) => C.clone().addScaledVector(d.clone().normalize(), km * 1000);
+  const SEQ_C = orbitAt(380, 0.25);
+  const CHLOE_C = orbitAt(1600, 0.3), FROST_C = orbitAt(2400, 0.36);
+  // Tenebris's moons
+  const MOON = body("Lantern", 0, near(HP, 26, v3(-5200, 2100, -9000)), 1200, pmap("lantern"));
+  body("Selene", 0, near(HP, 44, v3(0.6, -0.1, 0.8)), 600, pmap("selene"));
+  // the inner worlds, Sequoia's moon, Verdance, the giants
+  const CRAG = body("Crag", 0, orbitAt(120, 2.2), 2400, pmap("crag"));
+  body("Quartz", 0, near(CRAG.c, 32, ON), 600, pmap("quartz"));
+  body("Ochre", 0, orbitAt(180, -2.0), 1200, pmap("ochre"), { airC: 0xffc496 });
+  body("Sprout", 0, near(SEQ_C, 30, ON.clone().add(OE2)), 300, pmap("sprout"));
+  body("Verdance", 0, orbitAt(450, -0.9), 2400, pmap("verdance"), { airC: 0x9cf0d0 });
+  const AMBER = body("Amber", 0, orbitAt(1000, -0.5), 19200, pmap("amber"));
+  { const ring = new THREE.Mesh(new THREE.RingGeometry(19200 * 1.35, 19200 * 2.3, 96, 1), new THREE.MeshStandardMaterial({ color: 0xd8c8a0, transparent: true, opacity: 0.55, side: THREE.DoubleSide, roughness: 1 })); ring.rotation.x = Math.PI / 2 - 0.35; AMBER.g.add(ring); }
+  body("Cinder", 0, near(AMBER.c, 60, OE1), 1200, pmap("cinder"));
+  body("Rime", 0, near(AMBER.c, 95, OE2), 1200, pmap("rime"));
+  body("Murk", 0, near(AMBER.c, 140, OE1.clone().negate().add(ON)), 2400, pmap("murk"), { airC: 0xffaa50 });
+  // Chloe, a blue giant, and its five moons, set on the side the saucer comes in from so they frame the fly-by
+  const CHLOE = body("Chloe", 0, CHLOE_C, 9600, pmap("chloe"), { airC: 0x9fd4ff });
+  { const din = SEQ_C.clone().sub(CHLOE_C).normalize(), side = din.clone().cross(ON).normalize();
+    const moon = (n, km, a, b, c, R, o) => body(n, 0, near(CHLOE_C, km, din.clone().multiplyScalar(a).addScaledVector(side, b).addScaledVector(ON, c)), R, pmap(n.toLowerCase()), o);
+    moon("Hollow", 50, 0.7, 0.6, 0.2, 600); moon("Walter", 65, 0.9, -0.4, 0.15, 600); moon("Boota", 75, 0.5, -0.9, -0.1, 300);
+    moon("Tidewater", 90, 0.8, 0.9, -0.2, 2400, { airC: 0x8cd2ff }); moon("Catsby", 120, 0.95, 0.1, 0.35, 1200, { airC: 0xb8d878 }); }
+  // Frostbite, the outermost, and its moon Hoar
+  const FROST = body("Frostbite", 0, FROST_C, 2400, pmap("frostbite"));
+  body("Hoar", 0, near(FROST_C, 48, CHLOE_C.clone().sub(FROST_C).add(ON.clone().multiplyScalar(4e5))), 600, pmap("hoar"));
+  const SUN0 = star("Aubade", 0, SUN_C, 20000, 0xfff2d0, 1.6);
 
   // ---- three other stars, each with the world the aliens land on (design 9's kits on its surface)
   const E1 = v3(1, 0.15, -0.35).normalize(), E2 = v3(0.25, -0.1, 1).normalize(), E3 = v3(-1, 0.3, 0.2).normalize(), E4 = v3(0.1, 1, -0.3).normalize();
@@ -611,13 +636,12 @@ function makeCutscene() {
     let t = dn.clone().addScaledVector(u, -dn.dot(u)); if (t.length() < 0.2) t = v3(0, 1, 0).cross(u); t.normalize();
     return { u, t, p: u.clone().cross(t).normalize() };
   }
-  const SEQ_C = HP.clone().add(v3(-40000, 9000, 26000));
   const WORLDS = [
     { sys: 1, R: 1200, din: E1, dn: E2, map: () => stdMap(KITS.MAPS.dead()), sun: [78, 6e6, 3e5, 0xd0502c, 1.15], kit: "dead", H: 24, L: 96, vF: 11, thr: 500, o: {} },
     { sys: 2, R: 2400, din: E2, dn: E3, map: () => stdMap(KITS.MAPS.city(), { emissiveMap: KITS.MAPS.cityGlow(), emissive: new THREE.Color(0xffffff) }), sun: [150, 3e7, 3e5, 0xd8e4ff, 1.5], kit: "city", H: 78, L: 150, vF: 18, thr: 900, o: { airC: 0x6a90d0, sky: 0x060a18, night: true } },
     { sys: 3, R: 1200, din: E3, dn: E4, map: () => stdMap(KITS.MAPS.green()), sun: [35, 3e7, 4e5, 0xfff6c8, 2.0], kit: "green", H: 50, L: 96, vF: 11, thr: 500, day: true, o: { airC: 0x7ac0ff, sky: 0x9fd0e8 } },
     // Sequoia (design 14): Tenebris's sister on the next orbit out, M1's own map, landed on by day
-    { sys: 0, R: 1200, c: SEQ_C, din: SEQ_C.clone().sub(HP).normalize(), dn: ICE.c.clone().sub(SEQ_C).normalize(), faceSun: SUN0, map: () => { const t = PBD.game("map_sequoia"); t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearFilter; return stdMap(t); }, kit: "sequoia", H: 48, L: 100, vF: 12, thr: 500, day: true, o: { airC: 0xe6a070, sky: 0xc8a078 } },
+    { sys: 0, R: 1200, c: SEQ_C, din: SEQ_C.clone().sub(HP).normalize(), dn: CHLOE_C.clone().sub(SEQ_C).normalize(), faceSun: SUN0, map: () => { const t = PBD.game("map_sequoia"); t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearFilter; return stdMap(t); }, kit: "sequoia", H: 48, L: 100, vF: 12, thr: 500, day: true, o: { airC: 0xe6a070, sky: 0xc8a078 } },
   ];
   for (const W of WORLDS) {
     Object.assign(W, frameOf(W.din, W.dn)); W.c = W.c || v3(0, 0, 0);
@@ -755,8 +779,8 @@ function makeCutscene() {
   const PLAN = [
     { orbit: HOME, a0: 0, a1: 75, r0: 13, r1: 2100, v0: 16, v1: 620 },
     { land: WORLDS[3], dtIn: 12, label: "Sequoia", pee: true },
-    { fly: ICE, dtIn: 5, dt: 4, pass: 1.5, label: "A frozen world" },
-    { fly: GIANT, dtIn: 6, dt: 5, pass: 1.45, label: "The gas giant" },
+    { fly: CHLOE, dtIn: 6, dt: 5, pass: 1.45, label: "Chloe" },
+    { fly: FROST, dtIn: 5, dt: 4, pass: 1.5, label: "Frostbite" },
     { land: WORLDS[0], dtIn: 12, label: "Necromoria" },
     { land: WORLDS[1], dtIn: 12, label: "Metropoline" },
     { land: WORLDS[2], dtIn: 12, label: "Solaria" },
@@ -1204,8 +1228,8 @@ function makeCutscene() {
     [WT(3, "tApp") + 4, 1, "Ooh, nice trees. Very private."],
     [V0 + PEE[1] + 0.4, 1, "Ahh that was better. Sorry, caveman, I figured peeing on your home planet would be disrespectful."],
     [V0 + PEE[1] + 0, 0, "Now let's go visit some other planets you have in your solar system."],
-    [V0 + FLY[0][0] + 0.6, 1, "Ooh it's the ice one!"],
-    [V0 + FLY[1][0] + 0.6, 1, "Ooh that one has a nice ring"],
+    [V0 + FLY[0][0] + 0.6, 1, "Ooh, Chloe! Look at all its moons!"],
+    [V0 + FLY[1][0] + 0.6, 1, "Ooh, Frostbite! The ice one!"],
     [chT("Necromoria") + 1.5, 0, "Our first extra-solar stop! Necromoria, we don't know the actual name, because they all died. Seems they have blown themselves up through war."],
     [WT(0, "tF0") - 1, 1, "Still warm down there. Don't touch anything."],
     [WT(0, "tF0") + 0, 0, "Look, caveman. Their windmills outlived them."],

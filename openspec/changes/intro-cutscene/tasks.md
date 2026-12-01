@@ -53,3 +53,30 @@
   Verify: for the desktop session's playtest.
 - [ ] 2.4 The branch picker on waking. Verify: an app test that a pick pins
   the branch.
+
+- [x] 1.10 M41 version 24: the home system is Aubade as M1 draws it, every
+  planet and moon on its orbit with M1's maps; the voyage flies past Chloe
+  (in Glaucus's place) and its five moons, then Frostbite and Hoar ("change
+  ice planet to frostbite"). Verify: the owner approves M1 version 4 and M41
+  version 24 (owner, 2026-12-01: "show me the updated star system mockup ...
+  I will review and approve it so we can build this cutscene in game engine").
+
+## 3. In the engine (after that approval; owner, 2026-12-01)
+
+The owner: "lets get this stuff implmented in game! in engine! We may need to
+warm up the LOD stuff before cutscenes start so that it plays seemlessly as we
+cruise from planet to planet. ... make sure all the planets are in the game
+too, but most of them will be basic without all the details on tenebris for
+now." Written up in the design before code.
+
+- [ ] 3.1 Every Aubade body in the game as a basic body on its analytic orbit
+  (radius on the ladder, its map, airless or its air colour), Tenebris keeping
+  all its detail; a save names none of them, so none is touched.
+- [ ] 3.2 The cutscene's route, camera rig and floating origin in the engine,
+  reusing the game's SimOrigin and scaled space.
+- [ ] 3.3 Warm the level of detail before the cutscene starts (each body's
+  tiers and kit built and its pipelines compiled), so nothing pops or hitches
+  between planets. Verify: no LATE_PIPELINE and no frame over budget in a run.
+- [ ] 3.4 The three far worlds, the cabin, the aliens, the dish and the
+  vortex as baked models (CLAUDE.md, "Models are baked").
+
