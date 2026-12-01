@@ -46,6 +46,9 @@ h2.sec { font: 20px/1.2 var(--display); color: var(--title); margin: 8px 0 4px; 
 /* ---- the cutscene ---- */
 .stage { position: relative; width: 100%; max-width: 1100px; aspect-ratio: 16 / 9; background: #000; border: 3px solid var(--stone-2); }
 .stage canvas { width: 100%; height: 100%; display: block; }
+.dialog { position: absolute; left: 4%; right: 4%; bottom: 4%; background: rgba(14, 20, 30, 0.88); border: 2px solid var(--oak-hi); padding: 6px 12px 8px; font: clamp(15px, 2.2vw, 22px)/1.25 var(--body); color: #e8f2ec; pointer-events: none; }
+.dialog .who { display: block; font: clamp(14px, 1.9vw, 19px)/1.1 var(--display); color: var(--title); margin-bottom: 2px; }
+.dialog.quo .who { color: #9ff7d0; }
 .sub-line { position: absolute; left: 0; right: 0; bottom: 6%; text-align: center; font: clamp(16px, 2.6vw, 28px)/1.2 var(--display); color: #d6f7e6; text-shadow: 0 2px 0 #000, 0 0 12px #3fbf8f; pointer-events: none; }
 .flash { position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; }
 .fade { position: absolute; inset: 0; background: #000; opacity: 0; pointer-events: none; }
@@ -86,9 +89,9 @@ dialog .x { float: right; font: 20px/1 var(--body); background: none; border: 0;
   <a href="#missions" role="tab" data-tab="missions">MISSIONS</a>
   <a href="#cutscene" role="tab" data-tab="cutscene">CUTSCENE</a>
   <a href="#wake" role="tab" data-tab="wake">WAKE UP</a>
-  <a href="#dead" role="tab" data-tab="dead">DEAD WORLD</a>
-  <a href="#city" role="tab" data-tab="city">CITY WORLD</a>
-  <a href="#green" role="tab" data-tab="green">GREEN WORLD</a>
+  <a href="#dead" role="tab" data-tab="dead">NECROMORIA</a>
+  <a href="#city" role="tab" data-tab="city">METROPOLINE</a>
+  <a href="#green" role="tab" data-tab="green">SOLARIA</a>
 </nav>
 
 <main>
@@ -120,6 +123,7 @@ dialog .x { float: right; font: 20px/1 var(--body); background: none; border: 0;
     <div class="fade" id="fade"></div>
     <div class="flash" id="flash"></div>
     <div class="sub-line" id="subline"></div>
+    <div class="dialog" id="dialog" hidden><b class="who"></b><span class="say"></span></div>
     <div class="picker" id="stagePicker"></div>
   </div>
   <div class="controls" id="controls">
@@ -161,12 +165,18 @@ dialog .x { float: right; font: 20px/1 var(--body); background: none; border: 0;
   <ol>
     <li>Asleep: the sky turns from dusk to night over the camp; a light grows overhead.</li>
     <li>The beam: the saucer's belly light comes on, a cone of light from the opening in its underside down to the camp, motes rising in it. Seen from outside you are drawn up out of the bedroll and lifted, turning slowly; then the view goes into your own eyes, looking up into the lit well as you rise through it into the ship.</li>
-    <li>Aboard, in first person: a round cabin of ribbed alien panels, a ring of windows, a curved console of lit glyphs, a turning star chart; two aliens at the console.</li>
-    <li><b>The voyage, one unbroken take</b> (version 7, on the owner's "I don't want any cuts ... unedited single take of following the spaceship around"): the camera follows the saucer as it moves off along the ground and rises on one curve to orbit, the camera level behind it at first and tilting to look down as it climbs, through the home planet's levels of detail; down through Sequoia's brown air over a redwood grove and up; past a frozen world, the ringed gas giant and the sun (no moons); across 4.2 light years to a red dwarf and down to the dead world's surface, along it and up; across to the city world and down between its towers on the night side; across to the green world and down over its gardens by day; and away.</li>
-    <li>"What path will you take?", facing the aliens: a hatch opens in the dome, a dish drops out on its arm, aims at your eyes, charges and fires; the white of its beam is the way into the vortex.</li>
+    <li>Aboard, in first person: a round cabin of ribbed alien panels, a ring of windows, a curved console of lit glyphs, a turning star chart; the two aliens, Zib and Quo, facing you. Zib welcomes you; Quo needs a pee break first.</li>
+    <li><b>The voyage, one unbroken take</b> (version 7, on the owner's "I don't want any cuts ... unedited single take of following the spaceship around"): the camera follows the saucer as it moves off along the ground and rises on one curve to orbit, the camera level behind it at first and tilting to look down as it climbs, through the home planet's levels of detail; down through Sequoia's brown air to a redwood grove, where the saucer hangs over the river while Quo goes down the beam to the bank and back; then past a frozen world and the ringed gas giant, taking pictures of each with flashes from the saucer, and the sun (no moons); across 4.2 light years to a red dwarf and down to the dead world's surface, along it and up; across to the city world and down between its towers on the night side; across to the green world and down over its gardens by day; and away.</li>
+    <li>Zib: "Caveman, we are now going to bestow upon you the knowledge...", facing the aliens: a hatch opens in the dome, a dish drops out on its arm, aims at your eyes, charges and fires; the white of its beam is the way into the vortex.</li>
     <li>The vortex: technology advancing, era by era, the tunnel cooling and speeding up: the game's windmill, water mill, noria, canoe and power pole; then cars, trains, ships and airships; aeroplanes, power plants and refineries; reactors and rockets; stations and starships, each the model its own mockup builds.</li>
     <li>Morning by the bedroll, and the branch picker.</li>
   </ol>
+  <h2>Dialogue and sound (version 14)</h2>
+  <ul>
+    <li>The aliens talk the way Tom Lander's dialog does: each line types out in a bar with the speaker's name, and while it types a looping gibberish warble plays (Tom Lander's own <code>talk.wav</code>), restarted for each line. Zib's warble is higher, Quo's lower. In the cabin the speaker's mouth moves while their line types.</li>
+    <li>The worlds are Necromoria, Metropoline and Solaria.</li>
+    <li>Press PLAY to hear it (a browser plays sound only after a click); SOUND turns it off. Scrubbing is silent.</li>
+  </ul>
   <h2>How the voyage is made (version 7)</h2>
   <ul>
     <li><b>Floating origin.</b> Every body, kit and waypoint is stored as a star system and a point in that system's frame, in double precision. Each frame the camera's position is subtracted before anything goes to the GPU, so what is near the camera is exact whether it is at the camp or four light years out, as the game's <code>SimOrigin</code> does.</li>
@@ -468,10 +478,22 @@ function makeCutscene() {
   const rimBand = new THREE.Mesh(lathe([[4.46, 0.03], [4.52, 0.12], [4.46, 0.21]], 72), new THREE.MeshStandardMaterial({ map: lampTex, emissiveMap: lampTex, emissive: new THREE.Color(0x9ff7d0), roughness: 0.6 }));
   saucer.add(rimBand);
   const upper = new THREE.Mesh(lathe([[4.46, 0.21], [3.9, 0.4], [3.0, 0.56], [2.2, 0.68], [1.62, 0.76], [1.56, 0.8]], 56), ironM); upper.castShadow = true; saucer.add(upper);
-  const winTex = stripTex(64, 8, g => { g.fillStyle = "#2a3430"; g.fillRect(0, 0, 64, 8); for (let i = 0; i < 4; i++) { g.fillStyle = "#ffe2a8"; g.fillRect(i * 16 + 3, 2, 10, 4); } });
-  winTex.repeat.set(6, 1);
-  saucer.add(new THREE.Mesh(lathe([[1.56, 0.8], [1.58, 0.88], [1.52, 0.97]], 48), new THREE.MeshStandardMaterial({ map: winTex, emissiveMap: winTex, emissive: new THREE.Color(0xffffff), emissiveIntensity: 0.8, roughness: 0.5 })));
-  saucer.add(new THREE.Mesh(lathe([[0, 0.96], [1.52, 0.97], [1.32, 1.45], [0.72, 1.86], [0, 1.96]], 32), new THREE.MeshStandardMaterial({ color: 0x84e3b5, emissive: 0x2a8a6a, roughness: 0.3, transparent: true, opacity: 0.85 })));
+  // the dome (design 19): the cabin's own roof seen from outside, in the alien panel's green-grey with
+  // its ribs, a ring of six round lit portholes (one for each round window in the cabin wall) and a lit
+  // cap, all painted into one texture on one lathed form
+  const domeTex = lit => stripTex(384, 96, g => {
+    g.fillStyle = lit ? "#000" : "#7a948a"; g.fillRect(0, 0, 384, 96);
+    if (!lit) for (let x = 0; x < 384; x += 16) { g.fillStyle = "#8aa69a"; g.fillRect(x, 0, 2, 96); g.fillStyle = "#62786e"; g.fillRect(x + 2, 0, 1, 96); }
+    for (let i = 0; i < 6; i++) { const cx = 32 + i * 64, cy = 58;
+      if (!lit) { g.fillStyle = "#3e4a46"; g.beginPath(); g.arc(cx, cy, 13, 0, 7); g.fill(); }
+      g.fillStyle = lit ? "#ffe0a0" : "#ffd892"; g.beginPath(); g.arc(cx, cy, 10, 0, 7); g.fill();
+      if (!lit) { g.fillStyle = "#fff3d0"; g.fillRect(cx - 5, cy - 6, 4, 3); } }
+    g.fillStyle = lit ? "#9ff7d0" : "#c8fff0"; g.fillRect(0, 0, 384, 8);
+  });
+  const domeMap = domeTex(false), domeGlow = domeTex(true);
+  saucer.add(new THREE.Mesh(lathe([[1.56, 0.8], [1.58, 0.88], [1.52, 0.97]], 48), ironM));
+  saucer.add(new THREE.Mesh(lathe([[1.52, 0.97], [1.5, 1.2], [1.38, 1.46], [1.08, 1.7], [0.62, 1.88], [0.2, 1.95], [0, 1.96]], 48),
+    new THREE.MeshStandardMaterial({ map: domeMap, emissiveMap: domeGlow, emissive: new THREE.Color(0xffffff), emissiveIntensity: 0.9, roughness: 0.75 })));
   // the well's ceiling, lit: what the player sees above them going up
   const wellTop = new THREE.Mesh(new THREE.CircleGeometry(1.15, 40), new THREE.MeshBasicMaterial({ color: 0xd8fff2, side: THREE.DoubleSide, fog: false })); wellTop.rotation.x = Math.PI / 2; wellTop.position.y = 0.54; saucer.add(wellTop);
   const rims = [];
@@ -521,8 +543,28 @@ function makeCutscene() {
     W.kitObj = kit; W.B.kit = kit; KIT[W.kit] = kit;
   }
 
+  // ---- the pee break (design 17): Quo on Sequoia's river bank, back to the camera, facing the water;
+  // a thin trickle arcing into the river and rings spreading on it. Children of the kit, so they sit
+  // in its frame on the sphere; hidden but for the stop.
+  const SEQ = WORLDS[3].kitObj, SPOT = SEQ.spot;
+  const quo = FK.friend(alienSpec(1)); FK.setExprOn(quo, "happy", true); FK.liveFace(quo, 0);
+  quo.g.rotation.y = Math.PI; SEQ.group.add(quo.g); quo.g.visible = false;
+  quo.g.traverse(o => { if (o.isMesh) o.castShadow = true; });
+  const trickle = new THREE.Points(new THREE.BufferGeometry().setAttribute("position", new THREE.Float32BufferAttribute(new Float32Array(16 * 3), 3)),
+    new THREE.PointsMaterial({ color: 0xece6c2, size: 2.5, sizeAttenuation: false, transparent: true, opacity: 0.75, depthWrite: false }));
+  trickle.frustumCulled = false; trickle.visible = false; SEQ.group.add(trickle);
+  const ripples = [0, 1].map(() => { const m = new THREE.Mesh(new THREE.RingGeometry(0.85, 1, 28), glow(0xeaf6ee, 0.0)); m.rotation.x = -Math.PI / 2; m.visible = false; SEQ.group.add(m); return m; });
+  // the camera flashes (design 18): a burst thrown from the saucer's rim toward the planet
+  const flashSpr = new THREE.Sprite(new THREE.SpriteMaterial({ map: radial(), color: 0xffffff, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })); flashSpr.scale.setScalar(6); scene.add(flashSpr);
+  const flashCone = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 7, 1, 24, 1, true), glow(0xf4fbff, 0)); scene.add(flashCone);
+
   // ---- the route (design 10): waypoints, each a place and a speed; legs between them
-  const FLY = [], ORB = [0, 0];   // each fly-by's framing window [from, to]
+  const FLY = [], ORB = [0, 0], PEE = [0, 0], PEE_H = 26;
+  // a point in a world's kit (its own x, y, z, before bending) in that world's system frame
+  function kitPoint(W, x, y, z) {
+    const zb = W.t.clone().cross(W.u), drop = Math.sqrt(Math.max(0, W.R * W.R - x * x - z * z)) - W.R;
+    return W.u.clone().multiplyScalar(W.R + y + drop).add(W.c).addScaledVector(W.t, x).addScaledVector(zb, z);
+  }   // each fly-by's framing window [from, to]
   const WP = [{ T: 0, A: { sys: 0, p: v3(2.0, 13, 0.7) }, v: 1 }], CH = [["Lift-off", 0]];
   let TT = 0;
   const wp = (sys, p, v, dt) => { TT += dt; WP.push({ T: TT, A: { sys, p: p.clone() }, v }); };
@@ -530,13 +572,13 @@ function makeCutscene() {
   const landing = W => ({ app: W.u.clone().addScaledVector(W.t, -0.7).normalize().multiplyScalar(W.R * 3.5).add(W.c), exit: W.u.clone().addScaledVector(W.t, 0.7).normalize().multiplyScalar(W.R * 3.5).add(W.c) });
   const PLAN = [
     { orbit: HOME, a0: 0, a1: 75, r0: 13, r1: 2100, v0: 16, v1: 620 },
-    { land: WORLDS[3], dtIn: 12, label: "Sequoia" },
+    { land: WORLDS[3], dtIn: 12, label: "Sequoia", pee: true },
     { fly: ICE, dtIn: 5, dt: 4, pass: 1.5, label: "A frozen world" },
     { fly: GIANT, dtIn: 6, dt: 5, pass: 1.45, label: "The gas giant" },
     { fly: SUN0, dtIn: 6, dt: 3, pass: 3, label: "The sun" },
-    { land: WORLDS[0], dtIn: 12, label: "The dead world" },
-    { land: WORLDS[1], dtIn: 12, label: "The city world" },
-    { land: WORLDS[2], dtIn: 12, label: "The green world" },
+    { land: WORLDS[0], dtIn: 12, label: "Necromoria" },
+    { land: WORLDS[1], dtIn: 12, label: "Metropoline" },
+    { land: WORLDS[2], dtIn: 12, label: "Solaria" },
   ];
   const anchor = it => it.point ? { sys: it.sys, p: it.point } : it.fly ? { sys: it.fly.sys, p: it.fly.c } : { sys: it.land.sys, p: landing(it.land).app };
   PLAN.forEach((it, i) => {
@@ -562,7 +604,7 @@ function makeCutscene() {
       const along = next.clone().sub(prev).normalize(), d = B.c.clone().sub(prev);
       let side = d.addScaledVector(along, -d.dot(along)).negate(); if (side.length() < 1e-6) side = along.clone().cross(v3(0, 1, 0)); side.normalize();
       const v = 2.6 * B.R / it.dt, mid = B.c.clone().addScaledVector(side, it.pass * B.R);
-      FLY.push([TT + it.dtIn * 0.55, TT + it.dtIn + it.dt + 0.8]);
+      FLY.push([TT + it.dtIn * 0.55, TT + it.dtIn + it.dt + 0.8, B]);
       wp(B.sys, mid.clone().addScaledVector(along, -1.3 * B.R), v, it.dtIn);
       wp(B.sys, mid.clone().addScaledVector(along, 1.3 * B.R), v, it.dt);
       return;
@@ -570,6 +612,13 @@ function makeCutscene() {
     const W = it.land, Lg = landing(W), top = W.u.clone().multiplyScalar(W.R + W.H).add(W.c), vS = 0.15 * W.R;
     wp(W.sys, Lg.app, vS, it.dtIn);
     wp(W.sys, top.clone().addScaledVector(W.t, -W.L / 2), W.vF, 8);
+    if (it.pee) {
+      // design 17: the saucer stops over the river bank and hangs there while Quo goes down the beam
+      const sp = W.kitObj.spot, hA = kitPoint(W, sp.x - 1.2, sp.y + PEE_H, sp.z), hB = kitPoint(W, sp.x + 1.2, sp.y + PEE_H, sp.z);
+      wp(W.sys, hA, 0.3, 6); PEE[0] = TT;
+      wp(W.sys, hB, 0.3, 9); PEE[1] = TT;
+      wp(W.sys, top.clone().addScaledVector(W.t, W.L / 2), W.vF, 6);
+    } else
     wp(W.sys, top.clone().addScaledVector(W.t, W.L / 2), W.vF, W.L / W.vF);
     wp(W.sys, Lg.exit, vS, 6);
   });
@@ -579,6 +628,7 @@ function makeCutscene() {
   // design 13: level behind the saucer at first, tilting to look down as it climbs to orbit
   const orbitW = T => ease(clamp((T - ORB[0] - 2) / 14, 0, 1)) * ease(clamp((ORB[1] - T) / 3, 0, 1));
   // a fly-by's framing (design 10), eased in and out over 1.5 s
+  const PHOTO_AT = [1.0, 1.7, 2.2, 3.1];   // seconds into a fly-by's window that a picture is taken
   const flyW = T => FLY.reduce((m, [a, b]) => Math.max(m, ease(clamp((T - a) / 1.5, 0, 1)) * ease(clamp((b - T) / 1.5, 0, 1))), 0);
 
   // A leg's speed changes by a factor, not a step: with g(x) = ln(1 + x/aA) - ln(1 + (D - x)/aB),
@@ -696,6 +746,12 @@ function makeCutscene() {
     const lookOff = fw.clone().multiplyScalar(6 * (1 - cc) + 10 * over).addScaledVector(up, -16 * over);
     const ow = Math.max(orbitW(T), flyW(T));
     if (ow > 0) { off.lerp(up.clone().multiplyScalar(70).addScaledVector(fw, -45), ow); lookOff.lerp(up.clone().multiplyScalar(-260).addScaledVector(fw, 90), ow); }
+    // the pee stop (design 17): down on the bank behind Quo, the river and the beam in front of him
+    const pw = ease(clamp((T - PEE[0] + 1.5) / 2.5, 0, 1)) * ease(clamp((PEE[1] + 0.5 - T) / 2.5, 0, 1));
+    if (pw > 0) {
+      const W = WORLDS[3], q = SEQ.spot;
+      off.lerp(kitPoint(W, q.x + 1.5, q.y + 8, q.z + 6.5).sub(S.p), pw); lookOff.lerp(kitPoint(W, q.x, q.y + 0.8, q.z - 1.5).sub(S.p), pw);
+    }
     return { S, E, up, off, lookOff, wd, ow };
   }
   const RHZ = 30, RIG = [];
@@ -745,7 +801,7 @@ function makeCutscene() {
     if (ax.lengthSq() > 1e-12) sUp.applyAxisAngle(ax.normalize(), ang * kU); else if (kU > 0.5) sUp.copy(up);
     saucer.quaternion.setFromUnitVectors(v3(0, 1, 0), sUp.normalize()); saucer.rotateY(T * 6);
     // what is drawn: everything placed, then the near tiers by their fades
-    show(saucer, dust, ...PLACED.map(E => E.obj)); beam.visible = false;
+    show(saucer, dust, flashSpr, flashCone, ...PLACED.map(E => E.obj)); beam.visible = false; motes.visible = false;
     const a1 = homeCamp(T), a2 = homeCells(T), nearHome = S.sys === 0;
     fadeGroup(camp, nearHome ? a1 : 0); fadeGroup(fill, nearHome ? (1 - a1) * a2 : 0); fadeGroup(far, nearHome ? a2 : 0);
     homeSphere.material.transparent = a2 > 0; homeSphere.material.opacity = Math.max(0.0001, 1 - a2); homeSphere.visible = a2 < 1 || !nearHome;
@@ -774,6 +830,30 @@ function makeCutscene() {
     if (kitNear) { const k = kitNear.kitObj; k.update(T); k.group.updateMatrixWorld(true); k.lamps.forEach(Lm => { const p = k.group.localToWorld(Lm._p.clone()); L.push({ ...Lm, x: p.x, y: p.y, z: p.z }); }); }
     PBD.setLights(L); PBD.LU.uLamp.value = kitNear && kitNear.day ? 0 : 0.9;
     halo.material.opacity = 0.35 * clamp((E.alt - 1500) / 3000, 0, 1) * (1 - f);
+    // the pee break (design 17): down the beam, a minute at the river, quickly back up
+    const pu = (T - PEE[0]) / (PEE[1] - PEE[0]), peeOn = S.sys === 0 && pu > -0.02 && pu < 0.95;
+    quo.g.visible = trickle.visible = peeOn && pu > 0.02 && pu < 0.9; ripples.forEach(r => r.visible = false);
+    if (peeOn) {
+      const down = ease(clamp(pu / 0.16, 0, 1)), up = ease(clamp((pu - 0.76) / 0.1, 0, 1)), h = (1 - down + up) * (PEE_H - 2);
+      beam.visible = true; beam.material.opacity = 0.3 * clamp(Math.min(pu / 0.03, (0.95 - pu) / 0.05), 0, 1);
+      beam.scale.set(1, PEE_H - 0.7, 1); beam.position.y = -0.7 - (PEE_H - 0.7) / 2;
+      motes.visible = true; setMotes(T * 1.4, PEE_H); belly.intensity = 2.5;
+      quo.g.position.set(SPOT.x, SPOT.y + h, SPOT.z); quo.g.rotation.y = Math.PI + (1 - down + up) * 3;
+      const go = clamp((pu - 0.24) / 0.04, 0, 1) * clamp((0.7 - pu) / 0.04, 0, 1);
+      trickle.material.opacity = 0.75 * go; const P = trickle.geometry.attributes.position;
+      for (let i = 0; i < 16; i++) { const k = ((i / 16) + T * 1.6) % 1; P.setXYZ(i, SPOT.x + Math.sin(i) * 0.02, SPOT.y + 0.8 + k * 0.35 - k * k * 2.2, SPOT.z - 0.25 - k * 1.3); }
+      P.needsUpdate = true;
+      ripples.forEach((r, i) => { const k = (T * 0.7 + i * 0.5) % 1; r.visible = go > 0; r.position.set(SPOT.x, -0.97, SPOT.z - 1.55); r.scale.setScalar(0.15 + k * 0.9); r.material.opacity = 0.5 * (1 - k) * go; });
+    }
+    // the photographs (design 18): flashes from the saucer's rim, thrown toward the planet
+    flashSpr.material.opacity = 0; flashCone.material.opacity = 0;
+    FLY.slice(0, 2).forEach(([a, , B]) => PHOTO_AT.forEach(dt => {
+      const k = T - (a + dt); if (k < 0 || k > 0.25) return;
+      const e = Math.exp(-k / 0.05), toB = B.c.clone().sub(S.p).normalize(), rim = sp.clone().addScaledVector(toB, 4.6);
+      flashSpr.position.copy(rim); flashSpr.material.opacity = Math.max(flashSpr.material.opacity, e);
+      const len = 60; flashCone.position.copy(rim).addScaledVector(toB, len / 2); flashCone.scale.set(1, len, 1);
+      flashCone.quaternion.setFromUnitVectors(v3(0, 1, 0), toB); flashCone.material.opacity = Math.max(flashCone.material.opacity, 0.22 * e);
+    }));
     // the dust: dust as long as the speed, from a fixed field that wraps round the camera
     const v = toSys(shipAt(T + 0.05), S.sys).sub(toSys(shipAt(T - 0.05), S.sys)).divideScalar(0.1), speed = v.length();
     dust.material.opacity = clamp((Math.log10(Math.max(speed, 1)) - 4.7) / 1.2, 0, 0.8);
@@ -807,7 +887,7 @@ function makeCutscene() {
 
   // ================================================================ the shots
   const FIRE_L = { x: 0, y: 0.8, z: 0, R: 9, c: lin(0xff9a4a), p: 1.6 };
-  const ALL = [camp, far, fill, saucer, cabin.group, vortex, dust, ...PLACED.map(E => E.obj)];
+  const ALL = [camp, far, fill, saucer, cabin.group, vortex, dust, flashSpr, flashCone, ...PLACED.map(E => E.obj)];
   function show(...on) { for (const x of ALL) x.visible = on.includes(x); P.g.visible = on.includes(camp); beams.forEach(b => b.visible = false); }
   function lying() { P.g.quaternion.copy(LIE_Q); P.g.position.copy(LIE_P); }
   const headOf = () => P.g.localToWorld(v3(0, spec.h - 0.12, 0.1));
@@ -852,10 +932,10 @@ function makeCutscene() {
       P.g.visible = k < 0.9;   // first person: the body is not drawn
       flash.style.opacity = clamp((t - 0.86) / 0.14, 0, 1) * 0.95;
     } },
-    { name: "Aboard", s: 8, line: "", run(t) {
+    { name: "Aboard", s: 14, line: "", run(t) {
       show(cabin.group, camp, far); P.g.visible = false; sky("dusk", 1); scene.fog = null; PBD.LU.uLamp.value = 1;
       flash.style.opacity = Math.max(0, 0.9 - t * 5);
-      cabin.update(t * 8 + 3); aliens.forEach((A, i) => FK.setExprOn(A, i ? "talking" : "happy", true));
+      cabin.update(t * 14 + 3); mouths();
       PBD.setLights([FIRE_L, ...cabin.lamps.map(L => ({ ...L, x: L.x + cabin.group.position.x, y: L.y + cabin.group.position.y, z: L.z + cabin.group.position.z }))]);
       // first person: from the beam well, a look round the cabin to the console
       // first person, facing the aliens across the cabin from the first frame; the head settles
@@ -863,13 +943,14 @@ function makeCutscene() {
       cam.lookAt(cabin.group.localToWorld(v3(Math.sin(a) * -1.5, 1.35 + 0.15 * (1 - ease(t)), -1.2)));
     } },
     { name: "The voyage", s: VT, line: "", run(t) { voyage(t * VT); P.g.visible = false; } },
-    { name: "The question", s: 11, line: "What path will you take?", run(t) {
+    { name: "The question", s: 19, line: "", run(tt) {
+      const t = clamp((tt * 19 - 8) / 11, 0, 1);   // the dish's choreography, after Zib's line
       show(cabin.group, camp, far); P.g.visible = false; sky("dusk", 1); scene.fog = null; PBD.LU.uLamp.value = 1;
       cabin.update(t * 11 + 20); shot.visible = false;
       // design 11: the question; the hatch opens and the dish drops; it aims at the eyes, charges, fires
       const drop = ease(clamp((t - 0.28) / 0.22, 0, 1)), aim = ease(clamp((t - 0.5) / 0.12, 0, 1));
       const charge = clamp((t - 0.62) / 0.22, 0, 1), fire = clamp((t - 0.84) / 0.16, 0, 1);
-      aliens.forEach((A, i) => FK.setExprOn(A, t < 0.28 ? "talking" : charge > 0 ? "surprised" : i ? "thinking" : "happy", true));
+      if (charge > 0) aliens.forEach(A => FK.setExprOn(A, "surprised", true)); else mouths();
       hatch.material.opacity = clamp((t - 0.22) / 0.08, 0, 1) * 0.8;
       dish.visible = t > 0.22;
       dish.position.set(0, mix(6.4, 2.55, drop), -0.25);
@@ -920,6 +1001,58 @@ function makeCutscene() {
   ];
   const total = SHOTS.reduce((a, s) => a + s.s, 0);
 
+  // ================================================================ the aliens talk (design 16)
+  // As Tom Lander's dialog does it: a line types out in a bar with the speaker's name; while it types a
+  // looping gibberish warble plays (Tom Lander's talk.wav), restarted for each line, at the speaker's
+  // pitch; the line lingers, then the next. Zib (0) is the elder, higher; Quo (1) the younger, lower.
+  const WHO = [{ name: "Zib", pitch: 2.0 }, { name: "Quo", pitch: 1.45 }], CPS = 30, LINGER = 1.8;
+  const S0 = name => { let a = 0; for (const x of SHOTS) { if (x.name === name) return a; a += x.s; } return 0; };
+  const V0 = S0("The voyage"), chT = l => V0 + CH.find(c => c[0] === l)[1];
+  const SCRIPT = [
+    [S0("Aboard") + 1.0, 0, "Welcome, caveman. Our calculations have told us that you will be extinct in approximately 2000 years. We would like to help you prevent that!"],
+    [S0("Aboard") + 0, 1, "First before we tour the galaxy to see other worlds, I need a pee break."],
+    [V0 + PEE[1] + 0.4, 1, "Ahh that was better. Sorry, caveman, I figured peeing on your home planet would be disrespectful."],
+    [V0 + PEE[1] + 0, 0, "Now let's go visit some other planets you have in your solar system."],
+    [V0 + FLY[0][0] + 0.6, 1, "Ooh it's the ice one!"],
+    [V0 + FLY[1][0] + 0.6, 1, "Ooh that one has a nice ring"],
+    [chT("Necromoria") + 2, 0, "Our first extra-solar stop! Necromoria, we don't know the actual name, because they all died. Seems they have blown themselves up through war."],
+    [chT("Metropoline") + 2, 0, "Next stop: Metropoline! Biggest shopping mall in the galaxy! Oooh... Ahh....."],
+    [chT("Metropoline") + 2, 1, "One down side is the atmosphere is unbreathable, still quite the sight though!"],
+    [chT("Solaria") + 2, 0, "Our last stop: Solaria! Look, caveman, this civilization is self sustaining! They don't really need to conquer other planets to survive!"],
+    [chT("Solaria") + 2, 1, "Booooooring!!!!!"],
+    [S0("The question") + 0.8, 0, "Caveman, we are now going to bestow upon you the knowledge of multiple generations of your people from other dimensions and timelines. You do what you will with this knowledge..... Good luck!"],
+  ];
+  // each line starts at its time or when the one before has gone, whichever is later
+  const DLG = []; { let end = 0; for (const [t, who, text] of SCRIPT) { const t0 = Math.max(t, end + 0.4), d = text.length / CPS + LINGER; DLG.push({ t0, t1: t0 + d, who, text }); end = t0 + d; } }
+  DLG.forEach(L => { let s0 = 0, k = 0; while (k < SHOTS.length - 1 && L.t0 >= s0 + SHOTS[k].s) { s0 += SHOTS[k].s; k++; } if (L.t1 > s0 + SHOTS[k].s) console.error("line runs past its shot:", L.text.slice(0, 30)); });
+  const dlgBox = document.getElementById("dialog"), dlgWho = dlgBox.querySelector(".who"), dlgSay = dlgBox.querySelector(".say");
+  let speaking = null, talkSrc = null, talkLine = null;
+  function dialogAt(T) {
+    const L = DLG.find(x => T >= x.t0 && T < x.t1);
+    if (!L) { dlgBox.hidden = true; speaking = null; talk(null); return; }
+    const n = Math.min(L.text.length, Math.floor((T - L.t0) * CPS)), typing = n < L.text.length;
+    dlgBox.hidden = false; dlgBox.classList.toggle("quo", L.who === 1);
+    dlgWho.textContent = WHO[L.who].name; dlgSay.textContent = L.text.slice(0, n);
+    speaking = { who: L.who, typing }; talk(typing && playing ? L : null);
+  }
+  // in the cabin the speaker's mouth moves while their line types
+  function mouths() { aliens.forEach((A, i) => FK.setExprOn(A, speaking && speaking.who === i && speaking.typing ? "talking" : i ? "thinking" : "happy", true)); }
+  // ---- sound: the talk warble now; the music and effects (design 20, 21) play through the same mixer
+  const AUD = { ctx: null, on: true, buf: {}, gain: null };
+  function audioStart() {
+    if (AUD.ctx) return; try { AUD.ctx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return; }
+    AUD.gain = AUD.ctx.createGain(); AUD.gain.connect(AUD.ctx.destination); AUD.gain.gain.value = AUD.on ? 1 : 0;
+    for (const [k, url] of Object.entries(SOUNDS)) fetch(url).then(r => r.ok ? r.arrayBuffer() : Promise.reject(url)).then(b => AUD.ctx.decodeAudioData(b)).then(d => { AUD.buf[k] = d; }).catch(() => {});
+  }
+  const SOUNDS = { talk: "intro-cutscene/sfx/talk.mp3" };
+  function talk(L) {
+    if (L === talkLine) return; talkLine = L;
+    if (talkSrc) { try { talkSrc.stop(); } catch (e) {} talkSrc = null; }
+    if (!L || !AUD.ctx || !AUD.buf.talk) return;
+    const g = AUD.ctx.createGain(); g.gain.value = 0.3; g.connect(AUD.gain);
+    talkSrc = AUD.ctx.createBufferSource(); talkSrc.buffer = AUD.buf.talk; talkSrc.loop = true; talkSrc.playbackRate.value = WHO[L.who].pitch; talkSrc.connect(g); talkSrc.start();
+  }
+
   // ---------------- controls
   const controls = document.getElementById("controls"), playBtn = document.getElementById("play");
   const VOY0 = SHOTS.slice(0, 3).reduce((a, x) => a + x.s, 0);
@@ -929,7 +1062,10 @@ function makeCutscene() {
   const scrub = document.getElementById("scrub"); scrub.max = 1000;
   scrub.oninput = () => { playing = false; playBtn.textContent = "PLAY"; at = scrub.value / 1000 * total; };
   let at = 0.6, playing = false, running = false, last = 0;
-  playBtn.onclick = () => { playing = !playing; if (playing && at >= total - 0.01) at = 0; playBtn.textContent = playing ? "PAUSE" : "PLAY"; last = performance.now(); };
+  const soundBtn = document.createElement("button"); soundBtn.textContent = "SOUND ON"; soundBtn.className = "on";
+  soundBtn.onclick = () => { AUD.on = !AUD.on; soundBtn.textContent = AUD.on ? "SOUND ON" : "SOUND OFF"; soundBtn.classList.toggle("on", AUD.on); if (AUD.gain) AUD.gain.gain.value = AUD.on ? 1 : 0; };
+  controls.appendChild(soundBtn);
+  playBtn.onclick = () => { audioStart(); if (AUD.ctx && AUD.ctx.state === "suspended") AUD.ctx.resume(); playing = !playing; if (playing && at >= total - 0.01) at = 0; playBtn.textContent = playing ? "PAUSE" : "PLAY"; last = performance.now(); };
   picker(stagePicker, () => {});
   canvas.addEventListener("webglcontextlost", e => { e.preventDefault(); running = false; });
   canvas.addEventListener("webglcontextrestored", () => { running = false; api.start(); });
@@ -949,7 +1085,7 @@ function makeCutscene() {
     const white = (SHOTS[i].name === "The question" && at - s0 > SHOTS[i].s / 2) || (SHOTS[i].name === "The vortex" && at - s0 < SHOTS[i].s / 2);
     const edge = white ? 1 : Math.min(at - s0, s0 + SHOTS[i].s - at);
     fade.style.opacity = Math.max(i === 0 && at - s0 < 0.5 ? 1 - (at - s0) * 2 : edge < 0.35 ? 1 - edge / 0.35 : 0, +fade.dataset.dip || 0);
-    sub.textContent = SHOTS[i].line;
+    sub.textContent = SHOTS[i].line; dialogAt(at);
     shotBtns.forEach((b, j) => b.classList.toggle("on", j === i));
     const vt = at - VOY0; let ch = -1; if (i === 3) CH.forEach(([, t], j) => { if (vt >= t) ch = j; });
     chBtns.forEach((b, j) => b.classList.toggle("on", j === ch));
@@ -970,7 +1106,7 @@ function makeCutscene() {
     start() { if (running) return; running = true; size(); last = performance.now(); requestAnimationFrame(loop); },
     stop() { running = false; },
     _at(s) { at = s; },
-    _route: { shipAt, fwdAt, toSys, VT, camAt, CH },
+    _route: { shipAt, fwdAt, toSys, VT, camAt, CH, PEE, FLY: FLY.map(f => [f[0], f[1]]), DLG, V0: SHOTS.slice(0, 3).reduce((a, x) => a + x.s, 0) },
     _step(s) { at = s; noDraw = true; try { frame(0); } finally { noDraw = false; } let s0 = 0, i = 0; while (i < SHOTS.length - 1 && at >= s0 + SHOTS[i].s) { s0 += SHOTS[i].s; i++; } return { q: cam.quaternion.toArray(), su: v3(0, 1, 0).applyQuaternion(saucer.quaternion).toArray(), sv: saucer.visible, shot: i, s0, total }; },
   };
   return api;

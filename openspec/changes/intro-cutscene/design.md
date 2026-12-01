@@ -286,6 +286,85 @@ also needs Fire and is a trunk leaf.
     to Sequoia, the frozen world, the gas giant and the sun, then out. The
     moons stay in the sky as scenery.
 
+16. **The aliens talk** (owner, 2026-12-01: "need some audio blips for the
+    aliens talking, see Tom Lander for how we did that with the dialog", "a
+    lot of this is two different aliens talking"). As Tom Lander's dialog
+    does it (`src/game/dialog_hud.lua`, `audio_manager.lua` at `bb55add`):
+    each line types out in a dialog bar with the speaker's name, and while
+    it types a looping gibberish warble plays (Tom Lander's `talk.wav`,
+    copied with provenance), restarted for each line and stopped when the
+    line is done; the line lingers, then the next comes. The two aliens are
+    told apart by the warble's pitch (the elder, Zib, higher; the younger,
+    Quo, lower) and the bar's name. In the cabin the speaker's mouth moves
+    while their line types. The script is the owner's:
+    - aboard, Zib: "Welcome, caveman. Our calculations have told us that you
+      will be extinct in approximately 2000 years. We would like to help
+      you prevent that!"; Quo: "First before we tour the galaxy to see
+      other worlds, I need a pee break." The saucer goes to Sequoia;
+    - at Sequoia, decision 17; then Quo: "Ahh that was better. Sorry,
+      caveman, I figured peeing on your home planet would be
+      disrespectful"; Zib: "Now let's go visit some other planets you have
+      in your solar system.";
+    - the frozen world, Quo: "Ooh it's the ice one!" and the rings, Quo:
+      "Ooh that one has a nice ring", each with photographs (decision 18);
+    - the dead world, Zib: "Our first extra-solar stop! Necromoria. We
+      don't know the actual name, because they all died. Seems they have
+      blown themselves up through war.";
+    - the city world, Zib: "Next stop: Metropoline! Biggest shopping mall in
+      the galaxy! Oooh... Ahh....."; Quo: "One down side is the atmosphere
+      is unbreathable, still quite the sight though!";
+    - the green world, Zib: "Our last stop: Solaria! Look, caveman, this
+      civilization is self sustaining! They don't really need to conquer
+      other planets to survive!"; Quo: "Booooooring!!!!!";
+    - the question becomes Zib's: "Caveman, we are now going to bestow upon
+      you the knowledge of multiple generations of your people from other
+      dimensions and timelines. You do what you will with this
+      knowledge..... Good luck!", and then the dish fires (decision 11).
+    The three worlds are named Necromoria, Metropoline and Solaria
+    everywhere (the chapters and the kit tabs). In the game the lines are
+    locale keys, as all text is.
+
+17. **The pee break at Sequoia.** The saucer stops over Sequoia's river and
+    hangs there. Quo goes down the beam to the bank, stands with his back to
+    the camera facing the water, and a thin trickle arcs into the river
+    with rings on the water and its sound; then he goes back up the beam,
+    quickly. Played for a laugh, kept to that: seen from behind, at a
+    distance.
+
+18. **Photographs** (owner, 2026-12-01: "just some camera flashes coming
+    out of the ship aimed at the planet"). At the frozen world and at the
+    gas giant's rings the saucer takes pictures: three or four camera
+    flashes pop from its rim on the side facing the planet, each a burst of
+    light thrown toward the planet that dies in a fraction of a second,
+    with a shutter click. The screen itself does not flash.
+
+19. **Portholes outside** (owner: "Change the dome area of the saucer a bit
+    because when inside the space ship it has little portholes, so that is
+    ideal for the exterior"). The glass dome becomes the cabin's own roof
+    seen from outside: the alien panel, a ring of round lit portholes, one
+    for each round window in the cabin wall, painted into the dome's
+    texture, and a small lit cap at the top.
+
+20. **Sound effects, for the game and the mockup** (owner: "add some sfx
+    for the game too"). Made the `sound-effects` skill's way (recorded CC0
+    first, synthesised by `tools/audio/gen_sfx.py` where nothing recorded
+    fits, every original named in the sources): the saucer's hum, the
+    tractor beam's loop, the lift up the beam, the beam-down and beam-up,
+    the camera shutter, the dish's charge and its shot, the jump between
+    stars, the vortex's rush, the trickle, and the morning wake. They go to
+    `assets/audio/sfx/` with their manifest rows, for the game's cutscene
+    when it is built, and the mockup plays them.
+
+21. **Music** (owner: "Would be nice of you to compose some music using the
+    Tom Lander + crab-breeze music skills"). Made the `music-authoring`
+    skill's way: motifs written down first, a Strudel score of General MIDI
+    instruments, exported to MIDI and an LMMS project, rendered with real
+    instruments, loudness-normalised to OGG and MP3. The direction is the
+    skill's recommendation until the owner chooses (quiet and sparse): a
+    night motif at the camp, a wonder theme for the voyage that grows at
+    each world, and a swell for the vortex. The mockup plays it under the
+    cutscene, with a sound switch.
+
 ## Open questions (recommendations taken, ask only with screenshots)
 
 - Bedroll recipe: 6 fibre (recommended) or fibre and a hide.

@@ -314,7 +314,9 @@
       [[1.9, 2], [1.6, 2], [1.25, 2], [0.85, 2], [0.45, 1.5]].reduce((yy, [sc, hh]) => { K.column(GS, "sq:crown", "sq:crown", x, z, yy, yy + hh, sc); return yy + hh; }, y + tall - 4);
     }
     K.add(GS, g, M);
-    return { group: g, lamps, sun: { color: 0xffe2b8, dayI: 1.6, dir: v3(0.4, 0.8, 0.3) }, sky: [0xc8a078, 0x1c140c], update() {} };
+    // the river bank where Quo stops (design 17): cell (0, 6), the river at rows 3 to 5, toward -z
+    const [px, pz] = K.cellXZ(0, 6);
+    return { group: g, lamps, spot: { x: px, y: hgt(0, 6), z: pz }, sun: { color: 0xffe2b8, dayI: 1.6, dir: v3(0.4, 0.8, 0.3) }, sky: [0xc8a078, 0x1c140c], update() {} };
   };
 
   K.HOME_R = 1200;
