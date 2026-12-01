@@ -1,5 +1,5 @@
 {
- "_about": "Recorded cues for tools/audio/cut_cc0.py (format from Crab Breeze, unchanged). A layer is {src: 'pack:file'} or {synth: '<gen_sfx layer or cue>'}, with optional shot (n-th shot of a multi-shot take), start, dur (s), pitch (tape-speed ratio), gain (dB after the layer is peak-normalised), lp, hp (Hz, steep), fadein, fadeout, delay (s), repeat. A cue may set len, drive (tanh), hp, lp (gentle, 12 dB/octave), distance (compressor, lowpass and reverb that push a bed into the background), loop, stereo, group, peak_db, what and edits. A cue whose what ends in (loops) loops in the game. A cue may also set scatter: a list of groups, each placing count short sounds picked from pick (layer specs) at seeded times inside within seconds (from 0, no closer than min_gap), with gain, pitch ranges and a pan width; scattered sounds are mixed after the distance treatment (this repository, 2026-11-06). A cue's lp_order (default 2, 12 dB/octave) makes its lp steeper: 4 is Crab Breeze's sealed-cockpit filter (two 2-pole passes at 4 kHz), used here for every weapon heard from the bridge through the hull, written 6 dB down (peak_db -7) (2026-11-07). A cue's hp_order (default 2) makes its hp steeper, as lp_order does its lp. Added in Pale Blue Dot (2026-11-14): takes, a list of objects, each merged over the cue's first layer (or over the cue when it has its own layers), writing <name>_1, <name>_2, ... (a footstep or a dig has several takes and the game picks one); group is this game's (Steps, Ground, Water, Weather, Craft, Fishing, Fauna, Body, Menu, Ambience); every source is CC0 or public domain by its own page (a Freesound sound is freesound/<id>:<id>.mp3).",
+ "_about": "Recorded cues for tools/audio/cut_cc0.py (format from Crab Breeze, unchanged). A layer is {src: 'pack:file'} or {synth: '<gen_sfx layer or cue>'}, with optional shot (n-th shot of a multi-shot take), start, dur (s), pitch (tape-speed ratio), gain (dB after the layer is peak-normalised), lp, hp (Hz, steep), fadein, fadeout, delay (s), repeat. A cue may set len, drive (tanh), hp, lp (gentle, 12 dB/octave), distance (compressor, lowpass and reverb that push a bed into the background), loop, stereo, group, peak_db, what and edits. A cue whose what ends in (loops) loops in the game. A cue may also set scatter: a list of groups, each placing count short sounds picked from pick (layer specs) at seeded times inside within seconds (from 0, no closer than min_gap), with gain, pitch ranges and a pan width; scattered sounds are mixed after the distance treatment (this repository, 2026-11-06). A cue's lp_order (default 2, 12 dB/octave) makes its lp steeper: 4 is Crab Breeze's sealed-cockpit filter (two 2-pole passes at 4 kHz), used here for every weapon heard from the bridge through the hull, written 6 dB down (peak_db -7) (2026-11-07). A cue's hp_order (default 2) makes its hp steeper, as lp_order does its lp. Added in Pale Blue Dot (2026-11-14): takes, a list of objects, each merged over the cue's first layer (or over the cue when it has its own layers), writing <name>_1, <name>_2, ... (a footstep or a dig has several takes and the game picks one); group is this game's (Steps, Ground, Water, Weather, Craft, Fishing, Fauna, Body, Menu, Ambience, and Cutscene for the intro cutscene's cues, openspec/changes/intro-cutscene design 20); every source is CC0 or public domain by its own page (a Freesound sound is freesound/<id>:<id>.mp3).",
  "step_stone": {
   "group": "Steps",
   "what": "A boot on stone, rock or ore: hard and short, with a little grit under the sole.",
@@ -3581,5 +3581,333 @@
   "hp": 90,
   "peak_db": -3.0,
   "edits": "the growl at 14.6 s of a dog growling take (461519), 1.3 s sped up 1.15 times to a fox's size, faded in 30 ms and out over 0.3 s; 90 Hz high pass"
+ },
+ "saucer_hum": {
+  "group": "Cutscene",
+  "what": "The saucer hanging over the camp and flying the voyage: a low alien engine drone, two close voices beating slowly with an odd upper partial and a soft throb, over a recorded spacecraft hum (loops).",
+  "layers": [
+   {
+    "synth": "saucer_tone"
+   },
+   {
+    "src": "freesound/221570:221570.mp3",
+    "start": 2.0,
+    "dur": 8.4,
+    "gain": -5,
+    "hp": 60
+   }
+  ],
+  "len": 8.4,
+  "hp": 90,
+  "hp_order": 4,
+  "lp": 5000,
+  "loop": true,
+  "loop_fade": 0.4,
+  "peak_db": -3.0,
+  "edits": "our saucer_tone drone (120 Hz, beating, periodic over 8 s) over 8.4 s of a recorded ambient spacecraft hum (221570) 5 dB down; 90 Hz high pass (24 dB/octave, no steady tone under 100 Hz), 5 kHz low pass, crossfaded over 0.4 s into an 8 s loop"
+ },
+ "tractor_beam": {
+  "group": "Cutscene",
+  "what": "The tractor beam from the saucer's belly: a shimmering hum that seems to rise for ever, over a recorded ethereal swell (loops).",
+  "layers": [
+   {
+    "synth": "beam_shepard"
+   },
+   {
+    "src": "freesound/466829:466829.mp3",
+    "start": 3.5,
+    "dur": 6.3,
+    "gain": -7,
+    "hp": 200
+   }
+  ],
+  "len": 6.3,
+  "hp": 100,
+  "lp": 9000,
+  "loop": true,
+  "loop_fade": 0.3,
+  "peak_db": -3.0,
+  "edits": "our beam_shepard glide (an endless Shepard rise, one octave every 6 s, shimmering at 12 Hz) over the held middle of an ethereal teleport (466829) 7 dB down; 100 Hz high pass, 9 kHz low pass, crossfaded over 0.3 s into a 6 s loop"
+ },
+ "beam_lift": {
+  "group": "Cutscene",
+  "what": "The sleeper pulled up the beam into the saucer: a rising whoosh of air and tone that swells for three seconds and eases off at the top.",
+  "layers": [
+   {
+    "synth": "lift_riser"
+   },
+   {
+    "src": "freesound/27281:27281.mp3",
+    "start": 0.4,
+    "dur": 2.6,
+    "pitch": 0.8,
+    "delay": 0.6,
+    "gain": -3,
+    "fadein": 0.4,
+    "fadeout": 0.6
+   },
+   {
+    "src": "freesound/117136:117136.mp3",
+    "start": 2.0,
+    "dur": 3.2,
+    "gain": -8,
+    "hp": 300,
+    "fadein": 1.5,
+    "fadeout": 0.7
+   }
+  ],
+  "len": 3.2,
+  "hp": 60,
+  "peak_db": -2.0,
+  "edits": "our lift_riser (a band of air rising 300 Hz to 4 kHz under a glide) with an epic whoosh (27281) slowed to 0.8 and placed to peak near 2.4 s, and cold wind (117136) 8 dB down swelling under it"
+ },
+ "beam_up": {
+  "group": "Cutscene",
+  "what": "Beamed up: a short rising teleport zap with sparks.",
+  "layers": [
+   {
+    "synth": "teleport_up"
+   },
+   {
+    "src": "freesound/588605:588605.mp3",
+    "dur": 0.62,
+    "gain": -8,
+    "fadeout": 0.2
+   }
+  ],
+  "len": 1.3,
+  "hp": 120,
+  "peak_db": -2.0,
+  "edits": "our teleport_up glide (260 Hz to 2.2 kHz) over the rising first 0.62 s of a recorded teleport beam (588605), 8 dB down, faded out at its top"
+ },
+ "beam_down": {
+  "group": "Cutscene",
+  "what": "Beamed down: the teleport zap falling, landing on the ground.",
+  "layers": [
+   {
+    "synth": "teleport_down"
+   },
+   {
+    "src": "freesound/588605:588605.mp3",
+    "start": 0.6,
+    "pitch": 0.75,
+    "gain": -8,
+    "fadein": 0.05,
+    "fadeout": 0.3
+   }
+  ],
+  "len": 1.4,
+  "hp": 100,
+  "peak_db": -2.0,
+  "edits": "our teleport_down glide (2.2 kHz to 260 Hz) over the falling half of the same teleport beam (588605, from 0.6 s) slowed to 0.75, 8 dB down"
+ },
+ "camera_shutter": {
+  "group": "Cutscene",
+  "what": "The saucer taking a photograph: a camera shutter's click and the mirror's whirr, one of three takes a flash.",
+  "takes": [
+   {
+    "layers": [
+     {
+      "src": "freesound/157812:157812.mp3",
+      "start": 0.6,
+      "dur": 0.55,
+      "fadeout": 0.1
+     }
+    ]
+   },
+   {
+    "layers": [
+     {
+      "src": "freesound/238958:238958.mp3",
+      "start": 0.7,
+      "dur": 0.32,
+      "fadeout": 0.06
+     }
+    ]
+   },
+   {
+    "layers": [
+     {
+      "src": "freesound/520684:520684.mp3",
+      "start": 0.74,
+      "dur": 0.45,
+      "fadeout": 0.15
+     }
+    ]
+   }
+  ],
+  "layers": [
+   {
+    "src": "freesound/157812:157812.mp3",
+    "start": 0.6,
+    "dur": 0.55,
+    "fadeout": 0.1
+   }
+  ],
+  "hp": 150,
+  "peak_db": -4.0,
+  "edits": "three single shots: a DSLR click and mirror (157812), a DSLR shot (238958) and a Contarex leaf shutter (520684), each cut to its one shot; 150 Hz high pass"
+ },
+ "dish_charge": {
+  "group": "Cutscene",
+  "what": "The dish aiming at the player charging: a whine climbing for two and a half seconds, its pulse quickening, over a camera flash charging.",
+  "layers": [
+   {
+    "synth": "dish_whine"
+   },
+   {
+    "src": "freesound/119902:119902.mp3",
+    "start": 0.75,
+    "dur": 2.6,
+    "gain": -8,
+    "hp": 1500,
+    "fadein": 0.8
+   }
+  ],
+  "len": 2.6,
+  "hp": 120,
+  "peak_db": -3.0,
+  "tail_fade": 0.12,
+  "edits": "our dish_whine (500 Hz to 3.2 kHz, quickening pulse, fizz) over a camera flash charging (119902) high passed at 1.5 kHz, 8 dB down and faded in"
+ },
+ "dish_fire": {
+  "group": "Cutscene",
+  "what": "The dish firing into the player's eyes: a bright burst and crack falling into a buzz, with a boom under it.",
+  "layers": [
+   {
+    "synth": "dish_zap"
+   },
+   {
+    "src": "freesound/136542:136542.mp3",
+    "gain": -3,
+    "fadeout": 0.2
+   },
+   {
+    "src": "freesound/151243:151243.mp3",
+    "start": 4.35,
+    "dur": 1.5,
+    "gain": -4,
+    "fadeout": 0.5
+   },
+   {
+    "src": "freesound/814053:814053.mp3",
+    "dur": 1.5,
+    "gain": -6,
+    "lp": 2000,
+    "fadeout": 0.6
+   }
+  ],
+  "len": 1.5,
+  "hp": 40,
+  "drive": 1.4,
+  "peak_db": -1.0,
+  "edits": "our dish_zap (a burst falling 3 kHz to 120 Hz over a crack, then a buzz) with an electric zap (136542) 3 dB down, the shot of a charged laser (151243) 4 dB down and a shockwave (814053) under 2 kHz, 6 dB down; lightly driven"
+ },
+ "star_jump": {
+  "group": "Cutscene",
+  "what": "The saucer jumping between stars: a whoosh that builds for two and a half seconds, releases with a boom and trails off.",
+  "layers": [
+   {
+    "synth": "jump_riser"
+   },
+   {
+    "src": "freesound/454683:454683.mp3",
+    "start": 12.2,
+    "dur": 4.0,
+    "gain": -3,
+    "fadein": 0.5,
+    "fadeout": 0.8
+   }
+  ],
+  "len": 4.2,
+  "hp": 30,
+  "peak_db": -1.0,
+  "edits": "our jump_riser (a band of air climbing 200 Hz to 6 kHz, released at 2.6 s with a falling boom) over the build and peak of a recorded warp speed (454683) 3 dB down"
+ },
+ "vortex_rush": {
+  "group": "Cutscene",
+  "what": "Inside the vortex of eras: a roaring, swirling rush of wind, the swirl going round every five seconds (loops).",
+  "layers": [
+   {
+    "synth": "vortex_swirl",
+    "gain": -2
+   },
+   {
+    "src": "freesound/560554:560554.mp3",
+    "start": 1.5,
+    "dur": 10.5
+   },
+   {
+    "src": "freesound/489396:489396.mp3",
+    "start": 40.0,
+    "dur": 10.5,
+    "gain": -3
+   },
+   {
+    "src": "freesound/379905:379905.mp3",
+    "start": 5.0,
+    "dur": 10.5,
+    "gain": -9,
+    "lp": 1200
+   }
+  ],
+  "len": 10.5,
+  "hp": 40,
+  "lp": 9000,
+  "loop": true,
+  "loop_fade": 0.5,
+  "peak_db": -2.0,
+  "edits": "a seamless wind tunnel (560554) and a wooshing vortex (489396, 3 dB down) over our vortex_swirl (a band circling 250 Hz to 1.6 kHz, periodic over 10 s) and Niagara's roar (379905) under 1.2 kHz, 9 dB down; crossfaded over 0.5 s into a 10 s loop"
+ },
+ "trickle": {
+  "group": "Cutscene",
+  "what": "Quo at Sequoia's river, seen from behind: a thin trickle of water into the river, about four seconds.",
+  "layers": [
+   {
+    "src": "freesound/363119:363119.mp3",
+    "start": 6.2,
+    "dur": 4.2,
+    "hp": 300,
+    "fadein": 0.15,
+    "fadeout": 0.6
+   },
+   {
+    "src": "freesound/236981:236981.mp3",
+    "start": 20.0,
+    "dur": 4.2,
+    "gain": -14,
+    "fadein": 0.5,
+    "fadeout": 0.8
+   }
+  ],
+  "len": 4.2,
+  "hp": 150,
+  "lp": 9000,
+  "peak_db": -3.0,
+  "edits": "4.2 s of water pouring (363119) from its steady stretch, high passed at 300 Hz so it is thin, over a stream running into a pond (236981) 14 dB down for the river; faded in and out, softly saturated (drive 2) so the splashes do not stand far over the stream",
+  "drive": 2.0
+ },
+ "morning_wake": {
+  "group": "Cutscene",
+  "what": "Waking by the bedroll in the morning: four soft mallet notes rising over a dawn chorus of birds.",
+  "layers": [
+   {
+    "synth": "wake_chime",
+    "gain": -2
+   },
+   {
+    "src": "freesound/573080:573080.mp3",
+    "start": 9.8,
+    "dur": 3.2,
+    "gain": -6,
+    "hp": 1000,
+    "fadein": 0.6,
+    "fadeout": 0.8
+   }
+  ],
+  "len": 3.2,
+  "hp": 80,
+  "peak_db": -4.0,
+  "edits": "our wake_chime (G, B, D, G on a soft mallet) over 3.2 s of a dawn chorus (573080) high passed at 1 kHz, 6 dB down, faded in and out"
  }
 }

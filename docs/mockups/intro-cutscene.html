@@ -1,0 +1,1258 @@
+<title>Intro Cutscene</title>
+<meta name="description" content="Pale Blue Dot's intro: a bedroll and a night's sleep after the campfire, the saucer, three star systems, the vortex of technology, and the branch picker on waking.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=VT323&display=swap">
+<style>
+:root {
+  --ink: #010000; --face: #1f3b52; --well: #011c34;
+  --text: #eab798; --text-dim: #cfaa81; --title: #faaf5c; --label: #fffefe; --label-dim: #92a3b2;
+  --stone-1: #1f3b52; --stone-2: #3e586e; --stone-3: #92a3b2; --oak: #8a5a3a; --oak-hi: #b0884a;
+  --rune: #84e3b5; --rune-dim: #53998b;
+  --page: #010e1a; --page-2: #011c34; --page-line: #1f3b52; --page-text: #bfcad7; --page-dim: #92a3b2;
+  --display: "VT323", ui-monospace, monospace;
+  --body: "VT323", ui-monospace, monospace;
+  color-scheme: dark;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --page: #010e1a; color-scheme: dark; } }
+:root[data-theme="dark"] { --page: #010e1a; color-scheme: dark; }
+* { box-sizing: border-box; }
+body { background: var(--page); color: var(--page-text); font: 18px/1.3 var(--body); margin: 0; overflow-x: hidden; }
+a { color: var(--rune); }
+header.top { padding: 8px 16px 6px; border-bottom: 1px solid var(--page-line); display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+header.top h1 { font: 24px/1.1 var(--display); color: var(--title); margin: 0; letter-spacing: 1px; text-shadow: 0 2px 0 var(--ink); }
+.infobtn { font: 18px/1 var(--body); width: 34px; height: 34px; border-radius: 50%; border: 1px solid var(--rune-dim); background: var(--page-2); color: var(--rune); cursor: pointer; }
+nav.tabs { display: flex; gap: 4px; padding: 6px 16px 0; border-bottom: 4px solid var(--stone-2); overflow-x: auto; }
+nav.tabs a { flex: none; padding: 6px 14px 4px; font: 20px/1 var(--body); letter-spacing: 1px; color: var(--label); text-decoration: none;
+  background: var(--stone-1); border: 2px solid var(--stone-2); border-bottom: 0; border-radius: 4px 4px 0 0; }
+nav.tabs a[aria-selected="true"] { background: var(--oak); border-color: var(--oak-hi); color: var(--ink); }
+main { padding: 12px 16px 24px; }
+section[hidden] { display: none !important; }
+
+/* ---- the mission tree (the game's missions screen) ---- */
+.tree { display: flex; align-items: center; gap: 0; overflow-x: auto; padding: 12px 0 20px; }
+.node { flex: none; width: 190px; background: var(--face); border: 3px solid var(--stone-2); border-radius: 3px; padding: 8px 10px; box-shadow: inset 0 0 0 2px var(--well); }
+.node h3 { margin: 0 0 4px; font: 18px/1.1 var(--display); color: var(--title); }
+.node .sub { color: var(--label-dim); font-size: 15px; }
+.node.new { border-color: var(--rune); box-shadow: 0 0 0 2px var(--rune-dim), inset 0 0 0 2px var(--well); }
+.node.now { border-color: var(--title); }
+.node ul { margin: 4px 0 0; padding: 0; list-style: none; font-size: 16px; color: var(--text); }
+.node li::before { content: "\25A1  "; color: var(--stone-3); }
+.wire { flex: none; width: 36px; height: 3px; background: var(--stone-3); }
+.tag { display: inline-block; font-size: 14px; color: var(--ink); background: var(--rune); padding: 0 5px; border-radius: 2px; margin-left: 4px; }
+.branches { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 8px; max-width: 900px; }
+.branches .node { width: auto; opacity: .55; }
+.lock { color: var(--label-dim); font-size: 15px; }
+h2.sec { font: 20px/1.2 var(--display); color: var(--title); margin: 8px 0 4px; }
+
+/* ---- the cutscene ---- */
+.stage { position: relative; width: 100%; max-width: 1100px; aspect-ratio: 16 / 9; background: #000; border: 3px solid var(--stone-2); }
+.stage canvas { width: 100%; height: 100%; display: block; }
+.dialog { position: absolute; left: 4%; right: 4%; bottom: 4%; background: rgba(14, 20, 30, 0.88); border: 2px solid var(--oak-hi); padding: 6px 12px 8px; font: clamp(15px, 2.2vw, 22px)/1.25 var(--body); color: #e8f2ec; pointer-events: none; }
+.dialog .who { display: block; font: clamp(14px, 1.9vw, 19px)/1.1 var(--display); color: var(--title); margin-bottom: 2px; }
+.dialog.quo .who { color: #9ff7d0; }
+.sub-line { position: absolute; left: 0; right: 0; bottom: 6%; text-align: center; font: clamp(16px, 2.6vw, 28px)/1.2 var(--display); color: #d6f7e6; text-shadow: 0 2px 0 #000, 0 0 12px #3fbf8f; pointer-events: none; }
+.flash { position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; }
+.fade { position: absolute; inset: 0; background: #000; opacity: 0; pointer-events: none; }
+.controls { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 8px 0; max-width: 1100px; }
+.controls button { font: 18px/1 var(--body); color: var(--label); background: var(--stone-1); border: 2px solid var(--stone-2); padding: 5px 10px; border-radius: 3px; cursor: pointer; }
+.controls button.on { background: var(--oak); color: var(--ink); border-color: var(--oak-hi); }
+.controls .play { background: var(--oak); color: var(--ink); border-color: var(--oak-hi); min-width: 84px; }
+.picker { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; }
+.picker.show { display: flex; }
+
+/* ---- the branch picker (the UI kit's timber panel) ---- */
+.panel { background: var(--face); border: 6px solid var(--oak); outline: 3px solid var(--ink); padding: 14px; width: min(560px, 94%); box-shadow: inset 0 0 0 3px var(--oak-hi); }
+.panel .lintel { font: 22px/1 var(--display); color: var(--ink); background: var(--oak-hi); display: inline-block; padding: 4px 12px; margin: -26px 0 10px; border: 2px solid var(--ink); }
+.panel .choices { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; }
+.panel button.choice { display: grid; grid-template-columns: 36px 1fr; column-gap: 8px; align-items: center; text-align: left; font: 18px/1.15 var(--body); background: var(--well); color: var(--text); border: 2px solid var(--stone-2); padding: 7px 9px; cursor: pointer; border-radius: 2px; }
+.panel button.choice b { display: block; color: var(--title); font: 18px/1.1 var(--display); }
+.panel button.choice img { grid-row: span 2; width: 32px; height: 32px; image-rendering: pixelated; }
+.panel button.choice[aria-pressed="true"] { border-color: var(--rune); box-shadow: 0 0 0 2px var(--rune-dim); }
+.panel .go { margin-top: 10px; display: flex; justify-content: flex-end; }
+.panel .go button { font: 20px/1 var(--body); background: var(--oak); color: var(--ink); border: 2px solid var(--oak-hi); padding: 6px 16px; cursor: pointer; }
+.panel .picked { color: var(--rune); min-height: 1.3em; margin-top: 6px; }
+
+/* ---- info modal ---- */
+dialog { max-width: min(720px, 94vw); background: var(--page-2); color: var(--page-text); border: 2px solid var(--stone-2); padding: 16px 20px; font: 18px/1.35 var(--body); }
+dialog::backdrop { background: rgba(0, 0, 0, .6); }
+dialog h2 { font: 20px/1.2 var(--display); color: var(--title); margin: 12px 0 4px; }
+dialog ol, dialog ul { padding-left: 22px; }
+dialog .x { float: right; font: 20px/1 var(--body); background: none; border: 0; color: var(--label); cursor: pointer; }
+@media (max-width: 500px) { .node { width: 160px; } }
+</style>
+
+<header class="top">
+  <h1>Intro Cutscene</h1>
+  <p style="margin:0"><a href="https://claude.ai/artifact/VyvoqUcJ869F7Hi6C5dxuA">All Pale Blue Dot mockups (the tracker)</a></p>
+  <button class="infobtn" id="infoBtn" aria-label="About this mockup">i</button>
+</header>
+<nav class="tabs" role="tablist">
+  <a href="#missions" role="tab" data-tab="missions">MISSIONS</a>
+  <a href="#cutscene" role="tab" data-tab="cutscene">CUTSCENE</a>
+  <a href="#wake" role="tab" data-tab="wake">WAKE UP</a>
+  <a href="#dead" role="tab" data-tab="dead">NECROMORIA</a>
+  <a href="#city" role="tab" data-tab="city">METROPOLINE</a>
+  <a href="#green" role="tab" data-tab="green">SOLARIA</a>
+</nav>
+
+<main>
+<section id="tab-missions" data-panel="missions">
+  <h2 class="sec">0 · Hands to tools</h2>
+  <div class="tree" aria-label="The end of the starter trunk">
+    <div class="node"><h3>Stone tools</h3><div class="sub">trunk</div><ul><li>Make a stone pickaxe</li><li>Make a stone shovel</li></ul></div>
+    <div class="wire"></div>
+    <div class="node"><h3>Make a fire</h3><div class="sub">trunk</div><ul><li>Make a campfire</li><li>Set it down</li></ul></div>
+    <div class="wire"></div>
+    <div class="node new now"><h3>A night's sleep <span class="tag">NEW</span></h3><div class="sub">after Make a fire</div><ul><li>Make a bedroll 0/1</li><li>Set it down 0/1</li><li>Sleep in it 0/1</li></ul><div class="lock">6 fibre</div></div>
+    <div class="wire" style="background:var(--rune)"></div>
+    <div class="node" style="border-style:dashed"><h3>???</h3><div class="sub">a night to remember</div></div>
+  </div>
+  <h2 class="sec">Opened by A night's sleep</h2>
+  <div class="branches">
+    <div class="node"><h3>Fishing</h3><ul><li>Make a fishing rod</li></ul></div>
+    <div class="node"><h3>Farming</h3><ul><li>Find seeds</li></ul></div>
+    <div class="node"><h3>Herding</h3><ul><li>Make fences</li></ul></div>
+    <div class="node"><h3>Mining</h3><ul><li>Dig into the hill</li></ul></div>
+    <div class="node"><h3>Building</h3><ul><li>Build a shelter</li></ul></div>
+    <div class="node"><h3>Storage</h3><ul><li>Make a chest</li></ul></div>
+  </div>
+</section>
+
+<section id="tab-cutscene" data-panel="cutscene" hidden>
+  <div class="stage" id="stage">
+    <canvas id="view"></canvas>
+    <div class="fade" id="fade"></div>
+    <div class="flash" id="flash"></div>
+    <div class="sub-line" id="subline"></div>
+    <div class="dialog" id="dialog" hidden><b class="who"></b><span class="say"></span></div>
+    <div class="picker" id="stagePicker"></div>
+  </div>
+  <div class="controls" id="controls">
+    <button class="play" id="play">PLAY</button>
+  </div>
+  <div class="controls" id="chapters"></div>
+  <div class="controls"><input type="range" id="scrub" min="0" max="1000" value="0" aria-label="Time" style="flex:1 1 240px"></div>
+</section>
+
+<section id="tab-wake" data-panel="wake" hidden>
+  <div id="wakePanel" style="display:flex;justify-content:center;padding:28px 0"></div>
+</section>
+<section id="kit-dead" data-panel="dead" hidden>
+  <div class="stage"><canvas style="touch-action:none"></canvas></div>
+  <div class="controls"></div>
+</section>
+<section id="kit-city" data-panel="city" hidden>
+  <div class="stage"><canvas style="touch-action:none"></canvas></div>
+  <div class="controls"></div>
+</section>
+<section id="kit-green" data-panel="green" hidden>
+  <div class="stage"><canvas style="touch-action:none"></canvas></div>
+  <div class="controls"></div>
+</section>
+</main>
+
+<dialog id="info">
+  <button class="x" id="infoX" aria-label="Close">✕</button>
+  <h2>The intro (change <code>intro-cutscene</code>, M41)</h2>
+  <p>The owner, 2026-11-30: after Make a fire, a bedroll from plant fibre and a night's sleep in it. The night comes as you sleep (already night, the scene plays at once). A flying saucer's light wakes you, its beam lifts you aboard, and aliens take you on a ride: out of the window the world falls away. They show you three star systems, a dead world, a prosperous ecumenopolis and a solarpunk world, a taste of what is ahead. "What path will you take?" Beams of knowledge, a vortex of technology, and you wake by your bedroll and pick the branch to follow.</p>
+  <h2>Tabs</h2>
+  <ul>
+    <li><b>Missions</b>: the trunk's end as the missions screen shows it, with the new node, A night's sleep (make a bedroll, set it down, sleep in it), and the branches that now wait on it.</li>
+    <li><b>Cutscene</b>: seven shots, about three and a half minutes with PLAY. A numbered button jumps to a shot; the row under it jumps to a place within the voyage (the same take, not a cut); the slider scrubs the whole scene. Nothing moves until you press one.</li>
+    <li><b>Wake up</b>: the branch picker by itself.</li>
+    <li><b>Dead world, City world, Green world</b> (version 6): each planet type's asset kit, to look round. Drag to turn, wheel or pinch to zoom, DAY and NIGHT. The city's TIERS tints its three detail tiers: near blocks, seven-cell districts, and the ring of lit night windows that stands for the rest of the ecumenopolis.</li>
+  </ul>
+  <h2>The shots</h2>
+  <ol>
+    <li>Asleep: the sky turns from dusk to night over the camp; a light grows overhead.</li>
+    <li>The beam: the saucer's belly light comes on, a cone of light from the opening in its underside down to the camp, motes rising in it. Seen from outside you are drawn up out of the bedroll and lifted, turning slowly; then the view goes into your own eyes, looking up into the lit well as you rise through it into the ship.</li>
+    <li>Aboard, in first person: a round cabin of ribbed alien panels, a ring of windows, a curved console of lit glyphs, a turning star chart; the two aliens, Zib and Quo, facing you. Zib welcomes you; Quo needs a pee break first.</li>
+    <li><b>The voyage, one unbroken take</b> (version 7, on the owner's "I don't want any cuts ... unedited single take of following the spaceship around"): the camera follows the saucer as it moves off along the ground and rises on one curve to orbit, the camera level behind it at first and tilting to look down as it climbs, through the home planet's levels of detail; down through Sequoia's brown air to a redwood grove, where the saucer hangs over the river while Quo goes down the beam to the bank and back; then past a frozen world and the ringed gas giant, taking pictures of each with flashes from the saucer (no moons, no pass by the sun); across 4.2 light years to a red dwarf and down to the dead world's surface, along it and up; across to the city world and down between its towers on the night side; across to the green world and down over its gardens by day; and away.</li>
+    <li>Zib: "Caveman, we are now going to bestow upon you the knowledge...", facing the aliens: a hatch opens in the dome, a dish drops out on its arm, aims at your eyes, charges and fires; the white of its beam is the way into the vortex.</li>
+    <li>The vortex: technology advancing, era by era, the tunnel cooling and speeding up: the game's windmill, water mill, noria, canoe and power pole; then cars, trains, ships and airships; aeroplanes, power plants and refineries; reactors and rockets; stations and starships, each the model its own mockup builds.</li>
+    <li>Morning by the bedroll, and the branch picker.</li>
+  </ol>
+  <h2>Dialogue and sound (version 14)</h2>
+  <ul>
+    <li>The aliens talk the way Tom Lander's dialog does: each line types out in a bar with the speaker's name, and while it types a looping gibberish warble plays (Tom Lander's own <code>talk.wav</code>), restarted for each line. Zib's warble is higher, Quo's lower. In the cabin the speaker's mouth moves while their line types.</li>
+    <li>The worlds are Necromoria, Metropoline and Solaria.</li>
+    <li>Sound effects (made the repository's sound-effects way, recorded CC0 sounds with synthesised layers, every source named in <code>assets/audio/sfx/SOURCES.md</code>): the saucer's hum, the tractor beam, the lift up the beam, the beam-down and beam-up at Sequoia, a shutter for each photograph, the dish's charge and shot, a jump at each crossing between stars, the vortex's rush, the trickle, and a morning chime.</li>
+    <li>Music (the music-authoring skill's way, after Tom Lander's pipeline; motifs in <code>docs/design/music.md</code>): a night cue for the camp and the abduction, the voyage's theme once for each world (minor for Necromoria), and a swell for the vortex resolving into the morning. Rendered with LMMS on the FluidR3 soundfont.</li>
+    <li>Press PLAY to hear it (a browser plays sound only after a click); SOUND turns it off. Scrubbing is silent.</li>
+  </ul>
+  <h2>How the voyage is made (version 7)</h2>
+  <ul>
+    <li><b>Floating origin.</b> Every body, kit and waypoint is stored as a star system and a point in that system's frame, in double precision. Each frame the camera's position is subtracted before anything goes to the GPU, so what is near the camera is exact whether it is at the camp or four light years out, as the game's <code>SimOrigin</code> does.</li>
+    <li><b>Scaled space.</b> Anything further than 2,000 km is drawn at 2,000 km, scaled down by the same factor, so it covers the same angle; with a logarithmic depth buffer a star, a gas giant and a tower 30 m away share one frame.</li>
+    <li><b>Speed by a factor.</b> Between two places the distance from where the saucer left grows by a factor each second and the distance to where it is going shrinks by one, so a 300 m moon and a 4-light-year crossing both take seconds. Dust streaks past only between the stars. Corners at each waypoint are rounded.</li>
+    <li><b>The camera rig</b> (version 9). Rules say where the camera wants to be: behind and above the saucer, above it when it climbs away from a world, and on a fly-by or in orbit above and behind it looking down past it at the body below. The rig chases that at a capped rate, 70 degrees a second round the saucer and 45 for its roll, carrying its up along with the view, so it can swing but never flip. Far from every body, up is the leg's own, turning slowly about the line of travel. Measured at 60 frames a second over the whole voyage, the camera never turns more than 6 degrees between frames.</li>
+    <li><b>Levels of detail by height.</b> At home: the camp's cells, then coarser cells, then the planet. On each world, below its height its kit (the same pieces as the kit tabs, bent onto the sphere) fades in over one second; going up, it fades out. Each fade starts when the saucer crosses the height and finishes in its time.</li>
+    <li><b>Air and light.</b> Coming down through a world's air the sky turns from black to its own colour and its haze closes in; the dead world has none. Each system is lit by its own star: the red dwarf low at dusk, the city world from behind (its night side), the green world from high up. The camp side of home is at night, so a little moonlight shows it.</li>
+    <li>Body sizes are on the gold-standard ladder: the moon 300 m, home and the dead and green worlds 1,200 m, the frozen world and the city world 2,400 m, the gas giant 9,600 m.</li>
+  </ul>
+  <h2>The planet kits (version 6)</h2>
+  <ul>
+    <li>Built from the game's pieces wherever one fits: the hex cell and its columns, the terrain and lunar atlas, the settlement textures (brick, slate, plaster, marble, timber, iron, thatch), the tree, and the baked windmill, water mill, noria, power pole, belt and aqueduct trestle.</li>
+    <li>New pieces where the game has none: city facade (with its lit-window map), cladding panel, landing pad, roof plant, vent, solar panel, and the saucer's alien panel and glyphs, 32 px tiles drawn by <code>tools/art/city_blocks_art.py</code> in the game's palette.</li>
+    <li>The ecumenopolis is too big to draw cell by cell, so it is drawn in tiers like the home planet: full blocks near, simplified districts further, lit windows on the horizon. In the game these become the LOD tiers of the planet renderer.</li>
+    <li>All three worlds are meant to be explorable in the game later (change <code>star-systems</code>); these kits are their first pieces.</li>
+  </ul>
+  <h2>In the game</h2>
+  <ul>
+    <li>One mission, A night's sleep, is appended to the starter missions; the branches that needed Fire need it. A saved world that already has its branches open keeps them.</li>
+    <li>Every branch stays open whatever is picked; the pick is the one the missions screen and the compass point at. In Survival it is the path picker the tree already has.</li>
+    <li>The scene plays once per world and can be skipped with Esc.</li>
+    <li>Version 2 is drawn with the game's own art: the hex cells, terrain atlas and tree of M40's scene kit, its block light (the campfire lights what is near it at night, the moon stays dim), M5's townsfolk figure for you and for the aliens (grey-green, bald, big-eyed, in a silver suit), the settlement set's iron, plank and linen, worlds painted from the atlas's own tiles, and the vortex made of the game's baked models (the windmill, water mill, power pole, stove, boiler, saw bench, noria, belt, hopper and the Loon canoe). The saucer and the bedroll are new forms in those textures; in the game they would be baked models.</li>
+  </ul>
+  <h2>Recommendations taken (ask only with screenshots)</h2>
+  <ul><li>The bedroll costs 6 fibre.</li><li>The scene plays once per world.</li></ul>
+</dialog>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
+<script src="intro-cutscene/scene-kit.js?v=2"></script>
+<script src="intro-cutscene/figure-kit.js?v=1"></script>
+<script src="intro-cutscene/models.js?v=2"></script>
+<script src="intro-cutscene/kits.js?v=4"></script>
+<script src="intro-cutscene/tech-kit.js?v=1"></script>
+<script>
+"use strict";
+// ================================================================ tabs and modal
+const tabs = [...document.querySelectorAll("nav.tabs a")];
+const panels = [...document.querySelectorAll("[data-panel]")];
+let cut = null;
+function openTab(name) {
+  if (!panels.some(p => p.dataset.panel === name)) name = "missions";
+  tabs.forEach(t => t.setAttribute("aria-selected", String(t.dataset.tab === name)));
+  panels.forEach(p => { p.hidden = p.dataset.panel !== name; });
+  if (name === "cutscene") { if (!cut) cut = makeCutscene(); cut.start(); } else if (cut) cut.stop();
+}
+window.addEventListener("hashchange", () => openTab(location.hash.slice(1)));
+const info = document.getElementById("info");
+document.getElementById("infoBtn").onclick = () => info.showModal();
+document.getElementById("infoX").onclick = () => info.close();
+info.addEventListener("click", e => { if (e.target === info) info.close(); });
+
+// ================================================================ the branch picker
+// each branch with its first mission and the game's own item icon for it (design 5)
+const BRANCHES = [
+  ["Fishing", "Make a fishing rod", "rod"], ["Farming", "Find seeds", "wheat"], ["Herding", "Make fences", "yard-hen"],
+  ["Mining", "Dig into the hill", "pickaxe"], ["Building", "Build a shelter", "stone-hammer"], ["Storage", "Make a chest", "chest"],
+];
+function picker(host, onGo) {
+  host.innerHTML = "";
+  const p = document.createElement("div"); p.className = "panel";
+  p.innerHTML = '<div class="lintel">Where to next?</div><div class="choices"></div><div class="picked"></div><div class="go"><button>FOLLOW</button></div>';
+  const box = p.querySelector(".choices"), said = p.querySelector(".picked");
+  let chosen = 0;
+  BRANCHES.forEach(([name, first, icon], i) => {
+    const b = document.createElement("button"); b.className = "choice";
+    b.innerHTML = '<img alt="" src="intro-cutscene/game/icons/' + icon + '.png"><b>' + name + "</b><span>" + first + "</span>";
+    b.setAttribute("aria-pressed", String(i === 0));
+    b.onclick = () => { chosen = i; box.querySelectorAll("button").forEach((x, j) => x.setAttribute("aria-pressed", String(j === i))); };
+    box.appendChild(b);
+  });
+  p.querySelector(".go button").onclick = () => { said.textContent = BRANCHES[chosen][0] + " pinned: " + BRANCHES[chosen][1]; if (onGo) onGo(); };
+  host.appendChild(p);
+}
+picker(document.getElementById("wakePanel"));
+
+// ================================================================ the cutscene, in the game's own art
+// The kit is M40's (intro-cutscene/scene-kit.js and figure-kit.js, copied from multiplayer/):
+// the game's hex cell, its terrain atlas and settlement textures, block light per pixel, its tree,
+// and M5's townsfolk figure. kits.js adds the saucer's cabin, the three planet kits, the home
+// planet's far tier and the game's baked props textured from their .ron rows.
+const v3 = (x, y, z) => new THREE.Vector3(x, y, z);
+const lin = h => new THREE.Color(h).convertSRGBToLinear();
+const ease = t => t * t * (3 - 2 * t), mix = (a, b, t) => a + (b - a) * t, clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const lathe = (pts, seg) => { const g = new THREE.LatheGeometry(pts.map(([x, y]) => new THREE.Vector2(x, y)), seg || 24); g.computeVertexNormals(); return g; };
+const glow = (c, o = 0.5) => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: o, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false });
+// a soft round glow for sprites (a bare sprite draws as a square)
+let RADIAL = null;
+function radial() {
+  if (RADIAL) return RADIAL;
+  const cv = document.createElement("canvas"); cv.width = cv.height = 64; const g = cv.getContext("2d");
+  const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, "rgba(255,255,255,1)"); gr.addColorStop(0.25, "rgba(255,255,255,0.45)"); gr.addColorStop(1, "rgba(255,255,255,0)");
+  g.fillStyle = gr; g.fillRect(0, 0, 64, 64); return (RADIAL = new THREE.CanvasTexture(cv));
+}
+function starField(n, r) {
+  const g = new THREE.BufferGeometry(), p = [];
+  for (let i = 0; i < n; i++) { const a = Math.random() * Math.PI * 2, b = Math.acos(Math.random() * 2 - 1); p.push(Math.sin(b) * Math.cos(a) * r, Math.cos(b) * r, Math.sin(b) * Math.sin(a) * r); }
+  g.setAttribute("position", new THREE.Float32BufferAttribute(p, 3));
+  return new THREE.Points(g, new THREE.PointsMaterial({ color: 0xffffff, size: 2, sizeAttenuation: false, transparent: true, fog: false, depthWrite: false }));
+}
+// fade a group's meshes (their materials are their own: cloned once)
+function own(group) {
+  group.traverse(o => { if (o.isMesh && !o.userData.own) { const m0 = o.material; o.material = m0.clone(); o.material.onBeforeCompile = m0.onBeforeCompile; o.material.customProgramCacheKey = m0.customProgramCacheKey; o.userData.own = true; } });
+  return group;
+}
+function fadeGroup(group, a) {
+  group.visible = a > 0.001;
+  if (!group.visible) return;
+  const t = a < 0.999;
+  group.traverse(o => {
+    if (!o.isMesh || !o.material) return;
+    const m = o.material, u = m.userData;
+    if (u.baseT === undefined) { u.baseT = m.transparent; u.baseO = m.opacity; u.baseD = m.depthWrite; }
+    const want = t || u.baseT; if (m.transparent !== want) { m.transparent = want; m.needsUpdate = true; }
+    m.opacity = u.baseO * (t ? a : 1); m.depthWrite = t ? false : u.baseD;
+  });
+}
+
+function makeCutscene() {
+  const canvas = document.getElementById("view"), stage = document.getElementById("stage");
+  const R = new THREE.WebGLRenderer({ canvas, antialias: true, logarithmicDepthBuffer: true });
+  R.outputEncoding = THREE.sRGBEncoding; R.setPixelRatio(Math.min(1.5, devicePixelRatio));
+  R.shadowMap.enabled = true; R.shadowMap.type = THREE.PCFSoftShadowMap;
+  const scene = new THREE.Scene();
+  const FOG = new THREE.Fog(0x0e1424, 60, 220); scene.fog = FOG;
+  const cam = new THREE.PerspectiveCamera(55, 16 / 9, 0.05, 2e7);
+  const sub = document.getElementById("subline"), fade = document.getElementById("fade"), flash = document.getElementById("flash");
+  const stagePicker = document.getElementById("stagePicker");
+  const litMap = (tex, extra) => PBD.litMaterial(tex, 0xffffff, extra || {});
+
+  const sunL = new THREE.DirectionalLight(0xffffff, 1.8); sunL.castShadow = true; sunL.shadow.mapSize.set(1024, 1024);
+  Object.assign(sunL.shadow.camera, { left: -20, right: 20, top: 20, bottom: -20, near: 1, far: 140 }); scene.add(sunL); scene.add(sunL.target);
+  const hemi = new THREE.HemisphereLight(0xffffff, 0x5a5040, 0.5); scene.add(hemi);
+  const stars = starField(2600, 1.5e7); scene.add(stars);
+  function sky(kind, k) {
+    const DAY = new THREE.Color(0x9fc6e2), DUSK = new THREE.Color(0x6a5a8a), NIGHT = new THREE.Color(0x0e1424);
+    let c;
+    if (kind === "day") { c = DAY; sunL.color.setHSL(0.09, 0.5, 0.85); sunL.intensity = 1.8; hemi.intensity = 0.57; PBD.LU.uLamp.value = 0; }
+    else { c = DUSK.clone().lerp(NIGHT, k); sunL.color.set(0xffb070).lerp(new THREE.Color(0x8fa6d8), k); sunL.intensity = 0.6 * (1 - k) + 0.05 * k; hemi.intensity = 0.25 * (1 - k) + 0.02 * k; PBD.LU.uLamp.value = 0.3 + 0.55 * k; }
+    scene.background = c.clone(); FOG.color.copy(c);
+    hemi.color.copy(c).lerp(new THREE.Color(0xffffff), 0.35);
+    stars.material.opacity = kind === "day" ? 0 : k;
+  }
+
+  // ---------------- the camp (the near tier): the game's hex cells, trees, the campfire, the bedroll
+  const camp = new THREE.Group(); scene.add(camp);
+  {
+    const GS = new PBD.GeoSet();
+    const groundY = (c, r) => { const d = Math.hypot(c, r * 0.87); return d < 4 ? 0 : Math.floor(PBD.hash2(c, r) * 1.6 + (d > 9 ? 1 : 0)); };
+    for (let r = -16; r <= 16; r++) for (let c = -16; c <= 16; c++) {
+      const [x, z] = KITS.cellXZ(c, r); if (Math.hypot(x, z) > 44) continue;
+      const y = groundY(c, r), pts = KITS.column(GS, "a:grass", "a:grassside", x, z, y - 3, y);
+      if (Math.hypot(c, r * 0.87) > 5 && PBD.hash2(c * 3, r * 7) > 0.8) PBD.tree(GS, pts, x, z, y, c * 101 + r, "a:bark", "a:leaves");
+    }
+    KITS.add(GS, camp);
+  }
+  const stoneM = PBD.mat("a:stone"), logM = PBD.mat("timber");
+  for (let i = 0; i < 7; i++) { const a = i / 7 * Math.PI * 2; const s = new THREE.Mesh(lathe([[0, 0], [0.2, 0.02], [0.22, 0.14], [0.12, 0.24], [0, 0.26]], 6), stoneM); s.position.set(Math.cos(a) * 0.6, 0, Math.sin(a) * 0.6); s.rotation.y = a; s.castShadow = true; camp.add(s); }
+  for (const a of [0.3, 1.9]) { const l = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.09, 1.0, 7), logM); l.rotation.set(0, a, Math.PI / 2); l.position.y = 0.1; camp.add(l); }
+  const flame = new THREE.Mesh(lathe([[0, 0], [0.2, 0.1], [0.16, 0.35], [0.05, 0.65], [0, 0.72]], 8), new THREE.MeshBasicMaterial({ color: 0xff9a3a, fog: false }));
+  flame.position.y = 0.12; camp.add(flame);
+  // the bedroll: the game's own (survival_places.rs, `bedroll_mesh` and `bedroll_height`), its
+  // texture by tools/art/bedroll_texture.py, once across and twice along
+  const BW = 0.78, BL = 1.95, PAD = 0.05, ROLLH = 0.15, ROLLS = 0.09;
+  const sm = x => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); };
+  const bedH = (u, v) => { const s = Math.abs(2 * u - 1), across = sm((1 - s) / 0.12), rollAcross = sm((1 - s) / 0.35), foot = sm((1 - v) / 0.04), head = Math.min(1, Math.max(0, v / 0.02)), r = Math.min(1, Math.max(-1, (v - ROLLS) / ROLLS)); return across * PAD * foot * head + ROLLH * Math.max(0, 1 - r * r) * rollAcross; };
+  const bedGeo = (() => {
+    const NX = 14, NZ = 48, Pp = [], N = [], U = [], I = [];
+    for (let j = 0; j <= NZ; j++) for (let i = 0; i <= NX; i++) { const u = i / NX, v = j / NZ, e = 1e-3; Pp.push((u - 0.5) * BW, 0.008 + bedH(u, v), (v - 0.5) * BL); const dx = (bedH(Math.min(1, u + e), v) - bedH(Math.max(0, u - e), v)) / (2 * e * BW), dz = (bedH(u, Math.min(1, v + e)) - bedH(u, Math.max(0, v - e))) / (2 * e * BL); const n = v3(-dx, 1, -dz).normalize(); N.push(n.x, n.y, n.z); U.push(u, 1 - v * 2); }
+    for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) { const a = j * (NX + 1) + i, b = a + 1, c = a + NX + 1, d = c + 1; I.push(a, c, b, b, c, d); }
+    const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(Pp, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(N, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(U, 2)); g.setIndex(I); return g;
+  })();
+  const ROLL = { x0: 1.0, len: BL, z: 0.7 };
+  const bedroll = new THREE.Mesh(bedGeo, litMap(PBD.game("bedroll"))); bedroll.rotation.y = -Math.PI / 2; bedroll.position.set(ROLL.x0 + BL / 2, 0, ROLL.z); bedroll.receiveShadow = true; camp.add(bedroll);
+
+  // ---------------- the player: M5's townsfolk figure, the player's own look (M40)
+  const spec = FK.genSpec(20261127, 0, window.FK_FIELDS);
+  Object.assign(spec, { hair: "crop", beard: "none", mood: "sleepy" });
+  const P = FK.friend(spec); FK.setExprOn(P, "sleepy", true); FK.liveFace(P, 0);
+  P.g.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+  scene.add(P.g);
+  const LIE_Q = new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2, 0, -Math.PI / 2, "XYZ"));
+  const LIE_P = v3(ROLL.x0 + ROLL.len * (1 - ROLLS) + 0.12 - spec.h, PAD + 0.14, ROLL.z);
+  const UP_Q = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, -1.2, 0));
+
+  // ---------------- the home planet's other tiers (design 8): the far cells, the planet, its air
+  const HR = KITS.HOME_R;
+  const far = own(KITS.homeFar()); scene.add(far);
+  const fill = new THREE.Group(); scene.add(fill);   // the far tier's cells over the camp, for when the camp is gone
+  { const GS = new PBD.GeoSet(); for (let r = -4; r <= 4; r++) for (let c = -4; c <= 4; c++) { const [x, z] = KITS.cellXZ(c, r, 4); if (Math.hypot(x, z) > 44) continue; KITS.column(GS, "a:grass", "a:grassside", x, z, -8, Math.floor(PBD.hash2(c, r) * 2), 4); } KITS.add(GS, fill); own(fill); }
+  // ================================================================ the voyage's world (design 10)
+  // Floating origin, as the game does it: a position is a system and a point in that system's frame,
+  // kept in double precision (JS numbers). Each frame the camera's position is subtracted before
+  // anything goes to the GPU in 32-bit floats, so what is near the camera is exact wherever it is.
+  // Past FARS a thing is drawn at FARS, scaled down by the same factor (scaled space): it covers the
+  // same angle, and the logarithmic depth buffer keeps it behind what is near.
+  const LY = 9.4607e15, FARS = 2e6;
+  const SYS = [v3(0, 0, 0)];                 // each system's origin in the galaxy's frame
+  const PLACED = [];                         // { obj, sys, p, base, near }
+  const toSys = (A, sys) => A.sys === sys ? A.p.clone() : SYS[A.sys].clone().sub(SYS[sys]).add(A.p);
+  function place(obj, sys, p, near) { PLACED.push({ obj, sys, p: p.clone(), base: obj.scale.x, near: !!near }); return obj; }
+  function placeAll(O) {
+    for (const E of PLACED) {
+      const rel = toSys(E, O.sys).sub(O.p), d = rel.length(); E.d = d;
+      if (E.near) { E.obj.position.copy(rel); continue; }
+      const s = d > FARS ? FARS / d : 1; E.obj.position.copy(rel).multiplyScalar(s); E.obj.scale.setScalar(E.base * s);
+    }
+  }
+  const airShell = (R, color) => new THREE.Mesh(new THREE.SphereGeometry(R * 1.05, 64, 48), new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, side: THREE.BackSide, blending: THREE.AdditiveBlending,
+    uniforms: { c: { value: new THREE.Color(color) }, a: { value: 1 } },
+    vertexShader: "varying vec3 vN; varying vec3 vV; void main(){ vec4 w = modelViewMatrix * vec4(position,1.0); vN = normalize(normalMatrix*normal); vV = normalize(-w.xyz); gl_Position = projectionMatrix*w; }",
+    fragmentShader: "uniform vec3 c; uniform float a; varying vec3 vN; varying vec3 vV; void main(){ float f = pow(1.0 - abs(dot(vN, vV)), 3.0); gl_FragColor = vec4(c * f * 1.6 * a, f * a); }",
+  }));
+  const BODIES = [], STARS = [];
+  function body(name, sys, c, R, mat, o = {}) {
+    const g = new THREE.Group(), m = new THREE.Mesh(new THREE.SphereGeometry(R - (o.sink || 0), 96, 64), mat); g.add(m);
+    const B = { name, sys, c: c.clone(), R, g, m, sky: o.sky, night: !!o.night };
+    if (o.airC) { B.air = airShell(R, o.airC); g.add(B.air); }
+    scene.add(g); place(g, sys, c); BODIES.push(B); return B;
+  }
+  function star(name, sys, c, R, color, I) {
+    const g = new THREE.Group();
+    g.add(new THREE.Mesh(new THREE.SphereGeometry(R, 48, 24), new THREE.MeshBasicMaterial({ color, fog: false })));
+    const glowS = new THREE.Sprite(new THREE.SpriteMaterial({ map: radial(), color, transparent: true, opacity: 0.6, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+    g.add(glowS);
+    const S = { name, sys, c: c.clone(), R, g, glowS, color: new THREE.Color(color), I };
+    scene.add(g); place(g, sys, c); STARS.push(S); return S;
+  }
+  const stdMap = (map, o) => new THREE.MeshStandardMaterial({ map, roughness: 1, ...(o || {}) });
+
+  // ---- the home system: the home planet (R 1200 m, level 9), its moon, a frozen world, the ringed
+  // gas giant and two moons of its own, the sun below the camp's horizon (it is night there)
+  const HP = v3(0, -HR, 0);
+  const homeSphere = new THREE.Mesh(new THREE.SphereGeometry(HR - 1.5, 96, 64), stdMap(KITS.MAPS.home())); scene.add(homeSphere);
+  homeSphere.rotation.x = Math.PI / 2;   // the map's poles away from the camp and the orbit
+  const air = airShell(HR, 0x6aa8ff); scene.add(air);
+  place(homeSphere, 0, HP); place(air, 0, HP);
+  const HOME = { name: "home", sys: 0, c: HP, R: HR, g: homeSphere, air, sky: 0x0e1424, night: true };
+  BODIES.push(HOME);
+  own(camp); place(camp, 0, v3(0, 0, 0), true); place(far, 0, v3(0, 0, 0), true); place(fill, 0, v3(0, 0, 0), true);
+  const MOON = body("moon", 0, HP.clone().add(v3(-5200, 2100, -9000)), 300, stdMap(KITS.MAPS.dead()));
+  const ICE = body("frozen", 0, HP.clone().add(v3(-30000, 9000, -62000)), 2400, stdMap(KITS.MAPS.ice(), { roughness: 0.8 }), { airC: 0xcfe6ff });
+  const bands = (() => { const cv = document.createElement("canvas"); cv.width = 16; cv.height = 128; const g = cv.getContext("2d"); for (let y = 0; y < 128; y++) { const b = Math.sin(y * 0.31) * 0.5 + Math.sin(y * 0.09 + 1) * 0.5; g.fillStyle = `rgb(${200 + b * 30},${160 + b * 30},${110 + b * 20})`; g.fillRect(0, y, 16, 1); } const t = new THREE.CanvasTexture(cv); t.encoding = THREE.sRGBEncoding; t.magFilter = THREE.NearestFilter; return t; })();
+  const GIANT = body("giant", 0, HP.clone().add(v3(20000, 16000, -160000)), 9600, stdMap(bands));
+  { const ring = new THREE.Mesh(new THREE.RingGeometry(12500, 19500, 96, 1), new THREE.MeshStandardMaterial({ color: 0xd8c8a0, transparent: true, opacity: 0.55, side: THREE.DoubleSide, roughness: 1 })); ring.rotation.x = Math.PI / 2 - 0.35; GIANT.g.add(ring); }
+  const GM1 = body("giant's moon", 0, GIANT.c.clone().add(v3(26000, 3000, 8000)), 600, stdMap(KITS.MAPS.dead(), { color: 0xd8c0a0 }));
+  const GM2 = body("giant's small moon", 0, GIANT.c.clone().add(v3(-24000, -2000, -20000)), 300, stdMap(KITS.MAPS.ice()));
+  const SUN0 = star("sun", 0, HP.clone().add(v3(250000, -400000, -500000)), 60000, 0xfff2d0, 1.6);
+
+  // ---- three other stars, each with the world the aliens land on (design 9's kits on its surface)
+  const E1 = v3(1, 0.15, -0.35).normalize(), E2 = v3(0.25, -0.1, 1).normalize(), E3 = v3(-1, 0.3, 0.2).normalize(), E4 = v3(0.1, 1, -0.3).normalize();
+  SYS.push(SYS[0].clone().addScaledVector(E1, 4.2 * LY));   // the dead world's red dwarf, 4.2 light years
+  SYS.push(SYS[1].clone().addScaledVector(E2, 3.1 * LY));   // the city world's star
+  SYS.push(SYS[2].clone().addScaledVector(E3, 3.6 * LY));   // the green world's star
+  // each world's landing frame: up (u) faces the way the saucer comes in, the flight over the
+  // kit (t) leans the way it leaves, the star at an angle from up that sets the time of day
+  function frameOf(din, dn) {
+    const u = din.clone().negate().addScaledVector(v3(0, 1, 0).cross(din).normalize(), 0.35).normalize();
+    let t = dn.clone().addScaledVector(u, -dn.dot(u)); if (t.length() < 0.2) t = v3(0, 1, 0).cross(u); t.normalize();
+    return { u, t, p: u.clone().cross(t).normalize() };
+  }
+  const SEQ_C = HP.clone().add(v3(-40000, 9000, 26000));
+  const WORLDS = [
+    { sys: 1, R: 1200, din: E1, dn: E2, map: () => stdMap(KITS.MAPS.dead()), sun: [78, 6e6, 3e5, 0xd0502c, 1.15], kit: "dead", H: 24, L: 96, vF: 11, thr: 500, o: {} },
+    { sys: 2, R: 2400, din: E2, dn: E3, map: () => stdMap(KITS.MAPS.city(), { emissiveMap: KITS.MAPS.cityGlow(), emissive: new THREE.Color(0xffffff) }), sun: [150, 3e7, 3e5, 0xd8e4ff, 1.5], kit: "city", H: 78, L: 150, vF: 18, thr: 900, o: { airC: 0x6a90d0, sky: 0x060a18, night: true } },
+    { sys: 3, R: 1200, din: E3, dn: E4, map: () => stdMap(KITS.MAPS.green()), sun: [35, 3e7, 4e5, 0xfff6c8, 2.0], kit: "green", H: 50, L: 96, vF: 11, thr: 500, day: true, o: { airC: 0x7ac0ff, sky: 0x9fd0e8 } },
+    // Sequoia (design 14): Tenebris's sister on the next orbit out, M1's own map, landed on by day
+    { sys: 0, R: 1200, c: SEQ_C, din: SEQ_C.clone().sub(HP).normalize(), dn: ICE.c.clone().sub(SEQ_C).normalize(), faceSun: SUN0, map: () => { const t = PBD.game("map_sequoia"); t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearFilter; return stdMap(t); }, kit: "sequoia", H: 48, L: 100, vF: 12, thr: 500, day: true, o: { airC: 0xe6a070, sky: 0xc8a078 } },
+  ];
+  for (const W of WORLDS) {
+    Object.assign(W, frameOf(W.din, W.dn)); W.c = W.c || v3(0, 0, 0);
+    if (W.faceSun) {   // land on the side facing the sun, a little toward the way in
+      const toSun = W.faceSun.c.clone().sub(W.c).normalize(); W.u = W.u.clone().multiplyScalar(0.5).addScaledVector(toSun, 0.8).normalize();
+      W.t = W.dn.clone().addScaledVector(W.u, -W.dn.dot(W.u)).normalize(); W.p = W.u.clone().cross(W.t).normalize();
+    }
+    W.B = body(W.kit + " world", W.sys, W.c, W.R, W.map(), { sink: 4, ...W.o });
+    if (!W.sun) continue;
+    const [deg, dist, sr, col, I] = W.sun, a = deg * Math.PI / 180;
+    W.S = star(W.kit + " star", W.sys, W.u.clone().multiplyScalar(Math.cos(a)).addScaledVector(W.p, Math.sin(a)).multiplyScalar(dist), sr, col, I);
+  }
+  // the green world's orbital gardens
+  { const B = WORLDS[2].B; for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2; const m = new THREE.Mesh(new THREE.TorusGeometry(70, 22, 10, 20), PBD.mat("a:leaves")); m.position.set(Math.cos(a) * 2000, Math.sin(a * 2) * 40, Math.sin(a) * 2000); m.lookAt(0, 0, 0); B.g.add(m); } }
+
+  // ---------------- the saucer (design 13): one lathed hull. Underneath, rings of the alien panel step
+  // up into an opening in its belly, a round well up into the cabin, lit from inside; a rim band of
+  // lamps; above, the game's iron with a ring of lit windows under the glass dome. A light shines
+  // down out of the well, and the beam is a cone from its rim to the ground with motes rising in it.
+  const saucer = new THREE.Group(); scene.add(saucer);
+  const stripTex = (w, h, draw) => { const cv = document.createElement("canvas"); cv.width = w; cv.height = h; draw(cv.getContext("2d")); const t = new THREE.CanvasTexture(cv); t.encoding = THREE.sRGBEncoding; t.magFilter = THREE.NearestFilter; t.wrapS = THREE.RepeatWrapping; return t; };
+  const panelM = PBD.litMaterial(PBD.game("alien_panel"), 0xb8ccc4, { side: THREE.DoubleSide });
+  const ironM = litMap(PBD.game("iron"));
+  // the underside and the well, one profile: up the well wall, its lip, then out in stepped rings to the rim
+  const under = new THREE.Mesh(lathe([[1.15, 0.55], [1.15, -0.56], [1.05, -0.64], [1.32, -0.72], [1.7, -0.66], [1.78, -0.58], [2.55, -0.52], [2.64, -0.44], [3.4, -0.33], [3.5, -0.25], [4.2, -0.08], [4.46, 0.03]], 56), panelM);
+  // only the outer ring turns (design 13): the underside, the rim's lamps and the upper hull; the dome,
+  // the cabin under it, the well and the beam stay still
+  const ring = new THREE.Group(); saucer.add(ring);
+  under.castShadow = true; ring.add(under);
+  const lampTex = stripTex(64, 8, g => { g.fillStyle = "#1c2a26"; g.fillRect(0, 0, 64, 8); for (let i = 0; i < 8; i++) { g.fillStyle = "#c8fff0"; g.fillRect(i * 8 + 2, 2, 4, 4); } });
+  lampTex.repeat.set(9, 1);
+  const rimBand = new THREE.Mesh(lathe([[4.46, 0.03], [4.52, 0.12], [4.46, 0.21]], 72), new THREE.MeshStandardMaterial({ map: lampTex, emissiveMap: lampTex, emissive: new THREE.Color(0x9ff7d0), roughness: 0.6 }));
+  ring.add(rimBand);
+  const upper = new THREE.Mesh(lathe([[4.46, 0.21], [3.9, 0.4], [3.0, 0.56], [2.2, 0.68], [1.62, 0.76], [1.56, 0.8]], 56), ironM); upper.castShadow = true; ring.add(upper);
+  // the dome (design 19): the cabin's own roof seen from outside, in the alien panel's green-grey with
+  // its ribs, a ring of six round lit portholes (one for each round window in the cabin wall) and a lit
+  // cap, all painted into one texture on one lathed form
+  const domeTex = lit => stripTex(384, 96, g => {
+    g.fillStyle = lit ? "#000" : "#7a948a"; g.fillRect(0, 0, 384, 96);
+    if (!lit) for (let x = 0; x < 384; x += 16) { g.fillStyle = "#8aa69a"; g.fillRect(x, 0, 2, 96); g.fillStyle = "#62786e"; g.fillRect(x + 2, 0, 1, 96); }
+    for (let i = 0; i < 6; i++) { const cx = 32 + i * 64, cy = 58;
+      if (!lit) { g.fillStyle = "#3e4a46"; g.beginPath(); g.arc(cx, cy, 13, 0, 7); g.fill(); }
+      g.fillStyle = lit ? "#ffe0a0" : "#ffd892"; g.beginPath(); g.arc(cx, cy, 10, 0, 7); g.fill();
+      if (!lit) { g.fillStyle = "#fff3d0"; g.fillRect(cx - 5, cy - 6, 4, 3); } }
+    g.fillStyle = lit ? "#9ff7d0" : "#c8fff0"; g.fillRect(0, 0, 384, 8);
+  });
+  const domeMap = domeTex(false), domeGlow = domeTex(true);
+  saucer.add(new THREE.Mesh(lathe([[1.56, 0.8], [1.58, 0.88], [1.52, 0.97]], 48), ironM));
+  saucer.add(new THREE.Mesh(lathe([[1.52, 0.97], [1.5, 1.2], [1.38, 1.46], [1.08, 1.7], [0.62, 1.88], [0.2, 1.95], [0, 1.96]], 48),
+    new THREE.MeshStandardMaterial({ map: domeMap, emissiveMap: domeGlow, emissive: new THREE.Color(0xffffff), emissiveIntensity: 0.9, roughness: 0.75 })));
+  // the well's ceiling, lit: what the player sees above them going up
+  const wellTop = new THREE.Mesh(new THREE.CircleGeometry(1.15, 40), new THREE.MeshBasicMaterial({ color: 0xd8fff2, side: THREE.DoubleSide, fog: false })); wellTop.rotation.x = Math.PI / 2; wellTop.position.y = 0.54; saucer.add(wellTop);
+  const rims = [];
+  const belly = new THREE.SpotLight(0xb8ffe4, 0, 46, 0.5, 0.65, 1); belly.position.set(0, -0.7, 0); belly.target.position.set(0, -30, 0); saucer.add(belly); saucer.add(belly.target);
+  const beam = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 3.0, 1, 40, 1, true), glow(0x9ff7d0, 0.32)); saucer.add(beam);
+  const motes = (() => { const g = new THREE.BufferGeometry(), n = 220, P = new Float32Array(n * 3), seed = []; for (let i = 0; i < n; i++) seed.push([Math.random(), Math.random() * Math.PI * 2, Math.sqrt(Math.random())]); g.setAttribute("position", new THREE.BufferAttribute(P, 3)); const m = new THREE.Points(g, new THREE.PointsMaterial({ color: 0xd8fff2, size: 3, sizeAttenuation: false, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })); m.userData.seed = seed; m.frustumCulled = false; return m; })();
+  saucer.add(motes);
+  function setMotes(t, h) { const P = motes.geometry.attributes.position; motes.userData.seed.forEach(([u, a, r], i) => { const f = (u + t * 0.35) % 1, y = -h + f * (h - 0.7), rad = mix(3.0, 1.1, f) * r * 0.9; P.setXYZ(i, Math.cos(a + f * 3) * rad, y, Math.sin(a + f * 3) * rad); }); P.needsUpdate = true; }
+  const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: radial(), color: 0x9ff7d0, transparent: true, opacity: 0.0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })); halo.scale.setScalar(26); saucer.add(halo);
+  const HOVER = v3(2.0, 13, ROLL.z);
+
+  // ---------------- inside: the cabin (kits.js), set where the saucer hovers; two aliens at the console
+  const cabin = KITS.cabin(); scene.add(cabin.group); cabin.group.position.copy(HOVER).add(v3(0, -0.6, 0));
+  const alienSpec = i => ({ ...FK.genSpec(77 + i, i, window.FK_FIELDS), build: "tall", h: 1.55, head: 1.18, eye: 1.08, nose: "none", hair: "bald", beard: "none", ears: false, skin: 0x9cc6a8, hairC: 0x9cc6a8, shirt: 0xbfcad7, pants: 0x92a3b2, shoe: 0x3e586e, mood: i ? "thinking" : "happy" });
+  const aliens = [0, 1].map(i => { const A = FK.friend(alienSpec(i)); FK.setExprOn(A, alienSpec(i).mood, true); FK.liveFace(A, 0); A.g.position.set(i ? 0.85 : -0.85, 0, -1.2); A.g.rotation.y = i ? -0.29 : 0.29; cabin.group.add(A.g); return A; });
+  const beams = aliens.map(() => { const b = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.07, 1, 12, 1, true), glow(0xb8ffe4)); scene.add(b); return b; });
+  const EYE_IN = () => cabin.group.localToWorld(v3(0, 1.5, 1.6));
+  // the knowledge dish (design 11): one lathed form, its arm, bowl and emitter in one profile, in the
+  // cabin's alien panel; it hangs from a hatch in the dome, drops, aims at the player's eyes and fires
+  const dish = new THREE.Group(); dish.scale.setScalar(0.6); cabin.group.add(dish);
+  const dishProfile = [[0, 7.4], [0.11, 7.4], [0.11, 1.0], [0.16, 0.9], [0.09, 0.8], [0.09, 0.3], [0.3, 0.18], [0.62, 0.02], [0.8, -0.16], [0.76, -0.2], [0.5, -0.08], [0.22, 0.02], [0.08, 0.0], [0.06, -0.2], [0.03, -0.5], [0, -0.56]];
+  const dishMesh = new THREE.Mesh(lathe(dishProfile.map(([r, y]) => [r, y]), 40), PBD.litMaterial(PBD.game("alien_panel"), 0xe0eee8, { side: THREE.DoubleSide, emissive: new THREE.Color(0x0e3a2c) }));
+  dish.add(dishMesh); dish.visible = false;
+  const dishRings = [0, 1, 2].map(() => { const m = new THREE.Mesh(new THREE.TorusGeometry(1, 0.012, 6, 40), glow(0x9ff7d0, 0)); m.rotation.x = Math.PI / 2; dish.add(m); return m; });
+  const dishTip = new THREE.Sprite(new THREE.SpriteMaterial({ map: radial(), color: 0xb8ffe4, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })); dishTip.position.y = -0.56; dish.add(dishTip);
+  const hatch = new THREE.Mesh(new THREE.CircleGeometry(0.5, 32), new THREE.MeshBasicMaterial({ color: 0x9ff7d0, transparent: true, opacity: 0 })); hatch.rotation.x = Math.PI / 2; hatch.position.set(0, 5.95, -0.55); cabin.group.add(hatch);
+  const shot = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.09, 1, 16, 1, true), glow(0xe8fff4, 0.9)); scene.add(shot);
+
+  // ---- each world's kit on its surface: bent onto the sphere, its up the landing site's up
+  function bend(group, R) {
+    group.updateMatrixWorld(true);
+    const inv = group.matrixWorld.clone().invert(), w = v3();
+    group.traverse(o => {
+      if (!o.isMesh) return;
+      const M = inv.clone().multiply(o.matrixWorld), Mi = M.clone().invert(), g = o.geometry.clone(), P = g.attributes.position;
+      for (let i = 0; i < P.count; i++) { w.fromBufferAttribute(P, i).applyMatrix4(M); w.y += Math.sqrt(Math.max(0, R * R - w.x * w.x - w.z * w.z)) - R; w.applyMatrix4(Mi); P.setXYZ(i, w.x, w.y, w.z); }
+      g.computeBoundingSphere(); o.geometry = g;
+    });
+  }
+  const KIT = {};
+  for (const W of WORLDS) {
+    const kit = KITS[W.kit](); if (kit.setNight) kit.setNight(true); own(kit.group); bend(kit.group, W.R);
+    kit.lamps.forEach(L => { L._p = v3(L.x, L.y + Math.sqrt(Math.max(0, W.R * W.R - L.x * L.x - L.z * L.z)) - W.R, L.z); });
+    kit.group.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(W.t, W.u, W.t.clone().cross(W.u)));
+    scene.add(kit.group); place(kit.group, W.sys, W.u.clone().multiplyScalar(W.R).add(W.c), true);
+
+    W.kitObj = kit; W.B.kit = kit; KIT[W.kit] = kit;
+  }
+
+  // ---- the pee break (design 17): Quo on Sequoia's river bank, back to the camera, facing the water;
+  // a thin trickle arcing into the river and rings spreading on it. Children of the kit, so they sit
+  // in its frame on the sphere; hidden but for the stop.
+  const SEQ = WORLDS[3].kitObj, SPOT = SEQ.spot;
+  const quo = FK.friend(alienSpec(1)); FK.setExprOn(quo, "happy", true); FK.liveFace(quo, 0);
+  quo.g.rotation.y = Math.PI; SEQ.group.add(quo.g); quo.g.visible = false;
+  quo.g.traverse(o => { if (o.isMesh) o.castShadow = true; });
+  const trickle = new THREE.Points(new THREE.BufferGeometry().setAttribute("position", new THREE.Float32BufferAttribute(new Float32Array(16 * 3), 3)),
+    new THREE.PointsMaterial({ color: 0xece6c2, size: 2.5, sizeAttenuation: false, transparent: true, opacity: 0.75, depthWrite: false }));
+  trickle.frustumCulled = false; trickle.visible = false; SEQ.group.add(trickle);
+  const ripples = [0, 1].map(() => { const m = new THREE.Mesh(new THREE.RingGeometry(0.85, 1, 28), glow(0xeaf6ee, 0.0)); m.rotation.x = -Math.PI / 2; m.visible = false; SEQ.group.add(m); return m; });
+  // the camera flashes (design 18): a burst thrown from the saucer's rim toward the planet
+  const flashSpr = new THREE.Sprite(new THREE.SpriteMaterial({ map: radial(), color: 0xffffff, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })); flashSpr.scale.setScalar(6); scene.add(flashSpr);
+  const flashCone = new THREE.Mesh(new THREE.CylinderGeometry(7, 0.2, 1, 24, 8, true), new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { o: { value: 0 }, c: { value: new THREE.Color(0xf4fbff) } },
+    vertexShader: "varying float vT; void main(){ vT = uv.y; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
+    // vT is 0 at the rim (narrow) and 1 at the wide end, where the light has faded to nothing
+    fragmentShader: "uniform float o; uniform vec3 c; varying float vT; void main(){ float a = o * pow(1.0 - vT, 1.6); gl_FragColor = vec4(c * a, a); }",
+  })); scene.add(flashCone);
+
+  // ---- the route (design 10): waypoints, each a place and a speed; legs between them
+  const FLY = [], ORB = [0, 0], PEE = [0, 0], PEE_H = 26;
+  // a point in a world's kit (its own x, y, z, before bending) in that world's system frame
+  function kitPoint(W, x, y, z) {
+    const zb = W.t.clone().cross(W.u), drop = Math.sqrt(Math.max(0, W.R * W.R - x * x - z * z)) - W.R;
+    return W.u.clone().multiplyScalar(W.R + y + drop).add(W.c).addScaledVector(W.t, x).addScaledVector(zb, z);
+  }   // each fly-by's framing window [from, to]
+  const WP = [{ T: 0, A: { sys: 0, p: v3(2.0, 13, 0.7) }, v: 1 }], CH = [["Lift-off", 0]];
+  let TT = 0;
+  const wp = (sys, p, v, dt) => { TT += dt; WP.push({ T: TT, A: { sys, p: p.clone() }, v }); };
+  const lastWP = () => WP[WP.length - 1].A;
+  const landing = W => ({ app: W.u.clone().addScaledVector(W.t, -0.7).normalize().multiplyScalar(W.R * 3.5).add(W.c), exit: W.u.clone().addScaledVector(W.t, 0.7).normalize().multiplyScalar(W.R * 3.5).add(W.c) });
+  const PLAN = [
+    { orbit: HOME, a0: 0, a1: 75, r0: 13, r1: 2100, v0: 16, v1: 620 },
+    { land: WORLDS[3], dtIn: 12, label: "Sequoia", pee: true },
+    { fly: ICE, dtIn: 5, dt: 4, pass: 1.5, label: "A frozen world" },
+    { fly: GIANT, dtIn: 6, dt: 5, pass: 1.45, label: "The gas giant" },
+    { land: WORLDS[0], dtIn: 12, label: "Necromoria" },
+    { land: WORLDS[1], dtIn: 12, label: "Metropoline" },
+    { land: WORLDS[2], dtIn: 12, label: "Solaria" },
+  ];
+  const anchor = it => it.point ? { sys: it.sys, p: it.point } : it.fly ? { sys: it.fly.sys, p: it.fly.c } : { sys: it.land.sys, p: landing(it.land).app };
+  PLAN.forEach((it, i) => {
+    if (it.label) CH.push([it.label, TT]);
+    if (it.point) { wp(it.sys, it.point, it.v, it.dt); return; }
+    if (it.orbit) {
+      // design 13: one rising curve round the planet, in the plane of its up and a level heading,
+      // every 5 degrees; the height eases from r0 to r1 over the whole arc and the speed builds from
+      // v0, so the saucer moves off along the ground and climbs with no corner
+      const B = it.orbit, eu = v3(0, 1, 0), eh = v3(1, 0, 0.3).normalize(), n = Math.round((it.a1 - it.a0) / 5);
+      let prev = toSys(lastWP(), B.sys), pv = it.v0; ORB[0] = TT;
+      for (let k = 1; k <= n; k++) {
+        const f = k / n, a = (it.a0 + (it.a1 - it.a0) * f) * Math.PI / 180, r = B.R + mix(it.r0, it.r1, ease(f));
+        const p = B.c.clone().addScaledVector(eu, Math.cos(a) * r).addScaledVector(eh, Math.sin(a) * r);
+        const v = it.v0 + (it.v1 - it.v0) * Math.pow(f, 1.5);
+        wp(B.sys, p, v, p.distanceTo(prev) / ((pv + v) / 2)); prev = p; pv = v;
+      }
+      ORB[1] = TT;
+      return;
+    }
+    if (it.fly) {
+      const B = it.fly, prev = toSys(lastWP(), B.sys), next = toSys(anchor(PLAN[i + 1]), B.sys);
+      const along = next.clone().sub(prev).normalize(), d = B.c.clone().sub(prev);
+      let side = d.addScaledVector(along, -d.dot(along)).negate(); if (side.length() < 1e-6) side = along.clone().cross(v3(0, 1, 0)); side.normalize();
+      const v = 2.6 * B.R / it.dt, mid = B.c.clone().addScaledVector(side, it.pass * B.R);
+      FLY.push([TT + it.dtIn * 0.55, TT + it.dtIn + it.dt + 0.8, B]);
+      wp(B.sys, mid.clone().addScaledVector(along, -1.3 * B.R), v, it.dtIn);
+      wp(B.sys, mid.clone().addScaledVector(along, 1.3 * B.R), v, it.dt);
+      return;
+    }
+    const W = it.land, Lg = landing(W), top = W.u.clone().multiplyScalar(W.R + W.H).add(W.c), vS = 0.15 * W.R;
+    wp(W.sys, Lg.app, vS, it.dtIn); W.tApp = TT;
+    wp(W.sys, top.clone().addScaledVector(W.t, -W.L / 2), W.vF, 8); W.tF0 = TT;
+    if (it.pee) {
+      // design 17: the saucer stops over the river bank and hangs there while Quo goes down the beam
+      const sp = W.kitObj.spot, hA = kitPoint(W, sp.x - 1.2, sp.y + PEE_H, sp.z), hB = kitPoint(W, sp.x + 1.2, sp.y + PEE_H, sp.z);
+      wp(W.sys, hA, 0.3, 6); PEE[0] = TT;
+      wp(W.sys, hB, 0.3, 9); PEE[1] = TT;
+      wp(W.sys, top.clone().addScaledVector(W.t, W.L / 2), W.vF, 6);
+    } else
+    wp(W.sys, top.clone().addScaledVector(W.t, W.L / 2), W.vF, W.L / W.vF);
+    wp(W.sys, Lg.exit, vS, W === WORLDS[2] ? 4 : 6);
+  });
+  { const W = WORLDS[2]; wp(W.sys, W.u.clone().addScaledVector(W.t, 0.7).normalize().multiplyScalar(W.R * 14), 3000, 3); }
+  const VT = TT;
+  // the orbit's own framing: weighted in over 3 s at its start and out over 3 s at its end
+  // design 13: level behind the saucer at first, tilting to look down as it climbs to orbit
+  const orbitW = T => ease(clamp((T - ORB[0] - 2) / 14, 0, 1)) * ease(clamp((ORB[1] - T) / 3, 0, 1));
+  // a fly-by's framing (design 10), eased in and out over 1.5 s
+  const PHOTO_AT = [1.0, 1.7, 2.2, 3.1];   // seconds into a fly-by's window that a picture is taken
+  const flyW = T => FLY.reduce((m, [a, b]) => Math.max(m, ease(clamp((T - a) / 1.5, 0, 1)) * ease(clamp((b - T) / 1.5, 0, 1))), 0);
+
+  // A leg's speed changes by a factor, not a step: with g(x) = ln(1 + x/aA) - ln(1 + (D - x)/aB),
+  // g runs evenly in time, so the distance from where it left grows by a factor each second and the
+  // distance to where it is going shrinks by one, starting at speed vA and arriving at vB.
+  const LEGS = [];
+  for (let i = 0; i + 1 < WP.length; i++) {
+    const a = WP[i], b = WP[i + 1], delta = toSys(b.A, a.A.sys).sub(a.A.p), D = delta.length(), dt = b.T - a.T;
+    let vA = a.v, vB = b.v; const r = D * (1 / vA + 1 / vB) / dt;
+    if (r < 1.5) console.error("leg", i, "too short for its speeds");
+    let G = 50 / dt; for (let k = 0; k < 300; k++) G = (Math.log1p(D * G / vA) + Math.log1p(D * G / vB)) / dt;
+    const aA = vA / G, aB = vB / G;
+    LEGS.push({ t0: a.T, t1: b.T, A: a.A, B: b.A, vA, vB, D, dir: delta.normalize(), aA, aB, gA: Math.log1p(D / aA), gB: Math.log1p(D / aB) });
+  }
+  function legAt(L, T) {
+    if (T <= L.t0) return { sys: L.A.sys, p: L.A.p.clone().addScaledVector(L.dir, L.vA * (T - L.t0)) };
+    if (T >= L.t1) return { sys: L.B.sys, p: L.B.p.clone().addScaledVector(L.dir, L.vB * (T - L.t1)) };
+    const D = L.D, g = -L.gB + (L.gA + L.gB) * (T - L.t0) / (L.t1 - L.t0);
+    const gx = x => Math.log1p(x / L.aA) - Math.log1p((D - x) / L.aB);
+    let lo = 0, hi = D / 2;
+    if (g <= gx(D / 2)) {   // the first half: solve for the distance from A, in A's frame
+      for (let k = 0; k < 90; k++) { const m = (lo + hi) / 2; if (gx(m) < g) lo = m; else hi = m; }
+      return { sys: L.A.sys, p: L.A.p.clone().addScaledVector(L.dir, (lo + hi) / 2) };
+    }
+    // the second half: solve for the distance still to go, in B's frame, so arriving is exact
+    const hy = y => Math.log1p((D - y) / L.aA) - Math.log1p(y / L.aB);
+    for (let k = 0; k < 90; k++) { const m = (lo + hi) / 2; if (hy(m) > g) lo = m; else hi = m; }
+    return { sys: L.B.sys, p: L.B.p.clone().addScaledVector(L.dir, -(lo + hi) / 2) };
+  }
+  // the corners: near a waypoint the leg before and the leg after are blended over a short window
+  const win = i => i <= 0 || i >= LEGS.length ? 0 : Math.min(0.6, 0.25 * Math.min(LEGS[i - 1].t1 - LEGS[i - 1].t0, LEGS[i].t1 - LEGS[i].t0));
+  function shipAt(T) {
+    T = clamp(T, 0, VT);
+    let i = 0; while (i < LEGS.length - 1 && T >= LEGS[i].t1) i++;
+    const L = LEGS[i];
+    const blend = (j, Tw) => { const w = win(j); if (!w || Math.abs(T - Tw) >= w) return null; const a = legAt(LEGS[j - 1], T), b = legAt(LEGS[j], T), sys = WP[j].A.sys, s = ease((T - Tw + w) / (2 * w)); return { sys, p: toSys(a, sys).lerp(toSys(b, sys), s) }; };
+    return blend(i, L.t0) || blend(i + 1, L.t1) || legAt(L, T);
+  }
+  // heading: the direction of travel averaged over the seconds round T, so the camera turns smoothly
+  function fwdAt(T, sys) {
+    const f = v3();
+    for (let k = -4; k <= 4; k++) { const t = T + k * 0.2, a = toSys(shipAt(t - 0.02), sys), b = toSys(shipAt(t + 0.02), sys), d = b.sub(a); if (d.lengthSq() > 0) f.addScaledVector(d.normalize(), 1 - Math.abs(k) / 5); }
+    return f.lengthSq() > 0 ? f.normalize() : v3(0, 1, 0);
+  }
+  // where the ship is: the up of the bodies near it (weighted so it turns as one takes over), and
+  // the height over the nearest
+  function envAt(S) {
+    const up = v3(); let near = null, alt = Infinity;
+    for (const B of [...BODIES, ...STARS]) {
+      if (B.sys !== S.sys) continue;
+      const r = S.p.clone().sub(B.c), d = r.length(), w = (B.R / d) ** 6;   // the nearest body's up, by far
+      up.addScaledVector(r.normalize(), w);
+      if (d - B.R < alt && BODIES.includes(B)) { alt = d - B.R; near = B; }
+    }
+    if (up.lengthSq() < 1e-30) up.set(0, 1, 0);
+    return { up: up.normalize(), near, alt };
+  }
+  // The leg's own up, for far from every body (design 10, "The camera never flips"): square to the
+  // line of travel, turning about it from the up the saucer left with to the up it arrives with.
+  LEGS.forEach(L => {
+    const d = L.dir, any = Math.abs(d.y) < 0.9 ? v3(0, 1, 0) : v3(1, 0, 0), fb = any.addScaledVector(d, -any.dot(d)).normalize();
+    const sq = (u, f) => { const q = u.clone().addScaledVector(d, -u.dot(d)); return q.length() > 0.15 ? q.normalize() : f.clone(); };
+    L.u0 = sq(envAt(L.A).up, fb); L.u1 = sq(envAt(L.B).up, L.u0);
+    L.roll = Math.atan2(L.u0.clone().cross(L.u1).dot(d), L.u0.dot(L.u1));
+  });
+  function legUp(T) {
+    let i = 0; while (i < LEGS.length - 1 && T >= LEGS[i].t1) i++;
+    const L = LEGS[i], s = ease(clamp(((T - L.t0) / (L.t1 - L.t0) - 0.2) / 0.6, 0, 1));
+    return L.u0.clone().applyAxisAngle(L.dir, L.roll * s);
+  }
+  // how far from everything: 0 within four radii of a body or a star, 1 past twenty
+  function deepW(S) {
+    let m = Infinity; for (const B of [...BODIES, ...STARS]) if (B.sys === S.sys) m = Math.min(m, (S.p.distanceTo(B.c) - B.R) / B.R);
+    return ease(clamp((m - 4) / 16, 0, 1));
+  }
+  // the hand-overs by height: when the saucer crosses a height the fade starts and runs its time
+  const FADE = 1.0;
+  function watch(B, thr) {
+    const X = []; let prev = null;
+    for (let T = 0; T <= VT; T += 0.04) {
+      const S = shipAt(T), below = S.sys === B.sys && toSys(S, B.sys).distanceTo(B.c) - B.R < thr;
+      if (prev === null) X.push([0, below, true]); else if (below !== prev) X.push([T, below]);
+      prev = below;
+    }
+    return T => { let k = 0; while (k + 1 < X.length && X[k + 1][0] <= T) k++; const [tc, below, first] = X[k]; const f = first ? 1 : clamp((T - tc) / FADE, 0, 1); return below ? f : 1 - f; };
+  }
+  const homeCamp = watch(HOME, 260), homeCells = watch(HOME, 900);
+  WORLDS.forEach(W => { W.near = watch(W.B, W.thr); });
+  // a check that the route never passes through a body
+  for (let T = 0; T <= VT; T += 0.02) { const S = shipAt(T); for (const B of [...BODIES, ...STARS]) if (B.sys === S.sys && S.p.distanceTo(B.c) < B.R + 10) console.error("route inside", B.name, "at", T.toFixed(1)); }
+
+  // the dust that dust past as the saucer speeds up between the stars
+  const DUST = 260, dustBase = [], dustGeo = new THREE.BufferGeometry();
+  for (let i = 0; i < DUST; i++) dustBase.push(v3(Math.random() * 600, Math.random() * 600, Math.random() * 600));
+  dustGeo.setAttribute("position", new THREE.Float32BufferAttribute(new Float32Array(DUST * 6), 3));
+  const dust = new THREE.LineSegments(dustGeo, new THREE.LineBasicMaterial({ color: 0xbfe0ff, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+  dust.frustumCulled = false; scene.add(dust);
+  const fillL = new THREE.DirectionalLight(0x8fa6d8, 0); scene.add(fillL); scene.add(fillL.target);
+  const VFOG = new THREE.Fog(0x000000, 100, 400);
+  const SPACE = new THREE.Color(0x02030a);
+
+  // The camera rig (design 10, "The camera never flips"). The rules below say where the camera
+  // wants to be (behind and above the saucer, above it when it climbs away from a body, framing the
+  // body on a fly-by or in orbit) and which way is up (the near body's, or the leg's between the
+  // stars). The rig chases them at a capped rate: its place round the saucer turns at most 70
+  // degrees a second, and its roll 45, carried along with the view so up is always square to it.
+  // A target that jumps makes the camera swing round, never cut. Worked out once at load, 30 times
+  // a second, so scrubbing lands on the same frame.
+  function camTarget(T) {
+    const S = shipAt(T), fw = fwdAt(T, S.sys), E = envAt(S), wd = deepW(S);
+    const up = wd > 0 ? E.up.clone().lerp(legUp(T), wd).normalize() : E.up.clone();
+    const back = 22 + Math.min(Math.max(E.alt, 0) * 0.08, 70), cc = 0;
+    const off = fw.clone().multiplyScalar(-back * (1 - cc)).addScaledVector(up, 6 + back * 0.9 * cc);
+    const over = WORLDS.reduce((a, W) => Math.max(a, W.sys === S.sys ? W.near(T) : 0), 0);
+    const lookOff = fw.clone().multiplyScalar(6 * (1 - cc) + 10 * over).addScaledVector(up, -16 * over);
+    const ow = Math.max(orbitW(T), flyW(T));
+    if (ow > 0) { off.lerp(up.clone().multiplyScalar(70).addScaledVector(fw, -45), ow); lookOff.lerp(up.clone().multiplyScalar(-260).addScaledVector(fw, 90), ow); }
+    // the pee stop (design 17): down on the bank behind Quo, the river and the beam in front of him
+    const pw = ease(clamp((T - PEE[0] + 1.5) / 2.5, 0, 1)) * ease(clamp((PEE[1] + 0.5 - T) / 2.5, 0, 1));
+    if (pw > 0) {
+      const W = WORLDS[3], q = SEQ.spot;
+      off.lerp(kitPoint(W, q.x + 1.5, q.y + 8, q.z + 6.5).sub(S.p), pw); lookOff.lerp(kitPoint(W, q.x, q.y + 0.8, q.z - 1.5).sub(S.p), pw);
+    }
+    return { S, E, up, off, lookOff, wd, ow };
+  }
+  const RHZ = 30, RIG = [];
+  {
+    const maxA = 70 * Math.PI / 180 / RHZ, maxU = 45 * Math.PI / 180 / RHZ;
+    const perp = a => { const p = a.clone().cross(Math.abs(a.y) < 0.9 ? v3(0, 1, 0) : v3(1, 0, 0)); return p.normalize(); };
+    const turn = (a, b, max) => { const ang = a.angleTo(b); if (ang < 1e-7) return a.copy(b); let ax = a.clone().cross(b); if (ax.lengthSq() < 1e-14) ax = perp(a); return a.applyAxisAngle(ax.normalize(), Math.min(ang, max)).normalize(); };
+    let D, dist, L, U, view;
+    for (let n = 0; n <= Math.ceil(VT * RHZ); n++) {
+      const tg = camTarget(n / RHZ), Dt = tg.off.clone().normalize(), dt = tg.off.length();
+      if (n === 0) { D = Dt; dist = dt; L = tg.lookOff.clone(); }
+      else { turn(D, Dt, maxA); dist += (dt - dist) * 0.15; L.lerp(tg.lookOff, 0.15); }
+      const v = L.clone().addScaledVector(D, -dist).normalize();
+      if (n === 0) { U = tg.up.clone().addScaledVector(v, -tg.up.dot(v)); if (U.length() < 0.3) U = perp(v); U.normalize(); }
+      else {
+        U.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(view, v)); U.addScaledVector(v, -U.dot(v)).normalize();
+        const q = tg.up.clone().addScaledVector(v, -tg.up.dot(v));
+        if (q.length() > 0.3) { q.normalize(); U.applyAxisAngle(v, clamp(Math.atan2(U.clone().cross(q).dot(v), U.dot(q)), -maxU, maxU)); }
+      }
+      view = v; RIG.push({ D: D.clone(), dist, L: L.clone(), U: U.clone() });
+    }
+  }
+  // where the camera is and what it looks at, at time T of the voyage, in the saucer's system's frame
+  function camAt(T) {
+    const x = clamp(T, 0, VT) * RHZ, i = Math.min(RIG.length - 2, Math.floor(x)), f = x - i, a = RIG[i], b = RIG[i + 1];
+    const S = shipAt(T), E = envAt(S);
+    const D = a.D.clone().lerp(b.D, f).normalize(), dist = mix(a.dist, b.dist, f), L = a.L.clone().lerp(b.L, f);
+    const camP = S.p.clone().addScaledVector(D, dist);
+    if (E.near) { const r = camP.distanceTo(E.near.c), m = E.near.R + 8; if (r < m) camP.sub(E.near.c).setLength(m).add(E.near.c); }
+    const look = S.p.clone().add(L), v = look.clone().sub(camP).normalize();
+    const U = a.U.clone().lerp(b.U, f); U.addScaledVector(v, -U.dot(v)).normalize();
+    return { S, E, up: U, camP, look };
+  }
+  function voyage(T) {
+    const { S, E, up, camP, look } = camAt(T);
+    const O = { sys: S.sys, p: camP };
+    placeAll(O);
+    cam.position.set(0, 0, 0); cam.up.copy(up);
+    cam.lookAt(look.clone().sub(camP));
+    // the saucer
+    const sp = S.p.clone().sub(camP);
+    saucer.position.copy(sp); // the saucer's own up (design 13): the ground's near a surface, the system's by orbit height
+    // the ground's near a surface, turning to the camera's by orbit height, so between worlds its belly
+    // faces the bottom of the screen; the camera's up turns at a capped rate, so the saucer never flips
+    // taken over every body at once (the least of each one's weight), so it does not jump when the
+    // nearest body changes from one to another
+    let kU = 1; for (const B of BODIES) if (B.sys === S.sys) kU = Math.min(kU, ease(clamp(((S.p.distanceTo(B.c) - B.R) / B.R - 0.08) / 1.3, 0, 1)));
+    const sUp = E.up.clone(), ax = sUp.clone().cross(up), ang = sUp.angleTo(up);
+    if (ax.lengthSq() > 1e-12) sUp.applyAxisAngle(ax.normalize(), ang * kU); else if (kU > 0.5) sUp.copy(up);
+    saucer.quaternion.setFromUnitVectors(v3(0, 1, 0), sUp.normalize()); ring.rotation.y = T * 6;
+    // what is drawn: everything placed, then the near tiers by their fades
+    show(saucer, dust, flashSpr, flashCone, ...PLACED.map(E => E.obj)); beam.visible = false; motes.visible = false;
+    const a1 = homeCamp(T), a2 = homeCells(T), nearHome = S.sys === 0;
+    fadeGroup(camp, nearHome ? a1 : 0); fadeGroup(fill, nearHome ? (1 - a1) * a2 : 0); fadeGroup(far, nearHome ? a2 : 0);
+    homeSphere.material.transparent = a2 > 0; homeSphere.material.opacity = Math.max(0.0001, 1 - a2); homeSphere.visible = a2 < 1 || !nearHome;
+    let kitNear = null;
+    for (const W of WORLDS) { const a = S.sys === W.sys ? W.near(T) : 0; fadeGroup(W.kitObj.group, a); if (a > 0) kitNear = W; }
+    for (const P of PLACED) if (P.near && P.d > 3e4) P.obj.visible = false;
+    // stars keep at least a point's size
+    for (const St of STARS) { const d = toSys({ sys: St.sys, p: St.c }, S.sys).distanceTo(camP); St.glowS.scale.setScalar(2 * Math.max(St.R * 2.2, d * 0.006)); }
+    // the air: the sky turns from black to the world's own as the saucer comes down through it
+    const B = E.near, hasAir = B && B.sky !== undefined;
+    const f = hasAir ? 1 - (clamp((E.alt - 0.15 * B.R) / (1.05 * B.R), 0, 1) ** 2 * (3 - 2 * clamp((E.alt - 0.15 * B.R) / (1.05 * B.R), 0, 1))) : 0;
+    const skyC = hasAir ? new THREE.Color(B.sky) : SPACE;
+    scene.background = SPACE.clone().lerp(skyC, f);
+    if (f > 0.03) { VFOG.color.copy(scene.background); VFOG.far = mix(B.R * 3, B.night ? 420 : B.sky === 0xc8a078 ? 230 : 380, f); VFOG.near = VFOG.far * 0.3; scene.fog = VFOG; } else scene.fog = null;
+    stars.visible = true; stars.material.opacity = hasAir && !B.night ? 1 - f : 1;
+    for (const Bd of BODIES) if (Bd.air) Bd.air.material.uniforms.a.value = S.sys === Bd.sys && Bd === B ? clamp((E.alt - 0.1 * Bd.R) / (0.4 * Bd.R), 0, 1) : 1;
+    // light: this system's star; near home a little moonlight on the night side; lamps near
+    let st = null, sd = Infinity; for (const St of STARS) { if (St.sys !== S.sys) continue; const d = St.c.distanceTo(S.p); if (d < sd) { sd = d; st = St; } }
+    if (st) { const dir = st.c.clone().sub(S.p).normalize(); sunL.color.copy(st.color); sunL.intensity = st.I; sunL.position.copy(sp).addScaledVector(dir, 60); sunL.target.position.copy(sp); }
+    else sunL.intensity = 0;
+    const homeAlt = nearHome ? S.p.distanceTo(HP) - HR : Infinity;
+    fillL.intensity = 0.35 * clamp(1 - homeAlt / 8000, 0, 1); fillL.position.set(10, 50, 20); fillL.target.position.set(0, 0, 0);
+    hemi.color.copy(skyC).lerp(new THREE.Color(0xffffff), 0.3); hemi.intensity = 0.05 + (hasAir && !B.night ? 0.5 : 0.02) * f;
+    const L = [];
+    if (nearHome && homeAlt < 3000) L.push({ ...FIRE_L, x: -camP.x, y: 0.8 - camP.y, z: -camP.z });
+    if (kitNear) { const k = kitNear.kitObj; k.update(T); k.group.updateMatrixWorld(true); k.lamps.forEach(Lm => { const p = k.group.localToWorld(Lm._p.clone()); L.push({ ...Lm, x: p.x, y: p.y, z: p.z }); }); }
+    PBD.setLights(L); PBD.LU.uLamp.value = kitNear && kitNear.day ? 0 : 0.9;
+    halo.material.opacity = 0.35 * clamp((E.alt - 1500) / 3000, 0, 1) * (1 - f);
+    // the pee break (design 17): down the beam, a minute at the river, quickly back up
+    const pu = (T - PEE[0]) / (PEE[1] - PEE[0]), peeOn = S.sys === 0 && pu > -0.02 && pu < 0.95;
+    quo.g.visible = trickle.visible = peeOn && pu > 0.02 && pu < 0.9; ripples.forEach(r => r.visible = false);
+    if (peeOn) {
+      const down = ease(clamp(pu / 0.16, 0, 1)), up = ease(clamp((pu - 0.76) / 0.1, 0, 1)), h = (1 - down + up) * (PEE_H - 2);
+      beam.visible = true; beam.material.opacity = 0.3 * clamp(Math.min(pu / 0.03, (0.95 - pu) / 0.05), 0, 1);
+      beam.scale.set(1, PEE_H - 0.7, 1); beam.position.y = -0.7 - (PEE_H - 0.7) / 2;
+      motes.visible = true; setMotes(T * 1.4, PEE_H); belly.intensity = 2.5;
+      quo.g.position.set(SPOT.x, SPOT.y + h, SPOT.z); quo.g.rotation.y = Math.PI + (1 - down + up) * 3;
+      const go = clamp((pu - 0.24) / 0.04, 0, 1) * clamp((0.7 - pu) / 0.04, 0, 1);
+      trickle.material.opacity = 0.75 * go; const P = trickle.geometry.attributes.position;
+      for (let i = 0; i < 16; i++) { const k = ((i / 16) + T * 1.6) % 1; P.setXYZ(i, SPOT.x + Math.sin(i) * 0.02, SPOT.y + 0.8 + k * 0.35 - k * k * 2.2, SPOT.z - 0.25 - k * 1.3); }
+      P.needsUpdate = true;
+      ripples.forEach((r, i) => { const k = (T * 0.7 + i * 0.5) % 1; r.visible = go > 0; r.position.set(SPOT.x, -0.97, SPOT.z - 1.55); r.scale.setScalar(0.15 + k * 0.9); r.material.opacity = 0.5 * (1 - k) * go; });
+    }
+    // the photographs (design 18): flashes from the saucer's rim, thrown toward the planet
+    flashSpr.material.opacity = 0; flashCone.material.uniforms.o.value = 0;
+    FLY.slice(0, 2).forEach(([a, , B]) => PHOTO_AT.forEach(dt => {
+      const k = T - (a + dt); if (k < 0 || k > 0.25) return;
+      const e = Math.exp(-k / 0.05), toB = B.c.clone().sub(S.p).normalize(), rim = sp.clone().addScaledVector(toB, 4.6);
+      flashSpr.position.copy(rim); flashSpr.material.opacity = Math.max(flashSpr.material.opacity, e);
+      const len = 60; flashCone.position.copy(rim).addScaledVector(toB, len / 2); flashCone.scale.set(1, len, 1);
+      flashCone.quaternion.setFromUnitVectors(v3(0, 1, 0), toB); flashCone.material.uniforms.o.value = Math.max(flashCone.material.uniforms.o.value, 0.3 * e);
+    }));
+    // the dust: dust as long as the speed, from a fixed field that wraps round the camera
+    const v = toSys(shipAt(T + 0.05), S.sys).sub(toSys(shipAt(T - 0.05), S.sys)).divideScalar(0.1), speed = v.length();
+    dust.material.opacity = clamp((Math.log10(Math.max(speed, 1)) - 4.7) / 1.2, 0, 0.8);
+    if (dust.material.opacity > 0) {
+      const arr = dustGeo.attributes.position.array, vd = v.normalize(), len = Math.min(speed * 0.004, 220), md = x => ((x % 600) + 600) % 600 - 300;
+      dustBase.forEach((b, i) => { const x = md(b.x - camP.x), y = md(b.y - camP.y), z = md(b.z - camP.z); arr.set([x, y, z, x - vd.x * len, y - vd.y * len, z - vd.z * len], i * 6); });
+      dustGeo.attributes.position.needsUpdate = true;
+    }
+  }
+
+  // ---------------- the vortex: the game's own baked models, textured, flying past
+  const vortex = new THREE.Group(); scene.add(vortex);
+  const vg = new THREE.BufferGeometry(), vp = [], vc = [];
+  for (let i = 0; i < 6000; i++) { const a = Math.random() * Math.PI * 2, r = 2.6 + Math.random() * 1.6, z = -Math.random() * 200; vp.push(Math.cos(a) * r, Math.sin(a) * r, z); const h = Math.random(); vc.push(0.5 + h * 0.5, 0.85, 1); }
+  vg.setAttribute("position", new THREE.Float32BufferAttribute(vp, 3)); vg.setAttribute("color", new THREE.Float32BufferAttribute(vc, 3));
+  const streaks = new THREE.Points(vg, new THREE.PointsMaterial({ size: 3, sizeAttenuation: false, vertexColors: true, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+  vortex.add(streaks); vortex.position.set(0, 50000, 0);
+  // design 12: technology advancing, era by era. The first era is the game's own baked props; the
+  // later ones are the models the other mockups build (tech-kit.js). Each era's models arrive together.
+  const ERAS = [{ name: "The first tools", items: [] }];
+  const flying = [];   // { g, era, k, n }
+  function addFlyer(obj, era, k) { const h = new THREE.Group(); obj.position.y -= 1.2; h.add(obj); h.visible = false; vortex.add(h); flying.push({ g: h, era, k }); }
+  const fit = (o, size) => { const s = new THREE.Box3().setFromObject(o).getSize(v3()); o.scale.multiplyScalar(size / Math.max(s.x, s.y, s.z, 0.01)); return o; };
+  KITS.models(() => {
+    const PICKS = [["power_props", /^windmill_/], ["power_props", /^water_mill_/], ["automation_props", /^noria_/], ["loon", /^(hull|lining|gunwale|thwart|seat|bow_cap|stern_cap|skeg)/], ["power_props", /^power_pole/]];
+    PICKS.forEach(([f, re], k) => addFlyer(fit(KITS.prop(f, re), 3.4), 0, k));
+  });
+  if (window.TECH) TECH.ERAS.forEach((E, e) => { ERAS.push(E); E.items.forEach((id, k) => { try { addFlyer(fit(TECH.make(id), 3.8), e + 1, k); } catch (err) { console.error("tech", id, err); } }); });
+  const ERA_S = 3.2;   // seconds an era takes to pass
+  const TUNNEL = [0xffcf8a, 0xffb070, 0xb8e0ff, 0x9fe8ff, 0xc8a8ff];
+
+  // ================================================================ the shots
+  const FIRE_L = { x: 0, y: 0.8, z: 0, R: 9, c: lin(0xff9a4a), p: 1.6 };
+  const ALL = [camp, far, fill, saucer, cabin.group, vortex, dust, flashSpr, flashCone, ...PLACED.map(E => E.obj)];
+  function show(...on) { for (const x of ALL) x.visible = on.includes(x); P.g.visible = on.includes(camp); beams.forEach(b => b.visible = false); }
+  function lying() { P.g.quaternion.copy(LIE_Q); P.g.position.copy(LIE_P); }
+  const headOf = () => P.g.localToWorld(v3(0, spec.h - 0.12, 0.1));
+  const lights = extra => PBD.setLights([FIRE_L, ...(extra || [])]);
+  const QD = 5;   // the dish starts its 11 s of choreography this far into the question (design 22)
+  const SHOTS = [
+    { name: "Asleep", s: 8, line: "", run(t) {
+      show(camp, far); lying(); FK.setExprOn(P, "sleepy", true);
+      const k = ease(clamp(t / 0.6, 0, 1)); sky("dusk", k);
+      sunL.position.set(-30, mix(14, 40, k), 20); sunL.target.position.set(0, 0, 0);
+      const ufo = clamp((t - 0.72) / 0.28, 0, 1);
+      saucer.visible = ufo > 0; saucer.position.set(HOVER.x, mix(70, 28, ufo), HOVER.z); beam.visible = false; belly.intensity = 1.5 * ufo;
+      lights(ufo > 0 ? [{ x: 2, y: 3, z: 0.7, R: 14, c: lin(0x9ff7d0), p: 2.5 * ufo }] : []);
+      cam.position.set(4.6, 1.5, 2.9); cam.lookAt(2.4, 0.3 + ufo * 3, 0.5);
+    } },
+    { name: "The beam", s: 11, line: "", run(t) {
+      show(camp, far, saucer); sky("dusk", 1); FK.setExprOn(P, "surprised", true);
+      saucer.position.copy(HOVER); ring.rotation.y = t * 0.8;
+      // the belly light comes on; the beam, a cone from the opening's rim to the ground, motes rising in it
+      const on = ease(clamp(t / 0.08, 0, 1)), bh = HOVER.y - 0.7;
+      beam.visible = true; beam.material.opacity = 0.3 * on; beam.scale.set(1, bh, 1); beam.position.y = -0.7 - bh / 2;
+      motes.visible = true; motes.material.opacity = 0.9 * on; setMotes(t * 11, HOVER.y);
+      belly.intensity = 3.2 * on;
+      // still in the roll; drawn up out of it on the back; turned upright; lifted up the beam into the
+      // opening, turning slowly
+      const slip = ease(clamp((t - 0.08) / 0.22, 0, 1)), turn = ease(clamp((t - 0.2) / 0.22, 0, 1)), lift = ease(clamp((t - 0.34) / 0.58, 0, 1));
+      P.g.quaternion.copy(LIE_Q).slerp(UP_Q, turn); P.g.rotateY(lift * 2.2);
+      P.g.position.set(mix(LIE_P.x, HOVER.x, turn), LIE_P.y + slip * 0.9 + lift * (HOVER.y - 1.0 - LIE_P.y - 0.9), HOVER.z);
+      lights([{ x: HOVER.x, y: HOVER.y - 1.2, z: HOVER.z, R: 20, c: lin(0x9ff7d0), p: 2.2 * on }, { x: HOVER.x, y: HOVER.y + 0.1, z: HOVER.z, R: 2.6, c: lin(0xd8fff2), p: 3 }]);
+      // third person; then into the player's eyes as the lift begins, looking up into the lit well, held
+      const third = v3(14, 2.0, 13), look3 = v3(HOVER.x, 6.2 + lift * 3, HOVER.z);
+      P.g.updateMatrixWorld(true);
+      const eye = headOf(), look1 = v3(HOVER.x + 0.15, HOVER.y + 2, HOVER.z - 0.1);
+      const k = ease(clamp((t - 0.4) / 0.2, 0, 1));
+      // design 13, no gimbal lock: two orientations, each with an up square to its view (the world's
+      // up for the level shot; a level direction for the look straight up), turned between by slerp
+      const qa = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(third, look3, v3(0, 1, 0)));
+      // tipping the head back to look up, the screen's up points back the way the level shot faced from,
+      // so the turn is a pitch with no roll
+      const back = third.clone().sub(look3).setY(0).normalize();
+      const qb = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(eye, look1, back));
+      cam.position.copy(third).lerp(eye, k); cam.quaternion.slerpQuaternions(qa, qb, k);
+      P.g.visible = k < 0.9;   // first person: the body is not drawn
+      flash.style.opacity = clamp((t - 0.86) / 0.14, 0, 1) * 0.95;
+    } },
+    { name: "Aboard", s: 14, line: "", run(t) {
+      show(cabin.group, camp, far); P.g.visible = false; sky("dusk", 1); scene.fog = null; PBD.LU.uLamp.value = 1;
+      flash.style.opacity = Math.max(0, 0.9 - t * 5);
+      cabin.update(t * 14 + 3); mouths();
+      PBD.setLights([FIRE_L, ...cabin.lamps.map(L => ({ ...L, x: L.x + cabin.group.position.x, y: L.y + cabin.group.position.y, z: L.z + cabin.group.position.z }))]);
+      // first person: from the beam well, a look round the cabin to the console
+      // first person, facing the aliens across the cabin from the first frame; the head settles
+      const e = EYE_IN(), a = mix(0.25, 0, ease(t)); cam.position.copy(e);
+      cam.lookAt(cabin.group.localToWorld(v3(Math.sin(a) * -1.5, 1.35 + 0.15 * (1 - ease(t)), -1.2)));
+    } },
+    { name: "The voyage", s: VT, line: "", run(t) { voyage(t * VT); P.g.visible = false; } },
+    { name: "The question", s: 16, line: "", run(tt) {
+      const t = clamp((tt * 16 - QD) / 11, 0, 1);   // the dish's choreography, from as Zib finishes
+      show(cabin.group, camp, far); P.g.visible = false; sky("dusk", 1); scene.fog = null; PBD.LU.uLamp.value = 1;
+      cabin.update(t * 11 + 20); shot.visible = false;
+      // design 11: the question; the hatch opens and the dish drops; it aims at the eyes, charges, fires
+      const drop = ease(clamp((t - 0.28) / 0.22, 0, 1)), aim = ease(clamp((t - 0.5) / 0.12, 0, 1));
+      const charge = clamp((t - 0.62) / 0.22, 0, 1), fire = clamp((t - 0.84) / 0.16, 0, 1);
+      if (charge > 0) aliens.forEach(A => FK.setExprOn(A, "surprised", true)); else mouths();
+      hatch.material.opacity = clamp((t - 0.22) / 0.08, 0, 1) * 0.8;
+      dish.visible = t > 0.22;
+      dish.position.set(0, mix(6.6, 2.3, drop), -0.55);
+      const eyeL = v3(0, 1.5, 1.6), down = v3(0, -1, 0), toEye = eyeL.clone().sub(dish.position).normalize();
+      dish.quaternion.setFromUnitVectors(v3(0, -1, 0), down.clone().lerp(toEye, aim).normalize());
+      dishRings.forEach((r, k) => { const u = (charge * 3 + k / 3) % 1; r.scale.setScalar(mix(0.75, 0.08, u)); r.position.y = mix(-0.17, -0.02, u); r.material.opacity = charge > 0 ? 0.9 * (1 - u) : 0; });
+      dishTip.material.opacity = Math.max(charge, fire); dishTip.scale.setScalar(0.15 + charge * 0.5 + fire * 2);
+      PBD.setLights([...cabin.lamps.map(L => ({ ...L, x: L.x + cabin.group.position.x, y: L.y + cabin.group.position.y, z: L.z + cabin.group.position.z })),
+        { ...cabin.group.localToWorld(dish.position.clone()), R: 5, c: lin(0x9ff7d0), p: 2.5 * Math.max(charge, fire) }]);
+      // first person, facing the aliens; the eyes follow the dish down and hold on it as it fires
+      const e = EYE_IN(); cam.position.copy(e);
+      const lookL = v3(0, 1.4, -1.2).lerp(v3(0, 1.72, -0.9), drop);   // on the aliens, the dish above them (design 22)
+      cam.lookAt(cabin.group.localToWorld(lookL));
+      if (fire > 0) {
+        const from = dish.localToWorld(v3(0, -0.56, 0)), to = cam.position.clone().addScaledVector(cam.getWorldDirection(v3()), 0.2);
+        shot.visible = true; shot.position.copy(from).lerp(to, 0.5); shot.scale.set(1 + fire * 3 + Math.sin(t * 90) * 0.3, from.distanceTo(to), 1 + fire * 3);
+        shot.lookAt(to); shot.rotateX(Math.PI / 2);
+      }
+      flash.style.opacity = fire > 0 ? Math.min(1, 0.3 + fire * 1.2) : charge * 0.12;
+    } },
+    { name: "The vortex", s: ERA_S * 5 + 1, line: "", run(t) {
+      show(vortex); scene.fog = null; scene.background = new THREE.Color(0x030612); hemi.intensity = 0.7; hemi.color.set(0xbfe8ff); sunL.intensity = 0.9; sunL.position.set(5, 50010, 20); sunL.target.position.set(0, 50000, 0);
+      PBD.LU.uLamp.value = 0; flash.style.opacity = Math.max(0, 0.9 - t * 8);
+      const T = t * (ERA_S * 5 + 1), era = Math.min(ERAS.length - 1, Math.floor(T / ERA_S)), ef = clamp(T / ERA_S - era, 0, 1);
+      // the tunnel cools and speeds up as the eras pass
+      const c0 = new THREE.Color(TUNNEL[Math.min(era, 4)]), c1 = new THREE.Color(TUNNEL[Math.min(era + 1, 4)]);
+      streaks.material.color.copy(c0).lerp(c1, ease(ef)); hemi.color.copy(streaks.material.color).lerp(new THREE.Color(0xffffff), 0.5);
+      const pace = 1 + T / ERA_S * 0.6;
+      streaks.rotation.z = T * (1 + T * 0.08); streaks.position.z = (T * 30 * pace) % 100;
+      // each model: launched with its era, a beat apart, from far down the tunnel past the camera
+      flying.forEach(F => {
+        const n = flying.filter(G => G.era === F.era).length, t0 = F.era * ERA_S + F.k * (ERA_S * 0.75 / Math.max(1, n)) - 0.8, life = 3.6 / Math.sqrt(1 + F.era * 0.25), u = (T - t0) / life;
+        F.g.visible = u > 0 && u < 1;
+        if (!F.g.visible) return;
+        const a = F.k * 2.1 + F.era * 0.9 + u * 1.5, r = 2.0 + (F.k % 2) * 0.8;
+        F.g.position.set(Math.sin(a) * r, Math.cos(a) * r * 0.7, -50 + 57 * (0.55 * u + 0.45 * u * u * u));
+        F.g.rotation.set(0.3 + u * 0.8, F.k + u * 2.4, 0.2 * Math.sin(u * 6));
+      });
+      cam.position.set(0, 50000, 10); cam.lookAt(0, 50000, -50);
+    } },
+    { name: "Morning", s: 10, line: "", run(t) {
+      show(camp, far, saucer); scene.fog = FOG; sky("day", 0); flash.style.opacity = Math.max(0, 1 - t * 5);
+      P.g.quaternion.setFromEuler(new THREE.Euler(0, -2.3, 0)); P.g.position.set(2.6, 0, 1.8); FK.setExprOn(P, "thinking", true);
+      sunL.position.set(30, 30, 10); sunL.target.position.set(0, 0, 0); lights([]); FIRE_L.p = 0.4;
+      // the saucer climbs away over the camp while Quo calls down (design 16); then the picker
+      const camM = v3(7, 1.9, 6.5), dir = v3(2.2, 0.9, 0.9).sub(camM).normalize(), go = ease(clamp(t / 0.42, 0, 1));
+      saucer.visible = t < 0.45; saucer.position.copy(camM).addScaledVector(dir, mix(28, 170, go)).add(v3(0, mix(9, 60, go), 0)); ring.rotation.y = t * 9;
+      const lookUp = 2.0 * (1 - ease(clamp((t - 0.32) / 0.14, 0, 1)));
+      cam.position.copy(camM); cam.lookAt(2.2, 0.9 + lookUp, 0.9);
+      stagePicker.classList.toggle("show", t > 0.42);
+    } },
+  ];
+  const total = SHOTS.reduce((a, s) => a + s.s, 0);
+
+  // ================================================================ the aliens talk (design 16)
+  // As Tom Lander's dialog does it: a line types out in a bar with the speaker's name; while it types a
+  // looping gibberish warble plays (Tom Lander's talk.wav), restarted for each line, at the speaker's
+  // pitch; the line lingers, then the next. Zib (0) is the elder, higher; Quo (1) the younger, lower.
+  const WHO = [{ name: "Zib", pitch: 2.0 }, { name: "Quo", pitch: 1.45 }], CPS = 30, LINGER = 1.8;
+  const S0 = name => { let a = 0; for (const x of SHOTS) { if (x.name === name) return a; a += x.s; } return 0; };
+  const V0 = S0("The voyage"), chT = l => V0 + CH.find(c => c[0] === l)[1];
+  const WT = (k, key) => V0 + WORLDS[k][key];   // a world's moment: tApp (the approach), tF0 (low over it)
+  const SCRIPT = [
+    [S0("Aboard") + 1.0, 0, "Welcome, caveman. Our calculations have told us that you will be extinct in approximately 2000 years. We would like to help you prevent that!"],
+    [V0 + ORB[1] - 3, 1, "First before we tour the galaxy to see other worlds, I need a pee break."],
+    [WT(3, "tApp") + 4, 1, "Ooh, nice trees. Very private."],
+    [V0 + PEE[1] + 0.4, 1, "Ahh that was better. Sorry, caveman, I figured peeing on your home planet would be disrespectful."],
+    [V0 + PEE[1] + 0, 0, "Now let's go visit some other planets you have in your solar system."],
+    [V0 + FLY[0][0] + 0.6, 1, "Ooh it's the ice one!"],
+    [V0 + FLY[1][0] + 0.6, 1, "Ooh that one has a nice ring"],
+    [chT("Necromoria") + 1.5, 0, "Our first extra-solar stop! Necromoria, we don't know the actual name, because they all died. Seems they have blown themselves up through war."],
+    [WT(0, "tF0") - 1, 1, "Still warm down there. Don't touch anything."],
+    [WT(0, "tF0") + 0, 0, "Look, caveman. Their windmills outlived them."],
+    [chT("Metropoline") + 1.5, 0, "Next stop: Metropoline! Biggest shopping mall in the galaxy!"],
+    [WT(1, "tApp") + 1, 0, "Oooh... Ahh....."],
+    [WT(1, "tF0") - 1, 1, "One down side is the atmosphere is unbreathable, still quite the sight though!"],
+    [WT(1, "tF0") + 0, 1, "I wanna get some Prodermon cards, maybe we'll come back after we drop off caveman."],
+    [chT("Solaria") + 1.5, 0, "Our last stop: Solaria! Look, caveman, this civilization is self sustaining! They don't really need to conquer other planets to survive!"],
+    [chT("Solaria") + 2, 1, "Booooooring!!!!!"],
+    [WT(2, "tF0") - 1, 0, "People and plants living in harmony. It's a utopia!"],
+    [WT(2, "tF0") + 0, 1, "Not one shopping mall. Tragic."],
+    [S0("The question") + 0.8, 0, "Caveman, we are now going to bestow upon you the knowledge of multiple generations of your people from other dimensions and timelines. You do what you will with this knowledge..... Good luck!"],
+    [S0("Morning") + 0.4, 1, "We'll be keeping an eye on you!"],
+  ];
+  // each line starts at its time or when the one before has gone, whichever is later; once typed out
+  // it stays 1.4 s plus 0.035 s a character, so longer lines stay longer (design 22)
+  const DLG = []; { let end = 0; for (const [t, who, text] of SCRIPT) { const t0 = Math.max(t, end + 0.4), d = text.length / CPS + 1.4 + 0.035 * text.length; DLG.push({ t0, t1: t0 + d, who, text }); end = t0 + d; } }
+  DLG.forEach(L => { let s0 = 0, k = 0; while (k < SHOTS.length - 1 && L.t0 >= s0 + SHOTS[k].s) { s0 += SHOTS[k].s; k++; } if (L.t1 > s0 + SHOTS[k].s) console.error("line runs past its shot:", L.text.slice(0, 30)); });
+  const dlgBox = document.getElementById("dialog"), dlgWho = dlgBox.querySelector(".who"), dlgSay = dlgBox.querySelector(".say");
+  let speaking = null, talkSrc = null, talkLine = null;
+  function dialogAt(T) {
+    const L = DLG.find(x => T >= x.t0 && T < x.t1);
+    if (!L) { dlgBox.hidden = true; speaking = null; talk(null); return; }
+    const n = Math.min(L.text.length, Math.floor((T - L.t0) * CPS)), typing = n < L.text.length;
+    dlgBox.hidden = false; dlgBox.classList.toggle("quo", L.who === 1);
+    dlgWho.textContent = WHO[L.who].name; dlgSay.textContent = L.text.slice(0, n);
+    speaking = { who: L.who, typing }; talk(typing && playing ? L : null);
+  }
+  // in the cabin the speaker's mouth moves while their line types
+  function mouths() { aliens.forEach((A, i) => FK.setExprOn(A, speaking && speaking.who === i && speaking.typing ? "talking" : i ? "thinking" : "happy", true)); }
+  // ---- sound: the talk warble now; the music and effects (design 20, 21) play through the same mixer
+  const AUD = { ctx: null, on: true, buf: {}, gain: null };
+  function audioStart() {
+    if (AUD.ctx) return; try { AUD.ctx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return; }
+    AUD.gain = AUD.ctx.createGain(); AUD.gain.connect(AUD.ctx.destination); AUD.gain.gain.value = AUD.on ? 1 : 0;
+    for (const [k, url] of Object.entries(SOUNDS)) fetch(url).then(r => r.ok ? r.arrayBuffer() : Promise.reject(url)).then(b => AUD.ctx.decodeAudioData(b)).then(d => { AUD.buf[k] = d; }).catch(() => {});
+  }
+  const SFX = ["saucer_hum", "tractor_beam", "beam_lift", "beam_up", "beam_down", "camera_shutter_1", "camera_shutter_2", "camera_shutter_3", "dish_charge", "dish_fire", "star_jump", "vortex_rush", "trickle", "morning_wake"];
+  const SOUNDS = { ...Object.fromEntries(SFX.map(n => [n, "intro-cutscene/sfx/" + n + ".mp3"])), talk: "intro-cutscene/sfx/talk.mp3", night: "intro-cutscene/music/intro-night.mp3", voyage: "intro-cutscene/music/intro-voyage.mp3", vortex: "intro-cutscene/music/intro-vortex.mp3" };
+  // the music (design 21): the night cue under the camp, the abduction and the cabin; the voyage's loop
+  // under the voyage; the vortex swell from the dish's shot through the morning. Played from the
+  // timeline while PLAY runs, so a jump lands in the right bar; silent while scrubbing.
+  const MUSIC = [
+    { name: "night", from: 0, to: S0("The voyage"), fadeOut: 2.5 },
+    { name: "voyage", from: S0("The voyage"), to: S0("The question") + QD, loop: true, fadeOut: 3 },
+    { name: "vortex", from: S0("The vortex") - 2.2, to: total, fadeOut: 2 },
+  ];
+  const mus = { cue: null, src: null, g: null, t0: 0 };
+  // the sound effects (design 20): loops held while their scene runs, one-shots at their moments
+  const QS = S0("The question"), PS = PEE[1] - PEE[0];
+  const SFX_LOOPS = [
+    { name: "saucer_hum", from: 5.8, to: S0("Aboard"), gain: 0.5 },
+    { name: "saucer_hum", from: V0, to: QS, gain: 0.35 },
+    { name: "tractor_beam", from: S0("The beam") + 0.3, to: S0("Aboard") - 0.6, gain: 0.55 },
+    { name: "tractor_beam", from: V0 + PEE[0], to: V0 + PEE[0] + 0.9 * PS, gain: 0.45 },
+    { name: "vortex_rush", from: S0("The vortex"), to: S0("Morning") - 0.4, gain: 0.5 },
+  ];
+  const SFX_AT = [
+    [S0("The beam") + 0.34 * 11, "beam_lift", 0.8],
+    [V0 + PEE[0] + 0.01 * PS, "beam_down", 0.7], [V0 + PEE[0] + 0.25 * PS, "trickle", 0.6], [V0 + PEE[0] + 0.76 * PS, "beam_up", 0.7],
+    ...FLY.slice(0, 2).flatMap(([a]) => PHOTO_AT.map((d, k) => [V0 + a + d, "camera_shutter_" + (1 + k % 3), 0.7])),
+    ...LEGS.filter(L => L.A.sys !== L.B.sys).map(L => [V0 + L.t0, "star_jump", 0.75]),
+    [QS + QD + 0.62 * 11, "dish_charge", 0.7], [QS + QD + 0.84 * 11, "dish_fire", 0.85],
+    [S0("Morning") + 0.2, "morning_wake", 0.6],
+  ];
+  const loopsOn = new Map();   // the entry -> { src, g }
+  let lastT = 0;
+  function sfxAt(T) {
+    const live = playing && AUD.ctx;
+    for (const L of SFX_LOOPS) {
+      const want = live && T >= L.from && T < L.to && AUD.buf[L.name], cur = loopsOn.get(L);
+      if (want && !cur) {
+        const buf = AUD.buf[L.name], g = AUD.ctx.createGain(); g.gain.value = 0; g.gain.setTargetAtTime(L.gain, AUD.ctx.currentTime, 0.2); g.connect(AUD.gain);
+        const src = AUD.ctx.createBufferSource(); src.buffer = buf; src.loop = true; src.loopStart = 0.05; src.loopEnd = buf.duration - 0.05; src.connect(g); src.start(0, 0.05);
+        loopsOn.set(L, { src, g });
+      } else if (!want && cur) { cur.g.gain.setTargetAtTime(0, AUD.ctx.currentTime, 0.15); try { cur.src.stop(AUD.ctx.currentTime + 0.8); } catch (e) {} loopsOn.delete(L); }
+    }
+    // a one-shot fires as the timeline passes it while playing, never on a jump
+    if (live && T > lastT && T - lastT < 0.5) for (const [t, name, gain] of SFX_AT) if (t > lastT && t <= T && AUD.buf[name]) {
+      const g = AUD.ctx.createGain(); g.gain.value = gain; g.connect(AUD.gain);
+      const src = AUD.ctx.createBufferSource(); src.buffer = AUD.buf[name]; src.connect(g); src.start();
+    }
+    lastT = T;
+  }
+  function musicAt(T) {
+    const want = playing && AUD.ctx ? MUSIC.find(m => T >= m.from && T < m.to && AUD.buf[m.name]) : null;
+    if (mus.cue && (!want || want !== mus.cue)) { const g = mus.g; try { g.gain.setTargetAtTime(0, AUD.ctx.currentTime, 0.25); mus.src.stop(AUD.ctx.currentTime + 1.5); } catch (e) {} mus.cue = mus.src = null; }
+    if (!want) return;
+    const off = T - want.from, buf = AUD.buf[want.name], expect = want.loop ? off % buf.duration : off;
+    if (mus.cue === want) {   // keep it; restart only if it has drifted from the timeline (after a jump)
+      const now = (AUD.ctx.currentTime - mus.t0), pos = want.loop ? now % buf.duration : now;
+      if (Math.abs(pos - expect) < 0.35) { mus.g.gain.value = Math.min(1, (want.to - T) / want.fadeOut) * 0.55; return; }
+      try { mus.src.stop(); } catch (e) {}
+    }
+    if (!want.loop && expect >= buf.duration) return;
+    const g = AUD.ctx.createGain(); g.gain.value = 0.55; g.connect(AUD.gain);
+    const src = AUD.ctx.createBufferSource(); src.buffer = buf; src.loop = !!want.loop; src.connect(g); src.start(0, expect);
+    Object.assign(mus, { cue: want, src, g, t0: AUD.ctx.currentTime - expect });
+  }
+  function talk(L) {
+    if (L === talkLine) return; talkLine = L;
+    if (talkSrc) { try { talkSrc.stop(); } catch (e) {} talkSrc = null; }
+    if (!L || !AUD.ctx || !AUD.buf.talk) return;
+    const g = AUD.ctx.createGain(); g.gain.value = 0.3; g.connect(AUD.gain);
+    talkSrc = AUD.ctx.createBufferSource(); talkSrc.buffer = AUD.buf.talk; talkSrc.loop = true; talkSrc.playbackRate.value = WHO[L.who].pitch; talkSrc.connect(g); talkSrc.start();
+  }
+
+  // ---------------- controls
+  const controls = document.getElementById("controls"), playBtn = document.getElementById("play");
+  const VOY0 = SHOTS.slice(0, 3).reduce((a, x) => a + x.s, 0);
+  const shotBtns = SHOTS.map((s, i) => { const b = document.createElement("button"); b.textContent = (i + 1) + " " + s.name; b.onclick = () => { playing = false; playBtn.textContent = "PLAY"; at = SHOTS.slice(0, i).reduce((a, x) => a + x.s, 0) + (i === 3 ? 0.4 : s.s * 0.5); }; controls.appendChild(b); return b; });
+  // the voyage's places: a jump within the one take, not a cut
+  const chapters = document.getElementById("chapters"), chBtns = CH.map(([label, t]) => { const b = document.createElement("button"); b.textContent = label; b.onclick = () => { playing = false; playBtn.textContent = "PLAY"; at = VOY0 + t + 0.4; }; chapters.appendChild(b); return b; });
+  const scrub = document.getElementById("scrub"); scrub.max = 1000;
+  scrub.oninput = () => { playing = false; playBtn.textContent = "PLAY"; at = scrub.value / 1000 * total; };
+  let at = 0.6, playing = false, running = false, last = 0;
+  const soundBtn = document.createElement("button"); soundBtn.textContent = "SOUND ON"; soundBtn.className = "on";
+  soundBtn.onclick = () => { AUD.on = !AUD.on; soundBtn.textContent = AUD.on ? "SOUND ON" : "SOUND OFF"; soundBtn.classList.toggle("on", AUD.on); if (AUD.gain) AUD.gain.gain.value = AUD.on ? 1 : 0; };
+  controls.appendChild(soundBtn);
+  playBtn.onclick = () => { audioStart(); if (AUD.ctx && AUD.ctx.state === "suspended") AUD.ctx.resume(); playing = !playing; if (playing && at >= total - 0.01) at = 0; playBtn.textContent = playing ? "PAUSE" : "PLAY"; last = performance.now(); };
+  picker(stagePicker, () => {});
+  canvas.addEventListener("webglcontextlost", e => { e.preventDefault(); running = false; });
+  canvas.addEventListener("webglcontextrestored", () => { running = false; api.start(); });
+  function size() { const w = stage.clientWidth, h = stage.clientHeight; R.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); }
+  window.addEventListener("resize", size);
+
+  function frame(dt) {
+    let s0 = 0, i = 0;
+    while (i < SHOTS.length - 1 && at >= s0 + SHOTS[i].s) { s0 += SHOTS[i].s; i++; }
+    const t = clamp((at - s0) / SHOTS[i].s, 0, 1);
+    flash.style.opacity = 0; stagePicker.classList.remove("show"); FIRE_L.p = 1.6; fade.dataset.dip = 0; scene.fog = FOG; halo.material.opacity = 0;
+    fadeGroup(camp, 1); fadeGroup(far, 1); fadeGroup(fill, 0); homeSphere.material.opacity = 1; homeSphere.material.transparent = false; air.material.uniforms.a.value = 1;
+    placeAll({ sys: 0, p: v3(0, 0, 0) }); cam.up.set(0, 1, 0); fillL.intensity = 0; stars.visible = true; dish.visible = false; hatch.material.opacity = 0; shot.visible = false;
+    saucer.quaternion.identity(); saucer.position.set(0, 0, 0); saucer.scale.setScalar(1); belly.intensity = 0; motes.visible = false; beam.material.opacity = 0.3;
+    try { SHOTS[i].run(t); } catch (e) { console.error("shot", i + 1, e); }
+    // the dish's white flash carries straight into the vortex: no dip to black between them
+    const white = (SHOTS[i].name === "The question" && at - s0 > SHOTS[i].s / 2) || (SHOTS[i].name === "The vortex" && at - s0 < SHOTS[i].s / 2);
+    const edge = white ? 1 : Math.min(at - s0, s0 + SHOTS[i].s - at);
+    fade.style.opacity = Math.max(i === 0 && at - s0 < 0.5 ? 1 - (at - s0) * 2 : edge < 0.35 ? 1 - edge / 0.35 : 0, +fade.dataset.dip || 0);
+    sub.textContent = SHOTS[i].line; dialogAt(at); musicAt(at); sfxAt(at);
+    shotBtns.forEach((b, j) => b.classList.toggle("on", j === i));
+    const vt = at - VOY0; let ch = -1; if (i === 3) CH.forEach(([, t], j) => { if (vt >= t) ch = j; });
+    chBtns.forEach((b, j) => b.classList.toggle("on", j === ch));
+    if (document.activeElement !== scrub) scrub.value = Math.round(at / total * 1000);
+    flame.scale.y = 1 + Math.sin(at * 13) * 0.12;
+    lampTex.offset.x = (at * 0.4) % 1;   // the rim lamps chase round
+    FK.liveFace(P, dt); aliens.forEach(A => FK.liveFace(A, dt));
+    if (!noDraw) R.render(scene, cam);
+  }
+  let noDraw = false;   // the measuring hook steps the scene without drawing it
+  function loop(now) {
+    if (!running) return;
+    const dt = Math.min(0.05, (now - last) / 1000 || 0); last = now;
+    if (playing) { at += dt; if (at >= total) { at = total - 0.001; playing = false; playBtn.textContent = "PLAY"; } }
+    frame(dt); requestAnimationFrame(loop);
+  }
+  const api = {
+    start() { if (running) return; running = true; size(); last = performance.now(); requestAnimationFrame(loop); },
+    stop() { running = false; },
+    _at(s) { at = s; },
+    _route: { shipAt, fwdAt, toSys, VT, camAt, CH, PEE, FLY: FLY.map(f => [f[0], f[1]]), DLG, V0: SHOTS.slice(0, 3).reduce((a, x) => a + x.s, 0) },
+    _audio() { return { ctx: !!AUD.ctx, state: AUD.ctx && AUD.ctx.state, loaded: Object.keys(AUD.buf).length, cue: mus.cue && mus.cue.name, talk: !!talkSrc, loops: [...loopsOn.keys()].map(L => L.name) }; },
+    _step(s) { at = s; noDraw = true; try { frame(0); } finally { noDraw = false; } let s0 = 0, i = 0; while (i < SHOTS.length - 1 && at >= s0 + SHOTS[i].s) { s0 += SHOTS[i].s; i++; } return { q: cam.quaternion.toArray(), su: v3(0, 1, 0).applyQuaternion(saucer.quaternion).toArray(), sv: saucer.visible, shot: i, s0, total }; },
+  };
+  return api;
+}
+
+// ================================================================ the kit tabs
+// One 3D view each, made when its tab first opens, its loop stopped when the tab shuts. Drag to
+// turn, wheel or pinch to zoom; DAY and NIGHT; the city's TIERS tints its three tiers.
+function makeKitView(kind) {
+  const host = document.getElementById("kit-" + kind), canvas = host.querySelector("canvas"), ctl = host.querySelector(".controls");
+  const R = new THREE.WebGLRenderer({ canvas, antialias: true, logarithmicDepthBuffer: true });
+  R.outputEncoding = THREE.sRGBEncoding; R.setPixelRatio(Math.min(1.5, devicePixelRatio)); R.shadowMap.enabled = true; R.shadowMap.type = THREE.PCFSoftShadowMap;
+  const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(50, 16 / 9, 0.1, 5000);
+  const kit = KITS[kind](); scene.add(kit.group);
+  const sun = new THREE.DirectionalLight(0xffffff, 1.5); sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024); Object.assign(sun.shadow.camera, { left: -60, right: 60, top: 60, bottom: -60, near: 1, far: 300 }); scene.add(sun); scene.add(sun.target);
+  const hemi = new THREE.HemisphereLight(0xffffff, 0x404040, 0.5); scene.add(hemi);
+  const stars = starField(1500, 3000); scene.add(stars);
+  const O = { yaw: 0.7, pitch: 0.5, dist: kind === "city" ? 95 : 75 };
+  let night = kind === "city", tinted = false, running = false, last = 0, t0 = performance.now();
+  function setNight(n) {
+    night = n; const c = new THREE.Color(kit.sky[n ? 1 : 0]);
+    scene.background = c; scene.fog = new THREE.Fog(c, kind === "city" ? 260 : 140, kind === "city" ? 900 : 320);
+    sun.color.set(n ? 0x8fa6d8 : kit.sun.color); sun.intensity = n ? (kind === "dead" ? 0.3 : 0.05) : kit.sun.dayI;
+    hemi.intensity = n ? 0.03 : 0.55; hemi.color.copy(c).lerp(new THREE.Color(0xffffff), 0.35);
+    stars.material.opacity = n ? 1 : 0; if (kit.setNight) kit.setNight(n);
+    dayB.classList.toggle("on", !n); nightB.classList.toggle("on", n);
+  }
+  const btn = (label, f) => { const b = document.createElement("button"); b.textContent = label; b.onclick = f; ctl.appendChild(b); return b; };
+  const dayB = btn("DAY", () => setNight(false)), nightB = btn("NIGHT", () => setNight(true));
+  if (kit.tintTiers) { const tb = btn("TIERS", () => { tinted = !tinted; kit.tintTiers(tinted); tb.classList.toggle("on", tinted); }); }
+  setNight(night);
+  // drag to turn, wheel or pinch to zoom; nothing turns on its own
+  const pts = new Map(); let pinch = 0;
+  canvas.addEventListener("pointerdown", e => { canvas.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]); });
+  canvas.addEventListener("pointermove", e => { const p = pts.get(e.pointerId); if (!p) return;
+    if (pts.size === 2) { p[0] = e.clientX; p[1] = e.clientY; const [a, b] = [...pts.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (pinch) O.dist = clamp(O.dist * pinch / d, 12, 600); pinch = d; return; }
+    O.yaw -= (e.clientX - p[0]) * 0.008; O.pitch = clamp(O.pitch + (e.clientY - p[1]) * 0.006, 0.05, 1.4); p[0] = e.clientX; p[1] = e.clientY; });
+  const up = e => { pts.delete(e.pointerId); pinch = 0; }; canvas.addEventListener("pointerup", up); canvas.addEventListener("pointercancel", up);
+  canvas.addEventListener("wheel", e => { e.preventDefault(); O.dist = clamp(O.dist * (e.deltaY > 0 ? 1.12 : 0.89), 12, 600); }, { passive: false });
+  function size() { const w = canvas.clientWidth, h = canvas.clientHeight; R.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); }
+  window.addEventListener("resize", size);
+  function loop(now) {
+    if (!running) return;
+    const t = (now - t0) / 1000;
+    PBD.LU.uLamp.value = night ? 0.9 : 0; kit.update(t); PBD.setLights(kit.lamps);
+    sun.position.copy(kit.sun.dir).multiplyScalar(120); sun.target.position.set(0, 0, 0);
+    const cp = Math.cos(O.pitch); cam.position.set(Math.sin(O.yaw) * cp * O.dist, Math.sin(O.pitch) * O.dist + 4, Math.cos(O.yaw) * cp * O.dist); cam.lookAt(0, 6, 0);
+    R.render(scene, cam); requestAnimationFrame(loop);
+  }
+  return { start() { if (running) return; running = true; size(); requestAnimationFrame(loop); }, stop() { running = false; } };
+}
+const kitViews = {};
+function openKit(name) {
+  for (const [k, v] of Object.entries(kitViews)) if (k !== name) v.stop();
+  if (["dead", "city", "green"].includes(name)) { if (!kitViews[name]) kitViews[name] = makeKitView(name); kitViews[name].start(); }
+}
+window.addEventListener("hashchange", () => openKit(location.hash.slice(1)));
+// The tabs were opened before the kit was loaded: open the asked one again now it is.
+openTab(location.hash.slice(1) || "missions"); openKit(location.hash.slice(1));
+</script>
+

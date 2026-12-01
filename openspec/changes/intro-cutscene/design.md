@@ -1,0 +1,434 @@
+## Context
+
+The starter tree (`starter-missions`, `assets/config/missions.ron`) runs a
+trunk from Gather by hand to Fire, then every branch needs Fire. Storage
+also needs Fire and is a trunk leaf.
+
+## Decisions
+
+1. **One mission after Fire: A night's sleep** (owner, 2026-11-30: "Sleep
+   and bedroll should be one mission"). Its three objectives: craft
+   `block:bedroll` from plant fibre (6 fibre) at hand, place it, and sleep in
+   it (a new objective kind, `sleep`). The bedroll is the one Survival already has
+   (`survival-mode` task 6.3: `Good::BEDROLL`, its mesh in `survival_places.rs`,
+   its texture by `tools/art/bedroll_texture.py`), made available in every
+   world; no second bedroll is made. Every branch's `needs: ["fire"]` becomes
+   `needs: ["sleep"]`, except in a world where a branch is already open,
+   which keeps it (saved progress is never taken back).
+2. **Sleeping is the night coming.** Interacting with the bedroll by day
+   lies the player down and runs the clock fast to 22:00, the sky turning
+   as it goes; at night it is 22:00 already and the scene begins.
+3. **The cutscene's shots** (M41 `#cutscene`, about 2 min 40 s, skippable
+   with Esc after the first play):
+   1. Asleep by the fire under the stars; a light grows overhead.
+   2. The saucer hangs over the camp; its beam lifts the player.
+   3. Inside, in first person: the cabin and two aliens (decisions 6, 7).
+   4. **The voyage, one unbroken take** (decisions 8, 10): outside, the
+      camera follows the saucer up from the camp, past the home system's
+      other worlds, to three other stars, down to the surface of each of
+      their worlds and back up, and out.
+   5. The aliens: "What path will you take?"; a dish drops from the
+      ceiling and fires into the player's head (decision 11).
+   6. The vortex: technology advancing, era by era, from the windmill to
+      the starship (decision 12).
+   7. Morning by the bedroll; the branch picker.
+4. **The aliens and the saucer are our own.** Smooth, one-piece bodies in
+   the game's palette, lit as the scene is (night rule, no outlines).
+5. **The branch picker** lists the branches off the trunk with their first
+   mission; picking one pins it on the missions screen and the compass.
+   Explorer and Survival both play it; in Survival it is the path picker
+   the tree already has (`survival-mode` design 18).
+   Its title is **"Where to next?"**, not the aliens' "What path will you
+   take?" (owner, 2026-12-01: "this question doesn't really make sense for
+   the next steps missions. instead of showing that, just show Where to
+   next? and maybe show some icons on those"). Each branch shows the game's
+   own item icon: Fishing the rod, Farming wheat, Herding the yard hen,
+   Mining the pickaxe, Building the stone hammer, Storage the chest. The
+   aliens still ask their question in the cabin; the picker is the game's
+   own screen and says it plainly.
+
+6. **The abduction ends in first person** (owner, 2026-11-30: "as the player
+   is hovering in third person transition to first person as the player is
+   sucked up and hold the first person view"). The beam shot starts in the
+   chase view of the sleeper drawn out of the bedroll; as the lift begins the
+   camera glides into the player's eyes, looking up into the beam, and stays
+   there into the saucer: the interior is seen with the player's own eyes.
+7. **The ship's interior** is a round cabin under the dome: ribbed walls in a
+   new alien panel texture, a ring of round windows, a curved console with
+   lit glyphs, a floor of hex plates, a beam well where the player rose in,
+   and a star chart turning above the console. The aliens stand at the
+   console. It is lit by its own lamps (block light), as every mockup is.
+8. **The departure is one take that shows the planet's LOD** (owner:
+   "Starting with the space craft hovering just above the ground to going to
+   space and leaving the solar system all in one take"). Seen from outside,
+   the saucer rises from the camp; the camera follows, and the planet hands
+   from one level of detail to the next as the height crosses each band:
+   - the camp's hex cells, trees and fire (the near tier);
+   - a ring of coarser cells out to the horizon (the far tier, four cells to
+     one), bent onto the sphere;
+   - the whole planet, its map painted from the terrain's own tiles, with its
+     atmosphere's limb;
+   - the system: the moon, a ringed gas giant and the star, passed and left
+     until the star is one more point.
+   Each hand-over is a dither cross-fade that starts when the height crosses
+   its band and ends over its fade time (CLAUDE.md, "A fade is a moment in
+   time, never a place"). The bodies sit on the gold-standard ladder (the
+   home planet at R = 1200 m, level 9).
+9. **Three planet kits, for worlds that will be explorable** (owner:
+   "Generate detailed asset kits for each planet type, along with
+   structures ... Reuse as much as you can, the city one will probably have
+   to introduce new city type blocks (we'll have to use lod for the
+   ecumenopolis), these planets will all be explorable in game eventually").
+   Each kit is a tab of M41 with its pieces laid out, by day and at night:
+   - **The dead world**: lunar regolith cells and craters, basalt and scree;
+     a dead town in the game's own stone, brick and slate, roofless and
+     broken; dead trees (the game's tree with no leaves); a fallen windmill,
+     leaning power poles, a holed water mill and a half-buried Loon (the
+     game's baked props in rust tints); a red dwarf's dim light.
+   - **The ecumenopolis**: new city blocks on the hex cell, each a cell
+     across and a storey or more high: a tower module, a podium, a
+     skybridge, a landing pad, a spire, a vent stack, a maglev rail, with new
+     textures (a window facade and its night glow, a panel, a pad, a roof,
+     a vent) by a committed script, `tools/art/city_blocks_art.py`. The
+     whole surface is city, so it is drawn in three tiers: the blocks
+     near; each district merged into one textured mass with its lit windows
+     painted on, middling; and the planet's night-light map far. The tab
+     shows the three tiers by distance, with a switch to tint each tier.
+   - **The green world**: terraced garden towers of timber and the game's
+     leaves, glass domes, solar canopies (a new texture), the game's
+     windmills and water mills, aqueducts on their trestles (the game's
+     wall props), crops, orchards and still water, monorail; and the
+     orbital garden rings seen from orbit.
+   Every piece is one of: the game's terrain cells and atlas, its settlement
+   textures, its baked props (power, automation and wall props, the Loon),
+   its tree, M5's figure, or a new block textured by a committed script.
+   In the game the new pieces are baked models and new cell kinds, written
+   up in their own change when those worlds are built (`star-systems`).
+
+10. **The voyage is one take, with no cuts** (owner, 2026-12-01: "when the
+    ship leaves the planet and flies to another star I don't want any cuts.
+    The ship will fly down to each planet and the camera will follow it so
+    you can see the details on each planet and fly back up to space.
+    Basically I want unedited single take of following the spaceship
+    around. Hence why we use floating precision. Maybe a fly by of a couple
+    more planets and moons in the abductee system would be cool"). Version
+    6 cut from the departure to each world (an orbit, a dip to black, a
+    flight over its kit); version 7 makes the departure and the three
+    worlds one shot, about 2 minutes:
+    - **The route.** Up from the camp slowly (decision 8), then most of
+      an orbit of the home planet (owner, 2026-12-01: "fly up the
+      tenebris planet slowly and orbit around for a bit then zoom to
+      visit other planets"): about 20 s rising 1.5 km (the cells hand over to the whole planet at 900 m), then a short arc of the orbit (owner, 2026-12-01: "ship spends way too much time orbiting home planet, cut that down to about 1/4": about a quarter of version 8's orbit time), spiralling out to 2.1 km up, the camera above and behind the saucer looking down at the planet turning below it, over the night
+      side to the sunlit side and round, before it speeds away. Then
+      fly-bys in the home system: the moon (R 300 m), a frozen world (R 2400 m), and the
+      ringed gas giant (R 9600 m) with two moons of its own (R 600 m, 300
+      m); out past the star; across to the dead world's red dwarf, down to
+      its surface, along it, up; across to the city world's star, down onto
+      its night side, between its towers, up; across to the green world's
+      star, down by day, over its gardens, up and away. Radii sit on the
+      gold-standard ladder.
+    - **The camera follows the saucer** from behind and above along its
+      heading; near a world, "up" is that world's up, so the horizon
+      stays level as it comes down and goes up. Nothing jumps: every leg
+      starts where the last one ends, in position, heading and speed.
+    - **The camera never flips** (owner, 2026-12-01: "camera flips multiple
+      times when ship goes to hyperspace ... these unexplained flips make it
+      look cheap"). Near a body "up" is that body's up; far from every body
+      (past a few radii) it is the leg's own up, which turns smoothly about
+      the line of travel from the up the saucer left with to the up it will
+      arrive with. The camera is a rig: rules give where it wants to be
+      and which way is up, and it chases them at a capped rate (70 degrees a
+      second round the saucer, 45 for its roll, its up carried along with
+      the view), so a target that jumps makes it swing, never cut. Measured
+      at 60 frames a second over the whole voyage, no frame turns more than
+      6 degrees (version 8: 58 frames over 8 degrees, the worst 167). Up is always square to the heading out there, so it can
+      never pass through it, and the frame of reference changing halfway
+      between two stars changes nothing on screen.
+    - **Fly-bys are framed on the body** (owner, 2026-12-01: "camera not
+      getting good shots of neighbouring planets and gas giant moons"):
+      while the saucer passes a body the camera rises above and behind it
+      and looks down past it at the body below, as in the orbit of home,
+      eased in and out over a second and a half. The gas giant's second
+      moon gets its own pass.
+    - **Speed by a factor, not a step.** Between bodies the saucer's
+      distance from where it left grows by a factor each second and its
+      distance to where it is going shrinks by one, so a 300 m moon and a
+      4-light-year crossing both take seconds and both read as flight.
+      Between stars the near dust streaks past as it speeds up.
+    - **Floating origin, as the game does it** (CLAUDE.md, "All position
+      math stays in the floating origin"). Every body and kit has its
+      position stored in double precision; each frame the camera's
+      position is subtracted before anything goes to the GPU in 32-bit
+      floats, so whatever is near the camera is exact, whether the camera
+      is at the camp or four light years out.
+    - **Scaled space for what is very far.** A body further than the far
+      plane is drawn at the far plane's distance, scaled by the same
+      factor, so it covers the same angle; with the logarithmic depth
+      buffer that keeps a star, a gas giant and a garden tower 30 m away
+      in one frame without clipping.
+    - **Each world's levels of detail as at home.** Below a height its
+      kit (decision 9) fades in over its fade time and its sphere fades
+      out; above it, the other way round. The fade starts when the
+      saucer crosses the height and runs for its time (CLAUDE.md, "A fade
+      is a moment in time"). The sky turns from black to the world's own
+      sky, and its haze closes in, as the saucer comes down through the
+      air; the dead world has none.
+    - **Light** comes from each system's own star: the dead world's red
+      dwarf at dusk, the city world's star behind the planet (its night
+      side), the green world's star high overhead.
+    In the game this is the same scene played through the real planet
+    renderer and its levels of detail (`star-systems`, `ship-tiers`); the
+    mockup is its storyboard.
+
+11. **The question: a dish comes down and fires into the player's head**
+    (owner, 2026-12-01: "the last scene with the info beam you got it
+    wrong, a giant dish like ray gun should pop down from the ceiling and
+    shoot the player in the head, also the player was facing the wrong
+    direction, we should be facing the aliens"). Still in first person:
+    - the player faces the two aliens across the cabin, both in view,
+      from the first frame of Aboard to the end of the question;
+    - "What path will you take?"; then a hatch in the dome opens and a big
+      dish on an arm drops out of the ceiling between the player and the
+      aliens, swings to aim at the player's eyes, charges (rings of light
+      run in to its focus) and fires one beam straight into the view;
+    - the beam fills the frame white, and the white is the way into the
+      vortex. The aliens' own beams of version 6 are gone.
+    The dish is made of the cabin's own pieces (the alien panel, the
+    game's iron, the mint light), one lathed form with no part stuck on.
+
+12. **The vortex shows technology advancing** (owner, 2026-12-01: "the
+    tech should be more advanced, use things like cars, trains, power
+    plants, spaceships, planes, etc as well showing the tech advancing").
+    The models fly past in the roadmap's order, so the player sees the
+    road ahead from the windmill to the starship:
+    - the first loop's and phase 4's: the windmill, the water mill, the
+      noria, the canoe, the power pole;
+    - mass transport: the hand cart and the horse cart, a car, a steam
+      train, a sailing ship, an airship;
+    - flight and industry: an aeroplane, a coal plant, a refinery;
+    - nuclear and rocketry: a reactor, a rocket;
+    - space: a station, a fusion ship, an antimatter starship.
+    Each is the model its own mockup already builds (M38 land transport,
+    the industry page, the hangar, ship tiers, stations), taken into one
+    shared kit with those pages' textures, so the vortex shows what those
+    pages show. They come in eras: each era's models arrive together, the
+    tunnel's colour shifts from warm to cold as the eras pass, and the
+    speed rises.
+
+13. **The abduction, the saucer and the lift-off, again** (owner, 2026-12-01,
+    on version 9's screenshots: "getting sucked up into the spaceship needs
+    work, the ship needs to be more detailed, there needs to be a light
+    source coming from the bottom of the ship. bottom of the ship should
+    have an opening into the interior"; "the ship flying up looks
+    unnatural, like it snapped to 90 degrees flying away. it should
+    gradually rise with a dynamic camera that starts out tangent to the
+    surface and angles up slightly to view down towards the ground. the
+    ship should transition from y = up from surface to having the world up
+    value by the time it reaches orbit"; "dude is not facing aliens";
+    "replay is broken, the ship is tilted. this only happens when you
+    scrub through the timeline"):
+    - **The saucer** is one lathed hull with more to it: a stepped
+      underside of the alien panel in rings, a rim band of lamps set into
+      it, an upper hull of the game's iron with a ring of windows under the
+      dome, and an **opening in its belly**: a round well up into the
+      cabin, its walls and ceiling lit from inside. The cabin of decision 7
+      sits above that well (the beam well in its floor).
+      Only the outer ring turns: the stepped underside, the rim's lamps and
+      the upper hull spin about the axis; the dome with its portholes, the
+      cabin under it, the well and the beam stay still (owner, 2026-12-01:
+      "the middle module of the spaceship shouldn't spin, because that would
+      be very disorienting").
+    - **The light comes from that opening**: a real light shining down
+      from the belly (it lights the ground, the camp and the sleeper), the
+      beam a cone from the opening's rim to the ground, motes rising in it.
+    - **Sucked up**: the player rises up the beam into the opening, turning
+      slowly; the view goes into their eyes looking up into the lit well,
+      which fills the frame as they pass through it into the cabin.
+    - **Lift-off, gradual**: the saucer moves off along the ground and rises
+      steadily on a curve, from its hover to orbit height, with no corner;
+      the orbit is the end of that curve. The camera starts behind it level
+      with the ground (tangent to the surface) and, as it climbs, rises and
+      tilts to look down past it at the ground falling away.
+    - **The saucer's own up** is the ground's up near a surface and turns to
+      the camera's up by orbit height (owner, 2026-12-01: "when flying
+      between planets the saucer flips over a lot, please make sure the
+      belly points downward instead of up towards the screen"; version 10
+      used the system's fixed up, which the camera's turning up disagreed
+      with), so between worlds the belly always faces the bottom of the
+      screen, and it settles level onto each world. The camera's up is the
+      rig's, which turns at a capped rate, so the saucer never flips either. Measured
+      at 60 fps over the voyage: frames with the belly turned toward the top
+      of the screen went from 4,157 of 13,485 to none, and the saucer's up
+      turns at most 3.3 degrees a frame (14.6 before).
+    - **In first person the player's body is not drawn**: in the cabin the
+      view faces the aliens with nothing of the player in front of it.
+    - **Scrubbing never leaves state behind**: each frame resets what any
+      shot moves (the saucer's turn, tilt and place), so a scene looks the
+      same however it was reached.
+    - **No gimbal lock** (owner, 2026-12-01: "gimbal lock issues, please
+      fix, the causes the camera to flip wildly", on the beam's look up
+      into the well). A camera is never aimed with an up that can lie along
+      its line of sight: a shot that turns from looking level to looking
+      straight up turns between two orientations, each with a well-defined
+      up, by quaternion slerp. Every shot is measured frame by frame at 60
+      frames a second, outside the cuts between shots, and no frame may
+      turn more than 8 degrees.
+
+14. **Sequoia, visited** (owner, 2026-12-01: "we should also visit
+    sequoia"). Tenebris's sister planet (M1: brown air, green seas, giant
+    redwoods with a bare bole and a rust-red crown, glowing fungus flats).
+    The saucer lands there as on the three worlds: down through its brown
+    air, low over a redwood grove on tan sod by a green river, and up. Its
+    sphere uses M1's own painted map (`planets/map_sequoia.png`); its kit is
+    the game's hex cells in tan sod and silt, giant redwoods two cells
+    thick (the game's bark, a rust-red crown in the game's leaves tinted),
+    and pale mushrooms. In the mockup it has the home planet's radius, as
+    M1 puts them on the same rung; both are at the mockup's 1,200 m, not
+    M1's 4,800 m, until the home system is rebuilt from M1.
+
+15. **No moons** (owner, 2026-12-01: "Skip all moons"). The route passes no
+    moon: not the home planet's, not the gas giant's two. From home it goes
+    to Sequoia, the frozen world and the gas giant, then out to the stars:
+    no pass by the sun either (owner, 2026-12-01: "let's also cut out the
+    sun"). The moons and the sun stay in the sky as scenery.
+
+16. **The aliens talk** (owner, 2026-12-01: "need some audio blips for the
+    aliens talking, see Tom Lander for how we did that with the dialog", "a
+    lot of this is two different aliens talking"). As Tom Lander's dialog
+    does it (`src/game/dialog_hud.lua`, `audio_manager.lua` at `bb55add`):
+    each line types out in a dialog bar with the speaker's name, and while
+    it types a looping gibberish warble plays (Tom Lander's `talk.wav`,
+    copied with provenance), restarted for each line and stopped when the
+    line is done; the line lingers, then the next comes. The two aliens are
+    told apart by the warble's pitch (the elder, Zib, higher; the younger,
+    Quo, lower) and the bar's name. In the cabin the speaker's mouth moves
+    while their line types. The script is the owner's:
+    - aboard, Zib: "Welcome, caveman. Our calculations have told us that you
+      will be extinct in approximately 2000 years. We would like to help
+      you prevent that!"; Quo: "First before we tour the galaxy to see
+      other worlds, I need a pee break." The saucer goes to Sequoia;
+    - at Sequoia, decision 17; then Quo: "Ahh that was better. Sorry,
+      caveman, I figured peeing on your home planet would be
+      disrespectful"; Zib: "Now let's go visit some other planets you have
+      in your solar system.";
+    - the frozen world, Quo: "Ooh it's the ice one!" and the rings, Quo:
+      "Ooh that one has a nice ring", each with photographs (decision 18);
+    - the dead world, Zib: "Our first extra-solar stop! Necromoria. We
+      don't know the actual name, because they all died. Seems they have
+      blown themselves up through war.";
+    - the city world, Zib: "Next stop: Metropoline! Biggest shopping mall in
+      the galaxy! Oooh... Ahh....."; Quo: "One down side is the atmosphere
+      is unbreathable, still quite the sight though!";
+    - the green world, Zib: "Our last stop: Solaria! Look, caveman, this
+      civilization is self sustaining! They don't really need to conquer
+      other planets to survive!"; Quo: "Booooooring!!!!!";
+    - the question becomes Zib's: "Caveman, we are now going to bestow upon
+      you the knowledge of multiple generations of your people from other
+      dimensions and timelines. You do what you will with this
+      knowledge..... Good luck!", and then the dish fires (decision 11).
+    - back on land in the morning (owner, 2026-12-01: "once the player is
+      back on land, one of the aliens should quip: We'll be keeping an eye
+      on you!"), Quo, from the saucer as it climbs away over the camp:
+      "We'll be keeping an eye on you!"; the branch picker comes after it.
+    The three worlds are named Necromoria, Metropoline and Solaria
+    everywhere (the chapters and the kit tabs). In the game the lines are
+    locale keys, as all text is.
+
+17. **The pee break at Sequoia.** The saucer stops over Sequoia's river and
+    hangs there. Quo goes down the beam to the bank, stands with his back to
+    the camera facing the water, and a thin trickle arcs into the river
+    with rings on the water and its sound; then he goes back up the beam,
+    quickly. Played for a laugh, kept to that: seen from behind, at a
+    distance.
+
+18. **Photographs** (owner, 2026-12-01: "just some camera flashes coming
+    out of the ship aimed at the planet"). At the frozen world and at the
+    gas giant's rings the saucer takes pictures: three or four camera
+    flashes pop from its rim on the side facing the planet, each a burst of
+    light thrown toward the planet that dies in a fraction of a second,
+    with a shutter click. The screen itself does not flash.
+
+19. **Portholes outside** (owner: "Change the dome area of the saucer a bit
+    because when inside the space ship it has little portholes, so that is
+    ideal for the exterior"). The glass dome becomes the cabin's own roof
+    seen from outside: the alien panel, a ring of round lit portholes, one
+    for each round window in the cabin wall, painted into the dome's
+    texture, and a small lit cap at the top.
+
+20. **Sound effects, for the game and the mockup** (owner: "add some sfx
+    for the game too"). Made the `sound-effects` skill's way (recorded CC0
+    first, synthesised by `tools/audio/gen_sfx.py` where nothing recorded
+    fits, every original named in the sources): the saucer's hum, the
+    tractor beam's loop, the lift up the beam, the beam-down and beam-up,
+    the camera shutter, the dish's charge and its shot, the jump between
+    stars, the vortex's rush, the trickle, and the morning wake. They go to
+    `assets/audio/sfx/` with their manifest rows, for the game's cutscene
+    when it is built, and the mockup plays them.
+
+21. **Music** (owner: "Would be nice of you to compose some music using the
+    Tom Lander + crab-breeze music skills"). Made the `music-authoring`
+    skill's way: motifs written down first, a Strudel score of General MIDI
+    instruments, exported to MIDI and an LMMS project, rendered with real
+    instruments, loudness-normalised to OGG and MP3. The direction is the
+    skill's recommendation until the owner chooses (quiet and sparse): a
+    night motif at the camp, a wonder theme for the voyage that grows at
+    each world, and a swell for the vortex. The mockup plays it under the
+    cutscene, with a sound switch.
+
+22. **Fixes on version 14** (owner, 2026-12-01):
+    - **The photographs' light** ("photography cone appears to be inverted,
+      pointy end is the source, wide end is the destination, light cones
+      should feather/taper off at the wide end"): the cone's narrow end is
+      at the saucer's rim and its wide end toward the planet, and its light
+      fades along its length to nothing at the wide end.
+    - **The windmill** ("wind mill seems busted"): the baked props' turning
+      parts are modelled about their own centre and placed by the game's
+      code at a pivot (`power.rs`: the windmill's sails and hub at HUB
+      (0, 4.1, 1.05), the water mill's wheel and axle at AXLE (1.8, 0.9,
+      0); `automation.rs`: the noria's wheel, buckets and axle at AXLE
+      (0, 1.9, 0)). The mockup's loader left them at the foot; it now puts
+      each at its pivot, so the windmill, the water mill and the noria are
+      whole in the kits and the vortex.
+    - **Longer lines stay longer** ("we need to hold the longer dialog on
+      screen a little longer"): after a line has typed out it stays for 1.4
+      s plus 0.035 s a character (a 140-character line, 6.3 s), not a flat
+      1.8 s.
+    - **"Oooh... Ahh....." on the approach** ("should be saved for when we
+      approach the planet"): Zib's Metropoline line ends at "Biggest
+      shopping mall in the galaxy!", and "Oooh... Ahh....." comes as the
+      saucer comes down to the city.
+    - **Talk when flying low** ("I would like a bit of commentary when we
+      are flying down low"): a line or two over each world's ground. These
+      are drafted, not the owner's (recommendation taken, ask only with
+      screenshots; rewrite freely):
+      - Sequoia, coming down to the grove, Quo: "Ooh, nice trees. Very
+        private.";
+      - Necromoria, Quo: "Still warm down there. Don't touch anything.";
+        Zib: "Look, caveman. Their windmills outlived them.";
+      - Metropoline, after Quo's line on the air, Quo (the owner's line,
+        2026-12-01): "I wanna get some Prodermon cards, maybe we'll come back
+        after we drop off caveman.";
+      - Solaria (the owner's lines, 2026-12-01), Zib: "People and plants
+        living in harmony. It's a utopia!"; Quo: "Not one shopping mall.
+        Tragic."
+    - **The pee break is asked for on leaving home** ("the pee comment
+      should start when we are about to fly away from Tenebris to Sequoia"):
+      Quo's line moves from the cabin to the end of the orbit of home, just
+      before the saucer turns for Sequoia.
+    - **No long pause after Solaria** (owner, 2026-12-01: "there's quite a
+      long pause after Solaria, let's trim some time off that so we can get
+      to the mind zapping"): the climb away from Solaria is cut from 13 s to
+      7 s, and the dish starts down as Zib finishes his line, not after it
+      has lingered (the question shot 16 s, not 19). From the last line at
+      Solaria to the dish firing is about 22 s, not 31.
+    - **The aliens are in the shot when the dish fires** ("ending scene
+      doesn't have any aliens in it when you get shot by the ray gun"): the
+      dish comes down lower and nearer, between the player and the aliens
+      but above their heads, and the view stays on the aliens with the
+      dish above them, so all three are in frame as it fires.
+
+## Open questions (recommendations taken, ask only with screenshots)
+
+- Bedroll recipe: 6 fibre (recommended) or fibre and a hide.
+- The cutscene plays once per world (recommended), or again from the
+  bedroll on request.

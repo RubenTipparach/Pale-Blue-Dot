@@ -1,0 +1,14 @@
+{
+  "name": "pbd-music",
+  "private": true,
+  "type": "module",
+  "description": "Strudel score -> multitrack MIDI -> LMMS project (music-authoring skill)",
+  "scripts": {
+    "postinstall": "node patch_kabelsalat.mjs"
+  },
+  "dependencies": {
+    "@strudel/core": "^1.2.6",
+    "@strudel/mini": "^1.2.6",
+    "@strudel/transpiler": "^1.2.6"
+  }
+}

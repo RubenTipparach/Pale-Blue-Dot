@@ -202,6 +202,18 @@ That text belongs in a mockup's modal, an OpenSpec change, a doc or the reply
 in chat. A one-line instruction for using a control may stay, such as how to
 rebind a key. A debug overlay is a developer tool and stays behind its key.
 
+## Pixelify Sans is banned (owner, 2026-12-01)
+
+**Standing instruction from the user:** "this font should be banned in
+claude md, it is a horrible font" (on M41's "WHAT PATH WILL YOU TAKE?"
+plaque, set in Pixelify Sans). No mockup, page or game screen uses
+Pixelify Sans:
+- mockups set their text in the game's own fonts: VT323
+  (`assets/fonts/VT323-Regular.ttf`, or Google Fonts' VT323) and the
+  pixel kit font (`assets/fonts/kit-font.png`);
+- a page that still loads Pixelify Sans switches to VT323 the next time it
+  is republished, as an older mockup moves its text into modals.
+
 ## Nothing in a mockup spins on its own (owner, 2026-11-12)
 
 **Standing instruction from the user:** "dont auto spin anything lol". A
