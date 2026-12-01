@@ -57,6 +57,13 @@
   core tests on the mission chain with an old world's record.
 - [ ] 2.2 Sleeping runs the clock to night. Verify: an app test.
 - [ ] 2.3 The cutscene as a scripted scene, played once per world, skippable.
+  (2026-12-01, step 2b: in the engine the world's first bedroll sleep starts it instead of the
+  clock jump; when it ends or is skipped the clock moves on by the night (06:00) and the sleep is
+  counted for the missions as before; `intro.played` in the world's directory keeps it to once
+  per world (an old world has none and plays it on its next sleep; save test
+  `the_intro_plays_once_per_world_and_an_old_world_has_not_seen_it`); later sleeps are as
+  before; `--cutscene-done` marks it played (`--intro-done` was already the starter trunk's).
+  Not yet played through by a bot: the sleep was checked in code and by the save test only.)
   Verify: for the desktop session's playtest.
 - [ ] 2.4 The branch picker on waking. Verify: an app test that a pick pins
   the branch.
@@ -90,7 +97,9 @@ now." Written up in the design before code.
   to morning under it; scaled space past 2,000 km (not needed so far: bodies at 2,700 km and the
   camera at 20,000 km draw without trouble in f32); the star field is a sphere 180 km round
   the planet, so out past Chloe the stars are gone - it should follow the camera; the landings
-  and far stars of steps 3 and 4.)
+  and far stars of steps 3 and 4. 2026-12-01, step 2b: the star field follows the eye past 8 km
+  from the planet's centre and is unchanged from the ground (design 23h); the first sleep is the
+  trigger, below at 2.3.)
 - [ ] 3.3 Warm the level of detail before the cutscene starts (each body's
   tiers and kit built and its pipelines compiled), so nothing pops or hitches
   between planets. Verify: no LATE_PIPELINE and no frame over budget in a run. (2026-12-01, partial: the black hold waits for every body's map and for the pipeline
@@ -100,7 +109,12 @@ now." Written up in the design before code.
   mesh pipelines came during the voyage (props and kits met on the climb), and on the fast build
   in a capture 387 of 4,418 frames were over 33 ms, almost all 10 to 20 s in, climbing through
   200 m to 1.5 km over the planet. Still to do: warm those (a slower sweep near home, or
-  `PrewarmProxy` stand-ins), the far worlds' kits, and a `--release --frame-log` measurement.)
+  `PrewarmProxy` stand-ins), the far worlds' kits, and a `--release --frame-log` measurement.
+  2026-12-01, step 2b (design 23h): the sun's cascades are not drawn where they could shade
+  nothing (night, or high over the ground) and the black hold holds the climb 20 frames at
+  each of 0..24 s. Fast build, real time, interleaved twice: frames over 33 ms 149, 156 -> 35,
+  34; climb p50 28 -> 23 ms, p95 58 -> 33, p99 72 -> 50; LATE_PIPELINE in play 2 -> 0. Still
+  to do: the far worlds' kits, the climb's remaining 23 ms median, and the release measurement.)
 - [ ] 3.4 The three far worlds, the cabin, the aliens, the dish and the
   vortex as baked models (CLAUDE.md, "Models are baked").
 

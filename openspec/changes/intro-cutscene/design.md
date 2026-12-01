@@ -501,6 +501,34 @@ also needs Fire and is a trunk leaf.
        through the locale file, the sound and music; (4) the three far worlds'
        kits, the vortex, and waking to the branch picker and the Missions
        screen.
+    h. **Seamless from planet to planet: the climb's cost** (measured
+       2026-12-01, step 2b, M4 Max Mac, fast build, a window, real time,
+       `--intro --frame-log`). The first run had 140 to 156 frames over 33 ms,
+       nearly all in the climb 8 to 22 s in (p50 28 ms, p95 58 ms). Turning
+       one part off at a time found it: without sun shadows 34 frames over;
+       without clouds, the terrain, the near field, towns or the column tier
+       hardly any change. The sun's cascades were drawn every frame for
+       nothing: at night the sun is under every horizon they cover, and the
+       shaders read them only where it stands over the receiver's
+       (`smoothstep(-0.0145, ...)`); and high over the ground a cascade's
+       sphere holds no receiver at all. So a cascade is fitted but not
+       drawn when its sphere is wholly above the caster shell or the sun is
+       more than 0.025 under the horizon everywhere in it, and is drawn the
+       first frame it can be again (`planet_shadow::shades_nothing`). Nothing
+       a cascade could shade is lost, so the picture is the same everywhere
+       (stills at the camp by night and by day differ from the old build no
+       more than two runs of the same build do); it is a cut without a look
+       change (CLAUDE.md, performance needs no permission). The late
+       pipelines met on the climb are warmed by holding the black hold's
+       camera 20 frames at each of 0, 4, ... 24 s of the climb before the
+       sweep. Before against after, interleaved twice in one sitting: over
+       33 ms in the whole voyage 149, 156 to 35, 34; the climb p50 28 to 23
+       ms, p95 58 to 33, p99 72 to 50; `LATE_PIPELINE` during play 2, 2 to 0.
+       Pinning the level-of-detail anchor at the camp was not needed: the
+       terrain and the near field cost nothing measurable there. The star
+       field, a sphere of 180 km round the planet, now follows the eye past
+       8 km from the planet's centre, so the stars stay out to 20,000 km and
+       are where they were from the ground.
 
 ## Open questions (recommendations taken, ask only with screenshots)
 

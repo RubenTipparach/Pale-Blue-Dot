@@ -506,6 +506,9 @@ pub struct Launch {
     /// `--intro` plays the intro cutscene once the world is ready
     /// (`intro-cutscene` design 23, step 2: the voyage through Aubade).
     pub intro: bool,
+    /// `--cutscene-done` marks the intro cutscene played in the world, so its
+    /// first sleep is an ordinary one (`--intro-done` is the starter trunk's).
+    pub cutscene_done: bool,
     /// `--overlay <name>` opens with that weather overlay showing (`wind`,
     /// `jet`, `currents`, `cloud`, `rain`, `humidity`, `sunlight`,
     /// `temperature`), as M would.
@@ -638,6 +641,7 @@ impl Launch {
             day: None,
             look_at: None,
             intro: false,
+            cutscene_done: false,
             overlay: None,
             map: map_screen::MapLaunch::default(),
             showcase: None,
@@ -1077,6 +1081,7 @@ impl Launch {
                     result.pitch = Some(degrees);
                 }
                 "--intro" => result.intro = true,
+                "--cutscene-done" => result.cutscene_done = true,
                 "--look-at" => {
                     i += 1;
                     result.look_at =
@@ -2597,7 +2602,10 @@ pub fn run(args: &[String]) {
         ),
     )
     // The intro cutscene (`intro-cutscene` design 23): `--intro` for now.
-    .insert_resource(intro::IntroCutscene::armed(launch.intro))
+    .insert_resource(intro::IntroCutscene::armed(
+        launch.intro,
+        launch.cutscene_done,
+    ))
     .add_systems(
         PreUpdate,
         intro::skip
@@ -2626,6 +2634,9 @@ pub fn run(args: &[String]) {
                 .before(pbd_app::render_origin::rebase),
             intro::settle
                 .after(pbd_app::render_origin::rebase)
+                .before(bevy::transform::TransformSystems::Propagate),
+            scene::center_stars
+                .after(intro::settle)
                 .before(bevy::transform::TransformSystems::Propagate),
         ),
     )

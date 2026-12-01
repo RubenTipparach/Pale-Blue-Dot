@@ -243,13 +243,14 @@ fn use_places(
     mut hotbar: ResMut<Hotbar>,
     mut survival: ResMut<Survival>,
     mut did: MessageWriter<pbd_app::missions::Did>,
-    (aim, fine, contact, walking, mut sun, air): (
+    (aim, fine, contact, walking, mut sun, air, mut intro): (
         Res<Aim>,
         Option<Res<PlanetFine>>,
         Option<Res<PlanetContact>>,
         Option<Res<WalkingState>>,
         ResMut<pbd_app::sky::Sun>,
         Option<Res<pbd_app::atmosphere::Air>>,
+        Option<ResMut<super::intro::IntroCutscene>>,
     ),
     walkers: Query<&avian3d::prelude::Position, With<Walker>>,
     space: pbd_app::SimSpace,
@@ -290,6 +291,17 @@ fn use_places(
                 conditions.exposure.worn = play::WornRecord::of(&save).worn();
                 places::sleep_through(&mut save, &conditions, secs);
                 survival.vitals = save.vitals();
+            }
+            // The world's first sleep plays the intro cutscene (`intro-cutscene`
+            // design 23g); it moves the clock on and counts the sleep when it ends.
+            if !save.intro_played()
+                && let Some(intro) = intro.as_deref_mut()
+                && intro.can_start()
+            {
+                save.mark_intro_played();
+                intro.start_after_sleep(secs);
+                info!("SLEEP at {hour:.2} plays the intro");
+                return;
             }
             sun.clock.advance(secs);
             let after = save.vitals();

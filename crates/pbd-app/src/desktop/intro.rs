@@ -19,7 +19,9 @@
 //!   pipeline cache has been quiet for 15 frames; then `INTRO_WARMED`,
 //!   `INTRO_PLAY` and a fade in. `INTRO_DONE` or `INTRO_SKIPPED` at the end.
 //!
-//! The first sleep in the bedroll does not start it yet; `--intro` does.
+//! The first sleep in a bedroll in a world starts it (`survival_places`),
+//! once per world (`WorldSave::intro_played`); `--intro` plays it at once,
+//! and `--cutscene-done` marks it played.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -43,6 +45,26 @@ const WARM_CAP_FRAMES: u32 = 1_800;
 
 /// Seconds of the route the warm-up's sweep moves the camera each frame.
 const SWEEP_STEP_S: f64 = 2.0;
+
+/// The climb over home is held at a few places on the way up, this many
+/// frames each, so what the world builds round the camera there (props and
+/// kits seen from the air) is drawn once, and compiled, behind the black.
+const CLIMB_HOLD_FRAMES: u32 = 20;
+
+/// The places on the climb it is held at, s into the voyage.
+const CLIMB_HOLDS_S: [f64; 7] = [0.0, 4.0, 8.0, 12.0, 16.0, 20.0, 24.0];
+
+/// Where the warm-up's camera is at warm frame `frame`: held at each place
+/// on the climb, then swept along the rest, then back at the start. `None`
+/// once the sweep is over.
+fn sweep_t(frame: u32, duration: f64) -> Option<f64> {
+    let held = CLIMB_HOLDS_S.len() as u32 * CLIMB_HOLD_FRAMES;
+    if frame < held {
+        return Some(CLIMB_HOLDS_S[(frame / CLIMB_HOLD_FRAMES) as usize].min(duration));
+    }
+    let t = CLIMB_HOLDS_S[CLIMB_HOLDS_S.len() - 1] + f64::from(frame - held) * SWEEP_STEP_S;
+    (t <= duration).then_some(t)
+}
 
 /// The fade in from black, s.
 const FADE_IN_S: f64 = 1.0;
@@ -84,12 +106,37 @@ pub struct IntroCutscene {
     clock_ran: bool,
     skipped: bool,
     saved: Option<Saved>,
+    /// Started by a sleep: the night's seconds, put on the clock and the
+    /// sleep counted for the missions when it ends.
+    after_sleep: Option<f32>,
+    /// `--cutscene-done`: mark it played in the world once it is open.
+    mark_done: bool,
 }
 
 impl IntroCutscene {
     /// Armed by `--intro`: it starts once the world is ready.
-    pub fn armed(armed: bool) -> Self {
-        Self { armed, ..default() }
+    pub fn armed(armed: bool, mark_done: bool) -> Self {
+        Self {
+            armed,
+            mark_done,
+            ..default()
+        }
+    }
+
+    /// Whether a sleep can start it now: nothing of it is playing.
+    pub fn can_start(&self) -> bool {
+        matches!(self.state, IntroState::Idle | IntroState::Done)
+            && self.voyage.is_none()
+            && self.saved.is_none()
+    }
+
+    /// Start it from a sleep of `secs` (`intro-cutscene` design 23g): the
+    /// clock stays at the hour slept in while it plays and is moved on by
+    /// the night when it ends or is skipped, and the sleep is counted then.
+    pub fn start_after_sleep(&mut self, secs: f32) {
+        self.state = IntroState::Idle;
+        self.armed = true;
+        self.after_sleep = Some(secs);
     }
 
     /// The voyage time the camera is at: the sweep while warming.
@@ -98,8 +145,7 @@ impl IntroCutscene {
             return self.t;
         }
         let duration = self.voyage.as_ref().map_or(0.0, |v| v.duration);
-        let swept = f64::from(self.warm_frames) * SWEEP_STEP_S;
-        if swept <= duration { swept } else { 0.0 }
+        sweep_t(self.warm_frames, duration).unwrap_or(0.0)
     }
 
     fn driving(&self) -> bool {
@@ -128,7 +174,14 @@ pub fn start(
     walkers: Query<&Position, With<pbd_app::walking::Walker>>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
+    save: Option<ResMut<pbd_app::saves::WorldSave>>,
 ) {
+    if std::mem::take(&mut intro.mark_done)
+        && let Some(mut save) = save
+    {
+        save.mark_intro_played();
+        info!("INTRO marked played (--cutscene-done)");
+    }
     if !intro.armed || intro.state != IntroState::Idle {
         return;
     }
@@ -270,7 +323,9 @@ pub fn advance(
     bodies: Query<&MeshMaterial3d<StandardMaterial>, With<super::scene::SystemBody>>,
     materials: Res<Assets<StandardMaterial>>,
     mut black: Query<&mut BackgroundColor, With<IntroBlack>>,
+    count: Option<Res<pbd_app::loading::FrameCount>>,
 ) {
+    let frame = count.map_or(0, |c| c.0);
     let Some(duration) = intro.voyage.as_ref().map(|v| v.duration) else {
         return;
     };
@@ -288,7 +343,7 @@ pub fn advance(
                     .and_then(|m| m.base_color_texture.as_ref())
                     .is_none_or(|t| assets.is_loaded_with_dependencies(t))
             });
-            let swept = f64::from(intro.warm_frames) * SWEEP_STEP_S > duration;
+            let swept = sweep_t(intro.warm_frames, duration).is_none();
             let warm = maps && swept && intro.quiet >= QUIET_FRAMES;
             if (warm && intro.warm_frames >= MIN_WARM_FRAMES)
                 || intro.warm_frames >= WARM_CAP_FRAMES
@@ -300,7 +355,7 @@ pub fn advance(
                     );
                 }
                 info!("INTRO_WARMED frames={}", intro.warm_frames);
-                info!("INTRO_PLAY");
+                info!("INTRO_PLAY frame={frame}");
                 intro.state = IntroState::Playing;
                 intro.t = 0.0;
             }
@@ -330,10 +385,16 @@ pub fn finish(world: &mut World) {
     if !done {
         return;
     }
-    let (skipped, clock_ran, saved, t) = {
+    let (skipped, clock_ran, saved, t, slept) = {
         let mut intro = world.resource_mut::<IntroCutscene>();
         intro.voyage = None;
-        (intro.skipped, intro.clock_ran, intro.saved.take(), intro.t)
+        (
+            intro.skipped,
+            intro.clock_ran,
+            intro.saved.take(),
+            intro.t,
+            intro.after_sleep.take(),
+        )
     };
     if skipped {
         info!("INTRO_SKIPPED at {t:.2} s");
@@ -341,8 +402,22 @@ pub fn finish(world: &mut World) {
         info!("INTRO_DONE at {t:.2} s");
     }
     *world.resource_mut::<Screen>() = Screen::Playing;
-    if clock_ran && let Some(mut sun) = world.get_resource_mut::<pbd_app::sky::Sun>() {
-        sun.running = true;
+    if let Some(mut sun) = world.get_resource_mut::<pbd_app::sky::Sun>() {
+        if clock_ran {
+            sun.running = true;
+        }
+        // The night slept through under it, as a sleep without it moves the clock.
+        if let Some(secs) = slept {
+            sun.clock.advance(secs);
+            info!("SLEPT under the intro to {:.2}", sun.clock.hour());
+        }
+    }
+    if slept.is_some() {
+        world.write_message(pbd_app::missions::Did::new(
+            pbd_core::missions::Kind::Sleep,
+            "bedroll",
+            1,
+        ));
     }
     let mut ours = world.query_filtered::<Entity, Or<(With<IntroBlack>, With<IntroSaucer>)>>();
     for entity in ours.iter(world).collect::<Vec<_>>() {
