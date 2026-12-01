@@ -155,7 +155,8 @@ fn screens(
     };
     let now = *screen;
     env.paused = matches!(now, Screen::Pause | Screen::Settings | Screen::Saves);
-    env.ducked = !env.paused && now != Screen::Playing;
+    // The intro cutscene plays the world unducked (`intro-cutscene` design 23j).
+    env.ducked = !env.paused && !matches!(now, Screen::Playing | Screen::Cutscene);
     if let Some(before) = *was
         && before != now
     {

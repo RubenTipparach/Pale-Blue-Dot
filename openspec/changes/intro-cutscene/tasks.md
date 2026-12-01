@@ -116,5 +116,13 @@ now." Written up in the design before code.
   34; climb p50 28 -> 23 ms, p95 58 -> 33, p99 72 -> 50; LATE_PIPELINE in play 2 -> 0. Still
   to do: the far worlds' kits, the climb's remaining 23 ms median, and the release measurement.)
 - [ ] 3.4 The three far worlds, the cabin, the aliens, the dish and the
-  vortex as baked models (CLAUDE.md, "Models are baked").
+  vortex as baked models (CLAUDE.md, "Models are baked"). (2026-12-01, step 3: the saucer and the cabin baked
+  (`tools/art/saucer_model.py`, `cabin_model.py`, textures by `saucer_art.py`), the aliens as
+  townsfolk figures in their own swatches, the opening shots Asleep, The beam and Aboard, the
+  dialog bar and warble, the music player and the effects, the planet's shadow on the saucer and
+  the bodies (design 23i to l). Screenshots `docs/screenshots/intro-engine/step3-*.png`. Fast
+  build, real time, the whole cutscene against step 2b in one sitting, twice: frames over 33 ms
+  63, 51 (step 2b's 73.6 s) against 54, 54 (step 3's 106.6 s); p99 34.1, 33.4 against 31.4,
+  31.4 ms; no `LATE_PIPELINE` in play. Still to do: the far worlds, the dish, the vortex, the
+  pee break, the motes in the beam, the cabin's star chart, and a release measurement.)
 

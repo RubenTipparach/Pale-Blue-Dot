@@ -226,18 +226,56 @@ pub fn move_bodies(
     frame: Res<pbd_app::PhysicsFrame>,
     render: Res<pbd_app::planet::PlanetRenderFrame>,
     sun: Res<pbd_app::sky::Sun>,
-    mut bodies: Query<(&SystemBody, &mut Transform)>,
+    mut bodies: Query<(
+        &SystemBody,
+        &mut Transform,
+        &MeshMaterial3d<StandardMaterial>,
+    )>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
     let turn = sun.sky_rotation().as_dquat();
     let placed = aubade.0.placed(sun.clock);
-    for (body, mut transform) in &mut bodies {
+    let star = System::star_from_home(sun.clock);
+    for (body, mut transform, material) in &mut bodies {
         let Some(at) = placed.iter().find(|p| p.index == body.0) else {
             continue;
         };
         // Render space: physics less the render origin, in f64.
         transform.translation = (turn * at.position_m - frame.0.origin - render.origin).as_vec3();
+        // In Tenebris's shadow, a body is dark (design 23l): the sun's light
+        // on it is the share of the star's disc the planet leaves it.
+        let lit = pbd_core::system::sunlight_past(
+            at.position_m,
+            bevy::math::DVec3::ZERO,
+            f64::from(pbd_app::planet::PLANET_RADIUS),
+            star,
+        ) as f32;
+        shade(&mut materials, &material.0, lit);
     }
 }
+
+/// Scale a material of its own by `lit` (0..1) of the sun's light, kept
+/// over a starlit floor, changing it only when it moves: its glow is left
+/// as it is.
+pub fn shade(
+    materials: &mut Assets<StandardMaterial>,
+    handle: &Handle<StandardMaterial>,
+    lit: f32,
+) {
+    let k = lit.clamp(0.0, 1.0).max(SHADED_FLOOR);
+    let Some(m) = materials.get(handle) else {
+        return;
+    };
+    let now = m.base_color.to_linear().red;
+    if (now - k).abs() > 0.004
+        && let Some(m) = materials.get_mut(handle)
+    {
+        m.base_color = Color::linear_rgb(k, k, k);
+    }
+}
+
+/// What a body or the saucer keeps in full shadow: the starlight's share.
+pub const SHADED_FLOOR: f32 = 0.04;
 
 /// How far the star field's centre may stand from the eye, m. Within it the
 /// field stays centred on the planet as it always was, so nothing changes

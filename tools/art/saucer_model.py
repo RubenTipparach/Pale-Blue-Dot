@@ -45,7 +45,8 @@ CREASE_DEG = 50.0
 class Lathe:
     """A profile [(r, y), ...] turned round y in `segments` steps."""
 
-    def __init__(self, name, texture, glow, part, profile, segments, u_repeats, v_metres, v_from_end=False):
+    def __init__(self, name, texture, glow, part, profile, segments, u_repeats, v_metres, v_from_end=False,
+                 arc=(0.0, 2.0 * math.pi)):
         self.name, self.texture, self.glow, self.part = name, texture, glow, part
         self.pos, self.nrm, self.uv, self.idx = [], [], [], []
         # The profile's segments, their 2D normals (dy, -dr), and their lengths.
@@ -78,7 +79,7 @@ class Lathe:
             base = len(self.pos)
             for (r, y), (nr, ny), v in ends:
                 for k in range(segments + 1):
-                    a = 2.0 * math.pi * k / segments
+                    a = arc[0] + arc[1] * k / segments
                     c, s = math.cos(a), math.sin(a)
                     self.pos.append((r * c, y, r * s))
                     self.nrm.append((nr * c, ny, nr * s))
@@ -91,16 +92,15 @@ class Lathe:
                 c, d = a + row, b + row
                 tri = [a, c, b, b, c, d]
                 # wind each triangle counter-clockwise seen from its normal's side
-                if not self._facing(a, c, b, n2, k, segments):
+                if not self._facing(a, c, b, n2, arc[0] + arc[1] * (k + 0.5) / segments):
                     tri = [a, b, c, b, d, c]
                 self.idx += tri
 
-    def _facing(self, a, b, c, n2, k, segments):
+    def _facing(self, a, b, c, n2, ang):
         pa, pb, pc = self.pos[a], self.pos[b], self.pos[c]
         e1 = [pb[j] - pa[j] for j in range(3)]
         e2 = [pc[j] - pa[j] for j in range(3)]
         cross = (e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0])
-        ang = 2.0 * math.pi * (k + 0.5) / segments
         n = (n2[0] * math.cos(ang), n2[1], n2[0] * math.sin(ang))
         return sum(cross[j] * n[j] for j in range(3)) >= 0.0
 

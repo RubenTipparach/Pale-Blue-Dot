@@ -112,6 +112,7 @@
         "thunder_crack": (takes: 2, volume_db: -4.0, cap: 3, full_within_m: 150.0, audible_m: 9000.0, stream: true),
         "thunder_roll": (takes: 3, volume_db: -5.0, cap: 3, full_within_m: 150.0, audible_m: 9000.0, stream: true),
         "tool_break": (volume_db: -4.0, cap: 1),
+        "talk": (volume_db: -10.0, cap: 1, full_within_m: 10.0, audible_m: 200.0, looped: true),
         "tractor_beam": (volume_db: -7.0, cap: 1, full_within_m: 15.0, audible_m: 300.0, looped: true),
         "trickle": (volume_db: -8.0, cap: 1, full_within_m: 4.0, audible_m: 60.0),
         "ui_back": (volume_db: -9.0, cap: 2, bus: Menus),

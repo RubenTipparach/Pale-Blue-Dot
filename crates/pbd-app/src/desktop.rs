@@ -26,6 +26,8 @@ mod guide;
 mod hud;
 mod intro;
 mod intro_models;
+mod intro_shots;
+mod intro_talk;
 mod join_ui;
 mod kitchen;
 mod map_herds;
@@ -2621,6 +2623,8 @@ pub fn run(args: &[String]) {
             intro::save_roots,
             intro::advance,
             intro::spin_ring,
+            intro::stage_people,
+            intro::stage_sound,
             intro::finish,
         )
             .chain()
@@ -2640,6 +2644,10 @@ pub fn run(args: &[String]) {
             scene::center_stars
                 .after(intro::settle)
                 .before(bevy::transform::TransformSystems::Propagate),
+            intro::lights
+                .after(talk::talk_light)
+                .before(pbd_app::carried_light::gather),
+            intro::shade_saucer.after(intro::settle),
         ),
     )
     // MEASUREMENT: `PBD_EYE_PATH`, the waterline videos' camera (`eye_path`).

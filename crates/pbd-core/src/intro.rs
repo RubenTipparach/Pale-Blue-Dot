@@ -506,6 +506,12 @@ impl Voyage {
         voyage
     }
 
+    /// Each fly-by's framing window, [from, to] s into the voyage, in the
+    /// route's order (Sequoia, Chloe, Frostbite).
+    pub fn fly_windows(&self) -> &[(f64, f64)] {
+        &self.fly
+    }
+
     /// The legs' speeds, checked as M41 does: none needs less than 1.5.
     pub fn slack(&self) -> f64 {
         self.legs

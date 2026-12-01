@@ -990,6 +990,17 @@ interact:
     shut_sluice: "Shut the {thing} sluice"
     open_sluice: "Open the {thing} sluice"
   key: F
+intro:
+  # The intro cutscene's aliens (`intro-cutscene` design 16 and 23j): their
+  # names over the dialog bar and their lines, the owner's script.
+  name:
+    zib: ZIB
+    quo: QUO
+  line:
+    welcome: "Welcome, caveman. Our calculations have told us that you will be extinct in approximately 2000 years. We would like to help you prevent that!"
+    planets: "Now let's go visit some other planets you have in your solar system."
+    chloe: "Ooh, Chloe! Look at all its moons!"
+    frostbite: "Ooh, Frostbite! The ice one!"
 inventory:
   fish: fish
 item:

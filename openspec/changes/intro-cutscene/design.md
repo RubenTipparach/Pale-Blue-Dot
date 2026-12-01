@@ -546,6 +546,63 @@ also needs Fire and is a trunk leaf.
        tiles, drawn by the same functions). It carries its own light: a
        soft lamp over the hull and its glowing parts.
 
+    j. **The aliens' words and the sound in the engine** (step 3). The lines
+       are locale keys (`intro.line.*`, the owner's script, and the names
+       `intro.name.*`), typed at 30 characters a second in a stone-framed bar
+       low in the middle of the screen, in the kit's font, with the speaker's
+       name over them; each line starts at its time or 0.4 s after the last
+       has gone and stays its typing time plus 1.4 s and 0.035 s a character,
+       as M41's. In the engine today only the lines the engine's route has:
+       Zib's welcome in the cabin, "Now let's go visit..." after Sequoia, and
+       Quo at Chloe and at Frostbite (the pee break and the far worlds come
+       with their scenes). While a line types Tom Lander's talk warble
+       (`assets/audio/sfx/talk.ogg`, cue `talk`) loops at the speaker's pitch
+       (Zib 2.0, Quo 1.45), and the speaker's mouth moves. The music plays on
+       the music bus through a small player (`audio::Music`): the night cue
+       from the camp to the cabin, the voyage's loop under the voyage, faded
+       into each other. The saucer's hum and the tractor beam loop and the
+       beam's lift and the photographs fire at M41's times. The world's bus is
+       not ducked under the cutscene, as it is under a menu.
+    k. **The opening shots in the engine** (step 3; `desktop/intro_shots.rs`,
+       pure functions of the cutscene's clock in the camp's frame, f64).
+       Asleep: the player's own figure (their look, the townsfolk kit) lying
+       on the bedroll they slept in, the saucer coming down out of the night
+       over its last quarter and its belly light growing on the camp. The
+       beam: the belly light on, the cone of light to the ground, the sleeper
+       drawn up out of the roll, stood and lifted turning up the beam, the
+       view slerped from a wide shot into their eyes looking up into the lit
+       well, a white flash. The wide shot stands 17 m off on the side where
+       the ground is lowest, so it is never inside a hill. Aboard: first
+       person in the baked cabin facing Zib and Quo (townsfolk figures in
+       their own colours, added to the figure atlas's swatches: tall, bald,
+       big-eyed, no nose), Zib happy and Quo thinking. Nothing in the world
+       is lit by Bevy's sun: the saucer's belly and the cabin's lamps go into
+       the light field as a talk's light does (`carried_light::NearLights`),
+       so the ground, the sleeper and the aliens are lit as the terrain is.
+       The cut from each shot to the next is M41's; within a shot no frame
+       turns more than 8 degrees (a test). The black hold holds the camera on
+       each shot as on the climb, so their pipelines are compiled behind it.
+
+    l. **The planet's shadow** (owner, 2026-12-01, on the step 2b climb: "if
+       I'm on night side, I expect the saucer to be darkened by planet's
+       shadow too"). The saucer and the bodies are lit by the scene's sun
+       light, which knows nothing of the planet, so on the night side they
+       were lit as at noon and a moon behind Tenebris was full. Now
+       `system::sunlight_past` gives how much of the star's disc a point sees
+       past a body: the share of the star's disc the body's disc does not
+       hide (two discs on the sky at their true angular radii; 0 in the
+       umbra, soft across the penumbra, and past the umbra's tip, 95 km
+       behind Tenebris, never fully dark). The star has no radius in the
+       catalog yet; it is taken as M1's 20 km (`STAR_RADIUS_M`), 3.8 degrees
+       across from Tenebris. Every frame each body's own material and each of
+       the saucer's parts takes that share of its base colour, over a
+       starlit floor of 0.04, and the saucer's lamp over its hull dims with
+       it; their glow maps (the saucer's lamps, rim and portholes) stay lit.
+       Only Tenebris's shadow so far (a moon behind Chloe is later). The
+       route leaves the shadow 26 s into the voyage, on its way to Sequoia:
+       from there the saucer is in sunlight. A body's material is its own,
+       so no other is darkened with it.
+
 ## Open questions (recommendations taken, ask only with screenshots)
 
 - Bedroll recipe: 6 fibre (recommended) or fibre and a hide.

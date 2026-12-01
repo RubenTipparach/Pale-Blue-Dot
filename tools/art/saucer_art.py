@@ -12,7 +12,13 @@ assets/textures/settlement with their manifest rows.
 - saucer_dome_glow: the dome's emissive map: the portholes warm and the cap
   mint, black elsewhere;
 - saucer_lamps (32 x 8): the rim band: dark trim with four mint lamps;
-  its own emissive map (the lamps lit, the trim black) is saucer_lamps_glow.
+  its own emissive map (the lamps lit, the trim black) is saucer_lamps_glow;
+- cabin_wall (64 x 64): two of the cabin's twelve wall panels, floor to
+  ceiling, the alien panel's ribs with a seam at waist height, the first
+  with its round window (an iron ring round the night outside, a few
+  stars): the cabin's windows painted in, not stuck on;
+- cabin_floor (32 x 32): the floor's plates, grey with dark seams and a
+  rivet at each corner.
 
 Detail is painted here, never modelled (CLAUDE.md, "Every model is
 textured").
@@ -76,6 +82,35 @@ def lamps(x, y, glow=False):
     return mul(TRIM, 0.9 + 0.2 * h(x, y, 64))
 
 
+NIGHT = (14, 20, 40)
+IRON = (96, 104, 112)
+PLATE = (138, 146, 150)
+
+
+def cabin_wall(x, y):
+    # the window: an ellipse in texels (the tile is 6.2 m across, 3.4 m tall)
+    if x < 32:
+        dx, dy = (x + 0.5 - 16) / 7.7, (y + 0.5 - 32) / 14.0
+        d = (dx * dx + dy * dy) ** 0.5
+        if d < 0.82:
+            star = h(x, y, 70) > 0.93
+            return (220, 230, 255) if star else mul(NIGHT, 0.9 + 0.2 * h(x >> 1, y >> 2, 71))
+        if d < 1.08:
+            return mul(IRON, 1.15 if dy < 0 else 0.8)
+    rib = x % 8
+    v = 1.16 if rib == 0 else 0.82 if rib == 1 else 0.98 + 0.05 * h(x >> 1, y >> 2, 72)
+    if y in (30, 31) and not (x < 32 and abs(x - 16) < 10):
+        v *= 0.8
+    return mul(city.ALIEN, v)
+
+
+def cabin_floor(x, y):
+    seam = x % 16 == 0 or y % 16 == 0
+    rivet = x % 16 in (2, 13) and y % 16 in (2, 13)
+    v = 0.66 if seam else 1.2 if rivet else 0.94 + 0.08 * h(x >> 2, y >> 2, 73)
+    return mul(PLATE, v)
+
+
 TILES = {
     "alien_panel": (32, 32, city.alien),
     "alien_glyph": (32, 32, city.glyph),
@@ -83,6 +118,8 @@ TILES = {
     "saucer_dome_glow": (96, 32, lambda x, y: dome(x, y, glow=True)),
     "saucer_lamps": (32, 8, lambda x, y: lamps(x, y)),
     "saucer_lamps_glow": (32, 8, lambda x, y: lamps(x, y, glow=True)),
+    "cabin_wall": (64, 64, cabin_wall),
+    "cabin_floor": (32, 32, cabin_floor),
 }
 
 

@@ -278,9 +278,83 @@ impl System {
     }
 }
 
+/// The star's radius for its disc in the sky, m: Aubade has none in the
+/// catalog yet; M1 and M41 draw it at 20 km (`intro::STAR_RADIUS_M`). From
+/// Tenebris, 300 km off, it is 3.8 degrees across.
+pub const STAR_RADIUS_M: f64 = 20_000.0;
+
+/// How much of the star's disc a point sees past one body (`intro-cutscene`
+/// design 23l): 1 in full sun, 0 in the body's umbra, between in its
+/// penumbra, as the share of the star's disc the body's disc does not hide
+/// (two discs on the sky, small angles; the body's disc at its true angular
+/// radius however near). Inside the body is 0. Past the umbra's tip the
+/// body hides at most its own disc's share, so it never darkens it whole.
+/// All in one frame, m: `point`, the body's centre and the star's centre.
+pub fn sunlight_past(point: DVec3, body: DVec3, body_radius: f64, star: DVec3) -> f64 {
+    let to_body = body - point;
+    let d = to_body.length();
+    if d <= body_radius {
+        return 0.0;
+    }
+    let to_star = star - point;
+    let ds = to_star.length();
+    if ds <= STAR_RADIUS_M {
+        return 1.0;
+    }
+    let rs = (STAR_RADIUS_M / ds).asin();
+    let rb = (body_radius / d).asin();
+    let sep = to_star.angle_between(to_body);
+    1.0 - disc_overlap(rs, rb, sep) / (PI * rs * rs)
+}
+
+/// The area two discs of radii `a` and `b` share, their centres `d` apart.
+fn disc_overlap(a: f64, b: f64, d: f64) -> f64 {
+    if d >= a + b {
+        return 0.0;
+    }
+    if d <= (a - b).abs() {
+        let r = a.min(b);
+        return PI * r * r;
+    }
+    let ca = ((d * d + a * a - b * b) / (2.0 * d * a)).clamp(-1.0, 1.0);
+    let cb = ((d * d + b * b - a * a) / (2.0 * d * b)).clamp(-1.0, 1.0);
+    let k = (-d + a + b) * (d + a - b) * (d - a + b) * (d + a + b);
+    a * a * ca.acos() + b * b * cb.acos() - 0.5 * k.max(0.0).sqrt()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_planet_shades_its_night_side_and_its_umbra_ends() {
+        let r = 4_800.0;
+        let star = DVec3::X * 300_000.0;
+        let lit = |p: DVec3| sunlight_past(p, DVec3::ZERO, r, star);
+        // noon over the sun's side, and high over it
+        assert!((lit(DVec3::X * (r + 10.0)) - 1.0).abs() < 1e-9);
+        assert!((lit(DVec3::X * 50_000.0) - 1.0).abs() < 1e-9);
+        // deep on the night side, near the planet: the umbra
+        assert_eq!(lit(-DVec3::X * (r + 2_000.0)), 0.0);
+        // on the terminator, at the ground: half the disc behind the planet
+        let half = lit(DVec3::Y * (r + 1.0) + DVec3::X * 0.0);
+        assert!((half - 0.5).abs() < 0.05, "terminator {half}");
+        // past the umbra's tip (95 km behind: the planet's disc smaller than the star's) the
+        // planet hides only its own disc's share, and less the further out
+        let past = lit(-DVec3::X * 400_000.0);
+        assert!(past > 0.75 && past < 1.0, "beyond the umbra {past}");
+        let far = lit(-DVec3::X * 3_000_000.0);
+        assert!(far > past && far > 0.9, "far beyond {far}");
+        // monotone across the penumbra, from the umbra out to full sun
+        let mut last = -1.0;
+        for k in 0..=40 {
+            let y = r * (0.6 + 0.02 * f64::from(k));
+            let v = lit(DVec3::new(-20_000.0, y, 0.0));
+            assert!(v >= last - 1e-12, "at {y}: {v} after {last}");
+            last = v;
+        }
+        assert!(last > 0.99);
+    }
 
     fn at_day(day: u32, hour: f32) -> Clock {
         Clock::at(day, hour)

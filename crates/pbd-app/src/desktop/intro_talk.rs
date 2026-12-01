@@ -1,0 +1,348 @@
+//! The intro cutscene's words and sound (`intro-cutscene` design 16, 20 and
+//! 21; design 23j): the aliens' lines typed out in a bar with the speaker's
+//! name while their warble plays at their pitch, the music on the music bus
+//! and the effects at their moments, all from the cutscene's own clock as
+//! M41 plays them (`SCRIPT`, `DLG`, `MUSIC`, `SFX_LOOPS`, `SFX_AT`).
+
+use bevy::prelude::*;
+use bevy::ui::Val::Px as px_val;
+use pbd_app::audio::{MusicCue, Sfx, Where};
+use pbd_app::ui_kit::{self, KitText, Localized, Set, UiKit, tr};
+use pbd_core::intro::Voyage;
+
+use super::intro_shots::{ABOARD_AT, BEAM_AT, VOYAGE_AT};
+
+/// Characters typed a second (M41's `CPS`).
+pub const CPS: f64 = 30.0;
+
+/// Each speaker's warble's pitch: Zib (0) the elder, higher; Quo (1) lower.
+pub const PITCH: [f32; 2] = [2.0, 1.45];
+
+/// A speaker's name over the bar.
+pub fn name(who: usize) -> Localized {
+    if who == 0 {
+        tr("intro.name.zib")
+    } else {
+        tr("intro.name.quo")
+    }
+}
+
+/// One line: when it starts and ends, who says it, what they say.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Line {
+    pub t0: f64,
+    pub t1: f64,
+    pub who: usize,
+    pub text: Localized,
+}
+
+impl Line {
+    fn len(&self) -> usize {
+        self.text.as_str().chars().count()
+    }
+}
+
+/// The lines, timed as M41 times them: each starts at its time or 0.4 s
+/// after the one before has gone, whichever is later, and stays its typing
+/// time plus 1.4 s and 0.035 s a character.
+pub fn schedule(voyage: &Voyage) -> Vec<Line> {
+    let fly = voyage.fly_windows();
+    let at = |k: usize, d: f64| fly.get(k).map_or(voyage.duration, |w| w.0) + d;
+    let script = [
+        (ABOARD_AT + 1.0, 0, tr("intro.line.welcome")),
+        (VOYAGE_AT + at(1, -9.0), 0, tr("intro.line.planets")),
+        (VOYAGE_AT + at(1, 0.6), 1, tr("intro.line.chloe")),
+        (VOYAGE_AT + at(2, 0.6), 1, tr("intro.line.frostbite")),
+    ];
+    let mut end = 0.0_f64;
+    script
+        .into_iter()
+        .map(|(t, who, text)| {
+            let n = text.as_str().chars().count() as f64;
+            let t0 = t.max(end + 0.4);
+            let t1 = t0 + n / CPS + 1.4 + 0.035 * n;
+            end = t1;
+            Line { t0, t1, who, text }
+        })
+        .collect()
+}
+
+/// The line on at `t` and how many of its characters are typed.
+pub fn line_at(lines: &[Line], t: f64) -> Option<(&Line, usize)> {
+    let l = lines.iter().find(|l| t >= l.t0 && t < l.t1)?;
+    Some((l, ((t - l.t0) * CPS).floor().max(0.0) as usize))
+}
+
+/// Who is speaking at `t`: the line's speaker while it types.
+pub fn speaking(lines: &[Line], t: f64) -> Option<usize> {
+    line_at(lines, t).and_then(|(l, n)| (n < l.len()).then_some(l.who))
+}
+
+/// The music at `t` (M41's `MUSIC`): the night cue under the camp, the
+/// beam and the cabin; the voyage's loop under the voyage. Fades out into
+/// the next.
+pub fn music_at(t: f64, end: f64) -> Option<MusicCue> {
+    let level = 20.0 * 0.55_f32.log10();
+    if t < VOYAGE_AT {
+        Some(MusicCue {
+            name: "intro-night",
+            from_s: t,
+            looped: false,
+            db: level,
+            fade_s: 2.5,
+        })
+    } else if t < end {
+        Some(MusicCue {
+            name: "intro-voyage",
+            from_s: t - VOYAGE_AT,
+            looped: true,
+            db: level,
+            fade_s: 3.0,
+        })
+    } else {
+        None
+    }
+}
+
+/// The effects' loops on at `t` (M41's `SFX_LOOPS`): their cue and level.
+pub fn loops_at(t: f64, end: f64) -> Vec<(&'static str, f32)> {
+    let db = |g: f32| 20.0 * g.log10();
+    let mut on = Vec::new();
+    if (5.8..ABOARD_AT).contains(&t) {
+        on.push(("saucer_hum", db(0.5)));
+    }
+    if (VOYAGE_AT..end).contains(&t) {
+        on.push(("saucer_hum", db(0.35)));
+    }
+    if (BEAM_AT + 0.3..ABOARD_AT - 0.6).contains(&t) {
+        on.push(("tractor_beam", db(0.55)));
+    }
+    on
+}
+
+/// The one-shot effects (M41's `SFX_AT`): when, the cue, the level.
+pub fn shots(voyage: &Voyage) -> Vec<(f64, &'static str, f32)> {
+    let db = |g: f32| 20.0 * g.log10();
+    let mut out = vec![(BEAM_AT + 0.34 * 11.0, "beam_lift", db(0.8))];
+    // The photographs (design 18): at Chloe and Frostbite, as M41's fly-bys.
+    for &(from, _) in voyage.fly_windows().iter().skip(1).take(2) {
+        for d in [1.0, 1.7, 2.2, 3.1] {
+            out.push((VOYAGE_AT + from + d, "camera_shutter", db(0.7)));
+        }
+    }
+    out
+}
+
+/// The dialog bar.
+#[derive(Component)]
+pub struct DialogBar;
+
+/// The speaker's name in it.
+#[derive(Component)]
+pub struct DialogName;
+
+/// A row of the typed line, by its place (the bar keeps its rows and
+/// changes their words, so a row is never rebuilt from nothing mid-line).
+#[derive(Component)]
+pub struct DialogRow(pub usize);
+
+/// The most rows a line takes.
+const ROWS: usize = 5;
+
+/// How wide a line of the bar's text may run, native pixels.
+const TEXT_W: u32 = 300;
+
+/// The bar: low in the middle of the screen, the stone frame, hidden until
+/// a line is said.
+pub fn spawn_bar(commands: &mut Commands, kit: &UiKit) -> Entity {
+    commands
+        .spawn((
+            Node {
+                position_type: PositionType::Absolute,
+                left: Val::Percent(0.0),
+                right: Val::Percent(0.0),
+                bottom: px_val(36.0),
+                justify_content: JustifyContent::Center,
+                ..default()
+            },
+            GlobalZIndex(5_100),
+            Visibility::Hidden,
+            DialogBar,
+        ))
+        .with_children(|layer| {
+            layer
+                .spawn(super::menu::framed(kit, Set::Stone, TEXT_W as f32 + 28.0))
+                .with_children(|panel| {
+                    panel.spawn((
+                        KitText::new(Localized::empty(), ui_kit::TITLE).shadow(ui_kit::INK),
+                        DialogName,
+                    ));
+                    panel
+                        .spawn(Node {
+                            flex_direction: FlexDirection::Column,
+                            row_gap: px_val(3.0),
+                            margin: UiRect::top(px_val(4.0)),
+                            ..default()
+                        })
+                        .with_children(|col| {
+                            for i in 0..ROWS {
+                                col.spawn((
+                                    KitText::new(Localized::empty(), ui_kit::TEXT)
+                                        .shadow(ui_kit::INK),
+                                    DialogRow(i),
+                                ));
+                            }
+                        });
+                });
+        })
+        .id()
+}
+
+/// `text` broken into rows no wider than `width` in the kit's font.
+pub fn wrap(kit: &UiKit, text: &str, width: u32) -> Vec<String> {
+    let mut rows: Vec<String> = Vec::new();
+    let mut row = String::new();
+    for word in text.split(' ') {
+        let tried = if row.is_empty() {
+            word.to_string()
+        } else {
+            format!("{row} {word}")
+        };
+        if !row.is_empty() && kit.font.width(&tried) > width {
+            rows.push(std::mem::take(&mut row));
+            row = word.to_string();
+        } else {
+            row = tried;
+        }
+    }
+    if !row.is_empty() {
+        rows.push(row);
+    }
+    rows
+}
+
+/// What the bar shows: the line (by its start) and how much of it, for
+/// redrawing only on a change.
+#[derive(Default)]
+pub struct Shown(Option<(u64, usize)>);
+
+/// Show the line on at `t`, typed so far, and keep its warble going while
+/// it types; none hides the bar. `t` is `None` when the cutscene is not
+/// playing.
+#[allow(clippy::too_many_arguments)]
+pub fn show(
+    kit: &UiKit,
+    lines: &[Line],
+    t: Option<f64>,
+    shown: &mut Shown,
+    bar: &mut Query<&mut Visibility, (With<DialogBar>, Without<super::intro_models::SaucerBeam>)>,
+    names: &mut Query<&mut KitText, With<DialogName>>,
+    rows: &mut Query<(&DialogRow, &mut KitText), Without<DialogName>>,
+    sfx: &mut Sfx,
+    eye: Vec3,
+) -> Option<usize> {
+    let on = t.and_then(|t| line_at(lines, t));
+    let want = on.map(|(l, n)| (l.t0.to_bits(), n));
+    let typing = on.and_then(|(l, n)| (n < l.len()).then_some(l.who));
+    if let (Some((l, _)), Some(who)) = (on, typing) {
+        let index = lines.iter().position(|x| x == l).unwrap_or(0) as u64;
+        sfx.keep(
+            ("intro_talk", index),
+            "talk",
+            Where::At(eye),
+            0.0,
+            PITCH[who],
+        );
+    }
+    if shown.0 == want {
+        return typing;
+    }
+    let first = shown.0.map(|s| s.0) != want.map(|w| w.0);
+    shown.0 = want;
+    for mut v in bar.iter_mut() {
+        *v = if on.is_some() {
+            Visibility::Inherited
+        } else {
+            Visibility::Hidden
+        };
+    }
+    let Some((line, n)) = on else {
+        return typing;
+    };
+    if first {
+        for mut text in names.iter_mut() {
+            *text = KitText::new(
+                name(line.who),
+                if line.who == 0 {
+                    ui_kit::TITLE
+                } else {
+                    ui_kit::RUNE
+                },
+            )
+            .shadow(ui_kit::INK);
+        }
+    }
+    let said: String = line.text.as_str().chars().take(n).collect();
+    let wrapped = wrap(kit, &said, TEXT_W);
+    for (row, mut text) in rows.iter_mut() {
+        let words = wrapped.get(row.0).cloned().unwrap_or_default();
+        if text.text.as_str() != words {
+            text.text = Localized::verbatim(words);
+        }
+    }
+    typing
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use pbd_core::daylight::Clock;
+    use pbd_core::intro::{Start, Voyage};
+    use pbd_core::system::System;
+
+    fn voyage() -> Voyage {
+        let clock = Clock::at(0, 22.0);
+        Voyage::new(
+            &System::shipped(),
+            Start {
+                clock,
+                camp_up: bevy::math::DVec3::new(0.2, 0.9, 0.1).normalize(),
+                ground_m: 4_860.0,
+            },
+        )
+    }
+
+    /// Every line ends inside its shot (M41's check) and none overlaps the
+    /// next; the first is in the cabin.
+    #[test]
+    fn the_lines_fit_their_shots() {
+        let v = voyage();
+        let lines = schedule(&v);
+        assert_eq!(lines.len(), 4);
+        assert!(lines[0].t0 >= ABOARD_AT && lines[0].t1 <= VOYAGE_AT);
+        for pair in lines.windows(2) {
+            assert!(pair[1].t0 >= pair[0].t1 + 0.39);
+        }
+        let last = lines.last().unwrap();
+        assert!(last.t1 <= VOYAGE_AT + v.duration);
+        // half a line in, half of it is typed
+        let (l, n) = line_at(&lines, lines[0].t0 + 1.0).unwrap();
+        assert_eq!((l.who, n), (0, 30));
+    }
+
+    /// The music is the night's under the opening and the voyage's after.
+    #[test]
+    fn the_music_follows_the_shots() {
+        assert_eq!(music_at(1.0, 100.0).unwrap().name, "intro-night");
+        assert_eq!(
+            music_at(VOYAGE_AT + 1.0, 100.0).unwrap().name,
+            "intro-voyage"
+        );
+        assert!(music_at(100.0, 100.0).is_none());
+        assert!(
+            loops_at(BEAM_AT + 1.0, 100.0)
+                .iter()
+                .any(|l| l.0 == "tractor_beam")
+        );
+    }
+}

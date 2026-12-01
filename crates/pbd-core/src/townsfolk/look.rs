@@ -187,6 +187,45 @@ pub const COAST: People = People {
 /// Every people a town can be of.
 pub const PEOPLES: [People; 4] = [FIELDS, DESERT, TUNDRA, COAST];
 
+/// The aliens of the intro cutscene, Zib and Quo (`intro-cutscene` design 4
+/// and 23i; M41's `alienSpec`): no town's people, but drawn by the same
+/// figure kit, so their colours are in the atlas.
+pub const ALIENS: People = People {
+    skin: &[0x9cc6a8],
+    cloth: &[0xbfcad7, 0x92a3b2],
+    hair: &[0x9cc6a8],
+};
+
+/// The aliens' shoes.
+pub const ALIEN_SHOE: u32 = 0x3e586e;
+
+/// An alien's look (M41's `alienSpec`): tall and thin, a big head with big
+/// eyes, no nose, no hair, no ears, in their pale suit; Zib (0) rests happy,
+/// Quo (1) thinking.
+pub fn alien(index: u32) -> Look {
+    let mut look = generate(FIELDS, 77 + index, index, ALIENS.cloth[0]);
+    look.build = Build::Tall;
+    look.height_m = 1.55;
+    look.head = 1.18;
+    look.eye = 1.08;
+    look.nose = Nose::None;
+    look.hair = Hair::Bald;
+    look.beard = Beard::None;
+    look.ears = false;
+    look.skin = ALIENS.skin[0];
+    look.hair_colour = ALIENS.hair[0];
+    look.shirt = ALIENS.cloth[0];
+    look.trousers = ALIENS.cloth[1];
+    look.hat = ALIENS.cloth[0];
+    look.shoe = ALIEN_SHOE;
+    look.resting = if index == 0 {
+        Expression::Happy
+    } else {
+        Expression::Thinking
+    };
+    look
+}
+
 /// The shoes anyone wears.
 pub const SHOES: [u32; 3] = [0x4a3428, 0x3a2e26, 0x6a4a30];
 
@@ -335,8 +374,10 @@ pub fn blush(skin: u32, level: f32) -> u32 {
 pub fn swatches(tunics: impl IntoIterator<Item = u32>) -> Vec<u32> {
     let mut base: Vec<u32> = PEOPLES
         .iter()
+        .chain([&ALIENS])
         .flat_map(|p| p.skin.iter().chain(p.cloth).chain(p.hair).copied())
         .chain(SHOES)
+        .chain([ALIEN_SHOE])
         .chain(tunics)
         .collect();
     base.sort_unstable();
@@ -345,7 +386,7 @@ pub fn swatches(tunics: impl IntoIterator<Item = u32>) -> Vec<u32> {
         .iter()
         .flat_map(|&c| std::iter::once(c).chain(SHADES.iter().map(move |&k| shade(c, k))))
         .collect();
-    for p in PEOPLES {
+    for p in PEOPLES.iter().chain([&ALIENS]) {
         for &s in p.skin {
             out.extend(BLUSH_LEVELS.iter().map(|&b| blush(s, b)));
             // A beard's stubble, any people's hair on this skin (decision
