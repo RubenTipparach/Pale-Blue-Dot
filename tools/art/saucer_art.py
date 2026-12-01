@@ -18,7 +18,9 @@ assets/textures/settlement with their manifest rows.
   with its round window (an iron ring round the night outside, a few
   stars): the cabin's windows painted in, not stuck on;
 - cabin_floor (32 x 32): the floor's plates, grey with dark seams and a
-  rivet at each corner.
+  rivet at each corner;
+- vortex_streaks (32 x 32): the vortex's tunnel, light streaks along it on
+  black, drawn additive and tinted by the era.
 
 Detail is painted here, never modelled (CLAUDE.md, "Every model is
 textured").
@@ -111,6 +113,16 @@ def cabin_floor(x, y):
     return mul(PLATE, v)
 
 
+def streaks(x, y):
+    lane = h(x, 0, 80)
+    if lane > 0.55:
+        run = (y + int(h(x, 1, 81) * 32)) % 32
+        if run < 6 + int(lane * 10):
+            v = 1.0 - run / (16.0 + lane * 10)
+            return mul((235, 240, 255), max(0.2, v))
+    return (0, 0, 0)
+
+
 TILES = {
     "alien_panel": (32, 32, city.alien),
     "alien_glyph": (32, 32, city.glyph),
@@ -120,6 +132,7 @@ TILES = {
     "saucer_lamps_glow": (32, 8, lambda x, y: lamps(x, y, glow=True)),
     "cabin_wall": (64, 64, cabin_wall),
     "cabin_floor": (32, 32, cabin_floor),
+    "vortex_streaks": (32, 32, streaks),
 }
 
 

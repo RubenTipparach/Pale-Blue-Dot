@@ -50,6 +50,7 @@ impl Plugin for SurvivalPlacesPlugin {
                 offer_places.in_set(pbd_app::interact::InteractSet::Offer),
                 use_places.after(pbd_app::interact::InteractSet::Resolve),
                 lay_bedroll,
+                scripted_bedroll.before(lay_bedroll),
                 step_stills,
                 draw_bedroll,
                 draw_still_water,
@@ -454,6 +455,51 @@ fn lay_bedroll(
             "bedroll",
             1,
         ));
+    }
+}
+
+/// MEASUREMENT (`intro-cutscene` design 23o, the first sleep played through):
+/// `PBD_LAY_BEDROLL=<capture frame>` gives the player a bedroll in the
+/// selected slot on that frame and lays it a step ahead as the right button
+/// would, so a `PBD_KEY_SCRIPT` F a little later sleeps in it through the
+/// game's own Sleep. Nothing reads it in the game.
+#[allow(clippy::too_many_arguments)]
+fn scripted_bedroll(
+    state: Option<Res<super::CaptureState>>,
+    walking: Option<Res<WalkingState>>,
+    contact: Option<Res<PlanetContact>>,
+    mut save: ResMut<WorldSave>,
+    mut hotbar: ResMut<Hotbar>,
+    walkers: Query<&avian3d::prelude::Position, With<Walker>>,
+    space: pbd_app::SimSpace,
+    at_frame: Local<std::sync::OnceLock<Option<u32>>>,
+) {
+    let Some(frame) = *at_frame.get_or_init(|| {
+        std::env::var("PBD_LAY_BEDROLL")
+            .ok()
+            .and_then(|f| f.trim().parse().ok())
+    }) else {
+        return;
+    };
+    if state.is_none_or(|s| s.frame != frame) {
+        return;
+    }
+    let (Some(walking), Some(contact), Ok(position)) = (walking, contact, walkers.single()) else {
+        return;
+    };
+    let held = hotbar.0.selected();
+    if hotbar.0.give(Item::Good(Good::BEDROLL), 1) > 0 {
+        return;
+    }
+    let slot =
+        (0..10).find(|&i| hotbar.0.get(i).map(|s| s.item) == Some(Item::Good(Good::BEDROLL)));
+    hotbar.0.select(slot.unwrap_or(held));
+    let o = space.origin();
+    let up = o.up_at(position.0);
+    let (heading, _) = walking.view();
+    if let Some(ground) = ground_ahead(&contact, &space, position.0, up, heading) {
+        let laid = places::lay_bedroll(&mut save, &mut hotbar.0, o.to_world(ground), heading);
+        info!("SCRIPTED bedroll laid: {laid}");
     }
 }
 

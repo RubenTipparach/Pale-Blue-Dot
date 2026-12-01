@@ -14,7 +14,14 @@ seen from inside:
 - cabin_well: the beam well in the floor's middle, lit;
 - cabin_console: the curved desk across the cabin from the well, at -z;
 - cabin_glyphs: the desk's sloped top, its glyphs lit;
-- cabin_halo: the lit ring round the dome's crown.
+- cabin_halo: the lit ring round the dome's crown;
+- cabin_dish (part `dish`): the knowledge dish (design 11), one lathed form,
+  its arm, bowl and emitter in one profile, M41's at 0.6 scale, its top at
+  the arm's end (y 0 at the emitter's tip is -0.34);
+- cabin_dish_ring (part `dish_ring`): a charge ring, 1 m across, scaled by
+  the game as it charges;
+- cabin_hatch (part `hatch`): the lit disc of the hatch in the dome the dish
+  drops through.
 
 The player stands at +z by the well facing -z, the aliens between them and
 the console. Normals face into the room and are smooth but at creases.
@@ -53,6 +60,10 @@ def ring_profile(r, y, rad=0.06, n=8):
     return [(r + rad * math.cos(2 * math.pi * i / n), y + rad * math.sin(2 * math.pi * i / n)) for i in range(n + 1)]
 
 
+DISH = [(r * 0.6, y * 0.6) for r, y in [
+    (0, 7.4), (0.11, 7.4), (0.11, 1.0), (0.16, 0.9), (0.09, 0.8), (0.09, 0.3), (0.3, 0.18), (0.62, 0.02),
+    (0.8, -0.16), (0.76, -0.2), (0.5, -0.08), (0.22, 0.02), (0.08, 0.0), (0.06, -0.2), (0.03, -0.5), (0, -0.56)]]
+
 DESK = [(3.4, 0.0), (4.1, 0.0), (4.2, 0.9), (3.5, 1.05), (3.4, 0.0)]
 GLYPHS = [(4.21, 0.915), (3.505, 1.065)]
 ARC = (-0.5 * math.pi - 0.35 * math.pi, 0.7 * math.pi)
@@ -68,6 +79,9 @@ def parts():
         Lathe("cabin_console", "alien_panel", None, "hull", DESK, 40, 6, 2.0, arc=ARC),
         Lathe("cabin_glyphs", "alien_glyph", "alien_glyph", "hull", GLYPHS, 40, 10, 0.75, arc=ARC),
         Lathe("cabin_halo", "alien_panel", "alien_panel", "hull", ring_profile(3.72, HT + 1.6), 64, 16, 0.4),
+        Lathe("cabin_dish", "alien_panel", None, "dish", DISH, 40, 4, 1.0),
+        Lathe("cabin_dish_ring", "alien_panel", "alien_panel", "dish_ring", ring_profile(0.5, 0.0, 0.012), 40, 4, 0.1),
+        Lathe("cabin_hatch", "alien_panel", "alien_panel", "hatch", [(0.5, HT + 2.55), (0.0, HT + 2.55)], 32, 2, 1.0),
     ]
 
 

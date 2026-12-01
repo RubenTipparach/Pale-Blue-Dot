@@ -1,0 +1,13 @@
+// The vortex of technology (tools/art/vortex_model.py): each mesh's name in
+// vortex.glb, its part (`tunnel`, or the era it flies with), its settlement
+// texture, and its top, m. Written by the script; do not edit.
+[
+    (model: "vortex_tunnel", part: "tunnel", texture: "vortex_streaks", glow: None, height_m: 50.000),
+    (model: "airship", part: "era1", texture: "sailcloth", glow: None, height_m: 1.000),
+    (model: "coal_plant", part: "era2", texture: "brick", glow: None, height_m: 1.000),
+    (model: "refinery", part: "era2", texture: "iron", glow: None, height_m: 0.620),
+    (model: "reactor", part: "era3", texture: "fieldstone", glow: None, height_m: 1.000),
+    (model: "rocket", part: "era3", texture: "iron", glow: None, height_m: 1.000),
+    (model: "station", part: "era4", texture: "iron", glow: None, height_m: 0.070),
+    (model: "fusion_ship", part: "era4", texture: "alien_panel", glow: None, height_m: 1.000),
+]
