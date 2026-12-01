@@ -38,6 +38,14 @@ also needs Fire and is a trunk leaf.
    mission; picking one pins it on the missions screen and the compass.
    Explorer and Survival both play it; in Survival it is the path picker
    the tree already has (`survival-mode` design 18).
+   Its title is **"Where to next?"**, not the aliens' "What path will you
+   take?" (owner, 2026-12-01: "this question doesn't really make sense for
+   the next steps missions. instead of showing that, just show Where to
+   next? and maybe show some icons on those"). Each branch shows the game's
+   own item icon: Fishing the rod, Farming wheat, Herding the yard hen,
+   Mining the pickaxe, Building the stone hammer, Storage the chest. The
+   aliens still ask their question in the cabin; the picker is the game's
+   own screen and says it plainly.
 
 6. **The abduction ends in first person** (owner, 2026-11-30: "as the player
    is hovering in third person transition to first person as the player is
