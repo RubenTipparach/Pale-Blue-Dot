@@ -11,6 +11,12 @@
   tabs; `tools/art/city_blocks_art.py` for the new textures. Verify: the
   owner approves it.
 
+- [x] 1.3 M41 version 7: the departure and the three worlds as one take
+  (design 10): fly-bys of the home system's moon, frozen world, gas giant
+  and its moons; the saucer down to each world's surface, along it and up;
+  floating origin and scaled space; each world's kit and sphere handing over
+  by height, fading in time. Verify: the owner approves it.
+
 ## 2. The game (after approval)
 
 - [ ] 2.1 The bedroll block and recipe, and the one mission A night's sleep (make, place, sleep);

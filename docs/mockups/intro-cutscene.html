@@ -124,6 +124,8 @@ dialog .x { float: right; font: 20px/1 var(--body); background: none; border: 0;
   <div class="controls" id="controls">
     <button class="play" id="play">PLAY</button>
   </div>
+  <div class="controls" id="chapters"></div>
+  <div class="controls"><input type="range" id="scrub" min="0" max="1000" value="0" aria-label="Time" style="flex:1 1 240px"></div>
 </section>
 
 <section id="tab-wake" data-panel="wake" hidden>
@@ -150,7 +152,7 @@ dialog .x { float: right; font: 20px/1 var(--body); background: none; border: 0;
   <h2>Tabs</h2>
   <ul>
     <li><b>Missions</b>: the trunk's end as the missions screen shows it, with the new node, A night's sleep (make a bedroll, set it down, sleep in it), and the branches that now wait on it.</li>
-    <li><b>Cutscene</b>: the ten shots. PLAY runs them all (about 106 s); a numbered button jumps to a shot and holds it. Nothing moves until you press one.</li>
+    <li><b>Cutscene</b>: seven shots, about three and a half minutes with PLAY. A numbered button jumps to a shot; the row under it jumps to a place within the voyage (the same take, not a cut); the slider scrubs the whole scene. Nothing moves until you press one.</li>
     <li><b>Wake up</b>: the branch picker by itself.</li>
     <li><b>Dead world, City world, Green world</b> (version 6): each planet type's asset kit, to look round. Drag to turn, wheel or pinch to zoom, DAY and NIGHT. The city's TIERS tints its three detail tiers: near blocks, seven-cell districts, and the ring of lit night windows that stands for the rest of the ecumenopolis.</li>
   </ul>
@@ -159,14 +161,20 @@ dialog .x { float: right; font: 20px/1 var(--body); background: none; border: 0;
     <li>Asleep: the sky turns from dusk to night over the camp; a light grows overhead.</li>
     <li>The beam: seen from outside as you are drawn up out of the bedroll, then the view goes into your own eyes as you are lifted and stays there, looking up into the saucer.</li>
     <li>Aboard, in first person: a round cabin of ribbed alien panels, a ring of windows, a curved console of lit glyphs, a turning star chart; two aliens at the console.</li>
-    <li>Departure, one take: the saucer rises from the camp, the camp's cells hand over to the far tier's coarser cells, those to the whole planet with its air, and on past the moon and a ringed gas giant until the star is one more light. Each hand-over is a fade over a second, never a pop.</li>
-    <li>A dead world under a dim red star, then down over its roofless town, dead trees and rusted machines.</li>
-    <li>An ecumenopolis, its night side one city, then low between its towers.</li>
-    <li>A green world with orbital gardens, then over its garden towers, solar canopies, mills and aqueducts.</li>
+    <li><b>The voyage, one unbroken take</b> (version 7, on the owner's "I don't want any cuts ... unedited single take of following the spaceship around"): the camera follows the saucer from the camp up through the home planet's levels of detail, past its moon, a frozen world, the ringed gas giant and one of its moons, and the sun; across 4.2 light years to a red dwarf and down to the dead world's surface, along it and up; across to the city world and down between its towers on the night side; across to the green world and down over its gardens by day; and away.</li>
     <li>"What path will you take?" and the beams, in first person.</li>
     <li>The vortex: the game's own baked models, textured, flying past.</li>
     <li>Morning by the bedroll, and the branch picker.</li>
   </ol>
+  <h2>How the voyage is made (version 7)</h2>
+  <ul>
+    <li><b>Floating origin.</b> Every body, kit and waypoint is stored as a star system and a point in that system's frame, in double precision. Each frame the camera's position is subtracted before anything goes to the GPU, so what is near the camera is exact whether it is at the camp or four light years out, as the game's <code>SimOrigin</code> does.</li>
+    <li><b>Scaled space.</b> Anything further than 2,000 km is drawn at 2,000 km, scaled down by the same factor, so it covers the same angle; with a logarithmic depth buffer a star, a gas giant and a tower 30 m away share one frame.</li>
+    <li><b>Speed by a factor.</b> Between two places the distance from where the saucer left grows by a factor each second and the distance to where it is going shrinks by one, so a 300 m moon and a 4-light-year crossing both take seconds. Dust streaks past only between the stars. Corners at each waypoint are rounded, and the camera's heading is averaged over a second and a half, so nothing jumps.</li>
+    <li><b>Levels of detail by height.</b> At home: the camp's cells, then coarser cells, then the planet. On each world, below its height its kit (the same pieces as the kit tabs, bent onto the sphere) fades in over one second; going up, it fades out. Each fade starts when the saucer crosses the height and finishes in its time.</li>
+    <li><b>Air and light.</b> Coming down through a world's air the sky turns from black to its own colour and its haze closes in; the dead world has none. Each system is lit by its own star: the red dwarf low at dusk, the city world from behind (its night side), the green world from high up. The camp side of home is at night, so a little moonlight shows it.</li>
+    <li>Body sizes are on the gold-standard ladder: the moon 300 m, home and the dead and green worlds 1,200 m, the frozen world and the city world 2,400 m, the gas giant 9,600 m.</li>
+  </ul>
   <h2>The planet kits (version 6)</h2>
   <ul>
     <li>Built from the game's pieces wherever one fits: the hex cell and its columns, the terrain and lunar atlas, the settlement textures (brick, slate, plaster, marble, timber, iron, thatch), the tree, and the baked windmill, water mill, noria, power pole, belt and aqueduct trestle.</li>
@@ -190,7 +198,7 @@ dialog .x { float: right; font: 20px/1 var(--body); background: none; border: 0;
 <script src="intro-cutscene/scene-kit.js?v=2"></script>
 <script src="intro-cutscene/figure-kit.js?v=1"></script>
 <script src="intro-cutscene/models.js?v=2"></script>
-<script src="intro-cutscene/kits.js?v=1"></script>
+<script src="intro-cutscene/kits.js?v=2"></script>
 <script>
 "use strict";
 // ================================================================ tabs and modal
@@ -257,10 +265,21 @@ function starField(n, r) {
   return new THREE.Points(g, new THREE.PointsMaterial({ color: 0xffffff, size: 2, sizeAttenuation: false, transparent: true, fog: false, depthWrite: false }));
 }
 // fade a group's meshes (their materials are their own: cloned once)
-function own(group) { group.traverse(o => { if (o.isMesh && !o.userData.own) { o.material = o.material.clone(); o.userData.own = true; } }); return group; }
+function own(group) {
+  group.traverse(o => { if (o.isMesh && !o.userData.own) { const m0 = o.material; o.material = m0.clone(); o.material.onBeforeCompile = m0.onBeforeCompile; o.material.customProgramCacheKey = m0.customProgramCacheKey; o.userData.own = true; } });
+  return group;
+}
 function fadeGroup(group, a) {
   group.visible = a > 0.001;
-  group.traverse(o => { if (!o.isMesh || !o.material) return; const m = o.material; const t = a < 0.999; if (m.transparent !== t || (t && m.opacity !== a)) { m.transparent = t || !!o.userData.glass; m.opacity = t ? a : (o.userData.glass ? m.opacity : 1); m.depthWrite = !t; m.needsUpdate = m.transparent !== t; } });
+  if (!group.visible) return;
+  const t = a < 0.999;
+  group.traverse(o => {
+    if (!o.isMesh || !o.material) return;
+    const m = o.material, u = m.userData;
+    if (u.baseT === undefined) { u.baseT = m.transparent; u.baseO = m.opacity; u.baseD = m.depthWrite; }
+    const want = t || u.baseT; if (m.transparent !== want) { m.transparent = want; m.needsUpdate = true; }
+    m.opacity = u.baseO * (t ? a : 1); m.depthWrite = t ? false : u.baseD;
+  });
 }
 
 function makeCutscene() {
@@ -335,26 +354,90 @@ function makeCutscene() {
   const far = own(KITS.homeFar()); scene.add(far);
   const fill = new THREE.Group(); scene.add(fill);   // the far tier's cells over the camp, for when the camp is gone
   { const GS = new PBD.GeoSet(); for (let r = -4; r <= 4; r++) for (let c = -4; c <= 4; c++) { const [x, z] = KITS.cellXZ(c, r, 4); if (Math.hypot(x, z) > 44) continue; KITS.column(GS, "a:grass", "a:grassside", x, z, -8, Math.floor(PBD.hash2(c, r) * 2), 4); } KITS.add(GS, fill); own(fill); }
-  const homeMap = KITS.MAPS.home();
-  const homeSphere = new THREE.Mesh(new THREE.SphereGeometry(HR - 1.5, 96, 64), new THREE.MeshStandardMaterial({ map: homeMap, roughness: 1 }));
-  homeSphere.position.set(0, -HR, 0); scene.add(homeSphere);
-  const air = new THREE.Mesh(new THREE.SphereGeometry(HR * 1.05, 64, 48), new THREE.ShaderMaterial({
+  // ================================================================ the voyage's world (design 10)
+  // Floating origin, as the game does it: a position is a system and a point in that system's frame,
+  // kept in double precision (JS numbers). Each frame the camera's position is subtracted before
+  // anything goes to the GPU in 32-bit floats, so what is near the camera is exact wherever it is.
+  // Past FARS a thing is drawn at FARS, scaled down by the same factor (scaled space): it covers the
+  // same angle, and the logarithmic depth buffer keeps it behind what is near.
+  const LY = 9.4607e15, FARS = 2e6;
+  const SYS = [v3(0, 0, 0)];                 // each system's origin in the galaxy's frame
+  const PLACED = [];                         // { obj, sys, p, base, near }
+  const toSys = (A, sys) => A.sys === sys ? A.p.clone() : SYS[A.sys].clone().sub(SYS[sys]).add(A.p);
+  function place(obj, sys, p, near) { PLACED.push({ obj, sys, p: p.clone(), base: obj.scale.x, near: !!near }); return obj; }
+  function placeAll(O) {
+    for (const E of PLACED) {
+      const rel = toSys(E, O.sys).sub(O.p), d = rel.length(); E.d = d;
+      if (E.near) { E.obj.position.copy(rel); continue; }
+      const s = d > FARS ? FARS / d : 1; E.obj.position.copy(rel).multiplyScalar(s); E.obj.scale.setScalar(E.base * s);
+    }
+  }
+  const airShell = (R, color) => new THREE.Mesh(new THREE.SphereGeometry(R * 1.05, 64, 48), new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, side: THREE.BackSide, blending: THREE.AdditiveBlending,
-    uniforms: { c: { value: new THREE.Color(0x6aa8ff) }, a: { value: 1 } },
+    uniforms: { c: { value: new THREE.Color(color) }, a: { value: 1 } },
     vertexShader: "varying vec3 vN; varying vec3 vV; void main(){ vec4 w = modelViewMatrix * vec4(position,1.0); vN = normalize(normalMatrix*normal); vV = normalize(-w.xyz); gl_Position = projectionMatrix*w; }",
     fragmentShader: "uniform vec3 c; uniform float a; varying vec3 vN; varying vec3 vV; void main(){ float f = pow(1.0 - abs(dot(vN, vV)), 3.0); gl_FragColor = vec4(c * f * 1.6 * a, f * a); }",
   }));
-  air.position.copy(homeSphere.position); scene.add(air);
-  // the system: a moon (300 m, level 7), a ringed gas giant (9600 m, level 12), the star
-  const moon = new THREE.Mesh(new THREE.SphereGeometry(300, 48, 32), new THREE.MeshStandardMaterial({ map: KITS.MAPS.dead(), roughness: 1 })); moon.position.set(-5200, 900, -9000); scene.add(moon);
-  const giant = new THREE.Group(); scene.add(giant); giant.position.set(52000, 6000, -120000);
-  { const cv = document.createElement("canvas"); cv.width = 16; cv.height = 128; const g = cv.getContext("2d"); for (let y = 0; y < 128; y++) { const b = Math.sin(y * 0.31) * 0.5 + Math.sin(y * 0.09 + 1) * 0.5; g.fillStyle = `rgb(${200 + b * 30},${160 + b * 30},${110 + b * 20})`; g.fillRect(0, y, 16, 1); } const t = new THREE.CanvasTexture(cv); t.encoding = THREE.sRGBEncoding; t.magFilter = THREE.NearestFilter;
-    giant.add(new THREE.Mesh(new THREE.SphereGeometry(9600, 64, 48), new THREE.MeshStandardMaterial({ map: t, roughness: 1 })));
-    const ring = new THREE.Mesh(new THREE.RingGeometry(12500, 19500, 96, 1), new THREE.MeshStandardMaterial({ color: 0xd8c8a0, transparent: true, opacity: 0.55, side: THREE.DoubleSide, roughness: 1 })); ring.rotation.x = Math.PI / 2 - 0.35; giant.add(ring); }
-  const SUN_AT = v3(-600000, 80000, 900000);
-  const sunBall = new THREE.Mesh(new THREE.SphereGeometry(40000, 32, 16), new THREE.MeshBasicMaterial({ color: 0xfff2d0, fog: false })); sunBall.position.copy(SUN_AT); scene.add(sunBall);
-  const sunGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: radial(), color: 0xffe0a0, transparent: true, opacity: 0.6, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })); sunGlow.position.copy(SUN_AT); sunGlow.scale.setScalar(260000); scene.add(sunGlow);
-  const space = [homeSphere, air, moon, giant, sunBall, sunGlow];
+  const BODIES = [], STARS = [];
+  function body(name, sys, c, R, mat, o = {}) {
+    const g = new THREE.Group(), m = new THREE.Mesh(new THREE.SphereGeometry(R - (o.sink || 0), 96, 64), mat); g.add(m);
+    const B = { name, sys, c: c.clone(), R, g, m, sky: o.sky, night: !!o.night };
+    if (o.airC) { B.air = airShell(R, o.airC); g.add(B.air); }
+    scene.add(g); place(g, sys, c); BODIES.push(B); return B;
+  }
+  function star(name, sys, c, R, color, I) {
+    const g = new THREE.Group();
+    g.add(new THREE.Mesh(new THREE.SphereGeometry(R, 48, 24), new THREE.MeshBasicMaterial({ color, fog: false })));
+    const glowS = new THREE.Sprite(new THREE.SpriteMaterial({ map: radial(), color, transparent: true, opacity: 0.6, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+    g.add(glowS);
+    const S = { name, sys, c: c.clone(), R, g, glowS, color: new THREE.Color(color), I };
+    scene.add(g); place(g, sys, c); STARS.push(S); return S;
+  }
+  const stdMap = (map, o) => new THREE.MeshStandardMaterial({ map, roughness: 1, ...(o || {}) });
+
+  // ---- the home system: the home planet (R 1200 m, level 9), its moon, a frozen world, the ringed
+  // gas giant and two moons of its own, the sun below the camp's horizon (it is night there)
+  const HP = v3(0, -HR, 0);
+  const homeSphere = new THREE.Mesh(new THREE.SphereGeometry(HR - 1.5, 96, 64), stdMap(KITS.MAPS.home())); scene.add(homeSphere);
+  const air = airShell(HR, 0x6aa8ff); scene.add(air);
+  place(homeSphere, 0, HP); place(air, 0, HP);
+  const HOME = { name: "home", sys: 0, c: HP, R: HR, g: homeSphere, air, sky: 0x0e1424, night: true };
+  BODIES.push(HOME);
+  own(camp); place(camp, 0, v3(0, 0, 0), true); place(far, 0, v3(0, 0, 0), true); place(fill, 0, v3(0, 0, 0), true);
+  const MOON = body("moon", 0, HP.clone().add(v3(-5200, 2100, -9000)), 300, stdMap(KITS.MAPS.dead()));
+  const ICE = body("frozen", 0, HP.clone().add(v3(-30000, 9000, -62000)), 2400, stdMap(KITS.MAPS.ice(), { roughness: 0.8 }), { airC: 0xcfe6ff });
+  const bands = (() => { const cv = document.createElement("canvas"); cv.width = 16; cv.height = 128; const g = cv.getContext("2d"); for (let y = 0; y < 128; y++) { const b = Math.sin(y * 0.31) * 0.5 + Math.sin(y * 0.09 + 1) * 0.5; g.fillStyle = `rgb(${200 + b * 30},${160 + b * 30},${110 + b * 20})`; g.fillRect(0, y, 16, 1); } const t = new THREE.CanvasTexture(cv); t.encoding = THREE.sRGBEncoding; t.magFilter = THREE.NearestFilter; return t; })();
+  const GIANT = body("giant", 0, HP.clone().add(v3(20000, 16000, -160000)), 9600, stdMap(bands));
+  { const ring = new THREE.Mesh(new THREE.RingGeometry(12500, 19500, 96, 1), new THREE.MeshStandardMaterial({ color: 0xd8c8a0, transparent: true, opacity: 0.55, side: THREE.DoubleSide, roughness: 1 })); ring.rotation.x = Math.PI / 2 - 0.35; GIANT.g.add(ring); }
+  const GM1 = body("giant's moon", 0, GIANT.c.clone().add(v3(26000, 3000, 8000)), 600, stdMap(KITS.MAPS.dead(), { color: 0xd8c0a0 }));
+  const GM2 = body("giant's small moon", 0, GIANT.c.clone().add(v3(-24000, -2000, -20000)), 300, stdMap(KITS.MAPS.ice()));
+  const SUN0 = star("sun", 0, HP.clone().add(v3(250000, -400000, -500000)), 60000, 0xfff2d0, 1.6);
+
+  // ---- three other stars, each with the world the aliens land on (design 9's kits on its surface)
+  const E1 = v3(1, 0.15, -0.35).normalize(), E2 = v3(0.25, -0.1, 1).normalize(), E3 = v3(-1, 0.3, 0.2).normalize(), E4 = v3(0.1, 1, -0.3).normalize();
+  SYS.push(SYS[0].clone().addScaledVector(E1, 4.2 * LY));   // the dead world's red dwarf, 4.2 light years
+  SYS.push(SYS[1].clone().addScaledVector(E2, 3.1 * LY));   // the city world's star
+  SYS.push(SYS[2].clone().addScaledVector(E3, 3.6 * LY));   // the green world's star
+  // each world's landing frame: up (u) faces the way the saucer comes in, the flight over the
+  // kit (t) leans the way it leaves, the star at an angle from up that sets the time of day
+  function frameOf(din, dn) {
+    const u = din.clone().negate().addScaledVector(v3(0, 1, 0).cross(din).normalize(), 0.35).normalize();
+    let t = dn.clone().addScaledVector(u, -dn.dot(u)); if (t.length() < 0.2) t = v3(0, 1, 0).cross(u); t.normalize();
+    return { u, t, p: u.clone().cross(t).normalize() };
+  }
+  const WORLDS = [
+    { sys: 1, R: 1200, din: E1, dn: E2, map: () => stdMap(KITS.MAPS.dead()), sun: [78, 6e6, 3e5, 0xd0502c, 1.15], kit: "dead", H: 24, L: 96, vF: 11, thr: 500, o: {} },
+    { sys: 2, R: 2400, din: E2, dn: E3, map: () => stdMap(KITS.MAPS.city(), { emissiveMap: KITS.MAPS.cityGlow(), emissive: new THREE.Color(0xffffff) }), sun: [150, 3e7, 3e5, 0xd8e4ff, 1.5], kit: "city", H: 78, L: 150, vF: 18, thr: 900, o: { airC: 0x6a90d0, sky: 0x060a18, night: true } },
+    { sys: 3, R: 1200, din: E3, dn: E4, map: () => stdMap(KITS.MAPS.green()), sun: [35, 3e7, 4e5, 0xfff6c8, 2.0], kit: "green", H: 50, L: 96, vF: 11, thr: 500, o: { airC: 0x7ac0ff, sky: 0x9fd0e8 } },
+  ];
+  for (const W of WORLDS) {
+    Object.assign(W, frameOf(W.din, W.dn));
+    W.B = body(W.kit + " world", W.sys, v3(0, 0, 0), W.R, W.map(), { sink: 4, ...W.o });
+    const [deg, dist, sr, col, I] = W.sun, a = deg * Math.PI / 180;
+    W.S = star(W.kit + " star", W.sys, W.u.clone().multiplyScalar(Math.cos(a)).addScaledVector(W.p, Math.sin(a)).multiplyScalar(dist), sr, col, I);
+  }
+  // the green world's orbital gardens
+  { const B = WORLDS[2].B; for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2; const m = new THREE.Mesh(new THREE.TorusGeometry(70, 22, 10, 20), PBD.mat("a:leaves")); m.position.set(Math.cos(a) * 2000, Math.sin(a * 2) * 40, Math.sin(a) * 2000); m.lookAt(0, 0, 0); B.g.add(m); } }
 
   // ---------------- the saucer: a lathed hull in the game's iron, a lit dome, rim lights, the beam
   const saucer = new THREE.Group(); scene.add(saucer);
@@ -373,15 +456,204 @@ function makeCutscene() {
   const beams = aliens.map(() => { const b = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.07, 1, 12, 1, true), glow(0xb8ffe4)); scene.add(b); return b; });
   const EYE_IN = () => cabin.group.localToWorld(v3(0, 1.5, 1.6));
 
-  // ---------------- the three worlds: orbit spheres and their kits
-  const orbitBall = new THREE.Mesh(new THREE.SphereGeometry(600, 64, 48), new THREE.MeshStandardMaterial({ roughness: 1 })); scene.add(orbitBall); orbitBall.position.set(0, 0, 0);
-  const orbitSun = new THREE.DirectionalLight(0xffffff, 1.6); scene.add(orbitSun);
-  const gardens = new THREE.Group(); orbitBall.add(gardens);
-  for (let i = 0; i < 10; i++) { const a = i / 10 * Math.PI * 2; const m = new THREE.Mesh(new THREE.TorusGeometry(60, 20, 10, 20), PBD.mat("a:leaves")); m.position.set(Math.cos(a) * 900, Math.sin(a * 2) * 30, Math.sin(a) * 900); m.lookAt(0, 0, 0); gardens.add(m); }
-  const MAP = { dead: KITS.MAPS.dead(), city: KITS.MAPS.city(), cityGlow: KITS.MAPS.cityGlow(), green: KITS.MAPS.green() };
-  const KIT = { dead: KITS.dead(), city: KITS.city(), green: KITS.green() };
-  for (const k of Object.values(KIT)) scene.add(k.group);
-  KIT.city.setNight(true);
+  // ---- each world's kit on its surface: bent onto the sphere, its up the landing site's up
+  function bend(group, R) {
+    group.updateMatrixWorld(true);
+    const inv = group.matrixWorld.clone().invert(), w = v3();
+    group.traverse(o => {
+      if (!o.isMesh) return;
+      const M = inv.clone().multiply(o.matrixWorld), Mi = M.clone().invert(), g = o.geometry.clone(), P = g.attributes.position;
+      for (let i = 0; i < P.count; i++) { w.fromBufferAttribute(P, i).applyMatrix4(M); w.y += Math.sqrt(Math.max(0, R * R - w.x * w.x - w.z * w.z)) - R; w.applyMatrix4(Mi); P.setXYZ(i, w.x, w.y, w.z); }
+      g.computeBoundingSphere(); o.geometry = g;
+    });
+  }
+  const KIT = {};
+  for (const W of WORLDS) {
+    const kit = KITS[W.kit](); if (kit.setNight) kit.setNight(true); own(kit.group); bend(kit.group, W.R);
+    kit.lamps.forEach(L => { L._p = v3(L.x, L.y + Math.sqrt(Math.max(0, W.R * W.R - L.x * L.x - L.z * L.z)) - W.R, L.z); });
+    kit.group.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(W.t, W.u, W.t.clone().cross(W.u)));
+    scene.add(kit.group); place(kit.group, W.sys, W.u.clone().multiplyScalar(W.R), true);
+
+    W.kitObj = kit; W.B.kit = kit; KIT[W.kit] = kit;
+  }
+
+  // ---- the route (design 10): waypoints, each a place and a speed; legs between them
+  const WP = [{ T: 0, A: { sys: 0, p: v3(2.0, 13, 0.7) }, v: 2 }], CH = [["Lift-off", 0]];
+  let TT = 0;
+  const wp = (sys, p, v, dt) => { TT += dt; WP.push({ T: TT, A: { sys, p: p.clone() }, v }); };
+  const lastWP = () => WP[WP.length - 1].A;
+  const landing = W => ({ app: W.u.clone().addScaledVector(W.t, -0.7).normalize().multiplyScalar(W.R * 3.5), exit: W.u.clone().addScaledVector(W.t, 0.7).normalize().multiplyScalar(W.R * 3.5) });
+  const PLAN = [
+    { point: HP.clone().add(v3(0.15, 1, 0.1).normalize().multiplyScalar(HR + 4000)), sys: 0, v: 600, dt: 12 },
+    { fly: MOON, dtIn: 5, dt: 3, pass: 1.6, label: "The moon" },
+    { fly: ICE, dtIn: 5, dt: 4, pass: 1.5, label: "A frozen world" },
+    { fly: GIANT, dtIn: 6, dt: 5, pass: 1.45, label: "The gas giant" },
+    { fly: GM1, dtIn: 3, dt: 2.5, pass: 1.8, label: "Its moon" },
+    { fly: SUN0, dtIn: 6, dt: 3, pass: 3, label: "The sun" },
+    { land: WORLDS[0], dtIn: 12, label: "The dead world" },
+    { land: WORLDS[1], dtIn: 12, label: "The city world" },
+    { land: WORLDS[2], dtIn: 12, label: "The green world" },
+  ];
+  const anchor = it => it.point ? { sys: it.sys, p: it.point } : it.fly ? { sys: it.fly.sys, p: it.fly.c } : { sys: it.land.sys, p: landing(it.land).app };
+  PLAN.forEach((it, i) => {
+    if (it.label) CH.push([it.label, TT]);
+    if (it.point) { wp(it.sys, it.point, it.v, it.dt); return; }
+    if (it.fly) {
+      const B = it.fly, prev = toSys(lastWP(), B.sys), next = toSys(anchor(PLAN[i + 1]), B.sys);
+      const along = next.clone().sub(prev).normalize(), d = B.c.clone().sub(prev);
+      let side = d.addScaledVector(along, -d.dot(along)).negate(); if (side.length() < 1e-6) side = along.clone().cross(v3(0, 1, 0)); side.normalize();
+      const v = 2.6 * B.R / it.dt, mid = B.c.clone().addScaledVector(side, it.pass * B.R);
+      wp(B.sys, mid.clone().addScaledVector(along, -1.3 * B.R), v, it.dtIn);
+      wp(B.sys, mid.clone().addScaledVector(along, 1.3 * B.R), v, it.dt);
+      return;
+    }
+    const W = it.land, Lg = landing(W), top = W.u.clone().multiplyScalar(W.R + W.H), vS = 0.15 * W.R;
+    wp(W.sys, Lg.app, vS, it.dtIn);
+    wp(W.sys, top.clone().addScaledVector(W.t, -W.L / 2), W.vF, 8);
+    wp(W.sys, top.clone().addScaledVector(W.t, W.L / 2), W.vF, W.L / W.vF);
+    wp(W.sys, Lg.exit, vS, 6);
+  });
+  { const W = WORLDS[2]; wp(W.sys, W.u.clone().addScaledVector(W.t, 0.7).normalize().multiplyScalar(W.R * 14), 3000, 7); }
+  const VT = TT;
+
+  // A leg's speed changes by a factor, not a step: with g(x) = ln(1 + x/aA) - ln(1 + (D - x)/aB),
+  // g runs evenly in time, so the distance from where it left grows by a factor each second and the
+  // distance to where it is going shrinks by one, starting at speed vA and arriving at vB.
+  const LEGS = [];
+  for (let i = 0; i + 1 < WP.length; i++) {
+    const a = WP[i], b = WP[i + 1], delta = toSys(b.A, a.A.sys).sub(a.A.p), D = delta.length(), dt = b.T - a.T;
+    let vA = a.v, vB = b.v; const r = D * (1 / vA + 1 / vB) / dt;
+    if (r < 1.5) console.error("leg", i, "too short for its speeds");
+    let G = 50 / dt; for (let k = 0; k < 300; k++) G = (Math.log1p(D * G / vA) + Math.log1p(D * G / vB)) / dt;
+    const aA = vA / G, aB = vB / G;
+    LEGS.push({ t0: a.T, t1: b.T, A: a.A, B: b.A, vA, vB, D, dir: delta.normalize(), aA, aB, gA: Math.log1p(D / aA), gB: Math.log1p(D / aB) });
+  }
+  function legAt(L, T) {
+    if (T <= L.t0) return { sys: L.A.sys, p: L.A.p.clone().addScaledVector(L.dir, L.vA * (T - L.t0)) };
+    if (T >= L.t1) return { sys: L.B.sys, p: L.B.p.clone().addScaledVector(L.dir, L.vB * (T - L.t1)) };
+    const D = L.D, g = -L.gB + (L.gA + L.gB) * (T - L.t0) / (L.t1 - L.t0);
+    const gx = x => Math.log1p(x / L.aA) - Math.log1p((D - x) / L.aB);
+    let lo = 0, hi = D / 2;
+    if (g <= gx(D / 2)) {   // the first half: solve for the distance from A, in A's frame
+      for (let k = 0; k < 90; k++) { const m = (lo + hi) / 2; if (gx(m) < g) lo = m; else hi = m; }
+      return { sys: L.A.sys, p: L.A.p.clone().addScaledVector(L.dir, (lo + hi) / 2) };
+    }
+    // the second half: solve for the distance still to go, in B's frame, so arriving is exact
+    const hy = y => Math.log1p((D - y) / L.aA) - Math.log1p(y / L.aB);
+    for (let k = 0; k < 90; k++) { const m = (lo + hi) / 2; if (hy(m) > g) lo = m; else hi = m; }
+    return { sys: L.B.sys, p: L.B.p.clone().addScaledVector(L.dir, -(lo + hi) / 2) };
+  }
+  // the corners: near a waypoint the leg before and the leg after are blended over a short window
+  const win = i => i <= 0 || i >= LEGS.length ? 0 : Math.min(0.6, 0.25 * Math.min(LEGS[i - 1].t1 - LEGS[i - 1].t0, LEGS[i].t1 - LEGS[i].t0));
+  function shipAt(T) {
+    T = clamp(T, 0, VT);
+    let i = 0; while (i < LEGS.length - 1 && T >= LEGS[i].t1) i++;
+    const L = LEGS[i];
+    const blend = (j, Tw) => { const w = win(j); if (!w || Math.abs(T - Tw) >= w) return null; const a = legAt(LEGS[j - 1], T), b = legAt(LEGS[j], T), sys = WP[j].A.sys, s = ease((T - Tw + w) / (2 * w)); return { sys, p: toSys(a, sys).lerp(toSys(b, sys), s) }; };
+    return blend(i, L.t0) || blend(i + 1, L.t1) || legAt(L, T);
+  }
+  // heading: the direction of travel averaged over the seconds round T, so the camera turns smoothly
+  function fwdAt(T, sys) {
+    const f = v3();
+    for (let k = -4; k <= 4; k++) { const t = T + k * 0.2, a = toSys(shipAt(t - 0.02), sys), b = toSys(shipAt(t + 0.02), sys), d = b.sub(a); if (d.lengthSq() > 0) f.addScaledVector(d.normalize(), 1 - Math.abs(k) / 5); }
+    return f.lengthSq() > 0 ? f.normalize() : v3(0, 1, 0);
+  }
+  // where the ship is: the up of the bodies near it (weighted so it turns as one takes over), and
+  // the height over the nearest
+  function envAt(S) {
+    const up = v3(); let near = null, alt = Infinity;
+    for (const B of [...BODIES, ...STARS]) {
+      if (B.sys !== S.sys) continue;
+      const r = S.p.clone().sub(B.c), d = r.length(), w = (B.R / d) * (B.R / d);
+      up.addScaledVector(r.normalize(), w);
+      if (d - B.R < alt && BODIES.includes(B)) { alt = d - B.R; near = B; }
+    }
+    if (up.lengthSq() < 1e-30) up.set(0, 1, 0);
+    return { up: up.normalize(), near, alt };
+  }
+  // the hand-overs by height: when the saucer crosses a height the fade starts and runs its time
+  const FADE = 1.0;
+  function watch(B, thr) {
+    const X = []; let prev = null;
+    for (let T = 0; T <= VT; T += 0.04) {
+      const S = shipAt(T), below = S.sys === B.sys && toSys(S, B.sys).distanceTo(B.c) - B.R < thr;
+      if (prev === null) X.push([0, below, true]); else if (below !== prev) X.push([T, below]);
+      prev = below;
+    }
+    return T => { let k = 0; while (k + 1 < X.length && X[k + 1][0] <= T) k++; const [tc, below, first] = X[k]; const f = first ? 1 : clamp((T - tc) / FADE, 0, 1); return below ? f : 1 - f; };
+  }
+  const homeCamp = watch(HOME, 260), homeCells = watch(HOME, 1700);
+  WORLDS.forEach(W => { W.near = watch(W.B, W.thr); });
+  // a check that the route never passes through a body
+  for (let T = 0; T <= VT; T += 0.1) { const S = shipAt(T); for (const B of [...BODIES, ...STARS]) if (B.sys === S.sys && S.p.distanceTo(B.c) < B.R + 10) console.error("route inside", B.name, "at", T.toFixed(1)); }
+
+  // the dust that dust past as the saucer speeds up between the stars
+  const DUST = 260, dustBase = [], dustGeo = new THREE.BufferGeometry();
+  for (let i = 0; i < DUST; i++) dustBase.push(v3(Math.random() * 600, Math.random() * 600, Math.random() * 600));
+  dustGeo.setAttribute("position", new THREE.Float32BufferAttribute(new Float32Array(DUST * 6), 3));
+  const dust = new THREE.LineSegments(dustGeo, new THREE.LineBasicMaterial({ color: 0xbfe0ff, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+  dust.frustumCulled = false; scene.add(dust);
+  const fillL = new THREE.DirectionalLight(0x8fa6d8, 0); scene.add(fillL); scene.add(fillL.target);
+  const VFOG = new THREE.Fog(0x000000, 100, 400);
+  const SPACE = new THREE.Color(0x02030a);
+
+  function voyage(T) {
+    const S = shipAt(T), E = envAt(S), fw = fwdAt(T, S.sys), up = E.up, fu = fw.dot(up);
+    // the camera: behind the saucer along its heading and above it, "up" the near world's up
+    let h = fw.clone().addScaledVector(up, -fu); const hl = h.length();
+    const ref = up.clone().cross(Math.abs(up.z) < 0.9 ? v3(0, 0, 1) : v3(1, 0, 0)).normalize();
+    h = hl < 0.3 ? h.normalize().multiplyScalar(hl).lerp(ref, 1 - hl / 0.3) : h; h.normalize();
+    const back = 22 + Math.min(Math.max(E.alt, 0) * 0.08, 70);
+    const camP = S.p.clone().addScaledVector(h, -back).addScaledVector(up, 6 + back * Math.abs(fu) * 0.9);
+    if (E.near) { const r = camP.distanceTo(E.near.c), m = E.near.R + 8; if (r < m) camP.sub(E.near.c).setLength(m).add(E.near.c); }
+    const O = { sys: S.sys, p: camP };
+    placeAll(O);
+    cam.position.set(0, 0, 0); cam.up.copy(up);
+    // over a kit the camera looks down at the ground the saucer is crossing
+    const over = WORLDS.reduce((a, W) => Math.max(a, W.sys === S.sys ? W.near(T) : 0), 0);
+    cam.lookAt(S.p.clone().addScaledVector(h, 6 * (1 - Math.abs(fu)) + 10 * over).addScaledVector(up, -16 * over).sub(camP));
+    // the saucer
+    const sp = S.p.clone().sub(camP);
+    saucer.position.copy(sp); saucer.quaternion.setFromUnitVectors(v3(0, 1, 0), up); saucer.rotateY(T * 6);
+    // what is drawn: everything placed, then the near tiers by their fades
+    show(saucer, dust, ...PLACED.map(E => E.obj)); beam.visible = false;
+    const a1 = homeCamp(T), a2 = homeCells(T), nearHome = S.sys === 0;
+    fadeGroup(camp, nearHome ? a1 : 0); fadeGroup(fill, nearHome ? (1 - a1) * a2 : 0); fadeGroup(far, nearHome ? a2 : 0);
+    homeSphere.material.transparent = a2 > 0; homeSphere.material.opacity = Math.max(0.0001, 1 - a2); homeSphere.visible = a2 < 1 || !nearHome;
+    let kitNear = null;
+    for (const W of WORLDS) { const a = S.sys === W.sys ? W.near(T) : 0; fadeGroup(W.kitObj.group, a); if (a > 0) kitNear = W; }
+    for (const P of PLACED) if (P.near && P.d > 3e4) P.obj.visible = false;
+    // stars keep at least a point's size
+    for (const St of STARS) { const d = toSys({ sys: St.sys, p: St.c }, S.sys).distanceTo(camP); St.glowS.scale.setScalar(2 * Math.max(St.R * 2.2, d * 0.006)); }
+    // the air: the sky turns from black to the world's own as the saucer comes down through it
+    const B = E.near, hasAir = B && B.sky !== undefined;
+    const f = hasAir ? 1 - (clamp((E.alt - 0.15 * B.R) / (1.05 * B.R), 0, 1) ** 2 * (3 - 2 * clamp((E.alt - 0.15 * B.R) / (1.05 * B.R), 0, 1))) : 0;
+    const skyC = hasAir ? new THREE.Color(B.sky) : SPACE;
+    scene.background = SPACE.clone().lerp(skyC, f);
+    if (f > 0.03) { VFOG.color.copy(scene.background); VFOG.far = mix(B.R * 3, B.night ? 420 : 380, f); VFOG.near = VFOG.far * 0.3; scene.fog = VFOG; } else scene.fog = null;
+    stars.visible = true; stars.material.opacity = hasAir && !B.night ? 1 - f : 1;
+    for (const Bd of BODIES) if (Bd.air) Bd.air.material.uniforms.a.value = S.sys === Bd.sys && Bd === B ? clamp((E.alt - 0.1 * Bd.R) / (0.4 * Bd.R), 0, 1) : 1;
+    // light: this system's star; near home a little moonlight on the night side; lamps near
+    let st = null, sd = Infinity; for (const St of STARS) { if (St.sys !== S.sys) continue; const d = St.c.distanceTo(S.p); if (d < sd) { sd = d; st = St; } }
+    if (st) { const dir = st.c.clone().sub(S.p).normalize(); sunL.color.copy(st.color); sunL.intensity = st.I; sunL.position.copy(sp).addScaledVector(dir, 60); sunL.target.position.copy(sp); }
+    else sunL.intensity = 0;
+    const homeAlt = nearHome ? S.p.distanceTo(HP) - HR : Infinity;
+    fillL.intensity = 0.35 * clamp(1 - homeAlt / 8000, 0, 1); fillL.position.set(10, 50, 20); fillL.target.position.set(0, 0, 0);
+    hemi.color.copy(skyC).lerp(new THREE.Color(0xffffff), 0.3); hemi.intensity = 0.05 + (hasAir && !B.night ? 0.5 : 0.02) * f;
+    const L = [];
+    if (nearHome && homeAlt < 3000) L.push({ ...FIRE_L, x: -camP.x, y: 0.8 - camP.y, z: -camP.z });
+    if (kitNear) { const k = kitNear.kitObj; k.update(T); k.group.updateMatrixWorld(true); k.lamps.forEach(Lm => { const p = k.group.localToWorld(Lm._p.clone()); L.push({ ...Lm, x: p.x, y: p.y, z: p.z }); }); }
+    PBD.setLights(L); PBD.LU.uLamp.value = kitNear && kitNear.kit === "green" ? 0 : 0.9;
+    halo.material.opacity = 0.35 * clamp((E.alt - 1500) / 3000, 0, 1) * (1 - f);
+    // the dust: dust as long as the speed, from a fixed field that wraps round the camera
+    const v = toSys(shipAt(T + 0.05), S.sys).sub(toSys(shipAt(T - 0.05), S.sys)).divideScalar(0.1), speed = v.length();
+    dust.material.opacity = clamp((Math.log10(Math.max(speed, 1)) - 4.7) / 1.2, 0, 0.8);
+    if (dust.material.opacity > 0) {
+      const arr = dustGeo.attributes.position.array, vd = v.normalize(), len = Math.min(speed * 0.004, 220), md = x => ((x % 600) + 600) % 600 - 300;
+      dustBase.forEach((b, i) => { const x = md(b.x - camP.x), y = md(b.y - camP.y), z = md(b.z - camP.z); arr.set([x, y, z, x - vd.x * len, y - vd.y * len, z - vd.z * len], i * 6); });
+      dustGeo.attributes.position.needsUpdate = true;
+    }
+  }
 
   // ---------------- the vortex: the game's own baked models, textured, flying past
   const vortex = new THREE.Group(); scene.add(vortex);
@@ -398,18 +670,11 @@ function makeCutscene() {
 
   // ================================================================ the shots
   const FIRE_L = { x: 0, y: 0.8, z: 0, R: 9, c: lin(0xff9a4a), p: 1.6 };
-  const ALL = [camp, far, fill, saucer, cabin.group, vortex, orbitBall, KIT.dead.group, KIT.city.group, KIT.green.group, ...space];
-  function show(...on) { for (const x of ALL) x.visible = on.includes(x); P.g.visible = on.includes(camp); beams.forEach(b => b.visible = false); orbitSun.intensity = 0; }
+  const ALL = [camp, far, fill, saucer, cabin.group, vortex, dust, ...PLACED.map(E => E.obj)];
+  function show(...on) { for (const x of ALL) x.visible = on.includes(x); P.g.visible = on.includes(camp); beams.forEach(b => b.visible = false); }
   function lying() { P.g.quaternion.copy(LIE_Q); P.g.position.copy(LIE_P); }
   const headOf = () => P.g.localToWorld(v3(0, spec.h - 0.12, 0.1));
   const lights = extra => PBD.setLights([FIRE_L, ...(extra || [])]);
-  // the departure's path (design 8): heights crossed at these shares of the shot
-  const ALT0 = 13, ALT1 = 3200, TA = 0.42;
-  const altAt = t => ALT0 * Math.pow(ALT1 / ALT0, clamp(t / TA, 0, 1));
-  const tOfAlt = h => TA * Math.log(h / ALT0) / Math.log(ALT1 / ALT0);
-  const FADE_S = 1.0;   // a hand-over's fade, seconds of the shot
-  const DEP_S = 24;
-  const handover = (t, alt) => clamp((t - tOfAlt(alt)) * DEP_S / FADE_S, 0, 1);
   const SHOTS = [
     { name: "Asleep", s: 8, line: "", run(t) {
       show(camp, far); lying(); FK.setExprOn(P, "sleepy", true);
@@ -446,70 +711,7 @@ function makeCutscene() {
       const e = EYE_IN(), a = mix(1.4, 0, ease(t)); cam.position.copy(e);
       cam.lookAt(e.clone().add(v3(Math.sin(a) * -3, -0.2 - 0.3 * (1 - t), -Math.cos(a) * 3)));
     } },
-    { name: "Departure", s: DEP_S, line: "", run(t) {
-      // one take: the saucer rises from the camp through the planet's tiers and out of the system
-      show(saucer, camp, far, fill, ...space); scene.fog = null; beam.visible = false;
-      PBD.LU.uLamp.value = 0.85; lights([]);
-      const alt = altAt(t), up = v3(0, 1, 0);
-      // the night side's moonlight, a little brighter than at the camp so the tiers read
-      sunL.color.set(0x8fa6d8); sunL.intensity = 0.25; sunL.position.set(-30, 40, 20); hemi.intensity = 0.05;
-      const k = clamp((alt - 600) / 2500, 0, 1);
-      scene.background = new THREE.Color(0x0e1424).lerp(new THREE.Color(0x02030a), k); stars.material.opacity = 1;
-      // the hand-overs: the camp to the far tier's fill at 260 m; the cells to the planet at 1700 m
-      const a1 = handover(t, 260), a2 = handover(t, 1700);
-      fadeGroup(camp, 1 - a1); fadeGroup(fill, a1 * (1 - a2)); fadeGroup(far, 1 - a2);
-      homeSphere.material.transparent = a2 < 1; homeSphere.material.opacity = Math.max(0.0001, a2); homeSphere.visible = a2 > 0;
-      air.material.uniforms.a.value = clamp((alt - 400) / 1500, 0, 1) + (t > TA ? 1 : 0) * 0;
-      // the sun lights the planet from behind the camera once it is whole in view
-      orbitSun.intensity = 0; homeSphere.material.color.setScalar(mix(0.25, 1.0, clamp((t - TA) / 0.15, 0, 1)));
-      if (t <= TA) {
-        saucer.position.set(HOVER.x, alt, HOVER.z); saucer.rotation.y = t * 6; halo.material.opacity = 0;
-        const back = 18 + alt * 0.55, lift = 6 + alt * 0.25;
-        cam.position.set(HOVER.x + back * 0.7, alt + lift, HOVER.z + back * 0.7); cam.lookAt(HOVER.x, alt * 0.55, HOVER.z);
-      } else {
-        // out from the planet, past the moon and the gas giant, until the star is one more point
-        const u = (t - TA) / (1 - TA);
-        const keys = [
-          [0.0, v3(HOVER.x + 1800, ALT1 + 800, HOVER.z + 1800), v3(0, -HR * 0.2, 0)],
-          [0.22, v3(4000, 6000, 9000), v3(0, -HR, 0)],
-          [0.45, v3(-2000, 3000, -6000), moon.position],
-          [0.7, v3(30000, 9000, -90000), giant.position],
-          [1.0, v3(-2.4e6, 1.6e6, -2.6e6), SUN_AT],
-        ];
-        let i = 0; while (i < keys.length - 2 && u > keys[i + 1][0]) i++;
-        const [u0, p0, l0] = keys[i], [u1, p1, l1] = keys[i + 1], f = ease(clamp((u - u0) / (u1 - u0), 0, 1));
-        // distances grow by a factor, not a step: interpolate the position in log space from the planet
-        const lp = (a, b) => { const la = Math.log(a.length() + 1), lb = Math.log(b.length() + 1), d = a.clone().normalize().lerp(b.clone().normalize(), f).normalize(); return d.multiplyScalar(Math.exp(mix(la, lb, f)) - 1); };
-        cam.position.copy(lp(p0, p1)); cam.lookAt(l0.clone().lerp(l1, f));
-        // the saucer, ahead and below, its rim lit; far out only its glow
-        const fwd = v3(); cam.getWorldDirection(fwd); const right = fwd.clone().cross(up).normalize(), dn = right.clone().cross(fwd).normalize().negate();
-        saucer.position.copy(cam.position).addScaledVector(fwd, 38).addScaledVector(right, 7).addScaledVector(dn, 5); saucer.rotation.y = t * 8;
-        halo.material.opacity = 0.35;
-        sunL.intensity = 0.6; sunL.color.set(0xfff2d0); sunL.position.copy(saucer.position).add(SUN_AT.clone().normalize().multiplyScalar(30)); sunL.target.position.copy(saucer.position);
-      }
-      orbitSun.position.copy(SUN_AT); orbitSun.intensity = t > TA ? 1.4 : 0; orbitSun.target.position.set(0, -HR, 0);
-    } },
-    ...[["dead", "A dead world", 0xd0502c], ["city", "A city world", 0xd8e4ff], ["green", "A green world", 0xfff6c8]].map(([kind, name, sunC]) => ({ name, s: 10, line: "", run(t) {
-      const kit = KIT[kind], m = orbitBall.material;
-      if (t < 0.5) {
-        show(orbitBall); scene.fog = null; scene.background = new THREE.Color(0x02030a); stars.visible = true; stars.material.opacity = 1;
-        m.map = MAP[kind]; m.emissiveMap = kind === "city" ? MAP.cityGlow : null; m.emissive.set(kind === "city" ? 0xffffff : 0x000000); m.emissiveIntensity = kind === "city" ? 1 : 0; m.needsUpdate = true;
-        gardens.visible = kind === "green"; gardens.rotation.y = t * 0.6;
-        orbitSun.color.set(sunC); orbitSun.intensity = kind === "city" ? 0.4 : 1.6; orbitSun.position.set(2000, 600, -1200); orbitSun.target.position.set(0, 0, 0);
-        hemi.intensity = 0.04; sunL.intensity = 0;
-        orbitBall.rotation.y = t * 0.5 + 1; const a = 0.6 + t * 0.6; cam.position.set(Math.sin(a) * 1900, 500 - t * 300, Math.cos(a) * 1900); cam.lookAt(0, 0, 0);
-      } else {
-        // down to the surface: a low flight over the kit
-        show(kit.group); const night = kind !== "green";
-        scene.fog = new THREE.Fog(kit.sky[night ? 1 : 0], 80, 260); scene.background = new THREE.Color(kit.sky[night ? 1 : 0]); stars.visible = night; stars.material.opacity = night ? 1 : 0;
-        sunL.color.set(kit.sun.color); sunL.intensity = night ? (kind === "dead" ? 0.35 : 0.06) : kit.sun.dayI; sunL.position.copy(kit.sun.dir).multiplyScalar(60); sunL.target.position.set(0, 0, 0);
-        hemi.intensity = night ? 0.05 : 0.55; hemi.color.set(kit.sky[night ? 1 : 0]).lerp(new THREE.Color(0xffffff), 0.3);
-        PBD.LU.uLamp.value = night ? 0.9 : 0; kit.update(t * 10); PBD.setLights(kit.lamps);
-        const u = (t - 0.5) / 0.5, a = 2.2 + u * 1.2, r = mix(70, 34, ease(u)), y = mix(46, 14, ease(u));
-        cam.position.set(Math.cos(a) * r, y, Math.sin(a) * r); cam.lookAt(0, y * 0.35, 0);
-      }
-      const dip = 1 - Math.abs(t - 0.5) / 0.04; fade.dataset.dip = Math.max(0, dip);
-    } })),
+    { name: "The voyage", s: VT, line: "", run(t) { voyage(t * VT); P.g.visible = false; } },
     { name: "The question", s: 8, line: "What path will you take?", run(t) {
       show(cabin.group, camp, far); sky("dusk", 1); scene.fog = null; PBD.LU.uLamp.value = 1;
       cabin.update(t * 8 + 20);
@@ -538,7 +740,12 @@ function makeCutscene() {
 
   // ---------------- controls
   const controls = document.getElementById("controls"), playBtn = document.getElementById("play");
-  const shotBtns = SHOTS.map((s, i) => { const b = document.createElement("button"); b.textContent = (i + 1) + " " + s.name; b.onclick = () => { playing = false; playBtn.textContent = "PLAY"; at = SHOTS.slice(0, i).reduce((a, x) => a + x.s, 0) + s.s * (i === 3 ? 0.3 : i >= 4 && i <= 6 ? 0.3 : 0.5); }; controls.appendChild(b); return b; });
+  const VOY0 = SHOTS.slice(0, 3).reduce((a, x) => a + x.s, 0);
+  const shotBtns = SHOTS.map((s, i) => { const b = document.createElement("button"); b.textContent = (i + 1) + " " + s.name; b.onclick = () => { playing = false; playBtn.textContent = "PLAY"; at = SHOTS.slice(0, i).reduce((a, x) => a + x.s, 0) + (i === 3 ? 0.4 : s.s * 0.5); }; controls.appendChild(b); return b; });
+  // the voyage's places: a jump within the one take, not a cut
+  const chapters = document.getElementById("chapters"), chBtns = CH.map(([label, t]) => { const b = document.createElement("button"); b.textContent = label; b.onclick = () => { playing = false; playBtn.textContent = "PLAY"; at = VOY0 + t + 0.4; }; chapters.appendChild(b); return b; });
+  const scrub = document.getElementById("scrub"); scrub.max = 1000;
+  scrub.oninput = () => { playing = false; playBtn.textContent = "PLAY"; at = scrub.value / 1000 * total; };
   let at = 0.6, playing = false, running = false, last = 0;
   playBtn.onclick = () => { playing = !playing; if (playing && at >= total - 0.01) at = 0; playBtn.textContent = playing ? "PAUSE" : "PLAY"; last = performance.now(); };
   picker(stagePicker, () => {});
@@ -552,12 +759,16 @@ function makeCutscene() {
     while (i < SHOTS.length - 1 && at >= s0 + SHOTS[i].s) { s0 += SHOTS[i].s; i++; }
     const t = clamp((at - s0) / SHOTS[i].s, 0, 1);
     flash.style.opacity = 0; stagePicker.classList.remove("show"); FIRE_L.p = 1.6; fade.dataset.dip = 0; scene.fog = FOG; halo.material.opacity = 0;
-    fadeGroup(camp, 1); fadeGroup(far, 1); fadeGroup(fill, 0); homeSphere.material.opacity = 1; homeSphere.material.transparent = false; homeSphere.material.color.setScalar(1); air.material.uniforms.a.value = 1;
+    fadeGroup(camp, 1); fadeGroup(far, 1); fadeGroup(fill, 0); homeSphere.material.opacity = 1; homeSphere.material.transparent = false; air.material.uniforms.a.value = 1;
+    placeAll({ sys: 0, p: v3(0, 0, 0) }); cam.up.set(0, 1, 0); fillL.intensity = 0; stars.visible = true;
     try { SHOTS[i].run(t); } catch (e) { console.error("shot", i + 1, e); }
     const edge = Math.min(at - s0, s0 + SHOTS[i].s - at);
     fade.style.opacity = Math.max(i === 0 && at - s0 < 0.5 ? 1 - (at - s0) * 2 : edge < 0.35 ? 1 - edge / 0.35 : 0, +fade.dataset.dip || 0);
     sub.textContent = SHOTS[i].line;
     shotBtns.forEach((b, j) => b.classList.toggle("on", j === i));
+    const vt = at - VOY0; let ch = -1; if (i === 3) CH.forEach(([, t], j) => { if (vt >= t) ch = j; });
+    chBtns.forEach((b, j) => b.classList.toggle("on", j === ch));
+    if (document.activeElement !== scrub) scrub.value = Math.round(at / total * 1000);
     flame.scale.y = 1 + Math.sin(at * 13) * 0.12;
     rims.forEach((m, j) => m.material.color.setHSL(0.42, 0.8, 0.5 + 0.3 * Math.sin(at * 6 + j)));
     FK.liveFace(P, dt); aliens.forEach(A => FK.liveFace(A, dt));
@@ -573,6 +784,7 @@ function makeCutscene() {
     start() { if (running) return; running = true; size(); last = performance.now(); requestAnimationFrame(loop); },
     stop() { running = false; },
     _at(s) { at = s; },
+    _route: { shipAt, fwdAt, toSys, VT },
   };
   return api;
 }

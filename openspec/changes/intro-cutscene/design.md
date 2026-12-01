@@ -18,21 +18,19 @@ also needs Fire and is a trunk leaf.
 2. **Sleeping is the night coming.** Interacting with the bedroll by day
    lies the player down and runs the clock fast to 22:00, the sky turning
    as it goes; at night it is 22:00 already and the scene begins.
-3. **The cutscene's shots** (M41 `#cutscene`, about 75 s, skippable with
-   Esc after the first play):
+3. **The cutscene's shots** (M41 `#cutscene`, about 2 min 40 s, skippable
+   with Esc after the first play):
    1. Asleep by the fire under the stars; a light grows overhead.
    2. The saucer hangs over the camp; its beam lifts the player.
    3. Inside, in first person: the cabin and two aliens (decisions 6, 7).
-   4. Outside, one take: the saucer rises from the camp through the
-      planet's levels of detail and out of the system (decision 8).
-   4. A dead world under a dim red star.
-   5. An ecumenopolis, its night side all city light.
-   6. A solarpunk world, green, with orbital gardens.
-   7. The aliens: "What path will you take?"; beams of light into the
+   4. **The voyage, one unbroken take** (decisions 8, 10): outside, the
+      camera follows the saucer up from the camp, past the home system's
+      other worlds, to three other stars, down to the surface of each of
+      their worlds and back up, and out.
+   5. The aliens: "What path will you take?"; beams of light into the
       player's eyes.
-   8. The vortex: the game's technologies fly past (windmill, gear, cart
-      wheel, train, rocket, reactor, station ring).
-   9. Morning by the bedroll; the branch picker.
+   6. The vortex: the game's technologies fly past.
+   7. Morning by the bedroll; the branch picker.
 4. **The aliens and the saucer are our own.** Smooth, one-piece bodies in
    the game's palette, lit as the scene is (night rule, no outlines).
 5. **The branch picker** lists the branches off the trunk with their first
@@ -97,6 +95,58 @@ also needs Fire and is a trunk leaf.
    its tree, M5's figure, or a new block textured by a committed script.
    In the game the new pieces are baked models and new cell kinds, written
    up in their own change when those worlds are built (`star-systems`).
+
+10. **The voyage is one take, with no cuts** (owner, 2026-12-01: "when the
+    ship leaves the planet and flies to another star I don't want any cuts.
+    The ship will fly down to each planet and the camera will follow it so
+    you can see the details on each planet and fly back up to space.
+    Basically I want unedited single take of following the spaceship
+    around. Hence why we use floating precision. Maybe a fly by of a couple
+    more planets and moons in the abductee system would be cool"). Version
+    6 cut from the departure to each world (an orbit, a dip to black, a
+    flight over its kit); version 7 makes the departure and the three
+    worlds one shot, about 2 minutes:
+    - **The route.** Up from the camp (decision 8), then fly-bys in the
+      home system: the moon (R 300 m), a frozen world (R 2400 m), and the
+      ringed gas giant (R 9600 m) with two moons of its own (R 600 m, 300
+      m); out past the star; across to the dead world's red dwarf, down to
+      its surface, along it, up; across to the city world's star, down onto
+      its night side, between its towers, up; across to the green world's
+      star, down by day, over its gardens, up and away. Radii sit on the
+      gold-standard ladder.
+    - **The camera follows the saucer** from behind and above along its
+      heading; near a world, "up" is that world's up, so the horizon
+      stays level as it comes down and goes up. Nothing jumps: every leg
+      starts where the last one ends, in position, heading and speed.
+    - **Speed by a factor, not a step.** Between bodies the saucer's
+      distance from where it left grows by a factor each second and its
+      distance to where it is going shrinks by one, so a 300 m moon and a
+      4-light-year crossing both take seconds and both read as flight.
+      Between stars the near dust streaks past as it speeds up.
+    - **Floating origin, as the game does it** (CLAUDE.md, "All position
+      math stays in the floating origin"). Every body and kit has its
+      position stored in double precision; each frame the camera's
+      position is subtracted before anything goes to the GPU in 32-bit
+      floats, so whatever is near the camera is exact, whether the camera
+      is at the camp or four light years out.
+    - **Scaled space for what is very far.** A body further than the far
+      plane is drawn at the far plane's distance, scaled by the same
+      factor, so it covers the same angle; with the logarithmic depth
+      buffer that keeps a star, a gas giant and a garden tower 30 m away
+      in one frame without clipping.
+    - **Each world's levels of detail as at home.** Below a height its
+      kit (decision 9) fades in over its fade time and its sphere fades
+      out; above it, the other way round. The fade starts when the
+      saucer crosses the height and runs for its time (CLAUDE.md, "A fade
+      is a moment in time"). The sky turns from black to the world's own
+      sky, and its haze closes in, as the saucer comes down through the
+      air; the dead world has none.
+    - **Light** comes from each system's own star: the dead world's red
+      dwarf at dusk, the city world's star behind the planet (its night
+      side), the green world's star high overhead.
+    In the game this is the same scene played through the real planet
+    renderer and its levels of detail (`star-systems`, `ship-tiers`); the
+    mockup is its storyboard.
 
 ## Open questions (recommendations taken, ask only with screenshots)
 
