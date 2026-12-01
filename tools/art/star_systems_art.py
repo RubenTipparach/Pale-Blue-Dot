@@ -145,6 +145,49 @@ def map_hoar():
     return g, None
 
 
+# ---------- maps: Chloe, a blue giant, and its moons (owner, 2026-11-27; placed in Aubade 2026-12-01) ----
+
+def map_chloe():
+    """Chloe: a blue giant of pale and deep bands, with a dark storm in its south."""
+    g = Grid()
+    warp = g.noise(2601, 2.6, 4)
+    b = np.sin(g.lat * 5.5 + warp * 3.4) * 0.38 + 0.5
+    g.ramp(b, ["#15578a", "#1096c3", "#1096c3", "#74effe", "#74effe", "#d2f8ff"], spread=1.2)
+    g.put(g.disc(78, 42, 4.5, aspect=1.8)[2], "#191954")
+    g.put(g.disc(78, 42, 2.0, aspect=1.8)[2], "#15578a")
+    return g, None
+
+
+def _pluto(seed, red_k):
+    """Walter and Boota: nitrogen ice plains and ridges, red-brown dirt bared in patches."""
+    g = _ice(seed, ["#92a3b2", "#bfcad7", "#d2f8ff", "#d2f8ff", WHITE], 1)
+    dirt = g.noise(seed + 5, 2.6, 4)
+    cut = 1.0 - red_k
+    g.put(dirt > cut, "#a8633e")
+    g.put(dirt > cut + 0.06, "#8d4526")
+    g.put(g.edge(dirt, cut, 0.02), "#e69d69")
+    return g
+
+
+def map_walter():
+    return _pluto(2611, 0.34), None
+
+
+def map_boota():
+    return _pluto(2621, 0.46), None
+
+
+def map_catsby():
+    """Catsby: after Titan; a green-gold haze over dark methane lakes and seas toward its poles."""
+    g = Grid()
+    n = g.noise(2631, 2.2, 4)
+    g.ramp(np.clip((n - 0.3) / 0.4, 0, 1), ["#559642", "#9bb675", "#9bb675", "#cfaa81"], spread=1.2)
+    lakes = (g.noise(2632, 3.0, 3) < 0.38) & (np.abs(g.lat) > 0.55)
+    g.put(lakes, "#1f3b52")
+    g.put(np.roll(lakes, 1, 1) & ~lakes, "#3e586e")
+    return g, None
+
+
 # ---------- maps: Tallow (a red dwarf) ----------------------------------------------------------
 
 def map_sconce():
@@ -249,6 +292,7 @@ MAPS = {
     "sequoia": map_sequoia, "selene": map_selene,
     "sprout": map_sprout, "crag": map_crag, "quartz": map_quartz,
     "frostbite": map_frostbite, "hoar": map_hoar,
+    "chloe": map_chloe, "walter": map_walter, "boota": map_boota, "catsby": map_catsby,
     "sconce": map_sconce, "wick": map_wick, "censer": map_censer, "snuff": map_snuff,
     "fallow": map_fallow, "shale": map_shale, "lode": map_lode,
 }
@@ -304,6 +348,10 @@ PORTRAITS = {
     "quartz": lambda: PA.portrait("quartz", r=12),
     "frostbite": lambda: PA.portrait("frostbite", r=19, tilt=0.2),
     "hoar": lambda: PA.portrait("hoar", r=12),
+    "chloe": lambda: PA.portrait("chloe", r=22, tilt=0.15),
+    "walter": lambda: PA.portrait("walter", r=13),
+    "boota": lambda: PA.portrait("boota", r=11),
+    "catsby": lambda: PA.portrait("catsby", r=16, air="#9bb675"),
     "sconce": lambda: PA.portrait("sconce", r=18, lon0=0.2),
     "wick": lambda: PA.portrait("wick", r=20, air="#e69d69", lon0=-0.9, tilt=0.1),
     "censer": censer_portrait,

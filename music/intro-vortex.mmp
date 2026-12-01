@@ -1,0 +1,543 @@
+<?xml version="1.0"?>
+<!DOCTYPE lmms-project>
+<lmms-project version="1.0" type="song" creator="LMMS" creatorversion="1.2.2">
+<head timesig_numerator="4" mastervol="100" masterpitch="0" timesig_denominator="4" bpm="108"/>
+<song>
+<trackcontainer type="song" width="600" maximized="0" height="300" x="5" y="5" visible="1">
+<track muted="0" type="0" name="gm_celesta" solo="0">
+<instrumenttrack pitch="0" pitchrange="1" vol="120" basenote="57" pan="0" fxch="0" usemasterpitch="1">
+<instrument name="sf2player">
+<sf2player src="/usr/share/sounds/sf2/FluidR3_GM.sf2" patch="8" bank="0" gain="1" reverbOn="1" reverbLevel="0.5" reverbRoomSize="0.8" reverbDamping="0.35" reverbWidth="0.9" chorusOn="0" chorusNum="3" chorusLevel="2" chorusSpeed="0.3" chorusDepth="8"/>
+</instrument>
+<eldata fwet="0" ftype="0" fcut="14000" fres="0.5">
+<elvol pdel="0" amt="0" latt="0" rel="0.1" sustain="0.5" hold="0.5" dec="0.5" att="0" lamt="0" x100="0" lshp="0" ctlenvamt="0" lspd="0.1" userwavefile=""/>
+<elcut pdel="0" amt="0" latt="0" rel="0.1" sustain="0.5" hold="0.5" dec="0.5" att="0" lamt="0" x100="0" lshp="0" ctlenvamt="0" lspd="0.1" userwavefile=""/>
+<elres pdel="0" amt="0" latt="0" rel="0.1" sustain="0.5" hold="0.5" dec="0.5" att="0" lamt="0" x100="0" lshp="0" ctlenvamt="0" lspd="0.1" userwavefile=""/>
+</eldata>
+<chordcreator chordrange="1" chord="0" chord-enabled="0"/>
+<arpeggiator arprange="1" arptime="100" arpmode="0" arpdir="0" arp="0" arpgt="100" arp-enabled="0" arpskip="0" arpmiss="0" arpcycle="0"/>
+<midiport inputchannel="0" outputchannel="0" fixedoutputnote="-1" outputprogram="1" readable="0" writable="0" inputcontroller="0" outputcontroller="0" fixedinputvelocity="-1" fixedoutputvelocity="-1" basevelocity="63" receive="0" default-velocity="0"/>
+<fxchain numofeffects="0" enabled="0"/>
+</instrumenttrack>
+<pattern muted="0" type="1" name="gm_celesta" pos="0" len="1344" steps="16">
+<note pan="0" key="69" vol="67" pos="0" len="48"/>
+<note pan="0" key="74" vol="67" pos="48" len="48"/>
+<note pan="0" key="78" vol="67" pos="96" len="48"/>
+<note pan="0" key="81" vol="67" pos="144" len="48"/>
+<note pan="0" key="71" vol="79" pos="192" len="48"/>
+<note pan="0" key="76" vol="79" pos="240" len="48"/>
+<note pan="0" key="80" vol="79" pos="288" len="48"/>
+<note pan="0" key="83" vol="79" pos="336" len="48"/>
+<note pan="0" key="73" vol="92" pos="384" len="24"/>
+<note pan="0" key="73" vol="92" pos="480" len="24"/>
+<note pan="0" key="78" vol="92" pos="408" len="24"/>
+<note pan="0" key="78" vol="92" pos="504" len="24"/>
+<note pan="0" key="81" vol="92" pos="432" len="24"/>
+<note pan="0" key="81" vol="92" pos="528" len="24"/>
+<note pan="0" key="85" vol="92" pos="456" len="24"/>
+<note pan="0" key="85" vol="92" pos="552" len="24"/>
+<note pan="0" key="74" vol="105" pos="576" len="24"/>
+<note pan="0" key="74" vol="105" pos="672" len="24"/>
+<note pan="0" key="80" vol="105" pos="600" len="24"/>
+<note pan="0" key="80" vol="105" pos="696" len="24"/>
+<note pan="0" key="83" vol="105" pos="624" len="24"/>
+<note pan="0" key="83" vol="105" pos="720" len="24"/>
+<note pan="0" key="86" vol="105" pos="648" len="24"/>
+<note pan="0" key="86" vol="105" pos="744" len="24"/>
+<note pan="0" key="76" vol="117" pos="768" len="16"/>
+<note pan="0" key="76" vol="117" pos="832" len="16"/>
+<note pan="0" key="76" vol="117" pos="896" len="16"/>
+<note pan="0" key="81" vol="117" pos="784" len="16"/>
+<note pan="0" key="81" vol="117" pos="848" len="16"/>
+<note pan="0" key="81" vol="117" pos="912" len="16"/>
+<note pan="0" key="85" vol="117" pos="800" len="16"/>
+<note pan="0" key="85" vol="117" pos="864" len="16"/>
+<note pan="0" key="85" vol="117" pos="928" len="16"/>
+<note pan="0" key="88" vol="117" pos="816" len="16"/>
+<note pan="0" key="88" vol="117" pos="880" len="16"/>
+<note pan="0" key="88" vol="117" pos="944" len="16"/>
+<note pan="0" key="78" vol="130" pos="960" len="16"/>
+<note pan="0" key="78" vol="130" pos="1024" len="16"/>
+<note pan="0" key="78" vol="130" pos="1088" len="16"/>
+<note pan="0" key="83" vol="130" pos="976" len="16"/>
+<note pan="0" key="83" vol="130" pos="1040" len="16"/>
+<note pan="0" key="83" vol="130" pos="1104" len="16"/>
+<note pan="0" key="86" vol="130" pos="992" len="16"/>
+<note pan="0" key="86" vol="130" pos="1056" len="16"/>
+<note pan="0" key="86" vol="130" pos="1120" len="16"/>
+<note pan="0" key="90" vol="130" pos="1008" len="16"/>
+<note pan="0" key="90" vol="130" pos="1072" len="16"/>
+<note pan="0" key="90" vol="130" pos="1136" len="16"/>
+<note pan="0" key="76" vol="140" pos="1152" len="12"/>
+<note pan="0" key="76" vol="140" pos="1200" len="12"/>
+<note pan="0" key="76" vol="140" pos="1248" len="12"/>
+<note pan="0" key="76" vol="140" pos="1296" len="12"/>
+<note pan="0" key="81" vol="140" pos="1164" len="12"/>
+<note pan="0" key="81" vol="140" pos="1212" len="12"/>
+<note pan="0" key="81" vol="140" pos="1260" len="12"/>
+<note pan="0" key="81" vol="140" pos="1308" len="12"/>
+<note pan="0" key="86" vol="140" pos="1176" len="12"/>
+<note pan="0" key="86" vol="140" pos="1224" len="12"/>
+<note pan="0" key="86" vol="140" pos="1272" len="12"/>
+<note pan="0" key="86" vol="140" pos="1320" len="12"/>
+<note pan="0" key="88" vol="140" pos="1188" len="12"/>
+<note pan="0" key="88" vol="140" pos="1236" len="12"/>
+<note pan="0" key="88" vol="140" pos="1284" len="12"/>
+<note pan="0" key="88" vol="140" pos="1332" len="12"/>
+</pattern>
+</track>
+<track muted="0" type="0" name="gm_music_box" solo="0">
+<instrumenttrack pitch="0" pitchrange="1" vol="100" basenote="57" pan="0" fxch="0" usemasterpitch="1">
+<instrument name="sf2player">
+<sf2player src="/usr/share/sounds/sf2/FluidR3_GM.sf2" patch="10" bank="0" gain="1" reverbOn="1" reverbLevel="0.5" reverbRoomSize="0.8" reverbDamping="0.35" reverbWidth="0.9" chorusOn="0" chorusNum="3" chorusLevel="2" chorusSpeed="0.3" chorusDepth="8"/>
+</instrument>
+<eldata fwet="0" ftype="0" fcut="14000" fres="0.5">
+<elvol pdel="0" amt="0" latt="0" rel="0.1" sustain="0.5" hold="0.5" dec="0.5" att="0" lamt="0" x100="0" lshp="0" ctlenvamt="0" lspd="0.1" userwavefile=""/>
+<elcut pdel="0" amt="0" latt="0" rel="0.1" sustain="0.5" hold="0.5" dec="0.5" att="0" lamt="0" x100="0" lshp="0" ctlenvamt="0" lspd="0.1" userwavefile=""/>
+<elres pdel="0" amt="0" latt="0" rel="0.1" sustain="0.5" hold="0.5" dec="0.5" att="0" lamt="0" x100="0" lshp="0" ctlenvamt="0" lspd="0.1" userwavefile=""/>
+</eldata>
+<chordcreator chordrange="1" chord="0" chord-enabled="0"/>
+<arpeggiator arprange="1" arptime="100" arpmode="0" arpdir="0" arp="0" arpgt="100" arp-enabled="0" arpskip="0" arpmiss="0" arpcycle="0"/>
+<midiport inputchannel="0" outputchannel="0" fixedoutputnote="-1" outputprogram="1" readable="0" writable="0" inputcontroller="0" outputcontroller="0" fixedinputvelocity="-1" fixedoutputvelocity="-1" basevelocity="63" receive="0" default-velocity="0"/>
+<fxchain numofeffects="0" enabled="0"/>
+</instrumenttrack>
+<pattern muted="0" type="1" name="gm_music_box" pos="0" len="1536" steps="16">
+<note pan="0" key="69" vol="95" pos="1344" len="48"/>
+<note pan="0" key="66" vol="95" pos="1392" len="24"/>
+<note pan="0" key="64" vol="95" pos="1416" len="24"/>
+<note pan="0" key="62" vol="95" pos="1440" len="96"/>
+</pattern>
+</track>
+<track muted="0" type="0" name="gm_contrabass" solo="0">
+<instrumenttrack pitch="0" pitchrange="1" vol="90" basenote="57" pan="0" fxch="0" usemasterpitch="1">
+<instrument name="sf2player">
+<sf2player src="/usr/share/sounds/sf2/FluidR3_GM.sf2" patch="43" bank="0" gain="1" reverbOn="1" reverbLevel="0.5" reverbRoomSize="0.8" reverbDamping="0.35" reverbWidth="0.9" chorusOn="0" chorusNum="3" chorusLevel="2" chorusSpeed="0.3" chorusDepth="8"/>
+</instrument>
+<eldata fwet="0" ftype="0" fcut="14000" fres="0.5">
+<elvol pdel="0" amt="0" latt="0" rel="0.1" sustain="0.5" hold="0.5" dec="0.5" att="0" lamt="0" x100="0" lshp="0" ctlenvamt="0" lspd="0.1" userwavefile=""/>
+<elcut pdel="0" amt="0" latt="0" rel="0.1" sustain="0.5" hold="0.5" dec="0.5" att="0" lamt="0" x100="0" lshp="0" ctlenvamt="0" lspd="0.1" userwavefile=""/>
+<elres pdel="0" amt="0" latt="0" rel="0.1" sustain="0.5" hold="0.5" dec="0.5" att="0" lamt="0" x100="0" lshp="0" ctlenvamt="0" lspd="0.1" userwavefile=""/>
+</eldata>
+<chordcreator chordrange="1" chord="0" chord-enabled="0"/>
+<arpeggiator arprange="1" arptime="100" arpmode="0" arpdir="0" arp="0" arpgt="100" arp-enabled="0" arpskip="0" arpmiss="0" arpcycle="0"/>
+<midiport inputchannel="0" outputchannel="0" fixedoutputnote="-1" outputprogram="1" readable="0" writable="0" inputcontroller="0" outputcontroller="0" fixedinputvelocity="-1" fixedoutputvelocity="-1" basevelocity="63" receive="0" default-velocity="0"/>
+<fxchain numofeffects="0" enabled="0"/>
+</instrumenttrack>
+<pattern muted="0" type="1" name="gm_contrabass" pos="0" len="1728" steps="16">
+<note pan="0" key="26" vol="67" pos="0" len="192"/>
+<note pan="0" key="28" vol="79" pos="192" len="192"/>
+<note pan="0" key="30" vol="92" pos="384" len="192"/>
+<note pan="0" key="32" vol="105" pos="576" len="192"/>
+<note pan="0" key="33" vol="117" pos="768" len="192"/>
+<note pan="0" key="35" vol="130" pos="960" len="192"/>
+<note pan="0" key="33" vol="140" pos="1152" len="192"/>
+<note pan="0" key="26" vol="95" pos="1344" len="384"/>
+<note pan="0" key="33" vol="95" pos="1344" len="384"/>
+</pattern>
+</track>
+<track muted="0" type="0" name="gm_tremolo_strings" solo="0">
+<instrumenttrack pitch="0" pitchrange="1" vol="100" basenote="57" pan="0" fxch="0" usemasterpitch="1">
+<instrument name="sf2player">
+<sf2player src="/usr/share/sounds/sf2/FluidR3_GM.sf2" patch="44" bank="0" gain="1" reverbOn="1" reverbLevel="0.5" reverbRoomSize="0.8" reverbDamping="0.35" reverbWidth="0.9" chorusOn="0" chorusNum="3" chorusLevel="2" chorusSpeed="0.3" chorusDepth="8"/>
+</instrument>
+<eldata fwet="0" ftype="0" fcut="14000" fres="0.5">
+<elvol pdel="0" amt="0" latt="0" rel="0.1" sustain="0.5" hold="0.5" dec="0.5" att="0" lamt="0" x100="0" lshp="0" ctlenvamt="0" lspd="0.1" userwavefile=""/>
+<elcut pdel="0" amt="0" latt="0" rel="0.1" sustain="0.5" hold="0.5" dec="0.5" att="0" lamt="0" x100="0" lshp="0" ctlenvamt="0" lspd="0.1" userwavefile=""/>
+<elres pdel="0" amt="0" latt="0" rel="0.1" sustain="0.5" hold="0.5" dec="0.5" att="0" lamt="0" x100="0" lshp="0" ctlenvamt="0" lspd="0.1" userwavefile=""/>
+</eldata>
+<chordcreator chordrange="1" chord="0" chord-enabled="0"/>
+<arpeggiator arprange="1" arptime="100" arpmode="0" arpdir="0" arp="0" arpgt="100" arp-enabled="0" arpskip="0" arpmiss="0" arpcycle="0"/>
+<midiport inputchannel="0" outputchannel="0" fixedoutputnote="-1" outputprogram="1" readable="0" writable="0" inputcontroller="0" outputcontroller="0" fixedinputvelocity="-1" fixedoutputvelocity="-1" basevelocity="63" receive="0" default-velocity="0"/>
+<fxchain numofeffects="0" enabled="0"/>
+</instrumenttrack>
+<pattern muted="0" type="1" name="gm_tremolo_strings" pos="0" len="1344" steps="16">
+<note pan="0" key="38" vol="67" pos="0" len="192"/>
+<note pan="0" key="45" vol="67" pos="0" len="192"/>
+<note pan="0" key="54" vol="67" pos="0" len="192"/>
+<note pan="0" key="40" vol="79" pos="192" len="192"/>
+<note pan="0" key="47" vol="79" pos="192" len="192"/>
+<note pan="0" key="56" vol="79" pos="192" len="192"/>
+<note pan="0" key="42" vol="92" pos="384" len="192"/>
+<note pan="0" key="49" vol="92" pos="384" len="192"/>
+<note pan="0" key="57" vol="92" pos="384" len="192"/>
+<note pan="0" key="44" vol="105" pos="576" len="192"/>
+<note pan="0" key="50" vol="105" pos="576" len="192"/>
+<note pan="0" key="59" vol="105" pos="576" len="192"/>
+<note pan="0" key="45" vol="117" pos="768" len="192"/>
+<note pan="0" key="52" vol="117" pos="768" len="192"/>
+<note pan="0" key="61" vol="117" pos="768" len="192"/>
+<note pan="0" key="47" vol="130" pos="960" len="192"/>
+<note pan="0" key="54" vol="130" pos="960" len="192"/>
+<note pan="0" key="62" vol="130" pos="960" len="192"/>
+<note pan="0" key="45" vol="140" pos="1152" len="192"/>
+<note pan="0" key="50" vol="140" pos="1152" len="192"/>
+<note pan="0" key="52" vol="140" pos="1152" len="192"/>
+<note pan="0" key="55" vol="140" pos="1152" len="192"/>
+</pattern>
+</track>
+<track muted="0" type="0" name="gm_orchestral_harp" solo="0">
+<instrumenttrack pitch="0" pitchrange="1" vol="100" basenote="57" pan="0" fxch="0" usemasterpitch="1">
+<instrument name="sf2player">
+<sf2player src="/usr/share/sounds/sf2/FluidR3_GM.sf2" patch="46" bank="0" gain="1" reverbOn="1" reverbLevel="0.5" reverbRoomSize="0.8" reverbDamping="0.35" reverbWidth="0.9" chorusOn="0" chorusNum="3" chorusLevel="2" chorusSpeed="0.3" chorusDepth="8"/>
+</instrument>
+<eldata fwet="0" ftype="0" fcut="14000" fres="0.5">
+<elvol pdel="0" amt="0" latt="0" rel="0.1" sustain="0.5" hold="0.5" dec="0.5" att="0" lamt="0" x100="0" lshp="0" ctlenvamt="0" lspd="0.1" userwavefile=""/>
+<elcut pdel="0" amt="0" latt="0" rel="0.1" sustain="0.5" hold="0.5" dec="0.5" att="0" lamt="0" x100="0" lshp="0" ctlenvamt="0" lspd="0.1" userwavefile=""/>
+<elres pdel="0" amt="0" latt="0" rel="0.1" sustain="0.5" hold="0.5" dec="0.5" att="0" lamt="0" x100="0" lshp="0" ctlenvamt="0" lspd="0.1" userwavefile=""/>
+</eldata>
+<chordcreator chordrange="1" chord="0" chord-enabled="0"/>
+<arpeggiator arprange="1" arptime="100" arpmode="0" arpdir="0" arp="0" arpgt="100" arp-enabled="0" arpskip="0" arpmiss="0" arpcycle="0"/>
+<midiport inputchannel="0" outputchannel="0" fixedoutputnote="-1" outputprogram="1" readable="0" writable="0" inputcontroller="0" outputcontroller="0" fixedinputvelocity="-1" fixedoutputvelocity="-1" basevelocity="63" receive="0" default-velocity="0"/>
+<fxchain numofeffects="0" enabled="0"/>
+</instrumenttrack>
+<pattern muted="0" type="1" name="gm_orchestral_harp" pos="0" len="1344" steps="16">
+<note pan="0" key="50" vol="67" pos="0" len="24"/>
+<note pan="0" key="54" vol="67" pos="24" len="24"/>
+<note pan="0" key="57" vol="67" pos="48" len="24"/>
+<note pan="0" key="62" vol="67" pos="72" len="24"/>
+<note pan="0" key="57" vol="67" pos="96" len="24"/>
+<note pan="0" key="54" vol="67" pos="120" len="24"/>
+<note pan="0" key="50" vol="67" pos="144" len="24"/>
+<note pan="0" key="45" vol="67" pos="168" len="24"/>
+<note pan="0" key="52" vol="79" pos="192" len="24"/>
+<note pan="0" key="56" vol="79" pos="216" len="24"/>
+<note pan="0" key="59" vol="79" pos="240" len="24"/>
+<note pan="0" key="64" vol="79" pos="264" len="24"/>
+<note pan="0" key="59" vol="79" pos="288" len="24"/>
+<note pan="0" key="56" vol="79" pos="312" len="24"/>
+<note pan="0" key="52" vol="79" pos="336" len="24"/>
+<note pan="0" key="47" vol="79" pos="360" len="24"/>
+<note pan="0" key="54" vol="92" pos="384" len="16"/>
+<note pan="0" key="54" vol="92" pos="480" len="16"/>
+<note pan="0" key="57" vol="92" pos="400" len="16"/>
+<note pan="0" key="57" vol="92" pos="496" len="16"/>
+<note pan="0" key="61" vol="92" pos="416" len="16"/>
+<note pan="0" key="61" vol="92" pos="512" len="16"/>
+<note pan="0" key="66" vol="92" pos="432" len="16"/>
+<note pan="0" key="66" vol="92" pos="528" len="16"/>
+<note pan="0" key="61" vol="92" pos="448" len="16"/>
+<note pan="0" key="61" vol="92" pos="544" len="16"/>
+<note pan="0" key="57" vol="92" pos="464" len="16"/>
+<note pan="0" key="57" vol="92" pos="560" len="16"/>
+<note pan="0" key="56" vol="105" pos="576" len="16"/>
+<note pan="0" key="56" vol="105" pos="672" len="16"/>
+<note pan="0" key="59" vol="105" pos="592" len="16"/>
+<note pan="0" key="59" vol="105" pos="688" len="16"/>
+<note pan="0" key="62" vol="105" pos="608" len="16"/>
+<note pan="0" key="62" vol="105" pos="704" len="16"/>
+<note pan="0" key="68" vol="105" pos="624" len="16"/>
+<note pan="0" key="68" vol="105" pos="720" len="16"/>
+<note pan="0" key="62" vol="105" pos="640" len="16"/>
+<note pan="0" key="62" vol="105" pos="736" len="16"/>
+<note pan="0" key="59" vol="105" pos="656" len="16"/>
+<note pan="0" key="59" vol="105" pos="752" len="16"/>
+<note pan="0" key="57" vol="117" pos="768" len="12"/>
+<note pan="0" key="57" vol="117" pos="816" len="12"/>
+<note pan="0" key="57" vol="117" pos="864" len="12"/>
+<note pan="0" key="57" vol="117" pos="912" len="12"/>
+<note pan="0" key="61" vol="117" pos="780" len="12"/>
+<note pan="0" key="61" vol="117" pos="828" len="12"/>
+<note pan="0" key="61" vol="117" pos="876" len="12"/>
+<note pan="0" key="61" vol="117" pos="924" len="12"/>
+<note pan="0" key="64" vol="117" pos="792" len="12"/>
+<note pan="0" key="64" vol="117" pos="840" len="12"/>
+<note pan="0" key="64" vol="117" pos="888" len="12"/>
+<note pan="0" key="64" vol="117" pos="936" len="12"/>
+<note pan="0" key="69" vol="117" pos="804" len="12"/>
+<note pan="0" key="69" vol="117" pos="852" len="12"/>
+<note pan="0" key="69" vol="117" pos="900" len="12"/>
+<note pan="0" key="69" vol="117" pos="948" len="12"/>
+<note pan="0" key="59" vol="130" pos="960" len="12"/>
+<note pan="0" key="59" vol="130" pos="1008" len="12"/>
+<note pan="0" key="59" vol="130" pos="1056" len="12"/>
+<note pan="0" key="59" vol="130" pos="1104" len="12"/>
+<note pan="0" key="62" vol="130" pos="972" len="12"/>
+<note pan="0" key="62" vol="130" pos="1020" len="12"/>
+<note pan="0" key="62" vol="130" pos="1068" len="12"/>
+<note pan="0" key="62" vol="130" pos="1116" len="12"/>
+<note pan="0" key="66" vol="130" pos="984" len="12"/>
+<note pan="0" key="66" vol="130" pos="1032" len="12"/>
+<note pan="0" key="66" vol="130" pos="1080" len="12"/>
+<note pan="0" key="66" vol="130" pos="1128" len="12"/>
+<note pan="0" key="71" vol="130" pos="996" len="12"/>
+<note pan="0" key="71" vol="130" pos="1044" len="12"/>
+<note pan="0" key="71" vol="130" pos="1092" len="12"/>
+<note pan="0" key="71" vol="130" pos="1140" len="12"/>
+<note pan="0" key="57" vol="140" pos="1152" len="8"/>
+<note pan="0" key="57" vol="140" pos="1200" len="8"/>
+<note pan="0" key="57" vol="140" pos="1248" len="8"/>
+<note pan="0" key="57" vol="140" pos="1296" len="8"/>
+<note pan="0" key="62" vol="140" pos="1160" len="8"/>
+<note pan="0" key="62" vol="140" pos="1208" len="8"/>
+<note pan="0" key="62" vol="140" pos="1256" len="8"/>
+<note pan="0" key="62" vol="140" pos="1304" len="8"/>
+<note pan="0" key="64" vol="140" pos="1168" len="8"/>
+<note pan="0" key="64" vol="140" pos="1216" len="8"/>
+<note pan="0" key="64" vol="140" pos="1264" len="8"/>
+<note pan="0" key="64" vol="140" pos="1312" len="8"/>
+<note pan="0" key="67" vol="140" pos="1176" len="8"/>
+<note pan="0" key="67" vol="140" pos="1224" len="8"/>
+<note pan="0" key="67" vol="140" pos="1272" len="8"/>
+<note pan="0" key="67" vol="140" pos="1320" len="8"/>
+<note pan="0" key="69" vol="140" pos="1184" len="8"/>
+<note pan="0" key="69" vol="140" pos="1232" len="8"/>
+<note pan="0" key="69" vol="140" pos="1280" len="8"/>
+<note pan="0" key="69" vol="140" pos="1328" len="8"/>
+<note pan="0" key="67" vol="140" pos="1192" len="8"/>
+<note pan="0" key="67" vol="140" pos="1240" len="8"/>
+<note pan="0" key="67" vol="140" pos="1288" len="8"/>
+<note pan="0" key="67" vol="140" pos="1336" len="8"/>
+</pattern>
+</track>
+<track muted="0" type="0" name="gm_timpani" solo="0">
+<instrumenttrack pitch="0" pitchrange="1" vol="100" basenote="57" pan="0" fxch="0" usemasterpitch="1">
+<instrument name="sf2player">
+<sf2player src="/usr/share/sounds/sf2/FluidR3_GM.sf2" patch="47" bank="0" gain="1" reverbOn="1" reverbLevel="0.5" reverbRoomSize="0.8" reverbDamping="0.35" reverbWidth="0.9" chorusOn="0" chorusNum="3" chorusLevel="2" chorusSpeed="0.3" chorusDepth="8"/>
+</instrument>
+<eldata fwet="0" ftype="0" fcut="14000" fres="0.5">
+<elvol pdel="0" amt="0" latt="0" rel="0.1" sustain="0.5" hold="0.5" dec="0.5" att="0" lamt="0" x100="0" lshp="0" ctlenvamt="0" lspd="0.1" userwavefile=""/>
+<elcut pdel="0" amt="0" latt="0" rel="0.1" sustain="0.5" hold="0.5" dec="0.5" att="0" lamt="0" x100="0" lshp="0" ctlenvamt="0" lspd="0.1" userwavefile=""/>
+<elres pdel="0" amt="0" latt="0" rel="0.1" sustain="0.5" hold="0.5" dec="0.5" att="0" lamt="0" x100="0" lshp="0" ctlenvamt="0" lspd="0.1" userwavefile=""/>
+</eldata>
+<chordcreator chordrange="1" chord="0" chord-enabled="0"/>
+<arpeggiator arprange="1" arptime="100" arpmode="0" arpdir="0" arp="0" arpgt="100" arp-enabled="0" arpskip="0" arpmiss="0" arpcycle="0"/>
+<midiport inputchannel="0" outputchannel="0" fixedoutputnote="-1" outputprogram="1" readable="0" writable="0" inputcontroller="0" outputcontroller="0" fixedinputvelocity="-1" fixedoutputvelocity="-1" basevelocity="63" receive="0" default-velocity="0"/>
+<fxchain numofeffects="0" enabled="0"/>
+</instrumenttrack>
+<pattern muted="0" type="1" name="gm_timpani" pos="0" len="1536" steps="16">
+<note pan="0" key="26" vol="56" pos="768" len="24"/>
+<note pan="0" key="26" vol="56" pos="792" len="24"/>
+<note pan="0" key="26" vol="56" pos="816" len="24"/>
+<note pan="0" key="26" vol="56" pos="840" len="24"/>
+<note pan="0" key="26" vol="56" pos="864" len="24"/>
+<note pan="0" key="26" vol="56" pos="888" len="24"/>
+<note pan="0" key="26" vol="56" pos="912" len="24"/>
+<note pan="0" key="26" vol="56" pos="936" len="24"/>
+<note pan="0" key="26" vol="71" pos="960" len="16"/>
+<note pan="0" key="26" vol="71" pos="976" len="16"/>
+<note pan="0" key="26" vol="71" pos="992" len="16"/>
+<note pan="0" key="26" vol="71" pos="1008" len="16"/>
+<note pan="0" key="26" vol="71" pos="1024" len="16"/>
+<note pan="0" key="26" vol="71" pos="1040" len="16"/>
+<note pan="0" key="26" vol="71" pos="1056" len="16"/>
+<note pan="0" key="26" vol="71" pos="1072" len="16"/>
+<note pan="0" key="26" vol="71" pos="1088" len="16"/>
+<note pan="0" key="26" vol="71" pos="1104" len="16"/>
+<note pan="0" key="26" vol="71" pos="1120" len="16"/>
+<note pan="0" key="26" vol="71" pos="1136" len="16"/>
+<note pan="0" key="33" vol="87" pos="1152" len="12"/>
+<note pan="0" key="33" vol="87" pos="1164" len="12"/>
+<note pan="0" key="33" vol="87" pos="1176" len="12"/>
+<note pan="0" key="33" vol="87" pos="1188" len="12"/>
+<note pan="0" key="33" vol="87" pos="1200" len="12"/>
+<note pan="0" key="33" vol="87" pos="1212" len="12"/>
+<note pan="0" key="33" vol="87" pos="1224" len="12"/>
+<note pan="0" key="33" vol="87" pos="1236" len="12"/>
+<note pan="0" key="33" vol="87" pos="1248" len="12"/>
+<note pan="0" key="33" vol="87" pos="1260" len="12"/>
+<note pan="0" key="33" vol="87" pos="1272" len="12"/>
+<note pan="0" key="33" vol="87" pos="1284" len="12"/>
+<note pan="0" key="33" vol="87" pos="1296" len="12"/>
+<note pan="0" key="33" vol="87" pos="1308" len="12"/>
+<note pan="0" key="33" vol="87" pos="1320" len="12"/>
+<note pan="0" key="33" vol="87" pos="1332" len="12"/>
+<note pan="0" key="26" vol="127" pos="1344" len="72"/>
+</pattern>
+</track>
+<track muted="0" type="0" name="gm_string_ensemble_1" solo="0">
+<instrumenttrack pitch="0" pitchrange="1" vol="100" basenote="57" pan="0" fxch="0" usemasterpitch="1">
+<instrument name="sf2player">
+<sf2player src="/usr/share/sounds/sf2/FluidR3_GM.sf2" patch="48" bank="0" gain="1" reverbOn="1" reverbLevel="0.5" reverbRoomSize="0.8" reverbDamping="0.35" reverbWidth="0.9" chorusOn="0" chorusNum="3" chorusLevel="2" chorusSpeed="0.3" chorusDepth="8"/>
+</instrument>
+<eldata fwet="0" ftype="0" fcut="14000" fres="0.5">
+<elvol pdel="0" amt="0" latt="0" rel="0.1" sustain="0.5" hold="0.5" dec="0.5" att="0" lamt="0" x100="0" lshp="0" ctlenvamt="0" lspd="0.1" userwavefile=""/>
+<elcut pdel="0" amt="0" latt="0" rel="0.1" sustain="0.5" hold="0.5" dec="0.5" att="0" lamt="0" x100="0" lshp="0" ctlenvamt="0" lspd="0.1" userwavefile=""/>
+<elres pdel="0" amt="0" latt="0" rel="0.1" sustain="0.5" hold="0.5" dec="0.5" att="0" lamt="0" x100="0" lshp="0" ctlenvamt="0" lspd="0.1" userwavefile=""/>
+</eldata>
+<chordcreator chordrange="1" chord="0" chord-enabled="0"/>
+<arpeggiator arprange="1" arptime="100" arpmode="0" arpdir="0" arp="0" arpgt="100" arp-enabled="0" arpskip="0" arpmiss="0" arpcycle="0"/>
+<midiport inputchannel="0" outputchannel="0" fixedoutputnote="-1" outputprogram="1" readable="0" writable="0" inputcontroller="0" outputcontroller="0" fixedinputvelocity="-1" fixedoutputvelocity="-1" basevelocity="63" receive="0" default-velocity="0"/>
+<fxchain numofeffects="0" enabled="0"/>
+</instrumenttrack>
+<pattern muted="0" type="1" name="gm_string_ensemble_1" pos="0" len="1728" steps="16">
+<note pan="0" key="26" vol="76" pos="1344" len="384"/>
+<note pan="0" key="33" vol="76" pos="1344" len="384"/>
+<note pan="0" key="42" vol="76" pos="1344" len="384"/>
+<note pan="0" key="45" vol="76" pos="1344" len="384"/>
+<note pan="0" key="50" vol="76" pos="1344" len="384"/>
+<note pan="0" key="52" vol="76" pos="1344" len="384"/>
+<note pan="0" key="54" vol="76" pos="1344" len="384"/>
+</pattern>
+</track>
+<track muted="0" type="0" name="gm_choir_aahs" solo="0">
+<instrumenttrack pitch="0" pitchrange="1" vol="100" basenote="57" pan="0" fxch="0" usemasterpitch="1">
+<instrument name="sf2player">
+<sf2player src="/usr/share/sounds/sf2/FluidR3_GM.sf2" patch="52" bank="0" gain="1" reverbOn="1" reverbLevel="0.5" reverbRoomSize="0.8" reverbDamping="0.35" reverbWidth="0.9" chorusOn="0" chorusNum="3" chorusLevel="2" chorusSpeed="0.3" chorusDepth="8"/>
+</instrument>
+<eldata fwet="0" ftype="0" fcut="14000" fres="0.5">
+<elvol pdel="0" amt="0" latt="0" rel="0.1" sustain="0.5" hold="0.5" dec="0.5" att="0" lamt="0" x100="0" lshp="0" ctlenvamt="0" lspd="0.1" userwavefile=""/>
+<elcut pdel="0" amt="0" latt="0" rel="0.1" sustain="0.5" hold="0.5" dec="0.5" att="0" lamt="0" x100="0" lshp="0" ctlenvamt="0" lspd="0.1" userwavefile=""/>
+<elres pdel="0" amt="0" latt="0" rel="0.1" sustain="0.5" hold="0.5" dec="0.5" att="0" lamt="0" x100="0" lshp="0" ctlenvamt="0" lspd="0.1" userwavefile=""/>
+</eldata>
+<chordcreator chordrange="1" chord="0" chord-enabled="0"/>
+<arpeggiator arprange="1" arptime="100" arpmode="0" arpdir="0" arp="0" arpgt="100" arp-enabled="0" arpskip="0" arpmiss="0" arpcycle="0"/>
+<midiport inputchannel="0" outputchannel="0" fixedoutputnote="-1" outputprogram="1" readable="0" writable="0" inputcontroller="0" outputcontroller="0" fixedinputvelocity="-1" fixedoutputvelocity="-1" basevelocity="63" receive="0" default-velocity="0"/>
+<fxchain numofeffects="0" enabled="0"/>
+</instrumenttrack>
+<pattern muted="0" type="1" name="gm_choir_aahs" pos="0" len="1536" steps="16">
+<note pan="0" key="38" vol="2" pos="0" len="192"/>
+<note pan="0" key="45" vol="2" pos="0" len="192"/>
+<note pan="0" key="54" vol="2" pos="0" len="192"/>
+<note pan="0" key="40" vol="2" pos="192" len="192"/>
+<note pan="0" key="47" vol="2" pos="192" len="192"/>
+<note pan="0" key="56" vol="2" pos="192" len="192"/>
+<note pan="0" key="42" vol="2" pos="384" len="192"/>
+<note pan="0" key="49" vol="2" pos="384" len="192"/>
+<note pan="0" key="57" vol="2" pos="384" len="192"/>
+<note pan="0" key="44" vol="63" pos="576" len="192"/>
+<note pan="0" key="50" vol="63" pos="576" len="192"/>
+<note pan="0" key="59" vol="63" pos="576" len="192"/>
+<note pan="0" key="45" vol="79" pos="768" len="192"/>
+<note pan="0" key="52" vol="79" pos="768" len="192"/>
+<note pan="0" key="61" vol="79" pos="768" len="192"/>
+<note pan="0" key="47" vol="95" pos="960" len="192"/>
+<note pan="0" key="54" vol="95" pos="960" len="192"/>
+<note pan="0" key="62" vol="95" pos="960" len="192"/>
+<note pan="0" key="45" vol="111" pos="1152" len="192"/>
+<note pan="0" key="50" vol="111" pos="1152" len="192"/>
+<note pan="0" key="52" vol="111" pos="1152" len="192"/>
+<note pan="0" key="55" vol="111" pos="1152" len="192"/>
+<note pan="0" key="26" vol="67" pos="1344" len="115"/>
+<note pan="0" key="33" vol="67" pos="1344" len="115"/>
+<note pan="0" key="42" vol="67" pos="1344" len="115"/>
+<note pan="0" key="45" vol="67" pos="1344" len="115"/>
+<note pan="0" key="50" vol="67" pos="1344" len="115"/>
+<note pan="0" key="52" vol="67" pos="1344" len="115"/>
+<note pan="0" key="54" vol="67" pos="1344" len="115"/>
+</pattern>
+</track>
+<track muted="0" type="0" name="gm_trumpet" solo="0">
+<instrumenttrack pitch="0" pitchrange="1" vol="100" basenote="57" pan="0" fxch="0" usemasterpitch="1">
+<instrument name="sf2player">
+<sf2player src="/usr/share/sounds/sf2/FluidR3_GM.sf2" patch="56" bank="0" gain="1" reverbOn="1" reverbLevel="0.5" reverbRoomSize="0.8" reverbDamping="0.35" reverbWidth="0.9" chorusOn="0" chorusNum="3" chorusLevel="2" chorusSpeed="0.3" chorusDepth="8"/>
+</instrument>
+<eldata fwet="0" ftype="0" fcut="14000" fres="0.5">
+<elvol pdel="0" amt="0" latt="0" rel="0.1" sustain="0.5" hold="0.5" dec="0.5" att="0" lamt="0" x100="0" lshp="0" ctlenvamt="0" lspd="0.1" userwavefile=""/>
+<elcut pdel="0" amt="0" latt="0" rel="0.1" sustain="0.5" hold="0.5" dec="0.5" att="0" lamt="0" x100="0" lshp="0" ctlenvamt="0" lspd="0.1" userwavefile=""/>
+<elres pdel="0" amt="0" latt="0" rel="0.1" sustain="0.5" hold="0.5" dec="0.5" att="0" lamt="0" x100="0" lshp="0" ctlenvamt="0" lspd="0.1" userwavefile=""/>
+</eldata>
+<chordcreator chordrange="1" chord="0" chord-enabled="0"/>
+<arpeggiator arprange="1" arptime="100" arpmode="0" arpdir="0" arp="0" arpgt="100" arp-enabled="0" arpskip="0" arpmiss="0" arpcycle="0"/>
+<midiport inputchannel="0" outputchannel="0" fixedoutputnote="-1" outputprogram="1" readable="0" writable="0" inputcontroller="0" outputcontroller="0" fixedinputvelocity="-1" fixedoutputvelocity="-1" basevelocity="63" receive="0" default-velocity="0"/>
+<fxchain numofeffects="0" enabled="0"/>
+</instrumenttrack>
+<pattern muted="0" type="1" name="gm_trumpet" pos="0" len="1536" steps="16">
+<note pan="0" key="64" vol="114" pos="768" len="96"/>
+<note pan="0" key="66" vol="114" pos="864" len="96"/>
+<note pan="0" key="69" vol="130" pos="960" len="192"/>
+<note pan="0" key="68" vol="146" pos="1152" len="96"/>
+<note pan="0" key="69" vol="146" pos="1248" len="96"/>
+<note pan="0" key="50" vol="95" pos="1344" len="72"/>
+<note pan="0" key="57" vol="95" pos="1344" len="72"/>
+<note pan="0" key="62" vol="95" pos="1344" len="72"/>
+<note pan="0" key="66" vol="95" pos="1344" len="72"/>
+</pattern>
+</track>
+<track muted="0" type="0" name="gm_french_horn" solo="0">
+<instrumenttrack pitch="0" pitchrange="1" vol="100" basenote="57" pan="0" fxch="0" usemasterpitch="1">
+<instrument name="sf2player">
+<sf2player src="/usr/share/sounds/sf2/FluidR3_GM.sf2" patch="60" bank="0" gain="1" reverbOn="1" reverbLevel="0.5" reverbRoomSize="0.8" reverbDamping="0.35" reverbWidth="0.9" chorusOn="0" chorusNum="3" chorusLevel="2" chorusSpeed="0.3" chorusDepth="8"/>
+</instrument>
+<eldata fwet="0" ftype="0" fcut="14000" fres="0.5">
+<elvol pdel="0" amt="0" latt="0" rel="0.1" sustain="0.5" hold="0.5" dec="0.5" att="0" lamt="0" x100="0" lshp="0" ctlenvamt="0" lspd="0.1" userwavefile=""/>
+<elcut pdel="0" amt="0" latt="0" rel="0.1" sustain="0.5" hold="0.5" dec="0.5" att="0" lamt="0" x100="0" lshp="0" ctlenvamt="0" lspd="0.1" userwavefile=""/>
+<elres pdel="0" amt="0" latt="0" rel="0.1" sustain="0.5" hold="0.5" dec="0.5" att="0" lamt="0" x100="0" lshp="0" ctlenvamt="0" lspd="0.1" userwavefile=""/>
+</eldata>
+<chordcreator chordrange="1" chord="0" chord-enabled="0"/>
+<arpeggiator arprange="1" arptime="100" arpmode="0" arpdir="0" arp="0" arpgt="100" arp-enabled="0" arpskip="0" arpmiss="0" arpcycle="0"/>
+<midiport inputchannel="0" outputchannel="0" fixedoutputnote="-1" outputprogram="1" readable="0" writable="0" inputcontroller="0" outputcontroller="0" fixedinputvelocity="-1" fixedoutputvelocity="-1" basevelocity="63" receive="0" default-velocity="0"/>
+<fxchain numofeffects="0" enabled="0"/>
+</instrumenttrack>
+<pattern muted="0" type="1" name="gm_french_horn" pos="0" len="768" steps="16">
+<note pan="0" key="50" vol="95" pos="0" len="96"/>
+<note pan="0" key="57" vol="95" pos="96" len="96"/>
+<note pan="0" key="56" vol="105" pos="192" len="96"/>
+<note pan="0" key="57" vol="105" pos="288" len="96"/>
+<note pan="0" key="59" vol="114" pos="384" len="96"/>
+<note pan="0" key="61" vol="114" pos="480" len="96"/>
+<note pan="0" key="64" vol="127" pos="576" len="192"/>
+</pattern>
+</track>
+<track muted="0" type="0" name="gm_pad_warm" solo="0">
+<instrumenttrack pitch="0" pitchrange="1" vol="100" basenote="57" pan="0" fxch="0" usemasterpitch="1">
+<instrument name="sf2player">
+<sf2player src="/usr/share/sounds/sf2/FluidR3_GM.sf2" patch="89" bank="0" gain="1" reverbOn="1" reverbLevel="0.5" reverbRoomSize="0.8" reverbDamping="0.35" reverbWidth="0.9" chorusOn="0" chorusNum="3" chorusLevel="2" chorusSpeed="0.3" chorusDepth="8"/>
+</instrument>
+<eldata fwet="0" ftype="0" fcut="14000" fres="0.5">
+<elvol pdel="0" amt="0" latt="0" rel="0.1" sustain="0.5" hold="0.5" dec="0.5" att="0" lamt="0" x100="0" lshp="0" ctlenvamt="0" lspd="0.1" userwavefile=""/>
+<elcut pdel="0" amt="0" latt="0" rel="0.1" sustain="0.5" hold="0.5" dec="0.5" att="0" lamt="0" x100="0" lshp="0" ctlenvamt="0" lspd="0.1" userwavefile=""/>
+<elres pdel="0" amt="0" latt="0" rel="0.1" sustain="0.5" hold="0.5" dec="0.5" att="0" lamt="0" x100="0" lshp="0" ctlenvamt="0" lspd="0.1" userwavefile=""/>
+</eldata>
+<chordcreator chordrange="1" chord="0" chord-enabled="0"/>
+<arpeggiator arprange="1" arptime="100" arpmode="0" arpdir="0" arp="0" arpgt="100" arp-enabled="0" arpskip="0" arpmiss="0" arpcycle="0"/>
+<midiport inputchannel="0" outputchannel="0" fixedoutputnote="-1" outputprogram="1" readable="0" writable="0" inputcontroller="0" outputcontroller="0" fixedinputvelocity="-1" fixedoutputvelocity="-1" basevelocity="63" receive="0" default-velocity="0"/>
+<fxchain numofeffects="0" enabled="0"/>
+</instrumenttrack>
+<pattern muted="0" type="1" name="gm_pad_warm" pos="0" len="1728" steps="16">
+<note pan="0" key="26" vol="57" pos="1344" len="384"/>
+<note pan="0" key="33" vol="57" pos="1344" len="384"/>
+<note pan="0" key="42" vol="57" pos="1344" len="384"/>
+<note pan="0" key="45" vol="57" pos="1344" len="384"/>
+<note pan="0" key="50" vol="57" pos="1344" len="384"/>
+<note pan="0" key="52" vol="57" pos="1344" len="384"/>
+<note pan="0" key="54" vol="57" pos="1344" len="384"/>
+</pattern>
+</track>
+<track muted="0" type="0" name="gm_reverse_cymbal" solo="0">
+<instrumenttrack pitch="0" pitchrange="1" vol="100" basenote="57" pan="0" fxch="0" usemasterpitch="1">
+<instrument name="sf2player">
+<sf2player src="/usr/share/sounds/sf2/FluidR3_GM.sf2" patch="119" bank="0" gain="1" reverbOn="1" reverbLevel="0.5" reverbRoomSize="0.8" reverbDamping="0.35" reverbWidth="0.9" chorusOn="0" chorusNum="3" chorusLevel="2" chorusSpeed="0.3" chorusDepth="8"/>
+</instrument>
+<eldata fwet="0" ftype="0" fcut="14000" fres="0.5">
+<elvol pdel="0" amt="0" latt="0" rel="0.1" sustain="0.5" hold="0.5" dec="0.5" att="0" lamt="0" x100="0" lshp="0" ctlenvamt="0" lspd="0.1" userwavefile=""/>
+<elcut pdel="0" amt="0" latt="0" rel="0.1" sustain="0.5" hold="0.5" dec="0.5" att="0" lamt="0" x100="0" lshp="0" ctlenvamt="0" lspd="0.1" userwavefile=""/>
+<elres pdel="0" amt="0" latt="0" rel="0.1" sustain="0.5" hold="0.5" dec="0.5" att="0" lamt="0" x100="0" lshp="0" ctlenvamt="0" lspd="0.1" userwavefile=""/>
+</eldata>
+<chordcreator chordrange="1" chord="0" chord-enabled="0"/>
+<arpeggiator arprange="1" arptime="100" arpmode="0" arpdir="0" arp="0" arpgt="100" arp-enabled="0" arpskip="0" arpmiss="0" arpcycle="0"/>
+<midiport inputchannel="0" outputchannel="0" fixedoutputnote="-1" outputprogram="1" readable="0" writable="0" inputcontroller="0" outputcontroller="0" fixedinputvelocity="-1" fixedoutputvelocity="-1" basevelocity="63" receive="0" default-velocity="0"/>
+<fxchain numofeffects="0" enabled="0"/>
+</instrumenttrack>
+<pattern muted="0" type="1" name="gm_reverse_cymbal" pos="0" len="1344" steps="16">
+<note pan="0" key="48" vol="87" pos="1152" len="192"/>
+</pattern>
+</track>
+<track muted="0" type="0" name="drums" solo="0">
+<instrumenttrack pitch="0" pitchrange="1" vol="100" basenote="57" pan="0" fxch="0" usemasterpitch="1">
+<instrument name="sf2player">
+<sf2player src="/usr/share/sounds/sf2/FluidR3_GM.sf2" patch="0" bank="128" gain="1" reverbOn="1" reverbLevel="0.5" reverbRoomSize="0.8" reverbDamping="0.35" reverbWidth="0.9" chorusOn="0" chorusNum="3" chorusLevel="2" chorusSpeed="0.3" chorusDepth="8"/>
+</instrument>
+<eldata fwet="0" ftype="0" fcut="14000" fres="0.5">
+<elvol pdel="0" amt="0" latt="0" rel="0.1" sustain="0.5" hold="0.5" dec="0.5" att="0" lamt="0" x100="0" lshp="0" ctlenvamt="0" lspd="0.1" userwavefile=""/>
+<elcut pdel="0" amt="0" latt="0" rel="0.1" sustain="0.5" hold="0.5" dec="0.5" att="0" lamt="0" x100="0" lshp="0" ctlenvamt="0" lspd="0.1" userwavefile=""/>
+<elres pdel="0" amt="0" latt="0" rel="0.1" sustain="0.5" hold="0.5" dec="0.5" att="0" lamt="0" x100="0" lshp="0" ctlenvamt="0" lspd="0.1" userwavefile=""/>
+</eldata>
+<chordcreator chordrange="1" chord="0" chord-enabled="0"/>
+<arpeggiator arprange="1" arptime="100" arpmode="0" arpdir="0" arp="0" arpgt="100" arp-enabled="0" arpskip="0" arpmiss="0" arpcycle="0"/>
+<midiport inputchannel="0" outputchannel="0" fixedoutputnote="-1" outputprogram="1" readable="0" writable="0" inputcontroller="0" outputcontroller="0" fixedinputvelocity="-1" fixedoutputvelocity="-1" basevelocity="63" receive="0" default-velocity="0"/>
+<fxchain numofeffects="0" enabled="0"/>
+</instrumenttrack>
+<pattern muted="0" type="1" name="drums" pos="0" len="1536" steps="16">
+<note pan="0" key="37" vol="87" pos="1344" len="12"/>
+</pattern>
+</track>
+</trackcontainer>
+<fxmixer>
+<fxchannel num="0" name="Master" volume="1" muted="0">
+<fxchain numofeffects="0" enabled="0"/>
+</fxchannel>
+</fxmixer>
+<controllers/>
+<timeline lp0pos="0" lpstate="0" lp1pos="192" stopbehaviour="0"/>
+</song>
+</lmms-project>

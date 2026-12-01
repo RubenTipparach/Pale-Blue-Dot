@@ -359,6 +359,15 @@ struct WatchState {
 #[derive(Resource, Clone, Default)]
 pub struct PipelineWatch(Arc<WatchState>);
 
+impl PipelineWatch {
+    /// The pipelines the render world last saw queued or being made: a
+    /// later warm-up (the intro cutscene's, `intro-cutscene` design 23e)
+    /// waits for it to stay at zero, as the loading screen does.
+    pub fn waiting(&self) -> u32 {
+        self.0.waiting.load(Ordering::Acquire)
+    }
+}
+
 /// Photograph the loading screen itself, then exit (`--capture-loading`).
 #[derive(Resource, Clone)]
 pub struct CaptureLoading(pub std::path::PathBuf);

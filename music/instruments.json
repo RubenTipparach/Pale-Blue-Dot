@@ -1,0 +1,12 @@
+{
+  "_comment": "Soundfont and per-instrument levels for tools/music (music-authoring skill). soundfont: FluidR3_GM (Frank Wen, MIT licence; Debian/Ubuntu package fluid-soundfont-gm), standing in for the skill's GeneralUser GS 2.0.3, which this session could not fetch. mix.<instrument>.vol is the LMMS track volume (%) at which that instrument sits level with the others; uncalibrated (calibrate.sh is not ported yet), so every instrument is 100 and a cue balances itself with its @mix lines and gains.",
+  "soundfont": "/usr/share/sounds/sf2/FluidR3_GM.sf2",
+  "synths": {
+    "sine": { "gm": "gm_pad_warm" },
+    "triangle": { "gm": "gm_ocarina" },
+    "sawtooth": { "gm": "gm_lead_2_sawtooth" },
+    "square": { "gm": "gm_lead_1_square" },
+    "supersaw": { "gm": "gm_synth_strings_1" }
+  },
+  "mix": {}
+}

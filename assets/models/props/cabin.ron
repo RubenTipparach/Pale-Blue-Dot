@@ -1,0 +1,12 @@
+// The aliens' cabin (tools/art/cabin_model.py): each mesh's name in
+// cabin.glb, its part, its settlement texture, its emissive map if it is
+// lit, and its top, metres. Written by the script; do not edit.
+[
+    (model: "cabin_wall", part: "hull", texture: "cabin_wall", glow: None, height_m: 3.400),
+    (model: "cabin_dome", part: "hull", texture: "alien_panel", glow: None, height_m: 6.100),
+    (model: "cabin_floor", part: "hull", texture: "cabin_floor", glow: None, height_m: 0.000),
+    (model: "cabin_well", part: "hull", texture: "alien_panel", glow: Some("alien_panel"), height_m: 0.000),
+    (model: "cabin_console", part: "hull", texture: "alien_panel", glow: None, height_m: 1.050),
+    (model: "cabin_glyphs", part: "hull", texture: "alien_glyph", glow: Some("alien_glyph"), height_m: 1.065),
+    (model: "cabin_halo", part: "hull", texture: "alien_panel", glow: Some("alien_panel"), height_m: 5.060),
+]

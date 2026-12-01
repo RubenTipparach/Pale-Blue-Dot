@@ -1,0 +1,89 @@
+// @title Pale Blue Dot: Intro, Night
+// @cycles 12
+// @reverb 0.45
+// @mix gm_music_box vol=110
+// @mix gm_contrabass vol=80
+//
+// The intro cutscene, shots 1 and 2 (openspec/changes/intro-cutscene, decisions
+// 3, 13, 21): asleep by the fire under the stars, the light grows overhead, the
+// beam lifts the player. About 40 s at 72 bpm. Bars 1-8 the camp: NIGHT on the
+// music box, twice, the second time with the flute an octave up. Bars 9-12 the
+// abduction: the chords open onto LIFT (E over D, the lydian G#), the celesta and
+// glockenspiel climb, the strings swell, a bassoon shrugs (the light comic touch),
+// and the horn hints WONDER's first rising fifth. It ends held on LIFT, open,
+// for the voyage to answer.
+
+setcps(72/60/4)
+
+// ---- MOTIF LIBRARY (copy word for word; tools/music/check_motifs.mjs) ----
+// NIGHT: the camp under the stars. 4 bars, D major; bar 4 hangs on C#, unresolved.
+const NIGHT = note(`<
+  [a4@2 f#4 e4]
+  [d4@3 ~]
+  [a4@2 b4 d5]
+  [c#5@3 ~]
+>`)
+const NIGHT_CHORDS = note(`<[d3,a3,e4,f#4] [g2,d3,b3,f#4] [d3,a3,e4,f#4] [g2,d3,b3,c#4,f#4]>`)
+// LIFT: the light overhead. E over D, the lydian G#: where NIGHT opens into WONDER.
+const LIFT = note(`[d3,e3,g#3,b3]`)
+// WONDER: the voyage theme. 8 bars, D lydian (G#). Opens on NIGHT's fifth, D up to A;
+// one high point (A5, bar 5); ends on A so the next pass (or the loop) comes home.
+const WONDER = note(`<
+  [d4 a4@2 [g#4 a4]]
+  [b4 c#5 e5@2]
+  [d4 a4@2 [g#4 a4]]
+  [b4 d5 c#5@2]
+  [e5 f#5 a5@2]
+  [g#5 f#5 e5@2]
+  [d5 c#5 b4 g#4]
+  [a4@4]
+>`)
+const WONDER_CHORDS = note(`<[d3,a3,c#4,f#4] [d3,e3,g#3,b3] [b2,f#3,a3,d4] [g2,d3,b3,f#4] [f#2,a3,d4] [e2,b2,e3,g#3] [e2,d3,g#3,b3] [a2,e3,a3,c#4]>`)
+// WONDER_DARK: WONDER's opening in D minor, slow and broken off, for the dead world.
+const WONDER_DARK = note(`<[d4@2 a4@2] [g4 a4 bb4@2] [a4@4] ~ [d4@2 bb4@2] [a4 g4 f4@2] [e4@4] [c#4@2 e4@2]>`)
+const DARK_CHORDS = note(`<[d3,a3,f4] [d3,a3,f4] [bb2,f3,d4] [bb2,f3,d4] [g2,d3,bb3] [g2,d3,bb3] [a2,e3,c#4] [a2,e3,c#4]>`)
+// VORTEX: the swell. The bass climbs D lydian a step a bar, D to B, lands on A, then HOME.
+const VORTEX_BASS = note(`<d2 e2 f#2 g#2 a2 b2 a2>`)
+const VORTEX_CHORDS = note(`<[d3,a3,f#4] [e3,b3,g#4] [f#3,c#4,a4] [g#3,d4,b4] [a3,e4,c#5] [b3,f#4,d5] [a3,d4,e4,g4]>`)
+// HOME: morning by the bedroll. D major with the added ninth, open and low.
+const HOME = note(`[d2,a2,f#3,a3,d4,e4,f#4]`)
+// ---- END MOTIF LIBRARY ----
+
+// bars 1-8: the camp
+const camp = stack(
+  NIGHT_CHORDS.s("gm_pad_warm").gain(0.42),
+  note(`<
+    [d2 ~ a2 ~ e3 ~ a2 ~]
+    [g2 ~ d3 ~ b3 ~ d3 ~]
+    [d2 ~ a2 ~ e3 ~ a2 ~]
+    [g2 ~ d3 ~ c#4 ~ d3 ~]
+  >`).s("gm_orchestral_harp").gain(0.38),
+  note(`<d2 g1 d2 g1>`).s("gm_contrabass").gain(0.45)
+)
+const campA = stack(camp, NIGHT.s("gm_music_box").gain(0.85))
+const campB = stack(camp,
+  NIGHT.s("gm_music_box").gain(0.7),
+  NIGHT.add(note(12)).s("gm_flute").gain(0.5)
+)
+
+// bars 9-12: the light overhead, the beam
+const lift = stack(
+  note(`<[d3,e3,g#3,b3] [d3,e3,g#3,b3] [d3,a3,e4,g#4,b4] [d3,a3,e4,g#4,b4]>`).s("gm_pad_warm").gain("<0.45 0.5 0.55 0.55>"),
+  note(`<[d3,e3,g#3,b3] [d3,e3,g#3,b3] [d3,e3,g#3,b3,e4] [d3,e3,g#3,b3,e4]>`).s("gm_tremolo_strings").gain("<0.25 0.35 0.5 0.55>"),
+  note(`<d2 d2 d2 d2>`).s("gm_contrabass").gain(0.5),
+  note(`<
+    [e5 g#5 b5 e6]
+    [e5 g#5 b5 e6 g#5 b5 e6 g#6]
+    [e5 g#5 b5 e6 g#5 b5 e6 g#6 b5 e6 g#6 b6]
+    [b6@4]
+  >`).s("gm_celesta").gain("<0.45 0.5 0.55 0.5>"),
+  note(`<~ [~ e6 ~ b6] [g#6 ~ b6 ~ e7 ~ ~ ~] ~>`).s("gm_glockenspiel").gain(0.3),
+  note(`<~ [~@2 b2 g#2] ~ ~>`).s("gm_bassoon").gain(0.55).clip(0.45),
+  note(`<~ ~ [d4@2 a4@2] [a4@4]>`).s("gm_french_horn").gain(0.6)
+)
+
+arrange(
+  [4, campA],
+  [4, campB],
+  [4, lift]
+)
