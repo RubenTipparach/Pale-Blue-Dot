@@ -12,13 +12,15 @@ fuel tank and a medium engine, each with a 64 px pixel texture. This script:
 - paints one new texture, `nose_module.png`, the command module's sheet with
   its blue window filled with the hull's own panel grey, for side cores and
   outer columns that carry no crew;
-- converts the three OBJ models to `models.js` (flat triangle lists with
+- converts the three OBJ models to `models.js`, and bakes two new command
+  modules (a glass cupola and a Soyuz-style pair) beside them (flat triangle lists with
   their own UVs and normals), so the page draws Tenebris's own geometry.
 
 Usage: tools/art/tenebris_ship_art.py <tenebris checkout>
 """
 
 import json
+import math
 import shutil
 import sys
 from pathlib import Path
@@ -95,6 +97,230 @@ def obj_to_tris(path: Path) -> dict:
     return {"p": pos, "u": uv, "n": nor}
 
 
+# ---------------------------------------------------------------------------
+# New command modules (owner, 2026-12-01: "you are missing the command module
+# with glass. And maybe a couple varieties of command modules like soyuz").
+# Each is a six-sided loft on Tenebris's hex (corner radius 1, corners at
+# 60i - 30 degrees, so face 0 looks down +x as the command module's window
+# face does), 2 m tall, drawn on its own 64 px sheet in the command module's
+# palette. Normals are smooth down a face's profile and hard at the six edges
+# and at the rings marked as creases.
+# ---------------------------------------------------------------------------
+WHITE, LIGHT, MID = (243, 254, 252), (194, 195, 199), (124, 132, 135)
+NAVY, NAVY2, BLUE = (29, 43, 83), (39, 52, 73), (28, 94, 172)
+BROWN, BROWN2, INK = (95, 87, 79), (66, 60, 55), (23, 23, 23)
+GLINT = (111, 166, 230)
+
+
+def rect(px, box, col):
+    x0, y0, x1, y1 = box
+    for y in range(y0, y1):
+        for x in range(x0, x1):
+            px[x, y] = col + (255,)
+
+
+def frame(px, box, col):
+    x0, y0, x1, y1 = box
+    for x in range(x0, x1):
+        px[x, y0] = px[x, y1 - 1] = col + (255,)
+    for y in range(y0, y1):
+        px[x0, y] = px[x1 - 1, y] = col + (255,)
+
+
+def ribs(px, box):
+    """Ribbed grey bands, as on Tenebris's tank and command module."""
+    x0, y0, x1, y1 = box
+    for y in range(y0, y1):
+        for x in range(x0, x1):
+            k = (x - x0) % 4
+            px[x, y] = ((LIGHT if k == 0 else MID if k in (1, 3) else BROWN) + (255,))
+    for x in range(x0, x1):
+        px[x, y0] = WHITE + (255,)
+        px[x, y1 - 1] = BROWN2 + (255,)
+
+
+def panels(px, box, base=LIGHT, seam=MID):
+    """Hull panels: a seam grid and a few rivets, Tenebris's command module side."""
+    x0, y0, x1, y1 = box
+    rect(px, box, base)
+    for x in range(x0, x1):
+        px[x, y0] = WHITE + (255,)
+        px[x, (y0 + y1) // 2] = seam + (255,)
+    for y in range(y0, y1):
+        px[x0, y] = WHITE + (255,)
+        px[(x0 + x1) // 2, y] = seam + (255,)
+    for x, y in ((x0 + 3, y0 + 3), (x1 - 4, y0 + 3), (x0 + 3, y1 - 4), (x1 - 4, y1 - 4)):
+        px[x, y] = seam + (255,)
+
+
+def disc(px, cx, cy, r, col):
+    for y in range(int(cy - r - 1), int(cy + r + 2)):
+        for x in range(int(cx - r - 1), int(cx + r + 2)):
+            if 0 <= x < 64 and 0 <= y < 64 and (x + 0.5 - cx) ** 2 + (y + 0.5 - cy) ** 2 <= r * r:
+                px[x, y] = col + (255,)
+
+
+def porthole(px, cx, cy, r):
+    disc(px, cx, cy, r + 1.5, NAVY)
+    disc(px, cx, cy, r, BLUE)
+    disc(px, cx - r * 0.35, cy - r * 0.35, max(1.0, r * 0.3), GLINT)
+
+
+def hexcap(px, box, inner):
+    x0, y0, x1, y1 = box
+    rect(px, box, LIGHT)
+    cx, cy, R = (x0 + x1) / 2, (y0 + y1) / 2, min(x1 - x0, y1 - y0) / 2 - 1
+    disc(px, cx, cy, R, NAVY)
+    disc(px, cx, cy, R - 2, LIGHT)
+    inner(px, cx, cy, R - 2)
+
+
+def cupola_sheet() -> Image.Image:
+    im = Image.new("RGBA", (64, 64), INK + (255,))
+    px = im.load()
+    ribs(px, (0, 0, 32, 12))                      # band
+    rect(px, (0, 12, 32, 16), WHITE)              # rim
+    for x in range(32):
+        px[x, 15] = MID + (255,)
+    # pane: a white frame, a navy line, blue glass lighter at the top, a glint
+    rect(px, (32, 0, 64, 32), WHITE)
+    rect(px, (34, 2, 62, 30), NAVY)
+    for y in range(3, 29):
+        for x in range(35, 61):
+            px[x, y] = (GLINT if y < 9 and (x + y) % 2 == 0 else BLUE) + (255,)
+    for k in range(6):
+        for t in range(2):
+            x, y = 40 + k + t, 24 - k * 3
+            if 35 <= x < 61 and 3 <= y < 29:
+                px[x, y] = GLINT + (255,)
+    for x in range(35, 61):                       # a mullion across the pane
+        px[x, 17] = NAVY + (255,)
+    hexcap(px, (0, 32, 32, 64), lambda p, cx, cy, r: (disc(p, cx, cy, r * 0.5, MID), disc(p, cx, cy, r * 0.3, NAVY2)))
+    rect(px, (32, 32, 64, 64), LIGHT)             # bottom cap
+    frame(px, (32, 32, 64, 64), MID)
+    return im
+
+
+def soyuz_sheet() -> Image.Image:
+    im = Image.new("RGBA", (64, 64), INK + (255,))
+    px = im.load()
+    panels(px, (0, 0, 32, 24))                    # descent module side
+    panels(px, (32, 0, 64, 24))                   # descent module window face
+    porthole(px, 48, 12, 5)
+    panels(px, (0, 24, 32, 48), base=WHITE, seam=LIGHT)   # orbital module
+    panels(px, (32, 24, 64, 48), base=WHITE, seam=LIGHT)
+    porthole(px, 48, 36, 3)
+    ribs(px, (0, 48, 32, 56))                     # docking ring and the module joint
+    hexcap(px, (32, 48, 64, 64), lambda p, cx, cy, r: (disc(p, cx, cy, r * 0.55, NAVY2), disc(p, cx, cy, r * 0.25, MID)))
+    for y in range(56, 64):                       # heat shield, dithered brown
+        for x in range(0, 32):
+            px[x, y] = (BROWN if (x + y) % 2 else BROWN2) + (255,)
+    return im
+
+
+def uvbox(box):
+    """A pixel box (x0, y0, x1, y1) as (u0, u1, v_bottom, v_top) on a 64 px sheet."""
+    x0, y0, x1, y1 = box
+    return (x0 / 64, x1 / 64, 1 - y1 / 64, 1 - y0 / 64)
+
+
+def loft(segments, top_cap=None, bottom_cap=None) -> dict:
+    """Six-sided loft. `segments` is a list of (rings, side_box, front_box, crease_at_start):
+    rings are (y, corner radius) bottom to top; front_box is the tile on faces 0 and 3 (the
+    window faces), or None for side_box on every face. A cap box maps a hex fan onto a tile."""
+    pos, uv, nor = [], [], []
+    corner = lambda i, r: (r * math.cos(math.radians(60 * i - 30)), r * math.sin(math.radians(60 * i - 30)))
+    apo = math.cos(math.radians(30))
+
+    def slope_n(a, b):
+        # outward normal in the (radial, up) plane of a band from ring a to ring b, on the face
+        dr, dy = (b[1] - a[1]) * apo, b[0] - a[0]
+        l = math.hypot(dr, dy) or 1
+        return (dy / l, -dr / l)
+
+    bands = []
+    for rings, side, front, crease in segments:
+        for k in range(len(rings) - 1):
+            bands.append((rings[k], rings[k + 1], side, front, crease and k == 0, rings[0][0], rings[-1][0]))
+    for bi, (a, b, side, front, crease, ys0, ys1) in enumerate(bands):
+        n_here = slope_n(a, b)
+        n_lo, n_hi = n_here, n_here
+        if bi > 0 and not crease:
+            p = slope_n(bands[bi - 1][0], bands[bi - 1][1])
+            n_lo = (n_here[0] + p[0], n_here[1] + p[1])
+        if bi + 1 < len(bands) and not bands[bi + 1][4]:
+            q = slope_n(bands[bi + 1][0], bands[bi + 1][1])
+            n_hi = (n_here[0] + q[0], n_here[1] + q[1])
+        for i in range(6):
+            fx, fz = math.cos(math.radians(60 * i)), math.sin(math.radians(60 * i))
+            u0, u1, vb, vt = uvbox(front if front and i in (0, 3) else side)
+            va = vb + (vt - vb) * (a[0] - ys0) / (ys1 - ys0)
+            vbb = vb + (vt - vb) * (b[0] - ys0) / (ys1 - ys0)
+            pa0, pa1 = corner(i, a[1]), corner(i + 1, a[1])
+            pb0, pb1 = corner(i, b[1]), corner(i + 1, b[1])
+
+            def n_of(nn):
+                h, up = nn
+                l = math.hypot(h, up) or 1
+                return [round(fx * h / l, 4), round(up / l, 4), round(fz * h / l, 4)]
+
+            # the face runs from corner i+1 (u0) to corner i (u1) as seen from outside
+            quad = [
+                ((pa1[0], a[0], pa1[1]), (u0, va), n_lo),
+                ((pa0[0], a[0], pa0[1]), (u1, va), n_lo),
+                ((pb0[0], b[0], pb0[1]), (u1, vbb), n_hi),
+                ((pb1[0], b[0], pb1[1]), (u0, vbb), n_hi),
+            ]
+            for t in ((0, 1, 2), (0, 2, 3)):   # counter-clockwise seen from outside
+                for j in t:
+                    pp, tt, nn = quad[j]
+                    pos += [round(c, 5) for c in pp]
+                    uv += [round(c, 5) for c in tt]
+                    nor += n_of(nn)
+    for cap, ring, up in ((top_cap, bands[-1][1], 1), (bottom_cap, bands[0][0], -1)):
+        if cap is None or ring[1] <= 0:
+            continue
+        u0, u1, vb, vt = uvbox(cap)
+        cu, cv = (u0 + u1) / 2, (vb + vt) / 2
+        for i in range(6):
+            p0, p1 = corner(i, ring[1]), corner(i + 1, ring[1])
+            tri = [(0.0, 0.0), p1, p0] if up > 0 else [(0.0, 0.0), p0, p1]
+            for x, z in tri:
+                pos += [round(x, 5), round(ring[0], 5), round(z, 5)]
+                uv += [round(cu + x / ring[1] * (u1 - u0) / 2, 5), round(cv - z / ring[1] * (vt - vb) / 2, 5)]
+                nor += [0, up, 0]
+    return {"p": pos, "u": uv, "n": nor}
+
+
+def cupola_model() -> dict:
+    return loft(
+        [
+            ([(0.0, 1.0), (0.5, 1.0)], (0, 0, 32, 12), None, True),
+            ([(0.5, 1.0), (0.62, 0.97)], (0, 12, 32, 16), None, True),
+            ([(0.62, 0.97), (1.1, 0.88), (1.55, 0.74), (1.78, 0.62)], (32, 0, 64, 32), None, True),
+            ([(1.78, 0.62), (2.0, 0.45)], (0, 12, 32, 16), None, True),
+        ],
+        top_cap=(0, 32, 32, 64),
+        bottom_cap=(32, 32, 64, 64),
+    )
+
+
+def soyuz_model() -> dict:
+    # a descent module bell (wide, short) under a near-round orbital module, as Soyuz stacks them
+    return loft(
+        [
+            ([(0.0, 1.0), (0.1, 1.0)], (0, 48, 32, 56), None, True),
+            ([(0.1, 1.0), (0.32, 0.92), (0.55, 0.76), (0.74, 0.56)], (0, 0, 32, 24), (32, 0, 64, 24), True),
+            ([(0.74, 0.56), (0.8, 0.42)], (0, 48, 32, 56), None, True),
+            ([(0.8, 0.42), (0.92, 0.58), (1.1, 0.68), (1.32, 0.7), (1.54, 0.64), (1.72, 0.5), (1.84, 0.32)],
+             (0, 24, 32, 48), (32, 24, 64, 48), True),
+            ([(1.84, 0.3), (2.0, 0.28)], (0, 48, 32, 56), None, True),
+        ],
+        top_cap=(32, 48, 64, 64),
+        bottom_cap=(0, 56, 32, 64),
+    )
+
+
 def main() -> None:
     if len(sys.argv) != 2:
         sys.exit(__doc__)
@@ -104,6 +330,10 @@ def main() -> None:
         shutil.copyfile(src / a, OUT / b)
     nose(src / "public/textures/rocket_parts/command_module.png", OUT / "nose_module.png")
     models = {k: obj_to_tris(src / p) for k, p in MODELS.items()}
+    cupola_sheet().save(OUT / "cupola_module.png")
+    soyuz_sheet().save(OUT / "soyuz_module.png")
+    models["cupola"] = cupola_model()
+    models["soyuz"] = soyuz_model()
     (OUT / "models.js").write_text(
         "// Tenebris JS's rocket part models (RubenTipparach/tenebris @ "
         + PIN[:10]
@@ -119,7 +349,10 @@ def main() -> None:
         + "\nMade here by the same script:\n\n"
         "- `nose_module.png`: `command_module.png` with its blue window painted in the hull's panel grey.\n"
         "- `models.js`: `public/models/command_module.obj`, `medium_fuel_tank.obj` and"
-        " `medium_rocket_nozzlel.obj` as triangle lists with their own UVs and normals.\n"
+        " `medium_rocket_nozzlel.obj` as triangle lists with their own UVs and normals, and two new"
+        " command modules baked as six-sided lofts: `cupola` (six glass panes) and `soyuz` (a descent"
+        " module under an orbital module).\n"
+        "- `cupola_module.png`, `soyuz_module.png`: their 64 px sheets, drawn in the command module's palette.\n"
     )
     print("wrote", OUT)
 
