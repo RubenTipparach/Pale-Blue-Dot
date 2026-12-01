@@ -205,8 +205,8 @@ line quotes the owner; design 0 has the owner's answers.
   branch 3).
 
 - **Asked structures** (owner, 2026-12-01): beside its wants a town asks
-  for one structure at a time (dock, train station, market, well, mill,
-  warehouse, bridge, a power line), paying a large sum scaled by the
+  for one structure at a time (trading post, house, inn, church, market
+  stall, well; docks and stations in phase 5), paying a large sum scaled by the
   preset's size; designed in `infrastructure-missions` design 11.
 
 **6. The needs.** Each is a share: what the town has against what its people

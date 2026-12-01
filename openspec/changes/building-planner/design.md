@@ -888,19 +888,17 @@ and brick houses".
   hands out cement for a piece paid in stone. Pinned by
   `a_site_set_out_before_cement_keeps_its_bill`.
 
-### Dock and train station presets (owner, 2026-12-01)
+### Trading post, inn and church presets (owner, 2026-12-01)
 
-Towns ask for them (`infrastructure-missions` design 11): "towns will want
-various things like train stations, docks". Two presets in the planner's
-style, at three sizes like the others:
-- `dock`: a timber deck on piles from the shore out over two or three water
-  cells, with a small shed on the land end; its footprint must straddle the
-  waterline (one land row at least, one water row at least).
-- `train-station`: a stone platform one row deep along the long side and a
-  timber station house behind it. The structure only until phase 5's trains
-  and track (CLAUDE.md roadmap).
-Both are generated pieces like every planner building (CLAUDE.md: houses
-and the planner's pieces stay in code). Ids are saved; never renamed.
+Towns ask for them (`infrastructure-missions` design 11): "maybe in this
+one phase 4 we can build trading posts, houses, Inns", "and churches".
+Three presets in the planner's style, at three sizes like the others:
+- `trading-post`: timber, a wide front with two doors and a counter
+  window, chests inside;
+- `inn`: half-timber, two or three storeys, beds above and tables below;
+- `church`: stone, a long nave with a tower at one end.
+Structures for now; the inn and trading post become working places later.
+Docks and train stations wait for phase 5's ships and trains.
 
 ## Risks / Trade-offs
 

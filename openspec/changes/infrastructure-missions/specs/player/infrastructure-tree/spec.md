@@ -72,18 +72,17 @@ tree's "The iron age".
 ### Requirement: Towns ask for structures and pay for them well
 
 A town SHALL post at most one asked structure at a time, chosen from the
-structures that fit its site (a dock only with water in its claim, a train
-station only from the town stage), and SHALL hand it in, paying coins scaled
+structures of its stage (a trading post, house, inn, market stall or well
+from the village, a church from the town stage), and SHALL hand it in, paying coins scaled
 by the preset's piece count with a floor, when a site of that preset is
 finished inside its claim. The player MAY build the same structure unasked.
 
-#### Scenario: A dock for a harbour town
+#### Scenario: An inn for a village
 
-- **WHEN** a town whose claim touches the sea asks for a dock and the player
-  finishes a dock site inside that claim
+- **WHEN** a town asks for an inn and the player finishes an inn site inside that claim
 - **THEN** the mission is handed in and pays at least the asked-build floor
 
 #### Scenario: Built elsewhere
 
-- **WHEN** the player finishes a dock site outside the asking town's claim
+- **WHEN** the player finishes an inn site outside the asking town's claim
 - **THEN** the town's ask stays open and nothing is paid

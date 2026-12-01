@@ -351,50 +351,39 @@ mockup's cards have them, for example:
 ### 11. Towns ask for structures, and pay well (owner, 2026-12-01)
 
 The owner: "are \"infrastructure missions\" built? if not we should build
-them", and on town building: "towns will want various things like train
+them"; on town building: "towns will want various things like train
 stations, docks. While the player can build these, they can also pick up
-missions for these which pay out lots of cash".
+missions for these which pay out lots of cash"; then "docks and train
+stations coming later, maybe in this one phase 4 we can build trading
+posts, houses, Inns", "and churches".
 
-- **A town asks for a structure** as a town mission, posted on its board and
-  offered by its people (`townsfolk` design 6 to 9's jobs, `town-growth`'s
-  `town-want` kind). The structures a town can ask for, each a building
-  planner preset: a **dock** (new preset), a **train station** (new preset),
-  a market (`shop`), a well (`well`, `well-house`), a mill (`workshop`, until
-  early power's mills are placeable as a site), a warehouse (`warehouse`), a
-  bridge (planner bridge when built; pending until then) and a power line to
-  the town (the Power branch's `line`, ending at a pole inside the claim).
-- **What a town asks for follows where it is**: a dock only for a town whose
-  claim touches the sea, a lake or a navigable river; a bridge only for one
-  on a river; a train station from the town stage (`town-growth` 7), so the
-  track has somewhere to arrive when trains come.
-- **The train station is the structure only** until phase 5 brings trains
-  and track (CLAUDE.md roadmap, mass transportation): a stone platform along
-  one row of cells and a timber station house on it. It counts and pays now;
-  nothing stops at it yet.
-- **The dock** is a timber deck on piles out from the shore, two or three
-  cells into the water, with a shed on its land end.
-- **The player may build any of them unasked.** Unasked, it is just a
-  building; asked, it hands in the mission. A structure raised before the
-  ask was posted does not hand it in (the town asks for what it lacks; one
-  already standing in the claim means it never asks).
-- **Handed in when** a site of the asked preset is finished (every piece
-  built, `raise`) with its footprint inside the asking town's claim. Its size
-  (small, standard, large) may be any of the preset's three.
-- **The payout is large**, scaled by the structure's cost: coins = the
-  preset's standard-size piece count times `coins_per_piece` (4), rounded to
-  5, with a floor of 120. A dock is about 160 to 220, a station 260 to 340,
-  against 30 to 50 for the small wants of `town-growth` 5. Values in
-  `town_growth.ron` (`asked_builds`), recommendation taken (ask only with
+- **In phase 4 a town asks for** a **trading post**, a **house**, an
+  **inn** or a **church**, each a building planner preset, plus what
+  already fits: a market stall (`shop`) and a well (`well`, `well-house`).
+  The house reuses the `house` and `cottage` presets; the trading post, inn
+  and church are new presets in the planner's style (`building-planner`).
+- **Later**: the dock comes with ships and the train station with trains
+  and track, both phase 5 (mass transportation). Neither is a preset or a
+  mission now.
+- **The inn and the trading post are structures only for now**: they hand
+  in the ask and pay. Becoming working town places (rooms to rent, a trader
+  behind the counter) is later work, noted here.
+- **The ask is posted** on the town's board and offered by its people
+  (`townsfolk` 6 to 9, `town-growth`'s `town-want`), one asked structure per
+  town at a time beside its `open_wants`. A church from the town stage; the
+  rest from the village.
+- **The player may build any of them unasked.** Unasked it is a building;
+  one already standing in the claim means the town does not ask for it.
+- **Handed in when** a site of the asked preset (any of its three sizes) is
+  finished with its footprint inside the asking town's claim.
+- **The payout is large**, scaled by size: the preset's standard-size piece
+  count times `coins_per_piece` (4), rounded to 5, floor 120; in
+  `town_growth.ron` (`asked_builds`). Recommendation taken (ask only with
   screenshots).
-- **At most one asked structure open per town** at a time, beside its
-  `open_wants`; it stays posted until built or the town falls a stage.
-- **The `ask` mission** of the Town branch counts any handed-in want,
-  structures included; a new mission "A town's commission" (`commission`,
-  after `ask`) counts one asked structure handed in.
-- **Saves**: a town's open asked structure is part of its growth record
-  (`town-growth` 11), defaulted empty on an older record; a world opened
-  before this has none open and gets its first at the next dawn. The new
-  `commission` mission opens as any new mission does, from its parent.
+- **The `commission` mission** (Town branch, after `ask`) counts one asked
+  structure handed in.
+- **Saves**: the open ask is part of the town's growth record, defaulted
+  empty on an older record.
 
 ## Risks / Trade-offs
 
