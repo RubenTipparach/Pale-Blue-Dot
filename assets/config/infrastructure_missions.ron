@@ -23,7 +23,7 @@
 // in the locale file. The moved ids are paid under `town_missions:<id>`.
 (
     awaited: [
-        "towns", "street", "walled", "wall-gate", "wall-tower",
+        "wall-tower",
         "bp-palisade", "bp-stone-wall", "bp-stone-wall-towers", "bp-market", "bp-well",
         "milestone", "loaf", "feed-mash",
     ],

@@ -106,6 +106,12 @@ pub struct PowerNow {
     pub open: std::collections::BTreeSet<u64>,
     /// Each daylight switch's state at the last tick, for its hysteresis.
     daylight: BTreeMap<u64, bool>,
+    /// What the infrastructure tree's watch has counted this opening.
+    pub watch: pbd_core::missions::infrastructure::events::PowerWatch,
+    /// The missions' events since they were last raised
+    /// (`infrastructure-missions` 3.5): the tick fills it, the automation's
+    /// [`crate::automation::raise_events`] empties it.
+    pub happened: Vec<pbd_core::missions::Happened>,
 }
 
 impl PowerNow {
@@ -134,8 +140,15 @@ impl PowerNow {
     /// Open the switches the levers and the sun say (`early-automation`
     /// A7), rebuilding the networks when that changed.
     pub fn set_switches(&mut self, save: &WorldSave, clock: pbd_core::daylight::Clock) -> bool {
-        let mut was = std::mem::take(&mut self.daylight);
+        let before = std::mem::take(&mut self.daylight);
+        let mut was = before.clone();
         let open = crate::automation::open_switches(save, &self.nodes, clock, &mut was);
+        // Lamps lit at dusk by a daylight switch (`infrastructure-missions`
+        // 3.6).
+        self.happened
+            .extend(pbd_core::missions::infrastructure::events::dusk(
+                &before, &was,
+            ));
         self.daylight = was;
         if open == self.open {
             return false;
@@ -240,6 +253,7 @@ pub fn tick(
     now.next_s = Some(now_s + tick_s);
     now.refresh(&save);
     now.set_switches(&save, sun.clock);
+    watch_missions(&mut now, &save, sun.clock);
     if save.joined() {
         now.shares = save.remote_power().clone();
         now.states.clear();
@@ -258,6 +272,32 @@ pub fn tick(
     if let Some(fine) = fine {
         light_lamps(&now, fine, contact);
     }
+}
+
+/// The Power branch's events from the nodes as they stand
+/// (`infrastructure-missions` 3.5): a windmill or a water mill set, a pole
+/// joined to a mill's line, a line strung, a sluice shut at night.
+fn watch_missions(now: &mut PowerNow, save: &WorldSave, clock: pbd_core::daylight::Clock) {
+    use pbd_core::missions::infrastructure::events::{PowerLook, power_seen};
+    let sluice = |id: u64| power::sluice_open(&save.records, id);
+    let night = |cell: u32| {
+        let up = pbd_core::cell_key::key_direction(cell).unwrap_or(Vec3::Y);
+        clock.is_dusk_lit(up, false)
+    };
+    let nodes = std::mem::take(&mut now.nodes);
+    let got = power_seen(
+        &mut now.watch,
+        &PowerLook {
+            serial: save.serial(),
+            nodes: &nodes,
+            networks: &now.networks,
+            sluice_open: &sluice,
+            night: &night,
+            neighbours: &pbd_core::roads::neighbours,
+        },
+    );
+    now.nodes = nodes;
+    now.happened.extend(got);
 }
 
 /// The host's half of a tick (design 13.3): sample, decide, publish, and
@@ -350,6 +390,20 @@ fn decide(
             }
             NodeKind::Pole | NodeKind::Switch => {}
         }
+    }
+    // What the water mills made, for "Make power" (`infrastructure-missions`
+    // 3.5): their supply.
+    let made: f32 = nodes
+        .iter()
+        .filter(|n| n.kind == NodeKind::Mill)
+        .filter_map(|n| supply.get(&n.id))
+        .sum();
+    if let Some(h) = pbd_core::missions::infrastructure::events::power_made(
+        &mut now.watch,
+        made,
+        f64::from(s.network.tick_s),
+    ) {
+        now.happened.push(h);
     }
     let states = power::tick(&now.networks, &supply, &loads, s);
     let supply_kw = supply.clone();

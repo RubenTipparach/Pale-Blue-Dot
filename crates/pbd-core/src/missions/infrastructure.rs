@@ -115,5 +115,7 @@ pub fn raised(body: &SiteBody) -> (String, u32) {
     (site_name(body), count)
 }
 
+pub mod events;
+
 #[cfg(test)]
 mod tests;

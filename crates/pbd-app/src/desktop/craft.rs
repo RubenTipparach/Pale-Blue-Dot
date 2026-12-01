@@ -352,6 +352,10 @@ pub fn collect(
         let Some(recipe) = recipes.0.get(&job.recipe) else {
             continue;
         };
+        // Grain ground at the windmill (`infrastructure-missions` 3.5).
+        for h in pbd_core::missions::infrastructure::events::station_made(recipe, 1, false) {
+            did.write(pbd_app::missions::Did(h));
+        }
         for &(item, count) in &recipe.outputs {
             gained.write(Gained {
                 item,

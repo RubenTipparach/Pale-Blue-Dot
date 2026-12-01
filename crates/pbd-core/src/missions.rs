@@ -195,7 +195,8 @@ pub enum Kind {
     Ask,
     /// A town reaching its next stage: `stage` (town growth; not raised yet).
     Grow,
-    // ---- `early-power` design 2: the Power branch's (not raised yet).
+    // ---- `early-power` design 2: the Power branch's, raised by the power
+    // tick (`infrastructure::events`) but for `Drive`, which waits for motors.
     /// A windmill set on a rise: `windmill`.
     Rise,
     /// Grain ground at a mill: the input's code.
@@ -212,7 +213,7 @@ pub enum Kind {
     Line,
     /// A sluice shut at night: `sluice`.
     Sluice,
-    // ---- `early-automation` design 7 (not raised yet).
+    // ---- `early-automation` design 7, raised by the automation's settle.
     /// Goods moved with no hand on them: `ground` (a windmill fed by its
     /// hopper), `gravel` (made on its own), `belt`, `boat`, `watered` (a
     /// tilled cell watered by a noria or an aqueduct), `aqueduct` (a cell of
@@ -234,7 +235,7 @@ impl Kind {
     /// `Drink`, `Kill`, `Cool`, `Warm`, `Wear`, `DriveOff`, `Relight` and
     /// `Douse` come with the survival mechanics; until then those missions
     /// stay open and uncounted rather than hidden.
-    pub const LIVE: [Kind; 63] = [
+    pub const LIVE: [Kind; 71] = [
         Kind::Gather,
         Kind::Craft,
         Kind::Place,
@@ -299,6 +300,17 @@ impl Kind {
         // `infrastructure-missions` 3.2: the building planner raises both.
         Kind::Site,
         Kind::Raise,
+        // `infrastructure-missions` 3.5 and 3.6: the power tick and the
+        // automation's settle raise these (`infrastructure::events`).
+        // `Drive` waits for motors and bellows, `Grow` for town growth.
+        Kind::Rise,
+        Kind::Grind,
+        Kind::Flow,
+        Kind::Power,
+        Kind::Pole,
+        Kind::Line,
+        Kind::Sluice,
+        Kind::Auto,
     ];
 
     /// Whether this kind counts each name once in a mission (a fish's kind,
@@ -675,6 +687,10 @@ impl Catalog {
                     | "well"
                     | "rampart"
                     | "tower"
+                    // `infrastructure-missions` 3.3: a wall raised with its
+                    // gate, and a closed one round a town.
+                    | "wall-gate"
+                    | "walled"
             ),
             Kind::Sit => matches!(name, "chair" | "stool" | "bench"),
             Kind::Lie => name == "bed",
@@ -683,7 +699,7 @@ impl Catalog {
             Kind::Draw => name == "water",
             Kind::Stake => name == "stake",
             Kind::Mark => name == "cell",
-            Kind::Pave => matches!(name, "gravel" | "joined"),
+            Kind::Pave => matches!(name, "gravel" | "joined" | "towns" | "street"),
             Kind::Haul => name == "cart",
             Kind::Hitch => name == "horse",
             // Fresh water only: a sip of salt water is never raised.

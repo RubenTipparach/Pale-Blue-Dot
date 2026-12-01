@@ -3,7 +3,7 @@ use crate::building::site::{SiteChart, Size};
 use crate::missions::{Catalog, Happened, Kind, MissionFile, Objective, Standing, recipe_open_in};
 use crate::station::{RecipeBook, RecipeFile};
 
-fn shipped_book() -> RecipeBook {
+pub(crate) fn shipped_book() -> RecipeBook {
     let mut book =
         ron::from_str::<RecipeFile>(include_str!("../../../../../assets/config/recipes.ron"))
             .unwrap()
@@ -56,7 +56,7 @@ fn town_file() -> MissionFile {
     .unwrap()
 }
 
-fn infra_chain() -> Chain {
+pub(crate) fn infra_chain() -> Chain {
     infra_file()
         .resolve_keyed(&catalog(&shipped_book()), "infra_mission")
         .unwrap()
@@ -205,26 +205,39 @@ fn a_plot_and_a_building_count_from_the_planner() {
 #[test]
 fn the_waiting_missions_are_pending_and_block_nothing() {
     let chain = infra_chain();
+    // Town growth, motors and bellows, and the mash wait
+    // (`infrastructure-missions` 3.4, `early-power` 3).
+    for id in [
+        "grow",
+        "wind-grinder",
+        "motor-grinder",
+        "bellows",
+        "motor-mixer",
+        "mash",
+    ] {
+        assert!(chain.get(id).unwrap().pending.is_some(), "{id} waits");
+    }
+    // 3.1, 3.3, 3.5 and 3.6: raised by the game's rules now.
     for id in [
         "two-towns",
         "wall-gate",
         "walled",
         "street",
-        "grow",
         "windmill",
+        "grind",
         "water-mill",
         "turn",
         "poles",
         "line",
         "sluice",
         "hopper",
+        "chute",
         "noria",
+        "aqueduct",
+        "boats",
         "belt",
+        "feeder",
         "daylight",
-    ] {
-        assert!(chain.get(id).unwrap().pending.is_some(), "{id} waits");
-    }
-    for id in [
         "gears",
         "millstones",
         "dynamo",
@@ -235,13 +248,20 @@ fn the_waiting_missions_are_pending_and_block_nothing() {
         assert!(chain.get(id).unwrap().pending.is_none(), "{id} is live");
     }
     let mut p = Progress::default();
-    for id in ["grinder", "gears", "dynamo"] {
+    for id in [
+        "grinder",
+        "gears",
+        "dynamo",
+        "water-mill",
+        "turn",
+        "poles",
+        "line",
+    ] {
         p.done.insert(id.into());
     }
-    // The water mill and its line wait, and Lamps on the line is open past
-    // them.
-    let lamps = chain.get("line-lamps").unwrap();
-    assert_eq!(p.standing(&chain, lamps), Standing::Open);
+    // The motor grinder waits, and the hopper is open past the line.
+    let hopper = chain.get("hopper").unwrap();
+    assert_eq!(p.standing(&chain, hopper), Standing::Open);
 }
 
 /// Task 2.3: a world with Pave it done and Join a town half done opens the

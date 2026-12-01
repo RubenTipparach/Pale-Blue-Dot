@@ -437,7 +437,7 @@ pub fn site_happenings(
     towns: &[(u32, Vec3)],
     radius_m: f32,
 ) -> Vec<pbd_core::missions::Happened> {
-    use pbd_core::missions::infrastructure::{raised, site_name};
+    use pbd_core::missions::infrastructure::{events, raised, site_name};
     use pbd_core::missions::{Happened, Kind};
     let first = watch.serial != Some(serial);
     if first {
@@ -459,6 +459,21 @@ pub fn site_happenings(
             }
         }
         out.push(Happened::new(Kind::Raise, what, n));
+        // A town wall's gate and a walled town (3.3), an aqueduct's cells
+        // (3.6): `infrastructure::events`' rules.
+        if let Some(plan) = &body.wall {
+            let ring: Vec<Vec3> = plan
+                .stakes
+                .iter()
+                .filter_map(|&c| pbd_core::cell_key::key_direction(c))
+                .collect();
+            let anchors: Vec<Vec3> = towns.iter().map(|t| t.1).collect();
+            out.extend(events::wall_raised(plan, &ring, &anchors));
+        }
+        if let Some(plan) = &body.aqueduct {
+            let cells = plan.ground.len().max(plan.stakes.len()) as u32;
+            out.extend(events::auto("aqueduct", cells));
+        }
     };
     for (id, s) in &sites.by_id {
         if s.body.cleared {

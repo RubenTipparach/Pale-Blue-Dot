@@ -46,28 +46,39 @@ of this is done in this round.
       nothing; a rollback build still reads its town record.
 - [x] 2.4 `Chain::recipe_open` over three chains; the wheel open for a world
       with `first-job` done.
-- [ ] 2.5 (built 2026-12-01; for the playtest: the tab and the HUD have no
-      app test) The Missions tab's INFRASTRUCTURE tab, the HUD focus across three
+- [x] 2.5 (app tests 2026-12-01: `the_infrastructure_tab_shows_with_its_tree`,
+      the plaque only with its tree open and a press shows it; and
+      `the_hud_shows_the_infrastructure_pick_after_the_towns`, `tree_pick`)
+      The Missions tab's INFRASTRUCTURE tab, the HUD focus across three
       trees, the toast on opening. The locale keys moved from
       `town_mission.<id>.*` to `infra_mission.<id>.*`.
 - [ ] 2.6 (for the playtest) Captures: a migrated world's two trees, before and after.
 
 ## 3. The new branches (each after its system)
 
-- [ ] 3.1 (the missions are in the tree, pending: no system raises `pave
-      towns` or `pave street` yet) `pave` `towns` and `street`: Town to town and A street to the door
+- [x] 3.1 (2026-12-01: the paving raises both, `roads::pave_happenings` by
+      the core's `missions::infrastructure::events::paved`: `towns` once
+      when a paved cell joins one road to two towns' footprints, `street`
+      when a road runs from a building's door to a town, its cells when
+      joined and one a cell after; tested in `infrastructure/events/tests.rs`)
+      `pave` `towns` and `street`: Town to town and A street to the door
       (today).
 - [x] 3.2 `site` and `raise` from the building planner's events (the
       desktop's `raise_site_missions`; a town's claim, 150 m, scopes `raise
       <site>:<preset>` for its asks): Lay a plot,
       Raise a building (today).
 - [ ] 3.3 (Raise a palisade, A stone wall (`town-wall`) and A wall tower
-      count `raise` by cells and are live; A gate in the wall and Wall a
-      town wait on a `walled` event) The Town walls branch on `raise` by preset and cells and
+      count `raise` by cells and are live; since 2026-12-01 a finished wall
+      raises `build wall-gate` with its gate and `build walled` when closed
+      round a town's anchor, `events::wall_raised` from
+      `construction::site_happenings`, tested; left: the `bp-*` unlocks stay
+      awaited until those presets are recipes) The Town walls branch on `raise` by preset and cells and
       `walled`, with `building-planner` task 5.4's wall presets; `bp-well`
       with the well preset. (Was the Civil works branch, dropped 2026-11-29.)
 - [ ] 3.4 (`ask` and `commission` count asked structures handed in,
-      `job build`, and are live; `grow` waits on town growth's stages)
+      `job build`, and are live; `grow` waits on town growth's stages: its
+      households and daily step, `town-growth` 2 and 3, are not built, so
+      no stage is reached to count, 2026-12-01)
       `ask` and `grow`, with town growth on the grid (M15, M22): `ask`
       counts a handed-in want mission, the house mission first
       (`town-growth` design 5).
@@ -76,9 +87,20 @@ of this is done in this round.
       millstones, Wind a dynamo, Lamps on the line, Bake a loaf and the
       motor and bellows crafting count today; the kinds of design 2 (`rise`,
       `grind`, `drive`, `flow`, `power`, `pole`, `line`, `sluice`) are in
-      `Kind` and wait for the power systems to raise them.
-- [ ] 3.6 (placed 2026-12-01, eight missions on `auto`, which nothing
-      raises yet) The Automation branch (`early-automation` design 7, eight
+      `Kind` and wait for the power systems to raise them. Wired
+      (2026-12-01): the power tick raises `rise`, `flow`, `pole`, `line`,
+      `sluice` and `power kwh` (`events::power_seen`, `power_made`), the
+      windmill `grind <input>` on its own and on collection
+      (`events::station_made`); tested in `infrastructure/events/tests.rs`
+      and `a_windmill_and_a_water_mill_set_are_mission_events`. Left: `drive`
+      (no motor or bellows is built, `early-power` 3), so Drive a grinder,
+      Fit bellows and Drive a mixer wait; Feed mash waits on its recipe.
+- [ ] 3.6 (placed 2026-12-01; wired the same day: the settle raises `auto
+      ground` and `gravel` for stations on their own, `belt`, `boat` for
+      goods landed, `watered` for plots first irrigated, `fed` for a day a
+      pen is fed and watered, `dusk` for a daylight switch closing, and a
+      finished aqueduct its cells; tested; left: M33's tab, the mockup
+      session) The Automation branch (`early-automation` design 7, eight
       missions with `aqueduct`, `boats` and `belt`), with that change's
       build; M33's Infrastructure tab gains it (the mockup session).
 

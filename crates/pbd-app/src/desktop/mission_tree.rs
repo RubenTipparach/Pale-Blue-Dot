@@ -1980,6 +1980,57 @@ pub fn place(view: Res<TreeView>, mut world: Query<&mut UiTransform, With<TreeWo
 mod tests {
     use super::*;
 
+    /// `infrastructure-missions` 2.5: the INFRASTRUCTURE plaque shows only
+    /// once its tree is open, and a press on it shows that tree.
+    #[test]
+    fn the_infrastructure_tab_shows_with_its_tree() {
+        let open = || {
+            Some(pbd_core::missions::town::TownRecord {
+                opened: 1,
+                progress: Progress::default(),
+            })
+        };
+        let mut town = TownMissions::default();
+        town.record = open();
+        let mut app = App::new();
+        app.insert_resource(Screen::Missions)
+            .insert_resource(ShownTree::Starter)
+            .insert_resource(town)
+            .insert_resource(TownChain(Chain::default()))
+            .insert_resource(InfraMissions::default())
+            .insert_resource(InfraChain(Chain::default()))
+            .add_systems(Update, tree_tabs);
+        app.world_mut().spawn((TreeTabs, Node::default()));
+        let tab = app
+            .world_mut()
+            .spawn((
+                TreeTab(ShownTree::Infrastructure),
+                Interaction::None,
+                ui_kit::Plaque {
+                    set: Set::Stone,
+                    focus: false,
+                    disabled: false,
+                    latched: false,
+                },
+                Node::default(),
+            ))
+            .id();
+        app.update();
+        let display = |app: &App| app.world().get::<Node>(tab).unwrap().display;
+        assert_eq!(display(&app), Display::None, "closed: no plaque");
+        app.world_mut().resource_mut::<InfraMissions>().record = open();
+        app.update();
+        assert_eq!(display(&app), Display::Flex, "open: its plaque");
+        *app.world_mut().get_mut::<Interaction>(tab).unwrap() = Interaction::Pressed;
+        app.update();
+        assert_eq!(
+            *app.world().resource::<ShownTree>(),
+            ShownTree::Infrastructure
+        );
+        app.update();
+        assert!(app.world().get::<ui_kit::Plaque>(tab).unwrap().latched);
+    }
+
     fn shipped() -> Chain {
         let (recipes, _) = pbd_app::config::recipe_book();
         let file: pbd_core::missions::MissionFile =
