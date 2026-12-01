@@ -60,6 +60,8 @@ pub enum Note {
     Cold,
     /// Hypothermia.
     Freezing,
+    /// A hot dish warmed a cold body.
+    Warmer,
 }
 
 impl Note {
@@ -75,6 +77,7 @@ impl Note {
             Note::Hot => "survival.note.hot",
             Note::Cold => "survival.note.cold",
             Note::Freezing => "survival.note.freezing",
+            Note::Warmer => "survival.note.warmer",
         })
     }
 }

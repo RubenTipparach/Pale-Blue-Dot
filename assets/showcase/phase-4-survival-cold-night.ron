@@ -1,22 +1,29 @@
 // Cold builds over time (survival-mode, "Heat and cold build over time",
 // 2026-11-30): the tundra at night, started hungry and wet as after a swim
-// (`PBD_SURVIVAL_STATE=cold-start`, set once), standing still until the body
-// reaches hypothermia, then a campfire made and stood beside.
+// (`PBD_SURVIVAL_STATE=cold-start`, set once). The campfire is made first,
+// while the body is still warm, and carried (2026-12-01: run 13 died of the
+// cold before its fire was made); the player stands still until the body
+// is cold, then sets the fire down and stands beside it until it warms.
 (
-    goal: "Goal: hypothermia on the tundra at night, then a fire",
+    goal: "Goal: cold on the tundra at night, then warm by a fire",
     spawn: Some("tundra"),
     hour: 21.0,
     survival: true,
     shots: [
         (
-            caption: "Wet and hungry on the tundra at night",
-            max_s: 1200.0,
-            acts: [Look(0.0, 0.0, 1.0), Still, Wait(200.0), Still, Wait(200.0), Still, Wait(200.0), Still],
+            caption: "Make a campfire to carry",
+            max_s: 600.0,
+            acts: [Chop(Have("log", 2)), Craft("campfire", 1), Still],
         ),
         (
-            caption: "A fire",
+            caption: "Wet and hungry on the tundra at night",
             max_s: 900.0,
-            acts: [Chop(Have("log", 2)), Craft("campfire", 1), Place("campfire"), Wait(300.0), Still],
+            acts: [Look(0.0, 0.0, 1.0), Still, Wait(200.0), Still, Wait(200.0), Still],
+        ),
+        (
+            caption: "Set the fire down and warm up",
+            max_s: 900.0,
+            acts: [Place("campfire"), Still, Wait(150.0), Still, Wait(150.0), Still],
         ),
     ],
 )

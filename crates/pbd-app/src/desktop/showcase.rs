@@ -416,6 +416,11 @@ struct Bot {
     hunt_skip: Vec<Vec3>,
     /// The hunt's target: where it was, the nearest the bot got, and since.
     hunt_best: Option<(Vec3, f32, f32)>,
+    /// Seconds spent climbing toward the hunt's present target: past
+    /// `HUNT_CLIMB_MAX_S` it is out of reach (night run: under a quarry on
+    /// a ledge, its distance across the ground falling as it wandered, so
+    /// the loop guard never fired).
+    hunt_climb_s: f32,
     /// The progress watchdog: where the bot stood, the missions' and the
     /// pack's state then, and when; nothing moving for long is a stall.
     progress: Option<(Vec3, u64, f32)>,
@@ -552,6 +557,15 @@ struct Bot {
     fed_turf: bool,
     /// `Fresh`: walks on to find a river or lake not in the loaded ground.
     fresh_walks: u32,
+    /// `Revive`: the nearest the walk came to the bag across the ground, m,
+    /// and when (night run: the walk held short of a bag in the sea for
+    /// minutes, and the last shot waited on it).
+    bag_best: Option<(f32, f32)>,
+    /// `Fresh`: the nearest river or lake water the map (M) shows, a unit
+    /// direction, read once off the same data the map paints
+    /// (`map::river_water`); each walk on heads for it (night run: ten
+    /// minutes walked straight away from the start found none).
+    fresh_toward: Option<Vec3>,
     /// Tame: the centre of the nearest herd of the wanted kind, walked to.
     herd_goal: Option<Vec3>,
     /// The hex route being walked (`mission-playthrough` 3.7), the goal it
@@ -4038,6 +4052,7 @@ impl Bot {
         self.no_dig = false;
         self.hunt_skip.clear();
         self.hunt_best = None;
+        self.hunt_climb_s = 0.0;
         self.act_s = 0.0;
         self.phase = 0;
         self.phase_s = 0.0;
@@ -4056,6 +4071,7 @@ impl Bot {
         self.herd_goal = None;
         self.mine_walk_s = 0.0;
         self.away_from = None;
+        self.bag_best = None;
         self.route = None;
         self.route_block.clear();
         self.want_wet = false;
@@ -4411,7 +4427,11 @@ fn run(
                 // leg held 12 s turns 60 degrees (2026-11-23: a dry cell
                 // nearby each time, any way, wandered 8 minutes and never
                 // got 80 m off).
-                let out_dir = tangent(s.feet - from, s.up);
+                // Toward the map's nearest fresh water while `Fresh` looks.
+                let out_dir = match bot.fresh_toward {
+                    Some(d) if bot.fresh => tangent(d * PLANET_RADIUS - s.feet, s.up),
+                    _ => tangent(s.feet - from, s.up),
+                };
                 let out_dir = if out_dir.length() > 3.0 {
                     out_dir.normalize()
                 } else {
@@ -4698,13 +4718,25 @@ fn run(
                     // No river or lake in the ground loaded round here: walk on
                     // and look again, five times (2026-11-21: the fresh-water
                     // shot failed at once on a coast with none near).
-                    None if bot.fresh && bot.fresh_walks < 5 && bot.injected.is_empty() => {
+                    None if bot.fresh && bot.fresh_walks < 20 && bot.injected.is_empty() => {
                         bot.fresh_walks += 1;
+                        if bot.fresh_toward.is_none() {
+                            bot.fresh_toward = map_fresh_water(s.up);
+                        }
+                        let off = bot
+                            .fresh_toward
+                            .map(|d| d.angle_between(s.up) * PLANET_RADIUS);
+                        // Five walks on with no water on the map either.
+                        if off.is_none() && bot.fresh_walks > 5 {
+                            return Status::Fail("no river or lake found".into());
+                        }
                         info!(
-                            "showcase: no river or lake near; walking on to look ({} of 5)",
-                            bot.fresh_walks
+                            "showcase: no river or lake loaded near; walking on ({} of 20), the map's nearest {}",
+                            bot.fresh_walks,
+                            off.map_or("none".to_string(), |m| format!("{m:.0} m off"))
                         );
-                        bot.injected.push_back(file::Act::Away(200.0));
+                        let leg = off.map_or(200.0, |m| (m - 30.0).clamp(40.0, 300.0));
+                        bot.injected.push_back(file::Act::Away(leg));
                         Status::Running
                     }
                     None if bot.fresh => Status::Fail("no river or lake found".into()),
@@ -5769,6 +5801,7 @@ fn hunt(bot: &mut Bot, species: &str, until: &Until, s: &Sight, out: &mut Intent
         HuntProgress::GiveUp => {
             bot.hunt_skip.push(animal.pos);
             bot.hunt_best = None;
+            bot.hunt_climb_s = 0.0;
             warn!(
                 "showcase: no nearer the {} at {dist:.1} m in {HUNT_GIVE_UP_S:.0} s; another",
                 if animal.dead { "kill" } else { "quarry" }
@@ -5786,6 +5819,21 @@ fn hunt(bot: &mut Bot, species: &str, until: &Until, s: &Sight, out: &mut Intent
     // the walk's way out digging dry grass): build up out of it first.
     let rise = (animal.pos - s.feet).dot(s.up);
     if hunt_climbs(rise, dist) {
+        bot.hunt_climb_s += s.dt;
+        if bot.hunt_climb_s > HUNT_CLIMB_MAX_S {
+            warn!(
+                "showcase: {HUNT_CLIMB_MAX_S:.0} s climbing toward a quarry {rise:.1} m up; another"
+            );
+            bot.hunt_skip.push(animal.pos);
+            bot.hunt_best = None;
+            bot.hunt_climb_s = 0.0;
+            if bot.hunt_skip.len() >= HUNT_MAX_SKIPS {
+                return Status::Fail(format!(
+                    "{HUNT_MAX_SKIPS} animals out of reach ({species}), the last {rise:.1} m up"
+                ));
+            }
+            return Status::Running;
+        }
         if (bot.act_s % 5.0) < s.dt {
             info!("showcase: hunt: {rise:.1} m below the quarry {dist:.1} m off; climbing out");
         }
@@ -5945,6 +5993,12 @@ fn revive_sinks(across: f32, below: f32) -> bool {
     across < 2.5 && below > 1.5
 }
 
+/// Whether a walk to a dropped bag has gone this long, seconds, without
+/// getting a metre nearer, and goes straight at it instead.
+fn bag_walk_held(held_s: f32) -> bool {
+    held_s > 45.0
+}
+
 /// Whether a panel up this long in an act out in the world is a move let
 /// go of mid-step: eight seconds (a pack swap takes about two).
 fn stale_panel(up_s: f32) -> bool {
@@ -6019,6 +6073,8 @@ const HUNT_SPRINT_M: f32 = 6.0;
 
 /// Seconds without a metre nearer before a hunt gives an animal up.
 const HUNT_GIVE_UP_S: f32 = 45.0;
+/// The most seconds the hunt climbs toward one quarry above it.
+const HUNT_CLIMB_MAX_S: f32 = 40.0;
 /// The metres nearer that count as getting somewhere (a creep of a metre
 /// a minute round a bank is not).
 const HUNT_GAIN_M: f32 = 3.0;
@@ -6083,8 +6139,28 @@ fn revive(bot: &mut Bot, s: &Sight, out: &mut Intent) -> Status {
     // A bag on a sea or lake floor: over it, every key let go so the
     // swimmer sinks to it (no dive key; the walk swims at the surface).
     let below = s.feet.length() - at.length();
-    if revive_sinks(tangent(at - s.feet, s.up).length(), below) {
+    let across = tangent(at - s.feet, s.up).length();
+    if revive_sinks(across, below) {
         bot.steer(s, out, tangent(at - s.feet, s.up), -1.2);
+        return Status::Running;
+    }
+    // No nearer in 45 s (the planned walk held short of a bag on a sea
+    // floor): 30 s straight at it, swimming as a player would, then the
+    // walk again.
+    let best = bot.bag_best.get_or_insert((across, s.now));
+    if across < best.0 - 1.0 {
+        *best = (across, s.now);
+    }
+    let held = s.now - best.1;
+    if bag_walk_held(held) {
+        if held > 75.0 {
+            bot.bag_best = Some((across, s.now));
+        }
+        out.held.insert(KeyCode::KeyW);
+        if (bot.act_s % 1.0) < 0.35 {
+            out.held.insert(KeyCode::Space);
+        }
+        bot.steer(s, out, tangent(at - s.feet, s.up), 0.0);
         return Status::Running;
     }
     if bot.walk_to(s, out, at, 0.8) == Walked::There {
@@ -7019,6 +7095,30 @@ fn shore(s: &Sight, fresh: bool) -> Option<(Vec3, Vec3)> {
 /// reaches, and river fish live from 0.2 m down (`fishing-anywhere` design
 /// 6; at 1.2 m every swamp pool was passed by for a lake 240 m off),
 /// the stand the dry cell before it on the same bearing.
+/// The nearest river or lake water the map (M) shows from `up`, a unit
+/// direction: rings 25 m apart out to 4 km, 72 bearings each, read with
+/// the map's own test (`pbd_core::map::river_water`). `None` with none.
+fn map_fresh_water(up: Vec3) -> Option<Vec3> {
+    let cfg = pbd_app::planet::terrain_config();
+    let east = Vec3::Y.cross(up).normalize_or(Vec3::X);
+    let north = up.cross(east);
+    for r in (25..4000).step_by(25) {
+        let r = r as f32;
+        // No river's banks within the ring: nothing on it to read.
+        if !pbd_core::rivers::near(cfg, up, r + 25.0) {
+            continue;
+        }
+        for a in 0..72 {
+            let a = a as f32 / 72.0 * std::f32::consts::TAU;
+            let d = (up * PLANET_RADIUS + (east * a.cos() + north * a.sin()) * r).normalize();
+            if pbd_core::map::river_water(cfg, d) {
+                return Some(d);
+            }
+        }
+    }
+    None
+}
+
 fn fresh_shore(s: &Sight, east: Vec3, north: Vec3) -> Option<(Vec3, Vec3)> {
     let up = s.up;
     let at = |along: Vec3, m: f32| (up * PLANET_RADIUS + along * m).normalize();

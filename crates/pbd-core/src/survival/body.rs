@@ -116,6 +116,9 @@ pub struct Shown {
 pub struct Eaten {
     pub food_fp: f32,
     pub water: f32,
+    /// What a hot dish warmed, deg C: the cold strain it took off and the
+    /// body's lift; 0 for a raw dish, or a body neither strained nor cold.
+    pub warmed_c: f32,
 }
 
 impl Vitals {
@@ -354,9 +357,27 @@ impl Vitals {
         let water = eaten_water(cfg, good).min(cfg.water.max - self.water as f32);
         self.food_fp += f64::from(food);
         self.water += f64::from(water);
+        // Warm food warms (2026-12-01): a hot dish takes cold strain off
+        // and lifts a cold body a little at once, never past 37 C.
+        let cs = &cfg.body.cold_strain;
+        let hot = cs
+            .warm_foods
+            .iter()
+            .any(|f| f == crate::survival::hunger::food_code(good));
+        let mut warmed = 0.0;
+        if hot {
+            warmed = self.cold_strain_c.min(cs.warm_meal_c);
+            self.cold_strain_c -= warmed;
+            if self.body_c < 37.0 {
+                let lifted = (self.body_c + cs.warm_meal_body_c).min(37.0);
+                warmed += lifted - self.body_c;
+                self.body_c = lifted;
+            }
+        }
         Eaten {
             food_fp: food,
             water,
+            warmed_c: warmed,
         }
     }
 
@@ -402,6 +423,29 @@ mod tests {
 
     fn cfg() -> SurvivalConfig {
         SurvivalConfig::shipped()
+    }
+
+    /// Warm food warms (2026-12-01): a hot dish takes cold strain off and
+    /// lifts a cold body; raw food does neither; a warm body is not lifted.
+    #[test]
+    fn a_hot_dish_warms_a_cold_body_and_raw_food_does_not() {
+        let cfg = cfg();
+        let cs = &cfg.body.cold_strain;
+        let mut v = Vitals::new(&cfg);
+        v.food_fp = 10.0;
+        v.cold_strain_c = 3.0;
+        v.body_c = 35.0;
+        let raw = v.eat(&cfg, "raw-meat", 1);
+        assert_eq!(raw.warmed_c, 0.0);
+        assert_eq!(v.cold_strain_c, 3.0);
+        let hot = v.eat(&cfg, "roast-meat", 1);
+        assert!((v.cold_strain_c - (3.0 - cs.warm_meal_c)).abs() < 1e-5);
+        assert!((v.body_c - (35.0 + cs.warm_meal_body_c)).abs() < 1e-5);
+        assert!((hot.warmed_c - (cs.warm_meal_c + cs.warm_meal_body_c)).abs() < 1e-5);
+        let mut warm = Vitals::new(&cfg);
+        let none = warm.eat(&cfg, "meat-stew", 1);
+        assert_eq!(none.warmed_c, 0.0);
+        assert_eq!(warm.body_c, cfg.body.start_c);
     }
 
     fn desert_noon() -> Conditions {

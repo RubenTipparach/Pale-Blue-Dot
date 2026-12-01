@@ -480,6 +480,12 @@ pub struct WalkingState {
     /// (`swimming` 6): it rises at full strength, with land gravity and no
     /// drag. Any other rise in water is swimming.
     wade_jump: bool,
+    /// Stood on the bed of wading water that is over the eyes (1.6-2.1 m,
+    /// two layers): the body treads, rising head out, until it stands head
+    /// out again, leaves the water, or the bed under it falls past wading
+    /// depth (survival run 14: a player stood at a lake's edge to drink
+    /// drowned in place, grounded with the eyes under, never swimming).
+    treading: bool,
     heading: Vec3,
     up: Vec3,
     pitch: f32,
@@ -764,6 +770,7 @@ fn setup_walking(world: &mut World) {
         jump: false,
         jump_held: false,
         wade_jump: false,
+        treading: false,
         scripted: false,
         heading: match config.restored {
             Some(pose) => tangent_heading(pose.heading, up),
@@ -1417,7 +1424,18 @@ fn drive_walker(
         // is what makes a swimmer always take gravity and never get the
         // standing jump. Wading, feet down and head out, stays grounded.
         let wading = wet.wading(&config);
-        if wet.eyes && !wading {
+        // Treading (run 14): stood on the bed with the eyes under, the body
+        // rises head out; deep water under it again, or the head out with
+        // the feet down, ends it. A diver over deep water is never treading.
+        state.treading = treads(
+            state.treading,
+            wet,
+            wading,
+            ground.grounded,
+            || sea.depth_to_bed(&config, o.query_point(position)),
+            &config,
+        );
+        if wet.eyes && (!wading || state.treading) {
             ground.grounded = false;
         }
         // MEASUREMENT (`bot-path-planner` design 7): a walker that will not
@@ -1471,7 +1489,7 @@ fn drive_walker(
         let swimming = (wet.eyes && !wading) || (wet.body && !ground.grounded);
         // Winded or passed out in deep water the body floats head out
         // (design 12, 14): it rises while the eyes are under.
-        let floating = limits.floats() && swimming && wet.eyes;
+        let floating = (limits.floats() && swimming && wet.eyes) || (state.treading && wet.eyes);
         if let Some(activity) = activity.as_deref_mut() {
             let moving = state.axes.length() > 0.1;
             activity.head_in_water = wet.eyes;
@@ -1546,6 +1564,30 @@ fn drive_walker(
             scene.gravity_at(position).acceleration().as_vec3() * gravity_scale,
         );
     }
+}
+
+/// Whether the walker treads water this frame (survival run 14). Wading
+/// water is up to two layers over the feet, the eyes are at 1.6 m: between
+/// the two a walker on the bed stood with its eyes under and drowned. It
+/// starts on the bed (`grounded`, wading, the eyes under) and holds while
+/// the body is in wading water over a bed no deeper than wading depth; it
+/// ends with the feet down and the head out, or out of the water.
+/// `depth_to_bed` is asked only while treading.
+pub(crate) fn treads(
+    was: bool,
+    wet: WaterState,
+    wading: bool,
+    grounded: bool,
+    depth_to_bed: impl FnOnce() -> f32,
+    config: &WalkingConfig,
+) -> bool {
+    if !wet.body || (grounded && !wet.eyes) {
+        return false;
+    }
+    if !was {
+        return grounded && wading && wet.eyes;
+    }
+    depth_to_bed() <= config.water_wade_depth
 }
 
 /// Where the walker is against the water, as the reference asks it: three
@@ -3204,6 +3246,44 @@ mod tests {
             "the walker should have fallen into the sea: feet at {feet:.2} against {sheet:.2}"
         );
         assert!(!app.world().get::<GroundState>(body).unwrap().grounded);
+    }
+
+    /// Treading (survival run 14): only from the bed with the eyes under
+    /// in wading water; held while the bed stays within wading depth; ended
+    /// by the head out with the feet down, or by deep water under the body.
+    #[test]
+    fn a_walker_on_the_bed_with_its_eyes_under_treads_until_its_head_is_out() {
+        let config = WalkingConfig::default();
+        let under = WaterState {
+            body: true,
+            eyes: true,
+            depth: 1.9,
+        };
+        let out = WaterState {
+            eyes: false,
+            depth: 1.5,
+            ..under
+        };
+        let wading = under.wading(&config);
+        assert!(wading, "1.9 m over the feet is wading water");
+        assert!(treads(false, under, wading, true, || 1.9, &config));
+        // Not from a swim: a diver sinking through it is not stood on a bed.
+        assert!(!treads(false, under, wading, false, || 1.9, &config));
+        // Held while rising and hovering at the eye line over a shallow bed.
+        assert!(treads(true, under, wading, false, || 1.9, &config));
+        assert!(treads(true, out, true, false, || 1.9, &config));
+        // Deep water under the body again: back to the reference's sinking.
+        assert!(!treads(true, under, wading, false, || 3.5, &config));
+        // Feet down, head out: stood on a shallower bed.
+        assert!(!treads(true, out, true, true, || 1.5, &config));
+        assert!(!treads(
+            true,
+            WaterState::default(),
+            false,
+            false,
+            || 0.0,
+            &config
+        ));
     }
 
     /// The reference's water model, at its own numbers: sinking is drag

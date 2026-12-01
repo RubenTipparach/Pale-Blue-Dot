@@ -2317,3 +2317,54 @@ player would:
   of the stroke's aftermath before reaching water (before the fix), and on
   `04-straw` the player at the lake's edge drowned in place; the recovery is
   pinned by unit tests.
+
+### Overnight pass (2026-12-01): the lake's edge, warm food, the bot's water
+
+Shots and numbers in `docs/screenshots/2026-12-01-survival-overnight/`.
+Recommendations taken (ask only with screenshots):
+
+- **Drowned at a lake's edge while drinking (a game bug, fixed).** Run 13's
+  `heat-lake` player stood on the bed at 11.408 S 24.194 W, water 2.00 m
+  to the bed, feet 3.4 m under the bank, still, and drowned three times
+  over. Wading water is up to `water_wade_depth` (two layers, 2.1 m) over
+  the feet, and wading keeps the walker grounded and out of the swim; the
+  eyes are at 1.6 m. Between 1.6 and 2.1 m a player stood on the bed with
+  the eyes under, not swimming, not floating, and the breath ran out. A
+  human who walked to the edge of a lake to drink and stood there would
+  drown without pressing anything wrong. Now the walker **treads**: stood
+  on the bed in wading water with the eyes under, it is taken off the
+  ground and rises head out as a winded swimmer floats (design 12), and
+  holds there; it ends with the feet down and the head out (walked to a
+  shallower bed), out of the water, or over a bed deeper than wading
+  depth, where the reference's sinking returns, so a dive still sinks.
+  Treading water two layers deep costs no stamina. Test:
+  `walking::tests::a_walker_on_the_bed_with_its_eyes_under_treads_until_its_head_is_out`.
+- **Warm food warms.** A hot dish off the fire (`body.cold_strain.warm_foods`
+  in `survival.ron`: grilled and chili fish, roast meat, the stews, baked
+  potato, roast turnip, fried egg, steamed mussels) takes `warm_meal_c`
+  (2 C) of cold strain off and lifts a body under 37 C by
+  `warm_meal_body_c` (0.5 C) at once, never past 37 C; "Warmer" shows when
+  it did. Raw food does neither. Two degrees of strain is about an hour and
+  a half of a wet, hungry, still night on the tundra (1.3 C an hour), so a
+  stew is worth cooking before the night, not a cure. A cold drink cooling
+  heat strain is not added: water above `dry_from` already turns heat
+  strain back at `recover_watered_c_per_h`. Test:
+  `body::tests::a_hot_dish_warms_a_cold_body_and_raw_food_does_not`.
+- **The bot finds fresh water off the map.** `Fresh` with no river or
+  lake in the loaded ground now reads the nearest river or lake water the
+  map (M) paints (`pbd_core::map::river_water`, rings 25 m apart to 4 km,
+  72 bearings), and each walk on heads for it, up to twenty walks (was five
+  walks straight away from the start, which walked ten minutes and found
+  none).
+- **The hunt gives up a quarry it cannot climb to.** Forty seconds
+  climbing toward one animal above it and it is skipped, as one not
+  reached in `HUNT_GIVE_UP_S` is: under a quarry on a ledge its distance
+  across the ground kept falling as it wandered, so the old guard never
+  fired.
+- **The revive reaches a bag in the water.** A walk to the dropped bag no
+  nearer in 45 s goes straight at it for 30 s, swimming (W, Space a third
+  of each second), then plans again: the hold-breath shot's death left the
+  bag on the sea floor off a bank, and the planned walk circled the bank
+  for the rest of the run.
+- **The cold leg carries its fire.** `phase-4-survival-cold-night` makes
+  the campfire first, while warm, and sets it down once cold.

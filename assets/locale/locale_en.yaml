@@ -2777,6 +2777,7 @@ survival:
     cold: Cold
     freezing: Freezing
     protected: Protected
+    warmer: Warmer
   repaired: "{tool} repaired"
   water: water
 talk:

@@ -248,6 +248,13 @@ pub struct ColdStrainConfig {
     pub min_mult: f32,
     pub recover_c_per_h: f32,
     pub max_c: f32,
+    /// A hot dish eaten (one of `warm_foods`) takes this much cold strain
+    /// off, deg C, and warms the body this much at once, up to 37 C
+    /// ("Warm food warms", 2026-12-01).
+    pub warm_meal_c: f32,
+    pub warm_meal_body_c: f32,
+    /// The dishes served hot off the fire, by good code.
+    pub warm_foods: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
@@ -701,6 +708,8 @@ impl SurvivalConfig {
             ("min_mult", cs.min_mult),
             ("recover_c_per_h", cs.recover_c_per_h),
             ("max_c", cs.max_c),
+            ("warm_meal_c", cs.warm_meal_c),
+            ("warm_meal_body_c", cs.warm_meal_body_c),
         ] {
             non_negative(&format!("body.cold_strain.{k}"), v)?;
         }

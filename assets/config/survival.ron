@@ -205,6 +205,12 @@
             min_mult: 0.25,
             recover_c_per_h: 4.0,
             max_c: 5.0,
+            // Warm food warms: a hot dish off the fire takes `warm_meal_c`
+            // of cold strain off and lifts a cold body `warm_meal_body_c`
+            // at once (never past 37 C).
+            warm_meal_c: 2.0,
+            warm_meal_body_c: 0.5,
+            warm_foods: ["grilled-fish", "chili-fish", "roast-meat", "meat-stew", "garden-stew", "baked-potato", "roast-turnip", "fried-egg", "steamed-mussels"],
         ),
     ),
     // Design 14: a heat stroke passes the player out.
