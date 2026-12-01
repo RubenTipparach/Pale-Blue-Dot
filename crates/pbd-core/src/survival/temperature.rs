@@ -23,6 +23,10 @@ impl Worn {
     }
 }
 
+/// The `fires` source of a forest fire's burning cell, which, unlike a
+/// hearth, heats past comfort.
+pub const WILDFIRE: &str = "wildfire";
+
 /// A fire near the player: its `fires` source (`block:campfire`,
 /// `held:torch`) and its distance, m (0 for one in hand).
 #[derive(Clone, Debug, PartialEq)]
@@ -124,7 +128,14 @@ pub fn feel(cfg: &BodyConfig, e: &Exposure) -> f32 {
         }
         c
     };
-    c += fire_warmth(cfg, &e.fires);
+    // A hearth (a campfire, a brazier, a torch) warms toward comfort and no
+    // further (Day pass 2: on a 26 C evening by the campfire the feel read
+    // 40 C and a thirsty body took heat strain from the fire). A wildfire
+    // burns on past it.
+    let (wild, hearth): (Vec<FireNear>, Vec<FireNear>) =
+        e.fires.iter().cloned().partition(|f| f.source == WILDFIRE);
+    c += fire_warmth(cfg, &hearth).min((cfg.comfort_c.1 - c).max(0.0));
+    c += fire_warmth(cfg, &wild);
     if e.sheltered {
         c += (f.shelter_c - c) * f.shelter_pull;
     }
@@ -477,6 +488,36 @@ mod tests {
         assert_eq!(BodyState::of(&cfg.body, a), BodyState::Hypothermia);
         assert_eq!(BodyState::of(&cfg.body, b), BodyState::Cold);
         assert_eq!(BodyState::of(&cfg.body, c), BodyState::Fine);
+    }
+
+    #[test]
+    fn a_campfire_warms_to_comfort_but_a_wildfire_burns_past_it() {
+        let cfg = SurvivalConfig::shipped();
+        let top = cfg.body.comfort_c.1;
+        // A warm evening (Day pass 2): 26 C air, no sun, 2 m from the fire.
+        let evening = Exposure {
+            air_c: 24.0,
+            humidity: 0.3,
+            ..Default::default()
+        };
+        let near = |source: &str| Exposure {
+            fires: vec![FireNear {
+                source: source.into(),
+                distance_m: 2.0,
+            }],
+            ..evening.clone()
+        };
+        let bare = feel(&cfg.body, &evening);
+        let camp = feel(&cfg.body, &near("block:campfire"));
+        assert!((camp - top).abs() < 0.01, "{bare} -> {camp}");
+        // Already past comfort: the hearth adds nothing.
+        let hot = Exposure {
+            air_c: 30.0,
+            ..near("block:campfire")
+        };
+        assert!((feel(&cfg.body, &hot) - 30.0).abs() < 0.01);
+        // A forest fire still heats past it.
+        assert!(feel(&cfg.body, &near(WILDFIRE)) > top + 5.0);
     }
 
     #[test]
