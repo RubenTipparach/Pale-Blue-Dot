@@ -107,6 +107,10 @@
     body: (
         start_c: 37.0,
         time_constant_s: 240.0,
+        // Cooling with water at or over heat_strain.dry_from (overnight pass
+        // 2, 2026-12-01: about 1 C in 5 min after a drink was too slow to
+        // feel; 120 s halves the wait).
+        cool_watered_time_constant_s: 120.0,
         // Feel inside this range (deg C) is comfortable: the body heads for
         // `start_c`.
         comfort_c: (10.0, 26.0),

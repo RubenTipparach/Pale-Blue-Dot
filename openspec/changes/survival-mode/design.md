@@ -2397,3 +2397,30 @@ Engagement, continued (as a player would find it; fixed unless marked):
   minutes, the body's 240 s time constant); the "Too hot" state stays up
   a while after the bars are full. Left as it is: it reads as the body
   cooling, and the thermometer's arrow shows it falling.
+
+### Overnight pass 2 (2026-12-01): open-ground starts, a drink is felt
+
+Shots and numbers in `docs/screenshots/2026-12-01-survival-overnight-2/`.
+Recommendations taken (ask only with screenshots):
+
+- **A start in a tree is a spawn bug (fixed).** The tundra start stood the
+  player in a crown (overnight shot 03): the start stood four metres off
+  the cell's centre to miss the trunk, but a crown overhangs its cell. A
+  new world's start (`walking::new_world_up`, and a Survival world's start
+  near fresh water after it) now takes the open ground nearest it:
+  `walking::tree_near` reads from the generator whether a tree stands on
+  the start's finest cell or any cell beside it (the cell's tree roll and
+  surface word, so it answers before the fine tier streams in), and
+  `open_ground_near` walks rings three metres apart, out to 45 m, to the
+  first dry point with none. A world already played keeps its spawn.
+  Test: `walking::tests::a_start_beside_a_tree_moves_to_open_ground`
+  (checked against the streamed records on four anchors).
+- **A drink is felt (changed, replaces "Open: the heat comes back
+  slowly").** About a degree in five minutes after drinking was too slow
+  for a player to tie the relief to the drink. A watered body (water at
+  or over `heat_strain.dry_from`) cooling from over 37 C now heads for its
+  target on `body.cool_watered_time_constant_s` (120 s, was the body's
+  240 s); a dry body, a warming body and a cold one are unchanged, so the
+  tundra's hypothermia timing stands. Two degrees over now fall about 1.5
+  C in three minutes (was 1.1). Test:
+  `temperature::tests::a_watered_body_cools_faster_than_a_dry_one`.

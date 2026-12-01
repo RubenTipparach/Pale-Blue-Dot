@@ -191,6 +191,10 @@ pub struct WornHeat {
 pub struct BodyConfig {
     pub start_c: f32,
     pub time_constant_s: f32,
+    /// The time constant while a watered body cools toward a lower target
+    /// (water at or over `heat_strain.dry_from`), seconds: shorter than
+    /// `time_constant_s` so a drink's relief is felt within a minute or two.
+    pub cool_watered_time_constant_s: f32,
     pub comfort_c: (f32, f32),
     pub hot_c_per_c: f32,
     pub hot_dry_c_per_c: f32,
@@ -659,6 +663,10 @@ impl SurvivalConfig {
         let b = &self.body;
         within("body.start_c", b.start_c, 30.0, 45.0)?;
         positive("body.time_constant_s", b.time_constant_s)?;
+        positive(
+            "body.cool_watered_time_constant_s",
+            b.cool_watered_time_constant_s,
+        )?;
         ordered("body.comfort_c", b.comfort_c)?;
         non_negative("body.hot_c_per_c", b.hot_c_per_c)?;
         non_negative("body.hot_dry_c_per_c", b.hot_dry_c_per_c)?;

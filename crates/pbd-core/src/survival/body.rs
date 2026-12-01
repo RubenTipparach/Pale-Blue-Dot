@@ -238,7 +238,8 @@ impl Vitals {
         } else {
             target
         };
-        self.body_c = temperature::approach(&cfg.body, self.body_c, target, dt);
+        self.body_c =
+            temperature::approach_watered(&cfg.body, self.body_c, target, self.water as f32, dt);
         let state = self.state(cfg);
         if state == BodyState::Stroke && !out_cold {
             out.damage.push((Cause::HeatStroke, cfg.body.stroke_pts));

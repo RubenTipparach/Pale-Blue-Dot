@@ -169,7 +169,24 @@ pub fn target_c(cfg: &SurvivalConfig, feel_c: f32, dry: bool, hard: bool, passed
 /// The body after `dt` seconds of play heading for `target_c`, with the time
 /// constant `body.time_constant_s`: exact for a target held over the step.
 pub fn approach(cfg: &BodyConfig, body_c: f32, target_c: f32, dt: f32) -> f32 {
-    target_c + (body_c - target_c) * (-dt / cfg.time_constant_s).exp()
+    approach_with(cfg.time_constant_s, body_c, target_c, dt)
+}
+
+/// [`approach`] for a body that may be watered: cooling toward a lower
+/// target from over `start_c` (heat, not cold) with water at or over
+/// `heat_strain.dry_from` uses the shorter
+/// `cool_watered_time_constant_s`, so a drink in the heat is felt.
+pub fn approach_watered(cfg: &BodyConfig, body_c: f32, target_c: f32, water: f32, dt: f32) -> f32 {
+    let tau = if target_c < body_c && body_c > cfg.start_c && water >= cfg.heat_strain.dry_from {
+        cfg.cool_watered_time_constant_s
+    } else {
+        cfg.time_constant_s
+    };
+    approach_with(tau, body_c, target_c, dt)
+}
+
+fn approach_with(tau_s: f32, body_c: f32, target_c: f32, dt: f32) -> f32 {
+    target_c + (body_c - target_c) * (-dt / tau_s).exp()
 }
 
 /// What sets the strains' rates this tick ("Heat and cold build over time").
@@ -369,6 +386,22 @@ mod tests {
     /// Where the body settles: the target, as `approach` reaches it.
     fn settles(cfg: &SurvivalConfig, e: &Exposure, dry: bool) -> f32 {
         target_c(cfg, feel(&cfg.body, e), dry, false, false)
+    }
+
+    /// A drink is felt (overnight pass 2): a watered body over its target
+    /// cools on the shorter time constant, about 1.5 C of a 2 C excess in
+    /// three minutes; a dry one keeps the slow one, and warming is unchanged.
+    #[test]
+    fn a_watered_body_cools_faster_than_a_dry_one() {
+        let cfg = SurvivalConfig::shipped();
+        let b = &cfg.body;
+        let watered = approach_watered(b, 39.0, 37.0, 80.0, 180.0);
+        let dry = approach_watered(b, 39.0, 37.0, 5.0, 180.0);
+        assert!((dry - approach(b, 39.0, 37.0, 180.0)).abs() < 1e-5);
+        assert!(watered < 37.5, "{watered}");
+        assert!(dry > 37.9, "{dry}");
+        let warming = approach_watered(b, 35.0, 37.0, 80.0, 180.0);
+        assert!((warming - approach(b, 35.0, 37.0, 180.0)).abs() < 1e-5);
     }
 
     #[test]
