@@ -320,6 +320,10 @@ also needs Fire and is a trunk leaf.
       you the knowledge of multiple generations of your people from other
       dimensions and timelines. You do what you will with this
       knowledge..... Good luck!", and then the dish fires (decision 11).
+    - back on land in the morning (owner, 2026-12-01: "once the player is
+      back on land, one of the aliens should quip: We'll be keeping an eye
+      on you!"), Quo, from the saucer as it climbs away over the camp:
+      "We'll be keeping an eye on you!"; the branch picker comes after it.
     The three worlds are named Necromoria, Metropoline and Solaria
     everywhere (the chapters and the kit tabs). In the game the lines are
     locale keys, as all text is.

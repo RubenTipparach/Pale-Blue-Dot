@@ -992,11 +992,15 @@ function makeCutscene() {
       cam.position.set(0, 50000, 10); cam.lookAt(0, 50000, -50);
     } },
     { name: "Morning", s: 10, line: "", run(t) {
-      show(camp, far); scene.fog = FOG; sky("day", 0); flash.style.opacity = Math.max(0, 1 - t * 5);
+      show(camp, far, saucer); scene.fog = FOG; sky("day", 0); flash.style.opacity = Math.max(0, 1 - t * 5);
       P.g.quaternion.setFromEuler(new THREE.Euler(0, -2.3, 0)); P.g.position.set(2.6, 0, 1.8); FK.setExprOn(P, "thinking", true);
       sunL.position.set(30, 30, 10); sunL.target.position.set(0, 0, 0); lights([]); FIRE_L.p = 0.4;
-      cam.position.set(7, 1.9, 6.5); cam.lookAt(2.2, 0.9, 0.9);
-      stagePicker.classList.toggle("show", t > 0.25);
+      // the saucer climbs away over the camp while Quo calls down (design 16); then the picker
+      const camM = v3(7, 1.9, 6.5), dir = v3(2.2, 0.9, 0.9).sub(camM).normalize(), go = ease(clamp(t / 0.42, 0, 1));
+      saucer.visible = t < 0.45; saucer.position.copy(camM).addScaledVector(dir, mix(28, 170, go)).add(v3(0, mix(9, 60, go), 0)); saucer.rotation.y = t * 9;
+      const lookUp = 2.0 * (1 - ease(clamp((t - 0.32) / 0.14, 0, 1)));
+      cam.position.copy(camM); cam.lookAt(2.2, 0.9 + lookUp, 0.9);
+      stagePicker.classList.toggle("show", t > 0.42);
     } },
   ];
   const total = SHOTS.reduce((a, s) => a + s.s, 0);
@@ -1021,6 +1025,7 @@ function makeCutscene() {
     [chT("Solaria") + 2, 0, "Our last stop: Solaria! Look, caveman, this civilization is self sustaining! They don't really need to conquer other planets to survive!"],
     [chT("Solaria") + 2, 1, "Booooooring!!!!!"],
     [S0("The question") + 0.8, 0, "Caveman, we are now going to bestow upon you the knowledge of multiple generations of your people from other dimensions and timelines. You do what you will with this knowledge..... Good luck!"],
+    [S0("Morning") + 0.4, 1, "We'll be keeping an eye on you!"],
   ];
   // each line starts at its time or when the one before has gone, whichever is later
   const DLG = []; { let end = 0; for (const [t, who, text] of SCRIPT) { const t0 = Math.max(t, end + 0.4), d = text.length / CPS + LINGER; DLG.push({ t0, t1: t0 + d, who, text }); end = t0 + d; } }
