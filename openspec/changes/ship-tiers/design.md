@@ -539,6 +539,52 @@ the line. One new texture: a nose module, the command module with its window pai
 uncrewed columns. By day and at night; at night each stand has a work lamp and the command modules'
 windows glow.
 
+**The owner on it (2026-12-01):** "Tenebris rockets look great. But you are missing the command
+module with glass. And maybe a couple varieties of command modules like soyuz". The window was there
+but turned away: every part was turned half round, which put the command module's two window faces
+(its +x and -x sides) to the sides. Parts now turn -60 degrees, a whole step of the hex grid, so a
+window faces the viewer and the cells still meet. Two more command modules are drawn, both baked by
+`tools/art/tenebris_ship_art.py` into `models.js` as six-sided lofts with their own 64 px sheets in
+the command module's palette (normals smooth down each face's profile, hard at the six edges):
+
+- **Glass cupola:** a ribbed hull band, then six big framed panes of blue glass leaning in to a small
+  hatch: the crew sees out on every side.
+- **Soyuz-style:** a descent module (a wide bell with one round window) under an orbital module (a
+  rounded bulb with a porthole and a docking ring on top).
+
+The tab gains a Command modules row: the three side by side on short stacks, by day and at night,
+windows lit.
+
 **Open, for the owner:** whether the game's rockets take Tenebris's parts and look (the VAB's tanks,
 engines and pods redrawn as these), and which designs become the VAB's presets. Nothing in the game
 changes until then.
+
+## One ring wide; big, nuclear and antimatter ships are built off the ground (owner, 2026-12-01)
+
+The owner, on M21's existing rockets (not the Tenebris tab): "I don't really like the super wide ships
+at all. I would say that the limit for width is one ring. At least with this current chemical rockets
+set up. Larger spaceships will need to be manufactured in space or in low gravity environments.
+Antimatter and nuclear stuff will need more elaborate setups with radiators and specialized fuel
+storage systems. Not something you can launch from tenebris itself. You wouldn't want to launch
+nuclear or antimatter stuff on land area because it would irradiate the surrounding areas, and due to
+immense weight it would be difficult to get off the ground".
+
+This replaces the owner's earlier "Allow larger rockets with more leg room ... (3-4 radius?)"
+(2026-11-12) for anything launched from the ground:
+
+- **A rocket built on a launch pad is at most one ring wide**: the core and the six cells round it,
+  8.5 m across. The assembly building's grid is one ring; the ring-2 to ring-4 presets (the two-deck
+  crew rocket, the heavy lifter with its cargo deck, the ring-4 colony lander) go.
+- **Nothing nuclear or antimatter is launched from the ground.** The nuclear thermal engine, the fusion
+  drive and the antimatter core are not parts of the pad's palette: they are fitted in an orbital
+  yard (a station, or a low-gravity moon's yard) with their radiators and their shielded fuel stores.
+  A pad rocket's upper stage is chemical; the presets that used a nuclear upper stage (First orbit,
+  Too heavy, Lantern lander) take a chemical one.
+- **Big ships are built in space or on a low-gravity body** from parts lifted by one-ring rockets.
+  Landers that touch the ground stay chemical; the antimatter "lander that flies surface to surface"
+  of tier 3 goes, and the fusion and antimatter tabs are redrawn round an orbital yard with radiators
+  and fuel storage. That redraw is owed (tasks); it is the next M21 version.
+
+Recommendations taken (ask only with screenshots): the one-ring limit is per pad rocket, whatever the
+body (the owner named Tenebris; a low-gravity yard builds the big ships instead of pads there); the
+ring-1 walk (a deck in a one-ring rocket is the core and its ring) keeps the crewed decks possible.

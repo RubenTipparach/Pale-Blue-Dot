@@ -31,6 +31,17 @@ Planning only. Nothing below starts until the owner asks for it (CLAUDE.md,
 - [ ] 0.6 The owner approves the mockup for build on the tracker.
 - [ ] 0.7 The step's video, for the owner's batch (CLAUDE.md, "Every major
       step ends in a video").
+- [x] 0.8 The Tenebris look (design, "The Tenebris look"): M21's tab of six
+      designs from Tenebris JS's own command module, tank and engine.
+- [x] 0.8a The owner's review (2026-12-01): the command module's window turned
+      to face the viewer; a glass cupola and a Soyuz-style module baked as
+      models with their own sheets, in a Command modules row.
+- [x] 0.9 One ring wide (design, "One ring wide"): the VAB's grid one ring, the
+      ring-2 to ring-4 presets gone, nuclear and antimatter parts off the pad's
+      palette, the presets' upper stages chemical.
+- [ ] 0.9a The fusion and antimatter tabs redrawn round an orbital yard with
+      radiators and shielded fuel storage; tier 3's surface-to-surface lander
+      gone.
 
 ## 1. Parts and stages (pbd-core)
 - [ ] 1.1 A versioned part catalogue in data with units (mass t, propellant t,
@@ -75,4 +86,6 @@ Planning only. Nothing below starts until the owner asks for it (CLAUDE.md,
 - [ ] 4.4 Landers: lift to low orbit, dock, refuel in orbit.
 
 ## 5. Tier 3: antimatter
-- [ ] 5.2 Antimatter landers surface to surface.
+- [ ] 5.2 ~~Antimatter landers surface to surface.~~ Dropped (owner, 2026-12-01: nothing nuclear or
+      antimatter is launched from or lands on the ground); antimatter ships are built and fitted in an
+      orbital yard.
