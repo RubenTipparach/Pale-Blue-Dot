@@ -1348,7 +1348,9 @@ if (new URLSearchParams(location.search).has("record")) (async () => {
   await wait(1500);
   cut._at(0); play.click();
   while (cut._state().playing) await wait(200);
-  await wait(4000);   // the branch picker holds on screen
+  await wait(2500);   // the branch picker holds on screen, then FOLLOW and the missions tree
+  const follow = document.querySelector("#stagePicker .go button"); if (follow) follow.click();
+  await wait(5000);
   await ping("/__done?total=" + cut._state().total.toFixed(1));
 })();
 </script>
