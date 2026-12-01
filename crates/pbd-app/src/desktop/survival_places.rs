@@ -278,6 +278,7 @@ fn use_places(
             let Some(secs) = places::sleep_secs(hour) else {
                 return;
             };
+            let before = save.vitals();
             // The night's hours on the body, as it lies still where it is.
             if save.mode().is_survival() {
                 let mut conditions = pbd_core::survival::Conditions::default();
@@ -291,10 +292,24 @@ fn use_places(
                 survival.vitals = save.vitals();
             }
             sun.clock.advance(secs);
+            let after = save.vitals();
+            let num = |v: &Option<pbd_core::survival::Vitals>, k: usize| {
+                v.as_ref().map_or(f64::NAN, |v| match k {
+                    0 => v.water,
+                    1 => v.food_fp,
+                    _ => f64::from(v.body_c),
+                })
+            };
             info!(
-                "SLEPT from {hour:.2} to {:.2} ({:.1} h)",
+                "SLEPT from {hour:.2} to {:.2} ({:.1} h); water {:.0} -> {:.0}, food {:.0} -> {:.0}, body {:.2} -> {:.2} C",
                 sun.clock.hour(),
-                secs / (pbd_core::daylight::DAY_S / 24.0)
+                secs / (pbd_core::daylight::DAY_S / 24.0),
+                num(&before, 0),
+                num(&after, 0),
+                num(&before, 1),
+                num(&after, 1),
+                num(&before, 2),
+                num(&after, 2)
             );
             did.write(pbd_app::missions::Did::new(
                 pbd_core::missions::Kind::Sleep,

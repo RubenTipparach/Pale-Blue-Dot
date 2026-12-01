@@ -179,6 +179,9 @@ pub const ACTS: [Row; 58] = [
     row(Act::LetGo, "let_go", Reader::Carts),
     row(Act::StepDown, "step_down", Reader::Carts),
     row(Act::GetOff, "get_off", Reader::Carts),
+    // A laid bedroll aimed at by night: before the stations about it (Day
+    // pass 2: F by a bedroll at the fire opened the campfire).
+    row(Act::Sleep, "sleep", Reader::Survival),
     row(Act::Collect, "collect", Reader::Husbandry),
     row(Act::SetEggs, "set_eggs", Reader::Husbandry),
     row(Act::Feed, "feed", Reader::Husbandry),
@@ -230,7 +233,6 @@ pub const ACTS: [Row; 58] = [
     row(Act::Mend, "mend", Reader::Mend),
     row(Act::Light, "light", Reader::Lamps),
     row(Act::Kindle, "light", Reader::Fire),
-    row(Act::Sleep, "sleep", Reader::Survival),
     row(Act::TakeUpBedroll, "take_up", Reader::Survival),
     row(Act::UseStill, "use_still", Reader::Survival),
     row(Act::Sip, "sip", Reader::Survival),
