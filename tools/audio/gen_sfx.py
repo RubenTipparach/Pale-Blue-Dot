@@ -435,6 +435,153 @@ def stall_warn(r):
 
 
 
+# --- the intro cutscene (openspec/changes/intro-cutscene, decisions 11, 13, 17, 18 and 20)
+# Layers a recording lacks: the saucer's own tone, the beam's endless rise, the teleport and the dish's
+# whine and shot. A loop's layer is periodic in (len - loop_fade) of its cue, so the cutter's crossfade
+# joins two identical stretches and the seam is clean.
+
+def periodic(filt, x: np.ndarray, n: int) -> np.ndarray:
+    """A filter run so its output repeats exactly every len(x) samples: filtered over three copies of x,
+    the middle one kept (the filter has settled by then), then repeated out to n samples."""
+    m = len(x)
+    y = filt(np.tile(x, 3))[m:2 * m]
+    return np.tile(y, n // m + 1)[:n]
+
+
+def shepard(n: int, period_s: float, base_hz: float, octaves: int = 5, up: bool = True,
+            fn=None) -> np.ndarray:
+    """An endless glide: `octaves` partials an octave apart, each rising one octave every period_s
+    under a raised-cosine weight over the whole span, so the sound rises for ever and repeats exactly
+    every period_s (frequencies wrap where their weight is zero)."""
+    t = np.arange(n) / SR
+    out = np.zeros(n)
+    for k in range(octaves):
+        pos = ((k + t / period_s) if up else (k - t / period_s)) % octaves   # 0..octaves, in octaves
+        f = base_hz * 2.0 ** pos
+        w = 0.5 - 0.5 * np.cos(2 * np.pi * pos / octaves)
+        # running phase: wraps happen where w == 0, so the jump is silent
+        out += w * (fn or sine)(f)
+    return out / octaves
+
+
+@sound("saucer_tone", "_layer", "The saucer's own tone under its recorded hum: a 120 Hz drone with an alien 2.7th partial, two voices a quarter hertz apart beating slowly, and a soft 0.5 Hz throb. Every frequency is a whole number of cycles over 8 s, so it repeats exactly.")
+def saucer_tone(r):
+    period, n = 8.0, int(8.4 * SR)
+    t = np.arange(n) / SR
+    f0 = 120.0
+    body = (sine(np.full(n, f0)) + 0.9 * sine(np.full(n, f0 + 0.25))
+            + 0.45 * sine(np.full(n, f0 * 2)) + 0.3 * sine(np.full(n, 324.0)) + 0.18 * sine(np.full(n, 324.125))
+            + 0.12 * sine(np.full(n, f0 * 4 + 0.5)))
+    throb = 0.82 + 0.18 * np.sin(2 * np.pi * 0.5 * t)
+    hiss = periodic(lambda v: lp(onepole_hp(v, 200.0), 900.0, order=2), noise(r, int(period * SR)), n)
+    return body / 2.9 * throb + 0.12 * hiss / (np.max(np.abs(hiss)) or 1.0)
+
+
+@sound("beam_shepard", "_layer", "The tractor beam's endless rise: a Shepard glide of sine partials from 110 Hz, one octave every 6 s, with a 12 Hz shimmer and a sparkle of high noise. Repeats exactly every 6 s.")
+def beam_shepard(r):
+    period, n = 6.0, int(6.3 * SR)
+    t = np.arange(n) / SR
+    # a base of N ln2 / period (N even) makes every partial run a whole number of cycles per octave climbed,
+    # so the glide comes back to its own phase after each period: 952 ln2 / 6 = 109.98 Hz
+    base = 952 * np.log(2) / period
+    glide = shepard(n, period, base, octaves=6) + 0.4 * shepard(n, period, base * 1.5, octaves=6)
+    shimmer = 0.75 + 0.25 * np.sin(2 * np.pi * 12.0 * t)
+    m = int(period * SR)
+    sparkle = periodic(lambda v: hp(v, 5000.0, order=4), noise(r, m), n) * (0.5 + 0.5 * np.sin(2 * np.pi * 3.0 * t)) ** 2
+    return glide * shimmer + 0.08 * sparkle
+
+
+@sound("lift_riser", "_layer", "The pull up the beam: noise through a band rising from 300 Hz to 4 kHz and a tone gliding up two octaves, swelling over three seconds and easing off at the top.")
+def lift_riser(r):
+    n = int(3.2 * SR)
+    t = np.arange(n) / SR
+    env = np.minimum(1.0, t / 2.4) ** 1.6 * np.minimum(1.0, (3.2 - t) / 0.7)
+    air = bandpass(brown(r, n) + 0.3 * noise(r, n), sweep(300.0, 4000.0, n, 1.4), 3.0)
+    glide = chorus(sweep(160.0, 640.0, n, 1.3), n, cents=(0.0, -8.0, 9.0), fn=sine)
+    return (air / (np.max(np.abs(air)) or 1.0) + 0.35 * glide) * env
+
+
+def _teleport(r, up: bool) -> np.ndarray:
+    n = int(1.1 * SR)
+    t = np.arange(n) / SR
+    f = sweep(260.0, 2200.0, n, 0.6) if up else sweep(2200.0, 260.0, n, 0.6)
+    tone_ = chorus(f, n, cents=(0.0, -14.0, 12.0), fn=sine) + 0.3 * chorus(f * 1.5, n, cents=(0.0, 10.0), fn=sine)
+    warble = 0.6 + 0.4 * np.sin(2 * np.pi * sweep(18.0, 40.0, n) * t)
+    sparkle = hp(noise(r, n), 4500.0, order=4) * (rng_for("sparkle").uniform(0, 1, n) < 0.02)
+    env = np.minimum(1.0, t / 0.03) * exp_decay(n, 1.4) * np.minimum(1.0, (1.1 - t) / 0.25)
+    return (tone_ * warble + 0.5 * lp(sparkle, 9000.0, order=2) * 8) * env
+
+
+@sound("teleport_up", "_layer", "A teleport rising: a detuned glide from 260 Hz to 2.2 kHz with a quickening warble and a few sparks, about a second.")
+def teleport_up(r):
+    return _teleport(r, True)
+
+
+@sound("teleport_down", "_layer", "A teleport falling: the same glide from 2.2 kHz down to 260 Hz.")
+def teleport_down(r):
+    return _teleport(r, False)
+
+
+@sound("dish_whine", "_layer", "The dish charging: a whine climbing from 500 Hz to 3.2 kHz over 2.5 s, its pulse quickening, with fizz under it.")
+def dish_whine(r):
+    n = int(2.6 * SR)
+    t = np.arange(n) / SR
+    f = sweep(500.0, 3200.0, n, 1.3)
+    whine = chorus(f, n, cents=(0.0, -6.0, 6.0), fn=sine) + 0.25 * sine(f * 2.0)
+    pulse = 0.65 + 0.35 * np.sin(2 * np.pi * np.cumsum(sweep(6.0, 30.0, n)) / SR)
+    fizz = bandpass(noise(r, n), f * 1.2, 4.0)
+    env = np.minimum(1.0, t / 0.3) * (0.35 + 0.65 * (t / 2.6) ** 1.5)
+    return (whine * pulse + 0.25 * fizz / (np.max(np.abs(fizz)) or 1.0)) * env
+
+
+@sound("dish_zap", "_layer", "The dish's shot: a bright burst falling from 3 kHz to 120 Hz in a quarter second over a noise crack, then a held, fading buzz.")
+def dish_zap(r):
+    n = int(1.5 * SR)
+    t = np.arange(n) / SR
+    f = sweep(3000.0, 120.0, n, 0.12)
+    zap = chorus(f, n, cents=(0.0, -20.0, 17.0)) * exp_decay(n, 0.9)
+    crack = onepole_hp(noise(r, n), 800.0) * exp_decay(n, 0.12)
+    buzz = lp(chorus(np.full(n, 96.0), n, cents=(0.0, -15.0, 13.0)), 1800.0, order=2) * exp_decay(n, 1.2) * np.minimum(1.0, t / 0.05)
+    out = 0.8 * zap + 0.9 * crack + 0.5 * buzz
+    return out * np.minimum(1.0, (1.5 - t) / 0.3)
+
+
+@sound("jump_riser", "_layer", "The jump between stars: four seconds of air through a band climbing from 200 Hz to 6 kHz and a two-octave glide that build to the release at 2.6 s, then a falling boom and a tail.")
+def jump_riser(r):
+    n = int(4.2 * SR)
+    t = np.arange(n) / SR
+    rel = 2.6
+    build = np.where(t < rel, (t / rel) ** 2.2, np.exp(-(t - rel) / 0.45))
+    centre = np.where(t < rel, 200.0 * (6000.0 / 200.0) ** (np.minimum(t, rel) / rel), 6000.0 * np.exp(-(t - rel) / 0.5) + 300.0)
+    air = bandpass(noise(r, n) + brown(r, n), centre, 2.5)
+    air /= (np.max(np.abs(air)) or 1.0)
+    glide = chorus(np.where(t < rel, 110.0 * 4.0 ** (np.minimum(t, rel) / rel), 440.0), n, cents=(0.0, -10.0, 11.0))
+    glide = lp(glide, 2500.0, order=2) * np.where(t < rel, (t / rel) ** 2, np.exp(-(t - rel) / 0.2))
+    m = n - int(rel * SR)
+    boom = np.concatenate([np.zeros(int(rel * SR)), sine(sweep(90.0, 35.0, m, 0.5)) * exp_decay(m, 1.4)])
+    return air * build + 0.3 * glide + 0.7 * hp(boom, 30.0)
+
+
+@sound("vortex_swirl", "_layer", "The vortex's swirl: dark and white noise through a band that circles between 250 Hz and 1.6 kHz twice in the 10 s loop, panned in amplitude so it seems to go round. Repeats exactly every 10 s.")
+def vortex_swirl(r):
+    period, n = 10.0, int(10.5 * SR)
+    m = int(period * SR)
+    base = lp(noise(r, m), 2500.0, order=2) + 0.4 * noise(r, m)
+    t = np.arange(n) / SR
+    t3 = np.arange(3 * m) / SR
+    centre = 630.0 * 2.5 ** np.sin(2 * np.pi * 0.2 * t3)          # 250 .. 1.6 kHz, 5 s a turn
+    swirl = periodic(lambda v: bandpass(v, centre, 2.2), base, n)
+    swirl /= (np.max(np.abs(swirl)) or 1.0)
+    return swirl * (0.7 + 0.3 * np.sin(2 * np.pi * 0.6 * t))
+
+
+@sound("wake_chime", "_layer", "Morning's sting: four soft mallet notes rising through a major chord (G, B, D, G) with a long warm ring, under the dawn birds.")
+def wake_chime(r):
+    n = int(3.2 * SR)
+    notes = [(392.0, 0.0), (493.9, 0.22), (587.3, 0.44), (784.0, 0.7)]
+    return mix(*[at(mallet(f, 2.4, bright=0.2, decay_s=1.6), s, n) for f, s in notes])
+
+
 # ---------------------------------------------------------------- output
 def write_wav(path: str, x: np.ndarray, peak_db: float = -1.0, loop: bool = False) -> None:
     """Peak-normalised 16-bit WAV, mono, or stereo when x is (2, n). A one-shot gets a 5 ms fade
