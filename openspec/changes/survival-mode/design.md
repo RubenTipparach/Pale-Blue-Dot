@@ -2554,3 +2554,45 @@ screenshots):
   the tier image and the water mesh, so `Arc::make_mut` would copy it all
   the same. Cutting it needs the columns' water arrays behind their own
   `Arc`s; written up, not made.
+
+### Overnight pass 5 (2026-12-01): the drink found, the cut measured
+
+Shots and numbers in `docs/screenshots/2026-12-01-survival-overnight-5/`.
+Desktop (RTX 3070), `target/fast`, `--no-audio --frame-graph --frame-log`.
+Recommendations taken (ask only with screenshots):
+
+- **Why the drink stalled (found: the launch, not the river).** `--new-world`
+  made an Explorer world whatever the showcase asked, so in every overnight 4
+  drink run F was never offered (`offer_drink` answers only in Survival) and
+  `Drink` timed out. A Survival showcase's `--new-world` is now a Survival
+  world, as its memory world already was. `Fresh` also reads only water the
+  live columns hold (a column not loaded fell back to the generated river's
+  height) and a bank within 1.5 m of it, and `Drink` walks toward the water
+  `Fresh` found rather than on along the heading. Played: the heat-drink leg
+  drank fresh water at 11.42 S 24.19 W (14 sips; the body came up for air
+  every 20 s and did not drown). It still drank with its eyes under: the walk
+  slid into the pool. Not yet head-out, left open. `PBD_SURVIVAL_STATE=dry`
+  looks to be applied before `--new-world` switches worlds, so that world
+  starts nearly full (the first sip was +2; not traced): the heat half of the leg is not shown
+  this way.
+- **The dropped bag (checkpoint 14): passed in play.** Died holding breath,
+  woke, fetched bag 0, then shot 15 and the end of the run.
+- **The tier image and water mesh on tasks (measured).** `04-straw`'s
+  flooding pit (`heat-lake`, dry), `system-times` builds of `cc985610`
+  (before) and the branch (after), one after the other, 235 s each, frames
+  after the first 60 s: frame p50 16.6/16.7 ms, p95 26.1 -> 23.5, p99 217 ->
+  160; main thread p95 18.3 -> 15.9 ms. Neither the old `pack_fine_gpu` nor
+  `rebuild_water` call crossed the 14 ms slow-call log, so their own times
+  are not in the summary. The cut stays. The p99 in both builds is made of
+  stalls of 100 ms to 1.5 s in unrelated systems (`tiles`, `log_path`,
+  `survival::tick`), about one a second. They are also in the plain `fast`
+  build from `08-cook-meat` (294 frames over 50 ms in 110 s). Overnight 4
+  saw none on a warm launch. Other programs were open on the desktop. Not
+  explained yet, and left open.
+- **Picture.** A still of the flooding pit after the cut showed water and
+  ground in place. Gaps lasting one frame were not checked frame by frame.
+- **Cold start.** With the driver's Vulkan shader cache
+  (`%LOCALAPPDATA%\NVIDIA\GLCache`) moved aside and then put back: READY at
+  27.8 s, 110 pipelines warmed, no `LATE_PIPELINE`. The slow frames after
+  READY were the same stalls as above, not compiles. The game keeps no
+  pipeline cache of its own.
