@@ -724,7 +724,7 @@ mod tests {
         for step in script() {
             let last = matches!(
                 step,
-                Scripted::Did(pbd_core::missions::Kind::Place, "block:campfire")
+                Scripted::Did(pbd_core::missions::Kind::Sleep, "bedroll")
             );
             raise(step, app.world_mut());
             app.update();

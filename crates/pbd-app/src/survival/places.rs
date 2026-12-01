@@ -478,14 +478,12 @@ pub fn bedroll(save: &WorldSave) -> Option<Bedroll> {
         .filter(|b| b.at.is_some())
 }
 
-/// Lay the bedroll in hand at `at`, its head toward `facing` (Survival
-/// only): it leaves the hand, and the record that is the wake's spawn is
+/// Lay the bedroll in hand at `at`, its head toward `facing` (in either
+/// mode since "A night's sleep"): it leaves the hand, and the record that is the wake's spawn is
 /// written in one line with the hands. A bedroll laid before comes back to
 /// the pack in the same line.
 pub fn lay_bedroll(save: &mut WorldSave, carried: &mut Slots, at: WorldPos, facing: Vec3) -> bool {
-    if !save.mode().is_survival()
-        || carried.held().map(|s| s.item) != Some(Item::Good(Good::BEDROLL))
-    {
+    if carried.held().map(|s| s.item) != Some(Item::Good(Good::BEDROLL)) {
         return false;
     }
     let mut after = carried.clone();
@@ -525,6 +523,41 @@ pub fn take_up_bedroll(save: &mut WorldSave, carried: &mut Slots) -> bool {
     }
     *carried = after;
     true
+}
+
+/// From this hour a laid bedroll is slept in ("A night's sleep").
+pub const SLEEP_FROM_H: f32 = 19.0;
+/// The hour a sleep wakes at.
+pub const WAKE_H: f32 = 6.0;
+
+/// The seconds of world time a sleep begun at `hour` lasts, to 06:00:
+/// `None` by day (19:00 to 05:30 is night enough to sleep).
+pub fn sleep_secs(hour: f32) -> Option<f32> {
+    let hour = hour.rem_euclid(24.0);
+    if !(hour >= SLEEP_FROM_H || hour < WAKE_H - 0.5) {
+        return None;
+    }
+    let hours = (WAKE_H - hour).rem_euclid(24.0);
+    Some(hours * pbd_core::daylight::DAY_S / 24.0)
+}
+
+/// The body through a sleep of `secs` (Survival): the bars run on over the
+/// slept hours as they would standing still in `conditions`, in steps of a
+/// few seconds. Nothing in Explorer.
+pub fn sleep_through(save: &mut WorldSave, conditions: &pbd_core::survival::Conditions, secs: f32) {
+    const STEP_S: f32 = 5.0;
+    let still = pbd_core::survival::Conditions {
+        still: true,
+        ..conditions.clone()
+    };
+    let mut left = secs.max(0.0);
+    while left > 0.0 {
+        let dt = left.min(STEP_S);
+        if save.survive(&still, dt).is_none() {
+            return;
+        }
+        left -= dt;
+    }
 }
 
 // ------------------------------------------------------ repairs (4.8)

@@ -941,6 +941,7 @@ interact:
     water: "Water {thing}"
     gather_sea: "Gather {thing}"
     sip: "Sip {thing}"
+    sleep: "Sleep in {thing}"
     take_ornament: "Take up {thing}"
     board: "Board {thing}"
     build: "Build {thing}"
@@ -1702,6 +1703,13 @@ mission:
       "0": Make a campfire
       "1": Set it down
     title: Make a fire
+  night-sleep:
+    help: Make a bedroll in the Craft row from six fibre. Lay it with the right button, then sleep in it at night with F.
+    objective:
+      "0": Make a bedroll
+      "1": Lay it down
+      "2": Sleep in it
+    title: A night's sleep
   flock:
     help: "Woolbacks and plodders graze in open country; tame one as you did the hen."
     objective:

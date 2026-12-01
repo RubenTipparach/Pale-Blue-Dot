@@ -179,6 +179,9 @@ pub enum Kind {
     Relight,
     /// A burning cell put out with water: `fire`. Hook: `wildfire`.
     Douse,
+    /// Slept in a laid bedroll until morning: `bedroll` ("A night's sleep",
+    /// the trunk after "Make a fire").
+    Sleep,
 }
 
 impl Kind {
@@ -194,7 +197,7 @@ impl Kind {
     /// `Drink`, `Kill`, `Cool`, `Warm`, `Wear`, `DriveOff`, `Relight` and
     /// `Douse` come with the survival mechanics; until then those missions
     /// stay open and uncounted rather than hidden.
-    pub const LIVE: [Kind; 60] = [
+    pub const LIVE: [Kind; 61] = [
         Kind::Gather,
         Kind::Craft,
         Kind::Place,
@@ -255,6 +258,7 @@ impl Kind {
         Kind::DriveOff,
         Kind::Relight,
         Kind::Douse,
+        Kind::Sleep,
     ];
 
     /// Whether this kind counts each name once in a mission (a fish's kind,
@@ -584,6 +588,8 @@ impl Catalog {
             Kind::Place => {
                 (name.starts_with("block:") && item())
                     || crate::vehicle::cart::CartKind::of_code(name).is_some()
+                    // The bedroll laid ("A night's sleep").
+                    || name == "bedroll"
             }
             Kind::Till | Kind::BuildPen => false,
             Kind::Deliver => name == "parcel",
@@ -651,6 +657,7 @@ impl Catalog {
             Kind::DriveOff => name == "predator",
             Kind::Relight => name == "torch",
             Kind::Douse => name == "fire",
+            Kind::Sleep => name == "bedroll",
             Kind::Gather
             | Kind::Store
             | Kind::Find
@@ -1033,6 +1040,19 @@ impl Progress {
         {
             counts.remove(0);
         }
+        // "A night's sleep" came between the fire and everything that hung
+        // off it (owner, 2026-12-01): a world already past the fire, a path
+        // picked or a mission off it begun, keeps what it had open.
+        let past_fire = self.path.is_some()
+            || self
+                .done
+                .iter()
+                .chain(self.counts.keys())
+                .any(|id| !BEFORE_SLEEP.contains(&id.as_str()) && id != PATHS_FROM);
+        if self.done.contains("fire") && !self.done.contains(PATHS_FROM) && past_fire {
+            self.done.insert(PATHS_FROM.to_string());
+            self.counts.remove(PATHS_FROM);
+        }
     }
 
     /// The first open mission, in the tree's order.
@@ -1263,8 +1283,21 @@ impl Progress {
 
 // ---- The paths after the fire (`survival-mode` design 18).
 
+/// The trunk up to the fire: done in a world that has not yet reached "A
+/// night's sleep" (for [`Progress::migrate`]).
+const BEFORE_SLEEP: [&str; 8] = [
+    "gather",
+    "pack",
+    "axe",
+    "wood",
+    "planks-rope",
+    "crafting-table",
+    "stone-tools",
+    "fire",
+];
+
 /// The mission whose completion opens the paths.
-pub const PATHS_FROM: &str = "fire";
+pub const PATHS_FROM: &str = "night-sleep";
 
 /// The paths in the order the picker lays them out (M33 version 11); a
 /// branch not named here follows them, in the file's order.

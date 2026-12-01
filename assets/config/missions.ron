@@ -52,7 +52,7 @@
         "straw", "still", "meat-stew", "tanning-rack", "bow",
         "stone-arrows", "bone-arrows", "bronze-hunting-axe", "bronze-sword",
         "bronze-spear", "bronze-arrows", "iron-sword", "iron-spear",
-        "iron-hunting-axe", "bedroll",
+        "iron-hunting-axe",
     ],
     missions: [
         // ---- 0. The trunk: hands to tools, and a fire.
@@ -141,11 +141,26 @@
             ],
             unlocks: ["grilled-fish", "chili-fish", "flatbread", "roast-turnip", "kale-skewer", "fried-egg"],
         ),
+        // A night's sleep (owner, 2026-12-01: "we actually have bedroll
+        // mission right after bon fire mission"): a bedroll of fibre, laid,
+        // and slept in until morning. Everything that hung off the fire hangs
+        // off it.
+        (
+            id: "night-sleep",
+            branch: "trunk",
+            icon: "goods/bedroll",
+            needs: ["fire"],
+            objectives: [
+                (kind: craft, what: "bedroll|recipe:bedroll", count: 1),
+                (kind: place, what: "bedroll", count: 1),
+                (kind: sleep, what: "bedroll", count: 1),
+            ],
+        ),
         (
             id: "storage",
             branch: "trunk",
             icon: "stations/chest",
-            needs: ["fire"],
+            needs: ["night-sleep"],
             objectives: [
                 (kind: craft, what: "block:chest|recipe:wood-chest", count: 1),
                 (kind: place, what: "block:chest", count: 1),
@@ -157,7 +172,7 @@
             id: "rod",
             branch: "fishing",
             icon: "tools/rod",
-            needs: ["fire"],
+            needs: ["night-sleep"],
             objectives: [
                 (kind: craft, what: "tool:rod|recipe:rod", count: 1),
             ],
@@ -224,7 +239,7 @@
             id: "find-seeds",
             branch: "farming",
             icon: "goods/chili-seed",
-            needs: ["fire"],
+            needs: ["night-sleep"],
             objectives: [
                 (kind: find, what: "seed", count: 10),
             ],
@@ -311,7 +326,7 @@
             id: "fence",
             branch: "herding",
             icon: "goods/fence",
-            needs: ["fire"],
+            needs: ["night-sleep"],
             objectives: [
                 (kind: craft, what: "recipe:fence", count: 6),
                 (kind: craft, what: "recipe:gate", count: 1),
@@ -369,7 +384,7 @@
             id: "dig-deep",
             branch: "mining",
             icon: "goods/stone",
-            needs: ["fire"],
+            needs: ["night-sleep"],
             objectives: [
                 (kind: gather, what: "block:stone", count: 10),
             ],
@@ -433,7 +448,7 @@
             id: "build",
             branch: "light",
             icon: "goods/stone",
-            needs: ["fire"],
+            needs: ["night-sleep"],
             objectives: [
                 (kind: place, what: "any", count: 20),
             ],
@@ -510,7 +525,7 @@
             icon: "goods/water-bucket",
             mode: survival,
             coins: 3,
-            needs: ["fire"],
+            needs: ["night-sleep"],
             objectives: [
                 (kind: drink, what: "fresh|rain|bucket|still", count: 3),
             ],
@@ -582,7 +597,7 @@
             icon: "goods/log",
             mode: survival,
             coins: 3,
-            needs: ["fire"],
+            needs: ["night-sleep"],
             objectives: [
                 (kind: craft, what: "recipe:stone-spear", count: 1),
             ],
@@ -704,7 +719,7 @@
             icon: "lights/campfire",
             mode: survival,
             coins: 3,
-            needs: ["fire"],
+            needs: ["night-sleep"],
             objectives: [
                 (kind: warm, what: "fire", count: 1),
             ],
@@ -727,7 +742,7 @@
             icon: "goods/water-bucket",
             mode: survival,
             coins: 3,
-            needs: ["fire"],
+            needs: ["night-sleep"],
             objectives: [
                 (kind: cool, what: "heat", count: 1),
             ],
@@ -738,7 +753,7 @@
             icon: "lights/torch",
             mode: survival,
             coins: 3,
-            needs: ["fire"],
+            needs: ["night-sleep"],
             after: ["torch"],
             objectives: [
                 (kind: relight, what: "torch", count: 1),
@@ -762,7 +777,7 @@
             icon: "water_life/sea_otter",
             mode: survival,
             coins: 5,
-            needs: ["fire"],
+            needs: ["night-sleep"],
             objectives: [
                 (kind: swim, what: "water", count: 100),
             ],

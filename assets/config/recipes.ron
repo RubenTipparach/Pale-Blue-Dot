@@ -554,9 +554,8 @@
             code: "bedroll",
             station: "hand",
             secs: 4.0,
-            inputs: [("hide", 2), ("wool", 1)],
+            inputs: [("fibre", 6)],
             outputs: [("bedroll", 1)],
-            survival: true,
         ),
         (
             code: "tanning-rack",

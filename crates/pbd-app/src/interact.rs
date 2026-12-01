@@ -132,6 +132,8 @@ pub enum Act {
     Plant,
     /// Take a laid bedroll back up (`survival-mode` task 6.3).
     TakeUpBedroll,
+    /// Sleep in a laid bedroll until morning ("A night's sleep").
+    Sleep,
     /// Pour into or drink from a still (`survival-mode` design 15, 18).
     UseStill,
     /// A cactus sipped through a straw (`survival-mode` design 15).
@@ -172,7 +174,7 @@ const fn row(act: Act, verb: &'static str, reader: Reader) -> Row {
 
 /// Everything F does, highest priority first: the one table the prompt and
 /// the readers share.
-pub const ACTS: [Row; 57] = [
+pub const ACTS: [Row; 58] = [
     // A cart in hand, a seat or a back taken comes first: F lets it go.
     row(Act::LetGo, "let_go", Reader::Carts),
     row(Act::StepDown, "step_down", Reader::Carts),
@@ -228,6 +230,7 @@ pub const ACTS: [Row; 57] = [
     row(Act::Mend, "mend", Reader::Mend),
     row(Act::Light, "light", Reader::Lamps),
     row(Act::Kindle, "light", Reader::Fire),
+    row(Act::Sleep, "sleep", Reader::Survival),
     row(Act::TakeUpBedroll, "take_up", Reader::Survival),
     row(Act::UseStill, "use_still", Reader::Survival),
     row(Act::Sip, "sip", Reader::Survival),

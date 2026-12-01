@@ -254,7 +254,11 @@ pub const INTRO_LAST: &str = "fire";
 
 /// Mark the intro done in `progress` when it is not: whether it changed.
 pub fn mark_intro(progress: &mut Progress) -> bool {
-    progress.done.insert(INTRO_LAST.to_string())
+    // And the night's sleep after it, which opens the paths.
+    let slept = progress
+        .done
+        .insert(pbd_core::missions::PATHS_FROM.to_string());
+    progress.done.insert(INTRO_LAST.to_string()) | slept
 }
 
 /// What the messages of this frame mean to the chain.

@@ -2754,3 +2754,54 @@ plan) shots 7 and 8 are 23.9 and 21.6 ms; shot 6 (chop, dig, pick up) is
 25.2 ms, its spikes spread over digging's remesh and unrelated systems
 (`system-times`: no one system owns the tail). No same-picture cut was
 found in reach; the bot's plan cost is open.
+
+### Day pass 2 (2026-12-01): the first night in normal time, "A night's sleep", the bedroll
+
+Owner's scope for this pass: mechanics validation only; performance is
+noted, not fixed ("performance work IS TO BE NOTED ... AND saved for
+PERFORMANCE RUN"), in `docs/benchmarks/perf-backlog.md`. Shots and numbers
+in `docs/screenshots/2026-12-01-survival-day-2/`.
+
+- **The first night, played in normal time (no sped clock), then removed.**
+  From checkpoint 10 at 15:00, the bot standing by its campfire: water 78
+  to 0 in 17 minutes (about 4.4 a minute at feel 40 C), and at midnight
+  "Heat stroke" beside the fire on a 26 C evening. Two finds: a player
+  must drink through the night (the bot now does), and **a hearth heated
+  a warm evening into heat stroke (fixed)**: a campfire, brazier or torch
+  now warms the feel only up to comfort's top (26 C); a wildfire still
+  heats past it (`temperature::feel`, test
+  `a_campfire_warms_to_comfort_but_a_wildfire_burns_past_it`). After the
+  fix, the same evening by the fire read feel 25-27 C and water lasted.
+  Then the owner: "remove see dawn mission please", "that mission
+  pointless". `first-night` is gone from `missions.ron` and the locale;
+  `warm-up`, `cool-down` and `relight` hang off the night's sleep. The
+  `dawn` kind stays so an old save's counts parse; a save on or past
+  `first-night` loads and plays (test). The night shot is out of the
+  survival showcases; checkpoints 11-15 are renumbered 10-14 to match.
+- **"A night's sleep" (owner: "we actually have bedroll mission right
+  after bon fire mission", "just make the change to add that mission
+  there").** The trunk after "Make a fire": make a bedroll (6 fibre, by
+  hand, both modes; recommendation taken, ask only with screenshots), lay
+  it (right button), sleep in it (F at night, 19:00 to 05:30, sleeps to
+  06:00: the clock moves, and in Survival the bars run on over the slept
+  hours as standing still in the night's air, `places::sleep_through`).
+  New kind `sleep` (`bedroll`). Every branch that hung off the fire hangs
+  off it (`PATHS_FROM` is `night-sleep`); a saved world past the fire (a
+  path picked, or a mission off it begun) is given the sleep on open so
+  its branches stay open (`Progress::migrate`, test); `--intro-done`
+  marks it with the fire. By day F on the laid bedroll takes it up.
+  This is the only mission that teaches sleeping and the dawn; no other
+  mission did once `first-night` went. The abduction cutscene the
+  intro-cutscene change hangs on it is not part of this (owner: "you dont
+  need to worry about the cutscene"); that change is not in this
+  repository yet, so its tasks are marked when it lands.
+- **The bedroll is baked** (CLAUDE.md, "Models are baked"):
+  `tools/art/bedroll_model.py` writes `assets/models/props/bedroll.glb`
+  from the same height field the code built, smooth normals, the
+  settlement `bedroll` texture (`tools/art/bedroll_texture.py`), lit by the
+  field as the ground (`LitByField`, `LitLikeTerrain`). The game only reads
+  and places it.
+- **Bot (from the night's play):** an empty hand with a full hotbar of
+  non-junk and room in the pack moves the hotbar's last stack into the pack
+  (it dropped pack junk for two minutes while the hotbar stayed full), and
+  `Hour` shuts an open pack while it waits.

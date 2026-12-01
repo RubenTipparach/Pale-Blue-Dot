@@ -1239,3 +1239,58 @@ fn a_broken_tool_or_weapon_is_never_held_as_one() {
         assert_eq!(crate::held::weapon::weapon_of(item), None, "{whole:?}");
     }
 }
+
+/// "A night's sleep" (owner, 2026-12-01): a bedroll is slept in from 19:00
+/// to 06:00 and the night's hours pass on the body.
+#[test]
+fn a_sleep_runs_to_six_and_the_bars_run_on_over_it() {
+    let day = pbd_core::daylight::DAY_S / 24.0;
+    assert_eq!(places::sleep_secs(12.0), None, "no sleep by day");
+    assert_eq!(places::sleep_secs(18.5), None);
+    assert!((places::sleep_secs(20.0).unwrap() - 10.0 * day).abs() < 1e-2);
+    assert!((places::sleep_secs(2.0).unwrap() - 4.0 * day).abs() < 1e-2);
+    assert_eq!(places::sleep_secs(5.8), None, "too near the dawn");
+    let mut save = survival_memory();
+    let warm = Conditions {
+        exposure: Exposure {
+            air_c: 18.0,
+            ..Exposure::default()
+        },
+        ..Conditions::default()
+    };
+    save.survive(&warm, 0.0);
+    let before = save.vitals().unwrap();
+    places::sleep_through(&mut save, &warm, 10.0 * day);
+    let after = save.vitals().unwrap();
+    assert!(after.food_fp < before.food_fp, "hungrier by morning");
+    assert!(after.water < before.water, "thirstier by morning");
+    assert!(
+        !after.is_dead(),
+        "a night's sleep on a mild night is no death"
+    );
+}
+
+/// The bedroll is the trunk's, so an Explorer world lays it, keeps it
+/// across a reload and takes it up.
+#[test]
+fn an_explorer_world_lays_and_keeps_a_bedroll() {
+    let root = temporary("explorer-bedroll");
+    let slot = saves::create_in(&root, "explorer-bedroll", 4242, WorldMode::Explorer).unwrap();
+    let at = WorldPos::new(
+        crate::sim_origin::HOME,
+        bevy::math::DVec3::new(0.0, 4801.0, 0.0),
+    );
+    {
+        let mut save = WorldSave::open(root.clone(), slot);
+        let mut carried = held("bedroll");
+        assert!(places::lay_bedroll(&mut save, &mut carried, at, Vec3::X));
+        assert!(carried.held().is_none());
+        save.drain();
+    }
+    let mut save = reopen(&root);
+    assert_eq!(places::bedroll(&save).and_then(|b| b.at), Some(at));
+    let mut hands = Slots::new();
+    assert!(places::take_up_bedroll(&mut save, &mut hands));
+    assert_eq!(hands.count(Item::Good(Good::BEDROLL)), 1);
+    let _ = std::fs::remove_dir_all(&root);
+}
