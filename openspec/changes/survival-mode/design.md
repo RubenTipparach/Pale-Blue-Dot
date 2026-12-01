@@ -2516,8 +2516,11 @@ screenshots):
   with the eye pitched down until F would drink, and from a bank higher
   than the reach it walked off into the channel and stood on the bed with
   its eyes under while it sipped. Now (`showcase::drink_step`) the walk on
-  stops the moment the feet are wet, a body with its eyes under holds up
-  (Space) and sips only head out. Test
+  stops while the eyes are under, the body holds up (Space) and sips only
+  head out (stopping on wet feet was tried: the bot's cell read wet feet on
+  a shore where F found no water, and it stood still). Not yet confirmed in
+  play: three runs of the heat-drink leg from shot 2 were led by `Fresh` to
+  a dry hollow at 11.323 S 23.029 W instead of the river, and stalled there. Test
   `a_drink_never_walks_into_the_river_and_drinks_head_out`. A steeper look
   (-1.2) was tried and met the bank at the feet, never the water; the
   pitch stays -0.6. The game keeps today's swim rule: deeper than wading
