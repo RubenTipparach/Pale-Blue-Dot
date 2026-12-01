@@ -27,9 +27,10 @@ also needs Fire and is a trunk leaf.
       camera follows the saucer up from the camp, past the home system's
       other worlds, to three other stars, down to the surface of each of
       their worlds and back up, and out.
-   5. The aliens: "What path will you take?"; beams of light into the
-      player's eyes.
-   6. The vortex: the game's technologies fly past.
+   5. The aliens: "What path will you take?"; a dish drops from the
+      ceiling and fires into the player's head (decision 11).
+   6. The vortex: technology advancing, era by era, from the windmill to
+      the starship (decision 12).
    7. Morning by the bedroll; the branch picker.
 4. **The aliens and the saucer are our own.** Smooth, one-piece bodies in
    the game's palette, lit as the scene is (night rule, no outlines).
@@ -106,8 +107,13 @@ also needs Fire and is a trunk leaf.
     6 cut from the departure to each world (an orbit, a dip to black, a
     flight over its kit); version 7 makes the departure and the three
     worlds one shot, about 2 minutes:
-    - **The route.** Up from the camp (decision 8), then fly-bys in the
-      home system: the moon (R 300 m), a frozen world (R 2400 m), and the
+    - **The route.** Up from the camp slowly (decision 8), then most of
+      an orbit of the home planet (owner, 2026-12-01: "fly up the
+      tenebris planet slowly and orbit around for a bit then zoom to
+      visit other planets"): about 20 s rising 1.5 km (the cells hand over to the whole planet at 900 m), then three
+      quarters of a turn, spiralling out to 2.1 km up, the camera above and behind the saucer looking down at the planet turning below it, over the night
+      side to the sunlit side and round, before it speeds away. Then
+      fly-bys in the home system: the moon (R 300 m), a frozen world (R 2400 m), and the
       ringed gas giant (R 9600 m) with two moons of its own (R 600 m, 300
       m); out past the star; across to the dead world's red dwarf, down to
       its surface, along it, up; across to the city world's star, down onto
@@ -147,6 +153,41 @@ also needs Fire and is a trunk leaf.
     In the game this is the same scene played through the real planet
     renderer and its levels of detail (`star-systems`, `ship-tiers`); the
     mockup is its storyboard.
+
+11. **The question: a dish comes down and fires into the player's head**
+    (owner, 2026-12-01: "the last scene with the info beam you got it
+    wrong, a giant dish like ray gun should pop down from the ceiling and
+    shoot the player in the head, also the player was facing the wrong
+    direction, we should be facing the aliens"). Still in first person:
+    - the player faces the two aliens across the cabin, both in view,
+      from the first frame of Aboard to the end of the question;
+    - "What path will you take?"; then a hatch in the dome opens and a big
+      dish on an arm drops out of the ceiling between the player and the
+      aliens, swings to aim at the player's eyes, charges (rings of light
+      run in to its focus) and fires one beam straight into the view;
+    - the beam fills the frame white, and the white is the way into the
+      vortex. The aliens' own beams of version 6 are gone.
+    The dish is made of the cabin's own pieces (the alien panel, the
+    game's iron, the mint light), one lathed form with no part stuck on.
+
+12. **The vortex shows technology advancing** (owner, 2026-12-01: "the
+    tech should be more advanced, use things like cars, trains, power
+    plants, spaceships, planes, etc as well showing the tech advancing").
+    The models fly past in the roadmap's order, so the player sees the
+    road ahead from the windmill to the starship:
+    - the first loop's and phase 4's: the windmill, the water mill, the
+      noria, the canoe, the power pole;
+    - mass transport: the hand cart and the horse cart, a car, a steam
+      train, a sailing ship, an airship;
+    - flight and industry: an aeroplane, a coal plant, a refinery;
+    - nuclear and rocketry: a reactor, a rocket;
+    - space: a station, a fusion ship, an antimatter starship.
+    Each is the model its own mockup already builds (M38 land transport,
+    the industry page, the hangar, ship tiers, stations), taken into one
+    shared kit with those pages' textures, so the vortex shows what those
+    pages show. They come in eras: each era's models arrive together, the
+    tunnel's colour shifts from warm to cold as the eras pass, and the
+    speed rises.
 
 ## Open questions (recommendations taken, ask only with screenshots)
 
