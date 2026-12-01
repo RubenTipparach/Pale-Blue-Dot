@@ -175,6 +175,8 @@ dialog .x { float: right; font: 20px/1 var(--body); background: none; border: 0;
   <ul>
     <li>The aliens talk the way Tom Lander's dialog does: each line types out in a bar with the speaker's name, and while it types a looping gibberish warble plays (Tom Lander's own <code>talk.wav</code>), restarted for each line. Zib's warble is higher, Quo's lower. In the cabin the speaker's mouth moves while their line types.</li>
     <li>The worlds are Necromoria, Metropoline and Solaria.</li>
+    <li>Sound effects (made the repository's sound-effects way, recorded CC0 sounds with synthesised layers, every source named in <code>assets/audio/sfx/SOURCES.md</code>): the saucer's hum, the tractor beam, the lift up the beam, the beam-down and beam-up at Sequoia, a shutter for each photograph, the dish's charge and shot, a jump at each crossing between stars, the vortex's rush, the trickle, and a morning chime.</li>
+    <li>Music (the music-authoring skill's way, after Tom Lander's pipeline; motifs in <code>docs/design/music.md</code>): a night cue for the camp and the abduction, the voyage's theme once for each world (minor for Necromoria), and a swell for the vortex resolving into the morning. Rendered with LMMS on the FluidR3 soundfont.</li>
     <li>Press PLAY to hear it (a browser plays sound only after a click); SOUND turns it off. Scrubbing is silent.</li>
   </ul>
   <h2>How the voyage is made (version 7)</h2>
@@ -1049,7 +1051,8 @@ function makeCutscene() {
     AUD.gain = AUD.ctx.createGain(); AUD.gain.connect(AUD.ctx.destination); AUD.gain.gain.value = AUD.on ? 1 : 0;
     for (const [k, url] of Object.entries(SOUNDS)) fetch(url).then(r => r.ok ? r.arrayBuffer() : Promise.reject(url)).then(b => AUD.ctx.decodeAudioData(b)).then(d => { AUD.buf[k] = d; }).catch(() => {});
   }
-  const SOUNDS = { talk: "intro-cutscene/sfx/talk.mp3", night: "intro-cutscene/music/intro-night.mp3", voyage: "intro-cutscene/music/intro-voyage.mp3", vortex: "intro-cutscene/music/intro-vortex.mp3" };
+  const SFX = ["saucer_hum", "tractor_beam", "beam_lift", "beam_up", "beam_down", "camera_shutter_1", "camera_shutter_2", "camera_shutter_3", "dish_charge", "dish_fire", "star_jump", "vortex_rush", "trickle", "morning_wake"];
+  const SOUNDS = { ...Object.fromEntries(SFX.map(n => [n, "intro-cutscene/sfx/" + n + ".mp3"])), talk: "intro-cutscene/sfx/talk.mp3", night: "intro-cutscene/music/intro-night.mp3", voyage: "intro-cutscene/music/intro-voyage.mp3", vortex: "intro-cutscene/music/intro-vortex.mp3" };
   // the music (design 21): the night cue under the camp, the abduction and the cabin; the voyage's loop
   // under the voyage; the vortex swell from the dish's shot through the morning. Played from the
   // timeline while PLAY runs, so a jump lands in the right bar; silent while scrubbing.
@@ -1059,6 +1062,42 @@ function makeCutscene() {
     { name: "vortex", from: S0("The vortex") - 2.2, to: total, fadeOut: 2 },
   ];
   const mus = { cue: null, src: null, g: null, t0: 0 };
+  // the sound effects (design 20): loops held while their scene runs, one-shots at their moments
+  const QS = S0("The question"), PS = PEE[1] - PEE[0];
+  const SFX_LOOPS = [
+    { name: "saucer_hum", from: 5.8, to: S0("Aboard"), gain: 0.5 },
+    { name: "saucer_hum", from: V0, to: QS, gain: 0.35 },
+    { name: "tractor_beam", from: S0("The beam") + 0.3, to: S0("Aboard") - 0.6, gain: 0.55 },
+    { name: "tractor_beam", from: V0 + PEE[0], to: V0 + PEE[0] + 0.9 * PS, gain: 0.45 },
+    { name: "vortex_rush", from: S0("The vortex"), to: S0("Morning") - 0.4, gain: 0.5 },
+  ];
+  const SFX_AT = [
+    [S0("The beam") + 0.34 * 11, "beam_lift", 0.8],
+    [V0 + PEE[0] + 0.01 * PS, "beam_down", 0.7], [V0 + PEE[0] + 0.25 * PS, "trickle", 0.6], [V0 + PEE[0] + 0.76 * PS, "beam_up", 0.7],
+    ...FLY.slice(0, 2).flatMap(([a]) => PHOTO_AT.map((d, k) => [V0 + a + d, "camera_shutter_" + (1 + k % 3), 0.7])),
+    ...LEGS.filter(L => L.A.sys !== L.B.sys).map(L => [V0 + L.t0, "star_jump", 0.75]),
+    [QS + 8 + 0.62 * 11, "dish_charge", 0.7], [QS + 8 + 0.84 * 11, "dish_fire", 0.85],
+    [S0("Morning") + 0.2, "morning_wake", 0.6],
+  ];
+  const loopsOn = new Map();   // the entry -> { src, g }
+  let lastT = 0;
+  function sfxAt(T) {
+    const live = playing && AUD.ctx;
+    for (const L of SFX_LOOPS) {
+      const want = live && T >= L.from && T < L.to && AUD.buf[L.name], cur = loopsOn.get(L);
+      if (want && !cur) {
+        const buf = AUD.buf[L.name], g = AUD.ctx.createGain(); g.gain.value = 0; g.gain.setTargetAtTime(L.gain, AUD.ctx.currentTime, 0.2); g.connect(AUD.gain);
+        const src = AUD.ctx.createBufferSource(); src.buffer = buf; src.loop = true; src.loopStart = 0.05; src.loopEnd = buf.duration - 0.05; src.connect(g); src.start(0, 0.05);
+        loopsOn.set(L, { src, g });
+      } else if (!want && cur) { cur.g.gain.setTargetAtTime(0, AUD.ctx.currentTime, 0.15); try { cur.src.stop(AUD.ctx.currentTime + 0.8); } catch (e) {} loopsOn.delete(L); }
+    }
+    // a one-shot fires as the timeline passes it while playing, never on a jump
+    if (live && T > lastT && T - lastT < 0.5) for (const [t, name, gain] of SFX_AT) if (t > lastT && t <= T && AUD.buf[name]) {
+      const g = AUD.ctx.createGain(); g.gain.value = gain; g.connect(AUD.gain);
+      const src = AUD.ctx.createBufferSource(); src.buffer = AUD.buf[name]; src.connect(g); src.start();
+    }
+    lastT = T;
+  }
   function musicAt(T) {
     const want = playing && AUD.ctx ? MUSIC.find(m => T >= m.from && T < m.to && AUD.buf[m.name]) : null;
     if (mus.cue && (!want || want !== mus.cue)) { const g = mus.g; try { g.gain.setTargetAtTime(0, AUD.ctx.currentTime, 0.25); mus.src.stop(AUD.ctx.currentTime + 1.5); } catch (e) {} mus.cue = mus.src = null; }
@@ -1114,7 +1153,7 @@ function makeCutscene() {
     const white = (SHOTS[i].name === "The question" && at - s0 > SHOTS[i].s / 2) || (SHOTS[i].name === "The vortex" && at - s0 < SHOTS[i].s / 2);
     const edge = white ? 1 : Math.min(at - s0, s0 + SHOTS[i].s - at);
     fade.style.opacity = Math.max(i === 0 && at - s0 < 0.5 ? 1 - (at - s0) * 2 : edge < 0.35 ? 1 - edge / 0.35 : 0, +fade.dataset.dip || 0);
-    sub.textContent = SHOTS[i].line; dialogAt(at); musicAt(at);
+    sub.textContent = SHOTS[i].line; dialogAt(at); musicAt(at); sfxAt(at);
     shotBtns.forEach((b, j) => b.classList.toggle("on", j === i));
     const vt = at - VOY0; let ch = -1; if (i === 3) CH.forEach(([, t], j) => { if (vt >= t) ch = j; });
     chBtns.forEach((b, j) => b.classList.toggle("on", j === ch));
@@ -1136,7 +1175,7 @@ function makeCutscene() {
     stop() { running = false; },
     _at(s) { at = s; },
     _route: { shipAt, fwdAt, toSys, VT, camAt, CH, PEE, FLY: FLY.map(f => [f[0], f[1]]), DLG, V0: SHOTS.slice(0, 3).reduce((a, x) => a + x.s, 0) },
-    _audio() { return { ctx: !!AUD.ctx, state: AUD.ctx && AUD.ctx.state, loaded: Object.keys(AUD.buf), cue: mus.cue && mus.cue.name, talk: !!talkSrc }; },
+    _audio() { return { ctx: !!AUD.ctx, state: AUD.ctx && AUD.ctx.state, loaded: Object.keys(AUD.buf).length, cue: mus.cue && mus.cue.name, talk: !!talkSrc, loops: [...loopsOn.keys()].map(L => L.name) }; },
     _step(s) { at = s; noDraw = true; try { frame(0); } finally { noDraw = false; } let s0 = 0, i = 0; while (i < SHOTS.length - 1 && at >= s0 + SHOTS[i].s) { s0 += SHOTS[i].s; i++; } return { q: cam.quaternion.toArray(), su: v3(0, 1, 0).applyQuaternion(saucer.quaternion).toArray(), sv: saucer.visible, shot: i, s0, total }; },
   };
   return api;

@@ -34,7 +34,7 @@
   scrub fix and no body in first person (design 13); Sequoia visited with
   its grove kit (design 14). Verify: the owner approves it.
 
-- [ ] 1.8 M41 version 14: the aliens' dialog with Tom Lander's talk
+- [x] 1.8 M41 version 14: the aliens' dialog with Tom Lander's talk
   warble and moving mouths (design 16), the pee break (17), photographs
   (18), portholes on the dome (19), sound effects (20) and music (21).
   Verify: the owner approves it.

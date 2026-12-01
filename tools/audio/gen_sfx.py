@@ -509,7 +509,7 @@ def _teleport(r, up: bool) -> np.ndarray:
     warble = 0.6 + 0.4 * np.sin(2 * np.pi * sweep(18.0, 40.0, n) * t)
     sparkle = hp(noise(r, n), 4500.0, order=4) * (rng_for("sparkle").uniform(0, 1, n) < 0.02)
     env = np.minimum(1.0, t / 0.03) * exp_decay(n, 1.4) * np.minimum(1.0, (1.1 - t) / 0.25)
-    return (tone_ * warble + 0.5 * lp(sparkle, 9000.0, order=2) * 8) * env
+    return (tone_ * warble + 0.6 * lp(sparkle, 9000.0, order=2)) * env
 
 
 @sound("teleport_up", "_layer", "A teleport rising: a detuned glide from 260 Hz to 2.2 kHz with a quickening warble and a few sparks, about a second.")
