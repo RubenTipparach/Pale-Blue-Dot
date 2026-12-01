@@ -61,10 +61,13 @@ pub enum JobKind {
     Rockfall,
     /// Walk with a trader along the road to the next town (design 46).
     Escort,
+    /// Build a structure the town asks for (`infrastructure-missions`
+    /// design 11): a building planner preset, finished inside its claim.
+    Build,
 }
 
 impl JobKind {
-    pub const ALL: [JobKind; 14] = [
+    pub const ALL: [JobKind; 15] = [
         JobKind::Trade,
         JobKind::Gather,
         JobKind::Hunt,
@@ -79,6 +82,7 @@ impl JobKind {
         JobKind::Repair,
         JobKind::Rockfall,
         JobKind::Escort,
+        JobKind::Build,
     ];
 
     /// Its name in data and in locale keys (`jobs.kind.<code>`).
@@ -98,6 +102,7 @@ impl JobKind {
             JobKind::Repair => "repair",
             JobKind::Rockfall => "rockfall",
             JobKind::Escort => "escort",
+            JobKind::Build => "build",
         }
     }
 }
@@ -137,7 +142,58 @@ pub struct JobsConfig {
     /// the town's people, first match wins (`townsfolk` decision 1).
     pub trader_roles: Vec<String>,
     pub giver_roles: Vec<String>,
+    /// The structures a town asks for (`infrastructure-missions` design
+    /// 11), one at a time, on a place of the board of its own. Absent from
+    /// a file before them: no town asks.
+    #[serde(default)]
+    pub asked: Asked,
 }
+
+/// What towns ask to have built, and what they pay.
+#[derive(Clone, Debug, Default, PartialEq, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Asked {
+    /// Game days an ask stays on the board before the town asks for
+    /// another (it is gone once handed in).
+    #[serde(default = "ask_days")]
+    pub days: u32,
+    /// Coins a piece of the preset's standard size pays, and the least an
+    /// ask pays: `max(round5(pieces * per_piece), floor)`.
+    #[serde(default)]
+    pub coins_per_piece: u32,
+    #[serde(default)]
+    pub floor: u32,
+    pub roster: Vec<AskedBuild>,
+}
+
+fn ask_days() -> u32 {
+    9
+}
+
+/// One structure a town may ask for.
+#[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct AskedBuild {
+    /// The building planner preset.
+    pub preset: String,
+    /// What it pays, from its preset's size (a test holds it to the rule).
+    pub coins: u64,
+    /// Only a town of the larger kinds asks for it (a walled town, a
+    /// harbour): the church, until towns grow by stage.
+    #[serde(default)]
+    pub town_only: bool,
+}
+
+/// The coins an asked structure of `pieces` pieces pays: `per_piece` a
+/// piece, rounded to 5, never under `floor`.
+pub fn asked_coins(pieces: u32, per_piece: u32, floor: u32) -> u64 {
+    let raw = u64::from(pieces) * u64::from(per_piece);
+    let rounded = (raw + 2) / 5 * 5;
+    rounded.max(u64::from(floor))
+}
+
+/// The board place an asked structure is posted on, after the jobs'.
+pub const ASK_PLACE: u32 = 16;
 
 impl JobsConfig {
     pub fn parse(text: &str) -> Result<JobsConfig, String> {
@@ -155,6 +211,9 @@ impl JobsConfig {
         }
         if self.posted.is_empty() {
             return Err("jobs: nothing posted".into());
+        }
+        if !self.asked.roster.is_empty() && self.asked.days == 0 {
+            return Err("jobs: asked days".into());
         }
         for kind in &self.posted {
             let (lo, hi) = self.count_range(*kind);
@@ -307,8 +366,18 @@ impl Board<'_> {
             (self.jobs.base + self.trade.goodwill.extra_jobs(goodwill)).min(self.jobs.most);
         (0..places)
             .filter_map(|place| self.job_at(town, day, place))
+            .chain(self.asked_at(town, day))
             .filter(|job| !gone.contains(&job.id))
             .collect()
+    }
+
+    /// The structure `town` asks for on `day`, if any (`infrastructure-
+    /// missions` design 11): one at a time, kept for the roster's days.
+    pub fn asked_at(&self, town: Town, day: u64) -> Option<Job> {
+        let asked = &self.jobs.asked;
+        let p = day / u64::from(asked.days.max(1));
+        let roll = mix(mix(mix(self.seed ^ 0x6173_6b73) ^ town.site as u64) ^ (p << 8));
+        self.make(town, JobKind::Build, roll.max(1), mix(roll ^ 0x5eed))
     }
 
     /// The job in one place of a board, or `None` where the town has none of
@@ -347,6 +416,29 @@ impl Board<'_> {
             fish_ids: &[],
         };
         let site = town.site;
+        if kind == JobKind::Build {
+            let large = matches!(town.kind, SiteKind::Walled | SiteKind::Harbour);
+            let roster: Vec<&AskedBuild> = self
+                .jobs
+                .asked
+                .roster
+                .iter()
+                .filter(|b| large || !b.town_only)
+                .collect();
+            if roster.is_empty() {
+                return None;
+            }
+            let b = roster[(mix(roll) % roster.len() as u64) as usize];
+            return Some(Job {
+                id,
+                site,
+                kind,
+                objectives: vec![entry(Kind::Raise, scoped(site, &b.preset), 1)],
+                reward: b.coins,
+                to: None,
+                thing: b.preset.clone(),
+            });
+        }
         let (objective, thing, to): (ObjectiveEntry, String, Option<u32>) = match kind {
             JobKind::Trade => (
                 entry(Kind::Sell, format!("{}*", scoped(site, "")), count),
@@ -447,6 +539,7 @@ impl Board<'_> {
                     Some(to),
                 )
             }
+            JobKind::Build => return None,
         };
         let unit = self.unit_value(kind, &thing);
         let reward =

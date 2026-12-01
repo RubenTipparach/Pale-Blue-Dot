@@ -28,44 +28,61 @@ build.
 Another change is editing `missions.ron` and the missions code now, so none
 of this is done in this round.
 
-- [ ] 2.1 `assets/config/infrastructure_missions.ron`: Stoneworks and Roads
+- [x] 2.1 `assets/config/infrastructure_missions.ron`: Stoneworks and Roads
       with the moved ids, objectives, counts and coins unchanged, and Town to
       town; `town_missions.ron` without the Roads branch, `wheels` off
       `first-job`, `wheel` unlocked by `first-job`. A `pbd-core` test that
       both load as strict trees with one root each and share no moved id.
-- [ ] 2.2 A third `Chain` and the `infrastructure_missions` record, opened by
+      Done (2026-12-01): 44 missions; the infrastructure tree's own
+      `stone-wall` and `lamps` are `town-wall` and `line-lamps`, so no id is
+      in both trees; `first-job` unlocks the grinder and the wheel.
+- [x] 2.2 A third `Chain` and the `infrastructure_missions` record, opened by
       `first-job` (design 1). Tests: no record before, the record after, the
       town record untouched.
-- [ ] 2.3 The migration (design 5): done and open moved missions and their
+- [x] 2.3 The migration (design 5): done and open moved missions and their
       counts and focus carried from the town record on open; coins under the
       old `town_missions:<id>` key never paid twice. Tests: a world with
       `pave` done and `join` half done opens with both as they were and pays
       nothing; a rollback build still reads its town record.
-- [ ] 2.4 `Chain::recipe_open` over three chains; the wheel open for a world
+- [x] 2.4 `Chain::recipe_open` over three chains; the wheel open for a world
       with `first-job` done.
-- [ ] 2.5 The Missions tab's INFRASTRUCTURE tab, the HUD focus across three
+- [ ] 2.5 (built 2026-12-01; for the playtest: the tab and the HUD have no
+      app test) The Missions tab's INFRASTRUCTURE tab, the HUD focus across three
       trees, the toast on opening. The locale keys moved from
       `town_mission.<id>.*` to `infra_mission.<id>.*`.
-- [ ] 2.6 Captures: a migrated world's two trees, before and after.
+- [ ] 2.6 (for the playtest) Captures: a migrated world's two trees, before and after.
 
 ## 3. The new branches (each after its system)
 
-- [ ] 3.1 `pave` `towns` and `street`: Town to town and A street to the door
+- [ ] 3.1 (the missions are in the tree, pending: no system raises `pave
+      towns` or `pave street` yet) `pave` `towns` and `street`: Town to town and A street to the door
       (today).
-- [ ] 3.2 `site` and `raise` from the building planner's events: Lay a plot,
+- [x] 3.2 `site` and `raise` from the building planner's events (the
+      desktop's `raise_site_missions`; a town's claim, 150 m, scopes `raise
+      <site>:<preset>` for its asks): Lay a plot,
       Raise a building (today).
-- [ ] 3.3 The Town walls branch on `raise` by preset and cells and
+- [ ] 3.3 (Raise a palisade, A stone wall (`town-wall`) and A wall tower
+      count `raise` by cells and are live; A gate in the wall and Wall a
+      town wait on a `walled` event) The Town walls branch on `raise` by preset and cells and
       `walled`, with `building-planner` task 5.4's wall presets; `bp-well`
       with the well preset. (Was the Civil works branch, dropped 2026-11-29.)
-- [ ] 3.4 `ask` and `grow`, with town growth on the grid (M15, M22): `ask`
+- [ ] 3.4 (`ask` and `commission` count asked structures handed in,
+      `job build`, and are live; `grow` waits on town growth's stages)
+      `ask` and `grow`, with town growth on the grid (M15, M22): `ask`
       counts a handed-in want mission, the house mission first
       (`town-growth` design 5).
-- [ ] 3.5 The Power branch, with `early-power`'s build.
-- [ ] 3.6 The Automation branch (`early-automation` design 7, eight
+- [ ] 3.5 The Power branch, with `early-power`'s build. Placed
+      (2026-12-01): its 17 missions in the tree; Cut gears, Dress
+      millstones, Wind a dynamo, Lamps on the line, Bake a loaf and the
+      motor and bellows crafting count today; the kinds of design 2 (`rise`,
+      `grind`, `drive`, `flow`, `power`, `pole`, `line`, `sluice`) are in
+      `Kind` and wait for the power systems to raise them.
+- [ ] 3.6 (placed 2026-12-01, eight missions on `auto`, which nothing
+      raises yet) The Automation branch (`early-automation` design 7, eight
       missions with `aqueduct`, `boats` and `belt`), with that change's
       build; M33's Infrastructure tab gains it (the mockup session).
 
-- [ ] 3.7 Towns ask for structures (design 11): trading post, inn and
+- [x] 3.7 Towns ask for structures (design 11): trading post, inn and
       church presets in `blueprints.ron` (`building-planner`), the asked
       roster (those, house, market stall, well) and payouts in
       `town_growth.ron`, posting by stage, handing in on a finished site of
@@ -73,6 +90,10 @@ of this is done in this round.
       piece count with its floor; a church only from the town stage; a site
       outside the claim or of another preset does not hand in; an older
       growth record loads with none open. Dock and train station: phase 5.
+      Built as a town job, `JobKind::Build`, on a board place of its own
+      (`jobs.ron` `asked`): no growth record is needed, and a save with no
+      ask taken loads as it was. The church is asked by a walled town or a
+      harbour until towns grow by stage.
 
 ## 4. Proof
 

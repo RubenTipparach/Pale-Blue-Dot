@@ -86,6 +86,8 @@ pub const DATA_PREFIXES: &[&str] = &[
     "mission_path.",
     // `town_missions.ron`: each town mission's words by id.
     "town_mission.",
+    // `infrastructure_missions.ron`: each infrastructure mission's words by id.
+    "infra_mission.",
     // `missions.ron`'s crew section: each crew mission's words by id
     // (`missions::crew::CREW_KEYS`).
     "crew_mission.",
@@ -95,6 +97,8 @@ pub const DATA_PREFIXES: &[&str] = &[
     // roles by the template's id (`desktop::talk::role_name`).
     "jobs.kind.",
     "jobs.name.",
+    // `economy::job_thing`: an asked structure by its preset id.
+    "jobs.build.",
     "talk.role.",
     // `building::rules::Rule`, `building::Class` and the kits: build mode's
     // reasons, pieces and kit names by id (`builds::tests`).

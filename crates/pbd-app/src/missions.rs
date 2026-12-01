@@ -490,6 +490,10 @@ pub fn refresh_locks(
         Option<Res<crate::town_missions::TownChain>>,
         Option<Res<crate::town_missions::TownMissions>>,
     ),
+    infra: (
+        Option<Res<crate::infra_missions::InfraChain>>,
+        Option<Res<crate::infra_missions::InfraMissions>>,
+    ),
 ) {
     let chain = &chain.0;
     let none = Progress::default();
@@ -502,6 +506,16 @@ pub fn refresh_locks(
     let mut trees = vec![(chain, &missions.progress)];
     if let Some(t) = town_chain {
         trees.push((t, town_progress));
+    }
+    // The infrastructure tree (`infrastructure-missions` design 4): the
+    // third tree the one rule asks.
+    let infra_progress = infra
+        .1
+        .as_deref()
+        .and_then(|t| t.progress())
+        .unwrap_or(&none);
+    if let Some(t) = infra.0.as_deref() {
+        trees.push((&t.0, infra_progress));
     }
     if trees
         .iter()

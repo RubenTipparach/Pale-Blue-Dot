@@ -13,6 +13,7 @@ use super::menu::{self, Panel, Screen};
 use bevy::input::mouse::{MouseScrollUnit, MouseWheel};
 use bevy::prelude::*;
 use bevy::window::PrimaryWindow;
+use pbd_app::infra_missions::{InfraChain, InfraMissions};
 use pbd_app::missions::{MissionChain, Missions};
 use pbd_app::town_missions::{TownChain, TownMissions};
 use pbd_app::ui_kit::{self, KitText, Set, UiKit};
@@ -30,6 +31,9 @@ pub enum ShownTree {
     Starter,
     Town,
     Jobs,
+    /// The infrastructure tree (`infrastructure-missions` design 8), once
+    /// it is open.
+    Infrastructure,
 }
 
 /// The progress of a tree not yet open: nothing done.
@@ -49,9 +53,20 @@ pub struct Trees<'w> {
     starter: Res<'w, Missions>,
     town_chain: Option<Res<'w, TownChain>>,
     town: Option<Res<'w, TownMissions>>,
+    infra_chain: Option<Res<'w, InfraChain>>,
+    infra: Option<Res<'w, InfraMissions>>,
 }
 
 impl Trees<'_> {
+    /// Whether the infrastructure tree is open in this world.
+    pub fn infra_open(&self) -> bool {
+        self.infra_chain.is_some() && self.infra.as_deref().is_some_and(InfraMissions::is_open)
+    }
+
+    fn infra_shown(&self) -> bool {
+        *self.shown == ShownTree::Infrastructure && self.infra_chain.is_some()
+    }
+
     /// Whether the town tree is open in this world.
     pub fn town_open(&self) -> bool {
         self.town_chain.is_some() && self.town.as_deref().is_some_and(TownMissions::is_open)
@@ -63,6 +78,9 @@ impl Trees<'_> {
 
     /// The shown tree.
     pub fn chain(&self) -> &Chain {
+        if let Some(t) = self.infra_chain.as_deref().filter(|_| self.infra_shown()) {
+            return &t.0;
+        }
         match &self.town_chain {
             Some(t) if self.town_shown() => &t.0,
             _ => &self.starter_chain.0,
@@ -71,7 +89,12 @@ impl Trees<'_> {
 
     /// The shown tree's progress.
     pub fn progress(&self) -> &Progress {
-        if self.town_shown() {
+        if self.infra_shown() {
+            self.infra
+                .as_deref()
+                .and_then(InfraMissions::progress)
+                .unwrap_or(&NOTHING)
+        } else if self.town_shown() {
             self.town
                 .as_deref()
                 .and_then(TownMissions::progress)
@@ -86,6 +109,7 @@ impl Trees<'_> {
         self.shown.is_changed()
             || self.starter.is_changed()
             || self.town.as_ref().is_some_and(|t| t.is_changed())
+            || self.infra.as_ref().is_some_and(|t| t.is_changed())
     }
 }
 
@@ -400,7 +424,7 @@ pub fn rezoom(pan: Vec2, at: Vec2, from: &Level, to: &Level) -> Vec2 {
 }
 
 /// The branches in M33's order, with the keys of the names drawn over them.
-pub const BRANCHES: [(&str, &str); 22] = [
+pub const BRANCHES: [(&str, &str); 27] = [
     ("trunk", "mission_tree.branch.hands_tools"),
     // Survival's paths (`survival-mode` design 18), in the picker's order
     // among the starter tree's; an Explorer tree has none of them.
@@ -428,6 +452,12 @@ pub const BRANCHES: [(&str, &str); 22] = [
     ("houses", "mission_tree.branch.houses_logs"),
     // `furniture` design 12.
     ("carpentry", "mission_tree.branch.carpentry"),
+    // The infrastructure tree's (`infrastructure-missions` design 2).
+    ("stoneworks", "mission_tree.branch.stoneworks"),
+    ("walls", "mission_tree.branch.walls"),
+    ("town_works", "mission_tree.branch.town_works"),
+    ("power", "mission_tree.branch.power"),
+    ("automation", "mission_tree.branch.automation"),
 ];
 
 fn branch_rank(key: &str) -> usize {
@@ -607,6 +637,10 @@ pub fn spawn(mut commands: Commands, kit: Res<UiKit>, trees: Trees, assets: Res<
             for (tree, words) in [
                 (ShownTree::Starter, tr("mission_tree.tree.starter")),
                 (ShownTree::Town, tr("mission_tree.tree.town")),
+                (
+                    ShownTree::Infrastructure,
+                    tr("mission_tree.tree.infrastructure"),
+                ),
                 (ShownTree::Jobs, tr("mission_tree.tree.jobs")),
             ] {
                 row.spawn((ui_kit::plaque(&kit, Set::Stone, 96.0), TreeTab(tree)))
@@ -1032,10 +1066,10 @@ pub fn switch_tree(
     mut view: ResMut<TreeView>,
     mut built: Local<Option<(ShownTree, usize)>>,
 ) {
-    let want = if trees.town_open() {
-        *trees.shown
-    } else {
-        ShownTree::Starter
+    let want = match *trees.shown {
+        ShownTree::Infrastructure if !trees.infra_open() => ShownTree::Starter,
+        shown if trees.town_open() => shown,
+        _ => ShownTree::Starter,
     };
     // The starter tree is a world's mode's (`survival-mode` design 18): a
     // world of another mode opened is a tree to draw again.
@@ -1057,7 +1091,9 @@ pub fn switch_tree(
         *view = TreeView::default();
         return;
     }
-    let chain = if want == ShownTree::Town && trees.town_open() {
+    let chain = if (want == ShownTree::Town && trees.town_open())
+        || (want == ShownTree::Infrastructure && trees.infra_open())
+    {
         trees.chain()
     } else {
         &trees.starter_chain.0
@@ -1077,12 +1113,17 @@ pub fn switch_tree(
 pub fn tree_tabs(
     screen: Res<Screen>,
     (town, town_chain): (Option<Res<TownMissions>>, Option<Res<TownChain>>),
+    (infra, infra_chain): (Option<Res<InfraMissions>>, Option<Res<InfraChain>>),
     mut shown: ResMut<ShownTree>,
     mut row: Query<&mut Node, With<TreeTabs>>,
-    mut tabs: Query<(&TreeTab, &Interaction, &mut ui_kit::Plaque)>,
-    mut marks: Query<(&TreeTabMark, &mut Node), Without<TreeTabs>>,
+    mut tabs: Query<
+        (&TreeTab, &Interaction, &mut ui_kit::Plaque, &mut Node),
+        (Without<TreeTabs>, Without<TreeTabMark>),
+    >,
+    mut marks: Query<(&TreeTabMark, &mut Node), (Without<TreeTabs>, Without<TreeTab>)>,
 ) {
     let town_open = town_chain.is_some() && town.as_deref().is_some_and(TownMissions::is_open);
+    let infra_open = infra_chain.is_some() && infra.as_deref().is_some_and(InfraMissions::is_open);
     let on = *screen == Screen::Missions && town_open;
     for mut node in &mut row {
         let want = if on { Display::Flex } else { Display::None };
@@ -1091,7 +1132,16 @@ pub fn tree_tabs(
         }
     }
     let mut pick = None;
-    for (tab, interaction, mut plaque) in &mut tabs {
+    for (tab, interaction, mut plaque, mut node) in &mut tabs {
+        // The INFRASTRUCTURE plaque only once its tree is open.
+        let want = if tab.0 != ShownTree::Infrastructure || infra_open {
+            Display::Flex
+        } else {
+            Display::None
+        };
+        if node.display != want {
+            node.display = want;
+        }
         let latched = tab.0 == *shown;
         if plaque.latched != latched {
             plaque.latched = latched;
@@ -1416,6 +1466,7 @@ pub fn steer(
         Option<Res<TownChain>>,
         Res<ShownTree>,
     ),
+    (mut infra, infra_chain): (Option<ResMut<InfraMissions>>, Option<Res<InfraChain>>),
     mouse: Res<ButtonInput<MouseButton>>,
     mut wheel: MessageReader<MouseWheel>,
     windows: Query<&Window, With<PrimaryWindow>>,
@@ -1455,11 +1506,21 @@ pub fn steer(
     let town_shown = *shown == ShownTree::Town
         && town_chain.is_some()
         && town.as_deref().is_some_and(TownMissions::is_open);
-    let tree: &Chain = match &town_chain {
-        Some(t) if town_shown => &t.0,
+    let infra_shown = *shown == ShownTree::Infrastructure
+        && infra_chain.is_some()
+        && infra.as_deref().is_some_and(InfraMissions::is_open);
+    let tree: &Chain = match (&town_chain, &infra_chain) {
+        (_, Some(t)) if infra_shown => &t.0,
+        (Some(t), _) if town_shown => &t.0,
         _ => &chain.0,
     };
-    let progress: Progress = if town_shown {
+    let progress: Progress = if infra_shown {
+        infra
+            .as_deref()
+            .and_then(InfraMissions::progress)
+            .cloned()
+            .unwrap_or_default()
+    } else if town_shown {
         town.as_deref()
             .and_then(TownMissions::progress)
             .cloned()
@@ -1467,7 +1528,9 @@ pub fn steer(
     } else {
         missions.progress.clone()
     };
-    let moved = missions.is_changed() || town.as_ref().is_some_and(|t| t.is_changed());
+    let moved = missions.is_changed()
+        || town.as_ref().is_some_and(|t| t.is_changed())
+        || infra.as_ref().is_some_and(|t| t.is_changed());
     let mut next = view.clone();
     if !next.placed || (!next.touched && moved) {
         // Open on the current mission, until the player moves the view.
@@ -1577,25 +1640,34 @@ pub fn steer(
             {
                 pbd_app::economy::track_job(eco, save, None);
             }
-            if town_shown {
-                if let Some(t) = town.as_deref_mut()
-                    && let Some(p) = t.progress_mut()
-                    && p.focus_on(tree, &id)
-                {
-                    t.refocused = true;
-                    if missions.progress.focus.take().is_some() {
-                        missions.refocused = true;
-                    }
+            // One focus across the three trees (design 8): the picked
+            // tree's set, the other two's cleared.
+            let picked = if infra_shown {
+                infra.as_deref_mut().is_some_and(|t| {
+                    let on = t.progress_mut().is_some_and(|p| p.focus_on(tree, &id));
+                    t.refocused |= on;
+                    on
+                })
+            } else if town_shown {
+                town.as_deref_mut().is_some_and(|t| {
+                    let on = t.progress_mut().is_some_and(|p| p.focus_on(tree, &id));
+                    t.refocused |= on;
+                    on
+                })
+            } else {
+                let on = missions.progress.focus_on(tree, &id);
+                missions.refocused |= on;
+                on
+            };
+            if picked {
+                if (infra_shown || town_shown) && missions.progress.focus.take().is_some() {
+                    missions.refocused = true;
                 }
-            } else if missions.progress.focus_on(tree, &id) {
-                missions.refocused = true;
-                if let Some(t) = town.as_deref_mut()
-                    && t.progress().is_some_and(|p| p.focus.is_some())
-                {
-                    if let Some(p) = t.progress_mut() {
-                        p.focus = None;
-                    }
-                    t.refocused = true;
+                if !town_shown {
+                    clear_town_focus(town.as_deref_mut());
+                }
+                if !infra_shown {
+                    clear_infra_focus(infra.as_deref_mut());
                 }
             }
         }
@@ -1616,6 +1688,26 @@ pub fn steer(
     next.pan = snap(next.pan, k);
     if next != *view {
         *view = next;
+    }
+}
+
+/// Clear the town tree's focus, if it has one.
+fn clear_town_focus(town: Option<&mut TownMissions>) {
+    if let Some(t) = town
+        && let Some(p) = t.progress_mut()
+        && p.focus.take().is_some()
+    {
+        t.refocused = true;
+    }
+}
+
+/// Clear the infrastructure tree's focus, if it has one.
+fn clear_infra_focus(infra: Option<&mut InfraMissions>) {
+    if let Some(t) = infra
+        && let Some(p) = t.progress_mut()
+        && p.focus.take().is_some()
+    {
+        t.refocused = true;
     }
 }
 
@@ -2297,6 +2389,7 @@ pub fn press_track(
     save: Option<ResMut<pbd_app::saves::WorldSave>>,
     mut missions: ResMut<Missions>,
     town: Option<ResMut<TownMissions>>,
+    infra: Option<ResMut<InfraMissions>>,
 ) {
     let Some(pressed) = plaques
         .iter()
@@ -2308,7 +2401,7 @@ pub fn press_track(
     let (Some(mut eco), Some(mut save)) = (eco, save) else {
         return;
     };
-    track(&mut eco, &mut save, &mut missions, town, pressed);
+    track(&mut eco, &mut save, &mut missions, town, infra, pressed);
 }
 
 /// Make the job `mission` the active one (or none, if it already is), and
@@ -2318,6 +2411,7 @@ pub fn track(
     save: &mut pbd_app::saves::WorldSave,
     missions: &mut Missions,
     town: Option<ResMut<TownMissions>>,
+    infra: Option<ResMut<InfraMissions>>,
     mission: String,
 ) {
     let next = (eco.jobs.progress.focus.as_deref() != Some(mission.as_str())).then_some(mission);
@@ -2328,14 +2422,8 @@ pub fn track(
     if missions.progress.focus.take().is_some() {
         missions.refocused = true;
     }
-    if let Some(mut t) = town
-        && t.progress().is_some_and(|p| p.focus.is_some())
-    {
-        if let Some(p) = t.progress_mut() {
-            p.focus = None;
-        }
-        t.refocused = true;
-    }
+    clear_town_focus(town.map(|t| t.into_inner()));
+    clear_infra_focus(infra.map(|t| t.into_inner()));
 }
 
 /// `--track-job` (a capture instrument): the first taken job is tracked
@@ -2345,6 +2433,7 @@ pub fn scripted_track(
     save: Option<ResMut<pbd_app::saves::WorldSave>>,
     mut missions: ResMut<Missions>,
     town: Option<ResMut<TownMissions>>,
+    infra: Option<ResMut<InfraMissions>>,
     mut done: Local<bool>,
 ) {
     let (Some(mut eco), Some(mut save)) = (eco, save) else {
@@ -2358,5 +2447,5 @@ pub fn scripted_track(
     };
     *done = true;
     info!("--track-job: tracking {first}");
-    track(&mut eco, &mut save, &mut missions, town, first);
+    track(&mut eco, &mut save, &mut missions, town, infra, first);
 }

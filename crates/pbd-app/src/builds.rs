@@ -214,6 +214,11 @@ impl Builds {
             .collect()
     }
 
+    /// The save opening the pieces were read from.
+    pub fn serial(&self) -> Option<u64> {
+        self.serial
+    }
+
     /// Read the pieces from the save when a different world is open.
     pub fn follow_save(&mut self, save: &WorldSave) {
         if self.serial != Some(save.serial()) {

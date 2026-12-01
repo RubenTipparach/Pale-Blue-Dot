@@ -1029,6 +1029,11 @@ pub fn job_line(job: &Job, counts: &[u32], towns: &Towns) -> Localized {
 
 /// What a job asks for, named: a good, or a choice of goods.
 pub fn job_thing(job: &Job) -> Localized {
+    // An asked structure is named by its preset (`infrastructure-missions`
+    // design 11).
+    if job.kind == pbd_core::economy::jobs::JobKind::Build {
+        return tr(&format!("jobs.build.{}", job.thing));
+    }
     let first = job.thing.split('|').next().unwrap_or_default();
     if first.is_empty() {
         return Localized::empty();
@@ -1083,6 +1088,9 @@ impl Plugin for EconomyPlugin {
         }
         if !app.is_plugin_added::<crate::town_missions::TownMissionsPlugin>() {
             app.add_plugins(crate::town_missions::TownMissionsPlugin);
+        }
+        if !app.is_plugin_added::<crate::infra_missions::InfraMissionsPlugin>() {
+            app.add_plugins(crate::infra_missions::InfraMissionsPlugin);
         }
         app.init_resource::<Economy>()
             .add_systems(

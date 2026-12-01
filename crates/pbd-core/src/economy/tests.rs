@@ -481,6 +481,8 @@ fn the_same_day_gives_the_same_board_and_three_to_five_jobs() {
     let (j, t, v) = (jobs(), trade(), values());
     let b = board(&j, &t, &v);
     let none = BTreeSet::new();
+    // The board's jobs, without the asked structure of its own place.
+    let jobs_of = |v: Vec<Job>| v.into_iter().filter(|j| j.kind != JobKind::Build).count();
     for kind in SiteKind::ALL {
         let town = Town {
             site: 11,
@@ -491,13 +493,13 @@ fn the_same_day_gives_the_same_board_and_three_to_five_jobs() {
         for day in [0, 1, 7, 300] {
             let one = b.posted(town, day, 0, &none);
             assert_eq!(one, b.posted(town, day, 0, &none));
-            assert_eq!(one.len(), 3, "{kind:?}");
+            assert_eq!(jobs_of(one.clone()), 3, "{kind:?}");
             assert_eq!(
-                b.posted(town, day, 100, &none).len(),
+                jobs_of(b.posted(town, day, 100, &none)),
                 5,
                 "{kind:?}: more with goodwill"
             );
-            assert_eq!(b.posted(town, day, 40, &none).len(), 4);
+            assert_eq!(jobs_of(b.posted(town, day, 40, &none)), 4);
             for job in &one {
                 assert!(job.reward > 0 && job.id != 0);
             }
@@ -878,4 +880,89 @@ fn a_tracked_job_handed_in_is_no_longer_tracked() {
     );
     taken.hand_in(lamps.id, 5).unwrap();
     assert_eq!(taken.progress.focus, None);
+}
+
+// ---- asked structures (`infrastructure-missions` design 11)
+
+/// Each asked structure pays its preset's standard-size pieces at the
+/// roster's rate, rounded to 5, never under the floor; every preset is one
+/// the planner has.
+#[test]
+fn an_asked_structure_pays_by_its_size() {
+    use crate::building::presets::Presets;
+    use crate::building::site::Size;
+    let j = jobs();
+    let presets = Presets::shipped();
+    assert!(!j.asked.roster.is_empty());
+    let mut wrong = Vec::new();
+    for b in &j.asked.roster {
+        let preset = presets
+            .get(&b.preset)
+            .unwrap_or_else(|| panic!("{}", b.preset));
+        let pieces = preset.plan(Size::Standard).pieces().len() as u32;
+        let want = super::jobs::asked_coins(pieces, j.asked.coins_per_piece, j.asked.floor);
+        if b.coins != want {
+            wrong.push(format!("{}={want} ({pieces} pieces)", b.preset));
+        }
+        assert!(want >= u64::from(j.asked.floor));
+    }
+    assert!(wrong.is_empty(), "{wrong:?}");
+    assert_eq!(super::jobs::asked_coins(10, 4, 120), 120);
+    assert_eq!(super::jobs::asked_coins(52, 4, 120), 210);
+}
+
+/// A town asks for one structure at a time, kept for the roster's days;
+/// a church only in a walled town or a harbour; the ask is handed in by a
+/// finished site of its preset in that town, and not by one elsewhere.
+#[test]
+fn a_town_asks_for_one_structure_and_a_site_there_hands_it_in() {
+    let (j, t, v) = (jobs(), trade(), values());
+    let b = board(&j, &t, &v);
+    let village = Town {
+        site: 5,
+        kind: SiteKind::Village,
+        neighbours: &[6],
+        roads_to: &[],
+    };
+    for day in 0..200 {
+        let ask = b.asked_at(village, day).expect("a village asks");
+        assert_eq!(ask.kind, JobKind::Build);
+        assert_ne!(ask.thing, "church", "not in a village");
+        assert!(ask.reward >= u64::from(j.asked.floor));
+        // The same ask for the roster's days.
+        assert_eq!(b.asked_at(village, day - day % 9), Some(ask.clone()));
+        let posted = b.posted(village, day, 0, &BTreeSet::new());
+        assert_eq!(
+            posted.iter().filter(|j| j.kind == JobKind::Build).count(),
+            1
+        );
+    }
+    let walled = Town {
+        site: 7,
+        kind: SiteKind::Walled,
+        neighbours: &[6],
+        roads_to: &[],
+    };
+    assert!(
+        (0..400).any(|d| b
+            .asked_at(walled, d * 9)
+            .is_some_and(|a| a.thing == "church")),
+        "a walled town asks for a church some time"
+    );
+    let ask = b.asked_at(village, 0).unwrap();
+    let mut taken = TakenJobs::default();
+    taken.take(ask.clone()).unwrap();
+    let elsewhere = Happened::new(Kind::Raise, scoped(6, &ask.thing), 1);
+    assert!(
+        taken.record(&elsewhere).1.is_empty(),
+        "built in another town"
+    );
+    let other = Happened::new(Kind::Raise, scoped(5, "barn"), 1);
+    assert!(taken.record(&other).1.is_empty(), "another preset");
+    let here = Happened::new(Kind::Raise, scoped(5, &ask.thing), 1);
+    assert_eq!(taken.record(&here).1, vec![ask.id]);
+    // Handed in, it is gone from the board until the next ask.
+    taken.hand_in(ask.id, 5).unwrap();
+    let posted = b.posted(village, 0, 0, &taken.gone());
+    assert!(posted.iter().all(|j| j.kind != JobKind::Build));
 }

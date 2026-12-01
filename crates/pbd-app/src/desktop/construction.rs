@@ -326,6 +326,49 @@ pub struct SiteHud;
 #[derive(Component)]
 pub struct SiteHudLines;
 
+/// The infrastructure tree's `site` and `raise` (`infrastructure-missions`
+/// 3.2): a site set out, a site finished, raised as the missions' events.
+pub fn raise_site_missions(
+    save: Option<Res<WorldSave>>,
+    sites: Res<Sites>,
+    builds: Res<Builds>,
+    towns: Option<Res<pbd_app::towns::Towns>>,
+    mut watch: Local<pbd_app::construction::SiteWatch>,
+    mut seen: Local<Option<(u64, u64, u64)>>,
+    mut did: MessageWriter<pbd_app::missions::Did>,
+) {
+    let Some(save) = save else {
+        return;
+    };
+    let key = (save.serial(), sites.revision, builds.revision);
+    // Not before this opening's pieces are read, or a finished site would
+    // first be seen unfinished.
+    if *seen == Some(key) || builds.serial() != Some(key.0) {
+        return;
+    }
+    *seen = Some(key);
+    let anchors: Vec<(u32, Vec3)> = towns
+        .as_deref()
+        .map(|t| {
+            t.held
+                .iter()
+                .map(|h| (h.site.id, h.site.direction))
+                .collect()
+        })
+        .unwrap_or_default();
+    for h in pbd_app::construction::site_happenings(
+        &mut watch,
+        key.0,
+        &sites,
+        &builds.pieces,
+        &anchors,
+        PLANET_RADIUS,
+    ) {
+        info!("SITE mission event {:?} {}", h.kind, h.what);
+        did.write(pbd_app::missions::Did(h));
+    }
+}
+
 /// Keep the sites in step with the save, and the planner's data loaded.
 pub fn follow(save: Option<Res<WorldSave>>, mut sites: ResMut<Sites>) {
     if let Some(save) = save {
@@ -2271,6 +2314,7 @@ pub fn plugin(app: &mut App) {
                 paint_hud,
                 stake_keys,
                 draw_well_water.run_if(resource_exists::<PlanetFine>),
+                raise_site_missions,
             )
                 .chain()
                 .after(follow),

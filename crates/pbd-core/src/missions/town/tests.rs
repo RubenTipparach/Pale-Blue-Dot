@@ -77,7 +77,12 @@ fn the_shipped_town_tree_is_a_strict_tree_of_its_own() {
     let book = shipped_book();
     let file = town_file();
     let chain = town_chain();
-    assert_eq!(chain.missions.len(), 41);
+    // The seven road missions moved to the infrastructure tree
+    // (`infrastructure-missions` design 3).
+    assert_eq!(chain.missions.len(), 34);
+    for id in crate::missions::infrastructure::MOVED {
+        assert!(chain.get(id).is_none(), "{id} moved");
+    }
     let roots: Vec<&str> = chain
         .missions
         .iter()
@@ -112,7 +117,7 @@ fn the_shipped_town_tree_is_a_strict_tree_of_its_own() {
             .iter()
             .map(|m| u64::from(m.coins))
             .sum::<u64>(),
-        735
+        595
     );
     // The two trees never name each other.
     let starter = starter_file();
@@ -159,13 +164,6 @@ fn the_roads_carts_and_lamps_wait_and_block_nothing_else() {
         "lamps",
         "house",
         "logs",
-        "grinder",
-        "crush",
-        "mixer",
-        "gravel",
-        "mark",
-        "pave",
-        "join",
         "hammer",
         "mallet",
         "mason",
@@ -284,24 +282,7 @@ fn each_town_kind_counts_from_its_event() {
         );
     }
     assert!(p.is_done("lamps"));
-    // The roads (`townsfolk` design 45): the stations made and set down,
-    // stone crushed, gravel mixed, a plan staked and marked, paved, and a
-    // paved cell beside a town.
-    for (kind, what, count) in [
-        (Kind::Craft, "block:grinder", 1),
-        (Kind::Place, "block:grinder", 1),
-        (Kind::Craft, "recipe:crushed-stone", 9),
-        (Kind::Craft, "block:mixer", 1),
-        (Kind::Place, "block:mixer", 1),
-        (Kind::Craft, "recipe:mixed-gravel", 8),
-        (Kind::Stake, "stake", 2),
-        (Kind::Mark, "cell", 8),
-        (Kind::Pave, "gravel", 8),
-        (Kind::Pave, "joined", 1),
-    ] {
-        p.record(&chain, &Happened::new(kind, what, count), &none);
-    }
-    assert!(p.is_done("join"));
+    // The roads are the infrastructure tree's now (its own tests).
     // The carts (`land-transport` design 11): wheels, a hand cart set down
     // and hauling, a horse bought and hitched, and a drive on the road.
     p.record(&chain, &Happened::new(Kind::Craft, "wheel", 2), &none);
@@ -355,7 +336,7 @@ fn each_town_kind_counts_from_its_event() {
     assert_eq!(step.done, ["tower"]);
     // Every mission is done, and nothing is open.
     assert_eq!(p.current(&chain), None);
-    assert_eq!(p.done.len(), 41);
+    assert_eq!(p.done.len(), 34);
 }
 
 /// Task 2.3: a mission's coins are paid by the count that finishes it, and

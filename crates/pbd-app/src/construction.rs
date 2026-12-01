@@ -409,6 +409,77 @@ pub fn good_name(name: &str) -> pbd_core::locale::Localized {
     }
 }
 
+/// What the sites have raised for the missions (`infrastructure-missions`
+/// 3.2): each site's id with whether it was finished when last seen, and
+/// the save opening it was seen in.
+#[derive(Default)]
+pub struct SiteWatch {
+    serial: Option<u64>,
+    seen: BTreeMap<u64, bool>,
+}
+
+/// How far from a town's anchor a finished site counts as built in that
+/// town, for the structure it asked for (`infrastructure-missions` design
+/// 11): its claim, metres along the ground. Recommendation taken.
+pub const CLAIM_M: f32 = 150.0;
+
+/// The `site` and `raise` happenings since the last look: a site that
+/// appeared (`site <preset>`) and one that became finished (`raise
+/// <preset>`, a wall by its cells, and `raise <town>:<preset>` for each
+/// town whose claim holds it, `towns` being each town's site and anchor
+/// direction). The first look in an opening counts nothing, so sites set
+/// out or finished before it are never counted again.
+pub fn site_happenings(
+    watch: &mut SiteWatch,
+    serial: u64,
+    sites: &Sites,
+    pieces: &BTreeMap<u64, pbd_core::building::Piece>,
+    towns: &[(u32, Vec3)],
+    radius_m: f32,
+) -> Vec<pbd_core::missions::Happened> {
+    use pbd_core::missions::infrastructure::{raised, site_name};
+    use pbd_core::missions::{Happened, Kind};
+    let first = watch.serial != Some(serial);
+    if first {
+        watch.serial = Some(serial);
+        watch.seen.clear();
+    }
+    let mut out = Vec::new();
+    let raise = |out: &mut Vec<Happened>, body: &SiteBody| {
+        let (what, n) = raised(body);
+        if let Some(at) = pbd_core::cell_key::key_direction(body.chart.origin) {
+            for (site, d) in towns {
+                if d.angle_between(at) * radius_m <= CLAIM_M {
+                    out.push(Happened::new(
+                        Kind::Raise,
+                        pbd_core::economy::jobs::scoped(*site, &what),
+                        1,
+                    ));
+                }
+            }
+        }
+        out.push(Happened::new(Kind::Raise, what, n));
+    };
+    for (id, s) in &sites.by_id {
+        if s.body.cleared {
+            continue;
+        }
+        let done =
+            pbd_core::building::site::progress(&s.charted, s.body.marked.len(), pieces).finished;
+        match watch.seen.insert(*id, done) {
+            None if !first => {
+                out.push(Happened::new(Kind::Site, site_name(&s.body), 1));
+                if done {
+                    raise(&mut out, &s.body);
+                }
+            }
+            Some(false) if done => raise(&mut out, &s.body),
+            _ => {}
+        }
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

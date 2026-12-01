@@ -274,9 +274,11 @@ pub fn show_line(
         (Without<TrackerTitleIcon>, Without<TrackerRow>),
     >,
     mut mission_icon: Local<Option<(String, Handle<Image>)>>,
-    (town, town_chain): (
+    (town, town_chain, infra, infra_chain): (
         Option<Res<pbd_app::town_missions::TownMissions>>,
         Option<Res<pbd_app::town_missions::TownChain>>,
+        Option<Res<pbd_app::infra_missions::InfraMissions>>,
+        Option<Res<pbd_app::infra_missions::InfraChain>>,
     ),
     (eco, towns, view): (
         Option<Res<pbd_app::economy::Economy>>,
@@ -335,6 +337,17 @@ pub fn show_line(
             .and_then(|_| p.focused(c))
             .map(|m| (m, p))
     });
+    // The infrastructure tree's pick, as the town tree's
+    // (`infrastructure-missions` design 8: one focus across three trees).
+    let infra_progress = infra.as_deref().and_then(|t| t.progress());
+    let infra_tree = infra_chain.as_deref().map(|c| &c.0);
+    let infra_focus = infra_progress.zip(infra_tree).and_then(|(p, c)| {
+        p.focus
+            .as_deref()
+            .and_then(|_| p.focused(c))
+            .map(|m| (m, p))
+    });
+    let town_focus = town_focus.or(infra_focus);
     let mission = job
         .as_ref()
         .map(|(m, p)| (m, *p))
@@ -370,6 +383,12 @@ pub fn show_line(
         .map(|(t, _)| t.clone())
         .or_else(|| {
             town.as_deref()
+                .and_then(|t| t.notice.as_ref())
+                .map(|(t, _, _)| t.clone())
+        })
+        .or_else(|| {
+            infra
+                .as_deref()
                 .and_then(|t| t.notice.as_ref())
                 .map(|(t, _, _)| t.clone())
         });

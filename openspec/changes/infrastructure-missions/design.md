@@ -255,7 +255,9 @@ worlds today, so the move keeps all of it:
   - open with counts in the town record: open with the same counts;
   - the town record's focus on a moved mission: the infrastructure record
     takes the focus.
-  The new record is written first; the town record is not rewritten.
+  The new record is written first; the town record keeps every done id
+  (the town tree's own count drops the open counts of ids it lacks, as it
+  always has: a rollback finds those roads done, the open one restarted).
 - **The town record keeps its entries for the moved ids, unread** (ids are
   append-only, never renamed; a later tree drops an id and leaves it in an
   old record). A build without this change still reads them, so a rollback
@@ -382,8 +384,17 @@ posts, houses, Inns", "and churches".
   screenshots).
 - **The `commission` mission** (Town branch, after `ask`) counts one asked
   structure handed in.
-- **Saves**: the open ask is part of the town's growth record, defaulted
-  empty on an older record.
+- **As built (2026-12-01)**: an ask is a town job of its own kind,
+  `JobKind::Build`, on a board place of its own (`jobs.ron` `asked`), so it
+  is taken, tracked, handed in and paid as every job is, and saved in the
+  jobs record a world already has: no growth record, and nothing to migrate.
+  It stays posted for `days` (9) and is gone once handed in. Until towns
+  grow by stage, a church is asked by a walled town or a harbour. The
+  well, which is not a building preset, waits for town growth's wants.
+  Payouts as built: trading post 150, house 220, cottage 120, inn 275,
+  shop 120, church 365 (a test holds them to the rule).
+- **`ask` and `commission`** count `job build` hand-ins (1, then 2 more)
+  until town growth brings the other wants.
 
 ## Risks / Trade-offs
 
