@@ -172,6 +172,67 @@ pub fn approach(cfg: &BodyConfig, body_c: f32, target_c: f32, dt: f32) -> f32 {
     target_c + (body_c - target_c) * (-dt / cfg.time_constant_s).exp()
 }
 
+/// What sets the strains' rates this tick ("Heat and cold build over time").
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct StrainInput {
+    pub feel_c: f32,
+    /// Water, pts.
+    pub water: f32,
+    pub wet: bool,
+    pub hungry: bool,
+    pub still: bool,
+    /// Sprinting or swimming hard.
+    pub hard: bool,
+    /// Within a fire's reach or under a shelter.
+    pub warmed: bool,
+}
+
+/// Heat and cold strain, deg C, after `dt` seconds of play.
+pub fn step_strains(
+    cfg: &BodyConfig,
+    heat_c: f32,
+    cold_c: f32,
+    i: &StrainInput,
+    dt: f32,
+) -> (f32, f32) {
+    let hours = dt / (crate::daylight::DAY_S / 24.0);
+    let h = &cfg.heat_strain;
+    let dryness = (1.0 - i.water / h.dry_from.max(1e-3)).clamp(0.0, 1.0);
+    let hotness = ((i.feel_c - h.warm_from_c) / h.span_c).clamp(0.0, h.max_hotness);
+    let heat = if dryness > 0.0 && hotness > 0.0 {
+        let ex = if i.hard { 1.0 + h.exertion_mult } else { 1.0 };
+        heat_c + h.rise_c_per_h * dryness * hotness * ex * hours
+    } else {
+        let r = if dryness > 0.0 {
+            h.recover_c_per_h
+        } else {
+            h.recover_watered_c_per_h
+        };
+        heat_c - r * hours
+    };
+    let c = &cfg.cold_strain;
+    let coldness = ((c.cold_from_c - i.feel_c) / c.span_c).clamp(0.0, c.max_coldness);
+    let cold = if coldness > 0.0 && !i.warmed {
+        let mut mult = 1.0;
+        if i.wet {
+            mult += c.wet_add;
+        }
+        if i.hungry {
+            mult += c.hungry_add;
+        }
+        if i.still {
+            mult += c.still_add;
+        }
+        if i.hard {
+            mult -= c.exertion_sub;
+        }
+        cold_c + c.fall_c_per_h * coldness * mult.max(c.min_mult) * hours
+    } else {
+        cold_c - c.recover_c_per_h * hours
+    };
+    (heat.clamp(0.0, h.max_c), cold.clamp(0.0, c.max_c))
+}
+
 /// The body's state (design 14's table).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum BodyState {

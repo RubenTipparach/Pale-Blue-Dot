@@ -2771,6 +2771,10 @@ survival:
     dry: Dry
     thirsty: Thirsty
     very_thirsty: Very thirsty
+    hungry: Hungry
+    hot: Too hot
+    cold: Cold
+    freezing: Freezing
     protected: Protected
   repaired: "{tool} repaired"
   water: water

@@ -1,0 +1,23 @@
+// Heat builds over time (survival-mode, "Heat and cold build over time",
+// 2026-11-30): the desert spawn at midsummer from late morning, started
+// nearly out of water (`PBD_SURVIVAL_STATE=dry`, set once), left in the sun
+// with a sprint until the body reaches heat stroke, then to water to drink.
+(
+    goal: "Goal: heat stroke when dry in the desert, then drink",
+    spawn: Some("desert"),
+    hour: 10.0,
+    day: Some(100),
+    survival: true,
+    shots: [
+        (
+            caption: "Dry in the desert sun",
+            max_s: 900.0,
+            acts: [Look(0.0, 0.0, 1.0), Still, Hold("Shift+W", 40.0), Wait(200.0), Still, Wait(200.0), Still, Wait(200.0), Still],
+        ),
+        (
+            caption: "Drink",
+            max_s: 900.0,
+            acts: [Fresh, Drink(12), Still, Wait(240.0), Still],
+        ),
+    ],
+)

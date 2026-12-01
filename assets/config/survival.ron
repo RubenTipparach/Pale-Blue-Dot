@@ -171,6 +171,41 @@
         hurt_per_s: 0.2,
         // Health lost at once on a heat stroke.
         stroke_pts: 10.0,
+        // Heat and cold build over time (design, "Heat and cold build over
+        // time", owner 2026-11-30; rates a recommendation taken). Strains in
+        // deg C, rates per game hour (120 s of play), added to the target.
+        // Heat: rise x dryness (0 at dry_from water pts, 1 empty) x hotness
+        // ((feel - warm_from_c) / span_c, deg C, up to max_hotness) x
+        // (1 + exertion_mult sprinting).
+        heat_strain: (
+            rise_c_per_h: 1.6,
+            dry_from: 30.0,
+            warm_from_c: 14.0,
+            span_c: 6.0,
+            max_hotness: 1.5,
+            exertion_mult: 0.5,
+            recover_c_per_h: 2.0,
+            recover_watered_c_per_h: 4.0,
+            after_stroke_c: 1.5,
+            max_c: 5.0,
+        ),
+        // Cold: fall x coldness ((cold_from_c - feel) / span_c, deg C, up to
+        // max_coldness) x (1 + wet_add + hungry_add + still_add -
+        // exertion_sub, at least min_mult). By a fire, sheltered or not cold:
+        // recover_c_per_h.
+        cold_strain: (
+            fall_c_per_h: 0.5,
+            cold_from_c: 15.0,
+            span_c: 8.0,
+            max_coldness: 1.5,
+            wet_add: 1.0,
+            hungry_add: 0.5,
+            still_add: 0.4,
+            exertion_sub: 0.5,
+            min_mult: 0.25,
+            recover_c_per_h: 4.0,
+            max_c: 5.0,
+        ),
     ),
     // Design 14: a heat stroke passes the player out.
     pass_out: (

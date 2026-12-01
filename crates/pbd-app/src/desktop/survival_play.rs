@@ -1464,7 +1464,8 @@ fn recipes_for_mode(save: Res<WorldSave>, recipes: Option<ResMut<pbd_app::config
 /// dropped a step ahead with the player alive, for its look and its map
 /// marker), `bedroll` (a bedroll laid a step ahead), `still` (every still
 /// placed by `--place-row` given four sips of sea water and three minutes
-/// of boiling, so three are fresh). Once, at the start.
+/// of boiling, so three are fresh), `dry` (water 5, once) and
+/// `cold-start` (food 10 and wet, once). Once, at the start.
 fn instrument(
     mut commands: Commands,
     mut save: ResMut<WorldSave>,
@@ -1487,7 +1488,10 @@ fn instrument(
     if time.elapsed_secs() < after_s {
         return;
     }
-    let once = matches!(state.as_str(), "dead" | "bag" | "bedroll" | "still" | "out");
+    let once = matches!(
+        state.as_str(),
+        "dead" | "bag" | "bedroll" | "still" | "out" | "dry" | "cold-start"
+    );
     if once && *done >= 2 {
         return;
     }
@@ -1586,6 +1590,14 @@ fn set_state(world: &mut World, state: &str, first: bool) {
             v.body_c = 34.8;
             v.health = 80.0;
             v.food_fp = 30.0;
+        }
+        // Set once, then left to the rules ("Heat and cold build over
+        // time"): a nearly empty water bar, for the heat's climb.
+        "dry" => v.water = 5.0,
+        // Set once: hungry and wet as after a swim, for the cold's fall.
+        "cold-start" => {
+            v.food_fp = 10.0;
+            v.wet_s = cfg.body.feel.wet_s;
         }
         "under" => {
             v.breath.breath_s = 12.0;

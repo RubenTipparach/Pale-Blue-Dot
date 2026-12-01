@@ -2202,3 +2202,78 @@ taken (ask only with screenshots):
   (drop 31). Three roast meats were eaten, and the drop was pulled into the
   freed slot. The save's line is `pick 31 ... gbroken-stone-pickaxe,1`. A
   repro record at the drop is beside the shots.
+
+## Heat and cold build over time (owner, 2026-11-30)
+
+The owner: "Heat stroke is caused by hot temp and low water content. So
+behind dehydrated in a desert long enough and body temp will rise". And on
+the cold: "Cold barely registers? We'll make it register".
+
+**The finding.** Design 13's body heads for a target set by the feel alone
+(`target_c`, a 240 s time constant). A stroke needs a target of 40 C, which
+is a feel of 51 C watered or 41 C dry; the generated desert's day feels
+19-20 C (run 7) and the tundra's dusk 8 C (run 6), so the body never left
+37 C. Nothing built up with time: an hour dry in the sun was the same as a
+minute.
+
+**The model.** Two strains, each in deg C, are kept in the player's vitals
+and added to design 13's target (`target = feel target + heat strain - cold
+strain`); the body still approaches its target with the same time constant.
+
+- *Heat strain* rises at `heat_strain.rise_c_per_h` (per game hour, 120 s of
+  play) x dryness x hotness x (1 + `exertion_mult` while sprinting or
+  swimming hard). Dryness is 0 at `dry_from` water and above, 1 at an empty
+  bar. Hotness is `(feel - warm_from_c) / span_c`, 0 to `max_hotness`. With
+  either at 0 (a drink above `dry_from`, shade, the evening) it falls at
+  `recover_c_per_h`, or `recover_watered_c_per_h` once watered. A heat stroke
+  takes the strain down to `after_stroke_c`, so staying dry in the sun brings
+  the next one sooner than the first but not at once. Capped at `max_c`.
+- *Cold strain* rises at `cold_strain.fall_c_per_h` x coldness x (1 +
+  `wet_add` while wet + `hungry_add` while food is below
+  `health.hungry_below_fp` + `still_add` while standing still -
+  `exertion_sub` while sprinting or swimming hard), never below
+  `min_mult`. Coldness is `(cold_from_c - feel) / span_c`, 0 to
+  `max_coldness`. Within a fire's reach, under a shelter, or with no
+  coldness, it falls at `recover_c_per_h`. Capped at `max_c`.
+
+**Rates (recommendation taken, ask only with screenshots).** Desert day
+(feel 19.3 C, hotness 0.88), water bar empty: the strain grows about
+1.06 C an hour, so the body is hot (38 C) in about an hour, exhausted
+(39.5 C) after about two and a half, and has its stroke within about
+three and a half game hours (about 7 minutes of play). Watered (at or above
+30 of 100) it stays at 37 C. Tundra night (feel 3 C, coldness 0.9), wet
+from a swim, hungry and standing still: 0.5 x 0.9 x 2.9 = 1.3 C an hour,
+cold (35.5 C) in about an hour and a half and hypothermia (34.5 C) in
+about two and a half. Fed, dry and walking there: 0.45 C an hour, about
+six hours to hypothermia. Beside a fire or in a shelter it falls back at
+3 C an hour. Tunables in `assets/config/survival.ron`, `body.heat_strain`
+and `body.cold_strain`; saves from before load with both strains at 0
+(serde defaults).
+
+Left for later: warm food as a warmer (it is not a separate food state in
+the core yet).
+
+### Run 13 (2026-11-30): heat and cold over time, played
+
+Shots, positions and numbers in `docs/screenshots/2026-11-30-survival-heat/`.
+The desert (feel 17-19 C) dry from 10:00 reached heat stroke at about 14:40
+(4.7 game hours); the trunk's start (feel 23-26 C) at 2.8 hours. The tundra
+at night measured air 8.2 C, feel 7.7 C (not run 6's assumed -18 C), so
+`cold_strain.cold_from_c` was set to 15 C over a span of 8 C (recommendation
+taken): wet for the first minute, hungry and still, hypothermia at 3.2
+hours. A fed, walking player there loses about 0.45 C an hour, so a whole
+night in the open is cold but survivable; a fire or a shelter turns it back.
+
+- **Game bug found and fixed: the stroke left the body in exhaustion.**
+  Held at 39.8 C after passing out (the out-cold target is reached with the
+  240 s time constant), the exhaustion drain and the empty water bar killed
+  the player before it could reach water. The stroke now drops the body to
+  `pass_out.cool_to_c` at once.
+- **State notes** (engagement): "Too hot", "Cold", "Freezing" and "Hungry"
+  show once as the body or the food crosses into the state
+  (`survival.note.*`).
+- Open: the drink-and-recover leg and the warm-up at a fire were not seen in
+  play (the bot died first in both); they are pinned by
+  `drinking_and_the_night_bring_a_hot_body_back` and
+  `wet_hungry_and_still_on_the_tundra_night_reaches_hypothermia`. Warm food
+  is not a warmer yet.

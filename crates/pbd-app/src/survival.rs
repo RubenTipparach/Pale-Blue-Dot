@@ -787,6 +787,7 @@ pub(crate) fn tick(
         conditions.exposure.worn = WornRecord::of(&save).worn();
         // ---- falls (design 3), read off the motion along up
         let vertical = velocity.0.dot(up);
+        conditions.still = (velocity.0 - up * vertical).length() < 0.3;
         let wet = match (sea.as_ref(), config.as_deref()) {
             (Some(sea), Some(config)) => sea.state(config, point),
             _ => Default::default(),
@@ -902,7 +903,7 @@ pub(crate) fn tick(
         watch.feel_log_s = 0.0;
         let e = &conditions.exposure;
         info!(
-            "SURVIVAL_FEEL air {:.1} C sun {:.0} W/m2 humid {:.2} wind {:.1} shaded {} sheltered {} wet {} feel {:.1} C body {:.2} C",
+            "SURVIVAL_FEEL air {:.1} C sun {:.0} W/m2 humid {:.2} wind {:.1} shaded {} sheltered {} wet {} feel {:.1} C body {:.2} C heat strain {:.2} cold strain {:.2} water {:.0} food {:.0}",
             e.air_c,
             e.sunlight_wm2,
             e.humidity,
@@ -911,7 +912,11 @@ pub(crate) fn tick(
             e.sheltered,
             e.wet,
             tick.feel_c,
-            vitals.as_ref().map_or(f32::NAN, |v| v.body_c)
+            vitals.as_ref().map_or(f32::NAN, |v| v.body_c),
+            vitals.as_ref().map_or(f32::NAN, |v| v.heat_strain_c),
+            vitals.as_ref().map_or(f32::NAN, |v| v.cold_strain_c),
+            vitals.as_ref().map_or(f64::NAN, |v| v.water),
+            vitals.as_ref().map_or(f64::NAN, |v| v.food_fp)
         );
     }
     if let Some(v) = vitals.as_ref() {

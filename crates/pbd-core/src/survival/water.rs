@@ -52,6 +52,14 @@ pub enum Note {
     VeryThirsty,
     /// A strike at a protected animal.
     Protected,
+    /// Food fell below `health.hungry_below_fp`.
+    Hungry,
+    /// The body became hot.
+    Hot,
+    /// The body became cold (shivering).
+    Cold,
+    /// Hypothermia.
+    Freezing,
 }
 
 impl Note {
@@ -63,6 +71,10 @@ impl Note {
             Note::Thirsty => "survival.note.thirsty",
             Note::VeryThirsty => "survival.note.very_thirsty",
             Note::Protected => "survival.note.protected",
+            Note::Hungry => "survival.note.hungry",
+            Note::Hot => "survival.note.hot",
+            Note::Cold => "survival.note.cold",
+            Note::Freezing => "survival.note.freezing",
         })
     }
 }
