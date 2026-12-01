@@ -36,6 +36,10 @@ Planning only. Nothing below starts until the owner asks for it (CLAUDE.md,
 - [x] 0.8a The owner's review (2026-12-01): the command module's window turned
       to face the viewer; a glass cupola and a Soyuz-style module baked as
       models with their own sheets, in a Command modules row.
+- [x] 0.8b Tenebris as of `cc4dac5` (its 21 newer part sheets) and two-to-one
+      modules: tanks and command modules 6 m tall, panel rows repeated, command
+      modules on a collar; the nuclear, fusion and ion engines in an orbital
+      yard row.
 - [x] 0.9 One ring wide (design, "One ring wide"): the VAB's grid one ring, the
       ring-2 to ring-4 presets gone, nuclear and antimatter parts off the pad's
       palette, the presets' upper stages chemical.

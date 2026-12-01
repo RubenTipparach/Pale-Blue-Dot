@@ -193,7 +193,7 @@ form.addroute select{font:inherit;font-size:13.5px;background:var(--panel-2);col
     <button class="tab" role="tab" data-tab="fusion" aria-selected="false"><img src="ship-tiers/fusion.png?v=1" alt=""><b>Fusion</b><span>tier 2 &middot; fusion power</span></button>
     <button class="tab" role="tab" data-tab="antimatter" aria-selected="false"><img src="ship-tiers/antimatter.png?v=1" alt=""><b>Antimatter</b><span>tier 3 &middot; the collider</span></button>
     <button class="tab" role="tab" data-tab="plan" aria-selected="false"><img src="ship-tiers/navcomp.png?v=1" alt=""><b>Planner</b><span>nodes &middot; Taper &middot; Aubade</span></button>
-    <button class="tab" role="tab" data-tab="ten" aria-selected="false"><img src="ship-tiers/tenebris/command_module_face.png?v=1" alt=""><b>Tenebris look</b><span>eight designs</span></button>
+    <button class="tab" role="tab" data-tab="ten" aria-selected="false"><img src="ship-tiers/tenebris/command_module_face.png?v=1" alt=""><b>Tenebris look</b><span>eight designs, two to one</span></button>
   </div>
   <div class="stage" id="stage">
     <canvas id="view" aria-label="The current tier's 3D view"></canvas>
@@ -2404,24 +2404,47 @@ function buildAmCourse() {
 const TENP = PX + "tenebris/";
 const TEN = {focus: "all", time: "day"};
 const TEN_DESIGNS = [
-  {id: "classic", name: "Tenebris classic", note: "Tenebris JS's own stack: engine, three tanks, command module",
-    cols: [[0, 0, "ETTTC"]], tower: true},
+  {id: "classic", name: "Tenebris classic", note: "Tenebris JS's own stack, two to one: engine, two tanks, the command module on its collar",
+    cols: [[0, 0, "ETTC"]], tower: true},
   {id: "cupola", name: "Glass cupola", note: "A command module of six glass panes: the crew sees out on every side",
-    cols: [[0, 0, "ETTTG"]]},
-  {id: "soyuz", name: "Soyuz-style", note: "A descent module with a round window under a rounded orbital module and its docking ring",
-    cols: [[0, 0, "ETTTS"]]},
-  {id: "twostage", name: "Two-stage orbiter", note: "A booster stage, a second engine as the stage break, then a Soyuz-style crew stage",
-    cols: [[0, 0, "ETTTETS"]]},
+    cols: [[0, 0, "ETG"]]},
+  {id: "soyuz", name: "Soyuz-style", note: "Mk2 tanks under a descent module with a round window and a rounded orbital module",
+    cols: [[0, 0, "EMMS"]]},
+  {id: "twostage", name: "Two-stage orbiter", note: "A booster stage, Tenebris's stage separator, a vacuum engine, then a Soyuz-style crew stage",
+    cols: [[0, 0, "ETTDVMS"]]},
   {id: "lander", name: "Lantern lander", note: "Squat for a small moon: three short pods round a crew column",
-    cols: [[0, 0, "ETC"], [1, 0, "EN"], [-1, 1, "EN"], [0, -1, "EN"]]},
+    cols: [[0, 0, "EhhC"], [1, 0, "Eh"], [-1, 1, "Eh"], [0, -1, "Eh"]]},
   {id: "tricore", name: "Tri-core heavy", note: "Two side cores beside a taller crewed core",
-    cols: [[0, 0, "ETTTTC"], [1, 0, "ETTTN"], [-1, 0, "ETTTN"]]},
-  {id: "crew", name: "Ring crew ship", note: "A full ring of six around the core: a walkable crew rocket",
-    cols: [[0, 0, "ETTTTTG"], ...NB.map(([q, r]) => [q, r, "ETTN"])]},
-  {id: "lifter", name: "Heavy lifter", note: "Three tall boosters round an uncrewed cargo core",
-    cols: [[0, 0, "ETTTTTTN"], [1, 0, "ETTTTN"], [-1, 1, "ETTTTN"], [0, -1, "ETTTTN"]]},
+    cols: [[0, 0, "ETTTC"], [1, 0, "ETTN"], [-1, 0, "ETTN"]]},
+  {id: "crew", name: "Ring crew ship", note: "A full ring of six around the core, one ring wide, a glass cupola on top",
+    cols: [[0, 0, "ETTG"], ...NB.map(([q, r]) => [q, r, "ETN"])]},
+  {id: "lifter", name: "Heavy lifter", note: "Large tanks and a large cargo bay on the core, three cryo boosters round it",
+    cols: [[0, 0, "ELLZN"], [1, 0, "EYYN"], [-1, 1, "EYYN"], [0, -1, "EYYN"]]},
 ];
-const TEN_PART = {E: "engine", T: "tank", C: "capsule", N: "nose", G: "cupola", S: "soyuz"};
+// Tenebris's nuclear, fusion and ion engines and its reactor cores: fitted in an orbital yard, never on a pad
+// rocket (design, "One ring wide"), so they stand apart in a row of their own
+const TEN_YARD = {id: "yard", name: "Orbital yard parts", note: "Tenebris's nuclear, fusion and ion engines and reactor cores: fitted in orbit, never launched from the ground",
+  parts: "npgqijfuRr", z: 20, gap: 3.6};
+// a part: its height in metres and its pieces [model, Tenebris sheet, height up the part]. Tanks and command
+// modules are two to one (6 m on a 2.833 m cell); engines, the separator and the short tank are 2 m
+const TEN_PART = {
+  E: {name: "Engine", h: 2, p: [["engine", "medium_engine"]]}, V: {name: "Vacuum engine", h: 2, p: [["engine", "vacuum_engine"]]},
+  T: {name: "Fuel tank", h: 6, p: [["tall_tank", "medium_fuel_tank"]]}, M: {name: "Fuel tank mk2", h: 6, p: [["tall_tank", "fuel_tank_mk2"]]},
+  K: {name: "Fuel tank mk3", h: 6, p: [["tall_tank", "fuel_tank_mk3"]]}, L: {name: "Large fuel tank", h: 6, p: [["tall_tank", "large_fuel_tank"]]},
+  Y: {name: "Cryo tank", h: 6, p: [["tall_tank", "cryo_tank"]]}, X: {name: "Cargo bay", h: 6, p: [["tall_tank", "cargo_bay"]]},
+  Z: {name: "Large cargo bay", h: 6, p: [["tall_tank", "large_cargo_bay"]]},
+  h: {name: "Short tank", h: 2, p: [["tank", "medium_fuel_tank"]]}, D: {name: "Stage separator", h: 2, p: [["tank", "stage_separator"]]},
+  C: {name: "Command module", h: 6, p: [["collar", "command_module", 0], ["capsule", "command_module", 4]]},
+  G: {name: "Glass cupola", h: 6, p: [["collar", "command_module", 0], ["cupola", "cupola_module", 4]]},
+  S: {name: "Soyuz-style", h: 6, p: [["collar", "command_module", 0], ["soyuz", "soyuz_module", 4]]},
+  N: {name: "Nose module", h: 6, p: [["collar", "command_module", 0], ["capsule", "nose_module", 4]]},
+  n: {name: "Nuclear thermal", h: 2, p: [["engine", "nuclear_thermal_engine"]]}, p: {name: "Nuclear pulse", h: 2, p: [["engine", "nuclear_pulse_drive"]]},
+  g: {name: "Gas core", h: 2, p: [["engine", "gas_core_engine"]]}, q: {name: "Fission fragment", h: 2, p: [["engine", "fission_fragment_drive"]]},
+  i: {name: "Ion drive", h: 2, p: [["engine", "ion_drive"]]}, j: {name: "Ion thruster", h: 2, p: [["engine", "ion_thruster"]]},
+  f: {name: "Fusion drive", h: 2, p: [["engine", "fusion_drive"]]}, u: {name: "Fusion torch", h: 2, p: [["engine", "fusion_torch"]]},
+  R: {name: "Reactor core", h: 2, p: [["tank", "reactor_core"]]}, r: {name: "Compact reactor", h: 2, p: [["tank", "compact_reactor_core"]]},
+};
+const tenHeight = parts => [...parts].reduce((a, ch) => a + TEN_PART[ch].h, 0);
 const TEN_SPACING = 20, TEN_Z = -4;
 let TEN_GEO = null, TEN_MAT = null;
 function tenGeo() {
@@ -2447,20 +2470,16 @@ function windowGlowMap(name, panelOnly) {
   };
   img.src = TENP + name + ".png" + V; return t;
 }
-function tenMats(W) {
-  if (TEN_MAT) return TEN_MAT;
-  const T = n => { const t = tex(TENP + n, 1, 1); t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; return t; };
-  TEN_MAT = {
-    capsule: std({map: T("command_module"), roughness: 0.7, metalness: 0.1, emissive: 0xffffff, emissiveMap: windowGlowMap("command_module", true), emissiveIntensity: 0.12}),
-    cupola: std({map: T("cupola_module"), roughness: 0.45, metalness: 0.1, emissive: 0xffffff, emissiveMap: windowGlowMap("cupola_module"), emissiveIntensity: 0.12}),
-    soyuz: std({map: T("soyuz_module"), roughness: 0.7, metalness: 0.1, emissive: 0xffffff, emissiveMap: windowGlowMap("soyuz_module"), emissiveIntensity: 0.12}),
-    nose: std({map: T("nose_module"), roughness: 0.7, metalness: 0.1}),
-    tank: std({map: T("medium_fuel_tank"), roughness: 0.7, metalness: 0.1}),
-    engine: std({map: T("medium_engine"), roughness: 0.6, metalness: 0.25}),
-    tower: std({map: T("launch_tower"), roughness: 0.8, alphaTest: 0.5, side: THREE.DoubleSide}),   // an open lattice: its panes are clear
-  };
-  W.emissive.push(TEN_MAT.capsule, TEN_MAT.cupola, TEN_MAT.soyuz);
-  return TEN_MAT;
+const TEN_GLOW = {command_module: true, cupola_module: false, soyuz_module: false};   // sheets with lit windows (true: only the window panel)
+function tenMat(W, sheet) {
+  TEN_MAT = TEN_MAT || {};
+  if (TEN_MAT[sheet]) return TEN_MAT[sheet];
+  const t = tex(TENP + sheet, 1, 1); t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+  const glow = sheet in TEN_GLOW, o = {map: t, roughness: sheet === "cupola_module" ? 0.45 : 0.7, metalness: /engine|drive|thruster|torch/.test(sheet) ? 0.25 : 0.1};
+  if (sheet === "launch_tower") Object.assign(o, {roughness: 0.8, alphaTest: 0.5, side: THREE.DoubleSide});   // an open lattice: its panes are clear
+  if (glow) Object.assign(o, {emissive: 0xffffff, emissiveMap: windowGlowMap(sheet, TEN_GLOW[sheet]), emissiveIntensity: 0.12});
+  const m = std(o); if (glow) W.emissive.push(m);
+  return (TEN_MAT[sheet] = m);
 }
 // a hex prism with every side face carrying the whole side tile (u0..u1) and the caps the cap tile, as
 // Tenebris's launch tower segments do
@@ -2475,17 +2494,22 @@ function towerSegGeo(h) {
   const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(p, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(n, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(u, 2));
   return g;
 }
-function tenCraft(W, D) {
-  const G = tenGeo(), M = tenMats(W), g = new THREE.Group(); let top = 0;
-  for (const [q, r, parts] of D.cols) {
-    const [x, z] = hexXZ(q, r);
-    [...parts].forEach((ch, i) => {
-      const k = TEN_PART[ch], m = new THREE.Mesh(G[k === "nose" ? "capsule" : k], M[k]);
-      m.position.set(x, i * 2, z); m.rotation.y = -Math.PI / 3;   // a window face (the module's +x side) toward the viewer, a whole hex step
+function tenColumn(W, g, x, z, parts) {
+  const G = tenGeo(); let y = 0;
+  for (const ch of parts) {
+    const P = TEN_PART[ch];
+    for (const [geo, sheet, dy] of P.p) {
+      const m = new THREE.Mesh(G[geo], tenMat(W, sheet));
+      m.position.set(x, y + (dy || 0), z); m.rotation.y = -Math.PI / 3;   // a window face (the module's +x side) toward the viewer, a whole hex step
       m.castShadow = m.receiveShadow = true; g.add(m);
-    });
-    top = Math.max(top, parts.length * 2);
+    }
+    y += P.h;
   }
+  return y;
+}
+function tenCraft(W, D) {
+  const g = new THREE.Group(); let top = 0;
+  for (const [q, r, parts] of D.cols) { const [x, z] = hexXZ(q, r); top = Math.max(top, tenColumn(W, g, x, z, parts)); }
   g.top = top; return g;
 }
 function buildTen() {
@@ -2499,11 +2523,20 @@ function buildTen() {
     // a work lamp at each stand, warm, low on the apron in front of the craft
     W.lamp(x + 4.5, base + 2.6, TEN_Z + 6, 0xffd29a, 2.4, 15, {size: 0.16, halo: 1.4});
     if (D.tower) {
-      const [tx, tz] = hexXZ(-1, 0), seg = towerSegGeo(2), M = tenMats(W);
-      for (let k = 0; k < 6; k++) { const s = new THREE.Mesh(seg, M.tower); s.position.set(x + tx, base + k * 2, TEN_Z + tz); s.receiveShadow = true; W.scene.add(s); }
-      W.lamp(x + tx, base + 12.4, TEN_Z + tz, 0xff4030, 2.0, 6, {size: 0.16, halo: 1.8, always: true});
+      const [tx, tz] = hexXZ(-1, 0), seg = towerSegGeo(2), n = Math.ceil(c.top / 2) + 1;
+      for (let k = 0; k < n; k++) { const s = new THREE.Mesh(seg, tenMat(W, "launch_tower")); s.position.set(x + tx, base + k * 2, TEN_Z + tz); s.receiveShadow = true; W.scene.add(s); }
+      W.lamp(x + tx, base + n * 2 + 0.4, TEN_Z + tz, 0xff4030, 2.0, 6, {size: 0.16, halo: 1.8, always: true});
     }
   });
+  // the orbital yard's parts, in a row in front of the line, each on the ground by itself
+  {
+    const Y = TEN_YARD, n = Y.parts.length, x0 = -(n - 1) / 2 * Y.gap, z = TEN_Z + Y.z, g = new THREE.Group();
+    [...Y.parts].forEach((ch, k) => { const x = x0 + k * Y.gap; tenColumn(W, g, x, z, ch); });
+    const base = W.groundAt(0, z); g.position.y = base; W.scene.add(g);
+    W.crafts.yard = {g, x: 0, z, base, top: 2, wide: n * Y.gap};
+    const L = W.label(Y.name, "", null, "#9fe8ff"); L.pos = new THREE.Vector3(0, base + 4.2, z);
+    W.lamp(0, base + 3, z + 4, 0xffd29a, 2.4, 18, {size: 0.16, halo: 1.4});
+  }
   // today's look, for comparison: the page's own First orbit stack
   const xt = TEN_DESIGNS.length / 2 * TEN_SPACING, bt = W.groundAt(xt, TEN_Z), today = buildCraft(PRESETS.orbit.build());
   today.position.set(xt, bt, TEN_Z); today.traverse(o => { if (o.isMesh) o.castShadow = o.receiveShadow = true; }); W.scene.add(today);
@@ -2514,7 +2547,8 @@ function buildTen() {
   W.aim = () => {
     const C = W.cam, f = TEN.focus === "all" ? null : W.crafts[TEN.focus];
     if (!f) { C.target.set(0, 7, TEN_Z); C.dist = 118; C.pitch = 0.16; C.yaw = 0; }
-    else { C.target.set(f.x, f.base + f.top * 0.62, TEN_Z); C.dist = Math.max(14, f.top * 1.05 + 6); C.pitch = 0.18; C.yaw = 0.3; }   // the whole craft, its command module large enough to read
+    else if (f.wide) { C.target.set(f.x, f.base + 1.4, f.z); C.dist = f.wide * 0.85; C.pitch = 0.3; C.yaw = 0; }
+    else { C.target.set(f.x, f.base + f.top * 0.62, TEN_Z); C.dist = Math.max(14, f.top * 1.3 + 8); C.pitch = 0.16; C.yaw = 0.3; }   // the whole craft, its command module large enough to read
     kick(4);
   };
   W.hud = () => `Tenebris look | ${TEN_DESIGNS.length} designs from three Tenebris parts, and today's M21 stack at the end`;
@@ -2525,9 +2559,10 @@ function renderTenWork() {
   WORK.innerHTML = `<div class="pane" style="grid-column:1/-1">
     <div class="eyebrow">The designs</div>
     <div class="tablebox"><table><thead><tr><th>Design</th><th>Columns</th><th>Height</th><th></th></tr></thead><tbody>
-    ${TEN_DESIGNS.map(D => `<tr><td><b>${D.name}</b><br><span class="muted" style="font-size:13px">${D.note}</span></td><td class="n">${D.cols.length}</td><td class="n">${Math.max(...D.cols.map(c => c[2].length)) * 2} m</td><td><button class="pbtn" data-ten="${D.id}">Look</button></td></tr>`).join("")}
+    ${TEN_DESIGNS.map(D => `<tr><td><b>${D.name}</b><br><span class="muted" style="font-size:13px">${D.note}</span></td><td class="n">${D.cols.length}</td><td class="n">${Math.max(...D.cols.map(c => tenHeight(c[2])))} m</td><td><button class="pbtn" data-ten="${D.id}">Look</button></td></tr>`).join("")}
+    <tr><td><b>${TEN_YARD.name}</b><br><span class="muted" style="font-size:13px">${TEN_YARD.note}</span></td><td class="n">${TEN_YARD.parts.length} parts</td><td class="n">2 m</td><td><button class="pbtn" data-ten="yard">Look</button></td></tr>
     </tbody></table></div>
-    <p class="muted" style="font-size:13.5px">Parts: <b>E</b> engine, <b>T</b> tank, <b>C</b> command module, <b>G</b> glass cupola, <b>S</b> Soyuz-style, <b>N</b> nose module. E, T, C and N are Tenebris JS's own models and textures; G and S are baked to match. One part is one game cell across and 2 m tall.</p>
+    <p class="muted" style="font-size:13.5px">Parts, from Tenebris JS as of 2026-11-26: ${Object.entries(TEN_PART).map(([k, P]) => `<b>${k}</b> ${P.name} (${P.h} m)`).join(", ")}. Tanks and command modules are two to one, 6 m on a 2.833 m cell.</p>
   </div>`;
   WORK.querySelectorAll("[data-ten]").forEach(b => b.onclick = () => { TEN.focus = b.dataset.ten; renderCtl(); WORLDS.ten.aim(); });
 }
@@ -2580,7 +2615,7 @@ function renderCtl() {
     if (FUS.view === "lander") h += seg("ftime", [["day", "Day"], ["night", "Night"]], FUS.time, "Time of day");
   } else if (TAB === "ten") {
     h = seg("ttime", [["day", "Day"], ["night", "Night"]], TEN.time, "Time of day")
-      + seg("tfocus", [["all", "All"], ...TEN_DESIGNS.map(D => [D.id, D.name]), ["today", "Today"]], TEN.focus, "Look at");
+      + seg("tfocus", [["all", "All"], ...TEN_DESIGNS.map(D => [D.id, D.name]), ["yard", "Orbital yard"], ["today", "Today"]], TEN.focus, "Look at");
   } else {
     h = seg("aview", [["lander", "Landing on Cinder"], ["course", "Surface to surface"]], AM.view, "View");
     if (AM.view === "lander") h += seg("atime", [["day", "Day"], ["night", "Night"]], AM.time, "Time of day");
@@ -2621,7 +2656,7 @@ function renderInfo() {
     orbit: "<b>To scale</b>: Tenebris is 4.8 km across the middle, low orbit 960 m up. The cyan line is the path the ship will fly, integrated forward through the same field it flies in; orange means it escapes or comes down.",
     fusion: FUS.view === "freight" ? "<b>Freighters</b> fly the nav computer's courses between stops, with no pilot. Add a route in the panel below." : FUS.view === "lander" ? "<b>Landers</b> lift off to low orbit to meet the fusion ship, which never lands. Set it to night: the pad lamps and the exhaust light the ground." : "<b>The nav computer</b> plots a near-straight course: burn, flip at the midpoint, brake. The dashed line is what a chemical rocket flies instead.",
     plan: "<b>The planner.</b> Every body on its rails, the ship in their pull (in the frame of the body it is round, so the rails and the field agree), the line ahead that same integration run forward. Drag to turn, scroll to zoom from metres to the whole system. Click the line to place a node; drag its handles. Focus Taper to see an orbit round it close.",
-    ten: "<b>Tenebris look.</b> Eight designs from Tenebris JS's own parts (its command module, fuel tank and engine, with their models and pixel textures) and two more command modules drawn to match: a glass cupola and a Soyuz-style pair. One part is one game cell across. Today's stack stands at the end. Drag to turn, scroll to zoom.",
+    ten: "<b>Tenebris look.</b> Eight designs from Tenebris JS's own parts as of 2026-11-26 (its command module, tanks, cargo bays and engines, with their models and pixel textures) and two more command modules drawn to match: a glass cupola and a Soyuz-style pair. Tanks and command modules are two to one, 6 m on one 2.833 m cell. Its nuclear, fusion and ion engines stand apart: they are fitted in orbit. Today's stack stands at the end. Drag to turn, scroll to zoom.",
     antimatter: AM.view === "course" ? "<b>The nav computer</b> plots a lander's course from one surface to another: lift off, burn, flip, brake, set down. The dashed line is the fusion tier's way: lander up, ship across, lander down." : "<b>The antimatter lander</b> from the assembly building's examples, on Cinder after flying from Tenebris's surface with no orbit stop. Its deck, cabins and airlock are cells like any other.",
   };
   INFO.innerHTML = T[TAB];
