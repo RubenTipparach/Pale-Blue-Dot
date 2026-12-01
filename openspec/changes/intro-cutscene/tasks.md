@@ -39,6 +39,10 @@
   (18), portholes on the dome (19), sound effects (20) and music (21).
   Verify: the owner approves it.
 
+- [x] 1.9 M41 version 15: the fixes of design 22 (the flash cones, the
+  props' turning parts at their pivots, the dialogue's holds and timing, the
+  low-flight lines, the aliens in the dish shot). Verify: the owner approves.
+
 ## 2. The game (after approval)
 
 - [ ] 2.1 The bedroll block and recipe, and the one mission A night's sleep (make, place, sleep);

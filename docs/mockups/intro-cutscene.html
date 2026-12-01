@@ -515,13 +515,13 @@ function makeCutscene() {
   const EYE_IN = () => cabin.group.localToWorld(v3(0, 1.5, 1.6));
   // the knowledge dish (design 11): one lathed form, its arm, bowl and emitter in one profile, in the
   // cabin's alien panel; it hangs from a hatch in the dome, drops, aims at the player's eyes and fires
-  const dish = new THREE.Group(); cabin.group.add(dish);
-  const dishProfile = [[0, 4.2], [0.11, 4.2], [0.11, 1.0], [0.16, 0.9], [0.09, 0.8], [0.09, 0.3], [0.3, 0.18], [0.62, 0.02], [0.8, -0.16], [0.76, -0.2], [0.5, -0.08], [0.22, 0.02], [0.08, 0.0], [0.06, -0.2], [0.03, -0.5], [0, -0.56]];
+  const dish = new THREE.Group(); dish.scale.setScalar(0.6); cabin.group.add(dish);
+  const dishProfile = [[0, 7.4], [0.11, 7.4], [0.11, 1.0], [0.16, 0.9], [0.09, 0.8], [0.09, 0.3], [0.3, 0.18], [0.62, 0.02], [0.8, -0.16], [0.76, -0.2], [0.5, -0.08], [0.22, 0.02], [0.08, 0.0], [0.06, -0.2], [0.03, -0.5], [0, -0.56]];
   const dishMesh = new THREE.Mesh(lathe(dishProfile.map(([r, y]) => [r, y]), 40), PBD.litMaterial(PBD.game("alien_panel"), 0xe0eee8, { side: THREE.DoubleSide, emissive: new THREE.Color(0x0e3a2c) }));
   dish.add(dishMesh); dish.visible = false;
   const dishRings = [0, 1, 2].map(() => { const m = new THREE.Mesh(new THREE.TorusGeometry(1, 0.012, 6, 40), glow(0x9ff7d0, 0)); m.rotation.x = Math.PI / 2; dish.add(m); return m; });
   const dishTip = new THREE.Sprite(new THREE.SpriteMaterial({ map: radial(), color: 0xb8ffe4, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })); dishTip.position.y = -0.56; dish.add(dishTip);
-  const hatch = new THREE.Mesh(new THREE.CircleGeometry(0.5, 32), new THREE.MeshBasicMaterial({ color: 0x9ff7d0, transparent: true, opacity: 0 })); hatch.rotation.x = Math.PI / 2; hatch.position.set(0, 5.95, -0.25); cabin.group.add(hatch);
+  const hatch = new THREE.Mesh(new THREE.CircleGeometry(0.5, 32), new THREE.MeshBasicMaterial({ color: 0x9ff7d0, transparent: true, opacity: 0 })); hatch.rotation.x = Math.PI / 2; hatch.position.set(0, 5.95, -0.55); cabin.group.add(hatch);
   const shot = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.09, 1, 16, 1, true), glow(0xe8fff4, 0.9)); scene.add(shot);
 
   // ---- each world's kit on its surface: bent onto the sphere, its up the landing site's up
@@ -558,7 +558,12 @@ function makeCutscene() {
   const ripples = [0, 1].map(() => { const m = new THREE.Mesh(new THREE.RingGeometry(0.85, 1, 28), glow(0xeaf6ee, 0.0)); m.rotation.x = -Math.PI / 2; m.visible = false; SEQ.group.add(m); return m; });
   // the camera flashes (design 18): a burst thrown from the saucer's rim toward the planet
   const flashSpr = new THREE.Sprite(new THREE.SpriteMaterial({ map: radial(), color: 0xffffff, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })); flashSpr.scale.setScalar(6); scene.add(flashSpr);
-  const flashCone = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 7, 1, 24, 1, true), glow(0xf4fbff, 0)); scene.add(flashCone);
+  const flashCone = new THREE.Mesh(new THREE.CylinderGeometry(7, 0.2, 1, 24, 8, true), new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { o: { value: 0 }, c: { value: new THREE.Color(0xf4fbff) } },
+    vertexShader: "varying float vT; void main(){ vT = uv.y; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
+    // vT is 0 at the rim (narrow) and 1 at the wide end, where the light has faded to nothing
+    fragmentShader: "uniform float o; uniform vec3 c; varying float vT; void main(){ float a = o * pow(1.0 - vT, 1.6); gl_FragColor = vec4(c * a, a); }",
+  })); scene.add(flashCone);
 
   // ---- the route (design 10): waypoints, each a place and a speed; legs between them
   const FLY = [], ORB = [0, 0], PEE = [0, 0], PEE_H = 26;
@@ -612,8 +617,8 @@ function makeCutscene() {
       return;
     }
     const W = it.land, Lg = landing(W), top = W.u.clone().multiplyScalar(W.R + W.H).add(W.c), vS = 0.15 * W.R;
-    wp(W.sys, Lg.app, vS, it.dtIn);
-    wp(W.sys, top.clone().addScaledVector(W.t, -W.L / 2), W.vF, 8);
+    wp(W.sys, Lg.app, vS, it.dtIn); W.tApp = TT;
+    wp(W.sys, top.clone().addScaledVector(W.t, -W.L / 2), W.vF, 8); W.tF0 = TT;
     if (it.pee) {
       // design 17: the saucer stops over the river bank and hangs there while Quo goes down the beam
       const sp = W.kitObj.spot, hA = kitPoint(W, sp.x - 1.2, sp.y + PEE_H, sp.z), hB = kitPoint(W, sp.x + 1.2, sp.y + PEE_H, sp.z);
@@ -848,13 +853,13 @@ function makeCutscene() {
       ripples.forEach((r, i) => { const k = (T * 0.7 + i * 0.5) % 1; r.visible = go > 0; r.position.set(SPOT.x, -0.97, SPOT.z - 1.55); r.scale.setScalar(0.15 + k * 0.9); r.material.opacity = 0.5 * (1 - k) * go; });
     }
     // the photographs (design 18): flashes from the saucer's rim, thrown toward the planet
-    flashSpr.material.opacity = 0; flashCone.material.opacity = 0;
+    flashSpr.material.opacity = 0; flashCone.material.uniforms.o.value = 0;
     FLY.slice(0, 2).forEach(([a, , B]) => PHOTO_AT.forEach(dt => {
       const k = T - (a + dt); if (k < 0 || k > 0.25) return;
       const e = Math.exp(-k / 0.05), toB = B.c.clone().sub(S.p).normalize(), rim = sp.clone().addScaledVector(toB, 4.6);
       flashSpr.position.copy(rim); flashSpr.material.opacity = Math.max(flashSpr.material.opacity, e);
       const len = 60; flashCone.position.copy(rim).addScaledVector(toB, len / 2); flashCone.scale.set(1, len, 1);
-      flashCone.quaternion.setFromUnitVectors(v3(0, 1, 0), toB); flashCone.material.opacity = Math.max(flashCone.material.opacity, 0.22 * e);
+      flashCone.quaternion.setFromUnitVectors(v3(0, 1, 0), toB); flashCone.material.uniforms.o.value = Math.max(flashCone.material.uniforms.o.value, 0.3 * e);
     }));
     // the dust: dust as long as the speed, from a fixed field that wraps round the camera
     const v = toSys(shipAt(T + 0.05), S.sys).sub(toSys(shipAt(T - 0.05), S.sys)).divideScalar(0.1), speed = v.length();
@@ -955,7 +960,7 @@ function makeCutscene() {
       if (charge > 0) aliens.forEach(A => FK.setExprOn(A, "surprised", true)); else mouths();
       hatch.material.opacity = clamp((t - 0.22) / 0.08, 0, 1) * 0.8;
       dish.visible = t > 0.22;
-      dish.position.set(0, mix(6.4, 2.55, drop), -0.25);
+      dish.position.set(0, mix(6.6, 2.3, drop), -0.55);
       const eyeL = v3(0, 1.5, 1.6), down = v3(0, -1, 0), toEye = eyeL.clone().sub(dish.position).normalize();
       dish.quaternion.setFromUnitVectors(v3(0, -1, 0), down.clone().lerp(toEye, aim).normalize());
       dishRings.forEach((r, k) => { const u = (charge * 3 + k / 3) % 1; r.scale.setScalar(mix(0.75, 0.08, u)); r.position.y = mix(-0.17, -0.02, u); r.material.opacity = charge > 0 ? 0.9 * (1 - u) : 0; });
@@ -964,7 +969,7 @@ function makeCutscene() {
         { ...cabin.group.localToWorld(dish.position.clone()), R: 5, c: lin(0x9ff7d0), p: 2.5 * Math.max(charge, fire) }]);
       // first person, facing the aliens; the eyes follow the dish down and hold on it as it fires
       const e = EYE_IN(); cam.position.copy(e);
-      const lookL = v3(0, 1.4, -1.2).lerp(v3(0, 1.85, -0.6), drop).lerp(dish.position.clone(), aim * 0.5);
+      const lookL = v3(0, 1.4, -1.2).lerp(v3(0, 1.72, -0.9), drop);   // on the aliens, the dish above them (design 22)
       cam.lookAt(cabin.group.localToWorld(lookL));
       if (fire > 0) {
         const from = dish.localToWorld(v3(0, -0.56, 0)), to = cam.position.clone().addScaledVector(cam.getWorldDirection(v3()), 0.2);
@@ -1014,23 +1019,32 @@ function makeCutscene() {
   const WHO = [{ name: "Zib", pitch: 2.0 }, { name: "Quo", pitch: 1.45 }], CPS = 30, LINGER = 1.8;
   const S0 = name => { let a = 0; for (const x of SHOTS) { if (x.name === name) return a; a += x.s; } return 0; };
   const V0 = S0("The voyage"), chT = l => V0 + CH.find(c => c[0] === l)[1];
+  const WT = (k, key) => V0 + WORLDS[k][key];   // a world's moment: tApp (the approach), tF0 (low over it)
   const SCRIPT = [
     [S0("Aboard") + 1.0, 0, "Welcome, caveman. Our calculations have told us that you will be extinct in approximately 2000 years. We would like to help you prevent that!"],
-    [S0("Aboard") + 0, 1, "First before we tour the galaxy to see other worlds, I need a pee break."],
+    [V0 + ORB[1] - 3, 1, "First before we tour the galaxy to see other worlds, I need a pee break."],
+    [WT(3, "tApp") + 4, 1, "Ooh, nice trees. Very private."],
     [V0 + PEE[1] + 0.4, 1, "Ahh that was better. Sorry, caveman, I figured peeing on your home planet would be disrespectful."],
     [V0 + PEE[1] + 0, 0, "Now let's go visit some other planets you have in your solar system."],
     [V0 + FLY[0][0] + 0.6, 1, "Ooh it's the ice one!"],
     [V0 + FLY[1][0] + 0.6, 1, "Ooh that one has a nice ring"],
-    [chT("Necromoria") + 2, 0, "Our first extra-solar stop! Necromoria, we don't know the actual name, because they all died. Seems they have blown themselves up through war."],
-    [chT("Metropoline") + 2, 0, "Next stop: Metropoline! Biggest shopping mall in the galaxy! Oooh... Ahh....."],
-    [chT("Metropoline") + 2, 1, "One down side is the atmosphere is unbreathable, still quite the sight though!"],
-    [chT("Solaria") + 2, 0, "Our last stop: Solaria! Look, caveman, this civilization is self sustaining! They don't really need to conquer other planets to survive!"],
+    [chT("Necromoria") + 1.5, 0, "Our first extra-solar stop! Necromoria, we don't know the actual name, because they all died. Seems they have blown themselves up through war."],
+    [WT(0, "tF0") - 1, 1, "Still warm down there. Don't touch anything."],
+    [WT(0, "tF0") + 0, 0, "Look, caveman. Their windmills outlived them."],
+    [chT("Metropoline") + 1.5, 0, "Next stop: Metropoline! Biggest shopping mall in the galaxy!"],
+    [WT(1, "tApp") + 1, 0, "Oooh... Ahh....."],
+    [WT(1, "tF0") - 1, 1, "One down side is the atmosphere is unbreathable, still quite the sight though!"],
+    [WT(1, "tF0") + 0, 0, "Hands off the hatch, Quo. You'll spend all our fuel."],
+    [chT("Solaria") + 1.5, 0, "Our last stop: Solaria! Look, caveman, this civilization is self sustaining! They don't really need to conquer other planets to survive!"],
     [chT("Solaria") + 2, 1, "Booooooring!!!!!"],
+    [WT(2, "tF0") - 1, 0, "Water mills on every stream, gardens on every roof."],
+    [WT(2, "tF0") + 0, 1, "Not one shopping mall. Tragic."],
     [S0("The question") + 0.8, 0, "Caveman, we are now going to bestow upon you the knowledge of multiple generations of your people from other dimensions and timelines. You do what you will with this knowledge..... Good luck!"],
     [S0("Morning") + 0.4, 1, "We'll be keeping an eye on you!"],
   ];
-  // each line starts at its time or when the one before has gone, whichever is later
-  const DLG = []; { let end = 0; for (const [t, who, text] of SCRIPT) { const t0 = Math.max(t, end + 0.4), d = text.length / CPS + LINGER; DLG.push({ t0, t1: t0 + d, who, text }); end = t0 + d; } }
+  // each line starts at its time or when the one before has gone, whichever is later; once typed out
+  // it stays 1.4 s plus 0.035 s a character, so longer lines stay longer (design 22)
+  const DLG = []; { let end = 0; for (const [t, who, text] of SCRIPT) { const t0 = Math.max(t, end + 0.4), d = text.length / CPS + 1.4 + 0.035 * text.length; DLG.push({ t0, t1: t0 + d, who, text }); end = t0 + d; } }
   DLG.forEach(L => { let s0 = 0, k = 0; while (k < SHOTS.length - 1 && L.t0 >= s0 + SHOTS[k].s) { s0 += SHOTS[k].s; k++; } if (L.t1 > s0 + SHOTS[k].s) console.error("line runs past its shot:", L.text.slice(0, 30)); });
   const dlgBox = document.getElementById("dialog"), dlgWho = dlgBox.querySelector(".who"), dlgSay = dlgBox.querySelector(".say");
   let speaking = null, talkSrc = null, talkLine = null;

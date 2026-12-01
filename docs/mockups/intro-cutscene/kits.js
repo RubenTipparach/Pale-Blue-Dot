@@ -41,6 +41,11 @@
   };
   const PMAT = {};
   // the nodes of `file` whose names match `re`, as one group with its feet at y 0, centred in x z
+  // the turning parts are modelled about their own centre and placed by the game at a pivot
+  // (power.rs: HUB for the windmill's sails, AXLE for the water mill's wheel; automation.rs: AXLE for
+  // the noria's wheel), so the mockup puts them there too (design 22)
+  const PIVOT = { windmill_sails: [0, 4.1, 1.05], windmill_hub: [0, 4.1, 1.05], water_mill_wheel: [1.8, 0.9, 0], water_mill_axle: [1.8, 0.9, 0],
+    noria_wheel: [0, 1.9, 0], noria_buckets: [0, 1.9, 0], noria_axle: [0, 1.9, 0] };
   K.prop = (file, re, o = {}) => {
     const src = scenes[file], grp = new THREE.Group(); if (!src) return grp;
     src.updateMatrixWorld(true);
@@ -49,7 +54,7 @@
       const tex = (window.PBD_MODEL_TEX || {})[n.name] || (n.parent && (window.PBD_MODEL_TEX || {})[n.parent.name]);
       const key = (tex || "loon") + (o.tint || "");
       const mat = tex ? (PMAT[key] || (PMAT[key] = PBD.litMaterial(PBD.game(tex), o.tint || 0xffffff))) : (o.tint ? (PMAT[key] || (PMAT[key] = PBD.patch(Object.assign(n.material.clone(), { color: new THREE.Color(o.tint) })))) : n.material);
-      const m = new THREE.Mesh(n.geometry, mat); n.matrixWorld.decompose(m.position, m.quaternion, m.scale); m.castShadow = m.receiveShadow = true; grp.add(m);
+      const m = new THREE.Mesh(n.geometry, mat); n.matrixWorld.decompose(m.position, m.quaternion, m.scale); if (PIVOT[n.name]) m.position.add(v3(...PIVOT[n.name])); m.castShadow = m.receiveShadow = true; grp.add(m);
     });
     const box = new THREE.Box3().setFromObject(grp), c = box.getCenter(v3());
     grp.children.forEach(m => { m.position.x -= c.x; m.position.z -= c.z; m.position.y -= box.min.y; });

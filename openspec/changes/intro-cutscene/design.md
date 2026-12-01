@@ -369,6 +369,50 @@ also needs Fire and is a trunk leaf.
     each world, and a swell for the vortex. The mockup plays it under the
     cutscene, with a sound switch.
 
+22. **Fixes on version 14** (owner, 2026-12-01):
+    - **The photographs' light** ("photography cone appears to be inverted,
+      pointy end is the source, wide end is the destination, light cones
+      should feather/taper off at the wide end"): the cone's narrow end is
+      at the saucer's rim and its wide end toward the planet, and its light
+      fades along its length to nothing at the wide end.
+    - **The windmill** ("wind mill seems busted"): the baked props' turning
+      parts are modelled about their own centre and placed by the game's
+      code at a pivot (`power.rs`: the windmill's sails and hub at HUB
+      (0, 4.1, 1.05), the water mill's wheel and axle at AXLE (1.8, 0.9,
+      0); `automation.rs`: the noria's wheel, buckets and axle at AXLE
+      (0, 1.9, 0)). The mockup's loader left them at the foot; it now puts
+      each at its pivot, so the windmill, the water mill and the noria are
+      whole in the kits and the vortex.
+    - **Longer lines stay longer** ("we need to hold the longer dialog on
+      screen a little longer"): after a line has typed out it stays for 1.4
+      s plus 0.035 s a character (a 140-character line, 6.3 s), not a flat
+      1.8 s.
+    - **"Oooh... Ahh....." on the approach** ("should be saved for when we
+      approach the planet"): Zib's Metropoline line ends at "Biggest
+      shopping mall in the galaxy!", and "Oooh... Ahh....." comes as the
+      saucer comes down to the city.
+    - **Talk when flying low** ("I would like a bit of commentary when we
+      are flying down low"): a line or two over each world's ground. These
+      are drafted, not the owner's (recommendation taken, ask only with
+      screenshots; rewrite freely):
+      - Sequoia, coming down to the grove, Quo: "Ooh, nice trees. Very
+        private.";
+      - Necromoria, Quo: "Still warm down there. Don't touch anything.";
+        Zib: "Look, caveman. Their windmills outlived them.";
+      - Metropoline, after Quo's line on the air, Zib: "Hands off the hatch,
+        Quo. You'll spend all our fuel.";
+      - Solaria, Zib: "Water mills on every stream, gardens on every
+        roof."; Quo: "Not one shopping mall. Tragic."
+    - **The pee break is asked for on leaving home** ("the pee comment
+      should start when we are about to fly away from Tenebris to Sequoia"):
+      Quo's line moves from the cabin to the end of the orbit of home, just
+      before the saucer turns for Sequoia.
+    - **The aliens are in the shot when the dish fires** ("ending scene
+      doesn't have any aliens in it when you get shot by the ray gun"): the
+      dish comes down lower and nearer, between the player and the aliens
+      but above their heads, and the view stays on the aliens with the
+      dish above them, so all three are in frame as it fires.
+
 ## Open questions (recommendations taken, ask only with screenshots)
 
 - Bedroll recipe: 6 fibre (recommended) or fibre and a hide.
