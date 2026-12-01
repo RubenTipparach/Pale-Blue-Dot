@@ -321,4 +321,23 @@ Mocked up in M1's Chloe tab (https://claude.ai/artifact/886HVbdaYBJkuBBhaWX3zs#c
 - **Catsby**: a hazy green moon after Titan, with methane lakes.
 - Radii go on the gold-standard ladder (CLAUDE.md, "Hex size is fixed").
   Each world's life and biome roster is explicit planet data.
-- Which star Chloe orbits, and the moons' sizes and orbits, are still open.
+- Which star Chloe orbits, and the moons' sizes and orbits: answered 2026-12-01, below.
+
+### Chloe takes Glaucus's place (owner, 2026-12-01)
+
+The owner: "chloe instad of galucus, move glaucus mooons to chloe planet". Glaucus is gone from Aubade. Chloe
+orbits at Glaucus's 1,600 km, 9,600 m at its cloud tops (L12, no cells, no landing; its decks in the Gas
+giants tab replace Glaucus's), with five moons: Hollow (600 m, 50 km) and Tidewater (2,400 m, 90 km), moved
+from Glaucus with their looks and numbers unchanged, and Walter (600 m, 65 km), Boota (300 m, 75 km) and
+Catsby (1,200 m, 120 km). Their maps and portraits are drawn by `tools/art/star_systems_art.py`. Aubade's star
+lane gate stays at 1,800 km, now past Chloe.
+
+### Nothing touches in orbit, and a true view (owner, 2026-12-01)
+
+The owner: "make sure moons and planets dont hit eachotehr in orbit", and "I know its not to scale, but I'd
+like a button to SEE what to scale looks like". The Orbit view checks on load that, round each parent,
+neighbouring orbits are further apart than the two bodies drawn on them, and round the star that each
+planet's whole moon system clears its neighbours' (a clash is a console error; Sequoia moved out to 60 and
+Chloe to 168 display units for it). Its To scale button redraws every orbit and radius from the true km on one
+scale, Aubade drawn at 20 km (it has no radius yet). M41's cutscene flies the same Aubade, every body on its
+orbit in the game's km.

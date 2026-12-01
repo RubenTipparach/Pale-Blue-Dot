@@ -57,6 +57,16 @@ h2.sec { font: 20px/1.2 var(--display); color: var(--title); margin: 8px 0 4px; 
 .controls button.on { background: var(--oak); color: var(--ink); border-color: var(--oak-hi); }
 .controls .play { background: var(--oak); color: var(--ink); border-color: var(--oak-hi); min-width: 84px; }
 .picker { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; }
+/* full screen: the scene fills the screen, the controls stay behind (click or Space pauses, Esc leaves) */
+.stage:fullscreen { max-width: none; width: 100vw; height: 100vh; aspect-ratio: auto; border: 0; cursor: none; }
+.stage:-webkit-full-screen { max-width: none; width: 100vw; height: 100vh; aspect-ratio: auto; border: 0; cursor: none; }
+/* a local recording (?record, never in the published link): the scene alone, 16:9 across the window */
+body.rec { background: #000; overflow: hidden; }
+.rec header.top, .rec nav.tabs, .rec .controls { display: none !important; }
+.rec main { padding: 0; }
+.rec .stage { position: fixed; left: 0; top: 0; width: 100vw; height: 56.25vw; max-width: none; aspect-ratio: auto; border: 0; cursor: none; }
+.rec.cal .stage { background: #ff00ff; }
+.rec.cal .stage > * { visibility: hidden; }
 .picker.show { display: flex; }
 
 /* ---- the branch picker (the UI kit's timber panel) ---- */
@@ -70,6 +80,50 @@ h2.sec { font: 20px/1.2 var(--display); color: var(--title); margin: 8px 0 4px; 
 .panel .go { margin-top: 10px; display: flex; justify-content: flex-end; }
 .panel .go button { font: 20px/1 var(--body); background: var(--oak); color: var(--ink); border: 2px solid var(--oak-hi); padding: 6px 16px; cursor: pointer; }
 .panel .picked { color: var(--rune); min-height: 1.3em; margin-top: 6px; }
+/* after FOLLOW: the game's Missions screen (O), as M33 and the game draw it: the oak tabs, the
+   starter tree's cards in the kit's stone tooltip, the current goal in carved oak */
+.mscreen { position: absolute; inset: 0; background: #06121d; overflow: hidden; display: flex; flex-direction: column; font-family: var(--body); }
+.mscreen .tabsrow { display: flex; justify-content: center; gap: 6px; padding: 8px 8px 0; flex: none; z-index: 2; }
+.mscreen .tabsrow span { border-style: solid; border-width: 10px 10px 4px; border-image: url(intro-cutscene/missions/ui/oak-tab-shut.png) 56 56 20 fill stretch; image-rendering: pixelated;
+  color: var(--ink); font: clamp(14px, 1.9vw, 22px)/1 var(--display); letter-spacing: 1px; padding: 0 8px; white-space: nowrap; }
+.mscreen .tabsrow span.on { border-image-source: url(intro-cutscene/missions/ui/oak-tab-open.png); }
+.mscreen .mview { position: relative; flex: 1; overflow: hidden;
+  background-image: linear-gradient(rgba(62, 88, 110, .22) 1px, transparent 1px), linear-gradient(90deg, rgba(62, 88, 110, .22) 1px, transparent 1px); background-size: 40px 40px; }
+.mscreen .mworld { position: absolute; left: 0; top: 0; transform-origin: 0 0; transition: transform 1s ease-in-out; }
+.mscreen svg.edges { position: absolute; left: 0; top: 0; overflow: visible; }
+.mscreen svg.edges path { fill: none; stroke-width: 4; stroke: var(--stone-1); }
+.mscreen svg.edges path.e-open { stroke: var(--stone-3); }
+.mscreen svg.edges path.e-done { stroke: var(--rune-dim); }
+.mscreen svg.edges path.e-flow { stroke: var(--rune); stroke-width: 7; filter: drop-shadow(0 0 6px var(--rune)); }
+.mscreen .lane { position: absolute; border-style: solid; border-width: 8px 14px; border-image: url(intro-cutscene/missions/ui/stone-lintel.png) 40 72 fill stretch; image-rendering: pixelated;
+  color: var(--ink); font: 19px/1 var(--display); letter-spacing: 1px; padding: 0 4px; white-space: nowrap; height: 32px; display: flex; align-items: center; }
+.mscreen .mcard { position: absolute; width: 236px; height: 150px; border-style: solid; border-width: 10px; border-image: url(intro-cutscene/missions/ui/stone-tooltip-trim.png) 40 fill stretch;
+  image-rendering: pixelated; color: var(--text); padding: 2px 4px; display: flex; flex-direction: column; gap: 4px; transition: box-shadow .5s; }
+.mscreen .mcard .hd { display: flex; gap: 8px; align-items: center; min-height: 44px; }
+.mscreen .mcard .slot { width: 44px; height: 44px; flex: none; background: url(intro-cutscene/missions/ui/stone-slot-idle.png) 0 0 / 100% 100%; image-rendering: pixelated; display: grid; place-items: center; }
+.mscreen .mcard .slot img { width: 32px; height: 32px; image-rendering: pixelated; }
+.mscreen .mcard .tt { min-width: 0; flex: 1; }
+.mscreen .mcard .tt b { display: block; font: 21px/1 var(--display); color: var(--title); text-shadow: 0 2px 0 var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mscreen .mcard .tt small { display: block; font: 17px/1 var(--body); color: var(--label-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mscreen .badge { position: absolute; right: 6px; top: -20px; font: 17px/1 var(--body); padding: 2px 5px 1px; border: 1px solid currentColor; color: var(--label-dim); background: var(--well); white-space: nowrap; }
+.mscreen .ck { width: 18px; height: 18px; flex: none; image-rendering: pixelated; }
+.mscreen .ck.big { position: absolute; right: -4px; top: -6px; width: 26px; height: 26px; }
+.mscreen .obj { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.mscreen .obj li { display: flex; align-items: center; gap: 5px; font: 19px/1 var(--body); color: var(--text); min-width: 0; }
+.mscreen .obj li span { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mscreen .obj li em { font-style: normal; color: var(--rune); white-space: nowrap; }
+.mscreen .mcard.st-done .badge { color: var(--rune); }
+.mscreen .mcard.st-open .badge { color: var(--stone-4, #bfcad7); }
+.mscreen .mcard.st-locked { opacity: .82; }
+.mscreen .mcard.st-locked .tt b, .mscreen .mcard.st-locked .obj li, .mscreen .mcard.st-locked .obj li em { color: var(--label-dim); }
+.mscreen .mcard.st-locked .slot img { filter: brightness(0) invert(1) brightness(.34); }
+.mscreen .mcard.st-now { border-image-source: url(intro-cutscene/missions/ui/oak-tooltip-trim.png); box-shadow: 0 0 0 3px var(--title), 0 0 26px 6px rgba(250, 175, 92, .45); }
+.mscreen .mcard.st-now .badge { color: var(--ink); background: var(--title); border-color: var(--title); }
+.mscreen .hint { position: absolute; left: 4%; right: 4%; bottom: 4%; margin: 0; z-index: 3; }
+#wakePanel .mbox { position: relative; width: 100%; max-width: 1100px; aspect-ratio: 16 / 9; border: 3px solid var(--stone-2); }
+.hint { margin-top: 10px; background: rgba(14, 20, 30, 0.88); border: 2px solid var(--oak-hi); padding: 6px 12px 8px; font: 20px/1.25 var(--body); color: #e8f2ec; opacity: 0; transition: opacity .5s; }
+.hint.show { opacity: 1; }
+.hint kbd { font: 18px/1 var(--display); color: var(--ink); background: var(--oak-hi); border: 2px solid var(--ink); padding: 0 5px; border-radius: 2px; }
 
 /* ---- info modal ---- */
 dialog { max-width: min(720px, 94vw); background: var(--page-2); color: var(--page-text); border: 2px solid var(--stone-2); padding: 16px 20px; font: 18px/1.35 var(--body); }
@@ -166,7 +220,7 @@ dialog .x { float: right; font: 20px/1 var(--body); background: none; border: 0;
     <li>Asleep: the sky turns from dusk to night over the camp; a light grows overhead.</li>
     <li>The beam: the saucer's belly light comes on, a cone of light from the opening in its underside down to the camp, motes rising in it. Seen from outside you are drawn up out of the bedroll and lifted, turning slowly; then the view goes into your own eyes, looking up into the lit well as you rise through it into the ship.</li>
     <li>Aboard, in first person: a round cabin of ribbed alien panels, a ring of windows, a curved console of lit glyphs, a turning star chart; the two aliens, Zib and Quo, facing you. Zib welcomes you; Quo needs a pee break first.</li>
-    <li><b>The voyage, one unbroken take</b> (version 7, on the owner's "I don't want any cuts ... unedited single take of following the spaceship around"): the camera follows the saucer as it moves off along the ground and rises on one curve to orbit, the camera level behind it at first and tilting to look down as it climbs, through the home planet's levels of detail; down through Sequoia's brown air to a redwood grove, where the saucer hangs over the river while Quo goes down the beam to the bank and back; then past a frozen world and the ringed gas giant, taking pictures of each with flashes from the saucer (no moons, no pass by the sun); across 4.2 light years to a red dwarf and down to the dead world's surface, along it and up; across to the city world and down between its towers on the night side; across to the green world and down over its gardens by day; and away.</li>
+    <li><b>The voyage, one unbroken take</b> (version 7, on the owner's "I don't want any cuts ... unedited single take of following the spaceship around"): the camera follows the saucer as it moves off along the ground and rises on one curve to orbit, the camera level behind it at first and tilting to look down as it climbs, through the home planet's levels of detail; down through Sequoia's brown air to a redwood grove, where the saucer hangs over the river while Quo goes down the beam to the bank and back; then out past Chloe, the blue giant, and its moons, and Frostbite, the ice world, taking pictures of each with flashes from the saucer (version 24: the home system is Aubade, every planet on its orbit, as M1 has it; no pass by the sun); across 4.2 light years to a red dwarf and down to the dead world's surface, along it and up; across to the city world and down between its towers on the night side; across to the green world and down over its gardens by day; and away.</li>
     <li>Zib: "Caveman, we are now going to bestow upon you the knowledge...", facing the aliens: a hatch opens in the dome, a dish drops out on its arm, aims at your eyes, charges and fires; the white of its beam is the way into the vortex.</li>
     <li>The vortex: technology advancing, era by era, the tunnel cooling and speeding up: the game's windmill, water mill, noria, canoe and power pole; then cars, trains, ships and airships; aeroplanes, power plants and refineries; reactors and rockets; stations and starships, each the model its own mockup builds.</li>
     <li>Morning by the bedroll, and the branch picker.</li>
@@ -187,7 +241,7 @@ dialog .x { float: right; font: 20px/1 var(--body); background: none; border: 0;
     <li><b>The camera rig</b> (version 9). Rules say where the camera wants to be: behind and above the saucer, above it when it climbs away from a world, and on a fly-by or in orbit above and behind it looking down past it at the body below. The rig chases that at a capped rate, 70 degrees a second round the saucer and 45 for its roll, carrying its up along with the view, so it can swing but never flip. Far from every body, up is the leg's own, turning slowly about the line of travel. Measured at 60 frames a second over the whole voyage, the camera never turns more than 6 degrees between frames.</li>
     <li><b>Levels of detail by height.</b> At home: the camp's cells, then coarser cells, then the planet. On each world, below its height its kit (the same pieces as the kit tabs, bent onto the sphere) fades in over one second; going up, it fades out. Each fade starts when the saucer crosses the height and finishes in its time.</li>
     <li><b>Air and light.</b> Coming down through a world's air the sky turns from black to its own colour and its haze closes in; the dead world has none. Each system is lit by its own star: the red dwarf low at dusk, the city world from behind (its night side), the green world from high up. The camp side of home is at night, so a little moonlight shows it.</li>
-    <li>Body sizes are on the gold-standard ladder: the moon 300 m, home and the dead and green worlds 1,200 m, the frozen world and the city world 2,400 m, the gas giant 9,600 m.</li>
+    <li>Body sizes are on the gold-standard ladder. The home system is Aubade as M1 draws it (version 24): Crag and Quartz, Ochre, Tenebris with Lantern and Selene, Sequoia and Sprout, Verdance, ringed Amber with Cinder, Rime and Murk, Chloe (9,600 m, in Glaucus's place) with Hollow, Walter, Boota, Tidewater and Catsby, and Frostbite (2,400 m) with Hoar, each on its orbit in the game's km and in M1's maps. The home planet keeps the mockup's 1,200 m (the game's is 4,800 m); the dead and green worlds 1,200 m, the city world 2,400 m</li>
   </ul>
   <h2>The planet kits (version 6)</h2>
   <ul>
@@ -251,8 +305,123 @@ function picker(host, onGo) {
     b.onclick = () => { chosen = i; box.querySelectorAll("button").forEach((x, j) => x.setAttribute("aria-pressed", String(j === i))); };
     box.appendChild(b);
   });
-  p.querySelector(".go button").onclick = () => { said.textContent = BRANCHES[chosen][0] + " pinned: " + BRANCHES[chosen][1]; if (onGo) onGo(); };
+  p.querySelector(".go button").onclick = () => {
+    let into = host;
+    if (host.id === "wakePanel") { host.innerHTML = ""; into = document.createElement("div"); into.className = "mbox"; host.appendChild(into); }
+    follow(into, chosen); if (into !== host) host.dataset.followed = "1"; if (onGo) onGo();
+  };
+  delete host.dataset.followed;
   host.appendChild(p);
+}
+// FOLLOW: the game's Missions screen (O) over the scene. The starter tree is the game's
+// (missions.ron, M33's tree.js), with A night's sleep after Make a fire and the branches hung off
+// it (intro-cutscene design 3). The line from A night's sleep flows to the branch picked, that
+// mission becomes NOW, the view pans to it, and the hint about the missions key comes up.
+// [id, title, parent, icon, objectives [[line, count]], lane]
+const MTREE = [
+  ["gather", "Gather by hand", null, "hand", [["gather fibre", 8], ["gather stone", 9], ["gather soil", 6]], "0 · HANDS TO TOOLS"],
+  ["axe", "Craft an axe", "gather", "stone-axe", [["craft a stone axe", 1]]],
+  ["wood", "Gather wood", "axe", "log", [["fell trees", 2], ["gather logs", 10]]],
+  ["planks-rope", "Planks and rope", "wood", "rope", [["craft planks", 8], ["craft rope", 2]]],
+  ["crafting-table", "Build a crafting bench", "planks-rope", "workbench", [["craft a workbench", 1], ["place it", 1]]],
+  ["stone-tools", "Stone tools", "crafting-table", "stone-pickaxe", [["craft a stone pickaxe", 1], ["craft a stone shovel", 1]]],
+  ["fire", "Make a fire", "stone-tools", "campfire", [["craft a campfire", 1], ["place it", 1]]],
+  ["sleep", "A night's sleep", "fire", "bedroll", [["make a bedroll", 1], ["set it down", 1], ["sleep in it", 1]]],
+  ["rod", "Make a fishing rod", "sleep", "rod", [["craft a rod", 1]], "1 · FISHING"],
+  ["go-fishing", "Go fishing", "rod", "perch", [["cast onto water", 1], ["catch fish", 3]]],
+  ["bait", "Dig for bait", "go-fishing", "stone-shovel", [["dig bait", 3], ["catch with bait", 3]]],
+  ["three-kinds", "Three kinds of fish", "bait", "silverfin", [["catch species", 3]]],
+  ["sea-fishing", "Off the shore", "three-kinds", "eel", [["catch in the sea", 3], ["catch in fresh water", 3]]],
+  ["cook-fish", "Cook fish", "go-fishing", "grilled-fish", [["cook grilled fish", 2]], "5 · COOKING"],
+  ["eat", "Eat well", "cook-fish", "kale-skewer", [["eat a dish", 1]]],
+  ["map", "Read the map", "go-fishing", "icon-map", [["open the map", 1], ["reach a marked place", 1]], "7 · GETTING ABOUT"],
+  ["swim", "Into the water", "map", "sea_otter", [["swim (m)", 20]]],
+  ["reef", "See a reef", "swim", "reef", [["reach a reef or kelp", 1]]],
+  ["town", "Find a town", "reef", "lantern_post", [["reach a town", 1]]],
+  ["find-seeds", "Find seeds", "sleep", "chili-seed", [["dig grass for seeds", 5], ["pick wild plants", 5]], "2 · FARMING"],
+  ["till", "Break ground", "find-seeds", "stone-shovel", [["till cells", 6]]],
+  ["plant", "Plant a field", "till", "wheat-seed", [["plant wheat seed", 6]]],
+  ["water-field", "Water the field", "plant", "water-bucket", [["pour a water bucket", 1]]],
+  ["harvest", "Harvest", "water-field", "wheat", [["harvest wheat", 6]]],
+  ["three-crops", "A mixed field", "harvest", "turnip", [["harvest turnip", 3], ["harvest chili", 3], ["harvest frost kale", 3]]],
+  ["farm-meal", "A farm meal", "three-crops", "roast-turnip", [["cook a farm dish", 1]]],
+  ["feast", "A feast", "farm-meal", "chili-fish", [["eat different dishes", 3]]],
+  ["bread", "Bake bread", "harvest", "flatbread", [["cook flatbread", 2]]],
+  ["fence", "Make fences", "sleep", "fence", [["craft fences", 12], ["craft a gate", 1]], "3 · HERDING"],
+  ["tame", "Tame an animal", "fence", "yard_hen", [["tame a yard hen", 1]]],
+  ["pen", "Build a pen", "tame", "gate", [["build a pen with a gate", 1]]],
+  ["collect", "Collect from the herd", "pen", "egg", [["collect eggs", 5]]],
+  ["flock", "A mixed herd", "collect", "wool", [["tame a woolback or plodder", 1], ["collect wool or milk", 3]]],
+  ["fried-egg", "Breakfast", "collect", "fried-egg", [["cook a fried egg", 1]]],
+  ["dig-deep", "Dig into the hill", "sleep", "stone", [["dig stone", 10]], "4 · MINING & SMELTING"],
+  ["ore", "Find ore", "dig-deep", "tin-ore", [["dig mixed ore", 4], ["dig coal", 3]]],
+  ["forge", "Build a forge", "ore", "forge", [["craft a forge", 1], ["place it", 1]]],
+  ["smelt", "Smelt bronze", "forge", "bronze-ingot", [["smelt bronze ingots", 2]]],
+  ["bronze-tool", "Bronze tools", "smelt", "bronze-pickaxe", [["craft a bronze pickaxe", 1], ["dig stone with it", 5]]],
+  ["iron", "The iron age", "bronze-tool", "iron-pickaxe", [["smelt iron ingots", 3], ["craft an iron pickaxe", 1]]],
+  ["build", "Build a shelter", "sleep", "stone", [["place blocks", 20]], "6 · LIGHT & BUILDING"],
+  ["torch", "Light the night", "build", "torch", [["craft torches", 4], ["place torches", 4]]],
+  ["chest", "Make a chest", "sleep", "chest", [["craft a chest", 1], ["place it", 1]], "8 · STORAGE"],
+];
+// the picker's branches, by their first mission
+const FIRST = { Fishing: "rod", Farming: "find-seeds", Herding: "fence", Mining: "dig-deep", Building: "build", Storage: "chest" };
+const CW = 236, CH = 150, GX = 56, GY = 58;
+function layTree() {
+  const by = Object.fromEntries(MTREE.map(([id, title, parent, icon, obj, lane]) => [id, { id, title, parent, icon, obj, lane, kids: [] }]));
+  MTREE.forEach(([id, , parent]) => { if (parent) by[parent].kids.push(id); });
+  let next = 0;
+  const place = (id, col, row) => {   // a branch's own child on its row, its side chains below (the game's rule)
+    const m = by[id]; m.col = col; m.row = row; next = Math.max(next, row + 1);
+    m.kids.forEach((k, i) => place(k, col + 1, i === 0 ? row : next));
+  };
+  place("gather", 0, 0);
+  return by;
+}
+function follow(host, chosen) {
+  host.innerHTML = ""; host.dataset.followed = "1";
+  const by = layTree(), pick = FIRST[BRANCHES[chosen][0]];
+  const trunk = new Set(); for (let d = "sleep"; d; d = by[d].parent) trunk.add(d);   // the trunk up to A night's sleep: done
+  const status = m => trunk.has(m.id) ? "done" : m.parent === "sleep" ? "open" : "locked";
+  const scr = document.createElement("div"); scr.className = "mscreen";
+  scr.innerHTML = '<div class="tabsrow"><span>PACK I</span><span class="on">MISSIONS O</span><span>MAP M</span><span>GUIDE J</span><span>MENU ESC</span></div><div class="mview"><div class="mworld"><svg class="edges"></svg></div></div>';
+  const world = scr.querySelector(".mworld"), svg = scr.querySelector("svg"), view = scr.querySelector(".mview"), NS = "http://www.w3.org/2000/svg";
+  const X = m => m.col * (CW + GX), Y = m => 50 + m.row * (CH + GY);
+  const cards = {};
+  let W = 0, H = 0;
+  Object.values(by).forEach(m => {
+    const st = status(m), c = document.createElement("div");
+    c.className = "mcard st-" + st; c.style.left = X(m) + "px"; c.style.top = Y(m) + "px";
+    const after = m.parent && st === "locked" ? "after " + by[m.parent].title : "";
+    const tag = { done: "DONE", open: "OPEN", locked: "LOCKED" }[st];
+    c.innerHTML = '<span class="badge">' + tag + "</span>" + (st === "done" ? '<img class="ck big" alt="" src="intro-cutscene/missions/ui/stone-check-on.png">' : "") +
+      '<div class="hd"><div class="slot"><img alt="" src="intro-cutscene/missions/items/' + m.icon + '.png"></div><div class="tt"><b>' + m.title + "</b><small>" + after + "</small></div></div>" +
+      '<ul class="obj">' + m.obj.map(([line, n]) => '<li><img class="ck" alt="" src="intro-cutscene/missions/ui/stone-check-' + (st === "done" ? "on" : "off") + '.png"><span>' + line + "</span><em>" + (st === "done" ? n : 0) + "/" + n + "</em></li>").join("") + "</ul>";
+    world.appendChild(c); cards[m.id] = c;
+    if (m.lane) { const l = document.createElement("div"); l.className = "lane"; l.textContent = m.lane; l.style.left = X(m) + "px"; l.style.top = Y(m) - 46 + "px"; world.appendChild(l); }
+    W = Math.max(W, X(m) + CW); H = Math.max(H, Y(m) + CH);
+  });
+  svg.setAttribute("width", W); svg.setAttribute("height", H);
+  const elbow = (a, b) => { const x0 = X(a) + CW, y0 = Y(a) + CH / 2, xm = x0 + GX / 2, y1 = Y(b) + CH / 2, x1 = X(b); return "M" + x0 + " " + y0 + " H" + xm + " V" + y1 + " H" + x1; };
+  const edge = (a, b, cls) => { const p = document.createElementNS(NS, "path"); p.setAttribute("d", elbow(a, b)); if (cls) p.setAttribute("class", cls); svg.appendChild(p); return p; };
+  Object.values(by).forEach(m => { if (m.parent) { const st = status(m); edge(by[m.parent], m, st === "done" ? "e-done" : st === "open" ? "e-open" : ""); } });
+  const hint = document.createElement("div"); hint.className = "hint";
+  hint.innerHTML = "Press <kbd>O</kbd> to open missions at any time, and pick any available missions you like to unlock new gear!";
+  scr.appendChild(hint);
+  host.appendChild(scr);
+  // the camera: on A night's sleep, then over to the mission picked
+  const look = (m, k) => { const vw = view.clientWidth, vh = view.clientHeight, cx = X(m) + CW / 2, cy = Y(m) + CH / 2; world.style.transform = "translate(" + (vw / 2 - cx * k) + "px," + (vh * 0.45 - cy * k) + "px) scale(" + k + ")"; };
+  const k = Math.max(0.4, Math.min(1.1, view.clientWidth / (6.2 * (CW + GX))));   // about six columns across, as the game frames it
+  world.style.transition = "none"; look(by.sleep, k); world.getBoundingClientRect(); world.style.transition = "";
+  setTimeout(() => {
+    const flow = edge(by.sleep, by[pick], "e-flow"), len = flow.getTotalLength();
+    flow.style.strokeDasharray = len; flow.style.strokeDashoffset = len; flow.getBoundingClientRect();
+    flow.style.transition = "stroke-dashoffset 1.2s ease-in-out"; flow.style.strokeDashoffset = 0;
+    setTimeout(() => {
+      const c = cards[pick]; c.className = "mcard st-now"; c.querySelector(".badge").textContent = "NOW";
+      look(by[pick], k);
+    }, 1200);
+    setTimeout(() => hint.classList.add("show"), 2400);
+  }, 600);
 }
 picker(document.getElementById("wakePanel"));
 
@@ -411,8 +580,10 @@ function makeCutscene() {
   }
   const stdMap = (map, o) => new THREE.MeshStandardMaterial({ map, roughness: 1, ...(o || {}) });
 
-  // ---- the home system: the home planet (R 1200 m, level 9), its moon, a frozen world, the ringed
-  // gas giant and two moons of its own, the sun below the camp's horizon (it is night there)
+  // ---- the home system, Aubade (star-systems design 3, M1's Orbit view): every body on its orbit round the
+  // star, in the game's km, with M1's own maps. The voyage flies out past Chloe and its five moons (in
+  // Glaucus's place since 2026-12-01) and Frostbite with Hoar; the rest are seen on the way. The home
+  // planet keeps the mockup's 1,200 m (the game's is 4,800 m); the sun is below the camp's horizon.
   const HP = v3(0, -HR, 0);
   const homeSphere = new THREE.Mesh(new THREE.SphereGeometry(HR - 1.5, 96, 64), stdMap(KITS.MAPS.home())); scene.add(homeSphere);
   homeSphere.rotation.x = Math.PI / 2;   // the map's poles away from the camp and the orbit
@@ -421,14 +592,37 @@ function makeCutscene() {
   const HOME = { name: "home", sys: 0, c: HP, R: HR, g: homeSphere, air, sky: 0x0e1424, night: true };
   BODIES.push(HOME);
   own(camp); place(camp, 0, v3(0, 0, 0), true); place(far, 0, v3(0, 0, 0), true); place(fill, 0, v3(0, 0, 0), true);
-  const MOON = body("moon", 0, HP.clone().add(v3(-5200, 2100, -9000)), 300, stdMap(KITS.MAPS.dead()));
-  const ICE = body("frozen", 0, HP.clone().add(v3(-30000, 9000, -62000)), 2400, stdMap(KITS.MAPS.ice(), { roughness: 0.8 }), { airC: 0xcfe6ff });
-  const bands = (() => { const cv = document.createElement("canvas"); cv.width = 16; cv.height = 128; const g = cv.getContext("2d"); for (let y = 0; y < 128; y++) { const b = Math.sin(y * 0.31) * 0.5 + Math.sin(y * 0.09 + 1) * 0.5; g.fillStyle = `rgb(${200 + b * 30},${160 + b * 30},${110 + b * 20})`; g.fillRect(0, y, 16, 1); } const t = new THREE.CanvasTexture(cv); t.encoding = THREE.sRGBEncoding; t.magFilter = THREE.NearestFilter; return t; })();
-  const GIANT = body("giant", 0, HP.clone().add(v3(20000, 16000, -160000)), 9600, stdMap(bands));
-  { const ring = new THREE.Mesh(new THREE.RingGeometry(12500, 19500, 96, 1), new THREE.MeshStandardMaterial({ color: 0xd8c8a0, transparent: true, opacity: 0.55, side: THREE.DoubleSide, roughness: 1 })); ring.rotation.x = Math.PI / 2 - 0.35; GIANT.g.add(ring); }
-  const GM1 = body("giant's moon", 0, GIANT.c.clone().add(v3(26000, 3000, 8000)), 600, stdMap(KITS.MAPS.dead(), { color: 0xd8c0a0 }));
-  const GM2 = body("giant's small moon", 0, GIANT.c.clone().add(v3(-24000, -2000, -20000)), 300, stdMap(KITS.MAPS.ice()));
-  const SUN0 = star("sun", 0, HP.clone().add(v3(250000, -400000, -500000)), 60000, 0xfff2d0, 1.6);
+  const pmap = (n, o) => stdMap(PBD.tex("intro-cutscene/planets/map_" + n + ".png"), o);
+  const SUN_C = HP.clone().add(v3(250000, -400000, -500000).normalize().multiplyScalar(300000));   // Tenebris orbits at 300 km
+  const OE1 = HP.clone().sub(SUN_C).normalize(), OE2 = OE1.clone().cross(v3(0, 1, 0)).normalize(), ON = OE1.clone().cross(OE2);
+  const orbitAt = (km, th) => SUN_C.clone().addScaledVector(OE1, km * 1000 * Math.cos(th)).addScaledVector(OE2, km * 1000 * Math.sin(th));
+  const near = (C, km, d) => C.clone().addScaledVector(d.clone().normalize(), km * 1000);
+  const SEQ_C = orbitAt(380, 0.25);
+  const CHLOE_C = orbitAt(1600, 0.3), FROST_C = orbitAt(2400, 0.36);
+  // Tenebris's moons
+  const MOON = body("Lantern", 0, near(HP, 26, v3(-5200, 2100, -9000)), 1200, pmap("lantern"));
+  body("Selene", 0, near(HP, 44, v3(0.6, -0.1, 0.8)), 600, pmap("selene"));
+  // the inner worlds, Sequoia's moon, Verdance, the giants
+  const CRAG = body("Crag", 0, orbitAt(120, 2.2), 2400, pmap("crag"));
+  body("Quartz", 0, near(CRAG.c, 32, ON), 600, pmap("quartz"));
+  body("Ochre", 0, orbitAt(180, -2.0), 1200, pmap("ochre"), { airC: 0xffc496 });
+  body("Sprout", 0, near(SEQ_C, 30, ON.clone().add(OE2)), 300, pmap("sprout"));
+  body("Verdance", 0, orbitAt(450, -0.9), 2400, pmap("verdance"), { airC: 0x9cf0d0 });
+  const AMBER = body("Amber", 0, orbitAt(1000, -0.5), 19200, pmap("amber"));
+  { const ring = new THREE.Mesh(new THREE.RingGeometry(19200 * 1.35, 19200 * 2.3, 96, 1), new THREE.MeshStandardMaterial({ color: 0xd8c8a0, transparent: true, opacity: 0.55, side: THREE.DoubleSide, roughness: 1 })); ring.rotation.x = Math.PI / 2 - 0.35; AMBER.g.add(ring); }
+  body("Cinder", 0, near(AMBER.c, 60, OE1), 1200, pmap("cinder"));
+  body("Rime", 0, near(AMBER.c, 95, OE2), 1200, pmap("rime"));
+  body("Murk", 0, near(AMBER.c, 140, OE1.clone().negate().add(ON)), 2400, pmap("murk"), { airC: 0xffaa50 });
+  // Chloe, a blue giant, and its five moons, set on the side the saucer comes in from so they frame the fly-by
+  const CHLOE = body("Chloe", 0, CHLOE_C, 9600, pmap("chloe"), { airC: 0x9fd4ff });
+  { const din = SEQ_C.clone().sub(CHLOE_C).normalize(), side = din.clone().cross(ON).normalize();
+    const moon = (n, km, a, b, c, R, o) => body(n, 0, near(CHLOE_C, km, din.clone().multiplyScalar(a).addScaledVector(side, b).addScaledVector(ON, c)), R, pmap(n.toLowerCase()), o);
+    moon("Hollow", 50, 0.7, 0.6, 0.2, 600); moon("Walter", 65, 0.9, -0.4, 0.15, 600); moon("Boota", 75, 0.5, -0.9, -0.1, 300);
+    moon("Tidewater", 90, 0.8, 0.9, -0.2, 2400, { airC: 0x8cd2ff }); moon("Catsby", 120, 0.95, 0.1, 0.35, 1200, { airC: 0xb8d878 }); }
+  // Frostbite, the outermost, and its moon Hoar
+  const FROST = body("Frostbite", 0, FROST_C, 2400, pmap("frostbite"));
+  body("Hoar", 0, near(FROST_C, 48, CHLOE_C.clone().sub(FROST_C).add(ON.clone().multiplyScalar(4e5))), 600, pmap("hoar"));
+  const SUN0 = star("Aubade", 0, SUN_C, 20000, 0xfff2d0, 1.6);
 
   // ---- three other stars, each with the world the aliens land on (design 9's kits on its surface)
   const E1 = v3(1, 0.15, -0.35).normalize(), E2 = v3(0.25, -0.1, 1).normalize(), E3 = v3(-1, 0.3, 0.2).normalize(), E4 = v3(0.1, 1, -0.3).normalize();
@@ -442,13 +636,12 @@ function makeCutscene() {
     let t = dn.clone().addScaledVector(u, -dn.dot(u)); if (t.length() < 0.2) t = v3(0, 1, 0).cross(u); t.normalize();
     return { u, t, p: u.clone().cross(t).normalize() };
   }
-  const SEQ_C = HP.clone().add(v3(-40000, 9000, 26000));
   const WORLDS = [
     { sys: 1, R: 1200, din: E1, dn: E2, map: () => stdMap(KITS.MAPS.dead()), sun: [78, 6e6, 3e5, 0xd0502c, 1.15], kit: "dead", H: 24, L: 96, vF: 11, thr: 500, o: {} },
     { sys: 2, R: 2400, din: E2, dn: E3, map: () => stdMap(KITS.MAPS.city(), { emissiveMap: KITS.MAPS.cityGlow(), emissive: new THREE.Color(0xffffff) }), sun: [150, 3e7, 3e5, 0xd8e4ff, 1.5], kit: "city", H: 78, L: 150, vF: 18, thr: 900, o: { airC: 0x6a90d0, sky: 0x060a18, night: true } },
     { sys: 3, R: 1200, din: E3, dn: E4, map: () => stdMap(KITS.MAPS.green()), sun: [35, 3e7, 4e5, 0xfff6c8, 2.0], kit: "green", H: 50, L: 96, vF: 11, thr: 500, day: true, o: { airC: 0x7ac0ff, sky: 0x9fd0e8 } },
     // Sequoia (design 14): Tenebris's sister on the next orbit out, M1's own map, landed on by day
-    { sys: 0, R: 1200, c: SEQ_C, din: SEQ_C.clone().sub(HP).normalize(), dn: ICE.c.clone().sub(SEQ_C).normalize(), faceSun: SUN0, map: () => { const t = PBD.game("map_sequoia"); t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearFilter; return stdMap(t); }, kit: "sequoia", H: 48, L: 100, vF: 12, thr: 500, day: true, o: { airC: 0xe6a070, sky: 0xc8a078 } },
+    { sys: 0, R: 1200, c: SEQ_C, din: SEQ_C.clone().sub(HP).normalize(), dn: CHLOE_C.clone().sub(SEQ_C).normalize(), faceSun: SUN0, map: () => { const t = PBD.game("map_sequoia"); t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearFilter; return stdMap(t); }, kit: "sequoia", H: 48, L: 100, vF: 12, thr: 500, day: true, o: { airC: 0xe6a070, sky: 0xc8a078 } },
   ];
   for (const W of WORLDS) {
     Object.assign(W, frameOf(W.din, W.dn)); W.c = W.c || v3(0, 0, 0);
@@ -553,6 +746,9 @@ function makeCutscene() {
   // in its frame on the sphere; hidden but for the stop.
   const SEQ = WORLDS[3].kitObj, SPOT = SEQ.spot;
   const quo = FK.friend(alienSpec(1)); FK.setExprOn(quo, "happy", true); FK.liveFace(quo, 0);
+  // his own materials: added after the kit's were made its own, he would otherwise share the cabin
+  // aliens' (the figure kit caches them by colour), and Sequoia's fade would take them out of the cabin
+  own(quo.g);
   quo.g.rotation.y = Math.PI; SEQ.group.add(quo.g); quo.g.visible = false;
   quo.g.traverse(o => { if (o.isMesh) o.castShadow = true; });
   const trickle = new THREE.Points(new THREE.BufferGeometry().setAttribute("position", new THREE.Float32BufferAttribute(new Float32Array(16 * 3), 3)),
@@ -583,8 +779,8 @@ function makeCutscene() {
   const PLAN = [
     { orbit: HOME, a0: 0, a1: 75, r0: 13, r1: 2100, v0: 16, v1: 620 },
     { land: WORLDS[3], dtIn: 12, label: "Sequoia", pee: true },
-    { fly: ICE, dtIn: 5, dt: 4, pass: 1.5, label: "A frozen world" },
-    { fly: GIANT, dtIn: 6, dt: 5, pass: 1.45, label: "The gas giant" },
+    { fly: CHLOE, dtIn: 6, dt: 5, pass: 1.45, label: "Chloe" },
+    { fly: FROST, dtIn: 5, dt: 4, pass: 1.5, label: "Frostbite" },
     { land: WORLDS[0], dtIn: 12, label: "Necromoria" },
     { land: WORLDS[1], dtIn: 12, label: "Metropoline" },
     { land: WORLDS[2], dtIn: 12, label: "Solaria" },
@@ -1013,6 +1209,7 @@ function makeCutscene() {
       const lookUp = 2.0 * (1 - ease(clamp((t - 0.32) / 0.14, 0, 1)));
       cam.position.copy(camM); cam.lookAt(2.2, 0.9 + lookUp, 0.9);
       stagePicker.classList.toggle("show", t > 0.42);
+      if (t <= 0.42 && stagePicker.dataset.followed) picker(stagePicker, () => {});   // played again: the picker again
     } },
   ];
   const total = SHOTS.reduce((a, s) => a + s.s, 0);
@@ -1031,8 +1228,8 @@ function makeCutscene() {
     [WT(3, "tApp") + 4, 1, "Ooh, nice trees. Very private."],
     [V0 + PEE[1] + 0.4, 1, "Ahh that was better. Sorry, caveman, I figured peeing on your home planet would be disrespectful."],
     [V0 + PEE[1] + 0, 0, "Now let's go visit some other planets you have in your solar system."],
-    [V0 + FLY[0][0] + 0.6, 1, "Ooh it's the ice one!"],
-    [V0 + FLY[1][0] + 0.6, 1, "Ooh that one has a nice ring"],
+    [V0 + FLY[0][0] + 0.6, 1, "Ooh, Chloe! Look at all its moons!"],
+    [V0 + FLY[1][0] + 0.6, 1, "Ooh, Frostbite! The ice one!"],
     [chT("Necromoria") + 1.5, 0, "Our first extra-solar stop! Necromoria, we don't know the actual name, because they all died. Seems they have blown themselves up through war."],
     [WT(0, "tF0") - 1, 1, "Still warm down there. Don't touch anything."],
     [WT(0, "tF0") + 0, 0, "Look, caveman. Their windmills outlived them."],
@@ -1149,6 +1346,19 @@ function makeCutscene() {
   const scrub = document.getElementById("scrub"); scrub.max = 1000;
   scrub.oninput = () => { playing = false; playBtn.textContent = "PLAY"; at = scrub.value / 1000 * total; };
   let at = 0.6, playing = false, running = false, last = 0;
+  const fullBtn = document.createElement("button"); fullBtn.textContent = "FULL SCREEN";
+  fullBtn.onclick = () => {
+    const go = stage.requestFullscreen || stage.webkitRequestFullscreen;
+    if (!go) return;
+    Promise.resolve(go.call(stage)).then(() => { if (!playing) playBtn.onclick(); }).catch(() => {});
+  };
+  controls.appendChild(fullBtn);
+  const isFull = () => (document.fullscreenElement || document.webkitFullscreenElement) === stage;
+  // in full screen the controls are out of sight: a click on the scene or Space plays and pauses
+  stage.addEventListener("click", e => { if (isFull() && !e.target.closest(".picker")) playBtn.onclick(); });
+  document.addEventListener("keydown", e => { if (e.code === "Space" && isFull()) { e.preventDefault(); playBtn.onclick(); } });
+  document.addEventListener("fullscreenchange", () => size());
+  document.addEventListener("webkitfullscreenchange", () => size());
   const soundBtn = document.createElement("button"); soundBtn.textContent = "SOUND ON"; soundBtn.className = "on";
   soundBtn.onclick = () => { AUD.on = !AUD.on; soundBtn.textContent = AUD.on ? "SOUND ON" : "SOUND OFF"; soundBtn.classList.toggle("on", AUD.on); if (AUD.gain) AUD.gain.gain.value = AUD.on ? 1 : 0; };
   controls.appendChild(soundBtn);
@@ -1193,6 +1403,9 @@ function makeCutscene() {
     start() { if (running) return; running = true; size(); last = performance.now(); requestAnimationFrame(loop); },
     stop() { running = false; },
     _at(s) { at = s; },
+    _state() { return { at, total, playing }; },
+    _tap() { const d = AUD.ctx.createMediaStreamDestination(); AUD.gain.connect(d); return d.stream; },
+    _out() { return { ctx: AUD.ctx, gain: AUD.gain }; },
     _route: { shipAt, fwdAt, toSys, VT, camAt, CH, PEE, FLY: FLY.map(f => [f[0], f[1]]), DLG, V0: SHOTS.slice(0, 3).reduce((a, x) => a + x.s, 0) },
     _audio() { return { ctx: !!AUD.ctx, state: AUD.ctx && AUD.ctx.state, loaded: Object.keys(AUD.buf).length, cue: mus.cue && mus.cue.name, talk: !!talkSrc, loops: [...loopsOn.keys()].map(L => L.name) }; },
     _step(s) { at = s; noDraw = true; try { frame(0); } finally { noDraw = false; } let s0 = 0, i = 0; while (i < SHOTS.length - 1 && at >= s0 + SHOTS[i].s) { s0 += SHOTS[i].s; i++; } return { q: cam.quaternion.toArray(), su: v3(0, 1, 0).applyQuaternion(saucer.quaternion).toArray(), sv: saucer.visible, shot: i, s0, total }; },
@@ -1254,5 +1467,56 @@ function openKit(name) {
 window.addEventListener("hashchange", () => openKit(location.hash.slice(1)));
 // The tabs were opened before the kit was loaded: open the asked one again now it is.
 openTab(location.hash.slice(1) || "missions"); openKit(location.hash.slice(1));
+
+// A local recording (`?record`, which the published link never carries), for tools/record_mockup.py:
+// the scene alone, played once from the start after its sounds are in. `short=N` stops N s after
+// PLAY (a test run), `start=S` starts the timeline at S s. The page shows magenta until the
+// recorder's /__go, then a sync mark (one white frame and a beep through the master gain, both
+// cut off by the recorder), a black hold, and PLAY; its own sound goes back to /__audio.
+const REC = new URLSearchParams(location.search);
+if (REC.has("record")) (async () => {
+  const wait = ms => new Promise(r => setTimeout(r, ms));
+  const ping = path => fetch(path, { cache: "no-store" }).then(r => r.ok).catch(() => false);
+  const short = +REC.get("short") || 0, start = +REC.get("start") || 0;
+  document.body.classList.add("rec", "cal");
+  openTab("cutscene");
+  const play = document.getElementById("play");
+  play.click(); play.click();   // loads the 18 sounds (14 effects, the talk loop, 3 cues) and starts the audio
+  cut._at(start);
+  for (let i = 0; i < 300 && cut._audio().loaded < 18; i++) await wait(100);
+  await ping("/__ready?loaded=" + cut._audio().loaded);
+  while (!(await ping("/__go"))) await wait(100);
+  document.body.classList.remove("cal");
+  await wait(3000);   // the scene's first heavy frames: the sync mark waits until the page draws steadily
+  const rec = new MediaRecorder(cut._tap(), { mimeType: "audio/webm;codecs=opus", audioBitsPerSecond: 256000 }), chunks = [];
+  rec.ondataavailable = e => chunks.push(e.data);
+  rec.start();
+  await wait(500);
+  // the sync mark
+  const white = document.createElement("div");
+  white.style.cssText = "position:fixed;inset:0;background:#fff;z-index:99";
+  const { ctx, gain } = cut._out(), osc = ctx.createOscillator(), g = ctx.createGain();
+  osc.frequency.value = 1000; g.gain.value = 0.5; osc.connect(g); g.connect(gain);
+  // the white frame first; the beep once that frame has gone to the screen (the next frame's
+  // callback), so a slow frame delays both, never one
+  document.body.appendChild(white);
+  await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+  osc.start(); osc.stop(ctx.currentTime + 0.1);
+  await new Promise(r => requestAnimationFrame(r));
+  white.remove();
+  await wait(1200);
+  cut._at(start); play.click();
+  const t0 = performance.now();
+  while (cut._state().playing && !(short && performance.now() - t0 > short * 1000)) await wait(100);
+  if (cut._state().playing) play.click();
+  else {
+    await wait(2500);   // the branch picker holds on screen, then FOLLOW and the missions screen
+    const follow = document.querySelector("#stagePicker .go button"); if (follow) follow.click();
+    await wait(6000);
+  }
+  rec.stop(); await new Promise(r => { rec.onstop = r; });
+  await fetch("/__audio", { method: "POST", body: new Blob(chunks, { type: "audio/webm" }) }).catch(() => null);
+  await ping("/__done?total=" + cut._state().total.toFixed(1));
+})();
 </script>
 
