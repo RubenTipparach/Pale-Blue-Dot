@@ -425,6 +425,12 @@ fn spawn_hud(mut commands: Commands, kit: Res<UiKit>, assets: Res<AssetServer>) 
                             .shadow(ui_kit::INK)
                             .size(2),
                     );
+                    // Where the pack went (day pass 2026-12-01: the death
+                    // said nothing of it, and the map is how it is found).
+                    col.spawn(
+                        KitText::new(tr("survival.hud.pack_left"), ui_kit::LABEL)
+                            .shadow(ui_kit::INK),
+                    );
                     col.spawn((ui_kit::plaque(kit, Set::Stone, 70.0), WakeUp))
                         .with_children(|p| {
                             p.spawn(ui_kit::plaque_label(Set::Stone, tr("survival.hud.wake_up")));
@@ -1800,6 +1806,7 @@ mod tests {
             "survival.hud.heat_stroke",
             "survival.hud.you_died",
             "survival.hud.wake_up",
+            "survival.hud.pack_left",
             "survival.water",
         ] {
             assert_ne!(tr(key).to_string(), key, "{key}");

@@ -1628,7 +1628,7 @@ mission:
       "1": Eat it
     title: A hot meal
   cook-meat:
-    help: Cook two raw meat on the campfire. A hen or a hare gives one, so hunt again for the second.
+    help: "Cook two raw meat on the campfire. A hen or a hare gives one, so hunt again for the second. Mark the fire on the map (M, right click) to find it again."
     objective:
       "0": Cook roast meat
     title: Cook meat
@@ -1659,7 +1659,7 @@ mission:
       "0": Wear a hat or cloak
     title: Dress for the weather
   drink:
-    help: Press F at a river or lake. Sea water is salt. The map (M) shows lakes.
+    help: Press F at a river or lake from a low bank. Sea water is salt. The map (M) shows lakes.
     objective:
       "0": Drink fresh water
     title: Drink water
@@ -1752,7 +1752,7 @@ mission:
       "0": Stay under 15 s
     title: Hold your breath
   hunt:
-    help: "Hunt with the spear. Thrown, it hits harder."
+    help: "Hunt with the spear. Hold the right button and let go to throw it."
     objective:
       "0": "Kill a hen, hare or goat"
     title: Hunt
@@ -2760,6 +2760,7 @@ survival:
   hud:
     body_c: "{c} C"
     heat_stroke: Heat stroke
+    pack_left: "Your pack is where you fell. The map (M) shows it."
     wake_up: Wake up
     you_died: You died
   mode:

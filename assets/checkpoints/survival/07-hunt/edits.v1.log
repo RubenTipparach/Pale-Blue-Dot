@@ -777,140 +777,190 @@ rec @p missions 0 2 (done:["axe","crafting-table","fire","gather","pack","planks
 rec @p vitals 0 1 (health:100.0,food_fp:99.66610974440118,water:99.49916460423265,stamina:(pts:100.0,strain:0.0,since_spend_s:170141170000000000000000000000000000000.0,winded:false),breath:(breath_s:30.0,suit_s:60.0),body_c:37.0,wet_s:0.0,consciousness:Awake)
 1331831173 147 21 - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 rec @p missions 0 2 (done:["axe","crafting-table","fire","gather","pack","planks-rope","stone-tools","wood"],counts:{"build":[2]},path:Some("eat-drink"))
-rec @p vitals 0 1 (health:100.0,food_fp:99.55483949300833,water:99.19169121183222,stamina:(pts:100.0,strain:0.0,since_spend_s:170141170000000000000000000000000000000.0,winded:false),breath:(breath_s:30.0,suit_s:60.0),body_c:37.020878,wet_s:0.0,consciousness:Awake,heat_strain_c:0.0,cold_strain_c:0.0)
-rec @p vitals 0 1 (health:100.0,food_fp:99.49512017353845,water:99.02215723297559,stamina:(pts:98.4171,strain:0.082901,since_spend_s:0.0,winded:false),breath:(breath_s:30.0,suit_s:60.0),body_c:37.03317,wet_s:0.0,consciousness:Awake,heat_strain_c:0.0,cold_strain_c:0.0)
-rec @p vitals 0 1 (health:100.0,food_fp:99.37513279885025,water:98.87380163534544,stamina:(pts:95.18265,strain:1.8173583,since_spend_s:0.0,winded:false),breath:(breath_s:30.0,suit_s:60.0),body_c:37.035408,wet_s:0.0,consciousness:Awake,heat_strain_c:0.0,cold_strain_c:0.0)
-rec @p vitals 0 1 (health:100.0,food_fp:99.1680879488049,water:98.79553498039604,stamina:(pts:94.6339,strain:0.36609262,since_spend_s:0.0,winded:false),breath:(breath_s:30.0,suit_s:60.0),body_c:37.034935,wet_s:0.0,consciousness:Awake,heat_strain_c:0.0,cold_strain_c:0.0)
-rec @p vitals 0 1 (health:100.0,food_fp:98.85885111438256,water:98.73532082086604,stamina:(pts:98.0,strain:0.0,since_spend_s:0.0,winded:false),breath:(breath_s:30.0,suit_s:60.0),body_c:37.03451,wet_s:0.0,consciousness:Awake,heat_strain_c:0.0,cold_strain_c:0.0)
-rec @p vitals 0 1 (health:100.0,food_fp:98.73338964509458,water:98.69532860533218,stamina:(pts:98.0,strain:0.0,since_spend_s:0.0,winded:false),breath:(breath_s:30.0,suit_s:60.0),body_c:37.034237,wet_s:0.0,consciousness:Awake,heat_strain_c:0.0,cold_strain_c:0.0)
-rec @p vitals 0 1 (health:100.0,food_fp:98.60787365146098,water:98.65525500976946,stamina:(pts:98.0,strain:0.0,since_spend_s:0.0,winded:false),breath:(breath_s:30.0,suit_s:60.0),body_c:37.03396,wet_s:0.0,consciousness:Awake,heat_strain_c:0.0,cold_strain_c:0.0)
-rec @p vitals 0 1 (health:100.0,food_fp:98.48244863247965,water:98.6153172577906,stamina:(pts:98.0,strain:0.0,since_spend_s:0.0,winded:false),breath:(breath_s:30.0,suit_s:60.0),body_c:37.03368,wet_s:0.0,consciousness:Awake,heat_strain_c:0.0,cold_strain_c:0.0)
-rec @p vitals 0 1 (health:100.0,food_fp:98.35698764852714,water:98.57532597909449,stamina:(pts:98.0,strain:0.0,since_spend_s:0.0,winded:false),breath:(breath_s:30.0,suit_s:60.0),body_c:37.033405,wet_s:0.0,consciousness:Awake,heat_strain_c:0.0,cold_strain_c:0.0)
-rec @p vitals 0 1 (health:100.0,food_fp:98.23152599300374,water:98.53533309037448,stamina:(pts:98.0,strain:0.0,since_spend_s:0.0,winded:false),breath:(breath_s:30.0,suit_s:60.0),body_c:37.033127,wet_s:0.0,consciousness:Awake,heat_strain_c:0.0,cold_strain_c:0.0)
-rec @p vitals 0 1 (health:100.0,food_fp:98.07933985326963,water:98.45525374254794,stamina:(pts:98.0,strain:0.0,since_spend_s:0.0,winded:false),breath:(breath_s:30.0,suit_s:60.0),body_c:37.032574,wet_s:0.0,consciousness:Awake,heat_strain_c:0.0,cold_strain_c:0.0)
-rec @p vitals 0 1 (health:100.0,food_fp:97.94465970995952,water:98.40143349327263,stamina:(pts:98.5,strain:0.0,since_spend_s:0.0,winded:false),breath:(breath_s:30.0,suit_s:60.0),body_c:37.0322,wet_s:0.0,consciousness:Awake,heat_strain_c:0.0,cold_strain_c:0.0)
-rec @p vitals 0 1 (health:100.0,food_fp:97.92725176282693,water:98.3753215718607,stamina:(pts:96.5,strain:0.0,since_spend_s:0.0,winded:false),breath:(breath_s:30.0,suit_s:60.0),body_c:37.03202,wet_s:0.0,consciousness:Awake,heat_strain_c:0.0,cold_strain_c:0.0)
-rec @p vitals 0 1 (health:100.0,food_fp:97.79408085663454,water:98.3358810468635,stamina:(pts:96.70093,strain:0.0,since_spend_s:0.0,winded:false),breath:(breath_s:30.0,suit_s:60.0),body_c:37.03175,wet_s:0.0,consciousness:Awake,heat_strain_c:0.0,cold_strain_c:0.0)
-rec @p vitals 0 1 (health:100.0,food_fp:97.5785075759195,water:98.25505377928494,stamina:(pts:98.0,strain:0.0,since_spend_s:0.0,winded:false),breath:(breath_s:30.0,suit_s:60.0),body_c:37.031185,wet_s:0.0,consciousness:Awake,heat_strain_c:0.0,cold_strain_c:0.0)
-rec @p vitals 0 1 (health:100.0,food_fp:97.42661968900939,water:98.1754216880363,stamina:(pts:98.0,strain:0.0,since_spend_s:0.0,winded:false),breath:(breath_s:30.0,suit_s:60.0),body_c:37.03063,wet_s:0.0,consciousness:Awake,heat_strain_c:0.0,cold_strain_c:0.0)
-rec @p vitals 0 1 (health:100.0,food_fp:97.30115494300844,water:98.13542479259195,stamina:(pts:98.0,strain:0.0,since_spend_s:0.0,winded:false),breath:(breath_s:30.0,suit_s:60.0),body_c:37.030354,wet_s:0.0,consciousness:Awake,heat_strain_c:0.0,cold_strain_c:0.0)
-rec @p vitals 0 1 (health:100.0,food_fp:97.19740186267882,water:98.09820194068016,stamina:(pts:97.60181,strain:0.0,since_spend_s:0.0,winded:false),breath:(breath_s:30.0,suit_s:60.0),body_c:37.030098,wet_s:0.0,consciousness:Awake,heat_strain_c:0.0,cold_strain_c:0.0)
-rec @p vitals 0 1 (health:100.0,food_fp:97.0506932400458,water:98.05541536203236,stamina:(pts:98.0,strain:0.0,since_spend_s:0.0,winded:false),breath:(breath_s:30.0,suit_s:60.0),body_c:37.029797,wet_s:0.0,consciousness:Awake,heat_strain_c:0.0,cold_strain_c:0.0)
-rec @p vitals 0 1 (health:100.0,food_fp:96.8941946031191,water:97.9688677667582,stamina:(pts:98.5,strain:0.0,since_spend_s:0.0,winded:false),breath:(breath_s:30.0,suit_s:60.0),body_c:37.029186,wet_s:0.0,consciousness:Awake,heat_strain_c:0.0,cold_strain_c:0.0)
-rec @p vitals 0 1 (health:100.0,food_fp:96.70866873112391,water:97.80206599226221,stamina:(pts:100.0,strain:0.0,since_spend_s:5.004051,winded:false),breath:(breath_s:30.0,suit_s:60.0),body_c:37.028034,wet_s:0.0,consciousness:Awake,heat_strain_c:0.0,cold_strain_c:0.0)
-rec @p vitals 0 1 (health:100.0,food_fp:96.60925159574253,water:97.65294028518838,stamina:(pts:98.5,strain:0.0,since_spend_s:0.0,winded:false),breath:(breath_s:30.0,suit_s:60.0),body_c:37.02701,wet_s:0.0,consciousness:Awake,heat_strain_c:0.0,cold_strain_c:0.0)
-rec @p vitals 0 1 (health:100.0,food_fp:96.42376795987366,water:97.48620259296149,stamina:(pts:100.0,strain:0.0,since_spend_s:5.002128,winded:false),breath:(breath_s:30.0,suit_s:60.0),body_c:37.025883,wet_s:0.0,consciousness:Awake,heat_strain_c:0.0,cold_strain_c:0.0)
-rec @p vitals 0 1 (health:100.0,food_fp:96.31235585908144,water:97.3190844382043,stamina:(pts:100.0,strain:0.0,since_spend_s:10.0156765,winded:false),breath:(breath_s:30.0,suit_s:60.0),body_c:37.024754,wet_s:0.0,consciousness:Awake,heat_strain_c:0.0,cold_strain_c:0.0)
-rec @p vitals 0 1 (health:99.55292,food_fp:96.28912473614764,water:97.28423775263946,stamina:(pts:100.0,strain:0.0,since_spend_s:11.061078,winded:false),breath:(breath_s:30.0,suit_s:60.0),body_c:37.02452,wet_s:0.0,consciousness:Awake,heat_strain_c:0.0,cold_strain_c:0.0)
-rec @p vitals 0 1 (health:99.8608,food_fp:96.26175669338409,water:99.99999873669003,stamina:(pts:100.0,strain:0.0,since_spend_s:12.292642,winded:false),breath:(breath_s:28.801266,suit_s:60.0),body_c:37.024246,wet_s:120.0,consciousness:Awake,heat_strain_c:0.0,cold_strain_c:0.0)
-rec @p missions 0 2 (done:["axe","crafting-table","fire","gather","pack","planks-rope","stone-tools","wood"],counts:{"build":[2],"drink":[1]},path:Some("eat-drink"))
-rec @p vitals 0 1 (health:100.0,food_fp:96.22361115698004,water:100.0,stamina:(pts:100.0,strain:0.0,since_spend_s:14.009189,winded:false),breath:(breath_s:27.084705,suit_s:60.0),body_c:37.023872,wet_s:120.0,consciousness:Awake,heat_strain_c:0.0,cold_strain_c:0.0)
-rec @p missions 0 2 (done:["axe","crafting-table","fire","gather","pack","planks-rope","stone-tools","wood"],counts:{"build":[2],"drink":[2]},path:Some("eat-drink"))
-rec @p vitals 0 1 (health:100.0,food_fp:96.18783816005453,water:99.99999803543324,stamina:(pts:100.0,strain:0.0,since_spend_s:15.618971,winded:false),breath:(breath_s:25.474924,suit_s:60.0),body_c:37.023514,wet_s:120.0,consciousness:Awake,heat_strain_c:0.0,cold_strain_c:0.0)
-rec @p purse 0 1 (coins:3,paid:["missions:drink"])
-rec @p missions 0 2 (done:["axe","crafting-table","drink","fire","gather","pack","planks-rope","stone-tools","wood"],counts:{"build":[2]},path:Some("eat-drink"))
+rec @p vitals 0 1 (health:100.0,food_fp:99.55479719502182,water:99.18642196882865,stamina:(pts:100.0,strain:0.0,since_spend_s:170141170000000000000000000000000000000.0,winded:false),breath:(breath_s:30.0,suit_s:60.0),body_c:37.02164,wet_s:0.0,consciousness:Awake,heat_strain_c:0.0,cold_strain_c:0.0)
 hand 1 -000
-1331720578 148 0 d0:b2,1:1275.427:4295.959,948.295,-1928.492 gbait,1 - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+rec @p vitals 0 1 (health:100.0,food_fp:99.44353947193304,water:98.85960064266692,stamina:(pts:100.0,strain:0.0,since_spend_s:170141170000000000000000000000000000000.0,winded:false),breath:(breath_s:30.0,suit_s:60.0),body_c:37.044945,wet_s:0.0,consciousness:Awake,heat_strain_c:0.0,cold_strain_c:0.0)
+rec @p vitals 0 1 (health:100.0,food_fp:99.3321402049769,water:98.5312306304113,stamina:(pts:100.0,strain:0.0,since_spend_s:170141170000000000000000000000000000000.0,winded:false),breath:(breath_s:30.0,suit_s:60.0),body_c:37.06796,wet_s:0.0,consciousness:Awake,heat_strain_c:0.0,cold_strain_c:0.0)
+1331818887 147 0 d0:b7,1:1228.397:4262.936,960.038,-1992.413 gfern-frond,1 - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 rec @p wear 0 1 (tools:{"shovel":(uses_left:59)})
-hand 0 -000
-1331720578 147 0 d1:b1,1:1277.566:4295.127,948.312,-1927.846 gbait,1 - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
-rec @p missions 0 2 (done:["axe","crafting-table","drink","fire","gather","pack","planks-rope","stone-tools","wood"],counts:{"build":[2],"dig-deep":[1]},path:Some("eat-drink"))
-rec @p wear 0 1 (tools:{"pickaxe":(uses_left:59),"shovel":(uses_left:59)})
-pick 1 0 gbait,1 b1,1 - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
-rec @p vitals 0 1 (health:100.0,food_fp:96.07649288803805,water:99.83298012331943,stamina:(pts:100.0,strain:0.0,since_spend_s:20.629503,winded:false),breath:(breath_s:20.46439,suit_s:60.0),body_c:37.02248,wet_s:120.0,consciousness:Awake,heat_strain_c:0.0,cold_strain_c:0.0)
-pick 0 0 gbait,1 b1,1 b2,1 - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
-@wwater:flow/0 1331720578 147 70
-rec @p vitals 0 1 (health:100.0,food_fp:95.96488736536412,water:99.66557183445548,stamina:(pts:100.0,strain:0.0,since_spend_s:25.65175,winded:false),breath:(breath_s:15.442141,suit_s:60.0),body_c:37.021374,wet_s:120.0,consciousness:Awake,heat_strain_c:0.0,cold_strain_c:0.0)
-1331716482 147 0 d2:b1,1:1285.986:4296.326,948.042,-1925.306 gbait,1 b1,1 b2,1 - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
-rec @p missions 0 2 (done:["axe","crafting-table","drink","fire","gather","pack","planks-rope","stone-tools","wood"],counts:{"build":[2],"dig-deep":[2]},path:Some("eat-drink"))
-rec @p wear 0 1 (tools:{"pickaxe":(uses_left:58),"shovel":(uses_left:59)})
-@wwater:flow/0 1331716482 147 70
-rec @p vitals 0 1 (health:100.0,food_fp:95.85375204006414,water:99.49886884255102,stamina:(pts:100.0,strain:0.0,since_spend_s:30.652838,winded:false),breath:(breath_s:10.441048,suit_s:60.0),body_c:37.020306,wet_s:120.0,consciousness:Awake,heat_strain_c:0.0,cold_strain_c:0.0)
-1331712387 147 0 d3:b1,1:1293.325:4296.139,950.302,-1924.610 gbait,1 b1,1 b2,1 - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
-rec @p missions 0 2 (done:["axe","crafting-table","drink","fire","gather","pack","planks-rope","stone-tools","wood"],counts:{"build":[2],"dig-deep":[3]},path:Some("eat-drink"))
-rec @p wear 0 1 (tools:{"pickaxe":(uses_left:57),"shovel":(uses_left:59)})
-rec @p vitals 0 1 (health:100.0,food_fp:95.73986456718558,water:99.32803762768162,stamina:(pts:100.0,strain:0.0,since_spend_s:35.777767,winded:false),breath:(breath_s:5.3161144,suit_s:60.0),body_c:37.019222,wet_s:120.0,consciousness:Awake,heat_strain_c:0.0,cold_strain_c:0.0)
-@wwater:flow/0 1331712387 147 70
-1331712387 148 0 d4:b1,1:1295.549:4296.933,950.807,-1925.084 gbait,1 b1,1 b2,1 - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
-rec @p missions 0 2 (done:["axe","crafting-table","drink","fire","gather","pack","planks-rope","stone-tools","wood"],counts:{"build":[2],"dig-deep":[4]},path:Some("eat-drink"))
-rec @p wear 0 1 (tools:{"pickaxe":(uses_left:56),"shovel":(uses_left:59)})
-pick 3 0 gbait,1 b1,2 b2,1 - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
-pick 4 0 gbait,1 b1,3 b2,1 - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
-pick 2 0 gbait,1 b1,4 b2,1 - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
-hand 1 -000
-1331712386 148 0 d5:b2,1:1298.056:4298.219,948.465,-1923.366 gbait,1 b1,4 b2,1 - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
-rec @p wear 0 1 (tools:{"pickaxe":(uses_left:56),"shovel":(uses_left:58)})
-rec @p vitals 0 1 (health:100.0,food_fp:95.55885072967794,water:99.16121806307638,stamina:(pts:100.0,strain:0.0,since_spend_s:2.8495665,winded:false),breath:(breath_s:30.0,suit_s:60.0),body_c:37.018303,wet_s:117.15041,consciousness:Awake,heat_strain_c:0.0,cold_strain_c:0.0)
-hand 0 -000
-1331712386 147 0 d6:b1,1:1300.400:4297.394,947.945,-1922.969 gbait,1 b1,4 b2,1 - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
-rec @p missions 0 2 (done:["axe","crafting-table","drink","fire","gather","pack","planks-rope","stone-tools","wood"],counts:{"build":[2],"dig-deep":[5]},path:Some("eat-drink"))
-rec @p wear 0 1 (tools:{"pickaxe":(uses_left:55),"shovel":(uses_left:58)})
-pick 5 0 gbait,1 b1,4 b2,2 - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
-pick 6 0 gbait,1 b1,5 b2,2 - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
-@wwater:flow/0 1331712386 147 69
-hand 1 -000
-1331712386 149 0 d7:b2,1:1303.061:4299.046,948.357,-1924.070 gbait,1 b1,5 b2,2 - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
-rec @p wear 0 1 (tools:{"pickaxe":(uses_left:55),"shovel":(uses_left:57)})
-pick 7 0 gbait,1 b1,5 b2,3 - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
-rec @p vitals 0 1 (health:100.0,food_fp:95.44756414261064,water:98.99428817772423,stamina:(pts:100.0,strain:0.0,since_spend_s:7.8574653,winded:false),breath:(breath_s:30.0,suit_s:60.0),body_c:37.017406,wet_s:112.142525,consciousness:Awake,heat_strain_c:0.0,cold_strain_c:0.0)
-1331716481 149 0 d8:b2,1:1304.080:4299.104,946.269,-1924.967 gbait,2 b1,5 b2,3 - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
-rec @p wear 0 1 (tools:{"pickaxe":(uses_left:55),"shovel":(uses_left:56)})
-1331716481 148 0 d9:b2,1:1305.014:4298.356,945.973,-1924.287 gbait,3 b1,5 b2,3 gstone,1 - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
-rec @p wear 0 1 (tools:{"pickaxe":(uses_left:55),"shovel":(uses_left:55)})
-1331716481 150 0 d10:b2,1:1305.961:4300.142,946.074,-1925.242 gbait,3 b1,5 b2,3 gstone,1 - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
-rec @p wear 0 1 (tools:{"pickaxe":(uses_left:55),"shovel":(uses_left:54)})
-@wwater:flow/0 1331716481 150 77
-@wwater:flow/0 1331716481 149 79
-1331716482 148 0 d11:b2,1:1307.230:4297.041,948.262,-1926.098 gbait,4 b1,5 b2,3 gstone,2 - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
-rec @p wear 0 1 (tools:{"pickaxe":(uses_left:55),"shovel":(uses_left:53)})
-pick 11 0 gbait,4 b1,5 b2,4 gstone,2 - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
-pick 8 0 gbait,4 b1,5 b2,5 gstone,2 - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
-pick 9 0 gbait,4 b1,5 b2,6 gstone,2 - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
-@wwater:flow/0 1331716481 148 71
-@wwater:flow/0 1331716482 148 78
-@wwater:flow/0 1331712386 148 78
-@wwater:flow/0 1331716482 147 71
-rec @p vitals 0 1 (health:100.0,food_fp:95.33593887835013,water:98.8268502754363,stamina:(pts:100.0,strain:0.0,since_spend_s:12.880603,winded:false),breath:(breath_s:29.344343,suit_s:60.0),body_c:37.016563,wet_s:120.0,consciousness:Awake,heat_strain_c:0.0,cold_strain_c:0.0)
-@wwater:flow/0 1331712386 147 71
-1331716482 149 0 d12:b2,1:1309.908:4297.977,948.707,-1926.284 gbait,4 b1,5 b2,6 gstone,3 - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
-rec @p wear 0 1 (tools:{"pickaxe":(uses_left:55),"shovel":(uses_left:52)})
-@wwater:flow/0 1331716482 149 79
-@wwater:flow/0 1331716482 150 78
-@wwater:flow/0 1331716482 148 79
-pick 12 0 gbait,4 b1,5 b2,7 gstone,3 - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
-1331720577 149 0 d13:b2,1:1310.694:4298.204,946.062,-1927.078 gbait,4 b1,5 b2,7 gstone,3 - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
-rec @p wear 0 1 (tools:{"pickaxe":(uses_left:55),"shovel":(uses_left:51)})
-@wwater:flow/0 1331716481 150 0
-@wwater:flow/0 1331716481 149 0
-1331720577 150 0 d14:b3,1:1311.431:4299.022,946.073,-1927.741 gbait,4 b1,5 b2,7 gstone,3 ggrass-seed,1 - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
-rec @p wear 0 1 (tools:{"pickaxe":(uses_left:55),"shovel":(uses_left:50)})
-pick 13 0 gbait,4 b1,5 b2,8 gstone,3 ggrass-seed,1 - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
-pick 14 0 gbait,4 b1,5 b2,8 gstone,3 ggrass-seed,1 b3,1 - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
-@wwater:flow/0 1331716481 148 0
-pick 10 0 gbait,4 b1,5 b2,9 gstone,3 ggrass-seed,1 b3,1 - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
-rec @p vitals 0 1 (health:100.0,food_fp:95.2449092589377,water:98.70630910144246,stamina:(pts:97.32996,strain:0.6700236,since_spend_s:0.0,winded:false),breath:(breath_s:30.0,suit_s:60.0),body_c:37.016,wet_s:119.614655,consciousness:Awake,heat_strain_c:0.0,cold_strain_c:0.0)
-@wwater:flow/0 1331712386 148 0
-hand 0 -000
-@wwater:flow/0 1331712386 147 70
+rec @p vitals 0 1 (health:100.0,food_fp:99.29692977757077,water:98.42836111021461,stamina:(pts:98.5,strain:0.0,since_spend_s:0.0,winded:false),breath:(breath_s:30.0,suit_s:60.0),body_c:37.074993,wet_s:0.0,consciousness:Awake,heat_strain_c:0.0,cold_strain_c:0.0)
+1331818888 147 0 d1:b7,1:1229.457:4261.804,962.651,-1993.573 gfern-frond,1 gfibre,1 - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+rec @p wear 0 1 (tools:{"shovel":(uses_left:58)})
+1331818886 147 0 d2:b7,1:1231.277:4264.325,957.583,-1990.621 gfern-frond,1 gfibre,1 gstrawberry-runners,1 gbait,1 - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+rec @p missions 0 2 (done:["axe","crafting-table","fire","gather","pack","planks-rope","stone-tools","wood"],counts:{"build":[2],"find-seeds":[1]},path:Some("eat-drink"))
+rec @p wear 0 1 (tools:{"shovel":(uses_left:57)})
+rec @p vitals 0 1 (health:100.0,food_fp:99.11129480217642,water:98.1234740531363,stamina:(pts:100.0,strain:0.0,since_spend_s:5.008959,winded:false),breath:(breath_s:30.0,suit_s:60.0),body_c:37.093914,wet_s:0.0,consciousness:Awake,heat_strain_c:0.0,cold_strain_c:0.0)
+rec @p vitals 0 1 (health:100.0,food_fp:98.99996941706195,water:97.82889123924542,stamina:(pts:100.0,strain:0.0,since_spend_s:10.018602,winded:false),breath:(breath_s:30.0,suit_s:60.0),body_c:37.110943,wet_s:0.0,consciousness:Awake,heat_strain_c:0.0,cold_strain_c:0.0)
+rec @p vitals 0 1 (health:100.0,food_fp:98.9363443376933,water:97.66068000896485,stamina:(pts:98.5,strain:0.0,since_spend_s:0.0,winded:false),breath:(breath_s:30.0,suit_s:60.0),body_c:37.120483,wet_s:0.0,consciousness:Awake,heat_strain_c:0.0,cold_strain_c:0.0)
+pick 2 0 gfern-frond,1 gfibre,1 gstrawberry-runners,1 gbait,1 b7,1 - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+rec @p vitals 0 1 (health:100.0,food_fp:98.7916370810126,water:97.49103690739139,stamina:(pts:98.5,strain:0.0,since_spend_s:0.0,winded:false),breath:(breath_s:30.0,suit_s:60.0),body_c:37.12848,wet_s:0.0,consciousness:Awake,heat_strain_c:0.0,cold_strain_c:0.0)
+1331814791 147 0 d3:b7,1:1245.545:4264.140,959.845,-1989.927 gfern-frond,1 gfibre,1 gstrawberry-runners,1 gbait,1 b7,1 - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+rec @p wear 0 1 (tools:{"shovel":(uses_left:56)})
+rec @p vitals 0 1 (health:100.0,food_fp:98.64595318508509,water:97.32982193458884,stamina:(pts:98.5,strain:0.0,since_spend_s:0.0,winded:false),breath:(breath_s:30.0,suit_s:60.0),body_c:37.13487,wet_s:0.0,consciousness:Awake,heat_strain_c:0.0,cold_strain_c:0.0)
+rec @p vitals 0 1 (health:100.0,food_fp:98.52649600326549,water:97.21612351255317,stamina:(pts:98.5,strain:0.0,since_spend_s:0.0,winded:false),breath:(breath_s:30.0,suit_s:60.0),body_c:37.140614,wet_s:0.0,consciousness:Awake,heat_strain_c:0.0,cold_strain_c:0.0)
+rec @p vitals 0 1 (health:100.0,food_fp:98.42009678576142,water:97.13738591964648,stamina:(pts:98.5,strain:0.0,since_spend_s:0.0,winded:false),breath:(breath_s:30.0,suit_s:60.0),body_c:37.144356,wet_s:0.0,consciousness:Awake,heat_strain_c:0.0,cold_strain_c:0.0)
+rec @p vitals 0 1 (health:100.0,food_fp:98.29974227771163,water:97.03151133315987,stamina:(pts:98.50001,strain:0.0,since_spend_s:0.0,winded:false),breath:(breath_s:30.0,suit_s:60.0),body_c:37.14861,wet_s:0.0,consciousness:Awake,heat_strain_c:0.0,cold_strain_c:0.0)
+pick 0 0 gfern-frond,1 gfibre,1 gstrawberry-runners,1 gbait,1 b7,2 - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+pick 3 0 gfern-frond,1 gfibre,1 gstrawberry-runners,1 gbait,1 b7,3 - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+1331814792 147 0 d4:b7,1:1254.735:4262.841,962.551,-1991.403 gfern-frond,1 gfibre,1 gstrawberry-runners,1 gbait,1 b7,3 - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+rec @p wear 0 1 (tools:{"shovel":(uses_left:55)})
+1331822981 146 0 d5:b7,1:1256.848:4263.446,955.204,-1991.234 gfern-frond,1 gfibre,2 gstrawberry-runners,1 gbait,1 b7,3 gfrost-kale-seed,1 - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+rec @p missions 0 2 (done:["axe","crafting-table","fire","gather","pack","planks-rope","stone-tools","wood"],counts:{"build":[2],"find-seeds":[2]},path:Some("eat-drink"))
+rec @p wear 0 1 (tools:{"shovel":(uses_left:54)})
+rec @p vitals 0 1 (health:100.0,food_fp:98.11425973435689,water:96.80069595610257,stamina:(pts:100.0,strain:0.0,since_spend_s:5.002108,winded:false),breath:(breath_s:30.0,suit_s:60.0),body_c:37.15497,wet_s:0.0,consciousness:Awake,heat_strain_c:0.0,cold_strain_c:0.0)
+rec @p vitals 0 1 (health:100.0,food_fp:98.00301642116392,water:96.44151687633712,stamina:(pts:100.0,strain:0.0,since_spend_s:10.008055,winded:false),breath:(breath_s:30.0,suit_s:60.0),body_c:37.18028,wet_s:0.0,consciousness:Awake,heat_strain_c:0.0,cold_strain_c:0.0)
+rec @p vitals 0 1 (health:100.0,food_fp:97.89183271804359,water:96.0834838382143,stamina:(pts:100.0,strain:0.0,since_spend_s:15.011314,winded:false),breath:(breath_s:30.0,suit_s:60.0),body_c:37.20493,wet_s:0.0,consciousness:Awake,heat_strain_c:0.0,cold_strain_c:0.0)
+1331822984 147 0 d6:b7,1:1271.552:4260.815,962.279,-1995.866 gfern-frond,1 gfibre,2 gstrawberry-runners,1 gbait,1 b7,3 gfrost-kale-seed,1 - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+rec @p wear 0 1 (tools:{"shovel":(uses_left:53)})
+pick 6 0 gfern-frond,1 gfibre,2 gstrawberry-runners,1 gbait,1 b7,4 gfrost-kale-seed,1 - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+1331818889 146 0 d7:b7,1:1273.088:4259.697,964.503,-1994.773 gfern-frond,1 gfibre,2 gstrawberry-runners,1 gbait,1 b7,4 gfrost-kale-seed,1 - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+rec @p wear 0 1 (tools:{"shovel":(uses_left:52)})
+pick 7 0 gfern-frond,1 gfibre,2 gstrawberry-runners,1 gbait,1 b7,5 gfrost-kale-seed,1 - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+rec @p vitals 0 1 (health:100.0,food_fp:97.78070861750166,water:95.78537547963788,stamina:(pts:100.0,strain:0.0,since_spend_s:20.011904,winded:false),breath:(breath_s:30.0,suit_s:60.0),body_c:37.21932,wet_s:0.0,consciousness:Awake,heat_strain_c:0.0,cold_strain_c:0.0)
+1331814793 147 0 d8:b7,1:1274.180:4261.662,965.029,-1992.728 gfern-frond,1 gfibre,2 gstrawberry-runners,1 gbait,1 b7,5 gfrost-kale-seed,1 - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+rec @p wear 0 1 (tools:{"shovel":(uses_left:51)})
+pick 1 0 gfern-frond,1 gfibre,2 gstrawberry-runners,1 gbait,1 b7,6 gfrost-kale-seed,1 - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+1331814794 146 0 d9:b7,1:1275.266:4259.727,967.127,-1993.438 gfern-frond,1 gfibre,2 gstrawberry-runners,1 gbait,1 b7,6 gfrost-kale-seed,2 - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+rec @p missions 0 2 (done:["axe","crafting-table","fire","gather","pack","planks-rope","stone-tools","wood"],counts:{"build":[2],"find-seeds":[3]},path:Some("eat-drink"))
+rec @p wear 0 1 (tools:{"shovel":(uses_left:50)})
+pick 8 0 gfern-frond,1 gfibre,2 gstrawberry-runners,1 gbait,1 b7,7 gfrost-kale-seed,2 - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+1331810698 147 0 d10:b7,1:1276.442:4261.719,967.043,-1991.629 gfern-frond,1 gfibre,2 gstrawberry-runners,1 gbait,1 b7,7 gfrost-kale-seed,2 - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+rec @p wear 0 1 (tools:{"shovel":(uses_left:49)})
+pick 9 0 gfern-frond,1 gfibre,2 gstrawberry-runners,1 gbait,1 b7,8 gfrost-kale-seed,2 - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+1331810699 146 0 d11:b7,1:1277.481:4259.481,969.415,-1992.852 gfern-frond,1 gfibre,3 gstrawberry-runners,1 gbait,1 b7,8 gfrost-kale-seed,2 ggrass-seed,1 - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+rec @p wear 0 1 (tools:{"shovel":(uses_left:48)})
+pick 11 0 gfern-frond,1 gfibre,3 gstrawberry-runners,1 gbait,1 b7,9 gfrost-kale-seed,2 ggrass-seed,1 - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+rec @p vitals 0 1 (health:100.0,food_fp:97.66959074586339,water:95.6186986669054,stamina:(pts:100.0,strain:0.0,since_spend_s:25.012207,winded:false),breath:(breath_s:30.0,suit_s:60.0),body_c:37.210285,wet_s:0.0,consciousness:Awake,heat_strain_c:0.0,cold_strain_c:0.0)
+1331806603 146 0 d12:b7,1:1278.686:4260.635,969.669,-1990.260 gfern-frond,1 gfibre,3 gstrawberry-runners,1 gbait,1 b7,9 gfrost-kale-seed,2 ggrass-seed,1 - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+rec @p wear 0 1 (tools:{"shovel":(uses_left:47)})
+pick 10 0 gfern-frond,1 gfibre,3 gstrawberry-runners,1 gbait,1 b7,10 gfrost-kale-seed,2 ggrass-seed,1 - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+rec @p vitals 0 1 (health:100.0,food_fp:97.65797729224141,water:95.60127848594857,stamina:(pts:98.50001,strain:0.0,since_spend_s:0.0,winded:false),breath:(breath_s:30.0,suit_s:60.0),body_c:37.209362,wet_s:0.0,consciousness:Awake,heat_strain_c:0.0,cold_strain_c:0.0)
+1331806604 146 0 d13:b7,1:1279.755:4259.573,971.828,-1991.480 gfern-frond,1 gfibre,3 gstrawberry-runners,2 gbait,1 b7,10 gfrost-kale-seed,2 ggrass-seed,1 - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+rec @p missions 0 2 (done:["axe","crafting-table","fire","gather","pack","planks-rope","stone-tools","wood"],counts:{"build":[2],"find-seeds":[4]},path:Some("eat-drink"))
+rec @p wear 0 1 (tools:{"shovel":(uses_left:46)})
+rec @p vitals 0 1 (health:100.0,food_fp:97.63682706504187,water:95.56955314449442,stamina:(pts:96.50001,strain:0.0,since_spend_s:0.0,winded:false),breath:(breath_s:30.0,suit_s:60.0),body_c:37.207684,wet_s:0.0,consciousness:Awake,heat_strain_c:0.0,cold_strain_c:0.0)
+1331798413 146 0 d14:b7,1:1281.940:4260.510,974.054,-1988.385 gfern-frond,1 gfibre,4 gstrawberry-runners,2 gbait,1 b7,10 gfrost-kale-seed,2 ggrass-seed,1 - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+rec @p wear 0 1 (tools:{"shovel":(uses_left:45)})
+1331802508 146 0 d15:b7,1:1283.049:4260.484,971.936,-1989.477 gfern-frond,1 gfibre,5 gstrawberry-runners,2 gbait,2 b7,10 gfrost-kale-seed,2 ggrass-seed,2 - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+rec @p wear 0 1 (tools:{"shovel":(uses_left:44)})
+pick 14 0 gfern-frond,1 gfibre,5 gstrawberry-runners,2 gbait,2 b7,11 gfrost-kale-seed,2 ggrass-seed,2 - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+1331794319 147 0 d16:b7,1:1284.701:4260.090,979.459,-1989.045 gfern-frond,1 gfibre,5 gstrawberry-runners,3 gbait,3 b7,11 gfrost-kale-seed,2 ggrass-seed,2 - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+rec @p missions 0 2 (done:["axe","crafting-table","fire","gather","pack","planks-rope","stone-tools","wood"],counts:{"build":[2],"find-seeds":[5]},path:Some("eat-drink"))
+rec @p wear 0 1 (tools:{"shovel":(uses_left:43)})
+rec @p vitals 0 1 (health:100.0,food_fp:97.35419037983229,water:95.40258518702467,stamina:(pts:100.0,strain:0.0,since_spend_s:5.0090375,winded:false),breath:(breath_s:30.0,suit_s:60.0),body_c:37.199272,wet_s:0.0,consciousness:Awake,heat_strain_c:0.0,cold_strain_c:0.0)
+1331802509 146 0 d17:b7,1:1286.717:4259.482,974.130,-1990.548 gfern-frond,1 gfibre,5 gstrawberry-runners,3 gbait,4 b7,11 gfrost-kale-seed,2 ggrass-seed,3 - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+rec @p wear 0 1 (tools:{"shovel":(uses_left:42)})
+rec @p vitals 0 1 (health:100.0,food_fp:97.310802529988,water:95.33750341038103,stamina:(pts:98.0,strain:0.0,since_spend_s:0.0,winded:false),breath:(breath_s:30.0,suit_s:60.0),body_c:37.196102,wet_s:0.0,consciousness:Awake,heat_strain_c:0.0,cold_strain_c:0.0)
+1331790223 148 0 d18:b7,1:1288.492:4262.043,979.323,-1987.341 gfern-frond,1 gfibre,5 gstrawberry-runners,3 gbait,4 b7,11 gfrost-kale-seed,2 ggrass-seed,3 - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+rec @p wear 0 1 (tools:{"shovel":(uses_left:41)})
+rec @p vitals 0 1 (health:100.0,food_fp:97.17219179793028,water:95.27778740107897,stamina:(pts:98.0,strain:0.0,since_spend_s:0.0,winded:false),breath:(breath_s:30.0,suit_s:60.0),body_c:37.19322,wet_s:0.0,consciousness:Awake,heat_strain_c:0.0,cold_strain_c:0.0)
+pick 16 0 gfern-frond,1 gfibre,5 gstrawberry-runners,3 gbait,4 b7,12 gfrost-kale-seed,2 ggrass-seed,3 - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+rec @p vitals 0 1 (health:100.0,food_fp:96.96193467035482,water:95.11060234214528,stamina:(pts:100.0,strain:0.0,since_spend_s:5.015552,winded:false),breath:(breath_s:30.0,suit_s:60.0),body_c:37.185246,wet_s:0.0,consciousness:Awake,heat_strain_c:0.0,cold_strain_c:0.0)
+with gfern-frond,1 gfibre,6 gstrawberry-runners,3 gbait,4 b7,12 gfrost-kale-seed,2 ggrass-seed,3 glog,1 - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - rec @p tree 1331794318 1 (logs:1)
+rec @p vitals 0 1 (health:100.0,food_fp:96.88179204449261,water:94.99038839960122,stamina:(pts:98.0,strain:0.0,since_spend_s:0.0,winded:false),breath:(breath_s:30.0,suit_s:60.0),body_c:37.17964,wet_s:0.0,consciousness:Awake,heat_strain_c:0.0,cold_strain_c:0.0)
+pick 18 0 gfern-frond,1 gfibre,6 gstrawberry-runners,3 gbait,4 b7,13 gfrost-kale-seed,2 ggrass-seed,3 glog,1 - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+1331790224 149 0 d19:b7,1:1298.906:4261.669,982.249,-1989.116 gfern-frond,1 gfibre,6 gstrawberry-runners,3 gbait,5 b7,13 gfrost-kale-seed,2 ggrass-seed,4 glog,1 - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+rec @p wear 0 1 (tools:{"shovel":(uses_left:40)})
+1331786127 148 0 d20:b7,1:1300.330:4263.242,979.600,-1984.631 gfern-frond,2 gfibre,6 gstrawberry-runners,3 gbait,5 b7,13 gfrost-kale-seed,2 ggrass-seed,4 glog,1 - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+rec @p wear 0 1 (tools:{"shovel":(uses_left:39)})
+pick 20 0 gfern-frond,2 gfibre,6 gstrawberry-runners,3 gbait,5 b7,14 gfrost-kale-seed,2 ggrass-seed,4 glog,1 - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+1331782031 147 0 d21:b7,1:1301.517:4263.479,979.093,-1981.951 gfern-frond,2 gfibre,6 gstrawberry-runners,3 gbait,5 b7,14 gfrost-kale-seed,2 ggrass-seed,5 glog,1 - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+rec @p wear 0 1 (tools:{"shovel":(uses_left:38)})
+rec @p vitals 0 1 (health:100.0,food_fp:96.67180387978442,water:94.82360595017963,stamina:(pts:100.0,strain:0.0,since_spend_s:5.003474,winded:false),breath:(breath_s:30.0,suit_s:60.0),body_c:37.172363,wet_s:0.0,consciousness:Awake,heat_strain_c:0.0,cold_strain_c:0.0)
+1331782032 149 0 d22:b7,1:1302.806:4263.899,982.032,-1984.439 gfern-frond,2 gfibre,6 gstrawberry-runners,3 gbait,5 b7,14 gfrost-kale-seed,2 ggrass-seed,5 glog,1 gseed-potato,1 - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+rec @p missions 0 2 (done:["axe","crafting-table","fire","gather","pack","planks-rope","stone-tools","wood"],counts:{"build":[2],"find-seeds":[6]},path:Some("eat-drink"))
+rec @p wear 0 1 (tools:{"shovel":(uses_left:37)})
+pick 22 0 gfern-frond,2 gfibre,6 gstrawberry-runners,3 gbait,5 b7,15 gfrost-kale-seed,2 ggrass-seed,5 glog,1 gseed-potato,1 - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+1331777936 149 0 d23:b7,1:1304.110:4265.026,982.314,-1981.877 gfern-frond,2 gfibre,6 gstrawberry-runners,3 gbait,5 b7,15 gfrost-kale-seed,2 ggrass-seed,6 glog,1 gseed-potato,1 - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+rec @p wear 0 1 (tools:{"shovel":(uses_left:36)})
+pick 21 0 gfern-frond,2 gfibre,6 gstrawberry-runners,3 gbait,5 b7,16 gfrost-kale-seed,2 ggrass-seed,6 glog,1 gseed-potato,1 - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+rec @p vitals 0 1 (health:100.0,food_fp:96.57597867853474,water:94.69042619240645,stamina:(pts:97.577675,strain:0.42230928,since_spend_s:0.0,winded:false),breath:(breath_s:30.0,suit_s:60.0),body_c:37.16715,wet_s:0.0,consciousness:Awake,heat_strain_c:0.0,cold_strain_c:0.0)
+rec @p vitals 0 1 (health:100.0,food_fp:96.41170105017954,water:94.64718155331502,stamina:(pts:98.0,strain:0.0,since_spend_s:0.0,winded:false),breath:(breath_s:30.0,suit_s:60.0),body_c:37.16537,wet_s:0.0,consciousness:Awake,heat_strain_c:0.0,cold_strain_c:0.0)
+rec @p vitals 0 1 (health:100.0,food_fp:96.26192857098067,water:94.57072219904512,stamina:(pts:98.5,strain:0.0,since_spend_s:0.0,winded:false),breath:(breath_s:30.0,suit_s:60.0),body_c:37.162224,wet_s:0.0,consciousness:Awake,heat_strain_c:0.0,cold_strain_c:0.0)
+rec @p vitals 0 1 (health:100.0,food_fp:96.13611543472507,water:94.49348955068854,stamina:(pts:98.5,strain:0.0,since_spend_s:0.0,winded:false),breath:(breath_s:30.0,suit_s:60.0),body_c:37.159073,wet_s:0.0,consciousness:Awake,heat_strain_c:0.0,cold_strain_c:0.0)
+rec @p vitals 0 1 (health:100.0,food_fp:96.0200560533267,water:94.43088802087004,stamina:(pts:98.5,strain:0.0,since_spend_s:0.0,winded:false),breath:(breath_s:30.0,suit_s:60.0),body_c:37.15654,wet_s:0.0,consciousness:Awake,heat_strain_c:0.0,cold_strain_c:0.0)
+rec @p vitals 0 1 (health:100.0,food_fp:95.91208610663307,water:94.38042078516446,stamina:(pts:98.0,strain:0.0,since_spend_s:0.0,winded:false),breath:(breath_s:30.0,suit_s:60.0),body_c:37.154514,wet_s:0.0,consciousness:Awake,heat_strain_c:0.0,cold_strain_c:0.0)
+rec @p vitals 0 1 (health:100.0,food_fp:95.78658623917727,water:94.34037142974557,stamina:(pts:98.0,strain:0.0,since_spend_s:0.0,winded:false),breath:(breath_s:30.0,suit_s:60.0),body_c:37.152943,wet_s:0.0,consciousness:Awake,heat_strain_c:0.0,cold_strain_c:0.0)
+rec @p vitals 0 1 (health:100.0,food_fp:95.64793432451552,water:94.28059320608736,stamina:(pts:98.0,strain:0.0,since_spend_s:0.0,winded:false),breath:(breath_s:30.0,suit_s:60.0),body_c:37.15065,wet_s:0.0,consciousness:Awake,heat_strain_c:0.0,cold_strain_c:0.0)
+rec @p vitals 0 1 (health:100.0,food_fp:95.52260718018806,water:94.2408025006589,stamina:(pts:98.0,strain:0.0,since_spend_s:0.0,winded:false),breath:(breath_s:30.0,suit_s:60.0),body_c:37.149185,wet_s:0.0,consciousness:Awake,heat_strain_c:0.0,cold_strain_c:0.0)
+rec @p vitals 0 1 (health:100.0,food_fp:95.38362527081335,water:94.18052994422032,stamina:(pts:98.0,strain:0.0,since_spend_s:0.0,winded:false),breath:(breath_s:30.0,suit_s:60.0),body_c:37.147015,wet_s:0.0,consciousness:Awake,heat_strain_c:0.0,cold_strain_c:0.0)
+rec @p vitals 0 1 (health:100.0,food_fp:95.25832950619224,water:94.14078667885042,stamina:(pts:98.0,strain:0.0,since_spend_s:0.0,winded:false),breath:(breath_s:30.0,suit_s:60.0),body_c:37.145607,wet_s:0.0,consciousness:Awake,heat_strain_c:0.0,cold_strain_c:0.0)
 hand - -000
-rec @p vitals 0 1 (health:100.0,food_fp:94.98189638409531,water:98.53917135075608,stamina:(pts:100.0,strain:0.0,since_spend_s:5.014131,winded:false),breath:(breath_s:30.0,suit_s:60.0),body_c:37.015022,wet_s:114.600494,consciousness:Awake,heat_strain_c:0.0,cold_strain_c:0.0)
-with gbait,4 b1,5 b2,9 gstone,3 ggrass-seed,1 b3,1 gfibre,2 - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - rec @p clutter 1331728771 1 (at:(None,Some(0.45754314519120576),None,None))
-with gbait,4 b1,5 b2,9 gstone,3 ggrass-seed,1 b3,1 - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - rec @p station 18446744073709551615 1 (station:"hand",jobs:[(recipe:"straw",queued_s:1319.490932153305)])
-with gbait,4 b1,5 b2,9 gstone,3 ggrass-seed,1 b3,1 gstraw,1 - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - rec @p station 18446744073709551615 1 (station:"hand",jobs:[])
+1331765644 147 7 gfern-frond,2 gfibre,6 gstrawberry-runners,3 gbait,5 b7,15 gfrost-kale-seed,2 ggrass-seed,6 glog,1 gseed-potato,1 - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+rec @p missions 0 2 (done:["axe","crafting-table","fire","gather","pack","planks-rope","stone-tools","wood"],counts:{"build":[3],"find-seeds":[6]},path:Some("eat-drink"))
+rec @p vitals 0 1 (health:100.0,food_fp:95.10636970651103,water:94.06104662115104,stamina:(pts:98.5,strain:0.0,since_spend_s:0.0,winded:false),breath:(breath_s:30.0,suit_s:60.0),body_c:37.142796,wet_s:0.0,consciousness:Awake,heat_strain_c:0.0,cold_strain_c:0.0)
+1331765644 148 7 gfern-frond,2 gfibre,6 gstrawberry-runners,3 gbait,5 b7,14 gfrost-kale-seed,2 ggrass-seed,6 glog,1 gseed-potato,1 - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+rec @p missions 0 2 (done:["axe","crafting-table","fire","gather","pack","planks-rope","stone-tools","wood"],counts:{"build":[4],"find-seeds":[6]},path:Some("eat-drink"))
+rec @p vitals 0 1 (health:100.0,food_fp:95.0967458463274,water:94.04661083038081,stamina:(pts:97.0,strain:0.0,since_spend_s:0.0,winded:false),breath:(breath_s:30.0,suit_s:60.0),body_c:37.14228,wet_s:0.0,consciousness:Awake,heat_strain_c:0.0,cold_strain_c:0.0)
+rec @p vitals 0 1 (health:100.0,food_fp:95.07642261291039,water:94.01612597910571,stamina:(pts:95.0,strain:0.0,since_spend_s:0.0,winded:false),breath:(breath_s:30.0,suit_s:60.0),body_c:37.1412,wet_s:0.0,consciousness:Awake,heat_strain_c:0.0,cold_strain_c:0.0)
+rec @p vitals 0 1 (health:100.0,food_fp:94.7227193196668,water:93.84932113057585,stamina:(pts:100.0,strain:0.0,since_spend_s:5.004147,winded:false),breath:(breath_s:30.0,suit_s:60.0),body_c:37.13547,wet_s:0.0,consciousness:Awake,heat_strain_c:0.0,cold_strain_c:0.0)
+rec @p vitals 0 1 (health:100.0,food_fp:94.71826925289497,water:93.84264603021438,stamina:(pts:98.5,strain:0.0,since_spend_s:0.0,winded:false),breath:(breath_s:30.0,suit_s:60.0),body_c:37.135242,wet_s:0.0,consciousness:Awake,heat_strain_c:0.0,cold_strain_c:0.0)
+1331761548 149 7 gfern-frond,2 gfibre,6 gstrawberry-runners,3 gbait,5 b7,13 gfrost-kale-seed,2 ggrass-seed,6 glog,1 gseed-potato,1 - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+rec @p missions 0 2 (done:["axe","crafting-table","fire","gather","pack","planks-rope","stone-tools","wood"],counts:{"build":[5],"find-seeds":[6]},path:Some("eat-drink"))
+rec @p vitals 0 1 (health:100.0,food_fp:94.53361030578526,water:93.67714474757668,stamina:(pts:98.0,strain:0.0,since_spend_s:0.0,winded:false),breath:(breath_s:30.0,suit_s:60.0),body_c:37.129646,wet_s:0.0,consciousness:Awake,heat_strain_c:0.0,cold_strain_c:0.0)
+1331761548 150 7 gfern-frond,2 gfibre,6 gstrawberry-runners,3 gbait,5 b7,12 gfrost-kale-seed,2 ggrass-seed,6 glog,1 gseed-potato,1 - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+rec @p missions 0 2 (done:["axe","crafting-table","fire","gather","pack","planks-rope","stone-tools","wood"],counts:{"build":[6],"find-seeds":[6]},path:Some("eat-drink"))
+rec @p vitals 0 1 (health:100.0,food_fp:94.3632611888097,water:93.56982107492513,stamina:(pts:98.5,strain:0.0,since_spend_s:0.0,winded:false),breath:(breath_s:30.0,suit_s:60.0),body_c:37.12612,wet_s:0.0,consciousness:Awake,heat_strain_c:0.0,cold_strain_c:0.0)
+rec @p vitals 0 1 (health:100.0,food_fp:94.3471027176638,water:93.54552307541599,stamina:(pts:97.00001,strain:0.0,since_spend_s:0.0,winded:false),breath:(breath_s:30.0,suit_s:60.0),body_c:37.125393,wet_s:0.0,consciousness:Awake,heat_strain_c:0.0,cold_strain_c:0.0)
+rec @p vitals 0 1 (health:100.0,food_fp:94.32933137036161,water:93.51877155774855,stamina:(pts:95.50001,strain:0.0,since_spend_s:0.0,winded:false),breath:(breath_s:30.0,suit_s:60.0),body_c:37.12464,wet_s:0.0,consciousness:Awake,heat_strain_c:0.0,cold_strain_c:0.0)
+rec @p vitals 0 1 (health:100.0,food_fp:94.32098374585621,water:93.50620568651357,stamina:(pts:94.000015,strain:0.0,since_spend_s:0.0,winded:false),breath:(breath_s:30.0,suit_s:60.0),body_c:37.124287,wet_s:0.0,consciousness:Awake,heat_strain_c:0.0,cold_strain_c:0.0)
+rec @p vitals 0 1 (health:100.0,food_fp:94.11095510795712,water:93.46216570652905,stamina:(pts:96.30242,strain:0.0,since_spend_s:0.0,winded:false),breath:(breath_s:30.0,suit_s:60.0),body_c:37.123047,wet_s:0.0,consciousness:Awake,heat_strain_c:0.0,cold_strain_c:0.0)
+rec @p vitals 0 1 (health:100.0,food_fp:93.84070533861814,water:93.32624886180565,stamina:(pts:98.5,strain:0.0,since_spend_s:0.0,winded:false),breath:(breath_s:30.0,suit_s:60.0),body_c:37.119442,wet_s:0.0,consciousness:Awake,heat_strain_c:0.0,cold_strain_c:0.0)
+rec @p vitals 0 1 (health:100.0,food_fp:93.71525997498247,water:93.24798414450197,stamina:(pts:98.50001,strain:0.0,since_spend_s:0.0,winded:false),breath:(breath_s:30.0,suit_s:60.0),body_c:37.117737,wet_s:0.0,consciousness:Awake,heat_strain_c:0.0,cold_strain_c:0.0)
+rec @p vitals 0 1 (health:100.0,food_fp:93.59121725031582,water:93.17172078489966,stamina:(pts:98.50001,strain:0.0,since_spend_s:0.0,winded:false),breath:(breath_s:30.0,suit_s:60.0),body_c:37.116184,wet_s:0.0,consciousness:Awake,heat_strain_c:0.0,cold_strain_c:0.0)
+rec @p vitals 0 1 (health:100.0,food_fp:93.40554732044257,water:93.0010262055439,stamina:(pts:100.0,strain:0.0,since_spend_s:5.010522,winded:false),breath:(breath_s:30.0,suit_s:60.0),body_c:37.1127,wet_s:0.0,consciousness:Awake,heat_strain_c:0.0,cold_strain_c:0.0)
+rec @p vitals 0 1 (health:100.0,food_fp:93.38544794440531,water:92.97029268124606,stamina:(pts:98.50001,strain:0.0,since_spend_s:0.0,winded:false),breath:(breath_s:30.0,suit_s:60.0),body_c:37.112076,wet_s:0.0,consciousness:Awake,heat_strain_c:0.0,cold_strain_c:0.0)
+rec @p vitals 0 1 (health:100.0,food_fp:93.19862132844719,water:92.79950932104839,stamina:(pts:100.0,strain:0.0,since_spend_s:5.0625787,winded:false),breath:(breath_s:30.0,suit_s:60.0),body_c:37.108074,wet_s:0.0,consciousness:Awake,heat_strain_c:0.0,cold_strain_c:0.0)
+rec @p vitals 0 1 (health:100.0,food_fp:93.08722171941918,water:92.6322481915704,stamina:(pts:100.0,strain:0.0,since_spend_s:10.075563,winded:false),breath:(breath_s:30.0,suit_s:60.0),body_c:37.103607,wet_s:0.0,consciousness:Awake,heat_strain_c:0.0,cold_strain_c:0.0)
+rec @p vitals 0 1 (health:100.0,food_fp:93.0828628704694,water:100.0,stamina:(pts:100.0,strain:0.0,since_spend_s:10.271712,winded:false),breath:(breath_s:30.0,suit_s:60.0),body_c:37.103436,wet_s:0.0,consciousness:Awake,heat_strain_c:0.0,cold_strain_c:0.0)
+rec @p missions 0 2 (done:["axe","crafting-table","fire","gather","pack","planks-rope","stone-tools","wood"],counts:{"build":[6],"drink":[1],"find-seeds":[6]},path:Some("eat-drink"))
+rec @p vitals 0 1 (health:100.0,food_fp:93.0389205246538,water:99.99999681948975,stamina:(pts:100.0,strain:0.0,since_spend_s:12.249117,winded:false),breath:(breath_s:30.0,suit_s:60.0),body_c:37.10169,wet_s:0.0,consciousness:Awake,heat_strain_c:0.0,cold_strain_c:0.0)
+rec @p missions 0 2 (done:["axe","crafting-table","fire","gather","pack","planks-rope","stone-tools","wood"],counts:{"build":[6],"drink":[2],"find-seeds":[6]},path:Some("eat-drink"))
+rec @p vitals 0 1 (health:100.0,food_fp:92.9991020033558,water:99.99999956517422,stamina:(pts:100.0,strain:0.0,since_spend_s:14.040952,winded:false),breath:(breath_s:30.0,suit_s:60.0),body_c:37.10012,wet_s:0.0,consciousness:Awake,heat_strain_c:0.0,cold_strain_c:0.0)
+rec @p purse 0 1 (coins:3,paid:["missions:drink"])
+rec @p missions 0 2 (done:["axe","crafting-table","drink","fire","gather","pack","planks-rope","stone-tools","wood"],counts:{"build":[6],"find-seeds":[6]},path:Some("eat-drink"))
+with gfern-frond,2 gfibre,4 gstrawberry-runners,3 gbait,5 b7,12 gfrost-kale-seed,2 ggrass-seed,6 glog,1 gseed-potato,1 - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - rec @p station 18446744073709551615 1 (station:"hand",jobs:[(recipe:"straw",queued_s:1374.4486988061108)])
+with gfern-frond,2 gfibre,4 gstrawberry-runners,3 gbait,5 b7,12 gfrost-kale-seed,2 ggrass-seed,6 glog,1 gseed-potato,1 gstraw,1 - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - rec @p station 18446744073709551615 1 (station:"hand",jobs:[])
 rec @p purse 0 1 (coins:6,paid:["missions:drink","missions:straw"])
-rec @p missions 0 2 (done:["axe","crafting-table","drink","fire","gather","pack","planks-rope","stone-tools","straw","wood"],counts:{"build":[2],"dig-deep":[5]},path:Some("eat-drink"))
-rec @p vitals 0 1 (health:100.0,food_fp:94.87069339043228,water:98.37236685583775,stamina:(pts:100.0,strain:0.0,since_spend_s:10.018267,winded:false),breath:(breath_s:30.0,suit_s:60.0),body_c:37.01394,wet_s:109.59636,consciousness:Awake,heat_strain_c:0.0,cold_strain_c:0.0)
-rec @p missions 0 2 (done:["axe","crafting-table","drink","fire","gather","pack","planks-rope","stone-tools","straw","wood"],counts:{"build":[2],"dig-deep":[5]},path:Some("hunting"))
-rec @p vitals 0 1 (health:100.0,food_fp:94.75957923478563,water:98.205695617522,stamina:(pts:100.0,strain:0.0,since_spend_s:15.018406,winded:false),breath:(breath_s:30.0,suit_s:60.0),body_c:37.01353,wet_s:104.59618,consciousness:Awake,heat_strain_c:0.0,cold_strain_c:0.0)
+rec @p missions 0 2 (done:["axe","crafting-table","drink","fire","gather","pack","planks-rope","stone-tools","straw","wood"],counts:{"build":[6],"find-seeds":[6]},path:Some("eat-drink"))
+rec @p vitals 0 1 (health:100.0,food_fp:92.88768970072124,water:99.83283149830822,stamina:(pts:100.0,strain:0.0,since_spend_s:19.054502,winded:false),breath:(breath_s:30.0,suit_s:60.0),body_c:37.09595,wet_s:120.0,consciousness:Awake,heat_strain_c:0.0,cold_strain_c:0.0)
+rec @p vitals 0 1 (health:100.0,food_fp:92.77627595264494,water:99.66571087217017,stamina:(pts:100.0,strain:0.0,since_spend_s:24.068125,winded:false),breath:(breath_s:30.0,suit_s:60.0),body_c:37.092125,wet_s:120.0,consciousness:Awake,heat_strain_c:0.0,cold_strain_c:0.0)
+rec @p missions 0 2 (done:["axe","crafting-table","drink","fire","gather","pack","planks-rope","stone-tools","straw","wood"],counts:{"build":[6],"find-seeds":[6]},path:Some("hunting"))
 hand 2 -000
-with gbait,4 b1,5 b2,9 gstone,3 ggrass-seed,1 b3,1 gstraw,1 glog,1 gfibre,1 - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - rec @p tree 1331724675 1 (logs:1)
-rec @p vitals 0 1 (health:100.0,food_fp:94.64810162578942,water:98.03847919871623,stamina:(pts:100.0,strain:0.0,since_spend_s:20.03491,winded:false),breath:(breath_s:30.0,suit_s:60.0),body_c:37.013355,wet_s:99.57968,consciousness:Awake,heat_strain_c:0.0,cold_strain_c:0.0)
+rec @p vitals 0 1 (health:100.0,food_fp:92.66498104106722,water:99.49876850098372,stamina:(pts:100.0,strain:0.0,since_spend_s:29.076405,winded:false),breath:(breath_s:30.0,suit_s:60.0),body_c:37.088535,wet_s:120.0,consciousness:Awake,heat_strain_c:0.0,cold_strain_c:0.0)
 hand 1 -000
+rec @p vitals 0 1 (health:100.0,food_fp:92.61627278025117,water:99.42987730016466,stamina:(pts:97.83316,strain:0.1668396,since_spend_s:0.0,winded:false),breath:(breath_s:30.0,suit_s:60.0),body_c:37.08718,wet_s:120.0,consciousness:Awake,heat_strain_c:0.0,cold_strain_c:0.0)
+1331745159 151 0 d24:b7,1:1389.392:4286.457,960.926,-1950.730 gfern-frond,2 gfibre,4 gstrawberry-runners,3 gbait,5 b7,12 gfrost-kale-seed,2 ggrass-seed,7 glog,1 gseed-potato,1 gstraw,1 - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+rec @p wear 0 1 (tools:{"shovel":(uses_left:35)})
+1331745159 150 0 d25:b2,1:1390.157:4285.508,960.503,-1950.561 gfern-frond,2 gfibre,4 gstrawberry-runners,3 gbait,6 b7,12 gfrost-kale-seed,2 ggrass-seed,7 glog,1 gseed-potato,1 gstraw,1 - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+rec @p wear 0 1 (tools:{"shovel":(uses_left:34)})
+rec @p vitals 0 1 (health:100.0,food_fp:92.46055760551099,water:99.36514862079639,stamina:(pts:98.0,strain:0.0,since_spend_s:0.0,winded:false),breath:(breath_s:30.0,suit_s:60.0),body_c:37.085842,wet_s:120.0,consciousness:Awake,heat_strain_c:0.0,cold_strain_c:0.0)
+1331761539 150 0 d26:b7,1:1391.923:4285.744,951.136,-1954.628 gfern-frond,2 gfibre,5 gstrawberry-runners,3 gbait,6 b7,12 gfrost-kale-seed,2 ggrass-seed,7 glog,1 gseed-potato,2 gstraw,1 - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+rec @p missions 0 2 (done:["axe","crafting-table","drink","fire","gather","pack","planks-rope","stone-tools","straw","wood"],counts:{"build":[6],"find-seeds":[7]},path:Some("hunting"))
+rec @p wear 0 1 (tools:{"shovel":(uses_left:33)})
+1331757445 150 0 d27:b7,1:1394.690:4284.566,956.105,-1954.786 gfern-frond,2 gfibre,5 gstrawberry-runners,3 gbait,7 b7,12 gfrost-kale-seed,2 ggrass-seed,7 glog,1 gseed-potato,2 gstraw,1 gwheat-seed,1 - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+rec @p missions 0 2 (done:["axe","crafting-table","drink","fire","gather","pack","planks-rope","stone-tools","straw","wood"],counts:{"build":[6],"find-seeds":[8]},path:Some("hunting"))
+rec @p wear 0 1 (tools:{"shovel":(uses_left:32)})
+rec @p vitals 0 1 (health:100.0,food_fp:92.25029045731208,water:99.19794795237249,stamina:(pts:100.0,strain:0.0,since_spend_s:5.0160203,winded:false),breath:(breath_s:30.0,suit_s:60.0),body_c:37.082382,wet_s:120.0,consciousness:Awake,heat_strain_c:0.0,cold_strain_c:0.0)
+1331757445 149 0 d28:b2,1:1395.473:4283.780,955.604,-1954.295 gfern-frond,2 gfibre,5 gstrawberry-runners,3 gbait,7 b7,12 gfrost-kale-seed,2 ggrass-seed,7 glog,1 gseed-potato,2 gstraw,1 gwheat-seed,1 gstone,1 - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+rec @p wear 0 1 (tools:{"shovel":(uses_left:31)})
+1331753350 150 0 d29:b7,1:1396.640:4284.461,958.132,-1954.023 gfern-frond,2 gfibre,5 gstrawberry-runners,3 gbait,7 b7,12 gfrost-kale-seed,2 ggrass-seed,7 glog,1 gseed-potato,2 gstraw,1 gwheat-seed,1 gstone,1 - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+rec @p wear 0 1 (tools:{"shovel":(uses_left:30)})
+rec @p vitals 0 1 (health:100.0,food_fp:92.17412873544527,water:99.0966100031801,stamina:(pts:98.0,strain:0.0,since_spend_s:0.0,winded:false),breath:(breath_s:30.0,suit_s:60.0),body_c:37.080334,wet_s:120.0,consciousness:Awake,heat_strain_c:0.0,cold_strain_c:0.0)
+rec @p vitals 0 1 (health:100.0,food_fp:92.04405331242742,water:99.05012836147216,stamina:(pts:98.48274,strain:0.01725769,since_spend_s:0.0,winded:false),breath:(breath_s:30.0,suit_s:60.0),body_c:37.079388,wet_s:120.0,consciousness:Awake,heat_strain_c:0.0,cold_strain_c:0.0)
+rec @p vitals 0 1 (health:100.0,food_fp:92.0354001476735,water:99.04129108655616,stamina:(pts:96.31705,strain:0.18295659,since_spend_s:0.0,winded:false),breath:(breath_s:30.0,suit_s:60.0),body_c:37.079273,wet_s:120.0,consciousness:Awake,heat_strain_c:0.0,cold_strain_c:0.0)
+1331732872 152 0 d30:b7,1:1401.224:4289.243,963.673,-1945.710 gfern-frond,2 gfibre,6 gstrawberry-runners,3 gbait,8 b7,12 gfrost-kale-seed,2 ggrass-seed,8 glog,1 gseed-potato,2 gstraw,1 gwheat-seed,1 gstone,1 - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+rec @p wear 0 1 (tools:{"shovel":(uses_left:29)})
+1331732872 151 0 d31:b2,1:1402.040:4288.488,963.468,-1945.004 gfern-frond,2 gfibre,6 gstrawberry-runners,3 gbait,9 b7,12 gfrost-kale-seed,2 ggrass-seed,8 glog,1 gseed-potato,2 gstraw,1 gwheat-seed,1 gstone,1 - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+rec @p wear 0 1 (tools:{"shovel":(uses_left:28)})
+rec @p vitals 0 1 (health:100.0,food_fp:91.79903943840327,water:98.96350998507114,stamina:(pts:98.0,strain:0.0,since_spend_s:0.0,winded:false),breath:(breath_s:30.0,suit_s:60.0),body_c:37.07768,wet_s:120.0,consciousness:Awake,heat_strain_c:0.0,cold_strain_c:0.0)
+1331728776 152 0 d32:b7,1:1403.574:4290.505,963.349,-1943.086 gfern-frond,2 gfibre,6 gstrawberry-runners,3 gbait,9 b7,12 gfrost-kale-seed,2 ggrass-seed,9 glog,1 gseed-potato,2 gstraw,1 gwheat-seed,1 gstone,1 - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+rec @p wear 0 1 (tools:{"shovel":(uses_left:27)})
+1331728776 151 0 d33:b2,1:1404.374:4289.465,963.235,-1942.964 gfern-frond,2 gfibre,6 gstrawberry-runners,3 gbait,10 b7,12 gfrost-kale-seed,2 ggrass-seed,9 glog,1 gseed-potato,2 gstraw,1 gwheat-seed,1 gstone,2 - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+rec @p wear 0 1 (tools:{"shovel":(uses_left:26)})
 hand - -000
-rec @p vitals 0 1 (health:100.0,food_fp:94.59365527977934,water:97.95680967719818,stamina:(pts:98.0,strain:0.0,since_spend_s:0.0,winded:false),breath:(breath_s:30.0,suit_s:60.0),body_c:37.01332,wet_s:97.129585,consciousness:Awake,heat_strain_c:0.0,cold_strain_c:0.0)
-with gbait,4 b1,5 b2,9 gstone,3 ggrass-seed,1 b3,1 gstraw,1 glog,1 gfibre,2 - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - rec @p clutter 1331728772 1 (at:(None,None,None,Some(0.4636846142542102)))
-with gbait,4 b1,5 b2,9 gstone,1 ggrass-seed,1 b3,1 gstraw,1 - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - rec @p station 18446744073709551615 1 (station:"hand",jobs:[(recipe:"stone-spear",queued_s:1337.178656447446)])
-rec @p vitals 0 1 (health:100.0,food_fp:94.38374118503998,water:97.79013773200859,stamina:(pts:100.0,strain:0.0,since_spend_s:5.0001597,winded:false),breath:(breath_s:30.0,suit_s:60.0),body_c:37.013245,wet_s:92.1295,consciousness:Awake,heat_strain_c:0.0,cold_strain_c:0.0)
-with gbait,4 b1,5 b2,9 gstone,1 ggrass-seed,1 b3,1 gstraw,1 gstone-spear,1 - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - rec @p station 18446744073709551615 1 (station:"hand",jobs:[])
+rec @p vitals 0 1 (health:100.0,food_fp:91.58183801339328,water:98.79581648579915,stamina:(pts:100.0,strain:0.0,since_spend_s:4.9928193,winded:false),breath:(breath_s:30.0,suit_s:60.0),body_c:37.07428,wet_s:120.0,consciousness:Awake,heat_strain_c:0.0,cold_strain_c:0.0)
+with gfern-frond,2 gfibre,4 gstrawberry-runners,3 gbait,10 b7,12 gfrost-kale-seed,2 ggrass-seed,9 - gseed-potato,2 gstraw,1 gwheat-seed,1 - - - - - - - - - - - - - - - - - - - - - - - - - - - - - rec @p station 18446744073709551615 1 (station:"hand",jobs:[(recipe:"stone-spear",queued_s:1407.2730956529267)])
+with gfern-frond,2 gfibre,4 gstrawberry-runners,3 gbait,10 b7,12 gfrost-kale-seed,2 ggrass-seed,9 gstone-spear,1 gseed-potato,2 gstraw,1 gwheat-seed,1 - - - - - - - - - - - - - - - - - - - - - - - - - - - - - rec @p station 18446744073709551615 1 (station:"hand",jobs:[])
 rec @p purse 0 1 (coins:9,paid:["missions:drink","missions:spear","missions:straw"])
-rec @p missions 0 2 (done:["axe","crafting-table","drink","fire","gather","pack","planks-rope","spear","stone-tools","straw","wood"],counts:{"build":[2],"dig-deep":[5]},path:Some("hunting"))
+rec @p missions 0 2 (done:["axe","crafting-table","drink","fire","gather","pack","planks-rope","spear","stone-tools","straw","wood"],counts:{"build":[6],"find-seeds":[8]},path:Some("hunting"))

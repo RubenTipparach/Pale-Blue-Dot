@@ -2686,3 +2686,71 @@ pack fetched (the revive's walk built itself out four times), to
 after its acts end now has 5 s of grace (`ACTS_END_GRACE_S`). The roof case
 was not met in play; its detector is pinned on synthetic tracks (pit,
 overhang, water, ledge) in `the_unstick_digs_and_builds_its_way_out`.
+
+### Day pass (2026-12-01): the waypoint walk back, drinks in gorges, holes and bags
+
+Played from the checkpoints on the desktop (RTX 3070, `target/fast`,
+1440x900, `--no-audio --frame-graph --frame-log`; capture worlds copied from
+`assets/checkpoints/survival/*`, not the owner's). Shots and numbers in
+`docs/screenshots/2026-12-01-survival-day/`.
+
+The waypoint return (task 1) is played with `phase-4-survival-waypoint`, the
+trunk with "Cook meat" sent 70 m off after its first roast
+(`--showcase-from 8`): the fire marked from the map, followed back by W1
+from 145 m and from 164 m, both roasts cooked, passed.
+
+Bot fixes from play (each a stall or a loop seen, the repro key pressed):
+- **A fire placed before waypoints were set is marked from the map** at any
+  distance (`fire_way`); it was rebuilt 118 m from the real one.
+- **A walk back that gets no nearer gives up for a fire made here**
+  (`follow_progress`, 30 s with no 3 m gained): the owner, watching, "why is
+  bot spining back and forth" (the walk's first step replanned every 2 s,
+  the fire 99 m off for minutes). Also the pack left open by a climb is
+  shut before following.
+- **Water is no pit** (`pit_below`): a drink in a river's gorge was built
+  out of before its third sip.
+- **The map's river search samples every 2 m** (`ring_samples`): 72
+  bearings a ring missed a river 665 m long ("the map's nearest none"), and
+  with none on the map the bot walks to the live ground's water behind a
+  high bank (`live_fresh_water`).
+- **A drink whose shore water is out of reach after 10 s looks at water by
+  the feet** (`live_water_near`): a swamp pool a metre off was passed by.
+- **A hunt's climb with no rise hands over to the unstick**
+  (`climb_no_rise`), a quarry more than 8 m up a cliff from level ground is
+  passed by (`hunt_too_high`), and **held, the unstick frees only out of
+  the hole** (`unstick_freed` takes how far down the feet still are): a hole
+  5.4 m deep was "freed" at 2.5 m three times and walked back into.
+- **No digging into a bed under water below the feet outside a dig**
+  (`under_water_bed`): a waypoint walk across a shallow sea dug its route
+  two layers into the sand and drowned in the pit.
+- **A full hotbar waits a frame for its dropped junk** before failing the
+  empty hand, and **a drink empties the hand first** (the unstick's build
+  left a block in hand; F drinks only with nothing held).
+- **A far bag is walked to in 60 m legs** (`BAG_LEG_M`), and a bag on a
+  shallow bed is walked onto while sinking (a revive stood 2 m off it for
+  minutes).
+
+Engagement (judged as a player from the bot's play):
+- **Death said nothing of the pack (fixed).** The death screen now says
+  "Your pack is where you fell. The map (M) shows it." A player can wake
+  235 m from it.
+- **The fire is easy to lose on a hunt (eased).** "Cook meat" help: "Mark
+  the fire on the map (M, right click) to find it again."
+- **The throw was not explained (fixed).** "Hunt" help: "Hunt with the
+  spear. Hold the right button and let go to throw it."
+- **A river in a gorge cannot be drunk from (eased).** "Drink water" help:
+  "from a low bank".
+- Open: waking far from the bag is a long, empty walk; a compass pin for
+  the newest bag would help (a look change, for the survey with
+  screenshots).
+
+A final pass from shot 3 ran to `SHOWCASE_END` in one go with no stall;
+checkpoints 04-15 were refreshed from it.
+
+Frame time: every shot's p50 16.7 ms; p99 20.7-27.0 ms on the first clean
+pass (the final pass also had desktop stalls of 0.3-2.6 s in shots 3-5), over 25 ms only in shots 6-8 (spear, hunt, cook) and the idle end.
+Without the bot's own time (`bot_ms`, its route planning, about 15 ms a
+plan) shots 7 and 8 are 23.9 and 21.6 ms; shot 6 (chop, dig, pick up) is
+25.2 ms, its spikes spread over digging's remesh and unrelated systems
+(`system-times`: no one system owns the tail). No same-picture cut was
+found in reach; the bot's plan cost is open.

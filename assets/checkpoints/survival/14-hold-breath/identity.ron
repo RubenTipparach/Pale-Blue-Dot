@@ -5,9 +5,9 @@
     keys: 1,
     records: {
         "building": 1,
-        "clutter": 1,
         "crop_water": 1,
         "hunted": 1,
+        "map-mark": 3,
         "market": 1,
         "missions": 2,
         "purse": 1,
@@ -19,6 +19,7 @@
         "station": 1,
         "tree": 1,
         "vitals": 1,
+        "weapon_wear": 1,
         "wear": 1,
     },
     tools: 1,

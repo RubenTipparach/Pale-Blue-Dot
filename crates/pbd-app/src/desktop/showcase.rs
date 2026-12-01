@@ -401,6 +401,8 @@ struct Bot {
     /// Set by an act that must not dig its way along (the hunt): the walk
     /// digs only when the bot is trapped.
     no_dig: bool,
+    /// The act now is a `Dig` or a `Mine`, which may dig under water.
+    dig_act: bool,
     /// Animals given up on this hunt (where they were): out of reach.
     hunt_skip: Vec<Vec3>,
     /// The hunt's target: where it was, the nearest the bot got, and since.
@@ -410,6 +412,14 @@ struct Bot {
     /// a ledge, its distance across the ground falling as it wandered, so
     /// the loop guard never fired).
     hunt_climb_s: f32,
+    /// The hunt's climb out: the altitude it started from and when, so a
+    /// climb that gains nothing hands over to the unstick (day pass
+    /// 2026-12-01: 6 m under a quarry for 90 s, the build refused).
+    hunt_climb_from: Option<(f32, f32)>,
+    /// The walk back to the fire: the nearest it has been, and when.
+    fire_follow: Option<(f32, f32)>,
+    /// The fire whose walk back was given up: a new one is made instead.
+    fire_follow_gave_up: Option<u32>,
     /// The progress watchdog: where the bot stood, the missions' and the
     /// pack's state then, and when; nothing moving for long is a stall.
     progress: Option<(Vec3, u64, f32)>,
@@ -580,6 +590,12 @@ struct Bot {
     /// (`map::river_water`); each walk on heads for it (night run: ten
     /// minutes walked straight away from the start found none).
     fresh_toward: Option<Vec3>,
+    /// `fresh_toward` is the live ground's water, looked for again each
+    /// leg, not the map's.
+    fresh_live: bool,
+    /// A `Drink` has looked once for water by the feet in place of the
+    /// shore act's.
+    drink_retarget: bool,
     /// The water a `Fresh` or `Shore` act ended facing: the `Drink` after
     /// it walks toward this point, not on along whatever heading the body
     /// has (overnight 5: it walked 25 s on past the river into a pit).
@@ -3978,6 +3994,7 @@ pub fn drive(
     let act = shot.acts.get(bot.act).cloned();
     bot.surface(&sight, act.as_ref(), &mut out);
     bot.unstick_watch(&sight, act.as_ref(), &mut out);
+    bot.dig_act = matches!(act, Some(file::Act::Dig(..) | file::Act::Mine(..)));
     apply(bot, &mut hands, &w, &mut pending, out);
 }
 
@@ -4011,6 +4028,9 @@ impl Bot {
         self.hunt_skip.clear();
         self.hunt_best = None;
         self.hunt_climb_s = 0.0;
+        self.hunt_climb_from = None;
+        self.drink_retarget = false;
+        self.fire_follow = None;
         self.act_s = 0.0;
         self.phase = 0;
         self.phase_s = 0.0;
@@ -4134,6 +4154,24 @@ impl Bot {
     }
 }
 
+/// How far the feet are down a pit, for the ground watch: none when down
+/// on purpose or in water, two cells in a pit, else under the surface.
+fn pit_below(down_on_purpose_or_wet: bool, in_pit: bool, under_surface: f32) -> f32 {
+    if down_on_purpose_or_wet {
+        0.0
+    } else if in_pit {
+        2.0
+    } else {
+        under_surface
+    }
+}
+
+/// Whether a dig at `layer` is into a bed under water below the feet
+/// (`feet` the feet's layer, `water_over` the layer over it holds water).
+fn under_water_bed(layer: usize, feet: usize, water_over: bool) -> bool {
+    water_over && layer < feet
+}
+
 /// What holds the bot, for the unstick routine (owner, 2026-12-01: "No
 /// such thing as stuck in this game. Place down blocks to rescue self").
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -4230,11 +4268,16 @@ fn unstick_move(by: StuckBy, t: f32, have_blocks: bool) -> UnstickMove {
 /// Whether the unstick has freed the bot: out of the water two seconds or
 /// up 1.5 m from under a roof; three metres on or two up from where it was
 /// held.
-fn unstick_freed(by: StuckBy, risen: f32, moved: f32, dry_s: f32) -> bool {
+///
+/// `down` is how far the feet still are under the ground around: held, the
+/// bot is freed only once that is a cell or less (day pass 2026-12-01: a
+/// hole 5.4 m deep, "freed" 2.5 m up, the hunt walked back in, three
+/// times).
+fn unstick_freed(by: StuckBy, risen: f32, moved: f32, dry_s: f32, down: f32) -> bool {
     match by {
         StuckBy::Roof => dry_s > 2.0 || risen > 1.5,
         // Above a jump's top (about 1.3 m), so a jump is not a way out.
-        StuckBy::Held => moved >= 3.0 || risen >= 2.5,
+        StuckBy::Held => (moved >= 3.0 || risen >= 2.5) && down <= 1.0,
     }
 }
 
@@ -4340,7 +4383,8 @@ impl Bot {
             }
             let moved = tangent(s.feet - u.feet, s.up).length();
             let risen = alt - u.alt;
-            if unstick_freed(u.by, risen, moved, self.unstick_dry_s) || t > UNSTICK_MAX_S {
+            let down = pit_below(feet_wet(s), self.in_pit(s), surface_height(s.up) - alt);
+            if unstick_freed(u.by, risen, moved, self.unstick_dry_s, down) || t > UNSTICK_MAX_S {
                 info!(
                     "UNSTICK {} {:?} after {t:.0} s: {moved:.1} m on, {risen:.1} m up",
                     if t > UNSTICK_MAX_S {
@@ -4412,14 +4456,18 @@ impl Bot {
             .going_to(s, act)
             .map_or(0.0, |to| tangent(to - s.feet, s.up).length());
         // Down on purpose: a dig or a mine climbs out by its own steps.
-        let digging = matches!(act, Some(file::Act::Dig(..) | file::Act::Mine(..)));
-        let below = if digging {
-            0.0
-        } else if self.in_pit(s) {
-            2.0
-        } else {
-            surface_height(s.up) - alt
-        };
+        // In water on purpose (day pass 2026-12-01: a drink in a river's
+        // gorge read as a pit and was built out of before its third sip):
+        // water is no pit, a swimmer rises, and the roof watch has it.
+        let digging = matches!(
+            act,
+            Some(file::Act::Dig(..) | file::Act::Mine(..) | file::Act::Drink(..))
+        );
+        let below = pit_below(
+            digging || feet_wet(s),
+            self.in_pit(s),
+            surface_height(s.up) - alt,
+        );
         if off <= 5.0 && below <= 1.0 {
             self.held_anchor = None;
             return;
@@ -4470,6 +4518,22 @@ fn apply(bot: &mut Bot, hands: &mut Hands, w: &World, pending: &mut PendingClick
         && digging::material_of(fine, &w.save, (target.dig.cell, target.dig.layer))
             == Some(Material::Tilled)
         && feet_layer.is_none_or(|f| target.dig.layer < f + 1)
+    {
+        out.lmb = false;
+        out.lmb_tap = false;
+    }
+    // Never a hole in a bed under water below the feet, outside a dig (day
+    // pass 2026-12-01: a waypoint walk across a shallow sea dug its route
+    // into the sand two layers down and drowned in the pit).
+    if (out.lmb || out.lmb_tap)
+        && !bot.dig_act
+        && let (Some(target), Some(fine), Some(f)) = (w.aim.target, w.fine.as_deref(), feet_layer)
+        && under_water_bed(
+            target.dig.layer,
+            f,
+            digging::material_of(fine, &w.save, (target.dig.cell, target.dig.layer + 1))
+                .is_some_and(|m| m.is_water()),
+        )
     {
         out.lmb = false;
         out.lmb_tap = false;
@@ -5060,8 +5124,15 @@ fn run(
                     // shot failed at once on a coast with none near).
                     None if bot.fresh && bot.fresh_walks < 20 && bot.injected.is_empty() => {
                         bot.fresh_walks += 1;
-                        if bot.fresh_toward.is_none() {
-                            bot.fresh_toward = map_fresh_water(s.up);
+                        if bot.fresh_toward.is_none() || bot.fresh_live {
+                            // The map's river, else the live ground's water
+                            // behind a bank too high to drink from (day pass
+                            // 2026-12-01: a river in a gorge 40 m off, the
+                            // map's search none, and the walk went 200 m
+                            // the other way): along to where a bank is low.
+                            let map = map_fresh_water(s.up);
+                            bot.fresh_live = map.is_none();
+                            bot.fresh_toward = map.or_else(|| live_fresh_water(s));
                         }
                         let off = bot
                             .fresh_toward
@@ -5256,6 +5327,32 @@ fn run(
             // at the water the shore act found, and steps on only while
             // that water is out of reach and the feet are dry; eyes under,
             // it backs out before it sips.
+            // An empty hand first: F drinks only with nothing held, and the
+            // unstick's build leaves a block in hand (day pass 2026-12-01:
+            // stood in a river, a block selected, no drink offered).
+            if bot.phase == 0
+                && (s.tools.held().is_some() || s.slots.get(s.slots.selected()).is_some())
+            {
+                return match empty_hand(bot, s, out) {
+                    Status::Fail(e) => Status::Fail(e),
+                    _ => Status::Running,
+                };
+            }
+            // The water the shore act found out of reach after 10 s (day
+            // pass 2026-12-01: the walk there built itself out of a ditch
+            // twice and ended beside a swamp pool, a metre off, while the
+            // bot looked at the river 40 m on): the nearest water by the
+            // feet instead, once.
+            if bot.phase == 0 && bot.act_s > 10.0 && !s.can_drink && !bot.drink_retarget {
+                bot.drink_retarget = true;
+                if let Some(w) = live_water_near(s, 5.0) {
+                    info!(
+                        "showcase: drink: water {:.1} m off by the feet; looking at it",
+                        tangent(w - s.feet, s.up).length()
+                    );
+                    bot.drink_water = Some(w);
+                }
+            }
             let near = bot.drink_water.map(|w| tangent(w - s.feet, s.up).length());
             let step = drink_step(s.can_drink, feet_wet(s), eye_wet(s), near);
             if step.rise {
@@ -6195,6 +6292,21 @@ fn hunt(bot: &mut Bot, species: &str, until: &Until, s: &Sight, out: &mut Intent
     // minutes, the weapon and the climb's block taking the slot in turn,
     // the walk's way out digging dry grass): build up out of it first.
     let rise = (animal.pos - s.feet).dot(s.up);
+    // A quarry on a cliff top (day pass 2026-12-01: a hen 16 m up, 10 m
+    // off): another, as a player picks the one on the same ground.
+    // Only from level ground: from down a hole every quarry is "up", and
+    // the way is out of the hole.
+    let alt = s.feet.length() - PLANET_RADIUS;
+    let down = pit_below(feet_wet(s), bot.in_pit(s), surface_height(s.up) - alt);
+    if hunt_too_high(rise, dist) && down <= 1.0 {
+        warn!("showcase: the quarry is {rise:.1} m up a cliff; another");
+        bot.hunt_skip.push(animal.pos);
+        bot.hunt_best = None;
+        bot.hunt_climb_s = 0.0;
+        bot.hunt_climb_from = None;
+        // Not one of the loop guard's give-ups: there are others below.
+        return Status::Running;
+    }
     if hunt_climbs(rise, dist) {
         bot.hunt_climb_s += s.dt;
         if bot.hunt_climb_s > HUNT_CLIMB_MAX_S {
@@ -6211,6 +6323,22 @@ fn hunt(bot: &mut Bot, species: &str, until: &Until, s: &Sight, out: &mut Intent
             }
             return Status::Running;
         }
+        // No height made: the one unstick routine (build, cut a step, dig
+        // over the head), never the same climb again (CLAUDE.md "A bot is
+        // never stuck").
+        let alt = s.feet.length() - PLANET_RADIUS;
+        let (from, since) = *bot.hunt_climb_from.get_or_insert((alt, s.now));
+        if alt - from >= UNSTICK_GAIN_M {
+            bot.hunt_climb_from = Some((alt, s.now));
+        } else if climb_no_rise(s.now - since, alt - from) {
+            warn!(
+                "UNSTICK held: {:.0} s climbing toward a quarry {rise:.1} m up with no rise; building out",
+                s.now - since
+            );
+            bot.hunt_climb_from = None;
+            bot.start_unstick(StuckBy::Held, s, alt);
+            return Status::Running;
+        }
         if (bot.act_s % 5.0) < s.dt {
             info!("showcase: hunt: {rise:.1} m below the quarry {dist:.1} m off; climbing out");
         }
@@ -6221,6 +6349,7 @@ fn hunt(bot: &mut Bot, species: &str, until: &Until, s: &Sight, out: &mut Intent
         return Status::Running;
     }
     bot.climb_s = 0.0;
+    bot.hunt_climb_from = None;
     if (bot.act_s % 5.0) < s.dt {
         info!(
             "showcase: hunting at {dist:.1} m (dead {}), {:?} in hand",
@@ -6461,6 +6590,22 @@ fn pillar_done(from: f32, altitude: f32, blocks: u32) -> bool {
 
 /// Whether the hunt builds up first: its quarry stands more than a step
 /// above the feet and near, so the bot is in a hole beside it.
+/// Whether a climb out held `held_s` seconds has risen too little: the
+/// unstick takes it over.
+fn climb_no_rise(held_s: f32, risen: f32) -> bool {
+    held_s > UNSTICK_HELD_S && risen < UNSTICK_GAIN_M
+}
+
+/// Whether a quarry stands too far up to climb to: over
+/// `HUNT_CLIMB_MAX_RISE_M` above the feet and near enough across to be up
+/// a cliff over them.
+fn hunt_too_high(rise: f32, dist: f32) -> bool {
+    rise > HUNT_CLIMB_MAX_RISE_M && dist < 12.0
+}
+
+/// The most a hunt climbs to reach its quarry, m.
+const HUNT_CLIMB_MAX_RISE_M: f32 = 8.0;
+
 fn hunt_climbs(rise: f32, dist: f32) -> bool {
     rise > 1.4 && dist < 10.0
 }
@@ -6512,6 +6657,9 @@ fn hunt_progress(best: Option<(Vec3, f32, f32)>, pos: Vec3, dist: f32, now: f32)
 
 /// After a death: Enter to wake up, then walk to the newest bag lying in the
 /// world until it is picked up (the walker takes it within reach).
+/// Past this many metres the walk to a dropped bag goes in legs of it.
+const BAG_LEG_M: f32 = 60.0;
+
 fn revive(bot: &mut Bot, s: &Sight, out: &mut Intent) -> Status {
     if s.screen == Screen::Dead {
         if (bot.act_s % 1.0) < s.dt * 1.5 {
@@ -6548,6 +6696,12 @@ fn revive(bot: &mut Bot, s: &Sight, out: &mut Intent) -> Status {
     let across = tangent(at - s.feet, s.up).length();
     if revive_sinks(across, below) {
         bot.steer(s, out, tangent(at - s.feet, s.up), -1.2);
+        // On in as it sinks (day pass 2026-12-01: stood on a shallow bed
+        // 2 m from the bag, its point 1.5 m under the feet, for minutes
+        // with every key let go): forward holds no one up.
+        if across > 0.6 {
+            out.held.insert(KeyCode::KeyW);
+        }
         return Status::Running;
     }
     // A bag under a ledge or deep beside a bank (overnight 4, the pack
@@ -6592,6 +6746,14 @@ fn revive(bot: &mut Bot, s: &Sight, out: &mut Intent) -> Status {
         bot.steer(s, out, tangent(at - s.feet, s.up), 0.0);
         return Status::Running;
     }
+    // Far off (day pass 2026-12-01: woken 235 m from the bag, the one
+    // long walk planned at it made 86 m in ten minutes): in legs, as the
+    // walk to a waypoint goes.
+    if across > BAG_LEG_M {
+        let leg = leg_toward(s, at.normalize(), BAG_LEG_M);
+        let _ = bot.walk_to(s, out, leg, 2.0);
+        return Status::Running;
+    }
     if bot.walk_to(s, out, at, 0.8) == Walked::There {
         // On it: a step either way until the walker picks it up.
         out.held.insert(if (bot.act_s % 2.0) < 1.0 {
@@ -6633,6 +6795,10 @@ fn empty_hand(bot: &mut Bot, s: &Sight, out: &mut Intent) -> Status {
             if !bot.injected.is_empty() {
                 return Status::Running;
             }
+            // A junk stack dropped lands in the pack's count next frame
+            // (day pass 2026-12-01: failed the frame after the drop, the
+            // pack full of the blocks the unstick had dug): look again.
+            return Status::Running;
         }
         return Status::Fail("no empty hotbar slot".into());
     };
@@ -7000,10 +7166,36 @@ enum FireWay {
 }
 
 /// The way to the campfire `off` metres away, pure: a waypoint is put on
-/// it once from beside it (`tried` stops a failed mark repeating), and a
-/// marked fire past `STATION_NEAR_M` is gone back to by its waypoint.
+/// it once from the map wherever the bot is (`tried` stops a failed mark
+/// repeating; day pass 2026-12-01: a fire placed before waypoints were
+/// set, 118 m off, was rebuilt instead of gone back to), and a marked fire
+/// past `STATION_NEAR_M` is gone back to by its waypoint.
+/// How a waypoint walk back to the fire stands.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum FollowProgress {
+    Nearer,
+    Holding,
+    GiveUp,
+}
+
+/// Seconds a walk back to the fire may get no nearer before a fire is made
+/// where the bot is.
+const FOLLOW_GIVE_UP_S: f32 = 30.0;
+
+/// The walk back, pure: `best` the nearest it has been, `off` now, `held_s`
+/// since it was last nearer by 3 m.
+fn follow_progress(best: f32, off: f32, held_s: f32) -> FollowProgress {
+    if off < best - 3.0 {
+        FollowProgress::Nearer
+    } else if held_s > FOLLOW_GIVE_UP_S {
+        FollowProgress::GiveUp
+    } else {
+        FollowProgress::Holding
+    }
+}
+
 fn fire_way(off: f32, marked: bool, tried: bool) -> FireWay {
-    if !marked && off <= STATION_NEAR_M && !tried {
+    if !marked && !tried {
         FireWay::Mark
     } else if marked && off > STATION_NEAR_M {
         FireWay::Follow
@@ -7067,14 +7259,55 @@ fn station(
     if material == Material::Campfire && bot.phase == 0 && bot.injected.is_empty() {
         let marked = fire_mark(s, at);
         let off = tangent(at - s.feet, s.up).length();
-        match fire_way(off, marked.is_some(), bot.fire_mark_tried == Some(cell)) {
+        // A follow that gets no nearer (day pass 2026-12-01, the owner
+        // watching: "why is bot spining back and forth": the walk's first
+        // step 1-2 m off replanned every 2 s, the fire 99 m off for
+        // minutes): given up for a fire made here.
+        let way = fire_way(off, marked.is_some(), bot.fire_mark_tried == Some(cell));
+        let way = if way == FireWay::Follow {
+            let (best, since) = *bot.fire_follow.get_or_insert((off, s.now));
+            match follow_progress(best, off, s.now - since) {
+                FollowProgress::Nearer => {
+                    bot.fire_follow = Some((off, s.now));
+                    way
+                }
+                FollowProgress::Holding => way,
+                FollowProgress::GiveUp => {
+                    warn!(
+                        "showcase: no nearer the campfire in {FOLLOW_GIVE_UP_S:.0} s ({off:.0} m off); a fire here"
+                    );
+                    bot.fire_mark_tried = Some(cell);
+                    bot.fire_follow_gave_up = Some(cell);
+                    FireWay::Walk
+                }
+            }
+        } else if bot.fire_follow_gave_up == Some(cell) && off > STATION_NEAR_M {
+            FireWay::Walk
+        } else {
+            way
+        };
+        let way = if bot.fire_follow_gave_up == Some(cell) && way == FireWay::Follow {
+            FireWay::Walk
+        } else {
+            way
+        };
+        match way {
             FireWay::Mark => {
-                info!("showcase: at the campfire; a waypoint on it");
+                info!("showcase: the campfire {off:.0} m off; a waypoint on it from the map");
                 bot.fire_mark_tried = Some(cell);
                 bot.injected.push_back(file::Act::MarkFire);
                 return Status::Running;
             }
             FireWay::Follow => {
+                // The pack left open by a climb's select (day pass
+                // 2026-12-01: a minute "following" W1 at 101 m with the pack
+                // up and the walk's keys going nowhere): shut it first.
+                if s.screen == Screen::Pack {
+                    if (bot.act_s % 0.5) < s.dt * 1.5 {
+                        out.taps.push(KeyCode::KeyI);
+                    }
+                    return Status::Running;
+                }
                 if let Some(m) = marked {
                     if (bot.act_s % 10.0) < s.dt {
                         info!(
@@ -7593,7 +7826,7 @@ fn shore(s: &Sight, fresh: bool) -> Option<(Vec3, Vec3)> {
 /// 6; at 1.2 m every swamp pool was passed by for a lake 240 m off),
 /// the stand the dry cell before it on the same bearing.
 /// The nearest river or lake water the map (M) shows from `up`, a unit
-/// direction: rings 25 m apart out to 4 km, 72 bearings each, read with
+/// direction: rings 25 m apart out to 4 km, a bearing every 2 m, read with
 /// the map's own test (`pbd_core::map::river_water`). `None` with none.
 fn map_fresh_water(up: Vec3) -> Option<Vec3> {
     let cfg = pbd_app::planet::terrain_config();
@@ -7605,8 +7838,13 @@ fn map_fresh_water(up: Vec3) -> Option<Vec3> {
         if !pbd_core::rivers::near(cfg, up, r + 25.0) {
             continue;
         }
-        for a in 0..72 {
-            let a = a as f32 / 72.0 * std::f32::consts::TAU;
+        // A sample every two metres round the ring: a river is a few
+        // metres wide, and 72 round a ring 500 m out are 44 m apart (day
+        // pass 2026-12-01: "the map's nearest none" with a river 665 m long
+        // beside the start).
+        let n = ring_samples(r);
+        for a in 0..n {
+            let a = a as f32 / n as f32 * std::f32::consts::TAU;
             let d = (up * PLANET_RADIUS + (east * a.cos() + north * a.sin()) * r).normalize();
             if pbd_core::map::river_water(cfg, d) {
                 return Some(d);
@@ -7614,6 +7852,62 @@ fn map_fresh_water(up: Vec3) -> Option<Vec3> {
         }
     }
     None
+}
+
+/// The nearest water the live ground holds within 120 m that a drink
+/// counts as fresh, whatever its bank: the way to walk when no bank near is
+/// low enough.
+fn live_fresh_water(s: &Sight) -> Option<Vec3> {
+    let up = s.up;
+    let east = Vec3::Y.cross(up).normalize_or(Vec3::X);
+    let north = up.cross(east);
+    for r in (6..120).step_by(3) {
+        let r = r as f32;
+        for a in 0..96 {
+            let a = a as f32 / 96.0 * std::f32::consts::TAU;
+            let d = (up * PLANET_RADIUS + (east * a.cos() + north * a.sin()) * r).normalize();
+            let (ground, top) = pbd_app::river_walk::cell_heights(Some(s.contact), d);
+            if top > 0.6
+                && top - ground > 0.9
+                && s.contact
+                    .column_water(d * (PLANET_RADIUS + 400.0))
+                    .is_some()
+            {
+                return Some(d);
+            }
+        }
+    }
+    None
+}
+
+/// The surface of the nearest live water within `within` metres of the
+/// feet that a drink can take (a layer deep or more), if any.
+fn live_water_near(s: &Sight, within: f32) -> Option<Vec3> {
+    let up = s.up;
+    let east = Vec3::Y.cross(up).normalize_or(Vec3::X);
+    let north = up.cross(east);
+    let mut r = 0.8;
+    while r <= within {
+        for a in 0..24 {
+            let a = a as f32 / 24.0 * std::f32::consts::TAU;
+            let d = (s.feet + (east * a.cos() + north * a.sin()) * r).normalize();
+            let (ground, top) = pbd_app::river_walk::cell_heights(Some(s.contact), d);
+            if top - ground > 0.5
+                && s.contact
+                    .column_water(d * (PLANET_RADIUS + 400.0))
+                    .is_some()
+            {
+                return Some(d * (PLANET_RADIUS + top));
+            }
+        }
+        r += 0.7;
+    }
+    None
+}
+
+/// Samples round a ring `r` metres out: one every two metres, 72 at least.
+fn ring_samples(r: f32) -> u32 {
+    ((std::f32::consts::TAU * r / 2.0).ceil() as u32).max(72)
 }
 
 /// `Fresh`: the highest a bank may stand over the water it leads to, m. The
@@ -10230,16 +10524,23 @@ mod tests {
         );
         assert_eq!(unstick_move(StuckBy::Held, 8.0, true), UnstickMove::CutStep);
         assert_eq!(unstick_move(StuckBy::Held, 12.0, true), UnstickMove::DigUp);
-        assert!(unstick_freed(StuckBy::Roof, 0.0, 0.0, 2.5));
-        assert!(unstick_freed(StuckBy::Roof, 1.6, 0.0, 0.0));
+        assert!(unstick_freed(StuckBy::Roof, 0.0, 0.0, 2.5, 0.0));
+        assert!(unstick_freed(StuckBy::Roof, 1.6, 0.0, 0.0, 0.0));
         assert!(
-            !unstick_freed(StuckBy::Roof, 0.5, 5.0, 0.0),
+            !unstick_freed(StuckBy::Roof, 0.5, 5.0, 0.0, 0.0),
             "sideways under the roof"
         );
-        assert!(unstick_freed(StuckBy::Held, 0.0, 3.0, 0.0));
-        assert!(unstick_freed(StuckBy::Held, 2.6, 0.0, 0.0));
-        assert!(!unstick_freed(StuckBy::Held, 2.0, 0.0, 0.0), "a jump's top");
-        assert!(!unstick_freed(StuckBy::Held, 1.0, 1.0, 9.0));
+        assert!(unstick_freed(StuckBy::Held, 0.0, 3.0, 0.0, 0.0));
+        assert!(unstick_freed(StuckBy::Held, 2.6, 0.0, 0.0, 0.0));
+        assert!(
+            !unstick_freed(StuckBy::Held, 2.0, 0.0, 0.0, 0.0),
+            "a jump's top"
+        );
+        assert!(!unstick_freed(StuckBy::Held, 1.0, 1.0, 9.0, 0.0));
+        assert!(
+            !unstick_freed(StuckBy::Held, 2.6, 0.0, 0.0, 2.9),
+            "up 2.6 m in a hole 5.4 m deep is still in it"
+        );
         // Blocks kept: a stack dug when under the keep.
         assert_eq!(blocks_to_gather(0), 2 * UNSTICK_KEEP);
         assert_eq!(blocks_to_gather(UNSTICK_KEEP - 1), UNSTICK_KEEP + 1);
@@ -10248,6 +10549,62 @@ mod tests {
         assert!(!junk_block(Item::Block(Material::Campfire)));
         assert!(strands(&file::Act::Swim("reef".into())));
         assert!(!strands(&file::Act::Still));
+    }
+
+    /// Day pass, 2026-12-01: a hunt's climb out that makes no height is
+    /// handed to the unstick, not tried again.
+    #[test]
+    fn a_walk_back_that_swings_in_place_gives_up_for_a_new_fire() {
+        // The owner's "spinning back and forth": 99, 100, 98, 99 m for
+        // minutes. The best stays 99 and the follow gives up at 30 s.
+        let (mut best, mut since) = (99.0_f32, 0.0_f32);
+        let mut last = FollowProgress::Holding;
+        for (k, off) in [100.0, 98.0, 99.0, 101.0, 98.5, 99.0, 100.0]
+            .iter()
+            .cycle()
+            .take(32)
+            .enumerate()
+        {
+            let t = k as f32;
+            last = follow_progress(best, *off, t - since);
+            if last == FollowProgress::Nearer {
+                (best, since) = (*off, t);
+            }
+            assert_ne!(last, FollowProgress::Nearer, "swinging is not nearer");
+        }
+        assert_eq!(last, FollowProgress::GiveUp);
+        // A real walk back never gives up.
+        let (mut best, mut since) = (140.0_f32, 0.0_f32);
+        for k in 0..120 {
+            let (t, off) = (k as f32, 140.0 - k as f32);
+            let p = follow_progress(best, off, t - since);
+            assert_ne!(p, FollowProgress::GiveUp);
+            if p == FollowProgress::Nearer {
+                (best, since) = (off, t);
+            }
+        }
+    }
+
+    #[test]
+    fn a_hunts_climb_with_no_rise_and_a_drink_in_a_gorge() {
+        // The map's river search samples a ring every two metres.
+        assert_eq!(ring_samples(5.0), 72);
+        assert!(std::f32::consts::TAU * 500.0 / ring_samples(500.0) as f32 <= 2.0);
+        // And a drink in a river's gorge is no pit.
+        assert_eq!(pit_below(true, true, 3.0), 0.0);
+        assert_eq!(pit_below(false, true, 0.0), 2.0);
+        assert!(detect_stuck(0.0, 1.0, pit_below(true, false, 3.0), 5.0, 0.0, 0.0).is_none());
+        assert!(climb_no_rise(9.0, 0.2));
+        assert!(
+            under_water_bed(142, 144, true),
+            "the sea bed below the feet"
+        );
+        assert!(!under_water_bed(144, 144, true), "the step at the feet");
+        assert!(!under_water_bed(142, 144, false), "dry ground");
+        assert!(hunt_too_high(16.1, 10.0), "a hen up a cliff is passed by");
+        assert!(!hunt_too_high(6.0, 9.0), "a ledge is climbed");
+        assert!(!climb_no_rise(9.0, 2.0), "risen: still climbing");
+        assert!(!climb_no_rise(4.0, 0.0), "too soon to say");
     }
 
     /// Owner, 2026-12-01: "Use waypoints to get back to campfire, that's
@@ -10265,8 +10622,13 @@ mod tests {
         assert_eq!(fire_way(230.0, true, false), FireWay::Follow);
         assert_eq!(
             fire_way(230.0, false, false),
+            FireWay::Mark,
+            "a far fire with no waypoint is marked from the map"
+        );
+        assert_eq!(
+            fire_way(230.0, false, true),
             FireWay::Walk,
-            "no waypoint: the old way"
+            "a failed far mark: the old way"
         );
     }
 
