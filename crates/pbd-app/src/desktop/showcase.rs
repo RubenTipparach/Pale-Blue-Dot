@@ -4955,12 +4955,23 @@ fn run(
         Act::Drink(n) => {
             // Up to the water's edge first: on, looking down, until F would
             // drink (a bank a step above the water is out of reach).
+            // Overnight 4: the walk on to the edge went off a high bank into
+            // the channel and stood on the bed, eyes under, through the
+            // sips. Looking steeply down finds the water from the bank, the
+            // walk stops the moment the feet are wet, and a body with its
+            // eyes under holds up for air while it drinks.
+            let step = drink_step(s.can_drink, feet_wet(s), eye_wet(s));
+            if step.rise {
+                out.held.insert(KeyCode::Space);
+            }
             if bot.phase == 0 {
-                if s.can_drink {
+                if step.drink {
                     bot.next_phase();
                 } else {
-                    out.held.insert(KeyCode::KeyW);
-                    bot.steer(s, out, s.heading, -0.6);
+                    if step.forward {
+                        out.held.insert(KeyCode::KeyW);
+                    }
+                    bot.steer(s, out, s.heading, DRINK_PITCH);
                     if bot.act_s > 25.0 {
                         return Status::Fail("no water in reach to drink".into());
                     }
@@ -6043,6 +6054,35 @@ fn revive_sinks(across: f32, below: f32) -> bool {
     across < 2.5 && below > 1.5
 }
 
+/// How the revive reaches a bag lying below the feet.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum BagWay {
+    /// The planned walk, as on land.
+    Walk,
+    /// Off the bank into the open water beside it.
+    ToWater,
+    /// Swimming down and in at it.
+    SwimDown,
+    /// Up for air.
+    Air,
+}
+
+/// The way to a bag `below` metres under the feet and `across` off
+/// (overnight 4): within 10 m and over 1.5 m down it is reached from the
+/// water, not the bank over it; `under_s` past 25 s is a breath first.
+fn revive_under(across: f32, below: f32, wet: bool, under_s: f32) -> BagWay {
+    if across >= 10.0 || below <= 1.5 {
+        return BagWay::Walk;
+    }
+    if !wet {
+        BagWay::ToWater
+    } else if under_s > 25.0 {
+        BagWay::Air
+    } else {
+        BagWay::SwimDown
+    }
+}
+
 /// Whether a walk to a dropped bag has gone this long, seconds, without
 /// getting a metre nearer, and goes straight at it instead.
 fn bag_walk_held(held_s: f32) -> bool {
@@ -6193,6 +6233,29 @@ fn revive(bot: &mut Bot, s: &Sight, out: &mut Intent) -> Status {
     if revive_sinks(across, below) {
         bot.steer(s, out, tangent(at - s.feet, s.up), -1.2);
         return Status::Running;
+    }
+    // A bag under a ledge or deep beside a bank (overnight 4, the pack
+    // dropped by the long swim's drowning): from the bank, into the open
+    // water first; in the water, swim down and in at it, every rise let
+    // go, and up for air after 25 s under.
+    match revive_under(across, below, feet_wet(s), bot.under_s) {
+        BagWay::Walk => {}
+        BagWay::ToWater => {
+            if let Some((water, _)) = shore(s, false) {
+                out.held.insert(KeyCode::KeyW);
+                bot.steer(s, out, tangent(water - s.feet, s.up), -0.4);
+                return Status::Running;
+            }
+        }
+        BagWay::SwimDown => {
+            out.held.insert(KeyCode::KeyW);
+            bot.steer(s, out, tangent(at - s.feet, s.up), -1.0);
+            return Status::Running;
+        }
+        BagWay::Air => {
+            out.held.insert(KeyCode::Space);
+            return Status::Running;
+        }
     }
     // No nearer in 45 s (the planned walk held short of a bag on a sea
     // floor): 30 s straight at it, swimming as a player would, then the
@@ -7213,6 +7276,31 @@ fn fresh_shore(s: &Sight, east: Vec3, north: Vec3) -> Option<(Vec3, Vec3)> {
 /// Whether the walker stands in water: the block at its feet, as the live
 /// ground has it (a bait hole the sea has flowed into is water, whatever the
 /// generated ground says). No one fishes from in the water.
+/// How steeply the bot looks down walking on to drink: the reach (3 m)
+/// then finds water about 1.7 m under the eye and 2.5 m ahead (steeper,
+/// -1.2, met the bank at the feet and never the water: overnight 4).
+const DRINK_PITCH: f32 = -0.6;
+
+/// One frame of a drink's approach: walk on, hold up, or drink.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct DrinkStep {
+    forward: bool,
+    rise: bool,
+    drink: bool,
+}
+
+/// The approach to a drink (overnight 4): on until F would drink, never on
+/// with the eyes under, and up for air while they are. Wet feet alone do
+/// not stop it: the bot's cell read wet feet on a shore where F found no
+/// water, and the walk stood there 25 s.
+fn drink_step(can_drink: bool, _feet_wet: bool, eye_wet: bool) -> DrinkStep {
+    DrinkStep {
+        forward: !can_drink && !eye_wet,
+        rise: eye_wet,
+        drink: can_drink && !eye_wet,
+    }
+}
+
 fn feet_wet(s: &Sight) -> bool {
     let Some(c) = s.contact.finest_cell(s.up) else {
         return false;
@@ -9686,6 +9774,31 @@ mod tests {
     }
 
     use super::*;
+
+    /// Overnight 4: the drink's walk on stops with the feet wet, and a body
+    /// whose eyes are under holds up and does not sip until they are out.
+    #[test]
+    fn a_drink_never_walks_into_the_river_and_drinks_head_out() {
+        let bank = drink_step(false, false, false);
+        assert!(bank.forward && !bank.rise && !bank.drink);
+        let reached = drink_step(true, false, false);
+        assert!(!reached.forward && reached.drink);
+        let fell_in = drink_step(true, true, true);
+        assert!(!fell_in.forward && fell_in.rise && !fell_in.drink);
+        let wading = drink_step(false, true, false);
+        assert!(wading.forward);
+        assert!(!drink_step(false, true, true).forward);
+    }
+
+    /// Overnight 4: a bag deep beside a bank is fetched from the water.
+    #[test]
+    fn a_bag_under_a_ledge_is_reached_from_the_water() {
+        assert_eq!(revive_under(30.0, 4.0, false, 0.0), BagWay::Walk);
+        assert_eq!(revive_under(5.0, 0.5, false, 0.0), BagWay::Walk);
+        assert_eq!(revive_under(5.0, 4.0, false, 0.0), BagWay::ToWater);
+        assert_eq!(revive_under(5.0, 4.0, true, 3.0), BagWay::SwimDown);
+        assert_eq!(revive_under(5.0, 4.0, true, 30.0), BagWay::Air);
+    }
 
     #[test]
     fn a_pit_given_up_on_is_left_another_way_each_time() {

@@ -2502,3 +2502,52 @@ screenshots):
 - Open, bot only: the pack dropped by the swim's drowning was never
   reached (600 s, "could not reach bag 0"), so "Wake up and fetch the
   dropped pack" stalled (local repro `repro/2026-12-01-082235.txt`).
+
+### Overnight pass 4 (2026-12-01): the drink's walk, the tier image and the water mesh on tasks
+
+Shots and numbers in `docs/screenshots/2026-12-01-survival-overnight-4/`.
+Desktop (RTX 3070), `target/fast`, 1440x900 windowed, `--frame-log
+--frame-graph --no-audio`. Recommendations taken (ask only with
+screenshots):
+
+- **Drinking at a river (found: the bot, not the game).** The drink itself
+  never moves the player (`survival_play::drink` reads the aim and sips).
+  What drowned overnight 3's player was the bot's `Drink` act: it held W
+  with the eye pitched down until F would drink, and from a bank higher
+  than the reach it walked off into the channel and stood on the bed with
+  its eyes under while it sipped. Now (`showcase::drink_step`) the walk on
+  stops the moment the feet are wet, a body with its eyes under holds up
+  (Space) and sips only head out. Test
+  `a_drink_never_walks_into_the_river_and_drinks_head_out`. A steeper look
+  (-1.2) was tried and met the bank at the feet, never the water; the
+  pitch stays -0.6. The game keeps today's swim rule: deeper than wading
+  water a player still holds Space to stay up (treading covers only
+  wading-deep water, survival run 14).
+- **The pack under a ledge (bot).** `revive` now reaches a bag lying more
+  than 1.5 m below and within 10 m from the water, not the bank over it:
+  off the bank into the open water (`shore`), then W at the bag pitched
+  down with no rise, and up for air after 25 s under
+  (`showcase::revive_under`; test `a_bag_under_a_ledge_is_reached_from_the_water`).
+- **The tier image's delta on a task (perf, picture unchanged).**
+  `pack_fine_gpu` worked the delta out on the main thread, 5-7 ms on each
+  water tick of a flooding pit. With `TierImageJob` present (the planet
+  plugin) the delta is made on the async compute pool from the image the
+  GPU holds, and published whole the frame it is done; nothing else is
+  started while one runs, so every published delta's base is the version
+  the GPU holds (`publish complete generations`). A landing's prepared
+  image and a whole rebuild stay in the frame. The terrain's tier image
+  follows a tick a frame or two later. Test
+  `a_delta_on_a_task_is_published_whole_on_its_base` (equal to the image
+  made in the frame).
+- **The water's remesh on a task (perf, picture unchanged).**
+  `rebuild_water` made the mesh on the main thread, 4-8 ms a tick. The mesh
+  (`liquid_mesh_from`, from the set and the set it eases from) is now made
+  on the async compute pool; the eases in flight are carried on to it, and
+  the lanes, falls' feet and arrows set, the frame it is published
+  (`publish_water`). The ease's clock starts at publication, so a tick's
+  ease begins a frame or two after the tick.
+- **Left: the tick's copy.** `run_ticks` clones the fine set (2 ms) and
+  `contact.set_fine` (3 ms) stays on the main thread; the set is shared by
+  the tier image and the water mesh, so `Arc::make_mut` would copy it all
+  the same. Cutting it needs the columns' water arrays behind their own
+  `Arc`s; written up, not made.

@@ -388,6 +388,13 @@ pub fn reach_m(lighting: Option<&crate::config::LightingSettings>) -> f32 {
     )
 }
 
+/// A tier image's delta being worked out on the async compute pool, and the
+/// version it is of (overnight 4: 5-7 ms of the main thread on each water
+/// tick of a flooding pit). Present, the delta path runs on a task and is
+/// published the frame it is done; absent (the tests), it runs in the frame.
+#[derive(Resource, Default)]
+pub struct TierImageJob(pub Option<(u64, bevy::tasks::Task<(TierImage, Delta)>)>);
+
 /// Make the image of the fine set the frame ends with (design D2): run in
 /// `Last`, after everything that makes a version.
 pub fn pack_fine_gpu(
@@ -396,10 +403,33 @@ pub fn pack_fine_gpu(
     gpu: Option<Res<FineGpu>>,
     prepared: Option<ResMut<PreparedGpu>>,
     lighting: Option<Res<crate::config::LightingSettings>>,
+    job: Option<ResMut<TierImageJob>>,
 ) {
     let Some(fine) = fine else {
         return;
     };
+    // A delta worked out on a task (overnight 4): published whole the frame
+    // it is done, and nothing else started while it runs, so the chain of
+    // bases the GPU follows is never broken.
+    let mut job = job;
+    if let Some(job) = job.as_deref_mut()
+        && let Some((version, task)) = job.0.as_mut()
+    {
+        let Some((image, delta)) =
+            bevy::tasks::block_on(bevy::tasks::futures_lite::future::poll_once(task))
+        else {
+            return;
+        };
+        let version = *version;
+        job.0 = None;
+        debug!("TIER_IMAGE v{version} delta on a task");
+        commands.insert_resource(FineGpu {
+            version,
+            image: Arc::new(image),
+            delta: Some(Arc::new(delta)),
+        });
+        return;
+    }
     let prepared = prepared.and_then(|mut p| p.0.take());
     if gpu.as_ref().is_some_and(|g| g.version == fine.version) {
         return;
@@ -420,6 +450,14 @@ pub fn pack_fine_gpu(
                 (Arc::new(image), None, "replayed")
             } else if let Some((last, base)) = last.filter(|(l, _)| l.same_layout(&fine.set, reach))
             {
+                if let Some(job) = job.as_deref_mut() {
+                    let set = fine.set.clone();
+                    let task = bevy::tasks::AsyncComputeTaskPool::get()
+                        .spawn(async move { last.update(set, base) });
+                    job.0 = Some((fine.version, task));
+                    lod::spent("tier image", started);
+                    return;
+                }
                 let (image, delta) = last.update(fine.set.clone(), base);
                 (Arc::new(image), Some(Arc::new(delta)), "delta")
             } else {
@@ -625,6 +663,55 @@ mod tests {
         assert_eq!(ranges(vec![1, 4, 7], 4), vec![1..8]);
         assert_eq!(ranges(vec![1, 2], 1), vec![1..3]);
         assert_eq!(ranges(vec![1, 3], 1), vec![1..2, 3..4]);
+    }
+
+    /// Overnight 4: with the job present a delta is worked out on a task and
+    /// published whole, its base the version the GPU held.
+    #[test]
+    fn a_delta_on_a_task_is_published_whole_on_its_base() {
+        let set = ground();
+        let mut app = App::new();
+        app.add_plugins(MinimalPlugins)
+            .init_resource::<PreparedGpu>()
+            .init_resource::<TierImageJob>()
+            .insert_resource(PlanetFine {
+                set: set.clone(),
+                version: 3,
+            })
+            .add_systems(Last, pack_fine_gpu);
+        app.update();
+        assert_eq!(app.world().resource::<FineGpu>().version, 3);
+        let (slot, top) = top_of(&set);
+        let mut dug = (*set).clone();
+        dug.write_layer(
+            set.columns.water.records[slot],
+            top,
+            Material::Air,
+            &pbd_core::edits::Edits::new(),
+        );
+        dug.columns.relight();
+        let dug = Arc::new(dug);
+        app.insert_resource(PlanetFine {
+            set: dug.clone(),
+            version: 4,
+        });
+        for _ in 0..200 {
+            app.update();
+            if app.world().resource::<FineGpu>().version == 4 {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        let gpu = app.world().resource::<FineGpu>().clone();
+        assert_eq!(gpu.version, 4);
+        assert_eq!(gpu.delta.as_ref().map(|d| d.base), Some(3));
+        assert!(Arc::ptr_eq(&gpu.image.set, &dug));
+        let sync = TierImage::build(dug, reach_m(None));
+        assert!(
+            bytemuck::cast_slice::<_, u8>(&gpu.image.records)
+                == bytemuck::cast_slice::<_, u8>(&sync.records)
+        );
+        assert_eq!(gpu.image.light, sync.light);
     }
 
     /// `fine-set-upload` D2 and D5: the image follows the version in the

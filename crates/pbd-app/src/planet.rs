@@ -384,6 +384,7 @@ impl Plugin for PlanetPlugin {
         // The fine set's GPU image, after everything that makes a version
         // (`fine-set-upload` D2).
         .init_resource::<tier_gpu::PreparedGpu>()
+        .init_resource::<tier_gpu::TierImageJob>()
         .add_systems(
             Last,
             tier_gpu::pack_fine_gpu.before(crate::settings::PacingSet),
