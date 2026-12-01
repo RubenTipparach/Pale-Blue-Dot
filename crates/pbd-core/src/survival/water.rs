@@ -66,6 +66,9 @@ pub enum Note {
     Starving,
     /// The water bar emptied: health drains from here.
     Dehydrated,
+    /// Under water with a third of the breath left (overnight 3: two
+    /// drownings with no word before the death).
+    LowAir,
 }
 
 impl Note {
@@ -84,6 +87,7 @@ impl Note {
             Note::Warmer => "survival.note.warmer",
             Note::Starving => "survival.note.starving",
             Note::Dehydrated => "survival.note.dehydrated",
+            Note::LowAir => "survival.note.low_air",
         })
     }
 }

@@ -1,0 +1,23 @@
+// Warm food warms (survival-mode, "Overnight pass 3", 2026-12-01): the
+// tundra at night, started hungry and wet with two roast meat in the pack
+// (`PBD_SURVIVAL_STATE=cold-meal`, set once). The player stands still until
+// the body is cold, then eats the meat from the pack, and the cold strain
+// and the "Warmer" note are read off the log and the screen.
+(
+    goal: "Goal: cold on the tundra at night, then warmed by a hot meal",
+    spawn: Some("tundra"),
+    hour: 21.0,
+    survival: true,
+    shots: [
+        (
+            caption: "Wet and hungry on the tundra at night",
+            max_s: 900.0,
+            acts: [Look(0.0, 0.0, 1.0), Still, Wait(150.0), Still, Wait(120.0), Still],
+        ),
+        (
+            caption: "Eat the roast meat",
+            max_s: 600.0,
+            acts: [Eat("roast-meat"), Wait(1.5), Still, Eat("roast-meat"), Wait(1.5), Still, Wait(120.0), Still],
+        ),
+    ],
+)

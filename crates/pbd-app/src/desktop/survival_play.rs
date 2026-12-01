@@ -1493,7 +1493,9 @@ fn recipes_for_mode(save: Res<WorldSave>, recipes: Option<ResMut<pbd_app::config
 /// marker), `bedroll` (a bedroll laid a step ahead), `still` (every still
 /// placed by `--place-row` given four sips of sea water and three minutes
 /// of boiling, so three are fresh), `dry` (water 5, once) and
-/// `cold-start` (food 10 and wet, once). Once, at the start.
+/// `cold-start` (food 10 and wet, once) and `cold-meal` (as `cold-start`,
+/// with two roast meat in the pack, for warm food on a cold night). Once,
+/// at the start.
 fn instrument(
     mut commands: Commands,
     mut save: ResMut<WorldSave>,
@@ -1518,7 +1520,7 @@ fn instrument(
     }
     let once = matches!(
         state.as_str(),
-        "dead" | "bag" | "bedroll" | "still" | "out" | "dry" | "cold-start"
+        "dead" | "bag" | "bedroll" | "still" | "out" | "dry" | "cold-start" | "cold-meal"
     );
     if once && *done >= 2 {
         return;
@@ -1623,9 +1625,17 @@ fn set_state(world: &mut World, state: &str, first: bool) {
         // time"): a nearly empty water bar, for the heat's climb.
         "dry" => v.water = 5.0,
         // Set once: hungry and wet as after a swim, for the cold's fall.
-        "cold-start" => {
+        "cold-start" | "cold-meal" => {
             v.food_fp = 10.0;
             v.wet_s = cfg.body.feel.wet_s;
+            if state == "cold-meal"
+                && let Some(meat) = pbd_core::goods::Good::by_code("roast-meat")
+            {
+                world
+                    .resource_mut::<Hotbar>()
+                    .0
+                    .give(pbd_core::inventory::Item::Good(meat), 2);
+            }
         }
         "under" => {
             v.breath.breath_s = 12.0;

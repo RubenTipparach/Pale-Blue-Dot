@@ -220,6 +220,13 @@ impl TierImage {
                 .zip(&set.levels)
                 .map(|(a, b)| {
                     scope.spawn(move || {
+                        // A level the edit did not touch is still the same
+                        // shared records (`FineSet::levels`, written through
+                        // `Arc::make_mut`): nothing to compare (overnight 3:
+                        // a water tick compared all four, tens of MB).
+                        if Arc::ptr_eq(a, b) {
+                            return Vec::new();
+                        }
                         a.chunks(CELL_CHUNK)
                             .zip(b.chunks(CELL_CHUNK))
                             .enumerate()

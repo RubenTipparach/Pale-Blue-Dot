@@ -2317,6 +2317,13 @@ player would:
   of the stroke's aftermath before reaching water (before the fix), and on
   `04-straw` the player at the lake's edge drowned in place; the recovery is
   pinned by unit tests.
+- **Drowning came with no word (fixed, overnight 3).** Twice the player
+  drowned with full bars, standing in a river after a drink and held under
+  a ledge on a swim; the bubbles ran down with nothing said. "Low on air"
+  now shows once as a third of the breath is left, as the other bars warn.
+- **Warm food warms, and says so (played, overnight 3).** Two roast meat
+  on the tundra night took a cold body from 35.1 to 36.1 C and its strain
+  to nothing, with "Warmer" on screen: a reason to carry a cooked meal.
 
 ### Overnight pass (2026-12-01): the lake's edge, warm food, the bot's water
 
@@ -2429,3 +2436,69 @@ Recommendations taken (ask only with screenshots):
   tundra's hypothermia timing stands. Two degrees over now fall about 1.5
   C in three minutes (was 1.1). Test:
   `temperature::tests::a_watered_body_cools_faster_than_a_dry_one`.
+
+### Overnight pass 3 (2026-12-01): warm food played, drowning at a drink, the tier image
+
+Shots and numbers in `docs/screenshots/2026-12-01-survival-overnight-3/`.
+Desktop (RTX 3070), `target/fast`, 1440x900 windowed, `--frame-log
+--frame-graph --no-audio`. Recommendations taken (ask only with
+screenshots):
+
+- **The trunk, frame by frame.** `phase-4-survival-from-fire` from
+  `after-intro-03-drink` (`--showcase-from 3`). Shots 5 to 15 p99 19-23 ms
+  (p50 16.7). Shots 3 and 4 had p99 160 and 341 ms on the first launch of
+  the sitting: a burst of 60-590 ms main-thread frames for two minutes
+  after `READY` that did not come back in two further launches from the
+  same checkpoint (one plain, one `system-times`; shots 3-4 p99 21-22 ms
+  there), so it is put down to a cold launch (disk and driver caches), not
+  a system; left open for a cold-start measurement. What did repeat: in
+  the straw shot a dig opened a pit below the water line and it flooded
+  for about 40 s, one water tick a second, each tick a 25-36 ms frame
+  (shot 4 p99 30.2 ms). `system-times` with `PBD_SLOW_US=1500` (the
+  `SYSTEM_SLOW` threshold, now settable) puts each tick's main thread at
+  `pack_fine_gpu` 5-7 ms (the tier image's delta), `tick_water` 4-5 ms
+  (the set's clone 2 ms, the contact 3 ms; the rule itself 0), and
+  `rebuild_water` 4-8 ms (the water's remesh).
+- **The tier image skips levels a change left shared (perf, picture
+  unchanged).** `TierImage::update` compared all four levels' records, tens
+  of MB, on every version; a level still the same `Arc` (written through
+  `Arc::make_mut`) has nothing to compare. Same sitting, the same flooding
+  pit from the same checkpoint: the delta p50 5.59 -> 5.20 ms, p90 6.17 ->
+  5.68, max 7.80 -> 5.99 (54 and 29 ticks). A small cut: most of the 5 ms
+  is the light and record passes over every slot; moving the image and the
+  water's remesh off the main thread is the next step, written up, not
+  made.
+- **Warm food on the tundra at night, played.** `phase-4-survival-warm-food`
+  with `PBD_SURVIVAL_STATE=cold-meal` (cold-start plus two roast meat in
+  the pack, a capture instrument), 64.030 S 29.140 E, 21:00: after four and
+  a half minutes still, body 35.14 C, cold strain 3.33; the first meat
+  35.58 C / 1.40, the second 36.10 C / 0.05, and "Warmer" on screen with
+  the meal's own note. Two minutes later 36.22 C, strain back to 0.63 (the
+  night still cools). The `--intro-done` path picker opened over the world
+  on joining and the bot ate only once it was shut: a player shuts it
+  first.
+- **The forest start (the tree-clearance fix).** There is no `fields/forest`
+  spawn; the taiga start (`--spawn tundra`) is the forest one: moved 51 m
+  to open ground, trees from about seven metres (shot 02). `fields` and
+  `jungle` kept their starts (no trunk within 6.5 m).
+- **Drinking at a river drowned the player (fixed, bot; warned, game).**
+  The heat-and-drink leg (`phase-4-survival-heat-drink`, `dry`): body 39.85
+  C, heat strain 5.0, water 0; ten sips at the river, strain 0 at once,
+  and the body fell 38.81 -> 38.41 -> 38.10 C in a minute (about 0.7 C a
+  minute at first, felt). Then the player died with water 98: the drink
+  walked off the bank into the river and stood on its bed, "surfaced after
+  82 s under", and nothing said the air was running out (shot 03). The
+  swim out in the trunk drowned the same way, held under a ledge for a
+  minute. The bot now comes up for air after 20 s under unless diving or
+  sinking to a bag (`showcase::Bot::surface`), and the game says "Low on
+  air" once when a third of the breath is left (`Note::LowAir`; test
+  `body::tests::low_air_is_said_once_on_a_dive`).
+- **The map-guided water search could not be staged.** Thirteen exact
+  starts (`--at`, which a Survival start does not move) over deserts,
+  hills and coasts all had fresh water loaded within 270 m, so "Drink
+  water" found it in the ground and never read the map; one start in the
+  sea read no map water within 4 km. `phase-4-survival-map-water` is kept
+  for a dry start when one is found.
+- Open, bot only: the pack dropped by the swim's drowning was never
+  reached (600 s, "could not reach bag 0"), so "Wake up and fetch the
+  dropped pack" stalled (local repro `repro/2026-12-01-082235.txt`).

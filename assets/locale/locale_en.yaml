@@ -2780,6 +2780,7 @@ survival:
     warmer: Warmer
     starving: Starving
     dehydrated: Dehydrated
+    low_air: Low on air
   repaired: "{tool} repaired"
   water: water
 talk:

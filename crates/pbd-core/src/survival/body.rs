@@ -292,7 +292,11 @@ impl Vitals {
         } else {
             head_air(c.head_in_water, floats)
         };
+        let had_air = self.breath.breath_s >= low_air_s(cfg);
         let short = self.breath.step(cfg, air, dt);
+        if had_air && self.breath.breath_s < low_air_s(cfg) {
+            out.events.push(Event::Note(Note::LowAir));
+        }
         if short > 0.0 {
             let cause = if air == Air::Thin {
                 Cause::Suffocation
@@ -426,6 +430,11 @@ impl Vitals {
             heat_warning: state.heat_warning(),
         }
     }
+}
+
+/// The breath left, s, under which "Low on air" is said: a third of it.
+fn low_air_s(cfg: &SurvivalConfig) -> f32 {
+    cfg.breath.under_s / 3.0
 }
 
 #[cfg(test)]
@@ -565,6 +574,26 @@ mod tests {
         };
         run(&mut v, &cfg, &calm, 100.0);
         assert!((v.health - 90.0).abs() < 0.01, "{}", v.health);
+    }
+
+    #[test]
+    fn low_air_is_said_once_on_a_dive() {
+        let cfg = cfg();
+        let mut v = Vitals::new(&cfg);
+        let under = Conditions {
+            head_in_water: true,
+            ..desert_noon()
+        };
+        let said = |events: &[Event]| {
+            events
+                .iter()
+                .filter(|e| matches!(e, Event::Note(Note::LowAir)))
+                .count()
+        };
+        let early = run(&mut v, &cfg, &under, cfg.breath.under_s * 0.5);
+        assert_eq!(said(&early), 0, "not with half the breath left");
+        let late = run(&mut v, &cfg, &under, cfg.breath.under_s * 0.4);
+        assert_eq!(said(&late), 1, "once, as a third is left");
     }
 
     #[test]

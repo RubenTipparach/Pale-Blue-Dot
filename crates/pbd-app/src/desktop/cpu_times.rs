@@ -122,6 +122,14 @@ pub mod system_times {
     pub static SLOW: LazyLock<Mutex<Vec<(f32, String, u64)>>> =
         LazyLock::new(|| Mutex::new(Vec::new()));
     pub static START: LazyLock<Instant> = LazyLock::new(Instant::now);
+    /// The `SYSTEM_SLOW` threshold, us: 12 ms, or `PBD_SLOW_US` (overnight
+    /// 3: a water tick's cost is several systems of 2-6 ms each).
+    pub static SLOW_US: LazyLock<u64> = LazyLock::new(|| {
+        std::env::var("PBD_SLOW_US")
+            .ok()
+            .and_then(|v| v.trim().parse().ok())
+            .unwrap_or(12_000)
+    });
 
     pub static UI_COUNTS: LazyLock<Mutex<HashMap<String, u64>>> =
         LazyLock::new(|| Mutex::new(HashMap::new()));
@@ -393,7 +401,7 @@ where
                     e.1 += 1;
                     e.2 = e.2.max(us);
                 }
-                if us > 12_000
+                if us > *system_times::SLOW_US
                     && let Ok(mut slow) = system_times::SLOW.lock()
                 {
                     slow.push((

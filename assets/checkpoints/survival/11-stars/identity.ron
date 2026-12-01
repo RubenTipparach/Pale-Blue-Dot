@@ -19,6 +19,7 @@
         "station": 1,
         "tree": 1,
         "vitals": 1,
+        "weapon_wear": 1,
         "wear": 1,
     },
     tools: 1,

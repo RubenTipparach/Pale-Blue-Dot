@@ -561,6 +561,15 @@ struct Bot {
     /// and when (night run: the walk held short of a bag in the sea for
     /// minutes, and the last shot waited on it).
     bag_best: Option<(f32, f32)>,
+    /// Seconds the eye has been under water without a dive asked for: past
+    /// [`SURFACE_AFTER_S`] the bot comes up for air, as a player does
+    /// (2026-12-01, overnight 3: drowned twice, standing in a river after a
+    /// drink and held under on a swim out, with the breath bar on screen).
+    under_s: f32,
+    /// Seconds of jump still held after coming up for air: the breath
+    /// refills before the act takes the bot back under (overnight 3: let go
+    /// the moment the eye cleared, it sank again, and drowned in 20 s dips).
+    surfacing_s: f32,
     /// `Fresh`: the nearest river or lake water the map (M) shows, a unit
     /// direction, read once off the same data the map paints
     /// (`map::river_water`); each walk on heads for it (night run: ten
@@ -3902,6 +3911,7 @@ pub fn drive(
         }
         bot.spare_stations(&sight, &mut out);
         out.work_right = sight.screen == Screen::Playing && work_right(&sight, out.strike);
+        bot.surface(&sight, Some(&act), &mut out);
         apply(bot, &mut hands, &w, &mut pending, out);
         return;
     }
@@ -4020,6 +4030,8 @@ pub fn drive(
     }
     bot.spare_stations(&sight, &mut out);
     out.work_right = sight.screen == Screen::Playing && work_right(&sight, out.strike);
+    let act = shot.acts.get(bot.act).cloned();
+    bot.surface(&sight, act.as_ref(), &mut out);
     apply(bot, &mut hands, &w, &mut pending, out);
 }
 
@@ -4138,6 +4150,44 @@ fn jump_clears(rise: f32) -> bool {
 const JUMP_CLEARS_M: f32 = 1.3;
 
 /// Press what the frame asks for.
+/// Past this many seconds with the eye under water and no dive asked for,
+/// the bot holds the jump key to come up for air (the breath lasts about a
+/// minute).
+const SURFACE_AFTER_S: f32 = 20.0;
+
+/// Seconds the jump key stays held once the eye is out of the water, for
+/// the breath to come back (it refills in a few seconds).
+const SURFACE_HOLD_S: f32 = 8.0;
+
+impl Bot {
+    /// Up for air when the eye has been under water too long and the act is
+    /// not one that stays under on purpose (a dive, or sinking to a bag).
+    fn surface(&mut self, s: &Sight, act: Option<&file::Act>, out: &mut Intent) {
+        let stays_under = matches!(act, Some(file::Act::Dive(_) | file::Act::Revive));
+        if s.screen == Screen::Playing && eye_wet(s) {
+            self.under_s += s.dt;
+        } else {
+            self.under_s = 0.0;
+        }
+        if self.under_s > SURFACE_AFTER_S && !stays_under {
+            if self.surfacing_s <= 0.0 {
+                info!("showcase: under water {SURFACE_AFTER_S:.0} s; up for air");
+            }
+            self.surfacing_s = SURFACE_HOLD_S;
+        }
+        if self.surfacing_s > 0.0 && !stays_under {
+            // Held while the eye is wet, then on for the hold's seconds.
+            if !eye_wet(s) {
+                self.surfacing_s -= s.dt;
+            }
+            out.held.insert(KeyCode::Space);
+            out.held.remove(&KeyCode::KeyW);
+        } else {
+            self.surfacing_s = 0.0;
+        }
+    }
+}
+
 fn apply(bot: &mut Bot, hands: &mut Hands, w: &World, pending: &mut PendingClick, mut out: Intent) {
     // Never the dig button on a field's tilled soil, whichever act asks: the
     // walk's fallbacks dug the bot's own fields out (owner, 2026-11-22,
@@ -7170,6 +7220,19 @@ fn feet_wet(s: &Sight) -> bool {
     let key = s.fine.set.finest_records()[c].key();
     let altitude = s.feet.length() - PLANET_RADIUS;
     pbd_core::column::layer_at(altitude + 0.3)
+        .and_then(|l| digging::material_of(s.fine, s.save, (key, l)))
+        .is_some_and(|m| m.is_water())
+}
+
+/// Whether the eye is in water: the layer at the eye's height in the
+/// finest cell under it holds water.
+fn eye_wet(s: &Sight) -> bool {
+    let Some(c) = s.contact.finest_cell(s.up) else {
+        return false;
+    };
+    let key = s.fine.set.finest_records()[c].key();
+    let altitude = s.eye.length() - PLANET_RADIUS;
+    pbd_core::column::layer_at(altitude)
         .and_then(|l| digging::material_of(s.fine, s.save, (key, l)))
         .is_some_and(|m| m.is_water())
 }
