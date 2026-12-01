@@ -434,7 +434,12 @@ mod tests {
             settles(&cfg, &cloak, false),
             settles(&cfg, &fire, false),
         );
-        assert!((a - 34.0).abs() < 0.05 && (b - 35.0).abs() < 0.05 && (c - 36.1).abs() < 0.05);
+        // The fire 2 m off: 36.1 C at a 5 m reach, warmer at 8 m (2026-12-01).
+        assert!(
+            (a - 34.0).abs() < 0.05 && (b - 35.0).abs() < 0.05,
+            "{a} {b}"
+        );
+        assert!(c > 36.1 && c < 37.0, "{c}");
         assert!(a < b && b < c);
         assert_eq!(BodyState::of(&cfg.body, a), BodyState::Hypothermia);
         assert_eq!(BodyState::of(&cfg.body, b), BodyState::Cold);
