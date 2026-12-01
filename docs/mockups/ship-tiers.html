@@ -168,6 +168,7 @@ form.addroute select{font:inherit;font-size:13.5px;background:var(--panel-2);col
 .dec .q .rec b{color:var(--amber);font-family:var(--display);letter-spacing:.08em;text-transform:uppercase;font-size:13px;margin-right:6px}
 @media (max-width:1000px){.work{grid-template-columns:1fr}.cards{grid-template-columns:repeat(2,minmax(0,1fr))}.opts{grid-template-columns:1fr}}
 @media (max-width:560px){.cards{grid-template-columns:1fr}.bar{grid-template-columns:110px minmax(0,1fr) 62px}.stage{height:62vh}}
+#keys[hidden]{display:none}
 </style>
 
 <div class="wrap">
@@ -191,6 +192,7 @@ form.addroute select{font:inherit;font-size:13.5px;background:var(--panel-2);col
     <button class="tab" role="tab" data-tab="fusion" aria-selected="false"><img src="ship-tiers/fusion.png?v=1" alt=""><b>Fusion</b><span>tier 2 &middot; fusion power</span></button>
     <button class="tab" role="tab" data-tab="antimatter" aria-selected="false"><img src="ship-tiers/antimatter.png?v=1" alt=""><b>Antimatter</b><span>tier 3 &middot; the collider</span></button>
     <button class="tab" role="tab" data-tab="plan" aria-selected="false"><img src="ship-tiers/navcomp.png?v=1" alt=""><b>Planner</b><span>nodes &middot; Taper &middot; Aubade</span></button>
+    <button class="tab" role="tab" data-tab="ten" aria-selected="false"><img src="ship-tiers/tenebris/command_module_face.png?v=1" alt=""><b>Tenebris look</b><span>six designs</span></button>
   </div>
   <div class="stage" id="stage">
     <canvas id="view" aria-label="The current tier's 3D view"></canvas>
@@ -252,6 +254,7 @@ form.addroute select{font:inherit;font-size:13.5px;background:var(--panel-2);col
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
+<script src="ship-tiers/tenebris/models.js?v=1"></script>
 <script>
 "use strict";
 // =====================================================================================
@@ -2399,6 +2402,136 @@ function buildAmCourse() {
 // =====================================================================================
 // the views under the stage, the controls on it, and the loop
 // =====================================================================================
+// =====================================================================================
+// tab 6: the Tenebris look (2026-12-01: "I'd like our spaceship designs to look CLOSER to TENEBRIS JS
+// spaceships designs"). Every design is built from Tenebris JS's own three parts, its own models and
+// pixel textures (ship-tiers/tenebris/, copied by tools/art/tenebris_ship_art.py): the command module,
+// the medium fuel tank and the medium engine, hex prisms 2 m tall, here one game cell across. A nose
+// module (the command module with its window painted out) caps columns that carry no crew.
+// =====================================================================================
+const TENP = PX + "tenebris/";
+const TEN = {focus: "all", time: "day"};
+const TEN_DESIGNS = [
+  {id: "classic", name: "Tenebris classic", note: "Tenebris JS's own stack: engine, three tanks, command module",
+    cols: [[0, 0, "ETTTC"]], tower: true},
+  {id: "twostage", name: "Two-stage orbiter", note: "A booster stage, a second engine as the stage break, then the crew stage",
+    cols: [[0, 0, "ETTTETC"]]},
+  {id: "lander", name: "Lantern lander", note: "Squat for a small moon: three short pods round a crew column",
+    cols: [[0, 0, "ETC"], [1, 0, "EN"], [-1, 1, "EN"], [0, -1, "EN"]]},
+  {id: "tricore", name: "Tri-core heavy", note: "Two side cores beside a taller crewed core",
+    cols: [[0, 0, "ETTTTC"], [1, 0, "ETTTN"], [-1, 0, "ETTTN"]]},
+  {id: "crew", name: "Ring crew ship", note: "A full ring of six around the core: a walkable crew rocket",
+    cols: [[0, 0, "ETTTTTC"], ...NB.map(([q, r]) => [q, r, "ETTN"])]},
+  {id: "lifter", name: "Heavy lifter", note: "Three tall boosters round an uncrewed cargo core",
+    cols: [[0, 0, "ETTTTTTN"], [1, 0, "ETTTTN"], [-1, 1, "ETTTTN"], [0, -1, "ETTTTN"]]},
+];
+const TEN_PART = {E: "engine", T: "tank", C: "capsule", N: "nose"};
+const TEN_SPACING = 20, TEN_Z = -4;
+let TEN_GEO = null, TEN_MAT = null;
+function tenGeo() {
+  if (TEN_GEO) return TEN_GEO;
+  TEN_GEO = {};
+  for (const [k, m] of Object.entries(window.TEN_MODELS || {})) {
+    const p = m.p.slice(); for (let i = 0; i < p.length; i += 3) { p[i] *= HR; p[i + 2] *= HR; }   // radius 1 -> one game cell
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.Float32BufferAttribute(p, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(m.n, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(m.u, 2));
+    TEN_GEO[k] = g;
+  }
+  return TEN_GEO;
+}
+// the command module's window lit from inside at night: an emissive map of only its blue pixels
+function windowGlowMap() {
+  const c = document.createElement("canvas"); c.width = c.height = 64; const t = new THREE.CanvasTexture(c);
+  t.magFilter = t.minFilter = THREE.NearestFilter; t.generateMipmaps = false; t.encoding = THREE.sRGBEncoding;
+  const img = new Image(); img.onload = () => {
+    const g = c.getContext("2d"); g.drawImage(img, 0, 0); const d = g.getImageData(0, 0, 64, 64), a = d.data;
+    for (let i = 0; i < a.length; i += 4) { const blue = a[i + 2] > a[i] + 40 && a[i + 2] > a[i + 1] + 20 && i / 4 % 64 >= 38 && i / 4 / 64 < 24; if (blue) { a[i] = 255; a[i + 1] = 196; a[i + 2] = 120; } else a[i] = a[i + 1] = a[i + 2] = 0; a[i + 3] = 255; }
+    g.putImageData(d, 0, 0); t.needsUpdate = true; kick(3);
+  };
+  img.src = TENP + "command_module.png" + V; return t;
+}
+function tenMats(W) {
+  if (TEN_MAT) return TEN_MAT;
+  const T = n => { const t = tex(TENP + n, 1, 1); t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; return t; };
+  TEN_MAT = {
+    capsule: std({map: T("command_module"), roughness: 0.7, metalness: 0.1, emissive: 0xffffff, emissiveMap: windowGlowMap(), emissiveIntensity: 0.12}),
+    nose: std({map: T("nose_module"), roughness: 0.7, metalness: 0.1}),
+    tank: std({map: T("medium_fuel_tank"), roughness: 0.7, metalness: 0.1}),
+    engine: std({map: T("medium_engine"), roughness: 0.6, metalness: 0.25}),
+    tower: std({map: T("launch_tower"), roughness: 0.8, alphaTest: 0.5, side: THREE.DoubleSide}),   // an open lattice: its panes are clear
+  };
+  W.emissive.push(TEN_MAT.capsule);
+  return TEN_MAT;
+}
+// a hex prism with every side face carrying the whole side tile (u0..u1) and the caps the cap tile, as
+// Tenebris's launch tower segments do
+function towerSegGeo(h) {
+  const p = [], n = [], u = [];
+  const cn = i => { const a = Math.PI / 180 * (60 * i - 30); return [HR * Math.cos(a), HR * Math.sin(a)]; };
+  for (let i = 0; i < 6; i++) {
+    const [ax, az] = cn(i), [bx, bz] = cn(i + 1), nx = (ax + bx) / 2, nz = (az + bz) / 2, l = Math.hypot(nx, nz);
+    for (const [x, y, z, s, t] of [[ax, 0, az, 0, 0], [bx, 0, bz, 0.5, 0], [bx, h, bz, 0.5, 1], [ax, 0, az, 0, 0], [bx, h, bz, 0.5, 1], [ax, h, az, 0, 1]]) { p.push(x, y, z); n.push(nx / l, 0, nz / l); u.push(s, t); }
+    for (const y of [0, h]) for (const [x, z] of [[0, 0], y ? [ax, az] : [bx, bz], y ? [bx, bz] : [ax, az]]) { p.push(x, y, z); n.push(0, y ? 1 : -1, 0); u.push(0.75 + x / HR * 0.24, 0.5 + z / HR * 0.48); }
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(p, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(n, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(u, 2));
+  return g;
+}
+function tenCraft(W, D) {
+  const G = tenGeo(), M = tenMats(W), g = new THREE.Group(); let top = 0;
+  for (const [q, r, parts] of D.cols) {
+    const [x, z] = hexXZ(q, r);
+    [...parts].forEach((ch, i) => {
+      const k = TEN_PART[ch], m = new THREE.Mesh(G[k === "nose" ? "capsule" : k], M[k]);
+      m.position.set(x, i * 2, z); m.rotation.y = Math.PI;   // the window and the panels' faces toward the viewer
+      m.castShadow = m.receiveShadow = true; g.add(m);
+    });
+    top = Math.max(top, parts.length * 2);
+  }
+  g.top = top; return g;
+}
+function buildTen() {
+  const W = padWorld("ten", {sheet: SHEET.fields, layout: "vab"});
+  W.crafts = {};
+  const xs = TEN_DESIGNS.map((_, i) => (i - (TEN_DESIGNS.length) / 2) * TEN_SPACING);   // the last slot is today's M21 rocket
+  TEN_DESIGNS.forEach((D, i) => {
+    const x = xs[i], base = W.groundAt(x, TEN_Z), c = tenCraft(W, D);
+    c.position.set(x, base, TEN_Z); W.scene.add(c); W.crafts[D.id] = {g: c, x, base, top: c.top};
+    const L = W.label(D.name, "", null, "#e9eef5"); L.pos = new THREE.Vector3(x, base + c.top + 2.2, TEN_Z);
+    // a work lamp at each stand, warm, low on the apron in front of the craft
+    W.lamp(x + 4.5, base + 2.6, TEN_Z + 6, 0xffd29a, 2.4, 15, {size: 0.16, halo: 1.4});
+    if (D.tower) {
+      const [tx, tz] = hexXZ(-1, 0), seg = towerSegGeo(2), M = tenMats(W);
+      for (let k = 0; k < 6; k++) { const s = new THREE.Mesh(seg, M.tower); s.position.set(x + tx, base + k * 2, TEN_Z + tz); s.receiveShadow = true; W.scene.add(s); }
+      W.lamp(x + tx, base + 12.4, TEN_Z + tz, 0xff4030, 2.0, 6, {size: 0.16, halo: 1.8, always: true});
+    }
+  });
+  // today's look, for comparison: the page's own First orbit stack
+  const xt = TEN_DESIGNS.length / 2 * TEN_SPACING, bt = W.groundAt(xt, TEN_Z), today = buildCraft(PRESETS.orbit.build());
+  today.position.set(xt, bt, TEN_Z); today.traverse(o => { if (o.isMesh) o.castShadow = o.receiveShadow = true; }); W.scene.add(today);
+  W.crafts.today = {g: today, x: xt, base: bt, top: 10};
+  const Lt = W.label("Today's M21 look", "", null, "#f2c35a"); Lt.pos = new THREE.Vector3(xt, bt + 12, TEN_Z);
+  W.lamp(xt + 4.5, bt + 2.6, TEN_Z + 6, 0xffd29a, 2.4, 15, {size: 0.16, halo: 1.4});
+  W.cam = {target: new THREE.Vector3(0, 7, TEN_Z), yaw: 0, pitch: 0.16, dist: 118, min: 6, max: 260};
+  W.aim = () => {
+    const C = W.cam, f = TEN.focus === "all" ? null : W.crafts[TEN.focus];
+    if (!f) { C.target.set(0, 7, TEN_Z); C.dist = 118; C.pitch = 0.16; C.yaw = 0; }
+    else { C.target.set(f.x, f.base + f.top * 0.5, TEN_Z); C.dist = Math.max(20, f.top * 1.7 + 12); C.pitch = 0.14; C.yaw = 0.3; }
+    kick(4);
+  };
+  W.hud = () => `Tenebris look | ${TEN_DESIGNS.length} designs from three Tenebris parts, and today's M21 stack at the end`;
+  W.setTime(TEN.time);
+  return W;
+}
+function renderTenWork() {
+  WORK.innerHTML = `<div class="pane" style="grid-column:1/-1">
+    <div class="eyebrow">The designs</div>
+    <div class="tablebox"><table><thead><tr><th>Design</th><th>Columns</th><th>Height</th><th></th></tr></thead><tbody>
+    ${TEN_DESIGNS.map(D => `<tr><td><b>${D.name}</b><br><span class="muted" style="font-size:13px">${D.note}</span></td><td class="n">${D.cols.length}</td><td class="n">${Math.max(...D.cols.map(c => c[2].length)) * 2} m</td><td><button class="pbtn" data-ten="${D.id}">Look</button></td></tr>`).join("")}
+    </tbody></table></div>
+    <p class="muted" style="font-size:13.5px">Parts: <b>E</b> engine, <b>T</b> tank, <b>C</b> command module, <b>N</b> nose module. All of them Tenebris JS's own models and textures; one part is one game cell across and 2 m tall.</p>
+  </div>`;
+  WORK.querySelectorAll("[data-ten]").forEach(b => b.onclick = () => { TEN.focus = b.dataset.ten; renderCtl(); WORLDS.ten.aim(); });
+}
 let TAB = "vab";
 const CTL = $("ctl"), INFO = $("info"), WORK = $("work");
 function seg(id, items, cur, label) { return `<div class="seg" role="group" aria-label="${label}" id="${id}">${items.map(([v, n]) => `<button data-v="${v}" aria-pressed="${v === cur}">${n}</button>`).join("")}</div>`; }
@@ -2408,12 +2541,14 @@ function curWorld() {
   if (TAB === "orbit") return WORLDS.orbit;
   if (TAB === "fusion") return FUS.view === "lander" ? WORLDS.flander : WORLDS.fusion;
   if (TAB === "plan") return WORLDS.plan;
+  if (TAB === "ten") return WORLDS.ten;
   return AM.view === "course" ? WORLDS.amcourse : WORLDS.alander;
 }
 function ensureWorlds() {
   if (TAB === "vab" && !WORLDS.vab) { buildVab(); WORLDS.vab.setTime(Q.get("time") || "day"); }
   if (TAB === "orbit" && !WORLDS.orbit) buildOrbit();
   if (TAB === "plan" && !WORLDS.plan) buildPlanner();
+  if (TAB === "ten" && !WORLDS.ten) { buildTen(); if (TEN.focus !== "all") WORLDS.ten.aim(); }
   if (TAB === "fusion") { if (!WORLDS.fusion) buildFusion(); if (FUS.view === "lander" && !WORLDS.flander) { buildLanderWorld("flander", SHEET.fields, "lander"); WORLDS.flander.setTime(FUS.time); } }
   if (TAB === "antimatter") { if (AM.view === "course" && !WORLDS.amcourse) buildAmCourse(); if (AM.view === "lander" && !WORLDS.alander) { buildLanderWorld("alander", SHEET.basalt, "am"); WORLDS.alander.setTime(AM.time); } }
   const W = curWorld();
@@ -2444,6 +2579,9 @@ function renderCtl() {
     h = seg("fview", [["course", "Nav computer"], ["freight", "Freighters"], ["lander", "Lander"]], FUS.view, "View");
     if (FUS.view === "course") h += seg("fto", [["lantern", "To Lantern (to scale)"], ["verdance", "To Verdance"]], FUS.to, "Destination");
     if (FUS.view === "lander") h += seg("ftime", [["day", "Day"], ["night", "Night"]], FUS.time, "Time of day");
+  } else if (TAB === "ten") {
+    h = seg("ttime", [["day", "Day"], ["night", "Night"]], TEN.time, "Time of day")
+      + seg("tfocus", [["all", "All"], ...TEN_DESIGNS.map(D => [D.id, D.name]), ["today", "Today"]], TEN.focus, "Look at");
   } else {
     h = seg("aview", [["lander", "Landing on Cinder"], ["course", "Surface to surface"]], AM.view, "View");
     if (AM.view === "lander") h += seg("atime", [["day", "Day"], ["night", "Night"]], AM.time, "Time of day");
@@ -2472,6 +2610,8 @@ function renderCtl() {
   bindSeg("fview", v => { FUS.view = v; go(); });
   bindSeg("fto", v => { FUS.to = v; go(); });
   bindSeg("ftime", v => { FUS.time = v; WORLDS.flander.setTime(v); });
+  bindSeg("ttime", v => { TEN.time = v; WORLDS.ten.setTime(v); });
+  bindSeg("tfocus", v => { TEN.focus = v; renderCtl(); WORLDS.ten.aim(); });
   bindSeg("aview", v => { AM.view = v; go(); });
   bindSeg("atime", v => { AM.time = v; WORLDS.alander.setTime(v); });
   renderInfo(); kick(3);
@@ -2482,6 +2622,7 @@ function renderInfo() {
     orbit: "<b>To scale</b>: Tenebris is 4.8 km across the middle, low orbit 960 m up. The cyan line is the path the ship will fly, integrated forward through the same field it flies in; orange means it escapes or comes down.",
     fusion: FUS.view === "freight" ? "<b>Freighters</b> fly the nav computer's courses between stops, with no pilot. Add a route in the panel below." : FUS.view === "lander" ? "<b>Landers</b> lift off to low orbit to meet the fusion ship, which never lands. Set it to night: the pad lamps and the exhaust light the ground." : "<b>The nav computer</b> plots a near-straight course: burn, flip at the midpoint, brake. The dashed line is what a chemical rocket flies instead.",
     plan: "<b>The planner.</b> Every body on its rails, the ship in their pull (in the frame of the body it is round, so the rails and the field agree), the line ahead that same integration run forward. Drag to turn, scroll to zoom from metres to the whole system. Click the line to place a node; drag its handles. Focus Taper to see an orbit round it close.",
+    ten: "<b>Tenebris look.</b> Six designs built only from Tenebris JS's own parts: its command module, fuel tank and engine, with their models and pixel textures, one game cell across. Today's stack stands at the end. Drag to turn, scroll to zoom.",
     antimatter: AM.view === "course" ? "<b>The nav computer</b> plots a lander's course from one surface to another: lift off, burn, flip, brake, set down. The dashed line is the fusion tier's way: lander up, ship across, lander down." : "<b>The antimatter lander</b> from the assembly building's examples, on Cinder after flying from Tenebris's surface with no orbit stop. Its deck, cabins and airlock are cells like any other.",
   };
   INFO.innerHTML = T[TAB];
@@ -2635,6 +2776,7 @@ function drawStack(cv, Wk) {
 function renderWork() {
   if (TAB === "vab") { renderVabWork(); return; }
   if (TAB === "plan") { renderPlanWork(); return; }
+  if (TAB === "ten") { renderTenWork(); return; }
   if (TAB === "orbit") {
     const W = WORLDS.orbit, f = W.flight;
     WORK.innerHTML = `<div class="pane">
@@ -2710,7 +2852,7 @@ function go() {
   canvas.classList.toggle("place", TAB === "vab" && VAB.view !== "inside");
   kick(4);
 }
-const TABS = ["vab", "orbit", "fusion", "antimatter", "plan"];
+const TABS = ["vab", "orbit", "fusion", "antimatter", "plan", "ten"];
 document.querySelectorAll(".tab").forEach(b => b.onclick = () => { TAB = b.dataset.tab; try { history.replaceState(null, "", "#" + TAB); } catch (e) {} go(); });
 window.addEventListener("hashchange", () => { const h = location.hash.slice(1); if (TABS.includes(h) && h !== TAB) { TAB = h; go(); } });
 window.addEventListener("keydown", e => {
@@ -2822,7 +2964,8 @@ function start() {
   if (Q.get("field")) ORB.field = Q.get("field");
   if (Q.get("scope")) { PLAN.scope = Q.get("scope"); PLAN.focus = PLAN.scope === "system" ? "aubade" : "pale"; }
   if (Q.get("focus")) PLAN.focus = Q.get("focus");
-  if (Q.get("time")) FUS.time = AM.time = Q.get("time");
+  if (Q.get("ten")) TEN.focus = Q.get("ten");
+  if (Q.get("time")) FUS.time = AM.time = TEN.time = Q.get("time");
   loadPreset(Q.get("preset") && PRESETS[Q.get("preset")] ? Q.get("preset") : "colony"); VAB.edited = false;
   if (Q.get("layer")) VAB.layer = +Q.get("layer");
   if (Q.get("sym")) VAB.sym = +Q.get("sym");
