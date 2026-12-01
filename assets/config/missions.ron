@@ -52,7 +52,7 @@
         "straw", "still", "meat-stew", "tanning-rack", "bow",
         "stone-arrows", "bone-arrows", "bronze-hunting-axe", "bronze-sword",
         "bronze-spear", "bronze-arrows", "iron-sword", "iron-spear",
-        "iron-hunting-axe", "bedroll",
+        "iron-hunting-axe",
     ],
     missions: [
         // ---- 0. The trunk: hands to tools, and a fire.
@@ -141,11 +141,26 @@
             ],
             unlocks: ["grilled-fish", "chili-fish", "flatbread", "roast-turnip", "kale-skewer", "fried-egg"],
         ),
+        // A night's sleep (owner, 2026-12-01: "we actually have bedroll
+        // mission right after bon fire mission"): a bedroll of fibre, laid,
+        // and slept in until morning. Everything that hung off the fire hangs
+        // off it.
+        (
+            id: "night-sleep",
+            branch: "trunk",
+            icon: "goods/bedroll",
+            needs: ["fire"],
+            objectives: [
+                (kind: craft, what: "bedroll|recipe:bedroll", count: 1),
+                (kind: place, what: "bedroll", count: 1),
+                (kind: sleep, what: "bedroll", count: 1),
+            ],
+        ),
         (
             id: "storage",
             branch: "trunk",
             icon: "stations/chest",
-            needs: ["fire"],
+            needs: ["night-sleep"],
             objectives: [
                 (kind: craft, what: "block:chest|recipe:wood-chest", count: 1),
                 (kind: place, what: "block:chest", count: 1),
@@ -157,7 +172,7 @@
             id: "rod",
             branch: "fishing",
             icon: "tools/rod",
-            needs: ["fire"],
+            needs: ["night-sleep"],
             objectives: [
                 (kind: craft, what: "tool:rod|recipe:rod", count: 1),
             ],
@@ -224,7 +239,7 @@
             id: "find-seeds",
             branch: "farming",
             icon: "goods/chili-seed",
-            needs: ["fire"],
+            needs: ["night-sleep"],
             objectives: [
                 (kind: find, what: "seed", count: 10),
             ],
@@ -311,7 +326,7 @@
             id: "fence",
             branch: "herding",
             icon: "goods/fence",
-            needs: ["fire"],
+            needs: ["night-sleep"],
             objectives: [
                 (kind: craft, what: "recipe:fence", count: 6),
                 (kind: craft, what: "recipe:gate", count: 1),
@@ -369,7 +384,7 @@
             id: "dig-deep",
             branch: "mining",
             icon: "goods/stone",
-            needs: ["fire"],
+            needs: ["night-sleep"],
             objectives: [
                 (kind: gather, what: "block:stone", count: 10),
             ],
@@ -433,7 +448,7 @@
             id: "build",
             branch: "light",
             icon: "goods/stone",
-            needs: ["fire"],
+            needs: ["night-sleep"],
             objectives: [
                 (kind: place, what: "any", count: 20),
             ],
@@ -500,14 +515,17 @@
         ),
         // ---- Survival's paths (`survival-mode` design 18): in Survival worlds
         // only (`mode: survival`), each hanging off the fire. A sip of salt
-        // water is never a `drink` (design 15).
+        // water is never a `drink` (design 15). Each pays a few coins (3, or
+        // 5 for the harder ones; engagement pass 2026-11-30, recommendation
+        // taken) toward the town's trader.
         // -- Eat and drink.
         (
             id: "drink",
             branch: "eat-drink",
             icon: "goods/water-bucket",
             mode: survival,
-            needs: ["fire"],
+            coins: 3,
+            needs: ["night-sleep"],
             objectives: [
                 (kind: drink, what: "fresh|rain|bucket|still", count: 3),
             ],
@@ -518,6 +536,7 @@
             branch: "eat-drink",
             icon: "goods/apple",
             mode: survival,
+            coins: 3,
             needs: ["drink"],
             objectives: [
                 (kind: eat, what: "apple|cherry|mango|marula|papaya|pear|plum|egg", count: 2),
@@ -528,6 +547,7 @@
             branch: "eat-drink",
             icon: "goods/fried-egg",
             mode: survival,
+            coins: 3,
             needs: ["forage"],
             objectives: [
                 (kind: cook, what: "any", count: 1),
@@ -539,6 +559,7 @@
             branch: "eat-drink",
             icon: "goods/fibre",
             mode: survival,
+            coins: 3,
             needs: ["drink"],
             objectives: [
                 (kind: craft, what: "recipe:straw", count: 1),
@@ -549,6 +570,7 @@
             branch: "eat-drink",
             icon: "goods/fibre",
             mode: survival,
+            coins: 3,
             needs: ["straw"],
             objectives: [
                 (kind: drink, what: "cactus", count: 3),
@@ -560,6 +582,7 @@
             branch: "eat-drink",
             icon: "goods/bucket",
             mode: survival,
+            coins: 5,
             needs: ["drink"],
             objectives: [
                 (kind: place, what: "block:still", count: 1),
@@ -573,7 +596,8 @@
             branch: "hunting",
             icon: "goods/log",
             mode: survival,
-            needs: ["fire"],
+            coins: 3,
+            needs: ["night-sleep"],
             objectives: [
                 (kind: craft, what: "recipe:stone-spear", count: 1),
             ],
@@ -583,6 +607,7 @@
             branch: "hunting",
             icon: "missions/yard-hen",
             mode: survival,
+            coins: 5,
             needs: ["spear"],
             objectives: [
                 (kind: kill, what: "yard hen|hare|ridge goat", count: 1),
@@ -593,6 +618,7 @@
             branch: "hunting",
             icon: "goods/roast-meat",
             mode: survival,
+            coins: 3,
             needs: ["hunt"],
             objectives: [
                 (kind: cook, what: "roast-meat", count: 2),
@@ -604,6 +630,7 @@
             branch: "hunting",
             icon: "goods/leather",
             mode: survival,
+            coins: 3,
             needs: ["hunt"],
             objectives: [
                 (kind: gather, what: "hide", count: 1),
@@ -615,6 +642,7 @@
             branch: "hunting",
             icon: "goods/leather",
             mode: survival,
+            coins: 3,
             needs: ["dress"],
             objectives: [
                 (kind: craft, what: "leather", count: 1),
@@ -626,6 +654,7 @@
             branch: "hunting",
             icon: "goods/planks",
             mode: survival,
+            coins: 5,
             needs: ["tan"],
             objectives: [
                 (kind: craft, what: "recipe:bow", count: 1),
@@ -638,6 +667,7 @@
             branch: "hunting",
             icon: "goods/planks",
             mode: survival,
+            coins: 5,
             needs: ["bow"],
             objectives: [
                 (kind: kill, what: "long-shot", count: 1),
@@ -649,6 +679,7 @@
             branch: "hunting",
             icon: "tools/bronze-axe",
             mode: survival,
+            coins: 5,
             needs: ["long-shot"],
             after: ["smelt"],
             objectives: [
@@ -662,6 +693,7 @@
             branch: "hunting",
             icon: "goods/bronze-ingot",
             mode: survival,
+            coins: 5,
             needs: ["hunting-axe"],
             objectives: [
                 (kind: craft, what: "recipe:bronze-sword", count: 1),
@@ -673,29 +705,21 @@
             branch: "hunting",
             icon: "goods/bronze-ingot",
             mode: survival,
+            coins: 5,
             needs: ["sword"],
             objectives: [
                 (kind: drive_off, what: "predator", count: 1),
             ],
         ),
-        // -- Shelter and weather.
-        (
-            id: "first-night",
-            branch: "shelter",
-            icon: "lights/campfire",
-            mode: survival,
-            needs: ["fire"],
-            objectives: [
-                (kind: dawn, what: "night", count: 1),
-            ],
-            unlocks: ["bedroll"],
-        ),
+        // -- Shelter and weather. ("The first night", a dawn seen through,
+        // was removed, owner 2026-12-01: "that mission pointless".)
         (
             id: "warm-up",
             branch: "shelter",
             icon: "lights/campfire",
             mode: survival,
-            needs: ["first-night"],
+            coins: 3,
+            needs: ["night-sleep"],
             objectives: [
                 (kind: warm, what: "fire", count: 1),
             ],
@@ -706,6 +730,7 @@
             branch: "shelter",
             icon: "goods/wool",
             mode: survival,
+            coins: 3,
             needs: ["warm-up"],
             objectives: [
                 (kind: wear, what: "straw-hat|wool-cloak", count: 1),
@@ -716,7 +741,8 @@
             branch: "shelter",
             icon: "goods/water-bucket",
             mode: survival,
-            needs: ["first-night"],
+            coins: 3,
+            needs: ["night-sleep"],
             objectives: [
                 (kind: cool, what: "heat", count: 1),
             ],
@@ -726,7 +752,8 @@
             branch: "shelter",
             icon: "lights/torch",
             mode: survival,
-            needs: ["first-night"],
+            coins: 3,
+            needs: ["night-sleep"],
             after: ["torch"],
             objectives: [
                 (kind: relight, what: "torch", count: 1),
@@ -737,6 +764,7 @@
             branch: "shelter",
             icon: "goods/water-bucket",
             mode: survival,
+            coins: 3,
             needs: ["relight"],
             objectives: [
                 (kind: douse, what: "fire", count: 3),
@@ -748,7 +776,8 @@
             branch: "water",
             icon: "water_life/sea_otter",
             mode: survival,
-            needs: ["fire"],
+            coins: 5,
+            needs: ["night-sleep"],
             objectives: [
                 (kind: swim, what: "water", count: 100),
             ],
@@ -758,6 +787,7 @@
             branch: "water",
             icon: "water_life/sea_otter",
             mode: survival,
+            coins: 3,
             needs: ["long-swim"],
             objectives: [
                 (kind: dive, what: "water", count: 1),
@@ -768,6 +798,7 @@
             branch: "water",
             icon: "water_life/sea_otter",
             mode: survival,
+            coins: 3,
             needs: ["hold-breath"],
             objectives: [
                 (kind: fall, what: "water", count: 1),

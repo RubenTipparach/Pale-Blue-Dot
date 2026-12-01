@@ -532,12 +532,21 @@ impl Atmosphere {
         let step = u64::from_le_bytes(bytes[at..at + 8].try_into().expect("eight bytes"));
         at += 8;
         let mut floats = bytes[at..]
-            .chunks_exact(4)
-            .map(|b| f32::from_le_bytes(b.try_into().expect("four bytes")));
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|b| f32::from_le_bytes(*b));
         let mut read = |len: usize| -> Vec<f32> { (&mut floats).take(len).collect() };
         let scalars: Vec<Vec<f32>> = (0..scalars_saved).map(|_| read(n)).collect();
         let vectors: Vec<Vec<Vec3>> = (0..2)
-            .map(|_| read(n * 3).chunks_exact(3).map(Vec3::from_slice).collect())
+            .map(|_| {
+                read(n * 3)
+                    .as_chunks::<3>()
+                    .0
+                    .iter()
+                    .map(|c| Vec3::from_array(*c))
+                    .collect()
+            })
             .collect();
         let mut thermostat = read(thermostat_saved);
         thermostat.resize(3, 0.0);

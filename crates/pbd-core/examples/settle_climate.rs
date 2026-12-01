@@ -138,8 +138,10 @@ fn read_checkpoint(path: &Path, ron: &str, air: &mut Atmosphere) -> Option<Progr
     let landed = c.take(1)?[0] != 0;
     let sea_mean = c
         .block()?
-        .chunks_exact(8)
-        .map(|b| f64::from_le_bytes(b.try_into().expect("eight bytes")))
+        .as_chunks::<8>()
+        .0
+        .iter()
+        .map(|b| f64::from_le_bytes(*b))
         .collect();
     air.restore(c.block()?).ok()?;
     Some(Progress {

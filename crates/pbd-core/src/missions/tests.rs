@@ -339,7 +339,7 @@ fn the_shipped_chain_names_only_what_the_build_knows() {
         .resolve(&shipped_catalog(&book))
         .unwrap()
         .for_mode(Mode::Explorer);
-    assert_eq!(chain.missions.len(), 44);
+    assert_eq!(chain.missions.len(), 45);
     // One parent each, and only `gather` without one.
     for m in &chain.missions {
         assert!(m.needs.len() <= 1, "{}: {:?}", m.id, m.needs);
@@ -359,9 +359,11 @@ fn the_shipped_chain_names_only_what_the_build_knows() {
         at += 1;
     }
     assert_eq!(reached.len(), chain.missions.len(), "{reached:?}");
-    // The fire is in the trunk, and every branch hangs off it.
+    // The night's sleep follows the fire in the trunk, and every branch
+    // hangs off it (owner, 2026-12-01).
+    assert_eq!(chain.get("night-sleep").unwrap().needs, ["fire"]);
     for id in ["rod", "find-seeds", "fence", "dig-deep", "build"] {
-        assert_eq!(chain.get(id).unwrap().needs, ["fire"], "{id}");
+        assert_eq!(chain.get(id).unwrap().needs, ["night-sleep"], "{id}");
     }
     assert_eq!(chain.get("water-field").unwrap().after, ["go-fishing"]);
     // Nothing waits on the game: bait is a good now (G1).
@@ -412,6 +414,9 @@ fn the_shipped_chain_names_only_what_the_build_knows() {
         ev(Kind::Craft, "tool:shovel", 1),
         ev(Kind::Craft, "block:campfire", 1),
         ev(Kind::Place, "block:campfire", 1),
+        ev(Kind::Craft, "bedroll", 1),
+        ev(Kind::Place, "bedroll", 1),
+        ev(Kind::Sleep, "bedroll", 1),
         // The storage mission (`storage-chests` 9).
         ev(Kind::Craft, "block:chest", 1),
         ev(Kind::Place, "block:chest", 1),
@@ -733,6 +738,7 @@ fn the_focus_is_the_one_mission_shown_and_goes_on_down_its_branch() {
         "crafting-table",
         "stone-tools",
         "fire",
+        "night-sleep",
     ] {
         progress.done.insert(id.to_string());
     }
@@ -803,10 +809,14 @@ fn to_the_fire() -> Vec<Happened> {
         ev(Kind::Craft, "tool:shovel", 1),
         ev(Kind::Craft, "block:campfire", 1),
         ev(Kind::Place, "block:campfire", 1),
+        // A night's sleep, which opens the paths.
+        ev(Kind::Craft, "bedroll", 1),
+        ev(Kind::Place, "bedroll", 1),
+        ev(Kind::Sleep, "bedroll", 1),
     ]
 }
 
-const SURVIVAL_IDS: [&str; 25] = [
+const SURVIVAL_IDS: [&str; 24] = [
     "drink",
     "forage",
     "cook-meal",
@@ -823,7 +833,6 @@ const SURVIVAL_IDS: [&str; 25] = [
     "hunting-axe",
     "sword",
     "fend-off",
-    "first-night",
     "warm-up",
     "dress-weather",
     "cool-down",
@@ -834,7 +843,7 @@ const SURVIVAL_IDS: [&str; 25] = [
     "soft-landing",
 ];
 
-/// 6.1: the shipped file's 25 survival missions are Survival's only, each
+/// 6.1: the shipped file's 24 survival missions are Survival's only, each
 /// on its path, and an Explorer world's tree has none of them and counts
 /// none of their deeds.
 #[test]
@@ -857,11 +866,11 @@ fn an_explorer_world_shows_and_counts_no_survival_mission() {
         // A path's head hangs off the fire; nothing hangs off the pack.
         assert_ne!(m.needs, ["pack"], "{}", m.id);
     }
-    for head in ["drink", "spear", "first-night", "long-swim"] {
+    for head in ["drink", "spear", "warm-up", "long-swim"] {
         assert_eq!(full.get(head).unwrap().needs, [PATHS_FROM], "{head}");
     }
     let explorer = full.for_mode(Mode::Explorer);
-    assert_eq!(explorer.missions.len(), full.missions.len() - 25);
+    assert_eq!(explorer.missions.len(), full.missions.len() - 24);
     assert!(explorer.missions.iter().all(|m| m.mode.is_none()));
     let survival_tree = full.for_mode(Mode::Survival);
     assert_eq!(survival_tree.missions.len(), full.missions.len());
@@ -967,7 +976,7 @@ fn a_survival_world_opens_the_paths_with_the_fire() {
     let open: Vec<&str> = progress.open(&chain).map(|m| m.id.as_str()).collect();
     for id in [
         "drink",
-        "first-night",
+        "warm-up",
         "long-swim",
         "rod",
         "find-seeds",
@@ -1104,15 +1113,19 @@ fn each_survival_kind_counts_its_own_deed() {
 fn path_chain() -> Chain {
     let mut rows = vec![
         mission(
-            "fire",
+            PATHS_FROM,
             &[],
             vec![objective(Kind::Place, "block:campfire", 1)],
         ),
-        mission("a1", &["fire"], vec![objective(Kind::Drink, "fresh", 1)]),
+        mission(
+            "a1",
+            &[PATHS_FROM],
+            vec![objective(Kind::Drink, "fresh", 1)],
+        ),
         mission("a2", &["a1"], vec![objective(Kind::Dawn, "night", 1)]),
-        mission("b1", &["fire"], vec![objective(Kind::Dive, "water", 1)]),
+        mission("b1", &[PATHS_FROM], vec![objective(Kind::Dive, "water", 1)]),
         mission("b2", &["b1"], vec![objective(Kind::Fall, "water", 1)]),
-        mission("c1", &["fire"], vec![objective(Kind::Douse, "fire", 1)]),
+        mission("c1", &[PATHS_FROM], vec![objective(Kind::Douse, "fire", 1)]),
     ];
     rows[4].after = vec!["c1".into()];
     for (row, branch) in rows.iter_mut().zip(["trunk", "a", "a", "b", "b", "c"]) {
@@ -1234,4 +1247,62 @@ fn zz_print_pending() {
     for (id, why) in shipped_chain().pending() {
         println!("PENDING {id}: {why:?}");
     }
+}
+
+/// Owner, 2026-12-01: "remove see dawn mission please" / "that mission
+/// pointless". A save that finished "The first night", or was on it, still
+/// loads: the retired id is kept, never shown, and the shelter path it led
+/// to opens off the fire.
+#[test]
+fn a_save_on_or_past_the_retired_first_night_still_plays() {
+    let chain = shipped_chain().for_mode(Mode::Survival);
+    assert!(chain.get("first-night").is_none());
+    for retired_done in [true, false] {
+        let mut progress = Progress::default();
+        for event in to_the_fire() {
+            progress.record(&chain, &event, &none);
+        }
+        if retired_done {
+            progress.done.insert("first-night".into());
+        } else {
+            progress.counts.insert("first-night".into(), vec![0]);
+        }
+        progress.focus = Some("first-night".into());
+        let text = ron::to_string(&progress).unwrap();
+        let back: Progress = ron::from_str(&text).unwrap();
+        assert_eq!(back.is_done("first-night"), retired_done);
+        let focused = back.focused(&chain).expect("a mission to be on");
+        assert_ne!(focused.id, "first-night");
+        let open: Vec<&str> = back.open(&chain).map(|m| m.id.as_str()).collect();
+        assert!(open.contains(&"warm-up"), "{open:?}");
+    }
+}
+
+/// "A night's sleep" came after the fire (owner, 2026-12-01): a world past
+/// the fire, with a path picked or a mission off it begun, keeps its
+/// branches open; one that has only just lit its fire sleeps first.
+#[test]
+fn a_world_past_the_fire_keeps_its_branches_when_the_sleep_comes_in() {
+    let chain = shipped_chain().for_mode(Mode::Survival);
+    let lit = || {
+        let mut p = Progress::default();
+        for id in BEFORE_SLEEP {
+            p.done.insert(id.to_string());
+        }
+        p
+    };
+    let mut just_lit = lit();
+    just_lit.migrate();
+    assert!(!just_lit.is_done(PATHS_FROM));
+    assert_eq!(just_lit.focused(&chain).unwrap().id, PATHS_FROM);
+    let mut picked = lit();
+    picked.path = Some("eat-drink".into());
+    picked.migrate();
+    assert!(picked.is_done(PATHS_FROM));
+    let mut begun = lit();
+    begun.counts.insert("rod".into(), vec![0]);
+    begun.migrate();
+    assert!(begun.is_done(PATHS_FROM));
+    let open: Vec<&str> = begun.open(&chain).map(|m| m.id.as_str()).collect();
+    assert!(open.contains(&"rod") && open.contains(&"drink"), "{open:?}");
 }

@@ -7,7 +7,7 @@
 // The start is the phase-1 trunk's: a level pasture with the sea within
 // thirty metres.
 (
-    goal: "Goal: survive the first night in Survival",
+    goal: "Goal: the first day in Survival",
     at: Some((11.5085, -25.0992)),
     hour: 10.0,
     survival: true,
@@ -61,6 +61,13 @@
             acts: [Focus("fire"), Hand("axe"), Chop(Have("log", 2)), Hand("shovel"), Dig(Have("stone", 5), 2), Craft("campfire", 1), Place("block:campfire"), Still],
         ),
         (
+            caption: "A night's sleep: a bedroll laid and slept in until morning",
+            until: ["night-sleep"],
+            max_s: 600.0,
+            rate: Some(240.0),
+            acts: [Focus("night-sleep"), PickUp(Have("fibre", 6)), Craft("bedroll", 1), Hand("hand"), Select("bedroll"), Look(0.0, -35.0, 1.0), Wait(0.5), Use, Wait(1.0), Hour(19.5), Look(0.0, -35.0, 1.0), Wait(0.5), Tap("F"), Wait(3.0), Still],
+        ),
+        (
             caption: "Choose a path: Eat and drink",
             max_s: 40.0,
             acts: [Path("eat-drink")],
@@ -106,11 +113,10 @@
             acts: [Path("shelter")],
         ),
         (
-            caption: "The first night: out past eight, alive at dawn",
-            until: ["first-night"],
-            max_s: 600.0,
+            caption: "Stars at seven: look up at the sky",
+            max_s: 120.0,
             rate: Some(240.0),
-            acts: [Hour(21.0), Still, Hour(6.5), Still],
+            acts: [Hour(7.0), Look(0.0, 60.0, 1.5), Still, Look(0.0, -10.0, 1.0)],
         ),
         (
             caption: "Choose a path: In the water",
@@ -121,7 +127,17 @@
             caption: "A long swim",
             until: ["long-swim"],
             max_s: 300.0,
-            acts: [Shore, Hold("W", 50.0), Still],
+            acts: [Shore, Swim("reef"), Still],
+        ),
+        (
+            caption: "Hold your breath: under until it runs out",
+            max_s: 400.0,
+            acts: [Dive(300.0), Still],
+        ),
+        (
+            caption: "Wake up and fetch the dropped pack",
+            max_s: 600.0,
+            acts: [Revive, Pack(3.0), Still],
         ),
     ],
 )

@@ -1001,7 +1001,16 @@ fn recipe_name(recipes: &pbd_app::config::Recipes, code: &str) -> String {
         .map_or(code.to_string(), |r| r.name().into_string())
 }
 
-fn set_text(text: &mut Text, colour: &mut TextColor, words: String, c: Color) {
+/// Written only on a change: `text` and `colour` are the query's `Mut`s,
+/// and taking them as `&mut Text` marked every card's text changed each
+/// frame the tree was painted, so Bevy measured and laid out some 330 texts
+/// a frame under the path picker (`survival-mode` design, "Run 7").
+fn set_text(
+    text: &mut impl std::ops::DerefMut<Target = Text>,
+    colour: &mut impl std::ops::DerefMut<Target = TextColor>,
+    words: String,
+    c: Color,
+) {
     if text.0 != words {
         text.0 = words;
     }

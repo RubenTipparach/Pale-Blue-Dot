@@ -171,6 +171,10 @@ struct Meshed {
     set: usize,
     last_set: Option<Arc<FineSet>>,
     last: LiquidMesh,
+    /// The mesh being made on the async compute pool (overnight 4: 4-8 ms
+    /// of the main thread on each water tick of a flooding pit), with the
+    /// set it is of; published whole the frame it is done.
+    job: Option<bevy::tasks::Task<(LiquidMesh, Arc<FineSet>)>>,
 }
 
 /// Run `ticks` of the rule over the tier now, as a tick does: every change
@@ -1705,6 +1709,27 @@ fn rebuild_water(
     mut meshes: ResMut<Assets<Mesh>>,
     arrows: Query<&Mesh3d, With<ArrowMesh>>,
 ) {
+    // A mesh being made: published the frame it is done, and nothing else
+    // started while it runs (the next change is meshed after it).
+    if let Some(task) = meshed.job.as_mut() {
+        let Some((made, set)) =
+            bevy::tasks::block_on(bevy::tasks::futures_lite::future::poll_once(task))
+        else {
+            return;
+        };
+        meshed.job = None;
+        publish_water(
+            made,
+            &set,
+            &mut meshed,
+            &mut step,
+            &mut flowing,
+            &mut feet,
+            &mut meshes,
+            &arrows,
+        );
+        return;
+    }
     let Some(fine) = fine else {
         return;
     };
@@ -1714,7 +1739,6 @@ fn rebuild_water(
     }
     meshed.version = fine.version;
     meshed.set = set;
-    let started = std::time::Instant::now();
     // What the change eases from: the set before the last of several ticks
     // run at once, else the set last meshed, so an edit (water taken,
     // placed, dug away) or a landing eases as a tick does (design "Water
@@ -1728,13 +1752,45 @@ fn rebuild_water(
     } else {
         None
     };
-    let mut made = liquid_mesh_from(
-        &fine.set.columns,
-        prev.as_deref().map(|p| &p.columns),
-        fine.set.finest_records(),
-        PLANET_RADIUS,
-        crate::river_band::TIER_KEEP,
-    );
+    let now = fine.set.clone();
+    meshed.job = Some(bevy::tasks::AsyncComputeTaskPool::get().spawn(async move {
+        let started = std::time::Instant::now();
+        let made = liquid_mesh_from(
+            &now.columns,
+            prev.as_deref().map(|p| &p.columns),
+            now.finest_records(),
+            PLANET_RADIUS,
+            crate::river_band::TIER_KEEP,
+        );
+        if made.cells > 0 {
+            debug!(
+                "water mesh: {} cells ({} new, {} dried), {} tops ({} flowing), {} triangles in {:.2} ms (task)",
+                made.cells,
+                made.born,
+                made.dried,
+                made.tops,
+                made.flowing_tops,
+                made.vertices.len() / 3,
+                started.elapsed().as_secs_f64() * 1e3
+            );
+        }
+        (made, now)
+    }));
+}
+
+/// A water mesh made, put in the world: the eases in flight carried on to
+/// it, the lanes, the falls' feet and the arrows.
+#[allow(clippy::too_many_arguments)]
+fn publish_water(
+    mut made: LiquidMesh,
+    set: &Arc<FineSet>,
+    meshed: &mut Meshed,
+    step: &mut WaterStep,
+    flowing: &mut FlowingWater,
+    feet: &mut FallFeet,
+    meshes: &mut Assets<Mesh>,
+    arrows: &Query<&Mesh3d, With<ArrowMesh>>,
+) {
     if step.smooth {
         // What the last mesh is drawing now, and how far its epoch is from
         // this one's: a capture's held fraction holds the clock, so nothing
@@ -1746,22 +1802,10 @@ fn rebuild_water(
             step.mesh_s
         };
         carry(&mut made, &meshed.last, old_now, shift);
-        meshed.last_set = Some(fine.set.clone());
+        meshed.last_set = Some(set.clone());
     }
     if step.hold.is_none() {
         step.mesh_s = 0.0;
-    }
-    if made.cells > 0 {
-        debug!(
-            "water mesh: {} cells ({} new, {} dried), {} tops ({} flowing), {} triangles in {:.2} ms",
-            made.cells,
-            made.born,
-            made.dried,
-            made.tops,
-            made.flowing_tops,
-            made.vertices.len() / 3,
-            started.elapsed().as_secs_f64() * 1e3
-        );
     }
     if std::env::var_os("PBD_FLOW_UV_AUDIT").is_some() {
         let a = flow_uv_audit(&made);
@@ -1774,8 +1818,7 @@ fn rebuild_water(
     // The river band's water (`river-cache` design 14), built with the set
     // on its task: still, so it is drawn as it is, after the tier's own.
     let tier_vertices = made.vertices.len();
-    made.vertices
-        .extend_from_slice(&fine.set.river.mesh.vertices);
+    made.vertices.extend_from_slice(&set.river.mesh.vertices);
     flowing.lanes = Arc::new(made.lanes());
     made.vertices.truncate(tier_vertices);
     flowing.version += 1;

@@ -23,6 +23,10 @@ impl Worn {
     }
 }
 
+/// The `fires` source of a forest fire's burning cell, which, unlike a
+/// hearth, heats past comfort.
+pub const WILDFIRE: &str = "wildfire";
+
 /// A fire near the player: its `fires` source (`block:campfire`,
 /// `held:torch`) and its distance, m (0 for one in hand).
 #[derive(Clone, Debug, PartialEq)]
@@ -124,7 +128,14 @@ pub fn feel(cfg: &BodyConfig, e: &Exposure) -> f32 {
         }
         c
     };
-    c += fire_warmth(cfg, &e.fires);
+    // A hearth (a campfire, a brazier, a torch) warms toward comfort and no
+    // further (Day pass 2: on a 26 C evening by the campfire the feel read
+    // 40 C and a thirsty body took heat strain from the fire). A wildfire
+    // burns on past it.
+    let (wild, hearth): (Vec<FireNear>, Vec<FireNear>) =
+        e.fires.iter().cloned().partition(|f| f.source == WILDFIRE);
+    c += fire_warmth(cfg, &hearth).min((cfg.comfort_c.1 - c).max(0.0));
+    c += fire_warmth(cfg, &wild);
     if e.sheltered {
         c += (f.shelter_c - c) * f.shelter_pull;
     }
@@ -169,7 +180,85 @@ pub fn target_c(cfg: &SurvivalConfig, feel_c: f32, dry: bool, hard: bool, passed
 /// The body after `dt` seconds of play heading for `target_c`, with the time
 /// constant `body.time_constant_s`: exact for a target held over the step.
 pub fn approach(cfg: &BodyConfig, body_c: f32, target_c: f32, dt: f32) -> f32 {
-    target_c + (body_c - target_c) * (-dt / cfg.time_constant_s).exp()
+    approach_with(cfg.time_constant_s, body_c, target_c, dt)
+}
+
+/// [`approach`] for a body that may be watered: cooling toward a lower
+/// target from over `start_c` (heat, not cold) with water at or over
+/// `heat_strain.dry_from` uses the shorter
+/// `cool_watered_time_constant_s`, so a drink in the heat is felt.
+pub fn approach_watered(cfg: &BodyConfig, body_c: f32, target_c: f32, water: f32, dt: f32) -> f32 {
+    let tau = if target_c < body_c && body_c > cfg.start_c && water >= cfg.heat_strain.dry_from {
+        cfg.cool_watered_time_constant_s
+    } else {
+        cfg.time_constant_s
+    };
+    approach_with(tau, body_c, target_c, dt)
+}
+
+fn approach_with(tau_s: f32, body_c: f32, target_c: f32, dt: f32) -> f32 {
+    target_c + (body_c - target_c) * (-dt / tau_s).exp()
+}
+
+/// What sets the strains' rates this tick ("Heat and cold build over time").
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct StrainInput {
+    pub feel_c: f32,
+    /// Water, pts.
+    pub water: f32,
+    pub wet: bool,
+    pub hungry: bool,
+    pub still: bool,
+    /// Sprinting or swimming hard.
+    pub hard: bool,
+    /// Within a fire's reach or under a shelter.
+    pub warmed: bool,
+}
+
+/// Heat and cold strain, deg C, after `dt` seconds of play.
+pub fn step_strains(
+    cfg: &BodyConfig,
+    heat_c: f32,
+    cold_c: f32,
+    i: &StrainInput,
+    dt: f32,
+) -> (f32, f32) {
+    let hours = dt / (crate::daylight::DAY_S / 24.0);
+    let h = &cfg.heat_strain;
+    let dryness = (1.0 - i.water / h.dry_from.max(1e-3)).clamp(0.0, 1.0);
+    let hotness = ((i.feel_c - h.warm_from_c) / h.span_c).clamp(0.0, h.max_hotness);
+    let heat = if dryness > 0.0 && hotness > 0.0 {
+        let ex = if i.hard { 1.0 + h.exertion_mult } else { 1.0 };
+        heat_c + h.rise_c_per_h * dryness * hotness * ex * hours
+    } else {
+        let r = if dryness > 0.0 {
+            h.recover_c_per_h
+        } else {
+            h.recover_watered_c_per_h
+        };
+        heat_c - r * hours
+    };
+    let c = &cfg.cold_strain;
+    let coldness = ((c.cold_from_c - i.feel_c) / c.span_c).clamp(0.0, c.max_coldness);
+    let cold = if coldness > 0.0 && !i.warmed {
+        let mut mult = 1.0;
+        if i.wet {
+            mult += c.wet_add;
+        }
+        if i.hungry {
+            mult += c.hungry_add;
+        }
+        if i.still {
+            mult += c.still_add;
+        }
+        if i.hard {
+            mult -= c.exertion_sub;
+        }
+        cold_c + c.fall_c_per_h * coldness * mult.max(c.min_mult) * hours
+    } else {
+        cold_c - c.recover_c_per_h * hours
+    };
+    (heat.clamp(0.0, h.max_c), cold.clamp(0.0, c.max_c))
 }
 
 /// The body's state (design 14's table).
@@ -310,6 +399,22 @@ mod tests {
         target_c(cfg, feel(&cfg.body, e), dry, false, false)
     }
 
+    /// A drink is felt (overnight pass 2): a watered body over its target
+    /// cools on the shorter time constant, about 1.5 C of a 2 C excess in
+    /// three minutes; a dry one keeps the slow one, and warming is unchanged.
+    #[test]
+    fn a_watered_body_cools_faster_than_a_dry_one() {
+        let cfg = SurvivalConfig::shipped();
+        let b = &cfg.body;
+        let watered = approach_watered(b, 39.0, 37.0, 80.0, 180.0);
+        let dry = approach_watered(b, 39.0, 37.0, 5.0, 180.0);
+        assert!((dry - approach(b, 39.0, 37.0, 180.0)).abs() < 1e-5);
+        assert!(watered < 37.5, "{watered}");
+        assert!(dry > 37.9, "{dry}");
+        let warming = approach_watered(b, 35.0, 37.0, 80.0, 180.0);
+        assert!((warming - approach(b, 35.0, 37.0, 180.0)).abs() < 1e-5);
+    }
+
     #[test]
     fn the_desert_noon_example() {
         let cfg = SurvivalConfig::shipped();
@@ -373,11 +478,46 @@ mod tests {
             settles(&cfg, &cloak, false),
             settles(&cfg, &fire, false),
         );
-        assert!((a - 34.0).abs() < 0.05 && (b - 35.0).abs() < 0.05 && (c - 36.1).abs() < 0.05);
+        // The fire 2 m off: 36.1 C at a 5 m reach, warmer at 8 m (2026-12-01).
+        assert!(
+            (a - 34.0).abs() < 0.05 && (b - 35.0).abs() < 0.05,
+            "{a} {b}"
+        );
+        assert!(c > 36.1 && c < 37.0, "{c}");
         assert!(a < b && b < c);
         assert_eq!(BodyState::of(&cfg.body, a), BodyState::Hypothermia);
         assert_eq!(BodyState::of(&cfg.body, b), BodyState::Cold);
         assert_eq!(BodyState::of(&cfg.body, c), BodyState::Fine);
+    }
+
+    #[test]
+    fn a_campfire_warms_to_comfort_but_a_wildfire_burns_past_it() {
+        let cfg = SurvivalConfig::shipped();
+        let top = cfg.body.comfort_c.1;
+        // A warm evening (Day pass 2): 26 C air, no sun, 2 m from the fire.
+        let evening = Exposure {
+            air_c: 24.0,
+            humidity: 0.3,
+            ..Default::default()
+        };
+        let near = |source: &str| Exposure {
+            fires: vec![FireNear {
+                source: source.into(),
+                distance_m: 2.0,
+            }],
+            ..evening.clone()
+        };
+        let bare = feel(&cfg.body, &evening);
+        let camp = feel(&cfg.body, &near("block:campfire"));
+        assert!((camp - top).abs() < 0.01, "{bare} -> {camp}");
+        // Already past comfort: the hearth adds nothing.
+        let hot = Exposure {
+            air_c: 30.0,
+            ..near("block:campfire")
+        };
+        assert!((feel(&cfg.body, &hot) - 30.0).abs() < 0.01);
+        // A forest fire still heats past it.
+        assert!(feel(&cfg.body, &near(WILDFIRE)) > top + 5.0);
     }
 
     #[test]

@@ -30,8 +30,6 @@ use pbd_app::walking::WalkingReadout;
 use pbd_core::accept::PackMove;
 use pbd_core::chest::CHEST;
 use pbd_core::inventory::{CARRIED, PACK, SLOTS, Slots, Stack};
-#[cfg(test)]
-use pbd_core::terrain::Material;
 use pbd_core::vehicle::hold::{self, HOLD_MAX, Hold, Place};
 
 /// How near a raft must be, m, for the pack opened on foot to show its hold;
@@ -592,27 +590,28 @@ pub fn spawn(
                                         ..default()
                                     })
                                     .with_children(|foot| {
-                                        // The hand over the hotbar's first slot,
-                                        // as the HUD has it beside the hotbar
-                                        // (`pack-tool-slot` decision 3): the
-                                        // baked rock is the ten slots wide.
+                                        // The HOTBAR label, then the hand over
+                                        // the hotbar's last slot, on the side of
+                                        // the hand that holds it (`dual-wield`,
+                                        // owner 2026-11-29).
                                         foot.spawn(Node {
                                             align_items: AlignItems::End,
+                                            justify_content: JustifyContent::SpaceBetween,
                                             column_gap: px(4),
                                             margin: UiRect::bottom(px(3)),
                                             ..default()
                                         })
                                         .with_children(
                                             |line| {
-                                                super::equipment::spawn_pack_hand(
-                                                    line, kit, &icons,
-                                                );
                                                 line.spawn(
                                                     KitText::new(
                                                         tr("pack.hotbar"),
                                                         ui_kit::TEXT_DIM,
                                                     )
                                                     .shadow(ui_kit::INK),
+                                                );
+                                                super::equipment::spawn_pack_hand(
+                                                    line, kit, &icons,
                                                 );
                                             },
                                         );

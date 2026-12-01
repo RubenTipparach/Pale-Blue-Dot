@@ -530,6 +530,7 @@ pub fn eat(
     mut ate: MessageWriter<Ate>,
     mut munched: MessageWriter<pbd_app::kitchen::Munched>,
     mut did: MessageWriter<pbd_app::missions::Did>,
+    mut survival: Option<ResMut<pbd_app::survival::Survival>>,
 ) {
     if !buttons.just_pressed(MouseButton::Right) || *screen != Screen::Playing {
         return;
@@ -543,7 +544,13 @@ pub fn eat(
     if let Some(dish) = eat_held(&mut save, &mut hotbar, &kitchen, sun.clock.seconds) {
         // In Survival the meal fills the bars as well (survival-mode,
         // "Eating in a Survival world"); nothing in Explorer.
-        pbd_app::survival::fill_from(&mut save, dish.good);
+        let eaten = pbd_app::survival::fill_from(&mut save, dish.good);
+        // Warm food warms (survival-mode, 2026-12-01): said when it did.
+        if eaten.is_some_and(|e| e.warmed_c > 0.0)
+            && let Some(survival) = survival.as_deref_mut()
+        {
+            survival.say(pbd_core::survival::water::Note::Warmer.text());
+        }
         ate.write(Ate {
             dish: dish.good,
             effect: dish.effect,

@@ -4757,7 +4757,7 @@ mod river_cost {
             let records: Vec<Vec3> = set
                 .levels
                 .iter()
-                .flatten()
+                .flat_map(|l| l.iter())
                 .map(|c| Vec3::from_slice(&c.direction_height[..3]))
                 .collect();
             let started = Instant::now();
@@ -4807,7 +4807,7 @@ mod river_cost {
             // Best of three, each from the records as the set was laid.
             let mut best: Option<(BuildPhases, f64, ColumnTier)> = None;
             for _ in 0..3 {
-                let mut finest = set.levels[3].clone();
+                let mut finest = set.levels[3].to_vec();
                 let started = Instant::now();
                 let tier = build(
                     anchor,

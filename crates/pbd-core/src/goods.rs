@@ -249,6 +249,101 @@ pub const GOODS: &[GoodRow] = &[
     row("cement", 32, "items/goods/cement.png"),
     // ---- early-automation design 16.4: the aqueduct's little boat.
     row("aqueduct-boat", 16, "items/goods/aqueduct-boat.png"),
+    // ---- survival-mode design 11 (run 10): a worn-out tool's broken item,
+    // one per wearer (`survival::broken`); icons by `tools/art/broken_icons.py`.
+    row("broken-stone-rod", 1, "items/goods/broken-stone-rod.png"),
+    row("broken-bronze-rod", 1, "items/goods/broken-bronze-rod.png"),
+    row("broken-iron-rod", 1, "items/goods/broken-iron-rod.png"),
+    row("broken-steel-rod", 1, "items/goods/broken-steel-rod.png"),
+    row(
+        "broken-stone-shovel",
+        1,
+        "items/goods/broken-stone-shovel.png",
+    ),
+    row(
+        "broken-bronze-shovel",
+        1,
+        "items/goods/broken-bronze-shovel.png",
+    ),
+    row(
+        "broken-iron-shovel",
+        1,
+        "items/goods/broken-iron-shovel.png",
+    ),
+    row(
+        "broken-steel-shovel",
+        1,
+        "items/goods/broken-steel-shovel.png",
+    ),
+    row(
+        "broken-stone-pickaxe",
+        1,
+        "items/goods/broken-stone-pickaxe.png",
+    ),
+    row(
+        "broken-bronze-pickaxe",
+        1,
+        "items/goods/broken-bronze-pickaxe.png",
+    ),
+    row(
+        "broken-iron-pickaxe",
+        1,
+        "items/goods/broken-iron-pickaxe.png",
+    ),
+    row(
+        "broken-steel-pickaxe",
+        1,
+        "items/goods/broken-steel-pickaxe.png",
+    ),
+    row("broken-stone-axe", 1, "items/goods/broken-stone-axe.png"),
+    row("broken-bronze-axe", 1, "items/goods/broken-bronze-axe.png"),
+    row("broken-iron-axe", 1, "items/goods/broken-iron-axe.png"),
+    row("broken-steel-axe", 1, "items/goods/broken-steel-axe.png"),
+    row(
+        "broken-stone-spear",
+        1,
+        "items/goods/broken-stone-spear.png",
+    ),
+    row(
+        "broken-bronze-spear",
+        1,
+        "items/goods/broken-bronze-spear.png",
+    ),
+    row("broken-iron-spear", 1, "items/goods/broken-iron-spear.png"),
+    row(
+        "broken-bronze-hunting-axe",
+        1,
+        "items/goods/broken-bronze-hunting-axe.png",
+    ),
+    row(
+        "broken-iron-hunting-axe",
+        1,
+        "items/goods/broken-iron-hunting-axe.png",
+    ),
+    row(
+        "broken-bronze-sword",
+        1,
+        "items/goods/broken-bronze-sword.png",
+    ),
+    row("broken-iron-sword", 1, "items/goods/broken-iron-sword.png"),
+    row("broken-bow", 1, "items/goods/broken-bow.png"),
+    row("broken-straw", 1, "items/goods/broken-straw.png"),
+    row("broken-mallet", 1, "items/goods/broken-mallet.png"),
+    row(
+        "broken-stone-hammer",
+        1,
+        "items/goods/broken-stone-hammer.png",
+    ),
+    row(
+        "broken-bronze-hammer",
+        1,
+        "items/goods/broken-bronze-hammer.png",
+    ),
+    row(
+        "broken-iron-hammer",
+        1,
+        "items/goods/broken-iron-hammer.png",
+    ),
 ];
 
 /// The row a code names, at compile time: a constant that cannot point at the

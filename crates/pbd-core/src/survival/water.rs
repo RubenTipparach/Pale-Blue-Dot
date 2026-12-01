@@ -52,6 +52,23 @@ pub enum Note {
     VeryThirsty,
     /// A strike at a protected animal.
     Protected,
+    /// Food fell below `health.hungry_below_fp`.
+    Hungry,
+    /// The body became hot.
+    Hot,
+    /// The body became cold (shivering).
+    Cold,
+    /// Hypothermia.
+    Freezing,
+    /// A hot dish warmed a cold body.
+    Warmer,
+    /// The food bar emptied: health drains from here.
+    Starving,
+    /// The water bar emptied: health drains from here.
+    Dehydrated,
+    /// Under water with a third of the breath left (overnight 3: two
+    /// drownings with no word before the death).
+    LowAir,
 }
 
 impl Note {
@@ -63,6 +80,14 @@ impl Note {
             Note::Thirsty => "survival.note.thirsty",
             Note::VeryThirsty => "survival.note.very_thirsty",
             Note::Protected => "survival.note.protected",
+            Note::Hungry => "survival.note.hungry",
+            Note::Hot => "survival.note.hot",
+            Note::Cold => "survival.note.cold",
+            Note::Freezing => "survival.note.freezing",
+            Note::Warmer => "survival.note.warmer",
+            Note::Starving => "survival.note.starving",
+            Note::Dehydrated => "survival.note.dehydrated",
+            Note::LowAir => "survival.note.low_air",
         })
     }
 }

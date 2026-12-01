@@ -428,7 +428,13 @@ pub fn sip_cactus(
     let mut after = carried.clone();
     let broke = spent == Spend::Broke;
     if broke {
-        after.take_item(Item::Good(Good::STRAW), 1);
+        // Into the pack as a broken straw (design 11, run 10), or, with no
+        // room, used up as before.
+        let mut kit = pbd_core::inventory::Equipment::new_world();
+        let whole = pbd_core::survival::broken::Whole::Good(Good::STRAW);
+        if !pbd_core::survival::broken::break_into_pack(&mut kit, &mut after, whole) {
+            after.take_item(Item::Good(Good::STRAW), 1);
+        }
         wear.repair(cfg, &wearer);
     }
     book.tools.insert(STRAW_WEAR.to_string(), wear);
@@ -472,14 +478,12 @@ pub fn bedroll(save: &WorldSave) -> Option<Bedroll> {
         .filter(|b| b.at.is_some())
 }
 
-/// Lay the bedroll in hand at `at`, its head toward `facing` (Survival
-/// only): it leaves the hand, and the record that is the wake's spawn is
+/// Lay the bedroll in hand at `at`, its head toward `facing` (in either
+/// mode since "A night's sleep"): it leaves the hand, and the record that is the wake's spawn is
 /// written in one line with the hands. A bedroll laid before comes back to
 /// the pack in the same line.
 pub fn lay_bedroll(save: &mut WorldSave, carried: &mut Slots, at: WorldPos, facing: Vec3) -> bool {
-    if !save.mode().is_survival()
-        || carried.held().map(|s| s.item) != Some(Item::Good(Good::BEDROLL))
-    {
+    if carried.held().map(|s| s.item) != Some(Item::Good(Good::BEDROLL)) {
         return false;
     }
     let mut after = carried.clone();
@@ -519,6 +523,41 @@ pub fn take_up_bedroll(save: &mut WorldSave, carried: &mut Slots) -> bool {
     }
     *carried = after;
     true
+}
+
+/// From this hour a laid bedroll is slept in ("A night's sleep").
+pub const SLEEP_FROM_H: f32 = 19.0;
+/// The hour a sleep wakes at.
+pub const WAKE_H: f32 = 6.0;
+
+/// The seconds of world time a sleep begun at `hour` lasts, to 06:00:
+/// `None` by day (19:00 to 05:30 is night enough to sleep).
+pub fn sleep_secs(hour: f32) -> Option<f32> {
+    let hour = hour.rem_euclid(24.0);
+    if !(hour >= SLEEP_FROM_H || hour < WAKE_H - 0.5) {
+        return None;
+    }
+    let hours = (WAKE_H - hour).rem_euclid(24.0);
+    Some(hours * pbd_core::daylight::DAY_S / 24.0)
+}
+
+/// The body through a sleep of `secs` (Survival): the bars run on over the
+/// slept hours as they would standing still in `conditions`, in steps of a
+/// few seconds. Nothing in Explorer.
+pub fn sleep_through(save: &mut WorldSave, conditions: &pbd_core::survival::Conditions, secs: f32) {
+    const STEP_S: f32 = 5.0;
+    let still = pbd_core::survival::Conditions {
+        still: true,
+        ..conditions.clone()
+    };
+    let mut left = secs.max(0.0);
+    while left > 0.0 {
+        let dt = left.min(STEP_S);
+        if save.survive(&still, dt).is_none() {
+            return;
+        }
+        left -= dt;
+    }
 }
 
 // ------------------------------------------------------ repairs (4.8)
@@ -762,6 +801,54 @@ pub fn mend_at_bench(
         return false;
     }
     *carried = after;
+    true
+}
+
+/// The broken tool selected in the hand (design 11, run 10), with what its
+/// repair is priced as: the whole it mends into.
+pub fn broken_in_hand(held_item: Option<Item>) -> Option<(Good, Mend)> {
+    use pbd_core::survival::broken::Whole;
+    let Some(Item::Good(broken)) = held_item else {
+        return None;
+    };
+    let mend = match Whole::of_broken(broken)? {
+        Whole::Tool(tool, tier) => Mend::Tool(tool, tier),
+        Whole::Good(good) => match pbd_core::building::hammer::Striker::of(good) {
+            Some(s) => Mend::Striker(s),
+            None => Mend::Weapon(good),
+        },
+    };
+    Some((broken, mend))
+}
+
+/// Mend a broken tool at the workbench: `price` and the broken item leave
+/// the hands, and the tool comes back into the tool slot (or the good into
+/// the pack), written with the hands and the tool slot's line. `false`,
+/// nothing changed, when the hands lack either or the slot refuses it.
+pub fn mend_broken_at_bench(
+    save: &mut WorldSave,
+    carried: &mut Slots,
+    equipment: &mut pbd_core::inventory::Equipment,
+    broken: Good,
+    price: &[(Item, u16)],
+) -> bool {
+    let mut after = carried.clone();
+    let mut kit = *equipment;
+    for &(item, n) in price {
+        if !after.take_item(item, n) {
+            return false;
+        }
+    }
+    if !pbd_core::survival::broken::mend(&mut kit, &mut after, broken) {
+        return false;
+    }
+    let book = WearBook::of(save);
+    let record = StoredRecord::of(WEAR_KIND, 0, WEAR_SCHEMA, &book);
+    if !save.store_with_hands(record, WEAR_SCHEMA, &after) || !save.record_hand(&kit) {
+        return false;
+    }
+    *carried = after;
+    *equipment = kit;
     true
 }
 

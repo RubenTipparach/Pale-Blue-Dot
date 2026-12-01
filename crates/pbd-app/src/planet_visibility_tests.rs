@@ -597,7 +597,7 @@ fn the_partition_lists_each_tile_at_its_bands_level_on_the_real_records() {
         &crate::config::ColumnSettings::default(),
         &pbd_core::edits::Edits::new(),
     );
-    let capacity = fine.levels.iter().map(Vec::len).max().unwrap();
+    let capacity = fine.levels.iter().map(|l| l.len()).max().unwrap();
     let blank = GpuCell {
         direction_height: [0.; 4],
         corners: [[0.; 4]; 6],
@@ -926,7 +926,7 @@ fn a_dissolve_draws_both_partitions_whole_on_real_fine_sets() {
             .levels
             .iter()
             .chain(&new.levels)
-            .map(Vec::len)
+            .map(|l| l.len())
             .max()
             .unwrap()
             .max(1);

@@ -1,0 +1,17 @@
+// The phase-4 Survival showcase's cold part (`survival-mode` 6.4, run 5):
+// on the tundra in the evening, standing out in the cold until the body
+// cools, then a campfire's warmth. Every act is the player's own input;
+// nothing is set.
+(
+    goal: "Goal: feel the cold on the tundra",
+    spawn: Some("tundra"),
+    hour: 18.0,
+    survival: true,
+    shots: [
+        (
+            caption: "Out on the tundra at dusk",
+            max_s: 900.0,
+            acts: [Look(0.0, 0.0, 1.0), Still, Wait(240.0), Pack(3.0), Still, Wait(360.0), Still],
+        ),
+    ],
+)

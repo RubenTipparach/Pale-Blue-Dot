@@ -492,11 +492,16 @@ pub fn paint(
         if image.image != face.image {
             *image = face;
         }
-        image.color = if card.is_some() && !open {
+        // Written only on a change: a write every frame marks the image
+        // changed and the UI re-extracts it each frame.
+        let tint = if card.is_some() && !open {
             Color::srgba(1.0, 1.0, 1.0, 0.7)
         } else {
             Color::WHITE
         };
+        if image.color != tint {
+            image.color = tint;
+        }
     }
     for (icon, mut image) in &mut icons {
         let Some(card) = cards.get(icon.0) else {
@@ -511,11 +516,14 @@ pub fn paint(
         if image.image != want {
             image.image = want;
         }
-        image.color = if card.first.is_some() {
+        let tint = if card.first.is_some() {
             Color::WHITE
         } else {
             Color::srgba(1.0, 1.0, 1.0, 0.45)
         };
+        if image.color != tint {
+            image.color = tint;
+        }
     }
     for (name, mut words) in &mut names {
         let Some(card) = cards.get(name.0) else {
@@ -716,7 +724,7 @@ mod tests {
         for step in script() {
             let last = matches!(
                 step,
-                Scripted::Did(pbd_core::missions::Kind::Place, "block:campfire")
+                Scripted::Did(pbd_core::missions::Kind::Sleep, "bedroll")
             );
             raise(step, app.world_mut());
             app.update();

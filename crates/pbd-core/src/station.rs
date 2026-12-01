@@ -660,13 +660,7 @@ impl Default for RecipeFile {
                     &[("fibre", 6)],
                     &[("straw-hat", 1)],
                 ),
-                recipe(
-                    "bedroll",
-                    "hand",
-                    4.0,
-                    &[("hide", 2), ("wool", 1)],
-                    &[("bedroll", 1)],
-                ),
+                recipe("bedroll", "hand", 4.0, &[("fibre", 6)], &[("bedroll", 1)]),
                 recipe(
                     "tanning-rack",
                     "workbench",
@@ -760,7 +754,8 @@ impl Default for RecipeFile {
                 ),
             ]
             .into_iter()
-            .map(survival),
+            // The bedroll is the trunk's ("A night's sleep"), in both modes.
+            .map(|r| if r.code == "bedroll" { r } else { survival(r) }),
         );
         // `early-power` design 3 and 14: the mills, the line and its
         // appliances, each block by its own name.
@@ -1526,8 +1521,8 @@ mod tests {
         // bench the rest, fences and gates.
         assert_eq!(
             book.at("hand").count(),
-            7,
-            "and the fish trap (`early-automation`)"
+            8,
+            "and the fish trap (`early-automation`), and the bedroll (A night's sleep)"
         );
         assert_eq!(
             book.at("workbench").count(),
@@ -1614,7 +1609,6 @@ mod tests {
             "bone-meal",
             "straw-hat",
             "fibre-hat",
-            "bedroll",
             "tanning-rack",
             "tan-hide",
             "still",
@@ -1769,7 +1763,6 @@ mod tests {
             "iron-sword",
             "iron-spear",
             "iron-hunting-axe",
-            "bedroll",
             "wool-cloak",
         ] {
             assert!(

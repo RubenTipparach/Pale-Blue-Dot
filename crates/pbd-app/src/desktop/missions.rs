@@ -705,6 +705,10 @@ pub(super) fn script() -> Vec<Scripted> {
         S::Gained(Item::Tool(Tool::Shovel), 1, Made),
         S::Gained(Item::Block(Material::Campfire), 1, Made),
         S::Did(Kind::Place, "block:campfire"),
+        // A night's sleep.
+        S::Gained(Item::Good(pbd_core::goods::Good::BEDROLL), 1, Made),
+        S::Did(Kind::Place, "bedroll"),
+        S::Did(Kind::Sleep, "bedroll"),
         // The storage mission (`storage-chests` 9).
         S::Gained(Item::Block(Material::Chest), 1, Made),
         S::Did(Kind::Place, "block:chest"),

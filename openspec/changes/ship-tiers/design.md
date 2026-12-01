@@ -514,3 +514,31 @@ before any code:
 - CLAUDE.md's flight invariant names this decision and changes its clause in the commit that builds it.
 
 Code waits for a request (phase 7, nuclear and rocketry).
+
+## The Tenebris look (2026-12-01, mockup only)
+
+The owner: "sketch up some different designs for spaceships, I'd like our spaceship designs to look
+CLOSER to TENBRIS JS spaceships designs please!"
+
+**What Tenebris JS does** (RubenTipparach/tenebris at `ef98651`, `public/models`,
+`public/textures/rocket_parts`, `src/planet/LaunchPad.ts`): a rocket is three parts stacked in 2 m
+segments on a launch pad: a medium engine (a stepped grey bell), medium fuel tanks and a command
+module (a hex frustum with one blue window). Each is a six-sided prism of radius 1, textured with a
+64 px pixel sheet: white and pale grey hull panels, ribbed grey bands, hex end caps with blue framed
+panels. The launch tower beside it is an open crimson lattice with white X bracing.
+
+**Today's M21 parts** are the page's own: orange tanks, chequered boosters, red cones and fins. They
+read as toys beside Tenebris's clean panelled hulls.
+
+**Mockup (M21's Tenebris look tab).** Six designs built only from Tenebris's three parts, their models
+and textures copied by `tools/art/tenebris_ship_art.py` (provenance in
+`docs/mockups/ship-tiers/tenebris/README.md`), one part one game cell across (2.833 m) and 2 m tall:
+Tenebris classic (its own stack and tower), a two-stage orbiter, a squat Lantern lander, a tri-core
+heavy, a ring crew ship (core and six) and a heavy lifter, with today's First orbit stack at the end of
+the line. One new texture: a nose module, the command module with its window painted out, to cap
+uncrewed columns. By day and at night; at night each stand has a work lamp and the command modules'
+windows glow.
+
+**Open, for the owner:** whether the game's rockets take Tenebris's parts and look (the VAB's tanks,
+engines and pods redrawn as these), and which designs become the VAB's presets. Nothing in the game
+changes until then.

@@ -1,0 +1,11 @@
+(
+    name: "landing9",
+    seed: 1592598566,
+    made_unix_s: 1796056991,
+    played_unix_s: 1796057047,
+    position: Some((4332.4966, 1024.971, -1799.248)),
+    heading: Some((-0.3984152, 0.7450636, -0.53492576)),
+    pitch: -1.2280427,
+    selected: 0,
+    world_seconds: Some(1233.9596296120435),
+)

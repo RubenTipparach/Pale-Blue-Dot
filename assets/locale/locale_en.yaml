@@ -398,7 +398,7 @@ controls:
     pack: "the pack: thirty more slots"
     paddle: paddle forward or back
     paddle_steer: steer with the paddle
-    place: "right hand: place or use the hotbar item, swing a hotbar tool, wind the line in"
+    place: "place or use the hotbar item, wind the line in; with two items held, the right hand's tool"
     pour_water: pour water
     repro: copy the location for a bug report
     road_menu: "with survey stakes, hold for the road planner; the wheel picks"
@@ -415,7 +415,7 @@ controls:
     turn: turn
     unload_log: put a log in the water
     up_down: up and down
-    use_tool: "left hand: dig with the tool slot's tool, or cast and reel"
+    use_tool: "use the item in hand, or cast; with two items held, the left hand's item"
     walk_or_fly: walk or fly
     weather: cycle the weather
     wind_in: wind the line in
@@ -941,6 +941,7 @@ interact:
     water: "Water {thing}"
     gather_sea: "Gather {thing}"
     sip: "Sip {thing}"
+    sleep: "Sleep in {thing}"
     take_ornament: "Take up {thing}"
     board: "Board {thing}"
     build: "Build {thing}"
@@ -992,6 +993,64 @@ interact:
 inventory:
   fish: fish
 item:
+  broken-stone-rod:
+    name: broken stone rod
+  broken-bronze-rod:
+    name: broken bronze rod
+  broken-iron-rod:
+    name: broken iron rod
+  broken-steel-rod:
+    name: broken steel rod
+  broken-stone-shovel:
+    name: broken stone shovel
+  broken-bronze-shovel:
+    name: broken bronze shovel
+  broken-iron-shovel:
+    name: broken iron shovel
+  broken-steel-shovel:
+    name: broken steel shovel
+  broken-stone-pickaxe:
+    name: broken stone pickaxe
+  broken-bronze-pickaxe:
+    name: broken bronze pickaxe
+  broken-iron-pickaxe:
+    name: broken iron pickaxe
+  broken-steel-pickaxe:
+    name: broken steel pickaxe
+  broken-stone-axe:
+    name: broken stone axe
+  broken-bronze-axe:
+    name: broken bronze axe
+  broken-iron-axe:
+    name: broken iron axe
+  broken-steel-axe:
+    name: broken steel axe
+  broken-stone-spear:
+    name: broken stone spear
+  broken-bronze-spear:
+    name: broken bronze spear
+  broken-iron-spear:
+    name: broken iron spear
+  broken-bronze-hunting-axe:
+    name: broken bronze hunting axe
+  broken-iron-hunting-axe:
+    name: broken iron hunting axe
+  broken-bronze-sword:
+    name: broken bronze sword
+  broken-iron-sword:
+    name: broken iron sword
+  broken-bow:
+    name: broken bow
+  broken-straw:
+    name: broken straw
+  broken-mallet:
+    name: broken mallet
+  broken-stone-hammer:
+    name: broken stone hammer
+  broken-bronze-hammer:
+    name: broken bronze hammer
+  broken-iron-hammer:
+    name: broken iron hammer
   aqueduct-boat:
     name: aqueduct boat
   wooden-gear:
@@ -1570,7 +1629,7 @@ mission:
       "1": Eat it
     title: A hot meal
   cook-meat:
-    help: Put raw meat on the campfire.
+    help: "Cook two raw meat on the campfire. A hen or a hare gives one, so hunt again for the second. Mark the fire on the map (M, right click) to find it again."
     objective:
       "0": Cook roast meat
     title: Cook meat
@@ -1601,7 +1660,7 @@ mission:
       "0": Wear a hat or cloak
     title: Dress for the weather
   drink:
-    help: Press F at a river or lake. Sea water is salt.
+    help: Press F at a river or lake from a low bank. Sea water is salt. The map (M) shows lakes.
     objective:
       "0": Drink fresh water
     title: Drink water
@@ -1644,11 +1703,13 @@ mission:
       "0": Make a campfire
       "1": Set it down
     title: Make a fire
-  first-night:
-    help: "Keep warm, fed and watered until morning."
+  night-sleep:
+    help: Make a bedroll in the Craft row from six fibre. Lay it with the right button, then sleep in it at night with F.
     objective:
-      "0": See the dawn
-    title: The first night
+      "0": Make a bedroll
+      "1": Lay it down
+      "2": Sleep in it
+    title: A night's sleep
   flock:
     help: "Woolbacks and plodders graze in open country; tame one as you did the hen."
     objective:
@@ -1694,7 +1755,7 @@ mission:
       "0": Stay under 15 s
     title: Hold your breath
   hunt:
-    help: "Hunt with the spear. Thrown, it hits harder."
+    help: "Hunt with the spear. Hold the right button and let go to throw it."
     objective:
       "0": "Kill a hen, hare or goat"
     title: Hunt
@@ -1789,7 +1850,7 @@ mission:
     help: Deep water breaks a fall.
     objective:
       "0": Fall into deep water
-    title: Into the water
+    title: A soft landing
   spear:
     help: "In the pack, the Craft row makes a spear from a log, stone and fibre."
     objective:
@@ -2355,7 +2416,7 @@ recipe:
   fried-egg:
     name: FRIED EGG
   fried-fertile-egg:
-    name: FRIED EGG
+    name: FRY FERTILE EGG
   gate:
     name: GATE
   grilled-fish:
@@ -2697,10 +2758,12 @@ station:
     name: workbench
 survival:
   broke: "{tool} broke"
+  nearly_broken: "{tool} nearly broken"
   cactus: cactus
   hud:
     body_c: "{c} C"
     heat_stroke: Heat stroke
+    pack_left: "Your pack is where you fell. The map (M) shows it."
     wake_up: Wake up
     you_died: You died
   mode:
@@ -2713,7 +2776,15 @@ survival:
     dry: Dry
     thirsty: Thirsty
     very_thirsty: Very thirsty
+    hungry: Hungry
+    hot: Too hot
+    cold: Cold
+    freezing: Freezing
     protected: Protected
+    warmer: Warmer
+    starving: Starving
+    dehydrated: Dehydrated
+    low_air: Low on air
   repaired: "{tool} repaired"
   water: water
 talk:

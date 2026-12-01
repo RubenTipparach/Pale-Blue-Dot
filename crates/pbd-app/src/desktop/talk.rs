@@ -548,9 +548,7 @@ pub fn spawn(
                 position_type: PositionType::Absolute,
                 bottom: px(slots::HOTBAR_BOTTOM + 4.0),
                 left: percent(50),
-                margin: UiRect::left(px(
-                    pbd_core::inventory::SLOTS as f32 * slots::SLOT / 2.0 + 6.0
-                )),
+                margin: UiRect::left(px(super::equipment::COINS_LEFT)),
                 align_items: AlignItems::Center,
                 column_gap: px(2),
                 ..default()
@@ -1058,7 +1056,12 @@ pub(super) fn icon_or(
         color: Color::NONE,
         ..default()
     };
-    slots::paint_icon(&mut node, item.map(|i| Stack::new(i, 1)), icons, images);
+    slots::paint_icon(
+        &mut &mut node,
+        item.map(|i| Stack::new(i, 1)),
+        icons,
+        images,
+    );
     if let (None, Some(own)) = (item, own) {
         node.image = own.clone();
         node.rect = None;
@@ -1461,7 +1464,12 @@ fn basket_well(
         color: Color::NONE,
         ..default()
     };
-    slots::paint_icon(&mut node, item.map(|i| Stack::new(i, 1)), icons, images);
+    slots::paint_icon(
+        &mut &mut node,
+        item.map(|i| Stack::new(i, 1)),
+        icons,
+        images,
+    );
     wells
         .spawn((
             Button,
@@ -1678,7 +1686,12 @@ fn shelf_tab(
                 ..default()
             };
             let item = item_of(shelf.picture(), ids);
-            slots::paint_icon(&mut node, item.map(|i| Stack::new(i, 1)), icons, images);
+            slots::paint_icon(
+                &mut &mut node,
+                item.map(|i| Stack::new(i, 1)),
+                icons,
+                images,
+            );
             well.spawn((
                 node,
                 Node {

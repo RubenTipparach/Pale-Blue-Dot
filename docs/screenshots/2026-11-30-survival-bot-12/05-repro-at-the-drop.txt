@@ -1,0 +1,95 @@
+command: target\fast\pbd-app.exe --walk --at 28.05031 -23.05780 --yaw -24.48 --pitch -0.00 --time 10.1851 --day 1 --render-scale 100 --reflections low --rain-shadows off --antialiasing off --capture repro/2026-11-30-233838-again.png
+saved: 2026-11-30 23:38:38 UTC
+world: landing9
+seed: 1592598566
+generator: 16 (this build's newest: 16)
+edits: 31 (in the world, not in the command's fresh world)
+mode: walking
+at: 28.05031 -23.05780 (as --at takes it; the map reads 28.050S 23.058W)
+elevation_m: 7.61
+above_ground_m: -2.39
+eye_height_m: 1.60
+yaw_deg: -24.48
+pitch_deg: -0.00
+water: dry
+clock: hour 10.1851, day 1, southern summer
+weather: rain 0.00, wetness 0.00, cover 0.00, wind 1.6 m/s toward 273 deg
+weather_flag: none (dry here; the simulated weather is not seeded by any flag)
+settings: render scale 100, reflections low, rain shadow off, antialiasing off
+commit: 7619a6fa46e9
+blocks: 37 cells within 3 rings (hex rings over the finest level's neighbour table), layers 148..=155 (feet L151, head L152; L = metres above -145 m); facing side 4 (bearing 227 deg); * = edited
+cell 658117691 ring 0 (here): surface 6.00 m (L150), swamp, top Grass
+  L155 Air | L154 Air | L153 Air | L152 Air | L151 Air | L150 Grass | L149 Soil | L148 Soil
+cell 658121787 ring 1 (0.9 back 0.6 left): surface 1.00 m (L145), beach, top Sand
+  L155 Air | L154 Air | L153 Air | L152 Air | L151 Air | L150 Air | L149 Air | L148 Air
+cell 658117692 ring 1 (0.9 back 0.3 right): surface -2.00 m (L142), ocean, top Sand, water top 0.00 m
+  L155 Air | L154 Air | L153 Air | L152 Air | L151 Air | L150 Air | L149 Air | L148 Air
+cell 658113596 ring 1 (0.1 back 0.9 right): surface -2.00 m (L142), ocean, top Sand, water top 0.00 m
+  L155 Air | L154 Air | L153 Air | L152 Air | L151 Air | L150 Air | L149 Air | L148 Air
+cell 658113595 ring 1 (0.9 fwd 0.6 right): surface -2.00 m (L142), ocean, top Sand, water top 0.00 m
+  L155 Air | L154 Air | L153 Air | L152 Air | L151 Air | L150 Air | L149 Air | L148 Air
+cell 658117690 ring 1 (0.9 fwd 0.3 left): surface 15.00 m (L159), jungle, top JungleGrass
+  L155 Stone | L154 Stone | L153 Stone | L152 Air* | L151 Air* | L150 Stone | L149 Stone | L148 Stone
+cell 658121786 ring 1 (0.1 fwd 0.9 left): surface 10.00 m (L154), swamp, top Grass
+  L155 Air | L154 Grass | L153 Soil | L152 Air* | L151 Air* | L150 Stone | L149 Stone | L148 Ore
+cell 658125883 ring 2 (1.7 back 1.3 left): surface -2.00 m (L142), ocean, top Sand, water top 0.00 m
+  L155 Air | L154 Air | L153 Air | L152 Air | L151 Air | L150 Air | L149 Air | L148 Air
+cell 658121788 ring 2 (1.8 back 0.3 left): surface -2.00 m (L142), ocean, top Sand, water top 0.00 m
+  L155 Air | L154 Air | L153 Air | L152 Air | L151 Air | L150 Air | L149 Air | L148 Air
+cell 658125882 ring 2 (0.8 back 1.6 left): surface 6.00 m (L150), swamp, top Grass
+  L155 Air | L154 Air | L153 Air | L152 Air | L151 Air | L150 Grass | L149 Soil | L148 Soil
+cell 658117693 ring 2 (1.9 back 0.6 right): surface -3.00 m (L141), ocean, top Sand, water top 0.00 m
+  L155 Air | L154 Air | L153 Air | L152 Air | L151 Air | L150 Air | L149 Air | L148 Air
+cell 658113597 ring 2 (1.0 back 1.2 right): surface -3.00 m (L141), ocean, top Sand, water top 0.00 m
+  L155 Air | L154 Air | L153 Air | L152 Air | L151 Air | L150 Air | L149 Air | L148 Air
+cell 658109501 ring 2 (0.2 back 1.9 right): surface -3.00 m (L141), ocean, top Sand, water top 0.00 m
+  L155 Air | L154 Air | L153 Air | L152 Air | L151 Air | L150 Air | L149 Air | L148 Air
+cell 658109500 ring 2 (0.8 fwd 1.6 right): surface -3.00 m (L141), ocean, top Sand, water top 0.00 m
+  L155 Air | L154 Air | L153 Air | L152 Air | L151 Air | L150 Air | L149 Air | L148 Air
+cell 658109499 ring 2 (1.7 fwd 1.3 right): surface -3.00 m (L141), ocean, top Sand, water top 0.00 m
+  L155 Air | L154 Air | L153 Air | L152 Air | L151 Air | L150 Air | L149 Air | L148 Air
+cell 658113594 ring 2 (1.8 fwd 0.3 right): surface -2.00 m (L142), ocean, top Sand, water top 0.00 m
+  L155 Air | L154 Air | L153 Air | L152 Air | L151 Air | L150 Air | L149 Air | L148 Air
+cell 658117689 ring 2 (1.9 fwd 0.6 left): surface 24.00 m (L168), jungle, top JungleGrass
+  L155 Stone | L154 Stone | L153 Stone | L152 Ore | L151 Stone | L150 Stone | L149 Stone | L148 Stone
+cell 658121785 ring 2 (1.0 fwd 1.2 left): surface 20.00 m (L164), jungle, top JungleGrass
+  L155 Stone | L154 Stone | L153 Ore | L152 Stone | L151 Stone | L150 Stone | L149 Stone | L148 Stone
+cell 658125881 ring 2 (0.2 fwd 1.9 left): surface 15.00 m (L159), jungle, top JungleGrass
+  L155 Ore | L154 Stone | L153 Stone | L152 Stone | L151 Stone | L150 Stone | L149 Stone | L148 Stone
+cell 658129979 ring 3 (2.6 back 1.9 left): surface -2.00 m (L142), ocean, top Sand, water top 0.00 m
+  L155 Air | L154 Air | L153 Air | L152 Air | L151 Air | L150 Air | L149 Air | L148 Air
+cell 658125884 ring 3 (2.7 back 1.0 left): surface -2.00 m (L142), ocean, top Sand, water top 0.00 m
+  L155 Air | L154 Air | L153 Air | L152 Air | L151 Air | L150 Air | L149 Air | L148 Air
+cell 658129978 ring 3 (1.6 back 2.2 left): surface 1.00 m (L145), beach, top Sand
+  L155 Air | L154 Air | L153 Air | L152 Air | L151 Air | L150 Air | L149 Air | L148 Air
+cell 658121789 ring 3 (2.7 back 0.0 left): surface -3.00 m (L141), ocean, top Sand, water top 0.00 m
+  L155 Air | L154 Air | L153 Air | L152 Air | L151 Air | L150 Air | L149 Air | L148 Air
+cell 658129977 ring 3 (0.7 back 2.5 left): surface 11.00 m (L155), swamp, top Grass
+  L155 Grass | L154 Soil | L153 Soil | L152 Soil | L151 Stone | L150 Stone | L149 Stone | L148 Stone
+cell 658117694 ring 3 (2.8 back 0.9 right): surface -2.00 m (L142), ocean, top Sand, water top 0.00 m
+  L155 Air | L154 Air | L153 Air | L152 Air | L151 Air | L150 Air | L149 Air | L148 Air
+cell 658113598 ring 3 (2.0 back 1.6 right): surface -2.00 m (L142), ocean, top Sand, water top 0.00 m
+  L155 Air | L154 Air | L153 Air | L152 Air | L151 Air | L150 Air | L149 Air | L148 Air
+cell 658109502 ring 3 (1.1 back 2.2 right): surface -2.00 m (L142), ocean, top Sand, water top 0.00 m
+  L155 Air | L154 Air | L153 Air | L152 Air | L151 Air | L150 Air | L149 Air | L148 Air
+cell 658105406 ring 3 (0.2 back 2.8 right): surface -2.00 m (L142), ocean, top Sand, water top 0.00 m
+  L155 Air | L154 Air | L153 Air | L152 Air | L151 Air | L150 Air | L149 Air | L148 Air
+cell 658105405 ring 3 (0.7 fwd 2.5 right): surface -3.00 m (L141), ocean, top Sand, water top 0.00 m
+  L155 Air | L154 Air | L153 Air | L152 Air | L151 Air | L150 Air | L149 Air | L148 Air
+cell 658105404 ring 3 (1.6 fwd 2.2 right): surface -3.00 m (L141), ocean, top Sand, water top 0.00 m
+  L155 Air | L154 Air | L153 Air | L152 Air | L151 Air | L150 Air | L149 Air | L148 Air
+cell 658105403 ring 3 (2.6 fwd 1.9 right): surface -3.00 m (L141), ocean, top Sand, water top 0.00 m
+  L155 Air | L154 Air | L153 Air | L152 Air | L151 Air | L150 Air | L149 Air | L148 Air
+cell 658109498 ring 3 (2.7 fwd 1.0 right): surface -2.00 m (L142), ocean, top Sand, water top 0.00 m
+  L155 Air | L154 Air | L153 Air | L152 Air | L151 Air | L150 Air | L149 Air | L148 Air
+cell 658113593 ring 3 (2.7 fwd 0.0 right): surface -2.00 m (L142), ocean, top Sand, water top 0.00 m
+  L155 Air | L154 Air | L153 Air | L152 Air | L151 Air | L150 Air | L149 Air | L148 Air
+cell 658117688 ring 3 (2.8 fwd 0.9 left): surface 27.00 m (L171), jungle, top JungleGrass
+  L155 Stone | L154 Stone | L153 Stone | L152 Stone | L151 Stone | L150 Stone | L149 Stone | L148 Stone
+cell 658121784 ring 3 (2.0 fwd 1.6 left): surface 27.00 m (L171), jungle, top JungleGrass
+  L155 Ore | L154 Stone | L153 Stone | L152 Stone | L151 Stone | L150 Stone | L149 Stone | L148 Stone
+cell 658125880 ring 3 (1.1 fwd 2.2 left): surface 24.00 m (L168), jungle, top JungleGrass
+  L155 Ore | L154 Stone | L153 Stone | L152 Stone | L151 Stone | L150 Stone | L149 Stone | L148 Stone
+cell 658129976 ring 3 (0.2 fwd 2.8 left): surface 20.00 m (L164), jungle, top JungleGrass
+  L155 Stone | L154 Stone | L153 Stone | L152 Stone | L151 Stone | L150 Stone | L149 Stone | L148 Stone
+screenshot: repro\2026-11-30-233838.png

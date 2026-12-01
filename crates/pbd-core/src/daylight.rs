@@ -216,6 +216,23 @@ pub const DUSK_OFF: f32 = 0.10;
 mod tests {
     use super::*;
 
+    /// The survival heat runs (`survival-mode` design, "Run 7"): the year is
+    /// 100 days, so Earth's day numbers land in the wrong season. Day 100 is
+    /// midsummer for the compass's south (the frame's +Y, where the sun
+    /// stands), and Earth's 355 and 172 have the sun north of the equator.
+    #[test]
+    fn the_southern_summer_is_day_zero_of_every_hundred() {
+        let south = Vec3::Y;
+        let noon = |day: u32| Clock::at(day, 12.0);
+        assert_eq!(noon(100).quarter(), 0);
+        assert!(noon(100).declination() > TILT - 0.01);
+        assert_eq!(noon(355).quarter(), 2);
+        for day in [355, 172] {
+            assert!(noon(day).declination() < 0.0, "day {day}");
+        }
+        assert!(crate::geo::compass_lat_lon(south).lat < 0.0);
+    }
+
     #[test]
     fn a_day_comes_round_and_the_clock_never_leaves_its_range() {
         let mut clock = Clock::at_hour(0.0);

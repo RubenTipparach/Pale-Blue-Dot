@@ -1308,6 +1308,37 @@ impl WorldSave {
         }
     }
 
+    /// Whether the in-process server's worm region serves a player at
+    /// `direction` (survival run 11); `true` when there is no server to
+    /// warm, or the world is joined (its columns are the host's).
+    pub fn worm_region_near(&self, direction: bevy::math::Vec3) -> bool {
+        if self.joined() {
+            return true;
+        }
+        self.local
+            .as_ref()
+            .is_none_or(|server| server.worm_region_near(direction))
+    }
+
+    /// The worm field the in-process server carves by: what a region is
+    /// gathered with.
+    pub fn worm_field(&self) -> pbd_core::worms::WormField {
+        self.worms
+    }
+
+    /// Hand the in-process server a worm region gathered off the frame
+    /// round `centre` with `field`; refused if the field has changed since.
+    pub fn set_worm_region(
+        &mut self,
+        centre: bevy::math::Vec3,
+        field: &pbd_core::worms::WormField,
+        worms: pbd_core::worms::Worms,
+    ) -> bool {
+        self.local
+            .as_ref()
+            .is_some_and(|server| server.set_worm_region(centre, field, worms))
+    }
+
     /// Single player's server: this world's generator and worms, with the
     /// player as player 0 (design 10).
     fn local_server(&self, carried: &Slots) -> pbd_server::Server {

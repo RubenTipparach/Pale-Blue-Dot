@@ -3,6 +3,7 @@
 
 use super::*;
 use crate::saves::{self, WorldSave};
+use pbd_core::goods::Good;
 use pbd_core::inventory::{Item, Stack, Tier};
 use pbd_core::survival::temperature::{Exposure, feel};
 use pbd_core::survival::water::sip;
@@ -498,7 +499,7 @@ fn ten_waterings_empty_a_bucket_and_share_it_with_sips() {
         taken: sips / 2,
         watered: 5,
     };
-    assert_eq!(half.used_up(sips, 10), sips % 2 == 0);
+    assert_eq!(half.used_up(sips, 10), sips.is_multiple_of(2));
     let old: places::BucketSips = ron::from_str("(taken:2)").unwrap();
     assert_eq!(old.watered, 0);
 }
@@ -1094,4 +1095,202 @@ fn a_hammer_wears_breaks_and_is_repaired() {
     carried.give(Item::Good(Good::LOOSE_STONE), 1);
     assert!(places::mend_at_bench(&mut save, &mut carried, mend, &price));
     assert!(!crate::survival::striker_broken(&save, Good::STONE_HAMMER));
+}
+
+/// Run 10 (design 11): a save written while a worn-out tool or weapon stayed
+/// in its slot opens with it moved to the pack as its broken item, every
+/// wearer of the roster alike; the broken item mends at the workbench back
+/// into the tool slot or the pack.
+#[test]
+fn a_broken_tool_in_its_slot_moves_to_the_pack_and_mends_back() {
+    use pbd_core::survival::broken::Whole;
+    use pbd_core::survival::wear::Action;
+    for whole in Whole::roster() {
+        // Straw is used, not kept: its breaking is the sip's, below.
+        if whole == Whole::Good(Good::STRAW) {
+            continue;
+        }
+        let mut save = WorldSave::memory_only();
+        save.identity.mode = Some(WorldMode::Survival);
+        let mut kit = pbd_core::inventory::Equipment::new_world();
+        let mut carried = Slots::new();
+        // Worn out, as an old save left it: still in its slot.
+        match whole {
+            Whole::Tool(tool, tier) => {
+                kit.grant(tool, tier).unwrap();
+                kit.hold(tool);
+                while spend_wear(&mut save, tool, tier, Action::TreeFelled) != Spend::Broke {}
+                assert!(WearBook::of(&save).broken(tool, tier));
+            }
+            Whole::Good(good) => {
+                carried.give(Item::Good(good), 1);
+                match pbd_core::building::hammer::Striker::of(good) {
+                    Some(s) => while spend_striker_wear(&mut save, s) != Spend::Broke {},
+                    None => {
+                        while crate::combat::spend_weapon_wear(
+                            &mut save,
+                            good.code(),
+                            Action::HitLanded,
+                        ) != Spend::Broke
+                        {}
+                    }
+                }
+            }
+        }
+        let moved = sweep_broken(&mut save, &mut kit, &mut carried, None, &mut Vec::new());
+        assert_eq!(moved, vec![whole], "{whole:?}");
+        assert_eq!(carried.count(Item::Good(whole.broken())), 1, "{whole:?}");
+        assert_eq!(
+            save.carried.as_ref(),
+            Some(&carried),
+            "saved with the hands"
+        );
+        match whole {
+            Whole::Tool(tool, tier) => {
+                assert!(!kit.owns(tool), "{whole:?} left the tool slot");
+                assert!(!WearBook::of(&save).broken(tool, tier), "reads full again");
+                assert_eq!(save.equipment, Some(kit));
+            }
+            Whole::Good(good) => assert_eq!(carried.count(Item::Good(good)), 0),
+        }
+        // Nothing more to move.
+        assert!(sweep_broken(&mut save, &mut kit, &mut carried, None, &mut Vec::new()).is_empty());
+        // Mended at the bench, free here: back where it was.
+        let (broken, _) = crate::survival::places::broken_in_hand(Some(Item::Good(whole.broken())))
+            .expect("a broken item in hand");
+        assert!(crate::survival::places::mend_broken_at_bench(
+            &mut save,
+            &mut carried,
+            &mut kit,
+            broken,
+            &[]
+        ));
+        assert_eq!(carried.count(Item::Good(whole.broken())), 0);
+        match whole {
+            Whole::Tool(tool, tier) => assert_eq!(kit.tier(tool), Some(tier)),
+            Whole::Good(good) => assert_eq!(carried.count(Item::Good(good)), 1),
+        }
+    }
+}
+
+/// Run 11: a pickaxe that wears out with every slot of the pack full is
+/// dropped at the feet as a world drop of its broken item, written with the
+/// slots, and leaves the tool slot; nothing in the pack moves. Without the
+/// feet it stays in its slot, as before.
+#[test]
+fn a_broken_tool_with_a_full_pack_drops_at_the_feet() {
+    use pbd_core::inventory::{CARRIED, Tool};
+    use pbd_core::survival::broken::Whole;
+    use pbd_core::survival::wear::Action;
+    let mut save = WorldSave::memory_only();
+    save.identity.mode = Some(WorldMode::Survival);
+    let mut kit = pbd_core::inventory::Equipment::new_world();
+    kit.grant(Tool::Pickaxe, Tier::Stone).unwrap();
+    kit.hold(Tool::Pickaxe);
+    while spend_wear(&mut save, Tool::Pickaxe, Tier::Stone, Action::TreeFelled)
+        != pbd_core::survival::wear::Spend::Broke
+    {}
+    let mut carried = Slots::new();
+    for _ in 0..CARRIED {
+        carried.give(Item::Block(Material::Dirt), 1);
+        carried.give(Item::Block(Material::Dirt), u16::MAX);
+    }
+    let full = carried.clone();
+    let broken = Whole::Tool(Tool::Pickaxe, Tier::Stone).broken();
+    assert_ne!(
+        carried.clone().give(Item::Good(broken), 1),
+        0,
+        "the pack is full"
+    );
+    // No feet: it stays.
+    let mut none = Vec::new();
+    assert!(sweep_broken(&mut save, &mut kit, &mut carried, None, &mut none).is_empty());
+    assert!(kit.owns(Tool::Pickaxe));
+    // At the feet.
+    let feet = bevy::math::DVec3::new(0.0, 300.0, 0.0);
+    let mut dropped = Vec::new();
+    let moved = sweep_broken(
+        &mut save,
+        &mut kit,
+        &mut carried,
+        Some((feet, 12.0)),
+        &mut dropped,
+    );
+    assert_eq!(moved, vec![Whole::Tool(Tool::Pickaxe, Tier::Stone)]);
+    assert!(!kit.owns(Tool::Pickaxe));
+    assert_eq!(carried, full, "nothing in the pack moved");
+    assert_eq!(dropped.len(), 1);
+    assert_eq!(dropped[0].item, Item::Good(broken));
+    assert!((dropped[0].position - feet).length() < 2.0, "at the feet");
+    assert_eq!(save.next_drop_id(), dropped[0].id + 1, "saved as a drop");
+    assert_eq!(save.carried.as_ref(), Some(&carried));
+}
+
+/// Owner, 2026-12-01: "A broken tool cannot be held". Every broken good is
+/// drawn as no weapon and no tool: a broken tool has left the tool slot
+/// (`a_broken_tool_in_its_slot_moves_to_the_pack_and_mends_back`), and a
+/// broken weapon is its own good, which the hand never draws as the weapon.
+#[test]
+fn a_broken_tool_or_weapon_is_never_held_as_one() {
+    use pbd_core::survival::broken::{Whole, is_broken};
+    for whole in Whole::roster() {
+        let item = Item::Good(whole.broken());
+        assert!(is_broken(item), "{whole:?}");
+        assert_eq!(crate::held::weapon::weapon_of(item), None, "{whole:?}");
+    }
+}
+
+/// "A night's sleep" (owner, 2026-12-01): a bedroll is slept in from 19:00
+/// to 06:00 and the night's hours pass on the body.
+#[test]
+fn a_sleep_runs_to_six_and_the_bars_run_on_over_it() {
+    let day = pbd_core::daylight::DAY_S / 24.0;
+    assert_eq!(places::sleep_secs(12.0), None, "no sleep by day");
+    assert_eq!(places::sleep_secs(18.5), None);
+    assert!((places::sleep_secs(20.0).unwrap() - 10.0 * day).abs() < 1e-2);
+    assert!((places::sleep_secs(2.0).unwrap() - 4.0 * day).abs() < 1e-2);
+    assert_eq!(places::sleep_secs(5.8), None, "too near the dawn");
+    let mut save = survival_memory();
+    let warm = Conditions {
+        exposure: Exposure {
+            air_c: 18.0,
+            ..Exposure::default()
+        },
+        ..Conditions::default()
+    };
+    save.survive(&warm, 0.0);
+    let before = save.vitals().unwrap();
+    places::sleep_through(&mut save, &warm, 10.0 * day);
+    let after = save.vitals().unwrap();
+    assert!(after.food_fp < before.food_fp, "hungrier by morning");
+    assert!(after.water < before.water, "thirstier by morning");
+    assert!(
+        !after.is_dead(),
+        "a night's sleep on a mild night is no death"
+    );
+}
+
+/// The bedroll is the trunk's, so an Explorer world lays it, keeps it
+/// across a reload and takes it up.
+#[test]
+fn an_explorer_world_lays_and_keeps_a_bedroll() {
+    let root = temporary("explorer-bedroll");
+    let slot = saves::create_in(&root, "explorer-bedroll", 4242, WorldMode::Explorer).unwrap();
+    let at = WorldPos::new(
+        crate::sim_origin::HOME,
+        bevy::math::DVec3::new(0.0, 4801.0, 0.0),
+    );
+    {
+        let mut save = WorldSave::open(root.clone(), slot);
+        let mut carried = held("bedroll");
+        assert!(places::lay_bedroll(&mut save, &mut carried, at, Vec3::X));
+        assert!(carried.held().is_none());
+        save.drain();
+    }
+    let mut save = reopen(&root);
+    assert_eq!(places::bedroll(&save).and_then(|b| b.at), Some(at));
+    let mut hands = Slots::new();
+    assert!(places::take_up_bedroll(&mut save, &mut hands));
+    assert_eq!(hands.count(Item::Good(Good::BEDROLL)), 1);
+    let _ = std::fs::remove_dir_all(&root);
 }

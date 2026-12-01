@@ -4,6 +4,14 @@
 - [x] 1.2 `held.rs` draws `Hands::shown()`
 - [x] 1.3 `pbd-server` reads no tool today; nothing to move (design 3a)
 
+## 1a. Owner, 2026-11-29 (design 0)
+
+- [x] 1a.1 Tool slot box at the right end of the hotbar, HUD and pack; coins right of it
+- [x] 1a.2 `Hands` puts the buttons on the hands only when dual wielding (`held::left_handed`), with tests
+- [x] 1a.3 Input page texts for the left and right buttons
+- [ ] 1a.4 The bot follows the mapping (`showcase.rs`, another commit)
+- [ ] 1a.5 Play it (for the desktop session's playtest)
+
 ## 2. Readers
 
 - [x] 2.1 Route the rule readers through `Hands` (design 3a lists what is moved and what is not yet)

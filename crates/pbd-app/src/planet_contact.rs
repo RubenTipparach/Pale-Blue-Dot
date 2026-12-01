@@ -63,8 +63,42 @@ pub struct Stand {
 /// One level's records and neighbour table. `u32::MAX` marks a neighbour the
 /// set does not hold, which only the fine tier has.
 struct Tier {
-    columns: Arc<Vec<GpuCell>>,
-    neighbors: Vec<[u32; 6]>,
+    columns: Records,
+    neighbors: Links,
+}
+
+/// A tier's records: its own (the base), or the fine set's finest level read
+/// in place (run 10: copied for every new set, 6 ms of each dug block and
+/// each water tick on the main thread).
+enum Records {
+    Own(Arc<Vec<GpuCell>>),
+    Fine(Arc<FineSet>),
+}
+
+impl std::ops::Deref for Records {
+    type Target = [GpuCell];
+    fn deref(&self) -> &[GpuCell] {
+        match self {
+            Records::Own(v) => v,
+            Records::Fine(set) => &set.levels[3],
+        }
+    }
+}
+
+/// A tier's neighbour table, its own or the fine set's, as [`Records`].
+enum Links {
+    Own(Vec<[u32; 6]>),
+    Fine(Arc<FineSet>),
+}
+
+impl std::ops::Deref for Links {
+    type Target = [[u32; 6]];
+    fn deref(&self) -> &[[u32; 6]] {
+        match self {
+            Links::Own(v) => v,
+            Links::Fine(set) => &set.finest_neighbors,
+        }
+    }
 }
 
 impl Tier {
@@ -165,8 +199,8 @@ pub struct PreparedFine(FineTier);
 impl FineTier {
     fn new(set: &Arc<FineSet>) -> Self {
         let tier = Tier {
-            columns: Arc::new(set.levels[3].clone()),
-            neighbors: set.finest_neighbors.clone(),
+            columns: Records::Fine(set.clone()),
+            neighbors: Links::Fine(set.clone()),
         };
         let anchor = set.anchor;
         let tangent = anchor.any_orthonormal_vector();
@@ -259,7 +293,10 @@ impl PlanetContact {
             }
         }
         Self {
-            coarse: Tier { columns, neighbors },
+            coarse: Tier {
+                columns: Records::Own(columns),
+                neighbors: Links::Own(neighbors),
+            },
             seeds: seeds.into_boxed_slice(),
             fine: None,
         }
@@ -317,6 +354,14 @@ impl PlanetContact {
     /// are over.
     pub fn finest_cell(&self, direction: Vec3) -> Option<usize> {
         self.fine.as_ref()?.locate(direction)
+    }
+
+    /// The finest record in `direction` when the fine tier is resident
+    /// there: what the near tier draws (its tree roll and surface word).
+    pub fn finest_record(&self, direction: Vec3) -> Option<&crate::planet::GpuCell> {
+        let fine = self.fine.as_ref()?;
+        let index = fine.locate(direction)?;
+        fine.set.finest_records().get(index)
     }
 
     /// The key of the finest cell in `direction`, read from the set this
@@ -553,7 +598,7 @@ impl PlanetContact {
     /// The base level's records, which tests and the spawn walk read.
     #[cfg(test)]
     fn columns(&self) -> &[GpuCell] {
-        &self.coarse.columns
+        &self.coarse.columns[..]
     }
 
     /// Query a unit ray or any finite body-local position. Inside the fine

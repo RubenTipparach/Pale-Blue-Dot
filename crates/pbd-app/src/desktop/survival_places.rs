@@ -8,8 +8,6 @@
 use super::digging::{Aim, material_of};
 use super::menu::Screen;
 use super::slots::Hotbar;
-use bevy::asset::RenderAssetUsages;
-use bevy::mesh::{Indices, PrimitiveTopology};
 use bevy::prelude::*;
 use pbd_app::interact::{Act as Verb, Interact, Offer};
 use pbd_app::planet::{PLANET_RADIUS, PlanetContact, PlanetFine};
@@ -175,7 +173,20 @@ fn offer_places(
     walkers: Query<&avian3d::prelude::Position, With<Walker>>,
     mut interact: ResMut<Interact>,
     space: pbd_app::SimSpace,
+    sun: Res<pbd_app::sky::Sun>,
 ) {
+    // The laid bedroll, in either mode ("A night's sleep"): slept in at
+    // night, taken up by day.
+    if let Some(eye) = walking.as_deref().and_then(|w| eye_of(w, &walkers, &space))
+        && aimed_bedroll(&save, &eye, &space)
+    {
+        let verb = if places::sleep_secs(sun.clock.hour()).is_some() {
+            Verb::Sleep
+        } else {
+            Verb::TakeUpBedroll
+        };
+        interact.offer(Offer::new(verb, Good::BEDROLL.name()));
+    }
     if !save.mode().is_survival() {
         return;
     }
@@ -188,9 +199,6 @@ fn offer_places(
     let Some(eye) = walking.as_deref().and_then(|w| eye_of(w, &walkers, &space)) else {
         return;
     };
-    if aimed_bedroll(&save, &eye, &space) {
-        interact.offer(Offer::new(Verb::TakeUpBedroll, Good::BEDROLL.name()));
-    }
     if held == Some(Item::Good(Good::STRAW))
         && let (Some(fine), Some(contact)) = (fine, contact)
         && aimed_cactus(&fine, &contact, &eye).is_some()
@@ -235,21 +243,19 @@ fn use_places(
     mut hotbar: ResMut<Hotbar>,
     mut survival: ResMut<Survival>,
     mut did: MessageWriter<pbd_app::missions::Did>,
-    (aim, fine, contact, walking, sun): (
+    (aim, fine, contact, walking, mut sun, air): (
         Res<Aim>,
         Option<Res<PlanetFine>>,
         Option<Res<PlanetContact>>,
         Option<Res<WalkingState>>,
-        Res<pbd_app::sky::Sun>,
+        ResMut<pbd_app::sky::Sun>,
+        Option<Res<pbd_app::atmosphere::Air>>,
     ),
     walkers: Query<&avian3d::prelude::Position, With<Walker>>,
     space: pbd_app::SimSpace,
     farm: Option<Res<pbd_app::config::FarmConfig>>,
 ) {
     if !keys.just_pressed(KeyCode::KeyF) || *screen != Screen::Playing {
-        return;
-    }
-    if !save.mode().is_survival() {
         return;
     }
     let Some(act) = interact
@@ -259,6 +265,64 @@ fn use_places(
     else {
         return;
     };
+    // The bedroll's, in either mode ("A night's sleep").
+    match act {
+        Verb::TakeUpBedroll => {
+            if places::take_up_bedroll(&mut save, &mut hotbar.0) {
+                info!("SURVIVAL bedroll taken up");
+            }
+            return;
+        }
+        Verb::Sleep => {
+            let hour = sun.clock.hour();
+            let Some(secs) = places::sleep_secs(hour) else {
+                return;
+            };
+            let before = save.vitals();
+            // The night's hours on the body, as it lies still where it is.
+            if save.mode().is_survival() {
+                let mut conditions = pbd_core::survival::Conditions::default();
+                if let (Some(air), Ok(position)) = (air.as_deref(), walkers.single()) {
+                    let up = space.origin().up_at(position.0);
+                    conditions.exposure =
+                        pbd_core::survival::temperature::Exposure::from_sample(&air.now.sample(up));
+                }
+                conditions.exposure.worn = play::WornRecord::of(&save).worn();
+                places::sleep_through(&mut save, &conditions, secs);
+                survival.vitals = save.vitals();
+            }
+            sun.clock.advance(secs);
+            let after = save.vitals();
+            let num = |v: &Option<pbd_core::survival::Vitals>, k: usize| {
+                v.as_ref().map_or(f64::NAN, |v| match k {
+                    0 => v.water,
+                    1 => v.food_fp,
+                    _ => f64::from(v.body_c),
+                })
+            };
+            info!(
+                "SLEPT from {hour:.2} to {:.2} ({:.1} h); water {:.0} -> {:.0}, food {:.0} -> {:.0}, body {:.2} -> {:.2} C",
+                sun.clock.hour(),
+                secs / (pbd_core::daylight::DAY_S / 24.0),
+                num(&before, 0),
+                num(&after, 0),
+                num(&before, 1),
+                num(&after, 1),
+                num(&before, 2),
+                num(&after, 2)
+            );
+            did.write(pbd_app::missions::Did::new(
+                pbd_core::missions::Kind::Sleep,
+                "bedroll",
+                1,
+            ));
+            return;
+        }
+        _ => {}
+    }
+    if !save.mode().is_survival() {
+        return;
+    }
     let water_now = save.vitals().map_or(0.0, |v| v.water as f32);
     match act {
         Verb::UseStill => {
@@ -331,9 +395,7 @@ fn use_places(
                 }
             }
         }
-        Verb::TakeUpBedroll if places::take_up_bedroll(&mut save, &mut hotbar.0) => {
-            info!("SURVIVAL bedroll taken up");
-        }
+
         _ => {}
     }
 }
@@ -351,6 +413,7 @@ fn lay_bedroll(
     mut hotbar: ResMut<Hotbar>,
     walkers: Query<&avian3d::prelude::Position, With<Walker>>,
     space: pbd_app::SimSpace,
+    mut did: MessageWriter<pbd_app::missions::Did>,
 ) {
     if *screen != Screen::Playing || !buttons.just_pressed(MouseButton::Right) {
         return;
@@ -374,6 +437,11 @@ fn lay_bedroll(
     let at = o.to_world(ground);
     if places::lay_bedroll(&mut save, &mut hotbar.0, at, heading) {
         info!("SURVIVAL bedroll laid");
+        did.write(pbd_app::missions::Did::new(
+            pbd_core::missions::Kind::Place,
+            "bedroll",
+            1,
+        ));
     }
 }
 
@@ -592,82 +660,20 @@ fn draw_still_water(
 
 // ------------------------------------------------------- the bedroll's look
 
-/// The bedroll's size, m: across, along, and its pad's thickness.
-const BEDROLL_W: f32 = 0.78;
-const BEDROLL_L: f32 = 1.95;
-const PAD_M: f32 = 0.05;
-/// The rolled head end: its height over the pad, and its length along.
-const ROLL_M: f32 = 0.15;
-const ROLL_SHARE: f32 = 0.09;
+/// The laid bedroll's baked model (`tools/art/bedroll_model.py`): one
+/// shaped surface, x across, y up, z along with the head at -z.
+const BEDROLL_GLB: &[u8] = include_bytes!("../../../../assets/models/props/bedroll.glb");
 
-/// The bedroll's height over the ground at `(u, v)` across and along it,
-/// 0..1 each (`v` 0 at the head): one surface, the pad's long edges rolled
-/// down into the ground, the foot rounded off, and the rolled blanket at
-/// the head swelling out of the pad rather than set on it.
-pub fn bedroll_height(u: f32, v: f32) -> f32 {
-    let s = (2.0 * u - 1.0).abs();
-    let smooth = |x: f32| {
-        let x = x.clamp(0.0, 1.0);
-        x * x * (3.0 - 2.0 * x)
-    };
-    // The pad's long edge rolls down over its last few centimetres; the
-    // head's roll tapers into it over a wider band, as a rolled blanket's
-    // ends do.
-    let across = smooth((1.0 - s) / 0.12);
-    let roll_across = smooth((1.0 - s) / 0.35);
-    let foot = ((1.0 - v) / 0.04).clamp(0.0, 1.0);
-    let foot = foot * foot * (3.0 - 2.0 * foot);
-    let head_edge = (v / 0.02).clamp(0.0, 1.0);
-    let r = ((v - ROLL_SHARE) / ROLL_SHARE).clamp(-1.0, 1.0);
-    let roll = ROLL_M * (1.0 - r * r).max(0.0) * roll_across;
-    across * PAD_M * foot * head_edge + roll
-}
-
-/// The laid bedroll's mesh, in its own frame: x across, y up, z along with
-/// the head at -z. Normals are smooth over the whole surface (worked out
-/// from the height's own slope); UVs run once across and twice along, so
-/// the hide binding is at the long edges and the wool's weave repeats.
+/// The bedroll's mesh, read from its baked file.
 pub fn bedroll_mesh() -> Mesh {
-    const NX: u32 = 14;
-    const NZ: u32 = 48;
-    let mut positions = Vec::new();
-    let mut normals = Vec::new();
-    let mut uvs = Vec::new();
-    let du = 1.0 / NX as f32;
-    let dv = 1.0 / NZ as f32;
-    for j in 0..=NZ {
-        for i in 0..=NX {
-            let (u, v) = (i as f32 * du, j as f32 * dv);
-            let h = bedroll_height(u, v);
-            positions.push([(u - 0.5) * BEDROLL_W, 0.008 + h, (v - 0.5) * BEDROLL_L]);
-            let e = 1e-3;
-            let dhdx = (bedroll_height((u + e).min(1.0), v) - bedroll_height((u - e).max(0.0), v))
-                / (2.0 * e * BEDROLL_W);
-            let dhdz = (bedroll_height(u, (v + e).min(1.0)) - bedroll_height(u, (v - e).max(0.0)))
-                / (2.0 * e * BEDROLL_L);
-            normals.push(Vec3::new(-dhdx, 1.0, -dhdz).normalize().to_array());
-            uvs.push([u, v * 2.0]);
-        }
-    }
-    let mut indices = Vec::new();
-    let row = NX + 1;
-    for j in 0..NZ {
-        for i in 0..NX {
-            let a = j * row + i;
-            let (b, c, d) = (a + 1, a + row, a + row + 1);
-            indices.extend([a, c, b, b, c, d]);
-        }
-    }
-    Mesh::new(
-        PrimitiveTopology::TriangleList,
-        RenderAssetUsages::default(),
-    )
-    .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, positions)
-    .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, normals)
-    .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, uvs)
-    .with_inserted_indices(Indices::U32(indices))
+    let meshes =
+        pbd_app::models::read_glb(BEDROLL_GLB).unwrap_or_else(|e| panic!("bedroll.glb: {e}"));
+    meshes
+        .iter()
+        .find(|m| m.name == "bedroll")
+        .unwrap_or_else(|| panic!("bedroll.glb: no mesh bedroll"))
+        .to_mesh()
 }
-
 /// The laid bedroll, drawn where it lies (render frame from its
 /// body-relative f64 point, as a bag is), lit by the field as the ground.
 #[allow(clippy::too_many_arguments)]
@@ -725,36 +731,21 @@ fn draw_bedroll(
 mod tests {
     use super::*;
 
-    /// One shape: the pad's long edges meet the ground, the head's roll
-    /// rises out of the pad, and the surface has no step anywhere (its
-    /// normals are smooth).
+    /// One baked shape: the pad's long edges meet the ground, the head's
+    /// roll rises out of the pad, and every normal faces up out of it (a
+    /// smooth surface, no step or box anywhere).
     #[test]
     fn the_bedroll_is_one_shaped_piece() {
-        assert!(
-            bedroll_height(0.0, 0.5) < 1e-3,
-            "the long edge meets the ground"
-        );
-        assert!(bedroll_height(1.0, 0.5) < 1e-3);
-        let pad = bedroll_height(0.5, 0.5);
-        assert!((pad - PAD_M).abs() < 1e-3, "{pad}");
-        let roll = bedroll_height(0.5, ROLL_SHARE);
-        assert!(roll > pad + 0.09, "the head is rolled: {roll}");
-        for j in 0..200 {
-            for i in 0..50 {
-                let (u, v) = (i as f32 / 50.0, j as f32 / 200.0);
-                let a = bedroll_height(u, v);
-                let b = bedroll_height(u + 0.02, v);
-                let c = bedroll_height(u, v + 0.005);
-                assert!(
-                    (a - b).abs() < 0.04 && (a - c).abs() < 0.04,
-                    "a step at {u} {v}"
-                );
-            }
-        }
-        let mesh = bedroll_mesh();
-        assert!(mesh.attribute(Mesh::ATTRIBUTE_UV_0).is_some());
+        let meshes = pbd_app::models::read_glb(BEDROLL_GLB).unwrap();
+        let m = meshes.iter().find(|m| m.name == "bedroll").unwrap();
+        let low = m.positions.iter().map(|p| p[1]).fold(f32::MAX, f32::min);
+        let high = m.positions.iter().map(|p| p[1]).fold(f32::MIN, f32::max);
+        assert!(low < 0.01, "the long edge meets the ground: {low}");
+        assert!(high > 0.18 && high < 0.22, "the head is rolled: {high}");
+        assert!(m.normals.iter().all(|n| n[1] > 0.3), "smooth, facing up");
+        assert_eq!(m.uvs.len(), m.positions.len());
+        assert!(bedroll_mesh().attribute(Mesh::ATTRIBUTE_UV_0).is_some());
     }
-
     /// The still's water rises in its cup as it fills, inside the cup's
     /// wall, from its floor to under its rim.
     #[test]

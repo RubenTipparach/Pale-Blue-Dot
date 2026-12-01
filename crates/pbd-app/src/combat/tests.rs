@@ -312,3 +312,17 @@ fn a_weapon_wears_per_hit_and_breaks() {
     );
     assert!(explorer.records.get(WEAPON_WEAR_KIND, 0).is_none());
 }
+
+#[test]
+fn a_weapon_beside_a_tool_leaves_the_tools_button_to_dig() {
+    // Held alone it claims every click, as before dual wield.
+    assert!(weapon_claims(true, true, false, false, false));
+    // Beside a tool: idle, the tool's aim and right button are free.
+    assert!(!weapon_claims(true, true, true, false, false));
+    // Its own button down, or its swing running on: a strike's.
+    assert!(weapon_claims(true, true, true, true, false));
+    assert!(weapon_claims(true, true, true, false, true));
+    // No weapon, or not playing: nothing claimed by it.
+    assert!(!weapon_claims(false, true, true, true, true));
+    assert!(!weapon_claims(true, false, false, true, true));
+}

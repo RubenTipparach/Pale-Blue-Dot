@@ -208,14 +208,34 @@ The owner, 2026-11-22: "for planning survival: can you add tool degredation?".
   (`tool_uses`, by tier): stone 60, bronze 160, iron 320, steel 640. The rod
   has one number per tier as well. These are starting values for the owner
   to play with, not a balance claim.
-- **A worn-out tool breaks but is not lost.** At zero uses it becomes a
-  broken tool in the same slot: it works as bare hands (`held-swing`'s
-  punch), its icon is cracked, and the line "Pickaxe broke" shows once.
+- **A worn-out tool breaks but is not lost.** At zero uses it leaves the
+  tool slot and the hand at once and goes into the pack as a broken item
+  (the owner, 2026-11-30: "Broken pickaxe cannot be equipped it must be
+  removed from equipment an placed as inventory with broken pickaxe icon";
+  and "apply these rules to other tools as well, including hammers and
+  mallets"). This replaces the first plan, a broken tool kept in its slot
+  that worked as bare hands. With no room in the pack, the broken item is
+  dropped at the feet as a world drop, written with the slots in the same
+  pass, and picked up like any other drop once there is room (run 11).
+  - Every wearer has one: the rod, shovel, pickaxe and axe at each tier,
+    each melee weapon, the bow, the straw, the mallet and each hammer. A
+    broken one is a good, `broken-<tier>-<tool>` or `broken-<code>`, saved
+    by its code like any good, named "Broken <name>", with the tool's own
+    icon cracked (`tools/art/broken_icons.py`, one script for the roster).
+  - A broken tool is not a tool: it cannot be put in the tool slot,
+    selected into the hand or used. If the pack is full it drops at the
+    feet. The line "Pickaxe broke" shows once, with the crack.
+  - The wear count of what broke reads full again once it has left, so a
+    second one of the same kind carried is not broken with it.
+  - A save that holds a broken tool in its slot (written before this) is
+    moved on open: the tool leaves the slot for the pack as its broken item.
   Nothing the player made disappears, in keeping with "Saved games survive".
 - **Repair.**
   - At the workbench: half the tool's head materials, rounded up (`tool-crafting`'s recipe for that tool and tier), restore all its uses.
   - In a town: the smith or the trader repairs it for coins, priced from the tool's value (`townsfolk` design 5) times the share worn.
-  - A broken tool is repaired the same way.
+  - A broken tool is repaired the same way: the workbench takes the broken
+    item with the materials and gives the working tool back, into the tool
+    slot if it is empty, else into the pack.
   - Repairing never raises a tier.
 - **What the player sees, Survival only:**
   - a thin bar along the bottom of the tool's slot icon (UI, so the icon's
@@ -636,11 +656,11 @@ which to follow.
 | | `fend-off` | Drive off a predator | `sword` | make a predator flee or kill it (**new** kind `drive-off`) | - |
 | Fishing (`fishing`) | `rod` ... `sea-fishing` | the starter tree's own | `fire` | as `missions.ron` | as today |
 | Farming (`farming`) | `find-seeds` ... `feast` | the starter tree's own | `fire` | as `missions.ron` | as today |
-| Shelter and weather (`shelter`) | `first-night` | The first night | `fire` | be out past 20:00 and alive at 06:00 (**new** kind `dawn`) | `bedroll` |
-| | `warm-up` | Warm by the fire | `first-night` | warm from cold to fine within a fire's reach (**new** kind `warm`) | `wool-cloak` |
+| Shelter and weather (`shelter`) | ~~`first-night`~~ | ~~The first night~~ (removed 2026-12-01, owner: "remove see dawn mission please", "that mission pointless"; sleeping and the dawn are taught by the trunk's "A night's sleep" after "Make a fire") | - | - | - |
+| | `warm-up` | Warm by the fire | `fire` | warm from cold to fine within a fire's reach (**new** kind `warm`) | `wool-cloak` |
 | | `dress-weather` | Dress for the weather | `warm-up` | wear a straw hat or a wool cloak (**new** kind `wear`) | - |
-| | `cool-down` | Out of the heat | `first-night` | cool from hot to fine (**new** kind `cool`) | - |
-| | `relight` | Relight a torch | `first-night` (`torch`) | relight a torch the rain put out (`wildfire`; **new** kind `relight`) | - |
+| | `cool-down` | Out of the heat | `fire` | cool from hot to fine (**new** kind `cool`) | - |
+| | `relight` | Relight a torch | `fire` (`torch`) | relight a torch the rain put out (`wildfire`; **new** kind `relight`) | - |
 | | `put-out` | Put out a fire | `relight` | put out 3 burning cells with water (`wildfire`; **new** kind `douse`) | - |
 | In the water (`water`) | `long-swim` | A long swim | `fire` | swim 100 m without being winded (kind `swim`, held) | - |
 | | `hold-breath` | Hold your breath | `long-swim` | stay under for 15 s and surface (**new** kind `dive`) | - |
@@ -1468,6 +1488,345 @@ before the code (recommendations taken, ask only with screenshots):
   bot's clock steps at most 0.1 s a frame, so a run takes many times its
   game time. Its stills say so.
 
+### Run 4 (2026-11-30): the bot's fixes, and checkpoints
+
+Run 3 (`docs/screenshots/2026-11-29-survival-bot-3/`) stalled in a pit, hunted
+with soil in hand and never closed on an animal. Fixed in the bot
+(`desktop/showcase.rs`, recommendations taken, ask only with screenshots),
+each with a unit test where it is pure:
+
+- **Pit escape** never repeats a plan: a one-block rim with room over it is
+  jumped first; each give-up after 90 s takes the next exit cell
+  (`pit_exit_choice`) and walks away 90, 180, 270 degrees round
+  (`pit_leave_turn`) for eight seconds before trying again.
+- **The hunt** re-selects its weapon before every approach and stroke (a
+  climb out's block select was taking the slot; the game's pickups were not:
+  `Slots::give` fills the first empty slot, never the selected one). It
+  strikes only near the animal, so a planned dig on the way is the tool's on
+  its own button; runs straight at a live animal within 16 m while not held
+  (`hunt_chases`), sprinting past 6 m; a panel left up past 8 s is shut.
+- **`Dive(s)`** swims out to three metres of water and lets every key go
+  (the game has no dive key: a swimmer sinks unless the jump is held), until
+  the death; **`Revive`** sinks onto a bag on a sea floor and swims to shore
+  after; **`SwimOut(m)`** swims away from the shore. The long swim is
+  `Swim("reef")`: open water from the shore out to the nearest reef.
+- **Far stations**: a campfire or bench far off and short of what a new one
+  takes gathers it (stone dug, logs chopped) and makes one where it is; a
+  chest made for junk gets planks enough for the bench and the chest.
+- **Checkpoints** (owner, 2026-11-30: "You also shouldn't have to start from
+  scratch every time. Save checkpoints"): a showcase playing `--world <w>`
+  copies the world to `<w>-ckpt-<next shot>` after each passed shot, and
+  `--world <that> --showcase-from <n>` resumes it at the saved place and
+  clock (`Launch::resume_checkpoint`).
+- **The heat, the still and the drown** have a second shot list,
+  `phase-4-survival-kit` (with `--survival-kit`), starting in Tahal's desert.
+
+### Run 5 (2026-11-30): repair, the still, a jump that hurt
+
+Shots and the README in `docs/screenshots/2026-11-30-survival-bot-5/`.
+Written up before each code change (recommendations taken, ask only with
+screenshots):
+
+- **A standing jump hurt in low gravity (game bug).** Walking about on the
+  trunk's start, every jump took `SURVIVAL hit Fall for 0.8`. The jump is
+  12 m/s on every body, and a jump comes down at the speed it went up; the
+  safe speed is `sqrt(2 g 3.5 m)`, which is under 12 m/s on any body below
+  about 0.82 g (13.2 m/s at 1 g; the start's body reads about 20 m/s^2,
+  11.8 m/s). Fix: a landing no faster than the walker's own jump speed plus
+  0.3 m/s never hurts (`fall::fall_damage` takes the jump speed; the tick
+  passes `WalkingConfig::jump_speed`). Falls past a jump's own speed are
+  judged as before. `fall::tests::a_standing_jump_never_hurts_in_low_gravity`.
+  **Run 6 found it was not enough:** the trunk run still logged
+  `SURVIVAL hit Fall for 0.8` a dozen times in its first minutes, each a
+  bot jump landing a few tenths of a metre lower than it left (12.5 m/s
+  against 12.3 allowed). Fix: a jump (the feet rose more than 0.2 m above
+  the takeoff) is judged on the drop below its takeoff, not from its apex
+  (`fall::judged_drop`; the tick keeps the takeoff radius). Jumping off a
+  real ledge still hurts by how far below the takeoff it lands.
+  `fall::tests::a_jump_landing_a_little_lower_never_hurts_in_low_gravity`.
+- **Bot: `Repair`** walks to the nearest workbench with the worn tool in
+  hand, F, presses the REPAIR plaque (`BenchRepairPlaque`, through the
+  same pointer press as every panel control), shuts it. **`UseAt(block)`**
+  walks to a placed block (the still), looks at it and presses F.
+- **Bot: a full pack of kit with no junk** looped its clearing for minutes
+  (the hotbar swap with nothing to swap); the clearing now stops when no
+  junk is left, and drops from the pack itself after two swaps.
+- **An empty bucket would not fill from a bank above the sea (game bug).**
+  With no ground in reach the click had no target, so the bucket never
+  filled though water lay inside reach. Fix: when the empty bucket is held
+  and the ray finds no solid ground, it marches again treating water as a
+  stop, the same rule the bucket's own fill march uses
+  (`digging::dig_and_place`).
+- `--survival-kit` carries a bucket for the still (a test instrument).
+- New shot lists: `phase-4-survival-rest` (wear, repair, the still),
+  `phase-4-survival-cold` (tundra at dusk), `phase-4-survival-heat` (a
+  desert at 13:30 on day 172).
+
+### Open for the owner after run 6 (2026-11-30): heat, cold, the shovel icon
+
+Measured with `SURVIVAL_FEEL` (every 10 s) on the desktop, shots in
+`docs/screenshots/2026-11-30-survival-bot-5/`. Climate and the art are
+the owner's call; nothing was changed.
+
+- **Heat stroke is out of reach in normal play.** The config needs a feel
+  of at least 34.3 C to make the body hot (38 C) and 51 C (41 C with the
+  water bar under 15) for a heat stroke (40 C). Measured:
+  - `phase-4-survival-heat` (the `desert` spawn, 24.1 S 3.0 W, 66-72 m
+    elevation, on the ground, 13:30), day 172 (its winter) and day 355
+    (its summer): air 12.6-13.7 C, sun up to 733 W/m2, humidity
+    0.31-0.56, feel 12.6-18.0 C, body 37.00 C throughout, sprinting 60 s
+    included (`20-heat-desert-midday.png`).
+  - Run 4, Tahal (1.7 S 1.3 W, 15.9 m, noon): body 37.0 C after 150 s in
+    the sun.
+  - The trunk's start (11.5 S 25.0 W, about 5 m) at midday: air 23 C, feel
+    25.6 C.
+  The generated desert air never reaches the 34 C the body needs, so heat,
+  exhaustion and stroke never happen. Options: warmer desert air, a lower
+  comfort top (26 C) or hot target, or a stronger sun term (6 C at
+  1000 W/m2). Recommendation for the survey with these shots: raise the
+  desert's afternoon air to 35-45 C in a new generator version (saves keep
+  theirs), since a desert at 13 C is the odd number, not the body model.
+- **Cold barely bites on the tundra at dusk.** `phase-4-survival-cold`
+  (the `tundra` spawn, 64.6 S 28.4 E, 58.6 m, 1.6 m above ground on a
+  branch, 18:00 to 18:10): air 8.2-8.4 C, feel 7.7-8.7 C, body 36.94 ->
+  36.84 C in ten minutes (`21-cold-tundra-dusk.png`). The body is cool at
+  36 C, which needs a feel of 0 C or less; cold (35.5 C) needs -5 C and
+  hypothermia (34.5 C) -15 C. Wet and in water (-5 C, -4 C) and wind are
+  the only ways under it here. Same question as the heat: the tundra's air,
+  or `cold_c_per_c` (0.10).
+- **The shovel's icon: closed (owner, 2026-12-01: "I didn't have problems
+  with how weapons look. That's a you problem").** Not an open item.
+- **The soft landing was not staged in the game.** `--height` needs
+  `--fly`, and no bot act climbs above deep water. The rule (water 2 layers
+  or deeper cancels a fall) is pinned by
+  `fall::tests::a_fall_into_deep_water_does_not_hurt`; staging it (a pillar
+  in the sea, then a step off) is left for the desktop's next run.
+
+### Run 6 measurements left open (2026-11-30)
+
+- **The path picker's main-thread cost is Bevy's text and layout.**
+  `perf-picker-swim` on `bot6-ckpt-9` with the `system-times` build
+  (desktop, RTX 3070, 1440x900, fast profile, 11.5 S 25.1 W): standing in
+  play, `ui_layout_system` about 0.9 ms and `measure_text_system` under
+  0.1 ms a frame; with the picker up over the mission tree,
+  `measure_text_system` 3.9-5.6 ms, `ui_layout_system` 3.4-4.5 ms and
+  `text_system` 1.6 ms, every frame. `path_picker::paint` and
+  `mission_tree::relayout` write only on a change, so the per-frame
+  re-measure is not found yet; the next step is a change-detection probe
+  (`Changed<Text>`/`Changed<Node>` counts per frame under the picker).
+  Not fixed this run, so no before/after.
+- **The bot cannot cook at a campfire in a pit** (trunk shot 15, 13.07 S
+  25.15 W, 20.9 m, in a dug pit): it stands 1.5 m from the fire with the
+  ray on the soil beside it (`aim Soil`, no F prompt) and retries for
+  minutes. Bot issue, open; the body read 38.0 C beside the fire, the only
+  "hot" seen in any run.
+
+### Run 7 (2026-11-30): the picker's text, the hole by the fire, the desert's day
+
+Shots and the README in `docs/screenshots/2026-11-30-survival-bot-7/`.
+Measured first, each finding written here before its change
+(performance needs no permission; the rest recommendations taken, ask
+only with screenshots):
+
+- **The path picker's 9-12 ms was the mission tree's text written every
+  frame (perf).** A change probe in the `system-times` build
+  (`cpu_times::system_times::count_ui_changes`, logged as `UI_CHANGES`:
+  entities per frame with a changed `Text`, `TextFont`, `Node`,
+  `ContentSize`, `ImageNode`... named by their first component of ours)
+  showed, with the picker up, `Text`, `TextColor` and `ContentSize`
+  changed on every card's title, sub, objectives and detail: about 330
+  texts a frame. `mission_tree::paint` runs whenever `Missions` is
+  touched (every frame in play) and its `set_text` compared before
+  writing but took `&mut Text`, so passing the query's `Mut` through
+  `DerefMut` marked each text changed anyway; Bevy then measured, laid
+  out and re-shaped them all. Fix: `set_text` takes the `Mut` and writes
+  only on a difference. The same probe found every hotbar and pack icon
+  (`SlotIcon`, 124 a frame) and the bench's wells (`WellIcon`, 80) marked
+  changed every frame in play by `slots::paint_icon` writing its fields
+  unconditionally, and the survival HUD's bar fills, breath bubbles,
+  heat warning and line written each frame; all now write only on a
+  change. The picture is the same: only writes of equal values are
+  skipped.
+  Before and after in one sitting (desktop, RTX 3070, 1440x900, fast
+  profile with `system-times`, `perf-picker-swim` on `bot7-ckpt-9`,
+  11.5 S 25.1 W): picker up, frame p50 31.9 -> 16.5 ms, p99 38.7 ->
+  22.4 ms, main thread p50 23.8 -> 13.8 ms; `measure_text_system`
+  5.1-5.4 -> under 0.1 ms, `text_system` 1.5 -> under 0.1 ms,
+  `ui_layout_system` 4.0-4.2 -> 2.3-2.5 ms. Standing in play and the
+  swim unchanged within the spread (p50 16.6 ms, vsync). The swim's
+  58 ms spike of run 6 did not recur (max 36.7 before, 31.8 after); the
+  main thread's 25-28 ms frames every 10 s in play are open, named by
+  `SYSTEM_WORST` (now listing calls over 8 ms) in the trunk run's log.
+- **The bot could not cook at a campfire beside its hole** (run 6's
+  stall): the aim at the fire's ground missed from the hole, and the walk
+  back in and the same aim looped. A miss now tries the next way in
+  (`station_retry`): another aim point, then backing off to 3.5 m, then
+  climbing out until level with the fire's ground.
+- **The bot hunted from a ravine for minutes**: its quarry 5 m off and
+  2 m up, the weapon select and the walk's way out took the slot in turn.
+  A hunt more than 1.4 m below a quarry within 10 m now builds up first
+  (`hunt_climbs`), and the climb takes dry grass and sand as well as dirt.
+- **The desert at 13 C was the shot list's day, not the climate.** The
+  year is 100 days (`daylight::YEAR_DAYS`) and day 0 is the summer
+  solstice of the compass's south; runs 5 and 6 used Earth's day numbers,
+  355 and 172, which put the sun north of the equator, the desert's
+  winter. `phase-4-survival-heat` now plays day 100;
+  `daylight::tests::the_southern_summer_is_day_zero_of_every_hundred`.
+  Measured again on day 100 (24.12 S 2.96 W, 65.6 m, from 13:30): sun
+  818-825 W/m2 (733 on day 355), air still 14.2-14.6 C, feel 19.1-19.5 C,
+  body 37.00 C. No bug in the season, hemisphere or hour: the desert is
+  cool in the atmosphere as designed, and heat stays the owner's
+  question (run 6's open item).
+- **Ordinary jumps no longer hurt** (run 6's `fall::judged_drop`): the
+  trunk's first 15 shots logged three `SURVIVAL hit Fall`, each a walk
+  off a 2-5 m ledge, none a jump on flat ground or a small step.
+- **A fall was judged across a move by the game (game bug).** Woken
+  after drowning, the walker was put at the spawn before its ground had
+  loaded, lifted out of it and judged a 7 m fall (`SURVIVAL hit Fall for
+  22.1`). Fix: a frame whose radius moves by more than the body's own
+  speed along up could carry it (plus a metre) carries no fall across
+  (`fall::moved_not_fell`, `fall::tests::a_move_by_the_game_is_not_a_fall`).
+- **Cook meat stayed open**: six resumes in the same world left the bot in
+  holes beside two campfires, the last aim on the block under the fire's
+  dug-out ground. The shot was skipped and shots 16-22 passed to the end.
+- **The soft landing is staged but not yet judged**: `Pillar(n)` and
+  `Leap` acts and a `SURVIVAL_LANDING` log line; the pillar stands, the
+  leap landed in shallows after the bot's own rescue moved it.
+
+### Run 8 (2026-11-30): spared stations, a start past the intro, repo checkpoints
+
+Shots and the README in `docs/screenshots/2026-11-30-survival-bot-8/`.
+Recommendations taken (ask only with screenshots) unless marked as the owner's:
+
+- **The bot never digs round a placed station.** Run 7's holes beside the
+  campfire came from the walk's fallbacks (dig through, up and out) and the
+  climb. Every dig stroke whose hit lies within 5 m across the ground of a
+  campfire, workbench or forge, and less than a cell over its floor, is
+  dropped (`showcase::spare_stations`, `station_spares`; the station's own
+  cell is still taken, a block over the head in a hole still dug). A
+  station not reached in 45 s is replaced: a fresh one made and placed
+  where the bot stands. Test: `the_ground_round_a_station_is_spared`.
+  Cook meat passed on the first try (from-fire shot 8).
+- **A start past the intro (owner: "the first few missions are intro
+  missions NOT related to actual SURVIVAL mechanics").** `--intro-done`
+  marks "Make a fire" done on joining a world (its parents close with it,
+  the picker opens) and gives the intro's results: stone axe, shovel and
+  pickaxe recorded in the save's hand, a workbench and a campfire in the
+  pack (`missions::IntroDone`, `survival_kit::give_intro`; test
+  `the_intro_is_marked_done_once`). `phase-4-survival-from-fire` plays the
+  trunk from the picker, the bench and fire set down by the bot's input.
+- **Checkpoints live in the repository (owner: "SAVE THEM IN THE GOD DAMN
+  REPO").** `assets/checkpoints/survival/<step>/`, about 2 MB each, one
+  after the intro and one before each survival step reached, overwritten
+  by newer passes; copied to `saves/` to resume. Listed in the README.
+- **The soft landing is staged, not yet judged.** `DeepShore` finds a beach
+  cell 0.3-3 m over the sea with water over two layers deep the next cell
+  out (one sample every 2 m round each ring); `StepOff` walks off a pillar
+  without a jump or a run, with no rescue while the pillar stands. The
+  walks to the shore stalled or ended on a bank and the pillar was begun on
+  a ledge, so no water landing was judged. Dry landings seen on the way:
+  4 m hurt 2.3-12.3, 5 m 9.5, 7 m 22.2, under 3 m none.
+- **The 25-28 ms main-thread frames (perf, measured, not fixed).** A
+  `SYSTEM_SLOW` probe (every system call over 12 ms, with its time) in the
+  `system-times` build over a 6-minute walk on the coast (12.4 S 22.5 W):
+  after the loading burst, the only call over 12 ms on the slow frames was
+  the instrument's own `system_times::report` (16.5 ms every 30 s). The
+  slow frames (20-28 ms main, at 3-5 s intervals, not a clean 10 s) are
+  several mid-size systems together while walking: `farm::offer` and
+  `fruit::offer` 1.5 ms each a frame, `glow_plants::offer` 0.9 ms (their
+  eye-ray rechecks run every frame the eye moves), with
+  `count_ui_changes` 1.5 ms of probe. `SURVIVAL_FEEL` is one log line every
+  10 s and is not among them. No change made, so no before/after; the next
+  step is the offers' rechecks while walking.
+- **Clippy on the new toolchain** (`pbd-core`): `as_chunks` for constant
+  chunks, `fill` for a slice, one `allow` with a reason on
+  `farming::plant`'s eight inputs.
+
+### Run 9 (2026-11-30): the straw, the swim and the dive from checkpoints; the offers' scans
+
+Shots and the README in `docs/screenshots/2026-11-30-survival-bot-9/`.
+Recommendations taken (ask only with screenshots):
+
+- **The straw's fibre loop.** Run 8's shot 4 picked up fibre with a tool
+  in hand: the drink had left the bot under the lake's surface, the walk
+  out dug with the shovel and pickaxe, and F with the shovel tilled the
+  grass, so no fibre came and each piece was given up after 40 s. The shot
+  now walks to the lake's bank first (`Fresh`), and `PickUp` puts any tool
+  away before it presses F. Passed from `04-straw` (fibre, then the straw,
+  in 37 s).
+- **The long swim swims 100 m, not to a reef.** The mission counts 100 m
+  swum; the reef 440 m off was a target the walk could not reach (it waded
+  on a shallow bank, "no nearer in 30 s"). The shot is now `Shore,
+  SwimOut(130)`. `SwimOut` heads for the deepest water round about (24
+  ways, the height field 10-40 m out), counts only the metres the missions
+  count (over a floor a metre down, the feet under the sea's level,
+  `swum_here`), holds Space a third of each second as `Swim` does (held
+  all the time it lifted the feet out of the counted water), and turns
+  toward deeper water after 5 s without a swum metre (it ran aground on a
+  bank across a bay at 89 m). Passed from `13-long-swim` in 35 s.
+- **The dive goes to deep water first.** A dive begun with dry feet or over
+  water less than 2 m deep (a resume from a checkpoint on land, or a swim
+  that ended in the shallows) queues `Shore, SwimOut(30)` before it lets
+  go, at most twice (`dive_needs_sea`); a diver still within 1.6 m of the
+  top after 8 s swims on toward deeper water (it floated 1.1 m under for
+  minutes on a shelf). The shot ends on the mission (`until:
+  ["hold-breath"]`): after the drowning the dive's own death count had
+  reset and it ran its full 400 s. Passed from `14-hold-breath` in 43 s,
+  and wake-and-fetch after it.
+- **Checkpoints carry their edits.** A global `*.log` ignore kept every
+  checkpoint's `edits.v1.log` (the bench and fire set down, the ground
+  dug) out of the repository; `.gitignore` now lets them in and
+  `.gitattributes` keeps the checkpoints byte for byte (`-text`).
+- **A fall into water was always judged as no depth (a game bug, fixed).**
+  The landing read `WaterState::depth`, the water over the feet, which on
+  the frame a falling body first gets wet is a few centimetres: every
+  water landing logged `depth_layers: 0` and hurt as ground. Design 3
+  means the water's depth at the landing: `Sea::depth_to_bed` steps down
+  the column from the feet to the first solid layer (the height field's
+  floor off the tier) and the landing is judged by that
+  (`walking::tests::the_water_is_measured_down_to_its_bed`).
+  `SURVIVAL_WATER_DEPTH` logs it.
+- **The soft landing is still not judged in deep water.** From
+  `landing-03-deep-shore` the falls (bank 4.8 m plus a pillar, stepped off
+  at a run, which StepOff now holds so the body clears the shallow cell
+  next to the pillar) came down in water 1.55-1.83 m to the bed, one
+  layer: 10.1 m hurt 38.5, 5.0 m hurt 9.4. `DeepShore`'s "2 m deep" by
+  the height field is under 2 m from the drawn sheet to the bed; it now
+  asks 3.5 m at 3 and 5 m out (`DEEP_SHORE_M`), and no such shore lies
+  within 600 m of 12.40 S 22.55 W. A bank up to 10 m over the sea now
+  counts as a shore (the bank stands in for the pillar), and the climb
+  builds with stone as well as soil and sand (the pillar stood 0 m up
+  with 4 sand and 7 stone). Next: a start on a steep coast.
+- **The offers' scans (perf).** Run 8 measured `farm::offer` and
+  `fruit::offer` at about 1.5 ms a frame while walking and
+  `glow_plants::offer` at 0.9 ms. Each recheck (every frame the eye moves)
+  passed over every finest record, ~3,900, and the farm's read every
+  plot's crop before asking whether it was in reach. The plan: one grid of
+  the finest records by 16 m cells, built once per fine set on first use
+  (`FineSet::finest_near`), which hands back, in record order, a superset
+  of the records within a reach; the scans (`fruit_on_ray`,
+  `tree_or_snag_on_ray`, `glow_plants::on_ray`, `clutter_on_ray`, the farm's
+  wild pass) keep their own exact distance test over it, so what they find
+  is unchanged; the farm tests a plot's reach before reading its crop.
+  Test: `the_near_records_are_the_full_passs` (the grid's records within a
+  reach are the full pass's, in order). Measured before and after in one
+  sitting with one `system-times` fast exe, `PBD_NEAR_FULL_SCAN=1` giving
+  the old full pass (a measurement switch only), `--walk --at 12.4029
+  -22.5515 --walk-distance 900`, interleaved before, after, before, after
+  (the desktop, RTX 3070, 1440x900, frames after 20 s and 5 m walked):
+
+  | Run | `fruit::offer` | `farm::offer` | `glow_plants::offer` | main p50 | main p99 |
+  | --- | ---: | ---: | ---: | ---: | ---: |
+  | before 1 (300 m) | 0.95 ms | 0.69 ms | 0.47 ms | 15.2 ms | 37.4 ms |
+  | after 1 | < 0.08 ms | < 0.08 ms | < 0.08 ms | 8.7 ms | 145.5 ms |
+  | before 2 | 0.79-2.24 ms | 0.65-1.91 ms | 0.40-1.16 ms | 13.2 ms | 73.7 ms |
+  | after 2 | < 0.08 ms | < 0.08 ms | < 0.08 ms | 8.2 ms | 87.4 ms |
+
+  The offers fell out of the report's top 40 systems (the 40th was
+  0.077 ms). The p99 is the walk's terrain landings and loading, which
+  swing run to run (the after runs walked more frames over new ground);
+  the offers are not among the slow frames' systems.
+
 ## Eating in a Survival world (2026-11-27)
 
 Found while checking why fruit gave no water: in the game, nothing eaten
@@ -1619,3 +1978,830 @@ the worn slots.
   read (CLAUDE.md, "Architecture and authority").
 - **Fighting townsfolk needs `townsfolk`** (phase 3) to have reputation and
   guards. Phase 4 comes after it, so it will.
+
+### Run 10 (2026-11-30): the soft landing in deep water; an edit's copies of the fine set
+
+Shots and the README in `docs/screenshots/2026-11-30-survival-bot-10/`.
+Recommendations taken (ask only with screenshots):
+
+- **A deep shore found offline.** No shore within 600 m of 12.40 S
+  22.55 W had water 3.5 m deep by the height field. The `pbd-core` test
+  `deep_shore_finder` (ignored; run by hand) scans the planet on a 12 m grid
+  for a dry bank 0.3-10 m over the sea with the height field under -2.5 m
+  3-8 m out and to both sides. One bank was found, 1.3 km off: 28.04,
+  -23.07 (frame degrees), 9 m over water three layers deep. A survey of
+  every dry cell found the sea within 5 m of land never deeper than 4 m,
+  so a coast deeper than that close in does not exist on this planet.
+  `landing-03-deep-shore` now stands on that bank (its `world.ron`
+  position moved there; nothing else changed) and the showcase starts there.
+- **The water's depth was read short twice (a game bug, fixed).**
+  `Sea::depth_to_bed` measured from the drawn sheet, which the water pass
+  draws `depth_offset_m` (0.4 m) under the sea's level, and to the feet
+  less a whole number of steps rather than the solid layer's top, so it was
+  up to half a layer off either way. Water two layers deep read 1.55-1.83 m,
+  one layer, and hurt as ground. It is now counted from the water's cells'
+  top (the sea's level where the surface is the sheet, a pool's own level
+  otherwise) to the top of the first solid layer, with a whisker so exactly
+  two layers is two (`walking::tests::the_water_is_measured_down_to_its_bed`,
+  `the_seas_depth_is_counted_from_its_level_not_the_drawn_sheet`).
+  `DEEP_SHORE_M` is 2.5 (a height of -3, three layers). The layer count
+  also divided by the walker's step height (`column::STEP_M`, 1.05 m), not
+  the layer (`ELEVATION_STEP`, 1 m), so 2.0 m read as one layer; it divides
+  by the layer now.
+- **Soft landing passed.** From the bank: 7.1 m into 2 layers hurt 0, 8.0 m
+  into 2 layers hurt 0, 11.3 m into 3 layers hurt 0. Before the fix, the
+  same 7.1 m into water then read as 1 layer hurt 22.2. Dry ground this
+  run: 3.0-3.9 m hurt 0-0.4, 4.0 m 2.2, 5.0 m 9.5 (run 9: 7 m 22.2, 8 m
+  21.6-38.7). The dry same-height step-off from a pillar on the bank did not
+  fall in the shot's 3 s and is still owed.
+- **Shot order.** Dry first, then the water: after the fall into the sea
+  the dry shot had to climb the 9 m bank and tunnelled up through its stone
+  until the pickaxe wore out.
+- **"Too hard to dig by hand" with a pickaxe drawn (the owner's shot).**
+  The run's log: "SURVIVAL the Pickaxe broke" at 18:44:18 while the bot dug
+  a stair up through the bank (cell 658117700, layer 156); from 18:45:33 it
+  aimed at 658117701/159 with the pickaxe in the slot and got "TOO HARD TO
+  DIG BY HAND". The hands were right: a station on the hotbar with a
+  pickaxe in the slot digs with the pickaxe
+  (`a_station_on_the_hotbar_and_a_pickaxe_in_the_slot_dig_stone_with_the_pickaxe`).
+  A broken tool digs as hands, and the message said "by hand". It now says
+  "Pickaxe is broken" (`a_broken_tool_is_named_not_digging_by_hand`). The
+  owner then asked for a broken tool to leave the slot for the pack, which
+  replaces this message (next item, below).
+- **The F3 graph** sits on the right, a third of the way down, clear of the
+  missions panel (a dev overlay only).
+- **Perf: an edit or a water tick copied the whole fine set.** Run 9's
+  87-145 ms p99 frames on the coast walk were measured with the
+  `system-times` build: every `dig_and_place` spike over 12 ms (25-35 ms)
+  was a block the walk dug, with a `tick_water` spike (15-20 ms) after it.
+  The debug "edit cost" line split it: a copy of the set 8.7-9.6 ms
+  (`(*fine.set).clone()`, all four levels' records to write the finest
+  one), and the contact tier's own copy of the finest records 5.6-7.0 ms.
+  The water tick paid the same two (`TICK_PARTS` clone 8.8-12.3, contact
+  6.0-7.1). The cut, the picture unchanged: the levels are shared
+  (`Arc<Vec<GpuCell>>`, written through `Arc::make_mut`, so only a written
+  level is copied), the contact tier reads the set's finest records and
+  neighbour table in place instead of copying them, and the near grid of
+  run 9 is built on the set's own task and shared. One sitting, one
+  scenario (`--walk --at 12.4029 -22.5515 --walk-distance 900`, 120 s),
+  before exe then after, the desktop (RTX 3070), fast profile with
+  `system-times`:
+
+  | | edit: clone | edit: contact | edit total | tick: clone | tick: contact | `tick_water` over 12 ms |
+  | --- | ---: | ---: | ---: | ---: | ---: | --- |
+  | before | 8.7-9.6 ms | 5.6-7.0 ms | 15.2-18.0 ms | 8.8-12.3 ms | 6.0-7.1 ms | yes (19.5 ms) |
+  | after | 3.0-3.1 ms | 4.3-5.4 ms | 11.6-11.8 ms | 2.0-3.2 ms | 3.7-4.1 ms | none |
+
+  `dig_and_place` on a dug block is still 27-28 ms (34 before); what remains
+  after the edit (the drops and the set's swap) is the next to measure.
+
+### Run 11 (2026-11-30): the dry step-off; a broken tool with a full pack; the server's worms
+
+The shots and their README are in `docs/screenshots/2026-11-30-survival-bot-11/`. Recommendations
+taken (ask only with screenshots):
+
+- **The dry fall from the landing checkpoint.** In run 10 the step-off from
+  the pillar ended after a fixed 3 s. `StepOff` now keeps walking until it
+  sees the drop. It counts a fall once the feet are 2 m down, stops pressing
+  keys after that, and finishes once the feet have gone no lower for a second.
+  It fails if nothing drops in 15 s. Each step-off logs its fall. `StepOff("land")`
+  now picks, out of twelve directions, the one whose generated ground 3 m out
+  is lowest while still above the sea. Straight inland, the ground rose:
+  8 blocks gave 4.7 m and 12 blocks gave 3.8 m. From `landing-03-deep-shore`,
+  with the same pillar of 8 (8.4 m up):
+
+  | Fall | Total fall | Judged drop | Impact | Hurt |
+  | --- | ---: | ---: | ---: | ---: |
+  | Off the pillar, onto dry ground | 8.7 m | 5.0 m | 17.9 m/s | 20.3 |
+  | Off the bank into 3 layers of water | 12.0 m | 10.5 m | 22.1 m/s | 0 |
+  | (run 10) into 2 layers / 2 layers / 3 layers | | 7.1 / 8.0 / 11.3 m | | 0 / 0 / 0 |
+  | (this run, other passes) into 2 layers | | 14.3 / 18.0 m | 28.8 / 29.6 m/s | 0 / 0 |
+
+  The dry drop came in two parts. The walker landed 5.0 m down, took 20.3
+  damage, and then went down the bank's slope another 3.7 m without a landing.
+  So 5 m onto dry ground hurts badly, and any drop into water two layers deep
+  or more hurts nothing.
+  One pass that chose a different direction logged no landing at all for a
+  3.6 m drop. A check that counts feet sinking faster than 4 m/s while the
+  walker reads as standing caught one frame of that, but did not change the
+  judged drop. It was taken out again because nothing showed it was the
+  cause. That pass is left open.
+- **A broken tool with a full pack** (design 11). `sweep_broken`, given the
+  feet and the world time, takes a worn-out tool or weapon that has no room
+  in the pack out of its slot and drops its broken item at the feet. The
+  drop is written with the slots (`record_toss`) and added to the live drops.
+  `pbd_core::survival::broken::break_to_ground` takes it out of the slot. Test:
+  `a_broken_tool_with_a_full_pack_drops_at_the_feet`. It has not been played
+  in the game. Like any drop, it goes after `drops::LIFE_S` (300 s) if
+  nobody picks it up.
+- **Perf: what was left of a dug block's cost.** The edit is now timed in
+  parts by an instrument, `PBD_EDIT_COST=1`, which logs an `info!` line per
+  edit. The old `debug!` line is compiled out of the fast build. On run 10's
+  build, the server's decision (`decide`) took 7-8.6 ms of a 14-16 ms edit. The server
+  gathered the worms for each dug column with `worms::gather`, which scans
+  the whole lattice. The cut, with the same picture: the server keeps one
+  worm region, 240 m wide (`WORM_REGION_M`). A new system,
+  `warm_server_worms`, gathers it on the async pool when the walker leaves
+  the middle quarter. A column inside half the region's width reads the
+  region's worms, and any other column still does its own gather.
+  `a_region_gather_makes_the_same_columns` (`pbd-server`) checks the columns
+  match, over 400 cells that cross the region. A first attempt gathered the
+  region on the frame and spiked the first dig to 35.8 ms, which is why it
+  moved to the pool.
+  Measured in one sitting: the desktop (RTX 3070), fast profile with
+  `system-times`, `landing-02-blocks` shot 1 (`Dig(Times(12))`), the
+  before exe then the after exe:
+
+  | | decide | clone | repack | contact | edit total | `dig_and_place` over 12 ms |
+  | --- | ---: | ---: | ---: | ---: | ---: | --- |
+  | before | 7.3-8.6 ms | 1.6-2.3 ms | 2.1-3.0 ms | 2.9-4.7 ms | 14.3-16.2 ms | every dig (14.4-16.3 ms) |
+  | after | 0.06-0.09 ms | 1.7-2.4 ms | 2.1-2.5 ms | 2.5-4.6 ms | 6.8-9.4 ms | none |
+
+  The edit no longer reaches 12 ms. The remaining parts (the set's copy, its
+  repack and the contact tier) are 2-3 ms each.
+- **Broken items had no price.** Run 10's 29 broken goods had no row in
+  `values.ron`, so `every_item_the_game_knows_has_a_value` failed. Each is
+  now worth a third of its whole tool as scrap, at least 1 coin. Broken
+  tools go by tier: 2, 4, 5 and 6 coins.
+- **Clippy** on the files this session's runs touched: an `if` that could
+  be collapsed in `digging.rs`, a test-only import in `pack.rs`, and
+  `is_multiple_of` in the survival tests.
+
+### Run 12 (2026-11-30): a fall ends where its speed is taken; the broken tool played
+
+The shots and their README are in `docs/screenshots/2026-11-30-survival-bot-12/`. Recommendations
+taken (ask only with screenshots):
+
+- **The 3.6 m step-off that logged no landing, found.** A measurement,
+  `PBD_FALL_TRACE=1`, logs every frame of a fall (radius, speed along up,
+  grounded, wet). It caught the same pass again. The bot's last pillar jump
+  put the block under the walker, and the walker drifted off the pillar's
+  edge before it landed on it. It was never grounded from the jump to the
+  ground, 3.85 m below the apex, and hit at 13.4 m/s. A jump was judged
+  only on the drop below its takeoff (`judged_drop`), and the impact speed
+  was capped by that drop. The takeoff was the layer under the new block,
+  so the drop came out under 2 m. That is the log's threshold, so no line
+  was written, and the impact was cut to the speed of that short drop.
+- **The rule, from physics** (`pbd_core::survival::fall::FallTracker`):
+  - Damage comes from the downward speed at impact.
+  - Water ends a fall at once.
+  - The ground ends a fall once contact has held `SETTLE_S` (0.1 s). A
+    shorter touch with more falling after it (a ledge's corner, a bank's
+    lip) does not reset the fall. The fall goes on from its own top and is
+    judged once, on the fastest speed seen.
+  - Leaving a touch rising (faster than 0.5 m/s, a jump) makes that touch
+    the landing.
+  - A slide that keeps contact is not a fall. A drop after the walker has
+    settled is a fall of its own.
+  - A jump's own rise comes back as its own speed, so it is taken off in
+    energy, not in height: the impact is `sqrt(v^2 - 2 g rise)`, where `v`
+    is capped by the whole drop from the apex. A jump that lands where it
+    left is judged at nothing. A jump off a ledge lands as a fall from the
+    takeoff. The run-6 case (12 m/s up, landing 0.5 m low in 20 m/s²)
+    still comes out at 4.5 m/s, unhurt.
+  - `SURVIVAL_LANDING` now gives the whole drop and the part below the
+    takeoff. It is logged when the part below the takeoff passes 2 m, or
+    when the landing hurts.
+  Tests: `a_straight_drop_is_judged_once_on_its_whole_height`,
+  `a_drop_onto_a_slope_then_a_slide_in_contact_is_judged_on_the_drop`,
+  `a_second_drop_after_settling_is_a_fall_of_its_own`,
+  `a_mid_fall_ledge_touch_does_not_end_the_fall`,
+  `a_jump_drifted_off_a_pillar_is_judged_from_its_takeoff`,
+  `a_jump_off_a_touch_ends_the_fall_there` and `water_ends_a_fall_at_once`
+  (`pbd-core`).
+- **The 8.7 m drop judged on 5.0 m.** This came up once more, in the first
+  pass on this build. It was before the trace, and before the jump rule
+  above. It did not come up in the four passes with the trace. There the
+  dry falls were one clean drop each: 4.0, 8.9, 14.0 and 2.8 m, with no
+  touch on the way down. Under the new rule a touch shorter than 0.1 s no
+  longer splits a fall. A walker that settles and then slides down in
+  contact is judged on its first drop, as the rule says. If the split
+  shows again, the trace will say which of the two it was. Left open until
+  it does.
+- **Falls from `landing-03-deep-shore`** (gravity about 25 m/s², safe speed 13.2 m/s):
+
+  | Fall | Drop | Impact | Hurt |
+  | --- | ---: | ---: | ---: |
+  | Dry | 2.8 / 4.0 / 8.9 / 14.0 m | 11.2 / 13.7 / 20.8 / 26.2 m/s | 0 / 2.2 / 33.0 / 56.6 |
+  | Into 2 layers | 7.0 / 15.2 m | 18.3 / 27.1 m/s | 0 / 0 |
+  | Into 3 layers | 9.1 / 10.2 m | 20.8 / 22.1 m/s | 0 / 0 |
+
+  The bot's pillar and its step-off direction differ between passes (the
+  pillar stood 3 to 8 m), so the heights differ. One pass's step-off "into
+  water" reached dry ground at the bank's foot, 10.0 m, and hurt 51.5.
+- **A broken tool with a full pack, played.** The new showcase is
+  `phase-4-survival-broken-drop`, on a copy of the checkpoint. The copy's
+  log was given a pack full of goods and a pickaxe two uses from breaking;
+  the bot's own room-making drops only loose ground. The pickaxe broke on
+  its second stone. The log shows `pack full, broken dropped at the feet`
+  (drop 31). Three roast meats were eaten, and the drop was pulled into the
+  freed slot. The save's line is `pick 31 ... gbroken-stone-pickaxe,1`. A
+  repro record at the drop is beside the shots.
+
+## Heat and cold build over time (owner, 2026-11-30)
+
+The owner: "Heat stroke is caused by hot temp and low water content. So
+behind dehydrated in a desert long enough and body temp will rise". And on
+the cold: "Cold barely registers? We'll make it register".
+
+**The finding.** Design 13's body heads for a target set by the feel alone
+(`target_c`, a 240 s time constant). A stroke needs a target of 40 C, which
+is a feel of 51 C watered or 41 C dry; the generated desert's day feels
+19-20 C (run 7) and the tundra's dusk 8 C (run 6), so the body never left
+37 C. Nothing built up with time: an hour dry in the sun was the same as a
+minute.
+
+**The model.** Two strains, each in deg C, are kept in the player's vitals
+and added to design 13's target (`target = feel target + heat strain - cold
+strain`); the body still approaches its target with the same time constant.
+
+- *Heat strain* rises at `heat_strain.rise_c_per_h` (per game hour, 120 s of
+  play) x dryness x hotness x (1 + `exertion_mult` while sprinting or
+  swimming hard). Dryness is 0 at `dry_from` water and above, 1 at an empty
+  bar. Hotness is `(feel - warm_from_c) / span_c`, 0 to `max_hotness`. With
+  either at 0 (a drink above `dry_from`, shade, the evening) it falls at
+  `recover_c_per_h`, or `recover_watered_c_per_h` once watered. A heat stroke
+  takes the strain down to `after_stroke_c`, so staying dry in the sun brings
+  the next one sooner than the first but not at once. Capped at `max_c`.
+- *Cold strain* rises at `cold_strain.fall_c_per_h` x coldness x (1 +
+  `wet_add` while wet + `hungry_add` while food is below
+  `health.hungry_below_fp` + `still_add` while standing still -
+  `exertion_sub` while sprinting or swimming hard), never below
+  `min_mult`. Coldness is `(cold_from_c - feel) / span_c`, 0 to
+  `max_coldness`. Within a fire's reach, under a shelter, or with no
+  coldness, it falls at `recover_c_per_h`. Capped at `max_c`.
+
+**Rates (recommendation taken, ask only with screenshots).** Desert day
+(feel 19.3 C, hotness 0.88), water bar empty: the strain grows about
+1.06 C an hour, so the body is hot (38 C) in about an hour, exhausted
+(39.5 C) after about two and a half, and has its stroke within about
+three and a half game hours (about 7 minutes of play). Watered (at or above
+30 of 100) it stays at 37 C. Tundra night (feel 3 C, coldness 0.9), wet
+from a swim, hungry and standing still: 0.5 x 0.9 x 2.9 = 1.3 C an hour,
+cold (35.5 C) in about an hour and a half and hypothermia (34.5 C) in
+about two and a half. Fed, dry and walking there: 0.45 C an hour, about
+six hours to hypothermia. Beside a fire or in a shelter it falls back at
+3 C an hour. Tunables in `assets/config/survival.ron`, `body.heat_strain`
+and `body.cold_strain`; saves from before load with both strains at 0
+(serde defaults).
+
+Left for later: warm food as a warmer (it is not a separate food state in
+the core yet).
+
+### Run 13 (2026-11-30): heat and cold over time, played
+
+Shots, positions and numbers in `docs/screenshots/2026-11-30-survival-heat/`.
+The desert (feel 17-19 C) dry from 10:00 reached heat stroke at about 14:40
+(4.7 game hours); the trunk's start (feel 23-26 C) at 2.8 hours. The tundra
+at night measured air 8.2 C, feel 7.7 C (not run 6's assumed -18 C), so
+`cold_strain.cold_from_c` was set to 15 C over a span of 8 C (recommendation
+taken): wet for the first minute, hungry and still, hypothermia at 3.2
+hours. A fed, walking player there loses about 0.45 C an hour, so a whole
+night in the open is cold but survivable; a fire or a shelter turns it back.
+
+- **Game bug found and fixed: the stroke left the body in exhaustion.**
+  Held at 39.8 C after passing out (the out-cold target is reached with the
+  240 s time constant), the exhaustion drain and the empty water bar killed
+  the player before it could reach water. The stroke now drops the body to
+  `pass_out.cool_to_c` at once.
+- **State notes** (engagement): "Too hot", "Cold", "Freezing" and "Hungry"
+  show once as the body or the food crosses into the state
+  (`survival.note.*`).
+- Open: the drink-and-recover leg and the warm-up at a fire were not seen in
+  play (the bot died first in both); they are pinned by
+  `drinking_and_the_night_bring_a_hot_body_back` and
+  `wet_hungry_and_still_on_the_tundra_night_reaches_hypothermia`. Warm food
+  is not a warmer yet.
+
+## Engagement pass (2026-11-30 night)
+
+The owner: "Fix up what you can to make it engaging and interesting for
+human players and try playtesting again, and run through survival
+missions". Played by the bot (run 13): the trunk from a new Survival world
+to "Drink water", then `04-straw` through to "Wake up and fetch the dropped
+pack". Shots in `docs/screenshots/2026-11-30-survival-night/`. Judged as a
+player would:
+
+- **Silent states (fixed).** The body went hot, cold or hypothermic and the
+  food ran low with no word; only thirst had a note. Now "Too hot", "Cold",
+  "Freezing" and "Hungry" show once on the crossing.
+- **A tool broke without warning (fixed).** The bar turns red at a tenth;
+  now "{tool} nearly broken" shows once as it does.
+- **A heat stroke led straight to death (fixed).** See run 13: the stroke
+  now cools the body to 39 C and leaves 0.5 C of strain (was 1.5), and
+  hotness is capped at 1 (was 1.5), so after waking a dry player in 26 C
+  feel has about two game hours (four minutes) to find water, not one.
+- **Survival's paths paid nothing (fixed).** Each Survival path mission now
+  pays 3 coins, or 5 for the harder ones (the hunt, the first night, the
+  still, the long swim, the bow, the long shot, the sword, the hunting axe,
+  fending off a predator), toward the town trader; paid once, with the coin
+  notice. The starter trunk still pays none (`town-missions-tree` design 2).
+  Recommendation taken (ask only with screenshots).
+- **Two missions called "Into the water" (fixed).** The soft landing is now
+  "A soft landing".
+- **Fresh water is far from the trunk's start (eased).** The bot walked ten
+  minutes without finding a river or lake and stalled. The world stays as
+  generated (saves); the drink mission's help now says the map (M) shows
+  lakes.
+- Open, bot only: the hunt stalled climbing out under a quarry on a ledge
+  (shot "Cook meat", 12.86 S 25.10 W); the hold-breath shot ended with its
+  queued `Revive` never playing, and the last shot waited on it. A player is
+  not blocked by either.
+- Open, look (for the survey with screenshots): none this pass.
+- Open: the in-game drink-and-recover leg. From the trunk start the bot died
+  of the stroke's aftermath before reaching water (before the fix), and on
+  `04-straw` the player at the lake's edge drowned in place; the recovery is
+  pinned by unit tests.
+- **Drowning came with no word (fixed, overnight 3).** Twice the player
+  drowned with full bars, standing in a river after a drink and held under
+  a ledge on a swim; the bubbles ran down with nothing said. "Low on air"
+  now shows once as a third of the breath is left, as the other bars warn.
+- **Warm food warms, and says so (played, overnight 3).** Two roast meat
+  on the tundra night took a cold body from 35.1 to 36.1 C and its strain
+  to nothing, with "Warmer" on screen: a reason to carry a cooked meal.
+
+### Overnight pass (2026-12-01): the lake's edge, warm food, the bot's water
+
+Shots and numbers in `docs/screenshots/2026-12-01-survival-overnight/`.
+Recommendations taken (ask only with screenshots):
+
+- **Drowned at a lake's edge while drinking (a game bug, fixed).** Run 13's
+  `heat-lake` player stood on the bed at 11.408 S 24.194 W, water 2.00 m
+  to the bed, feet 3.4 m under the bank, still, and drowned three times
+  over. Wading water is up to `water_wade_depth` (two layers, 2.1 m) over
+  the feet, and wading keeps the walker grounded and out of the swim; the
+  eyes are at 1.6 m. Between 1.6 and 2.1 m a player stood on the bed with
+  the eyes under, not swimming, not floating, and the breath ran out. A
+  human who walked to the edge of a lake to drink and stood there would
+  drown without pressing anything wrong. Now the walker **treads**: stood
+  on the bed in wading water with the eyes under, it is taken off the
+  ground and rises head out as a winded swimmer floats (design 12), and
+  holds there; it ends with the feet down and the head out (walked to a
+  shallower bed), out of the water, or over a bed deeper than wading
+  depth, where the reference's sinking returns, so a dive still sinks.
+  Treading water two layers deep costs no stamina. Test:
+  `walking::tests::a_walker_on_the_bed_with_its_eyes_under_treads_until_its_head_is_out`.
+- **Warm food warms.** A hot dish off the fire (`body.cold_strain.warm_foods`
+  in `survival.ron`: grilled and chili fish, roast meat, the stews, baked
+  potato, roast turnip, fried egg, steamed mussels) takes `warm_meal_c`
+  (2 C) of cold strain off and lifts a body under 37 C by
+  `warm_meal_body_c` (0.5 C) at once, never past 37 C; "Warmer" shows when
+  it did. Raw food does neither. Two degrees of strain is about an hour and
+  a half of a wet, hungry, still night on the tundra (1.3 C an hour), so a
+  stew is worth cooking before the night, not a cure. A cold drink cooling
+  heat strain is not added: water above `dry_from` already turns heat
+  strain back at `recover_watered_c_per_h`. Test:
+  `body::tests::a_hot_dish_warms_a_cold_body_and_raw_food_does_not`.
+- **The bot finds fresh water off the map.** `Fresh` with no river or
+  lake in the loaded ground now reads the nearest river or lake water the
+  map (M) paints (`pbd_core::map::river_water`, rings 25 m apart to 4 km,
+  72 bearings), and each walk on heads for it, up to twenty walks (was five
+  walks straight away from the start, which walked ten minutes and found
+  none).
+- **The hunt gives up a quarry it cannot climb to.** Forty seconds
+  climbing toward one animal above it and it is skipped, as one not
+  reached in `HUNT_GIVE_UP_S` is: under a quarry on a ledge its distance
+  across the ground kept falling as it wandered, so the old guard never
+  fired.
+- **The revive reaches a bag in the water.** A walk to the dropped bag no
+  nearer in 45 s goes straight at it for 30 s, swimming (W, Space a third
+  of each second), then plans again: the hold-breath shot's death left the
+  bag on the sea floor off a bank, and the planned walk circled the bank
+  for the rest of the run.
+- **The cold leg carries its fire.** `phase-4-survival-cold-night` makes
+  the campfire first, while warm, and sets it down once cold.
+- **Played (overnight).** `heat-lake` from `04-straw`, dry: no death in
+  13 minutes at the lake's edge (three before), body 38.87 C at its peak,
+  strain 3.77 to 0 within 40 s of the drink and the body 37.93 C five
+  minutes on. `cold-night` with `--intro-done` (the kit's campfire):
+  body 35.09 C and strain 3.0 when the fire went down, strain 0 in 80 s,
+  body 36.24 C five minutes on. The full trunk from `after-intro-03-drink`
+  to the end passed every shot with no stall; checkpoints 04 to 15
+  refreshed from it. Numbers and shots in the README.
+
+Engagement, continued (as a player would find it; fixed unless marked):
+
+- **A campfire 4 m off barely warmed (fixed).** Stood 4 m from a campfire
+  on the tundra night the feel rose 7.7 to 10.5 C: under `cold_from_c`,
+  so the player stayed Cold for two minutes beside a fire. The campfire's
+  warmth now reaches 8 m (was 5), so 4 m off is + 9 C; and the fires near
+  the player are looked for out to that reach, not a fixed 6 m
+  (`fires_near`).
+- **The bars emptied silently (fixed).** "Hungry" and "Very thirsty" came
+  at a quarter, then nothing as health began to drain. "Starving" and
+  "Dehydrated" now show once as the food or water bar empties, before the
+  first point is lost. Test `the_bars_emptying_are_said_once`.
+- **Two "FRIED EGG" buttons at the campfire (fixed).** The fertile egg's
+  recipe now reads "FRY FERTILE EGG".
+- Open, look (for the survey with screenshots): the tundra spawn puts the
+  player in a tree's crown (shot 03, and run 13's shot 05).
+- Open: the heat comes back slowly after a drink (about a degree in five
+  minutes, the body's 240 s time constant); the "Too hot" state stays up
+  a while after the bars are full. Left as it is: it reads as the body
+  cooling, and the thermometer's arrow shows it falling.
+
+### Overnight pass 2 (2026-12-01): open-ground starts, a drink is felt
+
+Shots and numbers in `docs/screenshots/2026-12-01-survival-overnight-2/`.
+Recommendations taken (ask only with screenshots):
+
+- **A start in a tree is a spawn bug (fixed).** The tundra start stood the
+  player in a crown (overnight shot 03): the start stood four metres off
+  the cell's centre to miss the trunk, but a conifer's boughs reach about
+  five metres out and the taiga's trunks stand closer than that. A new
+  world's start (`walking::new_world_up`, and a Survival world's start
+  near fresh water after it) now takes the open ground nearest it:
+  `walking::trunk_clearance` measures the nearest trunk over three rings
+  of finest cells, from the drawn fine records where the tier is resident
+  and from the generator (each cell's tree roll and surface word) where it
+  is not; `open_ground_near` keeps the start with no trunk within
+  `CROWN_CLEAR_M` (6.5 m), else walks rings three metres apart out to
+  60 m to the first dry point with none, else the dry point furthest from
+  any trunk. A world already played keeps its spawn. The tundra start
+  (`--walk --spawn tundra`) moved 51 m, 64.559 S 28.444 E to 64.030 S
+  29.140 E, into a snow clearing; the jungle start kept its place. Test:
+  `walking::tests::a_start_beside_a_tree_moves_to_open_ground` (the
+  tundra start and four anchors, against the streamed records).
+- **A drink is felt (changed, replaces "Open: the heat comes back
+  slowly").** About a degree in five minutes after drinking was too slow
+  for a player to tie the relief to the drink. A watered body (water at
+  or over `heat_strain.dry_from`) cooling from over 37 C now heads for its
+  target on `body.cool_watered_time_constant_s` (120 s, was the body's
+  240 s); a dry body, a warming body and a cold one are unchanged, so the
+  tundra's hypothermia timing stands. Two degrees over now fall about 1.5
+  C in three minutes (was 1.1). Test:
+  `temperature::tests::a_watered_body_cools_faster_than_a_dry_one`.
+
+### Overnight pass 3 (2026-12-01): warm food played, drowning at a drink, the tier image
+
+Shots and numbers in `docs/screenshots/2026-12-01-survival-overnight-3/`.
+Desktop (RTX 3070), `target/fast`, 1440x900 windowed, `--frame-log
+--frame-graph --no-audio`. Recommendations taken (ask only with
+screenshots):
+
+- **The trunk, frame by frame.** `phase-4-survival-from-fire` from
+  `after-intro-03-drink` (`--showcase-from 3`). Shots 5 to 15 p99 19-23 ms
+  (p50 16.7). Shots 3 and 4 had p99 160 and 341 ms on the first launch of
+  the sitting: a burst of 60-590 ms main-thread frames for two minutes
+  after `READY` that did not come back in two further launches from the
+  same checkpoint (one plain, one `system-times`; shots 3-4 p99 21-22 ms
+  there), so it is put down to a cold launch (disk and driver caches), not
+  a system; left open for a cold-start measurement. What did repeat: in
+  the straw shot a dig opened a pit below the water line and it flooded
+  for about 40 s, one water tick a second, each tick a 25-36 ms frame
+  (shot 4 p99 30.2 ms). `system-times` with `PBD_SLOW_US=1500` (the
+  `SYSTEM_SLOW` threshold, now settable) puts each tick's main thread at
+  `pack_fine_gpu` 5-7 ms (the tier image's delta), `tick_water` 4-5 ms
+  (the set's clone 2 ms, the contact 3 ms; the rule itself 0), and
+  `rebuild_water` 4-8 ms (the water's remesh).
+- **The tier image skips levels a change left shared (perf, picture
+  unchanged).** `TierImage::update` compared all four levels' records, tens
+  of MB, on every version; a level still the same `Arc` (written through
+  `Arc::make_mut`) has nothing to compare. Same sitting, the same flooding
+  pit from the same checkpoint: the delta p50 5.59 -> 5.20 ms, p90 6.17 ->
+  5.68, max 7.80 -> 5.99 (54 and 29 ticks). A small cut: most of the 5 ms
+  is the light and record passes over every slot; moving the image and the
+  water's remesh off the main thread is the next step, written up, not
+  made.
+- **Warm food on the tundra at night, played.** `phase-4-survival-warm-food`
+  with `PBD_SURVIVAL_STATE=cold-meal` (cold-start plus two roast meat in
+  the pack, a capture instrument), 64.030 S 29.140 E, 21:00: after four and
+  a half minutes still, body 35.14 C, cold strain 3.33; the first meat
+  35.58 C / 1.40, the second 36.10 C / 0.05, and "Warmer" on screen with
+  the meal's own note. Two minutes later 36.22 C, strain back to 0.63 (the
+  night still cools). The `--intro-done` path picker opened over the world
+  on joining and the bot ate only once it was shut: a player shuts it
+  first.
+- **The forest start (the tree-clearance fix).** There is no `fields/forest`
+  spawn; the taiga start (`--spawn tundra`) is the forest one: moved 51 m
+  to open ground, trees from about seven metres (shot 02). `fields` and
+  `jungle` kept their starts (no trunk within 6.5 m).
+- **Drinking at a river drowned the player (fixed, bot; warned, game).**
+  The heat-and-drink leg (`phase-4-survival-heat-drink`, `dry`): body 39.85
+  C, heat strain 5.0, water 0; ten sips at the river, strain 0 at once,
+  and the body fell 38.81 -> 38.41 -> 38.10 C in a minute (about 0.7 C a
+  minute at first, felt). Then the player died with water 98: the drink
+  walked off the bank into the river and stood on its bed, "surfaced after
+  82 s under", and nothing said the air was running out (shot 03). The
+  swim out in the trunk drowned the same way, held under a ledge for a
+  minute. The bot now comes up for air after 20 s under unless diving or
+  sinking to a bag (`showcase::Bot::surface`), and the game says "Low on
+  air" once when a third of the breath is left (`Note::LowAir`; test
+  `body::tests::low_air_is_said_once_on_a_dive`).
+- **The map-guided water search could not be staged.** Thirteen exact
+  starts (`--at`, which a Survival start does not move) over deserts,
+  hills and coasts all had fresh water loaded within 270 m, so "Drink
+  water" found it in the ground and never read the map; one start in the
+  sea read no map water within 4 km. `phase-4-survival-map-water` is kept
+  for a dry start when one is found.
+- Open, bot only: the pack dropped by the swim's drowning was never
+  reached (600 s, "could not reach bag 0"), so "Wake up and fetch the
+  dropped pack" stalled (local repro `repro/2026-12-01-082235.txt`).
+
+### Overnight pass 4 (2026-12-01): the drink's walk, the tier image and the water mesh on tasks
+
+Shots and numbers in `docs/screenshots/2026-12-01-survival-overnight-4/`.
+Desktop (RTX 3070), `target/fast`, 1440x900 windowed, `--frame-log
+--frame-graph --no-audio`. Recommendations taken (ask only with
+screenshots):
+
+- **Drinking at a river (found: the bot, not the game).** The drink itself
+  never moves the player (`survival_play::drink` reads the aim and sips).
+  What drowned overnight 3's player was the bot's `Drink` act: it held W
+  with the eye pitched down until F would drink, and from a bank higher
+  than the reach it walked off into the channel and stood on the bed with
+  its eyes under while it sipped. Now (`showcase::drink_step`) the walk on
+  stops while the eyes are under, the body holds up (Space) and sips only
+  head out (stopping on wet feet was tried: the bot's cell read wet feet on
+  a shore where F found no water, and it stood still). Not yet confirmed in
+  play: three runs of the heat-drink leg from shot 2 were led by `Fresh` to
+  a dry hollow at 11.323 S 23.029 W instead of the river, and stalled there. Test
+  `a_drink_never_walks_into_the_river_and_drinks_head_out`. A steeper look
+  (-1.2) was tried and met the bank at the feet, never the water; the
+  pitch stays -0.6. The game keeps today's swim rule: deeper than wading
+  water a player still holds Space to stay up (treading covers only
+  wading-deep water, survival run 14).
+- **The pack under a ledge (bot).** `revive` now reaches a bag lying more
+  than 1.5 m below and within 10 m from the water, not the bank over it:
+  off the bank into the open water (`shore`), then W at the bag pitched
+  down with no rise, and up for air after 25 s under
+  (`showcase::revive_under`; test `a_bag_under_a_ledge_is_reached_from_the_water`).
+- **The tier image's delta on a task (perf, picture unchanged).**
+  `pack_fine_gpu` worked the delta out on the main thread, 5-7 ms on each
+  water tick of a flooding pit. With `TierImageJob` present (the planet
+  plugin) the delta is made on the async compute pool from the image the
+  GPU holds, and published whole the frame it is done; nothing else is
+  started while one runs, so every published delta's base is the version
+  the GPU holds (`publish complete generations`). A landing's prepared
+  image and a whole rebuild stay in the frame. The terrain's tier image
+  follows a tick a frame or two later. Test
+  `a_delta_on_a_task_is_published_whole_on_its_base` (equal to the image
+  made in the frame).
+- **The water's remesh on a task (perf, picture unchanged).**
+  `rebuild_water` made the mesh on the main thread, 4-8 ms a tick. The mesh
+  (`liquid_mesh_from`, from the set and the set it eases from) is now made
+  on the async compute pool; the eases in flight are carried on to it, and
+  the lanes, falls' feet and arrows set, the frame it is published
+  (`publish_water`). The ease's clock starts at publication, so a tick's
+  ease begins a frame or two after the tick.
+- **Left: the tick's copy.** `run_ticks` clones the fine set (2 ms) and
+  `contact.set_fine` (3 ms) stays on the main thread; the set is shared by
+  the tier image and the water mesh, so `Arc::make_mut` would copy it all
+  the same. Cutting it needs the columns' water arrays behind their own
+  `Arc`s; written up, not made.
+
+### Overnight pass 5 (2026-12-01): the drink found, the cut measured
+
+Shots and numbers in `docs/screenshots/2026-12-01-survival-overnight-5/`.
+Desktop (RTX 3070), `target/fast`, `--no-audio --frame-graph --frame-log`.
+Recommendations taken (ask only with screenshots):
+
+- **Why the drink stalled (found: the launch, not the river).** `--new-world`
+  made an Explorer world whatever the showcase asked, so in every overnight 4
+  drink run F was never offered (`offer_drink` answers only in Survival) and
+  `Drink` timed out. A Survival showcase's `--new-world` is now a Survival
+  world, as its memory world already was. `Fresh` also reads only water the
+  live columns hold (a column not loaded fell back to the generated river's
+  height) and a bank within 1.5 m of it, and `Drink` walks toward the water
+  `Fresh` found rather than on along the heading. Played: the heat-drink leg
+  drank fresh water at 11.42 S 24.19 W (14 sips; the body came up for air
+  every 20 s and did not drown). It still drank with its eyes under: the walk
+  slid into the pool. Not yet head-out, left open. `PBD_SURVIVAL_STATE=dry`
+  looks to be applied before `--new-world` switches worlds, so that world
+  starts nearly full (the first sip was +2; not traced): the heat half of the leg is not shown
+  this way.
+- **The dropped bag (checkpoint 14): passed in play.** Died holding breath,
+  woke, fetched bag 0, then shot 15 and the end of the run.
+- **The tier image and water mesh on tasks (measured).** `04-straw`'s
+  flooding pit (`heat-lake`, dry), `system-times` builds of `cc985610`
+  (before) and the branch (after), one after the other, 235 s each, frames
+  after the first 60 s: frame p50 16.6/16.7 ms, p95 26.1 -> 23.5, p99 217 ->
+  160; main thread p95 18.3 -> 15.9 ms. Neither the old `pack_fine_gpu` nor
+  `rebuild_water` call crossed the 14 ms slow-call log, so their own times
+  are not in the summary. The cut stays. The p99 in both builds is made of
+  stalls of 100 ms to 1.5 s in unrelated systems (`tiles`, `log_path`,
+  `survival::tick`), about one a second. They are also in the plain `fast`
+  build from `08-cook-meat` (294 frames over 50 ms in 110 s). Overnight 4
+  saw none on a warm launch. Other programs were open on the desktop. Not
+  explained yet, and left open.
+- **Picture.** A still of the flooding pit after the cut showed water and
+  ground in place. Gaps lasting one frame were not checked frame by frame.
+- **Cold start.** With the driver's Vulkan shader cache
+  (`%LOCALAPPDATA%\NVIDIA\GLCache`) moved aside and then put back: READY at
+  27.8 s, 110 pipelines warmed, no `LATE_PIPELINE`. The slow frames after
+  READY were the same stalls as above, not compiles. The game keeps no
+  pipeline cache of its own.
+
+### Overnight pass 6 (2026-12-01): the stalls were the desktop, the drink head out
+
+Shots and numbers in `docs/screenshots/2026-12-01-survival-overnight-6/`.
+Desktop (RTX 3070), `target/fast`, `--no-audio --frame-graph --frame-log`.
+Recommendations taken (ask only with screenshots):
+
+- **The 0.1-1.5 s stalls (not the game).** With the desktop quiet (the
+  busiest other process under 3% CPU over 5 s; Steam, Discord, Chrome and a
+  solitaire game open but idle), the same `08-cook-meat` run, 110 s after
+  READY: p50 16.7, p95 18.7, p99 21.7, max 48 ms, no frame over 50 ms (pass
+  5: p99 194 ms, 294 frames over 50 ms). The `04-straw` flooding pit, 560 s:
+  p99 21.2 ms, 4 frames over 50 ms. So pass 5's stalls came with what else
+  the desktop was doing, not from logging, the frame log or the disk. No
+  change made.
+- **`PBD_SURVIVAL_STATE` lost with `--new-world` (fixed).** The instrument
+  set its state once, on the memory world, and `--new-world` then replaced
+  that world a third of the way in. It now watches the save's serial and
+  sets the state again on a world opened later in the run (four seconds
+  after the switch). Played: `heat-drink` with `--new-world`, water 5 -> 0,
+  body 37.0 -> 39.1 C. That world's start (11.60 S 25.94 W) had no river
+  in reach, so the drink half was played on `04-straw` (`heat-lake`, dry):
+  water 5, body 37.00 -> 38.86 C, sixteen sips to water 98, then 37.44 C
+  four minutes later. The leg dry -> hot -> drink -> cools is shown.
+- **The drink keeps the head out (fixed, played).** `Drink` now looks at
+  the water the shore act found and steps on only while that water is more
+  than 1.6 m off along the ground and the feet are dry; with the eyes under
+  it backs out (S and jump) before it sips (`drink_step`, test
+  `a_drink_never_walks_into_the_river_and_drinks_head_out`). Played on
+  `04-straw` at 11.42 S 24.21 W: F offered from where it stood, sixteen
+  sips, eyes above the water (shot 01).
+- **Frame by frame after the async tier-image and water cut (checked).** A
+  measurement act, `Burst(n)`, holds the work button and takes a still on
+  each of n frames. In `04-straw`'s flooding pit, under water, a stone cell
+  in the pit's wall was broken (frame 45 of 150). No frame showed a hole
+  with sky or void through it, and no frame showed water hanging where the
+  cell had been: the hole reads dark from the frame it opens until water
+  flows in, and the water's top is in place once it has. The underwater
+  haze switches between a clear and a bright look over runs of 15 to 40
+  frames as the treading eye moves between water and air; that is not a
+  one-frame gap. Nothing to fix from this.
+- **Engagement, from `08-cook-meat` (about 15 minutes of play):**
+  - *Cook meat asked for two, a hunt gives one (fixed).* A hen or a hare
+    drops one raw meat and the hunt mission ends at one kill, so a player
+    opened the campfire with "1/1" against "0 of 2" and no word why. The
+    mission's help now says a hen or a hare gives one and to hunt again.
+  - *The hunt ran 230 m from the camp's fire: answered (owner,
+    2026-12-01: "Use waypoints to get back to campfire, that's what
+    they're for").* See overnight pass 7.
+  - *Drowned on the long swim (bot, open).* The swim held at 36 m "toward
+    deeper water" under a shaded overhang for 30 s and drowned (bag 0). The
+    swim then drowned a second time (bag 1), and the queued `Revive`
+    walked toward the bags for over five minutes without reaching one, so
+    the shot never ended (as in the engagement pass). A player swimming
+    would surface; the bot's swim steering and its bag walk are the cause.
+  - The night (rate 240) and the coins on each path mission (3 and 5)
+    came as before.
+
+### Overnight pass 7 (2026-12-01): waypoints to the fire, no such thing as stuck
+
+Owner's answers, 2026-12-01 (verbatim), applied:
+
+1. "Use waypoints to get back to campfire, that's what they're for." The
+   bot puts a waypoint on its campfire from the map (M, right click on the
+   fire, as `Mark` does; act `MarkFire`) the first time it uses one, and
+   from past 25 m it follows that waypoint (the compass's pin, `to_mark`)
+   back to the fire instead of building a new one (`fire_way`, test
+   `the_campfire_is_marked_and_found_again_by_its_waypoint`). The
+   "campfire not on the compass" item is closed: a waypoint is what puts
+   it there.
+2. "No such thing as stuck in this game. Place down blocks to rescue
+   self". The bot's put-ashore rescue (`bot-rescue`, which moved the
+   walker by the game's rule) is removed. In its place one unstick
+   routine, checked every frame outside every act: under water asking for
+   air with no rise in 4 s (a roof over the head) it digs up and builds
+   up; going for a place over 5 m off with no 3 m made in 40 s (a pit, a
+   ledge, a bank, the revive's walk to its bag) it builds a pillar under
+   itself, cuts a step and digs over its head, 45 s a go. Before an act
+   that can strand it (swims, the dive, hunts, seeks, shores) it digs a
+   stack of ground blocks when it carries under 8. Pure parts tested in
+   `the_unstick_digs_and_builds_its_way_out`.
+3. "I didn't have problems with how weapons look. That's a you problem. A
+   broken tool cannot be held". The shovel/spear icon item and the
+   "broken tool looks broken while held" item are closed. A broken tool
+   leaves the tool slot (`a_broken_tool_in_its_slot_moves_to_the_pack_and_mends_back`),
+   and no broken good is drawn as a weapon
+   (`a_broken_tool_or_weapon_is_never_held_as_one`).
+
+Played from the checkpoints (`docs/screenshots/2026-12-01-survival-unstick/`):
+the long swim done in 423 s with no drowning, hold breath and the dropped
+pack fetched (the revive's walk built itself out four times), to
+`SHOWCASE_END`. One fix from play: a shot whose mission lands the frame
+after its acts end now has 5 s of grace (`ACTS_END_GRACE_S`). The roof case
+was not met in play; its detector is pinned on synthetic tracks (pit,
+overhang, water, ledge) in `the_unstick_digs_and_builds_its_way_out`.
+
+### Day pass (2026-12-01): the waypoint walk back, drinks in gorges, holes and bags
+
+Played from the checkpoints on the desktop (RTX 3070, `target/fast`,
+1440x900, `--no-audio --frame-graph --frame-log`; capture worlds copied from
+`assets/checkpoints/survival/*`, not the owner's). Shots and numbers in
+`docs/screenshots/2026-12-01-survival-day/`.
+
+The waypoint return (task 1) is played with `phase-4-survival-waypoint`, the
+trunk with "Cook meat" sent 70 m off after its first roast
+(`--showcase-from 8`): the fire marked from the map, followed back by W1
+from 145 m and from 164 m, both roasts cooked, passed.
+
+Bot fixes from play (each a stall or a loop seen, the repro key pressed):
+- **A fire placed before waypoints were set is marked from the map** at any
+  distance (`fire_way`); it was rebuilt 118 m from the real one.
+- **A walk back that gets no nearer gives up for a fire made here**
+  (`follow_progress`, 30 s with no 3 m gained): the owner, watching, "why is
+  bot spining back and forth" (the walk's first step replanned every 2 s,
+  the fire 99 m off for minutes). Also the pack left open by a climb is
+  shut before following.
+- **Water is no pit** (`pit_below`): a drink in a river's gorge was built
+  out of before its third sip.
+- **The map's river search samples every 2 m** (`ring_samples`): 72
+  bearings a ring missed a river 665 m long ("the map's nearest none"), and
+  with none on the map the bot walks to the live ground's water behind a
+  high bank (`live_fresh_water`).
+- **A drink whose shore water is out of reach after 10 s looks at water by
+  the feet** (`live_water_near`): a swamp pool a metre off was passed by.
+- **A hunt's climb with no rise hands over to the unstick**
+  (`climb_no_rise`), a quarry more than 8 m up a cliff from level ground is
+  passed by (`hunt_too_high`), and **held, the unstick frees only out of
+  the hole** (`unstick_freed` takes how far down the feet still are): a hole
+  5.4 m deep was "freed" at 2.5 m three times and walked back into.
+- **No digging into a bed under water below the feet outside a dig**
+  (`under_water_bed`): a waypoint walk across a shallow sea dug its route
+  two layers into the sand and drowned in the pit.
+- **A full hotbar waits a frame for its dropped junk** before failing the
+  empty hand, and **a drink empties the hand first** (the unstick's build
+  left a block in hand; F drinks only with nothing held).
+- **A far bag is walked to in 60 m legs** (`BAG_LEG_M`), and a bag on a
+  shallow bed is walked onto while sinking (a revive stood 2 m off it for
+  minutes).
+
+Engagement (judged as a player from the bot's play):
+- **Death said nothing of the pack (fixed).** The death screen now says
+  "Your pack is where you fell. The map (M) shows it." A player can wake
+  235 m from it.
+- **The fire is easy to lose on a hunt (eased).** "Cook meat" help: "Mark
+  the fire on the map (M, right click) to find it again."
+- **The throw was not explained (fixed).** "Hunt" help: "Hunt with the
+  spear. Hold the right button and let go to throw it."
+- **A river in a gorge cannot be drunk from (eased).** "Drink water" help:
+  "from a low bank".
+- Open: waking far from the bag is a long, empty walk; a compass pin for
+  the newest bag would help (a look change, for the survey with
+  screenshots).
+
+A final pass from shot 3 ran to `SHOWCASE_END` in one go with no stall;
+checkpoints 04-15 were refreshed from it.
+
+Frame time: every shot's p50 16.7 ms; p99 20.7-27.0 ms on the first clean
+pass (the final pass also had desktop stalls of 0.3-2.6 s in shots 3-5), over 25 ms only in shots 6-8 (spear, hunt, cook) and the idle end.
+Without the bot's own time (`bot_ms`, its route planning, about 15 ms a
+plan) shots 7 and 8 are 23.9 and 21.6 ms; shot 6 (chop, dig, pick up) is
+25.2 ms, its spikes spread over digging's remesh and unrelated systems
+(`system-times`: no one system owns the tail). No same-picture cut was
+found in reach; the bot's plan cost is open.
+
+### Day pass 2 (2026-12-01): the first night in normal time, "A night's sleep", the bedroll
+
+Owner's scope for this pass: mechanics validation only; performance is
+noted, not fixed ("performance work IS TO BE NOTED ... AND saved for
+PERFORMANCE RUN"), in `docs/benchmarks/perf-backlog.md`. Shots and numbers
+in `docs/screenshots/2026-12-01-survival-day-2/`.
+
+- **The first night, played in normal time (no sped clock), then removed.**
+  From checkpoint 10 at 15:00, the bot standing by its campfire: water 78
+  to 0 in 17 minutes (about 4.4 a minute at feel 40 C), and at midnight
+  "Heat stroke" beside the fire on a 26 C evening. Two finds: a player
+  must drink through the night (the bot now does), and **a hearth heated
+  a warm evening into heat stroke (fixed)**: a campfire, brazier or torch
+  now warms the feel only up to comfort's top (26 C); a wildfire still
+  heats past it (`temperature::feel`, test
+  `a_campfire_warms_to_comfort_but_a_wildfire_burns_past_it`). After the
+  fix, the same evening by the fire read feel 25-27 C and water lasted.
+  Then the owner: "remove see dawn mission please", "that mission
+  pointless". `first-night` is gone from `missions.ron` and the locale;
+  `warm-up`, `cool-down` and `relight` hang off the night's sleep. The
+  `dawn` kind stays so an old save's counts parse; a save on or past
+  `first-night` loads and plays (test). The night shot is out of the
+  survival showcases; checkpoints 11-15 are renumbered 10-14 to match.
+- **"A night's sleep" (owner: "we actually have bedroll mission right
+  after bon fire mission", "just make the change to add that mission
+  there").** The trunk after "Make a fire": make a bedroll (6 fibre, by
+  hand, both modes; recommendation taken, ask only with screenshots), lay
+  it (right button), sleep in it (F at night, 19:00 to 05:30, sleeps to
+  06:00: the clock moves, and in Survival the bars run on over the slept
+  hours as standing still in the night's air, `places::sleep_through`).
+  New kind `sleep` (`bedroll`). Every branch that hung off the fire hangs
+  off it (`PATHS_FROM` is `night-sleep`); a saved world past the fire (a
+  path picked, or a mission off it begun) is given the sleep on open so
+  its branches stay open (`Progress::migrate`, test); `--intro-done`
+  marks it with the fire. By day F on the laid bedroll takes it up.
+  This is the only mission that teaches sleeping and the dawn; no other
+  mission did once `first-night` went. The abduction cutscene the
+  intro-cutscene change hangs on it is not part of this (owner: "you dont
+  need to worry about the cutscene"); that change is not in this
+  repository yet, so its tasks are marked when it lands.
+- **The bedroll is baked** (CLAUDE.md, "Models are baked"):
+  `tools/art/bedroll_model.py` writes `assets/models/props/bedroll.glb`
+  from the same height field the code built, smooth normals, the
+  settlement `bedroll` texture (`tools/art/bedroll_texture.py`), lit by the
+  field as the ground (`LitByField`, `LitLikeTerrain`). The game only reads
+  and places it.
+- **Bot (from the night's play):** an empty hand with a full hotbar of
+  non-junk and room in the pack moves the hotbar's last stack into the pack
+  (it dropped pack junk for two minutes while the hotbar stayed full), and
+  `Hour` shuts an open pack while it waits.

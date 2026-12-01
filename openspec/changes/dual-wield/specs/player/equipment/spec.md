@@ -1,19 +1,29 @@
 ## ADDED Requirements
 
 ### Requirement: Two hands, left button and right button
-The player SHALL have two hands. The left hand SHALL hold the tool slot's tool
-and act on the left button. The right hand SHALL hold the selected hotbar
-slot's item and act on the right button. One rule (`inventory::Hands`) SHALL
-decide what each hand holds, in single player and on the server.
+The player SHALL have two hands, drawn with the selected hotbar item in the
+left and the tool slot's tool in the right, and the tool slot box SHALL sit at
+the right end of the hotbar, in the HUD and in the pack. When dual wielding (a
+tool in the tool slot and a hotbar item held in the left hand: a weapon or a
+light) the left button SHALL work the left hand and the right button the
+right. Otherwise the left button SHALL work the one thing in hand and the
+right button SHALL place or use the hotbar item. One rule
+(`inventory::Hands`) SHALL decide it, in single player and on the server.
 
-#### Scenario: A tool picked on the hotbar
-- **WHEN** the selected hotbar slot holds a tool
-- **THEN** that tool is in the right hand and is the one drawn in front, the
-  right button swings it, and the tool slot's tool stays in the left hand
-  (`inventory::tests::a_hotbar_tool_is_in_the_right_hand`)
+#### Scenario: Dual wielding
+- **WHEN** the tool slot holds a tool and the selected hotbar item is a weapon
+  or a light
+- **THEN** the right button digs with the tool slot's tool and the left button
+  works the hotbar item
+  (`inventory::tests::dual_wield_puts_each_button_on_its_hand`)
 
-#### Scenario: Something else picked on the hotbar
-- **WHEN** the selected hotbar slot holds a block, a good or nothing
-- **THEN** the right hand swings no tool, the right button keeps that item's
-  use, and the tool slot's tool is the one drawn
-  (`inventory::tests::a_hotbar_item_leaves_the_tool_slot_in_front`)
+#### Scenario: One thing in hand
+- **WHEN** only one of them is in hand, or the hotbar holds a tool, a block, a
+  good or nothing
+- **THEN** the left button swings the tool in front (a hotbar tool, else the
+  tool slot's) or digs bare, and the right button places or uses
+  (`inventory::tests::one_thing_in_hand_is_on_the_left_button`)
+
+#### Scenario: A rod in front
+- **WHEN** the rod is the tool in front
+- **THEN** neither button digs (`inventory::tests::a_rod_in_front_digs_nothing`)

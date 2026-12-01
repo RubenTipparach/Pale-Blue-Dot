@@ -191,6 +191,10 @@ pub struct WornHeat {
 pub struct BodyConfig {
     pub start_c: f32,
     pub time_constant_s: f32,
+    /// The time constant while a watered body cools toward a lower target
+    /// (water at or over `heat_strain.dry_from`), seconds: shorter than
+    /// `time_constant_s` so a drink's relief is felt within a minute or two.
+    pub cool_watered_time_constant_s: f32,
     pub comfort_c: (f32, f32),
     pub hot_c_per_c: f32,
     pub hot_dry_c_per_c: f32,
@@ -207,6 +211,54 @@ pub struct BodyConfig {
     pub hypothermia_c: f32,
     pub hurt_per_s: f32,
     pub stroke_pts: f32,
+    /// Heat that builds while dry in the heat ("Heat and cold build over time").
+    pub heat_strain: HeatStrainConfig,
+    /// Cold that builds while out in the cold.
+    pub cold_strain: ColdStrainConfig,
+}
+
+/// Heat strain, deg C, per game hour (`daylight::DAY_S` / 24 of play).
+#[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct HeatStrainConfig {
+    pub rise_c_per_h: f32,
+    /// Water, pts, at and above which the body is not dry at all.
+    pub dry_from: f32,
+    /// Feel, deg C, where hotness starts, and the span to a hotness of 1.
+    pub warm_from_c: f32,
+    pub span_c: f32,
+    pub max_hotness: f32,
+    pub exertion_mult: f32,
+    pub recover_c_per_h: f32,
+    pub recover_watered_c_per_h: f32,
+    /// The strain left after a heat stroke, deg C.
+    pub after_stroke_c: f32,
+    pub max_c: f32,
+}
+
+/// Cold strain, deg C, per game hour.
+#[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct ColdStrainConfig {
+    pub fall_c_per_h: f32,
+    /// Feel, deg C, below which coldness starts, and the span to 1.
+    pub cold_from_c: f32,
+    pub span_c: f32,
+    pub max_coldness: f32,
+    pub wet_add: f32,
+    pub hungry_add: f32,
+    pub still_add: f32,
+    pub exertion_sub: f32,
+    pub min_mult: f32,
+    pub recover_c_per_h: f32,
+    pub max_c: f32,
+    /// A hot dish eaten (one of `warm_foods`) takes this much cold strain
+    /// off, deg C, and warms the body this much at once, up to 37 C
+    /// ("Warm food warms", 2026-12-01).
+    pub warm_meal_c: f32,
+    pub warm_meal_body_c: f32,
+    /// The dishes served hot off the fire, by good code.
+    pub warm_foods: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
@@ -611,6 +663,10 @@ impl SurvivalConfig {
         let b = &self.body;
         within("body.start_c", b.start_c, 30.0, 45.0)?;
         positive("body.time_constant_s", b.time_constant_s)?;
+        positive(
+            "body.cool_watered_time_constant_s",
+            b.cool_watered_time_constant_s,
+        )?;
         ordered("body.comfort_c", b.comfort_c)?;
         non_negative("body.hot_c_per_c", b.hot_c_per_c)?;
         non_negative("body.hot_dry_c_per_c", b.hot_dry_c_per_c)?;
@@ -635,6 +691,37 @@ impl SurvivalConfig {
         }
         non_negative("body.hurt_per_s", b.hurt_per_s)?;
         non_negative("body.stroke_pts", b.stroke_pts)?;
+        let hs = &b.heat_strain;
+        for (k, v) in [
+            ("rise_c_per_h", hs.rise_c_per_h),
+            ("dry_from", hs.dry_from),
+            ("max_hotness", hs.max_hotness),
+            ("exertion_mult", hs.exertion_mult),
+            ("recover_c_per_h", hs.recover_c_per_h),
+            ("recover_watered_c_per_h", hs.recover_watered_c_per_h),
+            ("after_stroke_c", hs.after_stroke_c),
+            ("max_c", hs.max_c),
+        ] {
+            non_negative(&format!("body.heat_strain.{k}"), v)?;
+        }
+        positive("body.heat_strain.span_c", hs.span_c)?;
+        let cs = &b.cold_strain;
+        for (k, v) in [
+            ("fall_c_per_h", cs.fall_c_per_h),
+            ("max_coldness", cs.max_coldness),
+            ("wet_add", cs.wet_add),
+            ("hungry_add", cs.hungry_add),
+            ("still_add", cs.still_add),
+            ("exertion_sub", cs.exertion_sub),
+            ("min_mult", cs.min_mult),
+            ("recover_c_per_h", cs.recover_c_per_h),
+            ("max_c", cs.max_c),
+            ("warm_meal_c", cs.warm_meal_c),
+            ("warm_meal_body_c", cs.warm_meal_body_c),
+        ] {
+            non_negative(&format!("body.cold_strain.{k}"), v)?;
+        }
+        positive("body.cold_strain.span_c", cs.span_c)?;
         let fe = &b.feel;
         non_negative("body.feel.sun_c_at_1000_wm2", fe.sun_c_at_1000_wm2)?;
         non_negative("body.feel.humid_c_per_unit", fe.humid_c_per_unit)?;

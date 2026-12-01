@@ -26,6 +26,14 @@ use pbd_core::column;
 use pbd_core::locale::tr;
 use std::collections::BTreeMap;
 
+/// The 3D cameras a drawing system projects from.
+type EyeCameras<'w, 's> =
+    Query<'w, 's, (&'static GlobalTransform, &'static Camera), With<Camera3d>>;
+/// A straight piece of a drawn run, from and to.
+type Segment = (Vec3, Vec3);
+/// A drawn triangle's three corners.
+type Triangle = (Vec3, Vec3, Vec3);
+
 const PROPS: &[u8] = include_bytes!("../../../../assets/models/props/automation_props.glb");
 const PROPS_RON: &str = include_str!("../../../../assets/models/props/automation_props.ron");
 
@@ -230,7 +238,7 @@ pub fn show(
     fine: Option<Res<PlanetFine>>,
     save: Res<WorldSave>,
     (cameras, frame, time): (
-        Query<(&GlobalTransform, &Camera), With<Camera3d>>,
+        EyeCameras,
         Option<Res<pbd_app::planet::PlanetRenderFrame>>,
         Res<Time>,
     ),
@@ -363,7 +371,7 @@ pub fn in_transit(
     fine: &PlanetFine,
     clock_s: f64,
     t: f32,
-) -> (Vec<(Vec3, Vec3)>, Vec<(Vec3, Vec3, Vec3)>) {
+) -> (Vec<Segment>, Vec<Triangle>) {
     let at_id = |id: u64, up_m: f32| -> Option<(Vec3, Vec3)> {
         let (cell, layer) = ((id >> 16) as u32, (id & 0xffff) as u16);
         let (up, foot) = foot(fine, cell, layer)?;
@@ -445,12 +453,10 @@ fn batch_mesh(
     boats: &[(Vec3, Vec3, Vec3)],
     origin: Vec3,
 ) -> Mesh {
-    let (mut positions, mut normals, mut uvs, mut indices): (
-        Vec<[f32; 3]>,
-        Vec<[f32; 3]>,
-        Vec<[f32; 2]>,
-        Vec<u32>,
-    ) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+    let mut positions: Vec<[f32; 3]> = Vec::new();
+    let mut normals: Vec<[f32; 3]> = Vec::new();
+    let mut uvs: Vec<[f32; 2]> = Vec::new();
+    let mut indices: Vec<u32> = Vec::new();
     let mut place = |at: Vec3, up: Vec3, ahead: Vec3, scale: f32| {
         let right = up.cross(ahead).normalize_or(Vec3::X);
         let front = right.cross(up).normalize_or(Vec3::Z);
@@ -489,10 +495,7 @@ pub fn draw_transit(
     fine: Option<Res<PlanetFine>>,
     sun: Option<Res<pbd_app::sky::Sun>>,
     time: Res<Time>,
-    (cameras, frame): (
-        Query<(&GlobalTransform, &Camera), With<Camera3d>>,
-        Option<Res<pbd_app::planet::PlanetRenderFrame>>,
-    ),
+    (cameras, frame): (EyeCameras, Option<Res<pbd_app::planet::PlanetRenderFrame>>),
     mut meshes: ResMut<Assets<Mesh>>,
     mut batch: Query<(&mut Mesh3d, &mut Transform, &mut Visibility), With<TransitBatch>>,
 ) {
@@ -851,6 +854,25 @@ pub fn run_button(
     }
 }
 
+/// Early automation's systems (`early-automation` tasks 3.1 to 3.5).
+pub fn plugin(app: &mut App) {
+    app.add_plugins(pbd_app::automation::plugin)
+        .add_systems(PostStartup, load_looks)
+        .add_systems(
+            Update,
+            (
+                show.run_if(resource_exists::<WorldSave>),
+                turn,
+                draw_transit.run_if(resource_exists::<WorldSave>),
+                draw_water.run_if(resource_exists::<WorldSave>),
+                use_key.run_if(resource_exists::<PlanetFine>),
+                run_button.run_if(resource_exists::<WorldSave>),
+            )
+                .chain()
+                .after(pbd_app::automation::settle),
+        );
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -944,23 +966,4 @@ mod tests {
             "one batch: 2 goods, 15 boats"
         );
     }
-}
-
-/// Early automation's systems (`early-automation` tasks 3.1 to 3.5).
-pub fn plugin(app: &mut App) {
-    app.add_plugins(pbd_app::automation::plugin)
-        .add_systems(PostStartup, load_looks)
-        .add_systems(
-            Update,
-            (
-                show.run_if(resource_exists::<WorldSave>),
-                turn,
-                draw_transit.run_if(resource_exists::<WorldSave>),
-                draw_water.run_if(resource_exists::<WorldSave>),
-                use_key.run_if(resource_exists::<PlanetFine>),
-                run_button.run_if(resource_exists::<WorldSave>),
-            )
-                .chain()
-                .after(pbd_app::automation::settle),
-        );
 }

@@ -1144,7 +1144,7 @@ pub fn refresh(
                                     let mut node = ImageNode::default();
                                     if let Some(item) = item {
                                         paint_icon(
-                                            &mut node,
+                                            &mut &mut node,
                                             Some(Stack::new(item, 1)),
                                             &icons,
                                             &images,
