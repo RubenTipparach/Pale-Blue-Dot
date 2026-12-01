@@ -80,21 +80,47 @@ body.rec { background: #000; overflow: hidden; }
 .panel .go { margin-top: 10px; display: flex; justify-content: flex-end; }
 .panel .go button { font: 20px/1 var(--body); background: var(--oak); color: var(--ink); border: 2px solid var(--oak-hi); padding: 6px 16px; cursor: pointer; }
 .panel .picked { color: var(--rune); min-height: 1.3em; margin-top: 6px; }
-/* after FOLLOW: the missions tree, the line from A night's sleep flowing to the branch picked */
-.follow { display: grid; grid-template-columns: 150px 90px 1fr; align-items: center; }
-.follow .node { width: auto; padding: 6px 8px; }
-.follow .node h3 { font-size: 17px; margin: 0; }
-.follow .done { border-color: var(--rune-dim); }
-.follow .done .sub { color: var(--rune); }
-.follow svg { width: 90px; height: 100%; overflow: visible; display: block; }
-.follow svg path { fill: none; stroke: var(--stone-2); stroke-width: 3; }
-.follow svg path.flow { stroke: var(--rune); stroke-width: 4; filter: drop-shadow(0 0 3px var(--rune)); }
-.follow .col { display: grid; grid-auto-rows: 30px; row-gap: 5px; }
-.follow .col .node { display: grid; grid-template-columns: 22px 1fr; column-gap: 6px; align-items: center; padding: 2px 8px; opacity: .6; transition: opacity .4s, border-color .4s, box-shadow .4s; }
-.follow .col .node img { width: 20px; height: 20px; image-rendering: pixelated; }
-.follow .col .node.lit { opacity: 1; border-color: var(--rune); box-shadow: 0 0 0 2px var(--rune-dim), 0 0 14px var(--rune-dim), inset 0 0 0 2px var(--well); }
-.followbox { width: min(560px, 94%); }
-.followbox .panel { width: 100%; }
+/* after FOLLOW: the game's Missions screen (O), as M33 and the game draw it: the oak tabs, the
+   starter tree's cards in the kit's stone tooltip, the current goal in carved oak */
+.mscreen { position: absolute; inset: 0; background: #06121d; overflow: hidden; display: flex; flex-direction: column; font-family: var(--body); }
+.mscreen .tabsrow { display: flex; justify-content: center; gap: 6px; padding: 8px 8px 0; flex: none; z-index: 2; }
+.mscreen .tabsrow span { border-style: solid; border-width: 10px 10px 4px; border-image: url(intro-cutscene/missions/ui/oak-tab-shut.png) 56 56 20 fill stretch; image-rendering: pixelated;
+  color: var(--ink); font: clamp(14px, 1.9vw, 22px)/1 var(--display); letter-spacing: 1px; padding: 0 8px; white-space: nowrap; }
+.mscreen .tabsrow span.on { border-image-source: url(intro-cutscene/missions/ui/oak-tab-open.png); }
+.mscreen .mview { position: relative; flex: 1; overflow: hidden;
+  background-image: linear-gradient(rgba(62, 88, 110, .22) 1px, transparent 1px), linear-gradient(90deg, rgba(62, 88, 110, .22) 1px, transparent 1px); background-size: 40px 40px; }
+.mscreen .mworld { position: absolute; left: 0; top: 0; transform-origin: 0 0; transition: transform 1s ease-in-out; }
+.mscreen svg.edges { position: absolute; left: 0; top: 0; overflow: visible; }
+.mscreen svg.edges path { fill: none; stroke-width: 4; stroke: var(--stone-1); }
+.mscreen svg.edges path.e-open { stroke: var(--stone-3); }
+.mscreen svg.edges path.e-done { stroke: var(--rune-dim); }
+.mscreen svg.edges path.e-flow { stroke: var(--rune); stroke-width: 7; filter: drop-shadow(0 0 6px var(--rune)); }
+.mscreen .lane { position: absolute; border-style: solid; border-width: 8px 14px; border-image: url(intro-cutscene/missions/ui/stone-lintel.png) 40 72 fill stretch; image-rendering: pixelated;
+  color: var(--ink); font: 19px/1 var(--display); letter-spacing: 1px; padding: 0 4px; white-space: nowrap; height: 32px; display: flex; align-items: center; }
+.mscreen .mcard { position: absolute; width: 236px; height: 150px; border-style: solid; border-width: 10px; border-image: url(intro-cutscene/missions/ui/stone-tooltip-trim.png) 40 fill stretch;
+  image-rendering: pixelated; color: var(--text); padding: 2px 4px; display: flex; flex-direction: column; gap: 4px; transition: box-shadow .5s; }
+.mscreen .mcard .hd { display: flex; gap: 8px; align-items: center; min-height: 44px; }
+.mscreen .mcard .slot { width: 44px; height: 44px; flex: none; background: url(intro-cutscene/missions/ui/stone-slot-idle.png) 0 0 / 100% 100%; image-rendering: pixelated; display: grid; place-items: center; }
+.mscreen .mcard .slot img { width: 32px; height: 32px; image-rendering: pixelated; }
+.mscreen .mcard .tt { min-width: 0; flex: 1; }
+.mscreen .mcard .tt b { display: block; font: 21px/1 var(--display); color: var(--title); text-shadow: 0 2px 0 var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mscreen .mcard .tt small { display: block; font: 17px/1 var(--body); color: var(--label-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mscreen .badge { position: absolute; right: 6px; top: -20px; font: 17px/1 var(--body); padding: 2px 5px 1px; border: 1px solid currentColor; color: var(--label-dim); background: var(--well); white-space: nowrap; }
+.mscreen .ck { width: 18px; height: 18px; flex: none; image-rendering: pixelated; }
+.mscreen .ck.big { position: absolute; right: -4px; top: -6px; width: 26px; height: 26px; }
+.mscreen .obj { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.mscreen .obj li { display: flex; align-items: center; gap: 5px; font: 19px/1 var(--body); color: var(--text); min-width: 0; }
+.mscreen .obj li span { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mscreen .obj li em { font-style: normal; color: var(--rune); white-space: nowrap; }
+.mscreen .mcard.st-done .badge { color: var(--rune); }
+.mscreen .mcard.st-open .badge { color: var(--stone-4, #bfcad7); }
+.mscreen .mcard.st-locked { opacity: .82; }
+.mscreen .mcard.st-locked .tt b, .mscreen .mcard.st-locked .obj li, .mscreen .mcard.st-locked .obj li em { color: var(--label-dim); }
+.mscreen .mcard.st-locked .slot img { filter: brightness(0) invert(1) brightness(.34); }
+.mscreen .mcard.st-now { border-image-source: url(intro-cutscene/missions/ui/oak-tooltip-trim.png); box-shadow: 0 0 0 3px var(--title), 0 0 26px 6px rgba(250, 175, 92, .45); }
+.mscreen .mcard.st-now .badge { color: var(--ink); background: var(--title); border-color: var(--title); }
+.mscreen .hint { position: absolute; left: 4%; right: 4%; bottom: 4%; margin: 0; z-index: 3; }
+#wakePanel .mbox { position: relative; width: 100%; max-width: 1100px; aspect-ratio: 16 / 9; border: 3px solid var(--stone-2); }
 .hint { margin-top: 10px; background: rgba(14, 20, 30, 0.88); border: 2px solid var(--oak-hi); padding: 6px 12px 8px; font: 20px/1.25 var(--body); color: #e8f2ec; opacity: 0; transition: opacity .5s; }
 .hint.show { opacity: 1; }
 .hint kbd { font: 18px/1 var(--display); color: var(--ink); background: var(--oak-hi); border: 2px solid var(--ink); padding: 0 5px; border-radius: 2px; }
@@ -279,40 +305,123 @@ function picker(host, onGo) {
     b.onclick = () => { chosen = i; box.querySelectorAll("button").forEach((x, j) => x.setAttribute("aria-pressed", String(j === i))); };
     box.appendChild(b);
   });
-  p.querySelector(".go button").onclick = () => { follow(host, chosen); if (onGo) onGo(); };
+  p.querySelector(".go button").onclick = () => {
+    let into = host;
+    if (host.id === "wakePanel") { host.innerHTML = ""; into = document.createElement("div"); into.className = "mbox"; host.appendChild(into); }
+    follow(into, chosen); if (into !== host) host.dataset.followed = "1"; if (onGo) onGo();
+  };
   delete host.dataset.followed;
   host.appendChild(p);
 }
-// FOLLOW: the missions tree from A night's sleep to the six branches; the line to the one picked
-// fills along its length, then that node lights, then the hint about the missions key
+// FOLLOW: the game's Missions screen (O) over the scene. The starter tree is the game's
+// (missions.ron, M33's tree.js), with A night's sleep after Make a fire and the branches hung off
+// it (intro-cutscene design 3). The line from A night's sleep flows to the branch picked, that
+// mission becomes NOW, the view pans to it, and the hint about the missions key comes up.
+// [id, title, parent, icon, objectives [[line, count]], lane]
+const MTREE = [
+  ["gather", "Gather by hand", null, "hand", [["gather fibre", 8], ["gather stone", 9], ["gather soil", 6]], "0 · HANDS TO TOOLS"],
+  ["axe", "Craft an axe", "gather", "stone-axe", [["craft a stone axe", 1]]],
+  ["wood", "Gather wood", "axe", "log", [["fell trees", 2], ["gather logs", 10]]],
+  ["planks-rope", "Planks and rope", "wood", "rope", [["craft planks", 8], ["craft rope", 2]]],
+  ["crafting-table", "Build a crafting bench", "planks-rope", "workbench", [["craft a workbench", 1], ["place it", 1]]],
+  ["stone-tools", "Stone tools", "crafting-table", "stone-pickaxe", [["craft a stone pickaxe", 1], ["craft a stone shovel", 1]]],
+  ["fire", "Make a fire", "stone-tools", "campfire", [["craft a campfire", 1], ["place it", 1]]],
+  ["sleep", "A night's sleep", "fire", "bedroll", [["make a bedroll", 1], ["set it down", 1], ["sleep in it", 1]]],
+  ["rod", "Make a fishing rod", "sleep", "rod", [["craft a rod", 1]], "1 · FISHING"],
+  ["go-fishing", "Go fishing", "rod", "perch", [["cast onto water", 1], ["catch fish", 3]]],
+  ["bait", "Dig for bait", "go-fishing", "stone-shovel", [["dig bait", 3], ["catch with bait", 3]]],
+  ["three-kinds", "Three kinds of fish", "bait", "silverfin", [["catch species", 3]]],
+  ["sea-fishing", "Off the shore", "three-kinds", "eel", [["catch in the sea", 3], ["catch in fresh water", 3]]],
+  ["cook-fish", "Cook fish", "go-fishing", "grilled-fish", [["cook grilled fish", 2]], "5 · COOKING"],
+  ["eat", "Eat well", "cook-fish", "kale-skewer", [["eat a dish", 1]]],
+  ["map", "Read the map", "go-fishing", "icon-map", [["open the map", 1], ["reach a marked place", 1]], "7 · GETTING ABOUT"],
+  ["swim", "Into the water", "map", "sea_otter", [["swim (m)", 20]]],
+  ["reef", "See a reef", "swim", "reef", [["reach a reef or kelp", 1]]],
+  ["town", "Find a town", "reef", "lantern_post", [["reach a town", 1]]],
+  ["find-seeds", "Find seeds", "sleep", "chili-seed", [["dig grass for seeds", 5], ["pick wild plants", 5]], "2 · FARMING"],
+  ["till", "Break ground", "find-seeds", "stone-shovel", [["till cells", 6]]],
+  ["plant", "Plant a field", "till", "wheat-seed", [["plant wheat seed", 6]]],
+  ["water-field", "Water the field", "plant", "water-bucket", [["pour a water bucket", 1]]],
+  ["harvest", "Harvest", "water-field", "wheat", [["harvest wheat", 6]]],
+  ["three-crops", "A mixed field", "harvest", "turnip", [["harvest turnip", 3], ["harvest chili", 3], ["harvest frost kale", 3]]],
+  ["farm-meal", "A farm meal", "three-crops", "roast-turnip", [["cook a farm dish", 1]]],
+  ["feast", "A feast", "farm-meal", "chili-fish", [["eat different dishes", 3]]],
+  ["bread", "Bake bread", "harvest", "flatbread", [["cook flatbread", 2]]],
+  ["fence", "Make fences", "sleep", "fence", [["craft fences", 12], ["craft a gate", 1]], "3 · HERDING"],
+  ["tame", "Tame an animal", "fence", "yard_hen", [["tame a yard hen", 1]]],
+  ["pen", "Build a pen", "tame", "gate", [["build a pen with a gate", 1]]],
+  ["collect", "Collect from the herd", "pen", "egg", [["collect eggs", 5]]],
+  ["flock", "A mixed herd", "collect", "wool", [["tame a woolback or plodder", 1], ["collect wool or milk", 3]]],
+  ["fried-egg", "Breakfast", "collect", "fried-egg", [["cook a fried egg", 1]]],
+  ["dig-deep", "Dig into the hill", "sleep", "stone", [["dig stone", 10]], "4 · MINING & SMELTING"],
+  ["ore", "Find ore", "dig-deep", "tin-ore", [["dig mixed ore", 4], ["dig coal", 3]]],
+  ["forge", "Build a forge", "ore", "forge", [["craft a forge", 1], ["place it", 1]]],
+  ["smelt", "Smelt bronze", "forge", "bronze-ingot", [["smelt bronze ingots", 2]]],
+  ["bronze-tool", "Bronze tools", "smelt", "bronze-pickaxe", [["craft a bronze pickaxe", 1], ["dig stone with it", 5]]],
+  ["iron", "The iron age", "bronze-tool", "iron-pickaxe", [["smelt iron ingots", 3], ["craft an iron pickaxe", 1]]],
+  ["build", "Build a shelter", "sleep", "stone", [["place blocks", 20]], "6 · LIGHT & BUILDING"],
+  ["torch", "Light the night", "build", "torch", [["craft torches", 4], ["place torches", 4]]],
+  ["chest", "Make a chest", "sleep", "chest", [["craft a chest", 1], ["place it", 1]], "8 · STORAGE"],
+];
+// the picker's branches, by their first mission
+const FIRST = { Fishing: "rod", Farming: "find-seeds", Herding: "fence", Mining: "dig-deep", Building: "build", Storage: "chest" };
+const CW = 236, CH = 150, GX = 56, GY = 58;
+function layTree() {
+  const by = Object.fromEntries(MTREE.map(([id, title, parent, icon, obj, lane]) => [id, { id, title, parent, icon, obj, lane, kids: [] }]));
+  MTREE.forEach(([id, , parent]) => { if (parent) by[parent].kids.push(id); });
+  let next = 0;
+  const place = (id, col, row) => {   // a branch's own child on its row, its side chains below (the game's rule)
+    const m = by[id]; m.col = col; m.row = row; next = Math.max(next, row + 1);
+    m.kids.forEach((k, i) => place(k, col + 1, i === 0 ? row : next));
+  };
+  place("gather", 0, 0);
+  return by;
+}
 function follow(host, chosen) {
   host.innerHTML = ""; host.dataset.followed = "1";
-  const box = document.createElement("div"); box.className = "followbox";
-  const p = document.createElement("div"); p.className = "panel";
-  p.innerHTML = '<div class="lintel">Missions</div><div class="follow"><div class="node done"><h3>A night\'s sleep</h3><div class="sub">Done</div></div><svg></svg><div class="col"></div></div>';
-  const col = p.querySelector(".col"), svg = p.querySelector("svg");
-  const nodes = BRANCHES.map(([name, , icon], i) => {
-    const n = document.createElement("div"); n.className = "node";
-    n.innerHTML = '<img alt="" src="intro-cutscene/game/icons/' + icon + '.png"><h3>' + name + "</h3>";
-    col.appendChild(n); return n;
+  const by = layTree(), pick = FIRST[BRANCHES[chosen][0]];
+  const trunk = new Set(); for (let d = "sleep"; d; d = by[d].parent) trunk.add(d);   // the trunk up to A night's sleep: done
+  const status = m => trunk.has(m.id) ? "done" : m.parent === "sleep" ? "open" : "locked";
+  const scr = document.createElement("div"); scr.className = "mscreen";
+  scr.innerHTML = '<div class="tabsrow"><span>PACK I</span><span class="on">MISSIONS O</span><span>MAP M</span><span>GUIDE J</span><span>MENU ESC</span></div><div class="mview"><div class="mworld"><svg class="edges"></svg></div></div>';
+  const world = scr.querySelector(".mworld"), svg = scr.querySelector("svg"), view = scr.querySelector(".mview"), NS = "http://www.w3.org/2000/svg";
+  const X = m => m.col * (CW + GX), Y = m => 50 + m.row * (CH + GY);
+  const cards = {};
+  let W = 0, H = 0;
+  Object.values(by).forEach(m => {
+    const st = status(m), c = document.createElement("div");
+    c.className = "mcard st-" + st; c.style.left = X(m) + "px"; c.style.top = Y(m) + "px";
+    const after = m.parent && st === "locked" ? "after " + by[m.parent].title : "";
+    const tag = { done: "DONE", open: "OPEN", locked: "LOCKED" }[st];
+    c.innerHTML = '<span class="badge">' + tag + "</span>" + (st === "done" ? '<img class="ck big" alt="" src="intro-cutscene/missions/ui/stone-check-on.png">' : "") +
+      '<div class="hd"><div class="slot"><img alt="" src="intro-cutscene/missions/items/' + m.icon + '.png"></div><div class="tt"><b>' + m.title + "</b><small>" + after + "</small></div></div>" +
+      '<ul class="obj">' + m.obj.map(([line, n]) => '<li><img class="ck" alt="" src="intro-cutscene/missions/ui/stone-check-' + (st === "done" ? "on" : "off") + '.png"><span>' + line + "</span><em>" + (st === "done" ? n : 0) + "/" + n + "</em></li>").join("") + "</ul>";
+    world.appendChild(c); cards[m.id] = c;
+    if (m.lane) { const l = document.createElement("div"); l.className = "lane"; l.textContent = m.lane; l.style.left = X(m) + "px"; l.style.top = Y(m) - 46 + "px"; world.appendChild(l); }
+    W = Math.max(W, X(m) + CW); H = Math.max(H, Y(m) + CH);
   });
+  svg.setAttribute("width", W); svg.setAttribute("height", H);
+  const elbow = (a, b) => { const x0 = X(a) + CW, y0 = Y(a) + CH / 2, xm = x0 + GX / 2, y1 = Y(b) + CH / 2, x1 = X(b); return "M" + x0 + " " + y0 + " H" + xm + " V" + y1 + " H" + x1; };
+  const edge = (a, b, cls) => { const p = document.createElementNS(NS, "path"); p.setAttribute("d", elbow(a, b)); if (cls) p.setAttribute("class", cls); svg.appendChild(p); return p; };
+  Object.values(by).forEach(m => { if (m.parent) { const st = status(m); edge(by[m.parent], m, st === "done" ? "e-done" : st === "open" ? "e-open" : ""); } });
   const hint = document.createElement("div"); hint.className = "hint";
   hint.innerHTML = "Press <kbd>O</kbd> to open missions at any time, and pick any available missions you like to unlock new gear!";
-  box.append(p, hint); host.appendChild(box);
-  // the wires, drawn once the rows have their places
-  requestAnimationFrame(() => {
-    const H = svg.getBoundingClientRect().height, top = svg.getBoundingClientRect().top, NS = "http://www.w3.org/2000/svg";
-    const ys = nodes.map(n => { const r = n.getBoundingClientRect(); return r.top + r.height / 2 - top; });
-    svg.setAttribute("viewBox", "0 0 90 " + H);
-    const wire = (y, cls) => { const path = document.createElementNS(NS, "path"); path.setAttribute("d", "M0 " + H / 2 + " C45 " + H / 2 + " 45 " + y + " 90 " + y); if (cls) path.setAttribute("class", cls); svg.appendChild(path); return path; };
-    ys.forEach(y => wire(y));
-    const flow = wire(ys[chosen], "flow"), len = flow.getTotalLength();
-    flow.style.strokeDasharray = len; flow.style.strokeDashoffset = len;
-    flow.getBoundingClientRect();
-    flow.style.transition = "stroke-dashoffset 1.1s ease-in-out"; flow.style.strokeDashoffset = 0;
-    setTimeout(() => nodes[chosen].classList.add("lit"), 1100);
-    setTimeout(() => hint.classList.add("show"), 1700);
-  });
+  scr.appendChild(hint);
+  host.appendChild(scr);
+  // the camera: on A night's sleep, then over to the mission picked
+  const look = (m, k) => { const vw = view.clientWidth, vh = view.clientHeight, cx = X(m) + CW / 2, cy = Y(m) + CH / 2; world.style.transform = "translate(" + (vw / 2 - cx * k) + "px," + (vh * 0.45 - cy * k) + "px) scale(" + k + ")"; };
+  const k = Math.max(0.4, Math.min(1.1, view.clientWidth / (6.2 * (CW + GX))));   // about six columns across, as the game frames it
+  world.style.transition = "none"; look(by.sleep, k); world.getBoundingClientRect(); world.style.transition = "";
+  setTimeout(() => {
+    const flow = edge(by.sleep, by[pick], "e-flow"), len = flow.getTotalLength();
+    flow.style.strokeDasharray = len; flow.style.strokeDashoffset = len; flow.getBoundingClientRect();
+    flow.style.transition = "stroke-dashoffset 1.2s ease-in-out"; flow.style.strokeDashoffset = 0;
+    setTimeout(() => {
+      const c = cards[pick]; c.className = "mcard st-now"; c.querySelector(".badge").textContent = "NOW";
+      look(by[pick], k);
+    }, 1200);
+    setTimeout(() => hint.classList.add("show"), 2400);
+  }, 600);
 }
 picker(document.getElementById("wakePanel"));
 
@@ -1268,6 +1377,8 @@ function makeCutscene() {
     stop() { running = false; },
     _at(s) { at = s; },
     _state() { return { at, total, playing }; },
+    _tap() { const d = AUD.ctx.createMediaStreamDestination(); AUD.gain.connect(d); return d.stream; },
+    _out() { return { ctx: AUD.ctx, gain: AUD.gain }; },
     _route: { shipAt, fwdAt, toSys, VT, camAt, CH, PEE, FLY: FLY.map(f => [f[0], f[1]]), DLG, V0: SHOTS.slice(0, 3).reduce((a, x) => a + x.s, 0) },
     _audio() { return { ctx: !!AUD.ctx, state: AUD.ctx && AUD.ctx.state, loaded: Object.keys(AUD.buf).length, cue: mus.cue && mus.cue.name, talk: !!talkSrc, loops: [...loopsOn.keys()].map(L => L.name) }; },
     _step(s) { at = s; noDraw = true; try { frame(0); } finally { noDraw = false; } let s0 = 0, i = 0; while (i < SHOTS.length - 1 && at >= s0 + SHOTS[i].s) { s0 += SHOTS[i].s; i++; } return { q: cam.quaternion.toArray(), su: v3(0, 1, 0).applyQuaternion(saucer.quaternion).toArray(), sv: saucer.visible, shot: i, s0, total }; },
@@ -1330,27 +1441,50 @@ window.addEventListener("hashchange", () => openKit(location.hash.slice(1)));
 // The tabs were opened before the kit was loaded: open the asked one again now it is.
 openTab(location.hash.slice(1) || "missions"); openKit(location.hash.slice(1));
 
-// A local recording (`?record`, which the published link never carries): the scene alone, played
-// once from the start after its sounds are in. The recorder's server answers /__go when it is
-// recording; the page reports /__ready and /__done.
-if (new URLSearchParams(location.search).has("record")) (async () => {
+// A local recording (`?record`, which the published link never carries), for tools/record_mockup.py:
+// the scene alone, played once from the start after its sounds are in. `short=N` stops N s after
+// PLAY (a test run), `start=S` starts the timeline at S s. The page shows magenta until the
+// recorder's /__go, then a sync mark (one white frame and a beep through the master gain, both
+// cut off by the recorder), a black hold, and PLAY; its own sound goes back to /__audio.
+const REC = new URLSearchParams(location.search);
+if (REC.has("record")) (async () => {
   const wait = ms => new Promise(r => setTimeout(r, ms));
   const ping = path => fetch(path, { cache: "no-store" }).then(r => r.ok).catch(() => false);
+  const short = +REC.get("short") || 0, start = +REC.get("start") || 0;
   document.body.classList.add("rec", "cal");
   openTab("cutscene");
   const play = document.getElementById("play");
-  play.click(); play.click();   // 14 effects, the talk loop and 3 cues (18); loads the sounds (and starts the audio) without moving on
-  cut._at(0);
+  play.click(); play.click();   // loads the 18 sounds (14 effects, the talk loop, 3 cues) and starts the audio
+  cut._at(start);
   for (let i = 0; i < 300 && cut._audio().loaded < 18; i++) await wait(100);
   await ping("/__ready?loaded=" + cut._audio().loaded);
   while (!(await ping("/__go"))) await wait(100);
   document.body.classList.remove("cal");
-  await wait(1500);
-  cut._at(0); play.click();
-  while (cut._state().playing) await wait(200);
-  await wait(2500);   // the branch picker holds on screen, then FOLLOW and the missions tree
-  const follow = document.querySelector("#stagePicker .go button"); if (follow) follow.click();
-  await wait(5000);
+  await wait(800);
+  const rec = new MediaRecorder(cut._tap(), { mimeType: "audio/webm;codecs=opus", audioBitsPerSecond: 256000 }), chunks = [];
+  rec.ondataavailable = e => chunks.push(e.data);
+  rec.start();
+  await wait(500);
+  // the sync mark
+  const white = document.createElement("div");
+  white.style.cssText = "position:fixed;inset:0;background:#fff;z-index:99";
+  const { ctx, gain } = cut._out(), osc = ctx.createOscillator(), g = ctx.createGain();
+  osc.frequency.value = 1000; g.gain.value = 0.5; osc.connect(g); g.connect(gain);
+  document.body.appendChild(white); osc.start(); osc.stop(ctx.currentTime + 0.1);
+  await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+  white.remove();
+  await wait(1200);
+  cut._at(start); play.click();
+  const t0 = performance.now();
+  while (cut._state().playing && !(short && performance.now() - t0 > short * 1000)) await wait(100);
+  if (cut._state().playing) play.click();
+  else {
+    await wait(2500);   // the branch picker holds on screen, then FOLLOW and the missions screen
+    const follow = document.querySelector("#stagePicker .go button"); if (follow) follow.click();
+    await wait(6000);
+  }
+  rec.stop(); await new Promise(r => { rec.onstop = r; });
+  await fetch("/__audio", { method: "POST", body: new Blob(chunks, { type: "audio/webm" }) }).catch(() => null);
   await ping("/__done?total=" + cut._state().total.toFixed(1));
 })();
 </script>

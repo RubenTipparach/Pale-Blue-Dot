@@ -68,3 +68,38 @@ The release app is `target/release/pbd-app.exe`, and its window belongs to `pbd-
 - **The other scenarios** launch the same way with the perf suite's arguments (`tools/perf_suite.py` `SCENARIOS`): `--route clouds` (cloud-hop, low through broken cloud), `--route scenic --rain 1` (storm), `--route far-side`, and `--walk-distance 1000` (start on `WALK_START`, stop on `WALK_DONE`; the walk quits by itself).
 - **Drive:** copy to `G:/My Drive/dungeon-crawler-2026/` as `pale-blue-dot-<what>-<height>p60.mp4`, for example `pale-blue-dot-scenic-cloud-flythrough-900p60.mp4` for a 1440x900 window.
 - **Timing a new route:** get the duration from `--verify-flight` or from the route's own numbers, not by guessing.
+
+## Recording a mockup page on the Mac (with its sound)
+
+`tools/record_mockup.py` records an HTML mockup the way `obs_record.py` records the game, with the page's own
+sound. It was written for M41's intro cutscene (2026-12-01), after four takes went wrong, and each lesson is in
+the script's docstring. The short version:
+
+1. **Test short first, then record once.** `--short 15` (stop 15 s after PLAY) checks the capture and the sync;
+   `--start <s>` plays only the end, to check a page's ending. Look at frames of every test before the full take.
+   Four full five-minute takes found what a 15 s test would have.
+2. **Never ask the owner to be at the Mac or to click Allow**: OBS has had screen and audio permission here for
+   weeks. A bad take is the setup's fault.
+3. **OBS starts first, in the background** (`open -g`), then Chrome in kiosk mode on top. Opened after Chrome,
+   OBS covered it, Chrome stopped drawing the hidden page and the take never ended.
+4. **Capture Chrome's window, not the display.** A macOS prompt ("OBS is requesting to bypass the system private
+   window picker") sat over the display in one take; a window capture leaves it out. The window is found by the
+   page's `<title>`, never by "any Chrome window" (the owner's own browser is open too).
+5. **The sound comes from the page**, recorded inside it from its master gain (MediaRecorder) and posted back.
+   OBS's application audio capture came out silent in one take of two. A white flash and a beep at the start line
+   picture and sound up, and are cut off.
+6. **The server says UTF-8.** Mockup pages carry no charset (the artifact's wrapper adds it), so a plain
+   `http.server` shows "·" as "Â·".
+
+The page needs a recording mode for `?record` (see the script's docstring; `docs/mockups/intro-cutscene.html` has
+one). Then:
+
+```bash
+python3 tools/record_mockup.py intro-cutscene.html --hash cutscene --short 15 --out output/videos/test.mp4
+python3 tools/record_mockup.py intro-cutscene.html --hash cutscene \
+  --out output/videos/pale-blue-dot-intro-cutscene-1080p60.mp4 \
+  --copy-to ~/Library/CloudStorage/GoogleDrive-*/"My Drive"
+```
+
+Wrap a long take in `caffeinate -dimsu` (the Mac sleeps, never locks). The output is 1920x1080 at 60 fps, H.264
+with AAC; Pale Blue Dot videos sit at the top of My Drive as `pale-blue-dot-<what>-<height>p60.mp4`.
