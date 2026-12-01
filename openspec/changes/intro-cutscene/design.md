@@ -110,8 +110,7 @@ also needs Fire and is a trunk leaf.
     - **The route.** Up from the camp slowly (decision 8), then most of
       an orbit of the home planet (owner, 2026-12-01: "fly up the
       tenebris planet slowly and orbit around for a bit then zoom to
-      visit other planets"): about 20 s rising 1.5 km (the cells hand over to the whole planet at 900 m), then three
-      quarters of a turn, spiralling out to 2.1 km up, the camera above and behind the saucer looking down at the planet turning below it, over the night
+      visit other planets"): about 20 s rising 1.5 km (the cells hand over to the whole planet at 900 m), then a short arc of the orbit (owner, 2026-12-01: "ship spends way too much time orbiting home planet, cut that down to about 1/4": about a quarter of version 8's orbit time), spiralling out to 2.1 km up, the camera above and behind the saucer looking down at the planet turning below it, over the night
       side to the sunlit side and round, before it speeds away. Then
       fly-bys in the home system: the moon (R 300 m), a frozen world (R 2400 m), and the
       ringed gas giant (R 9600 m) with two moons of its own (R 600 m, 300
@@ -124,6 +123,25 @@ also needs Fire and is a trunk leaf.
       heading; near a world, "up" is that world's up, so the horizon
       stays level as it comes down and goes up. Nothing jumps: every leg
       starts where the last one ends, in position, heading and speed.
+    - **The camera never flips** (owner, 2026-12-01: "camera flips multiple
+      times when ship goes to hyperspace ... these unexplained flips make it
+      look cheap"). Near a body "up" is that body's up; far from every body
+      (past a few radii) it is the leg's own up, which turns smoothly about
+      the line of travel from the up the saucer left with to the up it will
+      arrive with. The camera is a rig: rules give where it wants to be
+      and which way is up, and it chases them at a capped rate (70 degrees a
+      second round the saucer, 45 for its roll, its up carried along with
+      the view), so a target that jumps makes it swing, never cut. Measured
+      at 60 frames a second over the whole voyage, no frame turns more than
+      6 degrees (version 8: 58 frames over 8 degrees, the worst 167). Up is always square to the heading out there, so it can
+      never pass through it, and the frame of reference changing halfway
+      between two stars changes nothing on screen.
+    - **Fly-bys are framed on the body** (owner, 2026-12-01: "camera not
+      getting good shots of neighbouring planets and gas giant moons"):
+      while the saucer passes a body the camera rises above and behind it
+      and looks down past it at the body below, as in the orbit of home,
+      eased in and out over a second and a half. The gas giant's second
+      moon gets its own pass.
     - **Speed by a factor, not a step.** Between bodies the saucer's
       distance from where it left grows by a factor each second and its
       distance to where it is going shrinks by one, so a 300 m moon and a

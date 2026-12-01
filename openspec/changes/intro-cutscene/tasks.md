@@ -25,6 +25,10 @@
   facing the aliens (design 11); the vortex of technology by era, from the
   other mockups' models (design 12). Verify: the owner approves it.
 
+- [x] 1.6 M41 version 9: no camera flips between the stars; fly-bys framed
+  on the body, both of the giant's moons; the home orbit cut to a quarter
+  (design 10). Verify: the owner approves it.
+
 ## 2. The game (after approval)
 
 - [ ] 2.1 The bedroll block and recipe, and the one mission A night's sleep (make, place, sleep);

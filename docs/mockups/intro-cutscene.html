@@ -161,7 +161,7 @@ dialog .x { float: right; font: 20px/1 var(--body); background: none; border: 0;
     <li>Asleep: the sky turns from dusk to night over the camp; a light grows overhead.</li>
     <li>The beam: seen from outside as you are drawn up out of the bedroll, then the view goes into your own eyes as you are lifted and stays there, looking up into the saucer.</li>
     <li>Aboard, in first person: a round cabin of ribbed alien panels, a ring of windows, a curved console of lit glyphs, a turning star chart; two aliens at the console.</li>
-    <li><b>The voyage, one unbroken take</b> (version 7, on the owner's "I don't want any cuts ... unedited single take of following the spaceship around"): the camera follows the saucer from the camp up through the home planet's levels of detail, past its moon, a frozen world, the ringed gas giant and one of its moons, and the sun; across 4.2 light years to a red dwarf and down to the dead world's surface, along it and up; across to the city world and down between its towers on the night side; across to the green world and down over its gardens by day; and away.</li>
+    <li><b>The voyage, one unbroken take</b> (version 7, on the owner's "I don't want any cuts ... unedited single take of following the spaceship around"): the camera follows the saucer slowly up from the camp through the home planet's levels of detail and on a short arc of an orbit, past its moon, a frozen world, the ringed gas giant (over its pole) and both its moons, and the sun; across 4.2 light years to a red dwarf and down to the dead world's surface, along it and up; across to the city world and down between its towers on the night side; across to the green world and down over its gardens by day; and away.</li>
     <li>"What path will you take?", facing the aliens: a hatch opens in the dome, a dish drops out on its arm, aims at your eyes, charges and fires; the white of its beam is the way into the vortex.</li>
     <li>The vortex: technology advancing, era by era, the tunnel cooling and speeding up: the game's windmill, water mill, noria, canoe and power pole; then cars, trains, ships and airships; aeroplanes, power plants and refineries; reactors and rockets; stations and starships, each the model its own mockup builds.</li>
     <li>Morning by the bedroll, and the branch picker.</li>
@@ -170,7 +170,8 @@ dialog .x { float: right; font: 20px/1 var(--body); background: none; border: 0;
   <ul>
     <li><b>Floating origin.</b> Every body, kit and waypoint is stored as a star system and a point in that system's frame, in double precision. Each frame the camera's position is subtracted before anything goes to the GPU, so what is near the camera is exact whether it is at the camp or four light years out, as the game's <code>SimOrigin</code> does.</li>
     <li><b>Scaled space.</b> Anything further than 2,000 km is drawn at 2,000 km, scaled down by the same factor, so it covers the same angle; with a logarithmic depth buffer a star, a gas giant and a tower 30 m away share one frame.</li>
-    <li><b>Speed by a factor.</b> Between two places the distance from where the saucer left grows by a factor each second and the distance to where it is going shrinks by one, so a 300 m moon and a 4-light-year crossing both take seconds. Dust streaks past only between the stars. Corners at each waypoint are rounded, and the camera's heading is averaged over a second and a half, so nothing jumps.</li>
+    <li><b>Speed by a factor.</b> Between two places the distance from where the saucer left grows by a factor each second and the distance to where it is going shrinks by one, so a 300 m moon and a 4-light-year crossing both take seconds. Dust streaks past only between the stars. Corners at each waypoint are rounded.</li>
+    <li><b>The camera rig</b> (version 9). Rules say where the camera wants to be: behind and above the saucer, above it when it climbs away from a world, and on a fly-by or in orbit above and behind it looking down past it at the body below. The rig chases that at a capped rate, 70 degrees a second round the saucer and 45 for its roll, carrying its up along with the view, so it can swing but never flip. Far from every body, up is the leg's own, turning slowly about the line of travel. Measured at 60 frames a second over the whole voyage, the camera never turns more than 6 degrees between frames.</li>
     <li><b>Levels of detail by height.</b> At home: the camp's cells, then coarser cells, then the planet. On each world, below its height its kit (the same pieces as the kit tabs, bent onto the sphere) fades in over one second; going up, it fades out. Each fade starts when the saucer crosses the height and finishes in its time.</li>
     <li><b>Air and light.</b> Coming down through a world's air the sky turns from black to its own colour and its haze closes in; the dead world has none. Each system is lit by its own star: the red dwarf low at dusk, the city world from behind (its night side), the green world from high up. The camp side of home is at night, so a little moonlight shows it.</li>
     <li>Body sizes are on the gold-standard ladder: the moon 300 m, home and the dead and green worlds 1,200 m, the frozen world and the city world 2,400 m, the gas giant 9,600 m.</li>
@@ -490,6 +491,7 @@ function makeCutscene() {
   }
 
   // ---- the route (design 10): waypoints, each a place and a speed; legs between them
+  const FLY = [];   // each fly-by's framing window [from, to]
   const WP = [{ T: 0, A: { sys: 0, p: v3(2.0, 13, 0.7) }, v: 1 }], CH = [["Lift-off", 0]];
   let TT = 0;
   const wp = (sys, p, v, dt) => { TT += dt; WP.push({ T: TT, A: { sys, p: p.clone() }, v }); };
@@ -497,11 +499,13 @@ function makeCutscene() {
   const landing = W => ({ app: W.u.clone().addScaledVector(W.t, -0.7).normalize().multiplyScalar(W.R * 3.5), exit: W.u.clone().addScaledVector(W.t, 0.7).normalize().multiplyScalar(W.R * 3.5) });
   const PLAN = [
     { point: HP.clone().add(v3(0, HR + 1500, 0)), sys: 0, v: 70, dt: 20 },
-    { orbit: HOME, a0: 0, a1: 270, r0: 1500, r1: 2100, v0: 70, v1: 450, label: "Orbiting home" },
+    { orbit: HOME, a0: 0, a1: 80, r0: 1500, r1: 2100, v0: 70, v1: 500, label: "Orbiting home" },
     { fly: MOON, dtIn: 5, dt: 3, pass: 1.6, label: "The moon" },
     { fly: ICE, dtIn: 5, dt: 4, pass: 1.5, label: "A frozen world" },
     { fly: GIANT, dtIn: 6, dt: 5, pass: 1.45, label: "The gas giant" },
     { fly: GM1, dtIn: 3, dt: 2.5, pass: 1.8, label: "Its moon" },
+    { point: GIANT.c.clone().add(v3(0, 1.7 * GIANT.R, 0)), sys: 0, v: 9000, dt: 4 },
+    { fly: GM2, dtIn: 5, dt: 3.5, pass: 2.4, label: "Its small moon" },
     { fly: SUN0, dtIn: 6, dt: 3, pass: 3, label: "The sun" },
     { land: WORLDS[0], dtIn: 12, label: "The dead world" },
     { land: WORLDS[1], dtIn: 12, label: "The city world" },
@@ -529,6 +533,7 @@ function makeCutscene() {
       const along = next.clone().sub(prev).normalize(), d = B.c.clone().sub(prev);
       let side = d.addScaledVector(along, -d.dot(along)).negate(); if (side.length() < 1e-6) side = along.clone().cross(v3(0, 1, 0)); side.normalize();
       const v = 2.6 * B.R / it.dt, mid = B.c.clone().addScaledVector(side, it.pass * B.R);
+      FLY.push([TT + it.dtIn * 0.55, TT + it.dtIn + it.dt + 0.8]);
       wp(B.sys, mid.clone().addScaledVector(along, -1.3 * B.R), v, it.dtIn);
       wp(B.sys, mid.clone().addScaledVector(along, 1.3 * B.R), v, it.dt);
       return;
@@ -544,6 +549,8 @@ function makeCutscene() {
   // the orbit's own framing: weighted in over 3 s at its start and out over 3 s at its end
   const OI = CH.findIndex(c => c[0] === "Orbiting home"), OW = [CH[OI][1], CH[OI + 1][1]];
   const orbitW = T => ease(clamp((T - OW[0]) / 3, 0, 1)) * ease(clamp((OW[1] - T) / 3, 0, 1));
+  // a fly-by's framing (design 10), eased in and out over 1.5 s
+  const flyW = T => FLY.reduce((m, [a, b]) => Math.max(m, ease(clamp((T - a) / 1.5, 0, 1)) * ease(clamp((b - T) / 1.5, 0, 1))), 0);
 
   // A leg's speed changes by a factor, not a step: with g(x) = ln(1 + x/aA) - ln(1 + (D - x)/aB),
   // g runs evenly in time, so the distance from where it left grows by a factor each second and the
@@ -593,12 +600,30 @@ function makeCutscene() {
     const up = v3(); let near = null, alt = Infinity;
     for (const B of [...BODIES, ...STARS]) {
       if (B.sys !== S.sys) continue;
-      const r = S.p.clone().sub(B.c), d = r.length(), w = (B.R / d) * (B.R / d);
+      const r = S.p.clone().sub(B.c), d = r.length(), w = (B.R / d) ** 6;   // the nearest body's up, by far
       up.addScaledVector(r.normalize(), w);
       if (d - B.R < alt && BODIES.includes(B)) { alt = d - B.R; near = B; }
     }
     if (up.lengthSq() < 1e-30) up.set(0, 1, 0);
     return { up: up.normalize(), near, alt };
+  }
+  // The leg's own up, for far from every body (design 10, "The camera never flips"): square to the
+  // line of travel, turning about it from the up the saucer left with to the up it arrives with.
+  LEGS.forEach(L => {
+    const d = L.dir, any = Math.abs(d.y) < 0.9 ? v3(0, 1, 0) : v3(1, 0, 0), fb = any.addScaledVector(d, -any.dot(d)).normalize();
+    const sq = (u, f) => { const q = u.clone().addScaledVector(d, -u.dot(d)); return q.length() > 0.15 ? q.normalize() : f.clone(); };
+    L.u0 = sq(envAt(L.A).up, fb); L.u1 = sq(envAt(L.B).up, L.u0);
+    L.roll = Math.atan2(L.u0.clone().cross(L.u1).dot(d), L.u0.dot(L.u1));
+  });
+  function legUp(T) {
+    let i = 0; while (i < LEGS.length - 1 && T >= LEGS[i].t1) i++;
+    const L = LEGS[i], s = ease(clamp(((T - L.t0) / (L.t1 - L.t0) - 0.2) / 0.6, 0, 1));
+    return L.u0.clone().applyAxisAngle(L.dir, L.roll * s);
+  }
+  // how far from everything: 0 within four radii of a body or a star, 1 past twenty
+  function deepW(S) {
+    let m = Infinity; for (const B of [...BODIES, ...STARS]) if (B.sys === S.sys) m = Math.min(m, (S.p.distanceTo(B.c) - B.R) / B.R);
+    return ease(clamp((m - 4) / 16, 0, 1));
   }
   // the hand-overs by height: when the saucer crosses a height the fade starts and runs its time
   const FADE = 1.0;
@@ -614,7 +639,7 @@ function makeCutscene() {
   const homeCamp = watch(HOME, 260), homeCells = watch(HOME, 900);
   WORLDS.forEach(W => { W.near = watch(W.B, W.thr); });
   // a check that the route never passes through a body
-  for (let T = 0; T <= VT; T += 0.1) { const S = shipAt(T); for (const B of [...BODIES, ...STARS]) if (B.sys === S.sys && S.p.distanceTo(B.c) < B.R + 10) console.error("route inside", B.name, "at", T.toFixed(1)); }
+  for (let T = 0; T <= VT; T += 0.02) { const S = shipAt(T); for (const B of [...BODIES, ...STARS]) if (B.sys === S.sys && S.p.distanceTo(B.c) < B.R + 10) console.error("route inside", B.name, "at", T.toFixed(1)); }
 
   // the dust that dust past as the saucer speeds up between the stars
   const DUST = 260, dustBase = [], dustGeo = new THREE.BufferGeometry();
@@ -626,26 +651,61 @@ function makeCutscene() {
   const VFOG = new THREE.Fog(0x000000, 100, 400);
   const SPACE = new THREE.Color(0x02030a);
 
-  function voyage(T) {
-    const S = shipAt(T), E = envAt(S), fw = fwdAt(T, S.sys), up = E.up, fu = fw.dot(up);
-    // the camera: behind the saucer along its heading and above it, "up" the near world's up
-    let h = fw.clone().addScaledVector(up, -fu); const hl = h.length();
-    const ref = up.clone().cross(Math.abs(up.z) < 0.9 ? v3(0, 0, 1) : v3(1, 0, 0)).normalize();
-    h = hl < 0.3 ? h.normalize().multiplyScalar(hl).lerp(ref, 1 - hl / 0.3) : h; h.normalize();
-    const back = 22 + Math.min(Math.max(E.alt, 0) * 0.08, 70);
-    const camP = S.p.clone().addScaledVector(h, -back).addScaledVector(up, 6 + back * Math.abs(fu) * 0.9);
-    // in orbit: above and behind the saucer, looking down past it at the planet turning below
-    const ow = orbitW(T);
-    if (ow > 0) camP.lerp(S.p.clone().addScaledVector(up, 70).addScaledVector(h, -45), ow);
+  // The camera rig (design 10, "The camera never flips"). The rules below say where the camera
+  // wants to be (behind and above the saucer, above it when it climbs away from a body, framing the
+  // body on a fly-by or in orbit) and which way is up (the near body's, or the leg's between the
+  // stars). The rig chases them at a capped rate: its place round the saucer turns at most 70
+  // degrees a second, and its roll 45, carried along with the view so up is always square to it.
+  // A target that jumps makes the camera swing round, never cut. Worked out once at load, 30 times
+  // a second, so scrubbing lands on the same frame.
+  function camTarget(T) {
+    const S = shipAt(T), fw = fwdAt(T, S.sys), E = envAt(S), wd = deepW(S);
+    const up = wd > 0 ? E.up.clone().lerp(legUp(T), wd).normalize() : E.up.clone();
+    const back = 22 + Math.min(Math.max(E.alt, 0) * 0.08, 70), cc = ease(clamp((fw.dot(up) - 0.5) / 0.45, 0, 1));
+    const off = fw.clone().multiplyScalar(-back * (1 - cc)).addScaledVector(up, 6 + back * 0.9 * cc);
+    const over = WORLDS.reduce((a, W) => Math.max(a, W.sys === S.sys ? W.near(T) : 0), 0);
+    const lookOff = fw.clone().multiplyScalar(6 * (1 - cc) + 10 * over).addScaledVector(up, -16 * over);
+    const ow = Math.max(orbitW(T), flyW(T));
+    if (ow > 0) { off.lerp(up.clone().multiplyScalar(70).addScaledVector(fw, -45), ow); lookOff.lerp(up.clone().multiplyScalar(-260).addScaledVector(fw, 90), ow); }
+    return { S, E, up, off, lookOff, wd, ow };
+  }
+  const RHZ = 30, RIG = [];
+  {
+    const maxA = 70 * Math.PI / 180 / RHZ, maxU = 45 * Math.PI / 180 / RHZ;
+    const perp = a => { const p = a.clone().cross(Math.abs(a.y) < 0.9 ? v3(0, 1, 0) : v3(1, 0, 0)); return p.normalize(); };
+    const turn = (a, b, max) => { const ang = a.angleTo(b); if (ang < 1e-7) return a.copy(b); let ax = a.clone().cross(b); if (ax.lengthSq() < 1e-14) ax = perp(a); return a.applyAxisAngle(ax.normalize(), Math.min(ang, max)).normalize(); };
+    let D, dist, L, U, view;
+    for (let n = 0; n <= Math.ceil(VT * RHZ); n++) {
+      const tg = camTarget(n / RHZ), Dt = tg.off.clone().normalize(), dt = tg.off.length();
+      if (n === 0) { D = Dt; dist = dt; L = tg.lookOff.clone(); }
+      else { turn(D, Dt, maxA); dist += (dt - dist) * 0.15; L.lerp(tg.lookOff, 0.15); }
+      const v = L.clone().addScaledVector(D, -dist).normalize();
+      if (n === 0) { U = tg.up.clone().addScaledVector(v, -tg.up.dot(v)); if (U.length() < 0.3) U = perp(v); U.normalize(); }
+      else {
+        U.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(view, v)); U.addScaledVector(v, -U.dot(v)).normalize();
+        const q = tg.up.clone().addScaledVector(v, -tg.up.dot(v));
+        if (q.length() > 0.3) { q.normalize(); U.applyAxisAngle(v, clamp(Math.atan2(U.clone().cross(q).dot(v), U.dot(q)), -maxU, maxU)); }
+      }
+      view = v; RIG.push({ D: D.clone(), dist, L: L.clone(), U: U.clone() });
+    }
+  }
+  // where the camera is and what it looks at, at time T of the voyage, in the saucer's system's frame
+  function camAt(T) {
+    const x = clamp(T, 0, VT) * RHZ, i = Math.min(RIG.length - 2, Math.floor(x)), f = x - i, a = RIG[i], b = RIG[i + 1];
+    const S = shipAt(T), E = envAt(S);
+    const D = a.D.clone().lerp(b.D, f).normalize(), dist = mix(a.dist, b.dist, f), L = a.L.clone().lerp(b.L, f);
+    const camP = S.p.clone().addScaledVector(D, dist);
     if (E.near) { const r = camP.distanceTo(E.near.c), m = E.near.R + 8; if (r < m) camP.sub(E.near.c).setLength(m).add(E.near.c); }
+    const look = S.p.clone().add(L), v = look.clone().sub(camP).normalize();
+    const U = a.U.clone().lerp(b.U, f); U.addScaledVector(v, -U.dot(v)).normalize();
+    return { S, E, up: U, camP, look };
+  }
+  function voyage(T) {
+    const { S, E, up, camP, look } = camAt(T);
     const O = { sys: S.sys, p: camP };
     placeAll(O);
     cam.position.set(0, 0, 0); cam.up.copy(up);
-    // over a kit the camera looks down at the ground the saucer is crossing
-    const over = WORLDS.reduce((a, W) => Math.max(a, W.sys === S.sys ? W.near(T) : 0), 0);
-    const look = S.p.clone().addScaledVector(h, 6 * (1 - Math.abs(fu)) + 10 * over).addScaledVector(up, -16 * over);
-    look.lerp(S.p.clone().addScaledVector(up, -260).addScaledVector(h, 90), ow);
-    cam.lookAt(look.sub(camP));
+    cam.lookAt(look.clone().sub(camP));
     // the saucer
     const sp = S.p.clone().sub(camP);
     saucer.position.copy(sp); saucer.quaternion.setFromUnitVectors(v3(0, 1, 0), up); saucer.rotateY(T * 6);
@@ -860,7 +920,7 @@ function makeCutscene() {
     start() { if (running) return; running = true; size(); last = performance.now(); requestAnimationFrame(loop); },
     stop() { running = false; },
     _at(s) { at = s; },
-    _route: { shipAt, fwdAt, toSys, VT },
+    _route: { shipAt, fwdAt, toSys, VT, camAt, CH },
   };
   return api;
 }
