@@ -162,7 +162,7 @@ dialog .x { float: right; font: 20px/1 var(--body); background: none; border: 0;
     <li>Asleep: the sky turns from dusk to night over the camp; a light grows overhead.</li>
     <li>The beam: the saucer's belly light comes on, a cone of light from the opening in its underside down to the camp, motes rising in it. Seen from outside you are drawn up out of the bedroll and lifted, turning slowly; then the view goes into your own eyes, looking up into the lit well as you rise through it into the ship.</li>
     <li>Aboard, in first person: a round cabin of ribbed alien panels, a ring of windows, a curved console of lit glyphs, a turning star chart; two aliens at the console.</li>
-    <li><b>The voyage, one unbroken take</b> (version 7, on the owner's "I don't want any cuts ... unedited single take of following the spaceship around"): the camera follows the saucer as it moves off along the ground and rises on one curve to orbit, the camera level behind it at first and tilting to look down as it climbs, through the home planet's levels of detail; down through Sequoia's brown air over a redwood grove and up; past its moon, a frozen world, the ringed gas giant (over its pole) and both its moons, and the sun; across 4.2 light years to a red dwarf and down to the dead world's surface, along it and up; across to the city world and down between its towers on the night side; across to the green world and down over its gardens by day; and away.</li>
+    <li><b>The voyage, one unbroken take</b> (version 7, on the owner's "I don't want any cuts ... unedited single take of following the spaceship around"): the camera follows the saucer as it moves off along the ground and rises on one curve to orbit, the camera level behind it at first and tilting to look down as it climbs, through the home planet's levels of detail; down through Sequoia's brown air over a redwood grove and up; past a frozen world, the ringed gas giant and the sun (no moons); across 4.2 light years to a red dwarf and down to the dead world's surface, along it and up; across to the city world and down between its towers on the night side; across to the green world and down over its gardens by day; and away.</li>
     <li>"What path will you take?", facing the aliens: a hatch opens in the dome, a dish drops out on its arm, aims at your eyes, charges and fires; the white of its beam is the way into the vortex.</li>
     <li>The vortex: technology advancing, era by era, the tunnel cooling and speeding up: the game's windmill, water mill, noria, canoe and power pole; then cars, trains, ships and airships; aeroplanes, power plants and refineries; reactors and rockets; stations and starships, each the model its own mockup builds.</li>
     <li>Morning by the bedroll, and the branch picker.</li>
@@ -436,7 +436,7 @@ function makeCutscene() {
     { sys: 2, R: 2400, din: E2, dn: E3, map: () => stdMap(KITS.MAPS.city(), { emissiveMap: KITS.MAPS.cityGlow(), emissive: new THREE.Color(0xffffff) }), sun: [150, 3e7, 3e5, 0xd8e4ff, 1.5], kit: "city", H: 78, L: 150, vF: 18, thr: 900, o: { airC: 0x6a90d0, sky: 0x060a18, night: true } },
     { sys: 3, R: 1200, din: E3, dn: E4, map: () => stdMap(KITS.MAPS.green()), sun: [35, 3e7, 4e5, 0xfff6c8, 2.0], kit: "green", H: 50, L: 96, vF: 11, thr: 500, day: true, o: { airC: 0x7ac0ff, sky: 0x9fd0e8 } },
     // Sequoia (design 14): Tenebris's sister on the next orbit out, M1's own map, landed on by day
-    { sys: 0, R: 1200, c: SEQ_C, din: SEQ_C.clone().sub(HP).normalize(), dn: MOON.c.clone().sub(SEQ_C).normalize(), faceSun: SUN0, map: () => { const t = PBD.game("map_sequoia"); t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearFilter; return stdMap(t); }, kit: "sequoia", H: 48, L: 100, vF: 12, thr: 500, day: true, o: { airC: 0xe6a070, sky: 0xc8a078 } },
+    { sys: 0, R: 1200, c: SEQ_C, din: SEQ_C.clone().sub(HP).normalize(), dn: ICE.c.clone().sub(SEQ_C).normalize(), faceSun: SUN0, map: () => { const t = PBD.game("map_sequoia"); t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearFilter; return stdMap(t); }, kit: "sequoia", H: 48, L: 100, vF: 12, thr: 500, day: true, o: { airC: 0xe6a070, sky: 0xc8a078 } },
   ];
   for (const W of WORLDS) {
     Object.assign(W, frameOf(W.din, W.dn)); W.c = W.c || v3(0, 0, 0);
@@ -531,12 +531,8 @@ function makeCutscene() {
   const PLAN = [
     { orbit: HOME, a0: 0, a1: 75, r0: 13, r1: 2100, v0: 16, v1: 620 },
     { land: WORLDS[3], dtIn: 12, label: "Sequoia" },
-    { fly: MOON, dtIn: 5, dt: 3, pass: 1.6, label: "The moon" },
     { fly: ICE, dtIn: 5, dt: 4, pass: 1.5, label: "A frozen world" },
     { fly: GIANT, dtIn: 6, dt: 5, pass: 1.45, label: "The gas giant" },
-    { fly: GM1, dtIn: 3, dt: 2.5, pass: 1.8, label: "Its moon" },
-    { point: GIANT.c.clone().add(v3(0, 1.7 * GIANT.R, 0)), sys: 0, v: 9000, dt: 4 },
-    { fly: GM2, dtIn: 5, dt: 3.5, pass: 2.4, label: "Its small moon" },
     { fly: SUN0, dtIn: 6, dt: 3, pass: 3, label: "The sun" },
     { land: WORLDS[0], dtIn: 12, label: "The dead world" },
     { land: WORLDS[1], dtIn: 12, label: "The city world" },
@@ -742,8 +738,12 @@ function makeCutscene() {
     // the saucer
     const sp = S.p.clone().sub(camP);
     saucer.position.copy(sp); // the saucer's own up (design 13): the ground's near a surface, the system's by orbit height
+    // the ground's near a surface, turning to the camera's by orbit height, so between worlds its belly
+    // faces the bottom of the screen; the camera's up turns at a capped rate, so the saucer never flips
     const kU = E.near ? ease(clamp((E.alt / E.near.R - 0.08) / 1.3, 0, 1)) : 1;
-    saucer.quaternion.setFromUnitVectors(v3(0, 1, 0), E.up).slerp(new THREE.Quaternion(), kU); saucer.rotateY(T * 6);
+    const sUp = E.up.clone(), ax = sUp.clone().cross(up), ang = sUp.angleTo(up);
+    if (ax.lengthSq() > 1e-12) sUp.applyAxisAngle(ax.normalize(), ang * kU); else if (kU > 0.5) sUp.copy(up);
+    saucer.quaternion.setFromUnitVectors(v3(0, 1, 0), sUp.normalize()); saucer.rotateY(T * 6);
     // what is drawn: everything placed, then the near tiers by their fades
     show(saucer, dust, ...PLACED.map(E => E.obj)); beam.visible = false;
     const a1 = homeCamp(T), a2 = homeCells(T), nearHome = S.sys === 0;
@@ -971,7 +971,7 @@ function makeCutscene() {
     stop() { running = false; },
     _at(s) { at = s; },
     _route: { shipAt, fwdAt, toSys, VT, camAt, CH },
-    _step(s) { at = s; noDraw = true; try { frame(0); } finally { noDraw = false; } let s0 = 0, i = 0; while (i < SHOTS.length - 1 && at >= s0 + SHOTS[i].s) { s0 += SHOTS[i].s; i++; } return { q: cam.quaternion.toArray(), shot: i, s0, total }; },
+    _step(s) { at = s; noDraw = true; try { frame(0); } finally { noDraw = false; } let s0 = 0, i = 0; while (i < SHOTS.length - 1 && at >= s0 + SHOTS[i].s) { s0 += SHOTS[i].s; i++; } return { q: cam.quaternion.toArray(), su: v3(0, 1, 0).applyQuaternion(saucer.quaternion).toArray(), sv: saucer.visible, shot: i, s0, total }; },
   };
   return api;
 }

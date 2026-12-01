@@ -245,8 +245,16 @@ also needs Fire and is a trunk leaf.
       with the ground (tangent to the surface) and, as it climbs, rises and
       tilts to look down past it at the ground falling away.
     - **The saucer's own up** is the ground's up near a surface and turns to
-      the system's up (a fixed direction for the whole system) by orbit
-      height, so it flies level in space and settles level onto each world.
+      the camera's up by orbit height (owner, 2026-12-01: "when flying
+      between planets the saucer flips over a lot, please make sure the
+      belly points downward instead of up towards the screen"; version 10
+      used the system's fixed up, which the camera's turning up disagreed
+      with), so between worlds the belly always faces the bottom of the
+      screen, and it settles level onto each world. The camera's up is the
+      rig's, which turns at a capped rate, so the saucer never flips either. Measured
+      at 60 fps over the voyage: frames with the belly turned toward the top
+      of the screen went from 4,157 of 13,485 to none, and the saucer's up
+      turns at most 3.3 degrees a frame (14.6 before).
     - **In first person the player's body is not drawn**: in the cabin the
       view faces the aliens with nothing of the player in front of it.
     - **Scrubbing never leaves state behind**: each frame resets what any
@@ -272,6 +280,11 @@ also needs Fire and is a trunk leaf.
     and pale mushrooms. In the mockup it has the home planet's radius, as
     M1 puts them on the same rung; both are at the mockup's 1,200 m, not
     M1's 4,800 m, until the home system is rebuilt from M1.
+
+15. **No moons** (owner, 2026-12-01: "Skip all moons"). The route passes no
+    moon: not the home planet's, not the gas giant's two. From home it goes
+    to Sequoia, the frozen world, the gas giant and the sun, then out. The
+    moons stay in the sky as scenery.
 
 ## Open questions (recommendations taken, ask only with screenshots)
 
