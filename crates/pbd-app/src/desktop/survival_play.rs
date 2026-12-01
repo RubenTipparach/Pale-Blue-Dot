@@ -1500,11 +1500,25 @@ fn instrument(
     mut commands: Commands,
     mut save: ResMut<WorldSave>,
     mut done: Local<u32>,
+    mut opened: Local<Option<(u64, f32)>>,
     time: Res<Time>,
 ) {
     let Ok(state) = std::env::var("PBD_SURVIVAL_STATE") else {
         return;
     };
+    // A world opened later in the run (`--new-world` switches a third of
+    // the way in) is set again from the start: overnight 6 found `dry`
+    // applied only to the memory world the switch then replaced.
+    let now = time.elapsed_secs();
+    match *opened {
+        Some((serial, _)) if serial == save.serial() => {}
+        Some(_) => {
+            *opened = Some((save.serial(), now));
+            *done = 0;
+        }
+        None => *opened = Some((save.serial(), 0.0)),
+    }
+    let since = now - opened.map_or(0.0, |(_, t)| t);
     if *done == 0 {
         save.identity.mode = Some(pbd_core::survival::WorldMode::Survival);
         *done = 1;
@@ -1512,10 +1526,18 @@ fn instrument(
     }
     // A moment in, once the server has the player; then held there each
     // frame, so a state the rules would move (a winded bar refills) is the
-    // one the shot shows. A death and a broken tool happen once.
+    // one the shot shows. A death and a broken tool happen once. After a
+    // switch, a little longer, for the load to place the player.
     // A still is placed by `--place-row` a few seconds in: fill it after.
-    let after_s = if state == "still" { 7.0 } else { 1.0 };
-    if time.elapsed_secs() < after_s {
+    let switched = opened.is_some_and(|(_, t)| t > 0.0);
+    let after_s = if state == "still" {
+        7.0
+    } else if switched {
+        4.0
+    } else {
+        1.0
+    };
+    if since < after_s {
         return;
     }
     let once = matches!(

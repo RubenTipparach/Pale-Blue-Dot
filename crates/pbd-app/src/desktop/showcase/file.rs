@@ -215,6 +215,11 @@ pub enum Act {
     Furniture(String),
     /// A still, when `--showcase-stills` names a directory.
     Still,
+    /// MEASUREMENT (overnight 6, a frame-by-frame check of a dig beside
+    /// water): the work button held and a still on each of this many
+    /// frames, so a hole showing void or water left hanging for a frame is
+    /// seen in the frame it happens.
+    Burst(u32),
     /// Go to the nearest place of a kind (`mission-playthrough` design 5):
     /// `hot`, `temperate` or `cold` dry ground, a `reef` (swum onto) or a
     /// `town`.

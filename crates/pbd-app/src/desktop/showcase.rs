@@ -4965,25 +4965,32 @@ fn run(
             // sips. Looking steeply down finds the water from the bank, the
             // walk stops the moment the feet are wet, and a body with its
             // eyes under holds up for air while it drinks.
-            let step = drink_step(s.can_drink, feet_wet(s), eye_wet(s));
+            // Overnight 6: the walk on still slid off the bank into the
+            // pool and drank eyes under. Now it stands on the bank, looks
+            // at the water the shore act found, and steps on only while
+            // that water is out of reach and the feet are dry; eyes under,
+            // it backs out before it sips.
+            let near = bot.drink_water.map(|w| tangent(w - s.feet, s.up).length());
+            let step = drink_step(s.can_drink, feet_wet(s), eye_wet(s), near);
             if step.rise {
                 out.held.insert(KeyCode::Space);
+            }
+            if step.back {
+                out.held.insert(KeyCode::KeyS);
+            }
+            if let Some(w) = bot.drink_water {
+                bot.aim_at(s, out, w);
             }
             if bot.phase == 0 {
                 if step.drink {
                     bot.next_phase();
                 } else {
-                    // Toward the water the shore act found, while it is
-                    // still ahead; on along the heading without one.
-                    let way = bot
-                        .drink_water
-                        .map(|w| tangent(w - s.feet, s.up))
-                        .filter(|t| t.length() > 0.5)
-                        .map_or(s.heading, Vec3::normalize);
                     if step.forward {
                         out.held.insert(KeyCode::KeyW);
                     }
-                    bot.steer(s, out, way, DRINK_PITCH);
+                    if bot.drink_water.is_none() {
+                        bot.steer(s, out, s.heading, DRINK_PITCH);
+                    }
                     if bot.act_s > 25.0 {
                         return Status::Fail("no water in reach to drink".into());
                     }
@@ -5138,6 +5145,16 @@ fn run(
         Act::Still => {
             still(bot, commands, stills);
             Status::Done
+        }
+        Act::Burst(n) => {
+            out.lmb = true;
+            still(bot, commands, stills);
+            bot.phase += 1;
+            if bot.phase >= *n {
+                Status::Done
+            } else {
+                Status::Running
+            }
         }
     }
 }
@@ -7321,6 +7338,7 @@ const DRINK_PITCH: f32 = -0.6;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct DrinkStep {
     forward: bool,
+    back: bool,
     rise: bool,
     drink: bool,
 }
@@ -7329,13 +7347,27 @@ struct DrinkStep {
 /// with the eyes under, and up for air while they are. Wet feet alone do
 /// not stop it: the bot's cell read wet feet on a shore where F found no
 /// water, and the walk stood there 25 s.
-fn drink_step(can_drink: bool, _feet_wet: bool, eye_wet: bool) -> DrinkStep {
+///
+/// Overnight 6: with the water the shore act found (`near`, its distance
+/// along the ground, m), the walk stops at the bank: it steps on only while
+/// that water is more than [`DRINK_NEAR_M`] off and the feet are dry, and
+/// eyes under it backs out.
+fn drink_step(can_drink: bool, feet_wet: bool, eye_wet: bool, near: Option<f32>) -> DrinkStep {
+    let walk_on = match near {
+        Some(m) => m > DRINK_NEAR_M && !feet_wet,
+        None => true,
+    };
     DrinkStep {
-        forward: !can_drink && !eye_wet,
+        forward: !can_drink && !eye_wet && walk_on,
+        back: eye_wet,
         rise: eye_wet,
         drink: can_drink && !eye_wet,
     }
 }
+
+/// How near the water's top the drink walks along the ground before it
+/// only looks, m: from 1.6 m up the 3 m reach meets it from there.
+const DRINK_NEAR_M: f32 = 1.6;
 
 fn feet_wet(s: &Sight) -> bool {
     let Some(c) = s.contact.finest_cell(s.up) else {
@@ -9815,15 +9847,19 @@ mod tests {
     /// whose eyes are under holds up and does not sip until they are out.
     #[test]
     fn a_drink_never_walks_into_the_river_and_drinks_head_out() {
-        let bank = drink_step(false, false, false);
+        let bank = drink_step(false, false, false, None);
         assert!(bank.forward && !bank.rise && !bank.drink);
-        let reached = drink_step(true, false, false);
+        let reached = drink_step(true, false, false, None);
         assert!(!reached.forward && reached.drink);
-        let fell_in = drink_step(true, true, true);
-        assert!(!fell_in.forward && fell_in.rise && !fell_in.drink);
-        let wading = drink_step(false, true, false);
+        let fell_in = drink_step(true, true, true, Some(0.5));
+        assert!(!fell_in.forward && fell_in.rise && fell_in.back && !fell_in.drink);
+        let wading = drink_step(false, true, false, None);
         assert!(wading.forward);
-        assert!(!drink_step(false, true, true).forward);
+        assert!(!drink_step(false, true, true, None).forward);
+        // Overnight 6: with the water known, the bank is where it stops.
+        assert!(drink_step(false, false, false, Some(4.0)).forward);
+        assert!(!drink_step(false, false, false, Some(1.0)).forward);
+        assert!(!drink_step(false, true, false, Some(3.0)).forward);
     }
 
     /// Overnight 4: a bag deep beside a bank is fetched from the water.

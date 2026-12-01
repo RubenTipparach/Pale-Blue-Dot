@@ -2596,3 +2596,60 @@ Recommendations taken (ask only with screenshots):
   27.8 s, 110 pipelines warmed, no `LATE_PIPELINE`. The slow frames after
   READY were the same stalls as above, not compiles. The game keeps no
   pipeline cache of its own.
+
+### Overnight pass 6 (2026-12-01): the stalls were the desktop, the drink head out
+
+Shots and numbers in `docs/screenshots/2026-12-01-survival-overnight-6/`.
+Desktop (RTX 3070), `target/fast`, `--no-audio --frame-graph --frame-log`.
+Recommendations taken (ask only with screenshots):
+
+- **The 0.1-1.5 s stalls (not the game).** With the desktop quiet (the
+  busiest other process under 3% CPU over 5 s; Steam, Discord, Chrome and a
+  solitaire game open but idle), the same `08-cook-meat` run, 110 s after
+  READY: p50 16.7, p95 18.7, p99 21.7, max 48 ms, no frame over 50 ms (pass
+  5: p99 194 ms, 294 frames over 50 ms). The `04-straw` flooding pit, 560 s:
+  p99 21.2 ms, 4 frames over 50 ms. So pass 5's stalls came with what else
+  the desktop was doing, not from logging, the frame log or the disk. No
+  change made.
+- **`PBD_SURVIVAL_STATE` lost with `--new-world` (fixed).** The instrument
+  set its state once, on the memory world, and `--new-world` then replaced
+  that world a third of the way in. It now watches the save's serial and
+  sets the state again on a world opened later in the run (four seconds
+  after the switch). Played: `heat-drink` with `--new-world`, water 5 -> 0,
+  body 37.0 -> 39.1 C. That world's start (11.60 S 25.94 W) had no river
+  in reach, so the drink half was played on `04-straw` (`heat-lake`, dry):
+  water 5, body 37.00 -> 38.86 C, sixteen sips to water 98, then 37.44 C
+  four minutes later. The leg dry -> hot -> drink -> cools is shown.
+- **The drink keeps the head out (fixed, played).** `Drink` now looks at
+  the water the shore act found and steps on only while that water is more
+  than 1.6 m off along the ground and the feet are dry; with the eyes under
+  it backs out (S and jump) before it sips (`drink_step`, test
+  `a_drink_never_walks_into_the_river_and_drinks_head_out`). Played on
+  `04-straw` at 11.42 S 24.21 W: F offered from where it stood, sixteen
+  sips, eyes above the water (shot 01).
+- **Frame by frame after the async tier-image and water cut (checked).** A
+  measurement act, `Burst(n)`, holds the work button and takes a still on
+  each of n frames. In `04-straw`'s flooding pit, under water, a stone cell
+  in the pit's wall was broken (frame 45 of 150). No frame showed a hole
+  with sky or void through it, and no frame showed water hanging where the
+  cell had been: the hole reads dark from the frame it opens until water
+  flows in, and the water's top is in place once it has. The underwater
+  haze switches between a clear and a bright look over runs of 15 to 40
+  frames as the treading eye moves between water and air; that is not a
+  one-frame gap. Nothing to fix from this.
+- **Engagement, from `08-cook-meat` (about 15 minutes of play):**
+  - *Cook meat asked for two, a hunt gives one (fixed).* A hen or a hare
+    drops one raw meat and the hunt mission ends at one kill, so a player
+    opened the campfire with "1/1" against "0 of 2" and no word why. The
+    mission's help now says a hen or a hare gives one and to hunt again.
+  - *The hunt ran 230 m from the camp's fire (open).* The chase leaves the
+    player far from their campfire; the bot built a new one. A placed fire
+    is not on the compass. Left for a look with screenshots.
+  - *Drowned on the long swim (bot, open).* The swim held at 36 m "toward
+    deeper water" under a shaded overhang for 30 s and drowned (bag 0). The
+    swim then drowned a second time (bag 1), and the queued `Revive`
+    walked toward the bags for over five minutes without reaching one, so
+    the shot never ended (as in the engagement pass). A player swimming
+    would surface; the bot's swim steering and its bag walk are the cause.
+  - The night (rate 240) and the coins on each path mission (3 and 5)
+    came as before.

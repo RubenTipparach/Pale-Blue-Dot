@@ -1628,7 +1628,7 @@ mission:
       "1": Eat it
     title: A hot meal
   cook-meat:
-    help: Put raw meat on the campfire.
+    help: Cook two raw meat on the campfire. A hen or a hare gives one, so hunt again for the second.
     objective:
       "0": Cook roast meat
     title: Cook meat
