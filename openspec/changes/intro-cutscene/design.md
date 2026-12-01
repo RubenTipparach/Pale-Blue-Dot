@@ -252,6 +252,14 @@ also needs Fire and is a trunk leaf.
     - **Scrubbing never leaves state behind**: each frame resets what any
       shot moves (the saucer's turn, tilt and place), so a scene looks the
       same however it was reached.
+    - **No gimbal lock** (owner, 2026-12-01: "gimbal lock issues, please
+      fix, the causes the camera to flip wildly", on the beam's look up
+      into the well). A camera is never aimed with an up that can lie along
+      its line of sight: a shot that turns from looking level to looking
+      straight up turns between two orientations, each with a well-defined
+      up, by quaternion slerp. Every shot is measured frame by frame at 60
+      frames a second, outside the cuts between shots, and no frame may
+      turn more than 8 degrees.
 
 14. **Sequoia, visited** (owner, 2026-12-01: "we should also visit
     sequoia"). Tenebris's sister planet (M1: brown air, green seas, giant

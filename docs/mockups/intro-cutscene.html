@@ -841,8 +841,14 @@ function makeCutscene() {
       P.g.updateMatrixWorld(true);
       const eye = headOf(), look1 = v3(HOVER.x + 0.15, HOVER.y + 2, HOVER.z - 0.1);
       const k = ease(clamp((t - 0.4) / 0.2, 0, 1));
-      cam.up.set(0, 1, 0).lerp(v3(-0.7, 0, -0.7), k).normalize();   // looking straight up, the screen's up is level
-      cam.position.copy(third).lerp(eye, k); cam.lookAt(look3.clone().lerp(look1, k));
+      // design 13, no gimbal lock: two orientations, each with an up square to its view (the world's
+      // up for the level shot; a level direction for the look straight up), turned between by slerp
+      const qa = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(third, look3, v3(0, 1, 0)));
+      // tipping the head back to look up, the screen's up points back the way the level shot faced from,
+      // so the turn is a pitch with no roll
+      const back = third.clone().sub(look3).setY(0).normalize();
+      const qb = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(eye, look1, back));
+      cam.position.copy(third).lerp(eye, k); cam.quaternion.slerpQuaternions(qa, qb, k);
       P.g.visible = k < 0.9;   // first person: the body is not drawn
       flash.style.opacity = clamp((t - 0.86) / 0.14, 0, 1) * 0.95;
     } },
@@ -951,8 +957,9 @@ function makeCutscene() {
     flame.scale.y = 1 + Math.sin(at * 13) * 0.12;
     lampTex.offset.x = (at * 0.4) % 1;   // the rim lamps chase round
     FK.liveFace(P, dt); aliens.forEach(A => FK.liveFace(A, dt));
-    R.render(scene, cam);
+    if (!noDraw) R.render(scene, cam);
   }
+  let noDraw = false;   // the measuring hook steps the scene without drawing it
   function loop(now) {
     if (!running) return;
     const dt = Math.min(0.05, (now - last) / 1000 || 0); last = now;
@@ -964,6 +971,7 @@ function makeCutscene() {
     stop() { running = false; },
     _at(s) { at = s; },
     _route: { shipAt, fwdAt, toSys, VT, camAt, CH },
+    _step(s) { at = s; noDraw = true; try { frame(0); } finally { noDraw = false; } let s0 = 0, i = 0; while (i < SHOTS.length - 1 && at >= s0 + SHOTS[i].s) { s0 += SHOTS[i].s; i++; } return { q: cam.quaternion.toArray(), shot: i, s0, total }; },
   };
   return api;
 }
