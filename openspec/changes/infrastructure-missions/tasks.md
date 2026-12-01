@@ -65,7 +65,17 @@ of this is done in this round.
       missions with `aqueduct`, `boats` and `belt`), with that change's
       build; M33's Infrastructure tab gains it (the mockup session).
 
+- [ ] 3.7 Towns ask for structures (design 11): the dock and train
+      station presets in `blueprints.ron` (`building-planner`), the asked
+      roster and payouts in `town_growth.ron`, posting by the town's site
+      (water, river, stage), handing in on a finished site of the preset in
+      the claim, the `commission` mission. Tests: payout from piece count
+      with its floor; a coastal town asks for a dock, an inland one never;
+      a station only from the town stage; a site outside the claim or of
+      another preset does not hand in; an older growth record loads with
+      none open.
+
 ## 4. Proof
 
-- [ ] 4.1 The bot plays the tree to its last live mission (CLAUDE.md,
+- [ ] 4.1 (for the playtest; held by the owner 2026-12-01: "instead of testing infrastructure missions, lets finish building those features") The bot plays the tree to its last live mission (CLAUDE.md,
       "Demos"), for the owner's batch.

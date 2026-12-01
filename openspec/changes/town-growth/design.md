@@ -204,6 +204,11 @@ line quotes the owner; design 0 has the owner's answers.
   the infrastructure tree counts a handed-in want (`infrastructure-missions`
   branch 3).
 
+- **Asked structures** (owner, 2026-12-01): beside its wants a town asks
+  for one structure at a time (dock, train station, market, well, mill,
+  warehouse, bridge, a power line), paying a large sum scaled by the
+  preset's size; designed in `infrastructure-missions` design 11.
+
 **6. The needs.** Each is a share: what the town has against what its people
 need, shown as a bar on the needs readout. Per resident per world day, from
 `assets/config/town_growth.ron`:
