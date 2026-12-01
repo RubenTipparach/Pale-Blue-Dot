@@ -2368,3 +2368,32 @@ Recommendations taken (ask only with screenshots):
   for the rest of the run.
 - **The cold leg carries its fire.** `phase-4-survival-cold-night` makes
   the campfire first, while warm, and sets it down once cold.
+- **Played (overnight).** `heat-lake` from `04-straw`, dry: no death in
+  13 minutes at the lake's edge (three before), body 38.87 C at its peak,
+  strain 3.77 to 0 within 40 s of the drink and the body 37.93 C five
+  minutes on. `cold-night` with `--intro-done` (the kit's campfire):
+  body 35.09 C and strain 3.0 when the fire went down, strain 0 in 80 s,
+  body 36.24 C five minutes on. The full trunk from `after-intro-03-drink`
+  to the end passed every shot with no stall; checkpoints 04 to 15
+  refreshed from it. Numbers and shots in the README.
+
+Engagement, continued (as a player would find it; fixed unless marked):
+
+- **A campfire 4 m off barely warmed (fixed).** Stood 4 m from a campfire
+  on the tundra night the feel rose 7.7 to 10.5 C: under `cold_from_c`,
+  so the player stayed Cold for two minutes beside a fire. The campfire's
+  warmth now reaches 8 m (was 5), so 4 m off is + 9 C; and the fires near
+  the player are looked for out to that reach, not a fixed 6 m
+  (`fires_near`).
+- **The bars emptied silently (fixed).** "Hungry" and "Very thirsty" came
+  at a quarter, then nothing as health began to drain. "Starving" and
+  "Dehydrated" now show once as the food or water bar empties, before the
+  first point is lost. Test `the_bars_emptying_are_said_once`.
+- **Two "FRIED EGG" buttons at the campfire (fixed).** The fertile egg's
+  recipe now reads "FRY FERTILE EGG".
+- Open, look (for the survey with screenshots): the tundra spawn puts the
+  player in a tree's crown (shot 03, and run 13's shot 05).
+- Open: the heat comes back slowly after a drink (about a degree in five
+  minutes, the body's 240 s time constant); the "Too hot" state stays up
+  a while after the bars are full. Left as it is: it reads as the body
+  cooling, and the thermometer's arrow shows it falling.

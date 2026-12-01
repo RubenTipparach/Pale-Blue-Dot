@@ -175,6 +175,10 @@ impl Vitals {
         let was_state = self.state(cfg);
         let warned = was_state.heat_warning();
         let was_fed = (self.food_fp as f32) >= cfg.health.hungry_below_fp;
+        // Health drains from an empty bar: said once as it empties, before
+        // the first point is lost (overnight engagement pass).
+        let had_food = self.food_fp > 0.0;
+        let had_water = self.water > 0.0;
 
         // Wet, and how the place feels.
         let mut wet = Wet { left_s: self.wet_s };
@@ -258,6 +262,12 @@ impl Vitals {
         }
         if was_fed && (self.food_fp as f32) < cfg.health.hungry_below_fp {
             out.events.push(Event::Note(Note::Hungry));
+        }
+        if had_food && self.food_fp <= 0.0 {
+            out.events.push(Event::Note(Note::Starving));
+        }
+        if had_water && self.water <= 0.0 {
+            out.events.push(Event::Note(Note::Dehydrated));
         }
         if state.heat_warning() != warned {
             out.events.push(Event::HeatWarning(state.heat_warning()));
@@ -423,6 +433,30 @@ mod tests {
 
     fn cfg() -> SurvivalConfig {
         SurvivalConfig::shipped()
+    }
+
+    /// An emptying bar is said once, as it empties (overnight pass).
+    #[test]
+    fn the_bars_emptying_are_said_once() {
+        let cfg = cfg();
+        let mut v = Vitals::new(&cfg);
+        v.food_fp = 0.0001;
+        v.water = 0.0001;
+        let notes = |t: &Tick| {
+            t.events
+                .iter()
+                .filter_map(|e| match e {
+                    Event::Note(n) => Some(*n),
+                    _ => None,
+                })
+                .collect::<Vec<_>>()
+        };
+        let first = v.tick(&cfg, &Conditions::default(), 1.0);
+        assert!(notes(&first).contains(&Note::Starving));
+        assert!(notes(&first).contains(&Note::Dehydrated));
+        let next = v.tick(&cfg, &Conditions::default(), 1.0);
+        assert!(!notes(&next).contains(&Note::Starving));
+        assert!(!notes(&next).contains(&Note::Dehydrated));
     }
 
     /// Warm food warms (2026-12-01): a hot dish takes cold strain off and

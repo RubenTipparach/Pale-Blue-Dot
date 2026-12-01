@@ -1199,6 +1199,13 @@ fn fires_near(
         return;
     }
     let toward = space.origin().up_at(feet.0);
+    // As far as a campfire's warmth reaches (`body.fires`), not a fixed 6 m.
+    let reach = pbd_app::survival::rules()
+        .body
+        .fires
+        .iter()
+        .find(|f| f.source == "block:campfire")
+        .map_or(6.0, |f| f.reach_m);
     for record in fine.set.finest_records() {
         if !campfires.iter().any(|e| e.cell == record.key()) {
             continue;
@@ -1207,7 +1214,7 @@ fn fires_near(
             .normalize_or(Vec3::Y)
             .distance(toward)
             * pbd_app::planet::PLANET_RADIUS;
-        if distance < 6.0 {
+        if distance < reach {
             fires.0.push(FireNear {
                 source: "block:campfire".into(),
                 distance_m: distance,

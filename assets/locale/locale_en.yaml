@@ -2413,7 +2413,7 @@ recipe:
   fried-egg:
     name: FRIED EGG
   fried-fertile-egg:
-    name: FRIED EGG
+    name: FRY FERTILE EGG
   gate:
     name: GATE
   grilled-fish:
@@ -2778,6 +2778,8 @@ survival:
     freezing: Freezing
     protected: Protected
     warmer: Warmer
+    starving: Starving
+    dehydrated: Dehydrated
   repaired: "{tool} repaired"
   water: water
 talk:

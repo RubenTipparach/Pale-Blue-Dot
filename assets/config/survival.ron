@@ -147,7 +147,9 @@
         // A fire's warmth: + `c` at the fire, falling in a straight line to
         // 0 at `reach_m`. A reach of 0 is a fire carried in hand.
         fires: [
-            (source: "block:campfire", c: 18.0, reach_m: 5.0),
+            // The campfire reaches 8 m (was 5; 2026-12-01: a player stood 4 m off
+            // on the tundra night felt 3 C of it and stayed cold for minutes).
+            (source: "block:campfire", c: 18.0, reach_m: 8.0),
             (source: "block:brazier", c: 14.0, reach_m: 4.0),
             (source: "held:torch", c: 3.0, reach_m: 0.0),
             // A forest fire's burning cell (`wildfire` design 10): + 20 C

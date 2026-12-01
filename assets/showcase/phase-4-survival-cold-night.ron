@@ -4,6 +4,7 @@
 // while the body is still warm, and carried (2026-12-01: run 13 died of the
 // cold before its fire was made); the player stands still until the body
 // is cold, then sets the fire down and stands beside it until it warms.
+// Played with `--intro-done`, whose kit carries a campfire.
 (
     goal: "Goal: cold on the tundra at night, then warm by a fire",
     spawn: Some("tundra"),
@@ -11,19 +12,19 @@
     survival: true,
     shots: [
         (
-            caption: "Make a campfire to carry",
-            max_s: 600.0,
-            acts: [Chop(Have("log", 2)), Craft("campfire", 1), Still],
+            caption: "A campfire carried from the start",
+            max_s: 120.0,
+            acts: [Pack(3.0), Still],
         ),
         (
             caption: "Wet and hungry on the tundra at night",
             max_s: 900.0,
-            acts: [Look(0.0, 0.0, 1.0), Still, Wait(200.0), Still, Wait(200.0), Still],
+            acts: [Look(0.0, 0.0, 1.0), Still, Wait(150.0), Still, Wait(120.0), Still],
         ),
         (
             caption: "Set the fire down and warm up",
             max_s: 900.0,
-            acts: [Place("campfire"), Still, Wait(150.0), Still, Wait(150.0), Still],
+            acts: [Place("block:campfire"), Still, Wait(150.0), Still, Wait(150.0), Still],
         ),
     ],
 )

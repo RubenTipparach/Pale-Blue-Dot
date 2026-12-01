@@ -62,6 +62,10 @@ pub enum Note {
     Freezing,
     /// A hot dish warmed a cold body.
     Warmer,
+    /// The food bar emptied: health drains from here.
+    Starving,
+    /// The water bar emptied: health drains from here.
+    Dehydrated,
 }
 
 impl Note {
@@ -78,6 +82,8 @@ impl Note {
             Note::Cold => "survival.note.cold",
             Note::Freezing => "survival.note.freezing",
             Note::Warmer => "survival.note.warmer",
+            Note::Starving => "survival.note.starving",
+            Note::Dehydrated => "survival.note.dehydrated",
         })
     }
 }
