@@ -1049,7 +1049,31 @@ function makeCutscene() {
     AUD.gain = AUD.ctx.createGain(); AUD.gain.connect(AUD.ctx.destination); AUD.gain.gain.value = AUD.on ? 1 : 0;
     for (const [k, url] of Object.entries(SOUNDS)) fetch(url).then(r => r.ok ? r.arrayBuffer() : Promise.reject(url)).then(b => AUD.ctx.decodeAudioData(b)).then(d => { AUD.buf[k] = d; }).catch(() => {});
   }
-  const SOUNDS = { talk: "intro-cutscene/sfx/talk.mp3" };
+  const SOUNDS = { talk: "intro-cutscene/sfx/talk.mp3", night: "intro-cutscene/music/intro-night.mp3", voyage: "intro-cutscene/music/intro-voyage.mp3", vortex: "intro-cutscene/music/intro-vortex.mp3" };
+  // the music (design 21): the night cue under the camp, the abduction and the cabin; the voyage's loop
+  // under the voyage; the vortex swell from the dish's shot through the morning. Played from the
+  // timeline while PLAY runs, so a jump lands in the right bar; silent while scrubbing.
+  const MUSIC = [
+    { name: "night", from: 0, to: S0("The voyage"), fadeOut: 2.5 },
+    { name: "voyage", from: S0("The voyage"), to: S0("The question") + 8, loop: true, fadeOut: 3 },
+    { name: "vortex", from: S0("The vortex") - 2.2, to: total, fadeOut: 2 },
+  ];
+  const mus = { cue: null, src: null, g: null, t0: 0 };
+  function musicAt(T) {
+    const want = playing && AUD.ctx ? MUSIC.find(m => T >= m.from && T < m.to && AUD.buf[m.name]) : null;
+    if (mus.cue && (!want || want !== mus.cue)) { const g = mus.g; try { g.gain.setTargetAtTime(0, AUD.ctx.currentTime, 0.25); mus.src.stop(AUD.ctx.currentTime + 1.5); } catch (e) {} mus.cue = mus.src = null; }
+    if (!want) return;
+    const off = T - want.from, buf = AUD.buf[want.name], expect = want.loop ? off % buf.duration : off;
+    if (mus.cue === want) {   // keep it; restart only if it has drifted from the timeline (after a jump)
+      const now = (AUD.ctx.currentTime - mus.t0), pos = want.loop ? now % buf.duration : now;
+      if (Math.abs(pos - expect) < 0.35) { mus.g.gain.value = Math.min(1, (want.to - T) / want.fadeOut) * 0.55; return; }
+      try { mus.src.stop(); } catch (e) {}
+    }
+    if (!want.loop && expect >= buf.duration) return;
+    const g = AUD.ctx.createGain(); g.gain.value = 0.55; g.connect(AUD.gain);
+    const src = AUD.ctx.createBufferSource(); src.buffer = buf; src.loop = !!want.loop; src.connect(g); src.start(0, expect);
+    Object.assign(mus, { cue: want, src, g, t0: AUD.ctx.currentTime - expect });
+  }
   function talk(L) {
     if (L === talkLine) return; talkLine = L;
     if (talkSrc) { try { talkSrc.stop(); } catch (e) {} talkSrc = null; }
@@ -1090,7 +1114,7 @@ function makeCutscene() {
     const white = (SHOTS[i].name === "The question" && at - s0 > SHOTS[i].s / 2) || (SHOTS[i].name === "The vortex" && at - s0 < SHOTS[i].s / 2);
     const edge = white ? 1 : Math.min(at - s0, s0 + SHOTS[i].s - at);
     fade.style.opacity = Math.max(i === 0 && at - s0 < 0.5 ? 1 - (at - s0) * 2 : edge < 0.35 ? 1 - edge / 0.35 : 0, +fade.dataset.dip || 0);
-    sub.textContent = SHOTS[i].line; dialogAt(at);
+    sub.textContent = SHOTS[i].line; dialogAt(at); musicAt(at);
     shotBtns.forEach((b, j) => b.classList.toggle("on", j === i));
     const vt = at - VOY0; let ch = -1; if (i === 3) CH.forEach(([, t], j) => { if (vt >= t) ch = j; });
     chBtns.forEach((b, j) => b.classList.toggle("on", j === ch));
@@ -1112,6 +1136,7 @@ function makeCutscene() {
     stop() { running = false; },
     _at(s) { at = s; },
     _route: { shipAt, fwdAt, toSys, VT, camAt, CH, PEE, FLY: FLY.map(f => [f[0], f[1]]), DLG, V0: SHOTS.slice(0, 3).reduce((a, x) => a + x.s, 0) },
+    _audio() { return { ctx: !!AUD.ctx, state: AUD.ctx && AUD.ctx.state, loaded: Object.keys(AUD.buf), cue: mus.cue && mus.cue.name, talk: !!talkSrc }; },
     _step(s) { at = s; noDraw = true; try { frame(0); } finally { noDraw = false; } let s0 = 0, i = 0; while (i < SHOTS.length - 1 && at >= s0 + SHOTS[i].s) { s0 += SHOTS[i].s; i++; } return { q: cam.quaternion.toArray(), su: v3(0, 1, 0).applyQuaternion(saucer.quaternion).toArray(), sv: saucer.visible, shot: i, s0, total }; },
   };
   return api;
