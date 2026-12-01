@@ -530,6 +530,22 @@ also needs Fire and is a trunk leaf.
        8 km from the planet's centre, so the stars stay out to 20,000 km and
        are where they were from the ground.
 
+    i. **The saucer and the cabin are baked** (step 3; CLAUDE.md, "Models
+       are baked"). `tools/art/saucer_model.py` turns M41's own profiles
+       into `assets/models/props/saucer.glb` with its table `saucer.ron`:
+       the underside in the alien panel stepping up into the belly well,
+       the rim's band of lamps, the iron upper hull and collar, the dome
+       with six portholes and its lit cap, and the well's lit ceiling.
+       Normals are smooth along each profile and round the axis, hard only
+       at real creases (over 50 degrees). The table names each part's
+       texture and glow map and whether it turns with the outer ring
+       (design 13: under, rim and upper turn; dome, collar and well stay
+       still). `tools/art/saucer_art.py` draws its tiles into the
+       settlement set with their manifest rows (the dome, its glow, the
+       lamp band and its glow; the alien panel and glyphs are M41's own
+       tiles, drawn by the same functions). It carries its own light: a
+       soft lamp over the hull and its glowing parts.
+
 ## Open questions (recommendations taken, ask only with screenshots)
 
 - Bedroll recipe: 6 fibre (recommended) or fibre and a hide.

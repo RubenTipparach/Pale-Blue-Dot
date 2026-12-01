@@ -66,6 +66,9 @@ fn sweep_t(frame: u32, duration: f64) -> Option<f64> {
     (t <= duration).then_some(t)
 }
 
+/// The saucer's outer ring's turn, rad/s (M41's voyage: 6).
+const RING_RAD_S: f32 = 6.0;
+
 /// The fade in from black, s.
 const FADE_IN_S: f64 = 1.0;
 
@@ -175,6 +178,7 @@ pub fn start(
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     save: Option<ResMut<pbd_app::saves::WorldSave>>,
+    assets: Res<AssetServer>,
 ) {
     if std::mem::take(&mut intro.mark_done)
         && let Some(mut save) = save
@@ -230,42 +234,28 @@ pub fn start(
         BackgroundColor(Color::BLACK),
         GlobalZIndex(5_000),
     ));
-    // The stand-in saucer: a flattened disc and a dome, its own lamps lit (in
-    // space there is no light field to read; design 23g).
-    let hull = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.55, 0.6, 0.62),
-        metallic: 0.6,
-        perceptual_roughness: 0.5,
-        emissive: LinearRgba::rgb(0.05, 0.12, 0.1),
-        ..default()
-    });
-    let dome = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.48, 0.58, 0.54),
-        perceptual_roughness: 0.7,
-        emissive: LinearRgba::rgb(0.9, 0.75, 0.45),
-        ..default()
-    });
-    commands
+    // The baked saucer (design 23i), placed every frame by `place`.
+    let root = commands
         .spawn((
             IntroSaucer,
             Transform::from_translation(Vec3::new(0.0, -1.0e6, 0.0)),
             Visibility::Visible,
             bevy::camera::visibility::NoFrustumCulling,
         ))
-        .with_children(|saucer| {
-            saucer.spawn((
-                Mesh3d(meshes.add(Sphere::new(4.5).mesh().uv(48, 24))),
-                MeshMaterial3d(hull),
-                Transform::from_scale(Vec3::new(1.0, 0.18, 1.0)),
-                bevy::camera::visibility::NoFrustumCulling,
-            ));
-            saucer.spawn((
-                Mesh3d(meshes.add(Sphere::new(1.5).mesh().uv(32, 16))),
-                MeshMaterial3d(dome),
-                Transform::from_xyz(0.0, 0.7, 0.0).with_scale(Vec3::new(1.0, 0.8, 1.0)),
-                bevy::camera::visibility::NoFrustumCulling,
-            ));
-        });
+        .id();
+    super::intro_models::spawn_saucer(&mut commands, root, &assets, &mut meshes, &mut materials);
+}
+
+/// The saucer's outer ring turns (design 13): slowly over the camp, fast
+/// between the worlds, as M41's does.
+pub fn spin_ring(
+    intro: Res<IntroCutscene>,
+    mut rings: Query<&mut Transform, With<super::intro_models::SaucerRing>>,
+) {
+    let t = intro.shown_t() as f32;
+    for mut ring in &mut rings {
+        ring.rotation = Quat::from_rotation_y(t * RING_RAD_S);
+    }
 }
 
 /// Note every root render transform and the render origin, the first frame

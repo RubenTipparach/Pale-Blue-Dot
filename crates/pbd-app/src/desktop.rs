@@ -25,6 +25,7 @@ mod glow_plants;
 mod guide;
 mod hud;
 mod intro;
+mod intro_models;
 mod join_ui;
 mod kitchen;
 mod map_herds;
@@ -2619,6 +2620,7 @@ pub fn run(args: &[String]) {
             intro::start,
             intro::save_roots,
             intro::advance,
+            intro::spin_ring,
             intro::finish,
         )
             .chain()
