@@ -2405,16 +2405,21 @@ Recommendations taken (ask only with screenshots):
 
 - **A start in a tree is a spawn bug (fixed).** The tundra start stood the
   player in a crown (overnight shot 03): the start stood four metres off
-  the cell's centre to miss the trunk, but a crown overhangs its cell. A
-  new world's start (`walking::new_world_up`, and a Survival world's start
+  the cell's centre to miss the trunk, but a conifer's boughs reach about
+  five metres out and the taiga's trunks stand closer than that. A new
+  world's start (`walking::new_world_up`, and a Survival world's start
   near fresh water after it) now takes the open ground nearest it:
-  `walking::tree_near` reads from the generator whether a tree stands on
-  the start's finest cell or any cell beside it (the cell's tree roll and
-  surface word, so it answers before the fine tier streams in), and
-  `open_ground_near` walks rings three metres apart, out to 45 m, to the
-  first dry point with none. A world already played keeps its spawn.
-  Test: `walking::tests::a_start_beside_a_tree_moves_to_open_ground`
-  (checked against the streamed records on four anchors).
+  `walking::trunk_clearance` measures the nearest trunk over three rings
+  of finest cells, from the drawn fine records where the tier is resident
+  and from the generator (each cell's tree roll and surface word) where it
+  is not; `open_ground_near` keeps the start with no trunk within
+  `CROWN_CLEAR_M` (6.5 m), else walks rings three metres apart out to
+  60 m to the first dry point with none, else the dry point furthest from
+  any trunk. A world already played keeps its spawn. The tundra start
+  (`--walk --spawn tundra`) moved 51 m, 64.559 S 28.444 E to 64.030 S
+  29.140 E, into a snow clearing; the jungle start kept its place. Test:
+  `walking::tests::a_start_beside_a_tree_moves_to_open_ground` (the
+  tundra start and four anchors, against the streamed records).
 - **A drink is felt (changed, replaces "Open: the heat comes back
   slowly").** About a degree in five minutes after drinking was too slow
   for a player to tie the relief to the drink. A watered body (water at

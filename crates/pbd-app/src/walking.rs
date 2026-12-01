@@ -1119,57 +1119,112 @@ pub fn new_world_up(ground: &PlanetContact, sea_radius: f32, direction: Vec3, ex
     open_ground_near(ground, sea_radius, beside)
 }
 
-/// Whether a tree stands on the finest cell nearest `direction` or on any
-/// cell beside it: a crown overhangs its own cell, so a start next to a
-/// trunk puts the player's head in the leaves. Read from the generator (the
-/// cell's tree roll and its surface word), so it answers before the fine
-/// tier has streamed in; a new world has no felled trees to subtract.
-pub fn tree_near(direction: Vec3) -> bool {
+/// How far a start keeps from any trunk, metres: a conifer's lowest
+/// boughs reach about five metres out (the tundra start, overnight pass 2).
+pub const CROWN_CLEAR_M: f32 = 6.5;
+
+/// How far the nearest trunk stands from `direction`, metres, up to
+/// [`CROWN_CLEAR_M`] (that when none is nearer). Read from the drawn fine
+/// records where the tier is resident (`ground`), else from the generator
+/// (each cell's tree roll and surface word); a new world has no felled
+/// trees.
+pub fn trunk_clearance(ground: Option<&PlanetContact>, direction: Vec3) -> f32 {
     use pbd_core::cell_key;
+    let direction = direction.normalize();
     let Some(key) = pbd_core::roads::nearest_key(direction) else {
-        return false;
+        return CROWN_CLEAR_M;
     };
     let table = &crate::planet::terrain_config().trees;
-    std::iter::once(key)
-        .chain(pbd_core::roads::neighbours(key))
-        .any(|k| {
-            let (Some(a), Some(d)) = (cell_key::unpack(k), cell_key::key_direction(k)) else {
-                return false;
-            };
-            let word =
-                crate::planet::terrain::surface_code(d, crate::planet::terrain::surface_height(d));
-            // An edge cell is reached from more than one face; its roll is
-            // the face the record was built from, so any of them counts.
-            cell_key::addresses(a)
-                .into_iter()
-                .any(|at| pbd_core::flora::grows_tree(table, cell_key::old_hash(at), word))
-        })
+    let radius = crate::planet::terrain_config().radius_m;
+    // Three rings of cells cover the reach at 2.8 m tiles.
+    let mut cells = vec![key];
+    for _ in 0..3 {
+        let next: Vec<u32> = cells
+            .iter()
+            .flat_map(|&k| pbd_core::roads::neighbours(k))
+            .collect();
+        cells.extend(next);
+        cells.sort_unstable();
+        cells.dedup();
+    }
+    let mut nearest = CROWN_CLEAR_M;
+    for k in cells {
+        let (Some(a), Some(d)) = (cell_key::unpack(k), cell_key::key_direction(k)) else {
+            continue;
+        };
+        let off = d.angle_between(direction) * radius;
+        if off >= nearest {
+            continue;
+        }
+        let grows = match ground.and_then(|g| g.finest_record(d)) {
+            Some(r) if r.key() == k => {
+                pbd_core::flora::grows_tree(table, r.spare[0], r.metadata[1])
+            }
+            _ => {
+                let word = crate::planet::terrain::surface_code(
+                    d,
+                    crate::planet::terrain::surface_height(d),
+                );
+                // An edge cell is reached from more than one face; its roll
+                // is the face the record was built from, so any counts.
+                cell_key::addresses(a)
+                    .into_iter()
+                    .any(|at| pbd_core::flora::grows_tree(table, cell_key::old_hash(at), word))
+            }
+        };
+        if grows {
+            nearest = off;
+        }
+    }
+    nearest
 }
 
-/// The open ground nearest `up`: `up` itself when no tree stands over or
-/// beside it, else the first point on rings three metres apart (out to 45 m)
-/// that is dry land with no tree near. A start in a tree's crown is a spawn
-/// bug, not a look (`survival-mode`, overnight pass 2).
+/// Whether a tree's trunk stands within [`CROWN_CLEAR_M`] of `direction`,
+/// so its crown would hang over a player stood there.
+pub fn tree_near(ground: Option<&PlanetContact>, direction: Vec3) -> bool {
+    trunk_clearance(ground, direction) < CROWN_CLEAR_M
+}
+
+/// The open ground nearest `up`: `up` itself when no trunk stands within
+/// [`CROWN_CLEAR_M`], else the first dry point on rings three metres apart
+/// (out to 60 m) with none; in a forest too close for that, the dry point
+/// furthest from any trunk. A start in a tree's crown is a spawn bug, not a
+/// look (`survival-mode`, overnight pass 2).
 pub fn open_ground_near(ground: &PlanetContact, sea_radius: f32, up: Vec3) -> Vec3 {
     let up = up.normalize();
-    if !tree_near(up) {
+    let here = trunk_clearance(Some(ground), up);
+    if here >= CROWN_CLEAR_M {
+        info!("SPAWN_OPEN kept: no trunk within {CROWN_CLEAR_M} m");
         return up;
     }
     let radius = crate::planet::terrain_config().radius_m;
     let east = tangent_heading(Vec3::Y.cross(up), up);
     let north = up.cross(east);
-    for ring in 1..=15 {
+    let mut best = (here, up, 0);
+    for ring in 1..=20 {
         let r = ring as f32 * 3.0 / radius;
         let bearings = 6 * ring;
         for k in 0..bearings {
             let a = k as f32 / bearings as f32 * std::f32::consts::TAU;
             let d = (up + (east * a.cos() + north * a.sin()) * r).normalize();
-            if ground.sample(d).radius > sea_radius + 0.5 && !tree_near(d) {
+            if ground.sample(d).radius <= sea_radius + 0.5 {
+                continue;
+            }
+            let clear = trunk_clearance(Some(ground), d);
+            if clear >= CROWN_CLEAR_M {
+                info!("SPAWN_OPEN moved {} m off a tree's crown", ring * 3);
                 return d;
+            }
+            if clear > best.0 + 0.5 {
+                best = (clear, d, ring * 3);
             }
         }
     }
-    up
+    info!(
+        "SPAWN_OPEN moved {} m to the clearest ground: nearest trunk {:.1} m (was {here:.1} m)",
+        best.2, best.0
+    );
+    best.1
 }
 
 /// Stand the walker at a NEW world's spawn round `direction` (the launch's
@@ -2731,6 +2786,11 @@ mod tests {
             Vec3::new(-0.5, 0.1, 0.8),
             Vec3::new(0.7, 0.4, -0.2),
             Vec3::new(0.1, -0.3, 0.9),
+            // The tundra start that stood the player in a crown.
+            pbd_core::geo::direction(pbd_core::geo::LatLon {
+                lat: (-64.559_f32).to_radians(),
+                lon: 28.444_f32.to_radians(),
+            }),
         ] {
             let anchor = anchor.normalize();
             let (fine, contact) = crate::planet::test_ground(anchor);
@@ -2749,17 +2809,16 @@ mod tests {
             else {
                 continue;
             };
-            assert!(tree_near(trunk), "the generator sees the records' tree");
+            assert!(
+                tree_near(None, trunk),
+                "the generator sees the records' tree"
+            );
+            assert!(tree_near(Some(&contact), trunk), "and the records do");
+            assert!(trunk_clearance(Some(&contact), trunk) < 0.5);
             let open = open_ground_near(&contact, 0.0, trunk);
-            assert!(!tree_near(open), "moved to open ground");
+            let clear = trunk_clearance(Some(&contact), open);
+            assert!(clear >= 4.0, "a crown's width off any trunk: {clear} m");
             assert!(!grows(open), "no tree in the records there");
-            let Some(key) = pbd_core::roads::nearest_key(open) else {
-                continue;
-            };
-            for k in pbd_core::roads::neighbours(key) {
-                let d = pbd_core::cell_key::key_direction(k).unwrap();
-                assert!(!grows(d), "no tree beside it");
-            }
             checked += 1;
         }
         assert!(checked > 0, "no anchor stood a tree");

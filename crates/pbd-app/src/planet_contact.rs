@@ -356,6 +356,14 @@ impl PlanetContact {
         self.fine.as_ref()?.locate(direction)
     }
 
+    /// The finest record in `direction` when the fine tier is resident
+    /// there: what the near tier draws (its tree roll and surface word).
+    pub fn finest_record(&self, direction: Vec3) -> Option<&crate::planet::GpuCell> {
+        let fine = self.fine.as_ref()?;
+        let index = fine.locate(direction)?;
+        fine.set.finest_records().get(index)
+    }
+
     /// The key of the finest cell in `direction`, read from the set this
     /// tier was built from. A cell's key is the same in every set, so this
     /// answers even while the tier lags a newer set (just after an edit).
