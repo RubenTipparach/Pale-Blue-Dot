@@ -288,8 +288,9 @@ also needs Fire and is a trunk leaf.
 
 15. **No moons** (owner, 2026-12-01: "Skip all moons"). The route passes no
     moon: not the home planet's, not the gas giant's two. From home it goes
-    to Sequoia, the frozen world, the gas giant and the sun, then out. The
-    moons stay in the sky as scenery.
+    to Sequoia, the frozen world and the gas giant, then out to the stars:
+    no pass by the sun either (owner, 2026-12-01: "let's also cut out the
+    sun"). The moons and the sun stay in the sky as scenery.
 
 16. **The aliens talk** (owner, 2026-12-01: "need some audio blips for the
     aliens talking, see Tom Lander for how we did that with the dialog", "a
