@@ -76,10 +76,31 @@ now." Written up in the design before code.
   (radius on the ladder, its map, airless or its air colour), Tenebris keeping
   all its detail; a save names none of them, so none is touched.
 - [ ] 3.2 The cutscene's route, camera rig and floating origin in the engine,
-  reusing the game's SimOrigin and scaled space.
+  reusing the game's SimOrigin and scaled space. (2026-12-01, step 2: `pbd_core::intro` ports M41's
+  route and rig - waypoints, speed by a factor, rounded corners, the rig at 70 and 45 degrees a
+  second - for the lift-off, the quarter orbit of Tenebris (its speeds scaled so it takes M41's
+  time on the 4,800 m planet), fly-bys of Sequoia, Chloe and Frostbite, and out to 20,000 km:
+  73.6 s, 7 tests (clear of every body by 1.2 radii, camera under 6 degrees a frame at 60 fps,
+  worst 3.3; saucer's up the same; deterministic). `desktop/intro.rs` plays it under `--intro`
+  with `Screen::Cutscene` holding input, Esc skipping, the clock held, a stand-in saucer, the
+  camera written after the walker's and the render origin following it; the roots are noted at
+  the start and put back exactly at the end, so the camp's props are not rounded by f32 shifts
+  of 20,000 km. Screenshots: `docs/screenshots/intro-engine/step2-*.png`. Still to do: the first
+  bedroll sleep as the trigger (`survival_places::use_places`, `Verb::Sleep`) with the clock run
+  to morning under it; scaled space past 2,000 km (not needed so far: bodies at 2,700 km and the
+  camera at 20,000 km draw without trouble in f32); the star field is a sphere 180 km round
+  the planet, so out past Chloe the stars are gone - it should follow the camera; the landings
+  and far stars of steps 3 and 4.)
 - [ ] 3.3 Warm the level of detail before the cutscene starts (each body's
   tiers and kit built and its pipelines compiled), so nothing pops or hitches
-  between planets. Verify: no LATE_PIPELINE and no frame over budget in a run.
+  between planets. Verify: no LATE_PIPELINE and no frame over budget in a run. (2026-12-01, partial: the black hold waits for every body's map and for the pipeline
+  cache to be quiet 15 frames while the camera sweeps the route 2 s a frame; `INTRO_WARMED
+  frames=37`, `INTRO_PLAY`, `INTRO_DONE`/`INTRO_SKIPPED` are logged. In the first run, besides the
+  set every capture logs just after `READY` (seen without `--intro` too), six `LATE_PIPELINE`
+  mesh pipelines came during the voyage (props and kits met on the climb), and on the fast build
+  in a capture 387 of 4,418 frames were over 33 ms, almost all 10 to 20 s in, climbing through
+  200 m to 1.5 km over the planet. Still to do: warm those (a slower sweep near home, or
+  `PrewarmProxy` stand-ins), the far worlds' kits, and a `--release --frame-log` measurement.)
 - [ ] 3.4 The three far worlds, the cabin, the aliens, the dish and the
   vortex as baked models (CLAUDE.md, "Models are baked").
 

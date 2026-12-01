@@ -24,6 +24,7 @@ mod furniture;
 mod glow_plants;
 mod guide;
 mod hud;
+mod intro;
 mod join_ui;
 mod kitchen;
 mod map_herds;
@@ -502,6 +503,9 @@ pub struct Launch {
     /// clock: a check that the sky's bodies stand where the catalog puts them
     /// (`intro-cutscene` design 23). It sets `--yaw` and `--pitch`.
     pub look_at: Option<String>,
+    /// `--intro` plays the intro cutscene once the world is ready
+    /// (`intro-cutscene` design 23, step 2: the voyage through Aubade).
+    pub intro: bool,
     /// `--overlay <name>` opens with that weather overlay showing (`wind`,
     /// `jet`, `currents`, `cloud`, `rain`, `humidity`, `sunlight`,
     /// `temperature`), as M would.
@@ -633,6 +637,7 @@ impl Launch {
             time: None,
             day: None,
             look_at: None,
+            intro: false,
             overlay: None,
             map: map_screen::MapLaunch::default(),
             showcase: None,
@@ -1071,6 +1076,7 @@ impl Launch {
                     );
                     result.pitch = Some(degrees);
                 }
+                "--intro" => result.intro = true,
                 "--look-at" => {
                     i += 1;
                     result.look_at =
@@ -2588,6 +2594,39 @@ pub fn run(args: &[String]) {
                 .run_if(resource_exists::<pbd_app::planet::PlanetFine>)
                 .run_if(resource_exists::<pbd_app::planet::PlanetContact>)
                 .run_if(resource_exists::<pbd_app::drops::Drops>),
+        ),
+    )
+    // The intro cutscene (`intro-cutscene` design 23): `--intro` for now.
+    .insert_resource(intro::IntroCutscene::armed(launch.intro))
+    .add_systems(
+        PreUpdate,
+        intro::skip
+            .before(menu::capture_rebind)
+            .after(bevy::input::InputSystems)
+            .after(pbd_app::controls::remap_keys),
+    )
+    .add_systems(
+        Update,
+        (
+            intro::start,
+            intro::save_roots,
+            intro::advance,
+            intro::finish,
+        )
+            .chain()
+            .run_if(pbd_app::loading::ready),
+    )
+    .add_systems(
+        PostUpdate,
+        (
+            intro::lead
+                .after(pbd_app::flight_view::follow_flight_camera)
+                .after(pbd_app::walking::follow_walker)
+                .after(eye_path::drive)
+                .before(pbd_app::render_origin::rebase),
+            intro::settle
+                .after(pbd_app::render_origin::rebase)
+                .before(bevy::transform::TransformSystems::Propagate),
         ),
     )
     // MEASUREMENT: `PBD_EYE_PATH`, the waterline videos' camera (`eye_path`).

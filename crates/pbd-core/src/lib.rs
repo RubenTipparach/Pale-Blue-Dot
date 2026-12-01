@@ -36,6 +36,7 @@ pub mod hand;
 pub mod hex;
 pub mod hexel;
 pub mod husbandry;
+pub mod intro;
 pub mod inventory;
 pub mod lamp_bake;
 pub mod light;
