@@ -282,6 +282,41 @@
   // ---- the home planet's tiers for the departure (design 8) ---------------------------------
   // R on the gold-standard ladder: 1200 m (level 9). The far tier: cells four to one, from the
   // camp's edge to 700 m, bent onto the sphere; the planet: its painted map and the air's limb.
+  // ---- Sequoia (design 14): Tenebris's sister, after M1. Tan sod (Sequoia has no green grass), a
+  // green river with silt banks, giant redwoods two cells thick with a bare bole and a rust-red
+  // crown, and pale mushrooms whose caps glow. The game's cells, bark, leaves and textures, tinted.
+  K.sequoia = () => {
+    const g = new THREE.Group(), GS = new PBD.GeoSet(), lamps = [];
+    const tint = (name, col, extra) => PBD.litMaterial(PBD.mat(name).map, col, extra || {});
+    const M = { "sq:sod": tint("a:path", 0xe8c890), "sq:sodside": tint("a:dirt", 0xd8b890), "sq:water": tint("still_water", 0x86c47e), "sq:silt": tint("sand", 0xb89a74),
+      "sq:bark": tint("a:bark", 0xc07a5a), "sq:crown": tint("a:leaves", 0xc0603a, { side: THREE.DoubleSide }), "sq:stalk": tint("plaster", 0xf0e4d8),
+      "sq:cap": tint("plaster", 0xe89aaa, { emissive: new THREE.Color(0x5a1e2c) }) };
+    const river = (c, r) => Math.abs(r - Math.round(Math.sin(c * 0.22) * 3) - 4) <= 1;
+    const bank = (c, r) => !river(c, r) && (river(c, r - 1) || river(c, r + 1));
+    const hgt = (c, r) => river(c, r) ? -1 : Math.floor(n2(c, r, 6) * 2);
+    const groves = [];
+    for (let r = -20; r <= 20; r++) for (let c = -20; c <= 20; c++) {
+      const [x, z] = K.cellXZ(c, r); if (Math.hypot(x, z) > 56) continue;
+      const y = hgt(c, r);
+      if (river(c, r)) { K.column(GS, "sq:water", "sq:silt", x, z, y - 3, y); continue; }
+      K.column(GS, bank(c, r) ? "sq:silt" : "sq:sod", "sq:sodside", x, z, y - 3, y);
+      const k = H(c * 7, r * 13);
+      if (!bank(c, r) && k > 0.955 && Math.hypot(x, z) > 6) groves.push([x, z, y, c * 41 + r]);
+      else if (!bank(c, r) && k > 0.9 && k < 0.92) {   // a mushroom, its cap lit
+        const h = 1.5 + H(c, r) * 2.5; K.column(GS, null, "sq:stalk", x, z, y, y + h, 0.16); K.column(GS, "sq:cap", "sq:cap", x, z, y + h, y + h + 0.6, 0.62);
+        K.column(GS, "sq:cap", null, x, z, y + h, y + h, 0.62); lamps.push({ x, y: y + h - 0.3, z, R: 5, c: lin(0xff9ab0), p: 0.8 });
+      }
+    }
+    // the redwoods: a bole two cells thick, bare for most of its height, then a crown tapering in tiers
+    for (const [x, z, y, id] of groves) {
+      const tall = 16 + Math.floor(H(id, 3) * 8);
+      K.column(GS, null, "sq:bark", x, z, y, y + tall, 0.62);
+      [[1.9, 2], [1.6, 2], [1.25, 2], [0.85, 2], [0.45, 1.5]].reduce((yy, [sc, hh]) => { K.column(GS, "sq:crown", "sq:crown", x, z, yy, yy + hh, sc); return yy + hh; }, y + tall - 4);
+    }
+    K.add(GS, g, M);
+    return { group: g, lamps, sun: { color: 0xffe2b8, dayI: 1.6, dir: v3(0.4, 0.8, 0.3) }, sky: [0xc8a078, 0x1c140c], update() {} };
+  };
+
   K.HOME_R = 1200;
   K.homeFar = () => {
     const g = new THREE.Group(), GS = new PBD.GeoSet(), R = K.HOME_R, S = 4;

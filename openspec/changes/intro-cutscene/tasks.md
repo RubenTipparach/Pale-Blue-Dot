@@ -29,6 +29,11 @@
   on the body, both of the giant's moons; the home orbit cut to a quarter
   (design 10). Verify: the owner approves it.
 
+- [x] 1.7 M41 version 10: the detailed saucer with its lit belly opening,
+  the abduction up into it, the gradual lift-off and the saucer's up, the
+  scrub fix and no body in first person (design 13); Sequoia visited with
+  its grove kit (design 14). Verify: the owner approves it.
+
 ## 2. The game (after approval)
 
 - [ ] 2.1 The bedroll block and recipe, and the one mission A night's sleep (make, place, sleep);

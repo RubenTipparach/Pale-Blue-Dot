@@ -1,6 +1,6 @@
 <title>Intro Cutscene</title>
 <meta name="description" content="Pale Blue Dot's intro: a bedroll and a night's sleep after the campfire, the saucer, three star systems, the vortex of technology, and the branch picker on waking.">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@400;600&family=VT323&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=VT323&display=swap">
 <style>
 :root {
   --ink: #010000; --face: #1f3b52; --well: #011c34;
@@ -8,7 +8,7 @@
   --stone-1: #1f3b52; --stone-2: #3e586e; --stone-3: #92a3b2; --oak: #8a5a3a; --oak-hi: #b0884a;
   --rune: #84e3b5; --rune-dim: #53998b;
   --page: #010e1a; --page-2: #011c34; --page-line: #1f3b52; --page-text: #bfcad7; --page-dim: #92a3b2;
-  --display: "Pixelify Sans", "VT323", ui-monospace, monospace;
+  --display: "VT323", ui-monospace, monospace;
   --body: "VT323", ui-monospace, monospace;
   color-scheme: dark;
 }
@@ -18,8 +18,8 @@
 body { background: var(--page); color: var(--page-text); font: 18px/1.3 var(--body); margin: 0; overflow-x: hidden; }
 a { color: var(--rune); }
 header.top { padding: 8px 16px 6px; border-bottom: 1px solid var(--page-line); display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
-header.top h1 { font: 600 24px/1.1 var(--display); color: var(--title); margin: 0; letter-spacing: 1px; text-shadow: 0 2px 0 var(--ink); }
-.infobtn { font: 600 18px/1 var(--body); width: 34px; height: 34px; border-radius: 50%; border: 1px solid var(--rune-dim); background: var(--page-2); color: var(--rune); cursor: pointer; }
+header.top h1 { font: 24px/1.1 var(--display); color: var(--title); margin: 0; letter-spacing: 1px; text-shadow: 0 2px 0 var(--ink); }
+.infobtn { font: 18px/1 var(--body); width: 34px; height: 34px; border-radius: 50%; border: 1px solid var(--rune-dim); background: var(--page-2); color: var(--rune); cursor: pointer; }
 nav.tabs { display: flex; gap: 4px; padding: 6px 16px 0; border-bottom: 4px solid var(--stone-2); overflow-x: auto; }
 nav.tabs a { flex: none; padding: 6px 14px 4px; font: 20px/1 var(--body); letter-spacing: 1px; color: var(--label); text-decoration: none;
   background: var(--stone-1); border: 2px solid var(--stone-2); border-bottom: 0; border-radius: 4px 4px 0 0; }
@@ -30,7 +30,7 @@ section[hidden] { display: none !important; }
 /* ---- the mission tree (the game's missions screen) ---- */
 .tree { display: flex; align-items: center; gap: 0; overflow-x: auto; padding: 12px 0 20px; }
 .node { flex: none; width: 190px; background: var(--face); border: 3px solid var(--stone-2); border-radius: 3px; padding: 8px 10px; box-shadow: inset 0 0 0 2px var(--well); }
-.node h3 { margin: 0 0 4px; font: 600 18px/1.1 var(--display); color: var(--title); }
+.node h3 { margin: 0 0 4px; font: 18px/1.1 var(--display); color: var(--title); }
 .node .sub { color: var(--label-dim); font-size: 15px; }
 .node.new { border-color: var(--rune); box-shadow: 0 0 0 2px var(--rune-dim), inset 0 0 0 2px var(--well); }
 .node.now { border-color: var(--title); }
@@ -41,12 +41,12 @@ section[hidden] { display: none !important; }
 .branches { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 8px; max-width: 900px; }
 .branches .node { width: auto; opacity: .55; }
 .lock { color: var(--label-dim); font-size: 15px; }
-h2.sec { font: 600 20px/1.2 var(--display); color: var(--title); margin: 8px 0 4px; }
+h2.sec { font: 20px/1.2 var(--display); color: var(--title); margin: 8px 0 4px; }
 
 /* ---- the cutscene ---- */
 .stage { position: relative; width: 100%; max-width: 1100px; aspect-ratio: 16 / 9; background: #000; border: 3px solid var(--stone-2); }
 .stage canvas { width: 100%; height: 100%; display: block; }
-.sub-line { position: absolute; left: 0; right: 0; bottom: 6%; text-align: center; font: 600 clamp(16px, 2.6vw, 28px)/1.2 var(--display); color: #d6f7e6; text-shadow: 0 2px 0 #000, 0 0 12px #3fbf8f; pointer-events: none; }
+.sub-line { position: absolute; left: 0; right: 0; bottom: 6%; text-align: center; font: clamp(16px, 2.6vw, 28px)/1.2 var(--display); color: #d6f7e6; text-shadow: 0 2px 0 #000, 0 0 12px #3fbf8f; pointer-events: none; }
 .flash { position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; }
 .fade { position: absolute; inset: 0; background: #000; opacity: 0; pointer-events: none; }
 .controls { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 8px 0; max-width: 1100px; }
@@ -58,10 +58,10 @@ h2.sec { font: 600 20px/1.2 var(--display); color: var(--title); margin: 8px 0 4
 
 /* ---- the branch picker (the UI kit's timber panel) ---- */
 .panel { background: var(--face); border: 6px solid var(--oak); outline: 3px solid var(--ink); padding: 14px; width: min(560px, 94%); box-shadow: inset 0 0 0 3px var(--oak-hi); }
-.panel .lintel { font: 600 22px/1 var(--display); color: var(--ink); background: var(--oak-hi); display: inline-block; padding: 4px 12px; margin: -26px 0 10px; border: 2px solid var(--ink); }
+.panel .lintel { font: 22px/1 var(--display); color: var(--ink); background: var(--oak-hi); display: inline-block; padding: 4px 12px; margin: -26px 0 10px; border: 2px solid var(--ink); }
 .panel .choices { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; }
 .panel button.choice { text-align: left; font: 18px/1.15 var(--body); background: var(--well); color: var(--text); border: 2px solid var(--stone-2); padding: 7px 9px; cursor: pointer; border-radius: 2px; }
-.panel button.choice b { display: block; color: var(--title); font: 600 18px/1.1 var(--display); }
+.panel button.choice b { display: block; color: var(--title); font: 18px/1.1 var(--display); }
 .panel button.choice[aria-pressed="true"] { border-color: var(--rune); box-shadow: 0 0 0 2px var(--rune-dim); }
 .panel .go { margin-top: 10px; display: flex; justify-content: flex-end; }
 .panel .go button { font: 20px/1 var(--body); background: var(--oak); color: var(--ink); border: 2px solid var(--oak-hi); padding: 6px 16px; cursor: pointer; }
@@ -70,7 +70,7 @@ h2.sec { font: 600 20px/1.2 var(--display); color: var(--title); margin: 8px 0 4
 /* ---- info modal ---- */
 dialog { max-width: min(720px, 94vw); background: var(--page-2); color: var(--page-text); border: 2px solid var(--stone-2); padding: 16px 20px; font: 18px/1.35 var(--body); }
 dialog::backdrop { background: rgba(0, 0, 0, .6); }
-dialog h2 { font: 600 20px/1.2 var(--display); color: var(--title); margin: 12px 0 4px; }
+dialog h2 { font: 20px/1.2 var(--display); color: var(--title); margin: 12px 0 4px; }
 dialog ol, dialog ul { padding-left: 22px; }
 dialog .x { float: right; font: 20px/1 var(--body); background: none; border: 0; color: var(--label); cursor: pointer; }
 @media (max-width: 500px) { .node { width: 160px; } }
@@ -159,9 +159,9 @@ dialog .x { float: right; font: 20px/1 var(--body); background: none; border: 0;
   <h2>The shots</h2>
   <ol>
     <li>Asleep: the sky turns from dusk to night over the camp; a light grows overhead.</li>
-    <li>The beam: seen from outside as you are drawn up out of the bedroll, then the view goes into your own eyes as you are lifted and stays there, looking up into the saucer.</li>
+    <li>The beam: the saucer's belly light comes on, a cone of light from the opening in its underside down to the camp, motes rising in it. Seen from outside you are drawn up out of the bedroll and lifted, turning slowly; then the view goes into your own eyes, looking up into the lit well as you rise through it into the ship.</li>
     <li>Aboard, in first person: a round cabin of ribbed alien panels, a ring of windows, a curved console of lit glyphs, a turning star chart; two aliens at the console.</li>
-    <li><b>The voyage, one unbroken take</b> (version 7, on the owner's "I don't want any cuts ... unedited single take of following the spaceship around"): the camera follows the saucer slowly up from the camp through the home planet's levels of detail and on a short arc of an orbit, past its moon, a frozen world, the ringed gas giant (over its pole) and both its moons, and the sun; across 4.2 light years to a red dwarf and down to the dead world's surface, along it and up; across to the city world and down between its towers on the night side; across to the green world and down over its gardens by day; and away.</li>
+    <li><b>The voyage, one unbroken take</b> (version 7, on the owner's "I don't want any cuts ... unedited single take of following the spaceship around"): the camera follows the saucer as it moves off along the ground and rises on one curve to orbit, the camera level behind it at first and tilting to look down as it climbs, through the home planet's levels of detail; down through Sequoia's brown air over a redwood grove and up; past its moon, a frozen world, the ringed gas giant (over its pole) and both its moons, and the sun; across 4.2 light years to a red dwarf and down to the dead world's surface, along it and up; across to the city world and down between its towers on the night side; across to the green world and down over its gardens by day; and away.</li>
     <li>"What path will you take?", facing the aliens: a hatch opens in the dome, a dish drops out on its arm, aims at your eyes, charges and fires; the white of its beam is the way into the vortex.</li>
     <li>The vortex: technology advancing, era by era, the tunnel cooling and speeding up: the game's windmill, water mill, noria, canoe and power pole; then cars, trains, ships and airships; aeroplanes, power plants and refineries; reactors and rockets; stations and starships, each the model its own mockup builds.</li>
     <li>Morning by the bedroll, and the branch picker.</li>
@@ -199,7 +199,7 @@ dialog .x { float: right; font: 20px/1 var(--body); background: none; border: 0;
 <script src="intro-cutscene/scene-kit.js?v=2"></script>
 <script src="intro-cutscene/figure-kit.js?v=1"></script>
 <script src="intro-cutscene/models.js?v=2"></script>
-<script src="intro-cutscene/kits.js?v=3"></script>
+<script src="intro-cutscene/kits.js?v=4"></script>
 <script src="intro-cutscene/tech-kit.js?v=1"></script>
 <script>
 "use strict";
@@ -428,27 +428,56 @@ function makeCutscene() {
     let t = dn.clone().addScaledVector(u, -dn.dot(u)); if (t.length() < 0.2) t = v3(0, 1, 0).cross(u); t.normalize();
     return { u, t, p: u.clone().cross(t).normalize() };
   }
+  const SEQ_C = HP.clone().add(v3(-40000, 9000, 26000));
   const WORLDS = [
     { sys: 1, R: 1200, din: E1, dn: E2, map: () => stdMap(KITS.MAPS.dead()), sun: [78, 6e6, 3e5, 0xd0502c, 1.15], kit: "dead", H: 24, L: 96, vF: 11, thr: 500, o: {} },
     { sys: 2, R: 2400, din: E2, dn: E3, map: () => stdMap(KITS.MAPS.city(), { emissiveMap: KITS.MAPS.cityGlow(), emissive: new THREE.Color(0xffffff) }), sun: [150, 3e7, 3e5, 0xd8e4ff, 1.5], kit: "city", H: 78, L: 150, vF: 18, thr: 900, o: { airC: 0x6a90d0, sky: 0x060a18, night: true } },
-    { sys: 3, R: 1200, din: E3, dn: E4, map: () => stdMap(KITS.MAPS.green()), sun: [35, 3e7, 4e5, 0xfff6c8, 2.0], kit: "green", H: 50, L: 96, vF: 11, thr: 500, o: { airC: 0x7ac0ff, sky: 0x9fd0e8 } },
+    { sys: 3, R: 1200, din: E3, dn: E4, map: () => stdMap(KITS.MAPS.green()), sun: [35, 3e7, 4e5, 0xfff6c8, 2.0], kit: "green", H: 50, L: 96, vF: 11, thr: 500, day: true, o: { airC: 0x7ac0ff, sky: 0x9fd0e8 } },
+    // Sequoia (design 14): Tenebris's sister on the next orbit out, M1's own map, landed on by day
+    { sys: 0, R: 1200, c: SEQ_C, din: SEQ_C.clone().sub(HP).normalize(), dn: MOON.c.clone().sub(SEQ_C).normalize(), faceSun: SUN0, map: () => { const t = PBD.game("map_sequoia"); t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearFilter; return stdMap(t); }, kit: "sequoia", H: 48, L: 100, vF: 12, thr: 500, day: true, o: { airC: 0xe6a070, sky: 0xc8a078 } },
   ];
   for (const W of WORLDS) {
-    Object.assign(W, frameOf(W.din, W.dn));
-    W.B = body(W.kit + " world", W.sys, v3(0, 0, 0), W.R, W.map(), { sink: 4, ...W.o });
+    Object.assign(W, frameOf(W.din, W.dn)); W.c = W.c || v3(0, 0, 0);
+    if (W.faceSun) {   // land on the side facing the sun, a little toward the way in
+      const toSun = W.faceSun.c.clone().sub(W.c).normalize(); W.u = W.u.clone().multiplyScalar(0.5).addScaledVector(toSun, 0.8).normalize();
+      W.t = W.dn.clone().addScaledVector(W.u, -W.dn.dot(W.u)).normalize(); W.p = W.u.clone().cross(W.t).normalize();
+    }
+    W.B = body(W.kit + " world", W.sys, W.c, W.R, W.map(), { sink: 4, ...W.o });
+    if (!W.sun) continue;
     const [deg, dist, sr, col, I] = W.sun, a = deg * Math.PI / 180;
     W.S = star(W.kit + " star", W.sys, W.u.clone().multiplyScalar(Math.cos(a)).addScaledVector(W.p, Math.sin(a)).multiplyScalar(dist), sr, col, I);
   }
   // the green world's orbital gardens
   { const B = WORLDS[2].B; for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2; const m = new THREE.Mesh(new THREE.TorusGeometry(70, 22, 10, 20), PBD.mat("a:leaves")); m.position.set(Math.cos(a) * 2000, Math.sin(a * 2) * 40, Math.sin(a) * 2000); m.lookAt(0, 0, 0); B.g.add(m); } }
 
-  // ---------------- the saucer: a lathed hull in the game's iron, a lit dome, rim lights, the beam
+  // ---------------- the saucer (design 13): one lathed hull. Underneath, rings of the alien panel step
+  // up into an opening in its belly, a round well up into the cabin, lit from inside; a rim band of
+  // lamps; above, the game's iron with a ring of lit windows under the glass dome. A light shines
+  // down out of the well, and the beam is a cone from its rim to the ground with motes rising in it.
   const saucer = new THREE.Group(); scene.add(saucer);
+  const stripTex = (w, h, draw) => { const cv = document.createElement("canvas"); cv.width = w; cv.height = h; draw(cv.getContext("2d")); const t = new THREE.CanvasTexture(cv); t.encoding = THREE.sRGBEncoding; t.magFilter = THREE.NearestFilter; t.wrapS = THREE.RepeatWrapping; return t; };
+  const panelM = PBD.litMaterial(PBD.game("alien_panel"), 0xb8ccc4, { side: THREE.DoubleSide });
   const ironM = litMap(PBD.game("iron"));
-  const hull = new THREE.Mesh(lathe([[0, -0.7], [1.6, -0.6], [3.8, -0.08], [4.4, 0.05], [3.6, 0.5], [1.9, 0.78], [0, 0.82]], 48), ironM); hull.castShadow = true; saucer.add(hull);
-  saucer.add(new THREE.Mesh(lathe([[0, 0.78], [1.5, 0.8], [1.3, 1.4], [0.7, 1.85], [0, 1.95]], 32), new THREE.MeshStandardMaterial({ color: 0x84e3b5, emissive: 0x2a8a6a, roughness: 0.3, transparent: true, opacity: 0.85 })));
-  const rims = []; for (let i = 0; i < 18; i++) { const a = i / 18 * Math.PI * 2; const m = new THREE.Mesh(new THREE.SphereGeometry(0.14, 10, 8), new THREE.MeshBasicMaterial({ color: 0x9ff7d0, fog: false })); m.position.set(Math.cos(a) * 4.15, 0.02, Math.sin(a) * 4.15); saucer.add(m); rims.push(m); }
-  const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 3.0, 1, 32, 1, true), glow(0x9ff7d0)); saucer.add(beam);
+  // the underside and the well, one profile: up the well wall, its lip, then out in stepped rings to the rim
+  const under = new THREE.Mesh(lathe([[1.15, 0.55], [1.15, -0.56], [1.05, -0.64], [1.32, -0.72], [1.7, -0.66], [1.78, -0.58], [2.55, -0.52], [2.64, -0.44], [3.4, -0.33], [3.5, -0.25], [4.2, -0.08], [4.46, 0.03]], 56), panelM);
+  under.castShadow = true; saucer.add(under);
+  const lampTex = stripTex(64, 8, g => { g.fillStyle = "#1c2a26"; g.fillRect(0, 0, 64, 8); for (let i = 0; i < 8; i++) { g.fillStyle = "#c8fff0"; g.fillRect(i * 8 + 2, 2, 4, 4); } });
+  lampTex.repeat.set(9, 1);
+  const rimBand = new THREE.Mesh(lathe([[4.46, 0.03], [4.52, 0.12], [4.46, 0.21]], 72), new THREE.MeshStandardMaterial({ map: lampTex, emissiveMap: lampTex, emissive: new THREE.Color(0x9ff7d0), roughness: 0.6 }));
+  saucer.add(rimBand);
+  const upper = new THREE.Mesh(lathe([[4.46, 0.21], [3.9, 0.4], [3.0, 0.56], [2.2, 0.68], [1.62, 0.76], [1.56, 0.8]], 56), ironM); upper.castShadow = true; saucer.add(upper);
+  const winTex = stripTex(64, 8, g => { g.fillStyle = "#2a3430"; g.fillRect(0, 0, 64, 8); for (let i = 0; i < 4; i++) { g.fillStyle = "#ffe2a8"; g.fillRect(i * 16 + 3, 2, 10, 4); } });
+  winTex.repeat.set(6, 1);
+  saucer.add(new THREE.Mesh(lathe([[1.56, 0.8], [1.58, 0.88], [1.52, 0.97]], 48), new THREE.MeshStandardMaterial({ map: winTex, emissiveMap: winTex, emissive: new THREE.Color(0xffffff), emissiveIntensity: 0.8, roughness: 0.5 })));
+  saucer.add(new THREE.Mesh(lathe([[0, 0.96], [1.52, 0.97], [1.32, 1.45], [0.72, 1.86], [0, 1.96]], 32), new THREE.MeshStandardMaterial({ color: 0x84e3b5, emissive: 0x2a8a6a, roughness: 0.3, transparent: true, opacity: 0.85 })));
+  // the well's ceiling, lit: what the player sees above them going up
+  const wellTop = new THREE.Mesh(new THREE.CircleGeometry(1.15, 40), new THREE.MeshBasicMaterial({ color: 0xd8fff2, side: THREE.DoubleSide, fog: false })); wellTop.rotation.x = Math.PI / 2; wellTop.position.y = 0.54; saucer.add(wellTop);
+  const rims = [];
+  const belly = new THREE.SpotLight(0xb8ffe4, 0, 46, 0.5, 0.65, 1); belly.position.set(0, -0.7, 0); belly.target.position.set(0, -30, 0); saucer.add(belly); saucer.add(belly.target);
+  const beam = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 3.0, 1, 40, 1, true), glow(0x9ff7d0, 0.32)); saucer.add(beam);
+  const motes = (() => { const g = new THREE.BufferGeometry(), n = 220, P = new Float32Array(n * 3), seed = []; for (let i = 0; i < n; i++) seed.push([Math.random(), Math.random() * Math.PI * 2, Math.sqrt(Math.random())]); g.setAttribute("position", new THREE.BufferAttribute(P, 3)); const m = new THREE.Points(g, new THREE.PointsMaterial({ color: 0xd8fff2, size: 3, sizeAttenuation: false, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })); m.userData.seed = seed; m.frustumCulled = false; return m; })();
+  saucer.add(motes);
+  function setMotes(t, h) { const P = motes.geometry.attributes.position; motes.userData.seed.forEach(([u, a, r], i) => { const f = (u + t * 0.35) % 1, y = -h + f * (h - 0.7), rad = mix(3.0, 1.1, f) * r * 0.9; P.setXYZ(i, Math.cos(a + f * 3) * rad, y, Math.sin(a + f * 3) * rad); }); P.needsUpdate = true; }
   const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: radial(), color: 0x9ff7d0, transparent: true, opacity: 0.0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })); halo.scale.setScalar(26); saucer.add(halo);
   const HOVER = v3(2.0, 13, ROLL.z);
 
@@ -485,21 +514,21 @@ function makeCutscene() {
     const kit = KITS[W.kit](); if (kit.setNight) kit.setNight(true); own(kit.group); bend(kit.group, W.R);
     kit.lamps.forEach(L => { L._p = v3(L.x, L.y + Math.sqrt(Math.max(0, W.R * W.R - L.x * L.x - L.z * L.z)) - W.R, L.z); });
     kit.group.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(W.t, W.u, W.t.clone().cross(W.u)));
-    scene.add(kit.group); place(kit.group, W.sys, W.u.clone().multiplyScalar(W.R), true);
+    scene.add(kit.group); place(kit.group, W.sys, W.u.clone().multiplyScalar(W.R).add(W.c), true);
 
     W.kitObj = kit; W.B.kit = kit; KIT[W.kit] = kit;
   }
 
   // ---- the route (design 10): waypoints, each a place and a speed; legs between them
-  const FLY = [];   // each fly-by's framing window [from, to]
+  const FLY = [], ORB = [0, 0];   // each fly-by's framing window [from, to]
   const WP = [{ T: 0, A: { sys: 0, p: v3(2.0, 13, 0.7) }, v: 1 }], CH = [["Lift-off", 0]];
   let TT = 0;
   const wp = (sys, p, v, dt) => { TT += dt; WP.push({ T: TT, A: { sys, p: p.clone() }, v }); };
   const lastWP = () => WP[WP.length - 1].A;
-  const landing = W => ({ app: W.u.clone().addScaledVector(W.t, -0.7).normalize().multiplyScalar(W.R * 3.5), exit: W.u.clone().addScaledVector(W.t, 0.7).normalize().multiplyScalar(W.R * 3.5) });
+  const landing = W => ({ app: W.u.clone().addScaledVector(W.t, -0.7).normalize().multiplyScalar(W.R * 3.5).add(W.c), exit: W.u.clone().addScaledVector(W.t, 0.7).normalize().multiplyScalar(W.R * 3.5).add(W.c) });
   const PLAN = [
-    { point: HP.clone().add(v3(0, HR + 1500, 0)), sys: 0, v: 70, dt: 20 },
-    { orbit: HOME, a0: 0, a1: 80, r0: 1500, r1: 2100, v0: 70, v1: 500, label: "Orbiting home" },
+    { orbit: HOME, a0: 0, a1: 75, r0: 13, r1: 2100, v0: 16, v1: 620 },
+    { land: WORLDS[3], dtIn: 12, label: "Sequoia" },
     { fly: MOON, dtIn: 5, dt: 3, pass: 1.6, label: "The moon" },
     { fly: ICE, dtIn: 5, dt: 4, pass: 1.5, label: "A frozen world" },
     { fly: GIANT, dtIn: 6, dt: 5, pass: 1.45, label: "The gas giant" },
@@ -516,16 +545,18 @@ function makeCutscene() {
     if (it.label) CH.push([it.label, TT]);
     if (it.point) { wp(it.sys, it.point, it.v, it.dt); return; }
     if (it.orbit) {
-      // round the planet in the plane of its up and a level heading, every 10 degrees, spiralling
-      // out from r0 to r1 above the ground; the speed eases up from v0 to v1 over the first turn
-      const B = it.orbit, eu = v3(0, 1, 0), eh = v3(1, 0, 0.3).normalize(), n = Math.round((it.a1 - it.a0) / 10);
-      let prev = toSys(lastWP(), B.sys), pv = it.v0;
+      // design 13: one rising curve round the planet, in the plane of its up and a level heading,
+      // every 5 degrees; the height eases from r0 to r1 over the whole arc and the speed builds from
+      // v0, so the saucer moves off along the ground and climbs with no corner
+      const B = it.orbit, eu = v3(0, 1, 0), eh = v3(1, 0, 0.3).normalize(), n = Math.round((it.a1 - it.a0) / 5);
+      let prev = toSys(lastWP(), B.sys), pv = it.v0; ORB[0] = TT;
       for (let k = 1; k <= n; k++) {
-        const f = k / n, a = (it.a0 + (it.a1 - it.a0) * f) * Math.PI / 180, r = B.R + mix(it.r0, it.r1, ease(Math.min(1, f * 2)));
+        const f = k / n, a = (it.a0 + (it.a1 - it.a0) * f) * Math.PI / 180, r = B.R + mix(it.r0, it.r1, ease(f));
         const p = B.c.clone().addScaledVector(eu, Math.cos(a) * r).addScaledVector(eh, Math.sin(a) * r);
-        const v = mix(it.v0, it.v1, ease(Math.min(1, f * 3)));
+        const v = it.v0 + (it.v1 - it.v0) * Math.pow(f, 1.5);
         wp(B.sys, p, v, p.distanceTo(prev) / ((pv + v) / 2)); prev = p; pv = v;
       }
+      ORB[1] = TT;
       return;
     }
     if (it.fly) {
@@ -538,7 +569,7 @@ function makeCutscene() {
       wp(B.sys, mid.clone().addScaledVector(along, 1.3 * B.R), v, it.dt);
       return;
     }
-    const W = it.land, Lg = landing(W), top = W.u.clone().multiplyScalar(W.R + W.H), vS = 0.15 * W.R;
+    const W = it.land, Lg = landing(W), top = W.u.clone().multiplyScalar(W.R + W.H).add(W.c), vS = 0.15 * W.R;
     wp(W.sys, Lg.app, vS, it.dtIn);
     wp(W.sys, top.clone().addScaledVector(W.t, -W.L / 2), W.vF, 8);
     wp(W.sys, top.clone().addScaledVector(W.t, W.L / 2), W.vF, W.L / W.vF);
@@ -547,8 +578,8 @@ function makeCutscene() {
   { const W = WORLDS[2]; wp(W.sys, W.u.clone().addScaledVector(W.t, 0.7).normalize().multiplyScalar(W.R * 14), 3000, 7); }
   const VT = TT;
   // the orbit's own framing: weighted in over 3 s at its start and out over 3 s at its end
-  const OI = CH.findIndex(c => c[0] === "Orbiting home"), OW = [CH[OI][1], CH[OI + 1][1]];
-  const orbitW = T => ease(clamp((T - OW[0]) / 3, 0, 1)) * ease(clamp((OW[1] - T) / 3, 0, 1));
+  // design 13: level behind the saucer at first, tilting to look down as it climbs to orbit
+  const orbitW = T => ease(clamp((T - ORB[0] - 2) / 14, 0, 1)) * ease(clamp((ORB[1] - T) / 3, 0, 1));
   // a fly-by's framing (design 10), eased in and out over 1.5 s
   const flyW = T => FLY.reduce((m, [a, b]) => Math.max(m, ease(clamp((T - a) / 1.5, 0, 1)) * ease(clamp((b - T) / 1.5, 0, 1))), 0);
 
@@ -661,7 +692,7 @@ function makeCutscene() {
   function camTarget(T) {
     const S = shipAt(T), fw = fwdAt(T, S.sys), E = envAt(S), wd = deepW(S);
     const up = wd > 0 ? E.up.clone().lerp(legUp(T), wd).normalize() : E.up.clone();
-    const back = 22 + Math.min(Math.max(E.alt, 0) * 0.08, 70), cc = ease(clamp((fw.dot(up) - 0.5) / 0.45, 0, 1));
+    const back = 22 + Math.min(Math.max(E.alt, 0) * 0.08, 70), cc = 0;
     const off = fw.clone().multiplyScalar(-back * (1 - cc)).addScaledVector(up, 6 + back * 0.9 * cc);
     const over = WORLDS.reduce((a, W) => Math.max(a, W.sys === S.sys ? W.near(T) : 0), 0);
     const lookOff = fw.clone().multiplyScalar(6 * (1 - cc) + 10 * over).addScaledVector(up, -16 * over);
@@ -708,7 +739,9 @@ function makeCutscene() {
     cam.lookAt(look.clone().sub(camP));
     // the saucer
     const sp = S.p.clone().sub(camP);
-    saucer.position.copy(sp); saucer.quaternion.setFromUnitVectors(v3(0, 1, 0), up); saucer.rotateY(T * 6);
+    saucer.position.copy(sp); // the saucer's own up (design 13): the ground's near a surface, the system's by orbit height
+    const kU = E.near ? ease(clamp((E.alt / E.near.R - 0.08) / 1.3, 0, 1)) : 1;
+    saucer.quaternion.setFromUnitVectors(v3(0, 1, 0), E.up).slerp(new THREE.Quaternion(), kU); saucer.rotateY(T * 6);
     // what is drawn: everything placed, then the near tiers by their fades
     show(saucer, dust, ...PLACED.map(E => E.obj)); beam.visible = false;
     const a1 = homeCamp(T), a2 = homeCells(T), nearHome = S.sys === 0;
@@ -724,7 +757,7 @@ function makeCutscene() {
     const f = hasAir ? 1 - (clamp((E.alt - 0.15 * B.R) / (1.05 * B.R), 0, 1) ** 2 * (3 - 2 * clamp((E.alt - 0.15 * B.R) / (1.05 * B.R), 0, 1))) : 0;
     const skyC = hasAir ? new THREE.Color(B.sky) : SPACE;
     scene.background = SPACE.clone().lerp(skyC, f);
-    if (f > 0.03) { VFOG.color.copy(scene.background); VFOG.far = mix(B.R * 3, B.night ? 420 : 380, f); VFOG.near = VFOG.far * 0.3; scene.fog = VFOG; } else scene.fog = null;
+    if (f > 0.03) { VFOG.color.copy(scene.background); VFOG.far = mix(B.R * 3, B.night ? 420 : B.sky === 0xc8a078 ? 230 : 380, f); VFOG.near = VFOG.far * 0.3; scene.fog = VFOG; } else scene.fog = null;
     stars.visible = true; stars.material.opacity = hasAir && !B.night ? 1 - f : 1;
     for (const Bd of BODIES) if (Bd.air) Bd.air.material.uniforms.a.value = S.sys === Bd.sys && Bd === B ? clamp((E.alt - 0.1 * Bd.R) / (0.4 * Bd.R), 0, 1) : 1;
     // light: this system's star; near home a little moonlight on the night side; lamps near
@@ -737,7 +770,7 @@ function makeCutscene() {
     const L = [];
     if (nearHome && homeAlt < 3000) L.push({ ...FIRE_L, x: -camP.x, y: 0.8 - camP.y, z: -camP.z });
     if (kitNear) { const k = kitNear.kitObj; k.update(T); k.group.updateMatrixWorld(true); k.lamps.forEach(Lm => { const p = k.group.localToWorld(Lm._p.clone()); L.push({ ...Lm, x: p.x, y: p.y, z: p.z }); }); }
-    PBD.setLights(L); PBD.LU.uLamp.value = kitNear && kitNear.kit === "green" ? 0 : 0.9;
+    PBD.setLights(L); PBD.LU.uLamp.value = kitNear && kitNear.day ? 0 : 0.9;
     halo.material.opacity = 0.35 * clamp((E.alt - 1500) / 3000, 0, 1) * (1 - f);
     // the dust: dust as long as the speed, from a fixed field that wraps round the camera
     const v = toSys(shipAt(T + 0.05), S.sys).sub(toSys(shipAt(T - 0.05), S.sys)).divideScalar(0.1), speed = v.length();
@@ -783,29 +816,36 @@ function makeCutscene() {
       const k = ease(clamp(t / 0.6, 0, 1)); sky("dusk", k);
       sunL.position.set(-30, mix(14, 40, k), 20); sunL.target.position.set(0, 0, 0);
       const ufo = clamp((t - 0.72) / 0.28, 0, 1);
-      saucer.visible = ufo > 0; saucer.position.set(HOVER.x, mix(70, 28, ufo), HOVER.z); beam.visible = false;
+      saucer.visible = ufo > 0; saucer.position.set(HOVER.x, mix(70, 28, ufo), HOVER.z); beam.visible = false; belly.intensity = 1.5 * ufo;
       lights(ufo > 0 ? [{ x: 2, y: 3, z: 0.7, R: 14, c: lin(0x9ff7d0), p: 2.5 * ufo }] : []);
       cam.position.set(4.6, 1.5, 2.9); cam.lookAt(2.4, 0.3 + ufo * 3, 0.5);
     } },
-    { name: "The beam", s: 10, line: "", run(t) {
+    { name: "The beam", s: 11, line: "", run(t) {
       show(camp, far, saucer); sky("dusk", 1); FK.setExprOn(P, "surprised", true);
-      saucer.position.copy(HOVER); saucer.rotation.y = t * 1.2; beam.visible = true; beam.scale.set(1, HOVER.y, 1); beam.position.y = -HOVER.y / 2;
-      // still in the roll; drawn up out of it on the back; turned upright in the beam; lifted
-      const slip = ease(clamp((t - 0.08) / 0.25, 0, 1)), turn = ease(clamp((t - 0.22) / 0.25, 0, 1)), lift = ease(clamp((t - 0.38) / 0.62, 0, 1));
-      P.g.quaternion.copy(LIE_Q).slerp(UP_Q, turn);
-      P.g.position.set(mix(LIE_P.x, HOVER.x, turn), LIE_P.y + slip * 0.9 + lift * (HOVER.y - 2.4), HOVER.z);
-      lights([{ x: HOVER.x, y: 2, z: HOVER.z, R: 12, c: lin(0x9ff7d0), p: 3 }]);
-      // third person, then into the player's eyes as the lift begins, looking up into the beam, held
-      const third = v3(8, 1.6, 8), look3 = v3(HOVER.x, 1.2 + lift * 4, HOVER.z);
+      saucer.position.copy(HOVER); saucer.rotation.y = t * 0.8;
+      // the belly light comes on; the beam, a cone from the opening's rim to the ground, motes rising in it
+      const on = ease(clamp(t / 0.08, 0, 1)), bh = HOVER.y - 0.7;
+      beam.visible = true; beam.material.opacity = 0.3 * on; beam.scale.set(1, bh, 1); beam.position.y = -0.7 - bh / 2;
+      motes.visible = true; motes.material.opacity = 0.9 * on; setMotes(t * 11, HOVER.y);
+      belly.intensity = 3.2 * on;
+      // still in the roll; drawn up out of it on the back; turned upright; lifted up the beam into the
+      // opening, turning slowly
+      const slip = ease(clamp((t - 0.08) / 0.22, 0, 1)), turn = ease(clamp((t - 0.2) / 0.22, 0, 1)), lift = ease(clamp((t - 0.34) / 0.58, 0, 1));
+      P.g.quaternion.copy(LIE_Q).slerp(UP_Q, turn); P.g.rotateY(lift * 2.2);
+      P.g.position.set(mix(LIE_P.x, HOVER.x, turn), LIE_P.y + slip * 0.9 + lift * (HOVER.y - 1.0 - LIE_P.y - 0.9), HOVER.z);
+      lights([{ x: HOVER.x, y: HOVER.y - 1.2, z: HOVER.z, R: 20, c: lin(0x9ff7d0), p: 2.2 * on }, { x: HOVER.x, y: HOVER.y + 0.1, z: HOVER.z, R: 2.6, c: lin(0xd8fff2), p: 3 }]);
+      // third person; then into the player's eyes as the lift begins, looking up into the lit well, held
+      const third = v3(14, 2.0, 13), look3 = v3(HOVER.x, 6.2 + lift * 3, HOVER.z);
       P.g.updateMatrixWorld(true);
-      const eye = headOf(), look1 = v3(HOVER.x + 0.3, HOVER.y, HOVER.z - 0.2);
-      const k = ease(clamp((t - 0.4) / 0.22, 0, 1));
+      const eye = headOf(), look1 = v3(HOVER.x + 0.15, HOVER.y + 2, HOVER.z - 0.1);
+      const k = ease(clamp((t - 0.4) / 0.2, 0, 1));
+      cam.up.set(0, 1, 0).lerp(v3(-0.7, 0, -0.7), k).normalize();   // looking straight up, the screen's up is level
       cam.position.copy(third).lerp(eye, k); cam.lookAt(look3.clone().lerp(look1, k));
       P.g.visible = k < 0.9;   // first person: the body is not drawn
-      flash.style.opacity = clamp((t - 0.88) / 0.12, 0, 1) * 0.9;
+      flash.style.opacity = clamp((t - 0.86) / 0.14, 0, 1) * 0.95;
     } },
     { name: "Aboard", s: 8, line: "", run(t) {
-      show(cabin.group, camp, far); sky("dusk", 1); scene.fog = null; PBD.LU.uLamp.value = 1;
+      show(cabin.group, camp, far); P.g.visible = false; sky("dusk", 1); scene.fog = null; PBD.LU.uLamp.value = 1;
       flash.style.opacity = Math.max(0, 0.9 - t * 5);
       cabin.update(t * 8 + 3); aliens.forEach((A, i) => FK.setExprOn(A, i ? "talking" : "happy", true));
       PBD.setLights([FIRE_L, ...cabin.lamps.map(L => ({ ...L, x: L.x + cabin.group.position.x, y: L.y + cabin.group.position.y, z: L.z + cabin.group.position.z }))]);
@@ -816,7 +856,7 @@ function makeCutscene() {
     } },
     { name: "The voyage", s: VT, line: "", run(t) { voyage(t * VT); P.g.visible = false; } },
     { name: "The question", s: 11, line: "What path will you take?", run(t) {
-      show(cabin.group, camp, far); sky("dusk", 1); scene.fog = null; PBD.LU.uLamp.value = 1;
+      show(cabin.group, camp, far); P.g.visible = false; sky("dusk", 1); scene.fog = null; PBD.LU.uLamp.value = 1;
       cabin.update(t * 11 + 20); shot.visible = false;
       // design 11: the question; the hatch opens and the dish drops; it aims at the eyes, charges, fires
       const drop = ease(clamp((t - 0.28) / 0.22, 0, 1)), aim = ease(clamp((t - 0.5) / 0.12, 0, 1));
@@ -895,6 +935,7 @@ function makeCutscene() {
     flash.style.opacity = 0; stagePicker.classList.remove("show"); FIRE_L.p = 1.6; fade.dataset.dip = 0; scene.fog = FOG; halo.material.opacity = 0;
     fadeGroup(camp, 1); fadeGroup(far, 1); fadeGroup(fill, 0); homeSphere.material.opacity = 1; homeSphere.material.transparent = false; air.material.uniforms.a.value = 1;
     placeAll({ sys: 0, p: v3(0, 0, 0) }); cam.up.set(0, 1, 0); fillL.intensity = 0; stars.visible = true; dish.visible = false; hatch.material.opacity = 0; shot.visible = false;
+    saucer.quaternion.identity(); saucer.position.set(0, 0, 0); saucer.scale.setScalar(1); belly.intensity = 0; motes.visible = false; beam.material.opacity = 0.3;
     try { SHOTS[i].run(t); } catch (e) { console.error("shot", i + 1, e); }
     // the dish's white flash carries straight into the vortex: no dip to black between them
     const white = (SHOTS[i].name === "The question" && at - s0 > SHOTS[i].s / 2) || (SHOTS[i].name === "The vortex" && at - s0 < SHOTS[i].s / 2);
@@ -906,7 +947,7 @@ function makeCutscene() {
     chBtns.forEach((b, j) => b.classList.toggle("on", j === ch));
     if (document.activeElement !== scrub) scrub.value = Math.round(at / total * 1000);
     flame.scale.y = 1 + Math.sin(at * 13) * 0.12;
-    rims.forEach((m, j) => m.material.color.setHSL(0.42, 0.8, 0.5 + 0.3 * Math.sin(at * 6 + j)));
+    lampTex.offset.x = (at * 0.4) % 1;   // the rim lamps chase round
     FK.liveFace(P, dt); aliens.forEach(A => FK.liveFace(A, dt));
     R.render(scene, cam);
   }

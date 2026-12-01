@@ -207,6 +207,56 @@ also needs Fire and is a trunk leaf.
     tunnel's colour shifts from warm to cold as the eras pass, and the
     speed rises.
 
+13. **The abduction, the saucer and the lift-off, again** (owner, 2026-12-01,
+    on version 9's screenshots: "getting sucked up into the spaceship needs
+    work, the ship needs to be more detailed, there needs to be a light
+    source coming from the bottom of the ship. bottom of the ship should
+    have an opening into the interior"; "the ship flying up looks
+    unnatural, like it snapped to 90 degrees flying away. it should
+    gradually rise with a dynamic camera that starts out tangent to the
+    surface and angles up slightly to view down towards the ground. the
+    ship should transition from y = up from surface to having the world up
+    value by the time it reaches orbit"; "dude is not facing aliens";
+    "replay is broken, the ship is tilted. this only happens when you
+    scrub through the timeline"):
+    - **The saucer** is one lathed hull with more to it: a stepped
+      underside of the alien panel in rings, a rim band of lamps set into
+      it, an upper hull of the game's iron with a ring of windows under the
+      dome, and an **opening in its belly**: a round well up into the
+      cabin, its walls and ceiling lit from inside. The cabin of decision 7
+      sits above that well (the beam well in its floor).
+    - **The light comes from that opening**: a real light shining down
+      from the belly (it lights the ground, the camp and the sleeper), the
+      beam a cone from the opening's rim to the ground, motes rising in it.
+    - **Sucked up**: the player rises up the beam into the opening, turning
+      slowly; the view goes into their eyes looking up into the lit well,
+      which fills the frame as they pass through it into the cabin.
+    - **Lift-off, gradual**: the saucer moves off along the ground and rises
+      steadily on a curve, from its hover to orbit height, with no corner;
+      the orbit is the end of that curve. The camera starts behind it level
+      with the ground (tangent to the surface) and, as it climbs, rises and
+      tilts to look down past it at the ground falling away.
+    - **The saucer's own up** is the ground's up near a surface and turns to
+      the system's up (a fixed direction for the whole system) by orbit
+      height, so it flies level in space and settles level onto each world.
+    - **In first person the player's body is not drawn**: in the cabin the
+      view faces the aliens with nothing of the player in front of it.
+    - **Scrubbing never leaves state behind**: each frame resets what any
+      shot moves (the saucer's turn, tilt and place), so a scene looks the
+      same however it was reached.
+
+14. **Sequoia, visited** (owner, 2026-12-01: "we should also visit
+    sequoia"). Tenebris's sister planet (M1: brown air, green seas, giant
+    redwoods with a bare bole and a rust-red crown, glowing fungus flats).
+    The saucer lands there as on the three worlds: down through its brown
+    air, low over a redwood grove on tan sod by a green river, and up. Its
+    sphere uses M1's own painted map (`planets/map_sequoia.png`); its kit is
+    the game's hex cells in tan sod and silt, giant redwoods two cells
+    thick (the game's bark, a rust-red crown in the game's leaves tinted),
+    and pale mushrooms. In the mockup it has the home planet's radius, as
+    M1 puts them on the same rung; both are at the mockup's 1,200 m, not
+    M1's 4,800 m, until the home system is rebuilt from M1.
+
 ## Open questions (recommendations taken, ask only with screenshots)
 
 - Bedroll recipe: 6 fibre (recommended) or fibre and a hide.
