@@ -1106,6 +1106,10 @@ pub fn paint(
         Query<&mut Node, (With<HandFill>, Without<BenchFill>)>,
         Query<&mut Visibility, With<HandBar>>,
     ),
+    (power, auto): (
+        Option<Res<pbd_app::power::PowerNow>>,
+        Option<Res<pbd_app::automation::AutomationNow>>,
+    ),
 ) {
     if *screen != Screen::Pack && *screen != Screen::Forge {
         return;
@@ -1336,6 +1340,36 @@ pub fn paint(
                 }
             }
             None => tr("craft.pick"),
+        };
+        // A powered station's panel says its power (`early-power` 3.2): the
+        // share, or kW, beside what it is making.
+        let powered = at.0.and_then(|(cell, layer)| {
+            let kind = station_row_at(&save, cell, layer)
+                .and_then(|r| r.material)
+                .and_then(pbd_core::power::node_kind)?;
+            let node = pbd_core::power::Node::new(cell, layer, kind);
+            Some(pbd_app::power::look_line(
+                power.as_deref()?,
+                &save,
+                &node,
+                false,
+            ))
+        });
+        let text = match powered {
+            Some(p) => tr_with("craft.powered", &[("line", &text), ("power", &p)]),
+            None => text,
+        };
+        // A station running on its own says how its drive stands
+        // (`early-automation` 3.5): running, hopper empty, bin full.
+        let id = station_id(at.0);
+        let drive = auto
+            .as_deref()
+            .filter(|_| pbd_core::automation::order_of(&save.records, id).is_some())
+            .and_then(|a| a.status.get(&id))
+            .map(|s| tr(s.key()));
+        let text = match drive {
+            Some(d) => tr_with("craft.powered", &[("line", &text), ("power", &d)]),
+            None => text,
         };
         for mut words in line.iter_mut() {
             if words.text != text {
