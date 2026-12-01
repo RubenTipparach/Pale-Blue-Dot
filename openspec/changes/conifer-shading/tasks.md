@@ -2,10 +2,11 @@
 
 - [x] 1. Measure the needle tile's tones and the pine's leaf normals and
       AO against the oak and birch; write this change
-- [ ] 2. Mockup before game code (CLAUDE.md: a look change is the owner's,
+- [x] 2. Mockup before game code (CLAUDE.md: a look change is the owner's,
       with screenshots): pines and a birch, today against proposed (A to
       D, and E as a toggle), by day, at twilight and at night with a lamp,
-      running the game's leaf terms; on the tracker
+      running the game's leaf terms; on the tracker (M13 version 7, the
+      Conifers tab, `#conifers`; the needle tile by `tools/art/needles_ramp.py`)
 - [ ] 3. The owner approves the mockup (approved means build)
 - [ ] 4. A: pine and krummholz cards bent outward from the crown axis; a
       `tree_kit` test that the pine's mean outward normal is at least the

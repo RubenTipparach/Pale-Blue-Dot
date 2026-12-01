@@ -122,6 +122,9 @@ textarea{width:100%;box-sizing:border-box;min-height:110px;resize:vertical;backg
 body[data-page="glow"] > #view, body[data-page="glow"] > .panel{display:none!important}
 body[data-page="sand"] > #view, body[data-page="sand"] > .panel{display:none!important}
 body[data-page="mountains"] > #view, body[data-page="mountains"] > .panel{display:none!important}
+body[data-page="conifers"] > #view, body[data-page="conifers"] > .panel{display:none!important}
+#cfCanvas{position:fixed;inset:0;width:100%;height:100%;display:block;outline:none;touch-action:none;background:#05070d}
+#cfTune textarea{min-height:150px}
 #mtCanvas{position:fixed;inset:0;width:100%;height:100%;display:block;outline:none;touch-action:none;background:#05070d}
 .s-tiles.mt-layers{width:min(250px,calc(100vw - 32px));gap:6px}
 .mt-slider{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:center}
@@ -309,7 +312,8 @@ kbd{font-family:var(--mono);font-size:12px;border:1px solid var(--muted);border-
   <a role="tab" href="#glow" data-page="glow">Glow and carried light</a>
   <a role="tab" href="#sand" data-page="sand">Sand</a>
   <a role="tab" href="#mountains" data-page="mountains">Mountains</a>
-  <span class="pagever">v6</span>
+  <a role="tab" href="#conifers" data-page="conifers">Conifers</a>
+  <span class="pagever">v7</span>
 </nav>
 
 <section id="glowTab" aria-label="Glow and carried light" hidden>
@@ -544,6 +548,72 @@ kbd{font-family:var(--mono);font-size:12px;border:1px solid var(--muted);border-
 
     <h3>Cost</h3>
     <p>Estimated, not measured: no new clutter vertices; a few instructions in the terrain and clutter fragments on mountain cells; mountain trees at most 60 in 256 cells, fewer than a field's forest; two more tree species with their impostor bakes. The owner's perf sitting measures a mountain walk. This tab's screenshots were rendered with SwiftShader in a cloud container: they show the look, not the frame time.</p>
+  </section>
+</section>
+
+<section id="coniferTab" aria-label="Conifers" hidden>
+  <canvas id="cfCanvas" tabindex="0" aria-label="A snowy stand of pines and a bare birch, the game's conifer shading against the proposal. Drag to orbit, wheel or pinch to zoom."></canvas>
+  <div class="s-split" id="cfSplit" hidden></div>
+  <div class="s-label" id="cfLabL" style="left:25%" hidden>TODAY</div>
+  <div class="s-label" id="cfLabR" style="left:75%" hidden>PROPOSED</div>
+  <section class="panel g-ctl" aria-label="Conifer controls">
+    <div class="headrow"><h1>Conifers</h1><button class="btn" id="cfInfo" aria-haspopup="dialog" aria-label="About this tab">i</button></div>
+    <p class="pbd-tracker" style="margin:0;font:500 12px/1.4 ui-monospace,Menlo,Consolas,monospace"><a href="https://claude.ai/artifact/VyvoqUcJ869F7Hi6C5dxuA" target="_blank" rel="noopener" style="color:inherit">All Pale Blue Dot mockups (the tracker)</a></p>
+    <div class="g-row"><span>Time</span><div class="chips" id="cfTime"><button class="btn" data-v="day">Day</button><button class="btn" data-v="twilight">Twilight</button><button class="btn" data-v="night">Night</button></div></div>
+    <div class="g-row"><span>Shading</span><div class="chips" id="cfLook"><button class="btn" data-v="today">Today</button><button class="btn" data-v="proposed">Proposed</button></div></div>
+    <div class="g-row"><span>Compare</span><div class="chips" id="cfCompare"><button class="btn" data-v="off">Off</button><button class="btn" data-v="split">Side by side</button></div></div>
+    <div class="g-row"><span>View</span><div class="chips" id="cfView"><button class="btn" data-v="stand">Stand</button><button class="btn" data-v="close">Close</button></div></div>
+  </section>
+  <section class="panel s-tiles mt-layers" id="cfTune" data-open="true" aria-label="Proposed tunables">
+    <div class="headrow"><span class="eyebrow">Proposed tunables</span><button class="btn" id="cfTuneToggle" aria-expanded="true">Hide</button></div>
+    <div class="g-row"><label for="cf_outward">Outward (A)</label><div class="mt-slider"><input type="range" id="cf_outward" min="0" max="1" step="0.05"><output id="cf_outwardO"></output></div></div>
+    <div class="g-row"><label for="cf_inner">Inner AO (B)</label><div class="mt-slider"><input type="range" id="cf_inner" min="0.2" max="1" step="0.05"><output id="cf_innerO"></output></div></div>
+    <div class="g-row"><label for="cf_low">Low AO (B)</label><div class="mt-slider"><input type="range" id="cf_low" min="0.3" max="1" step="0.05"><output id="cf_lowO"></output></div></div>
+    <div class="g-row"><label for="cf_detail">Detail (C)</label><div class="mt-slider"><input type="range" id="cf_detail" min="0.3" max="1" step="0.05"><output id="cf_detailO"></output></div></div>
+    <div class="g-row"><label for="cf_value">Value (D)</label><div class="mt-slider"><input type="range" id="cf_value" min="0" max="0.15" step="0.01"><output id="cf_valueO"></output></div></div>
+    <div class="g-row"><label for="cf_hue">Hue (D)</label><div class="mt-slider"><input type="range" id="cf_hue" min="0" max="0.1" step="0.01"><output id="cf_hueO"></output></div></div>
+    <label class="check"><input type="checkbox" id="cf_wrapOn"> Wrap light (E, held back)</label>
+    <div class="g-row"><label for="cf_wrap">Wrap (E)</label><div class="mt-slider"><input type="range" id="cf_wrap" min="0" max="0.6" step="0.05"><output id="cf_wrapO"></output></div></div>
+    <textarea id="cfRon" readonly aria-label="The tunables as RON"></textarea>
+  </section>
+
+  <section class="panel notes" id="cfNotes" hidden aria-label="About the conifers tab">
+    <button class="btn close" id="cfClose" aria-label="Close">&#x2715;</button>
+    <h2>Conifers</h2>
+    <p>The owner, 2026-12-01, on a twilight screenshot of a snowy conifer forest: "shading on these trees in twilight seems flat, perhaps its because they are all one color for the leaves?" The write-up is <code>openspec/changes/conifer-shading</code>; this tab is its task 2, the mockup before any game code.</p>
+
+    <h3>Today</h3>
+    <ul>
+      <li>The game's own pine and bare winter birch, built by the Playground's <code>TREE_BUILD</code> with <code>pbd_core::tree_kit::build</code>'s seeds (<code>9000 + v*31 + name length*7</code>): the same hex trunk, whorls, needle sprays and card mask.</li>
+      <li>The needles are <code>settlement/needles.png</code> (31 colours, luma 61 to 72), pulled 55% to the texture's mean (<code>LEAF_DETAIL</code> 0.45), shaded <code>mix(0.45, 1, ao)</code> with the card's root-to-tip <code>ao</code> of 0.7 to 1.0.</li>
+      <li>Lit by the terrain's terms: <code>amb(n) + sun * max(dot(n, sun), 0) * shadow</code>, and the lamps. The cards face up (mean outward 0.11), so both sides of a crown take nearly the same light.</li>
+      <li>Branch snow as <code>tree_snow</code>: <code>BRANCH_SNOW</code>, on cards facing up, in texel clumps.</li>
+    </ul>
+
+    <h3>Proposed (design 4: A to D)</h3>
+    <ul>
+      <li><b>A. Outward normals.</b> Each needle card's normal is mixed with the direction out from the trunk axis at its height (0.6 out, 0.4 card, as the oak's <code>n_out</code>), so the sun side of a crown is lit and the far side is in shade.</li>
+      <li><b>B. Crown occlusion.</b> The card's <code>ao</code> times a crown term: darker toward the trunk (radius over the whorl's branch length) and toward the bottom of the crown. The birch's twigs take the same term in its crown.</li>
+      <li><b>C. Needle ramp.</b> <code>foliage/conifer/needles_ramp.png</code>, a 32 px tile drawn by <code>tools/art/needles_ramp.py</code>: a dark base at the root, needles.png's own three greens, and a lighter tip, one tone per needle so it reads as strands (luma 39 to 109). A mockup copy only until approved. Its detail is raised to 0.7 so the ramp survives the pull to the mean.</li>
+      <li><b>D. Per-tree shift.</b> Each tree's needles times a seeded value of 1 &plusmn; 0.08 and a hue nudge between yellow-green and blue-green within &plusmn; 0.04.</li>
+      <li><b>E. Wrap light</b> is held back (off by default): <code>max((dot(n, sun) + w)/(1 + w), 0)</code> on needles only. It is a new lighting rule for leaves and is added only if the proposal still reads flat.</li>
+    </ul>
+
+    <h3>Controls</h3>
+    <ul>
+      <li>Drag to orbit, wheel or pinch to zoom. Nothing turns on its own; the campfire flickers.</li>
+      <li><b>Time</b>: day, twilight (the sun 4 degrees up, reddened and dim, a lilac sky) and night (a dim moon, a campfire and a lantern lighting the stand).</li>
+      <li><b>Compare: Side by side</b> splits the view with one camera, Today left and Proposed right.</li>
+      <li>The sliders tune the proposal and print as RON, for the kit's config once approved.</li>
+    </ul>
+
+    <h3>Limits of the mockup</h3>
+    <ul>
+      <li>The sun's shadow is one shadow map over the stand, standing in for the game's cascades; the sky light is a two-colour hemisphere standing in for the SH ambient.</li>
+      <li>The branch snow reads each card's own facing, not the bent normal: with A, a crown's sides would otherwise lose their snow. In the game that means keeping the card's own normal for <code>tree_snow</code> (recommendation, noted for task 4).</li>
+      <li>The branch snow is drawn at a light winter cover (0.3 of <code>winter_cover</code>), as in the owner's twilight shot; at full cover the game's <code>tree_snow</code> whitens nearly every up-facing card, today and proposed alike.</li>
+      <li>The far rings (impostors) are not drawn; they are baked from the near model and follow it.</li>
+    </ul>
   </section>
 </section>
 
@@ -2565,13 +2635,14 @@ function startPlayground() {
 }
 // Page tabs: only the open tab's 3D view is on the page and drawing; each tab is a bare #anchor.
 function showPage() {
-  const want = location.hash === "#glow" ? "glow" : location.hash === "#sand" ? "sand" : location.hash === "#mountains" ? "mountains" : "playground";
+  const want = location.hash === "#glow" ? "glow" : location.hash === "#sand" ? "sand" : location.hash === "#mountains" ? "mountains" : location.hash === "#conifers" ? "conifers" : "playground";
   PAGE_TAB = want; document.body.dataset.page = want;
   for (const a of document.querySelectorAll(".pagetabs a")) a.setAttribute("aria-selected", a.dataset.page === want ? "true" : "false");
   $("glowTab").hidden = want !== "glow";
   $("sandTab").hidden = want !== "sand";
   $("mountTab").hidden = want !== "mountains";
-  if (want === "glow") window.glowOpen(); else if (want === "sand") window.sandOpen(); else if (want === "mountains") window.mountainsOpen(); else startPlayground();
+  $("coniferTab").hidden = want !== "conifers";
+  if (want === "glow") window.glowOpen(); else if (want === "sand") window.sandOpen(); else if (want === "mountains") window.mountainsOpen(); else if (want === "conifers") window.conifersOpen(); else startPlayground();
 }
 addEventListener("hashchange", showPage);
 </script>
@@ -4753,5 +4824,368 @@ window.mountainsOpen = () => { start(); resize(); syncButtons(); if (!M.running)
 M.api = { setNight, setView, sync: syncButtons, rebuild, draw: () => { resize(); draw(); }, orbit: M.orbit, lamps: LAMPS, tarn: TARN, cells: CELLS, groups: () => ({ gToday, gNew, gShared, water }) };
 })();
 
-showPage();
 </script>
+<script>
+// =====================================================================
+// Conifers (conifer-shading, task 2): a snowy stand of the game's pines and
+// a bare birch, today's shading against the proposal's A to D. Its own scene,
+// renderer and loop, made the first time the tab opens and stopped while it
+// is closed. The trees are the Playground's TREE_BUILD with tree_kit's seeds;
+// the card mask and atlas sampling are the Playground's FRAG GLSL.
+// =====================================================================
+(() => {
+"use strict";
+const $c = id => document.getElementById(id);
+const C = { started: false, running: false, time: "twilight", look: "proposed", compare: "split", view: "stand",
+  tune: { outward: 0.6, inner: 0.5, low: 0.65, detail: 0.7, value: 0.08, hue: 0.04, wrapOn: false, wrap: 0.3 },
+  orbit: { yaw: 0, pitch: 0, dist: 0, tx: 0, ty: 0, tz: 0 } };
+window.__conifer = C;
+const GW = 2.833, TILE_UV = 1.5 * GW;
+function kitGlsl(from, to) { const a = FRAG.indexOf(from), b = FRAG.indexOf(to, a); if (a < 0 || b < 0) throw new Error("kit GLSL missing: " + from); return FRAG.slice(a, b); }
+
+const VS = `
+attribute float card; attribute float ao; attribute vec3 aOut; attribute vec3 aCrown;
+uniform float uProp, uOutMix, uAoIn, uAoLow;
+varying vec3 vP; varying vec3 vN; varying vec3 vCN; varying vec2 vUv; varying float vCard; varying float vAo;
+void main(){
+  vec4 wp = modelMatrix*vec4(position, 1.0); vP = wp.xyz;
+  vec3 n0 = normal;
+  vec3 n = uProp > 0.5 && aCrown.z > 0.5 ? normalize(mix(n0, aOut, uOutMix)) : n0;       // A: bent out from the crown's axis
+  vN = normalize(mat3(modelMatrix)*n); vCN = normalize(mat3(modelMatrix)*n0);
+  float crown = mix(uAoIn, 1.0, smoothstep(0.0, 1.0, aCrown.x))*mix(uAoLow, 1.0, aCrown.y); // B: darker inside and low
+  vAo = ao*mix(1.0, crown, uProp*clamp(aCrown.z, 0.0, 1.0));
+  vUv = uv; vCard = card; gl_Position = projectionMatrix*viewMatrix*wp;
+}`;
+const DVS = `attribute float card; varying vec2 vUv; varying float vCard;
+void main(){ vUv = uv; vCard = card; gl_Position = projectionMatrix*viewMatrix*modelMatrix*vec4(position, 1.0); }`;
+const MASKS = kitGlsl("float h12(", "// A material's palette") + kitGlsl("float maskOf(", "void main(){");
+const DFS = `precision highp float;
+#include <packing>
+uniform float uMask; varying vec2 vUv; varying float vCard;
+` + MASKS + `
+void main(){ if (uMask > 0.5 && maskOf(vUv, uMask, vCard) < 0.5) discard; gl_FragColor = packDepthToRGBA(gl_FragCoord.z); }`;
+const FS = `precision highp float;
+#include <packing>
+uniform sampler2D map; uniform sampler2D mapB; uniform sampler2D shadowMap; uniform mat4 uShadowMat;
+uniform float uUseAt, uMask, uLeaf, uDetail, uDetailB, uProp, uSnow, uEmit;
+uniform vec3 uAt, uMean, uMeanB; uniform vec2 uTreeR; uniform float uValAmt, uHueAmt, uWrapOn, uWrap;
+uniform vec3 uSunDir, uSunCol, uSky, uGnd, uFog, uCam; uniform float uFogK, uExpo, uCover; uniform vec4 uLamps[4];
+varying vec3 vP; varying vec3 vN; varying vec3 vCN; varying vec2 vUv; varying float vCard; varying float vAo;
+` + MASKS + kitGlsl("vec4 atlasTile(", "// The shape of a card") + `
+const vec3 BRANCH_SNOW = vec3(0.80, 0.83, 0.88);
+float shadowAt(vec3 p, vec3 n){
+  vec4 s = uShadowMat*vec4(p + n*0.06, 1.0); vec3 c = s.xyz/s.w*0.5 + 0.5;
+  if (c.x < 0.0 || c.y < 0.0 || c.x > 1.0 || c.y > 1.0 || c.z > 1.0) return 1.0;
+  float sum = 0.0;
+  for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++)
+    sum += unpackRGBAToDepth(texture2D(shadowMap, c.xy + vec2(float(i), float(j))/2048.0)) > c.z - 0.0015 ? 1.0 : 0.0;
+  return sum/9.0;
+}
+// lamp_bake::falloff, as the Mountains tab: N.L x w^2 / (1 + (d/2.2)^2) x 2.4, w = 1 - (d/16)^4, in the field's warm tint
+vec3 lamps(vec3 p, vec3 n){
+  vec3 lit = vec3(0.0);
+  for (int i = 0; i < 4; i++) {
+    vec4 lp = uLamps[i]; if (lp.w <= 0.0) continue;
+    vec3 to = lp.xyz - p; float d = max(length(to), 0.001); float nl = max(dot(n, to/d), 0.0)*0.85 + 0.15;
+    if (d < 16.0) { float w = max(1.0 - pow(d/16.0, 4.0), 0.0); lit += vec3(1.0, 0.7, 0.3)*lp.w*nl*w*w/(1.0 + (d/2.2)*(d/2.2))*2.4; }
+  }
+  return lit;
+}
+void main(){
+  if (uEmit > 1.5 && uEmit < 2.5) { gl_FragColor = vec4(pow(vec3(1.0, 0.78, 0.42), vec3(1.0/2.2)), 1.0); return; }   // the lantern's glass
+  if (uEmit > 0.0) {                                               // the flame: a card that glows, no outline
+    float y = vUv.y, x = abs(vUv.x - 0.5); float f = smoothstep(0.5*(1.0 - y)*(0.8 + 0.2*sin(uEmit*9.0 + y*7.0)), 0.0, x);
+    if (f < 0.35 || y > 0.95) discard;
+    vec3 c = mix(vec3(1.0, 0.45, 0.08), vec3(1.0, 0.85, 0.45), (1.0 - y)*f);
+    gl_FragColor = vec4(pow(c, vec3(1.0/2.2)), 1.0); return;
+  }
+  if (uMask > 0.5 && maskOf(vUv, uMask, vCard) < 0.5) discard;
+  bool prop = uProp > 0.5 && uLeaf > 0.5;
+  vec4 tx = uUseAt > 0.5 ? atlasTile(vUv, uAt) : (prop ? texture2D(mapB, vUv) : texture2D(map, vUv));
+  vec3 alb = prop ? mix(uMeanB, pow(tx.rgb, vec3(2.2)), uDetailB) : mix(uMean, pow(tx.rgb, vec3(2.2)), uDetail);
+  if (prop) {                                                       // D: a seeded value and hue per tree
+    alb *= 1.0 + (uTreeR.x*2.0 - 1.0)*uValAmt;
+    float h = (uTreeR.y*2.0 - 1.0)*uHueAmt; alb *= vec3(1.0 + h*1.2, 1.0, 1.0 - h*1.6);
+  }
+  if (uSnow > 0.0) {                                                // tree_snow: on cards facing up, in texel clumps
+    float on = smoothstep(0.15, 0.6, normalize(vCN).y);
+    float clump = 0.75 + 0.25*h12(floor(vUv*16.0) + vec2(floor(uTreeR.x*255.0), 0.0));
+    alb = mix(alb, BRANCH_SNOW, clamp(uCover*on*uSnow*clump, 0.0, 1.0));
+  }
+  vec3 n = normalize(vN);
+  float nd = dot(n, uSunDir);
+  float sl = (uLeaf > 0.5 && uWrapOn > 0.5 && uProp > 0.5) ? max((nd + uWrap)/(1.0 + uWrap), 0.0) : max(nd, 0.0);
+  float sv = sl > 0.0 ? shadowAt(vP, normalize(vCN)) : 1.0;
+  vec3 amb = mix(uGnd, uSky, 0.5 + 0.5*n.y);
+  vec3 lit = (uSunCol*sl*sv + amb + lamps(vP + n*0.02, n))*mix(0.45, 1.0, vAo);
+  vec3 c = alb*lit;
+  float fd = length(vP - uCam); c = mix(c, uFog, 1.0 - exp(-fd*uFogK));
+  c = vec3(1.0) - exp(-c*uExpo);
+  gl_FragColor = vec4(pow(c, vec3(1.0/2.2)), 1.0);
+}`;
+
+let renderer, scene, camera, U, sky, stars, moon, shadowRT, shadowCam, flames = [];
+const MESHES = [], MEANQ = [];
+// A geometry with every attribute the shader reads, so nothing defaults to zero.
+function geoOf(gb, crownFn, outFn) {
+  const nv = gb.p.length / 3, aOut = new Float32Array(nv * 3), aCrown = new Float32Array(nv * 3);
+  for (let i = 0; i < nv; i++) {
+    const x = gb.p[i * 3], y = gb.p[i * 3 + 1], z = gb.p[i * 3 + 2];
+    const o = outFn ? outFn(x, y, z) : [gb.n[i * 3], gb.n[i * 3 + 1], gb.n[i * 3 + 2]];
+    aOut.set(o, i * 3); aCrown.set(crownFn ? crownFn(x, y, z) : [1, 1, 0], i * 3);
+  }
+  const g = gb.geo(); g.setAttribute("aOut", new THREE.Float32BufferAttribute(aOut, 3)); g.setAttribute("aCrown", new THREE.Float32BufferAttribute(aCrown, 3));
+  return g;
+}
+function material(o) {
+  const u = Object.assign({}, U, {
+    map: { value: o.map }, mapB: { value: o.mapB || o.map }, uUseAt: { value: o.at ? 1 : 0 }, uAt: { value: new THREE.Vector3(...(o.at || [0, 0, 0])) },
+    uMask: { value: o.mask || 0 }, uLeaf: { value: o.leaf ? 1 : 0 }, uDetail: { value: 1 }, uMean: { value: new THREE.Vector3(0.5, 0.5, 0.5) },
+    uMeanB: { value: new THREE.Vector3(0.5, 0.5, 0.5) }, uSnow: { value: o.snow || 0 }, uEmit: { value: 0 }, uTreeR: { value: new THREE.Vector2(...(o.treeR || [0.5, 0.5])) },
+  });
+  const m = new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: FS, uniforms: u, side: THREE.DoubleSide });
+  m.userData.depth = new THREE.ShaderMaterial({ vertexShader: DVS, fragmentShader: DFS, uniforms: { uMask: { value: o.mask || 0 } }, side: THREE.DoubleSide });
+  if (o.meanOf) MEANQ.push({ m, ...o.meanOf });
+  return m;
+}
+function resolveTreeMeans() {
+  for (let i = MEANQ.length - 1; i >= 0; i--) {
+    const q = MEANQ[i], img = q.t.image, imgB = q.tB && q.tB.image;
+    if (!img || !img.complete || !img.naturalWidth || (q.tB && (!imgB || !imgB.complete || !imgB.naturalWidth))) continue;
+    MEANQ.splice(i, 1);
+    try {
+      const mn = meanOf(img, q.at ? tileRect(img, q.at[0], q.at[1]) : [0, 0, img.naturalWidth, img.naturalHeight]);
+      if (mn) { q.m.uniforms.uMean.value.set(...mn); q.m.uniforms.uDetail.value = q.detail; }
+      if (q.tB) { const mb = meanOf(imgB, [0, 0, imgB.naturalWidth, imgB.naturalHeight]); if (mb) q.m.uniforms.uMeanB.value.set(...mb); }
+    } catch (e) { /* an unreadable image keeps its full detail */ }
+  }
+}
+function add(geo, mat, x, z, yaw, s) {
+  const m = new THREE.Mesh(geo, mat); m.position.set(x, 0, z); m.rotation.y = yaw; m.scale.setScalar(s); scene.add(m); MESHES.push(m); return m;
+}
+// The stand: pines of tree_kit's four variants, two bare birches, round a small clearing with a fire.
+const STAND = [
+  ["pine", 0, -3.2, -2.5, 1.05], ["pine", 1, 1.6, -4.6, 1.12], ["pine", 2, 4.9, -1.4, 0.95], ["pine", 3, -6.4, -5.9, 1.0],
+  ["pine", 1, -0.8, -9.0, 1.08], ["pine", 0, 6.2, -7.4, 1.15], ["pine", 2, -7.2, 0.6, 0.9], ["pine", 3, 2.8, -11.5, 1.02],
+  ["pine", 2, -3.9, -13.0, 1.1], ["birch", 0, -1.2, -5.9, 1.0], ["birch", 2, 7.6, -3.9, 0.95],
+];
+function build() {
+  const atlas = tex("game/atlas"), needles = tex("game/needles"), ramp = tex("conifer/needles_ramp"), birchBark = tex("bark_birch");
+  const pineBark = { at: [10, 6] }, snowTop = [13, 2, 2], snowSide = [13, 1, 0];
+  const variants = { pine: [], birch: [] };
+  for (let v = 0; v < 4; v++) {
+    const [b, l] = TREE_BUILD.pine(rngOf(9000 + v * 31 + 4 * 7));
+    let H = 0; for (let i = 1; i < b.p.length; i += 3) H = Math.max(H, b.p[i]);
+    const crown = (x, y, z) => { const t = Math.max(0, Math.min(1, (y - 1.2) / (H - 1.2))), L = (1 - t) * 2.3 + 0.35; return [Math.min(1, Math.hypot(x, z) / L), t, 1]; };
+    const out = (x, y, z) => { const r = Math.hypot(x, z) || 1; return [x / r, 0, z / r]; };
+    variants.pine.push([geoOf(b), geoOf(l, crown, out)]);
+  }
+  for (let v = 0; v < 4; v++) {
+    const [b] = TREE_BUILD.birch(rngOf(9000 + v * 31 + 5 * 7));
+    const crown = (x, y, z) => { const w = Math.max(0, Math.min(1, (y - 2.6) / 1.2)); return [Math.min(1, Math.hypot(x, z) / 2.4), Math.max(0, Math.min(1, (y - 3) / 3.5)), w]; };
+    variants.birch.push([geoOf(b, crown)]);
+  }
+  STAND.forEach(([sp, v, x, z, s], i) => {
+    const r = rngOf(4000 + i * 17), treeR = [r(), r()], yaw = r() * 6.28;
+    if (sp === "pine") {
+      const [bg, lg] = variants.pine[v];
+      add(bg, material({ map: atlas, at: [10, 2, 1], snow: 0.95, treeR, meanOf: { t: atlas, at: [10, 6], detail: 0.7 } }), x, z, yaw, s);
+      add(lg, material({ map: needles, mapB: ramp, mask: 2, leaf: true, snow: 0.95, treeR, meanOf: { t: needles, tB: ramp, detail: 0.45 } }), x, z, yaw, s);
+    } else {
+      add(variants.birch[v][0], material({ map: birchBark, snow: 0.6, treeR, meanOf: { t: birchBark, detail: 0.7 } }), x, z, yaw, s);
+    }
+  });
+  // the ground: hex cells of the tundra sheet's snow, a few a cell higher, as the terrain draws them
+  const g = new GB(), R = GW / Math.sqrt(3), cells = new Map();
+  const centre = (q, r) => [GW * (q + r / 2), GW * Math.sqrt(3) / 2 * r];
+  for (let q = -14; q <= 14; q++) for (let r = -14; r <= 14; r++) {
+    const [x, z] = centre(q, r); if (Math.hypot(x, z + 6) > 40) continue;
+    const hgt = (hh2(q, r) > 0.86 && Math.hypot(x, z + 4) > 9) ? 1 : 0; cells.set(q + "," + r, hgt);
+  }
+  const corner = i => { const a = Math.PI / 180 * (60 * i - 30); return [Math.cos(a) * R, Math.sin(a) * R]; };
+  const NB = [[1, 0], [0, 1], [-1, 1], [-1, 0], [0, -1], [1, -1]];
+  const top = new GB(), side = new GB();
+  for (const [k, h] of cells) {
+    const [q, r] = k.split(",").map(Number), [x, z] = centre(q, r);
+    for (let i = 0; i < 6; i++) {
+      const a = corner(i), b = corner((i + 1) % 6), P = (c) => [x + c[0], h, z + c[1]];
+      const uv = p => [p[0] / TILE_UV, -p[2] / TILE_UV];
+      top.tri([x, h, z], P(b), P(a), uv([x, h, z]), uv(P(b)), uv(P(a)), [0, 1, 0]);
+    }
+    for (let i = 0; i < 6; i++) {
+      // the side face shared with neighbour i (the corner pair facing it), only where this cell stands higher
+      const nk = (q + NB[i][0]) + "," + (r + NB[i][1]), nh = cells.has(nk) ? cells.get(nk) : 0;
+      if (nh >= h) continue;
+      const [nx, nz] = centre(q + NB[i][0], r + NB[i][1]), ang = Math.atan2(nz - z, nx - x);
+      const a = [x + Math.cos(ang - Math.PI / 6) * R, z + Math.sin(ang - Math.PI / 6) * R], b = [x + Math.cos(ang + Math.PI / 6) * R, z + Math.sin(ang + Math.PI / 6) * R];
+      const nn = [Math.cos(ang), 0, Math.sin(ang)];
+      side.quad([a[0], nh, a[1]], [b[0], nh, b[1]], [b[0], h, b[1]], [a[0], h, a[1]], [[0, 0], [1, 0], [1, (h - nh) / 1.42], [0, (h - nh) / 1.42]], nn);
+    }
+  }
+  add(geoOf(top), material({ map: atlas, at: snowTop }), 0, 0, 0, 1);
+  if (side.p.length) add(geoOf(side), material({ map: atlas, at: snowSide }), 0, 0, 0, 1);
+  // the campfire: three logs of the pine's bark, tapered and leaned together, and its flame
+  const logs = new GB();
+  for (let k = 0; k < 4; k++) { const a = k * 1.57 + 0.3; logs.tube([Math.cos(a) * 0.62, 0.02, Math.sin(a) * 0.62], [Math.cos(a) * 0.06, 0.38, Math.sin(a) * 0.06], 0.09, 0.05, 6, 1.2); }
+  add(geoOf(logs), material({ map: atlas, at: [10, 2, 1] }), FIRE[0], FIRE[2], 0, 1);
+  const fl = new GB();
+  for (let k = 0; k < 3; k++) { const a = k * 1.047, d = [Math.cos(a) * 0.38, 0, Math.sin(a) * 0.38]; fl.quad([-d[0], 0.08, -d[2]], [d[0], 0.08, d[2]], [d[0], 0.95, d[2]], [-d[0], 0.95, -d[2]], [[0, 0], [1, 0], [1, 1], [0, 1]], [0, 1, 0]); }
+  const fm = material({ map: atlas }); fm.uniforms.uEmit.value = 1; flames.push(add(geoOf(fl), fm, FIRE[0], FIRE[2], 0, 1));
+  fm.userData.depth = null;
+  // a lantern on a leaning stake: the stake in the pine's bark, the lantern in the settlement set's iron, glowing
+  const stake = new GB(); stake.tube([0, 0, 0], [0.1, 1.7, 0], 0.07, 0.045, 6, 1.2); stake.tube([0.1, 1.62, 0], [0.42, 1.7, 0], 0.04, 0.03, 5, 1.2);
+  add(geoOf(stake), material({ map: atlas, at: [10, 2, 1] }), LANTERN[0] - 0.42, LANTERN[2], 0, 1);
+  const lan = new GB(); lan.tube([0, 1.18, 0], [0, 1.4, 0], 0.07, 0.1, 6, 0.4); lan.tube([0, 1.4, 0], [0, 1.52, 0], 0.1, 0.025, 6, 0.4);
+  add(geoOf(lan), material({ map: tex("game/iron") }), LANTERN[0], LANTERN[2], 0, 1);
+  const glass = new GB(); glass.tube([0, 1.2, 0], [0, 1.38, 0], 0.066, 0.09, 6, 0.4);
+  const gm = material({ map: atlas }); gm.uniforms.uEmit.value = 2; gm.userData.depth = null; flames.push(add(geoOf(glass), gm, LANTERN[0], LANTERN[2], 0, 1));
+}
+const FIRE = [1.4, 0, 1.2], LANTERN = [-3.6, 0, 1.6];
+function hh2(a, b) { let h = (a * 374761393 + b * 668265263 + 977) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; }
+
+// Times of day. Twilight is the owner's shot: the sun a few degrees up, reddened and dimmed by the air, a lilac sky, snow.
+const TIMES = {
+  day:      { el: 38, az: 2.5, sun: [1.15, 1.07, 0.93], sky: [0.27, 0.34, 0.46], gnd: [0.30, 0.30, 0.32], expo: 1.1, fog: [0.62, 0.72, 0.84], fogK: 0.003, top: 0x5f93c8, hor: 0xcfe1ef, lamps: 0 },
+  twilight: { el: 4, az: 2.75, sun: [0.62, 0.30, 0.20], sky: [0.11, 0.095, 0.17], gnd: [0.085, 0.075, 0.11], expo: 2.1, fog: [0.20, 0.16, 0.26], fogK: 0.004, top: 0x2f2d58, hor: 0xb894b8, lamps: 0 },
+  night:    { el: 34, az: 0.9, sun: [0.018, 0.022, 0.036], sky: [0.010, 0.013, 0.024], gnd: [0.008, 0.010, 0.016], expo: 2.2, fog: [0.006, 0.008, 0.014], fogK: 0.006, top: 0x03050b, hor: 0x0c1020, lamps: 1 },
+};
+function setTime(t) {
+  C.time = t; if (!U) return; const T = TIMES[t], el = T.el * Math.PI / 180;
+  U.uSunDir.value.set(Math.cos(el) * Math.cos(T.az), Math.sin(el), Math.cos(el) * Math.sin(T.az)).normalize();
+  U.uSunCol.value.set(...T.sun); U.uSky.value.set(...T.sky); U.uGnd.value.set(...T.gnd); U.uExpo.value = T.expo;
+  U.uFog.value.set(...T.fog); U.uFogK.value = T.fogK;
+  sky.material.uniforms.uTop.value.setHex(T.top); sky.material.uniforms.uHor.value.setHex(T.hor);
+  sky.material.uniforms.uGlow.value = t === "night" ? 0 : t === "twilight" ? 1 : 0.35;
+  stars.visible = moon.visible = t === "night";
+  shadowDirty = true;
+}
+function setTune() {
+  const T = C.tune; if (!U) return;
+  U.uOutMix.value = T.outward; U.uAoIn.value = T.inner; U.uAoLow.value = T.low; U.uDetailB.value = T.detail;
+  U.uValAmt.value = T.value; U.uHueAmt.value = T.hue; U.uWrapOn.value = T.wrapOn ? 1 : 0; U.uWrap.value = T.wrap;
+}
+function ron() {
+  const T = C.tune, f = v => v.toFixed(2);
+  return `ConiferShading(\n    outward: ${f(T.outward)},\n    crown_inner_ao: ${f(T.inner)},\n    crown_low_ao: ${f(T.low)},\n    needle_detail: ${f(T.detail)},\n    tree_value: ${f(T.value)},\n    tree_hue: ${f(T.hue)},\n    wrap: ${T.wrapOn ? "Some(" + f(T.wrap) + ")" : "None"},\n)`;
+}
+function start() {
+  if (C.started) return; C.started = true;
+  renderer = new THREE.WebGLRenderer({ canvas: $c("cfCanvas"), antialias: true, powerPreference: "high-performance", preserveDrawingBuffer: true });
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+  scene = new THREE.Scene(); camera = new THREE.PerspectiveCamera(50, 1, 0.1, 900);
+  const lampv = []; for (let i = 0; i < 4; i++) lampv.push(new THREE.Vector4());
+  shadowRT = new THREE.WebGLRenderTarget(2048, 2048, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
+  shadowCam = new THREE.OrthographicCamera(-22, 22, 22, -22, 1, 120);
+  U = {
+    shadowMap: { value: shadowRT.texture }, uShadowMat: { value: new THREE.Matrix4() },
+    uProp: { value: 0 }, uOutMix: { value: 0.6 }, uAoIn: { value: 0.5 }, uAoLow: { value: 0.65 }, uDetailB: { value: 0.7 },
+    uValAmt: { value: 0.08 }, uHueAmt: { value: 0.04 }, uWrapOn: { value: 0 }, uWrap: { value: 0.3 },
+    uSunDir: { value: new THREE.Vector3() }, uSunCol: { value: new THREE.Vector3() }, uSky: { value: new THREE.Vector3() }, uGnd: { value: new THREE.Vector3() },
+    uFog: { value: new THREE.Vector3() }, uFogK: { value: 0.01 }, uCover: { value: 0.3 }, uExpo: { value: 1 }, uCam: { value: new THREE.Vector3() }, uLamps: { value: lampv },
+  };
+  sky = new THREE.Mesh(new THREE.SphereGeometry(500, 32, 16), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false,
+    uniforms: { uTop: { value: new THREE.Color() }, uHor: { value: new THREE.Color() }, uSun: U.uSunDir, uSunCol: U.uSunCol, uGlow: { value: 1 } },
+    vertexShader: `varying vec3 vD; void main(){ vD = normalize(position); gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
+    fragmentShader: `uniform vec3 uTop, uHor, uSun, uSunCol; uniform float uGlow; varying vec3 vD;
+      void main(){ float h = clamp(vD.y, 0.0, 1.0); vec3 c = mix(uHor, uTop, pow(h, 0.55));
+        float s = max(dot(normalize(vD), uSun), 0.0); c += vec3(1.0, 0.62, 0.42)*uGlow*(pow(s, 9.0)*0.35 + pow(s, 400.0)*0.9)*(1.0 - h*0.6);
+        gl_FragColor = vec4(c, 1.0); }` }));
+  sky.renderOrder = -1; scene.add(sky);
+  const sp = []; for (let i = 0; i < 600; i++) { const a = hh2(i, 1) * 6.28, e = 0.08 + hh2(i, 2) * 1.4; sp.push(Math.cos(a) * Math.cos(e) * 400, Math.sin(e) * 400, Math.sin(a) * Math.cos(e) * 400); }
+  const sg = new THREE.BufferGeometry(); sg.setAttribute("position", new THREE.Float32BufferAttribute(sp, 3));
+  stars = new THREE.Points(sg, new THREE.PointsMaterial({ color: 0x8090b0, size: 1.3, sizeAttenuation: false })); scene.add(stars);
+  const mg = new THREE.BufferGeometry(); mg.setAttribute("position", new THREE.Float32BufferAttribute([170, 270, 200], 3));
+  moon = new THREE.Points(mg, new THREE.PointsMaterial({ color: 0xa8b0c0, size: 11, sizeAttenuation: false })); scene.add(moon);
+  build(); bindInput(); setView(C.view); setTime(C.time); setTune(); resize(); sync();
+}
+let shadowDirty = true;
+function renderShadow() {
+  const d = U.uSunDir.value, c = new THREE.Vector3(0, 3, -5);
+  shadowCam.position.copy(c).addScaledVector(d, 60); shadowCam.lookAt(c); shadowCam.updateMatrixWorld(true);
+  const keep = [];
+  sky.visible = false; const sv = stars.visible, mv = moon.visible; stars.visible = moon.visible = false;
+  for (const m of MESHES) { keep.push([m, m.material, m.visible]); if (m.material.userData.depth) m.material = m.material.userData.depth; else m.visible = false; }
+  renderer.setRenderTarget(shadowRT); renderer.setClearColor(0xffffff, 1); renderer.clear(); renderer.render(scene, shadowCam); renderer.setRenderTarget(null);
+  for (const [m, mat, vis] of keep) { m.material = mat; m.visible = vis; }
+  sky.visible = true; stars.visible = sv; moon.visible = mv;
+  U.uShadowMat.value.multiplyMatrices(shadowCam.projectionMatrix, shadowCam.matrixWorldInverse);
+  shadowDirty = false;
+}
+function setView(v) {
+  C.view = v; const o = C.orbit;
+  if (v === "close") Object.assign(o, { tx: -2.6, ty: 4.6, tz: -3.4, yaw: 0.25, pitch: 0.12, dist: 13 });
+  else Object.assign(o, { tx: 0, ty: 4.2, tz: -5.5, yaw: 0.05, pitch: 0.14, dist: 21 });
+}
+function placeCamera(aspect) {
+  const o = C.orbit;
+  camera.position.set(o.tx + Math.sin(o.yaw) * Math.cos(o.pitch) * o.dist, o.ty + Math.sin(o.pitch) * o.dist, o.tz + Math.cos(o.yaw) * Math.cos(o.pitch) * o.dist);
+  camera.lookAt(o.tx, o.ty, o.tz); camera.aspect = aspect; camera.updateProjectionMatrix(); camera.updateMatrixWorld(true);
+  U.uCam.value.copy(camera.position); sky.position.copy(camera.position);
+}
+function bindInput() {
+  const cv = $c("cfCanvas"), ptrs = new Map(); let pinch = 0;
+  cv.addEventListener("pointerdown", e => { ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY }); cv.setPointerCapture(e.pointerId); });
+  cv.addEventListener("pointermove", e => {
+    const p = ptrs.get(e.pointerId); if (!p) return;
+    if (ptrs.size === 2) { p.x = e.clientX; p.y = e.clientY; const [a, b] = [...ptrs.values()], d = Math.hypot(a.x - b.x, a.y - b.y); if (pinch) C.orbit.dist = Math.max(3, Math.min(60, C.orbit.dist * pinch / d)); pinch = d; return; }
+    const dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY;
+    C.orbit.yaw -= dx * 0.005; C.orbit.pitch = Math.max(-0.05, Math.min(1.4, C.orbit.pitch + dy * 0.004));
+  });
+  const up = e => { ptrs.delete(e.pointerId); pinch = 0; };
+  cv.addEventListener("pointerup", up); cv.addEventListener("pointercancel", up);
+  cv.addEventListener("wheel", e => { C.orbit.dist = Math.max(3, Math.min(60, C.orbit.dist * (1 + Math.sign(e.deltaY) * 0.1))); e.preventDefault(); }, { passive: false });
+}
+function resize() { if (renderer) renderer.setSize(innerWidth, innerHeight, false); }
+addEventListener("resize", resize);
+let clock = 0, last = 0;
+function lampUniforms() {
+  const on = TIMES[C.time].lamps, fl = 1 + 0.06 * Math.sin(clock * 13) + 0.04 * Math.sin(clock * 29);
+  U.uLamps.value[0].set(FIRE[0], 0.6, FIRE[2], on ? 12 / 14 * fl : 0);
+  U.uLamps.value[1].set(LANTERN[0], 1.3, LANTERN[2], on ? 9 / 14 : 0);
+  for (const f of flames) f.visible = !!on;
+  if (flames[0]) flames[0].material.uniforms.uEmit.value = 3 + clock % 50;
+}
+function draw() {
+  resolveTreeMeans(); lampUniforms();
+  if (shadowDirty) renderShadow();
+  const w = innerWidth, h = innerHeight;
+  if (C.compare !== "split") {
+    renderer.setScissorTest(false); renderer.setViewport(0, 0, w, h);
+    U.uProp.value = C.look === "proposed" ? 1 : 0; placeCamera(w / h); renderer.render(scene, camera);
+  } else {
+    renderer.setScissorTest(true);
+    for (const [x0, p] of [[0, 0], [w / 2, 1]]) {
+      renderer.setViewport(x0, 0, w / 2, h); renderer.setScissor(x0, 0, w / 2, h);
+      U.uProp.value = p; placeCamera((w / 2) / h); renderer.render(scene, camera);
+    }
+    renderer.setScissorTest(false);
+  }
+}
+function frame(now) {
+  if (PAGE_TAB !== "conifers") { C.running = false; return; }
+  clock += Math.min(0.1, (now - (last || now)) / 1000); last = now;
+  draw(); requestAnimationFrame(frame);
+}
+const SL = ["outward", "inner", "low", "detail", "value", "hue", "wrap"];
+function sync() {
+  const set = (k, v) => { for (const b of $c(k).querySelectorAll("button")) b.setAttribute("aria-pressed", b.dataset.v === v ? "true" : "false"); };
+  set("cfTime", C.time); set("cfLook", C.look); set("cfCompare", C.compare); set("cfView", C.view);
+  const split = C.compare === "split"; $c("cfSplit").hidden = !split; $c("cfLabL").hidden = !split; $c("cfLabR").hidden = !split;
+  for (const k of SL) { $c("cf_" + k).value = C.tune[k]; $c("cf_" + k + "O").textContent = C.tune[k].toFixed(2); }
+  $c("cf_wrapOn").checked = C.tune.wrapOn; $c("cfRon").value = ron();
+}
+function chips(k, fn) { for (const b of $c(k).querySelectorAll("button")) b.onclick = () => { fn(b.dataset.v); sync(); }; }
+chips("cfTime", setTime); chips("cfLook", v => { C.look = v; if (C.compare === "split") C.compare = "off"; }); chips("cfCompare", v => { C.compare = v; }); chips("cfView", setView);
+for (const k of SL) $c("cf_" + k).addEventListener("input", e => { C.tune[k] = +e.target.value; setTune(); sync(); });
+$c("cf_wrapOn").onchange = e => { C.tune.wrapOn = e.target.checked; setTune(); sync(); };
+$c("cfTuneToggle").onclick = () => { const p = $c("cfTune"), open = p.dataset.open !== "false"; p.dataset.open = open ? "false" : "true"; $c("cfTuneToggle").textContent = open ? "Show" : "Hide"; $c("cfTuneToggle").setAttribute("aria-expanded", String(!open)); };
+if (innerWidth < 860) { $c("cfTune").dataset.open = "false"; $c("cfTuneToggle").textContent = "Show"; $c("cfTuneToggle").setAttribute("aria-expanded", "false"); }
+$c("cfInfo").onclick = () => { $c("cfNotes").hidden = false; $c("cfClose").focus(); };
+$c("cfClose").onclick = () => { $c("cfNotes").hidden = true; $c("cfInfo").focus(); };
+addEventListener("pointerdown", e => { const n = $c("cfNotes"); if (!n.hidden && !n.contains(e.target) && e.target !== $c("cfInfo")) n.hidden = true; });
+addEventListener("keydown", e => { if (e.key === "Escape") $c("cfNotes").hidden = true; });
+window.conifersOpen = () => { start(); resize(); sync(); if (!C.running) { C.running = true; last = 0; requestAnimationFrame(frame); } };
+C.api = { setTime, setView, setTune, sync, draw: () => { resize(); draw(); }, orbit: C.orbit };
+})();
+</script>
+<script>showPage();</script>
