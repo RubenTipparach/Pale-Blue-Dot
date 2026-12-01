@@ -1659,7 +1659,7 @@ mission:
       "0": Wear a hat or cloak
     title: Dress for the weather
   drink:
-    help: Press F at a river or lake. Sea water is salt.
+    help: Press F at a river or lake. Sea water is salt. The map (M) shows lakes.
     objective:
       "0": Drink fresh water
     title: Drink water
@@ -1847,7 +1847,7 @@ mission:
     help: Deep water breaks a fall.
     objective:
       "0": Fall into deep water
-    title: Into the water
+    title: A soft landing
   spear:
     help: "In the pack, the Craft row makes a spear from a log, stone and fibre."
     objective:
@@ -2755,6 +2755,7 @@ station:
     name: workbench
 survival:
   broke: "{tool} broke"
+  nearly_broken: "{tool} nearly broken"
   cactus: cactus
   hud:
     body_c: "{c} C"

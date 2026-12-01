@@ -182,11 +182,11 @@
             dry_from: 30.0,
             warm_from_c: 14.0,
             span_c: 6.0,
-            max_hotness: 1.5,
+            max_hotness: 1.0,
             exertion_mult: 0.5,
             recover_c_per_h: 2.0,
             recover_watered_c_per_h: 4.0,
-            after_stroke_c: 1.5,
+            after_stroke_c: 0.5,
             max_c: 5.0,
         ),
         // Cold: fall x coldness ((cold_from_c - feel) / span_c, deg C, up to

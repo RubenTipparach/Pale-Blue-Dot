@@ -1262,7 +1262,28 @@ fn wear_from_deeds(
         if play::WearBook::of(&save).broken(tool, tier) {
             continue;
         }
-        if play::spend_wear(&mut save, tool, tier, action) == Spend::Broke {
+        let cfg = play::rules();
+        let wearer = pbd_core::survival::wear::Wearer::Tool(tool, tier);
+        let red = cfg.wear.red_below_share;
+        let was = play::WearBook::of(&save)
+            .wear(tool, tier)
+            .share(cfg, &wearer);
+        let spent = play::spend_wear(&mut save, tool, tier, action);
+        // A plain warning once, as the tool's bar turns red (engagement
+        // pass, 2026-11-30): the break is not a surprise.
+        if matches!(spent, Spend::Spent(_))
+            && was >= red
+            && play::WearBook::of(&save)
+                .wear(tool, tier)
+                .share(cfg, &wearer)
+                < red
+        {
+            survival.say(pbd_core::locale::tr_with(
+                "survival.nearly_broken",
+                &[("tool", &pbd_core::inventory::tool_title(tool, tier))],
+            ));
+        }
+        if spent == Spend::Broke {
             survival.say(pbd_core::locale::tr_with(
                 "survival.broke",
                 &[("tool", &pbd_core::inventory::tool_title(tool, tier))],

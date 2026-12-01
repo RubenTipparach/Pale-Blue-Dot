@@ -2277,3 +2277,43 @@ night in the open is cold but survivable; a fire or a shelter turns it back.
   `drinking_and_the_night_bring_a_hot_body_back` and
   `wet_hungry_and_still_on_the_tundra_night_reaches_hypothermia`. Warm food
   is not a warmer yet.
+
+## Engagement pass (2026-11-30 night)
+
+The owner: "Fix up what you can to make it engaging and interesting for
+human players and try playtesting again, and run through survival
+missions". Played by the bot (run 13): the trunk from a new Survival world
+to "Drink water", then `04-straw` through to "Wake up and fetch the dropped
+pack". Shots in `docs/screenshots/2026-11-30-survival-night/`. Judged as a
+player would:
+
+- **Silent states (fixed).** The body went hot, cold or hypothermic and the
+  food ran low with no word; only thirst had a note. Now "Too hot", "Cold",
+  "Freezing" and "Hungry" show once on the crossing.
+- **A tool broke without warning (fixed).** The bar turns red at a tenth;
+  now "{tool} nearly broken" shows once as it does.
+- **A heat stroke led straight to death (fixed).** See run 13: the stroke
+  now cools the body to 39 C and leaves 0.5 C of strain (was 1.5), and
+  hotness is capped at 1 (was 1.5), so after waking a dry player in 26 C
+  feel has about two game hours (four minutes) to find water, not one.
+- **Survival's paths paid nothing (fixed).** Each Survival path mission now
+  pays 3 coins, or 5 for the harder ones (the hunt, the first night, the
+  still, the long swim, the bow, the long shot, the sword, the hunting axe,
+  fending off a predator), toward the town trader; paid once, with the coin
+  notice. The starter trunk still pays none (`town-missions-tree` design 2).
+  Recommendation taken (ask only with screenshots).
+- **Two missions called "Into the water" (fixed).** The soft landing is now
+  "A soft landing".
+- **Fresh water is far from the trunk's start (eased).** The bot walked ten
+  minutes without finding a river or lake and stalled. The world stays as
+  generated (saves); the drink mission's help now says the map (M) shows
+  lakes.
+- Open, bot only: the hunt stalled climbing out under a quarry on a ledge
+  (shot "Cook meat", 12.86 S 25.10 W); the hold-breath shot ended with its
+  queued `Revive` never playing, and the last shot waited on it. A player is
+  not blocked by either.
+- Open, look (for the survey with screenshots): none this pass.
+- Open: the in-game drink-and-recover leg. From the trunk start the bot died
+  of the stroke's aftermath before reaching water (before the fix), and on
+  `04-straw` the player at the lake's edge drowned in place; the recovery is
+  pinned by unit tests.

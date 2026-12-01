@@ -1,0 +1,21 @@
+// Heat over time beside a lake (survival-mode, run 13): played on a copy of
+// the `04-straw` checkpoint (the player in a lake), started nearly out of
+// water (`PBD_SURVIVAL_STATE=dry`), standing at the lake's edge in the
+// afternoon sun until the body is hot, then a drink, and the body falls back.
+(
+    goal: "Goal: hot when dry, then drink and cool",
+    hour: 12.0,
+    survival: true,
+    shots: [
+        (
+            caption: "Dry in the sun",
+            max_s: 900.0,
+            acts: [Still, Wait(150.0), Still, Wait(150.0), Still],
+        ),
+        (
+            caption: "Drink",
+            max_s: 900.0,
+            acts: [Empty, Drink(16), Still, Wait(120.0), Still, Wait(120.0), Still],
+        ),
+    ],
+)
