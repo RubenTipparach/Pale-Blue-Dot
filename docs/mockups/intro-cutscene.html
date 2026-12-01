@@ -722,6 +722,9 @@ function makeCutscene() {
   // in its frame on the sphere; hidden but for the stop.
   const SEQ = WORLDS[3].kitObj, SPOT = SEQ.spot;
   const quo = FK.friend(alienSpec(1)); FK.setExprOn(quo, "happy", true); FK.liveFace(quo, 0);
+  // his own materials: added after the kit's were made its own, he would otherwise share the cabin
+  // aliens' (the figure kit caches them by colour), and Sequoia's fade would take them out of the cabin
+  own(quo.g);
   quo.g.rotation.y = Math.PI; SEQ.group.add(quo.g); quo.g.visible = false;
   quo.g.traverse(o => { if (o.isMesh) o.castShadow = true; });
   const trickle = new THREE.Points(new THREE.BufferGeometry().setAttribute("position", new THREE.Float32BufferAttribute(new Float32Array(16 * 3), 3)),
@@ -1460,7 +1463,7 @@ if (REC.has("record")) (async () => {
   await ping("/__ready?loaded=" + cut._audio().loaded);
   while (!(await ping("/__go"))) await wait(100);
   document.body.classList.remove("cal");
-  await wait(800);
+  await wait(3000);   // the scene's first heavy frames: the sync mark waits until the page draws steadily
   const rec = new MediaRecorder(cut._tap(), { mimeType: "audio/webm;codecs=opus", audioBitsPerSecond: 256000 }), chunks = [];
   rec.ondataavailable = e => chunks.push(e.data);
   rec.start();
@@ -1470,8 +1473,12 @@ if (REC.has("record")) (async () => {
   white.style.cssText = "position:fixed;inset:0;background:#fff;z-index:99";
   const { ctx, gain } = cut._out(), osc = ctx.createOscillator(), g = ctx.createGain();
   osc.frequency.value = 1000; g.gain.value = 0.5; osc.connect(g); g.connect(gain);
-  document.body.appendChild(white); osc.start(); osc.stop(ctx.currentTime + 0.1);
+  // the white frame first; the beep once that frame has gone to the screen (the next frame's
+  // callback), so a slow frame delays both, never one
+  document.body.appendChild(white);
   await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+  osc.start(); osc.stop(ctx.currentTime + 0.1);
+  await new Promise(r => requestAnimationFrame(r));
   white.remove();
   await wait(1200);
   cut._at(start); play.click();

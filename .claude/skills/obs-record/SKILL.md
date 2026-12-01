@@ -82,12 +82,15 @@ the script's docstring. The short version:
    weeks. A bad take is the setup's fault.
 3. **OBS starts first, in the background** (`open -g`), then Chrome in kiosk mode on top. Opened after Chrome,
    OBS covered it, Chrome stopped drawing the hidden page and the take never ended.
-4. **Capture Chrome's window, not the display.** A macOS prompt ("OBS is requesting to bypass the system private
-   window picker") sat over the display in one take; a window capture leaves it out. The window is found by the
-   page's `<title>`, never by "any Chrome window" (the owner's own browser is open too).
-5. **The sound comes from the page**, recorded inside it from its master gain (MediaRecorder) and posted back.
-   OBS's application audio capture came out silent in one take of two. A white flash and a beep at the start line
-   picture and sound up, and are cut off.
+4. **Capture Chrome's window, not the display**, through ScreenCaptureKit (`screen_capture`, type 1). A macOS
+   prompt ("OBS is requesting to bypass the system private window picker") sat over the display in one take; a
+   window capture leaves it out. The window is found by the page's `<title>`, never by "any Chrome window" (the
+   owner's own browser is open too).
+5. **The sound is OBS's system audio** (`sck_audio_capture`, type 0), on the picture's clock. OBS's per-app
+   audio for Chrome came out silent with a window capture, and a recording made inside the page lost about a
+   second in the page's first heavy frames, so the talk sound played before its dialogue box (the owner caught
+   it). The Mac stays quiet during a take. The page's flash and beep before PLAY check the sync: the tool prints
+   how far apart they land (a frame or two).
 6. **The server says UTF-8.** Mockup pages carry no charset (the artifact's wrapper adds it), so a plain
    `http.server` shows "·" as "Â·".
 
@@ -102,4 +105,5 @@ python3 tools/record_mockup.py intro-cutscene.html --hash cutscene \
 ```
 
 Wrap a long take in `caffeinate -dimsu` (the Mac sleeps, never locks). The output is 1920x1080 at 60 fps, H.264
-with AAC; Pale Blue Dot videos sit at the top of My Drive as `pale-blue-dot-<what>-<height>p60.mp4`.
+with AAC; to share it under 100 MB, re-encode two-pass at about 2.35 Mbit/s for 1080p60 (a 4.7 min video comes to
+89 MB). Pale Blue Dot videos sit at the top of My Drive as `pale-blue-dot-<what>-<height>p60.mp4`.

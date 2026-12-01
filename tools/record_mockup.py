@@ -11,14 +11,16 @@ How it works, and why (learned recording M41, 2026-12-01; four takes went wrong 
   profile, `?record` in its URL. The page runs its own recording mode (see "The page's side").
 - OBS starts first, in the background (`open -g`), so Chrome opens on top of it. Opened after
   Chrome, OBS covered it, Chrome stopped drawing the hidden page and the take never ended.
-- OBS captures Chrome's WINDOW, not the display: a macOS prompt over the screen ("OBS is
-  requesting to bypass the system private window picker") is its own window and stays out of
-  the video. A display capture filmed it in every frame.
-- The sound is the page's own, recorded inside the page (MediaRecorder on its master gain) and
-  posted back here. OBS's application audio capture came out silent in one take of two.
-- Picture and sound are lined up by a sync mark: before PLAY the page flashes white for a frame
-  and beeps through the same gain. Both are found and cut off; what is left starts on the
-  page's black hold before PLAY.
+- OBS captures Chrome's WINDOW through ScreenCaptureKit (`screen_capture`, type 1), not the display:
+  a macOS prompt over the screen ("OBS is requesting to bypass the system private window picker")
+  is its own window and stays out of the video. A display capture filmed it in every frame.
+- The sound is OBS's own system-audio capture (`sck_audio_capture`, type 0), on the same clock as
+  the picture. Two other ways failed: OBS's per-app audio for Chrome came out silent with a window
+  capture, and a recording made inside the page (MediaRecorder) lost about a second during the
+  page's first heavy frames, so the dialogue's talk sound played early (owner: "the chip for dialog
+  plays before any dialog shows"). Keep the Mac quiet during a take: everything it plays is recorded.
+- The page flashes white and beeps once before PLAY; the tool prints how far apart they land in
+  OBS's file (a frame or two is right) and cuts the video just after them.
 - The page's place in Chrome's window is found from OBS's own screenshot of the source, as a
   magenta block the page shows until /__go.
 - OBS's WebSocket switch and recording folder are put back afterwards; one OBS only.
@@ -26,9 +28,9 @@ How it works, and why (learned recording M41, 2026-12-01; four takes went wrong 
 The page's side, in its script (intro-cutscene.html has it):
   ?record[&short=N][&start=S]  -> hide everything but the scene, fill the window's width at
   16:9, show magenta (class `cal`); load what it needs; GET /__ready; poll GET /__go until 200;
-  drop magenta; start a MediaRecorder on the page's master gain; flash white one frame and beep
-  (1 kHz, 0.1 s); wait 1.2 s on black; PLAY; at the end (or after `short` s) stop, POST the
-  recording to /__audio, GET /__done.
+  drop magenta; wait 3 s for the scene to draw steadily; flash white one frame and beep (1 kHz,
+  0.1 s) once that frame is on screen; wait 1.2 s on black; PLAY; at the end (or after `short` s)
+  GET /__done. (It still posts its own recording to /__audio; the tool no longer uses it.)
 """
 import argparse
 import base64
@@ -180,7 +182,9 @@ def main():
         import re
         page_title = re.search(r"<title>(.*?)</title>", (Path(a.root) / a.page).read_text(), re.S).group(1).strip()
         title = None
-        c.create_input(SCENE, WINDOW_SRC, "window_capture", {"show_shadow": False}, True)
+        # ScreenCaptureKit's window capture: the window alone (a prompt over it stays out), and the kind
+        # of capture OBS's application audio needs to run (with the older window_capture it came out silent)
+        c.create_input(SCENE, WINDOW_SRC, "screen_capture", {"type": 1, "show_cursor": False}, True)
         win = None
         for _ in range(60):
             items = c.get_input_properties_list_property_items(WINDOW_SRC, "window").property_items
@@ -194,7 +198,9 @@ def main():
             time.sleep(0.5)
         if not win:
             sys.exit(f"Chrome's window not found among {names}")
-        c.set_input_settings(WINDOW_SRC, {"window": win, "show_shadow": False}, True)
+        c.set_input_settings(WINDOW_SRC, {"type": 1, "window": win, "show_cursor": False}, True)
+        # Chrome's sound, captured by OBS on the same clock as the picture
+        c.create_input(SCENE, "record-mockup audio (temporary)", "sck_audio_capture", {"type": 0}, True)
         item = c.get_scene_item_id(SCENE, WINDOW_SRC).scene_item_id
         for _ in range(80):
             t = c.get_scene_item_transform(SCENE, item).scene_item_transform
@@ -251,30 +257,31 @@ def main():
     if not mkv:
         sys.exit("nothing recorded")
 
-    # the sync mark: the white flash in the picture, the beep in the page's sound
+    # OBS recorded picture and sound on one clock. The page's white flash and beep (sent together)
+    # check it: they should land within a frame or two of each other. Everything before the flash
+    # (the magenta calibration, the warm-up) is cut off.
     ff = imageio_ffmpeg.get_ffmpeg_exe()
     raw = subprocess.run([ff, "-loglevel", "error", "-i", mkv, "-t", "30", "-vf",
                           "fps=60,scale=64:36,format=gray", "-f", "rawvideo", "-"], capture_output=True).stdout
     lum = np.frombuffer(raw, np.uint8).reshape(-1, 36 * 64).mean(1)
-    flash = int(np.argmax(lum > 200)) / 60
     if lum.max() <= 200:
         sys.exit("no white sync flash found in the picture")
-    audio = work / "page-audio.webm"
-    if not got.get("audio"):
-        sys.exit("the page posted no sound")
-    pcm = subprocess.run([ff, "-loglevel", "error", "-i", str(audio), "-t", "10", "-ac", "1", "-ar", "48000",
+    flash = int(np.argmax(lum > 200)) / 60
+    pcm = subprocess.run([ff, "-loglevel", "error", "-i", mkv, "-t", "30", "-vn", "-ac", "1", "-ar", "48000",
                           "-f", "s16le", "-"], capture_output=True).stdout
-    x = np.frombuffer(pcm, np.int16).astype(float)
-    env = np.abs(x)[: len(x) // 48 * 48].reshape(-1, 48).max(1)  # per millisecond
-    beep = int(np.argmax(env > 0.5 * env.max())) / 1000
-    v0 = flash + 0.4  # past the flash, on the black hold before PLAY
-    print(f"sync: flash at {flash:.3f} s in the picture, beep at {beep:.3f} s in the sound", flush=True)
+    x = np.abs(np.frombuffer(pcm, np.int16).astype(float))
+    if not len(x) or x.max() < 300:
+        sys.exit("OBS recorded no sound from Chrome (silent track)")
+    # the beep: a 1 kHz tone; find its onset near the flash
+    seg = x[int(max(0, flash - 1.5) * 48000): int((flash + 1.5) * 48000)]
+    env = seg[: len(seg) // 48 * 48].reshape(-1, 48).max(1)
+    beep = max(0, flash - 1.5) + int(np.argmax(env > 0.5 * env.max())) / 1000
+    print(f"sync check: flash at {flash:.3f} s, beep at {beep:.3f} s: sound minus picture {1000 * (beep - flash):+.0f} ms", flush=True)
     out = Path(a.out)
     out.parent.mkdir(parents=True, exist_ok=True)
-    subprocess.run([ff, "-y", "-loglevel", "error", "-ss", f"{v0:.3f}", "-i", mkv,
-                    "-ss", f"{v0 - flash + beep:.3f}", "-i", str(audio),
-                    "-map", "0:v", "-map", "1:a", "-c:v", "libx264", "-preset", "medium", "-crf", "18",
-                    "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k", "-shortest",
+    subprocess.run([ff, "-y", "-loglevel", "error", "-ss", f"{flash + 0.4:.3f}", "-i", mkv,
+                    "-map", "0:v", "-map", "0:a", "-c:v", "libx264", "-preset", "medium", "-crf", "18",
+                    "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k",
                     "-movflags", "+faststart", str(out)], check=True)
     print("wrote", out, flush=True)
     if a.copy_to:
