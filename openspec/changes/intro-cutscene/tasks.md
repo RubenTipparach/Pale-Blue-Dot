@@ -17,11 +17,11 @@
   floating origin and scaled space; each world's kit and sphere handing over
   by height, fading in time. Verify: the owner approves it.
 
-- [ ] 1.4 M41 version 8: the slow climb and most of an orbit of the home
+- [x] 1.4 M41 version 8: the slow climb and most of an orbit of the home
   planet before the fly-bys (design 10, the route). Verify: the owner
   approves it.
 
-- [ ] 1.5 M41 version 8 also: the question with the dish from the ceiling,
+- [x] 1.5 M41 version 8 also: the question with the dish from the ceiling,
   facing the aliens (design 11); the vortex of technology by era, from the
   other mockups' models (design 12). Verify: the owner approves it.
 

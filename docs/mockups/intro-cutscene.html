@@ -793,11 +793,11 @@ function makeCutscene() {
       streaks.rotation.z = T * (1 + T * 0.08); streaks.position.z = (T * 30 * pace) % 100;
       // each model: launched with its era, a beat apart, from far down the tunnel past the camera
       flying.forEach(F => {
-        const n = flying.filter(G => G.era === F.era).length, t0 = F.era * ERA_S + F.k * (ERA_S * 0.9 / Math.max(1, n)), life = 2.6 / Math.sqrt(1 + F.era * 0.4), u = (T - t0) / life;
+        const n = flying.filter(G => G.era === F.era).length, t0 = F.era * ERA_S + F.k * (ERA_S * 0.75 / Math.max(1, n)) - 0.8, life = 3.6 / Math.sqrt(1 + F.era * 0.25), u = (T - t0) / life;
         F.g.visible = u > 0 && u < 1;
         if (!F.g.visible) return;
         const a = F.k * 2.1 + F.era * 0.9 + u * 1.5, r = 2.0 + (F.k % 2) * 0.8;
-        F.g.position.set(Math.sin(a) * r, Math.cos(a) * r * 0.7, mix(-80, 8, u * u * (3 - 2 * u) * 0.4 + u * 0.6));
+        F.g.position.set(Math.sin(a) * r, Math.cos(a) * r * 0.7, -50 + 57 * (0.55 * u + 0.45 * u * u * u));
         F.g.rotation.set(0.3 + u * 0.8, F.k + u * 2.4, 0.2 * Math.sin(u * 6));
       });
       cam.position.set(0, 50000, 10); cam.lookAt(0, 50000, -50);
