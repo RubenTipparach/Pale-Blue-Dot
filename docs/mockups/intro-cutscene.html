@@ -629,9 +629,9 @@ function makeCutscene() {
       wp(W.sys, top.clone().addScaledVector(W.t, W.L / 2), W.vF, 6);
     } else
     wp(W.sys, top.clone().addScaledVector(W.t, W.L / 2), W.vF, W.L / W.vF);
-    wp(W.sys, Lg.exit, vS, 6);
+    wp(W.sys, Lg.exit, vS, W === WORLDS[2] ? 4 : 6);
   });
-  { const W = WORLDS[2]; wp(W.sys, W.u.clone().addScaledVector(W.t, 0.7).normalize().multiplyScalar(W.R * 14), 3000, 7); }
+  { const W = WORLDS[2]; wp(W.sys, W.u.clone().addScaledVector(W.t, 0.7).normalize().multiplyScalar(W.R * 14), 3000, 3); }
   const VT = TT;
   // the orbit's own framing: weighted in over 3 s at its start and out over 3 s at its end
   // design 13: level behind the saucer at first, tilting to look down as it climbs to orbit
@@ -903,6 +903,7 @@ function makeCutscene() {
   function lying() { P.g.quaternion.copy(LIE_Q); P.g.position.copy(LIE_P); }
   const headOf = () => P.g.localToWorld(v3(0, spec.h - 0.12, 0.1));
   const lights = extra => PBD.setLights([FIRE_L, ...(extra || [])]);
+  const QD = 5;   // the dish starts its 11 s of choreography this far into the question (design 22)
   const SHOTS = [
     { name: "Asleep", s: 8, line: "", run(t) {
       show(camp, far); lying(); FK.setExprOn(P, "sleepy", true);
@@ -954,8 +955,8 @@ function makeCutscene() {
       cam.lookAt(cabin.group.localToWorld(v3(Math.sin(a) * -1.5, 1.35 + 0.15 * (1 - ease(t)), -1.2)));
     } },
     { name: "The voyage", s: VT, line: "", run(t) { voyage(t * VT); P.g.visible = false; } },
-    { name: "The question", s: 19, line: "", run(tt) {
-      const t = clamp((tt * 19 - 8) / 11, 0, 1);   // the dish's choreography, after Zib's line
+    { name: "The question", s: 16, line: "", run(tt) {
+      const t = clamp((tt * 16 - QD) / 11, 0, 1);   // the dish's choreography, from as Zib finishes
       show(cabin.group, camp, far); P.g.visible = false; sky("dusk", 1); scene.fog = null; PBD.LU.uLamp.value = 1;
       cabin.update(t * 11 + 20); shot.visible = false;
       // design 11: the question; the hatch opens and the dish drops; it aims at the eyes, charges, fires
@@ -1076,7 +1077,7 @@ function makeCutscene() {
   // timeline while PLAY runs, so a jump lands in the right bar; silent while scrubbing.
   const MUSIC = [
     { name: "night", from: 0, to: S0("The voyage"), fadeOut: 2.5 },
-    { name: "voyage", from: S0("The voyage"), to: S0("The question") + 8, loop: true, fadeOut: 3 },
+    { name: "voyage", from: S0("The voyage"), to: S0("The question") + QD, loop: true, fadeOut: 3 },
     { name: "vortex", from: S0("The vortex") - 2.2, to: total, fadeOut: 2 },
   ];
   const mus = { cue: null, src: null, g: null, t0: 0 };
@@ -1094,7 +1095,7 @@ function makeCutscene() {
     [V0 + PEE[0] + 0.01 * PS, "beam_down", 0.7], [V0 + PEE[0] + 0.25 * PS, "trickle", 0.6], [V0 + PEE[0] + 0.76 * PS, "beam_up", 0.7],
     ...FLY.slice(0, 2).flatMap(([a]) => PHOTO_AT.map((d, k) => [V0 + a + d, "camera_shutter_" + (1 + k % 3), 0.7])),
     ...LEGS.filter(L => L.A.sys !== L.B.sys).map(L => [V0 + L.t0, "star_jump", 0.75]),
-    [QS + 8 + 0.62 * 11, "dish_charge", 0.7], [QS + 8 + 0.84 * 11, "dish_fire", 0.85],
+    [QS + QD + 0.62 * 11, "dish_charge", 0.7], [QS + QD + 0.84 * 11, "dish_fire", 0.85],
     [S0("Morning") + 0.2, "morning_wake", 0.6],
   ];
   const loopsOn = new Map();   // the entry -> { src, g }

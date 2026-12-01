@@ -415,6 +415,12 @@ also needs Fire and is a trunk leaf.
       should start when we are about to fly away from Tenebris to Sequoia"):
       Quo's line moves from the cabin to the end of the orbit of home, just
       before the saucer turns for Sequoia.
+    - **No long pause after Solaria** (owner, 2026-12-01: "there's quite a
+      long pause after Solaria, let's trim some time off that so we can get
+      to the mind zapping"): the climb away from Solaria is cut from 13 s to
+      7 s, and the dish starts down as Zib finishes his line, not after it
+      has lingered (the question shot 16 s, not 19). From the last line at
+      Solaria to the dish firing is about 22 s, not 31.
     - **The aliens are in the shot when the dish fires** ("ending scene
       doesn't have any aliens in it when you get shot by the ray gun"): the
       dish comes down lower and nearer, between the player and the aliens
