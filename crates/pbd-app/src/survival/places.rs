@@ -534,7 +534,7 @@ pub const WAKE_H: f32 = 6.0;
 /// `None` by day (19:00 to 05:30 is night enough to sleep).
 pub fn sleep_secs(hour: f32) -> Option<f32> {
     let hour = hour.rem_euclid(24.0);
-    if !(hour >= SLEEP_FROM_H || hour < WAKE_H - 0.5) {
+    if (WAKE_H - 0.5..SLEEP_FROM_H).contains(&hour) {
         return None;
     }
     let hours = (WAKE_H - hour).rem_euclid(24.0);

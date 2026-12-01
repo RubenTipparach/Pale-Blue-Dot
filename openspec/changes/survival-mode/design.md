@@ -2805,3 +2805,22 @@ in `docs/screenshots/2026-12-01-survival-day-2/`.
   non-junk and room in the pack moves the hotbar's last stack into the pack
   (it dropped pack junk for two minutes while the hotbar stayed full), and
   `Hour` shuts an open pack while it waits.
+
+Day pass 2, mechanics in play (table and numbers in the README):
+thirst, hunger, heat (fixed above), cold cooling (wet, hungry: 37.0 to
+34.78 C in 9 minutes; the fire's warming not reached, the tundra spawn put
+the player in water where the campfire cannot be set down), falls (ground
+5 m: 9.4, water 3 layers from 5.3 m: 0, water 1 layer from 7.9 m: 10.4),
+breath and death, the dropped pack fetched, the cactus straw, the spear,
+the hunt, the long swim, the sleep. Tool wear and repair and the still
+were not run this pass. More bot fixes from play: a station walk shuts an
+open panel first (stuck a minute with the pack open), and `--intro-done`
+gives its kit to each world it opens (a `--new-world` start's second world
+had no campfire).
+
+Perf noted (not fixed; `docs/benchmarks/perf-backlog.md` items 1-6): the
+first day pass's 0.3-2.6 s stalls in shots 3-5 did not come back (p99
+21.4-24.3 ms); bot route planning 15 ms a plan (`PLAN_TIME 15.1`); shot 6
+p99 24.3 ms; the flooding pit's water tick; the tundra night in water p99
+55-167 ms with frames to 1 s (not split yet); shot 8 single frames of
+240-250 ms around a new fire.
