@@ -1783,3 +1783,37 @@ fn the_server_decides_a_standing_order_and_a_lever() {
     s.order(&mut st, host, 7, (mill_cell, layer), 0).unwrap();
     assert_eq!(automation::order_of(&st.records, mill), None);
 }
+
+/// Survival run 11: the server's columns, carved by the worms gathered once
+/// for a region, are the columns a gather of each column's own makes, on a
+/// walk of cells that leaves the region and re-gathers round a new centre.
+#[test]
+fn a_region_gather_makes_the_same_columns() {
+    let (server, store) = server();
+    let terrain = &server.world.terrain;
+    let mut cells = 0;
+    for n in 0..400u32 {
+        let a = Address {
+            face: 3,
+            level: 11,
+            i: 600 + n * 3,
+            j: 400 + (n % 40) * 2,
+        };
+        let Some(cell) = key(a) else { continue };
+        let direction = pbd_core::cell_key::key_direction(cell).unwrap();
+        // The host's gather, as it would make it off the frame; every
+        // other cell left without one, so both ways are read.
+        if n % 2 == 0 && !server.worm_region_near(direction) {
+            let region = worms::gather(&server.world.worms, terrain, direction, WORM_REGION_M);
+            assert!(server.set_worm_region(direction, &WormField::DEFAULT, region));
+        }
+        let own = worms::gather(&server.world.worms, terrain, direction, 0.0);
+        let expected = column::generate_edited(&own, &server.world.worms, terrain, direction, &[]);
+        assert!(
+            server.column(store.edits(), cell) == Some(expected),
+            "cell {cell} ({a:?}) differs"
+        );
+        cells += 1;
+    }
+    assert!(cells > 300);
+}

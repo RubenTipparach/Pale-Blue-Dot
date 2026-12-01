@@ -78,7 +78,13 @@ pub fn on_ray(fine: &PlanetFine, flower_height_m: f32, eye: Vec3, look: Vec3) ->
     let toward = eye.normalize_or(Vec3::Y);
     let near = ((reach + 4.0) / PLANET_RADIUS).cos();
     let mut best: Option<(f32, u32)> = None;
-    for record in fine.set.finest_records() {
+    let records = fine.set.finest_records();
+    for record in fine
+        .set
+        .finest_near(toward, reach + 4.0)
+        .into_iter()
+        .map(|i| &records[i])
+    {
         let Some(up) = Vec3::from_slice(&record.direction_height[..3]).try_normalize() else {
             continue;
         };

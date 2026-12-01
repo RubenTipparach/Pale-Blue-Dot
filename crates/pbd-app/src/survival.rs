@@ -412,6 +412,130 @@ pub fn spend_wear(
     spent
 }
 
+/// Move every worn-out tool and weapon into the pack as its broken good
+/// (design 11, run 10: "Broken pickaxe cannot be equipped it must be
+/// removed from equipment an placed as inventory"), Survival only: an owned
+/// tool the `wear` record calls broken leaves the tool slot; a carried
+/// weapon, bow, mallet or hammer its record calls broken leaves its slot.
+/// What left reads full in its record again, so a second one carried is
+/// whole. One durable write with the hands, then the tool slot's line.
+/// Also what opens a save written while a broken tool stayed in its slot.
+/// A broken one with no room in the pack (run 11) is dropped at the feet
+/// as a world drop, picked up as any drop when there is room: `ground` is
+/// the feet (the body's frame, f64) and the world time, and each drop made
+/// is written with the slots after it and pushed onto `dropped`. With no
+/// `ground` it stays in its slot until there is room.
+/// Returns what was moved.
+pub fn sweep_broken(
+    save: &mut WorldSave,
+    equipment: &mut pbd_core::inventory::Equipment,
+    carried: &mut Slots,
+    ground: Option<(bevy::math::DVec3, f64)>,
+    dropped: &mut Vec<pbd_core::drops::ItemDrop>,
+) -> Vec<pbd_core::survival::broken::Whole> {
+    use pbd_core::survival::broken::{WEARING_GOODS, Whole, break_into_pack, break_to_ground};
+    if !save.mode().is_survival() {
+        return Vec::new();
+    }
+    let mut book = WearBook::of(save);
+    let mut weapons = crate::combat::WeaponWearBook::of(save);
+    let mut kit = *equipment;
+    let mut after = carried.clone();
+    let mut moved = Vec::new();
+    // Broken goods with no room in the pack, for the feet.
+    let mut to_ground = Vec::new();
+    let mut leave = |kit: &mut pbd_core::inventory::Equipment, after: &mut Slots, whole: Whole| {
+        if break_into_pack(kit, after, whole) {
+            return true;
+        }
+        if ground.is_none() {
+            return false;
+        }
+        match break_to_ground(kit, after, whole) {
+            Some(good) => {
+                to_ground.push(good);
+                true
+            }
+            None => false,
+        }
+    };
+    for tool in Tool::ALL {
+        if let Some(tier) = kit.tier(tool)
+            && book.broken(tool, tier)
+            && leave(&mut kit, &mut after, Whole::Tool(tool, tier))
+        {
+            book.tools.remove(tool.code());
+            moved.push(Whole::Tool(tool, tier));
+        }
+    }
+    for code in WEARING_GOODS {
+        let Some(good) = pbd_core::goods::Good::by_code(code) else {
+            continue;
+        };
+        if after.count(pbd_core::inventory::Item::Good(good)) == 0 {
+            continue;
+        }
+        let striker = pbd_core::building::hammer::Striker::of(good);
+        let broken = match striker {
+            Some(s) => book.striker(s).is_broken(),
+            None if code == "straw" => false,
+            None => weapons.broken(code),
+        };
+        if broken && leave(&mut kit, &mut after, Whole::Good(good)) {
+            match striker {
+                Some(_) => {
+                    book.hammers.remove(code);
+                }
+                None => {
+                    weapons.weapons.remove(code);
+                }
+            }
+            moved.push(Whole::Good(good));
+        }
+    }
+    if moved.is_empty() {
+        return moved;
+    }
+    let lines = vec![
+        StoredRecord::of(WEAR_KIND, 0, WEAR_SCHEMA, &book),
+        StoredRecord::of(
+            crate::combat::WEAPON_WEAR_KIND,
+            0,
+            crate::combat::WEAPON_WEAR_SCHEMA,
+            &weapons,
+        ),
+    ];
+    if save
+        .store(&pbd_core::records::Author::Player(0), lines)
+        .is_none()
+    {
+        return Vec::new();
+    }
+    save.note_record_kinds(&[
+        (WEAR_KIND, WEAR_SCHEMA),
+        (
+            crate::combat::WEAPON_WEAR_KIND,
+            crate::combat::WEAPON_WEAR_SCHEMA,
+        ),
+    ]);
+    let hands = StoredRecord::of(WEAR_KIND, 0, WEAR_SCHEMA, &book);
+    if !save.store_with_hands(hands, WEAR_SCHEMA, &after) || !save.record_hand(&kit) {
+        return Vec::new();
+    }
+    if let Some((feet, now_s)) = ground {
+        for good in to_ground {
+            let drop =
+                crate::drops::Drops::make(save, pbd_core::inventory::Item::Good(good), feet, now_s);
+            if save.record_toss(&drop, &after) {
+                dropped.push(drop);
+            }
+        }
+    }
+    *carried = after;
+    *equipment = kit;
+    moved
+}
+
 /// Repair `tool` to full (design 11): the caller has taken its price (the
 /// workbench's materials or the smith's coins) in `carried`, which is saved
 /// with it in one line.
@@ -545,22 +669,28 @@ pub fn thin_air_at(radius_m: f64) -> bool {
     pbd_core::survival::breath::thin_at(rules(), (radius_m - mean) as f32)
 }
 
+/// `PBD_FALL_TRACE=1`: log each frame of a fall (a measurement, run 12).
+static FALL_TRACE: std::sync::LazyLock<bool> =
+    std::sync::LazyLock::new(|| std::env::var_os("PBD_FALL_TRACE").is_some());
+
 /// What the tick keeps between frames to read falls and climbs off the
 /// walker's motion.
 #[derive(Default)]
 pub struct Watch {
-    /// The highest downward speed along up while airborne and dry, m/s.
-    falling_mps: f32,
-    was_grounded: bool,
-    was_wet: bool,
+    /// The fall in progress, if any (`fall::FallTracker`).
+    falls: fall::FallTracker,
+    /// Seconds of `FALL_TRACE` left (`PBD_FALL_TRACE=1`).
+    trace_s: f32,
     /// The radius the feet stood at last frame, while grounded.
     stood_at: Option<f64>,
-    /// The highest radius the feet reached while airborne, m from the
-    /// body's centre: a fall is judged against the drop from it.
-    air_top: Option<f64>,
+    /// The feet's radius last frame, to tell a move by the game (a wake-up,
+    /// a lift out of the ground) from a fall.
+    radius_was: Option<f64>,
     /// Climbed metres not yet spent.
     climbed_m: f32,
     body_c_was: Option<f32>,
+    /// Seconds since the last `SURVIVAL_FEEL` line.
+    feel_log_s: f32,
     /// The body's state last frame: a change to fine counts `cool` or
     /// `warm` for the missions.
     state_was: Option<pbd_core::survival::temperature::BodyState>,
@@ -657,16 +787,21 @@ pub(crate) fn tick(
         conditions.exposure.worn = WornRecord::of(&save).worn();
         // ---- falls (design 3), read off the motion along up
         let vertical = velocity.0.dot(up);
+        conditions.still = (velocity.0 - up * vertical).length() < 0.3;
         let wet = match (sea.as_ref(), config.as_deref()) {
             (Some(sea), Some(config)) => sea.state(config, point),
             _ => Default::default(),
         };
         wet_now = wet.body;
         let radius = o.radius_at(local);
-        if !ground.grounded && !wet.body {
-            watch.falling_mps = watch.falling_mps.max(-vertical);
-            watch.air_top = Some(watch.air_top.map_or(radius, |top| top.max(radius)));
+        // Moved by the game, not by falling (2026-11-30, run 7: woken at
+        // the spawn before its ground had loaded, lifted out of it and
+        // judged a 7 m fall): no fall is carried across the move.
+        if fall::moved_not_fell(watch.radius_was, radius, vertical, dt) {
+            watch.falls.reset();
+            watch.stood_at = None;
         }
+        watch.radius_was = Some(radius);
         let gravity = match (scene.as_deref(), frame.as_deref()) {
             (Some(scene), Some(frame)) => scene
                 .gravity_at(frame.0.origin + local.as_dvec3())
@@ -674,28 +809,63 @@ pub(crate) fn tick(
                 .length() as f32,
             _ => 0.0,
         };
-        let landed = if ground.grounded && !watch.was_grounded {
-            Some(Landing::Ground)
-        } else if wet.body && !watch.was_wet && !watch.was_grounded {
-            let layers = (wet.depth / crate::planet::column::STEP_M).floor().max(0.0) as u32;
-            Some(Landing::Water {
-                depth_layers: layers,
-            })
-        } else {
-            None
-        };
-        if let Some(landing) = landed {
-            let dropped = watch.air_top.map_or(0.0, |top| (top - radius) as f32);
-            let impact = fall::bounded_impact(watch.falling_mps, dropped, gravity);
-            let pts = fall::fall_damage(&cfg.fall, impact, gravity, landing);
+        // A fall ends where its speed is taken: water at once, the ground
+        // once contact holds (`fall::FallTracker`, run 12).
+        // MEASUREMENT (run 12, `PBD_FALL_TRACE=1`): every frame of a fall
+        // and the two seconds after it, to see where a drop's metres went.
+        if *FALL_TRACE {
+            if watch.falls.falling() || !ground.grounded {
+                watch.trace_s = 2.0;
+            }
+            if watch.trace_s > 0.0 {
+                watch.trace_s -= dt;
+                info!(
+                    "FALL_TRACE r {radius:.2} v {vertical:.2} grounded {} wet {} on {:?} dt {dt:.4}",
+                    ground.grounded,
+                    wet.body,
+                    ground.on.is_some()
+                );
+            }
+        }
+        if let Some(ended) = watch
+            .falls
+            .step(radius, vertical, ground.grounded, wet.body, dt)
+        {
+            let landing = if ended.in_water {
+                // The water's depth to its bed, not the few centimetres over
+                // the feet on the frame they first get wet (run 9).
+                let depth = match (sea.as_ref(), config.as_deref()) {
+                    (Some(sea), Some(config)) => sea.depth_to_bed(config, point),
+                    _ => wet.depth,
+                };
+                // A whisker over, so a depth of exactly two layers is two.
+                let layers = (depth / crate::planet::terrain::ELEVATION_STEP + 1e-3)
+                    .floor()
+                    .max(0.0) as u32;
+                // MEASUREMENT (run 9): the water's depth a landing was judged by.
+                info!("SURVIVAL_WATER_DEPTH {depth:.2} m to the bed, {layers} layers");
+                Landing::Water {
+                    depth_layers: layers,
+                }
+            } else {
+                Landing::Ground
+            };
+            let dropped = ended.drop_m;
+            let impact = ended.impact_mps(gravity);
+            let jump = config.as_deref().map_or(0.0, |c| c.jump_speed);
+            let pts = fall::fall_damage(&cfg.fall, impact, gravity, jump, landing);
+            // MEASUREMENT (survival bot run 7): every landing from past two
+            // metres, so a run's log says how a fall into water or onto
+            // the ground was judged.
+            if ended.below_takeoff_m > 2.0 || pts > 0.0 {
+                info!(
+                    "SURVIVAL_LANDING {landing:?} drop {dropped:.1} m ({:.1} m below the takeoff) impact {impact:.1} m/s hurt {pts:.1}",
+                    ended.below_takeoff_m
+                );
+            }
             if pts > 0.0 {
                 hit(&mut save, &mut survival, Cause::Fall, pts);
             }
-            watch.falling_mps = 0.0;
-        }
-        if ground.grounded || wet.body {
-            watch.falling_mps = 0.0;
-            watch.air_top = None;
         }
         // ---- climbs: the feet rising while they stand (a layer stepped up)
         if ground.grounded {
@@ -709,8 +879,6 @@ pub(crate) fn tick(
         } else {
             watch.stood_at = None;
         }
-        watch.was_grounded = ground.grounded;
-        watch.was_wet = wet.body;
     }
     conditions.exposure.wet = wet_now;
     // ---- bursts: jumps and climbs
@@ -728,6 +896,29 @@ pub(crate) fn tick(
     };
     survival.feel_c = tick.feel_c;
     let vitals = save.vitals();
+    // MEASUREMENT (survival bot run 4): what the body feels, every ten
+    // seconds of play, so a run's log says why the body is or is not warming.
+    watch.feel_log_s += dt;
+    if watch.feel_log_s >= 10.0 {
+        watch.feel_log_s = 0.0;
+        let e = &conditions.exposure;
+        info!(
+            "SURVIVAL_FEEL air {:.1} C sun {:.0} W/m2 humid {:.2} wind {:.1} shaded {} sheltered {} wet {} feel {:.1} C body {:.2} C heat strain {:.2} cold strain {:.2} water {:.0} food {:.0}",
+            e.air_c,
+            e.sunlight_wm2,
+            e.humidity,
+            e.wind_mps,
+            e.shaded,
+            e.sheltered,
+            e.wet,
+            tick.feel_c,
+            vitals.as_ref().map_or(f32::NAN, |v| v.body_c),
+            vitals.as_ref().map_or(f32::NAN, |v| v.heat_strain_c),
+            vitals.as_ref().map_or(f32::NAN, |v| v.cold_strain_c),
+            vitals.as_ref().map_or(f64::NAN, |v| v.water),
+            vitals.as_ref().map_or(f64::NAN, |v| v.food_fp)
+        );
+    }
     if let Some(v) = vitals.as_ref() {
         if let Some(was) = watch.body_c_was
             && dt > 0.0

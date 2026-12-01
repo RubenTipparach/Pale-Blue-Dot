@@ -38,6 +38,12 @@ pub struct Vitals {
     /// Seconds of being wet left.
     pub wet_s: f32,
     pub consciousness: Consciousness,
+    /// Heat built up while dry in the heat, deg C (saves before it: 0).
+    #[serde(default)]
+    pub heat_strain_c: f32,
+    /// Cold built up out in the cold, deg C (saves before it: 0).
+    #[serde(default)]
+    pub cold_strain_c: f32,
 }
 
 /// What is going on at the player this tick: the walker's and the world's
@@ -56,6 +62,8 @@ pub struct Conditions {
     pub thin_air: bool,
     /// Inside a sealed craft cabin.
     pub in_cabin: bool,
+    /// Standing still (cold builds faster).
+    pub still: bool,
 }
 
 /// Something the tick, a hit or a meal raised, for the game to show or act
@@ -108,6 +116,9 @@ pub struct Shown {
 pub struct Eaten {
     pub food_fp: f32,
     pub water: f32,
+    /// What a hot dish warmed, deg C: the cold strain it took off and the
+    /// body's lift; 0 for a raw dish, or a body neither strained nor cold.
+    pub warmed_c: f32,
 }
 
 impl Vitals {
@@ -128,6 +139,8 @@ impl Vitals {
             body_c: cfg.body.start_c,
             wet_s: 0.0,
             consciousness: Consciousness::Awake,
+            heat_strain_c: 0.0,
+            cold_strain_c: 0.0,
         }
     }
 
@@ -159,7 +172,13 @@ impl Vitals {
             out.events.push(Event::Woke(wake));
         }
         let out_cold = self.consciousness.is_out();
-        let warned = self.state(cfg).heat_warning();
+        let was_state = self.state(cfg);
+        let warned = was_state.heat_warning();
+        let was_fed = (self.food_fp as f32) >= cfg.health.hungry_below_fp;
+        // Health drains from an empty bar: said once as it empties, before
+        // the first point is lost (overnight engagement pass).
+        let had_food = self.food_fp > 0.0;
+        let had_water = self.water > 0.0;
 
         // Wet, and how the place feels.
         let mut wet = Wet { left_s: self.wet_s };
@@ -195,13 +214,61 @@ impl Vitals {
 
         // Body temperature.
         let dry = (self.water as f32) < cfg.water.dry_below;
-        let target = temperature::target_c(cfg, feel, dry, effort.is_hard(), out_cold);
-        self.body_c = temperature::approach(&cfg.body, self.body_c, target, dt);
+        let (heat, cold) = temperature::step_strains(
+            &cfg.body,
+            self.heat_strain_c,
+            self.cold_strain_c,
+            &temperature::StrainInput {
+                feel_c: feel,
+                water: self.water as f32,
+                wet: exposure.wet || exposure.in_water,
+                hungry: (self.food_fp as f32) < cfg.health.hungry_below_fp,
+                still: c.still || out_cold,
+                hard: effort.is_hard(),
+                warmed: by_fire || exposure.sheltered,
+            },
+            dt,
+        );
+        self.heat_strain_c = heat;
+        self.cold_strain_c = cold;
+        let target =
+            temperature::target_c(cfg, feel, dry, effort.is_hard(), out_cold) + heat - cold;
+        let target = if out_cold {
+            target.min(cfg.pass_out.cool_to_c)
+        } else {
+            target
+        };
+        self.body_c =
+            temperature::approach_watered(&cfg.body, self.body_c, target, self.water as f32, dt);
         let state = self.state(cfg);
         if state == BodyState::Stroke && !out_cold {
             out.damage.push((Cause::HeatStroke, cfg.body.stroke_pts));
+            self.heat_strain_c = self.heat_strain_c.min(cfg.body.heat_strain.after_stroke_c);
+            // The stroke takes the body down to `cool_to_c` at once, out of
+            // exhaustion's drain, so the player wakes with time to find
+            // water (run 13: held at 39.8 C it bled to death while out).
+            self.body_c = self.body_c.min(cfg.pass_out.cool_to_c);
             self.consciousness = Consciousness::pass_out(cfg);
             out.events.push(Event::PassedOut);
+        }
+        // A plain note the moment the body crosses into a worse state.
+        let note = match (was_state, state) {
+            (BodyState::Fine | BodyState::Cool, BodyState::Hot) => Some(Note::Hot),
+            (BodyState::Fine | BodyState::Cool, BodyState::Cold) => Some(Note::Cold),
+            (BodyState::Cold, BodyState::Hypothermia) => Some(Note::Freezing),
+            _ => None,
+        };
+        if let Some(note) = note {
+            out.events.push(Event::Note(note));
+        }
+        if was_fed && (self.food_fp as f32) < cfg.health.hungry_below_fp {
+            out.events.push(Event::Note(Note::Hungry));
+        }
+        if had_food && self.food_fp <= 0.0 {
+            out.events.push(Event::Note(Note::Starving));
+        }
+        if had_water && self.water <= 0.0 {
+            out.events.push(Event::Note(Note::Dehydrated));
         }
         if state.heat_warning() != warned {
             out.events.push(Event::HeatWarning(state.heat_warning()));
@@ -225,7 +292,11 @@ impl Vitals {
         } else {
             head_air(c.head_in_water, floats)
         };
+        let had_air = self.breath.breath_s >= low_air_s(cfg);
         let short = self.breath.step(cfg, air, dt);
+        if had_air && self.breath.breath_s < low_air_s(cfg) {
+            out.events.push(Event::Note(Note::LowAir));
+        }
         if short > 0.0 {
             let cause = if air == Air::Thin {
                 Cause::Suffocation
@@ -301,9 +372,27 @@ impl Vitals {
         let water = eaten_water(cfg, good).min(cfg.water.max - self.water as f32);
         self.food_fp += f64::from(food);
         self.water += f64::from(water);
+        // Warm food warms (2026-12-01): a hot dish takes cold strain off
+        // and lifts a cold body a little at once, never past 37 C.
+        let cs = &cfg.body.cold_strain;
+        let hot = cs
+            .warm_foods
+            .iter()
+            .any(|f| f == crate::survival::hunger::food_code(good));
+        let mut warmed = 0.0;
+        if hot {
+            warmed = self.cold_strain_c.min(cs.warm_meal_c);
+            self.cold_strain_c -= warmed;
+            if self.body_c < 37.0 {
+                let lifted = (self.body_c + cs.warm_meal_body_c).min(37.0);
+                warmed += lifted - self.body_c;
+                self.body_c = lifted;
+            }
+        }
         Eaten {
             food_fp: food,
             water,
+            warmed_c: warmed,
         }
     }
 
@@ -343,12 +432,64 @@ impl Vitals {
     }
 }
 
+/// The breath left, s, under which "Low on air" is said: a third of it.
+fn low_air_s(cfg: &SurvivalConfig) -> f32 {
+    cfg.breath.under_s / 3.0
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     fn cfg() -> SurvivalConfig {
         SurvivalConfig::shipped()
+    }
+
+    /// An emptying bar is said once, as it empties (overnight pass).
+    #[test]
+    fn the_bars_emptying_are_said_once() {
+        let cfg = cfg();
+        let mut v = Vitals::new(&cfg);
+        v.food_fp = 0.0001;
+        v.water = 0.0001;
+        let notes = |t: &Tick| {
+            t.events
+                .iter()
+                .filter_map(|e| match e {
+                    Event::Note(n) => Some(*n),
+                    _ => None,
+                })
+                .collect::<Vec<_>>()
+        };
+        let first = v.tick(&cfg, &Conditions::default(), 1.0);
+        assert!(notes(&first).contains(&Note::Starving));
+        assert!(notes(&first).contains(&Note::Dehydrated));
+        let next = v.tick(&cfg, &Conditions::default(), 1.0);
+        assert!(!notes(&next).contains(&Note::Starving));
+        assert!(!notes(&next).contains(&Note::Dehydrated));
+    }
+
+    /// Warm food warms (2026-12-01): a hot dish takes cold strain off and
+    /// lifts a cold body; raw food does neither; a warm body is not lifted.
+    #[test]
+    fn a_hot_dish_warms_a_cold_body_and_raw_food_does_not() {
+        let cfg = cfg();
+        let cs = &cfg.body.cold_strain;
+        let mut v = Vitals::new(&cfg);
+        v.food_fp = 10.0;
+        v.cold_strain_c = 3.0;
+        v.body_c = 35.0;
+        let raw = v.eat(&cfg, "raw-meat", 1);
+        assert_eq!(raw.warmed_c, 0.0);
+        assert_eq!(v.cold_strain_c, 3.0);
+        let hot = v.eat(&cfg, "roast-meat", 1);
+        assert!((v.cold_strain_c - (3.0 - cs.warm_meal_c)).abs() < 1e-5);
+        assert!((v.body_c - (35.0 + cs.warm_meal_body_c)).abs() < 1e-5);
+        assert!((hot.warmed_c - (cs.warm_meal_c + cs.warm_meal_body_c)).abs() < 1e-5);
+        let mut warm = Vitals::new(&cfg);
+        let none = warm.eat(&cfg, "meat-stew", 1);
+        assert_eq!(none.warmed_c, 0.0);
+        assert_eq!(warm.body_c, cfg.body.start_c);
     }
 
     fn desert_noon() -> Conditions {
@@ -436,6 +577,26 @@ mod tests {
     }
 
     #[test]
+    fn low_air_is_said_once_on_a_dive() {
+        let cfg = cfg();
+        let mut v = Vitals::new(&cfg);
+        let under = Conditions {
+            head_in_water: true,
+            ..desert_noon()
+        };
+        let said = |events: &[Event]| {
+            events
+                .iter()
+                .filter(|e| matches!(e, Event::Note(Note::LowAir)))
+                .count()
+        };
+        let early = run(&mut v, &cfg, &under, cfg.breath.under_s * 0.5);
+        assert_eq!(said(&early), 0, "not with half the breath left");
+        let late = run(&mut v, &cfg, &under, cfg.breath.under_s * 0.4);
+        assert_eq!(said(&late), 1, "once, as a third is left");
+    }
+
+    #[test]
     fn a_long_dive_drains_health_and_surfacing_refills_breath() {
         let cfg = cfg();
         let mut v = Vitals::new(&cfg);
@@ -474,8 +635,9 @@ mod tests {
         }
         assert!(events.contains(&Event::PassedOut), "never passed out");
         assert!(events.contains(&Event::HeatWarning(true)));
-        assert!((t / 60.0 - 7.8_f32).abs() < 0.3, "{t} s");
-        assert!(v.body_c >= 40.0 && v.consciousness.is_out());
+        // The strains make it sooner than design 13's 7.8 min alone.
+        assert!(t / 60.0 < 8.1 && t > 120.0, "{t} s");
+        assert!(v.body_c <= cfg.pass_out.cool_to_c && v.consciousness.is_out());
         // The blow and the exhaustion's drain.
         assert!(v.health < 100.0 - cfg.body.stroke_pts && v.health > 0.0);
         // Out for 30 s, cooling: it wakes dazed.
@@ -525,7 +687,8 @@ mod tests {
         }
         assert!(events.contains(&Event::PassedOut), "died first at {t} s");
         assert!(!v.is_dead(), "{}", v.health);
-        assert!((t / 60.0 - 7.8_f32).abs() < 0.3, "{t} s");
+        // The strains make it sooner than design 13's 7.8 min alone.
+        assert!(t / 60.0 < 8.1 && t > 120.0, "{t} s");
     }
 
     #[test]
@@ -673,5 +836,189 @@ mod tests {
         let e = v.eat(&cfg, "meat-stew", 1);
         assert_eq!((e.food_fp, e.water), (45.0, 20.0));
         assert_eq!((v.food_fp, v.water), (55.0, 30.0));
+    }
+
+    /// The generated desert's day as measured in run 7: feel about 19.3 C.
+    fn game_desert() -> Conditions {
+        Conditions {
+            exposure: Exposure {
+                air_c: 14.4,
+                sunlight_wm2: 820.0,
+                humidity: 0.4,
+                wind_mps: 1.0,
+                ..Exposure::default()
+            },
+            ..Conditions::default()
+        }
+    }
+
+    /// The tundra at night: feel about 3 C.
+    fn tundra_night() -> Conditions {
+        Conditions {
+            exposure: Exposure {
+                air_c: 3.0,
+                humidity: 0.6,
+                ..Exposure::default()
+            },
+            ..Conditions::default()
+        }
+    }
+
+    const HOUR: f32 = crate::daylight::DAY_S / 24.0;
+
+    #[test]
+    fn dehydrated_in_the_desert_day_reaches_heat_stroke_within_five_hours() {
+        let cfg = cfg();
+        let c = game_desert();
+        let feel = temperature::feel(&cfg.body, &c.exposure);
+        assert!((feel - 19.3).abs() < 0.3, "{feel}");
+        let mut v = Vitals::new(&cfg);
+        let (mut t, mut events) = (0.0, Vec::new());
+        while !events.contains(&Event::PassedOut) && t < 8.0 * HOUR {
+            v.water = 5.0;
+            events.extend(v.tick(&cfg, &c, 0.1).events);
+            t += 0.1;
+        }
+        assert!(events.contains(&Event::PassedOut), "body {}", v.body_c);
+        assert!(t > 2.0 * HOUR && t < 5.0 * HOUR, "{} h", t / HOUR);
+        assert!(v.health > 0.0);
+    }
+
+    #[test]
+    fn watered_in_the_desert_day_stays_near_37() {
+        let cfg = cfg();
+        let mut v = Vitals::new(&cfg);
+        for _ in 0..(8.0 * HOUR) as usize {
+            v.water = 80.0;
+            v.tick(&cfg, &game_desert(), 1.0);
+        }
+        assert!((v.body_c - 37.0).abs() < 0.3, "{}", v.body_c);
+        assert_eq!(v.heat_strain_c, 0.0);
+    }
+
+    #[test]
+    fn drinking_and_the_night_bring_a_hot_body_back() {
+        let cfg = cfg();
+        let mut v = Vitals::new(&cfg);
+        for _ in 0..(3.0 * HOUR) as usize {
+            v.water = 5.0;
+            v.tick(&cfg, &game_desert(), 1.0);
+        }
+        let hot = v.body_c;
+        assert!(hot > 38.0, "{hot}");
+        // A drink, still in the sun.
+        let mut drunk = v.clone();
+        drunk.water = 80.0;
+        run(&mut drunk, &cfg, &game_desert(), 3.0 * HOUR);
+        assert!(drunk.body_c < hot - 1.0, "{} from {hot}", drunk.body_c);
+        assert_eq!(drunk.heat_strain_c, 0.0);
+        // Dry, but the evening comes (feel 12 C).
+        let evening = Conditions {
+            exposure: Exposure {
+                air_c: 12.0,
+                ..Exposure::default()
+            },
+            ..Conditions::default()
+        };
+        for _ in 0..(5.0 * HOUR) as usize {
+            v.water = 5.0;
+            v.tick(&cfg, &evening, 1.0);
+        }
+        assert!(v.body_c < 37.5 && v.heat_strain_c == 0.0, "{}", v.body_c);
+    }
+
+    #[test]
+    fn wet_hungry_and_still_on_the_tundra_night_reaches_hypothermia() {
+        let cfg = cfg();
+        let c = Conditions {
+            still: true,
+            ..tundra_night()
+        };
+        let mut v = Vitals::new(&cfg);
+        v.food_fp = 10.0;
+        let mut t = 0.0;
+        while v.state(&cfg) != BodyState::Hypothermia && t < 8.0 * HOUR {
+            v.wet_s = cfg.body.feel.wet_s;
+            v.food_fp = 10.0;
+            v.tick(&cfg, &c, 1.0);
+            t += 1.0;
+        }
+        assert_eq!(v.state(&cfg), BodyState::Hypothermia);
+        assert!(t > 1.5 * HOUR && t < 4.5 * HOUR, "{} h", t / HOUR);
+        // Warmed at a fire it comes back.
+        let fire = Conditions {
+            exposure: Exposure {
+                fires: vec![temperature::FireNear {
+                    source: "block:campfire".into(),
+                    distance_m: 1.5,
+                }],
+                ..tundra_night().exposure
+            },
+            ..tundra_night()
+        };
+        v.wet_s = 0.0;
+        run(&mut v, &cfg, &fire, 4.0 * HOUR);
+        assert!(v.body_c > 36.0, "{}", v.body_c);
+    }
+
+    #[test]
+    fn fed_dry_and_by_a_fire_on_the_tundra_stays_safe() {
+        let cfg = cfg();
+        let fire = Conditions {
+            exposure: Exposure {
+                fires: vec![temperature::FireNear {
+                    source: "block:campfire".into(),
+                    distance_m: 1.5,
+                }],
+                ..tundra_night().exposure
+            },
+            still: true,
+            ..tundra_night()
+        };
+        let mut v = Vitals::new(&cfg);
+        for _ in 0..(8.0 * HOUR) as usize {
+            v.food_fp = 80.0;
+            v.tick(&cfg, &fire, 1.0);
+        }
+        assert!(v.body_c > 36.0, "{}", v.body_c);
+        assert_eq!(v.cold_strain_c, 0.0);
+    }
+
+    #[test]
+    fn a_save_from_before_the_strains_loads_with_none() {
+        let cfg = cfg();
+        let v = Vitals::new(&cfg);
+        let mut ron = ron::to_string(&v).unwrap();
+        ron = ron
+            .replace(",heat_strain_c:0.0", "")
+            .replace(",cold_strain_c:0.0", "");
+        assert!(!ron.contains("_strain_c"), "{ron}");
+        let back: Vitals = ron::from_str(&ron).unwrap();
+        assert_eq!(back, v);
+    }
+
+    #[test]
+    fn the_measured_tundra_night_hungry_and_still_reaches_hypothermia() {
+        // Run 13's tundra at night: air 8.2 C, wind 3 m/s, feel 7.7 C.
+        let cfg = cfg();
+        let c = Conditions {
+            exposure: Exposure {
+                air_c: 8.2,
+                humidity: 0.82,
+                wind_mps: 3.0,
+                shaded: true,
+                ..Exposure::default()
+            },
+            still: true,
+            ..Conditions::default()
+        };
+        let mut v = Vitals::new(&cfg);
+        let mut t = 0.0;
+        while v.state(&cfg) != BodyState::Hypothermia && t < 10.0 * HOUR {
+            v.food_fp = 10.0;
+            v.tick(&cfg, &c, 1.0);
+            t += 1.0;
+        }
+        assert!(t > 2.0 * HOUR && t < 6.0 * HOUR, "{} h", t / HOUR);
     }
 }

@@ -83,7 +83,13 @@ pub fn clutter_on_ray(
     let toward = eye.normalize_or(Vec3::Y);
     let near = ((reach + 3.0) / PLANET_RADIUS).cos();
     let mut best: Option<ClutterHit> = None;
-    for record in fine.set.finest_records() {
+    let records = fine.set.finest_records();
+    for record in fine
+        .set
+        .finest_near(toward, reach + 3.0)
+        .into_iter()
+        .map(|i| &records[i])
+    {
         let up = Vec3::from_slice(&record.direction_height[..3]);
         if up.dot(toward) < near * up.length() {
             continue;

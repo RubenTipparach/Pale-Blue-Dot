@@ -342,6 +342,8 @@ pub(super) fn hold_weapons(
     let on_foot = walking.is_some_and(|w| w.active)
         || seated_afloat(aboard.as_deref(), view.as_deref(), &vehicles);
     let good = item.0.and_then(weapon_of).filter(|_| on_foot);
+    // In the left hand beside a tool: dual wielding, as `Hands::dual`
+    // reads it (`super::left_handed`).
     let left = tools.held().is_some();
     let t = time.elapsed_secs();
     let breath = settings.0.weapon.breathe_m * (t * 1.7).sin();

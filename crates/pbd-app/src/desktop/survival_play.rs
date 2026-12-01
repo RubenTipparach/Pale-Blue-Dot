@@ -137,6 +137,7 @@ impl Plugin for SurvivalPlayPlugin {
                     rain_catch,
                     put_on,
                     wear_from_deeds,
+                    move_broken.after(wear_from_deeds),
                     (on_death, wake_up, pick_bags).after(play::SurvivalTick),
                     draw_bags,
                     (paint_stack, paint_overlay, paint_wear).after(play::SurvivalTick),
@@ -424,6 +425,12 @@ fn spawn_hud(mut commands: Commands, kit: Res<UiKit>, assets: Res<AssetServer>) 
                             .shadow(ui_kit::INK)
                             .size(2),
                     );
+                    // Where the pack went (day pass 2026-12-01: the death
+                    // said nothing of it, and the map is how it is found).
+                    col.spawn(
+                        KitText::new(tr("survival.hud.pack_left"), ui_kit::LABEL)
+                            .shadow(ui_kit::INK),
+                    );
                     col.spawn((ui_kit::plaque(kit, Set::Stone, 70.0), WakeUp))
                         .with_children(|p| {
                             p.spawn(ui_kit::plaque_label(Set::Stone, tr("survival.hud.wake_up")));
@@ -558,18 +565,23 @@ fn paint_stack(
     }
     for (fill, mut node, mut colour) in &mut fills {
         let s = share(fill.0).clamp(0.0, 1.0);
-        node.width = percent(s * 100.0);
+        // Every write here only on a change (`survival-mode` design, "Run
+        // 7"): a `Node` written each frame is laid out again each frame.
+        let width = percent(s * 100.0);
+        if node.width != width {
+            node.width = width;
+        }
         let base = match fill.0 {
             Bar::Health => hp_colour(),
             Bar::Stamina => st_colour(),
             Bar::Food => fd_colour(),
             Bar::Water => wt_colour(),
         };
-        colour.0 = if flashing(fill.0) && !lit {
+        colour.set_if_neq(BackgroundColor(if flashing(fill.0) && !lit {
             base.with_alpha(0.3)
         } else {
             base
-        };
+        }));
     }
     // The strain owed, a faint band past the fill (the mockup's hatching),
     // flashing with the bar while winded.
@@ -580,8 +592,11 @@ fn paint_stack(
     };
     for (mut node, mut colour) in &mut strain {
         let s = ((v.stamina.pts + v.stamina.strain) / cfg.stamina.max_pts).clamp(0.0, 1.0);
-        node.width = px((BAR_W - 6.0) * s);
-        colour.0 = st_colour().with_alpha(strain_alpha);
+        let width = px((BAR_W - 6.0) * s);
+        if node.width != width {
+            node.width = width;
+        }
+        colour.set_if_neq(BackgroundColor(st_colour().with_alpha(strain_alpha)));
     }
     for mut node in &mut thermo {
         let display = if shown.thermometer {
@@ -594,8 +609,11 @@ fn paint_stack(
         }
     }
     for (mut node, mut colour) in &mut tube {
-        node.height = percent(((v.body_c - 33.0) / 8.0 * 100.0).clamp(8.0, 100.0));
-        colour.0 = temp_colour(v.body_c);
+        let height = percent(((v.body_c - 33.0) / 8.0 * 100.0).clamp(8.0, 100.0));
+        if node.height != height {
+            node.height = height;
+        }
+        colour.set_if_neq(BackgroundColor(temp_colour(v.body_c)));
     }
     // The kit font's own arrows (it has no degree sign: the unit is the
     // locale's).
@@ -613,16 +631,24 @@ fn paint_stack(
         if text.text != want {
             text.text = want;
         }
-        text.colour = temp_colour(v.body_c);
+        let colour = temp_colour(v.body_c);
+        if text.colour != colour {
+            text.colour = colour;
+        }
     }
     if let Some(icons) = icons {
         for (mut node, mut image) in &mut cause {
-            match survival.cause {
-                Some(c) => {
-                    node.display = Display::Flex;
-                    image.image = icons.cause(c);
-                }
-                None => node.display = Display::None,
+            let (display, want) = match survival.cause {
+                Some(c) => (Display::Flex, Some(icons.cause(c))),
+                None => (Display::None, None),
+            };
+            if node.display != display {
+                node.display = display;
+            }
+            if let Some(want) = want
+                && image.image != want
+            {
+                image.image = want;
             }
         }
     }
@@ -660,20 +686,30 @@ fn paint_overlay(
             (v.breath.breath_s / cfg.breath.under_s).min(v.breath.suit_s / cfg.suit_air.reserve_s);
         let left = (air.clamp(0.0, 1.0) * 10.0).ceil() as usize;
         for (b, mut image) in &mut bubble {
-            image.color = Color::WHITE.with_alpha(if b.0 < left { 1.0 } else { 0.18 });
+            // Written only on a change (`survival-mode` design, "Run 7").
+            let want = Color::WHITE.with_alpha(if b.0 < left { 1.0 } else { 0.18 });
+            if image.color != want {
+                image.color = want;
+            }
         }
     }
     let warn = playing && shown.is_some_and(|s| s.heat_warning);
     for mut node in &mut warning {
-        node.display = if warn { Display::Flex } else { Display::None };
+        let want = if warn { Display::Flex } else { Display::None };
+        if node.display != want {
+            node.display = want;
+        }
     }
     let said = survival.line.as_ref().filter(|_| playing && v.is_some());
     for mut node in &mut line {
-        node.display = if said.is_some() {
+        let want = if said.is_some() {
             Display::Flex
         } else {
             Display::None
         };
+        if node.display != want {
+            node.display = want;
+        }
     }
     if let Some(said) = said {
         for mut text in &mut line_text {
@@ -1169,6 +1205,13 @@ fn fires_near(
         return;
     }
     let toward = space.origin().up_at(feet.0);
+    // As far as a campfire's warmth reaches (`body.fires`), not a fixed 6 m.
+    let reach = pbd_app::survival::rules()
+        .body
+        .fires
+        .iter()
+        .find(|f| f.source == "block:campfire")
+        .map_or(6.0, |f| f.reach_m);
     for record in fine.set.finest_records() {
         if !campfires.iter().any(|e| e.cell == record.key()) {
             continue;
@@ -1177,7 +1220,7 @@ fn fires_near(
             .normalize_or(Vec3::Y)
             .distance(toward)
             * pbd_app::planet::PLANET_RADIUS;
-        if distance < 6.0 {
+        if distance < reach {
             fires.0.push(FireNear {
                 source: "block:campfire".into(),
                 distance_m: distance,
@@ -1232,7 +1275,28 @@ fn wear_from_deeds(
         if play::WearBook::of(&save).broken(tool, tier) {
             continue;
         }
-        if play::spend_wear(&mut save, tool, tier, action) == Spend::Broke {
+        let cfg = play::rules();
+        let wearer = pbd_core::survival::wear::Wearer::Tool(tool, tier);
+        let red = cfg.wear.red_below_share;
+        let was = play::WearBook::of(&save)
+            .wear(tool, tier)
+            .share(cfg, &wearer);
+        let spent = play::spend_wear(&mut save, tool, tier, action);
+        // A plain warning once, as the tool's bar turns red (engagement
+        // pass, 2026-11-30): the break is not a surprise.
+        if matches!(spent, Spend::Spent(_))
+            && was >= red
+            && play::WearBook::of(&save)
+                .wear(tool, tier)
+                .share(cfg, &wearer)
+                < red
+        {
+            survival.say(pbd_core::locale::tr_with(
+                "survival.nearly_broken",
+                &[("tool", &pbd_core::inventory::tool_title(tool, tier))],
+            ));
+        }
+        if spent == Spend::Broke {
             survival.say(pbd_core::locale::tr_with(
                 "survival.broke",
                 &[("tool", &pbd_core::inventory::tool_title(tool, tier))],
@@ -1247,6 +1311,50 @@ fn wear_from_deeds(
             }
         }
     }
+}
+
+/// A worn-out tool or weapon goes to the pack as its broken item (design
+/// 11, run 10), on the frame it breaks and on the first frame of a world
+/// saved while one stayed in its slot. Joined games take it from the host.
+fn move_broken(
+    mut save: ResMut<WorldSave>,
+    mut tools: ResMut<pbd_app::fish::ToolSlot>,
+    hotbar: Option<ResMut<pbd_app::hotbar::Hotbar>>,
+    walkers: Query<&avian3d::prelude::Position, With<Walker>>,
+    space: pbd_app::SimSpace,
+    sun: Option<Res<pbd_app::sky::Sun>>,
+    drops: Option<ResMut<pbd_app::drops::Drops>>,
+) {
+    let Some(mut hotbar) = hotbar else {
+        return;
+    };
+    if save.joined() || !save.mode().is_survival() {
+        return;
+    }
+    // The feet, for a broken one with no room in the pack (run 11).
+    let ground = match (walkers.single(), sun.as_deref(), drops.is_some()) {
+        (Ok(position), Some(sun), true) => {
+            let o = space.origin();
+            let feet = position.0 - o.up_at(position.0) * HALF_HEIGHT;
+            Some((o.to_world(feet).pos, sun.clock.seconds))
+        }
+        _ => None,
+    };
+    let (mut kit, mut slots) = (tools.0, hotbar.0.clone());
+    let mut dropped = Vec::new();
+    let moved = play::sweep_broken(&mut save, &mut kit, &mut slots, ground, &mut dropped);
+    if moved.is_empty() {
+        return;
+    }
+    info!("SURVIVAL to the pack broken: {moved:?}");
+    if !dropped.is_empty() {
+        info!("SURVIVAL pack full, broken dropped at the feet: {dropped:?}");
+        if let Some(mut drops) = drops {
+            drops.live.extend(dropped);
+        }
+    }
+    tools.0 = kit;
+    hotbar.0 = slots;
 }
 
 /// The wear bar along the bottom of the tool slot (design 11), Survival
@@ -1390,16 +1498,33 @@ fn recipes_for_mode(save: Res<WorldSave>, recipes: Option<ResMut<pbd_app::config
 /// dropped a step ahead with the player alive, for its look and its map
 /// marker), `bedroll` (a bedroll laid a step ahead), `still` (every still
 /// placed by `--place-row` given four sips of sea water and three minutes
-/// of boiling, so three are fresh). Once, at the start.
+/// of boiling, so three are fresh), `dry` (water 5, once) and
+/// `cold-start` (food 10 and wet, once) and `cold-meal` (as `cold-start`,
+/// with two roast meat in the pack, for warm food on a cold night). Once,
+/// at the start.
 fn instrument(
     mut commands: Commands,
     mut save: ResMut<WorldSave>,
     mut done: Local<u32>,
+    mut opened: Local<Option<(u64, f32)>>,
     time: Res<Time>,
 ) {
     let Ok(state) = std::env::var("PBD_SURVIVAL_STATE") else {
         return;
     };
+    // A world opened later in the run (`--new-world` switches a third of
+    // the way in) is set again from the start: overnight 6 found `dry`
+    // applied only to the memory world the switch then replaced.
+    let now = time.elapsed_secs();
+    match *opened {
+        Some((serial, _)) if serial == save.serial() => {}
+        Some(_) => {
+            *opened = Some((save.serial(), now));
+            *done = 0;
+        }
+        None => *opened = Some((save.serial(), 0.0)),
+    }
+    let since = now - opened.map_or(0.0, |(_, t)| t);
     if *done == 0 {
         save.identity.mode = Some(pbd_core::survival::WorldMode::Survival);
         *done = 1;
@@ -1407,13 +1532,24 @@ fn instrument(
     }
     // A moment in, once the server has the player; then held there each
     // frame, so a state the rules would move (a winded bar refills) is the
-    // one the shot shows. A death and a broken tool happen once.
+    // one the shot shows. A death and a broken tool happen once. After a
+    // switch, a little longer, for the load to place the player.
     // A still is placed by `--place-row` a few seconds in: fill it after.
-    let after_s = if state == "still" { 7.0 } else { 1.0 };
-    if time.elapsed_secs() < after_s {
+    let switched = opened.is_some_and(|(_, t)| t > 0.0);
+    let after_s = if state == "still" {
+        7.0
+    } else if switched {
+        4.0
+    } else {
+        1.0
+    };
+    if since < after_s {
         return;
     }
-    let once = matches!(state.as_str(), "dead" | "bag" | "bedroll" | "still" | "out");
+    let once = matches!(
+        state.as_str(),
+        "dead" | "bag" | "bedroll" | "still" | "out" | "dry" | "cold-start" | "cold-meal"
+    );
     if once && *done >= 2 {
         return;
     }
@@ -1512,6 +1648,22 @@ fn set_state(world: &mut World, state: &str, first: bool) {
             v.body_c = 34.8;
             v.health = 80.0;
             v.food_fp = 30.0;
+        }
+        // Set once, then left to the rules ("Heat and cold build over
+        // time"): a nearly empty water bar, for the heat's climb.
+        "dry" => v.water = 5.0,
+        // Set once: hungry and wet as after a swim, for the cold's fall.
+        "cold-start" | "cold-meal" => {
+            v.food_fp = 10.0;
+            v.wet_s = cfg.body.feel.wet_s;
+            if state == "cold-meal"
+                && let Some(meat) = pbd_core::goods::Good::by_code("roast-meat")
+            {
+                world
+                    .resource_mut::<Hotbar>()
+                    .0
+                    .give(pbd_core::inventory::Item::Good(meat), 2);
+            }
         }
         "under" => {
             v.breath.breath_s = 12.0;
@@ -1654,6 +1806,7 @@ mod tests {
             "survival.hud.heat_stroke",
             "survival.hud.you_died",
             "survival.hud.wake_up",
+            "survival.hud.pack_left",
             "survival.water",
         ] {
             assert_ne!(tr(key).to_string(), key, "{key}");

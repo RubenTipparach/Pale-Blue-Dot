@@ -3,3 +3,4 @@
 # checkout, Windows included.
 *.ron text eol=lf
 *.wgsl text eol=lf
+assets/checkpoints/** -text

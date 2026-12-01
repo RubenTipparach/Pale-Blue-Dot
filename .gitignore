@@ -18,3 +18,6 @@ __pycache__/
 # Repro records (`repro-capture`): Shift+Alt+F writes them beside saves/.
 /repro/
 logs/
+
+# Checkpoint worlds keep their edit logs (a global *.log ignore dropped them, run 9).
+!assets/checkpoints/**/*.log

@@ -9,6 +9,43 @@ right hand in all but name.
 
 ## Decisions
 
+### 0. Owner, 2026-11-29: the hands as drawn, the box on the right, the buttons
+
+Supersedes the hand assignment in 1 and the "only new behaviour" of 2.
+
+- On a shot with the spear (hotbar) in the left hand and the shovel (tool
+  slot) in the right: "I would argue hand holding items is correct, but the
+  gear equipment box should be on the right side". The drawing stays: the
+  selected hotbar item in the left hand, the tool slot's tool in the right.
+  The tool slot box moves to the right end of the hotbar, in the HUD (between
+  the hotbar and the coins, which move right by a slot) and in the pack's
+  HOTBAR row (the label on the left, the box over the last slot, its list
+  opening leftward). The G picker opens leftward from the box, so it stays
+  on screen at narrow widths.
+- On the buttons: "when dual weild, bot should nknow TO RIGHT CLICK to use
+  RIGHT HAND", then "the buttons CHANGE ONLY WHEN DUAL WEILD ACTIVE, if not
+  dual weilding, then left click is right hand". The rule
+  (`pbd_core::inventory::Hands`, fields `hotbar`, `slot`, `dual`):
+  - **Dual wielding** is a tool in the tool slot and a selected hotbar item
+    the drawing puts in the left hand beside it: a weapon or a light
+    (`held::left_handed`, the one predicate the drawing and the rule read).
+    Then the left button works the left hand (the weapon strikes, the light
+    is held) and the right button the right hand: the tool slot's tool digs.
+  - **Otherwise** one thing is in hand, drawn in the right: the left button
+    works it (a hotbar tool, else the tool slot's tool, else bare hands) and
+    the right button keeps its use from before dual wield: place a block, sow,
+    eat and the rest of the table in 2. A hotbar tool with a tool in the slot
+    is not dual: one tool is drawn, the hotbar's, and the left button swings
+    it. Blocks, seeds and food are not held in the left hand, so they never
+    make the hands dual; recommendation taken (ask only with screenshots).
+  - A rod in front fishes with both buttons and digs nothing, as before.
+- The same day, on the pack open with STATS, PACK and CRAFT side by side: "the 3
+  xs for closing the same panel hasnt been fixed". Panels open together show
+  one X, the rightmost, which closes them all (`menu::one_close_x`, over every
+  panel's X from `menu::close_x`); a panel open alone keeps its own.
+- Not built here: the bot (`showcase.rs`) follows this mapping in its own
+  commit.
+
 ### 1. The hands: one rule
 
 ```rust
@@ -76,6 +113,17 @@ today; a bare left hand digs bare as today.
   `held/weapon.rs`), cart/boat free-hand checks, paving's tick, tree-hit dust,
   survival bare-hand actions and the showcase bots; they read the tool slot
   as before.
+
+### 3b. A weapon beside a tool leaves the tool's button free (2026-11-30)
+
+Found by the survival bot (run 4): with a spear selected beside the shovel,
+no block could be dug at all. `combat::swing` set `CombatClaim` whenever a
+weapon was in hand, and `digging::dig_and_place` drops its aim and its
+stroke while the claim stands, so the right hand's tool never aimed or
+dug. The claim is now `weapon_claims`: a weapon held alone claims every
+click, as before; beside a tool (dual) it claims only while its own left
+button is down or its swing runs on, so the tool's aim shows and the right
+button digs. Pinned by `a_weapon_beside_a_tool_leaves_the_tools_button_to_dig`.
 
 ### 4. Lights and weapons
 

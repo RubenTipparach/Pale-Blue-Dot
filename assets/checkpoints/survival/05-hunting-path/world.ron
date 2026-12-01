@@ -1,0 +1,11 @@
+(
+    name: "survival8b",
+    seed: 1592598566,
+    made_unix_s: 1796049594,
+    played_unix_s: 1796145808,
+    position: Some((4290.106, 950.97815, -1946.1377)),
+    heading: Some((0.28877255, 0.43872514, 0.85095876)),
+    pitch: -0.1774039,
+    selected: 9,
+    world_seconds: Some(1372.509863096755),
+)

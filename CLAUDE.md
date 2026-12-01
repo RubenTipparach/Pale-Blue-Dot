@@ -395,6 +395,47 @@ seen the way the player sees it:
   game (owner: "I'd hold off on the water stuff until the lerp work is
   done").
 
+## A bot is never stuck (owner, 2026-12-01)
+
+**Standing instruction from the user:** "No such thing as stuck in this
+game. Place down blocks to rescue self", and "This is the reason why we
+have that place block under feet feature" (after repeated bot runs lost
+minutes in holes, pits, trenches and under overhangs, and the owner had
+to point it out more than once). The player can always get out, so the
+bot can too:
+- **Placing a block under the feet lifts the walker** (`digging.rs`,
+  "under the feet: lifted"). Jump, place a block under the feet at the
+  top of the jump, repeat: that is a pillar out of any hole, pit, trench
+  or water. It is the first answer to "stuck", not a last resort.
+- **Under an overhang or roof**, dig up through it first, then pillar.
+  Across a gap or water, place a bridge. Over a ledge too tall to jump,
+  place a step.
+- **Keep blocks in the pack.** A bot run carries a stack of a placeable
+  block (dirt, sand, stone) and tops it up when it runs low, so the way
+  out is always in hand.
+- **Detect stuck by progress, not by time alone.** Every act that moves
+  the bot checks progress toward its target. Stuck means:
+  - no real gain over a few seconds, measured as distance closed or
+    height gained;
+  - the feet more than a cell below the ground around;
+  - eyes under water too long;
+  - the same jump or route tried twice.
+
+  When it is stuck, run the one shared get-out routine in `showcase.rs`
+  (pillar, dig up, step, bridge), then replan from where it ends up.
+  Never retry the plan that just failed, and never wait out the act's
+  timeout.
+- **The bot does not dig itself in.** It does not dig more than a cell
+  below its feet unless the step asks for it, and never round a placed
+  station.
+- **Getting back to a place uses waypoints** (owner: "Use waypoints to get
+  back to campfire, that's what they're for"). Set a waypoint at a camp
+  or station when it is placed, and follow it back.
+- **A `SHOWCASE_STALL` is a bot bug to fix**, never a step to skip.
+  - First press the repro key (Shift+Alt+F) and record the bot's status.
+  - Fix the routine that let it happen.
+  - Resume from the last checkpoint.
+
 ## Ask the owner with a survey (owner, 2026-09-27)
 
 **Standing instruction from the user:** "you need some sort of survey form

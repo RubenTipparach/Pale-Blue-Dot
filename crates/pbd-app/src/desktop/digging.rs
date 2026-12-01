@@ -41,6 +41,19 @@ pub type Block = (u32, usize);
 /// the cracks leave it alone (`tool-crafting` decision 3).
 pub const TREE_LAYER: usize = usize::MAX;
 
+/// What the player is told when a block will not break, if anything. A
+/// worn-out tool goes to the pack (design 11, run 10), so "by hand" is only
+/// ever said with nothing in hand.
+fn refusal_line(why: Refusal) -> Option<pbd_core::locale::Localized> {
+    match why {
+        Refusal::NotByHand => Some(tr("digging.by_hand")),
+        Refusal::TierTooLow(tier) => {
+            Some(tr_with("digging.needs_pickaxe", &[("tier", &tier.name())]))
+        }
+        Refusal::NotADiggingTool | Refusal::NotABlock => None,
+    }
+}
+
 /// The block being broken and how far along it is (`pbd_core::dig`), kept
 /// between frames because breaking is a hold. The crack overlay reads
 /// `progress`.
@@ -354,6 +367,8 @@ pub fn apply_edit(
         drops,
         now_s,
     } = world;
+    // Run 11's measurement: where an edit's time goes before the copy.
+    let entered = std::time::Instant::now();
     if !pbd_core::accept::in_world(layer) {
         info!("edit refused: layer {layer} is bedrock or above the world");
         return None;
@@ -537,6 +552,7 @@ pub fn apply_edit(
     // journals the line the save always wrote. What it decides is what
     // happens; where it differs from the prediction above, its answer wins
     // and the difference is logged, for a playtest to find.
+    let before_decide = entered.elapsed();
     let sequenced = match save.decide_edit(edit, hands, &slots.0, dropped.as_ref()) {
         Ok(decided) => {
             if decided.slots != moved || decided.floats != taken_floats {
@@ -565,6 +581,7 @@ pub fn apply_edit(
     if was_placed {
         info!("REMOVED {was:?} at cell {cell} layer {layer} by the player, now {material:?}");
     }
+    let decided = entered.elapsed();
     slots.0 = moved;
     drops.live.extend(dropped);
     let started = std::time::Instant::now();
@@ -610,18 +627,22 @@ pub fn apply_edit(
     let set = Arc::new(set);
     contact.set_fine(&set);
     let contacted = started.elapsed();
-    // A `debug!` rather than an `info!`: it is one line per block edit, which
-    // is a wall of text while a player holds the button, and it is exactly
-    // what you want the moment an edit feels slow.
-    debug!(
-        "edit cost: clone {:.2} ms, repack+reconcile {:.2} ms, relight {:.2} ms, \
-         contact {:.2} ms, total {:.2} ms",
-        cloned.as_secs_f64() * 1000.,
-        (repacked - cloned).as_secs_f64() * 1000.,
-        (relit - repacked).as_secs_f64() * 1000.,
-        (contacted - relit).as_secs_f64() * 1000.,
-        contacted.as_secs_f64() * 1000.,
-    );
+    // Behind `PBD_EDIT_COST`: it is one line per block edit, which is a wall
+    // of text while a player holds the button, and it is exactly what you
+    // want the moment an edit feels slow.
+    if edit_cost_logged() {
+        info!(
+            "edit cost: ask {:.2} ms, decide {:.2} ms, clone {:.2} ms, repack+reconcile \
+             {:.2} ms, relight {:.2} ms, contact {:.2} ms, total {:.2} ms",
+            before_decide.as_secs_f64() * 1000.,
+            (decided - before_decide).as_secs_f64() * 1000.,
+            cloned.as_secs_f64() * 1000.,
+            (repacked - cloned).as_secs_f64() * 1000.,
+            (relit - repacked).as_secs_f64() * 1000.,
+            (contacted - relit).as_secs_f64() * 1000.,
+            entered.elapsed().as_secs_f64() * 1000.,
+        );
+    }
     fine.set = set;
     fine.version += 1;
     Some(was)
@@ -675,6 +696,65 @@ pub fn server_worms(
     if let Some(columns) = columns {
         save.bypass_change_detection().set_worms(columns.worms());
     }
+}
+
+/// A worm region being gathered off the frame for the in-process server:
+/// its centre, the field it was gathered with, and the task.
+type WormRegionTask = bevy::tasks::Task<(Vec3, pbd_core::worms::WormField, pbd_core::worms::Worms)>;
+
+/// Keep the in-process server's worm region round the walker, gathered on
+/// the async pool (survival run 11: the server gathered the worms for each
+/// dug column on the frame, 7-8 ms of a dig's 15). When the walker leaves
+/// the region's middle, the next is gathered round it and handed over when
+/// it lands; until then a column is carved by its own gather, as before.
+pub fn warm_server_worms(
+    mut save: ResMut<WorldSave>,
+    walkers: Query<&avian3d::prelude::Position, With<pbd_app::walking::Walker>>,
+    space: pbd_app::SimSpace,
+    mut pending: Local<Option<WormRegionTask>>,
+) {
+    use bevy::tasks::{AsyncComputeTaskPool, block_on, futures_lite::future};
+    if let Some(task) = pending.as_mut() {
+        if let Some((centre, field, worms)) = block_on(future::poll_once(task)) {
+            *pending = None;
+            if save
+                .bypass_change_detection()
+                .set_worm_region(centre, &field, worms)
+            {
+                debug!("server worm region gathered round {centre}");
+            }
+        }
+        return;
+    }
+    let Ok(position) = walkers.single() else {
+        return;
+    };
+    let direction = space
+        .origin()
+        .to_world(position.0)
+        .pos
+        .normalize_or_zero()
+        .as_vec3();
+    if direction == Vec3::ZERO || save.worm_region_near(direction) {
+        return;
+    }
+    let field = save.worm_field();
+    *pending = Some(AsyncComputeTaskPool::get().spawn(async move {
+        let worms = pbd_core::worms::gather(
+            &field,
+            pbd_app::planet::terrain_config(),
+            direction,
+            pbd_server::WORM_REGION_M,
+        );
+        (direction, field, worms)
+    }));
+}
+
+/// Whether the edit's cost lines are logged (`PBD_EDIT_COST=1`, a
+/// measurement instrument: `debug!` is compiled out of the fast build).
+fn edit_cost_logged() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os("PBD_EDIT_COST").is_some())
 }
 
 /// The eye ray, the click, and the two verbs.
@@ -753,8 +833,8 @@ pub fn dig_and_place(
         return;
     }
     // Which hand works the ground (`dual-wield` design 1 and 2): the left
-    // button the tool slot's tool, the right button a tool picked on the
-    // hotbar.
+    // button a tool picked on the hotbar, the right button the tool slot's
+    // tool.
     let hands = tools.hands(Some(&*slots));
     let hand = hands.working(
         buttons.pressed(MouseButton::Left),
@@ -857,6 +937,21 @@ pub fn dig_and_place(
         }
         sample
     });
+    // An empty bucket over open water with no ground in reach (a bank above
+    // the sea, run 5): the ray stops at the water, as the bucket's own march
+    // below does, so the click has a target and the bucket fills.
+    let empty_bucket = slots.held().map(|stack| stack.item) == Some(Item::Good(Good::BUCKET));
+    let target = match target {
+        None if empty_bucket => aim::march_to(eye, look, reach, |point| {
+            sample_at(&fine, &contact, point).map(|mut s| {
+                if material_of(&fine, &edits, (s.cell, s.layer)) == Some(Material::Water) {
+                    s.solid = true;
+                }
+                s
+            })
+        }),
+        found => found,
+    };
     aimed.target = target;
     if lifted {
         if let Some(ground) = ground.as_mut() {
@@ -1005,7 +1100,7 @@ pub fn dig_and_place(
         return;
     };
 
-    // The left button is the tool in hand's, and breaking is a HOLD: the
+    // The working hand's button is its tool's, and breaking is a HOLD: the
     // block goes when the button has been down on it for its break time
     // (`pbd_core::dig`). A rod casts rather than digs, and the fishing system
     // has that button; bare hands break nothing (`inventory-grid` decision
@@ -1027,16 +1122,9 @@ pub fn dig_and_place(
     // Say once, on the press, why a block will not break.
     if buttons.just_pressed(button)
         && let Err(why) = secs
+        && let Some(line) = refusal_line(why)
     {
-        let wall_s = time.elapsed_secs();
-        match why {
-            Refusal::NotByHand => note.say(wall_s, tr("digging.by_hand")),
-            Refusal::TierTooLow(tier) => note.say(
-                wall_s,
-                tr_with("digging.needs_pickaxe", &[("tier", &tier.name())]),
-            ),
-            Refusal::NotADiggingTool | Refusal::NotABlock => {}
-        }
+        note.say(time.elapsed_secs(), line);
     }
     // What the stroke meets (`held-swing` decision 11): a block under a
     // standing tree, or one too hard for the digger, is a thud; a cell
@@ -1053,6 +1141,8 @@ pub fn dig_and_place(
         .step(dt, held, secs.map(|secs| (block, secs)), between);
     if let Step::Broken((cell, layer)) = step {
         let wall_s = time.elapsed_secs();
+        // Run 11's measurement: the finds before the edit, the edit, after.
+        let dig_started = std::time::Instant::now();
         let was = material_of(&fine, &edits, (cell, layer));
         // A station with work in it is not broken (decision 7): nothing in a
         // queue is lost to a pick.
@@ -1112,7 +1202,8 @@ pub fn dig_and_place(
                 bait.map(Item::Good),
             ])
         };
-        if let Some(taken) = apply_edit(
+        let found = dig_started.elapsed();
+        let applied = apply_edit(
             &mut Edited {
                 fine: &mut fine,
                 contact: &mut contact,
@@ -1125,7 +1216,16 @@ pub fn dig_and_place(
             cell,
             layer,
             Material::Air,
-        ) {
+        );
+        let edited = dig_started.elapsed();
+        if edit_cost_logged() {
+            info!(
+                "dig cost: finds {:.2} ms, edit {:.2} ms",
+                found.as_secs_f64() * 1000.,
+                (edited - found).as_secs_f64() * 1000.
+            );
+        }
+        if let Some(taken) = applied {
             for good in [seed, find, bait].into_iter().flatten() {
                 gained.write(pbd_app::hotbar::Gained {
                     item: Item::Good(good),
@@ -1165,7 +1265,8 @@ pub fn dig_and_place(
         return;
     }
 
-    // With a line out, the right button winds it in and places nothing. This
+    // The left hand places what the hotbar holds (`dual-wield`, owner
+    // 2026-11-29). With a line out, it places nothing. This
     // runs before the fishing system, so it sees the line as it was when the
     // button went down.
     let line_out = fishery.is_some_and(|f| f.line.phase != pbd_core::fishing::Phase::Ready);
@@ -1481,7 +1582,13 @@ pub fn tree_or_snag_on_ray(
     let toward = eye.normalize_or(Vec3::Y);
     let near = ((aim::REACH_M + 3.0) / PLANET_RADIUS).cos();
     let mut best: Option<(f32, u32)> = None;
-    for record in fine.set.finest_records() {
+    let records = fine.set.finest_records();
+    for record in fine
+        .set
+        .finest_near(toward, aim::REACH_M + 3.0)
+        .into_iter()
+        .map(|i| &records[i])
+    {
         let up = Vec3::from_slice(&record.direction_height[..3]);
         let Some(up) = up.try_normalize() else {
             continue;
@@ -2346,6 +2453,35 @@ mod tree_tests {
     }
 }
 
+/// Run 10, the owner's "TOO HARD TO DIG BY HAND" with a pickaxe drawn: a
+/// station picked on the hotbar and a pickaxe in the tool slot dig with the
+/// pickaxe; the "by hand" refusal came from the pickaxe being worn out
+/// (`HeldBroken`, design 11). A worn-out tool now leaves for the pack.
+#[cfg(test)]
+mod refusal_tests {
+    use super::*;
+    use pbd_core::inventory::{Equipment, Hand, Hands, Tier};
+
+    #[test]
+    fn a_station_on_the_hotbar_and_a_pickaxe_in_the_slot_dig_stone_with_the_pickaxe() {
+        let equipment =
+            Equipment::from_tiers([None, None, Some(Tier::Stone), None], Some(Tool::Pickaxe));
+        let hands = Hands {
+            hotbar: Some(Item::Block(Material::Campfire)),
+            slot: equipment.held(),
+            dual: false,
+        };
+        assert!(!hands.bare(Hand::Left));
+        assert_eq!(
+            hands.digging(Hand::Left, &equipment).map(|(t, _)| t),
+            Some(Tool::Pickaxe)
+        );
+        let secs = pbd_core::dig::DigSettings::default()
+            .secs_by(Material::Stone, Digger::Tool(Tool::Pickaxe, Tier::Stone));
+        assert!(secs.is_ok(), "{secs:?}");
+    }
+}
+
 /// `placed-blocks-keep-material`: what a placed block gives back when it is
 /// dug, wherever it was put down.
 #[cfg(test)]
@@ -2563,7 +2699,8 @@ mod felled_tree_tests {
             .expect("a tree near the spawn")
     }
 
-    /// Hold the left button with a shovel for `frames`, looking at the foot
+    /// Hold the right button with a shovel in the tool slot (the right
+    /// hand, `dual-wield`) for `frames`, looking at the foot
     /// of a tree that is felled or standing: the logs the tree has given and
     /// the cells dug.
     fn hold_at_the_foot(felled: bool, frames: usize) -> (u16, usize) {

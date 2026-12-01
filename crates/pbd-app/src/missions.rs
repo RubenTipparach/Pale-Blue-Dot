@@ -239,7 +239,22 @@ pub struct Counting<'w, 's> {
     cooked: MessageReader<'w, 's, Cooked>,
     did: MessageReader<'w, 's, Did>,
     heard: ResMut<'w, Happenings>,
-    eco: Option<Res<'w, crate::economy::Economy>>,
+    eco: Option<ResMut<'w, crate::economy::Economy>>,
+    intro: Option<Res<'w, IntroDone>>,
+}
+
+/// A test start past the intro (`--intro-done`, `survival-mode` design,
+/// "Run 8"): on joining a world whose record has not got it, "Make a fire"
+/// is marked done, and with it every mission above it.
+#[derive(Resource, Clone, Copy, Debug, Default)]
+pub struct IntroDone;
+
+/// The mission the intro ends on.
+pub const INTRO_LAST: &str = "fire";
+
+/// Mark the intro done in `progress` when it is not: whether it changed.
+pub fn mark_intro(progress: &mut Progress) -> bool {
+    progress.done.insert(INTRO_LAST.to_string())
 }
 
 /// What the messages of this frame mean to the chain.
@@ -357,6 +372,11 @@ pub fn count(mut c: Counting) {
         missions.progress = progress_of(&save);
         missions.notice = None;
         missions.joined = Some(save.serial());
+        if c.intro.is_some() && mark_intro(&mut missions.progress) {
+            info!("INTRO_DONE the intro marked done");
+            done.push(INTRO_LAST.to_string());
+            changed = true;
+        }
         let step = missions.progress.settle(chain, &state);
         for id in &step.done {
             info!("mission {id} is met by what the world holds");
@@ -380,15 +400,55 @@ pub fn count(mut c: Counting) {
         info!("the path picker is offered: {offer:?}");
         missions.offer = Some(offer);
     }
-    if changed {
-        let record = StoredRecord::of(
+    // A mission's coins (Survival's paths; the starter trunk pays none),
+    // each once, its purse line beside the record.
+    let mut purse = c.eco.as_deref().map(|e| e.purse.clone());
+    let mut coins = 0;
+    if let Some(purse) = purse.as_mut() {
+        for id in &done {
+            let Some(m) = chain.get(id).filter(|m| m.coins > 0) else {
+                continue;
+            };
+            if purse
+                .pay_once(
+                    pbd_core::economy::coins::Reason::Mission,
+                    &format!("{MISSIONS_KIND}:{id}"),
+                    u64::from(m.coins),
+                )
+                .is_some()
+            {
+                coins += u64::from(m.coins);
+            }
+        }
+    }
+    if changed || coins > 0 {
+        let mut lines = Vec::new();
+        if coins > 0
+            && let Some(purse) = purse.as_ref()
+        {
+            use pbd_core::economy::coins::{PURSE_ID, PURSE_KIND, PURSE_SCHEMA};
+            lines.push(StoredRecord::of(PURSE_KIND, PURSE_ID, PURSE_SCHEMA, purse));
+        }
+        lines.push(StoredRecord::of(
             MISSIONS_KIND,
             MISSIONS_ID,
             MISSIONS_SCHEMA,
             &missions.progress,
-        );
-        if save.store(&Author::Player(0), vec![record]).is_some() {
+        ));
+        if save.store(&Author::Player(0), lines).is_some() {
             save.note_record_kinds(&[(MISSIONS_KIND, MISSIONS_SCHEMA)]);
+            if coins > 0
+                && let (Some(purse), Some(eco)) = (purse, c.eco.as_deref_mut())
+            {
+                use pbd_core::economy::coins::{PURSE_KIND, PURSE_SCHEMA};
+                save.note_record_kinds(&[(PURSE_KIND, PURSE_SCHEMA)]);
+                info!("missions paid {coins}: purse {}", purse.coins);
+                eco.purse = purse;
+                eco.notice = Some((
+                    crate::ui_kit::tr_with("missions.coins", &[("count", &coins)]),
+                    crate::economy::NOTICE_S,
+                ));
+            }
         } else {
             warn!("missions not saved: the save writer has failed");
         }

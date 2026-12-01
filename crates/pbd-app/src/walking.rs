@@ -480,6 +480,12 @@ pub struct WalkingState {
     /// (`swimming` 6): it rises at full strength, with land gravity and no
     /// drag. Any other rise in water is swimming.
     wade_jump: bool,
+    /// Stood on the bed of wading water that is over the eyes (1.6-2.1 m,
+    /// two layers): the body treads, rising head out, until it stands head
+    /// out again, leaves the water, or the bed under it falls past wading
+    /// depth (survival run 14: a player stood at a lake's edge to drink
+    /// drowned in place, grounded with the eyes under, never swimming).
+    treading: bool,
     heading: Vec3,
     up: Vec3,
     pitch: f32,
@@ -764,6 +770,7 @@ fn setup_walking(world: &mut World) {
         jump: false,
         jump_held: false,
         wade_jump: false,
+        treading: false,
         scripted: false,
         heading: match config.restored {
             Some(pose) => tangent_heading(pose.heading, up),
@@ -1106,8 +1113,118 @@ pub fn new_world_up(ground: &PlanetContact, sea_radius: f32, direction: Vec3, ex
     let center = new_world_start(ground, sea_radius, direction);
     // Cosmetic trunks occupy cell centers. Start four metres beside the
     // trunk, still safely inside this cap.
-    (center * ground.sample(center).radius + tangent_heading(Vec3::Y.cross(center), center) * 4.0)
-        .normalize()
+    let beside = (center * ground.sample(center).radius
+        + tangent_heading(Vec3::Y.cross(center), center) * 4.0)
+        .normalize();
+    open_ground_near(ground, sea_radius, beside)
+}
+
+/// How far a start keeps from any trunk, metres: a conifer's lowest
+/// boughs reach about five metres out (the tundra start, overnight pass 2).
+pub const CROWN_CLEAR_M: f32 = 6.5;
+
+/// How far the nearest trunk stands from `direction`, metres, up to
+/// [`CROWN_CLEAR_M`] (that when none is nearer). Read from the drawn fine
+/// records where the tier is resident (`ground`), else from the generator
+/// (each cell's tree roll and surface word); a new world has no felled
+/// trees.
+pub fn trunk_clearance(ground: Option<&PlanetContact>, direction: Vec3) -> f32 {
+    use pbd_core::cell_key;
+    let direction = direction.normalize();
+    let Some(key) = pbd_core::roads::nearest_key(direction) else {
+        return CROWN_CLEAR_M;
+    };
+    let table = &crate::planet::terrain_config().trees;
+    let radius = crate::planet::terrain_config().radius_m;
+    // Three rings of cells cover the reach at 2.8 m tiles.
+    let mut cells = vec![key];
+    for _ in 0..3 {
+        let next: Vec<u32> = cells
+            .iter()
+            .flat_map(|&k| pbd_core::roads::neighbours(k))
+            .collect();
+        cells.extend(next);
+        cells.sort_unstable();
+        cells.dedup();
+    }
+    let mut nearest = CROWN_CLEAR_M;
+    for k in cells {
+        let (Some(a), Some(d)) = (cell_key::unpack(k), cell_key::key_direction(k)) else {
+            continue;
+        };
+        let off = d.angle_between(direction) * radius;
+        if off >= nearest {
+            continue;
+        }
+        let grows = match ground.and_then(|g| g.finest_record(d)) {
+            Some(r) if r.key() == k => {
+                pbd_core::flora::grows_tree(table, r.spare[0], r.metadata[1])
+            }
+            _ => {
+                let word = crate::planet::terrain::surface_code(
+                    d,
+                    crate::planet::terrain::surface_height(d),
+                );
+                // An edge cell is reached from more than one face; its roll
+                // is the face the record was built from, so any counts.
+                cell_key::addresses(a)
+                    .into_iter()
+                    .any(|at| pbd_core::flora::grows_tree(table, cell_key::old_hash(at), word))
+            }
+        };
+        if grows {
+            nearest = off;
+        }
+    }
+    nearest
+}
+
+/// Whether a tree's trunk stands within [`CROWN_CLEAR_M`] of `direction`,
+/// so its crown would hang over a player stood there.
+pub fn tree_near(ground: Option<&PlanetContact>, direction: Vec3) -> bool {
+    trunk_clearance(ground, direction) < CROWN_CLEAR_M
+}
+
+/// The open ground nearest `up`: `up` itself when no trunk stands within
+/// [`CROWN_CLEAR_M`], else the first dry point on rings three metres apart
+/// (out to 60 m) with none; in a forest too close for that, the dry point
+/// furthest from any trunk. A start in a tree's crown is a spawn bug, not a
+/// look (`survival-mode`, overnight pass 2).
+pub fn open_ground_near(ground: &PlanetContact, sea_radius: f32, up: Vec3) -> Vec3 {
+    let up = up.normalize();
+    let here = trunk_clearance(Some(ground), up);
+    if here >= CROWN_CLEAR_M {
+        info!("SPAWN_OPEN kept: no trunk within {CROWN_CLEAR_M} m");
+        return up;
+    }
+    let radius = crate::planet::terrain_config().radius_m;
+    let east = tangent_heading(Vec3::Y.cross(up), up);
+    let north = up.cross(east);
+    let mut best = (here, up, 0);
+    for ring in 1..=20 {
+        let r = ring as f32 * 3.0 / radius;
+        let bearings = 6 * ring;
+        for k in 0..bearings {
+            let a = k as f32 / bearings as f32 * std::f32::consts::TAU;
+            let d = (up + (east * a.cos() + north * a.sin()) * r).normalize();
+            if ground.sample(d).radius <= sea_radius + 0.5 {
+                continue;
+            }
+            let clear = trunk_clearance(Some(ground), d);
+            if clear >= CROWN_CLEAR_M {
+                info!("SPAWN_OPEN moved {} m off a tree's crown", ring * 3);
+                return d;
+            }
+            if clear > best.0 + 0.5 {
+                best = (clear, d, ring * 3);
+            }
+        }
+    }
+    info!(
+        "SPAWN_OPEN moved {} m to the clearest ground: nearest trunk {:.1} m (was {here:.1} m)",
+        best.2, best.0
+    );
+    best.1
 }
 
 /// Stand the walker at a NEW world's spawn round `direction` (the launch's
@@ -1129,6 +1246,7 @@ pub fn arrive_new(world: &mut World, direction: Vec3) {
         .is_some_and(|save| save.mode().is_survival());
     if survival && !exact {
         up = survival_start(world.resource::<PlanetContact>(), sea, up);
+        up = open_ground_near(world.resource::<PlanetContact>(), sea, up);
     }
     world.resource_mut::<WalkingState>().spawn_direction = up;
     place_walker(world, up, None);
@@ -1417,7 +1535,18 @@ fn drive_walker(
         // is what makes a swimmer always take gravity and never get the
         // standing jump. Wading, feet down and head out, stays grounded.
         let wading = wet.wading(&config);
-        if wet.eyes && !wading {
+        // Treading (run 14): stood on the bed with the eyes under, the body
+        // rises head out; deep water under it again, or the head out with
+        // the feet down, ends it. A diver over deep water is never treading.
+        state.treading = treads(
+            state.treading,
+            wet,
+            wading,
+            ground.grounded,
+            || sea.depth_to_bed(&config, o.query_point(position)),
+            &config,
+        );
+        if wet.eyes && (!wading || state.treading) {
             ground.grounded = false;
         }
         // MEASUREMENT (`bot-path-planner` design 7): a walker that will not
@@ -1471,7 +1600,7 @@ fn drive_walker(
         let swimming = (wet.eyes && !wading) || (wet.body && !ground.grounded);
         // Winded or passed out in deep water the body floats head out
         // (design 12, 14): it rises while the eyes are under.
-        let floating = limits.floats() && swimming && wet.eyes;
+        let floating = (limits.floats() && swimming && wet.eyes) || (state.treading && wet.eyes);
         if let Some(activity) = activity.as_deref_mut() {
             let moving = state.axes.length() > 0.1;
             activity.head_in_water = wet.eyes;
@@ -1546,6 +1675,30 @@ fn drive_walker(
             scene.gravity_at(position).acceleration().as_vec3() * gravity_scale,
         );
     }
+}
+
+/// Whether the walker treads water this frame (survival run 14). Wading
+/// water is up to two layers over the feet, the eyes are at 1.6 m: between
+/// the two a walker on the bed stood with its eyes under and drowned. It
+/// starts on the bed (`grounded`, wading, the eyes under) and holds while
+/// the body is in wading water over a bed no deeper than wading depth; it
+/// ends with the feet down and the head out, or out of the water.
+/// `depth_to_bed` is asked only while treading.
+pub(crate) fn treads(
+    was: bool,
+    wet: WaterState,
+    wading: bool,
+    grounded: bool,
+    depth_to_bed: impl FnOnce() -> f32,
+    config: &WalkingConfig,
+) -> bool {
+    if !wet.body || (grounded && !wet.eyes) {
+        return false;
+    }
+    if !was {
+        return grounded && wading && wet.eyes;
+    }
+    depth_to_bed() <= config.water_wade_depth
 }
 
 /// Where the walker is against the water, as the reference asks it: three
@@ -1632,6 +1785,72 @@ impl Sea<'_> {
             depth: (surface - feet).max(0.0),
         }
     }
+
+    /// How deep the water is at `point` from its surface down to the bed,
+    /// metres; 0 out of the water. What a fall into water is judged by
+    /// (`survival-mode` design 3, run 9): [`WaterState::depth`] is the water
+    /// over the feet, a few centimetres on the frame a falling body first
+    /// gets wet, so every water landing read as no depth and hurt as ground.
+    pub(crate) fn depth_to_bed(&self, config: &WalkingConfig, point: Vec3) -> f32 {
+        let state = self.state(config, point);
+        if !state.body {
+            return 0.0;
+        }
+        let direction = point.normalize_or(Vec3::Y);
+        let feet = point.length() - HALF_HEIGHT;
+        let floor = PLANET_RADIUS + crate::planet::surface_height(direction);
+        let sea_level = PLANET_RADIUS + crate::planet::terrain_config().sea_level_m;
+        let surface = water_cells_top(feet + state.depth, self.sheet_radius(), sea_level);
+        water_to_bed(surface, feet, floor, |r| {
+            self.terrain
+                .column_material(direction * r)
+                .map(|m| !(m.is_water() || m == pbd_core::terrain::Material::Air))
+        })
+    }
+}
+
+/// The top of the water's cells over a swimmer at `surface`: the sea's
+/// level where the surface is the drawn sheet, which the water pass draws
+/// `depth_offset_m` under it (run 10: water two layers deep read 1.6 m
+/// from the sheet, one layer), and the surface itself for a pool or a
+/// river at its own level.
+fn water_cells_top(surface: f32, sheet: f32, sea_level: f32) -> f32 {
+    if (surface - sheet).abs() < 0.01 {
+        sea_level.max(surface)
+    } else {
+        surface
+    }
+}
+
+/// The water's depth from `surface` down to the bed under `feet`: the
+/// first solid layer met stepping down from the feet a layer at a time
+/// (`solid_at(radius)`, `None` off the column tier, where the height
+/// field's `floor` is the bed). At most 64 layers. The bed is the top of
+/// that solid layer, on the layer's boundary, not the feet less a whole
+/// number of steps (run 10: that was up to half a layer off either way, and
+/// water two layers deep read 1.55-1.83 m, one layer). A layer is the
+/// elevation step (1 m), not the walker's step height (1.05 m), which the
+/// count used to divide by.
+fn water_to_bed(
+    surface: f32,
+    feet: f32,
+    floor: f32,
+    solid_at: impl Fn(f32) -> Option<bool>,
+) -> f32 {
+    let step = crate::planet::terrain::ELEVATION_STEP;
+    let mut bed = feet;
+    for _ in 0..64 {
+        match solid_at(bed - 0.5 * step) {
+            None => return (surface - floor).max(0.0),
+            Some(true) => {
+                let solid = bed - 0.5 * step;
+                let top = PLANET_RADIUS + ((solid - PLANET_RADIUS) / step).floor() * step + step;
+                return (surface - top).max(0.0);
+            }
+            Some(false) => bed -= step,
+        }
+    }
+    (surface - bed).max(0.0)
 }
 
 /// Where the walker is against the water now, the same answer its own
@@ -2552,6 +2771,100 @@ mod swim_tests {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A new world never starts in a tree (overnight pass 2: the tundra
+    /// start stood the player in a crown). The generator's answer agrees with
+    /// the streamed records, and the open ground found beside a trunk has no
+    /// tree on or beside its cell in them either.
+    #[test]
+    fn a_start_beside_a_tree_moves_to_open_ground() {
+        let table = &crate::planet::terrain_config().trees;
+        let sea = crate::planet::terrain::PLANET_RADIUS;
+        let mut checked = 0;
+        for anchor in [
+            Vec3::new(0.3, 0.2, 1.0),
+            Vec3::new(-0.5, 0.1, 0.8),
+            Vec3::new(0.7, 0.4, -0.2),
+            Vec3::new(0.1, -0.3, 0.9),
+            // The tundra start that stood the player in a crown.
+            pbd_core::geo::direction(pbd_core::geo::LatLon {
+                lat: (-64.559_f32).to_radians(),
+                lon: 28.444_f32.to_radians(),
+            }),
+        ] {
+            let anchor = anchor.normalize();
+            let (fine, contact) = crate::planet::test_ground(anchor);
+            let records = fine.set.finest_records();
+            let grows = |d: Vec3| {
+                contact.finest_cell(d).is_some_and(|i| {
+                    let r = &records[i];
+                    pbd_core::flora::grows_tree(table, r.spare[0], r.metadata[1])
+                })
+            };
+            let Some(trunk) = records
+                .iter()
+                .filter(|r| pbd_core::flora::grows_tree(table, r.spare[0], r.metadata[1]))
+                .map(|r| Vec3::from_slice(&r.direction_height[..3]).normalize())
+                .find(|d| d.angle_between(anchor) * sea < 60.0)
+            else {
+                continue;
+            };
+            assert!(
+                tree_near(None, trunk),
+                "the generator sees the records' tree"
+            );
+            assert!(tree_near(Some(&contact), trunk), "and the records do");
+            assert!(trunk_clearance(Some(&contact), trunk) < 0.5);
+            let open = open_ground_near(&contact, 0.0, trunk);
+            let clear = trunk_clearance(Some(&contact), open);
+            assert!(clear >= 4.0, "a crown's width off any trunk: {clear} m");
+            assert!(!grows(open), "no tree in the records there");
+            checked += 1;
+        }
+        assert!(checked > 0, "no anchor stood a tree");
+    }
+
+    /// A fall's water is measured to its bed, not over the feet: a body
+    /// just wet over three layers of water reads three (run 9).
+    #[test]
+    fn the_water_is_measured_down_to_its_bed() {
+        let step = crate::planet::terrain::ELEVATION_STEP;
+        let bed = 100.0 - 3.0 * step;
+        let solid = |r: f32| Some(r < bed);
+        let depth = water_to_bed(100.0, 99.95, 0.0, solid);
+        assert!((depth - 3.0 * step).abs() < 1e-3, "{depth}");
+        // The bed is the solid layer's top wherever the feet are within a
+        // layer (run 10: feet a layer's fraction off read half a layer short).
+        for feet in [99.95, 99.6, 99.3, 99.05] {
+            let depth = water_to_bed(100.0, feet, 0.0, solid);
+            assert!((depth - 3.0 * step).abs() < 1e-3, "feet {feet}: {depth}");
+        }
+        // Off the tier the height field's floor is the bed.
+        assert_eq!(water_to_bed(100.0, 99.9, 96.0, |_| None), 4.0);
+        // Standing on the bed: only the water over the feet.
+        assert!(water_to_bed(100.0, 99.5, 0.0, |r| Some(r < 99.0)) < 1.01);
+    }
+
+    /// The sea's water is counted from its cells' top, the sea's level, not
+    /// from the sheet drawn under it (run 10): a sea two layers deep is two
+    /// layers, and a pool keeps its own level.
+    #[test]
+    fn the_seas_depth_is_counted_from_its_level_not_the_drawn_sheet() {
+        let (sheet, sea) = (99.6, 100.0);
+        assert_eq!(water_cells_top(sheet, sheet, sea), sea);
+        assert_eq!(
+            water_cells_top(103.0, sheet, sea),
+            103.0,
+            "a pool above the sea"
+        );
+        let solid = |r: f32| Some(r < 98.0);
+        let depth = water_to_bed(water_cells_top(sheet, sheet, sea), 99.0, 0.0, solid);
+        assert!((depth - 2.0).abs() < 1e-3, "{depth}");
+        assert_eq!(
+            (depth / crate::planet::terrain::ELEVATION_STEP + 1e-3).floor(),
+            2.0
+        );
+    }
     use crate::{CelestialScene, flight_view::FlightViewPlugin};
     use bevy::time::TimeUpdateStrategy;
     use std::time::Duration;
@@ -3096,6 +3409,44 @@ mod tests {
             "the walker should have fallen into the sea: feet at {feet:.2} against {sheet:.2}"
         );
         assert!(!app.world().get::<GroundState>(body).unwrap().grounded);
+    }
+
+    /// Treading (survival run 14): only from the bed with the eyes under
+    /// in wading water; held while the bed stays within wading depth; ended
+    /// by the head out with the feet down, or by deep water under the body.
+    #[test]
+    fn a_walker_on_the_bed_with_its_eyes_under_treads_until_its_head_is_out() {
+        let config = WalkingConfig::default();
+        let under = WaterState {
+            body: true,
+            eyes: true,
+            depth: 1.9,
+        };
+        let out = WaterState {
+            eyes: false,
+            depth: 1.5,
+            ..under
+        };
+        let wading = under.wading(&config);
+        assert!(wading, "1.9 m over the feet is wading water");
+        assert!(treads(false, under, wading, true, || 1.9, &config));
+        // Not from a swim: a diver sinking through it is not stood on a bed.
+        assert!(!treads(false, under, wading, false, || 1.9, &config));
+        // Held while rising and hovering at the eye line over a shallow bed.
+        assert!(treads(true, under, wading, false, || 1.9, &config));
+        assert!(treads(true, out, true, false, || 1.9, &config));
+        // Deep water under the body again: back to the reference's sinking.
+        assert!(!treads(true, under, wading, false, || 3.5, &config));
+        // Feet down, head out: stood on a shallower bed.
+        assert!(!treads(true, out, true, true, || 1.5, &config));
+        assert!(!treads(
+            true,
+            WaterState::default(),
+            false,
+            false,
+            || 0.0,
+            &config
+        ));
     }
 
     /// The reference's water model, at its own numbers: sinking is drag

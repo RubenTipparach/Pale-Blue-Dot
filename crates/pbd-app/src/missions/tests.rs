@@ -322,3 +322,12 @@ fn every_mission_has_its_words() {
         }
     }
 }
+
+/// `--intro-done`: "Make a fire" marked done once.
+#[test]
+fn the_intro_is_marked_done_once() {
+    let mut p = pbd_core::missions::Progress::default();
+    assert!(super::mark_intro(&mut p));
+    assert!(!super::mark_intro(&mut p), "once");
+    assert!(p.is_done(super::INTRO_LAST));
+}

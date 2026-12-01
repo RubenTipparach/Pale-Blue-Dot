@@ -14,7 +14,7 @@ use pbd_core::inventory::Item;
 use pbd_core::terrain::Material;
 
 /// The goods `--survival-kit` gives, in the pack's order.
-pub const KIT: [&str; 20] = [
+pub const KIT: [&str; 21] = [
     "raw-meat",
     "hide",
     "bone",
@@ -35,6 +35,8 @@ pub const KIT: [&str; 20] = [
     "wool-cloak",
     "bedroll",
     "meat-stew",
+    // The still is filled from a bucket of sea water.
+    "bucket",
 ];
 
 /// `--survival-kit`: give the kit once.
@@ -58,6 +60,39 @@ pub fn give_kit(launch: Res<super::Launch>, hotbar: Option<ResMut<Hotbar>>, mut 
     }
     hotbar.0 = slots;
     info!("SURVIVAL_KIT given");
+}
+
+/// `--intro-done`: the intro's results owned, once: stone axe, shovel and
+/// pickaxe in the tool slot (recorded in the save), a workbench and a
+/// campfire in the pack. The missions are marked by
+/// [`pbd_app::missions::IntroDone`].
+pub fn give_intro(
+    launch: Res<super::Launch>,
+    hotbar: Option<ResMut<Hotbar>>,
+    tools: Option<ResMut<pbd_app::fish::ToolSlot>>,
+    save: Option<ResMut<pbd_app::saves::WorldSave>>,
+    mut done: Local<bool>,
+) {
+    let (Some(mut hotbar), Some(mut tools), Some(mut save)) = (hotbar, tools, save) else {
+        return;
+    };
+    if !launch.intro_done || *done {
+        return;
+    }
+    *done = true;
+    use pbd_core::inventory::{Tier, Tool};
+    for tool in [Tool::Axe, Tool::Shovel, Tool::Pickaxe] {
+        let _ = tools.0.grant(tool, Tier::Stone);
+    }
+    save.record_hand(&tools.0);
+    let mut slots = hotbar.0.clone();
+    for m in [Material::Workbench, Material::Campfire] {
+        if slots.count(Item::Block(m)) == 0 {
+            slots.give(Item::Block(m), 1);
+        }
+    }
+    hotbar.0 = slots;
+    info!("INTRO_DONE tools and stations given");
 }
 
 /// `--lay-weapons <m>`: lay each weapon as a drop, in a row across the

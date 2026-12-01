@@ -1,0 +1,22 @@
+// Heat builds over time, then a drink (survival-mode, "Heat and cold build
+// over time", 2026-11-30): the trunk's start (feel about 25 C at midday),
+// started nearly out of water (`PBD_SURVIVAL_STATE=dry`, set once), in the
+// sun until the heat stroke, then to a river to drink, and the body falls.
+(
+    goal: "Goal: heat stroke when dry, then drink and recover",
+    at: Some((11.5085, -25.0992)),
+    hour: 11.0,
+    survival: true,
+    shots: [
+        (
+            caption: "Dry in the midday sun",
+            max_s: 900.0,
+            acts: [Look(0.0, 20.0, 1.0), Still, Hold("Shift+W", 20.0), Wait(150.0), Still, Wait(150.0), Still],
+        ),
+        (
+            caption: "Drink at a river",
+            max_s: 900.0,
+            acts: [Empty, Fresh, Empty, Drink(14), Still, Wait(150.0), Still],
+        ),
+    ],
+)

@@ -500,13 +500,16 @@
         ),
         // ---- Survival's paths (`survival-mode` design 18): in Survival worlds
         // only (`mode: survival`), each hanging off the fire. A sip of salt
-        // water is never a `drink` (design 15).
+        // water is never a `drink` (design 15). Each pays a few coins (3, or
+        // 5 for the harder ones; engagement pass 2026-11-30, recommendation
+        // taken) toward the town's trader.
         // -- Eat and drink.
         (
             id: "drink",
             branch: "eat-drink",
             icon: "goods/water-bucket",
             mode: survival,
+            coins: 3,
             needs: ["fire"],
             objectives: [
                 (kind: drink, what: "fresh|rain|bucket|still", count: 3),
@@ -518,6 +521,7 @@
             branch: "eat-drink",
             icon: "goods/apple",
             mode: survival,
+            coins: 3,
             needs: ["drink"],
             objectives: [
                 (kind: eat, what: "apple|cherry|mango|marula|papaya|pear|plum|egg", count: 2),
@@ -528,6 +532,7 @@
             branch: "eat-drink",
             icon: "goods/fried-egg",
             mode: survival,
+            coins: 3,
             needs: ["forage"],
             objectives: [
                 (kind: cook, what: "any", count: 1),
@@ -539,6 +544,7 @@
             branch: "eat-drink",
             icon: "goods/fibre",
             mode: survival,
+            coins: 3,
             needs: ["drink"],
             objectives: [
                 (kind: craft, what: "recipe:straw", count: 1),
@@ -549,6 +555,7 @@
             branch: "eat-drink",
             icon: "goods/fibre",
             mode: survival,
+            coins: 3,
             needs: ["straw"],
             objectives: [
                 (kind: drink, what: "cactus", count: 3),
@@ -560,6 +567,7 @@
             branch: "eat-drink",
             icon: "goods/bucket",
             mode: survival,
+            coins: 5,
             needs: ["drink"],
             objectives: [
                 (kind: place, what: "block:still", count: 1),
@@ -573,6 +581,7 @@
             branch: "hunting",
             icon: "goods/log",
             mode: survival,
+            coins: 3,
             needs: ["fire"],
             objectives: [
                 (kind: craft, what: "recipe:stone-spear", count: 1),
@@ -583,6 +592,7 @@
             branch: "hunting",
             icon: "missions/yard-hen",
             mode: survival,
+            coins: 5,
             needs: ["spear"],
             objectives: [
                 (kind: kill, what: "yard hen|hare|ridge goat", count: 1),
@@ -593,6 +603,7 @@
             branch: "hunting",
             icon: "goods/roast-meat",
             mode: survival,
+            coins: 3,
             needs: ["hunt"],
             objectives: [
                 (kind: cook, what: "roast-meat", count: 2),
@@ -604,6 +615,7 @@
             branch: "hunting",
             icon: "goods/leather",
             mode: survival,
+            coins: 3,
             needs: ["hunt"],
             objectives: [
                 (kind: gather, what: "hide", count: 1),
@@ -615,6 +627,7 @@
             branch: "hunting",
             icon: "goods/leather",
             mode: survival,
+            coins: 3,
             needs: ["dress"],
             objectives: [
                 (kind: craft, what: "leather", count: 1),
@@ -626,6 +639,7 @@
             branch: "hunting",
             icon: "goods/planks",
             mode: survival,
+            coins: 5,
             needs: ["tan"],
             objectives: [
                 (kind: craft, what: "recipe:bow", count: 1),
@@ -638,6 +652,7 @@
             branch: "hunting",
             icon: "goods/planks",
             mode: survival,
+            coins: 5,
             needs: ["bow"],
             objectives: [
                 (kind: kill, what: "long-shot", count: 1),
@@ -649,6 +664,7 @@
             branch: "hunting",
             icon: "tools/bronze-axe",
             mode: survival,
+            coins: 5,
             needs: ["long-shot"],
             after: ["smelt"],
             objectives: [
@@ -662,6 +678,7 @@
             branch: "hunting",
             icon: "goods/bronze-ingot",
             mode: survival,
+            coins: 5,
             needs: ["hunting-axe"],
             objectives: [
                 (kind: craft, what: "recipe:bronze-sword", count: 1),
@@ -673,6 +690,7 @@
             branch: "hunting",
             icon: "goods/bronze-ingot",
             mode: survival,
+            coins: 5,
             needs: ["sword"],
             objectives: [
                 (kind: drive_off, what: "predator", count: 1),
@@ -684,6 +702,7 @@
             branch: "shelter",
             icon: "lights/campfire",
             mode: survival,
+            coins: 5,
             needs: ["fire"],
             objectives: [
                 (kind: dawn, what: "night", count: 1),
@@ -695,6 +714,7 @@
             branch: "shelter",
             icon: "lights/campfire",
             mode: survival,
+            coins: 3,
             needs: ["first-night"],
             objectives: [
                 (kind: warm, what: "fire", count: 1),
@@ -706,6 +726,7 @@
             branch: "shelter",
             icon: "goods/wool",
             mode: survival,
+            coins: 3,
             needs: ["warm-up"],
             objectives: [
                 (kind: wear, what: "straw-hat|wool-cloak", count: 1),
@@ -716,6 +737,7 @@
             branch: "shelter",
             icon: "goods/water-bucket",
             mode: survival,
+            coins: 3,
             needs: ["first-night"],
             objectives: [
                 (kind: cool, what: "heat", count: 1),
@@ -726,6 +748,7 @@
             branch: "shelter",
             icon: "lights/torch",
             mode: survival,
+            coins: 3,
             needs: ["first-night"],
             after: ["torch"],
             objectives: [
@@ -737,6 +760,7 @@
             branch: "shelter",
             icon: "goods/water-bucket",
             mode: survival,
+            coins: 3,
             needs: ["relight"],
             objectives: [
                 (kind: douse, what: "fire", count: 3),
@@ -748,6 +772,7 @@
             branch: "water",
             icon: "water_life/sea_otter",
             mode: survival,
+            coins: 5,
             needs: ["fire"],
             objectives: [
                 (kind: swim, what: "water", count: 100),
@@ -758,6 +783,7 @@
             branch: "water",
             icon: "water_life/sea_otter",
             mode: survival,
+            coins: 3,
             needs: ["long-swim"],
             objectives: [
                 (kind: dive, what: "water", count: 1),
@@ -768,6 +794,7 @@
             branch: "water",
             icon: "water_life/sea_otter",
             mode: survival,
+            coins: 3,
             needs: ["hold-breath"],
             objectives: [
                 (kind: fall, what: "water", count: 1),

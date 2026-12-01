@@ -575,7 +575,7 @@ fn bench_repair(
     recipes: Res<pbd_app::config::Recipes>,
     mut save: ResMut<WorldSave>,
     mut hotbar: ResMut<Hotbar>,
-    tools: Res<pbd_app::fish::ToolSlot>,
+    mut tools: ResMut<pbd_app::fish::ToolSlot>,
     mut survival: ResMut<Survival>,
     (items, images): (Option<Res<ItemIcons>>, Res<Assets<Image>>),
     mut panel: Query<
@@ -605,7 +605,14 @@ fn bench_repair(
     let at_bench =
         at.0.and_then(|(cell, layer)| super::craft::station_row_at(&save, cell, layer))
             .is_some_and(|row| row.code == "workbench");
-    let worn = worn_in_hand(&save, &hotbar, &tools).filter(|_| at_bench);
+    // A broken tool selected in the hand is mended back into the tool
+    // (design 11, run 10); else the worn tool or weapon in hand.
+    let broken = play::places::broken_in_hand(hotbar.0.held().map(|s| s.item))
+        .filter(|_| save.mode().is_survival());
+    let worn = broken
+        .map(|(_, mend)| (mend, 0.0))
+        .or_else(|| worn_in_hand(&save, &hotbar, &tools))
+        .filter(|_| at_bench);
     let price =
         worn.and_then(|(mend, _)| play::places::mend_price(&recipes.0, play::rules(), mend));
     let show = worn.is_some() && price.is_some();
@@ -644,10 +651,19 @@ fn bench_repair(
         if state.disabled != short {
             state.disabled = short;
         }
-        if *interaction == Interaction::Pressed
+        let mended = *interaction == Interaction::Pressed
             && !short
-            && play::places::mend_at_bench(&mut save, &mut hotbar.0, mend, &price)
-        {
+            && match broken {
+                Some((good, _)) => play::places::mend_broken_at_bench(
+                    &mut save,
+                    &mut hotbar.0,
+                    &mut tools.0,
+                    good,
+                    &price,
+                ),
+                None => play::places::mend_at_bench(&mut save, &mut hotbar.0, mend, &price),
+            };
+        if mended {
             info!("SURVIVAL repaired the {mend:?} at the workbench");
             survival.say(tr_with("survival.repaired", &[("tool", &mend.title())]));
         }

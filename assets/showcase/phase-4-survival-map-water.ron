@@ -1,0 +1,24 @@
+// The map-guided water search (survival-mode, "Overnight pass 3",
+// 2026-12-01): a new Survival world past the intro, started exactly at a
+// dry spot given by `--at` (an exact start is not moved near water), with
+// no river or lake in the ground loaded round it. "Drink water" then finds
+// none loaded, reads the map's nearest fresh water and walks toward it
+// until it is loaded, then drinks. Played as
+// `--at <lat> <lon> --showcase phase-4-survival-map-water --intro-done`.
+(
+    goal: "Goal: find fresh water from a dry start, by the map",
+    hour: 9.0,
+    survival: true,
+    shots: [
+        (
+            caption: "A dry start",
+            max_s: 60.0,
+            acts: [Look(0.0, 0.0, 1.0), Still],
+        ),
+        (
+            caption: "Find fresh water and drink",
+            max_s: 900.0,
+            acts: [Empty, Fresh, Empty, Drink(5), Still],
+        ),
+    ],
+)

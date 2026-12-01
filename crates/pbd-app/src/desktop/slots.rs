@@ -469,33 +469,46 @@ pub fn own_icon(item: Item, items: &ItemIcons) -> Option<Handle<Image>> {
 /// own, whole and untinted, or a block's tile cropped from the atlas at its
 /// tint. Nothing, or art not loaded yet, paints it clear.
 pub fn paint_icon(
-    node: &mut ImageNode,
+    node: &mut impl std::ops::DerefMut<Target = ImageNode>,
     stack: Option<pbd_core::inventory::Stack>,
     items: &ItemIcons,
     images: &Assets<Image>,
 ) {
+    // Written only on a change (`survival-mode` design, "Run 7"): a `Mut`
+    // written every frame marks the image changed, and the hotbar's icons
+    // were re-extracted every frame for it.
+    let (image, rect, color) = icon_look(stack, items, images);
+    if node.image != image || node.rect != rect || node.color != color {
+        let node = &mut **node;
+        node.image = image;
+        node.rect = rect;
+        node.color = color;
+    }
+}
+
+/// What a slot's icon shows: its image, the atlas crop and the tint.
+fn icon_look(
+    stack: Option<pbd_core::inventory::Stack>,
+    items: &ItemIcons,
+    images: &Assets<Image>,
+) -> (Handle<Image>, Option<Rect>, Color) {
     let own = stack.and_then(|stack| own_icon(stack.item, items));
     if let Some(image) = own {
-        node.image = image;
-        node.rect = None;
-        node.color = Color::WHITE;
-        return;
+        return (image, None, Color::WHITE);
     }
-    node.image = items.atlas.clone();
+    let atlas = items.atlas.clone();
     let art = stack.and_then(|stack| match stack.item {
         Item::Block(material) => thumbnail(material),
         Item::Tool(_) | Item::Fish(_) | Item::Good(_) => None,
     });
     let Some((slot, tile, tint)) = art else {
-        node.color = Color::NONE;
-        return;
+        return (atlas, None, Color::NONE);
     };
     // The rect is in the image's own pixels, so it needs the loaded size.
     // Until the atlas has loaded there is nothing to crop to, and a
     // full-image icon would be sixteen tiles at once.
-    let Some(size) = images.get(&node.image).map(|image| image.size_f32()) else {
-        node.color = Color::NONE;
-        return;
+    let Some(size) = images.get(&atlas).map(|image| image.size_f32()) else {
+        return (atlas, None, Color::NONE);
     };
     let sheet = size / ATLAS_SHEETS;
     let step = sheet / ATLAS_TILES;
@@ -508,8 +521,11 @@ pub fn paint_icon(
     // 32 texels in the atlas with nothing bleeding into it, where the source
     // sheets had soft edges to keep clear of.
     let inset = step / 64.;
-    node.rect = Some(Rect::from_corners(min + inset, min + step - inset));
-    node.color = tint;
+    (
+        atlas,
+        Some(Rect::from_corners(min + inset, min + step - inset)),
+        tint,
+    )
 }
 
 /// What a slot's tooltip says: nothing for an empty slot; a tool's name and

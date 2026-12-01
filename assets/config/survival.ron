@@ -107,6 +107,10 @@
     body: (
         start_c: 37.0,
         time_constant_s: 240.0,
+        // Cooling with water at or over heat_strain.dry_from (overnight pass
+        // 2, 2026-12-01: about 1 C in 5 min after a drink was too slow to
+        // feel; 120 s halves the wait).
+        cool_watered_time_constant_s: 120.0,
         // Feel inside this range (deg C) is comfortable: the body heads for
         // `start_c`.
         comfort_c: (10.0, 26.0),
@@ -147,7 +151,9 @@
         // A fire's warmth: + `c` at the fire, falling in a straight line to
         // 0 at `reach_m`. A reach of 0 is a fire carried in hand.
         fires: [
-            (source: "block:campfire", c: 18.0, reach_m: 5.0),
+            // The campfire reaches 8 m (was 5; 2026-12-01: a player stood 4 m off
+            // on the tundra night felt 3 C of it and stayed cold for minutes).
+            (source: "block:campfire", c: 18.0, reach_m: 8.0),
             (source: "block:brazier", c: 14.0, reach_m: 4.0),
             (source: "held:torch", c: 3.0, reach_m: 0.0),
             // A forest fire's burning cell (`wildfire` design 10): + 20 C
@@ -171,6 +177,47 @@
         hurt_per_s: 0.2,
         // Health lost at once on a heat stroke.
         stroke_pts: 10.0,
+        // Heat and cold build over time (design, "Heat and cold build over
+        // time", owner 2026-11-30; rates a recommendation taken). Strains in
+        // deg C, rates per game hour (120 s of play), added to the target.
+        // Heat: rise x dryness (0 at dry_from water pts, 1 empty) x hotness
+        // ((feel - warm_from_c) / span_c, deg C, up to max_hotness) x
+        // (1 + exertion_mult sprinting).
+        heat_strain: (
+            rise_c_per_h: 1.6,
+            dry_from: 30.0,
+            warm_from_c: 14.0,
+            span_c: 6.0,
+            max_hotness: 1.0,
+            exertion_mult: 0.5,
+            recover_c_per_h: 2.0,
+            recover_watered_c_per_h: 4.0,
+            after_stroke_c: 0.5,
+            max_c: 5.0,
+        ),
+        // Cold: fall x coldness ((cold_from_c - feel) / span_c, deg C, up to
+        // max_coldness) x (1 + wet_add + hungry_add + still_add -
+        // exertion_sub, at least min_mult). By a fire, sheltered or not cold:
+        // recover_c_per_h.
+        cold_strain: (
+            fall_c_per_h: 0.5,
+            cold_from_c: 15.0,
+            span_c: 8.0,
+            max_coldness: 1.5,
+            wet_add: 1.0,
+            hungry_add: 0.5,
+            still_add: 0.4,
+            exertion_sub: 0.5,
+            min_mult: 0.25,
+            recover_c_per_h: 4.0,
+            max_c: 5.0,
+            // Warm food warms: a hot dish off the fire takes `warm_meal_c`
+            // of cold strain off and lifts a cold body `warm_meal_body_c`
+            // at once (never past 37 C).
+            warm_meal_c: 2.0,
+            warm_meal_body_c: 0.5,
+            warm_foods: ["grilled-fish", "chili-fish", "roast-meat", "meat-stew", "garden-stew", "baked-potato", "roast-turnip", "fried-egg", "steamed-mussels"],
+        ),
     ),
     // Design 14: a heat stroke passes the player out.
     pass_out: (

@@ -384,6 +384,7 @@ impl Plugin for PlanetPlugin {
         // The fine set's GPU image, after everything that makes a version
         // (`fine-set-upload` D2).
         .init_resource::<tier_gpu::PreparedGpu>()
+        .init_resource::<tier_gpu::TierImageJob>()
         .add_systems(
             Last,
             tier_gpu::pack_fine_gpu.before(crate::settings::PacingSet),
@@ -637,7 +638,7 @@ fn create_planet(
             edits.edits.cells()
         );
     }
-    let fine_count: usize = fine.levels.iter().map(Vec::len).sum();
+    let fine_count: usize = fine.levels.iter().map(|l| l.len()).sum();
     info!(
         "Planet ready: base L{} {} columns, fine L{}-L{} {} columns around the spawn, \
          12 pentagons, {:.1} MiB records, {:.2}s generation",
@@ -2952,8 +2953,13 @@ mod tests {
             "the lamps stay lit across a rebuild"
         );
         assert_eq!(
-            fine.set.levels.iter().map(Vec::len).collect::<Vec<_>>(),
-            launch.fine.levels.iter().map(Vec::len).collect::<Vec<_>>(),
+            fine.set.levels.iter().map(|l| l.len()).collect::<Vec<_>>(),
+            launch
+                .fine
+                .levels
+                .iter()
+                .map(|l| l.len())
+                .collect::<Vec<_>>(),
             "the fine set is the one a launch round the same place builds"
         );
         let dug = fine

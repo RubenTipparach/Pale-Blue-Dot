@@ -110,6 +110,10 @@ pub enum Act {
     /// Mark a place this many metres away on the map: open it with M, put
     /// the pointer on dry ground that far off, right-click, close it.
     Mark(f32),
+    /// A waypoint on the nearest placed campfire, as the Mark puts one
+    /// (owner, 2026-12-01: "Use waypoints to get back to campfire, that's
+    /// what they're for"). Injected by the bot when it uses a fire.
+    MarkFire,
     /// Plan from the map (`mission-playthrough` 5.8): open it with M, pick a
     /// layer by its legend row (`places`, `biomes`), find the pixel of a
     /// class of its key (`reef`, `kelp_forest`, `desert`) nearest the
@@ -215,6 +219,11 @@ pub enum Act {
     Furniture(String),
     /// A still, when `--showcase-stills` names a directory.
     Still,
+    /// MEASUREMENT (overnight 6, a frame-by-frame check of a dig beside
+    /// water): the work button held and a still on each of this many
+    /// frames, so a hole showing void or water left hanging for a frame is
+    /// seen in the frame it happens.
+    Burst(u32),
     /// Go to the nearest place of a kind (`mission-playthrough` design 5):
     /// `hot`, `temperate` or `cold` dry ground, a `reef` (swum onto) or a
     /// `town`.
@@ -240,8 +249,39 @@ pub enum Act {
     Revive,
     /// A key pressed once, as the player presses it (`F`, `W`, ...).
     Tap(String),
-    /// A key held for seconds.
+    /// A key held for seconds; `Shift+W` holds several together.
     Hold(String, f32),
+    /// Under water for up to seconds, or until the death screen: swum out
+    /// ahead to sea at least three metres deep, then every key let go, so
+    /// the walker sinks (the game has no dive key: a swimmer sinks unless
+    /// the jump is held).
+    Dive(f32),
+    /// Swim out from the shore on the surface for this many metres, the
+    /// jump held, heading away from the nearest dry ground.
+    SwimOut(f32),
+    /// At the nearest placed workbench with the worn tool or weapon in
+    /// hand: open it with F, press its REPAIR plaque, shut it
+    /// (`survival-mode` design 11).
+    Repair,
+    /// Walk to the nearest placed block of this code (`still`), look at it
+    /// and press F once, with what is in hand.
+    UseAt(String),
+    /// Build a pillar of this many blocks under the feet where the bot
+    /// stands, as a player does: a junk block (dirt, soil, grass, dry
+    /// grass, sand) in hand, looking straight down, a jump and the block
+    /// set under the feet at its top (`survival-mode` design, "Run 7").
+    Pillar(u32),
+    /// Off the top of a pillar or a ledge: "water" toward the nearest
+    /// water, "land" away from it, running and jumping for three seconds.
+    Leap(String),
+    /// To a shore cell whose next cell seaward is at least two layers deep
+    /// (`survival-mode` design, "Run 8"), standing on the dry cell, facing
+    /// the water.
+    DeepShore,
+    /// Off the top of a pillar at a walk, no jump and no run: "water"
+    /// toward the deep water `DeepShore` found, "land" away from the
+    /// nearest sea. Three seconds.
+    StepOff(String),
 }
 
 /// Where the showcases live.
