@@ -7486,6 +7486,15 @@ fn station(
                 bot.phase_s = 0.0;
                 return Status::Running;
             }
+            // A walk goes nowhere with a panel open (Day pass 2: the pack
+            // left open by the junk clearing, "walking to the campfire: 3.4
+            // m off" for a minute): shut it first, as a player would.
+            if s.screen != Screen::Playing {
+                if (bot.phase_s % 0.6) < s.dt * 1.5 {
+                    out.taps.push(KeyCode::Escape);
+                }
+                return Status::Running;
+            }
             if rise > 0.9 && tangent(at - s.feet, s.up).length() < 3.5 {
                 bot.climb(s, out);
             } else if bot.walk_to(s, out, at, 2.0) == Walked::There {
