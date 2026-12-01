@@ -124,5 +124,13 @@ now." Written up in the design before code.
   build, real time, the whole cutscene against step 2b in one sitting, twice: frames over 33 ms
   63, 51 (step 2b's 73.6 s) against 54, 54 (step 3's 106.6 s); p99 34.1, 33.4 against 31.4,
   31.4 ms; no `LATE_PIPELINE` in play. Still to do: the far worlds, the dish, the vortex, the
-  pee break, the motes in the beam, the cabin's star chart, and a release measurement.)
+  pee break, the motes in the beam, the cabin's star chart, and a release measurement.
+  2026-12-01, step 4 (partial): the question (the dish baked in `cabin.glb`), the vortex
+  (`tools/art/vortex_model.py`: the tunnel and seven lathed era stand-ins; the first era flies the
+  game's own baked props), the morning and the Missions screen's hint (design 23m to o). The first
+  bedroll sleep played through in a real run (`PBD_LAY_BEDROLL` + `PBD_KEY_SCRIPT` F): the cutscene
+  ran to its end, `intro.played` written, the clock at 06:00. Still to do: Sequoia's landing and the
+  pee break, the three far star systems with their kits and scaled space, the six eras' machines
+  not yet baked (car, steam train, sailing ship, aeroplane, jet, antimatter ship), the picker seen
+  after a real first sleep at A night's sleep, and the step 3 / step 4 measurement.)
 

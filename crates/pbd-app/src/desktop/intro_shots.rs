@@ -231,6 +231,150 @@ pub fn frame(camp: &Camp, t: f64) -> Frame {
     }
 }
 
+/// The shots after the voyage, s: the question, the vortex (five eras of
+/// `ERA_S` and a second), the morning (to the picker).
+pub const QUESTION_S: f64 = 16.0;
+/// When in the question the dish's 11 s of choreography starts (M41's QD).
+pub const DISH_AT: f64 = 5.0;
+pub const DISH_S: f64 = 11.0;
+pub const ERA_S: f64 = 3.2;
+pub const VORTEX_S: f64 = ERA_S * 5.0 + 1.0;
+pub const MORNING_S: f64 = 5.0;
+
+/// Where the vortex is, camp frame: high over the camp, out of everything.
+pub const VORTEX: DVec3 = DVec3::new(0.0, 30_000.0, 0.0);
+
+/// The dish in a frame of the question, cabin frame: where it hangs, the
+/// way its emitter points, the charge (0..1) and the shot (0..1); and
+/// whether the hatch shows.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Dish {
+    pub at: DVec3,
+    pub aim: DVec3,
+    pub charge: f64,
+    pub fire: f64,
+    pub hatch: f64,
+    pub shown: bool,
+}
+
+/// After the voyage: what the camera sees `t` s after the voyage ends.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum After {
+    /// In the cabin: the eye, the look, the dish, the white.
+    Question {
+        look: DQuat,
+        eye: DVec3,
+        dish: Dish,
+        flash: f64,
+    },
+    /// In the tunnel: the era, how far through it, the time in, the white.
+    Vortex {
+        eye: DVec3,
+        look: DQuat,
+        era: usize,
+        through: f64,
+        t: f64,
+        flash: f64,
+    },
+    /// By the bedroll: the eye, the look, the saucer going, the white.
+    Morning {
+        eye: DVec3,
+        look: DQuat,
+        saucer: Option<DVec3>,
+        flash: f64,
+    },
+    Done,
+}
+
+/// The shots after the voyage at `t` s past its end (M41's "The
+/// question", "The vortex" and "Morning").
+pub fn after(camp: &Camp, t: f64) -> After {
+    let up = camp.up;
+    if t < QUESTION_S {
+        let s = ((t - DISH_AT) / DISH_S).clamp(0.0, 1.0);
+        let drop = ease((s - 0.28) / 0.22);
+        let aim = ease((s - 0.5) / 0.12);
+        let charge = ((s - 0.62) / 0.22).clamp(0.0, 1.0);
+        let fire = ((s - 0.84) / 0.16).clamp(0.0, 1.0);
+        let at = DVec3::new(0.0, mix(6.6, 2.3, drop), -0.55);
+        let eye_l = DVec3::new(0.0, 1.5, 1.6);
+        let aim_dir = DVec3::NEG_Y.lerp((eye_l - at).normalize(), aim).normalize();
+        let look_l = DVec3::new(0.0, 1.4, -1.2).lerp(DVec3::new(0.0, 1.72, -0.9), drop);
+        let eye = camp.at(CABIN + eye_l);
+        return After::Question {
+            eye,
+            look: looking(camp.at(CABIN + look_l) - eye, up),
+            dish: Dish {
+                at,
+                aim: aim_dir,
+                charge,
+                fire,
+                hatch: ((s - 0.22) / 0.08).clamp(0.0, 1.0),
+                shown: s > 0.22,
+            },
+            flash: if fire > 0.0 {
+                (0.3 + fire * 1.2).min(1.0)
+            } else {
+                charge * 0.12
+            },
+        };
+    }
+    let t = t - QUESTION_S;
+    if t < VORTEX_S {
+        let era = ((t / ERA_S).floor() as usize).min(4);
+        let eye = camp.at(VORTEX + DVec3::new(0.0, 0.0, 10.0));
+        return After::Vortex {
+            eye,
+            look: looking(camp.dir(DVec3::NEG_Z), up),
+            era,
+            through: (t / ERA_S - era as f64).clamp(0.0, 1.0),
+            t,
+            flash: (0.9 - t / VORTEX_S * 8.0).max(0.0),
+        };
+    }
+    let t = t - VORTEX_S;
+    if t < MORNING_S {
+        // M41's morning over ten seconds, its first half: the saucer climbs
+        // away over the camp while Quo calls down; then the picker.
+        let s = t / 10.0;
+        let body = camp.pillow + camp.lying * 0.8;
+        let cam = body + camp.dir(DVec3::new(4.4, 1.9, 4.7));
+        let toward = (body + up * 0.9 - cam).normalize();
+        let go = ease(s / 0.42);
+        let saucer =
+            (s < 0.45).then(|| cam + toward * mix(28.0, 170.0, go) + up * mix(9.0, 60.0, go));
+        let look_up = 2.0 * (1.0 - ease((s - 0.32) / 0.14));
+        return After::Morning {
+            eye: cam,
+            look: looking(body + up * (0.9 + look_up) - cam, up),
+            saucer,
+            flash: (1.0 - s * 5.0).max(0.0),
+        };
+    }
+    After::Done
+}
+
+/// Where a flyer of the vortex is: era `era`, its `k`-th of `n`, at `t` s
+/// into the vortex, tunnel frame (z down the tunnel toward the eye); none
+/// while it is not in flight (M41's `flying`).
+pub fn flyer(era: usize, k: usize, n: usize, t: f64) -> Option<(DVec3, DVec3)> {
+    let t0 = era as f64 * ERA_S + k as f64 * (ERA_S * 0.75 / n.max(1) as f64) - 0.8;
+    let life = 3.6 / (1.0 + era as f64 * 0.25).sqrt();
+    let u = (t - t0) / life;
+    if !(0.0..1.0).contains(&u) {
+        return None;
+    }
+    let a = k as f64 * 2.1 + era as f64 * 0.9 + u * 1.5;
+    let r = 2.0 + (k % 2) as f64 * 0.8;
+    let at = DVec3::new(
+        a.sin() * r,
+        a.cos() * r * 0.7,
+        -50.0 + 57.0 * (0.55 * u + 0.45 * u * u * u),
+    );
+    let spin = DVec3::new(0.3 + u * 0.8, k as f64 + u * 2.4, 0.2 * (u * 6.0).sin());
+    Some((at, spin))
+}
+
 /// Each alien's feet (planet frame) and the way they face, in the cabin.
 pub fn aliens(camp: &Camp) -> [(DVec3, DVec3); 2] {
     ALIENS.map(|(p, turn)| {

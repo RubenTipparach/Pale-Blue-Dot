@@ -9,4 +9,7 @@
     (model: "cabin_console", part: "hull", texture: "alien_panel", glow: None, height_m: 1.050),
     (model: "cabin_glyphs", part: "hull", texture: "alien_glyph", glow: Some("alien_glyph"), height_m: 1.065),
     (model: "cabin_halo", part: "hull", texture: "alien_panel", glow: Some("alien_panel"), height_m: 5.060),
+    (model: "cabin_dish", part: "dish", texture: "alien_panel", glow: None, height_m: 4.440),
+    (model: "cabin_dish_ring", part: "dish_ring", texture: "alien_panel", glow: Some("alien_panel"), height_m: 0.012),
+    (model: "cabin_hatch", part: "hatch", texture: "alien_panel", glow: Some("alien_panel"), height_m: 5.950),
 ]

@@ -1001,6 +1001,9 @@ intro:
     planets: "Now let's go visit some other planets you have in your solar system."
     chloe: "Ooh, Chloe! Look at all its moons!"
     frostbite: "Ooh, Frostbite! The ice one!"
+    question: "Caveman, we are now going to bestow upon you the knowledge of multiple generations of your people from other dimensions and timelines. You do what you will with this knowledge..... Good luck!"
+    goodbye: "We'll be keeping an eye on you!"
+  hint: "Press O to open missions at any time, and pick any available missions you like to unlock new gear!"
 inventory:
   fish: fish
 item:
