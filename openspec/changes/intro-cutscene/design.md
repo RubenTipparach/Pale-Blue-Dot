@@ -1180,6 +1180,93 @@ also needs Fire and is a trunk leaf.
          its own work); the boat; walking into a ruin's walls (its solids
          are cut but not handed to the walker, as the cutscene never lands
          on foot there).
+       **The flora kits, designed (2026-12-02; Sequoia 1003, Solaria
+       3002).** How a world's roster is carried, what it holds, and how
+       its plants are made:
+
+       - **The roster is the generator's.** `TerrainConfig` gains
+         `flora: FloraKit` (`pbd_core::flora_kit`: `Tenebris`, `Sequoia`,
+         `Solaria`, `Barren`), set on the Tenebris base so every Tenebris
+         version inherits `Tenebris`, and `FloraKit::roster()` gives a
+         `Roster`: the tree species and their shares per biome, the
+         cactus density (Tenebris's 8 in 256; none on Barren, which
+         Necromoria 2001 to 2003 name, and none on Sequoia), the
+         krummholz species at a tree line (Tenebris's; none elsewhere),
+         and the ground cover per biome: `BiomeFlora` (fern, mushroom and
+         flower weights), the tuft ramps, the plants' tile means, the
+         fruit, and the mushroom cap (brown, red, or Sequoia's glowing
+         pink). `Roster::TENEBRIS` is today's tables by name
+         (`BIOME_TREES`, `BIOME_FLORA`, `TUFT_RAMPS`, `PLANT_MEANS`,
+         `BIOME_FRUIT`, `CACTUS_DENSITY`), so no Tenebris tree, tuft or
+         cactus moves. Saved worlds name Tenebris versions only, so none
+         changes.
+       - **One rule, CPU and GPU.** `tree_kit::pick_in(roster, ..)`,
+         `pick_word_in`, `grows_cactus_in` and `flora::stands_plant_in`
+         are the rules with a roster; the old names stay as Tenebris's.
+         Every app caller (the axe, wildfire, the tree effects, the
+         building planner, survival places) reads the live world's
+         roster. The shaders' hard-coded species lines become a table in
+         the planet uniform (`tree_mix`: per biome up to four species and
+         their cumulative shares; `flora_world`: cactus density, the
+         krummholz species, the tallest tree's reach for the cull), filled
+         from the live generator's roster as the flora tables already are,
+         so a generator switch switches the flora with it. A test holds
+         `pick_in(TENEBRIS)` to `pick` and the shader's table to the CPU.
+       - **Species are added, never moved.** The kit's species index is
+         four bits of the near draw's material word: today's nine stay
+         0 to 8 and six follow, 15 of 16. Sequoia: `Redwood` (the giant:
+         a flared bole about two cells across at its foot, bare 16 to 24 m,
+         a rust crown in five tapering tiers over it), `Spire` (the young
+         redwood, 7 to 11 m, the same rust tiers from low on the trunk),
+         `Glowcap` (a giant pale mushroom, 2.5 to 4 m, whose pink cap
+         glows at night). Solaria: `Orchard` (a round teal fruit tree),
+         `Blossom` (a spreading garden tree, teal with pale lilac flowers),
+         `Parasol` (a tall slender garden tree with a flat teal canopy).
+         Each has four variants, as every species has; wild trees have no
+         growth stages in the game (a planted sapling keeps its own
+         draw), so the variants are the set.
+       - **Baked, not built.** The six are glTF files,
+         `assets/models/flora/<species>.glb`, written by a committed
+         `tools/art/flora_kits.py`: four variants a file, bark and crown
+         as separate primitives, smooth normals round every bole, stalk
+         and cap (hard only at real creases), the crown's cards carrying
+         the kit's own attributes (card id, root-to-tip AO, card facing).
+         `pbd_core::tree_kit` reads them (`include_bytes!`) into the same
+         `TreeModel` today's builders produce, so the impostor bake, the
+         near draw, the shadows, the fruit and the fade all take them
+         unchanged; today's nine keep their builders. Bark and crowns are
+         the sheets' own 32 px tiles; the giant mushroom's cap is a
+         solid crown (a new card mask that keeps every texel), and a
+         species flag lets its cap burn pink at night as the glowing
+         flower burns, at the same quarter gain. The cull's 15 m reach
+         becomes the roster's (34 m on Sequoia), so a giant whose crown
+         is in view is drawn.
+       - **Two new sheets, the last two slots.** `tools/art/flora_sheets.py`
+         draws, in the sheets' own 4 x 4 layout at 32 px a tile:
+         `umber_grove` (Sequoia: tan sod, its side and humus, blue-green
+         stone, the rust crown, a pale stalk and the pink cap, tan alpine
+         turf) and `verdigris_garden` (Solaria: teal meadow, its side and
+         loam, lilac-grey stone, a pale silver bark, teal leaves, the
+         blossom crown, teal turf), with their rows in `biomes.json`.
+         Both names sort after `tundra`, so no slot moves and the atlas
+         is full at sixteen; `tools/build_tileset_atlas.py` bakes them in
+         and its `--check` holds them. Sequoia 1003 draws its fields,
+         swamp and mountains from `umber_grove` and its jungle from
+         `sporewood`; Solaria 3002 its fields, jungle, swamp and mountains
+         from `verdigris_garden`. Each roster's tuft ramps and plant means
+         are read off its own sheets by the atlas test's rule, and that
+         test holds them, so the tufts, bushes and ferns are the world's
+         colours: tan and rust on Sequoia, teal on Solaria.
+       - **Solaria's palette** (`world_looks.ron`): a purple sea (its
+         water's absorption and deep colour), a warm pale sky leaning
+         lilac at the horizon (its scatter), the mockup's warm sun; teal
+         ground cover and trees from its sheet. **Sequoia's**: today's
+         dusty air and green water, now with tan sod and rust crowns.
+       - **New generators**: Sequoia 1003 is 1002's ground with
+         `FloraKit::Sequoia`; Solaria 3002 is 3001's with
+         `FloraKit::Solaria`. Same ground, so their top-block digests are
+         the old ones' and are pinned beside them; `intro_worlds.ron` and
+         `world_looks.ron` name them.
 
 ## Open questions (recommendations taken, ask only with screenshots)
 
