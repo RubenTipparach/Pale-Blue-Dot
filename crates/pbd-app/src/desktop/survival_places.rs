@@ -473,6 +473,8 @@ fn scripted_bedroll(
     walkers: Query<&avian3d::prelude::Position, With<Walker>>,
     space: pbd_app::SimSpace,
     at_frame: Local<std::sync::OnceLock<Option<u32>>>,
+    mut gained: MessageWriter<pbd_app::hotbar::Gained>,
+    mut did: MessageWriter<pbd_app::missions::Did>,
 ) {
     let Some(frame) = *at_frame.get_or_init(|| {
         std::env::var("PBD_LAY_BEDROLL")
@@ -500,6 +502,19 @@ fn scripted_bedroll(
     if let Some(ground) = ground_ahead(&contact, &space, position.0, up, heading) {
         let laid = places::lay_bedroll(&mut save, &mut hotbar.0, o.to_world(ground), heading);
         info!("SCRIPTED bedroll laid: {laid}");
+        if laid {
+            // as the game's own making and laying count it for the missions
+            gained.write(pbd_app::hotbar::Gained {
+                item: Item::Good(Good::BEDROLL),
+                count: 1,
+                how: pbd_app::hotbar::How::Made,
+            });
+            did.write(pbd_app::missions::Did::new(
+                pbd_core::missions::Kind::Place,
+                "bedroll",
+                1,
+            ));
+        }
     }
 }
 

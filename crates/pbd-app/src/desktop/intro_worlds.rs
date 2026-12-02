@@ -143,6 +143,9 @@ pub struct Now {
     pub turn: DQuat,
     /// s into the voyage.
     pub v: f64,
+    /// The black hold: what flashes only for a moment is drawn now, unseen,
+    /// so its pipeline is compiled before play.
+    pub warming: bool,
 }
 
 /// A place in render space and the scale it is drawn at.
@@ -855,6 +858,9 @@ pub fn place(
                 }
             }
         }
+    }
+    if now.warming && burst.1.is_none() {
+        burst = (0.0, Some(voyage.forward_at(v)));
     }
     for (flash, mut t, mut vis, material) in flashes.iter_mut() {
         set(&mut vis, burst.1.is_some());

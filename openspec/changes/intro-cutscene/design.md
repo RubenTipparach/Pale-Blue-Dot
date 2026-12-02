@@ -762,6 +762,18 @@ also needs Fire and is a trunk leaf.
        flown together. They are the vortex's own stand-ins after M41's
        tech kit, not the other mockups' builders ported part for part.
 
+    s. **Played through from a real first sleep** (step 5). A test start,
+       `--at-sleep` (measurement instrument), opens a world with Make a
+       fire done and nothing after, so the trunk stands at A night's
+       sleep; `PBD_LAY_BEDROLL` now counts its bedroll as made and laid,
+       as the game's own crafting and laying would, and `PBD_KEY_SCRIPT`
+       presses F at it (`--pitch -35`, so the aim is on it). In a
+       capture: the sleep plays the cutscene, the night ends at first
+       light, `night-sleep` is done and the path picker opens on the
+       Missions screen with the hint under it. The picker's line still
+       reads "The fire is lit." (its reason is `FireLit`), as before the
+       cutscene; the cards and the hint are as M41's.
+
 ## Open questions (recommendations taken, ask only with screenshots)
 
 - Bedroll recipe: 6 fibre (recommended) or fibre and a hide.

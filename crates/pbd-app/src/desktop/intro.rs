@@ -580,7 +580,9 @@ fn jump_start() -> f64 {
 pub fn timed_shots(
     mut commands: Commands,
     intro: Res<IntroCutscene>,
+    time: Res<Time>,
     mut plan: Local<Option<(std::path::PathBuf, Vec<f64>)>>,
+    mut after_end: Local<Option<f64>>,
 ) {
     let (dir, times) = plan.get_or_insert_with(|| {
         let spec = std::env::var("PBD_INTRO_SHOTS").unwrap_or_default();
@@ -592,16 +594,26 @@ pub fn timed_shots(
         let _ = std::fs::create_dir_all(&dir);
         (dir, times)
     });
-    if intro.state != IntroState::Playing {
-        return;
-    }
+    // past its end the clock runs on, so the picker and the hint after it are shot too
+    let now = match intro.state {
+        IntroState::Playing => {
+            *after_end = None;
+            intro.t
+        }
+        IntroState::Done => {
+            let end = after_end.get_or_insert(intro.t);
+            *end += time.delta_secs_f64();
+            *end
+        }
+        _ => return,
+    };
     while let Some(&at) = times.last() {
-        if intro.t < at {
+        if now < at {
             break;
         }
         times.pop();
         let path = dir.join(format!("intro-{at:.1}.png"));
-        info!("INTRO_SHOT {at:.1} at {:.2}", intro.t);
+        info!("INTRO_SHOT {at:.1} at {now:.2}");
         commands.spawn(Screenshot::primary_window()).observe(
             move |event: On<bevy::render::view::screenshot::ScreenshotCaptured>| {
                 if let Ok(image) = event.image.clone().try_into_dynamic() {
@@ -915,6 +927,7 @@ fn place(
             cam_rot: (intro.turn * view.look).as_quat(),
             turn: intro.turn,
             v,
+            warming: intro.state == IntroState::Warming,
         });
         (
             eye,

@@ -514,7 +514,6 @@ impl Townsfolk {
                     held: None,
                     behind: 0.0,
                     centre: DVec3::ZERO,
-                    centre: DVec3::ZERO,
                     person,
                 }
             })

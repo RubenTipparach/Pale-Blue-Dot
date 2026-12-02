@@ -348,6 +348,10 @@ pub struct Launch {
     /// owned (stone axe, shovel and pickaxe, a workbench and a campfire in
     /// the pack), so a Survival run starts at the path picker.
     pub intro_done: bool,
+    /// `--at-sleep`: a test start at the trunk's A night's sleep (Make a
+    /// fire done, nothing after), so the first bedroll sleep plays the
+    /// intro cutscene (`intro-cutscene` 23s).
+    pub at_sleep: bool,
     /// `--lay-weapons <m>`: each weapon laid as a drop in a row that far
     /// ahead (`survival-mode` 4.10, a capture instrument).
     pub lay_weapons: Option<f32>,
@@ -702,6 +706,7 @@ impl Launch {
             hold: None,
             survival_kit: false,
             intro_done: false,
+            at_sleep: false,
             lay_weapons: None,
             pitch: None,
             yaw: None,
@@ -1058,6 +1063,7 @@ impl Launch {
                 }
                 "--survival-kit" => result.survival_kit = true,
                 "--intro-done" => result.intro_done = true,
+                "--at-sleep" => result.at_sleep = true,
                 "--lay-weapons" => {
                     i += 1;
                     result.lay_weapons = Some(
@@ -1922,6 +1928,9 @@ pub fn run(args: &[String]) {
     let mut app = App::new();
     if launch.intro_done {
         app.insert_resource(pbd_app::missions::IntroDone);
+    }
+    if launch.at_sleep {
+        app.insert_resource(pbd_app::missions::AtSleep);
     }
     app.add_plugins(
         DefaultPlugins
