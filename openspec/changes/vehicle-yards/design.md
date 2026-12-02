@@ -504,7 +504,11 @@ the game's own mechanisms:
   bronze and leather ("Woah hang on. Do not sub"), and asked instead for
   "alloy and advanced smelting stuff" ("Steel is an alloy between iron and
   coal", "Glass comes from sand"). So the parts wait on the smelting
-  pipeline, which is mocked up first (M20) and written up as its own change.
+  pipeline, which is mocked up first (M20) and written up as its own change
+  (`advanced-smelting`). Airships start with a hot air balloon (the owner:
+  "start with hot air baloon first, since it requires just basic hot air"),
+  then hydrogen, then helium from underground pockets (`advanced-smelting`
+  design 4).
 - **Assembling a vehicle** is the bench's second screen, the M24 builder:
   - a top-view grid (13 by 11 cells of 1 m for an aircraft; 18 by 7 cells
     of 2 m for an airship in an airship hangar);
