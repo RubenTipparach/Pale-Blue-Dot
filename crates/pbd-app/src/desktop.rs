@@ -51,6 +51,7 @@ mod scroll_list;
 mod sea_gather;
 mod showcase;
 mod slots;
+mod solaria_towns;
 mod sounds;
 mod survival_kit;
 // Survival's HUD, death, drinking and wear (`survival-mode`).
@@ -2078,6 +2079,8 @@ pub fn run(args: &[String]) {
     .add_plugins(pbd_app::towns::TownsPlugin)
     // A dead world's ruins, while it is the live planet (`intro-cutscene` 23y).
     .add_systems(Update, pbd_app::ruins::sync)
+    // A garden world's farms, while it is the live planet (`intro-cutscene` 23y).
+    .add_systems(Update, solaria_towns::sync)
     // The player's buildings and build mode (`player-building`).
     .add_plugins(pbd_app::builds::BuildsPlugin)
     // Logs on the water (`log-drives`).

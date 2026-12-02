@@ -1421,7 +1421,7 @@ fn stand(world: &mut World, held: &Held, laid: Laid, shown: f32) {
 
 /// How far each town texture repeats, metres, as the cutter asks it: the
 /// towns' table where they are loaded, else their manifest's.
-pub(crate) fn repeat_in(world: &World) -> impl Fn(&str) -> f32 + use<> {
+pub fn repeat_in(world: &World) -> impl Fn(&str) -> f32 + use<> {
     let repeats = world
         .get_resource::<TownAssets>()
         .map(|a| a.repeats.clone())
@@ -1592,7 +1592,7 @@ pub fn door_states(
 }
 
 /// A triangle soup as a Bevy mesh.
-pub(crate) fn to_mesh(buf: &MeshBuf) -> Mesh {
+pub fn to_mesh(buf: &MeshBuf) -> Mesh {
     let count = buf.positions.len() as u32;
     Mesh::new(
         PrimitiveTopology::TriangleList,
