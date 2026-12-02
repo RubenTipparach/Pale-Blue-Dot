@@ -28,6 +28,7 @@ mod intro;
 mod intro_models;
 mod intro_shots;
 mod intro_talk;
+mod intro_worlds;
 mod join_ui;
 mod kitchen;
 mod map_herds;
@@ -2605,6 +2606,7 @@ pub fn run(args: &[String]) {
         ),
     )
     // The intro cutscene (`intro-cutscene` design 23): `--intro` for now.
+    .init_resource::<intro::IntroNow>()
     .insert_resource(intro::IntroCutscene::armed(
         launch.intro,
         launch.cutscene_done,
@@ -2651,6 +2653,10 @@ pub fn run(args: &[String]) {
                 .after(talk::talk_light)
                 .before(pbd_app::carried_light::gather),
             intro::shade_saucer.after(intro::settle),
+            intro_worlds::place
+                .after(intro::settle)
+                .after(scene::center_stars)
+                .before(bevy::transform::TransformSystems::Propagate),
         ),
     )
     // MEASUREMENT: `PBD_EYE_PATH`, the waterline videos' camera (`eye_path`).

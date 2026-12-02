@@ -412,6 +412,17 @@ pub fn spawn_vortex(
             continue;
         }
         let era = row.part.trim_start_matches("era").parse().unwrap_or(1);
+        // a machine of several meshes (`<machine>__<texture>`) flies as one
+        let name = row.model.split("__").next().unwrap_or("").to_string();
+        if let Some(m) = machines.iter_mut().find(|m| {
+            m.0 == era
+                && m.1
+                    .first()
+                    .is_some_and(|(_, r)| r.model.split("__").next() == Some(name.as_str()))
+        }) {
+            m.1.push((mesh, row));
+            continue;
+        }
         machines.push((era, vec![(mesh, row)], 3.8));
     }
     let count = |era: usize| machines.iter().filter(|m| m.0 == era).count();
@@ -503,7 +514,7 @@ mod tests {
         assert_eq!(parts.iter().filter(|(_, r)| r.part == "hull").count(), 7);
         assert!(parts.iter().any(|(_, r)| r.part == "dish"));
         let vortex = super::parts(VORTEX_GLB, VORTEX_RON, "vortex");
-        assert_eq!(vortex.len(), 8);
+        assert_eq!(vortex.len(), 23);
         let meshes = pbd_app::models::read_glb(CABIN_GLB).unwrap();
         let console = meshes.iter().find(|m| m.name == "cabin_console").unwrap();
         assert!(

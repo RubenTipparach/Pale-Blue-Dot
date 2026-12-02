@@ -166,7 +166,14 @@ pub struct IntroCutscene {
     /// The one-shot effects, timed, and the next to fire.
     shots: Vec<(f64, &'static str, f32)>,
     next_shot: usize,
+    /// Where the camera is held, planet frame, once it is parked far out
+    /// (`intro_worlds::PARK_M`).
+    park: DVec3,
 }
+
+/// Where the cutscene's camera is this frame, for the worlds' placing.
+#[derive(Resource, Default)]
+pub struct IntroNow(pub Option<super::intro_worlds::Now>);
 
 impl IntroCutscene {
     /// Armed by `--intro`: it starts once the world is ready.
@@ -220,6 +227,11 @@ impl IntroCutscene {
         (t >= question).then(|| shots::after(camp, t - question))
     }
 
+    /// The voyage, while the cutscene has one.
+    pub fn voyage(&self) -> Option<&Arc<Voyage>> {
+        self.voyage.as_ref()
+    }
+
     fn driving(&self) -> bool {
         matches!(self.state, IntroState::Warming | IntroState::Playing) && self.voyage.is_some()
     }
@@ -249,6 +261,7 @@ pub fn start(
     mut save: Option<ResMut<pbd_app::saves::WorldSave>>,
     assets: Res<AssetServer>,
     kit: Option<Res<pbd_app::ui_kit::UiKit>>,
+    mut images: ResMut<Assets<Image>>,
 ) {
     if std::mem::take(&mut intro.mark_done)
         && let Some(save) = save.as_deref_mut()
@@ -307,6 +320,31 @@ pub fn start(
         voyage.duration,
         voyage.waypoints.len(),
         began.elapsed().as_secs_f64() * 1e3
+    );
+    // the camera is parked where the voyage first goes past PARK_M from home
+    let mut park = camp.normalize() * super::intro_worlds::PARK_M;
+    let mut v = 0.0;
+    while v < voyage.duration {
+        let eye = voyage.view_at(v).eye();
+        if eye.sys != 0 || eye.p.length() > super::intro_worlds::PARK_M {
+            let p = if eye.sys == 0 {
+                eye.p
+            } else {
+                voyage.to_sys(eye, 0)
+            };
+            park = turn * (p.normalize() * super::intro_worlds::PARK_M);
+            break;
+        }
+        v += 0.25;
+    }
+    intro.park = park;
+    super::intro_worlds::spawn(
+        &mut commands,
+        &voyage,
+        &assets,
+        &mut meshes,
+        &mut materials,
+        &mut images,
     );
     intro.voyage = Some(Arc::new(voyage));
     intro.turn = turn;
@@ -637,6 +675,16 @@ pub fn finish(world: &mut World) {
     if let Some(mut music) = world.get_resource_mut::<pbd_app::audio::Music>() {
         music.want = None;
     }
+    // the sky's sun and the bodies, shown again; the key light the game's
+    super::intro_worlds::restore_light(world);
+    world.resource_mut::<IntroNow>().0 = None;
+    let mut shown = world.query_filtered::<&mut Visibility, Or<(
+        With<super::scene::SystemBody>,
+        With<pbd_app::sky::SunDisc>,
+    )>>();
+    for mut v in shown.iter_mut(world) {
+        *v = Visibility::Inherited;
+    }
     let mut ours = world.query_filtered::<Entity, Or<(
         With<IntroBlack>,
         With<IntroSaucer>,
@@ -644,6 +692,7 @@ pub fn finish(world: &mut World) {
         With<IntroVortex>,
         With<IntroFlash>,
         With<IntroUi>,
+        With<super::intro_worlds::WorldsUi>,
     )>>();
     for entity in ours.iter(world).collect::<Vec<_>>() {
         world.entity_mut(entity).despawn();
@@ -754,7 +803,7 @@ pub fn hint(
 
 /// A planet-frame point in render space: less the physics frame's origin
 /// and the render origin, in f64 before the cast (as `scene::move_bodies`).
-fn render_of(
+pub fn render_of(
     p: DVec3,
     physics: &pbd_app::PhysicsFrame,
     render: &pbd_app::planet::PlanetRenderFrame,
@@ -802,6 +851,7 @@ type Cabins<'w, 's> = Query<
 /// The camera, the saucer and the cabin where the shot has them, planet
 /// frame: the opening's round the camp, then the voyage's, carried from the
 /// system frame by the sky's turn.
+#[allow(clippy::too_many_arguments)]
 fn place(
     intro: &IntroCutscene,
     physics: &pbd_app::PhysicsFrame,
@@ -809,7 +859,9 @@ fn place(
     cameras: &mut Cameras,
     saucers: &mut Saucers,
     cabins: &mut Cabins,
+    now: &mut IntroNow,
 ) {
+    now.0 = None;
     if !intro.driving() {
         return;
     }
@@ -819,6 +871,8 @@ fn place(
     let t = intro.shown_t();
     let question = talk::After::of(voyage).question;
     let mut in_vortex = false;
+    // the saucer's render place when it is worked out from the camera (parked)
+    let mut saucer_render: Option<Vec3> = None;
     let (eye, look, saucer, cabin) = if t < VOYAGE_AT {
         let f = shots::frame(camp, t);
         (f.eye, f.look, f.saucer, f.cabin)
@@ -839,12 +893,33 @@ fn place(
         }
     } else {
         let v = t - VOYAGE_AT;
-        let (eye, look) = voyage.camera_at(v);
+        let view = voyage.view_at(v);
         let (ship, attitude) = voyage.saucer_at(v);
+        let at = view.eye();
+        let parked = at.sys != 0 || at.p.length() > super::intro_worlds::PARK_M;
+        // Parked far out: the camera held still, the saucer drawn from its exact
+        // offset to the camera; otherwise both from their planet-frame places.
+        let eye = if parked {
+            intro.park
+        } else {
+            intro.turn * at.p
+        };
+        let cam_render = render_of(eye, physics, render);
+        if parked {
+            saucer_render = Some(cam_render - (intro.turn * view.eye_from_ship).as_vec3());
+        }
+        now.0 = Some(super::intro_worlds::Now {
+            parked,
+            cam: at,
+            cam_render,
+            cam_rot: (intro.turn * view.look).as_quat(),
+            turn: intro.turn,
+            v,
+        });
         (
-            intro.turn * eye,
-            intro.turn * look,
-            Some((intro.turn * ship, intro.turn * attitude)),
+            eye,
+            intro.turn * view.look,
+            Some((intro.turn * ship.p, intro.turn * attitude)),
             false,
         )
     };
@@ -856,7 +931,7 @@ fn place(
     }
     for (mut transform, mut shown) in saucers.iter_mut() {
         if let Some((at, turn)) = saucer {
-            transform.translation = render_of(at, physics, render);
+            transform.translation = saucer_render.unwrap_or_else(|| render_of(at, physics, render));
             transform.rotation = turn.as_quat();
         }
         let want = if saucer.is_some() {
@@ -896,6 +971,7 @@ pub fn lead(
     mut cameras: Cameras,
     mut saucers: Saucers,
     mut cabins: Cabins,
+    mut now: ResMut<IntroNow>,
 ) {
     place(
         &intro,
@@ -904,6 +980,7 @@ pub fn lead(
         &mut cameras,
         &mut saucers,
         &mut cabins,
+        &mut now,
     );
 }
 
@@ -916,6 +993,7 @@ pub fn settle(
     mut cameras: Cameras,
     mut saucers: Saucers,
     mut cabins: Cabins,
+    mut now: ResMut<IntroNow>,
 ) {
     place(
         &intro,
@@ -924,6 +1002,7 @@ pub fn settle(
         &mut cameras,
         &mut saucers,
         &mut cabins,
+        &mut now,
     );
 }
 
@@ -993,6 +1072,33 @@ pub fn stage_people(
         folk.set_expression(id, pbd_core::townsfolk::face::Expression::Thinking, 0.5);
         was.0 = true;
     }
+    // Quo down the beam to Sequoia's river bank and back (design 17), stood on Sequoia
+    let pee = intro
+        .voyage
+        .as_ref()
+        .filter(|_| on && t >= VOYAGE_AT)
+        .and_then(|v| super::intro_worlds::pee_at(v, t - VOYAGE_AT).map(|p| (v.clone(), p)))
+        .filter(|(_, (pu, _, _))| *pu > 0.02 && *pu < 0.9);
+    if let Some((voyage, (_, h, _))) = pee.as_ref() {
+        let w = &voyage.landings[0];
+        let q = voyage.spot;
+        let feet = intro.turn * w.kit_point(q.x, q.y + h, q.z);
+        let k = h / (voyage.pee_over_m - 2.0);
+        let a = std::f64::consts::PI + k * 3.0;
+        let forward = intro.turn * (w.t * a.sin() + w.z * a.cos());
+        folk.visit(
+            ZIB_QUO[1],
+            feet,
+            forward,
+            false,
+            Some(pbd_core::townsfolk::look::alien(1)),
+            0,
+        );
+        folk.stand_on(ZIB_QUO[1], intro.turn * w.center);
+        let id = pbd_app::townsfolk::player_id(ZIB_QUO[1]);
+        folk.set_expression(id, pbd_core::townsfolk::face::Expression::Happy, 0.5);
+        was.1 = true;
+    }
     let aboard = frame.is_some_and(|f| f.cabin) || question.is_some();
     if let (Some(camp), true) = (camp, aboard) {
         let speaking = talk::speaking(&intro.lines, t);
@@ -1019,7 +1125,7 @@ pub fn stage_people(
         }
         was.1 = true;
         was.2 = speaking;
-    } else if std::mem::take(&mut was.1) {
+    } else if pee.is_none() && std::mem::take(&mut was.1) {
         for who in ZIB_QUO {
             folk.unvisit(who);
         }
@@ -1376,7 +1482,10 @@ pub fn stage_sound(
         );
         if playing {
             let after = intro.voyage.as_ref().map(|v| talk::After::of(v));
-            let loops = after.map(|a| talk::loops_at(t, &a)).unwrap_or_default();
+            let pee = intro.voyage.as_ref().map_or((0.0, 0.0), |v| v.pee);
+            let loops = after
+                .map(|a| talk::loops_at(t, &a, pee))
+                .unwrap_or_default();
             for (i, (cue, db)) in loops.into_iter().enumerate() {
                 sfx.keep(
                     ("intro_loop", i as u64),
@@ -1409,6 +1518,16 @@ pub fn stage_sound(
             if intro.driving() =>
         {
             (0.0, 0.0, flash)
+        }
+        // the pee break (design 17): the beam down to the river bank and back
+        (_, None)
+            if intro.driving()
+                && t >= VOYAGE_AT
+                && let Some(voyage) = intro.voyage.as_ref()
+                && let Some((pu, _, _)) = super::intro_worlds::pee_at(voyage, t - VOYAGE_AT) =>
+        {
+            let on = (pu / 0.03).min((0.95 - pu) / 0.05).clamp(0.0, 1.0);
+            (on * 0.8, voyage.pee_over_m - 0.7, 0.0)
         }
         _ => (0.0, 0.0, 0.0),
     };

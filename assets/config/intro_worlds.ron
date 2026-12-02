@@ -1,0 +1,92 @@
+// The worlds the intro cutscene's saucer comes down to (`intro-cutscene` design 9, 10, 14, 17 and
+// 23q), M41 version 24's `WORLDS` and `PLAN`: Sequoia in Aubade (its sphere and orbit are the
+// catalog's, aubade.ron), and the three far star systems. Read by pbd_core::intro.
+//
+// - `ly`, `toward`: a far system's star lies `ly` light years from the system before it, along
+//   `toward` (M41's E1, E2, E3; in the system frame).
+// - `from`, `next`: the way the saucer comes in and leaves (M41's din and dn; Sequoia's are worked
+//   out from the catalog); the landing's up faces the way in.
+// - `radius_m`: the world's radius, on the gold-standard ladder.
+// - `star_deg`, `star_m`, `star_radius_m`, `star_rgb`, `star_lux`: the star stands `star_deg` from
+//   the landing's up (the time of day: 78 dusk, 150 behind the planet so its night side, 35 high by
+//   day), `star_m` from the world's centre, that big, that colour, lighting it with that much.
+// - `over_m`: the height the saucer flies over the kit; `length_m`: the flight along it; `speed_m_s`:
+//   its speed there; `kit_below_m`: under this height the kit fades in and the sphere out.
+// - `air_rgb`, `sky_rgb`: its air's colour (a shell round it) and its sky's from inside, if any.
+// - `spot`: where the pee break is (Sequoia's river bank, the kit's own frame, m); `pee_over_m`: how
+//   high the saucer hangs over it.
+(
+    sequoia: (
+        kit: "sequoia",
+        over_m: 48.0,
+        length_m: 100.0,
+        speed_m_s: 12.0,
+        kit_below_m: 500.0,
+        air_rgb: Some((0.902, 0.627, 0.439)),
+        sky_rgb: Some((0.784, 0.627, 0.471)),
+        spot: (0.0, 1.0, 14.7207),
+        pee_over_m: 26.0,
+    ),
+    far: [
+        (
+            id: "necromoria",
+            kit: "dead",
+            ly: 4.2,
+            toward: (1.0, 0.15, -0.35),
+            next: (0.25, -0.1, 1.0),
+            radius_m: 1200.0,
+            star_deg: 78.0,
+            star_m: 6.0e6,
+            star_radius_m: 3.0e5,
+            star_rgb: (0.816, 0.314, 0.173),
+            star_lux: 11000.0,
+            over_m: 24.0,
+            length_m: 96.0,
+            speed_m_s: 11.0,
+            kit_below_m: 500.0,
+            air_rgb: None,
+            sky_rgb: None,
+            night: false,
+        ),
+        (
+            id: "metropoline",
+            kit: "city",
+            ly: 3.1,
+            toward: (0.25, -0.1, 1.0),
+            next: (-1.0, 0.3, 0.2),
+            radius_m: 2400.0,
+            star_deg: 150.0,
+            star_m: 3.0e7,
+            star_radius_m: 3.0e5,
+            star_rgb: (0.847, 0.894, 1.0),
+            star_lux: 15000.0,
+            over_m: 78.0,
+            length_m: 150.0,
+            speed_m_s: 18.0,
+            kit_below_m: 900.0,
+            air_rgb: Some((0.416, 0.565, 0.816)),
+            sky_rgb: Some((0.024, 0.039, 0.094)),
+            night: true,
+        ),
+        (
+            id: "solaria",
+            kit: "green",
+            ly: 3.6,
+            toward: (-1.0, 0.3, 0.2),
+            next: (0.1, 1.0, -0.3),
+            radius_m: 1200.0,
+            star_deg: 35.0,
+            star_m: 3.0e7,
+            star_radius_m: 4.0e5,
+            star_rgb: (1.0, 0.965, 0.784),
+            star_lux: 18000.0,
+            over_m: 50.0,
+            length_m: 96.0,
+            speed_m_s: 11.0,
+            kit_below_m: 500.0,
+            air_rgb: Some((0.478, 0.753, 1.0)),
+            sky_rgb: Some((0.624, 0.816, 0.910)),
+            night: false,
+        ),
+    ],
+)
