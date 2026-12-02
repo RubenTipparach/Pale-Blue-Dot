@@ -349,6 +349,9 @@ pub fn glow_material(alpha: f32) -> StandardMaterial {
     }
 }
 
+/// The vortex machines' own fill, as emissive over their texture.
+const VORTEX_FILL: f32 = 0.55;
+
 /// A machine of the vortex: its era, its baked meshes, its scale.
 type Machine = (usize, Vec<(Mesh, PartRow)>, f32);
 
@@ -437,9 +440,17 @@ pub fn spawn_vortex(
                 "water_mill_wheel" => Vec3::new(1.8, 0.9, 0.0),
                 _ => Vec3::ZERO,
             };
+            // its own light (design 23p): out in the tunnel no field and no sun
+            // reaches it, so a machine carries a soft fill of its own colours (M41's
+            // hemisphere light) besides the lamp at the eye
+            let mut look = material(assets, &row, 0.0, None);
+            if look.emissive_texture.is_none() {
+                look.emissive_texture = look.base_color_texture.clone();
+                look.emissive = LinearRgba::rgb(VORTEX_FILL, VORTEX_FILL, VORTEX_FILL);
+            }
             commands.spawn((
                 Mesh3d(meshes.add(mesh)),
-                MeshMaterial3d(materials.add(material(assets, &row, 0.0, None))),
+                MeshMaterial3d(materials.add(look)),
                 Transform::from_translation(axle + Vec3::new(0.0, -0.35, 0.0)),
                 ChildOf(flyer),
             ));
@@ -448,8 +459,8 @@ pub fn spawn_vortex(
     commands.spawn((
         PointLight {
             color: Color::srgb(0.85, 0.93, 1.0),
-            intensity: 2_000_000.0,
-            range: 60.0,
+            intensity: 40_000_000.0,
+            range: 120.0,
             shadows_enabled: false,
             ..default()
         },

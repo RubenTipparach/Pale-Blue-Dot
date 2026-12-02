@@ -639,6 +639,42 @@ also needs Fire and is a trunk leaf.
        missions you like to unlock new gear!" (`intro.hint`); it goes when
        the screen closes.
 
+    p. **Fixes on step 4** (2026-12-01, the step 4 screenshots looked at
+       again against M41's own frames of the same moments):
+       - **The morning is lit.** It was flat grey: the night was put on
+         the clock to 06:00, and at the camp's latitude (24 S) the sun is
+         still under the horizon then, so the shot was dawn haze with
+         nothing lit. M41's morning is daylight by the bedroll. Now the
+         night ends at the camp's first light: the first time after the
+         sleep that the sun stands 8 degrees over the camp's horizon,
+         from `daylight::Clock::to_first_light` at the camp's up (a test:
+         from evening, night and midday alike it lands on the next
+         sunrise, and the daylight there is over 0.85). Recommendation
+         taken (ask only with screenshots), not the owner's words. The
+         mission count and the once-per-world flag are as built; a skip
+         puts the same night on the clock.
+       - **The dish's rings** ride up from 0.10 m under the dish's origin
+         to its bowl as they close in, as M41's (they had been sliding the
+         other way). Captured against M41's frames at the charge and the
+         shot: the dish hangs above the aliens' heads, both aliens and the
+         dish in frame as it charges and as it fires.
+       - **The dialogue bar** spans the screen less 4% each side, 4% off
+         the bottom (M41's `.dialog`), and is as tall as its line's rows
+         (one to five, set from the whole line when it starts, so it does
+         not grow while it types), with a thin padding; the aliens' faces
+         and bodies stay clear above it.
+       - **The vortex's machines are lit.** Out in the tunnel no light
+         field and no sun reach them, and the eye's lamp alone left them
+         near black. Each machine now carries a soft fill of its own
+         texture (M41's hemisphere light, as emissive at 0.55) and the
+         lamp at the eye is brighter and reaches the tunnel's far end;
+         their paths are M41's.
+       - **Instruments** (measurement only, nothing drawn changes):
+         `PBD_INTRO_FROM=<s>` starts the cutscene's clock at `s`, and
+         `PBD_INTRO_SHOTS=<dir>,<s>,...` saves a frame as the clock
+         passes each time, so a late shot can be captured and compared
+         with M41's frame of the same moment.
+
 ## Open questions (recommendations taken, ask only with screenshots)
 
 - Bedroll recipe: 6 fibre (recommended) or fibre and a hide.

@@ -2627,6 +2627,7 @@ pub fn run(args: &[String]) {
             intro::stage_sound,
             intro::stage_after,
             intro::hint,
+            intro::timed_shots,
             intro::finish,
         )
             .chain()

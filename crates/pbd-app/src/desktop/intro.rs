@@ -31,6 +31,7 @@ use std::sync::Arc;
 use avian3d::prelude::{Position, RigidBody};
 use bevy::math::{DQuat, DVec3};
 use bevy::prelude::*;
+use bevy::render::view::screenshot::Screenshot;
 use pbd_core::intro::{Start, Voyage};
 
 use super::intro_shots::{self as shots, Camp, Sleeper, VOYAGE_AT};
@@ -506,7 +507,7 @@ pub fn advance(
                 info!("INTRO_WARMED frames={}", intro.warm_frames);
                 info!("INTRO_PLAY frame={frame}");
                 intro.state = IntroState::Playing;
-                intro.t = 0.0;
+                intro.t = jump_start();
             }
         }
         IntroState::Playing => {
@@ -524,6 +525,55 @@ pub fn advance(
     }
 }
 
+/// MEASUREMENT (`intro-cutscene` 23p): `PBD_INTRO_FROM=<s>` starts the
+/// cutscene's clock at `s` instead of 0, so a capture of a late shot does not
+/// play the whole of it first. Changes nothing drawn but where it starts.
+fn jump_start() -> f64 {
+    std::env::var("PBD_INTRO_FROM")
+        .ok()
+        .and_then(|s| s.trim().parse::<f64>().ok())
+        .filter(|s| s.is_finite() && *s >= 0.0)
+        .unwrap_or(0.0)
+}
+
+/// MEASUREMENT (`intro-cutscene` 23p): `PBD_INTRO_SHOTS=<dir>,<s>,<s>...`
+/// saves a screenshot as the cutscene's clock passes each time, as
+/// `<dir>/intro-<s>.png`, with an `INTRO_SHOT` line. Changes nothing drawn.
+pub fn timed_shots(
+    mut commands: Commands,
+    intro: Res<IntroCutscene>,
+    mut plan: Local<Option<(std::path::PathBuf, Vec<f64>)>>,
+) {
+    let (dir, times) = plan.get_or_insert_with(|| {
+        let spec = std::env::var("PBD_INTRO_SHOTS").unwrap_or_default();
+        let mut parts = spec.split(',');
+        let dir = std::path::PathBuf::from(parts.next().unwrap_or("").trim());
+        let mut times: Vec<f64> = parts.filter_map(|s| s.trim().parse().ok()).collect();
+        times.sort_by(f64::total_cmp);
+        times.reverse();
+        let _ = std::fs::create_dir_all(&dir);
+        (dir, times)
+    });
+    if intro.state != IntroState::Playing {
+        return;
+    }
+    while let Some(&at) = times.last() {
+        if intro.t < at {
+            break;
+        }
+        times.pop();
+        let path = dir.join(format!("intro-{at:.1}.png"));
+        info!("INTRO_SHOT {at:.1} at {:.2}", intro.t);
+        commands.spawn(Screenshot::primary_window()).observe(
+            move |event: On<bevy::render::view::screenshot::ScreenshotCaptured>| {
+                if let Ok(image) = event.image.clone().try_into_dynamic() {
+                    let _ = image.to_rgb8().save(&path);
+                }
+            },
+        );
+    }
+}
+
 /// Done or skipped: the screen back to play, the clock running again, the
 /// cutscene's own things gone, and the roots and render origin put back as
 /// they were, so the camera returns to the walker in the frame it left.
@@ -534,8 +584,9 @@ pub fn finish(world: &mut World) {
     if !done {
         return;
     }
-    let (skipped, clock_ran, saved, t, slept) = {
+    let (skipped, clock_ran, saved, t, slept, camp) = {
         let mut intro = world.resource_mut::<IntroCutscene>();
+        let camp = intro.camp.map(|c| c.up);
         intro.voyage = None;
         let slept = intro.after_sleep.take();
         // counted for the missions whether its night went on the clock in the morning or now
@@ -548,6 +599,7 @@ pub fn finish(world: &mut World) {
             intro.saved.take(),
             intro.t,
             (slept, counted),
+            camp,
         )
     };
     let (slept, counted) = slept;
@@ -561,8 +613,9 @@ pub fn finish(world: &mut World) {
         if clock_ran {
             sun.running = true;
         }
-        // The night slept through under it, as a sleep without it moves the clock.
+        // The night slept through under it, to the camp's first light (design 23p).
         if let Some(secs) = slept {
+            let secs = camp.and_then(|c| first_light(sun.clock, c)).unwrap_or(secs);
             sun.clock.advance(secs);
             info!("SLEPT under the intro to {:.2}", sun.clock.hour());
         }
@@ -633,6 +686,16 @@ pub fn finish(world: &mut World) {
         "INTRO_RESTORED {restored} roots, origin moved {:.0} m",
         delta.length()
     );
+}
+
+/// How high over the camp's horizon the sun stands at the cutscene's
+/// morning, degrees (design 23p: first light, a few degrees up, so the
+/// morning shot is daylight).
+const FIRST_LIGHT_DEG: f32 = 8.0;
+
+/// Seconds from `clock` to the first light at the camp (`up`, planet frame).
+fn first_light(clock: pbd_core::daylight::Clock, up: DVec3) -> Option<f32> {
+    clock.to_first_light(up.as_vec3(), FIRST_LIGHT_DEG)
 }
 
 /// The hint over the Missions screen after the cutscene (M41 version 22):
@@ -1046,8 +1109,8 @@ pub fn stage_after(
     for (ring, mut transform, material) in &mut rings {
         let u = ((d.charge * 3.0 + ring.0 as f64 / 3.0) % 1.0) as f32;
         let size = 0.75 + (0.08 - 0.75) * u;
-        // the dish's emitter is 0.34 m under its origin; the rings ride down it
-        transform.translation = Vec3::new(0.0, -0.1 - 0.09 * u, 0.0);
+        // M41's: from 0.10 m under the dish's origin up to its bowl as they close in
+        transform.translation = Vec3::new(0.0, -0.102 + 0.09 * u, 0.0);
         // M41's rings: 1 m round at their widest, the dish's 0.6 scale on
         transform.scale = Vec3::splat(size * 1.2);
         let alpha = if d.charge > 0.0 { 0.9 * (1.0 - u) } else { 0.0 };
@@ -1127,12 +1190,14 @@ pub fn stage_after(
         && !intro.morning
     {
         intro.morning = true;
-        let secs = intro.after_sleep.take().unwrap_or_else(|| {
-            // `--intro`: on to the next 06:00, as a sleep would
-            let day = pbd_core::daylight::DAY_S;
-            let hour = sun.clock.hour();
-            ((6.0 - hour).rem_euclid(24.0)) / 24.0 * day
-        });
+        // the night ends at the camp's first light (design 23p), so the morning is lit
+        let fallback = intro.after_sleep.take();
+        let secs = intro
+            .camp
+            .as_ref()
+            .and_then(|c| first_light(sun.clock, c.up))
+            .or(fallback)
+            .unwrap_or(0.0);
         intro.slept = true;
         sun.clock.advance(secs);
         info!("INTRO morning: the clock on to {:.2}", sun.clock.hour());
@@ -1261,8 +1326,13 @@ pub fn stage_sound(
             ),
         >,
         Query<&mut pbd_app::ui_kit::KitText, With<talk::DialogName>>,
-        Query<(&talk::DialogRow, &mut pbd_app::ui_kit::KitText), Without<talk::DialogName>>,
+        Query<
+            (&talk::DialogRow, &mut pbd_app::ui_kit::KitText, &mut Node),
+            Without<talk::DialogName>,
+        >,
     ),
+    windows: Query<&Window, With<bevy::window::PrimaryWindow>>,
+    ui_scale: Option<Res<UiScale>>,
     mut beams: Query<
         (&mut Transform, &mut Visibility),
         (
@@ -1289,6 +1359,8 @@ pub fn stage_sound(
         }
     }
     let eye = listener.map_or(Vec3::ZERO, |l| l.eye);
+    let scale = ui_scale.map_or(1.0, |s| s.0).max(0.1);
+    let text_w = talk::text_width(windows.iter().next().map_or(720.0, |w| w.width()) / scale);
     if let (Some(kit), Some(sfx)) = (kit.as_deref(), sfx.as_deref_mut()) {
         talk::show(
             kit,
@@ -1300,6 +1372,7 @@ pub fn stage_sound(
             &mut rows,
             sfx,
             eye,
+            text_w,
         );
         if playing {
             let after = intro.voyage.as_ref().map(|v| talk::After::of(v));
