@@ -1425,6 +1425,25 @@ also needs Fire and is a trunk leaf.
          pass over the city is at night, so the towns read as lamps and
          paving more than as buildings.
 
+       **Necromoria's ground and air, built (2026-12-02).** Generator 2003:
+       v2 with regolith-dust tops (`desert_rock_frac` 0.12) drawn from the
+       regolith sheet, basalt bands on its heights, and craters, a new
+       generator term (`TerrainConfig::craters`: a jittered scatter in
+       planet metres, a bowl under a low rim, one continuous profile
+       measured on the chord; `None` on every other world). Airless means
+       no air everywhere it was still drawn: no weather (cover, rain, snow
+       zero), no distance haze or limb glow (`rain[5].z`, the water's
+       `haze_weather.z`), no cloud composite, no rain volume, and the sky's
+       light cut to 6% (`AIRLESS_SKY_SHARE`), so the sky is black with
+       stars and the shade hard. A visited world's ground fades at range
+       to its own sheet's tile means (`rain[5].w`), so from orbit
+       Necromoria is grey, not desert orange. The still photo (`--view
+       orbit`, `--view globe`) runs again: four systems asked for the
+       walker's resources. Previews `preview-necromoria-{orbit,1km,ground,
+       ruins}.png`. Not done: the red dwarf's colour on the terrain's sun
+       in a `--generator` launch (it is Tenebris's sun), and the two red
+       beacons.
+
 ## Open questions (recommendations taken, ask only with screenshots)
 
 - Bedroll recipe: 6 fibre (recommended) or fibre and a hide.

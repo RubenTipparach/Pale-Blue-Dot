@@ -1276,8 +1276,19 @@ pub(crate) fn sky_sh_pair(e: f32) -> [Vec4; 18] {
     let x = (e.clamp(-1.0, 1.0) + 1.0) * 0.5 * N as f32;
     let k = (x.floor() as usize).min(N - 1);
     let t = x - k as f32;
-    std::array::from_fn(|i| table[k][i].lerp(table[k + 1][i], t))
+    // No air, no sky to light from (`intro-cutscene` 23y): an airless world's
+    // shade is lit only by a faint scatter off its own ground, so its
+    // shadows are hard and its sides take no sky's colour.
+    let sky = if crate::sky::airless() {
+        AIRLESS_SKY_SHARE
+    } else {
+        1.0
+    };
+    std::array::from_fn(|i| table[k][i].lerp(table[k + 1][i], t) * sky)
 }
+
+/// What is left of the sky's light on a world with no air.
+const AIRLESS_SKY_SHARE: f32 = 0.06;
 
 /// The eight biome slots, in `Biome` order, packed two vec4s wide for the
 /// uniform. Written here rather than in the shader because which sheet a
