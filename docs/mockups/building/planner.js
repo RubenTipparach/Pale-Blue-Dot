@@ -911,7 +911,7 @@ var TAB = "";
   for (const k of Object.keys(FMT)) { const el = $("t-" + k); if (!el) continue; el.value = TUNE[k]; $("o-" + k).textContent = FMT[k](TUNE[k]); el.addEventListener("input", () => { TUNE[k] = +el.value; $("o-" + k).textContent = FMT[k](TUNE[k]); siteDirty = true; if (TAB === "planner") prefresh(); }); }
 
   // ================================================================= tabs and the info modal
-  const PANES = ["planner", "site", "builder", "walls"];
+  const PANES = ["planner", "site", "builder", "walls", "aerial"];
   function openTab(name, fromHash) {
     if (!PANES.includes(name)) name = "planner";
     TAB = name;
@@ -922,6 +922,7 @@ var TAB = "";
     if (name === "site") { if (!SITE) newSite(clonePlan(PL.plan)); refreshPlanSelect(); showSite(); }
     if (name === "builder") { if (!window.__builderShow) initBuilder(); window.__builderShow(); }
     if (name === "walls" && window.__wallsShow) window.__wallsShow();
+    if (name === "aerial" && window.__aerialShow) window.__aerialShow();
   }
   window.openTab = openTab;
   for (const b of document.querySelectorAll(".tab")) b.addEventListener("click", () => { if (b.dataset.tab === "planner" && PL.edit && TAB !== "planner") PL.edit = PL.edit; openTab(b.dataset.tab); });
