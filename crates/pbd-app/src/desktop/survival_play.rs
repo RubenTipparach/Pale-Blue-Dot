@@ -54,17 +54,8 @@ pub struct StrainFill;
 /// The thermometer's row, its fill and its reading.
 #[derive(Component)]
 pub struct Thermo;
-/// The body's figure, tinted by its temperature (owner, validation pass 3:
-/// "instad of a vertical slider, its a sillohette of a guy").
 #[derive(Component)]
 pub struct ThermoFill;
-/// "Hypothermia" above the hotbar.
-#[derive(Component)]
-pub struct ColdWarning;
-/// The outside (feel) temperature beside the compass (owner: "can you show
-/// outside temp next to the compass?").
-#[derive(Component)]
-pub struct OutsideTemp;
 #[derive(Component)]
 pub struct ThermoText;
 #[derive(Component)]
@@ -112,7 +103,6 @@ pub struct SurvivalIcons {
     pub sun: Handle<Image>,
     pub snow: Handle<Image>,
     pub fire: Handle<Image>,
-    pub body: Handle<Image>,
 }
 
 impl SurvivalIcons {
@@ -150,8 +140,7 @@ impl Plugin for SurvivalPlayPlugin {
                     move_broken.after(wear_from_deeds),
                     (on_death, wake_up, pick_bags).after(play::SurvivalTick),
                     draw_bags,
-                    (paint_stack, paint_overlay, paint_wear, paint_outside)
-                        .after(play::SurvivalTick),
+                    (paint_stack, paint_overlay, paint_wear).after(play::SurvivalTick),
                 )
                     .run_if(pbd_app::world_open),
             );
@@ -170,7 +159,6 @@ fn spawn_hud(mut commands: Commands, kit: Res<UiKit>, assets: Res<AssetServer>) 
         sun: assets.load("ui/survival/sun.png"),
         snow: assets.load("ui/survival/snowflake.png"),
         fire: assets.load("ui/survival/campfire.png"),
-        body: assets.load("ui/survival/body.png"),
     };
     let kit = &*kit;
     // The red edge and the dark, full screen, under everything else.
@@ -296,14 +284,28 @@ fn spawn_hud(mut commands: Commands, kit: Res<UiKit>, assets: Res<AssetServer>) 
                 ))
                 .with_children(|row| {
                     row.spawn((
-                        ImageNode::new(icons.body.clone()),
                         Node {
-                            width: px(8),
-                            height: px(10),
+                            width: px(5),
+                            height: px(13),
+                            border: UiRect::all(px(1)),
+                            justify_content: JustifyContent::FlexEnd,
+                            flex_direction: FlexDirection::Column,
                             ..default()
                         },
-                        ThermoFill,
-                    ));
+                        BorderColor::all(ui_kit::STONE_MID),
+                        BackgroundColor(ui_kit::WELL),
+                    ))
+                    .with_children(|tube| {
+                        tube.spawn((
+                            Node {
+                                width: percent(100),
+                                height: percent(50),
+                                ..default()
+                            },
+                            BackgroundColor(fine_colour()),
+                            ThermoFill,
+                        ));
+                    });
                     row.spawn((
                         KitText::new(Localized::empty(), ui_kit::LABEL).outline(ui_kit::INK),
                         ThermoText,
@@ -387,30 +389,6 @@ fn spawn_hud(mut commands: Commands, kit: Res<UiKit>, assets: Res<AssetServer>) 
             });
             band.spawn((
                 Node {
-                    align_items: AlignItems::Center,
-                    column_gap: px(3),
-                    padding: UiRect::new(px(3), px(5), px(2), px(1)),
-                    display: Display::None,
-                    ..default()
-                },
-                BackgroundColor(ui_kit::NIGHT.with_alpha(0.55)),
-                ColdWarning,
-            ))
-            .with_children(|w| {
-                w.spawn((
-                    ImageNode::new(icons.snow.clone()),
-                    Node {
-                        width: px(11),
-                        height: px(11),
-                        ..default()
-                    },
-                ));
-                w.spawn(
-                    KitText::new(tr("survival.hud.hypothermia"), cold_colour()).shadow(ui_kit::INK),
-                );
-            });
-            band.spawn((
-                Node {
                     padding: UiRect::new(px(4), px(4), px(2), px(1)),
                     display: Display::None,
                     ..default()
@@ -477,23 +455,6 @@ fn wt_colour() -> Color {
 fn fine_colour() -> Color {
     Color::srgb_u8(0xc9, 0xd2, 0x4a)
 }
-fn cold_colour() -> Color {
-    Color::srgb_u8(0x7f, 0xc4, 0xff)
-}
-/// The body figure's tint: blue at 34 C and under, the figure's own white
-/// at 37 C, red at 40 C and over, blended between.
-pub fn body_tint(t: f32) -> Color {
-    let cold = Vec3::new(0.35, 0.62, 1.0);
-    let fine = Vec3::ONE;
-    let hot = Vec3::new(1.0, 0.32, 0.2);
-    let c = if t < NORMAL_C {
-        fine.lerp(cold, ((NORMAL_C - t) / 3.0).clamp(0.0, 1.0))
-    } else {
-        fine.lerp(hot, ((t - NORMAL_C) / 3.0).clamp(0.0, 1.0))
-    };
-    Color::srgb(c.x, c.y, c.z)
-}
-const NORMAL_C: f32 = pbd_core::survival::body::NORMAL_BODY_C;
 fn heat_colour() -> Color {
     Color::srgb_u8(0xff, 0xb2, 0x7a)
 }
@@ -519,7 +480,6 @@ fn paint_stack(
     survival: Res<Survival>,
     screen: Res<Screen>,
     icons: Option<Res<SurvivalIcons>>,
-    player: Option<Res<pbd_app::settings::PlayerSettings>>,
     mut stack: Query<&mut Visibility, With<LeftStack>>,
     mut rows: Query<(&Bar, &mut Node), (Without<BarFill>, Without<StrainFill>, Without<Thermo>)>,
     mut fills: Query<(&BarFill, &mut Node, &mut BackgroundColor), Without<Bar>>,
@@ -539,7 +499,7 @@ fn paint_stack(
         ),
     >,
     mut tube: Query<
-        &mut ImageNode,
+        (&mut Node, &mut BackgroundColor),
         (
             With<ThermoFill>,
             Without<BarFill>,
@@ -648,11 +608,12 @@ fn paint_stack(
             node.display = display;
         }
     }
-    for mut image in &mut tube {
-        let want = body_tint(v.body_c);
-        if image.color != want {
-            image.color = want;
+    for (mut node, mut colour) in &mut tube {
+        let height = percent(((v.body_c - 33.0) / 8.0 * 100.0).clamp(8.0, 100.0));
+        if node.height != height {
+            node.height = height;
         }
+        colour.set_if_neq(BackgroundColor(temp_colour(v.body_c)));
     }
     // The kit font's own arrows (it has no degree sign: the unit is the
     // locale's).
@@ -663,9 +624,9 @@ fn paint_stack(
     } else {
         ""
     };
-    let fahrenheit = player.as_deref().is_none_or(|p| p.fahrenheit);
+    let c = format!("{:.1}", v.body_c);
     for mut text in &mut reading {
-        let reading = pbd_app::settings::temp_text(v.body_c, fahrenheit, 1);
+        let reading = pbd_core::locale::tr_with("survival.hud.body_c", &[("c", &c)]);
         let want = Localized::verbatim(format!("{reading}{arrow}"));
         if text.text != want {
             text.text = want;
@@ -693,38 +654,14 @@ fn paint_stack(
     }
 }
 
-/// The outside (feel) temperature beside the compass, in Survival only.
-fn paint_outside(
-    survival: Res<Survival>,
-    player: Option<Res<pbd_app::settings::PlayerSettings>>,
-    mut text: Query<(&mut KitText, &mut Node), With<OutsideTemp>>,
-) {
-    let shown = survival.vitals.is_some();
-    let fahrenheit = player.as_deref().is_none_or(|p| p.fahrenheit);
-    for (mut t, mut node) in &mut text {
-        let display = if shown { Display::Flex } else { Display::None };
-        if node.display != display {
-            node.display = display;
-        }
-        if shown {
-            let want =
-                Localized::verbatim(pbd_app::settings::temp_text(survival.feel_c, fahrenheit, 0));
-            if t.text != want {
-                t.text = want;
-            }
-        }
-    }
-}
-
 #[allow(clippy::type_complexity, clippy::too_many_arguments)]
 fn paint_overlay(
     survival: Res<Survival>,
     screen: Res<Screen>,
     mut bubbles: Query<&mut Visibility, With<Bubbles>>,
     mut bubble: Query<(&Bubble, &mut ImageNode)>,
-    mut warning: Query<&mut Node, (With<HeatWarning>, Without<HotbarLine>, Without<ColdWarning>)>,
-    mut cold: Query<&mut Node, (With<ColdWarning>, Without<HotbarLine>, Without<HeatWarning>)>,
-    mut line: Query<&mut Node, (With<HotbarLine>, Without<HeatWarning>, Without<ColdWarning>)>,
+    mut warning: Query<&mut Node, (With<HeatWarning>, Without<HotbarLine>)>,
+    mut line: Query<&mut Node, (With<HotbarLine>, Without<HeatWarning>)>,
     mut line_text: Query<&mut KitText, With<HotbarLineText>>,
     mut edge: Query<&mut BorderColor, With<HitEdge>>,
     mut dark: Query<&mut BackgroundColor, With<Dark>>,
@@ -759,17 +696,6 @@ fn paint_overlay(
     let warn = playing && shown.is_some_and(|s| s.heat_warning);
     for mut node in &mut warning {
         let want = if warn { Display::Flex } else { Display::None };
-        if node.display != want {
-            node.display = want;
-        }
-    }
-    let freezing = playing && shown.is_some_and(|s| s.cold_warning);
-    for mut node in &mut cold {
-        let want = if freezing {
-            Display::Flex
-        } else {
-            Display::None
-        };
         if node.display != want {
             node.display = want;
         }
@@ -1875,49 +1801,8 @@ mod tests {
     }
 
     #[test]
-    fn the_body_figure_is_blue_cold_white_at_normal_and_red_hot() {
-        let rgb = |t: f32| body_tint(t).to_srgba();
-        let fine = rgb(37.0);
-        assert!(fine.red > 0.99 && fine.green > 0.99 && fine.blue > 0.99);
-        let cold = rgb(34.0);
-        assert!(cold.blue > cold.red + 0.5, "{cold:?}");
-        let hot = rgb(40.5);
-        assert!(hot.red > hot.blue + 0.5, "{hot:?}");
-        let cool = rgb(36.0);
-        assert!(
-            cool.red < fine.red && cool.red > cold.red,
-            "blended between"
-        );
-    }
-
-    #[test]
-    fn the_hypothermia_warning_shows_in_hypothermia_only() {
-        let cfg = play::rules();
-        let mut app = App::new();
-        let mut v = pbd_core::survival::Vitals::new(cfg);
-        v.body_c = cfg.body.hypothermia_c - 0.2;
-        app.insert_resource(Screen::Playing)
-            .insert_resource(Survival {
-                vitals: Some(v),
-                ..default()
-            })
-            .add_systems(Update, paint_overlay);
-        let id = app.world_mut().spawn((Node::default(), ColdWarning)).id();
-        app.update();
-        assert_eq!(app.world().get::<Node>(id).unwrap().display, Display::Flex);
-        let mut warm = pbd_core::survival::Vitals::new(cfg);
-        warm.body_c = 37.0;
-        app.world_mut().resource_mut::<Survival>().vitals = Some(warm);
-        app.update();
-        assert_eq!(app.world().get::<Node>(id).unwrap().display, Display::None);
-    }
-
-    #[test]
     fn every_hud_word_is_in_the_locale_file() {
         for key in [
-            "survival.hud.hypothermia",
-            "survival.hud.temp_f",
-            "survival.hud.temp_c",
             "survival.hud.heat_stroke",
             "survival.hud.you_died",
             "survival.hud.wake_up",

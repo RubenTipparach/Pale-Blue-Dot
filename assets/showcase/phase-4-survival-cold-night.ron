@@ -7,9 +7,7 @@
 // Played with `--intro-done`, whose kit carries a campfire.
 (
     goal: "Goal: cold on the tundra at night, then warm by a fire",
-    // On dry tundra (validation pass 3: the "tundra" spawn put the player
-    // in water, where a campfire cannot be set down): run 6's tundra start.
-    at: Some((64.56, 28.44)),
+    spawn: Some("tundra"),
     hour: 21.0,
     survival: true,
     shots: [

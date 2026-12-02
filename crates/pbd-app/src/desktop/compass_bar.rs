@@ -145,19 +145,6 @@ pub fn spawn(mut commands: Commands, kit: Res<UiKit>, mut images: ResMut<Assets<
                 },
             ))
             .with_children(|bar| {
-                // The outside temperature right of the bar, Survival only
-                // (`survival_play::paint_outside`).
-                bar.spawn((
-                    Node {
-                        position_type: PositionType::Absolute,
-                        left: px(BAR_W + 4.0),
-                        top: px(2),
-                        display: Display::None,
-                        ..default()
-                    },
-                    KitText::new(Localized::empty(), ui_kit::LABEL).outline(ui_kit::INK),
-                    super::survival_play::OutsideTemp,
-                ));
                 bar.spawn(Node {
                     position_type: PositionType::Absolute,
                     left: px(INSET),

@@ -972,6 +972,15 @@ pub fn offer(
             } if fertilizer && plot.can_feed(&farm.0, soil_of(*cell, plot), sun.clock.seconds) => {
                 Offer::new(Act::Fertilize, crop.row().name())
             }
+            // A motor or bellows in hand fits to the station it fits
+            // (`early-power`, "Fittings").
+            FarmAct::Open { row, .. }
+                if slots
+                    .as_deref()
+                    .is_some_and(|h| super::power::fits(&save, h, row.material)) =>
+            {
+                Offer::new(Act::Fit, row.name())
+            }
             // A powered station says its power (`early-power` design 13.7).
             FarmAct::Open { cell, layer, row }
                 if power.is_some()
@@ -1285,6 +1294,19 @@ pub fn use_key(
                 info!("CHEST_OPEN cell {cell} layer {layer}");
             } else {
                 note.say(wall_s, tr("farm.too_far"));
+            }
+            return;
+        }
+        FarmAct::Open { cell, layer, row } if super::power::fits(&save, &slots, row.material) => {
+            if let Some(m) = row.material {
+                super::power::fit_station(
+                    &mut save,
+                    &mut slots,
+                    (cell, layer as u16),
+                    m,
+                    &mut note,
+                    wall_s,
+                );
             }
             return;
         }

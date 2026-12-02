@@ -498,3 +498,108 @@ fn the_power_records_read_back_under_their_authors() {
         assert_eq!(record.kind, kind);
     }
 }
+
+// ---- Fittings and the windmill's floor (design, "Fittings") ---------------
+
+/// A motor fits a grinder and a mixer, bellows a forge, and nothing else;
+/// a fitted station refuses a second, a busy one any; the record reads back.
+#[test]
+fn fittings_fit_where_the_rule_says() {
+    use crate::records::Records;
+    let mut records = Records::new();
+    assert_eq!(
+        fit_code(Material::Grinder, Fitting::Motor),
+        Some("motor-grinder")
+    );
+    assert_eq!(
+        fit_code(Material::Mixer, Fitting::Motor),
+        Some("motor-mixer")
+    );
+    assert_eq!(fit_code(Material::Forge, Fitting::Bellows), Some("bellows"));
+    assert_eq!(fit_code(Material::Forge, Fitting::Motor), None);
+    assert_eq!(fit_code(Material::Grinder, Fitting::Bellows), None);
+    assert_eq!(
+        fit(&records, Material::Workbench, 5, 100, Fitting::Motor, false),
+        Err(FitRefused::NoFit)
+    );
+    assert_eq!(
+        fit(&records, Material::Grinder, 5, 100, Fitting::Motor, true),
+        Err(FitRefused::Busy)
+    );
+    let r = fit(&records, Material::Grinder, 5, 100, Fitting::Motor, false).unwrap();
+    assert_eq!(r.kind, FIT_KIND);
+    records.put(r);
+    let id = crate::station::record_id(5, 100);
+    assert_eq!(fitted(&records, id), Some(Fitting::Motor));
+    assert_eq!(
+        fitted_on(&records, id, Material::Grinder),
+        Some(Fitting::Motor)
+    );
+    // A forge set in its cell later is not driven by the grinder's motor.
+    assert_eq!(fitted_on(&records, id, Material::Forge), None);
+    assert_eq!(
+        fit(&records, Material::Grinder, 5, 100, Fitting::Motor, false),
+        Err(FitRefused::Fitted)
+    );
+    for s in [Fitting::Motor, Fitting::Bellows] {
+        assert_eq!(Fitting::of_good(s.good()), Some(s));
+    }
+    assert_eq!(
+        appliance_code_fitted(Material::Grinder, Some(Fitting::Motor)),
+        Some("motor-grinder")
+    );
+    assert_eq!(appliance_code_fitted(Material::Grinder, None), None);
+    assert_eq!(drive_name(Material::Forge), Some("bellows"));
+    for code in ["motor-grinder", "motor-mixer", "bellows"] {
+        assert!(PowerSettings::default().appliance(code).is_some(), "{code}");
+    }
+}
+
+/// A fitted station is an appliance node beside the power blocks; an
+/// unfitted one is none.
+#[test]
+fn a_fitted_station_is_an_appliance_node() {
+    let mut edits = crate::edits::Edits::new();
+    for (cell, material) in [
+        (1, Material::Grinder),
+        (2, Material::Mixer),
+        (3, Material::PowerPole),
+    ] {
+        edits.set(crate::edits::Edit {
+            cell,
+            layer: 100,
+            material,
+        });
+    }
+    let mut records = crate::records::Records::new();
+    assert_eq!(nodes_of_fitted(&edits, &records), nodes_of(&edits));
+    records.put(fit(&records, Material::Grinder, 1, 100, Fitting::Motor, false).unwrap());
+    let nodes = nodes_of_fitted(&edits, &records);
+    assert_eq!(
+        nodes,
+        vec![
+            Node::new(1, 100, NodeKind::Appliance),
+            Node::new(3, 100, NodeKind::Pole)
+        ]
+    );
+}
+
+/// A grinder beside a windmill on its layer is on its floor; of two, the
+/// lower record id; one on another layer or further off is not.
+#[test]
+fn one_grinder_stands_on_a_windmills_floor() {
+    let windmills = [node(10, NodeKind::Windmill)];
+    let grinders = [(9, 100), (11, 100), (13, 100)];
+    let w = windmills[0].id;
+    assert_eq!(on_floor(9, 100, &windmills, &grinders, &on_a_line), Some(w));
+    assert_eq!(on_floor(11, 100, &windmills, &grinders, &on_a_line), None);
+    assert_eq!(on_floor(13, 100, &windmills, &grinders, &on_a_line), None);
+    assert_eq!(
+        on_floor(11, 101, &windmills, &[(11, 101)], &on_a_line),
+        None
+    );
+    assert_eq!(
+        on_floor(11, 100, &windmills, &[(11, 100)], &on_a_line),
+        Some(w)
+    );
+}

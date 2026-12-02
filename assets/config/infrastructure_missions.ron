@@ -25,7 +25,7 @@
     awaited: [
         "wall-tower",
         "bp-palisade", "bp-stone-wall", "bp-stone-wall-towers", "bp-market", "bp-well",
-        "milestone", "loaf", "feed-mash",
+        "milestone", "loaf",
     ],
     missions: [
         (

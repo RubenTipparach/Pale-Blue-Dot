@@ -62,15 +62,10 @@
         ),
         (
             caption: "A night's sleep: a bedroll laid and slept in until morning",
-            // A few steps off first (validation pass 3: laid facing the still,
-            // "no ground ahead"). Looking down at it before the wait, and F the
-            // moment the evening comes: the sped clock passed 05:30 in the
-            // look after it, and the bedroll lies under the feet when a step
-            // ahead had no ground.
             until: ["night-sleep"],
             max_s: 600.0,
             rate: Some(240.0),
-            acts: [Focus("night-sleep"), PickUp(Have("fibre", 6)), Craft("bedroll", 1), Hand("hand"), Away(4.0), Select("bedroll"), Look(0.0, -35.0, 1.0), Wait(0.5), Use, Wait(1.0), Look(0.0, -80.0, 1.0), Hour(19.5), Tap("F"), Wait(3.0), Still],
+            acts: [Focus("night-sleep"), PickUp(Have("fibre", 6)), Craft("bedroll", 1), Hand("hand"), Select("bedroll"), Look(0.0, -35.0, 1.0), Wait(0.5), Use, Wait(1.0), Hour(19.5), Look(0.0, -35.0, 1.0), Wait(0.5), Tap("F"), Wait(3.0), Still],
         ),
         (
             caption: "Choose a path: Eat and drink",

@@ -92,9 +92,15 @@ of this is done in this round.
       `sluice` and `power kwh` (`events::power_seen`, `power_made`), the
       windmill `grind <input>` on its own and on collection
       (`events::station_made`); tested in `infrastructure/events/tests.rs`
-      and `a_windmill_and_a_water_mill_set_are_mission_events`. Left: `drive`
-      (no motor or bellows is built, `early-power` 3), so Drive a grinder,
-      Fit bellows and Drive a mixer wait; Feed mash waits on its recipe.
+      and `a_windmill_and_a_water_mill_set_are_mission_events`. Since
+      2026-12-01 (`early-power` design, "Fittings"): `drive` from a motor
+      or bellows fitted and a grinder on a windmill's floor
+      (`power_seen`'s `driven`), so Stone by the wind, A grinder on the
+      line, Bellows at the forge and A mixer on the line are live; the
+      `feed-mash` recipe and good, and `grind <output>`, make Mash for the
+      herd live; tested (`the_power_branch_counts_from_the_power_tick`,
+      `a_fitted_grinder_and_a_floor_grinder_are_driven`). Left: the
+      fittings' look and the bot's play, for the desktop session's playtest.
 - [ ] 3.6 (placed 2026-12-01; wired the same day: the settle raises `auto
       ground` and `gravel` for stations on their own, `belt`, `boat` for
       goods landed, `watered` for plots first irrigated, `fed` for a day a

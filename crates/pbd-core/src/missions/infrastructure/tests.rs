@@ -205,16 +205,8 @@ fn a_plot_and_a_building_count_from_the_planner() {
 #[test]
 fn the_waiting_missions_are_pending_and_block_nothing() {
     let chain = infra_chain();
-    // Town growth, motors and bellows, and the mash wait
-    // (`infrastructure-missions` 3.4, `early-power` 3).
-    for id in [
-        "grow",
-        "wind-grinder",
-        "motor-grinder",
-        "bellows",
-        "motor-mixer",
-        "mash",
-    ] {
+    // Town growth waits (`infrastructure-missions` 3.4).
+    for id in ["grow"] {
         assert!(chain.get(id).unwrap().pending.is_some(), "{id} waits");
     }
     // 3.1, 3.3, 3.5 and 3.6: raised by the game's rules now.
@@ -230,6 +222,11 @@ fn the_waiting_missions_are_pending_and_block_nothing() {
         "poles",
         "line",
         "sluice",
+        "wind-grinder",
+        "motor-grinder",
+        "bellows",
+        "motor-mixer",
+        "mash",
         "hopper",
         "chute",
         "noria",

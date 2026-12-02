@@ -1177,6 +1177,7 @@ infra_mission:
 interact:
   act:
     fertilize: "Fertilize {thing}"
+    fit: "Fit to {thing}"
     plant: "Plant {thing}"
     water: "Water {thing}"
     gather_sea: "Gather {thing}"
@@ -1311,6 +1312,8 @@ item:
     name: flour
   loaf:
     name: loaf
+  feed-mash:
+    name: feed mash
   hot-water:
     name: hot water
   raw-meat:
@@ -1769,7 +1772,6 @@ menu:
   made_with: "{world} was made with {why}"
   main_menu: MAIN MENU
   mission_line: Mission line
-  fahrenheit: Fahrenheit
   multiplayer: MULTIPLAYER
   name: NAME
   new_world: NEW WORLD
@@ -2464,6 +2466,9 @@ power:
   trees: Trees in the way
   needs_flow: Needs moving water
   no_mill: No water mill
+  no_fit: Does not fit
+  fitted: Already fitted
+  busy: Busy
   no_wind: No wind
   no_power: No power
   sluice_shut: Sluice shut
@@ -2517,6 +2522,8 @@ recipe:
     name: WINDMILL
   flour:
     name: FLOUR
+  feed-mash:
+    name: FEED MASH
   copper-wire:
     name: COPPER WIRE
   dynamo:
@@ -3017,10 +3024,8 @@ survival:
   nearly_broken: "{tool} nearly broken"
   cactus: cactus
   hud:
+    body_c: "{c} C"
     heat_stroke: Heat stroke
-    hypothermia: Hypothermia
-    temp_c: "{temp} C"
-    temp_f: "{temp} F"
     pack_left: "Your pack is where you fell. The map (M) shows it."
     wake_up: Wake up
     you_died: You died

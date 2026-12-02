@@ -401,8 +401,7 @@ fn use_places(
 }
 
 /// The right button with a bedroll in hand, on foot: lay it on the ground a
-/// step ahead, its head away from the player (task 6.3), or under the feet
-/// where there is no ground a step ahead.
+/// step ahead, its head away from the player (task 6.3).
 #[allow(clippy::too_many_arguments)]
 fn lay_bedroll(
     buttons: Res<ButtonInput<MouseButton>>,
@@ -431,11 +430,7 @@ fn lay_bedroll(
     let o = space.origin();
     let up = o.up_at(position.0);
     let (heading, _) = walking.view();
-    // A wall or a drop a step ahead: laid where the player stands
-    // (validation pass 3: at a ledge's edge the right button did nothing).
-    let Some(ground) = ground_ahead(&contact, &space, position.0, up, heading)
-        .or_else(|| ground_ahead(&contact, &space, position.0, up, Vec3::ZERO))
-    else {
+    let Some(ground) = ground_ahead(&contact, &space, position.0, up, heading) else {
         info!("SURVIVAL bedroll refused: no ground ahead");
         return;
     };

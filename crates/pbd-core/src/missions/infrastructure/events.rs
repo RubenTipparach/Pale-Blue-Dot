@@ -166,6 +166,7 @@ pub struct PowerWatch {
     poles: BTreeSet<u64>,
     lines: BTreeSet<u64>,
     sluices: BTreeMap<u64, bool>,
+    driven: BTreeSet<u64>,
     wh: f64,
 }
 
@@ -180,6 +181,9 @@ pub struct PowerLook<'a> {
     /// Whether it is night at the mill.
     pub night: &'a dyn Fn(u32) -> bool,
     pub neighbours: &'a dyn Fn(u32) -> Vec<u32>,
+    /// Each station driven now (fitted, or on a windmill's floor), by its
+    /// record id, with its `drive` name (`power::drive_name`).
+    pub driven: &'a [(u64, &'static str)],
 }
 
 /// The Power branch's events since the last look (`early-power` design 2):
@@ -187,7 +191,8 @@ pub struct PowerLook<'a> {
 /// (placing either is refused off a rise or off moving water), `pole` for
 /// each pole first joined to a water mill's line, `line` for a mill first
 /// joined to a pole [`LINE_CELLS`] or more away, `sluice` for a sluice shut
-/// at night. The first look in an opening counts nothing.
+/// at night, `drive <name>` for each station first seen driven. The first
+/// look in an opening counts nothing.
 pub fn power_seen(watch: &mut PowerWatch, look: &PowerLook) -> Vec<Happened> {
     let first = watch.serial != Some(look.serial);
     if first {
@@ -251,6 +256,13 @@ pub fn power_seen(watch: &mut PowerWatch, look: &PowerLook) -> Vec<Happened> {
             say(&mut out, Happened::new(Kind::Sluice, "sluice", 1));
         }
     }
+    for &(id, name) in look.driven {
+        if watch.driven.insert(id) {
+            say(&mut out, Happened::new(Kind::Drive, name, 1));
+        }
+    }
+    let driven: BTreeSet<u64> = look.driven.iter().map(|d| d.0).collect();
+    watch.driven.retain(|id| driven.contains(id));
     out
 }
 
@@ -280,7 +292,9 @@ pub fn station_made(recipe: &crate::station::Recipe, jobs: u32, on_its_own: bool
     }
     let station = recipe.station.code;
     if station == "windmill" {
-        for &(item, n) in &recipe.inputs {
+        // What went in (`grind wheat`) and what came out (`grind
+        // feed-mash`, `early-power` "Fittings").
+        for &(item, n) in recipe.inputs.iter().chain(&recipe.outputs) {
             out.push(Happened::new(
                 Kind::Grind,
                 super::super::item_code(item),

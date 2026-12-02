@@ -396,6 +396,26 @@ posts, houses, Inns", "and churches".
 - **`ask` and `commission`** count `job build` hand-ins (1, then 2 more)
   until town growth brings the other wants.
 
+### 12. Joined players (2026-12-01)
+
+- **The host's events feed the host's tree.** The power tick, the
+  windmill's work, the fittings' `drive` and the automation's settle run
+  on the host (`early-power` 13.9, `early-automation` 9), so `rise`,
+  `flow`, `pole`, `line`, `sluice`, `power`, `drive`, `grind` and `auto`
+  reach the host's infrastructure tree only. A joined player's tree counts
+  what their own game raises (crafting, placing, paving, sites).
+- **Not built: a per-player path.** The server counts crew missions
+  (`coop-missions`) and nothing else; it holds no player's starter, town or
+  infrastructure tree. Feeding a joined player's tree from host-side events
+  needs (a) the server to name the player each event belongs to (the one
+  who set the mill, fitted the motor, set the standing order: the record's
+  author), and (b) a `ToClient::Did { kind, what, count }` sent to that
+  player, which their game feeds to its own tree as a heard event, the
+  same `Progress::record` the host uses. Both are small, but (a) touches
+  every host-side raise and the protocol needs version 8; it is left for
+  the multiplayer pass (`multiplayer` design 20's two-machine test proves
+  it), recommendation taken (ask only with screenshots).
+
 ## Risks / Trade-offs
 
 - **Three trees to keep in step.** Counting, unlocks and focus are one

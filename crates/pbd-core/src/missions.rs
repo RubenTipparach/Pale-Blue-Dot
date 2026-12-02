@@ -196,10 +196,11 @@ pub enum Kind {
     /// A town reaching its next stage: `stage` (town growth; not raised yet).
     Grow,
     // ---- `early-power` design 2: the Power branch's, raised by the power
-    // tick (`infrastructure::events`) but for `Drive`, which waits for motors.
+    // tick (`infrastructure::events`), `Drive` for a station fitted or on a
+    // windmill's floor.
     /// A windmill set on a rise: `windmill`.
     Rise,
-    /// Grain ground at a mill: the input's code.
+    /// Grain ground at a mill: the input's code, and the output's.
     Grind,
     /// A station driven by a mill or a motor: `grinder`, `mixer`, `bellows`.
     Drive,
@@ -235,7 +236,7 @@ impl Kind {
     /// `Drink`, `Kill`, `Cool`, `Warm`, `Wear`, `DriveOff`, `Relight` and
     /// `Douse` come with the survival mechanics; until then those missions
     /// stay open and uncounted rather than hidden.
-    pub const LIVE: [Kind; 71] = [
+    pub const LIVE: [Kind; 72] = [
         Kind::Gather,
         Kind::Craft,
         Kind::Place,
@@ -302,8 +303,10 @@ impl Kind {
         Kind::Raise,
         // `infrastructure-missions` 3.5 and 3.6: the power tick and the
         // automation's settle raise these (`infrastructure::events`).
-        // `Drive` waits for motors and bellows, `Grow` for town growth.
+        // `Drive` from fittings and the windmill's floor (`early-power`
+        // "Fittings"); `Grow` waits for town growth.
         Kind::Rise,
+        Kind::Drive,
         Kind::Grind,
         Kind::Flow,
         Kind::Power,

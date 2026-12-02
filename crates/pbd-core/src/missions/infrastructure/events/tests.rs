@@ -131,7 +131,11 @@ fn the_power_branch_counts_from_the_power_tick() {
     let mut watch = PowerWatch::default();
     let mut open = true;
     let mut nets = Networks::default();
-    let look = |watch: &mut PowerWatch, nodes: &[Node], nets: &Networks, open: bool| {
+    let look_driven = |watch: &mut PowerWatch,
+                       nodes: &[Node],
+                       nets: &Networks,
+                       open: bool,
+                       driven: &[(u64, &'static str)]| {
         let sluice = move |_: u64| open;
         let night = |_: u32| true;
         power_seen(
@@ -143,8 +147,12 @@ fn the_power_branch_counts_from_the_power_tick() {
                 sluice_open: &sluice,
                 night: &night,
                 neighbours: &line_neighbours,
+                driven,
             },
         )
+    };
+    let look = |watch: &mut PowerWatch, nodes: &[Node], nets: &Networks, open: bool| {
+        look_driven(watch, nodes, nets, open, &[])
     };
     assert!(
         look(&mut watch, &[], &nets, open).is_empty(),
@@ -180,6 +188,24 @@ fn the_power_branch_counts_from_the_power_tick() {
     let got = look(&mut watch, &[mill, windmill, near, far], &nets, open);
     assert_eq!(got, [Happened::new(Kind::Sluice, "sluice", 1)]);
     assert!(advances("sluice", &got[0]));
+    // A station first seen driven counts its drive once (`early-power`
+    // "Fittings"): the floor's grinder, a fitted mixer, the forge's bellows.
+    let all = [mill, windmill, near, far];
+    let driven = [(1u64 << 16, "grinder"), (2u64 << 16, "bellows")];
+    let got = look_driven(&mut watch, &all, &nets, open, &driven);
+    assert_eq!(
+        got,
+        [
+            Happened::new(Kind::Drive, "grinder", 1),
+            Happened::new(Kind::Drive, "bellows", 1)
+        ]
+    );
+    assert!(advances("wind-grinder", &got[0]));
+    assert!(advances("bellows", &got[1]));
+    assert!(look_driven(&mut watch, &all, &nets, open, &driven).is_empty());
+    let got = look_driven(&mut watch, &all, &nets, open, &[(3u64 << 16, "mixer")]);
+    assert_eq!(got, [Happened::new(Kind::Drive, "mixer", 1)]);
+    assert!(advances("motor-mixer", &got[0]));
 }
 
 /// 3.5: what the water mills make counts in whole kWh.
@@ -199,11 +225,22 @@ fn stations_count_what_they_ground_and_made_on_their_own() {
     let book = shipped_book();
     let flour = book.get("flour").unwrap();
     let got = station_made(flour, 2, false);
-    assert_eq!(got, [Happened::new(Kind::Grind, "wheat", 6)]);
+    assert_eq!(
+        got,
+        [
+            Happened::new(Kind::Grind, "wheat", 6),
+            Happened::new(Kind::Grind, "flour", 4)
+        ]
+    );
     assert!(advances("grind", &got[0]));
     let got = station_made(flour, 2, true);
-    assert_eq!(got[1], Happened::new(Kind::Auto, "ground", 4));
-    assert!(advances("hopper", &got[1]));
+    assert_eq!(got[2], Happened::new(Kind::Auto, "ground", 4));
+    assert!(advances("hopper", &got[2]));
+    // Feed mash counts by what came out ("Mash for the herd").
+    let mash = book.get("feed-mash").unwrap();
+    let got = station_made(mash, 3, false);
+    assert_eq!(got[2], Happened::new(Kind::Grind, "feed-mash", 6));
+    assert!(advances("mash", &got[2]));
     let gravel = book.get("mixed-gravel").unwrap();
     let got = station_made(gravel, 1, true);
     assert_eq!(got.len(), 1);

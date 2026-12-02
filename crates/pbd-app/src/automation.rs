@@ -273,7 +273,25 @@ fn station_drive(
     to_s: f64,
 ) -> (f64, Option<Status>) {
     let ps = crate::power::settings();
-    match auto::drive_of(st.material) {
+    // A fitted grinder or mixer is the line's, one on a windmill's floor
+    // the wind's (`early-power`, "Fittings"); else as its block is.
+    let drive = match crate::power::driven(save, st.id, st.material) {
+        Some(crate::power::Driven::Floor(w, _)) => {
+            let share = power.share_of(w);
+            return if share == 0 {
+                (0.0, Some(Status::NoWind))
+            } else {
+                (f64::from(ps.fraction(share)), None)
+            };
+        }
+        Some(crate::power::Driven::Own(_))
+            if pbd_core::power::fitted_on(&save.records, st.id, st.material).is_some() =>
+        {
+            Some(Drive::Electric)
+        }
+        _ => auto::drive_of(st.material),
+    };
+    match drive {
         Some(Drive::Wind) => {
             let share = power.share_of(st.id);
             if share == 0 {
@@ -436,8 +454,7 @@ fn settle_chain(
         if busy {
             rate = 0.0;
         }
-        let speed =
-            crate::power::station_speed(st.material, crate::power::settings()).unwrap_or(1.0);
+        let speed = crate::power::driven(save, st.id, st.material).map_or(1.0, |d| d.speed());
         let carry = auto::work_of(&save.records, st.id).carry_s;
         carries_before.insert(st.id, carry);
         stations.push(StationRun {

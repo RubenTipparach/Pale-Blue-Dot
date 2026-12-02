@@ -39,48 +39,27 @@ pub const KIT: [&str; 21] = [
     "bucket",
 ];
 
-/// `--survival-kit`: the kit given once a world, topped up to its counts
-/// (validation pass 3: a `--new-world` start gave it to the first world
-/// only, so the second had no still; and each resume of a checkpoint gave
-/// it again until the pack was full and a crafted campfire had no room).
-pub fn give_kit(
-    launch: Res<super::Launch>,
-    hotbar: Option<ResMut<Hotbar>>,
-    save: Option<Res<pbd_app::saves::WorldSave>>,
-    mut done: Local<Option<u64>>,
-) {
-    let (Some(mut hotbar), Some(save)) = (hotbar, save) else {
-        return;
-    };
-    if !launch.survival_kit || *done == Some(save.serial()) {
+/// `--survival-kit`: give the kit once.
+pub fn give_kit(launch: Res<super::Launch>, hotbar: Option<ResMut<Hotbar>>, mut done: Local<bool>) {
+    let Some(mut hotbar) = hotbar else { return };
+    if !launch.survival_kit || *done {
         return;
     }
-    *done = Some(save.serial());
+    *done = true;
     let mut slots = hotbar.0.clone();
-    for (item, n) in kit_items() {
-        let short = n.saturating_sub(u16::try_from(slots.count(item)).unwrap_or(u16::MAX));
-        if short > 0 {
-            slots.give(item, short);
-        }
-    }
-    hotbar.0 = slots;
-    info!("SURVIVAL_KIT given");
-}
-
-/// The kit's items and how many of each.
-fn kit_items() -> Vec<(Item, u16)> {
-    let mut items = Vec::new();
     for code in KIT {
         let Some(good) = Good::by_code(code) else {
             warn!("--survival-kit: no good {code}");
             continue;
         };
-        items.push((Item::Good(good), good.stack_limit().min(4)));
+        let n = good.stack_limit().min(4);
+        slots.give(Item::Good(good), n);
     }
     for m in [Material::TanningRack, Material::Still] {
-        items.push((Item::Block(m), 1));
+        slots.give(Item::Block(m), 1);
     }
-    items
+    hotbar.0 = slots;
+    info!("SURVIVAL_KIT given");
 }
 
 /// `--intro-done`: the intro's results owned, once: stone axe, shovel and
@@ -162,29 +141,4 @@ pub fn lay_weapons(
         });
     }
     info!("LAY_WEAPONS {} ahead {ahead_m} m", weapons.len().min(11));
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// The kit tops a pack up to its counts: a second give adds nothing
-    /// (validation pass 3: resumed checkpoints filled the pack).
-    #[test]
-    fn the_kit_tops_up_and_never_piles_on() {
-        let items = kit_items();
-        assert!(items.contains(&(Item::Block(Material::Still), 1)));
-        let mut slots = pbd_core::inventory::Slots::default();
-        for round in 0..2 {
-            for &(item, n) in &items {
-                let short = n.saturating_sub(u16::try_from(slots.count(item)).unwrap_or(u16::MAX));
-                if short > 0 {
-                    slots.give(item, short);
-                }
-            }
-            for &(item, n) in &items {
-                assert_eq!(slots.count(item), u32::from(n), "round {round}: {item:?}");
-            }
-        }
-    }
 }

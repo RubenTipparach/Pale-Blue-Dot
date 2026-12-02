@@ -47,11 +47,8 @@ use std::time::{Duration, Instant};
 /// version 11 added `antialiasing` (`smaa-option`), which an older file
 /// reads as off, the look it had; version 12 added `time_controls`
 /// (`time-speed`), which an older file reads as off; version 13 added
-/// `lens_drops`, which an older file reads as on, the look it had; version
-/// 14 added `fahrenheit`, the temperature unit shown, which an older file
-/// reads as Fahrenheit, the default (owner, 2026-12-01: "have an option to
-/// toggle between celcius and farentheit, default to F for now").
-pub const VERSION: u32 = 14;
+/// `lens_drops`, which an older file reads as on, the look it had.
+pub const VERSION: u32 = 13;
 
 /// The five sound volumes (`audio-and-ambience` design section 2), each a
 /// whole percent 0..=100 in steps of 10. 0 is silent.
@@ -212,21 +209,6 @@ pub struct PlayerSettings {
     /// WET LENS: rain gathers on the lens (`weather-rain` R3). On by
     /// default (owner, 2026-11-28: "toggle the wet lense off").
     pub lens_drops: bool,
-    /// Temperatures shown in Fahrenheit, else Celsius; the rules stay in C.
-    pub fahrenheit: bool,
-}
-
-/// A temperature, held in Celsius by every rule, as the player reads it:
-/// the one formatter for every shown temperature (owner, validation pass 3:
-/// "have an option to toggle between celcius and farentheit").
-pub fn temp_text(c: f32, fahrenheit: bool, decimals: usize) -> String {
-    if fahrenheit {
-        let temp = format!("{:.decimals$}", c * 9.0 / 5.0 + 32.0);
-        pbd_core::locale::tr_with("survival.hud.temp_f", &[("temp", &temp)]).to_string()
-    } else {
-        let temp = format!("{c:.decimals$}");
-        pbd_core::locale::tr_with("survival.hud.temp_c", &[("temp", &temp)]).to_string()
-    }
 }
 
 /// A new player's settings, the owner's choice (2026-11-13, "default to
@@ -248,7 +230,6 @@ impl Default for PlayerSettings {
             antialiasing: false,
             time_controls: false,
             lens_drops: true,
-            fahrenheit: true,
         }
     }
 }
@@ -279,7 +260,6 @@ impl PlayerSettings {
         antialiasing: false,
         time_controls: false,
         lens_drops: true,
-        fahrenheit: true,
     };
 }
 
@@ -303,7 +283,6 @@ struct File {
     antialiasing: bool,
     time_controls: bool,
     lens_drops: bool,
-    fahrenheit: bool,
     /// Slot name to key name (`controls::KeyBinds::to_names`).
     keys: BTreeMap<String, String>,
 }
@@ -326,7 +305,6 @@ impl Default for File {
             antialiasing: base.antialiasing,
             time_controls: base.time_controls,
             lens_drops: base.lens_drops,
-            fahrenheit: base.fahrenheit,
             keys: BTreeMap::new(),
         }
     }
@@ -374,7 +352,6 @@ impl PlayerSettings {
             antialiasing: file.antialiasing,
             time_controls: file.time_controls,
             lens_drops: file.lens_drops,
-            fahrenheit: file.fahrenheit,
         };
         let (keys, skipped) = KeyBinds::from_names(&file.keys);
         for rebind in skipped {
@@ -401,7 +378,6 @@ impl PlayerSettings {
                 antialiasing: self.antialiasing,
                 time_controls: self.time_controls,
                 lens_drops: self.lens_drops,
-                fahrenheit: self.fahrenheit,
                 keys: keys.to_names(),
             },
             ron::ser::PrettyConfig::default(),
@@ -452,7 +428,6 @@ impl PlayerSettings {
             antialiasing: overrides.antialiasing.unwrap_or(self.antialiasing),
             time_controls: self.time_controls,
             lens_drops: self.lens_drops,
-            fahrenheit: self.fahrenheit,
         }
     }
 }
@@ -983,22 +958,6 @@ pub struct PacingSet;
 mod tests {
     use super::*;
 
-    #[test]
-    fn temperatures_show_in_the_chosen_unit_and_fahrenheit_is_the_default() {
-        assert_eq!(temp_text(37.0, true, 1), "98.6 F");
-        assert_eq!(temp_text(37.0, false, 1), "37.0 C");
-        assert_eq!(temp_text(-40.0, true, 0), "-40 F");
-        assert_eq!(temp_text(10.0, true, 0), "50 F");
-        assert!(PlayerSettings::default().fahrenheit);
-        // A version-13 file (before the unit) reads Fahrenheit, and a
-        // Celsius choice is kept.
-        let (old, _, version) = PlayerSettings::parse("(version: 13, render_scale: 75)").unwrap();
-        assert_eq!(version, 13);
-        assert!(old.fahrenheit && old.render_scale == 75);
-        let (c, _, _) = PlayerSettings::parse("(version: 14, fahrenheit: false)").unwrap();
-        assert!(!c.fahrenheit);
-    }
-
     fn scratch(name: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!("pbd-settings-{}-{name}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
@@ -1050,7 +1009,6 @@ mod tests {
                 antialiasing: false,
                 time_controls: false,
                 lens_drops: true,
-                fahrenheit: true,
             }
         );
         assert!(
@@ -1197,7 +1155,6 @@ mod tests {
             antialiasing: true,
             time_controls: false,
             lens_drops: true,
-            fahrenheit: true,
         };
         let mut keys = KeyBinds::default();
         let roll = crate::controls::slots()
@@ -1485,7 +1442,6 @@ mod tests {
             antialiasing: false,
             time_controls: false,
             lens_drops: true,
-            fahrenheit: true,
         };
         let flags = Overrides {
             render_scale: Some(100),
@@ -1535,7 +1491,6 @@ mod tests {
             antialiasing: true,
             time_controls: false,
             lens_drops: true,
-            fahrenheit: true,
             ..PlayerSettings::ISOLATED
         })
         .add_systems(Update, follow_antialiasing);

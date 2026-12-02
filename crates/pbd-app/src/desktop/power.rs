@@ -32,6 +32,8 @@ const FADE_S: f32 = 0.6;
 /// The sails' turn at full wind, rad/s, and the wheel's at full flow.
 const SAILS_RAD_S: f32 = 0.9;
 const WHEEL_RAD_S: f32 = 1.3;
+/// A motor's pulley at full share, rad/s; the bellows rock at its sine.
+const FIT_RAD_S: f32 = 6.0;
 /// Where the sails' hub is on the windmill, and the wheel's axle on the
 /// mill house, in the model's frame (`tools/art/power_props.py`).
 const HUB: Vec3 = Vec3::new(0.0, 4.1, 1.05);
@@ -75,6 +77,20 @@ fn parts_of(material: Material) -> Option<(&'static str, Option<&'static str>)> 
         _ => return None,
     })
 }
+
+/// A fitting's part and its moving part (`early-power`, "Fittings").
+fn fitting_parts(fitting: power::Fitting) -> (&'static str, &'static str) {
+    match fitting {
+        power::Fitting::Motor => ("motor", "motor_pulley"),
+        power::Fitting::Bellows => ("bellows", "bellows_lid"),
+    }
+}
+
+/// Where a fitting stands on its station, in the station's frame: by its
+/// side, clear of the block; the pulley's shaft and the lid's hinge.
+const FITTED_AT: Vec3 = Vec3::new(0.95, 0.0, 0.0);
+const PULLEY: Vec3 = Vec3::new(0.34, 0.22, 0.0);
+const LID: Vec3 = Vec3::new(-0.05, 0.5, 0.0);
 
 /// The meshes and materials, by part, made once.
 /// A part's meshes, each with its material.
@@ -131,6 +147,9 @@ pub struct Turning {
     pub id: u64,
     pub wheel: bool,
     pub angle: f32,
+    /// A fitting's moving part: the motor's pulley turns, the bellows' lid
+    /// rocks.
+    pub fit: Option<power::Fitting>,
 }
 
 /// A span of wire between two nodes.
@@ -298,7 +317,16 @@ pub fn show(
         }
     }
     for (id, (node, material, up, at)) in &wanted {
-        let Some((part, turning)) = parts_of(*material) else {
+        let fitting = power::fitted_on(&save.records, *id, *material);
+        let Some((part, turning, offset)) = parts_of(*material)
+            .map(|(p, t)| (p, t, Vec3::ZERO))
+            .or_else(|| {
+                fitting.map(|f| {
+                    let (p, t) = fitting_parts(f);
+                    (p, Some(t), FITTED_AT)
+                })
+            })
+        else {
             continue;
         };
         let layer = (node.id & 0xffff) as u16;
@@ -327,18 +355,29 @@ pub fn show(
         ));
         root.with_children(|block| {
             for (mesh, material) in looks.parts.get(part).into_iter().flatten() {
-                block.spawn((Mesh3d(mesh.clone()), MeshMaterial3d(material.clone())));
+                block.spawn((
+                    Mesh3d(mesh.clone()),
+                    MeshMaterial3d(material.clone()),
+                    Transform::from_translation(offset),
+                ));
             }
             if let Some(turn) = turning {
                 let wheel = turn == "water_mill_wheel";
+                let pivot = match (fitting, wheel) {
+                    (Some(power::Fitting::Motor), _) => offset + PULLEY,
+                    (Some(power::Fitting::Bellows), _) => offset + LID,
+                    (None, true) => AXLE,
+                    (None, false) => HUB,
+                };
                 block
                     .spawn((
-                        Transform::from_translation(if wheel { AXLE } else { HUB }),
+                        Transform::from_translation(pivot),
                         Visibility::default(),
                         Turning {
                             id: *id,
                             wheel,
                             angle: 0.0,
+                            fit: fitting.filter(|_| parts_of(*material).is_none()),
                         },
                     ))
                     .with_children(|pivot| {
@@ -432,6 +471,21 @@ pub fn turn(
     let s = settings();
     let dt = time.delta_secs();
     for (mut part, mut transform) in &mut turning {
+        // A fitting moves at its station's share while the station draws
+        // (`early-power`, "Fittings").
+        if let Some(fit) = part.fit {
+            let rate = if now.drawing(part.id) {
+                FIT_RAD_S * s.fraction(now.share_of(part.id))
+            } else {
+                0.0
+            };
+            part.angle = (part.angle + rate * dt) % std::f32::consts::TAU;
+            transform.rotation = match fit {
+                power::Fitting::Motor => Quat::from_rotation_x(part.angle),
+                power::Fitting::Bellows => Quat::from_rotation_z(0.18 * part.angle.sin()),
+            };
+            continue;
+        }
         let rate = if part.wheel {
             let open = power::sluice_open(&save.records, part.id);
             let kw = now
@@ -549,6 +603,60 @@ pub fn sluice(
             }
         }
         Err(why) => info!("POWER sluice refused: {why:?}"),
+    }
+}
+
+/// The fitting in the selected slot, if it holds one (`early-power`,
+/// "Fittings").
+pub fn held_fitting(slots: &super::slots::Hotbar) -> Option<power::Fitting> {
+    match slots.0.held().map(|s| s.item) {
+        Some(pbd_core::inventory::Item::Good(g)) => power::Fitting::of_good(g.code()),
+        _ => None,
+    }
+}
+
+/// Whether the held fitting fits the `material` station: what F offers.
+pub fn fits(save: &WorldSave, slots: &super::slots::Hotbar, material: Option<Material>) -> bool {
+    !save.joined()
+        && material
+            .zip(held_fitting(slots))
+            .is_some_and(|(m, f)| power::fit_code(m, f).is_some())
+}
+
+/// F at a station with a fitting in hand: by the core's rule
+/// (`power::fit`), the `power-fit` record and the slots without the
+/// fitting in one saved line, or the refusal said. Whether it was fitted.
+pub fn fit_station(
+    save: &mut WorldSave,
+    slots: &mut super::slots::Hotbar,
+    (cell, layer): (u32, u16),
+    material: Material,
+    note: &mut super::farm::FarmNote,
+    wall_s: f32,
+) -> bool {
+    let Some(fitting) = held_fitting(slots) else {
+        return false;
+    };
+    let id = pbd_core::station::record_id(cell, layer);
+    let busy = !pbd_app::power::queue_empty(save, id);
+    match power::fit(&save.records, material, cell, layer, fitting, busy) {
+        Ok(record) => {
+            let mut after = slots.0.clone();
+            let at = after.selected();
+            if after.take(at, 1) != 1 {
+                return false;
+            }
+            if !save.store_with_hands(record, power::FIT_SCHEMA, &after) {
+                return false;
+            }
+            slots.0 = after;
+            info!("POWER fitted {fitting:?} at cell {cell} layer {layer}");
+            true
+        }
+        Err(why) => {
+            note.say(wall_s, why.text());
+            false
+        }
     }
 }
 

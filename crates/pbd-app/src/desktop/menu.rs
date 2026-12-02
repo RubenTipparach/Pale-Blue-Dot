@@ -179,8 +179,6 @@ pub enum MenuAction {
     Antialiasing,
     /// The starter mission's HUD line, on or off.
     MissionLine,
-    /// Temperatures in Fahrenheit (checked) or Celsius.
-    Fahrenheit,
     /// A sound volume (`audio-and-ambience` 7.2): 0 master, 1 effects,
     /// 2 ambience, 3 music, 4 menus, each 0..=100 % in steps of 10.
     Volume(u8),
@@ -552,7 +550,6 @@ fn settings_checked(
         MenuAction::LensDrops => player.lens_drops,
         MenuAction::Antialiasing => player.antialiasing,
         MenuAction::MissionLine => player.mission_line,
-        MenuAction::Fahrenheit => player.fahrenheit,
         MenuAction::FlowArrows => player.flow_arrows,
         MenuAction::TimeControls => player.time_controls,
         MenuAction::AutoStep => player.auto_step,
@@ -584,7 +581,6 @@ pub fn press_graphics(
             MenuAction::LensDrops => changed.lens_drops = !changed.lens_drops,
             MenuAction::Antialiasing => changed.antialiasing = !changed.antialiasing,
             MenuAction::MissionLine => changed.mission_line = !changed.mission_line,
-            MenuAction::Fahrenheit => changed.fahrenheit = !changed.fahrenheit,
             MenuAction::FlowArrows => changed.flow_arrows = !changed.flow_arrows,
             MenuAction::TimeControls => changed.time_controls = !changed.time_controls,
             _ => {}
@@ -1330,7 +1326,6 @@ pub fn spawn(mut commands: Commands, kit: Res<UiKit>, mut images: ResMut<Assets<
                         super::time_ui::spawn(rows, kit);
                         super::overlay_ui::spawn_row(rows, kit);
                         check_row(rows, kit, tr("menu.mission_line"), MenuAction::MissionLine);
-                        check_row(rows, kit, tr("menu.fahrenheit"), MenuAction::Fahrenheit);
                     });
                     let movement = page(panel, 3);
                     panel.commands().entity(movement).with_children(|rows| {
@@ -2429,7 +2424,6 @@ pub fn press(
             | MenuAction::Shadows
             | MenuAction::Antialiasing
             | MenuAction::MissionLine
-            | MenuAction::Fahrenheit
             | MenuAction::Volume(_)
             | MenuAction::FlowArrows
             | MenuAction::TimeControls
