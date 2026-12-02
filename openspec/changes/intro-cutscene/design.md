@@ -1444,6 +1444,135 @@ also needs Fire and is a trunk leaf.
        in a `--generator` launch (it is Tenebris's sun), and the two red
        beacons.
 
+       **Solaria's settlements, designed (2026-12-02).** The owner: "lots of
+       tall windmills and watermills, aquaducts, solar panels, gardens and
+       farmland", and, relayed the same day, "I really liked the orbital
+       ringed gardens too" with M41 `K.green`'s other ideas: terraced garden
+       towers ringed with leaves, glass domes over orchards, a monorail on
+       poles. People and plants in harmony: farms with their hamlets, spread
+       over Solaria's green land. Nothing of the mockup's JS kit is ported;
+       every part is the engine's own or a new baked model.
+
+       - **The fields are in the ground, so they read from orbit.** A farm's
+         fields are tilled soil in the generator's own top blocks, not a
+         decal: from 27 km a placed mesh of 30 m is under a pixel, while a
+         field of 40 by 30 m in a block of six is a brown patch the globe's
+         45 m cells draw (the far ground fades a tilled top to the fields
+         sheet's tilled tile mean, a brown against Solaria's yellow-green).
+         That is a change to what Solaria generates, so it is its next
+         generator, **Solaria v3, 3003**: v2's ground and flora with
+         `TerrainConfig::farms: Some(Farms::SOLARIA)`; `None` on every other
+         world and every Tenebris version, so no other top block moves.
+         3002 is carried unchanged beside it. 3003's top-block digest is
+         pinned under its own id, and its heights are 3002's (the farms
+         change tops only, never heights), which a test holds.
+         `intro_worlds.ron` names 3003; `world_looks.ron`'s Solaria row
+         gains `also: [3003]` (a look may serve the next version of its
+         world), so `--generator 3002` and `--generator 3003` both wear it.
+       - **Where a farm is: a jittered scatter in planet metres**, as the
+         craters are (`Farms::spacing_m` 420 m grid, `chance` 0.6 a grid
+         cell; per farm a centre, a turn and a seed from the world's seed
+         and the grid cell). Derived from the seed, never saved. A farm
+         stands only where its centre is dry land of the fields or jungle
+         biome. `pbd_core::farms` answers, for any direction, which farm
+         and which of its plots it is in (`Farms::plot_at`), one rule for
+         the generator's tops and the app's placing.
+       - **A farm's plan**, in its tangent plane turned by its own turn: a
+         yard (the hamlet) of `yard_m` round its middle, and round it a
+         grid of plots `plot_m` (40 by 30 m) with lanes of `lane_m` (4 m)
+         between, `cols` by `rows` (4 by 4), the yard's own plots left out.
+         Each plot by its roll is a **field** (one crop), an **orchard**, a
+         **solar field** or left wild (meadow). A field's cells whose
+         natural top is the biome's grass become `Material::Tilled`; sand,
+         a river, a pool, rock and the sea are left as they are, so fields
+         follow the ground's terraces down a slope (the owner's "terraces"
+         are the terrain's own steps, tilled). Wild trees do not stand on
+         tilled soil (the flora's rule already), so a field is clear.
+       - **What stands on a farm** (the app's `solaria_towns` module, as the
+         ruins: worked out on a thread when 3003 is live, a farm within
+         `shown_m` (1,400 m, so the 1 km view has them) cut on a thread and
+         spawned under one root, `LitByField`, `LitLikeTerrain`, `Faded`
+         in and out, all of it gone on a switch of world). Laid in core
+         (`pbd_core::farms::lay`) from the farm's seed, data in
+         `assets/config/solaria_towns.ron` (the roster `[3003]`, counts,
+         crops, presets, kits, tints, range), validated on load:
+         - **Crops**: each field's crop (from the data's list of the game's
+           crops) on every second row of its tilled cells, drawn as the farm
+           draws a sown crop: the crop's own stage sprites on the farm's
+           three-clump cards (`farm::clumps_mesh`, `cutout`), ripe or near
+           it by the plot's roll; one merged mesh a field.
+         - **Orchards**: Solaria's `Orchard` species (the flora kit's baked
+           tree, `tree_kit::build`) in rows `row_m` apart, drawn as a
+           planted tree is (`regrow_view`: its bark tile, its leaf tile cut
+           by the leaf mask, from the live sheets, so the flora agent's
+           yellow-green is what shows).
+         - **Tall windmills** (several a farm, on the plots' edges): a new
+           baked model, not the 5 m mill stretched (its thatched cap and
+           stone foot would stretch with it): a whitewashed eight-sided
+           tower 14 m tall, tapering, on a fieldstone foot, a timber
+           gallery ring, a shingled cap, and sails 7 m long that turn in
+           the wind by a transform (a world that moves them; allowed).
+         - **Water mills on its rivers**: where a river (`rivers::at`) runs
+           within the farm, the game's baked water mill (`power_props.glb`)
+           stands on its bank, its wheel in the water, turning.
+         - **Aqueducts**: a stone arcade across the farm's lowest ground, a
+           new baked bay (6 m: two ashlar piers with an arch between under a
+           channel whose water is the still-water texture, the piers running
+           on down under the ground in a second and third tier of arches),
+           one fitted form whose arch is smooth round its curve and hard at
+           its edges. A run is laid along the farm's long axis; its deck is
+           the higher end's ground, and it is built only where the ground
+           under it falls at least `aqueduct_dip_m` (4 m) below that, so it
+           crosses a valley; bays whose ground is near the deck are left out.
+         - **Solar fields and roof arrays**: a solar plot is filled with
+           rows of a new baked array (a 4 by 2 m panel in the existing
+           `solar_panel` texture, tilted toward the equator, on an iron
+           frame and two posts). Roof arrays: a smaller flat-mounted array
+           on the garden tower's top terrace (the houses' roofs are cut by
+           the planner and their pitch differs per preset, so a fitted roof
+           array waits for the planner to carry one).
+         - **Houses** for the people: two to four of the planner's presets
+           (cottage, house, townhouse) whole, in a kit of whitewash, timber
+           or half-timber, charted onto the real cells and cut by
+           `building::cut::cut_on` exactly as a player's plan is, on the
+           yard's highest ground under each (the footings below). Drawn as
+           the ruins' houses are. Their windows are not lit at night in this
+           step (the towns' room lights need the town's records).
+         - **A terraced garden tower** in each yard: a new baked model,
+           five storeys of whitewash and timber drums, each ringed by a
+           planter terrace whose lip is one rounded form with a new 32 px
+           hedge texture in Solaria's yellow-green; an Orchard tree on its
+           top. **A glass dome over an orchard** (by roll): a new baked
+           dome, its glazing a new 32 px texture with its iron ribs painted
+           in, on a fieldstone plinth ring, three or four Orchard trees under
+           it, the glass blended so they show.
+         - **The monorail on poles**: a ring of new baked pylons round the
+           yard (7 m tall, a T-head), and its beam between each two pylon
+           heads, a baked straight beam set from one head to the next
+           (what spans two points may be placed by code).
+         - The new models are one file, `assets/models/props/solaria_props.glb`
+           with its table `solaria_props.ron`, written by a committed
+           `tools/art/solaria_props.py` (`--check` holds them) on the
+           wall_props helpers: smooth round every curve, hard only at real
+           creases, every mesh in a settlement texture at its manifest
+           `repeat_m`. The two new textures (`solaria_hedge`, `glasshouse`)
+           are drawn by a committed `tools/art/solaria_art.py` with their
+           manifest rows.
+       - **The orbital garden rings: waiting on the M41 mockup** (owner,
+         relayed 2026-12-02). M41's green world has twelve leaf-covered
+         rings standing round the planet at about 1.7 R (about 8,000 m from
+         Solaria's centre). They are mocked up in M41 first, and the owner
+         wants their surface a hex lattice wrapped on a torus: an n by m
+         axial grid wrapping both ways, m even, cells of 2.83 m or 2.12 m
+         with 1 m layers, a tube to ring ratio r/R of about 0.09 or less so
+         the cells' spread stays within the sphere's +/-9%; a walkable
+         torus world in `pbd-core` is its own later change. Nothing of them
+         is built here, and no ring preview is taken.
+       - Tests: 3003 carried, its heights 3002's and its tops pinned; no
+         farm on any other generator; a farm's fields are tilled, its lanes
+         and yard not; the same seed lays the same farm; the data validates.
+       - Previews: `preview-solaria-towns-{orbit,1km,ground}.png` (3003).
+
 ## Open questions (recommendations taken, ask only with screenshots)
 
 - Bedroll recipe: 6 fibre (recommended) or fibre and a hide.
