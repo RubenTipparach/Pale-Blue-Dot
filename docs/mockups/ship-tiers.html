@@ -2404,8 +2404,8 @@ function buildAmCourse() {
 const TENP = PX + "tenebris/";
 const TEN = {focus: "all", time: "day"};
 const TEN_DESIGNS = [
-  {id: "classic", name: "Tenebris classic", note: "Tenebris JS's own stack, two to one: engine, two tanks, the command module on its collar",
-    cols: [[0, 0, "ETTC"]], tower: true},
+  {id: "classic", name: "Tenebris classic", note: "Tenebris JS's own stack, two to one: engine, two tanks and Tenebris's own command module, scaled to 6 m",
+    cols: [[0, 0, "ETTA"]], tower: true},
   {id: "cupola", name: "Glass cupola", note: "A command module of six glass panes: the crew sees out on every side",
     cols: [[0, 0, "ETG"]]},
   {id: "soyuz", name: "Soyuz-style", note: "Mk2 tanks under a descent module with a round window and a rounded orbital module",
@@ -2425,6 +2425,9 @@ const TEN_DESIGNS = [
 // rocket (design, "One ring wide"), so they stand apart in a row of their own
 const TEN_YARD = {id: "yard", name: "Orbital yard parts", note: "Tenebris's nuclear, fusion and ion engines and reactor cores: fitted in orbit, never launched from the ground",
   parts: "npgqijfuRr", z: 20, gap: 3.6};
+// the command modules side by side, each on a short tank, so they can be compared and one picked
+const TEN_MODULES = {id: "modules", name: "Command modules", note: "Tenebris's own as Tenebris has it, Tenebris's own at 6 m, the redrawn 6 m one, the glass cupola and the Soyuz-style",
+  parts: ["ha", "hA", "hC", "hG", "hS"], labels: ["Tenebris, 2 m", "Tenebris, 6 m", "Redrawn, 6 m", "Glass cupola", "Soyuz-style"], z: 34, gap: 8};
 // a part: its height in metres and its pieces [model, Tenebris sheet, height up the part]. Tanks and command
 // modules are two to one (6 m on a 2.833 m cell); engines, the separator and the short tank are 2 m
 const TEN_PART = {
@@ -2435,7 +2438,9 @@ const TEN_PART = {
   Z: {name: "Large cargo bay", h: 6, p: [["tall_tank", "large_cargo_bay"]]},
   h: {name: "Short tank", h: 2, p: [["tank", "medium_fuel_tank"]]}, D: {name: "Stage separator", h: 2, p: [["tank", "stage_separator"]]},
   // command modules on the same rule (2026-12-02): one 6 m piece, half Tenebris's panel band, half its cone
-  C: {name: "Command module", h: 6, p: [["body3", "command_module", 0], ["cone", "command_cone", 3]]},
+  A: {name: "Tenebris command module, 6 m", h: 6, p: [["capsule", "command_module", 0, 3]]},   // Tenebris's own model and sheet, three times as tall
+  a: {name: "Tenebris command module, 2 m", h: 2, p: [["capsule", "command_module", 0]]},      // Tenebris's own, as Tenebris has it
+  C: {name: "Command module, redrawn", h: 6, p: [["body3", "command_module", 0], ["cone", "command_cone", 3]]},
   G: {name: "Glass cupola", h: 6, p: [["body3", "command_module", 0], ["cupola_tall", "cupola_module", 3]]},
   S: {name: "Soyuz-style", h: 6, p: [["soyuz_tall", "soyuz_module", 0]]},
   N: {name: "Nose module", h: 6, p: [["body3", "command_module", 0], ["cone_plain", "command_cone", 3]]},
@@ -2504,9 +2509,9 @@ function tenColumn(W, g, x, z, parts) {
   const G = tenGeo(); let y = 0;
   for (const ch of parts) {
     const P = TEN_PART[ch];
-    for (const [geo, sheet, dy] of P.p) {
+    for (const [geo, sheet, dy, sy] of P.p) {
       const m = new THREE.Mesh(G[geo], tenMat(W, sheet));
-      m.position.set(x, y + (dy || 0), z); m.rotation.y = -Math.PI / 3;   // a window face (the module's +x side) toward the viewer, a whole hex step
+      m.position.set(x, y + (dy || 0), z); if (sy) m.scale.y = sy; m.rotation.y = -Math.PI / 3;   // a window face (the module's +x side) toward the viewer, a whole hex step
       m.castShadow = m.receiveShadow = true; g.add(m);
     }
     y += P.h;
@@ -2543,6 +2548,17 @@ function buildTen() {
     const L = W.label(Y.name, "", null, "#9fe8ff"); L.pos = new THREE.Vector3(0, base + 4.2, z);
     W.lamp(0, base + 3, z + 4, 0xffd29a, 2.4, 18, {size: 0.16, halo: 1.4});
   }
+  // the command modules row, behind the yard row, each labelled
+  {
+    const Mo = TEN_MODULES, n = Mo.parts.length, x0 = -(n - 1) / 2 * Mo.gap, z = TEN_Z + Mo.z, g = new THREE.Group(), base = W.groundAt(0, z);
+    Mo.parts.forEach((col, k) => {
+      const x = x0 + k * Mo.gap, top = tenColumn(W, g, x, z, col);
+      const L = W.label(Mo.labels[k], "", null, "#e9eef5"); L.pos = new THREE.Vector3(x, base + top + 1.2, z);
+    });
+    g.position.y = base; W.scene.add(g);
+    W.crafts.modules = {g, x: 0, z, base, top: 8, wide: n * Mo.gap, high: true};
+    W.lamp(0, base + 3.5, z + 5, 0xffd29a, 2.4, 20, {size: 0.16, halo: 1.4});
+  }
   // today's look, for comparison: the page's own First orbit stack
   const xt = TEN_DESIGNS.length / 2 * TEN_SPACING, bt = W.groundAt(xt, TEN_Z), today = buildCraft(PRESETS.orbit.build());
   today.position.set(xt, bt, TEN_Z); today.traverse(o => { if (o.isMesh) o.castShadow = o.receiveShadow = true; }); W.scene.add(today);
@@ -2553,7 +2569,7 @@ function buildTen() {
   W.aim = () => {
     const C = W.cam, f = TEN.focus === "all" ? null : W.crafts[TEN.focus];
     if (!f) { C.target.set(0, 7, TEN_Z); C.dist = 118; C.pitch = 0.16; C.yaw = 0; }
-    else if (f.wide) { C.target.set(f.x, f.base + 1.4, f.z); C.dist = f.wide * 0.85; C.pitch = 0.3; C.yaw = 0; }
+    else if (f.wide) { C.target.set(f.x, f.base + (f.high ? 4.5 : 1.4), f.z); C.dist = f.wide * (f.high ? 0.95 : 0.85); C.pitch = f.high ? 0.12 : 0.3; C.yaw = 0; }
     else { C.target.set(f.x, f.base + f.top * 0.62, TEN_Z); C.dist = Math.max(14, f.top * 1.3 + 8); C.pitch = 0.16; C.yaw = 0.3; }   // the whole craft, its command module large enough to read
     kick(4);
   };
@@ -2621,7 +2637,7 @@ function renderCtl() {
     if (FUS.view === "lander") h += seg("ftime", [["day", "Day"], ["night", "Night"]], FUS.time, "Time of day");
   } else if (TAB === "ten") {
     h = seg("ttime", [["day", "Day"], ["night", "Night"]], TEN.time, "Time of day")
-      + seg("tfocus", [["all", "All"], ...TEN_DESIGNS.map(D => [D.id, D.name]), ["yard", "Orbital yard"], ["today", "Today"]], TEN.focus, "Look at");
+      + seg("tfocus", [["all", "All"], ...TEN_DESIGNS.map(D => [D.id, D.name]), ["modules", "Command modules"], ["yard", "Orbital yard"], ["today", "Today"]], TEN.focus, "Look at");
   } else {
     h = seg("aview", [["lander", "Landing on Cinder"], ["course", "Surface to surface"]], AM.view, "View");
     if (AM.view === "lander") h += seg("atime", [["day", "Day"], ["night", "Night"]], AM.time, "Time of day");

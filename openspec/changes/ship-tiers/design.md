@@ -599,6 +599,17 @@ under its 1 m cone):
   orbital module (panels, the porthole, the docking ring); a panel row is one tile row at its size,
   never squashed.
 
+**Tenebris's own command module back (owner, 2026-12-02):** "I don't see the tenebris command module".
+The redrawn 6 m module above had replaced Tenebris's model everywhere, so Tenebris's own was gone. Now:
+
+- **Tenebris classic** wears Tenebris's own command module (its model and its sheet, unchanged) scaled
+  to 6 m, two to one; its art stretches three times up the module, which is the price of keeping it
+  exactly Tenebris's.
+- **A Command modules row** stands them side by side, each on a short tank: Tenebris's own as
+  Tenebris has it (2 m), Tenebris's own at 6 m, the redrawn 6 m module, the glass cupola and the
+  Soyuz-style. Which one the other designs carry is the owner's pick from that row; until then they
+  keep the redrawn one (recommendation taken, ask only with screenshots).
+
 ## One ring wide; big, nuclear and antimatter ships are built off the ground (owner, 2026-12-01)
 
 The owner, on M21's existing rockets (not the Tenebris tab): "I don't really like the super wide ships
