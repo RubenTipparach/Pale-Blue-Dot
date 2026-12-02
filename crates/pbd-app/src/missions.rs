@@ -503,6 +503,10 @@ pub fn refresh_locks(
         Option<Res<crate::town_missions::TownChain>>,
         Option<Res<crate::town_missions::TownMissions>>,
     ),
+    infra: (
+        Option<Res<crate::infra_missions::InfraChain>>,
+        Option<Res<crate::infra_missions::InfraMissions>>,
+    ),
 ) {
     let chain = &chain.0;
     let none = Progress::default();
@@ -515,6 +519,16 @@ pub fn refresh_locks(
     let mut trees = vec![(chain, &missions.progress)];
     if let Some(t) = town_chain {
         trees.push((t, town_progress));
+    }
+    // The infrastructure tree (`infrastructure-missions` design 4): the
+    // third tree the one rule asks.
+    let infra_progress = infra
+        .1
+        .as_deref()
+        .and_then(|t| t.progress())
+        .unwrap_or(&none);
+    if let Some(t) = infra.0.as_deref() {
+        trees.push((&t.0, infra_progress));
     }
     if trees
         .iter()
@@ -562,6 +576,38 @@ pub fn refresh_locks(
             && let Some(m) = trees.iter().find_map(|(c, _)| c.unlocked_by(&recipe.code))
         {
             now.insert(recipe.code.clone(), m.title.clone());
+        }
+    }
+    // The planner's plan recipes (`infrastructure-missions` 3.3): held
+    // where the world already has a site of one of its presets.
+    let sited: std::collections::BTreeSet<String> = save
+        .as_deref()
+        .map(|s| {
+            pbd_core::building::site::sites(&s.records)
+                .values()
+                .map(pbd_core::missions::infrastructure::site_name)
+                .collect()
+        })
+        .unwrap_or_default();
+    // A town tree mission open or done holds its plan recipe (the well's,
+    // `building::PLAN_RECIPE_TOWN_MISSIONS`).
+    let town_reached = |id: &str| {
+        town_chain.is_some_and(|c| {
+            c.get(id).is_some_and(|m| {
+                matches!(
+                    pbd_core::missions::standing_in(&town_progress.done, c, m),
+                    pbd_core::missions::Standing::Open | pbd_core::missions::Standing::Done
+                )
+            })
+        })
+    };
+    for (code, _) in pbd_core::building::PLAN_RECIPES {
+        let holds =
+            pbd_core::building::plan_recipe_held(code, &|p| sited.contains(p), &town_reached);
+        if !pbd_core::missions::recipe_open_in(&trees, code, &[], holds)
+            && let Some(m) = trees.iter().find_map(|(c, _)| c.unlocked_by(code))
+        {
+            now.insert((*code).to_string(), m.title.clone());
         }
     }
     if locks.0 != now {

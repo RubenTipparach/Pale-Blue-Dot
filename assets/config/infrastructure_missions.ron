@@ -1,0 +1,487 @@
+// The infrastructure tree (pbd_core::missions::infrastructure,
+// `infrastructure-missions` design 1-11; M33's Infrastructure tab): a third
+// tree, opened when the town tree's "A job from the board" (`first-job`) is
+// done. Stoneworks and Roads moved here from the town tree under the same
+// ids (design 3, 5); Town walls, Town, Power (`early-power` design 2) and
+// Automation (`early-automation` design 7) are its other branches.
+//
+// The same file shape and rules as `missions.ron` and `town_missions.ron`.
+// A mission naming a kind the game does not raise yet, or a thing listed in
+// `awaited`, is PENDING: shown as not in this build, and met for the
+// missions that need it.
+//
+// `ask` and `commission` count asked structures handed in at a town's
+// board (`job build`, design 11): the town's other wants come with town
+// growth.
+//
+// Cross-tree gates are not in the file: `gears` waits on an iron axle by
+// its recipe, not on the starter tree's "The iron age" (design 2's
+// `starter:iron`, recommendation taken).
+//
+// A mission's `id` is saved in the world's `infrastructure_missions`
+// record: append-only, never renamed. Its words are `infra_mission.<id>.*`
+// in the locale file. The moved ids are paid under `town_missions:<id>`.
+(
+    awaited: [
+        "wall-tower",
+        // The wall, market and well presets' plan recipes are
+        // `building::PLAN_RECIPES`. The town tree's well mission builds a
+        // well before this tree opens, so `bp-well` is also held open from
+        // the moment that mission is (`building::plan_recipe_held`).
+        "milestone", "loaf",
+    ],
+    missions: [
+        (
+            id: "grinder",
+            branch: "stoneworks",
+            icon: "stations/grinder",
+            coins: 10,
+            objectives: [
+                (kind: craft, what: "block:grinder", count: 1),
+                (kind: place, what: "block:grinder", count: 1),
+            ],
+            unlocks: ["crushed-stone"],
+        ),
+        (
+            id: "crush",
+            branch: "stoneworks",
+            icon: "goods/crushed-stone",
+            needs: ["grinder"],
+            coins: 10,
+            objectives: [
+                (kind: craft, what: "recipe:crushed-stone", count: 9),
+            ],
+            unlocks: ["mixer"],
+        ),
+        (
+            id: "mixer",
+            branch: "stoneworks",
+            icon: "stations/mixer",
+            needs: ["crush"],
+            coins: 10,
+            objectives: [
+                (kind: craft, what: "block:mixer", count: 1),
+                (kind: place, what: "block:mixer", count: 1),
+            ],
+            unlocks: ["mixed-gravel"],
+        ),
+        (
+            id: "gravel",
+            branch: "stoneworks",
+            icon: "goods/gravel",
+            needs: ["mixer"],
+            coins: 10,
+            objectives: [
+                (kind: craft, what: "recipe:mixed-gravel", count: 8),
+            ],
+            unlocks: ["survey-stakes", "bp-palisade"],
+        ),
+        (
+            id: "mark",
+            branch: "roads",
+            icon: "goods/survey-stakes",
+            needs: ["gravel"],
+            coins: 10,
+            objectives: [
+                (kind: stake, what: "stake", count: 2),
+                (kind: mark, what: "cell", count: 8),
+            ],
+        ),
+        (
+            id: "pave",
+            branch: "roads",
+            icon: "tools/stone-shovel",
+            needs: ["mark"],
+            coins: 30,
+            objectives: [
+                (kind: pave, what: "gravel", count: 8),
+            ],
+        ),
+        (
+            id: "join",
+            branch: "roads",
+            icon: "lights/lantern_post",
+            needs: ["pave"],
+            coins: 60,
+            objectives: [
+                (kind: pave, what: "joined", count: 1),
+            ],
+        ),
+        (
+            id: "two-towns",
+            branch: "roads",
+            icon: "goods/gravel",
+            needs: ["join"],
+            coins: 80,
+            objectives: [
+                (kind: pave, what: "towns", count: 1),
+            ],
+            unlocks: ["milestone"],
+        ),
+        (
+            id: "palisade",
+            branch: "walls",
+            icon: "goods/log",
+            needs: ["gravel"],
+            coins: 15,
+            objectives: [
+                (kind: raise, what: "palisade", count: 6),
+            ],
+            unlocks: ["bp-stone-wall"],
+        ),
+        (
+            id: "town-wall",
+            branch: "walls",
+            icon: "goods/stone",
+            needs: ["palisade"],
+            coins: 25,
+            objectives: [
+                (kind: raise, what: "stone-wall", count: 8),
+            ],
+            unlocks: ["bp-stone-wall-towers"],
+        ),
+        (
+            id: "wall-gate",
+            branch: "walls",
+            icon: "goods/planks",
+            needs: ["town-wall"],
+            coins: 20,
+            objectives: [
+                (kind: build, what: "wall-gate", count: 1),
+            ],
+        ),
+        (
+            id: "wall-tower",
+            branch: "walls",
+            icon: "goods/stone",
+            needs: ["wall-gate"],
+            coins: 30,
+            objectives: [
+                (kind: raise, what: "stone-wall-towers", count: 1),
+            ],
+        ),
+        (
+            id: "walled",
+            branch: "walls",
+            icon: "lights/lantern_post",
+            needs: ["wall-tower"],
+            coins: 60,
+            objectives: [
+                (kind: build, what: "walled", count: 1),
+            ],
+        ),
+        (
+            id: "plot",
+            branch: "town_works",
+            icon: "goods/survey-stakes",
+            needs: ["grinder"],
+            coins: 15,
+            objectives: [
+                (kind: site, what: "any", count: 1),
+            ],
+            unlocks: ["bp-market", "bp-well"],
+        ),
+        (
+            id: "raise",
+            branch: "town_works",
+            icon: "goods/planks",
+            needs: ["plot"],
+            coins: 30,
+            objectives: [
+                (kind: raise, what: "any", count: 1),
+            ],
+        ),
+        (
+            id: "street",
+            branch: "town_works",
+            icon: "goods/gravel",
+            needs: ["raise"],
+            coins: 20,
+            objectives: [
+                (kind: pave, what: "street", count: 6),
+            ],
+        ),
+        (
+            id: "ask",
+            branch: "town_works",
+            icon: "goods/parcel",
+            needs: ["street"],
+            coins: 50,
+            objectives: [
+                (kind: job, what: "build", count: 1),
+            ],
+        ),
+        (
+            id: "commission",
+            branch: "town_works",
+            icon: "ui/coin",
+            needs: ["ask"],
+            coins: 100,
+            objectives: [
+                (kind: job, what: "build", count: 2),
+            ],
+        ),
+        (
+            id: "grow",
+            branch: "town_works",
+            icon: "lights/lantern_post",
+            needs: ["ask"],
+            coins: 80,
+            objectives: [
+                (kind: grow, what: "stage", count: 1),
+            ],
+        ),
+        (
+            id: "gears",
+            branch: "power",
+            icon: "goods/wooden-gear",
+            needs: ["grinder"],
+            objectives: [
+                (kind: craft, what: "recipe:wooden-gear", count: 4),
+                (kind: craft, what: "recipe:axle", count: 1),
+            ],
+            unlocks: ["millstone", "copper-wire", "dynamo"],
+        ),
+        (
+            id: "millstones",
+            branch: "power",
+            icon: "goods/millstone",
+            needs: ["gears"],
+            objectives: [
+                (kind: craft, what: "recipe:millstone", count: 2),
+            ],
+            unlocks: ["windmill"],
+        ),
+        (
+            id: "windmill",
+            branch: "power",
+            icon: "stations/windmill",
+            needs: ["millstones"],
+            objectives: [
+                (kind: craft, what: "block:windmill", count: 1),
+                (kind: rise, what: "windmill", count: 1),
+            ],
+            unlocks: ["flour"],
+        ),
+        (
+            id: "grind",
+            branch: "power",
+            icon: "goods/flour",
+            needs: ["windmill"],
+            objectives: [
+                (kind: grind, what: "wheat", count: 12),
+            ],
+            unlocks: ["loaf"],
+        ),
+        (
+            id: "loaf",
+            branch: "power",
+            icon: "goods/flour",
+            needs: ["grind"],
+            objectives: [
+                (kind: cook, what: "loaf", count: 2),
+            ],
+            unlocks: ["feed-mash"],
+        ),
+        (
+            id: "mash",
+            branch: "power",
+            icon: "goods/flour",
+            needs: ["loaf"],
+            objectives: [
+                (kind: grind, what: "feed-mash", count: 6),
+            ],
+        ),
+        (
+            id: "wind-grinder",
+            branch: "power",
+            icon: "stations/grinder",
+            needs: ["windmill"],
+            objectives: [
+                (kind: drive, what: "grinder", count: 1),
+                (kind: craft, what: "recipe:crushed-stone", count: 9),
+            ],
+        ),
+        (
+            id: "dynamo",
+            branch: "power",
+            icon: "goods/copper-wire",
+            needs: ["gears"],
+            objectives: [
+                (kind: craft, what: "recipe:copper-wire", count: 8),
+                (kind: craft, what: "recipe:dynamo", count: 1),
+            ],
+            unlocks: ["water-mill"],
+        ),
+        (
+            id: "water-mill",
+            branch: "power",
+            icon: "stations/water-mill",
+            needs: ["dynamo"],
+            objectives: [
+                (kind: craft, what: "block:water mill", count: 1),
+                (kind: flow, what: "water-mill", count: 1),
+            ],
+            unlocks: ["power-pole"],
+        ),
+        (
+            id: "turn",
+            branch: "power",
+            icon: "stations/water-mill",
+            needs: ["water-mill"],
+            objectives: [
+                (kind: power, what: "kwh", count: 6),
+            ],
+        ),
+        (
+            id: "poles",
+            branch: "power",
+            icon: "stations/power-pole",
+            needs: ["turn"],
+            objectives: [
+                (kind: craft, what: "block:power pole", count: 4),
+                (kind: pole, what: "pole", count: 4),
+            ],
+            unlocks: ["electric-lamp", "electric-stove", "boiler"],
+        ),
+        (
+            id: "line",
+            branch: "power",
+            icon: "goods/copper-wire",
+            needs: ["poles"],
+            objectives: [
+                (kind: line, what: "line", count: 1),
+            ],
+            unlocks: ["motor", "bellows"],
+        ),
+        (
+            id: "line-lamps",
+            branch: "power",
+            icon: "lights/lantern_post",
+            needs: ["line"],
+            objectives: [
+                (kind: place, what: "block:electric lamp", count: 3),
+            ],
+        ),
+        (
+            id: "sluice",
+            branch: "power",
+            icon: "stations/water-mill",
+            needs: ["line-lamps"],
+            objectives: [
+                (kind: sluice, what: "sluice", count: 1),
+            ],
+        ),
+        (
+            id: "motor-grinder",
+            branch: "power",
+            icon: "stations/grinder",
+            needs: ["line"],
+            objectives: [
+                (kind: drive, what: "grinder", count: 1),
+                (kind: craft, what: "recipe:crushed-stone", count: 20),
+            ],
+        ),
+        (
+            id: "bellows",
+            branch: "power",
+            icon: "goods/leather",
+            needs: ["motor-grinder"],
+            objectives: [
+                (kind: drive, what: "bellows", count: 1),
+                (kind: smelt, what: "iron-ingot", count: 4),
+            ],
+        ),
+        (
+            id: "motor-mixer",
+            branch: "power",
+            icon: "stations/mixer",
+            needs: ["bellows"],
+            after: ["mixer"],
+            objectives: [
+                (kind: drive, what: "mixer", count: 1),
+                (kind: craft, what: "recipe:mixed-gravel", count: 16),
+            ],
+        ),
+        (
+            id: "hopper",
+            branch: "automation",
+            icon: "stations/hopper",
+            needs: ["line"],
+            objectives: [
+                (kind: craft, what: "block:hopper", count: 1),
+                (kind: auto, what: "ground", count: 30),
+            ],
+            unlocks: ["chute", "bin"],
+        ),
+        (
+            id: "chute",
+            branch: "automation",
+            icon: "stations/chute",
+            needs: ["hopper"],
+            objectives: [
+                (kind: craft, what: "block:chute", count: 1),
+                (kind: auto, what: "gravel", count: 40),
+            ],
+            unlocks: ["saw-bench", "belt", "belt-drive"],
+        ),
+        (
+            id: "noria",
+            branch: "automation",
+            icon: "stations/noria",
+            needs: ["water-mill"],
+            objectives: [
+                (kind: craft, what: "block:noria", count: 1),
+                (kind: auto, what: "watered", count: 6),
+            ],
+            unlocks: ["flume", "feed-hopper", "aqueduct-gate"],
+        ),
+        (
+            id: "aqueduct",
+            branch: "automation",
+            icon: "goods/stone",
+            needs: ["noria"],
+            objectives: [
+                (kind: auto, what: "aqueduct", count: 8),
+            ],
+            unlocks: ["aqueduct-boat", "aqueduct-loader", "aqueduct-unloader"],
+        ),
+        (
+            id: "boats",
+            branch: "automation",
+            icon: "goods/planks",
+            needs: ["aqueduct"],
+            objectives: [
+                (kind: auto, what: "boat", count: 32),
+            ],
+        ),
+        (
+            id: "belt",
+            branch: "automation",
+            icon: "stations/belt",
+            needs: ["chute"],
+            objectives: [
+                (kind: auto, what: "belt", count: 40),
+            ],
+        ),
+        (
+            id: "feeder",
+            branch: "automation",
+            icon: "goods/wheat",
+            needs: ["noria"],
+            objectives: [
+                (kind: auto, what: "fed", count: 3),
+            ],
+        ),
+        (
+            id: "daylight",
+            branch: "automation",
+            icon: "stations/daylight-switch",
+            needs: ["line-lamps"],
+            objectives: [
+                (kind: auto, what: "dusk", count: 1),
+            ],
+            unlocks: ["lever"],
+        ),
+    ],
+)

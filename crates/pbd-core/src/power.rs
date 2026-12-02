@@ -865,5 +865,199 @@ pub fn lamp_level(full: u8, share: u8, steps: u8) -> u8 {
     (f32::from(full) * fraction(share, steps)).round() as u8
 }
 
+// ---- Fittings and the windmill's floor (design, "Fittings", 2026-12-01) ---
+
+/// The record a station's fitting is kept in: one per station, its id the
+/// station's record id. A station with none is driven by hand.
+pub const FIT_KIND: &str = "power-fit";
+pub const FIT_SCHEMA: u32 = 1;
+
+/// What may be fitted to a station.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Deserialize, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Fitting {
+    Motor,
+    Bellows,
+}
+
+impl Fitting {
+    /// The good it is fitted from.
+    pub fn good(self) -> &'static str {
+        match self {
+            Fitting::Motor => "motor",
+            Fitting::Bellows => "bellows",
+        }
+    }
+
+    /// The fitting a good is, if it is one.
+    pub fn of_good(code: &str) -> Option<Self> {
+        match code {
+            "motor" => Some(Fitting::Motor),
+            "bellows" => Some(Fitting::Bellows),
+            _ => None,
+        }
+    }
+}
+
+/// A fitting's stored body.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
+pub struct FitRecord {
+    pub fit: Fitting,
+}
+
+/// The `power.ron` appliance row `fitting` on a `material` station draws
+/// by: the one rule of what fits where.
+pub fn fit_code(material: crate::terrain::Material, fitting: Fitting) -> Option<&'static str> {
+    use crate::terrain::Material as M;
+    match (material, fitting) {
+        (M::Grinder, Fitting::Motor) => Some("motor-grinder"),
+        (M::Mixer, Fitting::Motor) => Some("motor-mixer"),
+        (M::Forge, Fitting::Bellows) => Some("bellows"),
+        _ => None,
+    }
+}
+
+/// The mission name a driven station counts under (`drive <name>`).
+pub fn drive_name(material: crate::terrain::Material) -> Option<&'static str> {
+    use crate::terrain::Material as M;
+    match material {
+        M::Grinder => Some("grinder"),
+        M::Mixer => Some("mixer"),
+        M::Forge => Some("bellows"),
+        _ => None,
+    }
+}
+
+/// Why a fitting was refused.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FitRefused {
+    /// Not a station this fits: "Does not fit".
+    NoFit,
+    /// Already fitted.
+    Fitted,
+    /// A job in hand: the queue would change clocks under it.
+    Busy,
+}
+
+impl FitRefused {
+    /// Its words, from the locale file.
+    pub fn text(self) -> crate::locale::Localized {
+        crate::locale::tr(match self {
+            FitRefused::NoFit => "power.no_fit",
+            FitRefused::Fitted => "power.fitted",
+            FitRefused::Busy => "power.busy",
+        })
+    }
+}
+
+/// The fitting the records hold for station `id`.
+pub fn fitted(records: &crate::records::Records, id: u64) -> Option<Fitting> {
+    records
+        .get(FIT_KIND, id)
+        .and_then(|r| r.read::<FitRecord>())
+        .map(|f| f.fit)
+}
+
+/// The fitting a stood `material` station at `id` is driven by: a stored
+/// fitting that fits what stands there now.
+pub fn fitted_on(
+    records: &crate::records::Records,
+    id: u64,
+    material: crate::terrain::Material,
+) -> Option<Fitting> {
+    fitted(records, id).filter(|&f| fit_code(material, f).is_some())
+}
+
+/// Fit `fitting` to the `material` station at `(cell, layer)`: the record
+/// to journal, or why not. `busy` is whether its queue holds a job.
+pub fn fit(
+    records: &crate::records::Records,
+    material: crate::terrain::Material,
+    cell: u32,
+    layer: u16,
+    fitting: Fitting,
+    busy: bool,
+) -> Result<crate::records::Record, FitRefused> {
+    if fit_code(material, fitting).is_none() {
+        return Err(FitRefused::NoFit);
+    }
+    let id = crate::station::record_id(cell, layer);
+    if fitted_on(records, id, material).is_some() {
+        return Err(FitRefused::Fitted);
+    }
+    if busy {
+        return Err(FitRefused::Busy);
+    }
+    Ok(crate::records::Record::of(
+        FIT_KIND,
+        id,
+        FIT_SCHEMA,
+        &FitRecord { fit: fitting },
+    ))
+}
+
+/// The appliance row a block draws by, its fitting counted.
+pub fn appliance_code_fitted(
+    material: crate::terrain::Material,
+    fitting: Option<Fitting>,
+) -> Option<&'static str> {
+    appliance_code(material).or_else(|| fitting.and_then(|f| fit_code(material, f)))
+}
+
+/// Every power node, a fitted station an appliance among them: the nodes
+/// of [`nodes_of`] and each station a stored fitting fits.
+pub fn nodes_of_fitted(
+    edits: &crate::edits::Edits,
+    records: &crate::records::Records,
+) -> Vec<Node> {
+    let mut nodes: Vec<Node> = edits
+        .all()
+        .into_iter()
+        .filter_map(|e| {
+            node_kind(e.material)
+                .or_else(|| {
+                    fitted_on(
+                        records,
+                        crate::station::record_id(e.cell, e.layer),
+                        e.material,
+                    )
+                    .map(|_| NodeKind::Appliance)
+                })
+                .map(|k| Node::new(e.cell, e.layer, k))
+        })
+        .collect();
+    nodes.sort();
+    nodes
+}
+
+/// The windmill whose floor the grinder at `(cell, layer)` stands on: a
+/// windmill in a neighbouring cell on its layer. Each windmill turns one
+/// grinder, the lowest record id beside it; `grinders` are every grinder's
+/// `(cell, layer)`.
+pub fn on_floor(
+    cell: u32,
+    layer: u16,
+    windmills: &[Node],
+    grinders: &[(u32, u16)],
+    neighbours: &impl Fn(u32) -> Vec<u32>,
+) -> Option<u64> {
+    let me = crate::station::record_id(cell, layer);
+    let around = neighbours(cell);
+    windmills
+        .iter()
+        .filter(|w| w.kind == NodeKind::Windmill && (w.id & 0xffff) as u16 == layer)
+        .filter(|w| around.contains(&w.cell))
+        .find(|w| {
+            let near = neighbours(w.cell);
+            grinders
+                .iter()
+                .filter(|&&(c, l)| l == layer && near.contains(&c))
+                .map(|&(c, l)| crate::station::record_id(c, l))
+                .min()
+                == Some(me)
+        })
+        .map(|w| w.id)
+}
+
 #[cfg(test)]
 mod tests;

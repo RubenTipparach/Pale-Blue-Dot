@@ -1103,12 +1103,15 @@ pub fn find_spawn_again(world: &mut World) {
 
 /// Where a new world's walker stands, as a direction from the centre: the
 /// level ground nearest `direction`, four metres off the cell's trunk so the
-/// first view opens onto the land; or exactly `direction` for an exact start
-/// (a capture's `--at`). What a launch into a new world and a new world made
+/// first view opens onto the land; or `direction` for an exact start (a
+/// capture's `--at`), moved only out of a tree's crown. What a launch into a new world and a new world made
 /// from the saves page share (`new-world-arrival` decision 3).
 pub fn new_world_up(ground: &PlanetContact, sea_radius: f32, direction: Vec3, exact: bool) -> Vec3 {
+    // An exact start keeps its place but not a tree's crown (validation
+    // pass 3: a showcase's tundra `at` stood the player in a crown): every
+    // start takes the same open-ground rule.
     if exact {
-        return direction.normalize();
+        return open_ground_near(ground, sea_radius, direction);
     }
     let center = new_world_start(ground, sea_radius, direction);
     // Cosmetic trunks occupy cell centers. Start four metres beside the
@@ -2816,6 +2819,11 @@ mod tests {
             assert!(tree_near(Some(&contact), trunk), "and the records do");
             assert!(trunk_clearance(Some(&contact), trunk) < 0.5);
             let open = open_ground_near(&contact, 0.0, trunk);
+            assert_eq!(
+                new_world_up(&contact, 0.0, trunk, true),
+                open,
+                "an exact start takes the same rule"
+            );
             let clear = trunk_clearance(Some(&contact), open);
             assert!(clear >= 4.0, "a crown's width off any trunk: {clear} m");
             assert!(!grows(open), "no tree in the records there");

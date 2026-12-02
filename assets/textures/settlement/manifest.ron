@@ -84,6 +84,13 @@
     (name: "meadow", width: 32, height: 32, repeat_m: 2.0),
     (name: "scree", width: 32, height: 32, repeat_m: 2.0),
     (name: "lichen", width: 32, height: 32, repeat_m: 2.0),
+    // Weathered houses (`town-growth` design 9), tools/art/weathered_textures.py.
+    (name: "plank_weathered", width: 32, height: 32, repeat_m: 2.0),
+    (name: "boards_weathered", width: 32, height: 32, repeat_m: 2.0),
+    (name: "timber_weathered", width: 32, height: 32, repeat_m: 1.0),
+    (name: "thatch_weathered", width: 32, height: 32, repeat_m: 2.0),
+    (name: "shingle_weathered", width: 32, height: 32, repeat_m: 2.0),
+    (name: "plaster_weathered", width: 32, height: 32, repeat_m: 2.0),
     (name: "slaterock", width: 32, height: 32, repeat_m: 2.0),
     (name: "needles", width: 32, height: 32, repeat_m: 1.0),
     (name: "cavewater", width: 32, height: 32, repeat_m: 2.0),

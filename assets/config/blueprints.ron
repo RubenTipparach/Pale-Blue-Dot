@@ -27,6 +27,17 @@
             sizes: [(cells: Rect(3, 2), storeys: 1), (cells: Rect(4, 3), storeys: 1), (cells: Rect(5, 3), storeys: 1)]),
         (id: "tower", kit: "stone", roof: Flat, doors: 1, windows: 2, slots: [Bed],
             sizes: [(cells: Blob(7), storeys: 2), (cells: Rect(3, 3), storeys: 3), (cells: Rect(4, 3), storeys: 3)]),
+        // The buildings towns ask for in phase 4 (`infrastructure-missions`
+        // design 11, owner 2026-12-01: "trading posts, houses, Inns", "and
+        // churches"). Structures for now: the inn and the trading post
+        // become working places later. The church is a tall nave; its
+        // tower is later work.
+        (id: "trading-post", kit: "timber", roof: Gable, doors: 2, windows: 3, slots: [Table, Chest, Chest],
+            sizes: [(cells: Rect(3, 2), storeys: 1), (cells: Rect(4, 2), storeys: 1), (cells: Rect(5, 2), storeys: 1)]),
+        (id: "inn", kit: "halftimber", roof: Gable, doors: 1, windows: 4, slots: [Table, Table, Bench, Bed, Bed, Bed],
+            sizes: [(cells: Rect(3, 2), storeys: 2), (cells: Rect(4, 2), storeys: 2), (cells: Rect(4, 3), storeys: 3)]),
+        (id: "church", kit: "stone", roof: Gable, doors: 1, windows: 4, slots: [Bench, Bench, Bench, Table],
+            sizes: [(cells: Rect(5, 2), storeys: 2), (cells: Rect(6, 2), storeys: 2), (cells: Rect(7, 3), storeys: 2)]),
     ],
     // Town walls (design 17), traced with survey stakes on the hex grid.
     // `walk` is layers over each cell's ground (a palisade's logs' top),

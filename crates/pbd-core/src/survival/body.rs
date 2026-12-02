@@ -64,6 +64,8 @@ pub struct Conditions {
     pub in_cabin: bool,
     /// Standing still (cold builds faster).
     pub still: bool,
+    /// Asleep in a bedroll: the resting rate (`SurvivalConfig::sleep`).
+    pub asleep: bool,
 }
 
 /// Something the tick, a hit or a meal raised, for the game to show or act
@@ -109,6 +111,10 @@ pub struct Shown {
     pub bubbles: bool,
     /// The heat stroke warning above the hotbar.
     pub heat_warning: bool,
+    /// The hypothermia warning above the hotbar (owner, validation pass 3:
+    /// "if body temp drops to a certain amount, show the hypothermia
+    /// warning").
+    pub cold_warning: bool,
 }
 
 /// What eating a good did.
@@ -188,13 +194,30 @@ impl Vitals {
         self.wet_s = wet.left_s;
         let mut exposure = c.exposure.clone();
         exposure.wet = wet.is_wet() && !exposure.in_water;
-        let feel = temperature::feel(&cfg.body, &exposure);
+        let mut feel = temperature::feel(&cfg.body, &exposure);
+        if c.asleep {
+            let pull = if by_fire || exposure.sheltered {
+                cfg.sleep.warmed_pull
+            } else {
+                cfg.sleep.bedroll_pull
+            };
+            feel += (cfg.sleep.feel_c - feel) * pull;
+        }
         out.feel_c = feel;
         let shivering = self.state(cfg).shivering();
         let (food, water) = (self.food_fp as f32, self.water as f32);
 
         // Stamina and food. Lying out cold spends nothing.
-        let effort = if out_cold { Effort::None } else { c.effort };
+        let effort = if out_cold || c.asleep {
+            Effort::None
+        } else {
+            c.effort
+        };
+        let (water_mult, food_mult) = if c.asleep {
+            (cfg.sleep.water_mult, cfg.sleep.food_mult)
+        } else {
+            (1.0, 1.0)
+        };
         let st = self.stamina.step(&cfg.stamina, effort, food, shivering, dt);
         if st.became_winded {
             out.events.push(Event::Winded);
@@ -202,18 +225,19 @@ impl Vitals {
         if st.recovered {
             out.events.push(Event::Recovered);
         }
-        let burn = f64::from(idle_burn_fp_per_s(cfg, shivering) * dt) + f64::from(st.food_fp);
+        let burn =
+            f64::from(idle_burn_fp_per_s(cfg, shivering) * food_mult * dt) + f64::from(st.food_fp);
         self.food_fp = (self.food_fp - burn).clamp(0.0, f64::from(cfg.food.max_fp));
 
         // Water.
-        let drain = f64::from(drain_per_s(cfg, feel, effort.is_hard()) * dt);
+        let drain = f64::from(drain_per_s(cfg, feel, effort.is_hard()) * water_mult * dt);
         self.water = (self.water - drain).max(0.0);
         if let Some(note) = thirst_note(cfg, water, self.water as f32) {
             out.events.push(Event::Note(note));
         }
 
         // Body temperature.
-        let dry = (self.water as f32) < cfg.water.dry_below;
+        let dry = (self.water as f32) < cfg.water.dry_below && !c.asleep;
         let (heat, cold) = temperature::step_strains(
             &cfg.body,
             self.heat_strain_c,
@@ -417,7 +441,10 @@ impl Vitals {
         )
     }
 
-    /// Which bars the HUD shows (design 9).
+    /// Which bars the HUD shows (design 9). The thermometer also shows while
+    /// the body is more than `THERMOMETER_OFF_C` off normal, so a cooling or
+    /// warming body is seen before it is cold or hot (owner, validation pass
+    /// 3: "if body temp is going down we should see that on the ui").
     pub fn shown(&self, cfg: &SurvivalConfig) -> Shown {
         let state = self.state(cfg);
         Shown {
@@ -425,9 +452,10 @@ impl Vitals {
             stamina: self.stamina.pts < cfg.stamina.max_pts,
             food: self.food_fp as f32 <= cfg.food.max_fp / 2.0,
             water: self.water as f32 <= cfg.water.max / 2.0,
-            thermometer: state.shown(),
+            thermometer: state.shown() || (self.body_c - NORMAL_BODY_C).abs() > THERMOMETER_OFF_C,
             bubbles: self.breath.shown(cfg),
             heat_warning: state.heat_warning(),
+            cold_warning: state == crate::survival::temperature::BodyState::Hypothermia,
         }
     }
 }
@@ -436,6 +464,11 @@ impl Vitals {
 fn low_air_s(cfg: &SurvivalConfig) -> f32 {
     cfg.breath.under_s / 3.0
 }
+
+/// The body's normal temperature, C.
+pub const NORMAL_BODY_C: f32 = 37.0;
+/// How far off normal the body is before the thermometer shows, C.
+pub const THERMOMETER_OFF_C: f32 = 0.3;
 
 #[cfg(test)]
 mod tests {
@@ -828,6 +861,24 @@ mod tests {
     }
 
     #[test]
+    fn the_thermometer_shows_while_the_body_cools_and_hides_at_normal() {
+        let cfg = cfg();
+        let mut v = Vitals::new(&cfg);
+        assert!(!v.shown(&cfg).thermometer);
+        v.body_c = 36.6;
+        assert!(v.shown(&cfg).thermometer, "cooling");
+        v.body_c = 37.4;
+        assert!(v.shown(&cfg).thermometer, "warming");
+        v.body_c = 37.1;
+        assert!(!v.shown(&cfg).thermometer, "back near normal");
+        assert!(!v.shown(&cfg).cold_warning);
+        v.body_c = cfg.body.hypothermia_c - 0.1;
+        assert!(v.shown(&cfg).cold_warning, "hypothermia warned");
+        v.body_c = cfg.body.hypothermia_c + 0.05;
+        assert!(!v.shown(&cfg).cold_warning, "cold, not yet hypothermia");
+    }
+
+    #[test]
     fn meals_fill_food_and_stew_fills_water() {
         let cfg = cfg();
         let mut v = Vitals::new(&cfg);
@@ -852,6 +903,21 @@ mod tests {
         }
     }
 
+    /// A desert noon past the owner's 90 F (validation pass 4): feel about
+    /// 35 C. The generated desert's day measured 19.3 C (run 7), under it.
+    fn hot_desert() -> Conditions {
+        Conditions {
+            exposure: Exposure {
+                air_c: 31.0,
+                sunlight_wm2: 820.0,
+                humidity: 0.2,
+                wind_mps: 1.0,
+                ..Exposure::default()
+            },
+            ..Conditions::default()
+        }
+    }
+
     /// The tundra at night: feel about 3 C.
     fn tundra_night() -> Conditions {
         Conditions {
@@ -869,9 +935,19 @@ mod tests {
     #[test]
     fn dehydrated_in_the_desert_day_reaches_heat_stroke_within_five_hours() {
         let cfg = cfg();
-        let c = game_desert();
-        let feel = temperature::feel(&cfg.body, &c.exposure);
+        // "Heat stroke is only 90 + low water" (owner): the measured 19.3 C
+        // desert day never does it.
+        let mild = game_desert();
+        let feel = temperature::feel(&cfg.body, &mild.exposure);
         assert!((feel - 19.3).abs() < 0.3, "{feel}");
+        let mut v = Vitals::new(&cfg);
+        for _ in 0..(8.0 * HOUR) as usize {
+            v.water = 5.0;
+            assert!(!v.tick(&cfg, &mild, 1.0).events.contains(&Event::PassedOut));
+        }
+        let c = hot_desert();
+        let feel = temperature::feel(&cfg.body, &c.exposure);
+        assert!(feel >= 32.2, "{feel}");
         let mut v = Vitals::new(&cfg);
         let (mut t, mut events) = (0.0, Vec::new());
         while !events.contains(&Event::PassedOut) && t < 8.0 * HOUR {
@@ -902,15 +978,15 @@ mod tests {
         let mut v = Vitals::new(&cfg);
         for _ in 0..(3.0 * HOUR) as usize {
             v.water = 5.0;
-            v.tick(&cfg, &game_desert(), 1.0);
+            v.tick(&cfg, &hot_desert(), 1.0);
         }
         let hot = v.body_c;
         assert!(hot > 38.0, "{hot}");
         // A drink, still in the sun.
         let mut drunk = v.clone();
         drunk.water = 80.0;
-        run(&mut drunk, &cfg, &game_desert(), 3.0 * HOUR);
-        assert!(drunk.body_c < hot - 1.0, "{} from {hot}", drunk.body_c);
+        run(&mut drunk, &cfg, &hot_desert(), 3.0 * HOUR);
+        assert!(drunk.body_c < hot - 0.5, "{} from {hot}", drunk.body_c);
         assert_eq!(drunk.heat_strain_c, 0.0);
         // Dry, but the evening comes (feel 12 C).
         let evening = Conditions {
@@ -1020,5 +1096,51 @@ mod tests {
             t += 1.0;
         }
         assert!(t > 2.0 * HOUR && t < 6.0 * HOUR, "{} h", t / HOUR);
+    }
+
+    /// Validation pass 4, the owner's rule: "Heat stroke is only 90 + low
+    /// water." No heat strain at 67 F (overcast, water 0) or 89 F (water 0)
+    /// or 95 F with water 50; 95 F with water 10 reaches heat stroke.
+    #[test]
+    fn heat_stroke_is_only_90_f_and_low_water() {
+        let cfg = SurvivalConfig::shipped();
+        let at = |air_c: f32| Conditions {
+            exposure: Exposure {
+                air_c,
+                ..Exposure::default()
+            },
+            ..Conditions::default()
+        };
+        let f_to_c = |f: f32| (f - 32.0) * 5.0 / 9.0;
+        for (f, water) in [(67.0, 0.0), (89.0, 0.0), (95.0, 50.0)] {
+            let mut v = Vitals::new(&cfg);
+            let mut stroke = false;
+            for _ in 0..1800 {
+                v.water = water;
+                let t = v.tick(&cfg, &at(f_to_c(f)), 1.0);
+                stroke |= t.events.contains(&Event::PassedOut);
+            }
+            assert!(
+                v.heat_strain_c < 0.01,
+                "{f} F water {water}: strain {}",
+                v.heat_strain_c
+            );
+            assert!(!stroke, "{f} F water {water}: heat stroke");
+        }
+        let mut v = Vitals::new(&cfg);
+        let mut when = None;
+        for s in 0..1800 {
+            v.water = 10.0;
+            let t = v.tick(&cfg, &at(f_to_c(95.0)), 1.0);
+            if t.events.contains(&Event::PassedOut) {
+                when = Some(s);
+                break;
+            }
+        }
+        assert!(
+            when.is_some(),
+            "95 F water 10: no stroke in 30 min, body {}",
+            v.body_c
+        );
     }
 }

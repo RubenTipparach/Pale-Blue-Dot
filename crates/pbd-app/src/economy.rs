@@ -679,10 +679,27 @@ impl Shop<'_> {
             ..town.clone()
         };
         board
-            .posted(town.as_town(), day, goodwill, &self.eco.jobs.gone())
+            .posted_staged(
+                town.as_town(),
+                day,
+                goodwill,
+                &self.eco.jobs.gone(),
+                crate::town_growth::stage_of(self.save, town.site),
+            )
             .into_iter()
+            .chain(self.wants(&town))
             .filter(|j| pbd_core::economy::jobs::shown_at(j, hour))
             .collect()
+    }
+
+    /// The town's want missions (`town-growth` design 5), posted with its
+    /// board's jobs.
+    pub fn wants(&self, town: &TownInfo) -> Vec<Job> {
+        let t = crate::town_growth::tunables();
+        let mut jobs = crate::town_growth::want_jobs(self.save, town.site, t, &self.cfg.values);
+        let gone = self.eco.jobs.gone();
+        jobs.retain(|j| !gone.contains(&j.id));
+        jobs
     }
 
     /// Give a taken job up (`town-missions-tree` design 9): off the taken
@@ -814,6 +831,50 @@ impl Shop<'_> {
             .push(Happened::new(Kind::Job, job.kind.code(), 1));
         self.note_step(town, stepped);
         Ok(job)
+    }
+
+    /// Hire a hand at `town`'s board to run the station `station` (its
+    /// record id) of `material`, or pay its hand more days (`early-
+    /// automation` 3.5): the wage out of the purse and the hand's record in
+    /// one write. The wage paid.
+    pub fn hire(
+        &mut self,
+        town: &TownInfo,
+        station: u64,
+        material: pbd_core::terrain::Material,
+    ) -> Result<u64, Why> {
+        use pbd_core::automation as auto;
+        let day = pbd_core::daylight::Clock {
+            seconds: self.now_s,
+        }
+        .day();
+        let current = auto::hand_of(&self.save.records, station);
+        let person = (u64::from(town.site) << 32) | 1;
+        let s = &crate::automation::settings().hired_hand;
+        let (hand, wage) = auto::hire_at_board(s, material, current.as_ref(), person, day)
+            .ok_or(Why::Job(JobRefused::NotTaken))?;
+        let mut purse = self.eco.purse.clone();
+        let entry = purse
+            .change(Reason::Hire, wage)
+            .map_err(|_| Why::Trade(Refused::Short))?;
+        let lines = vec![
+            StoredRecord::of(PURSE_KIND, PURSE_ID, PURSE_SCHEMA, &purse),
+            auto::hand_record(station, &hand),
+        ];
+        if self.save.store(&Author::Player(0), lines).is_none() {
+            return Err(Why::Unsaved);
+        }
+        self.save.note_record_kinds(&[
+            (PURSE_KIND, PURSE_SCHEMA),
+            (auto::HAND_KIND, auto::HAND_SCHEMA),
+        ]);
+        info!(
+            "{} for a hand at {} ({station})",
+            entry.log_line(),
+            town.name
+        );
+        self.eco.purse = purse;
+        Ok(wage)
     }
 
     /// Hand `town`'s people a parcel for every delivery taken to it and not
@@ -1027,8 +1088,29 @@ pub fn job_line(job: &Job, counts: &[u32], towns: &Towns) -> Localized {
     )
 }
 
+/// A family's name by its index in the locale file's list.
+pub fn family_name(index: u32) -> Localized {
+    tr(&format!("town_growth.family.{index}"))
+}
+
 /// What a job asks for, named: a good, or a choice of goods.
 pub fn job_thing(job: &Job) -> Localized {
+    // An asked structure is named by its preset (`infrastructure-missions`
+    // design 11).
+    if job.kind == pbd_core::economy::jobs::JobKind::Build {
+        // A house mission names its family (`town-growth` 4.2).
+        let (thing, family) = pbd_core::town_growth::split_family(&job.thing);
+        if let Some(n) = family {
+            return tr_with(
+                "jobs.build_for",
+                &[
+                    ("thing", &tr(&format!("jobs.build.{thing}"))),
+                    ("family", &family_name(n)),
+                ],
+            );
+        }
+        return tr(&format!("jobs.build.{thing}"));
+    }
     let first = job.thing.split('|').next().unwrap_or_default();
     if first.is_empty() {
         return Localized::empty();
@@ -1084,12 +1166,28 @@ impl Plugin for EconomyPlugin {
         if !app.is_plugin_added::<crate::town_missions::TownMissionsPlugin>() {
             app.add_plugins(crate::town_missions::TownMissionsPlugin);
         }
+        if !app.is_plugin_added::<crate::infra_missions::InfraMissionsPlugin>() {
+            app.add_plugins(crate::infra_missions::InfraMissionsPlugin);
+        }
         app.init_resource::<Economy>()
+            .init_resource::<crate::town_growth::GrowthTunables>()
             .add_systems(
                 PostUpdate,
-                count_jobs
+                (count_jobs, crate::town_growth::tally_sold)
                     .after(crate::missions::MissionsSet)
                     .run_if(crate::world_open),
+            )
+            // Town growth's steward (`town-growth` 2 and 3): each world
+            // day, before the counting reads its `grow` events.
+            .add_systems(
+                Update,
+                (
+                    crate::town_growth::steward,
+                    crate::town_growth::raise_town_lines,
+                )
+                    .before(crate::missions::MissionsSet)
+                    .run_if(crate::world_open)
+                    .run_if(resource_exists::<Towns>),
             )
             .add_systems(
                 Update,

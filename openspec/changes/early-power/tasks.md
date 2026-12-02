@@ -28,9 +28,11 @@ network.
       bad row.
 - [x] 1.2 The recipes of design 3 and 14.1 (`electric-stove`, `boiler`) in
       `recipes.ron`, names in the locale file.
-- [ ] 1.3 The Power branch of design 2 in `infrastructure_missions.ron`
+- [x] 1.3 The Power branch of design 2 in `infrastructure_missions.ron`
       (`infrastructure-missions` task 3.5), not a file or record of its own.
-      Waits on `infrastructure-missions`, whose file is not built yet.
+      Placed 2026-12-01 (`infrastructure-missions` 3.5); `gears` waits on
+      its iron axle by recipe rather than an `after` gate on the starter
+      tree (recommendation taken).
 
 ## 2. Rules (`pbd-core`)
 - [x] 2.1 The windmill's wind share and rise rule; tests at 2, 5, 9 and 22
@@ -61,8 +63,9 @@ network.
       (`tools/art/power_props.py`); its look is for the desktop session's
       playtest.
 - [ ] 3.2 Placement messages; the station panels show the wind or the kW.
-      Placement messages and the look-at line are built; a power row in the
-      panels is not. For the desktop session's playtest.
+      Placement messages and the look-at line are built; the craft and
+      kitchen panels' line now ends with the station's power (2026-12-01).
+      For the desktop session's playtest.
 - [ ] 3.3 Lamps dim with the published share; motors, bellows and stones
       turn at it; the wheel stands with the sluice shut (design 13.7). No
       HUD readout while walking (G13). Built; for the desktop session's

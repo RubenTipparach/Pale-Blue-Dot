@@ -20,4 +20,10 @@
     (model: "electric_stove", part: "electric_stove", texture: "iron", height_m: 0.940),
     (model: "boiler", part: "boiler", texture: "iron", height_m: 1.700),
     (model: "boiler_pipe", part: "boiler", texture: "copperwire", height_m: 1.150),
+    (model: "motor", part: "motor", texture: "iron", height_m: 0.420),
+    (model: "motor_windings", part: "motor", texture: "copperwire", height_m: 0.435),
+    (model: "motor_pulley", part: "motor_pulley", texture: "timber", height_m: 0.120),
+    (model: "bellows", part: "bellows", texture: "hide", height_m: 0.500),
+    (model: "bellows_boards", part: "bellows", texture: "plank", height_m: 0.110),
+    (model: "bellows_lid", part: "bellows_lid", texture: "plank", height_m: 0.040),
 ]

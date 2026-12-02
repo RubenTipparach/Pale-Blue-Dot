@@ -229,3 +229,66 @@ fn a_level_chute_and_an_explorer_fence_are_refused() {
     assert!(may_place(&low, None, Material::Chute, chute, 161).is_ok());
     assert!(may_place(&save, None, Material::ElectricFence, chute, 160).is_err());
 }
+
+/// `infrastructure-missions` 3.5: a windmill and a water mill set after the
+/// world opened are raised as the missions' `rise` and `flow` by the power
+/// tick and [`raise_events`]; what stood at the opening is not.
+#[test]
+fn a_windmill_and_a_water_mill_set_are_mission_events() {
+    use crate::missions::Did;
+    use pbd_core::missions::Kind as M;
+    let (here, a, b) = cells();
+    let mut save = WorldSave::memory_only();
+    assert!(save.accept(
+        Edit {
+            cell: b,
+            layer: 151,
+            material: Material::Windmill,
+        },
+        None,
+        &Slots::default(),
+    ));
+    let base = pbd_core::daylight::Clock::at_hour(10.0).seconds;
+    let mut app = App::new();
+    app.insert_resource(save)
+        .insert_resource(clock_at(base))
+        .insert_resource(crate::config::Recipes(
+            pbd_core::station::RecipeFile::default().resolve().unwrap(),
+        ))
+        .init_resource::<PowerNow>()
+        .add_message::<Did>()
+        .add_systems(
+            Update,
+            crate::power::tick.run_if(resource_exists::<WorldSave>),
+        )
+        .add_plugins(plugin);
+    app.update();
+    for (cell, material) in [(here, Material::Windmill), (a, Material::WaterMill)] {
+        assert!(app.world_mut().resource_mut::<WorldSave>().accept(
+            Edit {
+                cell,
+                layer: 151,
+                material,
+            },
+            None,
+            &Slots::default(),
+        ));
+    }
+    app.world_mut()
+        .resource_mut::<crate::sky::Sun>()
+        .clock
+        .seconds = base + 2.0;
+    app.update();
+    let messages = app.world().resource::<Messages<Did>>();
+    let got: Vec<_> = messages
+        .iter_current_update_messages()
+        .map(|d| (d.0.kind, d.0.what.clone()))
+        .collect();
+    assert!(got.contains(&(M::Rise, "windmill".into())), "{got:?}");
+    assert!(got.contains(&(M::Flow, "water-mill".into())), "{got:?}");
+    assert_eq!(
+        got.iter().filter(|(k, _)| *k == M::Rise).count(),
+        1,
+        "the windmill at the opening is not counted"
+    );
+}

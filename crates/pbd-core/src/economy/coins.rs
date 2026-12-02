@@ -28,15 +28,19 @@ pub enum Reason {
     Wage,
     /// Coins found in a town container (`furniture` design 9).
     Found,
+    /// A hired hand's wages, paid at a town's board (`early-automation`
+    /// 3.5).
+    Hire,
 }
 
 impl Reason {
-    pub const ALL: [Reason; 5] = [
+    pub const ALL: [Reason; 6] = [
         Reason::Sold,
         Reason::Bought,
         Reason::Mission,
         Reason::Wage,
         Reason::Found,
+        Reason::Hire,
     ];
 
     /// Its name in the log and in data.
@@ -47,12 +51,13 @@ impl Reason {
             Reason::Mission => "mission",
             Reason::Wage => "wage",
             Reason::Found => "found",
+            Reason::Hire => "hire",
         }
     }
 
     /// Whether this reason takes coins out rather than putting them in.
     pub fn spends(self) -> bool {
-        matches!(self, Reason::Bought)
+        matches!(self, Reason::Bought | Reason::Hire)
     }
 }
 

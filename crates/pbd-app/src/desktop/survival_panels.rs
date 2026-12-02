@@ -185,28 +185,14 @@ pub fn spawn_stats(pair: &mut ChildSpawnerCommands, kit: &UiKit, height: f32) {
             })
             .with_children(|row| {
                 row.spawn((
+                    ImageNode::default(),
                     Node {
-                        width: px(5),
-                        height: px(13),
-                        border: UiRect::all(px(1)),
-                        justify_content: JustifyContent::FlexEnd,
-                        flex_direction: FlexDirection::Column,
+                        width: px(8),
+                        height: px(10),
                         ..default()
                     },
-                    BorderColor::all(ui_kit::STONE_MID),
-                    BackgroundColor(ui_kit::WELL),
-                ))
-                .with_children(|tube| {
-                    tube.spawn((
-                        Node {
-                            width: percent(100),
-                            height: percent(50),
-                            ..default()
-                        },
-                        BackgroundColor(Color::srgb_u8(0xc9, 0xd2, 0x4a)),
-                        PackThermoFill,
-                    ));
-                });
+                    PackThermoFill,
+                ));
                 row.spawn((
                     KitText::new(Localized::empty(), ui_kit::LABEL).outline(ui_kit::INK),
                     PackThermoText,
@@ -245,11 +231,20 @@ fn paint_stats(
     icons: Option<Res<SurvivalIcons>>,
     items: Option<Res<ItemIcons>>,
     images: Res<Assets<Image>>,
+    player: Option<Res<pbd_app::settings::PlayerSettings>>,
     mut parts: ParamSet<(
         Query<(&StatIcon, &mut ImageNode)>,
         Query<(&StatFill, &mut Node)>,
         Query<(&StatNumber, &mut KitText)>,
-        Query<(&mut Node, &mut BackgroundColor), With<PackThermoFill>>,
+        Query<
+            &mut ImageNode,
+            (
+                With<PackThermoFill>,
+                Without<StatIcon>,
+                Without<PackThermoCause>,
+                Without<WornIcon>,
+            ),
+        >,
         Query<&mut KitText, With<PackThermoText>>,
         Query<(&mut Node, &mut ImageNode), With<PackThermoCause>>,
         Query<(&WornIcon, &mut ImageNode)>,
@@ -313,9 +308,12 @@ fn paint_stats(
     } else {
         Color::srgb_u8(0xc9, 0xd2, 0x4a)
     };
-    for (mut node, mut bg) in &mut parts.p3() {
-        node.height = percent(((t - 33.0) / 8.0 * 100.0).clamp(8.0, 100.0));
-        bg.0 = colour;
+    // The body's figure, as in the left stack (validation pass 3).
+    for mut image in &mut parts.p3() {
+        if image.image != icons.body {
+            image.image = icons.body.clone();
+        }
+        image.color = super::survival_play::body_tint(t);
     }
     let arrow = if survival.trend_c_per_min > 0.05 {
         "↑"
@@ -324,7 +322,8 @@ fn paint_stats(
     } else {
         ""
     };
-    let reading = pbd_core::locale::tr_with("survival.hud.body_c", &[("c", &format!("{t:.1}"))]);
+    let reading =
+        pbd_app::settings::temp_text(t, player.as_deref().is_none_or(|p| p.fahrenheit), 1);
     let want = Localized::verbatim(format!("{reading}{arrow}"));
     for mut text in &mut parts.p4() {
         if text.text != want {
@@ -753,6 +752,7 @@ mod tests {
                 sun: Handle::default(),
                 snow: Handle::default(),
                 fire: Handle::default(),
+                body: Handle::default(),
             })
             .init_resource::<Assets<Image>>()
             .add_systems(Update, paint_stats);

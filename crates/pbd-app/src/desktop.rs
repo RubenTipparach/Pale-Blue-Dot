@@ -59,6 +59,7 @@ mod survival_play;
 mod talk;
 mod time_ui;
 mod toasts;
+mod town_plan;
 mod water;
 mod weather_ui;
 
@@ -2076,6 +2077,7 @@ pub fn run(args: &[String]) {
     // The building planner and construction sites (`building-planner`).
     .add_plugins(construction::plugin)
     .add_plugins(power::plugin)
+    .add_plugins(town_plan::plugin)
     .add_plugins(automation::plugin)
     .init_resource::<build_mode::BuildMode>()
     .init_resource::<build_mode::Blueprints>()

@@ -700,6 +700,13 @@
             outputs: [("flour", 2)],
         ),
         (
+            code: "feed-mash",
+            station: "windmill",
+            secs: 6.0,
+            inputs: [("wheat", 1), ("turnip", 1)],
+            outputs: [("feed-mash", 2)],
+        ),
+        (
             code: "copper-wire",
             station: "workbench",
             secs: 2.0,

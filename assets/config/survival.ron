@@ -186,8 +186,13 @@
         heat_strain: (
             rise_c_per_h: 1.6,
             dry_from: 30.0,
-            warm_from_c: 14.0,
-            span_c: 6.0,
+            // Validation pass 4, the owner's rule: "Heat stroke is only 90 +
+            // low water." Heat strain rises only at a feel of 90 F (32.2 C)
+            // or more AND water under dry_from; below 90 F none, whatever
+            // the water (was 14 C over 6 C: a thirsty player heated at a
+            // mild 67 F). span_c is 1 C, so past 90 F it is at full rate.
+            warm_from_c: 32.2,
+            span_c: 1.0,
             max_hotness: 1.0,
             exertion_mult: 0.5,
             recover_c_per_h: 2.0,
@@ -229,6 +234,20 @@
         dazed_walk_mult: 0.75,
         revive_hold_s: 2.0,
         revive_water: 20.0,
+    ),
+    // Validation pass 4: the slept hours of a night in a bedroll run at a
+    // resting rate. Awake, a 10.9 h night (1308 s of play) took water 53 ->
+    // 9 and the body 37.0 -> 38.5 C. Asleep the drains are these shares of
+    // the waking ones, and the feel is pulled toward `feel_c` by the
+    // bedroll (`bedroll_pull` of the way) or, with a fire in reach or a
+    // roof, `warmed_pull` of the way. Sleeping takes no effort, so no
+    // exertion and no dry-rate heating while asleep.
+    sleep: (
+        water_mult: 0.3,
+        food_mult: 0.5,
+        feel_c: 18.0,
+        bedroll_pull: 0.5,
+        warmed_pull: 1.0,
     ),
     // Design 5.
     breath: (

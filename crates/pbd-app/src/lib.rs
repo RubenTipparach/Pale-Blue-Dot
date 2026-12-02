@@ -96,10 +96,13 @@ pub mod sites;
 pub mod sky;
 // Survival in the game (`survival-mode` tasks 4.1, 4.2, 4.8, 4.9, 6.6).
 #[cfg(feature = "desktop")]
+pub mod infra_missions;
+#[cfg(feature = "desktop")]
 pub mod survival;
 #[cfg(feature = "desktop")]
 pub mod tone;
 #[cfg(feature = "desktop")]
+pub mod town_growth;
 pub mod town_missions;
 pub mod towns;
 pub mod townsfolk;

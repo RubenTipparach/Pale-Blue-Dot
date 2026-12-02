@@ -51,6 +51,96 @@ pub fn station_speed(material: Material, s: &PowerSettings) -> Option<f64> {
     }
 }
 
+/// How station `id` (a `material` block) is driven: its own power, a
+/// fitting's (`early-power`, "Fittings"), the windmill whose floor it is on,
+/// or none (world time).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Driven {
+    /// On its own share at this speed (a stove, a fitted grinder).
+    Own(f64),
+    /// On the windmill `id`'s share at this speed (a grinder on its floor).
+    Floor(u64, f64),
+}
+
+impl Driven {
+    pub fn speed(self) -> f64 {
+        match self {
+            Driven::Own(s) | Driven::Floor(_, s) => s,
+        }
+    }
+}
+
+/// How the station at `id` is driven now, by the records and the edits.
+pub fn driven(save: &WorldSave, id: u64, material: Material) -> Option<Driven> {
+    let s = settings();
+    if let Some(speed) = station_speed(material, s) {
+        return Some(Driven::Own(speed));
+    }
+    if let Some(code) =
+        power::fitted_on(&save.records, id, material).and_then(|f| power::fit_code(material, f))
+    {
+        return s.appliance(code).map(|a| Driven::Own(a.speed()));
+    }
+    if material == Material::Grinder {
+        let (cell, layer) = ((id >> 16) as u32, (id & 0xffff) as u16);
+        // A queue started on world time does not move onto the shaft's
+        // clock under its jobs: a grinder joins the floor empty.
+        let clocked = save.records.get(power::CLOCK_KIND, id).is_some();
+        if !clocked && !queue_empty(save, id) {
+            return None;
+        }
+        return floor_of(save, cell, layer)
+            .map(|w| Driven::Floor(w, f64::from(s.windmill.grinder_speed)));
+    }
+    None
+}
+
+/// Whether station `id`'s queue holds no job.
+pub fn queue_empty(save: &WorldSave, id: u64) -> bool {
+    save.records
+        .get(STATION_KIND, id)
+        .and_then(|r| r.read::<StationState>())
+        .is_none_or(|st| st.jobs.is_empty())
+}
+
+/// The windmill whose floor the grinder at `(cell, layer)` is on
+/// (`power::on_floor`), read from the edits round it.
+pub fn floor_of(save: &WorldSave, cell: u32, layer: u16) -> Option<u64> {
+    let at = |c: u32, m: Material| material_at(save, c, layer) == Some(m);
+    let around = pbd_core::roads::neighbours(cell);
+    let windmills: Vec<Node> = around
+        .iter()
+        .filter(|&&c| at(c, Material::Windmill))
+        .map(|&c| Node::new(c, layer, NodeKind::Windmill))
+        .collect();
+    if windmills.is_empty() {
+        return None;
+    }
+    let mut grinders: Vec<(u32, u16)> = windmills
+        .iter()
+        .flat_map(|w| pbd_core::roads::neighbours(w.cell))
+        .filter(|&c| {
+            at(c, Material::Grinder)
+                && power::fitted_on(
+                    &save.records,
+                    pbd_core::station::record_id(c, layer),
+                    Material::Grinder,
+                )
+                .is_none()
+        })
+        .map(|c| (c, layer))
+        .collect();
+    grinders.sort_unstable();
+    grinders.dedup();
+    power::on_floor(
+        cell,
+        layer,
+        &windmills,
+        &grinders,
+        &pbd_core::roads::neighbours,
+    )
+}
+
 /// The block an edit placed at `(cell, layer)`.
 pub fn material_at(save: &WorldSave, cell: u32, layer: u16) -> Option<Material> {
     save.edits
@@ -68,8 +158,8 @@ pub fn station_now(save: &WorldSave, id: u64, now_s: f64) -> f64 {
     }
     let (cell, layer) = ((id >> 16) as u32, (id & 0xffff) as u16);
     let s = settings();
-    match material_at(save, cell, layer).and_then(|m| station_speed(m, s)) {
-        Some(speed) => power::work_clock(&save.records, id).at(now_s, s.full(), speed),
+    match material_at(save, cell, layer).and_then(|m| driven(save, id, m)) {
+        Some(d) => power::work_clock(&save.records, id).at(now_s, s.full(), d.speed()),
         None => now_s,
     }
 }
@@ -87,7 +177,7 @@ fn clock_author(id: u64) -> Author {
 #[derive(Resource, Default)]
 pub struct PowerNow {
     /// The edits' revision and the world's opening the nodes were read at.
-    seen: Option<(u64, u64)>,
+    seen: Option<(u64, u64, u64)>,
     pub nodes: Vec<Node>,
     pub networks: Networks,
     /// Each network's share, as published (the host) or as sent (a guest).
@@ -98,6 +188,8 @@ pub struct PowerNow {
     pub windmills: BTreeMap<u64, u8>,
     /// What each water mill made at the last tick, kW (the host only).
     pub supply: BTreeMap<u64, f32>,
+    /// What each appliance drew at the last tick, kW (the host only).
+    pub loads: BTreeMap<u64, f32>,
     flow: BTreeMap<u64, Mean>,
     wind: BTreeMap<u64, Mean>,
     next_s: Option<f64>,
@@ -106,17 +198,30 @@ pub struct PowerNow {
     pub open: std::collections::BTreeSet<u64>,
     /// Each daylight switch's state at the last tick, for its hysteresis.
     daylight: BTreeMap<u64, bool>,
+    /// What the infrastructure tree's watch has counted this opening.
+    pub watch: pbd_core::missions::infrastructure::events::PowerWatch,
+    /// The missions' events since they were last raised
+    /// (`infrastructure-missions` 3.5): the tick fills it, the automation's
+    /// [`crate::automation::raise_events`] empties it.
+    pub happened: Vec<pbd_core::missions::Happened>,
 }
 
 impl PowerNow {
+    /// Whether appliance `node` drew at the last tick: a fitted station
+    /// at work.
+    pub fn drawing(&self, node: u64) -> bool {
+        self.loads.get(&node).is_some_and(|kw| *kw > 0.0)
+    }
+
     /// Read the nodes again and rebuild the networks when the edits moved.
     pub fn refresh(&mut self, save: &WorldSave) -> bool {
-        let seen = (save.edits.revision(), save.serial());
+        let fits = save.records.of_kind(power::FIT_KIND).count() as u64;
+        let seen = (save.edits.revision(), save.serial(), fits);
         if self.seen == Some(seen) {
             return false;
         }
         self.seen = Some(seen);
-        self.nodes = power::nodes_of(&save.edits);
+        self.nodes = power::nodes_of_fitted(&save.edits, &save.records);
         self.rebuild();
         true
     }
@@ -134,8 +239,15 @@ impl PowerNow {
     /// Open the switches the levers and the sun say (`early-automation`
     /// A7), rebuilding the networks when that changed.
     pub fn set_switches(&mut self, save: &WorldSave, clock: pbd_core::daylight::Clock) -> bool {
-        let mut was = std::mem::take(&mut self.daylight);
+        let before = std::mem::take(&mut self.daylight);
+        let mut was = before.clone();
         let open = crate::automation::open_switches(save, &self.nodes, clock, &mut was);
+        // Lamps lit at dusk by a daylight switch (`infrastructure-missions`
+        // 3.6).
+        self.happened
+            .extend(pbd_core::missions::infrastructure::events::dusk(
+                &before, &was,
+            ));
         self.daylight = was;
         if open == self.open {
             return false;
@@ -240,6 +352,7 @@ pub fn tick(
     now.next_s = Some(now_s + tick_s);
     now.refresh(&save);
     now.set_switches(&save, sun.clock);
+    watch_missions(&mut now, &save, sun.clock);
     if save.joined() {
         now.shares = save.remote_power().clone();
         now.states.clear();
@@ -258,6 +371,62 @@ pub fn tick(
     if let Some(fine) = fine {
         light_lamps(&now, fine, contact);
     }
+}
+
+/// The Power branch's events from the nodes as they stand
+/// (`infrastructure-missions` 3.5): a windmill or a water mill set, a pole
+/// joined to a mill's line, a line strung, a sluice shut at night.
+fn watch_missions(now: &mut PowerNow, save: &WorldSave, clock: pbd_core::daylight::Clock) {
+    use pbd_core::missions::infrastructure::events::{PowerLook, power_seen};
+    let sluice = |id: u64| power::sluice_open(&save.records, id);
+    let night = |cell: u32| {
+        let up = pbd_core::cell_key::key_direction(cell).unwrap_or(Vec3::Y);
+        clock.is_dusk_lit(up, false)
+    };
+    let nodes = std::mem::take(&mut now.nodes);
+    let driven = driven_stations(save, &nodes);
+    let got = power_seen(
+        &mut now.watch,
+        &PowerLook {
+            serial: save.serial(),
+            nodes: &nodes,
+            networks: &now.networks,
+            sluice_open: &sluice,
+            night: &night,
+            neighbours: &pbd_core::roads::neighbours,
+            driven: &driven,
+        },
+    );
+    now.nodes = nodes;
+    now.happened.extend(got);
+}
+
+/// Every station driven now, with its `drive` name: each fitted appliance
+/// node, and each grinder on a windmill's floor.
+pub fn driven_stations(save: &WorldSave, nodes: &[Node]) -> Vec<(u64, &'static str)> {
+    let mut out = Vec::new();
+    for n in nodes {
+        let layer = (n.id & 0xffff) as u16;
+        let Some(m) = material_at(save, n.cell, layer) else {
+            continue;
+        };
+        if n.kind == NodeKind::Appliance && power::fitted_on(&save.records, n.id, m).is_some() {
+            out.extend(power::drive_name(m).map(|d| (n.id, d)));
+        }
+        if n.kind == NodeKind::Windmill {
+            for c in pbd_core::roads::neighbours(n.cell) {
+                let id = pbd_core::station::record_id(c, layer);
+                if material_at(save, c, layer) == Some(Material::Grinder)
+                    && matches!(driven(save, id, Material::Grinder), Some(Driven::Floor(w, _)) if w == n.id)
+                {
+                    out.push((id, "grinder"));
+                }
+            }
+        }
+    }
+    out.sort_unstable();
+    out.dedup();
+    out
 }
 
 /// The host's half of a tick (design 13.3): sample, decide, publish, and
@@ -328,14 +497,16 @@ fn decide(
                     continue;
                 }
                 let Some(row) = material
-                    .and_then(power::appliance_code)
+                    .and_then(|m| {
+                        power::appliance_code_fitted(m, power::fitted_on(&save.records, node.id, m))
+                    })
                     .and_then(|c| s.appliance(c))
                 else {
                     continue;
                 };
                 // A lamp is on while it stands (a switch is early-automation's);
                 // a station while it has a job in hand.
-                let working = match material.and_then(|m| station_speed(m, s)) {
+                let working = match material.and_then(|m| driven(save, node.id, m)) {
                     None => true,
                     Some(_) => recipes.is_some_and(|book| {
                         save.records
@@ -351,7 +522,22 @@ fn decide(
             NodeKind::Pole | NodeKind::Switch => {}
         }
     }
+    // What the water mills made, for "Make power" (`infrastructure-missions`
+    // 3.5): their supply.
+    let made: f32 = nodes
+        .iter()
+        .filter(|n| n.kind == NodeKind::Mill)
+        .filter_map(|n| supply.get(&n.id))
+        .sum();
+    if let Some(h) = pbd_core::missions::infrastructure::events::power_made(
+        &mut now.watch,
+        made,
+        f64::from(s.network.tick_s),
+    ) {
+        now.happened.push(h);
+    }
     let states = power::tick(&now.networks, &supply, &loads, s);
+    now.loads = loads.clone();
     let supply_kw = supply.clone();
     let shares: Shares = states.iter().map(|(k, v)| (*k, v.share)).collect();
     save.serve_power(&shares);
@@ -362,19 +548,34 @@ fn decide(
     let live: std::collections::BTreeSet<u64> = nodes.iter().map(|n| n.id).collect();
     now.flow.retain(|k, _| live.contains(k));
     now.wind.retain(|k, _| live.contains(k));
-    // Each powered station's clock: one line when its share moved.
+    // Each powered station's clock: one line when its share moved. A
+    // grinder on a windmill's floor runs on the windmill's share.
+    let mut clocked: Vec<(u64, u8, f64)> = Vec::new();
     for node in &nodes {
         let layer = (node.id & 0xffff) as u16;
-        let Some(speed) = material_at(save, node.cell, layer).and_then(|m| station_speed(m, s))
+        let Some(d) = material_at(save, node.cell, layer).and_then(|m| driven(save, node.id, m))
         else {
             continue;
         };
-        let share = now.share_of(node.id);
-        let mut clock: WorkClock = power::work_clock(&save.records, node.id);
+        clocked.push((node.id, now.share_of(node.id), d.speed()));
+        if node.kind == NodeKind::Windmill {
+            for c in pbd_core::roads::neighbours(node.cell) {
+                let id = pbd_core::station::record_id(c, layer);
+                if material_at(save, c, layer) == Some(Material::Grinder)
+                    && let Some(Driven::Floor(w, speed)) = driven(save, id, Material::Grinder)
+                    && w == node.id
+                {
+                    clocked.push((id, now.share_of(w), speed));
+                }
+            }
+        }
+    }
+    for (id, share, speed) in clocked {
+        let mut clock: WorkClock = power::work_clock(&save.records, id);
         if clock.reshare(now_s, share, steps, speed) {
-            let record = power::clock_record(node.id, &clock);
-            if save.store(&clock_author(node.id), vec![record]).is_none() {
-                warn!("power: the save did not take station {}'s clock", node.id);
+            let record = power::clock_record(id, &clock);
+            if save.store(&clock_author(id), vec![record]).is_none() {
+                warn!("power: the save did not take station {id}'s clock");
             }
         }
     }
@@ -644,5 +845,85 @@ mod tests {
         let t = station_now(&save, stove, 506.0);
         assert!((t - 5.0).abs() < 1e-4, "half power, 0.6 of the time: {t}");
         assert_eq!(station_now(&save, HAND_RECORD_ID, 7.0), 7.0);
+    }
+
+    /// `early-power`, "Fittings": a grinder with a motor fitted joins the
+    /// line as an appliance, runs on its clock at twice the hand's speed and
+    /// counts `drive grinder` once; a grinder beside a windmill is on its
+    /// floor and counts too; an unfitted mixer runs on world time.
+    #[test]
+    fn a_fitted_grinder_and_a_floor_grinder_are_driven() {
+        let mill = pbd_core::roads::nearest_key(Vec3::new(0.31, 0.62, 0.72).normalize()).unwrap();
+        let pole = pbd_core::roads::neighbours(mill)[0];
+        let grinder = *pbd_core::roads::neighbours(pole)
+            .iter()
+            .find(|c| **c != mill && !pbd_core::roads::neighbours(mill).contains(c))
+            .unwrap();
+        let far = pbd_core::roads::nearest_key(Vec3::new(-0.5, 0.2, 0.84).normalize()).unwrap();
+        let floor = pbd_core::roads::neighbours(far)[0];
+        let mixer = pbd_core::roads::neighbours(far)[3];
+        let mut save = WorldSave::memory_only();
+        for (cell, material) in [
+            (mill, Material::WaterMill),
+            (pole, Material::PowerPole),
+            (grinder, Material::Grinder),
+            (far, Material::Windmill),
+            (floor, Material::Grinder),
+            (mixer, Material::Mixer),
+        ] {
+            save.edits.set(Edit {
+                cell,
+                layer: 151,
+                material,
+            });
+        }
+        let g = pbd_core::station::record_id(grinder, 151);
+        let f = pbd_core::station::record_id(floor, 151);
+        let m = pbd_core::station::record_id(mixer, 151);
+        assert_eq!(driven(&save, g, Material::Grinder), None, "by hand");
+        let w = pbd_core::station::record_id(far, 151);
+        let speed = f64::from(settings().windmill.grinder_speed);
+        assert_eq!(
+            driven(&save, f, Material::Grinder),
+            Some(Driven::Floor(w, speed))
+        );
+        assert_eq!(
+            driven(&save, m, Material::Mixer),
+            None,
+            "a mixer is no grinder"
+        );
+        let (mut save, mut now) = ticked(save, &[100.0]);
+        let fit = power::fit(
+            &save.records,
+            Material::Grinder,
+            grinder,
+            151,
+            power::Fitting::Motor,
+            false,
+        )
+        .unwrap();
+        save.records.put(fit);
+        assert!(now.refresh(&save), "a fitting rebuilds the nodes");
+        assert!(
+            now.nodes
+                .iter()
+                .any(|n| n.id == g && n.kind == NodeKind::Appliance)
+        );
+        assert_eq!(
+            networks_hold(&now, g, pbd_core::station::record_id(pole, 151)),
+            true
+        );
+        assert_eq!(driven(&save, g, Material::Grinder), Some(Driven::Own(2.0)));
+        let got = driven_stations(&save, &now.nodes);
+        assert_eq!(got, {
+            let mut v = vec![(g, "grinder"), (f, "grinder")];
+            v.sort_unstable();
+            v
+        });
+        assert_eq!(station_now(&save, m, 300.0), 300.0, "world time");
+    }
+
+    fn networks_hold(now: &PowerNow, a: u64, b: u64) -> bool {
+        now.networks.network(a).is_some() && now.networks.network(a) == now.networks.network(b)
     }
 }

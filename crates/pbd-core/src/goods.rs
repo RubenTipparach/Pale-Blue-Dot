@@ -344,6 +344,8 @@ pub const GOODS: &[GoodRow] = &[
         1,
         "items/goods/broken-iron-hammer.png",
     ),
+    // ---- early-power decision 3: the windmill's feed mash.
+    row("feed-mash", 32, "items/goods/feed-mash.png"),
 ];
 
 /// The row a code names, at compile time: a constant that cannot point at the

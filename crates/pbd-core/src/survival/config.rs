@@ -22,6 +22,8 @@ pub struct SurvivalConfig {
     pub water: WaterConfig,
     pub body: BodyConfig,
     pub pass_out: PassOutConfig,
+    /// The slept hours of a night in a bedroll (validation pass 4).
+    pub sleep: SleepConfig,
     pub breath: BreathConfig,
     pub suit_air: SuitAirConfig,
     pub drinks: DrinksConfig,
@@ -271,6 +273,24 @@ pub struct PassOutConfig {
     pub dazed_walk_mult: f32,
     pub revive_hold_s: f32,
     pub revive_water: f32,
+}
+
+/// Asleep in a bedroll the body rests (validation pass 4): the bars drain
+/// at a share of their waking rate, and the place feels pulled toward
+/// `feel_c` (the bedroll's cover; all the way with a fire in reach).
+#[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct SleepConfig {
+    /// Water drain asleep, times the waking drain.
+    pub water_mult: f32,
+    /// Food burn asleep, times the waking burn.
+    pub food_mult: f32,
+    /// The feel a bedroll pulls toward, deg C.
+    pub feel_c: f32,
+    /// Share of the way to `feel_c` in a bedroll in the open.
+    pub bedroll_pull: f32,
+    /// Share of the way to `feel_c` with a fire in reach or under a roof.
+    pub warmed_pull: f32,
 }
 
 #[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
@@ -768,6 +788,13 @@ impl SurvivalConfig {
                 ));
             }
         }
+
+        let sl = &self.sleep;
+        within("sleep.water_mult", sl.water_mult, 0.0, 1.0)?;
+        within("sleep.food_mult", sl.food_mult, 0.0, 1.0)?;
+        within("sleep.feel_c", sl.feel_c, b.comfort_c.0, b.comfort_c.1)?;
+        within("sleep.bedroll_pull", sl.bedroll_pull, 0.0, 1.0)?;
+        within("sleep.warmed_pull", sl.warmed_pull, 0.0, 1.0)?;
 
         let p = &self.pass_out;
         non_negative("pass_out.fade_s", p.fade_s)?;
