@@ -186,15 +186,123 @@ def icon_hot_air():
     return im
 
 
-def icon_steel_furnace():
+def icon_coke():
     im, d = img()
-    P(d, (3, 3, 12, 15), "d")
-    P(d, (4, 4, 11, 14), "D")
-    P(d, (6, 0, 9, 3), "d")
-    P(d, (5, 8, 10, 13), "j")
-    P(d, (6, 9, 9, 12), "P")
-    for y in (5, 7):
-        L(d, (4, y), (11, y), "x")
+    # porous grey lumps: coal baked, lighter and pitted
+    E(d, (1, 7, 8, 14), "s")
+    E(d, (6, 5, 14, 13), "z")
+    E(d, (4, 9, 11, 15), "s")
+    for x, y in ((3, 10), (5, 12), (8, 7), (10, 9), (12, 10), (7, 12), (9, 13)):
+        dot(d, x, y, "t")
+    for x, y in ((2, 9), (7, 6), (5, 10)):
+        dot(d, x, y, "S")
+    return im
+
+
+def icon_steel_bar():
+    im, d = img()
+    # three long bars, stacked
+    for i, y in enumerate((10, 7, 4)):
+        x0 = 1 + i
+        Q(d, [(x0, y + 2), (x0 + 2, y), (x0 + 13, y), (x0 + 11, y + 2)], "N")
+        P(d, (x0, y + 2, x0 + 11, y + 3), "n")
+        L(d, (x0 + 11, y + 2), (x0 + 13, y), "m")
+    return im
+
+
+def icon_coke_oven():
+    im, d = img()
+    # a brick beehive with a glowing door
+    E(d, (1, 3, 14, 18), "d")
+    E(d, (2, 4, 13, 17), "D")
+    for y in (7, 10, 13):
+        L(d, (3, y), (12, y), "x")
+    P(d, (5, 10, 10, 15), "j")
+    P(d, (6, 11, 9, 15), "P")
+    dot(d, 7, 12, "O")
+    P(d, (7, 1, 8, 4), "x")
+    return im
+
+
+def icon_blast_furnace():
+    im, d = img()
+    # a tapered stone stack, a tap hole glowing, a bellows at its foot
+    Q(d, [(3, 15), (12, 15), (10, 2), (5, 2)], "z")
+    Q(d, [(4, 15), (11, 15), (9, 3), (6, 3)], "s")
+    P(d, (5, 0, 10, 2), "z")
+    for y in (5, 9):
+        L(d, (5, y), (10, y), "z")
+    P(d, (6, 11, 9, 14), "j")
+    P(d, (7, 12, 8, 14), "P")
+    Q(d, [(0, 11), (4, 12), (4, 14), (0, 15)], "w")
+    L(d, (0, 13), (3, 13), "v")
+    return im
+
+
+def icon_adv_blast_furnace():
+    im, d = img()
+    # a tall brick-lined stack with two domed hot-blast stoves beside it
+    Q(d, [(4, 15), (10, 15), (9, 1), (5, 1)], "d")
+    Q(d, [(5, 15), (9, 15), (8, 2), (6, 2)], "D")
+    for y in (4, 7, 10):
+        L(d, (5, y), (9, y), "x")
+    P(d, (6, 12, 8, 14), "P")
+    for x0 in (10, 13):
+        P(d, (x0, 6, x0 + 2, 15), "i")
+        E(d, (x0, 4, x0 + 2, 8), "I")
+    P(d, (0, 10, 3, 15), "j")
+    E(d, (0, 10, 3, 13), "i")
+    dot(d, 1, 11, "Y")
+    return im
+
+
+def icon_hydro_dam():
+    im, d = img()
+    # a battered stone wall holding water, the spill below, a power mast
+    P(d, (0, 2, 15, 6), "a")
+    L(d, (0, 2), (15, 2), "A")
+    Q(d, [(0, 6), (15, 6), (15, 10), (0, 10)], "s")
+    Q(d, [(0, 10), (15, 10), (15, 12), (0, 12)], "z")
+    for x in (3, 7, 11):
+        L(d, (x, 6), (x, 11), "z")
+    P(d, (0, 12, 15, 15), "A")
+    L(d, (6, 12), (6, 15), "G")
+    L(d, (9, 12), (9, 15), "G")
+    P(d, (12, 0, 12, 6), "j")
+    L(d, (10, 1), (14, 1), "Y")
+    return im
+
+
+def icon_power():
+    im, d = img()
+    Q(d, [(9, 0), (3, 9), (7, 9), (5, 15), (13, 5), (9, 5), (11, 0)], "Y")
+    L(d, (9, 1), (5, 8), "y")
+    return im
+
+
+def icon_river():
+    im, d = img()
+    P(d, (0, 4, 15, 12), "a")
+    for y in (5, 8, 11):
+        for x in range(0, 16, 4):
+            L(d, (x + (y % 2), y), (x + 2 + (y % 2), y - 1), "A")
+    L(d, (0, 4), (15, 4), "b")
+    L(d, (0, 12), (15, 12), "b")
+    return im
+
+
+def icon_coal_plant():
+    im, d = img()
+    # a steel shed with a chimney and a smoke puff, a power mast
+    P(d, (1, 8, 11, 15), "n")
+    P(d, (1, 8, 11, 9), "N")
+    for x in (3, 6, 9):
+        P(d, (x, 11, x + 1, 12), "O")
+    P(d, (8, 2, 10, 8), "j")
+    E(d, (7, 0, 12, 3), "u")
+    P(d, (13, 4, 13, 15), "j")
+    L(d, (12, 5), (14, 5), "Y")
+    P(d, (1, 14, 11, 15), "m")
     return im
 
 
@@ -217,6 +325,7 @@ def icon_rolling_mill():
     L(d, (4, 5), (11, 5), "I")
     L(d, (4, 10), (11, 10), "I")
     P(d, (0, 7, 15, 8), "N")
+    Q(d, [(13, 0), (15, 0), (14, 2), (15, 2), (12, 5), (13, 3), (12, 3)], "Y")
     return im
 
 
@@ -313,7 +422,9 @@ ICONS = {
     "steel-ingot": icon_steel_ingot, "steel-plate": icon_steel_plate, "glass": icon_glass,
     "cloth": icon_cloth, "tar": icon_tar, "rubber": icon_rubber, "control-board": icon_board,
     "hydrogen": lambda: tank("R"), "helium": lambda: tank("Y"), "hot-air": icon_hot_air,
-    "steel-furnace": icon_steel_furnace, "glass-kiln": icon_glass_kiln, "rolling-mill": icon_rolling_mill,
+    "coke": icon_coke, "steel-bar": icon_steel_bar, "coke-oven": icon_coke_oven,
+    "blast-furnace": icon_blast_furnace, "adv-blast-furnace": icon_adv_blast_furnace,
+    "hydro-dam": icon_hydro_dam, "coal-plant": icon_coal_plant, "power": icon_power, "river": icon_river, "glass-kiln": icon_glass_kiln, "rolling-mill": icon_rolling_mill,
     "wire-drawer": icon_wire_drawer, "loom": icon_loom, "tar-kiln": icon_tar_kiln,
     "electrolyser": icon_electrolyser, "gas-well": icon_gas_well, "mixed-ore": icon_mixed_ore,
     "sand": icon_sand, "aircraft-parts": lambda: icon_part("aircraft"),
