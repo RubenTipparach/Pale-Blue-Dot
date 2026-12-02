@@ -2196,6 +2196,19 @@ fn pixel_tile(uv: vec2<f32>, tile: vec2<f32>, slot: u32) -> vec3<f32> {
     return textureLoad(atlas,vec2<i32>(sheet_uv*vec2<f32>(textureDimensions(atlas))),0).rgb;
 }
 
+// A tile's mean colour, from nine of its texels: what a visited world's
+// ground fades to at range (`intro-cutscene` 23y), its own sheet's palette
+// rather than Tenebris's constant means.
+fn tile_mean(tile: vec2<f32>, slot: u32) -> vec3<f32> {
+    var sum = vec3(0.0);
+    for (var i = 0u; i < 3u; i++) {
+        for (var j = 0u; j < 3u; j++) {
+            sum += pixel_tile(vec2((f32(i) + 0.5)/3.0, (f32(j) + 0.5)/3.0), tile, slot);
+        }
+    }
+    return sum/9.0;
+}
+
 // Which sheet a biome draws from, as the app packed it.
 fn tileset_slot(biome: u32) -> u32 {
     let row = params.tilesets[biome/4u];
@@ -3729,13 +3742,14 @@ fn finish(lit: vec3<f32>, radial: vec3<f32>, toward_camera: vec3<f32>,
     // rain (up to `rain_fog_mult`), and hazes toward the overcast sky.
     let haze_density = 0.00036*(1.+cover*params.rain[4].z)
         *mix(1.,params.rain[4].w,clamp(params.weather.y,0.,1.));
-    let fog = (1.-exp(-distance_to_camera*haze_density))*air*daylight*skylight;
+    // `rain[5].z`: the world's air, none on an airless world (no haze, no limb).
+    let fog = (1.-exp(-distance_to_camera*haze_density))*air*daylight*skylight*params.rain[5].z;
     color=mix(color,ground_sky(sun_elevation,cover),fog*0.55);
     // `lighting-perf` 2.8: what the haze leaves of anything added before it,
     // for the half-size reflections' compose.
     split_k = 1.-fog*0.55;
     let rim = pow(1.-clamp(dot(radial,toward_camera),0.,1.),4.);
-    color+=vec3(0.07,0.16,0.25)*rim*(0.25+0.75*daylight)*(1.-air)*0.55*skylight;
+    color+=vec3(0.07,0.16,0.25)*rim*(0.25+0.75*daylight)*(1.-air)*0.55*skylight*params.rain[5].z;
     return vec4(color,water_over);
 }
 
@@ -4133,6 +4147,12 @@ fn shade_terrain(input: VertexOut) -> vec4<f32> {
     // is what makes a sward read as lush rather than as flat green paper.
     // A marked cap carries its band in `shade` (design 39a), not a shade.
     let marked = input.kind == 0u && input.shade > MARK_SHADE*0.5;
+    // A visited world's ground fades to its own sheet's palette (`rain[5].w`,
+    // set while another world's sheets are drawn).
+    if params.rain[5].w > 0.5 && (input.kind==0u || input.kind==1u || input.kind==4u)
+        && distance_to_camera > 180. {
+        far = tile_mean(tile, slot);
+    }
     var albedo = mix(art,far,smoothstep(180.,1400.,distance_to_camera))
         *cell_variation*select(input.shade, 1.0, marked);
     // A lamp's parts: iron, wax, and a lantern's glass while it is out, with

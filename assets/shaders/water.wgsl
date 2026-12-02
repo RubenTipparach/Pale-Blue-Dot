@@ -752,7 +752,7 @@ fn distance_fog(local_position: vec3<f32>, radial: vec3<f32>, sun: vec3<f32>) ->
     let cover = clamp(view.haze_weather.x,0.0,1.0);
     let density = 0.00036*(1.0+cover*view.haze.x)*mix(1.0,view.haze.y,clamp(view.haze_weather.y,0.0,1.0));
     let d = length(view.camera_time.xyz - local_position);
-    let amount = (1.0-exp(-d*density))*air*daylight*0.55;
+    let amount = (1.0-exp(-d*density))*air*daylight*0.55*view.haze_weather.z;
     return vec4<f32>(water_ground_sky(sun_elevation,cover), amount);
 }
 
@@ -2442,6 +2442,8 @@ fn sea_gap_uv(uv: vec2<f32>) -> vec2<f32> {
 fn clouds_over(uv: vec2<f32>) -> vec3<f32> {
     let scene = textureSampleLevel(scene_color,scene_sampler,uv,0.0).rgb;
     if (view.fx.y > 0.75) { return scene; }
+    // No air, no cloud and no air in front of one (`intro-cutscene` 23y).
+    if (view.haze_weather.z < 0.5) { return scene; }
     // This pixel's own ray against its own depth: where it cannot reach the
     // layer (a hill in front of the cloud) nothing is laid over it, so the
     // hill keeps a full-resolution edge however coarse the march.

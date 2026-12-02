@@ -2168,7 +2168,17 @@ fn prepare_views(
                 ),
                 // The sky's own overcast pair, for the sky colour the ground
                 // hazes toward and mirrors: the same greying the dome takes.
-                Vec4::new(w.overcast_sky_blue_cut, w.overcast_sky_dim, 0., 0.),
+                // z: how much air the world has to haze and to glow at its
+                // limb, one, or none on an airless world (`intro-cutscene`
+                // 23y).
+                Vec4::new(
+                    w.overcast_sky_blue_cut,
+                    w.overcast_sky_dim,
+                    if crate::sky::airless() { 0. } else { 1. },
+                    // w: another world's sheets are drawn, so its ground
+                    // fades to their own palette at range.
+                    if terrain::sheets_overridden() { 1. } else { 0. },
+                ),
             ],
             lod_offsets: UVec4::new(planet.base_count, lod::FINE_CAPACITY, planet.half, 0),
             lod_counts: UVec4::from_array(planet.counts),

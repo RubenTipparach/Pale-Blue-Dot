@@ -212,6 +212,13 @@ fn sample_field(
     weather.rain = a.rain + (b.rain - a.rain) * t;
     weather.cover = a.cover + (b.cover - a.cover) * t;
     weather.snowing = falling(&a, &b, t) == Precip::Snow;
+    // A world with no air has no weather (`intro-cutscene` 23y, Necromoria):
+    // no cover to dim its star or haze its ground, and nothing falls.
+    if crate::sky::airless() {
+        weather.rain = 0.0;
+        weather.cover = 0.0;
+        weather.snowing = false;
+    }
     let cell = field::CloudCell {
         cover: weather.cover,
         ..b

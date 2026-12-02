@@ -24,9 +24,10 @@
             deep_color: (0.006, 0.034, 0.024),
         ),
         (
-            // Necromoria: airless and dead, its waste the dark basalt and its rock bare.
-            generator: 2002,
-            sheets: ("ocean", "beach", "fields", "basalt_wastes", "jungle", "swamp", "lunar_regolith", "tundra"),
+            // Necromoria (M41's dead kit, design 23y): airless and dead, its waste grey lunar regolith
+            // over basalt, its heights the dark basalt in bands.
+            generator: 2003,
+            sheets: ("ocean", "beach", "fields", "lunar_regolith", "jungle", "swamp", "basalt_wastes", "tundra"),
             air: false,
             scatter: (0.16, 0.52, 1.30, 0.64),
             rayleigh: 1.0,

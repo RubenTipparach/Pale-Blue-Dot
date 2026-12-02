@@ -2554,6 +2554,8 @@ pub fn run(args: &[String]) {
                 sea_gather::place,
             )
                 .chain()
+                // A still photo has no fish or sea places (they ride the walker).
+                .run_if(resource_exists::<pbd_app::fish::places::SeaTakes>)
                 .after(glow_plants::pick)
                 .before(farm::use_key),
             (

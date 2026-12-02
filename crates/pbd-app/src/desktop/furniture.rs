@@ -852,7 +852,10 @@ pub fn plugin(app: &mut App) {
             (
                 gather,
                 offer.in_set(pbd_app::interact::InteractSet::Offer),
-                use_key.after(pbd_app::interact::InteractSet::Resolve),
+                // A still photo has no walker to seat.
+                use_key
+                    .after(pbd_app::interact::InteractSet::Resolve)
+                    .run_if(resource_exists::<pbd_app::walking::SeatedEye>),
                 seat_townsfolk,
                 follow_screen,
             )

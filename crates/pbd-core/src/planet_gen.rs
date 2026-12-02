@@ -147,6 +147,10 @@ pub struct TerrainConfig {
     /// bare, and a tree line. `None` for versions 4 to 14, whose mountains
     /// are stone under a snowcap; version 15's from it.
     pub mountains: Option<crate::mountain::MountainGround>,
+    /// Impact craters (`intro-cutscene` design 23y, Necromoria): a bowl
+    /// under a raised rim, scattered over the sphere. `None` everywhere
+    /// but Necromoria's version 3.
+    pub craters: Option<Craters>,
 }
 
 /// The beach's back (generator version 12, `flora-v2` design 12.13, survey
@@ -434,9 +438,64 @@ impl TerrainConfig {
         beach_back: None,
         sea_cells: None,
         mountains: None,
+        craters: None,
     };
 }
 
+/// Impact craters: a jittered scatter on a grid in planet metres, each a
+/// bowl `depth_m` deep at its middle under a rim `rim_m` high that falls
+/// away over a third of its radius past the edge (M41's dead kit:
+/// `CR`, a bowl three cells deep inside a one-cell rim).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Craters {
+    /// The scatter's grid spacing, metres: at most one crater a cell.
+    pub spacing_m: f32,
+    /// The share of grid cells that hold a crater.
+    pub chance: f32,
+    /// Smallest and largest radius, metres.
+    pub radius_m: (f32, f32),
+    /// Depth at the middle as a share of the radius, and the rim's height
+    /// as a share of the radius.
+    pub depth: f32,
+    pub rim: f32,
+}
+
+impl Craters {
+    /// The ground at `d` with every crater near it pressed in.
+    fn apply(&self, cfg: &TerrainConfig, d: Vec3, base: f32) -> f32 {
+        let p = d * cfg.radius_m / self.spacing_m;
+        let cell = p.floor();
+        let mut height = base;
+        let seed = (cfg.seed ^ CRATER_SEED_SALT) as i32;
+        for dx in -1..=1 {
+            for dy in -1..=1 {
+                for dz in -1..=1 {
+                    let (x, y, z) = (cell.x as i32 + dx, cell.y as i32 + dy, cell.z as i32 + dz);
+                    let roll = |k: i32| {
+                        (hash(x, y, z, seed.wrapping_add(k)) as u32 & 0xffff) as f32 / 65_536.0
+                    };
+                    if roll(0) >= self.chance {
+                        continue;
+                    }
+                    let centre =
+                        Vec3::new(x as f32 + roll(1), y as f32 + roll(2), z as f32 + roll(3));
+                    let Some(on) = centre.try_normalize() else {
+                        continue;
+                    };
+                    let r = self.radius_m.0 + (self.radius_m.1 - self.radius_m.0) * roll(4);
+                    let along = d.dot(on).clamp(-1.0, 1.0).acos() * cfg.radius_m / r;
+                    if along < 1.0 {
+                        height -= self.depth * r * (1.0 - along * along);
+                    } else if along < 1.35 {
+                        let t = (along - 1.0) / 0.35;
+                        height += self.rim * r * (1.0 - t) * (1.0 - t);
+                    }
+                }
+            }
+        }
+        height
+    }
+}
 /// The generators of the worlds that are not Tenebris (`intro-cutscene`
 /// design 23t): each its own id, at its own version. A save's generator
 /// is a Tenebris version ([`TerrainConfig::for_version`]), which none of
@@ -459,8 +518,11 @@ pub mod worlds {
     pub const NECROMORIA_V2: u32 = 2_002;
     /// Metropoline at its own size: 9,600 m at level 12.
     pub const METROPOLINE_V2: u32 = 4_002;
+    /// Necromoria after M41's dead kit (`intro-cutscene` design 23y): grey
+    /// regolith over basalt, craters.
+    pub const NECROMORIA_V3: u32 = 2_003;
     /// Every world generator this build carries.
-    pub const ALL: [u32; 7] = [
+    pub const ALL: [u32; 8] = [
         SEQUOIA_V1,
         NECROMORIA_V1,
         SOLARIA_V1,
@@ -468,6 +530,7 @@ pub mod worlds {
         SEQUOIA_V2,
         NECROMORIA_V2,
         METROPOLINE_V2,
+        NECROMORIA_V3,
     ];
 }
 
@@ -579,6 +642,22 @@ impl TerrainConfig {
         ..Self::NECROMORIA_V1
     };
 
+    /// Necromoria v3 (`intro-cutscene` design 23y, after M41's dead kit):
+    /// v2's world with its lowland tops grey regolith dust (sand, drawn
+    /// from the regolith sheet) over basalt, bare rock only in patches,
+    /// and craters pressed into it: bowls 6 to 30 m across under a low rim.
+    pub const NECROMORIA_V3: Self = Self {
+        desert_rock_frac: 0.12,
+        craters: Some(Craters {
+            spacing_m: 70.0,
+            chance: 0.35,
+            radius_m: (3.0, 15.0),
+            depth: 0.22,
+            rim: 0.08,
+        }),
+        ..Self::NECROMORIA_V2
+    };
+
     /// Metropoline v2: v1's ground on 9,600 m at level 12, the gold
     /// standard's 2.833 m cell one rung up (design 23x).
     pub const METROPOLINE_V2: Self = Self {
@@ -597,6 +676,7 @@ impl TerrainConfig {
             worlds::METROPOLINE_V1 => Some(Self::METROPOLINE_V1),
             worlds::SEQUOIA_V2 => Some(Self::SEQUOIA_V2),
             worlds::NECROMORIA_V2 => Some(Self::NECROMORIA_V2),
+            worlds::NECROMORIA_V3 => Some(Self::NECROMORIA_V3),
             worlds::METROPOLINE_V2 => Some(Self::METROPOLINE_V2),
             _ => None,
         })
@@ -692,6 +772,7 @@ const MOISTURE_SEED_SALT: u64 = 0xB10E_5EED;
 const ROCKY_SEED_SALT: u64 = 0x0C0C_5EED;
 const RIVER_SEED_SALT: u64 = 0x217E_5EED;
 const ISLAND_SEED_SALT: u64 = 0x151A_D5ED;
+const CRATER_SEED_SALT: u64 = 0xC2A7_E255;
 const SWAMP_PATCH_SALT: u64 = 0x5A4D_9001;
 
 // ---- The noise primitive: 3D gradient noise, seeded, bit for bit ----------
@@ -836,6 +917,14 @@ pub fn surface_altitude(cfg: &TerrainConfig, direction: Vec3) -> f32 {
 
 /// [`surface_altitude`] before version 8's rivers.
 pub fn surface_altitude_unrivered(cfg: &TerrainConfig, direction: Vec3) -> f32 {
+    let base = surface_altitude_uncratered(cfg, direction);
+    match cfg.craters.as_ref() {
+        Some(craters) => craters.apply(cfg, direction.normalize_or(Vec3::Y), base),
+        None => base,
+    }
+}
+
+fn surface_altitude_uncratered(cfg: &TerrainConfig, direction: Vec3) -> f32 {
     let d = direction.normalize_or(Vec3::Y);
     let seed = cfg.seed;
 
@@ -1445,6 +1534,39 @@ mod tests {
             "plains for the city: {b:?}"
         );
     }
+
+    /// Necromoria v3 (`intro-cutscene` 23y): v2's world, carried by its own
+    /// id, with regolith tops over basalt and craters pressed in: bowls
+    /// below v2's ground, rims above it, and still no water.
+    #[test]
+    fn necromoria_v3_is_v2_cratered_under_regolith() {
+        let (v2, v3) = (TerrainConfig::NECROMORIA_V2, TerrainConfig::NECROMORIA_V3);
+        assert_eq!(
+            TerrainConfig::for_generator(worlds::NECROMORIA_V3),
+            Some(v3)
+        );
+        assert_eq!(TerrainConfig::for_version(worlds::NECROMORIA_V3), None);
+        assert_eq!(
+            (v3.radius_m, v3.finest_level),
+            (v2.radius_m, v2.finest_level)
+        );
+        let (mut lower, mut higher) = (0, 0);
+        for d in sphere(20_000) {
+            let (a, b) = (surface_altitude(&v2, d), surface_altitude(&v3, d));
+            lower += usize::from(b < a - 0.5);
+            higher += usize::from(b > a + 0.1);
+        }
+        assert!(lower > 200 && higher > 100, "bowls {lower}, rims {higher}");
+        let (sea, _) = census(&v3, 10_000);
+        assert_eq!(sea, 0.0, "no water stands on Necromoria");
+        let sand = sphere(4_000)
+            .filter(|&d| top_material(&v3, d, surface_altitude(&v3, d)) == Material::Sand)
+            .count();
+        assert!(sand > 2_000, "regolith tops: {sand} of 4000");
+        assert_eq!(top_digest(&v3, 2_000), NECROMORIA_V3_TOP_DIGEST);
+    }
+
+    const NECROMORIA_V3_TOP_DIGEST: u64 = 16435260427137019956;
 
     const SEQUOIA_V1_TOP_DIGEST: u64 = 2427722809062089094;
     const NECROMORIA_V1_TOP_DIGEST: u64 = 14653237028623058670;

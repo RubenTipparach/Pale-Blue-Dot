@@ -35,7 +35,10 @@ impl Plugin for FirePlayPlugin {
             (soak_held, offer, kindle, harm)
                 .chain()
                 .after(pbd_app::wildfire::show)
-                .run_if(pbd_app::world_open),
+                .run_if(pbd_app::world_open)
+                // A still photo has no fires (`WildfirePlugin` rides the
+                // walker): it panicked every `--view` capture.
+                .run_if(resource_exists::<pbd_app::wildfire::FireRules>),
         );
     }
 }

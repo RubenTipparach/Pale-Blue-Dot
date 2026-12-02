@@ -2042,7 +2042,13 @@ fn prepare_water_views(
                 .unwrap_or([Vec4::ZERO; super::NEAR_LAMPS]),
             ssr_clip: planet_view.ssr_clip,
             // The rain fog is rain's: none in snow.
-            haze_weather: Vec4::new(weather.cover, weather.liquid(), 0.0, 0.0),
+            // z: the world's air (`intro-cutscene` 23y), none on an airless one.
+            haze_weather: Vec4::new(
+                weather.cover,
+                weather.liquid(),
+                if crate::sky::airless() { 0.0 } else { 1.0 },
+                0.0,
+            ),
             sky_sh,
             under: Vec4::new(s.shafts, s.shaft_reach_m, s.snow, s.snow_from_m),
             under_more: Vec4::new(s.snow_glow, sea_now.wind_mps, s.spray_from_mps, s.spray),
@@ -2175,7 +2181,9 @@ fn prepare_water_views(
         // the near shower, the wet ground and the lens stay. Nor under the
         // sea (`rain-under-water`): the rain is in the air, and what the eye
         // sees of the air from under the surface is the sheet's.
+        // Nor on a world with no air (`intro-cutscene` 23y).
         let rain_needed = map.is_some()
+            && !crate::sky::airless()
             && rain_shadows
             && state <= 0.75
             && camera.length() < clouds.clouds.x

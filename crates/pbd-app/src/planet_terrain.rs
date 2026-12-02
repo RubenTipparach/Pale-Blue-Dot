@@ -382,6 +382,13 @@ pub fn tileset_slot(biome: Biome) -> u32 {
         .expect("every biome names a shipped tileset") as u32
 }
 
+/// Whether another world's sheets are drawn (`set_biome_sheets`).
+pub fn sheets_overridden() -> bool {
+    SHEETS_OVER
+        .iter()
+        .any(|slot| slot.load(Ordering::Relaxed) != NO_SHEET)
+}
+
 /// No sheet set over a biome: its own.
 const NO_SHEET: u32 = u32::MAX;
 
