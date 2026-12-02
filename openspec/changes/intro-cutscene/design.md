@@ -1314,6 +1314,68 @@ also needs Fire and is a trunk leaf.
          sod's side on Sequoia's terraces reads olive in shade (the dry
          season's tint on tan under a brown sky); left as it is.
 
+       **Metropoline (4003) in detail** (written before the code,
+       2026-12-02). Found: launched alone on 4002 its sites are surveyed and
+       every town is refused with "layout cell ... is off the patch": the
+       towns' patch is fetched at level 11 (`towns::patch_round`), and on a
+       level-12 world a level-11 cell is 5.7 m, so a template's 2.833 m grid
+       runs off it. And with Tenebris's rules a 9,600 m world gets the same
+       ~55 scattered towns, nothing a city.
+       - **The patch is the world's finest level**
+         (`planet::finest_level()`), so a template's cells are the world's
+         own 2.83 m cells on any rung. Tenebris is level 11, so its patches,
+         its towns and every save's records are the same cells as before.
+       - **Cities are generator data**: `TerrainConfig::cities`, `None` for
+         every Tenebris version and the other worlds (so no ground, digest or
+         site list moves), `Some(Cities)` for Metropoline 4003: `count`
+         cities, each `radius_m` across from its centre, the towns in it laid
+         `footprint_m` (a template's grid is 142 by 96 m, so its half
+         diagonal, 88 m, with any turn) apart by `gap_m` between footprints.
+         4003 is 4002's ground with its cities: the top-block digest is the
+         same ground's, pinned again under the new id, and 4002 is carried
+         unchanged beside it.
+       - **The survey** (`sites::generate`): the city centres are the best
+         walled-town candidates under today's rules, at least
+         `spacing_m` apart, by score then id; inside a city every level-7
+         cell of the fields is screened again with the town kinds' footprint
+         at `footprint_m` and their spacing at `gap_m`, no count; the greedy
+         pass takes them by score then id, so a city fills with walled towns
+         and villages packed block against block. Outside the cities the
+         fields kinds stand nowhere (all of the world's town life is in its
+         cities); the other kinds (harbour, desert, tundra, jungle) keep
+         their own rules. Deterministic as the survey is: the same list on
+         any thread count.
+       - **Built by the game's own towns**: each city town is a walled town
+         or village laid from its template, stored, its ground installed and
+         its pieces cut and stood within `STAND_M` as every town is, lit by
+         the field, its windows and lamps lit at night (`LitByField`,
+         `LitLikeTerrain`, the room lights). No new kit.
+       - **Seen from orbit**: by day the towns' ground (paving, yards) and
+         the roads between them in the globe; by night each city is one far
+         light (`night_lights`): the sites of a world with cities are joined
+         into a light per city (its centre, its reach plus a footprint, its
+         brightness the capital's), since the terrain pass draws at most 64
+         and a city is hundreds of towns. A world without cities keeps a
+         light per site.
+       - **Thin air, as data** (`world_looks.ron`): `shell`, the air shell's
+         share of the radius over the ground (Tenebris 0.2, so 1.2 R;
+         Metropoline 0.12), read by `sky::atmosphere_radius()`, and
+         `cloud_cover`, a multiplier on the weather's cover and rain as the
+         maps are made and as the player's cover is read (Tenebris 1.0;
+         Metropoline 0.25). Both default to Tenebris's, so a look that does
+         not name them is unchanged, and Tenebris is never listed.
+       - **In the cutscene**: while Metropoline is the live planet its sites
+         are surveyed and its towns laid in memory, never saved (a visited
+         world is not a save, and what follows from its seed is derived),
+         their ground installed for its planet's build, and they stand near
+         the camera as Tenebris's do; Tenebris's own towns stay set aside as
+         today and come back at the vortex. Nothing else in the flow moves.
+       - Tests: 4003 carried and pinned; Tenebris's site list unchanged; a
+         city world's survey holds cities of many towns, none overlapping;
+         a level-12 patch lays a template; the far lights join a city into
+         one; the look's defaults are Tenebris's.
+       - Previews: `preview-metropoline-{orbit,orbit-night,1km,ground,street}.png`.
+
 ## Open questions (recommendations taken, ask only with screenshots)
 
 - Bedroll recipe: 6 fibre (recommended) or fibre and a hide.
