@@ -559,6 +559,28 @@ windows lit.
 engines and pods redrawn as these), and which designs become the VAB's presets. Nothing in the game
 changes until then.
 
+**Today's Tenebris and 2:1 modules (owner, 2026-12-01):** "does current version of tenebris not have
+new modules? can we change module to be 2:1, 2 hexes stacked is 1 rocket module? they look kidna too
+short right now".
+
+- **Tenebris has more parts now.** The tab was built from `ef98651` (2026-08-15). Tenebris at
+  `cc4dac5` (2026-11-26) keeps the same three models but gives them 21 more sheets: fuel tanks mk2, mk3,
+  large and cryo; cargo bays (four sizes); reactor cores; a stage separator; and engines (vacuum,
+  nuclear thermal, nuclear pulse, gas core, ion drive, ion thruster, fusion drive, fusion torch,
+  fission fragment). Every tank, bay and core sheet shares the medium tank's layout, and every engine
+  sheet the medium engine's, so each fits its model as Tenebris draws it. The tab copies them from
+  `cc4dac5`.
+- **A module is two to one.** A tank or a command module is as tall as two cells are wide: 6 m (six
+  layers, the whole number nearest 2 x 2.833 m). A tall tank keeps its texels square-ish by repeating
+  its panel rows rather than stretching them: the full tile at the bottom (panels over the ribbed
+  band), then the panel rows twice more. A command module stands on a 4 m collar of the command
+  module's own panel band, its capsule (or cupola, Soyuz-style pair, or nose) on top, so it reads as a
+  capsule on its service module. Both are baked by `tools/art/tenebris_ship_art.py`.
+- Recommendations taken (ask only with screenshots): an engine stays Tenebris's 2 m bell (a nozzle
+  under the stack, not a hull module), as do the stage separator and a short 2 m tank for landers;
+  the nuclear, fusion and ion engines and the reactor cores stand apart in an "orbital yard parts"
+  group, never on a pad rocket (design, "One ring wide").
+
 ## One ring wide; big, nuclear and antimatter ships are built off the ground (owner, 2026-12-01)
 
 The owner, on M21's existing rockets (not the Tenebris tab): "I don't really like the super wide ships
