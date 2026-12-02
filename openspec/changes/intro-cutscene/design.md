@@ -869,6 +869,32 @@ also needs Fire and is a trunk leaf.
          `intro_kits.ron` and `intro_kit_props.ron` and their loading. The far
          worlds are 4,800 m (`intro_worlds.ron`), Necromoria's flight 24 m
          over its ground.
+       - **Where the pee break stops**: a landing may move its time of day
+         up to 30 degrees to find land for its run (Sequoia's circle about
+         the sun is often all sea), and the stop looks for a dry, open bank
+         (no flooded river or swamp pool, few trees, water ahead); Sequoia's
+         groves were thinned (fields 70, jungle 120 in 256) so Quo stands in
+         the open (`step6-sequoia-pee-break.png`). The visited world's sun is
+         the engine's own (its disc and the key light), so the sun seen is
+         the one the ground is lit by.
+       - **Measured** (2026-12-02, M4 Max, fast build, a window, real time,
+         `--intro --frame-log`, the whole cutscene, the old head `d1c68100`
+         against this, alternated twice in one sitting): frames over 33 ms
+         2 and 1 before, 30 and 28 after; p50 16.6/16.5 against 16.5/16.5
+         ms, p95 19.4/20.4 against 20.6/20.6, p99 20.7/21.2 against
+         21.6/21.6; no hold; `LATE_PIPELINE` in play 0, 0 against 2, 0. The
+         new frames over 33 ms are the five switches, about five each (the
+         worst 150 ms): two or three in the first half second of a build and
+         one as the planet goes in. Found and cut: the build on every core
+         and the LOD's own rebuild of the switched world at the same time
+         starved the main and render threads (31 to 57 over 33 ms in a run;
+         now a quarter of the cores, the LOD paused while it builds, and the
+         set put in place not rebuilt at once); the lamps relit a frame after
+         the set went in (now set at the new anchor's hour as it goes in,
+         23 ms). Ruled out by probes: the next world's drainage map (now
+         worked out on a thread first anyway), the look's change, the towns'
+         ground, thread priority. **Open:** the switches still cost about
+         five frames over 33 ms each; the cutscene's goal is none.
        - Not yet: Metropoline is a plain night world (its city from the
          towns' generator is the next step); a far star's colour does not
          tint the terrain's sun; the catalog's map of Sequoia is now its

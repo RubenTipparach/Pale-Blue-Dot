@@ -160,6 +160,8 @@ pub struct LivePlanet {
         Instant,
     )>,
     home: Option<Home>,
+    /// The next world's rivers worked out ahead of its build, and which.
+    warm: Option<(Option<usize>, std::thread::JoinHandle<()>)>,
     looks: Vec<Look>,
     /// The cutscene's clock waits on a world not yet built.
     pub hold: bool,
@@ -312,8 +314,40 @@ pub fn drive(world: &mut World) {
         let live = world.resource::<LivePlanet>();
         (live.installed, live.job.as_ref().map(|j| j.0))
     };
-    if building.is_none() && want != installed {
-        begin(world, want);
+    // The next world's drainage map is worked out on a thread before its
+    // generator is switched in: the first to ask builds it, and the main
+    // thread asking first held frames to 100 ms.
+    let warmed = world
+        .resource::<LivePlanet>()
+        .warm
+        .as_ref()
+        .is_some_and(|(_, thread)| thread.is_finished());
+    if warmed {
+        let (target, thread) = world
+            .resource_mut::<LivePlanet>()
+            .warm
+            .take()
+            .expect("warm");
+        let _ = thread.join();
+        if target == want && want != installed {
+            begin(world, want);
+        }
+    } else if building.is_none()
+        && world.resource::<LivePlanet>().warm.is_none()
+        && want != installed
+    {
+        let generator = generator_for(world, want);
+        let thread = std::thread::Builder::new()
+            .name("intro_rivers".into())
+            .spawn(move || {
+                if let Some(cfg) = pbd_core::planet_gen::TerrainConfig::for_generator(generator)
+                    && let Some(rivers) = cfg.rivers
+                {
+                    pbd_core::rivers::map(&cfg, &rivers);
+                }
+            })
+            .expect("the intro rivers' thread");
+        world.resource_mut::<LivePlanet>().warm = Some((want, thread));
     }
     // hold the clock while the camera would come near a world not yet in place
     let t = world.resource::<IntroCutscene>().shown_t();
@@ -368,6 +402,24 @@ fn name(world: &World, target: Option<usize>) -> String {
             .resource::<IntroCutscene>()
             .voyage()
             .map_or_else(String::new, |v| v.landings[k].id.clone()),
+    }
+}
+
+/// The generator `target` is drawn by: the world's own Tenebris version for
+/// `None`, a landing's own otherwise.
+fn generator_for(world: &World, target: Option<usize>) -> u32 {
+    match target {
+        None => world
+            .resource::<LivePlanet>()
+            .home
+            .as_ref()
+            .map_or_else(pbd_app::planet::generator_version, |h| h.generator),
+        Some(k) => world
+            .resource::<IntroCutscene>()
+            .voyage()
+            .map_or(pbd_core::terrain::GENERATOR_VERSION, |v| {
+                v.landings[k].generator
+            }),
     }
 }
 

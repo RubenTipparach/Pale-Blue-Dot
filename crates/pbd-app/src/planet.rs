@@ -614,7 +614,14 @@ pub fn install_prepared(world: &mut World, mut prepared: PreparedPlanet) -> bool
 }
 
 fn install(world: &mut World, built: BuiltPlanet) {
-    let dusk = world.resource::<lod::DuskLamps>().lit;
+    // The lamps as they stand at the new anchor's hour, so the set goes in
+    // lit as it will stay, not relit on the next frame (`intro-cutscene`
+    // design 23t: a planet put in place at another world's landing).
+    let was = world.resource::<lod::DuskLamps>().lit;
+    let dusk = world
+        .get_resource::<crate::sky::Sun>()
+        .map_or(was, |sun| sun.clock.is_dusk_lit(built.anchor, was));
+    world.resource_mut::<lod::DuskLamps>().lit = dusk;
     let mut fine = Arc::unwrap_or_clone(built.fine);
     fine.columns.set_dusk(dusk);
     let fine = Arc::new(fine);
