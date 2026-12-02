@@ -697,5 +697,7 @@
   function read(tab, parts) { const A = tab === "early-grid" ? EG : AU; A.sluice = !parts.includes("shut"); A.calm = parts.includes("calm"); if (tab === "automation") { AU.saw = parts.includes("saw"); AU.wood = parts.includes("wood"); } }
   // still poses for screenshots: park the goods partway down their chutes
   function park(S) { (S.parked || []).forEach(f => f()); }
-  window.EARLY = { REP, buildEarlyGrid, buildAutomation, side, NOTES, flags, read, park, EG, AU, TABS: ["early-grid", "automation"] };
+  window.EARLY = { REP, buildEarlyGrid, buildAutomation, side, NOTES, flags, read, park, EG, AU, TABS: ["early-grid", "automation"],
+    // the shared kit, for M20's later tabs (industry/smelting.js)
+    KIT: { rbox, lathe, put, matDS, boardBetween, crease, sackGeo, wire, ground, pole, lineAng, string, lampOn, lampPostAt, pad, heapGeo, bin, hopper, motor, forge, treeOn, label, P, shareOf } };
 })();
