@@ -103,7 +103,7 @@ fn the_shipped_infrastructure_tree_is_a_strict_tree_of_its_own() {
             assert!(
                 book.get(code).is_some()
                     || file.awaited.contains(code)
-                    || crate::building::plan_recipe_of(code.trim_start_matches("bp-")).is_some(),
+                    || crate::building::PLAN_RECIPES.iter().any(|(c, _)| c == code),
                 "{}: unlocks {code}",
                 m.id
             );
@@ -393,8 +393,9 @@ fn a_site_is_named_by_its_preset() {
 #[test]
 fn the_wall_presets_are_plan_recipes_the_wall_missions_open() {
     let infra = infra_chain();
-    let mut ip = Progress::default();
     for (code, presets) in crate::building::PLAN_RECIPES {
+        // Each from a fresh tree: plot opens both the market and the well.
+        let mut ip = Progress::default();
         assert!(catalog(&shipped_book()).recipes.contains(*code));
         for p in *presets {
             assert_eq!(crate::building::plan_recipe_of(p), Some(*code));
@@ -408,4 +409,36 @@ fn the_wall_presets_are_plan_recipes_the_wall_missions_open() {
         assert!(recipe_open_in(&[(&infra, &ip)], code, &[], false));
     }
     assert_eq!(crate::building::plan_recipe_of("cottage"), None);
+}
+
+/// Task 3.3: the market's and the well's plan recipes. `plot` opens both;
+/// the town tree's well mission asks for a well before the infrastructure
+/// tree is open, so the well preset is held open from the moment that
+/// mission is open, and a world with a well or a stall keeps its preset.
+#[test]
+fn the_well_preset_opens_with_the_town_trees_well_mission() {
+    use crate::building::plan_recipe_held;
+    let infra = infra_chain();
+    let ip = Progress::default();
+    let none = |_: &str| false;
+    for code in ["bp-market", "bp-well"] {
+        assert_eq!(infra.unlocked_by(code).map(|m| m.id.as_str()), Some("plot"));
+        let held = plan_recipe_held(code, &none, &none);
+        assert!(!recipe_open_in(&[(&infra, &ip)], code, &[], held));
+    }
+    // The town tree's well mission open: the well preset is, the market not.
+    let well_open = |m: &str| m == "well";
+    assert!(plan_recipe_held("bp-well", &none, &well_open));
+    assert!(!plan_recipe_held("bp-market", &none, &well_open));
+    // A world with a stall, or a well-house, keeps it.
+    assert!(plan_recipe_held(
+        "bp-market",
+        &|p: &str| p == "trading-post",
+        &none
+    ));
+    assert!(plan_recipe_held(
+        "bp-well",
+        &|p: &str| p == "well-house",
+        &none
+    ));
 }

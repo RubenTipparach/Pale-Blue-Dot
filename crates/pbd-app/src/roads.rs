@@ -1141,6 +1141,15 @@ pub fn road_hands(
                 info!("PAVE mission event {:?} {} {}", h.kind, h.what, h.count);
                 did.write(crate::missions::Did(h));
             }
+            // A street a town's plan marked, paved: its street mission
+            // (`town-growth` design 5).
+            for site in crate::town_growth::streets_paved(&save, &anchors, target) {
+                did.write(crate::missions::Did::new(
+                    Kind::Pave,
+                    pbd_core::economy::jobs::scoped(site, "street"),
+                    1,
+                ));
+            }
             if !paving::lamps_owed(&save, target, &config, &cfg).is_empty() {
                 lamps(&mut save, &mut hotbar.0, target, &mut say);
             }

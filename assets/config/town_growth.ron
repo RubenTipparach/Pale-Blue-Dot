@@ -67,6 +67,8 @@
     template_beds: 3,
     template_inn_words: [" inn"],
     template_workshop_words: ["smithy", "forge"],
+    // Planks a weathered house's mending asks for (design 9).
+    mend_planks: 6,
     // Each want mission's coins (design 5).
     coins: {
         house: 40,
@@ -78,5 +80,6 @@
         street: 15,
         power: 20,
         wall: 80,
+        mend: 10,
     },
 )

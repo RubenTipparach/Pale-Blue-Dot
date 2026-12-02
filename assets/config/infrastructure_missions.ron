@@ -24,10 +24,10 @@
 (
     awaited: [
         "wall-tower",
-        // The wall presets' plan recipes are `building::PLAN_RECIPES`; the
-        // market's and the well's wait (the town tree's well mission builds
-        // a well before this tree opens).
-        "bp-market", "bp-well",
+        // The wall, market and well presets' plan recipes are
+        // `building::PLAN_RECIPES`. The town tree's well mission builds a
+        // well before this tree opens, so `bp-well` is also held open from
+        // the moment that mission is (`building::plan_recipe_held`).
         "milestone", "loaf",
     ],
     missions: [

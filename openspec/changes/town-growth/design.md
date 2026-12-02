@@ -412,9 +412,25 @@ choose:
   `template_house_words`, `template_beds` each; its first people are two
   thirds of those beds. A player's finished site in the claim counts by
   its preset (`buildings` in `town_growth.ron`).
-- **Not built yet**: the layout rule's first plots (the plan is written
-  with none), the plan screen, mending a weathered house, households drawn
-  as townsfolk, the weathered textures.
+- **The first plots** (rule version 1, `town_growth::layout`) lie on the
+  town's own footprint (its yard rings), which carries exact cell keys:
+  four house plots of two cells nearest the middle along its lanes, a civic
+  plot where no well is named, fields of six cells on the lanes farthest
+  out. The rule's numbers are constants of the version, not config.
+- **Mending** is a `Gather` job, `mend_planks` planks sold at the town's
+  market; handed in, the step clears the first weathered house.
+- **Streets and power**: a street want is the plan's marked cells not yet
+  paved (`pave <site>:street`, raised when a marked cell is paved); power
+  is a line into the claim (`line <site>:line`, raised when a pole on a
+  network a mill or windmill feeds first stands in the claim), posted once;
+  stoves and boilers stay a listed want.
+- **The claim's growth** is proposed apart from the day's `town_life`, so a
+  plan the player has edited keeps its record and the day is still taken.
+- **bp-market and bp-well** are plan recipes `plot` unlocks; the well's is
+  also held from the moment the town tree's well mission is open
+  (`building::plan_recipe_held`), so that mission can always be done.
+- **Not built yet**: the 2D plan screen, the weathered textures chosen in
+  the town's cut, dark windows, boundary stones.
 
 ## Risks / Trade-offs
 

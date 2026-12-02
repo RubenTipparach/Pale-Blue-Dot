@@ -576,8 +576,21 @@ pub fn refresh_locks(
                 .collect()
         })
         .unwrap_or_default();
-    for (code, presets) in pbd_core::building::PLAN_RECIPES {
-        let holds = presets.iter().any(|p| sited.contains(*p));
+    // A town tree mission open or done holds its plan recipe (the well's,
+    // `building::PLAN_RECIPE_TOWN_MISSIONS`).
+    let town_reached = |id: &str| {
+        town_chain.is_some_and(|c| {
+            c.get(id).is_some_and(|m| {
+                matches!(
+                    pbd_core::missions::standing_in(&town_progress.done, c, m),
+                    pbd_core::missions::Standing::Open | pbd_core::missions::Standing::Done
+                )
+            })
+        })
+    };
+    for (code, _) in pbd_core::building::PLAN_RECIPES {
+        let holds =
+            pbd_core::building::plan_recipe_held(code, &|p| sited.contains(p), &town_reached);
         if !pbd_core::missions::recipe_open_in(&trees, code, &[], holds)
             && let Some(m) = trees.iter().find_map(|(c, _)| c.unlocked_by(code))
         {

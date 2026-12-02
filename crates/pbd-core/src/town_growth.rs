@@ -84,6 +84,8 @@ pub struct Tunables {
     /// Words in a template building's name that make it an inn, a workshop.
     pub template_inn_words: Vec<String>,
     pub template_workshop_words: Vec<String>,
+    /// Planks a weathered house's mending asks for (design 9).
+    pub mend_planks: u32,
 }
 
 impl Tunables {
@@ -243,10 +245,12 @@ pub enum WantKind {
     Street,
     Power,
     Wall,
+    /// A weathered house to mend (design 9).
+    Mend,
 }
 
 impl WantKind {
-    pub const ALL: [WantKind; 9] = [
+    pub const ALL: [WantKind; 10] = [
         WantKind::House,
         WantKind::Food,
         WantKind::Well,
@@ -256,6 +260,7 @@ impl WantKind {
         WantKind::Street,
         WantKind::Power,
         WantKind::Wall,
+        WantKind::Mend,
     ];
 
     pub fn code(self) -> &'static str {
@@ -269,6 +274,7 @@ impl WantKind {
             WantKind::Street => "street",
             WantKind::Power => "power",
             WantKind::Wall => "wall",
+            WantKind::Mend => "mend",
         }
     }
 }
@@ -311,6 +317,13 @@ pub struct TownLife {
     /// template's water and work are counted for them (design 4, 10).
     #[serde(default)]
     pub founded_people: u32,
+    /// The plan's streets still to pave when last stepped: a street
+    /// mission asks for them.
+    #[serde(default)]
+    pub unpaved: u32,
+    /// A live line reached the claim when last stepped.
+    #[serde(default)]
+    pub lined: bool,
 }
 
 impl TownLife {
@@ -352,6 +365,10 @@ pub struct Inputs {
     pub grown: f32,
     /// Households with a stove and hot water on a live line.
     pub powered: u32,
+    /// The plan's streets marked and not yet paved, cells.
+    pub unpaved_streets: u32,
+    /// A live line (one a mill or a windmill feeds) reaches into the claim.
+    pub lined: bool,
 }
 
 /// The needs as shares, 0..=1 (design 6).
@@ -509,6 +526,8 @@ pub fn step(day: u64, life: &TownLife, inputs: &Inputs, t: &Tunables, seed: u64)
         reached = Some(Stage::Town);
     }
     // 5. Wants, most pressing first.
+    life.unpaved = inputs.unpaved_streets;
+    life.lined = inputs.lined;
     life.wants = wants(&life, inputs, t);
     life.evaluated_through = day;
     Stepped {
@@ -530,6 +549,10 @@ pub fn wants(life: &TownLife, inputs: &Inputs, t: &Tunables) -> Vec<WantKind> {
     if next.food >= 1.0 && next.water >= 1.0 && next.work >= t.work_met_share && beds < people + 1 {
         out.push(WantKind::House);
     }
+    // A weathered house waits for the player to mend it.
+    if !life.weathered.is_empty() {
+        out.push(WantKind::Mend);
+    }
     if life.store < people as f32 * t.food_per_resident * t.food_low_days as f32 {
         out.push(WantKind::Food);
     }
@@ -545,6 +568,9 @@ pub fn wants(life: &TownLife, inputs: &Inputs, t: &Tunables) -> Vec<WantKind> {
     }
     if life.stage == Stage::Village && people >= t.town_at && !inputs.inn {
         out.push(WantKind::Inn);
+    }
+    if inputs.unpaved_streets > 0 {
+        out.push(WantKind::Street);
     }
     if life.stage == Stage::Town {
         if now.power.is_some_and(|p| p < 1.0) {
@@ -566,8 +592,10 @@ pub fn want_id(site: u32, kind: WantKind, served: u32) -> u64 {
 
 /// The want missions on a town's board (design 5): at most `open_wants`,
 /// most pressing first, each a `town-want` job the counting reads like any
-/// other. A want with no mission the game can count (a street before the
-/// plan's streets, power) is listed but not posted.
+/// other. A street is paving the plan's marked cells (`pave <site>:street`);
+/// power is a line brought into the claim (`line <site>:line`), once, and
+/// once lined (stoves and boilers) is listed but not posted. A mending is
+/// planks brought to the market (`sell <site>:planks`).
 pub fn wants_to_missions(
     site: u32,
     life: &TownLife,
@@ -654,7 +682,44 @@ pub fn wants_to_missions(
                 out.push(job);
                 continue;
             }
-            WantKind::Street | WantKind::Power => continue,
+            WantKind::Street => (
+                JobKind::Build,
+                ObjectiveEntry {
+                    kind: Kind::Pave,
+                    what: scoped(site, "street"),
+                    count: life.unpaved.max(1),
+                    label: None,
+                },
+                coins * u64::from(life.unpaved.max(1)),
+                "street",
+            ),
+            WantKind::Power => {
+                if life.lined || life.served.contains_key(&WantKind::Power) {
+                    continue;
+                }
+                (
+                    JobKind::Build,
+                    ObjectiveEntry {
+                        kind: Kind::Line,
+                        what: scoped(site, "line"),
+                        count: 1,
+                        label: None,
+                    },
+                    coins,
+                    "line",
+                )
+            }
+            WantKind::Mend => (
+                JobKind::Gather,
+                ObjectiveEntry {
+                    kind: Kind::Sell,
+                    what: scoped(site, "planks"),
+                    count: t.mend_planks.max(1),
+                    label: None,
+                },
+                coins,
+                "planks",
+            ),
         };
         out.push(Job {
             id,
@@ -679,13 +744,21 @@ pub fn handed_in(site: u32, life: &TownLife, handed: &BTreeSet<u64>) -> Vec<Want
         .collect()
 }
 
-/// Count the handed-in wants served: a house mission's family waits.
+/// Count the handed-in wants served: a house mission's family waits; a
+/// mending clears the first weathered house's flag (design 9: the player
+/// mends it, the town never does).
 pub fn serve(life: &mut TownLife, served: &[WantKind]) {
     for &w in served {
         *life.served.entry(w).or_default() += 1;
         if w == WantKind::House {
             life.waiting.push(life.next_household);
             life.next_household += 1;
+        }
+        if w == WantKind::Mend
+            && let Some(&house) = life.weathered.iter().next()
+        {
+            life.weathered.remove(&house);
+            life.empty_days.remove(&house);
         }
     }
 }
@@ -714,6 +787,8 @@ pub fn first_life(
         next_household: 1,
         evaluated_through: day,
         founded_people: people,
+        unpaved: 0,
+        lined: false,
     };
     let mut left = people;
     'houses: for house in houses {
@@ -856,6 +931,49 @@ pub fn plot_check(
     }
     Ok(())
 }
+
+/// A player's site as a house id, kept apart from a template's building
+/// indices.
+pub const PLAYER_HOUSE: u64 = 1 << 63;
+
+/// The house id of the player's site `site`.
+pub fn player_house(site: u64) -> u64 {
+    site | PLAYER_HOUSE
+}
+
+/// The households living in houses the player built, with each house's
+/// site id, in household order: the ones drawn at their own doors (design
+/// 4, 13).
+pub fn in_player_houses(life: &TownLife) -> Vec<(u64, &Household)> {
+    life.households
+        .iter()
+        .filter(|h| h.house & PLAYER_HOUSE != 0)
+        .map(|h| (h.house & !PLAYER_HOUSE, h))
+        .collect()
+}
+
+/// A settlement texture and its weathered one (design 9): grey boards,
+/// mossed thatch, stained plaster, drawn by `tools/art/weathered_textures.py`
+/// into the settlement set. A weathered house is drawn with these in place
+/// of its kit's; no piece and no mesh changes.
+pub const WEATHERED: &[(&str, &str)] = &[
+    ("plank", "plank_weathered"),
+    ("boards", "boards_weathered"),
+    ("timber", "timber_weathered"),
+    ("thatch", "thatch_weathered"),
+    ("plaster", "plaster_weathered"),
+    ("shingle", "shingle_weathered"),
+];
+
+/// The texture a weathered house draws in place of `texture`.
+pub fn weathered_texture(texture: &str) -> &str {
+    WEATHERED
+        .iter()
+        .find(|(from, _)| *from == texture)
+        .map_or(texture, |(_, to)| to)
+}
+
+pub mod layout;
 
 #[cfg(test)]
 mod tests;

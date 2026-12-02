@@ -67,7 +67,7 @@ of this is done in this round.
       desktop's `raise_site_missions`; a town's claim, 150 m, scopes `raise
       <site>:<preset>` for its asks): Lay a plot,
       Raise a building (today).
-- [ ] 3.3 (Raise a palisade, A stone wall (`town-wall`) and A wall tower
+- [x] 3.3 (Raise a palisade, A stone wall (`town-wall`) and A wall tower
       count `raise` by cells and are live; since 2026-12-01 a finished wall
       raises `build wall-gate` with its gate and `build walled` when closed
       round a town's anchor, `events::wall_raised` from
@@ -75,8 +75,9 @@ of this is done in this round.
       presets are plan recipes, `building::PLAN_RECIPES`, shut in the
       planner by the one lock rule until their wall mission is done or the
       world has one, `the_wall_presets_are_plan_recipes_the_wall_missions_open`;
-      left: `bp-market` and `bp-well` stay awaited, the town tree's well
-      mission builds a well before this tree opens) The Town walls branch on `raise` by preset and cells and
+      and since 2026-12-01 `bp-market` and `bp-well` too, unlocked by `plot`,
+      the well's also held from the moment the town tree's well mission is
+      open, `the_well_preset_opens_with_the_town_trees_well_mission`) The Town walls branch on `raise` by preset and cells and
       `walled`, with `building-planner` task 5.4's wall presets; `bp-well`
       with the well preset. (Was the Civil works branch, dropped 2026-11-29.)
 - [x] 3.4 (`ask` and `commission` count asked structures handed in,

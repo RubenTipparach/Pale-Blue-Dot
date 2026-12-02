@@ -1159,7 +1159,10 @@ impl Plugin for EconomyPlugin {
             // day, before the counting reads its `grow` events.
             .add_systems(
                 Update,
-                crate::town_growth::steward
+                (
+                    crate::town_growth::steward,
+                    crate::town_growth::raise_town_lines,
+                )
                     .before(crate::missions::MissionsSet)
                     .run_if(crate::world_open)
                     .run_if(resource_exists::<Towns>),

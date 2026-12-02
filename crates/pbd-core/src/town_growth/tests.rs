@@ -339,3 +339,250 @@ fn a_world_town_starts_full_at_its_stage() {
         Stage::Village
     );
 }
+
+/// Task 3.9: a weathered template house posts a mending (planks brought to
+/// the town's market); handed in, the flag clears and the house's empty
+/// days start again. A player's house is never weathered, so never mended.
+#[test]
+fn mending_a_weathered_house_clears_it() {
+    let t = t();
+    let (mut life, mut inputs) = town(0, 2);
+    inputs.houses.push(House {
+        id: 2,
+        beds: 2,
+        template: false,
+    });
+    inputs.jobs = 0.0;
+    for day in 1..=t.weathered_days as u64 {
+        life = step(day, &life, &inputs, &t, 3).life;
+    }
+    assert_eq!(life.weathered, BTreeSet::from([1]));
+    assert!(life.wants.contains(&WantKind::Mend));
+    let jobs = wants_to_missions(40, &life, &t, &[]);
+    let mend = jobs
+        .iter()
+        .find(|j| j.thing == "planks")
+        .expect("a mending on the board");
+    assert_eq!(mend.objectives[0].kind, Kind::Sell);
+    assert_eq!(mend.objectives[0].what, "40:planks");
+    assert_eq!(mend.objectives[0].count, t.mend_planks);
+    let served = handed_in(40, &life, &BTreeSet::from([mend.id]));
+    assert_eq!(served, vec![WantKind::Mend]);
+    serve(&mut life, &served);
+    assert!(life.weathered.is_empty());
+    assert!(!life.empty_days.contains_key(&1));
+    let next = step(t.weathered_days as u64 + 1, &life, &inputs, &t, 3).life;
+    assert!(!next.wants.contains(&WantKind::Mend));
+    // The player's house stood empty as long and is not weathered.
+    assert!(!next.weathered.contains(&2));
+}
+
+/// Street and power wants are posted as jobs: paving the plan's marked
+/// cells (`pave <site>:street`) and a line into the claim (`line
+/// <site>:line`), once; a town already lined posts no line.
+#[test]
+fn street_and_power_wants_are_posted_as_jobs() {
+    let mut t = t();
+    t.open_wants = 9;
+    let (life, mut inputs) = town(4, 8);
+    inputs.unpaved_streets = 5;
+    let mut life = step(1, &life, &inputs, &t, 3).life;
+    assert!(life.wants.contains(&WantKind::Street));
+    let jobs = wants_to_missions(40, &life, &t, &[]);
+    let street = jobs.iter().find(|j| j.thing == "street").unwrap();
+    assert_eq!(street.objectives[0].kind, Kind::Pave);
+    assert_eq!(street.objectives[0].what, "40:street");
+    assert_eq!(street.objectives[0].count, 5);
+    assert_eq!(street.reward, t.coins[&WantKind::Street] * 5);
+    // At town stage with no stoves: power is wanted, a line is posted.
+    life.stage = Stage::Town;
+    life.wants = wants(&life, &inputs, &t);
+    assert!(life.wants.contains(&WantKind::Power));
+    let jobs = wants_to_missions(40, &life, &t, &[]);
+    let line = jobs.iter().find(|j| j.thing == "line").unwrap();
+    assert_eq!(line.objectives[0].kind, Kind::Line);
+    assert_eq!(line.objectives[0].what, "40:line");
+    // Handed in once: never posted again.
+    let served = handed_in(40, &life, &BTreeSet::from([line.id]));
+    serve(&mut life, &served);
+    assert!(
+        !wants_to_missions(40, &life, &t, &[])
+            .iter()
+            .any(|j| j.thing == "line")
+    );
+    // Already lined: power still wanted (stoves), no line posted.
+    let (mut lined, _) = town(4, 8);
+    lined.stage = Stage::Town;
+    inputs.lined = true;
+    lined = step(1, &lined, &inputs, &t, 3).life;
+    assert!(lined.wants.contains(&WantKind::Power));
+    assert!(
+        !wants_to_missions(40, &lined, &t, &[])
+            .iter()
+            .any(|j| j.thing == "line")
+    );
+}
+
+/// A small town on a layout grid: a lane along row 0 and column 0, a
+/// building on four cells, every cell to radius 6 in its footprint.
+fn layout_town() -> Vec<layout::LayoutCell> {
+    let mut out = Vec::new();
+    for r in -6..=6 {
+        for c in -6..=6 {
+            out.push(layout::LayoutCell {
+                at: (c, r),
+                key: (((c + 100) * 1000) + (r + 100)) as u64,
+                street: r == 0 || c == 0,
+                built: (1..=2).contains(&c) && (1..=2).contains(&r),
+                touched: (c, r) == (-1, 1),
+            });
+        }
+    }
+    out
+}
+
+/// Task 3.8: the growth layout rule, version 1. Its first plots for a fixed
+/// town and seed are pinned by a digest: a change to the rule that moves a
+/// plot is a new `GROWTH_LAYOUT`, never an edit of this one.
+#[test]
+fn the_first_plots_are_pinned_by_their_digest() {
+    let cells = layout_town();
+    let plots = layout::first_plots(&cells, (0, 0), layout::Has::default(), 7);
+    assert_eq!(GROWTH_LAYOUT, 1);
+    assert_eq!(layout::digest(&plots), 8379855181113546348, "{plots:?}");
+}
+
+/// Task 3.8: the rule's plots are each of one kind, contiguous, 1 to
+/// `plot_cells_max` cells, fronting a lane, over no lane, building, touched
+/// cell or other plot; houses nearest the middle, fields farthest out.
+#[test]
+fn the_first_plots_keep_to_the_rules() {
+    let t = t();
+    let cells = layout_town();
+    let has = layout::Has {
+        market: true,
+        civic: false,
+    };
+    let plots = layout::first_plots(&cells, (0, 0), has, 7);
+    let count = |k: PlotKind| plots.iter().filter(|p| p.kind == k).count();
+    assert_eq!(count(PlotKind::House), layout::HOUSE_PLOTS);
+    assert_eq!(count(PlotKind::Market), 0, "it has a market");
+    assert_eq!(count(PlotKind::Civic), 1);
+    assert_eq!(count(PlotKind::Field), layout::FIELD_PLOTS);
+    let by_key: BTreeMap<u64, &layout::LayoutCell> = cells.iter().map(|c| (c.key, c)).collect();
+    let mut seen = BTreeSet::new();
+    for p in &plots {
+        assert!(!p.cells.is_empty() && p.cells.len() as u32 <= t.plot_cells_max);
+        assert!(p.by.is_none());
+        for k in &p.cells {
+            let c = by_key[k];
+            assert!(!c.street && !c.built && !c.touched, "{c:?}");
+            assert!(seen.insert(*k), "no cell in two plots");
+        }
+    }
+    let dist = |p: &Plot| {
+        p.cells
+            .iter()
+            .map(|k| {
+                let (q, r) = crate::settlement::axial(by_key[k].at.0, by_key[k].at.1);
+                (q.abs() + r.abs() + (q + r).abs()) / 2
+            })
+            .min()
+            .unwrap()
+    };
+    let house = plots
+        .iter()
+        .filter(|p| p.kind == PlotKind::House)
+        .map(dist)
+        .max();
+    let field = plots
+        .iter()
+        .filter(|p| p.kind == PlotKind::Field)
+        .map(dist)
+        .min();
+    assert!(house < field, "houses near the middle, fields out");
+    // Same town, same seed: same plots.
+    assert_eq!(layout::first_plots(&cells, (0, 0), has, 7), plots);
+}
+
+/// Task 4.1's rule: the player's plan edits. A plot is painted only where
+/// `plot_check` allows; taken off only by its painter; a street marked
+/// inside the claim and off any plot.
+#[test]
+fn plan_edits_are_checked_and_the_painters() {
+    use layout::{EditRefused, PlanEdit, edit_plan};
+    let t = t();
+    let g = grid();
+    let p = plan();
+    let painted = edit_plan(
+        &p,
+        &PlanEdit::Paint {
+            cells: vec![key(2, 1), key(3, 1)],
+            kind: PlotKind::Field,
+        },
+        7,
+        &g,
+        &t,
+    )
+    .unwrap();
+    assert_eq!(painted.plots.last().unwrap().by, Some(7));
+    assert_eq!(
+        edit_plan(
+            &p,
+            &PlanEdit::Paint {
+                cells: vec![key(2, -4)],
+                kind: PlotKind::House
+            },
+            7,
+            &g,
+            &t
+        ),
+        Err(EditRefused::Plot(PlotRefused::NoStreet))
+    );
+    let erase = PlanEdit::Erase { cell: key(3, 1) };
+    assert_eq!(
+        edit_plan(&painted, &erase, 8, &g, &t),
+        Err(EditRefused::NotYours)
+    );
+    // The layout's plot is the town's: nobody takes it off.
+    assert_eq!(
+        edit_plan(&p, &PlanEdit::Erase { cell: key(1, 0) }, 7, &g, &t),
+        Err(EditRefused::NotYours)
+    );
+    assert_eq!(edit_plan(&painted, &erase, 7, &g, &t).unwrap(), p);
+    let street = edit_plan(&p, &PlanEdit::Street { cell: key(0, -3) }, 7, &g, &t).unwrap();
+    assert_eq!(street.streets, vec![key(0, -3)]);
+    assert_eq!(
+        edit_plan(&p, &PlanEdit::Street { cell: key(0, -30) }, 7, &g, &t),
+        Err(EditRefused::OutsideClaim)
+    );
+    assert_eq!(
+        edit_plan(&street, &PlanEdit::Unstreet { cell: key(0, -3) }, 7, &g, &t).unwrap(),
+        p
+    );
+}
+
+/// Households in the player's houses are the ones drawn at their doors;
+/// every weathered texture swaps a settlement texture for another.
+#[test]
+fn residents_and_weathered_textures() {
+    let t = t();
+    let (mut life, _) = town(2, 2);
+    life.households.push(Household {
+        id: 9,
+        house: player_house(41),
+        people: 2,
+        since: 3,
+        seed: 5,
+    });
+    let drawn = in_player_houses(&life);
+    assert_eq!(drawn.len(), 1);
+    assert_eq!(drawn[0].0, 41);
+    assert_eq!(drawn[0].1.id, 9);
+    let _ = t;
+    for (from, to) in WEATHERED {
+        assert_eq!(weathered_texture(from), *to);
+        assert!(to.starts_with(from) && to.ends_with("_weathered"));
+    }
+    assert_eq!(weathered_texture("stone"), "stone");
+}

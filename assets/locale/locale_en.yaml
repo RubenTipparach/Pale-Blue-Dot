@@ -1607,8 +1607,10 @@ jobs:
     cottage: a cottage
     house: a house
     inn: an inn
+    line: a power line into town
     palisade: a town wall
     shop: a shop
+    street: a paved street
     trading-post: a trading post
     well: a well
     workshop: a workshop
@@ -3492,3 +3494,11 @@ world_map:
     polar_sea: polar sea
     trench: trench
     vents: vents
+town_growth:
+  stage:
+    hamlet: Hamlet
+    town: Town
+    village: Village
+  standing:
+    one: "{stage}, {count} person"
+    other: "{stage}, {count} people"

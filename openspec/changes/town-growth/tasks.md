@@ -52,22 +52,22 @@ founding, the town builds nothing, house missions grow it.
       the claim; tests.
 - [x] 3.7 A test that the growth process proposes no site, piece or paved
       cell, ever (G21).
-- [ ] 3.8 (2026-12-01: `town_life` and `town_plan` written by `Creation` the first time the steward meets a town, its stage, households and claim, tested in `pbd-app` `town_growth::tests`; left: the layout rule's first plots and their digest test, the plan is written with none) World towns' `town_life` and `town_plan` on first run, the growth
+- [x] 3.8 (2026-12-01: `town_life` and `town_plan` written by `Creation` the first time the steward meets a town; the layout rule version 1, `town_growth::layout::first_plots`, lays its first plots on its footprint, pinned by `the_first_plots_are_pinned_by_their_digest` and `the_first_plots_keep_to_the_rules`, written in the game by `a_town_met_first_gets_its_first_plots`) World towns' `town_life` and `town_plan` on first run, the growth
       layout rule (version 1) and a digest test of its plots for a fixed
       seed.
-- [ ] 3.9 (2026-12-01: an empty template house weathers after `weathered_days` and a player's never does, `only_template_houses_weather`; left: Mend the house) Weathering only on template houses; "Mend the house" clears it;
+- [x] 3.9 (2026-12-01: an empty template house weathers after `weathered_days` and a player's never does, `only_template_houses_weather`; a weathered house posts a mending, `mend_planks` planks sold at its market, and the handed-in mending clears the flag, `mending_a_weathered_house_clears_it`) Weathering only on template houses; "Mend the house" clears it;
       a test that a player's house is never weathered.
 
 ## 4. The game (`pbd-app`)
 
-- [ ] 4.1 The plan at the town's board and from the map in a claim: the 2D
+- [ ] 4.1 (2026-12-01: the plan edits are the one rule, `layout::edit_plan`, painted, erased only by the painter, streets marked, tested `plan_edits_are_checked_and_the_painters`, and written as the player by `town_growth::edit_plan`; the board shows the town's stage and people, locale `town_growth.*`; left: the 2D plan screen with its brushes and needs bars, the map's entry) The plan at the town's board and from the map in a claim: the 2D
       plan, brushes, streets, needs and open missions; plan edits as player
       lines; locale keys `town.*`.
-- [ ] 4.2 The want missions on the board, with their family names and
+- [ ] 4.2 (2026-12-01: every want posted, street as `pave <site>:street` on the plan's marked cells and power as `line <site>:line` once, tested `street_and_power_wants_are_posted_as_jobs`, `a_marked_street_paved_counts_for_its_town`, `a_line_into_town_is_raised_once_when_new`; family names on house missions left with 4.1) The want missions on the board, with their family names and
       coins; locale keys.
-- [ ] 4.3 Households drawn as townsfolk, at most 32 within 60 m; a family
+- [ ] 4.3 (2026-12-01: households in the player's houses drawn as townsfolk at their house, `townsfolk::resident`, `town_growth::residents`, seeded by the household, tested `residents_and_weathered_textures`; left: the look in the world, for the desktop playtest, and new households shown only when the town next stands) Households drawn as townsfolk, at most 32 within 60 m; a family
       seen in the house built for it.
-- [ ] 4.4 Dark and weathered houses; the weathered textures by a committed
+- [ ] 4.4 (2026-12-01: the weathered textures by `tools/art/weathered_textures.py`, six with manifest rows, and the swap table `town_growth::WEATHERED`; left: the town's cut choosing them for a weathered house, the dark windows, the boundary stones) Dark and weathered houses; the weathered textures by a committed
       script in `tools/art/` with their manifest rows; boundary stones as a
       baked prop.
 - [ ] 4.5 The board's `ask` jobs and the `grow` mission read the wants and

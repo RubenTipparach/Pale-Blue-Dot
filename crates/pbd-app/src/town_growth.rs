@@ -25,10 +25,11 @@ use pbd_core::economy::values::{Group, Values};
 use pbd_core::missions::Kind;
 use pbd_core::records::steward::Steward;
 use pbd_core::records::{Author, Proposal, Record};
+use pbd_core::town_growth::layout;
 use pbd_core::town_growth::{
     self as growth, Inputs, LIFE_KIND, PLAN_KIND, SCHEMA, Stage, TownLife, TownPlan, Tunables,
 };
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// The player's tally of food sold at each town's market.
 pub const SOLD_KIND: &str = "town_sold";
@@ -166,7 +167,7 @@ pub fn inputs_for(
         if c.beds > 0 {
             inputs.houses.push(growth::House {
                 // A player's site, kept apart from the template's indices.
-                id: *id | 1 << 63,
+                id: growth::player_house(*id),
                 beds: c.beds,
                 template: false,
             });
@@ -227,6 +228,7 @@ pub fn steward(
     t: Res<GrowthTunables>,
     mut did: MessageWriter<Did>,
     mut seen: Local<Option<(u64, u64, usize)>>,
+    power: Option<Res<crate::power::PowerNow>>,
 ) {
     let (Some(sun), Some(mut save)) = (sun, save) else {
         return;
@@ -241,7 +243,11 @@ pub fn steward(
     let sites = sites.as_deref().unwrap_or(&empty_sites);
     let empty_pieces = BTreeMap::new();
     let pieces = builds.as_deref().map_or(&empty_pieces, |b| &b.pieces);
-    for h in step_towns(&mut save, &towns, sites, pieces, &t.0, today) {
+    let lined = power
+        .as_deref()
+        .map(|p| lined_towns(&save, &towns, p))
+        .unwrap_or_default();
+    for h in step_towns_lined(&mut save, &towns, sites, pieces, &t.0, today, &lined) {
         did.write(Did(h));
     }
 }
@@ -255,6 +261,148 @@ pub fn step_towns(
     pieces: &BTreeMap<u64, pbd_core::building::Piece>,
     t: &Tunables,
     today: u64,
+) -> Vec<pbd_core::missions::Happened> {
+    step_towns_lined(save, towns, sites, pieces, t, today, &BTreeSet::new())
+}
+
+/// The first plots of a world town by the growth layout rule (design 10):
+/// on its footprint's free cells, never a lane, a building or a cell the
+/// player has touched.
+pub fn first_plots(save: &WorldSave, held: &Held, seed: u64) -> Vec<growth::Plot> {
+    use pbd_core::settlement::record::Top;
+    let built: BTreeSet<(i32, i32)> = held
+        .town
+        .buildings
+        .iter()
+        .flat_map(|b| b.cells.iter().map(|[c, r]| (*c, *r)))
+        .collect();
+    let cells: Vec<layout::LayoutCell> = held
+        .town
+        .cells
+        .iter()
+        .map(|tc| layout::LayoutCell {
+            at: (tc.0, tc.1),
+            key: u64::from(tc.2),
+            street: tc.4 == Some(Top::Dirt) && !built.contains(&(tc.0, tc.1)),
+            built: built.contains(&(tc.0, tc.1)),
+            touched: save.yields.has_cell(tc.2),
+        })
+        .collect();
+    let civic = held.town.buildings.iter().any(|b| {
+        let n = b.name.to_lowercase();
+        n.contains("well") || n.contains("fountain")
+    });
+    // Every world town has a trader, so it has its market.
+    let has = layout::Has {
+        market: true,
+        civic,
+    };
+    layout::first_plots(&cells, held.town.anchor, has, seed)
+}
+
+/// Towns a live line reaches into, by site: a pole on a network a mill or
+/// a windmill feeds, within the town's claim.
+pub fn lined_towns(save: &WorldSave, towns: &Towns, now: &crate::power::PowerNow) -> BTreeSet<u32> {
+    use pbd_core::power::NodeKind;
+    let radius_m = crate::planet::PLANET_RADIUS;
+    let fed: BTreeSet<_> = now
+        .nodes
+        .iter()
+        .filter(|n| matches!(n.kind, NodeKind::Mill | NodeKind::Windmill))
+        .filter_map(|n| now.networks.network(n.id))
+        .collect();
+    let mut out = BTreeSet::new();
+    for pole in now.nodes.iter().filter(|n| n.kind == NodeKind::Pole) {
+        if !now
+            .networks
+            .network(pole.id)
+            .is_some_and(|net| fed.contains(&net))
+        {
+            continue;
+        }
+        let Some(at) = pbd_core::cell_key::key_direction(pole.cell) else {
+            continue;
+        };
+        for h in &towns.held {
+            let Some(plan) = plan_of(save, h.site.id) else {
+                continue;
+            };
+            if h.site.direction.angle_between(at) * radius_m <= plan.radius as f32 * growth::CELL_M
+            {
+                out.insert(h.site.id);
+            }
+        }
+    }
+    out
+}
+
+/// The plan's marked streets not yet paved.
+pub fn unpaved_streets(save: &WorldSave, plan: &TownPlan) -> u32 {
+    if plan.streets.is_empty() {
+        return 0;
+    }
+    let built = pbd_core::roads::built(&save.records);
+    plan.streets
+        .iter()
+        .filter(|&&c| !u32::try_from(c).is_ok_and(|k| built.contains_key(&k)))
+        .count() as u32
+}
+
+/// A player's plan edit at a town (design 3), checked by the one rule and
+/// written as the player.
+pub fn edit_plan(
+    save: &mut WorldSave,
+    site: u32,
+    edit: &layout::PlanEdit,
+    t: &Tunables,
+) -> Result<(), layout::EditRefused> {
+    let plan = plan_of(save, site).ok_or(layout::EditRefused::OutsideClaim)?;
+    let new = layout::edit_plan(&plan, edit, 0, &CellGrid, t)?;
+    let record = Record::of(PLAN_KIND, u64::from(site), SCHEMA, &new);
+    if save.store(&Author::Player(0), vec![record]).is_some() {
+        save.note_record_kinds(&[(PLAN_KIND, SCHEMA)]);
+    }
+    Ok(())
+}
+
+/// The planet's finest cells as the plot check reads them. A plan's centre
+/// is its town's site id, not a cell, so a distance from it is none.
+pub struct CellGrid;
+
+impl growth::Grid for CellGrid {
+    fn distance(&self, a: u64, b: u64) -> u32 {
+        let d = |k: u64| {
+            u32::try_from(k)
+                .ok()
+                .and_then(pbd_core::cell_key::key_direction)
+        };
+        match (d(a), d(b)) {
+            (Some(a), Some(b)) => {
+                (a.angle_between(b) * crate::planet::PLANET_RADIUS / growth::CELL_M).round() as u32
+            }
+            _ => 0,
+        }
+    }
+    fn adjacent(&self, a: u64, b: u64) -> bool {
+        match (u32::try_from(a), u32::try_from(b)) {
+            (Ok(a), Ok(b)) => pbd_core::roads::neighbours(a).contains(&b),
+            _ => false,
+        }
+    }
+    fn fronts_street(&self, _cell: u64) -> bool {
+        false
+    }
+}
+
+/// [`step_towns`] with the towns a live line reaches ([`lined_towns`]).
+pub fn step_towns_lined(
+    save: &mut WorldSave,
+    towns: &Towns,
+    sites: &Sites,
+    pieces: &BTreeMap<u64, pbd_core::building::Piece>,
+    t: &Tunables,
+    today: u64,
+    lined: &BTreeSet<u32>,
 ) -> Vec<pbd_core::missions::Happened> {
     let radius_m = crate::planet::PLANET_RADIUS;
     let mut held: Vec<&Held> = towns.held.iter().collect();
@@ -280,7 +428,7 @@ pub fn step_towns(
         let plan = TownPlan {
             centre: u64::from(site),
             radius: growth::claim_radius(life.stage, h.town.cells.len(), t),
-            plots: Vec::new(),
+            plots: first_plots(save, h, seed),
             streets: Vec::new(),
             growth_layout: growth::GROWTH_LAYOUT,
         };
@@ -320,9 +468,15 @@ pub fn step_towns(
                 t,
                 radius_m,
             );
+            let mut inputs = inputs;
+            inputs.unpaved_streets = unpaved_streets(save, &plan);
+            inputs.lined = lined.contains(&site);
             let seed = pbd_core::economy::jobs::mix(save.seed() ^ u64::from(site));
             let stepped = growth::step(day, &life, &inputs, t, seed);
-            let mut records = vec![Record::of(
+            // The claim's growth is its own proposal: a plan the player has
+            // edited refuses it, and the day's life is still taken.
+            let mut grown = None;
+            let records = vec![Record::of(
                 LIFE_KIND,
                 u64::from(site),
                 SCHEMA,
@@ -335,7 +489,7 @@ pub fn step_towns(
                 let r = growth::claim_radius(stage, h.town.cells.len(), t).max(plan.radius);
                 if r != plan.radius {
                     plan.radius = r;
-                    records.push(Record::of(PLAN_KIND, u64::from(site), SCHEMA, &plan));
+                    grown = Some(Record::of(PLAN_KIND, u64::from(site), SCHEMA, &plan));
                 }
             }
             if let Err(why) = save.propose(
@@ -346,6 +500,17 @@ pub fn step_towns(
                 },
             ) {
                 warn!("town growth at {site} refused: {why:?}");
+            }
+            if let Some(record) = grown
+                && let Err(why) = save.propose(
+                    &author(site),
+                    Proposal {
+                        edits: Vec::new(),
+                        records: vec![record],
+                    },
+                )
+            {
+                info!("town claim at {site} kept as the player left it: {why:?}");
             }
         }
     }
@@ -372,3 +537,98 @@ pub fn stage_of(save: &WorldSave, site: u32) -> Option<Stage> {
 
 #[cfg(test)]
 mod tests;
+
+/// The towns whose plan marked `cell` as a street (design 3), of `towns`
+/// (site, direction): a paved one counts for their street missions.
+pub fn streets_paved(save: &WorldSave, towns: &[(u32, Vec3)], cell: u32) -> Vec<u32> {
+    towns
+        .iter()
+        .filter(|(site, _)| {
+            plan_of(save, *site).is_some_and(|p| p.streets.contains(&u64::from(cell)))
+        })
+        .map(|(site, _)| *site)
+        .collect()
+}
+
+/// Raise `line <site>:line` when a live line first reaches a town's claim
+/// this opening (design 5, the power want's mission). The towns already
+/// lined when the world opens raise nothing: their line was there before
+/// any mission could be taken for it.
+pub fn raise_town_lines(
+    save: Option<Res<WorldSave>>,
+    towns: Option<Res<Towns>>,
+    power: Option<Res<crate::power::PowerNow>>,
+    mut did: MessageWriter<Did>,
+    mut seen: Local<Option<(u64, BTreeSet<u32>)>>,
+) {
+    let (Some(save), Some(towns), Some(power)) = (save, towns, power) else {
+        return;
+    };
+    if !power.is_changed() && seen.is_some() {
+        return;
+    }
+    let now = lined_towns(&save, &towns, &power);
+    for site in lines_new(&mut seen, save.serial(), &now) {
+        did.write(Did::new(
+            Kind::Line,
+            pbd_core::economy::jobs::scoped(site, "line"),
+            1,
+        ));
+    }
+}
+
+/// The towns newly lined since the last look in this opening (`serial`):
+/// none on the first look.
+pub fn lines_new(
+    seen: &mut Option<(u64, BTreeSet<u32>)>,
+    serial: u64,
+    now: &BTreeSet<u32>,
+) -> Vec<u32> {
+    let fresh = match seen.as_ref() {
+        Some((s, before)) if *s == serial => now.difference(before).copied().collect(),
+        _ => Vec::new(),
+    };
+    *seen = Some((serial, now.clone()));
+    fresh
+}
+
+/// A town's stage and people, as its board shows them.
+pub fn standing_line(save: &WorldSave, site: u32) -> Option<pbd_core::locale::Localized> {
+    let life = life_of(save, site)?;
+    let stage = match life.stage {
+        Stage::Hamlet => pbd_core::locale::tr("town_growth.stage.hamlet"),
+        Stage::Village => pbd_core::locale::tr("town_growth.stage.village"),
+        Stage::Town => pbd_core::locale::tr("town_growth.stage.town"),
+    };
+    Some(pbd_core::locale::tr_with(
+        "town_growth.standing",
+        &[("stage", &stage), ("count", &life.people())],
+    ))
+}
+
+/// The households of `site` living in houses the player built, as
+/// townsfolk standing at those houses (design 4 and 13): a house's site
+/// origin cell, on its base layer.
+pub fn residents(
+    save: &WorldSave,
+    sites: &Sites,
+    site: u32,
+    scene: &str,
+) -> Vec<pbd_core::townsfolk::Person> {
+    let Some(life) = life_of(save, site) else {
+        return Vec::new();
+    };
+    growth::in_player_houses(&life)
+        .into_iter()
+        .filter_map(|(house, h)| {
+            let s = sites.by_id.get(&house)?;
+            let at = pbd_core::cell_key::key_direction(s.body.chart.origin)?;
+            let altitude = pbd_core::column::layer_altitude(usize::from(s.body.chart.base));
+            Some((at, altitude, h.seed))
+        })
+        .enumerate()
+        .map(|(n, (at, altitude, seed))| {
+            pbd_core::townsfolk::resident(site, n as u32, seed, at, altitude, scene)
+        })
+        .collect()
+}

@@ -1823,6 +1823,14 @@ fn paint_board(
     let towns = &*p.towns;
     // One list (design 38b): the headings are rows of it.
     let mut entries: Vec<Entry> = Vec::new();
+    // The town's stage and people (`town-growth` design 7).
+    if let Some(line) = p
+        .save
+        .as_deref()
+        .and_then(|s| pbd_app::town_growth::standing_line(s, town.site))
+    {
+        entries.push(Entry::Line(line));
+    }
     // The jobs taken here: done ones to hand in, the rest in hand.
     let mine: Vec<Job> = eco
         .jobs

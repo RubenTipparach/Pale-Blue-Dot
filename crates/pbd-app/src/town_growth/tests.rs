@@ -94,3 +94,71 @@ fn the_steward_steps_each_day_once_and_posts_wants() {
     // never touched it, so the next day's proposal is taken.
     assert!(!save.yields.has_record(LIFE_KIND, 71));
 }
+
+/// Task 3.8 in the game: a town met for the first time gets its first
+/// plots by the layout rule on its own footprint, never on a lane or a
+/// building, and they are kept as laid.
+#[test]
+fn a_town_met_first_gets_its_first_plots() {
+    use pbd_core::settlement::record::{Top, TownCell};
+    let t = tunables();
+    let mut save = WorldSave::memory_only();
+    let mut towns = towns(72, SiteKind::Village, 2);
+    let town = &mut towns.held[0].town;
+    for r in -5..=5 {
+        for c in -5..=5 {
+            let key = (100_000 + (c + 50) * 1000 + (r + 50)) as u32;
+            let top = (r == 0).then_some(Top::Dirt);
+            town.cells.push(TownCell(c, r, key, 0, top));
+        }
+    }
+    town.buildings[0].cells = vec![[1, 1], [2, 1]];
+    step_towns(&mut save, &towns, &Sites::default(), &BTreeMap::new(), t, 1);
+    let plan = plan_of(&save, 72).unwrap();
+    assert!(!plan.plots.is_empty());
+    let lane: BTreeSet<u64> = (-5..=5)
+        .map(|c| u64::from((100_000 + (c + 50) * 1000 + 50) as u32))
+        .collect();
+    for p in &plan.plots {
+        assert!(p.by.is_none());
+        assert!(p.cells.iter().all(|c| !lane.contains(c)));
+    }
+    // The next day leaves them where they are.
+    step_towns(&mut save, &towns, &Sites::default(), &BTreeMap::new(), t, 2);
+    assert_eq!(plan_of(&save, 72).unwrap().plots, plan.plots);
+}
+
+/// The power want's mission: a town newly lined raises once; the towns
+/// lined when the world opened raise nothing.
+#[test]
+fn a_line_into_town_is_raised_once_when_new() {
+    let mut seen = None;
+    assert!(lines_new(&mut seen, 1, &BTreeSet::from([3])).is_empty());
+    assert_eq!(lines_new(&mut seen, 1, &BTreeSet::from([3, 5])), vec![5]);
+    assert!(lines_new(&mut seen, 1, &BTreeSet::from([3, 5])).is_empty());
+    // A new opening starts again.
+    assert!(lines_new(&mut seen, 2, &BTreeSet::from([3, 5, 7])).is_empty());
+}
+
+/// The street want's mission: a paved cell counts for the towns whose plan
+/// marked it, and a player's plan edit does not stop the day's step.
+#[test]
+fn a_marked_street_paved_counts_for_its_town() {
+    let t = tunables();
+    let mut save = WorldSave::memory_only();
+    let towns = towns(73, SiteKind::Village, 2);
+    step_towns(&mut save, &towns, &Sites::default(), &BTreeMap::new(), t, 1);
+    let mut plan = plan_of(&save, 73).unwrap();
+    plan.streets = vec![4242];
+    let record = Record::of(PLAN_KIND, 73, SCHEMA, &plan);
+    save.store(&Author::Player(0), vec![record]).unwrap();
+    let anchors = [(73, Vec3::Y), (74, Vec3::X)];
+    assert_eq!(streets_paved(&save, &anchors, 4242), vec![73]);
+    assert!(streets_paved(&save, &anchors, 4243).is_empty());
+    // Unpaved, it is wanted.
+    assert_eq!(unpaved_streets(&save, &plan), 1);
+    step_towns(&mut save, &towns, &Sites::default(), &BTreeMap::new(), t, 2);
+    let life = life_of(&save, 73).unwrap();
+    assert_eq!(life.evaluated_through, 2);
+    assert!(life.wants.contains(&growth::WantKind::Street));
+}
