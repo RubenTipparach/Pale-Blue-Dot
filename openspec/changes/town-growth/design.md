@@ -514,6 +514,120 @@ claim's edge) and the server's
 host refused as town land, an edit from before the claim kept, the guest
 building in their plot, the host not).
 
+## 14. Growth jobs (owner, 2026-12-02)
+
+The owner, 2026-12-02: "can you make a mockup of town growth jobs? trade X
+items, complete X jobs, deliver X goods, unlocks -> building x,y,z at
+various locations jobs: assemble building (resources provided by the the
+town stash) additional resources maybe required to finish construction".
+
+This gives a town's growth a visible goal on its board, between the
+households of decision 4 and the stages of decision 7. Mocked up in M15's
+Growth jobs scene (`towns.html#jobs`, version 14). Written up, not built.
+
+**14.1 Growth goals, per stage.** The town board shows three goals for the
+next stage, each a bar:
+
+| Goal | Counts | Hamlet to village | Village to town |
+| --- | --- | ---: | ---: |
+| Trade | items sold to or bought from the town's trader | 40 | 120 |
+| Jobs | board jobs handed in (any job, a want mission included) | 5 | 15 |
+| Deliver | goods handed into the town stash from a delivery job | 30 | 90 |
+
+- Counted from the day the town reached its present stage, per town, and
+  shared by every player (multiplayer counts everyone's).
+- Recommendation taken (ask only with screenshots): the numbers above, and a
+  town stage keeps decision 7's people and building tests beside them. The
+  goals open the buildings; the people move in to them as before.
+
+**14.2 Meeting the goals unlocks buildings.** When all three bars are full
+the board says so once ("Goals met") and the stage's buildings unlock, each
+at a plot of the town plan (`town_plan`, decision 3) laid by the growth
+layout (`by: None`), the plot staked on the ground with its kind's cloth:
+
+| From | Unlocks (plot kind) |
+| --- | --- |
+| Hamlet | a well (civic), a market stall (market), a smithy (workshop), a house (house) |
+| Village | an inn (civic), a water mill (workshop), the town wall (building-planner design 20) |
+
+The plot is chosen by the growth layout, never by the player (the player's
+own plot, decision 13, is separate). The mockup shows them on the town map.
+
+**14.3 Assemble jobs.** Each unlocked building is an "Assemble the smithy"
+job on the board, taken like any job. It sets out a construction site of
+the building's preset on its plot (`building-planner` design 6 to 9, the
+`building-site` record), and is built piece by piece with the hammer or the
+mallet, as a planner site is today.
+
+- **The town stash pays most of the bill.** A piece takes its materials from
+  the stash first; the player's pack pays only what the stash lacks.
+- **Some builds need what the stash never holds** ("you bring"): iron for
+  the smithy's anvil and hood, glass for the inn's windows, a millstone for
+  the mill. The job card lists them apart. The pieces that need them stay
+  ghosts until they are brought; the rest can be built.
+- A site is finished when its last piece is placed; the job is handed in by
+  itself then (no walk back to the board).
+
+**14.4 Rewards.** An assemble job pays coins (decision 5's want coins: a
+house 30, a well 20, a market stall 25, a smithy 40, an inn 50, a mill 60,
+the wall 80) and town reputation (goodwill, `townsfolk` design 7), +5 for a
+job and +10 for an assemble job. Recommendation taken (ask only with
+screenshots).
+
+**14.5 The town stash.** A town's store of building goods beside its food
+store (decision 6): planks, logs, stone, thatch, clay and gravel.
+
+- **Filled by** trade (a share of what the player sells the trader: 1 in 4
+  of a building good) and by delivery jobs (all of it), and by the town's
+  own workshops each day once built (a smithy adds nails).
+- **Shown** on the board as a short list with counts, and at the hall as a
+  heap of crates and logs by the door that grows with it.
+- **Spent** only by assemble jobs; it is never sold back.
+
+**14.6 Saves.** New optional records only, on the existing record path:
+`town_goals` (id: the town's site id; the stage's counts and the unlocked
+plots) and the stash as a field of `town_life` with `#[serde(default)]`. A
+save without them opens with empty goals and an empty stash and runs as
+today. No format change, nothing dropped.
+
+**14.7 Optional (owner, 2026-12-02).** The owner: "town growth is totally
+optional, not required to advance in the tech tree. but it would be fun and
+it would generate resources to help the player, and provide a place to spend
+money". Growth gates nothing: no mission in any tree and no node of the tech
+tree waits on a goal, an unlock or an assemble job. The `grow` mission of
+`infrastructure-missions` stays an optional branch.
+
+**14.8 What a grown town gives back.** Each unlocked building, once built,
+serves the player (recommendation taken, ask only with screenshots):
+
+| Building | Gives the player |
+| --- | --- |
+| Well | water drawn free; the town's crops grow, so its trader sells more food |
+| Market stall | a second shelf of stock, and the town buys at a better price |
+| Smithy | tools made and repaired for coins; 2 nails a day into the stash |
+| House | a household whose member takes jobs; +1 board job a day |
+| Inn | a bed that skips the night and a hot meal for coins; a respawn point |
+| Bakehouse | bread to buy; 2 flour or bread a day into the stash |
+| Town wall | townsfolk and stalls safe at night (survival); a lit gate |
+
+A share of each workshop's daily output (1 in 4) can go to the player's own
+plot chest (decision 13) instead of the stash, chosen at the board.
+
+**14.9 A place to spend coins.** On an assemble job the player can:
+
+- **Pay into the stash**: coins buy a missing stash good at the trader's
+  price plus a quarter;
+- **Buy what you bring**: a "you bring" item bought from the town at double
+  its price (iron nails, glass, rope, cloth);
+- **Commission it**: pay the whole remaining bill in coins (twice the goods'
+  price) and the town's builders finish it over the next day.
+
+The coins go to the town's purse, which counts as trade for the goals.
+
+**Open questions:** none for the survey; every number above is a
+recommendation taken (ask only with screenshots). The owner's review of the
+mockup's Growth jobs scene is the gate.
+
 ## Risks / Trade-offs
 
 - **The steward is not built.** The growth process needs it. Task 2 builds

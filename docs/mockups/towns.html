@@ -189,6 +189,24 @@ body.rpmode .opts .stairsonly{display:none}
 .tgbuilt table{width:100%;border-collapse:collapse;font-size:12px;margin-top:4px}
 .tgbuilt td{padding:1px 0}.tgbuilt td.town{color:#9fc0e0;text-align:right}.tgbuilt td.you{color:var(--amber);text-align:right}
 .plp{width:320px}
+.jbp{width:330px}
+.jbp header .jbstage{font-size:14px;color:var(--muted);margin-left:auto}.jbp header .jbstage b{color:var(--ink)}
+.jb3{grid-template-columns:1fr 1fr 1fr}
+.jbmet{font-size:16px;color:#8fb860;text-align:center;padding:4px;border:1px solid rgba(143,184,96,.5);border-radius:4px}
+#jbCanvas{width:100%;height:190px;display:block;border-radius:4px;background:#1a1c15}
+.chip.off{opacity:.5}.chip.done{opacity:.6;text-decoration:line-through}
+.jbjob{width:100%;font:inherit;color:var(--ink);cursor:pointer;text-align:left}
+.jbcard{display:grid;gap:5px;padding:7px;border:1px solid rgba(240,192,96,.55);border-radius:4px;background:rgba(240,192,96,.05)}
+.jbhead{display:flex;justify-content:space-between;gap:6px;font-size:13px}.jbhead span{color:var(--amber);font-size:12px}
+.jbbill{width:100%;border-collapse:collapse;font-size:12px}.jbbill th{text-align:left;color:var(--muted);font-weight:400;padding-top:3px}
+.jbbill td{padding:0 2px}.jbbill td:nth-child(n+2),.jbbill th:nth-child(n+2){text-align:right}.jbbill .ok{color:#8fb860}.jbbill .bad{color:var(--warn,#e0704a)}
+.jbcoin .small{color:var(--amber)}
+.jbside{left:16px;top:388px;width:330px;max-height:calc(100% - 404px);overflow:auto;padding:10px 12px;display:grid;gap:6px}
+.jbside[hidden]{display:none!important}
+.jbstash{display:flex;flex-wrap:wrap;gap:4px}.jbpurse{font-size:13px;color:var(--muted)}.jbpurse b{color:var(--ink)}
+.tgjob.off{opacity:.55}
+body.jbmode .keys{display:none}
+@media (max-width:860px){ .jbside{display:none!important} .jbp{max-height:52%} }
 #plCanvas{width:100%;height:270px;display:block;border-radius:4px;background:#1a1c15;touch-action:none;cursor:crosshair}
 .plbrushes{display:grid;grid-template-columns:repeat(4,1fr);gap:4px}
 .plbrushes button{font:15px/1.1 var(--body);padding:5px 2px;display:flex;align-items:center;justify-content:center;gap:4px;background:rgba(0,0,0,.25);color:var(--ink);border:1px solid var(--line);border-radius:4px;cursor:pointer}
@@ -225,7 +243,7 @@ body.tgmode .opts .stairsonly{display:none}
   <div class="cross" id="cross" aria-hidden="true"></div>
 
   <section class="panel town" aria-label="Town">
-    <div class="townhead"><h1>Tenebris towns<span>V13</span></h1><button class="small" id="infoOpen" aria-label="About this mockup">i</button><button class="small" id="townToggle" aria-expanded="true" aria-controls="goto">Hide</button></div>
+    <div class="townhead"><h1>Tenebris towns<span>V14</span></h1><button class="small" id="infoOpen" aria-label="About this mockup">i</button><button class="small" id="townToggle" aria-expanded="true" aria-controls="goto">Hide</button></div>
     <p class="pbd-tracker" style="margin:4px 0 0;font:15px/1.3 var(--mono)"><a href="https://claude.ai/artifact/VyvoqUcJ869F7Hi6C5dxuA" target="_blank" rel="noopener" style="color:inherit">All Pale Blue Dot mockups (the tracker)</a></p>
     <div class="field scenefield"><label for="scene">Settlement</label>
       <select id="scene">
@@ -246,6 +264,7 @@ body.tgmode .opts .stairsonly{display:none}
         <option value="furniture">Furniture: a furnished house, the carpenter's pieces</option>
         <option value="grow">Town growth: hamlet, village, town</option>
         <option value="plan">Town plan: plots on the hex grid</option>
+        <option value="jobs">Growth jobs: goals, unlocks, assemble</option>
       </select></div>
     <div class="seg" role="group" aria-label="View">
       <button id="vWalk" aria-pressed="true">Walk <span class="src">V</span></button>
@@ -330,6 +349,24 @@ body.tgmode .opts .stairsonly{display:none}
     <div class="tgneeds" id="plNeeds"></div>
     <div class="status rpnote" id="plNote"></div>
   </section>
+  <section class="panel tgp jbp" id="jb" data-open="true" hidden aria-label="Growth jobs">
+    <header><span class="eyebrow">Town board</span><span class="jbstage" id="jbStage"></span><button class="small" id="jbHide">Hide</button></header>
+    <div class="tgneeds" id="jbGoals"></div>
+    <div class="tgacts jb3"><button class="small" id="jbTrade">Trade 10</button><button class="small" id="jbJob">Finish a job</button><button class="small" id="jbDel">Deliver 10</button></div>
+    <div class="chips tgnext" id="jbUnlock"></div>
+    <canvas id="jbCanvas" aria-label="The town map with its unlocked plots"></canvas>
+    <div class="tgboard" id="jbJobs"></div>
+    <div class="jbcard" id="jbCard" hidden></div>
+    <div class="tgacts"><button class="small" id="jbFill">Meet the goals</button><button class="small" id="jbReset">Reset</button></div>
+  </section>
+  <section class="panel jbside" id="jbSide" hidden aria-label="Town stash">
+    <span class="eyebrow">Town stash</span>
+    <div class="chips jbstash" id="jbStash"></div>
+    <div class="jbpurse" id="jbPurse"></div>
+    <span class="eyebrow">What this town gives you</span>
+    <div class="tgboard" id="jbGives"></div>
+    <button class="small" id="jbShareB"><span id="jbShare"></span></button>
+  </section>
   <div class="panel rpaim" id="rpAim" hidden></div>
   <div class="radial" id="radial" hidden role="dialog" aria-label="Width and surface">
     <div class="ring">
@@ -353,7 +390,7 @@ body.tgmode .opts .stairsonly{display:none}
 <div class="modal" id="infoModal" hidden role="dialog" aria-modal="true" aria-labelledby="infoTitle">
   <div class="modal-card panel">
     <header><h2 id="infoTitle">About this mockup</h2><button class="small" id="infoClose" aria-label="Close">&#x2715;</button></header>
-      <h3>Town growth (town-growth, M15 version 13)</h3>
+      <h3>Town growth (town-growth, M15 version 14)</h3>
       <ul>
         <li><b>Grow</b> shows one of the world's towns on a world road at its three stages. The stage buttons rebuild it in place; the view and the hour stay where you left them.</li>
         <li><b>No founding, no charter</b> (the owner, survey G19, 2026-11-29: <i>"No starting towns, my idea was to take on missions to build out hoses for people"</i>). The player does not start towns. A town grows when the player takes jobs from its board and builds houses for its people.</li>
@@ -398,6 +435,17 @@ body.tgmode .opts .stairsonly{display:none}
         <li><b>Which roads are wide</b> (recommendation taken, ask only with screenshots): gravel roads between the largest walled towns are two wide, three wide inside a large town's gate; village tracks stay one wide. A player lays any width by laying cells side by side.</li>
       </ul>
 
+      <h3>Growth jobs (town-growth design 14, version 14)</h3>
+      <ul>
+        <li><b>The owner, 2026-12-02:</b> <i>"trade X items, complete X jobs, deliver X goods, unlocks -&gt; building x,y,z at various locations jobs: assemble building (resources provided by the the town stash) additional resources maybe required to finish construction"</i>.</li>
+        <li><b>Optional.</b> <i>"town growth is totally optional, not required to advance in the tech tree. but it would be fun and it would generate resources to help the player, and provide a place to spend money"</i>. No mission and no tech node waits on it.</li>
+        <li><b>Goals.</b> Three bars on the town board: trade (hamlet 40 items, village 120), jobs handed in (5, 15) and goods delivered (30, 90). Trade 10, Finish a job and Deliver 10 step them; Meet the goals fills them.</li>
+        <li><b>Unlocks.</b> Met, the stage's buildings unlock at plots the town plan lays: a well, a market stall, a smithy and a house from the hamlet; an inn, a bakehouse and the town wall from the village. Each is staked with its kind's cloth and a lamp, and shown on the map.</li>
+        <li><b>Assemble.</b> Each is an Assemble job. Hammer places the next piece; the stash pays its goods, and what is built is lit as the ground while the rest stays ghost. A piece that needs what you bring (rope, cloth, iron nails, glass) shows red until it is brought.</li>
+        <li><b>Coins.</b> Fill stash buys the short goods at the trader's price and a quarter; Buy buys the item you bring at twice its price; Commission pays the whole rest at twice and the town's builders finish it.</li>
+        <li><b>The stash</b> fills from a quarter of what you trade and all you deliver, and shows as the heap by the hall door. <b>What this town gives you</b> lists each built building's service; a workshop's output can go to the stash or your plot.</li>
+        <li><b>Rewards:</b> each building's coins and +10 reputation; a plain job +5. Saves: new optional records only.</li>
+      </ul>
       <h3>Paving (townsfolk design 39 to 41, version 4)</h3>
       <ul>
         <li>The owner, 2026-11-22: <i>"building roads shjould be like a way point system, where you have to mark road for pavving and then you walk up to blocks with gravel and pave it. to make gravel you need a grinder and mixer"</i>. Pick <i>Paving</i> under Settlement (<code>towns.html#paving</code>). Written up, not built.</li>
@@ -454,6 +502,7 @@ body.tgmode .opts .stairsonly{display:none}
         <li><b>Version 9</b> (2026-11-24): the Road planner starts empty; a click on the ground starts a road and the next click ends it (staked every 24 cells), each road its own segment; the Eraser (4) deletes a road.</li>
         <li><b>Version 10</b> (2026-11-24): a click on a stake starts a new road from it, so roads are only ever added; Shift-click moves a stake; the tools have icons.</li>
         <li><b>Version 11</b>: the Town growth and Town plan scenes, a town at three stages and its plan table.</li>
+        <li><b>Version 14</b> (2026-12-02): the Growth jobs scene (#jobs): the board's goals, the unlock at plots on the town map, the town stash, assemble jobs with what you bring, coin options and what the town gives you.</li>
         <li><b>Version 13</b> (2026-12-02, the redraw): town land refuses digging and placing, your plot allocated on the plan table and staked out on the ground with what you built on it, the town wall as a town-stage job with its gates, the game's own settlement textures, and the page set in VT323.</li>
         <li><b>Version 12</b> (2026-11-29, the survey's answers): towns are not founded and never build by themselves; they grow by the jobs on the town board, "Build a house for ...", each marking its plot. Village at 8 people, town at 24. At town stage power runs stoves and hot water, and the powered houses' windows glow from the stove.</li>
       </ul>
@@ -5844,9 +5893,10 @@ function makeGrow() {
   // your plot, allocated on the plan table: staked, and what you built on it
   if (TG.you) { youPlot(TG_YOU); if (S >= 1) youBuilt(TG_YOU); GOTO.you = { x: cx(21, 16) + 0.6, z: cz(21, 16) + 0.8, y: 1, look: [cx(19, 14), cz(19, 14)], pitch: -0.42 }; }
   // the town's bounds: boundary stones, or at town stage the wall once its job is done
-  const rad = [8, 12, 16][S];
+  if (TG.extra) TG.extra();
+  const rad = TG.rad || [8, 12, 16][S];
   if (S >= 2 && TG.wall) { tgWall(TG_HALL[0], TG_HALL[1] + 1, rad); TG_BUILT.push(["Town wall", 2]); GOTO.gate = { x: cx(12, 17), z: cz(12, 17), y: 1, look: [cx(7, 17), cz(7, 17)], pitch: 0.05 }; }
-  else claimRing(TG_HALL[0], TG_HALL[1] + 1, rad, 5);
+  else if (TG.ring !== false) claimRing(TG_HALL[0], TG_HALL[1] + 1, rad, 5);
   // trees: few inside the town, more beyond it
   for (const [c, r] of [...north, ...south]) for (let d = 0; d < 6; d++) { const [a, b] = nb(c, r, d); if (inMap(a, b)) NO_TREE.add(idx(a, b)); }
   scatter((c, r) => TOP[idx(c, r)] < 0.9 ? 0 : hexDist(c, r, TG_HALL[0], TG_HALL[1] + 1) > rad + 2 ? 0.07 : 0.008, (x, y, z, rn) => rpTree(x, y, z, 0.85 + rn() * 0.5, (x * 7 + z * 3) | 0), 13);
@@ -6053,10 +6103,10 @@ function tgReload(o) {
   setTimeout(() => { loadScene("grow"); Object.assign(ORB, keep); setView(view); if (view === "walk") { teleport({ x: p.x, z: p.z, y: 1 }); P.yaw = p.yaw; P.pitch = p.pitch; } $("loading").hidden = true; }, 30);
 }
 function tgShowUI(key) {
-  const grow = key === "grow", plan = key === "plan";
-  $("tg").hidden = !grow; $("pl").hidden = !plan;
-  document.body.classList.toggle("tgmode", grow || plan);
-  if (grow || plan) $("optsTitle").textContent = grow ? "Town growth" : "Town plan";
+  const grow = key === "grow", plan = key === "plan", jobs = key === "jobs";
+  $("tg").hidden = !grow; $("pl").hidden = !plan; $("jb").hidden = !jobs; $("jbSide").hidden = !jobs;
+  document.body.classList.toggle("tgmode", grow || plan || jobs); document.body.classList.toggle("jbmode", jobs);
+  if (grow || plan || jobs) $("optsTitle").textContent = grow ? "Town growth" : plan ? "Town plan" : "Growth jobs";
   if (grow) tgPaint();
   if (plan) { plDraw(); plMarks(); }
 }
@@ -6070,6 +6120,265 @@ SCENES.plan = { label: "Town plan: plots on the hex grid", build: makePlan, star
   places: [["plots", "The plots"], ["you", "Your plot"], ["hall", "Town hall"], ["table", "The plan table"], ["edge", "The town's edge"], ["road", "The road"]],
   litWindows: 0.5,
   env: { fog: [80, 380], water: null, far: { color: 0x55743c, y: 0.3 } } };
+
+
+// ---- Growth jobs (town-growth design 14, M15 version 14) -------------------
+// The board's three goals (trade, jobs, deliver); met, they unlock buildings
+// at plots the growth layout lays; each is an "Assemble" job built piece by
+// piece from the town stash, some pieces needing what only the player brings.
+// Optional: nothing in any mission tree or the tech tree waits on it.
+const JB_GOALS = [{ trade: 40, jobs: 5, deliver: 30 }, { trade: 120, jobs: 15, deliver: 90 }];
+const JB_STAGE = ["Hamlet", "Village", "Town"];
+const JB_B = [
+  { key: "well", tier: 0, name: "Well", kind: "civic", cells: [[27, 13]], coins: 20, plan: "well", bring: ["Rope", 2], gives: "Free water; more food at the trader" },
+  { key: "stall", tier: 0, name: "Market stall", kind: "market", cells: [[29, 13]], coins: 25, plan: "stall", bring: ["Cloth", 3], gives: "A second shelf; better prices" },
+  { key: "smithy", tier: 0, name: "Smithy", kind: "work", cells: tgCells(27, 29, 19, 20), coins: 40, plan: "house", mats: ["fieldstone", "plank", "shingle"], bring: ["Iron nails", 12], bringOn: "roof", gives: "Tools made and mended; 2 nails a day" },
+  { key: "house", tier: 0, name: "House", kind: "house", cells: tgCells(15, 18, 15, 16), coins: 30, plan: "house", mats: ["fieldstone", "halftimber", "thatch"], gives: "A household; +1 board job a day" },
+  { key: "inn", tier: 1, name: "Inn", kind: "civic", cells: tgCells(21, 24, 22, 23), coins: 50, plan: "house", mats: ["fieldstone", "halftimber", "shingle"], bring: ["Glass", 6], bringOn: "up", gives: "A bed, hot meals, a respawn point" },
+  { key: "bake", tier: 1, name: "Bakehouse", kind: "work", cells: tgCells(31, 33, 15, 16), coins: 40, plan: "house", mats: ["brick", "timber", "thatch"], gives: "Bread to buy; 2 flour a day" },
+  { key: "wall", tier: 1, name: "Town wall", kind: "civic", cells: null, coins: 80, plan: "wall", gives: "Safe nights; a lit gate" },
+];
+const JB_GOOD = { fieldstone: "Stone", flag: "Stone", brick: "Clay", plank: "Planks", halftimber: "Planks", timber: "Logs", thatch: "Thatch", shingle: "Shingles" };
+const JB_PRICE = { Stone: 2, Clay: 2, Planks: 3, Logs: 3, Thatch: 1, Shingles: 2, Rope: 4, Cloth: 5, "Iron nails": 1, Glass: 6 };
+const JB = { stage: 0, trade: 12, jobs: 2, deliver: 10, unlocked: [false, false], done: new Set(), active: "smithy", placed: {}, brought: {}, commissioned: new Set(),
+  stash: { Planks: 40, Logs: 16, Stone: 36, Thatch: 20, Shingles: 10, Clay: 6 }, coins: 240, rep: 10, share: "stash", gl: [] };
+const JB_LAYER = [];
+function jbRing() { return hexRing(TG_HALL[0], TG_HALL[1] + 1, 12).filter(([c, r]) => inMap(c, r) && !/road|gravel|dirt/.test(TOPMAT[idx(c, r)])); }
+function jbCells(b) { return b.cells || jbRing(); }
+// The pieces of a site, in building order: each draws itself with a material
+// (its own, lit, or a ghost), and costs one stash good or a brought item.
+function jbPieces(b) {
+  const P = [], y = 1, cells = jbCells(b);
+  if (b.plan === "wall") { for (const [c, r] of cells) P.push({ good: "Stone", n: 3, draw: m => prism(m, m, hexPts(c, r), y, y + 3.6) }); return P; }
+  const [c0, r0] = cells[0], X = cx(c0, r0), Z = cz(c0, r0);
+  if (b.plan === "well") {
+    for (let k = 0; k < 3; k++) for (let s = 0; s < 6; s++) {
+      const a0 = s / 6 * 6.283, a1 = (s + 1) / 6 * 6.283, q = (a, rr) => [X + rr * Math.cos(a), Z + rr * Math.sin(a)];
+      const ro = 0.82 - k * 0.03; P.push({ good: "Stone", n: 1, draw: m => prism(m, m, [q(a0, ro), q((a0 + a1) / 2, ro + 0.02), q(a1, ro), q(a1, 0.56), q(a0, 0.56)], y + k * 0.3, y + k * 0.3 + 0.31) });
+    }
+    for (const s of [-1, 1]) P.push({ good: "Logs", n: 1, draw: m => cyl(m, X + s * 0.72, y, Z, 0.07, 2.3, 7) });
+    P.push({ bring: true, draw: m => { const pts = []; for (let i = 0; i < 7; i++) { const a = i / 7 * 6.283; pts.push([0.045 * Math.cos(a), 0.045 * Math.sin(a)]); } face(m, [[X - 0.72, y + 2.2, Z - 0.05], [X + 0.72, y + 2.2, Z - 0.05], [X + 0.72, y + 2.28, Z + 0.05], [X - 0.72, y + 2.28, Z + 0.05]], [0, 1, 0]); face(m, [[X - 0.04, y + 2.2, Z], [X + 0.04, y + 2.2, Z], [X + 0.04, y + 1.2, Z], [X - 0.04, y + 1.2, Z]], [0, 0, 1]); } });
+    for (const s of [-1, 1]) P.push({ good: "Shingles", n: 2, draw: m => face(m, [[X - 1.0, y + 2.65, Z], [X + 1.0, y + 2.65, Z], [X + 1.0, y + 2.25, Z + s * 0.75], [X - 1.0, y + 2.25, Z + s * 0.75]], [0, 1, s]) });
+    return P;
+  }
+  if (b.plan === "stall") {
+    for (const [dx, dz] of [[-1, -0.6], [1, -0.6], [-1, 0.6], [1, 0.6]]) P.push({ good: "Logs", n: 1, draw: m => cyl(m, X + dx, y, Z + dz, 0.07, dz < 0 ? 2.4 : 2.1, 7) });
+    P.push({ good: "Planks", n: 3, draw: m => prism(m, m, [[X - 1.05, Z + 0.2], [X + 1.05, Z + 0.2], [X + 1.05, Z + 0.75], [X - 1.05, Z + 0.75]], y + 0.85, y + 0.95) });
+    P.push({ good: "Planks", n: 2, draw: m => prism(m, m, [[X - 1.0, Z + 0.25], [X + 1.0, Z + 0.25], [X + 1.0, Z + 0.7], [X - 1.0, Z + 0.7]], y, y + 0.85, { top: false }) });
+    P.push({ bring: true, draw: m => face(m, [[X - 1.15, y + 2.45, Z - 0.75], [X + 1.15, y + 2.45, Z - 0.75], [X + 1.15, y + 2.05, Z + 0.95], [X - 1.15, y + 2.05, Z + 0.95]], [0, 1, 0.4]) });
+    return P;
+  }
+  // a house-shaped preset: plinth, lower course, upper walls, then the roof as one hipped form
+  const [mLow, mUp, mRoof] = b.mats, inB = (c, r) => cells.some(([a, q]) => a === c && q === r);
+  let Cx = 0, Cz = 0; for (const [c, r] of cells) { Cx += cx(c, r); Cz += cz(c, r); } Cx /= cells.length; Cz /= cells.length;
+  const E = []; for (const [c, r] of cells) for (let d = 0; d < 6; d++) { const [a, q] = nb(c, r, d); if (!inB(a, q)) E.push([c, r, d]); }
+  E.sort((p, q) => Math.atan2(cz(p[0], p[1]) - Cz, cx(p[0], p[1]) - Cx) + p[2] * 1e-3 - Math.atan2(cz(q[0], q[1]) - Cz, cx(q[0], q[1]) - Cx) - q[2] * 1e-3);
+  for (const [c, r] of cells) P.push({ good: "Stone", n: 2, draw: m => prism(m, m, hexPts(c, r), y - 0.05, y + 0.22) });
+  const wall = (c, r, d, y0, y1) => m => { const [A, B] = edgeEnds(c, r, d), X = cx(c, r), Z = cz(c, r), t = 0.12; prism(m, m, [A, B, [B[0] + (X - B[0]) * t, B[1] + (Z - B[1]) * t], [A[0] + (X - A[0]) * t, A[1] + (Z - A[1]) * t]], y0, y1); };
+  for (const [c, r, d] of E) P.push({ good: JB_GOOD[mLow], n: 2, draw: wall(c, r, d, y + 0.22, y + 1.4), mat: mLow });
+  for (const [c, r, d] of E) P.push({ good: JB_GOOD[mUp], n: 2, draw: wall(c, r, d, y + 1.4, y + 3.0), mat: mUp, bring: b.bringOn === "up" && (d === 1 || d === 2) });
+  const ax = cells.reduce((s, [c, r]) => Math.max(s, Math.abs(cx(c, r) - Cx)), 0), ridge = (x, z) => { const dx = x - Cx; return [Cx + Math.sign(dx) * Math.max(0, Math.min(Math.abs(dx), ax)) * 0.8, y + 4.4, Cz]; };
+  for (const [c, r, d] of E) P.push({ good: JB_GOOD[mRoof], n: 2, mat: mRoof, bring: b.bringOn === "roof", draw: m => {
+    const [A, B] = edgeEnds(c, r, d), out = p => [p[0] + (p[0] - Cx) * 0.1, y + 2.95, p[1] + (p[1] - Cz) * 0.12];
+    const a = out(A), bb = out(B), ra = ridge(A[0], A[1]), rb = ridge(B[0], B[1]), mx = (A[0] + B[0]) / 2 - Cx, mz = (A[1] + B[1]) / 2 - Cz;
+    face(m, [a, bb, rb, ra], [mx, 1.5, mz]);
+  } });
+  return P;
+}
+function jbMat(b, p) { return p.mat || ({ well: "fieldstone", stall: "plank", wall: "flag" })[b.plan] || "plank"; }
+function jbB(k) { return JB_B.find(b => b.key === k); }
+function jbOpen() { return JB_B.filter(b => JB.unlocked[b.tier] && !JB.done.has(b.key)); }
+function jbStuck(b) { return !!b.bring && !JB.brought[b.key]; }
+// The site of the job in hand: what is built is lit as the ground, the rest is ghost.
+function jbSite() {
+  rpClearLayer(JB_LAYER); if (SCENE !== "jobs") return;
+  Object.assign(ghostMat("g:ghost"), { opacity: 0.32 }); ghostMat("g:bad").opacity = 0.5;
+  rpBake(() => { for (const b of jbOpen()) { const P = jbPieces(b), n = JB.placed[b.key] || 0; P.forEach((p, k) => { const m = (k < n ? (b.plan === "well" && p.good === "Logs" ? "timber" : p.good === "Logs" ? "timber" : p.bring && b.plan !== "house" ? (b.plan === "stall" ? "cloth" : "timber") : jbMat(b, p)) : b.key !== JB.active ? null : p.bring && jbStuck(b) ? "g:bad" : "g:ghost"); if (m) p.draw(m); }); } }, JB_LAYER);
+}
+function jbExtra() {
+  for (const b of JB_B) {
+    if (!JB.unlocked[b.tier]) continue;
+    if (JB.done.has(b.key)) { jbReal(b); continue; }
+    if (b.plan !== "wall") { plotMarks(b.cells, b.kind); const [c, r] = b.cells[b.cells.length - 1]; lantern(cx(c, r) + 1.6, 1, cz(c, r) + 1.3); }
+    for (const [c, r] of jbCells(b)) NO_TREE.add(idx(c, r));
+  }
+  // the stash: a heap by the hall door that grows with what it holds
+  const tot = Object.values(JB.stash).reduce((s, v) => s + v, 0), hx = cx(26, 11), hz = cz(26, 11) + 0.3;
+  for (let k = 0; k < Math.min(6, 1 + tot / 40 | 0); k++) { const s = solidBox(k % 2 ? "plank" : "boards", hx + (k % 3) * 0.75 - 0.75, 1 + (k / 3 | 0) * 0.62, hz, 0.66, 0.6, 0.66, 0.1 * k); }
+  cyl("bark", hx - 0.4, 1, hz + 1.0, 0.22, 0.4, 8); cyl("bark", hx + 0.2, 1, hz + 1.05, 0.2, 0.4, 8);
+  lantern(cx(26, 12) + 0.6, 1, cz(26, 12));
+}
+function jbReal(b) {
+  if (b.key === "well") tgWell(27, 13);
+  else if (b.key === "stall") marketStall(29, 13, "cloth", 1);
+  else if (b.key === "smithy") tgSmithy(27, 19, 1, "The smithy");
+  else if (b.key === "house") townHouse({ ...TG_HOMES[1].hm }, 1);
+  else if (b.key === "inn") townHouse({ ...TG_HOMES[8].hm }, 8);
+  else if (b.key === "bake") townHouse({ ...TG_HOMES[2].hm, kit: "brick", name: "Bakehouse", trade: "baker" }, 2);
+  else if (b.key === "wall") tgWall(TG_HALL[0], TG_HALL[1] + 1, 12);
+}
+function makeJobs() {
+  const keep = { ...TG };
+  Object.assign(TG, { stage: 0, fail: false, marks: false, you: false, wall: false, extra: jbExtra, rad: JB.stage ? 12 : 8, ring: !JB.done.has("wall") });
+  try { makeGrow(); } finally { for (const k of ["extra", "rad", "ring"]) delete TG[k]; Object.assign(TG, keep); }
+  GOTO.stash = { x: cx(26, 13), z: cz(26, 13) + 0.5, y: 1, look: [cx(26, 11), cz(26, 11)], pitch: -0.3 };
+  jbGoto();
+}
+function jbGoto() {
+  const b = jbB(JB.active) || JB_B[2], cells = jbCells(b).slice(0, b.plan === "wall" ? 1 : 99);
+  let X = 0, Z = 0; for (const [c, r] of cells) { X += cx(c, r); Z += cz(c, r); } X /= cells.length; Z /= cells.length;
+  GOTO.site = { x: X + 2.5, z: Z + 7.5, y: 1, look: [X, Z], pitch: -0.18 };
+}
+function jbReload() {
+  const keep = { ...ORB }, view = STATE.view;
+  $("loading").hidden = false; $("loading").textContent = "Building...";
+  setTimeout(() => { loadScene("jobs"); Object.assign(ORB, keep); setView(view); $("loading").hidden = true; }, 30);
+}
+// ---- the board's sums -------------------------------------------------------
+function jbBill(b) {
+  const P = jbPieces(b), n = JB.placed[b.key] || 0, need = {};
+  P.forEach((p, k) => { if (k >= n && p.good) need[p.good] = (need[p.good] || 0) + p.n; });
+  return { P, n, need, left: P.length - n };
+}
+function jbMet() { const G = JB_GOALS[JB.stage]; return G && JB.trade >= G.trade && JB.jobs >= G.jobs && JB.deliver >= G.deliver; }
+function jbCheck() {
+  if (JB.stage < 2 && !JB.unlocked[JB.stage] && jbMet()) {
+    JB.unlocked[JB.stage] = true; JB.flash = JB.stage;
+    const first = JB_B.find(b => b.tier === JB.stage); JB.active = first.key; jbGoto();
+    toast("Goals met"); jbReload(); return true;
+  }
+  return false;
+}
+function jbAdd(kind) {
+  const G = JB_GOALS[Math.min(JB.stage, 1)];
+  if (kind === "trade") { JB.trade += 10; JB.stash.Planks += 2; JB.stash.Stone += 1; JB.coins += 18; }
+  if (kind === "jobs") { JB.jobs += 1; JB.coins += 15; JB.rep += 5; }
+  if (kind === "deliver") { JB.deliver += 10; const g = ["Planks", "Stone", "Thatch", "Shingles", "Logs", "Clay"][(JB.deliver / 10) % 6]; JB.stash[g] += 10; }
+  if (!jbCheck()) jbPaint();
+  return G;
+}
+function jbHammer(times = 1) {
+  const b = jbB(JB.active); if (!b || JB.done.has(b.key)) return;
+  let placed = 0;
+  for (let t = 0; t < times; t++) {
+    const { P, n } = jbBill(b); if (n >= P.length) break;
+    const p = P[n];
+    if (p.bring && jbStuck(b)) { toast("Needs " + b.bring[1] + " " + b.bring[0].toLowerCase()); break; }
+    if (p.good) { if ((JB.stash[p.good] || 0) >= p.n) JB.stash[p.good] -= p.n; else { toast("Not enough " + p.good.toLowerCase()); break; } }
+    JB.placed[b.key] = n + 1; placed++;
+  }
+  if (placed) jbAfterPiece(b);
+}
+function jbAfterPiece(b) {
+  const { left } = jbBill(b);
+  if (!left) {
+    JB.done.add(b.key); JB.coins += b.coins; JB.rep += 10; JB.jobs += 1; toast(b.name + " built: +" + b.coins + " coins");
+    const tier = JB_B.filter(x => x.tier === b.tier);
+    if (tier.every(x => JB.done.has(x.key))) { JB.stage = b.tier + 1; JB.trade = 0; JB.jobs = 0; JB.deliver = 0; }
+    const nx = jbOpen()[0]; JB.active = nx ? nx.key : JB.active; jbGoto(); jbReload(); return;
+  }
+  jbSite(); jbPaint();
+}
+// Coins: pay a short good into the stash, buy the missing item, or commission the lot.
+function jbPayShort(b) {
+  const { need } = jbBill(b); let cost = 0;
+  for (const [g, n] of Object.entries(need)) { const s = Math.max(0, n - (JB.stash[g] || 0)); cost += Math.ceil(s * JB_PRICE[g] * 1.25); }
+  return cost;
+}
+function jbBuyBring(b) { return b.bring ? b.bring[1] * JB_PRICE[b.bring[0]] * 2 : 0; }
+function jbCommission(b) {
+  const { need } = jbBill(b); let cost = 0; for (const [g, n] of Object.entries(need)) cost += n * JB_PRICE[g] * 2;
+  return cost + (jbStuck(b) ? jbBuyBring(b) : 0);
+}
+function jbSpend(kind) {
+  const b = jbB(JB.active); if (!b) return;
+  if (kind === "short") { const c = jbPayShort(b); if (!c) return toast("The stash has it all"); if (JB.coins < c) return toast("Not enough coins"); JB.coins -= c; const { need } = jbBill(b); for (const [g, n] of Object.entries(need)) JB.stash[g] = Math.max(JB.stash[g] || 0, n); JB.trade += Math.round(c / 4); }
+  if (kind === "buy") { const c = jbBuyBring(b); if (JB.coins < c) return toast("Not enough coins"); JB.coins -= c; JB.brought[b.key] = true; jbSite(); }
+  if (kind === "commission") { const c = jbCommission(b); if (JB.coins < c) return toast("Not enough coins"); JB.coins -= c; JB.brought[b.key] = true; JB.placed[b.key] = jbPieces(b).length; toast("Commissioned"); jbAfterPiece(b); return; }
+  jbPaint();
+}
+const JB_PACK = { "Rope": 2, "Cloth": 0, "Iron nails": 12, "Glass": 0 };
+function jbPaint() {
+  if (SCENE !== "jobs") return;
+  const S = Math.min(JB.stage, 1), G = JB_GOALS[S];
+  $("jbStage").innerHTML = JB.stage < 2 ? `<b>${JB_STAGE[JB.stage]}</b> to ${JB_STAGE[JB.stage + 1].toLowerCase()}` : `<b>Town</b>`;
+  $("jbGoals").innerHTML = JB.stage < 2 && !JB.unlocked[JB.stage]
+    ? tgBar("Trade", [Math.min(JB.trade, G.trade), G.trade], " items") + tgBar("Jobs", [Math.min(JB.jobs, G.jobs), G.jobs]) + tgBar("Deliver", [Math.min(JB.deliver, G.deliver), G.deliver], " goods")
+    : `<div class="jbmet">${JB.stage < 2 ? "Goals met" : "Every building built"}</div>`;
+  const tierNow = JB_B.filter(b => JB.unlocked[b.tier] && b.tier === Math.min(JB.stage, 1) || (JB.unlocked[b.tier] && !JB.done.has(b.key)));
+  $("jbUnlock").innerHTML = JB.unlocked[Math.min(JB.stage, 1)] || JB.flash !== undefined
+    ? `<span class="eyebrow">Unlocked</span>` + JB_B.filter(b => JB.unlocked[b.tier]).map(b => `<span class="chip ${JB.done.has(b.key) ? "done" : ""}" style="border-color:${TG_KINDS[b.kind].col}">${b.name}</span>`).join("")
+    : `<span class="eyebrow">Unlocks</span>` + JB_B.filter(b => b.tier === S).map(b => `<span class="chip off">${b.name}</span>`).join("");
+  void tierNow;
+  const open = jbOpen();
+  $("jbJobs").innerHTML = `<span class="eyebrow">Town board</span>` + (open.length ? open.map(b => {
+    const { P, n } = jbBill(b), on = b.key === JB.active;
+    return `<button class="tgjob jbjob${on ? " marked" : ""}" data-k="${b.key}"><span>Assemble the ${b.name.toLowerCase()}</span><em>${n} / ${P.length}</em></button>`;
+  }).join("") : `<div class="tgjob"><span>Trade with the town</span><em>${JB.trade} items</em></div><div class="tgjob"><span>Deliver 10 planks</span><em>12 coins</em></div>`);
+  document.querySelectorAll(".jbjob").forEach(el => el.onclick = () => { JB.active = el.dataset.k; jbGoto(); jbSite(); jbPaint(); teleport(GOTO.site); });
+  const b = jbB(JB.active), card = $("jbCard");
+  if (b && open.includes(b)) {
+    const { P, n, need } = jbBill(b), rows = Object.entries(need).map(([g, k]) => { const h = JB.stash[g] || 0; return `<tr><td>${g}</td><td>${k}</td><td class="${h >= k ? "ok" : "bad"}">${h}</td></tr>`; }).join("") || `<tr><td colspan="3">Paid</td></tr>`;
+    const br = b.bring ? `<tr><td>${b.bring[0]}</td><td>${b.bring[1]}</td><td class="${JB.brought[b.key] || JB_PACK[b.bring[0]] >= b.bring[1] ? "ok" : "bad"}">${JB.brought[b.key] ? "Brought" : "Pack " + JB_PACK[b.bring[0]]}</td></tr>` : `<tr><td colspan="3">Nothing</td></tr>`;
+    const canBring = b.bring && !JB.brought[b.key] && JB_PACK[b.bring[0]] >= b.bring[1];
+    card.hidden = false;
+    card.innerHTML = `<div class="jbhead"><b>Assemble the ${b.name.toLowerCase()}</b><span>${b.coins} coins, +10 reputation</span></div>
+      <div class="tgneed"><span>Pieces</span><i><b style="width:${Math.round(n / P.length * 100)}%"></b></i><em>${n} / ${P.length}</em></div>
+      <table class="jbbill"><tr><th>From the stash</th><th>Need</th><th>Stash</th></tr>${rows}<tr><th>You bring</th><th></th><th></th></tr>${br}</table>
+      <div class="tgacts"><button class="small" id="jbHam">Hammer</button><button class="small" id="jbHam5">Hammer x5</button>
+      ${b.bring && !JB.brought[b.key] ? `<button class="small" id="jbBring" ${canBring ? "" : "disabled"}>Bring ${b.bring[1]} ${b.bring[0].toLowerCase()}</button>` : ""}</div>
+      <span class="eyebrow">Pay coins</span>
+      <div class="tgacts jbcoin"><button class="small" id="jbShort">Fill stash ${jbPayShort(b)}c</button>${b.bring && !JB.brought[b.key] ? `<button class="small" id="jbBuy">Buy ${b.bring[0].toLowerCase()} ${jbBuyBring(b)}c</button>` : ""}<button class="small" id="jbCom">Commission ${jbCommission(b)}c</button></div>`;
+    $("jbHam").onclick = () => jbHammer(1); $("jbHam5").onclick = () => jbHammer(5);
+    if ($("jbBring")) $("jbBring").onclick = () => { JB.brought[b.key] = true; jbSite(); jbPaint(); };
+    $("jbShort").onclick = () => jbSpend("short"); if ($("jbBuy")) $("jbBuy").onclick = () => jbSpend("buy"); $("jbCom").onclick = () => jbSpend("commission");
+  } else card.hidden = true;
+  $("jbStash").innerHTML = Object.entries(JB.stash).map(([g, k]) => `<span class="chip">${g} <b>${k}</b></span>`).join("");
+  $("jbPurse").innerHTML = `Coins <b>${JB.coins}</b> &middot; Reputation <b>${JB.rep}</b>`;
+  const built = JB_B.filter(b => JB.done.has(b.key));
+  $("jbGives").innerHTML = (built.length ? built : JB_B.filter(b => JB.unlocked[b.tier]).slice(0, 2)).map(b => `<div class="tgjob ${JB.done.has(b.key) ? "" : "off"}"><span>${b.name}</span><em>${b.gives}</em></div>`).join("") || `<div class="tgjob off"><span>Nothing built yet</span></div>`;
+  $("jbShare").textContent = JB.share === "stash" ? "Output: town stash" : "Output: your plot";
+  jbMap();
+}
+// The town map: the claim, the hamlet as it stands, and every unlocked plot.
+function jbMap() {
+  const cv = $("jbCanvas"); if (!cv || !cv.clientWidth) return;
+  const dpr = Math.min(2, devicePixelRatio || 1), Wd = cv.clientWidth, Ht = cv.clientHeight;
+  if (cv.width !== Wd * dpr) { cv.width = Wd * dpr; cv.height = Ht * dpr; }
+  const g = cv.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, Wd, Ht);
+  const hc = TG_HALL[0], hr = TG_HALL[1] + 1, rad = JB.stage ? 12 : 8, s = Math.min(Wd / ((13 * 2 + 2) * W), Ht / ((13 * 2 + 2) * ROW)) * W, k = s / W;
+  const px = (c, r) => [Wd / 2 + (cx(c, r) - cx(hc, hr)) * k, Ht / 2 + (cz(c, r) - cz(hc, hr)) * k];
+  const own = new Map(); for (const b of JB_B) if (JB.unlocked[b.tier] && b.plan !== "wall") for (const [c, r] of b.cells) own.set(c + ":" + r, b);
+  for (let r = hr - 14; r <= hr + 14; r++) for (let c = hc - 15; c <= hc + 15; c++) {
+    if (!inMap(c, r) || hexDist(c, r, hc, hr) > 13) continue;
+    const [x, y] = px(c, r), rr = s / Math.sqrt(3) * 0.95, i = idx(c, r), inC = hexDist(c, r, hc, hr) <= rad, b = own.get(c + ":" + r);
+    g.beginPath(); for (let q = 0; q < 6; q++) { const a = (60 * q - 30) * Math.PI / 180; g[q ? "lineTo" : "moveTo"](x + rr * Math.cos(a), y + rr * Math.sin(a)); } g.closePath();
+    let f = inC ? "#3d4a2c" : "#262a1e";
+    if (TOP[i] < 0.9) f = "#2c4a52"; else if (/road|gravel/.test(TOPMAT[i]) || r === 17) f = "#7a6a4e"; else if (TOPMAT[i] === "tilled") f = "#5e5230"; else if (INDOOR[i].length) f = "#8a7e70";
+    if (b) f = TG_KINDS[b.kind].col;
+    g.globalAlpha = b && !JB.done.has(b.key) ? 0.75 : inC ? 1 : 0.55; g.fillStyle = f; g.fill(); g.globalAlpha = 1;
+    if (b && b.key === JB.active && !JB.done.has(b.key)) { g.strokeStyle = "#f0c060"; g.lineWidth = 2; g.stroke(); }
+  }
+  g.strokeStyle = JB.done.has("wall") ? "#c8bfae" : JB.unlocked[1] && !JB.done.has("wall") && JB.active === "wall" ? "#f0c060" : "rgba(240,180,60,.8)"; g.lineWidth = JB.done.has("wall") ? 3 : 1.2;
+  for (const [c, r] of hexRing(hc, hr, rad)) { if (!inMap(c, r)) continue; const [x, y] = px(c, r); g.beginPath(); g.arc(x, y, JB.done.has("wall") ? 2.6 : 1.6, 0, 6.283); g.stroke(); }
+  g.font = "14px VT323, monospace"; g.textAlign = "center"; g.fillStyle = "#ece4d2";
+  { const [x, y] = px(24, 10); g.fillText("HALL", x, y + s * 0.4); }
+  for (const b of JB_B) if (JB.unlocked[b.tier] && b.plan !== "wall") { const [c, r] = b.cells[0], [x, y] = px(c, r); g.fillStyle = "#1a1c15"; const ly = y + (b.key === "well" ? -s * 1.4 : b.key === "stall" ? s * 1.2 : -s * 0.55), lx = x + (b.cells.length > 1 ? s : 0); g.fillText(b.name.split(" ")[0].toUpperCase(), lx, ly); g.fillStyle = "#fff4dc"; g.fillText(b.name.split(" ")[0].toUpperCase(), lx - 1, ly - 1); }
+}
+function jbSetupUI() {
+  $("jbTrade").onclick = () => jbAdd("trade"); $("jbJob").onclick = () => jbAdd("jobs"); $("jbDel").onclick = () => jbAdd("deliver");
+  $("jbFill").onclick = () => { const G = JB_GOALS[Math.min(JB.stage, 1)]; if (JB.stage >= 2) return; JB.trade = G.trade; JB.jobs = G.jobs; JB.deliver = G.deliver; if (!jbCheck()) jbPaint(); };
+  $("jbShareB").onclick = () => { JB.share = JB.share === "stash" ? "plot" : "stash"; jbPaint(); };
+  $("jbReset").onclick = () => { Object.assign(JB, { stage: 0, trade: 12, jobs: 2, deliver: 10, unlocked: [false, false], active: "smithy", placed: {}, brought: {}, stash: { Planks: 40, Logs: 16, Stone: 36, Thatch: 20, Shingles: 10, Clay: 6 }, coins: 240, rep: 10 }); JB.done.clear(); delete JB.flash; jbReload(); };
+  $("jbHide").onclick = () => { const p = $("jb"); p.dataset.open = p.dataset.open === "false" ? "true" : "false"; $("jbHide").textContent = p.dataset.open === "false" ? "Board" : "Hide"; if (p.dataset.open === "true") jbMap(); };
+  addEventListener("resize", () => { if (SCENE === "jobs") jbMap(); });
+}
+SCENES.jobs = { label: "Growth jobs: goals, unlocks, assemble", build: makeJobs, start: "site", after: () => { jbSite(); jbPaint(); },
+  orbit: { tx: cx(26, 17), tz: cz(26, 17), dist: 70, yaw: -1.7, pitch: 0.7 },
+  places: [["site", "The site in hand"], ["board", "The town board"], ["stash", "The town stash"], ["hall", "Town hall"], ["green", "The green"], ["road", "The road in"]],
+  litWindows: 0.55,
+  env: { fog: [80, 380], water: null, far: { color: 0x55743c, y: 0.3 } } };
+window.__jb = { JB, jbGoto, jbAdd, jbHammer, jbSpend, jbReload, jbPaint, jbSite, jbCheck, jbB };
 
 // =====================================================================
 // Scene
@@ -6541,7 +6850,7 @@ function loadScene(key) {
   try { history.replaceState(null, "", "#" + key); } catch (e) {}
 }
 function boot() {
-  buildUI(); rpSetupUI(); tgSetupUI();
+  buildUI(); rpSetupUI(); tgSetupUI(); jbSetupUI();
   addEventListener("hashchange", () => { const h = location.hash.slice(1); if (SCENES[h] && h !== SCENE) { $("loading").hidden = false; setTimeout(() => { loadScene(h); $("loading").hidden = true; }, 30); } });
   chestReset();
   $("chestClose").onclick = () => chestOpen(false);
