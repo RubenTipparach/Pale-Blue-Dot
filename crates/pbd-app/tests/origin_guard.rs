@@ -8,7 +8,7 @@
 use std::path::Path;
 
 /// The files whose simulation runs in local space.
-const FILES: [&str; 20] = [
+const FILES: [&str; 21] = [
     "crates/pbd-app/src/walking.rs",
     "crates/pbd-app/src/flight_view.rs",
     "crates/pbd-app/src/fish.rs",
@@ -42,6 +42,8 @@ const FILES: [&str; 20] = [
     // aim, the flights and the guards (local, and the body's frame in f64).
     "crates/pbd-app/src/husbandry/hunt.rs",
     "crates/pbd-app/src/combat.rs",
+    // `vehicle-yards` 6: a hex ship afloat, in the body's frame in f64.
+    "crates/pbd-core/src/vehicle/hex_ship/float.rs",
 ];
 
 /// What taking up or a radius from a local position looks like.

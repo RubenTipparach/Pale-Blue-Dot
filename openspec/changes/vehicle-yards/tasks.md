@@ -27,15 +27,27 @@ judged against what they would cost.
 - [ ] 4.2 The hex printer: one layer a pass as one edit authored by the printer. Verify: an app test prints a cottage blueprint, stops it at layer 4, reloads, and finds four layers.
 - [ ] 4.3 The tower crane's seat, controls and load chart. Verify: core tests of the chart at the tip and close in.
 
-## 5. Ships (on request, after approval)
+## 5. Ships (asked for 2026-12-02: "lets get working on mass transit, starting with shipyard")
 
-- [ ] 5.1 A hex ship record in its own frame, with its cells floated as seven sub-cells. Verify: a core test that a solved draft is where the ship settles, within 0.1 m.
-- [ ] 5.2 The builder's checks, including the gangway-to-helm walk. Verify: one core test per check, with the reason text.
+- [x] 5.1 The core model (design 6 step 1): `pbd_core::vehicle::hex_ship` with the block set in `assets/config/ships.ron`, the page's hydrostatics, and the float by fourteen samples a cell. Verify: `every_preset_floats_where_the_page_floats_it` (all eight presets against the page), `a_dropped_ship_settles_at_its_solved_draft` (within 0.1 m, upright within 2 degrees).
+- [x] 5.2 The builder's checks, including the gangway-to-helm walk, as typed results (their words come with the panel, 5.6). Verify: `every_preset_passes_its_checks_and_walks_gangway_to_helm` (the page's places to stand), and one failing case per check in `the_other_checks_each_fail_on_their_own_fault`, `an_unreachable_helm_is_refused`, `a_one_cell_wide_hull_is_refused`, `a_top_heavy_design_capsizes_with_its_gm`.
+- [x] 5.5a The ship as a stored record in core (design 6 step 2): `hex_ship::record`, its own `ShipFile` beside the craft's, so a save without one reads as no ships. Verify: `a_ship_comes_back_from_its_record_cell_for_cell`, `a_record_that_cannot_be_is_refused` (unknown block set, layout, block; non-finite pose; a cell named twice).
+- [ ] 5.5b The app writes and reads the ships' file through the durable path, and a cell edit aboard is an edit in the ship's frame with its author. Verify: an app test that a ship survives a reload with its cells and pose, and that an older save opens with no ships.
+- [x] 5.7 The shipyard's site rule (design 7): beside the ocean, at its height. Verify: `hex_ship::site` tests: a sea shore allowed; a river or lake shore, sea out of reach, a cliff top and a footprint under the sea each refused with their reason.
 - [ ] 5.3 The drydock: gate, pump, flooding and floating out. Verify: an app test that floods a dock and the ship lifts at its draft.
 - [ ] 5.4 Walking a hex ship's decks through the cog's `CraftDecks` path. Verify: the cog's walker tests, run on a hex ship.
+- [ ] 5.6 The builder panel at the drydock, its words from the locale file. Verify: an app test that a preset floats out and a failing design is refused with its check; the look is the desktop session's playtest.
+
+## 7. The construction kit (design 8)
+
+- [ ] 7.1 M6's Aerial view tab: the aerial view over a coast setting out the shipyard, refused on a lake and on a cliff, and the hangar and airship hangar on a field, at night with the yards' lamps. Verify: published to M6's link, on the tracker; the owner's review.
+- [x] 7.2a The yard rules in core (`building::yard`): a site's `yard` kind, never changed mid-build (`Refusal::Fixed`), working only when every piece is built; old sites read with none. Verify: `a_yards_blueprint_cannot_be_changed_and_a_houses_can`, `a_part_built_yard_does_nothing`, `a_site_from_before_yards_reads_with_none_and_writes_none`.
+- [ ] 7.2b The yards' blueprints in data and the planner showing them read-only. Waits on 7.1's review, since the blueprints are what the mockup draws.
+- [ ] 7.3 The yard pieces (basin cells, dock walls, caisson gate, keel blocks, crane rails and gantry, hangar doors, workbench, builder desk), baked models where they are models, with their costs. Verify: their records and costs in core tests; their look is the desktop's playtest.
+- [ ] 7.4 Aerial view: the aerial camera tethered within `aerial_reach_m` (50 m) and `aerial_height_m` (30 m) of the player, the live ghost and checks, the sea marked for a shipyard, Place and Esc. Verify: an app test that a shipyard is set out on a coast and refused on a lake; the feel is the desktop's playtest.
 
 ## 6. Aircraft (on request, after approval)
 
-- [ ] 6.1 The aircraft record with livery; the hangar's workbench and door. Verify: format tests, and a span-too-wide refusal.
+- [ ] 6.1 The aircraft record with livery; the hangar's workbench and door; an airship built only in a hangar whose bay clears its length and envelope (design 7). Verify: format tests, and a span-too-wide refusal.
 - [ ] 6.2 Parts to foils through the Kestrel's model. Verify: core tests that wing cells change the stall by `sqrt(S / (S + 2))`, and that a helicopter with no tail rotor is refused.
 - [ ] 6.3 Frame cost of ships and aircraft with many cells. Verify: `tools/perf_suite.py` on the owner's hardware (not in a cloud session).

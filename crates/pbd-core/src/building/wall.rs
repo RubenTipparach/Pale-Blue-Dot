@@ -633,6 +633,7 @@ pub fn site_body(plan: WallPlan, name: &str) -> super::site::SiteBody {
         bill: super::site::BILL_CEMENT,
         well: None,
         aqueduct: None,
+        yard: None,
     }
 }
 
