@@ -21,7 +21,8 @@ pub enum FloraKit {
     /// Sequoia's: giant redwoods, young redwoods and glowing mushrooms on
     /// tan sod, rust and tan ground cover, pink caps.
     Sequoia,
-    /// Solaria's: teal orchard, blossom and parasol trees, teal cover.
+    /// Solaria's: orchard, blossom and parasol trees and their cover in a
+    /// vibrant yellow-green.
     Solaria,
     /// A dead world's: no tree, no cactus.
     Barren,
@@ -160,7 +161,8 @@ impl Roster {
         reach_m: 38.0,
     };
 
-    /// Solaria's (after M41's `K.green`, teal by the owner's word): orchards,
+    /// Solaria's (after M41's `K.green`, a vibrant yellow-green by the
+    /// owner's word, over the first teal): orchards,
     /// blossom and parasol trees in its meadows and jungles, Tenebris's
     /// cacti in its little desert and pines in its cold. The meadows'
     /// flowers in every colour; the orchards bear Tenebris's fruit.
@@ -206,20 +208,20 @@ impl Roster {
         tuft_ramps: [
             [0xb8cba8, 0xcbd6b0, 0xcfdab3],
             [0xd8bf8e, 0xe2cb98, 0xe2cb98],
-            [0x256462, 0x2f7f78, 0x3f9a8e],
+            [0x4e8a14, 0x68a81c, 0x88c626],
             [0xd39556, 0xdea464, 0xe6b373],
-            [0x256462, 0x2f7f78, 0x3f9a8e],
-            [0x256462, 0x2f7f78, 0x3f9a8e],
+            [0x4e8a14, 0x68a81c, 0x88c626],
+            [0x4e8a14, 0x68a81c, 0x88c626],
             [0x3a4632, 0x3a4632, 0x4b5a3b],
             [0x536155, 0x637261, 0xe9eeec],
         ],
         plant_means: [
             [0x87a78d, 0x48776a, 0x7ca499],
             [0xb3a378, 0x826e5d, 0xbc9f73],
-            [0x438c80, 0x91949a, 0x76728c],
+            [0x6da22a, 0x91949a, 0x76728c],
             [0xb17b4e, 0x5d6c43, 0xb46546],
-            [0x438c80, 0x91949a, 0x76728c],
-            [0x438c80, 0x91949a, 0x76728c],
+            [0x6da22a, 0x91949a, 0x76728c],
+            [0x6da22a, 0x91949a, 0x76728c],
             [0x7d8381, 0x807879, 0x596472],
             [0x687767, 0x73624e, 0x707d7b],
         ],

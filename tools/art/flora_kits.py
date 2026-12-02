@@ -9,10 +9,10 @@ species (`pbd_core::tree_kit::VARIANTS`):
     spire    - the young redwood, 7 to 11 m, rust tiers from low on the trunk
     glowcap  - a giant pale mushroom (2.5 to 4 m) and two smaller beside it,
                their pink caps glowing at night (the kit's glow flag)
-  Solaria (after M41's `K.green`, teal by the owner's word):
-    orchard  - a round teal fruit tree
-    blossom  - a spreading garden tree, teal with lilac and white flowers
-    parasol  - a tall slender garden tree with a flat teal canopy
+  Solaria (after M41's `K.green`; yellow-green by the owner's word):
+    orchard  - a round yellow-green fruit tree
+    blossom  - a spreading garden tree, yellow-green with lilac and white flowers
+    parasol  - a tall slender garden tree with a flat yellow-green canopy
 
 Each file is `assets/models/flora/<species>.glb`: one mesh per variant
 (`v0`..`v3`), each with a bark primitive and a crown primitive. Bark is
@@ -393,9 +393,9 @@ SPECIES = {
     "redwood": (redwood, "umber_grove (2,1) bark", "umber_grove (0,2) rust crown"),
     "spire": (spire, "umber_grove (2,1) bark", "umber_grove (0,2) rust crown"),
     "glowcap": (glowcap, "umber_grove (1,1) stalk", "umber_grove (1,2) glowing cap"),
-    "orchard": (orchard, "verdigris_garden (2,1) bark", "verdigris_garden (0,2) teal leaves"),
+    "orchard": (orchard, "verdigris_garden (2,1) bark", "verdigris_garden (0,2) yellow-green leaves"),
     "blossom": (blossom, "verdigris_garden (2,1) bark", "verdigris_garden (1,2) blossom"),
-    "parasol": (parasol, "verdigris_garden (2,1) bark", "verdigris_garden (0,2) teal leaves"),
+    "parasol": (parasol, "verdigris_garden (2,1) bark", "verdigris_garden (0,2) yellow-green leaves"),
 }
 
 

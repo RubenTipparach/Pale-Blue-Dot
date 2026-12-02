@@ -124,8 +124,8 @@
     "verdigris_garden": {
       "width": 1280,
       "height": 1280,
-      "bytes": 37058,
-      "sha256": "f06219c47e77fe078683ad74922b3ce05167d5da18c9bc232cf341e7cc8ba139",
+      "bytes": 36669,
+      "sha256": "c32df36cb5f1681422380c423229c033207ae93e6eae539ead84f0d5dfbca1ac",
       "exact_four_by_four_pixel_grid": true,
       "production_approved": false
     }

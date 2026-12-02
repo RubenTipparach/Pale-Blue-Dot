@@ -8,7 +8,8 @@
 // - `air`: whether it has air (no shell, no cloud without it).
 // - `scatter`: the sky's Rayleigh wavelength ratios RGB and the Mie anisotropy (Tenebris's
 //   (0.16, 0.52, 1.30, 0.64)); `rayleigh`, `mie`: multipliers on the clear scales.
-// - `absorption_per_m`, `deep_color`: its water (water.ron's fields of the same names).
+// - `absorption_per_m`, `deep_color`, and optionally `shallow_color` and `downwell_per_m`: its water
+//   (water.ron's fields of the same names; Tenebris's where not named).
 // - `shell`: the air shell's share of the radius over the ground (Tenebris's 0.2 when not named);
 //   `cloud_cover`: a multiplier on the weather's cover, and squared on its rain (1 when not named). Design 23y.
 (
@@ -40,7 +41,8 @@
         ),
         (
             // Solaria: the garden world in its own palette (design 23y; owner: "solaria: teal plants,
-            // purple sea"): teal meadows and trees (verdigris_garden), a purple sea (its water takes
+            // purple sea", then "a more vibrant yellowish green" for the plants): vibrant yellow-green
+            // meadows and trees (verdigris_garden), a purple sea (its water takes
             // the green first, then the red, so what comes back is violet), and a pale lilac-blue
             // sky with a little more red in its scatter, under the mockup's warm sun.
             generator: 3002,
@@ -49,8 +51,10 @@
             scatter: (0.30, 0.44, 1.25, 0.66),
             rayleigh: 1.05,
             mie: 0.8,
-            absorption_per_m: (0.16, 0.34, 0.05),
-            deep_color: (0.030, 0.006, 0.048),
+            absorption_per_m: (0.14, 0.40, 0.05),
+            deep_color: (0.034, 0.006, 0.056),
+            shallow_color: Some((0.055, 0.026, 0.095)),
+            downwell_per_m: Some((0.12, 0.42, 0.07)),
         ),
         (
             // Metropoline: its cities (design 23y), and thin air: a shell half as deep as

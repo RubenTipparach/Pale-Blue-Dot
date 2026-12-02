@@ -38,11 +38,11 @@ pub enum Species {
     /// Sequoia's giant pale mushroom and two smaller, their pink caps
     /// glowing at night.
     Glowcap,
-    /// Solaria's round teal fruit tree.
+    /// Solaria's round yellow-green fruit tree.
     Orchard,
-    /// Solaria's spreading garden tree, teal with lilac flowers.
+    /// Solaria's spreading garden tree, yellow-green with lilac flowers.
     Blossom,
-    /// Solaria's tall slender garden tree with a flat teal canopy.
+    /// Solaria's tall slender garden tree with a flat yellow-green canopy.
     Parasol,
 }
 

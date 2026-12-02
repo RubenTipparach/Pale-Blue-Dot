@@ -10,6 +10,7 @@ rasteriser: it shows the models and their textures, not the game's lighting
 
     python3 tools/art/flora_preview.py sequoia out.png
     python3 tools/art/flora_preview.py solaria out.png
+    python3 tools/art/flora_preview.py solaria out.png --atlas other.png
 """
 
 import json
@@ -24,7 +25,7 @@ from PIL import Image, ImageDraw
 ROOT = Path(__file__).resolve().parents[2]
 WORLDS = {
     "sequoia": (["redwood", "spire", "glowcap"], (0xC8, 0xA0, 0x78), (0x9A, 0x74, 0x50)),
-    "solaria": (["orchard", "blossom", "parasol"], (0xC6, 0xBF, 0xEA), (0x2F, 0x7F, 0x78)),
+    "solaria": (["orchard", "blossom", "parasol"], (0xC6, 0xBF, 0xEA), (0x68, 0x8C, 0x3A)),
 }
 MASKS = {"redwood": 2, "spire": 2, "glowcap": 5, "orchard": 1, "blossom": 1, "parasol": 4}
 GLOW = {"glowcap"}
@@ -34,7 +35,9 @@ def sheet_names():
     return sorted(p.stem for p in (ROOT / "assets" / "tilesets").glob("*.png") if p.stem != "atlas")
 
 
-ATLAS = np.asarray(Image.open(ROOT / "assets" / "tilesets" / "atlas.png").convert("RGB"), dtype=np.float64) / 255.0
+# `--atlas <png>` draws from another atlas (the greens comparison).
+_ATLAS = sys.argv[sys.argv.index("--atlas") + 1] if "--atlas" in sys.argv else ROOT / "assets" / "tilesets" / "atlas.png"
+ATLAS = np.asarray(Image.open(_ATLAS).convert("RGB"), dtype=np.float64) / 255.0
 
 
 def tile_of(desc):

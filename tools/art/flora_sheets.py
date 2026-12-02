@@ -7,9 +7,10 @@ Two sheets in the tilesets' own layout (a 4 x 4 grid of 32 px tiles, see
   wine humus, blue-green stone, redwood bark (0xc07a5a), the rust crown
   (0xc0603a), the giant mushroom's pale stalk (0xf0e4d8) and its pink cap
   (0xe89aaa).
-- `verdigris_garden` - Solaria: teal meadow and teal leaves (owner: "teal
-  plants"), plum loam, lilac-grey stone, a pale silver bark, the blossom
-  crown (teal with lilac and white flowers).
+- `verdigris_garden` - Solaria: a vibrant yellow-green meadow and leaves
+  (owner, 2026-12-02: "a more vibrant yellowish green", over the first
+  teal), plum loam, lilac-grey stone, a pale silver bark, the blossom crown
+  (yellow-green with lilac and white flowers).
 
 Both names sort after `tundra`, so the atlas's existing slots never move.
 Each tile is drawn at 32 x 32 and written into a 1280 px sheet so that
@@ -342,37 +343,89 @@ def umber_grove():
     return t
 
 
-def verdigris_garden():
-    """Solaria: teal meadow and leaves, plum loam, lilac stone, silver bark, blossom."""
-    meadow = ramp(0x1c4c4c, 0x256462, 0x2f7f78, 0x3f9a8e, 0x5cb4a2)
-    blades = ramp(0x7cc8b4, 0x9edcc4, 0x2a7470)
+# Solaria's greens (owner, 2026-12-02: "I dont like teal plants, maybe a more
+# vibrant yellowish green? or just vibrant green plants?"): the shipped sheet is
+# the vibrant yellow-green ("lime"); "green" is the pure vibrant green drawn
+# beside it for the owner to pick (`--compare`), and "teal" the first palette.
+GREENS = {
+    "lime": dict(
+        meadow=(0x3a6a10, 0x4e8a14, 0x68a81c, 0x88c626, 0xaee03e),
+        blades=(0xc6ee5c, 0xe0fc86, 0x5a9818),
+        leaf=(0x264f0a, 0x386e0e, 0x4e8e14, 0x68ae1c, 0x88cc28, 0xb0e84a),
+        dark=0x142a06,
+        lip=0x2c5a0c,
+        moss=(0x3a5a26, 0x527a30, 0x6c963a, 0x8cb048),
+        moss_seam=0x1c2c12,
+        ore=(0x3a6a10, 0x7ab828, 0xd0f870),
+    ),
+    "green": dict(
+        meadow=(0x1c6420, 0x26842a, 0x30a236, 0x46c048, 0x6cda68),
+        blades=(0x94ee8c, 0xbcfcb0, 0x229428),
+        leaf=(0x124e18, 0x1c6c22, 0x268a2c, 0x32a838, 0x46c44a, 0x74de6e),
+        dark=0x0a2a0e,
+        lip=0x145a18,
+        moss=(0x2a5a30, 0x3a7a3e, 0x52964e, 0x72b068),
+        moss_seam=0x122c14,
+        ore=(0x1c6420, 0x46c048, 0xa8f8a0),
+    ),
+    "teal": dict(
+        meadow=(0x1c4c4c, 0x256462, 0x2f7f78, 0x3f9a8e, 0x5cb4a2),
+        blades=(0x7cc8b4, 0x9edcc4, 0x2a7470),
+        leaf=(0x154644, 0x1e5e5a, 0x287a72, 0x36968a, 0x4cb0a0, 0x72c8b4),
+        dark=0x0e302e,
+        lip=0x1a3e3e,
+        moss=(0x2e5a54, 0x3e7a6e, 0x5a9486, 0x7aac9c),
+        moss_seam=0x1a3430,
+        ore=(0x2a6a6a, 0x48b0a0, 0x9ef0dc),
+    ),
+}
+
+
+def verdigris_garden(greens="lime"):
+    """Solaria: vibrant yellow-green meadow and leaves, plum loam, lilac stone,
+    silver bark, the blossom crown with lilac flowers."""
+    g = GREENS[greens]
+    meadow = ramp(*g["meadow"])
+    blades = ramp(*g["blades"])
     loam = ramp(0x2e1e30, 0x3e2a40, 0x503850, 0x624862)
     stone = ramp(0x4a4660, 0x5e5a78, 0x767290, 0x908ca8, 0xaaa6c0)
     bark_r = ramp(0x4a4c58, 0x686c78, 0x888c96, 0xa8acb2, 0xc8cacc)
-    leaf = ramp(0x154644, 0x1e5e5a, 0x287a72, 0x36968a, 0x4cb0a0, 0x72c8b4)
+    leaf = ramp(*g["leaf"])
+    dark = hexrgb(g["dark"])
     lilac = ramp(0xc8a8e0, 0xe0c8f0, 0xf6eefa)
     top = ground(31, meadow, blades)
     lo = earth(32, loam, [hexrgb(0x7a5a78), hexrgb(0x201420)])
     st = stones(33, stone, hexrgb(0x2a2638))
     t = {
         (0, 0): top,
-        (1, 0): side(top, lo, 34, [hexrgb(0x1a3e3e)]),
+        (1, 0): side(top, lo, 34, [hexrgb(g["lip"])]),
         (2, 0): lo,
         (3, 0): st,
-        (0, 1): ore(st, 35, ramp(0x2a6a6a, 0x48b0a0, 0x9ef0dc)),
+        (0, 1): ore(st, 35, ramp(*g["ore"])),
         (1, 1): earth(36, ramp(0x9a8aa0, 0xb0a2b4, 0xc4b8c6, 0xd6ccd6), [hexrgb(0x8a7a90)]),
         (2, 1): bark(37, bark_r, hexrgb(0x34363e)),
         (3, 1): rings(38, ramp(0x8a8478, 0xa8a090, 0xc4bca8, 0xd8d0bc), hexrgb(0x5a5650)),
-        (0, 2): leaves(39, leaf, hexrgb(0x0e302e)),
-        (1, 2): leaves(40, leaf, hexrgb(0x0e302e), (lilac, 22, hexrgb(0xfff6c8))),
-        (2, 2): stones(41, ramp(0x2e5a54, 0x3e7a6e, 0x5a9486, 0x7aac9c), hexrgb(0x1a3430)),
+        (0, 2): leaves(39, leaf, dark),
+        (1, 2): leaves(40, leaf, dark, (lilac, 22, hexrgb(0xfff6c8))),
+        (2, 2): stones(41, ramp(*g["moss"]), hexrgb(g["moss_seam"])),
         (3, 2): flowers(42, ground(43, meadow, blades), lilac, hexrgb(0xfff6c8)),
-        (0, 3): pebbles(44, top, stone, hexrgb(0x1a3a3a)),
+        (0, 3): pebbles(44, top, stone, dark),
         (1, 3): boards(45, bark_r, hexrgb(0x34363e)),
         (2, 3): tilled(46, loam, hexrgb(0x7a5a78)),
         (3, 3): roots(47, lo, ramp(0x1a1020, 0x6a5070)),
     }
     return t
+
+
+def atlas_with(tiles, slot, out):
+    """A copy of the committed atlas with `tiles` in sheet `slot`, for the
+    greens comparison (`--compare`); the shipped atlas is built by
+    `tools/build_tileset_atlas.py` from the sheets."""
+    atlas = np.array(Image.open(OUT / "atlas.png").convert("RGB"))
+    for (tx, ty), img in tiles.items():
+        x0, y0 = (slot % 4) * 128 + tx * 32, (slot // 4) * 128 + ty * 32
+        atlas[y0:y0 + 32, x0:x0 + 32] = np.clip(np.round(img), 0, 255).astype(np.uint8)
+    Image.fromarray(atlas).save(out)
 
 
 def write(name, tiles):
@@ -391,5 +444,11 @@ def write(name, tiles):
 
 
 if __name__ == "__main__":
-    write("umber_grove", umber_grove())
-    write("verdigris_garden", verdigris_garden())
+    import sys
+
+    if len(sys.argv) == 4 and sys.argv[1] == "--compare":
+        # python3 tools/art/flora_sheets.py --compare green /tmp/atlas-green.png
+        atlas_with(verdigris_garden(sys.argv[2]), 15, sys.argv[3])
+    else:
+        write("umber_grove", umber_grove())
+        write("verdigris_garden", verdigris_garden())

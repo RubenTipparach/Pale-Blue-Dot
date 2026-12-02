@@ -740,8 +740,8 @@ impl TerrainConfig {
         ..Self::SEQUOIA_V2
     };
 
-    /// Solaria v2: v1's ground with Solaria's own flora (design 23y): teal
-    /// orchard, blossom and parasol trees.
+    /// Solaria v2: v1's ground with Solaria's own flora (design 23y):
+    /// yellow-green orchard, blossom and parasol trees.
     pub const SOLARIA_V2: Self = Self {
         flora: crate::flora_kit::FloraKit::Solaria,
         ..Self::SOLARIA_V1

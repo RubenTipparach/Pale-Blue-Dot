@@ -59,6 +59,13 @@ struct Look {
     mie: f32,
     absorption_per_m: (f32, f32, f32),
     deep_color: (f32, f32, f32),
+    /// Its shallows' colour and the light's absorption on the way down
+    /// (water.ron's fields of the same names; Tenebris's when not named):
+    /// Solaria's purple sea (design 23y).
+    #[serde(default)]
+    shallow_color: Option<(f32, f32, f32)>,
+    #[serde(default)]
+    downwell_per_m: Option<(f32, f32, f32)>,
     /// The air shell's share of the radius (design 23y); Tenebris's when
     /// not named.
     #[serde(default = "tenebris_shell")]
@@ -77,6 +84,20 @@ fn one() -> f32 {
 }
 
 impl Look {
+    /// Its water over `water`: absorption and deep colour, and its shallows
+    /// and downwelling where it names them.
+    fn water(&self, water: &mut pbd_app::config::WaterSettings) {
+        let v = |c: (f32, f32, f32)| [c.0, c.1, c.2];
+        water.absorption_per_m = v(self.absorption_per_m);
+        water.deep_color = v(self.deep_color);
+        if let Some(c) = self.shallow_color {
+            water.shallow_color = v(c);
+        }
+        if let Some(c) = self.downwell_per_m {
+            water.downwell_per_m = v(c);
+        }
+    }
+
     /// Its sky as the engine's [`pbd_app::sky::SkyLook`].
     fn sky(&self) -> pbd_app::sky::SkyLook {
         pbd_app::sky::SkyLook {
@@ -816,12 +837,7 @@ fn apply_look(world: &mut World, target: Option<usize>) {
                 .as_ref()
                 .map(|h| h.water.clone())
                 .unwrap_or_else(|| world.resource::<pbd_app::config::WaterSettings>().clone());
-            water.absorption_per_m = [
-                look.absorption_per_m.0,
-                look.absorption_per_m.1,
-                look.absorption_per_m.2,
-            ];
-            water.deep_color = [look.deep_color.0, look.deep_color.1, look.deep_color.2];
+            look.water(&mut water);
             world.insert_resource(water);
             // nothing grows on a world without air: no grass, flowers or bushes
             let mut scatter = world
@@ -867,12 +883,7 @@ pub fn launch_look(world: &mut World) {
     sky.publish();
     *world.resource_mut::<pbd_app::sky::SkyLook>() = sky;
     let mut water = world.resource::<pbd_app::config::WaterSettings>().clone();
-    water.absorption_per_m = [
-        look.absorption_per_m.0,
-        look.absorption_per_m.1,
-        look.absorption_per_m.2,
-    ];
-    water.deep_color = [look.deep_color.0, look.deep_color.1, look.deep_color.2];
+    look.water(&mut water);
     world.insert_resource(water);
     if !look.air {
         let mut scatter = world.resource::<pbd_app::config::ScatterSettings>().clone();

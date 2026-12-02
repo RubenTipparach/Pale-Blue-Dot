@@ -1284,6 +1284,22 @@ also needs Fire and is a trunk leaf.
        (2003; the cacti in it are the flora roster's, made Barren in its
        own step).
 
+       **Solaria's greens, the owner's choice (2026-12-02):** "I dont like
+       teal plants, maybe a more vibrant yellowish green? or just vibrant
+       green plants?" Solaria's flora and green ground cover are now a
+       vibrant yellow-green (lime-leaning, brighter and more saturated than
+       Tenebris's greens): `tools/art/flora_sheets.py`'s GREENS "lime" in
+       `verdigris_garden`, the atlas rebuilt, the roster's tuft ramps and
+       means read off it again. The pure vibrant green is drawn beside it
+       for the owner to pick (`preview-solaria-greens.png`,
+       `tools/art/solaria_greens.py`); "teal" stays in the script as the
+       first palette. The purple sea and the lilac sky stay. The sea now
+       also names its shallows' colour and the light's absorption on the
+       way down (`world_looks.ron`'s optional `shallow_color` and
+       `downwell_per_m`): with only the deep colour and absorption set,
+       Tenebris's teal shallows showed and the sea read green
+       (`preview-solaria-sea.png` is after).
+
        **The flora kits, built (2026-12-02).** As designed, with these
        findings:
        - Sequoia 1003 also halves v2's tree densities (fields 34, jungle 60
