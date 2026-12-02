@@ -169,6 +169,9 @@ pub struct IntroCutscene {
     /// Where the camera is held, planet frame, once it is parked far out
     /// (`intro_worlds::PARK_M`).
     park: DVec3,
+    /// Which world the engine's planet is, and the frame of the one being
+    /// visited (design 23t), written by `intro_planet::drive`.
+    pub(super) live: super::intro_planet::LiveFrame,
 }
 
 /// Where the cutscene's camera is this frame, for the worlds' placing.
@@ -211,7 +214,7 @@ impl IntroCutscene {
 
     /// The time the camera is at, s into the cutscene: the sweep while
     /// warming.
-    fn shown_t(&self) -> f64 {
+    pub(super) fn shown_t(&self) -> f64 {
         if self.state != IntroState::Warming {
             return self.t;
         }
@@ -227,12 +230,28 @@ impl IntroCutscene {
         (t >= question).then(|| shots::after(camp, t - question))
     }
 
+    /// The camp's up, planet frame, while it plays.
+    pub(super) fn camp_up(&self) -> Option<DVec3> {
+        self.camp.as_ref().map(|c| c.up)
+    }
+
+    /// System frame to Tenebris's planet frame at the held clock.
+    pub(super) fn home_turn(&self) -> DQuat {
+        self.turn
+    }
+
+    /// When the question begins and the morning, s into the cutscene.
+    pub(super) fn question_and_morning(&self) -> Option<(f64, f64)> {
+        let q = talk::After::of(self.voyage.as_ref()?).question;
+        Some((q, q + shots::QUESTION_S + shots::VORTEX_S))
+    }
+
     /// The voyage, while the cutscene has one.
     pub fn voyage(&self) -> Option<&Arc<Voyage>> {
         self.voyage.as_ref()
     }
 
-    fn driving(&self) -> bool {
+    pub(super) fn driving(&self) -> bool {
         matches!(self.state, IntroState::Warming | IntroState::Playing) && self.voyage.is_some()
     }
 }
@@ -511,6 +530,7 @@ pub fn advance(
     materials: Res<Assets<StandardMaterial>>,
     mut black: Query<&mut BackgroundColor, With<IntroBlack>>,
     count: Option<Res<pbd_app::loading::FrameCount>>,
+    live: Option<Res<super::intro_planet::LivePlanet>>,
 ) {
     let frame = count.map_or(0, |c| c.0);
     let Some(voyage) = intro.voyage.as_ref().map(|v| v.duration) else {
@@ -549,7 +569,10 @@ pub fn advance(
             }
         }
         IntroState::Playing => {
-            intro.t += time.delta_secs_f64();
+            // the clock waits on a world not yet in place (design 23t)
+            if !live.as_ref().is_some_and(|l| l.hold) {
+                intro.t += time.delta_secs_f64();
+            }
             let alpha = (1.0 - intro.t / FADE_IN_S).clamp(0.0, 1.0) as f32;
             for mut colour in &mut black {
                 colour.0 = Color::BLACK.with_alpha(alpha);
@@ -903,12 +926,41 @@ fn place(
                 (f.eye, f.look, None, false)
             }
         }
+    } else if let Some((f, v)) = intro
+        .live
+        .visit
+        .map(|f| (f, t - VOYAGE_AT))
+        .filter(|(f, v)| f.holds(voyage.view_at(*v).eye(), *v))
+    {
+        // Visiting a world the engine's planet is (design 23t): the camera and
+        // the saucer in its frame, everything else drawn round the camera.
+        let view = voyage.view_at(v);
+        let (ship, attitude) = voyage.saucer_at(v);
+        let at = view.eye();
+        let eye = f.planet(at.p);
+        now.0 = Some(super::intro_worlds::Now {
+            parked: true,
+            visit: Some(f.landing),
+            cam: at,
+            cam_render: render_of(eye, physics, render),
+            cam_rot: (f.turn * view.look).as_quat(),
+            turn: f.turn,
+            v,
+            warming: intro.state == IntroState::Warming,
+        });
+        (
+            eye,
+            f.turn * view.look,
+            Some((f.planet(voyage.to_sys(ship, f.sys)), f.turn * attitude)),
+            false,
+        )
     } else {
         let v = t - VOYAGE_AT;
         let view = voyage.view_at(v);
         let (ship, attitude) = voyage.saucer_at(v);
         let at = view.eye();
-        let parked = at.sys != 0 || at.p.length() > super::intro_worlds::PARK_M;
+        // Tenebris drawn by the engine only while its planet is Tenebris's
+        let parked = at.sys != 0 || at.p.length() > super::intro_worlds::PARK_M || !intro.live.home;
         // Parked far out: the camera held still, the saucer drawn from its exact
         // offset to the camera; otherwise both from their planet-frame places.
         let eye = if parked {
@@ -922,6 +974,7 @@ fn place(
         }
         now.0 = Some(super::intro_worlds::Now {
             parked,
+            visit: None,
             cam: at,
             cam_render,
             cam_rot: (intro.turn * view.look).as_quat(),
@@ -1095,10 +1148,16 @@ pub fn stage_people(
     if let Some((voyage, (_, h, _))) = pee.as_ref() {
         let w = &voyage.landings[0];
         let q = voyage.spot;
-        let feet = intro.turn * w.kit_point(q.x, q.y + h, q.z);
+        // in Sequoia's own frame while the engine's planet is Sequoia
+        let visit = intro.live.visit.filter(|f| f.landing == 0);
+        let (to_planet, turn): (Box<dyn Fn(DVec3) -> DVec3>, DQuat) = match visit {
+            Some(f) => (Box::new(move |p| f.planet(p)), f.turn),
+            None => (Box::new(|p| intro.turn * p), intro.turn),
+        };
+        let feet = to_planet(w.kit_point(q.x, q.y + h, q.z));
         let k = h / (voyage.pee_over_m - 2.0);
         let a = std::f64::consts::PI + k * 3.0;
-        let forward = intro.turn * (w.t * a.sin() + w.z * a.cos());
+        let forward = turn * (w.t * a.sin() + w.z * a.cos());
         folk.visit(
             ZIB_QUO[1],
             feet,
@@ -1107,7 +1166,7 @@ pub fn stage_people(
             Some(pbd_core::townsfolk::look::alien(1)),
             0,
         );
-        folk.stand_on(ZIB_QUO[1], intro.turn * w.center);
+        folk.stand_on(ZIB_QUO[1], to_planet(w.center));
         let id = pbd_app::townsfolk::player_id(ZIB_QUO[1]);
         folk.set_expression(id, pbd_core::townsfolk::face::Expression::Happy, 0.5);
         was.1 = true;
@@ -1323,20 +1382,40 @@ pub fn stage_after(
     }
 }
 
-/// The saucer in Tenebris's shadow (design 23l): its hull takes the share
-/// of the sun the planet leaves it, its lamp over the hull with it; its
-/// glowing lamps, rim and portholes stay lit.
+/// How high over Tenebris's sea the saucer is still drawn lit as the
+/// terrain is, m: the camp's shots, the beam, the lift-off and the morning
+/// all stand well under it, and the field's sun ends at the receiver's own
+/// horizon, which a few hundred metres up is still the true one.
+const SAUCER_NEAR_M: f64 = 600.0;
+
+/// The light the far saucer keeps in Tenebris's full shadow: none of the
+/// sun reaches the umbra, and the scene's sun (unshadowed, 15,000 lux, from
+/// under the horizon at night) would wash its underside white at the
+/// night's exposure. Its glow maps stay lit.
+const SAUCER_SHADED_FLOOR: f32 = 0.0;
+
+/// The saucer's light (design 23l, 23u). Low over Tenebris it is the
+/// [`super::intro_models::SaucerNear`] copy, lit as the terrain is (the
+/// terrain's sun with its shadows, the sky's fill, the light field and its
+/// lamps, the belly's among them); out in space the
+/// [`super::intro_models::SaucerFar`] copy, lit by the scene's sun and
+/// taking the share of it the planet leaves it, its lamp over the hull with
+/// it. Either way its glowing lamps, rim and portholes stay lit.
 #[allow(clippy::type_complexity, clippy::too_many_arguments)]
 pub fn shade_saucer(
     intro: Res<IntroCutscene>,
     sun: Res<pbd_app::sky::Sun>,
-    physics: Res<pbd_app::PhysicsFrame>,
     render: Res<pbd_app::planet::PlanetRenderFrame>,
     saucers: Query<&Transform, With<IntroSaucer>>,
     parts: Query<&MeshMaterial3d<StandardMaterial>, With<super::intro_models::SaucerPart>>,
     mut lamps: Query<&mut PointLight, With<super::intro_models::HullLamp>>,
+    mut groups: ParamSet<(
+        Query<&mut Visibility, With<super::intro_models::SaucerNear>>,
+        Query<&mut Visibility, With<super::intro_models::SaucerFar>>,
+    )>,
+    now: Res<IntroNow>,
     mut materials: ResMut<Assets<StandardMaterial>>,
-    mut seen: Local<Option<i8>>,
+    mut seen: Local<(Option<i8>, Option<bool>)>,
 ) {
     if !intro.driving() {
         return;
@@ -1345,25 +1424,71 @@ pub fn shade_saucer(
         return;
     };
     // The saucer's planet-frame place, from its render place in f64.
-    let p = at.translation.as_dvec3() + render.origin + physics.0.origin;
-    let star = sun.clock.sky_from_system().as_dquat()
-        * pbd_core::system::System::star_from_home(sun.clock);
-    let lit = pbd_core::system::sunlight_past(
-        p,
-        DVec3::ZERO,
-        f64::from(pbd_app::planet::PLANET_RADIUS),
-        star,
-    ) as f32;
+    let p = at.translation.as_dvec3() - render.center;
+    let over = p.length() - f64::from(pbd_app::planet::PLANET_RADIUS);
+    let away = now.0.is_some_and(|n| n.parked && n.visit.is_none());
+    let near = !away && over < SAUCER_NEAR_M;
+    if seen.1 != Some(near) {
+        seen.1 = Some(near);
+        info!(
+            "INTRO_SAUCER_LIGHT t={:.1} {} ({over:.0} m over the sea)",
+            intro.shown_t(),
+            if near { "as the terrain" } else { "by the sun" }
+        );
+    }
+    let (show_near, show_far) = if near {
+        (Visibility::Inherited, Visibility::Hidden)
+    } else {
+        (Visibility::Hidden, Visibility::Inherited)
+    };
+    for mut v in &mut groups.p0() {
+        v.set_if_neq(show_near);
+    }
+    for mut v in &mut groups.p1() {
+        v.set_if_neq(show_far);
+    }
+    // The share of the star it sees: on the voyage from its own place on
+    // the route (never the parked camera's), round the camp from where it
+    // is drawn, planet frame.
+    let t = intro.shown_t();
+    let on_voyage = intro
+        .voyage
+        .as_ref()
+        .filter(|v| t >= VOYAGE_AT && t < talk::After::of(v).question);
+    let lit = match on_voyage {
+        Some(voyage) => voyage.sun_on_saucer(t - VOYAGE_AT) as f32,
+        None => {
+            let star = sun.clock.sky_from_system().as_dquat()
+                * pbd_core::system::System::star_from_home(sun.clock);
+            pbd_core::system::sunlight_past(
+                at.translation.as_dvec3() - render.center,
+                DVec3::ZERO,
+                f64::from(pbd_app::planet::PLANET_RADIUS),
+                star,
+            ) as f32
+        }
+    };
     let tenth = (lit * 10.0).round() as i8;
-    if *seen != Some(tenth) {
-        *seen = Some(tenth);
+    if seen.0 != Some(tenth) {
+        seen.0 = Some(tenth);
         info!(
             "INTRO_SHADE t={:.1} sun on the saucer {lit:.2}",
             intro.shown_t()
         );
     }
+    let k = lit.clamp(0.0, 1.0).max(SAUCER_SHADED_FLOOR);
     for material in &parts {
-        super::scene::shade(&mut materials, &material.0, lit);
+        let Some(m) = materials.get(&material.0) else {
+            continue;
+        };
+        if (m.base_color.to_linear().red - k).abs() > 0.004
+            && let Some(m) = materials.get_mut(&material.0)
+        {
+            // the sun's specular goes with it: a black hull under an
+            // unshadowed sun still shines
+            m.base_color = Color::linear_rgb(k, k, k);
+            m.reflectance = 0.5 * k;
+        }
     }
     for mut lamp in &mut lamps {
         let want = 600_000.0 * lit;

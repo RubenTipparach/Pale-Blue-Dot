@@ -823,6 +823,99 @@ also needs Fire and is a trunk leaf.
        - The ported kits (`tools/art/intro_kits.py`, `intro_kits.glb`) are
          removed when the planets replace them.
 
+       **Built (2026-12-02).**
+       - **Generators** (`planet_gen::worlds`, `TerrainConfig::for_generator`):
+         Sequoia 1001, Necromoria 2001, Solaria 3001, Metropoline 4001, each
+         the world's number times a thousand plus its version, carried by the
+         app's table beside Tenebris's versions and never by `for_version`,
+         so no save can name one (a test). Each is Tenebris's newest ground on
+         its own seed with its own terms: Sequoia an archipelago (80% sea, a
+         lower island gate, more rivers, few deserts, dense groves);
+         Necromoria all land lifted clear of its sea, rock waste and bare
+         mountain, no water, ice, rivers, swamps, sea life, sand, grass or
+         trees; Solaria wet and green; Metropoline broad plains. Pinned by
+         their top-block digests and held to their character by a census.
+       - **Their look is data** (`assets/config/world_looks.ron`): the sheet
+         each biome draws from (Sequoia's redwood and sporewood, Necromoria's
+         basalt and regolith), the air (Sequoia's red-heavy dusty scatter;
+         Necromoria none, so no shell, no cloud and no clutter), the water's
+         absorption and deep colour (Sequoia's green). `sky::SkyLook`,
+         `planet::set_biome_sheets` and the water settings carry it in.
+       - **One live planet** (`desktop/intro_planet.rs`): the voyage knows
+         when the camera is within six radii of each world
+         (`Voyage::visits`) and when it leaves Tenebris; from the moment it
+         leaves the last world the next world's generator is switched in and
+         its globe built on a thread (`PreparedPlanet::build`, 0.8 to 1.5 s
+         measured), then put in place (`install_prepared`), its fine tiers
+         following as the LOD does. A world not in place when the camera
+         comes near holds the cutscene's clock (none did). While it is not
+         Tenebris, Tenebris's towns' ground and roads are set aside and its
+         things in the world (towns' pieces, animals, the camp) hidden and
+         its bodies held still; Tenebris and the catalog's bodies are drawn
+         round the camera as spheres, Tenebris's and the visited worlds' in
+         maps made from their generators (`tools/art/world_maps.py`,
+         `examples/body_map.rs`). At the question the generator goes back to
+         the world's own version with its towns' ground, roads and the
+         player's edits, built round the camp during the dish and the vortex,
+         and the morning is the world they slept in (a test: an old world's
+         ground is the same cell for cell after every world is visited).
+       - **Where a world is put** (`Landing::planet_frame`): its star onto
+         the planet frame's sun, so the terrain's light, the sky and the time
+         of day are the landing's, turned about it to the best ground on that
+         circle (land the whole run, low under the flight, a river past the
+         bank for the pee break), and lifted so the kit's ground is the
+         planet's: the flight's heights are over the ground it comes down to.
+       - **The kits are gone**: `tools/art/intro_kits.py`, `intro_kits.glb`,
+         `intro_kits.ron` and `intro_kit_props.ron` and their loading. The far
+         worlds are 4,800 m (`intro_worlds.ron`), Necromoria's flight 24 m
+         over its ground.
+       - Not yet: Metropoline is a plain night world (its city from the
+         towns' generator is the next step); a far star's colour does not
+         tint the terrain's sun; the catalog's map of Sequoia is now its
+         generator's.
+
+    u. **The saucer lit as the terrain is, and in Tenebris's shadow**
+       (owner, 2026-12-02: "Spaceship still has incorrect lighting when it
+       comes to abduct the player", and "There's no planet shadow on the
+       saucer"). Found: the saucer was a `StandardMaterial` lit by the
+       scene's own sun, a `DirectionalLight` of 15,000 lux with no shadows
+       that at night shines up from under the horizon. 23l's share of the
+       sun did go on every drawn part, but over a starlit floor of 0.04:
+       600 lux on the underside at the night's exposure, so the belly read
+       mint-white over a dark camp (`step3-the-beam.png`), and the climb
+       out of the shadow showed no change. Its specular (a black base
+       colour still reflects 4% of an unshadowed sun) went untouched. And
+       on the voyage the share was taken where the saucer was drawn, which
+       while the camera is parked far out is not where it is.
+       Now the saucer is drawn twice and one copy shows:
+       - **Near Tenebris** (under 600 m over the sea, in Aubade, the camera
+         not parked: the camp's shots, the beam, the lift-off, the morning)
+         the copy under `LitByField` and `LitLikeTerrain`, lit as the
+         ground is: the terrain's sun with its shadows (none at night), the
+         sky's fill, and the light field's lamps, the belly's light among
+         them (`carried_light::NearLights`). Only the glow maps glow: the
+         rim's lamps, the dome's portholes and cap, and the well's lit
+         ceiling. Seen from under the beam at night it is dark green-grey
+         panels with the lit well and the lamp ring
+         (`step6-saucer-light-beam-before-after.png`).
+       - **Out in space** the sun-lit copy, its base colour and its
+         specular (`reflectance`) both times the share of the star it sees,
+         with no floor: in the umbra only its lamps glow. The share is
+         `Voyage::sun_on_saucer` at its own place on the route
+         (`saucer_at`), in the system frame; round the camp from where it
+         is drawn, planet frame (`translation - PlanetRenderFrame::center`).
+         A test flies the route out of a night camp: dark 5 s up, then a
+         penumbra (0.6 s at the saucer's speed) brightening without
+         flicker, then full sun. In the game the climb from the camp at
+         22:00 is dark with its lamps and portholes lit to 59.5 s, through
+         the penumbra to 60.0 s, sunlit after
+         (`step6-saucer-shadow-climb-sequence.png`, `-penumbra.png`).
+         The penumbra reads short on screen: at the night's exposure a
+         twentieth of the sun is already bright.
+       The cabin is only ever seen from inside, by its own lamps. The
+       catalog's bodies keep 23l's shading.
+
+
 ## Open questions (recommendations taken, ask only with screenshots)
 
 - Bedroll recipe: 6 fibre (recommended) or fibre and a hide.

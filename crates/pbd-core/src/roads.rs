@@ -1482,6 +1482,19 @@ thread_local! {
         const { std::cell::RefCell::new((u64::MAX, None)) };
 }
 
+/// The installed road cells, to put back with [`reinstall_cleared`].
+pub fn installed_cleared() -> Option<std::sync::Arc<Cleared>> {
+    CLEARED.read().unwrap_or_else(|e| e.into_inner()).clone()
+}
+
+/// Install road cells taken earlier by [`installed_cleared`], or none
+/// (`intro-cutscene` design 23t).
+pub fn reinstall_cleared(cleared: Option<std::sync::Arc<Cleared>>) {
+    let _held = crate::settlement::ground::installing();
+    *CLEARED.write().unwrap_or_else(|e| e.into_inner()) = cleared;
+    CLEARED_GENERATION.fetch_add(1, std::sync::atomic::Ordering::AcqRel);
+}
+
 /// Install the world's road cells, or none.
 pub fn install_cleared(cleared: Option<Cleared>) {
     let _held = crate::settlement::ground::installing();

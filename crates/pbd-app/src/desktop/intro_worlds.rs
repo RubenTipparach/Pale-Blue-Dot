@@ -1,9 +1,10 @@
 //! The worlds the intro's saucer comes down to (`intro-cutscene` design 9,
-//! 10, 14, 17 and 23q): Sequoia's grove and the three far star systems'
-//! kits (baked by `tools/art/intro_kits.py`), the far worlds' spheres in
-//! their maps, each far system's star, the air round a world, the dust that
-//! streaks past between the stars, the photographs' flashes, and the pee
-//! break's trickle.
+//! 10, 14, 17, 23q and 23t), as seen from afar: the far worlds' spheres and
+//! Tenebris's in maps made from their generators (`tools/art/world_maps.py`),
+//! the catalog's bodies round the camera, each far system's star, the air
+//! round a world, the dust that streaks past between the stars, the
+//! photographs' flashes, and the pee break's trickle. Near a world the
+//! engine's own planet is that world (`intro_planet`).
 //!
 //! - **Frames.** The route's places are a star system and f64 metres in its
 //!   frame (`pbd_core::intro::Place`). While the camera is near home they go
@@ -15,9 +16,6 @@
 //!   however many light years out.
 //! - **Scaled space.** Anything further than [`SCALED_M`] is drawn at that
 //!   distance, scaled by the same factor, so it covers the same angle.
-//! - **Levels of detail by height.** A kit fades in over a second when the
-//!   saucer comes under its height and out when it climbs back (design 10:
-//!   a fade is a moment in time); the sphere under it stays.
 //! - **Light.** In a far system the scene's key light is its star's, in its
 //!   colour, from where the star stands; out there no light field reaches.
 
@@ -27,18 +25,6 @@ use bevy::math::{DQuat, DVec3};
 use bevy::mesh::PrimitiveTopology;
 use bevy::prelude::*;
 use pbd_core::intro::{Place, Voyage};
-use serde::Deserialize;
-
-use super::intro_models::parts;
-
-const KITS_GLB: &[u8] = include_bytes!("../../../../assets/models/props/intro_kits.glb");
-const KITS_RON: &str = include_str!("../../../../assets/models/props/intro_kits.ron");
-const KIT_PROPS_RON: &str = include_str!("../../../../assets/models/props/intro_kit_props.ron");
-const POWER_GLB: &[u8] = include_bytes!("../../../../assets/models/props/power_props.glb");
-const POWER_RON: &str = include_str!("../../../../assets/models/props/power_props.ron");
-const AUTOMATION_GLB: &[u8] =
-    include_bytes!("../../../../assets/models/props/automation_props.glb");
-const AUTOMATION_RON: &str = include_str!("../../../../assets/models/props/automation_props.ron");
 
 /// Past this far from Tenebris the camera is parked and the far things are
 /// drawn round it, m (the step 2 voyage went out this far in the planet's
@@ -51,52 +37,14 @@ pub const SCALED_M: f64 = 2.0e6;
 /// How many dust streaks fly past between the stars (M41's 260).
 const DUST: usize = 160;
 
-/// A kit's row in `intro_kits.ron`: the meshes' rows have a tint, a glow
-/// colour and an opacity besides the common columns.
-#[derive(Clone, Debug, Deserialize)]
-struct KitRow {
-    model: String,
-    part: String,
-    texture: String,
-    #[serde(default)]
-    glow: Option<String>,
-    #[allow(dead_code)]
-    height_m: f32,
-    #[serde(default)]
-    tint: Option<(f32, f32, f32)>,
-    #[serde(default)]
-    emissive: Option<(f32, f32, f32)>,
-    #[serde(default = "one")]
-    alpha: f32,
-}
-
-fn one() -> f32 {
-    1.0
-}
-
-/// A baked prop placed in a kit (`intro_kit_props.ron`).
-#[derive(Clone, Debug, Deserialize)]
-struct KitProp {
-    kit: String,
-    file: String,
-    prefix: String,
-    at: (f32, f32, f32),
-    turn: (f32, f32, f32),
-    #[serde(default)]
-    tint: Option<(f32, f32, f32)>,
-}
-
-/// A landing's kit, by its index in `Voyage::landings`.
-#[derive(Component)]
-pub struct WorldKit(pub usize);
-
-/// A kit's material, with the opacity it is drawn at when whole.
-#[derive(Component)]
-pub struct KitLook(pub f32);
-
 /// A far world's sphere, by its landing.
 #[derive(Component)]
 pub struct FarSphere(pub usize);
+
+/// Tenebris's sphere, drawn while the engine's planet is not Tenebris or
+/// the camera is parked far out (design 23t).
+#[derive(Component)]
+pub struct HomeSphere;
 
 /// A star (by its body in `Voyage::bodies`): its ball and its glow.
 #[derive(Component)]
@@ -134,7 +82,12 @@ pub struct WorldsUi;
 /// and its render translation. Written by the cutscene's placing.
 #[derive(Clone, Copy, Debug)]
 pub struct Now {
+    /// Everything drawn round the camera from its offset to it (far out, or
+    /// while the engine's planet is not Tenebris).
     pub parked: bool,
+    /// The landing whose world the engine's planet is and the camera is at
+    /// (design 23t): its sphere, kit and air are the engine's planet's.
+    pub visit: Option<usize>,
     pub cam: Place,
     pub cam_render: Vec3,
     /// The camera's turn, render space.
@@ -269,119 +222,40 @@ pub fn spawn(
     materials: &mut Assets<StandardMaterial>,
     images: &mut Assets<Image>,
 ) {
-    let rows: Vec<KitRow> = ron::from_str(KITS_RON).expect("intro_kits.ron");
-    let baked = pbd_app::models::read_glb(KITS_GLB).expect("intro_kits.glb");
-    let placed: Vec<KitProp> = ron::from_str(KIT_PROPS_RON).expect("intro_kit_props.ron");
-    let power = parts(POWER_GLB, POWER_RON, "power_props");
-    let automation = parts(AUTOMATION_GLB, AUTOMATION_RON, "automation_props");
     let halo = radial(images);
     let hidden = (Transform::from_xyz(0.0, -1.0e6, 0.0), Visibility::Hidden);
     let far = || bevy::camera::visibility::NoFrustumCulling;
     for (i, landing) in voyage.landings.iter().enumerate() {
-        // the kit
-        let root = commands.spawn((WorldKit(i), WorldsUi, hidden, far())).id();
-        for row in rows.iter().filter(|r| r.part == landing.kit) {
-            let Some(mesh) = baked.iter().find(|m| m.name == row.model) else {
-                continue;
-            };
-            let night = landing.night;
-            let look = StandardMaterial {
-                base_color: row.tint.map_or(Color::WHITE, colour).with_alpha(row.alpha),
-                base_color_texture: Some(texture(assets, &row.texture)),
-                emissive: match (row.emissive, &row.glow) {
-                    // a glow map lights at night (the city's windows); a glow colour always
-                    (Some(c), Some(_)) if night => LinearRgba::from(colour(c)) * 1.5,
-                    (Some(_), Some(_)) => LinearRgba::BLACK,
-                    (Some(c), None) => LinearRgba::from(colour(c)) * 2.0,
-                    _ => LinearRgba::BLACK,
-                },
-                emissive_texture: row.glow.as_deref().map(|g| texture(assets, g)),
-                perceptual_roughness: 0.9,
-                reflectance: 0.1,
-                alpha_mode: if row.alpha < 1.0 {
-                    AlphaMode::Blend
-                } else {
-                    AlphaMode::Opaque
-                },
-                double_sided: true,
-                cull_mode: None,
-                ..default()
-            };
-            commands.spawn((
-                Mesh3d(meshes.add(mesh.to_mesh())),
-                MeshMaterial3d(materials.add(look)),
-                KitLook(row.alpha),
-                Transform::default(),
-                ChildOf(root),
-            ));
-        }
-        for prop in placed.iter().filter(|p| p.kit == landing.kit) {
-            let set = if prop.file == "power" {
-                &power
-            } else {
-                &automation
-            };
-            let holder = commands
-                .spawn((
-                    Transform::from_xyz(prop.at.0, prop.at.1, prop.at.2).with_rotation(
-                        Quat::from_euler(EulerRot::XYZ, prop.turn.0, prop.turn.1, prop.turn.2),
-                    ),
-                    Visibility::Inherited,
-                    ChildOf(root),
-                ))
-                .id();
-            for (mesh, row) in set
-                .iter()
-                .filter(|(_, r)| r.model.starts_with(&prop.prefix))
-            {
-                // the turning parts at their pivots (`power.rs`, `automation.rs`)
-                let pivot = match row.part.as_str() {
-                    "windmill_sails" => Vec3::new(0.0, 4.1, 1.05),
-                    "water_mill_wheel" => Vec3::new(1.8, 0.9, 0.0),
-                    p if p.starts_with("noria_") && row.model != "noria_frame" => {
-                        Vec3::new(0.0, 1.9, 0.0)
-                    }
-                    _ => Vec3::ZERO,
-                };
-                let look = super::intro_models::material(assets, row, 0.0, prop.tint.map(colour));
-                commands.spawn((
-                    Mesh3d(meshes.add(mesh.clone())),
-                    MeshMaterial3d(materials.add(look)),
-                    KitLook(1.0),
-                    Transform::from_translation(pivot),
-                    ChildOf(holder),
-                ));
-            }
-        }
-        // the pee break's trickle and rings, in Sequoia's kit
+        // the pee break's trickle and rings, at Sequoia's river bank
         if i == 0 {
             let drop = meshes.add(Sphere::new(0.035).mesh().ico(1).expect("ico"));
             let water = materials.add(glow(Color::srgba(0.93, 0.90, 0.76, 0.8), None));
             for k in 0..16 {
                 commands.spawn((
                     Trickle(k),
+                    WorldsUi,
                     Mesh3d(drop.clone()),
                     MeshMaterial3d(water.clone()),
                     Transform::default(),
                     Visibility::Hidden,
-                    ChildOf(root),
                 ));
             }
             let ring = meshes.add(Annulus::new(0.85, 1.0).mesh().resolution(28));
             for k in 0..2 {
                 commands.spawn((
                     Ripple(k),
+                    WorldsUi,
                     Mesh3d(ring.clone()),
                     MeshMaterial3d(materials.add(glow(Color::srgba(0.92, 0.96, 0.93, 0.0), None))),
-                    Transform::from_rotation(Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2)),
+                    Transform::default(),
                     Visibility::Hidden,
-                    ChildOf(root),
                 ));
             }
         }
-        // a far world's sphere, in its map (Sequoia's is the catalog's, drawn by the sky)
+        // a far world's sphere, in its generator's map (Sequoia's is the catalog's, drawn by
+        // the sky)
         if landing.sys > 0 {
-            let map = format!("bodies:map_{}", landing.id);
+            let map = format!("bodies:map_{}_v1", landing.id);
             let night = landing.night;
             commands.spawn((
                 FarSphere(i),
@@ -424,6 +298,20 @@ pub fn spawn(
             ));
         }
     }
+    // Tenebris, as the sky draws a body, in its generator's map
+    commands.spawn((
+        HomeSphere,
+        WorldsUi,
+        Mesh3d(meshes.add(Sphere::new(1.0).mesh().uv(96, 48))),
+        MeshMaterial3d(materials.add(StandardMaterial {
+            base_color_texture: Some(texture(assets, "bodies:map_home")),
+            perceptual_roughness: 1.0,
+            reflectance: 0.0,
+            ..default()
+        })),
+        hidden,
+        far(),
+    ));
     // each star: Aubade's (drawn while the camera is parked, as the sky's sun is not) and the far ones
     let mut stars: Vec<usize> = voyage.landings.iter().map(|l| l.star).collect();
     stars.dedup();
@@ -528,18 +416,6 @@ pub fn pee_at(voyage: &Voyage, v: f64) -> Option<(f64, f64, f64)> {
 
 type Q<'w, 's, C, F = ()> = Query<'w, 's, C, F>;
 
-type Kits<'w, 's> = Q<
-    'w,
-    's,
-    (
-        &'static WorldKit,
-        &'static mut Transform,
-        &'static mut Visibility,
-        &'static Children,
-    ),
->;
-type Looks<'w, 's> = Q<'w, 's, (&'static KitLook, &'static MeshMaterial3d<StandardMaterial>)>;
-
 /// Place everything of the worlds for this frame (after the camera's own
 /// placing, `intro::settle`), the sky's own sun and bodies hidden while the
 /// camera is parked far out, and the key light in a far system.
@@ -549,12 +425,10 @@ pub fn place(
     now: Res<super::intro::IntroNow>,
     physics: Res<pbd_app::PhysicsFrame>,
     render: Res<pbd_app::planet::PlanetRenderFrame>,
-    mut kits: Kits,
-    looks: Looks,
-    mut spheres: Q<(&FarSphere, &mut Transform, &mut Visibility), Without<WorldKit>>,
+    mut spheres: Q<(&FarSphere, &mut Transform, &mut Visibility), Without<HomeSphere>>,
     mut stars: Q<
         (&StarBall, &mut Transform, &mut Visibility),
-        (Without<WorldKit>, Without<FarSphere>),
+        (Without<HomeSphere>, Without<FarSphere>),
     >,
     mut shells: Q<
         (
@@ -563,7 +437,7 @@ pub fn place(
             &mut Visibility,
             &MeshMaterial3d<StandardMaterial>,
         ),
-        (Without<WorldKit>, Without<FarSphere>, Without<StarBall>),
+        (Without<HomeSphere>, Without<FarSphere>, Without<StarBall>),
     >,
     mut dust: Q<
         (
@@ -573,7 +447,7 @@ pub fn place(
             &MeshMaterial3d<StandardMaterial>,
         ),
         (
-            Without<WorldKit>,
+            Without<HomeSphere>,
             Without<FarSphere>,
             Without<StarBall>,
             Without<AirShell>,
@@ -587,7 +461,7 @@ pub fn place(
             &MeshMaterial3d<StandardMaterial>,
         ),
         (
-            Without<WorldKit>,
+            Without<HomeSphere>,
             Without<FarSphere>,
             Without<StarBall>,
             Without<AirShell>,
@@ -597,7 +471,7 @@ pub fn place(
     mut trickles: Q<
         (&Trickle, &mut Transform, &mut Visibility),
         (
-            Without<WorldKit>,
+            Without<HomeSphere>,
             Without<FarSphere>,
             Without<StarBall>,
             Without<AirShell>,
@@ -613,7 +487,7 @@ pub fn place(
             &MeshMaterial3d<StandardMaterial>,
         ),
         (
-            Without<WorldKit>,
+            Without<HomeSphere>,
             Without<FarSphere>,
             Without<StarBall>,
             Without<AirShell>,
@@ -626,7 +500,7 @@ pub fn place(
         (&mut Transform, &mut DirectionalLight),
         (
             With<super::scene::SunLight>,
-            Without<WorldKit>,
+            Without<HomeSphere>,
             Without<FarSphere>,
             Without<StarBall>,
             Without<AirShell>,
@@ -636,20 +510,40 @@ pub fn place(
             Without<Ripple>,
         ),
     >,
-    mut hide: Q<
-        &mut Visibility,
-        (
-            Or<(With<super::scene::SystemBody>, With<pbd_app::sky::SunDisc>)>,
-            Without<WorldKit>,
-            Without<FarSphere>,
-            Without<StarBall>,
-            Without<AirShell>,
-            Without<Dust>,
-            Without<PhotoFlash>,
-            Without<Trickle>,
-            Without<Ripple>,
-        ),
-    >,
+    (mut home, mut bodies, mut disc, aubade): (
+        Q<(&mut Transform, &mut Visibility), With<HomeSphere>>,
+        Q<
+            (&super::scene::SystemBody, &mut Transform, &mut Visibility),
+            (
+                Without<HomeSphere>,
+                Without<FarSphere>,
+                Without<StarBall>,
+                Without<AirShell>,
+                Without<Dust>,
+                Without<PhotoFlash>,
+                Without<Trickle>,
+                Without<Ripple>,
+                Without<super::scene::SunLight>,
+                Without<pbd_app::sky::SunDisc>,
+            ),
+        >,
+        Q<
+            &mut Visibility,
+            (
+                With<pbd_app::sky::SunDisc>,
+                Without<HomeSphere>,
+                Without<FarSphere>,
+                Without<StarBall>,
+                Without<AirShell>,
+                Without<Dust>,
+                Without<PhotoFlash>,
+                Without<Trickle>,
+                Without<Ripple>,
+                Without<super::scene::SystemBody>,
+            ),
+        >,
+        Res<super::scene::Aubade>,
+    ),
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
     let materials = &mut *materials;
@@ -659,17 +553,17 @@ pub fn place(
     };
     let voyage = &*voyage;
     let render_of = |p: DVec3| super::intro::render_of(p, &physics, &render);
-    // the sky's sun and the catalog's bodies: hidden while parked (it draws its own stars)
+    // The sky's sun: the engine's own while its planet is the world the camera
+    // is at, so the sun seen is the one the ground is lit by (far out it draws
+    // its own stars).
     let parked = now.is_some_and(|n| n.parked);
-    for mut v in hide.iter_mut() {
-        let want = if parked {
-            Visibility::Hidden
-        } else {
+    let disc_on = now.is_none_or(|n| !n.parked || n.visit.is_some());
+    for mut v in disc.iter_mut() {
+        v.set_if_neq(if disc_on {
             Visibility::Inherited
-        };
-        if *v != want {
-            *v = want;
-        }
+        } else {
+            Visibility::Hidden
+        });
     }
     let set = |v: &mut Visibility, on: bool| {
         let want = if on {
@@ -682,8 +576,14 @@ pub fn place(
         }
     };
     let Some(now) = now else {
-        for (_, _, mut v, _) in kits.iter_mut() {
+        for (_, mut v) in home.iter_mut() {
             set(&mut v, false);
+        }
+        for (_, mut t, mut v) in bodies.iter_mut() {
+            v.set_if_neq(Visibility::Inherited);
+            if t.scale != Vec3::ONE {
+                t.scale = Vec3::ONE;
+            }
         }
         for (_, _, mut v) in spheres.iter_mut() {
             set(&mut v, false);
@@ -710,34 +610,61 @@ pub fn place(
     };
     let v = now.v;
     let at = |p: Place| render_at(&now, voyage, p, render_of);
-    let looks = &looks;
     let ship = voyage.ship_at(v);
-    // the kits, faded by height
-    for (kit, mut t, mut vis, children) in kits.iter_mut() {
-        let l = &voyage.landings[kit.0];
-        let w = if l.sys == now.cam.sys {
-            l.kit_weight(v) as f32
+    // The catalog's bodies: the sky places them while the engine's planet is
+    // Tenebris and the camera near it; otherwise round the camera, as the
+    // far worlds are (design 23t). The world visited is the engine's planet.
+    let visited = now.visit.map(|k| voyage.landings[k].id.as_str());
+    for (body, mut t, mut vis) in bodies.iter_mut() {
+        if !parked {
+            vis.set_if_neq(Visibility::Inherited);
+            if t.scale != Vec3::ONE {
+                t.scale = Vec3::ONE;
+            }
+            continue;
+        }
+        let id = aubade.0.bodies[body.0].id.as_str();
+        let sphere = voyage.bodies.iter().find(|b| b.sys == 0 && b.id == id);
+        let on = now.cam.sys == 0 && visited != Some(id) && sphere.is_some();
+        vis.set_if_neq(if on {
+            Visibility::Inherited
         } else {
-            0.0
+            Visibility::Hidden
+        });
+        let Some(b) = sphere.filter(|_| on) else {
+            continue;
         };
-        set(&mut vis, w > 0.0);
-        if w <= 0.0 {
+        let (p, s) = at(Place {
+            sys: 0,
+            p: b.center,
+        });
+        t.translation = p;
+        t.scale = Vec3::splat(s as f32);
+    }
+    // Tenebris itself, while it is not the engine's planet near the camera
+    for (mut t, mut vis) in home.iter_mut() {
+        let on = parked && now.cam.sys == 0;
+        set(&mut vis, on);
+        if !on {
             continue;
         }
         let (p, s) = at(Place {
-            sys: l.sys,
-            p: l.center + l.u * l.radius,
+            sys: 0,
+            p: DVec3::ZERO,
         });
         t.translation = p;
-        t.rotation = (now.turn * l.kit_turn()).as_quat();
-        t.scale = Vec3::splat(s as f32);
-        fade(children, looks, materials, w);
+        // its map is laid as the planet frame's ground (`world_maps.py`): the
+        // sphere's pole on the planet's +Y, the planet frame into this one
+        t.rotation = (now.turn * intro.home_turn().inverse()).as_quat()
+            * Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2);
+        t.scale = Vec3::splat((f64::from(pbd_app::planet::PLANET_RADIUS) * s) as f32);
     }
     // the far worlds' spheres, in their own system
     for (sphere, mut t, mut vis) in spheres.iter_mut() {
         let l = &voyage.landings[sphere.0];
-        set(&mut vis, l.sys == now.cam.sys);
-        if l.sys != now.cam.sys {
+        let on = l.sys == now.cam.sys && now.visit != Some(sphere.0);
+        set(&mut vis, on);
+        if !on {
             continue;
         }
         let (p, s) = at(Place {
@@ -751,7 +678,11 @@ pub fn place(
     // the stars: the far ones, and Aubade's while the sky's sun is not drawn
     for (star, mut t, mut vis) in stars.iter_mut() {
         let b = &voyage.bodies[star.body];
-        let on = b.sys == now.cam.sys && (now.parked || b.sys > 0);
+        // the visited world's star is the engine's sun
+        let visited = now
+            .visit
+            .is_some_and(|k| voyage.landings[k].star == star.body);
+        let on = b.sys == now.cam.sys && (now.parked || b.sys > 0) && !visited;
         set(&mut vis, on);
         if !on {
             continue;
@@ -782,7 +713,8 @@ pub fn place(
     // the air: from inside, the world's sky; from out, a thin limb
     for (shell, mut t, mut vis, material) in shells.iter_mut() {
         let l = &voyage.landings[shell.0];
-        let on = l.sys == now.cam.sys;
+        // the engine's planet draws its own air
+        let on = l.sys == now.cam.sys && now.visit != Some(shell.0);
         set(&mut vis, on);
         if !on {
             continue;
@@ -886,23 +818,32 @@ pub fn place(
             m.base_color = m.base_color.with_alpha(a);
         }
     }
-    // the pee break's trickle and rings, in the kit's own frame (M41's)
+    // the pee break's trickle and rings, in the landing's own frame (M41's kit frame)
     let pee = pee_at(voyage, v);
     let spot = voyage.spot.as_vec3();
-    let go = pee.map_or(0.0, |p| p.2) as f32;
+    let seq = &voyage.landings[0];
+    let go = pee.map_or(0.0, |p| p.2) as f32 * f32::from(u8::from(now.cam.sys == seq.sys));
+    let (root, _) = at(Place {
+        sys: seq.sys,
+        p: seq.center + seq.u * seq.radius,
+    });
+    let kit_turn = (now.turn * seq.kit_turn()).as_quat();
+    // (a visit's lift moves the whole frame, so the offsets round the camera keep it)
+    let in_kit = |local: Vec3| root + kit_turn * local;
     for (Trickle(i), mut t, mut vis) in trickles.iter_mut() {
         set(&mut vis, go > 0.0);
         let k = ((*i as f64 / 16.0) + v * 1.6).rem_euclid(1.0) as f32;
-        t.translation = Vec3::new(
+        t.translation = in_kit(Vec3::new(
             spot.x + (*i as f32).sin() * 0.02,
             spot.y + 0.8 + k * 0.35 - k * k * 2.2,
             spot.z - 0.25 - k * 1.3,
-        );
+        ));
     }
     for (Ripple(i), mut t, mut vis, material) in ripples.iter_mut() {
         set(&mut vis, go > 0.0);
         let k = (v * 0.7 + *i as f64 * 0.5).rem_euclid(1.0) as f32;
-        t.translation = Vec3::new(spot.x, -0.97, spot.z - 1.55);
+        t.translation = in_kit(Vec3::new(spot.x, -0.97, spot.z - 1.55));
+        t.rotation = kit_turn * Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2);
         t.scale = Vec3::splat(0.15 + k * 0.9);
         if let Some(m) = materials.get_mut(&material.0) {
             m.base_color = m.base_color.with_alpha(0.5 * (1.0 - k) * go);
@@ -923,33 +864,14 @@ pub fn place(
             let star = &voyage.bodies[l.star];
             let toward = (now.turn * (star.center - now.cam.p).normalize()).as_vec3();
             for (mut t, mut light) in sun.iter_mut() {
-                *t = Transform::from_translation(toward * 10_000.0).looking_at(Vec3::ZERO, Vec3::Y);
+                // visiting, the light comes from the engine's sun, as the ground's does
+                if now.visit.is_none() {
+                    *t = Transform::from_translation(toward * 10_000.0)
+                        .looking_at(Vec3::ZERO, Vec3::Y);
+                }
                 light.color = colour(l.star_rgb);
                 light.illuminance = l.star_lux;
             }
-        }
-    }
-}
-
-/// A kit's materials at weight `w`: blended only while it fades, so whole
-/// it is drawn as the opaque ground it is.
-fn fade(children: &Children, looks: &Looks, materials: &mut Assets<StandardMaterial>, w: f32) {
-    for child in children.iter() {
-        let Ok((look, material)) = looks.get(child) else {
-            continue;
-        };
-        let alpha = look.0 * w;
-        let mode = if alpha < 0.999 {
-            AlphaMode::Blend
-        } else {
-            AlphaMode::Opaque
-        };
-        if let Some(m) = materials.get(&material.0)
-            && ((m.base_color.alpha() - alpha).abs() > 0.004 || m.alpha_mode != mode)
-            && let Some(m) = materials.get_mut(&material.0)
-        {
-            m.base_color = m.base_color.with_alpha(alpha);
-            m.alpha_mode = mode;
         }
     }
 }
