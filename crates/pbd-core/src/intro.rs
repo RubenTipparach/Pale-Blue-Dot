@@ -29,6 +29,7 @@
 use crate::daylight::Clock;
 use crate::system::{HOME, System};
 use glam::{DMat3, DQuat, DVec3};
+use serde::Deserialize;
 
 /// Tenebris's radius, m.
 pub const HOME_RADIUS_M: f64 = 4_800.0;
@@ -39,10 +40,6 @@ pub const STAR_RADIUS_M: f64 = 20_000.0;
 
 /// How high over the camp the saucer hovers when the voyage starts, m.
 pub const HOVER_M: f64 = 13.0;
-
-/// How far from Tenebris the voyage ends, m: out of the system, before the
-/// far stars of a later step.
-pub const EXIT_M: f64 = 2.0e7;
 
 /// The rig's steps a second (M41's `RHZ`).
 pub const RIG_HZ: f64 = 30.0;
@@ -97,15 +94,187 @@ pub fn looking(forward: DVec3, up: DVec3) -> DQuat {
     DQuat::from_mat3(&DMat3::from_cols(right, up, back)).normalize()
 }
 
+/// One light year, m.
+pub const LIGHT_YEAR_M: f64 = 9.4607e15;
+
+/// The worlds the voyage comes down to (`assets/config/intro_worlds.ron`).
+pub const INTRO_WORLDS_RON: &str = include_str!("../../../assets/config/intro_worlds.ron");
+
+/// Sequoia's landing (design 14 and 17): its sphere is the catalog's.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+pub struct SequoiaSpec {
+    pub kit: String,
+    pub over_m: f64,
+    pub length_m: f64,
+    pub speed_m_s: f64,
+    pub kit_below_m: f64,
+    pub air_rgb: Option<(f32, f32, f32)>,
+    pub sky_rgb: Option<(f32, f32, f32)>,
+    /// The river bank where Quo stops, the kit's own frame, m.
+    pub spot: (f64, f64, f64),
+    pub pee_over_m: f64,
+}
+
+/// A far star system's world (design 9 and 10).
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+pub struct FarSpec {
+    pub id: String,
+    pub kit: String,
+    pub ly: f64,
+    pub toward: (f64, f64, f64),
+    pub next: (f64, f64, f64),
+    pub radius_m: f64,
+    pub star_deg: f64,
+    pub star_m: f64,
+    pub star_radius_m: f64,
+    pub star_rgb: (f32, f32, f32),
+    pub star_lux: f32,
+    pub over_m: f64,
+    pub length_m: f64,
+    pub speed_m_s: f64,
+    pub kit_below_m: f64,
+    pub air_rgb: Option<(f32, f32, f32)>,
+    pub sky_rgb: Option<(f32, f32, f32)>,
+    pub night: bool,
+}
+
+/// The file's whole.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+pub struct WorldsSpec {
+    pub sequoia: SequoiaSpec,
+    pub far: Vec<FarSpec>,
+}
+
+impl WorldsSpec {
+    /// The shipped file, validated: positive sizes, radii on the ladder,
+    /// distances that put a star well clear of its world.
+    pub fn shipped() -> Self {
+        let spec: WorldsSpec =
+            ron::from_str(INTRO_WORLDS_RON).expect("assets/config/intro_worlds.ron parses");
+        for f in &spec.far {
+            let rung = (f.radius_m / 300.0).log2();
+            assert!(
+                (rung - rung.round()).abs() < 1e-9,
+                "{}: radius off the ladder",
+                f.id
+            );
+            assert!(f.ly > 0.0 && f.star_m > 4.0 * f.radius_m + f.star_radius_m);
+            assert!(f.over_m > 0.0 && f.length_m > 0.0 && f.speed_m_s > 0.0);
+        }
+        spec
+    }
+}
+
+fn v3(t: (f64, f64, f64)) -> DVec3 {
+    DVec3::new(t.0, t.1, t.2)
+}
+
+/// A place: which star system's frame, and where in it, m. System 0 is
+/// Aubade's (Tenebris's centre at its origin); each far system's origin is
+/// its world's centre. Frames differ by a translation only.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Place {
+    pub sys: usize,
+    pub p: DVec3,
+}
+
 /// A body the route knows: where it stands and how big it is.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Sphere {
-    /// The catalog's id, `home`, or `star`.
+    /// The catalog's id, `home`, `star`, or a far world's id (its star
+    /// `<id>_star`).
     pub id: String,
+    pub sys: usize,
     pub center: DVec3,
     pub radius: f64,
-    /// The star: it gives an up far out, but the saucer never flies over it.
+    /// A star: it gives an up far out, but the saucer never flies over it.
     pub star: bool,
+}
+
+/// A world the saucer comes down to: its frame on the sphere and its kit.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Landing {
+    pub id: String,
+    /// The kit's name in `intro_kits.ron`.
+    pub kit: String,
+    pub sys: usize,
+    pub center: DVec3,
+    pub radius: f64,
+    /// The landing's up (the kit's y), the way along it (its x), and the
+    /// third (`t` cross `u`, its z).
+    pub u: DVec3,
+    pub t: DVec3,
+    pub z: DVec3,
+    pub over_m: f64,
+    pub length_m: f64,
+    pub speed_m_s: f64,
+    pub kit_below_m: f64,
+    pub air_rgb: Option<(f32, f32, f32)>,
+    pub sky_rgb: Option<(f32, f32, f32)>,
+    pub night: bool,
+    /// Its star in [`Voyage::bodies`] (Aubade's for Sequoia), its colour and light.
+    pub star: usize,
+    pub star_rgb: (f32, f32, f32),
+    pub star_lux: f32,
+    /// When the saucer reaches the run in, and when it is low over the kit.
+    pub t_app: f64,
+    pub t_low: f64,
+    /// Under the kit's height: the times it crosses, and whether below after.
+    crossings: Vec<(f64, bool)>,
+}
+
+impl Landing {
+    /// A point of the kit (its own x, y, z, m; the kit is bent onto the
+    /// sphere as M41's `kitPoint`) in its system's frame.
+    pub fn kit_point(&self, x: f64, y: f64, z: f64) -> DVec3 {
+        let drop = (self.radius * self.radius - x * x - z * z).max(0.0).sqrt() - self.radius;
+        self.center + self.u * (self.radius + y + drop) + self.t * x + self.z * z
+    }
+
+    /// The kit's turn: its x, y and z as the landing's t, u and z.
+    pub fn kit_turn(&self) -> DQuat {
+        DQuat::from_mat3(&DMat3::from_cols(self.t, self.u, self.z)).normalize()
+    }
+
+    /// The kit's weight at `t` (1 drawn, 0 not; the sphere the other way):
+    /// when the saucer crosses `kit_below_m` the fade starts and runs
+    /// [`KIT_FADE_S`] (design 10: a fade is a moment in time).
+    pub fn kit_weight(&self, t: f64) -> f64 {
+        let mut k = 0;
+        while k + 1 < self.crossings.len() && self.crossings[k + 1].0 <= t {
+            k += 1;
+        }
+        let Some(&(tc, below)) = self.crossings.get(k) else {
+            return 0.0;
+        };
+        let f = if k == 0 {
+            1.0
+        } else {
+            ((t - tc) / KIT_FADE_S).clamp(0.0, 1.0)
+        };
+        if below { f } else { 1.0 - f }
+    }
+}
+
+/// How long a kit takes to fade in or out, s (M41's `FADE`).
+pub const KIT_FADE_S: f64 = 1.0;
+
+/// The landing frame (M41's `frameOf`): up faces the way in (`din` is the
+/// way the saucer travels in), leaning a little sideways; `t` leans the way
+/// it leaves.
+fn frame_of(din: DVec3, dn: DVec3, normal: DVec3) -> (DVec3, DVec3, DVec3) {
+    let side = normal.cross(din).normalize_or(perp(din));
+    let u = (-din + side * 0.35).normalize();
+    frame_from_up(u, dn, normal)
+}
+
+fn frame_from_up(u: DVec3, dn: DVec3, normal: DVec3) -> (DVec3, DVec3, DVec3) {
+    let mut t = dn - u * dn.dot(u);
+    if t.length() < 0.2 {
+        t = normal.cross(u);
+    }
+    let t = t.normalize();
+    (u, t, t.cross(u).normalize())
 }
 
 /// Where the cutscene starts.
@@ -119,10 +288,11 @@ pub struct Start {
     pub ground_m: f64,
 }
 
-/// One waypoint: reached at `t`, at `p`, at speed `v`.
+/// One waypoint: reached at `t`, at `p` in system `sys`'s frame, at speed `v`.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Waypoint {
     pub t: f64,
+    pub sys: usize,
     pub p: DVec3,
     pub v: f64,
 }
@@ -132,6 +302,8 @@ pub struct Waypoint {
 struct Leg {
     t0: f64,
     t1: f64,
+    sa: usize,
+    sb: usize,
     a: DVec3,
     b: DVec3,
     va: f64,
@@ -149,8 +321,9 @@ struct Leg {
 }
 
 impl Leg {
-    fn new(a: Waypoint, b: Waypoint) -> Self {
-        let delta = b.p - a.p;
+    /// `b_in_a`: the far end in the near end's frame.
+    fn new(a: Waypoint, b: Waypoint, b_in_a: DVec3) -> Self {
+        let delta = b_in_a - a.p;
         let d = delta.length();
         let dt = b.t - a.t;
         let (va, vb) = (a.v, b.v);
@@ -163,6 +336,8 @@ impl Leg {
         Self {
             t0: a.t,
             t1: b.t,
+            sa: a.sys,
+            sb: b.sys,
             a: a.p,
             b: b.p,
             va,
@@ -184,19 +359,22 @@ impl Leg {
         self.d * (1.0 / self.va + 1.0 / self.vb) / (self.t1 - self.t0)
     }
 
-    fn at(&self, t: f64) -> DVec3 {
+    /// Where it is: the first half in the near end's frame, the second in
+    /// the far end's, so the arrival is exact however far apart they are.
+    fn at(&self, t: f64) -> Place {
+        let near = |p| Place { sys: self.sa, p };
+        let far = |p| Place { sys: self.sb, p };
         if t <= self.t0 {
-            return self.a + self.dir * self.va * (t - self.t0);
+            return near(self.a + self.dir * self.va * (t - self.t0));
         }
         if t >= self.t1 {
-            return self.b + self.dir * self.vb * (t - self.t1);
+            return far(self.b + self.dir * self.vb * (t - self.t1));
         }
         let d = self.d;
         let g = -self.gb + (self.ga + self.gb) * (t - self.t0) / (self.t1 - self.t0);
         let gx = |x: f64| (x / self.aa).ln_1p() - ((d - x) / self.ab).ln_1p();
         let (mut lo, mut hi) = (0.0, d / 2.0);
         if g <= gx(d / 2.0) {
-            // the first half: the distance from where it left
             for _ in 0..90 {
                 let m = (lo + hi) / 2.0;
                 if gx(m) < g {
@@ -205,9 +383,8 @@ impl Leg {
                     hi = m;
                 }
             }
-            return self.a + self.dir * ((lo + hi) / 2.0);
+            return near(self.a + self.dir * ((lo + hi) / 2.0));
         }
-        // the second half: the distance still to go, so arriving is exact
         let hy = |y: f64| ((d - y) / self.aa).ln_1p() - (y / self.ab).ln_1p();
         for _ in 0..90 {
             let m = (lo + hi) / 2.0;
@@ -217,7 +394,7 @@ impl Leg {
                 hi = m;
             }
         }
-        self.b - self.dir * ((lo + hi) / 2.0)
+        far(self.b - self.dir * ((lo + hi) / 2.0))
     }
 }
 
@@ -257,22 +434,52 @@ enum Plan {
         dt: f64,
         pass: f64,
     },
-    /// Out of the system: to `p`, arriving at `v`, in `dt`.
-    Exit { p: DVec3, v: f64, dt: f64 },
+    /// Down to a world, along its kit and up (the pee break at Sequoia).
+    Land { world: usize, dt_in: f64, pee: bool },
+}
+
+/// What the camera sees at a time: the saucer's place, the camera's offset
+/// from it (exact however far out, so the saucer never shakes), the view.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct View {
+    pub ship: Place,
+    pub eye_from_ship: DVec3,
+    pub look: DQuat,
+}
+
+impl View {
+    pub fn eye(&self) -> Place {
+        Place {
+            sys: self.ship.sys,
+            p: self.ship.p + self.eye_from_ship,
+        }
+    }
 }
 
 /// The voyage: its route and its camera, worked out once.
 pub struct Voyage {
-    /// Tenebris first, then the star, then every body of the catalog.
+    /// Each system's origin in the galaxy's frame, m (Aubade's is zero).
+    pub systems: Vec<DVec3>,
+    /// Tenebris first, then the star, then every body of the catalog, then
+    /// each far system's star and world.
     pub bodies: Vec<Sphere>,
+    /// Sequoia first, then the far worlds.
+    pub landings: Vec<Landing>,
     pub waypoints: Vec<Waypoint>,
-    /// Each stop's body id (`home` for the orbit, `exit`) and when it begins.
+    /// Each stop's id (`home` for the orbit, then the bodies' and the
+    /// worlds') and when it begins.
     pub chapters: Vec<(String, f64)>,
     /// The voyage's length, s.
     pub duration: f64,
+    /// The pee break's hold over the river, s: from and to.
+    pub pee: (f64, f64),
+    /// Where Quo stands at the river, Sequoia's kit frame, m.
+    pub spot: DVec3,
+    /// How high the saucer hangs over him, m.
+    pub pee_over_m: f64,
     legs: Vec<Leg>,
     orbit: (f64, f64),
-    fly: Vec<(f64, f64)>,
+    fly: Vec<(f64, f64, usize)>,
     rig: Vec<RigKey>,
 }
 
@@ -317,18 +524,30 @@ fn mockup_orbit_s(a1: f64, r: (f64, f64), v: (f64, f64)) -> f64 {
         .sum()
 }
 
+/// The photographs' moments in a fly-by's window, s (M41's `PHOTO_AT`).
+pub const PHOTO_AT: [f64; 4] = [1.0, 1.7, 2.2, 3.1];
+
 impl Voyage {
-    /// The voyage from `start` through the shipped catalog's bodies.
+    /// The voyage from `start` through the shipped catalog's bodies and the
+    /// shipped worlds.
     pub fn new(system: &System, start: Start) -> Self {
+        Self::with_worlds(system, &WorldsSpec::shipped(), start)
+    }
+
+    /// The voyage through `system` and `worlds`.
+    pub fn with_worlds(system: &System, worlds: &WorldsSpec, start: Start) -> Self {
+        let normal = ecliptic_normal();
         let mut bodies = vec![
             Sphere {
                 id: HOME.into(),
+                sys: 0,
                 center: DVec3::ZERO,
                 radius: HOME_RADIUS_M,
                 star: false,
             },
             Sphere {
                 id: "star".into(),
+                sys: 0,
                 center: System::star_from_home(start.clock),
                 radius: STAR_RADIUS_M,
                 star: true,
@@ -338,18 +557,100 @@ impl Voyage {
             let body = &system.bodies[placed.index];
             bodies.push(Sphere {
                 id: body.id.clone(),
+                sys: 0,
                 center: placed.position_m,
                 radius: body.reach_m(),
                 star: false,
             });
         }
-        let find = |id: &str| bodies.iter().position(|b| b.id == id).expect("in catalog");
-        let (sequoia, chloe, frostbite) = (find("sequoia"), find("chloe"), find("frostbite"));
-        // Out along the star's line through Frostbite, a little out of the ecliptic.
-        let star = bodies[1].center;
-        let out_dir =
-            ((bodies[frostbite].center - star).normalize() + ecliptic_normal() * 0.3).normalize();
-        let plan = [
+        let find = |bodies: &[Sphere], id: &str| {
+            bodies.iter().position(|b| b.id == id).expect("in catalog")
+        };
+        let (sequoia, chloe, frostbite) = (
+            find(&bodies, "sequoia"),
+            find(&bodies, "chloe"),
+            find(&bodies, "frostbite"),
+        );
+        // Sequoia's landing: up toward the way in, turned toward the star (M41's faceSun)
+        let seq = &bodies[sequoia];
+        let din = (seq.center - DVec3::ZERO).normalize();
+        let dn = (bodies[chloe].center - seq.center).normalize();
+        let (u, _, _) = frame_of(din, dn, normal);
+        let to_sun = (bodies[1].center - seq.center).normalize();
+        let (u, t, z) = frame_from_up((u * 0.5 + to_sun * 0.8).normalize(), dn, normal);
+        let sq = &worlds.sequoia;
+        let mut landings = vec![Landing {
+            id: "sequoia".into(),
+            kit: sq.kit.clone(),
+            sys: 0,
+            center: seq.center,
+            radius: seq.radius,
+            u,
+            t,
+            z,
+            over_m: sq.over_m,
+            length_m: sq.length_m,
+            speed_m_s: sq.speed_m_s,
+            kit_below_m: sq.kit_below_m,
+            air_rgb: sq.air_rgb,
+            sky_rgb: sq.sky_rgb,
+            night: false,
+            star: 1,
+            star_rgb: (1.0, 0.95, 0.82),
+            star_lux: 15_000.0,
+            t_app: 0.0,
+            t_low: 0.0,
+            crossings: Vec::new(),
+        }];
+        // The far systems: each star's system a light-year hop from the last, its world at the
+        // origin, its star at the time of day M41 gives it.
+        let mut systems = vec![DVec3::ZERO];
+        for (i, f) in worlds.far.iter().enumerate() {
+            let sys = i + 1;
+            let toward = v3(f.toward).normalize();
+            systems.push(systems[sys - 1] + toward * (f.ly * LIGHT_YEAR_M));
+            let (u, t, z) = frame_of(toward, v3(f.next).normalize(), normal);
+            let a = f.star_deg.to_radians();
+            let star_at = (u * a.cos() + z * a.sin()) * f.star_m;
+            bodies.push(Sphere {
+                id: f.id.clone(),
+                sys,
+                center: DVec3::ZERO,
+                radius: f.radius_m,
+                star: false,
+            });
+            bodies.push(Sphere {
+                id: format!("{}_star", f.id),
+                sys,
+                center: star_at,
+                radius: f.star_radius_m,
+                star: true,
+            });
+            landings.push(Landing {
+                id: f.id.clone(),
+                kit: f.kit.clone(),
+                sys,
+                center: DVec3::ZERO,
+                radius: f.radius_m,
+                u,
+                t,
+                z,
+                over_m: f.over_m,
+                length_m: f.length_m,
+                speed_m_s: f.speed_m_s,
+                kit_below_m: f.kit_below_m,
+                air_rgb: f.air_rgb,
+                sky_rgb: f.sky_rgb,
+                night: f.night,
+                star: bodies.len() - 1,
+                star_rgb: f.star_rgb,
+                star_lux: f.star_lux,
+                t_app: 0.0,
+                t_low: 0.0,
+                crossings: Vec::new(),
+            });
+        }
+        let mut plan = vec![
             Plan::Orbit {
                 a1: 75.0,
                 r0: HOVER_M,
@@ -357,11 +658,10 @@ impl Voyage {
                 v0: 16.0,
                 v1: 620.0,
             },
-            Plan::Fly {
-                body: sequoia,
+            Plan::Land {
+                world: 0,
                 dt_in: 12.0,
-                dt: 6.0,
-                pass: 1.45,
+                pee: true,
             },
             Plan::Fly {
                 body: chloe,
@@ -375,34 +675,59 @@ impl Voyage {
                 dt: 4.0,
                 pass: 1.5,
             },
-            Plan::Exit {
-                p: out_dir * EXIT_M,
-                v: 3.0e6,
-                dt: 10.0,
-            },
         ];
+        for world in 1..landings.len() {
+            plan.push(Plan::Land {
+                world,
+                dt_in: 12.0,
+                pee: false,
+            });
+        }
+        let to_sys = |systems: &[DVec3], from: usize, p: DVec3, to: usize| {
+            if from == to {
+                p
+            } else {
+                p + (systems[from] - systems[to])
+            }
+        };
+        // M41's `landing`: in from 3.5 radii, leaning back along the kit, and out the same
+        let run = |l: &Landing, k: f64| l.center + (l.u + l.t * k).normalize() * (l.radius * 3.5);
         let up = start.camp_up.normalize();
         let hover = up * (start.ground_m + HOVER_M);
         let mut waypoints = vec![Waypoint {
             t: 0.0,
+            sys: 0,
             p: hover,
             v: 1.0,
         }];
         let mut chapters = vec![(HOME.to_string(), 0.0)];
-        let mut orbit = (0.0, 0.0);
-        let mut fly = Vec::new();
+        let (mut orbit, mut fly, mut pee) = ((0.0, 0.0), Vec::new(), (0.0, 0.0));
+        let spot = v3(sq.spot);
         let mut tt = 0.0;
-        let anchor = |item: &Plan| match item {
-            Plan::Orbit { .. } => DVec3::ZERO,
-            Plan::Fly { body, .. } => bodies[*body].center,
-            Plan::Exit { p, .. } => *p,
+        let anchor = |item: &Plan, landings: &[Landing], bodies: &[Sphere]| match item {
+            Plan::Orbit { .. } => Place {
+                sys: 0,
+                p: DVec3::ZERO,
+            },
+            Plan::Fly { body, .. } => Place {
+                sys: bodies[*body].sys,
+                p: bodies[*body].center,
+            },
+            Plan::Land { world, .. } => Place {
+                sys: landings[*world].sys,
+                p: run(&landings[*world], -0.7),
+            },
         };
-        for (i, item) in plan.iter().enumerate() {
-            let last = waypoints.last().expect("one").p;
-            match *item {
+        for i in 0..plan.len() {
+            let last = *waypoints.last().expect("one");
+            let mut push = |tt: &mut f64, dt: f64, sys: usize, p: DVec3, v: f64| {
+                *tt += dt;
+                waypoints.push(Waypoint { t: *tt, sys, p, v });
+            };
+            match plan[i] {
                 Plan::Orbit { a1, r0, r1, v0, v1 } => {
-                    // a level heading toward the first fly-by, so the climb leads into it
-                    let toward = anchor(&plan[i + 1]) - hover;
+                    let next = anchor(&plan[i + 1], &landings, &bodies);
+                    let toward = to_sys(&systems, next.sys, next.p, 0) - hover;
                     let mut heading = toward - up * toward.dot(up);
                     if heading.length_squared() < 1e-6 {
                         heading = perp(up);
@@ -413,7 +738,7 @@ impl Voyage {
                         start.ground_m,
                         up,
                         heading,
-                        last,
+                        last.p,
                         a1,
                         (r0, r1),
                         (v0, v1),
@@ -424,12 +749,7 @@ impl Voyage {
                     let scale = game / mockup_orbit_s(a1, (r0, r1), (v0, v1));
                     orbit.0 = tt;
                     for (p, v, dt) in points {
-                        tt += dt / scale;
-                        waypoints.push(Waypoint {
-                            t: tt,
-                            p,
-                            v: v * scale,
-                        });
+                        push(&mut tt, dt / scale, 0, p, v * scale);
                     }
                     orbit.1 = tt;
                 }
@@ -440,10 +760,14 @@ impl Voyage {
                     pass,
                 } => {
                     chapters.push((bodies[body].id.clone(), tt));
-                    let b = &bodies[body];
-                    let next = anchor(&plan[i + 1]);
-                    let along = (next - last).normalize();
-                    let d = b.center - last;
+                    let b = bodies[body].clone();
+                    let next = plan.get(i + 1).map_or(b.center * 2.0, |n| {
+                        let a = anchor(n, &landings, &bodies);
+                        to_sys(&systems, a.sys, a.p, b.sys)
+                    });
+                    let from = to_sys(&systems, last.sys, last.p, b.sys);
+                    let along = (next - from).normalize();
+                    let d = b.center - from;
                     let mut side = -(d - along * d.dot(along));
                     if side.length_squared() < 1e-12 {
                         side = along.cross(DVec3::Y);
@@ -451,44 +775,121 @@ impl Voyage {
                     let side = side.normalize();
                     let v = 2.6 * b.radius / dt;
                     let mid = b.center + side * (pass * b.radius);
-                    fly.push((tt + dt_in * 0.55, tt + dt_in + dt + 0.8));
-                    tt += dt_in;
-                    waypoints.push(Waypoint {
-                        t: tt,
-                        p: mid - along * (1.3 * b.radius),
-                        v,
-                    });
-                    tt += dt;
-                    waypoints.push(Waypoint {
-                        t: tt,
-                        p: mid + along * (1.3 * b.radius),
-                        v,
-                    });
+                    fly.push((tt + dt_in * 0.55, tt + dt_in + dt + 0.8, body));
+                    push(&mut tt, dt_in, b.sys, mid - along * (1.3 * b.radius), v);
+                    push(&mut tt, dt, b.sys, mid + along * (1.3 * b.radius), v);
                 }
-                Plan::Exit { p, v, dt } => {
-                    chapters.push(("exit".into(), tt));
-                    tt += dt;
-                    waypoints.push(Waypoint { t: tt, p, v });
+                Plan::Land {
+                    world,
+                    dt_in,
+                    pee: stop,
+                } => {
+                    let w = landings[world].clone();
+                    chapters.push((w.id.clone(), tt));
+                    let top = w.center + w.u * (w.radius + w.over_m);
+                    let slow = 0.15 * w.radius;
+                    push(&mut tt, dt_in, w.sys, run(&w, -0.7), slow);
+                    landings[world].t_app = tt;
+                    push(
+                        &mut tt,
+                        8.0,
+                        w.sys,
+                        top - w.t * (w.length_m / 2.0),
+                        w.speed_m_s,
+                    );
+                    landings[world].t_low = tt;
+                    if stop {
+                        // design 17: it stops over the river bank and hangs there
+                        let h = sq.pee_over_m;
+                        let a = w.kit_point(spot.x - 1.2, spot.y + h, spot.z);
+                        let b = w.kit_point(spot.x + 1.2, spot.y + h, spot.z);
+                        push(&mut tt, 6.0, w.sys, a, 0.3);
+                        pee.0 = tt;
+                        push(&mut tt, 9.0, w.sys, b, 0.3);
+                        pee.1 = tt;
+                        push(
+                            &mut tt,
+                            6.0,
+                            w.sys,
+                            top + w.t * (w.length_m / 2.0),
+                            w.speed_m_s,
+                        );
+                    } else {
+                        let dt = w.length_m / w.speed_m_s;
+                        push(
+                            &mut tt,
+                            dt,
+                            w.sys,
+                            top + w.t * (w.length_m / 2.0),
+                            w.speed_m_s,
+                        );
+                    }
+                    let last_world = world + 1 == landings.len();
+                    push(
+                        &mut tt,
+                        if last_world { 4.0 } else { 6.0 },
+                        w.sys,
+                        run(&w, 0.7),
+                        slow,
+                    );
+                    if last_world {
+                        // up and away (M41's last leg)
+                        let away = w.center + (w.u + w.t * 0.7).normalize() * (w.radius * 14.0);
+                        push(&mut tt, 3.0, w.sys, away, 3_000.0);
+                    }
                 }
             }
         }
+        let legs: Vec<Leg> = waypoints
+            .windows(2)
+            .map(|w| Leg::new(w[0], w[1], to_sys(&systems, w[1].sys, w[1].p, w[0].sys)))
+            .collect();
         let mut voyage = Self {
+            systems,
             bodies,
-            legs: waypoints.windows(2).map(|w| Leg::new(w[0], w[1])).collect(),
+            landings,
+            legs,
             waypoints,
             chapters,
             duration: tt,
+            pee,
+            spot,
+            pee_over_m: sq.pee_over_m,
             orbit,
             fly,
             rig: Vec::new(),
         };
+        // the kits' hand-overs by height, as M41's `watch`, every 0.04 s
+        for k in 0..voyage.landings.len() {
+            let (sys, c, r, below_m) = {
+                let l = &voyage.landings[k];
+                (l.sys, l.center, l.radius, l.kit_below_m)
+            };
+            let mut crossings = Vec::new();
+            let mut prev: Option<bool> = None;
+            let mut t = 0.0;
+            while t <= voyage.duration {
+                let s = voyage.ship_at(t);
+                let below = s.sys == sys && s.p.distance(c) - r < below_m;
+                if prev != Some(below) {
+                    crossings.push((t, below));
+                }
+                prev = Some(below);
+                t += 0.04;
+            }
+            voyage.landings[k].crossings = crossings;
+        }
         // The leg's own up, for far from every body (design 10, "The camera never flips"):
         // square to the line, turning about it from the up it left with to the one it
         // arrives with.
         let ups: Vec<(DVec3, DVec3)> = voyage
             .legs
             .iter()
-            .map(|l| (voyage.env(l.a).0, voyage.env(l.b).0))
+            .map(|l| {
+                let a = Place { sys: l.sa, p: l.a };
+                let b = Place { sys: l.sb, p: l.b };
+                (voyage.env(a).0, voyage.env(b).0)
+            })
             .collect();
         for (leg, (ua, ub)) in voyage.legs.iter_mut().zip(ups) {
             let d = leg.dir;
@@ -506,10 +907,34 @@ impl Voyage {
         voyage
     }
 
-    /// Each fly-by's framing window, [from, to] s into the voyage, in the
-    /// route's order (Sequoia, Chloe, Frostbite).
-    pub fn fly_windows(&self) -> &[(f64, f64)] {
-        &self.fly
+    /// A place in another system's frame.
+    pub fn to_sys(&self, at: Place, sys: usize) -> DVec3 {
+        if at.sys == sys {
+            at.p
+        } else {
+            at.p + (self.systems[at.sys] - self.systems[sys])
+        }
+    }
+
+    /// Each fly-by's framing window, [from, to] s into the voyage, and its
+    /// body, in the route's order (Chloe, Frostbite).
+    pub fn fly_windows(&self) -> Vec<(f64, f64)> {
+        self.fly.iter().map(|f| (f.0, f.1)).collect()
+    }
+
+    /// The fly-bys' bodies, in order.
+    pub fn fly_bodies(&self) -> Vec<&Sphere> {
+        self.fly.iter().map(|f| &self.bodies[f.2]).collect()
+    }
+
+    /// When the saucer leaves one star system for the next, s (M41's
+    /// `star_jump` moments: the start of each leg between two systems).
+    pub fn jumps(&self) -> Vec<f64> {
+        self.legs
+            .iter()
+            .filter(|l| l.sa != l.sb)
+            .map(|l| l.t0)
+            .collect()
     }
 
     /// The legs' speeds, checked as M41 does: none needs less than 1.5.
@@ -518,6 +943,11 @@ impl Voyage {
             .iter()
             .map(Leg::slack)
             .fold(f64::INFINITY, f64::min)
+    }
+
+    /// The chapter's start, s, by id.
+    pub fn chapter(&self, id: &str) -> Option<f64> {
+        self.chapters.iter().find(|c| c.0 == id).map(|c| c.1)
     }
 
     fn leg_index(&self, t: f64) -> usize {
@@ -538,8 +968,8 @@ impl Voyage {
         (0.25 * (a.t1 - a.t0).min(b.t1 - b.t0)).min(0.6)
     }
 
-    /// The saucer's place at time `t`, system frame, m.
-    pub fn ship_at(&self, t: f64) -> DVec3 {
+    /// The saucer's place at time `t`.
+    pub fn ship_at(&self, t: f64) -> Place {
         let t = t.clamp(0.0, self.duration);
         let i = self.leg_index(t);
         let blend = |j: usize, tw: f64| {
@@ -547,9 +977,13 @@ impl Voyage {
             if w == 0.0 || (t - tw).abs() >= w {
                 return None;
             }
-            let a = self.legs[j - 1].at(t);
-            let b = self.legs[j].at(t);
-            Some(a.lerp(b, ease((t - tw + w) / (2.0 * w))))
+            let sys = self.waypoints[j].sys;
+            let a = self.to_sys(self.legs[j - 1].at(t), sys);
+            let b = self.to_sys(self.legs[j].at(t), sys);
+            Some(Place {
+                sys,
+                p: a.lerp(b, ease((t - tw + w) / (2.0 * w))),
+            })
         };
         let leg = &self.legs[i];
         blend(i, leg.t0)
@@ -560,10 +994,12 @@ impl Voyage {
     /// The heading: the direction of travel averaged over the seconds round
     /// `t`, so the camera turns smoothly.
     pub fn forward_at(&self, t: f64) -> DVec3 {
+        let sys = self.ship_at(t).sys;
         let mut f = DVec3::ZERO;
         for k in -4_i32..=4 {
             let s = t + f64::from(k) * 0.2;
-            let d = self.ship_at(s + 0.02) - self.ship_at(s - 0.02);
+            let d =
+                self.to_sys(self.ship_at(s + 0.02), sys) - self.to_sys(self.ship_at(s - 0.02), sys);
             if d.length_squared() > 0.0 {
                 f += d.normalize() * (1.0 - f64::from(k.abs()) / 5.0);
             }
@@ -575,13 +1011,18 @@ impl Voyage {
         }
     }
 
-    /// The up of the bodies near `p` (weighted so it turns as one takes
-    /// over), the nearest body that is not the star, and the height over it.
-    fn env(&self, p: DVec3) -> (DVec3, Option<usize>, f64) {
+    /// The up of the bodies near a place (weighted so it turns as one takes
+    /// over), the nearest body that is not a star, and the height over it.
+    fn env(&self, at: Place) -> (DVec3, Option<usize>, f64) {
         let mut up = DVec3::ZERO;
         let (mut near, mut alt) = (None, f64::INFINITY);
-        for (i, b) in self.bodies.iter().enumerate() {
-            let r = p - b.center;
+        for (i, b) in self
+            .bodies
+            .iter()
+            .enumerate()
+            .filter(|(_, b)| b.sys == at.sys)
+        {
+            let r = at.p - b.center;
             let d = r.length();
             up += r / d * (b.radius / d).powi(6);
             if !b.star && d - b.radius < alt {
@@ -589,12 +1030,18 @@ impl Voyage {
                 near = Some(i);
             }
         }
-        let up = if up.length_squared() < 1e-60 {
+        let up = if up.length_squared() < 1e-60 || !up.is_finite() {
             DVec3::Y
         } else {
             up.normalize()
         };
         (up, near, alt)
+    }
+
+    /// The nearest body that is not a star, and the height over it.
+    pub fn nearest(&self, at: Place) -> Option<(&Sphere, f64)> {
+        let (_, near, alt) = self.env(at);
+        near.map(|i| (&self.bodies[i], alt))
     }
 
     fn leg_up(&self, t: f64) -> DVec3 {
@@ -603,13 +1050,14 @@ impl Voyage {
         about(leg.u0, leg.dir, leg.roll * s)
     }
 
-    /// How far from everything: 0 within four radii of a body or the star,
+    /// How far from everything: 0 within four radii of a body or a star,
     /// 1 past twenty.
-    fn deep(&self, p: DVec3) -> f64 {
+    fn deep(&self, at: Place) -> f64 {
         let m = self
             .bodies
             .iter()
-            .map(|b| (p.distance(b.center) - b.radius) / b.radius)
+            .filter(|b| b.sys == at.sys)
+            .map(|b| (at.p.distance(b.center) - b.radius) / b.radius)
             .fold(f64::INFINITY, f64::min);
         ease(((m - 4.0) / 16.0).clamp(0.0, 1.0))
     }
@@ -625,10 +1073,16 @@ impl Voyage {
     fn fly_weight(&self, t: f64) -> f64 {
         self.fly
             .iter()
-            .map(|&(a, b)| {
+            .map(|&(a, b, _)| {
                 ease(((t - a) / 1.5).clamp(0.0, 1.0)) * ease(((b - t) / 1.5).clamp(0.0, 1.0))
             })
             .fold(0.0, f64::max)
+    }
+
+    /// The pee stop's framing (design 17): down on the bank behind Quo.
+    pub fn pee_weight(&self, t: f64) -> f64 {
+        let (a, b) = self.pee;
+        ease(((t - a + 1.5) / 2.5).clamp(0.0, 1.0)) * ease(((b + 0.5 - t) / 2.5).clamp(0.0, 1.0))
     }
 
     /// Where the camera wants to be (M41's `camTarget`).
@@ -643,12 +1097,25 @@ impl Voyage {
             env_up
         };
         let back = 22.0 + (alt.max(0.0) * 0.08).min(70.0);
+        let over = self
+            .landings
+            .iter()
+            .filter(|l| l.sys == s.sys)
+            .map(|l| l.kit_weight(t))
+            .fold(0.0, f64::max);
         let mut off = -fw * back + up * 6.0;
-        let mut look = fw * 6.0;
+        let mut look = fw * (6.0 + 10.0 * over) + up * (-16.0 * over);
         let ow = self.orbit_weight(t).max(self.fly_weight(t));
         if ow > 0.0 {
             off = off.lerp(up * 70.0 - fw * 45.0, ow);
             look = look.lerp(up * -260.0 + fw * 90.0, ow);
+        }
+        let pw = self.pee_weight(t);
+        if pw > 0.0 && s.sys == self.landings[0].sys {
+            let w = &self.landings[0];
+            let q = self.spot;
+            off = off.lerp(w.kit_point(q.x + 1.5, q.y + 8.0, q.z + 6.5) - s.p, pw);
+            look = look.lerp(w.kit_point(q.x, q.y + 0.8, q.z - 1.5) - s.p, pw);
         }
         Target { up, off, look }
     }
@@ -697,35 +1164,47 @@ impl Voyage {
         self.rig = rig;
     }
 
-    /// The camera at time `t`: where it is and what it looks at, and its up.
-    fn camera_parts(&self, t: f64) -> (DVec3, DVec3, DVec3) {
+    /// The camera at time `t`: the saucer's place, the camera's offset from
+    /// it, the way it looks and its up.
+    fn camera_parts(&self, t: f64) -> (Place, DVec3, DVec3, DVec3) {
         let x = t.clamp(0.0, self.duration) * RIG_HZ;
         let i = (x.floor() as usize).min(self.rig.len() - 2);
         let f = x - i as f64;
         let (a, b) = (self.rig[i], self.rig[i + 1]);
         let s = self.ship_at(t);
         let d = a.d.lerp(b.d, f).normalize();
-        let mut cam = s + d * mix(a.dist, b.dist, f);
+        let mut rel = d * mix(a.dist, b.dist, f);
         if let (_, Some(near), _) = self.env(s) {
             let body = &self.bodies[near];
+            let cam = s.p + rel;
             let r = cam.distance(body.center);
             let least = body.radius + 8.0;
             if r < least {
-                cam = body.center + (cam - body.center).normalize() * least;
+                rel = body.center + (cam - body.center).normalize() * least - s.p;
             }
         }
-        let look = s + a.look.lerp(b.look, f);
-        let v = (look - cam).normalize();
+        let look = a.look.lerp(b.look, f);
+        let v = (look - rel).normalize();
         let up = a.up.lerp(b.up, f);
         let up = (up - v * up.dot(v)).normalize();
-        (cam, v, up)
+        (s, rel, v, up)
     }
 
-    /// The camera at time `t`: its place (system frame, m) and orientation
-    /// (looking down its -Z with its +Y up).
-    pub fn camera_at(&self, t: f64) -> (DVec3, DQuat) {
-        let (cam, v, up) = self.camera_parts(t);
-        (cam, looking(v, up))
+    /// What the camera sees at time `t`.
+    pub fn view_at(&self, t: f64) -> View {
+        let (ship, rel, v, up) = self.camera_parts(t);
+        View {
+            ship,
+            eye_from_ship: rel,
+            look: looking(v, up),
+        }
+    }
+
+    /// The camera at time `t`: its place and orientation (looking down its
+    /// -Z with its +Y up).
+    pub fn camera_at(&self, t: f64) -> (Place, DQuat) {
+        let view = self.view_at(t);
+        (view.eye(), view.look)
     }
 
     /// The saucer at time `t`: its place and orientation (its +Y its up).
@@ -733,17 +1212,18 @@ impl Voyage {
     /// orbit height (design 13), so between worlds its belly faces the
     /// bottom of the screen; the camera's up turns at a capped rate, so the
     /// saucer never flips.
-    pub fn saucer_at(&self, t: f64) -> (DVec3, DQuat) {
-        let s = self.ship_at(t);
-        let (_, _, cam_up) = self.camera_parts(t);
+    pub fn saucer_at(&self, t: f64) -> (Place, DQuat) {
+        let (s, _, _, cam_up) = self.camera_parts(t);
         let (env_up, _, _) = self.env(s);
         // the least of every body's weight, so it does not jump when the nearest changes
         let k = self
             .bodies
             .iter()
-            .filter(|b| !b.star)
+            .filter(|b| !b.star && b.sys == s.sys)
             .map(|b| {
-                ease((((s.distance(b.center) - b.radius) / b.radius - 0.08) / 1.3).clamp(0.0, 1.0))
+                ease(
+                    (((s.p.distance(b.center) - b.radius) / b.radius - 0.08) / 1.3).clamp(0.0, 1.0),
+                )
             })
             .fold(1.0, f64::min);
         let axis = env_up.cross(cam_up);
@@ -795,37 +1275,43 @@ mod tests {
     fn every_leg_can_keep_its_speeds() {
         let v = voyage();
         assert!(v.slack() >= 1.5, "slack {}", v.slack());
-        assert!(v.legs.len() > 10);
+        assert!(v.legs.len() > 20);
     }
 
+    /// Clear of every body by a fifth of its radius, but the worlds it comes
+    /// down to, over which it flies low and never under 10 m; the camp's lift
+    /// off starts 13 m over the ground.
     #[test]
     fn the_route_passes_every_body_without_entering_it() {
         let v = voyage();
         let (_, orbit_end) = v.orbit;
+        let landed: Vec<(usize, &str)> =
+            v.landings.iter().map(|l| (l.sys, l.id.as_str())).collect();
         let mut t = 0.0;
         while t <= v.duration {
             let s = v.ship_at(t);
-            assert!(s.is_finite(), "at {t}");
-            for b in &v.bodies {
-                let d = s.distance(b.center);
-                if b.id == HOME {
-                    // the lift-off starts over the camp; past the orbit it stays well clear
-                    let least = if t > orbit_end + 1.0 {
+            assert!(s.p.is_finite(), "at {t}");
+            for b in v.bodies.iter().filter(|b| b.sys == s.sys) {
+                let d = s.p.distance(b.center);
+                let least = if b.id == HOME {
+                    if t > orbit_end + 1.0 {
                         b.radius * 1.2
                     } else {
                         b.radius + 10.0
-                    };
-                    assert!(d > least, "inside home at {t:.2}: {d:.0} m");
+                    }
+                } else if landed.contains(&(b.sys, b.id.as_str())) {
+                    b.radius + 10.0
                 } else {
-                    assert!(d > b.radius * 1.2, "{} at {t:.2}: {d:.0} m", b.id);
-                }
+                    b.radius * 1.2
+                };
+                assert!(
+                    d > least,
+                    "inside {} at {t:.2}: {:.0} m over",
+                    b.id,
+                    d - b.radius
+                );
             }
             t += 0.02;
-        }
-        for w in &v.waypoints[1..] {
-            for b in v.bodies.iter().filter(|b| b.id != HOME) {
-                assert!(w.p.distance(b.center) > b.radius * 1.2, "{}", b.id);
-            }
         }
     }
 
@@ -835,11 +1321,12 @@ mod tests {
         let frames = (v.duration * 60.0).ceil() as usize;
         let (mut last_q, mut last_up) = (v.camera_at(0.0).1, v.saucer_at(0.0).1);
         let mut worst = (0.0_f64, 0.0);
+        let mut flips = (0.0_f64, 0.0);
         for n in 1..=frames {
             let t = n as f64 / 60.0;
             let (p, q) = v.camera_at(t);
             let (s, sq) = v.saucer_at(t);
-            assert!(p.is_finite() && q.is_finite() && s.is_finite() && sq.is_finite());
+            assert!(p.p.is_finite() && q.is_finite() && s.p.is_finite() && sq.is_finite());
             let turn = last_q.angle_between(q).to_degrees();
             if turn > worst.0 {
                 worst = (turn, t);
@@ -848,15 +1335,23 @@ mod tests {
             let flip = (last_up * DVec3::Y)
                 .angle_between(sq * DVec3::Y)
                 .to_degrees();
-            assert!(flip < 6.0, "saucer turns {flip:.2} degrees at {t:.2}");
+            if flip > flips.0 {
+                flips = (flip, t);
+            }
             last_q = q;
             last_up = sq;
         }
         println!(
-            "worst camera turn {:.2} degrees at {:.2} s",
-            worst.0, worst.1
+            "worst camera turn {:.2} degrees at {:.2} s; saucer {:.2} at {:.2}",
+            worst.0, worst.1, flips.0, flips.1
         );
         assert!(worst.0 < 6.0, "{:.2} degrees at {:.2} s", worst.0, worst.1);
+        assert!(
+            flips.0 < 6.0,
+            "saucer {:.2} degrees at {:.2} s",
+            flips.0,
+            flips.1
+        );
     }
 
     #[test]
@@ -865,35 +1360,68 @@ mod tests {
         let mut t = 0.0;
         while t <= v.duration {
             let (p, _) = v.camera_at(t);
-            for b in v.bodies.iter().filter(|b| !b.star) {
-                assert!(p.distance(b.center) > b.radius + 5.0, "{} at {t:.2}", b.id);
+            for b in v.bodies.iter().filter(|b| !b.star && b.sys == p.sys) {
+                assert!(
+                    p.p.distance(b.center) > b.radius + 5.0,
+                    "{} at {t:.2}",
+                    b.id
+                );
             }
             t += 0.05;
         }
     }
 
+    /// M41 version 24's route: the orbit, Sequoia landed on with the pee
+    /// break, Chloe and Frostbite, then the three far worlds, each a jump
+    /// between stars, and away from Solaria; about as long as M41's 197 s.
     #[test]
-    fn it_ends_out_of_the_system_and_lasts_as_long_as_the_mockup() {
+    fn it_visits_every_world_and_lasts_as_long_as_the_mockup() {
         let v = voyage();
-        let end = v.ship_at(v.duration);
-        assert!((end.length() - EXIT_M).abs() < 1.0);
-        // M41 version 24 up to Frostbite and out: its orbit, a 12 s run in to Sequoia (its
-        // landing is a later step; here a fly-by of 6 s), Chloe's 6 + 5, Frostbite's 5 + 4,
-        // and a leg out of the system (a landing's 12 s run in, less a stop)
-        let r = (HOVER_M, 2_100.0);
-        let mockup = mockup_orbit_s(75.0, r, (16.0, 620.0)) + 12.0 + 6.0 + 11.0 + 9.0 + 10.0;
-        println!(
-            "voyage {:.1} s, mockup {mockup:.1} s, chapters {:?}",
-            v.duration, v.chapters
-        );
-        assert!(
-            (v.duration - mockup).abs() < 0.1 * mockup,
-            "{:.1} s against {:.1} s",
-            v.duration,
-            mockup
-        );
         let names: Vec<&str> = v.chapters.iter().map(|c| c.0.as_str()).collect();
-        assert_eq!(names, ["home", "sequoia", "chloe", "frostbite", "exit"]);
+        assert_eq!(
+            names,
+            [
+                "home",
+                "sequoia",
+                "chloe",
+                "frostbite",
+                "necromoria",
+                "metropoline",
+                "solaria"
+            ]
+        );
+        println!("voyage {:.1} s, chapters {:?}", v.duration, v.chapters);
+        assert!(
+            (v.duration - 197.4).abs() < 0.1 * 197.4,
+            "{:.1} s",
+            v.duration
+        );
+        assert_eq!(v.jumps().len(), 3);
+        // the far systems are light years apart and the saucer ends in Solaria's
+        assert!(v.systems[1].length() > 4.0 * LIGHT_YEAR_M);
+        assert_eq!(v.ship_at(v.duration).sys, 3);
+        assert!(v.pee.1 - v.pee.0 > 8.0);
+    }
+
+    /// Low over each world's kit the saucer is at its height over the
+    /// ground, in that world's own frame, exactly; the kit is drawn there
+    /// and not far out.
+    #[test]
+    fn it_comes_down_to_each_kit() {
+        let v = voyage();
+        for l in &v.landings {
+            let s = v.ship_at(l.t_low + 0.7);
+            assert_eq!(s.sys, l.sys, "{}", l.id);
+            let over = s.p.distance(l.center) - l.radius;
+            assert!((over - l.over_m).abs() < 6.0, "{} at {over:.1} m", l.id);
+            assert!(l.kit_weight(l.t_low + 1.0) > 0.99, "{}", l.id);
+            assert!(l.kit_weight(l.t_app - 6.0) < 0.01, "{}", l.id);
+        }
+        // the pee break hangs over the river bank, 26 m up
+        let w = &v.landings[0];
+        let s = v.ship_at((v.pee.0 + v.pee.1) / 2.0);
+        let q = v.spot;
+        assert!(s.p.distance(w.kit_point(q.x, q.y + v.pee_over_m, q.z)) < 1.5);
     }
 
     #[test]
@@ -903,6 +1431,12 @@ mod tests {
             assert_eq!(a.camera_at(t), b.camera_at(t));
             assert_eq!(a.saucer_at(t), b.saucer_at(t));
         }
+    }
+
+    #[test]
+    fn the_worlds_file_is_valid() {
+        let w = WorldsSpec::shipped();
+        assert_eq!(w.far.len(), 3);
     }
 
     #[test]
