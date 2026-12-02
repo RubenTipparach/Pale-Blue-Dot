@@ -549,8 +549,7 @@ fn viewer(world: &mut World) -> Option<Vec3> {
 /// A piece's turn on the planet at `up`: its model's +x toward its yaw
 /// (from east toward north), +y up.
 fn turn_at(up: Vec3, yaw: f32) -> Quat {
-    let (north, east) = pbd_core::geo::north_east(up);
-    let x = (east * yaw.cos() + north * yaw.sin()).normalize();
+    let x = farms::facing(up, yaw);
     let z = x.cross(up).normalize();
     Quat::from_mat3(&Mat3::from_cols(x, up, z))
 }
@@ -845,7 +844,7 @@ pub fn sync(world: &mut World) {
                 let looks = load_looks(world, &data);
                 world.insert_resource(looks);
             }
-            let at = pbd_core::geo::lat_lon(world.resource::<SolariaTowns>().farms[farm].centre);
+            let at = farms::degrees(world.resource::<SolariaTowns>().farms[farm].centre);
             let mut kinds: BTreeMap<&str, u32> = BTreeMap::new();
             for item in &cut.items {
                 let name = match item.kind {
@@ -865,18 +864,14 @@ pub fn sync(world: &mut World) {
                     || (matches!(item.kind, Kind::Tree) && kinds["tree"] == 1)
                     || (matches!(item.kind, Kind::Aqueduct { .. }) && kinds["aqueduct_bay"] == 1)
                 {
-                    let at = pbd_core::geo::lat_lon(item.direction);
-                    debug!(
-                        "SOLARIA {name} at --at {:.5} {:.5}",
-                        at.lat.to_degrees(),
-                        at.lon.to_degrees()
-                    );
+                    let at = farms::degrees(item.direction);
+                    debug!("SOLARIA {name} at --at {:.5} {:.5}", at.0, at.1);
                 }
             }
             info!(
                 "SOLARIA farm {farm} at --at {:.4} {:.4} stands: {kinds:?}, {} houses cut, {} fields sown",
-                at.lat.to_degrees(),
-                at.lon.to_degrees(),
+                at.0,
+                at.1,
                 cut.houses.len(),
                 cut.fields.len()
             );
@@ -971,12 +966,12 @@ mod tests {
             Vec3::new(0.3, 0.5, -0.8).normalize(),
             Vec3::new(-0.9, -0.1, 0.4).normalize(),
         ] {
-            let (north, east) = pbd_core::geo::north_east(up);
             for yaw in [0.0f32, 1.0, 2.5, -2.0] {
                 let turn = turn_at(up, yaw);
                 assert!((turn * Vec3::Y).distance(up) < 1e-4);
-                let x = east * yaw.cos() + north * yaw.sin();
-                assert!((turn * Vec3::X).distance(x.normalize()) < 1e-4);
+                let x = farms::facing(up, yaw);
+                assert!(x.dot(up).abs() < 1e-4, "in the ground's plane");
+                assert!((turn * Vec3::X).distance(x) < 1e-4);
                 assert!((turn.length() - 1.0).abs() < 1e-4);
                 assert!(Mat3::from_quat(turn).determinant() > 0.99);
             }

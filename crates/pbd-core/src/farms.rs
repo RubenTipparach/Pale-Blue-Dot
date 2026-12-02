@@ -132,6 +132,21 @@ fn grassland(cfg: &TerrainConfig, cell: IVec3, centre: Vec3) -> bool {
     v
 }
 
+/// The way a piece's +x faces on the ground at `up`: `yaw` turned from
+/// east toward north, in the tangent plane. The rule every turn [`lay`]
+/// gives is read by.
+pub fn facing(up: Vec3, yaw: f32) -> Vec3 {
+    let (north, east) = crate::geo::north_east(up);
+    (east * yaw.cos() + north * yaw.sin()).normalize()
+}
+
+/// A direction's latitude and longitude, degrees: what a log names a farm
+/// by, for `--at`.
+pub fn degrees(d: Vec3) -> (f32, f32) {
+    let at = crate::geo::lat_lon(d);
+    (at.lat.to_degrees(), at.lon.to_degrees())
+}
+
 /// A point `offset` metres (east, north) from `direction` in its tangent
 /// plane, on a body `radius_m` round.
 pub fn offset(direction: Vec3, offset: Vec2, radius_m: f32) -> Vec3 {
