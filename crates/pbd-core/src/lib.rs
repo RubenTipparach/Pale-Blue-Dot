@@ -20,6 +20,7 @@ pub mod drops;
 pub mod economy;
 pub mod edits;
 pub mod farming;
+pub mod farms;
 pub mod fauna;
 pub mod fire;
 pub mod fishing;

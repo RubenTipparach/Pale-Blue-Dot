@@ -43,6 +43,10 @@ const LOOKS_RON: &str = include_str!("../../../../assets/config/world_looks.ron"
 #[derive(Clone, Debug, Deserialize)]
 struct Look {
     generator: u32,
+    /// Its world's later versions that wear the same look (design 23y:
+    /// Solaria v3 is v2 with its farms).
+    #[serde(default)]
+    also: Vec<u32>,
     sheets: (
         String,
         String,
@@ -114,6 +118,11 @@ impl Look {
         }
     }
 
+    /// Whether the world `generator` makes wears this look.
+    fn wears(&self, generator: u32) -> bool {
+        self.generator == generator || self.also.contains(&generator)
+    }
+
     /// Its sky as the engine's [`pbd_app::sky::SkyLook`].
     fn sky(&self) -> pbd_app::sky::SkyLook {
         pbd_app::sky::SkyLook {
@@ -152,6 +161,12 @@ fn looks() -> Vec<Look> {
             "world_looks.ron: generator {} is not carried",
             look.generator
         );
+        for g in &look.also {
+            assert!(
+                pbd_core::planet_gen::TerrainConfig::for_generator(*g).is_some(),
+                "world_looks.ron: generator {g} is not carried"
+            );
+        }
         for sheet in sheets(look) {
             assert!(
                 pbd_app::planet::TILESETS.contains(&sheet),
@@ -838,7 +853,7 @@ fn apply_look(world: &mut World, target: Option<usize>) {
         .resource::<LivePlanet>()
         .looks
         .iter()
-        .find(|l| l.generator == generator)
+        .find(|l| l.wears(generator))
         .cloned()
         .filter(|_| target.is_some());
     match look {
@@ -885,7 +900,7 @@ fn apply_look(world: &mut World, target: Option<usize>) {
 pub fn publish_air(generator: u32) {
     looks()
         .into_iter()
-        .find(|l| l.generator == generator)
+        .find(|l| l.wears(generator))
         .map(|l| l.sky())
         .unwrap_or_default()
         .publish();
@@ -896,7 +911,7 @@ pub fn publish_air(generator: u32) {
 /// start: its sheets, its sky and its water. Nothing for Tenebris.
 pub fn launch_look(world: &mut World) {
     let generator = pbd_app::planet::generator_version();
-    let Some(look) = looks().into_iter().find(|l| l.generator == generator) else {
+    let Some(look) = looks().into_iter().find(|l| l.wears(generator)) else {
         return;
     };
     info!("INTRO_PLANET launched on generator {generator}: its look");
