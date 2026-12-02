@@ -1307,9 +1307,12 @@ also needs Fire and is a trunk leaf.
          Tenebris's nearest, `regrow::Plant::of_species`); a light-field
          lamp under a glowing cap (the cap burns, the ground round it is
          not lit by it); the wild forage plants (fibre, berries) and the
-         alpine turf on mountain grass are Tenebris's on both worlds; the
-         far ground's colour on a visited world is the Necromoria work's
-         (`tile_mean`).
+         alpine turf on mountain grass are Tenebris's on both worlds. The
+         far ground takes its sheet's own mean (the Necromoria step's
+         `tile_mean`), so from 1 km Sequoia is tan and mint, not green
+         (`preview-sequoia-flora-1km.png`, retaken after it landed). The
+         sod's side on Sequoia's terraces reads olive in shade (the dry
+         season's tint on tan under a brown sky); left as it is.
 
 ## Open questions (recommendations taken, ask only with screenshots)
 
