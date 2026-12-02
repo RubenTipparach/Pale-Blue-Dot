@@ -46,6 +46,9 @@ pub struct Exposure {
     pub humidity: f32,
     /// Surface wind speed, m/s.
     pub wind_mps: f32,
+    /// Standing on desert ground: its sun feels hotter
+    /// (`desert_sun_c_at_1000_wm2`). The caller's to set from the biome.
+    pub desert: bool,
     /// Rain or snow falling on the player.
     pub rain_on: bool,
     /// A solid cell between the player and the sun ([`shaded`]).
@@ -112,7 +115,13 @@ pub fn feel(cfg: &BodyConfig, e: &Exposure) -> f32 {
         let mut c = e.air_c;
         if !e.shaded {
             let sun_mult: f32 = worn.iter().map(|w| w.sun_mult).product();
-            c += f.sun_c_at_1000_wm2 * (e.sunlight_wm2.max(0.0) / 1000.0) * sun_mult;
+            let per_1000 = f.sun_c_at_1000_wm2
+                + if e.desert {
+                    f.desert_sun_c_at_1000_wm2
+                } else {
+                    0.0
+                };
+            c += per_1000 * (e.sunlight_wm2.max(0.0) / 1000.0) * sun_mult;
         }
         if e.air_c > f.humid_above_c {
             c += (e.humidity - 0.5).max(0.0) * f.humid_c_per_unit;

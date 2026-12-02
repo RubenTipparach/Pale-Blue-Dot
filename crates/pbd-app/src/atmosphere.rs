@@ -1361,4 +1361,111 @@ mod tests {
             }
         }
     }
+
+    /// The feel near noon (the sun within 25 degrees of overhead) over
+    /// `hours` hours of a new world's settled climate from 09:00: on
+    /// equatorial desert (|lat| <= 15) and on temperate fields (35 to 55
+    /// degrees), each sorted. `survival-mode` design, "Desert heat".
+    fn noon_feels(hours: u32, print: bool) -> (Vec<f32>, Vec<f32>) {
+        use pbd_core::planet_gen::{Biome, biome_at, surface_altitude};
+        use pbd_core::survival::temperature::{Exposure, feel};
+        let settings = pbd_core::atmosphere::AtmosphereSettings::default();
+        let cfg = crate::survival::rules();
+        let terrain = terrain_config();
+        let day = pbd_core::daylight::DAY_S as f64;
+        let mut air = Air::open(settings, terrain.seed, None, 9.0 / 24.0 * day);
+        let steps_per_h = (day / 24.0 / f64::from(settings.dt_s)).round() as u32;
+        let (mut desert, mut temperate) = (Vec::new(), Vec::new());
+        for hour in 0..hours {
+            let t = (9.0 + f64::from(hour)) / 24.0 * day;
+            let sun = Clock { seconds: t }.sun();
+            for i in -55..=55i32 {
+                let band = match i.abs() {
+                    0..=15 => Biome::Desert,
+                    35..=55 => Biome::Fields,
+                    _ => continue,
+                };
+                for j in -180..180 {
+                    let p = pbd_core::geo::direction(pbd_core::geo::LatLon {
+                        lat: (i as f32).to_radians(),
+                        lon: (j as f32).to_radians(),
+                    });
+                    if p.dot(sun) < 25f32.to_radians().cos() {
+                        continue;
+                    }
+                    let h = surface_altitude(terrain, p);
+                    if h < terrain.sea_level_m + 2.0 || biome_at(terrain, p, h) != band {
+                        continue;
+                    }
+                    let s = air.now.sample(p);
+                    let mut e = Exposure::from_sample(&s);
+                    e.desert = crate::survival::on_desert(p);
+                    let f = feel(&cfg.body, &e);
+                    if print && (desert.len() + temperate.len()) % 40 == 0 {
+                        eprintln!(
+                            "{band:?} --at {i} {j} hour {}: air {:.1} C, sun {:.0} W/m^2, humidity {:.2}, wind {:.1}, feel {f:.1} C",
+                            (9 + hour) % 24,
+                            s.air_c,
+                            s.sunlight,
+                            s.humidity,
+                            s.wind.length()
+                        );
+                    }
+                    if band == Biome::Desert {
+                        desert.push(f);
+                    } else {
+                        temperate.push(f);
+                    }
+                }
+            }
+            air.run(steps_per_h, &[]);
+        }
+        desert.sort_by(f32::total_cmp);
+        temperate.sort_by(f32::total_cmp);
+        (desert, temperate)
+    }
+
+    fn median(v: &[f32]) -> f32 {
+        v[v.len() / 2]
+    }
+
+    /// A measurement instrument for `survival-mode`'s desert heat (owner,
+    /// 2026-12-02: "90 degrees should be reachable on a desert near the
+    /// equator during the day time"): two days of noons. Run with
+    /// `cargo test -p pbd-app --profile fast --lib equator_desert_noon -- --ignored --nocapture`.
+    #[test]
+    #[ignore]
+    fn equator_desert_noon() {
+        let (desert, temperate) = noon_feels(48, true);
+        eprintln!(
+            "equatorial desert near noon: {} samples, feel median {:.1} C, hottest {:.1} C; temperate fields: {} samples, median {:.1} C, hottest {:.1} C",
+            desert.len(),
+            median(&desert),
+            desert[desert.len() - 1],
+            temperate.len(),
+            median(&temperate),
+            temperate[temperate.len() - 1]
+        );
+    }
+
+    /// An equatorial desert near noon feels 90 F (32.2 C) or more, where
+    /// heat stroke can happen, and a temperate field near noon feels well
+    /// below it (owner, 2026-12-02; `survival-mode` design, "Desert heat").
+    #[test]
+    fn an_equatorial_desert_noon_reaches_90_f_and_a_temperate_one_does_not() {
+        let (desert, temperate) = noon_feels(8, false);
+        assert!(desert.len() > 50 && temperate.len() > 50);
+        let heat = crate::survival::rules().body.heat_strain.warm_from_c;
+        assert!((heat - 32.2).abs() < 0.05, "heat stroke starts at 90 F");
+        assert!(
+            median(&desert) >= heat,
+            "the desert noon's median feel {:.1} C is under 90 F",
+            median(&desert)
+        );
+        assert!(
+            median(&temperate) < heat - 6.0,
+            "a temperate noon's median feel {:.1} C is not well under 90 F",
+            median(&temperate)
+        );
+    }
 }

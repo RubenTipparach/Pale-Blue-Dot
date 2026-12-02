@@ -124,6 +124,12 @@
         cold_c_per_c: 0.10,
         feel: (
             sun_c_at_1000_wm2: 6.0,
+            // Desert ground adds this to the sun (owner, 2026-12-02: "90
+            // degrees should be reachable on a desert near the equator
+            // during the day time"). Measured on the settled climate: the
+            // equatorial desert near noon felt 24.3 C median (sun about
+            // 780 W/m^2); 12 more takes the median past 32.2 C (90 F).
+            desert_sun_c_at_1000_wm2: 12.0,
             humid_above_c: 26.0,
             humid_c_per_unit: 8.0,
             chill_c_per_mps: 0.5,
