@@ -191,7 +191,11 @@ pub fn placed_sheet(column: &Column, layer: usize) -> u32 {
     // The nibble holds the first fourteen sheets; a top placed from one of
     // the last two (Sequoia's and Solaria's own, `intro-cutscene` design
     // 23y) is drawn from the biome it lies in, as a generated top is.
-    if mark >= super::terrain::ORE_SHEET { 0 } else { mark }
+    if mark >= super::terrain::ORE_SHEET {
+        0
+    } else {
+        mark
+    }
 }
 // The first fourteen sheets, plus one, fit the nibble under the ore mark;
 // the atlas holds sixteen.

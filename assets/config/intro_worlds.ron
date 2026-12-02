@@ -22,7 +22,7 @@
 (
     sequoia: (
         kit: "sequoia",
-        generator: 1002,
+        generator: 1003,
         over_m: 48.0,
         length_m: 100.0,
         speed_m_s: 12.0,
@@ -78,7 +78,7 @@
         (
             id: "solaria",
             kit: "green",
-            generator: 3001,
+            generator: 3002,
             ly: 3.6,
             toward: (-1.0, 0.3, 0.2),
             next: (0.1, 1.0, -0.3),
@@ -92,8 +92,8 @@
             length_m: 96.0,
             speed_m_s: 11.0,
             kit_below_m: 500.0,
-            air_rgb: Some((0.478, 0.753, 1.0)),
-            sky_rgb: Some((0.624, 0.816, 0.910)),
+            air_rgb: Some((0.639, 0.639, 1.0)),
+            sky_rgb: Some((0.776, 0.749, 0.918)),
             night: false,
         ),
     ],

@@ -379,6 +379,8 @@ fn params(count: usize, camera_height: f32, half_width: f32) -> PlanetParams {
         flora_biome: [Vec4::ZERO; 8],
         tuft_ramps: [UVec4::ZERO; 8],
         plant_means: [UVec4::ZERO; 8],
+        tree_mix: crate::planet::flora_world_tables(&pbd_core::flora_kit::Roster::TENEBRIS).0,
+        flora_world: crate::planet::flora_world_tables(&pbd_core::flora_kit::Roster::TENEBRIS).1,
         flora_fall: Vec4::ZERO,
         tree_fade: [Vec4::ZERO; 2],
         night: Vec4::ZERO,

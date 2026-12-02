@@ -121,7 +121,14 @@ fn aimed_cactus(fine: &PlanetFine, contact: &PlanetContact, eye: &Eye) -> Option
         if d.dot(toward) < cos_near {
             continue;
         }
-        if !pbd_core::tree_kit::grows_cactus(record.spare[0], record.metadata[1]) {
+        if !pbd_core::tree_kit::grows_cactus_in(
+            pbd_app::planet::terrain_config()
+                .flora
+                .roster()
+                .cactus_density,
+            record.spare[0],
+            record.metadata[1],
+        ) {
             continue;
         }
         let base = d * contact.sample(d).radius;

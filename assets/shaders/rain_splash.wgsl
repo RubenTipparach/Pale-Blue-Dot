@@ -65,6 +65,12 @@ struct Params {
     flora_biome: array<vec4<f32>,8>, // per biome: fern weight, mushroom weight, flower bits, deciduous
     tuft_ramps: array<vec4<u32>,8>,  // per biome: the tuft's three tones 0xRRGGBB, w red caps
     plant_means: array<vec4<u32>,8>, // `flora-v2` 9.2, 9.6: per biome the leaves, bark, stone tiles' means 0xRRGGBB, w fruit bits (low 16), tree table (high 16)
+    // `intro-cutscene` 23y: the world's tree mix per biome (x the species
+    // count and the species, 4 bits each over the count's 4; yzw the first
+    // three cumulative shares, f32 bits), and x its cactus density, y its
+    // krummholz species (0xff none), z the tallest tree's reach (f32 bits).
+    tree_mix: array<vec4<u32>,8>,
+    flora_world: vec4<u32>,
     flora_fall: vec4<f32>,     // 9.4, 9.6: x leaf fall, y gathered under trees, z leaf size, w fruit chance
     tree_fade: array<vec4<f32>,2>, // `flora-v2` 13.3: the point the trees' cross-fade runs from (w its progress 0..1), the point it runs to
     night: vec4<f32>,          // `night-lights-from-space`: x how many far lights `night_lights` holds

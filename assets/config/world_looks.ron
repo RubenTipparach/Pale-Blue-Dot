@@ -12,10 +12,11 @@
 (
     worlds: [
         (
-            // Sequoia: brown dusty air (red-heavy), green water (#2a6655), redwood groves on tan
-            // sod, the fungal sporewood in its jungles (star-systems design 1).
-            generator: 1002,
-            sheets: ("ocean", "beach", "redwood_forest", "basalt_wastes", "sporewood", "swamp", "mountains", "tundra"),
+            // Sequoia: brown dusty air (red-heavy), green water (#2a6655), its own flora (design 23y):
+            // giant redwoods and glowing mushrooms on tan sod (umber_grove), the fungal sporewood in
+            // its jungles (star-systems design 1).
+            generator: 1003,
+            sheets: ("ocean", "beach", "umber_grove", "basalt_wastes", "sporewood", "umber_grove", "mountains", "tundra"),
             air: true,
             scatter: (0.95, 0.62, 0.36, 0.72),
             rayleigh: 1.25,
@@ -36,15 +37,18 @@
             deep_color: (0.004, 0.018, 0.040),
         ),
         (
-            // Solaria: the garden world, a clear blue sky a little deeper than Tenebris's.
-            generator: 3001,
-            sheets: ("ocean", "beach", "fields", "desert", "jungle", "swamp", "mountains", "tundra"),
+            // Solaria: the garden world in its own palette (design 23y; owner: "solaria: teal plants,
+            // purple sea"): teal meadows and trees (verdigris_garden), a purple sea (its water takes
+            // the green first, then the red, so what comes back is violet), and a pale lilac-blue
+            // sky with a little more red in its scatter, under the mockup's warm sun.
+            generator: 3002,
+            sheets: ("ocean", "beach", "verdigris_garden", "desert", "verdigris_garden", "verdigris_garden", "mountains", "tundra"),
             air: true,
-            scatter: (0.14, 0.50, 1.30, 0.64),
-            rayleigh: 1.1,
+            scatter: (0.30, 0.44, 1.25, 0.66),
+            rayleigh: 1.05,
             mie: 0.8,
-            absorption_per_m: (0.30, 0.030, 0.016),
-            deep_color: (0.004, 0.024, 0.040),
+            absorption_per_m: (0.16, 0.34, 0.05),
+            deep_color: (0.030, 0.006, 0.048),
         ),
         (
             // Metropoline: blue air, seen on its night side.

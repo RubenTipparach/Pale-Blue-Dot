@@ -508,7 +508,8 @@ pub fn plant_stands(
     }
     let flora = super::digging::record_of(fine, cell).is_some_and(|record| {
         let r = &fine.set.finest_records()[record];
-        pbd_core::flora::stands_plant(
+        pbd_core::flora::stands_plant_in(
+            pbd_app::planet::terrain_config().flora.roster(),
             &pbd_app::planet::terrain_config().trees,
             r.spare[0],
             r.metadata[1],

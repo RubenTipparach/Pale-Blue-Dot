@@ -1709,7 +1709,12 @@ pub(super) fn planted_tree_stands(
 /// roll on its record.
 pub(super) fn species_of(fine: &PlanetFine, cell: u32) -> Option<pbd_core::tree_kit::Species> {
     let r = &fine.set.finest_records()[record_of(fine, cell)?];
-    pbd_core::tree_kit::pick_word(r.spare[0], r.metadata[1]).map(|p| p.species)
+    pbd_core::tree_kit::pick_word_in(
+        pbd_app::planet::terrain_config().flora.roster(),
+        r.spare[0],
+        r.metadata[1],
+    )
+    .map(|p| p.species)
 }
 
 /// Whether the generated tree of a cell stands: the cell grows one and the

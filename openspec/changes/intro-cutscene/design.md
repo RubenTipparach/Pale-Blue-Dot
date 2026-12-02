@@ -1284,6 +1284,33 @@ also needs Fire and is a trunk leaf.
        (2003; the cacti in it are the flora roster's, made Barren in its
        own step).
 
+       **The flora kits, built (2026-12-02).** As designed, with these
+       findings:
+       - Sequoia 1003 also halves v2's tree densities (fields 34, jungle 60
+         in 256): at v2's 70 the giants' crowns closed into one rust wall
+         (first ground preview). Its ground is v2's, cell for cell.
+       - The near-draw species field is four bits and the kit is 15 of
+         16; the visibility pass's indirect args grew from 14 to 20.
+       - The placed-sheet nibble of a record holds fourteen sheets plus the
+         ore mark, so a top placed from either new sheet is drawn from its
+         biome (`planet::column::placed_sheet`); the atlas holds sixteen.
+       - Sequoia's glowing flower (`lamps-and-lanterns` decision 8) is pink
+         there too, by day and at night; its ground cover's mushrooms are
+         the pale pink caps, glowing at night at the flower's gain.
+       - Each roster's tuft ramps and plant means are read off its own
+         sheets by `the_plants_colours_are_the_atlas_s`.
+       - The species sheets (`preview-*-species.png`) are drawn by
+         `tools/art/flora_preview.py` from the glTF with the game's tiles
+         and masks, a software rasteriser; the ground and 1 km shots are
+         the engine's.
+       - Not yet: saplings of the new species (a felled one regrows as
+         Tenebris's nearest, `regrow::Plant::of_species`); a light-field
+         lamp under a glowing cap (the cap burns, the ground round it is
+         not lit by it); the wild forage plants (fibre, berries) and the
+         alpine turf on mountain grass are Tenebris's on both worlds; the
+         far ground's colour on a visited world is the Necromoria work's
+         (`tile_mean`).
+
 ## Open questions (recommendations taken, ask only with screenshots)
 
 - Bedroll recipe: 6 fibre (recommended) or fibre and a hide.

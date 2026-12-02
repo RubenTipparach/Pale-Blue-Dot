@@ -1051,6 +1051,59 @@ mod tests {
             means, PLANT_MEANS,
             "PLANT_MEANS should be {means:#08x?}, off the atlas"
         );
+        // Each visited world's roster (`intro-cutscene` 23y) holds the same
+        // colours off its own sheets, named in `world_looks.ron`.
+        #[derive(serde::Deserialize)]
+        struct Look {
+            generator: u32,
+            sheets: [String; 8],
+        }
+        #[derive(serde::Deserialize)]
+        struct Looks {
+            worlds: Vec<Look>,
+        }
+        let looks: Looks = ron::from_str(include_str!("../../../assets/config/world_looks.ron"))
+            .expect("world_looks.ron");
+        let mut checked = 0;
+        for look in looks.worlds {
+            let Some(cfg) = pbd_core::planet_gen::TerrainConfig::for_generator(look.generator)
+            else {
+                continue;
+            };
+            let roster = cfg.flora.roster();
+            if cfg.flora == pbd_core::flora_kit::FloraKit::Tenebris
+                || cfg.flora == pbd_core::flora_kit::FloraKit::Barren
+            {
+                continue;
+            }
+            let mut ramps = [[0; 3]; 8];
+            let mut means = [[0; 3]; 8];
+            for (i, name) in look.sheets.iter().enumerate() {
+                let slot = sheet_index(name);
+                ramps[i] = if i == Biome::Mountains as usize {
+                    ramp(tile(slot, 3, 2))
+                } else {
+                    ramp(tile(slot, 0, 0))
+                };
+                means[i] = [
+                    mean(tile(slot, 0, 2)),
+                    mean(tile(slot, 2, 1)),
+                    mean(tile(slot, 3, 0)),
+                ];
+            }
+            assert_eq!(
+                ramps, roster.tuft_ramps,
+                "generator {}'s tuft ramps should be {ramps:#08x?}",
+                look.generator
+            );
+            assert_eq!(
+                means, roster.plant_means,
+                "generator {}'s plant means should be {means:#08x?}",
+                look.generator
+            );
+            checked += 1;
+        }
+        assert_eq!(checked, 2, "Sequoia's and Solaria's rosters");
     }
 
     /// `mountain-ground` design 10, 11: a Mountains cell's record carries

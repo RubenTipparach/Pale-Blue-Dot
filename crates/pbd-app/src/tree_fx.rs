@@ -387,7 +387,11 @@ fn tree_look(fine: &PlanetFine, cell: u32) -> Option<TreeLook> {
         .as_dvec3()
         .try_normalize()?;
     let base = dir * (f64::from(planet_radius()) + f64::from(record.direction_height[3]));
-    let pick = pbd_core::tree_kit::pick_word(record.spare[0], record.metadata[1]);
+    let pick = pbd_core::tree_kit::pick_word_in(
+        crate::planet::terrain_config().flora.roster(),
+        record.spare[0],
+        record.metadata[1],
+    );
     let (size, species) = pick.map_or((1.0, None), |p| (p.size, Some(p.species)));
     let (leaf, bark) = species.map_or((None, Vec3::new(0.2, 0.14, 0.09)), |s| {
         let words = &crate::planet::trees::kit().words;

@@ -306,8 +306,16 @@ pub(crate) struct PlanetClock(f32);
 /// plants' tile means and, in w, the fruit the trees bear (design 9) in the
 /// low half and the open world's tree table in the high half (design 12.1).
 fn flora_tables() -> ([Vec4; 8], [UVec4; 8], [UVec4; 8]) {
-    use pbd_core::flora::{BIOME_FLORA, BIOME_FRUIT, PLANT_MEANS, TUFT_RAMPS};
-    let biome = BIOME_FLORA.map(|b| {
+    // The live world's roster (`intro-cutscene` 23y): Tenebris's tables on
+    // every Tenebris version.
+    let roster = terrain_config().flora.roster();
+    let (biome_flora, tuft, means_of, fruit) = (
+        roster.biome_flora,
+        roster.tuft_ramps,
+        roster.plant_means,
+        roster.fruit,
+    );
+    let biome = biome_flora.map(|b| {
         Vec4::new(
             b.fern,
             b.mushroom,
@@ -316,15 +324,35 @@ fn flora_tables() -> ([Vec4; 8], [UVec4; 8], [UVec4; 8]) {
         )
     });
     let mut ramps = [UVec4::ZERO; 8];
-    for (i, ramp) in TUFT_RAMPS.iter().enumerate() {
-        ramps[i] = UVec4::new(ramp[0], ramp[1], ramp[2], BIOME_FLORA[i].red_caps as u32);
+    // w: 0 brown caps, 1 red with white flecks, 2 Sequoia's glowing pink.
+    let pink = roster.caps == pbd_core::flora_kit::Caps::GlowingPink;
+    for (i, ramp) in tuft.iter().enumerate() {
+        let caps = if pink {
+            2
+        } else {
+            biome_flora[i].red_caps as u32
+        };
+        ramps[i] = UVec4::new(ramp[0], ramp[1], ramp[2], caps);
     }
     let mut means = [UVec4::ZERO; 8];
-    for (i, m) in PLANT_MEANS.iter().enumerate() {
+    for (i, m) in means_of.iter().enumerate() {
         let trees = terrain_config().trees.packed(i);
-        means[i] = UVec4::new(m[0], m[1], m[2], BIOME_FRUIT[i] | trees);
+        means[i] = UVec4::new(m[0], m[1], m[2], fruit[i] | trees);
     }
     (biome, ramps, means)
+}
+
+/// A world's tree mix per biome and its flora word as the shaders read
+/// them (`tree_mix`, `flora_world`; `intro-cutscene` design 23y).
+pub(crate) fn flora_world_tables(roster: &pbd_core::flora_kit::Roster) -> ([UVec4; 8], UVec4) {
+    let mix = std::array::from_fn(|b| UVec4::from_array(roster.packed_mix(b)));
+    let world = UVec4::new(
+        roster.cactus_density,
+        roster.krummholz.map_or(0xff, |s| s.index()),
+        roster.reach_m.to_bits(),
+        0,
+    );
+    (mix, world)
 }
 
 #[derive(Resource, Clone, ExtractResource)]
@@ -944,6 +972,12 @@ struct PlanetParams {
     // `flora-v2` design 9.2, 9.6: per biome the mean of the leaves, bark and
     // stone tiles, `0xRRGGBB`; w the fruit its trees bear, as bits.
     plant_means: [UVec4; 8],
+    // `intro-cutscene` 23y: the live world's tree mix per biome
+    // (`pbd_core::flora_kit::Roster::packed_mix`), then x its cactus
+    // density, y its krummholz species (0xff none), z its tallest tree's
+    // reach, f32 bits.
+    tree_mix: [UVec4; 8],
+    flora_world: UVec4,
     // Design 9.4, 9.6: x leaf fall, y gathered under trees, z leaf size, w
     // fruit chance.
     flora_fall: Vec4,
@@ -2041,6 +2075,7 @@ fn prepare_views(
             };
         let w = &weather_settings;
         let (flora_biome, tuft_ramps, plant_means) = flora_tables();
+        let (tree_mix, flora_world) = flora_world_tables(terrain_config().flora.roster());
         let (felled, picked) = tunables
             .taken
             .as_deref()
@@ -2336,6 +2371,8 @@ fn prepare_views(
             flora_biome,
             tuft_ramps,
             plant_means,
+            tree_mix,
+            flora_world,
             flora_fall: Vec4::new(
                 scatter.leaf_fall,
                 scatter.leaf_under,

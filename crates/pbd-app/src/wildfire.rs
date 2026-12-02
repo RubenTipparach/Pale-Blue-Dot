@@ -130,11 +130,13 @@ impl TierGround<'_> {
 pub fn plant_of(record: &GpuCell, word: u32, odds: &Odds) -> Plant {
     let id = record.spare[0];
     if pbd_core::flora::grows_tree(&terrain_config().trees, id, word)
-        && let Some(pick) = pbd_core::tree_kit::pick_word(id, word)
+        && let Some(pick) =
+            pbd_core::tree_kit::pick_word_in(terrain_config().flora.roster(), id, word)
     {
         return Plant::of_tree(pick.species);
     }
-    if pbd_core::tree_kit::grows_cactus(id, word) {
+    if pbd_core::tree_kit::grows_cactus_in(terrain_config().flora.roster().cactus_density, id, word)
+    {
         return Plant::Cactus;
     }
     let material = word & 0xff;
@@ -919,7 +921,11 @@ pub fn shown(
                 && !felled(save, key, axe_logs)
                 && let (Some(at), Some(tree)) = (
                     point(key),
-                    pbd_core::tree_kit::pick_word(record.spare[0], word),
+                    pbd_core::tree_kit::pick_word_in(
+                        terrain_config().flora.roster(),
+                        record.spare[0],
+                        word,
+                    ),
                 )
             {
                 snags.push(Snag {
