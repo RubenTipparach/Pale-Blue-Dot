@@ -2,7 +2,7 @@
 
 ## 1. The mockup
 
-- [ ] 1.1 M40's Loom and dye tab: the loom's cuts, the wardrobe, the dye station's painter with the figure wearing what is painted, day and night. Verify: published to M40's link, on the tracker; screenshots in `docs/screenshots/mockup-clothing/`.
+- [x] 1.1 M40's Loom and dye tab: the loom's cuts, the wardrobe, the dye station's painter with the figure wearing what is painted, day and night. Verify: published to M40's link, on the tracker; screenshots in `docs/screenshots/mockup-clothing/`.
 - [ ] 1.2 The owner's review. Verify: the stage in `mockup-work.md`.
 
 ## 2. The game (after approval)

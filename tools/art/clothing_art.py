@@ -238,16 +238,15 @@ def warp_tex():
 
 
 def woven_tex(ramp):
-    """32 px: plain weave in a ramp's three tones, over and under. No outline."""
+    """32 px: a twill in a ramp's tones, the diagonal of over-and-under, low contrast. No outline."""
     from pixelkit import rgb
     c = [rgb(h) for h in ramp]
     a = np.zeros((32, 32, 3), np.uint8)
     for y in range(32):
         for x in range(32):
-            over = (x // 2 + y // 2) % 2 == 0
-            a[y, x] = c[1] if over else c[0]
-            if over and (x + y) % 4 == 0:
-                a[y, x] = c[2]
+            a[y, x] = c[1] if (x + y) % 4 == 0 else c[2]
+            if (x * 7 + y * 13) % 29 == 0:
+                a[y, x] = c[0]
     return Image.fromarray(a, "RGB").convert("RGBA")
 
 
@@ -266,7 +265,7 @@ def main():
         im = sp.image()
         save(im, OUT / f"{name}.png", "tools/art/clothing_art.py")
         items.append((name, im))
-    tex = {"tex_warp": warp_tex(), "tex_woven": woven_tex(["#841c1d", "#d4462b", "#fb902f"])}
+    tex = {"tex_warp": warp_tex(), "tex_woven": woven_tex(["#841c1d", "#a61e1f", "#d4462b"])}
     for name, im in tex.items():
         save(im, OUT / f"{name}.png", "tools/art/clothing_art.py")
         items.append((name, im))
