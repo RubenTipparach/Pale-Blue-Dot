@@ -485,7 +485,13 @@ fn prepare_cities(world: &mut World) {
         return;
     };
     let sun = world.resource::<pbd_app::sky::Sun>().direction().as_dvec3();
-    let wanted: Vec<(usize, pbd_core::planet_gen::TerrainConfig, VisitFrame, _, DVec3)> = voyage
+    let wanted: Vec<(
+        usize,
+        pbd_core::planet_gen::TerrainConfig,
+        VisitFrame,
+        _,
+        DVec3,
+    )> = voyage
         .landings
         .iter()
         .enumerate()
@@ -671,16 +677,15 @@ fn begin(world: &mut World, target: Option<usize>) {
             .unwrap_or_default()
     } else {
         // A world with cities: its towns' ground, laid at the start.
-        let k = target.expect("a visited world");
-        match city {
-            Some(city) => {
+        match (target, city) {
+            (Some(k), Some(city)) => {
                 let cfg = *pbd_app::planet::terrain_config();
                 pbd_core::settlement::ground::install(Some(
                     pbd_core::settlement::ground::Ground::new(cfg, city.grounds.clone()),
                 ));
                 world.resource_mut::<LivePlanet>().city_pending = Some((k, city));
             }
-            None => pbd_core::settlement::ground::install(None),
+            _ => pbd_core::settlement::ground::install(None),
         }
         pbd_core::roads::install_cleared(None);
         pbd_core::edits::Edits::default()

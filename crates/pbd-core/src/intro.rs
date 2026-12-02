@@ -441,8 +441,7 @@ impl Landing {
         ] {
             let tilted = DQuat::from_axis_angle(side, tilt.to_radians()) * base;
             for k in 0..3600 {
-                let turn =
-                    DQuat::from_axis_angle(b, f64::from(k).to_radians() / 10.0) * tilted;
+                let turn = DQuat::from_axis_angle(b, f64::from(k).to_radians() / 10.0) * tilted;
                 let d = (turn * (self.kit_point(0.0, 0.0, 0.0) - self.center))
                     .normalize()
                     .as_vec3();
