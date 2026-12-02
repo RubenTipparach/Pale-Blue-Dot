@@ -92,6 +92,14 @@
             endings: ["wade", "moss", "pool", "holm"],
         ),
         (
+            // A city world's districts (intro-cutscene design 23y): hundreds of towns
+            // to a world, so more parts than a people of a few dozen towns.
+            name: "city",
+            onsets: ["Ash", "Bel", "Bram", "Cal", "Cor", "Dal", "Dun", "Fair", "Glen", "Hal", "Hol", "Kings", "Lin", "Mar", "Mill", "Nor", "Oak", "Pen", "Quen", "Red", "Rose", "Sel", "Stan", "Ther", "Ver", "Wick", "West", "East"],
+            middles: ["", "a", "e", "en", "er", "ing", "o", "ow", "y"],
+            endings: ["ford", "ham", "stead", "wick", "ton", "leigh", "gate", "field", "bury", "market", "cross", "side", "hill", "park", "row", "wharf", "end", "court"],
+        ),
+        (
             name: "mountain",
             onsets: ["Kar", "Dol", "Grim", "Bar", "Sto", "Durn"],
             middles: ["", "a", "e"],

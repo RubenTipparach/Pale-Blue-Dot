@@ -154,6 +154,44 @@ pub struct TerrainConfig {
     /// under a raised rim, scattered over the sphere. `None` everywhere
     /// but Necromoria's version 3.
     pub craters: Option<Craters>,
+    /// The world's cities (`intro-cutscene` design 23y, Metropoline): where
+    /// its towns are laid densely, block against block, round a few centres.
+    /// `None` for every Tenebris version and the other worlds, whose towns
+    /// are the site survey's scattered list. It does not enter the ground.
+    pub cities: Option<Cities>,
+}
+
+/// A city world's cities (`intro-cutscene` design 23y): the site survey
+/// (`crate::sites::generate`) lays the fields' towns only inside them,
+/// packed, and nowhere else.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Cities {
+    /// How many cities: the best walled-town places, `spacing_m` apart.
+    pub count: u32,
+    /// How far a city reaches from its centre, m.
+    pub radius_m: f32,
+    /// Between two cities' centres at least this, m.
+    pub spacing_m: f32,
+    /// A town's footprint in a city, m: half a template's grid diagonal, so
+    /// it holds the grid at any turn.
+    pub footprint_m: f32,
+    /// The gap between two neighbouring towns' footprints in a city, m.
+    pub gap_m: f32,
+    /// The largest rise over a city town's footprint, m: its terraces take
+    /// up the rest.
+    pub flatness_m: f32,
+}
+
+impl Cities {
+    /// Metropoline's (`intro-cutscene` design 23y).
+    pub const METROPOLINE: Self = Self {
+        count: 8,
+        radius_m: 1_100.0,
+        spacing_m: 3_000.0,
+        footprint_m: 88.0,
+        gap_m: 4.0,
+        flatness_m: 20.0,
+    };
 }
 
 /// The beach's back (generator version 12, `flora-v2` design 12.13, survey
@@ -443,6 +481,7 @@ impl TerrainConfig {
         sea_cells: None,
         mountains: None,
         craters: None,
+        cities: None,
     };
 }
 
@@ -535,8 +574,11 @@ pub mod worlds {
     pub const SEQUOIA_V3: u32 = 1_003;
     /// Solaria with its own flora and palette: v1's ground.
     pub const SOLARIA_V2: u32 = 3_002;
+    /// Metropoline with its cities (design 23y): v2's ground, its towns laid
+    /// densely round its city centres.
+    pub const METROPOLINE_V3: u32 = 4_003;
     /// Every world generator this build carries.
-    pub const ALL: [u32; 10] = [
+    pub const ALL: [u32; 11] = [
         SEQUOIA_V1,
         NECROMORIA_V1,
         SOLARIA_V1,
@@ -547,6 +589,7 @@ pub mod worlds {
         NECROMORIA_V3,
         SEQUOIA_V3,
         SOLARIA_V2,
+        METROPOLINE_V3,
     ];
 }
 
@@ -704,6 +747,12 @@ impl TerrainConfig {
         ..Self::SOLARIA_V1
     };
 
+    /// Metropoline v3: v2's ground with its cities (design 23y).
+    pub const METROPOLINE_V3: Self = Self {
+        cities: Some(Cities::METROPOLINE),
+        ..Self::METROPOLINE_V2
+    };
+
     /// The config a generator id names: a Tenebris version, or one of
     /// [`worlds`]. `None` for an id this build does not carry.
     pub fn for_generator(id: u32) -> Option<Self> {
@@ -718,6 +767,7 @@ impl TerrainConfig {
             worlds::METROPOLINE_V2 => Some(Self::METROPOLINE_V2),
             worlds::SEQUOIA_V3 => Some(Self::SEQUOIA_V3),
             worlds::SOLARIA_V2 => Some(Self::SOLARIA_V2),
+            worlds::METROPOLINE_V3 => Some(Self::METROPOLINE_V3),
             _ => None,
         })
     }
@@ -1577,7 +1627,22 @@ mod tests {
         ] {
             assert_eq!(dead.flora, crate::flora_kit::FloraKit::Barren);
         }
+        // Metropoline v3 (design 23y): v2's ground with its cities, its top
+        // blocks pinned under its own id.
+        let v3 = TerrainConfig::METROPOLINE_V3;
+        assert_eq!(
+            TerrainConfig::for_generator(worlds::METROPOLINE_V3),
+            Some(v3)
+        );
+        assert_eq!(TerrainConfig::for_version(worlds::METROPOLINE_V3), None);
+        assert_eq!(
+            TerrainConfig { cities: None, ..v3 },
+            TerrainConfig::METROPOLINE_V2
+        );
+        assert!(v3.cities.is_some());
+        assert_eq!(top_digest(&v3, 2_000), METROPOLINE_V3_TOP_DIGEST);
         for v in 4..=crate::terrain::GENERATOR_VERSION {
+            assert!(TerrainConfig::for_version(v).is_none_or(|c| c.cities.is_none()));
             if let Some(cfg) = TerrainConfig::for_version(v) {
                 assert_eq!(cfg.flora, crate::flora_kit::FloraKit::Tenebris);
             }
@@ -1656,6 +1721,7 @@ mod tests {
     const NECROMORIA_V1_TOP_DIGEST: u64 = 14653237028623058670;
     const SOLARIA_V1_TOP_DIGEST: u64 = 4112911950590945568;
     const METROPOLINE_V1_TOP_DIGEST: u64 = 6646068010921166567;
+    const METROPOLINE_V3_TOP_DIGEST: u64 = 7968298259067067603;
     /// The v2 worlds' top blocks over 2,000 directions, by world number
     /// (Sequoia, Necromoria, Solaria, which has no v2, Metropoline).
     const V2_TOP_DIGESTS: [u64; 4] = [

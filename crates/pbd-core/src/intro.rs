@@ -406,7 +406,69 @@ impl Landing {
                 }
             }
         }
-        let turn = best.1;
+        self.lifted(best.1, cfg, spot)
+    }
+
+    /// [`Self::planet_frame`] brought over one of `targets` (unit directions
+    /// on the planet): a city world's run passes over a city (`intro-cutscene`
+    /// design 23y). Every turn about the sun is tried, the time of day moved
+    /// as little as the search there allows; the one whose run's middle lies
+    /// nearest a target, with land under the whole run, wins. `None` when
+    /// none lies within `within_m` with land under it.
+    pub fn planet_frame_over(
+        &self,
+        star: DVec3,
+        sun: DVec3,
+        cfg: &crate::planet_gen::TerrainConfig,
+        targets: &[glam::Vec3],
+        within_m: f64,
+    ) -> Option<(DQuat, f64)> {
+        let a = (star - self.center).normalize();
+        let b = sun.normalize();
+        let base = DQuat::from_rotation_arc(a, b);
+        let side = b.any_orthonormal_vector();
+        let land = |turn: DQuat| {
+            let half = self.length_m * 0.5 + 40.0;
+            (0..=24).all(|i| {
+                let x = -half + 2.0 * half * f64::from(i) / 24.0;
+                let p = turn * (self.kit_point(x, 0.0, 0.0) - self.center);
+                crate::planet_gen::surface_altitude(cfg, p.normalize().as_vec3()) >= 0.5
+            })
+        };
+        let mut found: Vec<(f64, DQuat)> = Vec::new();
+        for tilt in [
+            0.0_f64, 6.0, -6.0, 12.0, -12.0, 18.0, -18.0, 24.0, -24.0, 30.0, -30.0,
+        ] {
+            let tilted = DQuat::from_axis_angle(side, tilt.to_radians()) * base;
+            for k in 0..3600 {
+                let turn =
+                    DQuat::from_axis_angle(b, f64::from(k).to_radians() / 10.0) * tilted;
+                let d = (turn * (self.kit_point(0.0, 0.0, 0.0) - self.center))
+                    .normalize()
+                    .as_vec3();
+                let near = targets
+                    .iter()
+                    .map(|&t| f64::from(crate::sites::arc_m(t, d, cfg.radius_m)))
+                    .fold(f64::MAX, f64::min);
+                if near <= within_m {
+                    // the time of day kept where it can be: a degree of tilt
+                    // costs as much as 20 m off the city
+                    found.push((near + tilt.abs() * 20.0, turn));
+                }
+            }
+        }
+        found.sort_by(|x, y| x.0.total_cmp(&y.0));
+        let turn = found.into_iter().map(|f| f.1).find(|&t| land(t))?;
+        Some(self.lifted(turn, cfg, None))
+    }
+
+    /// A turn and the lift that puts the kit's ground on the planet's.
+    fn lifted(
+        &self,
+        turn: DQuat,
+        cfg: &crate::planet_gen::TerrainConfig,
+        spot: Option<DVec3>,
+    ) -> (DQuat, f64) {
         let (at, y) = spot.map_or((DVec3::ZERO, 0.0), |s| (s, s.y));
         let ground = turn * (self.kit_point(at.x, 0.0, at.z) - self.center);
         let lift = f64::from(crate::planet_gen::surface_altitude(

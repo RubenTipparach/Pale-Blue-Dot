@@ -135,3 +135,49 @@ fn the_grouping_owes_nothing_to_order_and_keeps_far_bases_apart() {
     split.extend(lamps_round(a_far, 8, 10.0));
     assert!(player_clusters(&split, R, &cfg).is_empty());
 }
+
+/// A city world's towns (`intro-cutscene` design 23y) show as one light per
+/// city, wide as the city; a lone town and every other kind keep their own.
+#[test]
+fn a_city_of_towns_is_one_far_light() {
+    let cfg = shipped();
+    let centre = Vec3::new(0.3, 0.8, 0.2).normalize();
+    let mut sites: Vec<Site> = lamps_round(centre, 40, 900.0)
+        .into_iter()
+        .enumerate()
+        .map(|(i, d)| Site {
+            id: i as u32,
+            direction: d,
+            ..site(
+                if i % 3 == 0 {
+                    SiteKind::Village
+                } else {
+                    SiteKind::Walled
+                },
+                false,
+            )
+        })
+        .collect();
+    let far = Vec3::new(-0.6, 0.2, 0.7).normalize();
+    sites.push(Site {
+        id: 900,
+        direction: far,
+        ..site(SiteKind::Walled, false)
+    });
+    sites.push(Site {
+        id: 901,
+        direction: (far + Vec3::X * 0.01).normalize(),
+        ..site(SiteKind::Harbour, false)
+    });
+    let lights = city_lights(&sites, 88.0, 400.0, R, &cfg);
+    assert_eq!(lights.len(), 3, "the city, the lone town, the harbour");
+    let city = &lights[0];
+    assert!(city.direction.dot(centre) > 0.9999);
+    assert!(
+        city.radius_m > 800.0 && city.radius_m < 1100.0,
+        "{}",
+        city.radius_m
+    );
+    assert_eq!(lights[1], site_light(&sites[40], &cfg).unwrap());
+    assert_eq!(lights[2], site_light(&sites[41], &cfg).unwrap());
+}
