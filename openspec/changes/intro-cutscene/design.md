@@ -774,6 +774,55 @@ also needs Fire and is a trunk leaf.
        reads "The fire is lit." (its reason is `FireLit`), as before the
        cutscene; the cards and the hint are as M41's.
 
+    t. **The worlds are planets the engine renders, not the mockup's kits**
+       (owner, 2026-12-02, on step 5's far worlds: "You ripped the
+       implementation off the JavaScript. This is incorrect. Our engine
+       supports the planet rendering"). Step 5 (23q) ported `kits.js`: a hex
+       disc pasted on a sphere in a 128 x 64 map, which showed a hard rim and
+       tens-of-metre map pixels beside 2.8 m cells. The mockup's kits were its
+       stand-in for a planet renderer three.js does not have; the engine has
+       one, and the visited worlds are drawn by it.
+
+       What the renderer is today (measured 2026-12-02): one detailed planet at
+       a time, at the origin, its radius the constant `PLANET_RADIUS` (4,800 m,
+       732 uses in 84 files), its generator one global `switch_generator`
+       switches in place, its level-7 globe and fine tiers built round one
+       anchor. So:
+
+       - **One live planet, switched as the saucer arrives.** The world being
+         visited is the engine's planet: its own `TerrainConfig` generator, the
+         full hex terrain with its LOD tiers, its water, its sky, at the origin.
+         The cutscene's per-system frames (23q's `Place`) already put the
+         visited world at their origin; on arrival the live planet is that
+         world, and the saucer and camera are placed relative to it. Every other
+         body (Tenebris included, while away) is drawn as the sky draws bodies
+         (23c). This keeps `per-body-rendering`'s planet-at-the-origin
+         assumption true instead of breaking it mid-cutscene.
+       - **Warm ahead** (the owner's "warm up the LOD stuff before cutscenes"):
+         the next world's generator is switched in as the saucer leaves the
+         last, so its globe and first tiers build on the task pool during the
+         crossing, and are ready when it comes down; Tenebris's own (with the
+         player's edits) are rebuilt during the vortex for the morning. A switch
+         that has not finished by arrival holds the crossing, never shows a
+         half-built world. Each world's materials are warmed in the black hold.
+       - **New generators, new worlds:** Sequoia, Necromoria, Metropoline and
+         Solaria each get a generator id of their own at version 1
+         (`planet_gen`), with their digest tests. No save names them, so no save
+         changes; Tenebris's versions are untouched.
+       - **Each world's look is data:** its sky (the scatter colours: Sequoia's
+         brown air, Solaria's blue, Necromoria airless, Metropoline's night side),
+         its water and its biomes, read on the switch, the first step of
+         `per-body-rendering`'s "per-body look is data".
+       - **Size (recommendation taken, ask only with screenshots):** the four
+         worlds are 4,800 m, the rung the renderer serves, as Sequoia already is
+         in the catalog; the mockup had the far worlds at 1,200 and 2,400 m. A
+         radius per body is `per-body-rendering`'s work and comes later.
+       - **Metropoline's city** is the game's own towns, laid densely by its
+         generator, not the mockup's block kit; it may land after the other
+         three, with a plain night world in its place until then.
+       - The ported kits (`tools/art/intro_kits.py`, `intro_kits.glb`) are
+         removed when the planets replace them.
+
 ## Open questions (recommendations taken, ask only with screenshots)
 
 - Bedroll recipe: 6 fibre (recommended) or fibre and a hide.

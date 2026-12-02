@@ -157,4 +157,12 @@ now." Written up in the design before code.
   seen after a real first sleep. Screenshots `docs/screenshots/intro-engine/step5-*.png`. Left:
   the cabin's star chart and the motes in the beam (not built); Quo at Sequoia is not lit by the
   sun (the figure reads the light field, which does not reach Sequoia).)
+- [ ] 3.5 The visited worlds drawn by the engine's planet renderer (design
+  23t), replacing the ported kits: one live planet switched as the saucer
+  arrives, the next world's generator warmed during the crossing and
+  Tenebris's rebuilt during the vortex; generators for Sequoia, Necromoria and
+  Solaria at v1 with digest tests and each world's sky as data; then
+  Metropoline's city from the game's towns. Verify: screenshots of each world
+  from orbit and low, no LATE_PIPELINE and no frame over 33 ms at the switches,
+  and a save from before it opens unchanged.
 
