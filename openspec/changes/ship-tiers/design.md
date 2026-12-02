@@ -581,6 +581,50 @@ short right now".
   the nuclear, fusion and ion engines and the reactor cores stand apart in an "orbital yard parts"
   group, never on a pad rocket (design, "One ring wide").
 
+**The command module on the same rule (owner, 2026-12-02):** "Does the command module use the same
+rules? also where's the command module from tenebris?". It did not: the 6 m was a 4 m collar of the
+capsule's band with Tenebris's 2 m capsule on top, so the capsule read as a small cap on a tank. Now each
+command module is one 6 m piece in Tenebris's own proportions (half body, half cone, as its 1 m band
+under its 1 m cone):
+
+- **Command module (Tenebris's):** a 3 m hex body of Tenebris's panel band, its rows repeated at their
+  own 1 m, under a 3 m cone from the full cell to 0.36 of it, as Tenebris's cone narrows. The cone's
+  tiles are drawn by `tools/art/tenebris_ship_art.py` as Tenebris draws them: trapezoids matching the
+  faces (wide at the foot, 0.36 at the top), white edges, inset panels, and on the two window faces a
+  framed blue window, at Tenebris's texel size (about 19 px a metre up the face) rather than its 1 m
+  tile stretched three times. The top cap is Tenebris's own.
+- **Nose module:** the same, its window faces panelled.
+- **Glass cupola:** the same 3 m body under 3 m of glass in two rows of panes.
+- **Soyuz-style:** 3 m of descent module (heat-shield rim, panels, the round window) under 3 m of
+  orbital module (panels, the porthole, the docking ring); a panel row is one tile row at its size,
+  never squashed.
+
+**Tenebris's own command module back (owner, 2026-12-02):** "I don't see the tenebris command module".
+The redrawn 6 m module above had replaced Tenebris's model everywhere, so Tenebris's own was gone. Now:
+
+- **Tenebris classic** wears Tenebris's own command module (its model and its sheet, unchanged) scaled
+  to 6 m, two to one; its art stretches three times up the module, which is the price of keeping it
+  exactly Tenebris's.
+- **A Command modules row** stands them side by side, each on a short tank: Tenebris's own as
+  Tenebris has it (2 m), Tenebris's own at 6 m, the redrawn 6 m module, the glass cupola and the
+  Soyuz-style. Which one the other designs carry is the owner's pick from that row; until then they
+  keep the redrawn one (recommendation taken, ask only with screenshots).
+
+**Tenebris's proportions, not two to one (owner, 2026-12-02):** the owner's screenshot of Tenebris
+(the Rust game, `tenebris-rs/assets/models/rocket_command_module.obj`, the same geometry as the JS
+model) beside "Are you dumb?". In Tenebris the command module is its 2 m capsule, the windowed cone
+over the "0:0" panel band, sitting on a tank, every part as tall as 1.15 times its hex's width. The
+mistake was the scale: the parts were widened to the game's 2.833 m cell but left 2 m tall, so they
+read squat, and the "two to one" pieces above (the 6 m tanks repeating panel rows, the collar, the
+redrawn cone) then padded and stretched Tenebris's parts instead of keeping them. Replaced:
+
+- **Every part is Tenebris's own model scaled evenly** to the game's cell (x, y and z by 1.636), so it
+  keeps Tenebris's shape and its texels exactly: a module is 3.27 m tall on a 2.833 m cell.
+- **The command module is Tenebris's own**, unchanged but for that scale; the nose, glass cupola and
+  Soyuz-style modules are drawn to the same 2 m module and scaled the same.
+- Tenebris's newer tanks, bays and engines wear their sheets on the same models, as in Tenebris.
+- The 6 m tall tank, the collar, the redrawn cone and its sheet are withdrawn from the tab.
+
 ## One ring wide; big, nuclear and antimatter ships are built off the ground (owner, 2026-12-01)
 
 The owner, on M21's existing rockets (not the Tenebris tab): "I don't really like the super wide ships

@@ -13,7 +13,7 @@ fuel tank and a medium engine, each with a 64 px pixel texture. This script:
   its blue window filled with the hull's own panel grey, for side cores and
   outer columns that carry no crew;
 - converts the three OBJ models to `models.js`, and bakes two new command
-  modules (a glass cupola and a Soyuz-style pair) beside them (flat triangle lists with
+  modules (a glass cupola and a Soyuz-style pair) beside them at Tenebris's module size (flat triangle lists with
   their own UVs and normals), so the page draws Tenebris's own geometry.
 
 Usage: tools/art/tenebris_ship_art.py <tenebris checkout>
@@ -224,18 +224,20 @@ def soyuz_sheet() -> Image.Image:
     return im
 
 
-def uvbox(box):
-    """A pixel box (x0, y0, x1, y1) as (u0, u1, v_bottom, v_top) on a 64 px sheet."""
+def uvbox(box, sheet=(64, 64)):
+    """A pixel box (x0, y0, x1, y1) as (u0, u1, v_bottom, v_top) on a sheet (64 px unless given)."""
     x0, y0, x1, y1 = box
-    return (x0 / 64, x1 / 64, 1 - y1 / 64, 1 - y0 / 64)
+    w, h = sheet
+    return (x0 / w, x1 / w, 1 - y1 / h, 1 - y0 / h)
 
 
-def loft(segments, top_cap=None, bottom_cap=None, cap_points_u=False) -> dict:
+def loft(segments, top_cap=None, bottom_cap=None, cap_points_u=False, sheet=(64, 64), taper=False) -> dict:
     """Six-sided loft. `segments` is a list of (rings, side_box, front_box, crease_at_start):
     rings are (y, corner radius) bottom to top; front_box is the tile on faces 0 and 3 (the
     window faces), or None for side_box on every face; side_box may instead be a list of six boxes,
     one per face. A cap box maps a hex fan onto a tile; cap_points_u lays the hex's points along u,
-    as Tenebris's sheets draw their end caps."""
+    as Tenebris's sheets draw their end caps. With taper, a face's tile is a trapezoid as Tenebris
+    draws its cone's: u narrows with the ring's radius about the tile's middle."""
     pos, uv, nor = [], [], []
     corner = lambda i, r: (r * math.cos(math.radians(60 * i - 30)), r * math.sin(math.radians(60 * i - 30)))
     apo = math.cos(math.radians(30))
@@ -249,8 +251,8 @@ def loft(segments, top_cap=None, bottom_cap=None, cap_points_u=False) -> dict:
     bands = []
     for rings, side, front, crease in segments:
         for k in range(len(rings) - 1):
-            bands.append((rings[k], rings[k + 1], side, front, crease and k == 0, rings[0][0], rings[-1][0]))
-    for bi, (a, b, side, front, crease, ys0, ys1) in enumerate(bands):
+            bands.append((rings[k], rings[k + 1], side, front, crease and k == 0, rings[0][0], rings[-1][0], max(r for _, r in rings)))
+    for bi, (a, b, side, front, crease, ys0, ys1, rmax) in enumerate(bands):
         n_here = slope_n(a, b)
         n_lo, n_hi = n_here, n_here
         if bi > 0 and not crease:
@@ -261,7 +263,9 @@ def loft(segments, top_cap=None, bottom_cap=None, cap_points_u=False) -> dict:
             n_hi = (n_here[0] + q[0], n_here[1] + q[1])
         for i in range(6):
             fx, fz = math.cos(math.radians(60 * i)), math.sin(math.radians(60 * i))
-            u0, u1, vb, vt = uvbox(side[i] if isinstance(side, list) else front if front and i in (0, 3) else side)
+            u0, u1, vb, vt = uvbox(side[i] if isinstance(side, list) else front if front and i in (0, 3) else side, sheet)
+            um, uh = (u0 + u1) / 2, (u1 - u0) / 2
+            ka, kb = (a[1] / rmax, b[1] / rmax) if taper else (1.0, 1.0)
             va = vb + (vt - vb) * (a[0] - ys0) / (ys1 - ys0)
             vbb = vb + (vt - vb) * (b[0] - ys0) / (ys1 - ys0)
             pa0, pa1 = corner(i, a[1]), corner(i + 1, a[1])
@@ -274,10 +278,10 @@ def loft(segments, top_cap=None, bottom_cap=None, cap_points_u=False) -> dict:
 
             # the face runs from corner i+1 (u0) to corner i (u1) as seen from outside
             quad = [
-                ((pa1[0], a[0], pa1[1]), (u0, va), n_lo),
-                ((pa0[0], a[0], pa0[1]), (u1, va), n_lo),
-                ((pb0[0], b[0], pb0[1]), (u1, vbb), n_hi),
-                ((pb1[0], b[0], pb1[1]), (u0, vbb), n_hi),
+                ((pa1[0], a[0], pa1[1]), (um - uh * ka, va), n_lo),
+                ((pa0[0], a[0], pa0[1]), (um + uh * ka, va), n_lo),
+                ((pb0[0], b[0], pb0[1]), (um + uh * kb, vbb), n_hi),
+                ((pb1[0], b[0], pb1[1]), (um - uh * kb, vbb), n_hi),
             ]
             for t in ((0, 1, 2), (0, 2, 3)):   # counter-clockwise seen from outside
                 for j in t:
@@ -288,7 +292,7 @@ def loft(segments, top_cap=None, bottom_cap=None, cap_points_u=False) -> dict:
     for cap, ring, up in ((top_cap, bands[-1][1], 1), (bottom_cap, bands[0][0], -1)):
         if cap is None or ring[1] <= 0:
             continue
-        u0, u1, vb, vt = uvbox(cap)
+        u0, u1, vb, vt = uvbox(cap, sheet)
         cu, cv = (u0 + u1) / 2, (vb + vt) / 2
         for i in range(6):
             p0, p1 = corner(i, ring[1]), corner(i + 1, ring[1])
@@ -330,37 +334,6 @@ def soyuz_model() -> dict:
     )
 
 
-# Two to one (owner, 2026-12-01: "can we change module to be 2:1, 2 hexes stacked is 1 rocket module?
-# they look kidna too short right now"): a tank or a command module is 6 m tall, six layers, on a cell
-# 2.833 m across. Its texels stay as Tenebris drew them: a tall tank repeats the panel rows above one
-# full tile, and a command module stands on a collar of its own panel band.
-def faces(front, a, b, rows):
-    """Six per-face boxes on Tenebris's layout: the wide tile on faces 0 and 3 (+x, -x), tile a on
-    faces 1 and 2 (+z side), tile b on faces 4 and 5 (-z side); rows is (y0, y1) in pixels."""
-    y0, y1 = rows
-    f, ta, tb = (front[0], y0, front[1], y1), (a[0], y0, a[1], y1), (b[0], y0, b[1], y1)
-    return [f, ta, ta, f, tb, tb]
-
-
-def tall_tank_model() -> dict:
-    """6 m: the medium tank's full tile (panels over the ribbed band), then its panel rows twice.
-    Every tank, cargo bay and core sheet of Tenebris shares this layout."""
-    cols = ((19, 41), (7, 19), (41, 53))
-    full, panel = faces(*cols, (2, 39)), faces(*cols, (2, 30))
-    return loft(
-        [([(0.0, 1.0), (2.0, 1.0)], full, None, True),
-         ([(2.0, 1.0), (4.0, 1.0)], panel, None, True),
-         ([(4.0, 1.0), (6.0, 1.0)], panel, None, True)],
-        top_cap=(34, 43, 58, 63), bottom_cap=(6, 43, 30, 63), cap_points_u=True)
-
-
-def collar_model() -> dict:
-    """4 m under a command module: the command module sheet's own panel band, twice."""
-    band = faces((19, 40), (6, 19), (40, 52), (23, 42))
-    return loft([([(0.0, 1.0), (2.0, 1.0)], band, None, True),
-                 ([(2.0, 1.0), (4.0, 1.0)], band, None, True)])
-
-
 def main() -> None:
     if len(sys.argv) != 2:
         sys.exit(__doc__)
@@ -374,8 +347,8 @@ def main() -> None:
     soyuz_sheet().save(OUT / "soyuz_module.png")
     models["cupola"] = cupola_model()
     models["soyuz"] = soyuz_model()
-    models["tall_tank"] = tall_tank_model()
-    models["collar"] = collar_model()
+    # Tenebris's parts are scaled evenly by the page, as tenebris-rs scales them (rocket_fx.rs,
+    # ROCKET_SCALE on x, y and z): no stretched or padded pieces (owner, 2026-12-02)
     (OUT / "models.js").write_text(
         "// Tenebris JS's rocket part models (RubenTipparach/tenebris @ "
         + PIN[:10]
@@ -393,8 +366,8 @@ def main() -> None:
         "- `models.js`: `public/models/command_module.obj`, `medium_fuel_tank.obj` and"
         " `medium_rocket_nozzlel.obj` as triangle lists with their own UVs and normals, and two new"
         " command modules baked as six-sided lofts: `cupola` (six glass panes) and `soyuz` (a descent"
-        " module under an orbital module); and the two-to-one pieces: `tall_tank` (6 m, the medium tank's"
-        " layout, panel rows repeated) and `collar` (4 m of the command module's panel band).\n"
+        " module under an orbital module). Every model is Tenebris's 2 m module size; the page scales"
+        " them evenly to the game's cell, as tenebris-rs scales its own (`rocket_fx.rs`).\n"
         "- `cupola_module.png`, `soyuz_module.png`: their 64 px sheets, drawn in the command module's palette.\n"
     )
     print("wrote", OUT)
