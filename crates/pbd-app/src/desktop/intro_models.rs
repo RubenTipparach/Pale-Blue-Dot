@@ -5,6 +5,8 @@
 //! saucer's outer ring.
 
 use bevy::prelude::*;
+use bevy::render::render_resource::{AsBindGroup, ShaderType};
+use bevy::shader::ShaderRef;
 use serde::Deserialize;
 
 const SAUCER_GLB: &[u8] = include_bytes!("../../../../assets/models/props/saucer.glb");
@@ -181,48 +183,169 @@ pub fn spawn_saucer(
     }
 }
 
-/// The beam under the saucer (design 13): a cone of light from the belly's
-/// opening to the ground, drawn additive and unlit, scaled to its length by
-/// the cutscene. An effect, not a model: light, with no surface to texture.
+/// The beam under the saucer (design 13, 23v): a cone of light from the
+/// belly's opening to the ground, scaled to its length by the cutscene,
+/// with a wider fainter halo round it and a pool where it lands. An effect,
+/// not a model: light in the air, with no surface to texture.
 #[derive(Component)]
 pub struct SaucerBeam;
+
+/// The pool of the beam's light on the ground.
+#[derive(Component)]
+pub struct BeamPool;
+
+/// A beam piece's own brightness at full strength; the cutscene scales it by
+/// how far the beam is on.
+#[derive(Component, Clone, Copy)]
+pub struct BeamBright(pub f32);
 
 /// The belly's light, shining down out of the opening.
 #[derive(Component)]
 pub struct BellyLight;
+
+/// The beam's light at the well, teal-white, linear.
+pub const BEAM_TOP: LinearRgba = LinearRgba::rgb(0.62, 1.0, 0.86);
+/// The beam's light where it meets the ground, warm pale yellow, linear.
+pub const BEAM_FOOT: LinearRgba = LinearRgba::rgb(1.0, 0.80, 0.45);
+
+/// What `beam.wgsl` reads (design 23v).
+#[derive(Clone, Copy, Debug, ShaderType)]
+pub struct BeamParams {
+    /// rgb the light at the well, w the cone's radius there (local).
+    pub top: Vec4,
+    /// rgb the light at the ground, w the cone's radius there (local).
+    pub foot: Vec4,
+    /// x brightness, y one for the ground's pool, z the edge's softness (an
+    /// exponent), w the dust in it.
+    pub look: Vec4,
+}
+
+/// The beam's material: light in the air, additive, measured against its
+/// axis so its edges fade to nothing (design 23v, `beam.wgsl`).
+#[derive(Asset, TypePath, AsBindGroup, Debug, Clone)]
+pub struct BeamMaterial {
+    #[uniform(0)]
+    pub params: BeamParams,
+}
+
+impl Material for BeamMaterial {
+    fn vertex_shader() -> ShaderRef {
+        "shaders/beam.wgsl".into()
+    }
+
+    fn fragment_shader() -> ShaderRef {
+        "shaders/beam.wgsl".into()
+    }
+
+    fn alpha_mode(&self) -> AlphaMode {
+        AlphaMode::Add
+    }
+
+    fn enable_prepass() -> bool {
+        false
+    }
+
+    fn enable_shadows() -> bool {
+        false
+    }
+
+    fn specialize(
+        _pipeline: &bevy::pbr::MaterialPipeline,
+        descriptor: &mut bevy::render::render_resource::RenderPipelineDescriptor,
+        layout: &bevy::mesh::MeshVertexBufferLayoutRef,
+        _key: bevy::pbr::MaterialPipelineKey<Self>,
+    ) -> Result<(), bevy::render::render_resource::SpecializedMeshPipelineError> {
+        descriptor.vertex.buffers = vec![layout.0.get_layout(&[
+            Mesh::ATTRIBUTE_POSITION.at_shader_location(0),
+            Mesh::ATTRIBUTE_UV_0.at_shader_location(1),
+        ])?];
+        // the cone's inside faces are drawn, its outside give nothing (the shader)
+        descriptor.primitive.cull_mode = None;
+        if let Some(depth) = descriptor.depth_stencil.as_mut() {
+            depth.depth_write_enabled = false;
+        }
+        Ok(())
+    }
+}
+
+/// The cone's radii, local (its height is one, scaled to the beam's length).
+const BEAM_TOP_R: f32 = 1.1;
+const BEAM_FOOT_R: f32 = 3.0;
+
+/// The beam's pieces: the cone, its halo and its pool, each a material.
+pub fn beam_looks() -> [(BeamMaterial, f32); 3] {
+    let piece = |top_r: f32, foot_r: f32, bright: f32, pool: bool, soft: f32, dust: f32| {
+        (
+            BeamMaterial {
+                params: BeamParams {
+                    top: Vec4::new(BEAM_TOP.red, BEAM_TOP.green, BEAM_TOP.blue, top_r),
+                    foot: Vec4::new(BEAM_FOOT.red, BEAM_FOOT.green, BEAM_FOOT.blue, foot_r),
+                    look: Vec4::new(0.0, if pool { 1.0 } else { 0.0 }, soft, dust),
+                },
+            },
+            bright,
+        )
+    };
+    [
+        piece(BEAM_TOP_R, BEAM_FOOT_R, 0.16, false, 1.6, 1.0),
+        piece(BEAM_TOP_R * 2.2, BEAM_FOOT_R * 2.0, 0.035, false, 2.5, 0.0),
+        piece(0.0, 0.0, 0.22, true, 1.0, 0.0),
+    ]
+}
 
 /// Spawn the beam (hidden) and the belly light (off) under `root`.
 pub fn spawn_beam(
     commands: &mut Commands,
     root: Entity,
     meshes: &mut Assets<Mesh>,
-    materials: &mut Assets<StandardMaterial>,
+    beams: &mut Assets<BeamMaterial>,
 ) {
-    let cone = ConicalFrustum {
-        radius_top: 1.1,
-        radius_bottom: 3.0,
-        height: 1.0,
+    let [core, halo, pool] = beam_looks();
+    let cone = |top: f32, foot: f32| {
+        ConicalFrustum {
+            radius_top: top,
+            radius_bottom: foot,
+            height: 1.0,
+        }
+        .mesh()
+        .resolution(48)
+        .segments(1)
+        .build()
     };
+    for ((look, bright), mesh) in [
+        (core, cone(BEAM_TOP_R, BEAM_FOOT_R)),
+        (halo, cone(BEAM_TOP_R * 2.2, BEAM_FOOT_R * 2.0)),
+    ] {
+        commands.spawn((
+            SaucerBeam,
+            BeamBright(bright),
+            Mesh3d(meshes.add(mesh)),
+            MeshMaterial3d(beams.add(look)),
+            Transform::from_xyz(0.0, -6.0, 0.0).with_scale(Vec3::new(1.0, 12.0, 1.0)),
+            Visibility::Hidden,
+            bevy::light::NotShadowCaster,
+            bevy::camera::visibility::NoFrustumCulling,
+            ChildOf(root),
+        ));
+    }
+    let (look, bright) = pool;
     commands.spawn((
-        SaucerBeam,
-        Mesh3d(meshes.add(cone.mesh().resolution(40).segments(1))),
-        MeshMaterial3d(materials.add(StandardMaterial {
-            base_color: Color::from(MINT).with_alpha(0.1),
-            alpha_mode: AlphaMode::Add,
-            unlit: true,
-            double_sided: true,
-            cull_mode: None,
-            ..default()
-        })),
-        Transform::from_xyz(0.0, -6.0, 0.0).with_scale(Vec3::new(1.0, 12.0, 1.0)),
+        BeamPool,
+        BeamBright(bright),
+        Mesh3d(meshes.add(Circle::new(1.0).mesh().resolution(48))),
+        MeshMaterial3d(beams.add(look)),
+        Transform::from_xyz(0.0, -12.0, 0.0)
+            .with_rotation(Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2))
+            .with_scale(Vec3::splat(BEAM_FOOT_R * 2.2)),
         Visibility::Hidden,
         bevy::light::NotShadowCaster,
+        bevy::camera::visibility::NoFrustumCulling,
         ChildOf(root),
     ));
     commands.spawn((
         BellyLight,
         SpotLight {
-            color: Color::from(MINT),
+            color: Color::from(BEAM_FOOT),
             intensity: 0.0,
             range: 46.0,
             outer_angle: 0.5,
@@ -233,6 +356,51 @@ pub fn spawn_beam(
         Transform::from_xyz(0.0, -0.7, 0.0).looking_to(Vec3::NEG_Y, Vec3::Z),
         ChildOf(root),
     ));
+}
+
+/// The beam's pipeline, shown once, tiny, in front of the eye behind the
+/// loading screen (`loading` decision 6), so the cutscene compiles nothing.
+pub fn prewarm_beam(
+    mut commands: Commands,
+    warming: Res<pbd_app::loading::Warming>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut beams: ResMut<Assets<BeamMaterial>>,
+    cameras: Query<(&Camera, &GlobalTransform), With<Camera3d>>,
+    mut done: Local<bool>,
+) {
+    if *done || warming.immediate() {
+        return;
+    }
+    let Some(eye) = cameras
+        .iter()
+        .find(|(c, _)| c.is_active)
+        .map(|(_, g)| g.translation() + g.forward() * 2.0)
+    else {
+        return;
+    };
+    let at = Transform::from_translation(eye).with_scale(Vec3::splat(1e-4));
+    let mesh = meshes.add(
+        ConicalFrustum {
+            radius_top: BEAM_TOP_R,
+            radius_bottom: BEAM_FOOT_R,
+            height: 1.0,
+        }
+        .mesh()
+        .resolution(8)
+        .segments(1)
+        .build(),
+    );
+    let disc = meshes.add(Circle::new(1.0).mesh().resolution(8));
+    let [core, _, pool] = beam_looks();
+    for (mesh, look) in [(mesh, core.0), (disc, pool.0)] {
+        commands.spawn((
+            Mesh3d(mesh),
+            MeshMaterial3d(beams.add(look)),
+            at,
+            pbd_app::loading::PrewarmProxy,
+        ));
+    }
+    *done = true;
 }
 
 /// Spawn the cabin's parts under `root`, with its lamps (M41's: the mint

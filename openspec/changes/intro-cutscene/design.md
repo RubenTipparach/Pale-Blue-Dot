@@ -942,6 +942,40 @@ also needs Fire and is a trunk leaf.
        catalog's bodies keep 23l's shading.
 
 
+    v. **The beam is light in the air** (owner, 2026-12-02, with a poster
+       for reference: a soft, glowing, hazy beam out of the belly, teal-white
+       at the top warming to pale yellow where it meets the ground, no hard
+       edge, its glow lighting the air round it and the ground warm where it
+       lands, the sleeper a dark shape inside it). Today's beam is one
+       additive cone at a flat 0.1 of the mint, so its sides are hard lines.
+       The beam becomes a small material of its own (`beam.wgsl`,
+       `intro_models::BeamMaterial`), additive, drawn on the cone's inside
+       faces only, so every pixel the cone covers takes one sample whether
+       the camera is outside it or standing in it:
+       - **Thickness, not a surface.** Each pixel's ray is measured against
+         the beam's axis: its nearest distance to the axis over the cone's
+         radius there gives the depth of light the ray crosses, full on the
+         axis and nothing at the silhouette, so the edge fades to nothing;
+         a ray along the beam (looking up it) crosses more of it and is
+         brighter, capped. A soft brighter core sits on the axis.
+       - **Its colour along its length**: teal-white at the well, warming to
+         a pale yellow at the ground.
+       - **Dust in the light**: slow motes drifting up the beam, a noise of
+         the point on the ray nearest the axis. It moves because the beam
+         lifts, not on its own.
+       - **A halo**: a second, wider, fainter cone of the same material, so
+         the light spills into the air round the beam.
+       - **Where it lands**: a soft pool of the foot's colour on the ground,
+         and a warm light in the light field at the foot, so the ground, the
+         bedroll and the camp are lit warm; the mint light that lights the
+         saucer's underside (23u, "ooh that looks nice") stays as it is.
+       - Its pipeline is shown behind the loading screen
+         (`loading::PrewarmProxy`), and the cutscene's black hold already
+         holds each shot.
+       Verify: the wide shot, the view up the beam from the sleeper and the
+       sleeper rising in it, before and after
+       (`step6-beam-volumetric-*.png`), against the poster.
+
 ## Open questions (recommendations taken, ask only with screenshots)
 
 - Bedroll recipe: 6 fibre (recommended) or fibre and a hide.

@@ -276,7 +276,10 @@ pub fn start(
     physics: Res<pbd_app::PhysicsFrame>,
     walkers: Query<&Position, With<pbd_app::walking::Walker>>,
     mut meshes: ResMut<Assets<Mesh>>,
-    mut materials: ResMut<Assets<StandardMaterial>>,
+    (mut materials, mut beam_looks): (
+        ResMut<Assets<StandardMaterial>>,
+        ResMut<Assets<super::intro_models::BeamMaterial>>,
+    ),
     mut save: Option<ResMut<pbd_app::saves::WorldSave>>,
     assets: Res<AssetServer>,
     kit: Option<Res<pbd_app::ui_kit::UiKit>>,
@@ -397,7 +400,7 @@ pub fn start(
         ))
         .id();
     super::intro_models::spawn_saucer(&mut commands, root, &assets, &mut meshes, &mut materials);
-    super::intro_models::spawn_beam(&mut commands, root, &mut meshes, &mut materials);
+    super::intro_models::spawn_beam(&mut commands, root, &mut meshes, &mut beam_looks);
     // The cabin (design 23i), shown aboard.
     let cabin = commands
         .spawn((
@@ -1548,6 +1551,14 @@ pub fn lights(intro: Res<IntroCutscene>, mut near: ResMut<pbd_app::carried_light
         let beam = f.beam.0.max(come * 0.6);
         near.0
             .push(light(DVec3::new(0.0, 3.0, 0.0), mint, 2.5 * beam, 16.0));
+        // the beam's foot lights the camp warm, as its light is there (23v)
+        let foot = super::intro_models::BEAM_FOOT;
+        near.0.push(light(
+            DVec3::new(0.0, 0.8, 0.0),
+            [foot.red, foot.green, foot.blue],
+            1.6 * f.beam.0,
+            6.0,
+        ));
     }
 }
 
@@ -1577,13 +1588,19 @@ pub fn stage_sound(
     ),
     windows: Query<&Window, With<bevy::window::PrimaryWindow>>,
     ui_scale: Option<Res<UiScale>>,
-    mut beams: Query<
-        (&mut Transform, &mut Visibility),
-        (
-            With<super::intro_models::SaucerBeam>,
+    (mut beams, mut beam_looks): (
+        Query<
+            (
+                &mut Transform,
+                &mut Visibility,
+                &super::intro_models::BeamBright,
+                &MeshMaterial3d<super::intro_models::BeamMaterial>,
+                Has<super::intro_models::BeamPool>,
+            ),
             Without<talk::DialogBar>,
-        ),
-    >,
+        >,
+        ResMut<Assets<super::intro_models::BeamMaterial>>,
+    ),
     mut belly: Query<&mut SpotLight, With<super::intro_models::BellyLight>>,
     mut flash: Query<&mut BackgroundColor, With<IntroFlash>>,
 ) {
@@ -1669,7 +1686,7 @@ pub fn stage_sound(
         }
         _ => (0.0, 0.0, 0.0),
     };
-    for (mut transform, mut shown) in &mut beams {
+    for (mut transform, mut shown, bright, look, pool) in &mut beams {
         let want = if beam > 0.0 {
             Visibility::Inherited
         } else {
@@ -1678,8 +1695,22 @@ pub fn stage_sound(
         if *shown != want {
             *shown = want;
         }
-        transform.translation = Vec3::new(0.0, -0.7 - len as f32 / 2.0, 0.0);
-        transform.scale = Vec3::new(1.0, len.max(0.01) as f32, 1.0);
+        if pool {
+            // the pool where it lands, a little over the ground
+            transform.translation = Vec3::new(0.0, -0.7 - len as f32 + 0.15, 0.0);
+        } else {
+            transform.translation = Vec3::new(0.0, -0.7 - len as f32 / 2.0, 0.0);
+            transform.scale = Vec3::new(1.0, len.max(0.01) as f32, 1.0);
+        }
+        // as bright as the beam is on (design 23v)
+        let want = bright.0 * beam as f32;
+        if beam_looks
+            .get(&look.0)
+            .is_some_and(|m| (m.params.look.x - want).abs() > 1e-4)
+            && let Some(m) = beam_looks.get_mut(&look.0)
+        {
+            m.params.look.x = want;
+        }
     }
     for mut light in &mut belly {
         // M41's belly: 1.5 as the saucer comes, 3.2 with the beam

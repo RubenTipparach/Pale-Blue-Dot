@@ -2277,6 +2277,7 @@ pub fn run(args: &[String]) {
     // Water that flows (`water-flow`): the rule's tick, the mesher, the arrows.
     .add_plugins(pbd_app::water_flow::WaterFlowPlugin)
     .add_plugins(MaterialPlugin::<scene::StarMaterial>::default())
+    .add_plugins(MaterialPlugin::<intro_models::BeamMaterial>::default())
     .add_systems(
         Startup,
         (
@@ -2629,6 +2630,11 @@ pub fn run(args: &[String]) {
             .before(menu::capture_rebind)
             .after(bevy::input::InputSystems)
             .after(pbd_app::controls::remap_keys),
+    )
+    // The beam's pipeline behind the loading screen (`intro-cutscene` 23v).
+    .add_systems(
+        Update,
+        intro_models::prewarm_beam.run_if(resource_exists::<pbd_app::loading::Warming>),
     )
     .add_systems(
         Update,
