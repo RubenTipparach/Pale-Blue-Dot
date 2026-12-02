@@ -976,6 +976,46 @@ also needs Fire and is a trunk leaf.
        sleeper rising in it, before and after
        (`step6-beam-volumetric-*.png`), against the poster.
 
+    x. **Each visited world at its own size** (owner, 2026-12-02). The sizes:
+       Tenebris 4,800 m at level 11 and Solaria the same (2.833 m cells);
+       Metropoline 9,600 m at level 12 (2.83 m); Sequoia 7,200 m at level
+       12, 2.12 m cells, the owner's own exception to the gold standard
+       ("7,200 m (1.5×) 12 2.12 m no, 25% smaller < this works for sequoia");
+       Necromoria 3,600 m at level 11, 2.12 m cells (owner: "Necromoria < too
+       small"; 3,600 m at level 11 is a recommendation taken, not the owner's
+       number). Cell height stays 1 m everywhere.
+
+       What it takes (measured 2026-12-02): the radius is the constant
+       `planet_terrain::PLANET_RADIUS`, read in 741 places in 86 files, and
+       the levels are constants too: `planet_lod::BASE_LEVEL` 7,
+       `FINEST_LEVEL` 11 and `FINE_LEVELS` [8, 9, 10, 11], and
+       `cell_key::FIRST_LEVEL` 8 and `LAST_LEVEL` 11, which the cell key's
+       packing, the column tier, the edits' keys and every save's cells are
+       laid on. So the plan, in `per-body-rendering` (its "per-body data"):
+       - **The world's scale is a value**, set with the generator by the same
+         switch (`switch_generator` becomes a switch of generator, radius and
+         finest level together), read through one accessor where today the
+         constants are read; Tenebris's value is today's, so every save and
+         every digest is unchanged by construction, and the version-4 digest
+         and `intro_worlds_switch` hold it.
+       - **The levels follow the finest level**: the fine levels are the
+         four under it and the base three under those, so a level-12 world
+         is today's machinery one level down. The cell key's packing is
+         already wide enough for level 12 (`region::LAST_LEVEL` is 23); its
+         `LAST_LEVEL` becomes the world's, and a key carries the level it was
+         made at, so Tenebris's keys are the same bits.
+       - **Everything shaped by the radius** (the shaders' sea radius, the
+         atmosphere and cloud shells, the far sheet, the shadow cascades,
+         the LOD's bands in metres) reads the world's radius from the same
+         value, uploaded with the planet's uniforms.
+       - `tile_widths` logs each world's mean (2.12 m on Sequoia and
+         Necromoria, 2.83 m elsewhere) and a test pins each.
+       - The route and the catalog take the radii (`intro_worlds.ron`'s
+         `radius_m`, `aubade.ron`'s Sequoia at 7,200 m, its orbit checked
+         clear by `validate`).
+       Then previews of each world, alone, from orbit, 1 km and the ground,
+       for the owner's look before the cutscene goes on.
+
 ## Open questions (recommendations taken, ask only with screenshots)
 
 - Bedroll recipe: 6 fibre (recommended) or fibre and a hide.

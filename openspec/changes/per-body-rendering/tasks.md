@@ -43,3 +43,17 @@ precision (99.9493% and 99.9555% identical pixels); see
 - [ ] A per-body off switch that strips sky scattering and distance fog and
       leaves the rest running, because it is the direct test for whether the
       atmosphere is tinting the water.
+
+## 5. A world's own size (`intro-cutscene` design 23x)
+- [ ] The world's radius and finest level are values set with its generator,
+  read through one accessor in place of `PLANET_RADIUS` (741 reads) and the
+  level constants (`BASE_LEVEL`, `FINEST_LEVEL`, `FINE_LEVELS`,
+  `cell_key::LAST_LEVEL`); Tenebris's are today's, so saves and digests do
+  not move.
+- [ ] Sizes: Tenebris and Solaria 4,800 m (level 11), Metropoline 9,600 m
+  (level 12), Sequoia 7,200 m (level 12, 2.12 m cells: the owner's exception
+  to the gold standard), Necromoria 3,600 m (level 11, 2.12 m cells,
+  recommendation taken).
+- [ ] `tile_widths` per world, pinned by a test; the shaders' radii from the
+  planet's uniforms.
+- [ ] Previews of each world for the owner before the cutscene uses them.
