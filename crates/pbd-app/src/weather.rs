@@ -219,6 +219,11 @@ fn sample_field(
         weather.cover = 0.0;
         weather.snowing = false;
     }
+    // A thin-aired world's fewer clouds (`intro-cutscene` 23y): 1 on Tenebris.
+    // Its rain by the square: what little cloud thin air holds rarely rains.
+    let thin = crate::sky::cloud_cover();
+    weather.rain *= thin * thin;
+    weather.cover *= thin;
     let cell = field::CloudCell {
         cover: weather.cover,
         ..b

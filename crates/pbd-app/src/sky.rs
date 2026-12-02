@@ -25,9 +25,30 @@ pub use crate::planet::planet_radius;
 /// to the live planet's by its transform.
 const SHELL_MESH_RADIUS: f32 = crate::planet::TENEBRIS_RADIUS * 1.2;
 
-/// The atmosphere shell's radius: 1.2 times the live planet's.
+/// The atmosphere shell's radius: the live planet's times one and its
+/// world's shell share ([`SkyLook::shell`]; Tenebris's 0.2, so 1.2 R).
 pub fn atmosphere_radius() -> f32 {
-    planet_radius() * 1.2
+    planet_radius() * (1.0 + shell_share())
+}
+
+/// Tenebris's air shell: a fifth of the radius over the ground.
+pub const TENEBRIS_SHELL: f32 = 0.2;
+
+/// The world being drawn's shell share and cloud cover multiplier
+/// ([`SkyLook`]), as bits: read from threads with no world (the weather maps)
+/// and from free functions ([`atmosphere_radius`]).
+static SHELL_BITS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0x3e4c_cccd);
+static COVER_BITS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0x3f80_0000);
+
+/// The air shell's share of the radius of the world being drawn.
+pub fn shell_share() -> f32 {
+    f32::from_bits(SHELL_BITS.load(std::sync::atomic::Ordering::Relaxed))
+}
+
+/// The multiplier on the weather's cloud cover (and, squared, its rain) of
+/// the world being drawn (`intro-cutscene` 23y: Metropoline's thin air): 1 on Tenebris.
+pub fn cloud_cover() -> f32 {
+    f32::from_bits(COVER_BITS.load(std::sync::atomic::Ordering::Relaxed))
 }
 /// The cloud base's radius: 300 m over the live planet's sea.
 pub fn cloud_radius() -> f32 {
@@ -481,6 +502,23 @@ pub struct SkyLook {
     /// Multipliers on the clear Rayleigh and Mie scales.
     pub rayleigh: f32,
     pub mie: f32,
+    /// The air shell's share of the radius over the ground
+    /// ([`TENEBRIS_SHELL`] on Tenebris; less is thinner air).
+    pub shell: f32,
+    /// A multiplier on the weather's cloud cover and rain (1 on Tenebris;
+    /// less is fewer clouds).
+    pub cloud_cover: f32,
+}
+
+impl SkyLook {
+    /// Make this the look the free functions and the weather's threads read
+    /// ([`atmosphere_radius`], [`cloud_cover`], [`airless`]).
+    pub fn publish(&self) {
+        use std::sync::atomic::Ordering::Relaxed;
+        AIRLESS.store(!self.air, Relaxed);
+        SHELL_BITS.store(self.shell.max(0.01).to_bits(), Relaxed);
+        COVER_BITS.store(self.cloud_cover.clamp(0.0, 1.0).to_bits(), Relaxed);
+    }
 }
 
 impl Default for SkyLook {
@@ -490,6 +528,8 @@ impl Default for SkyLook {
             scatter: TENEBRIS_SCATTER,
             rayleigh: 1.0,
             mie: 1.0,
+            shell: TENEBRIS_SHELL,
+            cloud_cover: 1.0,
         }
     }
 }
@@ -521,7 +561,7 @@ fn follow_weather(
     mut now: ResMut<CloudNow>,
 ) {
     *now = CloudNow::of(&settings, &weather, clock.elapsed_secs());
-    AIRLESS.store(!look.air, std::sync::atomic::Ordering::Relaxed);
+    look.publish();
     if !look.air {
         // no air, no cloud: nothing for the light to meet
         now.clouds.z = 0.0;
@@ -627,6 +667,18 @@ mod tests {
     use super::*;
     use crate::{CelestialScene, PhysicsFrame};
     use bevy::math::DVec3;
+
+    /// Tenebris's air is as it was (`intro-cutscene` 23y): the look's
+    /// defaults and the statics' first values are its shell, 1.2 R exactly,
+    /// and its whole cloud.
+    #[test]
+    fn tenebris_keeps_its_shell_and_its_cloud() {
+        let look = SkyLook::default();
+        assert_eq!((look.shell, look.cloud_cover), (TENEBRIS_SHELL, 1.0));
+        assert_eq!(f32::from_bits(0x3e4c_cccd), TENEBRIS_SHELL);
+        assert_eq!(f32::from_bits(0x3f80_0000), 1.0);
+        assert_eq!(1.0 + TENEBRIS_SHELL, 1.2_f32);
+    }
 
     /// There is one sun: nothing in the app names the core's fixed sun or
     /// keeps a constant of its own, so every consumer reads `Sun::direction`

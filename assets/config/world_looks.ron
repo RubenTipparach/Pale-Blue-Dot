@@ -9,6 +9,8 @@
 // - `scatter`: the sky's Rayleigh wavelength ratios RGB and the Mie anisotropy (Tenebris's
 //   (0.16, 0.52, 1.30, 0.64)); `rayleigh`, `mie`: multipliers on the clear scales.
 // - `absorption_per_m`, `deep_color`: its water (water.ron's fields of the same names).
+// - `shell`: the air shell's share of the radius over the ground (Tenebris's 0.2 when not named);
+//   `cloud_cover`: a multiplier on the weather's cover, and squared on its rain (1 when not named). Design 23y.
 (
     worlds: [
         (
@@ -51,8 +53,9 @@
             deep_color: (0.030, 0.006, 0.048),
         ),
         (
-            // Metropoline: blue air, seen on its night side.
-            generator: 4002,
+            // Metropoline: its cities (design 23y), and thin air: a shell half as deep as
+            // Tenebris's and a twelfth of its cloud.
+            generator: 4003,
             sheets: ("ocean", "beach", "fields", "desert", "jungle", "swamp", "mountains", "tundra"),
             air: true,
             scatter: (0.16, 0.52, 1.30, 0.64),
@@ -60,6 +63,8 @@
             mie: 1.0,
             absorption_per_m: (0.32, 0.035, 0.012),
             deep_color: (0.004, 0.018, 0.040),
+            shell: 0.1,
+            cloud_cover: 0.08,
         ),
     ],
 )

@@ -1888,6 +1888,9 @@ pub fn run(args: &[String]) {
     if let Err(why) = pbd_app::planet::switch_generator(world.identity.generator) {
         eprintln!("terrain generator: {why}");
     }
+    // A visited world's air before its weather is first made (its thin air's
+    // fewer clouds, `intro-cutscene` 23y); nothing for Tenebris.
+    intro_planet::publish_air(world.identity.generator);
     let saved_seconds = world.world_seconds;
     let mut hotbar = slots::Hotbar::restore(&mut world);
     // A joined game carries what the host holds for this player (design 22).

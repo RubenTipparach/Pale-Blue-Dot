@@ -1359,11 +1359,12 @@ also needs Fire and is a trunk leaf.
          light per site.
        - **Thin air, as data** (`world_looks.ron`): `shell`, the air shell's
          share of the radius over the ground (Tenebris 0.2, so 1.2 R;
-         Metropoline 0.12), read by `sky::atmosphere_radius()`, and
-         `cloud_cover`, a multiplier on the weather's cover and rain as the
-         maps are made and as the player's cover is read (Tenebris 1.0;
-         Metropoline 0.25). Both default to Tenebris's, so a look that does
-         not name them is unchanged, and Tenebris is never listed.
+         Metropoline 0.1), read by `sky::atmosphere_radius()`, and
+         `cloud_cover`, a multiplier on the weather's cover (its rain by the
+         square, its optical depth by the same) as the maps are made and as
+         the player's cover is read (Tenebris 1; Metropoline 0.08). Both
+         default to Tenebris's, so a look that does not name them is
+         unchanged, and Tenebris is never listed.
        - **In the cutscene**: while Metropoline is the live planet its sites
          are surveyed and its towns laid in memory, never saved (a visited
          world is not a save, and what follows from its seed is derived),
@@ -1374,7 +1375,55 @@ also needs Fire and is a trunk leaf.
          city world's survey holds cities of many towns, none overlapping;
          a level-12 patch lays a template; the far lights join a city into
          one; the look's defaults are Tenebris's.
-       - Previews: `preview-metropoline-{orbit,orbit-night,1km,ground,street}.png`.
+       - Previews: `preview-metropoline-{orbit,orbit-night,1km,ground,street,street-night}.png`
+         (an M4 Max, fast build, captures at 2880 by 1800 scaled to 1440 by 900).
+
+       **Built (2026-12-02).**
+       - `TerrainConfig::cities` and `Cities::METROPOLINE` (8 cities of
+         1,100 m, 3,000 m apart, 88 m footprints 4 m apart, up to 20 m of
+         rise under a town); generator 4003 is 4002 with them, its top
+         blocks pinned (the same as 4002's: the ground did not move).
+         `intro_worlds.ron` and `world_looks.ron` name 4003.
+       - The survey's city mode (`sites::city_list`, `city_rules`,
+         `city_centres`): a city fills from its centre out (the score is
+         nearness to it, so the greedy pass packs blocks rather than leaving
+         holes by flatness); walled town or village by a seeded draw; its
+         towns named from a `city` people in `sites.ron` (hundreds of names;
+         the fields people's 300 ran out into "Site N"). Measured: 506
+         sites, 480 towns (297 walled) in 6 s, the same on one thread.
+       - The towns' patch at the world's own level (`towns::patch_for`): on
+         4003 all 500 towns lay and stand (48 to 65 stand round a street),
+         where 4002 refused every one. A city world's towns' ground is paved
+         in stone over its footprint and margin (`TownGround::paved`,
+         derived, the records untouched), which is what shows from orbit by
+         day: the globe's cells are 45 m, and the grass-and-dirt yards of a
+         town did not read at all.
+       - Far lights: one per city (`night_lights::city_lights`), at
+         `city_brightness` 0.45 on a 34 m grid (`night_lights.ron`); a city
+         at the town's 12 m grid and brightness read as a solid disc.
+       - Thin air: `SkyLook::shell` and `cloud_cover`, published for free
+         functions and the weather's threads (`SkyLook::publish`), and
+         before the weather is first made on a `--generator` launch
+         (`intro_planet::publish_air`). From orbit Metropoline has a few
+         scattered puffs where 4002 was nearly overcast.
+       - The cutscene: Metropoline's towns are laid on a thread from the
+         cutscene's start (`towns::VisitedTowns::prepare`, 22 s, done long
+         before the visit) and never saved; its ground goes in with its
+         build (5.0 s against 1.1 to 1.8 s for the others: the planet builds
+         over 500 towns' ground; no hold in the runs measured); the run is
+         moved over a city (`Landing::planet_frame_over`: the turn about
+         the sun whose run lies nearest a town, land under it, the time of
+         day kept), so the towns there stand (10 in the run measured,
+         `towns::stand_visit`: pieces only, no doors, people or solids);
+         its sites are the far lights while it is live
+         (`night_lights::VisitedSites`). All of it is taken down as the
+         saucer leaves.
+       - Not yet: from the ground the sky over Metropoline at noon reads a
+         flat grey-lavender even with no cloud at all (cover 0: tried), on
+         the old shell share as on the new; it is the 9,600 m world's sky,
+         not the cloud, and is left for the per-body sky work. The cutscene
+         pass over the city is at night, so the towns read as lamps and
+         paving more than as buildings.
 
 ## Open questions (recommendations taken, ask only with screenshots)
 

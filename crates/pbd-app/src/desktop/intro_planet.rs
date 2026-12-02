@@ -18,6 +18,10 @@
 //!   world's own Tenebris version, its towns' ground and roads go back, and
 //!   the planet is rebuilt round the camp with the player's edits, so the
 //!   morning is exactly the world they slept in.
+//! - A world with cities (Metropoline, design 23y) has its towns laid in
+//!   memory on a thread from the cutscene's start, never saved; their ground
+//!   goes in with its planet's build, the towns near the landing stand while
+//!   it is the live planet, and its sites are the night side's far lights.
 //! - While the engine's planet is not Tenebris, Tenebris's own things (its
 //!   towns, its animals, the camp, the player's body) are hidden and its
 //!   bodies with physics are held still, and shown and freed when it is.
@@ -55,6 +59,40 @@ struct Look {
     mie: f32,
     absorption_per_m: (f32, f32, f32),
     deep_color: (f32, f32, f32),
+    /// The air shell's share of the radius (design 23y); Tenebris's when
+    /// not named.
+    #[serde(default = "tenebris_shell")]
+    shell: f32,
+    /// A multiplier on the weather's cloud cover and rain; 1 when not named.
+    #[serde(default = "one")]
+    cloud_cover: f32,
+}
+
+fn tenebris_shell() -> f32 {
+    pbd_app::sky::TENEBRIS_SHELL
+}
+
+fn one() -> f32 {
+    1.0
+}
+
+impl Look {
+    /// Its sky as the engine's [`pbd_app::sky::SkyLook`].
+    fn sky(&self) -> pbd_app::sky::SkyLook {
+        pbd_app::sky::SkyLook {
+            air: self.air,
+            scatter: Vec4::new(
+                self.scatter.0,
+                self.scatter.1,
+                self.scatter.2,
+                self.scatter.3,
+            ),
+            rayleigh: self.rayleigh,
+            mie: self.mie,
+            shell: self.shell,
+            cloud_cover: self.cloud_cover,
+        }
+    }
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -163,6 +201,14 @@ pub struct LivePlanet {
     /// The next world's rivers worked out ahead of its build, and which.
     warm: Option<(Option<usize>, std::thread::JoinHandle<()>)>,
     looks: Vec<Look>,
+    /// The visited cities being laid, by landing, with the landing's frame
+    /// moved over a city where one was found.
+    city_prep: Vec<(usize, std::thread::JoinHandle<CityPrep>)>,
+    /// A city whose ground went in with the build under way: its towns to
+    /// stand and its sites, once its planet is in place.
+    city_pending: Option<(usize, pbd_app::towns::VisitedTowns)>,
+    /// The visited city's towns standing.
+    city_shown: Vec<Entity>,
     /// The cutscene's clock waits on a world not yet built.
     pub hold: bool,
     held_since: Option<Instant>,
@@ -266,6 +312,7 @@ pub fn drive(world: &mut World) {
         world.resource_scope(|world, mut live: Mut<LivePlanet>| {
             plan(&mut live, world.resource::<IntroCutscene>(), sun);
         });
+        prepare_cities(world);
     }
     // The black hold sweeps the voyage to compile its pipelines on
     // Tenebris's planet: nothing is switched until it plays.
@@ -289,6 +336,7 @@ pub fn drive(world: &mut World) {
             Err(panic) => std::panic::resume_unwind(panic),
         };
         pbd_app::planet::install_prepared(world, planet);
+        stand_city(world, target);
         // its first set is round the landing: no rebuild on every core at once
         {
             let mut refresh = world.resource_mut::<pbd_app::planet::LodRefresh>();
@@ -423,8 +471,159 @@ fn generator_for(world: &World, target: Option<usize>) -> u32 {
     }
 }
 
+/// Lay every visited world with cities on a thread of its own, from the
+/// cutscene's start: surveyed, laid and cut long before the saucer comes.
+fn prepare_cities(world: &mut World) {
+    let (Some(rules), Some(assets)) = (
+        world.get_resource::<pbd_app::sites::SitesRules>(),
+        world.get_resource::<pbd_app::towns::TownAssets>(),
+    ) else {
+        return;
+    };
+    let (rules, assets) = (rules.0.clone(), assets.clone());
+    let Some(voyage) = world.resource::<IntroCutscene>().voyage() else {
+        return;
+    };
+    let sun = world.resource::<pbd_app::sky::Sun>().direction().as_dvec3();
+    let wanted: Vec<(usize, pbd_core::planet_gen::TerrainConfig, VisitFrame, _, DVec3)> = voyage
+        .landings
+        .iter()
+        .enumerate()
+        .filter_map(|(k, l)| {
+            let cfg = pbd_core::planet_gen::TerrainConfig::for_generator(l.generator)?;
+            cfg.cities?;
+            let frame = *world.resource::<LivePlanet>().frames.get(k)?;
+            Some((k, cfg, frame, l.clone(), voyage.bodies[l.star].center))
+        })
+        .collect();
+    for (k, cfg, frame, landing, star) in wanted {
+        let (rules, assets) = (rules.clone(), assets.clone());
+        let thread = std::thread::Builder::new()
+            .name("intro_city".into())
+            .spawn(move || {
+                let mut moved = None;
+                let towns = pbd_app::towns::VisitedTowns::prepare(
+                    &cfg,
+                    &rules,
+                    &assets,
+                    frame.up.as_vec3(),
+                    pbd_app::towns::STAND_M,
+                    |sites| {
+                        // the run over the city: a town's middle under it
+                        let towns: Vec<Vec3> = sites
+                            .iter()
+                            .filter(|s| {
+                                matches!(
+                                    s.kind,
+                                    pbd_core::sites::SiteKind::Walled
+                                        | pbd_core::sites::SiteKind::Village
+                                )
+                            })
+                            .map(|s| s.direction)
+                            .collect();
+                        let (turn, lift) =
+                            landing.planet_frame_over(star, sun, &cfg, &towns, 600.0)?;
+                        let up = turn * landing.u;
+                        moved = Some((turn, up, lift));
+                        Some(up.as_vec3())
+                    },
+                );
+                CityPrep { towns, moved }
+            })
+            .expect("the intro city's thread");
+        world
+            .resource_mut::<LivePlanet>()
+            .city_prep
+            .push((k, thread));
+    }
+}
+
+/// A visited city laid, and the landing's frame moved over it where one
+/// was found: its turn, up and lift.
+pub struct CityPrep {
+    towns: pbd_app::towns::VisitedTowns,
+    moved: Option<(DQuat, DVec3, f64)>,
+}
+
+/// Whether `target`'s city, if it has one, is laid: its world is not begun
+/// before.
+fn city_ready(world: &World, target: Option<usize>) -> bool {
+    target.is_none_or(|k| {
+        world
+            .resource::<LivePlanet>()
+            .city_prep
+            .iter()
+            .filter(|(c, _)| *c == k)
+            .all(|(_, thread)| thread.is_finished())
+    })
+}
+
+/// Take down the visited city's towns and far lights.
+fn leave_city(world: &mut World) {
+    let shown = std::mem::take(&mut world.resource_mut::<LivePlanet>().city_shown);
+    for entity in shown {
+        if let Ok(e) = world.get_entity_mut(entity) {
+            e.despawn();
+        }
+    }
+    world.resource_mut::<LivePlanet>().city_pending = None;
+    if let Some(mut visited) = world.get_resource_mut::<pbd_app::night_lights::VisitedSites>()
+        && visited.0.is_some()
+    {
+        visited.0 = None;
+    }
+}
+
+/// The city whose ground went in with `target`'s build, stood now its
+/// planet is in place.
+fn stand_city(world: &mut World, target: Option<usize>) {
+    let pending = world.resource_mut::<LivePlanet>().city_pending.take();
+    let Some((k, city)) = pending else {
+        return;
+    };
+    if Some(k) != target {
+        return;
+    }
+    let shown: Vec<Entity> = city
+        .laid
+        .iter()
+        .map(|laid| pbd_app::towns::stand_visit(world, laid))
+        .collect();
+    info!("INTRO_PLANET {} towns of the city stand", shown.len());
+    world.resource_mut::<LivePlanet>().city_shown = shown;
+    if let Some(mut visited) = world.get_resource_mut::<pbd_app::night_lights::VisitedSites>() {
+        visited.0 = Some(city.sites.clone());
+    }
+    // kept for its ground's sake no longer: the ground is installed
+    drop(city);
+}
+
 /// Switch the generator to `target`'s and build its planet on a thread.
 fn begin(world: &mut World, target: Option<usize>) {
+    if !city_ready(world, target) {
+        // asked again next frame; the clock holds if the camera nears it
+        return;
+    }
+    leave_city(world);
+    // A city world's laid city, its landing moved over it, before the
+    // landing's up is read for its build.
+    let city = target.and_then(|k| {
+        let prep = {
+            let mut live = world.resource_mut::<LivePlanet>();
+            live.city_prep
+                .iter()
+                .position(|(c, _)| *c == k)
+                .map(|i| live.city_prep.remove(i))
+        };
+        let prep = prep.and_then(|(_, thread)| thread.join().ok())?;
+        if let Some((turn, up, lift)) = prep.moved {
+            let mut live = world.resource_mut::<LivePlanet>();
+            let f = &mut live.frames[k];
+            (f.turn, f.up, f.lift) = (turn, up, lift);
+            info!("INTRO_PLANET the run moved over the city");
+        }
+        Some(prep.towns)
+    });
     let leaving_home = world.resource::<LivePlanet>().installed.is_none()
         && world.resource::<LivePlanet>().home.is_none();
     if leaving_home {
@@ -471,7 +670,18 @@ fn begin(world: &mut World, target: Option<usize>) {
             .map(|s| s.edits.clone())
             .unwrap_or_default()
     } else {
-        pbd_core::settlement::ground::install(None);
+        // A world with cities: its towns' ground, laid at the start.
+        let k = target.expect("a visited world");
+        match city {
+            Some(city) => {
+                let cfg = *pbd_app::planet::terrain_config();
+                pbd_core::settlement::ground::install(Some(
+                    pbd_core::settlement::ground::Ground::new(cfg, city.grounds.clone()),
+                ));
+                world.resource_mut::<LivePlanet>().city_pending = Some((k, city));
+            }
+            None => pbd_core::settlement::ground::install(None),
+        }
         pbd_core::roads::install_cleared(None);
         pbd_core::edits::Edits::default()
     };
@@ -594,17 +804,7 @@ fn apply_look(world: &mut World, target: Option<usize>) {
         }
         Some(look) => {
             pbd_app::planet::set_biome_sheets(Some(sheets(&look)));
-            *world.resource_mut::<pbd_app::sky::SkyLook>() = pbd_app::sky::SkyLook {
-                air: look.air,
-                scatter: Vec4::new(
-                    look.scatter.0,
-                    look.scatter.1,
-                    look.scatter.2,
-                    look.scatter.3,
-                ),
-                rayleigh: look.rayleigh,
-                mie: look.mie,
-            };
+            *world.resource_mut::<pbd_app::sky::SkyLook>() = look.sky();
             let mut water = world
                 .resource::<LivePlanet>()
                 .home
@@ -635,6 +835,18 @@ fn apply_look(world: &mut World, target: Option<usize>) {
     }
 }
 
+/// The air of the world `generator` names, published before anything
+/// reads it (the weather's first maps at launch): its shell and its cloud.
+/// Tenebris's for a generator with no look.
+pub fn publish_air(generator: u32) {
+    looks()
+        .into_iter()
+        .find(|l| l.generator == generator)
+        .map(|l| l.sky())
+        .unwrap_or_default()
+        .publish();
+}
+
 /// A run launched on a visited world's generator (`--generator 1002`, the
 /// previews of `intro-cutscene` design 23x) wears that world's look from the
 /// start: its sheets, its sky and its water. Nothing for Tenebris.
@@ -645,17 +857,10 @@ pub fn launch_look(world: &mut World) {
     };
     info!("INTRO_PLANET launched on generator {generator}: its look");
     pbd_app::planet::set_biome_sheets(Some(sheets(&look)));
-    *world.resource_mut::<pbd_app::sky::SkyLook>() = pbd_app::sky::SkyLook {
-        air: look.air,
-        scatter: Vec4::new(
-            look.scatter.0,
-            look.scatter.1,
-            look.scatter.2,
-            look.scatter.3,
-        ),
-        rayleigh: look.rayleigh,
-        mie: look.mie,
-    };
+    let sky = look.sky();
+    // read by the weather's first maps, before the sky's system runs
+    sky.publish();
+    *world.resource_mut::<pbd_app::sky::SkyLook>() = sky;
     let mut water = world.resource::<pbd_app::config::WaterSettings>().clone();
     water.absorption_per_m = [
         look.absorption_per_m.0,
@@ -676,6 +881,7 @@ pub fn launch_look(world: &mut World) {
 /// The cutscene ended (or was skipped) away from Tenebris: its planet back
 /// now, built on this thread, behind whatever screen ends it.
 fn come_home_now(world: &mut World) {
+    leave_city(world);
     world.resource_mut::<pbd_app::planet::LodRefresh>().paused = false;
     let job = world.resource_mut::<LivePlanet>().job.take();
     if let Some((target, thread, _)) = job
