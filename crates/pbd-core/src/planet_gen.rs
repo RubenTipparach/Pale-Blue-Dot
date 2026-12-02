@@ -27,6 +27,13 @@ pub struct TerrainConfig {
     /// is derived from it, so the same config on a bigger body makes MORE
     /// hills rather than bigger ones.
     pub radius_m: f32,
+    /// The finest grid level the body is drawn and edited at (`intro-cutscene`
+    /// design 23x): the level a player stands on, with the three under it
+    /// the fine bands and the one under those the base. It does not enter
+    /// the ground, which is a function of direction; it is the body's scale,
+    /// carried here so it is switched with the generator. Tenebris's 11 on
+    /// 4,800 m is the 2.833 m gold-standard cell.
+    pub finest_level: u8,
     /// PLANET-SCALE: a unit-sphere frequency, so the feature is an ANGLE and
     /// a bigger body has the same few of them. A world has a handful of
     /// continents whatever its radius.
@@ -379,6 +386,7 @@ impl TerrainConfig {
     pub const TENEBRIS_V4: Self = Self {
         seed: 0x5eed_2026,
         radius_m: 4_800.0,
+        finest_level: 11,
         continent_scale: 1.6,
         mountain_m: 686.0,
         hill_m: 60.0,
@@ -444,8 +452,23 @@ pub mod worlds {
     pub const SOLARIA_V1: u32 = 3_001;
     /// Metropoline, the city world, version 1.
     pub const METROPOLINE_V1: u32 = 4_001;
+    /// Sequoia at its own size (`intro-cutscene` design 23x): 7,200 m at
+    /// level 12.
+    pub const SEQUOIA_V2: u32 = 1_002;
+    /// Necromoria at its own size: 3,600 m at level 11.
+    pub const NECROMORIA_V2: u32 = 2_002;
+    /// Metropoline at its own size: 9,600 m at level 12.
+    pub const METROPOLINE_V2: u32 = 4_002;
     /// Every world generator this build carries.
-    pub const ALL: [u32; 4] = [SEQUOIA_V1, NECROMORIA_V1, SOLARIA_V1, METROPOLINE_V1];
+    pub const ALL: [u32; 7] = [
+        SEQUOIA_V1,
+        NECROMORIA_V1,
+        SOLARIA_V1,
+        METROPOLINE_V1,
+        SEQUOIA_V2,
+        NECROMORIA_V2,
+        METROPOLINE_V2,
+    ];
 }
 
 impl TerrainConfig {
@@ -538,6 +561,32 @@ impl TerrainConfig {
         ..Self::TENEBRIS_V16
     };
 
+    /// Sequoia v2: v1's ground on the owner's 7,200 m at level 12, 2.12 m
+    /// cells, the owner's own exception to the gold standard (`intro-cutscene`
+    /// design 23x). The land-scale fields are metres, so the bigger body has
+    /// more of its hills, not bigger ones.
+    pub const SEQUOIA_V2: Self = Self {
+        radius_m: 7_200.0,
+        finest_level: 12,
+        ..Self::SEQUOIA_V1
+    };
+
+    /// Necromoria v2: v1's ground on 3,600 m at level 11, 2.12 m cells
+    /// (design 23x; the radius a recommendation taken).
+    pub const NECROMORIA_V2: Self = Self {
+        radius_m: 3_600.0,
+        finest_level: 11,
+        ..Self::NECROMORIA_V1
+    };
+
+    /// Metropoline v2: v1's ground on 9,600 m at level 12, the gold
+    /// standard's 2.833 m cell one rung up (design 23x).
+    pub const METROPOLINE_V2: Self = Self {
+        radius_m: 9_600.0,
+        finest_level: 12,
+        ..Self::METROPOLINE_V1
+    };
+
     /// The config a generator id names: a Tenebris version, or one of
     /// [`worlds`]. `None` for an id this build does not carry.
     pub fn for_generator(id: u32) -> Option<Self> {
@@ -546,8 +595,18 @@ impl TerrainConfig {
             worlds::NECROMORIA_V1 => Some(Self::NECROMORIA_V1),
             worlds::SOLARIA_V1 => Some(Self::SOLARIA_V1),
             worlds::METROPOLINE_V1 => Some(Self::METROPOLINE_V1),
+            worlds::SEQUOIA_V2 => Some(Self::SEQUOIA_V2),
+            worlds::NECROMORIA_V2 => Some(Self::NECROMORIA_V2),
+            worlds::METROPOLINE_V2 => Some(Self::METROPOLINE_V2),
             _ => None,
         })
+    }
+
+    /// Mean centre-to-centre cell width at the body's finest level, metres:
+    /// `1.2087 * R / 2^L`, measured on the unit sphere (CLAUDE.md, the hex
+    /// size gold standard).
+    pub fn cell_width_m(&self) -> f32 {
+        1.2087 * self.radius_m / (1u32 << self.finest_level) as f32
     }
 }
 
@@ -1302,8 +1361,51 @@ mod tests {
         ] {
             assert_eq!(TerrainConfig::for_generator(id), Some(cfg));
             assert_eq!(TerrainConfig::for_version(id), None, "no save names {id}");
-            assert_eq!(cfg.radius_m, 4_800.0, "the rung the renderer serves");
+            assert_eq!(cfg.radius_m, 4_800.0, "v1 on the 4,800 m rung");
+            assert_eq!(cfg.finest_level, 11);
             assert_eq!(top_digest(&cfg, 10_000), top, "generator {id}'s top blocks");
+        }
+        // The worlds at their own sizes (`intro-cutscene` 23x): v1's ground
+        // config on the owner's radius and level, each its own id.
+        for (id, cfg, v1, radius, level) in [
+            (
+                worlds::SEQUOIA_V2,
+                TerrainConfig::SEQUOIA_V2,
+                TerrainConfig::SEQUOIA_V1,
+                7_200.0,
+                12,
+            ),
+            (
+                worlds::NECROMORIA_V2,
+                TerrainConfig::NECROMORIA_V2,
+                TerrainConfig::NECROMORIA_V1,
+                3_600.0,
+                11,
+            ),
+            (
+                worlds::METROPOLINE_V2,
+                TerrainConfig::METROPOLINE_V2,
+                TerrainConfig::METROPOLINE_V1,
+                9_600.0,
+                12,
+            ),
+        ] {
+            assert_eq!(TerrainConfig::for_generator(id), Some(cfg));
+            assert_eq!(TerrainConfig::for_version(id), None, "no save names {id}");
+            assert_eq!((cfg.radius_m, cfg.finest_level), (radius, level));
+            assert_eq!(
+                TerrainConfig {
+                    radius_m: v1.radius_m,
+                    finest_level: v1.finest_level,
+                    ..cfg
+                },
+                v1,
+                "generator {id} is v1 at another size"
+            );
+            assert_eq!(
+                top_digest(&cfg, 2_000),
+                V2_TOP_DIGESTS[(id / 1000 - 1) as usize]
+            );
         }
         for v in 4..=crate::terrain::GENERATOR_VERSION {
             assert_eq!(
@@ -1348,6 +1450,14 @@ mod tests {
     const NECROMORIA_V1_TOP_DIGEST: u64 = 14653237028623058670;
     const SOLARIA_V1_TOP_DIGEST: u64 = 4112911950590945568;
     const METROPOLINE_V1_TOP_DIGEST: u64 = 6646068010921166567;
+    /// The v2 worlds' top blocks over 2,000 directions, by world number
+    /// (Sequoia, Necromoria, Solaria, which has no v2, Metropoline).
+    const V2_TOP_DIGESTS: [u64; 4] = [
+        8160964525983918284,
+        7403975092147546231,
+        0,
+        7968298259067067603,
+    ];
 
     /// A digest of what a config makes of the sphere: every altitude, bit for
     /// bit, and every biome, over `n` spread directions.

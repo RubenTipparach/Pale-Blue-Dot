@@ -14,7 +14,7 @@
         (
             // Sequoia: brown dusty air (red-heavy), green water (#2a6655), redwood groves on tan
             // sod, the fungal sporewood in its jungles (star-systems design 1).
-            generator: 1001,
+            generator: 1002,
             sheets: ("ocean", "beach", "redwood_forest", "basalt_wastes", "sporewood", "swamp", "mountains", "tundra"),
             air: true,
             scatter: (0.95, 0.62, 0.36, 0.72),
@@ -25,7 +25,7 @@
         ),
         (
             // Necromoria: airless and dead, its waste the dark basalt and its rock bare.
-            generator: 2001,
+            generator: 2002,
             sheets: ("ocean", "beach", "fields", "basalt_wastes", "jungle", "swamp", "lunar_regolith", "tundra"),
             air: false,
             scatter: (0.16, 0.52, 1.30, 0.64),
@@ -47,7 +47,7 @@
         ),
         (
             // Metropoline: blue air, seen on its night side.
-            generator: 4001,
+            generator: 4002,
             sheets: ("ocean", "beach", "fields", "desert", "jungle", "swamp", "mountains", "tundra"),
             air: true,
             scatter: (0.16, 0.52, 1.30, 0.64),

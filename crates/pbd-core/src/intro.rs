@@ -156,10 +156,17 @@ impl WorldsSpec {
         let spec: WorldsSpec =
             ron::from_str(INTRO_WORLDS_RON).expect("assets/config/intro_worlds.ron parses");
         for f in &spec.far {
-            let rung = (f.radius_m / 300.0).log2();
             assert!(
-                (rung - rung.round()).abs() < 1e-9,
+                crate::system::on_ladder(f.radius_m),
                 "{}: radius off the ladder",
+                f.id
+            );
+            // The world is drawn at its generator's size (design 23x).
+            assert_eq!(
+                crate::planet_gen::TerrainConfig::for_generator(f.generator)
+                    .map(|c| f64::from(c.radius_m)),
+                Some(f.radius_m),
+                "{}: radius is its generator's",
                 f.id
             );
             assert!(f.ly > 0.0 && f.star_m > 4.0 * f.radius_m + f.star_radius_m);
@@ -1783,6 +1790,14 @@ mod tests {
     fn the_worlds_file_is_valid() {
         let w = WorldsSpec::shipped();
         assert_eq!(w.far.len(), 3);
+        // Sequoia's sphere is the catalog's, and its ground is drawn at the
+        // same size (design 23x: 7,200 m).
+        let sequoia = crate::system::System::shipped();
+        let sequoia = sequoia.get("sequoia").expect("Sequoia in the catalog");
+        let cfg =
+            crate::planet_gen::TerrainConfig::for_generator(w.sequoia.generator).expect("carried");
+        assert_eq!(f64::from(cfg.radius_m), sequoia.radius_m);
+        assert_eq!(sequoia.radius_m, 7_200.0);
     }
 
     #[test]

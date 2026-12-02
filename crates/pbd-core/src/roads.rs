@@ -61,8 +61,10 @@ pub const LANES_SCHEMA: u32 = 3;
 /// walled towns two wide, three at each town's gate (design 43a). A world
 /// keeps the roads it was planned with.
 pub const NET_VERSION: u32 = 4;
-/// The level the roads are laid on: the finest, the one the player edits.
-pub const LEVEL: u8 = cell_key::LAST_LEVEL;
+/// The level the roads are laid on: Tenebris's finest, the one the player
+/// edits there. Roads are planned between Tenebris's towns; a world of
+/// another finest level (`intro-cutscene` 23x) has none.
+pub const LEVEL: u8 = 11;
 
 /// What a road is made of.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
