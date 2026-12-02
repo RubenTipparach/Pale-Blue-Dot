@@ -1244,6 +1244,23 @@ impl Voyage {
         }
         (s, looking(nose, up))
     }
+
+    /// The share of Aubade's star the saucer sees at `t` past Tenebris
+    /// (design 23l): 0 in its umbra, soft through the penumbra, 1 in full
+    /// sun; 1 in another system, whose worlds cast no shadow yet. From its
+    /// own place on the route, in the system frame.
+    pub fn sun_on_saucer(&self, t: f64) -> f64 {
+        let (at, _) = self.saucer_at(t);
+        if at.sys != 0 {
+            return 1.0;
+        }
+        let star = self.bodies.iter().find(|b| b.star && b.sys == 0);
+        let home = &self.bodies[0];
+        match star {
+            Some(star) => crate::system::sunlight_past(at.p, home.center, home.radius, star.center),
+            None => 1.0,
+        }
+    }
 }
 
 /// The ecliptic's normal in the system frame (`system`'s orbits' plane).
@@ -1269,6 +1286,49 @@ mod tests {
                 ground_m: HOME_RADIUS_M + 12.0,
             },
         )
+    }
+
+    /// The saucer climbs out of a night camp in Tenebris's shadow and
+    /// comes into the sun through the penumbra (design 23l, 23u): the
+    /// factor at its own route places, not at a camera's or a parked one.
+    #[test]
+    fn the_saucer_leaves_the_night_side_through_the_penumbra() {
+        let clock = Clock::at(0, 0.5);
+        // a camp under the night sky: its up a little off the anti-sun
+        let anti = -System::star_from_home(clock).normalize();
+        let camp_up = (anti + DVec3::new(0.1, 0.2, 0.0)).normalize();
+        let v = Voyage::new(
+            &System::shipped(),
+            Start {
+                clock,
+                camp_up,
+                ground_m: HOME_RADIUS_M + 12.0,
+            },
+        );
+        let lit: Vec<f64> = (0..=600)
+            .map(|i| v.sun_on_saucer(f64::from(i) * 0.1))
+            .collect();
+        assert!(lit[0] < 1e-9, "dark over the night camp: {}", lit[0]);
+        assert!(lit[50] < 1e-9, "still dark 5 s up: {}", lit[50]);
+        let first_light = lit
+            .iter()
+            .position(|l| *l > 0.0)
+            .expect("it reaches the sun");
+        let full = lit
+            .iter()
+            .position(|l| *l > 0.999)
+            .expect("it reaches full sun");
+        assert!(
+            full > first_light + 2,
+            "through a penumbra: {first_light} to {full}"
+        );
+        assert!(
+            lit[first_light..full]
+                .windows(2)
+                .all(|w| w[1] >= w[0] - 1e-6),
+            "it brightens without flicker"
+        );
+        assert!(lit[600] > 0.999, "in the sun a minute out: {}", lit[600]);
     }
 
     #[test]

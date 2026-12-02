@@ -823,6 +823,48 @@ also needs Fire and is a trunk leaf.
        - The ported kits (`tools/art/intro_kits.py`, `intro_kits.glb`) are
          removed when the planets replace them.
 
+    u. **The saucer lit as the terrain is, and in Tenebris's shadow**
+       (owner, 2026-12-02: "Spaceship still has incorrect lighting when it
+       comes to abduct the player", and "There's no planet shadow on the
+       saucer"). Found: the saucer was a `StandardMaterial` lit by the
+       scene's own sun, a `DirectionalLight` of 15,000 lux with no shadows
+       that at night shines up from under the horizon. 23l's share of the
+       sun did go on every drawn part, but over a starlit floor of 0.04:
+       600 lux on the underside at the night's exposure, so the belly read
+       mint-white over a dark camp (`step3-the-beam.png`), and the climb
+       out of the shadow showed no change. Its specular (a black base
+       colour still reflects 4% of an unshadowed sun) went untouched. And
+       on the voyage the share was taken where the saucer was drawn, which
+       while the camera is parked far out is not where it is.
+       Now the saucer is drawn twice and one copy shows:
+       - **Near Tenebris** (under 600 m over the sea, in Aubade, the camera
+         not parked: the camp's shots, the beam, the lift-off, the morning)
+         the copy under `LitByField` and `LitLikeTerrain`, lit as the
+         ground is: the terrain's sun with its shadows (none at night), the
+         sky's fill, and the light field's lamps, the belly's light among
+         them (`carried_light::NearLights`). Only the glow maps glow: the
+         rim's lamps, the dome's portholes and cap, and the well's lit
+         ceiling. Seen from under the beam at night it is dark green-grey
+         panels with the lit well and the lamp ring
+         (`step6-saucer-light-beam-before-after.png`).
+       - **Out in space** the sun-lit copy, its base colour and its
+         specular (`reflectance`) both times the share of the star it sees,
+         with no floor: in the umbra only its lamps glow. The share is
+         `Voyage::sun_on_saucer` at its own place on the route
+         (`saucer_at`), in the system frame; round the camp from where it
+         is drawn, planet frame (`translation - PlanetRenderFrame::center`).
+         A test flies the route out of a night camp: dark 5 s up, then a
+         penumbra (0.6 s at the saucer's speed) brightening without
+         flicker, then full sun. In the game the climb from the camp at
+         22:00 is dark with its lamps and portholes lit to 59.5 s, through
+         the penumbra to 60.0 s, sunlit after
+         (`step6-saucer-shadow-climb-sequence.png`, `-penumbra.png`).
+         The penumbra reads short on screen: at the night's exposure a
+         twentieth of the sun is already bright.
+       The cabin is only ever seen from inside, by its own lamps. The
+       catalog's bodies keep 23l's shading.
+
+
 ## Open questions (recommendations taken, ask only with screenshots)
 
 - Bedroll recipe: 6 fibre (recommended) or fibre and a hide.
