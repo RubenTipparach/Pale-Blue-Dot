@@ -8,9 +8,11 @@ mask's slanting stripes, `maskOf` mask 2 in the foliage mockup) takes one
 tone with a small step of its own, so the ramp reads as strands, not noise.
 No outline, lit from the top as the tile is laid (the tip is up the card).
 
-The tile is a MOCKUP COPY only, for now: it is written to
-docs/mockups/foliage/conifer/needles_ramp.png and goes into the game only
-once the owner approves the mockup (tasks 3 and 6).
+The owner approved the mockup on 2026-12-02, so the tile is the game's:
+it is written to assets/textures/flora/needles_ramp.png (its row is in
+assets/textures/flora/manifest.ron; pbd_core::tree_kit::KIT_TILES loads
+it for the pine and the krummholz) and, byte for byte, to the mockup's
+copy docs/mockups/foliage/conifer/needles_ramp.png.
 
 Rows run top down in the PNG; the mockup and the game sample it with
 v = 1 at the top row, so row 0 holds the tips.
@@ -23,7 +25,8 @@ from pathlib import Path
 from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[2]
-OUT = ROOT / "docs/mockups/foliage/conifer/needles_ramp.png"
+OUT = ROOT / "assets/textures/flora/needles_ramp.png"
+MOCKUP = ROOT / "docs/mockups/foliage/conifer/needles_ramp.png"
 N = 32
 
 # The ramp, darkest first. The middle three are needles.png's own darkest,
@@ -61,6 +64,8 @@ def main() -> None:
             img.putpixel((col, row), RAMP[k])
     OUT.parent.mkdir(parents=True, exist_ok=True)
     img.save(OUT)
+    MOCKUP.parent.mkdir(parents=True, exist_ok=True)
+    MOCKUP.write_bytes(OUT.read_bytes())
     lum = sorted(0.2126 * r + 0.7152 * g + 0.0722 * b for r, g, b in img.getdata())
     p5, p95 = lum[int(0.05 * len(lum))], lum[int(0.95 * len(lum))]
     print(f"{OUT.relative_to(ROOT)}: luma p5 {p5:.1f}, p95 {p95:.1f}, ratio {p95 / p5:.2f}")

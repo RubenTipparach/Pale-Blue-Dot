@@ -85,3 +85,59 @@ The trees are still built in code at startup by `tree_kit`, not loaded as
 glTF, although CLAUDE.md lists trees as baked per species. This change does
 not move them; if the trees become baked files first, A to C go into the
 bake script instead, unchanged in substance.
+
+## 7. Approved, and as built
+
+The owner approved the mockup for build on 2026-12-02 ("Approved", on
+M13's Conifers tab, version 7). Built on `claude/phase-2-1` with the tab's
+default tunables, which live in `assets/config/conifer_shading.ron`
+(`pbd_core::tree_kit::ConiferShading`, parsed and validated, all unitless
+fractions): outward 0.6, crown inner AO 0.5, crown low AO 0.65, needle
+detail 0.7, tree value 0.08, tree hue 0.04, wrap None (E stays held back;
+the validation refuses a wrap).
+
+- **A.** `tree_kit::shade_crown` bends each pine and krummholz needle
+  card's normal toward the horizontal way out of the crown's axis,
+  `normalize(mix(n, out, 0.6))`, the mockup's term. The pine's axis is its
+  trunk; the krummholz's leans to the lee as its trunk does, and stands on
+  over the flag stem. Measured: the pine's mean outward rose from 0.114 to
+  at least the oak's (a test holds it). Branch snow reads the card's own
+  facing: `TreeVertex::card_up`, packed in the normal word's top byte, and
+  carried to the fragment in `split.z` (a vine's card is -1 there now,
+  where it was 1).
+- **B.** The leaf `ao` times the mockup's crown term,
+  `mix(inner, 1, smoothstep(r / reach)) * mix(low, 1, t)`, the pine's
+  reach its builder's own `(1 - t) * 2.3 + 0.35`, the krummholz's its
+  longest lee branch (1.85 m). The impostor brightness match was
+  re-measured: the near crown shade is now a species header word (11)
+  measured off the leaves, 0.87 for every broadleaf as before, 0.754 for
+  the pine and 0.702 for the krummholz; the shader reads the word where it
+  read the constant. The mid and far cards are baked at startup from the
+  near model, so they carry A and B.
+- **C.** `tools/art/needles_ramp.py` writes
+  `assets/textures/flora/needles_ramp.png` (luma p5 38.5, p95 108.8, ratio
+  2.82 against the old tile's 1.18) and the mockup's copy, byte for byte;
+  its row is in the new `assets/textures/flora/manifest.ron`, and
+  `KIT_TILES` loads it in place of `settlement/needles.png`, which the
+  settlement set keeps. The leaf detail is a species header word (7):
+  `LEAF_DETAIL` (0.45) for every broadleaf, 0.7 for the conifers.
+- **D.** `tree_tint` in `planet_surface.wgsl`: the conifer's near needles
+  and its impostor crown pixels times `1 +- value` and the hue nudge, both
+  from the tree's seed (words 13 and 14, nought on every other species).
+
+As built, recommendation taken (ask only with screenshots):
+- B goes on the conifers' needles only. The mockup also darkened the bare
+  birch's twigs by the crown term; that is bark in the game's kit and was
+  left, as design 4 left the birch for the mockup.
+- D is applied to the far impostor crowns as well as the near cards, so a
+  tree does not change colour when it crosses from near to mid.
+- The new tile goes into `assets/textures/flora/` with a manifest of its
+  own, rather than over `settlement/needles.png`, which the settlement set
+  still lists and keeps.
+
+Saves: none. Only the trees' look changes; where they stand
+(`flora::grows_tree`) and the generator version do not.
+
+Not measured in the cloud: the frame cost (task 10; D adds a few ALU per
+leaf pixel, A to C none) and the look on a GPU (tasks 9 and 11), both for
+the desktop session's playtest.

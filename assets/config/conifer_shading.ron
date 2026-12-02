@@ -1,0 +1,22 @@
+// Conifer shading (pbd_core::tree_kit::ConiferShading;
+// openspec/changes/conifer-shading, design 3 A to D). The M13 Conifers
+// tab's defaults, approved by the owner on 2026-12-02. All unitless
+// fractions; the trees are built from it at startup.
+(
+    // A: a needle card's lit normal, 0 its own facing, 1 straight out from
+    // the crown's axis.
+    outward: 0.6,
+    // B: a card's occlusion at the trunk (rising to 1 at the branch tips)
+    // and at the crown's foot (rising to 1 at its top).
+    crown_inner_ao: 0.5,
+    crown_low_ao: 0.65,
+    // C: how much of the needle tile's contrast survives the pull to its
+    // mean (0..1).
+    needle_detail: 0.7,
+    // D: each tree's value, 1 plus or minus this (0..0.3), and its hue nudge
+    // (0..0.2), from the tree's seed.
+    tree_value: 0.08,
+    tree_hue: 0.04,
+    // E: a wrap term on needles, held back (design 4). Must stay None.
+    wrap: None,
+)
