@@ -227,6 +227,9 @@ select{font:14px var(--body);background:var(--raise);color:var(--ink);border:1px
 .aerial .seg.stages .btn{padding:4px 0;text-align:center}
 .aerial .seg.auto{background:none;padding:0;flex-wrap:wrap}
 .aerial .btn:disabled{opacity:.4;cursor:not-allowed}
+.aerial .touchkeys{display:none}
+@media (pointer:coarse){.aerial .btn{min-height:44px}.aerial .touchkeys{display:block}.aerial .mousekeys{display:none}}
+@media (max-width:480px){.aerial .dbg{font-size:16px}}
 .aerial .reticle{position:absolute;left:50%;top:50%;width:14px;height:14px;margin:-7px 0 0 -7px;pointer-events:none;border-radius:50%;box-shadow:0 0 0 1px rgba(235,247,242,.75)}
 /* the Town walls tab */
 .walls .stage{background:#0e1424}
@@ -381,9 +384,11 @@ select{font:14px var(--body);background:var(--raise);color:var(--ink);border:1px
         <div class="field"><span>View</span><div class="seg"><button class="btn" id="dvAerial" aria-pressed="true">Aerial</button><button class="btn" id="dvEye" aria-pressed="false">Back down</button></div><button class="btn" id="dwalk">Walk here</button></div>
         <div class="field"><span>Set out</span><div class="seg"><button class="btn" id="dtl" aria-label="Turn left">&#x21BA; Turn</button><button class="btn" id="dtr" aria-label="Turn right">Turn &#x21BB;</button></div><button class="btn go" id="dplace">Place</button></div>
         <div class="field" id="dbuildF" hidden><span>Build stage</span><div class="seg auto stages" id="dstages"></div><div class="seg"><button class="btn" id="dprev">&#x2190; Back</button><button class="btn go" id="dnext">Next &#x2192;</button></div><div class="stepline" id="dstep"></div><button class="btn" id="dclear">Take the site up</button></div>
+        <div class="field"><span>Camera</span><div class="seg"><button class="btn" id="dcl" aria-label="Turn the view left">&#x21BA; View</button><button class="btn" id="dcr" aria-label="Turn the view right">View &#x21BB;</button><button class="btn" id="dhi">Higher</button><button class="btn" id="dlo">Lower</button></div></div>
         <div class="field"><span>Go to</span><div class="seg auto" id="dspots"></div></div>
         <div class="field"><span>Time</span><div class="seg"><button class="btn" id="dtNight" aria-pressed="true">22:00</button><button class="btn" id="dtDay" aria-pressed="false">14:00</button></div></div>
-        <div class="keys"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or drag to fly &middot; <kbd>Q</kbd>/<kbd>E</kbd> or right-drag to turn &middot; wheel or <kbd>R</kbd> turns the blueprint &middot; <kbd>Z</kbd>/<kbd>X</kbd> higher, lower &middot; <kbd>Enter</kbd> place &middot; <kbd>Esc</kbd> back down</div>
+        <div class="keys touchkeys">Drag to fly &middot; two fingers: pinch for height, twist to turn</div>
+        <div class="keys mousekeys"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or drag to fly &middot; <kbd>Q</kbd>/<kbd>E</kbd> or right-drag to turn &middot; wheel or <kbd>R</kbd> turns the blueprint &middot; <kbd>Z</kbd>/<kbd>X</kbd> higher, lower &middot; <kbd>Enter</kbd> place &middot; <kbd>Esc</kbd> back down</div>
       </aside>
     </div>
   </section>

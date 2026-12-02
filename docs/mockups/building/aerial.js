@@ -162,7 +162,7 @@
     const stars = (() => { const n = 900, p = new Float32Array(n * 3); let sd = 23; const rn = () => ((sd = (sd * 16807) % 2147483647) / 2147483647); for (let i = 0; i < n; i++) { const a = rn() * 6.283, e = 0.05 + rn() * 1.45; p[3 * i] = Math.cos(a) * Math.cos(e) * 600; p[3 * i + 1] = Math.sin(e) * 600; p[3 * i + 2] = Math.sin(a) * Math.cos(e) * 600; } const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(p, 3)); const m = new THREE.Points(g, new THREE.PointsMaterial({ color: 0xdfe6ff, size: 1.3, sizeAttenuation: false, fog: false, transparent: true })); scene.add(m); return m; })();
     const world = new THREE.Group(), ghost = new THREE.Group(), ui = new THREE.Group(); scene.add(world, ghost, ui);
     C3 = { renderer, scene, camera, sun, hemi, stars, world, ghost, ui, canvas, on: false, last: performance.now(), keys: new Set() };
-    // the tether: a faint ring 40 m round the player, on the ground and the water
+    // the tether: a faint ring 50 m round the player, on the ground and the water
     C3.ring = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0x6fd0e8, transparent: true, opacity: 0.5, fog: false })); scene.add(C3.ring);
     // the player, small at the view's height
     const fig = PBD.figure({ h: 1, b: 1, skin: 0xd8a47a, hair: 0x4a3020, tunic: 0x3f6a8a, legs: 0x4a4038, hat: "none" });
@@ -170,15 +170,29 @@
     // input: WASD and drag fly the view; right-drag or Q/E turn it; the wheel turns the blueprint
     const pts = new Map();
     canvas.addEventListener("pointerdown", e => { canvas.focus(); canvas.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY, e.button, e.shiftKey]); });
+    // two fingers: pinch for height, twist to turn the view (a phone has no keys or right button)
+    let pair = null;
+    const pairOf = () => { const [a, b] = [...pts.values()]; return { d: Math.hypot(a[0] - b[0], a[1] - b[1]), ang: Math.atan2(b[1] - a[1], b[0] - a[0]) }; };
     canvas.addEventListener("pointermove", e => {
       const p = pts.get(e.pointerId); if (!p) return; const dx = e.clientX - p[0], dy = e.clientY - p[1]; p[0] = e.clientX; p[1] = e.clientY;
+      if (pts.size >= 2) {
+        const now = pairOf();
+        if (pair && ST.view === "aerial") { if (now.d > 0 && pair.d > 0) ST.height = clamp(ST.height * pair.d / now.d, 20, 45); let da = now.ang - pair.ang; if (da > Math.PI) da -= 2 * Math.PI; if (da < -Math.PI) da += 2 * Math.PI; ST.yaw += da; hud(); }
+        pair = now; return;
+      }
+      pair = null;
       if (ST.view === "eye") { ST.eye.yaw -= dx * 0.005; ST.eye.pitch = clamp(ST.eye.pitch - dy * 0.004, -1.2, 1.0); return; }
       if (p[2] === 2 || p[3]) { ST.yaw += dx * 0.006; return; }
       const k = 0.11, c = Math.cos(ST.yaw), s = Math.sin(ST.yaw);
       fly(-(dx * c - dy * s) * k, -(dx * s + dy * c) * k);
     });
-    canvas.addEventListener("pointerup", e => pts.delete(e.pointerId));
-    canvas.addEventListener("pointercancel", e => pts.delete(e.pointerId));
+    canvas.addEventListener("pointerup", e => { pts.delete(e.pointerId); pair = null; });
+    canvas.addEventListener("pointercancel", e => { pts.delete(e.pointerId); pair = null; });
+    // the same as buttons, for a phone
+    $("dcl").addEventListener("click", () => { ST.yaw -= Math.PI / 6; hud(); });
+    $("dcr").addEventListener("click", () => { ST.yaw += Math.PI / 6; hud(); });
+    $("dhi").addEventListener("click", () => { ST.height = clamp(ST.height + 5, 20, 45); hud(); });
+    $("dlo").addEventListener("click", () => { ST.height = clamp(ST.height - 5, 20, 45); hud(); });
     canvas.addEventListener("contextmenu", e => e.preventDefault());
     let wheelAt = 0;
     canvas.addEventListener("wheel", e => { e.preventDefault(); const now = performance.now(); if (now - wheelAt < 160 || ST.placed || ST.view !== "aerial") return; wheelAt = now; turn(e.deltaY > 0 ? 1 : -1); }, { passive: false });
@@ -186,8 +200,8 @@
       const k = e.key.toLowerCase();
       if (["w", "a", "s", "d", "q", "e", "arrowup", "arrowdown", "arrowleft", "arrowright"].includes(k)) { C3.keys.add(k); e.preventDefault(); }
       if (k === "r") turn(1);
-      if (k === "-" || k === "z") { ST.height = clamp(ST.height + 5, 20, 45); }
-      if (k === "=" || k === "+" || k === "x") { ST.height = clamp(ST.height - 5, 20, 45); }
+      if (k === "-" || k === "z") { ST.height = clamp(ST.height + 5, 20, 45); hud(); }
+      if (k === "=" || k === "+" || k === "x") { ST.height = clamp(ST.height - 5, 20, 45); hud(); }
       if (k === "enter") place();
       if (k === "escape") back();
     });
