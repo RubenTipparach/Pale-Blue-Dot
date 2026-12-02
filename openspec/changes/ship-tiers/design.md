@@ -667,3 +667,36 @@ This replaces the owner's earlier "Allow larger rockets with more leg room ... (
 Recommendations taken (ask only with screenshots): the one-ring limit is per pad rocket, whatever the
 body (the owner named Tenebris; a low-gravity yard builds the big ships instead of pads there); the
 ring-1 walk (a deck in a one-ring rocket is the core and its ring) keeps the crewed decks possible.
+
+## Planes on rockets, spaceplanes and sea launch: the Shuttle tab (2026-12-02)
+
+Another session built M21's Shuttle tab on the owner's "Make a space shuttle style rocket too. Assume
+you can always attach any plane to a rocket", "I also have ideas for ssto. Or space planes" and
+"Sealaunch rockets would be cool too. But it'd have to be a certain type of engine". Its notes are in the
+page's About modal (a plane cradle that holds any plane on a tank's side; a heat-tile belly to come home;
+a single-stage spaceplane with air-breathing rocket engines; a sea launch with a pressure-fed sea engine
+that lights with its bell under water). The page was only published, not committed; it is brought into
+the repository here, with this session's changes on top.
+
+**Fixes (owner, 2026-12-02):** "why does shuttle have a flame", "canopy is still wrong", "its sticking
+out of the shuttle". The orbiter's canopy used the rockets' cabin-window material, which glows at full
+strength at night, and it was a 2.4 m teardrop whose origin sat 1.2 m behind the nose, so its back half
+stuck out past the nose: on the upright orbiter it read as a flame. It is now its own dark glass with a
+faint cabin light, lying on the hull's top from 1.6 m to 4 m behind the nose, sunk into the hull.
+
+**A semi-submersible launch complex that launches by buoyancy (owner, 2026-12-02):** "sea launch needs
+an semi submersed launch complex", "it will utilize buoyancy to launch the rocket".
+
+- **The complex** is a semi-submersible: two pontoons ballasted under the water, six columns through the
+  waterline, and a U-shaped deck well above it bridging the pontoons, its launch bay open to the sea at
+  the front so the rocket stands in plain view between the hulls; Tenebris's crimson lattice as the
+  service tower behind the bay, and lamps round the deck. Riding on pontoons under the waves, it stands steady where a ship would
+  roll.
+- **The rocket stands in the bay, its lower half under water,** held by the complex's clamps.
+- **The launch is by buoyancy:** the clamps let go and the ballasted rocket rises on its own buoyancy, up
+  through the well, until its engines clear the water; only then do the sea engines light. A chemical
+  engine still refuses: it would have to sit flooded in the well.
+- Recommendations taken (ask only with screenshots): the complex is fixed scenery in the mockup, not a
+  craft the player builds; its size (a 44 m deck, a 12 m well) takes the one-ring rocket with room round
+  it; the water is drawn slightly see-through so the pontoons and the rocket's lower half read under it.
+

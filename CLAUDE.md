@@ -228,6 +228,20 @@ Things that move because the world moves them keep moving: a station ring
 spinning for gravity, a wind turbine in the wind, a craft being flown, a ship
 under sail, workers at work.
 
+## Controls never cover the view (owner, 2026-12-02)
+
+**Standing instruction from the user:** "too many buttons I cant see shit", "this happens all the time
+add to claude md that buttons shouldnt cover the entire rendering screen", and "there should be a menu or
+drop down or something to hide these damn buttons". A mockup's 3D view is never hidden behind its own
+controls:
+- the controls panel folds away behind one small button in a corner of the view (a "Controls" toggle),
+  folded by default on a phone and open on a wide screen; the info card folds with it;
+- a choice with more than a handful of options is a drop-down, never a row of buttons;
+- labels in the scene show only for what is being looked at when they would crowd each other;
+- every mockup is checked at phone width (about 430 px) before it is published, and a view the controls
+  cover is fixed before it ships.
+An older mockup takes this the next time it is republished.
+
 ## Descriptive text goes in modals (owner, 2026-11-14)
 
 **Standing instruction from the user:** "Too much text on screen. Descriptive
