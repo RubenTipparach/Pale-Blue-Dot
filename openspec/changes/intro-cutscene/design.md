@@ -1106,6 +1106,81 @@ also needs Fire and is a trunk leaf.
          shot among the flora, 1 km, and a sheet of the new species. Every
          sheet keeps each frame's own aspect ratio.
 
+       **Necromoria's ruins, designed (2026-12-02).** Zib's line, "their
+       windmills outlived them", is the brief; M41's `K.dead` is the look
+       (roofless stone and brick houses broken at uneven heights, a fallen
+       roof slab and rubble in each, bare and snapped trunks, the game's
+       props fallen and rust-tinted). Nothing of the mockup's JS kit is
+       ported: every part is the engine's own.
+
+       - **Where they stand is derived, never saved** (CLAUDE.md, "what the
+         seed and the rules decide is derived"). `pbd_core::ruins` reads
+         `assets/config/ruins.ron`: the roster (the generator ids that have
+         ruins, today Necromoria's 2003 only; no other world falls back
+         onto it) and the density and make-up, all data. A site is a point
+         of the icosahedral lattice at `site_level` (level 5: about 136 m
+         apart on 3,600 m) whose roll on the world's seed and the point's
+         key is under `chance`, standing on dry ground (its surface over the
+         sea) whose height across a ring of `flat_reach_m` varies by no more
+         than `flat_rise_m`. The same seed and data give the same ruins cell
+         for cell; a change to either is a change to what 2003 shows, and no
+         save names 2003. The generator's ground (`planet_gen`) is not
+         touched, so the terrain digests and Tenebris's configs are
+         unchanged.
+       - **A site's make-up** is laid in its tangent plane from the site's own
+         roll: `houses` (a range) ruined houses, `windmills` derelict
+         windmills, `poles` power poles in a leaning line, a water mill and a
+         saw bench by `props` chance, and `trees` dead trunks further out,
+         each at a spot whose ground is flat enough for it, kept apart by
+         `spacing_m`.
+       - **A ruined house is the building planner's own pieces**: a preset
+         (`ruins.ron`'s `houses`: the house, cottage, workshop and
+         warehouse at their small sizes) in a kit of stone or brick (stone,
+         ashlar, brick, clinker), charted onto the real finest cells by
+         `building::plan::chart_plan` exactly as a player's plan is, on the
+         highest ground layer under its footprint (lower cells stand on the
+         planner's own footings). Then ruined: only its ground storey's walls
+         and floors are kept (no roof, no doors, no furniture, no lanterns,
+         no upper storeys), and they are cut by `building::cut::cut_ruin`, the
+         planner's cutter with one mode more:
+         - a **broken wall** is one masonry run whose top is a broken line
+           stepped in 0.25 m courses, its height drawn per wall from the
+           ruin's seed (from a stub of a third of a storey to near its full
+           height), dropping to the floor across its doorway and to the sill
+           across a window, its ends and steps faced in the kit's edge
+           texture, as the planner's own wall is;
+         - a **rubble heap** on some floors: one low mound with an irregular
+           rim and smooth normals, in the `rubble` texture;
+         - a **fallen roof slab**: a broken-edged slab of the kit's roof
+           material (slate, tile, thatch) lying tilted across the floor, one
+           edge raised on the rubble.
+         It is drawn as a player's building is (`builds::spawn_plot`: the
+         town textures, field-lit like the terrain, `LitByField` and
+         `LitLikeTerrain`).
+       - **Derelict windmills and props are the baked models**
+         (`power_props.glb`, `automation_props.glb`), tinted rust
+         (`ruins.ron`'s `rust`, M41's 0x9a7a66) by their material's base
+         colour, never a new mesh. A windmill stands leaning (a few degrees
+         to about fifteen), or lies fallen on its side; its sails are fixed.
+         Poles lean in a line; the water mill is tilted and sunk; the saw
+         bench lies tipped. Each stands on the ground's real height under it.
+       - **Dead trunks are the tree kit's own trees with no leaves**: the
+         oak's bark (trunk and limbs, `tree_kit::build`'s bark vertices, the
+         settlement `bark` texture) with its leaf cards left out; a snapped
+         one keeps only the trunk under a break height and is closed by a
+         splintered crown of the same bark. Built once at load, as the kit
+         builds every tree.
+       - **Only while the world is live**: the app's `ruins` module watches
+         the live generator; on any switch every ruin entity goes, and the
+         sites are worked out again for the new generator (none for one off
+         the roster). A site within `shown_m` of the eye is cut and spawned,
+         one a frame, fading in through the terrain's screen-door
+         (`Faded`); past `shown_m` plus a margin it fades out and goes.
+       - **Not in this step**: the two red beacons (a lamp in the field is
+         its own work); the boat; walking into a ruin's walls (its solids
+         are cut but not handed to the walker, as the cutscene never lands
+         on foot there).
+
 ## Open questions (recommendations taken, ask only with screenshots)
 
 - Bedroll recipe: 6 fibre (recommended) or fibre and a hide.
