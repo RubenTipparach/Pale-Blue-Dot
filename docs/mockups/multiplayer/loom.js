@@ -484,7 +484,7 @@
 
   // ================================================================ the camera per station; drag turns, nothing on its own
   const CAM = {
-    loom: { t: v(-1.25, 0.95, -0.95), yaw: 0.5, pitch: 0.26, dist: 3.9 },
+    loom: { t: v(-1.3, 0.9, -1.0), yaw: 0.12, pitch: 0.3, dist: 3.7 },
     wardrobe: { t: v(0.15, 0.95, 0.1), yaw: 0.05, pitch: 0.12, dist: 2.9 },
     dye: { t: v(0.4, 0.95, -0.2), yaw: -0.18, pitch: 0.14, dist: 3.0 },
   };
