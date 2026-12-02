@@ -470,6 +470,9 @@ impl pbd_server::Store for SaveStore<'_> {
     fn record(&self, kind: &str, id: u64) -> Option<StoredRecord> {
         self.save.records.get(kind, id).cloned()
     }
+    fn records_of(&self, kind: &str) -> Vec<StoredRecord> {
+        self.save.records.of_kind(kind).cloned().collect()
+    }
     fn commit_record_with_hands(
         &mut self,
         author: &Author,

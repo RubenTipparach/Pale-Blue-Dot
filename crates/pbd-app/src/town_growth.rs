@@ -78,6 +78,23 @@ pub fn plan_of(save: &WorldSave, site: u32) -> Option<TownPlan> {
         .and_then(|r| r.read())
 }
 
+/// What `cell` is to this game's player (player 0, the in-process
+/// server's) over the save's town plans: the server's own rule
+/// (`town-growth` design 13), read here to say why before it refuses.
+pub fn land_of(save: &WorldSave, cell: u32) -> pbd_core::town_growth::land::Land {
+    let plans: Vec<(u64, TownPlan)> = save
+        .records
+        .of_kind(PLAN_KIND)
+        .filter_map(|r| Some((r.id, r.read::<TownPlan>()?)))
+        .collect();
+    pbd_core::town_growth::land::land_at(
+        plans.iter().map(|(site, plan)| (*site, plan)),
+        cell,
+        0,
+        crate::planet::terrain::terrain_config().radius_m,
+    )
+}
+
 /// The food sold at each town so far.
 pub fn sold_of(save: &WorldSave) -> BTreeMap<u32, f32> {
     save.records

@@ -552,6 +552,9 @@ impl Store for NoRecords {
     fn record(&self, kind: &str, id: u64) -> Option<Record> {
         self.0.record(kind, id)
     }
+    fn records_of(&self, kind: &str) -> Vec<Record> {
+        self.0.records_of(kind)
+    }
     fn commit_record_with_hands(
         &mut self,
         author: &Author,
@@ -1816,4 +1819,94 @@ fn a_region_gather_makes_the_same_columns() {
         cells += 1;
     }
     assert!(cells > 300);
+}
+
+/// Town land (`town-growth` design 13): with a town's claim over a cell,
+/// a guest's dig and place there are refused as town land, as the host's
+/// are, and an edit made before the claim stays; in a plot the planner
+/// gave the guest, the guest builds.
+#[test]
+fn a_guest_is_refused_on_town_land_and_builds_in_their_plot() {
+    use pbd_core::town_growth::{GROWTH_LAYOUT, PLAN_KIND, Plot, PlotKind, SCHEMA, TownPlan};
+    let (mut s, mut st) = server();
+    let mut slots = Slots::default();
+    slots.give(Item::Block(Material::Stone), 4);
+    let players = joined(&mut s, &[1, 2], slots);
+    let (host, guest) = (players[0], players[1]);
+    let (cell, top) = dry_cells(&s, 1)[0];
+    // Before the town: the guest digs the top away.
+    s.handle(
+        &mut st,
+        guest,
+        ToServer::Request {
+            id: 1,
+            request: Request::Dig { cell, layer: top },
+        },
+    );
+    assert_eq!(st.entries.len(), 1);
+    let old = st.edits.for_cell(cell).to_vec();
+    let mut plan = TownPlan {
+        centre: u64::from(cell),
+        radius: 4,
+        plots: Vec::new(),
+        streets: Vec::new(),
+        growth_layout: GROWTH_LAYOUT,
+    };
+    st.records.put(Record::of(PLAN_KIND, 73, SCHEMA, &plan));
+    s.drain();
+    let below = top - 1;
+    for (who, id, request) in [
+        (guest, 2, Request::Dig { cell, layer: below }),
+        (
+            guest,
+            3,
+            Request::Place {
+                cell,
+                layer: top,
+                slot: 0,
+            },
+        ),
+        (host, 4, Request::Dig { cell, layer: below }),
+    ] {
+        s.handle(&mut st, who, ToServer::Request { id, request });
+        let out = s.drain();
+        assert!(
+            out.iter().any(|(to, m)| *to == To::Player(who)
+                && matches!(m, ToClient::Refused { id: i, reason: Refusal::TownLand } if *i == id)),
+            "request {id} by player {who} is refused as town land"
+        );
+    }
+    assert_eq!(st.entries.len(), 1, "nothing more was journaled");
+    assert_eq!(st.edits.for_cell(cell).to_vec(), old, "the old edit stays");
+    // The planner gives the guest the cell: the guest places there; the
+    // host still may not.
+    plan.plots.push(Plot {
+        cells: vec![u64::from(cell)],
+        kind: PlotKind::House,
+        by: Some(guest),
+    });
+    st.records.put(Record::of(PLAN_KIND, 73, SCHEMA, &plan));
+    s.handle(
+        &mut st,
+        guest,
+        ToServer::Request {
+            id: 5,
+            request: Request::Place {
+                cell,
+                layer: top,
+                slot: 0,
+            },
+        },
+    );
+    assert_eq!(st.entries.len(), 2, "the guest builds in their plot");
+    s.drain();
+    s.handle(
+        &mut st,
+        host,
+        ToServer::Request {
+            id: 6,
+            request: Request::Dig { cell, layer: top },
+        },
+    );
+    assert_eq!(st.entries.len(), 2, "not the host's plot");
 }

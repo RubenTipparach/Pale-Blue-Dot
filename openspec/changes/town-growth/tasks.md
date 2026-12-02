@@ -75,3 +75,11 @@ founding, the town builds nothing, house missions grow it.
 - [ ] 4.6 For the desktop session's playtest: take a house mission, build
       the house, see the family move in; grow a town to a village; let its
       food fail; screenshots day and night.
+
+## 13. Town land (owner, 2026-12-02)
+
+- [x] 13.1 Write-up: design 13, the proposal, the spec delta ("Town land is protected").
+- [x] 13.2 The core rule `town_growth::land::land_at` and its tests (town cell refused, own plot allowed, outside free, the claim's edge).
+- [x] 13.3 The server refuses dig and place on town land as `Refusal::TownLand` (protocol 8), for the host and guests; test `a_guest_is_refused_on_town_land_and_builds_in_their_plot` (with an old edit kept).
+- [x] 13.4 The game says "Town land" on the press and on a place, from the same rule.
+- [ ] 13.5 Digging and placing in a town and in a painted plot: for the desktop session's playtest.

@@ -464,6 +464,56 @@ choose:
   nothing, a village for all but the church, a town for any; a town with
   no record asks by its kind as before.
 
+## 13. Town land is protected (owner, 2026-12-02)
+
+The owner, 2026-12-02: "my design is thta the player cannot explicitly
+start a town themselves, but they can build as many strucutures as they'd
+like. Although I would recommend that destroying or placing blocks near a
+town should not work. A new plot can be allocated in the town planner for
+the player to build new stuff (buildings following a preset) and add
+furniture, but surrounding blocks should not modifiable if it belongs to a
+town."
+
+This answers what G19's "No starting towns" means (the open question
+below): **the player never founds a town, and builds freely outside
+towns.** Inside a town it adds a rule:
+
+- **A town's land is its claim** (decision 1): the `town_plan` record's
+  `centre` and `radius`, the same disc the needs count buildings in. A cell
+  belongs to a town when its centre lies within `radius + 0.5` cells
+  (`CELL_M` each) of the claim's centre on the planet, so the claim's own
+  edge ring is in. The claim always holds the template's footprint
+  (`claim_radius`), so a world town's buildings are inside it.
+- **Dig and place are refused on town land** for every player, single
+  player and multiplayer, by the server's one rule
+  (`pbd_core::town_growth::land::land_at`, read by `Server::edit` over the
+  store's `town_plan` records before anything else). The refusal is
+  `Refusal::TownLand` on the wire (protocol 8; an older client cannot read
+  it, so `PROTOCOL_MIN` moves with it). The game says "Town land"
+  (`digging.town_land`) once on the press, from the same rule
+  (`town_growth::land_of`), and the block does not start breaking.
+- **The exception is the player's own plot**: a cell in a plot of the plan
+  whose `by` is that player (the town planner's PLAN screen paints it,
+  `edit_plan`, decision 3). There the player digs, places, builds presets
+  and furnishes. A plot the world laid (`by: None`) or another player's
+  plot is town land to everyone else.
+- **Outside every claim nothing changes.**
+- **Saves:** no format change. The rule reads the existing `town_plan`
+  records and refuses new edits only: an edit already in a save stays in
+  its column, and a town with no plan record yet (an old world before its
+  first steward run) has no land until it gets one.
+- **What is left alone:** paving (a `paved` record, not a cell edit),
+  sowing, drawing water at a well and every other request that is not a dig
+  or a place; a construction site's pieces are records too. World processes
+  do not go through `Server::edit`.
+
+Tests: `town_growth::land::tests` (a town cell refused, the player's own
+plot allowed, another's and the world's plots refused, outside free, the
+claim's edge) and the server's
+`a_guest_is_refused_on_town_land_and_builds_in_their_plot` (a guest and the
+host refused as town land, an edit from before the claim kept, the guest
+building in their plot, the host not).
+
 ## Risks / Trade-offs
 
 - **The steward is not built.** The growth process needs it. Task 2 builds
@@ -493,9 +543,9 @@ choose:
 ## Open questions for the owner
 
 - None in the survey: G19 to G24 were answered on 2026-11-29 (decision 0).
-- For the main session to confirm in chat: G19's "No starting towns" is read
-  as "the player founds no town; the world's towns grow by house missions",
-  not as "a world has no generated towns" (decision 0).
+- G19's "No starting towns" is answered (owner, 2026-12-02, decision 13):
+  the player never founds a town, builds freely outside towns, and inside
+  one builds only in a plot the town planner gives them.
 
 ## Decisions taken
 

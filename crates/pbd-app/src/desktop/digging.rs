@@ -1110,6 +1110,13 @@ pub fn dig_and_place(
     if rooted && buttons.just_pressed(button) && digger.is_some() {
         note.say(time.elapsed_secs(), tr("farm.tree_first"));
     }
+    // Town land (`town-growth` design 13): no digging outside the
+    // player's own plot; said once, on the press.
+    let town = !pbd_app::town_growth::land_of(&edits, block.0).allows();
+    if town && !rooted && buttons.just_pressed(button) && digger.is_some() {
+        note.say(time.elapsed_secs(), tr("digging.town_land"));
+    }
+    let rooted = rooted || town;
     let held = buttons.pressed(button) && digger.is_some() && !rooted;
     let secs = match digger {
         // Keen (`cooking` design S5): a break takes its time over the
@@ -1491,6 +1498,11 @@ pub fn dig_and_place(
                 place.cell
             );
             note.say(wall_s, why.text());
+            return;
+        }
+        if !pbd_app::town_growth::land_of(&edits, place.cell).allows() {
+            info!("PLACE refused: cell {} is town land", place.cell);
+            note.say(wall_s, tr("digging.town_land"));
             return;
         }
         if !underfoot && occupies(&fine, &contact, eye, place) {

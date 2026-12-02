@@ -657,6 +657,7 @@ digging:
   empty_first: "Empty the {station} first"
   needs_pickaxe: "Needs a {tier} pickaxe"
   no_wood: No more wood
+  town_land: Town land
   planted: Something is planted here
 equipment:
   bare: Bare hands

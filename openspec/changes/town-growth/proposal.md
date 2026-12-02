@@ -44,6 +44,15 @@ What is in the game today (phase 3, `tenebris-towns`, `townsfolk`,
 
 - **No founding.** The player does not found or charter a town (G19). The
   towns that grow are the world's own towns, laid in phase 3, as they are.
+  Outside towns the player builds freely (owner, 2026-12-02: "the player
+  cannot explicitly start a town themselves, but they can build as many
+  strucutures as they'd like").
+- **Town land is protected** (owner, 2026-12-02: "destroying or placing
+  blocks near a town should not work. A new plot can be allocated in the
+  town planner for the player to build new stuff ... but surrounding blocks
+  should not modifiable if it belongs to a town"): dig and place are
+  refused in a town's claim, for every player, except in a plot the town
+  planner gave that player (design 13).
 - **House missions grow a town.** When a household wants to move into a town
   and no bed is free, the town posts a mission on its board: "Build a house
   for the {family}" (G19, the owner's idea). The player builds a house from
