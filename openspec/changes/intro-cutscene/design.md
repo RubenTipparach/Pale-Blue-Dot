@@ -1043,6 +1043,67 @@ also needs Fire and is a trunk leaf.
        opens one as the live planet with its look, and `--view globe`
        frames any planet from a fixed 32 km, for the previews.
 
+    y. **Each world its own character** (owner, 2026-12-02, on the size
+       previews: "necromoria looks too bland, its colors dont match the
+       mockup with ruins and stuff, metropoline doesnt have the massive
+       cities, it should have minimal cloud coverage due to a thinner
+       atmosphere"; "sequioa needs a custom foliage kit, same with solaria";
+       "solaira should have its own color pallete too"). Previews only, no
+       cutscene work. Each world's ground, flora and look are planet data
+       (CLAUDE.md: rosters are explicit, no fallback across planets); a
+       change to what a world generates is its next generator id, carried
+       beside the last: Necromoria 2003, Sequoia 1003, Solaria 3002,
+       Metropoline 4003. None is a save's version.
+
+       - **Necromoria (2003), after M41's dead kit**: grey lunar regolith
+         on top, basalt and scree in its sides, craters (a ring of raised
+         rim round a shallow bowl, generator terms), rock bands kept on the
+         heights; its sheets the regolith and basalt (`world_looks.ron`).
+         Airless: a black sky with stars and the red dwarf's hard light,
+         no distance haze, no weather, no rain fog (the grey haze in the
+         ground preview was the weather and the air's fog still running on
+         a world with none: an airless look turns them off). Its dead
+         civilisation's ruins, scattered by the generator's own scatter on
+         its flats: roofless houses of the building planner's pieces in a
+         ruined state (walls broken at uneven heights, no roof, rubble),
+         fallen and leaning windmills ("their windmills outlived them") and
+         rust-tinted props, dead trunks. The windmills and props are the
+         game's baked models with a rust tint, and any new piece is a glTF
+         from a committed `tools/art` script, textured, smooth-shaded, lit
+         as the terrain (`LitByField`, `LitLikeTerrain`). The mockup's JS
+         kit is not ported.
+       - **Metropoline (4003)**: massive cities from the game's own towns
+         and houses generator, laid densely (large towns over much of its
+         land, seen from orbit, lit windows at night), and thin air: a
+         thinner shell (`world_looks.ron`'s `shell` share of the radius)
+         and minimal cloud (a `cloud_cover` multiplier on the weather's
+         cover, as data).
+       - **Sequoia (1003), after M41's Sequoia**: a giant-tree world. Tan
+         sod, no green grass; giant redwoods, a bole two cells thick bare
+         for most of its 16 to 24 m and a rust-red crown in tiers (the
+         mockup's bark 0xc07a5a, crown 0xc0603a); pale mushrooms whose
+         caps glow pink (0xe89aaa); shrubs, ground cover and tufts in the
+         tan and rust palette. Several species, each baked per growth stage.
+       - **Solaria (3002), after M41's Solaria**: people and plants in
+         harmony. Its own palette across ground, top blocks, water, sky,
+         air and flora (the mockup's meadow and leaves, its sun 0xfff6c8 and
+         sky 0x9fd0e8), drawn into its own biome sheets by a committed
+         `tools/art` script, so it does not read as Tenebris recoloured;
+         its own flora set: orchard and garden trees, flowering shrubs,
+         ground cover and tufts.
+       - **Flora is per world**: the species and their shares per biome are
+         the world's (its generator's roster), baked per species and stage
+         from committed `tools/art` scripts with 16 or 32 px textures in
+         the world's palette and manifest rows, scattered per biome by the
+         generator as Tenebris's are. Tenebris's roster is today's, so its
+         trees do not move.
+       - **The orbit photo** (`--view orbit`, `--view globe`) panicked on a
+         missing resource; fixed so the same-distance globe frames work.
+       - Previews: Necromoria and Metropoline orbit, 1 km and ground, a
+         ruins close-up and a city street; Sequoia and Solaria a ground
+         shot among the flora, 1 km, and a sheet of the new species. Every
+         sheet keeps each frame's own aspect ratio.
+
 ## Open questions (recommendations taken, ask only with screenshots)
 
 - Bedroll recipe: 6 fibre (recommended) or fibre and a hide.
