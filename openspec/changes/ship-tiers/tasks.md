@@ -31,6 +31,31 @@ Planning only. Nothing below starts until the owner asks for it (CLAUDE.md,
 - [ ] 0.6 The owner approves the mockup for build on the tracker.
 - [ ] 0.7 The step's video, for the owner's batch (CLAUDE.md, "Every major
       step ends in a video").
+- [x] 0.8 The Tenebris look (design, "The Tenebris look"): M21's tab of six
+      designs from Tenebris JS's own command module, tank and engine.
+- [x] 0.8a The owner's review (2026-12-01): the command module's window turned
+      to face the viewer; a glass cupola and a Soyuz-style module baked as
+      models with their own sheets, in a Command modules row.
+- [x] 0.8b Tenebris as of `cc4dac5` (its 21 newer part sheets) and two-to-one
+      modules: tanks and command modules 6 m tall, panel rows repeated, command
+      modules on a collar; the nuclear, fusion and ion engines in an orbital
+      yard row.
+- [x] 0.8c The command module on the same rule (owner, 2026-12-02): one 6 m
+      piece, 3 m of Tenebris's band under a 3 m cone drawn in Tenebris's way;
+      the nose, cupola and Soyuz-style modules the same.
+- [x] 0.8d Tenebris's own command module back (owner, 2026-12-02): on the
+      classic at 6 m, and a Command modules row of all five side by side.
+- [x] 0.8f Tenebris's proportions (owner's screenshot, 2026-12-02): every part
+      Tenebris's own model scaled evenly to the cell, as tenebris-rs does; the
+      stretched and padded pieces withdrawn.
+- [ ] 0.8e The owner picks the command module the other designs carry, from
+      the Command modules row.
+- [x] 0.9 One ring wide (design, "One ring wide"): the VAB's grid one ring, the
+      ring-2 to ring-4 presets gone, nuclear and antimatter parts off the pad's
+      palette, the presets' upper stages chemical.
+- [ ] 0.9a The fusion and antimatter tabs redrawn round an orbital yard with
+      radiators and shielded fuel storage; tier 3's surface-to-surface lander
+      gone.
 
 ## 1. Parts and stages (pbd-core)
 - [ ] 1.1 A versioned part catalogue in data with units (mass t, propellant t,
@@ -75,4 +100,16 @@ Planning only. Nothing below starts until the owner asks for it (CLAUDE.md,
 - [ ] 4.4 Landers: lift to low orbit, dock, refuel in orbit.
 
 ## 5. Tier 3: antimatter
-- [ ] 5.2 Antimatter landers surface to surface.
+- [ ] 5.2 ~~Antimatter landers surface to surface.~~ Dropped (owner, 2026-12-01: nothing nuclear or
+      antimatter is launched from or lands on the ground); antimatter ships are built and fitted in an
+      orbital yard.
+
+## 6. Planes on rockets, spaceplanes and sea launch (design, "Planes on rockets, spaceplanes and sea launch")
+- [x] 6.1 Mocked up in M21's Shuttle tab: a shuttle stack with any plane on its cradle, a spaceplane
+      off the runway, a rocket off the sea; day and night (2026-12-02).
+- [ ] 6.2 The plane cradle: holds any plane on a tank column, feeds its engines from the stack, lets
+      go of the stack's drops.
+- [ ] 6.3 The heat-tile belly as a plane part; a plane without it cannot come back through the air.
+- [ ] 6.4 The air-breathing rocket: air phase below the top of the air, rocket phase above.
+- [ ] 6.5 The sea engine, and a sea launch that refuses any first stage without one.
+- [ ] 6.6 The owner's look at the Shuttle tab, with screenshots.

@@ -74,3 +74,34 @@ on the decks in the rocket's frame, on the pad and in flight.
 #### Scenario: Standing on a deck at lift-off
 - **WHEN** a walker stands on a crew deck as the rocket lifts off
 - **THEN** the walker stays on the same deck cell as the rocket climbs
+
+### Requirement: Any plane rides a rocket on a cradle
+A plane cradle on a tank column SHALL hold any plane, purpose-built or from the hangar. A plane
+with rocket engines of its own SHALL fire them fed from the stack's tanks. Staging SHALL drop the
+stack's boosters and tanks and keep the plane. A plane SHALL come back through the air only if it
+has a heat-tile belly.
+
+#### Scenario: A plane with no heat tiles
+- **WHEN** the Kestrel rides a stack to orbit
+- **THEN** it reaches orbit, and it cannot re-enter the air on its own
+
+#### Scenario: The orbiter comes home
+- **WHEN** the orbiter, with its heat-tile belly, leaves orbit
+- **THEN** it comes down belly first and glides to a runway on its wings
+
+### Requirement: A spaceplane reaches orbit on one stage
+An air-breathing rocket engine SHALL take its oxygen from the air below the top of the air, at
+the higher effective exhaust speed, and run on its own oxidiser above it. A spaceplane SHALL take
+off and land on its wheels and drop nothing.
+
+#### Scenario: The switch at the top of the air
+- **WHEN** a spaceplane climbs past the top of the air
+- **THEN** its engines switch to rocket mode by themselves
+
+### Requirement: Only a sea engine lights under water
+A rocket MAY be launched floating upright from the sea. Its first stage SHALL launch only if
+every one of its engines is a sea engine.
+
+#### Scenario: A chemical engine at sea
+- **WHEN** a floating rocket's first stage has a chemical engine
+- **THEN** the launch is refused, naming the sea engine
