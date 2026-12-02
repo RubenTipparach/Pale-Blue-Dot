@@ -1035,6 +1035,14 @@ also needs Fire and is a trunk leaf.
        Then previews of each world, alone, from orbit, 1 km and the ground,
        for the owner's look before the cutscene goes on.
 
+       Built (2026-12-02; `per-body-rendering` tasks 5): the sizes are new
+       generators beside v1 (Sequoia 1002, Necromoria 2002, Metropoline
+       4002; Solaria keeps 3001 at 4,800 m), since a world's ground at
+       another radius is other ground and a world's next version is a new
+       id; the route and `world_looks.ron` name them. `--generator <id>`
+       opens one as the live planet with its look, and `--view globe`
+       frames any planet from a fixed 32 km, for the previews.
+
 ## Open questions (recommendations taken, ask only with screenshots)
 
 - Bedroll recipe: 6 fibre (recommended) or fibre and a hide.
