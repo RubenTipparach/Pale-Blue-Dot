@@ -71,6 +71,9 @@ pub enum Screen {
     Dead,
     /// A town's plan (`town-growth` 4.1), from its board or the map.
     TownPlan,
+    /// The intro cutscene playing (`intro-cutscene` design 23g): every input
+    /// held; only Escape, which skips it, is read.
+    Cutscene,
 }
 
 impl Screen {
@@ -107,6 +110,8 @@ impl Screen {
             Screen::Trade | Screen::Board => Screen::Talk,
             // Only Wake up leaves it.
             Screen::Dead => Screen::Dead,
+            // The cutscene's own skip answers Escape (`intro::skip`).
+            Screen::Cutscene => Screen::Cutscene,
             Screen::Settings | Screen::Saves | Screen::Multiplayer => Screen::Pause,
         }
     }
@@ -1012,13 +1017,14 @@ pub fn show_splash(
     }
 }
 
-/// Hide the in-play HUD while the front door is up.
+/// Hide the in-play HUD while the front door is up, and under the intro
+/// cutscene.
 pub fn hide_hud_on_title(
     screen: Res<Screen>,
     front: Res<FrontDoor>,
     mut hud: Query<&mut Visibility, With<InPlayHud>>,
 ) {
-    let want = if on_front_door(*screen, *front) {
+    let want = if on_front_door(*screen, *front) || *screen == Screen::Cutscene {
         Visibility::Hidden
     } else {
         Visibility::Inherited

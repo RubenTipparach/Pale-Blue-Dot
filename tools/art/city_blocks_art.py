@@ -28,6 +28,10 @@ from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / "docs" / "mockups" / "intro-cutscene" / "game"
+# The game's copies (`intro-cutscene` design 23q): the tiles the intro's far worlds' kits are
+# baked in, with their manifest rows. The mockup's copies are unchanged.
+GAME = ROOT / "assets" / "textures" / "settlement"
+IN_GAME = ["city_facade", "city_facade_glow", "city_panel", "city_pad", "city_roof", "city_vent", "solar_panel"]
 M32 = 0xFFFFFFFF
 
 
@@ -147,12 +151,13 @@ def main():
     bad = []
     for name, fn in TILES.items():
         im = draw(fn)
-        path = OUT / f"{name}.png"
-        if check:
-            if not path.exists() or list(Image.open(path).convert("RGB").getdata()) != list(im.getdata()):
-                bad.append(name)
-        else:
-            im.save(path)
+        paths = [OUT / f"{name}.png"] + ([GAME / f"{name}.png"] if name in IN_GAME else [])
+        for path in paths:
+            if check:
+                if not path.exists() or list(Image.open(path).convert("RGB").getdata()) != list(im.getdata()):
+                    bad.append(str(path.relative_to(ROOT)))
+            else:
+                im.save(path)
     if bad:
         print("differs:", ", ".join(bad))
         sys.exit(1)

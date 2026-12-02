@@ -127,6 +127,7 @@ fn others_can_set_a_face_and_drive_a_person() {
             talking: false,
             held: None,
             behind: 0.0,
+            centre: DVec3::ZERO,
             person,
         }],
     });
@@ -214,6 +215,7 @@ fn a_talk_holds_a_person_and_they_go_on_from_where_they_stopped() {
             talking: false,
             held: None,
             behind: 0.0,
+            centre: DVec3::ZERO,
             person: person.clone(),
         }],
     });

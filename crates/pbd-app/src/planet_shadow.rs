@@ -442,6 +442,9 @@ struct TownBuffer {
 #[derive(Resource, Default)]
 pub(super) struct ShadowState {
     drawn: [Option<Cascade>; CASCADES],
+    /// A cascade fitted but left undrawn because nothing in it could be
+    /// shaded ([`shades_nothing`]): drawn the first frame it can again.
+    stale: [bool; CASCADES],
     layers: Vec<TextureView>,
     texture: Option<TextureId>,
     /// The quality the maps were last drawn at.
@@ -562,10 +565,15 @@ fn prepare_shadows(
     if let Some(fitted) = fitted {
         for i in 0..count {
             // A map never drawn is drawn now, whatever the schedule.
-            draw[i] = cascades.drawn.redraw[i] || state.drawn[i].is_none();
-            if draw[i] {
+            let due = cascades.drawn.redraw[i] || state.drawn[i].is_none() || state.stale[i];
+            if due {
                 state.drawn[i] = Some(fitted[i]);
             }
+            // A cascade with nothing to shade is fitted but not drawn
+            // (`intro-cutscene` design 23h): its map would be read by nothing.
+            let idle = shades_nothing(&fitted[i], cascades.sun.as_dvec3());
+            draw[i] = due && !idle;
+            state.stale[i] = due && idle;
         }
     }
     // What the receivers read: the matrices each map was drawn with, and no
@@ -716,6 +724,34 @@ fn prepare_shadows(
             draw,
         });
     }
+}
+
+/// The sun's elevation (its sine) under which a receiver takes no sun and
+/// never reads the cascades: the shaders' `smoothstep(-0.0145, ...)`, with a
+/// margin.
+const NIGHT_ELEVATION: f64 = -0.025;
+
+/// Whether a cascade has nothing to shade, so its map would be read by
+/// nothing (`intro-cutscene` design 23h):
+/// - its sphere lies wholly above the caster shell: every ground, tree and
+///   town is under the shell, and the sphere bounds the slice of the view it
+///   serves (the cutscene's climb, and any eye high over the ground);
+/// - or the sun is below the horizon everywhere in it: the shaders read the
+///   cascades only where the sun stands over the receiver's horizon (night).
+fn shades_nothing(cascade: &Cascade, sun: DVec3) -> bool {
+    let radius = f64::from(PLANET_RADIUS);
+    let height = cascade.centre.length();
+    if height - cascade.radius > radius + pbd_core::shadow::CASTER_SHELL_M {
+        return true;
+    }
+    // The widest any up in the sphere turns from the centre's, and the
+    // highest the sun stands over any of them.
+    if height <= cascade.radius || sun.length_squared() < 0.5 {
+        return false;
+    }
+    let spread = (cascade.radius / height).asin();
+    let from_up = sun.normalize().angle_between(cascade.centre / height);
+    (from_up - spread).cos() < NIGHT_ELEVATION && from_up - spread > 0.0
 }
 
 /// A pricing instrument (`gpu-cuts`): `PBD_SHADOW_REACH=<metres>` replaces
@@ -910,6 +946,38 @@ mod tests {
     /// A caster chunk is drawn into a cascade when any of it is in its box,
     /// and left out only when all of it is past one face
     /// (`crab-breeze-lessons` rank 5).
+    #[test]
+    fn a_cascade_high_over_the_ground_or_in_the_night_shades_nothing() {
+        let at = |height: f64, sun: DVec3| {
+            let eye = DVec3::Y * (f64::from(PLANET_RADIUS) + height);
+            let view = fit::View {
+                eye,
+                forward: (DVec3::X - DVec3::Y).normalize(),
+                up: (DVec3::X + DVec3::Y).normalize(),
+                fov_y: 60f64.to_radians(),
+                aspect: 1.6,
+            };
+            fit::fit_for(
+                &view,
+                sun,
+                f64::from(PLANET_RADIUS),
+                CASCADES,
+                TEXELS,
+                200.0,
+            )
+            .map(|c| shades_nothing(&c, sun))
+        };
+        let noon = DVec3::new(0.3, 1.0, 0.2).normalize();
+        let dusk = DVec3::new(1.0, 0.01, 0.0).normalize();
+        let night = DVec3::new(1.0, -0.4, 0.0).normalize();
+        // walking by day or at dusk every cascade is drawn; 1.2 km up, none is
+        assert_eq!(at(2.0, noon), [false; CASCADES]);
+        assert_eq!(at(2.0, dusk), [false; CASCADES]);
+        assert_eq!(at(1_200.0, noon), [true; CASCADES]);
+        // at night none is drawn, the sun under every horizon in them
+        assert_eq!(at(2.0, night), [true; CASCADES]);
+    }
+
     #[test]
     fn a_caster_chunk_is_drawn_where_its_box_reaches() {
         // A cascade 20 m across and 100 m deep, looking down -z.

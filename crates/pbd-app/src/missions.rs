@@ -241,6 +241,7 @@ pub struct Counting<'w, 's> {
     heard: ResMut<'w, Happenings>,
     eco: Option<ResMut<'w, crate::economy::Economy>>,
     intro: Option<Res<'w, IntroDone>>,
+    at_sleep: Option<Res<'w, AtSleep>>,
 }
 
 /// A test start past the intro (`--intro-done`, `survival-mode` design,
@@ -248,6 +249,13 @@ pub struct Counting<'w, 's> {
 /// is marked done, and with it every mission above it.
 #[derive(Resource, Clone, Copy, Debug, Default)]
 pub struct IntroDone;
+
+/// A test start at the night's sleep (`--at-sleep`, `intro-cutscene` 23s):
+/// on joining a world, "Make a fire" is marked done and nothing after it,
+/// so the trunk stands at A night's sleep and the first bedroll sleep
+/// plays the intro cutscene.
+#[derive(Resource, Clone, Copy, Debug, Default)]
+pub struct AtSleep;
 
 /// The mission the intro ends on.
 pub const INTRO_LAST: &str = "fire";
@@ -378,6 +386,11 @@ pub fn count(mut c: Counting) {
         missions.joined = Some(save.serial());
         if c.intro.is_some() && mark_intro(&mut missions.progress) {
             info!("INTRO_DONE the intro marked done");
+            done.push(INTRO_LAST.to_string());
+            changed = true;
+        }
+        if c.at_sleep.is_some() && missions.progress.done.insert(INTRO_LAST.to_string()) {
+            info!("AT_SLEEP the trunk marked done to Make a fire");
             done.push(INTRO_LAST.to_string());
             changed = true;
         }

@@ -1,6 +1,6 @@
 ## 1. Mockup
 
-- [ ] 1.1 (Published 2026-11-30: https://claude.ai/artifact/UDFpDUV2D7wBzmwuWx8nCy, on the tracker; waits for the owner's approval.) M41, `docs/mockups/intro-cutscene.html`: the new trunk nodes, the
+- [x] 1.1 (Published 2026-11-30: https://claude.ai/artifact/UDFpDUV2D7wBzmwuWx8nCy, on the tracker; approved for the game 2026-12-01: "too scale system looks great, lets get this cutscene in the game!".) M41, `docs/mockups/intro-cutscene.html`: the new trunk nodes, the
   cutscene's nine shots with Play, and the branch picker; lit at night;
   descriptive text in its info modal; on the tracker. Verify: the owner
   approves it.
@@ -43,6 +43,13 @@
   props' turning parts at their pivots, the dialogue's holds and timing, the
   low-flight lines, the aliens in the dish shot). Verify: the owner approves.
 
+- [x] 1.10 M41 version 24: the home system is Aubade as M1 draws it, every
+  planet and moon on its orbit with M1's maps; the voyage flies past Chloe
+  (in Glaucus's place) and its five moons, then Frostbite and Hoar ("change
+  ice planet to frostbite"). Verify: the owner approves M1 version 4 and M41
+  version 24 (owner, 2026-12-01: "show me the updated star system mockup ...
+  I will review and approve it so we can build this cutscene in game engine").
+
 ## 2. The game (after approval)
 
 - [ ] 2.1 The bedroll block and recipe, and the one mission A night's sleep (make, place, sleep);
@@ -50,16 +57,23 @@
   core tests on the mission chain with an old world's record.
 - [ ] 2.2 Sleeping runs the clock to night. Verify: an app test.
 - [ ] 2.3 The cutscene as a scripted scene, played once per world, skippable.
+  (2026-12-01, step 2b: in the engine the world's first bedroll sleep starts it instead of the
+  clock jump; when it ends or is skipped the clock moves on by the night (06:00) and the sleep is
+  counted for the missions as before; `intro.played` in the world's directory keeps it to once
+  per world (an old world has none and plays it on its next sleep; save test
+  `the_intro_plays_once_per_world_and_an_old_world_has_not_seen_it`); later sleeps are as
+  before; `--cutscene-done` marks it played (`--intro-done` was already the starter trunk's).
+  Not yet played through by a bot: the sleep was checked in code and by the save test only.
+  2026-12-01, step 5: played through end to end in a capture: a fresh world at A night's sleep
+  (`--at-sleep`, a test start: Make a fire done and nothing after), a bedroll laid
+  (`PBD_LAY_BEDROLL`, now counted as made and laid as the game's own would be), F at the bedroll:
+  `SLEEP at 22.00 plays the intro`, the whole cutscene (268.4 s), `mission done: night-sleep`, the
+  path picker offered on the Missions screen with the hint under it
+  (`docs/screenshots/intro-engine/step5-e2e-*.png`). The night now ends at the camp's first light
+  (design 23p), not 06:00. Still the owner's playtest.)
   Verify: for the desktop session's playtest.
 - [ ] 2.4 The branch picker on waking. Verify: an app test that a pick pins
   the branch.
-
-- [x] 1.10 M41 version 24: the home system is Aubade as M1 draws it, every
-  planet and moon on its orbit with M1's maps; the voyage flies past Chloe
-  (in Glaucus's place) and its five moons, then Frostbite and Hoar ("change
-  ice planet to frostbite"). Verify: the owner approves M1 version 4 and M41
-  version 24 (owner, 2026-12-01: "show me the updated star system mockup ...
-  I will review and approve it so we can build this cutscene in game engine").
 
 ## 3. In the engine (after that approval; owner, 2026-12-01)
 
@@ -69,14 +83,86 @@ cruise from planet to planet. ... make sure all the planets are in the game
 too, but most of them will be basic without all the details on tenebris for
 now." Written up in the design before code.
 
-- [ ] 3.1 Every Aubade body in the game as a basic body on its analytic orbit
+- [ ] 3.1 (2026-12-01: the catalog `assets/config/aubade.ron` and `pbd_core::system` with 7 tests, every
+  body drawn in its map on its orbit, Lantern in the old moon's place, `--look-at <body>`; the air
+  shells still to do. Screenshot: `docs/screenshots/intro-engine/step1-chloe-from-the-camp-2200.png`.)
+  Every Aubade body in the game as a basic body on its analytic orbit
   (radius on the ladder, its map, airless or its air colour), Tenebris keeping
   all its detail; a save names none of them, so none is touched.
-- [ ] 3.2 The cutscene's route, camera rig and floating origin in the engine,
-  reusing the game's SimOrigin and scaled space.
+- [x] 3.2 The cutscene's route, camera rig and floating origin in the engine,
+  reusing the game's SimOrigin and scaled space. (2026-12-01, step 2: `pbd_core::intro` ports M41's
+  route and rig - waypoints, speed by a factor, rounded corners, the rig at 70 and 45 degrees a
+  second - for the lift-off, the quarter orbit of Tenebris (its speeds scaled so it takes M41's
+  time on the 4,800 m planet), fly-bys of Sequoia, Chloe and Frostbite, and out to 20,000 km:
+  73.6 s, 7 tests (clear of every body by 1.2 radii, camera under 6 degrees a frame at 60 fps,
+  worst 3.3; saucer's up the same; deterministic). `desktop/intro.rs` plays it under `--intro`
+  with `Screen::Cutscene` holding input, Esc skipping, the clock held, a stand-in saucer, the
+  camera written after the walker's and the render origin following it; the roots are noted at
+  the start and put back exactly at the end, so the camp's props are not rounded by f32 shifts
+  of 20,000 km. Screenshots: `docs/screenshots/intro-engine/step2-*.png`. Still to do: the first
+  bedroll sleep as the trigger (`survival_places::use_places`, `Verb::Sleep`) with the clock run
+  to morning under it; scaled space past 2,000 km (not needed so far: bodies at 2,700 km and the
+  camera at 20,000 km draw without trouble in f32); the star field is a sphere 180 km round
+  the planet, so out past Chloe the stars are gone - it should follow the camera; the landings
+  and far stars of steps 3 and 4. 2026-12-01, step 2b: the star field follows the eye past 8 km
+  from the planet's centre and is unchanged from the ground (design 23h); the first sleep is the
+  trigger, below at 2.3. 2026-12-01, step 5: M41's whole route, Sequoia landed on and the three
+  far star systems, each system its own f64 frame, the camera parked far out with everything drawn
+  from its offset to it and scaled space past 2,000 km (design 23q); 9 core tests.)
 - [ ] 3.3 Warm the level of detail before the cutscene starts (each body's
   tiers and kit built and its pipelines compiled), so nothing pops or hitches
-  between planets. Verify: no LATE_PIPELINE and no frame over budget in a run.
-- [ ] 3.4 The three far worlds, the cabin, the aliens, the dish and the
-  vortex as baked models (CLAUDE.md, "Models are baked").
+  between planets. Verify: no LATE_PIPELINE and no frame over budget in a run. (2026-12-01, partial: the black hold waits for every body's map and for the pipeline
+  cache to be quiet 15 frames while the camera sweeps the route 2 s a frame; `INTRO_WARMED
+  frames=37`, `INTRO_PLAY`, `INTRO_DONE`/`INTRO_SKIPPED` are logged. In the first run, besides the
+  set every capture logs just after `READY` (seen without `--intro` too), six `LATE_PIPELINE`
+  mesh pipelines came during the voyage (props and kits met on the climb), and on the fast build
+  in a capture 387 of 4,418 frames were over 33 ms, almost all 10 to 20 s in, climbing through
+  200 m to 1.5 km over the planet. Still to do: warm those (a slower sweep near home, or
+  `PrewarmProxy` stand-ins), the far worlds' kits, and a `--release --frame-log` measurement.
+  2026-12-01, step 2b (design 23h): the sun's cascades are not drawn where they could shade
+  nothing (night, or high over the ground) and the black hold holds the climb 20 frames at
+  each of 0..24 s. Fast build, real time, interleaved twice: frames over 33 ms 149, 156 -> 35,
+  34; climb p50 28 -> 23 ms, p95 58 -> 33, p99 72 -> 50; LATE_PIPELINE in play 2 -> 0. Still
+  to do: the far worlds' kits, the climb's remaining 23 ms median, and the release measurement.
+  2026-12-01, step 5 against step 3, the same sitting (M4 Max Mac, fast build, a window, real
+  time, `--intro --frame-log`, alternated twice; Chrome open beside it): frames over 33 ms
+  0, 0 (step 3's 106.6 s) against 0, 0 (step 5's 268.4 s); p50 16.6 / 16.6 ms both; p95 19.0,
+  19.1 against 19.5, 19.6; p99 20.1, 20.3 against 20.6, 20.8; worst frame 24, 27 against 29, 26
+  ms. `LATE_PIPELINE` in play: 0, 0 against 2, 2, both at 16.5 s into the voyage, on the climb
+  over home (two vertex-coloured mesh pipelines of the world seen from the air on the new heading
+  toward Sequoia, not the far worlds' things): to warm at the climb's holds. Release measurement
+  still to do.)
+- [x] 3.4 The three far worlds, the cabin, the aliens, the dish and the
+  vortex as baked models (CLAUDE.md, "Models are baked"). (2026-12-01, step 3: the saucer and the cabin baked
+  (`tools/art/saucer_model.py`, `cabin_model.py`, textures by `saucer_art.py`), the aliens as
+  townsfolk figures in their own swatches, the opening shots Asleep, The beam and Aboard, the
+  dialog bar and warble, the music player and the effects, the planet's shadow on the saucer and
+  the bodies (design 23i to l). Screenshots `docs/screenshots/intro-engine/step3-*.png`. Fast
+  build, real time, the whole cutscene against step 2b in one sitting, twice: frames over 33 ms
+  63, 51 (step 2b's 73.6 s) against 54, 54 (step 3's 106.6 s); p99 34.1, 33.4 against 31.4,
+  31.4 ms; no `LATE_PIPELINE` in play. Still to do: the far worlds, the dish, the vortex, the
+  pee break, the motes in the beam, the cabin's star chart, and a release measurement.
+  2026-12-01, step 4 (partial): the question (the dish baked in `cabin.glb`), the vortex
+  (`tools/art/vortex_model.py`: the tunnel and seven lathed era stand-ins; the first era flies the
+  game's own baked props), the morning and the Missions screen's hint (design 23m to o). The first
+  bedroll sleep played through in a real run (`PBD_LAY_BEDROLL` + `PBD_KEY_SCRIPT` F): the cutscene
+  ran to its end, `intro.played` written, the clock at 06:00. Still to do: Sequoia's landing and the
+  pee break, the three far star systems with their kits and scaled space, the six eras' machines
+  not yet baked (car, steam train, sailing ship, aeroplane, jet, antimatter ship), the picker seen
+  after a real first sleep at A night's sleep, and the step 3 / step 4 measurement.
+  2026-12-01, step 5 (design 23p to r): the morning lit (first light at the camp), the dish's rings,
+  the dialogue bar low and sized to its line, the vortex lit; Sequoia landed on with the pee break;
+  Necromoria, Metropoline and Solaria with their baked kits (`tools/art/intro_kits.py`), maps,
+  stars, air, dust and jumps; the six machines baked (`tools/art/vortex_machines.py`); the picker
+  seen after a real first sleep. Screenshots `docs/screenshots/intro-engine/step5-*.png`. Left:
+  the cabin's star chart and the motes in the beam (not built); Quo at Sequoia is not lit by the
+  sun (the figure reads the light field, which does not reach Sequoia).)
+- [ ] 3.5 The visited worlds drawn by the engine's planet renderer (design
+  23t), replacing the ported kits: one live planet switched as the saucer
+  arrives, the next world's generator warmed during the crossing and
+  Tenebris's rebuilt during the vortex; generators for Sequoia, Necromoria and
+  Solaria at v1 with digest tests and each world's sky as data; then
+  Metropoline's city from the game's towns. Verify: screenshots of each world
+  from orbit and low, no LATE_PIPELINE and no frame over 33 ms at the switches,
+  and a save from before it opens unchanged.
 

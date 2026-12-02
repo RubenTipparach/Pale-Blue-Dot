@@ -122,6 +122,10 @@ struct Live {
     /// behind the town's, so after a talk they go on from where they
     /// stopped. In memory only.
     behind: f64,
+    /// The centre of the body they stand on, planet frame: the planet's
+    /// (zero) but for a visitor stood on another world (the intro
+    /// cutscene's Quo at Sequoia, `intro-cutscene` design 23q).
+    centre: DVec3,
 }
 
 /// The person id a player's figure stands as (`multiplayer` design 24).
@@ -221,6 +225,19 @@ impl Townsfolk {
     /// `feet` (the planet's frame, f64), facing `forward`, walking or not:
     /// made the first time, with a look of their number in `tunic`, then
     /// driven.
+    /// Stand a visitor on another body: its centre, planet frame (zero, the
+    /// planet's own, puts them back), so their up is that body's.
+    pub fn stand_on(&mut self, player: u32, centre: DVec3) {
+        let id = player_id(player);
+        for town in &mut self.towns {
+            for l in &mut town.live {
+                if l.person.id == id {
+                    l.centre = centre;
+                }
+            }
+        }
+    }
+
     pub fn visit(
         &mut self,
         player: u32,
@@ -283,6 +300,7 @@ impl Townsfolk {
                 talking: false,
                 held: None,
                 behind: 0.0,
+                centre: DVec3::ZERO,
                 person,
             };
             match self.towns.iter_mut().find(|t| t.site == PLAYERS_SITE) {
@@ -495,6 +513,7 @@ impl Townsfolk {
                     talking: false,
                     held: None,
                     behind: 0.0,
+                    centre: DVec3::ZERO,
                     person,
                 }
             })
@@ -639,6 +658,7 @@ pub fn on_stand(
                 talking: false,
                 held: None,
                 behind: 0.0,
+                centre: DVec3::ZERO,
                 person,
             }
         })
@@ -1395,7 +1415,7 @@ fn step(
         for l in &mut town.live {
             step_walk(l, folk.clock);
             l.placed = place_of(l, folk.clock, radius);
-            let up = up_of(l.placed.feet);
+            let up = up_of(l.placed.feet - l.centre);
             // Held for a talk: turned to the player.
             if l.held.is_some()
                 && let Some(e) = eye
@@ -1529,8 +1549,8 @@ fn step(
         let Some(l) = live else {
             continue;
         };
-        let up = up_of(l.placed.feet);
-        let rot = basis(l.placed.feet, l.forward);
+        let up = up_of(l.placed.feet - l.centre);
+        let rot = basis(l.placed.feet - l.centre, l.forward);
         // The player's eye as yaw and pitch from the body's forward, while
         // they are met.
         let head = l.placed.feet
@@ -1589,7 +1609,7 @@ fn step(
         // pillow where it is driven, its feet toward the bed's foot.
         let (feet, rot) = match l.posture {
             Some(Posture::Lie { top_m }) => {
-                let up = up_of(l.placed.feet);
+                let up = up_of(l.placed.feet - l.centre);
                 let along = (l.placed.forward - up * l.placed.forward.dot(up))
                     .try_normalize()
                     .unwrap_or(DVec3::X);

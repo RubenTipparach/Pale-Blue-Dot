@@ -24,6 +24,11 @@ mod furniture;
 mod glow_plants;
 mod guide;
 mod hud;
+mod intro;
+mod intro_models;
+mod intro_shots;
+mod intro_talk;
+mod intro_worlds;
 mod join_ui;
 mod kitchen;
 mod map_herds;
@@ -344,6 +349,10 @@ pub struct Launch {
     /// owned (stone axe, shovel and pickaxe, a workbench and a campfire in
     /// the pack), so a Survival run starts at the path picker.
     pub intro_done: bool,
+    /// `--at-sleep`: a test start at the trunk's A night's sleep (Make a
+    /// fire done, nothing after), so the first bedroll sleep plays the
+    /// intro cutscene (`intro-cutscene` 23s).
+    pub at_sleep: bool,
     /// `--lay-weapons <m>`: each weapon laid as a drop in a row that far
     /// ahead (`survival-mode` 4.10, a capture instrument).
     pub lay_weapons: Option<f32>,
@@ -498,6 +507,17 @@ pub struct Launch {
     /// `--day N` puts the clock on that day of the year, for a season. It
     /// pins the clock the way `--time` does.
     pub day: Option<u32>,
+    /// `--look-at <body>` starts the view facing a body of Aubade (its id in
+    /// `assets/config/aubade.ron`), from `--at` or the spawn at the launch's
+    /// clock: a check that the sky's bodies stand where the catalog puts them
+    /// (`intro-cutscene` design 23). It sets `--yaw` and `--pitch`.
+    pub look_at: Option<String>,
+    /// `--intro` plays the intro cutscene once the world is ready
+    /// (`intro-cutscene` design 23, step 2: the voyage through Aubade).
+    pub intro: bool,
+    /// `--cutscene-done` marks the intro cutscene played in the world, so its
+    /// first sleep is an ordinary one (`--intro-done` is the starter trunk's).
+    pub cutscene_done: bool,
     /// `--overlay <name>` opens with that weather overlay showing (`wind`,
     /// `jet`, `currents`, `cloud`, `rain`, `humidity`, `sunlight`,
     /// `temperature`), as M would.
@@ -628,6 +648,9 @@ impl Launch {
             new_world: None,
             time: None,
             day: None,
+            look_at: None,
+            intro: false,
+            cutscene_done: false,
             overlay: None,
             map: map_screen::MapLaunch::default(),
             showcase: None,
@@ -684,6 +707,7 @@ impl Launch {
             hold: None,
             survival_kit: false,
             intro_done: false,
+            at_sleep: false,
             lay_weapons: None,
             pitch: None,
             yaw: None,
@@ -1040,6 +1064,7 @@ impl Launch {
                 }
                 "--survival-kit" => result.survival_kit = true,
                 "--intro-done" => result.intro_done = true,
+                "--at-sleep" => result.at_sleep = true,
                 "--lay-weapons" => {
                     i += 1;
                     result.lay_weapons = Some(
@@ -1065,6 +1090,13 @@ impl Launch {
                         "--pitch takes degrees in -89..89"
                     );
                     result.pitch = Some(degrees);
+                }
+                "--intro" => result.intro = true,
+                "--cutscene-done" => result.cutscene_done = true,
+                "--look-at" => {
+                    i += 1;
+                    result.look_at =
+                        Some(args.get(i).expect("--look-at requires a body id").clone());
                 }
                 "--yaw" => {
                     i += 1;
@@ -1898,6 +1930,9 @@ pub fn run(args: &[String]) {
     if launch.intro_done {
         app.insert_resource(pbd_app::missions::IntroDone);
     }
+    if launch.at_sleep {
+        app.insert_resource(pbd_app::missions::AtSleep);
+    }
     app.add_plugins(
         DefaultPlugins
             .set(AssetPlugin {
@@ -1949,6 +1984,7 @@ pub fn run(args: &[String]) {
         pbd_app::bloom::LiteBloomPlugin,
     ))
     .insert_resource(CelestialScene::planet_at_origin(PLANET_RADIUS as f64, 1.0))
+    .insert_resource(scene::Aubade(pbd_core::system::System::shipped()))
     .insert_resource(PhysicsFrame::default())
     // The render origin starts at -offset, so a camera placed at a
     // planet-local eye plus the offset is in render space from its first
@@ -2386,7 +2422,14 @@ pub fn run(args: &[String]) {
         )
             .chain(),
     )
-    .add_systems(Update, (boat::press, boat::paint).chain())
+    // The boat's menu needs the vehicles' anchor order, which a still photo's run (no walker, no
+    // vehicles) does not have: it panicked every plain `--capture` (found 2026-12-01).
+    .add_systems(
+        Update,
+        (boat::press, boat::paint)
+            .chain()
+            .run_if(resource_exists::<pbd_app::vehicles::AnchorOrder>),
+    )
     .add_systems(
         Update,
         (
@@ -2406,7 +2449,7 @@ pub fn run(args: &[String]) {
         Update,
         (
             configure_camera,
-            scene::move_moon,
+            scene::move_bodies,
             scene::turn_stars,
             scene::follow_sun,
             (
@@ -2573,6 +2616,60 @@ pub fn run(args: &[String]) {
                 .run_if(resource_exists::<pbd_app::drops::Drops>),
         ),
     )
+    // The intro cutscene (`intro-cutscene` design 23): `--intro` for now.
+    .init_resource::<intro::IntroNow>()
+    .insert_resource(intro::IntroCutscene::armed(
+        launch.intro,
+        launch.cutscene_done,
+    ))
+    .add_systems(
+        PreUpdate,
+        intro::skip
+            .before(menu::capture_rebind)
+            .after(bevy::input::InputSystems)
+            .after(pbd_app::controls::remap_keys),
+    )
+    .add_systems(
+        Update,
+        (
+            intro::start,
+            intro::save_roots,
+            intro::advance,
+            intro::spin_ring,
+            intro::stage_people,
+            intro::stage_sound,
+            intro::stage_after,
+            intro::hint,
+            intro::timed_shots,
+            intro::finish,
+        )
+            .chain()
+            .run_if(pbd_app::loading::ready),
+    )
+    .add_systems(
+        PostUpdate,
+        (
+            intro::lead
+                .after(pbd_app::flight_view::follow_flight_camera)
+                .after(pbd_app::walking::follow_walker)
+                .after(eye_path::drive)
+                .before(pbd_app::render_origin::rebase),
+            intro::settle
+                .after(pbd_app::render_origin::rebase)
+                .before(bevy::transform::TransformSystems::Propagate),
+            scene::center_stars
+                .after(intro::settle)
+                .before(bevy::transform::TransformSystems::Propagate),
+            intro::lights
+                .after(talk::talk_light)
+                .before(pbd_app::carried_light::gather),
+            intro::shade_saucer.after(intro::settle),
+            intro_worlds::place
+                .after(intro::settle)
+                .after(scene::center_stars)
+                .before(bevy::transform::TransformSystems::Propagate),
+        ),
+    )
     // MEASUREMENT: `PBD_EYE_PATH`, the waterline videos' camera (`eye_path`).
     .add_systems(Startup, eye_path::setup)
     .add_systems(
@@ -2737,6 +2834,34 @@ pub fn run(args: &[String]) {
     if launch.open_doors {
         app.insert_resource(pbd_app::towns::OpenDoors);
     }
+    // `--look-at`: the yaw and pitch that face the body from the spawn at the launch's clock
+    let looked = launch.look_at.as_deref().and_then(|id| {
+        let clock = pbd_core::daylight::Clock::at(
+            launch.day.unwrap_or(0),
+            launch.time.unwrap_or(pbd_core::daylight::START_HOUR),
+        );
+        let system = pbd_core::system::System::shipped();
+        let at = system
+            .placed(clock)
+            .into_iter()
+            .find(|p| system.bodies[p.index].id == id)?;
+        let up = spawn_direction(&launch);
+        let toward = (clock.sky_from_system().as_dquat() * at.position_m
+            - up.as_dvec3() * f64::from(PLANET_RADIUS))
+        .normalize()
+        .as_vec3();
+        let (yaw, pitch) = (
+            pbd_app::place::yaw_of(up, toward).to_degrees(),
+            toward.dot(up).asin().to_degrees(),
+        );
+        println!("LOOK_AT {id} yaw={yaw:.2} pitch={pitch:.2}");
+        Some((yaw, pitch))
+    });
+    if let Some(id) = launch.look_at.as_deref()
+        && looked.is_none()
+    {
+        panic!("--look-at: no body {id} in assets/config/aubade.ron");
+    }
     if !photo && !launch.tour {
         app.insert_resource(WalkingConfig {
             start_walking: !launch.fly,
@@ -2745,8 +2870,12 @@ pub fn run(args: &[String]) {
                 heading: pose.heading,
                 pitch: pose.pitch,
             }),
-            pitch: launch.pitch.unwrap_or(0.0).to_radians(),
-            yaw: launch.yaw.unwrap_or(0.0).to_radians(),
+            pitch: looked
+                .map_or(launch.pitch.unwrap_or(0.0), |l| l.1)
+                .to_radians(),
+            yaw: looked
+                .map_or(launch.yaw.unwrap_or(0.0), |l| l.0)
+                .to_radians(),
             turn: launch.turn.to_radians(),
             exact_start: launch.at.is_some(),
             start_up_m: launch.up,

@@ -50,6 +50,10 @@ pub const WEATHER_SAVE_S: f32 = 60.0;
 /// whenever one is made, boarded, left, made fast, cast off or comes to rest,
 /// and on the pose's cadence while any moves.
 pub const VEHICLES: &str = "vehicles.ron";
+/// Present once the intro cutscene has played in the world (`intro-cutscene`
+/// design 23g): it plays on the world's first sleep, once. A world from
+/// before it has none, and plays it on its next sleep.
+pub const INTRO: &str = "intro.played";
 /// Where the slots live, relative to the working directory.
 pub const ROOT: &str = crate::paths::DEV_SAVES;
 /// The longest a world's name may be, in bytes. Tenebris's `NAME_MAX`, for
@@ -283,6 +287,8 @@ pub struct WorldSave {
     pub weather: Option<Vec<u8>>,
     /// The craft as last written, for the load to put back.
     pub vehicles: Option<VehicleFile>,
+    /// Whether the intro cutscene has played in this world ([`INTRO`]).
+    intro_played: bool,
     /// The field guide's record, by species: folded from the log's catch
     /// lines, so there is no second store to keep in step with them.
     pub catches: BTreeMap<u16, CatchRecord>,
@@ -510,6 +516,7 @@ impl Default for WorldSave {
             world_seconds: None,
             weather: None,
             vehicles: None,
+            intro_played: false,
             catches: BTreeMap::new(),
             equipment: None,
             drops: Vec::new(),
@@ -586,6 +593,7 @@ impl WorldSave {
         let world_seconds = slot.file.world_seconds.filter(|s| s.is_finite());
         let weather = std::fs::read(directory.join(WEATHER)).ok();
         let vehicles = read_vehicles(&directory.join(VEHICLES));
+        let intro_played = directory.join(INTRO).exists();
         Self {
             ledger: Ledger::of(&edits),
             local: None,
@@ -598,6 +606,7 @@ impl WorldSave {
             world_seconds,
             weather,
             vehicles,
+            intro_played,
             catches,
             equipment,
             live_drops: drops.iter().map(|(&id, &drop)| (id, drop)).collect(),
@@ -1584,6 +1593,25 @@ impl WorldSave {
         self.writer.replace(path, body);
     }
 
+    /// Whether the intro cutscene has played in this world.
+    pub fn intro_played(&self) -> bool {
+        self.intro_played
+    }
+
+    /// Mark the intro cutscene played in this world, durably: a small file
+    /// beside the pose, written whole.
+    pub fn mark_intro_played(&mut self) {
+        if self.intro_played {
+            return;
+        }
+        self.intro_played = true;
+        let Some(slot) = self.slot.as_ref() else {
+            return;
+        };
+        let path = self.root.join(&slot.id).join(INTRO);
+        self.writer.replace(path, "1\n");
+    }
+
     /// Queue the atmosphere's state. Whole-file, like the pose.
     pub fn snapshot_weather(&mut self, bytes: Vec<u8>) {
         let Some(slot) = self.slot.as_ref() else {
@@ -2491,6 +2519,25 @@ mod tests {
         let log = |slot: &Slot| std::fs::read(root.join(&slot.id).join(LOG)).unwrap();
         assert!(!log(&a).is_empty());
         assert_eq!(log(&a), log(&b), "byte for byte");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn the_intro_plays_once_per_world_and_an_old_world_has_not_seen_it() {
+        let root = temporary("intro-once");
+        let slot = create(&root, "Intro", 11).unwrap();
+        // a world from before the flag: no file, so not played
+        let mut save = WorldSave::open(root.clone(), slot.clone());
+        assert!(!save.intro_played());
+        save.mark_intro_played();
+        assert!(save.intro_played());
+        save.drain();
+        drop(save);
+        let again = WorldSave::open(root.clone(), slot);
+        assert!(again.intro_played(), "kept across a reopen");
+        // another world has its own
+        let other = WorldSave::open(root.clone(), create(&root, "Other", 11).unwrap());
+        assert!(!other.intro_played());
         let _ = std::fs::remove_dir_all(&root);
     }
 

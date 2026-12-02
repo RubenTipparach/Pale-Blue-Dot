@@ -352,8 +352,10 @@ const SUN_DISC_CORNERS: [[f32; 3]; 6] = [
     [-1.0, 1.0, 0.0],
 ];
 
+/// The sun's disc (hidden while the intro cutscene's camera is parked far
+/// out, where it draws its own stars).
 #[derive(Component)]
-struct SunDisc;
+pub struct SunDisc;
 
 impl Material for SunDiscMaterial {
     fn vertex_shader() -> ShaderRef {

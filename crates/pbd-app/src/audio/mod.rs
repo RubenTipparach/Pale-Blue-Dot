@@ -132,6 +132,87 @@ impl Sfx {
     }
 }
 
+/// A piece of music to play on the music bus (`intro-cutscene` design 21
+/// and 23j): `assets/audio/music/<name>.ogg`, streamed from `from_s` in,
+/// looped or not, at `db`, faded out over `fade_s` when it is let go.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct MusicCue {
+    pub name: &'static str,
+    pub from_s: f64,
+    pub looped: bool,
+    pub db: f32,
+    pub fade_s: f32,
+}
+
+/// What music is wanted this frame; none is silence. One writer (the
+/// cutscene today); the player streams it on `engine.music`, under the
+/// player's MUSIC volume.
+#[derive(Resource, Default)]
+pub struct Music {
+    pub want: Option<MusicCue>,
+}
+
+/// Start, keep or fade the music [`Music`] asks for. A new cue (another
+/// name) starts from its offset; the old one fades over its own fade.
+fn play_music(music: Res<Music>, mut mixer: NonSendMut<Mixer>) {
+    let mixer = &mut *mixer;
+    let Some(engine) = mixer.engine.as_mut() else {
+        return;
+    };
+    let same = match (&mixer.music, &music.want) {
+        (Some((now, _)), Some(want)) => now.name == want.name,
+        (None, None) => true,
+        _ => false,
+    };
+    if same {
+        if let (Some((now, voice)), Some(want)) = (&mut mixer.music, &music.want)
+            && now.db != want.db
+        {
+            voice.set_volume(Decibels(want.db), tween(0.25));
+            now.db = want.db;
+        }
+        return;
+    }
+    if let Some((cue, mut voice)) = mixer.music.take() {
+        voice.stop(tween(cue.fade_s));
+        if mixer.log {
+            info!("AUDIO music {} out", cue.name);
+        }
+    }
+    let Some(want) = music.want else {
+        return;
+    };
+    let path = engine::audio_dir()
+        .join("music")
+        .join(format!("{}.ogg", want.name));
+    let data = match StreamingSoundData::from_file(&path) {
+        Ok(d) => d,
+        Err(e) => {
+            warn!("AUDIO music {}: {e}", path.display());
+            return;
+        }
+    };
+    let duration = data.duration().as_secs_f64().max(0.01);
+    let start = if want.looped {
+        want.from_s.rem_euclid(duration)
+    } else {
+        want.from_s.min(duration)
+    };
+    let data = data.start_position(start).volume(Decibels(want.db));
+    let data = if want.looped {
+        data.loop_region(..)
+    } else {
+        data
+    };
+    match engine.music.play(data) {
+        Ok(handle) => {
+            info!("AUDIO music {} from {start:.1} s", want.name);
+            mixer.music = Some((want, VoiceSound::Stream(handle)));
+        }
+        Err(e) => warn!("AUDIO music {}: {e}", want.name),
+    }
+}
+
 /// Where the ears are this frame: the active camera, body-local.
 #[derive(Resource, Clone, Copy, Debug)]
 pub struct Listener {
@@ -381,6 +462,8 @@ pub struct Mixer {
     since_meter: f32,
     started: u64,
     dropped: u64,
+    /// The music playing on the music bus ([`Music`]): its cue and voice.
+    music: Option<(MusicCue, VoiceSound)>,
 }
 
 pub fn volume_db(percent: u32) -> f32 {
@@ -430,6 +513,7 @@ impl Plugin for AudioPlugin {
             since_meter: 0.0,
             started: 0,
             dropped: 0,
+            music: None,
         };
         if launch.off {
             info!("AUDIO off: --no-audio");
@@ -485,10 +569,16 @@ impl Plugin for AudioPlugin {
                 })
                 .expect("the sound bank thread starts");
         }
-        app.insert_non_send_resource(mixer).add_systems(
-            PostUpdate,
-            (track_listener, mix_frame.after(track_listener)),
-        );
+        app.init_resource::<Music>()
+            .insert_non_send_resource(mixer)
+            .add_systems(
+                PostUpdate,
+                (
+                    track_listener,
+                    mix_frame.after(track_listener),
+                    play_music.after(mix_frame),
+                ),
+            );
     }
 }
 
