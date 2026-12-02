@@ -625,6 +625,19 @@ redrawn cone) then padded and stretched Tenebris's parts instead of keeping them
 - Tenebris's newer tanks, bays and engines wear their sheets on the same models, as in Tenebris.
 - The 6 m tall tank, the collar, the redrawn cone and its sheet are withdrawn from the tab.
 
+**The window's blue (owner, 2026-12-02: "wrong shade of blue").** The windows' night glow was left at
+12 % by day, and its warm colour washed Tenebris's window blue (28, 94, 172) to lavender (105, 114, 161
+rendered). The glow is now night only; by day the window renders (41, 90, 157), Tenebris's blue under
+the scene's light.
+
+**Tenebris's shuttles and spaceplanes (owner, 2026-12-02: "get me screenshots of shuttles and
+spaceplanes").** Tenebris builds them from modules in `tenebris-rs` (`assets/models/ship_*`, the
+presets in `tools/gen-ship-presets.py`, the drydock `tools/ship-playground.html`, the plan in
+`MODULAR_SHIP_PLAN.md`). Its shuttle is the Ferry; its winged craft (wings, tail fin, landing skids)
+are the Wasp, Harrier, Bastion, Rampart, Kite, Wayfarer, Odyssey, Lantern, Ferret and Ladle.
+Screenshots of each in its drydock are in `docs/screenshots/tenebris-ships/`. They are reference for
+the owner; nothing here adopts them yet.
+
 ## One ring wide; big, nuclear and antimatter ships are built off the ground (owner, 2026-12-01)
 
 The owner, on M21's existing rockets (not the Tenebris tab): "I don't really like the super wide ships
