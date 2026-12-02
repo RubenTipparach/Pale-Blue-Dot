@@ -325,20 +325,25 @@ pub fn work(
                 note.say(wall_s, tr_with("craft.opens_with", &[("mission", &opens)]));
                 continue;
             }
+            // Bellows fitted, the forge runs on its work clock
+            // (`early-power`, "Fittings").
+            let clock_s =
+                pbd_app::power::station_now(&save, station::record_id(cell, layer), now_s);
             queue(
                 &mut save,
                 &mut hotbar,
                 &recipes,
                 (cell, layer),
                 &plaque.0,
-                now_s,
+                clock_s,
                 &mut note,
                 wall_s,
             );
         }
     }
     let state = station_state(&save, cell, layer, row);
-    let progress = state.head_progress(&recipes.0, now_s);
+    let clock_s = pbd_app::power::station_now(&save, station::record_id(cell, layer), now_s);
+    let progress = state.head_progress(&recipes.0, clock_s);
     let text = match state.jobs.first().and_then(|j| recipes.0.get(&j.recipe)) {
         Some(recipe) => {
             let waiting = state.jobs.len() - 1;

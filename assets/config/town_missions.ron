@@ -66,7 +66,9 @@
             objectives: [
                 (kind: job, what: "any", count: 1),
             ],
-            unlocks: ["grinder"],
+            // The grinder opens with the infrastructure tree, which this
+            // mission opens; the wheel moved here from "Pave it".
+            unlocks: ["grinder", "wheel"],
         ),
         // ---- 1. Trade.
         (
@@ -140,91 +142,17 @@
                 (kind: light, what: "any:lamp", count: 4),
             ],
         ),
-        // ---- 3. Roads (`townsfolk` design 39-41).
-        (
-            id: "grinder",
-            branch: "roads",
-            icon: "stations/grinder",
-            needs: ["first-job"],
-            coins: 10,
-            objectives: [
-                (kind: craft, what: "block:grinder", count: 1),
-                (kind: place, what: "block:grinder", count: 1),
-            ],
-            unlocks: ["crushed-stone"],
-        ),
-        (
-            id: "crush",
-            branch: "roads",
-            icon: "goods/crushed-stone",
-            needs: ["grinder"],
-            coins: 10,
-            objectives: [
-                (kind: craft, what: "recipe:crushed-stone", count: 9),
-            ],
-            unlocks: ["mixer"],
-        ),
-        (
-            id: "mixer",
-            branch: "roads",
-            icon: "stations/mixer",
-            needs: ["crush"],
-            coins: 10,
-            objectives: [
-                (kind: craft, what: "block:mixer", count: 1),
-                (kind: place, what: "block:mixer", count: 1),
-            ],
-            unlocks: ["mixed-gravel"],
-        ),
-        (
-            id: "gravel",
-            branch: "roads",
-            icon: "goods/gravel",
-            needs: ["mixer"],
-            coins: 10,
-            objectives: [
-                (kind: craft, what: "recipe:mixed-gravel", count: 8),
-            ],
-            unlocks: ["survey-stakes"],
-        ),
-        (
-            id: "mark",
-            branch: "roads",
-            icon: "goods/survey-stakes",
-            needs: ["gravel"],
-            coins: 10,
-            objectives: [
-                (kind: stake, what: "stake", count: 2),
-                (kind: mark, what: "cell", count: 8),
-            ],
-        ),
-        (
-            id: "pave",
-            branch: "roads",
-            icon: "tools/stone-shovel",
-            needs: ["mark"],
-            coins: 30,
-            objectives: [
-                (kind: pave, what: "gravel", count: 8),
-            ],
-            unlocks: ["wheel"],
-        ),
-        (
-            id: "join",
-            branch: "roads",
-            icon: "lights/lantern_post",
-            needs: ["pave"],
-            coins: 60,
-            objectives: [
-                (kind: pave, what: "joined", count: 1),
-            ],
-        ),
-        // ---- 4. Carts (`land-transport` design 9-10), off "Pave it".
+        // ---- 3. Roads moved to the infrastructure tree
+        // (`infrastructure-missions` design 3): `grinder`, `crush`, `mixer`,
+        // `gravel`, `mark`, `pave` and `join` are that tree's, under the same
+        // ids. They stay in old saves' town records, unread.
+        // ---- 4. Carts (`land-transport` design 9-10), off "A job from the
+        // board" since the roads moved (`infrastructure-missions` design 3).
         (
             id: "wheels",
             branch: "carts",
             icon: "goods/planks",
-            needs: ["pave"],
+            needs: ["first-job"],
             coins: 10,
             objectives: [
                 (kind: craft, what: "wheel", count: 2),

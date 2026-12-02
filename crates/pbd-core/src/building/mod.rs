@@ -23,6 +23,51 @@ pub mod site;
 pub mod wall;
 pub mod well;
 
+/// The planner's plan recipes (`infrastructure-missions` 3.3): a code a
+/// mission unlocks, and the presets it opens in the planner. A preset no
+/// code names is open; one a code names is shut until a mission naming the
+/// code is done, by the one lock rule every station's recipe uses
+/// (`missions::recipe_open_in`), or the world already has a site of it.
+pub const PLAN_RECIPES: &[(&str, &[&str])] = &[
+    ("bp-palisade", &["palisade"]),
+    ("bp-stone-wall", &["stone-wall"]),
+    ("bp-stone-wall-towers", &["stone-wall-towers"]),
+    ("bp-market", &["shop", "trading-post"]),
+    ("bp-well", &["well", "well-house"]),
+];
+
+/// A plan recipe a mission of the town tree also holds open, by that
+/// mission's id: the town tree's well mission asks for a well before the
+/// infrastructure tree (whose `plot` unlocks `bp-well`) is open, so the
+/// well preset is open from the moment that mission is, and stays open.
+pub const PLAN_RECIPE_TOWN_MISSIONS: &[(&str, &str)] = &[("bp-well", "well")];
+
+/// Whether plan recipe `code` is held open whatever its unlocking mission:
+/// the world has a site of one of its presets (`sited`), or the town
+/// tree's mission that asks for one is open or done (`town_reached`).
+pub fn plan_recipe_held(
+    code: &str,
+    sited: &dyn Fn(&str) -> bool,
+    town_reached: &dyn Fn(&str) -> bool,
+) -> bool {
+    let presets = PLAN_RECIPES
+        .iter()
+        .find(|(c, _)| *c == code)
+        .map_or(&[][..], |(_, p)| *p);
+    presets.iter().any(|p| sited(p))
+        || PLAN_RECIPE_TOWN_MISSIONS
+            .iter()
+            .any(|(c, m)| *c == code && town_reached(m))
+}
+
+/// The plan recipe that opens `preset`, if one does.
+pub fn plan_recipe_of(preset: &str) -> Option<&'static str> {
+    PLAN_RECIPES
+        .iter()
+        .find(|(_, presets)| presets.contains(&preset))
+        .map(|(code, _)| *code)
+}
+
 #[cfg(test)]
 mod planner_tests;
 #[cfg(test)]

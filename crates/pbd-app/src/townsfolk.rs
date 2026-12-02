@@ -619,7 +619,20 @@ pub fn on_stand(
     else {
         return;
     };
-    let people = people_of(town, template, &laid.chart, &laid.patch);
+    let mut people = people_of(town, template, &laid.chart, &laid.patch);
+    // Households moved into houses the player built (`town-growth` design
+    // 4): each drawn at its own house, the same family every time.
+    if let (Some(save), Some(sites)) = (
+        world.get_resource::<crate::saves::WorldSave>(),
+        world.get_resource::<crate::construction::Sites>(),
+    ) {
+        people.extend(crate::town_growth::residents(
+            save,
+            sites,
+            site,
+            &template.scene,
+        ));
+    }
     let radius = f64::from(crate::planet::terrain_config().radius_m);
     let mut folk = world.get_resource_or_insert_with(Townsfolk::default);
     let t = folk.clock;

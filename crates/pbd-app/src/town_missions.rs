@@ -99,6 +99,8 @@ pub struct TownCounting<'w> {
     time: Res<'w, Time>,
     hotbar: Option<Res<'w, Hotbar>>,
     tools: Option<Res<'w, crate::fish::ToolSlot>>,
+    /// What this count heard, passed on to the infrastructure tree.
+    passed: Option<ResMut<'w, crate::infra_missions::TownHeard>>,
 }
 
 /// Open the tree, count this frame's happenings into it, pay what they
@@ -114,6 +116,11 @@ pub fn count_town(mut c: TownCounting) {
             n.2 = left;
         }
     }
+    if let Some(p) = c.passed.as_deref_mut()
+        && !p.0.is_empty()
+    {
+        p.0.clear();
+    }
     let (Some(mut save), Some(mut eco)) = (c.save, c.eco) else {
         return;
     };
@@ -124,6 +131,11 @@ pub fn count_town(mut c: TownCounting) {
     };
     let mut events: Vec<Happened> = c.heard.0.clone();
     events.extend(raised);
+    if let Some(p) = c.passed.as_deref_mut()
+        && !events.is_empty()
+    {
+        p.0.clone_from(&events);
+    }
     let joining = c.town.joined != Some(save.serial());
     if events.is_empty() && !joining && !c.town.refocused {
         return;

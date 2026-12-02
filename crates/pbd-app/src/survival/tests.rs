@@ -463,6 +463,14 @@ fn the_still_makes_fresh_water_only_beside_a_lit_fire() {
         other => panic!("{other:?}"),
     }
     assert_eq!(places::still_at(&save, at.0, at.1).fresh_sips, 0);
+    // An empty bucket in hand drinks too (validation pass 3: F did nothing).
+    for _ in 0..boil {
+        places::step_still(&mut save, at, &mut still, true, false, 1.0);
+    }
+    assert!(matches!(
+        places::use_still(&mut save, &mut held("bucket"), at, 40.0),
+        Some(places::StillUse::Drank(_))
+    ));
     // Explorer has no still to use.
     let mut explorer = WorldSave::memory_only();
     assert_eq!(
@@ -1267,6 +1275,67 @@ fn a_sleep_runs_to_six_and_the_bars_run_on_over_it() {
     assert!(
         !after.is_dead(),
         "a night's sleep on a mild night is no death"
+    );
+}
+
+/// Validation pass 4: the slept hours run at a resting rate. Pass 3's
+/// night (19:06 to 06:00, 10.9 h, a warm evening, water 53) woke at water
+/// 9 and 38.5 C; asleep it wakes with most of its water and a normal body.
+#[test]
+fn a_night_asleep_runs_at_the_resting_rate() {
+    let hours = 10.9;
+    let secs = hours * pbd_core::daylight::DAY_S / 24.0;
+    let warm_evening = Conditions {
+        exposure: Exposure {
+            air_c: 30.0,
+            ..Exposure::default()
+        },
+        ..Conditions::default()
+    };
+    let mut save = survival_memory();
+    save.survive(&warm_evening, 0.0);
+    let mut v = save.vitals().unwrap();
+    v.water = 53.0;
+    v.food_fp = 53.0;
+    save.put_vitals(v);
+    places::sleep_through(&mut save, &warm_evening, secs);
+    let after = save.vitals().unwrap();
+    assert!(
+        after.water >= 35.0,
+        "water after the night: {}",
+        after.water
+    );
+    assert!(
+        after.food_fp >= 35.0,
+        "food after the night: {}",
+        after.food_fp
+    );
+    assert!(
+        (after.body_c - 37.0).abs() <= 0.5,
+        "body after the night: {}",
+        after.body_c
+    );
+
+    // A cold night by a fire: the sleeper is not frozen by morning.
+    let cold_by_fire = Conditions {
+        exposure: Exposure {
+            air_c: 2.0,
+            fires: vec![pbd_core::survival::temperature::FireNear {
+                source: "block:campfire".into(),
+                distance_m: 1.5,
+            }],
+            ..Exposure::default()
+        },
+        ..Conditions::default()
+    };
+    let mut save = survival_memory();
+    save.survive(&cold_by_fire, 0.0);
+    places::sleep_through(&mut save, &cold_by_fire, secs);
+    let after = save.vitals().unwrap();
+    assert!(
+        (after.body_c - 37.0).abs() <= 0.5,
+        "body after a cold night by the fire: {}",
+        after.body_c
     );
 }
 

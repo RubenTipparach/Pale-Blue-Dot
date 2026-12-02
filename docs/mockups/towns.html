@@ -1,6 +1,6 @@
 <title>Tenebris Towns</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500&family=JetBrains+Mono:wght@400;600&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=VT323&display=swap">
 <style>
 :root{
   color-scheme: dark;
@@ -15,12 +15,12 @@
   --sky:#8fc3d8;
   --warn:#ff6b57;
   --ok:#8fdc9a;
-  --display:"Barlow Condensed","Arial Narrow",system-ui,sans-serif;
-  --body:"Barlow",system-ui,-apple-system,"Segoe UI",sans-serif;
-  --mono:"JetBrains Mono",ui-monospace,"SFMono-Regular",Menlo,monospace;
+  --display:"VT323",ui-monospace,monospace;
+  --body:"VT323",ui-monospace,monospace;
+  --mono:"VT323",ui-monospace,monospace;
 }
 html,body{height:100%}
-body{background:var(--ground);color:var(--ink);font-family:var(--body);overflow:hidden}
+body{background:var(--ground);color:var(--ink);font-family:var(--body);font-size:16px;overflow:hidden}
 #app{position:fixed;inset:0}
 #view{position:absolute;inset:0;width:100%;height:100%;display:block;outline:none;touch-action:none}
 .panel{position:absolute;background:var(--panel);border:1px solid var(--line);border-radius:6px;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
@@ -185,13 +185,13 @@ body.rpmode .opts .stairsonly{display:none}
 .tgpow{font-size:12px;color:var(--muted);padding-left:66px}
 .tgboard{display:grid;gap:3px}.tgboard .eyebrow{margin-bottom:1px}
 .tgjob{font-size:12.5px;padding:4px 7px;border:1px solid var(--line);border-radius:4px;background:rgba(216,204,176,.06);display:flex;justify-content:space-between;gap:8px}
-.tgjob.marked{border-color:rgba(226,206,160,.45)}.tgjob em{font-style:normal;font-size:11px;color:var(--amber);white-space:nowrap}
+.tgjob.marked{border-color:rgba(226,206,160,.45)}.tgjob.you{border-color:rgba(224,150,44,.6)}.tgjob.you em{color:#e0962c}.tgjob em{font-style:normal;font-size:11px;color:var(--amber);white-space:nowrap}
 .tgbuilt table{width:100%;border-collapse:collapse;font-size:12px;margin-top:4px}
 .tgbuilt td{padding:1px 0}.tgbuilt td.town{color:#9fc0e0;text-align:right}.tgbuilt td.you{color:var(--amber);text-align:right}
 .plp{width:320px}
 #plCanvas{width:100%;height:270px;display:block;border-radius:4px;background:#1a1c15;touch-action:none;cursor:crosshair}
 .plbrushes{display:grid;grid-template-columns:repeat(4,1fr);gap:4px}
-.plbrushes button{font:500 12px/1.1 var(--body,Barlow),sans-serif;padding:5px 2px;display:flex;align-items:center;justify-content:center;gap:4px;background:rgba(0,0,0,.25);color:var(--ink);border:1px solid var(--line);border-radius:4px;cursor:pointer}
+.plbrushes button{font:15px/1.1 var(--body);padding:5px 2px;display:flex;align-items:center;justify-content:center;gap:4px;background:rgba(0,0,0,.25);color:var(--ink);border:1px solid var(--line);border-radius:4px;cursor:pointer}
 .plbrushes button i{width:9px;height:9px;border-radius:2px;display:inline-block;flex:none}
 .plbrushes button[aria-pressed="true"]{border-color:var(--amber);color:var(--amber)}
 body.tgmode .opts .stairsonly{display:none}
@@ -225,8 +225,8 @@ body.tgmode .opts .stairsonly{display:none}
   <div class="cross" id="cross" aria-hidden="true"></div>
 
   <section class="panel town" aria-label="Town">
-    <div class="townhead"><h1>Tenebris towns<span>PROTOTYPE</span></h1><button class="small" id="infoOpen" aria-label="About this mockup">i</button><button class="small" id="townToggle" aria-expanded="true" aria-controls="goto">Hide</button></div>
-    <p class="pbd-tracker" style="margin:4px 0 0;font:500 12px/1.4 ui-monospace,Menlo,Consolas,monospace"><a href="https://claude.ai/artifact/VyvoqUcJ869F7Hi6C5dxuA" target="_blank" rel="noopener" style="color:inherit">All Pale Blue Dot mockups (the tracker)</a></p>
+    <div class="townhead"><h1>Tenebris towns<span>V13</span></h1><button class="small" id="infoOpen" aria-label="About this mockup">i</button><button class="small" id="townToggle" aria-expanded="true" aria-controls="goto">Hide</button></div>
+    <p class="pbd-tracker" style="margin:4px 0 0;font:15px/1.3 var(--mono)"><a href="https://claude.ai/artifact/VyvoqUcJ869F7Hi6C5dxuA" target="_blank" rel="noopener" style="color:inherit">All Pale Blue Dot mockups (the tracker)</a></p>
     <div class="field scenefield"><label for="scene">Settlement</label>
       <select id="scene">
         <option value="town">Walled town, fields</option>
@@ -316,7 +316,7 @@ body.tgmode .opts .stairsonly{display:none}
     <div class="tgboard" id="tgBoard"></div>
     <div class="chips tgnext" id="tgNext"></div>
     <div class="status rpnote" id="tgNote"></div>
-    <div class="tgacts"><button class="small" id="tgFail" aria-pressed="false">Food fails</button><button class="small" id="tgMarks" aria-pressed="true">Plot marks</button></div>
+    <div class="tgacts"><button class="small" id="tgFail" aria-pressed="false">Food fails</button><button class="small" id="tgMarks" aria-pressed="true">Plot marks</button><button class="small" id="tgYou" aria-pressed="true">Your plot</button><button class="small" id="tgWall" aria-pressed="true">Town wall</button></div>
     <details class="tgbuilt"><summary>Built on your jobs</summary><table id="tgBuilt"></table></details>
   </section>
   <section class="panel tgp plp" id="pl" data-open="true" hidden aria-label="Town plan">
@@ -324,7 +324,7 @@ body.tgmode .opts .stairsonly{display:none}
     <canvas id="plCanvas" aria-label="The town plan on the hex grid. Click or drag to paint."></canvas>
     <div class="plbrushes" id="plBrushes" role="group" aria-label="Brush">
       <button data-b="house" aria-pressed="true"><i style="background:#b05a40"></i>House</button><button data-b="field" aria-pressed="false"><i style="background:#c9a940"></i>Field</button><button data-b="pasture" aria-pressed="false"><i style="background:#6f8f48"></i>Pasture</button><button data-b="market" aria-pressed="false"><i style="background:#5a80a8"></i>Market</button>
-      <button data-b="work" aria-pressed="false"><i style="background:#8a827a"></i>Workshop</button><button data-b="civic" aria-pressed="false"><i style="background:#e0d8c0"></i>Civic</button><button data-b="street" aria-pressed="false"><i style="background:#a89a78"></i>Street</button><button data-b="erase" aria-pressed="false"><i style="background:transparent;border:1px solid var(--muted)"></i>Erase</button>
+      <button data-b="work" aria-pressed="false"><i style="background:#8a827a"></i>Workshop</button><button data-b="civic" aria-pressed="false"><i style="background:#e0d8c0"></i>Civic</button><button data-b="street" aria-pressed="false"><i style="background:#a89a78"></i>Street</button><button data-b="you" aria-pressed="false"><i style="background:#e0962c"></i>Your plot</button><button data-b="erase" aria-pressed="false"><i style="background:transparent;border:1px solid var(--muted)"></i>Erase</button>
     </div>
     <div class="tgacts"><button class="small" id="plReset">Reset</button></div>
     <div class="tgneeds" id="plNeeds"></div>
@@ -353,7 +353,7 @@ body.tgmode .opts .stairsonly{display:none}
 <div class="modal" id="infoModal" hidden role="dialog" aria-modal="true" aria-labelledby="infoTitle">
   <div class="modal-card panel">
     <header><h2 id="infoTitle">About this mockup</h2><button class="small" id="infoClose" aria-label="Close">&#x2715;</button></header>
-      <h3>Town growth (town-growth, M15 version 12)</h3>
+      <h3>Town growth (town-growth, M15 version 13)</h3>
       <ul>
         <li><b>Grow</b> shows one of the world's towns on a world road at its three stages. The stage buttons rebuild it in place; the view and the hour stay where you left them.</li>
         <li><b>No founding, no charter</b> (the owner, survey G19, 2026-11-29: <i>"No starting towns, my idea was to take on missions to build out hoses for people"</i>). The player does not start towns. A town grows when the player takes jobs from its board and builds houses for its people.</li>
@@ -365,6 +365,10 @@ body.tgmode .opts .stairsonly{display:none}
         <li><b>Food fails</b> shows the town after three hungry days: households gone, two houses empty, dark at night and weathered (grey boards). Nothing is torn down (G23).</li>
         <li><b>Night.</b> Lanterns on posts, fires, a brazier on the green, the forge and candles behind windows light what is near them. At town stage the lamp posts are on the line from the water mill.</li>
         <li><b>Plan</b> is the plan table in the hall: the 2D plan of the town's cells beside the world. Pick a brush and click or drag on the plan; each plot is drawn into the world as you paint it, and each house plot is a "Build a house" job on the board. A plot that fronts no street, or is over 12 cells, is refused: red on the plan, a madder-red outline on the ground. The readout says how many people the plan would hold.</li>
+        <li><b>Town land and your plot</b> (the owner, 2026-12-02: <i>"the player cannot explicitly start a town themselves, but they can build as many strucutures as they'd like ... destroying or placing blocks near a town should not work. A new plot can be allocated in the town planner for the player to build new stuff (buildings following a preset) and add furniture, but surrounding blocks should not modifiable if it belongs to a town"</i>). Every cell inside the boundary stones (or the wall) is the town's: a dig or a placed block there is refused, and the crosshair reads <i>Town land</i>. Your plot is allocated on the plan table (the <i>Your plot</i> brush) and staked out on the ground: an ochre dust band inside its edges and a stake with ochre cloth at each outer corner, no line drawn over the world. On it you dig, place blocks, build to a preset and furnish: in the village and town it holds your timber workshop, a bench, a lamp and a fieldstone block you placed. Walk in and click to dig, right-click to place; on town land it says no.</li>
+        <li><b>The town wall</b> (building-planner design 20) is a job on a town's board, never raised by the town itself. Built, it closes the claim in flagstone with merlons, with a gate and two lanterns wherever the road runs out. <i>Town wall</i> shows the town with and without it.</li>
+        <li><b>Wells</b> are building planner presets: one dug in the village, two more in the town.</li>
+        <li><b>The game's own textures.</b> Every surface that has one uses the settlement texture the game ships (<code>assets/textures/settlement</code>, copied to <code>towns/tex/</code>), sampled nearest at the manifest's scale; the page's painted texture stands in only until it loads, or for a stake's cloth and the board's notes, which the game does not have yet.</li>
         <li>No townsfolk are drawn in these two scenes: the game's townsfolk are M5's, and the old box figures are not reused for new work.</li>
       </ul>
       <h3>Roads (townsfolk design 10 and 11)</h3>
@@ -450,6 +454,7 @@ body.tgmode .opts .stairsonly{display:none}
         <li><b>Version 9</b> (2026-11-24): the Road planner starts empty; a click on the ground starts a road and the next click ends it (staked every 24 cells), each road its own segment; the Eraser (4) deletes a road.</li>
         <li><b>Version 10</b> (2026-11-24): a click on a stake starts a new road from it, so roads are only ever added; Shift-click moves a stake; the tools have icons.</li>
         <li><b>Version 11</b>: the Town growth and Town plan scenes, a town at three stages and its plan table.</li>
+        <li><b>Version 13</b> (2026-12-02, the redraw): town land refuses digging and placing, your plot allocated on the plan table and staked out on the ground with what you built on it, the town wall as a town-stage job with its gates, the game's own settlement textures, and the page set in VT323.</li>
         <li><b>Version 12</b> (2026-11-29, the survey's answers): towns are not founded and never build by themselves; they grow by the jobs on the town board, "Build a house for ...", each marking its plot. Village at 8 people, town at 24. At town stage power runs stoves and hot water, and the powered houses' windows glow from the stove.</li>
       </ul>
     
@@ -664,6 +669,8 @@ function bricks(px, rnd, w, h, cols, mortar, flemish) {
 }
 const REP = { grass: 2, dirt: 2, sand: 2, cobble: 2, flag: 2.5, stone: 2, rubble: 2, plank: 2, timber: 1, plaster: 2, halftimber: 0, thatch: 2, shingle: 2, slate: 2, barrel: 0, iron: 1, cloth: 0, cloth2: 0, wool: 1, linen: 1, leaves: 2, bark: 1, banner: 0, brick: 2, brickbuff: 2, brickdark: 2, marble: 2, marblefloor: 2, clay: 2, claytile: 2, tile: 2, cob: 2, reed: 2, boards: 2, turf: 2, fieldstone: 2 };
 const TEX = {};
+// The settlement textures the game ships (assets/textures/settlement), at the manifest's size and scale.
+const GAME_TEX = new Set("alder banner bark barrel basalt boards brick brickbuff brickdark cactus caveceil cavewater clay claytile cloth cloth2 cob cobble dirt driftwood fieldstone fish flag granite grass gravel halftimber ice iron ivorysand kapok leafthatch leaves lichen limestone linen litter marble marblefloor meadow moss needles peat plank plaster poles redloam reed roaddirt rockface roofrock roofsnow rope rubble sage salt sand sand2 sandstone scree shingle slate slaterock snow snowblock stone thatch tile timber turf whitewash wool".split(" "));
 const CUSTOM = {};           // textures drawn by hand (with transparency), by name
 const ALPHA = new Set();      // materials cut out by their texture's alpha
 function texture(name) {
@@ -671,6 +678,8 @@ function texture(name) {
   const h = name === "halftimber" ? 64 : 32;
   const t = new THREE.CanvasTexture(CUSTOM[name] ? CUSTOM[name]() : paint(32, h, PAINT[name], 1 + Object.keys(PAINT).indexOf(name) * 977));
   t.encoding = THREE.sRGBEncoding; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.NearestFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = 4;
+  // The game's own texture (assets/textures/settlement, copied to towns/tex) replaces the painted one once loaded.
+  if (GAME_TEX.has(name) && location.protocol !== "file:") { const img = new Image(); img.onload = () => { t.image = img; t.needsUpdate = true; }; img.src = "towns/tex/" + name + ".png"; }
   return (TEX[name] = t);
 }
 
@@ -5449,10 +5458,10 @@ function teleport(g) {
 // lit as the ground is.
 // =====================================================================
 Object.assign(PAINT, {
-  // Ochre dust (unused since version 12: the town never builds, so no plot is kept from it).
+  // Ochre dust: your plot's band (version 13), the grass showing through it here and there.
   ochredust(px, rnd, w, h) {
-    fill(px, rnd, w, h, hex2rgb(0x9a7a46), 0.12);
-    for (let i = 0; i < 240; i++) { const x = rnd() * w | 0, y = rnd() * h | 0; px(x, y, hex2rgb([0x6f8a3c, 0x587232, 0x86713e][rnd() * 3 | 0])); }
+    fill(px, rnd, w, h, hex2rgb(0xb8863a), 0.12);
+    for (let i = 0; i < 90; i++) { const x = rnd() * w | 0, y = rnd() * h | 0; px(x, y, hex2rgb([0x6f8a3c, 0x587232, 0x9a6e30][rnd() * 3 | 0])); }
     for (let i = 0; i < 30; i++) px(rnd() * w | 0, rnd() * h | 0, hex2rgb(0xb08a50));
   },
   // A stake's cloth for each kind of plot, all faded wool dyes.
@@ -5461,6 +5470,8 @@ Object.assign(PAINT, {
   rag_pasture(px, rnd, w, h) { fill(px, rnd, w, h, hex2rgb(0x5f7a3e), 0.12); for (let y = 0; y < h; y += 3) for (let x = 0; x < w; x++) if (rnd() < 0.3) px(x, y, hex2rgb(0x4a6030)); },
   rag_market(px, rnd, w, h) { fill(px, rnd, w, h, hex2rgb(0x4a6a8a), 0.12); for (let y = 0; y < h; y += 3) for (let x = 0; x < w; x++) if (rnd() < 0.3) px(x, y, hex2rgb(0x3a5470)); },
   rag_work(px, rnd, w, h) { fill(px, rnd, w, h, hex2rgb(0x5a5450), 0.12); for (let y = 0; y < h; y += 3) for (let x = 0; x < w; x++) if (rnd() < 0.3) px(x, y, hex2rgb(0x46403c)); },
+  // Your plot's stakes: ochre wool, the one cloth the town's plots never use.
+  rag_you(px, rnd, w, h) { fill(px, rnd, w, h, hex2rgb(0xc8862a), 0.12); for (let y = 0; y < h; y += 3) for (let x = 0; x < w; x++) if (rnd() < 0.3) px(x, y, hex2rgb(0xa06a1e)); },
   rag_civic(px, rnd, w, h) { fill(px, rnd, w, h, hex2rgb(0xc8c0a8), 0.1); for (let y = 0; y < h; y += 3) for (let x = 0; x < w; x++) if (rnd() < 0.3) px(x, y, hex2rgb(0xa8a088)); },
   // The town board's face: weathered boards, three job notes pinned on it,
   // their lines of writing a few darker pixels. Mapped once over the face.
@@ -5479,7 +5490,7 @@ Object.assign(PAINT, {
     for (let y = 0; y < h; y += 4) for (let x = 0; x < w; x++) { if (rnd() < 0.6) px(x, y, hex2rgb(0x4a3624)); if (rnd() < 0.25) px(x, y + 1, hex2rgb(0x6e543a)); }
   },
 });
-Object.assign(REP, { notice: 0, ochredust: 2, rag_house: 0.5, rag_field: 0.5, rag_pasture: 0.5, rag_market: 0.5, rag_work: 0.5, rag_civic: 0.5, tilled: 1 });
+Object.assign(REP, { notice: 0, ochredust: 2, rag_house: 0.5, rag_field: 0.5, rag_pasture: 0.5, rag_market: 0.5, rag_work: 0.5, rag_civic: 0.5, rag_you: 0.5, tilled: 1 });
 
 const TG_KINDS = {
   house:   { label: "House", rag: "rag_house", col: "#b05a40" },
@@ -5488,8 +5499,71 @@ const TG_KINDS = {
   market:  { label: "Market", rag: "rag_market", col: "#5a80a8" },
   work:    { label: "Workshop", rag: "rag_work", col: "#8a827a" },
   civic:   { label: "Civic", rag: "rag_civic", col: "#e0d8c0" },
+  you:     { label: "Your plot", rag: "rag_you", col: "#e0962c" },
 };
-const TG = { stage: 1, fail: false, marks: true };
+const TG = { stage: 1, fail: false, marks: true, you: true, wall: true };
+// Your plot (owner, 2026-12-02): the player never starts a town, and a town's
+// land cannot be dug or built on; the plan table allocates the player a plot
+// in it, where they build to a preset, place and dig, and furnish.
+const TG_YOU = [[18, 13], [19, 13], [20, 13], [18, 14], [19, 14], [20, 14]];
+// The plot on the ground: an ochre dust band inside its outside edges (no
+// line drawn over the world) and a stake at each of its four outer corners.
+function youPlot(cells) {
+  plotMarks(cells, "you", "ochredust", false);
+  const inP = (c, r) => cells.some(([a, b]) => a === c && b === r), pts = [];
+  for (const [c, r] of cells) for (let d = 0; d < 6; d++) { const [a, b] = nb(c, r, d); if (!inP(a, b)) { const [A] = edgeEnds(c, r, d); pts.push([A[0] + (cx(c, r) - A[0]) * 0.16, TOP[idx(c, r)], A[1] + (cz(c, r) - A[1]) * 0.16]); } }
+  for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+    let best = null; for (const p of pts) if (!best || p[0] * sx + p[2] * sz > best[0] * sx + best[2] * sz) best = p;
+    if (best) tgStake(best[0], best[1], best[2], 90 + sx * 3 + sz * 7, "rag_you");
+  }
+}
+// What the player has made on their plot: a timber workshop to a preset with
+// a bench and a lamp, and one fieldstone cell placed by hand.
+function youBuilt(cells) {
+  building({ kit: "timber", cells: [[19, 13], [20, 13]], base: 1, storeys: 1, tall: 1.1, name: "Your workshop", doors: [[19, 13, 1, 0]], window: (c, r, d) => d === 2 || d === 5 });
+  bench(cx(20, 14) + 0.3, 1, cz(20, 14) - 0.4, 0, 1.4);
+  lantern(cx(20, 14) + 0.9, 1, cz(20, 14) + 0.5);
+  const i = idx(18, 14); prism("fieldstone", "fieldstone", hexPts(18, 14), 1, 2); RUNS[i].push([1, 2, "wall"]); AREA[i] = "Your plot: a placed stone";
+  for (const [c, r] of cells) { NO_TREE.add(idx(c, r)); if (!AREA[idx(c, r)] || AREA[idx(c, r)] === "The town") AREA[idx(c, r)] = "Your plot"; }
+}
+// The town wall (building-planner design 20): a town asks for it on its
+// board; built, it closes the claim with a gate wherever a road runs out.
+function tgWall(hc, hr, rad) {
+  const top = 1 + 3.6, isRoad = i => /road|gravel|dirt/.test(TOPMAT[i]);
+  const ring = new Set(hexRing(hc, hr, rad).filter(([c, r]) => inMap(c, r)).map(([c, r]) => idx(c, r)));
+  for (const [c, r] of hexRing(hc, hr, rad)) {
+    if (!inMap(c, r)) continue;
+    const i = idx(c, r); if (INDOOR[i].length) continue;
+    const base = Math.min(TOP[i], 1), pts = hexPts(c, r); NO_TREE.add(i); AREA[i] = "Town wall";
+    if (isRoad(i)) {
+      RUNS[i].push([base + 3, top, "wall"]); prism("flag", "rubble", pts, base + 3, top, { bottom: true, bottomMat: "stone" });
+      place(c, r, base, base + 3, "Town gate");
+      for (const s of [-1, 1]) lantern(cx(c, r) + s * 1.9, 1, cz(c, r) + 1.2);
+    } else { TOP[i] = 1; RUNS[i].push([1, top, "wall"]); prism("flag", "rubble", pts, 0, top); }
+    for (let d = 0; d < 6; d++) { const [a, b] = nb(c, r, d); if (inMap(a, b) && ring.has(idx(a, b))) continue; if (inMap(a, b) && hexDist(a, b, hc, hr) < rad) continue; merlons(c, r, d, top); }
+  }
+}
+// Town land: the claim, less your plot. Dig and place are refused on it.
+function tgLand(c, r) {
+  if (SCENE === "grow") { const inC = hexDist(c, r, TG_HALL[0], TG_HALL[1] + 1) <= [8, 12, 16][TG.stage]; const you = TG.you && TG_YOU.some(([a, b]) => a === c && b === r); return you ? "you" : inC ? "town" : "wild"; }
+  if (SCENE === "plan") { const p = PL.plots.get(plKey(c, r)); return p && p.kind === "you" ? "you" : plInClaim(c, r) ? "town" : "wild"; }
+  return null;
+}
+function tgAimCell() {
+  if (STATE.view !== "walk") return null;
+  camera.getWorldDirection(_rv);
+  for (let t = 0.3; t < 7; t += 0.1) { const x = P.x + _rv.x * t, y = P.feet + EYE + _rv.y * t, z = P.z + _rv.z * t, [c, r] = cellAt(x, z); if (!inMap(c, r)) return null; if (y <= TOP[idx(c, r)] + 0.02) return [c, r]; }
+  return null;
+}
+function tgAim() {
+  const el = $("rpAim"); if (SCENE !== "grow" && SCENE !== "plan") return;
+  const h = tgAimCell(), k = h && tgLand(h[0], h[1]);
+  el.hidden = !k || k === "wild"; el.textContent = k === "you" ? "Your plot" : "Town land"; el.classList.toggle("bad", k === "town");
+}
+function tgUse(place) {
+  const h = tgAimCell(); if (!h) return; const k = tgLand(h[0], h[1]);
+  toast(k === "town" ? "Town land" : place ? "Placed" : "Dug");
+}
 const TG_LAYER = [];
 function tgClear() { if (typeof rpClearLayer === "function") rpClearLayer(TG_LAYER); }
 
@@ -5664,7 +5738,7 @@ const TG_HOMES = [
 const TG_JOBS = [
   [["Build a house for the weaver", "B"], ["Dig a well", null], ["Build a market stall", null]],
   [["Build a house for the potter", "H"], ["Build a workshop", null], ["Build an inn", null]],
-  [["Build a house for a farmhand", [[26, 25], [27, 25], [28, 25], [26, 26], [27, 26], [28, 26]]], ["Mend the cooper's roof", null]],
+  [["Build a house for a farmhand", [[26, 25], [27, 25], [28, 25], [26, 26], [27, 26], [28, 26]]], ["Build the town wall", null], ["Mend the cooper's roof", null]],
 ];
 // Houses with power cook on a stove and run hot water (G24): a stove's glow in their windows.
 const TG_POWERED = new Set(["A", "B", "D", "E", "I"]);
@@ -5767,9 +5841,12 @@ function makeGrow() {
     if (S >= 1) { lantern(cx(25, 21) + 1.5, 1, cz(25, 21)); lantern(cx(25, 25) + 1.5, 1, cz(25, 25)); }
   }
   lantern(cx(23, 13) - 0.4, 1, cz(23, 13));
-  // the town's bounds and their stones
+  // your plot, allocated on the plan table: staked, and what you built on it
+  if (TG.you) { youPlot(TG_YOU); if (S >= 1) youBuilt(TG_YOU); GOTO.you = { x: cx(21, 16) + 0.6, z: cz(21, 16) + 0.8, y: 1, look: [cx(19, 14), cz(19, 14)], pitch: -0.42 }; }
+  // the town's bounds: boundary stones, or at town stage the wall once its job is done
   const rad = [8, 12, 16][S];
-  claimRing(TG_HALL[0], TG_HALL[1] + 1, rad, 5);
+  if (S >= 2 && TG.wall) { tgWall(TG_HALL[0], TG_HALL[1] + 1, rad); TG_BUILT.push(["Town wall", 2]); GOTO.gate = { x: cx(12, 17), z: cz(12, 17), y: 1, look: [cx(7, 17), cz(7, 17)], pitch: 0.05 }; }
+  else claimRing(TG_HALL[0], TG_HALL[1] + 1, rad, 5);
   // trees: few inside the town, more beyond it
   for (const [c, r] of [...north, ...south]) for (let d = 0; d < 6; d++) { const [a, b] = nb(c, r, d); if (inMap(a, b)) NO_TREE.add(idx(a, b)); }
   scatter((c, r) => TOP[idx(c, r)] < 0.9 ? 0 : hexDist(c, r, TG_HALL[0], TG_HALL[1] + 1) > rad + 2 ? 0.07 : 0.008, (x, y, z, rn) => rpTree(x, y, z, 0.85 + rn() * 0.5, (x * 7 + z * 3) | 0), 13);
@@ -5778,6 +5855,7 @@ function makeGrow() {
   GOTO.road = { x: cx(5, 17), z: cz(5, 17), y: 1, look: [cx(24, 17), cz(24, 17)], pitch: -0.05 };
   if (!GOTO.empty) GOTO.empty = GOTO.house;
   if (!GOTO.plot) GOTO.plot = GOTO.board;
+  if (!GOTO.you) GOTO.you = GOTO.green; if (!GOTO.gate) GOTO.gate = GOTO.road;
   buildTerrain(); buildPosts(); lowWater();
 }
 
@@ -5799,6 +5877,7 @@ function plReset() {
   put(tgCells(26, 28, 20, 20), "field");
   put(tgCells(23, 24, 19, 20), "market");
   put(tgCells(20, 21, 19, 20), "house");   // off the street: refused
+  put(TG_YOU, "you");                      // allocated to you
 }
 function plInClaim(c, r) { return inMap(c, r) && hexDist(c, r, PL.door[0], PL.door[1]) <= PL.rad; }
 function plIsStreet(c, r) { return inMap(c, r) && (/road/.test(TOPMAT[idx(c, r)]) || PL.streets.has(plKey(c, r)) || (c === 25 && r >= 12 && r <= 16)); }
@@ -5812,7 +5891,7 @@ function plGroups() {
     while (st.length) { const q = st.pop(), [c, r] = q.split(":").map(Number); g.cells.push([c, r]); for (let d = 0; d < 6; d++) { const [a, b] = nb(c, r, d), kk = plKey(a, b), o = PL.plots.get(kk); if (o && !seen.has(kk) && o.kind === p.kind) { seen.add(kk); st.push(kk); } } }
     g.front = g.cells.some(([c, r]) => { for (let d = 0; d < 6; d++) { const [a, b] = nb(c, r, d); if (plIsStreet(a, b)) return true; } return false; });
     g.big = g.cells.length > 12;
-    g.ok = g.front && !g.big;
+    g.ok = (g.front || g.kind === "you") && !g.big;
     out.push(g);
   }
   return out;
@@ -5852,6 +5931,7 @@ function makePlan() {
   for (let k = 0; k < 4; k++) { const [c, r] = [[20, 18], [28, 13], [31, 19], [17, 12]][k]; rpTree(cx(c, r), 1, cz(c, r), 1.1, 40 + k); NO_TREE.add(idx(c, r)); }
   GOTO.road = { x: cx(14, 17), z: cz(14, 17), y: 1, look: [cx(24, 15), cz(24, 15)], pitch: -0.1 };
   GOTO.plots = { x: cx(24, 15), z: cz(24, 15), y: 1, look: [cx(20, 16), cz(20, 16)], pitch: -0.25 };
+  GOTO.you = { x: cx(21, 16) + 0.6, z: cz(21, 16) + 0.8, y: 1, look: [cx(19, 14), cz(19, 14)], pitch: -0.42 };
   GOTO.edge = { x: cx(32, 17), z: cz(32, 17) + 0.6, y: 1, look: [cx(24, 14), cz(24, 14)], pitch: -0.1 };
   buildTerrain(); buildPosts(); lowWater();
 }
@@ -5866,7 +5946,7 @@ function plMarks() {
     for (const [c, r] of st) { const nbS = []; for (let d = 0; d < 6; d++) { const [a, b] = nb(c, r, d); if (plIsStreet(a, b)) nbS.push(d); } markBand(c, r, nbS[0] ?? -1, nbS[1] ?? -1); }
     for (const g of groups) {
       if (!g.ok) { plotMarks(g.cells, g.kind, "rag", false); continue; }
-      plotMarks(g.cells, g.kind, "limedust");
+      if (g.kind === "you") youPlot(g.cells); else plotMarks(g.cells, g.kind, "limedust");
     }
   }, TG_LAYER);
 }
@@ -5881,9 +5961,11 @@ function tgPaint() {
   const S = TG.stage, N = (TG.fail ? TG_FAIL : TG_NEEDS)[S];
   for (let k = 0; k < 3; k++) $("tgS" + k).setAttribute("aria-pressed", k === S);
   $("tgFail").setAttribute("aria-pressed", TG.fail); $("tgMarks").setAttribute("aria-pressed", TG.marks);
+  $("tgYou").setAttribute("aria-pressed", TG.you); $("tgWall").setAttribute("aria-pressed", TG.wall && S >= 2); $("tgWall").disabled = S < 2; $("tgWall").style.opacity = S < 2 ? 0.45 : 1;
   $("tgPeople").innerHTML = `<b>${N.people}</b> people`;
   $("tgNeeds").innerHTML = tgBar("Housing", N.housing, " beds") + tgBar("Food", N.food, "") + tgBar("Water", N.water) + tgBar("Work", N.work, " jobs") + tgBar("Power", N.power, " kW") + (N.power ? `<div class="tgpow">Power: cooking, hot water</div>` : "");
-  $("tgBoard").innerHTML = `<span class="eyebrow">Town board</span>` + TG_JOBS[S].map(([t, plot], k) => `<div class="tgjob${k ? "" : " marked"}">${t}${!k && plot && TG.marks ? "<em>Plot marked</em>" : ""}</div>`).join("");
+  $("tgBoard").innerHTML = `<span class="eyebrow">Town board</span>` + TG_JOBS[S].map(([t, plot], k) => `<div class="tgjob${k ? "" : " marked"}">${t}${!k && plot && TG.marks ? "<em>Plot marked</em>" : S >= 2 && t === "Build the town wall" && TG.wall ? "<em>Done</em>" : ""}</div>`).join("")
+    + (TG.you ? `<div class="tgjob you"><span>Your plot</span><em>${TG_YOU.length} cells</em></div>` : "");
   const next = TG_NEXT[S];
   $("tgNext").innerHTML = next.length ? `<span class="eyebrow">${S ? "To be a town" : "To be a village"}</span>` + next.map(t => `<span class="chip">${t}</span>`).join("") : `<span class="eyebrow">A town</span>`;
   $("tgNote").innerHTML = TG.fail ? `<span class="bad">Food short 3 days: households left</span>` : "";
@@ -5924,13 +6006,13 @@ function plDraw() {
   g.strokeStyle = "rgba(240,180,60,.9)"; g.lineWidth = 1.5;
   for (const [c, r] of hexRing(PL.door[0], PL.door[1], PL.rad)) { const [x, y] = plToPx(c, r); g.beginPath(); g.arc(x, y, 1.8, 0, 6.283); g.stroke(); }
   // the hall
-  { g.fillStyle = "#ece4d2"; g.font = "600 11px Barlow Condensed, sans-serif"; g.textAlign = "center"; g.fillText("HALL", plToPx(24, 10)[0], plToPx(24, 10)[1] + PLC.s * 0.5); }
+  { g.fillStyle = "#ece4d2"; g.font = "15px VT323, monospace"; g.textAlign = "center"; g.fillText("HALL", plToPx(24, 10)[0], plToPx(24, 10)[1] + PLC.s * 0.5); }
   const N = plNeeds(groups);
   const nb2 = (n, v, w) => tgBar(n, [Math.round(v), w]);
   const want = Math.max(N.people, 2);
   $("plNeeds").innerHTML = `<div class="tgpeople"><b>${N.people}</b> people when built</div>` + nb2("Housing", N.beds, want) + nb2("Food", N.food, want) + nb2("Water", N.water, want) + nb2("Work", N.jobs * 2, want);
   const bads = groups.filter(gr => !gr.ok);
-  $("plNote").innerHTML = bads.length ? `<span class="bad">${TG_KINDS[bads[0].kind].label} plot: ${bads[0].big ? "Too big" : "Needs a street"}</span>` : `${groups.length} plots, ${groups.filter(gr => gr.kind === "house").length} house jobs on the board`;
+  $("plNote").innerHTML = bads.length ? `<span class="bad">${TG_KINDS[bads[0].kind].label} plot: ${bads[0].big ? "Too big" : "Needs a street"}</span>` : `${groups.length} plots, ${groups.filter(gr => gr.kind === "house").length} house jobs on the board` + (groups.some(gr => gr.kind === "you") ? `, your plot ${plCells("you").length} cells` : "");
 }
 function plPaint(c, r) {
   if (!c && c !== 0) return;
@@ -5949,6 +6031,8 @@ function tgSetupUI() {
   for (let k = 0; k < 3; k++) $("tgS" + k).onclick = () => tgReload({ stage: k });
   $("tgFail").onclick = () => tgReload({ fail: !TG.fail });
   $("tgMarks").onclick = () => tgReload({ marks: !TG.marks });
+  $("tgYou").onclick = () => tgReload({ you: !TG.you });
+  $("tgWall").onclick = () => { if (TG.stage >= 2) tgReload({ wall: !TG.wall }); };
   $("tgHide").onclick = () => { const p = $("tg"); p.dataset.open = p.dataset.open === "false" ? "true" : "false"; $("tgHide").textContent = p.dataset.open === "false" ? "Town" : "Hide"; };
   $("plHide").onclick = () => { const p = $("pl"); p.dataset.open = p.dataset.open === "false" ? "true" : "false"; $("plHide").textContent = p.dataset.open === "false" ? "Plan" : "Hide"; if (p.dataset.open === "true") plDraw(); };
   document.querySelectorAll("#plBrushes button").forEach(b => b.onclick = () => { PL.brush = b.dataset.b; document.querySelectorAll("#plBrushes button").forEach(o => o.setAttribute("aria-pressed", o === b)); });
@@ -5978,12 +6062,12 @@ function tgShowUI(key) {
 }
 SCENES.grow = { label: "Town growth: hamlet, village, town", build: makeGrow, start: "green",
   orbit: { tx: W * 26, tz: ROW * 17, dist: 88, yaw: -1.75, pitch: 0.72 },
-  places: [["green", "The green"], ["board", "The town board"], ["plot", "The job's plot"], ["hall", "Town hall"], ["house", "The stone house"], ["well", "The well"], ["market", "The market"], ["smithy", "Smithy"], ["inn", "The inn"], ["mill", "Water mill"], ["empty", "An empty house"], ["fields", "Fields"], ["road", "The road in"]],
+  places: [["green", "The green"], ["board", "The town board"], ["plot", "The job's plot"], ["you", "Your plot"], ["gate", "Wall and gate"], ["hall", "Town hall"], ["house", "The stone house"], ["well", "The well"], ["market", "The market"], ["smithy", "Smithy"], ["inn", "The inn"], ["mill", "Water mill"], ["empty", "An empty house"], ["fields", "Fields"], ["road", "The road in"]],
   litWindows: 0.55,
   env: { fog: [80, 380], water: null, far: { color: 0x55743c, y: 0.3 } } };
 SCENES.plan = { label: "Town plan: plots on the hex grid", build: makePlan, start: "plots",
   orbit: { tx: cx(24, 15), tz: cz(24, 15), dist: 62, yaw: -1.62, pitch: 0.95 },
-  places: [["plots", "The plots"], ["hall", "Town hall"], ["table", "The plan table"], ["edge", "The town's edge"], ["road", "The road"]],
+  places: [["plots", "The plots"], ["you", "Your plot"], ["hall", "Town hall"], ["table", "The plan table"], ["edge", "The town's edge"], ["road", "The road"]],
   litWindows: 0.5,
   env: { fog: [80, 380], water: null, far: { color: 0x55743c, y: 0.3 } } };
 
@@ -6111,7 +6195,7 @@ function renderKeys() {
     : [["W A S D", "Walk"], ["Mouse", "Look (click first)"], ["Click / F", RP.tool === "stakes" ? (RP.pick === "end" ? "Set the road's end" : "Start a road") : RP.tool === "shovel" ? "Pave a marked cell" : RP.tool === "eraser" ? "Erase a road" : "Fell a tree"], ["Shift-click", "Move a stake"], ["X / right", "Take a stake back"], ["1 2 3 4", "Stakes, shovel, axe, eraser"], ["R", "Width and surface"], ["Esc", "Drop a started road or a held stake"], ["V", "Walk / overview"], ["L", "Day / night"]])
     : STATE.view === "overview"
     ? [["Drag", "Turn"], ["Right-drag", "Pan (or Shift-drag)"], ["W A S D", "Pan"], ["Wheel", "Zoom"], ["Double-click", "Walk there"], ["V", "Walk / overview"], ["C", "Show collision"], ["L", "Day / night"]]
-    : [["W A S D", "Walk"], ["Mouse", "Look (click first)"], ["Shift", "Sprint"], ["Space", "Jump"], ["E", "Open or close a door"], ["V", "Walk / overview"], ["C", "Show collision"], ["T", "Proposed / today's walker"], ["N", "Fly through walls"], ["L", "Day / night"], ["Esc", "Let go of the mouse"]];
+    : [["W A S D", "Walk"], ["Mouse", "Look (click first)"], ...((SCENE === "grow" || SCENE === "plan") ? [["Click", "Dig"], ["Right-click", "Place a block"]] : []), ["Shift", "Sprint"], ["Space", "Jump"], ["E", "Open or close a door"], ["V", "Walk / overview"], ["C", "Show collision"], ["T", "Proposed / today's walker"], ["N", "Fly through walls"], ["L", "Day / night"], ["Esc", "Let go of the mouse"]];
   $("keys").innerHTML = keys.map(([a, b]) => `<tr><td>${a}</td><td>${b}</td></tr>`).join("");
 }
 // Day and night: L, or the two buttons, swap between the day's hour and 22:30.
@@ -6198,8 +6282,8 @@ function useDoor() {
   if (!best) { toast("No door in reach"); return; }
   best.open = !best.open; best.solid.off = best.open; toast(best.open ? "Door opened" : "Door closed");
 }
-canvas.addEventListener("mousedown", e => { if (SCENE === "roadplanner" && STATE.view === "walk" && STATE.locked && e.button === 2) rpDelete(); });
-canvas.addEventListener("click", () => { if (SCENE === "roadplanner" && STATE.view === "walk" && STATE.locked) { rpAct(); return; } if (STATE.view === "walk" && !document.body.classList.contains("coarse") && canvas.requestPointerLock) { try { const p = canvas.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch (e) {} } });
+canvas.addEventListener("mousedown", e => { if (SCENE === "roadplanner" && STATE.view === "walk" && STATE.locked && e.button === 2) rpDelete(); if ((SCENE === "grow" || SCENE === "plan") && STATE.view === "walk" && STATE.locked && e.button === 2) tgUse(true); });
+canvas.addEventListener("click", () => { if (SCENE === "roadplanner" && STATE.view === "walk" && STATE.locked) { rpAct(); return; } if ((SCENE === "grow" || SCENE === "plan") && STATE.view === "walk" && STATE.locked) { tgUse(false); return; } if (STATE.view === "walk" && !document.body.classList.contains("coarse") && canvas.requestPointerLock) { try { const p = canvas.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch (e) {} } });
 document.addEventListener("pointerlockchange", () => { STATE.locked = document.pointerLockElement === canvas; updateHint(); });
 let drag = null;
 canvas.addEventListener("mousemove", e => {
@@ -6469,8 +6553,9 @@ function boot() {
   resize(); setView("overview");
   $("loading").hidden = true;
   requestAnimationFrame(t => { last = t; frame(t); });
+  setInterval(() => { if (SCENE === "grow" || SCENE === "plan") tgAim(); }, 150);
 }
-window.__tg = { TG, PL, tgReload, setNight, loadScene, setView, ORB };
+window.__tg = { TG, PL, tgAim, tgAimCell, tgLand, tgReload, setNight, loadScene, setView, ORB };
 window.__town = { rp: { RP, RP_TUNE, rpAct, rpSetTool, rpMenu, rpApply, rpAfterBuild, rpEditDemo, rpReset, rpUpdateAim, rpKeepStep, rpRecord, rpUI, rpPlanLayer, rpDelete, rpCancelGrab, hexLine, rpAnalyse, rpRoute }, BUF, TOPMAT, WINDOWS, FACADES, P, MODE, DOORS, GOTO, tick, teleport, standAt, setWalker, useDoor, setView, setTime, cellAt, TOP, idx, nb, intervalsAt, nearSolids, pushOut, SOLIDS, RUNS, POOL, LIGHTS, ROOFS, ROOF_CLASHES, KIT_SPOT, HUT_SPOTS, TOUCH, ORB, loadScene, SCENES, NPCS, three: scene, DRESS, get scene() { return SCENE; } };
 setTimeout(boot, 30);
 </script>

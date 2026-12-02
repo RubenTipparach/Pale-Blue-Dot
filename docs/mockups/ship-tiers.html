@@ -673,6 +673,8 @@ function groundSky(W, sheetFog) {
     W.lampsOn = T.lamps;
     for (const L of W.lamps) { if (L.sprite) L.sprite.visible = L.on === 2 || T.lamps > 0.05; if (L.bulb && L.on !== 2) L.bulb.material.color.copy(L.c).multiplyScalar(T.lamps > 0.05 ? 1 : 0.35); }
     (W.emissive || []).forEach(m => m.emissiveIntensity = t === "night" ? 0.75 : 0.12);
+    // Tenebris's windows keep Tenebris's blue by day; they glow from inside only at night
+    (W.tenGlow || []).forEach(m => m.emissiveIntensity = t === "night" ? 0.75 : 0);
     kick(3);
   };
 }
@@ -2484,8 +2486,8 @@ function tenMat(W, sheet) {
   const t = tex(TENP + sheet, 1, 1); t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
   const glow = sheet in TEN_GLOW, o = {map: t, roughness: sheet === "cupola_module" ? 0.45 : 0.7, metalness: /engine|drive|thruster|torch/.test(sheet) ? 0.25 : 0.1};
   if (sheet === "launch_tower") Object.assign(o, {roughness: 0.8, alphaTest: 0.5, side: THREE.DoubleSide});   // an open lattice: its panes are clear
-  if (glow) Object.assign(o, {emissive: 0xffffff, emissiveMap: windowGlowMap(sheet, TEN_GLOW[sheet]), emissiveIntensity: 0.12});
-  const m = std(o); if (glow) W.emissive.push(m);
+  if (glow) Object.assign(o, {emissive: 0xffffff, emissiveMap: windowGlowMap(sheet, TEN_GLOW[sheet]), emissiveIntensity: 0});
+  const m = std(o); if (glow) (W.tenGlow = W.tenGlow || []).push(m);
   return (TEN_MAT[sheet] = m);
 }
 // a hex prism with every side face carrying the whole side tile (u0..u1) and the caps the cap tile, as

@@ -21,6 +21,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
 pub mod crew;
+pub mod infrastructure;
 pub mod town;
 
 /// The record kind progress is stored as, its schema and its one id (the
@@ -182,6 +183,44 @@ pub enum Kind {
     /// Slept in a laid bedroll until morning: `bedroll` ("A night's sleep",
     /// the trunk after "Make a fire").
     Sleep,
+    // ---- `infrastructure-missions` design 7: the infrastructure tree's.
+    /// A building site set out from a preset: the preset's id (`custom`
+    /// for the player's own plan).
+    Site,
+    /// A site finished, every piece built: the preset's id, counted once;
+    /// a town wall's preset counted by its cells.
+    Raise,
+    /// A town's want or asked structure handed in: `want`, or `structure`
+    /// for an asked structure (design 11).
+    Ask,
+    /// A town reaching its next stage: `stage` (town growth; not raised yet).
+    Grow,
+    // ---- `early-power` design 2: the Power branch's, raised by the power
+    // tick (`infrastructure::events`), `Drive` for a station fitted or on a
+    // windmill's floor.
+    /// A windmill set on a rise: `windmill`.
+    Rise,
+    /// Grain ground at a mill: the input's code, and the output's.
+    Grind,
+    /// A station driven by a mill or a motor: `grinder`, `mixer`, `bellows`.
+    Drive,
+    /// A water mill set on flowing water: `water-mill`.
+    Flow,
+    /// kWh made at a mill: `kwh`.
+    Power,
+    /// A power pole set in a run from a mill: `pole`.
+    Pole,
+    /// A mill joined to a pole 12 cells away: `line`.
+    Line,
+    /// A sluice shut at night: `sluice`.
+    Sluice,
+    // ---- `early-automation` design 7, raised by the automation's settle.
+    /// Goods moved with no hand on them: `ground` (a windmill fed by its
+    /// hopper), `gravel` (made on its own), `belt`, `boat`, `watered` (a
+    /// tilled cell watered by a noria or an aqueduct), `aqueduct` (a cell of
+    /// it built), `fed` (a pen's day fed and watered), `dusk` (lamps lit by
+    /// a daylight switch).
+    Auto,
 }
 
 impl Kind {
@@ -197,7 +236,7 @@ impl Kind {
     /// `Drink`, `Kill`, `Cool`, `Warm`, `Wear`, `DriveOff`, `Relight` and
     /// `Douse` come with the survival mechanics; until then those missions
     /// stay open and uncounted rather than hidden.
-    pub const LIVE: [Kind; 61] = [
+    pub const LIVE: [Kind; 73] = [
         Kind::Gather,
         Kind::Craft,
         Kind::Place,
@@ -259,6 +298,23 @@ impl Kind {
         Kind::Relight,
         Kind::Douse,
         Kind::Sleep,
+        // `infrastructure-missions` 3.2: the building planner raises both.
+        Kind::Site,
+        Kind::Raise,
+        // `infrastructure-missions` 3.5 and 3.6: the power tick and the
+        // automation's settle raise these (`infrastructure::events`).
+        // `Drive` from fittings and the windmill's floor (`early-power`
+        // "Fittings"); `Grow` from town growth's steward, a stage reached.
+        Kind::Grow,
+        Kind::Rise,
+        Kind::Drive,
+        Kind::Grind,
+        Kind::Flow,
+        Kind::Power,
+        Kind::Pole,
+        Kind::Line,
+        Kind::Sluice,
+        Kind::Auto,
     ];
 
     /// Whether this kind counts each name once in a mission (a fish's kind,
@@ -551,6 +607,10 @@ impl Catalog {
                     .insert(item_code(crate::inventory::Item::Tool(*tool)));
             }
         }
+        // The planner's plan recipes: a mission's unlock opens a preset.
+        for (code, _) in crate::building::PLAN_RECIPES {
+            catalog.recipes.insert((*code).to_string());
+        }
         catalog
     }
 
@@ -615,6 +675,7 @@ impl Catalog {
                     | "lamps"
                     | "lost"
                     | "repair"
+                    | "build"
             ),
             Kind::Goodwill => name == "step",
             Kind::Build => matches!(
@@ -634,6 +695,10 @@ impl Catalog {
                     | "well"
                     | "rampart"
                     | "tower"
+                    // `infrastructure-missions` 3.3: a wall raised with its
+                    // gate, and a closed one round a town.
+                    | "wall-gate"
+                    | "walled"
             ),
             Kind::Sit => matches!(name, "chair" | "stool" | "bench"),
             Kind::Lie => name == "bed",
@@ -642,7 +707,7 @@ impl Catalog {
             Kind::Draw => name == "water",
             Kind::Stake => name == "stake",
             Kind::Mark => name == "cell",
-            Kind::Pave => matches!(name, "gravel" | "joined"),
+            Kind::Pave => matches!(name, "gravel" | "joined" | "towns" | "street"),
             Kind::Haul => name == "cart",
             Kind::Hitch => name == "horse",
             // Fresh water only: a sip of salt water is never raised.
@@ -658,6 +723,22 @@ impl Catalog {
             Kind::Relight => name == "torch",
             Kind::Douse => name == "fire",
             Kind::Sleep => name == "bedroll",
+            // A preset's id, or `custom`: the planner's presets are data.
+            Kind::Site | Kind::Raise => crate::records::is_word(name),
+            Kind::Ask => matches!(name, "want" | "structure"),
+            Kind::Grow => name == "stage",
+            Kind::Rise => name == "windmill",
+            Kind::Grind => item(),
+            Kind::Drive => matches!(name, "grinder" | "mixer" | "bellows"),
+            Kind::Flow => name == "water-mill",
+            Kind::Power => name == "kwh",
+            Kind::Pole => name == "pole",
+            Kind::Line => name == "line",
+            Kind::Sluice => name == "sluice",
+            Kind::Auto => matches!(
+                name,
+                "ground" | "gravel" | "belt" | "boat" | "watered" | "aqueduct" | "fed" | "dusk"
+            ),
             Kind::Gather
             | Kind::Store
             | Kind::Find

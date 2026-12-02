@@ -614,6 +614,72 @@ screenshots), listed here.
   tests, but the change stays unarchived until the owner has played it, as
   the phase changes do.
 
+### Fittings, the floor and feed mash (2026-12-01)
+
+What "drive" needs, written before the code (owner, 2026-12-01: "finish
+building those features"). Recommendation taken (ask only with screenshots)
+throughout.
+
+- **A fitting is a record, not a block.** Using a held `motor` on a grinder
+  or a mixer, or held `bellows` on a forge, fits it: the item leaves the
+  hand and a `power-fit` record (id = the station's record id, schema 1,
+  body `{ fit: "motor" | "bellows" }`) is stored on the durable path under
+  the player. The core's `power::fit_code(material, fitting)` is the one
+  rule: motor on grinder is `motor-grinder`, motor on mixer `motor-mixer`,
+  bellows on forge `bellows`; anything else is refused ("Does not fit").
+  A station already fitted, or with a job in hand, refuses ("Already
+  fitted", "Busy") so no running queue changes clock mid-job. Records are
+  never removed, so a fitting stays with its cell: break the grinder and
+  set a grinder there again and it is still fitted (nothing drops, nothing
+  is duplicated); a different station set in the cell is not driven by it.
+  A joined player is not offered the fitting yet (it would need a
+  `Request::Fit` and protocol 8); F opens the panel as before.
+- **A fitted station is an appliance node.** `power::nodes_of_fitted(edits,
+  records)` adds it to the network as `NodeKind::Appliance`; it joins a pole
+  in reach as any appliance, draws its `power.ron` row while it has a job,
+  and its queue runs on the work clock at `1 / time_scale` times the share
+  (twice the hand's speed for a motor, 1 / 0.6 for bellows). At share 0 it
+  waits, losing nothing (13.4). An unfitted grinder or mixer is the hand's,
+  as today (`early-automation` A2); a fitted one is `Drive::Electric`.
+- **The windmill's floor.** A grinder set in a cell next to a windmill, on
+  its layer, is on its floor (`power::on_floor`): its recipes run on the
+  windmill's wind share at `grinder_speed` (2.0), and it joins no network.
+  One grinder a windmill: the lowest record id wins. A grinder both fitted
+  and on a floor runs on its motor. A grinder joins the floor with an empty
+  queue (a queue started on world time does not move onto the shaft's
+  clock under its jobs); once its clock is written it stays on it.
+- **The forge's queue** is read on its work clock (`station_now`), as the
+  bench and the kitchen's are, so bellows speed it; an unfitted forge's
+  clock is world time, as before.
+- **Events.** `missions::infrastructure::events::power_seen` raises `drive
+  grinder` | `drive mixer` | `drive bellows` once for each station first
+  seen driven (fitted, or on a floor) after the first look, as it does for
+  rise and flow; so "Stone by the wind", "A grinder on the line", "Bellows
+  at the forge" and "A mixer on the line" are live. (The first two both
+  count `drive grinder`; "Stone by the wind" comes first in the tree.)
+- **The models.** `tools/art/power_props.py` bakes a `motor` (an iron
+  drum, its copper windings painted in the copper-wire texture, a belt
+  pulley) and `bellows` (planked boards with a leather bag between, in the
+  settlement planks and the leather texture), lit as the terrain is. The
+  game sets the fitting's model on the side of its station; the motor's
+  pulley and the bellows' boards move by a transform at the share.
+- **Feed mash.** `feed-mash` is a good (stack 32, its icon from
+  `tools/art/early_power_icons.py --game`) and a windmill recipe, 1 wheat
+  and 1 turnip to 2 feed mash in 6 s (decision 3). The windmill's work
+  counts `grind <input>` and now `grind <output>` too, so "Mash for the
+  herd" counts its 6 mash. Its herd effect (produce in half the time on a
+  day it is fed) is not built: the feed list in `husbandry.ron` takes it in
+  a later step.
+- **Multiplayer.** The power tick, the fittings' events and the windmill's
+  work are the host's (13.9). A joined player's own infrastructure tree is
+  fed today only by what that player's game raises itself (crafting,
+  placing); the host-side kinds (`rise`, `flow`, `pole`, `line`, `sluice`,
+  `power`, `drive`, `grind`, `auto`) reach the host's tree only. Feeding a
+  joined player's tree needs the server to carry a per-player mission path
+  for the infrastructure tree, which it does not have (it counts crew
+  missions only): written up in `infrastructure-missions` design, "Joined
+  players", not built.
+
 ## Risks / Trade-offs
 
 - A cross-tree `after` gate is new to the tree's rules; the alternative, a

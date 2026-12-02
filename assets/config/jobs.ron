@@ -65,4 +65,24 @@
     // these roles trades through its first person, who gives the jobs too.
     trader_roles: ["merchant", "trader", "stallholder", "fishwife", "innkeeper", "caravan_master"],
     giver_roles: ["reeve", "keeper", "caravan_master", "smith", "farmer", "watcher", "hunter", "forager", "lookout"],
+    // The structures a town asks for (`infrastructure-missions` design 11,
+    // owner 2026-12-01: "trading posts, houses, Inns", "and churches"),
+    // one at a time on a place of its own, each a building planner preset
+    // finished inside the town's claim. Pays a piece of its standard size
+    // 4 coins, rounded to 5, at least 120 (recommendation taken); the
+    // church only in a walled town or a harbour. Docks and train stations
+    // come with ships and trains (phase 5).
+    asked: (
+        days: 9,
+        coins_per_piece: 4,
+        floor: 120,
+        roster: [
+            (preset: "trading-post", coins: 150),
+            (preset: "house", coins: 220),
+            (preset: "cottage", coins: 120),
+            (preset: "inn", coins: 275),
+            (preset: "shop", coins: 120),
+            (preset: "church", coins: 365, town_only: true),
+        ],
+    ),
 )

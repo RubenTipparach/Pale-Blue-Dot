@@ -16,7 +16,7 @@ after `early-power`, whose network every powered piece draws on, and beside
       the approval for build recorded.
 - [x] 0.5 Aqueducts (design 16, wood and stone) and powered belts (design
       17) written up.
-- [ ] 0.6 The Automation branch of design 7 placed in
+- [x] 0.6 The Automation branch of design 7 placed in
       `infrastructure-missions` (its task 3.6).
 - [ ] 0.7 M20's AUTOMATION tab shows the aqueducts, wood and stone, with a
       boat, and a powered belt (the mockup session).
@@ -84,8 +84,12 @@ after `early-power`, whose network every powered piece draws on, and beside
       loader's and unloader's boat slots. Built: the "Run on its own" plaque
       on the windmill's and the saw bench's panels, each store's slots
       beside the pack (the loader's and unloader's boats in their own
-      slots), the state on the eye's line. Left: the state line in the
-      station panel, the hired hand's hiring at a town's board; and how it
+      slots), the state on the eye's line, and the drive's state on the
+      station panel's line (2026-12-01). The hired hand's hiring at a
+      town's board (2026-12-01): a Hands heading lists the player's grinders
+      and mixers, HIRE pays `HIRE_DAYS` of wages out of the purse and
+      writes the `hired-hand` record in one line, `automation::hire_at_board`
+      (`a_hand_is_hired_at_the_board_for_a_hand_station`). Left: how it
       all plays, for the desktop session's playtest.
 
 ## 4. Proof

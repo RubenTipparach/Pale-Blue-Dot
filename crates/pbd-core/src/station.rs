@@ -799,6 +799,13 @@ impl Default for RecipeFile {
             ),
             recipe("flour", "windmill", 6.0, &[("wheat", 3)], &[("flour", 2)]),
             recipe(
+                "feed-mash",
+                "windmill",
+                6.0,
+                &[("wheat", 1), ("turnip", 1)],
+                &[("feed-mash", 2)],
+            ),
+            recipe(
                 "copper-wire",
                 "workbench",
                 2.0,
@@ -1529,7 +1536,7 @@ mod tests {
             57,
             "with early automation's fifteen (the fence is Survival's), the three hammers (hammers design 9), early power's thirteen (`early-power` design 3, 14), the drafting table and the mallet (building-planner), the bucket (water-flow E11), the fence and gate (starter-missions T.2), the incubator (animal-husbandry E4), the tube and raft (small-boats; the rowboat retired), the door (player-building B8), the grinder and mixer (townsfolk design 41), the wheel and the two carts (land-transport), the carpenter's bench (furniture design 1), and the wood chest (storage-chests)"
         );
-        assert_eq!(book.at("windmill").count(), 1, "flour");
+        assert_eq!(book.at("windmill").count(), 2, "flour and feed mash");
         assert_eq!(book.at("boiler").count(), 1, "hot water");
         assert_eq!(
             book.get("wood-chest").map(|r| r.outputs.clone()),

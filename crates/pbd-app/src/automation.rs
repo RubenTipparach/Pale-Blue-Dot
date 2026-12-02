@@ -27,6 +27,7 @@ use pbd_core::automation::{
 };
 use pbd_core::farming::water::Source;
 use pbd_core::inventory::Item;
+use pbd_core::missions::infrastructure::events;
 use pbd_core::records::{Author, Record};
 use pbd_core::station::{STATION_KIND, StationState};
 use pbd_core::terrain::Material;
@@ -120,6 +121,11 @@ pub struct AutomationNow {
     traps: BTreeMap<u64, f64>,
     /// When the served cells were last derived.
     served_s: Option<f64>,
+    /// The fed pens' day, for the infrastructure tree's watch.
+    pub watch: pbd_core::missions::infrastructure::events::AutoWatch,
+    /// The missions' events since [`raise_events`] last raised them
+    /// (`infrastructure-missions` 3.6).
+    pub happened: Vec<pbd_core::missions::Happened>,
 }
 
 impl AutomationNow {
@@ -267,7 +273,25 @@ fn station_drive(
     to_s: f64,
 ) -> (f64, Option<Status>) {
     let ps = crate::power::settings();
-    match auto::drive_of(st.material) {
+    // A fitted grinder or mixer is the line's, one on a windmill's floor
+    // the wind's (`early-power`, "Fittings"); else as its block is.
+    let drive = match crate::power::driven(save, st.id, st.material) {
+        Some(crate::power::Driven::Floor(w, _)) => {
+            let share = power.share_of(w);
+            return if share == 0 {
+                (0.0, Some(Status::NoWind))
+            } else {
+                (f64::from(ps.fraction(share)), None)
+            };
+        }
+        Some(crate::power::Driven::Own(_))
+            if pbd_core::power::fitted_on(&save.records, st.id, st.material).is_some() =>
+        {
+            Some(Drive::Electric)
+        }
+        _ => auto::drive_of(st.material),
+    };
+    match drive {
         Some(Drive::Wind) => {
             let share = power.share_of(st.id);
             if share == 0 {
@@ -366,7 +390,14 @@ pub fn settle(
     settle_traps(&mut now, &mut save, fauna.as_deref(), now_s, &loaded);
     settle_aqueducts(&mut now, &mut save, contact.as_deref(), now_s, &loaded);
     if served && let Some(farm) = farm.as_deref() {
-        irrigate(&now, &mut save, &farm.0, now_s);
+        let watered = irrigate(&now, &mut save, &farm.0, now_s);
+        now.happened.extend(events::auto("watered", watered));
+    }
+    // A pen kept fed and watered by its pieces, once a world day.
+    let day = (now_s / f64::from(pbd_core::daylight::DAY_S)).max(0.0) as u64;
+    let pen = now.fed.intersection(&now.watered).next().is_some();
+    if let Some(h) = events::fed(&mut now.watch, day, pen) {
+        now.happened.push(h);
     }
     if served {
         burn_wood(&now, &mut save);
@@ -423,8 +454,7 @@ fn settle_chain(
         if busy {
             rate = 0.0;
         }
-        let speed =
-            crate::power::station_speed(st.material, crate::power::settings()).unwrap_or(1.0);
+        let speed = crate::power::driven(save, st.id, st.material).map_or(1.0, |d| d.speed());
         let carry = auto::work_of(&save.records, st.id).carry_s;
         carries_before.insert(st.id, carry);
         stations.push(StationRun {
@@ -465,6 +495,22 @@ fn settle_chain(
         flows,
     };
     let done = auto::settle(&mut state, elapsed);
+    // What the stations made on their own and the belts carried
+    // (`infrastructure-missions` 3.5, 3.6).
+    for st in &state.stations {
+        if let (Some(recipe), Some((_, jobs))) = (&st.recipe, done.stations.get(&st.id)) {
+            now.happened
+                .extend(events::station_made(recipe, *jobs, true));
+        }
+    }
+    let belted: u32 = now
+        .layout
+        .belts
+        .iter()
+        .filter_map(|r| r.link.as_ref())
+        .filter_map(|l| done.moved.get(&l.via))
+        .sum();
+    now.happened.extend(events::auto("belt", belted));
     let mut records = Vec::new();
     for id in &done.changed {
         if let Some(hold) = state.stores.get(id) {
@@ -778,6 +824,12 @@ fn settle_aqueducts(
         let mut dock = a.unloader.map(|id| read_store(save, id));
         let mut bin = a.bin.map(|id| read_store(save, id));
         let (l0, d0, b0) = (loader_store.clone(), dock.clone(), bin.clone());
+        let goods = |h: &Option<Hold>| -> u32 {
+            h.as_ref().map_or(0, |h| {
+                h.slots.iter().flatten().map(|s| u32::from(s.count)).sum()
+            })
+        };
+        let landed_before = goods(&bin) + goods(&dock);
         let len = a.cuts.len() as u16;
         let loading = match (loader_store.as_mut(), a.loader) {
             (Some(store), Some((_, at))) => Some(Loading { store, at }),
@@ -798,6 +850,9 @@ fn settle_aqueducts(
             from_s,
             now_s,
         );
+        // The goods the boats landed (`infrastructure-missions` 3.6).
+        let landed = (goods(&bin) + goods(&dock)).saturating_sub(landed_before);
+        now.happened.extend(events::auto("boat", landed));
         let mut records = Vec::new();
         if boats != before {
             records.push(boats_record(site, &boats));
@@ -887,9 +942,9 @@ fn irrigate(
     save: &mut WorldSave,
     farm: &pbd_core::farming::FarmSettings,
     now_s: f64,
-) {
+) -> u32 {
     use pbd_core::farming::{PLOT_KIND, PLOT_SCHEMA, Plot};
-    let changed: Vec<(u32, Plot)> = save
+    let changed: Vec<(u32, bool, Plot)> = save
         .records
         .of_kind(PLOT_KIND)
         .filter_map(|r| Some((r.id as u32, r.read::<Plot>()?)))
@@ -897,15 +952,18 @@ fn irrigate(
             let soil = soil_of(save, cell, plot.layer);
             let here = now.irrigated.get(&cell).copied();
             plot.irrigated_by(farm, soil, here, now_s)
-                .map(|p| (cell, p))
+                .map(|p| (cell, !plot.irrigated && p.irrigated, p))
         })
         .collect();
-    for (cell, plot) in changed {
+    let mut watered = 0;
+    for (cell, first, plot) in changed {
         let record = Record::of(PLOT_KIND, u64::from(cell), PLOT_SCHEMA, &plot);
         if save.store(&irrigation_author(cell), vec![record]).is_none() {
             break;
         }
+        watered += u32::from(first);
     }
+    watered
 }
 
 /// What an automation block draws from the line now, kW (the load hook
@@ -1101,12 +1159,32 @@ pub fn look_line(
     status.text()
 }
 
+/// Raise the power's and the automation's mission events as the missions'
+/// [`crate::missions::Did`] (`infrastructure-missions` 3.5, 3.6): the host's
+/// tick and settle decided them.
+pub fn raise_events(
+    power: Option<ResMut<PowerNow>>,
+    mut now: ResMut<AutomationNow>,
+    did: Option<ResMut<Messages<crate::missions::Did>>>,
+) {
+    let mut got = std::mem::take(&mut now.happened);
+    if let Some(mut power) = power {
+        got.append(&mut power.happened);
+    }
+    let Some(mut did) = did else { return };
+    for h in got {
+        info!("INFRA mission event {:?} {} {}", h.kind, h.what, h.count);
+        did.write(crate::missions::Did(h));
+    }
+}
+
 /// The automation's systems, in the order they read each other: after the
 /// power tick, before what is drawn.
 pub fn plugin(app: &mut App) {
     app.init_resource::<AutomationNow>().add_systems(
         Update,
-        settle
+        (settle, raise_events)
+            .chain()
             .run_if(resource_exists::<WorldSave>)
             .after(crate::power::tick),
     );

@@ -303,6 +303,7 @@ GAME = {
     "bellows": "items/goods/bellows.png",
     "flour": "items/goods/flour.png",
     "loaf": "items/goods/loaf.png",
+    "feed-mash": "items/goods/feed-mash.png",
     "hot-water": "items/goods/hot-water.png",
     "windmill": "items/stations/windmill.png",
     "water-mill": "items/stations/water-mill.png",

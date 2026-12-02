@@ -215,6 +215,65 @@ def trestle():
     return m
 
 
+def boundary_stone():
+    """A town claim's boundary stone (`town-growth` design 1, task 4.4): one
+    squat dressed stone, wider at its foot where it is sunk, its shoulders
+    rounded into a domed head, a little out of round so no two faces read
+    alike. Smooth round its body, one piece, in the settlement set's stone."""
+    m = Mesh("boundary_stone", "stone")
+    rep = m.rep
+    sides = 14
+    # (height, radius, how far out of round) up the stone.
+    rings = [
+        (-0.15, 0.24, 0.02),
+        (0.0, 0.23, 0.025),
+        (0.25, 0.2, 0.02),
+        (0.48, 0.18, 0.015),
+        (0.58, 0.15, 0.01),
+        (0.64, 0.09, 0.006),
+        (0.67, 0.0, 0.0),
+    ]
+
+    def ring_at(h, r, wobble, k):
+        a = 2.0 * math.pi * k / sides
+        # Out of round: a slow lobe, and flatter front and back faces.
+        flat = 0.86 if abs(math.sin(a)) > 0.7 else 1.0
+        rr = r * (1.0 + wobble * 4.0 * math.cos(2.0 * a + 0.7)) * flat
+        return (rr * math.cos(a), h, rr * math.sin(a))
+
+    grid = [[ring_at(h, r, w, k) for k in range(sides)] for h, r, w in rings]
+
+    def normal(i, k):
+        # Smooth: from the neighbours round and up the body.
+        p = grid[i][k]
+        if i == len(grid) - 1:
+            return (0.0, 1.0, 0.0)
+        left, right = grid[i][(k - 1) % sides], grid[i][(k + 1) % sides]
+        down = grid[max(i - 1, 0)][k]
+        up = grid[min(i + 1, len(grid) - 1)][k]
+        t = [right[c] - left[c] for c in range(3)]
+        s = [up[c] - down[c] for c in range(3)]
+        n = (t[1] * s[2] - t[2] * s[1], t[2] * s[0] - t[0] * s[2], t[0] * s[1] - t[1] * s[0])
+        if n[0] * p[0] + n[2] * p[2] < 0:
+            n = tuple(-c for c in n)
+        return n
+
+    verts = []
+    for i in range(len(grid)):
+        row = []
+        for k in range(sides + 1):
+            p = grid[i][k % sides]
+            u = (2.0 * math.pi * 0.22 * k / sides) / rep
+            row.append(m.vert(p, normal(i, k % sides), (u, -p[1] / rep)))
+        verts.append(row)
+    for i in range(len(grid) - 1):
+        for k in range(sides):
+            a, b = verts[i][k], verts[i][k + 1]
+            c, d = verts[i + 1][k + 1], verts[i + 1][k]
+            m.quad(a, b, c, d)
+    return m
+
+
 def models():
     return [
         log("palisade_log_a", 0.17, 0.90, 0.0, 10, 1.3),
@@ -222,6 +281,7 @@ def models():
         log("palisade_log_c", 0.19, 0.89, 0.6, 11, 0.8),
         windlass(),
         trestle(),
+        boundary_stone(),
     ]
 
 

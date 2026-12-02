@@ -808,19 +808,75 @@ pub fn build(
     radius_m: f32,
     natural: impl Fn(Vec3) -> f32,
 ) -> Result<Built, String> {
+    build_looking(
+        town,
+        patch,
+        kits,
+        repeat_m,
+        radius_m,
+        natural,
+        &Looks::new(),
+    )
+}
+
+/// How a building of a town is drawn as its town's life leaves it
+/// (`town-growth` design 9, 4.4): weathered, in the weathered textures in
+/// place of its kit's ([`crate::town_growth::weathered_texture`]); dark,
+/// with no candle or hearth lit inside. No piece and no cell changes.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Look {
+    pub weathered: bool,
+    pub dark: bool,
+}
+
+/// Each building's look, by its index in the town's buildings; a building
+/// not listed is drawn as it was laid.
+pub type Looks = BTreeMap<usize, Look>;
+
+/// `from`'s faces added to `into`, each texture's under its weathered one.
+pub fn add_weathered(into: &mut Meshes, from: Meshes) {
+    for (name, buf) in from {
+        let to = into
+            .entry(crate::town_growth::weathered_texture(&name).to_string())
+            .or_default();
+        to.positions.extend(buf.positions);
+        to.normals.extend(buf.normals);
+        to.uvs.extend(buf.uvs);
+    }
+}
+
+/// [`build`], each building drawn with its [`Look`].
+pub fn build_looking(
+    town: &Town,
+    patch: &Patch,
+    kits: &Kits,
+    repeat_m: &dyn Fn(&str) -> f32,
+    radius_m: f32,
+    natural: impl Fn(Vec3) -> f32,
+    looks: &Looks,
+) -> Result<Built, String> {
     let (chart, ground) = ground_of(town, patch, radius_m, &natural)?;
     let terrace = town.terrace as f32;
     let mut meshes = Meshes::new();
     let mut solids = Vec::new();
     let mut rooms = Vec::new();
     let mut lights = Vec::new();
-    for b in &town.buildings {
+    for (i, b) in town.buildings.iter().enumerate() {
         let kit = kits
             .get(&b.kit)
             .ok_or_else(|| format!("{}: no kit {}", b.name, b.kit))?;
         let floor = terrace + b.floor as f32;
+        let look = looks.get(&i).copied().unwrap_or_default();
+        // A weathered building is cut on its own and added under the
+        // weathered textures.
+        let mut own = Meshes::new();
+        let target = if look.weathered {
+            &mut own
+        } else {
+            &mut meshes
+        };
         let mut cut = cut_building(
-            &mut meshes,
+            target,
             repeat_m,
             patch,
             &chart,
@@ -833,9 +889,14 @@ pub fn build(
         // to the ground under it.
         if let Some(stilts) = &b.stilts {
             let under = |d: Vec3| ground_under(&ground, &natural, d);
+            let target = if look.weathered {
+                &mut own
+            } else {
+                &mut meshes
+            };
             harbour::stilts(
                 &mut cut,
-                &mut meshes,
+                target,
                 repeat_m,
                 patch,
                 &chart,
@@ -845,6 +906,14 @@ pub fn build(
                 terrace + stilts.foot_m,
                 &under,
             )?;
+        }
+        if look.weathered {
+            add_weathered(&mut meshes, own);
+            let inside = std::mem::take(&mut cut.rooms);
+            add_weathered(&mut cut.rooms, inside);
+        }
+        if look.dark {
+            cut.lights.clear();
         }
         rooms.push(std::mem::take(&mut cut.rooms));
         lights.push(std::mem::take(&mut cut.lights));
@@ -911,7 +980,33 @@ pub fn build_town_yielding(
     natural: impl Fn(Vec3) -> f32,
     yielded: &dyn Fn(u32) -> bool,
 ) -> Result<Built, String> {
-    let mut built = build(town, patch, kits, repeat_m, radius_m, &natural)?;
+    build_town_looking(
+        town,
+        template,
+        patch,
+        kits,
+        repeat_m,
+        radius_m,
+        natural,
+        yielded,
+        &Looks::new(),
+    )
+}
+
+/// [`build_town_yielding`], each building drawn with its [`Look`].
+#[allow(clippy::too_many_arguments)]
+pub fn build_town_looking(
+    town: &Town,
+    template: Option<&Template>,
+    patch: &Patch,
+    kits: &Kits,
+    repeat_m: &dyn Fn(&str) -> f32,
+    radius_m: f32,
+    natural: impl Fn(Vec3) -> f32,
+    yielded: &dyn Fn(u32) -> bool,
+    looks: &Looks,
+) -> Result<Built, String> {
+    let mut built = build_looking(town, patch, kits, repeat_m, radius_m, &natural, looks)?;
     if let Some(template) = template {
         let (pieces, cuts, skipped) = steps::path_stairs(
             &mut built.meshes,

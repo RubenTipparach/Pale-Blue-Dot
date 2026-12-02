@@ -276,9 +276,47 @@ def boiler():
     return [m, pipe]
 
 
+def motor():
+    """A motor fitted to a grinder or a mixer (design, "Fittings"): an iron
+    drum along x, smooth round, its copper windings a band round its middle,
+    and a timber pulley on its shaft that turns about x at the share. It
+    sits on its foot beside the station's side."""
+    m = Mesh("motor", "iron")
+    round_body(m, [(-0.28, 0.16), (-0.24, 0.2), (0.24, 0.2), (0.28, 0.16)], 16, x=0.22, z=0.0, axis="x")
+    cap(m, -0.28, 0.16, 16, up=False, x=0.22, z=0.0, axis="x")
+    cap(m, 0.28, 0.16, 16, up=True, x=0.22, z=0.0, axis="x")
+    post(m, 0.0, 0.0, 0.17, 0.0, 0.06, 0.3)
+    wind = Mesh("motor_windings", "copperwire")
+    round_body(wind, [(-0.12, 0.205), (-0.1, 0.215), (0.1, 0.215), (0.12, 0.205)], 16, x=0.22, z=0.0, axis="x")
+    pulley = Mesh("motor_pulley", "timber")
+    # About its own origin, so it turns about x by a transform.
+    round_body(pulley, [(-0.05, 0.1), (-0.03, 0.12), (0.03, 0.12), (0.05, 0.1)], 14, x=0.0, z=0.0, axis="x")
+    cap(pulley, -0.05, 0.1, 14, up=False, x=0.0, z=0.0, axis="x")
+    cap(pulley, 0.05, 0.1, 14, up=True, x=0.0, z=0.0, axis="x")
+    return [m, wind, pulley]
+
+
+def bellows():
+    """Bellows fitted to a forge: a leather bag between two planked boards,
+    the bag one smooth body tapering to the nozzle, the boards bevelled. The
+    upper board rises and falls by a transform at the share."""
+    bag = Mesh("bellows", "hide")
+    round_body(bag, [(-0.4, 0.05), (-0.3, 0.16), (0.1, 0.2), (0.3, 0.12), (0.42, 0.04)], 14, x=0.3, z=0.0, axis="x")
+    cap(bag, -0.4, 0.05, 14, up=False, x=0.3, z=0.0, axis="x")
+    cap(bag, 0.42, 0.04, 14, up=True, x=0.3, z=0.0, axis="x")
+    board = Mesh("bellows_boards", "plank")
+    post(board, -0.05, 0.0, 0.24, 0.07, 0.11, 0.35)
+    top = Mesh("bellows_lid", "plank")
+    post(top, -0.05, 0.0, 0.22, 0.0, 0.04, 0.35)
+    return [bag, board, top]
+
+
 def models():
     tower = windmill_tower()
-    return tower + sails() + mill_house() + wheel() + pole() + lamp() + stove() + boiler()
+    return (
+        tower + sails() + mill_house() + wheel() + pole() + lamp() + stove() + boiler()
+        + motor() + bellows()
+    )
 
 
 def glb(meshes):
@@ -344,6 +382,10 @@ BLOCK = {
     "electric_lamp": ["electric_lamp"],
     "electric_stove": ["electric_stove"],
     "boiler": ["boiler", "boiler_pipe"],
+    "motor": ["motor", "motor_windings"],
+    "motor_pulley": ["motor_pulley"],
+    "bellows": ["bellows", "bellows_boards"],
+    "bellows_lid": ["bellows_lid"],
 }
 
 

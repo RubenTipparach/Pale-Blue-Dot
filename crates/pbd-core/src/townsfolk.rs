@@ -322,6 +322,50 @@ pub fn people_of(town: &Town, template: &Template, chart: &Chart, patch: &Patch)
         .collect()
 }
 
+/// The first index a household's figure takes, past any template's people.
+pub const RESIDENT_INDEX: u32 = 10_000;
+
+/// A household moved into a house the player built (`town-growth` design
+/// 4 and 13), drawn as one of the town's people: standing at its door at
+/// `at` (a direction, the house's cell), `altitude_m` over the radius, with
+/// the town's people's looks seeded by the household, so the family in the
+/// house built for it is the same family every time it is seen. `n` is its
+/// place among the town's drawn households.
+pub fn resident(
+    site: u32,
+    n: u32,
+    household_seed: u64,
+    at: Vec3,
+    altitude_m: f32,
+    scene: &str,
+) -> Person {
+    let id = PersonId {
+        site,
+        index: RESIDENT_INDEX + n,
+    };
+    let seed = (household_seed ^ (household_seed >> 32)) as u32;
+    let people = look::people_of_scene(scene);
+    let at = at.normalize_or(Vec3::Y);
+    let east = Vec3::Y.cross(at);
+    let facing = if east.length_squared() > 1e-6 {
+        east.normalize()
+    } else {
+        Vec3::X
+    };
+    let tunic = people.cloth[(seed as usize) % people.cloth.len()];
+    Person {
+        id,
+        role: "resident".into(),
+        spear: false,
+        at,
+        altitude_m,
+        facing,
+        activity: Activity::Post { work: Work::Idle },
+        look: look::generate(people, seed, id.index, tunic),
+        seed,
+    }
+}
+
 /// Whether a body at `centre` (a planet point, f64), `half_height` above and
 /// below and `radius` round, overlaps a person whose feet are at `feet`; and
 /// if so the way out along the ground, a unit tangent (decision 25).

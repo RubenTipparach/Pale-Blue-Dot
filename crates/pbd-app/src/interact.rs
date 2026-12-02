@@ -144,6 +144,9 @@ pub enum Act {
     Kindle,
     /// Fill the empty bucket at a finished well (`building-planner` 18).
     DrawWater,
+    /// A motor or bellows in hand fitted to a station (`early-power`,
+    /// "Fittings").
+    Fit,
     /// Shut or open a water mill's sluice (`early-power` design 13.4).
     ShutSluice,
     OpenSluice,
@@ -174,7 +177,7 @@ const fn row(act: Act, verb: &'static str, reader: Reader) -> Row {
 
 /// Everything F does, highest priority first: the one table the prompt and
 /// the readers share.
-pub const ACTS: [Row; 58] = [
+pub const ACTS: [Row; 59] = [
     // A cart in hand, a seat or a back taken comes first: F lets it go.
     row(Act::LetGo, "let_go", Reader::Carts),
     row(Act::StepDown, "step_down", Reader::Carts),
@@ -196,6 +199,7 @@ pub const ACTS: [Row; 58] = [
     row(Act::PickGlow, "pick_glow", Reader::Glow),
     row(Act::GatherSea, "gather_sea", Reader::Sea),
     row(Act::TakeOrnament, "take_ornament", Reader::Sea),
+    row(Act::Fit, "fit", Reader::Farm),
     row(Act::Open, "open", Reader::Farm),
     row(Act::Plan, "plan", Reader::Planner),
     row(Act::Harvest, "harvest", Reader::Farm),

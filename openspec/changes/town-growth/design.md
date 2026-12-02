@@ -204,6 +204,11 @@ line quotes the owner; design 0 has the owner's answers.
   the infrastructure tree counts a handed-in want (`infrastructure-missions`
   branch 3).
 
+- **Asked structures** (owner, 2026-12-01): beside its wants a town asks
+  for one structure at a time (trading post, house, inn, church, market
+  stall, well; docks and stations in phase 5), paying a large sum scaled by the
+  preset's size; designed in `infrastructure-missions` design 11.
+
 **6. The needs.** Each is a share: what the town has against what its people
 need, shown as a bar on the needs readout. Per resident per world day, from
 `assets/config/town_growth.ron`:
@@ -380,6 +385,84 @@ steps every town (decision 11 runs it):
   the scenes show a founded town, a charter, a town that builds for itself
   and the numbers 16 and 48; the mockup session redraws them to these
   answers.
+
+## As built (2026-12-01)
+
+Recommendations taken (ask only with screenshots), where the build had to
+choose:
+- **The steward** is `pbd_core::records::steward`: one `steward` record
+  (id 0) maps each process to its last stepped period. A process first met
+  steps only its current period. The game's `town_growth::steward` runs
+  when the world day changes and at load.
+- **Want missions** are board jobs of the kinds that already count:
+  `Build` for a house, a well, a market, work, an inn and a wall (`raise
+  <site>:<preset>`, any preset that counts for the want), `Gather` for food
+  (`sell <site>:<food>`). So `ask` and `commission` count a handed-in house
+  mission with no new job kind. A want's id is derived from the town, the
+  want and how many of it were handed in. Street and power wants are
+  listed but not posted until the plan's streets and the town's power
+  counting exist.
+- **Food sold** is tallied in the player's own `town_sold` record as it is
+  sold; the town's `town_life` keeps the last tally it counted. The
+  player's line never touches `town_life`, so the world's step always
+  passes the yield set.
+- **A world town's template** counts for its founding people: water, work
+  and a market (every town has a trader), an inn or a workshop where its
+  buildings' names say so. Its houses are its buildings whose names hold
+  `template_house_words`, `template_beds` each; its first people are two
+  thirds of those beds. A player's finished site in the claim counts by
+  its preset (`buildings` in `town_growth.ron`).
+- **The first plots** (rule version 1, `town_growth::layout`) lie on the
+  town's own footprint (its yard rings), which carries exact cell keys:
+  four house plots of two cells nearest the middle along its lanes, a civic
+  plot where no well is named, fields of six cells on the lanes farthest
+  out. The rule's numbers are constants of the version, not config.
+- **Mending** is a `Gather` job, `mend_planks` planks sold at the town's
+  market; handed in, the step clears the first weathered house.
+- **Streets and power**: a street want is the plan's marked cells not yet
+  paved (`pave <site>:street`, raised when a marked cell is paved); power
+  is a line into the claim (`line <site>:line`, raised when a pole on a
+  network a mill or windmill feeds first stands in the claim), posted once;
+  stoves and boilers stay a listed want.
+- **The claim's growth** is proposed apart from the day's `town_life`, so a
+  plan the player has edited keeps its record and the day is still taken.
+- **bp-market and bp-well** are plan recipes `plot` unlocks; the well's is
+  also held from the moment the town tree's well mission is open
+  (`building::plan_recipe_held`), so that mission can always be done.
+- **The plan screen** (4.1) is `desktop::town_plan`, `Screen::TownPlan`:
+  the claim's cells (a walk out from the town's anchor cell over the
+  finest cells, every cell the plot check counts inside the claim) laid
+  flat on the ground's tangent plane and painted as hexes into one image,
+  as the building planner's view is. Brushes House, Field, Pasture,
+  Market, Workshop, Civic (a plot painted by a drag, one edit on release),
+  Street (a drag marks, a press on a mark takes it off) and Erase (the
+  player's own plot). Every edit is `town_growth::edit_plan`, written as
+  the player; a refusal is said under the plan. Beside it: the town's
+  name, stage and people, the needs as bars (power only at town stage),
+  the open want missions. Opened by PLAN on the stage line of the board
+  (BACK returns to the board) and on the map (the town nearest the map's
+  middle; BACK returns to the map). The plot check's grid is
+  `town_growth::TownGrid`: the plan's centre at the town's own direction,
+  the town's lanes and the paved roads as streets. Locale keys are
+  `town_plan.*` (the task's `town.*` was taken by older keys).
+- **Family names** (4.2): a house mission's thing is `house@<n>`, `n` an
+  index into `town_growth.family.<n>` (24 names) from a seed derived from
+  the mission's id; handed in, the waiting household keeps that seed
+  (`TownLife::family_seeds`, absent from older records), so the family
+  that moves in is the one the mission named. "Build a house for the
+  Ashby family".
+- **Looks** (4.4): `settlement::record::Look` per building; a weathered
+  house is cut on its own and its faces (and rooms) added under the
+  `WEATHERED` names; a dark one has its room lights cleared. A template
+  house is dark once empty `dark_days`, and when weathered. The looks are
+  read when the town is cut, so a change shows when the town next stands.
+- **Boundary stones** (4.4): `boundary_stone` in `wall_props.glb` (baked
+  by `tools/art/wall_props.py`, the settlement stone texture), twelve set
+  evenly round the claim's edge on the natural ground, none in the sea,
+  spawned with the town.
+- **Asks by stage** (4.5): `Board::asked_staged`: a hamlet asks for
+  nothing, a village for all but the church, a town for any; a town with
+  no record asks by its kind as before.
 
 ## Risks / Trade-offs
 

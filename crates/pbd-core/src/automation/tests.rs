@@ -517,6 +517,22 @@ fn a_hired_hand_works_by_day_for_wages() {
     assert!((worked - day).abs() < 1e-6, "two half days: {worked}");
 }
 
+/// Task 3.5: a hand is hired at a board for a grinder or a mixer only,
+/// paid ahead from today, and the same hire again pays more days; a hand
+/// gone is hired anew.
+#[test]
+fn a_hand_is_hired_at_the_board_for_a_hand_station() {
+    let h = &s().hired_hand;
+    assert!(hire_at_board(h, Material::Windmill, None, 1, 5).is_none());
+    let (hand, wage) = hire_at_board(h, Material::Grinder, None, 1, 5).unwrap();
+    assert_eq!((hand.paid_to_day, wage), (5 + HIRE_DAYS, 3 * HIRE_DAYS));
+    let (more, _) = hire_at_board(h, Material::Grinder, Some(&hand), 2, 6).unwrap();
+    assert_eq!((more.person, more.paid_to_day), (1, 5 + 2 * HIRE_DAYS));
+    let late = 5 + HIRE_DAYS + 2;
+    let (anew, _) = hire_at_board(h, Material::Mixer, Some(&hand), 2, late).unwrap();
+    assert_eq!((anew.person, anew.paid_to_day), (2, late + HIRE_DAYS));
+}
+
 /// Task 2.8: the fence turns a predator in a Survival world only, draws
 /// only while one is near, and cannot be set in an Explorer world.
 #[test]
