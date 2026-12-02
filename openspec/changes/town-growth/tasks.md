@@ -25,37 +25,37 @@ founding, the town builds nothing, house missions grow it.
 
 ## 2. The steward (the part of `world-persistence` decision 7 this needs)
 
-- [ ] 2.1 `pbd_core::records`: a world clock in world days, a process with an
+- [x] 2.1 `pbd_core::records`: a world clock in world days, a process with an
       id and a period, `evaluated_through` per process in the record store.
-- [ ] 2.2 The steward runs due periods in order at load and each world day,
+- [x] 2.2 The steward runs due periods in order at load and each world day,
       writing accepted proposals as authored lines through the yield set.
-- [ ] 2.3 Test: closed form equals stepwise for a test process; the clock
+- [x] 2.3 Test: closed form equals stepwise for a test process; the clock
       does not move while the world is closed.
 
 ## 3. The rules in `pbd-core`
 
-- [ ] 3.1 `assets/config/town_growth.ron` and its validated `Tunables`
+- [x] 3.1 `assets/config/town_growth.ron` and its validated `Tunables`
       (claim radii and gap, plot size, needs per resident, food values, job
       counts, stage thresholds 8 and 24, days to dark and to weathered,
       `open_wants`, each want's coins).
-- [ ] 3.2 `town_plan` and `town_life` records, schema 1, with round-trip
+- [x] 3.2 `town_plan` and `town_life` records, schema 1, with round-trip
       tests.
-- [ ] 3.3 `plot_check`: claim, contiguity, size, street frontage, overlap;
+- [x] 3.3 `plot_check`: claim, contiguity, size, street frontage, overlap;
       a test per refusal.
-- [ ] 3.4 `needs`: the five shares from records; tests per need; power
+- [x] 3.4 `needs`: the five shares from records; tests per need; power
       never gates a stage.
-- [ ] 3.5 `step`: move in (a handed-in house's family first), leave,
+- [x] 3.5 `step`: move in (a handed-in house's family first), leave,
       stages, wants; tests for each scenario in the spec.
-- [ ] 3.6 `wants_to_missions` and `handed_in`: the want missions of design
+- [x] 3.6 `wants_to_missions` and `handed_in`: the want missions of design
       5 on the board as `town-want` jobs, at most `open_wants`; a house
       mission handed in by a finished house with beds on a house plot or in
       the claim; tests.
-- [ ] 3.7 A test that the growth process proposes no site, piece or paved
+- [x] 3.7 A test that the growth process proposes no site, piece or paved
       cell, ever (G21).
-- [ ] 3.8 World towns' `town_life` and `town_plan` on first run, the growth
+- [ ] 3.8 (2026-12-01: `town_life` and `town_plan` written by `Creation` the first time the steward meets a town, its stage, households and claim, tested in `pbd-app` `town_growth::tests`; left: the layout rule's first plots and their digest test, the plan is written with none) World towns' `town_life` and `town_plan` on first run, the growth
       layout rule (version 1) and a digest test of its plots for a fixed
       seed.
-- [ ] 3.9 Weathering only on template houses; "Mend the house" clears it;
+- [ ] 3.9 (2026-12-01: an empty template house weathers after `weathered_days` and a player's never does, `only_template_houses_weather`; left: Mend the house) Weathering only on template houses; "Mend the house" clears it;
       a test that a player's house is never weathered.
 
 ## 4. The game (`pbd-app`)

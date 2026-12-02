@@ -383,13 +383,15 @@ pub fn choices(
     save: Option<Res<WorldSave>>,
     mut choices: ResMut<PlanChoices>,
     mut mode: ResMut<BuildMode>,
+    locks: Option<Res<pbd_app::missions::RecipeLocks>>,
 ) {
     let mine = save
         .as_deref()
         .map(|s| pbd_core::building::site::blueprints(&s.records))
         .unwrap_or_default();
     let stamp = (usize::from(in_hand.0.is_some()), mine.len());
-    if !in_hand.is_changed() && choices.1 == stamp && !choices.0.is_empty() {
+    let relocked = locks.as_ref().is_some_and(|l| l.is_changed());
+    if !in_hand.is_changed() && !relocked && choices.1 == stamp && !choices.0.is_empty() {
         return;
     }
     let mut list: Vec<InHand> = in_hand.0.iter().cloned().collect();
@@ -406,6 +408,12 @@ pub fn choices(
         .presets
         .walls
         .iter()
+        // A wall preset its plan recipe still holds shut is not offered
+        // (`infrastructure-missions` 3.3).
+        .filter(|w| {
+            pbd_core::building::plan_recipe_of(&w.id)
+                .is_none_or(|code| locks.as_ref().is_none_or(|l| l.locked(code).is_none()))
+        })
         .map(|w| Traced::Wall(w.id.clone()))
         .chain(
             data.presets

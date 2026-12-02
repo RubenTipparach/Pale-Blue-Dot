@@ -386,6 +386,36 @@ steps every town (decision 11 runs it):
   and the numbers 16 and 48; the mockup session redraws them to these
   answers.
 
+## As built (2026-12-01)
+
+Recommendations taken (ask only with screenshots), where the build had to
+choose:
+- **The steward** is `pbd_core::records::steward`: one `steward` record
+  (id 0) maps each process to its last stepped period. A process first met
+  steps only its current period. The game's `town_growth::steward` runs
+  when the world day changes and at load.
+- **Want missions** are board jobs of the kinds that already count:
+  `Build` for a house, a well, a market, work, an inn and a wall (`raise
+  <site>:<preset>`, any preset that counts for the want), `Gather` for food
+  (`sell <site>:<food>`). So `ask` and `commission` count a handed-in house
+  mission with no new job kind. A want's id is derived from the town, the
+  want and how many of it were handed in. Street and power wants are
+  listed but not posted until the plan's streets and the town's power
+  counting exist.
+- **Food sold** is tallied in the player's own `town_sold` record as it is
+  sold; the town's `town_life` keeps the last tally it counted. The
+  player's line never touches `town_life`, so the world's step always
+  passes the yield set.
+- **A world town's template** counts for its founding people: water, work
+  and a market (every town has a trader), an inn or a workshop where its
+  buildings' names say so. Its houses are its buildings whose names hold
+  `template_house_words`, `template_beds` each; its first people are two
+  thirds of those beds. A player's finished site in the claim counts by
+  its preset (`buildings` in `town_growth.ron`).
+- **Not built yet**: the layout rule's first plots (the plan is written
+  with none), the plan screen, mending a weathered house, households drawn
+  as townsfolk, the weathered textures.
+
 ## Risks / Trade-offs
 
 - **The steward is not built.** The growth process needs it. Task 2 builds

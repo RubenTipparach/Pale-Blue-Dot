@@ -85,8 +85,11 @@ after `early-power`, whose network every powered piece draws on, and beside
       on the windmill's and the saw bench's panels, each store's slots
       beside the pack (the loader's and unloader's boats in their own
       slots), the state on the eye's line, and the drive's state on the
-      station panel's line (2026-12-01). Left: the hired hand's hiring at a
-      town's board; and how it
+      station panel's line (2026-12-01). The hired hand's hiring at a
+      town's board (2026-12-01): a Hands heading lists the player's grinders
+      and mixers, HIRE pays `HIRE_DAYS` of wages out of the purse and
+      writes the `hired-hand` record in one line, `automation::hire_at_board`
+      (`a_hand_is_hired_at_the_board_for_a_hand_station`). Left: how it
       all plays, for the desktop session's playtest.
 
 ## 4. Proof

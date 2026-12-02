@@ -71,14 +71,20 @@ of this is done in this round.
       count `raise` by cells and are live; since 2026-12-01 a finished wall
       raises `build wall-gate` with its gate and `build walled` when closed
       round a town's anchor, `events::wall_raised` from
-      `construction::site_happenings`, tested; left: the `bp-*` unlocks stay
-      awaited until those presets are recipes) The Town walls branch on `raise` by preset and cells and
+      `construction::site_happenings`, tested; since 2026-12-01 the wall
+      presets are plan recipes, `building::PLAN_RECIPES`, shut in the
+      planner by the one lock rule until their wall mission is done or the
+      world has one, `the_wall_presets_are_plan_recipes_the_wall_missions_open`;
+      left: `bp-market` and `bp-well` stay awaited, the town tree's well
+      mission builds a well before this tree opens) The Town walls branch on `raise` by preset and cells and
       `walled`, with `building-planner` task 5.4's wall presets; `bp-well`
       with the well preset. (Was the Civil works branch, dropped 2026-11-29.)
-- [ ] 3.4 (`ask` and `commission` count asked structures handed in,
-      `job build`, and are live; `grow` waits on town growth's stages: its
-      households and daily step, `town-growth` 2 and 3, are not built, so
-      no stage is reached to count, 2026-12-01)
+- [x] 3.4 (`ask` and `commission` count asked structures handed in,
+      `job build`, and are live; since 2026-12-01 town growth's want
+      missions are `Build` jobs, so a handed-in house mission counts, and
+      the steward raises `grow stage` when a town reaches a stage, so
+      `grow` is live: `the_waiting_missions_are_pending_and_block_nothing`,
+      `town_growth::tests`)
       `ask` and `grow`, with town growth on the grid (M15, M22): `ask`
       counts a handed-in want mission, the house mission first
       (`town-growth` design 5).

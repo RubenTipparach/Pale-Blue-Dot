@@ -24,7 +24,10 @@
 (
     awaited: [
         "wall-tower",
-        "bp-palisade", "bp-stone-wall", "bp-stone-wall-towers", "bp-market", "bp-well",
+        // The wall presets' plan recipes are `building::PLAN_RECIPES`; the
+        // market's and the well's wait (the town tree's well mission builds
+        // a well before this tree opens).
+        "bp-market", "bp-well",
         "milestone", "loaf",
     ],
     missions: [

@@ -23,6 +23,25 @@ pub mod site;
 pub mod wall;
 pub mod well;
 
+/// The planner's plan recipes (`infrastructure-missions` 3.3): a code a
+/// mission unlocks, and the presets it opens in the planner. A preset no
+/// code names is open; one a code names is shut until a mission naming the
+/// code is done, by the one lock rule every station's recipe uses
+/// (`missions::recipe_open_in`), or the world already has a site of it.
+pub const PLAN_RECIPES: &[(&str, &[&str])] = &[
+    ("bp-palisade", &["palisade"]),
+    ("bp-stone-wall", &["stone-wall"]),
+    ("bp-stone-wall-towers", &["stone-wall-towers"]),
+];
+
+/// The plan recipe that opens `preset`, if one does.
+pub fn plan_recipe_of(preset: &str) -> Option<&'static str> {
+    PLAN_RECIPES
+        .iter()
+        .find(|(_, presets)| presets.contains(&preset))
+        .map(|(code, _)| *code)
+}
+
 #[cfg(test)]
 mod planner_tests;
 #[cfg(test)]

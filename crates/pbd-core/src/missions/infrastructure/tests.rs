@@ -101,7 +101,9 @@ fn the_shipped_infrastructure_tree_is_a_strict_tree_of_its_own() {
         assert_eq!(at.id, "grinder", "{} reaches the root", m.id);
         for code in &m.unlocks {
             assert!(
-                book.get(code).is_some() || file.awaited.contains(code),
+                book.get(code).is_some()
+                    || file.awaited.contains(code)
+                    || crate::building::plan_recipe_of(code.trim_start_matches("bp-")).is_some(),
                 "{}: unlocks {code}",
                 m.id
             );
@@ -205,12 +207,10 @@ fn a_plot_and_a_building_count_from_the_planner() {
 #[test]
 fn the_waiting_missions_are_pending_and_block_nothing() {
     let chain = infra_chain();
-    // Town growth waits (`infrastructure-missions` 3.4).
-    for id in ["grow"] {
-        assert!(chain.get(id).unwrap().pending.is_some(), "{id} waits");
-    }
-    // 3.1, 3.3, 3.5 and 3.6: raised by the game's rules now.
+    // 3.1, 3.3, 3.4, 3.5 and 3.6: raised by the game's rules now; `grow`
+    // by town growth's steward.
     for id in [
+        "grow",
         "two-towns",
         "wall-gate",
         "walled",
@@ -385,4 +385,27 @@ fn a_site_is_named_by_its_preset() {
     assert_eq!(site_name(&body(Some("inn"))), "inn");
     assert_eq!(site_name(&body(None)), "custom");
     assert_eq!(raised(&body(Some("house"))), ("house".to_string(), 1));
+}
+
+/// Task 3.3: the wall presets are plan recipes the Town walls branch
+/// unlocks: shut by the one lock rule until their mission is done, and the
+/// catalog knows them, so no mission naming them waits.
+#[test]
+fn the_wall_presets_are_plan_recipes_the_wall_missions_open() {
+    let infra = infra_chain();
+    let mut ip = Progress::default();
+    for (code, presets) in crate::building::PLAN_RECIPES {
+        assert!(catalog(&shipped_book()).recipes.contains(*code));
+        for p in *presets {
+            assert_eq!(crate::building::plan_recipe_of(p), Some(*code));
+        }
+        let m = infra.unlocked_by(code).expect("a wall mission opens it");
+        assert!(m.pending.is_none(), "{} is live", m.id);
+        assert!(!recipe_open_in(&[(&infra, &ip)], code, &[], false));
+        // A world that already has one keeps it.
+        assert!(recipe_open_in(&[(&infra, &ip)], code, &[], true));
+        ip.done.insert(m.id.clone());
+        assert!(recipe_open_in(&[(&infra, &ip)], code, &[], false));
+    }
+    assert_eq!(crate::building::plan_recipe_of("cottage"), None);
 }

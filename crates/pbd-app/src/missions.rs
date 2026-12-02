@@ -565,6 +565,25 @@ pub fn refresh_locks(
             now.insert(recipe.code.clone(), m.title.clone());
         }
     }
+    // The planner's plan recipes (`infrastructure-missions` 3.3): held
+    // where the world already has a site of one of its presets.
+    let sited: std::collections::BTreeSet<String> = save
+        .as_deref()
+        .map(|s| {
+            pbd_core::building::site::sites(&s.records)
+                .values()
+                .map(pbd_core::missions::infrastructure::site_name)
+                .collect()
+        })
+        .unwrap_or_default();
+    for (code, presets) in pbd_core::building::PLAN_RECIPES {
+        let holds = presets.iter().any(|p| sited.contains(*p));
+        if !pbd_core::missions::recipe_open_in(&trees, code, &[], holds)
+            && let Some(m) = trees.iter().find_map(|(c, _)| c.unlocked_by(code))
+        {
+            now.insert((*code).to_string(), m.title.clone());
+        }
+    }
     if locks.0 != now {
         locks.0 = now;
     }

@@ -1531,6 +1531,30 @@ pub fn hand_work_s(s: &HiredHandSettings, hand: &HiredHand, from_s: f64, to_s: f
     total
 }
 
+/// Game days a hire at a town's board pays for at once (`early-automation`
+/// 3.5; recommendation taken, ask only with screenshots).
+pub const HIRE_DAYS: u64 = 3;
+
+/// Hire a hand at a town's board for the station `station` drives, or pay
+/// the one it has for [`HIRE_DAYS`] more (`early-automation` 3.5): the hand
+/// after and the wage, coins. A hand that has left (a whole day unpaid) is
+/// hired anew from today. `None` for a station no hand works.
+pub fn hire_at_board(
+    s: &HiredHandSettings,
+    material: Material,
+    current: Option<&HiredHand>,
+    person: u64,
+    day: u64,
+) -> Option<(HiredHand, u64)> {
+    if drive_of(material) != Some(Drive::Hand) {
+        return None;
+    }
+    Some(match current {
+        Some(h) if !h.gone(day) => h.pay(s, HIRE_DAYS, day),
+        _ => HiredHand::hire(s, person, day, HIRE_DAYS),
+    })
+}
+
 // ---- The electric fence (A9) -----------------------------------------------
 
 /// Whether a fence turns a predator `cells` away (A9): only in a Survival

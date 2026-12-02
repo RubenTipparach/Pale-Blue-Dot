@@ -498,6 +498,9 @@ pub enum TalkAction {
     Shelf(List, Option<Shelf>),
     /// Buy a horse (`land-transport` design 10): a kept animal, not a good.
     BuyHorse,
+    /// Hire a hand for a station, or pay it more days (`early-automation`
+    /// 3.5): the station's record id and block.
+    Hire(u64, pbd_core::terrain::Material),
 }
 
 #[derive(Component)]
@@ -978,6 +981,9 @@ pub fn act(shop: &mut Shop, town: &TownInfo, action: &TalkAction) -> Option<Loca
             .hand_in(town, *id)
             .map(|j| tr_with("jobs.paid", &[("coins", &j.reward)])),
         TalkAction::Abandon(id) => shop.abandon(*id).map(|_| tr("jobs.abandoned_line")),
+        TalkAction::Hire(station, material) => shop
+            .hire(town, *station, *material)
+            .map(|coins| tr_with("jobs.hired_line", &[("coins", &coins)])),
         _ => return None,
     };
     Some(result.unwrap_or_else(Why::words))
@@ -1854,9 +1860,20 @@ fn paint_board(
                 .as_deref()
                 .map_or(0, |s| pbd_app::economy::goodwill_of(s, town.site).points);
             let hour = p.sun.clock.hour();
+            // The town's want missions (`town-growth` design 5) after them.
+            let wants = p.save.as_deref().map_or_else(Vec::new, |s| {
+                pbd_app::town_growth::want_jobs(
+                    s,
+                    town.site,
+                    pbd_app::town_growth::tunables(),
+                    &p.cfg.values,
+                )
+            });
+            let gone = eco.jobs.gone();
             board
-                .posted(town.as_town(), day, goodwill, &eco.jobs.gone())
+                .posted(town.as_town(), day, goodwill, &gone)
                 .into_iter()
+                .chain(wants.into_iter().filter(|j| !gone.contains(&j.id)))
                 .filter(|j| pbd_core::economy::jobs::shown_at(j, hour))
                 .collect::<Vec<_>>()
         };
@@ -1866,6 +1883,33 @@ fn paint_board(
         for job in posted {
             let action = Some(TalkAction::Take(job.id));
             entries.push(Entry::Job(job, Vec::new(), action, tr("jobs.take")));
+        }
+        // Hands for the player's grinders and mixers (`early-automation`
+        // 3.5): hire one, or pay the one there more days.
+        if let Some(save) = p.save.as_deref() {
+            let day = p.sun.clock.day();
+            let hands: Vec<_> = pbd_core::automation::stations_of(&save.edits)
+                .into_iter()
+                .filter(|s| {
+                    pbd_core::automation::drive_of(s.material)
+                        == Some(pbd_core::automation::Drive::Hand)
+                })
+                .collect();
+            if !hands.is_empty() {
+                entries.push(Entry::Heading(tr("jobs.hands")));
+            }
+            for st in hands {
+                let hand = pbd_core::automation::hand_of(&save.records, st.id);
+                let name = pbd_core::inventory::Item::Block(st.material).name();
+                let text = match hand.filter(|h| !h.gone(day)) {
+                    Some(h) if !h.wages_due(day) => {
+                        tr_with("jobs.hand_paid", &[("station", &name)])
+                    }
+                    Some(_) => tr_with("jobs.hand_due", &[("station", &name)]),
+                    None => tr_with("jobs.hand_none", &[("station", &name)]),
+                };
+                entries.push(Entry::Hand(text, TalkAction::Hire(st.id, st.material)));
+            }
         }
     }
     let held = scroll.drag.is_some_and(|d| d.0 == List::Board);
@@ -1907,6 +1951,23 @@ fn paint_board(
                                 .with_children(|r| menu::section(r, text));
                             }
                             Entry::Line(text) => line(rows, text, ui_kit::TEXT_DIM),
+                            Entry::Hand(text, action) => {
+                                rows.spawn(Node {
+                                    align_items: AlignItems::Center,
+                                    column_gap: px(6),
+                                    ..default()
+                                })
+                                .with_children(|row| {
+                                    row.spawn((
+                                        KitText::new(text, ui_kit::TEXT).shadow(ui_kit::INK),
+                                        Node {
+                                            width: px(286),
+                                            ..default()
+                                        },
+                                    ));
+                                    button(row, kit, tr("jobs.hire"), action, 56.0);
+                                });
+                            }
                             Entry::Job(job, counts, action, label) => job_row(
                                 rows,
                                 (kit, coin, well, p.lost.as_deref().map(|l| &l.0)),
@@ -1938,6 +1999,8 @@ enum Entry {
     Heading(Localized),
     Line(Localized),
     Job(Job, Vec<u32>, Option<TalkAction>, Localized),
+    /// A station a hand may be hired for, and its button.
+    Hand(Localized, TalkAction),
 }
 
 /// What a job row's well paints from: the icons, the images, the fish ids.

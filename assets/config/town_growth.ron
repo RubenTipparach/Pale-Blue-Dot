@@ -1,0 +1,82 @@
+// Town growth (pbd_core::town_growth, `town-growth` design 1 to 11): the
+// numbers the daily step reads. Every one a recommendation taken (ask only
+// with screenshots) but the stage thresholds, the owner's (G22: "Smaller:
+// 8 and 24").
+(
+    // A claim's radius in cells at hamlet, village and town, and the gap
+    // kept to another town's claim.
+    claim_cells: (8, 12, 16),
+    claim_gap_cells: 6,
+    // A plot is 1 to this many whole cells.
+    plot_cells_max: 12,
+    village_at: 8,
+    town_at: 24,
+    // Food a resident eats a world day; a week of it tops up a new record.
+    food_per_resident: 1.0,
+    store_days_start: 7,
+    // A want for food is posted under this many days in store.
+    food_low_days: 3,
+    // One well serves this many; open water in the claim serves this many.
+    well_serves: 16,
+    open_water_serves: 8,
+    // Jobs wanted per resident, and the share of them a household moving
+    // in needs.
+    jobs_per_resident: 0.5,
+    work_met_share: 0.75,
+    // Days short of food or water before a household leaves.
+    short_days_to_leave: 3,
+    // An empty house goes dark, then (a template house only) weathers.
+    dark_days: 10,
+    weathered_days: 30,
+    // The want missions open on a board at once.
+    open_wants: 3,
+    // A field cell's and a pen's food a day, worked.
+    field_cell_food: 0.5,
+    pen_food: 2.0,
+    // What a good feeds, by code (design 6).
+    food: {
+        "wheat": 1.0,
+        "egg": 1.0,
+        "milk": 1.0,
+        "raw-meat": 2.0,
+    },
+    // A fish of any kind feeds this much; a cooked dish this much.
+    fish_food: 2.0,
+    dish_food: 3.0,
+    // What a finished building of the planner counts for, by preset id.
+    buildings: {
+        "hut": (beds: 1),
+        "cottage": (beds: 2),
+        "house": (beds: 4),
+        "townhouse": (beds: 6),
+        "tower": (beds: 1),
+        "workshop": (jobs: 3, workshop: true),
+        "shop": (jobs: 2, market: true),
+        "trading-post": (jobs: 2, market: true),
+        "barn": (jobs: 1),
+        "stable": (jobs: 1),
+        "warehouse": (jobs: 1),
+        "inn": (beds: 3, jobs: 3, inn: true),
+        "church": (jobs: 1),
+        "well": (water: 16),
+        "well-house": (water: 16),
+    },
+    // A world town's template building is a house when its name holds one
+    // of these words, with this many beds.
+    template_house_words: ["house", "hut", "cottage", "igloo"],
+    template_beds: 3,
+    template_inn_words: [" inn"],
+    template_workshop_words: ["smithy", "forge"],
+    // Each want mission's coins (design 5).
+    coins: {
+        house: 40,
+        food: 1,
+        well: 30,
+        market: 30,
+        work: 30,
+        inn: 50,
+        street: 15,
+        power: 20,
+        wall: 80,
+    },
+)

@@ -1607,11 +1607,20 @@ jobs:
     cottage: a cottage
     house: a house
     inn: an inn
+    palisade: a town wall
     shop: a shop
     trading-post: a trading post
+    well: a well
+    workshop: a workshop
   done_notice: Job done
   escort_marker: Trader
+  hand_due: "{station}: wages due"
   hand_in: HAND IN
+  hand_none: "{station}: no hand"
+  hand_paid: "{station}: hand at work"
+  hands: Hands
+  hire: HIRE
+  hired_line: "Wages paid: {coins} coins"
   kind:
     build: "Build {thing}  {have}/{count}"
     cook: "Cook {count} {thing}  {have}/{count}"

@@ -236,7 +236,7 @@ impl Kind {
     /// `Drink`, `Kill`, `Cool`, `Warm`, `Wear`, `DriveOff`, `Relight` and
     /// `Douse` come with the survival mechanics; until then those missions
     /// stay open and uncounted rather than hidden.
-    pub const LIVE: [Kind; 72] = [
+    pub const LIVE: [Kind; 73] = [
         Kind::Gather,
         Kind::Craft,
         Kind::Place,
@@ -304,7 +304,8 @@ impl Kind {
         // `infrastructure-missions` 3.5 and 3.6: the power tick and the
         // automation's settle raise these (`infrastructure::events`).
         // `Drive` from fittings and the windmill's floor (`early-power`
-        // "Fittings"); `Grow` waits for town growth.
+        // "Fittings"); `Grow` from town growth's steward, a stage reached.
+        Kind::Grow,
         Kind::Rise,
         Kind::Drive,
         Kind::Grind,
@@ -605,6 +606,10 @@ impl Catalog {
                     .made
                     .insert(item_code(crate::inventory::Item::Tool(*tool)));
             }
+        }
+        // The planner's plan recipes: a mission's unlock opens a preset.
+        for (code, _) in crate::building::PLAN_RECIPES {
+            catalog.recipes.insert((*code).to_string());
         }
         catalog
     }

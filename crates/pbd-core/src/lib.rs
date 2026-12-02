@@ -70,6 +70,7 @@ pub mod station;
 pub mod survival;
 pub mod terrain;
 pub mod topology;
+pub mod town_growth;
 pub mod townsfolk;
 pub mod tree_bake;
 pub mod tree_kit;

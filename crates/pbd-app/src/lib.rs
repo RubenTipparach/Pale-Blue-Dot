@@ -102,6 +102,7 @@ pub mod survival;
 #[cfg(feature = "desktop")]
 pub mod tone;
 #[cfg(feature = "desktop")]
+pub mod town_growth;
 pub mod town_missions;
 pub mod towns;
 pub mod townsfolk;

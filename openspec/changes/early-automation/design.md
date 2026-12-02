@@ -695,8 +695,12 @@ listed here.
   Its draw reads a predator near from `AutomationNow::fence_alarm`, which
   the hunt does not fill yet, so a fence draws nothing. Recommendation
   taken (ask only with screenshots).
-- **The hired hand's rule is built** (its day, wages and leaving); hiring
-  one at a town's board is `townsfolk`'s panel and is not built here.
+- **The hired hand's rule is built** (its day, wages and leaving), and
+  hiring at a town's board (2026-12-01): the board's Hands heading lists
+  the player's grinders and mixers; HIRE pays `HIRE_DAYS` (3) of wages
+  ahead, or more days to a hand already there, and a hand gone a whole day
+  unpaid is hired anew. The wage is the purse's new `hire` reason, a spend.
+  Recommendation taken (ask only with screenshots).
 - **Protocol 7.** `Request::Order` (the recipe by its code's hash, 0 for
   none) and `Request::Lever`, with `Refusal::NoOrder` and
   `Refusal::NoSwitch`; the minimum is 7. Recommendation taken (ask only
