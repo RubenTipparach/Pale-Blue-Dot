@@ -533,6 +533,7 @@ mod tests {
             bill: pbd_core::building::site::BILL_CEMENT,
             well: None,
             aqueduct: None,
+            yard: None,
         };
         let records_before;
         {

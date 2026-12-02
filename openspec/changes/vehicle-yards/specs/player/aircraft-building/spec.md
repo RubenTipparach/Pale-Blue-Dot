@@ -79,3 +79,14 @@ Leaving it SHALL change its occupancy, never its existence.
 - **WHEN** a player paints a nose number, leaves the aircraft on the apron and
   reloads
 - **THEN** it stands where it was left, with the same number
+
+### Requirement: An airship is built only in a hangar big enough for it
+
+An airship, like every aircraft, SHALL be built only at a hangar's workbench,
+and it SHALL be refused when its length or its envelope's height does not
+clear the bay it is built in.
+
+#### Scenario: An airship too tall for its bay is refused
+
+- **WHEN** an airship's envelope stands taller than its hangar bay's door
+- **THEN** the builder refuses it, naming the bay's height

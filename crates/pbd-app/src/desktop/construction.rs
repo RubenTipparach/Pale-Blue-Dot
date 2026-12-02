@@ -1616,6 +1616,7 @@ pub fn open_from_build_mode(
                     bill: pbd_core::building::site::BILL_CEMENT,
                     well: None,
                     aqueduct: None,
+                    yard: None,
                 });
                 planner.editing = Some(0);
                 open_planner(
@@ -1821,6 +1822,7 @@ pub fn set_out_here(
         bill: pbd_core::building::site::BILL_CEMENT,
         well: None,
         aqueduct: None,
+        yard: None,
     };
     let id = set_out(save, &body)?;
     if in_hand.0.as_ref() == Some(hand) {
@@ -2028,6 +2030,7 @@ pub fn traced_here(
                 wall: None,
                 well: None,
                 aqueduct: Some(filled),
+                yard: None,
             };
             let reason = match &checked {
                 Err((why, _)) => Some(why.key().to_string()),
@@ -2092,6 +2095,7 @@ pub fn traced_here(
                     ground: g,
                 }),
                 aqueduct: None,
+                yard: None,
             };
             let Some((patch, charted)) = chart_site(&body) else {
                 return (none(None), None);
