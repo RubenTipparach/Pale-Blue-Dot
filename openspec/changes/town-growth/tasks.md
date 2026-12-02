@@ -75,3 +75,22 @@ founding, the town builds nothing, house missions grow it.
 - [ ] 4.6 For the desktop session's playtest: take a house mission, build
       the house, see the family move in; grow a town to a village; let its
       food fail; screenshots day and night.
+
+## 13. Town land (owner, 2026-12-02)
+
+- [x] 13.1 Write-up: design 13, the proposal, the spec delta ("Town land is protected").
+- [x] 13.2 The core rule `town_growth::land::land_at` and its tests (town cell refused, own plot allowed, outside free, the claim's edge).
+- [x] 13.3 The server refuses dig and place on town land as `Refusal::TownLand` (protocol 8), for the host and guests; test `a_guest_is_refused_on_town_land_and_builds_in_their_plot` (with an old edit kept).
+- [x] 13.4 The game says "Town land" on the press and on a place, from the same rule.
+- [ ] 13.5 Digging and placing in a town and in a painted plot: for the desktop session's playtest.
+
+## 14. Growth jobs (owner, 2026-12-02)
+
+- [x] 14.1 Write-up: design 14 (growth goals per stage, unlocks at plots, assemble jobs from the town stash, rewards, the stash, saves).
+- [x] 14.2 The mockup: M15 version 14, the Growth jobs scene (`towns.html#jobs`).
+- [ ] 14.3 Owner review of the Growth jobs mockup (the gate; approved means build).
+- [ ] 14.4 Core: `town_goals` record, the goal counts and their stage numbers in config, the unlock rule, with tests.
+- [ ] 14.5 Core: the town stash in `town_life` (serde default), filled by trade and deliveries, spent by assemble jobs, with tests.
+- [ ] 14.6 Game: the board's goals and stash, the assemble job setting out a site on its plot, stash-first bills and "you bring" items, locale keys.
+- [ ] 14.8 Core and game: what each built building gives the player (design 14.8) and the coin options (14.9); growth gates no mission or tech node (14.7), with a test.
+- [ ] 14.7 The goals, the unlock and an assemble job played through: for the desktop session's playtest.

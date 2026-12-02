@@ -1030,6 +1030,7 @@ pub fn weathered_texture(texture: &str) -> &str {
         .map_or(texture, |(_, to)| to)
 }
 
+pub mod land;
 pub mod layout;
 
 #[cfg(test)]

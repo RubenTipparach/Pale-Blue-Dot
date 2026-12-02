@@ -57,6 +57,11 @@ pub struct NightLightsConfig {
     pub player_full_count: u32,
     /// The points' grid in a group of the player's lights, metres.
     pub player_spacing_m: f32,
+    /// A city's light (a world with cities, `intro-cutscene` 23y): its
+    /// brightness at full night and its points' grid, metres. Sparser than a
+    /// town's, or a city a kilometre wide reads from orbit as a solid disc.
+    pub city_brightness: f32,
+    pub city_spacing_m: f32,
 }
 
 impl NightLightsConfig {
@@ -102,6 +107,8 @@ impl NightLightsConfig {
             return Err("player_full_count must be at least one".into());
         }
         positive("player_spacing_m", self.player_spacing_m)?;
+        not_negative("city_brightness", self.city_brightness)?;
+        positive("city_spacing_m", self.city_spacing_m)?;
         Ok(())
     }
 }
@@ -242,6 +249,82 @@ pub fn player_clusters(lamps: &[Vec3], radius_m: f32, config: &NightLightsConfig
             }
         })
         .collect()
+}
+
+/// A city world's far lights (`intro-cutscene` design 23y): its fields'
+/// towns joined into one light per city, since a city is hundreds of towns
+/// and the terrain pass draws at most a few dozen lights. Towns whose
+/// footprints are within `link_m` of each other are one group; a group of
+/// three or more is a light at its towns' mean direction, reaching its
+/// furthest town plus `footprint_m`, at `city_brightness` on `city_spacing_m`. Every other
+/// site keeps its own light ([`site_light`]). In site order, groups by their
+/// first town.
+pub fn city_lights(
+    sites: &[Site],
+    footprint_m: f32,
+    link_m: f32,
+    radius_m: f32,
+    config: &NightLightsConfig,
+) -> Vec<FarLight> {
+    let town = |s: &Site| matches!(s.kind, SiteKind::Walled | SiteKind::Village);
+    let n = sites.len();
+    let mut parent: Vec<usize> = (0..n).collect();
+    fn root(parent: &mut [usize], mut i: usize) -> usize {
+        while parent[i] != i {
+            parent[i] = parent[parent[i]];
+            i = parent[i];
+        }
+        i
+    }
+    let reach = 2.0 * footprint_m + link_m;
+    for i in 0..n {
+        if !town(&sites[i]) {
+            continue;
+        }
+        for j in i + 1..n {
+            if town(&sites[j])
+                && crate::sites::arc_m(sites[i].direction, sites[j].direction, radius_m) <= reach
+            {
+                let (a, b) = (root(&mut parent, i), root(&mut parent, j));
+                if a != b {
+                    parent[a.max(b)] = a.min(b);
+                }
+            }
+        }
+    }
+    let mut groups: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
+    for i in 0..n {
+        let r = root(&mut parent, i);
+        groups.entry(r).or_default().push(i);
+    }
+    let mut out = Vec::new();
+    for (first, members) in groups {
+        if members.len() < 3 || !town(&sites[first]) {
+            out.extend(
+                members
+                    .iter()
+                    .filter_map(|&i| site_light(&sites[i], config)),
+            );
+            continue;
+        }
+        let centre = members
+            .iter()
+            .map(|&i| sites[i].direction)
+            .sum::<Vec3>()
+            .normalize_or(sites[first].direction);
+        let far = members
+            .iter()
+            .map(|&i| crate::sites::arc_m(centre, sites[i].direction, radius_m))
+            .fold(0.0_f32, f32::max);
+        out.push(FarLight {
+            direction: centre,
+            radius_m: far + footprint_m,
+            brightness: config.city_brightness,
+            seed: mix(sites[first].id ^ 0x6369_7479),
+            spacing_m: config.city_spacing_m,
+        });
+    }
+    out
 }
 
 fn smooth(a: f32, b: f32, x: f32) -> f32 {

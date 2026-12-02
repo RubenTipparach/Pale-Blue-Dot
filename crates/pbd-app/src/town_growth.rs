@@ -78,6 +78,23 @@ pub fn plan_of(save: &WorldSave, site: u32) -> Option<TownPlan> {
         .and_then(|r| r.read())
 }
 
+/// What `cell` is to this game's player (player 0, the in-process
+/// server's) over the save's town plans: the server's own rule
+/// (`town-growth` design 13), read here to say why before it refuses.
+pub fn land_of(save: &WorldSave, cell: u32) -> pbd_core::town_growth::land::Land {
+    let plans: Vec<(u64, TownPlan)> = save
+        .records
+        .of_kind(PLAN_KIND)
+        .filter_map(|r| Some((r.id, r.read::<TownPlan>()?)))
+        .collect();
+    pbd_core::town_growth::land::land_at(
+        plans.iter().map(|(site, plan)| (*site, plan)),
+        cell,
+        0,
+        crate::planet::terrain::terrain_config().radius_m,
+    )
+}
+
 /// The food sold at each town so far.
 pub fn sold_of(save: &WorldSave) -> BTreeMap<u32, f32> {
     save.records
@@ -304,7 +321,7 @@ pub fn first_plots(save: &WorldSave, held: &Held, seed: u64) -> Vec<growth::Plot
 /// a windmill feeds, within the town's claim.
 pub fn lined_towns(save: &WorldSave, towns: &Towns, now: &crate::power::PowerNow) -> BTreeSet<u32> {
     use pbd_core::power::NodeKind;
-    let radius_m = crate::planet::PLANET_RADIUS;
+    let radius_m = crate::planet::planet_radius();
     let fed: BTreeSet<_> = now
         .nodes
         .iter()
@@ -418,9 +435,9 @@ impl TownGrid {
 impl growth::Grid for TownGrid {
     fn distance(&self, a: u64, b: u64) -> u32 {
         match (self.direction(a), self.direction(b)) {
-            (Some(a), Some(b)) => {
-                (a.angle_between(b) * crate::planet::PLANET_RADIUS / growth::CELL_M).round() as u32
-            }
+            (Some(a), Some(b)) => (a.angle_between(b) * crate::planet::planet_radius()
+                / growth::CELL_M)
+                .round() as u32,
             _ => u32::MAX,
         }
     }
@@ -467,7 +484,7 @@ pub fn claim_cells(held: &Held, radius: u32) -> Vec<PlanCell> {
         at: up,
         streets: BTreeSet::new(),
     };
-    let per_cell = crate::planet::PLANET_RADIUS / growth::CELL_M;
+    let per_cell = crate::planet::planet_radius() / growth::CELL_M;
     let mut seen = BTreeSet::from([anchor]);
     let mut ring = vec![anchor];
     let mut out = Vec::new();
@@ -576,7 +593,7 @@ pub fn needs_now(
         pieces,
         sold,
         t,
-        crate::planet::PLANET_RADIUS,
+        crate::planet::planet_radius(),
     );
     Some(growth::needs(&life, &inputs, t))
 }
@@ -683,9 +700,9 @@ impl growth::Grid for CellGrid {
                 .and_then(pbd_core::cell_key::key_direction)
         };
         match (d(a), d(b)) {
-            (Some(a), Some(b)) => {
-                (a.angle_between(b) * crate::planet::PLANET_RADIUS / growth::CELL_M).round() as u32
-            }
+            (Some(a), Some(b)) => (a.angle_between(b) * crate::planet::planet_radius()
+                / growth::CELL_M)
+                .round() as u32,
             _ => 0,
         }
     }
@@ -710,7 +727,7 @@ pub fn step_towns_lined(
     today: u64,
     lined: &BTreeSet<u32>,
 ) -> Vec<pbd_core::missions::Happened> {
-    let radius_m = crate::planet::PLANET_RADIUS;
+    let radius_m = crate::planet::planet_radius();
     let mut held: Vec<&Held> = towns.held.iter().collect();
     held.sort_by_key(|h| h.site.id);
     // First met: the world's creation writes both records.

@@ -177,3 +177,37 @@ by one.
 
 - **WHEN** the steward steps three due days at once
 - **THEN** the records equal those of three single steps
+
+### Requirement: Town land is protected
+
+The server SHALL refuse every player's dig and place on a cell inside a
+town's claim (within its `town_plan` radius of the claim's centre, plus half
+a cell), as `TownLand`, except on a cell of a plot the town planner gave
+that same player; outside every claim it SHALL refuse nothing for being near
+a town. The rule SHALL be the same for single player and for every player of
+a multiplayer world, and it SHALL NOT change or remove an edit already saved.
+
+#### Scenario: A town cell
+
+- **WHEN** a player digs or places on a cell in a town's claim that is not in their own plot
+- **THEN** the server refuses it as town land, nothing is journaled, and the game says "Town land"
+
+#### Scenario: The player's own plot
+
+- **WHEN** a player digs or places on a cell of a plot the town planner gave them
+- **THEN** the edit is decided by the usual rules, as anywhere else
+
+#### Scenario: A guest
+
+- **WHEN** a guest in a hosted world digs in a town's claim outside their own plot
+- **THEN** the host's server refuses it as town land, as it refuses the host
+
+#### Scenario: Outside towns
+
+- **WHEN** a player digs or places on a cell in no town's claim
+- **THEN** nothing is refused for town land
+
+#### Scenario: An old save
+
+- **WHEN** a save holds an edit in what is now a town's claim
+- **THEN** the edit stays in its column; only new edits are refused

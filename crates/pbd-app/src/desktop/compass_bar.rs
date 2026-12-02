@@ -16,7 +16,7 @@ use bevy::image::ImageSampler;
 use bevy::prelude::*;
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 use pbd_app::compass::{self, CompassView, DIRECTIONS, MarkKind, Named, Place};
-use pbd_app::planet::PLANET_RADIUS;
+use pbd_app::planet::planet_radius;
 use pbd_app::saves::WorldSave;
 use pbd_app::sites::WorldSites;
 use pbd_app::ui_kit::Localized;
@@ -341,7 +341,7 @@ pub fn update(
         .map(|site| {
             (
                 site.name.as_str(),
-                Place::seen(view.up, site.direction, PLANET_RADIUS),
+                Place::seen(view.up, site.direction, planet_radius()),
             )
         })
         .filter(|(_, p)| p.distance_m <= compass::PLACE_REACH_M)
@@ -474,7 +474,7 @@ pub fn update(
         .chain(tick)
         .chain(pave)
         .chain(read.1.iter().map(|m| m.direction()))
-        .map(|d| Place::seen(view.up, d, PLANET_RADIUS))
+        .map(|d| Place::seen(view.up, d, planet_radius()))
         .collect();
     let on_bar = compass::waypoint_marks(heading, &waypoints);
     for (slot, mut node, mut image) in &mut pins {

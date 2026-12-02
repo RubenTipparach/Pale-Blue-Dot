@@ -445,7 +445,7 @@ impl pbd_server::Store for SaveStore<'_> {
             .as_dvec3()
             .normalize();
         let centre = direction
-            * (f64::from(crate::planet::PLANET_RADIUS)
+            * (f64::from(crate::planet::planet_radius())
                 + f64::from(pbd_core::column::layer_altitude(usize::from(layer)))
                 + 0.5);
         let id = self.save.next_drop_id();
@@ -479,6 +479,9 @@ impl pbd_server::Store for SaveStore<'_> {
     }
     fn record(&self, kind: &str, id: u64) -> Option<StoredRecord> {
         self.save.records.get(kind, id).cloned()
+    }
+    fn records_of(&self, kind: &str) -> Vec<StoredRecord> {
+        self.save.records.of_kind(kind).cloned().collect()
     }
     fn commit_record_with_hands(
         &mut self,
@@ -2489,7 +2492,7 @@ mod tests {
             assert_eq!(made[0].item, Item::Block(Material::Stone));
             let radius = made[0].position.length();
             assert!(
-                (radius - f64::from(crate::planet::PLANET_RADIUS)).abs() < 200.0,
+                (radius - f64::from(crate::planet::planet_radius())).abs() < 200.0,
                 "at the cell, in the body's frame: {radius}"
             );
             assert_eq!(save.carried.as_ref(), Some(&host), "still the host's");

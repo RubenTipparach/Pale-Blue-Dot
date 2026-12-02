@@ -143,13 +143,25 @@ pub fn player_lamps(edits: &Edits, yields: &YieldSet) -> Vec<Vec3> {
         .collect()
 }
 
+/// The sites of a world the intro cutscene visits (`intro-cutscene` 23y),
+/// while it is the live planet: their far lights are drawn in place of the
+/// save's world's, and the player's lights are not.
+#[derive(Resource, Default)]
+pub struct VisitedSites(pub Option<Vec<pbd_core::sites::Site>>);
+
 /// Rebuild the list when the sites or the edits have changed.
 pub fn gather(
     sites: Option<Res<WorldSites>>,
     save: Option<Res<WorldSave>>,
+    visited: Option<Res<VisitedSites>>,
     mut far: ResMut<FarLights>,
 ) {
-    let ready = sites.as_ref().and_then(|s| s.ready()).unwrap_or(&[]);
+    let visiting = visited.as_ref().and_then(|v| v.0.as_deref());
+    let save = save.filter(|_| visiting.is_none());
+    let ready = match visiting {
+        Some(sites) => sites,
+        None => sites.as_ref().and_then(|s| s.ready()).unwrap_or(&[]),
+    };
     let site_key = (
         ready.len(),
         ready.iter().map(|s| u64::from(s.id)).sum::<u64>(),
@@ -157,22 +169,33 @@ pub fn gather(
     let revision = save.as_ref().map_or(0, |s| s.edits.revision());
     // A world opened anew (the save inserted again) is rebuilt even where its
     // sites and revision happen to match the last world's.
-    let reopened = save.as_ref().is_some_and(|s| s.is_added());
+    let reopened = save.as_ref().is_some_and(|s| s.is_added())
+        || visited.as_ref().is_some_and(|v| v.is_changed());
     if far.built_from == Some((site_key, revision)) && !reopened {
         return;
     }
     let rules = far.rules.clone();
-    let mut lights: Vec<FarLight> = ready
-        .iter()
-        .filter_map(|site| night_lights::site_light(site, &rules))
-        .collect();
+    // A city world's towns show as a light per city (`intro-cutscene` 23y).
+    let mut lights: Vec<FarLight> = match crate::planet::terrain_config().cities {
+        Some(cities) => night_lights::city_lights(
+            ready,
+            cities.footprint_m,
+            60.0,
+            crate::planet::planet_radius(),
+            &rules,
+        ),
+        None => ready
+            .iter()
+            .filter_map(|site| night_lights::site_light(site, &rules))
+            .collect(),
+    };
     let towns = lights.len();
     let player = save
         .as_ref()
         .map(|save| {
             night_lights::player_clusters(
                 &player_lamps(&save.edits, &save.yields),
-                crate::planet::PLANET_RADIUS,
+                crate::planet::planet_radius(),
                 &rules,
             )
         })
@@ -197,6 +220,7 @@ pub struct NightLightsPlugin;
 impl Plugin for NightLightsPlugin {
     fn build(&self, app: &mut App) {
         app.insert_resource(FarLights::new(load_rules()))
+            .init_resource::<VisitedSites>()
             .add_plugins(ExtractResourcePlugin::<FarLights>::default())
             .add_systems(Update, gather);
     }
@@ -252,7 +276,7 @@ mod tests {
     fn the_players_far_light_appears_past_the_threshold() {
         let rules = load_rules();
         let threshold = rules.player_threshold;
-        let radius = crate::planet::PLANET_RADIUS;
+        let radius = crate::planet::planet_radius();
         let (below, below_yields) = torches(threshold - 1);
         assert_eq!(
             player_lamps(&below, &below_yields).len(),

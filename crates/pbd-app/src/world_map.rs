@@ -18,7 +18,7 @@
 //! The cache holds texels, not colours, so a repainted tile shows on the next
 //! start without a key that has to know about it.
 
-use crate::planet::{PLANET_RADIUS, terrain_config};
+use crate::planet::{planet_radius, terrain_config};
 use crate::saves::format::{material_code, material_of};
 use pbd_core::fauna::Environment;
 use pbd_core::geo;
@@ -46,7 +46,7 @@ pub fn level_size(level: usize) -> (usize, usize) {
 
 /// A level's pixel at the equator, metres.
 pub fn metres_per_pixel(level: usize) -> f32 {
-    std::f32::consts::TAU * PLANET_RADIUS / LEVELS[level] as f32
+    std::f32::consts::TAU * planet_radius() / LEVELS[level] as f32
 }
 
 /// Every texel of a block of a level, row by row, with a border of one pixel

@@ -2948,3 +2948,49 @@ fn the_settlement_textures_are_there_at_their_listed_sizes() {
     assert!(is_fire(smithy::FORGEFIRE) && is_fire(smithy::EMBERS) && is_fire(FLAME));
     assert!(!is_fire(smithy::ANVIL) && !is_fire("net"));
 }
+
+/// Metropoline's towns (`intro-cutscene` design 23y) are laid and cut on
+/// its own level-12 cells, whichever world is live: a level-11 patch left
+/// every layout cell off it. Its towns' ground is paved.
+#[test]
+fn a_level_12_city_lays_and_cuts_its_towns() {
+    let config = pbd_core::planet_gen::TerrainConfig::METROPOLINE_V3;
+    let list = pbd_core::sites::generate(&load_rules(), &config, list_spawn(), 4);
+    let assets = TownAssets::load();
+    let mut held = Vec::new();
+    for site in list
+        .sites
+        .iter()
+        .filter(|s| matches!(s.kind, SiteKind::Walled | SiteKind::Village))
+        .take(3)
+    {
+        let template = assets.template_for(site.kind).expect("a template");
+        let town = lay_out(site, template, &config).unwrap_or_else(|e| panic!("{e}"));
+        let laid = build(
+            site,
+            &town,
+            Some(template),
+            &assets.kits,
+            &assets.repeat(),
+            &config,
+        )
+        .unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(laid.chart.cells.len(), town.cells.len());
+        assert!(!laid.solids.is_empty());
+        held.push(Held {
+            site: site.clone(),
+            town,
+        });
+    }
+    let (grounds, kept) = grounds_of(held, &assets, &config);
+    assert_eq!(kept.len(), 3);
+    for g in &grounds {
+        assert!(
+            g.cells()
+                .iter()
+                .filter(|c| c.ring != pbd_core::settlement::ground::GroundAt::OUTSIDE)
+                .all(|c| c.top == Some(pbd_core::terrain::Material::Stone)),
+            "a city town's ground is paved"
+        );
+    }
+}

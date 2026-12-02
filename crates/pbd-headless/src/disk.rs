@@ -201,6 +201,9 @@ impl Store for DiskStore {
     fn record(&self, kind: &str, id: u64) -> Option<Record> {
         self.mem.record(kind, id)
     }
+    fn records_of(&self, kind: &str) -> Vec<Record> {
+        self.mem.records_of(kind)
+    }
     fn commit_record_with_hands(
         &mut self,
         author: &Author,

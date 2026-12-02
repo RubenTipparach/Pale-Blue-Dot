@@ -158,6 +158,14 @@ pub enum TempCause {
     Snow,
 }
 
+/// Whether the ground under `up` is desert, by the world's own biome rule:
+/// its sun feels hotter (`body.feel.desert_sun_c_at_1000_wm2`).
+pub fn on_desert(up: Vec3) -> bool {
+    let terrain = crate::planet::terrain::terrain_config();
+    let h = pbd_core::planet_gen::surface_altitude(terrain, up);
+    pbd_core::planet_gen::biome_at(terrain, up, h) == pbd_core::planet_gen::Biome::Desert
+}
+
 /// The cause an [`Exposure`] reads as, if any stands out.
 pub fn cause_of(e: &Exposure, body_c: f32) -> Option<TempCause> {
     if !e.fires.is_empty() {
@@ -764,6 +772,7 @@ pub(crate) fn tick(
         if let Some(air) = air.as_deref() {
             conditions.exposure = Exposure::from_sample(&air.now.sample(up));
         }
+        conditions.exposure.desert = on_desert(up);
         conditions.exposure.in_water = act.head_in_water;
         conditions.thin_air = thin_air_at(o.radius_at(local));
         if let (Some(contact), Some(sun)) = (contact.as_deref(), sun.as_deref()) {

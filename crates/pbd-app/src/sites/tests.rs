@@ -175,7 +175,7 @@ fn a_new_worlds_list_is_the_one_the_owner_approved() {
         .map(|s| (u64::from(s.id), s.name.clone()))
         .collect();
     assert_eq!(made, approved);
-    let ground = crate::planet::PlanetContact::test_planet(crate::planet::BASE_LEVEL.into());
+    let ground = crate::planet::PlanetContact::test_planet(crate::planet::base_level().into());
     let sea = crate::sea::Sea::new(&crate::config::WaterSettings::default()).radius;
     let start = crate::walking::new_world_start(&ground, sea, view.spawn_direction);
     let home = list.sites.iter().find(|s| s.home).expect("a home town");

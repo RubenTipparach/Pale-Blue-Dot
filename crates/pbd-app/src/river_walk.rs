@@ -6,7 +6,7 @@
 
 use bevy::math::Vec3;
 
-use crate::planet::{PLANET_RADIUS, terrain_config};
+use crate::planet::{planet_radius, terrain_config};
 
 /// How far off the river's line the bank path runs past the river's own
 /// half width, m: the valley's slope (`bank_m`, 7 m) and a little more, so
@@ -22,7 +22,7 @@ const AHEAD_STEP_M: f32 = 4.0;
 /// A point `metres` along the ground from the unit direction `here` toward
 /// the tangent `toward`.
 fn along(here: Vec3, toward: Vec3, metres: f32) -> Vec3 {
-    let a = metres / PLANET_RADIUS;
+    let a = metres / planet_radius();
     (here * a.cos() + toward * a.sin()).normalize()
 }
 
@@ -79,7 +79,7 @@ impl RiverPath {
             .collect();
         let mut at_m = vec![0.0];
         for w in line.windows(2) {
-            at_m.push(at_m.last().unwrap() + w[0].angle_between(w[1]) * PLANET_RADIUS);
+            at_m.push(at_m.last().unwrap() + w[0].angle_between(w[1]) * planet_radius());
         }
         Some(Self {
             line,
@@ -155,12 +155,12 @@ impl RiverPath {
         let mut ahead = 0.0;
         while ahead < AHEAD_REACH_M && from_m + ahead < self.length_m() {
             let d = self.line_at(from_m + ahead);
-            let tier = d.angle_between(anchor.normalize_or_zero()) * PLANET_RADIUS < tier_m;
+            let tier = d.angle_between(anchor.normalize_or_zero()) * planet_radius() < tier_m;
             // The water's surface here: the river cell's own reach's level
             // where the line passes over it.
             let surface = pbd_core::rivers::at(cfg, d)
                 .map_or(0.0, |h| cfg.sea_level_m + h.level.max(0) as f32);
-            if !tier && in_view(d, PLANET_RADIUS + surface) && !listed(d, surface) {
+            if !tier && in_view(d, planet_radius() + surface) && !listed(d, surface) {
                 return ahead;
             }
             ahead += AHEAD_STEP_M;
@@ -201,10 +201,10 @@ pub fn walked_on(d: Vec3) -> f32 {
 pub fn cell_heights(contact: Option<&crate::planet::PlanetContact>, d: Vec3) -> (f32, f32) {
     let d = d.normalize_or(Vec3::Y);
     if let Some(contact) = contact {
-        let high = d * (PLANET_RADIUS + 400.0);
+        let high = d * (planet_radius() + 400.0);
         if contact.column_water(high).is_some() {
-            let floor = contact.stand(high).floor_radius - PLANET_RADIUS;
-            let top = match contact.column_water(d * (PLANET_RADIUS + floor + 0.1)) {
+            let floor = contact.stand(high).floor_radius - planet_radius();
+            let top = match contact.column_water(d * (planet_radius() + floor + 0.1)) {
                 Some(Some(water)) => water.max(floor),
                 _ => floor,
             };
@@ -217,7 +217,7 @@ pub fn cell_heights(contact: Option<&crate::planet::PlanetContact>, d: Vec3) -> 
 /// The ground from `from` to `to` (unit directions) in metre steps: the
 /// tallest rise between two steps, m, and the share of steps in water.
 pub fn profile(from: Vec3, to: Vec3) -> (f32, f32) {
-    let metres = from.angle_between(to) * PLANET_RADIUS;
+    let metres = from.angle_between(to) * planet_radius();
     let steps = (metres.ceil() as usize).max(1);
     let mut last = walked_on(from);
     let (mut rise, mut wet) = (0.0f32, 0usize);
@@ -240,7 +240,7 @@ pub fn profile(from: Vec3, to: Vec3) -> (f32, f32) {
 pub fn moved_in_last_second(trail: &[(f32, Vec3)]) -> Option<f32> {
     let &(now, here) = trail.last()?;
     let &(_, then) = trail.iter().rev().find(|(t, _)| now - t >= 1.0)?;
-    Some(here.angle_between(then) * PLANET_RADIUS)
+    Some(here.angle_between(then) * planet_radius())
 }
 
 /// A route over the finest hex cells, centre to centre (owner, 2026-11-18:
@@ -328,17 +328,17 @@ impl HexRoute {
         let goal = goal.normalize_or(Vec3::Y);
         // Never more than 60 m at a time: a route is a few hundred cells, a
         // couple of milliseconds, and planned again as it runs out.
-        let far = here.angle_between(goal) * PLANET_RADIUS;
+        let far = here.angle_between(goal) * planet_radius();
         let goal = if far > 60.0 {
             here.slerp(goal, 60.0 / far)
         } else {
             goal
         };
-        let span = here.angle_between(goal) * PLANET_RADIUS;
+        let span = here.angle_between(goal) * planet_radius();
         let mid = here.slerp(goal, 0.5);
-        let radius = (span * 0.5 + 18.0) / PLANET_RADIUS;
+        let radius = (span * 0.5 + 18.0) / planet_radius();
         let mut lattice = crate::planet::lattice::Lattice::default();
-        let cells = lattice.cells_in_band(crate::planet::FINEST_LEVEL, mid, 0.0, radius);
+        let cells = lattice.cells_in_band(crate::planet::finest_level(), mid, 0.0, radius);
         if cells.is_empty() {
             return None;
         }
@@ -367,7 +367,7 @@ impl HexRoute {
                     && ((dry && wet[i] && heights[i] - ground[i] > WADE_M) || avoid(dirs[i]))
             })
         };
-        let metres = |a: usize, b: usize| dirs[a].angle_between(dirs[b]) * PLANET_RADIUS;
+        let metres = |a: usize, b: usize| dirs[a].angle_between(dirs[b]) * planet_radius();
         let mut cost = vec![f32::INFINITY; dirs.len()];
         let mut from = vec![usize::MAX; dirs.len()];
         let mut heap = BinaryHeap::new();
@@ -426,7 +426,7 @@ impl HexRoute {
     /// 1.2 m of its centre, or once the cell after it is nearer.
     pub fn aim(&mut self, here: Vec3) -> Vec3 {
         let here = here.normalize_or(Vec3::Y);
-        let gap = |d: Vec3| d.angle_between(here) * PLANET_RADIUS;
+        let gap = |d: Vec3| d.angle_between(here) * planet_radius();
         while self.next + 1 < self.cells.len()
             && (gap(self.cells[self.next]) < 1.2
                 || gap(self.cells[self.next + 1]) < gap(self.cells[self.next]))
@@ -448,7 +448,7 @@ impl HexRoute {
     pub fn left_m(&self) -> f32 {
         self.cells[self.next.min(self.cells.len() - 1)..]
             .windows(2)
-            .map(|w| w[0].angle_between(w[1]) * PLANET_RADIUS)
+            .map(|w| w[0].angle_between(w[1]) * planet_radius())
             .sum()
     }
 
@@ -459,7 +459,7 @@ impl HexRoute {
         let b = self.cells[self.next];
         let seg = b - a;
         let t = ((here - a).dot(seg) / seg.length_squared().max(1e-12)).clamp(0.0, 1.0);
-        (a + seg * t).normalize().angle_between(here) * PLANET_RADIUS
+        (a + seg * t).normalize().angle_between(here) * planet_radius()
     }
 }
 
@@ -487,7 +487,7 @@ mod tests {
         let length = path.length_m();
         assert!((1_400.0..1_800.0).contains(&length), "{length} m");
         for (line, bank) in path.line.iter().zip(&path.bank) {
-            let off = line.angle_between(*bank) * PLANET_RADIUS;
+            let off = line.angle_between(*bank) * planet_radius();
             assert!((9.0..25.0).contains(&off), "the bank {off} m off the line");
         }
         assert!(path.progress_m(path.line[0]) < 1.0);
@@ -536,7 +536,7 @@ mod tests {
             if let Some(route) = route {
                 found += 1;
                 for (w, h) in route.cells.windows(2).zip(route.heights.windows(2)) {
-                    let step = w[0].angle_between(w[1]) * PLANET_RADIUS;
+                    let step = w[0].angle_between(w[1]) * planet_radius();
                     // A neighbour is 2.6 to 3.8 m off (the dual's spread);
                     // two cells across is 4.9 m or more.
                     assert!(

@@ -7,7 +7,7 @@
 //! (`pbd_core::light::sky_fill`, `lamp_light`), so a tool in a cave is as
 //! dark as the cave and a ship beside a lantern is lit on the lantern's side.
 
-use crate::planet::{PLANET_RADIUS, PlanetContact, PlanetFine};
+use crate::planet::{PlanetContact, PlanetFine, planet_radius};
 use bevy::camera::primitives::Aabb;
 use bevy::pbr::{ExtendedMaterial, MaterialExtension};
 use bevy::prelude::*;
@@ -919,7 +919,11 @@ fn light_from_the_field(
             crate::carried_light::CarriedLights::packed,
         ),
         cut: crate::build_view::Cutaway::packed(build_view.as_deref().and_then(|v| v.cutaway())),
-        sway: Vec4::new(sway_clock, 0.0, 0.0, 0.0),
+        // yzw: the world's star's tint on its light (`intro-cutscene` 23y).
+        sway: {
+            let tint = crate::sky::air_now().sun;
+            Vec4::new(sway_clock, tint.x, tint.y, tint.z)
+        },
     };
     let key = match (&fine, &contact) {
         (Some(fine), Some(contact)) => (
@@ -1000,7 +1004,7 @@ fn light_from_the_field(
                     let (asked_at, radius) = &mut ground[corner];
                     if !(asked_at.distance(at) <= GROUND_REASK_M) {
                         *asked_at = at;
-                        *radius = PLANET_RADIUS
+                        *radius = planet_radius()
                             + pbd_core::column::surface_m(crate::planet::terrain_config(), up)
                             + GROUND_CLEAR_M;
                     }
@@ -1348,7 +1352,7 @@ struct PendingBake {
 
 /// The lower of the two layers `light::sample` reads between at `point`.
 fn probe_layer(point: Vec3) -> u16 {
-    let layer = point.length() - PLANET_RADIUS - pbd_core::column::BASE_M as f32;
+    let layer = point.length() - planet_radius() - pbd_core::column::BASE_M as f32;
     (layer - 0.5)
         .floor()
         .clamp(0.0, (pbd_core::column::LAYERS - 1) as f32) as u16
@@ -1508,7 +1512,7 @@ fn bake_town_outsides(
         let want = if fine
             .set
             .columns
-            .reaches(centre, angle + BAKE_REACH_M / PLANET_RADIUS)
+            .reaches(centre, angle + BAKE_REACH_M / planet_radius())
         {
             key
         } else {
@@ -1586,7 +1590,7 @@ fn bake_town_outsides(
                 };
                 if ground[i].is_nan() {
                     ground[i] =
-                        PLANET_RADIUS + pbd_core::column::surface_m(config, up) + GROUND_CLEAR_M;
+                        planet_radius() + pbd_core::column::surface_m(config, up) + GROUND_CLEAR_M;
                 }
                 let at = if at.length() < ground[i] {
                     up * ground[i]
@@ -1745,7 +1749,7 @@ pub fn field_at(fine: &PlanetFine, contact: &PlanetContact, point: Vec3) -> (f32
     let record = contact.finest_cell(direction);
     fine.set
         .columns
-        .sample(record, direction, point.length() - PLANET_RADIUS)
+        .sample(record, direction, point.length() - planet_radius())
 }
 
 /// The light a sample lays over a white surface, linear RGB: the sky's fill
@@ -2127,7 +2131,7 @@ mod tests {
         let camera = world
             .spawn((
                 Camera3d::default(),
-                GlobalTransform::from_translation(overhead * PLANET_RADIUS),
+                GlobalTransform::from_translation(overhead * planet_radius()),
             ))
             .id();
         let mut follow = IntoSystem::into_system(fill_follows_the_day);
@@ -2145,7 +2149,9 @@ mod tests {
         );
         world
             .entity_mut(camera)
-            .insert(GlobalTransform::from_translation(-overhead * PLANET_RADIUS));
+            .insert(GlobalTransform::from_translation(
+                -overhead * planet_radius(),
+            ));
         follow.run((), &mut world).unwrap();
         let at_midnight = world.resource::<GlobalAmbientLight>().brightness * exposure;
         assert!(

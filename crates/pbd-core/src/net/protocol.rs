@@ -25,12 +25,13 @@ use glam::DVec3;
 /// (`early-power` design 13.9). 7: `Request::Order`, a powered station's
 /// standing order, and `Request::Lever`, a lever's or an aqueduct gate's
 /// setting, with `Refusal::NoOrder` and `Refusal::NoSwitch`
-/// (`early-automation` design 9).
-pub const PROTOCOL: u16 = 7;
+/// (`early-automation` design 9). 8: `Refusal::TownLand`, a dig or place
+/// on a town's land outside the player's plot (`town-growth` design 13).
+pub const PROTOCOL: u16 = 8;
 /// The oldest protocol this build still speaks (design 15.9). An older
 /// game reads a pose a byte short or sends requests a host cannot read,
 /// so it is refused rather than left to disagree.
-pub const PROTOCOL_MIN: u16 = 7;
+pub const PROTOCOL_MIN: u16 = 8;
 /// The longest chat line or name, in bytes.
 pub const MAX_TEXT: usize = 512;
 /// The most items any one list may hold, which bounds what a malformed
@@ -162,6 +163,9 @@ pub enum Refusal {
     NoOrder,
     /// No lever or aqueduct gate there (`early-automation` A7).
     NoSwitch,
+    /// A town's land, outside the player's own plot (`town-growth`
+    /// design 13).
+    TownLand,
 }
 
 impl From<crate::building::well::Refused> for Refusal {
@@ -644,7 +648,7 @@ const JOIN_REFUSALS: [JoinRefusal; 6] = [
     JoinRefusal::Banned,
     JoinRefusal::WrongPassword,
 ];
-const REFUSALS: [Refusal; 20] = [
+const REFUSALS: [Refusal; 21] = [
     Refusal::OutOfWorld,
     Refusal::Unchanged,
     Refusal::EmptySlot,
@@ -665,6 +669,7 @@ const REFUSALS: [Refusal; 20] = [
     Refusal::NoMill,
     Refusal::NoOrder,
     Refusal::NoSwitch,
+    Refusal::TownLand,
 ];
 
 fn code_of<T: PartialEq>(table: &[T], v: &T) -> u8 {

@@ -25,7 +25,7 @@ pub use breed::BreedingPick;
 use crate::config::HusbandryConfig;
 use crate::field_light::{Faded, LitByField, LitLikeTerrain};
 use crate::hotbar::Hotbar;
-use crate::planet::{PLANET_RADIUS, PlanetContact, PlanetFine, PlanetRenderFrame};
+use crate::planet::{PlanetContact, PlanetFine, PlanetRenderFrame, planet_radius};
 use crate::saves::WorldSave;
 use crate::walking::{HALF_HEIGHT, Walker, WalkingCamera, WalkingReadout};
 use avian3d::prelude::Position;
@@ -565,7 +565,7 @@ impl World<'_, '_> {
     /// tier stands, else the generated surface.
     fn ground(&self, d: Vec3) -> f32 {
         let d = d.normalize_or(Vec3::Y);
-        let surface = PLANET_RADIUS + crate::planet::surface_height(d).max(0.0);
+        let surface = planet_radius() + crate::planet::surface_height(d).max(0.0);
         match self.contact.as_deref() {
             Some(c) => c.stand(d * (surface + 1.5)).floor_radius,
             None => surface,
@@ -576,7 +576,7 @@ impl World<'_, '_> {
     /// radius holds half a millimetre, a stair on a tilted facet.
     fn ground_precise(&self, d: Vec3) -> f64 {
         let d = d.normalize_or(Vec3::Y);
-        let surface = PLANET_RADIUS + crate::planet::surface_height(d).max(0.0);
+        let surface = planet_radius() + crate::planet::surface_height(d).max(0.0);
         match self.contact.as_deref() {
             Some(c) => c.stand(d * (surface + 1.5)).floor_precise,
             None => f64::from(surface),
@@ -915,7 +915,7 @@ fn sync(world: World, mut save: Option<ResMut<WorldSave>>, mut yard: ResMut<Farm
         let Some(home) = pbd_core::cell_key::key_direction(body.home) else {
             continue;
         };
-        if home.angle_between(up) * PLANET_RADIUS > near {
+        if home.angle_between(up) * planet_radius() > near {
             continue;
         }
         let who = Who::Kept { id: *id };
@@ -957,7 +957,7 @@ fn sync(world: World, mut save: Option<ResMut<WorldSave>>, mut yard: ResMut<Farm
             let north = home.cross(east);
             (east * r.range(-1.0, 1.0) + north * r.range(-1.0, 1.0)) * 0.8
         };
-        let d = (home * PLANET_RADIUS + jitter).normalize();
+        let d = (home * planet_radius() + jitter).normalize();
         let pos = world.stood(d);
         let mut beast = Beast::new(
             who,
@@ -994,8 +994,8 @@ fn sync(world: World, mut save: Option<ResMut<WorldSave>>, mut yard: ResMut<Farm
                 b.leaving = false;
                 continue;
             }
-            let d =
-                (herd.centre * PLANET_RADIUS + east * m.offset.0 + north * m.offset.1).normalize();
+            let d = (herd.centre * planet_radius() + east * m.offset.0 + north * m.offset.1)
+                .normalize();
             let sp = &roster[herd.species as usize];
             let genome = sp.keep.as_ref().map_or_else(Genome::default, |k| {
                 Genome::roll(m.seed, k.coats.len(), k.patterns.len())
@@ -1036,10 +1036,12 @@ pub fn wild_herds_near(
 ) -> Vec<herds::Herd> {
     let seed = crate::planet::terrain_config().seed;
     let up = up.normalize_or(Vec3::Y);
-    herds::squares_near(up, reach_m, PLANET_RADIUS, settings)
+    herds::squares_near(up, reach_m, planet_radius(), settings)
         .into_iter()
-        .flat_map(|square| herds::herds_in(seed, square, PLANET_RADIUS, settings, roster))
-        .filter(|herd| herd.centre.angle_between(up) * PLANET_RADIUS <= reach_m + settings.spread_m)
+        .flat_map(|square| herds::herds_in(seed, square, planet_radius(), settings, roster))
+        .filter(|herd| {
+            herd.centre.angle_between(up) * planet_radius() <= reach_m + settings.spread_m
+        })
         .filter(|herd| {
             let ground = roster
                 .get(herd.species as usize)

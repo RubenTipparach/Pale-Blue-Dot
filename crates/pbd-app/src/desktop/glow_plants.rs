@@ -15,7 +15,7 @@ use bevy::prelude::*;
 use pbd_app::hotbar::{Gained, How};
 use pbd_app::interact::{Act, Interact, Offer, Reader};
 use pbd_app::planet::column::{GLOW_FLOWER_BIT, GLOW_PICKED_BIT};
-use pbd_app::planet::{GpuCell, PLANET_RADIUS, PlanetContact, PlanetFine};
+use pbd_app::planet::{GpuCell, PlanetContact, PlanetFine, planet_radius};
 use pbd_app::saves::WorldSave;
 use pbd_app::ui_kit::tr;
 use pbd_core::daylight::DAY_S;
@@ -48,7 +48,7 @@ fn plant_of(record: &GpuCell, flower_height_m: f32) -> Option<(Vec3, Vec3)> {
         record.metadata[3],
         axis,
         &corners,
-        PLANET_RADIUS + record.direction_height[3],
+        planet_radius() + record.direction_height[3],
         flower_height_m,
     ))
 }
@@ -76,7 +76,7 @@ fn ray_to_segment(eye: Vec3, look: Vec3, a: Vec3, b: Vec3) -> (f32, f32) {
 pub fn on_ray(fine: &PlanetFine, flower_height_m: f32, eye: Vec3, look: Vec3) -> Option<u32> {
     let reach = pbd_core::aim::REACH_M;
     let toward = eye.normalize_or(Vec3::Y);
-    let near = ((reach + 4.0) / PLANET_RADIUS).cos();
+    let near = ((reach + 4.0) / planet_radius()).cos();
     let mut best: Option<(f32, u32)> = None;
     let records = fine.set.finest_records();
     for record in fine
@@ -272,7 +272,7 @@ pub fn follow(
     let chance = columns.map_or(0.01, |c| c.glow_flower_chance);
     let mut set = (*fine.set).clone();
     let changed = set.apply_glow_picks(glow, chance, |direction| {
-        direction.angle_between(eye) * PLANET_RADIUS
+        direction.angle_between(eye) * planet_radius()
     });
     if changed > 0 {
         let set = Arc::new(set);
@@ -328,7 +328,7 @@ pub fn pick_script(
             .iter()
             .map(|r| {
                 let d = Vec3::from_slice(&r.direction_height[..3]).normalize_or(Vec3::Y);
-                d.angle_between(eye.normalize_or(Vec3::Y)) * PLANET_RADIUS
+                d.angle_between(eye.normalize_or(Vec3::Y)) * planet_radius()
             })
             .fold(f32::MAX, f32::min);
         if under > 4.0 {

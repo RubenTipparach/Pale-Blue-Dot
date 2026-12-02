@@ -4,7 +4,7 @@
 use bevy::prelude::*;
 
 use super::FlightViewConfig;
-use crate::planet::PLANET_RADIUS;
+use crate::planet::planet_radius;
 
 pub(super) fn tour_command(
     position: Vec3,
@@ -17,7 +17,7 @@ pub(super) fn tour_command(
     let tangent = plane_normal.cross(up).normalize_or(Vec3::X);
     let radial_speed = velocity.dot(up);
     let tangential_speed = velocity.dot(tangent);
-    let height_error = radius - (PLANET_RADIUS + config.tour_altitude);
+    let height_error = radius - (planet_radius() + config.tour_altitude);
     // Feed-forward centripetal acceleration plus a damped altitude correction.
     let radial = -tangential_speed.powi(2) / radius - height_error * 0.35 - radial_speed * 1.8;
     let radial = radial.clamp(-config.acceleration * 0.96, config.acceleration * 0.96);
@@ -57,7 +57,7 @@ mod tests {
     #[test]
     fn great_circle_guidance_supplies_centripetal_acceleration() {
         let config = FlightViewConfig::default();
-        let radius = PLANET_RADIUS + config.tour_altitude;
+        let radius = planet_radius() + config.tour_altitude;
         let (acceleration, orientation) = tour_command(
             Vec3::Y * radius,
             Vec3::X * config.cruise_speed,

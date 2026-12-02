@@ -42,6 +42,9 @@ pub const FOOTING_SINK_M: f32 = 0.1;
 #[path = "cut_walls.rs"]
 mod walls;
 pub use walls::{PALISADE_LOGS, Prop, WINDLASS};
+#[path = "cut_ruin.rs"]
+mod ruin;
+pub use ruin::{COURSE_M, RUBBLE, broken_top, cut_ruin};
 
 /// A plot cut: its meshes by texture, and its solids for the walker.
 #[derive(Clone, Debug)]
@@ -95,6 +98,9 @@ struct Cutter<'a> {
     /// Each town wall cell's courses, merged, by kit and cell: their foot,
     /// top and the top course's merlons.
     columns: walls::Columns,
+    /// A ruin's seed (`intro-cutscene` 23y): its walls are cut broken
+    /// ([`cut_ruin`]). `None` for every building that stands.
+    ruin: Option<u32>,
 }
 
 /// Cut `pieces` in the frame at `anchor`. A piece whose cells are not all in
@@ -123,6 +129,22 @@ pub fn cut_on(
     repeat: &dyn Fn(&str) -> f32,
     radius_m: f32,
     ground: &dyn Fn(u32) -> Option<u16>,
+) -> Option<Cut> {
+    cut_with(cells, anchor, pieces, kits, repeat, radius_m, ground, None)
+}
+
+/// [`cut_on`], its walls broken and its debris laid when `ruin` is a
+/// ruin's seed ([`cut_ruin`]).
+#[allow(clippy::too_many_arguments)]
+fn cut_with(
+    cells: &Cells,
+    anchor: u32,
+    pieces: &[&Piece],
+    kits: &Kits,
+    repeat: &dyn Fn(&str) -> f32,
+    radius_m: f32,
+    ground: &dyn Fn(u32) -> Option<u16>,
+    ruin: Option<u32>,
 ) -> Option<Cut> {
     let base = pieces.iter().map(|p| p.shape.layer()).min()?;
     let frame = frame_at(cells, anchor, base, radius_m)?;
@@ -155,6 +177,7 @@ pub fn cut_on(
         reach_m: 1.0,
         props: Vec::new(),
         columns: walls::columns(pieces),
+        ruin,
     };
     c.ramparts();
     for piece in pieces {
@@ -185,6 +208,9 @@ pub fn cut_on(
             continue;
         };
         c.piece(kit, &piece.shape);
+    }
+    if let Some(seed) = ruin {
+        c.debris(kits, pieces, seed);
     }
     let reach_m = c.reach_m + 1.0;
     Some(Cut {
@@ -471,6 +497,11 @@ impl Cutter<'_> {
         let (p0, p1) = (p0 - along * half * 0.6, p1 + along * half * 0.6);
         let len = p0.distance(p1);
         let at = |u: f32| p0 + along * u;
+        if let Some(seed) = self.ruin {
+            let seed = crate::scatter::hash(seed ^ crate::scatter::hash(a ^ b.rotate_left(16)));
+            self.broken_wall(kit, &faces, (p0, p1), (y0, y1), opening, seed);
+            return;
+        }
         let (side, cap) = (faces.outside.as_str(), faces.edge.as_str());
         match opening {
             Opening::None => self.slab(p0, p1, half, y0, y1, side, cap),

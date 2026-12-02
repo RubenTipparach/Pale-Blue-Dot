@@ -51,11 +51,13 @@ pub mod weather_maps;
 
 pub use contact::{PlanetContact, SurfaceContact};
 pub use lod::{
-    Applied, BAND_M, BASE_LEVEL, FINEST_LEVEL, LodRefresh, NearField, PlanetFine, tile_width_m,
+    Applied, LodRefresh, NearField, PlanetFine, band_m, base_level, cell_scale, finest_level,
+    tile_width_m,
 };
 pub use terrain::{
-    DIRT, ELEVATION_STEP, GRASS_SIDE, PLANET_RADIUS, SNOW_SIDE, WATER, generator_version,
-    nearest_ground_near, river_channel, sheet_index, snow_slot, surface_code, surface_height,
+    DIRT, ELEVATION_STEP, GRASS_SIDE, SNOW_SIDE, TENEBRIS_FINEST_LEVEL, TENEBRIS_RADIUS, TILESETS,
+    WATER, generator_version, nearest_ground_near, planet_finest_level, planet_radius,
+    river_channel, set_biome_sheets, sheet_index, snow_slot, surface_code, surface_height,
     switch_generator, terrain_config, terrain_epoch, terrain_radius, tileset_slot,
 };
 pub use water::{
@@ -96,8 +98,12 @@ use std::{borrow::Cow, num::NonZeroU64, sync::Arc};
 // in range, and the foliage draw is disabled outright.
 // Trees stand on every fine level out to the coarsest band's edge, fading
 // out across its ring (`distance-lod-fade`).
-const FOLIAGE_DRAW_DISTANCE: f32 = lod::BAND_M[0];
-const FOLIAGE_DRAW_CUTOFF_ALTITUDE: f32 = FOLIAGE_DRAW_DISTANCE + 600.;
+fn foliage_draw_distance() -> f32 {
+    lod::band_m()[0]
+}
+fn foliage_draw_cutoff_altitude() -> f32 {
+    foliage_draw_distance() + 600.
+}
 
 /// Blades the clutter vertex budget covers. An indirect draw has ONE vertex
 /// count for every instance, so this is the upper bound a cell can roll and
@@ -300,8 +306,16 @@ pub(crate) struct PlanetClock(f32);
 /// plants' tile means and, in w, the fruit the trees bear (design 9) in the
 /// low half and the open world's tree table in the high half (design 12.1).
 fn flora_tables() -> ([Vec4; 8], [UVec4; 8], [UVec4; 8]) {
-    use pbd_core::flora::{BIOME_FLORA, BIOME_FRUIT, PLANT_MEANS, TUFT_RAMPS};
-    let biome = BIOME_FLORA.map(|b| {
+    // The live world's roster (`intro-cutscene` 23y): Tenebris's tables on
+    // every Tenebris version.
+    let roster = terrain_config().flora.roster();
+    let (biome_flora, tuft, means_of, fruit) = (
+        roster.biome_flora,
+        roster.tuft_ramps,
+        roster.plant_means,
+        roster.fruit,
+    );
+    let biome = biome_flora.map(|b| {
         Vec4::new(
             b.fern,
             b.mushroom,
@@ -310,15 +324,35 @@ fn flora_tables() -> ([Vec4; 8], [UVec4; 8], [UVec4; 8]) {
         )
     });
     let mut ramps = [UVec4::ZERO; 8];
-    for (i, ramp) in TUFT_RAMPS.iter().enumerate() {
-        ramps[i] = UVec4::new(ramp[0], ramp[1], ramp[2], BIOME_FLORA[i].red_caps as u32);
+    // w: 0 brown caps, 1 red with white flecks, 2 Sequoia's glowing pink.
+    let pink = roster.caps == pbd_core::flora_kit::Caps::GlowingPink;
+    for (i, ramp) in tuft.iter().enumerate() {
+        let caps = if pink {
+            2
+        } else {
+            biome_flora[i].red_caps as u32
+        };
+        ramps[i] = UVec4::new(ramp[0], ramp[1], ramp[2], caps);
     }
     let mut means = [UVec4::ZERO; 8];
-    for (i, m) in PLANT_MEANS.iter().enumerate() {
+    for (i, m) in means_of.iter().enumerate() {
         let trees = terrain_config().trees.packed(i);
-        means[i] = UVec4::new(m[0], m[1], m[2], BIOME_FRUIT[i] | trees);
+        means[i] = UVec4::new(m[0], m[1], m[2], fruit[i] | trees);
     }
     (biome, ramps, means)
+}
+
+/// A world's tree mix per biome and its flora word as the shaders read
+/// them (`tree_mix`, `flora_world`; `intro-cutscene` design 23y).
+pub(crate) fn flora_world_tables(roster: &pbd_core::flora_kit::Roster) -> ([UVec4; 8], UVec4) {
+    let mix = std::array::from_fn(|b| UVec4::from_array(roster.packed_mix(b)));
+    let world = UVec4::new(
+        roster.cactus_density,
+        roster.krummholz.map_or(0xff, |s| s.index()),
+        roster.reach_m.to_bits(),
+        0,
+    );
+    (mix, world)
 }
 
 #[derive(Resource, Clone, ExtractResource)]
@@ -461,8 +495,9 @@ fn build_planet(
     columns: &crate::config::ColumnSettings,
     scatter: &crate::config::ScatterSettings,
     edits: &pbd_core::edits::Edits,
+    threads: usize,
 ) -> BuiltPlanet {
-    let cells = topology::dual_sphere(lod::BASE_LEVEL as u32);
+    let cells = topology::dual_sphere(lod::base_level() as u32);
     let base = Arc::new(lod::base_records(&cells));
     let mut contacts = PlanetContact::new(base.clone(), &cells);
     let anchor = contacts.find_land_near(near);
@@ -470,11 +505,11 @@ fn build_planet(
     // (`distance-lod-fade`).
     let fine = Arc::new(lod::generate_fine_live(
         anchor,
-        lod::BAND_M,
+        lod::band_m(),
         lod::REGEN_DISTANCE_M,
         columns,
         edits,
-        std::thread::available_parallelism().map_or(1, |n| n.get()),
+        threads,
         None,
         scatter.lod_fade_width,
     ));
@@ -506,7 +541,31 @@ impl PreparedPlanet {
         scatter: &crate::config::ScatterSettings,
         edits: &pbd_core::edits::Edits,
     ) -> Self {
-        Self(Some(build_planet(near, columns, scatter, edits)))
+        Self(Some(build_planet(
+            near,
+            columns,
+            scatter,
+            edits,
+            lod::build_threads(),
+        )))
+    }
+
+    /// As [`Self::build`], on a quarter of the cores, for a planet built while
+    /// the game is drawing (`intro-cutscene` design 23t): on every core it
+    /// starved the main and render threads to 120 ms a frame.
+    pub fn build_quietly(
+        near: Vec3,
+        columns: &crate::config::ColumnSettings,
+        scatter: &crate::config::ScatterSettings,
+        edits: &pbd_core::edits::Edits,
+    ) -> Self {
+        Self(Some(build_planet(
+            near,
+            columns,
+            scatter,
+            edits,
+            lod::background_threads(),
+        )))
     }
 
     /// Where a new world's walker starts on this planet, from `direction`
@@ -561,7 +620,7 @@ pub fn rebuild_planet(world: &mut World, near: Vec3) {
     let scatter = world.resource::<crate::config::ScatterSettings>().clone();
     let built = {
         let edits = &world.resource::<crate::saves::WorldSave>().edits;
-        build_planet(near, &columns, &scatter, edits)
+        build_planet(near, &columns, &scatter, edits, lod::build_threads())
     };
     install(world, built);
     info!(
@@ -588,8 +647,37 @@ pub fn install_prepared(world: &mut World, mut prepared: PreparedPlanet) -> bool
     true
 }
 
+/// The live world's scale, measured: its base level's tiles off the real
+/// topology, and the finest level's from them (each level halves the tile;
+/// the test `measured_tile_width_follows_the_subdivision_law` holds the law).
+/// Logged for every world put in place (`intro-cutscene` design 23x).
+pub fn log_world_scale(cells: &[topology::DualCell]) {
+    let (narrowest, mean, widest) = tile_widths(cells);
+    let to_finest = 2_f32.powi(i32::from(lod::finest_level() - lod::base_level()));
+    info!(
+        "World scale: generator {}, r={:.0} m, finest L{}: {:.3} m mean cell width \
+         ({:.3}-{:.3} m), base L{} {:.2} m",
+        terrain::generator_version(),
+        planet_radius(),
+        lod::finest_level(),
+        mean / to_finest,
+        narrowest / to_finest,
+        widest / to_finest,
+        lod::base_level(),
+        mean,
+    );
+}
+
 fn install(world: &mut World, built: BuiltPlanet) {
-    let dusk = world.resource::<lod::DuskLamps>().lit;
+    log_world_scale(&built.cells);
+    // The lamps as they stand at the new anchor's hour, so the set goes in
+    // lit as it will stay, not relit on the next frame (`intro-cutscene`
+    // design 23t: a planet put in place at another world's landing).
+    let was = world.resource::<lod::DuskLamps>().lit;
+    let dusk = world
+        .get_resource::<crate::sky::Sun>()
+        .map_or(was, |sun| sun.clock.is_dusk_lit(built.anchor, was));
+    world.resource_mut::<lod::DuskLamps>().lit = dusk;
     let mut fine = Arc::unwrap_or_clone(built.fine);
     fine.columns.set_dusk(dusk);
     let fine = Arc::new(fine);
@@ -628,9 +716,17 @@ fn create_planet(
         contacts,
         fine,
         anchor,
-    } = taken
-        .unwrap_or_else(|| build_planet(flight.spawn_direction, &columns, &scatter, &edits.edits));
+    } = taken.unwrap_or_else(|| {
+        build_planet(
+            flight.spawn_direction,
+            &columns,
+            &scatter,
+            &edits.edits,
+            lod::build_threads(),
+        )
+    });
     let (narrowest, mean_width, widest) = tile_widths(&cells);
+    log_world_scale(&cells);
     if !edits.edits.is_empty() {
         info!(
             "{} edits across {} cells loaded from the save",
@@ -642,10 +738,10 @@ fn create_planet(
     info!(
         "Planet ready: base L{} {} columns, fine L{}-L{} {} columns around the spawn, \
          12 pentagons, {:.1} MiB records, {:.2}s generation",
-        lod::BASE_LEVEL,
+        lod::base_level(),
         base.len(),
-        lod::FINE_LEVELS[0],
-        lod::FINEST_LEVEL,
+        lod::fine_levels()[0],
+        lod::finest_level(),
         fine_count,
         ((base.len() + fine_count) * size_of::<GpuCell>()) as f64 / 1_048_576.,
         started.elapsed().as_secs_f64()
@@ -699,14 +795,14 @@ fn create_planet(
         "Planet scale: r={:.0} m; base L{} gives {:.2} m mean tile width ({:.2}-{:.2} m), \
          the finest L{} {:.3} m underfoot within {:.0} m; {:.0} m elevation step; \
          the walker's eye is {:.2} m",
-        PLANET_RADIUS,
-        lod::BASE_LEVEL,
+        planet_radius(),
+        lod::base_level(),
         mean_width,
         narrowest,
         widest,
-        lod::FINEST_LEVEL,
-        lod::tile_width_m(lod::FINEST_LEVEL),
-        lod::BAND_M[3],
+        lod::finest_level(),
+        lod::tile_width_m(lod::finest_level()),
+        lod::band_m()[3],
         ELEVATION_STEP,
         crate::walking::EYE_HEIGHT,
     );
@@ -736,7 +832,7 @@ fn create_planet(
 /// this chord IS that edge scaled onto the body. Slope shading and the scale
 /// readout both need it; one function so they cannot disagree.
 fn tile_width(cell: &topology::DualCell, neighbor: &topology::DualCell) -> f32 {
-    cell.direction.distance(neighbor.direction) * PLANET_RADIUS
+    cell.direction.distance(neighbor.direction) * planet_radius()
 }
 
 /// Measured `(min, mean, max)` tile width over the whole globe, in metres.
@@ -746,7 +842,7 @@ fn tile_width(cell: &topology::DualCell, neighbor: &topology::DualCell) -> f32 {
 /// whose real mean is 18.89 m.
 /// Reported at startup because the number that decides whether a 1.6 m walker
 /// reads as human-sized is a property of the topology, not of a document: it
-/// moves the moment `SUBDIVISIONS` or `PLANET_RADIUS` does.
+/// moves the moment `SUBDIVISIONS` or `planet_radius()` does.
 fn tile_widths(cells: &[topology::DualCell]) -> (f32, f32, f32) {
     let (mut min, mut max, mut total, mut count) = (f32::MAX, 0f32, 0f64, 0u32);
     for cell in cells {
@@ -876,6 +972,12 @@ struct PlanetParams {
     // `flora-v2` design 9.2, 9.6: per biome the mean of the leaves, bark and
     // stone tiles, `0xRRGGBB`; w the fruit its trees bear, as bits.
     plant_means: [UVec4; 8],
+    // `intro-cutscene` 23y: the live world's tree mix per biome
+    // (`pbd_core::flora_kit::Roster::packed_mix`), then x its cactus
+    // density, y its krummholz species (0xff none), z its tallest tree's
+    // reach, f32 bits.
+    tree_mix: [UVec4; 8],
+    flora_world: UVec4,
     // Design 9.4, 9.6: x leaf fall, y gathered under trees, z leaf size, w
     // fruit chance.
     flora_fall: Vec4,
@@ -902,6 +1004,10 @@ struct PlanetParams {
     // `glowing-mushrooms` design 8: the lights players carry, two vec4s a
     // light (`carried_light::CarriedLights::packed`).
     carried: [Vec4; 2 * crate::carried_light::MAX_CARRIED_LIGHTS],
+    // `intro-cutscene` 23y round 3: the world's star's tint on its light
+    // (ones on Tenebris). Last, so the passes that do not read it declare
+    // the struct without it.
+    sun_tint: Vec4,
 }
 
 /// Words of one half of the light buffer: a level per cell, four to a word,
@@ -1130,7 +1236,7 @@ pub(crate) fn near_lamps(
         .iter()
         .filter(|l| l.level > pbd_core::flora::GLOW_FLOWER_LEVEL)
     {
-        let at = l.direction * (PLANET_RADIUS + l.altitude);
+        let at = l.direction * (planet_radius() + l.altitude);
         let d = at.distance_squared(camera);
         if d >= reach * reach || d >= near[NEAR_LAMPS - 1].0 {
             continue;
@@ -1174,8 +1280,22 @@ pub(crate) fn sky_sh_pair(e: f32) -> [Vec4; 18] {
     let x = (e.clamp(-1.0, 1.0) + 1.0) * 0.5 * N as f32;
     let k = (x.floor() as usize).min(N - 1);
     let t = x - k as f32;
-    std::array::from_fn(|i| table[k][i].lerp(table[k + 1][i], t))
+    // No air, no sky to light from (`intro-cutscene` 23y): an airless world's
+    // shade is lit only by a faint scatter off its own ground, so its
+    // shadows are hard and its sides take no sky's colour.
+    // A thin or coloured sky lights the shade less, and in its colour (the
+    // world's `sky_light`, ones on Tenebris).
+    let sky = if crate::sky::airless() {
+        Vec3::splat(AIRLESS_SKY_SHARE)
+    } else {
+        crate::sky::air_now().sky_light
+    }
+    .extend(1.0);
+    std::array::from_fn(|i| table[k][i].lerp(table[k + 1][i], t) * sky)
 }
+
+/// What is left of the sky's light on a world with no air.
+const AIRLESS_SKY_SHARE: f32 = 0.06;
 
 /// The eight biome slots, in `Biome` order, packed two vec4s wide for the
 /// uniform. Written here rather than in the shader because which sheet a
@@ -1245,13 +1365,18 @@ struct PlanetGpu {
     light_blending: bool,
     light_from_s: f32,
     light_anchor: Option<Vec3>,
-    /// Record slots in the buffer: the base then two halves of four fine
-    /// regions (`two-set-dissolve`).
+    /// Record slots in the buffer: room for the largest base any carried
+    /// world has (`intro-cutscene` 23x: 655,362 at level 8), then two halves
+    /// of four fine regions (`two-set-dissolve`). The lists every view makes
+    /// are this long, so a switch of world never remakes a buffer a bind
+    /// group holds.
     slots: u32,
+    /// The live base's records: the fine regions follow them, and the cull
+    /// runs over [`PlanetGpu::live_slots`].
     base_count: u32,
     /// Which build of the base the buffer holds (`PlanetBase::generation`).
     base_generation: u64,
-    /// Live records per fine level of the current set, in `FINE_LEVELS`
+    /// Live records per fine level of the current set, in `fine_levels()`
     /// order.
     counts: [u32; 4],
     /// The half of the fine regions the current set is in (0 or 1). The other
@@ -1276,6 +1401,15 @@ struct PlanetGpu {
     /// startup (behind the loading screen), and the first on a new generator,
     /// whose other half holds another planet.
     fresh: bool,
+}
+
+impl PlanetGpu {
+    /// The slots the live planet uses: its base, then the two halves of the
+    /// fine regions. The cull runs over these, not the buffer's room, so a
+    /// level-11 world culls what it always did.
+    fn live_slots(&self) -> u32 {
+        self.base_count + 2 * FINE_REGIONS * lod::FINE_CAPACITY
+    }
 }
 
 #[derive(Component)]
@@ -1327,7 +1461,7 @@ struct PlanetViewGpu {
 const CENTRE_CATCH_UP_MPS: f32 = 30.0;
 
 /// Fine regions per half of the cell buffer, one per fine level.
-const FINE_REGIONS: u32 = lod::FINE_LEVELS.len() as u32;
+const FINE_REGIONS: u32 = 4;
 
 /// Where fine level `k` of half `half` starts in the cell buffer, in records.
 fn fine_region(base_count: u32, half: u32, k: usize) -> u64 {
@@ -1394,10 +1528,19 @@ fn upload_planet(
     };
     if let Some(mut planet) = existing {
         // A switch of generator rebuilt the base: it is written over the old
-        // one in the SAME buffer, which every view's bind group holds, and the
-        // topology is fixed, so it is the same size (`bigger-biomes` decision
-        // 8). No cross-fade runs from the old planet's partition.
+        // one in the SAME buffer, which every view's bind group holds
+        // (`bigger-biomes` decision 8). Another world's base may be a level
+        // finer (`intro-cutscene` 23x): the buffer has room for the largest,
+        // and the fine regions move to follow it, rewritten whole as the new
+        // set lands. No cross-fade runs from the old planet's partition.
         if planet.base_generation != base.generation {
+            let count = base.cells.len() as u32;
+            assert!(
+                count + 2 * FINE_REGIONS * lod::FINE_CAPACITY <= planet.slots,
+                "a base of {count} records past the buffer's room"
+            );
+            planet.base_count = count;
+            planet.counts = [0; 4];
             queue.write_buffer(
                 &planet.cells,
                 0,
@@ -1413,8 +1556,8 @@ fn upload_planet(
     let base_count = base.cells.len() as u32;
     // Two halves of the four fine regions: the current set and the one the
     // last landing replaced, which its dissolve still draws
-    // (`two-set-dissolve`).
-    let slots = base_count + 2 * FINE_REGIONS * lod::FINE_CAPACITY;
+    // (`two-set-dissolve`), after room for the largest base.
+    let slots = lod::base_capacity().max(base_count) + 2 * FINE_REGIONS * lod::FINE_CAPACITY;
     // Zero-initialised: an empty slot has degree zero and the compute pass
     // skips it, so the fine regions are inert until their first upload.
     let cells = device.create_buffer(&BufferDescriptor {
@@ -1943,13 +2086,14 @@ fn prepare_views(
             view.clip_from_world,
         );
         let foliage_range =
-            if camera_position.length() - PLANET_RADIUS > FOLIAGE_DRAW_CUTOFF_ALTITUDE {
+            if camera_position.length() - planet_radius() > foliage_draw_cutoff_altitude() {
                 0.
             } else {
-                FOLIAGE_DRAW_DISTANCE
+                foliage_draw_distance()
             };
         let w = &weather_settings;
         let (flora_biome, tuft_ramps, plant_means) = flora_tables();
+        let (tree_mix, flora_world) = flora_world_tables(terrain_config().flora.roster());
         let (felled, picked) = tunables
             .taken
             .as_deref()
@@ -1977,13 +2121,13 @@ fn prepare_views(
         // after a landing at twice the camera's speed rather than jumping.
         let now = std::time::Instant::now();
         let anchor = lod.player;
-        let fit = lod.fit_m / PLANET_RADIUS;
+        let fit = lod.fit_m / planet_radius();
         let target = toward(anchor, camera_position.normalize_or(anchor), fit);
         let (centre, fade_from) = match existing.as_ref() {
             Some(gpu) => {
                 let dt = now.duration_since(gpu.last).as_secs_f32().min(0.5);
                 let speed = gpu.last_camera.distance(camera_position) / dt.max(1e-3);
-                let reach = (2.0 * speed).max(CENTRE_CATCH_UP_MPS) * dt / PLANET_RADIUS;
+                let reach = (2.0 * speed).max(CENTRE_CATCH_UP_MPS) * dt / planet_radius();
                 let centre = toward(anchor, toward(gpu.centre, target, reach), fit);
                 let landed = gpu.fitted != landing;
                 (centre, if landed { gpu.centre } else { gpu.fade_from })
@@ -2015,18 +2159,23 @@ fn prepare_views(
                 Vec4::ZERO,
                 [Vec4::ZERO; 2 * crate::night_lights::MAX_FAR_LIGHTS],
             ),
-            |far| far.pack(sun.direction(), camera_position, PLANET_RADIUS),
+            |far| far.pack(sun.direction(), camera_position, planet_radius()),
         );
         let params = PlanetParams {
             clip_from_body,
             camera: camera_position.extend(1.),
             sun: sun.direction().extend(1.),
-            settings: Vec4::new(PLANET_RADIUS, planet.slots as f32, clock.0, foliage_range),
+            settings: Vec4::new(
+                planet_radius(),
+                planet.live_slots() as f32,
+                clock.0,
+                foliage_range,
+            ),
             // The DOWNWELLING (`ocean-environments` B2): the seabed's light is
             // the daylight arriving at its depth. The lane keeps its name; its
             // only reader is that light, and the sea radius in w.
             water_absorption: Vec3::from_array(water_settings.downwell_per_m)
-                .extend(PLANET_RADIUS - water_settings.depth_offset_m),
+                .extend(planet_radius() - water_settings.depth_offset_m),
             // w spare (it was the tide at the camera, which `no-tides`
             // removed).
             water_deep: Vec3::from_array(water_settings.deep_color).extend(0.0),
@@ -2072,11 +2221,25 @@ fn prepare_views(
                 ),
                 // The sky's own overcast pair, for the sky colour the ground
                 // hazes toward and mirrors: the same greying the dome takes.
-                Vec4::new(w.overcast_sky_blue_cut, w.overcast_sky_dim, 0., 0.),
+                // z: how much air the world has to haze and to glow at its
+                // limb, one, or none on an airless world (`intro-cutscene`
+                // 23y).
+                Vec4::new(
+                    w.overcast_sky_blue_cut,
+                    w.overcast_sky_dim,
+                    if crate::sky::airless() {
+                        0.
+                    } else {
+                        crate::sky::air_now().haze
+                    },
+                    // w: another world's sheets are drawn, so its ground
+                    // fades to their own palette at range.
+                    if terrain::sheets_overridden() { 1. } else { 0. },
+                ),
             ],
             lod_offsets: UVec4::new(planet.base_count, lod::FINE_CAPACITY, planet.half, 0),
             lod_counts: UVec4::from_array(planet.counts),
-            lod: centre.extend(lod::BASE_LEVEL as f32),
+            lod: centre.extend(lod::base_level() as f32),
             bands: lod.bands,
             clutter: Vec4::new(
                 // Clutter rides the foliage cutoff: above it no cell of the
@@ -2109,7 +2272,7 @@ fn prepare_views(
                 scatter.shrub_size_m,
                 // Where the ground's cloud shadows are cast from: a radius a
                 // third of the way up the cloud layer.
-                crate::sky::CLOUD_RADIUS + crate::sky::CLOUD_THICKNESS * 0.35,
+                crate::sky::cloud_radius() + crate::sky::CLOUD_THICKNESS * 0.35,
             ),
             column: Vec4::new(
                 // The tier rides the foliage cutoff for the same reason the
@@ -2125,7 +2288,7 @@ fn prepare_views(
                 // nothing reads is a knob the next reader has to prove dead.
                 0.,
                 0.,
-                (2.0 * columns.reach_m / PLANET_RADIUS).cos(),
+                (2.0 * columns.reach_m / planet_radius()).cos(),
             ),
             ground: Vec4::new(
                 pbd_core::column::SOD_DEPTH_M,
@@ -2230,6 +2393,8 @@ fn prepare_views(
             flora_biome,
             tuft_ramps,
             plant_means,
+            tree_mix,
+            flora_world,
             flora_fall: Vec4::new(
                 scatter.leaf_fall,
                 scatter.leaf_under,
@@ -2250,6 +2415,7 @@ fn prepare_views(
                 [Vec4::ZERO; 2 * crate::carried_light::MAX_CARRIED_LIGHTS],
                 crate::carried_light::CarriedLights::packed,
             ),
+            sun_tint: crate::sky::air_now().sun.extend(1.0),
             // w: there is a history to read, so not while the capture is off,
             // nor the frame it comes back on (REFLECTIONS raised from OFF):
             // the history is then of a frame from before (`reflection-quality`
@@ -2680,12 +2846,12 @@ impl render_graph::Node for PlanetComputeNode {
             pass.set_pipeline(clear);
             pass.dispatch_workgroups(1, 1, 1);
             pass.set_pipeline(compact);
-            pass.dispatch_workgroups(planet.slots.div_ceil(128), 1, 1);
+            pass.dispatch_workgroups(planet.live_slots().div_ceil(128), 1, 1);
             span.end(&mut pass);
             drop(pass);
             // The sun's cascades, from the records this view draws
             // (`sun-shadows`), before the camera's pass reads them.
-            shadow::draw_cascades(ctx, world, *entity, clear, compact, planet.slots);
+            shadow::draw_cascades(ctx, world, *entity, clear, compact, planet.live_slots());
         }
         Ok(())
     }
@@ -2832,7 +2998,7 @@ mod tests {
         // measuring. The two have to agree or one of them is describing a
         // different planet.
         let cells = 10. * 4_f32.powi(5) + 2.;
-        let area = 4. * std::f32::consts::PI * PLANET_RADIUS * PLANET_RADIUS / cells;
+        let area = 4. * std::f32::consts::PI * planet_radius() * planet_radius() / cells;
         let equal_area = (area / (3_f32.sqrt() / 2.)).sqrt();
         assert!(
             (fine / equal_area - 1.).abs() < 0.02,
@@ -2843,20 +3009,21 @@ mod tests {
         // level rather than extrapolated to it: the number the startup log
         // prints. The finest tier is pinned by the lattice's own test, since
         // it is never a whole sphere.
-        let shipped = tile_widths(&topology::dual_sphere(lod::BASE_LEVEL as u32)).1;
+        let shipped = tile_widths(&topology::dual_sphere(lod::base_level() as u32)).1;
         assert!(
-            (shipped - lod::tile_width_m(lod::BASE_LEVEL)).abs() < 0.05,
-            "shipped base tile width {shipped} m at L{} on r={PLANET_RADIUS} m",
-            lod::BASE_LEVEL
+            (shipped - lod::tile_width_m(lod::base_level())).abs() < 0.05,
+            "shipped base tile width {shipped} m at L{} on r={} m",
+            lod::base_level(),
+            planet_radius()
         );
-        let extrapolated = fine / 2_f32.powi(lod::BASE_LEVEL as i32 - 5);
+        let extrapolated = fine / 2_f32.powi(lod::base_level() as i32 - 5);
         assert!(
             (extrapolated / shipped - 1.).abs() < 0.002,
             "extrapolated {extrapolated} m vs measured {shipped} m"
         );
         assert!(shipped > crate::walking::EYE_HEIGHT * 10.);
         // And the finest tier is the one the walker's eye is measured against.
-        assert!(lod::tile_width_m(lod::FINEST_LEVEL) < crate::walking::EYE_HEIGHT * 2.);
+        assert!(lod::tile_width_m(lod::finest_level()) < crate::walking::EYE_HEIGHT * 2.);
     }
 
     /// How a fine set's version lands on the GPU (`two-set-dissolve`): one
@@ -2900,7 +3067,7 @@ mod tests {
         // clearance) stays as it is through both builds: another test
         // installing between them would make them differ.
         let _ground = pbd_core::settlement::ground::hold();
-        let launch = build_planet(near, &columns, &scatter, &save.edits);
+        let launch = build_planet(near, &columns, &scatter, &save.edits, lod::build_threads());
         // One hole dug in the opened world, at the top of the first column
         // the launch built: the rebuilt planet must carry it.
         let (key, top) = launch
@@ -2921,7 +3088,7 @@ mod tests {
         // What a launch of the dug world builds: the base reads the save's
         // edits too, so the hole is in it, and the rebuild must match that,
         // not the undug launch.
-        let relaunch = build_planet(near, &columns, &scatter, &save.edits);
+        let relaunch = build_planet(near, &columns, &scatter, &save.edits, lod::build_threads());
         let mut world = World::new();
         world.insert_resource(columns);
         world.insert_resource(scatter);
@@ -2987,7 +3154,7 @@ mod tests {
 pub fn test_ground(anchor: Vec3) -> (PlanetFine, PlanetContact) {
     let set = Arc::new(lod::generate_fine_live(
         anchor,
-        lod::BAND_M,
+        lod::band_m(),
         lod::REGEN_DISTANCE_M,
         &crate::config::ColumnSettings::default(),
         &pbd_core::edits::Edits::new(),

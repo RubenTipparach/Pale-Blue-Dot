@@ -35,7 +35,7 @@ use bevy::input::mouse::{AccumulatedMouseMotion, MouseScrollUnit, MouseWheel};
 use bevy::prelude::*;
 use bevy::window::PrimaryWindow;
 use file::{Act, Showcase, Until};
-use pbd_app::planet::{PLANET_RADIUS, PlanetContact, PlanetFine, surface_height};
+use pbd_app::planet::{PlanetContact, PlanetFine, planet_radius, surface_height};
 use pbd_app::saves::WorldSave;
 use pbd_app::ui_kit::Localized;
 use pbd_core::inventory::{CARRIED, Item, SLOTS, Tool};
@@ -817,7 +817,7 @@ impl Bot {
         let Some(top) = self.top_of(s, key) else {
             return false;
         };
-        let Some(layer) = pbd_core::column::layer_at(top.length() - PLANET_RADIUS - 0.5) else {
+        let Some(layer) = pbd_core::column::layer_at(top.length() - planet_radius() - 0.5) else {
             return false;
         };
         digging::material_of(s.fine, s.save, (key, layer)).is_some_and(pbd_core::farming::tillable)
@@ -827,7 +827,7 @@ impl Bot {
     fn top_of(&mut self, s: &Sight, key: u32) -> Option<Vec3> {
         let r = self.record(s, key)?;
         let d = Vec3::from_slice(&r.direction_height[..3]).normalize_or(s.up);
-        let generated = d * (PLANET_RADIUS + r.direction_height[3]);
+        let generated = d * (planet_radius() + r.direction_height[3]);
         if s.save.edits.for_cell(key).is_empty() {
             return Some(generated);
         }
@@ -853,7 +853,7 @@ impl Bot {
             }
             layer += 1;
         }
-        Some(d * (PLANET_RADIUS + pbd_core::column::layer_altitude(layer) + 1.0))
+        Some(d * (planet_radius() + pbd_core::column::layer_altitude(layer) + 1.0))
     }
 
     /// Turn the look toward a direction and pitch, smoothly. Whether it is
@@ -915,7 +915,7 @@ impl Bot {
                         "showcase: not three metres in a minute ({dist:.1} m from the goal); up and out, then plan again"
                     );
                     self.climbing_out = true;
-                    self.climb_to = Some(point.length() - PLANET_RADIUS);
+                    self.climb_to = Some(point.length() - planet_radius());
                     self.plan = None;
                     self.plan_avoid.clear();
                     self.through = None;
@@ -934,7 +934,7 @@ impl Bot {
         // The sea is not in the columns (open air under its level is the
         // sea), so "wet feet" alone missed it (2026-11-23: no swim out at all
         // under the sea against a wall).
-        let in_sea = s.feet.length() - PLANET_RADIUS < 0.0 && surface_height(s.up) < 0.0;
+        let in_sea = s.feet.length() - planet_radius() < 0.0 && surface_height(s.up) < 0.0;
         if feet_wet(s) || in_sea {
             self.water_s += s.dt;
         } else {
@@ -1003,7 +1003,7 @@ impl Bot {
         }
         // Under water (a flooded hole, off a bank): up and on toward the
         // point, as a player swims out.
-        if s.eye.length() - PLANET_RADIUS < -0.2 && surface_height(s.up) < 0.5 {
+        if s.eye.length() - planet_radius() < -0.2 && surface_height(s.up) < 0.5 {
             out.held.insert(KeyCode::Space);
             out.held.insert(KeyCode::KeyW);
             // Held at a bank too high the way of the point: out at the
@@ -1025,7 +1025,7 @@ impl Bot {
         // a quarter of an hour under a desert, 190 m short). The planner takes
         // the last 40 m, the walker below ground, and 20 s after the surface
         // route is held.
-        let below_surface = s.feet.length() - PLANET_RADIUS < surface_height(s.up) - 1.5;
+        let below_surface = s.feet.length() - planet_radius() < surface_height(s.up) - 1.5;
         if dist > 40.0 && !below_surface && s.now >= self.surface_off_until {
             if self.stuck_s > 4.0 {
                 info!("showcase: held on the surface route; the planner for 20 s");
@@ -1096,7 +1096,7 @@ impl Bot {
         // In a hole of its own digging: up out of it, as a player does,
         // a block set under the feet at the top of each jump.
         // In the sea (roamed off the shore): up and back to dry land.
-        if surface_height(s.up) < -0.3 && (point.length() - PLANET_RADIUS) > 0.0 {
+        if surface_height(s.up) < -0.3 && (point.length() - planet_radius()) > 0.0 {
             out.taps.push(KeyCode::Space);
         }
         // Or stuck twice over in the same spot: a trench of its own digging
@@ -1118,7 +1118,7 @@ impl Bot {
             // measure height before jumping"): a jump clears about one
             // cell, so a rise higher than that is routed round at once.
             let ahead = (s.feet + s.heading * 1.0).normalize_or(s.up);
-            let rise = surface_height(ahead) - (s.feet.length() - PLANET_RADIUS);
+            let rise = surface_height(ahead) - (s.feet.length() - planet_radius());
             let clearable = jump_clears(rise);
             if clearable && stalled > 0.8 && (stalled % 0.8) < s.dt * 1.5 {
                 out.taps.push(KeyCode::Space);
@@ -1168,7 +1168,7 @@ impl Bot {
             cache: Default::default(),
             avoid: &[],
         };
-        let altitude = s.feet.length() - PLANET_RADIUS;
+        let altitude = s.feet.length() - planet_radius();
         let Some(feet) = pbd_core::column::layer_at(altitude + 0.2) else {
             self.climbing_out = false;
             return false;
@@ -1295,7 +1295,7 @@ impl Bot {
             .collect();
         if sky_open && let Some(n) = pit_exit_choice(rims, self.climb_fails) {
             let to = tangent(
-                ground.centre(n) * PLANET_RADIUS - s.feet.normalize_or(s.up) * PLANET_RADIUS,
+                ground.centre(n) * planet_radius() - s.feet.normalize_or(s.up) * planet_radius(),
                 s.up,
             );
             self.steer(s, out, to, -0.1);
@@ -1333,7 +1333,7 @@ impl Bot {
             if self.fetch_tool(s, out, Self::tool_for(material)) {
                 return true;
             }
-            let at = centre * (PLANET_RADIUS + pbd_core::column::layer_altitude(over) + 0.5);
+            let at = centre * (planet_radius() + pbd_core::column::layer_altitude(over) + 0.5);
             let aimed = self.aim_at(s, out, at);
             out.lmb = aimed || self.lmb_down;
             return true;
@@ -1359,7 +1359,7 @@ impl Bot {
                 |n: usize| !ground.block(n, feet).solid() && !ground.block(n, feet + 1).solid();
             if let Some(n) = neighbours.iter().copied().find(|&n| room(n)) {
                 let to =
-                    ground.centre(n) * (PLANET_RADIUS + pbd_core::column::layer_altitude(feet));
+                    ground.centre(n) * (planet_radius() + pbd_core::column::layer_altitude(feet));
                 self.steer(s, out, tangent(to - s.feet, s.up), 0.0);
                 out.held.insert(KeyCode::KeyW);
                 return true;
@@ -1377,8 +1377,8 @@ impl Bot {
                 if self.fetch_tool(s, out, Self::tool_for(material)) {
                     return true;
                 }
-                let at =
-                    ground.centre(n) * (PLANET_RADIUS + pbd_core::column::layer_altitude(l) + 0.5);
+                let at = ground.centre(n)
+                    * (planet_radius() + pbd_core::column::layer_altitude(l) + 0.5);
                 let aimed = self.aim_at(s, out, at);
                 out.lmb = aimed || self.lmb_down;
                 return true;
@@ -1422,7 +1422,7 @@ impl Bot {
                         return true;
                     }
                     let at = eye_centre
-                        * (PLANET_RADIUS + pbd_core::column::layer_altitude(layer) + 0.5);
+                        * (planet_radius() + pbd_core::column::layer_altitude(layer) + 0.5);
                     let aimed = self.aim_at(s, out, at);
                     out.lmb = aimed || self.lmb_down;
                     return true;
@@ -1486,7 +1486,7 @@ impl Bot {
                     return true;
                 }
                 let at =
-                    next_centre * (PLANET_RADIUS + pbd_core::column::layer_altitude(layer) + 0.5);
+                    next_centre * (planet_radius() + pbd_core::column::layer_altitude(layer) + 0.5);
                 let aimed = self.aim_at(s, out, at);
                 out.lmb = aimed || self.lmb_down;
                 if (s.now % 2.0) < s.dt {
@@ -1499,7 +1499,7 @@ impl Bot {
         }
         // Open: walk into it, the auto step lifts the walker a block.
         let to = tangent(
-            next_centre * PLANET_RADIUS - s.feet.normalize_or(s.up) * PLANET_RADIUS,
+            next_centre * planet_radius() - s.feet.normalize_or(s.up) * planet_radius(),
             s.up,
         );
         self.steer(s, out, to, -0.1);
@@ -1562,7 +1562,7 @@ impl Bot {
         avoid: &[usize],
     ) -> Option<Walked> {
         use path::Ground as _;
-        let altitude = s.feet.length() - PLANET_RADIUS;
+        let altitude = s.feet.length() - planet_radius();
         let ground = LiveGround {
             s,
             axe_logs: s.gather.0.axe_logs,
@@ -1619,7 +1619,7 @@ impl Bot {
             // MEASUREMENT (owner's F3, 2026-11-22: p99 287 ms on the walk to
             // a reef): the planner's own time, logged when it is long.
             let started = std::time::Instant::now();
-            let planned = path::plan(&ground, here, feet, goal_cell, PLANET_RADIUS);
+            let planned = path::plan(&ground, here, feet, goal_cell, planet_radius());
             let took_ms = started.elapsed().as_secs_f32() * 1000.0;
             if took_ms > 8.0 {
                 info!(
@@ -1654,7 +1654,7 @@ impl Bot {
                     "showcase: plan: first step layer {} (feet {feet}, here {here}) {:.1} m off, digs {:?}; there {:?} / {:?} / {:?}; feet column here {:?} / {:?}",
                     first.layer,
                     tangent(
-                        d * PLANET_RADIUS - s.feet.normalize_or(s.up) * PLANET_RADIUS,
+                        d * planet_radius() - s.feet.normalize_or(s.up) * planet_radius(),
                         s.up
                     )
                     .length(),
@@ -1682,8 +1682,8 @@ impl Bot {
             // cell's edge read as the neighbour's).
             (st.cell == here
                 || tangent(
-                    ground.centre(st.cell) * PLANET_RADIUS
-                        - s.feet.normalize_or(s.up) * PLANET_RADIUS,
+                    ground.centre(st.cell) * planet_radius()
+                        - s.feet.normalize_or(s.up) * planet_radius(),
                     s.up,
                 )
                 .length()
@@ -1727,7 +1727,7 @@ impl Bot {
         // A block out of reach: walked toward first (a step behind, or the
         // walker short of where the plan began).
         if let Some((c, l)) = solid_dig {
-            let at = centre(c) * (PLANET_RADIUS + pbd_core::column::layer_altitude(l) + 0.5);
+            let at = centre(c) * (planet_radius() + pbd_core::column::layer_altitude(l) + 0.5);
             if at.distance(s.eye) > 3.5 {
                 let to = tangent(at - s.feet, s.up);
                 // Held short of it by a block between (design 6): the block
@@ -1833,7 +1833,8 @@ impl Bot {
                 self.plan = Some(run);
                 return Some(Walked::Going);
             }
-            let at = centre(cell) * (PLANET_RADIUS + pbd_core::column::layer_altitude(layer) + 0.5);
+            let at =
+                centre(cell) * (planet_radius() + pbd_core::column::layer_altitude(layer) + 0.5);
             let aimed = self.aim_at(s, out, at);
             let on = self.aimed_cell(s) == Some((key, layer)) || blocker.is_some();
             out.lmb = on && (aimed || self.lmb_down || blocker.is_some());
@@ -1847,13 +1848,13 @@ impl Bot {
         }
         run.dig_since = 0.0;
         let target =
-            centre(step.cell) * (PLANET_RADIUS + pbd_core::column::layer_altitude(step.layer));
+            centre(step.cell) * (planet_radius() + pbd_core::column::layer_altitude(step.layer));
         let to = tangent(target - s.feet, s.up);
         // More than a cell off (the feet on the far side of their own cell):
         // to the middle of the cell first, so the walk does not cut a corner
         // of a taller neighbour.
         let to_middle = tangent(
-            centre(here) * PLANET_RADIUS - s.feet.normalize_or(s.up) * PLANET_RADIUS,
+            centre(here) * planet_radius() - s.feet.normalize_or(s.up) * planet_radius(),
             s.up,
         );
         let to = if to.length() > 3.2 && to_middle.length() > 1.2 {
@@ -1917,7 +1918,7 @@ impl Bot {
             info!(
                 "showcase: route blocked at a cell {:.1} m off; planning round it",
                 tangent(
-                    next * PLANET_RADIUS - s.feet.normalize_or(s.up) * PLANET_RADIUS,
+                    next * planet_radius() - s.feet.normalize_or(s.up) * planet_radius(),
                     s.up
                 )
                 .length()
@@ -1957,14 +1958,14 @@ impl Bot {
                 }
                 if block
                     .iter()
-                    .any(|b| b.dot(d) > 1.0 - (0.4 / PLANET_RADIUS).powi(2))
+                    .any(|b| b.dot(d) > 1.0 - (0.4 / planet_radius()).powi(2))
                 {
                     return true;
                 }
                 let Some(r) = s.contact.finest_cell(d).and_then(|i| records.get(i)) else {
                     return false;
                 };
-                let top = d * (PLANET_RADIUS + r.direction_height[3]);
+                let top = d * (planet_radius() + r.direction_height[3]);
                 if holes.iter().any(|h| h.distance(top) < 1.2) {
                     return true;
                 }
@@ -2016,7 +2017,7 @@ impl Bot {
         let aim = route.aim(s.feet);
         let rise = route.rise_ahead();
         let left = route.left_m();
-        let at = aim * (PLANET_RADIUS + route.heights[route.next].max(0.0));
+        let at = aim * (planet_radius() + route.heights[route.next].max(0.0));
         // On the last cell, or with the cell's middle underfoot: straight at
         // the target itself, not at a cell's middle the target is beside.
         let cell = tangent(at - s.feet, s.up);
@@ -2088,7 +2089,7 @@ impl Bot {
             self.through = Some(th);
             return true;
         };
-        let altitude = s.feet.length() - PLANET_RADIUS;
+        let altitude = s.feet.length() - planet_radius();
         let Some(feet_layer) = pbd_core::column::layer_at(altitude + 0.2) else {
             self.through = None;
             return false;
@@ -2176,7 +2177,7 @@ impl Bot {
         match block {
             Some((layer, material)) => {
                 let at = centre_of(next)
-                    * (PLANET_RADIUS + pbd_core::column::layer_altitude(layer) + 0.5);
+                    * (planet_radius() + pbd_core::column::layer_altitude(layer) + 0.5);
                 let aimed = self.aim_at(s, out, at);
                 // What the look actually meets at the feet or the head: dug
                 // with its own tool (seen 2026-11-20: the planned block was
@@ -2301,12 +2302,12 @@ impl Bot {
     /// Trapped: in a pit, or the feet more than `TRAPPED_BELOW_M` under the
     /// generated ground (a trench or a hole of its own digging).
     fn trapped(&self, s: &Sight) -> bool {
-        below_ground(surface_height(s.up), s.feet.length() - PLANET_RADIUS) || self.in_pit(s)
+        below_ground(surface_height(s.up), s.feet.length() - planet_radius()) || self.in_pit(s)
     }
 
     /// Whether the ground all round stands well over the feet: a pit.
     fn in_pit(&self, s: &Sight) -> bool {
-        let ground = s.eye.length() - PLANET_RADIUS - pbd_app::walking::EYE_HEIGHT;
+        let ground = s.eye.length() - planet_radius() - pbd_app::walking::EYE_HEIGHT;
         let east = Vec3::Y.cross(s.up).normalize_or(Vec3::X);
         let north = s.up.cross(east);
         let records = s.fine.set.finest_records();
@@ -2919,7 +2920,7 @@ impl Bot {
     /// Grassy cells near the feet, between two distances, not used yet.
     fn fresh_cells(&mut self, s: &Sight, near: f32, far: f32) -> Vec<(u32, Vec3, f32)> {
         let toward = s.feet.normalize_or(Vec3::Y);
-        let cos = (far / PLANET_RADIUS).cos();
+        let cos = (far / planet_radius()).cos();
         let mut out = Vec::new();
         // MEASUREMENT (`mission-playthrough` 5.4): why cells are refused.
         let mut why = [0u32; 8];
@@ -2939,7 +2940,7 @@ impl Bot {
             .filter_map(|k| self.top_of(s, k))
             .collect();
         // In a pit: the feet a metre or more under the generated ground.
-        let in_pit = surface_height(s.up) - (s.feet.length() - PLANET_RADIUS) > 0.8;
+        let in_pit = surface_height(s.up) - (s.feet.length() - planet_radius()) > 0.8;
         for r in s.fine.set.finest_records() {
             let d = Vec3::from_slice(&r.direction_height[..3]);
             let Some(d) = d.try_normalize() else { continue };
@@ -3013,10 +3014,10 @@ impl Bot {
             // The ground as it is: a dug cell's floor, not the generated top
             // metres over it (the rise test refused every pit floor).
             let top = if s.save.edits.for_cell(key).is_empty() {
-                d * (PLANET_RADIUS + r.direction_height[3])
+                d * (planet_radius() + r.direction_height[3])
             } else {
                 self.top_of(s, key)
-                    .unwrap_or(d * (PLANET_RADIUS + r.direction_height[3]))
+                    .unwrap_or(d * (planet_radius() + r.direction_height[3]))
             };
             // Sown where it grows: the climate a seek went for, by the
             // game's rule for the cell at its ground's real layer, as the
@@ -3024,7 +3025,7 @@ impl Bot {
             // home refused every chili; then, read at the record's stored
             // height, two cells in three refused round a hot home).
             if let Some(want) = self.climate
-                && pbd_core::column::layer_at(top.length() - PLANET_RADIUS - 0.5)
+                && pbd_core::column::layer_at(top.length() - planet_radius() - 0.5)
                     .and_then(|layer| super::farm::climate_at(s.fine, key, layer))
                     != Some(want)
             {
@@ -3112,7 +3113,7 @@ impl Bot {
                 continue;
             };
             let at = top.normalize()
-                * (PLANET_RADIUS + pbd_core::column::layer_altitude(usize::from(edit.layer)));
+                * (planet_radius() + pbd_core::column::layer_altitude(usize::from(edit.layer)));
             if station_spares(at, hit, s.up) {
                 spare = Some(edit.material);
             }
@@ -3144,7 +3145,9 @@ impl Bot {
                 continue;
             };
             let at = top.normalize()
-                * (PLANET_RADIUS + pbd_core::column::layer_altitude(usize::from(edit.layer)) + 0.5);
+                * (planet_radius()
+                    + pbd_core::column::layer_altitude(usize::from(edit.layer))
+                    + 0.5);
             let d = at.distance(s.feet);
             if best.is_none_or(|b| d < b.3) {
                 best = Some((edit.cell, usize::from(edit.layer), at, d));
@@ -3544,7 +3547,7 @@ pub fn drive(
         towns: w.towns.as_deref().map_or_else(Vec::new, |t| {
             t.held
                 .iter()
-                .map(|h| h.point(PLANET_RADIUS).normalize_or(Vec3::Y))
+                .map(|h| h.point(planet_radius()).normalize_or(Vec3::Y))
                 .collect()
         }),
         talkers: w
@@ -3665,7 +3668,7 @@ pub fn drive(
                         "paused": bot.paused,
                         "lat": lat,
                         "lon": lon,
-                        "height_m": sight.feet.length() - PLANET_RADIUS,
+                        "height_m": sight.feet.length() - planet_radius(),
                         "aim": sight.aim.map(|t| (t.dig.cell, t.dig.layer)),
                         "aim_material": sight.aim
                             .and_then(|t| digging::material_of(sight.fine, sight.save, (t.dig.cell, t.dig.layer)))
@@ -4386,7 +4389,7 @@ impl Bot {
             return Some(point);
         }
         if let Some(run) = self.swim {
-            return Some(run.target * (PLANET_RADIUS + surface_height(run.target)));
+            return Some(run.target * (planet_radius() + surface_height(run.target)));
         }
         if matches!(act, Some(file::Act::Revive)) {
             return pbd_app::survival::bags(s.save)
@@ -4420,7 +4423,7 @@ impl Bot {
             self.held_anchor = None;
             return;
         }
-        let alt = s.feet.length() - PLANET_RADIUS;
+        let alt = s.feet.length() - planet_radius();
         if let Some(u) = self.unstick {
             let t = s.now - u.since;
             if eye_wet(s) {
@@ -4559,7 +4562,7 @@ fn apply(bot: &mut Bot, hands: &mut Hands, w: &World, pending: &mut PendingClick
         .walkers
         .single()
         .ok()
-        .map(|p| w.space.origin().query_point(p.0).length() - PLANET_RADIUS)
+        .map(|p| w.space.origin().query_point(p.0).length() - planet_radius())
         .and_then(|alt| pbd_core::column::layer_at(alt + 0.2));
     if (out.lmb || out.lmb_tap)
         && let (Some(target), Some(fine)) = (w.aim.target, w.fine.as_deref())
@@ -4862,7 +4865,7 @@ fn run(
         }
         Act::Away(metres) => {
             let from = *bot.away_from.get_or_insert(s.feet);
-            let gone = from.normalize_or(Vec3::Y).distance(s.up) * PLANET_RADIUS;
+            let gone = from.normalize_or(Vec3::Y).distance(s.up) * planet_radius();
             if gone >= *metres {
                 bot.away_from = None;
                 return Status::Done;
@@ -4877,7 +4880,7 @@ fn run(
                 // got 80 m off).
                 // Toward the map's nearest fresh water while `Fresh` looks.
                 let out_dir = match bot.fresh_toward {
-                    Some(d) if bot.fresh => tangent(d * PLANET_RADIUS - s.feet, s.up),
+                    Some(d) if bot.fresh => tangent(d * planet_radius() - s.feet, s.up),
                     _ => tangent(s.feet - from, s.up),
                 };
                 let out_dir = if out_dir.length() > 3.0 {
@@ -4891,8 +4894,8 @@ fn run(
                     std::f32::consts::FRAC_PI_3
                 };
                 let dir = Quat::from_axis_angle(s.up, turn) * out_dir;
-                let ahead = (s.feet.normalize_or(s.up) * PLANET_RADIUS + dir * 25.0).normalize();
-                let to = ahead * (PLANET_RADIUS + surface_height(ahead).max(0.0));
+                let ahead = (s.feet.normalize_or(s.up) * planet_radius() + dir * 25.0).normalize();
+                let to = ahead * (planet_radius() + surface_height(ahead).max(0.0));
                 bot.away_to = Some(if surface_height(ahead) < 0.0 {
                     dry_ground(s)
                 } else {
@@ -4986,7 +4989,7 @@ fn run(
             // Standing still on purpose: no rescue (run 7: the rescue moved
             // the bot off its pillar before the leap).
             bot.held_anchor = None;
-            let altitude = s.feet.length() - PLANET_RADIUS;
+            let altitude = s.feet.length() - planet_radius();
             // On a bank over the deep water found, already as high as the
             // pillar would stand: the bank is the pillar (run 9).
             if bot.deep_water.is_some() && bot.pillar_from.is_none() && altitude >= *blocks as f32 {
@@ -5044,7 +5047,7 @@ fn run(
                 if bot.steer(s, out, toward, -0.15) || bot.phase_s > 3.0 {
                     info!(
                         "showcase: DEEP_SHORE standing {:.1} m above the sea, water {:.1} m off, {:.1} m deep",
-                        s.feet.length() - PLANET_RADIUS,
+                        s.feet.length() - planet_radius(),
                         toward.length(),
                         -surface_height(water.normalize())
                     );
@@ -5079,7 +5082,7 @@ fn run(
             // step-off from a 7.7 m pillar did not fall in a fixed 3 s): the
             // fall counts from two metres down, and is over once the feet
             // have gone no lower for a second; 15 s without one fails.
-            let altitude = s.feet.length() - PLANET_RADIUS;
+            let altitude = s.feet.length() - planet_radius();
             let (from, low, low_s) = bot.step_fall.get_or_insert((altitude, altitude, bot.act_s));
             if altitude < *low - 0.05 {
                 *low = altitude;
@@ -5188,7 +5191,7 @@ fn run(
                         }
                         let off = bot
                             .fresh_toward
-                            .map(|d| d.angle_between(s.up) * PLANET_RADIUS);
+                            .map(|d| d.angle_between(s.up) * planet_radius());
                         // Five walks on with no water on the map either.
                         if off.is_none() && bot.fresh_walks > 5 {
                             return Status::Fail("no river or lake found".into());
@@ -5253,7 +5256,7 @@ fn run(
             // the feet under the sea's level (`missions::watch`). A walk on
             // land is not swimming, and five seconds without a swum metre
             // turns the swimmer.
-            let swimming = swum_here(surface_height(s.up), s.feet.length() - PLANET_RADIUS);
+            let swimming = swum_here(surface_height(s.up), s.feet.length() - planet_radius());
             if !swimming {
                 bot.swim_last = Some((s.feet, last_at));
             }
@@ -5327,7 +5330,7 @@ fn run(
             // Still near the top after eight seconds (held on a shelf the
             // ground's own height does not show, run 9: 1.1 m under for
             // minutes, the breath never spent): on toward deeper water.
-            let altitude = s.feet.length() - PLANET_RADIUS;
+            let altitude = s.feet.length() - planet_radius();
             if dive_swims_out(surface_height(s.up)) || (bot.act_s > 8.0 && altitude > -1.6) {
                 let way = *bot.swim_way.get_or_insert_with(|| deepest_way(s, None));
                 bot.steer(s, out, way, 0.0);
@@ -5335,7 +5338,7 @@ fn run(
             } else if (bot.act_s % 5.0) < s.dt {
                 info!(
                     "showcase: dive: letting go, {:.1} m under the surface",
-                    -(s.feet.length() - PLANET_RADIUS)
+                    -(s.feet.length() - planet_radius())
                 );
             }
             Status::Running
@@ -5687,7 +5690,7 @@ fn chop(bot: &mut Bot, until: &Until, s: &Sight, out: &mut Intent) -> Status {
     let Some(Goal::Tree(key)) = bot.goal else {
         // The nearest tree that gives.
         let toward = s.feet.normalize_or(Vec3::Y);
-        let cos = (60.0 / PLANET_RADIUS).cos();
+        let cos = (60.0 / planet_radius()).cos();
         let mut best: Option<(u32, f32)> = None;
         for r in s.fine.set.finest_records() {
             let d = Vec3::from_slice(&r.direction_height[..3]);
@@ -5711,7 +5714,7 @@ fn chop(bot: &mut Bot, until: &Until, s: &Sight, out: &mut Intent) -> Status {
             if s.gather.0.tree_gives(taken.logs, by_axe).is_err() {
                 continue;
             }
-            let base = d * (PLANET_RADIUS + r.direction_height[3]);
+            let base = d * (planet_radius() + r.direction_height[3]);
             let dist = base.distance(s.feet);
             if best.is_none_or(|b| dist < b.1) {
                 best = Some((r.key(), dist));
@@ -5823,7 +5826,7 @@ fn dig(bot: &mut Bot, until: &Until, depth: u32, s: &Sight, out: &mut Intent) ->
         if only == Some(Material::ReefRock)
             && let Some(d) = nearest_reef_rock(s.up)
         {
-            let at = d * (PLANET_RADIUS + surface_height(d));
+            let at = d * (planet_radius() + surface_height(d));
             let off = tangent(at - s.feet, s.up).length();
             if (bot.act_s % 4.0) < s.dt {
                 info!(
@@ -5934,7 +5937,7 @@ fn mine(bot: &mut Bot, until: &Until, depth: u32, s: &Sight, out: &mut Intent) -
         return Status::Running;
     };
     let records = s.fine.set.finest_records();
-    let altitude = s.feet.length() - PLANET_RADIUS;
+    let altitude = s.feet.length() - planet_radius();
     let Some(feet_layer) = pbd_core::column::layer_at(altitude + 0.2) else {
         return Status::Running;
     };
@@ -6015,7 +6018,7 @@ fn mine(bot: &mut Bot, until: &Until, depth: u32, s: &Sight, out: &mut Intent) -
     };
     let block = (floor..=feet_layer + 1).rev().find(|&l| solid(l).is_some());
     let point_of = |layer: usize| {
-        centre_of(next) * (PLANET_RADIUS + pbd_core::column::layer_altitude(layer) + 0.5)
+        centre_of(next) * (planet_radius() + pbd_core::column::layer_altitude(layer) + 0.5)
     };
     // Ore showing in the walls round the stair is cut first, as a player
     // follows a vein.
@@ -6039,7 +6042,8 @@ fn mine(bot: &mut Bot, until: &Until, depth: u32, s: &Sight, out: &mut Intent) -
                 {
                     continue;
                 }
-                let at = centre_of(i) * (PLANET_RADIUS + pbd_core::column::layer_altitude(l) + 0.5);
+                let at =
+                    centre_of(i) * (planet_radius() + pbd_core::column::layer_altitude(l) + 0.5);
                 let d = at.distance(s.eye);
                 if d < 3.2 && best.is_none_or(|b| d < b.1) {
                     best = Some(((k, l), d));
@@ -6057,7 +6061,7 @@ fn mine(bot: &mut Bot, until: &Until, depth: u32, s: &Sight, out: &mut Intent) -
         }
         let i = records.iter().position(|r| r.key() == k);
         if let Some(i) = i {
-            let at = centre_of(i) * (PLANET_RADIUS + pbd_core::column::layer_altitude(l) + 0.5);
+            let at = centre_of(i) * (planet_radius() + pbd_core::column::layer_altitude(l) + 0.5);
             let aimed = bot.aim_at(s, out, at);
             let on = bot.aimed_cell(s) == Some((k, l));
             if bot.phase_s > 8.0 {
@@ -6358,7 +6362,7 @@ fn hunt(bot: &mut Bot, species: &str, until: &Until, s: &Sight, out: &mut Intent
     // off): another, as a player picks the one on the same ground.
     // Only from level ground: from down a hole every quarry is "up", and
     // the way is out of the hole.
-    let alt = s.feet.length() - PLANET_RADIUS;
+    let alt = s.feet.length() - planet_radius();
     let down = pit_below(feet_wet(s), bot.in_pit(s), surface_height(s.up) - alt);
     if hunt_too_high(rise, dist) && down <= 1.0 {
         warn!("showcase: the quarry is {rise:.1} m up a cliff; another");
@@ -6388,7 +6392,7 @@ fn hunt(bot: &mut Bot, species: &str, until: &Until, s: &Sight, out: &mut Intent
         // No height made: the one unstick routine (build, cut a step, dig
         // over the head), never the same climb again (CLAUDE.md "A bot is
         // never stuck").
-        let alt = s.feet.length() - PLANET_RADIUS;
+        let alt = s.feet.length() - planet_radius();
         let (from, since) = *bot.hunt_climb_from.get_or_insert((alt, s.now));
         if alt - from >= UNSTICK_GAIN_M {
             bot.hunt_climb_from = Some((alt, s.now));
@@ -6621,7 +6625,7 @@ fn deepest_way(s: &Sight, not: Option<Vec3>) -> Vec3 {
         }
         let depth: f32 = [10.0, 20.0, 30.0, 40.0]
             .iter()
-            .map(|m| surface_height((s.up * PLANET_RADIUS + way * *m).normalize()))
+            .map(|m| surface_height((s.up * planet_radius() + way * *m).normalize()))
             .sum();
         if best.is_none_or(|b| depth < b.0) {
             best = Some((depth, way));
@@ -6736,7 +6740,7 @@ fn revive(bot: &mut Bot, s: &Sight, out: &mut Intent) -> Status {
         // Back in the pack under water: up and to the shore before the
         // breath runs out (2026-11-30: a bag fetched off a sea floor 18 m
         // down, and the swimmer drowning again over it).
-        let altitude = s.feet.length() - PLANET_RADIUS;
+        let altitude = s.feet.length() - planet_radius();
         if surface_height(s.up) < 0.0 && altitude < -0.3 && bot.act_s < 300.0 {
             out.held.insert(KeyCode::Space);
             if let Some((_, stand)) = shore(s, false) {
@@ -7280,7 +7284,7 @@ fn fire_mark(s: &Sight, at: Vec3) -> Option<pbd_core::map::Mark> {
     super::map_screen::marks_of(s.save)
         .into_iter()
         .rev()
-        .find(|m| m.direction().distance(at.normalize()) * PLANET_RADIUS < FIRE_MARK_M)
+        .find(|m| m.direction().distance(at.normalize()) * planet_radius() < FIRE_MARK_M)
 }
 
 /// How near a waypoint stands to a campfire to be its waypoint, metres.
@@ -7831,7 +7835,7 @@ fn far_dry_ground(s: &Sight, metres: f32) -> Option<Vec3> {
             let a = k as f32 / 32.0 * std::f32::consts::TAU;
             let along = east * a.cos() + north * a.sin();
             let at = |m: f32| {
-                let t = m / PLANET_RADIUS;
+                let t = m / planet_radius();
                 (s.up * t.cos() + along * t.sin()).normalize()
             };
             let wet = (1..=20)
@@ -7854,7 +7858,7 @@ fn dry_ground(s: &Sight) -> Vec3 {
         .map(|k| {
             let a = k as f32 / 16.0 * std::f32::consts::TAU;
             let along = east * a.cos() + north * a.sin();
-            let d = (s.up * PLANET_RADIUS + along * 10.0).normalize();
+            let d = (s.up * planet_radius() + along * 10.0).normalize();
             let h = surface_height(d);
             let turn = signed_angle(s.heading, along, s.up).abs();
             let score = if h < 0.5 {
@@ -7862,7 +7866,7 @@ fn dry_ground(s: &Sight) -> Vec3 {
             } else {
                 -(h - here - 1.0).abs() - turn * 0.5
             };
-            (d * (PLANET_RADIUS + h.max(0.0)), score)
+            (d * (planet_radius() + h.max(0.0)), score)
         })
         .max_by(|a, b| a.1.total_cmp(&b.1))
         .map_or(s.feet, |(p, _)| p)
@@ -7890,7 +7894,7 @@ fn deep_shore(s: &Sight) -> Option<(Vec3, Vec3)> {
         for a in 0..ring {
             let a = a as f32 / ring as f32 * std::f32::consts::TAU;
             let along = east * a.cos() + north * a.sin();
-            let at = |m: f32| (up * PLANET_RADIUS + along * m).normalize();
+            let at = |m: f32| (up * planet_radius() + along * m).normalize();
             if surface_height(at(r)) > 0.3 {
                 let next = surface_height(at(r + 3.0));
                 if steepest.is_none_or(|b| next < b.0) {
@@ -7906,12 +7910,12 @@ fn deep_shore(s: &Sight) -> Option<(Vec3, Vec3)> {
                 && surface_height(at(r + 3.0)) < -DEEP_SHORE_M
                 && surface_height(at(r + 5.0)) < -DEEP_SHORE_M
             {
-                let stand = at(r) * (PLANET_RADIUS + surface_height(at(r)));
+                let stand = at(r) * (planet_radius() + surface_height(at(r)));
                 info!(
                     "showcase: a shore beside deep water {r:.0} m off, {:.1} m above the sea",
                     surface_height(at(r))
                 );
-                return Some((at(r + 3.0) * PLANET_RADIUS, stand));
+                return Some((at(r + 3.0) * planet_radius(), stand));
             }
         }
     }
@@ -7938,9 +7942,9 @@ fn shore(s: &Sight, fresh: bool) -> Option<(Vec3, Vec3)> {
             // sea, not a damp hollow at the foot of a bank, and as deep as
             // the cast asks (`hold_for_water`, 1.5 m; 2026-11-21: a lagoon
             // 0.6 m deep passed here, then no cast found water deep enough).
-            let open = [0.0_f32, 4.0, 8.0]
-                .iter()
-                .all(|k| surface_height((up * PLANET_RADIUS + along * (r + k)).normalize()) < -1.6);
+            let open = [0.0_f32, 4.0, 8.0].iter().all(|k| {
+                surface_height((up * planet_radius() + along * (r + k)).normalize()) < -1.6
+            });
             if open {
                 let turn = signed_angle(s.heading, along, up).abs();
                 if best.is_none_or(|b| turn < b.1) {
@@ -7952,15 +7956,15 @@ fn shore(s: &Sight, fresh: bool) -> Option<(Vec3, Vec3)> {
             // Step back toward the feet until the ground is dry.
             let mut stand = r - 5.0;
             while stand > 0.0 {
-                let d = (up * PLANET_RADIUS + along * stand).normalize();
+                let d = (up * planet_radius() + along * stand).normalize();
                 if surface_height(d) > 0.3 {
                     break;
                 }
                 stand -= 1.0;
             }
-            let water = (up * PLANET_RADIUS + along * (r + 4.0)).normalize() * PLANET_RADIUS;
-            let ground = (up * PLANET_RADIUS + along * stand.max(0.0)).normalize();
-            let ground = ground * (PLANET_RADIUS + surface_height(ground).max(0.0));
+            let water = (up * planet_radius() + along * (r + 4.0)).normalize() * planet_radius();
+            let ground = (up * planet_radius() + along * stand.max(0.0)).normalize();
+            let ground = ground * (planet_radius() + surface_height(ground).max(0.0));
             info!("showcase: the sea is {r:.0} m off");
             return Some((water, ground));
         }
@@ -7994,7 +7998,7 @@ fn map_fresh_water(up: Vec3) -> Option<Vec3> {
         let n = ring_samples(r);
         for a in 0..n {
             let a = a as f32 / n as f32 * std::f32::consts::TAU;
-            let d = (up * PLANET_RADIUS + (east * a.cos() + north * a.sin()) * r).normalize();
+            let d = (up * planet_radius() + (east * a.cos() + north * a.sin()) * r).normalize();
             if pbd_core::map::river_water(cfg, d) {
                 return Some(d);
             }
@@ -8014,12 +8018,12 @@ fn live_fresh_water(s: &Sight) -> Option<Vec3> {
         let r = r as f32;
         for a in 0..96 {
             let a = a as f32 / 96.0 * std::f32::consts::TAU;
-            let d = (up * PLANET_RADIUS + (east * a.cos() + north * a.sin()) * r).normalize();
+            let d = (up * planet_radius() + (east * a.cos() + north * a.sin()) * r).normalize();
             let (ground, top) = pbd_app::river_walk::cell_heights(Some(s.contact), d);
             if top > 0.6
                 && top - ground > 0.9
                 && s.contact
-                    .column_water(d * (PLANET_RADIUS + 400.0))
+                    .column_water(d * (planet_radius() + 400.0))
                     .is_some()
             {
                 return Some(d);
@@ -8043,10 +8047,10 @@ fn live_water_near(s: &Sight, within: f32) -> Option<Vec3> {
             let (ground, top) = pbd_app::river_walk::cell_heights(Some(s.contact), d);
             if top - ground > 0.5
                 && s.contact
-                    .column_water(d * (PLANET_RADIUS + 400.0))
+                    .column_water(d * (planet_radius() + 400.0))
                     .is_some()
             {
-                return Some(d * (PLANET_RADIUS + top));
+                return Some(d * (planet_radius() + top));
             }
         }
         r += 0.7;
@@ -8067,14 +8071,14 @@ const FRESH_BANK_M: f32 = 1.5;
 
 fn fresh_shore(s: &Sight, east: Vec3, north: Vec3) -> Option<(Vec3, Vec3)> {
     let up = s.up;
-    let at = |along: Vec3, m: f32| (up * PLANET_RADIUS + along * m).normalize();
+    let at = |along: Vec3, m: f32| (up * planet_radius() + along * m).normalize();
     let heights = |d: Vec3| pbd_app::river_walk::cell_heights(Some(s.contact), d);
     // Only water the live ground holds (overnight 5: a column not yet
     // loaded fell back to the generated river's height, and the walk was
     // led to a dry hollow at 11.323 S 23.029 W where F found no water).
     let live = |d: Vec3| {
         s.contact
-            .column_water(d * (PLANET_RADIUS + 400.0))
+            .column_water(d * (planet_radius() + 400.0))
             .is_some()
     };
     let open = |d: Vec3| {
@@ -8113,9 +8117,9 @@ fn fresh_shore(s: &Sight, east: Vec3, north: Vec3) -> Option<(Vec3, Vec3)> {
         }
         if let Some((along, _, stand)) = best {
             let d = at(along, r + 1.0);
-            let water = d * (PLANET_RADIUS + heights(d).1);
+            let water = d * (planet_radius() + heights(d).1);
             let g = at(along, stand.max(0.0));
-            let ground = g * (PLANET_RADIUS + heights(g).0);
+            let ground = g * (planet_radius() + heights(g).0);
             info!("showcase: fresh water {r:.0} m off");
             return Some((water, ground));
         }
@@ -8171,7 +8175,7 @@ fn feet_wet(s: &Sight) -> bool {
         return false;
     };
     let key = s.fine.set.finest_records()[c].key();
-    let altitude = s.feet.length() - PLANET_RADIUS;
+    let altitude = s.feet.length() - planet_radius();
     pbd_core::column::layer_at(altitude + 0.3)
         .and_then(|l| digging::material_of(s.fine, s.save, (key, l)))
         .is_some_and(|m| m.is_water())
@@ -8184,7 +8188,7 @@ fn eye_wet(s: &Sight) -> bool {
         return false;
     };
     let key = s.fine.set.finest_records()[c].key();
-    let altitude = s.eye.length() - PLANET_RADIUS;
+    let altitude = s.eye.length() - planet_radius();
     pbd_core::column::layer_at(altitude)
         .and_then(|l| digging::material_of(s.fine, s.save, (key, l)))
         .is_some_and(|m| m.is_water())
@@ -8208,7 +8212,7 @@ fn landing(s: &Sight, from: Vec3, look: Vec3, hold: f32) -> (Vec3, f32) {
         v -= up * g * dt;
         at += v * dt;
         let (ground, top) = pbd_app::river_walk::cell_heights(Some(s.contact), up);
-        let r = at.length() - PLANET_RADIUS;
+        let r = at.length() - planet_radius();
         if r <= top {
             return (at, (top - ground).max(0.0));
         }
@@ -8234,7 +8238,7 @@ fn hold_for_water(s: &Sight, look: Vec3, depth: f32) -> Option<f32> {
 fn inland(stand: Vec3, water: Vec3, up: Vec3, metres: f32) -> Vec3 {
     let away = tangent(stand - water, up).normalize_or_zero();
     let moved = (stand + away * metres).normalize();
-    moved * (PLANET_RADIUS + surface_height(moved).max(0.0))
+    moved * (planet_radius() + surface_height(moved).max(0.0))
 }
 
 /// Fish: to the shore, face the water, cast, watch the float, hook on the
@@ -8335,7 +8339,7 @@ fn fish(bot: &mut Bot, until: &Until, s: &Sight, out: &mut Intent) -> Status {
                         let along =
                             s.up.cross(tangent(water - stand, s.up)).normalize_or_zero() * step;
                         let moved = (stand + along).normalize();
-                        let next = moved * (PLANET_RADIUS + surface_height(moved).max(0.0));
+                        let next = moved * (planet_radius() + surface_height(moved).max(0.0));
                         info!(
                             "showcase: no water within a cast here; fifteen metres along the shore"
                         );
@@ -8596,7 +8600,7 @@ fn seek_target(kind: &str, s: &Sight) -> Option<Vec3> {
     // back between a pair that are each other's nearest (`memory-leak`,
     // the town route; owner, 2026-11-25: "route between two towns").
     if kind == "other-town" {
-        let near = super::missions::TOWN_NEAR_M / PLANET_RADIUS;
+        let near = super::missions::TOWN_NEAR_M / planet_radius();
         return s
             .towns
             .iter()
@@ -8644,7 +8648,7 @@ fn seek_target(kind: &str, s: &Sight) -> Option<Vec3> {
         let n = d.cross(e);
         fits(d)
             && [8.0_f32, 15.0, 22.0, 30.0].iter().all(|&m| {
-                let a = m / PLANET_RADIUS;
+                let a = m / planet_radius();
                 (0..8).all(|k| {
                     let b = k as f32 * std::f32::consts::TAU / 8.0;
                     fits((d * a.cos() + (e * b.cos() + n * b.sin()) * a.sin()).normalize())
@@ -8660,7 +8664,7 @@ fn seek_target(kind: &str, s: &Sight) -> Option<Vec3> {
     let east = s.up.any_orthonormal_vector();
     let north = s.up.cross(east);
     for ring in 1..=100 {
-        let angle = ring as f32 * 40.0 / PLANET_RADIUS;
+        let angle = ring as f32 * 40.0 / planet_radius();
         for k in 0..24 {
             let bearing = k as f32 * std::f32::consts::TAU / 24.0;
             let d = (s.up * angle.cos()
@@ -8691,13 +8695,13 @@ fn nearest_reef_rock(up: Vec3) -> Option<Vec3> {
     let north = up.cross(east);
     // Every 2 m out to 40 m, then every 20 m (2026-11-22: rings every 20 m
     // from 20 m out missed a rock 2.7 m off and sent the dig 20 m away).
-    let far = PLANET_RADIUS * std::f32::consts::PI;
+    let far = planet_radius() * std::f32::consts::PI;
     let radii = (1..=20)
         .map(|k| k as f32 * 2.0)
         .chain((3..).map(|k| k as f32 * 20.0).take_while(move |&m| m < far));
     for metres in radii {
-        let angle = metres / PLANET_RADIUS;
-        let spacing = if metres <= 40.0 { 2.0 } else { 20.0 } / PLANET_RADIUS;
+        let angle = metres / planet_radius();
+        let spacing = if metres <= 40.0 { 2.0 } else { 20.0 } / planet_radius();
         let round = ((std::f32::consts::TAU * angle.sin()) / spacing)
             .ceil()
             .max(6.0) as u32;
@@ -8819,7 +8823,7 @@ fn map_goal(bot: &mut Bot, layer: &str, class: &str, s: &Sight, out: &mut Intent
                 Some(d) => {
                     info!(
                         "showcase: map goal {layer}/{class}: the nearest on the map {:.0} m off",
-                        d.distance(s.up) * PLANET_RADIUS
+                        d.distance(s.up) * planet_radius()
                     );
                     d
                 }
@@ -8829,7 +8833,7 @@ fn map_goal(bot: &mut Bot, layer: &str, class: &str, s: &Sight, out: &mut Intent
                     };
                     info!(
                         "showcase: map goal {layer}/{class}: none on the map; the reef rock search found one {:.0} m off",
-                        d.distance(s.up) * PLANET_RADIUS
+                        d.distance(s.up) * planet_radius()
                     );
                     d
                 }
@@ -8909,7 +8913,7 @@ fn map_goal(bot: &mut Bot, layer: &str, class: &str, s: &Sight, out: &mut Intent
                     info!(
                         "showcase: map goal {layer}/{class}: seen at {:.1} m a pixel, {:.0} m off",
                         view.metres_per_pixel(),
-                        d.distance(s.up) * PLANET_RADIUS
+                        d.distance(s.up) * planet_radius()
                     );
                     bot.mark_goal = Some(d);
                 }
@@ -8945,7 +8949,7 @@ fn map_goal(bot: &mut Bot, layer: &str, class: &str, s: &Sight, out: &mut Intent
             if let Some(goal) = bot.mark_goal {
                 info!(
                     "showcase: map goal {layer}/{class}: marked, {:.0} m off",
-                    goal.distance(s.up) * PLANET_RADIUS
+                    goal.distance(s.up) * planet_radius()
                 );
             }
             if bot.stilled.insert("map goal") {
@@ -8975,13 +8979,13 @@ fn toward_coast(s: &Sight, d: Vec3, reach: f32) -> (Option<Vec3>, Option<f32>) {
     let mut dry = None;
     let mut m = 3.0;
     while m <= reach {
-        let a = m / PLANET_RADIUS;
+        let a = m / planet_radius();
         let p = (s.up * a.cos() + side * a.sin()).normalize();
         let h = surface_height(p);
         if h < 0.0 {
             return (dry, Some(m));
         }
-        dry = Some(p * (PLANET_RADIUS + h));
+        dry = Some(p * (planet_radius() + h));
         m += 3.0;
     }
     (dry, None)
@@ -8992,10 +8996,10 @@ fn toward_coast(s: &Sight, d: Vec3, reach: f32) -> (Option<Vec3>, Option<f32>) {
 /// walk ends with the water a few metres ahead, for a `Swim` (5.7 leg 1).
 fn to_mark(bot: &mut Bot, mark: pbd_core::map::Mark, s: &Sight, out: &mut Intent) -> Status {
     let d = mark.direction();
-    if mark.reached_far(s.feet, PLANET_RADIUS) {
+    if mark.reached_far(s.feet, planet_radius()) {
         return Status::Done;
     }
-    let off = d.distance(s.up) * PLANET_RADIUS;
+    let off = d.distance(s.up) * planet_radius();
     if (bot.act_s % 10.0) < s.dt {
         info!("showcase: to the mark: {off:.0} m off");
     }
@@ -9057,7 +9061,7 @@ fn swim(bot: &mut Bot, kind: &str, s: &Sight, out: &mut Intent) -> Status {
         let Some(target) = target else {
             return Status::Fail(format!("no {kind} to swim to"));
         };
-        let off = target.distance(s.up) * PLANET_RADIUS;
+        let off = target.distance(s.up) * planet_radius();
         if off > 2000.0 {
             return Status::Fail(format!("the {kind} is {off:.0} m off, too far to swim"));
         }
@@ -9075,10 +9079,10 @@ fn swim(bot: &mut Bot, kind: &str, s: &Sight, out: &mut Intent) -> Status {
     let Some(mut run) = bot.swim else {
         return Status::Fail("lost the swim".into());
     };
-    let at = run.target * (PLANET_RADIUS + surface_height(run.target));
-    let off = run.target.distance(s.up) * PLANET_RADIUS;
+    let at = run.target * (planet_radius() + surface_height(run.target));
+    let off = run.target.distance(s.up) * planet_radius();
     let toward = tangent(at - s.feet, s.up);
-    let altitude = s.feet.length() - PLANET_RADIUS;
+    let altitude = s.feet.length() - planet_radius();
     let in_water = feet_wet(s) || (surface_height(s.up) < -0.3 && altitude < 0.5);
     let status = if bot.phase == 1 {
         if off < 6.0 {
@@ -9155,15 +9159,15 @@ fn swim(bot: &mut Bot, kind: &str, s: &Sight, out: &mut Intent) -> Status {
 /// frame for a goal whose cell was not loaded, the game at three and a half
 /// cores and the owner's "game is lagging").
 fn leg_toward(s: &Sight, d: Vec3, max_m: f32) -> Vec3 {
-    let off = d.distance(s.up) * PLANET_RADIUS;
+    let off = d.distance(s.up) * planet_radius();
     let dir = if off <= max_m {
         d
     } else {
         let side = tangent(d - s.up, s.up).normalize_or_zero();
-        let a = max_m / PLANET_RADIUS;
+        let a = max_m / planet_radius();
         (s.up * a.cos() + side * a.sin()).normalize()
     };
-    dir * (PLANET_RADIUS + surface_height(dir).max(0.0))
+    dir * (planet_radius() + surface_height(dir).max(0.0))
 }
 
 /// Go to the nearest place of a kind (`Act::Seek`).
@@ -9178,10 +9182,10 @@ fn seek(bot: &mut Bot, kind: &str, s: &Sight, out: &mut Intent) -> Status {
         let Some(d) = seek_target(kind, s) else {
             return Status::Fail(format!("no {kind} found"));
         };
-        let at = d * (PLANET_RADIUS + surface_height(d).max(0.0));
+        let at = d * (planet_radius() + surface_height(d).max(0.0));
         info!(
             "showcase: seek {kind}: {:.0} m off",
-            d.distance(s.up) * PLANET_RADIUS
+            d.distance(s.up) * planet_radius()
         );
         bot.goal = Some(Goal::Point(at, at));
         bot.next_phase();
@@ -9191,7 +9195,7 @@ fn seek(bot: &mut Bot, kind: &str, s: &Sight, out: &mut Intent) -> Status {
         return Status::Fail("lost the place sought".into());
     };
     let d = at.normalize_or(s.up);
-    let off = d.distance(s.up) * PLANET_RADIUS;
+    let off = d.distance(s.up) * planet_radius();
     match kind {
         "town" | "other-town" => {
             let leg = leg_toward(s, d, 120.0);
@@ -9204,7 +9208,7 @@ fn seek(bot: &mut Bot, kind: &str, s: &Sight, out: &mut Intent) -> Status {
         }
         "reef" => {
             let cfg = pbd_app::planet::terrain_config();
-            let altitude = s.feet.length() - PLANET_RADIUS;
+            let altitude = s.feet.length() - planet_radius();
             let in_sea = surface_height(s.up) < -1.0 && altitude < 0.5;
             let on_reef = pbd_core::ocean::places::environment(cfg, s.up)
                 == Some(pbd_core::fauna::Environment::Reef);
@@ -9246,7 +9250,7 @@ fn seek(bot: &mut Bot, kind: &str, s: &Sight, out: &mut Intent) -> Status {
                 // MEASUREMENT: the game's own climate under the feet, beside
                 // the seek's.
                 let cell = s.contact.finest_key(s.up);
-                let layer = pbd_core::column::layer_at(s.feet.length() - PLANET_RADIUS - 0.5);
+                let layer = pbd_core::column::layer_at(s.feet.length() - planet_radius() - 0.5);
                 let h = surface_height(s.up);
                 info!(
                     "showcase: seek {kind}: there; the game's climate {:?} (cell {cell:?}, layer {layer:?}), the generated surface {h:.1} m, biome there {:?}, at the layer {:?}",
@@ -9351,7 +9355,7 @@ fn plant(bot: &mut Bot, n: u32, s: &Sight, out: &mut Intent) -> Status {
                 super::farm::climate_at(s.fine, c, l),
                 bot.home
                     .map_or(-1.0, |h| h.normalize().distance(top.normalize())
-                        * PLANET_RADIUS),
+                        * planet_radius()),
                 off,
             );
         }
@@ -9383,7 +9387,7 @@ fn pick(bot: &mut Bot, n: u32, s: &Sight, out: &mut Intent) -> Status {
     }
     let Some(Goal::Cell(key)) = bot.goal else {
         let toward = s.feet.normalize_or(Vec3::Y);
-        let cos = (70.0 / PLANET_RADIUS).cos();
+        let cos = (70.0 / planet_radius()).cos();
         let mut best: Option<(u32, f32)> = None;
         for r in s.fine.set.finest_records() {
             let d = Vec3::from_slice(&r.direction_height[..3]);
@@ -9412,7 +9416,7 @@ fn pick(bot: &mut Bot, n: u32, s: &Sight, out: &mut Intent) -> Status {
             {
                 continue;
             }
-            let dist = d.distance(toward) * PLANET_RADIUS;
+            let dist = d.distance(toward) * planet_radius();
             if best.is_none_or(|b| dist < b.1) {
                 best = Some((r.key(), dist));
             }
@@ -9488,7 +9492,7 @@ fn pick_up(bot: &mut Bot, until: &Until, s: &Sight, out: &mut Intent) -> Status 
     };
     let Some((key, kind, centre)) = bot.clutter_goal else {
         let toward = s.feet.normalize_or(Vec3::Y);
-        let cos = (80.0 / PLANET_RADIUS).cos();
+        let cos = (80.0 / planet_radius()).cos();
         let mut best: Option<((u32, Kind, Vec3), f32)> = None;
         for r in s.fine.set.finest_records() {
             let Some(d) = Vec3::from_slice(&r.direction_height[..3]).try_normalize() else {
@@ -9561,7 +9565,7 @@ fn harvest(bot: &mut Bot, n: u32, s: &Sight, out: &mut Intent) -> Status {
     // within 150 m, as a player goes back to their field.
     if bot.field.is_empty() {
         let toward = s.feet.normalize_or(Vec3::Y);
-        let cos = (150.0 / PLANET_RADIUS).cos();
+        let cos = (150.0 / planet_radius()).cos();
         bot.field = s
             .fine
             .set
@@ -9647,9 +9651,9 @@ fn nearest_herd(s: &Sight, species: &str) -> Option<Vec3> {
     let up = s.feet.normalize_or(s.up);
     let seed = pbd_app::planet::terrain_config().seed;
     let config = pbd_app::planet::terrain_config();
-    herds::squares_near(up, 1200.0, PLANET_RADIUS, s.herds)
+    herds::squares_near(up, 1200.0, planet_radius(), s.herds)
         .into_iter()
-        .flat_map(|sq| herds::herds_in(seed, sq, PLANET_RADIUS, s.herds, s.land))
+        .flat_map(|sq| herds::herds_in(seed, sq, planet_radius(), s.herds, s.land))
         .filter(|h| {
             s.land
                 .get(h.species as usize)
@@ -9666,7 +9670,7 @@ fn nearest_herd(s: &Sight, species: &str) -> Option<Vec3> {
                     Material::Grass | Material::DryGrass
                 )
         })
-        .map(|h| h.centre * (PLANET_RADIUS + pbd_app::planet::surface_height(h.centre)))
+        .map(|h| h.centre * (planet_radius() + pbd_app::planet::surface_height(h.centre)))
         .min_by(|a, b| a.distance(s.feet).total_cmp(&b.distance(s.feet)))
 }
 
@@ -10337,8 +10341,8 @@ fn pen(bot: &mut Bot, s: &Sight, out: &mut Intent) -> Status {
                 // Well inside the inner cell, so the ray's hit is on its
                 // ground and this edge is the nearest of its edges.
                 let aim = (mid * 0.8 + ci * 0.2).normalize();
-                let aim = aim * (PLANET_RADIUS + records[i].direction_height[3]);
-                let stand = ci * (PLANET_RADIUS + records[i].direction_height[3]);
+                let aim = aim * (planet_radius() + records[i].direction_height[3]);
+                let stand = ci * (planet_radius() + records[i].direction_height[3]);
                 let rel = tangent(mid - centre, centre);
                 let angle = rel.dot(north).atan2(rel.dot(east));
                 edges.push((angle, aim, stand));
@@ -10346,7 +10350,7 @@ fn pen(bot: &mut Bot, s: &Sight, out: &mut Intent) -> Status {
         }
         edges.sort_by(|a, b| a.0.total_cmp(&b.0));
         bot.pen_edges = edges.into_iter().map(|e| (e.1, e.2)).collect();
-        bot.pen_centre = Some(centre * (PLANET_RADIUS + records[c].direction_height[3]));
+        bot.pen_centre = Some(centre * (planet_radius() + records[c].direction_height[3]));
         bot.pieces = pbd_core::husbandry::record::pieces(&s.save.records).len();
         bot.count = 0;
         info!("showcase: a pen of {} edges", bot.pen_edges.len());
@@ -11084,7 +11088,7 @@ mod tests {
             .filter(|r| r.direction_height[3] > 2.0)
             .filter_map(|r| {
                 let d = Vec3::from_slice(&r.direction_height[..3]).normalize();
-                let base = d * (PLANET_RADIUS + r.direction_height[3]);
+                let base = d * (planet_radius() + r.direction_height[3]);
                 let east = Vec3::Y.cross(d).normalize();
                 let stand_d = (base + east * 1.7).normalize();
                 let h = surface_height(stand_d);
@@ -11092,7 +11096,7 @@ mod tests {
                     (
                         r.key(),
                         base,
-                        stand_d * (PLANET_RADIUS + h),
+                        stand_d * (planet_radius() + h),
                         d.distance(anchor),
                     )
                 })

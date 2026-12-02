@@ -350,7 +350,7 @@ impl PlanetWater<'_> {
 pub fn fresh_top(contact: &PlanetContact, up: Vec3, floor: f32) -> Option<f32> {
     let top = contact.column_water(up * (floor + 0.3)).flatten()?;
     let sea_top = pbd_core::column::layer_altitude(crate::planet::column::sea_layer());
-    (top > sea_top + 0.25).then_some(crate::planet::PLANET_RADIUS + top)
+    (top > sea_top + 0.25).then_some(crate::planet::planet_radius() + top)
 }
 
 /// How far over a sea-level flat the line counts the sea standing, m.
@@ -368,7 +368,7 @@ impl Water for PlanetWater<'_> {
         // (owner, 2026-11-19, a float on open water: "The float came down on
         // dry ground"). Ground over the sea's level stays dry.
         let bed = self.bed(point);
-        if bed <= crate::planet::PLANET_RADIUS + FLAT_WATER_M && bed > sea {
+        if bed <= crate::planet::planet_radius() + FLAT_WATER_M && bed > sea {
             return bed + FLAT_WATER_M;
         }
         sea
@@ -563,7 +563,7 @@ fn fish(
         let pressed = |b| listening && buttons.is_some_and(|i| i.just_pressed(b));
         // A line is not cast from under the water (owner, 2026-11-19: "the
         // line casting shouldnt work underwater").
-        let sheet = crate::planet::PLANET_RADIUS
+        let sheet = crate::planet::planet_radius()
             - world
                 .water_settings
                 .as_deref()
@@ -663,25 +663,26 @@ fn fish(
                 info!(
                     "FISH_DRY at r {:.2} (alt {:.2}): surface {:.2}, bed {:.2}, fresh {:?}, sea radius {:.2}, column water {:?}",
                     q.length(),
-                    q.length() - crate::planet::PLANET_RADIUS,
-                    water.surface(q) - crate::planet::PLANET_RADIUS,
-                    water.bed(q) - crate::planet::PLANET_RADIUS,
-                    water.fresh(q).map(|f| f - crate::planet::PLANET_RADIUS),
-                    sea.radius - crate::planet::PLANET_RADIUS,
+                    q.length() - crate::planet::planet_radius(),
+                    water.surface(q) - crate::planet::planet_radius(),
+                    water.bed(q) - crate::planet::planet_radius(),
+                    water.fresh(q).map(|f| f - crate::planet::planet_radius()),
+                    sea.radius - crate::planet::planet_radius(),
                     contact
-                        .and_then(|c| c.column_water(up * (crate::planet::PLANET_RADIUS + 50.0))),
+                        .and_then(|c| c.column_water(up * (crate::planet::planet_radius() + 50.0))),
                 );
                 info!(
                     "FISH_DRY ground: generated {:.2}, stand from above {:?}, stand at the sheet {:?}, column water at the bed {:?}",
                     crate::planet::surface_height(up),
                     contact.map(|c| c
-                        .stand(up * (crate::planet::PLANET_RADIUS + 20.0))
+                        .stand(up * (crate::planet::planet_radius() + 20.0))
                         .floor_radius
-                        - crate::planet::PLANET_RADIUS),
+                        - crate::planet::planet_radius()),
                     contact
                         .map(|c| c.stand(up * sea.radius).floor_radius
-                            - crate::planet::PLANET_RADIUS),
-                    contact.and_then(|c| c.column_water(up * (crate::planet::PLANET_RADIUS - 2.0))),
+                            - crate::planet::planet_radius()),
+                    contact
+                        .and_then(|c| c.column_water(up * (crate::planet::planet_radius() - 2.0))),
                 );
             }
             if let Event::Cast { .. } = event {
@@ -1375,7 +1376,7 @@ pub fn colony_allows(
             colonies,
             direction,
             species.near_colony_m,
-            crate::planet::PLANET_RADIUS,
+            crate::planet::planet_radius(),
         )
 }
 
@@ -1388,7 +1389,7 @@ pub fn body_scale(up: Vec3, depth_m: f32, wet: impl Fn(Vec3) -> bool) -> f32 {
     let up = up.normalize_or(Vec3::Y);
     let east = Vec3::Y.cross(up).normalize_or(Vec3::X);
     let north = up.cross(east);
-    let radius = crate::planet::PLANET_RADIUS;
+    let radius = crate::planet::planet_radius();
     let mut reach = 0.0_f32;
     for r in [3.0_f32, 6.0, 12.0, 24.0] {
         let wet_bearings = (0..8)
@@ -1411,7 +1412,7 @@ pub fn body_scale(up: Vec3, depth_m: f32, wet: impl Fn(Vec3) -> bool) -> f32 {
 /// Whether a float at `float_at` (planet-centred) is on fresh water: water
 /// standing above the sea's level is a river or a lake ("Off the shore").
 fn is_fresh(float_at: Vec3) -> bool {
-    float_at.length() - crate::planet::PLANET_RADIUS > 0.6
+    float_at.length() - crate::planet::planet_radius() > 0.6
 }
 
 /// What a line event means to the player, and what a catch does to the

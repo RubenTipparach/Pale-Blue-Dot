@@ -8,7 +8,7 @@
 //! falls back to the base only where the fine set has no answer.
 
 use super::lod::FineSet;
-use super::{GpuCell, PLANET_RADIUS, topology::DualCell};
+use super::{GpuCell, planet_radius, topology::DualCell};
 use bevy::{math::DVec3, prelude::*};
 use std::{
     collections::{HashMap, VecDeque},
@@ -143,7 +143,7 @@ impl Tier {
         let cell = &self.columns[id];
         let axis = Vec3::from_slice(&cell.direction_height[..3]);
         let height = cell.direction_height[3];
-        let radius = PLANET_RADIUS + height.max(0.);
+        let radius = planet_radius() + height.max(0.);
         let ray = direction.as_dvec3();
         let center = (axis * radius).as_dvec3();
         let axis = axis.as_dvec3();
@@ -205,13 +205,13 @@ impl FineTier {
         let anchor = set.anchor;
         let tangent = anchor.any_orthonormal_vector();
         let bitangent = anchor.cross(tangent);
-        let grid_m = 3.0 * super::lod::tile_width_m(super::lod::FINEST_LEVEL);
+        let grid_m = 3.0 * super::lod::tile_width_m(super::lod::finest_level());
         let mut fine = Self {
             tier,
             set: set.clone(),
             anchor,
             // Trust the fine tier one grid cell inside where it is complete.
-            cos_trusted: (set.finest_radius() - grid_m / PLANET_RADIUS).cos(),
+            cos_trusted: (set.finest_radius() - grid_m / planet_radius()).cos(),
             tangent,
             bitangent,
             grid_m,
@@ -225,8 +225,8 @@ impl FineTier {
     }
 
     fn key(&self, direction: Vec3) -> (i32, i32) {
-        let t = direction.dot(self.tangent) * PLANET_RADIUS / self.grid_m;
-        let b = direction.dot(self.bitangent) * PLANET_RADIUS / self.grid_m;
+        let t = direction.dot(self.tangent) * planet_radius() / self.grid_m;
+        let b = direction.dot(self.bitangent) * planet_radius() / self.grid_m;
         (t.floor() as i32, b.floor() as i32)
     }
 
@@ -401,7 +401,7 @@ impl PlanetContact {
         };
         let mut best: Option<(f32, Vec3, Vec3)> = None;
         for i in 0..fine.tier.columns.len() {
-            let distance = (centre(i) - near).length() * PLANET_RADIUS;
+            let distance = (centre(i) - near).length() * planet_radius();
             if distance > radius_m || best.is_some_and(|(d, _, _)| d <= distance) {
                 continue;
             }
@@ -441,7 +441,7 @@ impl PlanetContact {
         let fine = self.fine.as_ref()?;
         let id = fine.locate(direction)?;
         let column = fine.set.columns.column(id)?;
-        Some(column.water_surface(point.length() - PLANET_RADIUS))
+        Some(column.water_surface(point.length() - planet_radius()))
     }
 
     /// [`Self::column_water`], at the surface the water is DRAWN at: a
@@ -454,7 +454,7 @@ impl PlanetContact {
         let fine = self.fine.as_ref()?;
         let id = fine.locate(direction)?;
         let column = fine.set.columns.column(id)?;
-        let Some(surface) = column.water_surface(point.length() - PLANET_RADIUS) else {
+        let Some(surface) = column.water_surface(point.length() - planet_radius()) else {
             return Some(None);
         };
         let drawn = pbd_core::column::layer_at(surface - 1e-3)
@@ -473,7 +473,7 @@ impl PlanetContact {
     /// metres over the radius, `None` where there is none.
     pub fn water_probe(&self, feet: Vec3, reach_m: f32) -> (f32, Vec<Option<(f32, f32)>>) {
         let up = feet.normalize_or(Vec3::Y);
-        let alt = feet.length() - PLANET_RADIUS;
+        let alt = feet.length() - planet_radius();
         let east = Vec3::Y.cross(up).normalize_or(Vec3::X);
         let north = up.cross(east);
         let mut out = Vec::new();
@@ -482,13 +482,13 @@ impl PlanetContact {
                 up
             } else {
                 let a = (60.0 * (k - 1) as f32).to_radians();
-                (up * PLANET_RADIUS + (east * a.cos() + north * a.sin()) * reach_m).normalize()
+                (up * planet_radius() + (east * a.cos() + north * a.sin()) * reach_m).normalize()
             };
             let mut h = alt + 1.0;
             let mut found = None;
             while h > alt - 5.0 {
-                if let Some(Some(top)) = self.column_water(d * (PLANET_RADIUS + h)) {
-                    let drawn = self.drawn_water(d * (PLANET_RADIUS + h)).flatten();
+                if let Some(Some(top)) = self.column_water(d * (planet_radius() + h)) {
+                    let drawn = self.drawn_water(d * (planet_radius() + h)).flatten();
                     found = Some((top, drawn.unwrap_or(f32::NAN)));
                     break;
                 }
@@ -506,7 +506,7 @@ impl PlanetContact {
         let fine = self.fine.as_ref()?;
         let id = fine.locate(direction)?;
         let column = fine.set.columns.column(id)?;
-        let layer = pbd_core::column::layer_at(point.length() - PLANET_RADIUS)?;
+        let layer = pbd_core::column::layer_at(point.length() - planet_radius())?;
         Some(column.material(layer))
     }
 
@@ -531,14 +531,14 @@ impl PlanetContact {
         let Some(id) = fine.locate(direction) else {
             return stand;
         };
-        let altitude = feet.length() - PLANET_RADIUS;
+        let altitude = feet.length() - planet_radius();
         let Some(column) = fine.set.columns.column(id) else {
             // Off the tier, the river band's water (`river-cache` design 14):
             // a walker in a river past the tier swims it, as it would on the
             // tier, rather than walking its bed under the water.
             let key = fine.set.levels[3].get(id).map(|c| c.key());
             if let Some(&top) = key.and_then(|k| fine.set.river.tops.get(&k)) {
-                let floor = stand.floor_radius - PLANET_RADIUS;
+                let floor = stand.floor_radius - planet_radius();
                 if top > floor && altitude < top {
                     stand.water_depth = top - floor;
                 }
@@ -550,10 +550,10 @@ impl PlanetContact {
             // A run's top is the drawn face over it - the cap at the surface,
             // the cave floor below - because the column and the record read
             // one `surface_m`. A walker stands on exactly what it can see.
-            stand.floor_radius = PLANET_RADIUS + floor;
-            stand.floor_precise = f64::from(PLANET_RADIUS) + f64::from(floor);
+            stand.floor_radius = planet_radius() + floor;
+            stand.floor_precise = f64::from(planet_radius()) + f64::from(floor);
         }
-        stand.ceiling_radius = contact.ceiling.map(|c| PLANET_RADIUS + c);
+        stand.ceiling_radius = contact.ceiling.map(|c| planet_radius() + c);
         // And the water, which the column knows and the height field only
         // guesses: a cell under the sea is wet at every depth to a height
         // field, so a walker in a cave carved under land below sea level was
@@ -573,7 +573,7 @@ impl PlanetContact {
     /// nothing overhangs, so a point is open when it is above the drawn cap.
     pub fn open_to_sky(&self, point: Vec3) -> bool {
         let direction = point.try_normalize().unwrap_or(Vec3::Y);
-        let altitude = point.length() - PLANET_RADIUS;
+        let altitude = point.length() - planet_radius();
         if let Some(fine) = &self.fine
             && let Some(id) = fine.locate(direction)
             && let Some(column) = fine.set.columns.column(id)
@@ -747,7 +747,7 @@ impl PlanetContact {
                 let b = cell.corners[(side + 1) % cell.corners.len()];
                 let edge = (a + b).normalize();
                 let inward = a.cross(b).normalize();
-                let angle = 0.6 / (PLANET_RADIUS + lower_height);
+                let angle = 0.6 / (planet_radius() + lower_height);
                 let start = (edge * angle.cos() + inward * angle.sin()).normalize();
                 let higher_ray = (edge * angle.cos() - inward * angle.sin()).normalize();
                 let heading = (-inward + start * inward.dot(start)).normalize();
@@ -843,15 +843,16 @@ mod tests {
                 if roof - floor < 2.0 {
                     continue;
                 }
-                let eye = direction * (PLANET_RADIUS + floor + 1.6).min(PLANET_RADIUS + roof - 0.1);
+                let eye =
+                    direction * (planet_radius() + floor + 1.6).min(planet_radius() + roof - 0.1);
                 assert!(
                     !terrain.open_to_sky(eye),
                     "an eye in a cave at {floor} m is under rock"
                 );
-                assert!(!terrain.open_to_sky(direction * (PLANET_RADIUS + floor)));
+                assert!(!terrain.open_to_sky(direction * (planet_radius() + floor)));
                 checked += 1;
             }
-            assert!(terrain.open_to_sky(direction * (PLANET_RADIUS + surface + 1.6)));
+            assert!(terrain.open_to_sky(direction * (planet_radius() + surface + 1.6)));
         }
         assert!(checked > 0, "the tier should hold at least one chamber");
         let far = -anchor;
@@ -866,7 +867,7 @@ mod tests {
         let mut pentagons = 0;
         for (id, cell) in contact.columns().iter().enumerate() {
             let axis = Vec3::from_slice(&cell.direction_height[..3]);
-            let radius = PLANET_RADIUS + cell.direction_height[3].max(0.);
+            let radius = planet_radius() + cell.direction_height[3].max(0.);
             let degree = cell.degree();
             pentagons += usize::from(degree == 5);
             for side in 0..degree {
@@ -950,7 +951,7 @@ mod tests {
         let contact = PlanetContact::test_planet(8);
         for id in (0..12).chain((12..contact.columns().len()).step_by(9973)) {
             let cell = &contact.columns()[id];
-            let radius = PLANET_RADIUS + cell.direction_height[3].max(0.);
+            let radius = planet_radius() + cell.direction_height[3].max(0.);
             let center = Vec3::from_slice(&cell.direction_height[..3]) * radius;
             for side in 0..cell.degree() {
                 let a = corner(cell, side).as_vec3() * radius;
@@ -1023,7 +1024,7 @@ mod tests {
         let tangent = anchor.any_orthonormal_vector();
         for k in 0..200 {
             let angle = k as f32 * 0.0314;
-            let reach = (k as f32 / 200.0) * 320.0 / PLANET_RADIUS;
+            let reach = (k as f32 / 200.0) * 320.0 / planet_radius();
             let ray = (anchor * reach.cos()
                 + (tangent * angle.cos() + anchor.cross(tangent) * angle.sin()) * reach.sin())
             .normalize();

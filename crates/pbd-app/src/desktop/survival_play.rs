@@ -1024,7 +1024,7 @@ fn aimed_water(
     look: Vec3,
     feet: Vec3,
 ) -> Option<Drinkable> {
-    let radius = pbd_app::planet::PLANET_RADIUS;
+    let radius = pbd_app::planet::planet_radius();
     let probe = |p: Vec3| -> Option<f32> {
         let top = contact.column_water(p)??;
         (p.length() - radius < top).then_some(top)
@@ -1293,7 +1293,7 @@ fn fires_near(
         let distance = Vec3::from_slice(&record.direction_height[..3])
             .normalize_or(Vec3::Y)
             .distance(toward)
-            * pbd_app::planet::PLANET_RADIUS;
+            * pbd_app::planet::planet_radius();
         if distance < reach {
             fires.0.push(FireNear {
                 source: "block:campfire".into(),

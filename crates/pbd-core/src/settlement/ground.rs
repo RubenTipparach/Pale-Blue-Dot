@@ -252,6 +252,19 @@ impl TownGround {
         self
     }
 
+    /// This ground with its footprint and its margin paved in `top`: a city
+    /// world's towns (`intro-cutscene` design 23y), whose streets, yards and
+    /// the ground between them are stone, so a city reads from orbit.
+    /// Derived, as the ground is; the town's record does not change.
+    pub fn paved(mut self, top: Material) -> Self {
+        for cell in &mut self.cells {
+            if cell.ring != GroundAt::OUTSIDE {
+                cell.top = Some(top);
+            }
+        }
+        self
+    }
+
     pub fn with_lamps(mut self, lamps: Vec<Lamp>) -> Self {
         self.lamps = lamps;
         self
@@ -453,6 +466,16 @@ pub fn install(ground: Option<Ground>) {
     *INSTALLED.write().unwrap_or_else(|e| e.into_inner()) = ground.map(Arc::new);
     // After the write: a thread that sees the new generation takes the new
     // ground under the lock.
+    GENERATION.fetch_add(1, Ordering::AcqRel);
+    ANY.store(any, Ordering::Release);
+}
+
+/// Install a ground taken earlier by [`installed`], or none: the intro
+/// cutscene puts the world's own back after visiting another (design 23t).
+pub fn reinstall(ground: Option<Arc<Ground>>) {
+    let _held = installing();
+    let any = ground.is_some();
+    *INSTALLED.write().unwrap_or_else(|e| e.into_inner()) = ground;
     GENERATION.fetch_add(1, Ordering::AcqRel);
     ANY.store(any, Ordering::Release);
 }

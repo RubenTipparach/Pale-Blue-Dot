@@ -165,4 +165,27 @@ now." Written up in the design before code.
   Metropoline's city from the game's towns. Verify: screenshots of each world
   from orbit and low, no LATE_PIPELINE and no frame over 33 ms at the switches,
   and a save from before it opens unchanged.
+  Built 2026-12-02 (design 23t "Built", 23u): the generators with digest
+  tests, the looks as data, the one live planet switched and built ahead,
+  Tenebris rebuilt with the player's edits for the morning, the kits removed,
+  the saucer lit as the terrain near the ground and dark in Tenebris's
+  shadow; an old world's ground unchanged after every visit
+  (`tests/intro_worlds_switch.rs`). Still open: Metropoline's city from the
+  towns' generator (a plain night world stands in), a far star's colour on
+  the terrain's sun, and the owner's look at the step 6 screenshots.
+
+## 24. Metropoline's high-tech look and Solaria's garden rings (design 24, 25)
+
+- [x] 24.1 Mock up Metropoline's high-tech city under a hazy brown sky with
+  volumetric fog: M41 version 25's METROPOLINE tab (orbit, 1 km, street;
+  day and night), textures from `tools/art/metropoline_art.py`. GPU shots
+  `docs/screenshots/m41-v25/metropoline-*`.
+- [x] 24.2 Mock up Solaria's garden rings on a hex torus: M41 version 25's
+  GARDEN RINGS tab (orbit, station, inside; day and night), textures from
+  `tools/art/garden_ring_art.py`; the cutscene's tori replaced. GPU shots
+  `docs/screenshots/m41-v25/rings-*`.
+- [ ] 24.3 The owner's look at both tabs (the tracker's M41 review).
+- [ ] 24.4 In the game, when asked: Metropoline's towers from the towns'
+  generator, its brown haze as its sky look with the volumetric pass; the
+  garden rings as stations round Solaria.
 

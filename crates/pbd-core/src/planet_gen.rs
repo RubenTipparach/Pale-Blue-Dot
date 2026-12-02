@@ -27,6 +27,13 @@ pub struct TerrainConfig {
     /// is derived from it, so the same config on a bigger body makes MORE
     /// hills rather than bigger ones.
     pub radius_m: f32,
+    /// The finest grid level the body is drawn and edited at (`intro-cutscene`
+    /// design 23x): the level a player stands on, with the three under it
+    /// the fine bands and the one under those the base. It does not enter
+    /// the ground, which is a function of direction; it is the body's scale,
+    /// carried here so it is switched with the generator. Tenebris's 11 on
+    /// 4,800 m is the 2.833 m gold-standard cell.
+    pub finest_level: u8,
     /// PLANET-SCALE: a unit-sphere frequency, so the feature is an ANGLE and
     /// a bigger body has the same few of them. A world has a handful of
     /// continents whatever its radius.
@@ -119,6 +126,9 @@ pub struct TerrainConfig {
     /// Where trees stand (`flora-v2` design 12.1): [`crate::flora::TreeTable::V4`]
     /// for versions 4 to 9, M13's densities from version 10.
     pub trees: crate::flora::TreeTable,
+    /// What the trees and ground cover are (`intro-cutscene` design 23y):
+    /// the world's flora roster, Tenebris's on every Tenebris version.
+    pub flora: crate::flora_kit::FloraKit,
     /// Ore veins in the stone (`flora-v2` design 12.8): `None` for versions
     /// 4 to 9, version 10's from it.
     pub ore: Option<crate::ore::OreVeins>,
@@ -140,6 +150,48 @@ pub struct TerrainConfig {
     /// bare, and a tree line. `None` for versions 4 to 14, whose mountains
     /// are stone under a snowcap; version 15's from it.
     pub mountains: Option<crate::mountain::MountainGround>,
+    /// Impact craters (`intro-cutscene` design 23y, Necromoria): a bowl
+    /// under a raised rim, scattered over the sphere. `None` everywhere
+    /// but Necromoria's version 3.
+    pub craters: Option<Craters>,
+    /// The world's cities (`intro-cutscene` design 23y, Metropoline): where
+    /// its towns are laid densely, block against block, round a few centres.
+    /// `None` for every Tenebris version and the other worlds, whose towns
+    /// are the site survey's scattered list. It does not enter the ground.
+    pub cities: Option<Cities>,
+}
+
+/// A city world's cities (`intro-cutscene` design 23y): the site survey
+/// (`crate::sites::generate`) lays the fields' towns only inside them,
+/// packed, and nowhere else.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Cities {
+    /// How many cities: the best walled-town places, `spacing_m` apart.
+    pub count: u32,
+    /// How far a city reaches from its centre, m.
+    pub radius_m: f32,
+    /// Between two cities' centres at least this, m.
+    pub spacing_m: f32,
+    /// A town's footprint in a city, m: half a template's grid diagonal, so
+    /// it holds the grid at any turn.
+    pub footprint_m: f32,
+    /// The gap between two neighbouring towns' footprints in a city, m.
+    pub gap_m: f32,
+    /// The largest rise over a city town's footprint, m: its terraces take
+    /// up the rest.
+    pub flatness_m: f32,
+}
+
+impl Cities {
+    /// Metropoline's (`intro-cutscene` design 23y).
+    pub const METROPOLINE: Self = Self {
+        count: 8,
+        radius_m: 1_100.0,
+        spacing_m: 3_000.0,
+        footprint_m: 88.0,
+        gap_m: 4.0,
+        flatness_m: 20.0,
+    };
 }
 
 /// The beach's back (generator version 12, `flora-v2` design 12.13, survey
@@ -379,6 +431,7 @@ impl TerrainConfig {
     pub const TENEBRIS_V4: Self = Self {
         seed: 0x5eed_2026,
         radius_m: 4_800.0,
+        finest_level: 11,
         continent_scale: 1.6,
         mountain_m: 686.0,
         hill_m: 60.0,
@@ -421,12 +474,310 @@ impl TerrainConfig {
         ocean: None,
         rivers: None,
         trees: crate::flora::TreeTable::V4,
+        flora: crate::flora_kit::FloraKit::Tenebris,
         ore: None,
         swamps: None,
         beach_back: None,
         sea_cells: None,
         mountains: None,
+        craters: None,
+        cities: None,
     };
+}
+
+/// Impact craters: a jittered scatter on a grid in planet metres, each a
+/// bowl `depth_m` deep at its middle under a rim `rim_m` high that falls
+/// away over a third of its radius past the edge (M41's dead kit:
+/// `CR`, a bowl three cells deep inside a one-cell rim).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Craters {
+    /// The scatter's grid spacing, metres: at most one crater a cell.
+    pub spacing_m: f32,
+    /// The share of grid cells that hold a crater.
+    pub chance: f32,
+    /// Smallest and largest radius, metres.
+    pub radius_m: (f32, f32),
+    /// Depth at the middle as a share of the radius, and the rim's height
+    /// as a share of the radius.
+    pub depth: f32,
+    pub rim: f32,
+}
+
+impl Craters {
+    /// The ground at `d` with every crater near it pressed in.
+    fn apply(&self, cfg: &TerrainConfig, d: Vec3, base: f32) -> f32 {
+        let p = d * cfg.radius_m / self.spacing_m;
+        let cell = p.floor();
+        let mut height = base;
+        let seed = (cfg.seed ^ CRATER_SEED_SALT) as i32;
+        for dx in -1..=1 {
+            for dy in -1..=1 {
+                for dz in -1..=1 {
+                    let (x, y, z) = (cell.x as i32 + dx, cell.y as i32 + dy, cell.z as i32 + dz);
+                    let roll = |k: i32| {
+                        (hash(x, y, z, seed.wrapping_add(k)) as u32 & 0xffff) as f32 / 65_536.0
+                    };
+                    if roll(0) >= self.chance {
+                        continue;
+                    }
+                    let centre =
+                        Vec3::new(x as f32 + roll(1), y as f32 + roll(2), z as f32 + roll(3));
+                    let Some(on) = centre.try_normalize() else {
+                        continue;
+                    };
+                    let r = self.radius_m.0 + (self.radius_m.1 - self.radius_m.0) * roll(4);
+                    // The chord, not the arc: at a few metres on a sphere of
+                    // kilometres the arc's acos is all rounding in f32, and
+                    // the two agree to a millimetre at a crater's size.
+                    let along = (d - on).length() * cfg.radius_m / r;
+                    // One continuous profile: the bowl rises to the rim's
+                    // height at the edge, and the rim falls away outside.
+                    if along < 1.0 {
+                        height +=
+                            self.rim * r * along * along - self.depth * r * (1.0 - along * along);
+                    } else if along < 1.35 {
+                        let t = (along - 1.0) / 0.35;
+                        height += self.rim * r * (1.0 - t) * (1.0 - t);
+                    }
+                }
+            }
+        }
+        height
+    }
+}
+/// The generators of the worlds that are not Tenebris (`intro-cutscene`
+/// design 23t): each its own id, at its own version. A save's generator
+/// is a Tenebris version ([`TerrainConfig::for_version`]), which none of
+/// these is, so no save names one and no save changes for them. An id is
+/// the world's number times a thousand plus its version: a later version
+/// of a world is the next id, carried beside the first, never an edit of it.
+pub mod worlds {
+    /// Sequoia, Tenebris's sister in Aubade, version 1.
+    pub const SEQUOIA_V1: u32 = 1_001;
+    /// Necromoria, the dead world under a red dwarf, version 1.
+    pub const NECROMORIA_V1: u32 = 2_001;
+    /// Solaria, the garden world, version 1.
+    pub const SOLARIA_V1: u32 = 3_001;
+    /// Metropoline, the city world, version 1.
+    pub const METROPOLINE_V1: u32 = 4_001;
+    /// Sequoia at its own size (`intro-cutscene` design 23x): 7,200 m at
+    /// level 12.
+    pub const SEQUOIA_V2: u32 = 1_002;
+    /// Necromoria at its own size: 3,600 m at level 11.
+    pub const NECROMORIA_V2: u32 = 2_002;
+    /// Metropoline at its own size: 9,600 m at level 12.
+    pub const METROPOLINE_V2: u32 = 4_002;
+    /// Necromoria after M41's dead kit (`intro-cutscene` design 23y): grey
+    /// regolith over basalt, craters.
+    pub const NECROMORIA_V3: u32 = 2_003;
+    /// Sequoia with its own flora (`intro-cutscene` design 23y): v2's ground.
+    pub const SEQUOIA_V3: u32 = 1_003;
+    /// Solaria with its own flora and palette: v1's ground.
+    pub const SOLARIA_V2: u32 = 3_002;
+    /// Metropoline with its cities (design 23y): v2's ground, its towns laid
+    /// densely round its city centres.
+    pub const METROPOLINE_V3: u32 = 4_003;
+    /// Every world generator this build carries.
+    pub const ALL: [u32; 11] = [
+        SEQUOIA_V1,
+        NECROMORIA_V1,
+        SOLARIA_V1,
+        METROPOLINE_V1,
+        SEQUOIA_V2,
+        NECROMORIA_V2,
+        METROPOLINE_V2,
+        NECROMORIA_V3,
+        SEQUOIA_V3,
+        SOLARIA_V2,
+        METROPOLINE_V3,
+    ];
+}
+
+impl TerrainConfig {
+    /// Sequoia v1 (`star-systems` design 1, the sister): an archipelago
+    /// (the continents pushed under a raised sea, a lower island gate,
+    /// more rivers), few deserts, and dense groves on its sod. Tenebris's
+    /// newest ground otherwise, on its own seed; its look (brown air, green
+    /// water, the redwood and sporewood sheets) is data in the app.
+    pub const SEQUOIA_V1: Self = Self {
+        seed: 0x5e90_1a01,
+        land_bias: -0.09,
+        island_scale: 5.0,
+        island_threshold: 0.56,
+        island_height_m: 16.0,
+        river_threshold: 0.80,
+        river_max_elev_m: 60.0,
+        desert_below: 0.30,
+        wet_above: 0.50,
+        cold_latitude: 0.92,
+        polar_latitude: 0.97,
+        trees: crate::flora::TreeTable {
+            density: [0, 6, 70, 0, 120, 60, 40, 77],
+            ..crate::flora::TreeTable::V15
+        },
+        ..Self::TENEBRIS_V16
+    };
+
+    /// Necromoria v1: a dead world. All land, lifted clear of its sea so no
+    /// water stands on it, every lowland a desert of rock bands, mountains
+    /// bare to their tops, no ice, no rivers, no swamps, no sea life and no
+    /// trees.
+    pub const NECROMORIA_V1: Self = Self {
+        seed: 0x0de4_d001,
+        land_bias: 1.0,
+        land_scale_m: 70.0,
+        ocean_depth_power: 1.0,
+        island_threshold: 2.0,
+        desert_below: 2.0,
+        wet_above: 3.0,
+        // all rock, no sand: nothing stands on it (a desert's sand stands cacti)
+        desert_rock_frac: 1.0,
+        mountain_elev_m: 110.0,
+        strata_m: Some(5.0),
+        mountain_snowcap_elev_m: 10_000.0,
+        snow_line_m: 10_000.0,
+        stone_line_m: 10_000.0,
+        cold_latitude: 2.0,
+        polar_latitude: 2.0,
+        ocean: None,
+        rivers: None,
+        swamps: None,
+        beach_back: None,
+        sea_cells: None,
+        mountains: None,
+        trees: crate::flora::TreeTable {
+            density: [0; 8],
+            ..crate::flora::TreeTable::V15
+        },
+        // no tree and no cactus (`intro-cutscene` design 23y)
+        flora: crate::flora_kit::FloraKit::Barren,
+        ..Self::TENEBRIS_V16
+    };
+
+    /// Solaria v1: a garden world. More land, wet and mild: meadows and
+    /// jungle under trees, a little desert, small caps.
+    pub const SOLARIA_V1: Self = Self {
+        seed: 0x501a_0001,
+        land_bias: 0.06,
+        desert_below: 0.30,
+        wet_above: 0.47,
+        cold_latitude: 0.94,
+        polar_latitude: 0.98,
+        trees: crate::flora::TreeTable {
+            density: [0, 20, 110, 0, 170, 80, 60, 77],
+            ..crate::flora::TreeTable::V15
+        },
+        ..Self::TENEBRIS_V16
+    };
+
+    /// Metropoline v1: the city world's ground, broad mild plains for its
+    /// towns to stand on, few trees between them.
+    pub const METROPOLINE_V1: Self = Self {
+        seed: 0x3e70_0001,
+        land_bias: 0.12,
+        mountain_height: 0.5,
+        desert_below: 0.30,
+        wet_above: 0.70,
+        trees: crate::flora::TreeTable {
+            density: [0, 4, 12, 0, 40, 20, 20, 30],
+            ..crate::flora::TreeTable::V15
+        },
+        ..Self::TENEBRIS_V16
+    };
+
+    /// Sequoia v2: v1's ground on the owner's 7,200 m at level 12, 2.12 m
+    /// cells, the owner's own exception to the gold standard (`intro-cutscene`
+    /// design 23x). The land-scale fields are metres, so the bigger body has
+    /// more of its hills, not bigger ones.
+    pub const SEQUOIA_V2: Self = Self {
+        radius_m: 7_200.0,
+        finest_level: 12,
+        ..Self::SEQUOIA_V1
+    };
+
+    /// Necromoria v2: v1's ground on 3,600 m at level 11, 2.12 m cells
+    /// (design 23x; the radius a recommendation taken).
+    pub const NECROMORIA_V2: Self = Self {
+        radius_m: 3_600.0,
+        finest_level: 11,
+        ..Self::NECROMORIA_V1
+    };
+
+    /// Necromoria v3 (`intro-cutscene` design 23y, after M41's dead kit):
+    /// v2's world with its lowland tops grey regolith dust (sand, drawn
+    /// from the regolith sheet) over basalt, bare rock only in patches,
+    /// and craters pressed into it: bowls 6 to 30 m across under a low rim.
+    pub const NECROMORIA_V3: Self = Self {
+        desert_rock_frac: 0.12,
+        craters: Some(Craters {
+            spacing_m: 70.0,
+            chance: 0.35,
+            radius_m: (3.0, 15.0),
+            depth: 0.22,
+            rim: 0.08,
+        }),
+        ..Self::NECROMORIA_V2
+    };
+
+    /// Metropoline v2: v1's ground on 9,600 m at level 12, the gold
+    /// standard's 2.833 m cell one rung up (design 23x).
+    pub const METROPOLINE_V2: Self = Self {
+        radius_m: 9_600.0,
+        finest_level: 12,
+        ..Self::METROPOLINE_V1
+    };
+
+    /// Sequoia v3: v2's ground with Sequoia's own flora (`intro-cutscene`
+    /// design 23y): giant redwoods, young redwoods and glowing mushrooms.
+    pub const SEQUOIA_V3: Self = Self {
+        flora: crate::flora_kit::FloraKit::Sequoia,
+        // Giants stand further apart than v2's groves (a bole two cells
+        // across, a crown nine metres wide): about half the trees.
+        trees: crate::flora::TreeTable {
+            density: [0, 6, 34, 0, 60, 34, 26, 50],
+            ..crate::flora::TreeTable::V15
+        },
+        ..Self::SEQUOIA_V2
+    };
+
+    /// Solaria v2: v1's ground with Solaria's own flora (design 23y):
+    /// yellow-green orchard, blossom and parasol trees.
+    pub const SOLARIA_V2: Self = Self {
+        flora: crate::flora_kit::FloraKit::Solaria,
+        ..Self::SOLARIA_V1
+    };
+
+    /// Metropoline v3: v2's ground with its cities (design 23y).
+    pub const METROPOLINE_V3: Self = Self {
+        cities: Some(Cities::METROPOLINE),
+        ..Self::METROPOLINE_V2
+    };
+
+    /// The config a generator id names: a Tenebris version, or one of
+    /// [`worlds`]. `None` for an id this build does not carry.
+    pub fn for_generator(id: u32) -> Option<Self> {
+        Self::for_version(id).or(match id {
+            worlds::SEQUOIA_V1 => Some(Self::SEQUOIA_V1),
+            worlds::NECROMORIA_V1 => Some(Self::NECROMORIA_V1),
+            worlds::SOLARIA_V1 => Some(Self::SOLARIA_V1),
+            worlds::METROPOLINE_V1 => Some(Self::METROPOLINE_V1),
+            worlds::SEQUOIA_V2 => Some(Self::SEQUOIA_V2),
+            worlds::NECROMORIA_V2 => Some(Self::NECROMORIA_V2),
+            worlds::NECROMORIA_V3 => Some(Self::NECROMORIA_V3),
+            worlds::METROPOLINE_V2 => Some(Self::METROPOLINE_V2),
+            worlds::SEQUOIA_V3 => Some(Self::SEQUOIA_V3),
+            worlds::SOLARIA_V2 => Some(Self::SOLARIA_V2),
+            worlds::METROPOLINE_V3 => Some(Self::METROPOLINE_V3),
+            _ => None,
+        })
+    }
+
+    /// Mean centre-to-centre cell width at the body's finest level, metres:
+    /// `1.2087 * R / 2^L`, measured on the unit sphere (CLAUDE.md, the hex
+    /// size gold standard).
+    pub fn cell_width_m(&self) -> f32 {
+        1.2087 * self.radius_m / (1u32 << self.finest_level) as f32
+    }
 }
 
 impl TerrainConfig {
@@ -511,6 +862,7 @@ const MOISTURE_SEED_SALT: u64 = 0xB10E_5EED;
 const ROCKY_SEED_SALT: u64 = 0x0C0C_5EED;
 const RIVER_SEED_SALT: u64 = 0x217E_5EED;
 const ISLAND_SEED_SALT: u64 = 0x151A_D5ED;
+const CRATER_SEED_SALT: u64 = 0xC2A7_E255;
 const SWAMP_PATCH_SALT: u64 = 0x5A4D_9001;
 
 // ---- The noise primitive: 3D gradient noise, seeded, bit for bit ----------
@@ -655,6 +1007,14 @@ pub fn surface_altitude(cfg: &TerrainConfig, direction: Vec3) -> f32 {
 
 /// [`surface_altitude`] before version 8's rivers.
 pub fn surface_altitude_unrivered(cfg: &TerrainConfig, direction: Vec3) -> f32 {
+    let base = surface_altitude_uncratered(cfg, direction);
+    match cfg.craters.as_ref() {
+        Some(craters) => craters.apply(cfg, direction.normalize_or(Vec3::Y), base),
+        None => base,
+    }
+}
+
+fn surface_altitude_uncratered(cfg: &TerrainConfig, direction: Vec3) -> f32 {
     let d = direction.normalize_or(Vec3::Y);
     let seed = cfg.seed;
 
@@ -1136,6 +1496,240 @@ mod tests {
             Vec3::new(r * t.cos(), y, r * t.sin())
         })
     }
+
+    /// The share of `n` directions under the sea, and of each biome.
+    fn census(cfg: &TerrainConfig, n: usize) -> (f32, [f32; 8]) {
+        let (mut sea, mut biomes) = (0usize, [0usize; 8]);
+        for d in sphere(n) {
+            let h = surface_altitude(cfg, d);
+            if h < cfg.sea_level_m {
+                sea += 1;
+            }
+            biomes[biome_at(cfg, d, h) as usize] += 1;
+        }
+        (sea as f32 / n as f32, biomes.map(|b| b as f32 / n as f32))
+    }
+
+    /// The worlds' generators (`intro-cutscene` 23t) are carried by id, are
+    /// never a save's version, and keep their ground: each is pinned by the
+    /// digest of its top blocks, taken when it was made, and its character
+    /// is held by its census.
+    #[test]
+    fn the_worlds_generators_are_carried_and_pinned() {
+        for (id, cfg, top) in [
+            (
+                worlds::SEQUOIA_V1,
+                TerrainConfig::SEQUOIA_V1,
+                SEQUOIA_V1_TOP_DIGEST,
+            ),
+            (
+                worlds::NECROMORIA_V1,
+                TerrainConfig::NECROMORIA_V1,
+                NECROMORIA_V1_TOP_DIGEST,
+            ),
+            (
+                worlds::SOLARIA_V1,
+                TerrainConfig::SOLARIA_V1,
+                SOLARIA_V1_TOP_DIGEST,
+            ),
+            (
+                worlds::METROPOLINE_V1,
+                TerrainConfig::METROPOLINE_V1,
+                METROPOLINE_V1_TOP_DIGEST,
+            ),
+        ] {
+            assert_eq!(TerrainConfig::for_generator(id), Some(cfg));
+            assert_eq!(TerrainConfig::for_version(id), None, "no save names {id}");
+            assert_eq!(cfg.radius_m, 4_800.0, "v1 on the 4,800 m rung");
+            assert_eq!(cfg.finest_level, 11);
+            assert_eq!(top_digest(&cfg, 10_000), top, "generator {id}'s top blocks");
+        }
+        // The worlds at their own sizes (`intro-cutscene` 23x): v1's ground
+        // config on the owner's radius and level, each its own id.
+        for (id, cfg, v1, radius, level) in [
+            (
+                worlds::SEQUOIA_V2,
+                TerrainConfig::SEQUOIA_V2,
+                TerrainConfig::SEQUOIA_V1,
+                7_200.0,
+                12,
+            ),
+            (
+                worlds::NECROMORIA_V2,
+                TerrainConfig::NECROMORIA_V2,
+                TerrainConfig::NECROMORIA_V1,
+                3_600.0,
+                11,
+            ),
+            (
+                worlds::METROPOLINE_V2,
+                TerrainConfig::METROPOLINE_V2,
+                TerrainConfig::METROPOLINE_V1,
+                9_600.0,
+                12,
+            ),
+        ] {
+            assert_eq!(TerrainConfig::for_generator(id), Some(cfg));
+            assert_eq!(TerrainConfig::for_version(id), None, "no save names {id}");
+            assert_eq!((cfg.radius_m, cfg.finest_level), (radius, level));
+            assert_eq!(
+                TerrainConfig {
+                    radius_m: v1.radius_m,
+                    finest_level: v1.finest_level,
+                    ..cfg
+                },
+                v1,
+                "generator {id} is v1 at another size"
+            );
+            assert_eq!(
+                top_digest(&cfg, 2_000),
+                V2_TOP_DIGESTS[(id / 1000 - 1) as usize]
+            );
+        }
+        // Each world with its own flora (`intro-cutscene` 23y): the ground
+        // of the id before it, cell for cell, and only its roster new.
+        for (id, cfg, before, kit, n, digest) in [
+            (
+                worlds::SEQUOIA_V3,
+                TerrainConfig::SEQUOIA_V3,
+                TerrainConfig::SEQUOIA_V2,
+                crate::flora_kit::FloraKit::Sequoia,
+                2_000,
+                V2_TOP_DIGESTS[0],
+            ),
+            (
+                worlds::SOLARIA_V2,
+                TerrainConfig::SOLARIA_V2,
+                TerrainConfig::SOLARIA_V1,
+                crate::flora_kit::FloraKit::Solaria,
+                10_000,
+                SOLARIA_V1_TOP_DIGEST,
+            ),
+        ] {
+            assert_eq!(TerrainConfig::for_generator(id), Some(cfg));
+            assert_eq!(TerrainConfig::for_version(id), None, "no save names {id}");
+            assert_eq!(cfg.flora, kit);
+            assert_eq!(
+                TerrainConfig {
+                    flora: before.flora,
+                    trees: before.trees,
+                    ..cfg
+                },
+                before,
+                "generator {id} is the one before with its own flora"
+            );
+            assert_eq!(top_digest(&cfg, n), digest, "generator {id}'s top blocks");
+        }
+        for dead in [
+            TerrainConfig::NECROMORIA_V1,
+            TerrainConfig::NECROMORIA_V2,
+            TerrainConfig::NECROMORIA_V3,
+        ] {
+            assert_eq!(dead.flora, crate::flora_kit::FloraKit::Barren);
+        }
+        // Metropoline v3 (design 23y): v2's ground with its cities, its top
+        // blocks pinned under its own id.
+        let v3 = TerrainConfig::METROPOLINE_V3;
+        assert_eq!(
+            TerrainConfig::for_generator(worlds::METROPOLINE_V3),
+            Some(v3)
+        );
+        assert_eq!(TerrainConfig::for_version(worlds::METROPOLINE_V3), None);
+        assert_eq!(
+            TerrainConfig { cities: None, ..v3 },
+            TerrainConfig::METROPOLINE_V2
+        );
+        assert!(v3.cities.is_some());
+        assert_eq!(top_digest(&v3, 2_000), METROPOLINE_V3_TOP_DIGEST);
+        for v in 4..=crate::terrain::GENERATOR_VERSION {
+            assert!(TerrainConfig::for_version(v).is_none_or(|c| c.cities.is_none()));
+            if let Some(cfg) = TerrainConfig::for_version(v) {
+                assert_eq!(cfg.flora, crate::flora_kit::FloraKit::Tenebris);
+            }
+            assert_eq!(
+                TerrainConfig::for_generator(v),
+                TerrainConfig::for_version(v)
+            );
+        }
+        let (tenebris_sea, _) = census(&TerrainConfig::TENEBRIS, 10_000);
+        let (sea, b) = census(&TerrainConfig::SEQUOIA_V1, 10_000);
+        assert!(sea > tenebris_sea + 0.1, "Sequoia an archipelago: {sea}");
+        assert!(b[Biome::Desert as usize] < 0.01, "few deserts: {b:?}");
+        let (sea, b) = census(&TerrainConfig::NECROMORIA_V1, 10_000);
+        assert_eq!(sea, 0.0, "no water stands on Necromoria");
+        let n = TerrainConfig::NECROMORIA_V1;
+        assert!(
+            sphere(4_000).all(|d| {
+                let h = surface_altitude(&n, d);
+                !matches!(
+                    top_material(&n, d, h),
+                    Material::Sand | Material::Grass | Material::DryGrass | Material::JungleGrass
+                )
+            }),
+            "no sand or grass for anything to stand on"
+        );
+        assert!(
+            b[Biome::Desert as usize] + b[Biome::Mountains as usize] > 0.999,
+            "only waste and bare mountain: {b:?}"
+        );
+        let (_, b) = census(&TerrainConfig::SOLARIA_V1, 10_000);
+        assert!(
+            b[Biome::Fields as usize] + b[Biome::Jungle as usize] > 0.4,
+            "Solaria green: {b:?}"
+        );
+        let (_, b) = census(&TerrainConfig::METROPOLINE_V1, 10_000);
+        assert!(
+            b[Biome::Fields as usize] > 0.4,
+            "plains for the city: {b:?}"
+        );
+    }
+
+    /// Necromoria v3 (`intro-cutscene` 23y): v2's world, carried by its own
+    /// id, with regolith tops over basalt and craters pressed in: bowls
+    /// below v2's ground, rims above it, and still no water.
+    #[test]
+    fn necromoria_v3_is_v2_cratered_under_regolith() {
+        let (v2, v3) = (TerrainConfig::NECROMORIA_V2, TerrainConfig::NECROMORIA_V3);
+        assert_eq!(
+            TerrainConfig::for_generator(worlds::NECROMORIA_V3),
+            Some(v3)
+        );
+        assert_eq!(TerrainConfig::for_version(worlds::NECROMORIA_V3), None);
+        assert_eq!(
+            (v3.radius_m, v3.finest_level),
+            (v2.radius_m, v2.finest_level)
+        );
+        let (mut lower, mut higher) = (0, 0);
+        for d in sphere(20_000) {
+            let (a, b) = (surface_altitude(&v2, d), surface_altitude(&v3, d));
+            lower += usize::from(b < a - 0.5);
+            higher += usize::from(b > a + 0.1);
+        }
+        assert!(lower > 200 && higher > 100, "bowls {lower}, rims {higher}");
+        let (sea, _) = census(&v3, 10_000);
+        assert_eq!(sea, 0.0, "no water stands on Necromoria");
+        let sand = sphere(4_000)
+            .filter(|&d| top_material(&v3, d, surface_altitude(&v3, d)) == Material::Sand)
+            .count();
+        assert!(sand > 2_000, "regolith tops: {sand} of 4000");
+        assert_eq!(top_digest(&v3, 2_000), NECROMORIA_V3_TOP_DIGEST);
+    }
+
+    const NECROMORIA_V3_TOP_DIGEST: u64 = 6043688547437729454;
+
+    const SEQUOIA_V1_TOP_DIGEST: u64 = 2427722809062089094;
+    const NECROMORIA_V1_TOP_DIGEST: u64 = 14653237028623058670;
+    const SOLARIA_V1_TOP_DIGEST: u64 = 4112911950590945568;
+    const METROPOLINE_V1_TOP_DIGEST: u64 = 6646068010921166567;
+    const METROPOLINE_V3_TOP_DIGEST: u64 = 7968298259067067603;
+    /// The v2 worlds' top blocks over 2,000 directions, by world number
+    /// (Sequoia, Necromoria, Solaria, which has no v2, Metropoline).
+    const V2_TOP_DIGESTS: [u64; 4] = [
+        8160964525983918284,
+        7403975092147546231,
+        0,
+        7968298259067067603,
+    ];
 
     /// A digest of what a config makes of the sphere: every altitude, bit for
     /// bit, and every biome, over `n` spread directions.

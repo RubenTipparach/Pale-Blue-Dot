@@ -10,7 +10,7 @@ use super::menu::Screen;
 use bevy::prelude::*;
 use pbd_app::hotbar::{Gained, How};
 use pbd_app::interact::{Act, Interact, Offer, Reader};
-use pbd_app::planet::{PLANET_RADIUS, PlanetFine};
+use pbd_app::planet::{PlanetFine, planet_radius};
 use pbd_app::saves::WorldSave;
 use pbd_core::daylight::DAY_S;
 use pbd_core::flora::{
@@ -54,7 +54,7 @@ fn fruit_on_ray(
 ) -> Option<u32> {
     let reach = pbd_core::aim::REACH_M;
     let toward = eye.normalize_or(Vec3::Y);
-    let near = ((reach + 8.0) / PLANET_RADIUS).cos();
+    let near = ((reach + 8.0) / planet_radius()).cos();
     let table = &pbd_app::planet::terrain_config().trees;
     let mut best: Option<(f32, u32)> = None;
     let records = fine.set.finest_records();
@@ -77,7 +77,7 @@ fn fruit_on_ray(
             record.spare[0],
             biome,
             up.to_array(),
-            PLANET_RADIUS,
+            planet_radius(),
             record.direction_height[3],
             year,
             scatter.fruit_chance,
@@ -149,7 +149,7 @@ fn on_tree(
         record.spare[0],
         biome,
         axis.to_array(),
-        PLANET_RADIUS,
+        planet_radius(),
         year,
         scatter.fruit_chance,
     )?;
@@ -437,7 +437,7 @@ pub fn pick_script(
             .iter()
             .map(|r| {
                 let d = Vec3::from_slice(&r.direction_height[..3]).normalize_or(Vec3::Y);
-                d.angle_between(eye.normalize_or(Vec3::Y)) * PLANET_RADIUS
+                d.angle_between(eye.normalize_or(Vec3::Y)) * planet_radius()
             })
             .fold(f32::MAX, f32::min);
         if under > 4.0 {
@@ -459,7 +459,7 @@ pub fn pick_script(
                 record.spare[0],
                 pbd_core::flora::tree_biome(record.metadata[1]),
                 up.to_array(),
-                PLANET_RADIUS,
+                planet_radius(),
                 record.direction_height[3],
                 year,
                 scatter.fruit_chance,
@@ -553,7 +553,7 @@ pub fn scripted(
         .iter()
         .map(|r| {
             let d = Vec3::from_slice(&r.direction_height[..3]).normalize_or(Vec3::Y);
-            d.angle_between(eye.normalize_or(Vec3::Y)) * PLANET_RADIUS
+            d.angle_between(eye.normalize_or(Vec3::Y)) * planet_radius()
         })
         .fold(f32::MAX, f32::min);
     if under > 4.0 {
@@ -576,14 +576,14 @@ pub fn scripted(
         .filter(|r| pbd_core::flora::grows_tree(&table, r.spare[0], r.metadata[1]))
         .filter_map(|r| {
             let d = Vec3::from_slice(&r.direction_height[..3]).normalize_or(Vec3::Y);
-            let at = d * (PLANET_RADIUS + r.direction_height[3]);
+            let at = d * (planet_radius() + r.direction_height[3]);
             let to = at - eye;
             let ahead = to.normalize_or(Vec3::ZERO).dot(look);
             let fruiting = hanging_fruit(
                 r.spare[0],
                 pbd_core::flora::tree_biome(r.metadata[1]),
                 d.to_array(),
-                PLANET_RADIUS,
+                planet_radius(),
                 year,
                 scatter.fruit_chance,
             )
@@ -616,7 +616,7 @@ pub fn scripted(
             .iter()
             .map(|r| {
                 let d = Vec3::from_slice(&r.direction_height[..3]).normalize_or(Vec3::Y);
-                (d * (PLANET_RADIUS + r.direction_height[3]) - eye).length()
+                (d * (planet_radius() + r.direction_height[3]) - eye).length()
             })
             .fold(f32::MAX, f32::min),
         fine.set
@@ -624,8 +624,11 @@ pub fn scripted(
             .iter()
             .map(|r| {
                 let d = Vec3::from_slice(&r.direction_height[..3]).normalize_or(Vec3::Y);
-                let along = d.angle_between(eye.normalize_or(Vec3::Y)) * PLANET_RADIUS;
-                (along, eye.length() - PLANET_RADIUS - r.direction_height[3])
+                let along = d.angle_between(eye.normalize_or(Vec3::Y)) * planet_radius();
+                (
+                    along,
+                    eye.length() - planet_radius() - r.direction_height[3],
+                )
             })
             .min_by(|a, b| a.0.total_cmp(&b.0)),
         fine.set.metres_from_anchor(eye),

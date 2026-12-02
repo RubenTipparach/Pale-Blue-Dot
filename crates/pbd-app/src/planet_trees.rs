@@ -92,7 +92,7 @@ pub fn near_vertices() -> [u32; tree_kit::SPECIES.len()] {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use pbd_core::tree_kit::{BIOME_TREES, SPECIES, Species};
+    use pbd_core::tree_kit::{BIOME_TREES, SPECIES};
 
     const SURFACE: &str = include_str!("../../../assets/shaders/planet_surface.wgsl");
     const VISIBILITY: &str = include_str!("../../../assets/shaders/planet_visibility.wgsl");
@@ -169,10 +169,22 @@ mod tests {
             "const SALT_CACTUS: u32 = 0x{:x}u;",
             tree_kit::SALT_CACTUS
         )));
+        // The cactus density is the world's (`intro-cutscene` 23y), in the
+        // uniform; Tenebris's is still `CACTUS_DENSITY`.
+        assert!(VISIBILITY.contains("< params.flora_world.x;"));
         assert_eq!(
-            constant(VISIBILITY, "CACTUS_DENSITY"),
+            pbd_core::flora_kit::Roster::TENEBRIS.cactus_density,
             tree_kit::CACTUS_DENSITY
         );
+        assert_eq!(
+            constant(SURFACE, "KIT_LAST_SPECIES"),
+            SPECIES.len() as u32 - 1
+        );
+        assert_eq!(
+            constant(SURFACE, "KIT_TILES"),
+            tree_kit::KIT_TILES.len() as u32
+        );
+        assert_eq!(constant(SURFACE, "SOLID_MASK"), tree_kit::SOLID_MASK);
         // `flora-v2` 12.13: the beach's back bit, in both passes.
         for source in [SURFACE, VISIBILITY] {
             assert_eq!(
@@ -182,25 +194,55 @@ mod tests {
         }
     }
 
-    /// Both shaders pick a tree's species with the same lines, and those
-    /// lines are `BIOME_TREES` (a biome of one species returns it; of two,
-    /// the first below its share).
+    /// Both shaders pick a tree's species with the same function, from the
+    /// world's table (`intro-cutscene` 23y), and that function on every
+    /// roster's packed table is the core's `pick_in`; on Tenebris's it is
+    /// today's `pick` (`flora_kit`'s own test holds that).
     #[test]
     fn the_species_pick_is_the_cores_mix() {
-        let index = |s: Species| SPECIES.iter().position(|x| *x == s).unwrap();
-        for (biome, mix) in BIOME_TREES.iter().enumerate() {
-            let line = match mix {
-                [] => continue,
-                [(one, _)] => format!("if biome == {biome}u {{ return {}u; }}", index(*one)),
-                [(a, w), (b, _)] => format!(
-                    "if biome == {biome}u {{ return select({}u, {}u, r < {w}); }}",
-                    index(*b),
-                    index(*a)
-                ),
-                _ => panic!("the shaders pick from at most two species"),
-            };
-            assert!(SURFACE.contains(&line), "surface: {line}");
-            assert!(VISIBILITY.contains(&line), "visibility: {line}");
+        let body = |source: &str| {
+            let at = source.find("fn tree_species(").expect("tree_species");
+            let end = source[at..].find("\n}").unwrap();
+            source[at..at + end].to_string()
+        };
+        assert_eq!(body(SURFACE), body(VISIBILITY), "one function in both");
+        // The shader's lines, step for step.
+        let shader = |mix: [u32; 4], r: f32| -> u32 {
+            let count = mix[0] & 0xf;
+            if count == 0 {
+                return 0;
+            }
+            let shares = [
+                f32::from_bits(mix[1]),
+                f32::from_bits(mix[2]),
+                f32::from_bits(mix[3]),
+            ];
+            for k in 0..count - 1 {
+                if k < 3 && r < shares[k as usize] {
+                    return (mix[0] >> (4 + 4 * k)) & 0xf;
+                }
+            }
+            (mix[0] >> (4 + 4 * (count - 1))) & 0xf
+        };
+        use pbd_core::flora_kit::FloraKit;
+        for kit in [
+            FloraKit::Tenebris,
+            FloraKit::Sequoia,
+            FloraKit::Solaria,
+            FloraKit::Barren,
+        ] {
+            let roster = kit.roster();
+            for biome in 0..8u32 {
+                let mix = roster.packed_mix(biome as usize);
+                for id in 0..4000 {
+                    let r = tree_kit::roll(id, tree_kit::SALT_SPECIES);
+                    let Some(p) = tree_kit::pick_in(roster, id, biome) else {
+                        assert_eq!(mix[0] & 0xf, 0);
+                        continue;
+                    };
+                    assert_eq!(shader(mix, r), p.species.index(), "{kit:?} {biome} {id}");
+                }
+            }
         }
         for id in 0..2000 {
             for biome in [1, 2, 3, 4, 5, 7] {

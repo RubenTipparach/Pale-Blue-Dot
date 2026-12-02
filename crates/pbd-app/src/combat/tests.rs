@@ -45,8 +45,8 @@ fn each_weapon_names_its_swing() {
 #[test]
 fn a_struck_villager_brings_the_guards_and_lowers_the_towns_standing() {
     let cfg = crate::survival::rules();
-    let radius = f64::from(crate::planet::PLANET_RADIUS);
-    let r = crate::planet::PLANET_RADIUS;
+    let radius = f64::from(crate::planet::planet_radius());
+    let r = crate::planet::planet_radius();
     let at = |east_m: f32| Vec3::new(east_m / r, 1.0, 0.0).normalize();
     let mut folk = Townsfolk::default();
     folk.stand_for_test(
@@ -119,7 +119,7 @@ fn a_swing_at_another_player_does_nothing() {
 fn the_hit_lands_at_the_swings_hit_moment() {
     let roster = roster();
     let fox_sp = roster.iter().position(|s| s.id == "red-fox").unwrap() as u16;
-    let r = crate::planet::PLANET_RADIUS;
+    let r = crate::planet::planet_radius();
     let mut app = App::new();
     app.add_plugins(bevy::time::TimePlugin)
         .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_millis(

@@ -4,7 +4,7 @@
 //! [`Environment`]: sound reads the world and writes nothing to it.
 
 use super::{AudioData, Environment, Listener, Sfx, Where};
-use crate::planet::{EyeWaterState, PLANET_RADIUS, PlanetContact, PlanetFine};
+use crate::planet::{EyeWaterState, PlanetContact, PlanetFine, planet_radius};
 use crate::walking::{GroundState, HALF_HEIGHT, Walker, WalkingConfig, WalkingState};
 use avian3d::prelude::{LinearVelocity, Position};
 use bevy::prelude::*;
@@ -160,7 +160,7 @@ fn biome_index(biome: Biome) -> usize {
 /// A point `metres` along the ground from `up` toward `toward`.
 fn along(up: Vec3, toward: Vec3, metres: f32) -> Vec3 {
     let tangent = (toward - up * toward.dot(up)).normalize_or_zero();
-    let angle = metres / PLANET_RADIUS;
+    let angle = metres / planet_radius();
     (up * angle.cos() + tangent * angle.sin()).normalize_or(up)
 }
 
@@ -203,7 +203,7 @@ fn read_surroundings(
     let up = eye.normalize_or(Vec3::Y);
     let here = contact.sample(up);
     let height = eye.length() - here.radius;
-    let sheet = PLANET_RADIUS - settings.as_ref().map_or(0.5, |s| s.depth_offset_m);
+    let sheet = planet_radius() - settings.as_ref().map_or(0.5, |s| s.depth_offset_m);
     let underwater = eye_under_water(eye, water.as_deref(), sheet);
     let sheltered = weather.as_ref().is_some_and(|w| w.sheltered);
     let underground = if sheltered && !underwater {
@@ -251,7 +251,7 @@ fn read_surroundings(
             .iter()
             .map(|held| {
                 // A town's edge is taken as 60 m from its anchor.
-                (held.point(PLANET_RADIUS).distance(eye) - 60.0).max(0.0)
+                (held.point(planet_radius()).distance(eye) - 60.0).max(0.0)
             })
             .min_by(f32::total_cmp)
             .filter(|d| *d < 150.0)
@@ -502,11 +502,11 @@ pub fn material_under(
     let fine = fine?;
     let record = contact.finest_cell(feet.normalize_or(Vec3::Y))?;
     let column = fine.set.columns.column(record)?;
-    let layer = pbd_core::column::layer_at(feet.length() - PLANET_RADIUS - 0.3)?;
+    let layer = pbd_core::column::layer_at(feet.length() - planet_radius() - 0.3)?;
     let material = column.material(layer);
     if material == Material::Air {
         // Standing on a run's top: the layer below.
-        return pbd_core::column::layer_at(feet.length() - PLANET_RADIUS - 1.0)
+        return pbd_core::column::layer_at(feet.length() - planet_radius() - 1.0)
             .map(|l| column.material(l));
     }
     Some(material)
@@ -676,7 +676,7 @@ fn fires(
             };
             let material = column.material(layer);
             if matches!(material, Material::Campfire | Material::Brazier) {
-                let point = spot.direction * (PLANET_RADIUS + spot.altitude - 0.3);
+                let point = spot.direction * (planet_radius() + spot.altitude - 0.3);
                 fires.push((point, material == Material::Campfire));
             }
         }
@@ -794,8 +794,8 @@ fn thunder_from_strikes(
                 mix,
                 listener.eye,
                 strike.direction,
-                PLANET_RADIUS,
-                crate::sky::CLOUD_RADIUS,
+                planet_radius(),
+                crate::sky::cloud_radius(),
                 strike.strength,
             )
             .map(|heard| (strike, heard))
@@ -810,7 +810,7 @@ fn thunder_from_strikes(
     *quiet_s = 0.0;
     let age = air.now.step.saturating_sub(strike.step) as f32 * dt + since_state;
     // Placed at the bolt's nearest point, along the line to it.
-    let toward = strike.direction * PLANET_RADIUS - listener.eye;
+    let toward = strike.direction * planet_radius() - listener.eye;
     let point = listener.eye + toward.normalize_or_zero() * heard.near_m;
     sfx.play_since(
         heard.take.cue(),
@@ -909,7 +909,7 @@ mod tests {
         let sheet = sea_level - water.depth_offset_m;
         // On the block, under the sheet: wet. A hand over the sheet: dry.
         for (feet, wet) in [(sea_level - 1.0 + 0.01, true), (sheet + 0.05, false)] {
-            let position = up * (PLANET_RADIUS + feet + HALF_HEIGHT);
+            let position = up * (planet_radius() + feet + HALF_HEIGHT);
             let mut contact = PlanetContact::test_planet(5);
             contact.set_fine(&set);
             let mut world = World::new();

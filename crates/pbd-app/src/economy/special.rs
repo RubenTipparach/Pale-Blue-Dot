@@ -485,7 +485,7 @@ pub fn repair_directions(eco: &Economy, save: &WorldSave, towns: &Towns) -> Vec<
     open_jobs(eco, JobKind::Repair)
         .iter()
         .filter_map(|j| repair_of(save, j.id))
-        .filter_map(|r| gap_point(towns, &r, crate::planet::PLANET_RADIUS))
+        .filter_map(|r| gap_point(towns, &r, crate::planet::planet_radius()))
         .filter_map(|p| p.try_normalize())
         .collect()
 }

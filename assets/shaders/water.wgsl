@@ -180,6 +180,9 @@ struct WaterView {
     held_glow_right: vec4<f32>,
     held_glow_up: vec4<f32>,
     held_glow_colour: vec4<f32>,
+    // `intro-cutscene` 23y round 3: a world's own fog's colour, read where
+    // `height_fog.w` is one.
+    world_fog: vec4<f32>,
 }
 @group(0) @binding(0) var<uniform> view: WaterView;
 @group(0) @binding(1) var<storage,read> cells: array<Cell>;
@@ -752,7 +755,7 @@ fn distance_fog(local_position: vec3<f32>, radial: vec3<f32>, sun: vec3<f32>) ->
     let cover = clamp(view.haze_weather.x,0.0,1.0);
     let density = 0.00036*(1.0+cover*view.haze.x)*mix(1.0,view.haze.y,clamp(view.haze_weather.y,0.0,1.0));
     let d = length(view.camera_time.xyz - local_position);
-    let amount = (1.0-exp(-d*density))*air*daylight*0.55;
+    let amount = (1.0-exp(-d*density))*air*daylight*0.55*view.haze_weather.z;
     return vec4<f32>(water_ground_sky(sun_elevation,cover), amount);
 }
 
@@ -2382,7 +2385,11 @@ fn height_fog(uv: vec2<f32>, color: vec3<f32>) -> vec3<f32> {
     // `rain_light` (the sun's height and the cover), the shells by the sky's
     // light and the sun's forward scatter.
     var tint = view.rain_tint.rgb*view.rain_look.z;
-    if (view.rain_shell.w > 0.5 && view.rain_sky.w > 0.5) {
+    if (view.height_fog.w > 0.5) {
+        // A world's own fog: its colour in its star's light, dimmed at night.
+        let up = dot(normalize(eye), safe_normal(view.sun.xyz));
+        tint = view.world_fog.rgb*mix(0.06, 1.0, smoothstep(-0.1, 0.25, up));
+    } else if (view.rain_shell.w > 0.5 && view.rain_sky.w > 0.5) {
         let mu = dot(ray.direction, safe_normal(view.sun.xyz));
         tint = view.rain_tint.rgb*(view.rain_sky.rgb
             + view.rain_sun.rgb*rain_phase(mu, view.rain_sun.w)*12.566371);
@@ -2442,6 +2449,8 @@ fn sea_gap_uv(uv: vec2<f32>) -> vec2<f32> {
 fn clouds_over(uv: vec2<f32>) -> vec3<f32> {
     let scene = textureSampleLevel(scene_color,scene_sampler,uv,0.0).rgb;
     if (view.fx.y > 0.75) { return scene; }
+    // No air, no cloud and no air in front of one (`intro-cutscene` 23y).
+    if (view.haze_weather.z < 0.5) { return scene; }
     // This pixel's own ray against its own depth: where it cannot reach the
     // layer (a hill in front of the cloud) nothing is laid over it, so the
     // hill keeps a full-resolution edge however coarse the march.
