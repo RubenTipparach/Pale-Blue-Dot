@@ -1733,6 +1733,56 @@ also needs Fire and is a trunk leaf.
        seen through Necromoria's day sky (the day veil), and the ruins'
        framing is a still from beside a site, not among it.
 
+       **Solaria's settlements, built (2026-12-02).** As designed, with
+       these findings:
+       - `pbd_core::farms` (`Farms`, `plot_at`, `within`, `lay`, `FarmsData`),
+         generator 3003 (`TerrainConfig::SOLARIA_V3`, its tops pinned,
+         `top_material` tilling a field's grass and nothing else), the
+         app's `desktop/solaria_towns.rs` (found on a thread, a farm cut
+         on a thread and stood within 1,400 m, faded, gone on a switch),
+         `assets/config/solaria_towns.ron` (roster `[3003]`), the baked
+         `solaria_props.glb` (`tools/art/solaria_props.py`) and the two
+         textures (`tools/art/solaria_art.py`, manifest rows).
+       - The first scatter (420 m, any grass) put farms in the jungle,
+         where the jungle's crowns closed over them. A farm is now cleared
+         of wild trees out to 8 m round its plots (the record's cleared
+         bit, as a town's footprint is; `Farms::within`), its middle on
+         ground that rises no more than 16 m across 40 m, and the grid is
+         400 m with each farm's middle in the cell's middle two fifths so
+         no two farms overlap: 445 farms on Solaria, about 0.6% of its
+         surface tilled.
+       - The aqueduct as first laid (deck at the higher end, 3 m off the
+         plots) stood 20 m and more over falling ground and was hidden by
+         the jungle beside it. It now crosses a valley: of the four inner
+         lanes round the yard and the four edges, the line whose ground
+         falls deepest under the lower of its two ends (2.5 m at least)
+         is taken, and bays stand only where the ground is under the
+         deck; about one farm in eleven has one. The yard, the windmills
+         and the monorail's pylons keep clear of its piers.
+       - A water mill stands on the first dry cell across the flow from
+         the water (`rivers::water` empty), its wheel toward the river;
+         the first rule (the river's half width) put mills in wide water.
+       - The garden tower's alternate storeys are `boards` (plain
+         `timber` read as a brown cylinder), each storey flaring out of
+         the planter under it.
+       - Seen from orbit (`--view globe`, 32 km) a farm is two or three
+         pixels across at 2880 by 1800: the clearings and fields show as
+         faint specks, not as settlements. From 1 km the farms read: the
+         purple-brown fields, the clearings, the monorail rings and the
+         solar fields.
+       - Not yet: rooftop arrays (the planner's roofs carry none; the
+         garden tower's top is a garden); lit windows at night in the
+         farm houses (the towns' room lights need a town's records);
+         walking into a farm house (its solids are cut but not handed to
+         the walker, as with the ruins); the monorail has no car; the
+         farms are not in the cutscene's landing choice (the run passes
+         whatever farms lie under it; Metropoline's `planet_frame_over`
+         was not reused, as it lives with `intro.rs`). The orbital garden
+         rings wait on the M41 mockup.
+       - Previews (an M4 Max, fast build, 2880 by 1800 scaled to 1440 by
+         900, `--weather-at 7200` for a clear sky):
+         `preview-solaria-towns-{orbit,1km,ground,aqueduct}.png`.
+
 ## Open questions (recommendations taken, ask only with screenshots)
 
 - Bedroll recipe: 6 fibre (recommended) or fibre and a hide.
