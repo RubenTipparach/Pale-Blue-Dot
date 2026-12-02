@@ -1086,8 +1086,10 @@ also needs Fire and is a trunk leaf.
          tan and rust palette. Several species, each baked per growth stage.
        - **Solaria (3002), after M41's Solaria**: people and plants in
          harmony. Its own palette across ground, top blocks, water, sky,
-         air and flora (the mockup's meadow and leaves, its sun 0xfff6c8 and
-         sky 0x9fd0e8), drawn into its own biome sheets by a committed
+         air and flora, set by the owner ("solaria: teal plants, purple
+         sea"): teal flora and teal ground cover, a purple sea and purple
+         water, and the ground, sky and air chosen to suit those two (the
+         mockup's warm sun 0xfff6c8 where it fits), drawn into its own biome sheets by a committed
          `tools/art` script, so it does not read as Tenebris recoloured;
          its own flora set: orchard and garden trees, flowering shrubs,
          ground cover and tufts.
