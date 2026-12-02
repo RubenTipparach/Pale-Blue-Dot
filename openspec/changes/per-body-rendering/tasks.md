@@ -72,5 +72,16 @@ precision (99.9493% and 99.9555% identical pixels); see
   switch never remakes a buffer a bind group holds; the cull runs over the
   live slots only, so Tenebris culls what it did. A cost to measure on the
   desktop's perf sitting, not measured here.
-- [ ] Previews of each world for the owner before the cutscene uses them
-  (`docs/screenshots/intro-engine/preview-*.png`).
+- [x] Previews of each world for the owner before the cutscene uses them
+  (`docs/screenshots/intro-engine/preview-<world>-{orbit,1km,ground}.png`
+  and `preview-all-orbit.png`), on the Mac's GPU from the fast build, each
+  world opened alone with `--generator <id>` at noon: from 32 km from the
+  centre straight down (`--fly --height 32000-R --pitch -89`), from 1 km
+  (`--fly --height 1000 --pitch -25`) and standing (`--walk`). The worlds
+  stand where Tenebris does in Aubade, so its moons are in the orbit shots.
+  Found, not fixed here: the static photo path (`--view orbit`, `--view
+  globe`) panics on a missing resource with or without a world switched; at
+  1 km the air worlds' cloud deck hides most of the ground; Necromoria,
+  airless, still stands under the weather's grey haze on the ground; the
+  towns are surveyed on a visited world launched alone and refused ("off
+  the patch"), as the cutscene never shows them.
