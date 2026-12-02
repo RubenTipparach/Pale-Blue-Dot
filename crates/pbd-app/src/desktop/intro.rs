@@ -31,6 +31,7 @@ use std::sync::Arc;
 use avian3d::prelude::{Position, RigidBody};
 use bevy::math::{DQuat, DVec3};
 use bevy::prelude::*;
+use bevy::render::view::screenshot::Screenshot;
 use pbd_core::intro::{Start, Voyage};
 
 use super::intro_shots::{self as shots, Camp, Sleeper, VOYAGE_AT};
@@ -165,7 +166,14 @@ pub struct IntroCutscene {
     /// The one-shot effects, timed, and the next to fire.
     shots: Vec<(f64, &'static str, f32)>,
     next_shot: usize,
+    /// Where the camera is held, planet frame, once it is parked far out
+    /// (`intro_worlds::PARK_M`).
+    park: DVec3,
 }
+
+/// Where the cutscene's camera is this frame, for the worlds' placing.
+#[derive(Resource, Default)]
+pub struct IntroNow(pub Option<super::intro_worlds::Now>);
 
 impl IntroCutscene {
     /// Armed by `--intro`: it starts once the world is ready.
@@ -219,6 +227,11 @@ impl IntroCutscene {
         (t >= question).then(|| shots::after(camp, t - question))
     }
 
+    /// The voyage, while the cutscene has one.
+    pub fn voyage(&self) -> Option<&Arc<Voyage>> {
+        self.voyage.as_ref()
+    }
+
     fn driving(&self) -> bool {
         matches!(self.state, IntroState::Warming | IntroState::Playing) && self.voyage.is_some()
     }
@@ -248,6 +261,7 @@ pub fn start(
     mut save: Option<ResMut<pbd_app::saves::WorldSave>>,
     assets: Res<AssetServer>,
     kit: Option<Res<pbd_app::ui_kit::UiKit>>,
+    mut images: ResMut<Assets<Image>>,
 ) {
     if std::mem::take(&mut intro.mark_done)
         && let Some(save) = save.as_deref_mut()
@@ -306,6 +320,31 @@ pub fn start(
         voyage.duration,
         voyage.waypoints.len(),
         began.elapsed().as_secs_f64() * 1e3
+    );
+    // the camera is parked where the voyage first goes past PARK_M from home
+    let mut park = camp.normalize() * super::intro_worlds::PARK_M;
+    let mut v = 0.0;
+    while v < voyage.duration {
+        let eye = voyage.view_at(v).eye();
+        if eye.sys != 0 || eye.p.length() > super::intro_worlds::PARK_M {
+            let p = if eye.sys == 0 {
+                eye.p
+            } else {
+                voyage.to_sys(eye, 0)
+            };
+            park = turn * (p.normalize() * super::intro_worlds::PARK_M);
+            break;
+        }
+        v += 0.25;
+    }
+    intro.park = park;
+    super::intro_worlds::spawn(
+        &mut commands,
+        &voyage,
+        &assets,
+        &mut meshes,
+        &mut materials,
+        &mut images,
     );
     intro.voyage = Some(Arc::new(voyage));
     intro.turn = turn;
@@ -506,7 +545,7 @@ pub fn advance(
                 info!("INTRO_WARMED frames={}", intro.warm_frames);
                 info!("INTRO_PLAY frame={frame}");
                 intro.state = IntroState::Playing;
-                intro.t = 0.0;
+                intro.t = jump_start();
             }
         }
         IntroState::Playing => {
@@ -524,6 +563,67 @@ pub fn advance(
     }
 }
 
+/// MEASUREMENT (`intro-cutscene` 23p): `PBD_INTRO_FROM=<s>` starts the
+/// cutscene's clock at `s` instead of 0, so a capture of a late shot does not
+/// play the whole of it first. Changes nothing drawn but where it starts.
+fn jump_start() -> f64 {
+    std::env::var("PBD_INTRO_FROM")
+        .ok()
+        .and_then(|s| s.trim().parse::<f64>().ok())
+        .filter(|s| s.is_finite() && *s >= 0.0)
+        .unwrap_or(0.0)
+}
+
+/// MEASUREMENT (`intro-cutscene` 23p): `PBD_INTRO_SHOTS=<dir>,<s>,<s>...`
+/// saves a screenshot as the cutscene's clock passes each time, as
+/// `<dir>/intro-<s>.png`, with an `INTRO_SHOT` line. Changes nothing drawn.
+pub fn timed_shots(
+    mut commands: Commands,
+    intro: Res<IntroCutscene>,
+    time: Res<Time>,
+    mut plan: Local<Option<(std::path::PathBuf, Vec<f64>)>>,
+    mut after_end: Local<Option<f64>>,
+) {
+    let (dir, times) = plan.get_or_insert_with(|| {
+        let spec = std::env::var("PBD_INTRO_SHOTS").unwrap_or_default();
+        let mut parts = spec.split(',');
+        let dir = std::path::PathBuf::from(parts.next().unwrap_or("").trim());
+        let mut times: Vec<f64> = parts.filter_map(|s| s.trim().parse().ok()).collect();
+        times.sort_by(f64::total_cmp);
+        times.reverse();
+        let _ = std::fs::create_dir_all(&dir);
+        (dir, times)
+    });
+    // past its end the clock runs on, so the picker and the hint after it are shot too
+    let now = match intro.state {
+        IntroState::Playing => {
+            *after_end = None;
+            intro.t
+        }
+        IntroState::Done => {
+            let end = after_end.get_or_insert(intro.t);
+            *end += time.delta_secs_f64();
+            *end
+        }
+        _ => return,
+    };
+    while let Some(&at) = times.last() {
+        if now < at {
+            break;
+        }
+        times.pop();
+        let path = dir.join(format!("intro-{at:.1}.png"));
+        info!("INTRO_SHOT {at:.1} at {now:.2}");
+        commands.spawn(Screenshot::primary_window()).observe(
+            move |event: On<bevy::render::view::screenshot::ScreenshotCaptured>| {
+                if let Ok(image) = event.image.clone().try_into_dynamic() {
+                    let _ = image.to_rgb8().save(&path);
+                }
+            },
+        );
+    }
+}
+
 /// Done or skipped: the screen back to play, the clock running again, the
 /// cutscene's own things gone, and the roots and render origin put back as
 /// they were, so the camera returns to the walker in the frame it left.
@@ -534,8 +634,9 @@ pub fn finish(world: &mut World) {
     if !done {
         return;
     }
-    let (skipped, clock_ran, saved, t, slept) = {
+    let (skipped, clock_ran, saved, t, slept, camp) = {
         let mut intro = world.resource_mut::<IntroCutscene>();
+        let camp = intro.camp.map(|c| c.up);
         intro.voyage = None;
         let slept = intro.after_sleep.take();
         // counted for the missions whether its night went on the clock in the morning or now
@@ -548,6 +649,7 @@ pub fn finish(world: &mut World) {
             intro.saved.take(),
             intro.t,
             (slept, counted),
+            camp,
         )
     };
     let (slept, counted) = slept;
@@ -561,8 +663,9 @@ pub fn finish(world: &mut World) {
         if clock_ran {
             sun.running = true;
         }
-        // The night slept through under it, as a sleep without it moves the clock.
+        // The night slept through under it, to the camp's first light (design 23p).
         if let Some(secs) = slept {
+            let secs = camp.and_then(|c| first_light(sun.clock, c)).unwrap_or(secs);
             sun.clock.advance(secs);
             info!("SLEPT under the intro to {:.2}", sun.clock.hour());
         }
@@ -584,6 +687,16 @@ pub fn finish(world: &mut World) {
     if let Some(mut music) = world.get_resource_mut::<pbd_app::audio::Music>() {
         music.want = None;
     }
+    // the sky's sun and the bodies, shown again; the key light the game's
+    super::intro_worlds::restore_light(world);
+    world.resource_mut::<IntroNow>().0 = None;
+    let mut shown = world.query_filtered::<&mut Visibility, Or<(
+        With<super::scene::SystemBody>,
+        With<pbd_app::sky::SunDisc>,
+    )>>();
+    for mut v in shown.iter_mut(world) {
+        *v = Visibility::Inherited;
+    }
     let mut ours = world.query_filtered::<Entity, Or<(
         With<IntroBlack>,
         With<IntroSaucer>,
@@ -591,6 +704,7 @@ pub fn finish(world: &mut World) {
         With<IntroVortex>,
         With<IntroFlash>,
         With<IntroUi>,
+        With<super::intro_worlds::WorldsUi>,
     )>>();
     for entity in ours.iter(world).collect::<Vec<_>>() {
         world.entity_mut(entity).despawn();
@@ -633,6 +747,16 @@ pub fn finish(world: &mut World) {
         "INTRO_RESTORED {restored} roots, origin moved {:.0} m",
         delta.length()
     );
+}
+
+/// How high over the camp's horizon the sun stands at the cutscene's
+/// morning, degrees (design 23p: first light, a few degrees up, so the
+/// morning shot is daylight).
+const FIRST_LIGHT_DEG: f32 = 8.0;
+
+/// Seconds from `clock` to the first light at the camp (`up`, planet frame).
+fn first_light(clock: pbd_core::daylight::Clock, up: DVec3) -> Option<f32> {
+    clock.to_first_light(up.as_vec3(), FIRST_LIGHT_DEG)
 }
 
 /// The hint over the Missions screen after the cutscene (M41 version 22):
@@ -691,7 +815,7 @@ pub fn hint(
 
 /// A planet-frame point in render space: less the physics frame's origin
 /// and the render origin, in f64 before the cast (as `scene::move_bodies`).
-fn render_of(
+pub fn render_of(
     p: DVec3,
     physics: &pbd_app::PhysicsFrame,
     render: &pbd_app::planet::PlanetRenderFrame,
@@ -739,6 +863,7 @@ type Cabins<'w, 's> = Query<
 /// The camera, the saucer and the cabin where the shot has them, planet
 /// frame: the opening's round the camp, then the voyage's, carried from the
 /// system frame by the sky's turn.
+#[allow(clippy::too_many_arguments)]
 fn place(
     intro: &IntroCutscene,
     physics: &pbd_app::PhysicsFrame,
@@ -746,7 +871,9 @@ fn place(
     cameras: &mut Cameras,
     saucers: &mut Saucers,
     cabins: &mut Cabins,
+    now: &mut IntroNow,
 ) {
+    now.0 = None;
     if !intro.driving() {
         return;
     }
@@ -756,6 +883,8 @@ fn place(
     let t = intro.shown_t();
     let question = talk::After::of(voyage).question;
     let mut in_vortex = false;
+    // the saucer's render place when it is worked out from the camera (parked)
+    let mut saucer_render: Option<Vec3> = None;
     let (eye, look, saucer, cabin) = if t < VOYAGE_AT {
         let f = shots::frame(camp, t);
         (f.eye, f.look, f.saucer, f.cabin)
@@ -776,12 +905,34 @@ fn place(
         }
     } else {
         let v = t - VOYAGE_AT;
-        let (eye, look) = voyage.camera_at(v);
+        let view = voyage.view_at(v);
         let (ship, attitude) = voyage.saucer_at(v);
+        let at = view.eye();
+        let parked = at.sys != 0 || at.p.length() > super::intro_worlds::PARK_M;
+        // Parked far out: the camera held still, the saucer drawn from its exact
+        // offset to the camera; otherwise both from their planet-frame places.
+        let eye = if parked {
+            intro.park
+        } else {
+            intro.turn * at.p
+        };
+        let cam_render = render_of(eye, physics, render);
+        if parked {
+            saucer_render = Some(cam_render - (intro.turn * view.eye_from_ship).as_vec3());
+        }
+        now.0 = Some(super::intro_worlds::Now {
+            parked,
+            cam: at,
+            cam_render,
+            cam_rot: (intro.turn * view.look).as_quat(),
+            turn: intro.turn,
+            v,
+            warming: intro.state == IntroState::Warming,
+        });
         (
-            intro.turn * eye,
-            intro.turn * look,
-            Some((intro.turn * ship, intro.turn * attitude)),
+            eye,
+            intro.turn * view.look,
+            Some((intro.turn * ship.p, intro.turn * attitude)),
             false,
         )
     };
@@ -793,7 +944,7 @@ fn place(
     }
     for (mut transform, mut shown) in saucers.iter_mut() {
         if let Some((at, turn)) = saucer {
-            transform.translation = render_of(at, physics, render);
+            transform.translation = saucer_render.unwrap_or_else(|| render_of(at, physics, render));
             transform.rotation = turn.as_quat();
         }
         let want = if saucer.is_some() {
@@ -833,6 +984,7 @@ pub fn lead(
     mut cameras: Cameras,
     mut saucers: Saucers,
     mut cabins: Cabins,
+    mut now: ResMut<IntroNow>,
 ) {
     place(
         &intro,
@@ -841,6 +993,7 @@ pub fn lead(
         &mut cameras,
         &mut saucers,
         &mut cabins,
+        &mut now,
     );
 }
 
@@ -853,6 +1006,7 @@ pub fn settle(
     mut cameras: Cameras,
     mut saucers: Saucers,
     mut cabins: Cabins,
+    mut now: ResMut<IntroNow>,
 ) {
     place(
         &intro,
@@ -861,6 +1015,7 @@ pub fn settle(
         &mut cameras,
         &mut saucers,
         &mut cabins,
+        &mut now,
     );
 }
 
@@ -930,6 +1085,33 @@ pub fn stage_people(
         folk.set_expression(id, pbd_core::townsfolk::face::Expression::Thinking, 0.5);
         was.0 = true;
     }
+    // Quo down the beam to Sequoia's river bank and back (design 17), stood on Sequoia
+    let pee = intro
+        .voyage
+        .as_ref()
+        .filter(|_| on && t >= VOYAGE_AT)
+        .and_then(|v| super::intro_worlds::pee_at(v, t - VOYAGE_AT).map(|p| (v.clone(), p)))
+        .filter(|(_, (pu, _, _))| *pu > 0.02 && *pu < 0.9);
+    if let Some((voyage, (_, h, _))) = pee.as_ref() {
+        let w = &voyage.landings[0];
+        let q = voyage.spot;
+        let feet = intro.turn * w.kit_point(q.x, q.y + h, q.z);
+        let k = h / (voyage.pee_over_m - 2.0);
+        let a = std::f64::consts::PI + k * 3.0;
+        let forward = intro.turn * (w.t * a.sin() + w.z * a.cos());
+        folk.visit(
+            ZIB_QUO[1],
+            feet,
+            forward,
+            false,
+            Some(pbd_core::townsfolk::look::alien(1)),
+            0,
+        );
+        folk.stand_on(ZIB_QUO[1], intro.turn * w.center);
+        let id = pbd_app::townsfolk::player_id(ZIB_QUO[1]);
+        folk.set_expression(id, pbd_core::townsfolk::face::Expression::Happy, 0.5);
+        was.1 = true;
+    }
     let aboard = frame.is_some_and(|f| f.cabin) || question.is_some();
     if let (Some(camp), true) = (camp, aboard) {
         let speaking = talk::speaking(&intro.lines, t);
@@ -956,7 +1138,7 @@ pub fn stage_people(
         }
         was.1 = true;
         was.2 = speaking;
-    } else if std::mem::take(&mut was.1) {
+    } else if pee.is_none() && std::mem::take(&mut was.1) {
         for who in ZIB_QUO {
             folk.unvisit(who);
         }
@@ -1046,8 +1228,8 @@ pub fn stage_after(
     for (ring, mut transform, material) in &mut rings {
         let u = ((d.charge * 3.0 + ring.0 as f64 / 3.0) % 1.0) as f32;
         let size = 0.75 + (0.08 - 0.75) * u;
-        // the dish's emitter is 0.34 m under its origin; the rings ride down it
-        transform.translation = Vec3::new(0.0, -0.1 - 0.09 * u, 0.0);
+        // M41's: from 0.10 m under the dish's origin up to its bowl as they close in
+        transform.translation = Vec3::new(0.0, -0.102 + 0.09 * u, 0.0);
         // M41's rings: 1 m round at their widest, the dish's 0.6 scale on
         transform.scale = Vec3::splat(size * 1.2);
         let alpha = if d.charge > 0.0 { 0.9 * (1.0 - u) } else { 0.0 };
@@ -1127,12 +1309,14 @@ pub fn stage_after(
         && !intro.morning
     {
         intro.morning = true;
-        let secs = intro.after_sleep.take().unwrap_or_else(|| {
-            // `--intro`: on to the next 06:00, as a sleep would
-            let day = pbd_core::daylight::DAY_S;
-            let hour = sun.clock.hour();
-            ((6.0 - hour).rem_euclid(24.0)) / 24.0 * day
-        });
+        // the night ends at the camp's first light (design 23p), so the morning is lit
+        let fallback = intro.after_sleep.take();
+        let secs = intro
+            .camp
+            .as_ref()
+            .and_then(|c| first_light(sun.clock, c.up))
+            .or(fallback)
+            .unwrap_or(0.0);
         intro.slept = true;
         sun.clock.advance(secs);
         info!("INTRO morning: the clock on to {:.2}", sun.clock.hour());
@@ -1261,8 +1445,13 @@ pub fn stage_sound(
             ),
         >,
         Query<&mut pbd_app::ui_kit::KitText, With<talk::DialogName>>,
-        Query<(&talk::DialogRow, &mut pbd_app::ui_kit::KitText), Without<talk::DialogName>>,
+        Query<
+            (&talk::DialogRow, &mut pbd_app::ui_kit::KitText, &mut Node),
+            Without<talk::DialogName>,
+        >,
     ),
+    windows: Query<&Window, With<bevy::window::PrimaryWindow>>,
+    ui_scale: Option<Res<UiScale>>,
     mut beams: Query<
         (&mut Transform, &mut Visibility),
         (
@@ -1289,6 +1478,8 @@ pub fn stage_sound(
         }
     }
     let eye = listener.map_or(Vec3::ZERO, |l| l.eye);
+    let scale = ui_scale.map_or(1.0, |s| s.0).max(0.1);
+    let text_w = talk::text_width(windows.iter().next().map_or(720.0, |w| w.width()) / scale);
     if let (Some(kit), Some(sfx)) = (kit.as_deref(), sfx.as_deref_mut()) {
         talk::show(
             kit,
@@ -1300,10 +1491,14 @@ pub fn stage_sound(
             &mut rows,
             sfx,
             eye,
+            text_w,
         );
         if playing {
             let after = intro.voyage.as_ref().map(|v| talk::After::of(v));
-            let loops = after.map(|a| talk::loops_at(t, &a)).unwrap_or_default();
+            let pee = intro.voyage.as_ref().map_or((0.0, 0.0), |v| v.pee);
+            let loops = after
+                .map(|a| talk::loops_at(t, &a, pee))
+                .unwrap_or_default();
             for (i, (cue, db)) in loops.into_iter().enumerate() {
                 sfx.keep(
                     ("intro_loop", i as u64),
@@ -1336,6 +1531,16 @@ pub fn stage_sound(
             if intro.driving() =>
         {
             (0.0, 0.0, flash)
+        }
+        // the pee break (design 17): the beam down to the river bank and back
+        (_, None)
+            if intro.driving()
+                && t >= VOYAGE_AT
+                && let Some(voyage) = intro.voyage.as_ref()
+                && let Some((pu, _, _)) = super::intro_worlds::pee_at(voyage, t - VOYAGE_AT) =>
+        {
+            let on = (pu / 0.03).min((0.95 - pu) / 0.05).clamp(0.0, 1.0);
+            (on * 0.8, voyage.pee_over_m - 0.7, 0.0)
         }
         _ => (0.0, 0.0, 0.0),
     };

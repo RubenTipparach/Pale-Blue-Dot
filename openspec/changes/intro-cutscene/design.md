@@ -639,6 +639,141 @@ also needs Fire and is a trunk leaf.
        missions you like to unlock new gear!" (`intro.hint`); it goes when
        the screen closes.
 
+    p. **Fixes on step 4** (2026-12-01, the step 4 screenshots looked at
+       again against M41's own frames of the same moments):
+       - **The morning is lit.** It was flat grey: the night was put on
+         the clock to 06:00, and at the camp's latitude (24 S) the sun is
+         still under the horizon then, so the shot was dawn haze with
+         nothing lit. M41's morning is daylight by the bedroll. Now the
+         night ends at the camp's first light: the first time after the
+         sleep that the sun stands 8 degrees over the camp's horizon,
+         from `daylight::Clock::to_first_light` at the camp's up (a test:
+         from evening, night and midday alike it lands on the next
+         sunrise, and the daylight there is over 0.85). Recommendation
+         taken (ask only with screenshots), not the owner's words. The
+         mission count and the once-per-world flag are as built; a skip
+         puts the same night on the clock.
+       - **The dish's rings** ride up from 0.10 m under the dish's origin
+         to its bowl as they close in, as M41's (they had been sliding the
+         other way). Captured against M41's frames at the charge and the
+         shot: the dish hangs above the aliens' heads, both aliens and the
+         dish in frame as it charges and as it fires.
+       - **The dialogue bar** spans the screen less 4% each side, 4% off
+         the bottom (M41's `.dialog`), and is as tall as its line's rows
+         (one to five, set from the whole line when it starts, so it does
+         not grow while it types), with a thin padding; the aliens' faces
+         and bodies stay clear above it.
+       - **The vortex's machines are lit.** Out in the tunnel no light
+         field and no sun reach them, and the eye's lamp alone left them
+         near black. Each machine now carries a soft fill of its own
+         texture (M41's hemisphere light, as emissive at 0.55) and the
+         lamp at the eye is brighter and reaches the tunnel's far end;
+         their paths are M41's.
+       - **Instruments** (measurement only, nothing drawn changes):
+         `PBD_INTRO_FROM=<s>` starts the cutscene's clock at `s`, and
+         `PBD_INTRO_SHOTS=<dir>,<s>,...` saves a frame as the clock
+         passes each time, so a late shot can be captured and compared
+         with M41's frame of the same moment.
+
+    q. **Sequoia landed on, and the three far star systems** (step 5,
+       design 9, 10, 14, 17; M41 version 24's `WORLDS` and `PLAN`):
+       - **The route is M41's whole route.** `pbd_core::intro` now plans
+         the orbit of home, Sequoia landed on with the pee break, the
+         fly-bys of Chloe and Frostbite, and Necromoria, Metropoline and
+         Solaria each landed on (in from 3.5 radii, low along the kit at
+         its height, out), and away from Solaria: 197.4 s, its chapters
+         at M41's times to the hundredth. The far worlds are data
+         (`assets/config/intro_worlds.ron`, validated: radii on the
+         ladder, each star clear of its world): the light years and the
+         ways in, each world's radius, its star's angle from the landing's
+         up (the time of day), distance, size, colour and light, the kit's
+         height, length and speed, its air and sky.
+       - **Each star system has its own frame.** A place is a system and
+         f64 metres in its frame (`Place`); the frames differ by a
+         translation, light years long. A leg between two systems is
+         worked out in the near end's frame for its first half and in the
+         far end's for its second, so the arrival is exact (M41's
+         `legAt`), and the camera is kept as an offset from the saucer,
+         so neither shakes however far out. Tests: every body passed
+         clear (the worlds landed on by 10 m), the camera never inside
+         one, under 6 degrees a frame at 60 fps (worst 3.6), the saucer
+         at its height low over each kit in that world's own frame, the
+         pee stop over the river bank, three jumps between stars.
+       - **Parked far out.** Past 20,000 km from Tenebris, or in another
+         system, the game's camera is held still where the voyage first
+         went past that distance, and everything of the voyage is drawn
+         round it from its f64 offset to the camera, in the camera's own
+         system's frame, before the cast to f32; past 2,000 km it is
+         drawn at 2,000 km scaled by the same factor (scaled space). While
+         parked the sky's sun disc and the catalog's bodies are hidden and
+         Aubade's star is drawn as the far stars are: a ball in its colour
+         and a soft glow at least 0.6% of its distance across (M41's), so
+         it stays a point of light. The scene's key light is the near
+         star's, in its colour and from where it stands, until the voyage
+         ends.
+       - **The kits are baked** (`tools/art/intro_kits.py`, CLAUDE.md
+         "Models are baked"): M41's `K.sequoia`, `K.dead`, `K.city` (its
+         near blocks and its middle tier of districts; its far tier the
+         night-light map on a ring out to 900 m) and `K.green` ported to
+         Python, hex cells of 2.833 m and the game's tree, in the
+         settlement textures tinted where M41 tints them, bent onto each
+         world's sphere; M41's hash is emulated bit for bit, so the kits
+         are M41's. The city's new tiles (`city_blocks_art.py`) go into
+         the settlement set with their manifest rows, pixel-identical to
+         the mockup's. The baked props (the rusted windmill, the poles,
+         the water mill and saw; the green world's mills, noria and
+         flume) are placed from `intro_kit_props.ron`. The far worlds'
+         maps (`map_necromoria`, `map_metropoline` and its glow,
+         `map_solaria`) are M41's `K.MAPS`, painted from the game's atlas
+         by the same script.
+       - **Levels of detail by height.** Under a world's kit height
+         (500 m; Metropoline's 900 m) the kit fades in over a second from
+         the moment the saucer crosses it, and out the same way when it
+         climbs back; the sphere stays under it. Blended only while it
+         fades. The air is a shell at 1.05 radii seen from inside: as the
+         saucer comes down it turns from the air's colour to the world's
+         sky (Sequoia's brown, Solaria's blue, Metropoline's night).
+       - **The pee break.** The saucer hangs 26 m over Sequoia's river
+         bank for 9 s; the beam comes on, Quo (a townsfolk figure stood on
+         Sequoia: a visitor may now stand on another body's centre, so
+         his up is Sequoia's) goes down it, stands with his back to the
+         camera facing the water, a trickle of drops arcs into the river
+         with two rings spreading, and he goes back up; the camera comes
+         down behind him (M41's framing). `beam_down`, `trickle`,
+         `beam_up` and the tractor beam's loop at M41's moments.
+       - **Between the stars** the dust streaks past, as long as the
+         speed (M41's field of 600 m round the camera), and `star_jump`
+         sounds at the start of each crossing. At Chloe and Frostbite the
+         photographs flash: a burst at the rim and a cone thrown toward
+         the planet, narrow at the rim and fading to nothing at its wide
+         end (design 22), with the shutter.
+       - **The aliens' lines** are M41's whole script, locale keys
+         `intro.line.*`, at M41's moments on the new route.
+
+    r. **The vortex's six machines** (step 5, design 12): the car, the
+       steam train, the sailing ship, the aeroplane, the jet and the
+       antimatter ship, baked by `tools/art/vortex_machines.py` into
+       `vortex.glb` (written by `vortex_model.py`, in M41's era order):
+       each a few turned profiles laid, stretched or swept into place (a
+       hull, a boiler, a fuselage, a swept wing, a billowed sail, a
+       wheel), their normals carried through the stretch so they stay
+       smooth, one mesh a texture in the settlement set (plank, linen,
+       iron, timber, sailcloth, alien panel), the meshes of one machine
+       flown together. They are the vortex's own stand-ins after M41's
+       tech kit, not the other mockups' builders ported part for part.
+
+    s. **Played through from a real first sleep** (step 5). A test start,
+       `--at-sleep` (measurement instrument), opens a world with Make a
+       fire done and nothing after, so the trunk stands at A night's
+       sleep; `PBD_LAY_BEDROLL` now counts its bedroll as made and laid,
+       as the game's own crafting and laying would, and `PBD_KEY_SCRIPT`
+       presses F at it (`--pitch -35`, so the aim is on it). In a
+       capture: the sleep plays the cutscene, the night ends at first
+       light, `night-sleep` is done and the path picker opens on the
+       Missions screen with the hint under it. The picker's line still
+       reads "The fire is lit." (its reason is `FireLit`), as before the
+       cutscene; the cards and the hint are as M41's.
+
 ## Open questions (recommendations taken, ask only with screenshots)
 
 - Bedroll recipe: 6 fibre (recommended) or fibre and a hide.

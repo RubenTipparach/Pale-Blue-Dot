@@ -28,6 +28,7 @@ mod intro;
 mod intro_models;
 mod intro_shots;
 mod intro_talk;
+mod intro_worlds;
 mod join_ui;
 mod kitchen;
 mod map_herds;
@@ -347,6 +348,10 @@ pub struct Launch {
     /// owned (stone axe, shovel and pickaxe, a workbench and a campfire in
     /// the pack), so a Survival run starts at the path picker.
     pub intro_done: bool,
+    /// `--at-sleep`: a test start at the trunk's A night's sleep (Make a
+    /// fire done, nothing after), so the first bedroll sleep plays the
+    /// intro cutscene (`intro-cutscene` 23s).
+    pub at_sleep: bool,
     /// `--lay-weapons <m>`: each weapon laid as a drop in a row that far
     /// ahead (`survival-mode` 4.10, a capture instrument).
     pub lay_weapons: Option<f32>,
@@ -701,6 +706,7 @@ impl Launch {
             hold: None,
             survival_kit: false,
             intro_done: false,
+            at_sleep: false,
             lay_weapons: None,
             pitch: None,
             yaw: None,
@@ -1057,6 +1063,7 @@ impl Launch {
                 }
                 "--survival-kit" => result.survival_kit = true,
                 "--intro-done" => result.intro_done = true,
+                "--at-sleep" => result.at_sleep = true,
                 "--lay-weapons" => {
                     i += 1;
                     result.lay_weapons = Some(
@@ -1922,6 +1929,9 @@ pub fn run(args: &[String]) {
     if launch.intro_done {
         app.insert_resource(pbd_app::missions::IntroDone);
     }
+    if launch.at_sleep {
+        app.insert_resource(pbd_app::missions::AtSleep);
+    }
     app.add_plugins(
         DefaultPlugins
             .set(AssetPlugin {
@@ -2605,6 +2615,7 @@ pub fn run(args: &[String]) {
         ),
     )
     // The intro cutscene (`intro-cutscene` design 23): `--intro` for now.
+    .init_resource::<intro::IntroNow>()
     .insert_resource(intro::IntroCutscene::armed(
         launch.intro,
         launch.cutscene_done,
@@ -2627,6 +2638,7 @@ pub fn run(args: &[String]) {
             intro::stage_sound,
             intro::stage_after,
             intro::hint,
+            intro::timed_shots,
             intro::finish,
         )
             .chain()
@@ -2650,6 +2662,10 @@ pub fn run(args: &[String]) {
                 .after(talk::talk_light)
                 .before(pbd_app::carried_light::gather),
             intro::shade_saucer.after(intro::settle),
+            intro_worlds::place
+                .after(intro::settle)
+                .after(scene::center_stars)
+                .before(bevy::transform::TransformSystems::Propagate),
         ),
     )
     // MEASUREMENT: `PBD_EYE_PATH`, the waterline videos' camera (`eye_path`).

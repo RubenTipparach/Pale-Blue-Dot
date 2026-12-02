@@ -71,14 +71,46 @@ impl Line {
 /// after the one before has gone, whichever is later, and stays its typing
 /// time plus 1.4 s and 0.035 s a character.
 pub fn schedule(voyage: &Voyage) -> Vec<Line> {
+    let v = |t: f64| VOYAGE_AT + t;
     let fly = voyage.fly_windows();
-    let at = |k: usize, d: f64| fly.get(k).map_or(voyage.duration, |w| w.0) + d;
+    let fly_at = |k: usize| v(fly.get(k).map_or(voyage.duration, |w| w.0) + 0.6);
+    let chapter = |id: &str| v(voyage.chapter(id).unwrap_or(voyage.duration));
+    let land = |k: usize| {
+        voyage
+            .landings
+            .get(k)
+            .map_or((voyage.duration, voyage.duration), |l| (l.t_app, l.t_low))
+    };
+    let (seq_app, _) = land(0);
+    let (_, dead_low) = land(1);
+    let (city_app, city_low) = land(2);
+    let (_, green_low) = land(3);
+    let (_, pee_end) = voyage.pee;
     let after = After::of(voyage);
+    // M41's SCRIPT, in its order
     let script = [
         (ABOARD_AT + 1.0, 0, tr("intro.line.welcome")),
-        (VOYAGE_AT + at(1, -9.0), 0, tr("intro.line.planets")),
-        (VOYAGE_AT + at(1, 0.6), 1, tr("intro.line.chloe")),
-        (VOYAGE_AT + at(2, 0.6), 1, tr("intro.line.frostbite")),
+        (chapter("sequoia") - 3.0, 1, tr("intro.line.pee")),
+        (v(seq_app + 4.0), 1, tr("intro.line.trees")),
+        (v(pee_end + 0.4), 1, tr("intro.line.better")),
+        (v(pee_end), 0, tr("intro.line.planets")),
+        (fly_at(0), 1, tr("intro.line.chloe")),
+        (fly_at(1), 1, tr("intro.line.frostbite")),
+        (chapter("necromoria") + 1.5, 0, tr("intro.line.necromoria")),
+        (v(dead_low - 1.0), 1, tr("intro.line.warm")),
+        (v(dead_low), 0, tr("intro.line.windmills")),
+        (
+            chapter("metropoline") + 1.5,
+            0,
+            tr("intro.line.metropoline"),
+        ),
+        (v(city_app + 1.0), 0, tr("intro.line.oooh")),
+        (v(city_low - 1.0), 1, tr("intro.line.air")),
+        (v(city_low), 1, tr("intro.line.cards")),
+        (chapter("solaria") + 1.5, 0, tr("intro.line.solaria")),
+        (chapter("solaria") + 2.0, 1, tr("intro.line.boring")),
+        (v(green_low - 1.0), 0, tr("intro.line.utopia")),
+        (v(green_low), 1, tr("intro.line.mall")),
         (after.question + 0.8, 0, tr("intro.line.question")),
         (after.morning + 0.4, 1, tr("intro.line.goodbye")),
     ];
@@ -131,7 +163,7 @@ pub fn music_at(t: f64, after: &After) -> Option<MusicCue> {
 }
 
 /// The effects' loops on at `t` (M41's `SFX_LOOPS`): their cue and level.
-pub fn loops_at(t: f64, after: &After) -> Vec<(&'static str, f32)> {
+pub fn loops_at(t: f64, after: &After, pee: (f64, f64)) -> Vec<(&'static str, f32)> {
     let db = |g: f32| 20.0 * g.log10();
     let mut on = Vec::new();
     if (5.8..ABOARD_AT).contains(&t) {
@@ -142,6 +174,10 @@ pub fn loops_at(t: f64, after: &After) -> Vec<(&'static str, f32)> {
     }
     if (BEAM_AT + 0.3..ABOARD_AT - 0.6).contains(&t) {
         on.push(("tractor_beam", db(0.55)));
+    }
+    let (a, b) = (VOYAGE_AT + pee.0, VOYAGE_AT + pee.1);
+    if (a..a + 0.9 * (b - a)).contains(&t) {
+        on.push(("tractor_beam", db(0.45)));
     }
     if (after.vortex..after.morning - 0.4).contains(&t) {
         on.push(("vortex_rush", db(0.5)));
@@ -161,10 +197,20 @@ pub fn shots(voyage: &Voyage) -> Vec<(f64, &'static str, f32)> {
         (after.morning + 0.2, "morning_wake", db(0.6)),
     ];
     // The photographs (design 18): at Chloe and Frostbite, as M41's fly-bys.
-    for &(from, _) in voyage.fly_windows().iter().skip(1).take(2) {
-        for d in [1.0, 1.7, 2.2, 3.1] {
+    for &(from, _) in voyage.fly_windows().iter().take(2) {
+        for d in pbd_core::intro::PHOTO_AT {
             out.push((VOYAGE_AT + from + d, "camera_shutter", db(0.7)));
         }
+    }
+    // The pee break (design 17): down the beam, the trickle, back up.
+    let (a, b) = voyage.pee;
+    let ps = b - a;
+    out.push((VOYAGE_AT + a + 0.01 * ps, "beam_down", db(0.7)));
+    out.push((VOYAGE_AT + a + 0.25 * ps, "trickle", db(0.6)));
+    out.push((VOYAGE_AT + a + 0.76 * ps, "beam_up", db(0.7)));
+    // A jump at each crossing between stars.
+    for t in voyage.jumps() {
+        out.push((VOYAGE_AT + t, "star_jump", db(0.75)));
     }
     out.sort_by(|a, b| a.0.total_cmp(&b.0));
     out
@@ -186,19 +232,33 @@ pub struct DialogRow(pub usize);
 /// The most rows a line takes.
 const ROWS: usize = 5;
 
-/// How wide a line of the bar's text may run, native pixels.
+/// How wide a line of the bar's text may run, native pixels, at the least
+/// (the bar spans the screen less 4% each side, as M41's `.dialog`).
 const TEXT_W: u32 = 300;
 
-/// The bar: low in the middle of the screen, the stone frame, hidden until
-/// a line is said.
+/// The bar's margins, per cent of the screen (M41's 4%).
+const MARGIN_PCT: f32 = 4.0;
+
+/// The bar's padding inside its frame, native pixels: the frame's border
+/// and a little air, no more.
+const PAD: f32 = 10.0;
+
+/// The text's width for a screen `screen_w` native pixels wide.
+pub fn text_width(screen_w: f32) -> u32 {
+    ((screen_w * (1.0 - 2.0 * MARGIN_PCT / 100.0) - 2.0 * PAD - 8.0).max(TEXT_W as f32)) as u32
+}
+
+/// The bar: low across the bottom of the screen (M41's: 4% from the sides
+/// and the bottom), the stone frame, as tall as its line's rows, hidden
+/// until a line is said.
 pub fn spawn_bar(commands: &mut Commands, kit: &UiKit) -> Entity {
     commands
         .spawn((
             Node {
                 position_type: PositionType::Absolute,
-                left: Val::Percent(0.0),
-                right: Val::Percent(0.0),
-                bottom: px_val(36.0),
+                left: Val::Percent(MARGIN_PCT),
+                right: Val::Percent(MARGIN_PCT),
+                bottom: Val::Percent(MARGIN_PCT),
                 justify_content: JustifyContent::Center,
                 ..default()
             },
@@ -208,7 +268,14 @@ pub fn spawn_bar(commands: &mut Commands, kit: &UiKit) -> Entity {
         ))
         .with_children(|layer| {
             layer
-                .spawn(super::menu::framed(kit, Set::Stone, TEXT_W as f32 + 28.0))
+                .spawn(super::menu::framed(kit, Set::Stone, 0.0))
+                .insert(Node {
+                    width: Val::Percent(100.0),
+                    padding: UiRect::axes(px_val(PAD + 4.0), px_val(PAD)),
+                    flex_direction: FlexDirection::Column,
+                    row_gap: px_val(1.0),
+                    ..default()
+                })
                 .with_children(|panel| {
                     panel.spawn((
                         KitText::new(Localized::empty(), ui_kit::TITLE).shadow(ui_kit::INK),
@@ -217,8 +284,8 @@ pub fn spawn_bar(commands: &mut Commands, kit: &UiKit) -> Entity {
                     panel
                         .spawn(Node {
                             flex_direction: FlexDirection::Column,
-                            row_gap: px_val(3.0),
-                            margin: UiRect::top(px_val(4.0)),
+                            row_gap: px_val(2.0),
+                            margin: UiRect::top(px_val(2.0)),
                             ..default()
                         })
                         .with_children(|col| {
@@ -227,6 +294,10 @@ pub fn spawn_bar(commands: &mut Commands, kit: &UiKit) -> Entity {
                                     KitText::new(Localized::empty(), ui_kit::TEXT)
                                         .shadow(ui_kit::INK),
                                     DialogRow(i),
+                                    Node {
+                                        display: Display::None,
+                                        ..default()
+                                    },
                                 ));
                             }
                         });
@@ -274,9 +345,10 @@ pub fn show(
     shown: &mut Shown,
     bar: &mut Query<&mut Visibility, (With<DialogBar>, Without<super::intro_models::SaucerBeam>)>,
     names: &mut Query<&mut KitText, With<DialogName>>,
-    rows: &mut Query<(&DialogRow, &mut KitText), Without<DialogName>>,
+    rows: &mut Query<(&DialogRow, &mut KitText, &mut Node), Without<DialogName>>,
     sfx: &mut Sfx,
     eye: Vec3,
+    text_w: u32,
 ) -> Option<usize> {
     let on = t.and_then(|t| line_at(lines, t));
     let want = on.map(|(l, n)| (l.t0.to_bits(), n));
@@ -319,12 +391,23 @@ pub fn show(
             .shadow(ui_kit::INK);
         }
     }
+    // the bar is as tall as the whole line's rows from its first letter, so
+    // it does not grow while it types
+    let full = wrap(kit, line.text.as_str(), text_w).len().clamp(1, ROWS);
     let said: String = line.text.as_str().chars().take(n).collect();
-    let wrapped = wrap(kit, &said, TEXT_W);
-    for (row, mut text) in rows.iter_mut() {
+    let wrapped = wrap(kit, &said, text_w);
+    for (row, mut text, mut node) in rows.iter_mut() {
         let words = wrapped.get(row.0).cloned().unwrap_or_default();
         if text.text.as_str() != words {
             text.text = Localized::verbatim(words);
+        }
+        let display = if row.0 < full {
+            Display::Flex
+        } else {
+            Display::None
+        };
+        if node.display != display {
+            node.display = display;
         }
     }
     typing
@@ -355,13 +438,21 @@ mod tests {
     fn the_lines_fit_their_shots() {
         let v = voyage();
         let lines = schedule(&v);
-        assert_eq!(lines.len(), 6);
+        assert_eq!(lines.len(), 20);
         assert!(lines[0].t0 >= ABOARD_AT && lines[0].t1 <= VOYAGE_AT);
         for pair in lines.windows(2) {
             assert!(pair[1].t0 >= pair[0].t1 + 0.39);
         }
         let after = After::of(&v);
-        assert!(lines[4].t0 >= after.question && lines[4].t1 <= after.vortex);
+        // the voyage's lines inside the voyage, the question's in the question
+        for l in &lines[1..18] {
+            assert!(
+                l.t0 >= VOYAGE_AT && l.t1 <= after.question,
+                "{:?}",
+                l.text.as_str()
+            );
+        }
+        assert!(lines[18].t0 >= after.question && lines[18].t1 <= after.vortex);
         let last = lines.last().unwrap();
         assert!(last.t0 >= after.morning);
         // half a line in, half of it is typed
@@ -381,7 +472,7 @@ mod tests {
         assert_eq!(music_at(after.vortex, &after).unwrap().name, "intro-vortex");
         assert!(music_at(after.end, &after).is_none());
         assert!(
-            loops_at(BEAM_AT + 1.0, &after)
+            loops_at(BEAM_AT + 1.0, &after, (0.0, 0.0))
                 .iter()
                 .any(|l| l.0 == "tractor_beam")
         );

@@ -15,10 +15,11 @@ textures (the first tools' era flies the game's own baked props):
 - era 3, nuclear and rocketry: reactor (a cooling tower), rocket;
 - era 4, space: station (a ring), fusion_ship (a hull with its drive bell).
 
-Not baked yet, and not flown: the car, the steam train, the sailing ship,
-the aeroplane, the jet and the antimatter ship (none is a form of
-revolution; they come as the transport and space phases build them).
-Each stand-in's largest size is 1 m; the game scales it.
+The car, the steam train, the sailing ship, the aeroplane, the jet and
+the antimatter ship come from `vortex_machines.py` (design 23r): turned
+shapes laid, stretched and swept into place, a mesh a texture, named
+`<machine>__<texture>`. Each machine's largest size is 1 m; the game
+scales it.
 
     python3 tools/art/vortex_model.py            # write the files
     python3 tools/art/vortex_model.py --check    # fail if either differs
@@ -31,6 +32,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from saucer_model import Lathe  # noqa: E402
 from wall_props import glb  # noqa: E402
+from vortex_machines import machines  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / "assets" / "models" / "props" / "vortex.glb"
@@ -68,12 +70,18 @@ PARTS = [
 ]
 
 
+# M41's eras' order (tech-kit.js `TECH.ERAS`): each era's machines fly in this order
+ORDER = ["vortex_tunnel", "car", "steam_train", "sailing_ship", "airship", "aeroplane", "jet", "coal_plant",
+         "refinery", "reactor", "rocket", "station", "fusion_ship", "antimatter_ship"]
+
+
 def parts():
     out = []
     for name, texture, part, profile, u, v in PARTS:
         segments = 72 if part == "tunnel" else 32
         out.append(Lathe(name, texture, None, part, profile, segments, u, v))
-    return out
+    out += machines()
+    return sorted(out, key=lambda m: ORDER.index(m.name.split("__")[0]))
 
 
 def table(meshes):
