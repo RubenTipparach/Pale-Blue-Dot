@@ -11,13 +11,12 @@ fn kits() -> Kits {
     ron::from_str(include_str!("../../../../assets/config/kits.ron")).expect("kits.ron parses")
 }
 
-/// The shipped data on Necromoria's sized ground (2002), for placement
-/// before its own generator is the roster's.
+/// The shipped data on Necromoria's own generator, the roster's.
 fn on_necromoria() -> (RuinsData, TerrainConfig, u32) {
-    let mut data = RuinsData::shipped();
-    data.generators.push(worlds::NECROMORIA_V2);
-    let cfg = TerrainConfig::for_generator(worlds::NECROMORIA_V2).expect("2002 is carried");
-    (data, cfg, worlds::NECROMORIA_V2)
+    let data = RuinsData::shipped();
+    assert!(data.on(worlds::NECROMORIA_V3));
+    let cfg = TerrainConfig::for_generator(worlds::NECROMORIA_V3).expect("2003 is carried");
+    (data, cfg, worlds::NECROMORIA_V3)
 }
 
 #[test]
@@ -87,7 +86,7 @@ fn a_site_lays_houses_windmills_and_dead_trees_apart() {
             }
             assert!(a.direction.is_normalized());
             for b in &items[i + 1..] {
-                let d = a.direction.angle_between(b.direction) * cfg.radius_m;
+                let d = (a.direction - b.direction).length() * cfg.radius_m;
                 let need = room(&a.kind).0 + room(&b.kind).0;
                 assert!(
                     d >= need * 0.99,

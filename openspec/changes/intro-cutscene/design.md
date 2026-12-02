@@ -1277,11 +1277,12 @@ also needs Fire and is a trunk leaf.
        independent 0.45 m pieces read as battlements, so it is a walk along
        the wall in 0.6 m pieces with now and then a deep break; the bright
        new brick stood off the grey ground, so the houses' masonry wears a
-       dust tint (`dust`) and the dead trees a darker one. Measured on 2002
-       (the roster then held 2002 for the preview only): 302 sites found in
-       4 ms on a thread, a site cut on a thread with no hold on the main
-       one. Preview `docs/screenshots/intro-engine/preview-necromoria-ruins.png`
-       (2002's ground; 2003's palette and haze are its own step).
+       dust tint (`dust`, lightened for 2003's pale regolith) and the dead
+       trees a darker one. Measured on 2003: 274 sites found in 5 ms on a
+       thread, a site cut on a thread with no hold on the main one.
+       Preview `docs/screenshots/intro-engine/preview-necromoria-ruins.png`
+       (2003; the cacti in it are the flora roster's, made Barren in its
+       own step).
 
 ## Open questions (recommendations taken, ask only with screenshots)
 
