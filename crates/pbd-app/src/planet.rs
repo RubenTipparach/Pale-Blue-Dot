@@ -54,9 +54,9 @@ pub use lod::{
     Applied, BAND_M, BASE_LEVEL, FINEST_LEVEL, LodRefresh, NearField, PlanetFine, tile_width_m,
 };
 pub use terrain::{
-    DIRT, ELEVATION_STEP, GRASS_SIDE, PLANET_RADIUS, SNOW_SIDE, WATER, generator_version,
-    nearest_ground_near, river_channel, sheet_index, snow_slot, surface_code, surface_height,
-    switch_generator, terrain_config, terrain_epoch, terrain_radius, tileset_slot,
+    DIRT, ELEVATION_STEP, GRASS_SIDE, PLANET_RADIUS, SNOW_SIDE, TILESETS, WATER, generator_version,
+    nearest_ground_near, river_channel, set_biome_sheets, sheet_index, snow_slot, surface_code,
+    surface_height, switch_generator, terrain_config, terrain_epoch, terrain_radius, tileset_slot,
 };
 pub use water::{
     EyeWater, EyeWaterState, LensDrops, RainShadows, emerge, eye_surface_radius, eye_under_water,
@@ -461,6 +461,7 @@ fn build_planet(
     columns: &crate::config::ColumnSettings,
     scatter: &crate::config::ScatterSettings,
     edits: &pbd_core::edits::Edits,
+    threads: usize,
 ) -> BuiltPlanet {
     let cells = topology::dual_sphere(lod::BASE_LEVEL as u32);
     let base = Arc::new(lod::base_records(&cells));
@@ -474,7 +475,7 @@ fn build_planet(
         lod::REGEN_DISTANCE_M,
         columns,
         edits,
-        std::thread::available_parallelism().map_or(1, |n| n.get()),
+        threads,
         None,
         scatter.lod_fade_width,
     ));
@@ -506,7 +507,31 @@ impl PreparedPlanet {
         scatter: &crate::config::ScatterSettings,
         edits: &pbd_core::edits::Edits,
     ) -> Self {
-        Self(Some(build_planet(near, columns, scatter, edits)))
+        Self(Some(build_planet(
+            near,
+            columns,
+            scatter,
+            edits,
+            lod::build_threads(),
+        )))
+    }
+
+    /// As [`Self::build`], on a quarter of the cores, for a planet built while
+    /// the game is drawing (`intro-cutscene` design 23t): on every core it
+    /// starved the main and render threads to 120 ms a frame.
+    pub fn build_quietly(
+        near: Vec3,
+        columns: &crate::config::ColumnSettings,
+        scatter: &crate::config::ScatterSettings,
+        edits: &pbd_core::edits::Edits,
+    ) -> Self {
+        Self(Some(build_planet(
+            near,
+            columns,
+            scatter,
+            edits,
+            lod::background_threads(),
+        )))
     }
 
     /// Where a new world's walker starts on this planet, from `direction`
@@ -561,7 +586,7 @@ pub fn rebuild_planet(world: &mut World, near: Vec3) {
     let scatter = world.resource::<crate::config::ScatterSettings>().clone();
     let built = {
         let edits = &world.resource::<crate::saves::WorldSave>().edits;
-        build_planet(near, &columns, &scatter, edits)
+        build_planet(near, &columns, &scatter, edits, lod::build_threads())
     };
     install(world, built);
     info!(
@@ -628,8 +653,15 @@ fn create_planet(
         contacts,
         fine,
         anchor,
-    } = taken
-        .unwrap_or_else(|| build_planet(flight.spawn_direction, &columns, &scatter, &edits.edits));
+    } = taken.unwrap_or_else(|| {
+        build_planet(
+            flight.spawn_direction,
+            &columns,
+            &scatter,
+            &edits.edits,
+            lod::build_threads(),
+        )
+    });
     let (narrowest, mean_width, widest) = tile_widths(&cells);
     if !edits.edits.is_empty() {
         info!(
@@ -2900,7 +2932,7 @@ mod tests {
         // clearance) stays as it is through both builds: another test
         // installing between them would make them differ.
         let _ground = pbd_core::settlement::ground::hold();
-        let launch = build_planet(near, &columns, &scatter, &save.edits);
+        let launch = build_planet(near, &columns, &scatter, &save.edits, lod::build_threads());
         // One hole dug in the opened world, at the top of the first column
         // the launch built: the rebuilt planet must carry it.
         let (key, top) = launch
@@ -2921,7 +2953,7 @@ mod tests {
         // What a launch of the dug world builds: the base reads the save's
         // edits too, so the hole is in it, and the rebuild must match that,
         // not the undug launch.
-        let relaunch = build_planet(near, &columns, &scatter, &save.edits);
+        let relaunch = build_planet(near, &columns, &scatter, &save.edits, lod::build_threads());
         let mut world = World::new();
         world.insert_resource(columns);
         world.insert_resource(scatter);

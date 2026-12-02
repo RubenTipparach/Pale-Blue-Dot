@@ -990,9 +990,10 @@ pub fn road_hands(
         MessageWriter<paving::RoadWork>,
     ),
     mut did: MessageWriter<crate::missions::Did>,
-    (mut fine, mut contact): (
+    (mut fine, mut contact, towns): (
         Option<ResMut<crate::planet::PlanetFine>>,
         Option<ResMut<crate::planet::PlanetContact>>,
+        Option<Res<crate::towns::Towns>>,
     ),
     time: Res<Time>,
     mut beat: Local<f32>,
@@ -1125,6 +1126,30 @@ pub fn road_hands(
             if beside_town {
                 did.write(crate::missions::Did::new(Kind::Pave, "joined", 1));
             }
+            // Town to town, and a street to a door (`infrastructure-missions`
+            // 3.1).
+            let anchors: Vec<(u32, Vec3)> = towns
+                .as_deref()
+                .map(|t| {
+                    t.held
+                        .iter()
+                        .map(|h| (h.site.id, h.site.direction))
+                        .collect()
+                })
+                .unwrap_or_default();
+            for h in pave_happenings(&save.records, &config, &anchors, target) {
+                info!("PAVE mission event {:?} {} {}", h.kind, h.what, h.count);
+                did.write(crate::missions::Did(h));
+            }
+            // A street a town's plan marked, paved: its street mission
+            // (`town-growth` design 5).
+            for site in crate::town_growth::streets_paved(&save, &anchors, target) {
+                did.write(crate::missions::Did::new(
+                    Kind::Pave,
+                    pbd_core::economy::jobs::scoped(site, "street"),
+                    1,
+                ));
+            }
             if !paving::lamps_owed(&save, target, &config, &cfg).is_empty() {
                 lamps(&mut save, &mut hotbar.0, target, &mut say);
             }
@@ -1251,6 +1276,43 @@ impl Plugin for RoadsPlugin {
 pub mod models;
 pub mod paving;
 pub mod planner;
+
+/// What paving `target` counts for the infrastructure tree (`infrastructure-
+/// missions` 3.1), by the core's rule (`events::paved`): the player's paved
+/// road cells, the towns' footprints (each cell's town the nearest anchor of
+/// `towns`, by site id and direction) and the doors of the buildings
+/// standing.
+pub fn pave_happenings(
+    records: &pbd_core::records::Records,
+    config: &TerrainConfig,
+    towns: &[(u32, Vec3)],
+    target: u32,
+) -> Vec<pbd_core::missions::Happened> {
+    let built = roads::built(records);
+    let doors: BTreeSet<u32> = pbd_core::building::from_records(records)
+        .values()
+        .filter_map(|p| match p.shape {
+            pbd_core::building::Shape::Door { a, b, .. } => Some([a, b]),
+            _ => None,
+        })
+        .flatten()
+        .collect();
+    let town_of = |c: u32| {
+        let d = roads::centre(c).filter(|d| ground::cleared(config, *d))?;
+        towns
+            .iter()
+            .min_by(|x, y| d.angle_between(x.1).total_cmp(&d.angle_between(y.1)))
+            .map(|t| t.0)
+    };
+    let road = |c: u32| c == target || built.contains_key(&c);
+    pbd_core::missions::infrastructure::events::paved(
+        target,
+        &road,
+        &roads::neighbours,
+        &town_of,
+        &|c| doors.contains(&c),
+    )
+}
 
 #[cfg(test)]
 mod tests;

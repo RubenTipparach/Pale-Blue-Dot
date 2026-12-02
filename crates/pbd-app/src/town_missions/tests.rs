@@ -319,26 +319,30 @@ fn the_town_tree_locks_its_recipes_until_their_missions() {
         [
             "banded-chest",
             "closet",
-            "crushed-stone",
             // `building-planner` design 3: the house mission opens it.
             "drafting-table",
             "grinder",
             "hand-cart",
             "horse-cart",
-            "mixed-gravel",
-            "mixer",
-            "survey-stakes",
             "wheel",
         ]
     );
     let starter = &app.world().resource::<MissionChain>().0;
+    let infra = &app
+        .world()
+        .resource::<crate::infra_missions::InfraChain>()
+        .0;
     for code in locks.0.keys() {
         assert!(
-            starter.names(code) || built.contains(&code.as_str()),
+            starter.names(code) || infra.names(code) || built.contains(&code.as_str()),
             "{code} is a tree's lock"
         );
     }
-    // The paving is built, so the wheel waits on "Pave it" too.
+    // The roads moved to the infrastructure tree, whose missions lock them.
+    for code in ["crushed-stone", "mixer", "mixed-gravel", "survey-stakes"] {
+        assert!(locks.0.contains_key(code), "{code}");
+    }
+    // The wheel waits on "A job from the board" now.
     assert!(
         locks.0.contains_key("hand-cart")
             && locks.0.contains_key("horse-cart")

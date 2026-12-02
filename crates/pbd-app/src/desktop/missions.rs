@@ -17,6 +17,7 @@ use pbd_app::settings::PlayerSettings;
 use pbd_app::ui_kit::Localized;
 use pbd_app::ui_kit::{self, KitText, Plaque, Set, UiKit};
 use pbd_core::locale::{tr, tr_with};
+use pbd_core::missions::{Chain, Progress};
 
 /// The HUD's mission tracker (`mission-playthrough` 3.5): the one mission
 /// the player is on, its icon and title, then each objective with its icon
@@ -274,9 +275,11 @@ pub fn show_line(
         (Without<TrackerTitleIcon>, Without<TrackerRow>),
     >,
     mut mission_icon: Local<Option<(String, Handle<Image>)>>,
-    (town, town_chain): (
+    (town, town_chain, infra, infra_chain): (
         Option<Res<pbd_app::town_missions::TownMissions>>,
         Option<Res<pbd_app::town_missions::TownChain>>,
+        Option<Res<pbd_app::infra_missions::InfraMissions>>,
+        Option<Res<pbd_app::infra_missions::InfraChain>>,
     ),
     (eco, towns, view): (
         Option<Res<pbd_app::economy::Economy>>,
@@ -329,12 +332,15 @@ pub fn show_line(
     // town tree's first open one.
     let town_progress = town.as_deref().and_then(|t| t.progress());
     let town_tree = town_chain.as_deref().map(|c| &c.0);
-    let town_focus = town_progress.zip(town_tree).and_then(|(p, c)| {
-        p.focus
-            .as_deref()
-            .and_then(|_| p.focused(c))
-            .map(|m| (m, p))
-    });
+    // The infrastructure tree's pick, as the town tree's
+    // (`infrastructure-missions` design 8: one focus across three trees).
+    let town_focus = tree_pick(
+        (town_progress, town_tree),
+        (
+            infra.as_deref().and_then(|t| t.progress()),
+            infra_chain.as_deref().map(|c| &c.0),
+        ),
+    );
     let mission = job
         .as_ref()
         .map(|(m, p)| (m, *p))
@@ -370,6 +376,12 @@ pub fn show_line(
         .map(|(t, _)| t.clone())
         .or_else(|| {
             town.as_deref()
+                .and_then(|t| t.notice.as_ref())
+                .map(|(t, _, _)| t.clone())
+        })
+        .or_else(|| {
+            infra
+                .as_deref()
                 .and_then(|t| t.notice.as_ref())
                 .map(|(t, _, _)| t.clone())
         });
@@ -1056,9 +1068,59 @@ pub fn water_watch(
     }
 }
 
+/// The mission picked on the town tree, else on the infrastructure tree
+/// (`infrastructure-missions` design 8): what the HUD's line shows before
+/// the starter tree's focus.
+pub fn tree_pick<'a>(
+    town: (Option<&'a Progress>, Option<&'a Chain>),
+    infra: (Option<&'a Progress>, Option<&'a Chain>),
+) -> Option<(&'a pbd_core::missions::Mission, &'a Progress)> {
+    let pick = |(p, c): (Option<&'a Progress>, Option<&'a Chain>)| {
+        let (p, c) = p.zip(c)?;
+        p.focus.as_deref()?;
+        p.focused(c).map(|m| (m, p))
+    };
+    pick(town).or_else(|| pick(infra))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn infra_chain() -> Chain {
+        let (recipes, _) = pbd_app::config::recipe_book();
+        let file: pbd_core::missions::MissionFile = ron::from_str(include_str!(
+            "../../../../assets/config/infrastructure_missions.ron"
+        ))
+        .unwrap();
+        let catalog = pbd_core::missions::Catalog::new(
+            &recipes.0,
+            std::iter::empty::<&str>(),
+            std::iter::empty::<&str>(),
+        );
+        file.resolve_keyed(&catalog, "infra_mission").unwrap()
+    }
+
+    /// `infrastructure-missions` 2.5: the HUD's line shows a mission picked
+    /// on the infrastructure tree when the town tree has no pick, and the
+    /// town tree's pick first.
+    #[test]
+    fn the_hud_shows_the_infrastructure_pick_after_the_towns() {
+        let infra = infra_chain();
+        let mut picked = Progress::default();
+        picked.done.insert("grinder".into());
+        assert!(picked.focus_on(&infra, "gears"), "gears is open");
+        let (m, _) = tree_pick((None, None), (Some(&picked), Some(&infra))).unwrap();
+        assert_eq!(m.id, "gears");
+        // No pick on the tree: nothing from it.
+        let unpicked = Progress::default();
+        assert!(tree_pick((None, None), (Some(&unpicked), Some(&infra))).is_none());
+        // The town tree's pick first.
+        let mut town = picked.clone();
+        assert!(town.focus_on(&infra, "crush"));
+        let (m, _) = tree_pick((Some(&town), Some(&infra)), (Some(&picked), Some(&infra))).unwrap();
+        assert_eq!(m.id, "crush");
+    }
 
     /// Every tab of the strip, and every sea place on the chart, has its
     /// words in the locale file.

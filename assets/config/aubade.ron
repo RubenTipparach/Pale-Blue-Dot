@@ -25,7 +25,7 @@
         (id: "crag", name: "Crag", parent: "star", orbit_km: 120.0, phase: 1.8675, period_days: None, radius_m: 2400.0, map: "crag", air: None, rings: false, giant: false),
         (id: "quartz", name: "Quartz", parent: "crag", orbit_km: 32.0, phase: 1.8675, period_days: Some(12.0), radius_m: 600.0, map: "quartz", air: None, rings: false, giant: false),
         (id: "selene", name: "Selene", parent: "home", orbit_km: 44.0, phase: 3.1590, period_days: Some(15.0), radius_m: 600.0, map: "selene", air: None, rings: false, giant: false),
-        (id: "sequoia", name: "Sequoia", parent: "star", orbit_km: 380.0, phase: 4.9218, period_days: None, radius_m: 4800.0, map: "sequoia", air: Some(15114352), rings: false, giant: false),
+        (id: "sequoia", name: "Sequoia", parent: "star", orbit_km: 380.0, phase: 4.9218, period_days: None, radius_m: 4800.0, map: "sequoia_v1", air: Some(15114352), rings: false, giant: false),
         (id: "sprout", name: "Sprout", parent: "sequoia", orbit_km: 30.0, phase: 3.1590, period_days: Some(11.0), radius_m: 300.0, map: "sprout", air: None, rings: false, giant: false),
         (id: "frostbite", name: "Frostbite", parent: "star", orbit_km: 2400.0, phase: 0.0524, period_days: None, radius_m: 2400.0, map: "frostbite", air: None, rings: false, giant: false),
         (id: "hoar", name: "Hoar", parent: "frostbite", orbit_km: 48.0, phase: 5.0964, period_days: Some(22.0), radius_m: 600.0, map: "hoar", air: None, rings: false, giant: false),

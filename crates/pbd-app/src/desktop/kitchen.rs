@@ -344,6 +344,7 @@ pub fn work(
     mut line: Query<&mut KitText, With<CookLine>>,
     mut fill: Query<&mut Node, With<CookFill>>,
     locks: Res<pbd_app::missions::RecipeLocks>,
+    power: Option<Res<pbd_app::power::PowerNow>>,
 ) {
     if *screen != Screen::Kitchen {
         return;
@@ -401,6 +402,19 @@ pub fn work(
             }
         }
         None => tr("kitchen.pick"),
+    };
+    // The electric stove's panel says its power (`early-power` 3.2).
+    let powered = row
+        .material
+        .and_then(pbd_core::power::node_kind)
+        .zip(power.as_deref())
+        .map(|(kind, now)| {
+            let node = pbd_core::power::Node::new(at.0, at.1, kind);
+            pbd_app::power::look_line(now, &save, &node, false)
+        });
+    let text = match powered {
+        Some(p) => tr_with("craft.powered", &[("line", &text), ("power", &p)]),
+        None => text,
     };
     for mut words in &mut line {
         if words.text != text {

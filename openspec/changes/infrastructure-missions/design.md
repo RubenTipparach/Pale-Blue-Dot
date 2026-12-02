@@ -255,7 +255,9 @@ worlds today, so the move keeps all of it:
   - open with counts in the town record: open with the same counts;
   - the town record's focus on a moved mission: the infrastructure record
     takes the focus.
-  The new record is written first; the town record is not rewritten.
+  The new record is written first; the town record keeps every done id
+  (the town tree's own count drops the open counts of ids it lacks, as it
+  always has: a rollback finds those roads done, the open one restarted).
 - **The town record keeps its entries for the moved ids, unread** (ids are
   append-only, never renamed; a later tree drops an id and leaves it in an
   old record). A build without this change still reads them, so a rollback
@@ -346,6 +348,73 @@ mockup's cards have them, for example:
   the board".
 - **MILLS** (`#mills`) stays as it is.
 - New icons are stand-ins from `tools/art/infrastructure_icons.py`.
+
+
+### 11. Towns ask for structures, and pay well (owner, 2026-12-01)
+
+The owner: "are \"infrastructure missions\" built? if not we should build
+them"; on town building: "towns will want various things like train
+stations, docks. While the player can build these, they can also pick up
+missions for these which pay out lots of cash"; then "docks and train
+stations coming later, maybe in this one phase 4 we can build trading
+posts, houses, Inns", "and churches".
+
+- **In phase 4 a town asks for** a **trading post**, a **house**, an
+  **inn** or a **church**, each a building planner preset, plus what
+  already fits: a market stall (`shop`) and a well (`well`, `well-house`).
+  The house reuses the `house` and `cottage` presets; the trading post, inn
+  and church are new presets in the planner's style (`building-planner`).
+- **Later**: the dock comes with ships and the train station with trains
+  and track, both phase 5 (mass transportation). Neither is a preset or a
+  mission now.
+- **The inn and the trading post are structures only for now**: they hand
+  in the ask and pay. Becoming working town places (rooms to rent, a trader
+  behind the counter) is later work, noted here.
+- **The ask is posted** on the town's board and offered by its people
+  (`townsfolk` 6 to 9, `town-growth`'s `town-want`), one asked structure per
+  town at a time beside its `open_wants`. A church from the town stage; the
+  rest from the village.
+- **The player may build any of them unasked.** Unasked it is a building;
+  one already standing in the claim means the town does not ask for it.
+- **Handed in when** a site of the asked preset (any of its three sizes) is
+  finished with its footprint inside the asking town's claim.
+- **The payout is large**, scaled by size: the preset's standard-size piece
+  count times `coins_per_piece` (4), rounded to 5, floor 120; in
+  `town_growth.ron` (`asked_builds`). Recommendation taken (ask only with
+  screenshots).
+- **The `commission` mission** (Town branch, after `ask`) counts one asked
+  structure handed in.
+- **As built (2026-12-01)**: an ask is a town job of its own kind,
+  `JobKind::Build`, on a board place of its own (`jobs.ron` `asked`), so it
+  is taken, tracked, handed in and paid as every job is, and saved in the
+  jobs record a world already has: no growth record, and nothing to migrate.
+  It stays posted for `days` (9) and is gone once handed in. Until towns
+  grow by stage, a church is asked by a walled town or a harbour. The
+  well, which is not a building preset, waits for town growth's wants.
+  Payouts as built: trading post 150, house 220, cottage 120, inn 275,
+  shop 120, church 365 (a test holds them to the rule).
+- **`ask` and `commission`** count `job build` hand-ins (1, then 2 more)
+  until town growth brings the other wants.
+
+### 12. Joined players (2026-12-01)
+
+- **The host's events feed the host's tree.** The power tick, the
+  windmill's work, the fittings' `drive` and the automation's settle run
+  on the host (`early-power` 13.9, `early-automation` 9), so `rise`,
+  `flow`, `pole`, `line`, `sluice`, `power`, `drive`, `grind` and `auto`
+  reach the host's infrastructure tree only. A joined player's tree counts
+  what their own game raises (crafting, placing, paving, sites).
+- **Not built: a per-player path.** The server counts crew missions
+  (`coop-missions`) and nothing else; it holds no player's starter, town or
+  infrastructure tree. Feeding a joined player's tree from host-side events
+  needs (a) the server to name the player each event belongs to (the one
+  who set the mill, fitted the motor, set the standing order: the record's
+  author), and (b) a `ToClient::Did { kind, what, count }` sent to that
+  player, which their game feeds to its own tree as a heard event, the
+  same `Progress::record` the host uses. Both are small, but (a) touches
+  every host-side raise and the protocol needs version 8; it is left for
+  the multiplayer pass (`multiplayer` design 20's two-machine test proves
+  it), recommendation taken (ask only with screenshots).
 
 ## Risks / Trade-offs
 

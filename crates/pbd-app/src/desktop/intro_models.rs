@@ -87,9 +87,24 @@ pub fn material(
     }
 }
 
-/// Spawn the saucer's parts under `root`: the ring's under a [`SaucerRing`]
-/// child, the rest on the root. Lit parts glow; the well's ceiling glows
-/// the beam's mint.
+/// The saucer drawn lit as the terrain is (CLAUDE.md, "Everything in the
+/// world is lit as the terrain is"): shown while it is low over Tenebris,
+/// where the light field covers it.
+#[derive(Component)]
+pub struct SaucerNear;
+
+/// The saucer drawn by the scene's sun, in Tenebris's shadow by
+/// `sunlight_past` (design 23l): shown out in space, where no field reaches.
+#[derive(Component)]
+pub struct SaucerFar;
+
+/// Spawn the saucer's parts under `root`, twice: once lit as the terrain is
+/// ([`SaucerNear`], `LitByField` and `LitLikeTerrain`: the terrain's sun with
+/// its shadows, the sky's fill and the lamps of the light field, the
+/// belly's light among them) and once by the scene's sun ([`SaucerFar`]);
+/// `shade_saucer` shows one. In each, the ring's parts go under a
+/// [`SaucerRing`] child. Only the glow maps glow (the rim's lamps, the
+/// dome's portholes and cap) and the well's ceiling the beam's mint.
 pub fn spawn_saucer(
     commands: &mut Commands,
     root: Entity,
@@ -97,9 +112,19 @@ pub fn spawn_saucer(
     meshes: &mut Assets<Mesh>,
     materials: &mut Assets<StandardMaterial>,
 ) {
-    let ring = commands
+    let near = commands
         .spawn((
-            SaucerRing,
+            SaucerNear,
+            pbd_app::field_light::LitByField,
+            pbd_app::field_light::LitLikeTerrain,
+            Transform::default(),
+            Visibility::Hidden,
+            ChildOf(root),
+        ))
+        .id();
+    let far = commands
+        .spawn((
+            SaucerFar,
             Transform::default(),
             Visibility::Inherited,
             ChildOf(root),
@@ -107,8 +132,8 @@ pub fn spawn_saucer(
         .id();
     let parts = parts(SAUCER_GLB, SAUCER_RON, "saucer");
     let top = parts.iter().map(|(_, r)| r.height_m).fold(0.0, f32::max);
-    // Its own light on the hull from above and in front (in space, and in
-    // the night, nothing else lights it), soft and short.
+    // Its own light on the hull from above and in front (in space nothing
+    // else lights it), soft and short; it lights the far saucer only.
     commands.spawn((
         HullLamp,
         PointLight {
@@ -120,27 +145,39 @@ pub fn spawn_saucer(
             ..default()
         },
         Transform::from_xyz(0.0, top + 6.0, 6.0),
-        ChildOf(root),
+        ChildOf(far),
     ));
-    for (mesh, row) in parts {
-        let mut look = material(
-            assets,
-            &row,
-            if row.glow.is_some() { 2.0 } else { 0.0 },
-            None,
-        );
-        if row.model == "saucer_well" {
-            look.emissive = LinearRgba::rgb(1.4, 2.6, 2.1);
+    for (group, shaded) in [(near, false), (far, true)] {
+        let ring = commands
+            .spawn((
+                SaucerRing,
+                Transform::default(),
+                Visibility::Inherited,
+                ChildOf(group),
+            ))
+            .id();
+        for (mesh, row) in &parts {
+            let mut look = material(
+                assets,
+                row,
+                if row.glow.is_some() { 2.0 } else { 0.0 },
+                None,
+            );
+            if row.model == "saucer_well" {
+                look.emissive = LinearRgba::rgb(1.4, 2.6, 2.1);
+            }
+            let parent = if row.part == "ring" { ring } else { group };
+            let mut part = commands.spawn((
+                Mesh3d(meshes.add(mesh.clone())),
+                MeshMaterial3d(materials.add(look)),
+                Transform::default(),
+                bevy::camera::visibility::NoFrustumCulling,
+                ChildOf(parent),
+            ));
+            if shaded {
+                part.insert(SaucerPart);
+            }
         }
-        let parent = if row.part == "ring" { ring } else { root };
-        commands.spawn((
-            SaucerPart,
-            Mesh3d(meshes.add(mesh)),
-            MeshMaterial3d(materials.add(look)),
-            Transform::default(),
-            bevy::camera::visibility::NoFrustumCulling,
-            ChildOf(parent),
-        ));
     }
 }
 

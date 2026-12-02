@@ -245,6 +245,7 @@
         ("bellows", 30, goods),
         ("flour", 2, crop),
         ("loaf", 8, dish),
+        ("feed-mash", 3, crop),
         ("hot-water", 8, goods),
         ("block:windmill", 120, goods),
         ("block:water mill", 140, goods),

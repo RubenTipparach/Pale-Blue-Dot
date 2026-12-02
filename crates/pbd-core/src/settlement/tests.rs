@@ -4750,3 +4750,64 @@ fn the_anvil_is_one_closed_surface_facing_out() {
         assert!(x >= -0.31 || p.y > 0.55, "only the horn is out: {p}");
     }
 }
+
+/// `town-growth` 4.4: a weathered house is drawn in the weathered textures
+/// in place of its kit's, every face of it and no other building's; a dark
+/// one has no light lit inside. Nothing else of the town changes.
+#[test]
+fn a_weathered_house_swaps_its_textures_and_a_dark_one_is_unlit() {
+    let template = village();
+    let town = laid_village(&template);
+    let (patch, _) = patch();
+    let n = slope();
+    let natural = move |d: Vec3| n(d).floor();
+    let cut = |looks: &record::Looks| {
+        record::build_looking(
+            &town,
+            patch,
+            &kits(),
+            &|_: &str| 2.0,
+            RADIUS_M,
+            &natural,
+            looks,
+        )
+        .unwrap_or_else(|e| panic!("{e}"))
+    };
+    let plain = cut(&record::Looks::new());
+    let lit = (0..town.buildings.len())
+        .find(|&i| !plain.lights[i].is_empty())
+        .expect("a building with a light");
+    let weathered = record::Look {
+        weathered: true,
+        dark: false,
+    };
+    let worn = (0..town.buildings.len())
+        .find(|&i| {
+            cut(&record::Looks::from([(i, weathered)]))
+                .meshes
+                .keys()
+                .any(|k| k.ends_with("_weathered"))
+        })
+        .expect("a building in a texture that weathers");
+    let dark = record::Look {
+        weathered: false,
+        dark: true,
+    };
+    let b = cut(&record::Looks::from([(worn, weathered), (lit, dark)]));
+    // The same faces, some under the weathered names.
+    let count = |m: &crate::settlement::pieces::Meshes| -> usize {
+        m.values().map(|v| v.positions.len()).sum()
+    };
+    assert_eq!(count(&b.meshes), count(&plain.meshes));
+    for (name, buf) in &b.meshes {
+        if let Some(from) = name.strip_suffix("_weathered") {
+            assert_eq!(crate::town_growth::weathered_texture(from), name);
+            assert!(!buf.positions.is_empty());
+        }
+    }
+    assert!(b.lights[lit].is_empty(), "a dark house is unlit");
+    for i in (0..town.buildings.len()).filter(|&i| i != lit) {
+        assert_eq!(b.lights[i], plain.lights[i]);
+    }
+    assert_eq!(b.solids.len(), plain.solids.len());
+}

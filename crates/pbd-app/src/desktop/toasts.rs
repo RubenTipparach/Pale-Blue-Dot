@@ -22,12 +22,15 @@ pub const SHOWN: usize = 10;
 pub enum Note {
     /// The town tree opened on reaching a town.
     TownMissions,
+    /// The infrastructure tree opened (`infrastructure-missions` design 8).
+    InfraMissions,
 }
 
 impl Note {
     pub fn words(self) -> Localized {
         match self {
             Note::TownMissions => pbd_core::locale::tr("toasts.town_missions"),
+            Note::InfraMissions => pbd_core::locale::tr("toasts.infra_missions"),
         }
     }
 }
@@ -195,7 +198,18 @@ pub fn gather(
     mut gained: MessageReader<Gained>,
     mut picked: MessageReader<PickedUp>,
     town: Option<ResMut<pbd_app::town_missions::TownMissions>>,
+    infra: Option<ResMut<pbd_app::infra_missions::InfraMissions>>,
 ) {
+    if let Some(mut infra) = infra
+        && infra.opened_toast
+    {
+        infra.opened_toast = false;
+        info!("TOAST infrastructure missions unlocked");
+        toasts.announce(
+            Note::InfraMissions,
+            Item::Block(pbd_core::terrain::Material::Grinder),
+        );
+    }
     if let Some(mut town) = town
         && town.opened_toast
     {

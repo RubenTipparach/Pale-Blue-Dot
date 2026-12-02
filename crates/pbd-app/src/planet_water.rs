@@ -2120,7 +2120,7 @@ fn prepare_water_views(
         };
         // The puffs under the shown weather, far to near from this eye
         // (`cloud-puffs`).
-        let puffs_drawn = puffs_on && !overlay_needed && !*NO_CLOUDS;
+        let puffs_drawn = puffs_on && !overlay_needed && !*NO_CLOUDS && !crate::sky::airless();
         let (sites, instances) = &mut *puffs;
         instances.clear();
         if puffs_drawn {

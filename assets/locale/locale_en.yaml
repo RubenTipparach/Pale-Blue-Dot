@@ -164,15 +164,18 @@ blueprint:
     aqueduct-wood: Wooden aqueduct
     aqueduct-stone: Stone aqueduct
     barn: Barn
+    church: Church
     cottage: Cottage
     house: Two-storey house
     hut: Straw hut
+    inn: Inn
     palisade: Palisade
     shop: Shop
     stable: Stable
     stone-wall: Stone wall
     stone-wall-towers: Stone wall with towers
     tower: Tower
+    trading-post: Trading post
     townhouse: Townhouse
     warehouse: Warehouse
     well: Well
@@ -561,6 +564,7 @@ craft:
   not_enough: "Not enough for {recipe}"
   opens_with: "Opens with: {mission}"
   pick: PICK A RECIPE
+  powered: "{line}  {power}"
   queue: "QUEUE"
   queue_full: "The {station}'s queue is full"
   queue_more: "QUEUE +{count}"
@@ -934,9 +938,246 @@ husbandry:
   wild: "{name} (wild, {sex}) - trust {trust}% - eats {food}"
   wild_refused: "{name} (wild) - {why}"
   young: "{name} {stage}"
+infra_mission:
+  aqueduct:
+    help: "Build an aqueduct to a field."
+    objective:
+      "0": "Build aqueduct"
+    title: "Carry the water"
+  ask:
+    help: "Towns post the buildings they need on the board."
+    objective:
+      "0": "Hand in a town's want"
+    title: "What the town needs"
+  bellows:
+    help: "Fit bellows to a forge."
+    objective:
+      "0": "Drive the bellows"
+      "1": "Smelt ingots"
+    title: "Bellows at the forge"
+  belt:
+    help: "Carry goods on a powered belt."
+    objective:
+      "0": "Carry goods"
+    title: "Belt it across"
+  boats:
+    help: "Send goods down an aqueduct in boats."
+    objective:
+      "0": "Float goods"
+    title: "Float it down"
+  chute:
+    help: "Chute a grinder's bin into a mixer."
+    objective:
+      "0": "Make a chute"
+      "1": "Make gravel on its own"
+    title: "Chute it down"
+  commission:
+    help: "Build what a town asks for. It pays well."
+    objective:
+      "0": "Build an asked building"
+    title: "A town's commission"
+  crush:
+    help: Put stone in the grinder.
+    objective:
+      "0": Crush stone
+    title: Crush stone
+  daylight:
+    help: "Set a daylight switch."
+    objective:
+      "0": "Lamps light at dusk"
+    title: "Lamps by daylight"
+  dynamo:
+    help: "Make copper wire and a dynamo."
+    objective:
+      "0": "Make copper wire"
+      "1": "Make a dynamo"
+    title: "Wind a dynamo"
+  feeder:
+    help: "Keep a pen fed with no hand feed."
+    objective:
+      "0": "Days fed"
+    title: "Feed the pen"
+  gears:
+    help: "Make gears and an axle at the workbench."
+    objective:
+      "0": "Make wooden gears"
+      "1": "Make an axle"
+    title: "Cut gears"
+  gravel:
+    help: Put crushed stone and sand in the mixer.
+    objective:
+      "0": Mix gravel
+    title: Mix gravel
+  grind:
+    help: "Put wheat in the windmill."
+    objective:
+      "0": "Grind wheat"
+    title: "Grind grain"
+  grinder:
+    help: Make a grinder at the workbench and set it down.
+    objective:
+      "0": Build a grinder
+      "1": Set it down
+    title: Build a grinder
+  grow:
+    help: "Help a town reach its next stage."
+    objective:
+      "0": "A town grows"
+    title: "The town grows"
+  hopper:
+    help: "Set a hopper and a bin on the windmill."
+    objective:
+      "0": "Make a hopper"
+      "1": "Grind on its own"
+    title: "Fill the hopper"
+  join:
+    help: Mark and pave until your road meets a town or a road.
+    objective:
+      "0": Join a town
+    title: Join a town
+  line-lamps:
+    help: "Set lamps on the line."
+    objective:
+      "0": "Set lamps"
+    title: "Lamps on the line"
+  line:
+    help: "Join the mill to a pole far away."
+    objective:
+      "0": "String a line"
+    title: "String a line"
+  loaf:
+    help: "Bake flour at the campfire."
+    objective:
+      "0": "Bake loaves"
+    title: "Bake a loaf"
+  mark:
+    help: Hold survey stakes and drive one at each turn of your road.
+    objective:
+      "0": Set stakes
+      "1": Mark road cells
+    title: Mark a road
+  mash:
+    help: "Grind feed mash at the windmill."
+    objective:
+      "0": "Grind feed mash"
+    title: "Mash for the herd"
+  millstones:
+    help: "Make millstones at the workbench."
+    objective:
+      "0": "Make millstones"
+    title: "Dress millstones"
+  mixer:
+    help: Make a mixer at the workbench and set it down.
+    objective:
+      "0": Build a mixer
+      "1": Set it down
+    title: Build a mixer
+  motor-grinder:
+    help: "Fit a motor to a grinder."
+    objective:
+      "0": "Drive a grinder"
+      "1": "Crush stone"
+    title: "A grinder on the line"
+  motor-mixer:
+    help: "Fit a motor to a mixer."
+    objective:
+      "0": "Drive a mixer"
+      "1": "Mix gravel"
+    title: "A mixer on the line"
+  noria:
+    help: "Set a noria and a flume."
+    objective:
+      "0": "Make a noria"
+      "1": "Water tilled cells"
+    title: "Lift the water"
+  palisade:
+    help: "Stake a wall line and build it with logs."
+    objective:
+      "0": "Build palisade"
+    title: "Raise a palisade"
+  pave:
+    help: "Hold the shovel, carry gravel, and press F on a marked cell."
+    objective:
+      "0": Pave road cells
+    title: Pave it
+  plot:
+    help: "Set out a building from the planner beside a town."
+    objective:
+      "0": "Set out a site"
+    title: "Lay a plot"
+  poles:
+    help: "Set poles in a run from the mill."
+    objective:
+      "0": "Make power poles"
+      "1": "Set poles"
+    title: "Set poles"
+  raise:
+    help: "Build every piece of a site."
+    objective:
+      "0": "Finish a site"
+    title: "Raise a building"
+  sluice:
+    help: "Shut the sluice at night."
+    objective:
+      "0": "Shut the sluice"
+    title: "When the wheel stops"
+  town-wall:
+    help: "Stake a wall line and build it in stone."
+    objective:
+      "0": "Build stone wall"
+    title: "A stone wall"
+  street:
+    help: "Pave from its door to a town street."
+    objective:
+      "0": "Pave the street"
+    title: "A street to the door"
+  turn:
+    help: "Let the wheel turn and make power."
+    objective:
+      "0": "Make power"
+    title: "Turn the wheel"
+  two-towns:
+    help: "Pave a road from one town to another."
+    objective:
+      "0": "Join two towns by road"
+    title: "Town to town"
+  wall-gate:
+    help: "Hang a gate in a town wall."
+    objective:
+      "0": "Hang a wall gate"
+    title: "A gate in the wall"
+  wall-tower:
+    help: "Build a tower on a town wall."
+    objective:
+      "0": "Build a wall tower"
+    title: "A wall tower"
+  walled:
+    help: "Close a wall round a town, with a gate."
+    objective:
+      "0": "Wall a town"
+    title: "Wall a town"
+  water-mill:
+    help: "Set a water mill on flowing water."
+    objective:
+      "0": "Make a water mill"
+      "1": "Set it on a river"
+    title: "Build a water mill"
+  wind-grinder:
+    help: "Set a grinder on the mill floor."
+    objective:
+      "0": "Drive a grinder"
+      "1": "Crush stone"
+    title: "Stone by the wind"
+  windmill:
+    help: "Set a windmill on high ground."
+    objective:
+      "0": "Make a windmill"
+      "1": "Set it on a rise"
+    title: "Raise a windmill"
 interact:
   act:
     fertilize: "Fertilize {thing}"
+    fit: "Fit to {thing}"
     plant: "Plant {thing}"
     water: "Water {thing}"
     gather_sea: "Gather {thing}"
@@ -1099,6 +1340,8 @@ item:
     name: flour
   loaf:
     name: loaf
+  feed-mash:
+    name: feed mash
   hot-water:
     name: hot water
   raw-meat:
@@ -1387,10 +1630,30 @@ item:
 jobs:
   abandon: ABANDON
   abandoned_line: Job abandoned
+  build:
+    church: a church
+    cottage: a cottage
+    house: a house
+    inn: an inn
+    line: a power line into town
+    palisade: a town wall
+    shop: a shop
+    street: a paved street
+    trading-post: a trading post
+    well: a well
+    workshop: a workshop
+  build_for: "{thing} for the {family} family"
   done_notice: Job done
   escort_marker: Trader
+  hand_due: "{station}: wages due"
   hand_in: HAND IN
+  hand_none: "{station}: no hand"
+  hand_paid: "{station}: hand at work"
+  hands: Hands
+  hire: HIRE
+  hired_line: "Wages paid: {coins} coins"
   kind:
+    build: "Build {thing}  {have}/{count}"
     cook: "Cook {count} {thing}  {have}/{count}"
     deliver: "Take a parcel to {town}  {have}/{count}"
     escort: "Walk a trader to {town}  {have}/{count}"
@@ -1408,6 +1671,7 @@ jobs:
   lamp: lamp
   lost_marker: Lost villager
   name:
+    build: "Build {thing}"
     cook: "Cook {count} {thing}"
     deliver: "Take the parcel to {town}"
     escort: "Walk a trader to {town}"
@@ -1548,6 +1812,7 @@ menu:
   made_with: "{world} was made with {why}"
   main_menu: MAIN MENU
   mission_line: Mission line
+  fahrenheit: Fahrenheit
   multiplayer: MULTIPLAYER
   name: NAME
   new_world: NEW WORLD
@@ -2020,6 +2285,7 @@ mission_path:
 mission_tree:
   after: "after {missions}"
   branch:
+    automation: AUTOMATION
     carpentry: CARPENTRY
     carts: CARTS
     cooking: COOKING
@@ -2035,12 +2301,16 @@ mission_tree:
     jobs: JOBS
     light_building: "LIGHT & BUILDING"
     mining_smelting: "MINING & SMELTING"
+    power: POWER
     roads: ROADS
     shelter_weather: SHELTER AND WEATHER
     stone: STONE PATH
+    stoneworks: STONEWORKS
     tools: CARPENTRY TOOLS
     town: TOWN
+    town_works: TOWN
     trade: TRADE
+    walls: "TOWN WALLS"
     wood: WOOD PATH
   branch_label: "{number} · {name}"
   close: X
@@ -2053,6 +2323,7 @@ mission_tree:
   open: OPEN
   opens_next: OPENS NEXT
   tree:
+    infrastructure: INFRASTRUCTURE
     jobs: JOBS
     starter: STARTER
     town: TOWN
@@ -2236,6 +2507,9 @@ power:
   trees: Trees in the way
   needs_flow: Needs moving water
   no_mill: No water mill
+  no_fit: Does not fit
+  fitted: Already fitted
+  busy: Busy
   no_wind: No wind
   no_power: No power
   sluice_shut: Sluice shut
@@ -2289,6 +2563,8 @@ recipe:
     name: WINDMILL
   flour:
     name: FLOUR
+  feed-mash:
+    name: FEED MASH
   copper-wire:
     name: COPPER WIRE
   dynamo:
@@ -2789,8 +3065,10 @@ survival:
   nearly_broken: "{tool} nearly broken"
   cactus: cactus
   hud:
-    body_c: "{c} C"
     heat_stroke: Heat stroke
+    hypothermia: Hypothermia
+    temp_c: "{temp} C"
+    temp_f: "{temp} F"
     pack_left: "Your pack is where you fell. The map (M) shows it."
     wake_up: Wake up
     you_died: You died
@@ -2880,6 +3158,7 @@ time:
   speed: SPEED
   title: TIME
 toasts:
+  infra_missions: Infrastructure missions unlocked
   town_missions: Town missions unlocked
   words: "{item} x{count}"
 tool:
@@ -2951,11 +3230,6 @@ town_mission:
     objective:
       "0": Make a chest
     title: Make a chest
-  crush:
-    help: Put stone in the grinder.
-    objective:
-      "0": Crush stone
-    title: Crush stone
   deliver:
     help: Take a delivery job and carry the parcel to the town it names.
     objective:
@@ -2992,17 +3266,6 @@ town_mission:
     objective:
       "0": Earn goodwill
     title: A friend in town
-  gravel:
-    help: Put crushed stone and sand in the mixer.
-    objective:
-      "0": Mix gravel
-    title: Mix gravel
-  grinder:
-    help: Make a grinder at the workbench and set it down.
-    objective:
-      "0": Build a grinder
-      "1": Set it down
-    title: Build a grinder
   hammer:
     help: Make a stone hammer at the workbench. A hammer builds in wood.
     objective:
@@ -3037,11 +3300,6 @@ town_mission:
       "1": Hang a door
       "2": Put on a roof
     title: A house of your own
-  join:
-    help: Mark and pave until your road meets a town or a road.
-    objective:
-      "0": Join a town
-    title: Join a town
   lamps:
     help: "Light the town's lamps as the sun goes down."
     objective:
@@ -3067,12 +3325,6 @@ town_mission:
     objective:
       "0": Make a mallet
     title: Make a mallet
-  mark:
-    help: Hold survey stakes and drive one at each turn of your road.
-    objective:
-      "0": Set stakes
-      "1": Mark road cells
-    title: Mark a road
   mason:
     help: Build stone pieces of a site with the mallet.
     objective:
@@ -3088,17 +3340,6 @@ town_mission:
     objective:
       "0": Mend a wall
     title: Mend a building
-  mixer:
-    help: Make a mixer at the workbench and set it down.
-    objective:
-      "0": Build a mixer
-      "1": Set it down
-    title: Build a mixer
-  pave:
-    help: "Hold the shovel, carry gravel, and press F on a marked cell."
-    objective:
-      "0": Pave road cells
-    title: Pave it
   road-trip:
     help: Off the road a cart is four times slower.
     objective:
@@ -3282,3 +3523,63 @@ world_map:
     polar_sea: polar sea
     trench: trench
     vents: vents
+town_growth:
+  family:
+    "0": Ashby
+    "1": Barrow
+    "2": Calder
+    "3": Dunmore
+    "4": Ellery
+    "5": Fenwick
+    "6": Garrow
+    "7": Hale
+    "8": Ingram
+    "9": Jessop
+    "10": Kettle
+    "11": Linden
+    "12": Marsh
+    "13": Northey
+    "14": Oakes
+    "15": Penrose
+    "16": Quarry
+    "17": Rook
+    "18": Selby
+    "19": Thorne
+    "20": Underhill
+    "21": Vane
+    "22": Wren
+    "23": Yarrow
+  stage:
+    hamlet: Hamlet
+    town: Town
+    village: Village
+  standing:
+    one: "{stage}, {count} person"
+    other: "{stage}, {count} people"
+town_plan:
+  brush:
+    civic: Civic
+    erase: Erase
+    field: Field
+    house: House
+    market: Market
+    pasture: Pasture
+    street: Street
+    workshop: Workshop
+  need:
+    food: Food
+    housing: Housing
+    power: Power
+    water: Water
+    work: Work
+  open: PLAN
+  painted: Plot laid
+  refused:
+    apart: Cells must touch
+    not_yours: Not your plot
+    outside: Outside the town
+    no_street: Needs a street
+    overlap: Already a plot
+    too_big: Too many cells
+  title: Town plan
+  wants: Wanted

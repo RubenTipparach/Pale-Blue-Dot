@@ -26,6 +26,7 @@ mod guide;
 mod hud;
 mod intro;
 mod intro_models;
+mod intro_planet;
 mod intro_shots;
 mod intro_talk;
 mod intro_worlds;
@@ -59,6 +60,7 @@ mod survival_play;
 mod talk;
 mod time_ui;
 mod toasts;
+mod town_plan;
 mod water;
 mod weather_ui;
 
@@ -348,6 +350,10 @@ pub struct Launch {
     /// owned (stone axe, shovel and pickaxe, a workbench and a campfire in
     /// the pack), so a Survival run starts at the path picker.
     pub intro_done: bool,
+    /// `--at-sleep`: a test start at the trunk's A night's sleep (Make a
+    /// fire done, nothing after), so the first bedroll sleep plays the
+    /// intro cutscene (`intro-cutscene` 23s).
+    pub at_sleep: bool,
     /// `--lay-weapons <m>`: each weapon laid as a drop in a row that far
     /// ahead (`survival-mode` 4.10, a capture instrument).
     pub lay_weapons: Option<f32>,
@@ -702,6 +708,7 @@ impl Launch {
             hold: None,
             survival_kit: false,
             intro_done: false,
+            at_sleep: false,
             lay_weapons: None,
             pitch: None,
             yaw: None,
@@ -1058,6 +1065,7 @@ impl Launch {
                 }
                 "--survival-kit" => result.survival_kit = true,
                 "--intro-done" => result.intro_done = true,
+                "--at-sleep" => result.at_sleep = true,
                 "--lay-weapons" => {
                     i += 1;
                     result.lay_weapons = Some(
@@ -1923,6 +1931,9 @@ pub fn run(args: &[String]) {
     if launch.intro_done {
         app.insert_resource(pbd_app::missions::IntroDone);
     }
+    if launch.at_sleep {
+        app.insert_resource(pbd_app::missions::AtSleep);
+    }
     app.add_plugins(
         DefaultPlugins
             .set(AssetPlugin {
@@ -2067,6 +2078,7 @@ pub fn run(args: &[String]) {
     // The building planner and construction sites (`building-planner`).
     .add_plugins(construction::plugin)
     .add_plugins(power::plugin)
+    .add_plugins(town_plan::plugin)
     .add_plugins(automation::plugin)
     .init_resource::<build_mode::BuildMode>()
     .init_resource::<build_mode::Blueprints>()
@@ -2623,6 +2635,7 @@ pub fn run(args: &[String]) {
         (
             intro::start,
             intro::save_roots,
+            intro_planet::drive,
             intro::advance,
             intro::spin_ring,
             intro::stage_people,

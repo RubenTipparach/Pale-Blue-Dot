@@ -1468,8 +1468,11 @@ fn vertex(@builtin(vertex_index) vertex: u32, @builtin(instance_index) instance:
             // The mockup's root-to-tip AO.
             out_shade = mix(0.45, 1.0, f32((word >> 8u) & 0xffu)/255.0);
             tree_split.y = card;
-            // A vine's card (design 12.4): its own green and cut.
-            tree_split.z = f32((word >> 17u) & 1u);
+            // A vine's card (design 12.4): its own green and cut, as -1;
+            // any other vertex carries its card's own facing up the tree
+            // (`conifer-shading` A: the snow reads it, not the bent normal).
+            let card_up = unpack4x8snorm(kit[w + 3u]).w;
+            tree_split.z = select(max(card_up, 0.0), -1.0, ((word >> 17u) & 1u) == 1u);
         } else if local >= vmax && local < vmax + 60u {
             // ---- fruit (`flora-v2` design 9.6, 10.6): four hanging from the
             // model's anchors (its last twigs, "on wood, never floating"),
@@ -2818,8 +2821,17 @@ fn fruit_colour(uv: vec2<f32>, tone: u32) -> vec3<f32> {
 
 const KIT_TILE_BASE: u32 = 720u;
 // A near leaf card's mean root-to-tip shade (`mix(0.45, 1, ao)` over the
-// mockup's 0.7 at the root to 1 at the tip).
-const NEAR_CROWN_SHADE: f32 = 0.87;
+// mockup's 0.7 at the root to 1 at the tip) is the species header's word 11
+// (`pbd_core::tree_kit::near_crown_shade`): 0.87, and lower on a conifer,
+// whose crown occlusion (`conifer-shading` B) darkens its inside.
+fn near_crown_shade(sh: u32) -> f32 { return kit_f(sh + 11u); }
+// `conifer-shading` D: a conifer's needles times a seeded value and hue,
+// words 13 and 14 of its species header (nought on every other species).
+fn tree_tint(albedo: vec3<f32>, sh: u32, seed: u32) -> vec3<f32> {
+    let value = (random(seed)*2.0 - 1.0)*kit_f(sh + 13u);
+    let hue = (random(seed ^ 0x5bd1e995u)*2.0 - 1.0)*kit_f(sh + 14u);
+    return albedo*(1.0 + value)*vec3(1.0 + hue*1.2, 1.0, 1.0 - hue*1.6);
+}
 
 // A texel of a tree's texture (`pbd_core::tree_kit::Tex`): an atlas tile, or
 // one of the kit's own, at a uv as the mockup samples it (v counted up from
@@ -2944,7 +2956,8 @@ fn impostor_relief(input: VertexOut, level_in: vec3<f32>) -> vec3<f32> {
     // own over the mean, and bark its own.
     let ao = mix(0.45, 1.0, f32(word >> 24u)/255.0);
     let crown = (kit[index] >> 24u) == 255u;
-    impostor_shade = mix(1.0, select(ao, ao/NEAR_CROWN_SHADE, crown), k);
+    let sh = min((input.material >> SPECIES_SHIFT) & 0xfu, 8u)*KIT_SPECIES_WORDS;
+    impostor_shade = mix(1.0, select(ao, ao/near_crown_shade(sh), crown), k);
     return normalized(mix(standing, baked, k));
 }
 
@@ -2997,15 +3010,24 @@ fn tree_snow(input: VertexOut, albedo: vec3<f32>, code: u32, deciduous: bool) ->
         // view from above is all top.
         on = smoothstep(0.55, 0.9, input.uv.y);
         if floor(input.uv.x) >= f32(IMPOSTOR_TOP_VIEW) { on = 1.0; }
+    } else if code == TREE_LEAF_CODE && input.split.z >= 0.0 {
+        // A card's own facing (`conifer-shading` A), not its lit normal.
+        on = smoothstep(0.15, 0.6, input.split.z);
     } else {
         on = smoothstep(0.15, 0.6, dot(normalize(input.normal), radial));
     }
     // In clumps a texel across, not a wash.
     let clump = 0.75 + 0.25*h12(floor(input.uv*16.0) + vec2(f32(input.seed & 255u), 0.0));
     let amount = select(0.95, 0.6, deciduous);
+    // Snow rests on the outer, upper tips; the crown's inside and underside
+    // stay green (owner, 2026-12-02: "Are they green on the bottom? Less snow
+    // close to the middle"). `shade` carries the leaf's root-to-tip and crown
+    // occlusion, low inside the crown and near the trunk.
+    var reach = 1.0;
+    if code == TREE_LEAF_CODE && !deciduous { reach = smoothstep(0.62, 0.95, input.shade); }
     // The snow keeps the scene's brightness (one art style): lit as the
     // ground's own snow is, never a flat white.
-    return mix(albedo, BRANCH_SNOW, clamp(cover*on*amount*clump, 0.0, 1.0));
+    return mix(albedo, BRANCH_SNOW, clamp(cover*on*amount*clump*reach, 0.0, 1.0));
 }
 
 // A detailed tree's albedo: its bark or leaf texel pulled to the texture's
@@ -3034,21 +3056,25 @@ fn tree_albedo_bare(input: VertexOut) -> vec3<f32> {
         if (pixel >> 24u) == 255u {
             let header = tree_header(input);
             let baked = vec3(kit_f(header + 10u), kit_f(header + 11u), kit_f(header + 12u));
-            let near = vec3(kit_f(sh + 8u), kit_f(sh + 9u), kit_f(sh + 10u))*NEAR_CROWN_SHADE;
+            let near = vec3(kit_f(sh + 8u), kit_f(sh + 9u), kit_f(sh + 10u))*near_crown_shade(sh);
             let weights = vec3(0.2126, 0.7152, 0.0722);
             albedo *= clamp(dot(near, weights)/max(dot(baked, weights), 1e-4), 0.5, 2.0);
             if deciduous {
                 let season = season_at(normalized(input.position));
                 albedo = tree_autumn(albedo, tree, 0.0, max(season.x, season.y));
             }
+            albedo = tree_tint(albedo, sh, input.seed);
         }
         return albedo*impostor_shade;
     }
     if code == TREE_LEAF_CODE {
         var albedo = tree_texel(kit[sh + 1u], input.uv);
         if (flags & 2u) != 0u { albedo = olive(albedo); }
-        albedo = mix(vec3(kit_f(sh + 8u), kit_f(sh + 9u), kit_f(sh + 10u)), albedo, LEAF_DETAIL);
-        if input.split.z > 0.5 { albedo *= VINE_TINT; }
+        // The species' own detail (word 7): `LEAF_DETAIL`, or a conifer's
+        // needle detail (`conifer-shading` C).
+        albedo = mix(vec3(kit_f(sh + 8u), kit_f(sh + 9u), kit_f(sh + 10u)), albedo, kit_f(sh + 7u));
+        if input.split.z < -0.5 { albedo *= VINE_TINT; }
+        albedo = tree_tint(albedo, sh, input.seed);
         // The last leaves hanging on into winter keep their autumn colour.
         let season = season_at(normalized(input.position));
         if deciduous { albedo = tree_autumn(albedo, tree, input.split.y, max(season.x, season.y)); }
@@ -3067,7 +3093,7 @@ fn tree_dropped(input: VertexOut) -> bool {
 #ifndef SHADOW_NO_LEAF
     if code == TREE_LEAF_CODE {
         let sh = min((input.material >> SPECIES_SHIFT) & 0xfu, 8u)*KIT_SPECIES_WORDS;
-        if !leaf_mask(input.uv, select(kit[sh + 2u], VINE_MASK, input.split.z > 0.5)) { return true; }
+        if !leaf_mask(input.uv, select(kit[sh + 2u], VINE_MASK, input.split.z < -0.5)) { return true; }
         if (kit[sh + 3u] & 1u) != 0u
             && h12(vec2(floor(input.split.y*255.0), f32(input.seed & 1023u))) < season_at(normalized(input.position)).y {
             return true;

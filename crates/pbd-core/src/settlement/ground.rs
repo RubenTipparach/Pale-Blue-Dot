@@ -457,6 +457,16 @@ pub fn install(ground: Option<Ground>) {
     ANY.store(any, Ordering::Release);
 }
 
+/// Install a ground taken earlier by [`installed`], or none: the intro
+/// cutscene puts the world's own back after visiting another (design 23t).
+pub fn reinstall(ground: Option<Arc<Ground>>) {
+    let _held = installing();
+    let any = ground.is_some();
+    *INSTALLED.write().unwrap_or_else(|e| e.into_inner()) = ground;
+    GENERATION.fetch_add(1, Ordering::AcqRel);
+    ANY.store(any, Ordering::Release);
+}
+
 /// The installed ground.
 pub fn installed() -> Option<Arc<Ground>> {
     if !ANY.load(Ordering::Acquire) {
