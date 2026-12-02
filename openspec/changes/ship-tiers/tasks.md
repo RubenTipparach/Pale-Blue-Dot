@@ -45,6 +45,9 @@ Planning only. Nothing below starts until the owner asks for it (CLAUDE.md,
       the nose, cupola and Soyuz-style modules the same.
 - [x] 0.8d Tenebris's own command module back (owner, 2026-12-02): on the
       classic at 6 m, and a Command modules row of all five side by side.
+- [x] 0.8f Tenebris's proportions (owner's screenshot, 2026-12-02): every part
+      Tenebris's own model scaled evenly to the cell, as tenebris-rs does; the
+      stretched and padded pieces withdrawn.
 - [ ] 0.8e The owner picks the command module the other designs carry, from
       the Command modules row.
 - [x] 0.9 One ring wide (design, "One ring wide"): the VAB's grid one ring, the

@@ -13,7 +13,7 @@ fuel tank and a medium engine, each with a 64 px pixel texture. This script:
   its blue window filled with the hull's own panel grey, for side cores and
   outer columns that carry no crew;
 - converts the three OBJ models to `models.js`, and bakes two new command
-  modules (a glass cupola and a Soyuz-style pair) beside them (flat triangle lists with
+  modules (a glass cupola and a Soyuz-style pair) beside them at Tenebris's module size (flat triangle lists with
   their own UVs and normals), so the page draws Tenebris's own geometry.
 
 Usage: tools/art/tenebris_ship_art.py <tenebris checkout>
@@ -334,157 +334,6 @@ def soyuz_model() -> dict:
     )
 
 
-# Two to one (owner, 2026-12-01: "can we change module to be 2:1, 2 hexes stacked is 1 rocket module?
-# they look kidna too short right now"): a tank or a command module is 6 m tall, six layers, on a cell
-# 2.833 m across. Its texels stay as Tenebris drew them: a tall tank repeats the panel rows above one
-# full tile, and a command module stands on a collar of its own panel band.
-def faces(front, a, b, rows):
-    """Six per-face boxes on Tenebris's layout: the wide tile on faces 0 and 3 (+x, -x), tile a on
-    faces 1 and 2 (+z side), tile b on faces 4 and 5 (-z side); rows is (y0, y1) in pixels."""
-    y0, y1 = rows
-    f, ta, tb = (front[0], y0, front[1], y1), (a[0], y0, a[1], y1), (b[0], y0, b[1], y1)
-    return [f, ta, ta, f, tb, tb]
-
-
-def tall_tank_model() -> dict:
-    """6 m: the medium tank's full tile (panels over the ribbed band), then its panel rows twice.
-    Every tank, cargo bay and core sheet of Tenebris shares this layout."""
-    cols = ((19, 41), (7, 19), (41, 53))
-    full, panel = faces(*cols, (2, 39)), faces(*cols, (2, 30))
-    return loft(
-        [([(0.0, 1.0), (2.0, 1.0)], full, None, True),
-         ([(2.0, 1.0), (4.0, 1.0)], panel, None, True),
-         ([(4.0, 1.0), (6.0, 1.0)], panel, None, True)],
-        top_cap=(34, 43, 58, 63), bottom_cap=(6, 43, 30, 63), cap_points_u=True)
-
-
-def collar_model() -> dict:
-    """4 m under a command module: the command module sheet's own panel band, twice."""
-    band = faces((19, 40), (6, 19), (40, 52), (23, 42))
-    return loft([([(0.0, 1.0), (2.0, 1.0)], band, None, True),
-                 ([(2.0, 1.0), (4.0, 1.0)], band, None, True)])
-
-
-# ---------------------------------------------------------------------------
-# The command module on the two-to-one rule (owner, 2026-12-02: "Does the command module use the same
-# rules? also where's the command module from tenebris?"): 3 m of Tenebris's panel band under a 3 m
-# cone narrowing to 0.36, as Tenebris's 1 m band under its 1 m cone. The cone's tiles are drawn here as
-# Tenebris draws its own: trapezoids (wide at the foot), white edges, inset panels, a framed window.
-# ---------------------------------------------------------------------------
-CONE_SHEET = (136, 64)
-CONE_TOP = 0.357                          # Tenebris's cone: radius 1 to 0.357
-CONE_SIDE, CONE_FRONT, CONE_PLAIN = (0, 0, 36, 56), (36, 0, 72, 56), (72, 0, 108, 56)
-CONE_CAP = (110, 0, 134, 20)
-
-
-def trapezoid(px, box, window: bool) -> None:
-    x0, y0, x1, y1 = box
-    cx, H = (x0 + x1) / 2, y1 - y0
-    bot = (x1 - x0) / 2
-    half = lambda y: bot * (CONE_TOP + (1 - CONE_TOP) * (y - y0 + 0.5) / H)
-    inside = lambda x, y: abs(x + 0.5 - cx) <= half(y)
-    for y in range(y0, y1):
-        for x in range(x0, x1):
-            if not inside(x, y):
-                continue
-            edge = abs(x + 0.5 - cx) > half(y) - 2.0
-            px[x, y] = (WHITE if edge else LIGHT) + (255,)
-    for x in range(x0, x1):                     # a white rim at the top, a mid line at the foot
-        if inside(x, y0):
-            px[x, y0] = WHITE + (255,)
-        if inside(x, y1 - 1):
-            px[x, y1 - 1] = MID + (255,)
-
-    def panel(ya, yb, inset):
-        hw = half(ya) - inset
-        xa, xb = int(cx - hw), int(cx + hw)
-        if xb - xa < 4:
-            return
-        for x in range(xa, xb):
-            px[x, ya] = WHITE + (255,)
-            px[x, yb] = MID + (255,)
-        for y in range(ya, yb + 1):
-            px[xa, y] = WHITE + (255,)
-            px[xb - 1, y] = MID + (255,)
-
-    if window:
-        # Tenebris's window: a white lintel, blue glass narrowing downward in a mid-grey frame
-        wy0, wy1 = y0 + 17, y0 + 37
-        for y in range(wy0, wy1):
-            hw = half(wy0) - 3 - (y - wy0) * 0.25
-            for x in range(int(cx - hw), int(cx + hw) + 1):
-                if y == wy0:
-                    px[x, y] = WHITE + (255,)
-                elif y == wy1 - 1 or abs(x + 0.5 - cx) > hw - 1:
-                    px[x, y] = MID + (255,)
-                else:
-                    px[x, y] = (GLINT if (y - wy0) < 4 and (x + y) % 2 == 0 else BLUE) + (255,)
-        panel(y0 + 5, y0 + 13, 3)
-        panel(y0 + 41, y0 + 53, 4)
-    else:
-        panel(y0 + 5, y0 + 14, 3)
-        panel(y0 + 18, y0 + 29, 4)
-        panel(y0 + 33, y0 + 43, 5)
-        panel(y0 + 46, y0 + 53, 4)
-    for x, y in ((cx - half(y1 - 8) + 4, y1 - 5), (cx + half(y1 - 8) - 5, y1 - 5)):
-        px[int(x), int(y)] = MID + (255,)        # rivets at the foot
-
-
-def cone_sheet(src: Path) -> Image.Image:
-    im = Image.new("RGBA", CONE_SHEET, INK + (255,))
-    px = im.load()
-    trapezoid(px, CONE_SIDE, False)
-    trapezoid(px, CONE_FRONT, True)
-    trapezoid(px, CONE_PLAIN, False)
-    tc = Image.open(src / "public/textures/rocket_parts/command_module.png").convert("RGBA")
-    im.paste(tc.crop((34, 43, 58, 63)), CONE_CAP[:2])   # Tenebris's own top cap
-    return im
-
-
-def cone_model(window: bool) -> dict:
-    front = CONE_FRONT if window else CONE_PLAIN
-    return loft([([(0.0, 1.0), (3.0, CONE_TOP)], CONE_SIDE, front, True)],
-                top_cap=CONE_CAP, cap_points_u=True, sheet=CONE_SHEET, taper=True)
-
-
-def body3_model() -> dict:
-    """3 m under a command module: Tenebris's command module panel band, its rows at their own 1 m."""
-    band = faces((19, 40), (6, 19), (40, 52), (23, 42))
-    return loft([([(float(k), 1.0), (k + 1.0, 1.0)], band, None, True) for k in range(3)])
-
-
-def cupola_tall_model() -> dict:
-    """3 m of glass on the body: a rim, two rows of panes leaning in, a rim, the hatch cap."""
-    return loft(
-        [
-            ([(0.0, 1.0), (0.14, 0.97)], (0, 12, 32, 16), None, True),
-            ([(0.14, 0.97), (1.45, 0.87)], (32, 0, 64, 32), None, True),
-            ([(1.45, 0.87), (2.62, 0.66)], (32, 0, 64, 32), None, True),
-            ([(2.62, 0.66), (3.0, 0.46)], (0, 12, 32, 16), None, True),
-        ],
-        top_cap=(0, 32, 32, 64),
-    )
-
-
-def soyuz_tall_model() -> dict:
-    """6 m: a 3 m descent module under a 3 m orbital module, each panel row one tile row at its size."""
-    side_half, om_half = (0, 0, 32, 12), (0, 24, 32, 36)
-    return loft(
-        [
-            ([(0.0, 1.0), (0.3, 1.0)], (0, 48, 32, 56), None, True),
-            ([(0.3, 1.0), (0.96, 0.92)], side_half, None, True),
-            ([(0.96, 0.92), (1.65, 0.76), (2.22, 0.56)], (0, 0, 32, 24), (32, 0, 64, 24), False),
-            ([(2.22, 0.56), (2.4, 0.42)], (0, 48, 32, 56), None, True),
-            ([(2.4, 0.42), (2.76, 0.58), (3.3, 0.68)], om_half, None, True),
-            ([(3.3, 0.68), (3.96, 0.7), (4.62, 0.64)], (0, 24, 32, 48), (32, 24, 64, 48), False),
-            ([(4.62, 0.64), (5.16, 0.5), (5.52, 0.32)], om_half, None, False),
-            ([(5.52, 0.3), (6.0, 0.28)], (0, 48, 32, 56), None, True),
-        ],
-        top_cap=(32, 48, 64, 64),
-        bottom_cap=(0, 56, 32, 64),
-    )
-
-
 def main() -> None:
     if len(sys.argv) != 2:
         sys.exit(__doc__)
@@ -498,14 +347,8 @@ def main() -> None:
     soyuz_sheet().save(OUT / "soyuz_module.png")
     models["cupola"] = cupola_model()
     models["soyuz"] = soyuz_model()
-    models["tall_tank"] = tall_tank_model()
-    models["collar"] = collar_model()
-    cone_sheet(src).save(OUT / "command_cone.png")
-    models["cone"] = cone_model(True)
-    models["cone_plain"] = cone_model(False)
-    models["body3"] = body3_model()
-    models["cupola_tall"] = cupola_tall_model()
-    models["soyuz_tall"] = soyuz_tall_model()
+    # Tenebris's parts are scaled evenly by the page, as tenebris-rs scales them (rocket_fx.rs,
+    # ROCKET_SCALE on x, y and z): no stretched or padded pieces (owner, 2026-12-02)
     (OUT / "models.js").write_text(
         "// Tenebris JS's rocket part models (RubenTipparach/tenebris @ "
         + PIN[:10]
@@ -523,12 +366,8 @@ def main() -> None:
         "- `models.js`: `public/models/command_module.obj`, `medium_fuel_tank.obj` and"
         " `medium_rocket_nozzlel.obj` as triangle lists with their own UVs and normals, and two new"
         " command modules baked as six-sided lofts: `cupola` (six glass panes) and `soyuz` (a descent"
-        " module under an orbital module); and the two-to-one pieces: `tall_tank` (6 m, the medium tank's"
-        " layout, panel rows repeated) and `collar` (4 m of the command module's panel band); and the 6 m"
-        " command modules: `body3` (3 m of the command module's band) under `cone` or `cone_plain` (3 m,"
-        " drawn on `command_cone.png`), `cupola_tall` (3 m of glass) and `soyuz_tall` (6 m).\n"
-        "- `command_cone.png`: the 3 m cone's trapezoid tiles drawn in Tenebris's way, with Tenebris's own"
-        " top cap pasted in.\n"
+        " module under an orbital module). Every model is Tenebris's 2 m module size; the page scales"
+        " them evenly to the game's cell, as tenebris-rs scales its own (`rocket_fx.rs`).\n"
         "- `cupola_module.png`, `soyuz_module.png`: their 64 px sheets, drawn in the command module's palette.\n"
     )
     print("wrote", OUT)

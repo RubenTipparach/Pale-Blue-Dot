@@ -610,6 +610,21 @@ The redrawn 6 m module above had replaced Tenebris's model everywhere, so Tenebr
   Soyuz-style. Which one the other designs carry is the owner's pick from that row; until then they
   keep the redrawn one (recommendation taken, ask only with screenshots).
 
+**Tenebris's proportions, not two to one (owner, 2026-12-02):** the owner's screenshot of Tenebris
+(the Rust game, `tenebris-rs/assets/models/rocket_command_module.obj`, the same geometry as the JS
+model) beside "Are you dumb?". In Tenebris the command module is its 2 m capsule, the windowed cone
+over the "0:0" panel band, sitting on a tank, every part as tall as 1.15 times its hex's width. The
+mistake was the scale: the parts were widened to the game's 2.833 m cell but left 2 m tall, so they
+read squat, and the "two to one" pieces above (the 6 m tanks repeating panel rows, the collar, the
+redrawn cone) then padded and stretched Tenebris's parts instead of keeping them. Replaced:
+
+- **Every part is Tenebris's own model scaled evenly** to the game's cell (x, y and z by 1.636), so it
+  keeps Tenebris's shape and its texels exactly: a module is 3.27 m tall on a 2.833 m cell.
+- **The command module is Tenebris's own**, unchanged but for that scale; the nose, glass cupola and
+  Soyuz-style modules are drawn to the same 2 m module and scaled the same.
+- Tenebris's newer tanks, bays and engines wear their sheets on the same models, as in Tenebris.
+- The 6 m tall tank, the collar, the redrawn cone and its sheet are withdrawn from the tab.
+
 ## One ring wide; big, nuclear and antimatter ships are built off the ground (owner, 2026-12-01)
 
 The owner, on M21's existing rockets (not the Tenebris tab): "I don't really like the super wide ships
