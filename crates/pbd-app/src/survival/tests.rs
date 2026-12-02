@@ -463,6 +463,14 @@ fn the_still_makes_fresh_water_only_beside_a_lit_fire() {
         other => panic!("{other:?}"),
     }
     assert_eq!(places::still_at(&save, at.0, at.1).fresh_sips, 0);
+    // An empty bucket in hand drinks too (validation pass 3: F did nothing).
+    for _ in 0..boil {
+        places::step_still(&mut save, at, &mut still, true, false, 1.0);
+    }
+    assert!(matches!(
+        places::use_still(&mut save, &mut held("bucket"), at, 40.0),
+        Some(places::StillUse::Drank(_))
+    ));
     // Explorer has no still to use.
     let mut explorer = WorldSave::memory_only();
     assert_eq!(

@@ -1,0 +1,27 @@
+// The still alone (validation pass 3): a new world with `--intro-done` (a
+// campfire carried) and `--survival-kit` (a still and buckets). The player
+// sets the fire and the still down side by side, fetches sea water, pours
+// it in, waits out the boil and drinks. Every act is the player's own input.
+(
+    goal: "Goal: boil sea water fresh in the still and drink",
+    at: Some((11.5085, -25.0992)),
+    hour: 10.0,
+    survival: true,
+    shots: [
+        (
+            caption: "A fire and a still beside it",
+            max_s: 300.0,
+            acts: [Wait(3.0), Hand("hand"), Place("block:campfire"), Place("block:still"), Look(0.0, -20.0, 1.0), Still],
+        ),
+        (
+            caption: "Sea water into the still",
+            max_s: 400.0,
+            acts: [Select("bucket"), Shore, Walk(0.8), Look(0.0, -35.0, 1.0), Wait(0.6), Use, Wait(1.0), Select("sea-bucket"), UseAt("still"), Look(0.0, -20.0, 1.0), Still],
+        ),
+        (
+            caption: "Boiled fresh: drink from the still",
+            max_s: 300.0,
+            acts: [Wait(130.0), Hand("hand"), UseAt("still"), Wait(2.0), UseAt("still"), Wait(2.0), UseAt("still"), Look(0.0, -20.0, 1.0), Still],
+        ),
+    ],
+)

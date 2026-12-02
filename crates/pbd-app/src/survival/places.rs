@@ -336,8 +336,8 @@ pub enum StillUse {
 }
 
 /// F at the still at `(cell, layer)` (Survival only): a sea bucket in hand
-/// is poured in (its sips of salt), and with an empty hand a fresh sip is
-/// drunk. Saved at once, with the hands where they changed.
+/// is poured in (its sips of salt), and with anything else in hand a fresh
+/// sip is drunk. Saved at once, with the hands where they changed.
 pub fn use_still(
     save: &mut WorldSave,
     carried: &mut Slots,
@@ -367,9 +367,8 @@ pub fn use_still(
         *carried = after;
         return Some(StillUse::Poured);
     }
-    if held.is_some() {
-        return None;
-    }
+    // Anything else in hand still drinks (validation pass 3: an empty
+    // bucket in hand, "Use still" on screen, and F did nothing at all).
     match still.drink(cfg, water_now) {
         Some(sipped) => store_still(save, cell, layer, &still).then_some(StillUse::Drank(sipped)),
         None if still.salt_sips > 0 => Some(StillUse::NeedsFire),

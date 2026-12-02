@@ -109,6 +109,10 @@ pub struct Shown {
     pub bubbles: bool,
     /// The heat stroke warning above the hotbar.
     pub heat_warning: bool,
+    /// The hypothermia warning above the hotbar (owner, validation pass 3:
+    /// "if body temp drops to a certain amount, show the hypothermia
+    /// warning").
+    pub cold_warning: bool,
 }
 
 /// What eating a good did.
@@ -417,7 +421,10 @@ impl Vitals {
         )
     }
 
-    /// Which bars the HUD shows (design 9).
+    /// Which bars the HUD shows (design 9). The thermometer also shows while
+    /// the body is more than `THERMOMETER_OFF_C` off normal, so a cooling or
+    /// warming body is seen before it is cold or hot (owner, validation pass
+    /// 3: "if body temp is going down we should see that on the ui").
     pub fn shown(&self, cfg: &SurvivalConfig) -> Shown {
         let state = self.state(cfg);
         Shown {
@@ -425,9 +432,10 @@ impl Vitals {
             stamina: self.stamina.pts < cfg.stamina.max_pts,
             food: self.food_fp as f32 <= cfg.food.max_fp / 2.0,
             water: self.water as f32 <= cfg.water.max / 2.0,
-            thermometer: state.shown(),
+            thermometer: state.shown() || (self.body_c - NORMAL_BODY_C).abs() > THERMOMETER_OFF_C,
             bubbles: self.breath.shown(cfg),
             heat_warning: state.heat_warning(),
+            cold_warning: state == crate::survival::temperature::BodyState::Hypothermia,
         }
     }
 }
@@ -436,6 +444,11 @@ impl Vitals {
 fn low_air_s(cfg: &SurvivalConfig) -> f32 {
     cfg.breath.under_s / 3.0
 }
+
+/// The body's normal temperature, C.
+pub const NORMAL_BODY_C: f32 = 37.0;
+/// How far off normal the body is before the thermometer shows, C.
+pub const THERMOMETER_OFF_C: f32 = 0.3;
 
 #[cfg(test)]
 mod tests {
@@ -825,6 +838,24 @@ mod tests {
         assert!(v.shown(&cfg).food);
         v.body_c = 39.6;
         assert!(v.shown(&cfg).heat_warning && v.shown(&cfg).thermometer);
+    }
+
+    #[test]
+    fn the_thermometer_shows_while_the_body_cools_and_hides_at_normal() {
+        let cfg = cfg();
+        let mut v = Vitals::new(&cfg);
+        assert!(!v.shown(&cfg).thermometer);
+        v.body_c = 36.6;
+        assert!(v.shown(&cfg).thermometer, "cooling");
+        v.body_c = 37.4;
+        assert!(v.shown(&cfg).thermometer, "warming");
+        v.body_c = 37.1;
+        assert!(!v.shown(&cfg).thermometer, "back near normal");
+        assert!(!v.shown(&cfg).cold_warning);
+        v.body_c = cfg.body.hypothermia_c - 0.1;
+        assert!(v.shown(&cfg).cold_warning, "hypothermia warned");
+        v.body_c = cfg.body.hypothermia_c + 0.05;
+        assert!(!v.shown(&cfg).cold_warning, "cold, not yet hypothermia");
     }
 
     #[test]
