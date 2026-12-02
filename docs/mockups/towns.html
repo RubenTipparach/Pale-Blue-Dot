@@ -441,7 +441,7 @@ body.tgmode .opts .stairsonly{display:none}
         <li><b>Optional.</b> <i>"town growth is totally optional, not required to advance in the tech tree. but it would be fun and it would generate resources to help the player, and provide a place to spend money"</i>. No mission and no tech node waits on it.</li>
         <li><b>Goals.</b> Three bars on the town board: trade (hamlet 40 items, village 120), jobs handed in (5, 15) and goods delivered (30, 90). Trade 10, Finish a job and Deliver 10 step them; Meet the goals fills them.</li>
         <li><b>Unlocks.</b> Met, the stage's buildings unlock at plots the town plan lays: a well, a market stall, a smithy and a house from the hamlet; an inn, a bakehouse and the town wall from the village. Each is staked with its kind's cloth and a lamp, and shown on the map.</li>
-        <li><b>Assemble.</b> Each is an Assemble job. Hammer places the next piece; the stash pays its goods, and what is built is lit as the ground while the rest stays ghost. A piece that needs what you bring (rope, cloth, iron nails, glass) shows red until it is brought.</li>
+        <li><b>Assemble.</b> Each is an Assemble job. Hammer places the next piece; the stash pays its goods, and what is built is lit as the ground while the rest stays ghost. A piece that needs what you bring (rope, cloth, iron fittings, glass) shows red until it is brought.</li>
         <li><b>Coins.</b> Fill stash buys the short goods at the trader's price and a quarter; Buy buys the item you bring at twice its price; Commission pays the whole rest at twice and the town's builders finish it.</li>
         <li><b>The stash</b> fills from a quarter of what you trade and all you deliver, and shows as the heap by the hall door. <b>What this town gives you</b> lists each built building's service; a workshop's output can go to the stash or your plot.</li>
         <li><b>Rewards:</b> each building's coins and +10 reputation; a plain job +5. Saves: new optional records only.</li>
@@ -6132,14 +6132,14 @@ const JB_STAGE = ["Hamlet", "Village", "Town"];
 const JB_B = [
   { key: "well", tier: 0, name: "Well", kind: "civic", cells: [[27, 13]], coins: 20, plan: "well", bring: ["Rope", 2], gives: "Free water; more food at the trader" },
   { key: "stall", tier: 0, name: "Market stall", kind: "market", cells: [[29, 13]], coins: 25, plan: "stall", bring: ["Cloth", 3], gives: "A second shelf; better prices" },
-  { key: "smithy", tier: 0, name: "Smithy", kind: "work", cells: tgCells(27, 29, 19, 20), coins: 40, plan: "house", mats: ["fieldstone", "plank", "shingle"], bring: ["Iron nails", 12], bringOn: "roof", gives: "Tools made and mended; 2 nails a day" },
+  { key: "smithy", tier: 0, name: "Smithy", kind: "work", cells: tgCells(27, 29, 19, 20), coins: 40, plan: "house", mats: ["fieldstone", "plank", "shingle"], bring: ["Iron fittings", 12], bringOn: "roof", gives: "Tools made and mended; 2 iron fittings a day" },
   { key: "house", tier: 0, name: "House", kind: "house", cells: tgCells(15, 18, 15, 16), coins: 30, plan: "house", mats: ["fieldstone", "halftimber", "thatch"], gives: "A household; +1 board job a day" },
   { key: "inn", tier: 1, name: "Inn", kind: "civic", cells: tgCells(21, 24, 22, 23), coins: 50, plan: "house", mats: ["fieldstone", "halftimber", "shingle"], bring: ["Glass", 6], bringOn: "up", gives: "A bed, hot meals, a respawn point" },
   { key: "bake", tier: 1, name: "Bakehouse", kind: "work", cells: tgCells(31, 33, 15, 16), coins: 40, plan: "house", mats: ["brick", "timber", "thatch"], gives: "Bread to buy; 2 flour a day" },
   { key: "wall", tier: 1, name: "Town wall", kind: "civic", cells: null, coins: 80, plan: "wall", gives: "Safe nights; a lit gate" },
 ];
 const JB_GOOD = { fieldstone: "Stone", flag: "Stone", brick: "Clay", plank: "Planks", halftimber: "Planks", timber: "Logs", thatch: "Thatch", shingle: "Shingles" };
-const JB_PRICE = { Stone: 2, Clay: 2, Planks: 3, Logs: 3, Thatch: 1, Shingles: 2, Rope: 4, Cloth: 5, "Iron nails": 1, Glass: 6 };
+const JB_PRICE = { Stone: 2, Clay: 2, Planks: 3, Logs: 3, Thatch: 1, Shingles: 2, Rope: 4, Cloth: 5, "Iron fittings": 1, Glass: 6 };
 const JB = { stage: 0, trade: 12, jobs: 2, deliver: 10, unlocked: [false, false], done: new Set(), active: "smithy", placed: {}, brought: {}, commissioned: new Set(),
   stash: { Planks: 40, Logs: 16, Stone: 36, Thatch: 20, Shingles: 10, Clay: 6 }, coins: 240, rep: 10, share: "stash", gl: [] };
 const JB_LAYER = [];
@@ -6297,7 +6297,7 @@ function jbSpend(kind) {
   if (kind === "commission") { const c = jbCommission(b); if (JB.coins < c) return toast("Not enough coins"); JB.coins -= c; JB.brought[b.key] = true; JB.placed[b.key] = jbPieces(b).length; toast("Commissioned"); jbAfterPiece(b); return; }
   jbPaint();
 }
-const JB_PACK = { "Rope": 2, "Cloth": 0, "Iron nails": 12, "Glass": 0 };
+const JB_PACK = { "Rope": 2, "Cloth": 0, "Iron fittings": 12, "Glass": 0 };
 function jbPaint() {
   if (SCENE !== "jobs") return;
   const S = Math.min(JB.stage, 1), G = JB_GOALS[S];

@@ -579,7 +579,7 @@ store (decision 6): planks, logs, stone, thatch, clay and gravel.
 
 - **Filled by** trade (a share of what the player sells the trader: 1 in 4
   of a building good) and by delivery jobs (all of it), and by the town's
-  own workshops each day once built (a smithy adds nails).
+  own workshops each day once built (a smithy adds iron fittings).
 - **Shown** on the board as a short list with counts, and at the hall as a
   heap of crates and logs by the door that grows with it.
 - **Spent** only by assemble jobs; it is never sold back.
@@ -604,7 +604,7 @@ serves the player (recommendation taken, ask only with screenshots):
 | --- | --- |
 | Well | water drawn free; the town's crops grow, so its trader sells more food |
 | Market stall | a second shelf of stock, and the town buys at a better price |
-| Smithy | tools made and repaired for coins; 2 nails a day into the stash |
+| Smithy | tools made and repaired for coins; 2 iron fittings a day into the stash |
 | House | a household whose member takes jobs; +1 board job a day |
 | Inn | a bed that skips the night and a hot meal for coins; a respawn point |
 | Bakehouse | bread to buy; 2 flour or bread a day into the stash |
@@ -618,7 +618,7 @@ plot chest (decision 13) instead of the stash, chosen at the board.
 - **Pay into the stash**: coins buy a missing stash good at the trader's
   price plus a quarter;
 - **Buy what you bring**: a "you bring" item bought from the town at double
-  its price (iron nails, glass, rope, cloth);
+  its price (iron fittings, glass, rope, cloth);
 - **Commission it**: pay the whole remaining bill in coins (twice the goods'
   price) and the town's builders finish it over the next day.
 
