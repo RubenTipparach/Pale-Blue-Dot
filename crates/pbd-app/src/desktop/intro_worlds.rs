@@ -554,9 +554,10 @@ pub fn place(
     let voyage = &*voyage;
     let render_of = |p: DVec3| super::intro::render_of(p, &physics, &render);
     // The sky's sun: the engine's own while its planet is the world the camera
-    // is at in Aubade (it draws its own stars far out and in another system).
+    // is at, so the sun seen is the one the ground is lit by (far out it draws
+    // its own stars).
     let parked = now.is_some_and(|n| n.parked);
-    let disc_on = now.is_none_or(|n| !n.parked || (n.visit.is_some() && n.cam.sys == 0));
+    let disc_on = now.is_none_or(|n| !n.parked || n.visit.is_some());
     for mut v in disc.iter_mut() {
         v.set_if_neq(if disc_on {
             Visibility::Inherited
@@ -677,7 +678,11 @@ pub fn place(
     // the stars: the far ones, and Aubade's while the sky's sun is not drawn
     for (star, mut t, mut vis) in stars.iter_mut() {
         let b = &voyage.bodies[star.body];
-        let on = b.sys == now.cam.sys && (now.parked || b.sys > 0);
+        // the visited world's star is the engine's sun
+        let visited = now
+            .visit
+            .is_some_and(|k| voyage.landings[k].star == star.body);
+        let on = b.sys == now.cam.sys && (now.parked || b.sys > 0) && !visited;
         set(&mut vis, on);
         if !on {
             continue;
@@ -859,7 +864,11 @@ pub fn place(
             let star = &voyage.bodies[l.star];
             let toward = (now.turn * (star.center - now.cam.p).normalize()).as_vec3();
             for (mut t, mut light) in sun.iter_mut() {
-                *t = Transform::from_translation(toward * 10_000.0).looking_at(Vec3::ZERO, Vec3::Y);
+                // visiting, the light comes from the engine's sun, as the ground's does
+                if now.visit.is_none() {
+                    *t = Transform::from_translation(toward * 10_000.0)
+                        .looking_at(Vec3::ZERO, Vec3::Y);
+                }
                 light.color = colour(l.star_rgb);
                 light.illuminance = l.star_lux;
             }

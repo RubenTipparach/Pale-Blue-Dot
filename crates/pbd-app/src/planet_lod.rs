@@ -1288,7 +1288,7 @@ pub fn fade_covered(old: &LodParams, new: &FineSet) -> Result<(), String> {
 /// Threads a rebuild may use: every core. The rebuild is what the player is
 /// waiting on, and a core it leaves idle is a longer wait on ground that
 /// cannot be dug.
-fn build_threads() -> usize {
+pub(crate) fn build_threads() -> usize {
     std::thread::available_parallelism().map_or(1, |n| n.get())
 }
 
@@ -1298,7 +1298,7 @@ fn build_threads() -> usize {
 /// from 195 to 3 and p99.9 from 47.5 ms to 5.6 ms at two threads
 /// (`far-side-flight`). A forced rebuild, which the player is waiting on,
 /// still takes every core.
-fn background_threads() -> usize {
+pub(crate) fn background_threads() -> usize {
     (build_threads() / 4).max(1)
 }
 
@@ -1762,6 +1762,10 @@ pub struct LodRefresh {
     /// compares the save's against, to replay what was accepted while it
     /// built (`edit-pipeline` 1b). The task's own copy, shared.
     built_from: Option<Arc<Edits>>,
+    /// The intro cutscene builds the next world's planet itself
+    /// (`intro-cutscene` design 23t): while it does, no set is begun here,
+    /// so the two never take the cores at once.
+    pub paused: bool,
     /// Where the player was last frame and when: what the walker's ground
     /// velocity is measured from (`river-cache` design 14, the tier leads a
     /// moving walker).
@@ -1829,6 +1833,13 @@ impl LodRefresh {
 
     /// Let go of the in-flight rebuild, if any, and ask for a fresh one: the
     /// planet under it is being replaced.
+    /// A planet put in place whose first set is already round where the
+    /// camera is (`intro-cutscene` design 23t): not rebuilt at once on every
+    /// core, but when the camera leaves it, as any set is.
+    pub fn unforce(&mut self) {
+        self.force = false;
+    }
+
     pub fn abandon(&mut self) {
         self.task = None;
         self.held = None;
@@ -2070,6 +2081,7 @@ pub fn refresh_lod(
     let outrunning_tier = reach > 0.0
         && moved + refresh.velocity.length() * refresh.last_build_s.max(1.0) > reach - 15.0;
     if !held_set
+        && !refresh.paused
         && (refresh.force
             || (!air_busy && (fine.set.outrun(&live, moved, clear_of_all) || outrunning_tier)))
     {

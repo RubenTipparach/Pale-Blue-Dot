@@ -467,7 +467,7 @@ impl TerrainConfig {
         cold_latitude: 0.92,
         polar_latitude: 0.97,
         trees: crate::flora::TreeTable {
-            density: [0, 15, 150, 0, 170, 80, 60, 77],
+            density: [0, 6, 70, 0, 120, 60, 40, 77],
             ..crate::flora::TreeTable::V15
         },
         ..Self::TENEBRIS_V16

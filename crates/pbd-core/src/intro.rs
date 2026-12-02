@@ -278,7 +278,8 @@ impl Landing {
 impl Landing {
     /// How this landing's system frame goes into the frame of the engine's
     /// planet while it is this world (design 23t): a point `p` is at
-    /// `turn * (p - center) + turn * u * lift`. The turn puts its star,
+    /// `turn * (p - center) + turn * u * lift`. The turn puts its star (up
+    /// to 30 degrees off where its circle has no land for the run),
     /// seen from its centre, onto `sun` (the planet frame's way to the sun,
     /// so the terrain's light, the sky and the time of day are the
     /// landing's), twisted about it so the run comes down on the best
@@ -319,13 +320,56 @@ impl Landing {
                 }
             }
             // land under the whole run, a little over the sea, before all else
-            if low < 2.0 {
+            if low < 0.5 {
                 return -1_000.0 + low;
             }
             let mut s = 0.0;
             // low ground, well under the flight
             s -= (high - (self.over_m - 18.0)).max(0.0) * 10.0;
             s -= high * 0.2;
+            if let Some(at) = spot {
+                // the bank Quo stands on, and the ground round it, dry: no
+                // flooded river or swamp pool under him or the run
+                let dry = |x: f64, z: f64| {
+                    let p = turn * (self.kit_point(x, 0.0, z) - self.center);
+                    !crate::planet_gen::fresh_water_at(cfg, p.normalize().as_vec3())
+                };
+                let mut wet = 0;
+                for x in [-8.0, -4.0, 0.0, 4.0, 8.0] {
+                    for z in [at.z - 6.0, at.z - 3.0, at.z, at.z + 1.0] {
+                        if !dry(at.x + x, z) {
+                            wet += 1;
+                        }
+                    }
+                }
+                s -= f64::from(wet) * 30.0;
+                // and open, where the groves leave room to stand: a beach,
+                // with the water in front of him (the ripples' side)
+                let mut sand = 0;
+                for x in [-6.0, 0.0, 6.0] {
+                    for z in [at.z - 8.0, at.z - 4.0, at.z] {
+                        let p = turn * (self.kit_point(at.x + x, 0.0, z) - self.center);
+                        let d = p.normalize().as_vec3();
+                        let h = crate::planet_gen::surface_altitude(cfg, d);
+                        let biome = crate::planet_gen::biome_at(cfg, d, h);
+                        if biome == crate::planet_gen::Biome::Beach {
+                            sand += 1;
+                        }
+                        // the groves' trees stand where he would, and the camera behind him
+                        s -= f64::from(cfg.trees.density[biome as usize]) / 256.0 * 60.0;
+                    }
+                }
+                s += f64::from(sand) * 12.0;
+                let ahead = (4..=20).step_by(4).any(|k| {
+                    let p = turn * (self.kit_point(at.x, 0.0, at.z - f64::from(k)) - self.center);
+                    let d = p.normalize().as_vec3();
+                    crate::planet_gen::surface_altitude(cfg, d) < 0.0
+                        || crate::planet_gen::fresh_water_at(cfg, d)
+                });
+                if ahead {
+                    s += 40.0;
+                }
+            }
             if river {
                 let wet = (16..=40).step_by(2).any(|z| {
                     let p = turn * (self.kit_point(0.0, 0.0, f64::from(z)) - self.center);
@@ -337,12 +381,22 @@ impl Landing {
             }
             s
         };
+        // Every turn about the sun, and the landing's time of day moved up to
+        // 30 degrees (Sequoia is four fifths sea, and its circle may have no
+        // land for the run), each degree moved costing the ground's score.
+        let side = b.any_orthonormal_vector();
         let mut best = (f64::MIN, base);
-        for k in 0..360 {
-            let turn = DQuat::from_axis_angle(b, f64::from(k).to_radians()) * base;
-            let sc = score(turn);
-            if sc > best.0 {
-                best = (sc, turn);
+        for tilt in [
+            0.0_f64, 6.0, -6.0, 12.0, -12.0, 18.0, -18.0, 24.0, -24.0, 30.0, -30.0,
+        ] {
+            let tilted = DQuat::from_axis_angle(side, tilt.to_radians()) * base;
+            for k in 0..360 {
+                let turn = DQuat::from_axis_angle(b, f64::from(k).to_radians()) * tilted;
+                // the time of day kept where it can be
+                let sc = score(turn) - tilt.abs() * 1.5;
+                if sc > best.0 {
+                    best = (sc, turn);
+                }
             }
         }
         let turn = best.1;
@@ -1538,8 +1592,8 @@ mod tests {
             let (turn, lift) = l.planet_frame(v.bodies[l.star].center, sun, &cfg, spot);
             let star = (v.bodies[l.star].center - l.center).normalize();
             assert!(
-                (turn * star).distance(sun) < 1e-9,
-                "{}: its star is the sun",
+                (turn * star).angle_between(sun) < 31f64.to_radians(),
+                "{}: its star is the sun, give or take its time of day",
                 l.id
             );
             let (mut low, mut high) = (f32::MAX, f32::MIN);

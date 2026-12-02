@@ -165,4 +165,12 @@ now." Written up in the design before code.
   Metropoline's city from the game's towns. Verify: screenshots of each world
   from orbit and low, no LATE_PIPELINE and no frame over 33 ms at the switches,
   and a save from before it opens unchanged.
+  Built 2026-12-02 (design 23t "Built", 23u): the generators with digest
+  tests, the looks as data, the one live planet switched and built ahead,
+  Tenebris rebuilt with the player's edits for the morning, the kits removed,
+  the saucer lit as the terrain near the ground and dark in Tenebris's
+  shadow; an old world's ground unchanged after every visit
+  (`tests/intro_worlds_switch.rs`). Still open: Metropoline's city from the
+  towns' generator (a plain night world stands in), a far star's colour on
+  the terrain's sun, and the owner's look at the step 6 screenshots.
 

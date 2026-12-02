@@ -185,6 +185,17 @@ fn plan(live: &mut LivePlanet, intro: &IntroCutscene, sun: DVec3) {
                 .expect("a carried generator");
             let spot = (k == 0).then_some(voyage.spot);
             let (turn, lift) = l.planet_frame(voyage.bodies[l.star].center, sun, &cfg, spot);
+            let at = spot.unwrap_or(DVec3::ZERO);
+            let ground = (turn * (l.kit_point(at.x, 0.0, at.z) - l.center))
+                .normalize()
+                .as_vec3();
+            info!(
+                "INTRO_PLANET {}: ground {:.1} m at the {}, wet {}, lift {lift:.1}",
+                l.id,
+                pbd_core::planet_gen::surface_altitude(&cfg, ground),
+                if spot.is_some() { "bank" } else { "run" },
+                pbd_core::planet_gen::fresh_water_at(&cfg, ground)
+            );
             VisitFrame {
                 landing: k,
                 sys: l.sys,
@@ -276,6 +287,12 @@ pub fn drive(world: &mut World) {
             Err(panic) => std::panic::resume_unwind(panic),
         };
         pbd_app::planet::install_prepared(world, planet);
+        // its first set is round the landing: no rebuild on every core at once
+        {
+            let mut refresh = world.resource_mut::<pbd_app::planet::LodRefresh>();
+            refresh.unforce();
+            refresh.paused = false;
+        }
         world.resource_mut::<LivePlanet>().installed = target;
         info!(
             "INTRO_PLANET in place: {} (generator {}) after {:.2} s",
@@ -411,8 +428,10 @@ fn begin(world: &mut World, target: Option<usize>) {
     let scatter = world.resource::<pbd_app::config::ScatterSettings>().clone();
     let thread = std::thread::Builder::new()
         .name("intro_planet".into())
-        .spawn(move || PreparedPlanet::build(near, &columns, &scatter, &edits))
+        .spawn(move || PreparedPlanet::build_quietly(near, &columns, &scatter, &edits))
         .expect("the intro planet's thread");
+    // the LOD begins no set of its own while this one builds
+    world.resource_mut::<pbd_app::planet::LodRefresh>().paused = true;
     info!(
         "INTRO_PLANET building {} (generator {generator})",
         name(world, target)
@@ -567,6 +586,7 @@ fn apply_look(world: &mut World, target: Option<usize>) {
 /// The cutscene ended (or was skipped) away from Tenebris: its planet back
 /// now, built on this thread, behind whatever screen ends it.
 fn come_home_now(world: &mut World) {
+    world.resource_mut::<pbd_app::planet::LodRefresh>().paused = false;
     let job = world.resource_mut::<LivePlanet>().job.take();
     if let Some((target, thread, _)) = job
         && let Ok(planet) = thread.join()
