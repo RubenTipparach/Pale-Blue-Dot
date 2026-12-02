@@ -581,6 +581,24 @@ short right now".
   the nuclear, fusion and ion engines and the reactor cores stand apart in an "orbital yard parts"
   group, never on a pad rocket (design, "One ring wide").
 
+**The command module on the same rule (owner, 2026-12-02):** "Does the command module use the same
+rules? also where's the command module from tenebris?". It did not: the 6 m was a 4 m collar of the
+capsule's band with Tenebris's 2 m capsule on top, so the capsule read as a small cap on a tank. Now each
+command module is one 6 m piece in Tenebris's own proportions (half body, half cone, as its 1 m band
+under its 1 m cone):
+
+- **Command module (Tenebris's):** a 3 m hex body of Tenebris's panel band, its rows repeated at their
+  own 1 m, under a 3 m cone from the full cell to 0.36 of it, as Tenebris's cone narrows. The cone's
+  tiles are drawn by `tools/art/tenebris_ship_art.py` as Tenebris draws them: trapezoids matching the
+  faces (wide at the foot, 0.36 at the top), white edges, inset panels, and on the two window faces a
+  framed blue window, at Tenebris's texel size (about 19 px a metre up the face) rather than its 1 m
+  tile stretched three times. The top cap is Tenebris's own.
+- **Nose module:** the same, its window faces panelled.
+- **Glass cupola:** the same 3 m body under 3 m of glass in two rows of panes.
+- **Soyuz-style:** 3 m of descent module (heat-shield rim, panels, the round window) under 3 m of
+  orbital module (panels, the porthole, the docking ring); a panel row is one tile row at its size,
+  never squashed.
+
 ## One ring wide; big, nuclear and antimatter ships are built off the ground (owner, 2026-12-01)
 
 The owner, on M21's existing rockets (not the Tenebris tab): "I don't really like the super wide ships

@@ -40,6 +40,9 @@ Planning only. Nothing below starts until the owner asks for it (CLAUDE.md,
       modules: tanks and command modules 6 m tall, panel rows repeated, command
       modules on a collar; the nuclear, fusion and ion engines in an orbital
       yard row.
+- [x] 0.8c The command module on the same rule (owner, 2026-12-02): one 6 m
+      piece, 3 m of Tenebris's band under a 3 m cone drawn in Tenebris's way;
+      the nose, cupola and Soyuz-style modules the same.
 - [x] 0.9 One ring wide (design, "One ring wide"): the VAB's grid one ring, the
       ring-2 to ring-4 presets gone, nuclear and antimatter parts off the pad's
       palette, the presets' upper stages chemical.

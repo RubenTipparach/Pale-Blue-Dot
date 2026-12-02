@@ -2434,10 +2434,11 @@ const TEN_PART = {
   Y: {name: "Cryo tank", h: 6, p: [["tall_tank", "cryo_tank"]]}, X: {name: "Cargo bay", h: 6, p: [["tall_tank", "cargo_bay"]]},
   Z: {name: "Large cargo bay", h: 6, p: [["tall_tank", "large_cargo_bay"]]},
   h: {name: "Short tank", h: 2, p: [["tank", "medium_fuel_tank"]]}, D: {name: "Stage separator", h: 2, p: [["tank", "stage_separator"]]},
-  C: {name: "Command module", h: 6, p: [["collar", "command_module", 0], ["capsule", "command_module", 4]]},
-  G: {name: "Glass cupola", h: 6, p: [["collar", "command_module", 0], ["cupola", "cupola_module", 4]]},
-  S: {name: "Soyuz-style", h: 6, p: [["collar", "command_module", 0], ["soyuz", "soyuz_module", 4]]},
-  N: {name: "Nose module", h: 6, p: [["collar", "command_module", 0], ["capsule", "nose_module", 4]]},
+  // command modules on the same rule (2026-12-02): one 6 m piece, half Tenebris's panel band, half its cone
+  C: {name: "Command module", h: 6, p: [["body3", "command_module", 0], ["cone", "command_cone", 3]]},
+  G: {name: "Glass cupola", h: 6, p: [["body3", "command_module", 0], ["cupola_tall", "cupola_module", 3]]},
+  S: {name: "Soyuz-style", h: 6, p: [["soyuz_tall", "soyuz_module", 0]]},
+  N: {name: "Nose module", h: 6, p: [["body3", "command_module", 0], ["cone_plain", "command_cone", 3]]},
   n: {name: "Nuclear thermal", h: 2, p: [["engine", "nuclear_thermal_engine"]]}, p: {name: "Nuclear pulse", h: 2, p: [["engine", "nuclear_pulse_drive"]]},
   g: {name: "Gas core", h: 2, p: [["engine", "gas_core_engine"]]}, q: {name: "Fission fragment", h: 2, p: [["engine", "fission_fragment_drive"]]},
   i: {name: "Ion drive", h: 2, p: [["engine", "ion_drive"]]}, j: {name: "Ion thruster", h: 2, p: [["engine", "ion_thruster"]]},
@@ -2460,17 +2461,22 @@ function tenGeo() {
 }
 // a module's windows lit from inside at night: an emissive map of only its glass pixels (window blue and its
 // glint; on Tenebris's command module sheet, only in the window's panel)
-function windowGlowMap(name, panelOnly) {
+function windowGlowMap(name, box) {
   const c = document.createElement("canvas"); c.width = c.height = 64; const t = new THREE.CanvasTexture(c);
   t.magFilter = t.minFilter = THREE.NearestFilter; t.generateMipmaps = false; t.encoding = THREE.sRGBEncoding;
   const img = new Image(); img.onload = () => {
-    const g = c.getContext("2d"); g.drawImage(img, 0, 0); const d = g.getImageData(0, 0, 64, 64), a = d.data;
-    for (let i = 0; i < a.length; i += 4) { const blue = a[i + 2] > a[i] + 40 && a[i + 2] > a[i + 1] + 20 && (!panelOnly || (i / 4 % 64 >= 38 && i / 4 / 64 < 24)); if (blue) { a[i] = 255; a[i + 1] = 196; a[i + 2] = 120; } else a[i] = a[i + 1] = a[i + 2] = 0; a[i + 3] = 255; }
+    const w = c.width = img.width, h = c.height = img.height, g = c.getContext("2d"); g.drawImage(img, 0, 0);
+    const d = g.getImageData(0, 0, w, h), a = d.data;
+    for (let i = 0; i < a.length; i += 4) {
+      const x = i / 4 % w, y = Math.floor(i / 4 / w), inBox = !box || (x >= box[0] && x < box[1] && y >= box[2] && y < box[3]);
+      const blue = inBox && a[i + 2] > a[i] + 40 && a[i + 2] > a[i + 1] + 20;
+      if (blue) { a[i] = 255; a[i + 1] = 196; a[i + 2] = 120; } else a[i] = a[i + 1] = a[i + 2] = 0; a[i + 3] = 255;
+    }
     g.putImageData(d, 0, 0); t.needsUpdate = true; kick(3);
   };
   img.src = TENP + name + ".png" + V; return t;
 }
-const TEN_GLOW = {command_module: true, cupola_module: false, soyuz_module: false};   // sheets with lit windows (true: only the window panel)
+const TEN_GLOW = {command_cone: [36, 72, 0, 56], cupola_module: null, soyuz_module: null};   // sheets with lit windows: the pixel box [x0, x1, y0, y1] of the window, or null for every glass pixel
 function tenMat(W, sheet) {
   TEN_MAT = TEN_MAT || {};
   if (TEN_MAT[sheet]) return TEN_MAT[sheet];
