@@ -55,7 +55,10 @@
         (
             caption: "Dig until the shovel breaks",
             max_s: 900.0,
-            acts: [Hand("shovel"), Dig(Times(35), 1), Declutter, Hand("shovel"), Dig(Times(35), 1), Declutter, Dig(Have("stone", 4), 2), Hand("shovel"), Look(0.0, -20.0, 1.0), Still],
+            // One run of digs past the stone shovel's 60 uses (a harder block
+            // costs 2; validation pass 3: it broke inside the first 35 and
+            // the second Hand("shovel") found none): the hand digs on after.
+            acts: [Hand("shovel"), Dig(Times(70), 1), Declutter, Dig(Have("stone", 4), 2), Look(0.0, -20.0, 1.0), Still],
         ),
         (
             caption: "Repair it at the workbench",
@@ -70,8 +73,11 @@
         ),
         (
             caption: "A still by the fire, and sea water in it",
+            // A fire set down by the still after the pour, facing it, so it is
+            // in reach (validation pass 3: resumed, the shot-10 fire stood too
+            // far off and the still said "Needs a fire").
             max_s: 400.0,
-            acts: [Hand("hand"), Look(90.0, -10.0, 1.0), Place("block:still"), Look(-60.0, -15.0, 1.0), Still, Select("bucket"), Shore, Walk(0.8), Look(0.0, -35.0, 1.0), Wait(0.6), Use, Wait(1.0), Select("sea-bucket"), UseAt("still"), Look(0.0, -20.0, 1.0), Still],
+            acts: [Hand("hand"), Look(90.0, -10.0, 1.0), Place("block:still"), Look(-60.0, -15.0, 1.0), Still, Select("bucket"), Shore, Walk(0.8), Look(0.0, -35.0, 1.0), Wait(0.6), Use, Wait(1.0), Select("sea-bucket"), UseAt("still"), Hand("hand"), Place("block:campfire"), Look(0.0, -20.0, 1.0), Still],
         ),
         (
             caption: "Boiled fresh: drink from the still",

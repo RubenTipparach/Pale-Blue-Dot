@@ -2824,3 +2824,139 @@ first day pass's 0.3-2.6 s stalls in shots 3-5 did not come back (p99
 p99 24.3 ms; the flooding pit's water tick; the tundra night in water p99
 55-167 ms with frames to 1 s (not split yet); shot 8 single frames of
 240-250 ms around a new fire.
+
+### Validation pass 3 (2026-12-01): the temperature HUD (owner)
+
+Owner, watching the cold leg: "if body temp is going down we should see that
+on the ui", then "can you show outside temp next to the compass? and instad
+of a vertical slider, its a sillohette of a guy?". The plan, built in this
+pass:
+
+- **The body's temperature shows while it moves off normal.** The
+  thermometer row shows whenever the body is more than 0.3 C from 37 C
+  (`NORMAL_BODY_C`, `THERMOMETER_OFF_C`), not only once it is cold or hot,
+  with its rising or falling arrow; it hides again near 37. Test
+  `the_thermometer_shows_while_the_body_cools_and_hides_at_normal`.
+- **A silhouette of a person in place of the vertical tube.** A 16 x 20 px
+  pixel-art figure (`assets/ui/survival/body.png`, drawn by
+  `tools/art/survival_body_icon.py` in the UI kit's palette, with the UI's
+  1 px outline: it is a UI icon, not the world), sampled nearest and
+  tinted by the body's temperature: blue at 34 C and under, the neutral
+  figure at 37 C, red at 40 C and over, blended between. The number and
+  the arrow stand beside it, in the left stack and in the pack's stats
+  panel.
+- **The outside temperature beside the compass.** The feel temperature
+  (what the body meets: air, sun, wind, wet, a fire) as "8 C" right of the
+  compass bar, in Survival only (recommendation taken, ask only with
+  screenshots: Explorer has no body to keep warm, so the number would be
+  a note without a use there).
+- **Every start keeps out of a tree's crown.** An exact start (a capture's
+  or showcase's `at`) now goes through `walking::open_ground_near` like
+  every other start; the tundra start stood in a crown (test
+  `a_start_beside_a_tree_moves_to_open_ground` covers the exact start).
+- **Hypothermia warned, and a temperature unit.** Owner: "if body temp
+  drops to a certain amount, show the hypothermia warning", and "also have
+  an option to toggle between celcius and farentheit, default to F for
+  now". "Hypothermia" shows above the hotbar while the body is below
+  `hypothermia_c`, as "Heat stroke" does in the heat (`Shown::cold_warning`,
+  tests). A FAHRENHEIT check on the settings page (settings file version
+  14; an older file reads Fahrenheit), on by default; every shown
+  temperature goes through `settings::temp_text` (the body figure's
+  number, the pack's stats, the compass readout); the rules stay in C.
+
+Validation pass 3, mechanics in play (table and numbers in
+`docs/screenshots/2026-12-02-survival-validation/README.md`):
+
+- **Tool wear, break, repair: pass.** The stone shovel broke within one
+  run of digs (60 uses, harder blocks 2), went to the pack broken (or to
+  the feet with a full pack), and was repaired at the workbench. The rest
+  showcase's second `Hand("shovel")` met no shovel; one run of 70 digs now.
+- **The still: pass after a fix.** Sea water poured (4 salt), beside a lit
+  fire a fresh sip each 60 s. F with an empty bucket in hand showed "Use
+  still" and did nothing; any hand now drinks (the sea bucket still
+  pours). A still only boils with a fire in reach (2 cells, a layer); the
+  bot set them far apart on resume, so the new `phase-4-survival-still`
+  sets both side by side.
+- **Cold, then warm, on dry ground: pass.** The tundra showcases start at
+  run 6's dry tundra (64.56 S 28.44 E), moved out of a tree's crown by the
+  open-ground rule. 37.00 to 35.41 C in four minutes wet and hungry; by the
+  fire strain 3.05 to 0 and the body rising.
+- **A night's sleep: pass after fixes.** Laid (now under the feet when a
+  step ahead has no ground; it was refused at a ledge), F at 19:06, woke
+  06:00, mission done, the path picker opened. Finding (punishing, for the
+  next pass): from water 53 the night left water 9 and the body 38.5 C,
+  39.2 C an hour later; a player who sleeps without drinking wakes into
+  heat stress. Recommendation: the slept hours at a resting rate.
+- **Bot fixes:** waiting (`Wait`, `Hour`) is not stuck; a drink's F only
+  while F would drink; a `Place` and a `UseAt` shut an open pack first; an
+  evening `Hour` is reached later that night too (a checkpoint at 21:00
+  waited for 19:30 the next day); `--survival-kit` once a world and topped
+  up, not piled on every resume.
+- **Not done this pass:** warm food (covered by Overnight pass 3) and the
+  15 minutes of human-style play across the paths.
+
+### Validation pass 4 (2026-12-02): resting sleep, "Heat stroke is only 90 + low water", the bank
+
+Table, shots and numbers in
+`docs/screenshots/2026-12-02-survival-validation-4/README.md`. Mechanics
+only; frame times noted (p50 16.6-16.7 ms, p99 19-20 ms in every run;
+nothing new for `docs/benchmarks/perf-backlog.md`).
+
+- **A night's sleep rests the body (fixed).** Pass 3's night (19:06 to
+  06:00, 10.9 h = 1308 s of play) ran the bars as standing awake: water
+  53 -> 9, food 53 -> 23, body 37.0 -> 38.5 C, 39.2 C an hour after. Now
+  `places::sleep_through` sets `Conditions::asleep`, and the core ticks it
+  at the resting rate (`survival.ron` `sleep`): water drain x0.3, food burn
+  x0.5, no effort and no dry-rate heating, and the feel pulled toward 18 C
+  (half way in a bedroll in the open, all the way with a fire in reach or
+  under a roof; the F handler now passes the fires near). Played: 21:05 to
+  06:00 (8.9 h) "water 53 -> 42, food 53 -> 41, body 37.00 -> 37.00 C".
+  Test `a_night_asleep_runs_at_the_resting_rate` (pass 3's night: water
+  >= 35, body within 0.5 C; a 2 C night by a fire: body within 0.5 C).
+- **Heat stroke only at 90 F and low water (owner).** The owner, on a
+  screenshot of an overcast desert at 67 F with an empty water bar and the
+  body at 103.5 F, "HEAT STROKE": "Temp days 67f why is body temp going up
+  higher?", then the rule, "Heat stroke is only 90 + low water." Heat
+  strain rose with hotness (feel - 14 C) / 6 whenever water was under 30,
+  so a thirsty player heated at 19 C. Now `heat_strain.warm_from_c` is
+  32.2 C (90 F) and `span_c` 1 C: below a 90 F feel no strain whatever the
+  water, and above it none with water at or over `dry_from` (30). Mild
+  weather with low water is thirst and the empty bar's health drain, not
+  heat. Tests `heat_stroke_is_only_90_f_and_low_water` (67 F water 0, 89 F
+  water 0, 95 F water 50: no strain, no stroke; 95 F water 10: a stroke
+  within 30 minutes) and the desert tests re-pinned: the generated desert
+  day as measured in run 7 (air 14.4 C, sun 820 W/m^2, feel 19.3 C) no
+  longer strokes in 8 hours; a 90 F+ noon (air 31 C, sun 820, feel past
+  32.2 C) does within 2 to 5 hours dry. Cloud cuts the sun already
+  (`atmosphere::step`: sunlight x (1 - cloud_albedo x cover)), so overcast
+  lowers the feel. **Finding: the world's measured feels stay under 90 F**
+  (hottest logged this pass 26.0 C at a 10:00 coast; run 7's desert day
+  19.3 C; a 34 C feel in 800 W/m^2 sun was reported from earlier logs and
+  is not in this pass's), so heat stroke does not happen on today's planet
+  until a hotter climate or exertion in sun pushes the feel past 90 F. The
+  body's hot target (37 C + 0.12 per C over 26 C) still warms a body a
+  little above 26 C feel without a stroke. A fresh world starts with no
+  debug state: `instrument` returns at once without `PBD_SURVIVAL_STATE`.
+- **The bot's walk along a bank (fixed).** The ground watch counted any
+  1.5 m of movement as progress, so sliding back and forth under a 2-block
+  bank on the walk back to a far still or fire reset it every few seconds
+  and the pillar never started. Progress is now distance closed toward the
+  place or height gained (`ground_gain`, test in `stuck_detection`), so
+  the bank trips the shared get-out (pillar, step, dig up) after 8 s.
+- **Still with anything in hand: pass in play** (a shovel in hand: "drink
+  Still: +8.5", water 92 -> 100). **Hypothermia warning: pass in play**
+  (tundra, wet and hungry, feel 7.8 C: body 37.0 -> 35.4 C in 4 min, 33.6 C
+  by 8 min, "HYPOTHERMIA" above the hotbar, readout 92.7 F; stood on,
+  the player died of the cold at 12 min). **Fahrenheit/Celsius: pass** by
+  a settings file with `fahrenheit: false` (compass 26 C, body 34.8 C);
+  the menu's click itself is not played by the bot (no settings act), its
+  write is unit-tested.
+- **Warm food: pass in play** on dry tundra (64.56 S 28.44 E, 21:00, wet,
+  food 10): body 35.26 C, cold strain 3.21 before; two roast meat: 36.21 C,
+  strain 0.01, "Warmer" and the stride on screen.
+- **15 minutes of human-style play: not done this pass**; the time went to
+  the owner's heat rule. Feel items seen in the runs, for the Engagement
+  pass: with a tool held (G) the hand shows the shovel while the hotbar
+  highlights the bucket, so what F uses is unclear (drinking works with
+  either); a cold start on the trunk shows "Gather by hand" over the
+  hypothermia leg, which a new player would read as the thing to do first.

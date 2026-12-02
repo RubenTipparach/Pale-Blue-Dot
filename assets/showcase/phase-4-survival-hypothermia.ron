@@ -1,0 +1,24 @@
+// Hypothermia warned (validation pass 4): the tundra at night, started
+// hungry and wet (`PBD_SURVIVAL_STATE=cold-start`, set once), standing still
+// until the body passes `hypothermia_c` and "Hypothermia" shows above the
+// hotbar, then the carried campfire set down. Played with `--intro-done`.
+// Run once with the default Fahrenheit and once with a settings file
+// (`PBD_SETTINGS`) that has `fahrenheit: false`.
+(
+    goal: "Goal: cold on the tundra to hypothermia, then warm by a fire",
+    at: Some((64.56, 28.44)),
+    hour: 21.0,
+    survival: true,
+    shots: [
+        (
+            caption: "Wet and hungry on the tundra at night",
+            max_s: 1200.0,
+            acts: [Look(0.0, 0.0, 1.0), Still, Wait(240.0), Still, Wait(240.0), Still, Wait(240.0), Still, Pack(3.0), Still],
+        ),
+        (
+            caption: "Set the fire down and warm up",
+            max_s: 600.0,
+            acts: [Place("block:campfire"), Wait(120.0), Still],
+        ),
+    ],
+)

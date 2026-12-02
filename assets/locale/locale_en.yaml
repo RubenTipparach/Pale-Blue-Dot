@@ -1772,6 +1772,7 @@ menu:
   made_with: "{world} was made with {why}"
   main_menu: MAIN MENU
   mission_line: Mission line
+  fahrenheit: Fahrenheit
   multiplayer: MULTIPLAYER
   name: NAME
   new_world: NEW WORLD
@@ -3024,8 +3025,10 @@ survival:
   nearly_broken: "{tool} nearly broken"
   cactus: cactus
   hud:
-    body_c: "{c} C"
     heat_stroke: Heat stroke
+    hypothermia: Hypothermia
+    temp_c: "{temp} C"
+    temp_f: "{temp} F"
     pack_left: "Your pack is where you fell. The map (M) shows it."
     wake_up: Wake up
     you_died: You died

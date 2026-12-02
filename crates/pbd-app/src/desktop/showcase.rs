@@ -571,7 +571,7 @@ struct Bot {
     surf_anchor: Option<(f32, f32)>,
     /// The unstick's ground watch: where the bot last made three metres
     /// toward what it is going for, and when.
-    held_anchor: Option<(Vec3, f32)>,
+    held_anchor: Option<(Vec3, f32, f32)>,
     /// Seconds the eye has been out of the water during an unstick.
     unstick_dry_s: f32,
     /// When blocks were last dug for the unstick.
@@ -596,6 +596,11 @@ struct Bot {
     /// A `Drink` has looked once for water by the feet in place of the
     /// shore act's.
     drink_retarget: bool,
+    /// The F taps a `Drink` has made while F would drink, and when the last
+    /// went (validation pass 3: a tap made after the aim slid off the water
+    /// took no sip and was counted).
+    drink_taps: u32,
+    drink_tap_at: f32,
     /// The water a `Fresh` or `Shore` act ended facing: the `Drink` after
     /// it walks toward this point, not on along whatever heading the body
     /// has (overnight 5: it walked 25 s on past the river into a pit).
@@ -4033,6 +4038,8 @@ impl Bot {
         self.hunt_climb_s = 0.0;
         self.hunt_climb_from = None;
         self.drink_retarget = false;
+        self.drink_taps = 0;
+        self.drink_tap_at = 0.0;
         self.fire_follow = None;
         self.act_s = 0.0;
         self.phase = 0;
@@ -4206,6 +4213,31 @@ enum UnstickMove {
 }
 
 /// Seconds asking for air without rising 0.3 m before the roof is dug.
+/// Waiting is not stuck (validation pass 3, from Day pass 2: the night
+/// waited by the fire in a hollow fired the get-out routine, which dug and
+/// built about the camp): a `Wait` or an `Hour` stands still on purpose, so
+/// the ground watch keeps out of it. Under water it still watches: a wait
+/// with the eye under is a drowning, not a rest.
+fn waiting_is_not_stuck(act: Option<&file::Act>, eye_under: bool) -> bool {
+    !eye_under && matches!(act, Some(file::Act::Wait(_) | file::Act::Hour(_)))
+}
+
+/// A drink's next F is due: F would drink, sips are owed, and the last tap
+/// is a gap ago (the first one gap into the phase).
+fn drink_tap_due(can_drink: bool, taps: u32, owed: u32, since_last: f32, gap: f32) -> bool {
+    can_drink && taps < owed && since_last >= gap
+}
+
+/// An `Hour` is reached at the hour, and an evening hour (18:00 on) also
+/// any time later that night, to 05:00 (validation pass 3: a checkpoint
+/// resumed at 21:00 waited 22 hours for 19:30).
+fn hour_reached(target: f32, now: f32) -> bool {
+    let behind = (target - now).rem_euclid(24.0);
+    let at = !(0.5..=23.5).contains(&behind);
+    let night = target >= 18.0 && (now >= target || now < 5.0);
+    at || night
+}
+
 const UNSTICK_ROOF_S: f32 = 4.0;
 /// Seconds without three metres toward the place gone for before the bot
 /// builds itself out.
@@ -4227,6 +4259,18 @@ fn roof_held(asking_s: f32, risen: f32) -> bool {
 /// `UNSTICK_GAIN_M` made (across or up) in `held_s` seconds.
 fn ground_held(held_s: f32, moved: f32, off: f32) -> bool {
     off > 5.0 && moved < UNSTICK_GAIN_M && held_s > UNSTICK_HELD_S
+}
+
+/// Progress on a walk, m: the distance closed toward the place gone for
+/// (`anchor_off` then, `off` now; nothing when not going anywhere) or the
+/// height gained, whichever is more. Sliding along a bank closes nothing.
+fn ground_gain(anchor_off: f32, off: f32, risen: f32) -> f32 {
+    let closed = if anchor_off.is_finite() && off > 0.0 {
+        anchor_off - off
+    } else {
+        0.0
+    };
+    closed.max(risen)
 }
 
 /// Metres across or up that count as getting somewhere.
@@ -4369,7 +4413,7 @@ impl Bot {
                     | file::Act::Burst(_)
                     | file::Act::Hold(..)
             )
-        );
+        ) || waiting_is_not_stuck(act, eye_wet(s));
         if s.screen != Screen::Playing || on_purpose {
             self.unstick = None;
             self.surf_anchor = None;
@@ -4399,7 +4443,7 @@ impl Bot {
                 );
                 self.unstick = None;
                 self.surf_anchor = None;
-                self.held_anchor = Some((s.feet, s.now));
+                self.held_anchor = None;
                 self.climb_s = 0.0;
                 self.plan = None;
                 self.route = None;
@@ -4475,12 +4519,13 @@ impl Bot {
             self.held_anchor = None;
             return;
         }
-        let (anchor, since) = *self.held_anchor.get_or_insert((s.feet, s.now));
-        let moved = tangent(s.feet - anchor, s.up)
-            .length()
-            .max((s.feet - anchor).dot(s.up));
+        let (anchor, since, anchor_off) = *self.held_anchor.get_or_insert((s.feet, s.now, off));
+        // Progress is distance closed or height gained, never sliding along
+        // a bank (validation pass 4: back and forth under a 2-block bank on
+        // the walk to a far still reset the watch every few seconds).
+        let moved = ground_gain(anchor_off, off, (s.feet - anchor).dot(s.up));
         if moved >= UNSTICK_GAIN_M {
-            self.held_anchor = Some((s.feet, s.now));
+            self.held_anchor = Some((s.feet, s.now, off));
         } else if detect_stuck(0.0, 1.0, below, s.now - since, moved, off) == Some(StuckBy::Held) {
             warn!(
                 "UNSTICK held: {:.0} s without 3 m, {off:.0} m from where it goes; building out",
@@ -4877,8 +4922,7 @@ fn run(
             if s.screen == Screen::Pack && (bot.act_s % 0.6) < s.dt * 1.5 {
                 out.taps.push(KeyCode::Escape);
             }
-            let behind = (hour - s.hour).rem_euclid(24.0);
-            if !(0.5..=23.5).contains(&behind) {
+            if hour_reached(*hour, s.hour) {
                 Status::Done
             } else {
                 Status::Running
@@ -5388,18 +5432,28 @@ fn run(
                 }
                 return Status::Running;
             }
+            // A sip only where F would drink: the tap waits, the aim held on
+            // the water, while the prompt is not up (the Day pass 2 pool).
             let gap = 1.5;
-            let taps = (bot.phase_s / gap).floor() as u32;
-            let before = ((bot.phase_s - s.dt) / gap).floor() as u32;
-            if taps != before && taps >= 1 && taps <= *n {
+            if drink_tap_due(
+                s.can_drink,
+                bot.drink_taps,
+                *n,
+                bot.phase_s - bot.drink_tap_at,
+                gap,
+            ) {
                 out.taps.push(KeyCode::KeyF);
-                if taps == 1 && bot.stilled.insert("drink") {
+                bot.drink_taps += 1;
+                bot.drink_tap_at = bot.phase_s;
+                if bot.drink_taps == 1 && bot.stilled.insert("drink") {
                     bot.want_still = true;
                 }
             }
-            if bot.phase_s > gap * (*n as f32 + 1.0) {
+            if bot.drink_taps >= *n && bot.phase_s - bot.drink_tap_at > gap {
                 bot.drink_water = None;
                 Status::Done
+            } else if bot.phase_s > gap * (*n as f32 + 1.0) + 20.0 {
+                Status::Fail(format!("drink: {} of {n} sips in reach", bot.drink_taps))
             } else {
                 Status::Running
             }
@@ -7035,6 +7089,15 @@ fn craft(bot: &mut Bot, code: &str, times: u32, s: &Sight, out: &mut Intent) -> 
 
 /// Set the named block down on fresh ground ahead.
 fn place(bot: &mut Bot, name: &str, s: &Sight, out: &mut Intent) -> Status {
+    // In the world, the pack shut (validation pass 3: the fire's Place ran
+    // with the pack still open from its craft, and nothing was set down).
+    // Only once selected: the select works through the pack.
+    if bot.phase > 0 && s.screen != Screen::Playing {
+        if (bot.act_s % 0.6) < s.dt * 1.5 {
+            out.taps.push(KeyCode::Escape);
+        }
+        return Status::Running;
+    }
     // A station already standing, and none carried: nothing to place
     // (a shot that sets it down again only if it was taken up). One far off
     // counts too: the station act after walks to it (2026-11-21: the iron
@@ -7666,6 +7729,14 @@ fn use_at(bot: &mut Bot, name: &str, s: &Sight, out: &mut Intent) -> Status {
     let Some((cell, layer, at)) = bot.stations(s, material) else {
         return Status::Fail(format!("no {name} placed"));
     };
+    // In the world, the pack shut (validation pass 3: the select of the sea
+    // bucket left the pack open and the walk to the still never went).
+    if s.screen != Screen::Playing {
+        if (bot.act_s % 0.6) < s.dt * 1.5 {
+            out.taps.push(KeyCode::Escape);
+        }
+        return Status::Running;
+    }
     match bot.phase {
         0 => {
             if bot.walk_to(s, out, at, 2.0) == Walked::There {
@@ -10569,6 +10640,34 @@ mod tests {
 
     use super::*;
 
+    #[test]
+    fn an_evening_hour_is_reached_later_that_night_too() {
+        assert!(hour_reached(19.5, 19.4));
+        assert!(!hour_reached(19.5, 15.0));
+        assert!(hour_reached(19.5, 21.3));
+        assert!(hour_reached(19.5, 2.0));
+        assert!(!hour_reached(19.5, 6.0));
+        assert!(!hour_reached(7.0, 21.0));
+        assert!(hour_reached(7.0, 7.2));
+    }
+
+    #[test]
+    fn a_drink_taps_only_while_f_would_drink() {
+        assert!(!drink_tap_due(true, 0, 3, 1.0, 1.5));
+        assert!(drink_tap_due(true, 0, 3, 1.5, 1.5));
+        assert!(!drink_tap_due(false, 1, 3, 9.0, 1.5));
+        assert!(!drink_tap_due(true, 3, 3, 9.0, 1.5));
+    }
+
+    #[test]
+    fn waiting_out_the_night_is_not_stuck_but_waiting_under_water_is_watched() {
+        assert!(waiting_is_not_stuck(Some(&file::Act::Hour(6.0)), false));
+        assert!(waiting_is_not_stuck(Some(&file::Act::Wait(30.0)), false));
+        assert!(!waiting_is_not_stuck(Some(&file::Act::Hour(6.0)), true));
+        assert!(!waiting_is_not_stuck(Some(&file::Act::Walk(1.0)), false));
+        assert!(!waiting_is_not_stuck(None, false));
+    }
+
     /// Owner, 2026-12-01: "No such thing as stuck in this game. Place down
     /// blocks to rescue self". Under a roof in the water the bot digs up
     /// and builds; held on the ground it builds, cuts a step and digs up;
@@ -10581,6 +10680,16 @@ mod tests {
         assert!(!ground_held(60.0, 1.0, 4.0), "there already");
         assert!(!ground_held(60.0, 3.5, 40.0), "moving");
         assert!(ground_held(9.0, 1.0, 40.0), "held");
+        // Sliding 4 m along a bank closes nothing toward a place 40 m off.
+        assert!(
+            ground_gain(40.0, 39.8, 0.0) < UNSTICK_GAIN_M,
+            "along a bank"
+        );
+        assert!(ground_gain(40.0, 37.0, 0.0) >= UNSTICK_GAIN_M, "closing");
+        assert!(
+            ground_gain(40.0, 40.5, 2.0) >= UNSTICK_GAIN_M,
+            "up the bank"
+        );
         // Synthetic tracks through the one detector.
         let pit = detect_stuck(0.0, 0.0, 2.0, 4.0, 0.2, 0.0);
         let overhang = detect_stuck(5.0, 0.1, 0.0, 5.0, 0.0, 36.0);
