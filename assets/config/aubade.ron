@@ -1,0 +1,33 @@
+// The Aubade system's bodies (star-systems design 3; intro-cutscene design 23a), generated from M1's
+// table (docs/mockups/planets.html) so the game and the mockup share one source. Read by
+// pbd_core::system. Orbits are km round the parent (planets round the star, moons round their planet);
+// a planet's phase is its angle from Tenebris's along the ecliptic, radians; a moon's period is in game
+// days. Radius is metres on the gold-standard ladder. `map` names assets/textures/bodies/map_<map>.png.
+// Tenebris (home) is the game's own planet and is not drawn from here.
+(
+    star_name: "Aubade",
+    bodies: [
+        (id: "ochre", name: "Ochre", parent: "star", orbit_km: 180.0, phase: 5.0964, period_days: None, radius_m: 1200.0, map: "ochre", air: Some(16762006), rings: false, giant: false),
+        (id: "home", name: "Tenebris", parent: "star", orbit_km: 300.0, phase: 5.0964, period_days: None, radius_m: 4800.0, map: "home", air: Some(8833279), rings: false, giant: false),
+        (id: "lantern", name: "Lantern", parent: "home", orbit_km: 26.0, phase: 0.4014, period_days: Some(8.0), radius_m: 1200.0, map: "lantern", air: None, rings: false, giant: false),
+        (id: "verdance", name: "Verdance", parent: "star", orbit_km: 450.0, phase: 2.3387, period_days: None, radius_m: 2400.0, map: "verdance", air: Some(10285264), rings: false, giant: false),
+        (id: "pebble", name: "Pebble", parent: "star", orbit_km: 650.0, phase: 1.2217, period_days: None, radius_m: 300.0, map: "pebble", air: None, rings: false, giant: false),
+        (id: "amber", name: "Amber", parent: "star", orbit_km: 1000.0, phase: 2.3387, period_days: None, radius_m: 19200.0, map: "amber", air: Some(16767136), rings: true, giant: true),
+        (id: "cinder", name: "Cinder", parent: "amber", orbit_km: 60.0, phase: 5.3931, period_days: Some(2.0), radius_m: 1200.0, map: "cinder", air: None, rings: false, giant: false),
+        (id: "rime", name: "Rime", parent: "amber", orbit_km: 95.0, phase: 5.2709, period_days: Some(4.0), radius_m: 1200.0, map: "rime", air: None, rings: false, giant: false),
+        (id: "murk", name: "Murk", parent: "amber", orbit_km: 140.0, phase: 2.0420, period_days: Some(7.0), radius_m: 2400.0, map: "murk", air: Some(16755280), rings: false, giant: false),
+        (id: "hollow", name: "Hollow", parent: "chloe", orbit_km: 50.0, phase: 2.3387, period_days: Some(3.0), radius_m: 600.0, map: "hollow", air: None, rings: false, giant: false),
+        (id: "tidewater", name: "Tidewater", parent: "chloe", orbit_km: 90.0, phase: 2.8100, period_days: Some(6.0), radius_m: 2400.0, map: "tidewater", air: Some(9229055), rings: false, giant: false),
+        (id: "chloe", name: "Chloe", parent: "star", orbit_km: 1600.0, phase: 3.6303, period_days: None, radius_m: 9600.0, map: "chloe", air: Some(10474751), rings: false, giant: true),
+        (id: "walter", name: "Walter", parent: "chloe", orbit_km: 65.0, phase: 5.7421, period_days: Some(4.5), radius_m: 600.0, map: "walter", air: Some(12574975), rings: false, giant: false),
+        (id: "boota", name: "Boota", parent: "chloe", orbit_km: 75.0, phase: 2.9845, period_days: Some(5.0), radius_m: 300.0, map: "boota", air: Some(12574975), rings: false, giant: false),
+        (id: "catsby", name: "Catsby", parent: "chloe", orbit_km: 120.0, phase: 5.3931, period_days: Some(9.0), radius_m: 1200.0, map: "catsby", air: Some(12114040), rings: false, giant: false),
+        (id: "crag", name: "Crag", parent: "star", orbit_km: 120.0, phase: 1.8675, period_days: None, radius_m: 2400.0, map: "crag", air: None, rings: false, giant: false),
+        (id: "quartz", name: "Quartz", parent: "crag", orbit_km: 32.0, phase: 1.8675, period_days: Some(12.0), radius_m: 600.0, map: "quartz", air: None, rings: false, giant: false),
+        (id: "selene", name: "Selene", parent: "home", orbit_km: 44.0, phase: 3.1590, period_days: Some(15.0), radius_m: 600.0, map: "selene", air: None, rings: false, giant: false),
+        (id: "sequoia", name: "Sequoia", parent: "star", orbit_km: 380.0, phase: 4.9218, period_days: None, radius_m: 4800.0, map: "sequoia", air: Some(15114352), rings: false, giant: false),
+        (id: "sprout", name: "Sprout", parent: "sequoia", orbit_km: 30.0, phase: 3.1590, period_days: Some(11.0), radius_m: 300.0, map: "sprout", air: None, rings: false, giant: false),
+        (id: "frostbite", name: "Frostbite", parent: "star", orbit_km: 2400.0, phase: 0.0524, period_days: None, radius_m: 2400.0, map: "frostbite", air: None, rings: false, giant: false),
+        (id: "hoar", name: "Hoar", parent: "frostbite", orbit_km: 48.0, phase: 5.0964, period_days: Some(22.0), radius_m: 600.0, map: "hoar", air: None, rings: false, giant: false),
+    ],
+)

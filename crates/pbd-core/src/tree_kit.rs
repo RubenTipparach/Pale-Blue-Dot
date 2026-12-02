@@ -85,7 +85,7 @@ impl Tex {
 /// does not hold, by their asset path under `assets/`.
 pub const KIT_TILES: [&str; 4] = [
     "textures/settlement/leaves.png",
-    "textures/settlement/needles.png",
+    "textures/flora/needles_ramp.png",
     "textures/flora/bark_birch.png",
     "textures/flora/bark_palm.png",
 ];
@@ -340,8 +340,13 @@ pub struct TreeVertex {
     /// The card's id 0..1 (zero on bark): its autumn colour and its turn to
     /// fall in winter.
     pub card: f32,
-    /// The mockup's root-to-tip AO, 0..1.
+    /// The mockup's root-to-tip AO, 0..1, times the crown's occlusion on a
+    /// conifer (`conifer-shading` B).
     pub ao: f32,
+    /// The card's own facing up the tree, its unbent normal's y: branch
+    /// snow reads this, not the lit normal a conifer's card is bent to
+    /// (`conifer-shading` A).
+    pub card_up: f32,
     pub leaf: bool,
     /// A vine's card (design 12.4): drawn in its own green and cut.
     pub vine: bool,
@@ -375,6 +380,7 @@ impl Gb {
                 uv: uv[i].map(|x| x as f32),
                 card: card as f32,
                 ao: ao[i] as f32,
+                card_up: n[i][1] as f32,
                 leaf: self.leaf,
                 vine: self.vine,
             });
@@ -629,6 +635,119 @@ fn branch_tree(
     twigs
 }
 
+/// `assets/config/conifer_shading.ron`, built in: the conifer shading the
+/// owner approved on M13's Conifers tab (2026-12-02).
+pub const CONIFER_SHADING_RON: &str = include_str!("../../../assets/config/conifer_shading.ron");
+
+/// How a conifer's crown is shaded (`openspec/changes/conifer-shading`,
+/// design 3 A to D). All fractions, unitless.
+#[derive(Clone, Copy, Debug, PartialEq, serde::Deserialize, serde::Serialize)]
+pub struct ConiferShading {
+    /// A: how far a needle card's lit normal is bent toward the outside of
+    /// the crown, 0 (its own facing) to 1 (straight out from the axis).
+    pub outward: f32,
+    /// B: a card's occlusion at the trunk, rising to 1 at the branch tips.
+    pub crown_inner_ao: f32,
+    /// B: a card's occlusion at the crown's foot, rising to 1 at its top.
+    pub crown_low_ao: f32,
+    /// C: how much of the needle tile's own contrast a card keeps against
+    /// the tile's mean (the broadleaf's is `flora::LEAF_DETAIL`).
+    pub needle_detail: f32,
+    /// D: each tree's needles times 1 plus or minus this, from its seed.
+    pub tree_value: f32,
+    /// D: each tree's hue nudge, yellow-green to blue-green, plus or minus.
+    pub tree_hue: f32,
+    /// E: a wrap term on needles. Held back (design 4): it must be None.
+    pub wrap: Option<f32>,
+}
+
+impl ConiferShading {
+    /// The shipped file, parsed and validated.
+    pub fn shipped() -> Self {
+        let c: Self = ron::from_str(CONIFER_SHADING_RON).expect("conifer_shading.ron parses");
+        c.validate().expect("conifer_shading.ron is valid");
+        c
+    }
+    pub fn validate(&self) -> Result<(), String> {
+        let unit = |name: &str, v: f32| {
+            if v.is_finite() && (0.0..=1.0).contains(&v) {
+                Ok(())
+            } else {
+                Err(format!("{name} {v} is outside 0..1"))
+            }
+        };
+        unit("outward", self.outward)?;
+        unit("crown_inner_ao", self.crown_inner_ao)?;
+        unit("crown_low_ao", self.crown_low_ao)?;
+        unit("needle_detail", self.needle_detail)?;
+        if !(self.tree_value.is_finite() && (0.0..=0.3).contains(&self.tree_value)) {
+            return Err(format!("tree_value {} is outside 0..0.3", self.tree_value));
+        }
+        if !(self.tree_hue.is_finite() && (0.0..=0.2).contains(&self.tree_hue)) {
+            return Err(format!("tree_hue {} is outside 0..0.2", self.tree_hue));
+        }
+        if self.wrap.is_some() {
+            return Err("wrap is held back (conifer-shading design 4): leave it None".into());
+        }
+        Ok(())
+    }
+}
+
+/// A conifer's crown axis, as [`build`] grew it.
+#[derive(Clone, Copy, Debug)]
+enum CrownAxis {
+    /// Upright, its whorls from 1.2 m to `h`, a whorl's branch
+    /// `(1 - t) * 2.3 + 0.35` long (the builder's own `l_br`).
+    Pine { h: f64 },
+    /// The krummholz's trunk leaning `lean` to the lee (+x) by the height
+    /// `rise`, its stem standing on from there.
+    Lee { lean: f64, rise: f64 },
+}
+
+/// The mockup's `smoothstep(0, 1, x)`.
+fn smooth01(x: f64) -> f64 {
+    let x = x.clamp(0.0, 1.0);
+    x * x * (3.0 - 2.0 * x)
+}
+
+/// `conifer-shading` A and B over a conifer's needle cards: each card's
+/// lit normal bent out from the crown's axis at its height, and its AO times
+/// the crown's, darker toward the trunk and toward the crown's foot. The
+/// card's own facing stays in `card_up` for the snow.
+fn shade_crown(leaves: &mut [TreeVertex], axis: CrownAxis, c: &ConiferShading) {
+    let top = leaves
+        .iter()
+        .map(|v| f64::from(v.position[1]))
+        .fold(0.0f64, f64::max)
+        .max(0.1);
+    for v in leaves.iter_mut() {
+        let [x, y, z] = v.position.map(f64::from);
+        let (ax, depth, height) = match axis {
+            CrownAxis::Pine { h } => {
+                let t = ((y - 1.2) / (h - 1.2)).clamp(0.0, 1.0);
+                let reach = (1.0 - t) * 2.3 + 0.35;
+                (0.0, x.hypot(z) / reach, t)
+            }
+            CrownAxis::Lee { lean, rise } => {
+                let ax = lean * (y / rise).clamp(0.0, 1.0);
+                // The longest lee branch: 0.25 + 1.6 (the builder's reach).
+                ((ax), (x - ax).hypot(z) / 1.85, (y / top).clamp(0.0, 1.0))
+            }
+        };
+        let crown = (f64::from(c.crown_inner_ao)
+            + (1.0 - f64::from(c.crown_inner_ao)) * smooth01(depth))
+            * (f64::from(c.crown_low_ao) + (1.0 - f64::from(c.crown_low_ao)) * height);
+        v.ao = (f64::from(v.ao) * crown) as f32;
+        let out = norm([x - ax, 0.0, z]);
+        if len([x - ax, 0.0, z]) > 1e-6 {
+            let n0 = v.normal.map(f64::from);
+            let k = f64::from(c.outward);
+            let bent = norm(add(scl(n0, 1.0 - k), scl(out, k)));
+            v.normal = bent.map(|x| x as f32);
+        }
+    }
+}
+
 /// One built variant: its vertices (bark first, then leaves), its fruit
 /// anchors and the frame the bake fits it in.
 #[derive(Clone, Debug)]
@@ -749,6 +868,10 @@ pub fn build(species: Species, v: u32) -> TreeModel {
     let mut l = Gb::new(true);
     let mut anchors: Vec<V3> = Vec::new();
     let up: V3 = [0.0, 1.0, 0.0];
+    // A conifer's crown axis (`conifer-shading` A, B): the trunk's lean (x
+    // reached at height y), the height its crown tops out at, and how far its
+    // longest branches reach. None for every other species.
+    let mut crown: Option<CrownAxis> = None;
     match species {
         Species::Oak => {
             let p = P {
@@ -851,6 +974,7 @@ pub fn build(species: Species, v: u32) -> TreeModel {
         }
         Species::Pine => {
             let h = 8.5 + rnd.float() * 1.5;
+            crown = Some(CrownAxis::Pine { h });
             b.tube([0.0; 3], [0.0, h, 0.0], 0.2, 0.03, 6, 1.2);
             let mut y = 1.2;
             while y < h - 0.3 {
@@ -918,6 +1042,10 @@ pub fn build(species: Species, v: u32) -> TreeModel {
             let mat_h = 0.6 + rnd.float() * 0.3;
             let lean = 0.9 + rnd.float() * 0.4;
             let trunk_top = add(scl(lee, lean), [0.0, mat_h * 0.8, 0.0]);
+            crown = Some(CrownAxis::Lee {
+                lean,
+                rise: mat_h * 0.8,
+            });
             b.tube([0.0; 3], trunk_top, 0.16, 0.05, 6, 1.2);
             let branch = |b: &mut Gb,
                           l: &mut Gb,
@@ -1097,6 +1225,9 @@ pub fn build(species: Species, v: u32) -> TreeModel {
         Species::Willow => 0.25,
         _ => 0.0,
     };
+    if let Some(axis) = crown {
+        shade_crown(&mut l.v, axis, &ConiferShading::shipped());
+    }
     let leaves = l.v.len();
     l.vine = true;
     if vine_chance > 0.0 && !anchors.is_empty() {
@@ -1257,6 +1388,28 @@ fn f(x: f32) -> u32 {
     x.to_bits()
 }
 
+/// The near crown's shade the impostors are met to: 0.87 (the mockup's
+/// root-to-tip `mix(0.45, 1, ao)`, as it always was), and on a conifer the
+/// same measured over its own leaves, whose crown occlusion darkens them.
+pub const NEAR_CROWN_SHADE: f32 = 0.87;
+pub fn near_crown_shade(models: &[TreeModel], s: Species) -> f32 {
+    if !matches!(s, Species::Pine | Species::Krummholz) {
+        return NEAR_CROWN_SHADE;
+    }
+    let (mut sum, mut n) = (0.0f64, 0u32);
+    for m in models.iter().filter(|m| m.species == s) {
+        for v in &m.vertices[m.bark..m.vertices.len() - m.vines] {
+            sum += 0.45 + 0.55 * f64::from(v.ao);
+            n += 1;
+        }
+    }
+    if n == 0 {
+        NEAR_CROWN_SHADE
+    } else {
+        (sum / f64::from(n)) as f32
+    }
+}
+
 /// How many words past an impostor strip's first its relief strip starts
 /// (`tree-impostor-depth`): one strip's pixels.
 pub const IMPOSTOR_RELIEF: u32 = (crate::tree_bake::STRIP_W * crate::tree_bake::VIEW_H) as u32;
@@ -1299,6 +1452,20 @@ pub fn build_kit(tex: &Textures) -> Kit {
             words[h + 4 + c] = f(bm[c]);
             words[h + 8 + c] = f(lm[c]);
         }
+        // `conifer-shading` C and D: the leaves' detail, and each tree's
+        // value and hue shift (nought but on a conifer).
+        let conifer = matches!(s, Species::Pine | Species::Krummholz);
+        let cs = ConiferShading::shipped();
+        words[h + 7] = f(if conifer {
+            cs.needle_detail
+        } else {
+            crate::flora::LEAF_DETAIL
+        });
+        words[h + 13] = f(if conifer { cs.tree_value } else { 0.0 });
+        words[h + 14] = f(if conifer { cs.tree_hue } else { 0.0 });
+        // The near crown's mean root-to-tip shade, which the far crowns
+        // are met to (word 11); B moves it on a conifer.
+        words[h + 11] = f(near_crown_shade(&models, *s));
     }
     for (mi, m) in models.iter().enumerate() {
         let si = m.species.index() as usize;
@@ -1309,7 +1476,12 @@ pub fn build_kit(tex: &Textures) -> Kit {
         for v in &m.vertices {
             words.extend(v.position.map(f));
             let sn = |x: f32| ((x.clamp(-1.0, 1.0) * 127.0).round() as i32 as u8) as u32;
-            words.push(sn(v.normal[0]) | sn(v.normal[1]) << 8 | sn(v.normal[2]) << 16);
+            words.push(
+                sn(v.normal[0])
+                    | sn(v.normal[1]) << 8
+                    | sn(v.normal[2]) << 16
+                    | sn(v.card_up) << 24,
+            );
             let fx = |x: f32| ((x * 4096.0).round().clamp(0.0, 65535.0)) as u32;
             words.push(fx(v.uv[0]) | fx(v.uv[1]) << 16);
             let b = |x: f32| (x.clamp(0.0, 1.0) * 255.0).round() as u32;
@@ -1611,7 +1783,8 @@ mod tests {
             format!("const VINE_MASK: u32 = {VINE_MASK}u;"),
             "if ax < 0.06 { return true; }".to_string(),
             "let d = vec2(x - s*0.18, y - (f32(k) + 0.5)/3.0)/vec2(0.2, 0.2);".to_string(),
-            "tree_split.z = f32((word >> 17u) & 1u);".to_string(),
+            "tree_split.z = select(max(card_up, 0.0), -1.0, ((word >> 17u) & 1u) == 1u);"
+                .to_string(),
         ] {
             assert!(src.contains(&line), "the shader no longer says `{line}`");
         }
@@ -1631,6 +1804,148 @@ mod tests {
             println!(
                 "{s:?}: {strands:.2} strands a tree, cards {width:.2} m wide, longest {longest:.2} m, lowest leaf {lowest:.2} m up"
             );
+        }
+    }
+
+    /// `conifer-shading`: the mean outward lean of a species' leaf normals
+    /// (horizontal part dotted with the way out from the trunk), over its
+    /// four variants, vines left out.
+    fn mean_outward(s: Species) -> f64 {
+        let (mut sum, mut n) = (0.0, 0.0);
+        for v in 0..VARIANTS {
+            let m = build(s, v);
+            for p in &m.vertices[m.bark..m.vertices.len() - m.vines] {
+                let r = f64::from(p.position[0]).hypot(f64::from(p.position[2]));
+                if r < 1e-3 {
+                    continue;
+                }
+                sum += (f64::from(p.normal[0]) * f64::from(p.position[0])
+                    + f64::from(p.normal[2]) * f64::from(p.position[2]))
+                    / r;
+                n += 1.0;
+            }
+        }
+        sum / n
+    }
+
+    #[test]
+    fn the_shipped_conifer_shading_is_the_approved_mockups() {
+        let c = ConiferShading::shipped();
+        assert_eq!(
+            c,
+            ConiferShading {
+                outward: 0.6,
+                crown_inner_ao: 0.5,
+                crown_low_ao: 0.65,
+                needle_detail: 0.7,
+                tree_value: 0.08,
+                tree_hue: 0.04,
+                wrap: None,
+            }
+        );
+        let bad = ConiferShading {
+            wrap: Some(0.3),
+            ..c
+        };
+        assert!(bad.validate().is_err(), "the wrap term is held back");
+        let bad = ConiferShading { outward: 1.5, ..c };
+        assert!(bad.validate().is_err());
+    }
+
+    #[test]
+    fn a_pines_needles_face_out_at_least_as_the_oaks_leaves() {
+        // Design 1 measured the pine at 0.114 and the oak at 0.450.
+        let pine = mean_outward(Species::Pine);
+        let oak = mean_outward(Species::Oak);
+        assert!(pine >= oak, "pine {pine:.3} against oak {oak:.3}");
+        let krummholz = mean_outward(Species::Krummholz);
+        assert!(krummholz > 0.3, "krummholz {krummholz:.3}");
+    }
+
+    #[test]
+    fn a_conifers_snow_reads_the_cards_own_facing() {
+        // The bent normal lights the card; the snow reads `card_up`, the
+        // unbent normal's y, which still faces up on every needle card.
+        for s in [Species::Pine, Species::Krummholz] {
+            let m = build(s, 1);
+            let leaves = &m.vertices[m.bark..];
+            assert!(leaves.iter().all(|p| p.card_up >= 0.0));
+            let up = leaves.iter().map(|p| f64::from(p.card_up)).sum::<f64>() / leaves.len() as f64;
+            let lit =
+                leaves.iter().map(|p| f64::from(p.normal[1])).sum::<f64>() / leaves.len() as f64;
+            assert!(
+                up > 0.6 && lit < up,
+                "{s:?}: card up {up:.3}, lit normal up {lit:.3}"
+            );
+        }
+        // Every other species' card is lit by its own facing.
+        let oak = build(Species::Oak, 0);
+        for p in &oak.vertices {
+            assert!((p.card_up - p.normal[1]).abs() < 1e-6);
+        }
+    }
+
+    #[test]
+    fn a_pines_inner_and_lower_cards_are_darker() {
+        let m = build(Species::Pine, 0);
+        let leaves = &m.vertices[m.bark..];
+        let h = m.height / 1.02;
+        let mean = |f: &dyn Fn(&TreeVertex) -> bool| {
+            let (s, n) = leaves
+                .iter()
+                .filter(|p| f(p))
+                .fold((0.0f64, 0.0f64), |(s, n), p| (s + f64::from(p.ao), n + 1.0));
+            assert!(n > 10.0);
+            s / n
+        };
+        let r = |p: &TreeVertex| p.position[0].hypot(p.position[2]);
+        let inner = mean(&|p| r(p) < 0.5);
+        let outer = mean(&|p| r(p) > 1.2);
+        assert!(inner < outer, "inner {inner:.3}, outer {outer:.3}");
+        let low = mean(&|p| p.position[1] < h * 0.35);
+        let high = mean(&|p| p.position[1] > h * 0.65);
+        assert!(low < high, "low {low:.3}, high {high:.3}");
+        // The broadleaf keeps the mockup's root-to-tip 0.7 to 1.
+        let oak = build(Species::Oak, 0);
+        assert!(
+            oak.vertices[oak.bark..]
+                .iter()
+                .all(|p| p.ao == 0.7 || p.ao == 1.0)
+        );
+    }
+
+    #[test]
+    fn the_near_crown_shade_is_measured_off_the_leaves() {
+        // The impostors' brightness match (design 3 B): a broadleaf's near
+        // crown keeps the mockup's 0.87, as it was; a conifer's is its own
+        // leaves' mean, darker with B.
+        let models: Vec<TreeModel> = SPECIES
+            .iter()
+            .flat_map(|s| (0..VARIANTS).map(move |v| build(*s, v)))
+            .collect();
+        let measured = |s: Species| {
+            let (mut sum, mut n) = (0.0f64, 0.0f64);
+            for m in models.iter().filter(|m| m.species == s) {
+                for v in &m.vertices[m.bark..m.vertices.len() - m.vines] {
+                    sum += 0.45 + 0.55 * f64::from(v.ao);
+                    n += 1.0;
+                }
+            }
+            (sum / n) as f32
+        };
+        for s in [
+            Species::Oak,
+            Species::Birch,
+            Species::Kapok,
+            Species::Willow,
+        ] {
+            assert_eq!(near_crown_shade(&models, s), NEAR_CROWN_SHADE);
+        }
+        for s in [Species::Pine, Species::Krummholz] {
+            let shade = near_crown_shade(&models, s);
+            assert!((shade - measured(s)).abs() < 1e-6);
+            assert!(shade > 0.5 && shade < NEAR_CROWN_SHADE, "{s:?} {shade}");
+            eprintln!("{s:?}: near crown shade {shade:.4}");
         }
     }
 }

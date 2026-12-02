@@ -1,3 +1,4 @@
+use bevy::image::{ImageLoaderSettings, ImageSampler};
 use bevy::{
     asset::RenderAssetUsages,
     mesh::{MeshVertexBufferLayoutRef, PrimitiveTopology},
@@ -8,10 +9,18 @@ use bevy::{
     },
     shader::ShaderRef,
 };
-use pbd_core::{DQuat, orbit::CircularOrbit};
+use pbd_core::system::{HOME, System};
 
+/// The home system, Aubade (`intro-cutscene` design 23a): the catalog every
+/// body in the sky is drawn from.
+#[derive(Resource)]
+pub struct Aubade(pub System);
+
+/// One body of Aubade drawn in the sky (`intro-cutscene` design 23c): a sphere
+/// in its M1 map, placed every frame by [`move_bodies`]. The index is into the
+/// catalog's bodies.
 #[derive(Component)]
-pub struct MoonOrbit(CircularOrbit);
+pub struct SystemBody(pub usize);
 
 /// The star field, which is fixed in the system frame and turns with the sky.
 #[derive(Component)]
@@ -73,6 +82,8 @@ fn star_pixels(metres: f32) -> (f32, f32) {
 #[allow(clippy::too_many_arguments)]
 pub fn setup(
     mut commands: Commands,
+    assets: Res<AssetServer>,
+    aubade: Res<Aubade>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut star_materials: ResMut<Assets<StarMaterial>>,
@@ -92,17 +103,61 @@ pub fn setup(
         },
         Transform::from_translation(sun * 10_000.0).looking_at(Vec3::ZERO, Vec3::Y),
     ));
-    let moon = meshes.add(Sphere::new(850.0).mesh().ico(4).unwrap());
-    commands.spawn((
-        Mesh3d(moon),
-        MeshMaterial3d(materials.add(StandardMaterial {
-            base_color: Color::srgb(0.32, 0.39, 0.46),
-            perceptual_roughness: 1.0,
-            ..default()
-        })),
-        Transform::from_translation(Vec3::new(-16000.0, 6500.0, -19000.0) + offset),
-        MoonOrbit(CircularOrbit::new(26000.0, 8000.0, 3.8, DQuat::from_rotation_x(0.35)).unwrap()),
-    ));
+    // Every body of Aubade but Tenebris itself, a basic sphere in its map (design 23c); Lantern is
+    // the moon the sky had. Drawn whatever the camera's frustum: they are hundreds of km out.
+    let system = &aubade.0;
+    for (index, body) in system.bodies.iter().enumerate() {
+        if body.id == HOME {
+            continue;
+        }
+        let radius = body.radius_m as f32;
+        let (rings, segments) = if body.giant {
+            (body.rings, 96)
+        } else {
+            (false, 48)
+        };
+        let map = assets.load_with_settings(
+            format!("textures/bodies/map_{}.png", body.map),
+            |s: &mut ImageLoaderSettings| {
+                s.sampler = ImageSampler::nearest();
+            },
+        );
+        let mut entity = commands.spawn((
+            Name::new(body.name.clone()),
+            SystemBody(index),
+            Mesh3d(meshes.add(Sphere::new(radius).mesh().uv(segments, segments / 2))),
+            MeshMaterial3d(materials.add(StandardMaterial {
+                base_color_texture: Some(map),
+                perceptual_roughness: 1.0,
+                reflectance: 0.0,
+                ..default()
+            })),
+            Transform::from_translation(Vec3::new(0.0, -1.0e6, 0.0)),
+            bevy::camera::visibility::NoFrustumCulling,
+        ));
+        if rings {
+            // Amber's rings, 1.35 to 2.3 radii, in its equator
+            entity.with_child((
+                Mesh3d(
+                    meshes.add(
+                        Annulus::new(radius * 1.35, radius * 2.3)
+                            .mesh()
+                            .resolution(96),
+                    ),
+                ),
+                MeshMaterial3d(materials.add(StandardMaterial {
+                    base_color: Color::srgba(0.85, 0.78, 0.63, 0.55),
+                    alpha_mode: AlphaMode::Blend,
+                    double_sided: true,
+                    cull_mode: None,
+                    perceptual_roughness: 1.0,
+                    ..default()
+                })),
+                Transform::from_rotation(Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2)),
+                bevy::camera::visibility::NoFrustumCulling,
+            ));
+        }
+    }
     let mut positions = Vec::new();
     let mut corners = Vec::new();
     let mut colors = Vec::new();
@@ -162,20 +217,101 @@ pub fn setup(
     ));
 }
 
-/// The moon on its orbit, in the system frame, carried into the planet's by
-/// the spin: it crosses the sky as the planet turns under it, as the sun does.
-pub fn move_moon(
-    time: Res<pbd_app::SimulationClock>,
+/// Every body of Aubade where the catalog puts it at the clock's time, in the
+/// system frame, carried into the planet's by the spin: they cross the sky as
+/// the planet turns under them, as the sun does. The same clock as the sun's,
+/// so the star the catalog places and the sun the light comes from agree.
+pub fn move_bodies(
+    aubade: Res<Aubade>,
     frame: Res<pbd_app::PhysicsFrame>,
     render: Res<pbd_app::planet::PlanetRenderFrame>,
     sun: Res<pbd_app::sky::Sun>,
-    mut moons: Query<(&MoonOrbit, &mut Transform)>,
+    mut bodies: Query<(
+        &SystemBody,
+        &mut Transform,
+        &MeshMaterial3d<StandardMaterial>,
+    )>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
     let turn = sun.sky_rotation().as_dquat();
-    for (orbit, mut transform) in &mut moons {
-        let position = turn * orbit.0.sample(time.seconds).position;
+    let placed = aubade.0.placed(sun.clock);
+    let star = System::star_from_home(sun.clock);
+    for (body, mut transform, material) in &mut bodies {
+        let Some(at) = placed.iter().find(|p| p.index == body.0) else {
+            continue;
+        };
         // Render space: physics less the render origin, in f64.
-        transform.translation = (position - frame.0.origin - render.origin).as_vec3();
+        transform.translation = (turn * at.position_m - frame.0.origin - render.origin).as_vec3();
+        // In Tenebris's shadow, a body is dark (design 23l): the sun's light
+        // on it is the share of the star's disc the planet leaves it.
+        let lit = pbd_core::system::sunlight_past(
+            at.position_m,
+            bevy::math::DVec3::ZERO,
+            f64::from(pbd_app::planet::PLANET_RADIUS),
+            star,
+        ) as f32;
+        shade(&mut materials, &material.0, lit);
+    }
+}
+
+/// Scale a material of its own by `lit` (0..1) of the sun's light, kept
+/// over a starlit floor, changing it only when it moves: its glow is left
+/// as it is.
+pub fn shade(
+    materials: &mut Assets<StandardMaterial>,
+    handle: &Handle<StandardMaterial>,
+    lit: f32,
+) {
+    let k = lit.clamp(0.0, 1.0).max(SHADED_FLOOR);
+    let Some(m) = materials.get(handle) else {
+        return;
+    };
+    let now = m.base_color.to_linear().red;
+    if (now - k).abs() > 0.004
+        && let Some(m) = materials.get_mut(handle)
+    {
+        m.base_color = Color::linear_rgb(k, k, k);
+    }
+}
+
+/// What a body or the saucer keeps in full shadow: the starlight's share.
+pub const SHADED_FLOOR: f32 = 0.04;
+
+/// How far the star field's centre may stand from the eye, m. Within it the
+/// field stays centred on the planet as it always was, so nothing changes
+/// from the ground or in flight; past it (the intro cutscene's voyage, far
+/// out) the centre is held this far from the eye toward the planet, so the
+/// eye never leaves the 180 km sphere the stars are laid on.
+const STARS_HELD_M: f64 = 8_000.0;
+
+/// The active camera, for the star field.
+type Eyes<'w, 's> =
+    Query<'w, 's, (&'static Camera, &'static Transform), (With<Camera3d>, Without<Stars>)>;
+
+/// Keep the star field round the eye: centred on the planet while the eye is
+/// near it, and following the eye out past [`STARS_HELD_M`]. After the render
+/// origin's rebase and every camera writer, cast from f64.
+pub fn center_stars(
+    frame: Res<pbd_app::planet::PlanetRenderFrame>,
+    cameras: Eyes,
+    mut stars: Query<&mut Transform, (With<Stars>, Without<Camera3d>)>,
+) {
+    let Some(eye) = cameras
+        .iter()
+        .find(|(camera, _)| camera.is_active)
+        .map(|(_, t)| t.translation.as_dvec3())
+    else {
+        return;
+    };
+    let to_centre = frame.center - eye;
+    let length = to_centre.length();
+    let held = if length > STARS_HELD_M {
+        to_centre * (STARS_HELD_M / length)
+    } else {
+        to_centre
+    };
+    for mut transform in &mut stars {
+        transform.translation = (eye + held).as_vec3();
     }
 }
 

@@ -1,0 +1,12 @@
+// The aliens' saucer (tools/art/saucer_model.py): each mesh's name in
+// saucer.glb, the part it turns with (`ring` turns, `hull` stays still),
+// its settlement texture, its emissive map if it is lit, and its top,
+// metres. Written by the script; do not edit.
+[
+    (model: "saucer_under", part: "ring", texture: "alien_panel", glow: None, height_m: 0.550),
+    (model: "saucer_rim", part: "ring", texture: "saucer_lamps", glow: Some("saucer_lamps_glow"), height_m: 0.210),
+    (model: "saucer_upper", part: "ring", texture: "iron", glow: None, height_m: 0.800),
+    (model: "saucer_collar", part: "hull", texture: "iron", glow: None, height_m: 0.970),
+    (model: "saucer_dome", part: "hull", texture: "saucer_dome", glow: Some("saucer_dome_glow"), height_m: 1.960),
+    (model: "saucer_well", part: "hull", texture: "alien_panel", glow: Some("alien_panel"), height_m: 0.540),
+]

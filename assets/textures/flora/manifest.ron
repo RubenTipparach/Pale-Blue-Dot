@@ -1,0 +1,8 @@
+// The detailed trees' own tiles that the atlas does not hold
+// (pbd_core::tree_kit::KIT_TILES). 32 x 32, nearest-sampled; repeat_m is
+// one card's length, as the settlement set's needles.
+[
+    (name: "bark_birch", width: 32, height: 32, repeat_m: 1.0),
+    (name: "bark_palm", width: 32, height: 32, repeat_m: 1.0),
+    (name: "needles_ramp", width: 32, height: 32, repeat_m: 1.0),
+]

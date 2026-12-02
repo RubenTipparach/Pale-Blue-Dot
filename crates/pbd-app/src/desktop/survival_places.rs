@@ -50,6 +50,7 @@ impl Plugin for SurvivalPlacesPlugin {
                 offer_places.in_set(pbd_app::interact::InteractSet::Offer),
                 use_places.after(pbd_app::interact::InteractSet::Resolve),
                 lay_bedroll,
+                scripted_bedroll.before(lay_bedroll),
                 step_stills,
                 draw_bedroll,
                 draw_still_water,
@@ -243,13 +244,14 @@ fn use_places(
     mut hotbar: ResMut<Hotbar>,
     mut survival: ResMut<Survival>,
     mut did: MessageWriter<pbd_app::missions::Did>,
-    (aim, fine, contact, walking, mut sun, air): (
+    (aim, fine, contact, walking, mut sun, air, mut intro): (
         Res<Aim>,
         Option<Res<PlanetFine>>,
         Option<Res<PlanetContact>>,
         Option<Res<WalkingState>>,
         ResMut<pbd_app::sky::Sun>,
         Option<Res<pbd_app::atmosphere::Air>>,
+        Option<ResMut<super::intro::IntroCutscene>>,
     ),
     walkers: Query<&avian3d::prelude::Position, With<Walker>>,
     space: pbd_app::SimSpace,
@@ -290,6 +292,17 @@ fn use_places(
                 conditions.exposure.worn = play::WornRecord::of(&save).worn();
                 places::sleep_through(&mut save, &conditions, secs);
                 survival.vitals = save.vitals();
+            }
+            // The world's first sleep plays the intro cutscene (`intro-cutscene`
+            // design 23g); it moves the clock on and counts the sleep when it ends.
+            if !save.intro_played()
+                && let Some(intro) = intro.as_deref_mut()
+                && intro.can_start()
+            {
+                save.mark_intro_played();
+                intro.start_after_sleep(secs);
+                info!("SLEEP at {hour:.2} plays the intro");
+                return;
             }
             sun.clock.advance(secs);
             let after = save.vitals();
@@ -442,6 +455,66 @@ fn lay_bedroll(
             "bedroll",
             1,
         ));
+    }
+}
+
+/// MEASUREMENT (`intro-cutscene` design 23o, the first sleep played through):
+/// `PBD_LAY_BEDROLL=<capture frame>` gives the player a bedroll in the
+/// selected slot on that frame and lays it a step ahead as the right button
+/// would, so a `PBD_KEY_SCRIPT` F a little later sleeps in it through the
+/// game's own Sleep. Nothing reads it in the game.
+#[allow(clippy::too_many_arguments)]
+fn scripted_bedroll(
+    state: Option<Res<super::CaptureState>>,
+    walking: Option<Res<WalkingState>>,
+    contact: Option<Res<PlanetContact>>,
+    mut save: ResMut<WorldSave>,
+    mut hotbar: ResMut<Hotbar>,
+    walkers: Query<&avian3d::prelude::Position, With<Walker>>,
+    space: pbd_app::SimSpace,
+    at_frame: Local<std::sync::OnceLock<Option<u32>>>,
+    mut gained: MessageWriter<pbd_app::hotbar::Gained>,
+    mut did: MessageWriter<pbd_app::missions::Did>,
+) {
+    let Some(frame) = *at_frame.get_or_init(|| {
+        std::env::var("PBD_LAY_BEDROLL")
+            .ok()
+            .and_then(|f| f.trim().parse().ok())
+    }) else {
+        return;
+    };
+    if state.is_none_or(|s| s.frame != frame) {
+        return;
+    }
+    let (Some(walking), Some(contact), Ok(position)) = (walking, contact, walkers.single()) else {
+        return;
+    };
+    let held = hotbar.0.selected();
+    if hotbar.0.give(Item::Good(Good::BEDROLL), 1) > 0 {
+        return;
+    }
+    let slot =
+        (0..10).find(|&i| hotbar.0.get(i).map(|s| s.item) == Some(Item::Good(Good::BEDROLL)));
+    hotbar.0.select(slot.unwrap_or(held));
+    let o = space.origin();
+    let up = o.up_at(position.0);
+    let (heading, _) = walking.view();
+    if let Some(ground) = ground_ahead(&contact, &space, position.0, up, heading) {
+        let laid = places::lay_bedroll(&mut save, &mut hotbar.0, o.to_world(ground), heading);
+        info!("SCRIPTED bedroll laid: {laid}");
+        if laid {
+            // as the game's own making and laying count it for the missions
+            gained.write(pbd_app::hotbar::Gained {
+                item: Item::Good(Good::BEDROLL),
+                count: 1,
+                how: pbd_app::hotbar::How::Made,
+            });
+            did.write(pbd_app::missions::Did::new(
+                pbd_core::missions::Kind::Place,
+                "bedroll",
+                1,
+            ));
+        }
     }
 }
 

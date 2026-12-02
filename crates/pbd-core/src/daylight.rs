@@ -180,6 +180,43 @@ impl Clock {
     pub fn elevation(self, up: Vec3) -> f32 {
         self.sun().dot(up.normalize_or(Vec3::Y))
     }
+    /// Seconds from now to the next first light at a point (`up`, the
+    /// planet's frame): the first time after now that the sun climbs past
+    /// `degrees` over its horizon there. If it already stands higher, the
+    /// next morning's, after it has set. Searched in 10 s steps over two
+    /// days, then refined to a second; `None` where it never rises (a pole
+    /// in its winter).
+    pub fn to_first_light(self, up: Vec3, degrees: f32) -> Option<f32> {
+        let line = degrees.to_radians().sin();
+        let at = |s: f32| {
+            let mut c = self;
+            c.advance(s);
+            c.elevation(up) - line
+        };
+        let step = 10.0_f32;
+        let mut was_below = at(0.0) < 0.0;
+        let mut s = 0.0_f32;
+        while s < 2.0 * DAY_S {
+            let next = s + step;
+            let below = at(next) < 0.0;
+            if was_below && !below {
+                let (mut lo, mut hi) = (s, next);
+                while hi - lo > 1.0 {
+                    let mid = (lo + hi) / 2.0;
+                    if at(mid) < 0.0 {
+                        lo = mid;
+                    } else {
+                        hi = mid;
+                    }
+                }
+                return Some(hi);
+            }
+            was_below = below;
+            s = next;
+        }
+        None
+    }
+
     /// How much it is day at a point, 0..1, from the sun's elevation there:
     /// the terrain shader's `smoothstep(-0.13, 0.20, sun_elevation)`, so a
     /// thing the terrain pass does not draw sees the same dusk the ground
@@ -214,6 +251,27 @@ pub const DUSK_OFF: f32 = 0.10;
 
 #[cfg(test)]
 mod tests {
+
+    /// The intro's night ends at the camp's first light, a few degrees up,
+    /// from the evening and from the middle of the day alike.
+    #[test]
+    fn first_light_is_the_next_sunrise_at_the_point() {
+        let up = Vec3::new(0.2, -0.4, 0.9).normalize();
+        for hour in [22.0, 2.0, 13.0] {
+            let clock = Clock::at(3, hour);
+            let s = clock.to_first_light(up, 8.0).expect("it rises");
+            assert!(s > 0.0 && s < 1.5 * DAY_S, "{hour}: {s}");
+            let mut morning = clock;
+            morning.advance(s);
+            let e = morning.elevation(up);
+            assert!((e - 8.0_f32.to_radians().sin()).abs() < 0.01, "{e}");
+            assert!(morning.daylight(up) > 0.85);
+            // rising: a little before, lower
+            let mut before = clock;
+            before.advance(s - 30.0);
+            assert!(before.elevation(up) < e);
+        }
+    }
     use super::*;
 
     /// The survival heat runs (`survival-mode` design, "Run 7"): the year is

@@ -139,5 +139,23 @@
     (name: "millwheel", width: 32, height: 32, repeat_m: 1.0),
     // `early-power` design 4 to 6: drawn by tools/art/early_power_art.py.
     (name: "copperwire", width: 32, height: 32, repeat_m: 0.25),
+    // `intro-cutscene` design 23i: the saucer's and the cabin's, drawn by
+    // tools/art/saucer_art.py (alien_panel and alien_glyph are M41's own).
+    (name: "alien_panel", width: 32, height: 32, repeat_m: 2.0),
+    (name: "alien_glyph", width: 32, height: 32, repeat_m: 0.0),
+    (name: "saucer_dome", width: 96, height: 32, repeat_m: 0.0),
+    (name: "saucer_dome_glow", width: 96, height: 32, repeat_m: 0.0),
+    (name: "saucer_lamps", width: 32, height: 8, repeat_m: 0.0),
+    (name: "saucer_lamps_glow", width: 32, height: 8, repeat_m: 0.0),
+    (name: "cabin_wall", width: 64, height: 64, repeat_m: 0.0),
+    (name: "cabin_floor", width: 32, height: 32, repeat_m: 1.6),
+    (name: "vortex_streaks", width: 32, height: 32, repeat_m: 0.0),
+    (name: "city_facade", width: 32, height: 32, repeat_m: 3.0),
+    (name: "city_facade_glow", width: 32, height: 32, repeat_m: 3.0),
+    (name: "city_panel", width: 32, height: 32, repeat_m: 4.0),
+    (name: "city_pad", width: 32, height: 32, repeat_m: 4.0),
+    (name: "city_roof", width: 32, height: 32, repeat_m: 4.0),
+    (name: "city_vent", width: 32, height: 32, repeat_m: 2.0),
+    (name: "solar_panel", width: 32, height: 32, repeat_m: 2.0),
   ],
 )
