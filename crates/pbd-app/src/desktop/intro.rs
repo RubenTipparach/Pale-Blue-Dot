@@ -1549,15 +1549,32 @@ pub fn lights(intro: Res<IntroCutscene>, mut near: ResMut<pbd_app::carried_light
             1.0
         };
         let beam = f.beam.0.max(come * 0.6);
+        let foot = super::intro_models::BEAM_FOOT;
+        let foot = [foot.red, foot.green, foot.blue];
+        // The sleeper in the light: lit from above by it as they rise (23v).
+        if let shots::Sleeper::Lifted { feet, .. } = f.sleeper {
+            near.0.push((
+                pbd_core::light::Carried {
+                    at: (feet + camp.up * 2.1).as_vec3(),
+                    colour: foot.map(|c| c * 3.2 * f.beam.0 as f32),
+                },
+                3.5,
+            ));
+        }
         near.0
             .push(light(DVec3::new(0.0, 3.0, 0.0), mint, 2.5 * beam, 16.0));
         // the beam's foot lights the camp warm, as its light is there (23v)
-        let foot = super::intro_models::BEAM_FOOT;
-        near.0.push(light(
-            DVec3::new(0.0, 0.8, 0.0),
-            [foot.red, foot.green, foot.blue],
-            1.6 * f.beam.0,
-            6.0,
+        near.0
+            .push(light(DVec3::new(0.0, 0.8, 0.0), foot, 1.6 * f.beam.0, 6.0));
+        // The well's glow on the hull round the opening, brightest at its rim
+        // and fading outward (23v): a light just under the belly.
+        let rim = [1.0_f32, 0.97, 0.88];
+        near.0.push((
+            pbd_core::light::Carried {
+                at: (at - camp.up * 1.3).as_vec3(),
+                colour: rim.map(|c| c * 1.8 * beam as f32),
+            },
+            4.5,
         ));
     }
 }
@@ -1699,8 +1716,11 @@ pub fn stage_sound(
             // the pool where it lands, a little over the ground
             transform.translation = Vec3::new(0.0, -0.7 - len as f32 + 0.15, 0.0);
         } else {
-            transform.translation = Vec3::new(0.0, -0.7 - len as f32 / 2.0, 0.0);
-            transform.scale = Vec3::new(1.0, len.max(0.01) as f32, 1.0);
+            // from inside the well, its source, to the ground (design 23v)
+            let top = super::intro_models::BEAM_TOP_Y;
+            let whole = (len as f32 + 0.7 + top).max(0.01);
+            transform.translation = Vec3::new(0.0, top - whole / 2.0, 0.0);
+            transform.scale = Vec3::new(1.0, whole, 1.0);
         }
         // as bright as the beam is on (design 23v)
         let want = bright.0 * beam as f32;

@@ -975,6 +975,25 @@ also needs Fire and is a trunk leaf.
        Verify: the wide shot, the view up the beam from the sleeper and the
        sleeper rising in it, before and after
        (`step6-beam-volumetric-*.png`), against the poster.
+       **Then (owner, on the first beam: "now bottom of the saucer looks
+       weird, there should be a light in the opening too", and "light should
+       envelop the player too"):**
+       - The well is the light's source: low over the ground its ceiling is
+         drawn as a light, bright teal-white, and the beam starts inside the
+         well, just under the ceiling, brightest there and fading over its
+         first metres, so light pours out of the opening with no dark gap.
+         A warm-white light just under the belly lights the hull round the
+         opening, brightest at its rim (`step6-beam-well-wide.png`,
+         `step6-beam-well-well-closeup.png`).
+       - The sleeper is in the light, not cut out of it: from outside, the
+         beam is drawn on the cone's near faces, so its haze and its dust lie
+         over the figure standing in it; and a warm light in the light field
+         over the rising sleeper lights their head and shoulders as the
+         ground is lit (`step6-beam-well-sleeper-enveloped.png`). The "dark
+         figure" reading above is dropped. A clip of the light behind the
+         figure by a capsule round it was tried and dropped: it drew the
+         capsule, not the figure (the scene's depth is not available to the
+         beam's material without a depth prepass on the camera).
 
     x. **Each visited world at its own size** (owner, 2026-12-02). The sizes:
        Tenebris 4,800 m at level 11 and Solaria the same (2.833 m cells);
