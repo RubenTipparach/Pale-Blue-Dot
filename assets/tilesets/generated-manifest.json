@@ -12,16 +12,16 @@
     "desert": {
       "width": 1254,
       "height": 1254,
-      "bytes": 2284134,
-      "sha256": "14927b1064d0d2ba23318d43dfc66f19c43e7ee9cbe7bdc455051bff0b0988be",
+      "bytes": 2029481,
+      "sha256": "5831c6593d2ad73d2dff78c5d4dcdade33cccddb298cee66cc21ccd3ae488dd3",
       "exact_four_by_four_pixel_grid": false,
       "production_approved": false
     },
     "mountains": {
       "width": 1254,
       "height": 1254,
-      "bytes": 2419415,
-      "sha256": "1276e8c1f3c7880998d9486084cddecda6243aff78f9e9fbe3780e58c6ba578f",
+      "bytes": 2260954,
+      "sha256": "87b6b9a610de5fc2516a99d1b0d1f898401f5e1e62ad0e399c1721639ab707c0",
       "exact_four_by_four_pixel_grid": false,
       "production_approved": false
     },
@@ -60,8 +60,8 @@
     "beach": {
       "width": 1254,
       "height": 1254,
-      "bytes": 2727152,
-      "sha256": "b8ee6c1d11b1c9b6bb2ef56c89c7fb7a516376d226668f73872d97b439814dc2",
+      "bytes": 2260824,
+      "sha256": "43c55e9f6f48dec2da721536ba744c352ca3666b08e56a592d65b8202ce8a4ad",
       "exact_four_by_four_pixel_grid": false,
       "production_approved": false
     },
@@ -111,6 +111,22 @@
       "bytes": 2672567,
       "sha256": "fc5fd5af4f725e265fcb6828e78b63408c461598c5b064bc156790f5356491fe",
       "exact_four_by_four_pixel_grid": false,
+      "production_approved": false
+    },
+    "umber_grove": {
+      "width": 1280,
+      "height": 1280,
+      "bytes": 34417,
+      "sha256": "c69522dd5286a7011239701bd89e0f328d78016e2589dc89398c0f81c0febed7",
+      "exact_four_by_four_pixel_grid": true,
+      "production_approved": false
+    },
+    "verdigris_garden": {
+      "width": 1280,
+      "height": 1280,
+      "bytes": 37058,
+      "sha256": "f06219c47e77fe078683ad74922b3ce05167d5da18c9bc232cf341e7cc8ba139",
+      "exact_four_by_four_pixel_grid": true,
       "production_approved": false
     }
   }

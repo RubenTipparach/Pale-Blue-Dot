@@ -487,6 +487,74 @@
         "dark chondrules"
       ],
       "image": "asteroid.png"
+    },
+    {
+      "id": "umber_grove",
+      "planet": "Sequoia",
+      "name": "Sequoia umber grove",
+      "colors": [
+        "#52302a",
+        "#a9845a",
+        "#c0603a",
+        "#e89aaa"
+      ],
+      "surface": "tan sod",
+      "soil": "wine brown humus",
+      "rock": "blue green stone",
+      "accent": "rust crowns and glowing pink caps",
+      "tiles": [
+        "tan sod",
+        "sod over humus side",
+        "wine humus",
+        "blue green stone",
+        "copper in stone",
+        "giant mushroom stalk",
+        "redwood bark",
+        "redwood end grain",
+        "rust crown",
+        "glowing cap skin",
+        "mossy stone",
+        "tan turf",
+        "sod pebbles",
+        "redwood boards",
+        "tilled humus",
+        "root web"
+      ],
+      "image": "umber_grove.png"
+    },
+    {
+      "id": "verdigris_garden",
+      "planet": "Solaria",
+      "name": "Solaria verdigris garden",
+      "colors": [
+        "#2f7f78",
+        "#503850",
+        "#767290",
+        "#e0c8f0"
+      ],
+      "surface": "teal meadow",
+      "soil": "plum loam",
+      "rock": "lilac grey stone",
+      "accent": "lilac blossom",
+      "tiles": [
+        "teal meadow",
+        "meadow over loam side",
+        "plum loam",
+        "lilac stone",
+        "verdigris in stone",
+        "pale clay",
+        "silver bark",
+        "silver end grain",
+        "teal leaves",
+        "blossom crown",
+        "teal mossy stone",
+        "flowered meadow",
+        "meadow pebbles",
+        "silver boards",
+        "tilled loam",
+        "root web"
+      ],
+      "image": "verdigris_garden.png"
     }
   ]
 }

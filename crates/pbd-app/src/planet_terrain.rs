@@ -214,13 +214,15 @@ pub const PLACED_SHEET_SHIFT: u32 = 26;
 const _: () = assert!(PLACED_SHEET_SHIFT > FLOODED_BIT && PLACED_SHEET_SHIFT + 4 <= 30);
 
 /// The placed-sheet field's spare value: "this stone is ore" (`flora-v2`
-/// design 12.12). A sheet plus one is 1 to 14, so 15 is never a sheet; a
+/// design 12.12). A sheet plus one is 1 to 14 (the two sheets past those
+/// are never marked), so 15 is never a sheet; a
 /// layer marked with it keeps the stone's render code and is drawn from its
 /// biome's stone tile with ore flecks. Generated veins and placed ore both
 /// carry it ([`crate::planet::column::drawn_sheet_mark`]).
 pub const ORE_SHEET: u32 = 15;
-// No tileset, plus one, may reach the mark: a fifteenth sheet widens the field.
-const _: () = assert!(TILESETS.len() < ORE_SHEET as usize && ORE_SHEET < 16);
+// The sheets past the fourteenth (Sequoia's and Solaria's own, design 23y)
+// never reach the mark: `planet::column::placed_sheet` gives them nought.
+const _: () = assert!(TILESETS.len() <= 16 && ORE_SHEET < 16);
 
 /// The bit of a record's material word that says water stands on the cell,
 /// so nothing grows there (`flora-v2` 12.11).
@@ -331,7 +333,7 @@ pub fn render_code(material: Material) -> u32 {
 /// the names rather than storing a manifest, so there is no third file to fall
 /// out of step; `the_atlas_holds_the_tilesets_this_names` reads the real
 /// directory and the real PNG and holds them together.
-pub const TILESETS: [&str; 14] = [
+pub const TILESETS: [&str; 16] = [
     "asteroid",
     "basalt_wastes",
     "beach",
@@ -346,6 +348,10 @@ pub const TILESETS: [&str; 14] = [
     "sporewood",
     "swamp",
     "tundra",
+    // Sequoia's and Solaria's own (`intro-cutscene` design 23y,
+    // `tools/art/flora_sheets.py`): named to sort last, so no slot moves.
+    "umber_grove",
+    "verdigris_garden",
 ];
 
 /// Where a tileset sits in `atlas.png`, by its name.

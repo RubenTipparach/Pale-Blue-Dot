@@ -183,13 +183,19 @@ pub fn placed_sheet(column: &Column, layer: usize) -> u32 {
         return 0;
     }
     let material = column.material(layer);
-    if let Some(own) = column::own_sheet(material) {
-        return super::terrain::sheet_index(own) + 1;
-    }
-    column::home_biome(material).map_or(0, |home| tileset_slot(home) + 1)
+    let mark = if let Some(own) = column::own_sheet(material) {
+        super::terrain::sheet_index(own) + 1
+    } else {
+        column::home_biome(material).map_or(0, |home| tileset_slot(home) + 1)
+    };
+    // The nibble holds the first fourteen sheets; a top placed from one of
+    // the last two (Sequoia's and Solaria's own, `intro-cutscene` design
+    // 23y) is drawn from the biome it lies in, as a generated top is.
+    if mark >= super::terrain::ORE_SHEET { 0 } else { mark }
 }
-// Every sheet, plus one, fits its nibble, and so the record's four bits.
-const _: () = assert!(super::terrain::TILESETS.len() < 16);
+// The first fourteen sheets, plus one, fit the nibble under the ore mark;
+// the atlas holds sixteen.
+const _: () = assert!(super::terrain::TILESETS.len() <= 16);
 
 /// What the per-layer sheet field and the record's sheet bits carry for a
 /// layer: [`ORE_SHEET`] for ore, generated in a vein or placed (`flora-v2`
