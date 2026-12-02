@@ -1588,6 +1588,106 @@ also needs Fire and is a trunk leaf.
          farm on any other generator; a farm's fields are tilled, its lanes
          and yard not; the same seed lays the same farm; the data validates.
        - Previews: `preview-solaria-towns-{orbit,1km,ground}.png` (3003).
+24. **Metropoline's look: a high-tech city under a hazy brown sky** (owner,
+    2026-12-02: "Metropoline should have high tech buildings can you make
+    some mockups of that? ITs sky should be a hazy brown, dense volumetric
+    fog"). Mocked up in M41 version 25's METROPOLINE tab
+    (`intro-cutscene/metropoline.js`, `intro-cutscene/hexbuild.js`), in
+    place of version 6's city kit tab. Not in the game yet: today the game's
+    Metropoline (generator 4003, 9,600 m) has eight cities of the ordinary
+    medieval towns (23y), and its sky at noon is a flat grey-lavender.
+    - **On the grid, one form each.** A building stands on a cluster of
+      cells (every cell within k steps of one cell), and its walls follow
+      the cluster's zigzag outline. It is one loft up that outline: sections
+      scaled about the centre at their foot and head, so a taper, a chamfer
+      or a setback ledge continues the same faces. Storeys are 3 m (three of
+      the game's 1 m layers); the tallest top is about 320 m, under the
+      column's +359 m.
+    - **Five kinds.** The spire (k 4 to 6, 204 to 282 m): a two-storey shop
+      podium, a finned glass shaft, a chamfer in, an upper shaft, a lit crown
+      and a needle with an aircraft light. The glass tower (k 2 to 4, 72 to
+      186 m): a shop storey, a shaft finned every other edge, a crown. The
+      hab block (k 2 or 3, 24 to 60 m): flats over shops, most of the city.
+      The arcology (k 30, 170 m across, about 200 m high): ten terraces of
+      five storeys, each leaning in and stepping back onto a garden ledge
+      with lamps, a glass lantern and crown on top. Skyways: six-sided tubes
+      with a lit strip between towers, and an elevated way at 27 m down the
+      avenue on single-cell pylons. Street lamps are one tapering shaft
+      flaring into a lit hood.
+    - **Textures.** `tools/art/metropoline_art.py`: ten 32 px tiles, a 3 m
+      storey each, in one palette for a brown sky (smoked bronze glass,
+      bronze, umber, warm amber light and a little teal), each lit face with
+      a `_glow` twin for night. A share of tiles is lit, picked per tile by
+      a hash, so the repeat never shows.
+    - **The plan.** A core and five satellite cores sprawl to 6 km, cut into
+      districts by avenues along the cells' three directions every 420 m.
+      Round the landmarks the fill is ten prototype buildings repeated
+      (instanced), thinning past 1.8 km where the fog takes it. In the game
+      this is the towns' generator's job, with the planet renderer's tiers
+      far off.
+    - **The air is volumetric.** After the scene a full-screen pass reads
+      the depth and marches each pixel's ray (40 steps, spaced by the square
+      so they crowd near the eye) through a haze of two layers: one dense at
+      the ground (0.0048 /m, scale height 130 m) broken into banks by drifting
+      3D noise, so the towers' feet stand in it and their tops come out, and
+      a thin one up to the sky (0.00008 /m, 1,700 m) that turns the horizon
+      and the far towers brown. By day the haze is lit by the hidden sun with
+      forward scattering; at night it is lit from below by the city (amber,
+      falling off with height and with distance from the core). Each of the
+      24 nearest lamps adds its halo in closed form (the integral of a point
+      light's in-scattering along the ray); the bright windows bloom into
+      the fog, more where the fog is thicker. The sky behind is the same
+      haze, dark brown at night with no stars through it.
+    - **Seen three ways** in the one view: ORBIT (the 9,600 m world, cities
+      grey sprawls under a blotched brown haze by day and lights by night),
+      1 KM (the core and its sprawl into the haze), STREET (1.7 m on the
+      avenue). The ground is bent onto the sphere in the vertex shader.
+      Night is the default, as the cutscene comes down on the night side.
+    - For the game, when it is asked for: the buildings as baked pieces
+      placed by the towns' generator on the cell grid (houses stay code, the
+      CLAUDE.md exception, so a tower is the building planner's pieces); the
+      haze as Metropoline's sky look and the volumetric pass the rain volume
+      already is; the halos from the lamps the cell light field knows.
+
+25. **Solaria's garden rings** (owner, 2026-12-02: "mockup the torus garden
+    stations please"). Mocked up in M41 version 25's GARDEN RINGS tab
+    (`intro-cutscene/rings.js`), and the same stations replace the
+    cutscene's twelve leafy tori round the green world.
+    - **The hex torus.** A torus has Euler characteristic 0, so it takes a
+      tiling of hexagons alone, with none of the sphere's twelve pentagons:
+      the game's offset grid wrapped both ways, N = 532 cells round the ring
+      by M = 54 rows round the tube. M is even, so the half-cell shift of the
+      odd rows closes round the tube with no twist. Cells are 2.833 m (the
+      ring's centre-line radius R = 239.9 m is N cells' width) and rows
+      2.454 m (the tube's radius r = 21.1 m is M rows), with 1 m layers.
+    - **The spread, measured.** r/R = 0.088. A cell round the ring is
+      2.584 m on the tube's inner side and 3.082 m on its outer, ±8.8% about
+      2.833 m, a ratio (R+r)/(R-r) of 1.193; the game's sphere spans 2.595 to
+      3.101 m (-8.4% to +9.5%), so the ring's cells vary no more than the
+      planet's. The info modal reads these off the page's own torus.
+    - **Built flat, carried round.** The station is built on the flat grid
+      (x round the ring, z round the tube, y up off the floor) with the
+      game's columns, tree and lamp post, then every vertex is carried onto
+      the torus, so the beds, terraces and trees are the game's own shapes
+      bent with the ring.
+    - **The station.** Spin is gravity (1 g on the floor at one turn in 32 s),
+      so the floor is the tube's outer side and up is toward the hub. The
+      floor: a water channel down the middle, paths with lamp posts, raised
+      plank beds a layer up with crop beds between and cross paths every 14
+      cells, and dressed-stone terraces two and three layers up the walls,
+      with lawns and trees, in Solaria's yellow-green (the game's grass,
+      leaves, turf and meadow tinted). The walls are the hull, 2.5 m thick,
+      with rows of windows lit at night inside and out. The glazing faces the
+      hub over the gardens: a triangulated frame under structural hoops every
+      36 cells and two rim beams. Six spokes run to the hub and its dock.
+      New tiles (hull, its glow, the glazing) by `tools/art/garden_ring_art.py`.
+    - **Seen three ways**: ORBIT (twelve stations at 7,600 m round the game's
+      4,800 m Solaria, with its purple sea and yellow-green land of 23y),
+      STATION (one close, the planet behind), INSIDE (on
+      the path, looking along the floor as it curves up ahead, the glazing
+      overhead). Day and night (night: the ring in Solaria's shadow, lamps
+      and windows lit). The rings turn at their 1 g rate; inside, the camera
+      turns with the ring.
 
 ## Open questions (recommendations taken, ask only with screenshots)
 

@@ -174,3 +174,18 @@ now." Written up in the design before code.
   towns' generator (a plain night world stands in), a far star's colour on
   the terrain's sun, and the owner's look at the step 6 screenshots.
 
+## 24. Metropoline's high-tech look and Solaria's garden rings (design 24, 25)
+
+- [x] 24.1 Mock up Metropoline's high-tech city under a hazy brown sky with
+  volumetric fog: M41 version 25's METROPOLINE tab (orbit, 1 km, street;
+  day and night), textures from `tools/art/metropoline_art.py`. GPU shots
+  `docs/screenshots/m41-v25/metropoline-*`.
+- [x] 24.2 Mock up Solaria's garden rings on a hex torus: M41 version 25's
+  GARDEN RINGS tab (orbit, station, inside; day and night), textures from
+  `tools/art/garden_ring_art.py`; the cutscene's tori replaced. GPU shots
+  `docs/screenshots/m41-v25/rings-*`.
+- [ ] 24.3 The owner's look at both tabs (the tracker's M41 review).
+- [ ] 24.4 In the game, when asked: Metropoline's towers from the towns'
+  generator, its brown haze as its sky look with the volumetric pass; the
+  garden rings as stations round Solaria.
+
