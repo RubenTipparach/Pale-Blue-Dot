@@ -19,7 +19,7 @@
 //! already assumes.
 
 use super::GpuCell;
-use super::terrain::{PLANET_RADIUS, render_code, terrain_config, tileset_slot};
+use super::terrain::{planet_radius, render_code, terrain_config, tileset_slot};
 use crate::config::ColumnSettings;
 use bevy::prelude::Vec3;
 use bytemuck::{Pod, Zeroable};
@@ -1270,7 +1270,7 @@ impl ColumnTier {
                 columns: &self.columns,
                 neighbors: &self.sides,
                 centres: &self.centres,
-                radius: PLANET_RADIUS,
+                radius: planet_radius(),
             },
             sun,
             light,
@@ -1286,7 +1286,7 @@ impl ColumnTier {
             .filter(|l| l.level > flora::GLOW_FLOWER_LEVEL)
             .map(|l| pbd_core::lamp_bake::Lamp {
                 slot: l.slot,
-                at: l.direction * (PLANET_RADIUS + l.altitude),
+                at: l.direction * (planet_radius() + l.altitude),
                 level: l.level as f32 / 14.0,
             })
             .collect();
@@ -1295,7 +1295,7 @@ impl ColumnTier {
                 columns: &self.columns,
                 neighbors: &self.sides,
                 centres: &self.centres,
-                radius: PLANET_RADIUS,
+                radius: planet_radius(),
             },
             &lamps,
         )
@@ -1755,7 +1755,7 @@ pub(crate) fn reach_rings(records: &[GpuColumn], centres: &[Vec3], reach_m: f32)
         // and so cuts nothing short.
         return records.len();
     }
-    let lowest = crate::planet::PLANET_RADIUS + pbd_core::column::BASE_M as f32;
+    let lowest = crate::planet::planet_radius() + pbd_core::column::BASE_M as f32;
     let span = reach_m.max(0.0) / lowest + 2.0 * wide / 3f32.sqrt();
     (span / (narrow * 3f32.sqrt() / 2.0)).ceil() as usize + 2
 }
@@ -2144,7 +2144,7 @@ pub fn build(
     edits: &Edits,
 ) -> ColumnTier {
     let anchor = anchor.normalize_or(Vec3::Y);
-    let reach = (settings.reach_m.max(0.) / PLANET_RADIUS).cos();
+    let reach = (settings.reach_m.max(0.) / planet_radius()).cos();
     build_with(
         anchor,
         finest,
@@ -2214,7 +2214,7 @@ pub fn build_with(
             key,
             settings.glow_flower_chance,
             &edits.glow,
-            direction.normalize_or(Vec3::Y).angle_between(anchor) * PLANET_RADIUS,
+            direction.normalize_or(Vec3::Y).angle_between(anchor) * planet_radius(),
         );
         // A cell the player marked for paving (`townsfolk` design 39a).
         cell.spare[2] = mark_bits(cell, key);
@@ -2688,7 +2688,7 @@ mod tests {
     /// m), 48 m is some twenty rings, and a longer reach is never fewer.
     #[test]
     fn reach_rings_cover_the_reach() {
-        let spacing = 2.833 / crate::planet::PLANET_RADIUS;
+        let spacing = 2.833 / crate::planet::planet_radius();
         let centres = [
             Vec3::X,
             bevy::prelude::Quat::from_rotation_z(spacing) * Vec3::X,
@@ -2730,7 +2730,7 @@ mod tests {
         let records = tier.gpu_records_with_reach(reach_m);
         let own: Vec<u16> = tier.gpu_records().iter().map(record_top).collect();
         let rings = reach_rings(tier.gpu_records(), &tier.centres, reach_m);
-        let lowest = crate::planet::PLANET_RADIUS + pbd_core::column::BASE_M as f32;
+        let lowest = crate::planet::planet_radius() + pbd_core::column::BASE_M as f32;
         let span = (reach_m + 2.0 * 3.2) / lowest;
         let mut worst = 0;
         for (i, record) in records.iter().enumerate() {
@@ -2787,14 +2787,14 @@ mod tests {
         let finest = set.finest_records();
         assert!(!tier.columns.is_empty(), "the tier must hold columns");
         let reach_m = ColumnSettings::default().reach_m;
-        let reach = reach_m / PLANET_RADIUS;
+        let reach = reach_m / planet_radius();
         for (index, cell) in finest.iter().enumerate() {
             let direction = Vec3::from_slice(&cell.direction_height[..3]);
             let angle = direction.dot(anchor).clamp(-1., 1.).acos();
             // A cell sitting exactly on the boundary is either, so the claim is
             // made a tile clear of it on both sides. Pinning the boundary cell
             // itself would be pinning a float comparison, not the tier.
-            let margin = lod::tile_width_m(lod::FINEST_LEVEL) / PLANET_RADIUS;
+            let margin = lod::tile_width_m(lod::finest_level()) / planet_radius();
             if (angle - reach).abs() < margin {
                 continue;
             }
@@ -2803,7 +2803,7 @@ mod tests {
                 tier.column(index).is_some(),
                 inside,
                 "a cell {:.0} m out against a {reach_m} m tier",
-                angle * PLANET_RADIUS
+                angle * planet_radius()
             );
             assert_eq!(
                 slot_of(cell).is_some(),
@@ -2851,9 +2851,9 @@ mod tests {
                 // stale index into a set that has moved.
                 let here = Vec3::from_slice(&finest[index].direction_height[..3]);
                 let there = Vec3::from_slice(&finest[neighbor].direction_height[..3]);
-                let gap = here.distance(there) * PLANET_RADIUS;
+                let gap = here.distance(there) * planet_radius();
                 assert!(
-                    gap < 2.0 * lod::tile_width_m(lod::FINEST_LEVEL),
+                    gap < 2.0 * lod::tile_width_m(lod::finest_level()),
                     "side {side} is {gap:.2} m away"
                 );
                 checked += 1;
@@ -2904,7 +2904,7 @@ mod tests {
         let tier = set.take_columns();
         let finest = set.finest_records();
         let reach = ColumnSettings::default().reach_m;
-        let inner = (reach - 3.0 * lod::tile_width_m(lod::FINEST_LEVEL)) / PLANET_RADIUS;
+        let inner = (reach - 3.0 * lod::tile_width_m(lod::finest_level())) / planet_radius();
         let mut checked = 0;
         for (index, &slot) in tier.slots.iter().enumerate() {
             if slot == usize::MAX {
@@ -3325,7 +3325,7 @@ mod tests {
     fn interior_cell(set: &lod::FineSet, anchor: Vec3) -> usize {
         let finest = set.finest_records();
         let reach = ColumnSettings::default().reach_m;
-        let inner = (reach - 4.0 * lod::tile_width_m(lod::FINEST_LEVEL)) / PLANET_RADIUS;
+        let inner = (reach - 4.0 * lod::tile_width_m(lod::finest_level())) / planet_radius();
         (0..finest.len())
             .find(|&index| {
                 let cell = &finest[index];
@@ -3540,7 +3540,7 @@ mod tests {
         let finest = set.finest_records();
         for (index, cell) in finest.iter().enumerate() {
             let direction = Vec3::from_slice(&cell.direction_height[..3]);
-            let m = direction.dot(anchor).clamp(-1., 1.).acos() * PLANET_RADIUS;
+            let m = direction.dot(anchor).clamp(-1., 1.).acos() * planet_radius();
             if m > 7.0 {
                 continue;
             }
@@ -3802,7 +3802,7 @@ mod tests {
                 .flat_map(|&a| [-0.4_f32, 0.4].map(move |b| (a, b)))
                 .flat_map(|(a, b)| [altitude, altitude + 0.8].map(move |h| (a, b, h)))
                 .map(|(a, b, h)| {
-                    let direction = (centre + (east * a + north * b) / PLANET_RADIUS).normalize();
+                    let direction = (centre + (east * a + north * b) / planet_radius()).normalize();
                     tier.sample(Some(record), direction, h)
                 })
                 .collect()
@@ -4183,7 +4183,7 @@ mod water_tier_tests {
             assert!(cell.spare[2] & DRY_SHEET_BIT != 0);
         }
         // The sea's top in the open sea is the sheet's, not the mesher's.
-        let mesh = crate::water_flow::liquid_mesh(&tier, &finest, PLANET_RADIUS);
+        let mesh = crate::water_flow::liquid_mesh(&tier, &finest, planet_radius());
         assert_eq!(mesh.tops, 0, "no second surface under the sheet");
     }
 
@@ -4548,7 +4548,7 @@ mod river_tier_tests {
         let mut stamped_any = 0;
         for anchor in falls() {
             let east = Vec3::Y.cross(anchor).normalize_or(Vec3::X);
-            let on = (anchor + east * (40.0 / PLANET_RADIUS)).normalize();
+            let on = (anchor + east * (40.0 / planet_radius())).normalize();
             SETTLE_CACHE_OFF.store(true, Ordering::Relaxed);
             let fresh = lod::generate_fine(on, &ColumnSettings::default(), &Edits::new()).columns;
             SETTLE_CACHE_OFF.store(false, Ordering::Relaxed);
@@ -4737,7 +4737,7 @@ mod river_cost {
             // set's job already asked about (`river-cache` design 11: what
             // the cache saves a walker's next rebuild).
             let east = Vec3::Y.cross(anchor).normalize_or(Vec3::X);
-            let on = (anchor + east * (40.0 / PLANET_RADIUS)).normalize();
+            let on = (anchor + east * (40.0 / planet_radius())).normalize();
             let started = Instant::now();
             std::hint::black_box(lod::generate_fine(
                 on,
@@ -4794,7 +4794,7 @@ mod river_cost {
             // The flowing water's mesh, made on the frame a set lands.
             let started = Instant::now();
             let mesh =
-                crate::water_flow::liquid_mesh(&set.columns, set.finest_records(), PLANET_RADIUS);
+                crate::water_flow::liquid_mesh(&set.columns, set.finest_records(), planet_radius());
             let meshed = ms(started);
             eprintln!(
                 "{name}: generate_fine whole {whole:.0} ms ({} records); their altitudes \

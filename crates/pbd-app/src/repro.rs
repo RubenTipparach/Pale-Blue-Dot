@@ -408,7 +408,7 @@ impl Record {
             lat: 28.25f32.to_radians(),
             lon: 0.75f32.to_radians(),
         });
-        let ground = crate::planet::PLANET_RADIUS + crate::planet::surface_height(direction);
+        let ground = crate::planet::planet_radius() + crate::planet::surface_height(direction);
         Self {
             world: Some("Caves".into()),
             seed: 7,
@@ -679,7 +679,7 @@ pub(crate) mod tests {
         contact.set_fine(&set);
         let direction = Vec3::from_slice(&set.finest_records()[here].direction_height[..3]);
         let feet = direction
-            * (crate::planet::PLANET_RADIUS + pbd_core::column::layer_altitude(top) + 1.0);
+            * (crate::planet::planet_radius() + pbd_core::column::layer_altitude(top) + 1.0);
         let eye = feet + direction * crate::walking::EYE_HEIGHT;
         let forward = Vec3::Y.cross(direction).normalize();
         let dump = blocks::dump(

@@ -7,7 +7,7 @@
 
 use bevy::math::{Quat, Vec3};
 
-use crate::planet::{PLANET_RADIUS, surface_height, terrain_config};
+use crate::planet::{planet_radius, surface_height, terrain_config};
 
 /// How far along each heading the ground is read, m.
 const AHEAD_M: [f32; 4] = [4.0, 8.0, 14.0, 22.0];
@@ -36,7 +36,7 @@ const STEPS: i32 = 5;
 /// A point `metres` along the ground from the unit direction `here` toward
 /// the tangent `heading`.
 pub fn along(here: Vec3, heading: Vec3, metres: f32) -> Vec3 {
-    let a = metres / PLANET_RADIUS;
+    let a = metres / planet_radius();
     (here * a.cos() + heading * a.sin()).normalize()
 }
 

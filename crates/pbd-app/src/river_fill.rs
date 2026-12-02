@@ -18,7 +18,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Instant;
 
-use crate::planet::{FINEST_LEVEL, PLANET_RADIUS, terrain_config};
+use crate::planet::{finest_level, planet_radius, terrain_config};
 
 /// How far either side of a river's line its corridor is filled, m: past the
 /// levee's foot (half width, bank, levee and its slope, about 31 m at the
@@ -58,7 +58,7 @@ impl Plugin for RiverFillPlugin {
 fn course_points(line: &[Vec3]) -> Vec<Vec3> {
     let mut out = Vec::new();
     for w in line.windows(2) {
-        let metres = w[0].angle_between(w[1]) * PLANET_RADIUS;
+        let metres = w[0].angle_between(w[1]) * planet_radius();
         let steps = (metres / STEP_M).ceil().max(1.0) as usize;
         for i in 0..steps {
             out.push(w[0].slerp(w[1], i as f32 / steps as f32));
@@ -115,7 +115,7 @@ fn fill_rivers(
             let points = course_points(&line);
             let metres = line
                 .windows(2)
-                .map(|w| w[0].angle_between(w[1]) * PLANET_RADIUS)
+                .map(|w| w[0].angle_between(w[1]) * planet_radius())
                 .sum::<f32>();
             let cells = crate::planet::lod::fill_river_cache(&points, CORRIDOR_M);
             info!(
@@ -162,7 +162,7 @@ fn fill_swamps(
         .origin()
         .query_point(camera.translation())
         .normalize_or(Vec3::Y);
-    let patch = (up * (PLANET_RADIUS / SWAMP_PATCH_M))
+    let patch = (up * (planet_radius() / SWAMP_PATCH_M))
         .round()
         .as_ivec3()
         .to_array();
@@ -250,7 +250,10 @@ fn off(name: &str) -> bool {
     std::env::var(name).is_ok_and(|v| v.eq_ignore_ascii_case("off"))
 }
 
-/// The finest level's cell width, m, at `level`.
+/// The finest level's cell width, m, at `level`: Tenebris's 2.833 m scaled
+/// to the live world's finest cell (exactly 2.833 m there).
 pub fn cell_m(level: u8) -> f32 {
-    2.833 * (1u32 << FINEST_LEVEL.saturating_sub(level) as u32) as f32
+    2.833
+        * crate::planet::cell_scale()
+        * (1u32 << finest_level().saturating_sub(level) as u32) as f32
 }

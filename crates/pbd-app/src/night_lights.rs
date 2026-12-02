@@ -172,7 +172,7 @@ pub fn gather(
         .map(|save| {
             night_lights::player_clusters(
                 &player_lamps(&save.edits, &save.yields),
-                crate::planet::PLANET_RADIUS,
+                crate::planet::planet_radius(),
                 &rules,
             )
         })
@@ -252,7 +252,7 @@ mod tests {
     fn the_players_far_light_appears_past_the_threshold() {
         let rules = load_rules();
         let threshold = rules.player_threshold;
-        let radius = crate::planet::PLANET_RADIUS;
+        let radius = crate::planet::planet_radius();
         let (below, below_yields) = torches(threshold - 1);
         assert_eq!(
             player_lamps(&below, &below_yields).len(),

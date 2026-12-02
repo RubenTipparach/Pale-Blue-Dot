@@ -16,7 +16,7 @@ use pbd_app::held::stroke::Meets;
 use pbd_app::planet::Applied;
 use pbd_app::planet::NearField;
 use pbd_app::planet::surface_height;
-use pbd_app::planet::{PLANET_RADIUS, PlanetContact, PlanetFine};
+use pbd_app::planet::{PlanetContact, PlanetFine, planet_radius};
 use pbd_app::saves::WorldSave;
 use pbd_core::aim::{self, Sample};
 use pbd_core::column;
@@ -232,7 +232,7 @@ pub(super) fn sample_at(fine: &PlanetFine, contact: &PlanetContact, point: Vec3)
         return None;
     }
     let record = contact.finest_cell(direction)?;
-    let altitude = point.length() - PLANET_RADIUS;
+    let altitude = point.length() - planet_radius();
     let layer = column::layer_at(altitude)?;
     let cell = fine.set.finest_records().get(record)?;
     let solid = match fine.set.columns.column(record) {
@@ -263,7 +263,7 @@ enum Unsampled {
 /// the ground and so should have had an answer.
 fn why_unsampled(contact: &PlanetContact, point: Vec3) -> Option<Unsampled> {
     let direction = point.try_normalize()?;
-    let depth_m = surface_height(direction) - (point.length() - PLANET_RADIUS);
+    let depth_m = surface_height(direction) - (point.length() - planet_radius());
     if depth_m <= 0.0 {
         return None;
     }
@@ -488,7 +488,7 @@ pub fn apply_edit(
             .and_then(Vec3::try_normalize)
             .map(|direction| {
                 direction.as_dvec3().normalize()
-                    * (f64::from(PLANET_RADIUS) + f64::from(column::layer_altitude(layer)) + 0.5)
+                    * (f64::from(planet_radius()) + f64::from(column::layer_altitude(layer)) + 0.5)
             });
         let Some(centre) = centre else {
             error!("edit BLOCKED: chest at cell {cell} has no direction to spill at");
@@ -529,7 +529,7 @@ pub fn apply_edit(
         };
         // The body's frame in f64 (`world-frames` 10.4).
         let centre = direction.as_dvec3().normalize()
-            * (f64::from(PLANET_RADIUS) + f64::from(column::layer_altitude(layer)) + lift);
+            * (f64::from(planet_radius()) + f64::from(column::layer_altitude(layer)) + lift);
         Some(Drops::make(save, item, centre, *now_s))
     });
     // Whether what this replaces is something a player put there: its
@@ -1377,7 +1377,7 @@ pub fn dig_and_place(
                 return;
             };
             let sea = met.is_some_and(|p| {
-                pbd_app::survival::water_source_in(&edits, p, p.length() - PLANET_RADIUS)
+                pbd_app::survival::water_source_in(&edits, p, p.length() - planet_radius())
                     == pbd_core::survival::WaterSource::Sea
             });
             let swapped = if full {
@@ -1592,7 +1592,7 @@ pub fn tree_or_snag_on_ray(
 ) -> Option<u32> {
     let reach = before_m.min(aim::REACH_M);
     let toward = eye.normalize_or(Vec3::Y);
-    let near = ((aim::REACH_M + 3.0) / PLANET_RADIUS).cos();
+    let near = ((aim::REACH_M + 3.0) / planet_radius()).cos();
     let mut best: Option<(f32, u32)> = None;
     let records = fine.set.finest_records();
     for record in fine
@@ -1615,7 +1615,7 @@ pub fn tree_or_snag_on_ray(
         {
             continue;
         }
-        let base = up * (PLANET_RADIUS + record.direction_height[3]);
+        let base = up * (planet_radius() + record.direction_height[3]);
         // The ray in the trunk's frame: across (perpendicular to up) and up.
         let rel = eye - base;
         let d_across = look - up * look.dot(up);
@@ -2074,7 +2074,7 @@ fn take_log(
 /// cell (the cell under the eye): the one place a block may go into the
 /// player, who is then lifted onto it (`place-underfoot` design 1).
 fn underfoot(contact: &PlanetContact, eye: Vec3, place: Sample) -> bool {
-    let altitude = eye.length() - PLANET_RADIUS;
+    let altitude = eye.length() - planet_radius();
     let Some(head) = column::layer_at(altitude) else {
         return false;
     };
@@ -2093,7 +2093,7 @@ fn head_room(fine: &PlanetFine, save: &WorldSave, place: Sample) -> bool {
 }
 
 fn occupies(fine: &PlanetFine, contact: &PlanetContact, eye: Vec3, place: Sample) -> bool {
-    let altitude = eye.length() - PLANET_RADIUS;
+    let altitude = eye.length() - planet_radius();
     let Some(head) = column::layer_at(altitude) else {
         return false;
     };
@@ -2140,7 +2140,7 @@ fn row_spot(
     let ahead = (forward - up * forward.dot(up)).normalize_or(Vec3::X);
     let right = ahead.cross(up).normalize_or(Vec3::Z);
     let offset = ahead * metres + right * across;
-    let angle = offset.length() / PLANET_RADIUS;
+    let angle = offset.length() / planet_radius();
     let direction = (up * angle.cos() + offset.normalize_or(ahead) * angle.sin()).normalize();
     let record = world.contact.finest_cell(direction)?;
     let key = world.fine.set.finest_records().get(record)?.key();
@@ -2426,7 +2426,7 @@ pub fn scripted_dig(
         // Say why nothing happened rather than failing silently: a scripted
         // dig that finds no ground is either out of the tier or aimed wrong,
         // and a capture with no hole in it cannot tell those apart.
-        let altitude = eye.length() - PLANET_RADIUS;
+        let altitude = eye.length() - planet_radius();
         let cell = contact.finest_cell(eye.normalize_or(Vec3::Y));
         warn!("scripted dig found nothing: eye at {altitude:.1} m, cell {cell:?}");
     }
@@ -2576,7 +2576,7 @@ mod desert_sand_tests {
     /// top layer.
     fn sand_cell(biome: Biome) -> (u32, Vec3, usize) {
         let cfg = terrain_config();
-        let level = cell_key::LAST_LEVEL;
+        let level = pbd_app::planet::finest_level();
         let side = 1u32 << level;
         for face in 0..20u8 {
             for i in (1..side).step_by(29) {
@@ -2697,12 +2697,12 @@ mod felled_tree_tests {
             .filter(|(record, _)| fine.set.columns.column(*record).is_some())
             .filter_map(|(_, r)| {
                 let d = Vec3::from_slice(&r.direction_height[..3]).normalize();
-                let base = d * (PLANET_RADIUS + r.direction_height[3]);
+                let base = d * (planet_radius() + r.direction_height[3]);
                 let east = Vec3::Y.cross(d).normalize();
                 let stand_d = (base + east * 1.7).normalize();
                 let h = surface_height(stand_d);
                 ((h - r.direction_height[3]).abs() < 0.3).then(|| {
-                    let eye = stand_d * (PLANET_RADIUS + h + pbd_app::walking::EYE_HEIGHT);
+                    let eye = stand_d * (planet_radius() + h + pbd_app::walking::EYE_HEIGHT);
                     (r.key(), base, eye, d.distance(anchor))
                 })
             })
@@ -2867,7 +2867,7 @@ mod bait_tests {
             // Far: 30 m from every water cell the tier holds, and inside the
             // tier by four cells, so no water past its edge is in reach.
             let d = dir(r);
-            let within = (30.0 / PLANET_RADIUS).cos();
+            let within = (30.0 / planet_radius()).cos();
             let mut ring = vec![r];
             let mut inside = true;
             for _ in 0..4 {

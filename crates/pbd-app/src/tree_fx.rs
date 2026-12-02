@@ -27,7 +27,7 @@
 //! planet's render centre in `f64` before the cast, each frame, so a rebase
 //! moves it with everything else. Drawn only: no rule reads it.
 
-use crate::planet::{PLANET_RADIUS, PlanetFine, PlanetRenderFrame, surface_height};
+use crate::planet::{PlanetFine, PlanetRenderFrame, planet_radius, surface_height};
 use bevy::asset::RenderAssetUsages;
 use bevy::camera::primitives::Aabb;
 use bevy::math::DVec3;
@@ -386,7 +386,7 @@ fn tree_look(fine: &PlanetFine, cell: u32) -> Option<TreeLook> {
     let dir = Vec3::from_slice(&record.direction_height[..3])
         .as_dvec3()
         .try_normalize()?;
-    let base = dir * (f64::from(PLANET_RADIUS) + f64::from(record.direction_height[3]));
+    let base = dir * (f64::from(planet_radius()) + f64::from(record.direction_height[3]));
     let pick = pbd_core::tree_kit::pick_word(record.spare[0], record.metadata[1]);
     let (size, species) = pick.map_or((1.0, None), |p| (p.size, Some(p.species)));
     let (leaf, bark) = species.map_or((None, Vec3::new(0.2, 0.14, 0.09)), |s| {
@@ -420,7 +420,7 @@ fn ground_at(origin: DVec3, up: Vec3, offset: Vec3) -> f32 {
     let Some(dir) = point.try_normalize() else {
         return 0.0;
     };
-    let radius = f64::from(PLANET_RADIUS) + f64::from(surface_height(dir.as_vec3()));
+    let radius = f64::from(planet_radius()) + f64::from(surface_height(dir.as_vec3()));
     // The point lowered to the ground along its own ray, measured along the
     // base's up.
     let ground = (dir * radius - origin).as_vec3();
@@ -721,7 +721,7 @@ mod tests {
 
     fn look() -> TreeLook {
         TreeLook {
-            base: DVec3::new(0.0, f64::from(PLANET_RADIUS), 0.0),
+            base: DVec3::new(0.0, f64::from(planet_radius()), 0.0),
             size: 1.0,
             leaf: Some(Vec3::new(0.1, 0.3, 0.05)),
             bark: Vec3::new(0.2, 0.14, 0.09),

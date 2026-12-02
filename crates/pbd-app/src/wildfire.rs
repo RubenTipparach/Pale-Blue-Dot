@@ -21,7 +21,7 @@
 
 pub mod fx;
 
-use crate::planet::{GpuCell, PLANET_RADIUS, PlanetContact, PlanetFine, terrain_config};
+use crate::planet::{GpuCell, PlanetContact, PlanetFine, planet_radius, terrain_config};
 use crate::saves::WorldSave;
 use bevy::math::DVec3;
 use bevy::prelude::*;
@@ -174,7 +174,7 @@ impl Ground for TierGround<'_> {
     }
 
     fn radius_m(&self) -> f32 {
-        PLANET_RADIUS
+        planet_radius()
     }
 }
 
@@ -439,7 +439,7 @@ pub fn instrument(
             let d = Vec3::from_slice(&r.direction_height[..3])
                 .normalize_or(Vec3::Y)
                 .as_dvec3();
-            let mut off = d * (f64::from(PLANET_RADIUS) + f64::from(r.direction_height[3])) - at;
+            let mut off = d * (f64::from(planet_radius()) + f64::from(r.direction_height[3])) - at;
             off -= up * off.dot(up);
             let along = off.dot(ahead.normalize_or(DVec3::X));
             let far = if scene.starts_with("scar") {
@@ -873,7 +873,7 @@ pub fn shown(
         let d = Vec3::from_slice(&r.direction_height[..3])
             .normalize_or(Vec3::Y)
             .as_dvec3();
-        Some(d * (f64::from(PLANET_RADIUS) + f64::from(r.direction_height[3])))
+        Some(d * (f64::from(planet_radius()) + f64::from(r.direction_height[3])))
     };
     let mut lights = Vec::new();
     let mut flames = Vec::new();

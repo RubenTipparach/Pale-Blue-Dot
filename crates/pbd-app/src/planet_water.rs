@@ -431,7 +431,7 @@ pub fn submersion(camera_body: Vec3, sea_radius: f32, band: f32, eye: EyeWater) 
 /// off the tier. The underwater view is measured from this surface instead
 /// of the sea's sphere, which a river stands above.
 pub fn inland_surface(eye: EyeWater) -> Option<f32> {
-    let sea = terrain::PLANET_RADIUS + terrain::terrain_config().sea_level_m;
+    let sea = terrain::planet_radius() + terrain::terrain_config().sea_level_m;
     match eye {
         // Any water but the sea's own: a river over it, a pool in a cave
         // under it.
@@ -527,7 +527,7 @@ pub fn eye_water_at(
     else {
         return EyeWater::Unknown;
     };
-    let altitude = body.length() - terrain::PLANET_RADIUS;
+    let altitude = body.length() - terrain::planet_radius();
     let Some(column) = fine.set.columns.column(record) else {
         // Off the tier, the river band's water (`river-cache` design 14): an
         // eye under a river past the tier is under its water, not in a dry
@@ -536,7 +536,7 @@ pub fn eye_water_at(
         if let Some(&top) = key.and_then(|k| fine.set.river.tops.get(&k)) {
             return if altitude < top {
                 EyeWater::Water {
-                    surface_radius: terrain::PLANET_RADIUS + top,
+                    surface_radius: terrain::planet_radius() + top,
                 }
             } else {
                 EyeWater::Air
@@ -559,7 +559,7 @@ pub fn eye_water_at(
                     crate::water_flow::drawn_top_m(&fine.set.columns, slot, top)
                 });
             EyeWater::Water {
-                surface_radius: terrain::PLANET_RADIUS + drawn.unwrap_or(surface),
+                surface_radius: terrain::planet_radius() + drawn.unwrap_or(surface),
             }
         }
         // Air the sea's surface reaches, under the high-water line: the
@@ -579,7 +579,7 @@ pub fn eye_water_at(
                 .is_some_and(crate::planet::column::sea_reached) =>
         {
             EyeWater::Water {
-                surface_radius: terrain::PLANET_RADIUS + terrain::terrain_config().sea_level_m,
+                surface_radius: terrain::planet_radius() + terrain::terrain_config().sea_level_m,
             }
         }
         // Rock reads as air: a camera inside a wall sees nothing, and what it
@@ -1700,7 +1700,7 @@ fn prepare_water_views(
             view.clip_from_view,
             view.clip_from_world,
         );
-        let sea_radius = terrain::PLANET_RADIUS - settings.depth_offset_m;
+        let sea_radius = terrain::planet_radius() - settings.depth_offset_m;
         // The straddle band about the surface (B18): the swell is in the
         // surface the CPU measures (`camera_height` is the sea's own height
         // at the eye, with its waves), so no band is left to hold it. With
@@ -1923,7 +1923,7 @@ fn prepare_water_views(
             // under it can never be split on different anchors.
             // The terrain's fade centre and rings, so the sheet is split
             // exactly as the ground under it is (`distance-lod-fade`).
-            lod: planet_view.centre.extend(super::lod::BASE_LEVEL as f32),
+            lod: planet_view.centre.extend(super::lod::base_level() as f32),
             bands: planet.lod.bands,
             bands_in: planet.lod.bands_in,
             // The landing's dissolve, the terrain's own lanes: a sheet listed
@@ -2165,8 +2165,8 @@ fn prepare_water_views(
         let reach = weather_settings.cloud_puff_near_m;
         let eye_r = camera.length();
         let near_fog_needed = !puffs_drawn
-            || (eye_r > crate::sky::CLOUD_RADIUS - reach
-                && eye_r < crate::sky::CLOUD_RADIUS + crate::sky::CLOUD_THICKNESS + reach);
+            || (eye_r > crate::sky::cloud_radius() - reach
+                && eye_r < crate::sky::cloud_radius() + crate::sky::CLOUD_THICKNESS + reach);
         let lens_needed = lens.wet > 0.001 || drips > 0.001 || mist_active;
         let map = rain_map.as_deref().filter(|map| {
             !map.values.is_empty() && map.values.iter().any(|value| value.abs() > 1e-3)
@@ -3219,8 +3219,8 @@ mod tests {
         })
         .insert_resource(contact)
         .insert_resource(crate::planet::PlanetFine { set, version: 1 });
-        let above = (offset + (ocean * (terrain::PLANET_RADIUS + 3.0)).as_dvec3()).as_vec3();
-        let below = (offset + (ocean * (terrain::PLANET_RADIUS - 2.0)).as_dvec3()).as_vec3();
+        let above = (offset + (ocean * (terrain::planet_radius() + 3.0)).as_dvec3()).as_vec3();
+        let below = (offset + (ocean * (terrain::planet_radius() - 2.0)).as_dvec3()).as_vec3();
         let parked = app
             .world_mut()
             .spawn((
@@ -3326,7 +3326,7 @@ mod tests {
         })
         .insert_resource(contact)
         .insert_resource(crate::planet::PlanetFine { set, version: 1 });
-        let at = |m: f32| (offset + (river * (terrain::PLANET_RADIUS + m)).as_dvec3()).as_vec3();
+        let at = |m: f32| (offset + (river * (terrain::planet_radius() + m)).as_dvec3()).as_vec3();
         let camera = app
             .world_mut()
             .spawn((
@@ -3337,7 +3337,7 @@ mod tests {
             .id();
         app.update();
         let eye = app.world().resource::<EyeWaterState>().0;
-        let surface = terrain::PLANET_RADIUS + surface_m;
+        let surface = terrain::planet_radius() + surface_m;
         assert_eq!(
             eye,
             EyeWater::Water {
@@ -3349,7 +3349,7 @@ mod tests {
             Some(surface),
             "the river's, not the sea's"
         );
-        let sea = terrain::PLANET_RADIUS - WaterSettings::default().depth_offset_m;
+        let sea = terrain::planet_radius() - WaterSettings::default().depth_offset_m;
         let body = river * (surface - 0.8);
         assert_eq!(submersion(body, sea, 0.3, eye), 1.0);
         // Out over the river: dry.
@@ -3363,7 +3363,7 @@ mod tests {
         assert_eq!(inland_surface(eye), None);
         // The sea's own water keeps the sea's sphere.
         let at_sea = EyeWater::Water {
-            surface_radius: terrain::PLANET_RADIUS + terrain::terrain_config().sea_level_m,
+            surface_radius: terrain::planet_radius() + terrain::terrain_config().sea_level_m,
         };
         assert_eq!(inland_surface(at_sea), None);
     }
@@ -3381,7 +3381,7 @@ mod tests {
         );
         let mut contact = crate::planet::PlanetContact::test_planet(5);
         contact.set_fine(&std::sync::Arc::new(set));
-        let r = terrain::PLANET_RADIUS;
+        let r = terrain::planet_radius();
         let bed = r + terrain::surface_height(river);
         let water = contact
             .column_water(river * (bed + 0.5))
@@ -3525,7 +3525,7 @@ mod tests {
     /// the sea.
     #[test]
     fn the_column_at_the_eye_decides_and_a_dry_cave_is_dry() {
-        let sea = terrain::PLANET_RADIUS - 0.5;
+        let sea = terrain::planet_radius() - 0.5;
         let band = 1.3;
         let cells = super::super::topology::dual_sphere(3);
         let ocean = cells
@@ -3556,9 +3556,9 @@ mod tests {
     /// stands at one level).
     #[test]
     fn a_jump_over_a_beach_keeps_the_composites_waterline_at_the_sea() {
-        let sea = terrain::PLANET_RADIUS - 0.5;
+        let sea = terrain::planet_radius() - 0.5;
         let up = Vec3::Y;
-        let sea_level = terrain::PLANET_RADIUS + terrain::terrain_config().sea_level_m;
+        let sea_level = terrain::planet_radius() + terrain::terrain_config().sea_level_m;
         let standing = EyeWater::Water {
             surface_radius: sea_level,
         };
@@ -3581,7 +3581,7 @@ mod tests {
 
     #[test]
     fn submersion_is_dry_over_land_and_a_tri_state_over_water() {
-        let sea = terrain::PLANET_RADIUS - 0.5;
+        let sea = terrain::planet_radius() - 0.5;
         let band = 1.3;
         // Find one land and one ocean direction off the real generator.
         let cells = super::super::topology::dual_sphere(3);
@@ -3623,7 +3623,7 @@ mod tests {
     /// it is dry and a hand under it is in the water.
     #[test]
     fn the_camera_is_judged_against_the_seas_mean_surface() {
-        let sea = terrain::PLANET_RADIUS - 0.5;
+        let sea = terrain::planet_radius() - 0.5;
         let cells = super::super::topology::dual_sphere(3);
         let ocean = cells
             .iter()
@@ -3789,7 +3789,7 @@ mod water_junction_tests {
                         let drawn =
                             t.and_then(|t| crate::water_flow::drawn_top_m(&set.columns, slot, t));
                         EyeWater::Water {
-                            surface_radius: terrain::PLANET_RADIUS + drawn.unwrap_or(surface),
+                            surface_radius: terrain::planet_radius() + drawn.unwrap_or(surface),
                         }
                     }
                     None => EyeWater::Air,
@@ -3832,7 +3832,7 @@ mod water_junction_tests {
     }
 
     fn line(a: Vec3, b: Vec3, beyond_m: f32) -> Vec<Vec3> {
-        let r = terrain::PLANET_RADIUS;
+        let r = terrain::planet_radius();
         let dir = (b - a).normalize_or(Vec3::X);
         let end = (b + dir * (beyond_m / r)).normalize();
         let len_m = a.angle_between(end) * r;
@@ -3988,7 +3988,7 @@ mod sea_cave_report {
         let sea = sea_layer();
         let high = terrain::high_water_m();
         let (n, e) = pbd_core::geo::compass_north_east(up);
-        let r = terrain::PLANET_RADIUS;
+        let r = terrain::planet_radius();
         // `~` the sheet over the sea's water; `s` the sheet over ground
         // under the high water; `D` dry under the high water (no sheet); `C`
         // air under a roof at the sea's top layer; `W` the sea's water under
@@ -4094,7 +4094,7 @@ mod sea_hole_dig_report {
         let set = crate::planet::lod::generate_fine(up, &settings, &Edits::new());
         let sea = sea_layer();
         let high = terrain::high_water_m();
-        let r = terrain::PLANET_RADIUS;
+        let r = terrain::planet_radius();
         let (n, e) = pbd_core::geo::compass_north_east(up);
         let hole = |set: &FineSet, record: usize| {
             let cell = &set.levels[3][record];
@@ -4233,7 +4233,7 @@ mod dry_hole_report {
         let settings = crate::config::ColumnSettings::default();
         let set = crate::planet::lod::generate_fine(up, &settings, &Edits::new());
         let sea = sea_layer();
-        let r = terrain::PLANET_RADIUS;
+        let r = terrain::planet_radius();
         let n = set.levels[3].len();
         let neighbours = |record: usize| -> Vec<usize> {
             set.finest_neighbors[record]

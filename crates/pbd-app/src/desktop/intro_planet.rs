@@ -635,6 +635,44 @@ fn apply_look(world: &mut World, target: Option<usize>) {
     }
 }
 
+/// A run launched on a visited world's generator (`--generator 1002`, the
+/// previews of `intro-cutscene` design 23x) wears that world's look from the
+/// start: its sheets, its sky and its water. Nothing for Tenebris.
+pub fn launch_look(world: &mut World) {
+    let generator = pbd_app::planet::generator_version();
+    let Some(look) = looks().into_iter().find(|l| l.generator == generator) else {
+        return;
+    };
+    info!("INTRO_PLANET launched on generator {generator}: its look");
+    pbd_app::planet::set_biome_sheets(Some(sheets(&look)));
+    *world.resource_mut::<pbd_app::sky::SkyLook>() = pbd_app::sky::SkyLook {
+        air: look.air,
+        scatter: Vec4::new(
+            look.scatter.0,
+            look.scatter.1,
+            look.scatter.2,
+            look.scatter.3,
+        ),
+        rayleigh: look.rayleigh,
+        mie: look.mie,
+    };
+    let mut water = world.resource::<pbd_app::config::WaterSettings>().clone();
+    water.absorption_per_m = [
+        look.absorption_per_m.0,
+        look.absorption_per_m.1,
+        look.absorption_per_m.2,
+    ];
+    water.deep_color = [look.deep_color.0, look.deep_color.1, look.deep_color.2];
+    world.insert_resource(water);
+    if !look.air {
+        let mut scatter = world.resource::<pbd_app::config::ScatterSettings>().clone();
+        scatter.grass_chance = 0.0;
+        scatter.flower_chance = 0.0;
+        scatter.bush_chance = 0.0;
+        world.insert_resource(scatter);
+    }
+}
+
 /// The cutscene ended (or was skipped) away from Tenebris: its planet back
 /// now, built on this thread, behind whatever screen ends it.
 fn come_home_now(world: &mut World) {

@@ -180,7 +180,7 @@ pub fn reach_over(cells: &[u32]) -> Option<(Vec3, f32)> {
         .iter()
         .map(|d| d.angle_between(mid))
         .fold(0.0f32, f32::max);
-    Some((mid, far * crate::planet::PLANET_RADIUS + 12.0))
+    Some((mid, far * crate::planet::planet_radius() + 12.0))
 }
 
 /// A town wall's or a well's site charted where it stands (design 16,
@@ -602,7 +602,7 @@ mod tests {
         let north = d.cross(east);
         let key = |e: f32, n: f32| {
             pbd_core::roads::nearest_key(
-                (d + (east * e + north * n) / crate::planet::PLANET_RADIUS).normalize(),
+                (d + (east * e + north * n) / crate::planet::planet_radius()).normalize(),
             )
             .unwrap()
         };

@@ -24,7 +24,7 @@ use pbd_app::drops::Drops;
 use pbd_app::field_light::{Faded, LitByField, LitLikeTerrain};
 use pbd_app::hotbar::{Gained, How, Planted};
 use pbd_app::interact::{Act, Interact, Offer, Reader};
-use pbd_app::planet::{PLANET_RADIUS, PlanetContact, PlanetFine};
+use pbd_app::planet::{PlanetContact, PlanetFine, planet_radius};
 use pbd_app::saves::WorldSave;
 use pbd_app::ui_kit::Localized;
 use pbd_core::column;
@@ -606,7 +606,7 @@ pub fn plant_on_ray(
         }
     };
     let toward = eye.normalize_or(Vec3::Y);
-    let near = ((reach + 2.0) / PLANET_RADIUS).cos();
+    let near = ((reach + 2.0) / planet_radius()).cos();
     let mut sown = std::collections::HashSet::new();
     for record in save.records.of_kind(PLOT_KIND) {
         let cell = record.id as u32;
@@ -626,7 +626,7 @@ pub fn plant_on_ray(
         };
         sown.insert(cell);
         let layer = usize::from(plot.layer);
-        let base = up * (PLANET_RADIUS + column::layer_altitude(layer) + 1.0);
+        let base = up * (planet_radius() + column::layer_altitude(layer) + 1.0);
         let stage = stage_of(fine, save, farm, cell, &plot, now_s);
         let _ = crop;
         if let Some(distance) = ray_meets_upright(eye, look, base, up, crop_shape(stage), reach) {
@@ -659,7 +659,7 @@ pub fn plant_on_ray(
             continue;
         }
         let up = up.normalize_or(Vec3::Y);
-        let base = up * (PLANET_RADIUS + column::layer_altitude(top) + 1.0);
+        let base = up * (planet_radius() + column::layer_altitude(top) + 1.0);
         let Some(distance) = ray_meets_upright(eye, look, base, up, WILD_SHAPE_M, reach) else {
             continue;
         };
@@ -2001,7 +2001,7 @@ pub(super) fn standing(
     turn: f32,
 ) -> Option<Transform> {
     let up = direction_of(fine, record)?;
-    let at = up * (PLANET_RADIUS + column::layer_altitude(layer) + 1.0);
+    let at = up * (planet_radius() + column::layer_altitude(layer) + 1.0);
     let rotation = Quat::from_rotation_arc(Vec3::Y, up) * Quat::from_rotation_y(turn);
     Some(Transform::from_translation(at).with_rotation(rotation))
 }
@@ -2120,7 +2120,7 @@ pub fn show(
     }
     // The wild plants (decision 14): derived, on the grassy tops near the
     // eye that have not been picked.
-    let reach = (SHOWN_M / PLANET_RADIUS).cos();
+    let reach = (SHOWN_M / planet_radius()).cos();
     let toward = eye.normalize_or(Vec3::Y);
     for (index, record) in fine.set.finest_records().iter().enumerate() {
         let up = Vec3::from_slice(&record.direction_height[..3]);
@@ -2468,7 +2468,7 @@ pub fn scripted_pick_wild(
     let mut picked = 0;
     for record in fine.set.finest_records() {
         let at = Vec3::from_slice(&record.direction_height[..3]).normalize_or(Vec3::Y);
-        if at.angle_between(up) * PLANET_RADIUS > 20.0 {
+        if at.angle_between(up) * planet_radius() > 20.0 {
             continue;
         }
         let cell = record.key();
@@ -2544,7 +2544,7 @@ pub fn scripted_gather(
     let mut taken = 0;
     for record in fine.set.finest_records() {
         let at = Vec3::from_slice(&record.direction_height[..3]).normalize_or(Vec3::Y);
-        if at.angle_between(up) * PLANET_RADIUS > metres {
+        if at.angle_between(up) * planet_radius() > metres {
             continue;
         }
         for piece in pbd_app::clutter::pieces_of(record, &odds) {
@@ -2628,7 +2628,7 @@ pub fn scripted(
                 across: f32|
      -> Option<(u32, usize)> {
         let offset = ahead * metres + right * across;
-        let angle = offset.length() / PLANET_RADIUS;
+        let angle = offset.length() / planet_radius();
         let direction = (up * angle.cos() + offset.normalize_or(ahead) * angle.sin()).normalize();
         let record = contact.finest_cell(direction)?;
         let key = fine.set.finest_records().get(record)?.key();
@@ -2729,7 +2729,7 @@ pub fn scripted(
             let Some(dir) = direction_of(&fine, index) else {
                 continue;
             };
-            let off = dir * PLANET_RADIUS - up * PLANET_RADIUS;
+            let off = dir * planet_radius() - up * planet_radius();
             let (fwd, side) = (off.dot(ahead), off.dot(right));
             let d = fwd.hypot(side);
             if d > 25.0 {
@@ -2772,7 +2772,7 @@ pub fn scripted(
                 let Some(dir) = direction_of(&fine, index) else {
                     continue;
                 };
-                let d = dir.angle_between(up) * PLANET_RADIUS;
+                let d = dir.angle_between(up) * planet_radius();
                 if d > 30.0 || nearest.is_some_and(|n| n.0 <= d) {
                     continue;
                 }
@@ -3364,13 +3364,13 @@ mod tests {
                     return None;
                 }
                 let up = Vec3::from_slice(&record.direction_height[..3]).normalize();
-                let ground = PLANET_RADIUS + column::layer_altitude(top) + 1.0;
+                let ground = planet_radius() + column::layer_altitude(top) + 1.0;
                 let base = up * ground;
                 let east = Vec3::Y.cross(up).normalize();
                 let stand = (base + east * 1.6).normalize();
                 let height = pbd_app::planet::surface_height(stand);
-                ((PLANET_RADIUS + height - ground).abs() < 0.3).then(|| {
-                    let eye = stand * (PLANET_RADIUS + height + pbd_app::walking::EYE_HEIGHT);
+                ((planet_radius() + height - ground).abs() < 0.3).then(|| {
+                    let eye = stand * (planet_radius() + height + pbd_app::walking::EYE_HEIGHT);
                     (up.distance(anchor), (record.key(), top, up, base, eye))
                 })
             })
@@ -3643,7 +3643,7 @@ mod tests {
         let mut found: Vec<(f32, u32, pbd_core::scatter::Piece, Vec3)> = Vec::new();
         for record in fine.set.finest_records() {
             let up = Vec3::from_slice(&record.direction_height[..3]).normalize();
-            let d = up.distance(anchor) * PLANET_RADIUS;
+            let d = up.distance(anchor) * planet_radius();
             if d > 120.0 {
                 continue;
             }
@@ -3651,10 +3651,10 @@ mod tests {
                 let east = Vec3::Y.cross(up).normalize();
                 let stand = (piece.seat + east * 1.4).normalize();
                 let height = pbd_app::planet::surface_height(stand);
-                if height < 0.5 || (PLANET_RADIUS + height - piece.seat.length()).abs() > 0.3 {
+                if height < 0.5 || (planet_radius() + height - piece.seat.length()).abs() > 0.3 {
                     continue;
                 }
-                let eye = stand * (PLANET_RADIUS + height + pbd_app::walking::EYE_HEIGHT);
+                let eye = stand * (planet_radius() + height + pbd_app::walking::EYE_HEIGHT);
                 found.push((d, record.key(), piece, eye));
             }
         }

@@ -23,7 +23,7 @@ use pbd_app::construction::{
     store_site_with_hands, take_goods,
 };
 use pbd_app::interact::{Act, Interact, Offer, Reader};
-use pbd_app::planet::{PLANET_RADIUS, PlanetContact, PlanetFine, PlanetRenderFrame};
+use pbd_app::planet::{PlanetContact, PlanetFine, PlanetRenderFrame, planet_radius};
 use pbd_app::saves::WorldSave;
 use pbd_app::ui_kit::{self, KitText, Localized, Set, UiKit, tr, tr_with};
 use pbd_core::building::cut::cut;
@@ -362,7 +362,7 @@ pub fn raise_site_missions(
         &sites,
         &builds.pieces,
         &anchors,
-        PLANET_RADIUS,
+        planet_radius(),
     ) {
         info!("SITE mission event {:?} {}", h.kind, h.what);
         did.write(pbd_app::missions::Did(h));
@@ -722,7 +722,7 @@ pub fn draw_ghosts(
                 &pieces,
                 &assets.kits,
                 &repeat,
-                PLANET_RADIUS,
+                planet_radius(),
             ) else {
                 continue;
             };
@@ -1340,7 +1340,7 @@ pub fn scaffolding(
                 &bays,
                 site.body.chart.base,
                 floor,
-                PLANET_RADIUS,
+                planet_radius(),
             ) {
                 stands.push(stand);
             }
@@ -1880,7 +1880,9 @@ pub fn draw_well_water(
             } => {
                 let d = pbd_core::cell_key::key_direction(cell)?;
                 let at = d
-                    * (PLANET_RADIUS + pbd_core::column::layer_altitude(usize::from(layer)) + 0.6);
+                    * (planet_radius()
+                        + pbd_core::column::layer_altitude(usize::from(layer))
+                        + 0.6);
                 let to = at - eye;
                 (to.length() <= reach && to.normalize_or_zero().dot(look) > 0.8).then_some((
                     to.length(),
@@ -2575,7 +2577,7 @@ pub fn scripted(
         }
         if has("view") {
             let layer = ground_top(&fine, &save, &mut cache, cell).unwrap_or(0);
-            let r = PLANET_RADIUS + pbd_core::column::layer_altitude(usize::from(layer));
+            let r = planet_radius() + pbd_core::column::layer_altitude(usize::from(layer));
             mode.on = true;
             mode.quiet = true;
             view.enter(

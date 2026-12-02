@@ -922,7 +922,7 @@ mod tests {
         sorted.sort_by(f32::total_cmp);
         let mean = speeds.iter().sum::<f32>() / speeds.len() as f32;
         let p90 = sorted[sorted.len() * 9 / 10];
-        let base_m = crate::sky::CLOUD_RADIUS - crate::planet::terrain::PLANET_RADIUS;
+        let base_m = crate::sky::cloud_radius() - crate::planet::terrain::planet_radius();
         eprintln!(
             "wind the cloud detail drifts with: mean {mean:.1} m/s, 90th percentile {p90:.1} m/s; \
              overhead at the {base_m:.0} m base that is {:.2} deg/s mean, {:.2} deg/s p90",

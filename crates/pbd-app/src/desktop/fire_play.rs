@@ -81,7 +81,8 @@ fn soak_held(
     let (feet, up) = feet_of(position.0, &space);
     let sample = air.now.sample(up.as_vec3());
     // Open sky: nothing solid in the layers over the head.
-    let head_m = feet.length() - f64::from(pbd_app::planet::PLANET_RADIUS) + f64::from(EYE_HEIGHT);
+    let head_m =
+        feet.length() - f64::from(pbd_app::planet::planet_radius()) + f64::from(EYE_HEIGHT);
     let open_sky = pbd_core::roads::nearest_key(up.as_vec3())
         .and_then(|key| fine.set.finest_index_of(key))
         .and_then(|record| fine.set.columns.column(record))
@@ -188,7 +189,7 @@ fn near_fire(
                 let d = Vec3::from_slice(&r.direction_height[..3])
                     .normalize_or(Vec3::Y)
                     .as_dvec3()
-                    * (f64::from(pbd_app::planet::PLANET_RADIUS)
+                    * (f64::from(pbd_app::planet::planet_radius())
                         + f64::from(r.direction_height[3]));
                 d.distance(feet) <= RELIGHT_M + 1.0
             })
@@ -300,7 +301,7 @@ fn kindle(
                 let at = Vec3::from_slice(&r.direction_height[..3])
                     .normalize_or(Vec3::Y)
                     .as_dvec3()
-                    * (f64::from(pbd_app::planet::PLANET_RADIUS)
+                    * (f64::from(pbd_app::planet::planet_radius())
                         + f64::from(r.direction_height[3]));
                 now.damp.push((
                     cell,

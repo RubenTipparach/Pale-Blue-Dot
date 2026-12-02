@@ -21,7 +21,7 @@ use bevy::window::PrimaryWindow;
 use pbd_app::build_view::BuildView;
 use pbd_app::builds::{Builds, PATCH_REACH_M, patch_round};
 use pbd_app::controls::MenuOpen;
-use pbd_app::planet::{PLANET_RADIUS, PlanetContact, PlanetFine, PlanetRenderFrame};
+use pbd_app::planet::{PlanetContact, PlanetFine, PlanetRenderFrame, planet_radius};
 use pbd_app::saves::WorldSave;
 use pbd_app::towns::{TownAssets, TownRoot};
 use pbd_app::ui_kit::{self, KitText, Set, UiKit};
@@ -389,7 +389,7 @@ pub fn drive_view(
         let look = transform.forward().as_vec3();
         let site = mode.aim.unwrap_or(eye + look * 8.0);
         // The build layer: the line the site stands on.
-        let layer = column::layer_at(site.length() - PLANET_RADIUS + 0.02).unwrap_or(0) as u16;
+        let layer = column::layer_at(site.length() - planet_radius() + 0.02).unwrap_or(0) as u16;
         view.enter(
             site.as_dvec3(),
             layer,
@@ -577,7 +577,7 @@ pub(super) fn reference(piece: &Piece) -> Option<Vec3> {
         Shape::Aqueduct { base, top, .. } => f32::from(top.saturating_sub(base)) * 0.5,
     };
     let alt = column::layer_altitude(piece.shape.layer() as usize) + lift;
-    Some(mean * (PLANET_RADIUS + alt))
+    Some(mean * (planet_radius() + alt))
 }
 
 /// Aim, check, show and build: one frame of build mode.
@@ -686,7 +686,7 @@ pub fn aim_and_build(
     // The ground is read once a cell, before the rules borrow it.
     let mut tops: HashMap<u32, Option<u16>> = HashMap::new();
     for (i, &k) in patch.keys.iter().enumerate() {
-        if patch.cells[i].direction.dot(hit.point.normalize()) > (12.0 / PLANET_RADIUS).cos() {
+        if patch.cells[i].direction.dot(hit.point.normalize()) > (12.0 / planet_radius()).cos() {
             tops.insert(k, ground(k));
         }
     }
@@ -700,7 +700,7 @@ pub fn aim_and_build(
     let kit = &kits.kits[mode.kit.min(kits.kits.len() - 1)];
     // The storey: a top met from above is its own line; a face met from the
     // side is the storey whose floor or ground is under the aim.
-    let alt = hit.point.length() - PLANET_RADIUS;
+    let alt = hit.point.length() - planet_radius();
     let at_layer = column::layer_at(alt + 0.02).unwrap_or(0) as u16;
     let storey = if hit.from_above {
         at_layer
@@ -1190,7 +1190,7 @@ pub fn draw_ghost(
     let cells = Cells::new(&patch);
     let of: Vec<&Piece> = ghost.pieces.iter().collect();
     let repeat = |_: &str| 2.0;
-    let Some(c) = cut(&cells, anchor, &of, &assets.kits, &repeat, PLANET_RADIUS) else {
+    let Some(c) = cut(&cells, anchor, &of, &assets.kits, &repeat, planet_radius()) else {
         return;
     };
     let mut buf = MeshBuf::default();
@@ -1656,7 +1656,7 @@ pub fn scripted(
             _ => (centre, level),
         };
         let layer = base + value("layer").unwrap_or(0.0) as u16;
-        let r = PLANET_RADIUS + column::layer_altitude(layer as usize);
+        let r = planet_radius() + column::layer_altitude(layer as usize);
         mode.on = true;
         view.enter(
             (focus * r).as_dvec3(),

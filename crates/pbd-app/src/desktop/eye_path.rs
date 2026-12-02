@@ -11,7 +11,7 @@
 //! locale: dev
 
 use bevy::prelude::*;
-use pbd_app::planet::{EyeWater, PLANET_RADIUS, PlanetContact, PlanetFine};
+use pbd_app::planet::{EyeWater, PlanetContact, PlanetFine, planet_radius};
 
 /// One keyframe: the frame it is reached at, where, and the look.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -117,7 +117,7 @@ fn surface_near(
     let sea = pbd_app::planet::terrain_config().sea_level_m;
     let mut a = alt + 4.0;
     while a > alt - 40.0 {
-        if let Some(Some(top)) = contact.column_water(direction * (PLANET_RADIUS + a)) {
+        if let Some(Some(top)) = contact.column_water(direction * (planet_radius() + a)) {
             if (top - sea).abs() < 0.01 {
                 return Some(sheet);
             }
@@ -182,7 +182,7 @@ pub fn drive(
             .map_or(ground, |s| s.max(ground.min(s)));
         key.alt += base;
     }
-    let position = up * (PLANET_RADIUS + key.alt);
+    let position = up * (planet_radius() + key.alt);
     for (mut transform, camera) in &mut cameras {
         if camera.is_active {
             // Render space (`movement-smoothness` design 6.1).
@@ -224,7 +224,7 @@ pub fn label(
     let judged = pbd_app::planet::eye_surface_radius(
         eye_state,
         position,
-        PLANET_RADIUS - water.depth_offset_m,
+        planet_radius() - water.depth_offset_m,
     );
     let in_water = judged.is_some_and(|s| position.length() < s);
     // The height shown is against the renderer's surface where it has one
@@ -240,7 +240,7 @@ pub fn label(
     info!(
         "EYE_PATH frame {frame} alt {alt:.3} surface {:?} in_water {in_water} judged {:?}",
         surface,
-        judged.map(|s| s - PLANET_RADIUS)
+        judged.map(|s| s - planet_radius())
     );
     for mut text in &mut labels {
         text.0 = line.clone();

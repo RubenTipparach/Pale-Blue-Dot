@@ -327,7 +327,7 @@ pub fn start(
     // The beam's wide shot on the side where the ground is lowest.
     let base = feet.length();
     let shot_camp = shot_camp.with_third(|p| {
-        f64::from(pbd_app::planet::PLANET_RADIUS)
+        f64::from(pbd_app::planet::planet_radius())
             + f64::from(pbd_app::planet::surface_height(p.normalize().as_vec3()))
             - base
     });
@@ -1428,7 +1428,7 @@ pub fn shade_saucer(
     };
     // The saucer's planet-frame place, from its render place in f64.
     let p = at.translation.as_dvec3() - render.center;
-    let over = p.length() - f64::from(pbd_app::planet::PLANET_RADIUS);
+    let over = p.length() - f64::from(pbd_app::planet::planet_radius());
     let away = now.0.is_some_and(|n| n.parked && n.visit.is_none());
     let near = !away && over < SAUCER_NEAR_M;
     if seen.1 != Some(near) {
@@ -1466,7 +1466,7 @@ pub fn shade_saucer(
             pbd_core::system::sunlight_past(
                 at.translation.as_dvec3() - render.center,
                 DVec3::ZERO,
-                f64::from(pbd_app::planet::PLANET_RADIUS),
+                f64::from(pbd_app::planet::planet_radius()),
                 star,
             ) as f32
         }

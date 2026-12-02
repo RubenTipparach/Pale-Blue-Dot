@@ -17,7 +17,7 @@ use bevy::asset::RenderAssetUsages;
 use bevy::light::NotShadowCaster;
 use bevy::mesh::{Indices, PrimitiveTopology};
 use bevy::prelude::*;
-use pbd_app::planet::{GpuCell, PLANET_RADIUS, PlanetFine};
+use pbd_app::planet::{GpuCell, PlanetFine, planet_radius};
 use pbd_core::column;
 use pbd_core::dig::{STAGES, stage};
 
@@ -167,11 +167,11 @@ fn faces(cell: &GpuCell, layer: usize) -> Vec<[Corner; 3]> {
     let degree = cell.degree().clamp(3, 6);
     let level = cell.metadata[0] >> 8;
     let axis = Vec3::from_slice(&cell.direction_height[..3]).normalize_or(Vec3::Y);
-    let bottom = PLANET_RADIUS + column::layer_altitude(layer);
+    let bottom = planet_radius() + column::layer_altitude(layer);
     let top = bottom + 1.0;
     let middle = axis * (bottom + 0.5);
     // The terrain's own top UV frame (`planet_surface.wgsl`, the cap).
-    let tile = 1.2087 * PLANET_RADIUS / (1u32 << level) as f32;
+    let tile = 1.2087 * planet_radius() / (1u32 << level) as f32;
     let reference = if axis.y.abs() > 0.95 {
         Vec3::X
     } else {
@@ -180,7 +180,7 @@ fn faces(cell: &GpuCell, layer: usize) -> Vec<[Corner; 3]> {
     let tangent = reference.cross(axis).normalize_or(Vec3::X);
     let bitangent = axis.cross(tangent);
     let top_uv = |ray: Vec3| {
-        let local = (ray - axis) * PLANET_RADIUS;
+        let local = (ray - axis) * planet_radius();
         Vec2::new(local.dot(tangent), local.dot(bitangent)) / (1.5 * tile) + 0.5
     };
     let ray = |i: usize| Vec3::from_slice(&cell.corners[i % degree][..3]).normalize_or(axis);
@@ -285,7 +285,7 @@ mod tests {
             floors: [0.0; 4],
             spare: [0; 4],
         };
-        let spread = 1.4 / PLANET_RADIUS;
+        let spread = 1.4 / planet_radius();
         for (i, corner) in cell.corners.iter_mut().enumerate() {
             let angle = i as f32 * std::f32::consts::TAU / 6.0;
             let r = (axis + Vec3::new(angle.cos(), 0.0, angle.sin()) * spread).normalize();
@@ -303,14 +303,14 @@ mod tests {
         let layer = 150;
         let tris = faces(&cell, layer);
         assert_eq!(tris.len(), 6 * 4);
-        let bottom = PLANET_RADIUS + column::layer_altitude(layer);
+        let bottom = planet_radius() + column::layer_altitude(layer);
         let middle = Vec3::Y * (bottom + 0.5);
         for tri in &tris {
             let normal = (tri[1].0 - tri[0].0).cross(tri[2].0 - tri[0].0);
             let centroid = (tri[0].0 + tri[1].0 + tri[2].0) / 3.0;
             assert!(normal.dot(centroid - middle) > 0.0, "a face turned inward");
             for (p, uv) in tri {
-                let height = p.length() - PLANET_RADIUS;
+                let height = p.length() - planet_radius();
                 let lo = column::layer_altitude(layer) - LIFT_M - 1e-3;
                 let hi = column::layer_altitude(layer) + 1.0 + LIFT_M + 1e-3;
                 assert!((lo..=hi).contains(&height), "{height}");

@@ -657,7 +657,7 @@ pub fn place(
         // sphere's pole on the planet's +Y, the planet frame into this one
         t.rotation = (now.turn * intro.home_turn().inverse()).as_quat()
             * Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2);
-        t.scale = Vec3::splat((f64::from(pbd_app::planet::PLANET_RADIUS) * s) as f32);
+        t.scale = Vec3::splat((f64::from(pbd_app::planet::planet_radius()) * s) as f32);
     }
     // the far worlds' spheres, in their own system
     for (sphere, mut t, mut vis) in spheres.iter_mut() {

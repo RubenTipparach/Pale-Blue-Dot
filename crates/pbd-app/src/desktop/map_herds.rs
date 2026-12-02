@@ -16,7 +16,7 @@ use bevy::prelude::*;
 use bevy::window::PrimaryWindow;
 use pbd_app::config::HusbandryConfig;
 use pbd_app::husbandry::{Farmyard, wild_herds_near};
-use pbd_app::planet::PLANET_RADIUS;
+use pbd_app::planet::planet_radius;
 use pbd_app::saves::WorldSave;
 use pbd_app::sea::Sea;
 use pbd_core::fauna::HOME_BODY;
@@ -128,7 +128,7 @@ pub fn find_herds(
     let opened = !herds.open;
     let moved = herds
         .found_at
-        .is_none_or(|was| was.angle_between(up) * PLANET_RADIUS > REFIND_M);
+        .is_none_or(|was| was.angle_between(up) * planet_radius() > REFIND_M);
     if !opened && !moved {
         return;
     }

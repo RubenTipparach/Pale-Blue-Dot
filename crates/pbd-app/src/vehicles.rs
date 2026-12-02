@@ -321,7 +321,7 @@ fn step_vehicles(
             && ((clock.0 * 60.0) as u64).is_multiple_of(60)
         {
             let craft = &vehicle.craft;
-            let planet = f64::from(crate::planet::PLANET_RADIUS);
+            let planet = f64::from(crate::planet::planet_radius());
             let at = craft.reference_position();
             let freeboard = match &craft.telemetry {
                 pbd_core::vehicle::Telemetry::Loon(t) => t.freeboard,
@@ -458,7 +458,7 @@ pub fn ground_under(contact: Option<&PlanetContact>, point: DVec3) -> f64 {
             contact.stand(at).floor_radius as f64
         }
         _ => {
-            (crate::planet::terrain::PLANET_RADIUS
+            (crate::planet::terrain::planet_radius()
                 + crate::planet::terrain::surface_height(direction)) as f64
         }
     }
@@ -517,7 +517,7 @@ pub fn fresh_water(contact: &PlanetContact, point: DVec3) -> Option<FreshWater> 
     if here <= sea_top + 0.25 {
         return None;
     }
-    let surface = f64::from(crate::planet::PLANET_RADIUS + here);
+    let surface = f64::from(crate::planet::planet_radius() + here);
     // The slope, by the surface either side along two tangents; a side
     // with no water there reads as level.
     let east = up.any_orthonormal_vector();
@@ -900,9 +900,9 @@ pub fn float_log(log: Option<ResMut<FloatLog>>, aboard: Res<Aboard>, vehicles: Q
         "TUBE {:.0} s: {:.0} m along its path, {:.0} m from its launch, {speed:.1} m/s, {} | {} m elevation",
         now.duration_since(log.started).as_secs_f32(),
         log.travelled_m,
-        up.angle_between(log.from.normalize().as_vec3()) * crate::planet::PLANET_RADIUS,
-        crate::place::Place::of(up * crate::planet::PLANET_RADIUS).line(),
-        (at.length() - crate::planet::PLANET_RADIUS as f64).round()
+        up.angle_between(log.from.normalize().as_vec3()) * crate::planet::planet_radius(),
+        crate::place::Place::of(up * crate::planet::planet_radius()).line(),
+        (at.length() - crate::planet::planet_radius() as f64).round()
     );
 }
 
@@ -943,11 +943,11 @@ fn scripted_board(world: &mut World) {
         // water, the flowing water over the last whole layer included), not
         // the generator's last layer: launched there it started 1.6 m under
         // and took seconds to come up.
-        let layer = at.as_dvec3() * (crate::planet::PLANET_RADIUS as f64 + top);
+        let layer = at.as_dvec3() * (crate::planet::planet_radius() as f64 + top);
         let surface = world
             .get_resource::<PlanetContact>()
             .and_then(|c| fresh_water(c, layer + at.as_dvec3() * 2.0))
-            .map_or(crate::planet::PLANET_RADIUS as f64 + top + 1.0, |w| {
+            .map_or(crate::planet::planet_radius() as f64 + top + 1.0, |w| {
                 w.surface
             });
         let on = at.as_dvec3() * surface;
@@ -966,7 +966,7 @@ fn scripted_board(world: &mut World) {
         info!(
             "--aboard: launched a {} on the river at {}, its water {top:.0} m",
             kind.name(),
-            crate::place::Place::of(at * crate::planet::PLANET_RADIUS).line()
+            crate::place::Place::of(at * crate::planet::planet_radius()).line()
         );
         Some(entity)
     });

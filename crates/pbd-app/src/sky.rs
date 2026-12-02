@@ -17,14 +17,24 @@ use bevy::{
     shader::ShaderRef,
 };
 
-pub use crate::planet::PLANET_RADIUS;
+pub use crate::planet::planet_radius;
 // The shell keeps the ratio it was tuned at (1.2 R, which the scattering
 // scale height is normalized against); the clouds sit 300 m up, twice the
 // ~150 m summits, and the shell clears them by a wide margin.
-pub const ATMOSPHERE_RADIUS: f32 = PLANET_RADIUS * 1.2;
-pub const CLOUD_RADIUS: f32 = PLANET_RADIUS + 300.0;
+/// The radius the shell's sphere mesh is made at: Tenebris's shell, scaled
+/// to the live planet's by its transform.
+const SHELL_MESH_RADIUS: f32 = crate::planet::TENEBRIS_RADIUS * 1.2;
+
+/// The atmosphere shell's radius: 1.2 times the live planet's.
+pub fn atmosphere_radius() -> f32 {
+    planet_radius() * 1.2
+}
+/// The cloud base's radius: 300 m over the live planet's sea.
+pub fn cloud_radius() -> f32 {
+    planet_radius() + 300.0
+}
 /// The tallest a cloud stands above its base. The clouds are a marched layer
-/// between `CLOUD_RADIUS` and this much above it, and each place's own cloud
+/// between `cloud_radius()` and this much above it, and each place's own cloud
 /// reaches a share of it that the weather map gives (`cloud_top`): a storm
 /// towers to the full 450 m and a stratus deck lies in the bottom third. The
 /// tops stay under the atmosphere shell (960 m up) with room to spare.
@@ -128,7 +138,7 @@ pub fn clock_runs() -> Option<f32> {
 /// few pixels between the sheet's silhouette and that sphere's tangent drew
 /// the sky shader's ground as a dark line along the sea horizon.
 pub fn solid_radius(water: &WaterSettings) -> f32 {
-    PLANET_RADIUS - water.depth_offset_m
+    planet_radius() - water.depth_offset_m
 }
 
 pub struct SkyPlugin;
@@ -190,7 +200,7 @@ impl CloudNow {
     pub fn of(settings: &WeatherSettings, weather: &crate::weather::Weather, seconds: f32) -> Self {
         Self {
             clouds: Vec4::new(
-                CLOUD_RADIUS,
+                cloud_radius(),
                 settings.cloud_ambient_sky,
                 settings.cloud_extinction,
                 settings.cloud_night_floor,
@@ -226,7 +236,7 @@ impl CloudNow {
                 settings.cloud_max_steps as f32,
                 // The sea's radius, which a cloud's sun is lifted from
                 // (`dusk-clouds`).
-                PLANET_RADIUS,
+                planet_radius(),
             ),
         }
     }
@@ -279,16 +289,24 @@ fn position_atmosphere(
     // This is already bounded by the f64 system-origin subtraction shared with
     // the terrain. Mesh positions and the shader's body centre must move as one.
     let center = frame.center.as_vec3();
+    // The shell's mesh is made at Tenebris's size and scaled to the live
+    // planet's (`intro-cutscene` 23x): exactly one on Tenebris.
+    let scale = Vec3::splat(atmosphere_radius() / SHELL_MESH_RADIUS);
+    let solid = solid_radius(&water);
     for (mut transform, material) in &mut shells {
         if transform.translation != center {
             transform.translation = center;
         }
-        if materials
-            .get(&material.0)
-            .is_some_and(|sky| sky.parameters.center_radius.truncate() != center)
-            && let Some(sky) = materials.get_mut(&material.0)
+        if transform.scale != scale {
+            transform.scale = scale;
+        }
+        if materials.get(&material.0).is_some_and(|sky| {
+            sky.parameters.center_radius != center.extend(solid)
+                || sky.parameters.atmosphere.x != atmosphere_radius()
+        }) && let Some(sky) = materials.get_mut(&material.0)
         {
-            sky.parameters.center_radius = center.extend(solid_radius(&water));
+            sky.parameters.center_radius = center.extend(solid);
+            sky.parameters.atmosphere.x = atmosphere_radius();
         }
     }
 }
@@ -569,7 +587,7 @@ fn spawn_atmosphere(
     let sun = sun.direction();
     let mut parameters = SkyParameters {
         center_radius: Vec3::ZERO.extend(solid_radius(&water)),
-        atmosphere: Vec4::new(ATMOSPHERE_RADIUS, 0.22, CLEAR_RAYLEIGH, CLEAR_MIE),
+        atmosphere: Vec4::new(atmosphere_radius(), 0.22, CLEAR_RAYLEIGH, CLEAR_MIE),
         sun: sun.extend(CLEAR_SUN),
         scatter: TENEBRIS_SCATTER,
     };
@@ -578,7 +596,7 @@ fn spawn_atmosphere(
     commands.spawn((
         Name::new("Planet atmosphere and cloud shell"),
         PlanetAtmosphere,
-        Mesh3d(meshes.add(Sphere::new(ATMOSPHERE_RADIUS).mesh().uv(96, 64))),
+        Mesh3d(meshes.add(Sphere::new(SHELL_MESH_RADIUS).mesh().uv(96, 64))),
         MeshMaterial3d(material),
         Transform::IDENTITY,
         NotShadowCaster,
@@ -691,7 +709,7 @@ mod tests {
     #[test]
     fn sky_shell_and_uniform_follow_the_same_f64_body_frame_as_terrain() {
         let body = DVec3::new(1e12, -2e12, 3e12);
-        let mut scene = CelestialScene::planet_at_origin(PLANET_RADIUS as f64, 25.);
+        let mut scene = CelestialScene::planet_at_origin(planet_radius() as f64, 25.);
         scene.states[0].position = body;
         let mut app = App::new();
         app.insert_resource(scene)

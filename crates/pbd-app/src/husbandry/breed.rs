@@ -71,7 +71,7 @@ pub(super) fn lamp_near(world: &World, cell: u32) -> bool {
         .columns
         .lamps()
         .iter()
-        .any(|l| (l.direction * (PLANET_RADIUS + l.altitude)).distance(at) <= reach)
+        .any(|l| (l.direction * (planet_radius() + l.altitude)).distance(at) <= reach)
 }
 
 /// How each kept animal near the player fares now (S7), by id. One far away
@@ -91,7 +91,7 @@ fn fitness_now(world: &World, yard: &mut Farmyard, save: &WorldSave) -> BTreeMap
         let Some(home) = pbd_core::cell_key::key_direction(body.home) else {
             continue;
         };
-        if home.angle_between(up) * PLANET_RADIUS > near {
+        if home.angle_between(up) * planet_radius() > near {
             continue;
         }
         let (state, c) = farm_and_conditions(world, yard, save, id, &body);

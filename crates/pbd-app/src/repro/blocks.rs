@@ -232,7 +232,7 @@ pub fn dump(
     let facing_bearing_deg = pbd_core::geo::compass_heading(here, facing_toward)
         .to_degrees()
         .rem_euclid(360.0);
-    let altitude = |p: Vec3| p.length() - crate::planet::PLANET_RADIUS;
+    let altitude = |p: Vec3| p.length() - crate::planet::planet_radius();
     let feet_layer = column::layer_at(altitude(feet) + 0.01)?;
     let head_layer = column::layer_at(altitude(eye))?.max(feet_layer);
     let from_layer = feet_layer.saturating_sub(LAYERS_PAST).max(1);

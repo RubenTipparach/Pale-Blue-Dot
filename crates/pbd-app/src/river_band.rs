@@ -32,7 +32,7 @@ use std::sync::{Mutex, OnceLock, RwLock};
 
 use crate::config::ColumnSettings;
 use crate::planet::column::{self, ColumnTier, Members};
-use crate::planet::{GpuCell, PLANET_RADIUS, terrain_config};
+use crate::planet::{GpuCell, planet_radius, terrain_config};
 use crate::water_flow::{FlowVertex, LiquidMesh, liquid_mesh};
 use pbd_core::edits::Edits;
 
@@ -166,7 +166,7 @@ pub fn build(
         .filter(|&i| !edits.for_cell(finest[i].key()).is_empty())
         .map(dir)
         .collect();
-    let reach = (EDIT_REACH_M / PLANET_RADIUS).cos();
+    let reach = (EDIT_REACH_M / planet_radius()).cos();
     let touched = |i: usize| {
         let d = dir(i);
         edited.iter().any(|e| e.dot(d) >= reach)
@@ -227,7 +227,7 @@ pub fn build(
                 light: true,
             },
         );
-        let made = liquid_mesh(&band, &scratch, PLANET_RADIUS);
+        let made = liquid_mesh(&band, &scratch, planet_radius());
         // Each built cell's distance from the band tier's rim, in cells.
         let depth = band.rim_depth(KEEP_FROM_RIM);
         let mut by_key: HashMap<u32, Vec<FlowVertex>> = HashMap::new();
@@ -289,7 +289,7 @@ fn push(mesh: &mut LiquidMesh, tops: &mut HashMap<u32, f32>, key: u32, water: &[
         // The highest point of its faces is its water's top.
         let top = water
             .iter()
-            .map(|v| v.position.length() - PLANET_RADIUS)
+            .map(|v| v.position.length() - planet_radius())
             .fold(f32::NEG_INFINITY, f32::max);
         tops.insert(key, top);
     }
@@ -300,7 +300,7 @@ fn push(mesh: &mut LiquidMesh, tops: &mut HashMap<u32, f32>, key: u32, water: &[
 /// those cells again with the edit in them (owner: "water rebuild is only
 /// when a player influences the flow of the river").
 pub fn drop_round(at: Vec3, metres: f32, keys: impl IntoIterator<Item = (u32, Vec3)>) {
-    let cos = (metres / PLANET_RADIUS).cos();
+    let cos = (metres / planet_radius()).cos();
     let at = at.normalize_or(Vec3::Y);
     if let Ok(mut cache) = pieces().write() {
         let mut dropped = 0;
@@ -510,7 +510,7 @@ mod tests {
         }
         let anchor = a_fall();
         let east = Vec3::Y.cross(anchor).normalize_or(Vec3::X);
-        let on = (anchor + east * (40.0 / PLANET_RADIUS)).normalize();
+        let on = (anchor + east * (40.0 / planet_radius())).normalize();
         let settings = ColumnSettings::default();
         let first = lod::generate_fine(anchor, &settings, &Edits::new());
         assert!(
@@ -569,14 +569,14 @@ mod probe_reach {
         let mut m = 60.0;
         while m < 420.0 {
             let d = path.line_at(m);
-            let from = d.angle_between(anchor) * PLANET_RADIUS;
+            let from = d.angle_between(anchor) * planet_radius();
             let near: Vec<&Vec3> = verts
                 .iter()
-                .filter(|v| v.normalize().angle_between(d) * PLANET_RADIUS < 3.0)
+                .filter(|v| v.normalize().angle_between(d) * planet_radius() < 3.0)
                 .collect();
             let top = near
                 .iter()
-                .map(|v| v.length() - PLANET_RADIUS)
+                .map(|v| v.length() - planet_radius())
                 .fold(f32::NEG_INFINITY, f32::max);
             let rec = set.finest_records().iter().min_by(|a, b| {
                 let da = Vec3::from_slice(&a.direction_height[..3]).angle_between(d);

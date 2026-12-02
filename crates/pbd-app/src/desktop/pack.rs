@@ -22,7 +22,7 @@ use super::menu::{self, Panel, Screen};
 use super::slots::{self, Hotbar, ItemIcons, SlotCell};
 use bevy::prelude::*;
 use bevy::window::PrimaryWindow;
-use pbd_app::planet::{PLANET_RADIUS, PlanetFine};
+use pbd_app::planet::{PlanetFine, planet_radius};
 use pbd_app::saves::WorldSave;
 use pbd_app::ui_kit::{self, KitText, UiKit};
 use pbd_app::ui_kit::{Localized, tr};
@@ -79,7 +79,7 @@ pub fn chest_distance(
         .map(|c| Vec3::from_slice(&c.direction_height[..3]))
         .and_then(Vec3::try_normalize)?;
     let centre = direction.as_dvec3().normalize()
-        * (f64::from(PLANET_RADIUS)
+        * (f64::from(planet_radius())
             + f64::from(pbd_core::column::layer_altitude(usize::from(layer)))
             + 0.5);
     Some(centre.distance(walker))
