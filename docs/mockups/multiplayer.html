@@ -6,7 +6,7 @@
 <title>Multiplayer</title>
 <meta name="description" content="Pale Blue Dot's multiplayer screens and another player in the world: Host from the pause menu, the Join screen with games on the LAN and every refusal, and a second player on a patch of hex ground by day and lit at night, named when near.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@400;600&family=VT323&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=VT323&display=swap">
 <style>
 /* Tokens: the stone-and-carved-wood kit's colours (tools/art/ui_art.py, Sweaft-64; ui_kit.rs TEXT,
    TEXT_DIM, TITLE, LABEL, LABEL_DIM, OAK_LABEL, INK). The game UI has one look by day and by night,
@@ -17,7 +17,7 @@
   --oak-label: #010000; --stone-0: #011c34; --stone-1: #1f3b52; --stone-2: #3e586e; --stone-3: #92a3b2; --stone-4: #bfcad7;
   --rune: #84e3b5; --rune-dim: #53998b;
   --page: #010e1a; --page-2: #011c34; --page-line: #1f3b52; --page-text: #bfcad7; --page-dim: #92a3b2;
-  --display: "Pixelify Sans", "VT323", ui-monospace, monospace;
+  --display: "VT323", ui-monospace, monospace;
   --body: "VT323", ui-monospace, monospace;
   --s: 2;
   color-scheme: dark;
@@ -160,6 +160,47 @@ dialog.infomodal td, dialog.infomodal th { border-bottom: 1px solid var(--page-l
 .k-step { display: inline-flex; gap: calc(1px * var(--s)); }
 .k-step .k-btn { min-width: calc(16px * var(--s)); height: calc(20px * var(--s)); border-width: calc(6px * var(--s)); }
 .k-item .sub.k-when { color: var(--text-dim); }
+/* ---- the loom tab: the painter's canvas, its tools and the dye rows; 44 px targets */
+.l-ico { width: calc(16px * var(--s)); height: calc(16px * var(--s)); image-rendering: pixelated; display: block; flex: none; }
+.l-count { color: var(--text); font: calc(10px * var(--s))/1 var(--body); min-width: calc(14px * var(--s)); text-align: right; }
+.l-count.short { color: var(--title); }
+.l-pack { display: flex; flex-wrap: wrap; gap: calc(3px * var(--s)) calc(6px * var(--s)); }
+.l-good { display: inline-flex; align-items: center; gap: calc(2px * var(--s)); }
+.l-what { display: flex; align-items: center; gap: calc(3px * var(--s)); min-width: 0; }
+.k-item.l-cut, .k-item.l-garm { grid-template-columns: minmax(0, 1fr) auto auto; }
+.k-item .k-btn { min-height: 44px; }
+.l-garm.worn { border-image-source: url(multiplayer/ui/oak-tooltip.png); }
+.l-garm.worn .name { color: var(--oak-label); --pt-shadow: transparent; }
+.l-thumb { width: calc(16px * var(--s)); height: calc(16px * var(--s)); image-rendering: pixelated; flex: none; border: 1px solid var(--ink); }
+.l-paint { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: calc(4px * var(--s)); align-items: start; margin-top: calc(3px * var(--s)); }
+.l-canvas { width: 100%; max-width: calc(132px * var(--s)); aspect-ratio: 1; image-rendering: pixelated; touch-action: none; cursor: crosshair; display: block; border: calc(1px * var(--s)) solid var(--ink); justify-self: center; }
+.l-side { display: flex; flex-direction: column; gap: calc(3px * var(--s)); align-items: center; }
+.l-tools { display: grid; grid-template-columns: repeat(2, max(44px, calc(22px * var(--s)))); gap: calc(1px * var(--s)); }
+.k-btn.l-tool { width: max(44px, calc(22px * var(--s))); height: max(44px, calc(22px * var(--s))); border-width: calc(5px * var(--s)); padding: 0; display: grid; place-items: center; }
+.k-btn.l-tool .l-ico { width: calc(12px * var(--s)); height: calc(12px * var(--s)); }
+.l-cur { border-style: solid; border-width: calc(4px * var(--s)); border-image: url(multiplayer/ui/stone-tooltip.png) 48 fill stretch; padding: calc(1px * var(--s)); }
+.l-curs { display: block; width: calc(18px * var(--s)); height: calc(10px * var(--s)); border: calc(1px * var(--s)) solid var(--ink); }
+.l-dyes { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: calc(3px * var(--s)) calc(6px * var(--s)); }
+.l-dye { display: grid; gap: calc(1px * var(--s)); }
+.l-dname { display: flex; align-items: center; gap: calc(2px * var(--s)); min-height: calc(16px * var(--s)); }
+.l-dname .l-count { margin-left: auto; }
+.l-dye.locked .l-sws { opacity: .38; }
+.l-dye.locked .l-dname > .pt, .l-dye.locked .l-dname > .l-ico:first-child { opacity: .55; }
+.l-sws { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: calc(1px * var(--s)); }
+.l-sw { min-height: 44px; height: calc(12px * var(--s)); border: calc(1px * var(--s)) solid var(--ink); padding: 0; cursor: pointer; box-shadow: inset 0 calc(-1px * var(--s)) 0 rgba(1, 0, 0, .3); }
+.l-sw[aria-disabled="true"] { cursor: not-allowed; }
+.l-sw[aria-checked="true"] { outline: calc(1px * var(--s)) solid var(--title); outline-offset: calc(1px * var(--s)); position: relative; z-index: 1; }
+.l-sw:focus-visible { outline: 2px solid var(--rune); }
+.cpanel .l-paint + .k-sec, .cpanel .k-list + .k-sec { margin-top: calc(5px * var(--s)); }
+@media (max-width: 640px) {
+  .l-dyes { grid-template-columns: minmax(0, 1fr); }
+  .l-paint { grid-template-columns: minmax(0, 1fr); }
+  .l-side { flex-direction: row; justify-content: center; }
+  .l-tools { grid-template-columns: repeat(6, 44px); }
+  .k-btn.l-tool { width: 44px; height: 44px; border-width: 8px; }
+  .k-btn.l-tool .l-ico { width: 24px; height: 24px; }
+  .l-cur { display: none; }
+}
 @media (max-width: 1180px) {
   .cwrap { grid-template-columns: minmax(0, 1fr); }
   .cview { order: -1; min-height: 340px; height: 62vh; }
@@ -196,6 +237,7 @@ dialog.infomodal td, dialog.infomodal th { border-bottom: 1px solid var(--page-l
   <a class="ttab" role="tab" href="#join" data-tab="join" aria-selected="false">JOIN</a>
   <a class="ttab" role="tab" href="#player" data-tab="player" aria-selected="false">PLAYER</a>
   <a class="ttab" role="tab" href="#character" data-tab="character" aria-selected="false">CHARACTER</a>
+  <a class="ttab" role="tab" href="#loom" data-tab="loom" aria-selected="false">LOOM</a>
 </nav>
 
 <section class="tab" id="tab-host" aria-label="Host from the pause menu">
@@ -253,10 +295,17 @@ dialog.infomodal td, dialog.infomodal th { border-bottom: 1px solid var(--page-l
   <main><div class="cwrap"><div class="cpanel" id="charPanel"></div><div class="view3d cview" id="cview"></div></div></main>
 </section>
 
+<section class="tab" id="tab-loom" aria-label="The loom, the wardrobe and the dye station">
+  <div class="bar">
+    <div class="grp"><span class="lab">Time</span><button class="seg" data-time="day" aria-pressed="false">Day</button><button class="seg" data-time="night" aria-pressed="true">Night</button></div>
+  </div>
+  <main><div class="cwrap"><div class="cpanel" id="loomPanel"></div><div class="view3d cview" id="lview"></div></div></main>
+</section>
+
 <dialog class="infomodal" id="info" aria-labelledby="infoTitle">
-  <div class="mhead"><b id="infoTitle">Multiplayer: host, join, another player, your character</b><button id="infoClose" aria-label="Close">✕</button></div>
+  <div class="mhead"><b id="infoTitle">Multiplayer: host, join, another player, your character, your clothes</b><button id="infoClose" aria-label="Close">✕</button></div>
   <div class="mbody">
-    <p>The mockups of <code>openspec/changes/multiplayer</code> tasks 5.1 and 5.2 and of <code>openspec/changes/player-character</code> task 1.1, for the owner's approval before any game UI or body is built. Four tabs, each a bare link: <b>Host</b> (<code>#host</code>), <b>Join</b> (<code>#join</code>), <b>Player</b> (<code>#player</code>) and <b>Character</b> (<code>#character</code>). Player and Character draw 3D, one view each; a view is made when its tab first opens and stops drawing when its tab is closed.</p>
+    <p>The mockups of <code>openspec/changes/multiplayer</code> tasks 5.1 and 5.2 of <code>openspec/changes/player-character</code> task 1.1 and of <code>openspec/changes/clothing</code> task 1.1, for the owner's approval before any game UI or body is built. Five tabs, each a bare link: <b>Host</b> (<code>#host</code>), <b>Join</b> (<code>#join</code>), <b>Player</b> (<code>#player</code>), <b>Character</b> (<code>#character</code>) and <b>Loom</b> (<code>#loom</code>). Player, Character and Loom draw 3D, one view each; a view is made when its tab first opens and stops drawing when its tab is closed.</p>
 
     <h3>Versions</h3>
     <ul>
@@ -333,6 +382,22 @@ dialog.infomodal td, dialog.infomodal th { border-bottom: 1px solid var(--page-l
       <li><b>The craft</b> are built for this mockup as lofted, smooth-shaded forms, textured with the game's own settlement set (<code>plank</code>, <code>boards</code>, <code>timber</code>, <code>iron</code>, <code>hide</code>, <code>linen</code>, <code>still_water</code>) and the herd's horse hide (<code>herd_hide</code>, row 0). The car's paint and the tyres' rubber are 32 px textures painted in the page, in the same palette; a game version would draw them with a script in <code>tools/art/</code>. They stand in for the craft's own models (M38, M23, M24), which are not changed here.</li>
     </ul>
 
+    <h3>Loom and dye (<code>clothing</code> task 1.1)</h3>
+    <ul>
+      <li><b>Why.</b> The owner, 2026-12-02: "loom should allow you to make custom shirts and pants, a "dye" station should let players paint their own clothing via some pixel art drawing on texture thing".</li>
+      <li><b>One tab, three stations</b> in the game's UI kit: <b>Loom</b>, <b>Wardrobe</b> and <b>Dye</b>, beside the workshop they stand in. The tab opens at night, lit by the workshop's two lanterns and the lamp by the path, with the moon held dim (the Time buttons turn it to day). Drag (or the arrow keys) turns the view; the wheel or a pinch zooms; nothing turns on its own.</li>
+      <li><b>The loom's cuts</b> (design 2): <b>Cloth</b> from 3 wool or 4 plant fibre; a <b>Shirt</b> from 3 cloth; <b>Trousers</b> from 3 cloth. Each row shows what the pack holds against what the cut needs, and Make is off when it is short. A shirt or trousers made goes to the wardrobe blank, in undyed cloth. The sample pack holds 5 wool, 6 fibre and 2 cloth. Numbers are recommendations, tuned here.</li>
+      <li><b>The wardrobe</b> (design 1 and 4): garments are records, a 16 by 16 tile each. Pick one shirt and one pair of trousers to wear (<b>Wear</b>); the figure changes at once. A worn garment's tile replaces the look's cloth colour on that part of the figure, untinted; with nothing woven, the Character tab's colours stand. The collar, cuffs and belt keep a darker shade of the garment's main colour.</li>
+      <li><b>The dye station's painter</b> (design 3): the canvas <b>is</b> the garment's tile, shown large, and the figure beside it wears it while it is painted, lit by the lamps. It is the garment as seen from the front: the shirt's tile spans its sleeves as well as its body, the trousers' both legs and the hips, and the back takes the same tile. Cells no front face of the garment covers are shaded on the canvas; the green line is the front's centre, where Mirror folds.
+        <ul>
+          <li><b>Tools:</b> pencil (drag to draw a line), fill, picker, eraser (back to the cloth's own colour), undo, and mirror (left and right painted alike).</li>
+          <li><b>The palette is the game's</b> (Sweaft-64, the balatro-pixel-art kit's), a row of three colours for each dye. <b>Dyes are goods:</b> red from chili, yellow from wheat straw, green from fern, blue from kelp, black from charcoal, white from white stone. Painting uses none, but a colour whose dye is not in the pack is locked: the sample pack carries no fern and no white stone, so green and white are shown locked, and tapping one says what it needs.</li>
+          <li><b>Done</b> saves the pixels to the garment's record in one step (a blank one becomes "Dyed shirt"); <b>Cancel</b> leaves it as it was. Moving to another station keeps the painting until Done or Cancel.</li>
+        </ul></li>
+      <li><b>In the game</b> (design 4): a worn garment's 256 palette indices are what the look stores and, in multiplayer, what <code>Hello</code> sends; a host that cannot read one falls back to the look's colours.</li>
+      <li><b>The art:</b> the loom (a floor loom: posts and rails, warp and cloth beams, the shaft with its heddles, the beater, treadles and a shuttle), the stave vats and the drying rack are lofted, smooth-shaded forms with bevelled board edges, textured with the game's settlement set (<code>plank</code>, <code>boards</code>, <code>timber</code>, <code>iron</code>, <code>rope</code>, <code>linen</code>, <code>still_water</code>). The warp and the woven cloth are 32 px textures, and the icons (goods, garments, dyes, tools, the lock) 16 px with the UI's 1 px outline, drawn by <code>tools/art/clothing_art.py</code> into <code>multiplayer/clothing/</code>. Nothing in the world has an outline.</li>
+    </ul>
+
     <h3>Which art is whose</h3>
     <ul>
       <li><b>The game's:</b> the UI kit's oak frame, plaques, tabs and stone lintel, slot well, check, bar and tooltip (<code>assets/ui/</code>, the smooth renders, sampled linear as the game samples the kit); the kit font (<code>assets/fonts/kit-font.json</code>) and VT323 for body lines; the terrain atlas (<code>assets/tilesets/atlas.png</code>); the timber and iron of the lamp posts (<code>assets/textures/settlement/</code>). The backdrops are game captures (<code>docs/mockups/ui/game/</code>). Provenance: <code>docs/mockups/multiplayer/README.md</code>.</li>
@@ -343,6 +408,7 @@ dialog.infomodal td, dialog.infomodal th { border-bottom: 1px solid var(--page-l
     <ul>
       <li>Approve the host and join screens (5.1) and the other player (5.2) on the tracker. Until then nothing of this goes in the game; hosting stays on the command line.</li>
       <li>Approve the Character tab (<code>player-character</code> 1.1) for build. Until then no game code changes.</li>
+      <li>Approve the Loom tab (<code>clothing</code> 1.1) for build.</li>
     </ul>
   </div>
 </dialog>
@@ -405,6 +471,8 @@ function setNight(n) {
   $("charPanel").style.backgroundImage = `url(${BACKDROP.host[n ? 1 : 0]})`;
   if (window.PLAYER3D) window.PLAYER3D.setNight(n);
   if (window.CHAR3D) window.CHAR3D.setNight(n);
+  if (window.LOOM3D) window.LOOM3D.setNight(n);
+  $("loomPanel").style.backgroundImage = `url(${BACKDROP.host[n ? 1 : 0]})`;
 }
 document.querySelectorAll("[data-time]").forEach(b => b.addEventListener("click", () => setNight(b.dataset.time === "night")));
 
@@ -560,7 +628,7 @@ function go(target, withPw) {
 $("jReset").addEventListener("click", () => { clearTimeout(JOIN.timer); Object.assign(JOIN, { screen: "title", target: null, pw: "", msg: "", prog: 0, loading: "" }); joinRender(); });
 
 // ================================================================ tabs (one at a time, a bare #anchor each)
-const TABS = ["host", "join", "player", "character"];
+const TABS = ["host", "join", "player", "character", "loom"];
 function openTab(id) {
   if (!TABS.includes(id)) id = "host";
   for (const t of TABS) { $("tab-" + t).classList.toggle("open", t === id); }
@@ -568,9 +636,13 @@ function openTab(id) {
   // one 3D view on the page at a time: the hidden tab's loop stops before the open one starts
   if (id !== "player" && window.PLAYER3D) window.PLAYER3D.hide();
   if (id !== "character" && window.CHAR3D) window.CHAR3D.hide();
+  if (id !== "loom" && window.LOOM3D) window.LOOM3D.hide();
   if (id === "player" && window.PLAYER3D) window.PLAYER3D.show();
   if (id === "character" && window.CHAR3D) { window.CHAR3D.setNight(PAGE.night); window.CHAR3D.show(); }
+  // the workshop opens at night, lit by its lamps; the Time buttons still turn it to day
+  if (id === "loom" && window.LOOM3D) { if (!LOOM_SEEN) { LOOM_SEEN = true; setNight(true); } window.LOOM3D.setNight(PAGE.night); window.LOOM3D.show(); }
 }
+let LOOM_SEEN = false;
 window.addEventListener("hashchange", () => openTab(location.hash.slice(1)));
 
 // ---------------------------------------------------------------- the info modal
@@ -587,6 +659,7 @@ hostRender(); joinRender(); setNight(false);
 <script src="multiplayer/player.js?v=3"></script>
 <script src="multiplayer/peoples.js?v=1"></script>
 <script src="multiplayer/character.js?v=1"></script>
+<script src="multiplayer/loom.js?v=1"></script>
 <script>openTab(location.hash.slice(1));</script>
 </body>
 </html>
