@@ -80,7 +80,7 @@ mod tests {
     fn cell(i: u32, j: u32) -> u32 {
         key(Address {
             face: 3,
-            level: crate::cell_key::LAST_LEVEL,
+            level: crate::roads::LEVEL,
             i,
             j,
         })
