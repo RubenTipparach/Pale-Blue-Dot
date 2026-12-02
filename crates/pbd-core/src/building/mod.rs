@@ -22,6 +22,7 @@ pub mod scaffold;
 pub mod site;
 pub mod wall;
 pub mod well;
+pub mod yard;
 
 /// The planner's plan recipes (`infrastructure-missions` 3.3): a code a
 /// mission unlocks, and the presets it opens in the planner. A preset no

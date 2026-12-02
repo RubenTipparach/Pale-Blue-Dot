@@ -5,7 +5,7 @@
 use super::*;
 use crate::flight_view::{FlightViewConfig, FlightViewPlugin};
 use crate::planet::PlanetContact;
-use crate::planet::terrain::PLANET_RADIUS;
+use crate::planet::terrain::planet_radius;
 use crate::walking::{EYE_HEIGHT, WalkingPlugin};
 use bevy::input::mouse::AccumulatedMouseMotion;
 use pbd_core::locale::Localized;
@@ -29,7 +29,7 @@ fn app(save: crate::saves::WorldSave) -> App {
         .insert_resource(crate::planet::PlanetRenderFrame::default())
         .insert_resource(save)
         .insert_resource(crate::CelestialScene::planet_at_origin(
-            PLANET_RADIUS as f64,
+            planet_radius() as f64,
             1.0,
         ))
         .insert_resource(FlightViewConfig {

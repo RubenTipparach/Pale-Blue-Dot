@@ -21,7 +21,7 @@
 
 pub mod fx;
 
-use crate::planet::{GpuCell, PLANET_RADIUS, PlanetContact, PlanetFine, terrain_config};
+use crate::planet::{GpuCell, PlanetContact, PlanetFine, planet_radius, terrain_config};
 use crate::saves::WorldSave;
 use bevy::math::DVec3;
 use bevy::prelude::*;
@@ -130,11 +130,13 @@ impl TierGround<'_> {
 pub fn plant_of(record: &GpuCell, word: u32, odds: &Odds) -> Plant {
     let id = record.spare[0];
     if pbd_core::flora::grows_tree(&terrain_config().trees, id, word)
-        && let Some(pick) = pbd_core::tree_kit::pick_word(id, word)
+        && let Some(pick) =
+            pbd_core::tree_kit::pick_word_in(terrain_config().flora.roster(), id, word)
     {
         return Plant::of_tree(pick.species);
     }
-    if pbd_core::tree_kit::grows_cactus(id, word) {
+    if pbd_core::tree_kit::grows_cactus_in(terrain_config().flora.roster().cactus_density, id, word)
+    {
         return Plant::Cactus;
     }
     let material = word & 0xff;
@@ -174,7 +176,7 @@ impl Ground for TierGround<'_> {
     }
 
     fn radius_m(&self) -> f32 {
-        PLANET_RADIUS
+        planet_radius()
     }
 }
 
@@ -439,7 +441,7 @@ pub fn instrument(
             let d = Vec3::from_slice(&r.direction_height[..3])
                 .normalize_or(Vec3::Y)
                 .as_dvec3();
-            let mut off = d * (f64::from(PLANET_RADIUS) + f64::from(r.direction_height[3])) - at;
+            let mut off = d * (f64::from(planet_radius()) + f64::from(r.direction_height[3])) - at;
             off -= up * off.dot(up);
             let along = off.dot(ahead.normalize_or(DVec3::X));
             let far = if scene.starts_with("scar") {
@@ -873,7 +875,7 @@ pub fn shown(
         let d = Vec3::from_slice(&r.direction_height[..3])
             .normalize_or(Vec3::Y)
             .as_dvec3();
-        Some(d * (f64::from(PLANET_RADIUS) + f64::from(r.direction_height[3])))
+        Some(d * (f64::from(planet_radius()) + f64::from(r.direction_height[3])))
     };
     let mut lights = Vec::new();
     let mut flames = Vec::new();
@@ -919,7 +921,11 @@ pub fn shown(
                 && !felled(save, key, axe_logs)
                 && let (Some(at), Some(tree)) = (
                     point(key),
-                    pbd_core::tree_kit::pick_word(record.spare[0], word),
+                    pbd_core::tree_kit::pick_word_in(
+                        terrain_config().flora.roster(),
+                        record.spare[0],
+                        word,
+                    ),
                 )
             {
                 snags.push(Snag {

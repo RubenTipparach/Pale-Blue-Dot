@@ -975,6 +975,25 @@ also needs Fire and is a trunk leaf.
        Verify: the wide shot, the view up the beam from the sleeper and the
        sleeper rising in it, before and after
        (`step6-beam-volumetric-*.png`), against the poster.
+       **Then (owner, on the first beam: "now bottom of the saucer looks
+       weird, there should be a light in the opening too", and "light should
+       envelop the player too"):**
+       - The well is the light's source: low over the ground its ceiling is
+         drawn as a light, bright teal-white, and the beam starts inside the
+         well, just under the ceiling, brightest there and fading over its
+         first metres, so light pours out of the opening with no dark gap.
+         A warm-white light just under the belly lights the hull round the
+         opening, brightest at its rim (`step6-beam-well-wide.png`,
+         `step6-beam-well-well-closeup.png`).
+       - The sleeper is in the light, not cut out of it: from outside, the
+         beam is drawn on the cone's near faces, so its haze and its dust lie
+         over the figure standing in it; and a warm light in the light field
+         over the rising sleeper lights their head and shoulders as the
+         ground is lit (`step6-beam-well-sleeper-enveloped.png`). The "dark
+         figure" reading above is dropped. A clip of the light behind the
+         figure by a capsule round it was tried and dropped: it drew the
+         capsule, not the figure (the scene's depth is not available to the
+         beam's material without a depth prepass on the camera).
 
     x. **Each visited world at its own size** (owner, 2026-12-02). The sizes:
        Tenebris 4,800 m at level 11 and Solaria the same (2.833 m cells);
@@ -1015,6 +1034,704 @@ also needs Fire and is a trunk leaf.
          clear by `validate`).
        Then previews of each world, alone, from orbit, 1 km and the ground,
        for the owner's look before the cutscene goes on.
+
+       Built (2026-12-02; `per-body-rendering` tasks 5): the sizes are new
+       generators beside v1 (Sequoia 1002, Necromoria 2002, Metropoline
+       4002; Solaria keeps 3001 at 4,800 m), since a world's ground at
+       another radius is other ground and a world's next version is a new
+       id; the route and `world_looks.ron` name them. `--generator <id>`
+       opens one as the live planet with its look, and `--view globe`
+       frames any planet from a fixed 32 km, for the previews.
+
+    y. **Each world its own character** (owner, 2026-12-02, on the size
+       previews: "necromoria looks too bland, its colors dont match the
+       mockup with ruins and stuff, metropoline doesnt have the massive
+       cities, it should have minimal cloud coverage due to a thinner
+       atmosphere"; "sequioa needs a custom foliage kit, same with solaria";
+       "solaira should have its own color pallete too"). Previews only, no
+       cutscene work. Each world's ground, flora and look are planet data
+       (CLAUDE.md: rosters are explicit, no fallback across planets); a
+       change to what a world generates is its next generator id, carried
+       beside the last: Necromoria 2003, Sequoia 1003, Solaria 3002,
+       Metropoline 4003. None is a save's version.
+
+       - **Necromoria (2003), after M41's dead kit**: grey lunar regolith
+         on top, basalt and scree in its sides, craters (a ring of raised
+         rim round a shallow bowl, generator terms), rock bands kept on the
+         heights; its sheets the regolith and basalt (`world_looks.ron`).
+         Airless: a black sky with stars and the red dwarf's hard light,
+         no distance haze, no weather, no rain fog (the grey haze in the
+         ground preview was the weather and the air's fog still running on
+         a world with none: an airless look turns them off). Its dead
+         civilisation's ruins, scattered by the generator's own scatter on
+         its flats: roofless houses of the building planner's pieces in a
+         ruined state (walls broken at uneven heights, no roof, rubble),
+         fallen and leaning windmills ("their windmills outlived them") and
+         rust-tinted props, dead trunks. The windmills and props are the
+         game's baked models with a rust tint, and any new piece is a glTF
+         from a committed `tools/art` script, textured, smooth-shaded, lit
+         as the terrain (`LitByField`, `LitLikeTerrain`). The mockup's JS
+         kit is not ported.
+       - **Metropoline (4003)**: massive cities from the game's own towns
+         and houses generator, laid densely (large towns over much of its
+         land, seen from orbit, lit windows at night), and thin air: a
+         thinner shell (`world_looks.ron`'s `shell` share of the radius)
+         and minimal cloud (a `cloud_cover` multiplier on the weather's
+         cover, as data).
+       - **Sequoia (1003), after M41's Sequoia**: a giant-tree world. Tan
+         sod, no green grass; giant redwoods, a bole two cells thick bare
+         for most of its 16 to 24 m and a rust-red crown in tiers (the
+         mockup's bark 0xc07a5a, crown 0xc0603a); pale mushrooms whose
+         caps glow pink (0xe89aaa); shrubs, ground cover and tufts in the
+         tan and rust palette. Several species, each baked per growth stage.
+       - **Solaria (3002), after M41's Solaria**: people and plants in
+         harmony. Its own palette across ground, top blocks, water, sky,
+         air and flora, set by the owner ("solaria: teal plants, purple
+         sea"): teal flora and teal ground cover, a purple sea and purple
+         water, and the ground, sky and air chosen to suit those two (the
+         mockup's warm sun 0xfff6c8 where it fits), drawn into its own biome sheets by a committed
+         `tools/art` script, so it does not read as Tenebris recoloured;
+         its own flora set: orchard and garden trees, flowering shrubs,
+         ground cover and tufts.
+       - **Flora is per world**: the species and their shares per biome are
+         the world's (its generator's roster), baked per species and stage
+         from committed `tools/art` scripts with 16 or 32 px textures in
+         the world's palette and manifest rows, scattered per biome by the
+         generator as Tenebris's are. Tenebris's roster is today's, so its
+         trees do not move.
+       - **The orbit photo** (`--view orbit`, `--view globe`) panicked on a
+         missing resource; fixed so the same-distance globe frames work.
+       - Previews: Necromoria and Metropoline orbit, 1 km and ground, a
+         ruins close-up and a city street; Sequoia and Solaria a ground
+         shot among the flora, 1 km, and a sheet of the new species. Every
+         sheet keeps each frame's own aspect ratio.
+
+       **Necromoria's ruins, designed (2026-12-02).** Zib's line, "their
+       windmills outlived them", is the brief; M41's `K.dead` is the look
+       (roofless stone and brick houses broken at uneven heights, a fallen
+       roof slab and rubble in each, bare and snapped trunks, the game's
+       props fallen and rust-tinted). Nothing of the mockup's JS kit is
+       ported: every part is the engine's own.
+
+       - **Where they stand is derived, never saved** (CLAUDE.md, "what the
+         seed and the rules decide is derived"). `pbd_core::ruins` reads
+         `assets/config/ruins.ron`: the roster (the generator ids that have
+         ruins, today Necromoria's 2003 only; no other world falls back
+         onto it) and the density and make-up, all data. A site is a point
+         of the icosahedral lattice at `site_level` (level 5: about 136 m
+         apart on 3,600 m) whose roll on the world's seed and the point's
+         key is under `chance`, standing on dry ground (its surface over the
+         sea) whose height across a ring of `flat_reach_m` varies by no more
+         than `flat_rise_m`. The same seed and data give the same ruins cell
+         for cell; a change to either is a change to what 2003 shows, and no
+         save names 2003. The generator's ground (`planet_gen`) is not
+         touched, so the terrain digests and Tenebris's configs are
+         unchanged.
+       - **A site's make-up** is laid in its tangent plane from the site's own
+         roll: `houses` (a range) ruined houses, `windmills` derelict
+         windmills, `poles` power poles in a leaning line, a water mill and a
+         saw bench by `props` chance, and `trees` dead trunks further out,
+         each at a spot whose ground is flat enough for it, kept apart by
+         `spacing_m`.
+       - **A ruined house is the building planner's own pieces**: a preset
+         (`ruins.ron`'s `houses`: the house, cottage, workshop and
+         warehouse at their small sizes) in a kit of stone or brick (stone,
+         ashlar, brick, clinker), charted onto the real finest cells by
+         `building::plan::chart_plan` exactly as a player's plan is, on the
+         highest ground layer under its footprint (lower cells stand on the
+         planner's own footings). Then ruined: only its ground storey's walls
+         and floors are kept (no roof, no doors, no furniture, no lanterns,
+         no upper storeys), and they are cut by `building::cut::cut_ruin`, the
+         planner's cutter with one mode more:
+         - a **broken wall** is one masonry run whose top is a broken line
+           stepped in 0.25 m courses, its height drawn per wall from the
+           ruin's seed (from a stub of a third of a storey to near its full
+           height), dropping to the floor across its doorway and to the sill
+           across a window, its ends and steps faced in the kit's edge
+           texture, as the planner's own wall is;
+         - a **rubble heap** on some floors: one low mound with an irregular
+           rim and smooth normals, in the `rubble` texture;
+         - a **fallen roof slab**: a broken-edged slab of the kit's roof
+           material (slate, tile, thatch) lying tilted across the floor, one
+           edge raised on the rubble.
+         It is drawn as a player's building is (`builds::spawn_plot`: the
+         town textures, field-lit like the terrain, `LitByField` and
+         `LitLikeTerrain`).
+       - **Derelict windmills and props are the baked models**
+         (`power_props.glb`, `automation_props.glb`), tinted rust
+         (`ruins.ron`'s `rust`, M41's 0x9a7a66) by their material's base
+         colour, never a new mesh. A windmill stands leaning (a few degrees
+         to about fifteen), or lies fallen on its side; its sails are fixed.
+         Poles lean in a line; the water mill is tilted and sunk; the saw
+         bench lies tipped. Each stands on the ground's real height under it.
+       - **Dead trunks are the tree kit's own trees with no leaves**: the
+         oak's bark (trunk and limbs, `tree_kit::build`'s bark vertices, the
+         settlement `bark` texture) with its leaf cards left out; a snapped
+         one keeps only the trunk under a break height and is closed by a
+         splintered crown of the same bark. Built once at load, as the kit
+         builds every tree.
+       - **Only while the world is live**: the app's `ruins` module watches
+         the live generator; on any switch every ruin entity goes, and the
+         sites are worked out again for the new generator (none for one off
+         the roster). A site within `shown_m` of the eye is cut and spawned,
+         one a frame, fading in through the terrain's screen-door
+         (`Faded`); past `shown_m` plus a margin it fades out and goes.
+       - **Not in this step**: the two red beacons (a lamp in the field is
+         its own work); the boat; walking into a ruin's walls (its solids
+         are cut but not handed to the walker, as the cutscene never lands
+         on foot there).
+       **The flora kits, designed (2026-12-02; Sequoia 1003, Solaria
+       3002).** How a world's roster is carried, what it holds, and how
+       its plants are made:
+
+       - **The roster is the generator's.** `TerrainConfig` gains
+         `flora: FloraKit` (`pbd_core::flora_kit`: `Tenebris`, `Sequoia`,
+         `Solaria`, `Barren`), set on the Tenebris base so every Tenebris
+         version inherits `Tenebris`, and `FloraKit::roster()` gives a
+         `Roster`: the tree species and their shares per biome, the
+         cactus density (Tenebris's 8 in 256; none on Barren, which
+         Necromoria 2001 to 2003 name, and none on Sequoia), the
+         krummholz species at a tree line (Tenebris's; none elsewhere),
+         and the ground cover per biome: `BiomeFlora` (fern, mushroom and
+         flower weights), the tuft ramps, the plants' tile means, the
+         fruit, and the mushroom cap (brown, red, or Sequoia's glowing
+         pink). `Roster::TENEBRIS` is today's tables by name
+         (`BIOME_TREES`, `BIOME_FLORA`, `TUFT_RAMPS`, `PLANT_MEANS`,
+         `BIOME_FRUIT`, `CACTUS_DENSITY`), so no Tenebris tree, tuft or
+         cactus moves. Saved worlds name Tenebris versions only, so none
+         changes.
+       - **One rule, CPU and GPU.** `tree_kit::pick_in(roster, ..)`,
+         `pick_word_in`, `grows_cactus_in` and `flora::stands_plant_in`
+         are the rules with a roster; the old names stay as Tenebris's.
+         Every app caller (the axe, wildfire, the tree effects, the
+         building planner, survival places) reads the live world's
+         roster. The shaders' hard-coded species lines become a table in
+         the planet uniform (`tree_mix`: per biome up to four species and
+         their cumulative shares; `flora_world`: cactus density, the
+         krummholz species, the tallest tree's reach for the cull), filled
+         from the live generator's roster as the flora tables already are,
+         so a generator switch switches the flora with it. A test holds
+         `pick_in(TENEBRIS)` to `pick` and the shader's table to the CPU.
+       - **Species are added, never moved.** The kit's species index is
+         four bits of the near draw's material word: today's nine stay
+         0 to 8 and six follow, 15 of 16. Sequoia: `Redwood` (the giant:
+         a flared bole about two cells across at its foot, bare 16 to 24 m,
+         a rust crown in five tapering tiers over it), `Spire` (the young
+         redwood, 7 to 11 m, the same rust tiers from low on the trunk),
+         `Glowcap` (a giant pale mushroom, 2.5 to 4 m, whose pink cap
+         glows at night). Solaria: `Orchard` (a round teal fruit tree),
+         `Blossom` (a spreading garden tree, teal with pale lilac flowers),
+         `Parasol` (a tall slender garden tree with a flat teal canopy).
+         Each has four variants, as every species has; wild trees have no
+         growth stages in the game (a planted sapling keeps its own
+         draw), so the variants are the set.
+       - **Baked, not built.** The six are glTF files,
+         `assets/models/flora/<species>.glb`, written by a committed
+         `tools/art/flora_kits.py`: four variants a file, bark and crown
+         as separate primitives, smooth normals round every bole, stalk
+         and cap (hard only at real creases), the crown's cards carrying
+         the kit's own attributes (card id, root-to-tip AO, card facing).
+         `pbd_core::tree_kit` reads them (`include_bytes!`) into the same
+         `TreeModel` today's builders produce, so the impostor bake, the
+         near draw, the shadows, the fruit and the fade all take them
+         unchanged; today's nine keep their builders. Bark and crowns are
+         the sheets' own 32 px tiles; the giant mushroom's cap is a
+         solid crown (a new card mask that keeps every texel), and a
+         species flag lets its cap burn pink at night as the glowing
+         flower burns, at the same quarter gain. The cull's 15 m reach
+         becomes the roster's (34 m on Sequoia), so a giant whose crown
+         is in view is drawn.
+       - **Two new sheets, the last two slots.** `tools/art/flora_sheets.py`
+         draws, in the sheets' own 4 x 4 layout at 32 px a tile:
+         `umber_grove` (Sequoia: tan sod, its side and humus, blue-green
+         stone, the rust crown, a pale stalk and the pink cap, tan alpine
+         turf) and `verdigris_garden` (Solaria: teal meadow, its side and
+         loam, lilac-grey stone, a pale silver bark, teal leaves, the
+         blossom crown, teal turf), with their rows in `biomes.json`.
+         Both names sort after `tundra`, so no slot moves and the atlas
+         is full at sixteen; `tools/build_tileset_atlas.py` bakes them in
+         and its `--check` holds them. Sequoia 1003 draws its fields,
+         swamp and mountains from `umber_grove` and its jungle from
+         `sporewood`; Solaria 3002 its fields, jungle, swamp and mountains
+         from `verdigris_garden`. Each roster's tuft ramps and plant means
+         are read off its own sheets by the atlas test's rule, and that
+         test holds them, so the tufts, bushes and ferns are the world's
+         colours: tan and rust on Sequoia, teal on Solaria.
+       - **Solaria's palette** (`world_looks.ron`): a purple sea (its
+         water's absorption and deep colour), a warm pale sky leaning
+         lilac at the horizon (its scatter), the mockup's warm sun; teal
+         ground cover and trees from its sheet. **Sequoia's**: today's
+         dusty air and green water, now with tan sod and rust crowns.
+       - **New generators**: Sequoia 1003 is 1002's ground with
+         `FloraKit::Sequoia`; Solaria 3002 is 3001's with
+         `FloraKit::Solaria`. Same ground, so their top-block digests are
+         the old ones' and are pinned beside them; `intro_worlds.ron` and
+         `world_looks.ron` name them.
+
+       **Built (2026-12-02).** `pbd_core::ruins` (sites, `lay`,
+       `ruined_pieces`, `dead_trunk`), `building::cut::cut_ruin` with
+       `broken_top` (`cut_ruin.rs`), `assets/config/ruins.ron` (roster
+       `[2003]`), and `pbd_app::ruins::sync` (found and cut on threads, one
+       root per site under `TownRoot`, `LitByField`, `LitLikeTerrain`,
+       `Faded`). Found as it was looked at: a broken top drawn as
+       independent 0.45 m pieces read as battlements, so it is a walk along
+       the wall in 0.6 m pieces with now and then a deep break; the bright
+       new brick stood off the grey ground, so the houses' masonry wears a
+       dust tint (`dust`, lightened for 2003's pale regolith) and the dead
+       trees a darker one. Measured on 2003: 274 sites found in 5 ms on a
+       thread, a site cut on a thread with no hold on the main one.
+       Preview `docs/screenshots/intro-engine/preview-necromoria-ruins.png`
+       (2003; the cacti in it are the flora roster's, made Barren in its
+       own step).
+
+       **Solaria's greens, the owner's choice (2026-12-02):** "I dont like
+       teal plants, maybe a more vibrant yellowish green? or just vibrant
+       green plants?" Solaria's flora and green ground cover are now a
+       vibrant yellow-green (lime-leaning, brighter and more saturated than
+       Tenebris's greens): `tools/art/flora_sheets.py`'s GREENS "lime" in
+       `verdigris_garden`, the atlas rebuilt, the roster's tuft ramps and
+       means read off it again. The pure vibrant green is drawn beside it
+       for the owner to pick (`preview-solaria-greens.png`,
+       `tools/art/solaria_greens.py`); "teal" stays in the script as the
+       first palette. The purple sea and the lilac sky stay. The sea now
+       also names its shallows' colour and the light's absorption on the
+       way down (`world_looks.ron`'s optional `shallow_color` and
+       `downwell_per_m`): with only the deep colour and absorption set,
+       Tenebris's teal shallows showed and the sea read green
+       (`preview-solaria-sea.png` is after).
+
+       **The flora kits, built (2026-12-02).** As designed, with these
+       findings:
+       - Sequoia 1003 also halves v2's tree densities (fields 34, jungle 60
+         in 256): at v2's 70 the giants' crowns closed into one rust wall
+         (first ground preview). Its ground is v2's, cell for cell.
+       - The near-draw species field is four bits and the kit is 15 of
+         16; the visibility pass's indirect args grew from 14 to 20.
+       - The placed-sheet nibble of a record holds fourteen sheets plus the
+         ore mark, so a top placed from either new sheet is drawn from its
+         biome (`planet::column::placed_sheet`); the atlas holds sixteen.
+       - Sequoia's glowing flower (`lamps-and-lanterns` decision 8) is pink
+         there too, by day and at night; its ground cover's mushrooms are
+         the pale pink caps, glowing at night at the flower's gain.
+       - Each roster's tuft ramps and plant means are read off its own
+         sheets by `the_plants_colours_are_the_atlas_s`.
+       - The species sheets (`preview-*-species.png`) are drawn by
+         `tools/art/flora_preview.py` from the glTF with the game's tiles
+         and masks, a software rasteriser; the ground and 1 km shots are
+         the engine's.
+       - Not yet: saplings of the new species (a felled one regrows as
+         Tenebris's nearest, `regrow::Plant::of_species`); a light-field
+         lamp under a glowing cap (the cap burns, the ground round it is
+         not lit by it); the wild forage plants (fibre, berries) and the
+         alpine turf on mountain grass are Tenebris's on both worlds. The
+         far ground takes its sheet's own mean (the Necromoria step's
+         `tile_mean`), so from 1 km Sequoia is tan and mint, not green
+         (`preview-sequoia-flora-1km.png`, retaken after it landed). The
+         sod's side on Sequoia's terraces reads olive in shade (the dry
+         season's tint on tan under a brown sky); left as it is.
+
+       **Metropoline (4003) in detail** (written before the code,
+       2026-12-02). Found: launched alone on 4002 its sites are surveyed and
+       every town is refused with "layout cell ... is off the patch": the
+       towns' patch is fetched at level 11 (`towns::patch_round`), and on a
+       level-12 world a level-11 cell is 5.7 m, so a template's 2.833 m grid
+       runs off it. And with Tenebris's rules a 9,600 m world gets the same
+       ~55 scattered towns, nothing a city.
+       - **The patch is the world's finest level**
+         (`planet::finest_level()`), so a template's cells are the world's
+         own 2.83 m cells on any rung. Tenebris is level 11, so its patches,
+         its towns and every save's records are the same cells as before.
+       - **Cities are generator data**: `TerrainConfig::cities`, `None` for
+         every Tenebris version and the other worlds (so no ground, digest or
+         site list moves), `Some(Cities)` for Metropoline 4003: `count`
+         cities, each `radius_m` across from its centre, the towns in it laid
+         `footprint_m` (a template's grid is 142 by 96 m, so its half
+         diagonal, 88 m, with any turn) apart by `gap_m` between footprints.
+         4003 is 4002's ground with its cities: the top-block digest is the
+         same ground's, pinned again under the new id, and 4002 is carried
+         unchanged beside it.
+       - **The survey** (`sites::generate`): the city centres are the best
+         walled-town candidates under today's rules, at least
+         `spacing_m` apart, by score then id; inside a city every level-7
+         cell of the fields is screened again with the town kinds' footprint
+         at `footprint_m` and their spacing at `gap_m`, no count; the greedy
+         pass takes them by score then id, so a city fills with walled towns
+         and villages packed block against block. Outside the cities the
+         fields kinds stand nowhere (all of the world's town life is in its
+         cities); the other kinds (harbour, desert, tundra, jungle) keep
+         their own rules. Deterministic as the survey is: the same list on
+         any thread count.
+       - **Built by the game's own towns**: each city town is a walled town
+         or village laid from its template, stored, its ground installed and
+         its pieces cut and stood within `STAND_M` as every town is, lit by
+         the field, its windows and lamps lit at night (`LitByField`,
+         `LitLikeTerrain`, the room lights). No new kit.
+       - **Seen from orbit**: by day the towns' ground (paving, yards) and
+         the roads between them in the globe; by night each city is one far
+         light (`night_lights`): the sites of a world with cities are joined
+         into a light per city (its centre, its reach plus a footprint, its
+         brightness the capital's), since the terrain pass draws at most 64
+         and a city is hundreds of towns. A world without cities keeps a
+         light per site.
+       - **Thin air, as data** (`world_looks.ron`): `shell`, the air shell's
+         share of the radius over the ground (Tenebris 0.2, so 1.2 R;
+         Metropoline 0.1), read by `sky::atmosphere_radius()`, and
+         `cloud_cover`, a multiplier on the weather's cover (its rain by the
+         square, its optical depth by the same) as the maps are made and as
+         the player's cover is read (Tenebris 1; Metropoline 0.08). Both
+         default to Tenebris's, so a look that does not name them is
+         unchanged, and Tenebris is never listed.
+       - **In the cutscene**: while Metropoline is the live planet its sites
+         are surveyed and its towns laid in memory, never saved (a visited
+         world is not a save, and what follows from its seed is derived),
+         their ground installed for its planet's build, and they stand near
+         the camera as Tenebris's do; Tenebris's own towns stay set aside as
+         today and come back at the vortex. Nothing else in the flow moves.
+       - Tests: 4003 carried and pinned; Tenebris's site list unchanged; a
+         city world's survey holds cities of many towns, none overlapping;
+         a level-12 patch lays a template; the far lights join a city into
+         one; the look's defaults are Tenebris's.
+       - Previews: `preview-metropoline-{orbit,orbit-night,1km,ground,street,street-night}.png`
+         (an M4 Max, fast build, captures at 2880 by 1800 scaled to 1440 by 900).
+
+       **Built (2026-12-02).**
+       - `TerrainConfig::cities` and `Cities::METROPOLINE` (8 cities of
+         1,100 m, 3,000 m apart, 88 m footprints 4 m apart, up to 20 m of
+         rise under a town); generator 4003 is 4002 with them, its top
+         blocks pinned (the same as 4002's: the ground did not move).
+         `intro_worlds.ron` and `world_looks.ron` name 4003.
+       - The survey's city mode (`sites::city_list`, `city_rules`,
+         `city_centres`): a city fills from its centre out (the score is
+         nearness to it, so the greedy pass packs blocks rather than leaving
+         holes by flatness); walled town or village by a seeded draw; its
+         towns named from a `city` people in `sites.ron` (hundreds of names;
+         the fields people's 300 ran out into "Site N"). Measured: 506
+         sites, 480 towns (297 walled) in 6 s, the same on one thread.
+       - The towns' patch at the world's own level (`towns::patch_for`): on
+         4003 all 500 towns lay and stand (48 to 65 stand round a street),
+         where 4002 refused every one. A city world's towns' ground is paved
+         in stone over its footprint and margin (`TownGround::paved`,
+         derived, the records untouched), which is what shows from orbit by
+         day: the globe's cells are 45 m, and the grass-and-dirt yards of a
+         town did not read at all.
+       - Far lights: one per city (`night_lights::city_lights`), at
+         `city_brightness` 0.45 on a 34 m grid (`night_lights.ron`); a city
+         at the town's 12 m grid and brightness read as a solid disc.
+       - Thin air: `SkyLook::shell` and `cloud_cover`, published for free
+         functions and the weather's threads (`SkyLook::publish`), and
+         before the weather is first made on a `--generator` launch
+         (`intro_planet::publish_air`). From orbit Metropoline has a few
+         scattered puffs where 4002 was nearly overcast.
+       - The cutscene: Metropoline's towns are laid on a thread from the
+         cutscene's start (`towns::VisitedTowns::prepare`, 22 s, done long
+         before the visit) and never saved; its ground goes in with its
+         build (5.0 s against 1.1 to 1.8 s for the others: the planet builds
+         over 500 towns' ground; no hold in the runs measured); the run is
+         moved over a city (`Landing::planet_frame_over`: the turn about
+         the sun whose run lies nearest a town, land under it, the time of
+         day kept), so the towns there stand (10 in the run measured,
+         `towns::stand_visit`: pieces only, no doors, people or solids);
+         its sites are the far lights while it is live
+         (`night_lights::VisitedSites`). All of it is taken down as the
+         saucer leaves.
+       - Not yet: from the ground the sky over Metropoline at noon reads a
+         flat grey-lavender even with no cloud at all (cover 0: tried), on
+         the old shell share as on the new; it is the 9,600 m world's sky,
+         not the cloud, and is left for the per-body sky work. The cutscene
+         pass over the city is at night, so the towns read as lamps and
+         paving more than as buildings.
+
+       **Necromoria's ground and air, built (2026-12-02).** Generator 2003:
+       v2 with regolith-dust tops (`desert_rock_frac` 0.12) drawn from the
+       regolith sheet, basalt bands on its heights, and craters, a new
+       generator term (`TerrainConfig::craters`: a jittered scatter in
+       planet metres, a bowl under a low rim, one continuous profile
+       measured on the chord; `None` on every other world). Airless means
+       no air everywhere it was still drawn: no weather (cover, rain, snow
+       zero), no distance haze or limb glow (`rain[5].z`, the water's
+       `haze_weather.z`), no cloud composite, no rain volume, and the sky's
+       light cut to 6% (`AIRLESS_SKY_SHARE`), so the sky is black with
+       stars and the shade hard. A visited world's ground fades at range
+       to its own sheet's tile means (`rain[5].w`), so from orbit
+       Necromoria is grey, not desert orange. The still photo (`--view
+       orbit`, `--view globe`) runs again: four systems asked for the
+       walker's resources. Previews `preview-necromoria-{orbit,1km,ground,
+       ruins}.png`. Not done: the red dwarf's colour on the terrain's sun
+       in a `--generator` launch (it is Tenebris's sun), and the two red
+       beacons.
+
+       **Solaria's settlements, designed (2026-12-02).** The owner: "lots of
+       tall windmills and watermills, aquaducts, solar panels, gardens and
+       farmland", and, relayed the same day, "I really liked the orbital
+       ringed gardens too" with M41 `K.green`'s other ideas: terraced garden
+       towers ringed with leaves, glass domes over orchards, a monorail on
+       poles. People and plants in harmony: farms with their hamlets, spread
+       over Solaria's green land. Nothing of the mockup's JS kit is ported;
+       every part is the engine's own or a new baked model.
+
+       - **The fields are in the ground, so they read from orbit.** A farm's
+         fields are tilled soil in the generator's own top blocks, not a
+         decal: from 27 km a placed mesh of 30 m is under a pixel, while a
+         field of 40 by 30 m in a block of six is a brown patch the globe's
+         45 m cells draw (the far ground fades a tilled top to the fields
+         sheet's tilled tile mean, a brown against Solaria's yellow-green).
+         That is a change to what Solaria generates, so it is its next
+         generator, **Solaria v3, 3003**: v2's ground and flora with
+         `TerrainConfig::farms: Some(Farms::SOLARIA)`; `None` on every other
+         world and every Tenebris version, so no other top block moves.
+         3002 is carried unchanged beside it. 3003's top-block digest is
+         pinned under its own id, and its heights are 3002's (the farms
+         change tops only, never heights), which a test holds.
+         `intro_worlds.ron` names 3003; `world_looks.ron`'s Solaria row
+         gains `also: [3003]` (a look may serve the next version of its
+         world), so `--generator 3002` and `--generator 3003` both wear it.
+       - **Where a farm is: a jittered scatter in planet metres**, as the
+         craters are (`Farms::spacing_m` 420 m grid, `chance` 0.6 a grid
+         cell; per farm a centre, a turn and a seed from the world's seed
+         and the grid cell). Derived from the seed, never saved. A farm
+         stands only where its centre is dry land of the fields or jungle
+         biome. `pbd_core::farms` answers, for any direction, which farm
+         and which of its plots it is in (`Farms::plot_at`), one rule for
+         the generator's tops and the app's placing.
+       - **A farm's plan**, in its tangent plane turned by its own turn: a
+         yard (the hamlet) of `yard_m` round its middle, and round it a
+         grid of plots `plot_m` (40 by 30 m) with lanes of `lane_m` (4 m)
+         between, `cols` by `rows` (4 by 4), the yard's own plots left out.
+         Each plot by its roll is a **field** (one crop), an **orchard**, a
+         **solar field** or left wild (meadow). A field's cells whose
+         natural top is the biome's grass become `Material::Tilled`; sand,
+         a river, a pool, rock and the sea are left as they are, so fields
+         follow the ground's terraces down a slope (the owner's "terraces"
+         are the terrain's own steps, tilled). Wild trees do not stand on
+         tilled soil (the flora's rule already), so a field is clear.
+       - **What stands on a farm** (the app's `solaria_towns` module, as the
+         ruins: worked out on a thread when 3003 is live, a farm within
+         `shown_m` (1,400 m, so the 1 km view has them) cut on a thread and
+         spawned under one root, `LitByField`, `LitLikeTerrain`, `Faded`
+         in and out, all of it gone on a switch of world). Laid in core
+         (`pbd_core::farms::lay`) from the farm's seed, data in
+         `assets/config/solaria_towns.ron` (the roster `[3003]`, counts,
+         crops, presets, kits, tints, range), validated on load:
+         - **Crops**: each field's crop (from the data's list of the game's
+           crops) on every second row of its tilled cells, drawn as the farm
+           draws a sown crop: the crop's own stage sprites on the farm's
+           three-clump cards (`farm::clumps_mesh`, `cutout`), ripe or near
+           it by the plot's roll; one merged mesh a field.
+         - **Orchards**: Solaria's `Orchard` species (the flora kit's baked
+           tree, `tree_kit::build`) in rows `row_m` apart, drawn as a
+           planted tree is (`regrow_view`: its bark tile, its leaf tile cut
+           by the leaf mask, from the live sheets, so the flora agent's
+           yellow-green is what shows).
+         - **Tall windmills** (several a farm, on the plots' edges): a new
+           baked model, not the 5 m mill stretched (its thatched cap and
+           stone foot would stretch with it): a whitewashed eight-sided
+           tower 14 m tall, tapering, on a fieldstone foot, a timber
+           gallery ring, a shingled cap, and sails 7 m long that turn in
+           the wind by a transform (a world that moves them; allowed).
+         - **Water mills on its rivers**: where a river (`rivers::at`) runs
+           within the farm, the game's baked water mill (`power_props.glb`)
+           stands on its bank, its wheel in the water, turning.
+         - **Aqueducts**: a stone arcade across the farm's lowest ground, a
+           new baked bay (6 m: two ashlar piers with an arch between under a
+           channel whose water is the still-water texture, the piers running
+           on down under the ground in a second and third tier of arches),
+           one fitted form whose arch is smooth round its curve and hard at
+           its edges. A run is laid along the farm's long axis; its deck is
+           the higher end's ground, and it is built only where the ground
+           under it falls at least `aqueduct_dip_m` (4 m) below that, so it
+           crosses a valley; bays whose ground is near the deck are left out.
+         - **Solar fields and roof arrays**: a solar plot is filled with
+           rows of a new baked array (a 4 by 2 m panel in the existing
+           `solar_panel` texture, tilted toward the equator, on an iron
+           frame and two posts). Roof arrays: a smaller flat-mounted array
+           on the garden tower's top terrace (the houses' roofs are cut by
+           the planner and their pitch differs per preset, so a fitted roof
+           array waits for the planner to carry one).
+         - **Houses** for the people: two to four of the planner's presets
+           (cottage, house, townhouse) whole, in a kit of whitewash, timber
+           or half-timber, charted onto the real cells and cut by
+           `building::cut::cut_on` exactly as a player's plan is, on the
+           yard's highest ground under each (the footings below). Drawn as
+           the ruins' houses are. Their windows are not lit at night in this
+           step (the towns' room lights need the town's records).
+         - **A terraced garden tower** in each yard: a new baked model,
+           five storeys of whitewash and timber drums, each ringed by a
+           planter terrace whose lip is one rounded form with a new 32 px
+           hedge texture in Solaria's yellow-green; an Orchard tree on its
+           top. **A glass dome over an orchard** (by roll): a new baked
+           dome, its glazing a new 32 px texture with its iron ribs painted
+           in, on a fieldstone plinth ring, three or four Orchard trees under
+           it, the glass blended so they show.
+         - **The monorail on poles**: a ring of new baked pylons round the
+           yard (7 m tall, a T-head), and its beam between each two pylon
+           heads, a baked straight beam set from one head to the next
+           (what spans two points may be placed by code).
+         - The new models are one file, `assets/models/props/solaria_props.glb`
+           with its table `solaria_props.ron`, written by a committed
+           `tools/art/solaria_props.py` (`--check` holds them) on the
+           wall_props helpers: smooth round every curve, hard only at real
+           creases, every mesh in a settlement texture at its manifest
+           `repeat_m`. The two new textures (`solaria_hedge`, `glasshouse`)
+           are drawn by a committed `tools/art/solaria_art.py` with their
+           manifest rows.
+       - **The orbital garden rings: waiting on the M41 mockup** (owner,
+         relayed 2026-12-02). M41's green world has twelve leaf-covered
+         rings standing round the planet at about 1.7 R (about 8,000 m from
+         Solaria's centre). They are mocked up in M41 first, and the owner
+         wants their surface a hex lattice wrapped on a torus: an n by m
+         axial grid wrapping both ways, m even, cells of 2.83 m or 2.12 m
+         with 1 m layers, a tube to ring ratio r/R of about 0.09 or less so
+         the cells' spread stays within the sphere's +/-9%; a walkable
+         torus world in `pbd-core` is its own later change. Nothing of them
+         is built here, and no ring preview is taken.
+       - Tests: 3003 carried, its heights 3002's and its tops pinned; no
+         farm on any other generator; a farm's fields are tilled, its lanes
+         and yard not; the same seed lays the same farm; the data validates.
+       - Previews: `preview-solaria-towns-{orbit,1km,ground}.png` (3003).
+24. **Metropoline's look: a high-tech city under a hazy brown sky** (owner,
+    2026-12-02: "Metropoline should have high tech buildings can you make
+    some mockups of that? ITs sky should be a hazy brown, dense volumetric
+    fog"). Mocked up in M41 version 25's METROPOLINE tab
+    (`intro-cutscene/metropoline.js`, `intro-cutscene/hexbuild.js`), in
+    place of version 6's city kit tab. Not in the game yet: today the game's
+    Metropoline (generator 4003, 9,600 m) has eight cities of the ordinary
+    medieval towns (23y), and its sky at noon is a flat grey-lavender.
+    - **On the grid, one form each.** A building stands on a cluster of
+      cells (every cell within k steps of one cell), and its walls follow
+      the cluster's zigzag outline. It is one loft up that outline: sections
+      scaled about the centre at their foot and head, so a taper, a chamfer
+      or a setback ledge continues the same faces. Storeys are 3 m (three of
+      the game's 1 m layers); the tallest top is about 320 m, under the
+      column's +359 m.
+    - **Five kinds.** The spire (k 4 to 6, 204 to 282 m): a two-storey shop
+      podium, a finned glass shaft, a chamfer in, an upper shaft, a lit crown
+      and a needle with an aircraft light. The glass tower (k 2 to 4, 72 to
+      186 m): a shop storey, a shaft finned every other edge, a crown. The
+      hab block (k 2 or 3, 24 to 60 m): flats over shops, most of the city.
+      The arcology (k 30, 170 m across, about 200 m high): ten terraces of
+      five storeys, each leaning in and stepping back onto a garden ledge
+      with lamps, a glass lantern and crown on top. Skyways: six-sided tubes
+      with a lit strip between towers, and an elevated way at 27 m down the
+      avenue on single-cell pylons. Street lamps are one tapering shaft
+      flaring into a lit hood.
+    - **Textures.** `tools/art/metropoline_art.py`: ten 32 px tiles, a 3 m
+      storey each, in one palette for a brown sky (smoked bronze glass,
+      bronze, umber, warm amber light and a little teal), each lit face with
+      a `_glow` twin for night. A share of tiles is lit, picked per tile by
+      a hash, so the repeat never shows.
+    - **The plan.** A core and five satellite cores sprawl to 6 km, cut into
+      districts by avenues along the cells' three directions every 420 m.
+      Round the landmarks the fill is ten prototype buildings repeated
+      (instanced), thinning past 1.8 km where the fog takes it. In the game
+      this is the towns' generator's job, with the planet renderer's tiers
+      far off.
+    - **The air is volumetric.** After the scene a full-screen pass reads
+      the depth and marches each pixel's ray (40 steps, spaced by the square
+      so they crowd near the eye) through a haze of two layers: one dense at
+      the ground (0.0048 /m, scale height 130 m) broken into banks by drifting
+      3D noise, so the towers' feet stand in it and their tops come out, and
+      a thin one up to the sky (0.00008 /m, 1,700 m) that turns the horizon
+      and the far towers brown. By day the haze is lit by the hidden sun with
+      forward scattering; at night it is lit from below by the city (amber,
+      falling off with height and with distance from the core). Each of the
+      24 nearest lamps adds its halo in closed form (the integral of a point
+      light's in-scattering along the ray); the bright windows bloom into
+      the fog, more where the fog is thicker. The sky behind is the same
+      haze, dark brown at night with no stars through it.
+    - **Seen three ways** in the one view: ORBIT (the 9,600 m world, cities
+      grey sprawls under a blotched brown haze by day and lights by night),
+      1 KM (the core and its sprawl into the haze), STREET (1.7 m on the
+      avenue). The ground is bent onto the sphere in the vertex shader.
+      Night is the default, as the cutscene comes down on the night side.
+    - For the game, when it is asked for: the buildings as baked pieces
+      placed by the towns' generator on the cell grid (houses stay code, the
+      CLAUDE.md exception, so a tower is the building planner's pieces); the
+      haze as Metropoline's sky look and the volumetric pass the rain volume
+      already is; the halos from the lamps the cell light field knows.
+
+25. **Solaria's garden rings** (owner, 2026-12-02: "mockup the torus garden
+    stations please"). Mocked up in M41 version 25's GARDEN RINGS tab
+    (`intro-cutscene/rings.js`), and the same stations replace the
+    cutscene's twelve leafy tori round the green world.
+    - **The hex torus.** A torus has Euler characteristic 0, so it takes a
+      tiling of hexagons alone, with none of the sphere's twelve pentagons:
+      the game's offset grid wrapped both ways, N = 532 cells round the ring
+      by M = 54 rows round the tube. M is even, so the half-cell shift of the
+      odd rows closes round the tube with no twist. Cells are 2.833 m (the
+      ring's centre-line radius R = 239.9 m is N cells' width) and rows
+      2.454 m (the tube's radius r = 21.1 m is M rows), with 1 m layers.
+    - **The spread, measured.** r/R = 0.088. A cell round the ring is
+      2.584 m on the tube's inner side and 3.082 m on its outer, ±8.8% about
+      2.833 m, a ratio (R+r)/(R-r) of 1.193; the game's sphere spans 2.595 to
+      3.101 m (-8.4% to +9.5%), so the ring's cells vary no more than the
+      planet's. The info modal reads these off the page's own torus.
+    - **Built flat, carried round.** The station is built on the flat grid
+      (x round the ring, z round the tube, y up off the floor) with the
+      game's columns, tree and lamp post, then every vertex is carried onto
+      the torus, so the beds, terraces and trees are the game's own shapes
+      bent with the ring.
+    - **The station.** Spin is gravity (1 g on the floor at one turn in 32 s),
+      so the floor is the tube's outer side and up is toward the hub. The
+      floor: a water channel down the middle, paths with lamp posts, raised
+      plank beds a layer up with crop beds between and cross paths every 14
+      cells, and dressed-stone terraces two and three layers up the walls,
+      with lawns and trees, in Solaria's yellow-green (the game's grass,
+      leaves, turf and meadow tinted). The walls are the hull, 2.5 m thick,
+      with rows of windows lit at night inside and out. The glazing faces the
+      hub over the gardens: a triangulated frame under structural hoops every
+      36 cells and two rim beams. Six spokes run to the hub and its dock.
+      New tiles (hull, its glow, the glazing) by `tools/art/garden_ring_art.py`.
+    - **Seen three ways**: ORBIT (twelve stations at 7,600 m round the game's
+      4,800 m Solaria, with its purple sea and yellow-green land of 23y),
+      STATION (one close, the planet behind), INSIDE (on
+      the path, looking along the floor as it curves up ahead, the glazing
+      overhead). Day and night (night: the ring in Solaria's shadow, lamps
+      and windows lit). The rings turn at their 1 g rate; inside, the camera
+      turns with the ring.
+       **Round 3 (owner, 2026-12-02, on the round-2 previews):
+       "should be a thin red atmosphere over necromoria" (this replaces
+       airless) and Metropoline "a hazy brown, dense volumetric fog".**
+       Each world's air is more data in `world_looks.ron`, read by
+       `sky::SkyLook`, every field defaulting to Tenebris's so Tenebris
+       draws as it did:
+       - `haze`: a multiplier on the ground's and the sea's own distance
+         haze (1; `rain[5].z`, the water's `haze_weather.z`).
+       - `sky_light`: an RGB multiplier on the sky's light (its SH) that
+         fills the shade: a thin red sky lights little and red.
+       - `sun`: an RGB tint on the star's light on the ground and on
+         everything lit as the ground is (`PlanetParams::sun_tint`,
+         `field_lit`'s `sway.yzw`), so a `--generator` launch is lit by
+         the world's own star: Necromoria's red dwarf.
+       - `fog`: a volumetric fog through the engine's height fog (the rain
+         volume's closed-form fog in `water.wgsl`'s composite, which every
+         drawn thing and the sky go under): its extinction at the ground
+         per metre, its fall-off height and its colour, used when no rain
+         drives the lane. It fogs the buildings and the far ground alike.
+       Necromoria: air again, a thin red shell (Rayleigh ratios red-heavy,
+       a low scale so the zenith stays dark and the stars show, a red glow
+       at the horizon), no cloud or rain (`cloud_cover` 0), no grey haze
+       (`haze` 0) but a faint red fog, a dim red sky light, its star's red
+       sun. No generator changes: the air is the look's. Metropoline: a
+       brown shell with heavy Mie, a dense brown fog among its towns that
+       the far ground fades into, minimal cloud kept, its buildings
+       untouched (a high-tech city is being mocked up separately).
+
+       **Round 3, built (2026-12-02).** As written above, with these
+       findings. The grey-lavender noon sky on Metropoline was the rain
+       volume (a little rain under its few clouds draws the grey rain fog);
+       a world's own fog now stands in the volume's place, so it is not
+       drawn where a world names one. The grey on Necromoria's thin air was
+       the shell's own Mie and too much Rayleigh: at a twentieth of
+       Tenebris's Rayleigh and no Mie its sky is a dark red-orange that
+       glows red at the horizon from height. The shell is kept at
+       Tenebris's depth (a 0.06 share drew no colour from the ground). The
+       splash and visibility passes declare the planet uniform's new
+       trailing `sun_tint`, and the splash's sun takes it too. Previews:
+       `preview-necromoria-{orbit,1km,ground,ruins}.png` (the ruins from
+       3 m, a ruined house on the skyline) and
+       `preview-metropoline-{orbit,1km,ground}.png`. Open: stars are not
+       seen through Necromoria's day sky (the day veil), and the ruins'
+       framing is a still from beside a site, not among it.
 
 ## Open questions (recommendations taken, ask only with screenshots)
 

@@ -14,7 +14,7 @@
 
 use super::light;
 use crate::field_light::{Faded, LitByField, LitLikeTerrain};
-use crate::planet::{PLANET_RADIUS, PlanetFine, PlanetRenderFrame};
+use crate::planet::{PlanetFine, PlanetRenderFrame, planet_radius};
 use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
 use pbd_core::column;
@@ -185,7 +185,7 @@ pub fn near_torches(
             let layer = column::layer_at(spot.altitude)?;
             (column.material(layer) == Material::Torch).then_some(())?;
             let up = spot.direction.normalize_or_zero();
-            let foot = up * (PLANET_RADIUS + column::layer_altitude(layer));
+            let foot = up * (planet_radius() + column::layer_altitude(layer));
             let d = foot.distance(eye);
             (d <= reach_m).then_some((
                 d,

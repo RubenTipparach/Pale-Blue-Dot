@@ -8,7 +8,7 @@
 
 use crate::atmosphere::{MAP_SIZE, WeatherMaps};
 use crate::config::WeatherSettings;
-use crate::sky::{CLOUD_RADIUS, CLOUD_THICKNESS};
+use crate::sky::{CLOUD_THICKNESS, cloud_radius};
 use bevy::prelude::*;
 use bytemuck::{Pod, Zeroable};
 use pbd_core::cloud_puffs::{self, Layer, Look, Puff, Site};
@@ -62,7 +62,7 @@ pub(super) struct PuffSites {
 
 impl PuffSites {
     pub fn new(spacing_m: f32) -> Self {
-        let sites = cloud_puffs::sites(crate::planet::PLANET_RADIUS, spacing_m);
+        let sites = cloud_puffs::sites(crate::planet::planet_radius(), spacing_m);
         let taps = sites
             .iter()
             .map(|s| cube_taps(s.direction, MAP_SIZE))
@@ -108,7 +108,7 @@ impl PuffSites {
         }
         let from = if from.cloud.len() == texels { from } else { to };
         let layer = Layer {
-            base_radius_m: CLOUD_RADIUS,
+            base_radius_m: cloud_radius(),
             thickness_m: CLOUD_THICKNESS,
             spacing_m: self.spacing_m,
             opacity: settings.cloud_puff_opacity,
@@ -147,7 +147,7 @@ impl PuffSites {
         }
         counts.built = self.puffs.len();
         // Past the horizon nothing of a puff shows (design 3b).
-        let sea = crate::planet::PLANET_RADIUS;
+        let sea = crate::planet::planet_radius();
         self.puffs
             .retain(|p| cloud_puffs::over_horizon(eye, p, sea));
         counts.over_horizon = self.puffs.len();
@@ -263,7 +263,7 @@ mod tests {
         };
         let (a, b, c) = (maps(0.0), maps(1.3), maps(2.9));
         let settings = WeatherSettings::default();
-        let eye = Vec3::Y * (CLOUD_RADIUS - 400.0);
+        let eye = Vec3::Y * (cloud_radius() - 400.0);
         let mut kept = PuffSites::new(250.0);
         let mut out = Vec::new();
         kept.build(1, &a, &b, 0.9, eye, None, &settings, &mut out);
@@ -293,7 +293,7 @@ mod tests {
             cloud_deck_floor: 0.0,
             ..default()
         };
-        let eye = Vec3::Y * (CLOUD_RADIUS + 50.0);
+        let eye = Vec3::Y * (cloud_radius() + 50.0);
         let mut out = Vec::new();
         sites.build(0, &maps, &maps, 0.0, eye, None, &settings, &mut out);
         assert!(out.is_empty(), "clear sky drew {}", out.len());

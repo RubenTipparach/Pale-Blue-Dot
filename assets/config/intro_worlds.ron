@@ -7,9 +7,10 @@
 // - `from`, `next`: the way the saucer comes in and leaves (M41's din and dn; Sequoia's are worked
 //   out from the catalog); the landing's up faces the way in.
 // - `generator`: the engine's generator the world is drawn by (pbd_core::planet_gen::worlds:
-//   Sequoia 1001, Necromoria 2001, Solaria 3001, Metropoline 4001; design 23t).
-// - `radius_m`: the world's radius, on the gold-standard ladder (4,800 m, the rung the renderer
-//   serves; design 23t).
+//   Sequoia 1002, Necromoria 2003, Solaria 3001, Metropoline 4003; design 23t, and 23x for the
+//   worlds at their own sizes).
+// - `radius_m`: the world's radius, its generator's (design 23x: Necromoria 3,600 m, Metropoline
+//   9,600 m, Solaria 4,800 m; Sequoia's, 7,200 m, is the catalog's).
 // - `star_deg`, `star_m`, `star_radius_m`, `star_rgb`, `star_lux`: the star stands `star_deg` from
 //   the landing's up (the time of day: 78 dusk, 150 behind the planet so its night side, 35 high by
 //   day), `star_m` from the world's centre, that big, that colour, lighting it with that much.
@@ -21,7 +22,7 @@
 (
     sequoia: (
         kit: "sequoia",
-        generator: 1001,
+        generator: 1003,
         over_m: 48.0,
         length_m: 100.0,
         speed_m_s: 12.0,
@@ -35,11 +36,11 @@
         (
             id: "necromoria",
             kit: "dead",
-            generator: 2001,
+            generator: 2003,
             ly: 4.2,
             toward: (1.0, 0.15, -0.35),
             next: (0.25, -0.1, 1.0),
-            radius_m: 4800.0,
+            radius_m: 3600.0,
             star_deg: 78.0,
             star_m: 6.0e6,
             star_radius_m: 3.0e5,
@@ -56,11 +57,11 @@
         (
             id: "metropoline",
             kit: "city",
-            generator: 4001,
+            generator: 4003,
             ly: 3.1,
             toward: (0.25, -0.1, 1.0),
             next: (-1.0, 0.3, 0.2),
-            radius_m: 4800.0,
+            radius_m: 9600.0,
             star_deg: 150.0,
             star_m: 3.0e7,
             star_radius_m: 3.0e5,
@@ -77,7 +78,7 @@
         (
             id: "solaria",
             kit: "green",
-            generator: 3001,
+            generator: 3002,
             ly: 3.6,
             toward: (-1.0, 0.3, 0.2),
             next: (0.1, 1.0, -0.3),
@@ -91,8 +92,8 @@
             length_m: 96.0,
             speed_m_s: 11.0,
             kit_below_m: 500.0,
-            air_rgb: Some((0.478, 0.753, 1.0)),
-            sky_rgb: Some((0.624, 0.816, 0.910)),
+            air_rgb: Some((0.639, 0.639, 1.0)),
+            sky_rgb: Some((0.776, 0.749, 0.918)),
             night: false,
         ),
     ],

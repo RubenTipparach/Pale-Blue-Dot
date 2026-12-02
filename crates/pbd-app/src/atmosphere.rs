@@ -423,6 +423,8 @@ pub fn cube_direction(face: usize, row: usize, column: usize, size: usize) -> Ve
 pub fn weather_maps(atmosphere: &Atmosphere) -> WeatherMaps {
     let texels = 6 * MAP_SIZE * MAP_SIZE;
     let settings = atmosphere.settings;
+    // A thin-aired world's fewer clouds (`intro-cutscene` 23y): 1 on Tenebris.
+    let thin = crate::sky::cloud_cover();
     let mut maps = WeatherMaps {
         cloud: Vec::with_capacity(texels),
         wind: Vec::with_capacity(texels),
@@ -437,8 +439,12 @@ pub fn weather_maps(atmosphere: &Atmosphere) -> WeatherMaps {
                 ));
                 let s = smoothed(atmosphere, direction);
                 let rain_mmh = s.rain_rate * 3600.0 * if s.snow { -1.0 } else { 1.0 };
-                maps.cloud
-                    .push([s.cover, s.cloud_top, rain_mmh, s.optical_depth]);
+                maps.cloud.push([
+                    s.cover * thin,
+                    s.cloud_top,
+                    rain_mmh * thin * thin,
+                    s.optical_depth * thin,
+                ]);
                 // The wind that CARRIES the cloud, which is what its detail has
                 // to drift with: the steering blend at the cloud's pace. The
                 // full upper wind, which this was, slid the texture across its
@@ -922,7 +928,7 @@ mod tests {
         sorted.sort_by(f32::total_cmp);
         let mean = speeds.iter().sum::<f32>() / speeds.len() as f32;
         let p90 = sorted[sorted.len() * 9 / 10];
-        let base_m = crate::sky::CLOUD_RADIUS - crate::planet::terrain::PLANET_RADIUS;
+        let base_m = crate::sky::cloud_radius() - crate::planet::terrain::planet_radius();
         eprintln!(
             "wind the cloud detail drifts with: mean {mean:.1} m/s, 90th percentile {p90:.1} m/s; \
              overhead at the {base_m:.0} m base that is {:.2} deg/s mean, {:.2} deg/s p90",

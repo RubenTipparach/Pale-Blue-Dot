@@ -1,0 +1,193 @@
+// Hex ships (`vehicle-yards` design 3 and 6, pbd_core::vehicle::hex_ship):
+// the blocks a ship is built of, the power its machinery makes, the
+// drydock's size and the builder's presets. Ported from the M23 page
+// (docs/mockups/drydock.html), whose numbers are the reference (design D5).
+//
+// Units are in the names: t, kW, kWh, hours, m/s. Zero is a valid value.
+// Validated at load: every block named once with a distinct glyph and a
+// finite mass of zero or more, every power above zero, every preset's
+// glyphs known.
+//
+// kind: Solid keeps the sea out and stands; Space is walked in and is
+// buoyant while its compartment is closed; Pole (a mast, a funnel) is in its
+// compartment but blocks walking; Fit stands on a floor and is walked
+// through; Fin hangs outboard below the waterline; Sail is canvas hung from a
+// mast; Machine is in its compartment like a pole.
+(
+    version: 1,
+    blocks: [
+        (block: Motor, glyph: '1', mass_t: 1.0, kind: Machine, level: 6),
+        (block: Propeller, glyph: '2', mass_t: 0.4, kind: Fin, level: 3),
+        (block: Keel, glyph: 'K', mass_t: 2.0, kind: Solid, level: 0),
+        (block: Hull, glyph: 'H', mass_t: 0.4, kind: Solid, level: 0),
+        (block: Ballast, glyph: 'B', mass_t: 6.0, kind: Solid, level: 0),
+        (block: Bulkhead, glyph: 'W', mass_t: 0.6, kind: Solid, level: 0),
+        (block: Deck, glyph: 'D', mass_t: 0.35, kind: Solid, level: 0),
+        (block: Hold, glyph: 'O', mass_t: 0.1, kind: Space, level: 0),
+        (block: Cabin, glyph: 'C', mass_t: 0.5, kind: Space, level: 0, berths: 2),
+        (block: Hatch, glyph: 'U', mass_t: 0.15, kind: Space, level: 0),
+        (block: Mast, glyph: 'M', mass_t: 0.3, kind: Pole, level: 0),
+        (block: Sail, glyph: 'S', mass_t: 0.05, kind: Sail, level: 0),
+        (block: Rudder, glyph: 'R', mass_t: 0.4, kind: Fin, level: 0),
+        (block: Helm, glyph: 'E', mass_t: 0.15, kind: Fit, level: 0),
+        (block: Capstan, glyph: 'A', mass_t: 0.6, kind: Fit, level: 0),
+        (block: Rail, glyph: 'L', mass_t: 0.06, kind: Fit, level: 0),
+        (block: Lantern, glyph: 'N', mass_t: 0.03, kind: Fit, level: 0),
+        (block: OarBench, glyph: 'Q', mass_t: 0.4, kind: Fit, level: 1),
+        (block: Boiler, glyph: 'Y', mass_t: 3.0, kind: Machine, level: 3),
+        (block: Turbine, glyph: 'T', mass_t: 3.0, kind: Machine, level: 3),
+        (block: CoalBunker, glyph: 'Z', mass_t: 6.0, kind: Machine, level: 3),
+        (block: Funnel, glyph: 'F', mass_t: 0.5, kind: Pole, level: 3),
+        (block: Diesel, glyph: 'V', mass_t: 3.0, kind: Machine, level: 4),
+        (block: OilTank, glyph: 'J', mass_t: 2.7, kind: Machine, level: 4),
+        (block: Reactor, glyph: 'X', mass_t: 15.0, kind: Machine, level: 5),
+        (block: Shielding, glyph: 'I', mass_t: 4.0, kind: Solid, level: 5),
+        (block: Battery, glyph: 'P', mass_t: 4.0, kind: Machine, level: 6),
+        (block: Gangway, glyph: 'G', mass_t: 0.08, kind: Fit, level: 0),
+    ],
+    power: (
+        // Half a boiler; they come in pairs.
+        boiler_kw: 200.0,
+        // Half a reactor; a pair makes 4 MW of steam.
+        reactor_kw: 2000.0,
+        // Steam a turbine turns into shaft power, at most.
+        turbine_kw: 4000.0,
+        diesel_kw: 600.0,
+        // Only with a battery bank aboard.
+        motor_kw: 800.0,
+        // What one propeller takes, at most.
+        propeller_kw: 4000.0,
+        // Two rowers, flat out for 10 minutes.
+        oar_bench_kw: 1.2,
+        coal_per_bunker_t: 4.0,
+        // Coal burned, t per hour per kW of boiler.
+        coal_t_per_kwh: 0.0012,
+        oil_per_tank_t: 1.2,
+        oil_t_per_kwh: 0.00025,
+        reactor_hours: 200.0,
+        battery_kwh: 2000.0,
+        // Skin friction and propulsive efficiency.
+        friction: 0.01,
+        efficiency: 0.6,
+    ),
+    // Sail cells hang 2.833 m^2 each; speed on a reach is hull speed times
+    // min(1, sail area over displacement^(2/3) / this).
+    full_sail_ratio: 18.0,
+    // The page's drydock: what fits in it.
+    dock: (cells: 10, rows: 5, draft_layers: 7),
+    // Where a shipyard may stand (design 7): sea (shallows, shelf or deep,
+    // never a river or a lake) within this many cells of its footprint, and
+    // its ground no lower than the sea and at most this many layers above.
+    yard: (sea_reach_cells: 1, shore_layers: 2),
+    // Buoyancy damping against heave, N s/m per m^3 submerged.
+    heave_damping: 4000.0,
+    // The builder's presets. A layer is five offset rows of cells, bow to
+    // the right; the middle row (2) is unshifted and rows an odd step from it
+    // sit half a cell toward the bow, as the world's rows do.
+    presets: [
+        (id: "launch", layers: [
+            (0, ["............", "....HHHH....", "...RKKKKK...", "....HHHH....", "............"]),
+            (1, ["............", "....DDDD....", "....DDDDD...", "....DDDD....", "............"]),
+            (2, ["............", "....GQQQ....", "....E..LN...", "....LQQQ....", "............"]),
+        ]),
+        (id: "sloop", layers: [
+            (0, ["............", "....HHH.....", "..RKKKKKK...", "....HHH.....", "............"]),
+            (1, ["............", "...HHHHH....", "...HBOMOH...", "...HHHHH....", "............"]),
+            (2, ["............", "...DDDDD....", "...DDUMDD...", "...DDDDD....", "............"]),
+            (3, ["............", "...LGLLN....", "...E..M.L...", "...LNLLL....", "............"]),
+            (4, ["............", "............", "......M.....", "............", "............"]),
+            (5, ["......S.....", "......S.....", "......MSS...", "......S.....", "......S....."]),
+            (6, ["......S.....", "......S.....", "......MSS...", "......S.....", "......S....."]),
+            (7, ["......S.....", "......S.....", "......MSS...", "......S.....", "......S....."]),
+            (8, ["......S.....", "......S.....", "......MSS...", "......S.....", "......S....."]),
+            (9, ["......S.....", "......S.....", "......MSS...", "......S.....", "......S....."]),
+            (10, ["......S.....", "......S.....", "......MSS...", "......S.....", "......S....."]),
+            (11, ["......S.....", "......S.....", "......MS....", "......S.....", "......S....."]),
+            (12, ["......S.....", "......S.....", "......MS....", "......S.....", "......S....."]),
+            (13, ["......S.....", "......S.....", "......M.....", "......S.....", "......S....."]),
+            (14, ["............", "......S.....", "......M.....", "......S.....", "............"]),
+            (15, ["............", "............", "......M.....", "............", "............"]),
+        ]),
+        (id: "steam", layers: [
+            (0, ["............", "............", ".2KKKKKKKK..", "............", "............"]),
+            (1, ["............", "..HHHHHHH...", ".RHBTYZBOH..", "..HHHHHHH...", "............"]),
+            (2, ["............", "..HHHHHHH...", "..HOOYZOOH..", "..HHHHHHH...", "............"]),
+            (3, ["............", "..HHHHHHH...", "..HOOFOOOH..", "..HHHHHHH...", "............"]),
+            (4, ["............", "..DDDDDDD...", "..DDDFDDUD..", "..DDDDDDD...", "............"]),
+            (5, ["............", "..CCDLGLL...", "..CCDF...N..", "..CCLLLLL...", "............"]),
+            (6, ["............", "..CCD.......", "..CC.F......", "..CC........", "............"]),
+            (7, ["............", "..DD........", "..DD.F......", "..DD........", "............"]),
+            (8, ["............", "..LN........", "..EL.F......", "..LN........", "............"]),
+        ]),
+        (id: "oil", layers: [
+            (0, ["............", "............", ".2KKKKKKKKK.", "............", "............"]),
+            (1, ["............", "..HHHHHHHH..", ".RHVJJBBOOH.", "..HHHHHHHH..", "............"]),
+            (2, ["............", "..HHHHHHHH..", "..HWOOOOOOH.", "..HHHHHHHH..", "............"]),
+            (3, ["............", "..HHHHHHHH..", "..HWOOOOOOH.", "..HHHHHHHH..", "............"]),
+            (4, ["............", "..DDDDDDDD..", "..DDDDDDDUD.", "..DDDDDDDD..", "............"]),
+            (5, ["............", "..CCDLGLLL..", "..CCD...F.N.", "..CCLLLLLL..", "............"]),
+            (6, ["............", "..CCD.......", "..CC....F...", "..CC........", "............"]),
+            (7, ["............", "..DD........", "..DD....F...", "..DD........", "............"]),
+            (8, ["............", "..LN........", "..EL........", "..LN........", "............"]),
+        ]),
+        (id: "fission", layers: [
+            (0, ["............", "............", "2KKKKKKKKKK.", "............", "............"]),
+            (1, ["............", ".HHIIHHHHH..", "RHTIXIBBOOH.", ".HHIIHHHHH..", "............"]),
+            (2, ["...HHHHHHH..", ".HHIIOOOOH..", ".HOIXIOOOOH.", ".HHIIOOOOH..", "...HHHHHHH.."]),
+            (3, ["...HHHHHHH..", ".HHOOOOOOH..", ".HOOIOOOOOH.", ".HHOOOOOOH..", "...HHHHHHH.."]),
+            (4, ["...HHHHHHH..", ".HHOOOOOOH..", ".HOOOOOOOOH.", ".HHOOOOOOH..", "...HHHHHHH.."]),
+            (5, ["...DDDDDDD..", ".DDDDDDDDD..", ".DDDDDDUDDD.", ".DDDDDDDDD..", "...DDDDDDD.."]),
+            (6, ["...LLLGLLL..", ".CCD........", ".CCD......N.", ".CC.........", "...LLLNLLL.."]),
+            (7, ["............", ".CCD........", ".CC.........", ".CC.........", "............"]),
+            (8, ["............", ".DD.........", ".DD.........", ".DD.........", "............"]),
+            (9, ["............", ".LL.........", ".EN.........", ".LL.........", "............"]),
+        ]),
+        (id: "battery", layers: [
+            (0, ["............", "............", ".2KKKKKKKK..", "............", "............"]),
+            (1, ["............", "..HHHHHHH...", ".RH1PPPPOH..", "..HHHHHHH...", "............"]),
+            (2, ["............", "..HHHHHHH...", "..HWOOOOOH..", "..HHHHHHH...", "............"]),
+            (3, ["............", "..HHHHHHH...", "..HWOOOOOH..", "..HHHHHHH...", "............"]),
+            (4, ["............", "..DDDDDDD...", "..DDDDDDUD..", "..DDDDDDD...", "............"]),
+            (5, ["............", "..CCDLGLL...", "..CCD....N..", "..CCLLLLL...", "............"]),
+            (6, ["............", "..CCD.......", "..CC........", "..CC........", "............"]),
+            (7, ["............", "..DD........", "..DD........", "..DD........", "............"]),
+            (8, ["............", "..LN........", "..EL........", "..LN........", "............"]),
+        ]),
+        (id: "trader", layers: [
+            (0, ["............", "............", ".RKKKKKKK...", "............", "............"]),
+            (1, ["............", "..HHHHHH....", ".RHBBMBBH...", "..HHHHHH....", "............"]),
+            (2, ["............", "..HHHHHH....", "..HOOMOOH...", "..HHHHHH....", "............"]),
+            (3, ["............", "..HHHHHH....", "..HOOMOOH...", "..HHHHHH....", "............"]),
+            (4, ["............", "..DDDDDD....", "..DDDMDUD...", "..DDDDDD....", "............"]),
+            (5, ["............", "..CCDLGL....", "..CCDM..A...", "..CCLLLN....", "............"]),
+            (6, ["............", "..CCD.......", "..CC.M......", "..CC........", "............"]),
+            (7, [".....S......", "..DD.S......", "..DD.M......", "..DD.S......", ".....S......"]),
+            (8, [".....S......", "..LN.S......", "..EL.M......", "..LN.S......", ".....S......"]),
+            (9, [".....S......", ".....S......", ".....M......", ".....S......", ".....S......"]),
+            (10, [".....S......", ".....S......", ".....M......", ".....S......", ".....S......"]),
+            (11, [".....S......", ".....S......", ".....M......", ".....S......", ".....S......"]),
+            (12, [".....S......", ".....S......", ".....M......", ".....S......", ".....S......"]),
+            (13, [".....S......", ".....S......", ".....M......", ".....S......", ".....S......"]),
+            (14, [".....S......", ".....S......", ".....M......", ".....S......", ".....S......"]),
+            (15, ["............", "............", ".....M......", "............", "............"]),
+        ]),
+        (id: "threemaster", layers: [
+            (0, ["............", "............", "RKKKKKKKKKK.", "............", "............"]),
+            (1, ["............", "..HHHHHHHH..", "RHBMBBMBMBH.", "..HHHHHHHH..", "............"]),
+            (2, ["...HHHHHHH..", ".HHOOWOOOH..", ".HOMOWMOMOH.", ".HHOOWOOOH..", "...HHHHHHH.."]),
+            (3, ["...HHHHHHH..", ".HHOOWOOOH..", ".HOMOWMOMOH.", ".HHOOWOOOH..", "...HHHHHHH.."]),
+            (4, ["...HHHHHHH..", ".HHOOWOOOH..", ".HOMOWMOMOH.", ".HHOOWOOOH..", "...HHHHHHH.."]),
+            (5, ["...DDDDDDD..", ".DDDDDDDDD..", ".DDMDDMUMDD.", ".DDDUDDDDD..", "...DDDDDDD.."]),
+            (6, ["...LNLGLLL..", ".CCCD....C..", ".CCMDAM.MCC.", ".CCC.....C..", "...LLLLLNL.."]),
+            (7, ["............", ".CCCD....C..", ".CCM..M.MCC.", ".CCC.....C..", "............"]),
+            (8, ["......S.S...", ".DDD..S.SD..", ".DDM..M.MDD.", ".DDD..S.SD..", "......S.S..."]),
+            (9, ["......S.S...", ".LNL..S.SL..", ".E.M..M.M.N.", ".LNL..S.SL..", "......S.S..."]),
+            (10, ["......S.S...", "......S.S...", "...M..M.MS..", "......S.S...", "......S.S..."]),
+            (11, ["...S..S.S...", "...S..S.S...", "...M..M.MS..", "...S..S.S...", "...S..S.S..."]),
+            (12, ["...S..S.S...", "...S..S.S...", "...M..M.MS..", "...S..S.S...", "...S..S.S..."]),
+            (13, ["...S..S.S...", "...S..S.S...", "...M..M.MS..", "...S..S.S...", "...S..S.S..."]),
+            (14, ["...S..S.S...", "...S..S.S...", "...M..M.M...", "...S..S.S...", "...S..S.S..."]),
+            (15, ["............", "............", "...M..M.M...", "............", "............"]),
+        ]),
+    ],
+)

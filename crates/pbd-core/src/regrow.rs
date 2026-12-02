@@ -229,6 +229,12 @@ impl Plant {
     pub fn of_species(species: Species) -> Plant {
         let species = match species {
             Species::Krummholz => Species::Pine,
+            // The visited worlds' own species (`intro-cutscene` 23y) have no
+            // sapling of their own yet: the nearest of Tenebris's.
+            Species::Redwood | Species::Spire => Species::Pine,
+            Species::Glowcap | Species::Blossom => Species::Birch,
+            Species::Orchard => Species::Oak,
+            Species::Parasol => Species::Acacia,
             s => s,
         };
         Plant::all()

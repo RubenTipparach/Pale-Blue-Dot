@@ -16,7 +16,7 @@
 //! runs on that clock ([`station_now`]) in place of world time.
 
 use crate::config::Recipes;
-use crate::planet::{PLANET_RADIUS, PlanetContact, PlanetFine};
+use crate::planet::{PlanetContact, PlanetFine, planet_radius};
 use crate::saves::WorldSave;
 use bevy::math::DVec3;
 use bevy::prelude::*;
@@ -279,7 +279,7 @@ fn at_layer(cell: u32, layer: u16, up_m: f32) -> Option<DVec3> {
     let d = pbd_core::cell_key::key_direction(cell)?
         .as_dvec3()
         .normalize();
-    Some(d * f64::from(PLANET_RADIUS + column::layer_altitude(usize::from(layer)) + up_m))
+    Some(d * f64::from(planet_radius() + column::layer_altitude(usize::from(layer)) + up_m))
 }
 
 /// The surface flow beside a water mill, m/s: the fastest fresh water in its

@@ -7,7 +7,7 @@
 
 use super::{Fleet, Vehicle, draw};
 use crate::planet::PlanetContact;
-use crate::planet::terrain::PLANET_RADIUS;
+use crate::planet::terrain::planet_radius;
 use crate::sea::Sea;
 use crate::walking::Walker;
 use avian3d::prelude::Position;
@@ -295,7 +295,7 @@ mod frame_tests {
             world.resource::<Sea>().radius,
             crate::flight_view::FlightViewConfig::default().spawn_direction,
         );
-        let walker = (start * PLANET_RADIUS).round();
+        let walker = (start * planet_radius()).round();
         let original = gather(&world, walker).unwrap().crafts;
         let offset = DVec3::new(8192.0, -4096.0, 2048.0);
         world
@@ -453,7 +453,7 @@ fn rings(radius: f32, centre: Vec3, good: impl Fn(Vec3, f32) -> bool) -> Option<
 pub(crate) fn floor(direction: Vec3) -> f32 {
     super::ground_under(
         None,
-        direction.normalize_or(Vec3::Y).as_dvec3() * PLANET_RADIUS as f64,
+        direction.normalize_or(Vec3::Y).as_dvec3() * planet_radius() as f64,
     ) as f32
 }
 
@@ -463,7 +463,7 @@ pub(crate) fn floor(direction: Vec3) -> f32 {
 /// seed always started and the rivers are not a reason to move it
 /// (`ocean-environments` design 13).
 pub(crate) fn natural_floor(direction: Vec3) -> f32 {
-    PLANET_RADIUS
+    planet_radius()
         + pbd_core::column::natural_surface_m(
             &crate::planet::terrain_config().site_ground(),
             direction.normalize_or(Vec3::Y),

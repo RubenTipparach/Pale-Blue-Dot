@@ -18,7 +18,7 @@ use bevy::prelude::*;
 use pbd_app::automation::{AutomationNow, settings};
 use pbd_app::field_light::{Faded, LitByField, LitLikeTerrain};
 use pbd_app::interact::{Act, Interact, Offer, Reader};
-use pbd_app::planet::{PLANET_RADIUS, PlanetFine};
+use pbd_app::planet::{PlanetFine, planet_radius};
 use pbd_app::power::material_at;
 use pbd_app::saves::WorldSave;
 use pbd_core::automation::{self as auto, Kind, Placed};
@@ -200,7 +200,7 @@ fn foot(fine: &PlanetFine, cell: u32, layer: u16) -> Option<(Vec3, Vec3)> {
     let up = Vec3::from_slice(&record.direction_height[..3]).try_normalize()?;
     Some((
         up,
-        up * (PLANET_RADIUS + column::layer_altitude(usize::from(layer))),
+        up * (planet_radius() + column::layer_altitude(usize::from(layer))),
     ))
 }
 

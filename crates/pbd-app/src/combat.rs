@@ -335,7 +335,7 @@ fn town_bounds(folk: &Townsfolk, site: u32) -> Option<(DVec3, f32)> {
         return None;
     }
     let centre = posts.iter().copied().sum::<Vec3>().normalize_or(Vec3::Y);
-    let r = crate::planet::PLANET_RADIUS;
+    let r = crate::planet::planet_radius();
     let walls = posts
         .iter()
         .map(|p| p.angle_between(centre) * r)
@@ -931,7 +931,7 @@ pub fn town_fight(
     let down = survival
         .as_deref()
         .is_some_and(|sv| sv.dead || sv.vitals.as_ref().is_some_and(|v| v.consciousness.is_out()));
-    let r = f64::from(crate::planet::PLANET_RADIUS);
+    let r = f64::from(crate::planet::planet_radius());
     let from_centre = (player_at
         .normalize()
         .angle_between(fight.centre.normalize())
@@ -1324,7 +1324,7 @@ pub fn script(
     let stood_at = |m: f32, turn: f32| {
         let p = feet + toward(turn) * m;
         let d = origin.query_point(p).normalize_or(Vec3::Y);
-        let surface = crate::planet::PLANET_RADIUS + crate::planet::surface_height(d).max(0.0);
+        let surface = crate::planet::planet_radius() + crate::planet::surface_height(d).max(0.0);
         let r = contact.as_deref().map_or(f64::from(surface), |c| {
             c.stand(d * (surface + 1.5)).floor_precise
         });
@@ -1394,10 +1394,10 @@ pub fn script(
     {
         let gd = g.normalize();
         let out = (gd - centre.normalize()) - gd * (gd - centre.normalize()).dot(gd);
-        let r = f64::from(crate::planet::PLANET_RADIUS);
+        let r = f64::from(crate::planet::planet_radius());
         let d = (gd + out.normalize_or(DVec3::X) * (7.0 / r)).normalize();
         let df = d.as_vec3();
-        let surface = crate::planet::PLANET_RADIUS + crate::planet::surface_height(df).max(0.0);
+        let surface = crate::planet::planet_radius() + crate::planet::surface_height(df).max(0.0);
         let floor = contact.stand(df * (surface + 1.5)).floor_precise;
         pos.0 = origin.at(d, floor + f64::from(crate::walking::HALF_HEIGHT) + 0.05);
         info!("COMBAT_SCRIPT stood 7 m out from the gate guard");

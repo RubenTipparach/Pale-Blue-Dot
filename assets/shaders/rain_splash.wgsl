@@ -65,6 +65,12 @@ struct Params {
     flora_biome: array<vec4<f32>,8>, // per biome: fern weight, mushroom weight, flower bits, deciduous
     tuft_ramps: array<vec4<u32>,8>,  // per biome: the tuft's three tones 0xRRGGBB, w red caps
     plant_means: array<vec4<u32>,8>, // `flora-v2` 9.2, 9.6: per biome the leaves, bark, stone tiles' means 0xRRGGBB, w fruit bits (low 16), tree table (high 16)
+    // `intro-cutscene` 23y: the world's tree mix per biome (x the species
+    // count and the species, 4 bits each over the count's 4; yzw the first
+    // three cumulative shares, f32 bits), and x its cactus density, y its
+    // krummholz species (0xff none), z the tallest tree's reach (f32 bits).
+    tree_mix: array<vec4<u32>,8>,
+    flora_world: vec4<u32>,
     flora_fall: vec4<f32>,     // 9.4, 9.6: x leaf fall, y gathered under trees, z leaf size, w fruit chance
     tree_fade: array<vec4<f32>,2>, // `flora-v2` 13.3: the point the trees' cross-fade runs from (w its progress 0..1), the point it runs to
     night: vec4<f32>,          // `night-lights-from-space`: x how many far lights `night_lights` holds
@@ -74,6 +80,7 @@ struct Params {
     clutter_taken: array<vec4<u32>,16>, // `gather-by-hand`: cells with a piece taken, two a lane (id, a sink byte a piece), zero empty
     shake: vec4<u32>,          // `tree-punch-shake`: x the worked tree's id, y its last hit's time (f32 bits), z one once hit, w spare
     carried: array<vec4<f32>,8>, // `glowing-mushrooms`: the carried lights, two a light (`carried_light`)
+    sun_tint: vec4<f32>,       // `intro-cutscene` 23y: the world's star's tint on its light (ones on Tenebris)
 }
 @group(0) @binding(0) var<uniform> params: Params;
 @group(0) @binding(3) var atlas: texture_2d<f32>;
@@ -163,7 +170,7 @@ fn airmass(e: f32) -> f32 {
 }
 fn sun_air(e: f32) -> vec3<f32> {
     let t = exp(-(SKY_TAU + SKY_TAU_M)*airmass(e));
-    return t/SUN_NORM*SUN_NOW*smoothstep(-0.02, 0.01, e);
+    return t/SUN_NORM*SUN_NOW*smoothstep(-0.02, 0.01, e)*params.sun_tint.rgb;
 }
 fn sh_irradiance(n: vec3<f32>, deck: f32) -> vec3<f32> {
     let x = n.x; let y = n.y; let z = n.z;

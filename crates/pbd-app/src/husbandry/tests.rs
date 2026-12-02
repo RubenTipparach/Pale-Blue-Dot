@@ -347,8 +347,9 @@ fn find_a_coastal_start_with_hens() {
         for j in -500..=500 {
             let east = Vec3::Y.cross(spawn).normalize();
             let north = spawn.cross(east);
-            let d = (spawn * PLANET_RADIUS + east * (i as f32 * 12.0) + north * (j as f32 * 12.0))
-                .normalize();
+            let d =
+                (spawn * planet_radius() + east * (i as f32 * 12.0) + north * (j as f32 * 12.0))
+                    .normalize();
             let h = surface_height(d);
             if !(1.0..6.0).contains(&h) {
                 continue;
@@ -356,7 +357,7 @@ fn find_a_coastal_start_with_hens() {
             let e2 = Vec3::Y.cross(d).normalize();
             let n2 = d.cross(e2);
             let at = |r: f32, a: f32| {
-                (d * PLANET_RADIUS + (e2 * a.cos() + n2 * a.sin()) * r).normalize()
+                (d * planet_radius() + (e2 * a.cos() + n2 * a.sin()) * r).normalize()
             };
             let sea = (0..12).any(|k| {
                 let a = k as f32 / 12.0 * std::f32::consts::TAU;
@@ -375,16 +376,18 @@ fn find_a_coastal_start_with_hens() {
             if !level {
                 continue;
             }
-            let hens = herds::squares_near(d, 60.0, PLANET_RADIUS, &settings.herds)
+            let hens = herds::squares_near(d, 60.0, planet_radius(), &settings.herds)
                 .into_iter()
-                .filter_map(|sq| herds::herd_in(seed, sq, PLANET_RADIUS, &settings.herds, &roster))
+                .filter_map(|sq| {
+                    herds::herd_in(seed, sq, planet_radius(), &settings.herds, &roster)
+                })
                 .any(|herd| {
                     herd.species == hen
-                        && herd.centre.angle_between(d) * PLANET_RADIUS < 45.0
+                        && herd.centre.angle_between(d) * planet_radius() < 45.0
                         && surface_height(herd.centre) > 0.5
                 });
             if hens {
-                found.push((d.distance(spawn) * PLANET_RADIUS, d));
+                found.push((d.distance(spawn) * planet_radius(), d));
             }
         }
     }
@@ -609,7 +612,7 @@ fn animals_run_from_a_burning_cell() {
     let cfg = pbd_core::fire::FireConfig::shipped();
     let up = DVec3::new(0.31, 0.8, 0.51).normalize();
     let east = DVec3::Y.cross(up).normalize();
-    let flame_at = up * f64::from(crate::planet::PLANET_RADIUS);
+    let flame_at = up * f64::from(crate::planet::planet_radius());
     let now = FireNow {
         flames: vec![Flame {
             key: 1,

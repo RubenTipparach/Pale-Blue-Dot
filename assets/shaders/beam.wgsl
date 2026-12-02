@@ -1,7 +1,9 @@
 // The saucer's beam (`intro-cutscene` design 23v): light in the air, not a
-// surface. Drawn additive on a cone's inside faces only (its outside faces
-// give nothing), so a covered pixel takes one sample whether the eye is
-// outside the cone or standing in it.
+// surface. Drawn additive, one face a pixel (the near faces from outside,
+// the far ones from inside), so a covered pixel takes one sample whether the
+// eye is outside the cone or standing in it, and the light between the eye
+// and a figure standing in it is drawn over the figure, clipped where the
+// ray meets it (`occ_a`, `occ_b`). The well's end is its source, brightest.
 //
 // The cone's mesh is Bevy's conical frustum, y from -0.5 (the ground, its
 // wide end) to 0.5 (the well), scaled by its transform to the beam's length.
@@ -90,16 +92,22 @@ fn fragment(in: Out, @builtin(front_facing) front: bool) -> @location(0) vec4<f3
         let a = pow(clamp(1.0 - d, 0.0, 1.0), 2.2);
         return vec4<f32>(beam.foot.rgb * a * beam.look.x, 0.0);
     }
-    // the cone's inside faces only: one sample a pixel, inside it or out
-    if front {
-        return vec4<f32>(0.0);
-    }
     let eye = view.world_position;
     let ray = normalize(in.world - eye);
     let span = in.top - in.bottom;
     let length_m = max(length(span), 1e-3);
     // down the beam, from the well
     let axis = -span / length_m;
+    // One sample a pixel: from outside the cone its near faces, which stand
+    // in front of whatever is in the light, so the light between the eye and
+    // it is drawn over it; from inside, its far faces.
+    let eye_s = dot(eye - in.top, axis) / length_m;
+    let eye_off = length((eye - in.top) - axis * eye_s * length_m);
+    let eye_r = mix(beam.top.w, beam.foot.w, clamp(eye_s, 0.0, 1.0)) * in.width;
+    let inside = eye_s > 0.0 && eye_s < 1.0 && eye_off < eye_r;
+    if front == inside {
+        return vec4<f32>(0.0);
+    }
     // the point on the ray nearest the axis, and how far it is from it
     let w0 = eye - in.top;
     let b = dot(ray, axis);
@@ -127,8 +135,8 @@ fn fragment(in: Out, @builtin(front_facing) front: bool) -> @location(0) vec4<f3
     let motes = pow(noise3(near_ray * 5.0 - axis * t * 0.7), 16.0) * 3.0 * beam.look.w;
     // teal-white at the well, warming to pale yellow at the ground
     let colour = mix(beam.top.rgb, beam.foot.rgb, smoothstep(0.05, 0.95, along));
-    // softened where it leaves the well
-    let lip = smoothstep(0.0, 0.04, along);
-    let light = (depth * slant * haze + core * 0.5 + motes * depth) * lip;
+    // its source: the well, bright, the light pouring out of the opening
+    let source = exp(-along * length_m / 1.4) * 3.0 * beam.look.w;
+    let light = (depth * slant * haze + core * 0.5) * (1.0 + source) + motes * depth;
     return vec4<f32>(colour * light * beam.look.x, 0.0);
 }

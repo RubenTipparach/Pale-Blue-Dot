@@ -34,7 +34,7 @@
 
 use crate::fauna::WaterClass;
 use crate::geo::{self, LatLon};
-use crate::planet_gen::{Biome, TerrainConfig, biome_at, surface_altitude};
+use crate::planet_gen::{Biome, Cities, TerrainConfig, biome_at, surface_altitude};
 use crate::records::{Record, Records};
 use crate::topology;
 use glam::Vec3;
@@ -1162,6 +1162,8 @@ pub fn from_records(records: &Records) -> Option<Vec<Site>> {
 }
 
 /// The whole list: [`candidates`] on `threads` threads, then [`select`].
+/// A world with cities (`TerrainConfig::cities`, `intro-cutscene` design
+/// 23y) lays its fields' towns densely in them instead ([`city_list`]).
 pub fn generate(
     sites: &SitesConfig,
     terrain: &TerrainConfig,
@@ -1171,7 +1173,174 @@ pub fn generate(
     let terrain = &terrain.site_ground();
     let cells = Cells::new(sites.level);
     let found = candidates(sites, terrain, &cells, threads);
-    select(sites, terrain, &cells, &found, spawn)
+    match terrain.cities {
+        None => select(sites, terrain, &cells, &found, spawn),
+        Some(cities) => city_list(sites, terrain, &cells, &found, spawn, &cities, threads),
+    }
+}
+
+/// Whether a kind is one of the fields' towns, which a city is made of.
+fn town_kind(kind: SiteKind) -> bool {
+    matches!(kind, SiteKind::Walled | SiteKind::Village)
+}
+
+/// The rules inside a city (design 23y): the fields' towns keep a city's
+/// footprint and gap and have no count; every other kind its own rules.
+pub fn city_rules(sites: &SitesConfig, cities: &Cities) -> SitesConfig {
+    let mut city = sites.clone();
+    for rule in &mut city.kinds {
+        if town_kind(rule.kind) {
+            // Named as districts where the shipped rules have a city
+            // people; hundreds of towns exhaust a people of a few dozen.
+            if sites.peoples.iter().any(|p| p.name == "city") {
+                rule.people = "city".into();
+            }
+            rule.radius_m = cities.footprint_m;
+            rule.spacing_m = cities.gap_m;
+            rule.count = u32::MAX;
+        }
+    }
+    city
+}
+
+/// The cities' centres: the best walled-town candidates under the world's
+/// own rules, by score then id, each at least `spacing_m` from the last.
+pub fn city_centres(cities: &Cities, radius_m: f32, found: &[Candidate]) -> Vec<Vec3> {
+    let mut order: Vec<&Candidate> = found
+        .iter()
+        .filter(|c| c.kind == SiteKind::Walled)
+        .collect();
+    order.sort_by(|a, b| b.score.total_cmp(&a.score).then(a.id.cmp(&b.id)));
+    let mut centres: Vec<Vec3> = Vec::new();
+    for c in order {
+        if centres.len() as u32 >= cities.count {
+            break;
+        }
+        if centres
+            .iter()
+            .all(|&d| arc_m(d, c.direction, radius_m) >= cities.spacing_m)
+        {
+            centres.push(c.direction);
+        }
+    }
+    centres
+}
+
+/// A cell inside a city, screened as a town: dry, a footprint of
+/// `footprint_m` within the city's `flatness_m` over nineteen samples
+/// (the centre, six at half the footprint and twelve at its edge; the
+/// town's terraces take up the rest), and clear of the pentagons. Walled
+/// town or village by a seeded draw, so a city is both; scored by how near
+/// its city's centre it is, `from_centre_m`.
+fn city_screen(
+    sites: &SitesConfig,
+    terrain: &TerrainConfig,
+    cities: &Cities,
+    pentagons: &[Vec3],
+    (id, from_centre_m): (u32, f32),
+    d: Vec3,
+) -> Option<Candidate> {
+    let r = terrain.radius_m;
+    let centre = ground(terrain, d);
+    if biome_at(terrain, d, centre) != Biome::Fields {
+        return None;
+    }
+    let reach = cities.footprint_m;
+    if near_pentagon(pentagons, d, reach + sites.pentagon_margin_m, r) {
+        return None;
+    }
+    let mut alts = vec![centre];
+    for (ring, n) in [(0.5, 6), (1.0, 12)] {
+        for k in 0..n {
+            let bearing = k as f32 * std::f32::consts::TAU / n as f32;
+            let m = reach * ring;
+            alts.push(ground(
+                terrain,
+                offset(d, m * bearing.sin(), m * bearing.cos(), r),
+            ));
+        }
+    }
+    let lo = alts.iter().copied().fold(f32::MAX, f32::min);
+    let hi = alts.iter().copied().fold(f32::MIN, f32::max);
+    let flatness = cities.flatness_m;
+    if lo < terrain.sea_level_m || hi - lo > flatness {
+        return None;
+    }
+    let kind = if hash01(&[terrain.seed, u64::from(id), 2]) < 0.6 {
+        SiteKind::Walled
+    } else {
+        SiteKind::Village
+    };
+    Some(Candidate {
+        id,
+        kind,
+        direction: d,
+        // A city fills from its centre out: the greedy pass then packs its
+        // blocks against each other, where by flatness it left holes.
+        score: 2.0 - from_centre_m / cities.radius_m
+            + 0.01 * hash01(&[terrain.seed, u64::from(id), 1]),
+        river: false,
+    })
+}
+
+/// A city world's list (design 23y): the city centres, every level-7 cell
+/// within a city's reach screened as a town ([`city_screen`], on `threads`
+/// threads in cell order), and the greedy pass over those and the other
+/// kinds' candidates under [`city_rules`]. No fields town stands outside a
+/// city.
+fn city_list(
+    sites: &SitesConfig,
+    terrain: &TerrainConfig,
+    cells: &Cells,
+    found: &[Candidate],
+    spawn: Vec3,
+    cities: &Cities,
+    threads: usize,
+) -> SiteList {
+    let r = terrain.radius_m;
+    let centres = city_centres(cities, r, found);
+    let inside: Vec<(u32, f32)> = (0..cells.directions.len() as u32)
+        .filter_map(|i| {
+            let d = cells.directions[i as usize];
+            let near = centres
+                .iter()
+                .map(|&c| arc_m(c, d, r))
+                .fold(f32::MAX, f32::min);
+            (near <= cities.radius_m).then_some((i, near))
+        })
+        .collect();
+    let pentagons = pentagons();
+    let threads = threads.clamp(1, 64);
+    let chunk = inside.len().div_ceil(threads).max(1);
+    let mut kept: Vec<Candidate> = std::thread::scope(|scope| {
+        let handles: Vec<_> = inside
+            .chunks(chunk)
+            .map(|ids| {
+                let pentagons = &pentagons;
+                scope.spawn(move || {
+                    ids.iter()
+                        .filter_map(|&(i, near)| {
+                            city_screen(
+                                sites,
+                                terrain,
+                                cities,
+                                pentagons,
+                                (i, near),
+                                cells.directions[i as usize],
+                            )
+                        })
+                        .collect::<Vec<_>>()
+                })
+            })
+            .collect();
+        handles
+            .into_iter()
+            .flat_map(|h| h.join().expect("a city screening thread"))
+            .collect()
+    });
+    kept.extend(found.iter().filter(|c| !town_kind(c.kind)).copied());
+    kept.sort_by_key(|c| c.id);
+    select(&city_rules(sites, cities), terrain, cells, &kept, spawn)
 }
 
 #[cfg(test)]

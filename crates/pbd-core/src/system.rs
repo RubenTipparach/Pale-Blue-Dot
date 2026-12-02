@@ -115,6 +115,18 @@ fn ecliptic_plane() -> DQuat {
     DQuat::from_rotation_arc(DVec3::Y, u1.cross(u2).normalize())
 }
 
+/// Whether a body's radius is on the gold-standard ladder, `300 m * 2^k`
+/// (CLAUDE.md, the hex size), or half a rung up from one, `1.5 * 300 m *
+/// 2^k`: the owner's exception for a world drawn with 2.12 m cells, a
+/// quarter narrower than the standard's 2.833 m (`intro-cutscene` design
+/// 23x: Sequoia at 7,200 m and Necromoria at 3,600 m).
+pub fn on_ladder(radius_m: f64) -> bool {
+    [1.0, 1.5].iter().any(|share| {
+        let rung = (radius_m / (300.0 * share)).log2();
+        (rung - rung.round()).abs() < 1e-9 && rung >= 0.0
+    })
+}
+
 impl System {
     /// The shipped catalog, validated.
     pub fn shipped() -> Self {
@@ -162,10 +174,9 @@ impl System {
             if b.orbit_km <= 0.0 || b.radius_m <= 0.0 {
                 return Err(format!("{}'s orbit and radius must be positive", b.id));
             }
-            let rung = (b.radius_m / 300.0).log2();
-            if (rung - rung.round()).abs() > 1e-9 || rung < 0.0 {
+            if !on_ladder(b.radius_m) {
                 return Err(format!(
-                    "{}'s radius {} m is off the ladder (300 m times 2^k)",
+                    "{}'s radius {} m is off the ladder (300 m times 2^k, or 1.5 times a rung)",
                     b.id, b.radius_m
                 ));
             }

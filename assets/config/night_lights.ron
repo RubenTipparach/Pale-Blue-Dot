@@ -36,4 +36,9 @@
     player_brightness: 0.8,
     player_full_count: 60,
     player_spacing_m: 8.0,
+    // A city (a world with cities, intro-cutscene design 23y) is one light: its
+    // brightness, and its points' grid, sparser than a town's so a kilometre of
+    // city reads as streets of light from orbit, not a solid disc.
+    city_brightness: 0.45,
+    city_spacing_m: 34.0,
 )

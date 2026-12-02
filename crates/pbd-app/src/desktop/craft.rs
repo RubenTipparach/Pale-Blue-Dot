@@ -1481,7 +1481,7 @@ pub fn scripted(
     let up = eye.normalize_or(Vec3::Y);
     let forward = transform.forward().as_vec3();
     let ahead = (forward - up * forward.dot(up)).normalize_or(Vec3::X);
-    let angle = metres / pbd_app::planet::PLANET_RADIUS;
+    let angle = metres / pbd_app::planet::planet_radius();
     let direction = (up * angle.cos() + ahead * angle.sin()).normalize();
     let Some(record) = contact.finest_cell(direction) else {
         return;

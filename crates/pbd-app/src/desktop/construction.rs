@@ -23,7 +23,7 @@ use pbd_app::construction::{
     store_site_with_hands, take_goods,
 };
 use pbd_app::interact::{Act, Interact, Offer, Reader};
-use pbd_app::planet::{PLANET_RADIUS, PlanetContact, PlanetFine, PlanetRenderFrame};
+use pbd_app::planet::{PlanetContact, PlanetFine, PlanetRenderFrame, planet_radius};
 use pbd_app::saves::WorldSave;
 use pbd_app::ui_kit::{self, KitText, Localized, Set, UiKit, tr, tr_with};
 use pbd_core::building::cut::cut;
@@ -362,7 +362,7 @@ pub fn raise_site_missions(
         &sites,
         &builds.pieces,
         &anchors,
-        PLANET_RADIUS,
+        planet_radius(),
     ) {
         info!("SITE mission event {:?} {}", h.kind, h.what);
         did.write(pbd_app::missions::Did(h));
@@ -508,7 +508,8 @@ pub fn plant_stands(
     }
     let flora = super::digging::record_of(fine, cell).is_some_and(|record| {
         let r = &fine.set.finest_records()[record];
-        pbd_core::flora::stands_plant(
+        pbd_core::flora::stands_plant_in(
+            pbd_app::planet::terrain_config().flora.roster(),
             &pbd_app::planet::terrain_config().trees,
             r.spare[0],
             r.metadata[1],
@@ -722,7 +723,7 @@ pub fn draw_ghosts(
                 &pieces,
                 &assets.kits,
                 &repeat,
-                PLANET_RADIUS,
+                planet_radius(),
             ) else {
                 continue;
             };
@@ -1340,7 +1341,7 @@ pub fn scaffolding(
                 &bays,
                 site.body.chart.base,
                 floor,
-                PLANET_RADIUS,
+                planet_radius(),
             ) {
                 stands.push(stand);
             }
@@ -1616,6 +1617,7 @@ pub fn open_from_build_mode(
                     bill: pbd_core::building::site::BILL_CEMENT,
                     well: None,
                     aqueduct: None,
+                    yard: None,
                 });
                 planner.editing = Some(0);
                 open_planner(
@@ -1821,6 +1823,7 @@ pub fn set_out_here(
         bill: pbd_core::building::site::BILL_CEMENT,
         well: None,
         aqueduct: None,
+        yard: None,
     };
     let id = set_out(save, &body)?;
     if in_hand.0.as_ref() == Some(hand) {
@@ -1880,7 +1883,9 @@ pub fn draw_well_water(
             } => {
                 let d = pbd_core::cell_key::key_direction(cell)?;
                 let at = d
-                    * (PLANET_RADIUS + pbd_core::column::layer_altitude(usize::from(layer)) + 0.6);
+                    * (planet_radius()
+                        + pbd_core::column::layer_altitude(usize::from(layer))
+                        + 0.6);
                 let to = at - eye;
                 (to.length() <= reach && to.normalize_or_zero().dot(look) > 0.8).then_some((
                     to.length(),
@@ -2028,6 +2033,7 @@ pub fn traced_here(
                 wall: None,
                 well: None,
                 aqueduct: Some(filled),
+                yard: None,
             };
             let reason = match &checked {
                 Err((why, _)) => Some(why.key().to_string()),
@@ -2092,6 +2098,7 @@ pub fn traced_here(
                     ground: g,
                 }),
                 aqueduct: None,
+                yard: None,
             };
             let Some((patch, charted)) = chart_site(&body) else {
                 return (none(None), None);
@@ -2575,7 +2582,7 @@ pub fn scripted(
         }
         if has("view") {
             let layer = ground_top(&fine, &save, &mut cache, cell).unwrap_or(0);
-            let r = PLANET_RADIUS + pbd_core::column::layer_altitude(usize::from(layer));
+            let r = planet_radius() + pbd_core::column::layer_altitude(usize::from(layer));
             mode.on = true;
             mode.quiet = true;
             view.enter(

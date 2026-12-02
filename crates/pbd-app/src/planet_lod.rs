@@ -11,7 +11,7 @@
 use super::GpuCell;
 use super::column::{self, ColumnTier};
 use super::lattice::{Lattice, LocalCell};
-use super::terrain::{PLANET_RADIUS, surface_code, surface_height};
+use super::terrain::{planet_radius, surface_code, surface_height};
 use super::topology::{DualCell, midpoint};
 use crate::config::ColumnSettings;
 use bevy::{
@@ -30,16 +30,49 @@ use std::{
     },
 };
 
-/// The coarsest level, resident for the whole globe: 163,842 cells.
-pub const BASE_LEVEL: u8 = 7;
-/// The tier a player stands on. `tile_width_m(FINEST_LEVEL)` is the gold
-/// standard on the shipped radius; `lattice` pins it.
-pub const FINEST_LEVEL: u8 = 11;
-/// The fine levels in ascending order; index `k` is level `8 + k`.
-pub const FINE_LEVELS: [u8; 4] = [8, 9, 10, 11];
+/// The coarsest level, resident for the whole globe: four under the
+/// finest, so 163,842 cells on a level-11 world (Tenebris's level 7) and
+/// 655,362 on a level-12 one (`intro-cutscene` design 23x).
+pub fn base_level() -> u8 {
+    finest_level() - 4
+}
+/// The tier a player stands on: the live planet's
+/// (`TerrainConfig::finest_level`). `tile_width_m(finest_level())` is the
+/// gold standard on Tenebris's radius; `lattice` pins it.
+pub fn finest_level() -> u8 {
+    super::terrain::planet_finest_level()
+}
+/// The fine levels in ascending order; index `k` is level
+/// `base_level() + 1 + k`.
+pub fn fine_levels() -> [u8; 4] {
+    let first = base_level() + 1;
+    [first, first + 1, first + 2, first + 3]
+}
+/// Room for the largest base any carried world has: its base level's
+/// cell count, `10 * 4^L + 2` (`intro-cutscene` 23x).
+pub fn base_capacity() -> u32 {
+    let level = super::terrain::largest_finest_level() - 4;
+    pbd_core::cell_key::point_count(level) as u32
+}
+/// The fine levels' band radii on Tenebris, great-circle metres, in
+/// `fine_levels()` order. Each halves as the tile halves.
+pub const TENEBRIS_BAND_M: [f32; 4] = [2_400.0, 1_200.0, 600.0, 300.0];
 /// Outer radius of each fine level's band, great-circle metres from the
-/// player, in `FINE_LEVELS` order. Each halves as the tile halves.
-pub const BAND_M: [f32; 4] = [2_400.0, 1_200.0, 600.0, 300.0];
+/// player, in `fine_levels()` order: Tenebris's, scaled by the live finest
+/// cell's width against Tenebris's, so every world's bands hold the same
+/// number of cells and fit the same capacity (design 23x). Exactly
+/// `TENEBRIS_BAND_M` on Tenebris.
+pub fn band_m() -> [f32; 4] {
+    let scale = cell_scale();
+    TENEBRIS_BAND_M.map(|band| band * scale)
+}
+/// The live finest cell's width against Tenebris's: `(R / 4,800 m) *
+/// 2^(11 - L)`, exactly one on Tenebris; 0.75 on Sequoia and Necromoria
+/// (2.12 m cells), one on Metropoline (9,600 m at level 12).
+pub fn cell_scale() -> f32 {
+    let level = i32::from(finest_level()) - i32::from(super::terrain::TENEBRIS_FINEST_LEVEL);
+    super::terrain::planet_radius() / super::terrain::TENEBRIS_RADIUS / 2_f32.powi(level)
+}
 /// Records per fine level in the storage buffer. The level-11 band is the
 /// largest at about 52,000 cells.
 pub const FINE_CAPACITY: u32 = 65_536;
@@ -62,34 +95,34 @@ pub fn regen_m(height: f32) -> f32 {
 
 /// Mean centre-to-centre tile width at a level, metres, on the shipped radius.
 pub fn tile_width_m(level: u8) -> f32 {
-    1.2087 * PLANET_RADIUS / (1u32 << level) as f32
+    1.2087 * planet_radius() / (1u32 << level) as f32
 }
 
 /// How far each fine band reaches across the ground, great-circle metres from
 /// the point under the player, for a player `player_radius` from the planet's
 /// centre over ground at `ground_radius`. A band is a SLANT radius: the ground
-/// within `BAND_M[k]` of the player's eye, not of the ground under it. From
+/// within `band_m()[k]` of the player's eye, not of the ground under it. From
 /// height `h` it reaches the ground out to about `sqrt(B^2 - h^2)`, exactly
 /// by the triangle through the centre, and not at all once `h >= B`. So from a
 /// kilometre up there is no finest band to build or draw: its nearest tile
 /// would be a kilometre away (`far-side-flight`). Standing on the ground this
-/// is `BAND_M` itself.
+/// is `band_m()` itself.
 pub fn live_bands_m(player_radius: f32, ground_radius: f32) -> [f32; 4] {
     let height = (player_radius - ground_radius).max(0.0) as f64;
     // The triangle through the centre, drawn on the sphere every band is
-    // measured on (great-circle metres at PLANET_RADIUS, as `metres_from_anchor`
-    // measures), so on the ground it is `BAND_M` exactly. In f64: the cosine is
+    // measured on (great-circle metres at planet_radius(), as `metres_from_anchor`
+    // measures), so on the ground it is `band_m()` exactly. In f64: the cosine is
     // within 1e-5 of one, where f32's acos loses a metre in three hundred.
-    let ground = PLANET_RADIUS as f64;
+    let ground = planet_radius() as f64;
     let eye = ground + height;
     std::array::from_fn(|k| {
-        let band = BAND_M[k] as f64;
+        let band = band_m()[k] as f64;
         if height >= band {
             return 0.0;
         }
         let cos =
             ((eye * eye + ground * ground - band * band) / (2.0 * eye * ground)).clamp(-1.0, 1.0);
-        ((cos.acos() * ground) as f32).min(BAND_M[k])
+        ((cos.acos() * ground) as f32).min(band_m()[k])
     })
 }
 
@@ -98,8 +131,8 @@ pub fn live_bands_m(player_radius: f32, ground_radius: f32) -> [f32; 4] {
 /// less than its nominal radius; this is the nominal value the tests pin.
 #[cfg(test)]
 pub fn band_cos(level: u8) -> f32 {
-    let k = (level - FINE_LEVELS[0]) as usize;
-    (BAND_M[k] / PLANET_RADIUS).cos()
+    let k = (level - fine_levels()[0]) as usize;
+    (band_m()[k] / planet_radius()).cos()
 }
 
 /// A cell's inputs to its GPU record, whichever generator produced it.
@@ -224,7 +257,7 @@ fn record(source: CellSource, heights: &mut Heights, rule: FloorRule) -> GpuCell
         } else {
             neighbor_height
         };
-        let separation = (source.direction.distance(neighbor) * PLANET_RADIUS).max(1.);
+        let separation = (source.direction.distance(neighbor) * planet_radius()).max(1.);
         occlusion += ((neighbor_height - height) / separation).clamp(0., 1.);
     }
     let skylight = 1. - occlusion / degree as f32 * 0.55;
@@ -262,7 +295,7 @@ fn record(source: CellSource, heights: &mut Heights, rule: FloorRule) -> GpuCell
 pub const RIVER_WORD_NONE: u32 = 0;
 
 fn river_word(direction: Vec3, level: u8) -> u32 {
-    let cell_m = 2.833 * (1u32 << (super::FINEST_LEVEL.saturating_sub(level) as u32)) as f32;
+    let cell_m = 2.833 * (1u32 << (super::finest_level().saturating_sub(level) as u32)) as f32;
     let cfg = super::terrain::terrain_config();
     pbd_core::rivers::far_surface(cfg, direction, cell_m)
         .or_else(|| pbd_core::rivers::flood_top(cfg, direction))
@@ -285,9 +318,9 @@ pub fn fill_river_cache(points: &[Vec3], corridor_m: f32) -> usize {
     let mut lattice = Lattice::default();
     let mut seen: std::collections::HashSet<[u32; 3]> = Default::default();
     for &p in points {
-        for &level in &FINE_LEVELS {
+        for &level in &fine_levels() {
             let cell_m = crate::river_fill::cell_m(level);
-            let reach = (corridor_m + cell_m) / PLANET_RADIUS;
+            let reach = (corridor_m + cell_m) / planet_radius();
             for local in lattice.cells_in_band(level, p, 0.0, reach) {
                 let d = local.cell.direction;
                 if !seen.insert([level as u32, d.x.to_bits(), d.y.to_bits() ^ d.z.to_bits()])
@@ -300,7 +333,7 @@ pub fn fill_river_cache(points: &[Vec3], corridor_m: f32) -> usize {
                     std::hint::black_box(surface_height(n));
                 }
                 std::hint::black_box(river_word(d, level));
-                if level == super::FINEST_LEVEL {
+                if level == super::finest_level() {
                     std::hint::black_box(pbd_core::rivers::water(cfg, d));
                 }
             }
@@ -322,8 +355,8 @@ pub fn fill_swamp_cache(center: Vec3, radius_m: f32) -> usize {
     }
     let mut lattice = Lattice::default();
     let mut asked = 0;
-    for &level in &FINE_LEVELS {
-        let reach = radius_m / PLANET_RADIUS;
+    for &level in &fine_levels() {
+        let reach = radius_m / planet_radius();
         for local in lattice.cells_in_band(level, center, 0.0, reach) {
             let d = local.cell.direction;
             let h = surface_height(d);
@@ -358,7 +391,7 @@ pub fn base_records(cells: &[DualCell]) -> Vec<GpuCell> {
                         direction: cell.direction,
                         corners: &cell.corners,
                         neighbor_directions: &neighbors,
-                        level: BASE_LEVEL,
+                        level: base_level(),
                         owners: [cell.direction; 2],
                         id: index as u32,
                         tree: 0,
@@ -402,7 +435,7 @@ pub enum Applied {
 #[derive(Clone)]
 pub struct FineSet {
     pub anchor: Vec3,
-    /// Records per level in `FINE_LEVELS` order, each at most `FINE_CAPACITY`.
+    /// Records per level in `fine_levels()` order, each at most `FINE_CAPACITY`.
     /// Shared, written through `Arc::make_mut` (run 10: an edit or a water
     /// tick cloned all four levels, ~9 ms of the main thread, to change the
     /// finest one).
@@ -480,7 +513,7 @@ impl FineSet {
         let grid = self
             .finest_grid
             .get_or_init(|| std::sync::Arc::new(near_grid(&self.levels[3])));
-        let at = dir * PLANET_RADIUS;
+        let at = dir * planet_radius();
         let (lo, hi) = (
             near_bucket(at - Vec3::splat(metres)),
             near_bucket(at + Vec3::splat(metres)),
@@ -548,8 +581,8 @@ impl FineSet {
             .dot(self.anchor)
             .clamp(-1.0, 1.0)
             .acos()
-            * PLANET_RADIUS;
-        FINE_LEVELS
+            * planet_radius();
+        fine_levels()
             .iter()
             .zip(&self.complete)
             .rev()
@@ -586,7 +619,7 @@ impl FineSet {
             .dot(self.anchor)
             .clamp(-1.0, 1.0)
             .acos()
-            * PLANET_RADIUS
+            * planet_radius()
     }
 
     /// Make one cell's record agree with the column under it, after an edit.
@@ -957,7 +990,7 @@ impl LodParams {
         // cos(0) would still admit a tile exactly at the anchor.
         let cos = |m: f32| {
             if m > 0.0 {
-                (m / PLANET_RADIUS).cos()
+                (m / planet_radius()).cos()
             } else {
                 2.0
             }
@@ -1006,7 +1039,7 @@ fn exact_key(cell: &LocalCell) -> u32 {
 /// level, at its lattice coordinates doubled per level, so the coarse cell's
 /// tree is the fine tree that stands there: the same point, the same roll.
 fn tree_id(cell: &LocalCell) -> u32 {
-    let finest = *FINE_LEVELS.last().expect("fine levels");
+    let finest = *fine_levels().last().expect("fine levels");
     let p = cell.point;
     let shift = u32::from(finest.saturating_sub(p.level));
     cell_key::old_hash(cell_key::Address {
@@ -1030,7 +1063,7 @@ pub(crate) struct Band {
     ring: [f32; 2],
 }
 
-/// Lay fine level `FINE_LEVELS[k]` as a band from just inside the next finer
+/// Lay fine level `fine_levels()[k]` as a band from just inside the next finer
 /// band's radius to just outside its own, plus the regeneration distance, so
 /// the live bands stay resident as the player walks. The radii are the live
 /// ones (`live_bands_m`); a band that is not live is not laid at all. Over
@@ -1055,13 +1088,13 @@ pub(crate) fn lay_band(
             ring: [0.0; 2],
         };
     }
-    let level = FINE_LEVELS[k];
+    let level = fine_levels()[k];
     let mut lattice = Lattice::default();
     let margin = regen + 3.0 * tile_width_m(level);
     // The coarser level is drawn inward to the finer band's cross-fade ring
     // (`distance-lod-fade`): from the ring's inner edge, `width` of the band
     // inside its outer one.
-    let mut inner = if k + 1 < FINE_LEVELS.len() {
+    let mut inner = if k + 1 < fine_levels().len() {
         (live[k + 1] * (1.0 - width) - margin).max(0.0)
     } else {
         0.0
@@ -1071,10 +1104,14 @@ pub(crate) fn lay_band(
         inner = inner.min(cover_inner);
         outer = outer.max(cover_outer);
     }
-    let mut cells =
-        lattice.cells_in_band(level, anchor, inner / PLANET_RADIUS, outer / PLANET_RADIUS);
+    let mut cells = lattice.cells_in_band(
+        level,
+        anchor,
+        inner / planet_radius(),
+        outer / planet_radius(),
+    );
     let mut complete_m = live[k];
-    let mut radius = (live[k] + regen) / PLANET_RADIUS;
+    let mut radius = (live[k] + regen) / planet_radius();
     let mut ring = [inner, outer];
     if cells.len() > FINE_CAPACITY as usize {
         warn!(
@@ -1114,13 +1151,13 @@ pub(crate) fn lay_band(
         let farthest = cells.last().map_or(0.0, |c| {
             c.cell.direction.dot(anchor).clamp(-1.0, 1.0).acos()
         });
-        let reach = (farthest * PLANET_RADIUS - 2.0 * tile_width_m(level)).max(0.0);
+        let reach = (farthest * planet_radius() - 2.0 * tile_width_m(level)).max(0.0);
         complete_m = complete_m.min(reach);
         // The records reach this far whatever the band: a ring widened to
         // cover a replaced partition may lose only its widening.
         ring[1] = ring[1].min(reach);
         radius = radius
-            .min(farthest - 2.0 * tile_width_m(level) / PLANET_RADIUS)
+            .min(farthest - 2.0 * tile_width_m(level) / planet_radius())
             .max(0.0);
     }
     Band {
@@ -1145,19 +1182,19 @@ fn floor_rule(
     fit: f32,
     replacing: Option<&Replaced>,
 ) -> FloorRule {
-    if k + 1 >= FINE_LEVELS.len() {
+    if k + 1 >= fine_levels().len() {
         return FloorRule::None;
     }
-    let guard = 2.0 * tile_width_m(FINE_LEVELS[k]);
+    let guard = 2.0 * tile_width_m(fine_levels()[k]);
     FloorRule::Within {
         anchor,
-        cos: ((complete[k + 1] + fit + guard) / PLANET_RADIUS).cos(),
+        cos: ((complete[k + 1] + fit + guard) / planet_radius()).cos(),
         also: replacing
             .filter(|old| old.complete[k + 1] > 0.0)
             .map(|old| {
                 (
                     old.anchor,
-                    ((old.complete[k + 1] + old.fit_m + guard) / PLANET_RADIUS).cos(),
+                    ((old.complete[k + 1] + old.fit_m + guard) / planet_radius()).cos(),
                 )
             }),
     }
@@ -1176,13 +1213,13 @@ fn floor_rule(
 /// wherever the camera went (`distance-lod-fade`, "A runaway fit").
 fn fit_of(complete: &[f32; 4], rings: &[[f32; 2]; 4], width: f32, regen: f32) -> f32 {
     let mut fit = f32::INFINITY;
-    for (k, &level) in FINE_LEVELS.iter().enumerate() {
+    for (k, &level) in fine_levels().iter().enumerate() {
         if complete[k] <= 0.0 {
             continue;
         }
         fit = fit.min(regen + 3.0 * tile_width_m(level));
         fit = fit.min(rings[k][1] - complete[k]);
-        if k + 1 < FINE_LEVELS.len() && complete[k + 1] > 0.0 && rings[k][0] > 0.0 {
+        if k + 1 < fine_levels().len() && complete[k + 1] > 0.0 && rings[k][0] > 0.0 {
             fit = fit.min(complete[k + 1] * (1.0 - width) - rings[k][0]);
         }
     }
@@ -1218,10 +1255,10 @@ fn cover_ring(k: usize, anchor: Vec3, old: &Replaced, regen: f32) -> Option<[f32
     // further than the level's own margin. Uncapped, a slow build moved the
     // anchor further, which widened the next set, which built slower still;
     // past the margin section 4's fallback draws the new partition whole.
-    let margin = regen + 3.0 * tile_width_m(FINE_LEVELS[k]);
+    let margin = regen + 3.0 * tile_width_m(fine_levels()[k]);
     let d =
-        (old.anchor.dot(anchor).clamp(-1.0, 1.0).acos() * PLANET_RADIUS + old.fit_m).min(margin);
-    let inner = if k + 1 < FINE_LEVELS.len() {
+        (old.anchor.dot(anchor).clamp(-1.0, 1.0).acos() * planet_radius() + old.fit_m).min(margin);
+    let inner = if k + 1 < fine_levels().len() {
         old.complete[k + 1] * (1.0 - old.width)
     } else {
         0.0
@@ -1250,18 +1287,18 @@ const FADE_SLACK_M: f32 = 0.5;
 pub fn fade_covered(old: &LodParams, new: &FineSet) -> Result<(), String> {
     let radius = |cos: f32| {
         if cos <= 1.0 {
-            cos.clamp(-1.0, 1.0).acos() * PLANET_RADIUS
+            cos.clamp(-1.0, 1.0).acos() * planet_radius()
         } else {
             0.0
         }
     };
-    let d = old.player.dot(new.anchor).clamp(-1.0, 1.0).acos() * PLANET_RADIUS;
-    for (k, &level) in FINE_LEVELS.iter().enumerate() {
+    let d = old.player.dot(new.anchor).clamp(-1.0, 1.0).acos() * planet_radius();
+    for (k, &level) in fine_levels().iter().enumerate() {
         let old_outer = radius(old.bands[k]);
         if old_outer <= 0.0 {
             continue;
         }
-        let old_inner = if k + 1 < FINE_LEVELS.len() {
+        let old_inner = if k + 1 < fine_levels().len() {
             radius(old.bands[k + 1])
         } else {
             0.0
@@ -1309,7 +1346,7 @@ pub(crate) fn background_threads() -> usize {
 pub fn generate_fine(anchor: Vec3, columns: &ColumnSettings, edits: &Edits) -> FineSet {
     generate_fine_live(
         anchor,
-        BAND_M,
+        band_m(),
         REGEN_DISTANCE_M,
         columns,
         edits,
@@ -1348,7 +1385,7 @@ pub(crate) fn generate_fine_on(
 ) -> FineSet {
     generate_fine_live_on(
         anchor,
-        BAND_M,
+        band_m(),
         REGEN_DISTANCE_M,
         columns,
         edits,
@@ -1389,12 +1426,12 @@ pub(crate) fn generate_fine_live_on(
         // `threads` threads, the bands dealt round them: one thread a band
         // took four cores where the playing build may take two
         // (`play-slowdown`).
-        let ways = threads.min(FINE_LEVELS.len());
-        let mut laid: Vec<Option<Band>> = (0..FINE_LEVELS.len()).map(|_| None).collect();
+        let ways = threads.min(fine_levels().len());
+        let mut laid: Vec<Option<Band>> = (0..fine_levels().len()).map(|_| None).collect();
         std::thread::scope(|scope| {
             let handles: Vec<_> = (0..ways)
                 .map(|t| {
-                    let mine: Vec<(usize, Option<[f32; 2]>)> = (t..FINE_LEVELS.len())
+                    let mine: Vec<(usize, Option<[f32; 2]>)> = (t..fine_levels().len())
                         .step_by(ways)
                         .map(|k| (k, cover(k)))
                         .collect();
@@ -1416,7 +1453,7 @@ pub(crate) fn generate_fine_live_on(
             .map(|b| b.expect("every band laid"))
             .collect()
     } else {
-        (0..FINE_LEVELS.len())
+        (0..fine_levels().len())
             .map(|k| lay_band(k, anchor, &live, regen, cover(k), width))
             .collect()
     };
@@ -1440,7 +1477,7 @@ pub(crate) fn generate_fine_live_on(
         })
         .collect();
     let build = |(k, range): &(usize, Range<usize>)| -> Vec<GpuCell> {
-        let level = FINE_LEVELS[*k];
+        let level = fine_levels()[*k];
         let rule = floor_rule(*k, anchor, &complete, fit_m, replacing.as_ref());
         let mut heights = Heights::default();
         bands[*k].cells[range.clone()]
@@ -1543,7 +1580,7 @@ fn near_grid(records: &[GpuCell]) -> HashMap<[i32; 3], Vec<u32>> {
     let mut grid: HashMap<[i32; 3], Vec<u32>> = HashMap::default();
     for (i, r) in records.iter().enumerate() {
         if let Some(d) = Vec3::from_slice(&r.direction_height[..3]).try_normalize() {
-            grid.entry(near_bucket(d * PLANET_RADIUS))
+            grid.entry(near_bucket(d * planet_radius()))
                 .or_default()
                 .push(i as u32);
         }
@@ -1789,7 +1826,7 @@ pub fn led_anchor(direction: Vec3, velocity: Vec3, build_s: f32, regen: f32) -> 
     } else {
         lead
     };
-    (direction + lead / PLANET_RADIUS).normalize_or(direction)
+    (direction + lead / planet_radius()).normalize_or(direction)
 }
 
 /// A built set waiting to land (`LodRefresh::held`).
@@ -1904,7 +1941,7 @@ pub fn refresh_lod(
         if let Some((last, at)) = refresh.last_seen {
             let dt = now.duration_since(at).as_secs_f32();
             if dt > 1e-4 {
-                let moved = (direction - last) * PLANET_RADIUS;
+                let moved = (direction - last) * planet_radius();
                 // Along the ground only, and a jump across a rebase or a
                 // teleport is not a velocity.
                 let along = (moved - direction * moved.dot(direction)) / dt;
@@ -2061,7 +2098,7 @@ pub fn refresh_lod(
     let regen = regen_m(player.length() - ground);
     // Past the coarsest band by a margin, so hovering at the edge does not
     // swap an empty set in and out.
-    let clear_of_all = player.length() - ground > BAND_M[0] * 1.05;
+    let clear_of_all = player.length() - ground > band_m()[0] * 1.05;
     let moved = fine.set.metres_from_anchor(direction);
     // A rebuild the player is not waiting on waits for the atmosphere's step
     // to finish; see `advance_air`.
@@ -2200,10 +2237,10 @@ mod tests {
     /// fine band from 2,400 m (`far-side-flight`).
     #[test]
     fn bands_are_measured_from_the_players_height() {
-        let ground = PLANET_RADIUS + 12.0;
+        let ground = planet_radius() + 12.0;
         let on_ground = live_bands_m(ground, ground);
         for k in 0..4 {
-            assert!((on_ground[k] - BAND_M[k]).abs() < 0.01, "{on_ground:?}");
+            assert!((on_ground[k] - band_m()[k]).abs() < 0.01, "{on_ground:?}");
         }
         let at = |h: f32| live_bands_m(ground + h, ground);
         let low = at(250.0);
@@ -2237,10 +2274,10 @@ mod tests {
     #[test]
     fn a_set_is_outrun_by_distance_or_by_a_band_turning_live() {
         let anchor = Vec3::Y;
-        let set = super::near_field_tests::set_with_bands(anchor, BAND_M);
-        assert!(!set.outrun(&BAND_M, REGEN_DISTANCE_M - 1.0, false));
-        assert!(set.outrun(&BAND_M, REGEN_DISTANCE_M + 1.0, false));
-        let mut aloft = super::near_field_tests::set_with_bands(anchor, BAND_M);
+        let set = super::near_field_tests::set_with_bands(anchor, band_m());
+        assert!(!set.outrun(&band_m(), REGEN_DISTANCE_M - 1.0, false));
+        assert!(set.outrun(&band_m(), REGEN_DISTANCE_M + 1.0, false));
+        let mut aloft = super::near_field_tests::set_with_bands(anchor, band_m());
         aloft.live = [2_000.0, 600.0, 0.0, 0.0];
         assert!(
             aloft.outrun(&[2_000.0, 600.0, 500.0, 0.0], 0.0, false),
@@ -2280,15 +2317,15 @@ mod tests {
         assert!(set.levels[3].is_empty() && set.levels[2].is_empty());
         assert!(!set.levels[0].is_empty(), "level 8 is live from 800 m");
         assert!(set.columns.columns.is_empty());
-        assert_eq!(set.level_at(anchor), Some(FINE_LEVELS[1]));
+        assert_eq!(set.level_at(anchor), Some(fine_levels()[1]));
     }
 
     #[test]
     fn bands_halve_with_the_tile_and_stay_inside_capacity() {
-        for k in 1..FINE_LEVELS.len() {
-            assert_eq!(BAND_M[k - 1], BAND_M[k] * 2.0);
+        for k in 1..fine_levels().len() {
+            assert_eq!(band_m()[k - 1], band_m()[k] * 2.0);
             assert!(
-                (tile_width_m(FINE_LEVELS[k - 1]) / tile_width_m(FINE_LEVELS[k]) - 2.0).abs()
+                (tile_width_m(fine_levels()[k - 1]) / tile_width_m(fine_levels()[k]) - 2.0).abs()
                     < 1e-5
             );
         }
@@ -2303,11 +2340,11 @@ mod tests {
             assert!(
                 level.len() <= FINE_CAPACITY as usize,
                 "level {} holds {}",
-                FINE_LEVELS[k],
+                fine_levels()[k],
                 level.len()
             );
             for cell in level.iter() {
-                assert_eq!(cell.metadata[0] >> 8, FINE_LEVELS[k] as u32);
+                assert_eq!(cell.metadata[0] >> 8, fine_levels()[k] as u32);
                 assert!([5, 6].contains(&(cell.metadata[0] & 0xff)));
                 assert!(cell.direction_height[3].is_finite());
             }
@@ -2348,10 +2385,10 @@ mod tests {
         let tangent = anchor.cross(Vec3::X).normalize();
         let bitangent = anchor.cross(tangent);
         for (k, level) in set.levels.iter().enumerate() {
-            let tile = tile_width_m(FINE_LEVELS[k]);
+            let tile = tile_width_m(fine_levels()[k]);
             // Just inside the radius the coarser level stops drawing at, which
             // is the last place this level has to answer for.
-            let radius = (set.complete[k] * 0.995 / PLANET_RADIUS).max(0.0);
+            let radius = (set.complete[k] * 0.995 / planet_radius()).max(0.0);
             for step in 0..24 {
                 let theta = std::f32::consts::TAU * step as f32 / 24.0;
                 let out = tangent * theta.cos() + bitangent * theta.sin();
@@ -2360,12 +2397,12 @@ mod tests {
                     .iter()
                     .map(|c| Vec3::from_slice(&c.direction_height[..3]).distance(direction))
                     .fold(f32::MAX, f32::min)
-                    * PLANET_RADIUS;
+                    * planet_radius();
                 assert!(
                     nearest < 1.5 * tile,
                     "level {} has no record within {:.1} m of its own edge at bearing {theta:.2}: \
                      nearest {nearest:.1} m, complete to {:.0} m",
-                    FINE_LEVELS[k],
+                    fine_levels()[k],
                     1.5 * tile,
                     set.complete[k]
                 );
@@ -2419,7 +2456,7 @@ mod tests {
             let toward = Vec3::from_slice(&records[k.min(records.len() - 1)].direction_height[..3])
                 * 1.0001
                 + Vec3::new(0.0, 1e-5, 0.0);
-            let cos = (metres / PLANET_RADIUS).cos();
+            let cos = (metres / planet_radius()).cos();
             let t = toward.normalize();
             let full: Vec<usize> = (0..records.len())
                 .filter(|&i| {
@@ -2468,7 +2505,7 @@ mod near_field_tests {
 
     fn metres_away(anchor: Vec3, metres: f32) -> Vec3 {
         let axis = anchor.any_orthonormal_vector();
-        Quat::from_axis_angle(axis, metres / PLANET_RADIUS) * anchor
+        Quat::from_axis_angle(axis, metres / planet_radius()) * anchor
     }
 
     /// A landing cross-fades only when every cell the old partition draws is
@@ -2555,9 +2592,9 @@ mod near_field_tests {
         // second loop"): a far move widens no level by more than its margin,
         // and section 4's fallback draws the new partition whole beyond.
         let far = metres_away(anchor, 400.0);
-        for k in 0..FINE_LEVELS.len() {
+        for k in 0..fine_levels().len() {
             let [_, outer] = cover_ring(k, far, &replacing, REGEN_DISTANCE_M).expect("laid");
-            let margin = REGEN_DISTANCE_M + 3.0 * tile_width_m(FINE_LEVELS[k]);
+            let margin = REGEN_DISTANCE_M + 3.0 * tile_width_m(fine_levels()[k]);
             assert!(
                 outer <= old_complete[k] + margin + 1.5,
                 "level {k}: {outer}"
@@ -2574,8 +2611,8 @@ mod near_field_tests {
     fn the_fade_centre_keeps_every_ring_inside_the_records() {
         let anchor = Vec3::new(0.8776, 0.4794, 0.0).normalize();
         for width in [0.0, 0.15, 0.3, 0.5] {
-            let bands: Vec<Band> = (0..FINE_LEVELS.len())
-                .map(|k| lay_band(k, anchor, &BAND_M, REGEN_DISTANCE_M, None, width))
+            let bands: Vec<Band> = (0..fine_levels().len())
+                .map(|k| lay_band(k, anchor, &band_m(), REGEN_DISTANCE_M, None, width))
                 .collect();
             let complete: [f32; 4] = std::array::from_fn(|k| bands[k].complete_m);
             let rings: [[f32; 2]; 4] = std::array::from_fn(|k| bands[k].ring);
@@ -2584,12 +2621,12 @@ mod near_field_tests {
                 fit >= REGEN_DISTANCE_M,
                 "width {width}: fit {fit} m under the walk"
             );
-            for k in 0..FINE_LEVELS.len() {
+            for k in 0..fine_levels().len() {
                 assert!(
                     complete[k] + fit <= rings[k][1] + 1e-3,
                     "width {width}, level {k} outer"
                 );
-                if k + 1 < FINE_LEVELS.len() && rings[k][0] > 0.0 {
+                if k + 1 < fine_levels().len() && rings[k][0] > 0.0 {
                     let inner = complete[k + 1] * (1.0 - width) - fit;
                     assert!(
                         inner >= rings[k][0] - 1e-3,
@@ -2609,8 +2646,8 @@ mod near_field_tests {
     fn a_chain_of_landings_does_not_widen_the_records() {
         let width = 0.3;
         let mut anchor = Vec3::new(0.8776, 0.4794, 0.0).normalize();
-        let first: Vec<Band> = (0..FINE_LEVELS.len())
-            .map(|k| lay_band(k, anchor, &BAND_M, REGEN_DISTANCE_M, None, width))
+        let first: Vec<Band> = (0..fine_levels().len())
+            .map(|k| lay_band(k, anchor, &band_m(), REGEN_DISTANCE_M, None, width))
             .collect();
         let mut old = Replaced {
             anchor,
@@ -2629,13 +2666,13 @@ mod near_field_tests {
         for _ in 0..6 {
             // A step of the walk's margin, the way a set is requested.
             let axis = anchor.any_orthonormal_vector();
-            anchor = Quat::from_axis_angle(axis, REGEN_DISTANCE_M / PLANET_RADIUS) * anchor;
-            let bands: Vec<Band> = (0..FINE_LEVELS.len())
+            anchor = Quat::from_axis_angle(axis, REGEN_DISTANCE_M / planet_radius()) * anchor;
+            let bands: Vec<Band> = (0..fine_levels().len())
                 .map(|k| {
                     lay_band(
                         k,
                         anchor,
-                        &BAND_M,
+                        &band_m(),
                         REGEN_DISTANCE_M,
                         cover_ring(k, anchor, &old, REGEN_DISTANCE_M),
                         width,
@@ -2664,7 +2701,7 @@ mod near_field_tests {
             "the finest records grew landing by landing: {finest_outer:?}"
         );
         assert!(
-            finest_outer[0] <= BAND_M[3] + 2.0 * margin + REGEN_DISTANCE_M + 1.0,
+            finest_outer[0] <= band_m()[3] + 2.0 * margin + REGEN_DISTANCE_M + 1.0,
             "the finest records reach {} m",
             finest_outer[0]
         );
@@ -2702,7 +2739,7 @@ mod near_field_tests {
     #[test]
     fn the_level_underfoot_is_the_finest_complete_band_that_reaches_it() {
         let anchor = Vec3::new(0.8772014, 0.48012277, 0.0).normalize();
-        let set = super::near_field_tests::set_with_bands(anchor, BAND_M);
+        let set = super::near_field_tests::set_with_bands(anchor, band_m());
         assert_eq!(set.level_at(anchor), Some(11));
         assert_eq!(set.level_at(metres_away(anchor, 100.0)), Some(11));
         assert_eq!(set.level_at(metres_away(anchor, 400.0)), Some(10));
@@ -2760,9 +2797,9 @@ mod streaming_cost {
         let anchor = Vec3::new(0.8772014, 0.48012277, 0.0).normalize();
         let settings = ColumnSettings::default();
         let edits = Edits::default();
-        for (k, level) in FINE_LEVELS.iter().enumerate() {
+        for (k, level) in fine_levels().iter().enumerate() {
             let started = Instant::now();
-            let band = lay_band(k, anchor, &BAND_M, REGEN_DISTANCE_M, None, 0.0);
+            let band = lay_band(k, anchor, &band_m(), REGEN_DISTANCE_M, None, 0.0);
             eprintln!(
                 "level {level}: {} cells laid in {:.0} ms",
                 band.cells.len(),
@@ -2835,7 +2872,12 @@ mod fast_build_tests {
         assert_eq!(serial.complete, parallel.complete);
         assert_eq!(serial.finest_radius, parallel.finest_radius);
         assert_eq!(serial.finest_neighbors, parallel.finest_neighbors);
-        for ((one, many), level) in serial.levels.iter().zip(&parallel.levels).zip(FINE_LEVELS) {
+        for ((one, many), level) in serial
+            .levels
+            .iter()
+            .zip(&parallel.levels)
+            .zip(fine_levels())
+        {
             assert_eq!(one.len(), many.len());
             assert!(
                 bytemuck::cast_slice::<GpuCell, u8>(one)
@@ -2857,13 +2899,13 @@ mod fast_build_tests {
     #[test]
     fn a_cell_is_the_same_floats_in_every_set_that_lays_it() {
         let a = Vec3::new(0.8772014, 0.48012277, 0.0).normalize();
-        let b = Quat::from_axis_angle(a.any_orthonormal_vector(), 230.0 / PLANET_RADIUS) * a;
+        let b = Quat::from_axis_angle(a.any_orthonormal_vector(), 230.0 / planet_radius()) * a;
         let settings = ColumnSettings::default();
         let one = generate_fine_on(a, &settings, &Edits::new(), 4);
         let two = generate_fine_on(b, &settings, &Edits::new(), 4);
         let bits = |v: &[f32]| v[..3].iter().map(|f| f.to_bits()).collect::<Vec<_>>();
         let mut shared = 0usize;
-        for (k, level) in FINE_LEVELS.iter().enumerate() {
+        for (k, level) in fine_levels().iter().enumerate() {
             let by_key: HashMap<u32, &GpuCell> = one.levels[k]
                 .iter()
                 .map(|cell| (cell.key(), cell))
@@ -2918,8 +2960,8 @@ mod fast_build_tests {
         let bands = params.bands.to_array();
         let mut read = 0usize;
         let mut sides = 0usize;
-        for k in 0..FINE_LEVELS.len() - 1 {
-            let laid = lay_band(k, anchor, &BAND_M, REGEN_DISTANCE_M, None, 0.0);
+        for k in 0..fine_levels().len() - 1 {
+            let laid = lay_band(k, anchor, &band_m(), REGEN_DISTANCE_M, None, 0.0);
             assert_eq!(laid.cells.len(), set.levels[k].len());
             for (local, cell) in laid.cells.iter().zip(set.levels[k].iter()) {
                 let axis = Vec3::from_slice(&cell.direction_height[..3]);
@@ -2943,7 +2985,7 @@ mod fast_build_tests {
                         floor_of(cell, side),
                         expected,
                         "level {} side {side}: the shader reads a floor the build skipped",
-                        FINE_LEVELS[k]
+                        fine_levels()[k]
                     );
                 }
             }
@@ -2959,7 +3001,7 @@ mod fast_build_tests {
 #[cfg(test)]
 mod seam_report {
     use super::*;
-    use crate::planet::terrain::{PLANET_RADIUS, terrain_config};
+    use crate::planet::terrain::{planet_radius, terrain_config};
 
     /// How far a coarse cell's wall can stop ABOVE the finer caps it meets.
     ///
@@ -3024,7 +3066,7 @@ mod seam_report {
             "\ncoarse walls, {edges} land edges of {:.1} m: the recorded floor stands above the \
              lowest cap it meets by {:.2} m on average, {:.1} m at worst; {} edges ({:.1}%) \
              are short by more than a metre, which is a slit a cell tall",
-            span * PLANET_RADIUS,
+            span * planet_radius(),
             total / edges.max(1) as f64,
             worst,
             over_a_metre,
@@ -3052,13 +3094,13 @@ mod key_tests {
         let set = generate_fine(spawn, &ColumnSettings::default(), &Edits::new());
         let mut lattice = Lattice::default();
         for (k, records) in set.levels.iter().enumerate() {
-            assert!(!records.is_empty(), "level {} laid", FINE_LEVELS[k]);
+            assert!(!records.is_empty(), "level {} laid", fine_levels()[k]);
             let mut keys = Vec::with_capacity(records.len());
             for record in records.iter() {
                 let key = record.key();
                 assert_ne!(key, NO_KEY);
                 let address = cell_key::unpack(key).expect("a key unpacks");
-                assert_eq!(address.level, FINE_LEVELS[k]);
+                assert_eq!(address.level, fine_levels()[k]);
                 let at = lattice.position(LatticePointOf(address).into());
                 assert_eq!(
                     at.to_array(),
@@ -3076,7 +3118,7 @@ mod key_tests {
             let laid = keys.len();
             keys.sort_unstable();
             keys.dedup();
-            assert_eq!(keys.len(), laid, "level {} keys unique", FINE_LEVELS[k]);
+            assert_eq!(keys.len(), laid, "level {} keys unique", fine_levels()[k]);
         }
     }
 
@@ -3101,10 +3143,10 @@ mod key_tests {
         };
         let toward = |target: Vec3, metres: f32| {
             let axis = seam.cross(target).normalize();
-            Quat::from_axis_angle(axis, metres / PLANET_RADIUS) * seam
+            Quat::from_axis_angle(axis, metres / planet_radius()) * seam
         };
         let lay = |anchor: Vec3| {
-            let band = lay_band(3, anchor, &BAND_M, REGEN_DISTANCE_M, None, 0.0);
+            let band = lay_band(3, anchor, &band_m(), REGEN_DISTANCE_M, None, 0.0);
             band.cells
                 .iter()
                 .map(|local| (local.cell.direction.to_array().map(f32::to_bits), local))
@@ -3163,7 +3205,7 @@ mod tool_crafting_ground {
         let spawn = Vec3::new(0.8776, 0.4794, 0.0).normalize();
         assert!(surface_height(spawn) > 0.0, "the spawn is dry land");
         let cells =
-            Lattice::default().cells_in_band(FINEST_LEVEL, spawn, 0.0, 200.0 / PLANET_RADIUS);
+            Lattice::default().cells_in_band(finest_level(), spawn, 0.0, 200.0 / planet_radius());
         assert!(cells.len() > 1000, "{} cells", cells.len());
         let (mut trees, mut grass, mut land) = (0, 0, 0);
         for local in &cells {
@@ -3502,7 +3544,8 @@ mod flooded_ground {
         let cfg = crate::planet::terrain_config();
         let line = crate::planet::terrain::high_water_m();
         let flooded = 1 << crate::planet::terrain::FLOODED_BIT;
-        let cells = Lattice::default().cells_in_band(FINEST_LEVEL, d, 0.0, 80.0 / PLANET_RADIUS);
+        let cells =
+            Lattice::default().cells_in_band(finest_level(), d, 0.0, 80.0 / planet_radius());
         let (mut under, mut stood_before) = (0, 0);
         for local in &cells {
             let height = surface_height(local.cell.direction);
@@ -3567,8 +3610,12 @@ mod flooded_ground {
                     continue;
                 }
                 spots += 1;
-                let cells =
-                    Lattice::default().cells_in_band(FINEST_LEVEL, d, 0.0, 30.0 / PLANET_RADIUS);
+                let cells = Lattice::default().cells_in_band(
+                    finest_level(),
+                    d,
+                    0.0,
+                    30.0 / planet_radius(),
+                );
                 for local in &cells {
                     let dir = local.cell.direction;
                     let far = surface_code(dir, surface_height(dir));
@@ -3641,8 +3688,12 @@ mod flooded_ground {
                     continue;
                 }
                 spots += 1;
-                let cells =
-                    Lattice::default().cells_in_band(FINEST_LEVEL, d, 0.0, 40.0 / PLANET_RADIUS);
+                let cells = Lattice::default().cells_in_band(
+                    finest_level(),
+                    d,
+                    0.0,
+                    40.0 / planet_radius(),
+                );
                 for local in &cells {
                     let dir = local.cell.direction;
                     let height = surface_height(dir);

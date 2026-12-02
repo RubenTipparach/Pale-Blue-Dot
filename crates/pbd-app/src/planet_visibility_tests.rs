@@ -379,6 +379,8 @@ fn params(count: usize, camera_height: f32, half_width: f32) -> PlanetParams {
         flora_biome: [Vec4::ZERO; 8],
         tuft_ramps: [UVec4::ZERO; 8],
         plant_means: [UVec4::ZERO; 8],
+        tree_mix: crate::planet::flora_world_tables(&pbd_core::flora_kit::Roster::TENEBRIS).0,
+        flora_world: crate::planet::flora_world_tables(&pbd_core::flora_kit::Roster::TENEBRIS).1,
         flora_fall: Vec4::ZERO,
         tree_fade: [Vec4::ZERO; 2],
         night: Vec4::ZERO,
@@ -388,6 +390,7 @@ fn params(count: usize, camera_height: f32, half_width: f32) -> PlanetParams {
         clutter_taken: [UVec4::ZERO; crate::clutter::TAKEN_CELLS / 2],
         shake: UVec4::ZERO,
         carried: [Vec4::ZERO; 2 * crate::carried_light::MAX_CARRIED_LIGHTS],
+        sun_tint: Vec4::ONE,
     }
 }
 
@@ -591,7 +594,7 @@ fn actual_gpu_visibility_preserves_geometry_and_selects_foliage() {
 fn the_partition_lists_each_tile_at_its_bands_level_on_the_real_records() {
     let gpu = VisibilityGpu::new();
     let anchor = Vec3::new(0.8776, 0.4794, 0.0).normalize();
-    let base = lod::base_records(&topology::dual_sphere(lod::BASE_LEVEL as u32));
+    let base = lod::base_records(&topology::dual_sphere(lod::base_level() as u32));
     let fine = lod::generate_fine(
         anchor,
         &crate::config::ColumnSettings::default(),
@@ -633,11 +636,11 @@ fn the_partition_lists_each_tile_at_its_bands_level_on_the_real_records() {
         params.clip_from_body =
             Mat4::perspective_infinite_reverse_rh(std::f32::consts::FRAC_PI_2, 1.6, 0.1)
                 * Mat4::look_at_rh(camera, camera + look, up);
-        params.settings = Vec4::new(PLANET_RADIUS, slots as f32, 0., lod::BAND_M[3]);
-        params.water_absorption.w = PLANET_RADIUS - 0.5;
+        params.settings = Vec4::new(planet_radius(), slots as f32, 0., lod::band_m()[3]);
+        params.water_absorption.w = planet_radius() - 0.5;
         params.lod_offsets = UVec4::new(base.len() as u32, capacity as u32, 0, 0);
         params.lod_counts = UVec4::from_array(fine.levels.each_ref().map(|l| l.len() as u32));
-        params.lod = anchor.extend(lod::BASE_LEVEL as f32);
+        params.lod = anchor.extend(lod::base_level() as f32);
         params.bands = lod_params.bands;
         let listed = gpu.run_with_capacities(&records, params, [2 * slots; 2]);
         assert!(!listed.terrain.is_empty());
@@ -646,24 +649,24 @@ fn the_partition_lists_each_tile_at_its_bands_level_on_the_real_records() {
             let cell = &records[id as usize];
             let level = cell.metadata[0] >> 8;
             let direction = Vec3::from_slice(&cell.direction_height[..3]);
-            let distance_m = direction.dot(anchor).clamp(-1., 1.).acos() * PLANET_RADIUS;
+            let distance_m = direction.dot(anchor).clamp(-1., 1.).acos() * planet_radius();
             // A tile is never listed inside the band of the next finer level,
             // and a fine tile is never listed outside its own band, give or take
             // the coarser cell it is partitioned by.
             let slack = lod::tile_width_m(level.max(8) as u8 - 1);
-            let k = level as usize - lod::BASE_LEVEL as usize;
-            if level < lod::FINEST_LEVEL as u32 {
+            let k = level as usize - lod::base_level() as usize;
+            if level < lod::finest_level() as u32 {
                 assert!(
-                    distance_m + slack >= lod::BAND_M[k],
+                    distance_m + slack >= lod::band_m()[k],
                     "level {level} tile listed {distance_m:.0} m from the player, inside the {} m band",
-                    lod::BAND_M[k]
+                    lod::band_m()[k]
                 );
             }
-            if level > lod::BASE_LEVEL as u32 {
+            if level > lod::base_level() as u32 {
                 assert!(
-                    distance_m - slack <= lod::BAND_M[k - 1],
+                    distance_m - slack <= lod::band_m()[k - 1],
                     "level {level} tile listed {distance_m:.0} m out, past its {} m band",
-                    lod::BAND_M[k - 1]
+                    lod::band_m()[k - 1]
                 );
             }
             per_level[k] += 1;
@@ -870,7 +873,7 @@ fn a_dissolve_draws_both_partitions_whole_on_real_fine_sets() {
     let axis = a.cross(tangent).normalize();
     let columns = crate::config::ColumnSettings::default();
     let edits = pbd_core::edits::Edits::new();
-    let base = lod::base_records(&topology::dual_sphere(lod::BASE_LEVEL as u32));
+    let base = lod::base_records(&topology::dual_sphere(lod::base_level() as u32));
     let blank = GpuCell {
         direction_height: [0.; 4],
         corners: [[0.; 4]; 6],
@@ -896,11 +899,11 @@ fn a_dissolve_draws_both_partitions_whole_on_real_fine_sets() {
     ];
     let mut short_before = 0;
     for (name, h_old, h_new, d) in cases {
-        let b = Quat::from_axis_angle(axis, d / PLANET_RADIUS) * a;
+        let b = Quat::from_axis_angle(axis, d / planet_radius()) * a;
         let lay = |anchor: Vec3, h: f32, replacing| {
             lod::generate_fine_live(
                 anchor,
-                lod::live_bands_m(PLANET_RADIUS + h, PLANET_RADIUS),
+                lod::live_bands_m(planet_radius() + h, planet_radius()),
                 lod::regen_m(h),
                 &columns,
                 &edits,
@@ -919,8 +922,8 @@ fn a_dissolve_draws_both_partitions_whole_on_real_fine_sets() {
         // The fade centres as the game has them at a landing: the old one
         // trailing toward the camera as far as its fit lets it, the new one
         // that, held inside the new set's fit.
-        let old_centre = toward(a, b, old.fit_m() / PLANET_RADIUS);
-        let new_centre = toward(b, old_centre, new.fit_m() / PLANET_RADIUS);
+        let old_centre = toward(a, b, old.fit_m() / planet_radius());
+        let new_centre = toward(b, old_centre, new.fit_m() / planet_radius());
         // Base, then half 0 (the old set) and half 1 (the new one).
         let capacity = old
             .levels
@@ -943,21 +946,21 @@ fn a_dissolve_draws_both_partitions_whole_on_real_fine_sets() {
         // Far enough up, looking down, that the horizon and the frustum keep
         // every fine cell of both sets, and a foliage range past all of them.
         let mid = (a + b).normalize();
-        let camera = mid * (PLANET_RADIUS + 20_000.);
+        let camera = mid * (planet_radius() + 20_000.);
         let up = mid.cross(axis).normalize();
         let mut params = params(slots, 0., 0.);
         params.camera = camera.extend(1.);
         params.clip_from_body =
             Mat4::perspective_infinite_reverse_rh(std::f32::consts::FRAC_PI_2, 1.0, 1.0)
                 * Mat4::look_at_rh(camera, Vec3::ZERO, up);
-        params.settings = Vec4::new(PLANET_RADIUS, slots as f32, 0., 1.0e6);
-        params.water_absorption.w = PLANET_RADIUS - 0.5;
+        params.settings = Vec4::new(planet_radius(), slots as f32, 0., 1.0e6);
+        params.water_absorption.w = planet_radius() - 0.5;
         params.lod_offsets = UVec4::new(base.len() as u32, capacity as u32, 0, 0);
         let alone = |half: u32, set: &lod::FineSet, centre: Vec3, part: &lod::LodParams| {
             let mut p = params.clone();
             p.lod_offsets.z = half;
             p.lod_counts = counts(set);
-            p.lod = centre.extend(lod::BASE_LEVEL as f32);
+            p.lod = centre.extend(lod::base_level() as f32);
             p.bands = part.bands;
             p.bands_in = part.bands_in;
             p.anchor = set.anchor.extend(0.);
@@ -969,7 +972,7 @@ fn a_dissolve_draws_both_partitions_whole_on_real_fine_sets() {
         p.lod_offsets.z = 1;
         p.lod_counts = counts(&new);
         p.lod_counts_prev = counts(&old);
-        p.lod = new_centre.extend(lod::BASE_LEVEL as f32);
+        p.lod = new_centre.extend(lod::base_level() as f32);
         p.bands = new_lod.bands;
         p.bands_in = new_lod.bands_in;
         p.anchor = new.anchor.extend(0.);
@@ -1029,7 +1032,7 @@ fn a_dissolve_draws_both_partitions_whole_on_real_fine_sets() {
             };
             let (old_finest, new_finest) = (finest(&old), finest(&new));
             let rewritten = |id: &(u32, u32)| {
-                id.0 == lod::FINEST_LEVEL as u32
+                id.0 == lod::finest_level() as u32
                     && match (old_finest.get(&id.1), new_finest.get(&id.1)) {
                         (Some(a), Some(b)) => {
                             a.metadata[1] != b.metadata[1]

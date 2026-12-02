@@ -23,7 +23,7 @@ use std::sync::Arc;
 use pbd_core::atmosphere::Atmosphere;
 
 use super::FlightViewConfig;
-use crate::planet::{self, PLANET_RADIUS};
+use crate::planet::{self, planet_radius};
 
 /// Which route is flown.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -212,7 +212,7 @@ impl RouteState {
     ) -> Self {
         let start = start.normalize_or(Vec3::Y);
         let east = Vec3::Y.cross(start).normalize_or(Vec3::X);
-        let at = |normal: Vec3, s: f32| Quat::from_axis_angle(normal, s / PLANET_RADIUS) * start;
+        let at = |normal: Vec3, s: f32| Quat::from_axis_angle(normal, s / planet_radius()) * start;
         struct Pick {
             score: f32,
             normal: Vec3,
@@ -341,7 +341,7 @@ impl RouteState {
                 let follow = high + config.route_scenic_height_m;
                 match pick.cloud {
                     Some((from, to, top)) if s > from - 700.0 && s < to + 400.0 => {
-                        let base = crate::sky::CLOUD_RADIUS;
+                        let base = crate::sky::cloud_radius();
                         let thickness = crate::sky::CLOUD_THICKNESS * top.clamp(0.2, 1.0);
                         let share = if config.route_scenic_broken {
                             BROKEN_HEIGHT
@@ -402,7 +402,7 @@ impl RouteState {
             })),
             start,
             normal: pick.normal,
-            destination_rad: pick.landing / PLANET_RADIUS,
+            destination_rad: pick.landing / planet_radius(),
             previous_direction: start,
             ..Default::default()
         }
@@ -428,8 +428,8 @@ impl RouteState {
     /// Metres of arc flown and left, on the sphere the bands and the tour
     /// measure on.
     pub fn arcs_m(&self) -> (f32, f32) {
-        let flown = self.flown_rad as f32 * PLANET_RADIUS;
-        let left = (self.destination_rad - self.flown_rad as f32) * PLANET_RADIUS;
+        let flown = self.flown_rad as f32 * planet_radius();
+        let left = (self.destination_rad - self.flown_rad as f32) * planet_radius();
         (flown.max(0.0), left.max(0.0))
     }
 
@@ -518,7 +518,9 @@ pub(super) fn route_command(
         // climb with it. Left to the error term, it sank 50 m and more toward
         // every hillside at 150 m/s (`--verify-route scenic`).
         let along = |metres: f32| {
-            planet::terrain_radius(Quat::from_axis_angle(route.normal, metres / PLANET_RADIUS) * up)
+            planet::terrain_radius(
+                Quat::from_axis_angle(route.normal, metres / planet_radius()) * up,
+            )
         };
         let terrain_slope = (along(25.0) - along(-25.0)) / 50.0;
         let mut vertical = (gradient + terrain_slope) * ground + (target - height) * 0.8;

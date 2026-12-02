@@ -64,7 +64,11 @@ pub fn land_at<'a>(
             .plots
             .iter()
             .any(|p| p.by == Some(player) && p.cells.contains(&u64::from(cell)));
-        return if own { Land::Plot(site) } else { Land::Town(site) };
+        return if own {
+            Land::Plot(site)
+        } else {
+            Land::Town(site)
+        };
     }
     Land::Open
 }
@@ -80,7 +84,7 @@ mod tests {
     fn cell(i: u32, j: u32) -> u32 {
         key(Address {
             face: 3,
-            level: crate::cell_key::LAST_LEVEL,
+            level: crate::roads::LEVEL,
             i,
             j,
         })

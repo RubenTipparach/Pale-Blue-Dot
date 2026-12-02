@@ -10,7 +10,7 @@ use super::menu::Screen;
 use super::slots::Hotbar;
 use bevy::prelude::*;
 use pbd_app::interact::{Act as Verb, Interact, Offer};
-use pbd_app::planet::{PLANET_RADIUS, PlanetContact, PlanetFine};
+use pbd_app::planet::{PlanetContact, PlanetFine, planet_radius};
 use pbd_app::saves::WorldSave;
 use pbd_app::survival::places::{self, StillUse};
 use pbd_app::survival::{self as play, Survival};
@@ -114,14 +114,21 @@ fn ray_meets_segment(
 /// The cactus the eye is on within reach: its cell's key.
 fn aimed_cactus(fine: &PlanetFine, contact: &PlanetContact, eye: &Eye) -> Option<u32> {
     let toward = eye.planet.normalize_or(Vec3::Y);
-    let cos_near = (8.0 / PLANET_RADIUS).cos();
+    let cos_near = (8.0 / planet_radius()).cos();
     let mut best: Option<(f32, u32)> = None;
     for record in fine.set.finest_records() {
         let d = Vec3::from_slice(&record.direction_height[..3]).normalize_or(Vec3::Y);
         if d.dot(toward) < cos_near {
             continue;
         }
-        if !pbd_core::tree_kit::grows_cactus(record.spare[0], record.metadata[1]) {
+        if !pbd_core::tree_kit::grows_cactus_in(
+            pbd_app::planet::terrain_config()
+                .flora
+                .roster()
+                .cactus_density,
+            record.spare[0],
+            record.metadata[1],
+        ) {
             continue;
         }
         let base = d * contact.sample(d).radius;
@@ -615,7 +622,7 @@ fn step_stills(
             continue;
         };
         let lit = fires.iter().any(|&(f, fl)| {
-            f.angle_between(d) * PLANET_RADIUS <= reach_m && fl.abs_diff(layer) <= 1
+            f.angle_between(d) * planet_radius() <= reach_m && fl.abs_diff(layer) <= 1
         });
         let raining = match (air.as_deref(), contact.as_deref()) {
             (Some(air), Some(contact)) => {

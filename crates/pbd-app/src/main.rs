@@ -52,14 +52,14 @@ fn main() {
 /// nearest the default spawn first (`exact-cell-keys` task 1.2). Before exact
 /// keys, digging either cell of a pair also dug the other.
 fn colliding_pairs(args: &[String]) {
-    use pbd_app::planet::PLANET_RADIUS;
+    use pbd_app::planet::planet_radius;
     use pbd_core::planet_gen::TerrainConfig;
     let count = args.first().and_then(|s| s.parse().ok()).unwrap_or(10);
     let spawn = bevy::math::Vec3::new(0.8776, 0.4794, 0.0).normalize();
     println!("hash        key        metres from spawn  ground m  direction");
     for pair in pbd_app::saves::migrate::colliding_pairs_near(spawn, count) {
         for (index, (key, at)) in pair.cells.iter().enumerate() {
-            let metres = at.dot(spawn).clamp(-1.0, 1.0).acos() * PLANET_RADIUS;
+            let metres = at.dot(spawn).clamp(-1.0, 1.0).acos() * planet_radius();
             let ground = pbd_core::column::surface_m(&TerrainConfig::TENEBRIS, *at);
             let hash = if index == 0 {
                 pair.hash.to_string()

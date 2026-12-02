@@ -282,6 +282,18 @@ pub fn stands_plant(table: &TreeTable, tree_id: u32, word: u32, tree_felled: boo
         || crate::tree_kit::grows_cactus(tree_id, word)
 }
 
+/// [`stands_plant`] on a world's roster: its cacti (`intro-cutscene` 23y).
+pub fn stands_plant_in(
+    roster: &crate::flora_kit::Roster,
+    table: &TreeTable,
+    tree_id: u32,
+    word: u32,
+    tree_felled: bool,
+) -> bool {
+    (grows_tree(table, tree_id, word) && !tree_felled)
+        || crate::tree_kit::grows_cactus_in(roster.cactus_density, tree_id, word)
+}
+
 // ---- Flora v2 (`flora-v2`): the per-biome looks and the plants' calendar ----
 
 /// Flower colours a biome's flower heads are drawn in, as bits of

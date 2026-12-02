@@ -244,7 +244,7 @@ fn fit_cascades(
     let fitted = fit::fit_for(
         &view,
         toward.as_dvec3(),
-        f64::from(PLANET_RADIUS),
+        f64::from(planet_radius()),
         quality.cascades(),
         quality.texels(),
         reach_override().unwrap_or(quality.reach_m()),
@@ -739,7 +739,7 @@ const NIGHT_ELEVATION: f64 = -0.025;
 /// - or the sun is below the horizon everywhere in it: the shaders read the
 ///   cascades only where the sun stands over the receiver's horizon (night).
 fn shades_nothing(cascade: &Cascade, sun: DVec3) -> bool {
-    let radius = f64::from(PLANET_RADIUS);
+    let radius = f64::from(planet_radius());
     let height = cascade.centre.length();
     if height - cascade.radius > radius + pbd_core::shadow::CASTER_SHELL_M {
         return true;
@@ -949,7 +949,7 @@ mod tests {
     #[test]
     fn a_cascade_high_over_the_ground_or_in_the_night_shades_nothing() {
         let at = |height: f64, sun: DVec3| {
-            let eye = DVec3::Y * (f64::from(PLANET_RADIUS) + height);
+            let eye = DVec3::Y * (f64::from(planet_radius()) + height);
             let view = fit::View {
                 eye,
                 forward: (DVec3::X - DVec3::Y).normalize(),
@@ -960,7 +960,7 @@ mod tests {
             fit::fit_for(
                 &view,
                 sun,
-                f64::from(PLANET_RADIUS),
+                f64::from(planet_radius()),
                 CASCADES,
                 TEXELS,
                 200.0,

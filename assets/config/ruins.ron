@@ -1,0 +1,40 @@
+// A dead world's ruins (`intro-cutscene` design 23y, Necromoria's ruins), read by
+// pbd_core::ruins. Derived from the world's seed and this file, never saved.
+//
+// - `generators`: the worlds that have ruins, by generator id (Necromoria's 2003). No other world
+//   falls back onto them.
+// - `site_level`, `chance`: a site is a point of the icosahedral lattice at this level (5 is about
+//   136 m apart on 3,600 m) whose roll is under `chance`, ...
+// - `flat_reach_m`, `flat_rise_m`: ... on dry ground that varies by no more than `flat_rise_m`
+//   across a ring `flat_reach_m` round it.
+// - `spread_m`: how far round its middle a site's pieces are laid.
+// - `houses`, `windmills`, `poles`, `trees`: how many a site, the least and the most.
+// - `presets`, `kits`: a ruined house is one of the planner's presets (blueprints.ron, small) in one
+//   of these kits (kits.ron).
+// - `fallen_share`, `snapped_share`: the share of windmills lying fallen and of trees snapped.
+// - `water_mill`, `saw`: the chance a site has one.
+// - `rust`, `dead_wood`, `dust`: the tints of the game's props, of the dead trees and of the ruined
+//   houses' masonry (sRGB 0 to 1; M41's rust 0x9a7a66).
+// - `shown_m`: a site is drawn within this far of the eye.
+(
+    generators: [2003],
+    site_level: 5,
+    chance: 0.15,
+    flat_reach_m: 22.0,
+    flat_rise_m: 4.0,
+    spread_m: 26.0,
+    houses: (2, 4),
+    presets: ["house", "cottage", "workshop", "warehouse"],
+    kits: ["stone", "ashlar", "brick", "brickdark"],
+    windmills: (1, 2),
+    fallen_share: 0.4,
+    poles: (3, 5),
+    water_mill: 0.5,
+    saw: 0.5,
+    trees: (3, 6),
+    snapped_share: 0.5,
+    rust: (0.604, 0.478, 0.4),
+    dead_wood: (0.5, 0.48, 0.46),
+    dust: (0.8, 0.78, 0.76),
+    shown_m: 320.0,
+)

@@ -327,7 +327,7 @@ pub fn start(
     // The beam's wide shot on the side where the ground is lowest.
     let base = feet.length();
     let shot_camp = shot_camp.with_third(|p| {
-        f64::from(pbd_app::planet::PLANET_RADIUS)
+        f64::from(pbd_app::planet::planet_radius())
             + f64::from(pbd_app::planet::surface_height(p.normalize().as_vec3()))
             - base
     });
@@ -1428,7 +1428,7 @@ pub fn shade_saucer(
     };
     // The saucer's planet-frame place, from its render place in f64.
     let p = at.translation.as_dvec3() - render.center;
-    let over = p.length() - f64::from(pbd_app::planet::PLANET_RADIUS);
+    let over = p.length() - f64::from(pbd_app::planet::planet_radius());
     let away = now.0.is_some_and(|n| n.parked && n.visit.is_none());
     let near = !away && over < SAUCER_NEAR_M;
     if seen.1 != Some(near) {
@@ -1466,7 +1466,7 @@ pub fn shade_saucer(
             pbd_core::system::sunlight_past(
                 at.translation.as_dvec3() - render.center,
                 DVec3::ZERO,
-                f64::from(pbd_app::planet::PLANET_RADIUS),
+                f64::from(pbd_app::planet::planet_radius()),
                 star,
             ) as f32
         }
@@ -1549,15 +1549,32 @@ pub fn lights(intro: Res<IntroCutscene>, mut near: ResMut<pbd_app::carried_light
             1.0
         };
         let beam = f.beam.0.max(come * 0.6);
+        let foot = super::intro_models::BEAM_FOOT;
+        let foot = [foot.red, foot.green, foot.blue];
+        // The sleeper in the light: lit from above by it as they rise (23v).
+        if let shots::Sleeper::Lifted { feet, .. } = f.sleeper {
+            near.0.push((
+                pbd_core::light::Carried {
+                    at: (feet + camp.up * 2.1).as_vec3(),
+                    colour: foot.map(|c| c * 3.2 * f.beam.0 as f32),
+                },
+                3.5,
+            ));
+        }
         near.0
             .push(light(DVec3::new(0.0, 3.0, 0.0), mint, 2.5 * beam, 16.0));
         // the beam's foot lights the camp warm, as its light is there (23v)
-        let foot = super::intro_models::BEAM_FOOT;
-        near.0.push(light(
-            DVec3::new(0.0, 0.8, 0.0),
-            [foot.red, foot.green, foot.blue],
-            1.6 * f.beam.0,
-            6.0,
+        near.0
+            .push(light(DVec3::new(0.0, 0.8, 0.0), foot, 1.6 * f.beam.0, 6.0));
+        // The well's glow on the hull round the opening, brightest at its rim
+        // and fading outward (23v): a light just under the belly.
+        let rim = [1.0_f32, 0.97, 0.88];
+        near.0.push((
+            pbd_core::light::Carried {
+                at: (at - camp.up * 1.3).as_vec3(),
+                colour: rim.map(|c| c * 1.8 * beam as f32),
+            },
+            4.5,
         ));
     }
 }
@@ -1699,8 +1716,11 @@ pub fn stage_sound(
             // the pool where it lands, a little over the ground
             transform.translation = Vec3::new(0.0, -0.7 - len as f32 + 0.15, 0.0);
         } else {
-            transform.translation = Vec3::new(0.0, -0.7 - len as f32 / 2.0, 0.0);
-            transform.scale = Vec3::new(1.0, len.max(0.01) as f32, 1.0);
+            // from inside the well, its source, to the ground (design 23v)
+            let top = super::intro_models::BEAM_TOP_Y;
+            let whole = (len as f32 + 0.7 + top).max(0.01);
+            transform.translation = Vec3::new(0.0, top - whole / 2.0, 0.0);
+            transform.scale = Vec3::new(1.0, whole, 1.0);
         }
         // as bright as the beam is on (design 23v)
         let want = bright.0 * beam as f32;

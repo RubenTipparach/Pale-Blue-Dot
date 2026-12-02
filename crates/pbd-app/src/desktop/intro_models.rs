@@ -167,6 +167,13 @@ pub fn spawn_saucer(
             );
             if row.model == "saucer_well" {
                 look.emissive = LinearRgba::rgb(1.4, 2.6, 2.1);
+                if !shaded {
+                    // Low over the ground the well's ceiling is the beam's
+                    // source, the brightest thing there (design 23v): a light,
+                    // drawn as itself (the light field takes no unlit glow).
+                    look.unlit = true;
+                    look.base_color = Color::from(LinearRgba::rgb(2.6, 3.0, 2.6));
+                }
             }
             let parent = if row.part == "ring" { ring } else { group };
             let mut part = commands.spawn((
@@ -216,7 +223,7 @@ pub struct BeamParams {
     /// rgb the light at the ground, w the cone's radius there (local).
     pub foot: Vec4,
     /// x brightness, y one for the ground's pool, z the edge's softness (an
-    /// exponent), w the dust in it.
+    /// exponent), w the dust in it (and the well's glow with it).
     pub look: Vec4,
 }
 
@@ -269,7 +276,12 @@ impl Material for BeamMaterial {
 }
 
 /// The cone's radii, local (its height is one, scaled to the beam's length).
+/// Its top fills the well's opening (1.15 m across the saucer's profile).
 const BEAM_TOP_R: f32 = 1.1;
+
+/// Where the beam's top stands in the saucer, m over its middle: just under
+/// the well's ceiling, so the light pours out of the opening (design 23v).
+pub const BEAM_TOP_Y: f32 = 0.45;
 const BEAM_FOOT_R: f32 = 3.0;
 
 /// The beam's pieces: the cone, its halo and its pool, each a material.

@@ -15,7 +15,7 @@
 use crate::field_light::{
     BakedField, LitByField, LitLikeTerrain, RoomLights, UNBAKED, UNBAKED_BEFORE,
 };
-use crate::planet::{PLANET_RADIUS, PlanetRenderFrame};
+use crate::planet::{PlanetRenderFrame, planet_radius};
 use crate::saves::WorldSave;
 use crate::towns::{TownAssets, TownFlame, TownRoot};
 use crate::walking::PlayerStructures;
@@ -200,7 +200,7 @@ impl Builds {
 
     /// The pieces with a cell within `reach_m` of `direction`.
     pub fn near(&self, direction: Vec3, reach_m: f32) -> Vec<Piece> {
-        let cos = (reach_m / PLANET_RADIUS).cos();
+        let cos = (reach_m / planet_radius()).cos();
         let d = direction.normalize_or(Vec3::Y);
         self.pieces
             .values()
@@ -274,14 +274,15 @@ pub fn cut_plots(
     ground: &dyn Fn(u32) -> Option<u16>,
 ) -> Vec<Cut> {
     let mut out = Vec::new();
-    for (anchor, ids) in plots(pieces, PLANET_RADIUS, pbd_core::cell_key::key_direction) {
+    for (anchor, ids) in plots(pieces, planet_radius(), pbd_core::cell_key::key_direction) {
         let Some(direction) = pbd_core::cell_key::key_direction(anchor) else {
             continue;
         };
         let patch = patch_round(direction, PATCH_REACH_M);
         let cells = Cells::new(&patch);
         let of: Vec<&Piece> = ids.iter().filter_map(|id| pieces.get(id)).collect();
-        let Some(mut cut) = cut_on(&cells, anchor, &of, kits, repeat, PLANET_RADIUS, ground) else {
+        let Some(mut cut) = cut_on(&cells, anchor, &of, kits, repeat, planet_radius(), ground)
+        else {
             continue;
         };
         for (leaf, id) in cut.solids.doors.iter_mut().zip(&cut.door_ids) {
@@ -294,7 +295,7 @@ pub fn cut_plots(
 
 /// The finest cells round a direction, for the rules and the cut.
 pub fn patch_round(direction: Vec3, reach_m: f32) -> Patch {
-    crate::towns::patch_round(direction, PLANET_RADIUS, reach_m)
+    crate::towns::patch_round(direction, planet_radius(), reach_m)
 }
 
 /// The kits, from the towns' assets where they are loaded.
@@ -319,7 +320,7 @@ pub fn spawn_struck(
 ) -> Option<Entity> {
     let kits = kits_in(world);
     let repeat = crate::towns::repeat_in(world);
-    let c = pbd_core::building::cut::cut(cells, anchor, &[piece], &kits, &repeat, PLANET_RADIUS)?;
+    let c = pbd_core::building::cut::cut(cells, anchor, &[piece], &kits, &repeat, planet_radius())?;
     let root = spawn_plot(world, &c.meshes, &[]);
     world.entity_mut(root).insert((
         Name::new("Struck piece"),

@@ -479,4 +479,46 @@ mod tests {
             "global mean tile width {global} m"
         );
     }
+
+    /// Each world's cell, measured on its own finest level at its own radius
+    /// (`intro-cutscene` design 23x): the gold standard's 2.833 m on
+    /// Tenebris, Solaria and Metropoline (9,600 m at level 12), and the
+    /// owner's 2.12 m on Sequoia (7,200 m at level 12) and Necromoria
+    /// (3,600 m at level 11).
+    #[test]
+    fn each_world_measures_its_own_cell_width() {
+        use pbd_core::planet_gen::{TerrainConfig, worlds};
+        let mut lattice = Lattice::default();
+        let samples: Vec<Vec3> = (0..64)
+            .map(|k| {
+                let y = 1.0 - 2.0 * (k as f32 + 0.5) / 64.0;
+                let r = (1.0 - y * y).sqrt();
+                let angle = k as f32 * 2.399_963;
+                Vec3::new(r * angle.cos(), y, r * angle.sin())
+            })
+            .collect();
+        for (id, expected) in [
+            (pbd_core::terrain::GENERATOR_VERSION, 2.833),
+            (worlds::SEQUOIA_V2, 2.125),
+            (worlds::NECROMORIA_V2, 2.125),
+            (worlds::SOLARIA_V1, 2.833),
+            (worlds::METROPOLINE_V2, 2.833),
+        ] {
+            let cfg = TerrainConfig::for_generator(id).expect("carried");
+            let mut total = 0.0;
+            for center in &samples {
+                let cap = lattice.cells_in_cap(cfg.finest_level, *center, 30.0 / cfg.radius_m);
+                total += mean_tile_width(&cap, cfg.radius_m);
+            }
+            let measured = total / samples.len() as f32;
+            assert!(
+                (measured - expected).abs() < 0.03,
+                "generator {id}: {measured} m cells, not {expected} m"
+            );
+            assert!(
+                (cfg.cell_width_m() - expected).abs() < 0.01,
+                "generator {id}"
+            );
+        }
+    }
 }

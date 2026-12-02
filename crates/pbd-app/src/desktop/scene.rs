@@ -247,7 +247,7 @@ pub fn move_bodies(
         let lit = pbd_core::system::sunlight_past(
             at.position_m,
             bevy::math::DVec3::ZERO,
-            f64::from(pbd_app::planet::PLANET_RADIUS),
+            f64::from(pbd_app::planet::planet_radius()),
             star,
         ) as f32;
         shade(&mut materials, &material.0, lit);

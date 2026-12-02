@@ -96,6 +96,11 @@ pub struct SiteBody {
     /// from every site set out before aqueducts, which read unchanged.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub aqueduct: Option<crate::automation::aqueduct::AqueductPlan>,
+    /// A yard's fixed blueprint (`vehicle-yards` design 8): set out exactly
+    /// as drawn, never changed mid-build. Absent from every site set out
+    /// before yards, which read unchanged.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub yard: Option<super::yard::YardKind>,
     /// The cost table it was set out under (`townsfolk` design 41b): 0, the
     /// table before cement (`building_costs_v0.ron`), for every site set
     /// out before there was a choice, so what is still to build, and what
@@ -201,6 +206,9 @@ pub enum Refusal {
     Taken,
     /// A rule against the world's pieces.
     Rule(Rule),
+    /// A yard's blueprint is fixed: it is not changed mid-build
+    /// (`vehicle-yards` design 8).
+    Fixed,
 }
 
 impl Refusal {
@@ -212,6 +220,7 @@ impl Refusal {
             Refusal::Steep => "site.refused.steep".into(),
             Refusal::InTheWay => "site.refused.in_the_way".into(),
             Refusal::Taken => "site.refused.taken".into(),
+            Refusal::Fixed => "site.refused.fixed".into(),
             Refusal::Rule(r) => format!("build.refused.{}", r.id()),
         }
     }

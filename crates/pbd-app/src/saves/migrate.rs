@@ -126,7 +126,7 @@ pub fn reverse_table(used: &HashSet<u32>) -> BTreeMap<u32, Vec<u32>> {
     if used.is_empty() {
         return table;
     }
-    cell_key::each_point(cell_key::LAST_LEVEL, |a| {
+    cell_key::each_point(crate::planet::TENEBRIS_FINEST_LEVEL, |a| {
         let mut add = |address: Address| {
             let hash = cell_key::old_hash(address);
             if used.contains(&hash) {
@@ -174,8 +174,9 @@ pub fn colliding_pairs_near(point: Vec3, count: usize) -> Vec<CollidingPair> {
         (corners[p] * (n - (a.i + a.j) as f32) + corners[q] * a.i as f32 + corners[r] * a.j as f32)
             .normalize()
     };
-    let mut hashed = Vec::with_capacity(cell_key::point_count(cell_key::LAST_LEVEL) as usize);
-    cell_key::each_point(cell_key::LAST_LEVEL, |a| {
+    let mut hashed =
+        Vec::with_capacity(cell_key::point_count(crate::planet::TENEBRIS_FINEST_LEVEL) as usize);
+    cell_key::each_point(crate::planet::TENEBRIS_FINEST_LEVEL, |a| {
         let key = cell_key::key(a).expect("the finest level carries keys");
         if a.i > 0 && a.j > 0 && a.i + a.j < a.side() {
             hashed.push((cell_key::old_hash(a), key));
@@ -274,7 +275,7 @@ impl Resolver {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::planet::PLANET_RADIUS;
+    use crate::planet::planet_radius;
     use std::sync::OnceLock;
 
     /// Pairs of finest cells whose old hashes collide, as (hash, key, key),
@@ -367,7 +368,7 @@ mod tests {
             .find(|&&(_, a, b)| surface_layer(a).min(surface_layer(b)) > 3 * SURFACE_LAYERS + 5)
             .expect("a pair above the column's floor");
         let deep = surface_layer(a).min(surface_layer(b)) - 3 * SURFACE_LAYERS;
-        let near_b = direction(b) * (PLANET_RADIUS + 10.0);
+        let near_b = direction(b) * (planet_radius() + 10.0);
         let (out, report) = convert(&line(hash, deep), Some(near_b));
         assert_eq!(report.by_position, 1, "{report:?}");
         assert_eq!(out, format!("{}\n", line(b, deep)));
@@ -437,7 +438,7 @@ mod tests {
             text.push('\n');
         }
         let started = std::time::Instant::now();
-        let (out, report) = convert(&text, Some(Vec3::Y * PLANET_RADIUS));
+        let (out, report) = convert(&text, Some(Vec3::Y * planet_radius()));
         eprintln!(
             "100,000 edits migrated in {:.2} s: {report:?}",
             started.elapsed().as_secs_f64()

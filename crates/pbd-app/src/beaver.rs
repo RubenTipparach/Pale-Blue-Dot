@@ -16,7 +16,7 @@
 //! Where a site is, and its cells and trees, are read off the ground here;
 //! the process is the core's, a pure function of the record.
 
-use crate::planet::{PLANET_RADIUS, PlanetContact, PlanetFine, PlanetRenderFrame, terrain_config};
+use crate::planet::{PlanetContact, PlanetFine, PlanetRenderFrame, planet_radius, terrain_config};
 use crate::saves::WorldSave;
 use bevy::prelude::*;
 use pbd_core::beaver::{self, Colony, Rules, Site};
@@ -114,7 +114,7 @@ fn found(
     if !beaver_latitude(eye) {
         return;
     }
-    let apart = COLONY_APART_M / PLANET_RADIUS;
+    let apart = COLONY_APART_M / planet_radius();
     let near_one = save
         .records
         .of_kind(beaver::KIND)
@@ -230,7 +230,7 @@ fn beaver_latitude(d: Vec3) -> bool {
 
 /// A point `metres` from `d` along the tangent `along`.
 fn step(d: Vec3, along: Vec3, metres: f32) -> Vec3 {
-    (d + along * (metres / PLANET_RADIUS)).normalize_or(d)
+    (d + along * (metres / planet_radius())).normalize_or(d)
 }
 
 /// A colony's sites round `eye`: the lip of a still reach within reach of
@@ -253,7 +253,7 @@ fn sites_near(contact: &PlanetContact, fine: &PlanetFine, eye: Vec3) -> Option<V
             // and a few at most a search (a site reads every fine record).
             if tried
                 .iter()
-                .any(|t: &Vec3| t.angle_between(lip) < CELL_M / PLANET_RADIUS)
+                .any(|t: &Vec3| t.angle_between(lip) < CELL_M / planet_radius())
             {
                 continue;
             }
@@ -411,7 +411,7 @@ fn site_at(contact: &PlanetContact, fine: &PlanetFine, lip: Vec3) -> Option<Site
         }
     }
     // The generator's trees within reach, nearest first, by their cell's key.
-    let reach = TREE_REACH_M / PLANET_RADIUS;
+    let reach = TREE_REACH_M / planet_radius();
     let table = &terrain_config().trees;
     let mut trees: Vec<(f32, u64)> = records
         .iter()

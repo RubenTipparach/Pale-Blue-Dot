@@ -2369,7 +2369,8 @@ impl Plugin for TalkPlugin {
                     forget,
                     scripted_pack.run_if(resource_exists::<super::CaptureState>),
                     scripted_press,
-                    press,
+                    // A still photo has no carts (they ride the walker).
+                    press.run_if(resource_exists::<pbd_app::vehicles::carts::HorseOrders>),
                     scroll_wheel,
                     scroll_drag,
                     paint,

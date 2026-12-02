@@ -300,7 +300,7 @@ pub fn show_line(
                 .filter_map(|to| towns.held.iter().find(|h| h.site.id == to))
                 .map(|h| {
                     let d =
-                        h.site.direction.angle_between(view.up) * pbd_app::planet::PLANET_RADIUS;
+                        h.site.direction.angle_between(view.up) * pbd_app::planet::planet_radius();
                     (h.site.name.clone(), d)
                 })
                 .min_by(|a, b| a.1.total_cmp(&b.1))
@@ -316,7 +316,7 @@ pub fn show_line(
                 .iter()
                 .map(|h| {
                     let d =
-                        h.site.direction.angle_between(view.up) * pbd_app::planet::PLANET_RADIUS;
+                        h.site.direction.angle_between(view.up) * pbd_app::planet::planet_radius();
                     (h.site.name.clone(), d)
                 })
                 .min_by(|a, b| a.1.total_cmp(&b.1))
@@ -918,7 +918,7 @@ pub fn night_watch(
             && Vec3::from_slice(&r.direction_height[..3])
                 .normalize_or(Vec3::Y)
                 .distance(toward)
-                * pbd_app::planet::PLANET_RADIUS
+                * pbd_app::planet::planet_radius()
                 < NIGHT_NEAR_M
     });
     if near {
@@ -1017,7 +1017,7 @@ pub fn water_watch(
     space: pbd_app::SimSpace,
 ) {
     use pbd_app::missions::Did;
-    use pbd_app::planet::{PLANET_RADIUS, surface_height};
+    use pbd_app::planet::{planet_radius, surface_height};
     use pbd_core::missions::Kind;
     let Some(walking) = walking.filter(|w| w.active) else {
         *state = WaterWatch::default();
@@ -1028,7 +1028,7 @@ pub fn water_watch(
     };
     let o = space.origin();
     // The breath held: the eye under the sheet, counted until it comes up.
-    let sheet = PLANET_RADIUS - water.as_deref().map_or(0.5, |w| w.depth_offset_m);
+    let sheet = planet_radius() - water.as_deref().map_or(0.5, |w| w.depth_offset_m);
     let under = pbd_app::audio::hooks::eye_under_water(
         o.query_point(eye.translation()),
         eye_water.as_deref(),
@@ -1047,7 +1047,7 @@ pub fn water_watch(
     // where they come to.
     let at = o.query_point(feet.0);
     let up = at.normalize_or(Vec3::Y);
-    let altitude = at.length() - PLANET_RADIUS;
+    let altitude = at.length() - planet_radius();
     let ground = surface_height(up);
     let in_water = ground < -1.0 && altitude < -0.3;
     if walking.grounded || in_water {
@@ -1244,7 +1244,7 @@ pub fn about_watch(
     space: pbd_app::SimSpace,
 ) {
     use pbd_app::missions::Did;
-    use pbd_app::planet::{PLANET_RADIUS, surface_height};
+    use pbd_app::planet::{planet_radius, surface_height};
     use pbd_core::missions::Kind;
     let at = walkers
         .single()
@@ -1268,14 +1268,14 @@ pub fn about_watch(
         .unwrap_or_default();
     if let Some(mark) = marks
         .iter()
-        .find(|m| state.reached_mark != Some(m.at) && m.reached_far(feet, PLANET_RADIUS))
+        .find(|m| state.reached_mark != Some(m.at) && m.reached_far(feet, planet_radius()))
     {
         state.reached_mark = Some(mark.at);
         did.write(Did::new(Kind::Reach, "marked", 1));
     }
     // Swimming: the feet under the sea's level over the sea floor.
     let ground = surface_height(up);
-    let altitude = feet.length() - PLANET_RADIUS;
+    let altitude = feet.length() - planet_radius();
     if ground < -1.0 && altitude < -0.3 {
         if let Some(from) = state.swam_from {
             state.swum_m += (feet - from).length();
@@ -1300,7 +1300,8 @@ pub fn about_watch(
     // A town reached.
     if let Some(towns) = towns {
         let near = towns.held.iter().find(|h| {
-            h.point(PLANET_RADIUS).normalize_or(Vec3::Y).distance(up) * PLANET_RADIUS < TOWN_NEAR_M
+            h.point(planet_radius()).normalize_or(Vec3::Y).distance(up) * planet_radius()
+                < TOWN_NEAR_M
         });
         let id = near.map(|h| h.site.id);
         if id.is_some() && id != state.town {

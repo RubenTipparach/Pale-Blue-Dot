@@ -8,14 +8,22 @@
 // - `air`: whether it has air (no shell, no cloud without it).
 // - `scatter`: the sky's Rayleigh wavelength ratios RGB and the Mie anisotropy (Tenebris's
 //   (0.16, 0.52, 1.30, 0.64)); `rayleigh`, `mie`: multipliers on the clear scales.
-// - `absorption_per_m`, `deep_color`: its water (water.ron's fields of the same names).
+// - `absorption_per_m`, `deep_color`, and optionally `shallow_color` and `downwell_per_m`: its water
+//   (water.ron's fields of the same names; Tenebris's where not named).
+// - `shell`: the air shell's share of the radius over the ground (Tenebris's 0.2 when not named);
+//   `cloud_cover`: a multiplier on the weather's cover, and squared on its rain (1 when not named). Design 23y.
+// - `haze`: a multiplier on the ground's and the sea's own distance haze (1); `sky_light`: an RGB
+//   multiplier on the sky's light in the shade (ones); `sun`: an RGB tint on the star's light (ones);
+//   `fog`: a volumetric fog, Some((extinction per m at the ground, fall-off height m, colour)), drawn
+//   by the height fog where no rain drives it (none). Design 23y round 3.
 (
     worlds: [
         (
-            // Sequoia: brown dusty air (red-heavy), green water (#2a6655), redwood groves on tan
-            // sod, the fungal sporewood in its jungles (star-systems design 1).
-            generator: 1001,
-            sheets: ("ocean", "beach", "redwood_forest", "basalt_wastes", "sporewood", "swamp", "mountains", "tundra"),
+            // Sequoia: brown dusty air (red-heavy), green water (#2a6655), its own flora (design 23y):
+            // giant redwoods and glowing mushrooms on tan sod (umber_grove), the fungal sporewood in
+            // its jungles (star-systems design 1).
+            generator: 1003,
+            sheets: ("ocean", "beach", "umber_grove", "basalt_wastes", "sporewood", "umber_grove", "mountains", "tundra"),
             air: true,
             scatter: (0.95, 0.62, 0.36, 0.72),
             rayleigh: 1.25,
@@ -24,37 +32,63 @@
             deep_color: (0.006, 0.034, 0.024),
         ),
         (
-            // Necromoria: airless and dead, its waste the dark basalt and its rock bare.
-            generator: 2001,
-            sheets: ("ocean", "beach", "fields", "basalt_wastes", "jungle", "swamp", "lunar_regolith", "tundra"),
-            air: false,
-            scatter: (0.16, 0.52, 1.30, 0.64),
-            rayleigh: 1.0,
-            mie: 1.0,
+            // Necromoria (M41's dead kit, design 23y): airless and dead, its waste grey lunar regolith
+            // over basalt, its heights the dark basalt in bands.
+            generator: 2003,
+            sheets: ("ocean", "beach", "fields", "lunar_regolith", "jungle", "swamp", "basalt_wastes", "tundra"),
+            // A thin red atmosphere (owner, round 3): a shallow red-heavy shell, little of it, so
+            // the zenith stays dark and starry over a red horizon; no cloud or rain, none of the
+            // grey haze, a faint red fog low down, a dim red sky in the shade, and its red dwarf's
+            // light (intro_worlds.ron's star_rgb, brightened to keep the ground readable).
+            air: true,
+            scatter: (1.60, 0.30, 0.10, 0.70),
+            rayleigh: 0.05,
+            mie: 0.0,
             absorption_per_m: (0.32, 0.035, 0.012),
             deep_color: (0.004, 0.018, 0.040),
+            shell: 0.2,
+            cloud_cover: 0.0,
+            haze: 0.0,
+            sky_light: (0.32, 0.11, 0.07),
+            sun: (1.35, 0.66, 0.42),
+            fog: Some((0.0012, 260.0, (0.40, 0.10, 0.05))),
         ),
         (
-            // Solaria: the garden world, a clear blue sky a little deeper than Tenebris's.
-            generator: 3001,
-            sheets: ("ocean", "beach", "fields", "desert", "jungle", "swamp", "mountains", "tundra"),
+            // Solaria: the garden world in its own palette (design 23y; owner: "solaria: teal plants,
+            // purple sea", then "a more vibrant yellowish green" for the plants): vibrant yellow-green
+            // meadows and trees (verdigris_garden), a purple sea (its water takes
+            // the green first, then the red, so what comes back is violet), and a pale lilac-blue
+            // sky with a little more red in its scatter, under the mockup's warm sun.
+            generator: 3002,
+            sheets: ("ocean", "beach", "verdigris_garden", "desert", "verdigris_garden", "verdigris_garden", "mountains", "tundra"),
             air: true,
-            scatter: (0.14, 0.50, 1.30, 0.64),
-            rayleigh: 1.1,
+            scatter: (0.30, 0.44, 1.25, 0.66),
+            rayleigh: 1.05,
             mie: 0.8,
-            absorption_per_m: (0.30, 0.030, 0.016),
-            deep_color: (0.004, 0.024, 0.040),
+            absorption_per_m: (0.14, 0.40, 0.05),
+            deep_color: (0.034, 0.006, 0.056),
+            shallow_color: Some((0.055, 0.026, 0.095)),
+            downwell_per_m: Some((0.12, 0.42, 0.07)),
         ),
         (
-            // Metropoline: blue air, seen on its night side.
-            generator: 4001,
+            // Metropoline: its cities (design 23y), and thin air: a shell half as deep as
+            // Tenebris's and a twelfth of its cloud.
+            generator: 4003,
             sheets: ("ocean", "beach", "fields", "desert", "jungle", "swamp", "mountains", "tundra"),
             air: true,
-            scatter: (0.16, 0.52, 1.30, 0.64),
-            rayleigh: 1.0,
-            mie: 1.0,
+            scatter: (0.95, 0.66, 0.40, 0.78),
+            rayleigh: 1.6,
+            mie: 0.8,
             absorption_per_m: (0.32, 0.035, 0.012),
             deep_color: (0.004, 0.018, 0.040),
+            shell: 0.1,
+            cloud_cover: 0.08,
+            // Hazy brown, a dense fog among its towns that the far ground fades into (owner,
+            // round 3): a brown, Mie-heavy shell, the ground's haze thickened, a warm sky light
+            // and a dense brown volumetric fog low over the ground.
+            haze: 1.6,
+            sky_light: (1.0, 0.82, 0.62),
+            fog: Some((0.005, 300.0, (0.50, 0.38, 0.25))),
         ),
     ],
 )

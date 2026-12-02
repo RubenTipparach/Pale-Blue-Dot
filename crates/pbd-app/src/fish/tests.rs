@@ -198,8 +198,8 @@ fn a_bite_struck_in_its_window_puts_the_fish_in_the_slots() {
     // reels the float to the bank at the sea's level (`starter-missions`,
     // "River catches counted as sea", 2026-11-22).
     let up = Vec3::Y;
-    let river = up * (crate::planet::PLANET_RADIUS + 9.0);
-    let bank_at_sea = up * (crate::planet::PLANET_RADIUS - 0.64);
+    let river = up * (crate::planet::planet_radius() + 9.0);
+    let bank_at_sea = up * (crate::planet::planet_radius() - 0.64);
     assert!(is_fresh(river));
     assert!(!is_fresh(bank_at_sea));
     let waters = |bit_fresh: bool| {
@@ -560,7 +560,7 @@ fn smaller_water_makes_smaller_fish() {
     use crate::fish::body_scale;
     use bevy::prelude::Vec3;
     let up = Vec3::Y;
-    let r = crate::planet::PLANET_RADIUS;
+    let r = crate::planet::planet_radius();
     let within = |metres: f32| move |p: Vec3| p.normalize().angle_between(up) * r <= metres;
     let puddle = body_scale(up, 0.4, within(2.0));
     let brook = body_scale(up, 1.0, within(7.0));
@@ -971,7 +971,7 @@ fn a_school_in_a_river_reads_its_depth_from_the_river() {
     let water = crate::config::WaterSettings::default();
     let sea = Sea::new(&water);
     let beds = Mutex::new(HashMap::new());
-    let r = terrain::PLANET_RADIUS;
+    let r = terrain::planet_radius();
     let bed = r + terrain::surface_height(river);
     let top = contact
         .column_water(river * (bed + 0.5))
@@ -1014,7 +1014,7 @@ fn a_beaver_is_offered_only_by_a_colony() {
         trees: Vec::new(),
     };
     let mut colony = Colony::new(vec![site], 4, 0);
-    let r = crate::planet::PLANET_RADIUS;
+    let r = crate::planet::planet_radius();
     let off = |m: f32| (at + at.any_orthonormal_vector() * (m / r)).normalize();
     let colonies = [colony.clone()];
     assert!(colony_allows(beaver, off(20.0), &colonies), "20 m from it");

@@ -9,7 +9,7 @@
 
 use crate::atmosphere::Air;
 use crate::config::WaterSettings;
-use crate::planet::terrain::{PLANET_RADIUS, surface_height};
+use crate::planet::terrain::{planet_radius, surface_height};
 use bevy::{prelude::*, render::extract_resource::ExtractResource};
 use pbd_core::sea::{SeaGpu, SeaState, SeaTable};
 use std::sync::Arc;
@@ -37,7 +37,7 @@ impl Sea {
     pub fn new(water: &WaterSettings) -> Self {
         Self {
             table: Arc::new(SeaTable::new(water.sea, surface_gravity())),
-            radius: PLANET_RADIUS - water.depth_offset_m,
+            radius: planet_radius() - water.depth_offset_m,
             depth_offset_m: water.depth_offset_m,
             gale_mps: None,
         }
