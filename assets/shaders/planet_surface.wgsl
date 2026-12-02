@@ -69,6 +69,7 @@ struct Params {
     clutter_taken: array<vec4<u32>,16>, // `gather-by-hand`: cells with a piece taken, two a lane (id, a sink byte a piece), zero empty
     shake: vec4<u32>,          // `tree-punch-shake`: x the worked tree's id, y its last hit's time (f32 bits), z one once hit, w spare
     carried: array<vec4<f32>,8>, // `glowing-mushrooms`: the carried lights, two a light (`carried_light`)
+    sun_tint: vec4<f32>,       // `intro-cutscene` 23y: the world's star's tint on its light (ones on Tenebris)
 }
 // The weather maps (`planet_weather.rs`): cover, cloud top, rain and optical
 // depth per place, the wind aloft, the overlay; one sampler.
@@ -3238,7 +3239,7 @@ fn airmass(e: f32) -> f32 {
 }
 fn sun_air(e: f32) -> vec3<f32> {
     let t = exp(-(SKY_TAU + SKY_TAU_M)*airmass(e));
-    return t/SUN_NORM*SUN_NOW*smoothstep(-0.02, 0.01, e);
+    return t/SUN_NORM*SUN_NOW*smoothstep(-0.02, 0.01, e)*params.sun_tint.rgb;
 }
 // L2: irradiance (over pi) from the sky's nine coefficients, for a normal
 // already in the local frame (y up, the sun in the x-y plane); `deck` mixes

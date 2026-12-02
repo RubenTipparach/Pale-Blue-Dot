@@ -73,6 +73,22 @@ struct Look {
     /// A multiplier on the weather's cloud cover and rain; 1 when not named.
     #[serde(default = "one")]
     cloud_cover: f32,
+    /// The rest of the world's air (`intro-cutscene` 23y round 3), each
+    /// Tenebris's when not named: the ground's own haze, the sky's light
+    /// and the star's tint (RGB multipliers), and a volumetric fog (its
+    /// extinction per metre at the ground, its fall-off m, its colour).
+    #[serde(default = "one")]
+    haze: f32,
+    #[serde(default = "ones")]
+    sky_light: (f32, f32, f32),
+    #[serde(default = "ones")]
+    sun: (f32, f32, f32),
+    #[serde(default)]
+    fog: Option<(f32, f32, (f32, f32, f32))>,
+}
+
+fn ones() -> (f32, f32, f32) {
+    (1.0, 1.0, 1.0)
 }
 
 fn tenebris_shell() -> f32 {
@@ -112,6 +128,13 @@ impl Look {
             mie: self.mie,
             shell: self.shell,
             cloud_cover: self.cloud_cover,
+            haze: self.haze,
+            sky_light: Vec3::new(self.sky_light.0, self.sky_light.1, self.sky_light.2),
+            sun: Vec3::new(self.sun.0, self.sun.1, self.sun.2),
+            fog: self.fog.map_or(Vec2::ZERO, |(d, h, _)| Vec2::new(d, h)),
+            fog_color: self
+                .fog
+                .map_or(Vec3::ZERO, |(_, _, c)| Vec3::new(c.0, c.1, c.2)),
         }
     }
 }

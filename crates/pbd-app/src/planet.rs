@@ -1004,6 +1004,10 @@ struct PlanetParams {
     // `glowing-mushrooms` design 8: the lights players carry, two vec4s a
     // light (`carried_light::CarriedLights::packed`).
     carried: [Vec4; 2 * crate::carried_light::MAX_CARRIED_LIGHTS],
+    // `intro-cutscene` 23y round 3: the world's star's tint on its light
+    // (ones on Tenebris). Last, so the passes that do not read it declare
+    // the struct without it.
+    sun_tint: Vec4,
 }
 
 /// Words of one half of the light buffer: a level per cell, four to a word,
@@ -1279,11 +1283,14 @@ pub(crate) fn sky_sh_pair(e: f32) -> [Vec4; 18] {
     // No air, no sky to light from (`intro-cutscene` 23y): an airless world's
     // shade is lit only by a faint scatter off its own ground, so its
     // shadows are hard and its sides take no sky's colour.
+    // A thin or coloured sky lights the shade less, and in its colour (the
+    // world's `sky_light`, ones on Tenebris).
     let sky = if crate::sky::airless() {
-        AIRLESS_SKY_SHARE
+        Vec3::splat(AIRLESS_SKY_SHARE)
     } else {
-        1.0
-    };
+        crate::sky::air_now().sky_light
+    }
+    .extend(1.0);
     std::array::from_fn(|i| table[k][i].lerp(table[k + 1][i], t) * sky)
 }
 
@@ -2220,7 +2227,11 @@ fn prepare_views(
                 Vec4::new(
                     w.overcast_sky_blue_cut,
                     w.overcast_sky_dim,
-                    if crate::sky::airless() { 0. } else { 1. },
+                    if crate::sky::airless() {
+                        0.
+                    } else {
+                        crate::sky::air_now().haze
+                    },
                     // w: another world's sheets are drawn, so its ground
                     // fades to their own palette at range.
                     if terrain::sheets_overridden() { 1. } else { 0. },
@@ -2404,6 +2415,7 @@ fn prepare_views(
                 [Vec4::ZERO; 2 * crate::carried_light::MAX_CARRIED_LIGHTS],
                 crate::carried_light::CarriedLights::packed,
             ),
+            sun_tint: crate::sky::air_now().sun.extend(1.0),
             // w: there is a history to read, so not while the capture is off,
             // nor the frame it comes back on (REFLECTIONS raised from OFF):
             // the history is then of a frame from before (`reflection-quality`

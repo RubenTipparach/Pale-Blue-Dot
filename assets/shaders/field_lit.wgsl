@@ -271,7 +271,8 @@ fn airmass(e: f32) -> f32 {
 }
 fn sun_air(e: f32) -> vec3<f32> {
     let t = exp(-(SKY_TAU + SKY_TAU_M)*airmass(e));
-    return t/SUN_NORM*SUN_NOW*smoothstep(-0.02, 0.01, e);
+    // yzw: the world's star's tint (`intro-cutscene` 23y; ones on Tenebris).
+    return t/SUN_NORM*SUN_NOW*smoothstep(-0.02, 0.01, e)*scene.sway.yzw;
 }
 // `lighting-model` L5: the sky's RADIANCE toward a world direction, the same
 // nine coefficients with each band un-convolved (1, 3/2, 4): what a metal or

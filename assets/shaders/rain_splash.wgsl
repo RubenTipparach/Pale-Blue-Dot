@@ -80,6 +80,7 @@ struct Params {
     clutter_taken: array<vec4<u32>,16>, // `gather-by-hand`: cells with a piece taken, two a lane (id, a sink byte a piece), zero empty
     shake: vec4<u32>,          // `tree-punch-shake`: x the worked tree's id, y its last hit's time (f32 bits), z one once hit, w spare
     carried: array<vec4<f32>,8>, // `glowing-mushrooms`: the carried lights, two a light (`carried_light`)
+    sun_tint: vec4<f32>,       // `intro-cutscene` 23y: the world's star's tint on its light (ones on Tenebris)
 }
 @group(0) @binding(0) var<uniform> params: Params;
 @group(0) @binding(3) var atlas: texture_2d<f32>;
@@ -169,7 +170,7 @@ fn airmass(e: f32) -> f32 {
 }
 fn sun_air(e: f32) -> vec3<f32> {
     let t = exp(-(SKY_TAU + SKY_TAU_M)*airmass(e));
-    return t/SUN_NORM*SUN_NOW*smoothstep(-0.02, 0.01, e);
+    return t/SUN_NORM*SUN_NOW*smoothstep(-0.02, 0.01, e)*params.sun_tint.rgb;
 }
 fn sh_irradiance(n: vec3<f32>, deck: f32) -> vec3<f32> {
     let x = n.x; let y = n.y; let z = n.z;

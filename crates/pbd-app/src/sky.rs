@@ -508,6 +508,48 @@ pub struct SkyLook {
     /// A multiplier on the weather's cloud cover and rain (1 on Tenebris;
     /// less is fewer clouds).
     pub cloud_cover: f32,
+    /// A multiplier on the ground's and the sea's own distance haze (1 on
+    /// Tenebris; `intro-cutscene` 23y round 3).
+    pub haze: f32,
+    /// An RGB multiplier on the sky's light, which fills the shade (ones on
+    /// Tenebris).
+    pub sky_light: Vec3,
+    /// An RGB tint on the star's light on the ground (ones on Tenebris).
+    pub sun: Vec3,
+    /// A volumetric fog through the height fog when no rain drives it: x its
+    /// extinction at the ground per metre, y its fall-off height m, and its
+    /// colour (zeros on Tenebris: none).
+    pub fog: Vec2,
+    pub fog_color: Vec3,
+}
+
+/// The air of the world being drawn, as the render world's uniforms read it
+/// ([`SkyLook::publish`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct AirNow {
+    pub haze: f32,
+    pub sky_light: Vec3,
+    pub sun: Vec3,
+    pub fog: Vec2,
+    pub fog_color: Vec3,
+}
+
+impl AirNow {
+    /// Tenebris's air: every multiplier one, no fog.
+    pub const TENEBRIS: Self = Self {
+        haze: 1.0,
+        sky_light: Vec3::ONE,
+        sun: Vec3::ONE,
+        fog: Vec2::ZERO,
+        fog_color: Vec3::ZERO,
+    };
+}
+
+static AIR_NOW: std::sync::RwLock<AirNow> = std::sync::RwLock::new(AirNow::TENEBRIS);
+
+/// The air of the world being drawn.
+pub fn air_now() -> AirNow {
+    AIR_NOW.read().map_or(AirNow::TENEBRIS, |a| *a)
 }
 
 impl SkyLook {
@@ -518,6 +560,18 @@ impl SkyLook {
         AIRLESS.store(!self.air, Relaxed);
         SHELL_BITS.store(self.shell.max(0.01).to_bits(), Relaxed);
         COVER_BITS.store(self.cloud_cover.clamp(0.0, 1.0).to_bits(), Relaxed);
+        let now = AirNow {
+            haze: self.haze,
+            sky_light: self.sky_light,
+            sun: self.sun,
+            fog: self.fog,
+            fog_color: self.fog_color,
+        };
+        if let Ok(mut air) = AIR_NOW.write()
+            && *air != now
+        {
+            *air = now;
+        }
     }
 }
 
@@ -530,6 +584,11 @@ impl Default for SkyLook {
             mie: 1.0,
             shell: TENEBRIS_SHELL,
             cloud_cover: 1.0,
+            haze: 1.0,
+            sky_light: Vec3::ONE,
+            sun: Vec3::ONE,
+            fog: Vec2::ZERO,
+            fog_color: Vec3::ZERO,
         }
     }
 }

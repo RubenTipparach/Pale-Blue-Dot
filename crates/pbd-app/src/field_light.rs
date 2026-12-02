@@ -919,7 +919,11 @@ fn light_from_the_field(
             crate::carried_light::CarriedLights::packed,
         ),
         cut: crate::build_view::Cutaway::packed(build_view.as_deref().and_then(|v| v.cutaway())),
-        sway: Vec4::new(sway_clock, 0.0, 0.0, 0.0),
+        // yzw: the world's star's tint on its light (`intro-cutscene` 23y).
+        sway: {
+            let tint = crate::sky::air_now().sun;
+            Vec4::new(sway_clock, tint.x, tint.y, tint.z)
+        },
     };
     let key = match (&fine, &contact) {
         (Some(fine), Some(contact)) => (

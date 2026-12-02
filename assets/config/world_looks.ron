@@ -12,6 +12,10 @@
 //   (water.ron's fields of the same names; Tenebris's where not named).
 // - `shell`: the air shell's share of the radius over the ground (Tenebris's 0.2 when not named);
 //   `cloud_cover`: a multiplier on the weather's cover, and squared on its rain (1 when not named). Design 23y.
+// - `haze`: a multiplier on the ground's and the sea's own distance haze (1); `sky_light`: an RGB
+//   multiplier on the sky's light in the shade (ones); `sun`: an RGB tint on the star's light (ones);
+//   `fog`: a volumetric fog, Some((extinction per m at the ground, fall-off height m, colour)), drawn
+//   by the height fog where no rain drives it (none). Design 23y round 3.
 (
     worlds: [
         (
@@ -32,12 +36,22 @@
             // over basalt, its heights the dark basalt in bands.
             generator: 2003,
             sheets: ("ocean", "beach", "fields", "lunar_regolith", "jungle", "swamp", "basalt_wastes", "tundra"),
-            air: false,
-            scatter: (0.16, 0.52, 1.30, 0.64),
-            rayleigh: 1.0,
-            mie: 1.0,
+            // A thin red atmosphere (owner, round 3): a shallow red-heavy shell, little of it, so
+            // the zenith stays dark and starry over a red horizon; no cloud or rain, none of the
+            // grey haze, a faint red fog low down, a dim red sky in the shade, and its red dwarf's
+            // light (intro_worlds.ron's star_rgb, brightened to keep the ground readable).
+            air: true,
+            scatter: (1.60, 0.30, 0.10, 0.70),
+            rayleigh: 0.05,
+            mie: 0.0,
             absorption_per_m: (0.32, 0.035, 0.012),
             deep_color: (0.004, 0.018, 0.040),
+            shell: 0.2,
+            cloud_cover: 0.0,
+            haze: 0.0,
+            sky_light: (0.32, 0.11, 0.07),
+            sun: (1.35, 0.66, 0.42),
+            fog: Some((0.0012, 260.0, (0.40, 0.10, 0.05))),
         ),
         (
             // Solaria: the garden world in its own palette (design 23y; owner: "solaria: teal plants,
@@ -62,13 +76,19 @@
             generator: 4003,
             sheets: ("ocean", "beach", "fields", "desert", "jungle", "swamp", "mountains", "tundra"),
             air: true,
-            scatter: (0.16, 0.52, 1.30, 0.64),
-            rayleigh: 1.0,
-            mie: 1.0,
+            scatter: (0.95, 0.66, 0.40, 0.78),
+            rayleigh: 1.6,
+            mie: 0.8,
             absorption_per_m: (0.32, 0.035, 0.012),
             deep_color: (0.004, 0.018, 0.040),
             shell: 0.1,
             cloud_cover: 0.08,
+            // Hazy brown, a dense fog among its towns that the far ground fades into (owner,
+            // round 3): a brown, Mie-heavy shell, the ground's haze thickened, a warm sky light
+            // and a dense brown volumetric fog low over the ground.
+            haze: 1.6,
+            sky_light: (1.0, 0.82, 0.62),
+            fog: Some((0.005, 300.0, (0.50, 0.38, 0.25))),
         ),
     ],
 )

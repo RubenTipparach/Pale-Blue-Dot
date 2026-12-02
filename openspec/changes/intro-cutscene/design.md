@@ -1716,6 +1716,23 @@ also needs Fire and is a trunk leaf.
        the far ground fades into, minimal cloud kept, its buildings
        untouched (a high-tech city is being mocked up separately).
 
+       **Round 3, built (2026-12-02).** As written above, with these
+       findings. The grey-lavender noon sky on Metropoline was the rain
+       volume (a little rain under its few clouds draws the grey rain fog);
+       a world's own fog now stands in the volume's place, so it is not
+       drawn where a world names one. The grey on Necromoria's thin air was
+       the shell's own Mie and too much Rayleigh: at a twentieth of
+       Tenebris's Rayleigh and no Mie its sky is a dark red-orange that
+       glows red at the horizon from height. The shell is kept at
+       Tenebris's depth (a 0.06 share drew no colour from the ground). The
+       splash and visibility passes declare the planet uniform's new
+       trailing `sun_tint`, and the splash's sun takes it too. Previews:
+       `preview-necromoria-{orbit,1km,ground,ruins}.png` (the ruins from
+       3 m, a ruined house on the skyline) and
+       `preview-metropoline-{orbit,1km,ground}.png`. Open: stars are not
+       seen through Necromoria's day sky (the day veil), and the ruins'
+       framing is a still from beside a site, not among it.
+
 ## Open questions (recommendations taken, ask only with screenshots)
 
 - Bedroll recipe: 6 fibre (recommended) or fibre and a hide.

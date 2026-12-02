@@ -239,6 +239,9 @@ pub(super) struct WaterView {
     held_glow_right: Vec4,
     held_glow_up: Vec4,
     held_glow_colour: Vec4,
+    /// A world's own fog (`intro-cutscene` 23y round 3): its colour, lit by
+    /// the shader; the lane `height_fog` carries it with w one.
+    world_fog: Vec4,
 }
 
 /// `weather-rain` 7: the height fog's lane. Only with the rain volume off,
@@ -2046,7 +2049,11 @@ fn prepare_water_views(
             haze_weather: Vec4::new(
                 weather.cover,
                 weather.liquid(),
-                if crate::sky::airless() { 0.0 } else { 1.0 },
+                if crate::sky::airless() {
+                    0.0
+                } else {
+                    crate::sky::air_now().haze
+                },
                 0.0,
             ),
             sky_sh,
@@ -2107,15 +2114,36 @@ fn prepare_water_views(
             held_glow_right,
             held_glow_up,
             held_glow_colour,
-            height_fog: height_fog_lane(
-                !rain_shadows
+            height_fog: {
+                let rain_fog = height_fog_lane(
+                    !rain_shadows
+                        && state <= 0.75
+                        && camera.length() < clouds.clouds.x
+                        && rain_map.as_deref().is_some_and(|m| !m.values.is_empty()),
+                    weather.rain,
+                    &weather_settings,
+                    camera,
+                );
+                // A world's own fog in the rain's place, under the same
+                // cover (`intro-cutscene` 23y round 3): w one says so. Its
+                // air is the world's, whatever falls through it.
+                let world = crate::sky::air_now().fog;
+                if world.x > 0.0
                     && state <= 0.75
                     && camera.length() < clouds.clouds.x
-                    && rain_map.as_deref().is_some_and(|m| !m.values.is_empty()),
-                weather.rain,
-                &weather_settings,
-                camera,
-            ),
+                    && !*HEIGHT_FOG_OFF
+                {
+                    Vec4::new(
+                        world.x,
+                        world.y.max(1.0),
+                        crate::planet::terrain::terrain_radius(camera),
+                        1.0,
+                    )
+                } else {
+                    rain_fog
+                }
+            },
+            world_fog: crate::sky::air_now().fog_color.extend(0.0),
             ssr_eye: if lighting.as_ref().is_some_and(|l| {
                 l.reflect_sea_on(reflect_level) && l.reflect_capture_on(reflect_level)
             }) {
@@ -2182,8 +2210,11 @@ fn prepare_water_views(
         // sea (`rain-under-water`): the rain is in the air, and what the eye
         // sees of the air from under the surface is the sheet's.
         // Nor on a world with no air (`intro-cutscene` 23y).
+        // Nor where a world's own fog stands in the volume's place
+        // (`intro-cutscene` 23y round 3): its height fog is drawn instead.
         let rain_needed = map.is_some()
             && !crate::sky::airless()
+            && crate::sky::air_now().fog.x <= 0.0
             && rain_shadows
             && state <= 0.75
             && camera.length() < clouds.clouds.x
@@ -3441,7 +3472,7 @@ mod tests {
         // And the sky's nine coefficients (`water-lit`).
         let sh = block.matches("array<vec4<f32>, 9>").count();
         let vec4 = block.matches("vec4<f32>").count() + 7 * eights + 8 * sh;
-        assert_eq!((mat4, vec4, eights, sh), (4, 113, 4, 1));
+        assert_eq!((mat4, vec4, eights, sh), (4, 114, 4, 1));
         assert_eq!(crate::water_flow::FALL_FEET_MAX, 8);
         assert!(block.contains("sea: SeaView,"));
         let sea = crate::shader_tests::sea_source();

@@ -180,6 +180,9 @@ struct WaterView {
     held_glow_right: vec4<f32>,
     held_glow_up: vec4<f32>,
     held_glow_colour: vec4<f32>,
+    // `intro-cutscene` 23y round 3: a world's own fog's colour, read where
+    // `height_fog.w` is one.
+    world_fog: vec4<f32>,
 }
 @group(0) @binding(0) var<uniform> view: WaterView;
 @group(0) @binding(1) var<storage,read> cells: array<Cell>;
@@ -2382,7 +2385,11 @@ fn height_fog(uv: vec2<f32>, color: vec3<f32>) -> vec3<f32> {
     // `rain_light` (the sun's height and the cover), the shells by the sky's
     // light and the sun's forward scatter.
     var tint = view.rain_tint.rgb*view.rain_look.z;
-    if (view.rain_shell.w > 0.5 && view.rain_sky.w > 0.5) {
+    if (view.height_fog.w > 0.5) {
+        // A world's own fog: its colour in its star's light, dimmed at night.
+        let up = dot(normalize(eye), safe_normal(view.sun.xyz));
+        tint = view.world_fog.rgb*mix(0.06, 1.0, smoothstep(-0.1, 0.25, up));
+    } else if (view.rain_shell.w > 0.5 && view.rain_sky.w > 0.5) {
         let mu = dot(ray.direction, safe_normal(view.sun.xyz));
         tint = view.rain_tint.rgb*(view.rain_sky.rgb
             + view.rain_sun.rgb*rain_phase(mu, view.rain_sun.w)*12.566371);
