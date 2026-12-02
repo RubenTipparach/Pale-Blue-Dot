@@ -164,5 +164,8 @@
     (name: "city_roof", width: 32, height: 32, repeat_m: 4.0),
     (name: "city_vent", width: 32, height: 32, repeat_m: 2.0),
     (name: "solar_panel", width: 32, height: 32, repeat_m: 2.0),
+    // Solaria's settlements (intro-cutscene 23y), drawn by tools/art/solaria_art.py.
+    (name: "solaria_hedge", width: 32, height: 32, repeat_m: 1.5),
+    (name: "glasshouse", width: 32, height: 32, repeat_m: 2.0),
   ],
 )
