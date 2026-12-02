@@ -1688,6 +1688,33 @@ also needs Fire and is a trunk leaf.
       overhead). Day and night (night: the ring in Solaria's shadow, lamps
       and windows lit). The rings turn at their 1 g rate; inside, the camera
       turns with the ring.
+       **Round 3 (owner, 2026-12-02, on the round-2 previews):
+       "should be a thin red atmosphere over necromoria" (this replaces
+       airless) and Metropoline "a hazy brown, dense volumetric fog".**
+       Each world's air is more data in `world_looks.ron`, read by
+       `sky::SkyLook`, every field defaulting to Tenebris's so Tenebris
+       draws as it did:
+       - `haze`: a multiplier on the ground's and the sea's own distance
+         haze (1; `rain[5].z`, the water's `haze_weather.z`).
+       - `sky_light`: an RGB multiplier on the sky's light (its SH) that
+         fills the shade: a thin red sky lights little and red.
+       - `sun`: an RGB tint on the star's light on the ground and on
+         everything lit as the ground is (`PlanetParams::sun_tint`,
+         `field_lit`'s `sway.yzw`), so a `--generator` launch is lit by
+         the world's own star: Necromoria's red dwarf.
+       - `fog`: a volumetric fog through the engine's height fog (the rain
+         volume's closed-form fog in `water.wgsl`'s composite, which every
+         drawn thing and the sky go under): its extinction at the ground
+         per metre, its fall-off height and its colour, used when no rain
+         drives the lane. It fogs the buildings and the far ground alike.
+       Necromoria: air again, a thin red shell (Rayleigh ratios red-heavy,
+       a low scale so the zenith stays dark and the stars show, a red glow
+       at the horizon), no cloud or rain (`cloud_cover` 0), no grey haze
+       (`haze` 0) but a faint red fog, a dim red sky light, its star's red
+       sun. No generator changes: the air is the look's. Metropoline: a
+       brown shell with heavy Mie, a dense brown fog among its towns that
+       the far ground fades into, minimal cloud kept, its buildings
+       untouched (a high-tech city is being mocked up separately).
 
 ## Open questions (recommendations taken, ask only with screenshots)
 
