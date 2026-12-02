@@ -483,9 +483,15 @@ impl Craters {
                         continue;
                     };
                     let r = self.radius_m.0 + (self.radius_m.1 - self.radius_m.0) * roll(4);
-                    let along = d.dot(on).clamp(-1.0, 1.0).acos() * cfg.radius_m / r;
+                    // The chord, not the arc: at a few metres on a sphere of
+                    // kilometres the arc's acos is all rounding in f32, and
+                    // the two agree to a millimetre at a crater's size.
+                    let along = (d - on).length() * cfg.radius_m / r;
+                    // One continuous profile: the bowl rises to the rim's
+                    // height at the edge, and the rim falls away outside.
                     if along < 1.0 {
-                        height -= self.depth * r * (1.0 - along * along);
+                        height +=
+                            self.rim * r * along * along - self.depth * r * (1.0 - along * along);
                     } else if along < 1.35 {
                         let t = (along - 1.0) / 0.35;
                         height += self.rim * r * (1.0 - t) * (1.0 - t);
@@ -1566,7 +1572,7 @@ mod tests {
         assert_eq!(top_digest(&v3, 2_000), NECROMORIA_V3_TOP_DIGEST);
     }
 
-    const NECROMORIA_V3_TOP_DIGEST: u64 = 16435260427137019956;
+    const NECROMORIA_V3_TOP_DIGEST: u64 = 6043688547437729454;
 
     const SEQUOIA_V1_TOP_DIGEST: u64 = 2427722809062089094;
     const NECROMORIA_V1_TOP_DIGEST: u64 = 14653237028623058670;
