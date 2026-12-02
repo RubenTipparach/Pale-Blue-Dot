@@ -473,6 +473,52 @@ differences: the blueprint is fixed, and it is set out from the aerial view.
   out the shipyard, refused on a lake and on a cliff, then the hangar on a
   field, at night with the yard's lamps.
 
+### 9. Building the yards and the hangar's two screens (the owner, 2026-12-02)
+
+The owner, 2026-12-02: "for now implmement the hangar and shipyard
+structures,. then implment the UI to interact with the hangar to craft parts
+from raw materials, and to assemble the parts into a vehicle". The build, in
+the game's own mechanisms:
+
+- **The structures are fixed presets** (decision 8). `blueprints.ron` gains a
+  `yards` list: the shipyard, the hangar and the airship hangar, each one
+  size of the planner's preset shape (footprint, storeys, kit, roof, doors,
+  windows), charted by `chart_plan` and built piece by piece like a house.
+  The site carries `yard: Some(kind)` so it is never changed mid-build. A
+  shipyard is refused where `yard_site` refuses it (decision 7). This first
+  shipyard is the yard's building on the shore; the dug basin, the caisson
+  gate and the gantry are pieces the planner does not have yet, and come in
+  task 7.3 with their baked models.
+- **The hangar bench** is a station like the workbench: a block made by a
+  recipe and placed, opened with F, its queue a `station` record. It works
+  only standing inside a finished hangar or airship hangar
+  (`yard::working`); anywhere else F on it says "Needs a finished hangar".
+- **Crafting parts from raw materials** is the bench's recipe list, in the
+  generic bench panel every station shares. Each part is a good (stack 1,
+  its own 16 px icon): cockpit, fuselage, prop engine, wing, tailplane, fin,
+  rotor mast, tail rotor, tilt nacelle, landing gear, float, fuel tank,
+  cargo pod, and for airships the gas cell, gondola, engine pod, airship
+  fin, ballast tank and mooring cone. Each costs the real materials the M24
+  page names (steel, glass, cloth, rubber, control boards, plate), not
+  stand-ins: the owner, 2026-12-02, stopped a plan to make them of iron,
+  bronze and leather ("Woah hang on. Do not sub"), and asked instead for
+  "alloy and advanced smelting stuff" ("Steel is an alloy between iron and
+  coal", "Glass comes from sand"). So the parts wait on the smelting
+  pipeline, which is mocked up first (M20) and written up as its own change.
+- **Assembling a vehicle** is the bench's second screen, the M24 builder:
+  - a top-view grid (13 by 11 cells of 1 m for an aircraft; 18 by 7 cells
+    of 2 m for an airship in an airship hangar);
+  - the parts carried in the pack as the palette, each with its count;
+  - the M24 page's checks and numbers, ported to `pbd_core::vehicle::aircraft`
+    and tested against the page as the ships are;
+  - **Roll out**, allowed when every check passes and the pack holds every
+    part on the grid. It takes the parts and writes the aircraft record in
+    one step, so a crash never keeps both or loses both. The record is the
+    aircraft's own file in the save, beside the ships'.
+- **Not in this step:** drawing the aircraft in the world and flying it
+  (task 6.2 with the foil model), the livery, and the shipyard's basin and
+  ship builder screen. A rolled-out aircraft is a saved record until then.
+
 ## Risks
 
 - **Hex hulls are blocky.** A hull of whole 2.833 m cells cannot curve, so a
