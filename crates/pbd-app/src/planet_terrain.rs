@@ -37,9 +37,13 @@ fn carried(version: u32) -> Option<&'static TerrainConfig> {
     static TABLE: OnceLock<Vec<(u32, &'static TerrainConfig)>> = OnceLock::new();
     TABLE
         .get_or_init(|| {
+            // Tenebris's versions, which a save names, and the other worlds'
+            // generators (`intro-cutscene` 23t), which only the cutscene's
+            // visits switch to.
             (0..=pbd_core::terrain::GENERATOR_VERSION)
+                .chain(planet_gen::worlds::ALL)
                 .filter_map(|v| {
-                    TerrainConfig::for_version(v).map(|config| (v, &*Box::leak(Box::new(config))))
+                    TerrainConfig::for_generator(v).map(|config| (v, &*Box::leak(Box::new(config))))
                 })
                 .collect()
         })

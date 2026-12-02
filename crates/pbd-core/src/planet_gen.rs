@@ -429,6 +429,126 @@ impl TerrainConfig {
     };
 }
 
+/// The generators of the worlds that are not Tenebris (`intro-cutscene`
+/// design 23t): each its own id, at its own version. A save's generator
+/// is a Tenebris version ([`TerrainConfig::for_version`]), which none of
+/// these is, so no save names one and no save changes for them. An id is
+/// the world's number times a thousand plus its version: a later version
+/// of a world is the next id, carried beside the first, never an edit of it.
+pub mod worlds {
+    /// Sequoia, Tenebris's sister in Aubade, version 1.
+    pub const SEQUOIA_V1: u32 = 1_001;
+    /// Necromoria, the dead world under a red dwarf, version 1.
+    pub const NECROMORIA_V1: u32 = 2_001;
+    /// Solaria, the garden world, version 1.
+    pub const SOLARIA_V1: u32 = 3_001;
+    /// Metropoline, the city world, version 1.
+    pub const METROPOLINE_V1: u32 = 4_001;
+    /// Every world generator this build carries.
+    pub const ALL: [u32; 4] = [SEQUOIA_V1, NECROMORIA_V1, SOLARIA_V1, METROPOLINE_V1];
+}
+
+impl TerrainConfig {
+    /// Sequoia v1 (`star-systems` design 1, the sister): an archipelago
+    /// (the continents pushed under a raised sea, a lower island gate,
+    /// more rivers), few deserts, and dense groves on its sod. Tenebris's
+    /// newest ground otherwise, on its own seed; its look (brown air, green
+    /// water, the redwood and sporewood sheets) is data in the app.
+    pub const SEQUOIA_V1: Self = Self {
+        seed: 0x5e90_1a01,
+        land_bias: -0.09,
+        island_scale: 5.0,
+        island_threshold: 0.56,
+        island_height_m: 16.0,
+        river_threshold: 0.80,
+        river_max_elev_m: 60.0,
+        desert_below: 0.30,
+        wet_above: 0.50,
+        cold_latitude: 0.92,
+        polar_latitude: 0.97,
+        trees: crate::flora::TreeTable {
+            density: [0, 15, 150, 0, 170, 80, 60, 77],
+            ..crate::flora::TreeTable::V15
+        },
+        ..Self::TENEBRIS_V16
+    };
+
+    /// Necromoria v1: a dead world. All land, lifted clear of its sea so no
+    /// water stands on it, every lowland a desert of rock bands, mountains
+    /// bare to their tops, no ice, no rivers, no swamps, no sea life and no
+    /// trees.
+    pub const NECROMORIA_V1: Self = Self {
+        seed: 0x0de4_d001,
+        land_bias: 0.75,
+        ocean_depth_power: 1.0,
+        island_threshold: 2.0,
+        desert_below: 2.0,
+        wet_above: 3.0,
+        desert_rock_frac: 0.35,
+        mountain_elev_m: 300.0,
+        strata_m: Some(5.0),
+        mountain_snowcap_elev_m: 10_000.0,
+        snow_line_m: 10_000.0,
+        stone_line_m: 10_000.0,
+        cold_latitude: 2.0,
+        polar_latitude: 2.0,
+        ocean: None,
+        rivers: None,
+        swamps: None,
+        beach_back: None,
+        sea_cells: None,
+        mountains: None,
+        trees: crate::flora::TreeTable {
+            density: [0; 8],
+            ..crate::flora::TreeTable::V15
+        },
+        ..Self::TENEBRIS_V16
+    };
+
+    /// Solaria v1: a garden world. More land, wet and mild: meadows and
+    /// jungle under trees, a little desert, small caps.
+    pub const SOLARIA_V1: Self = Self {
+        seed: 0x501a_0001,
+        land_bias: 0.06,
+        desert_below: 0.30,
+        wet_above: 0.47,
+        cold_latitude: 0.94,
+        polar_latitude: 0.98,
+        trees: crate::flora::TreeTable {
+            density: [0, 20, 110, 0, 170, 80, 60, 77],
+            ..crate::flora::TreeTable::V15
+        },
+        ..Self::TENEBRIS_V16
+    };
+
+    /// Metropoline v1: the city world's ground, broad mild plains for its
+    /// towns to stand on, few trees between them.
+    pub const METROPOLINE_V1: Self = Self {
+        seed: 0x3e70_0001,
+        land_bias: 0.12,
+        mountain_height: 0.5,
+        desert_below: 0.30,
+        wet_above: 0.70,
+        trees: crate::flora::TreeTable {
+            density: [0, 4, 12, 0, 40, 20, 20, 30],
+            ..crate::flora::TreeTable::V15
+        },
+        ..Self::TENEBRIS_V16
+    };
+
+    /// The config a generator id names: a Tenebris version, or one of
+    /// [`worlds`]. `None` for an id this build does not carry.
+    pub fn for_generator(id: u32) -> Option<Self> {
+        Self::for_version(id).or(match id {
+            worlds::SEQUOIA_V1 => Some(Self::SEQUOIA_V1),
+            worlds::NECROMORIA_V1 => Some(Self::NECROMORIA_V1),
+            worlds::SOLARIA_V1 => Some(Self::SOLARIA_V1),
+            worlds::METROPOLINE_V1 => Some(Self::METROPOLINE_V1),
+            _ => None,
+        })
+    }
+}
+
 impl TerrainConfig {
     /// The config a generator version names, or `None` for a version this
     /// build does not carry, which a save naming it is refused over rather
@@ -1136,6 +1256,85 @@ mod tests {
             Vec3::new(r * t.cos(), y, r * t.sin())
         })
     }
+
+    /// The share of `n` directions under the sea, and of each biome.
+    fn census(cfg: &TerrainConfig, n: usize) -> (f32, [f32; 8]) {
+        let (mut sea, mut biomes) = (0usize, [0usize; 8]);
+        for d in sphere(n) {
+            let h = surface_altitude(cfg, d);
+            if h < cfg.sea_level_m {
+                sea += 1;
+            }
+            biomes[biome_at(cfg, d, h) as usize] += 1;
+        }
+        (sea as f32 / n as f32, biomes.map(|b| b as f32 / n as f32))
+    }
+
+    /// The worlds' generators (`intro-cutscene` 23t) are carried by id, are
+    /// never a save's version, and keep their ground: each is pinned by the
+    /// digest of its top blocks, taken when it was made, and its character
+    /// is held by its census.
+    #[test]
+    fn the_worlds_generators_are_carried_and_pinned() {
+        for (id, cfg, top) in [
+            (
+                worlds::SEQUOIA_V1,
+                TerrainConfig::SEQUOIA_V1,
+                SEQUOIA_V1_TOP_DIGEST,
+            ),
+            (
+                worlds::NECROMORIA_V1,
+                TerrainConfig::NECROMORIA_V1,
+                NECROMORIA_V1_TOP_DIGEST,
+            ),
+            (
+                worlds::SOLARIA_V1,
+                TerrainConfig::SOLARIA_V1,
+                SOLARIA_V1_TOP_DIGEST,
+            ),
+            (
+                worlds::METROPOLINE_V1,
+                TerrainConfig::METROPOLINE_V1,
+                METROPOLINE_V1_TOP_DIGEST,
+            ),
+        ] {
+            assert_eq!(TerrainConfig::for_generator(id), Some(cfg));
+            assert_eq!(TerrainConfig::for_version(id), None, "no save names {id}");
+            assert_eq!(cfg.radius_m, 4_800.0, "the rung the renderer serves");
+            assert_eq!(top_digest(&cfg, 10_000), top, "generator {id}'s top blocks");
+        }
+        for v in 4..=crate::terrain::GENERATOR_VERSION {
+            assert_eq!(
+                TerrainConfig::for_generator(v),
+                TerrainConfig::for_version(v)
+            );
+        }
+        let (tenebris_sea, _) = census(&TerrainConfig::TENEBRIS, 10_000);
+        let (sea, b) = census(&TerrainConfig::SEQUOIA_V1, 10_000);
+        assert!(sea > tenebris_sea + 0.1, "Sequoia an archipelago: {sea}");
+        assert!(b[Biome::Desert as usize] < 0.01, "few deserts: {b:?}");
+        let (sea, b) = census(&TerrainConfig::NECROMORIA_V1, 10_000);
+        assert_eq!(sea, 0.0, "no water stands on Necromoria");
+        assert!(
+            b[Biome::Desert as usize] + b[Biome::Mountains as usize] > 0.999,
+            "only waste and bare mountain: {b:?}"
+        );
+        let (_, b) = census(&TerrainConfig::SOLARIA_V1, 10_000);
+        assert!(
+            b[Biome::Fields as usize] + b[Biome::Jungle as usize] > 0.4,
+            "Solaria green: {b:?}"
+        );
+        let (_, b) = census(&TerrainConfig::METROPOLINE_V1, 10_000);
+        assert!(
+            b[Biome::Fields as usize] > 0.4,
+            "plains for the city: {b:?}"
+        );
+    }
+
+    const SEQUOIA_V1_TOP_DIGEST: u64 = 2427722809062089094;
+    const NECROMORIA_V1_TOP_DIGEST: u64 = 2377876766987744504;
+    const SOLARIA_V1_TOP_DIGEST: u64 = 4112911950590945568;
+    const METROPOLINE_V1_TOP_DIGEST: u64 = 6646068010921166567;
 
     /// A digest of what a config makes of the sphere: every altitude, bit for
     /// bit, and every biome, over `n` spread directions.
