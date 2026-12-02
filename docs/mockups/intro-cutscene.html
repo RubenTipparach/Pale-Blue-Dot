@@ -144,8 +144,9 @@ dialog .x { float: right; font: 20px/1 var(--body); background: none; border: 0;
   <a href="#cutscene" role="tab" data-tab="cutscene">CUTSCENE</a>
   <a href="#wake" role="tab" data-tab="wake">WAKE UP</a>
   <a href="#dead" role="tab" data-tab="dead">NECROMORIA</a>
-  <a href="#city" role="tab" data-tab="city">METROPOLINE</a>
+  <a href="#metropoline" role="tab" data-tab="metropoline">METROPOLINE</a>
   <a href="#green" role="tab" data-tab="green">SOLARIA</a>
+  <a href="#rings" role="tab" data-tab="rings">GARDEN RINGS</a>
 </nav>
 
 <main>
@@ -194,11 +195,15 @@ dialog .x { float: right; font: 20px/1 var(--body); background: none; border: 0;
   <div class="stage"><canvas style="touch-action:none"></canvas></div>
   <div class="controls"></div>
 </section>
-<section id="kit-city" data-panel="city" hidden>
+<section id="metro" data-panel="metropoline" hidden>
   <div class="stage"><canvas style="touch-action:none"></canvas></div>
   <div class="controls"></div>
 </section>
 <section id="kit-green" data-panel="green" hidden>
+  <div class="stage"><canvas style="touch-action:none"></canvas></div>
+  <div class="controls"></div>
+</section>
+<section id="rings" data-panel="rings" hidden>
   <div class="stage"><canvas style="touch-action:none"></canvas></div>
   <div class="controls"></div>
 </section>
@@ -213,7 +218,9 @@ dialog .x { float: right; font: 20px/1 var(--body); background: none; border: 0;
     <li><b>Missions</b>: the trunk's end as the missions screen shows it, with the new node, A night's sleep (make a bedroll, set it down, sleep in it), and the branches that now wait on it.</li>
     <li><b>Cutscene</b>: seven shots, about three and a half minutes with PLAY. A numbered button jumps to a shot; the row under it jumps to a place within the voyage (the same take, not a cut); the slider scrubs the whole scene. Nothing moves until you press one.</li>
     <li><b>Wake up</b>: the branch picker by itself.</li>
-    <li><b>Dead world, City world, Green world</b> (version 6): each planet type's asset kit, to look round. Drag to turn, wheel or pinch to zoom, DAY and NIGHT. The city's TIERS tints its three detail tiers: near blocks, seven-cell districts, and the ring of lit night windows that stands for the rest of the ecumenopolis.</li>
+    <li><b>Necromoria, Solaria</b> (version 6): each planet type's asset kit, to look round. Drag to turn, wheel or pinch to zoom, DAY and NIGHT.</li>
+    <li><b>Metropoline</b> (version 25): the city world's high-tech look, below. ORBIT, 1 KM and STREET in the one view; DAY and NIGHT (night first, as the cutscene comes down on its night side). Drag to turn or look round, wheel or pinch to zoom.</li>
+    <li><b>Garden rings</b> (version 25): Solaria's orbital garden stations, below. ORBIT, STATION and INSIDE; DAY and NIGHT.</li>
   </ul>
   <h2>The shots</h2>
   <ol>
@@ -243,6 +250,27 @@ dialog .x { float: right; font: 20px/1 var(--body); background: none; border: 0;
     <li><b>Air and light.</b> Coming down through a world's air the sky turns from black to its own colour and its haze closes in; the dead world has none. Each system is lit by its own star: the red dwarf low at dusk, the city world from behind (its night side), the green world from high up. The camp side of home is at night, so a little moonlight shows it.</li>
     <li>Body sizes are on the gold-standard ladder. The home system is Aubade as M1 draws it (version 24): Crag and Quartz, Ochre, Tenebris with Lantern and Selene, Sequoia and Sprout, Verdance, ringed Amber with Cinder, Rime and Murk, Chloe (9,600 m, in Glaucus's place) with Hollow, Walter, Boota, Tidewater and Catsby, and Frostbite (2,400 m) with Hoar, each on its orbit in the game's km and in M1's maps. The home planet keeps the mockup's 1,200 m (the game's is 4,800 m); the dead and green worlds 1,200 m, the city world 2,400 m</li>
   </ul>
+  <h2>Metropoline (version 25)</h2>
+  <p>The owner, 2026-12-02: "Metropoline should have high tech buildings ... ITs sky should be a hazy brown, dense volumetric fog".</p>
+  <ul>
+    <li><b>On the game's grid.</b> Every building stands on a cluster of the game's cells (2.833 m, 1 m layers, 3 m storeys): its walls zigzag along the cells' own edges, and it is one form carried up that outline, tapering, chamfering in and stepping back, never a box set on a box.</li>
+    <li><b>The spire</b>: a two-storey shop podium, a glass shaft with bronze fins, a chamfer in, an upper shaft, a lit crown and a tapering needle with an aircraft light; the landmark one is 282 m to its crown. <b>The glass tower</b>: a shop storey, a straight shaft finned every other edge, a crown; two of them, 186 and 156 m, stand either side of the avenue joined by three skyways. <b>The hab block</b>: 24 to 60 m of flats over shops, what most of the city is. <b>The arcology</b>: 170 m across, ten terraces of five storeys, each leaning in and stepping back onto a garden ledge with lamps, a glass lantern and crown on top. <b>Skyways</b>: six-sided tubes between towers with a lit strip, and an elevated way down the avenue at 27 m on single-cell pylons.</li>
+    <li>The city sprawls round its core and five satellite cores to 6 km, cut into districts by avenues along the cells' three directions; it is the ten building shapes above repeated (the instanced fill) round the landmarks.</li>
+    <li><b>Textures</b>: smoked bronze glass, bronze fins, umber hab panels, shopfronts, terraces with planters, skyway glass, paving with lane studs, roof plant and crowns, 32 px tiles in one palette drawn for a brown sky by <code>tools/art/metropoline_art.py</code>, each lit face with a night twin. A share of each tile's windows is lit, tile by tile.</li>
+    <li><b>The air</b> is drawn after the scene, per pixel: the ray marches through a brown haze that is dense near the ground in drifting banks and thin above, so the towers' feet stand in fog and their tops come out of it, and the far towers fade into the haze. By day the haze is lit by the hidden sun; at night it is lit from below by the city, amber, and every street lamp near you has its halo in the fog. The bright windows bloom into it.</li>
+    <li>The ground is the 9,600 m world's (the game's Metropoline, generator 4003), bent onto the sphere; from orbit its cities are grey sprawls under the brown haze by day and lights by night.</li>
+    <li>Heights stay under the game's column top (+359 m), the tallest at about 320 m.</li>
+  </ul>
+  <h2>Garden rings (version 25)</h2>
+  <p>The owner, 2026-12-02: "mockup the torus garden stations please".</p>
+  <ul>
+    <li><b>A hex torus.</b> A torus can be tiled with hexagons alone (its Euler characteristic is 0, so it needs none of the sphere's twelve pentagons): the game's cell grid wrapped both ways, <span id="ringN">532</span> cells round the ring by <span id="ringM">54</span> rows round the tube. The row count is even, so the half-cell shift of the odd rows closes round the tube. Cells are 2.833 m, layers 1 m.</li>
+    <li><b>The spread.</b> The ring is <span id="ringR">480</span> m across and its tube <span id="ringr">42</span> m (r/R <span id="ringRatio">0.088</span>). A cell round the ring is <span id="ringIn">2.58</span> m on the tube's inner side and <span id="ringOut">3.08</span> m on its outer side, ±<span id="ringPct">8.8</span>% about 2.833 m; the game's sphere itself spans 2.595 to 3.101 m (−8.4% to +9.5%). The garden floor is the outer side, where cells are about 3.0 m.</li>
+    <li><b>The station.</b> Gravity is the spin (1 g on the floor at one turn in <span id="ringT">32</span> s), so the floor is the tube's outer side and up is toward the hub. On it: a water channel down the middle, paths with the game's lamp posts, raised beds of plank a layer up with crop beds between, cross paths, and terraces of dressed stone two and three layers up the walls, lawns and trees on them, in Solaria's yellow-green. The walls are the station's skin with rows of windows, lit at night; the glazing faces the hub, a triangulated frame under structural hoops every 36 cells with two rim beams; six spokes run to the hub and its dock.</li>
+    <li>Twelve stations circle Solaria (4,800 m, the game's) at 7,600 m from its centre. In the cutscene the same stations replace the leafy hoops round the green world.</li>
+    <li>Textures: the game's grass, leaves, bark, path, dirt, plank, stone, turf, meadow, water and iron, tinted yellow-green where they grow; the skin and the glazing are new 32 px tiles by <code>tools/art/garden_ring_art.py</code>.</li>
+    <li>The rings turn because they are spinning stations; inside, you turn with yours, so the planet and the stars go round the glazing.</li>
+  </ul>
   <h2>The planet kits (version 6)</h2>
   <ul>
     <li>Built from the game's pieces wherever one fits: the hex cell and its columns, the terrain and lunar atlas, the settlement textures (brick, slate, plaster, marble, timber, iron, thatch), the tree, and the baked windmill, water mill, noria, power pole, belt and aqueduct trestle.</li>
@@ -268,6 +296,9 @@ dialog .x { float: right; font: 20px/1 var(--body); background: none; border: 0;
 <script src="intro-cutscene/models.js?v=2"></script>
 <script src="intro-cutscene/kits.js?v=4"></script>
 <script src="intro-cutscene/tech-kit.js?v=1"></script>
+<script src="intro-cutscene/hexbuild.js?v=1"></script>
+<script src="intro-cutscene/metropoline.js?v=1"></script>
+<script src="intro-cutscene/rings.js?v=1"></script>
 <script>
 "use strict";
 // ================================================================ tabs and modal
@@ -275,6 +306,7 @@ const tabs = [...document.querySelectorAll("nav.tabs a")];
 const panels = [...document.querySelectorAll("[data-panel]")];
 let cut = null;
 function openTab(name) {
+  if (name === "city") name = "metropoline";
   if (!panels.some(p => p.dataset.panel === name)) name = "missions";
   tabs.forEach(t => t.setAttribute("aria-selected", String(t.dataset.tab === name)));
   panels.forEach(p => { p.hidden = p.dataset.panel !== name; });
@@ -655,7 +687,8 @@ function makeCutscene() {
     W.S = star(W.kit + " star", W.sys, W.u.clone().multiplyScalar(Math.cos(a)).addScaledVector(W.p, Math.sin(a)).multiplyScalar(dist), sr, col, I);
   }
   // the green world's orbital gardens
-  { const B = WORLDS[2].B; for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2; const m = new THREE.Mesh(new THREE.TorusGeometry(70, 22, 10, 20), PBD.mat("a:leaves")); m.position.set(Math.cos(a) * 2000, Math.sin(a * 2) * 40, Math.sin(a) * 2000); m.lookAt(0, 0, 0); B.g.add(m); } }
+  // (version 25: the garden rings of the GARDEN RINGS tab, design 25, in place of the leafy tori)
+  { const B = WORLDS[2].B, far = RINGS.far(); for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2, st = far.clone(); st.position.set(Math.cos(a) * 2000, 0, Math.sin(a) * 2000); st.rotation.set(0, i * 0.37, 0.12); B.g.add(st); } }
 
   // ---------------- the saucer (design 13): one lathed hull. Underneath, rings of the alien panel step
   // up into an opening in its belly, a round well up into the cabin, lit from inside; a rim band of
@@ -1461,10 +1494,18 @@ function makeKitView(kind) {
 }
 const kitViews = {};
 function openKit(name) {
+  if (name === "city") name = "metropoline";
   for (const [k, v] of Object.entries(kitViews)) if (k !== name) v.stop();
-  if (["dead", "city", "green"].includes(name)) { if (!kitViews[name]) kitViews[name] = makeKitView(name); kitViews[name].start(); }
+  if (["dead", "green"].includes(name)) { if (!kitViews[name]) kitViews[name] = makeKitView(name); kitViews[name].start(); }
+  // Metropoline and the garden rings: their own views (design 24, 25), made when first opened
+  if (name === "metropoline") { if (!kitViews[name]) kitViews[name] = METRO.make(document.getElementById("metro")); kitViews[name].start(); }
+  if (name === "rings") { if (!kitViews[name]) kitViews[name] = RINGS.make(document.getElementById("rings")); kitViews[name].start(); }
 }
 window.addEventListener("hashchange", () => openKit(location.hash.slice(1)));
+// the garden rings' measured spread, from rings.js's own torus
+{ const S = RINGS.SPREAD, put = (id, v) => { const e = document.getElementById(id); if (e) e.textContent = v; };
+  put("ringN", RINGS.N); put("ringM", RINGS.M); put("ringR", Math.round(2 * RINGS.R0)); put("ringr", Math.round(2 * RINGS.Rt)); put("ringRatio", (RINGS.Rt / RINGS.R0).toFixed(3));
+  put("ringIn", S.inner.toFixed(2)); put("ringOut", S.outer.toFixed(2)); put("ringPct", ((S.outer / S.mid - 1) * 100).toFixed(1)); put("ringT", Math.round(2 * Math.PI / RINGS.OMEGA)); }
 // The tabs were opened before the kit was loaded: open the asked one again now it is.
 openTab(location.hash.slice(1) || "missions"); openKit(location.hash.slice(1));
 

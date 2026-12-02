@@ -114,6 +114,9 @@ pub trait Store {
     fn commit_record(&mut self, author: &Author, record: Record) -> bool;
     /// A world record as the store holds it now (design 26).
     fn record(&self, kind: &str, id: u64) -> Option<Record>;
+    /// Every world record of `kind` the store holds now, in id order: the
+    /// towns' plans, for town land (`town-growth` design 13).
+    fn records_of(&self, kind: &str) -> Vec<Record>;
     /// Journal a record a player's deed changed with their slots after it
     /// (design 26). `false` refuses it.
     fn commit_record_with_hands(
@@ -232,6 +235,9 @@ impl Store for MemoryStore {
     }
     fn record(&self, kind: &str, id: u64) -> Option<Record> {
         self.records.get(kind, id).cloned()
+    }
+    fn records_of(&self, kind: &str) -> Vec<Record> {
+        self.records.of_kind(kind).cloned().collect()
     }
     fn commit_record_with_hands(
         &mut self,
@@ -1083,6 +1089,11 @@ impl Server {
         if !self.players.contains_key(&player) {
             return Err(Refusal::Cheat);
         }
+        // Town land (`town-growth` design 13): refused for every player but
+        // in their own plot, before anything else is asked.
+        if !town_land(store, cell, player, self.world.terrain.radius_m).allows() {
+            return Err(self.refuse(store, player, id, cell, Refusal::TownLand));
+        }
         let Some(column) = self.column(store.edits(), cell) else {
             return Err(self.refuse(store, player, id, cell, Refusal::OutOfWorld));
         };
@@ -1806,6 +1817,28 @@ impl Server {
 }
 
 /// The world's `crop_water` time, if it has taken up the rule.
+/// What `cell` is to `player` over the store's town plans (`town-growth`
+/// design 13): the one rule, as the server reads it.
+pub fn town_land(
+    store: &impl Store,
+    cell: u32,
+    player: u32,
+    radius_m: f32,
+) -> pbd_core::town_growth::land::Land {
+    use pbd_core::town_growth::{PLAN_KIND, TownPlan};
+    let plans: Vec<(u64, TownPlan)> = store
+        .records_of(PLAN_KIND)
+        .iter()
+        .filter_map(|r| Some((r.id, r.read::<TownPlan>()?)))
+        .collect();
+    pbd_core::town_growth::land::land_at(
+        plans.iter().map(|(site, plan)| (*site, plan)),
+        cell,
+        player,
+        radius_m,
+    )
+}
+
 fn crop_water_since(store: &impl Store) -> Option<f64> {
     use pbd_core::farming::water::{CROP_WATER_ID, CROP_WATER_KIND, Since};
     store

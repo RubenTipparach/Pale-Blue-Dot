@@ -316,7 +316,7 @@ fn spawn_pose(config: FlightViewConfig) -> (Vec3, Quat, Vec3) {
     let east = Vec3::Y.cross(up).normalize_or(Vec3::X);
     let normal = up.cross(east).normalize();
     let radius = if config.mode == FlyMode::Tour {
-        planet::PLANET_RADIUS + config.tour_altitude
+        planet::planet_radius() + config.tour_altitude
     } else if config.mode == FlyMode::Route {
         // Standing on the ground, as far up as the terrain guard keeps it.
         planet::terrain_radius(up) + config.minimum_clearance + 0.5
@@ -491,7 +491,7 @@ pub fn teleport_pilot(world: &mut World, position: Vec3, orientation: Quat) -> b
     let (latitude_deg, longitude_deg) = pbd_core::geo::lat_lon(direction).degrees();
     *world.resource_mut::<FlightReadout>() = FlightReadout {
         position: o.query_point(position),
-        altitude: radius - planet::PLANET_RADIUS,
+        altitude: radius - planet::planet_radius(),
         clearance: radius - surface_radius,
         latitude_deg,
         longitude_deg,
@@ -675,7 +675,7 @@ fn publish_flight_readout(
         *readout = FlightReadout {
             position: o.query_point(position.0),
             speed: velocity.0.length(),
-            altitude: radius - planet::PLANET_RADIUS,
+            altitude: radius - planet::planet_radius(),
             clearance,
             latitude_deg,
             longitude_deg,
@@ -721,7 +721,7 @@ fn publish_flight_readout(
                 route.landed_at_s = Some(route.elapsed_s);
                 let site = route.destination();
                 route.touchdown_error_m =
-                    direction.dot(site).clamp(-1.0, 1.0).acos() * planet::PLANET_RADIUS;
+                    direction.dot(site).clamp(-1.0, 1.0).acos() * planet::planet_radius();
                 info!(
                     "ROUTE_TOUCHDOWN {}: {:.1} s after the start, {:.1} m from the site",
                     route.kind.name(),
@@ -849,7 +849,7 @@ mod tests {
                 ..Default::default()
             })
             .insert_resource(crate::CelestialScene::planet_at_origin(
-                planet::PLANET_RADIUS as f64,
+                planet::planet_radius() as f64,
                 1.0,
             ));
         app.finish();
@@ -1033,7 +1033,7 @@ mod tests {
         app.world_mut()
             .entity_mut(ship)
             .insert((LinearVelocity(Vec3::splat(30.0)), AngularVelocity(Vec3::Y)));
-        let position = Vec3::Y * (planet::PLANET_RADIUS + 500.0);
+        let position = Vec3::Y * (planet::planet_radius() + 500.0);
         let rotation = Quat::from_rotation_x(1.0);
         assert!(teleport_pilot(app.world_mut(), position, rotation));
         assert_eq!(ships.single(app.world()).unwrap(), ship);
@@ -1086,7 +1086,7 @@ mod tests {
                 ..Default::default()
             })
             .insert_resource(crate::CelestialScene::planet_at_origin(
-                planet::PLANET_RADIUS as f64,
+                planet::planet_radius() as f64,
                 1.0,
             ));
         app.finish();
@@ -1125,7 +1125,7 @@ mod tests {
                 ..Default::default()
             })
             .insert_resource(crate::CelestialScene::planet_at_origin(
-                planet::PLANET_RADIUS as f64,
+                planet::planet_radius() as f64,
                 1.0,
             ));
         app.finish();
@@ -1172,7 +1172,8 @@ mod tests {
     #[test]
     fn flight_space_readout_uses_the_anchor_edge_and_honours_overrides() {
         let mut app = crate::headless_app();
-        let mut scene = crate::CelestialScene::planet_at_origin(planet::PLANET_RADIUS as f64, 1.0);
+        let mut scene =
+            crate::CelestialScene::planet_at_origin(planet::planet_radius() as f64, 1.0);
         scene.gravity[0].bands.outer = Some(2.2);
         app.insert_resource(scene)
             .insert_resource(FlightViewConfig {
@@ -1184,7 +1185,7 @@ mod tests {
         app.cleanup();
         app.update();
         for (radius_multiplier, in_space) in [(2.0, false), (2.2, true)] {
-            let position = Vec3::Y * planet::PLANET_RADIUS * radius_multiplier;
+            let position = Vec3::Y * planet::planet_radius() * radius_multiplier;
             assert!(teleport_pilot(app.world_mut(), position, Quat::IDENTITY));
             assert_eq!(
                 app.world().resource::<FlightReadout>().is_in_space,
@@ -1208,7 +1209,7 @@ mod tests {
                 ..Default::default()
             })
             .insert_resource(crate::CelestialScene::planet_at_origin(
-                planet::PLANET_RADIUS as f64,
+                planet::planet_radius() as f64,
                 1.0,
             ));
         app.finish();

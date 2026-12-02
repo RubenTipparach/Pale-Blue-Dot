@@ -14,6 +14,19 @@
 //!   0       face      level - 8    i        j
 //! ```
 //!
+//! A level-12 world (`intro-cutscene` design 23x: Sequoia and Metropoline)
+//! keys its finest cells in the numbers that layout leaves unused: bit 23 is
+//! `i`'s bit 11, which no point of levels 8 to 10 sets, so a level field of
+//! 0 to 2 with bit 23 set is no level-8 to 10 key. Those three prefixes hold
+//! 23 bits each, and a level-12 point is `i * 4097 + j` among them:
+//!
+//! ```text
+//! bit 31    30..26    25..24          23   22..0
+//!   0       face      index >> 23     1    index & 0x7f_ffff
+//! ```
+//!
+//! A key of levels 8 to 11 is the same bits it always was.
+//!
 //! A point on a face's edge lies on two faces, and a corner of the
 //! icosahedron on five, so it has more than one address. [`canonical`] picks
 //! one: the lowest-numbered face the point lies on. The key is a pure
@@ -28,10 +41,16 @@ pub mod region;
 use crate::topology::{ICOSAHEDRON_FACES, icosahedron, midpoint};
 use glam::Vec3;
 
-/// The coarsest level that carries a key: the first fine level.
+/// The coarsest level that carries a key: a level-11 world's first fine
+/// level.
 pub const FIRST_LEVEL: u8 = 8;
-/// The finest level: the one a player edits.
-pub const LAST_LEVEL: u8 = 11;
+/// The finest level a key can carry: a level-12 world's finest. Which
+/// level a player edits is the world's (`TerrainConfig::finest_level`).
+pub const MAX_LEVEL: u8 = 12;
+/// A level-12 point's index, `i * 4097 + j`, runs below this.
+const LEVEL_12_STRIDE: u32 = (1 << 12) + 1;
+/// Bit 23: `i`'s top bit at levels 8 to 11, set by level 11's corners only.
+const LEVEL_12_MARK: u32 = 1 << 23;
 
 /// A lattice point by address. The same point has one address per face it
 /// lies on; [`canonical`] picks the one its key is made from.
@@ -152,10 +171,16 @@ pub fn addresses(a: Address) -> Vec<Address> {
 /// The key of the point `a` names: its canonical address, packed. `None` for
 /// a level outside the fine levels, which carry no key.
 pub fn key(a: Address) -> Option<u32> {
-    if !(FIRST_LEVEL..=LAST_LEVEL).contains(&a.level) || !a.is_valid() {
+    if !(FIRST_LEVEL..=MAX_LEVEL).contains(&a.level) || !a.is_valid() {
         return None;
     }
     let c = canonical(a);
+    if c.level == 12 {
+        let index = c.i * LEVEL_12_STRIDE + c.j;
+        return Some(
+            (c.face as u32) << 26 | (index >> 23) << 24 | LEVEL_12_MARK | index & 0x7f_ffff,
+        );
+    }
     Some((c.face as u32) << 26 | ((c.level - FIRST_LEVEL) as u32) << 24 | c.i << 12 | c.j)
 }
 
@@ -166,11 +191,22 @@ pub fn unpack(key: u32) -> Option<Address> {
     if key >> 31 != 0 {
         return None;
     }
-    let a = Address {
-        face: (key >> 26) as u8,
-        level: ((key >> 24) & 0b11) as u8 + FIRST_LEVEL,
-        i: (key >> 12) & 0xfff,
-        j: key & 0xfff,
+    let field = (key >> 24) & 0b11;
+    let a = if key & LEVEL_12_MARK != 0 && field < 3 {
+        let index = field << 23 | key & 0x7f_ffff;
+        Address {
+            face: (key >> 26) as u8,
+            level: 12,
+            i: index / LEVEL_12_STRIDE,
+            j: index % LEVEL_12_STRIDE,
+        }
+    } else {
+        Address {
+            face: (key >> 26) as u8,
+            level: field as u8 + FIRST_LEVEL,
+            i: (key >> 12) & 0xfff,
+            j: key & 0xfff,
+        }
     };
     (a.is_valid() && canonical(a) == a).then_some(a)
 }
@@ -265,7 +301,7 @@ mod tests {
     /// the saves were written with.
     #[test]
     fn the_old_hash_collides_as_measured() {
-        let level = LAST_LEVEL;
+        let level = 11;
         let n = 1u32 << level;
         let mut hashes = Vec::with_capacity(20 * ((n - 1) * (n - 2) / 2) as usize);
         for face in 0..20u8 {
@@ -283,7 +319,7 @@ mod tests {
     /// no other point has it: the distinct keys are exactly the points.
     #[test]
     fn every_finest_key_is_its_own() {
-        let level = LAST_LEVEL;
+        let level = 11;
         let n = 1u32 << level;
         let mut keys = Vec::with_capacity(point_count(level) as usize + 64_000);
         for face in 0..20u8 {
@@ -300,7 +336,7 @@ mod tests {
 
     #[test]
     fn every_point_is_enumerated_once_and_unpacks_to_itself() {
-        for level in FIRST_LEVEL..=LAST_LEVEL {
+        for level in FIRST_LEVEL..=MAX_LEVEL {
             let mut count = 0u64;
             let mut last = None;
             each_point(level, |a| {
@@ -318,7 +354,12 @@ mod tests {
     /// it, so a cell on a seam gets one key from anchors on either side.
     #[test]
     fn every_edge_point_gets_one_key_from_either_side() {
-        let level = LAST_LEVEL;
+        for level in [11, MAX_LEVEL] {
+            edge_points_agree(level);
+        }
+    }
+
+    fn edge_points_agree(level: u8) {
         let n = 1u32 << level;
         let mut edges = 0;
         for (fa, a) in ICOSAHEDRON_FACES.iter().enumerate() {
@@ -395,7 +436,35 @@ mod tests {
         assert_eq!(key(a(7)), None);
         assert!(key(a(8)).is_some());
         assert!(key(a(11)).is_some());
-        assert_eq!(key(a(12)), None);
+        assert!(key(a(12)).is_some());
+        assert_eq!(key(a(13)), None);
+    }
+
+    /// A level-12 world's finest keys (`intro-cutscene` 23x): every point
+    /// one key, none shared with another point, none a key of levels 8 to
+    /// 11, and none with bit 31, which `NO_KEY` has.
+    #[test]
+    fn every_level_12_key_is_its_own_and_no_coarser_levels() {
+        let mut keys = Vec::with_capacity(point_count(12) as usize);
+        each_point(12, |a| {
+            let k = key(a).expect("a fine level");
+            assert_eq!(k >> 31, 0);
+            keys.push(k);
+        });
+        let total = keys.len();
+        keys.sort_unstable();
+        keys.dedup();
+        assert_eq!(keys.len(), total, "no two level-12 points share a key");
+        assert_eq!(keys.len() as u64, point_count(12));
+        for level in FIRST_LEVEL..=11 {
+            each_point(level, |a| {
+                let k = key(a).expect("a fine level");
+                assert!(
+                    keys.binary_search(&k).is_err(),
+                    "{a:?} shares a level-12 key"
+                );
+            });
+        }
     }
 
     /// A key's direction is the lattice's point: a face's corners are the

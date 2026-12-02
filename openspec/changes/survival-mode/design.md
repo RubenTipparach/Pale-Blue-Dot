@@ -2960,3 +2960,44 @@ nothing new for `docs/benchmarks/perf-backlog.md`).
   highlights the bucket, so what F uses is unclear (drinking works with
   either); a cold start on the trunk shows "Gather by hand" over the
   hypothermia leg, which a new player would read as the thing to do first.
+
+### Desert heat (2026-12-02): "90 degrees should be reachable on a desert near the equator during the day time"
+
+The owner, 2026-12-02: "90 degrees should be reachable on a desert near
+the equator during the day time". This answers the survey's open point
+from validation pass 4 (the world's feels stayed under 90 F, so heat
+stroke never happened on today's planet).
+
+- **Measured first** with a measurement instrument,
+  `atmosphere::tests::equator_desert_noon` (ignored; `cargo test -p
+  pbd-app --profile fast --lib equator_desert_noon -- --ignored
+  --nocapture`): a new world's shipped settled climate (level 5), stepped
+  hour by hour over two days from 09:00, sampling every 1 degree of
+  equatorial desert (|lat| <= 15) and of temperate fields (35 to 55
+  degrees) with the sun within 25 degrees of overhead, the feel computed by
+  the body's own `temperature::feel`. Cloud session, CPU only; no frame
+  numbers involved.
+- **Before:** equatorial desert near noon, 1742 samples: air mostly 15 to
+  27 C, sun about 760 to 820 W/m^2, feel median **24.3 C (75.7 F)**,
+  hottest 35.7 C. A desert noon rarely passed 90 F. Temperate fields: feel
+  median 17.2 C, hottest 26.7 C.
+- **Tuning:** the atmosphere's coarse grid stays as it is (its settled
+  climate is shipped and matched by its settings, and changing its physics
+  would move weather, rain and snow everywhere). Instead the feel gains a
+  desert term: on desert ground the sun counts
+  `body.feel.desert_sun_c_at_1000_wm2` (12 C at 1000 W/m^2) more on top of
+  `sun_c_at_1000_wm2` (6), for the sand's glare and the heat off it. Shade,
+  a roof, cloud (which already cuts the sunlight) and a hat's `sun_mult`
+  take it away as they take the sun. The biome is read with the world's own
+  rule (`survival::on_desert`, `planet_gen::biome_at` on the world's
+  terrain config), so nothing about terrain or biomes changes and this is
+  not a generator version: climate is derived and nothing is saved.
+- **After:** equatorial desert near noon feel median **33.7 C (92.7 F)**,
+  hottest 45.2 C (113 F); temperate fields unchanged, median 17.2 C. A
+  thirsty player in the equatorial desert sun now reaches the 90 F heat
+  stroke rule (validation pass 4); in the shade, under a roof or watered,
+  they do not.
+- **Pinned** by `an_equatorial_desert_noon_reaches_90_f_and_a_temperate_one_does_not`
+  (8 hours of noons: desert median >= 32.2 C, the temperate median more
+  than 6 C under it). The game's look is unchanged; the playtest in the
+  desert is the desktop session's.

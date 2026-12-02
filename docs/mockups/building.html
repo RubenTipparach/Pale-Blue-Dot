@@ -2,7 +2,7 @@
 <title>Hex House Builder</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&family=JetBrains+Mono:wght@400;600&family=VT323&display=swap">
 <style>
 /* Layout: the builder is the page's first screen; below it the rules it runs on, read top to bottom. House style of towns.html, blueprint cyan for ghosts. */
 :root{
@@ -219,6 +219,18 @@ select{font:14px var(--body);background:var(--raise);color:var(--ink);border:1px
   .plist{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}
 }
 @media (max-width:480px){.tab{font-size:15px;padding:7px 10px}.ptop{top:6px}.seg.auto .btn{font-size:12.5px;padding:3px 6px}.editbar{bottom:126px}}
+/* the Aerial view tab: the in-game lines in the game's own font */
+.aerial .stage{background:#0e1424}
+.aerial .dbg,.aerial .pill{font-family:"VT323",ui-monospace,monospace;font-size:19px;letter-spacing:.02em}
+.aerial .dbg{background:rgba(5,15,20,.55);padding:2px 8px;border-radius:3px}
+.aerial .seg.stages{display:grid;grid-template-columns:repeat(7,1fr);gap:3px;background:none;padding:0}
+.aerial .seg.stages .btn{padding:4px 0;text-align:center}
+.aerial .seg.auto{background:none;padding:0;flex-wrap:wrap}
+.aerial .btn:disabled{opacity:.4;cursor:not-allowed}
+.aerial .touchkeys{display:none}
+@media (pointer:coarse){.aerial .btn{min-height:44px}.aerial .touchkeys{display:block}.aerial .mousekeys{display:none}}
+@media (max-width:480px){.aerial .dbg{font-size:16px}}
+.aerial .reticle{position:absolute;left:50%;top:50%;width:14px;height:14px;margin:-7px 0 0 -7px;pointer-events:none;border-radius:50%;box-shadow:0 0 0 1px rgba(235,247,242,.75)}
 /* the Town walls tab */
 .walls .stage{background:#0e1424}
 .walls .seg.stages{display:grid;grid-template-columns:repeat(8,1fr);gap:3px;background:none;padding:0}
@@ -243,6 +255,7 @@ select{font:14px var(--body);background:var(--raise);color:var(--ink);border:1px
       <button class="tab" role="tab" data-tab="site" aria-selected="false">Site</button>
       <button class="tab" role="tab" data-tab="builder" aria-selected="false">Free building</button>
       <button class="tab" role="tab" data-tab="walls" aria-selected="false">Town walls</button>
+      <button class="tab" role="tab" data-tab="aerial" aria-selected="false">Aerial view</button>
     </nav>
   </header>
 
@@ -358,14 +371,37 @@ select{font:14px var(--body);background:var(--raise);color:var(--ink);border:1px
     </div>
   </section>
 
+  <section class="pane" id="pane-aerial" data-pane="aerial" hidden aria-label="Aerial view">
+    <div class="builder site aerial">
+      <div class="stage">
+        <canvas id="dcv" tabindex="0" aria-label="The coast from the aerial view. W A S D or drag to fly, the wheel or R to turn the blueprint, Enter to place, Esc to come back down."></canvas>
+        <div class="dbg" id="dtop"></div>
+        <div class="reticle" aria-hidden="true"></div>
+        <div class="ghostline"><span class="pill" id="dpill"></span></div>
+      </div>
+      <aside class="side" aria-label="Aerial view controls">
+        <div class="field"><span>Blueprint</span><div class="seg auto" id="dbps"></div></div>
+        <div class="field"><span>View</span><div class="seg"><button class="btn" id="dvAerial" aria-pressed="true">Aerial</button><button class="btn" id="dvEye" aria-pressed="false">Back down</button></div><button class="btn" id="dwalk">Walk here</button></div>
+        <div class="field"><span>Set out</span><div class="seg"><button class="btn" id="dtl" aria-label="Turn left">&#x21BA; Turn</button><button class="btn" id="dtr" aria-label="Turn right">Turn &#x21BB;</button></div><button class="btn go" id="dplace">Place</button></div>
+        <div class="field" id="dbuildF" hidden><span>Build stage</span><div class="seg auto stages" id="dstages"></div><div class="seg"><button class="btn" id="dprev">&#x2190; Back</button><button class="btn go" id="dnext">Next &#x2192;</button></div><div class="stepline" id="dstep"></div><button class="btn" id="dclear">Take the site up</button></div>
+        <div class="field"><span>Camera</span><div class="seg"><button class="btn" id="dcl" aria-label="Turn the view left">&#x21BA; View</button><button class="btn" id="dcr" aria-label="Turn the view right">View &#x21BB;</button><button class="btn" id="dhi">Higher</button><button class="btn" id="dlo">Lower</button></div></div>
+        <div class="field"><span>Go to</span><div class="seg auto" id="dspots"></div></div>
+        <div class="field"><span>Time</span><div class="seg"><button class="btn" id="dtNight" aria-pressed="true">22:00</button><button class="btn" id="dtDay" aria-pressed="false">14:00</button></div></div>
+        <div class="keys touchkeys">Drag to fly &middot; two fingers: pinch for height, twist to turn</div>
+        <div class="keys mousekeys"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or drag to fly &middot; <kbd>Q</kbd>/<kbd>E</kbd> or right-drag to turn &middot; wheel or <kbd>R</kbd> turns the blueprint &middot; <kbd>Z</kbd>/<kbd>X</kbd> higher, lower &middot; <kbd>Enter</kbd> place &middot; <kbd>Esc</kbd> back down</div>
+      </aside>
+    </div>
+  </section>
+
 </div>
 <dialog class="infomodal" id="modal" aria-labelledby="mtitle">
   <div class="mhead"><b id="mtitle">Hex House Builder (M6)</b><button id="mclose" aria-label="Close">&#x2715;</button></div>
-  <nav class="mnav"><a href="#m-about">About</a><a href="#m-planner">Planner</a><a href="#m-site">Site</a><a href="#m-tune">Tunables</a><a href="#m-free">Free building</a><a href="#m-walls">Town walls</a><a href="#p-h">Pieces</a><a href="#c-h">Checks</a><a href="#q-h">Questions</a></nav>
+  <nav class="mnav"><a href="#m-about">About</a><a href="#m-planner">Planner</a><a href="#m-site">Site</a><a href="#m-tune">Tunables</a><a href="#m-free">Free building</a><a href="#m-walls">Town walls</a><a href="#m-aerial">Aerial view</a><a href="#p-h">Pieces</a><a href="#c-h">Checks</a><a href="#q-h">Questions</a></nav>
   <div class="mbody">
     <h2 id="m-about">About</h2>
     <p>Building on the hex grid, from a plan. The owner, 2026-11-23: <q>Make presets for houses and buildings too. I want the player to be able to design structures and build according to blue prints. That way we avoid the jankiness of free building. Buildings can be modified mid builds in the building planner too. Please mock this up so I can fine tune it.</q> The OpenSpec change is <code>building-planner</code> (phase 3); it builds on <code>player-building</code>, whose build mode is the <b>Free building</b> tab. Everything on this page is proposed, not built.</p>
-    <p>Four tabs, one 3D view at a time: <b>Planner</b> (the drafting table's screen, drawn flat as the game's screen would be), <b>Site</b> (the plan set out and built in the world, in 3D), <b>Free building</b> (today's single-piece builder) and <b>Town walls</b> (a town wall and a well round a hamlet; phase 4a). The open tab is in the link: <code>#planner</code>, <code>#site</code>, <code>#builder</code>, <code>#walls</code>. Only the open tab's view is made and drawn; a 3D view is made the first time its tab opens.</p>
+    <p>Five tabs, one 3D view at a time: <b>Planner</b> (the drafting table's screen, drawn flat as the game's screen would be), <b>Site</b> (the plan set out and built in the world, in 3D), <b>Free building</b> (today's single-piece builder), <b>Town walls</b> (a town wall and a well round a hamlet; phase 4a) and <b>Aerial view</b> (the yards for ships and aircraft, set out from a view over the player; phase 5). The open tab is in the link: <code>#planner</code>, <code>#site</code>, <code>#builder</code>, <code>#walls</code>, <code>#aerial</code>. Only the open tab's view is made and drawn; a 3D view is made the first time its tab opens.</p>
+    <p><b>Where the planner is for.</b> The owner, 2026-12-02: <q>the house builder is mainlty for outside of the town. the town itself should be preplanned with buildings from the start</q>. The planner and its presets are for building out in the world, beyond a town: a homestead, a farm, a camp, a yard. A town is laid out with its buildings from the start, by the world, and is not drawn in the planner.</p>
     <p>Sizes are the engine's: a cell is 2.833 m flat to flat, a layer 1 m, a storey 3 layers. Walls, floors, roofs and ground are the game's own textures (the settlement set and the terrain atlas, sampled nearest); the goods in the bill of materials are the game's own pack icons.</p>
 
     <h2 id="m-planner">Planner</h2>
@@ -408,6 +444,19 @@ select{font:14px var(--body);background:var(--raise);color:var(--ink);border:1px
       <li><b>The well</b> (design 18, the owner's: <q>make the wells part of the building planner too</q>): the planner's <b>well</b> preset, a fieldstone shaft 4 layers down (<code>well_depth</code>) with water at its foot, a parapet ring with a rounded coping, posts and a windlass; <b>Well house</b> is the same under a shingle roof on four posts. A well fills a bucket with fresh water and serves 16 residents of its town (<code>town-growth</code>). <b>Well</b> in Look at goes to it.</li>
       <li><b>At 22:00</b> the gate's two lanterns, the braziers on the walk, the houses' windows and door lamps, the street lamps, the well's lamp and the towers' slits each light what is near them; while it is a site, a works brazier inside the gate. The moon is as dim as the game's night. <b>14:00</b> is the sun. Only the flames move.</li>
       <li>Mockup-only: the gate doors are plain planks (their iron bands go in a door texture in the game), the palisade's logs, the lanterns, braziers and windlass are drawn in code here (baked models in the game). Screenshots: <code>docs/screenshots/town-walls/</code>, software rendered in a cloud session.</li>
+    </ul>
+    <h2 id="m-aerial">Aerial view (the yards)</h2>
+    <p>The owner, 2026-12-02: <q>airships require a hangar to build them, shipyards are required for building ships, and must be built next to the ocean (or on that elevation next to ocean</q>, and <q>so we should focus on the contruction kit for those, allow a player to go into "drone" mode and plot a location for these buildings blue prints. the exact blueprint must be used for these structures</q>. The OpenSpec change is <code>vehicle-yards</code> (design 7 and 8, phase 5). Everything in this tab is proposed, not built.</p>
+    <ul>
+      <li><b>Fixed blueprints.</b> The shipyard, the hangar and the airship hangar are each one blueprint, used exactly as drawn: no size, no kit, no editing, no copy saved as yours, and a site set out from one cannot be changed mid-build. A yard works only once every piece is built: the ship builder opens at the shipyard's office, the aircraft builder at a hangar's bench.</li>
+      <li><b>The shipyard</b> is the drydock of M23: a basin 10 cells by 5 rows cut 7 layers below the sea, its walls stepped (an altar at 4 layers), keel blocks down the middle, a caisson gate on the seaward end, crane rails on both copings and a gantry over the dock, a pump house at its head and the yard office to the north. <b>The hangar</b> is a 6 by 4 cell bay under an iron barrel roof with two big doors and the bench, and an apron. <b>The airship hangar</b> is 12 by 5 cells and 20 m tall, its doors clearing an airship's envelope, with a 15 m mooring mast out on the field.</li>
+      <li><b>The aerial view.</b> The owner: <q>I'm asking for a camera system to not move too far away from the player, but provide an aerial view</q>, <q>I dont want it to be called literal drone</q> and <q>50 m is max distance</q>. With a yard chosen in build mode, a key lifts the view about 30 m (<code>aerial_height_m</code>) over the player's head, looking down at 55 degrees. It is just a camera, nothing drawn: it slides at most 50 m (<code>aerial_reach_m</code>) across the ground from the player (the faint ring), a hard stop. The player stays where they stood. To set a yard out further away, the player walks there first: <b>Walk here</b> walks them to the view's aim (or the nearest dry cell to it), and the ring moves with them. <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or a drag fly it, <kbd>Q</kbd>/<kbd>E</kbd> or a right-drag turn it, the wheel or <kbd>R</kbd> turns the blueprint a sixth, <kbd>Z</kbd>/<kbd>X</kbd> raise and lower it (20 to 45 m), <kbd>Enter</kbd> places it and <kbd>Esc</kbd> comes back down. It is the planner's view, not an item or a creature.</li>
+      <li><b>Checked live.</b> The whole blueprint is a ghost under the view's aim, its footprint green where it may go. Refused, it turns red and names the first rule it breaks, in order: <i>Needs dry ground</i> (part of it under water), <i>Too steep here</i> (more than 2 layers between its highest and lowest cell), <i>Something is in the way</i> (a tree), then the shipyard's own: <i>Too high above the sea</i> (ground more than 2 layers over it) and <i>Needs the ocean beside it</i> (no sea within a cell of the gate; a lake or a river is not the ocean). For a shipyard the sea cells within reach of the gate are marked amber on the water.</li>
+      <li><b>Place</b> sets the site out at no cost: stakes with dyed cloth at its corners and lime lines along its edges. The build stages then show it go up piece by piece, unbuilt parts a cyan ghost, as the Site tab's; <b>Take the site up</b> clears it.</li>
+      <li><b>Go to</b> walks the player to a spot within the tether and shows each answer: <b>Coast</b> (a shipyard allowed), <b>Lake</b> (refused: needs the ocean), <b>Cliff</b> (refused: too high above the sea), <b>Field</b> (a hangar) and <b>Airship field</b>. The links take <code>?spot=coast</code> (or <code>lake</code>, <code>cliff</code>, <code>field</code>, <code>airship</code>), <code>&amp;place=1&amp;stage=6</code> to show it built, <code>&amp;view=eye</code> for the player's eyes and <code>&amp;t=day</code>, with <code>#aerial</code>.</li>
+      <li><b>The coast</b> is the game's cells, 2.833 m flat to flat and 1 m a layer: sea from shallows to deep, a beach at the sea's height, a field two layers up, a cliff seven layers up in the south, hills in the south-west and a lake above the sea in the north-west. Ground, stone, flags, boards, iron and slate are the game's own textures, sampled nearest.</li>
+      <li><b>Lit at night</b> by the player's lantern and two path lamps, and once built by the yard's lamps, the office's and pump house's windows and door lamps, each lighting what is near it wherever the view is; the moon is as dim as the game's.</li>
+      <li>Mockup-only: the gate, gantry, keel blocks, doors and mast are drawn in code here; in the game they are baked models (CLAUDE.md, "Models are baked"), and the basin, walls and floors are the terrain's and the planner's own pieces. Screenshots: <code>docs/screenshots/mockup-building/aerial-*.png</code>, software rendered (SwiftShader) in a cloud session.</li>
     </ul>
     <h2 id="m-free">Free building</h2>
     <p class="lede">Walls on cell edges, floors in cells, a storey every three layers: the town's own cut, put in the player's hands. Pick a piece, aim at the plot, click. The ghost is green when the town's rules accept it and red with the reason when they do not. It is night, so what you build is lit by the lanterns you place.</p>
@@ -1036,3 +1085,4 @@ for (const b of document.querySelectorAll("[data-kit2]")) b.addEventListener("cl
 </script>
 <script src="building/planner.js?v=4"></script>
 <script src="building/walls.js?v=1"></script>
+<script src="building/aerial.js?v=1"></script>

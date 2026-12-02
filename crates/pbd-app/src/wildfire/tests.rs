@@ -248,7 +248,7 @@ fn a_placed_torch_goes_out_in_forced_rain_and_a_roof_keeps_one_lit() {
     }
     let set = lod::generate_fine_live(
         anchor(),
-        lod::BAND_M,
+        lod::band_m(),
         lod::REGEN_DISTANCE_M,
         &crate::config::ColumnSettings::default(),
         &edits,
@@ -315,7 +315,7 @@ fn a_placed_torch_goes_out_in_forced_rain_and_a_roof_keeps_one_lit() {
 #[test]
 fn standing_in_fire_hurts_and_animals_flee() {
     let cfg = FireConfig::shipped();
-    let at = anchor().as_dvec3() * f64::from(PLANET_RADIUS);
+    let at = anchor().as_dvec3() * f64::from(planet_radius());
     let now = FireNow {
         flames: vec![Flame {
             key: 1,
@@ -362,7 +362,7 @@ fn an_out_torch_is_drawn_dark_and_lights_nothing() {
     });
     let mut set = lod::generate_fine_live(
         anchor(),
-        lod::BAND_M,
+        lod::band_m(),
         lod::REGEN_DISTANCE_M,
         &crate::config::ColumnSettings::default(),
         &edits,
@@ -382,7 +382,7 @@ fn an_out_torch_is_drawn_dark_and_lights_nothing() {
     assert_eq!(set.columns.out_torches().len(), 1, "and is still drawn");
     let eye = Vec3::from_slice(&fine.set.finest_records()[record].direction_height[..3])
         .normalize()
-        * (PLANET_RADIUS + 2.0);
+        * (planet_radius() + 2.0);
     let near = crate::held::placed::near_torches(&set.columns, eye, 50.0);
     assert!(
         near.iter()
@@ -528,7 +528,7 @@ fn find_dry_grassland() {
                 Vec3::from_slice(&r.direction_height[..3])
                     .normalize()
                     .angle_between(d)
-                    * PLANET_RADIUS
+                    * planet_radius()
                     < 30.0
             })
             .map(|r| r.key())

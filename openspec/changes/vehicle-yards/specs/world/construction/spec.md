@@ -68,3 +68,29 @@ slew, trolley and hoist controls, and the camera's mouse look SHALL stay raw.
 
 - **WHEN** the same crane lifts 8 t at 10 m
 - **THEN** the lift is allowed, and 9 t at 10 m is refused by the hook limit
+
+### Requirement: Yards are built from fixed blueprints set out from the aerial view
+
+The shipyard, the hangar and the airship hangar SHALL each be built from one
+fixed blueprint, used exactly: the planner SHALL show it without letting it be
+edited, a site set out from it SHALL NOT be changed mid-build, and a yard
+SHALL work only once every piece of its blueprint is built. The player SHALL
+set a yard's site out from the aerial view, an aerial view held within
+`aerial_reach_m` across the ground and `aerial_height_m` above the player, with the whole blueprint as a ghost checked live
+against the world and the yard's own siting rules.
+
+#### Scenario: A yard's blueprint cannot be edited
+
+- **WHEN** the player opens the shipyard's blueprint in the planner
+- **THEN** it is shown with no tools to change it and no way to save a copy
+
+#### Scenario: A part-built shipyard builds no ship
+
+- **WHEN** a shipyard site has pieces still to build
+- **THEN** its office does not open the ship builder
+
+#### Scenario: The aerial view sets out a shipyard on the coast
+
+- **WHEN** the player in the aerial view aims the shipyard at a sea shore at the
+  sea's height and presses Place
+- **THEN** the site is set out there and the view drops back to the player

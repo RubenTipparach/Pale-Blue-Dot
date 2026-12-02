@@ -80,7 +80,7 @@ pub struct PlantView {
 /// A 32 x 32 tile as an image: the kit tile's texels, `cut` by the leaf
 /// mask where it is one. Image rows run down from v = 0, the shader's
 /// `at_uv` up from the bottom, so row `r` is the tile's row `31 - r`.
-fn tile_image(tex: &Textures, tile: Tex, cut: Option<u32>, olive: bool) -> Image {
+pub(super) fn tile_image(tex: &Textures, tile: Tex, cut: Option<u32>, olive: bool) -> Image {
     let mut rgba = Vec::with_capacity(32 * 32 * 4);
     for r in 0..32u32 {
         for x in 0..32u32 {
@@ -114,7 +114,7 @@ fn tile_image(tex: &Textures, tile: Tex, cut: Option<u32>, olive: bool) -> Image
 }
 
 /// A run of the model's triangles as a mesh.
-fn part_mesh(verts: &[tree_kit::TreeVertex]) -> Mesh {
+pub(super) fn part_mesh(verts: &[tree_kit::TreeVertex]) -> Mesh {
     Mesh::new(
         bevy::mesh::PrimitiveTopology::TriangleList,
         RenderAssetUsages::default(),

@@ -252,6 +252,19 @@ impl TownGround {
         self
     }
 
+    /// This ground with its footprint and its margin paved in `top`: a city
+    /// world's towns (`intro-cutscene` design 23y), whose streets, yards and
+    /// the ground between them are stone, so a city reads from orbit.
+    /// Derived, as the ground is; the town's record does not change.
+    pub fn paved(mut self, top: Material) -> Self {
+        for cell in &mut self.cells {
+            if cell.ring != GroundAt::OUTSIDE {
+                cell.top = Some(top);
+            }
+        }
+        self
+    }
+
     pub fn with_lamps(mut self, lamps: Vec<Lamp>) -> Self {
         self.lamps = lamps;
         self

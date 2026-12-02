@@ -454,7 +454,7 @@ fn the_blocks_are_the_nodes() {
 fn networks_on_the_planets_cells() {
     let a = crate::cell_key::key(crate::cell_key::Address {
         face: 0,
-        level: crate::cell_key::LAST_LEVEL,
+        level: crate::roads::LEVEL,
         i: 100,
         j: 100,
     });

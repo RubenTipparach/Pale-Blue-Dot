@@ -54,6 +54,12 @@ struct Params {
     flora_biome: array<vec4<f32>,8>, // per biome: fern weight, mushroom weight, flower bits, deciduous
     tuft_ramps: array<vec4<u32>,8>,  // per biome: the tuft's three tones 0xRRGGBB, w red caps
     plant_means: array<vec4<u32>,8>, // `flora-v2` 9.2, 9.6: per biome the leaves, bark, stone tiles' means 0xRRGGBB, w fruit bits (low 16), tree table (high 16)
+    // `intro-cutscene` 23y: the world's tree mix per biome (x the species
+    // count and the species, 4 bits each over the count's 4; yzw the first
+    // three cumulative shares, f32 bits), and x its cactus density, y its
+    // krummholz species (0xff none), z the tallest tree's reach (f32 bits).
+    tree_mix: array<vec4<u32>,8>,
+    flora_world: vec4<u32>,
     flora_fall: vec4<f32>,     // 9.4, 9.6: x leaf fall, y gathered under trees, z leaf size, w fruit chance
     tree_fade: array<vec4<f32>,2>, // `flora-v2` 13.3: the point the trees' cross-fade runs from (w its progress 0..1), the point it runs to
     night: vec4<f32>,          // `night-lights-from-space`: x how many far lights `night_lights` holds
@@ -63,6 +69,7 @@ struct Params {
     clutter_taken: array<vec4<u32>,16>, // `gather-by-hand`: cells with a piece taken, two a lane (id, a sink byte a piece), zero empty
     shake: vec4<u32>,          // `tree-punch-shake`: x the worked tree's id, y its last hit's time (f32 bits), z one once hit, w spare
     carried: array<vec4<f32>,8>, // `glowing-mushrooms`: the carried lights, two a light (`carried_light`)
+    sun_tint: vec4<f32>,       // `intro-cutscene` 23y: the world's star's tint on its light (ones on Tenebris)
 }
 // The weather maps (`planet_weather.rs`): cover, cloud top, rain and optical
 // depth per place, the wind aloft, the overlay; one sampler.
@@ -1017,7 +1024,17 @@ fn prism_vertex(part: u32, base: vec3<f32>, up: vec3<f32>, tangent: vec3<f32>,
 const NEAR_TREE_FIRST_VERTEX: u32 = 1048576u;
 const NEAR_CAP: u32 = 4096u;
 const KIT_SPECIES_WORDS: u32 = 16u;
-const KIT_VARIANT_BASE: u32 = 144u;
+const KIT_VARIANT_BASE: u32 = 240u;
+// The last species index (`pbd_core::tree_kit::SPECIES`), and the kit's own
+// tiles' count (`KIT_TILES`).
+const KIT_LAST_SPECIES: u32 = 14u;
+const KIT_TILES: u32 = 4u;
+// A crown that burns at night (`intro-cutscene` 23y): the species' flag bit,
+// and its pink, the mockup's cap 0xe89aaa (Sequoia's glowing caps).
+const TREE_GLOW_FLAG: u32 = 8u;
+const GLOW_PINK_RGB: vec3<f32> = vec3<f32>(1.0, 0.42, 0.55);
+// Solid cards: a mushroom's cap keeps every texel (`tree_kit::SOLID_MASK`).
+const SOLID_MASK: u32 = 5u;
 const KIT_VARIANT_WORDS: u32 = 16u;
 const KIT_VERTEX_WORDS: u32 = 6u;
 const TREE_VARIANTS: u32 = 4u;
@@ -1063,18 +1080,22 @@ fn kit_v3(i: u32) -> vec3<f32> { return vec3(kit_f(i), kit_f(i + 1u), kit_f(i + 
 // `tree_species`, the same lines (`pbd_core::tree_kit::pick`).
 fn tree_species(id: u32, word: u32) -> u32 {
     // `mountain-ground` design 12: krummholz at a version 15 tree line
-    // (`pbd_core::flora::KRUMMHOLZ_BIT`), the ninth near draw.
-    if ((word >> KRUMMHOLZ_BIT) & 1u) == 1u { return 8u; }
-    let biome = tree_biome(word);
+    // (`pbd_core::flora::KRUMMHOLZ_BIT`), the world's krummholz species
+    // where it has one (`intro-cutscene` 23y).
+    if ((word >> KRUMMHOLZ_BIT) & 1u) == 1u && params.flora_world.y != 0xffu {
+        return params.flora_world.y;
+    }
+    // The world's mix (`pbd_core::flora_kit::Roster::packed_mix`): the first
+    // species whose cumulative share the roll is under, else the last.
+    let mix = params.tree_mix[min(tree_biome(word), 7u)];
+    let count = mix.x & 0xfu;
+    if count == 0u { return 0u; }
     let r = roll(id, SALT_SPECIES);
-    if biome == 1u { return 4u; }
-    if biome == 2u { return select(1u, 0u, r < 0.6); }
-    if biome == 3u { return 7u; }
-    if biome == 4u { return select(3u, 2u, r < 0.55); }
-    if biome == 5u { return select(1u, 6u, r < 0.75); }
-    if biome == 6u { return 5u; }
-    if biome == 7u { return select(1u, 5u, r < 0.85); }
-    return 0u;
+    let shares = vec3(bitcast<f32>(mix.y), bitcast<f32>(mix.z), bitcast<f32>(mix.w));
+    for (var k = 0u; k < count - 1u; k++) {
+        if k < 3u && r < shares[k] { return (mix.x >> (4u + 4u*k)) & 0xfu; }
+    }
+    return (mix.x >> (4u + 4u*(count - 1u))) & 0xfu;
 }
 // `mountain-ground` design 12: the record's tree-line thinning and the
 // krummholz bit (`pbd_core::flora::TREE_LINE_SHIFT`, `KRUMMHOLZ_BIT`),
@@ -1102,7 +1123,7 @@ fn tree_frame(id: u32, word: u32, base: vec3<f32>, axis: vec3<f32>, tangent: vec
     // stands 5 to 8 m, and krummholz all lean one way.
     var size = 0.85 + roll(id, SALT_SIZE)*0.35;
     if tree_biome(word) == 6u { size = 0.55 + roll(id, SALT_SIZE)*0.3; }
-    if t.species == 8u {
+    if ((word >> KRUMMHOLZ_BIT) & 1u) == 1u && params.flora_world.y != 0xffu {
         turn = (roll(id, SALT_TURN) - 0.5)*0.6;
         size = 0.85 + roll(id, SALT_SIZE)*0.35;
     }
@@ -2196,6 +2217,19 @@ fn pixel_tile(uv: vec2<f32>, tile: vec2<f32>, slot: u32) -> vec3<f32> {
     return textureLoad(atlas,vec2<i32>(sheet_uv*vec2<f32>(textureDimensions(atlas))),0).rgb;
 }
 
+// A tile's mean colour, from nine of its texels: what a visited world's
+// ground fades to at range (`intro-cutscene` 23y), its own sheet's palette
+// rather than Tenebris's constant means.
+fn tile_mean(tile: vec2<f32>, slot: u32) -> vec3<f32> {
+    var sum = vec3(0.0);
+    for (var i = 0u; i < 3u; i++) {
+        for (var j = 0u; j < 3u; j++) {
+            sum += pixel_tile(vec2((f32(i) + 0.5)/3.0, (f32(j) + 0.5)/3.0), tile, slot);
+        }
+    }
+    return sum/9.0;
+}
+
 // Which sheet a biome draws from, as the app packed it.
 fn tileset_slot(biome: u32) -> u32 {
     let row = params.tilesets[biome/4u];
@@ -2578,6 +2612,12 @@ fn flora_albedo(input: VertexOut, albedo_in: vec3<f32>, grain: f32, variation: f
     if cap == MUSH_STEM_CODE { albedo = vec3(0.72, 0.66, 0.52)*(0.8 + 0.4*grain); }
     if cap == FRUIT_CODE { albedo = fruit_colour(input.uv, fruit_pixel(input.uv)); }
     if cap == CAP_BROWN_CODE { albedo = vec3(0.30, 0.16, 0.07)*(0.7 + 0.6*grain); }
+    // `intro-cutscene` 23y: Sequoia's pale pink caps (the mockup's 0xe89aaa),
+    // where its roster says (`tuft_ramps.w` 2), on a paler stem.
+    if params.tuft_ramps[biome].w == 2u {
+        if cap == CAP_BROWN_CODE { albedo = rgb8(0xe89aaau)*(0.85 + 0.3*grain); }
+        if cap == MUSH_STEM_CODE { albedo = rgb8(0xf0e4d8u)*(0.85 + 0.3*grain); }
+    }
     if cap == CAP_RED_CODE {
         // White flecks on the red: a few texels of the cap's own grid.
         let fleck = random(input.seed*7u + u32(floor(input.uv.x*6.0)) + u32(floor(input.uv.y*6.0))*13u) < 0.2;
@@ -2819,7 +2859,7 @@ fn fruit_colour(uv: vec2<f32>, tone: u32) -> vec3<f32> {
 
 // ---- `flora-v2` design 10: the detailed trees' pixels ----
 
-const KIT_TILE_BASE: u32 = 720u;
+const KIT_TILE_BASE: u32 = 1200u;
 // A near leaf card's mean root-to-tip shade (`mix(0.45, 1, ao)` over the
 // mockup's 0.7 at the root to 1 at the tip) is the species header's word 11
 // (`pbd_core::tree_kit::near_crown_shade`): 0.87, and lower on a conifer,
@@ -2847,7 +2887,7 @@ fn tree_texel(tex: u32, uv: vec2<f32>) -> vec3<f32> {
         let p = vec2(((sheet%4u)*128u + col*32u + x)*k, ((sheet/4u)*128u + row*32u + y)*k);
         return textureLoad(atlas, vec2<i32>(p), 0).rgb;
     }
-    let w = kit[KIT_TILE_BASE + min(tex, 3u)*1024u + y*32u + x];
+    let w = kit[KIT_TILE_BASE + min(tex, KIT_TILES - 1u)*1024u + y*32u + x];
     return pow(unpack4x8unorm(w).rgb, vec3(2.2));
 }
 
@@ -2855,6 +2895,7 @@ fn tree_texel(tex: u32, uv: vec2<f32>) -> vec3<f32> {
 // (1 leaves alternating up a twig, 2 a needle spray, 4 a frond). v = 0 is
 // the root edge, on the branch.
 fn leaf_mask(uv: vec2<f32>, m: u32) -> bool {
+    if m == SOLID_MASK { return true; }
     let q = (floor(clamp(uv, vec2(0.0), vec2(0.999))*32.0) + 0.5)/32.0;
     let x = q.x - 0.5;
     let y = q.y;
@@ -2899,12 +2940,12 @@ fn leaf_mask(uv: vec2<f32>, m: u32) -> bool {
 }
 
 fn tree_header(input: VertexOut) -> u32 {
-    let species = min((input.material >> SPECIES_SHIFT) & 0xfu, 8u);
+    let species = min((input.material >> SPECIES_SHIFT) & 0xfu, KIT_LAST_SPECIES);
     let variant = (input.material >> VARIANT_SHIFT) & 3u;
     return KIT_VARIANT_BASE + (species*TREE_VARIANTS + variant)*KIT_VARIANT_WORDS;
 }
 fn tree_flags(input: VertexOut) -> u32 {
-    return kit[min((input.material >> SPECIES_SHIFT) & 0xfu, 8u)*KIT_SPECIES_WORDS + 3u];
+    return kit[min((input.material >> SPECIES_SHIFT) & 0xfu, KIT_LAST_SPECIES)*KIT_SPECIES_WORDS + 3u];
 }
 
 // A baked impostor's pixel (design 10.3): the view in the uv's integer part,
@@ -2956,7 +2997,7 @@ fn impostor_relief(input: VertexOut, level_in: vec3<f32>) -> vec3<f32> {
     // own over the mean, and bark its own.
     let ao = mix(0.45, 1.0, f32(word >> 24u)/255.0);
     let crown = (kit[index] >> 24u) == 255u;
-    let sh = min((input.material >> SPECIES_SHIFT) & 0xfu, 8u)*KIT_SPECIES_WORDS;
+    let sh = min((input.material >> SPECIES_SHIFT) & 0xfu, KIT_LAST_SPECIES)*KIT_SPECIES_WORDS;
     impostor_shade = mix(1.0, select(ao, ao/near_crown_shade(sh), crown), k);
     return normalized(mix(standing, baked, k));
 }
@@ -3035,12 +3076,12 @@ fn tree_snow(input: VertexOut, albedo: vec3<f32>, code: u32, deciduous: bool) ->
 // a baked impostor's pixel; with the season laid on live, and its snow.
 fn tree_albedo(input: VertexOut) -> vec3<f32> {
     let code = input.material & 0xffu;
-    let flags = kit[min((input.material >> SPECIES_SHIFT) & 0xfu, 8u)*KIT_SPECIES_WORDS + 3u];
+    let flags = kit[min((input.material >> SPECIES_SHIFT) & 0xfu, KIT_LAST_SPECIES)*KIT_SPECIES_WORDS + 3u];
     return tree_snow(input, tree_albedo_bare(input), code, (flags & 1u) != 0u);
 }
 fn tree_albedo_bare(input: VertexOut) -> vec3<f32> {
     let code = input.material & 0xffu;
-    let sh = min((input.material >> SPECIES_SHIFT) & 0xfu, 8u)*KIT_SPECIES_WORDS;
+    let sh = min((input.material >> SPECIES_SHIFT) & 0xfu, KIT_LAST_SPECIES)*KIT_SPECIES_WORDS;
     let flags = kit[sh + 3u];
     let deciduous = (flags & 1u) != 0u;
     let tree = random(input.seed);
@@ -3092,7 +3133,7 @@ fn tree_dropped(input: VertexOut) -> bool {
     if code == IMPOSTOR_CODE && (impostor_pixel(input) >> 24u) < 128u { return true; }
 #ifndef SHADOW_NO_LEAF
     if code == TREE_LEAF_CODE {
-        let sh = min((input.material >> SPECIES_SHIFT) & 0xfu, 8u)*KIT_SPECIES_WORDS;
+        let sh = min((input.material >> SPECIES_SHIFT) & 0xfu, KIT_LAST_SPECIES)*KIT_SPECIES_WORDS;
         if !leaf_mask(input.uv, select(kit[sh + 2u], VINE_MASK, input.split.z < -0.5)) { return true; }
         if (kit[sh + 3u] & 1u) != 0u
             && h12(vec2(floor(input.split.y*255.0), f32(input.seed & 1023u))) < season_at(normalized(input.position)).y {
@@ -3198,7 +3239,7 @@ fn airmass(e: f32) -> f32 {
 }
 fn sun_air(e: f32) -> vec3<f32> {
     let t = exp(-(SKY_TAU + SKY_TAU_M)*airmass(e));
-    return t/SUN_NORM*SUN_NOW*smoothstep(-0.02, 0.01, e);
+    return t/SUN_NORM*SUN_NOW*smoothstep(-0.02, 0.01, e)*params.sun_tint.rgb;
 }
 // L2: irradiance (over pi) from the sky's nine coefficients, for a normal
 // already in the local frame (y up, the sun in the x-y plane); `deck` mixes
@@ -3729,13 +3770,14 @@ fn finish(lit: vec3<f32>, radial: vec3<f32>, toward_camera: vec3<f32>,
     // rain (up to `rain_fog_mult`), and hazes toward the overcast sky.
     let haze_density = 0.00036*(1.+cover*params.rain[4].z)
         *mix(1.,params.rain[4].w,clamp(params.weather.y,0.,1.));
-    let fog = (1.-exp(-distance_to_camera*haze_density))*air*daylight*skylight;
+    // `rain[5].z`: the world's air, none on an airless world (no haze, no limb).
+    let fog = (1.-exp(-distance_to_camera*haze_density))*air*daylight*skylight*params.rain[5].z;
     color=mix(color,ground_sky(sun_elevation,cover),fog*0.55);
     // `lighting-perf` 2.8: what the haze leaves of anything added before it,
     // for the half-size reflections' compose.
     split_k = 1.-fog*0.55;
     let rim = pow(1.-clamp(dot(radial,toward_camera),0.,1.),4.);
-    color+=vec3(0.07,0.16,0.25)*rim*(0.25+0.75*daylight)*(1.-air)*0.55*skylight;
+    color+=vec3(0.07,0.16,0.25)*rim*(0.25+0.75*daylight)*(1.-air)*0.55*skylight*params.rain[5].z;
     return vec4(color,water_over);
 }
 
@@ -4133,13 +4175,24 @@ fn shade_terrain(input: VertexOut) -> vec4<f32> {
     // is what makes a sward read as lush rather than as flat green paper.
     // A marked cap carries its band in `shade` (design 39a), not a shade.
     let marked = input.kind == 0u && input.shade > MARK_SHADE*0.5;
+    // A visited world's ground fades to its own sheet's palette (`rain[5].w`,
+    // set while another world's sheets are drawn).
+    if params.rain[5].w > 0.5 && (input.kind==0u || input.kind==1u || input.kind==4u)
+        && distance_to_camera > 180. {
+        far = tile_mean(tile, slot);
+    }
     var albedo = mix(art,far,smoothstep(180.,1400.,distance_to_camera))
         *cell_variation*select(input.shade, 1.0, marked);
     // A lamp's parts: iron, wax, and a lantern's glass while it is out, with
     // the stone tile's grain left in so they are pixel art and not paint.
     let grain = dot(art, vec3(0.299, 0.587, 0.114));
     let up = dot(n, radial);
-    if cap == BLOOM_CODE { albedo = vec3(0.55, 0.90, 0.82)*(0.75 + 0.5*grain); }
+    // A world of pink caps (`intro-cutscene` 23y) grows its glowing flower
+    // pink as well, by day and at night.
+    let pink_world = params.tuft_ramps[min((input.material >> 8u) & 0xffu, 7u)].w == 2u;
+    if cap == BLOOM_CODE {
+        albedo = select(vec3(0.55, 0.90, 0.82), rgb8(0xf4b8c4u), pink_world)*(0.75 + 0.5*grain);
+    }
 #ifndef TERRAIN_OFF_SEASON
     albedo = flora_albedo(input, albedo, grain, cell_variation);
 #endif
@@ -4305,8 +4358,18 @@ fn shade_terrain(input: VertexOut) -> vec4<f32> {
     // tip. The tile's grain is left in both.
     // A glowing flower's head at night: its own cool light, whatever the
     // field around it holds.
+    // `intro-cutscene` 23y: Sequoia's pink caps burn at night, the giant
+    // mushrooms' crowns (the species' glow flag) and the small caps of its
+    // ground cover alike, at the glowing flower's gain.
+    let glow_tree = input.kind == 2u && (tree_flags(input) & TREE_GLOW_FLAG) != 0u
+        && (cap == TREE_LEAF_CODE || (cap == IMPOSTOR_CODE && (impostor_pixel(input) >> 24u) == 255u));
+    let glow_cap = cap == CAP_BROWN_CODE
+        && params.tuft_ramps[min((input.material >> 8u) & 0xffu, 7u)].w == 2u;
+    if glow_tree || glow_cap {
+        color = max(color, GLOW_PINK_RGB*(0.85 + 0.3*grain)*GLOW_HEAD_GAIN*(1.0 - daylight));
+    }
     if lamp > LAMP_BLOOM - 0.25 {
-        color = GLOW_HEAD_RGB*(0.85 + 0.3*grain)*GLOW_HEAD_GAIN;
+        color = select(GLOW_HEAD_RGB, GLOW_PINK_RGB, pink_world)*(0.85 + 0.3*grain)*GLOW_HEAD_GAIN;
     } else if input.kind == KIND_LAMP && lamp > LAMP_PANES - 0.5 {
         if lamp > LAMP_FLAME - 0.5 {
             let height = clamp((lamp - LAMP_FLAME)/FLAME_RISE, 0.0, 1.0);

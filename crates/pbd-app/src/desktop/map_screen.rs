@@ -36,7 +36,7 @@ use bevy::window::PrimaryWindow;
 use pbd_app::atmosphere::{Air, MAP_SIZE, WeatherMaps};
 use pbd_app::flight_view::PilotShip;
 use pbd_app::overlay::{OverlayMode, RAMPS, overlay_rgba, overlay_texels};
-use pbd_app::planet::{PLANET_RADIUS, terrain_config};
+use pbd_app::planet::{planet_radius, terrain_config};
 use pbd_app::saves::WorldSave;
 use pbd_app::sky::Sun;
 use pbd_app::ui_kit::Localized;
@@ -89,7 +89,7 @@ impl Default for MapView {
 
 /// The equator's length, metres.
 fn equator_m() -> f32 {
-    std::f32::consts::TAU * PLANET_RADIUS
+    std::f32::consts::TAU * planet_radius()
 }
 
 /// Screen pixels per turn at the closest zoom: a finest-level pixel four
@@ -588,9 +588,9 @@ pub fn launch_mark(
     for (k, metres) in launch.mark_east_m.iter().enumerate() {
         let a = (k as f32 * 72.0).to_radians();
         let along = east * a.cos() + north * a.sin();
-        let t = metres / PLANET_RADIUS;
+        let t = metres / planet_radius();
         if let Some(mark) =
-            pbd_core::map::Mark::set(up * t.cos() + along * t.sin(), at, PLANET_RADIUS)
+            pbd_core::map::Mark::set(up * t.cos() + along * t.sin(), at, planet_radius())
         {
             pbd_core::map::add_mark(&mut marks, mark);
         }
@@ -694,7 +694,7 @@ pub fn mark_click(
     let mut next = marks.to_vec();
     let at = geo::unproject(view.to_map(pointer, size));
     if let Some(mark) =
-        pbd_core::map::Mark::set(at, player.unwrap_or(at), pbd_app::planet::PLANET_RADIUS)
+        pbd_core::map::Mark::set(at, player.unwrap_or(at), pbd_app::planet::planet_radius())
     {
         pbd_core::map::add_mark(&mut next, mark);
     }
@@ -2168,32 +2168,38 @@ pub fn markers(
             MapMarker::Mark(k) => (
                 waypoints
                     .get(k)
-                    .map(|m| m.direction() * pbd_app::planet::PLANET_RADIUS),
+                    .map(|m| m.direction() * pbd_app::planet::planet_radius()),
                 None,
             ),
             MapMarker::Lost(k) => (
-                lost.get(k).map(|d| *d * pbd_app::planet::PLANET_RADIUS),
+                lost.get(k).map(|d| *d * pbd_app::planet::planet_radius()),
                 None,
             ),
             MapMarker::Trader(k) => (
-                traders.get(k).map(|d| *d * pbd_app::planet::PLANET_RADIUS),
+                traders
+                    .get(k)
+                    .map(|d| *d * pbd_app::planet::planet_radius()),
                 None,
             ),
             MapMarker::Parcel(k) => (
-                parcels.get(k).map(|d| *d * pbd_app::planet::PLANET_RADIUS),
+                parcels
+                    .get(k)
+                    .map(|d| *d * pbd_app::planet::planet_radius()),
                 None,
             ),
             MapMarker::Repair(k) => (
-                repairs.get(k).map(|d| *d * pbd_app::planet::PLANET_RADIUS),
+                repairs
+                    .get(k)
+                    .map(|d| *d * pbd_app::planet::planet_radius()),
                 None,
             ),
             MapMarker::Rockfall(k) => (
                 rockfalls
                     .get(k)
-                    .map(|d| *d * pbd_app::planet::PLANET_RADIUS),
+                    .map(|d| *d * pbd_app::planet::planet_radius()),
                 None,
             ),
-            MapMarker::Giver => (giver.map(|d| d * pbd_app::planet::PLANET_RADIUS), None),
+            MapMarker::Giver => (giver.map(|d| d * pbd_app::planet::planet_radius()), None),
             MapMarker::Bag(k) => (bags.get(k).copied(), None),
             MapMarker::Craft(craft) => {
                 seen_crafts.push(craft);
@@ -2433,7 +2439,7 @@ mod tests {
     #[test]
     fn right_clicks_add_waypoints_and_a_click_removes_one() {
         let view = MapView::at_metres_per_pixel(Vec2::new(0.5, 0.5), 2.0).clamped(SCREEN);
-        let player = geo::unproject(view.to_map(SCREEN / 2.0, SCREEN)) * PLANET_RADIUS;
+        let player = geo::unproject(view.to_map(SCREEN / 2.0, SCREEN)) * planet_radius();
         let right = SCREEN / 2.0 + Vec2::new(120.0, 0.0);
         let one = mark_click(&view, SCREEN, right, &[], Some(player));
         assert_eq!(one.len(), 1);
@@ -2471,7 +2477,7 @@ mod tests {
     fn the_waypoints_are_a_saved_record() {
         let mut save = WorldSave::memory_only();
         assert!(marks_of(&save).is_empty());
-        let mark = pbd_core::map::Mark::set(Vec3::X, Vec3::Y, PLANET_RADIUS).unwrap();
+        let mark = pbd_core::map::Mark::set(Vec3::X, Vec3::Y, planet_radius()).unwrap();
         assert!(store_marks(&mut save, &[mark, mark]));
         let read = marks_of(&save);
         assert_eq!(read.iter().map(|m| m.number).collect::<Vec<_>>(), [1, 2]);
@@ -2492,7 +2498,8 @@ mod tests {
         ));
         let _ = std::fs::remove_dir_all(&dir);
         let slot = create(&dir, "Marks", 5).unwrap();
-        let at = |x: f32| pbd_core::map::Mark::set(Vec3::new(x, 1.0, 0.0), Vec3::Y, PLANET_RADIUS);
+        let at =
+            |x: f32| pbd_core::map::Mark::set(Vec3::new(x, 1.0, 0.0), Vec3::Y, planet_radius());
         {
             let mut save = WorldSave::open(dir.clone(), slot);
             let mut marks = Vec::new();
@@ -2651,7 +2658,7 @@ mod tests {
                 running: true,
             })
             .add_systems(Update, (open, menu::paint, pbd_app::sky::run_clock).chain());
-        let east = Vec3::new(0.0, 0.0, PLANET_RADIUS);
+        let east = Vec3::new(0.0, 0.0, planet_radius());
         app.world_mut().spawn((Walker, Position(east)));
         let tap_m = |app: &mut App| {
             let mut keys = app.world_mut().resource_mut::<ButtonInput<KeyCode>>();
@@ -2713,7 +2720,7 @@ mod tests {
             },
             PrimaryWindow,
         ));
-        let parked = Vec3::new(PLANET_RADIUS, 0.0, 0.0);
+        let parked = Vec3::new(planet_radius(), 0.0, 0.0);
         let walker = app
             .world_mut()
             .spawn((Walker, Position(parked + Vec3::new(0.0, 0.0, 3.0))))
@@ -2741,7 +2748,7 @@ mod tests {
         let (ship0, player0) = (at(&app, ship), at(&app, player));
         // Walk 60 m east.
         app.world_mut().get_mut::<Position>(walker).unwrap().0 =
-            (parked + Vec3::new(0.0, 0.0, 60.0)).normalize() * PLANET_RADIUS;
+            (parked + Vec3::new(0.0, 0.0, 60.0)).normalize() * planet_radius();
         app.update();
         assert_eq!(at(&app, ship), ship0, "the ship stays where it was parked");
         let moved = at(&app, player) - player0;
@@ -2798,7 +2805,7 @@ mod tests {
             PrimaryWindow,
         ));
         app.world_mut()
-            .spawn((Walker, Position(up * PLANET_RADIUS)));
+            .spawn((Walker, Position(up * planet_radius())));
         let player = app
             .world_mut()
             .spawn((
@@ -2828,8 +2835,8 @@ mod tests {
                 // Turning right is clockwise seen from above: about -up.
                 let heading = k as f32 * std::f32::consts::FRAC_PI_4;
                 let forward = Quat::from_axis_angle(up, -heading) * north;
-                let eye =
-                    Transform::from_translation(up * (PLANET_RADIUS + 1.7)).looking_to(forward, up);
+                let eye = Transform::from_translation(up * (planet_radius() + 1.7))
+                    .looking_to(forward, up);
                 *app.world_mut().get_mut::<GlobalTransform>(camera).unwrap() = eye.into();
                 app.update();
                 let turn = app.world().get::<UiTransform>(player).unwrap().rotation;
@@ -3344,7 +3351,7 @@ mod tests {
             PrimaryWindow,
         ));
         app.world_mut().spawn((HerdLayer, Node::default()));
-        let feet = PLANET_RADIUS + pbd_app::planet::surface_height(herd.centre) + 1.0;
+        let feet = planet_radius() + pbd_app::planet::surface_height(herd.centre) + 1.0;
         app.world_mut()
             .spawn((Walker, Position(herd.centre * feet)));
         app.update();
@@ -3402,19 +3409,19 @@ mod tests {
         let roster = config.0.roster(pbd_core::fauna::HOME_BODY);
         let seed = pbd_app::planet::terrain_config().seed;
         let spawns = |square: herds::Square| {
-            herds::herds_in(seed, square, PLANET_RADIUS, s, roster).any(|h| {
+            herds::herds_in(seed, square, planet_radius(), s, roster).any(|h| {
                 let ground = roster[h.species as usize].ground;
                 pbd_app::husbandry::herd_ground(None, h.centre, ground)
             })
         };
         let empty: Vec<herds::Square> =
-            herds::squares_near(herd.centre, REACH_M * 0.8, PLANET_RADIUS, s)
+            herds::squares_near(herd.centre, REACH_M * 0.8, planet_radius(), s)
                 .into_iter()
                 .filter(|sq| !spawns(*sq))
                 .collect();
         assert!(!empty.is_empty(), "some square near holds no herd");
         for mark in &marks {
-            let square = herds::square_of(mark.at, PLANET_RADIUS, s);
+            let square = herds::square_of(mark.at, planet_radius(), s);
             assert!(
                 !empty.contains(&square),
                 "a marker in {square:?}, where the game spawns no herd"

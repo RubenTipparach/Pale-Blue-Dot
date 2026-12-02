@@ -5,12 +5,36 @@ use bevy::prelude::*;
 use pbd_core::planet_gen::{self, Biome, TerrainConfig};
 use pbd_core::terrain::Material;
 use std::sync::OnceLock;
-use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU8, AtomicU32, AtomicU64, Ordering};
 
-/// Sea-level radius in metres. It sits on the gold-standard ladder
-/// `R = 300 m * 2^(L - 7)`: level 11 underfoot gives the 2.833 m Tenebris tile
-/// (see `lod::tile_width_m` and the CLAUDE.md rule on hex size).
-pub const PLANET_RADIUS: f32 = 4_800.0;
+/// Tenebris's sea-level radius in metres, which every saved world has. It
+/// sits on the gold-standard ladder `R = 300 m * 2^(L - 7)`: level 11
+/// underfoot gives the 2.833 m Tenebris tile (see `lod::tile_width_m` and the
+/// CLAUDE.md rule on hex size). The live planet's is [`planet_radius`].
+pub const TENEBRIS_RADIUS: f32 = 4_800.0;
+/// Tenebris's finest level, which every saved world's cells are keyed at.
+pub const TENEBRIS_FINEST_LEVEL: u8 = 11;
+
+/// The live planet's radius, as `f32` bits, and its finest level: its
+/// generator's (`intro-cutscene` design 23x), switched with it. Kept apart
+/// from [`CHOSEN`] so the hot paths read one atomic, not the carried table.
+static RADIUS_BITS: AtomicU32 = AtomicU32::new(TENEBRIS_RADIUS.to_bits());
+static FINEST: AtomicU8 = AtomicU8::new(TENEBRIS_FINEST_LEVEL);
+
+/// The live planet's sea-level radius in metres: its generator's
+/// (`TerrainConfig::radius_m`), Tenebris's 4,800 m unless the intro
+/// cutscene has put another world in its place.
+#[inline]
+pub fn planet_radius() -> f32 {
+    f32::from_bits(RADIUS_BITS.load(Ordering::Relaxed))
+}
+
+/// The live planet's finest level, the one a player stands on and edits:
+/// its generator's (`TerrainConfig::finest_level`), 11 on Tenebris.
+#[inline]
+pub fn planet_finest_level() -> u8 {
+    FINEST.load(Ordering::Relaxed)
+}
 
 /// Vertical quantum of the surface, in metres: one column cap sits this far
 /// above the next. It is the world's height resolution, so it belongs beside
@@ -52,6 +76,17 @@ fn carried(version: u32) -> Option<&'static TerrainConfig> {
         .map(|(_, config)| *config)
 }
 
+/// The finest level of any generator this build carries: what the planet's
+/// buffers are sized for, so a switch of world never outgrows them.
+pub fn largest_finest_level() -> u8 {
+    (0..=pbd_core::terrain::GENERATOR_VERSION)
+        .chain(planet_gen::worlds::ALL)
+        .filter_map(carried)
+        .map(|config| config.finest_level)
+        .max()
+        .unwrap_or(TENEBRIS_FINEST_LEVEL)
+}
+
 /// The generator config the planet is made by.
 pub fn terrain_config() -> &'static TerrainConfig {
     carried(generator_version()).expect("the chosen generator is one this build carries")
@@ -73,8 +108,11 @@ pub fn terrain_epoch() -> u64 {
 /// the version changed, which is whether the planet has to be rebuilt; a
 /// version this build does not carry is refused, and says why.
 pub fn switch_generator(version: u32) -> Result<bool, String> {
-    carried(version)
+    let config = carried(version)
         .ok_or_else(|| format!("no terrain generator version {version} in this build"))?;
+    // The size first: a reader that sees the new generator sees its size.
+    RADIUS_BITS.store(config.radius_m.to_bits(), Ordering::Release);
+    FINEST.store(config.finest_level, Ordering::Release);
     let was = CHOSEN.swap(version, Ordering::AcqRel);
     if was != version {
         EPOCH.fetch_add(1, Ordering::AcqRel);
@@ -97,7 +135,7 @@ const _: () = assert!(ELEVATION_STEP == 1.0);
 
 /// Solid terrain or water surface radius for assisted-flight clearance.
 pub fn terrain_radius(direction: Vec3) -> f32 {
-    PLANET_RADIUS + surface_height(direction).max(0.)
+    planet_radius() + surface_height(direction).max(0.)
 }
 
 /// What the record hands the shaders about a cell's surface: the material
@@ -134,7 +172,9 @@ pub fn surface_code(direction: Vec3, height: f32) -> u32 {
     let biome = planet_gen::biome_at(cfg, d, height);
     // A town's footprint, or a road (`townsfolk` design 10a): no tree.
     let road = pbd_core::roads::cleared(d);
-    let cleared = pbd_core::settlement::ground::cleared(cfg, d) || road;
+    // A garden world's farm (`intro-cutscene` 23y): open ground, no wild tree.
+    let farm = cfg.farms.is_some_and(|f| f.within(cfg, d));
+    let cleared = pbd_core::settlement::ground::cleared(cfg, d) || road || farm;
     let back = planet_gen::beach_back(cfg, d, height, biome);
     // A sea cell's top far off is drawn from its own sheet, as the column
     // draws it near (`ocean-environments` B24).
@@ -176,13 +216,15 @@ pub const PLACED_SHEET_SHIFT: u32 = 26;
 const _: () = assert!(PLACED_SHEET_SHIFT > FLOODED_BIT && PLACED_SHEET_SHIFT + 4 <= 30);
 
 /// The placed-sheet field's spare value: "this stone is ore" (`flora-v2`
-/// design 12.12). A sheet plus one is 1 to 14, so 15 is never a sheet; a
+/// design 12.12). A sheet plus one is 1 to 14 (the two sheets past those
+/// are never marked), so 15 is never a sheet; a
 /// layer marked with it keeps the stone's render code and is drawn from its
 /// biome's stone tile with ore flecks. Generated veins and placed ore both
 /// carry it ([`crate::planet::column::drawn_sheet_mark`]).
 pub const ORE_SHEET: u32 = 15;
-// No tileset, plus one, may reach the mark: a fifteenth sheet widens the field.
-const _: () = assert!(TILESETS.len() < ORE_SHEET as usize && ORE_SHEET < 16);
+// The sheets past the fourteenth (Sequoia's and Solaria's own, design 23y)
+// never reach the mark: `planet::column::placed_sheet` gives them nought.
+const _: () = assert!(TILESETS.len() <= 16 && ORE_SHEET < 16);
 
 /// The bit of a record's material word that says water stands on the cell,
 /// so nothing grows there (`flora-v2` 12.11).
@@ -293,7 +335,7 @@ pub fn render_code(material: Material) -> u32 {
 /// the names rather than storing a manifest, so there is no third file to fall
 /// out of step; `the_atlas_holds_the_tilesets_this_names` reads the real
 /// directory and the real PNG and holds them together.
-pub const TILESETS: [&str; 14] = [
+pub const TILESETS: [&str; 16] = [
     "asteroid",
     "basalt_wastes",
     "beach",
@@ -308,6 +350,10 @@ pub const TILESETS: [&str; 14] = [
     "sporewood",
     "swamp",
     "tundra",
+    // Sequoia's and Solaria's own (`intro-cutscene` design 23y,
+    // `tools/art/flora_sheets.py`): named to sort last, so no slot moves.
+    "umber_grove",
+    "verdigris_garden",
 ];
 
 /// Where a tileset sits in `atlas.png`, by its name.
@@ -342,6 +388,13 @@ pub fn tileset_slot(biome: Biome) -> u32 {
         .iter()
         .position(|&t| t == name)
         .expect("every biome names a shipped tileset") as u32
+}
+
+/// Whether another world's sheets are drawn (`set_biome_sheets`).
+pub fn sheets_overridden() -> bool {
+    SHEETS_OVER
+        .iter()
+        .any(|slot| slot.load(Ordering::Relaxed) != NO_SHEET)
 }
 
 /// No sheet set over a biome: its own.
@@ -384,7 +437,7 @@ pub fn nearest_ground_near(from: Vec3, band: std::ops::Range<f32>) -> Option<Vec
     let u = Vec3::Y.cross(from).normalize_or(Vec3::X);
     let v = from.cross(u);
     for ring in 1..=60 {
-        let arc = ring as f32 * 50.0 / PLANET_RADIUS;
+        let arc = ring as f32 * 50.0 / planet_radius();
         for step in 0..48 {
             let a = step as f32 / 48.0 * std::f32::consts::TAU;
             let direction =
@@ -1000,6 +1053,59 @@ mod tests {
             means, PLANT_MEANS,
             "PLANT_MEANS should be {means:#08x?}, off the atlas"
         );
+        // Each visited world's roster (`intro-cutscene` 23y) holds the same
+        // colours off its own sheets, named in `world_looks.ron`.
+        #[derive(serde::Deserialize)]
+        struct Look {
+            generator: u32,
+            sheets: [String; 8],
+        }
+        #[derive(serde::Deserialize)]
+        struct Looks {
+            worlds: Vec<Look>,
+        }
+        let looks: Looks = ron::from_str(include_str!("../../../assets/config/world_looks.ron"))
+            .expect("world_looks.ron");
+        let mut checked = 0;
+        for look in looks.worlds {
+            let Some(cfg) = pbd_core::planet_gen::TerrainConfig::for_generator(look.generator)
+            else {
+                continue;
+            };
+            let roster = cfg.flora.roster();
+            if cfg.flora == pbd_core::flora_kit::FloraKit::Tenebris
+                || cfg.flora == pbd_core::flora_kit::FloraKit::Barren
+            {
+                continue;
+            }
+            let mut ramps = [[0; 3]; 8];
+            let mut means = [[0; 3]; 8];
+            for (i, name) in look.sheets.iter().enumerate() {
+                let slot = sheet_index(name);
+                ramps[i] = if i == Biome::Mountains as usize {
+                    ramp(tile(slot, 3, 2))
+                } else {
+                    ramp(tile(slot, 0, 0))
+                };
+                means[i] = [
+                    mean(tile(slot, 0, 2)),
+                    mean(tile(slot, 2, 1)),
+                    mean(tile(slot, 3, 0)),
+                ];
+            }
+            assert_eq!(
+                ramps, roster.tuft_ramps,
+                "generator {}'s tuft ramps should be {ramps:#08x?}",
+                look.generator
+            );
+            assert_eq!(
+                means, roster.plant_means,
+                "generator {}'s plant means should be {means:#08x?}",
+                look.generator
+            );
+            checked += 1;
+        }
+        assert_eq!(checked, 2, "Sequoia's and Solaria's rosters");
     }
 
     /// `mountain-ground` design 10, 11: a Mountains cell's record carries
@@ -1102,7 +1208,7 @@ mod tests {
             let h = surface_height(cell.direction);
             assert!(h.is_finite());
             assert_eq!(h % ELEVATION_STEP, 0.);
-            assert_eq!(terrain_radius(cell.direction), PLANET_RADIUS + h.max(0.));
+            assert_eq!(terrain_radius(cell.direction), planet_radius() + h.max(0.));
             assert_eq!(h, surface_height(cell.direction));
             if h < 0. {
                 ocean += 1;
@@ -1125,7 +1231,7 @@ mod tests {
     /// columns floor it, with the top cell's metre on it.
     #[test]
     fn the_summit_stands_under_the_cloud_base() {
-        let base = crate::sky::CLOUD_RADIUS - PLANET_RADIUS;
+        let base = crate::sky::cloud_radius() - planet_radius();
         let samples = 300_000;
         let golden = std::f32::consts::PI * (3. - 5_f32.sqrt());
         for version in 4..=pbd_core::terrain::GENERATOR_VERSION {
@@ -1163,7 +1269,7 @@ mod tests {
     fn shore_profile() -> (f32, f32) {
         let lat = 72_f32.to_radians();
         let at = |lon: f32| Vec3::new(lat.cos() * lon.cos(), lat.sin(), lat.cos() * lon.sin());
-        let step = 2.833 / PLANET_RADIUS;
+        let step = 2.833 / planet_radius();
         let mut lon = 0.0_f32;
         while surface_height(at(lon)) < 0.0 && lon < std::f32::consts::TAU {
             lon += step;
@@ -1180,7 +1286,7 @@ mod tests {
         let mut out = 0.0_f32;
         while out < 400.0 {
             out += 2.833;
-            let depth = -surface_height(at(lon + out / PLANET_RADIUS));
+            let depth = -surface_height(at(lon + out / planet_radius()));
             if depth > deepest.1 {
                 deepest = (out, depth);
             }
@@ -1220,7 +1326,7 @@ mod tests {
     /// the radius, so a test holds them together.
     #[test]
     fn the_generator_is_authored_for_this_bodys_radius() {
-        assert_eq!(terrain_config().radius_m, PLANET_RADIUS);
+        assert_eq!(terrain_config().radius_m, planet_radius());
     }
 
     #[test]

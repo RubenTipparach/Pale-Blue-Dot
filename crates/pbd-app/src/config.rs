@@ -1444,7 +1444,7 @@ impl Validated for ScatterSettings {
             .then_some(())
             .ok_or("clutter_fade_m cannot exceed clutter_radius_m")?;
         (self.tree_fade_m.is_finite()
-            && (0.0..=crate::planet::BAND_M[1]).contains(&self.tree_fade_m))
+            && (0.0..=crate::planet::band_m()[1]).contains(&self.tree_fade_m))
         .then_some(())
         .ok_or("tree_fade_m must lie within 0 and the trees' 1200 m range")?;
         (self.lod_fade_s.is_finite() && (0.0..=5.0).contains(&self.lod_fade_s))
@@ -1473,7 +1473,7 @@ impl Validated for ScatterSettings {
             .ok_or("tree_near_m must lie within 10 and 60 m, the near list's reach")?;
         (self.tree_mid_m.is_finite()
             && self.tree_mid_m >= self.tree_near_m
-            && self.tree_mid_m <= crate::planet::BAND_M[1])
+            && self.tree_mid_m <= crate::planet::band_m()[1])
             .then_some(())
             .ok_or("tree_mid_m must lie between tree_near_m and the trees' range")?;
         (self.tree_fade_s.is_finite() && (0.0..=2.0).contains(&self.tree_fade_s))
@@ -2565,7 +2565,7 @@ mod tests {
         use pbd_core::cloud_puffs::{Layer, Look, Site, puffs_at};
         let s: WeatherSettings = ron::from_str(WEATHER_RON).unwrap();
         let layer = Layer {
-            base_radius_m: crate::sky::CLOUD_RADIUS,
+            base_radius_m: crate::sky::cloud_radius(),
             thickness_m: crate::sky::CLOUD_THICKNESS,
             spacing_m: s.cloud_puff_spacing_m,
             opacity: s.cloud_puff_opacity,

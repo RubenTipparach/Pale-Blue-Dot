@@ -46,6 +46,12 @@ struct Params {
     flora_biome: array<vec4<f32>,8>, // per biome: fern weight, mushroom weight, flower bits, deciduous
     tuft_ramps: array<vec4<u32>,8>,  // per biome: the tuft's three tones 0xRRGGBB, w red caps
     plant_means: array<vec4<u32>,8>, // `flora-v2` 9.2, 9.6: per biome the leaves, bark, stone tiles' means 0xRRGGBB, w fruit bits (low 16), tree table (high 16)
+    // `intro-cutscene` 23y: the world's tree mix per biome (x the species
+    // count and the species, 4 bits each over the count's 4; yzw the first
+    // three cumulative shares, f32 bits), and x its cactus density, y its
+    // krummholz species (0xff none), z the tallest tree's reach (f32 bits).
+    tree_mix: array<vec4<u32>,8>,
+    flora_world: vec4<u32>,
     flora_fall: vec4<f32>,     // 9.4, 9.6: x leaf fall, y gathered under trees, z leaf size, w fruit chance
     tree_fade: array<vec4<f32>,2>, // `flora-v2` 13.3: the point the trees' cross-fade runs from (w its progress 0..1), the point it runs to
     night: vec4<f32>,                   // `night-lights-from-space`, unread here
@@ -55,6 +61,7 @@ struct Params {
     clutter_taken: array<vec4<u32>,16>, // `gather-by-hand`: cells with a piece taken, two a lane (id, a sink byte a piece), zero empty
     shake: vec4<u32>,          // `tree-punch-shake`, unread here
     carried: array<vec4<f32>,8>, // `glowing-mushrooms`, unread here
+    sun_tint: vec4<f32>,       // `intro-cutscene` 23y: the world's star's tint on its light (ones on Tenebris)
 }
 fn base_level() -> u32 { return u32(params.lod.w); }
 fn finest_level() -> u32 { return base_level() + 4u; }
@@ -123,7 +130,7 @@ struct DrawArgs {
 @group(0) @binding(0) var<uniform> params: Params;
 @group(0) @binding(1) var<storage,read> cells: array<Cell>;
 @group(0) @binding(2) var<storage,read_write> visible: array<u32>;
-@group(0) @binding(3) var<storage,read_write> args: array<DrawArgs,14>;
+@group(0) @binding(3) var<storage,read_write> args: array<DrawArgs,20>;
 @group(0) @binding(4) var<storage,read_write> foliage: array<u32>;
 @group(0) @binding(5) var<storage,read_write> water: array<u32>;
 @group(0) @binding(6) var<storage,read_write> clutter: array<u32>;
@@ -174,7 +181,7 @@ fn clear_indirect() {
     args[4].first_vertex = 654u;
     args[4].first_instance = 0u;
     // The near trees: only their instances are counted here.
-    for (var s = 5u; s < 14u; s++) {
+    for (var s = 5u; s < 20u; s++) {
         atomicStore(&args[s].instance_count, 0u);
     }
 }
@@ -325,7 +332,7 @@ fn has_nearby_foliage(cell: Cell, center: vec3<f32>, part: Partition) -> bool {
     // but not a tree (`pbd_core::tree_kit::grows_cactus`): it cannot be
     // chopped, so it is no part of the rule above.
     let cactus = biome==3u && (material==1u || material==4u)
-        && (hash(cell.spare.x ^ SALT_CACTUS) & 0xffu) < CACTUS_DENSITY;
+        && (hash(cell.spare.x ^ SALT_CACTUS) & 0xffu) < params.flora_world.x;
     return (standing || cactus) && distance(params.camera.xyz,center)<params.settings.w;
 }
 
@@ -335,21 +342,24 @@ fn has_nearby_foliage(cell: Cell, center: vec3<f32>, part: Partition) -> bool {
 // pass's copy is the same lines.
 const SALT_SPECIES: u32 = 0x59u;
 const SALT_CACTUS: u32 = 0x5du;
-const CACTUS_DENSITY: u32 = 8u;
 fn tree_species(id: u32, word: u32) -> u32 {
     // `mountain-ground` design 12: krummholz at a version 15 tree line
-    // (`pbd_core::flora::KRUMMHOLZ_BIT`), the ninth near draw.
-    if ((word >> KRUMMHOLZ_BIT) & 1u) == 1u { return 8u; }
-    let biome = tree_biome(word);
+    // (`pbd_core::flora::KRUMMHOLZ_BIT`), the world's krummholz species
+    // where it has one (`intro-cutscene` 23y).
+    if ((word >> KRUMMHOLZ_BIT) & 1u) == 1u && params.flora_world.y != 0xffu {
+        return params.flora_world.y;
+    }
+    // The world's mix (`pbd_core::flora_kit::Roster::packed_mix`): the first
+    // species whose cumulative share the roll is under, else the last.
+    let mix = params.tree_mix[min(tree_biome(word), 7u)];
+    let count = mix.x & 0xfu;
+    if count == 0u { return 0u; }
     let r = roll(id, SALT_SPECIES);
-    if biome == 1u { return 4u; }
-    if biome == 2u { return select(1u, 0u, r < 0.6); }
-    if biome == 3u { return 7u; }
-    if biome == 4u { return select(3u, 2u, r < 0.55); }
-    if biome == 5u { return select(1u, 6u, r < 0.75); }
-    if biome == 6u { return 5u; }
-    if biome == 7u { return select(1u, 5u, r < 0.85); }
-    return 0u;
+    let shares = vec3(bitcast<f32>(mix.y), bitcast<f32>(mix.z), bitcast<f32>(mix.w));
+    for (var k = 0u; k < count - 1u; k++) {
+        if k < 3u && r < shares[k] { return (mix.x >> (4u + 4u*k)) & 0xfu; }
+    }
+    return (mix.x >> (4u + 4u*(count - 1u))) & 0xfu;
 }
 // `mountain-ground` design 12: the record's tree-line thinning and the
 // krummholz bit (`pbd_core::flora::TREE_LINE_SHIFT`, `KRUMMHOLZ_BIT`),
@@ -656,7 +666,7 @@ fn compact_visible(@builtin(global_invocation_id) id: vec3<u32>) {
     let tree_now = has_nearby_foliage(cell,center,now_part);
     let tree_before = draws_before && has_nearby_foliage(cell,center,before_part);
     let trees = listing(kind, fading, tree_now, tree_before, alike);
-    if (trees.now || trees.before || trees.both) && in_frustum(center,15.) {
+    if (trees.now || trees.before || trees.both) && in_frustum(center,bitcast<f32>(params.flora_world.z)) {
         let entries = emit(id.x, trees);
         // Inside the near ring, the near model as well (design 10.4): it
         // cross-fades with the mid cards across the ring's last 0.3.

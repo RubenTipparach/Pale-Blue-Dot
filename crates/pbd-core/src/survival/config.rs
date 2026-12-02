@@ -148,6 +148,11 @@ pub struct WaterConfig {
 #[serde(deny_unknown_fields)]
 pub struct FeelConfig {
     pub sun_c_at_1000_wm2: f32,
+    /// More sun on desert ground, deg C at 1000 W/m^2, added to
+    /// `sun_c_at_1000_wm2` there: the sand's glare and its heat off the
+    /// ground (owner, 2026-12-02: "90 degrees should be reachable on a
+    /// desert near the equator during the day time").
+    pub desert_sun_c_at_1000_wm2: f32,
     pub humid_above_c: f32,
     pub humid_c_per_unit: f32,
     pub chill_c_per_mps: f32,
@@ -744,6 +749,10 @@ impl SurvivalConfig {
         positive("body.cold_strain.span_c", cs.span_c)?;
         let fe = &b.feel;
         non_negative("body.feel.sun_c_at_1000_wm2", fe.sun_c_at_1000_wm2)?;
+        non_negative(
+            "body.feel.desert_sun_c_at_1000_wm2",
+            fe.desert_sun_c_at_1000_wm2,
+        )?;
         non_negative("body.feel.humid_c_per_unit", fe.humid_c_per_unit)?;
         non_negative("body.feel.chill_c_per_mps", fe.chill_c_per_mps)?;
         non_negative("body.feel.chill_above_mps", fe.chill_above_mps)?;

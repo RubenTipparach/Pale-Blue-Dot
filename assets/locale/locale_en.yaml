@@ -657,6 +657,7 @@ digging:
   empty_first: "Empty the {station} first"
   needs_pickaxe: "Needs a {tier} pickaxe"
   no_wood: No more wood
+  town_land: Town land
   planted: Something is planted here
 equipment:
   bare: Bare hands
@@ -2502,6 +2503,14 @@ planner:
   view:
     iso: Isometric
     top: Top down
+yard:
+  shipyard: Shipyard
+  hangar: Hangar
+  airship_hangar: Airship hangar
+shipyard:
+  needs_ocean: Needs the ocean beside it
+  too_high: Too high above the sea
+  under_water: Needs dry ground
 power:
   needs_rise: Needs higher ground
   trees: Trees in the way
@@ -2832,6 +2841,7 @@ site:
   next: Next piece
   planned_only: Build from a plan
   refused:
+    fixed: This blueprint cannot be changed
     in_the_way: Something is in the way
     pentagon: A five-sided cell
     plan: Fix the plan first

@@ -166,9 +166,21 @@ pub fn sheet_m(config: &TerrainConfig, water: &crate::config::WaterSettings) -> 
     config.sea_level_m - water.depth_offset_m
 }
 
-/// The patch of finest cells round a direction.
+/// The patch of the live planet's finest cells round a direction.
 pub fn patch_round(direction: Vec3, radius_m: f32, reach_m: f32) -> Patch {
-    let locals = Lattice::default().cells_in_band(11, direction, 0.0, reach_m / radius_m);
+    patch_at(crate::planet::finest_level(), direction, radius_m, reach_m)
+}
+
+/// The patch of a world's finest cells round a direction: its own level
+/// (`intro-cutscene` 23y), so a level-12 world's 2.83 m cells hold a
+/// template's grid as a level-11 world's do. What a town of `config` is laid
+/// and cut on, whichever world is live.
+pub fn patch_for(config: &TerrainConfig, direction: Vec3, reach_m: f32) -> Patch {
+    patch_at(config.finest_level, direction, config.radius_m, reach_m)
+}
+
+fn patch_at(level: u8, direction: Vec3, radius_m: f32, reach_m: f32) -> Patch {
+    let locals = Lattice::default().cells_in_band(level, direction, 0.0, reach_m / radius_m);
     Patch {
         keys: locals
             .iter()
@@ -189,7 +201,7 @@ fn natural(config: &TerrainConfig) -> impl Fn(Vec3) -> f32 + '_ {
 /// from the natural ground (`record::lay`). What this returns is stored, and
 /// the town is built from the store.
 pub fn lay_out(site: &Site, template: &Template, config: &TerrainConfig) -> Result<Town, String> {
-    let patch = patch_round(site.direction, config.radius_m, patch_m(site.kind));
+    let patch = patch_for(config, site.direction, patch_m(site.kind));
     lay_on(site, template, config, &patch)
 }
 
@@ -259,7 +271,7 @@ pub fn build_yielding(
     yielded: &BTreeSet<u32>,
     looks: &record::Looks,
 ) -> Result<Laid, String> {
-    let patch = patch_round(site.direction, config.radius_m, patch_m(site.kind));
+    let patch = patch_for(config, site.direction, patch_m(site.kind));
     let built = record::build_town_looking(
         town,
         template,
@@ -340,7 +352,7 @@ pub fn ensure(
         Stored::Unsettled => Ok((None, 0)),
         Stored::Damaged(why) => Err(why),
         Stored::None => {
-            let patch = patch_round(site.direction, config.radius_m, patch_m(site.kind));
+            let patch = patch_for(config, site.direction, patch_m(site.kind));
             let town = lay_on(site, template, config, &patch)?;
             let (_, ground) = record::ground_of(&town, &patch, config.radius_m, natural(config))?;
             if ground.touches(&save.edits) {
@@ -902,7 +914,7 @@ pub fn grounds_of(
     let mut grounds = Vec::new();
     let mut kept = Vec::new();
     for h in held {
-        let patch = patch_round(h.site.direction, config.radius_m, patch_m(h.site.kind));
+        let patch = patch_for(config, h.site.direction, patch_m(h.site.kind));
         let template = assets.template_named(&h.town.template);
         match record::ground_of(&h.town, &patch, config.radius_m, natural(config)) {
             Ok((chart, g)) => {
@@ -911,6 +923,12 @@ pub fn grounds_of(
                     .map(|t| record::lamps_of(&h.town, t, &chart, &patch))
                     .unwrap_or_default();
                 let g = g.with_lamps(lamps);
+                // A city world's towns are paved (`intro-cutscene` 23y).
+                let g = if config.cities.is_some() {
+                    g.paved(pbd_core::terrain::Material::Stone)
+                } else {
+                    g
+                };
                 // Where the town stands: a harbour lies up to its shift from
                 // its site's marker (slice 4d).
                 let (lat, lon) = pbd_core::geo::lat_lon(g.anchor()).degrees();
@@ -1003,6 +1021,86 @@ fn settle(world: &mut World) {
     if world.contains_resource::<RespawnInTown>() {
         crate::walking::respawn(world);
     }
+}
+
+/// A visited world's towns (`intro-cutscene` design 23y), laid in memory
+/// and never saved: a world the cutscene visits is not a save, and what
+/// follows from its seed is derived. Its ground goes in for its planet's
+/// build, and the towns near where the camera comes down are cut for
+/// showing.
+pub struct VisitedTowns {
+    pub sites: Vec<Site>,
+    pub grounds: Vec<TownGround>,
+    pub laid: Vec<Laid>,
+}
+
+impl VisitedTowns {
+    /// Survey `config`'s world, lay every templated site's town, make their
+    /// ground, and cut those within `reach_m` of `near`, a unit direction.
+    /// On the calling thread, for a thread of its own.
+    ///
+    /// `aim` may move where the camera comes down once the sites are known
+    /// (the run over a city): it is handed the town sites and returns the
+    /// new landing direction, or `None` to keep `near`.
+    pub fn prepare(
+        config: &TerrainConfig,
+        rules: &pbd_core::sites::SitesConfig,
+        assets: &TownAssets,
+        near: Vec3,
+        reach_m: f32,
+        aim: impl FnOnce(&[Site]) -> Option<Vec3>,
+    ) -> Self {
+        let started = std::time::Instant::now();
+        let threads = std::thread::available_parallelism()
+            .map_or(2, |n| n.get())
+            .div_ceil(2);
+        let list = pbd_core::sites::generate(rules, config, near, threads);
+        let near = aim(&list.sites).unwrap_or(near);
+        let mut held = Vec::new();
+        for site in &list.sites {
+            let Some(template) = assets.template_for(site.kind) else {
+                continue;
+            };
+            match lay_out(site, template, config) {
+                Ok(town) => held.push(Held {
+                    site: site.clone(),
+                    town,
+                }),
+                Err(why) => warn!("{} is not laid: {why}", site.name),
+            }
+        }
+        let (grounds, kept) = grounds_of(held, assets, config);
+        let repeat = assets.repeat();
+        let laid: Vec<Laid> = kept
+            .iter()
+            .filter(|h| pbd_core::sites::arc_m(h.site.direction, near, config.radius_m) <= reach_m)
+            .filter_map(|h| {
+                let template = assets.template_named(&h.town.template);
+                build(&h.site, &h.town, template, &assets.kits, &repeat, config).ok()
+            })
+            .collect();
+        info!(
+            "a visited world's towns: {} sites, {} laid, {} cut near the landing, in {:.1} s",
+            list.sites.len(),
+            grounds.len(),
+            laid.len(),
+            started.elapsed().as_secs_f32()
+        );
+        Self {
+            sites: list.sites,
+            grounds,
+            laid,
+        }
+    }
+}
+
+/// Stand a visited world's town (`intro-cutscene` 23y): its pieces only, lit
+/// as every town is, with no doors, people or walker's solids, since nobody
+/// walks there. The caller despawns the root when the world is left.
+pub fn stand_visit(world: &mut World, laid: &Laid) -> Entity {
+    let root = spawn_town(world, laid);
+    show(world, root, 1.0);
+    root
 }
 
 /// Whether a town `d` metres from the viewer that is not standing is stood.
@@ -1323,7 +1421,7 @@ fn stand(world: &mut World, held: &Held, laid: Laid, shown: f32) {
 
 /// How far each town texture repeats, metres, as the cutter asks it: the
 /// towns' table where they are loaded, else their manifest's.
-pub(crate) fn repeat_in(world: &World) -> impl Fn(&str) -> f32 + use<> {
+pub fn repeat_in(world: &World) -> impl Fn(&str) -> f32 + use<> {
     let repeats = world
         .get_resource::<TownAssets>()
         .map(|a| a.repeats.clone())
@@ -1494,7 +1592,7 @@ pub fn door_states(
 }
 
 /// A triangle soup as a Bevy mesh.
-pub(crate) fn to_mesh(buf: &MeshBuf) -> Mesh {
+pub fn to_mesh(buf: &MeshBuf) -> Mesh {
     let count = buf.positions.len() as u32;
     Mesh::new(
         PrimitiveTopology::TriangleList,

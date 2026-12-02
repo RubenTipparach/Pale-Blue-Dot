@@ -42,6 +42,13 @@ for a mockup to fine-tune.
 
 ## Decisions
 
+**0. The planner is for outside the towns (owner, 2026-12-02).** "the house
+builder is mainlty for outside of the town. the town itself should be
+preplanned with buildings from the start". The planner and its presets build
+out in the world beyond a town. A town is laid out with its buildings from
+the start by the world; it is not drawn in the planner. Recorded in M6's
+info modal.
+
 **1. A plan is in its own coordinates, charted onto cells when set out.**
 - A plan is a list of plan pieces on a flat hex grid of its own: axial
   `(q, r)` from the plan's origin cell, a side `0..5`, a storey `0..`. The

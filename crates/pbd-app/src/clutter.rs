@@ -7,7 +7,7 @@
 //! two to the cells the fine set holds.
 
 use crate::config::ScatterSettings;
-use crate::planet::{GpuCell, PLANET_RADIUS, PlanetFine, PlanetRenderFrame};
+use crate::planet::{GpuCell, PlanetFine, PlanetRenderFrame, planet_radius};
 use crate::saves::WorldSave;
 use bevy::prelude::*;
 use bevy::render::extract_resource::ExtractResource;
@@ -40,7 +40,7 @@ pub fn pieces_of(record: &GpuCell, odds: &Odds) -> Vec<Piece> {
         biome: ((record.metadata[1] >> 8) & 0xff).min(7) as usize,
         axis: Vec3::from_slice(&record.direction_height[..3]),
         corners: &corners,
-        radius: PLANET_RADIUS + record.direction_height[3],
+        radius: planet_radius() + record.direction_height[3],
     };
     scatter::pieces(&cell, odds)
 }
@@ -81,7 +81,7 @@ pub fn clutter_on_ray(
     let reach = pbd_core::aim::REACH_M;
     let look = look.normalize_or_zero();
     let toward = eye.normalize_or(Vec3::Y);
-    let near = ((reach + 3.0) / PLANET_RADIUS).cos();
+    let near = ((reach + 3.0) / planet_radius()).cos();
     let mut best: Option<ClutterHit> = None;
     let records = fine.set.finest_records();
     for record in fine
@@ -207,7 +207,7 @@ pub(crate) fn refresh(
         .iter()
         .next()
         .map(|t| (t.translation().as_dvec3() - frame.center).as_vec3())
-        .unwrap_or(Vec3::Y * PLANET_RADIUS);
+        .unwrap_or(Vec3::Y * planet_radius());
     let up = eye.normalize_or(Vec3::Y);
     let mut near: Vec<(f32, u32, u32)> = fine
         .set

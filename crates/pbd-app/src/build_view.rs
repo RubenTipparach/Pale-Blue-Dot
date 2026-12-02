@@ -12,7 +12,7 @@
 //! the walker's pose is untouched; leaving it, the walker's camera is written
 //! from that pose on the same frame, exactly as it was.
 
-use crate::planet::PLANET_RADIUS;
+use crate::planet::planet_radius;
 use bevy::math::DVec3;
 use bevy::prelude::*;
 
@@ -218,7 +218,8 @@ impl BuildView {
 
     /// The build layer's radius from the planet's centre, metres.
     pub fn radius(&self) -> f64 {
-        f64::from(PLANET_RADIUS) + f64::from(pbd_core::column::layer_altitude(self.layer as usize))
+        f64::from(planet_radius())
+            + f64::from(pbd_core::column::layer_altitude(self.layer as usize))
     }
 
     /// The cutaway while it is on (design B11), in the planet's frame.

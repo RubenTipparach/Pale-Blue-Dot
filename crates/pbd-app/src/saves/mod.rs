@@ -24,6 +24,7 @@ use pbd_core::edits::{Edit, Edits};
 use pbd_core::inventory::{Equipment, Slots};
 use pbd_core::net::ledger::{Ledger, Sequenced};
 use pbd_core::records::{Author, Proposal, Record as StoredRecord, Records, Refusal, YieldSet};
+use pbd_core::vehicle::hex_ship::record::ShipFile;
 use pbd_core::vehicle::record::VehicleFile;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -50,6 +51,10 @@ pub const WEATHER_SAVE_S: f32 = 60.0;
 /// whenever one is made, boarded, left, made fast, cast off or comes to rest,
 /// and on the pose's cadence while any moves.
 pub const VEHICLES: &str = "vehicles.ron";
+/// Every hex ship in the world (`pbd_core::vehicle::hex_ship::record`,
+/// `vehicle-yards` design 6), replaced whole when one is built, changed or
+/// comes to rest. A world from before ships has none, which is no ships.
+pub const SHIPS: &str = "ships.ron";
 /// Present once the intro cutscene has played in the world (`intro-cutscene`
 /// design 23g): it plays on the world's first sleep, once. A world from
 /// before it has none, and plays it on its next sleep.
@@ -287,6 +292,11 @@ pub struct WorldSave {
     pub weather: Option<Vec<u8>>,
     /// The craft as last written, for the load to put back.
     pub vehicles: Option<VehicleFile>,
+    /// The ships as last written, for the load to put back.
+    pub ships: Option<ShipFile>,
+    /// A ships file is on the disk that this build cannot read. It is kept
+    /// as it is and never written over: the ships in it are the player's.
+    ships_kept: bool,
     /// Whether the intro cutscene has played in this world ([`INTRO`]).
     intro_played: bool,
     /// The field guide's record, by species: folded from the log's catch
@@ -435,7 +445,7 @@ impl pbd_server::Store for SaveStore<'_> {
             .as_dvec3()
             .normalize();
         let centre = direction
-            * (f64::from(crate::planet::PLANET_RADIUS)
+            * (f64::from(crate::planet::planet_radius())
                 + f64::from(pbd_core::column::layer_altitude(usize::from(layer)))
                 + 0.5);
         let id = self.save.next_drop_id();
@@ -469,6 +479,9 @@ impl pbd_server::Store for SaveStore<'_> {
     }
     fn record(&self, kind: &str, id: u64) -> Option<StoredRecord> {
         self.save.records.get(kind, id).cloned()
+    }
+    fn records_of(&self, kind: &str) -> Vec<StoredRecord> {
+        self.save.records.of_kind(kind).cloned().collect()
     }
     fn commit_record_with_hands(
         &mut self,
@@ -516,6 +529,8 @@ impl Default for WorldSave {
             world_seconds: None,
             weather: None,
             vehicles: None,
+            ships: None,
+            ships_kept: false,
             intro_played: false,
             catches: BTreeMap::new(),
             equipment: None,
@@ -593,6 +608,7 @@ impl WorldSave {
         let world_seconds = slot.file.world_seconds.filter(|s| s.is_finite());
         let weather = std::fs::read(directory.join(WEATHER)).ok();
         let vehicles = read_vehicles(&directory.join(VEHICLES));
+        let (ships, ships_kept) = read_ships(&directory.join(SHIPS));
         let intro_played = directory.join(INTRO).exists();
         Self {
             ledger: Ledger::of(&edits),
@@ -606,6 +622,8 @@ impl WorldSave {
             world_seconds,
             weather,
             vehicles,
+            ships,
+            ships_kept,
             intro_played,
             catches,
             equipment,
@@ -1640,6 +1658,23 @@ impl WorldSave {
         true
     }
 
+    /// Queue every ship, whole-file like the craft. Refused once the writer
+    /// has failed, and while an unreadable ships file is kept on the disk.
+    pub fn snapshot_ships(&mut self, file: &ShipFile) -> bool {
+        if self.writer.failure().is_some() || self.ships_kept {
+            return false;
+        }
+        self.ships = Some(file.clone());
+        let Some(slot) = self.slot.as_ref() else {
+            return true;
+        };
+        let body = ron::ser::to_string_pretty(file, ron::ser::PrettyConfig::default())
+            .expect("a ships file is plain data");
+        let path = self.root.join(&slot.id).join(SHIPS);
+        self.writer.replace(path, body);
+        true
+    }
+
     /// The highest sequence the disk has taken: a line queued with a
     /// sequence at or below it is saved. A world with no disk behind it
     /// counts everything as saved, since nothing is ever queued.
@@ -1758,6 +1793,21 @@ impl WorldSave {
     /// which is the one place a player is already waiting.
     pub fn drain(&self) {
         self.writer.drain();
+    }
+}
+
+/// The ships file, and whether one is there that this build cannot read
+/// (kept, never written over). No file is no ships.
+fn read_ships(path: &Path) -> (Option<ShipFile>, bool) {
+    let Ok(text) = std::fs::read_to_string(path) else {
+        return (None, false);
+    };
+    match pbd_core::vehicle::hex_ship::record::read(&text) {
+        Ok(file) => (Some(file), false),
+        Err(error) => {
+            warn!("{}: {error}; kept as it is", path.display());
+            (None, true)
+        }
     }
 }
 
@@ -2442,7 +2492,7 @@ mod tests {
             assert_eq!(made[0].item, Item::Block(Material::Stone));
             let radius = made[0].position.length();
             assert!(
-                (radius - f64::from(crate::planet::PLANET_RADIUS)).abs() < 200.0,
+                (radius - f64::from(crate::planet::planet_radius())).abs() < 200.0,
                 "at the cell, in the body's frame: {radius}"
             );
             assert_eq!(save.carried.as_ref(), Some(&host), "still the host's");
@@ -2625,6 +2675,66 @@ mod tests {
             next_id: 8,
             vehicles: vec![craft.record()],
         }
+    }
+
+    /// A sloop afloat: what a ships file holds.
+    fn a_ship() -> ShipFile {
+        use pbd_core::vehicle::hex_ship::{
+            ShipConfig,
+            record::{SHIP_RECORD_VERSION, ShipPose, ShipRecord},
+        };
+        let config = ShipConfig::shipped().unwrap();
+        let design = config.preset("sloop").unwrap();
+        let pose = ShipPose {
+            position: pbd_core::DVec3::new(3.0, 4799.2, -8.0),
+            orientation: pbd_core::DQuat::from_rotation_y(1.1),
+            velocity: pbd_core::DVec3::ZERO,
+            angular_velocity: pbd_core::DVec3::ZERO,
+        };
+        ShipFile {
+            version: SHIP_RECORD_VERSION,
+            next_id: 2,
+            ships: vec![ShipRecord::new(1, &config, &design, "planet:0", pose)],
+        }
+    }
+
+    /// `vehicle-yards` 5.5b: a ship comes back cell for cell; a world from
+    /// before ships opens with none; a ships file this build cannot read is
+    /// kept and never written over.
+    #[test]
+    fn a_ship_survives_a_reload_and_an_unreadable_file_is_kept() {
+        let root = temporary("ships");
+        let slot = create(&root, "Ships", 77).unwrap();
+        {
+            let save = WorldSave::open(root.clone(), slot.clone());
+            assert_eq!(save.ships, None, "a world from before ships has none");
+        }
+        {
+            let mut save = WorldSave::open(root.clone(), slot.clone());
+            assert!(save.snapshot_ships(&a_ship()));
+            save.drain();
+        }
+        let listed = list(&root);
+        let reopened = WorldSave::open(root.clone(), listed[0].clone());
+        assert_eq!(
+            reopened.ships,
+            Some(a_ship()),
+            "cell for cell, where it was"
+        );
+        drop(reopened);
+        let path = root.join(&slot.id).join(SHIPS);
+        std::fs::write(&path, "(version: 9, next_id: 1, ships: [])").unwrap();
+        {
+            let mut save = WorldSave::open(root.clone(), list(&root)[0].clone());
+            assert_eq!(save.ships, None);
+            assert!(!save.snapshot_ships(&a_ship()), "refused, not written over");
+            save.drain();
+        }
+        assert_eq!(
+            std::fs::read_to_string(&path).unwrap(),
+            "(version: 9, next_id: 1, ships: [])"
+        );
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     /// The whole feature, end to end and on the disk: dig, put the pose down,

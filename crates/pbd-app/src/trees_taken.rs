@@ -9,7 +9,7 @@
 //! test of the list's size and the draw's reach keeps out of sight: the
 //! nearest [`FELLED`] felled trees cover a clearing the size of the near ring.
 
-use crate::planet::{PLANET_RADIUS, PlanetFine, PlanetRenderFrame};
+use crate::planet::{PlanetFine, PlanetRenderFrame, planet_radius};
 use crate::saves::WorldSave;
 use bevy::prelude::*;
 use bevy::render::extract_resource::ExtractResource;
@@ -103,7 +103,7 @@ pub(crate) fn refresh(
         .iter()
         .next()
         .map(|t| (t.translation().as_dvec3() - frame.center).as_vec3())
-        .unwrap_or(Vec3::Y * PLANET_RADIUS);
+        .unwrap_or(Vec3::Y * planet_radius());
     let up = eye.normalize_or(Vec3::Y);
     let (mut fell, mut pick) = (Vec::new(), Vec::new());
     for r in fine.set.finest_records() {

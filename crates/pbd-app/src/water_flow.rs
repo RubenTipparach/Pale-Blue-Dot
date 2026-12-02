@@ -25,7 +25,7 @@
 
 use crate::planet::column::{ColumnTier, sea_layer};
 use crate::planet::lod::FineSet;
-use crate::planet::{GpuCell, PLANET_RADIUS, PlanetContact, PlanetFine, PlanetRenderFrame};
+use crate::planet::{GpuCell, PlanetContact, PlanetFine, PlanetRenderFrame, planet_radius};
 use crate::saves::WorldSave;
 use bevy::asset::RenderAssetUsages;
 use bevy::mesh::{Indices, PrimitiveTopology};
@@ -1759,7 +1759,7 @@ fn rebuild_water(
             &now.columns,
             prev.as_deref().map(|p| &p.columns),
             now.finest_records(),
-            PLANET_RADIUS,
+            planet_radius(),
             crate::river_band::TIER_KEEP,
         );
         if made.cells > 0 {

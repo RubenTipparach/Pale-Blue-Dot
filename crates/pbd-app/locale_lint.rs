@@ -377,6 +377,11 @@ pub fn allowed_text(s: &str) -> bool {
     {
         return true;
     }
+    // A glTF vertex attribute's semantic (`pbd_core::tree_glb`): a word in
+    // capitals that names a buffer, never shown.
+    if ["POSITION", "NORMAL", "TANGENT"].contains(&s) {
+        return true;
+    }
     // A namespaced id (`interact:KeyF`), a constant's or a shader def's or an
     // environment variable's name (`SUN_DISC`, `PBD_BOUNCE`), or a camelCase
     // identifier (`PaleBlueDot`, `wingR`).

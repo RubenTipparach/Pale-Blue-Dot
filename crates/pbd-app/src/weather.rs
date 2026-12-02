@@ -12,7 +12,7 @@
 use crate::atmosphere::Air;
 use crate::config::WeatherSettings;
 use crate::planet::terrain::terrain_config;
-use crate::planet::{PLANET_RADIUS, PlanetContact, PlanetRenderFrame, surface_height};
+use crate::planet::{PlanetContact, PlanetRenderFrame, planet_radius, surface_height};
 use bevy::{
     asset::RenderAssetUsages,
     camera::primitives::Aabb,
@@ -212,6 +212,18 @@ fn sample_field(
     weather.rain = a.rain + (b.rain - a.rain) * t;
     weather.cover = a.cover + (b.cover - a.cover) * t;
     weather.snowing = falling(&a, &b, t) == Precip::Snow;
+    // A world with no air has no weather (`intro-cutscene` 23y, Necromoria):
+    // no cover to dim its star or haze its ground, and nothing falls.
+    if crate::sky::airless() {
+        weather.rain = 0.0;
+        weather.cover = 0.0;
+        weather.snowing = false;
+    }
+    // A thin-aired world's fewer clouds (`intro-cutscene` 23y): 1 on Tenebris.
+    // Its rain by the square: what little cloud thin air holds rarely rains.
+    let thin = crate::sky::cloud_cover();
+    weather.rain *= thin * thin;
+    weather.cover *= thin;
     let cell = field::CloudCell {
         cover: weather.cover,
         ..b
@@ -348,7 +360,7 @@ fn fill_rain_map(
     };
     let s = &settings;
     let reach = s.rain_map_size as f32 * s.rain_map_cell_m;
-    let strayed = up.angle_between(map.anchor) * PLANET_RADIUS > reach * 0.25;
+    let strayed = up.angle_between(map.anchor) * planet_radius() > reach * 0.25;
     let reshaped = map.size != s.rain_map_size || map.cell_m != s.rain_map_cell_m;
     let stale = pair.pair != air.shown.pair;
     if map.values.is_empty() || strayed || reshaped || stale {
@@ -365,7 +377,7 @@ fn fill_rain_map(
                 map.anchor,
                 map.u,
                 map.v,
-                PLANET_RADIUS,
+                planet_radius(),
                 map.size as usize,
                 map.cell_m,
             )
@@ -396,7 +408,7 @@ fn strike_lightning(
 ) {
     let dt = air.now.settings.dt_s;
     let since_state = (sun.clock.seconds - air.at_seconds).max(0.0) as f32;
-    let reach = (LIGHTNING_REACH_M / PLANET_RADIUS).cos();
+    let reach = (LIGHTNING_REACH_M / planet_radius()).cos();
     let here = weather.here;
     let strike = air
         .now
@@ -410,7 +422,7 @@ fn strike_lightning(
         .filter(|(_, age)| *age <= settings.lightning_flash_s)
         .min_by(|a, b| a.1.total_cmp(&b.1));
     weather.flash = match strike {
-        Some((strike, age)) => (strike.direction * crate::sky::CLOUD_RADIUS)
+        Some((strike, age)) => (strike.direction * crate::sky::cloud_radius())
             .extend(strike.strength.max(0.4) * field::flicker(age / settings.lightning_flash_s)),
         None => Vec4::ZERO,
     };
@@ -553,7 +565,7 @@ pub fn height_above_ground(point: Vec3) -> f32 {
     let Some(direction) = point.try_normalize() else {
         return 0.0;
     };
-    point.length() - (PLANET_RADIUS + surface_height(direction).max(0.0))
+    point.length() - (planet_radius() + surface_height(direction).max(0.0))
 }
 
 /// How a raining cell at `distance` metres is drawn: the share of its streaks
@@ -809,10 +821,10 @@ fn shown_rain_cells(
 /// (`RainMap`).
 fn cell_shafts(frame: &ShowerFrame, shown: &crate::atmosphere::Shown, quads: &mut Quads) {
     let s = frame.settings;
-    let cell_angle = s.rain_cell_m / PLANET_RADIUS;
-    let range_angle = s.rain_detail_range_m / PLANET_RADIUS;
+    let cell_angle = s.rain_cell_m / planet_radius();
+    let range_angle = s.rain_detail_range_m / planet_radius();
     let cells = shown_rain_cells(shown, frame.up, cell_angle, range_angle);
-    let cloud_base = crate::sky::CLOUD_RADIUS;
+    let cloud_base = crate::sky::cloud_radius();
     let per_cell = s.rain_cell_density * s.rain_cell_m * s.rain_cell_m;
     let mut streaks = 0u32;
     for cell in cells {
@@ -925,7 +937,7 @@ fn rebuild_shower(
     let submerged = crate::planet::eye_under_water(
         eye,
         eye_water.as_deref(),
-        PLANET_RADIUS - water_settings.as_ref().map_or(0.5, |s| s.depth_offset_m),
+        planet_radius() - water_settings.as_ref().map_or(0.5, |s| s.depth_offset_m),
     );
     let drawn = radius >= 1.0
         && !submerged

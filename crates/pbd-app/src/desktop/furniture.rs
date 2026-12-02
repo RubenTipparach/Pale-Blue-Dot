@@ -15,7 +15,7 @@ use bevy::math::DVec3;
 use bevy::prelude::*;
 use pbd_app::builds::{Builds, PATCH_REACH_M, patch_round};
 use pbd_app::interact::{Act, Interact, Offer, Reader};
-use pbd_app::planet::PLANET_RADIUS;
+use pbd_app::planet::planet_radius;
 use pbd_app::saves::WorldSave;
 use pbd_app::towns::Towns;
 use pbd_app::townsfolk::{Posture, Townsfolk};
@@ -218,9 +218,14 @@ pub fn gather(
         };
         let patch = patch_round(direction, PATCH_REACH_M.min(8.0));
         let cells = Cells::new(&patch);
-        if let Some((at, front)) =
-            pbd_core::building::cut::furniture_stand(&cells, cell, layer, side, kind, PLANET_RADIUS)
-        {
+        if let Some((at, front)) = pbd_core::building::cut::furniture_stand(
+            &cells,
+            cell,
+            layer,
+            side,
+            kind,
+            planet_radius(),
+        ) {
             all.push(Piece {
                 id: piece.id(),
                 kind,
@@ -847,7 +852,10 @@ pub fn plugin(app: &mut App) {
             (
                 gather,
                 offer.in_set(pbd_app::interact::InteractSet::Offer),
-                use_key.after(pbd_app::interact::InteractSet::Resolve),
+                // A still photo has no walker to seat.
+                use_key
+                    .after(pbd_app::interact::InteractSet::Resolve)
+                    .run_if(resource_exists::<pbd_app::walking::SeatedEye>),
                 seat_townsfolk,
                 follow_screen,
             )

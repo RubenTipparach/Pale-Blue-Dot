@@ -121,3 +121,22 @@ its cells.
 - **WHEN** a hull block's mass is retuned in a later version and an old world
   is opened
 - **THEN** the ship has the same cells, and it floats as it did
+
+### Requirement: A ship is built only in a shipyard beside the ocean
+
+A hex ship SHALL be laid down only in a shipyard (the drydock), and a
+shipyard SHALL be sited only where a cell of sea (shallows, shelf or deep
+water, not a river or a lake) is within reach of its footprint and its ground
+is no lower than the sea and at most `shore_layers` above it. A refused site
+SHALL name which rule failed.
+
+#### Scenario: A yard on a lake shore is refused
+
+- **WHEN** a shipyard is set out beside a river or a lake with no sea within
+  reach
+- **THEN** it is refused with "needs the ocean beside it"
+
+#### Scenario: A yard on a cliff over the sea is refused
+
+- **WHEN** a shipyard's ground stands more than `shore_layers` above the sea
+- **THEN** it is refused with "too high above the sea"

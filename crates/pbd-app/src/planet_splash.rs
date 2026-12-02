@@ -23,8 +23,8 @@
 //! over the last metres of `rain_detail_reach_m`. Wetness gates the crowns
 //! on the ground through the terrain's own puddle mask in the shader.
 
-use super::{PLANET_RADIUS, lod::FineSet, terrain::render_code};
 use super::{PlanetContact, PlanetFine, PlanetRenderFrame, PlanetSurface, PlanetViewGpu};
+use super::{lod::FineSet, planet_radius, terrain::render_code};
 use crate::config::WeatherSettings;
 use bevy::{
     prelude::*,
@@ -128,7 +128,7 @@ pub fn near_columns(
 ) -> Vec<GpuSplashColumn> {
     let records = set.finest_records();
     let up = eye.normalize_or(Vec3::Y);
-    let cos_reach = (reach_m / PLANET_RADIUS).cos();
+    let cos_reach = (reach_m / planet_radius()).cos();
     let mut seen = std::collections::HashSet::new();
     let mut pending = std::collections::VecDeque::from([start]);
     seen.insert(start);
@@ -196,14 +196,14 @@ pub fn top_of(set: &FineSet, id: usize, sea_radius: f32) -> Option<RainTop> {
         radius: sea_radius,
         code: record_code,
         class: CLASS_SEA,
-        sea_depth_m: (sea_radius - PLANET_RADIUS - ground_m).max(0.0),
+        sea_depth_m: (sea_radius - planet_radius() - ground_m).max(0.0),
     };
     let Some(column) = set.columns.column(id) else {
         // Off the column tier: the heightfield's cap, or the sea's sheet
         // where the visibility pass lists it.
         if height >= 0.0 {
             return Some(RainTop {
-                radius: PLANET_RADIUS + height,
+                radius: planet_radius() + height,
                 code: record_code,
                 class: splash_class(record_code),
                 sea_depth_m: 0.0,
@@ -222,7 +222,7 @@ pub fn top_of(set: &FineSet, id: usize, sea_radius: f32) -> Option<RainTop> {
         let slot = set.columns.slot(id)?;
         if let Some(surface) = crate::water_flow::drawn_top_m(&set.columns, slot, water) {
             return Some(RainTop {
-                radius: PLANET_RADIUS + surface,
+                radius: planet_radius() + surface,
                 code: record_code,
                 class: CLASS_WATER,
                 sea_depth_m: 0.0,
@@ -235,7 +235,7 @@ pub fn top_of(set: &FineSet, id: usize, sea_radius: f32) -> Option<RainTop> {
         // from the sea): the run's own top.
         let surface = column.water_surface(layer_altitude(water) + 0.5)?;
         return Some(RainTop {
-            radius: PLANET_RADIUS + surface,
+            radius: planet_radius() + surface,
             code: record_code,
             class: CLASS_WATER,
             sea_depth_m: 0.0,
@@ -249,7 +249,7 @@ pub fn top_of(set: &FineSet, id: usize, sea_radius: f32) -> Option<RainTop> {
         render_code(column.material(top)) | (record_code & 0xff00)
     };
     Some(RainTop {
-        radius: PLANET_RADIUS + altitude,
+        radius: planet_radius() + altitude,
         code,
         class: splash_class(code),
         sea_depth_m: 0.0,
@@ -314,7 +314,7 @@ fn update_splashes(
     let submerged = super::eye_under_water(
         eye,
         eye_water.as_deref(),
-        PLANET_RADIUS - water_settings.as_ref().map_or(0.5, |s| s.depth_offset_m),
+        planet_radius() - water_settings.as_ref().map_or(0.5, |s| s.depth_offset_m),
     );
     let rain = weather.liquid();
     splashes.rain = rain;
@@ -342,7 +342,7 @@ fn update_splashes(
             .as_ref()
             .is_some_and(|s| s.0.iter().any(|b| b.shelters(p)))
     };
-    let sea_radius = sea.map_or(PLANET_RADIUS, |s| s.radius);
+    let sea_radius = sea.map_or(planet_radius(), |s| s.radius);
     splashes.columns = Arc::new(near_columns(
         &fine.set, start, eye, reach, sea_radius, &shelter,
     ));
@@ -877,8 +877,8 @@ mod tests {
         let start = contact
             .finest_cell(anchor)
             .expect("the anchor is on the fine set");
-        let eye = anchor * (PLANET_RADIUS + super::super::surface_height(anchor) + 1.7);
-        let sea_radius = PLANET_RADIUS - 0.5;
+        let eye = anchor * (planet_radius() + super::super::surface_height(anchor) + 1.7);
+        let sea_radius = planet_radius() - 0.5;
         let list = near_columns(&set, start, eye, 22.0, sea_radius, &|_| false);
         assert!(
             (120..=MAX_COLUMNS).contains(&list.len()),
@@ -889,7 +889,7 @@ mod tests {
         for column in &list {
             let top = Vec3::from_slice(&column.top[..3]);
             assert!(tops.insert(column.top.map(f32::to_bits)), "a column twice");
-            let along = top.normalize().angle_between(anchor) * PLANET_RADIUS;
+            let along = top.normalize().angle_between(anchor) * planet_radius();
             assert!(along <= 22.01, "a column {along} m out");
             assert!(
                 (0.8..1.6).contains(&column.top[3]),
@@ -914,7 +914,7 @@ mod tests {
         let anchor = contact.find_land_near(spawn);
         let mut set =
             super::super::lod::generate_fine(anchor, &settings, &pbd_core::edits::Edits::new());
-        let sea_radius = PLANET_RADIUS - 0.5;
+        let sea_radius = planet_radius() - 0.5;
         let (id, layer) = (0..set.finest_records().len())
             .find_map(|id| {
                 let column = set.columns.column(id)?;
@@ -932,7 +932,7 @@ mod tests {
         let wet = top_of(&set, id, sea_radius).expect("water is rained on");
         assert_eq!(wet.class, CLASS_WATER);
         let drawn = crate::water_flow::drawn_top_m(&set.columns, slot, layer).unwrap();
-        assert!((wet.radius - (PLANET_RADIUS + drawn)).abs() < 1e-3);
+        assert!((wet.radius - (planet_radius() + drawn)).abs() < 1e-3);
         assert!(
             wet.radius > before.radius,
             "the water stands over the ground"
@@ -958,7 +958,7 @@ mod tests {
         let mut contact = PlanetContact::test_planet(5);
         contact.set_fine(&set);
         let start = contact.finest_cell(ocean).expect("on the fine set");
-        let sea_radius = PLANET_RADIUS - 0.5;
+        let sea_radius = planet_radius() - 0.5;
         let eye = ocean * (sea_radius + 2.0);
         let list = near_columns(&set, start, eye, 22.0, sea_radius, &|_| false);
         assert!(list.len() > 100, "{} columns over the sea", list.len());

@@ -464,6 +464,201 @@ choose:
   nothing, a village for all but the church, a town for any; a town with
   no record asks by its kind as before.
 
+## 13. Town land is protected (owner, 2026-12-02)
+
+The owner, 2026-12-02: "my design is thta the player cannot explicitly
+start a town themselves, but they can build as many strucutures as they'd
+like. Although I would recommend that destroying or placing blocks near a
+town should not work. A new plot can be allocated in the town planner for
+the player to build new stuff (buildings following a preset) and add
+furniture, but surrounding blocks should not modifiable if it belongs to a
+town."
+
+This answers what G19's "No starting towns" means (the open question
+below): **the player never founds a town, and builds freely outside
+towns.** Inside a town it adds a rule:
+
+- **A town's land is its claim** (decision 1): the `town_plan` record's
+  `centre` and `radius`, the same disc the needs count buildings in. A cell
+  belongs to a town when its centre lies within `radius + 0.5` cells
+  (`CELL_M` each) of the claim's centre on the planet, so the claim's own
+  edge ring is in. The claim always holds the template's footprint
+  (`claim_radius`), so a world town's buildings are inside it.
+- **Dig and place are refused on town land** for every player, single
+  player and multiplayer, by the server's one rule
+  (`pbd_core::town_growth::land::land_at`, read by `Server::edit` over the
+  store's `town_plan` records before anything else). The refusal is
+  `Refusal::TownLand` on the wire (protocol 8; an older client cannot read
+  it, so `PROTOCOL_MIN` moves with it). The game says "Town land"
+  (`digging.town_land`) once on the press, from the same rule
+  (`town_growth::land_of`), and the block does not start breaking.
+- **The exception is the player's own plot**: a cell in a plot of the plan
+  whose `by` is that player (the town planner's PLAN screen paints it,
+  `edit_plan`, decision 3). There the player digs, places, builds presets
+  and furnishes. A plot the world laid (`by: None`) or another player's
+  plot is town land to everyone else.
+- **Outside every claim nothing changes.**
+- **Saves:** no format change. The rule reads the existing `town_plan`
+  records and refuses new edits only: an edit already in a save stays in
+  its column, and a town with no plan record yet (an old world before its
+  first steward run) has no land until it gets one.
+- **What is left alone:** paving (a `paved` record, not a cell edit),
+  sowing, drawing water at a well and every other request that is not a dig
+  or a place; a construction site's pieces are records too. World processes
+  do not go through `Server::edit`.
+
+Tests: `town_growth::land::tests` (a town cell refused, the player's own
+plot allowed, another's and the world's plots refused, outside free, the
+claim's edge) and the server's
+`a_guest_is_refused_on_town_land_and_builds_in_their_plot` (a guest and the
+host refused as town land, an edit from before the claim kept, the guest
+building in their plot, the host not).
+
+## 14. Growth jobs: a tree of buildings (owner, 2026-12-02)
+
+The owner, 2026-12-02, first: "can you make a mockup of town growth jobs?
+trade X items, complete X jobs, deliver X goods, unlocks -> building x,y,z
+at various locations jobs: assemble building (resources provided by the the
+town stash) additional resources maybe required to finish construction".
+Then, the same day: "town growth instead of linear growth should be like a
+mission tree, some nodes require a larger population for like smithing etc,
+can you capture that in this mockup?"
+
+So a town does not grow through stage goals and batches of unlocks. It grows
+through a tree of buildings, drawn and read like the game's mission tree
+(`town-missions-tree`, M33). Mocked up in M15's Growth jobs scene
+(`towns.html#jobs`, version 15). Written up, not built.
+
+**14.1 The tree.** Each node is one building. A node has:
+
+- **parents**: buildings that must be built first (the bakehouse needs the
+  mill, the smithy the market stall);
+- **a population**: the least number of people the town must have (the
+  smithy needs 12, the inn 20);
+- **a goal**, on some nodes only: trade X items, finish X jobs or deliver X
+  goods to the town stash. A goal is the node's own requirement, counted
+  from the town's whole record, not a bar that gates a stage.
+
+A node **opens** when all of its requirements are met. Opening stakes its
+plot (laid by the growth layout, `by: None`, decision 3) with its kind's
+cloth and a lamp, and puts its Assemble job on the town board. A finished
+node may open its children. Nothing in the tree closes again.
+
+**14.2 Population is the town's number.** The town board shows it first and
+largest. The world's hamlet starts with 5 people. Houses are nodes, and a
+built house adds its people:
+
+| House | Needs | Adds |
+| --- | --- | ---: |
+| Weaver's house | none | 3 |
+| Potter's house | weaver's house; finish 2 jobs | 4 |
+| Farmhand's house | potter's house; deliver 40 goods | 5 |
+| Row houses | farmhand's house; 17 people | 7 |
+
+So the town is 8 after the first house, 12 after the second, 17 after the
+third and 24 after the row. The stages are labels that follow the number
+(decision 7): a hamlet below 8, a village from 8, a town from 24. A stage
+gates nothing by itself; the nodes' populations do.
+
+**14.3 The other nodes** (recommendation taken, ask only with screenshots):
+
+| Building | Parents | People | Goal | Coins | Gives the player |
+| --- | --- | ---: | --- | ---: | --- |
+| Well | none | | | 20 | water drawn free; the town's crops grow, so its trader sells more food |
+| Market stall | well | 6 | trade 40 | 25 | a second shelf of stock, and better prices |
+| Smithy | market stall | 12 | deliver 30 | 40 | tools made and mended for coins; 2 iron fittings a day into the stash |
+| Tannery | smithy | 16 | finish 6 jobs | 35 | leather for packs and harness; 2 hides a day |
+| Town wall | smithy | 24 | deliver 90 | 80 | townsfolk and stalls safe at night (survival); a lit gate |
+| Stable | market stall | 14 | trade 80 | 35 | a horse to buy (`land-transport`); carts mended |
+| Mill | well | 10 | | 35 | grain ground to flour; 4 flour a day |
+| Bakehouse | mill | 14 | | 40 | bread to buy; 2 loaves a day |
+| Inn | bakehouse | 20 | finish 10 jobs | 50 | a bed that skips the night, hot meals; a respawn point |
+| Chapel | potter's house | 16 | | 30 | a bell at dusk; a safe bed for the night |
+| School | chapel | 24 | finish 12 jobs | 40 | townsfolk learn trades; a second board job a day |
+
+A house pays 30 coins (the row 40). A town on water adds a dock under the
+market stall (14 people, deliver 60): fishing boats to hire and fish at the
+stall. The numbers are config, per node, in the town's growth data.
+
+**14.4 How the tree is shown.** On the town board's screen, as a 2D panel
+beside the one 3D view (the mockup's Large button makes it an overlay). The
+cards are the mission tree's: an icon, the title, the requirements each with
+a tick when met, the reward, and one of four states joined by lines:
+
+- **Done**: built; its card shows what it gives.
+- **Now**: the open node whose job is in hand.
+- **Open**: requirements met, its Assemble job on the board.
+- **Locked**: a requirement not met. A node short of people reads "Needs 12
+  people (8 now)"; a short goal shows its count.
+
+It pans and zooms as M33 does (drag, wheel or pinch, zoom buttons, Fit), and
+works at 390 px. Selecting a card shows its job card and moves the view to
+its plot.
+
+**14.5 Assemble jobs.** As before. An open node is an "Assemble the smithy"
+job on the board, taken like any job. It sets out a construction site of
+the building's preset on its plot (`building-planner` design 6 to 9, the
+`building-site` record), built piece by piece with the hammer or the mallet.
+
+- **The town stash pays most of the bill.** A piece takes its materials from
+  the stash first; the player's pack pays only what the stash lacks.
+- **Some builds need what the stash never holds** ("you bring"): rope for
+  the well and the mill, cloth for the stall's awning, iron fittings for the
+  smithy's roof (no nails anywhere, owner G26), glass for the inn's and the
+  chapel's windows. The job card lists them apart. The pieces that need them
+  stay ghosts until they are brought; the rest can be built.
+- A site is finished when its last piece is placed; the job is handed in by
+  itself then (no walk back to the board).
+
+**14.6 Rewards.** An assemble job pays the node's coins (14.3) and town
+reputation (goodwill, `townsfolk` design 7), +10; a plain job +5. A house
+pays its people as well. Recommendation taken (ask only with screenshots).
+
+**14.7 The town stash.** A town's store of building goods beside its food
+store (decision 6): planks, logs, stone, thatch, shingles, clay and gravel.
+
+- **Filled by** trade (a share of what the player sells the trader: 1 in 4
+  of a building good), by delivery jobs (all of it), and by the town's own
+  workshops each day once built.
+- **Shown** on the board as a short list with counts, and at the hall as a
+  heap of crates and logs by the door that grows with it.
+- **Spent** only by assemble jobs; it is never sold back.
+
+**14.8 Optional (owner, 2026-12-02).** The owner: "town growth is totally
+optional, not required to advance in the tech tree. but it would be fun and
+it would generate resources to help the player, and provide a place to spend
+money". Growth gates nothing: no mission in any tree and no node of the tech
+tree waits on a node of the growth tree. The `grow` mission of
+`infrastructure-missions` stays an optional branch.
+
+**14.9 What a grown town gives back.** Each built node serves the player as
+its row in 14.3 says. A share of each workshop's daily output (1 in 4) can
+go to the player's own plot chest (decision 13) instead of the stash, chosen
+at the board.
+
+**14.10 A place to spend coins.** On an assemble job the player can:
+
+- **Pay into the stash**: coins buy a missing stash good at the trader's
+  price plus a quarter;
+- **Buy what you bring**: a "you bring" item bought from the town at double
+  its price (iron fittings, glass, rope, cloth);
+- **Commission it**: pay the whole remaining bill in coins (twice the goods'
+  price) and the town's builders finish it over the next day.
+
+The coins go to the town's purse, which counts as trade for the goals.
+
+**14.11 Saves.** New optional records only, on the existing record path:
+`town_growth` (id: the town's site id; the built and open nodes, the goal
+counts, each site's placed pieces) and the stash as a field of `town_life`
+with `#[serde(default)]`. A save without them opens with the world's hamlet
+built, its counts zero and an empty stash, and runs as today. A node added
+to the tree later opens by the same rule in an old town. No format change,
+nothing dropped.
+
+**Open questions:** none for the survey; the tree, its nodes, populations,
+goals and rewards are recommendations taken (ask only with screenshots). The
+owner's review of the Growth jobs scene is the gate.
+
 ## Risks / Trade-offs
 
 - **The steward is not built.** The growth process needs it. Task 2 builds
@@ -493,9 +688,9 @@ choose:
 ## Open questions for the owner
 
 - None in the survey: G19 to G24 were answered on 2026-11-29 (decision 0).
-- For the main session to confirm in chat: G19's "No starting towns" is read
-  as "the player founds no town; the world's towns grow by house missions",
-  not as "a world has no generated towns" (decision 0).
+- G19's "No starting towns" is answered (owner, 2026-12-02, decision 13):
+  the player never founds a town, builds freely outside towns, and inside
+  one builds only in a plot the town planner gives them.
 
 ## Decisions taken
 

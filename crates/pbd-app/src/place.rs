@@ -11,7 +11,7 @@
 use bevy::prelude::*;
 use pbd_core::geo;
 
-use crate::planet::{PLANET_RADIUS, PlanetRenderFrame};
+use crate::planet::{PlanetRenderFrame, planet_radius};
 use crate::weather::height_above_ground;
 
 /// The `--at` pair, degrees, that stands a launch on `direction` (the body
@@ -45,7 +45,7 @@ impl Place {
             lat,
             lon,
             map_lat,
-            elevation_m: point.length() - PLANET_RADIUS,
+            elevation_m: point.length() - planet_radius(),
             above_ground_m: height_above_ground(point),
         }
     }
@@ -186,14 +186,14 @@ mod tests {
             lat: lat.to_radians(),
             lon: lon.to_radians(),
         });
-        let ground = PLANET_RADIUS + crate::planet::surface_height(direction).max(0.0);
+        let ground = planet_radius() + crate::planet::surface_height(direction).max(0.0);
         let place = Place::of(direction * (ground + 1.6));
         assert!((place.lat - lat).abs() < 1e-3, "{place:?}");
         assert!((place.lon - lon).abs() < 1e-3, "{place:?}");
         assert!((place.map_lat + lat).abs() < 1e-3, "{place:?}");
         assert!((place.above_ground_m - 1.6).abs() < 0.01, "{place:?}");
         assert!(
-            (place.elevation_m - (ground + 1.6 - PLANET_RADIUS)).abs() < 0.01,
+            (place.elevation_m - (ground + 1.6 - planet_radius())).abs() < 0.01,
             "{place:?}"
         );
         let line = place.line();

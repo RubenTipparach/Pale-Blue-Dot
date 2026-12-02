@@ -62,3 +62,9 @@ waits on their approval and a request to build. Forest fires and torches are
 
 - Sync `player/survival` into `openspec/specs/` requirement by requirement, with the test that proves each. 2026-11-27: falls, hunger, tool wear (weapons with it), body temperature and hunting moved to `openspec/specs/player/survival/spec.md` (hunting's test `husbandry::hunt::tests::wild_game_gives_meat_hide_and_bone_and_each_has_its_use` and the cold end's `body::tests::past_either_end_health_drains` added for them), and all four mission requirements to `openspec/specs/player/missions/spec.md`. Later the same day (design "Eating in a Survival world", "Thin air on foot"): water, breath and the HUD moved too, after meals were found never to reach the survival rules in the game and raw food could not be eaten at all; the airless-body half of breath stays in the change as its own requirement. Left in the change, not yet true in the game: suit air on an airless body (no walkable airless body yet), heat stroke (no revive by another player), and the server deciding (task 4.7).
 - Follow-ups: armour, butchering kept animals, food spoiling, a larger suit tank with the rocketry tiers, craft crash damage, a mode switch if the owner wants one.
+
+## Desert heat (owner, 2026-12-02)
+
+- [x] Measure the equatorial desert's noon feel (instrument `equator_desert_noon`): 24.3 C median before.
+- [x] Desert ground adds `desert_sun_c_at_1000_wm2` (12) to the sun's feel: 33.7 C median after; pinned by `an_equatorial_desert_noon_reaches_90_f_and_a_temperate_one_does_not`.
+- [ ] A thirsty walk in an equatorial desert at noon reaches the heat stroke warning: for the desktop session's playtest.

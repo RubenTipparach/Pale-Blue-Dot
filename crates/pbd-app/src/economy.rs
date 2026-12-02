@@ -353,7 +353,7 @@ pub fn near_giver(
         .map(|h| {
             (
                 h.site.id,
-                h.site.direction.angle_between(up) * crate::planet::PLANET_RADIUS,
+                h.site.direction.angle_between(up) * crate::planet::planet_radius(),
             )
         })
         .filter(|(_, d)| *d <= within_m)

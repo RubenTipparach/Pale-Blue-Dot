@@ -75,3 +75,22 @@ founding, the town builds nothing, house missions grow it.
 - [ ] 4.6 For the desktop session's playtest: take a house mission, build
       the house, see the family move in; grow a town to a village; let its
       food fail; screenshots day and night.
+
+## 13. Town land (owner, 2026-12-02)
+
+- [x] 13.1 Write-up: design 13, the proposal, the spec delta ("Town land is protected").
+- [x] 13.2 The core rule `town_growth::land::land_at` and its tests (town cell refused, own plot allowed, outside free, the claim's edge).
+- [x] 13.3 The server refuses dig and place on town land as `Refusal::TownLand` (protocol 8), for the host and guests; test `a_guest_is_refused_on_town_land_and_builds_in_their_plot` (with an old edit kept).
+- [x] 13.4 The game says "Town land" on the press and on a place, from the same rule.
+- [ ] 13.5 Digging and placing in a town and in a painted plot: for the desktop session's playtest.
+
+## 14. Growth jobs: a tree of buildings (owner, 2026-12-02)
+
+- [x] 14.1 Write-up: design 14 (the growth tree: parents, populations and goals per node; population as the town's number; stages that follow it; assemble jobs from the town stash; rewards; the stash; saves).
+- [x] 14.2 The mockup: M15 version 15, the Growth jobs scene as a tree (`towns.html#jobs`); version 14 was the linear goals.
+- [ ] 14.3 Owner review of the growth tree mockup (the gate; approved means build).
+- [ ] 14.4 Core: the growth tree as data (nodes, parents, populations, goals, rewards, gives) in config, the `town_growth` record and the open rule, with tests (a node short of people stays locked; a built parent opens its child).
+- [ ] 14.5 Core: the town stash in `town_life` (serde default), filled by trade and deliveries, spent by assemble jobs, with tests.
+- [ ] 14.6 Game: the tree on the town board's screen (mission tree cards and lines, pan and zoom), the assemble job setting out a site on its plot, stash-first bills and "you bring" items, locale keys.
+- [ ] 14.8 Core and game: what each built building gives the player (design 14.9) and the coin options (14.10); growth gates no mission or tech node (14.8), with a test.
+- [ ] 14.7 The tree, a node opening on population and an assemble job played through: for the desktop session's playtest.

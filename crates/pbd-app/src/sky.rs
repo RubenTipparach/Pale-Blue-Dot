@@ -17,14 +17,45 @@ use bevy::{
     shader::ShaderRef,
 };
 
-pub use crate::planet::PLANET_RADIUS;
+pub use crate::planet::planet_radius;
 // The shell keeps the ratio it was tuned at (1.2 R, which the scattering
 // scale height is normalized against); the clouds sit 300 m up, twice the
 // ~150 m summits, and the shell clears them by a wide margin.
-pub const ATMOSPHERE_RADIUS: f32 = PLANET_RADIUS * 1.2;
-pub const CLOUD_RADIUS: f32 = PLANET_RADIUS + 300.0;
+/// The radius the shell's sphere mesh is made at: Tenebris's shell, scaled
+/// to the live planet's by its transform.
+const SHELL_MESH_RADIUS: f32 = crate::planet::TENEBRIS_RADIUS * 1.2;
+
+/// The atmosphere shell's radius: the live planet's times one and its
+/// world's shell share ([`SkyLook::shell`]; Tenebris's 0.2, so 1.2 R).
+pub fn atmosphere_radius() -> f32 {
+    planet_radius() * (1.0 + shell_share())
+}
+
+/// Tenebris's air shell: a fifth of the radius over the ground.
+pub const TENEBRIS_SHELL: f32 = 0.2;
+
+/// The world being drawn's shell share and cloud cover multiplier
+/// ([`SkyLook`]), as bits: read from threads with no world (the weather maps)
+/// and from free functions ([`atmosphere_radius`]).
+static SHELL_BITS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0x3e4c_cccd);
+static COVER_BITS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0x3f80_0000);
+
+/// The air shell's share of the radius of the world being drawn.
+pub fn shell_share() -> f32 {
+    f32::from_bits(SHELL_BITS.load(std::sync::atomic::Ordering::Relaxed))
+}
+
+/// The multiplier on the weather's cloud cover (and, squared, its rain) of
+/// the world being drawn (`intro-cutscene` 23y: Metropoline's thin air): 1 on Tenebris.
+pub fn cloud_cover() -> f32 {
+    f32::from_bits(COVER_BITS.load(std::sync::atomic::Ordering::Relaxed))
+}
+/// The cloud base's radius: 300 m over the live planet's sea.
+pub fn cloud_radius() -> f32 {
+    planet_radius() + 300.0
+}
 /// The tallest a cloud stands above its base. The clouds are a marched layer
-/// between `CLOUD_RADIUS` and this much above it, and each place's own cloud
+/// between `cloud_radius()` and this much above it, and each place's own cloud
 /// reaches a share of it that the weather map gives (`cloud_top`): a storm
 /// towers to the full 450 m and a stratus deck lies in the bottom third. The
 /// tops stay under the atmosphere shell (960 m up) with room to spare.
@@ -128,7 +159,7 @@ pub fn clock_runs() -> Option<f32> {
 /// few pixels between the sheet's silhouette and that sphere's tangent drew
 /// the sky shader's ground as a dark line along the sea horizon.
 pub fn solid_radius(water: &WaterSettings) -> f32 {
-    PLANET_RADIUS - water.depth_offset_m
+    planet_radius() - water.depth_offset_m
 }
 
 pub struct SkyPlugin;
@@ -190,7 +221,7 @@ impl CloudNow {
     pub fn of(settings: &WeatherSettings, weather: &crate::weather::Weather, seconds: f32) -> Self {
         Self {
             clouds: Vec4::new(
-                CLOUD_RADIUS,
+                cloud_radius(),
                 settings.cloud_ambient_sky,
                 settings.cloud_extinction,
                 settings.cloud_night_floor,
@@ -226,7 +257,7 @@ impl CloudNow {
                 settings.cloud_max_steps as f32,
                 // The sea's radius, which a cloud's sun is lifted from
                 // (`dusk-clouds`).
-                PLANET_RADIUS,
+                planet_radius(),
             ),
         }
     }
@@ -279,16 +310,24 @@ fn position_atmosphere(
     // This is already bounded by the f64 system-origin subtraction shared with
     // the terrain. Mesh positions and the shader's body centre must move as one.
     let center = frame.center.as_vec3();
+    // The shell's mesh is made at Tenebris's size and scaled to the live
+    // planet's (`intro-cutscene` 23x): exactly one on Tenebris.
+    let scale = Vec3::splat(atmosphere_radius() / SHELL_MESH_RADIUS);
+    let solid = solid_radius(&water);
     for (mut transform, material) in &mut shells {
         if transform.translation != center {
             transform.translation = center;
         }
-        if materials
-            .get(&material.0)
-            .is_some_and(|sky| sky.parameters.center_radius.truncate() != center)
-            && let Some(sky) = materials.get_mut(&material.0)
+        if transform.scale != scale {
+            transform.scale = scale;
+        }
+        if materials.get(&material.0).is_some_and(|sky| {
+            sky.parameters.center_radius != center.extend(solid)
+                || sky.parameters.atmosphere.x != atmosphere_radius()
+        }) && let Some(sky) = materials.get_mut(&material.0)
         {
-            sky.parameters.center_radius = center.extend(solid_radius(&water));
+            sky.parameters.center_radius = center.extend(solid);
+            sky.parameters.atmosphere.x = atmosphere_radius();
         }
     }
 }
@@ -463,6 +502,77 @@ pub struct SkyLook {
     /// Multipliers on the clear Rayleigh and Mie scales.
     pub rayleigh: f32,
     pub mie: f32,
+    /// The air shell's share of the radius over the ground
+    /// ([`TENEBRIS_SHELL`] on Tenebris; less is thinner air).
+    pub shell: f32,
+    /// A multiplier on the weather's cloud cover and rain (1 on Tenebris;
+    /// less is fewer clouds).
+    pub cloud_cover: f32,
+    /// A multiplier on the ground's and the sea's own distance haze (1 on
+    /// Tenebris; `intro-cutscene` 23y round 3).
+    pub haze: f32,
+    /// An RGB multiplier on the sky's light, which fills the shade (ones on
+    /// Tenebris).
+    pub sky_light: Vec3,
+    /// An RGB tint on the star's light on the ground (ones on Tenebris).
+    pub sun: Vec3,
+    /// A volumetric fog through the height fog when no rain drives it: x its
+    /// extinction at the ground per metre, y its fall-off height m, and its
+    /// colour (zeros on Tenebris: none).
+    pub fog: Vec2,
+    pub fog_color: Vec3,
+}
+
+/// The air of the world being drawn, as the render world's uniforms read it
+/// ([`SkyLook::publish`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct AirNow {
+    pub haze: f32,
+    pub sky_light: Vec3,
+    pub sun: Vec3,
+    pub fog: Vec2,
+    pub fog_color: Vec3,
+}
+
+impl AirNow {
+    /// Tenebris's air: every multiplier one, no fog.
+    pub const TENEBRIS: Self = Self {
+        haze: 1.0,
+        sky_light: Vec3::ONE,
+        sun: Vec3::ONE,
+        fog: Vec2::ZERO,
+        fog_color: Vec3::ZERO,
+    };
+}
+
+static AIR_NOW: std::sync::RwLock<AirNow> = std::sync::RwLock::new(AirNow::TENEBRIS);
+
+/// The air of the world being drawn.
+pub fn air_now() -> AirNow {
+    AIR_NOW.read().map_or(AirNow::TENEBRIS, |a| *a)
+}
+
+impl SkyLook {
+    /// Make this the look the free functions and the weather's threads read
+    /// ([`atmosphere_radius`], [`cloud_cover`], [`airless`]).
+    pub fn publish(&self) {
+        use std::sync::atomic::Ordering::Relaxed;
+        AIRLESS.store(!self.air, Relaxed);
+        SHELL_BITS.store(self.shell.max(0.01).to_bits(), Relaxed);
+        COVER_BITS.store(self.cloud_cover.clamp(0.0, 1.0).to_bits(), Relaxed);
+        let now = AirNow {
+            haze: self.haze,
+            sky_light: self.sky_light,
+            sun: self.sun,
+            fog: self.fog,
+            fog_color: self.fog_color,
+        };
+        if let Ok(mut air) = AIR_NOW.write()
+            && *air != now
+        {
+            *air = now;
+        }
+    }
 }
 
 impl Default for SkyLook {
@@ -472,6 +582,13 @@ impl Default for SkyLook {
             scatter: TENEBRIS_SCATTER,
             rayleigh: 1.0,
             mie: 1.0,
+            shell: TENEBRIS_SHELL,
+            cloud_cover: 1.0,
+            haze: 1.0,
+            sky_light: Vec3::ONE,
+            sun: Vec3::ONE,
+            fog: Vec2::ZERO,
+            fog_color: Vec3::ZERO,
         }
     }
 }
@@ -503,7 +620,7 @@ fn follow_weather(
     mut now: ResMut<CloudNow>,
 ) {
     *now = CloudNow::of(&settings, &weather, clock.elapsed_secs());
-    AIRLESS.store(!look.air, std::sync::atomic::Ordering::Relaxed);
+    look.publish();
     if !look.air {
         // no air, no cloud: nothing for the light to meet
         now.clouds.z = 0.0;
@@ -569,7 +686,7 @@ fn spawn_atmosphere(
     let sun = sun.direction();
     let mut parameters = SkyParameters {
         center_radius: Vec3::ZERO.extend(solid_radius(&water)),
-        atmosphere: Vec4::new(ATMOSPHERE_RADIUS, 0.22, CLEAR_RAYLEIGH, CLEAR_MIE),
+        atmosphere: Vec4::new(atmosphere_radius(), 0.22, CLEAR_RAYLEIGH, CLEAR_MIE),
         sun: sun.extend(CLEAR_SUN),
         scatter: TENEBRIS_SCATTER,
     };
@@ -578,7 +695,7 @@ fn spawn_atmosphere(
     commands.spawn((
         Name::new("Planet atmosphere and cloud shell"),
         PlanetAtmosphere,
-        Mesh3d(meshes.add(Sphere::new(ATMOSPHERE_RADIUS).mesh().uv(96, 64))),
+        Mesh3d(meshes.add(Sphere::new(SHELL_MESH_RADIUS).mesh().uv(96, 64))),
         MeshMaterial3d(material),
         Transform::IDENTITY,
         NotShadowCaster,
@@ -609,6 +726,18 @@ mod tests {
     use super::*;
     use crate::{CelestialScene, PhysicsFrame};
     use bevy::math::DVec3;
+
+    /// Tenebris's air is as it was (`intro-cutscene` 23y): the look's
+    /// defaults and the statics' first values are its shell, 1.2 R exactly,
+    /// and its whole cloud.
+    #[test]
+    fn tenebris_keeps_its_shell_and_its_cloud() {
+        let look = SkyLook::default();
+        assert_eq!((look.shell, look.cloud_cover), (TENEBRIS_SHELL, 1.0));
+        assert_eq!(f32::from_bits(0x3e4c_cccd), TENEBRIS_SHELL);
+        assert_eq!(f32::from_bits(0x3f80_0000), 1.0);
+        assert_eq!(1.0 + TENEBRIS_SHELL, 1.2_f32);
+    }
 
     /// There is one sun: nothing in the app names the core's fixed sun or
     /// keeps a constant of its own, so every consumer reads `Sun::direction`
@@ -691,7 +820,7 @@ mod tests {
     #[test]
     fn sky_shell_and_uniform_follow_the_same_f64_body_frame_as_terrain() {
         let body = DVec3::new(1e12, -2e12, 3e12);
-        let mut scene = CelestialScene::planet_at_origin(PLANET_RADIUS as f64, 25.);
+        let mut scene = CelestialScene::planet_at_origin(planet_radius() as f64, 25.);
         scene.states[0].position = body;
         let mut app = App::new();
         app.insert_resource(scene)

@@ -472,3 +472,86 @@ fn sites_in_version_12_swamps() {
         println!("  {kind:?}: {swamp} of {all} anchors in a version 12 swamp");
     }
 }
+
+/// Metropoline's survey (`intro-cutscene` design 23y): its fields' towns
+/// stand only in its cities, many to a city, no two footprints overlapping,
+/// and the same list on one thread and many.
+#[test]
+fn a_city_world_packs_its_towns_into_its_cities() {
+    let terrain = TerrainConfig::METROPOLINE_V3;
+    let cities = terrain.cities.expect("Metropoline has cities");
+    let started = std::time::Instant::now();
+    let list = generate(&shipped(), &terrain, spawn(), threads());
+    let took = started.elapsed().as_secs_f32();
+    let towns: Vec<&Site> = list
+        .sites
+        .iter()
+        .filter(|s| matches!(s.kind, SiteKind::Walled | SiteKind::Village))
+        .collect();
+    let walled = towns.iter().filter(|s| s.kind == SiteKind::Walled).count();
+    eprintln!(
+        "Metropoline: {} sites, {} towns ({walled} walled) in {took:.1} s",
+        list.sites.len(),
+        towns.len()
+    );
+    assert!(
+        towns.len() as u32 >= 30 * cities.count,
+        "{} towns",
+        towns.len()
+    );
+    assert!(
+        walled > 0 && walled < towns.len(),
+        "walled towns and villages"
+    );
+    let r = terrain.radius_m;
+    for (i, a) in towns.iter().enumerate() {
+        for b in &towns[i + 1..] {
+            let apart = arc_m(a.direction, b.direction, r);
+            assert!(
+                apart >= 2.0 * cities.footprint_m + cities.gap_m / 2.0 - 0.01,
+                "{} and {} overlap: {apart} m",
+                a.id,
+                b.id
+            );
+        }
+    }
+    // Most towns have a dozen neighbours within a city's reach: a city, not
+    // a scatter.
+    let crowded = towns
+        .iter()
+        .filter(|a| {
+            towns
+                .iter()
+                .filter(|b| arc_m(a.direction, b.direction, r) < cities.radius_m)
+                .count()
+                > 12
+        })
+        .count();
+    assert!(
+        crowded * 10 >= towns.len() * 9,
+        "{crowded} of {}",
+        towns.len()
+    );
+    // Every town a name of the city's people, none the fallback's.
+    for s in &towns {
+        assert!(!s.name.contains(&s.id.to_string()), "{} unnamed", s.id);
+    }
+    let one = generate(&shipped(), &terrain, spawn(), 1);
+    assert_eq!(one, list);
+}
+
+/// A world without cities is surveyed as it always was: the city rules
+/// leave every kind but the fields' towns alone.
+#[test]
+fn the_city_rules_touch_only_the_fields_towns() {
+    let cfg = shipped();
+    let city = city_rules(&cfg, &crate::planet_gen::Cities::METROPOLINE);
+    for kind in SiteKind::ALL {
+        if matches!(kind, SiteKind::Walled | SiteKind::Village) {
+            assert_eq!(city.rule(kind).spacing_m, 4.0);
+        } else {
+            assert_eq!(city.rule(kind), cfg.rule(kind));
+        }
+    }
+    assert!(TerrainConfig::TENEBRIS.cities.is_none());
+}

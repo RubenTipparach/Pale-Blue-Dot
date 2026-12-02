@@ -51,6 +51,7 @@ mod scroll_list;
 mod sea_gather;
 mod showcase;
 mod slots;
+mod solaria_towns;
 mod sounds;
 mod survival_kit;
 // Survival's HUD, death, drinking and wear (`survival-mode`).
@@ -83,7 +84,7 @@ use pbd_app::{
     config::ConfigPlugin,
     flight_view::{FlightViewConfig, FlightViewPlugin, FlyMode, TourProgress},
     planet::{
-        FINEST_LEVEL, PLANET_RADIUS, PlanetPlugin, surface_code, surface_height, terrain_config,
+        PlanetPlugin, finest_level, planet_radius, surface_code, surface_height, terrain_config,
         terrain_radius, tile_width_m,
     },
     saves::{self, Pose, WorldSave},
@@ -1737,6 +1738,7 @@ impl Launch {
         assert!(
             [
                 "orbit",
+                "globe",
                 "coast",
                 "surface",
                 "seam",
@@ -1887,6 +1889,9 @@ pub fn run(args: &[String]) {
     if let Err(why) = pbd_app::planet::switch_generator(world.identity.generator) {
         eprintln!("terrain generator: {why}");
     }
+    // A visited world's air before its weather is first made (its thin air's
+    // fewer clouds, `intro-cutscene` 23y); nothing for Tenebris.
+    intro_planet::publish_air(world.identity.generator);
     let saved_seconds = world.world_seconds;
     let mut hotbar = slots::Hotbar::restore(&mut world);
     // A joined game carries what the host holds for this player (design 22).
@@ -1984,7 +1989,10 @@ pub fn run(args: &[String]) {
         pbd_app::tone::TonePlugin,
         pbd_app::bloom::LiteBloomPlugin,
     ))
-    .insert_resource(CelestialScene::planet_at_origin(PLANET_RADIUS as f64, 1.0))
+    .insert_resource(CelestialScene::planet_at_origin(
+        planet_radius() as f64,
+        1.0,
+    ))
     .insert_resource(scene::Aubade(pbd_core::system::System::shipped()))
     .insert_resource(PhysicsFrame::default())
     // The render origin starts at -offset, so a camera placed at a
@@ -2069,6 +2077,10 @@ pub fn run(args: &[String]) {
     .add_plugins(pbd_app::compass::CompassPlugin)
     // The towns standing at their sites (`cities-in-the-world`).
     .add_plugins(pbd_app::towns::TownsPlugin)
+    // A dead world's ruins, while it is the live planet (`intro-cutscene` 23y).
+    .add_systems(Update, pbd_app::ruins::sync)
+    // A garden world's farms, while it is the live planet (`intro-cutscene` 23y).
+    .add_systems(Update, solaria_towns::sync)
     // The player's buildings and build mode (`player-building`).
     .add_plugins(pbd_app::builds::BuildsPlugin)
     // Logs on the water (`log-drives`).
@@ -2277,6 +2289,7 @@ pub fn run(args: &[String]) {
     // Water that flows (`water-flow`): the rule's tick, the mesher, the arrows.
     .add_plugins(pbd_app::water_flow::WaterFlowPlugin)
     .add_plugins(MaterialPlugin::<scene::StarMaterial>::default())
+    .add_plugins(MaterialPlugin::<intro_models::BeamMaterial>::default())
     .add_systems(
         Startup,
         (
@@ -2549,6 +2562,8 @@ pub fn run(args: &[String]) {
                 sea_gather::place,
             )
                 .chain()
+                // A still photo has no fish or sea places (they ride the walker).
+                .run_if(resource_exists::<pbd_app::fish::places::SeaTakes>)
                 .after(glow_plants::pick)
                 .before(farm::use_key),
             (
@@ -2629,6 +2644,14 @@ pub fn run(args: &[String]) {
             .before(menu::capture_rebind)
             .after(bevy::input::InputSystems)
             .after(pbd_app::controls::remap_keys),
+    )
+    // A run launched on a visited world's generator wears its look
+    // (`intro-cutscene` 23x previews).
+    .add_systems(Startup, intro_planet::launch_look)
+    // The beam's pipeline behind the loading screen (`intro-cutscene` 23v).
+    .add_systems(
+        Update,
+        intro_models::prewarm_beam.run_if(resource_exists::<pbd_app::loading::Warming>),
     )
     .add_systems(
         Update,
@@ -2849,7 +2872,7 @@ pub fn run(args: &[String]) {
             .find(|p| system.bodies[p.index].id == id)?;
         let up = spawn_direction(&launch);
         let toward = (clock.sky_from_system().as_dquat() * at.position_m
-            - up.as_dvec3() * f64::from(PLANET_RADIUS))
+            - up.as_dvec3() * f64::from(planet_radius()))
         .normalize()
         .as_vec3();
         let (yaw, pitch) = (
@@ -3725,7 +3748,7 @@ fn spawn_direction(launch: &Launch) -> Vec3 {
             let start = path.line_at(15.0);
             info!(
                 "RIVER_WALK spawn in the river 15 m from its source, {}",
-                pbd_app::place::Place::of(start * PLANET_RADIUS).line()
+                pbd_app::place::Place::of(start * planet_radius()).line()
             );
             return start;
         }
@@ -3748,7 +3771,7 @@ fn spawn_direction(launch: &Launch) -> Vec3 {
         if let Some(shore) = pbd_app::planet::nearest_ground_near(default, 0.5..4.0) {
             info!(
                 "seacave spawn moved {:.0} m to the shore",
-                shore.dot(default).clamp(-1., 1.).acos() * PLANET_RADIUS
+                shore.dot(default).clamp(-1., 1.).acos() * planet_radius()
             );
             return shore;
         }
@@ -3770,7 +3793,7 @@ fn spawn_direction(launch: &Launch) -> Vec3 {
         if let Some(snow) = found {
             info!(
                 "spawn moved {:.0} m to the nearest snowfield",
-                snow.dot(default).clamp(-1., 1.).acos() * PLANET_RADIUS
+                snow.dot(default).clamp(-1., 1.).acos() * planet_radius()
             );
             return snow;
         }
@@ -3791,7 +3814,7 @@ fn spawn_direction(launch: &Launch) -> Vec3 {
         };
         let around = |d: Vec3| {
             let (a, b) = d.any_orthonormal_pair();
-            let step = 40.0 / PLANET_RADIUS;
+            let step = 40.0 / planet_radius();
             [a, -a, b, -b]
                 .into_iter()
                 .all(|t| inside((d + t * step).normalize()))
@@ -3807,7 +3830,7 @@ fn spawn_direction(launch: &Launch) -> Vec3 {
         if let Some(place) = found {
             info!(
                 "spawn moved {:.0} m into the nearest {wanted:?}",
-                place.dot(default).clamp(-1., 1.).acos() * PLANET_RADIUS
+                place.dot(default).clamp(-1., 1.).acos() * planet_radius()
             );
             return place;
         }
@@ -3827,7 +3850,7 @@ fn spawn_direction(launch: &Launch) -> Vec3 {
             Some(mouth) => {
                 info!(
                     "spawn moved {:.0} m to the nearest cave mouth",
-                    mouth.dot(default).clamp(-1., 1.).acos() * PLANET_RADIUS
+                    mouth.dot(default).clamp(-1., 1.).acos() * planet_radius()
                 );
                 return mouth;
             }
@@ -4076,11 +4099,11 @@ fn cave_camera(
         // that stood at the outside cell's height from a cell back was inside
         // the rock of that cell, seeing the world from below through its cap.
         let back = (ground - inside).normalize_or_zero();
-        let vantage = (ground + back * (4.0 / PLANET_RADIUS)).normalize();
+        let vantage = (ground + back * (4.0 / planet_radius())).normalize();
         let there = pbd_app::planet::surface_height(vantage);
-        let eye = vantage * (PLANET_RADIUS + there + EYE_HEIGHT);
+        let eye = vantage * (planet_radius() + there + EYE_HEIGHT);
         // Aim at the middle of the opening, which is where a walker's eyes go.
-        let target = inside * (PLANET_RADIUS + (floor + roof) * 0.5 + EYE_HEIGHT * 0.5);
+        let target = inside * (planet_radius() + (floor + roof) * 0.5 + EYE_HEIGHT * 0.5);
         let mut transform = Transform::from_translation(eye).looking_at(target, vantage);
         transform.translation += launch.render_offset;
         commands.spawn((Camera3d::default(), transform));
@@ -4094,21 +4117,21 @@ fn cave_camera(
     info!(
         "cave capture: a {gap:.0} m chamber with {reach} cells of open tunnel ahead, floor \
          {floor:.0} m, roof {roof:.0} m, {:.0} m from the tier anchor",
-        here.dot(fine.set.anchor).clamp(-1., 1.).acos() * PLANET_RADIUS
+        here.dot(fine.set.anchor).clamp(-1., 1.).acos() * planet_radius()
     );
     // `cave` stands on the chamber floor at eye height and looks along the
     // tunnel; `overhang` looks UP at the rock over it, which is the frame that
     // says the world has a ceiling.
     let eye_altitude = floor + EYE_HEIGHT.min(gap - 0.5);
-    let eye = here * (PLANET_RADIUS + eye_altitude);
+    let eye = here * (planet_radius() + eye_altitude);
     let target = if launch.view == "overhang" {
         // The roof EIGHT metres down the tunnel, not the one overhead: a
         // ceiling a metre above the lens is one flat plane at a grazing angle,
         // which is a grey wash rather than a picture of a roof. Eight metres
         // out it recedes and the walls either side give it depth.
-        (here + along * (8.0 / PLANET_RADIUS)).normalize() * (PLANET_RADIUS + roof - 0.3)
+        (here + along * (8.0 / planet_radius())).normalize() * (planet_radius() + roof - 0.3)
     } else {
-        (here + along * (12.0 / PLANET_RADIUS)).normalize() * (PLANET_RADIUS + eye_altitude)
+        (here + along * (12.0 / planet_radius())).normalize() * (planet_radius() + eye_altitude)
     };
     let mut transform = Transform::from_translation(eye).looking_at(target, here);
     transform.translation += launch.render_offset;
@@ -4138,7 +4161,7 @@ fn photo_camera(
         // both stand clear thirty metres off, on each of two axes, which is a
         // watercourse rather than the edge of a bay.
         let seed = Vec3::new(0.8776, 0.4794, 0.0).normalize();
-        let bank = 30.0 / PLANET_RADIUS;
+        let bank = 30.0 / planet_radius();
         let golden = std::f32::consts::PI * (3.0 - 5_f32.sqrt());
         let samples = 300_000;
         let mut best: Option<(f32, Vec3, Vec3)> = None;
@@ -4193,7 +4216,7 @@ fn photo_camera(
         let seed = Vec3::new(0.8776, 0.4794, 0.0).normalize();
         let lat = seed.y.clamp(-1.0, 1.0).asin();
         let at = |lon: f32| Vec3::new(lat.cos() * lon.cos(), lat.sin(), lat.cos() * lon.sin());
-        let step = 4.0 * tile_width_m(FINEST_LEVEL) / PLANET_RADIUS;
+        let step = 4.0 * tile_width_m(finest_level()) / planet_radius();
         let mut lon = seed.z.atan2(seed.x);
         let start = lon;
         while lon < start + std::f32::consts::TAU {
@@ -4244,7 +4267,7 @@ fn photo_camera(
             72_f32.to_radians()
         };
         let at = |lon: f32| Vec3::new(lat.cos() * lon.cos(), lat.sin(), lat.cos() * lon.sin());
-        let step = 2.0 * tile_width_m(FINEST_LEVEL) / PLANET_RADIUS;
+        let step = 2.0 * tile_width_m(finest_level()) / planet_radius();
         let mut lon = if night { (-sun.z).atan2(-sun.x) } else { 0.0 };
         let start = lon;
         while surface_height(at(lon)) < 0.0 && lon < start + std::f32::consts::TAU {
@@ -4290,7 +4313,7 @@ fn photo_camera(
         // the eye inside the surface band over the first water cell, and
         // `dive` `--height` metres under over the first cell deep enough,
         // both looking out to sea.
-        let sheet = PLANET_RADIUS - water_settings.depth_offset_m;
+        let sheet = planet_radius() - water_settings.depth_offset_m;
         let (eye, sea) = match launch.view.as_str() {
             "wade" => (water * (sheet + 0.1), water * sheet + east * 40.0),
             "dive" => (
@@ -4335,7 +4358,7 @@ fn photo_camera(
         return;
     }
     let (direction, altitude, look_down) = match launch.view.as_str() {
-        "orbit" => (Vec3::new(0.85, 0.48, 1.05).normalize(), 7800.0, true),
+        "orbit" | "globe" => (Vec3::new(0.85, 0.48, 1.05).normalize(), 7800.0, true),
         "night" => (Vec3::new(-0.75, 0.12, 0.8).normalize(), 6200.0, true),
         "pole" => (Vec3::new(0.01, 1.0, 0.05).normalize(), 4200.0, true),
         "surface" => (Vec3::new(0.8776, 0.4794, 0.0).normalize(), 90.0, false),
@@ -4346,7 +4369,13 @@ fn photo_camera(
         "seam" => (Vec3::new(0.8776, 0.4794, 0.0).normalize(), 60.0, false),
         _ => (Vec3::new(0.8776, 0.4794, 0.0).normalize(), 420.0, false),
     };
-    let position = direction * (terrain_radius(direction) + altitude);
+    // `globe`: the whole planet from a fixed 32 km from its centre, whatever
+    // its size, so the worlds' previews compare (`intro-cutscene` 23x).
+    let position = if launch.view == "globe" {
+        direction * GLOBE_VIEW_M
+    } else {
+        direction * (terrain_radius(direction) + altitude)
+    };
     let tangent = Vec3::Y.cross(direction).normalize_or_zero();
     let target = if look_down {
         Vec3::ZERO
@@ -4360,6 +4389,10 @@ fn photo_camera(
     transform.translation += launch.render_offset;
     commands.spawn((Camera3d::default(), transform));
 }
+
+/// The `globe` view's distance from the planet's centre: Metropoline's
+/// 9,600 m whole in the frame with room round it.
+const GLOBE_VIEW_M: f32 = 32_000.0;
 
 /// How far the `--walk-distance` walk has come, for the frame log.
 #[derive(Resource, Default)]
@@ -4422,7 +4455,7 @@ fn walk_script(
         let step = here
             .normalize_or(Vec3::Y)
             .angle_between(last.normalize_or(Vec3::Y))
-            * pbd_app::planet::PLANET_RADIUS;
+            * pbd_app::planet::planet_radius();
         if step < 5.0 {
             progress.walked_m += step;
         }
@@ -4537,7 +4570,7 @@ fn walk_script(
 /// two to three times the ground it covered.
 fn ground_m(a: Vec3, b: Vec3) -> f32 {
     let chord = a.normalize_or(Vec3::Y).distance(b.normalize_or(Vec3::Y));
-    2.0 * (chord * 0.5).min(1.0).asin() * pbd_app::planet::PLANET_RADIUS
+    2.0 * (chord * 0.5).min(1.0).asin() * pbd_app::planet::planet_radius()
 }
 
 /// The `--stand` instrument: hold still where the walker was put, for the
@@ -5008,7 +5041,7 @@ fn river_walk_script(
         // a world opening may hold it elsewhere for a few frames, and a
         // river measured from there is measured from the wrong place.
         let spawn = *walk.spawn.get_or_insert_with(|| spawn_direction(&launch));
-        if launch.walk_river && up.angle_between(spawn) * PLANET_RADIUS > 60.0 {
+        if launch.walk_river && up.angle_between(spawn) * planet_radius() > 60.0 {
             return;
         }
         let side = if launch.walk_river_right { -1.0 } else { 1.0 };
@@ -5021,7 +5054,7 @@ fn river_walk_script(
             exit.write(AppExit::Success);
             return;
         };
-        let source = pbd_app::place::Place::of(path.line[0] * pbd_app::planet::PLANET_RADIUS);
+        let source = pbd_app::place::Place::of(path.line[0] * pbd_app::planet::planet_radius());
         info!(
             "RIVER_WALK_START {:.0} m of river, {} cells, from level {} m to the sea; source {}; starting {:.0} m along it, {}",
             path.length_m(),
@@ -5032,7 +5065,7 @@ fn river_walk_script(
             pbd_app::place::Place::of(here).line()
         );
         let toward = path.bank_at(path.progress_m(up) + STEER_AHEAD_M);
-        state.face(up, toward * pbd_app::planet::PLANET_RADIUS);
+        state.face(up, toward * pbd_app::planet::planet_radius());
         walk.started = Some(now);
         walk.next_log = Some(now);
         walk.gained = Some((path.progress_m(up), now));
@@ -5141,11 +5174,11 @@ fn river_walk_script(
         );
         // A step the auto step will not take, measured from the feet: the
         // next cell's floor, live, over where the walker stands now.
-        let feet_m = feet.length() - pbd_app::planet::PLANET_RADIUS;
+        let feet_m = feet.length() - pbd_app::planet::planet_radius();
         let rise = walk.route.as_ref().is_some_and(|r| {
             let next = r.cells[r.next];
             let (floor, _) = pbd_app::river_walk::cell_heights(contact.as_deref(), next);
-            floor - feet_m > 0.6 && next.angle_between(up) * pbd_app::planet::PLANET_RADIUS < 4.0
+            floor - feet_m > 0.6 && next.angle_between(up) * pbd_app::planet::planet_radius() < 4.0
         });
         // In water the jump is held to swim up; on land a jump is a press,
         // so it is tapped (a held key jumps once and never again).
@@ -5235,7 +5268,7 @@ fn river_walk_script(
                         "cell {} of {} at {:.1} m, rise {:.1} m, its ground {:.1} m, here {:.1} m",
                         r.next,
                         r.cells.len(),
-                        r.cells[r.next].angle_between(up) * pbd_app::planet::PLANET_RADIUS,
+                        r.cells[r.next].angle_between(up) * pbd_app::planet::planet_radius(),
                         r.rise_ahead(),
                         r.heights[r.next],
                         pbd_app::river_walk::walked_on(up)
@@ -5313,11 +5346,11 @@ fn river_walk_script(
                         && v.x.abs() <= depth * tx + slack(tx)
                         && v.y.abs() <= depth * ty + slack(ty)
                 };
-                let sea = pbd_app::planet::PLANET_RADIUS
+                let sea = pbd_app::planet::planet_radius()
                     - water.as_deref().map_or(0.5, |w| w.depth_offset_m);
                 let old = |d: Vec3, _surface: f32| in_view(d, sea);
                 let new =
-                    |d: Vec3, surface: f32| in_view(d, pbd_app::planet::PLANET_RADIUS + surface);
+                    |d: Vec3, surface: f32| in_view(d, pbd_app::planet::planet_radius() + surface);
                 let tier = columns.as_deref().map_or(0.0, |c| c.reach_m) - 15.0;
                 let anchor = fine.set.anchor;
                 // The river measured: to the measure's reach, or to the mouth.
@@ -5329,7 +5362,7 @@ fn river_walk_script(
                     path.drawn_ahead_m(progress, anchor, tier, &in_view, &new)
                         .min(measured),
                     measured,
-                    ground_m(here, anchor * pbd_app::planet::PLANET_RADIUS)
+                    ground_m(here, anchor * pbd_app::planet::planet_radius())
                 );
             }
         }
@@ -5392,7 +5425,7 @@ fn swim_script(
         // for the schools' windows on day one.
         let lat = if launch.fish { 24_f32 } else { 72_f32 }.to_radians();
         let at = |lon: f32| Vec3::new(lat.cos() * lon.cos(), lat.sin(), lat.cos() * lon.sin());
-        let step = 2.0 * tile_width_m(FINEST_LEVEL) / PLANET_RADIUS;
+        let step = 2.0 * tile_width_m(finest_level()) / planet_radius();
         let mut lon = 0.0_f32;
         while surface_height(at(lon)) < 0.0 && lon < std::f32::consts::TAU {
             lon += step;
@@ -5449,7 +5482,7 @@ const CLIMB_SHOTS: [u32; 6] = [2, 30, 38, 44, 52, 75];
 /// (else level with it), with deep water a tile further out. The
 /// swimmer's start (the sea cell) and the bank, as directions.
 fn climb_out_site() -> Option<(Vec3, Vec3)> {
-    let step = tile_width_m(FINEST_LEVEL) / PLANET_RADIUS;
+    let step = tile_width_m(finest_level()) / planet_radius();
     for (deep, banks) in [(-3.0, 1.0..=2.0), (-2.0, 1.0..=2.0), (-2.0, 0.0..=2.0)] {
         if let Some(site) = climb_out_site_with(step, deep, banks) {
             return Some(site);
@@ -5541,7 +5574,7 @@ fn climb_out_script(
     }
     let (out, bank) = site.unwrap_or((coarse, coarse));
     if go.is_none_or(|g| *frame < g) {
-        let sheet = PLANET_RADIUS - 0.5;
+        let sheet = planet_radius() - 0.5;
         // Half a tile further out than the water cell's centre, so the
         // first shots see the bank whole.
         let from = if site.is_some() {
@@ -5586,8 +5619,8 @@ fn climb_out_script(
     info!(
         "CLIMB {} {:.2} {:.2}",
         *frame,
-        o.radius_at(position.0) as f32 - pbd_app::walking::HALF_HEIGHT - PLANET_RADIUS,
-        (o.up_at(position.0) - bank).length() * PLANET_RADIUS
+        o.radius_at(position.0) as f32 - pbd_app::walking::HALF_HEIGHT - planet_radius(),
+        (o.up_at(position.0) - bank).length() * planet_radius()
     );
 }
 
@@ -5676,7 +5709,7 @@ fn cast_afloat_script(
             "cast script frame {}: line {:?}, float at {:.1} m",
             *frame,
             fishery.line.phase,
-            space.origin().radius_at(fishery.line.float) as f32 - pbd_app::planet::PLANET_RADIUS
+            space.origin().radius_at(fishery.line.float) as f32 - pbd_app::planet::planet_radius()
         );
     }
 }
@@ -6282,7 +6315,7 @@ fn write_frame_log(
         // Ground distance along the route, in the units the scenic plan's
         // `into N m of cloud ... from M m` line uses.
         route.map_or(f64::NAN, |route| route.flown_rad
-            * f64::from(pbd_app::planet::PLANET_RADIUS)),
+            * f64::from(pbd_app::planet::planet_radius())),
         gpu.other,
         cpu.main_ms,
         cpu.render_ms(),
@@ -6464,7 +6497,10 @@ fn route_kind(name: &str) -> pbd_app::flight_view::RouteKind {
 fn verify_route(kind: pbd_app::flight_view::RouteKind) {
     let mut app = pbd_app::headless_app();
     app.add_plugins(FlightViewPlugin)
-        .insert_resource(CelestialScene::planet_at_origin(PLANET_RADIUS as f64, 1.0))
+        .insert_resource(CelestialScene::planet_at_origin(
+            planet_radius() as f64,
+            1.0,
+        ))
         .insert_resource(FlightViewConfig {
             mode: FlyMode::Route,
             route_kind: kind,
@@ -6535,7 +6571,10 @@ fn verify_route(kind: pbd_app::flight_view::RouteKind) {
 fn verify_flight(polar: bool) {
     let mut app = pbd_app::headless_app();
     app.add_plugins(FlightViewPlugin)
-        .insert_resource(CelestialScene::planet_at_origin(PLANET_RADIUS as f64, 1.0))
+        .insert_resource(CelestialScene::planet_at_origin(
+            planet_radius() as f64,
+            1.0,
+        ))
         .insert_resource(FlightViewConfig {
             mode: FlyMode::Tour,
             spawn_direction: if polar {

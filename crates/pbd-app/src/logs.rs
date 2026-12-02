@@ -7,7 +7,7 @@
 //! written when it is made, when it stops or starts, every few seconds while
 //! it moves, and when it is taken.
 
-use crate::planet::{PLANET_RADIUS, PlanetContact, PlanetRenderFrame};
+use crate::planet::{PlanetContact, PlanetRenderFrame, planet_radius};
 use crate::saves::WorldSave;
 use crate::vehicles::{Aboard, Vehicle, fresh_water};
 use bevy::math::DVec3;
@@ -56,7 +56,7 @@ pub fn water_at(contact: &PlanetContact, point: DVec3) -> Option<Water> {
     let top = [point, point - up * 0.5, point - up * 1.0]
         .into_iter()
         .find_map(|q| contact.drawn_water(q.as_vec3()).flatten())?;
-    let surface = f64::from(PLANET_RADIUS + top);
+    let surface = f64::from(planet_radius() + top);
     Some(Water {
         surface,
         current: DVec3::ZERO,
@@ -139,7 +139,7 @@ pub fn step(
                     log.id,
                     was,
                     log.body.state,
-                    log.position().length() - f64::from(PLANET_RADIUS)
+                    log.position().length() - f64::from(planet_radius())
                 );
                 writes.push(log_drive::record(log));
             }
@@ -501,7 +501,7 @@ fn draw(
         info!(
             "LOG {} drawn at {:.2} m over the radius",
             log.id,
-            log.position().length() - f64::from(PLANET_RADIUS)
+            log.position().length() - f64::from(planet_radius())
         );
         commands
             .spawn((
@@ -587,7 +587,7 @@ mod tests {
         let root = std::env::temp_dir().join(format!("pbd-logs-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         let slot = crate::saves::create(&root, "Logs", 32).unwrap();
-        let at = DVec3::new(0.0, f64::from(PLANET_RADIUS) + 3.0, 0.0);
+        let at = DVec3::new(0.0, f64::from(planet_radius()) + 3.0, 0.0);
         let (kept, taken) = {
             let mut save = WorldSave::open(root.clone(), slot.clone());
             let logs = Logs::default();

@@ -21,7 +21,7 @@ use crate::{
         FlightCamera, FlightInputState, FlightViewConfig, FlightViewInput, FlightViewPostPhysics,
         MOUSE_LOOK_SENSITIVITY, PilotShip, teleport_pilot,
     },
-    planet::{PLANET_RADIUS, PlanetContact},
+    planet::{PlanetContact, planet_radius},
 };
 
 pub const EYE_HEIGHT: f32 = 1.6;
@@ -730,7 +730,7 @@ fn setup_walking(world: &mut World) {
         None => {
             let sea = world
                 .get_resource::<crate::sea::Sea>()
-                .map_or(crate::planet::terrain::PLANET_RADIUS, |sea| sea.radius);
+                .map_or(crate::planet::terrain::planet_radius(), |sea| sea.radius);
             let up = new_world_up(ground, sea, direction, config.exact_start);
             let support = footprint(
                 ground,
@@ -1094,7 +1094,7 @@ pub fn find_spawn_again(world: &mut World) {
     let direction = world.resource::<FlightViewConfig>().spawn_direction;
     let sea = world
         .get_resource::<crate::sea::Sea>()
-        .map_or(crate::planet::terrain::PLANET_RADIUS, |sea| sea.radius);
+        .map_or(crate::planet::terrain::planet_radius(), |sea| sea.radius);
     let land = new_world_start(world.resource::<PlanetContact>(), sea, direction);
     if let Some(mut state) = world.get_resource_mut::<WalkingState>() {
         state.spawn_direction = land;
@@ -1240,7 +1240,7 @@ pub fn arrive_new(world: &mut World, direction: Vec3) {
         .is_some_and(|c| c.exact_start);
     let sea = world
         .get_resource::<crate::sea::Sea>()
-        .map_or(crate::planet::terrain::PLANET_RADIUS, |sea| sea.radius);
+        .map_or(crate::planet::terrain::planet_radius(), |sea| sea.radius);
     let mut up = new_world_up(world.resource::<PlanetContact>(), sea, direction, exact);
     // A new Survival world starts near fresh water (`survival-mode` design
     // 15): its first arrival only, so no spawn a world has had ever moves.
@@ -1293,7 +1293,7 @@ pub fn respawn(world: &mut World) {
 
 fn place_walker(world: &mut World, up: Vec3, view: Option<Quat>) {
     let terrain = world.resource::<PlanetContact>();
-    let sheet = PLANET_RADIUS
+    let sheet = planet_radius()
         - world
             .resource::<crate::config::WaterSettings>()
             .depth_offset_m;
@@ -1738,7 +1738,7 @@ impl Sea<'_> {
     /// The sheet the water pass draws: the sea's level less the sheet's
     /// offset. One level everywhere: the sea has no tide (`no-tides`).
     fn sheet_radius(&self) -> f32 {
-        PLANET_RADIUS - self.settings.depth_offset_m
+        planet_radius() - self.settings.depth_offset_m
     }
 
     /// `point` is a planet point (`SimOrigin::query_point`).
@@ -1746,7 +1746,7 @@ impl Sea<'_> {
         let direction = point.normalize_or(Vec3::Y);
         let feet = point.length() - HALF_HEIGHT;
         let sheet = self.sheet_radius();
-        let sea_level = PLANET_RADIUS + crate::planet::terrain_config().sea_level_m;
+        let sea_level = planet_radius() + crate::planet::terrain_config().sea_level_m;
         // The column first (`water-flow` E1, task 2 of the second pass): the
         // water the body is in, a pool or a flowing cell at its own level,
         // and the sea's own water at the drawn sheet. Probed from the
@@ -1755,7 +1755,7 @@ impl Sea<'_> {
         let probe = |height: f32| {
             self.terrain
                 .column_water(direction * (feet + height))
-                .map(|top| top.map(|top| PLANET_RADIUS + top))
+                .map(|top| top.map(|top| planet_radius() + top))
         };
         let in_column = [0.1, config.water_body_check_height, EYE_HEIGHT]
             .into_iter()
@@ -1773,7 +1773,7 @@ impl Sea<'_> {
         let ground = if on_tier {
             feet
         } else {
-            PLANET_RADIUS + crate::planet::surface_height(direction)
+            planet_radius() + crate::planet::surface_height(direction)
         };
         // Whether the sea's surface reaches this cell: the mark the sheet is
         // listed by and the eye reads (`ocean-environments` B22).
@@ -1801,8 +1801,8 @@ impl Sea<'_> {
         }
         let direction = point.normalize_or(Vec3::Y);
         let feet = point.length() - HALF_HEIGHT;
-        let floor = PLANET_RADIUS + crate::planet::surface_height(direction);
-        let sea_level = PLANET_RADIUS + crate::planet::terrain_config().sea_level_m;
+        let floor = planet_radius() + crate::planet::surface_height(direction);
+        let sea_level = planet_radius() + crate::planet::terrain_config().sea_level_m;
         let surface = water_cells_top(feet + state.depth, self.sheet_radius(), sea_level);
         water_to_bed(surface, feet, floor, |r| {
             self.terrain
@@ -1847,7 +1847,8 @@ fn water_to_bed(
             None => return (surface - floor).max(0.0),
             Some(true) => {
                 let solid = bed - 0.5 * step;
-                let top = PLANET_RADIUS + ((solid - PLANET_RADIUS) / step).floor() * step + step;
+                let top =
+                    planet_radius() + ((solid - planet_radius()) / step).floor() * step + step;
                 return (surface - top).max(0.0);
             }
             Some(false) => bed -= step,
@@ -2652,7 +2653,7 @@ pub fn follow_walker(
         grounded: ground.grounded,
         sprinting: state.sprinting,
         speed: velocity.0.length(),
-        altitude: (o.radius_at(position.0) - (HALF_HEIGHT + PLANET_RADIUS) as f64) as f32,
+        altitude: (o.radius_at(position.0) - (HALF_HEIGHT + planet_radius()) as f64) as f32,
         latitude_deg,
         longitude_deg,
     };
@@ -2782,7 +2783,7 @@ mod tests {
     #[test]
     fn a_start_beside_a_tree_moves_to_open_ground() {
         let table = &crate::planet::terrain_config().trees;
-        let sea = crate::planet::terrain::PLANET_RADIUS;
+        let sea = crate::planet::terrain::planet_radius();
         let mut checked = 0;
         for anchor in [
             Vec3::new(0.3, 0.2, 1.0),
@@ -2909,7 +2910,10 @@ mod tests {
         let mut app = crate::headless_app();
         app.insert_resource(terrain)
             .insert_resource(crate::config::WaterSettings::default())
-            .insert_resource(CelestialScene::planet_at_origin(PLANET_RADIUS as f64, 1.0))
+            .insert_resource(CelestialScene::planet_at_origin(
+                planet_radius() as f64,
+                1.0,
+            ))
             .insert_resource(FlightViewConfig {
                 minimum_clearance: EYE_HEIGHT,
                 spawn_direction,
@@ -2975,7 +2979,7 @@ mod tests {
         let plain = {
             let app = app_with_terrain_at(PlanetContact::test_planet(5), spawn);
             let ground = app.world().resource::<PlanetContact>();
-            new_world_up(ground, PLANET_RADIUS, spawn, false)
+            new_world_up(ground, planet_radius(), spawn, false)
         };
         assert!(
             explorer.angle_between(plain) < 1e-5,
@@ -2988,7 +2992,7 @@ mod tests {
         // A world already played: its saved pose, and its spawn, stand.
         let body = app.world().resource::<WalkingState>().body;
         let spawn_was = app.world().resource::<WalkingState>().spawn_direction;
-        let pose_at = plain * (PLANET_RADIUS + 40.0);
+        let pose_at = plain * (planet_radius() + 40.0);
         restore(
             app.world_mut(),
             RestoredPose {
@@ -3060,7 +3064,7 @@ mod tests {
         let mut view = BuildView::default();
         view.enter(
             site.as_dvec3(),
-            pbd_core::column::layer_at(site.length() - PLANET_RADIUS).unwrap_or(0) as u16,
+            pbd_core::column::layer_at(site.length() - planet_radius()).unwrap_or(0) as u16,
             before.forward().as_vec3().as_dvec3(),
             eye.as_dvec3(),
             site.as_dvec3(),
@@ -3245,7 +3249,7 @@ mod tests {
     #[test]
     fn a_walker_can_walk_into_the_sea_instead_of_being_held_at_the_waterline() {
         let mut app = app();
-        let sheet = PLANET_RADIUS
+        let sheet = planet_radius()
             - app
                 .world()
                 .resource::<crate::config::WaterSettings>()
@@ -3267,7 +3271,7 @@ mod tests {
             app.update();
         }
         let now = app.world().entity(walker).get::<Position>().unwrap().0;
-        let travelled = (now.normalize().dot(direction).clamp(-1.0, 1.0)).acos() * PLANET_RADIUS;
+        let travelled = (now.normalize().dot(direction).clamp(-1.0, 1.0)).acos() * planet_radius();
         assert!(
             travelled > 1.0,
             "the walker went {travelled:.2} m into the sea"
@@ -3348,7 +3352,7 @@ mod tests {
     #[test]
     fn toggling_to_walk_over_the_sea_lands_in_the_water_not_on_a_shore() {
         let mut app = app();
-        let sheet = PLANET_RADIUS
+        let sheet = planet_radius()
             - app
                 .world()
                 .resource::<crate::config::WaterSettings>()
@@ -3390,7 +3394,7 @@ mod tests {
         assert!(state.active, "the second R should walk");
         let body = app.world().entity(state.body);
         let position = body.get::<Position>().unwrap().0;
-        let drift = position.normalize().dot(direction).clamp(-1.0, 1.0).acos() * PLANET_RADIUS;
+        let drift = position.normalize().dot(direction).clamp(-1.0, 1.0).acos() * planet_radius();
         assert!(
             drift < 1.0,
             "the walker was moved {drift:.1} m away from the ship"
@@ -3467,7 +3471,7 @@ mod tests {
         let (sheet, config) = {
             let world = app.world();
             (
-                PLANET_RADIUS
+                planet_radius()
                     - world
                         .resource::<crate::config::WaterSettings>()
                         .depth_offset_m,
@@ -3637,8 +3641,8 @@ mod tests {
             }
         }
         let (_, here, floor, roof) = best.expect("a chamber in the tier");
-        let floor_radius = PLANET_RADIUS + floor;
-        let roof_radius = PLANET_RADIUS + roof;
+        let floor_radius = planet_radius() + floor;
+        let roof_radius = planet_radius() + roof;
         let mut app = app_with_terrain_at(terrain, spawn);
         let body = place_at(&mut app, here * (floor_radius + 0.5 + HALF_HEIGHT), false);
         let mut ticks = 0;
@@ -3650,7 +3654,7 @@ mod tests {
         assert!(
             (feet - floor_radius).abs() < 0.03,
             "the walker must settle on the cave floor at {floor} m, not {:.2} m",
-            feet - PLANET_RADIUS
+            feet - planet_radius()
         );
         // Jump, the way a player does: the input system clears a jump flag
         // set by hand, so the press has to be a press. The roof is under a
@@ -3679,7 +3683,7 @@ mod tests {
         assert!(
             highest_head <= roof_radius + 0.02,
             "the head reached {:.2} m over a roof at {roof} m",
-            highest_head - PLANET_RADIUS
+            highest_head - planet_radius()
         );
         assert!(
             highest_head > floor_radius + 2.0 * HALF_HEIGHT + 0.2,
@@ -3823,7 +3827,7 @@ mod tests {
         for radius_multiplier in [1.2, 1.6, 2.0] {
             let mut app = app();
             let walker = app.world().resource::<WalkingState>().body;
-            let position = Vec3::Y * PLANET_RADIUS * radius_multiplier;
+            let position = Vec3::Y * planet_radius() * radius_multiplier;
             app.world_mut().entity_mut(walker).insert((
                 Position(position),
                 Transform::from_translation(position),
@@ -4231,12 +4235,12 @@ mod tests {
             "a pool above the sea, not the sea: {surface}"
         );
         // The distance between rows of cells along the bank's normal.
-        let pitch = ((centre(b1) + centre(b2)) * 0.5 - wc).length() * PLANET_RADIUS;
+        let pitch = ((centre(b1) + centre(b2)) * 0.5 - wc).length() * planet_radius();
         let near: Vec<usize> = (0..records.len())
-            .filter(|&i| wc.angle_between(centre(i)) * PLANET_RADIUS < 25.0)
+            .filter(|&i| wc.angle_between(centre(i)) * planet_radius() < 25.0)
             .collect();
         for i in near {
-            let s = (centre(i) - wc).dot(into) * PLANET_RADIUS;
+            let s = (centre(i) - wc).dot(into) * planet_radius();
             let row = ((s / pitch).round().max(0.0) as usize).min(rows.len() - 1);
             let top = (g as isize + rows[row]) as usize;
             let water = (g as isize + waters.get(row).copied().unwrap_or(0)) as usize;
@@ -4260,7 +4264,7 @@ mod tests {
             heading,
             along,
             into,
-            surface: PLANET_RADIUS + surface,
+            surface: planet_radius() + surface,
         }
     }
 
@@ -4351,7 +4355,7 @@ mod tests {
         Swim {
             feet_over_surface: last.length() - HALF_HEIGHT - surface,
             grounded: ground.grounded,
-            into_bank: (last.normalize() - wc).dot(into) * PLANET_RADIUS,
+            into_bank: (last.normalize() - wc).dot(into) * planet_radius(),
             climb_ticks,
             longest_step,
             lowest_feet,
@@ -4682,7 +4686,7 @@ mod tests {
             }
             last = now;
         }
-        brush.along = (last.normalize() - start.normalize()).dot(along) * PLANET_RADIUS;
+        brush.along = (last.normalize() - start.normalize()).dot(along) * planet_radius();
         brush
     }
 
@@ -4826,8 +4830,8 @@ mod tests {
         // 25 m off the test land's cell centre, which is one of the sphere's
         // twelve pentagons (no layout is charted across one), and on the same
         // flat cell.
-        let site = (flat + flat.any_orthonormal_vector() * (25.0 / PLANET_RADIUS)).normalize();
-        let patch = crate::towns::patch_round(site, PLANET_RADIUS, 40.0);
+        let site = (flat + flat.any_orthonormal_vector() * (25.0 / planet_radius())).normalize();
+        let patch = crate::towns::patch_round(site, planet_radius(), 40.0);
         let at = patch.nearest(site).unwrap();
         let (_, east) = pbd_core::geo::north_east(patch.cells[at].direction);
         let d0 = patch.side_toward(at, east);
@@ -4848,8 +4852,8 @@ mod tests {
             &chart,
             &def,
             kits.get(&def.kit).unwrap(),
-            PLANET_RADIUS,
-            floor - PLANET_RADIUS,
+            planet_radius(),
+            floor - planet_radius(),
         )
         .unwrap();
         (terrain, flat, house)
@@ -4954,7 +4958,7 @@ mod tests {
         use pbd_core::roads::{self, Kind, RoadCell, Surface};
         let (terrain, flat) = PlanetContact::test_flat_land(5);
         // Off the test land's pentagon centre, on the same flat cell.
-        let start = (flat + flat.any_orthonormal_vector() * (25.0 / PLANET_RADIUS)).normalize();
+        let start = (flat + flat.any_orthonormal_vector() * (25.0 / planet_radius())).normalize();
         let east = Vec3::Y.cross(start).normalize();
         let mut keys = vec![roads::nearest_key(start).unwrap()];
         while keys.len() < 13 {
@@ -4976,7 +4980,7 @@ mod tests {
             let body = app.world().resource::<WalkingState>().body;
             let local = app.world().get::<Position>(body).unwrap().0;
             let o = crate::sim_origin::origin_of(app.world());
-            o.query_point(local).length() - PLANET_RADIUS - HALF_HEIGHT
+            o.query_point(local).length() - planet_radius() - HALF_HEIGHT
         };
         let base = ground_m.ceil() as i32 + 3;
         let height = |k: usize| base + k.saturating_sub(1).min(10) as i32;
@@ -4998,7 +5002,7 @@ mod tests {
             .collect();
         let pieces: Vec<_> = cells
             .iter()
-            .map(|c| roads::piece::cut(c, Surface::Gravel, &[], PLANET_RADIUS, &|_| 2.0).unwrap())
+            .map(|c| roads::piece::cut(c, Surface::Gravel, &[], planet_radius(), &|_| 2.0).unwrap())
             .collect();
         let road = crate::roads::RoadPieces {
             speed: vec![1.15; pieces.len()],
@@ -5050,7 +5054,7 @@ mod tests {
                 let mut l = first.frame.local(p);
                 // Feet over the road's foot, along the radius (the first cell's
                 // frame is a tangent plane, 9 cm off the sphere 30 m out).
-                l.y = p.length() - HALF_HEIGHT - PLANET_RADIUS - base as f32;
+                l.y = p.length() - HALF_HEIGHT - planet_radius() - base as f32;
                 w.end = l;
                 if done(l.y) {
                     break;
@@ -5362,12 +5366,12 @@ mod tests {
         let kit = kits.get(&def.kit).expect("its kit");
         assert!(plain(&def, kit), "a blueprint the slot offers");
         // Off the test land's pentagon, on the same flat cell.
-        let site = (flat + flat.any_orthonormal_vector() * (25.0 / PLANET_RADIUS)).normalize();
+        let site = (flat + flat.any_orthonormal_vector() * (25.0 / planet_radius())).normalize();
         let patch = crate::builds::patch_round(site, crate::builds::PATCH_REACH_M);
         let at = patch.nearest(site).unwrap();
         // The ground floor on the ground's first air layer, as the slot sets
         // it over the heightfield (`build_mode::ground_top`).
-        let surface = terrain.sample(site).floor_radius - PLANET_RADIUS;
+        let surface = terrain.sample(site).floor_radius - planet_radius();
         let base = (pbd_core::column::layer_at(surface - 0.5).unwrap() + 1) as u16;
         let pieces = blueprint(&patch, &def, kit, at, 0, base).expect("charted");
         let floors: BTreeSet<u32> = pieces
@@ -5408,7 +5412,7 @@ mod tests {
             let l = house.frame.local(d * house.frame.origin.length());
             Vec2::new(l.x, l.z)
         };
-        let feet = surface - (house.frame.origin.length() - PLANET_RADIUS) + 0.05;
+        let feet = surface - (house.frame.origin.length() - planet_radius()) + 0.05;
         let walk_in = |(inside, outside, _): (u32, u32, Opening)| {
             let (into, from) = (plan(inside), plan(outside));
             let mut app = app_with_terrain_at(PlanetContact::test_flat_land(5).0, flat);
@@ -5570,7 +5574,10 @@ mod sim_origin_tests {
         let mut app = crate::headless_app();
         app.insert_resource(PlanetContact::test_planet(5))
             .insert_resource(crate::config::WaterSettings::default())
-            .insert_resource(CelestialScene::planet_at_origin(PLANET_RADIUS as f64, 1.0))
+            .insert_resource(CelestialScene::planet_at_origin(
+                planet_radius() as f64,
+                1.0,
+            ))
             .insert_resource(FlightViewConfig {
                 minimum_clearance: EYE_HEIGHT,
                 ..default()
@@ -5723,7 +5730,7 @@ mod sim_origin_tests {
         let mut app = app(true, 8.0);
         let up = Vec3::new(-0.42, 0.61, 0.67).normalize();
         let pose = RestoredPose {
-            position: up * (PLANET_RADIUS + 31.25),
+            position: up * (planet_radius() + 31.25),
             heading: Vec3::Y.cross(up).normalize(),
             pitch: 0.1,
         };

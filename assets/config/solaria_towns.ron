@@ -1,0 +1,39 @@
+// A garden world's farms (`intro-cutscene` design 23y, Solaria's settlements), read by
+// pbd_core::farms. Where a farm is and which of its plots are fields is the generator's
+// (`TerrainConfig::farms`); this file is what stands on a farm. Derived from the world's seed and
+// this file, never saved.
+//
+// - `generators`: the worlds whose farms are drawn, by generator id (Solaria v3's 3003); each must
+//   carry farms in its generator. No other world falls back onto them.
+// - `crops`, `ripe_share`: a field's crop is one of the game's crops (farming's codes); this share of
+//   fields is ripe, the rest a stage short of it.
+// - `houses`, `presets`, `kits`: a yard's houses, the least and the most; each is one of the
+//   planner's presets (blueprints.ron), whole, in one of these kits (kits.ron).
+// - `windmills`: tall windmills a farm, where its lanes cross.
+// - `dome`, `dome_trees`: the chance a yard has a glass dome, and the orchard trees under it.
+// - `orchard_m`, `solar_m`: an orchard's rows and its trees apart, and a solar field's rows and its
+//   arrays apart, metres.
+// - `aqueduct_dip_m`, `aqueduct_bay_m`: an aqueduct crosses ground falling this far below its deck;
+//   a bay's length (the baked bay's).
+// - `monorail_m`, `monorail_pylons`: the monorail's ring round the yard and its pylons.
+// - `water_mill`: the chance a farm a river runs through has a mill on its bank.
+// - `shown_m`: a farm is drawn within this far of the eye.
+(
+    generators: [3003],
+    crops: ["wheat", "potato", "tomato", "strawberry", "onion", "turnip"],
+    ripe_share: 0.7,
+    houses: (2, 4),
+    presets: ["cottage", "house", "townhouse"],
+    kits: ["whitewash", "timber", "halftimber"],
+    windmills: (3, 6),
+    dome: 0.7,
+    dome_trees: (3, 4),
+    orchard_m: (6.0, 5.0),
+    solar_m: (4.0, 5.0),
+    aqueduct_dip_m: 2.5,
+    aqueduct_bay_m: 6.0,
+    monorail_m: 46.0,
+    monorail_pylons: 20,
+    water_mill: 0.9,
+    shown_m: 1400.0,
+)

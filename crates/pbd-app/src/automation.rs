@@ -16,7 +16,7 @@
 //! boats in a channel are drawn from [`AutomationNow`] by the desktop's
 //! batches.
 
-use crate::planet::{PLANET_RADIUS, PlanetContact, PlanetFine};
+use crate::planet::{PlanetContact, PlanetFine, planet_radius};
 use crate::power::{PowerNow, material_at};
 use crate::saves::WorldSave;
 use bevy::prelude::*;
@@ -183,7 +183,7 @@ impl AutomationNow {
 /// Where a cell's layer is, planet-centred (a query, never stored).
 fn at_layer(cell: u32, layer: u16, up_m: f32) -> Option<Vec3> {
     let d = pbd_core::cell_key::key_direction(cell)?.normalize();
-    Some(d * (PLANET_RADIUS + pbd_core::column::layer_altitude(usize::from(layer)) + up_m))
+    Some(d * (planet_radius() + pbd_core::column::layer_altitude(usize::from(layer)) + up_m))
 }
 
 /// Water beside `cell` at `layer` or the two over it: `Some(true)` for the

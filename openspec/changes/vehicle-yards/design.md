@@ -319,6 +319,160 @@ The mockups' links:
 - M23 Drydock and Hex Ship Builder: https://claude.ai/artifact/YC3SViwisspS7kfu4BhMkE
 - M24 Hangar and Chibi Aircraft: https://claude.ai/artifact/Jcb3oo89Vb8puHfaBUBWAm
 
+### 6. Building the ships (the owner, 2026-12-02)
+
+The owner, 2026-12-02: "lets get working on mass transit, starting with
+shipyard, then moving to airships". That is the request to build group 5
+(ships), then group 6 (aircraft). M23 is not marked approved on the
+tracker. The owner's survey answer A2 ("ocean ships of whole cells, as
+drawn") and this request are what the build goes on. The tracker's approval
+stays the owner's to tick; `mockup-work.md` records the build as started on
+this request.
+
+The build order, each step proved by tests before the next:
+
+1. **The core model** (`pbd_core::vehicle::hex_ship`), a port of the M23
+   page's builder, which is the reference:
+   - the block set as validated data, `assets/config/ships.ron`, with the
+     code's defaults written out and a test holding the two together. Its
+     masses, kinds and powers are the page's (D5): the presets float where
+     the page says;
+   - a design is a map of `(q, r, layer)` in axial cells to a block id, the
+     bow along `+q`. The page's offset rows convert by its own `axial()`;
+   - **hydrostatics** as the page solves them: mass and KG; the
+     compartments of hold, cabin, hatch, mast and machinery cells and the
+     height each opens to the sea at; the waterline by bisection, flooding
+     every compartment whose opening it covers and solving again; draft, KB,
+     the waterplane's second moment (each cell's own hexagon moment added),
+     BM and GM; length, beam, sheer and freeboard; the main deck, the sail
+     cells hung from a mast, sail area, hull speed and speed on a reach; hold
+     and berths; the power, wetted area, resistance, top speed and range of
+     `steer-and-sail` decision 4;
+   - **the walk**: the page's flood fill from the gangway over floors with
+     headroom, steps of one layer and ladders;
+   - **the checks**, each a typed result carrying its numbers, never text.
+     The builder's panel turns them into locale keys when it is built (CLAUDE.md,
+     "No text in code");
+   - **the float** for the dynamic ship: each hex cell is seven sub-columns
+     (its centre and six at half the circumradius), each split into two
+     half-layer samples, so a sample is about 1.07 m across and 0.5 m tall.
+     Fourteen samples of 0.496 m^3 make the cell's 6.95 m^3 exactly. The hex
+     ship has its own `float` beside the lofted hulls' (`hull::float` assumes
+     cubes), with the same buoyancy and heave damping.
+   Proof: the page's numbers for every preset (draft, GM, sail area), a check
+   test each with its failing case, and a dropped ship settling on calm sea
+   within 0.1 m of its solved draft.
+2. **The record**: a ship as a stored record (stable id, cells, block-set
+   version, pose in a named frame, hold, flooding), and an edit to its cells
+   through the durable path with its author.
+3. **The drydock** (5.3) and **walking the decks** (5.4) in the app, the
+   cells meshed by code as player-built craft are (CLAUDE.md, "Models are
+   baked": player-built ships are the exception).
+4. **The builder panel** at the drydock, with its text from the locale file.
+
+Steps 3 and 4 are looked at on the desktop: a cloud session proves them by
+app tests and leaves the playtest open (CLAUDE.md, "Cloud sessions implement
+and unit test").
+
+### 7. Where ships and airships are built (the owner, 2026-12-02)
+
+The owner, 2026-12-02: "airships require a hangar to build them, shipyards
+are required for building ships, and must be built next to the ocean (or on
+that elevation next to ocean".
+
+- **A ship is built only in a shipyard.** The drydock is the shipyard
+  (decision 8: a fixed blueprint): the builder opens at its office, and a hex
+  ship is laid down only on its keel blocks. No ship is built on open ground or in the pack.
+- **A shipyard stands beside the ocean, at the ocean's height.** Its site is
+  allowed when both hold:
+  - **next to the ocean**: a cell of sea within `sea_reach_cells` (1: a
+    neighbour) of its footprint's seaward edge. Sea is water the game
+    classes as `Shallows`, `Shelf` or `Deep` (`fauna::water_class`); a river
+    or a lake is not the ocean, and does not count;
+  - **at that elevation**: its footprint's ground is no lower than the sea
+    and at most `shore_layers` (2) above it. A yard on a cliff top over the
+    sea is refused: a ship built there could not be floated out.
+  The refusal names which one failed ("Needs the ocean beside it", "Too high
+  above the sea", or "Needs dry ground" for a footprint under the sea), from
+  the locale file.
+- **An airship, like every aircraft, is built only in a hangar** (decision 4:
+  the builder opens at the hangar's workbench and a bay's door caps the
+  size). An airship's length and its gas envelope's height are what its bay
+  must clear, so a hangar is built big enough for the airship it is to hold.
+  A hangar has no rule about where it stands, beyond the building planner's.
+
+These are recorded as the owner's rules. The numbers (`sea_reach_cells` 1,
+`shore_layers` 2) are recommendations taken (ask only with screenshots), and
+live in `ships.ron` beside the dock's size.
+
+### 8. The construction kit: fixed blueprints, set out from the aerial view (the owner, 2026-12-02)
+
+The owner, 2026-12-02, on the shipyard and the hangar: "so we should focus on
+the contruction kit for those, allow a player to go into "drone" mode and plot
+a location for these buildings blue prints. the exact blueprint must be used
+for these structures".
+
+So the shipyard and the hangar are built the way the building planner builds
+a house (`building-planner` decisions 5 and 6: a site set out as a ghost and
+built piece by piece with the mallet and the pack's goods), with two
+differences: the blueprint is fixed, and it is set out from the aerial view.
+
+- **Fixed blueprints.** A yard is one of a short list of blueprints shipped in
+  data, each used exactly as drawn:
+  - **Shipyard**: the drydock of design 3, a basin 10 cells by 5 rows cut 7
+    layers below the sea, its stepped stone walls, the caisson gate on its
+    seaward side, keel blocks on its floor, the gantry crane's rails along
+    both copings, the pump house and the yard office where the ship builder
+    opens;
+  - **Hangar**: decision 4's hangar, a bay with its doors, the workbench where
+    the aircraft builder opens, and its apron;
+  - **Airship hangar**: a taller, longer bay whose doors clear an airship's
+    envelope (decision 7), with its mooring mast outside.
+  The planner opens a fixed blueprint to look at, never to edit: no tool, no
+  size, no kit, and no "save as my blueprint". A site set out from one cannot
+  be changed mid-build (`building-planner` decision 7 does not apply); it can
+  only be finished or taken down whole. What a yard does (the ship builder at
+  its office, the aircraft builder at its workbench, the dock's gate and pump)
+  works only once every piece of its blueprint is built, so a yard is always
+  exactly the drawn yard.
+- **Pieces past a house's.** A yard's blueprint needs pieces the planner does
+  not have yet: the basin (cells dug out, as `dig` digs them, each one a
+  piece struck with the pick in the yard's order), dressed stone dock walls,
+  the caisson gate, keel blocks, crane rails and the gantry, the hangar's big
+  doors, the workbench and the office's builder desk. Each is a baked model
+  or a planner piece (CLAUDE.md, "Models are baked": the gate, the gantry and
+  the doors are models; walls, floors and dug cells are the planner's and the
+  terrain's own), with its goods in `building_costs.ron`.
+- **Aerial view** (the owner, 2026-12-02: "I'm asking for a camera system to
+  not move too far away from the player, but provide an arerial view"). With
+  a yard's blueprint chosen in build mode, a key lifts the view into an
+  aerial camera tethered to the player:
+  - it rises to `aerial_height_m` (recommendation: 30 m) over the player and
+    looks down at `aerial_pitch_deg` (recommendation: 55 degrees);
+  - it slides at most `aerial_reach_m`, 50 m, from the player and stops
+    there: it never wanders off (the owner, 2026-12-02: "50 m is max
+    distance"). That is enough to see the whole shipyard (28 x 13 m) with
+    room round it;
+  - raw mouse look as everywhere; the player's body stays where it stood, so
+    to set a yard out further away the player walks there first.
+  - The whole blueprint is a ghost on the ground under the view's aim, turned
+    a sixth at a time with the wheel, and checked live as it moves:
+    `building-planner` decision 5's checks, then the yard's own (decision 7:
+    the ocean beside a shipyard, at the sea's height). A refused spot tints
+    the ghost and names the first failed rule, as the planner does.
+  - For a shipyard, the sea cells within reach of its gate are marked on the
+    water, so the player sees where the ocean counts.
+  - Place sets the site out (stakes and lime lines, as decision 5 there) and
+    drops back to the player's eyes; Esc drops back without setting out.
+  - It is a camera, not an item or a creature, and it is never called a
+    drone (the owner, 2026-12-02: "I dont want it to be called literal
+    drone").
+- **Mockup first.** The aerial view is a look and a camera the owner judges by eye,
+  so it is shown first as a new tab of M6, the building planner's page
+  (CLAUDE.md, "Update the existing artifact"): the aerial view over a coast setting
+  out the shipyard, refused on a lake and on a cliff, then the hangar on a
+  field, at night with the yard's lamps.
+
 ## Risks
 
 - **Hex hulls are blocky.** A hull of whole 2.833 m cells cannot curve, so a
