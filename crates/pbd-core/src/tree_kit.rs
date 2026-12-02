@@ -26,9 +26,37 @@ pub enum Species {
     /// design 12): the pine's own trunk, whorls and needle sprays, stunted
     /// to a mat that reaches to the lee, and in one variant a flag tree.
     Krummholz,
+    // `intro-cutscene` design 23y: the visited worlds' own, baked to glTF by
+    // `tools/art/flora_kits.py` ([`crate::tree_glb`]). Added after
+    // today's nine, so no index moves; the near draw's species field is
+    // four bits, so sixteen at most.
+    /// Sequoia's giant redwood: a flared bole about two cells across, bare
+    /// for 16 to 24 m, a rust crown in five tapering tiers.
+    Redwood,
+    /// Sequoia's young redwood, 7 to 11 m, rust tiers from low down.
+    Spire,
+    /// Sequoia's giant pale mushroom and two smaller, their pink caps
+    /// glowing at night.
+    Glowcap,
+    /// Solaria's round teal fruit tree.
+    Orchard,
+    /// Solaria's spreading garden tree, teal with lilac flowers.
+    Blossom,
+    /// Solaria's tall slender garden tree with a flat teal canopy.
+    Parasol,
 }
 
-pub const SPECIES: [Species; 9] = [
+/// The species baked to glTF rather than built here.
+pub const BAKED_SPECIES: [Species; 6] = [
+    Species::Redwood,
+    Species::Spire,
+    Species::Glowcap,
+    Species::Orchard,
+    Species::Blossom,
+    Species::Parasol,
+];
+
+pub const SPECIES: [Species; 15] = [
     Species::Oak,
     Species::Birch,
     Species::Kapok,
@@ -38,6 +66,12 @@ pub const SPECIES: [Species; 9] = [
     Species::Willow,
     Species::Cactus,
     Species::Krummholz,
+    Species::Redwood,
+    Species::Spire,
+    Species::Glowcap,
+    Species::Orchard,
+    Species::Blossom,
+    Species::Parasol,
 ];
 /// Variants built per species, as the mockup builds (`VARS = 4`).
 pub const VARIANTS: u32 = 4;
@@ -58,6 +92,12 @@ impl Species {
             Species::Willow => "willow",
             Species::Cactus => "cactus",
             Species::Krummholz => "krummholz",
+            Species::Redwood => "redwood",
+            Species::Spire => "spire",
+            Species::Glowcap => "glowcap",
+            Species::Orchard => "orchard",
+            Species::Blossom => "blossom",
+            Species::Parasol => "parasol",
         }
     }
 }
@@ -99,6 +139,12 @@ const FIELDS: u32 = 4;
 const JUNGLE: u32 = 6;
 const REDWOOD: u32 = 10;
 const SWAMP: u32 = 12;
+// Sequoia's and Solaria's own sheets (`intro-cutscene` design 23y).
+const UMBER: u32 = 14;
+const VERDIGRIS: u32 = 15;
+const fn tile(sheet: u32, col: u32, row: u32) -> Tex {
+    Tex::Atlas { sheet, col, row }
+}
 const fn bark_of(sheet: u32) -> Tex {
     Tex::Atlas {
         sheet,
@@ -125,7 +171,13 @@ pub struct Look {
     pub mask: u32,
     pub deciduous: bool,
     pub olive: bool,
+    /// Its crown burns at night (Sequoia's glowing caps, design 23y).
+    pub glow: bool,
 }
+
+/// The card mask that keeps every texel: a mushroom's cap, a solid dome
+/// rather than cut cards (`planet_surface.wgsl`'s `leaf_mask`).
+pub const SOLID_MASK: u32 = 5;
 
 pub fn look(s: Species) -> Look {
     let l = |bark, leaf, mask, deciduous| Look {
@@ -134,6 +186,7 @@ pub fn look(s: Species) -> Look {
         mask,
         deciduous,
         olive: false,
+        glow: false,
     };
     match s {
         Species::Oak => l(bark_of(FIELDS), leaves_of(FIELDS), 1, true),
@@ -152,7 +205,16 @@ pub fn look(s: Species) -> Look {
             mask: 0,
             deciduous: false,
             olive: false,
+            glow: false,
         },
+        Species::Redwood | Species::Spire => l(tile(UMBER, 2, 1), tile(UMBER, 0, 2), 2, false),
+        Species::Glowcap => Look {
+            glow: true,
+            ..l(tile(UMBER, 1, 1), tile(UMBER, 1, 2), SOLID_MASK, false)
+        },
+        Species::Orchard => l(tile(VERDIGRIS, 2, 1), tile(VERDIGRIS, 0, 2), 1, false),
+        Species::Blossom => l(tile(VERDIGRIS, 2, 1), tile(VERDIGRIS, 1, 2), 1, false),
+        Species::Parasol => l(tile(VERDIGRIS, 2, 1), tile(VERDIGRIS, 0, 2), 4, false),
     }
 }
 
@@ -273,6 +335,49 @@ pub fn pick_word(tree_id: u32, word: u32) -> Option<Pick> {
         });
     }
     Some(p)
+}
+
+/// [`pick`] on a world's roster (`intro-cutscene` design 23y): the species
+/// by the roster's cumulative shares, which the shaders' `tree_species`
+/// reads from the same table. On Tenebris's roster it is [`pick`].
+pub fn pick_in(roster: &crate::flora_kit::Roster, tree_id: u32, biome: u32) -> Option<Pick> {
+    let species = roster.species_at(biome as usize, roll(tree_id, SALT_SPECIES))?;
+    Some(Pick {
+        species,
+        variant: ((roll(tree_id, SALT_VARIANT) * VARIANTS as f32) as u32).min(VARIANTS - 1),
+        turn: roll(tree_id, SALT_TURN) * std::f32::consts::TAU,
+        size: size_in(biome, roll(tree_id, SALT_SIZE)),
+    })
+}
+
+/// [`pick_word`] on a world's roster: its krummholz at a tree line, where
+/// it has one.
+pub fn pick_word_in(roster: &crate::flora_kit::Roster, tree_id: u32, word: u32) -> Option<Pick> {
+    let biome = crate::flora::tree_biome(word);
+    let p = pick_in(roster, tree_id, biome)?;
+    if let Some(k) = roster.krummholz
+        && (word >> crate::flora::KRUMMHOLZ_BIT) & 1 == 1
+    {
+        return Some(Pick {
+            species: k,
+            turn: krummholz_turn(roll(tree_id, SALT_TURN)),
+            size: 0.85 + roll(tree_id, SALT_SIZE) * 0.35,
+            ..p
+        });
+    }
+    Some(p)
+}
+
+/// [`grows_cactus`] at a world's cactus density (nought: none).
+pub fn grows_cactus_in(density: u32, tree_id: u32, word: u32) -> bool {
+    if (word >> 24) & 1 == 1 || (word >> crate::flora::BEACH_BACK_BIT) & 1 == 1 {
+        return false;
+    }
+    let material = word & 0xff;
+    let biome = (word >> 8) & 0xff;
+    biome == 3
+        && (material == 1 || material == 4)
+        && shader_hash(tree_id ^ SALT_CACTUS) & 0xff < density
 }
 
 // ---- the mockup's builders ----
@@ -805,6 +910,9 @@ pub fn leaf_mask(uv: [f32; 2], m: u32) -> bool {
     if m == VINE_MASK {
         return vine_mask(uv);
     }
+    if m == SOLID_MASK {
+        return true;
+    }
     let q = uv.map(|c| ((c.clamp(0.0, 0.999) * 32.0).floor() + 0.5) / 32.0);
     let (x, y) = (q[0] - 0.5, q[1]);
     let ax = x.abs();
@@ -862,6 +970,10 @@ pub const BAKE_TILT: f64 = 0.55;
 /// (its 6.28 and 3.14) are kept, so a variant is the tree it draws.
 #[allow(clippy::approx_constant)]
 pub fn build(species: Species, v: u32) -> TreeModel {
+    if crate::tree_glb::file_of(species).is_some() {
+        return crate::tree_glb::model(species, v)
+            .unwrap_or_else(|e| panic!("assets/models/flora/{}.glb: {e}", species.name()));
+    }
     let mut rnd = Rng::new(9000 + v * 31 + species.name().len() as u32 * 7);
     let rnd = &mut rnd;
     let mut b = Gb::new(false);
@@ -1211,6 +1323,8 @@ pub fn build(species: Species, v: u32) -> TreeModel {
                 b.tube(top, add(top, [0.0, 0.12, 0.0]), 0.13, 0.05, 8, 1.0);
             }
         }
+        // Baked to glTF and read before this match (`tree_glb`).
+        _ => unreachable!("{} is baked", species.name()),
     }
     // Vines (`flora-v2` design 12.4): M13 hangs them from the jungle's and
     // the swamp's trees. A strand of narrow leaf cards falls from some of the
@@ -1441,8 +1555,10 @@ pub fn build_kit(tex: &Textures) -> Kit {
         words[h] = lk.bark.word();
         words[h + 1] = lk.leaf.map_or(u32::MAX, Tex::word);
         words[h + 2] = lk.mask;
-        words[h + 3] =
-            u32::from(lk.deciduous) | u32::from(lk.olive) << 1 | u32::from(lk.leaf.is_some()) << 2;
+        words[h + 3] = u32::from(lk.deciduous)
+            | u32::from(lk.olive) << 1
+            | u32::from(lk.leaf.is_some()) << 2
+            | u32::from(lk.glow) << 3;
         let bm = tex.mean(lk.bark);
         let mut lm = lk.leaf.map_or([0.0; 3], |l| tex.mean(l));
         if lk.olive {
@@ -1546,7 +1662,9 @@ mod tests {
 
     #[test]
     fn variants_are_deterministic_and_bounded() {
-        for s in SPECIES {
+        // Tenebris's nine; the baked species are held by `tree_glb`'s tests
+        // (a giant redwood is past this 15 m bound by design, 23y).
+        for s in SPECIES.into_iter().filter(|s| !BAKED_SPECIES.contains(s)) {
             for v in 0..VARIANTS {
                 let a = build(s, v);
                 let b = build(s, v);

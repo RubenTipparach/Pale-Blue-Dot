@@ -126,6 +126,9 @@ pub struct TerrainConfig {
     /// Where trees stand (`flora-v2` design 12.1): [`crate::flora::TreeTable::V4`]
     /// for versions 4 to 9, M13's densities from version 10.
     pub trees: crate::flora::TreeTable,
+    /// What the trees and ground cover are (`intro-cutscene` design 23y):
+    /// the world's flora roster, Tenebris's on every Tenebris version.
+    pub flora: crate::flora_kit::FloraKit,
     /// Ore veins in the stone (`flora-v2` design 12.8): `None` for versions
     /// 4 to 9, version 10's from it.
     pub ore: Option<crate::ore::OreVeins>,
@@ -433,6 +436,7 @@ impl TerrainConfig {
         ocean: None,
         rivers: None,
         trees: crate::flora::TreeTable::V4,
+        flora: crate::flora_kit::FloraKit::Tenebris,
         ore: None,
         swamps: None,
         beach_back: None,
@@ -527,8 +531,12 @@ pub mod worlds {
     /// Necromoria after M41's dead kit (`intro-cutscene` design 23y): grey
     /// regolith over basalt, craters.
     pub const NECROMORIA_V3: u32 = 2_003;
+    /// Sequoia with its own flora (`intro-cutscene` design 23y): v2's ground.
+    pub const SEQUOIA_V3: u32 = 1_003;
+    /// Solaria with its own flora and palette: v1's ground.
+    pub const SOLARIA_V2: u32 = 3_002;
     /// Every world generator this build carries.
-    pub const ALL: [u32; 8] = [
+    pub const ALL: [u32; 10] = [
         SEQUOIA_V1,
         NECROMORIA_V1,
         SOLARIA_V1,
@@ -537,6 +545,8 @@ pub mod worlds {
         NECROMORIA_V2,
         METROPOLINE_V2,
         NECROMORIA_V3,
+        SEQUOIA_V3,
+        SOLARIA_V2,
     ];
 }
 
@@ -596,6 +606,8 @@ impl TerrainConfig {
             density: [0; 8],
             ..crate::flora::TreeTable::V15
         },
+        // no tree and no cactus (`intro-cutscene` design 23y)
+        flora: crate::flora_kit::FloraKit::Barren,
         ..Self::TENEBRIS_V16
     };
 
@@ -672,6 +684,26 @@ impl TerrainConfig {
         ..Self::METROPOLINE_V1
     };
 
+    /// Sequoia v3: v2's ground with Sequoia's own flora (`intro-cutscene`
+    /// design 23y): giant redwoods, young redwoods and glowing mushrooms.
+    pub const SEQUOIA_V3: Self = Self {
+        flora: crate::flora_kit::FloraKit::Sequoia,
+        // Giants stand further apart than v2's groves (a bole two cells
+        // across, a crown nine metres wide): about half the trees.
+        trees: crate::flora::TreeTable {
+            density: [0, 6, 34, 0, 60, 34, 26, 50],
+            ..crate::flora::TreeTable::V15
+        },
+        ..Self::SEQUOIA_V2
+    };
+
+    /// Solaria v2: v1's ground with Solaria's own flora (design 23y): teal
+    /// orchard, blossom and parasol trees.
+    pub const SOLARIA_V2: Self = Self {
+        flora: crate::flora_kit::FloraKit::Solaria,
+        ..Self::SOLARIA_V1
+    };
+
     /// The config a generator id names: a Tenebris version, or one of
     /// [`worlds`]. `None` for an id this build does not carry.
     pub fn for_generator(id: u32) -> Option<Self> {
@@ -684,6 +716,8 @@ impl TerrainConfig {
             worlds::NECROMORIA_V2 => Some(Self::NECROMORIA_V2),
             worlds::NECROMORIA_V3 => Some(Self::NECROMORIA_V3),
             worlds::METROPOLINE_V2 => Some(Self::METROPOLINE_V2),
+            worlds::SEQUOIA_V3 => Some(Self::SEQUOIA_V3),
+            worlds::SOLARIA_V2 => Some(Self::SOLARIA_V2),
             _ => None,
         })
     }
@@ -1502,7 +1536,51 @@ mod tests {
                 V2_TOP_DIGESTS[(id / 1000 - 1) as usize]
             );
         }
+        // Each world with its own flora (`intro-cutscene` 23y): the ground
+        // of the id before it, cell for cell, and only its roster new.
+        for (id, cfg, before, kit, n, digest) in [
+            (
+                worlds::SEQUOIA_V3,
+                TerrainConfig::SEQUOIA_V3,
+                TerrainConfig::SEQUOIA_V2,
+                crate::flora_kit::FloraKit::Sequoia,
+                2_000,
+                V2_TOP_DIGESTS[0],
+            ),
+            (
+                worlds::SOLARIA_V2,
+                TerrainConfig::SOLARIA_V2,
+                TerrainConfig::SOLARIA_V1,
+                crate::flora_kit::FloraKit::Solaria,
+                10_000,
+                SOLARIA_V1_TOP_DIGEST,
+            ),
+        ] {
+            assert_eq!(TerrainConfig::for_generator(id), Some(cfg));
+            assert_eq!(TerrainConfig::for_version(id), None, "no save names {id}");
+            assert_eq!(cfg.flora, kit);
+            assert_eq!(
+                TerrainConfig {
+                    flora: before.flora,
+                    trees: before.trees,
+                    ..cfg
+                },
+                before,
+                "generator {id} is the one before with its own flora"
+            );
+            assert_eq!(top_digest(&cfg, n), digest, "generator {id}'s top blocks");
+        }
+        for dead in [
+            TerrainConfig::NECROMORIA_V1,
+            TerrainConfig::NECROMORIA_V2,
+            TerrainConfig::NECROMORIA_V3,
+        ] {
+            assert_eq!(dead.flora, crate::flora_kit::FloraKit::Barren);
+        }
         for v in 4..=crate::terrain::GENERATOR_VERSION {
+            if let Some(cfg) = TerrainConfig::for_version(v) {
+                assert_eq!(cfg.flora, crate::flora_kit::FloraKit::Tenebris);
+            }
             assert_eq!(
                 TerrainConfig::for_generator(v),
                 TerrainConfig::for_version(v)
