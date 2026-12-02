@@ -26,6 +26,7 @@ mod guide;
 mod hud;
 mod intro;
 mod intro_models;
+mod intro_planet;
 mod intro_shots;
 mod intro_talk;
 mod intro_worlds;
@@ -2632,6 +2633,7 @@ pub fn run(args: &[String]) {
         (
             intro::start,
             intro::save_roots,
+            intro_planet::drive,
             intro::advance,
             intro::spin_ring,
             intro::stage_people,

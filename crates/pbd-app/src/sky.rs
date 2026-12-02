@@ -140,6 +140,7 @@ impl Plugin for SkyPlugin {
             .add_plugins(MaterialPlugin::<SunDiscMaterial>::default())
             .init_resource::<Sun>()
             .init_resource::<CloudNow>()
+            .init_resource::<SkyLook>()
             .add_plugins(bevy::render::extract_resource::ExtractResourcePlugin::<
                 CloudNow,
             >::default())
@@ -449,19 +450,78 @@ fn follow_dome(
 /// number that decides whether it is raining on them. The clouds themselves
 /// read the cover of every place they stand over, off the weather maps: a
 /// cloud on the horizon is the atmosphere's cloud there, not the player's.
+/// The air of the world being drawn (`intro-cutscene` design 23t, the first
+/// step of `per-body-rendering`'s "per-body look is data"): Tenebris's
+/// unless the intro cutscene visits another world, which sets it from
+/// `world_looks.ron` with the generator.
+#[derive(Resource, Clone, Copy, Debug, PartialEq)]
+pub struct SkyLook {
+    /// Whether the world has air: an airless world draws no shell.
+    pub air: bool,
+    /// Rayleigh wavelength ratios RGB and Mie anisotropy w.
+    pub scatter: Vec4,
+    /// Multipliers on the clear Rayleigh and Mie scales.
+    pub rayleigh: f32,
+    pub mie: f32,
+}
+
+impl Default for SkyLook {
+    fn default() -> Self {
+        Self {
+            air: true,
+            scatter: TENEBRIS_SCATTER,
+            rayleigh: 1.0,
+            mie: 1.0,
+        }
+    }
+}
+
+/// Whether the world being drawn has no air ([`SkyLook::air`]), for the
+/// render world's cloud puffs, which have no cloud to draw without it.
+static AIRLESS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Whether the world being drawn has no air.
+pub fn airless() -> bool {
+    AIRLESS.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// Tenebris's Rayleigh wavelength ratios and Mie anisotropy.
+pub const TENEBRIS_SCATTER: Vec4 = Vec4::new(0.16, 0.52, 1.30, 0.64);
+
+#[allow(clippy::too_many_arguments)]
 fn follow_weather(
     weather: Res<crate::weather::Weather>,
     settings: Res<WeatherSettings>,
     clock: Res<Time>,
     sun: Res<Sun>,
-    shells: Query<&MeshMaterial3d<SkyMaterial>, With<PlanetAtmosphere>>,
+    look: Res<SkyLook>,
+    mut shells: Query<
+        (&MeshMaterial3d<SkyMaterial>, Option<&mut Visibility>),
+        With<PlanetAtmosphere>,
+    >,
     mut materials: ResMut<Assets<SkyMaterial>>,
     mut now: ResMut<CloudNow>,
 ) {
     *now = CloudNow::of(&settings, &weather, clock.elapsed_secs());
-    for material in &shells {
+    AIRLESS.store(!look.air, std::sync::atomic::Ordering::Relaxed);
+    if !look.air {
+        // no air, no cloud: nothing for the light to meet
+        now.clouds.z = 0.0;
+        now.storm.z = 0.0;
+    }
+    for (material, shown) in &mut shells {
+        if let Some(mut shown) = shown {
+            shown.set_if_neq(if look.air {
+                Visibility::Inherited
+            } else {
+                Visibility::Hidden
+            });
+        }
         if let Some(sky) = materials.get_mut(&material.0) {
             apply_weather(&mut sky.parameters, &settings, &weather);
+            sky.parameters.scatter = look.scatter;
+            sky.parameters.atmosphere.z *= look.rayleigh;
+            sky.parameters.atmosphere.w *= look.mie;
             // The shell's sun rides the same clock everything else does; what
             // a moving sun changes is where the light comes FROM, and the
             // terminator the sky already draws turns that into a sunset.
@@ -511,7 +571,7 @@ fn spawn_atmosphere(
         center_radius: Vec3::ZERO.extend(solid_radius(&water)),
         atmosphere: Vec4::new(ATMOSPHERE_RADIUS, 0.22, CLEAR_RAYLEIGH, CLEAR_MIE),
         sun: sun.extend(CLEAR_SUN),
-        scatter: Vec4::new(0.16, 0.52, 1.30, 0.64),
+        scatter: TENEBRIS_SCATTER,
     };
     apply_weather(&mut parameters, &weather_settings, &weather);
     let material = materials.add(SkyMaterial { parameters });

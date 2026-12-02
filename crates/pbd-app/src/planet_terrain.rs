@@ -323,6 +323,11 @@ pub fn sheet_index(name: &str) -> u32 {
 /// (2,0) the earth, (3,0) the stone - so a biome is a slot and nothing else
 /// about the drawing changes.
 pub fn tileset_slot(biome: Biome) -> u32 {
+    // Another world's sheets while the intro cutscene visits it (design 23t).
+    let over = SHEETS_OVER[biome as usize].load(Ordering::Acquire);
+    if over != NO_SHEET {
+        return over;
+    }
     let name = match biome {
         Biome::Ocean => "ocean",
         Biome::Beach => "beach",
@@ -337,6 +342,24 @@ pub fn tileset_slot(biome: Biome) -> u32 {
         .iter()
         .position(|&t| t == name)
         .expect("every biome names a shipped tileset") as u32
+}
+
+/// No sheet set over a biome: its own.
+const NO_SHEET: u32 = u32::MAX;
+
+/// The sheet each biome draws from on the world being drawn, when it is not
+/// Tenebris's (`intro-cutscene` design 23t): set with the generator.
+static SHEETS_OVER: [AtomicU32; 8] = [const { AtomicU32::new(NO_SHEET) }; 8];
+
+/// Draw each biome from the named sheet (`Biome` order), as another world's
+/// ground does; `None` gives every biome its own back.
+pub fn set_biome_sheets(sheets: Option<[&str; 8]>) {
+    for (k, slot) in SHEETS_OVER.iter().enumerate() {
+        slot.store(
+            sheets.map_or(NO_SHEET, |names| sheet_index(names[k])),
+            Ordering::Release,
+        );
+    }
 }
 
 /// Snow is a MATERIAL rather than a biome: it caps a field above the snow line

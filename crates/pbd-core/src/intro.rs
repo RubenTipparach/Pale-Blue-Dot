@@ -104,6 +104,8 @@ pub const INTRO_WORLDS_RON: &str = include_str!("../../../assets/config/intro_wo
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 pub struct SequoiaSpec {
     pub kit: String,
+    /// The engine's generator for the world (`planet_gen::worlds`, design 23t).
+    pub generator: u32,
     pub over_m: f64,
     pub length_m: f64,
     pub speed_m_s: f64,
@@ -120,6 +122,8 @@ pub struct SequoiaSpec {
 pub struct FarSpec {
     pub id: String,
     pub kit: String,
+    /// The engine's generator for the world (`planet_gen::worlds`, design 23t).
+    pub generator: u32,
     pub ly: f64,
     pub toward: (f64, f64, f64),
     pub next: (f64, f64, f64),
@@ -161,6 +165,18 @@ impl WorldsSpec {
             assert!(f.ly > 0.0 && f.star_m > 4.0 * f.radius_m + f.star_radius_m);
             assert!(f.over_m > 0.0 && f.length_m > 0.0 && f.speed_m_s > 0.0);
         }
+        for g in spec
+            .far
+            .iter()
+            .map(|f| f.generator)
+            .chain([spec.sequoia.generator])
+        {
+            assert!(
+                crate::planet_gen::TerrainConfig::for_generator(g).is_some()
+                    && crate::planet_gen::TerrainConfig::for_version(g).is_none(),
+                "generator {g}: a world's own, carried"
+            );
+        }
         spec
     }
 }
@@ -197,6 +213,9 @@ pub struct Landing {
     pub id: String,
     /// The kit's name in `intro_kits.ron`.
     pub kit: String,
+    /// The engine's generator the world is drawn by while the saucer visits
+    /// it (design 23t).
+    pub generator: u32,
     pub sys: usize,
     pub center: DVec3,
     pub radius: f64,
@@ -255,6 +274,93 @@ impl Landing {
         if below { f } else { 1.0 - f }
     }
 }
+
+impl Landing {
+    /// How this landing's system frame goes into the frame of the engine's
+    /// planet while it is this world (design 23t): a point `p` is at
+    /// `turn * (p - center) + turn * u * lift`. The turn puts its star,
+    /// seen from its centre, onto `sun` (the planet frame's way to the sun,
+    /// so the terrain's light, the sky and the time of day are the
+    /// landing's), twisted about it so the run comes down on the best
+    /// ground `cfg` has on that circle: land the whole length, low under
+    /// the flight height, and for the pee break a river just past the bank.
+    /// The lift raises the whole frame so the kit's ground (its y of 0, or
+    /// `spot`'s y at the spot) is the planet's ground there, so the
+    /// flight's heights are over the ground it comes down to. `star` is the
+    /// star's centre in the landing's system frame.
+    pub fn planet_frame(
+        &self,
+        star: DVec3,
+        sun: DVec3,
+        cfg: &crate::planet_gen::TerrainConfig,
+        spot: Option<DVec3>,
+    ) -> (DQuat, f64) {
+        let river = spot.is_some();
+        let a = (star - self.center).normalize();
+        let b = sun.normalize();
+        let base = DQuat::from_rotation_arc(a, b);
+        let score = |turn: DQuat| -> f64 {
+            let alt = |x: f64, z: f64| {
+                let p = turn * (self.kit_point(x, 0.0, z) - self.center);
+                f64::from(crate::planet_gen::surface_altitude(
+                    cfg,
+                    p.normalize().as_vec3(),
+                ))
+            };
+            let half = self.length_m * 0.5 + 40.0;
+            let (mut low, mut high) = (f64::MAX, f64::MIN);
+            let n = 24;
+            for i in 0..=n {
+                let x = -half + 2.0 * half * f64::from(i) / f64::from(n);
+                for z in [-12.0, 0.0, 12.0] {
+                    let h = alt(x, z);
+                    low = low.min(h);
+                    high = high.max(h);
+                }
+            }
+            // land under the whole run, a little over the sea, before all else
+            if low < 2.0 {
+                return -1_000.0 + low;
+            }
+            let mut s = 0.0;
+            // low ground, well under the flight
+            s -= (high - (self.over_m - 18.0)).max(0.0) * 10.0;
+            s -= high * 0.2;
+            if river {
+                let wet = (16..=40).step_by(2).any(|z| {
+                    let p = turn * (self.kit_point(0.0, 0.0, f64::from(z)) - self.center);
+                    crate::planet_gen::in_river(cfg, p.normalize().as_vec3())
+                });
+                if wet {
+                    s += 50.0;
+                }
+            }
+            s
+        };
+        let mut best = (f64::MIN, base);
+        for k in 0..360 {
+            let turn = DQuat::from_axis_angle(b, f64::from(k).to_radians()) * base;
+            let sc = score(turn);
+            if sc > best.0 {
+                best = (sc, turn);
+            }
+        }
+        let turn = best.1;
+        let (at, y) = spot.map_or((DVec3::ZERO, 0.0), |s| (s, s.y));
+        let ground = turn * (self.kit_point(at.x, 0.0, at.z) - self.center);
+        let lift = f64::from(crate::planet_gen::surface_altitude(
+            cfg,
+            ground.normalize().as_vec3(),
+        ))
+        .max(0.0)
+            - y;
+        (turn, lift)
+    }
+}
+
+/// How near a world the camera is, in its radii, for the engine's planet to
+/// be that world (design 23t). The way in starts at 3.5.
+pub const VISIT_RADII: f64 = 6.0;
 
 /// How long a kit takes to fade in or out, s (M41's `FADE`).
 pub const KIT_FADE_S: f64 = 1.0;
@@ -582,6 +688,7 @@ impl Voyage {
         let mut landings = vec![Landing {
             id: "sequoia".into(),
             kit: sq.kit.clone(),
+            generator: sq.generator,
             sys: 0,
             center: seq.center,
             radius: seq.radius,
@@ -629,6 +736,7 @@ impl Voyage {
             landings.push(Landing {
                 id: f.id.clone(),
                 kit: f.kit.clone(),
+                generator: f.generator,
                 sys,
                 center: DVec3::ZERO,
                 radius: f.radius_m,
@@ -1245,6 +1353,58 @@ impl Voyage {
         (s, looking(nose, up))
     }
 
+    /// When the camera is near each landing's world, `[from, to)` s into the
+    /// voyage, landing order: within [`VISIT_RADII`] of its radius. While it
+    /// is, the engine's planet is that world (design 23t).
+    pub fn visits(&self) -> Vec<(f64, f64)> {
+        self.landings
+            .iter()
+            .map(|l| {
+                let near = |t: f64| {
+                    let eye = self.view_at(t).eye();
+                    eye.sys == l.sys && eye.p.distance(l.center) < VISIT_RADII * l.radius
+                };
+                let (mut from, mut to) = (l.t_low, l.t_low);
+                while from > 0.0 && near(from - 0.05) {
+                    from -= 0.05;
+                }
+                while to < self.duration && near(to) {
+                    to += 0.05;
+                }
+                (from, to)
+            })
+            .collect()
+    }
+
+    /// When the camera leaves Tenebris's neighbourhood, s into the voyage
+    /// (as [`Self::visits`]).
+    pub fn leaves_home(&self) -> f64 {
+        let home = &self.bodies[0];
+        let mut t = 0.0;
+        while t < self.duration {
+            let eye = self.view_at(t).eye();
+            if eye.sys != 0 || eye.p.distance(home.center) >= VISIT_RADII * home.radius {
+                return t;
+            }
+            t += 0.05;
+        }
+        self.duration
+    }
+
+    /// The world the engine's planet should be at `t` into the voyage:
+    /// `None` for Tenebris until the camera leaves it, then each landing's
+    /// from the moment the camera leaves the last world, so it is built
+    /// ahead during the crossing (the owner's "warm up the LOD stuff").
+    pub fn world_wanted(&self, t: f64, visits: &[(f64, f64)], leaves_home: f64) -> Option<usize> {
+        if t < leaves_home {
+            return None;
+        }
+        visits
+            .iter()
+            .position(|&(_, to)| t < to)
+            .or(Some(visits.len().saturating_sub(1)))
+    }
+
     /// The share of Aubade's star the saucer sees at `t` past Tenebris
     /// (design 23l): 0 in its umbra, soft through the penumbra, 1 in full
     /// sun; 1 in another system, whose worlds cast no shadow yet. From its
@@ -1329,6 +1489,78 @@ mod tests {
             "it brightens without flicker"
         );
         assert!(lit[600] > 0.999, "in the sun a minute out: {}", lit[600]);
+    }
+
+    /// The engine's planet is each world while the camera is near it, and
+    /// the next is built during the crossing before it (design 23t): the
+    /// visits come in order, never overlap, and each has a crossing ahead
+    /// of it to build in.
+    #[test]
+    fn each_world_is_visited_in_turn_with_a_crossing_to_build_it_in() {
+        let v = voyage();
+        let visits = v.visits();
+        let home = v.leaves_home();
+        eprintln!("leaves home {home:.1}, visits {visits:.1?}");
+        assert_eq!(visits.len(), v.landings.len());
+        let mut last = home;
+        for (k, &(from, to)) in visits.iter().enumerate() {
+            assert!(from < v.landings[k].t_low && v.landings[k].t_low < to);
+            assert!(
+                from - last >= 2.0,
+                "world {k}: {:.1} s to build",
+                from - last
+            );
+            last = to;
+            assert_eq!(v.world_wanted(from - 0.5, &visits, home), Some(k));
+            assert_eq!(v.world_wanted(to - 0.5, &visits, home), Some(k));
+        }
+        assert_eq!(v.world_wanted(home - 0.5, &visits, home), None);
+    }
+
+    /// Each world's run comes down on land under its flight, in daylight
+    /// as the landing's (the star onto the planet frame's sun).
+    #[test]
+    fn each_landing_comes_down_on_its_own_ground() {
+        let v = voyage();
+        let suns = [
+            DVec3::new(0.3, 0.5, -0.8),
+            DVec3::new(-0.9, 0.1, 0.2),
+            DVec3::new(0.1, -0.7, 0.6),
+            DVec3::new(0.0, 0.2, 1.0),
+            DVec3::new(0.6, 0.6, 0.5),
+        ];
+        for (sun, l) in suns
+            .iter()
+            .flat_map(|s| v.landings.iter().map(move |l| (s.normalize(), l)))
+        {
+            let cfg = crate::planet_gen::TerrainConfig::for_generator(l.generator).unwrap();
+            let spot = (l.id == "sequoia").then_some(v.spot);
+            let (turn, lift) = l.planet_frame(v.bodies[l.star].center, sun, &cfg, spot);
+            let star = (v.bodies[l.star].center - l.center).normalize();
+            assert!(
+                (turn * star).distance(sun) < 1e-9,
+                "{}: its star is the sun",
+                l.id
+            );
+            let (mut low, mut high) = (f32::MAX, f32::MIN);
+            for i in 0..=20 {
+                let x = -l.length_m / 2.0 + l.length_m * f64::from(i) / 20.0;
+                let p = turn * (l.kit_point(x, 0.0, 0.0) - l.center);
+                let h = crate::planet_gen::surface_altitude(&cfg, p.normalize().as_vec3());
+                low = low.min(h);
+                high = high.max(h);
+            }
+            eprintln!(
+                "{}: ground {low:.1} to {high:.1}, lift {lift:.1}, under {}",
+                l.id, l.over_m
+            );
+            assert!(low > 0.0, "{}: on land", l.id);
+            assert!(
+                f64::from(high) - lift < l.over_m - 10.0,
+                "{}: the flight over the ground",
+                l.id
+            );
+        }
     }
 
     #[test]

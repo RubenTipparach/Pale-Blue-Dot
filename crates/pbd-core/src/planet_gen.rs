@@ -479,13 +479,15 @@ impl TerrainConfig {
     /// trees.
     pub const NECROMORIA_V1: Self = Self {
         seed: 0x0de4_d001,
-        land_bias: 0.75,
+        land_bias: 1.0,
+        land_scale_m: 70.0,
         ocean_depth_power: 1.0,
         island_threshold: 2.0,
         desert_below: 2.0,
         wet_above: 3.0,
-        desert_rock_frac: 0.35,
-        mountain_elev_m: 300.0,
+        // all rock, no sand: nothing stands on it (a desert's sand stands cacti)
+        desert_rock_frac: 1.0,
+        mountain_elev_m: 110.0,
         strata_m: Some(5.0),
         mountain_snowcap_elev_m: 10_000.0,
         snow_line_m: 10_000.0,
@@ -1315,6 +1317,17 @@ mod tests {
         assert!(b[Biome::Desert as usize] < 0.01, "few deserts: {b:?}");
         let (sea, b) = census(&TerrainConfig::NECROMORIA_V1, 10_000);
         assert_eq!(sea, 0.0, "no water stands on Necromoria");
+        let n = TerrainConfig::NECROMORIA_V1;
+        assert!(
+            sphere(4_000).all(|d| {
+                let h = surface_altitude(&n, d);
+                !matches!(
+                    top_material(&n, d, h),
+                    Material::Sand | Material::Grass | Material::DryGrass | Material::JungleGrass
+                )
+            }),
+            "no sand or grass for anything to stand on"
+        );
         assert!(
             b[Biome::Desert as usize] + b[Biome::Mountains as usize] > 0.999,
             "only waste and bare mountain: {b:?}"
@@ -1332,7 +1345,7 @@ mod tests {
     }
 
     const SEQUOIA_V1_TOP_DIGEST: u64 = 2427722809062089094;
-    const NECROMORIA_V1_TOP_DIGEST: u64 = 2377876766987744504;
+    const NECROMORIA_V1_TOP_DIGEST: u64 = 14653237028623058670;
     const SOLARIA_V1_TOP_DIGEST: u64 = 4112911950590945568;
     const METROPOLINE_V1_TOP_DIGEST: u64 = 6646068010921166567;
 
