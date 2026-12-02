@@ -3019,9 +3019,15 @@ fn tree_snow(input: VertexOut, albedo: vec3<f32>, code: u32, deciduous: bool) ->
     // In clumps a texel across, not a wash.
     let clump = 0.75 + 0.25*h12(floor(input.uv*16.0) + vec2(f32(input.seed & 255u), 0.0));
     let amount = select(0.95, 0.6, deciduous);
+    // Snow rests on the outer, upper tips; the crown's inside and underside
+    // stay green (owner, 2026-12-02: "Are they green on the bottom? Less snow
+    // close to the middle"). `shade` carries the leaf's root-to-tip and crown
+    // occlusion, low inside the crown and near the trunk.
+    var reach = 1.0;
+    if code == TREE_LEAF_CODE && !deciduous { reach = smoothstep(0.62, 0.95, input.shade); }
     // The snow keeps the scene's brightness (one art style): lit as the
     // ground's own snow is, never a flat white.
-    return mix(albedo, BRANCH_SNOW, clamp(cover*on*amount*clump, 0.0, 1.0));
+    return mix(albedo, BRANCH_SNOW, clamp(cover*on*amount*clump*reach, 0.0, 1.0));
 }
 
 // A detailed tree's albedo: its bark or leaf texel pulled to the texture's

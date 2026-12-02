@@ -141,3 +141,12 @@ Saves: none. Only the trees' look changes; where they stand
 Not measured in the cloud: the frame cost (task 10; D adds a few ALU per
 leaf pixel, A to C none) and the look on a GPU (tasks 9 and 11), both for
 the desktop session's playtest.
+
+
+## Owner note: green under the snow (2026-12-02)
+
+On the in-game before shot: "Those are all white. Are they green on the
+bottom? Less snow close to the middle". Branch snow on evergreen needles is
+now scaled by the leaf's shade (root-to-tip and crown occlusion): it rests on
+the outer, upper tips, and the crown's inside, its underside and the needles
+near the trunk stay green. `tree_snow`, `reach = smoothstep(0.62, 0.95, shade)`.
