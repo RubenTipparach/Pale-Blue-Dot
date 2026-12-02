@@ -10,12 +10,38 @@ step before it, by hand and by station, for mass transit (phase 5).
 
 ## Decisions
 
-### 1. Steel is iron and coal (the owner)
+### 1. Steel is iron and coal, in two rungs (the owner)
 
-A **steel furnace** (a station block: fire-brick and an iron door, a
-bellows) makes steel ingots from iron ingots and coal: 2 iron and 1 coal
-give 2 steel. It needs the furnace's bellows worked or a motor on it, as the
-forge's air does today. Steel is the base of every mass-transit part.
+The owner: "Steel is an alloy between iron and coal", and on 2026-12-02,
+agreeing to a historical ladder but "simplify it a little, blast furnace +
+coke oven first, then advanced blast furnace + rolling mill to crank out
+steel bars at scale and steel plates at scale. rolling mill requires power
+from hydro dams, which also allows you to start building coal plants".
+This replaces the single steel furnace of the first draft.
+
+**Rung 1: coke oven and blast furnace (no power).**
+- A **coke oven** (a brick beehive) bakes coal into coke: 2 coal give 1
+  coke. Coke burns hotter and cleaner than coal; it is the furnace's fuel.
+- A **blast furnace** (a stone stack with a bellows worked by hand, or a
+  water wheel's shaft) makes steel ingots: 2 iron ingot and 1 coke give 2
+  steel ingot. Small batches, a slow melt. Enough for fittings, tools,
+  boilers and a first small craft, not for hulls.
+
+**Rung 2: advanced blast furnace and rolling mill (hydro power).**
+- An **advanced blast furnace** (taller, brick-lined, with hot-blast stoves
+  beside it) takes a full charge at once: 8 iron ingot and 3 coke give 8
+  steel ingot, in less time per ingot than rung 1. Its blowers run on power.
+- A **rolling mill** rolls steel at scale: 1 steel ingot gives 2 steel bar,
+  2 steel ingot give 1 steel plate. It runs a stack through without the
+  player feeding each ingot. It **needs power from a hydro dam**, carried by
+  power lines (`early-power`); with no power it stands still.
+- **Hydro power opens coal plants.** A coal plant (phase 5's coal power,
+  `industry-tiers`) is built from steel bar and steel plate, so it can only
+  be built once a hydro dam runs a rolling mill. That is the step from
+  water power to coal.
+
+Steel bar is the frame, rail, axle and girder material; steel plate is the
+hull, boiler and tank material. Steel ingot is what both are rolled from.
 
 ### 2. Glass is sand (the owner)
 
@@ -26,9 +52,12 @@ Sand is the beach's and the desert's own block.
 
 | Material | Made from | Station |
 | --- | --- | --- |
-| Steel ingot | 2 iron ingot, 1 coal | steel furnace |
+| Coke | 2 coal | coke oven |
+| Steel ingot | 2 iron ingot, 1 coke | blast furnace |
+| Steel ingot, a charge of 8 | 8 iron ingot, 3 coke | advanced blast furnace (powered) |
+| Steel bar | 1 steel ingot, gives 2 | rolling mill (hydro power) |
 | Glass | 2 sand, 1 coal | glass kiln |
-| Steel plate | 2 steel ingot | rolling mill (powered) |
+| Steel plate | 2 steel ingot | rolling mill (hydro power) |
 | Copper wire | 1 copper ingot | wire drawer (the game's copper wire, now from a station) |
 | Cloth | 3 wool, or 4 fibre | loom |
 | Tar | 2 log, or 1 coal | tar kiln |
@@ -62,6 +91,10 @@ in the info modal, VT323), showing:
 - each station's recipes as a table in the info modal.
 
 ## Risks
+
+- **Power before hulls.** Steel plate needs a running hydro dam, so a steel
+  ship waits on a river and a dam. That is the intended gate; the rung 1
+  furnace keeps small craft possible before it.
 
 - **A long chain.** Every part sits at the end of two or three stations. The
   flow drawing is there to judge whether it is too long.

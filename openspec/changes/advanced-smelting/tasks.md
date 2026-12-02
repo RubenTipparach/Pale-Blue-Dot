@@ -3,6 +3,7 @@
 ## 1. The mockup
 
 - [x] 1.1 M20's Smelting tab (version 8, https://claude.ai/artifact/JSsYHdcAh1Luhn9poMhGWC#smelting): the stations in 3D at work, day and night, the pipeline flow and the recipe table. Verify: published to M20's link, on the tracker; day and night screenshots in `docs/screenshots/mockup-smelting/`.
+- [ ] 1.3 M20 Smelting tab, the steel ladder (design 1): the coke oven and blast furnace, then the advanced blast furnace and the rolling mill on a hydro dam's power line, steel bar and plate, and the coal plant they open. Verify: republished to M20's link, on the tracker; screenshots in `docs/screenshots/mockup-smelting/`.
 - [ ] 1.2 The owner's review of the tab. Verify: the stage in `mockup-work.md`.
 
 ## 2. The game (after approval)

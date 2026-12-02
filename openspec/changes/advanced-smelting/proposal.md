@@ -12,7 +12,11 @@ Mass transit's parts cost materials the game does not make. The owner,
 - "Mock up this stuff first";
 - "helium is a gas that can be extracted from underground pockets";
 - "hydrogen should work fgor now, start with hot air baloon first, since it
-  requires just basic hot air".
+  requires just basic hot air";
+- on the steel ladder: "blast furnace + coke oven first, then advanced blast
+  furnace + rolling mill to crank out steel bars at scale and steel plates at
+  scale. rolling mill requires power from hydro dams, which also allows you
+  to start building coal plants".
 
 Today the forge smelts mixed ore into copper, iron and tin, and makes
 bronze (`farming-and-smelting` decision 10). Nothing makes steel, glass,
@@ -28,7 +32,9 @@ approves the mockup.
    pipeline from the ground to a finished part, every station in 3D, lit at
    night, with its recipes, and the flow from raw to finished drawn beside.
 2. **New materials and their stations** (design decisions 1 to 4):
-   - steel from iron and coal, at a steel furnace;
+   - steel from iron and coal in two rungs: a coke oven and a blast furnace
+     first, then an advanced blast furnace and a hydro-powered rolling mill
+     for steel bar and plate at scale, which opens coal plants;
    - glass from sand, at a glass kiln;
    - plate and wire, at a rolling mill and a wire drawer;
    - cloth from wool or fibre, at a loom;
