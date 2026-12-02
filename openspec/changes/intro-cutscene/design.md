@@ -1268,6 +1268,21 @@ also needs Fire and is a trunk leaf.
          the old ones' and are pinned beside them; `intro_worlds.ron` and
          `world_looks.ron` name them.
 
+       **Built (2026-12-02).** `pbd_core::ruins` (sites, `lay`,
+       `ruined_pieces`, `dead_trunk`), `building::cut::cut_ruin` with
+       `broken_top` (`cut_ruin.rs`), `assets/config/ruins.ron` (roster
+       `[2003]`), and `pbd_app::ruins::sync` (found and cut on threads, one
+       root per site under `TownRoot`, `LitByField`, `LitLikeTerrain`,
+       `Faded`). Found as it was looked at: a broken top drawn as
+       independent 0.45 m pieces read as battlements, so it is a walk along
+       the wall in 0.6 m pieces with now and then a deep break; the bright
+       new brick stood off the grey ground, so the houses' masonry wears a
+       dust tint (`dust`) and the dead trees a darker one. Measured on 2002
+       (the roster then held 2002 for the preview only): 302 sites found in
+       4 ms on a thread, a site cut on a thread with no hold on the main
+       one. Preview `docs/screenshots/intro-engine/preview-necromoria-ruins.png`
+       (2002's ground; 2003's palette and haze are its own step).
+
 ## Open questions (recommendations taken, ask only with screenshots)
 
 - Bedroll recipe: 6 fibre (recommended) or fibre and a hide.

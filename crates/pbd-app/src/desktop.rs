@@ -2073,6 +2073,8 @@ pub fn run(args: &[String]) {
     .add_plugins(pbd_app::compass::CompassPlugin)
     // The towns standing at their sites (`cities-in-the-world`).
     .add_plugins(pbd_app::towns::TownsPlugin)
+    // A dead world's ruins, while it is the live planet (`intro-cutscene` 23y).
+    .add_systems(Update, pbd_app::ruins::sync)
     // The player's buildings and build mode (`player-building`).
     .add_plugins(pbd_app::builds::BuildsPlugin)
     // Logs on the water (`log-drives`).

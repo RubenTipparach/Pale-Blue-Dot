@@ -85,6 +85,8 @@ pub mod river_fill;
 pub mod river_walk;
 pub mod roads;
 #[cfg(feature = "desktop")]
+pub mod ruins;
+#[cfg(feature = "desktop")]
 pub mod saves;
 #[cfg(feature = "desktop")]
 pub mod sea;

@@ -59,6 +59,7 @@ pub mod regrow;
 pub mod river_cache;
 pub mod rivers;
 pub mod roads;
+pub mod ruins;
 pub mod saplings;
 pub mod scatter;
 pub mod sea;
