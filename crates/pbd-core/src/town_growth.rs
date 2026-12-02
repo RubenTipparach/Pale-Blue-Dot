@@ -324,6 +324,11 @@ pub struct TownLife {
     /// A live line reached the claim when last stepped.
     #[serde(default)]
     pub lined: bool,
+    /// The seed of each waiting family whose house mission named it
+    /// (`town-growth` 4.2), by household id: it moves in with that seed,
+    /// so its family name is the one the mission showed.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub family_seeds: BTreeMap<u64, u64>,
 }
 
 impl TownLife {
@@ -481,7 +486,10 @@ pub fn step(day: u64, life: &TownLife, inputs: &Inputs, t: &Tunables, seed: u64)
             house: house.id,
             people: people.max(1) as u8,
             since: day,
-            seed: mix(seed ^ id),
+            seed: life
+                .family_seeds
+                .remove(&id)
+                .unwrap_or_else(|| mix(seed ^ id)),
         });
         moved_in = Some(id);
     }
@@ -728,10 +736,41 @@ pub fn wants_to_missions(
             objectives: vec![objective],
             reward,
             to: None,
-            thing: thing.into(),
+            // A house mission names the family it is for (4.2).
+            thing: if want == WantKind::House {
+                format!("{thing}{FAMILY_MARK}{}", family_index(family_seed(id)))
+            } else {
+                thing.into()
+            },
         });
     }
     out
+}
+
+/// How many family names the locale file lists (`town_growth.family.<n>`).
+pub const FAMILY_NAMES: u64 = 24;
+
+/// Between a house mission's thing and its family's name index.
+pub const FAMILY_MARK: char = '@';
+
+/// The family name index of a household's seed.
+pub fn family_index(seed: u64) -> u32 {
+    (seed % FAMILY_NAMES) as u32
+}
+
+/// The seed of the family a house mission `job_id` is for: it moves in
+/// with it once the house is handed in.
+pub fn family_seed(job_id: u64) -> u64 {
+    mix(job_id ^ 0x6661_6d69_6c79)
+}
+
+/// A job's thing and the family named in it, if any: `house@3` is a house
+/// for family 3.
+pub fn split_family(thing: &str) -> (&str, Option<u32>) {
+    match thing.split_once(FAMILY_MARK) {
+        Some((t, n)) => (t, n.parse().ok()),
+        None => (thing, None),
+    }
 }
 
 /// Whether a want job of this town was handed in (`handed` is the
@@ -748,9 +787,21 @@ pub fn handed_in(site: u32, life: &TownLife, handed: &BTreeSet<u64>) -> Vec<Want
 /// mending clears the first weathered house's flag (design 9: the player
 /// mends it, the town never does).
 pub fn serve(life: &mut TownLife, served: &[WantKind]) {
+    serve_at(None, life, served);
+}
+
+/// [`serve`] in town `site`: a handed-in house mission's family keeps the
+/// seed its mission named it by, so it moves in under that name.
+pub fn serve_at(site: Option<u32>, life: &mut TownLife, served: &[WantKind]) {
     for &w in served {
+        let before = life.served.get(&w).copied().unwrap_or(0);
         *life.served.entry(w).or_default() += 1;
         if w == WantKind::House {
+            if let Some(site) = site {
+                let job = want_id(site, w, before);
+                life.family_seeds
+                    .insert(life.next_household, family_seed(job));
+            }
             life.waiting.push(life.next_household);
             life.next_household += 1;
         }
@@ -789,6 +840,7 @@ pub fn first_life(
         founded_people: people,
         unpaved: 0,
         lined: false,
+        family_seeds: BTreeMap::new(),
     };
     let mut left = people;
     'houses: for house in houses {
@@ -964,6 +1016,11 @@ pub const WEATHERED: &[(&str, &str)] = &[
     ("plaster", "plaster_weathered"),
     ("shingle", "shingle_weathered"),
 ];
+
+/// The baked boundary stone (`tools/art/wall_props.py`) set round a
+/// town's claim (design 1, task 4.4), and how many stand round it.
+pub const BOUNDARY_STONE: &str = "boundary_stone";
+pub const BOUNDARY_STONES: usize = 12;
 
 /// The texture a weathered house draws in place of `texture`.
 pub fn weathered_texture(texture: &str) -> &str {

@@ -240,12 +240,14 @@ pub fn build(
         repeat_m,
         config,
         &BTreeSet::new(),
+        &record::Looks::new(),
     )
 }
 
 /// [`build`], its path stairs (`path-stairs`) yielding to the cells in
 /// `yielded`, by exact key: the town's cells that hold a player's edit
-/// ([`edited_cells`]).
+/// ([`edited_cells`]); each building drawn with its look in `looks`
+/// (`town_growth::looks`: weathered, dark).
 #[allow(clippy::too_many_arguments)]
 pub fn build_yielding(
     site: &Site,
@@ -255,9 +257,10 @@ pub fn build_yielding(
     repeat_m: &dyn Fn(&str) -> f32,
     config: &TerrainConfig,
     yielded: &BTreeSet<u32>,
+    looks: &record::Looks,
 ) -> Result<Laid, String> {
     let patch = patch_round(site.direction, config.radius_m, patch_m(site.kind));
-    let built = record::build_town_yielding(
+    let built = record::build_town_looking(
         town,
         template,
         &patch,
@@ -266,6 +269,7 @@ pub fn build_yielding(
         config.radius_m,
         natural(config),
         &|k| yielded.contains(&k),
+        looks,
     )?;
     Ok(Laid {
         site: site.id,
@@ -978,6 +982,10 @@ fn settle(world: &mut World) {
             .template_named(&h.town.template)
             .cloned();
         let yielded = edited_cells(world.get_resource::<WorldSave>(), &h.town);
+        let looks = world
+            .get_resource::<WorldSave>()
+            .map(|s| crate::town_growth::looks(s, &h))
+            .unwrap_or_default();
         match build_yielding(
             &h.site,
             &h.town,
@@ -986,6 +994,7 @@ fn settle(world: &mut World) {
             &repeat,
             &config,
             &yielded,
+            &looks,
         ) {
             Ok(laid) => stand(world, &h, laid, 1.0),
             Err(why) => warn!("{} could not be built: {why}", h.site.name),
@@ -1117,9 +1126,16 @@ pub fn stand_in_range(world: &mut World) {
     if !wanted_now.is_empty() {
         // The cells of each that hold a player's edit, which its path
         // stairs yield to (`path-stairs`).
-        let yielded: Vec<BTreeSet<u32>> = wanted_now
+        let yielded: Vec<(BTreeSet<u32>, record::Looks)> = wanted_now
             .iter()
-            .map(|h| edited_cells(world.get_resource::<WorldSave>(), &h.town))
+            .map(|h| {
+                let save = world.get_resource::<WorldSave>();
+                (
+                    edited_cells(save, &h.town),
+                    save.map(|s| crate::town_growth::looks(s, h))
+                        .unwrap_or_default(),
+                )
+            })
             .collect();
         let assets = world.resource::<TownAssets>();
         let (kits, repeat) = (assets.kits.clone(), assets.repeat());
@@ -1128,7 +1144,7 @@ pub fn stand_in_range(world: &mut World) {
         let cuts: Vec<_> = wanted_now
             .into_iter()
             .zip(yielded)
-            .map(|(h, yielded)| {
+            .map(|(h, (yielded, looks))| {
                 let template = [
                     &assets.village,
                     &assets.walled,
@@ -1152,6 +1168,7 @@ pub fn stand_in_range(world: &mut World) {
                         &repeat,
                         &config,
                         &yielded,
+                        &looks,
                     )
                     .map(|mut laid| {
                         laid.casting = Some(Arc::new(casting(&laid, cascades)));
@@ -1264,6 +1281,13 @@ fn stand(world: &mut World, held: &Held, laid: Laid, shown: f32) {
     };
     let entity = spawn_town(world, &laid);
     spawn_doors(world, entity, site.id, &solids);
+    // The claim's boundary stones (`town-growth` 4.4), baked props on the
+    // natural ground round it.
+    let stones = world
+        .get_resource::<WorldSave>()
+        .map(|s| crate::town_growth::boundary_stones(s, held, crate::planet::terrain_config()))
+        .unwrap_or_default();
+    crate::builds::spawn_props(world, entity, &stones);
     crate::townsfolk::on_stand(world, site.id, &held.town, &laid);
     world
         .resource_mut::<Towns>()

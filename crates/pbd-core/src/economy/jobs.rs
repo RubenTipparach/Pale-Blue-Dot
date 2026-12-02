@@ -374,10 +374,72 @@ impl Board<'_> {
     /// The structure `town` asks for on `day`, if any (`infrastructure-
     /// missions` design 11): one at a time, kept for the roster's days.
     pub fn asked_at(&self, town: Town, day: u64) -> Option<Job> {
+        self.asked_staged(town, day, None)
+    }
+
+    /// [`Board::asked_at`] for a town whose stage is known (`town-growth`
+    /// 4.5, `infrastructure-missions` design 11): a hamlet asks for
+    /// nothing, a village for all but the church, a town for any. With no
+    /// stage, the town's kind decides.
+    pub fn asked_staged(
+        &self,
+        town: Town,
+        day: u64,
+        stage: Option<crate::town_growth::Stage>,
+    ) -> Option<Job> {
+        use crate::town_growth::Stage;
         let asked = &self.jobs.asked;
         let p = day / u64::from(asked.days.max(1));
         let roll = mix(mix(mix(self.seed ^ 0x6173_6b73) ^ town.site as u64) ^ (p << 8));
-        self.make(town, JobKind::Build, roll.max(1), mix(roll ^ 0x5eed))
+        let large = match stage {
+            Some(Stage::Hamlet) => return None,
+            Some(Stage::Village) => false,
+            Some(Stage::Town) => true,
+            None => matches!(town.kind, SiteKind::Walled | SiteKind::Harbour),
+        };
+        self.make_ask(town, roll.max(1), mix(roll ^ 0x5eed), large)
+    }
+
+    /// The jobs of [`Board::posted`], the ask read by the town's stage.
+    pub fn posted_staged(
+        &self,
+        town: Town,
+        day: u64,
+        goodwill: u32,
+        gone: &BTreeSet<u64>,
+        stage: Option<crate::town_growth::Stage>,
+    ) -> Vec<Job> {
+        let places =
+            (self.jobs.base + self.trade.goodwill.extra_jobs(goodwill)).min(self.jobs.most);
+        (0..places)
+            .filter_map(|place| self.job_at(town, day, place))
+            .chain(self.asked_staged(town, day, stage))
+            .filter(|job| !gone.contains(&job.id))
+            .collect()
+    }
+
+    /// An asked structure from the roster, the church only when `large`.
+    fn make_ask(&self, town: Town, id: u64, roll: u64, large: bool) -> Option<Job> {
+        let roster: Vec<&AskedBuild> = self
+            .jobs
+            .asked
+            .roster
+            .iter()
+            .filter(|b| large || !b.town_only)
+            .collect();
+        if roster.is_empty() {
+            return None;
+        }
+        let b = roster[(mix(roll) % roster.len() as u64) as usize];
+        Some(Job {
+            id,
+            site: town.site,
+            kind: JobKind::Build,
+            objectives: vec![entry(Kind::Raise, scoped(town.site, &b.preset), 1)],
+            reward: b.coins,
+            to: None,
+            thing: b.preset.clone(),
+        })
     }
 
     /// The job in one place of a board, or `None` where the town has none of
@@ -418,26 +480,7 @@ impl Board<'_> {
         let site = town.site;
         if kind == JobKind::Build {
             let large = matches!(town.kind, SiteKind::Walled | SiteKind::Harbour);
-            let roster: Vec<&AskedBuild> = self
-                .jobs
-                .asked
-                .roster
-                .iter()
-                .filter(|b| large || !b.town_only)
-                .collect();
-            if roster.is_empty() {
-                return None;
-            }
-            let b = roster[(mix(roll) % roster.len() as u64) as usize];
-            return Some(Job {
-                id,
-                site,
-                kind,
-                objectives: vec![entry(Kind::Raise, scoped(site, &b.preset), 1)],
-                reward: b.coins,
-                to: None,
-                thing: b.preset.clone(),
-            });
+            return self.make_ask(town, id, roll, large);
         }
         let (objective, thing, to): (ObjectiveEntry, String, Option<u32>) = match kind {
             JobKind::Trade => (

@@ -429,8 +429,40 @@ choose:
 - **bp-market and bp-well** are plan recipes `plot` unlocks; the well's is
   also held from the moment the town tree's well mission is open
   (`building::plan_recipe_held`), so that mission can always be done.
-- **Not built yet**: the 2D plan screen, the weathered textures chosen in
-  the town's cut, dark windows, boundary stones.
+- **The plan screen** (4.1) is `desktop::town_plan`, `Screen::TownPlan`:
+  the claim's cells (a walk out from the town's anchor cell over the
+  finest cells, every cell the plot check counts inside the claim) laid
+  flat on the ground's tangent plane and painted as hexes into one image,
+  as the building planner's view is. Brushes House, Field, Pasture,
+  Market, Workshop, Civic (a plot painted by a drag, one edit on release),
+  Street (a drag marks, a press on a mark takes it off) and Erase (the
+  player's own plot). Every edit is `town_growth::edit_plan`, written as
+  the player; a refusal is said under the plan. Beside it: the town's
+  name, stage and people, the needs as bars (power only at town stage),
+  the open want missions. Opened by PLAN on the stage line of the board
+  (BACK returns to the board) and on the map (the town nearest the map's
+  middle; BACK returns to the map). The plot check's grid is
+  `town_growth::TownGrid`: the plan's centre at the town's own direction,
+  the town's lanes and the paved roads as streets. Locale keys are
+  `town_plan.*` (the task's `town.*` was taken by older keys).
+- **Family names** (4.2): a house mission's thing is `house@<n>`, `n` an
+  index into `town_growth.family.<n>` (24 names) from a seed derived from
+  the mission's id; handed in, the waiting household keeps that seed
+  (`TownLife::family_seeds`, absent from older records), so the family
+  that moves in is the one the mission named. "Build a house for the
+  Ashby family".
+- **Looks** (4.4): `settlement::record::Look` per building; a weathered
+  house is cut on its own and its faces (and rooms) added under the
+  `WEATHERED` names; a dark one has its room lights cleared. A template
+  house is dark once empty `dark_days`, and when weathered. The looks are
+  read when the town is cut, so a change shows when the town next stands.
+- **Boundary stones** (4.4): `boundary_stone` in `wall_props.glb` (baked
+  by `tools/art/wall_props.py`, the settlement stone texture), twelve set
+  evenly round the claim's edge on the natural ground, none in the sea,
+  spawned with the town.
+- **Asks by stage** (4.5): `Board::asked_staged`: a hamlet asks for
+  nothing, a village for all but the church, a town for any; a town with
+  no record asks by its kind as before.
 
 ## Risks / Trade-offs
 

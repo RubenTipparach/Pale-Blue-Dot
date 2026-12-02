@@ -510,7 +510,11 @@ pub struct WallProps(BTreeMap<String, (Handle<Mesh>, String, f32)>);
 /// A plot's baked props under its root (a palisade's logs, a well's
 /// windlass), each lit by the field as the terrain is, as the plot's own
 /// faces are.
-fn spawn_props(world: &mut World, root: Entity, props: &[pbd_core::building::cut::Prop]) {
+pub(crate) fn spawn_props(
+    world: &mut World,
+    root: Entity,
+    props: &[pbd_core::building::cut::Prop],
+) {
     if props.is_empty() {
         return;
     }

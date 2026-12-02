@@ -99,6 +99,8 @@ pub const DATA_PREFIXES: &[&str] = &[
     "jobs.name.",
     // `economy::job_thing`: an asked structure by its preset id.
     "jobs.build.",
+    // `economy::family_name`: a household's family by its index in the list.
+    "town_growth.family.",
     "talk.role.",
     // `building::rules::Rule`, `building::Class` and the kits: build mode's
     // reasons, pieces and kit names by id (`builds::tests`).

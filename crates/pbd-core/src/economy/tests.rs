@@ -966,3 +966,47 @@ fn a_town_asks_for_one_structure_and_a_site_there_hands_it_in() {
     let posted = b.posted(village, 0, 0, &taken.gone());
     assert!(posted.iter().all(|j| j.kind != JobKind::Build));
 }
+
+/// `town-growth` 4.5: a town's stage decides its ask once it has one: a
+/// hamlet asks for nothing, a village never for a church, a town may.
+#[test]
+fn the_ask_reads_the_towns_stage() {
+    use crate::town_growth::Stage;
+    let (j, t, v) = (jobs(), trade(), values());
+    let b = board(&j, &t, &v);
+    let harbour = Town {
+        site: 8,
+        kind: SiteKind::Harbour,
+        neighbours: &[6],
+        roads_to: &[],
+    };
+    for day in 0..60 {
+        assert!(
+            b.asked_staged(harbour, day * 9, Some(Stage::Hamlet))
+                .is_none()
+        );
+        let ask = b
+            .asked_staged(harbour, day * 9, Some(Stage::Village))
+            .unwrap();
+        assert_ne!(ask.thing, "church", "a village asks for no church");
+        // With no stage, the kind decides, as before.
+        assert_eq!(
+            b.asked_staged(harbour, day * 9, None),
+            b.asked_at(harbour, day * 9)
+        );
+    }
+    let village = Town {
+        site: 5,
+        kind: SiteKind::Village,
+        neighbours: &[6],
+        roads_to: &[],
+    };
+    assert!(
+        (0..400).any(|d| b
+            .asked_staged(village, d * 9, Some(Stage::Town))
+            .is_some_and(|a| a.thing == "church")),
+        "a village grown to a town asks for a church some time"
+    );
+    let posted = b.posted_staged(village, 0, 0, &BTreeSet::new(), Some(Stage::Hamlet));
+    assert!(posted.iter().all(|j| j.kind != JobKind::Build));
+}

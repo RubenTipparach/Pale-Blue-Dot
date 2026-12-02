@@ -501,6 +501,9 @@ pub enum TalkAction {
     /// Hire a hand for a station, or pay it more days (`early-automation`
     /// 3.5): the station's record id and block.
     Hire(u64, pbd_core::terrain::Material),
+    /// The town's plan (`town-growth` 4.1): `town_plan::open_from_board`
+    /// opens it.
+    Plan,
 }
 
 #[derive(Component)]
@@ -1829,7 +1832,8 @@ fn paint_board(
         .as_deref()
         .and_then(|s| pbd_app::town_growth::standing_line(s, town.site))
     {
-        entries.push(Entry::Line(line));
+        // Its plan, from the board (`town-growth` 4.1).
+        entries.push(Entry::Hand(line, TalkAction::Plan, tr("town_plan.open")));
     }
     // The jobs taken here: done ones to hand in, the rest in hand.
     let mine: Vec<Job> = eco
@@ -1879,7 +1883,15 @@ fn paint_board(
             });
             let gone = eco.jobs.gone();
             board
-                .posted(town.as_town(), day, goodwill, &gone)
+                .posted_staged(
+                    town.as_town(),
+                    day,
+                    goodwill,
+                    &gone,
+                    p.save
+                        .as_deref()
+                        .and_then(|s| pbd_app::town_growth::stage_of(s, town.site)),
+                )
                 .into_iter()
                 .chain(wants.into_iter().filter(|j| !gone.contains(&j.id)))
                 .filter(|j| pbd_core::economy::jobs::shown_at(j, hour))
@@ -1916,7 +1928,11 @@ fn paint_board(
                     Some(_) => tr_with("jobs.hand_due", &[("station", &name)]),
                     None => tr_with("jobs.hand_none", &[("station", &name)]),
                 };
-                entries.push(Entry::Hand(text, TalkAction::Hire(st.id, st.material)));
+                entries.push(Entry::Hand(
+                    text,
+                    TalkAction::Hire(st.id, st.material),
+                    tr("jobs.hire"),
+                ));
             }
         }
     }
@@ -1959,7 +1975,7 @@ fn paint_board(
                                 .with_children(|r| menu::section(r, text));
                             }
                             Entry::Line(text) => line(rows, text, ui_kit::TEXT_DIM),
-                            Entry::Hand(text, action) => {
+                            Entry::Hand(text, action, label) => {
                                 rows.spawn(Node {
                                     align_items: AlignItems::Center,
                                     column_gap: px(6),
@@ -1973,7 +1989,7 @@ fn paint_board(
                                             ..default()
                                         },
                                     ));
-                                    button(row, kit, tr("jobs.hire"), action, 56.0);
+                                    button(row, kit, label, action, 56.0);
                                 });
                             }
                             Entry::Job(job, counts, action, label) => job_row(
@@ -2008,7 +2024,7 @@ enum Entry {
     Line(Localized),
     Job(Job, Vec<u32>, Option<TalkAction>, Localized),
     /// A station a hand may be hired for, and its button.
-    Hand(Localized, TalkAction),
+    Hand(Localized, TalkAction, Localized),
 }
 
 /// What a job row's well paints from: the icons, the images, the fish ids.

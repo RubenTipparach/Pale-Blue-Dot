@@ -679,7 +679,13 @@ impl Shop<'_> {
             ..town.clone()
         };
         board
-            .posted(town.as_town(), day, goodwill, &self.eco.jobs.gone())
+            .posted_staged(
+                town.as_town(),
+                day,
+                goodwill,
+                &self.eco.jobs.gone(),
+                crate::town_growth::stage_of(self.save, town.site),
+            )
             .into_iter()
             .chain(self.wants(&town))
             .filter(|j| pbd_core::economy::jobs::shown_at(j, hour))
@@ -1082,12 +1088,28 @@ pub fn job_line(job: &Job, counts: &[u32], towns: &Towns) -> Localized {
     )
 }
 
+/// A family's name by its index in the locale file's list.
+pub fn family_name(index: u32) -> Localized {
+    tr(&format!("town_growth.family.{index}"))
+}
+
 /// What a job asks for, named: a good, or a choice of goods.
 pub fn job_thing(job: &Job) -> Localized {
     // An asked structure is named by its preset (`infrastructure-missions`
     // design 11).
     if job.kind == pbd_core::economy::jobs::JobKind::Build {
-        return tr(&format!("jobs.build.{}", job.thing));
+        // A house mission names its family (`town-growth` 4.2).
+        let (thing, family) = pbd_core::town_growth::split_family(&job.thing);
+        if let Some(n) = family {
+            return tr_with(
+                "jobs.build_for",
+                &[
+                    ("thing", &tr(&format!("jobs.build.{thing}"))),
+                    ("family", &family_name(n)),
+                ],
+            );
+        }
+        return tr(&format!("jobs.build.{thing}"));
     }
     let first = job.thing.split('|').next().unwrap_or_default();
     if first.is_empty() {

@@ -69,6 +69,8 @@ pub enum Screen {
     /// "You died" in a Survival world, until Wake up (`survival-mode`
     /// design 8).
     Dead,
+    /// A town's plan (`town-growth` 4.1), from its board or the map.
+    TownPlan,
 }
 
 impl Screen {
@@ -100,7 +102,8 @@ impl Screen {
             | Screen::Missions
             | Screen::Breeding
             | Screen::Talk
-            | Screen::Planner => Screen::Playing,
+            | Screen::Planner
+            | Screen::TownPlan => Screen::Playing,
             Screen::Trade | Screen::Board => Screen::Talk,
             // Only Wake up leaves it.
             Screen::Dead => Screen::Dead,

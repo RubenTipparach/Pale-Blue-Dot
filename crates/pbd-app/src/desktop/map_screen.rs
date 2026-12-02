@@ -427,6 +427,9 @@ pub enum MapButton {
     OnGlobe,
     /// The herds and the tamed animals (task 7.2).
     Herds,
+    /// The plan of the town nearest the map's middle (`town-growth` 4.1):
+    /// `town_plan::open_from_map` opens it.
+    TownPlan,
 }
 #[derive(Component)]
 pub struct MapReadout;
@@ -1184,6 +1187,7 @@ fn legend(
             button(row, tr("map.night_side"), MapButton::Night);
             button(row, tr("map.clouds_and_rain"), MapButton::Clouds);
             button(row, tr("map.herds"), MapButton::Herds);
+            button(row, tr("town_plan.open"), MapButton::TownPlan);
         });
         // The Herds row: a swatch and a name for each tameable species, the
         // markers' own round dot with its rim.
@@ -1436,6 +1440,7 @@ pub fn press(
             MapButton::Clouds => choice.clouds = !choice.clouds,
             MapButton::OnGlobe => choice.on_globe = !choice.on_globe,
             MapButton::Herds => choice.herds = !choice.herds,
+            MapButton::TownPlan => {}
         }
     }
 }
@@ -1494,6 +1499,7 @@ pub fn paint_legend(
             MapButton::Clouds => choice.clouds,
             MapButton::OnGlobe => choice.on_globe,
             MapButton::Herds => choice.herds,
+            MapButton::TownPlan => false,
         };
         if plaque.latched != on {
             plaque.latched = on;

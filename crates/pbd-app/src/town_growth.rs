@@ -352,17 +352,323 @@ pub fn unpaved_streets(save: &WorldSave, plan: &TownPlan) -> u32 {
 /// written as the player.
 pub fn edit_plan(
     save: &mut WorldSave,
-    site: u32,
+    held: &Held,
     edit: &layout::PlanEdit,
     t: &Tunables,
 ) -> Result<(), layout::EditRefused> {
+    let site = held.site.id;
     let plan = plan_of(save, site).ok_or(layout::EditRefused::OutsideClaim)?;
-    let new = layout::edit_plan(&plan, edit, 0, &CellGrid, t)?;
+    let grid = TownGrid::of(save, held);
+    let new = layout::edit_plan(&plan, edit, 0, &grid, t)?;
     let record = Record::of(PLAN_KIND, u64::from(site), SCHEMA, &new);
     if save.store(&Author::Player(0), vec![record]).is_some() {
         save.note_record_kinds(&[(PLAN_KIND, SCHEMA)]);
     }
     Ok(())
+}
+
+/// The finest cells round one town as the plot check reads them: the
+/// plan's centre (its site id) at the town's own direction, and the
+/// town's lanes and the paved roads as its streets.
+pub struct TownGrid {
+    pub site: u64,
+    pub at: Vec3,
+    /// The footprint's lanes and the world's paved road cells.
+    pub streets: BTreeSet<u64>,
+}
+
+impl TownGrid {
+    pub fn of(save: &WorldSave, held: &Held) -> TownGrid {
+        use pbd_core::settlement::record::Top;
+        let built: BTreeSet<(i32, i32)> = held
+            .town
+            .buildings
+            .iter()
+            .flat_map(|b| b.cells.iter().map(|[c, r]| (*c, *r)))
+            .collect();
+        let mut streets: BTreeSet<u64> = held
+            .town
+            .cells
+            .iter()
+            .filter(|tc| tc.4 == Some(Top::Dirt) && !built.contains(&(tc.0, tc.1)))
+            .map(|tc| u64::from(tc.2))
+            .collect();
+        streets.extend(
+            pbd_core::roads::built(&save.records)
+                .keys()
+                .map(|&k| u64::from(k)),
+        );
+        TownGrid {
+            site: u64::from(held.site.id),
+            at: held.site.direction,
+            streets,
+        }
+    }
+
+    fn direction(&self, k: u64) -> Option<Vec3> {
+        if k == self.site {
+            return Some(self.at);
+        }
+        u32::try_from(k)
+            .ok()
+            .and_then(pbd_core::cell_key::key_direction)
+    }
+}
+
+impl growth::Grid for TownGrid {
+    fn distance(&self, a: u64, b: u64) -> u32 {
+        match (self.direction(a), self.direction(b)) {
+            (Some(a), Some(b)) => {
+                (a.angle_between(b) * crate::planet::PLANET_RADIUS / growth::CELL_M).round() as u32
+            }
+            _ => u32::MAX,
+        }
+    }
+    fn adjacent(&self, a: u64, b: u64) -> bool {
+        CellGrid.adjacent(a, b)
+    }
+    fn fronts_street(&self, cell: u64) -> bool {
+        self.streets.contains(&cell)
+            || u32::try_from(cell).is_ok_and(|c| {
+                pbd_core::roads::neighbours(c)
+                    .into_iter()
+                    .any(|n| self.streets.contains(&u64::from(n)))
+            })
+    }
+}
+
+/// One cell of a town's claim as the plan screen draws it: its key and
+/// where it lies, in cells east and north of the town's middle.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PlanCell {
+    pub key: u64,
+    pub at: Vec2,
+}
+
+/// The cells of a claim of `radius` round `held` (design 3): the town's
+/// anchor cell and every cell the plot check counts inside the claim, laid
+/// flat on the ground's tangent plane.
+pub fn claim_cells(held: &Held, radius: u32) -> Vec<PlanCell> {
+    let anchor = held
+        .town
+        .cells
+        .iter()
+        .find(|tc| (tc.0, tc.1) == held.town.anchor)
+        .map(|tc| tc.2)
+        .or_else(|| pbd_core::roads::nearest_key(held.site.direction));
+    let Some(anchor) = anchor else {
+        return Vec::new();
+    };
+    let up = held.site.direction.normalize_or(Vec3::Y);
+    let east = Vec3::Y.cross(up).try_normalize().unwrap_or(Vec3::X);
+    let north = up.cross(east);
+    let grid = TownGrid {
+        site: u64::from(held.site.id),
+        at: up,
+        streets: BTreeSet::new(),
+    };
+    let per_cell = crate::planet::PLANET_RADIUS / growth::CELL_M;
+    let mut seen = BTreeSet::from([anchor]);
+    let mut ring = vec![anchor];
+    let mut out = Vec::new();
+    for _ in 0..=radius + 1 {
+        let mut next = Vec::new();
+        for &k in &ring {
+            if growth::Grid::distance(&grid, grid.site, u64::from(k)) <= radius
+                && let Some(d) = pbd_core::cell_key::key_direction(k)
+            {
+                out.push(PlanCell {
+                    key: u64::from(k),
+                    at: Vec2::new(d.dot(east), d.dot(north)) * per_cell,
+                });
+            }
+            for n in pbd_core::roads::neighbours(k) {
+                if seen.insert(n) {
+                    next.push(n);
+                }
+            }
+        }
+        ring = next;
+    }
+    out.sort_by_key(|c| c.key);
+    out
+}
+
+/// The claim's cell under a point, in the same cells east and north: the
+/// nearest within half a cell.
+pub fn cell_near(cells: &[PlanCell], p: Vec2) -> Option<u64> {
+    cells
+        .iter()
+        .map(|c| (c.at.distance_squared(p), c.key))
+        .filter(|(d, _)| *d <= 0.36)
+        .min_by(|a, b| a.0.total_cmp(&b.0))
+        .map(|(_, k)| k)
+}
+
+/// The plan screen's brushes (M15's Plan tab).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Brush {
+    Plot(growth::PlotKind),
+    Street,
+    Erase,
+}
+
+impl Brush {
+    pub const ALL: [Brush; 8] = [
+        Brush::Plot(growth::PlotKind::House),
+        Brush::Plot(growth::PlotKind::Field),
+        Brush::Plot(growth::PlotKind::Pasture),
+        Brush::Plot(growth::PlotKind::Market),
+        Brush::Plot(growth::PlotKind::Workshop),
+        Brush::Plot(growth::PlotKind::Civic),
+        Brush::Street,
+        Brush::Erase,
+    ];
+
+    pub fn name(self) -> pbd_core::locale::Localized {
+        use growth::PlotKind as P;
+        use pbd_core::locale::tr;
+        match self {
+            Brush::Plot(P::House) => tr("town_plan.brush.house"),
+            Brush::Plot(P::Field) => tr("town_plan.brush.field"),
+            Brush::Plot(P::Pasture) => tr("town_plan.brush.pasture"),
+            Brush::Plot(P::Market) => tr("town_plan.brush.market"),
+            Brush::Plot(P::Workshop) => tr("town_plan.brush.workshop"),
+            Brush::Plot(P::Civic) => tr("town_plan.brush.civic"),
+            Brush::Street => tr("town_plan.brush.street"),
+            Brush::Erase => tr("town_plan.brush.erase"),
+        }
+    }
+}
+
+/// Why a plan edit was refused, as the plan screen says it.
+pub fn refused_line(why: layout::EditRefused) -> pbd_core::locale::Localized {
+    use growth::PlotRefused as P;
+    use layout::EditRefused as E;
+    use pbd_core::locale::tr;
+    match why {
+        E::Plot(P::Empty) | E::Unchanged => pbd_core::locale::Localized::empty(),
+        E::Plot(P::TooBig) => tr("town_plan.refused.too_big"),
+        E::Plot(P::OutsideClaim) | E::OutsideClaim => tr("town_plan.refused.outside"),
+        E::Plot(P::NotContiguous) => tr("town_plan.refused.apart"),
+        E::Plot(P::NoStreet) => tr("town_plan.refused.no_street"),
+        E::Plot(P::Overlap) => tr("town_plan.refused.overlap"),
+        E::NotYours => tr("town_plan.refused.not_yours"),
+    }
+}
+
+/// A town's needs today (design 6), as the plan screen's bars show them.
+pub fn needs_now(
+    save: &WorldSave,
+    held: &Held,
+    sites: &Sites,
+    pieces: &BTreeMap<u64, pbd_core::building::Piece>,
+    t: &Tunables,
+) -> Option<growth::Needs> {
+    let site = held.site.id;
+    let (life, plan) = (life_of(save, site)?, plan_of(save, site)?);
+    let sold = sold_of(save).get(&site).copied().unwrap_or(0.0);
+    let inputs = inputs_for(
+        held,
+        &life,
+        &plan,
+        sites,
+        pieces,
+        sold,
+        t,
+        crate::planet::PLANET_RADIUS,
+    );
+    Some(growth::needs(&life, &inputs, t))
+}
+
+/// How each of a world town's buildings is drawn as its life leaves it
+/// (design 9, task 4.4): a weathered template house in the weathered
+/// textures, and dark once it has stood empty `dark_days`. A town with no
+/// record is drawn as laid.
+pub fn looks(save: &WorldSave, held: &Held) -> pbd_core::settlement::record::Looks {
+    let Some(life) = life_of(save, held.site.id) else {
+        return Default::default();
+    };
+    let t = tunables();
+    let names: Vec<String> = held
+        .town
+        .buildings
+        .iter()
+        .map(|b| b.name.to_lowercase())
+        .collect();
+    let refs: Vec<&str> = names.iter().map(String::as_str).collect();
+    house_looks(&life, &growth::template_houses(&refs, t), t)
+}
+
+/// [`looks`] of `life` over its template `houses`.
+pub fn house_looks(
+    life: &TownLife,
+    houses: &[growth::House],
+    t: &Tunables,
+) -> pbd_core::settlement::record::Looks {
+    use pbd_core::settlement::record::Look;
+    let lived: BTreeSet<u64> = life.households.iter().map(|h| h.house).collect();
+    houses
+        .iter()
+        .filter_map(|h| {
+            let weathered = life.weathered.contains(&h.id);
+            let empty_days = life.empty_days.get(&h.id).copied().unwrap_or(0);
+            let dark = weathered || (!lived.contains(&h.id) && empty_days >= t.dark_days);
+            let at = usize::try_from(h.id).ok()?;
+            (weathered || dark).then_some((at, Look { weathered, dark }))
+        })
+        .collect()
+}
+
+/// The boundary stones round a town's claim (design 1, task 4.4): the
+/// baked stone at [`growth::BOUNDARY_STONES`] points evenly round the
+/// claim's edge, on the natural ground, facing the town; none in the sea.
+/// Planet-centred, as a town's own faces are.
+pub fn boundary_stones(
+    save: &WorldSave,
+    held: &Held,
+    config: &pbd_core::planet_gen::TerrainConfig,
+) -> Vec<pbd_core::building::cut::Prop> {
+    let Some(plan) = plan_of(save, held.site.id) else {
+        return Vec::new();
+    };
+    let up = held.site.direction.normalize_or(Vec3::Y);
+    let east = Vec3::Y.cross(up).try_normalize().unwrap_or(Vec3::X);
+    let north = up.cross(east);
+    let arc = (plan.radius as f32 + 0.5) * growth::CELL_M / config.radius_m;
+    let turn = (pbd_core::economy::jobs::mix(u64::from(held.site.id)) % 360) as f32;
+    (0..growth::BOUNDARY_STONES)
+        .filter_map(|k| {
+            let a = (turn + k as f32 * 360.0 / growth::BOUNDARY_STONES as f32).to_radians();
+            let out = east * a.cos() + north * a.sin();
+            let d = (up * arc.cos() + out * arc.sin()).normalize();
+            let ground = pbd_core::planet_gen::surface_altitude(config, d).floor();
+            if ground < config.sea_level_m {
+                return None;
+            }
+            Some(pbd_core::building::cut::Prop {
+                model: growth::BOUNDARY_STONE,
+                at: d * (config.radius_m + ground),
+                up: d,
+                front: (up - d * up.dot(d)).normalize_or(east),
+                tall_m: None,
+            })
+        })
+        .collect()
+}
+
+/// The town nearest `direction`, by site: the map opens its plan.
+pub fn nearest_town(towns: &Towns, direction: Vec3) -> Option<u32> {
+    towns
+        .held
+        .iter()
+        .min_by(|a, b| {
+            a.site
+                .direction
+                .angle_between(direction)
+                .total_cmp(&b.site.direction.angle_between(direction))
+        })
+        .map(|h| h.site.id)
 }
 
 /// The planet's finest cells as the plot check reads them. A plan's centre
@@ -457,7 +763,7 @@ pub fn step_towns_lined(
                 continue;
             }
             let served = growth::handed_in(site, &life, &handed);
-            growth::serve(&mut life, &served);
+            growth::serve_at(Some(site), &mut life, &served);
             let inputs = inputs_for(
                 h,
                 &life,

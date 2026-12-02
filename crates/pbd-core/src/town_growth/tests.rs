@@ -586,3 +586,33 @@ fn residents_and_weathered_textures() {
     }
     assert_eq!(weathered_texture("stone"), "stone");
 }
+
+/// Task 4.2: a house mission names a family from the locale list, and the
+/// family that moves in once it is handed in carries that name.
+#[test]
+fn a_house_mission_names_the_family_that_moves_in() {
+    let t = t();
+    let (mut life, mut inputs) = town(2, 2);
+    inputs.houses.push(House {
+        id: 2,
+        beds: 6,
+        template: false,
+    });
+    life.wants = vec![WantKind::House];
+    let jobs = wants_to_missions(31, &life, &t, &[]);
+    let job = jobs.iter().find(|j| j.thing.starts_with("house")).unwrap();
+    let (thing, family) = split_family(&job.thing);
+    assert_eq!(thing, "house");
+    let family = family.expect("a family named");
+    assert!(u64::from(family) < FAMILY_NAMES);
+    assert_eq!(family, family_index(family_seed(job.id)));
+    serve_at(Some(31), &mut life, &[WantKind::House]);
+    let waiting = life.waiting[0];
+    let s = step(1, &life, &inputs, &t, 3);
+    assert_eq!(s.moved_in, Some(waiting));
+    let moved = s.life.households.iter().find(|h| h.id == waiting).unwrap();
+    assert_eq!(family_index(moved.seed), family);
+    assert!(s.life.family_seeds.is_empty());
+    // Other jobs keep their thing as it was.
+    assert_eq!(split_family("well"), ("well", None));
+}

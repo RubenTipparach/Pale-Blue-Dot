@@ -1614,6 +1614,7 @@ jobs:
     trading-post: a trading post
     well: a well
     workshop: a workshop
+  build_for: "{thing} for the {family} family"
   done_notice: Job done
   escort_marker: Trader
   hand_due: "{station}: wages due"
@@ -3495,6 +3496,31 @@ world_map:
     trench: trench
     vents: vents
 town_growth:
+  family:
+    "0": Ashby
+    "1": Barrow
+    "2": Calder
+    "3": Dunmore
+    "4": Ellery
+    "5": Fenwick
+    "6": Garrow
+    "7": Hale
+    "8": Ingram
+    "9": Jessop
+    "10": Kettle
+    "11": Linden
+    "12": Marsh
+    "13": Northey
+    "14": Oakes
+    "15": Penrose
+    "16": Quarry
+    "17": Rook
+    "18": Selby
+    "19": Thorne
+    "20": Underhill
+    "21": Vane
+    "22": Wren
+    "23": Yarrow
   stage:
     hamlet: Hamlet
     town: Town
@@ -3502,3 +3528,30 @@ town_growth:
   standing:
     one: "{stage}, {count} person"
     other: "{stage}, {count} people"
+town_plan:
+  brush:
+    civic: Civic
+    erase: Erase
+    field: Field
+    house: House
+    market: Market
+    pasture: Pasture
+    street: Street
+    workshop: Workshop
+  need:
+    food: Food
+    housing: Housing
+    power: Power
+    water: Water
+    work: Work
+  open: PLAN
+  painted: Plot laid
+  refused:
+    apart: Cells must touch
+    not_yours: Not your plot
+    outside: Outside the town
+    no_street: Needs a street
+    overlap: Already a plot
+    too_big: Too many cells
+  title: Town plan
+  wants: Wanted

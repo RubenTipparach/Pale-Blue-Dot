@@ -162,3 +162,83 @@ fn a_marked_street_paved_counts_for_its_town() {
     assert_eq!(life.evaluated_through, 2);
     assert!(life.wants.contains(&growth::WantKind::Street));
 }
+
+/// Task 4.4: a weathered template house is drawn weathered and dark; one
+/// empty `dark_days` is dark; a lived-in one as laid.
+#[test]
+fn empty_houses_go_dark_and_weathered_ones_swap_textures() {
+    let t = tunables();
+    let houses: Vec<growth::House> = (0..3)
+        .map(|id| growth::House {
+            id,
+            beds: t.template_beds,
+            template: true,
+        })
+        .collect();
+    let mut life = growth::first_life(SiteKind::Village, &houses[..1], 2, 0, 7, t);
+    life.weathered.insert(1);
+    life.empty_days.insert(2, t.dark_days);
+    let looks = house_looks(&life, &houses, t);
+    assert_eq!(looks.get(&0), None, "lived in");
+    assert!(looks[&1].weathered && looks[&1].dark);
+    assert!(!looks[&2].weathered && looks[&2].dark);
+    life.empty_days.insert(2, t.dark_days - 1);
+    assert_eq!(house_looks(&life, &houses, t).get(&2), None, "not dark yet");
+}
+
+/// Task 4.2: a house mission's line names the family it is for, from the
+/// locale file's list.
+#[test]
+fn a_house_missions_line_names_its_family() {
+    let t = tunables();
+    let mut save = WorldSave::memory_only();
+    let towns = towns(76, SiteKind::Village, 2);
+    step_towns(&mut save, &towns, &Sites::default(), &BTreeMap::new(), t, 1);
+    let mut life = life_of(&save, 76).unwrap();
+    life.wants = vec![growth::WantKind::House];
+    let record = Record::of(LIFE_KIND, 76, SCHEMA, &life);
+    save.store(&Author::Creation, vec![record]).unwrap();
+    let values = crate::economy::EconomyConfig::load().values;
+    let job = want_jobs(&save, 76, t, &values)
+        .into_iter()
+        .find(|j| j.thing.starts_with("house"))
+        .unwrap();
+    let (_, family) = growth::split_family(&job.thing);
+    let name = crate::economy::family_name(family.unwrap()).to_string();
+    assert!(!name.is_empty() && !name.contains("town_growth"), "{name}");
+    let line = crate::economy::job_line(&job, &[], &towns).to_string();
+    assert!(line.contains(&name), "{line}");
+    for n in 0..growth::FAMILY_NAMES as u32 {
+        let name = crate::economy::family_name(n).to_string();
+        assert!(!name.contains('.'), "town_growth.family.{n} is in the file");
+    }
+}
+
+/// Task 4.4: boundary stones stand round the claim's edge, on the ground,
+/// the baked stone, none where there is no plan.
+#[test]
+fn boundary_stones_ring_the_claim() {
+    let t = tunables();
+    let config = crate::planet::terrain_config();
+    let mut save = WorldSave::memory_only();
+    let towns = towns(77, SiteKind::Village, 2);
+    assert!(boundary_stones(&save, &towns.held[0], config).is_empty());
+    step_towns(&mut save, &towns, &Sites::default(), &BTreeMap::new(), t, 1);
+    let plan = plan_of(&save, 77).unwrap();
+    let stones = boundary_stones(&save, &towns.held[0], config);
+    assert!(stones.len() <= growth::BOUNDARY_STONES);
+    let edge = (plan.radius as f32 + 0.5) * growth::CELL_M;
+    for s in &stones {
+        assert_eq!(s.model, growth::BOUNDARY_STONE);
+        let along = s.up.angle_between(Vec3::Y) * config.radius_m;
+        assert!(
+            (along - edge).abs() < 0.05,
+            "{along} m out, the edge at {edge}"
+        );
+        assert!(s.at.length() >= config.radius_m + config.sea_level_m);
+    }
+    let baked = crate::builds::committed_props().unwrap();
+    let (mesh, row) = &baked[growth::BOUNDARY_STONE];
+    assert_eq!(row.texture, "stone");
+    assert_eq!(mesh.uvs.len(), mesh.positions.len());
+}
