@@ -53,7 +53,7 @@
       recipes: [[[["log", 2]], [["tar", 1]], 10, 0], [[["coal", 1]], [["tar", 1]], 6, 0], [[["tar", 1], ["leather", 1]], [["rubber", 1]], 5, 0]] },
     { id: "lys", name: "Electrolyser", icon: S_("electrolyser"), at: [8, 5], cam: [-0.3, 0.36, 9], tag: "Powered: 3.0 kW",
       recipes: [[[["water", 1]], [["hydrogen", 1]], 30, 3.0]] },
-    { id: "well", name: "Gas well", icon: S_("gas-well"), at: [15.2, 3.4], cam: [-0.9, 0.18, 16], tag: "Over a helium pocket",
+    { id: "well", name: "Gas well", icon: S_("gas-well"), at: [15.2, 3.4], look: [19.5, -2.5, 5], cam: [1.05, 0.62, 20], tag: "Over a helium pocket",
       recipes: [[[["pocket", 1]], [["helium", 1]], 60, 0]] },
     { id: "balloon", name: "Hot air balloon", icon: S_("hot-air"), at: [-3, -20], cam: [0.3, 0.3, 24], tag: "Hot air first",
       recipes: [[[["coal", 1]], [["hot", 1]], 60, 0]] },
@@ -213,7 +213,7 @@
     put(g, rbox(0.7, 0.14, 0.7, 0.03, 1), G("timber"), 0, H, 0);
     put(g, lathe([[0, 0], [0.22, 0], [0.22, 0.6], [0.3, 0.65], [0.3, 0.8], [0.12, 0.85], [0, 0.85]], 0.5, 16), G("iron"), 0, 0, 0);
     put(g, new T.TorusGeometry(0.18, 0.04, 8, 16), "s:game/plaster#e0b040", 0, 0.95, 0.15);
-    put(g, new T.TubeGeometry(new T.CatmullRomCurve3([new T.Vector3(0, 0.2, 0), new T.Vector3(0, -4.5, 0), new T.Vector3(0.6, -5.6, 0.3), new T.Vector3(3.2, -5.9, 1.4)]), 24, 0.08, 8, false), G("iron"), 0, 0, 0, { cast: false });
+    put(g, new T.TubeGeometry(new T.CatmullRomCurve3([new T.Vector3(0, 0.2, 0), new T.Vector3(0, -3.8, 0), new T.Vector3(0.5, -4.9, 0.3), new T.Vector3(2.6, -5.0, 1.2)]), 24, 0.08, 8, false), G("iron"), 0, 0, 0, { cast: false });
     for (let i = 0; i < 4; i++) gasTank(S, g, 1.8 + (i % 2) * 0.5, 0, -0.5 + Math.floor(i / 2) * 0.5, "e8c040");
     return g;
   }
@@ -231,6 +231,8 @@
     put(g, lathe([[0, 0], [0.16, 0], [0.18, 0.18], [0.1, 0.25], [0, 0.25]], 0.3, 12), G("iron"), 0, lift + 1.2, 0);
     const flame = put(g, lathe([[0, 0], [0.14, 0.08], [0.1, 0.4], [0, 0.6]], 0.5, 10), "glow:s:tex_glassmelt#ffc060", 0, lift + 1.45, 0, { cast: false });
     const lt = L(S, x, y + lift + 1.6, z, 0xffa040, 1.8, 7.5); flicker(S, lt, 0.2);
+    // the burner shows through the cloth: the envelope is lit warm from round it as well as from the throat
+    for (let i = 0; i < 3; i++) { const a = i * 2.094 + 0.4; flicker(S, L(S, x + Math.cos(a) * 3.6, y + lift + 3.6, z + Math.sin(a) * 3.6, 0xff9a40, 0.45, 3.4), 0.2); }
     S.anim.push(t => { flame.scale.y = 0.85 + 0.25 * Math.sin(t * 9) * Math.sin(t * 2.3); });
     // tethered to two stakes
     for (const [sx, sz] of [[-3, 1.5], [3, -1.2]]) {
@@ -256,9 +258,9 @@
     // the helium pocket: a pale lens in the rock, seen through the trench's face
     const pk = BY.well.at;
     const pocket = new T.Mesh(lathe([[0, -0.6], [1.6, -0.45], [2.6, 0], [1.6, 0.45], [0, 0.6]], 1, 22), new T.MeshBasicMaterial({ color: 0xf2e6a8, transparent: true, opacity: 0.55, depthWrite: false }));
-    pocket.position.set(pk[0] + 4.6, -5.9, pk[1] + 1.6); pocket.scale.set(1.3, 1, 0.9); S.group.add(pocket);
+    pocket.position.set(pk[0] + 3.0, -5.0, pk[1] + 1.4); pocket.scale.set(1.2, 1.3, 1.1); S.group.add(pocket);
     L(S, pk[0] + 5.5, -4.6, pk[1] + 3.4, 0xf6e6a0, 0.5, 6);
-    label(S, "Helium pocket", pk[0] + 5.5, -4.4, pk[1] + 2.6);
+    label(S, "Helium pocket", pk[0] + 3.6, -3.2, pk[1] + 2.4);
     // the line: poles from the east to the powered stations (the early grid's water mill is off to the east)
     const at = (x, z, nb) => pole(S, x, z, { ang: lineAng([x, z], nb) });
     const P0 = at(22, -3, [10, -6.5]), P1 = at(10, -6.5, [2, -7]), P2 = at(2, -7, [10, -6.5]), P3 = at(12, 1.5, [10, -6.5]);
@@ -300,11 +302,15 @@
     const nodes = {}, edges = [];
     const node = (id, icon, name, kind) => (nodes[id] = nodes[id] || { id, icon, name, kind, ins: [] });
     for (const s of STATIONS) {
-      node("st:" + s.id, s.icon, s.name, "station");
-      for (const [ins, outs] of s.recipes) {
-        for (const [k] of ins) { node("i:" + k, I[k][0], I[k][1], "good"); edges.push(["i:" + k, "st:" + s.id]); }
-        for (const [k] of outs) { node("i:" + k, I[k][0], I[k][1], "good"); edges.push(["st:" + s.id, "i:" + k]); }
-      }
+      // a recipe that takes what the same station makes (bronze from the forge's copper, rubber from the
+      // kiln's tar) is a second pass through it, drawn as its own node so the flow stays acyclic
+      const made = new Set(s.recipes.flatMap(([, outs]) => outs.map(o => o[0])));
+      s.recipes.forEach(([ins, outs], i) => {
+        const again = ins.some(([k]) => made.has(k)), sid = "st:" + s.id + (again ? ":" + i : "");
+        node(sid, s.icon, s.name, "station");
+        for (const [k] of ins) { node("i:" + k, I[k][0], I[k][1], "good"); edges.push(["i:" + k, sid]); }
+        for (const [k] of outs) { node("i:" + k, I[k][0], I[k][1], "good"); edges.push([sid, "i:" + k]); }
+      });
     }
     for (const [k, p] of PART_EDGES) { node("p:" + p, PARTS[p][0], PARTS[p][1], "part"); edges.push(["i:" + k, "p:" + p]); }
     const uniq = [...new Set(edges.map(e => e.join(">")))].map(s => s.split(">"));
@@ -326,15 +332,24 @@
       if (c) ids.sort((a, b) => { const m = id => { const r = nodes[id].ins.filter(x => pos[x] != null).map(x => pos[x]); return r.length ? r.reduce((s, v) => s + v, 0) / r.length : 0; }; return m(a) - m(b); });
       ids.forEach((id, i) => { pos[id] = (i + 0.5) / ids.length; });
     });
-    const W = 1240, rowH = 44, Hh = Math.max(...byCol.map(c => c.length)) * rowH + 40, colW = W / cols;
-    const xy = id => [colW * depth[id] + 12, 20 + pos[id] * (Hh - 40)];
+    // goods and parts are wide nodes, stations compact icon nodes (goods sit on even columns, stations on odd)
+    const wOf = c => c === cols - 1 || c % 2 === 0 ? 122 : 56, GAP = 20, colX = [];
+    for (let c = 0, x = 8; c < cols; c++) { colX.push(x); x += wOf(c) + GAP; }
+    const W = colX[cols - 1] + wOf(cols - 1) + 8, rowH = 44, Hh = Math.max(...byCol.map(c => c.length)) * rowH + 24 + 22;
+    const box = id => { const c = depth[id], st = nodes[id].kind === "station"; return { x: colX[c], y: 34 + pos[id] * (Hh - 46), w: wOf(c), h: st ? 40 : 30 }; };
     const col = { station: "var(--amber)", good: "var(--line)", part: "var(--sky)" };
-    let svg = `<svg viewBox="0 0 ${W} ${Hh}" width="${W}" height="${Hh}" role="img" aria-label="The smelting pipeline, from the ground to the parts">`;
-    for (const [a, b] of edges) { const [x0, y0] = xy(a), [x1, y1] = xy(b), sx = x0 + 150, ex = x1, mx = (sx + ex) / 2; svg += `<path d="M${sx},${y0} C${mx},${y0} ${mx},${y1} ${ex},${y1}" fill="none" stroke="${b.startsWith("p:") ? "rgba(143,195,216,.55)" : b.startsWith("st:") ? "rgba(240,180,60,.45)" : "rgba(226,206,160,.35)"}" stroke-width="1.6"/>`; }
-    for (const id in nodes) { const n = nodes[id], [x, y] = xy(id); svg += `<g transform="translate(${x},${y - 16})"><rect width="150" height="32" rx="4" fill="var(--panel-solid, #17150f)" stroke="${col[n.kind]}"/><image href="${ICON_(n.icon)}" x="2" y="0" width="32" height="32" style="image-rendering:pixelated"/><text x="38" y="21" fill="var(--ink, #ece4d2)" font-family="JetBrains Mono, monospace" font-size="12">${n.name}</text></g>`; }
+    const head = c => c === 0 ? "GROUND" : c === cols - 1 ? "PARTS" : c % 2 ? "STATION" : "GOODS";
+    let svg = `<svg viewBox="0 0 ${W} ${Hh}" style="width:100%;min-width:900px;height:auto" role="img" aria-label="The smelting pipeline, from the ground to the parts">`;
+    for (const [a, b] of edges) { const A = box(a), B = box(b), sx = A.x + A.w, ex = B.x, mx = (sx + ex) / 2; svg += `<path d="M${sx},${A.y} C${mx},${A.y} ${mx},${B.y} ${ex},${B.y}" fill="none" stroke="${b.startsWith("p:") ? "rgba(143,195,216,.6)" : b.startsWith("st:") ? "rgba(240,180,60,.5)" : "rgba(226,206,160,.4)"}" stroke-width="1.5"/>`; }
+    for (const id in nodes) {
+      const n = nodes[id], B = box(id);
+      svg += n.kind === "station"
+        ? `<g transform="translate(${B.x},${B.y - 20})"><title>${n.name}</title><rect width="${B.w}" height="40" rx="4" fill="#17150f" stroke="${col.station}"/><image href="${ICON_(n.icon)}" x="${B.w / 2 - 12}" y="1" width="24" height="24" style="image-rendering:pixelated"/><text x="${B.w / 2}" y="36" text-anchor="middle" fill="#ece4d2" font-family="JetBrains Mono, monospace" font-size="9">${n.name.split(" ")[0]}</text></g>`
+        : `<g transform="translate(${B.x},${B.y - 15})"><rect width="${B.w}" height="30" rx="4" fill="#17150f" stroke="${col[n.kind]}"/><image href="${ICON_(n.icon)}" x="3" y="3" width="24" height="24" style="image-rendering:pixelated"/><text x="31" y="19" fill="#ece4d2" font-family="JetBrains Mono, monospace" font-size="11">${n.name}</text></g>`;
+    }
+    byCol.forEach((_, c) => { svg += `<text x="${colX[c]}" y="12" fill="#a89f8a" font-family="Barlow Condensed, sans-serif" font-size="12" letter-spacing="1.5">${head(c)}</text>`; });
     svg += `</svg>`;
-    const heads = ["The ground", "First stations", "First goods", "Next stations", "Goods", "Last stations", "Materials", "Parts"];
-    el.innerHTML = `<div class="sflow-h">${byCol.map((_, c) => `<span style="left:${colW * c + 12}px">${c === cols - 1 ? "Parts" : heads[c] || ""}</span>`).join("")}</div>${svg}`;
+    el.innerHTML = svg;
   }
   function flowEl() {
     let el = document.getElementById("smeltFlow");
@@ -345,10 +360,10 @@
   // ---------------------------------------------------------------- the side panel
   const chip = ([k, n]) => `<span class="chip">${img(I[k][0])}${n} ${I[k][1]}</span>`;
   const recipeRows = s => s.recipes.map(([ins, outs, t, kw]) => `<div class="srec">${ins.map(chip).join("")}<span class="sarr">&rarr;</span>${outs.map(chip).join("")}<div class="smeta">${t} s${kw ? ` &middot; ${kw.toFixed(1)} kW` : ""}</div></div>`).join("");
+  function aimAt(id) { const s = BY[id], [yaw, pitch, dist] = s.cam, [tx, ty, tz] = s.look || [s.at[0], id === "balloon" ? 6 : 1.2, s.at[1]]; Object.assign(ORB, { tx, ty, tz, yaw, pitch, dist }); }
   function fly(id) {
     SM.station = id; SM.view = "yard";
-    if (id) { const s = BY[id], [yaw, pitch, dist] = s.cam; Object.assign(ORB, { tx: s.at[0], ty: id === "balloon" ? 6 : id === "well" ? -1.5 : 1.2, tz: s.at[1], yaw, pitch, dist }); }
-    else Object.assign(ORB, CUR.cam);
+    if (id) aimAt(id); else Object.assign(ORB, CUR.cam);
     placeCam(); history.replaceState(null, "", "#" + hashFor()); side($("side"));
   }
   function side(el) {
@@ -391,6 +406,6 @@
   const flags = tab => tab !== "smelting" ? "" : (SM.view === "pipeline" ? "-pipeline" : "") + (SM.station ? "-" + SM.station : "");
   function read(tab, parts) { SM.view = parts.includes("pipeline") ? "pipeline" : "yard"; SM.station = STATIONS.map(s => s.id).find(id => parts.includes(id)) || null; }
   // after the scene is shown, put the camera on the station the link names
-  function aim() { if (SM.station) { const s = BY[SM.station], [yaw, pitch, dist] = s.cam; Object.assign(ORB, { tx: s.at[0], ty: SM.station === "balloon" ? 6 : SM.station === "well" ? -1.5 : 1.2, tz: s.at[1], yaw, pitch, dist }); placeCam(); } }
+  function aim() { if (SM.station) { aimAt(SM.station); placeCam(); } }
   window.SMELT = { REP, build, side, NOTES, flags, read, aim, SM, STATIONS, TABS: ["smelting"] };
 })();

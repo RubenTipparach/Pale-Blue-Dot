@@ -2,7 +2,7 @@
 
 ## 1. The mockup
 
-- [ ] 1.1 M20's Smelting tab: the stations in 3D at work, day and night, the pipeline flow and the recipe table. Verify: published to M20's link, on the tracker; day and night screenshots in `docs/screenshots/mockup-smelting/`.
+- [x] 1.1 M20's Smelting tab (version 8, https://claude.ai/artifact/JSsYHdcAh1Luhn9poMhGWC#smelting): the stations in 3D at work, day and night, the pipeline flow and the recipe table. Verify: published to M20's link, on the tracker; day and night screenshots in `docs/screenshots/mockup-smelting/`.
 - [ ] 1.2 The owner's review of the tab. Verify: the stage in `mockup-work.md`.
 
 ## 2. The game (after approval)
