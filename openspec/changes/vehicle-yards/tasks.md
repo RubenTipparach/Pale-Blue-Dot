@@ -40,7 +40,7 @@ judged against what they would cost.
 
 ## 7. The construction kit (design 8)
 
-- [ ] 7.1 M6's Aerial view tab: the aerial view over a coast setting out the shipyard, refused on a lake and on a cliff, and the hangar and airship hangar on a field, at night with the yards' lamps. Verify: published to M6's link, on the tracker; the owner's review.
+- [x] 7.1 M6's Aerial view tab (version 6, https://claude.ai/artifact/6kd3oRFMMtZ1d4FCjMiAYt#aerial; screenshots `docs/screenshots/mockup-building/aerial-*.png`): the aerial view over a coast setting out the shipyard, refused on a lake and on a cliff, and the hangar and airship hangar on a field, at night with the yards' lamps. Verify: published to M6's link, on the tracker; the owner's review.
 - [x] 7.2a The yard rules in core (`building::yard`): a site's `yard` kind, never changed mid-build (`Refusal::Fixed`), working only when every piece is built; old sites read with none. Verify: `a_yards_blueprint_cannot_be_changed_and_a_houses_can`, `a_part_built_yard_does_nothing`, `a_site_from_before_yards_reads_with_none_and_writes_none`.
 - [ ] 7.2b The yards' blueprints in data and the planner showing them read-only. Waits on 7.1's review, since the blueprints are what the mockup draws.
 - [ ] 7.3 The yard pieces (basin cells, dock walls, caisson gate, keel blocks, crane rails and gantry, hangar doors, workbench, builder desk), baked models where they are models, with their costs. Verify: their records and costs in core tests; their look is the desktop's playtest.
