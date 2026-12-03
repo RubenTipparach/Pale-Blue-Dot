@@ -4,7 +4,7 @@
 // over its control port (`bot_do`, `bot_still`).
 (
     goal: "Goal: set out a shipyard and float a ship",
-    at: Some((44.979, 5.775)),
+    at: Some((46.08, 2.84)),
     hour: 12.0,
     shots: [
         (

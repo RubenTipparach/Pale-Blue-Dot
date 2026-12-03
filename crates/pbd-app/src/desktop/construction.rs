@@ -139,7 +139,7 @@ pub struct DigShaft {
 
 /// The next piece to build, for the compass's tick (design 6).
 #[derive(Resource, Default)]
-pub struct SiteTick(pub Option<Vec3>);
+pub struct SiteTick(pub Option<Vec3>, pub Option<(Vec3, bool)>);
 
 /// What F would do to a site's piece now, and how far it has gone.
 #[derive(Clone, Debug, PartialEq)]
@@ -952,6 +952,34 @@ fn aimed_target(
     eye: Vec3,
     look: Vec3,
 ) -> Option<Target> {
+    aimed_or_nearest(
+        sites,
+        builds,
+        data,
+        fine,
+        save,
+        cache,
+        carried,
+        eye,
+        Some(look),
+    )
+}
+
+/// [`aimed_target`], or with no look the nearest piece F would work on now
+/// and no stage holds (the showcase bot's next piece: the PR #176 playtest,
+/// where the compass's tick sat on pieces F could not take).
+#[allow(clippy::too_many_arguments)]
+pub(super) fn aimed_or_nearest(
+    sites: &Sites,
+    builds: &Builds,
+    data: &PlannerData,
+    fine: &PlanetFine,
+    save: &WorldSave,
+    cache: &mut GroundCache,
+    carried: &pbd_core::inventory::Slots,
+    eye: Vec3,
+    look: Option<Vec3>,
+) -> Option<Target> {
     let mut best: Option<(f32, Target)> = None;
     let standing: Vec<Piece> = builds.pieces.values().cloned().collect();
     for (id, site) in &sites.by_id {
@@ -980,14 +1008,21 @@ fn aimed_target(
                 };
                 let to = at - eye;
                 let dist = to.length();
-                if dist > data.tun.reach_m + 1.0 {
-                    return;
-                }
-                let off = 1.0 - to.normalize_or_zero().dot(look);
-                if off > 0.08 {
-                    return;
-                }
-                let score = off * 10.0 + dist * 0.05;
+                let score = if let Some(look) = look {
+                    if dist > data.tun.reach_m + 1.0 {
+                        return;
+                    }
+                    let off = 1.0 - to.normalize_or_zero().dot(look);
+                    if off > 0.08 {
+                        return;
+                    }
+                    off * 10.0 + dist * 0.05
+                } else {
+                    if held.is_some() || dist > data.tun.ghost_reach_m {
+                        return;
+                    }
+                    dist
+                };
                 if best.as_ref().is_none_or(|(s, _)| score < *s) {
                     best = Some((
                         score,
@@ -1018,7 +1053,9 @@ fn aimed_target(
                 continue;
             }
             // Out of reach: not asked about.
-            if reference(piece).is_some_and(|at| at.distance(eye) > data.tun.reach_m + 1.0) {
+            if look.is_some()
+                && reference(piece).is_some_and(|at| at.distance(eye) > data.tun.reach_m + 1.0)
+            {
                 continue;
             }
             match piece.shape {
@@ -1092,6 +1129,7 @@ pub fn strike(
         GrowthStrike,
     ),
     mut cache: Local<GroundCache>,
+    mut next_at: Local<f32>,
 ) {
     use pbd_core::building::hammer::best_striker;
     let tun = &data.tun;
@@ -1121,10 +1159,31 @@ pub fn strike(
         None
     };
     // The compass's tick: the aimed piece, or the nearest buildable one.
+    // The nearest buildable piece apart from the aim, and whether it is a
+    // shipyard's dig (the showcase bot works a site by it).
+    // Every half second: it reads every piece's ground (14 fps every frame).
+    let due = time.elapsed_secs() >= *next_at;
+    if due {
+        *next_at = time.elapsed_secs() + 0.5;
+    }
+    tick.1 = if !due {
+        tick.1
+    } else if on_foot {
+        aimed_or_nearest(
+            &sites, &builds, &data, &fine, save, &mut cache, &hotbar.0, eye, None,
+        )
+        .and_then(|t| {
+            let dug = matches!(t.piece.shape, Shape::Yard { part, .. } if part.dug());
+            reference(&t.piece).map(|at| (at, dug))
+        })
+    } else {
+        None
+    };
     tick.0 = target
         .as_ref()
         .and_then(|t| reference(&t.piece))
-        .or_else(|| next_piece_near(&sites, &builds, eye, tun.ghost_reach_m));
+        .or(tick.1.map(|(at, _)| at))
+        .or_else(|| next_piece_near(&sites, &builds, eye, tun.ghost_reach_m).map(|(at, _)| at));
     if target.as_ref().map(|t| (t.site, t.piece.id(), t.act))
         != striking
             .target
@@ -1381,15 +1440,41 @@ fn fill(save: &mut WorldSave, builds: &mut Builds, hotbar: &mut Hotbar, target: 
 }
 
 /// The nearest piece left to build within `reach_m`, for the compass.
-fn next_piece_near(sites: &Sites, builds: &Builds, eye: Vec3, reach_m: f32) -> Option<Vec3> {
+fn next_piece_near(
+    sites: &Sites,
+    builds: &Builds,
+    eye: Vec3,
+    reach_m: f32,
+) -> Option<(Vec3, bool)> {
     sites
         .by_id
         .values()
-        .flat_map(|s| s.charted.iter().map(|(_, p)| p))
+        .flat_map(|s| {
+            // A staged yard's pieces of a later stage are not the next piece
+            // (the PR #176 playtest: the tick sat on a crane rail while the
+            // basin was still to dig).
+            let staged = (s.body.shipyard.is_some() || s.body.hangar.is_some()).then(|| {
+                pbd_core::building::yard::stage(s.charted.iter().map(|(_, p)| p), &builds.pieces)
+            });
+            s.charted.iter().map(|(_, p)| p).filter(move |p| {
+                staged.is_none_or(|now| {
+                    pbd_core::building::yard::may_build_in(
+                        now,
+                        s.charted.iter().map(|(_, p)| p),
+                        &builds.pieces,
+                        p,
+                    )
+                    .is_ok()
+                })
+            })
+        })
         .filter(|p| !matches!(p.shape, Shape::Furniture { .. }) && !is_built(&builds.pieces, p))
-        .filter_map(reference)
-        .filter(|at| at.distance(eye) <= reach_m)
-        .min_by(|a, b| a.distance(eye).total_cmp(&b.distance(eye)))
+        .filter_map(|p| {
+            let dug = matches!(p.shape, Shape::Yard { part, .. } if part.dug());
+            reference(p).map(|at| (at, dug))
+        })
+        .filter(|(at, _)| at.distance(eye) <= reach_m)
+        .min_by(|a, b| a.0.distance(eye).total_cmp(&b.0.distance(eye)))
 }
 
 /// Put up and strike each site's scaffolding (design 6): round a storey

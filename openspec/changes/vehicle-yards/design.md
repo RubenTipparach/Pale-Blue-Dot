@@ -1266,4 +1266,50 @@ screenshots); how it looks and plays is the desktop session's (11.5).
     piece by piece with F held (and the pick on a piece F will not take);
     `Tap("Dock:Flood|Drain|OpenGate|ShutGate")`; and
     `Tap("Builder:Lay|Next|Prev")`. The yard kit carries a mallet and an
-    iron hammer. None of these has run yet.
+    iron hammer. None of these has run yet.- **Third sitting (2026-12-03).**
+  - **Bug, fixed: `--spawn coast` and `--spawn beach` landed 40 to 60 m up.**
+    The cause was not `surface_m`. A measurement test at the coast spawn's
+    direction reads the same 41 m the walker stood on, and the coast search
+    read 1 m at the direction it chose. The difference was the new world's
+    start rule (`walking::new_world_start`, `taller-mountains` decision 8): it
+    walks a start to the nearest level plain, about a kilometre inland. Both
+    spawns are now exact starts, as `--at` is. `--spawn coast` also asks for
+    a low shore 15 m back and 15 m along.
+  - **Finding for the owner (screenshots B4, B5): on a natural coast no
+    shipyard passes.** The rule (`hex_ship::site::yard_site`) wants the
+    whole footprint within `shore_layers: 2` of the sea, and its mouth on
+    the ocean. Within 200 m of a low coast start, 843 origin and turn pairs
+    were tried: 361 too high, 481 under water, 1 with no ocean at the mouth.
+    A player has to level the ground first (here 7 to 9 cells dug or filled),
+    and nothing in the game says so. Recommendation, not yet taken: say
+    which cells are off the band, or widen the band.
+  - **Bug, fixed: the site compass pointed at a piece its stage still
+    holds** (a crane rail while the basin was still to dig).
+    `next_piece_near` now skips them.
+  - **Testing aids added:**
+    - `PBD_YARD_FIND`, a search for a site that passes, and a levelling plan.
+    - The bot's `Level(raise|lower|stand|replan|keep|target)` acts, and
+      `Tap("TurnUp|TurnDown")` for shift and the wheel.
+    - The `Site` act now tells dig pieces from built ones.
+    - `--yard-kit yard` tops the pack up every 5 s. The yard's bill (786
+      stone, 215 planks, 100 crushed stone, 96 cement) is more than a pack
+      holds, so a player would fetch from a store.
+  - **The set-out works.** With the site levelled, the aerial ghost turns
+    green and the shipyard is set out (B4). It is still there after a quit
+    and reload (B6). Stage 1 shows its dig marker and count (B5).
+  - **Open:** the aerial view at the edge of the loaded area shows white
+    void and stretched streaks (B3).  - **Stage 1, open (B7, B8): 284 of 366 dig pieces done, the rest not
+    reached.** The bot digs the basin piece by piece with the pick, about
+    4 s a piece. The last pieces are cells already open (the ghost prisms
+    hang in air over the basin, B7). The rule marks such a cell done with
+    F, but F offers nothing at them, aimed at the mark or under it. Whether
+    this is the bot's aim or the rule's `buildable` on an open cell is not
+    yet known, and stage 2 onward was not reached.
+  - **Bug in my own aid, fixed:** the bot's next-piece search
+    (`aimed_or_nearest` with no look) read every piece's ground every frame,
+    and the frame fell to 14 fps (p50 69 ms). It now runs every half second,
+    and the frame is back at 54 to 60 fps. The game's own code was not at
+    fault.
+  - **The pit routine left the basin alone.** The get-out routine was
+    building pillars of dirt in the basin while the bot dug it, read as a
+    pit. `Site` is now exempt, as `Dig` and `Mine` are.

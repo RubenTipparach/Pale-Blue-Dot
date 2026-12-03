@@ -739,7 +739,7 @@ struct Sight<'a> {
     /// F would drink the water ahead (`survival-mode` 6.6).
     can_drink: bool,
     /// A construction site's next piece near, and what F offers now.
-    site_tick: Option<Vec3>,
+    site_tick: Option<(Vec3, bool)>,
     f_offer: bool,
 }
 
@@ -3617,7 +3617,7 @@ pub fn drive(
         }),
         aboard: w.aboard.as_deref().is_some_and(|a| a.0.is_some()),
         path_picker: w.path_picker.as_deref().is_some_and(|p| p.shown),
-        site_tick: w.site_tick.as_deref().and_then(|t| t.0),
+        site_tick: w.site_tick.as_deref().and_then(|t| t.1),
         f_offer: w.interact.as_deref().is_some_and(|i| i.now.is_some()),
         can_drink: w
             .interact
@@ -4565,7 +4565,12 @@ impl Bot {
         // water is no pit, a swimmer rises, and the roof watch has it.
         let digging = matches!(
             act,
-            Some(file::Act::Dig(..) | file::Act::Mine(..) | file::Act::Drink(..))
+            Some(
+                file::Act::Dig(..)
+                    | file::Act::Mine(..)
+                    | file::Act::Drink(..)
+                    | file::Act::Site(_)
+            )
         );
         let below = pit_below(
             digging || feet_wet(s),
@@ -8038,7 +8043,7 @@ fn site(bot: &mut Bot, max_s: f32, s: &Sight, out: &mut Intent) -> Status {
         }
         return Status::Running;
     }
-    let Some(tick) = s.site_tick else {
+    let Some((tick, dug)) = s.site_tick else {
         if bot.act_s > 3.0 {
             info!("showcase: site: no piece left near");
             return Status::Done;
@@ -8064,22 +8069,47 @@ fn site(bot: &mut Bot, max_s: f32, s: &Sight, out: &mut Intent) -> Status {
                 return Status::Fail("never reached the site's next piece".into());
             }
         }
-        // Look at it and hold F; a piece that will not take F is dug.
-        1 => {
-            bot.aim_at(s, out, tick);
-            if s.f_offer {
-                out.held.insert(KeyCode::KeyF);
+        // A dig piece is dug with the tool in hand, aimed a little under its
+        // mark; any other is struck with F held until it stands.
+        _ if dug => {
+            // The pick in hand: the basin is stone and ore under the sand.
+            if bot.fetch_tool(s, out, Some(Tool::Pickaxe)) {
+                return Status::Running;
             }
-            if bot.phase_s > 8.0 {
-                bot.next_phase();
+            // Standing in the piece's own cell: off it first, or the aim
+            // finds nothing to dig or mark.
+            if tangent(tick - s.feet, s.up).length() < 1.3 && (tick - s.feet).dot(s.up) > -0.6 {
+                let away = tangent(s.feet - tick, s.up).normalize_or(-s.heading);
+                bot.steer(s, out, -away, -0.6);
+                out.held.insert(KeyCode::KeyS);
+                if (bot.phase_s % 1.0) < s.dt * 1.5 {
+                    out.taps.push(KeyCode::Space);
+                }
+                return Status::Running;
+            }
+            // Under the mark to dig it; at the mark itself to mark an open
+            // cell done with F.
+            let open = (bot.phase_s % 3.0) > 2.0;
+            bot.aim_at(s, out, if open { tick } else { tick - s.up * 0.4 });
+            out.lmb = !open;
+            // A cell already open (water let in, an earlier dig) is marked
+            // done with F.
+            if open && (bot.phase_s % 0.5) < s.dt * 1.5 {
+                out.taps.push(KeyCode::KeyF);
+            }
+            // Stuck on one: step back and come at it again.
+            if bot.phase_s > 20.0 {
+                warn!("showcase: site: a dig piece would not dig; again");
+                bot.goal = None;
             }
         }
         _ => {
             bot.aim_at(s, out, tick);
-            out.lmb = true;
-            if bot.phase_s > 5.0 {
-                bot.phase = 1;
-                bot.phase_s = 0.0;
+            if s.f_offer {
+                out.held.insert(KeyCode::KeyF);
+            }
+            if bot.phase_s > 30.0 {
+                return Status::Fail("a piece would not build".into());
             }
         }
     }

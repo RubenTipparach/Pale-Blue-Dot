@@ -135,12 +135,15 @@ pub const YARD_KIT: [&str; 33] = [
     "ship-propeller",
 ];
 
-/// `--yard-kit`: the kit named given once a world, topped up to full stacks.
+/// `--yard-kit`: the kit named, topped up to full stacks on the world's
+/// first frame and every five seconds after, as a player fetches goods from
+/// the store a site's bill outruns the pack (a shipyard's is 786 stone).
 pub fn give_yard_kit(
     launch: Res<super::Launch>,
     hotbar: Option<ResMut<Hotbar>>,
     save: Option<Res<pbd_app::saves::WorldSave>>,
-    mut done: Local<Option<u64>>,
+    time: Res<Time>,
+    mut done: Local<Option<(u64, f32)>>,
 ) {
     let (Some(mut hotbar), Some(save)) = (hotbar, save) else {
         return;
@@ -148,10 +151,12 @@ pub fn give_yard_kit(
     let Some(kit) = launch.yard_kit.as_deref() else {
         return;
     };
-    if *done == Some(save.serial()) {
+    let now = time.elapsed_secs();
+    if done.is_some_and(|(serial, at)| serial == save.serial() && now - at < 5.0) {
         return;
     }
-    *done = Some(save.serial());
+    let first = done.is_none_or(|(serial, _)| serial != save.serial());
+    *done = Some((save.serial(), now));
     let mut items: Vec<(Item, u16)> = Vec::new();
     let codes: &[&str] = if kit == "smelt" {
         for m in [
@@ -185,8 +190,12 @@ pub fn give_yard_kit(
             slots.give(item, short);
         }
     }
-    hotbar.0 = slots;
-    info!("YARD_KIT given");
+    if slots != hotbar.0 {
+        hotbar.0 = slots;
+    }
+    if first {
+        info!("YARD_KIT given");
+    }
 }
 
 /// `--intro-done`: the intro's results owned, once: stone axe, shovel and
