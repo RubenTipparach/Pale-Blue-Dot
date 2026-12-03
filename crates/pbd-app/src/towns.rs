@@ -323,10 +323,21 @@ pub fn stored(save: &WorldSave, site: u32) -> Stored {
 /// name its record kinds in the identity. The sequence of its last line
 /// (the settlement's), or `None` when the save has failed.
 pub fn store(save: &mut WorldSave, town: &Town) -> Option<u64> {
-    let seq = save.store(&Author::Creation, record::to_records(town))?;
+    // Its people's roll is fixed with it (`player-character` design 11): a
+    // town laid now has never been seen, so it rolls women and men.
+    let mut records = vec![pbd_core::townsfolk::people_record(
+        town.site,
+        pbd_core::townsfolk::first_roll(crate::planet::generator_version(), false),
+    )];
+    records.extend(record::to_records(town));
+    let seq = save.store(&Author::Creation, records)?;
     save.note_record_kinds(&[
         (record::BUILDING_RECORD, record::RECORD_SCHEMA),
         (record::SETTLEMENT_RECORD, record::RECORD_SCHEMA),
+        (
+            pbd_core::townsfolk::PEOPLE_RECORD,
+            pbd_core::townsfolk::PEOPLE_SCHEMA,
+        ),
     ]);
     Some(seq)
 }
@@ -950,7 +961,7 @@ pub fn grounds_of(
 
 /// Where the viewer is in the planet's frame: the camera, or the walker
 /// where no camera is active yet.
-fn viewer(world: &mut World) -> Option<Vec3> {
+pub fn viewer(world: &mut World) -> Option<Vec3> {
     let centre = world.get_resource::<PlanetRenderFrame>().map(|f| f.center);
     let mut cameras = world.query_filtered::<(&Camera, &GlobalTransform), With<Camera3d>>();
     if let Some(centre) = centre
@@ -1386,7 +1397,7 @@ fn stand(world: &mut World, held: &Held, laid: Laid, shown: f32) {
         .map(|s| crate::town_growth::boundary_stones(s, held, crate::planet::terrain_config()))
         .unwrap_or_default();
     crate::builds::spawn_props(world, entity, &stones);
-    crate::townsfolk::on_stand(world, site.id, &held.town, &laid);
+    crate::townsfolk::on_stand(world, held, &laid);
     world
         .resource_mut::<Towns>()
         .charts

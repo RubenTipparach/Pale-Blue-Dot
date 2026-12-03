@@ -844,3 +844,50 @@ fn a_new_worlds_towns_hold_women_and_men() {
         }
     }
 }
+
+/// `player-character` design 11, option 2: in a world made on generator 16,
+/// a town never stood rolls the new way and holds women and men; a town the
+/// player has been to keeps exactly today's people.
+#[test]
+fn an_old_worlds_unseen_town_holds_women_and_a_known_one_is_unchanged() {
+    let old_world = look::WOMEN_FROM_GENERATOR - 1;
+    let t = template("town");
+    let (mut women, mut all) = (0, 0);
+    for site in 1..8 {
+        let (town, chart) = laid(&t, site);
+        let today = people_of(&town, &t, &chart, &patch().0, old_world);
+        let known = people_of(&town, &t, &chart, &patch().0, first_roll(old_world, true));
+        assert_eq!(known, today, "site {site}: a known town's people moved");
+        let unseen = people_of(&town, &t, &chart, &patch().0, first_roll(old_world, false));
+        women += unseen
+            .iter()
+            .filter(|p| p.look.body == look::Body::Woman)
+            .count();
+        all += unseen.len();
+    }
+    assert!(women > 0 && women < all, "{women} women of {all}");
+}
+
+/// The migration: an old save holds a town's settlement record and no
+/// people record. Once decided as known, the record written reads back as
+/// the world's own generator, so the town keeps its people on every open;
+/// a save with no record reads none (and is decided once, on first stand).
+#[test]
+fn an_old_saves_known_town_keeps_its_people() {
+    let old_world = look::WOMEN_FROM_GENERATOR - 1;
+    let mut records = crate::records::Records::new();
+    assert_eq!(people_generator(&records, 4), None);
+    let line =
+        people_record(4, first_roll(old_world, true)).line(&crate::records::Author::Creation);
+    let (_, back) = crate::records::Record::parse_line(&line).expect("parses");
+    records.put(back);
+    assert_eq!(people_generator(&records, 4), Some(old_world));
+    assert_eq!(people_generator(&records, 5), None);
+    records.put(people_record(5, first_roll(old_world, false)));
+    assert_eq!(
+        people_generator(&records, 5),
+        Some(look::WOMEN_FROM_GENERATOR)
+    );
+    // A world already on the new generator keeps its own.
+    assert_eq!(first_roll(30, false), 30);
+}

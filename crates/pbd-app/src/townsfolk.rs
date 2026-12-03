@@ -606,26 +606,69 @@ fn step_walk(l: &mut Live, clock: f64) {
     });
 }
 
+/// How near a town's anchor the walker is, when it stands, for the player to
+/// be in it (a save reopened there); a town approached from outside stands
+/// at [`crate::towns::STAND_M`].
+const IN_TOWN_M: f64 = 300.0;
+
+/// The generator a town's people roll by (`player-character` design 11,
+/// option 2): the one its `people` record fixed, or, for a town an older
+/// save holds without one, decided now and stored: the world's own where the
+/// player has evidently been (the home village, their edits or a house they
+/// built on its ground, or standing in it), the new roll with women
+/// elsewhere.
+fn people_roll(world: &mut World, held: &crate::towns::Held) -> u32 {
+    use pbd_core::townsfolk::{PEOPLE_RECORD, PEOPLE_SCHEMA, first_roll, people_generator};
+    let world_gen = crate::planet::generator_version();
+    let site = held.site.id;
+    let Some(save) = world.get_resource::<crate::saves::WorldSave>() else {
+        return world_gen;
+    };
+    if let Some(g) = people_generator(&save.records, site) {
+        return g;
+    }
+    let home = held.site.home;
+    let edited = !crate::towns::edited_cells(Some(save), &held.town).is_empty();
+    // Every town has a life record; a house the player built in it is
+    // their mark.
+    let grown = crate::town_growth::life_of(save, site)
+        .is_some_and(|l| !pbd_core::town_growth::in_player_houses(&l).is_empty());
+    let radius = f64::from(crate::planet::terrain_config().radius_m);
+    let here = crate::towns::viewer(world);
+    let inside = here.is_some_and(|p| {
+        let anchor = held.site.direction.as_dvec3() * radius;
+        (p.as_dvec3().normalize_or_zero() * radius - anchor).length() < IN_TOWN_M
+    });
+    let known = home || edited || grown || inside;
+    let generator = first_roll(world_gen, known);
+    let mut save = world.resource_mut::<crate::saves::WorldSave>();
+    if save
+        .store(
+            &pbd_core::records::Author::Creation,
+            vec![pbd_core::townsfolk::people_record(site, generator)],
+        )
+        .is_some()
+    {
+        save.note_record_kinds(&[(PEOPLE_RECORD, PEOPLE_SCHEMA)]);
+    }
+    info!(
+        "town {site}: its people roll by generator {generator} (home {home}, edited {edited}, grown {grown}, inside {inside})"
+    );
+    generator
+}
+
 /// A town has stood: lay its people (called from `towns::stand`).
-pub fn on_stand(
-    world: &mut World,
-    site: u32,
-    town: &pbd_core::settlement::record::Town,
-    laid: &crate::towns::Laid,
-) {
+pub fn on_stand(world: &mut World, held: &crate::towns::Held, laid: &crate::towns::Laid) {
+    let site = held.site.id;
+    let town = &held.town;
+    let generator = people_roll(world, held);
     let Some(template) = world
         .get_resource::<crate::towns::TownAssets>()
         .and_then(|a| a.template_named(&town.template))
     else {
         return;
     };
-    let mut people = people_of(
-        town,
-        template,
-        &laid.chart,
-        &laid.patch,
-        crate::planet::generator_version(),
-    );
+    let mut people = people_of(town, template, &laid.chart, &laid.patch, generator);
     // Households moved into houses the player built (`town-growth` design
     // 4): each drawn at its own house, the same family every time.
     if let (Some(save), Some(sites)) = (
@@ -677,6 +720,14 @@ pub fn on_stand(
         info!("townsfolk: every face held {}", expression.id());
     }
     info!("{}: {} townspeople", laid.name, live.len());
+    // Where to stand to see them (a capture's `--at`): the first few.
+    for l in live.iter().take(4) {
+        let (lat, lon) = pbd_core::geo::lat_lon(l.person.at).degrees();
+        debug!(
+            "{}: a {:?} at --at {lat:.6} {lon:.6}",
+            laid.name, l.person.look.body
+        );
+    }
     folk.towns.retain(|f| f.site != site);
     folk.towns.push(Folk { site, live });
 }

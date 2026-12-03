@@ -228,7 +228,7 @@ it too. M40 version 2 shows the other player as that figure (owner,
         first time it stands, it is decided and stored: the old roll (the
         world's generator, people exactly as before) if the player has
         evidently been there - the home village, a town whose ground holds
-        a player's edit or a house the player built for it, or a town the
+        a player's edit or a house the player built in it (a household in a player's house), or a town the
         player is standing in (within 300 m of its anchor) when it stands,
         as a save reopened in a town does; otherwise the new roll. A town
         approached from outside stands at 1200 m, so a town met on the road

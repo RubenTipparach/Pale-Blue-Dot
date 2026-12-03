@@ -248,6 +248,50 @@ impl Walls {
     }
 }
 
+/// The record that fixes which roll a town's people take
+/// (`player-character` design 11, option 2), keyed by its site.
+pub const PEOPLE_RECORD: &str = "people";
+/// [`PEOPLE_RECORD`]'s schema.
+pub const PEOPLE_SCHEMA: u32 = 1;
+
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize, Serialize)]
+struct PeopleBody {
+    /// The generator version the town's people are rolled by.
+    generator: u32,
+}
+
+/// A town's [`PEOPLE_RECORD`]: its people roll by `generator` from now on.
+pub fn people_record(site: u32, generator: u32) -> crate::records::Record {
+    crate::records::Record::of(
+        PEOPLE_RECORD,
+        u64::from(site),
+        PEOPLE_SCHEMA,
+        &PeopleBody { generator },
+    )
+}
+
+/// The generator a town's people were fixed to, if a record says.
+pub fn people_generator(records: &crate::records::Records, site: u32) -> Option<u32> {
+    let r = records.get(PEOPLE_RECORD, u64::from(site))?;
+    (r.schema == PEOPLE_SCHEMA)
+        .then(|| r.read::<PeopleBody>())
+        .flatten()
+        .map(|b| b.generator)
+}
+
+/// The roll a town's people are fixed to the first time it is decided: the
+/// world's own generator where the player has been (their people exactly as
+/// before), and at least [`look::WOMEN_FROM_GENERATOR`] where they have not,
+/// so an older world's unseen towns hold women and men (owner, 2026-12-02:
+/// "make sure cities have male and female too").
+pub fn first_roll(world_generator: u32, known: bool) -> u32 {
+    if known {
+        world_generator
+    } else {
+        world_generator.max(look::WOMEN_FROM_GENERATOR)
+    }
+}
+
 /// A seed from a site and a person's index.
 pub fn seed_of(id: PersonId) -> u32 {
     let mut z =
