@@ -631,4 +631,59 @@ mod tests {
             "the console is at -z"
         );
     }
+
+    /// `beam.wgsl` parses and validates (design 37), with Bevy's imports
+    /// stood in by the items it reads, and the beam's dust is motes, not the
+    /// noise that drew the swirls.
+    #[test]
+    fn beam_shader_parses() {
+        let source = include_str!("../../../../assets/shaders/beam.wgsl");
+        assert!(
+            !source.contains("noise3"),
+            "the beam's swirls (value noise) are gone"
+        );
+        assert!(source.contains("fn dust("), "the beam carries its motes");
+        let stubs = "
+struct View {
+    clip_from_world: mat4x4<f32>,
+    clip_from_view: mat4x4<f32>,
+    world_position: vec3<f32>,
+    viewport: vec4<f32>,
+};
+struct Globals { time: f32, delta_time: f32, frame_count: u32 };
+@group(0) @binding(0) var<uniform> view: View;
+@group(0) @binding(1) var<uniform> globals: Globals;
+@group(1) @binding(0) var<storage, read> transforms: array<mat4x4<f32>>;
+fn mesh_get_world_from_local(i: u32) -> mat4x4<f32> { return transforms[i]; }
+fn mesh_position_local_to_world(m: mat4x4<f32>, p: vec4<f32>) -> vec4<f32> { return m * p; }
+fn position_world_to_clip(p: vec3<f32>) -> vec4<f32> { return view.clip_from_world * vec4<f32>(p, 1.0); }
+";
+        let mut body: String = source
+            .lines()
+            .filter(|l| !l.starts_with("#import"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        body = body
+            .replace("#{MATERIAL_BIND_GROUP}", "2")
+            .replace(
+                "mesh_functions::get_world_from_local",
+                "mesh_get_world_from_local",
+            )
+            .replace("mesh_functions::", "");
+        let full = format!("{stubs}\n{body}");
+        let module = naga::front::wgsl::parse_str(&full)
+            .unwrap_or_else(|e| panic!("beam.wgsl must parse:\n{}", e.emit_to_string(&full)));
+        naga::valid::Validator::new(
+            naga::valid::ValidationFlags::all(),
+            naga::valid::Capabilities::all(),
+        )
+        .validate(&module)
+        .unwrap_or_else(|e| panic!("beam.wgsl must validate:\n{}", e.emit_to_string(&full)));
+        let entries: Vec<_> = module
+            .entry_points
+            .iter()
+            .map(|e| e.name.as_str())
+            .collect();
+        assert!(entries.contains(&"vertex") && entries.contains(&"fragment"));
+    }
 }

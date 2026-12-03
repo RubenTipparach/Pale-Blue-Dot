@@ -3583,6 +3583,50 @@ also needs Fire and is a trunk leaf.
         `the_night_fill_gain_multiplies_only_the_night` (`planet`): a gain
         of one changes nothing, by day nothing, at night the whole gain.
 
+37. **Dust in the beam, not swirls** (the owner, 2026-12-03, on the Beam
+    shot, 7 to 19 s: "the ufo light has some wierd swirls in it, I was
+    expecting tthis to be more like dust specles, can you add that?").
+    - *The finding.* `beam.wgsl` (23v) puts two value-noise terms on the
+      cone: `haze` (`noise3` at 0.6 per m, scrolled up the axis, scaling the
+      whole glow from 0.75 to 1.25) and `motes` (`noise3` at 5 per m raised
+      to the 16th). Both are smooth noise, so each shows as soft blobs a
+      few tens of pixels across that slide up the cone: the swirls. Neither
+      is a speck.
+    - *The change, all in `beam.wgsl`* (the beam's own material; nothing
+      else moves):
+      - Both noise terms go. The cone keeps its glow as it was without
+        them: the depth of light across the axis, the soft core, the slant
+        looking up it and the well's source, brighter at the top, fading
+        down, soft at its edges, and still drawn after the sky (30).
+      - Dust motes in their place, done in the shader, not as sprites: the
+        pixel's ray walks a grid of 0.3 m cells through the cone (a 3D DDA
+        over the stretch of ray inside the cone's bounding cylinder, capped
+        at 128 cells). The grid scrolls up the axis with time (0.35 m/s);
+        each cell holds at most one mote at a hashed place, more likely
+        near the axis and in the last metre over the ground (the dust
+        kicked up from the sand). A mote also wanders a little sideways and
+        rises at its own pace inside its cell, fading in and out over its
+        cell so it never pops.
+      - Each mote is projected to the screen and drawn as a square of
+        whole pixels, 1, 2 or 3 across (most are 1), hard-edged: crisp
+        pixel specks, never a blur. Its brightness is hashed (0.35 to 1)
+        and twinkles slowly (a sine at its own rate, 0.7 to 1). It takes
+        the beam's light where it is, mixed half to white, so it reads as
+        mint-white dust catching the light, warming near the ground as the
+        beam does.
+      - Only the core cone carries motes (`look.w`, its dust, is one; the
+        halo's and the pool's are none), so the cost is the core's pixels
+        only; a cell with no mote costs a hash.
+    - *Why the shader, not sprites.* Instanced sprites would need a mesh of
+      quads moved every frame and their own pass; the shader needs nothing
+      new on the CPU, draws in the cone's own additive pass (so the motes
+      sit in the light, after the sky), and is free where the beam is off.
+    - *Checks.* Stills at 8, 10, 12 and 14 s before and after, and a 0.5 s
+      sequence of the motes rising; a BEFORE | AFTER video of the Beam shot
+      on Drive. The shader is checked by `beam_shader_parses`
+      (`intro_models`), which runs naga's WGSL front end on it with Bevy's
+      imports stubbed.
+
 ## Open questions (recommendations taken, ask only with screenshots)
 
 - Bedroll recipe: 6 fibre (recommended) or fibre and a hide.
