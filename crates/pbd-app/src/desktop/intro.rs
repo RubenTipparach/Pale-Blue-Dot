@@ -1461,6 +1461,10 @@ pub fn shade_saucer(
     now: Res<IntroNow>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut seen: Local<(Option<i8>, Option<bool>)>,
+    (key, cameras): (
+        Query<&DirectionalLight, With<super::scene::SunLight>>,
+        Query<(&Camera, Option<&bevy::camera::Exposure>), With<Camera3d>>,
+    ),
 ) {
     if !intro.driving() {
         return;
@@ -1500,19 +1504,31 @@ pub fn shade_saucer(
         .voyage
         .as_ref()
         .filter(|v| t >= VOYAGE_AT && t < talk::After::of(v).question);
-    let lit = match on_voyage {
-        Some(voyage) => voyage.sun_on_saucer(t - VOYAGE_AT) as f32,
+    // Per channel, past the world and its air (design 31): the same rule
+    // the near copy's rows take (`field_light::see_the_sun`), so the two
+    // agree where one gives way to the other.
+    let rgb = match on_voyage {
+        Some(voyage) => voyage.sun_on_saucer_rgb(t - VOYAGE_AT),
         None => {
             let star = sun.clock.sky_from_system().as_dquat()
                 * pbd_core::system::System::star_from_home(sun.clock);
-            pbd_core::system::sunlight_past(
-                at.translation.as_dvec3() - render.center,
-                DVec3::ZERO,
-                f64::from(pbd_app::planet::planet_radius()),
-                star,
-            ) as f32
+            let radius = f64::from(pbd_app::planet::planet_radius());
+            let air = (!pbd_app::sky::airless()).then(|| {
+                pbd_core::eclipse::Air::of_shell(radius, f64::from(pbd_app::sky::shell_share()))
+            });
+            let p = at.translation.as_dvec3() - render.center;
+            let d = (star - p).length();
+            pbd_core::eclipse::sun_seen(
+                p,
+                radius,
+                air.as_ref(),
+                (star - p) / d.max(1.0),
+                (pbd_core::system::STAR_RADIUS_M / d.max(pbd_core::system::STAR_RADIUS_M)).asin(),
+            )
         }
     };
+    let rgb = rgb.map(|c| c.clamp(0.0, 1.0) as f32);
+    let lit = (rgb[0] + rgb[1] + rgb[2]) / 3.0;
     let tenth = (lit * 10.0).round() as i8;
     if seen.0 != Some(tenth) {
         seen.0 = Some(tenth);
@@ -1521,25 +1537,73 @@ pub fn shade_saucer(
             intro.shown_t()
         );
     }
-    let k = lit.clamp(0.0, 1.0).max(SAUCER_SHADED_FLOOR);
+    // Lit as the near copy is (design 31): Bevy gives a face `albedo / pi`
+    // of the key light's lux times the camera's exposure, the terrain
+    // `albedo` times `SUN_NOW`; so the far copy's colour takes the ratio,
+    // and the two agree where one gives way to the other (it was some four
+    // times as bright, and the saucer jumped to full sun at 600 m).
+    let lux = key.iter().next().map_or(15_000.0, |l| l.illuminance);
+    let exposure = cameras
+        .iter()
+        .find(|(c, _)| c.is_active)
+        .and_then(|(_, e)| e.copied())
+        .unwrap_or_default()
+        .exposure();
+    let to_terrain = std::f32::consts::PI / (lux * exposure).max(1e-6);
+    // The star above the air, as the near copy's rows take it
+    // (`field_lit.wgsl`: `SUN_NOW / SUN_NORM` times what it sees).
+    let norm = pbd_core::sky_light::sun_norm();
+    let k: [f32; 3] = std::array::from_fn(|c| {
+        rgb[c].max(SAUCER_SHADED_FLOOR) * pbd_core::sky_light::SUN_NOW[c] / norm[c] * to_terrain
+    });
     for material in &parts {
         let Some(m) = materials.get(&material.0) else {
             continue;
         };
-        if (m.base_color.to_linear().red - k).abs() > 0.004
+        let was = m.base_color.to_linear();
+        if ((was.red - k[0]).abs() > 0.004
+            || (was.green - k[1]).abs() > 0.004
+            || (was.blue - k[2]).abs() > 0.004)
             && let Some(m) = materials.get_mut(&material.0)
         {
             // the sun's specular goes with it: a black hull under an
             // unshadowed sun still shines
-            m.base_color = Color::linear_rgb(k, k, k);
-            m.reflectance = 0.5 * k;
+            m.base_color = Color::linear_rgb(k[0], k[1], k[2]);
+            m.reflectance = (0.5 * lit * to_terrain).min(0.5);
         }
     }
     for mut lamp in &mut lamps {
-        let want = 600_000.0 * lit;
+        // in the terrain's units too, as the hull it lights
+        let want = 600_000.0 * lit * to_terrain;
         if (lamp.intensity - want).abs() > 1.0 {
             lamp.intensity = want;
         }
+    }
+}
+
+/// The star's disc as the live world sees it (design 31): a far system's
+/// star while its world is the engine's planet, Aubade's otherwise.
+pub fn star_disc(
+    intro: Res<IntroCutscene>,
+    now: Res<IntroNow>,
+    disc: Option<ResMut<pbd_app::field_light::StarDisc>>,
+) {
+    let Some(mut disc) = disc else {
+        return;
+    };
+    let want = intro
+        .voyage
+        .as_ref()
+        .filter(|_| intro.driving())
+        .zip(now.0.as_ref().and_then(|n| n.visit))
+        .and_then(|(voyage, k)| {
+            let landing = voyage.landings.get(k)?;
+            let star = voyage.bodies.get(landing.star)?;
+            let d = (star.center - landing.center).length();
+            Some((star.radius / d.max(star.radius)).asin())
+        });
+    if disc.0 != want {
+        disc.0 = want;
     }
 }
 

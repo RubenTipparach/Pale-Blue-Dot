@@ -154,13 +154,19 @@ fn tile_mean(sheet: &image::RgbImage, col: u32, row: u32) -> [f32; 3] {
 impl Palette {
     /// Read the eight biome sheets from `dir`.
     pub fn load(dir: &Path) -> Result<Self, String> {
+        Self::load_sheets(dir, BIOMES.map(sheet_name))
+    }
+
+    /// Read a world's own sheets from `dir`, one a biome in `Biome` order
+    /// (`world_looks.ron`'s `sheets`; `intro-cutscene` design 31).
+    pub fn load_sheets(dir: &Path, sheets: [&str; 8]) -> Result<Self, String> {
         let mut palette = Palette {
             ground: [[0.0; 3]; 8],
             earth: [[0.0; 3]; 8],
             stone: [[0.0; 3]; 8],
         };
-        for (i, biome) in BIOMES.iter().enumerate() {
-            let path = dir.join(format!("{}.png", sheet_name(*biome)));
+        for (i, name) in sheets.iter().enumerate() {
+            let path = dir.join(format!("{name}.png"));
             let sheet = image::open(&path)
                 .map_err(|error| format!("{}: {error}", path.display()))?
                 .to_rgb8();

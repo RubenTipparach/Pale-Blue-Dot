@@ -243,6 +243,14 @@ struct Home {
     frozen: Vec<Entity>,
 }
 
+impl LivePlanet {
+    /// The frame of landing `k`'s visit, once the route is planned (design
+    /// 31 turns its far sphere by it).
+    pub fn visit_frame(&self, k: usize) -> Option<VisitFrame> {
+        self.frames.get(k).copied()
+    }
+}
+
 /// The engine's planet through the cutscene (design 23t).
 #[derive(Resource, Default)]
 pub struct LivePlanet {

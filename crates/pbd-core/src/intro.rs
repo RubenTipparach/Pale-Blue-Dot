@@ -1865,6 +1865,48 @@ impl Voyage {
             .or(Some(visits.len().saturating_sub(1)))
     }
 
+    /// The star's light the saucer sees at `t`, per channel (design 31):
+    /// past the nearest world of the system it is in and that world's air
+    /// (`eclipse::sun_seen`; Tenebris's air and each landing's with air are
+    /// a shell of a fifth of its radius, as the sky draws them), 1 for the
+    /// whole disc above the air. From its own place on the route, in its
+    /// system's frame.
+    pub fn sun_on_saucer_rgb(&self, t: f64) -> [f64; 3] {
+        let (at, _) = self.saucer_at(t);
+        let Some(star) = self.bodies.iter().find(|b| b.star && b.sys == at.sys) else {
+            return [1.0; 3];
+        };
+        let Some(world) = self
+            .bodies
+            .iter()
+            .filter(|b| !b.star && b.sys == at.sys)
+            .min_by(|a, b| {
+                (a.center - at.p)
+                    .length()
+                    .total_cmp(&(b.center - at.p).length())
+            })
+        else {
+            return [1.0; 3];
+        };
+        let aired = world.id == self.bodies[0].id
+            || self
+                .landings
+                .iter()
+                .any(|l| l.id == world.id && l.air_rgb.is_some());
+        let air = aired.then(|| crate::eclipse::Air::of_shell(world.radius, 0.2));
+        let to_star = star.center - at.p;
+        let d = to_star.length();
+        let disc = (star.radius / d.max(star.radius)).asin();
+        crate::eclipse::sun_seen_from(
+            at.p,
+            world.center,
+            world.radius,
+            air.as_ref(),
+            to_star / d.max(1e-9),
+            disc,
+        )
+    }
+
     /// The share of Aubade's star the saucer sees at `t` past Tenebris
     /// (design 23l): 0 in its umbra, soft through the penumbra, 1 in full
     /// sun; 1 in another system, whose worlds cast no shadow yet. From its

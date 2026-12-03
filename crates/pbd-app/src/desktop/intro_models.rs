@@ -119,6 +119,8 @@ pub fn spawn_saucer(
             SaucerNear,
             pbd_app::field_light::LitByField,
             pbd_app::field_light::LitLikeTerrain,
+            // over the ground: its sun past the world and its air (design 31)
+            pbd_app::field_light::Aloft,
             Transform::default(),
             Visibility::Hidden,
             ChildOf(root),

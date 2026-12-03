@@ -13,10 +13,10 @@
 #import pbd::swim::{SwimRow, swim_body, swim_params, swim_tint}
 
 @group(#{MATERIAL_BIND_GROUP}) @binding(106) var<storage, read> swim_rows: array<SwimRow>;
-// Each mesh's field row (`field_lit.wgsl`'s `Field`, twelve vec4s), found by
+// Each mesh's field row (`field_lit.wgsl`'s `Field`, fourteen vec4s), found by
 // its `MeshTag`: a creature's wave is its tenth, its tint its eleventh.
 struct FieldRowRaw {
-    v: array<vec4<f32>, 12>,
+    v: array<vec4<f32>, 14>,
 }
 @group(#{MATERIAL_BIND_GROUP}) @binding(104) var<storage, read> field_rows: array<FieldRowRaw>;
 

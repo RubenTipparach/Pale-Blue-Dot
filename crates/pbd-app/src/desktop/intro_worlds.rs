@@ -1,6 +1,6 @@
 //! The worlds the intro's saucer comes down to (`intro-cutscene` design 9,
 //! 10, 14, 17, 23q and 23t), as seen from afar: the far worlds' spheres and
-//! Tenebris's in maps made from their generators (`tools/art/world_maps.py`),
+//! Tenebris's in maps baked from their generators (`body_albedo`, design 31),
 //! the catalog's bodies round the camera, each far system's star, the air
 //! round a world, the dust that streaks past between the stars, the
 //! photographs' flashes, and the pee break's trickle. Near a world the
@@ -255,14 +255,14 @@ pub fn spawn(
         // a far world's sphere, in its generator's map (Sequoia's is the catalog's, drawn by
         // the sky)
         if landing.sys > 0 {
-            let map = format!("bodies:map_{}_v1", landing.id);
             let night = landing.night;
             commands.spawn((
                 FarSphere(i),
                 WorldsUi,
                 Mesh3d(meshes.add(Sphere::new(1.0).mesh().uv(96, 48))),
+                // its map baked from its own ground (design 31,
+                // `intro_fade::dress`), not a hand-drawn one
                 MeshMaterial3d(materials.add(StandardMaterial {
-                    base_color_texture: Some(texture(assets, &map)),
                     emissive: if night {
                         LinearRgba::WHITE
                     } else {
@@ -303,8 +303,8 @@ pub fn spawn(
         HomeSphere,
         WorldsUi,
         Mesh3d(meshes.add(Sphere::new(1.0).mesh().uv(96, 48))),
+        // its map baked from its own ground (design 31, `intro_fade::dress`)
         MeshMaterial3d(materials.add(StandardMaterial {
-            base_color_texture: Some(texture(assets, "bodies:map_home")),
             perceptual_roughness: 1.0,
             reflectance: 0.0,
             ..default()
@@ -653,7 +653,7 @@ pub fn place(
             p: DVec3::ZERO,
         });
         t.translation = p;
-        // its map is laid as the planet frame's ground (`world_maps.py`): the
+        // its map is laid as the planet frame's ground (`body_albedo`): the
         // sphere's pole on the planet's +Y, the planet frame into this one
         t.rotation = (now.turn * intro.home_turn().inverse()).as_quat()
             * Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2);

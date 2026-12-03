@@ -1,0 +1,385 @@
+//! The worlds seen from afar, in their own ground's colours (`intro-cutscene`
+//! design 31; owner, 2026-12-03: "We need to bake the planet atlas as a
+//! texture and use that as albedo of planet material from a distance. Not
+//! make up pixel art textures").
+//!
+//! A world with a generator is drawn from afar as a sphere in a map baked
+//! from the world itself: for each texel, the ground the world map reads
+//! (`pbd_core::map::base_texel`: its altitude, biome and top block), in the
+//! world map's own colours for it (`world_map::Palette`: each top block in
+//! its tile's mean, from the sheets the world draws with), and the sea by its
+//! depth in the world's own water (`shallow_color` easing to `deep_color`
+//! over `shallow_depth_m`, the water pass's albedo). Laid as Bevy's UV
+//! sphere lays its texture, its pole the planet frame's +Y. Sampled linear
+//! with a mip chain: it is the world's colour, not a pixel picture.
+//!
+//! Baked on threads, once a generator, when first asked for; a body drawn
+//! before its bake is in keeps its material's flat colour.
+
+use bevy::asset::RenderAssetUsages;
+use bevy::image::{ImageAddressMode, ImageFilterMode, ImageSampler, ImageSamplerDescriptor};
+use bevy::pbr::{ExtendedMaterial, MaterialExtension};
+use bevy::prelude::*;
+use bevy::render::render_resource::{AsBindGroup, Extent3d, TextureDimension, TextureFormat};
+use bevy::shader::ShaderRef;
+use bevy::tasks::{AsyncComputeTaskPool, Task, block_on, futures_lite::future};
+use pbd_app::world_map::Palette;
+use pbd_core::planet_gen::TerrainConfig;
+use std::collections::BTreeMap;
+
+/// The map's size, texels: 1024 round the equator (a world of 7.2 km is
+/// 44 m a texel there), half as many from pole to pole.
+pub const WIDTH: u32 = 1024;
+pub const HEIGHT: u32 = 512;
+
+const LOOKS_RON: &str = include_str!("../../../../assets/config/world_looks.ron");
+
+#[derive(serde::Deserialize)]
+struct Looks {
+    worlds: Vec<WorldLook>,
+}
+
+/// The parts of a world's look (`world_looks.ron`) its far map reads.
+#[derive(serde::Deserialize)]
+struct WorldLook {
+    generator: u32,
+    #[serde(default)]
+    also: Vec<u32>,
+    sheets: (
+        String,
+        String,
+        String,
+        String,
+        String,
+        String,
+        String,
+        String,
+    ),
+    deep_color: (f32, f32, f32),
+    #[serde(default)]
+    shallow_color: Option<(f32, f32, f32)>,
+}
+
+/// What a world's far map is coloured from.
+#[derive(Clone, Debug)]
+struct Source {
+    /// Its biomes' sheets, in `Biome` order; none for Tenebris's own.
+    sheets: Option<[String; 8]>,
+    deep: [f32; 3],
+    shallow: [f32; 3],
+    shallow_depth_m: f32,
+}
+
+fn source(generator: u32) -> Result<Source, String> {
+    let path = pbd_app::paths::assets_dir().join("config/water.ron");
+    let water: pbd_app::config::WaterSettings = std::fs::read_to_string(&path)
+        .map_err(|e| format!("{}: {e}", path.display()))
+        .and_then(|t| ron::from_str(&t).map_err(|e| format!("{}: {e}", path.display())))?;
+    let looks: Looks = ron::from_str(LOOKS_RON).map_err(|e| e.to_string())?;
+    let v = |c: (f32, f32, f32)| [c.0, c.1, c.2];
+    Ok(
+        match looks
+            .worlds
+            .into_iter()
+            .find(|l| l.generator == generator || l.also.contains(&generator))
+        {
+            Some(l) => {
+                let s = l.sheets;
+                Source {
+                    sheets: Some([s.0, s.1, s.2, s.3, s.4, s.5, s.6, s.7]),
+                    deep: v(l.deep_color),
+                    shallow: l.shallow_color.map_or(water.shallow_color, v),
+                    shallow_depth_m: water.shallow_depth_m,
+                }
+            }
+            None => Source {
+                sheets: None,
+                deep: water.deep_color,
+                shallow: water.shallow_color,
+                shallow_depth_m: water.shallow_depth_m,
+            },
+        },
+    )
+}
+
+/// The way from the centre to texel `(col, row)`'s middle, planet frame,
+/// as Bevy's UV sphere lays its texture once its +Z is turned onto +Y.
+pub fn texel_direction(col: u32, row: u32, w: u32, h: u32) -> Vec3 {
+    let lat = std::f32::consts::FRAC_PI_2 - (row as f32 + 0.5) / h as f32 * std::f32::consts::PI;
+    let lon = (col as f32 + 0.5) / w as f32 * std::f32::consts::TAU;
+    let m = Vec3::new(lat.cos() * lon.cos(), lat.cos() * lon.sin(), lat.sin());
+    Vec3::new(m.x, m.z, -m.y).normalize()
+}
+
+fn to_srgb(l: f32) -> f32 {
+    let l = l.max(0.0);
+    255.0
+        * if l <= 0.003_130_8 {
+            l * 12.92
+        } else {
+            1.055 * l.powf(1.0 / 2.4) - 0.055
+        }
+}
+
+/// A world's far map, `w` by `h`, RGBA sRGB, row by row from the north.
+pub fn bake(generator: u32, w: u32, h: u32) -> Result<Vec<u8>, String> {
+    let cfg = TerrainConfig::for_generator(generator)
+        .ok_or_else(|| format!("no generator {generator}"))?;
+    let src = source(generator)?;
+    let dir = pbd_app::world_map::tileset_dir();
+    let palette = match &src.sheets {
+        Some(s) => Palette::load_sheets(&dir, std::array::from_fn(|i| s[i].as_str()))?,
+        None => Palette::load(&dir)?,
+    };
+    let threads = std::thread::available_parallelism()
+        .map_or(4, |n| n.get())
+        .clamp(1, 8) as u32;
+    let rows_each = h.div_ceil(threads);
+    let mut out = vec![0u8; (w * h * 4) as usize];
+    std::thread::scope(|scope| {
+        for (k, part) in out.chunks_mut((rows_each * w * 4) as usize).enumerate() {
+            let (cfg, src, palette) = (&cfg, &src, &palette);
+            scope.spawn(move || {
+                let first = k as u32 * rows_each;
+                for (i, px) in part.chunks_exact_mut(4).enumerate() {
+                    let (col, row) = (i as u32 % w, first + i as u32 / w);
+                    let t = pbd_core::map::base_texel(cfg, texel_direction(col, row, w, h));
+                    let c = if t.sea {
+                        let depth = (cfg.sea_level_m - t.altitude_m).max(0.0);
+                        let k = 1.0 - (-depth / src.shallow_depth_m.max(0.1)).exp();
+                        std::array::from_fn::<f32, 3, _>(|c| {
+                            to_srgb(src.shallow[c] + (src.deep[c] - src.shallow[c]) * k)
+                        })
+                    } else {
+                        palette.ground_colour(&t)
+                    };
+                    px[..3].copy_from_slice(&c.map(|v| v.round().clamp(0.0, 255.0) as u8));
+                    px[3] = 255;
+                }
+            });
+        }
+    });
+    Ok(out)
+}
+
+/// A baked map as an image: its mip chain, linear filtering, repeating
+/// round the equator.
+pub fn image(level0: &[u8], w: u32, h: u32) -> Image {
+    let (data, levels) = pbd_app::mips::chain(level0, w, h, true);
+    let mut image = Image::new(
+        Extent3d {
+            width: w,
+            height: h,
+            depth_or_array_layers: 1,
+        },
+        TextureDimension::D2,
+        Vec::new(),
+        TextureFormat::Rgba8UnormSrgb,
+        RenderAssetUsages::RENDER_WORLD,
+    );
+    image.data = Some(data);
+    image.texture_descriptor.mip_level_count = levels;
+    image.sampler = ImageSampler::Descriptor(ImageSamplerDescriptor {
+        address_mode_u: ImageAddressMode::Repeat,
+        address_mode_v: ImageAddressMode::ClampToEdge,
+        mag_filter: ImageFilterMode::Linear,
+        min_filter: ImageFilterMode::Linear,
+        mipmap_filter: ImageFilterMode::Linear,
+        ..default()
+    });
+    image
+}
+
+/// A far world's look (`far_body.wgsl`): lit as the terrain is, in its
+/// units, and drawn through the terrain's screen-door. `look.x` the share of
+/// it gone (0 whole), `look.y` the share of the star it sees (1 full sun).
+#[derive(Asset, AsBindGroup, Reflect, Debug, Clone)]
+pub struct FarBody {
+    #[uniform(100)]
+    pub look: Vec4,
+}
+
+impl Default for FarBody {
+    fn default() -> Self {
+        Self {
+            look: Vec4::new(0.0, 1.0, 0.0, 0.0),
+        }
+    }
+}
+
+impl MaterialExtension for FarBody {
+    fn fragment_shader() -> ShaderRef {
+        "shaders/far_body.wgsl".into()
+    }
+}
+
+/// The material a far world is drawn in.
+pub type FarBodyMaterial = ExtendedMaterial<StandardMaterial, FarBody>;
+
+/// A far world's material from the standard one it had: its glow kept, its
+/// map to come from its bake.
+pub fn far_body(base: &StandardMaterial) -> FarBodyMaterial {
+    FarBodyMaterial {
+        base: StandardMaterial {
+            base_color: Color::WHITE,
+            base_color_texture: None,
+            perceptual_roughness: 1.0,
+            reflectance: 0.0,
+            ..base.clone()
+        },
+        extension: FarBody::default(),
+    }
+}
+
+/// The far maps baked and being baked, by generator, and the materials
+/// that wait for them.
+/// A bake under way: the map and the seconds it took, or why it failed.
+type Baking = Task<Result<(Vec<u8>, f64), String>>;
+
+#[derive(Resource, Default)]
+pub struct BodyAlbedos {
+    ready: BTreeMap<u32, Handle<Image>>,
+    baking: BTreeMap<u32, Baking>,
+    waiting: Vec<(u32, AssetId<FarBodyMaterial>)>,
+}
+
+impl BodyAlbedos {
+    /// Bake `generator`'s map if it is not baked or baking.
+    pub fn want(&mut self, generator: u32) {
+        if self.ready.contains_key(&generator) || self.baking.contains_key(&generator) {
+            return;
+        }
+        let task = AsyncComputeTaskPool::get().spawn(async move {
+            let started = std::time::Instant::now();
+            bake(generator, WIDTH, HEIGHT).map(|m| (m, started.elapsed().as_secs_f64()))
+        });
+        self.baking.insert(generator, task);
+    }
+
+    /// Give `material` `generator`'s map as its albedo once it is baked
+    /// (at once if it is).
+    pub fn wear(&mut self, generator: u32, material: AssetId<FarBodyMaterial>) {
+        self.want(generator);
+        self.waiting.push((generator, material));
+    }
+
+    /// A generator's map, if it is baked.
+    pub fn get(&self, generator: u32) -> Option<&Handle<Image>> {
+        self.ready.get(&generator)
+    }
+}
+
+/// Take in what has been baked, and dress the materials waiting for it.
+pub fn take_bakes(
+    albedos: Option<ResMut<BodyAlbedos>>,
+    mut images: ResMut<Assets<Image>>,
+    mut materials: ResMut<Assets<FarBodyMaterial>>,
+) {
+    let Some(mut albedos) = albedos else {
+        return;
+    };
+    let albedos = &mut *albedos;
+    let done: Vec<u32> = albedos
+        .baking
+        .iter_mut()
+        .filter_map(|(g, task)| task.is_finished().then_some(*g))
+        .collect();
+    for generator in done {
+        let Some(task) = albedos.baking.remove(&generator) else {
+            continue;
+        };
+        match block_on(future::poll_once(task)) {
+            Some(Ok((map, secs))) => {
+                let image = image(&map, WIDTH, HEIGHT);
+                let bytes = image.data.as_ref().map_or(0, Vec::len);
+                info!(
+                    "BODY_ALBEDO generator {generator}: {WIDTH} x {HEIGHT} baked in {:.0} ms, {:.2} MB with its mips",
+                    secs * 1000.0,
+                    bytes as f64 / (1024.0 * 1024.0)
+                );
+                albedos.ready.insert(generator, images.add(image));
+            }
+            Some(Err(e)) => warn!("BODY_ALBEDO generator {generator}: {e}"),
+            None => {}
+        }
+    }
+    albedos.waiting.retain(|(generator, id)| {
+        let Some(map) = albedos.ready.get(generator) else {
+            return true;
+        };
+        if let Some(m) = materials.get_mut(*id) {
+            m.base.base_color_texture = Some(map.clone());
+        }
+        false
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The map is the world's own ground: its sea where the generator puts
+    /// sea, in the world's own water, and its land in its own sheets.
+    #[test]
+    fn the_map_is_the_worlds_own_ground() {
+        let (w, h) = (64, 32);
+        let map = bake(1003, w, h).expect("Sequoia bakes");
+        let cfg = TerrainConfig::for_generator(1003).unwrap();
+        let src = source(1003).unwrap();
+        let mut sea = 0;
+        for row in 0..h {
+            for col in 0..w {
+                let t = pbd_core::map::base_texel(&cfg, texel_direction(col, row, w, h));
+                let i = ((row * w + col) * 4) as usize;
+                let px = [map[i], map[i + 1], map[i + 2]];
+                if t.sea {
+                    sea += 1;
+                    let deep = src.deep.map(|c| to_srgb(c).round() as u8);
+                    let shallow = src.shallow.map(|c| to_srgb(c).round() as u8);
+                    for c in 0..3 {
+                        let (lo, hi) = (deep[c].min(shallow[c]), deep[c].max(shallow[c]));
+                        assert!(px[c] >= lo.saturating_sub(1) && px[c] <= hi + 1, "{px:?}");
+                    }
+                }
+            }
+        }
+        assert!(sea > 0 && sea < w * h, "Sequoia has land and sea");
+        // Sequoia's deep sea is near black-green (its `deep_color`), not
+        // the mint (42, 102, 85) the old hand-drawn map gave it
+        let deep = src.deep.map(|c| to_srgb(c).round() as u8);
+        assert!(deep[1] < 60, "{deep:?}");
+    }
+
+    /// A far world is lit with the terrain's own numbers (`far_body.wgsl`),
+    /// and masked by the terrain's own screen-door.
+    #[test]
+    fn a_far_world_is_lit_as_the_terrain_is() {
+        let shader = include_str!("../../../../assets/shaders/far_body.wgsl").replace("\r\n", "\n");
+        let [r, g, b] = pbd_core::sky_light::SUN_NOW;
+        assert!(shader.contains(&format!(
+            "const SUN_NOW = vec3<f32>({r:.2}, {g:.2}, {b:.2});"
+        )));
+        let [r, g, b] = pbd_core::sky_light::AMBIENT_FLOOR;
+        assert!(shader.contains(&format!(
+            "const AMBIENT_FLOOR = vec3<f32>({r:.3}, {g:.3}, {b:.3});"
+        )));
+        let terrain =
+            include_str!("../../../../assets/shaders/field_lit.wgsl").replace("\r\n", "\n");
+        let body = |s: &str| {
+            let i = s.find("fn bayer4").expect("a bayer4");
+            let j = s[i..].find("\n}\n").expect("its end");
+            s[i..i + j].to_string()
+        };
+        assert_eq!(body(&shader), body(&terrain));
+        assert!(shader.contains("if bayer4(in.position.xy) < look.x {"));
+    }
+
+    /// Where Bevy's sphere puts a texel: its north pole up, its seam at +X.
+    #[test]
+    fn the_map_is_laid_as_the_sphere_lays_it() {
+        assert!(texel_direction(0, 0, 64, 32).y > 0.99);
+        assert!(texel_direction(0, 31, 64, 32).y < -0.99);
+        let seam = texel_direction(0, 16, 1024, 32);
+        assert!(seam.x > 0.99, "{seam}");
+    }
+}

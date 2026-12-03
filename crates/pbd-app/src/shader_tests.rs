@@ -1193,7 +1193,7 @@ fn the_body_wave_module_compiles_and_the_school_vertex_stage_imports_it() {
     // `baked-models` design 7: the creature's wave and tint are its field
     // row's tenth and eleventh vec4s, as `FieldRow` packs them and
     // `field_lit.wgsl`'s `Field` declares them.
-    assert!(vertex.contains("@binding(104)") && vertex.contains("array<vec4<f32>, 12>"));
+    assert!(vertex.contains("@binding(104)") && vertex.contains("array<vec4<f32>, 14>"));
     assert!(vertex.contains("field_row.v[9]") && vertex.contains("field_row.v[10]"));
     let lit = include_str!("../../../assets/shaders/field_lit.wgsl");
     let field = &lit[lit.find("struct Field {").unwrap()..];
@@ -1208,12 +1208,15 @@ fn the_body_wave_module_compiles_and_the_school_vertex_stage_imports_it() {
         .map(str::trim)
         .filter(|l| l.ends_with(',') && !l.starts_with("//"))
         .collect();
-    assert_eq!(members.len(), 10, "{members:?}");
+    assert_eq!(members.len(), 11, "{members:?}");
     assert!(members[7].starts_with("swim:") && members[8].starts_with("tint:"));
     // `hammers` design 0: a struck piece's noise cutaway, the twelfth.
     assert!(members[9].starts_with("build:"));
+    // `intro-cutscene` design 31: over a world, its sun and the city's glow,
+    // the thirteenth and fourteenth.
+    assert!(members[10].starts_with("aloft: array<vec4<f32>, 2>"));
     assert!(members[2].starts_with("fade:"));
-    assert_eq!(crate::field_light::FIELD_ROW_VEC4S, 12);
+    assert_eq!(crate::field_light::FIELD_ROW_VEC4S, 14);
     // The attributes it reads are the ones `FieldLit::specialize` lays out.
     for location in [
         "@location(10) swim_axes",

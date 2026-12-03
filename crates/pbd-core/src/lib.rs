@@ -17,6 +17,7 @@ pub mod cooking;
 pub mod daylight;
 pub mod dig;
 pub mod drops;
+pub mod eclipse;
 pub mod economy;
 pub mod ecumenopolis;
 pub mod edits;

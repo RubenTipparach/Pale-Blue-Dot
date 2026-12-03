@@ -2888,6 +2888,64 @@ also needs Fire and is a trunk leaf.
       the saucer in Metropoline's run, before and after
       (`docs/screenshots/intro-engine/r6-light-*`).
 
+    - **As built and measured** (M4 Max, fast build, a window at 2880 by
+      1800, `PBD_INTRO_SHOTS`; stills `docs/screenshots/intro-engine/r6-light-*`
+      and the contact sheet):
+      - `pbd_core::eclipse::sun_seen` (24 bands, 64 steps a ray) costs 3.4
+        microseconds a call; `field_light::see_the_sun` calls it once per
+        `Aloft` or `InOrbit` root a frame (the saucer and the thirteen
+        garden-ring roots: about 50 microseconds). Climbing straight up
+        with the star 15 degrees under the local horizon of a 4.8 km world,
+        the light goes from 0 at 100 m through red (0.28, 0.17, 0.05) at
+        200 m and (0.75, 0.65, 0.46) at 500 m to whole at 1,200 m.
+      - **A second finding, the far copy's brightness.** With both copies
+        on one rule the near-to-far switch at 600 m still jumped: the far
+        copy is lit by Bevy's 15,000 lux key light, which gives a face
+        `albedo / pi` times the lux times the camera's exposure, about 4.6
+        times the terrain's `albedo * SUN_NOW`. The far copy's colour (and
+        its hull lamp) now takes that ratio, read from the key light and
+        the camera each frame, so it is lit in the terrain's units.
+        The same ratio is why the far worlds read several times brighter
+        than their own ground up close (Sequoia's sea 0.26 against 0.027
+        in linear green, the same frame pair): they are drawn by
+        `far_body.wgsl` in the terrain's units, the key light's way and
+        colour at `SUN_NOW`, over the ambient floor, times the share of
+        the star they see.
+      - The saucer in the recording's run: at 600 m the near copy now
+        takes 0.95 of the star where the far copy takes 0.97 (it was dark
+        against 1.00). Entering Tenebris's shadow, the light fell from 0.93
+        to 0 over 1.5 s (57.0 to 58.5 s; it was 0.6 s), red last; leaving
+        it the rise is still about 0.5 s (61.5 to 62.0 s): the saucer
+        crosses the shadow's edge at about a kilometre a second there, and
+        the air and the star's disc together are some 1.3 km wide. Slower
+        is the route's to give, and is not changed here.
+      - The garden rings: the stations past the terminator take the star
+        through the penumbra (0.09 to 0.98 between two of them on one
+        frame), where the local horizon's cut gave them none.
+      - **The bake**: 1024 by 512 a world, on threads, 265 ms (Sequoia,
+        1003) to 735 ms (Solaria, 3003), all five while the black hold
+        builds the worlds; 2.67 MB each with its mip chain, 13.3 MB for the
+        cutscene's five on the GPU (the CPU copy is dropped after upload).
+        Outside the cutscene only Sequoia's is baked, once, when the sky
+        spawns it. Frame cost: `far_body.wgsl` does less than Bevy's PBR
+        it replaces on the same spheres, and the fade sphere is drawn only
+        for the second of a fade; not measured with `--frame-log` (no
+        sitting was free of the other agents' builds).
+      - **The far world matches the near one**: its continents where the
+        engine's are (turned by the visit's frame), its sea black-green,
+        its land the sheets' tan. What still differs as the cross-fade
+        runs: the far sphere has no clouds and no lit air over it, and the
+        star stands up to 30 degrees from where it lights the visit (the
+        route's frame search moves the time of day that much at most).
+      - **Metropoline's city on the saucer**: at the run's height (95 m
+        over the ground) the saucer takes (0.12, 0.075, 0.033) from the
+        city, (0.025, 0.016, 0.007) at 400 m, 0.01 at 7 km, none by day or
+        over the sea. Its dome, rim and underside read warm in the run;
+        its upper hull is the `iron` texture, 5% albedo in linear light, so
+        it stays nearly black under any light this soft: a lighter hull, or
+        a specular hull mirroring the towers, is the next step and is
+        written here, not taken.
+
 32. **Metropoline's traffic, mocked up for the owner (M42)** (the owner,
     2026-12-03: "if you can make a document mocking up various shuttles and
     flying cars and frieghters in metropoline I would appreciate it, so I can

@@ -1,6 +1,7 @@
 mod arrival;
 mod automation;
 mod boat;
+mod body_albedo;
 mod breeding;
 mod build_mode;
 mod character_ui;
@@ -27,6 +28,7 @@ mod guide;
 mod hud;
 mod intro;
 mod intro_camp;
+mod intro_fade;
 mod intro_models;
 mod intro_planet;
 mod intro_shots;
@@ -2297,6 +2299,8 @@ pub fn run(args: &[String]) {
     .add_plugins(pbd_app::water_flow::WaterFlowPlugin)
     .add_plugins(MaterialPlugin::<scene::StarMaterial>::default())
     .add_plugins(MaterialPlugin::<intro_models::BeamMaterial>::default())
+    .add_plugins(MaterialPlugin::<body_albedo::FarBodyMaterial>::default())
+    .init_resource::<body_albedo::BodyAlbedos>()
     .add_systems(
         Startup,
         (
@@ -2707,6 +2711,18 @@ pub fn run(args: &[String]) {
             intro_worlds::place
                 .after(intro::settle)
                 .after(scene::center_stars)
+                .before(bevy::transform::TransformSystems::Propagate),
+            // The far worlds in their own colours, and their fixed-time
+            // cross-fade with the engine's planet (design 31).
+            (
+                intro::star_disc,
+                intro_fade::dress,
+                body_albedo::take_bakes,
+                intro_fade::orient,
+                intro_fade::cross_fade,
+            )
+                .chain()
+                .after(intro_worlds::place)
                 .before(bevy::transform::TransformSystems::Propagate),
             // Solaria's garden rings (`intro-cutscene` design 26)
             garden_rings::sync
