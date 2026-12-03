@@ -3632,7 +3632,13 @@ fn autosave(
     mut save: ResMut<WorldSave>,
     mut due: Local<f32>,
     space: pbd_app::SimSpace,
+    intro: Option<Res<intro::IntroCutscene>>,
 ) {
+    // Never while the intro cutscene has the walker (`intro-cutscene` design
+    // 35): its worlds push the body about; it writes the camp at its end.
+    if intro.is_some_and(|i| i.driving()) {
+        return;
+    }
     let opening = screen.is_changed() && *screen != menu::Screen::Playing;
     *due -= time.delta_secs();
     if !opening && *due > 0.0 {

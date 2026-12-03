@@ -362,3 +362,11 @@ now." Written up in the design before code.
   owner's look at them.
 - [ ] 34.8 The far worlds' low legs floored over their real ground, once
   their frames are worked out with the route rather than after it.
+
+## 35. The walker's saved place after the cutscene (design 35)
+
+- [x] 35.1 No pose autosaved while the cutscene drives; the walker put back
+  at the camp at its end and that pose saved at once.
+- [x] 35.2 A save with the walker over 1,500 m above its ground opens with
+  it on the ground; `a_walker_saved_far_over_its_ground_opens_on_it`.
+- [x] 35.3 `record_game_mac.py` deletes the save where the game keeps it.

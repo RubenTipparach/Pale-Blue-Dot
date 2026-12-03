@@ -135,6 +135,10 @@ struct Saved {
     /// local (sim) origin in between changes nothing.
     origin_scene: DVec3,
     roots: HashMap<Entity, Vec3>,
+    /// The walker at the camp, in the planet's frame, as the save writes it
+    /// (design 35): put back when the cutscene ends, whatever its worlds did
+    /// to the body while it played.
+    walker: Option<pbd_app::walking::RestoredPose>,
 }
 
 /// The intro cutscene's timeline.
@@ -527,10 +531,17 @@ pub fn save_roots(world: &mut World) {
         Without<Camera3d>,
     )>();
     let roots: HashMap<Entity, Vec3> = roots.iter(world).map(|(e, t)| (e, t.translation)).collect();
-    info!("INTRO_SAVED {} roots", roots.len());
+    let walker = walker_pose(world);
+    info!(
+        "INTRO_SAVED {} roots, the walker {}",
+        roots.len(),
+        walker.map_or(String::new(), |w| pbd_app::place::Place::of(w.position)
+            .line())
+    );
     world.resource_mut::<IntroCutscene>().saved = Some(Saved {
         origin_scene: origin + physics,
         roots,
+        walker,
     });
 }
 
@@ -684,6 +695,59 @@ pub fn timed_shots(
 /// Done or skipped: the screen back to play, the clock running again, the
 /// cutscene's own things gone, and the roots and render origin put back as
 /// they were, so the camera returns to the walker in the frame it left.
+/// The walker's place in the planet's frame and its view, as a save writes
+/// them (`world-frames`: never local).
+fn walker_pose(world: &mut World) -> Option<pbd_app::walking::RestoredPose> {
+    let (heading, pitch) = world
+        .get_resource::<pbd_app::walking::WalkingState>()?
+        .view();
+    let origin = pbd_app::sim_origin::origin_of(world);
+    let mut walkers = world.query_filtered::<&Position, With<pbd_app::walking::Walker>>();
+    let local = walkers.iter(world).next()?.0;
+    Some(pbd_app::walking::RestoredPose {
+        position: origin.query_point(local),
+        heading,
+        pitch,
+    })
+}
+
+/// The walker put back at the camp when the cutscene ends (design 35, the
+/// owner: a world saved just after it reloaded with the walker 4.8 km up):
+/// while it played, the live planet was each far world in turn, and the
+/// walker's body was pushed out onto that world's ground (Metropoline's
+/// 9,600 m radius is 4,800 m over home's). Its place is written to the
+/// save at once, so a quit straight after keeps the camp.
+fn put_walker_back(world: &mut World, pose: pbd_app::walking::RestoredPose) {
+    if world
+        .get_resource::<pbd_app::walking::WalkingState>()
+        .is_none()
+    {
+        return;
+    }
+    pbd_app::walking::restore(world, pose);
+    let selected = world
+        .get_resource::<pbd_app::hotbar::Hotbar>()
+        .map_or(0, |h| h.selected());
+    let seconds = world
+        .get_resource::<pbd_app::sky::Sun>()
+        .map_or(f64::NAN, |s| s.clock.seconds);
+    if let Some(mut save) = world.get_resource_mut::<pbd_app::saves::WorldSave>() {
+        save.snapshot(
+            pbd_app::saves::Pose {
+                position: pose.position,
+                heading: pose.heading,
+                pitch: pose.pitch,
+                selected,
+            },
+            seconds,
+        );
+    }
+    info!(
+        "INTRO_WALKER back at the camp {}",
+        pbd_app::place::Place::of(pose.position).line()
+    );
+}
+
 pub fn finish(world: &mut World) {
     let done = world
         .get_resource::<IntroCutscene>()
@@ -804,6 +868,9 @@ pub fn finish(world: &mut World) {
         "INTRO_RESTORED {restored} roots, origin moved {:.0} m",
         delta.length()
     );
+    if let Some(pose) = saved.walker {
+        put_walker_back(world, pose);
+    }
 }
 
 /// How high over the camp's horizon the sun stands at the cutscene's

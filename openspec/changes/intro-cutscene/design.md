@@ -3483,6 +3483,39 @@ also needs Fire and is a trunk leaf.
         low legs are slerped but not floored over their real ground (task
         34.8).
 
+35. **The walker's saved place after the cutscene** (found recording v3,
+    2026-12-03; the coordinator, for the owner: "a world saved just after
+    INTRO_DONE reloads with the walker about 4.8 km up").
+    - *Finding.* A take loaded the world the take before had saved a second
+      after `INTRO_DONE` (`tools/record_game_mac.py` deleted the save under
+      the binary's folder, but the game keeps it under its working
+      directory), and its walker spawned 4,847.6 m over the ground, the
+      camp floating in black. While the cutscene plays, the live planet is
+      each far world in turn; the walker's body stays in the physics world
+      and is pushed out onto that world's ground. Metropoline's radius is
+      9,600 m, 4,800 m over home's, which is the height it was saved at. The
+      autosave kept writing the walker's place all the while, and nothing
+      put the body back.
+    - *The change.*
+      - The autosave writes no pose while the cutscene drives
+        (`IntroCutscene::driving`).
+      - `save_roots` notes the walker's place (planet frame, as a save
+        writes it) with the roots; `finish` puts the body back there with
+        `walking::restore` and writes that pose to the save at once
+        (`INTRO_WALKER back at the camp`).
+      - A save that already holds the bad place opens with the walker stood
+        on the ground under it: a restored walker more than
+        `walking::RESTORED_ALOFT_M` (1,500 m) over its ground is placed on
+        it (`WALKER_RESTORED`). The world itself is untouched; nothing is
+        reset.
+      - The record script deletes the save where the game keeps it.
+    - *Test*: `a_walker_saved_far_over_its_ground_opens_on_it` (a pose
+      31 m up opens where it was, one 4,847.6 m up opens on the ground).
+      The cutscene's own put-back is checked in the game (quit three
+      seconds after `INTRO_DONE`, reopen: the walker on the camp's ground);
+      an app test of the whole cutscene is not written, as it needs the
+      voyage's worlds built.
+
 ## Open questions (recommendations taken, ask only with screenshots)
 
 - Bedroll recipe: 6 fibre (recommended) or fibre and a hide.
