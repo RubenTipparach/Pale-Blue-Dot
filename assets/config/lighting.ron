@@ -30,6 +30,10 @@
     dither: 1.0,
     // A lantern's panes and a flame, HDR.
     lamp_glow: 6.0,
+    // The night sky's fill on the ground, props and craft (the moon's and the
+    // stars' light) against the mockup's 1, by the night's share; day and dusk
+    // keep theirs, and the sky drawn is not changed (`intro-cutscene` design 34).
+    night_sky_fill: 2.5,
     // L3: contact-hardening sun shadows (PCSS lite) in the two finest
     // cascades. The sun's size against the real one (owner: x12), and how
     // much wider it looks under a full deck (the mockup had 5; the game's rain

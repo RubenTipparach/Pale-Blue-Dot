@@ -1390,6 +1390,8 @@ pub(crate) fn sky_sh_pair(e: f32) -> [Vec4; 18] {
     let x = (e.clamp(-1.0, 1.0) + 1.0) * 0.5 * N as f32;
     let k = (x.floor() as usize).min(N - 1);
     let t = x - k as f32;
+    // the night sky's fill raised by its gain (`LightingSettings::night_sky_fill`)
+    let night = 1.0 + (night_sky_fill() - 1.0) * pbd_core::sky_light::night(e);
     // No air, no sky to light from (`intro-cutscene` 23y): an airless world's
     // shade is lit only by a faint scatter off its own ground, so its
     // shadows are hard and its sides take no sky's colour.
@@ -1401,7 +1403,23 @@ pub(crate) fn sky_sh_pair(e: f32) -> [Vec4; 18] {
         crate::sky::air_now().sky_light
     }
     .extend(1.0);
-    std::array::from_fn(|i| table[k][i].lerp(table[k + 1][i], t) * sky)
+    std::array::from_fn(|i| table[k][i].lerp(table[k + 1][i], t) * sky * night)
+}
+
+/// The night sky's fill's gain, as `f32` bits (`LightingSettings::
+/// night_sky_fill`, design 34): read by [`sky_sh_pair`], which the weather's
+/// threads call too.
+static NIGHT_SKY_FILL: std::sync::atomic::AtomicU32 =
+    std::sync::atomic::AtomicU32::new(0x3f80_0000);
+
+/// Set the night sky's fill's gain (`lighting.ron`).
+pub fn set_night_sky_fill(gain: f32) {
+    NIGHT_SKY_FILL.store(gain.to_bits(), std::sync::atomic::Ordering::Relaxed);
+}
+
+/// The night sky's fill's gain.
+pub fn night_sky_fill() -> f32 {
+    f32::from_bits(NIGHT_SKY_FILL.load(std::sync::atomic::Ordering::Relaxed))
 }
 
 /// What is left of the sky's light on a world with no air.

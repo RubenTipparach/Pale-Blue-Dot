@@ -1868,6 +1868,13 @@ pub struct LightingSettings {
     /// A lantern's panes and a flame, as HDR: bright enough to bloom (the
     /// mockup's 6).
     pub lamp_glow: f32,
+    /// The night sky's fill on what it lights (the moon's and the stars'
+    /// light in the sky's SH, `pbd_core::sky_light::sky_radiance`) against
+    /// the mockup's, a gain by the night's share, so day and dusk are as
+    /// they were (`intro-cutscene` design 34, the owner: "Bump ambient light
+    /// up at night time as well"). Terrain, props and craft alike; the sky
+    /// drawn is not changed.
+    pub night_sky_fill: f32,
     /// L3: contact-hardening sun shadows in the two finest cascades (PCSS
     /// lite). Off keeps today's 3 x 3 filter. `PBD_SOFT_SHADOWS=0` forces
     /// it off for A/B runs.
@@ -1919,6 +1926,7 @@ impl Default for LightingSettings {
             cover_desaturate: 0.15,
             dither: 1.0,
             lamp_glow: 6.0,
+            night_sky_fill: 1.0,
             soft_shadows: true,
             sun_size: 12.0,
             shadow_cover_soften: 2.0,
@@ -1955,6 +1963,7 @@ impl Validated for LightingSettings {
                 self.cover_desaturate,
                 self.dither,
                 self.lamp_glow,
+                self.night_sky_fill,
                 self.sun_size,
                 self.shadow_cover_soften,
                 self.reflection_reach_m,
@@ -2300,7 +2309,11 @@ impl Plugin for ConfigPlugin {
             .insert_resource(load::<WeatherSettings>("weather"))
             .insert_resource(load::<ScatterSettings>("scatter"))
             .insert_resource(load::<ColumnSettings>("column"))
-            .insert_resource(load::<LightingSettings>("lighting"))
+            .insert_resource({
+                let lighting = load::<LightingSettings>("lighting");
+                crate::planet::set_night_sky_fill(lighting.night_sky_fill);
+                lighting
+            })
             .insert_resource(AtmosphereConfig(load("atmosphere")))
             .insert_resource(VehiclesConfig(load("vehicles")))
             .insert_resource(FaunaConfig(load("fauna")))
