@@ -33,6 +33,7 @@ mod intro_models;
 mod intro_planet;
 mod intro_shots;
 mod intro_talk;
+mod intro_vortex;
 mod intro_worlds;
 mod join_ui;
 mod kitchen;
@@ -2299,6 +2300,7 @@ pub fn run(args: &[String]) {
     .add_plugins(pbd_app::water_flow::WaterFlowPlugin)
     .add_plugins(MaterialPlugin::<scene::StarMaterial>::default())
     .add_plugins(MaterialPlugin::<intro_models::BeamMaterial>::default())
+    .add_plugins(MaterialPlugin::<intro_vortex::VortexMaterial>::default())
     .add_plugins(MaterialPlugin::<body_albedo::FarBodyMaterial>::default())
     .init_resource::<body_albedo::BodyAlbedos>()
     .add_systems(
@@ -2676,6 +2678,8 @@ pub fn run(args: &[String]) {
             intro::stage_people,
             intro::stage_sound,
             intro::stage_after,
+            intro_vortex::build_vortex,
+            intro_vortex::stage_vortex,
             intro_camp::seal,
             intro_camp::hide_readout,
             intro::hint,

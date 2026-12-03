@@ -13,10 +13,6 @@ const SAUCER_GLB: &[u8] = include_bytes!("../../../../assets/models/props/saucer
 const SAUCER_RON: &str = include_str!("../../../../assets/models/props/saucer.ron");
 const CABIN_GLB: &[u8] = include_bytes!("../../../../assets/models/props/cabin.glb");
 const CABIN_RON: &str = include_str!("../../../../assets/models/props/cabin.ron");
-const VORTEX_GLB: &[u8] = include_bytes!("../../../../assets/models/props/vortex.glb");
-const VORTEX_RON: &str = include_str!("../../../../assets/models/props/vortex.ron");
-const POWER_GLB: &[u8] = include_bytes!("../../../../assets/models/props/power_props.glb");
-const POWER_RON: &str = include_str!("../../../../assets/models/props/power_props.ron");
 
 /// The beam's mint (M41's 0x9ff7d0), linear.
 const MINT: LinearRgba = LinearRgba::rgb(0.345, 0.930, 0.630);
@@ -587,137 +583,6 @@ pub fn glow_material(alpha: f32) -> StandardMaterial {
     }
 }
 
-/// The vortex machines' own fill, as emissive over their texture.
-const VORTEX_FILL: f32 = 0.55;
-
-/// A machine of the vortex: its era, its baked meshes, its scale.
-type Machine = (usize, Vec<(Mesh, PartRow)>, f32);
-
-/// The vortex's tunnel, turned and slid down its length as the eras pass.
-#[derive(Component)]
-pub struct VortexTunnel;
-
-/// One of the vortex's machines: its era, its place in the era, how many
-/// fly with it.
-#[derive(Component)]
-pub struct Flyer {
-    pub era: usize,
-    pub k: usize,
-    pub n: usize,
-}
-
-/// Spawn the vortex under `root` (its z down the tunnel toward the eye):
-/// the tunnel, and the eras' machines, hidden until each flies. The first
-/// era flies the game's own baked props (the windmill, the water mill, the
-/// power pole and the electric lamp); the rest the stand-ins of `vortex.ron`. Lit
-/// by its own lamp at the eye (no light field reaches it).
-pub fn spawn_vortex(
-    commands: &mut Commands,
-    root: Entity,
-    assets: &AssetServer,
-    meshes: &mut Assets<Mesh>,
-    materials: &mut Assets<StandardMaterial>,
-) {
-    // the props of each machine, as groups of baked meshes
-    let mut machines: Vec<Machine> = Vec::new();
-    let power = parts(POWER_GLB, POWER_RON, "power_props");
-    for (set, prefixes) in [
-        (&power, &["windmill"][..]),
-        (&power, &["water_mill"][..]),
-        (&power, &["power_pole"][..]),
-        (&power, &["electric_lamp"][..]),
-    ] {
-        let group: Vec<(Mesh, PartRow)> = set
-            .iter()
-            .filter(|(_, r)| prefixes.iter().any(|p| r.part.starts_with(p)))
-            .cloned()
-            .collect();
-        let top = group.iter().map(|(_, r)| r.height_m).fold(0.5, f32::max);
-        machines.push((0, group, 3.4 / top));
-    }
-    for (mesh, row) in parts(VORTEX_GLB, VORTEX_RON, "vortex") {
-        if row.part == "tunnel" {
-            let mut look = material(assets, &row, 0.0, None);
-            look.unlit = true;
-            look.alpha_mode = AlphaMode::Add;
-            commands.spawn((
-                VortexTunnel,
-                Mesh3d(meshes.add(mesh)),
-                MeshMaterial3d(materials.add(look)),
-                Transform::from_rotation(Quat::from_rotation_x(std::f32::consts::FRAC_PI_2)),
-                ChildOf(root),
-            ));
-            continue;
-        }
-        let era = row.part.trim_start_matches("era").parse().unwrap_or(1);
-        // a machine of several meshes (`<machine>__<texture>`) flies as one
-        let name = row.model.split("__").next().unwrap_or("").to_string();
-        if let Some(m) = machines.iter_mut().find(|m| {
-            m.0 == era
-                && m.1
-                    .first()
-                    .is_some_and(|(_, r)| r.model.split("__").next() == Some(name.as_str()))
-        }) {
-            m.1.push((mesh, row));
-            continue;
-        }
-        machines.push((era, vec![(mesh, row)], 3.8));
-    }
-    let count = |era: usize| machines.iter().filter(|m| m.0 == era).count();
-    let mut k_of = [0usize; 5];
-    let counts: Vec<usize> = (0..5).map(count).collect();
-    for (era, group, scale) in machines {
-        let k = k_of[era];
-        k_of[era] += 1;
-        let flyer = commands
-            .spawn((
-                Flyer {
-                    era,
-                    k,
-                    n: counts[era],
-                },
-                Transform::from_scale(Vec3::splat(scale)),
-                Visibility::Hidden,
-                ChildOf(root),
-            ))
-            .id();
-        for (mesh, row) in group {
-            // the sails and the wheel are baked round their own axles
-            // (`desktop/power.rs`'s HUB and AXLE)
-            let axle = match row.part.as_str() {
-                "windmill_sails" => Vec3::new(0.0, 4.1, 1.05),
-                "water_mill_wheel" => Vec3::new(1.8, 0.9, 0.0),
-                _ => Vec3::ZERO,
-            };
-            // its own light (design 23p): out in the tunnel no field and no sun
-            // reaches it, so a machine carries a soft fill of its own colours (M41's
-            // hemisphere light) besides the lamp at the eye
-            let mut look = material(assets, &row, 0.0, None);
-            if look.emissive_texture.is_none() {
-                look.emissive_texture = look.base_color_texture.clone();
-                look.emissive = LinearRgba::rgb(VORTEX_FILL, VORTEX_FILL, VORTEX_FILL);
-            }
-            commands.spawn((
-                Mesh3d(meshes.add(mesh)),
-                MeshMaterial3d(materials.add(look)),
-                Transform::from_translation(axle + Vec3::new(0.0, -0.35, 0.0)),
-                ChildOf(flyer),
-            ));
-        }
-    }
-    commands.spawn((
-        PointLight {
-            color: Color::srgb(0.85, 0.93, 1.0),
-            intensity: 40_000_000.0,
-            range: 120.0,
-            shadows_enabled: false,
-            ..default()
-        },
-        Transform::from_xyz(0.0, 3.0, 6.0),
-        ChildOf(root),
-    ));
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -751,8 +616,6 @@ mod tests {
         let parts = parts(CABIN_GLB, CABIN_RON, "cabin");
         assert_eq!(parts.iter().filter(|(_, r)| r.part == "hull").count(), 7);
         assert!(parts.iter().any(|(_, r)| r.part == "dish"));
-        let vortex = super::parts(VORTEX_GLB, VORTEX_RON, "vortex");
-        assert_eq!(vortex.len(), 23);
         let meshes = pbd_app::models::read_glb(CABIN_GLB).unwrap();
         let console = meshes.iter().find(|m| m.name == "cabin_console").unwrap();
         assert!(

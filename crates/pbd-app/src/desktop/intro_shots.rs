@@ -354,24 +354,33 @@ pub fn after(camp: &Camp, t: f64) -> After {
     After::Done
 }
 
-/// Where a flyer of the vortex is: era `era`, its `k`-th of `n`, at `t` s
-/// into the vortex, tunnel frame (z down the tunnel toward the eye); none
-/// while it is not in flight (M41's `flying`).
-pub fn flyer(era: usize, k: usize, n: usize, t: f64) -> Option<(DVec3, DVec3)> {
+/// Where a flyer of the vortex is: era `era`, its `k`-th of `n`, fitted to
+/// `size` m, at `t` s into the vortex, tunnel frame (z down the tunnel
+/// toward the eye), and its tumble (Euler XYZ, rad); none while it is not
+/// in flight (M41's `flying`). It flies broadside on a ring wide enough for
+/// its size, turning a quarter turn at most over its flight (design 33).
+pub fn flyer(era: usize, k: usize, n: usize, size: f64, t: f64) -> Option<(DVec3, DVec3)> {
     let t0 = era as f64 * ERA_S + k as f64 * (ERA_S * 0.75 / n.max(1) as f64) - 0.8;
     let life = 3.6 / (1.0 + era as f64 * 0.25).sqrt();
     let u = (t - t0) / life;
     if !(0.0..1.0).contains(&u) {
         return None;
     }
-    let a = k as f64 * 2.1 + era as f64 * 0.9 + u * 1.5;
-    let r = 2.0 + (k % 2) as f64 * 0.8;
+    let a = k as f64 * 2.1 + era as f64 * 0.9 + u * 1.2;
+    let r = 1.0 + 0.55 * size + (k % 2) as f64 * 0.5;
+    // out of the core, lingering where it can be named (10 to 25 m off),
+    // then past the eye (at z 10) and out of sight
     let at = DVec3::new(
         a.sin() * r,
         a.cos() * r * 0.7,
-        -50.0 + 57.0 * (0.55 * u + 0.45 * u * u * u),
+        -44.0 + 60.0 * (0.62 * u + 0.38 * u * u * u),
     );
-    let spin = DVec3::new(0.3 + u * 0.8, k as f64 + u * 2.4, 0.2 * (u * 6.0).sin());
+    let side = if k % 2 == 0 { 1.0 } else { -1.0 };
+    let spin = DVec3::new(
+        0.15 * (u * 3.0 + k as f64).sin(),
+        side * (u - 0.5) * 0.8,
+        0.12 * (u * 2.0 + era as f64).sin(),
+    );
     Some((at, spin))
 }
 

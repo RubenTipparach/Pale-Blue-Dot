@@ -214,6 +214,9 @@ also needs Fire and is a trunk leaf.
     pages show. They come in eras: each era's models arrive together, the
     tunnel's colour shifts from warm to cold as the eras pass, and the
     speed rises.
+    *Superseded by design 33 (owner, 2026-12-03): the vortex flies the
+    game's own models and M38's approved cars and engine, not a shared kit
+    of made-up stand-ins; planes and rockets wait for M24 and M21.*
 
 13. **The abduction, the saucer and the lift-off, again** (owner, 2026-12-01,
     on version 9's screenshots: "getting sucked up into the spaceship needs
@@ -3221,6 +3224,20 @@ also needs Fire and is a trunk leaf.
     - **Checked by** stills every second through the shot, before and
       after, on one contact sheet; the intro tests; `openspec validate
       --all`; fmt.
+    - **Built** (2026-12-03; an M4 Max, the fast build, a 2880 by 1800
+      window, `PBD_INTRO_FROM=226` and `PBD_INTRO_SHOTS` every second from
+      230.5 s to 249.5 s, the build before this round beside it; contact
+      sheet `r7-vortex.png` in the session's scratchpad). The vortex's
+      contents are filled by `intro_vortex::build_vortex` and staged by
+      `stage_vortex`, apart from `intro::stage_after`. What was found: the
+      tube's far end was an open black hole, so the core is a disc of
+      light across it (layer 3 of the same shader); the first lights
+      (90 and 30 million) washed the car's green to mint, so they are 40
+      and 16 million and the fill 0.3; the first sizes (a tool 1.3 m) were
+      lost by the core, so a tool is 2 m and the path lingers 10 to 25 m
+      off before passing the eye. Every new pipeline compiles in the
+      warm-up, before `INTRO_PLAY`. The rowboat seen from below reads as
+      a pale hull; the tools are small beside the core.
 
 ## Open questions (recommendations taken, ask only with screenshots)
 

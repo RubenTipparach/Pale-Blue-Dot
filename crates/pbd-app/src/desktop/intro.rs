@@ -440,15 +440,13 @@ pub fn start(
         .id();
     super::intro_models::spawn_cabin(&mut commands, cabin, &assets, &mut meshes, &mut materials);
     super::intro_models::spawn_dish(&mut commands, cabin, &assets, &mut meshes, &mut materials);
-    // The vortex (design 23n), shown after the dish fires.
-    let vortex = commands
-        .spawn((
-            IntroVortex,
-            Transform::from_translation(Vec3::new(0.0, -1.0e6, 0.0)),
-            Visibility::Hidden,
-        ))
-        .id();
-    super::intro_models::spawn_vortex(&mut commands, vortex, &assets, &mut meshes, &mut materials);
+    // The vortex (design 23n), shown after the dish fires; filled by
+    // `intro_vortex::build_vortex` (design 33).
+    commands.spawn((
+        IntroVortex,
+        Transform::from_translation(Vec3::new(0.0, -1.0e6, 0.0)),
+        Visibility::Hidden,
+    ));
     // The white of the beam's top and the dialog bar, over the world.
     commands.spawn((
         IntroFlash,
@@ -1247,18 +1245,8 @@ pub fn stage_people(
     }
 }
 
-/// The colours the vortex's tunnel cools through, era by era (M41's).
-const TUNNEL: [[f32; 3]; 5] = [
-    [1.0, 0.81, 0.54],
-    [1.0, 0.69, 0.44],
-    [0.72, 0.88, 1.0],
-    [0.62, 0.91, 1.0],
-    [0.78, 0.66, 1.0],
-];
-
-/// The question and the vortex: the dish dropping, aiming, charging and
-/// firing; the tunnel turning, speeding and cooling through the eras, the
-/// machines flying past; and the morning's clock (design 23m and n).
+/// The question: the dish dropping, aiming, charging and firing; and the
+/// morning's clock (design 23m). The vortex is `intro_vortex`'s.
 #[allow(clippy::type_complexity, clippy::too_many_arguments)]
 pub fn stage_after(
     mut intro: ResMut<IntroCutscene>,
@@ -1279,24 +1267,6 @@ pub fn stage_after(
             With<super::intro_models::DishShot>,
             Without<super::intro_models::DishRoot>,
             Without<super::intro_models::DishRing>,
-        ),
-    >,
-    mut tunnel: Query<
-        (&mut Transform, &MeshMaterial3d<StandardMaterial>),
-        (
-            With<super::intro_models::VortexTunnel>,
-            Without<super::intro_models::DishRoot>,
-            Without<super::intro_models::DishRing>,
-            Without<super::intro_models::DishShot>,
-        ),
-    >,
-    mut flyers: Query<
-        (&super::intro_models::Flyer, &mut Transform, &mut Visibility),
-        (
-            Without<super::intro_models::VortexTunnel>,
-            Without<super::intro_models::DishRoot>,
-            Without<super::intro_models::DishRing>,
-            Without<super::intro_models::DishShot>,
         ),
     >,
     mut materials: ResMut<Assets<StandardMaterial>>,
@@ -1368,41 +1338,6 @@ pub fn stage_after(
         };
         if *shown != want {
             *shown = want;
-        }
-    }
-    // the vortex
-    if let Some(shots::After::Vortex {
-        era, through, t, ..
-    }) = after
-    {
-        let pace = 1.0 + t / shots::ERA_S * 0.6;
-        for (mut transform, material) in &mut tunnel {
-            let slide = ((t * 30.0 * pace) % 100.0) as f32 - 50.0;
-            transform.translation = Vec3::new(0.0, 0.0, slide * 0.25);
-            transform.rotation = Quat::from_rotation_z((t * (1.0 + t * 0.08)) as f32)
-                * Quat::from_rotation_x(std::f32::consts::FRAC_PI_2);
-            let (a, b) = (TUNNEL[era.min(4)], TUNNEL[(era + 1).min(4)]);
-            let k = (through * through * (3.0 - 2.0 * through)) as f32;
-            let c = [0, 1, 2].map(|i| a[i] + (b[i] - a[i]) * k);
-            if let Some(m) = materials.get_mut(&material.0) {
-                m.base_color = Color::linear_rgb(c[0], c[1], c[2]);
-            }
-        }
-        for (flyer, mut transform, mut shown) in &mut flyers {
-            let at = shots::flyer(flyer.era, flyer.k, flyer.n, t);
-            if let Some((p, spin)) = at {
-                transform.translation = p.as_vec3();
-                transform.rotation =
-                    Quat::from_euler(EulerRot::XYZ, spin.x as f32, spin.y as f32, spin.z as f32);
-            }
-            let want = if at.is_some() {
-                Visibility::Inherited
-            } else {
-                Visibility::Hidden
-            };
-            if *shown != want {
-                *shown = want;
-            }
         }
     }
     // the morning: the night slept through, put on the clock as it comes
