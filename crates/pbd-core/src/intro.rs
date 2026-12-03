@@ -680,7 +680,8 @@ impl Landing {
     /// run's point `sight_x_m` along it exactly on one of `targets` (unit
     /// directions on the planet, best first), twisted about it so the star
     /// lands nearest `sun`, with land under the whole run. The first target
-    /// that takes it within 30 degrees of the sun wins. `None` if none does.
+    /// that takes it within 30 degrees of the sun, with the sun at least 8
+    /// degrees over its horizon, wins. `None` if none does.
     pub fn planet_frame_at(
         &self,
         star: DVec3,
@@ -700,8 +701,14 @@ impl Landing {
                 crate::planet_gen::surface_altitude(cfg, p.normalize().as_vec3()) >= 0.5
             })
         };
+        // the star stays over the sight's horizon by this much, whatever the
+        // time of day moved (a dusk world's 12 degrees, moved 30, would set)
+        let least_sun = 8f64.to_radians().sin();
         for t in targets {
             let t = t.as_dvec3().normalize();
+            if b.dot(t) < least_sun {
+                continue;
+            }
             let onto = DQuat::from_rotation_arc(m0, t);
             let best = (0..360)
                 .map(|k| {
@@ -2144,6 +2151,10 @@ mod tests {
                     .fold(f32::MAX, f32::min);
                 assert!(near < 1.0, "{id}: {near} m off");
                 assert!((turn * a).angle_between(b) <= 30.5f64.to_radians());
+                assert!(
+                    b.dot(at.as_dvec3()) >= 8f64.to_radians().sin() - 1e-6,
+                    "{id}: in daylight"
+                );
                 eprintln!(
                     "{id}: {} sights, in {:.0} ms",
                     targets.len(),

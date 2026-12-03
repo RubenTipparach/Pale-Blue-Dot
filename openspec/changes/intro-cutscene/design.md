@@ -2591,6 +2591,72 @@ also needs Fire and is a trunk leaf.
         up to 45 degrees; the broken tower's stump is a plain round shaft;
         the ruined houses are still small from the run's height.
 
+    - **Round 6, second notes** (the owner on the round-6 stills,
+      2026-12-03). Written before the code; what was found is under each.
+      - *Far buildings darker* ("distant buildings should be darker not
+        brighter lol", on the descent still at 157.4 s). Found: the far
+        silhouettes shared the near towers' materials, with the windows'
+        glow map at the near gain (0.7); a far chunk's glow map, averaged
+        down its mip chain over a wall, is a wash of the lit share, so by
+        night the whole far tier burned as a pale cream sheet, brighter
+        than the near towers beside it, whose windows still resolve. The
+        far tier now has its own materials: its albedo at 0.32 of the
+        near's and its windows at 0.07, so by day it recedes into the haze
+        and by night it stands as dark masses with a few lights. Nothing
+        else about the far tier moved. Stills: the descent at 157.4 s and
+        Metropoline at 1 km by day and night (`--generator 4004 --fly
+        --height 1000 --pitch -25`), before and after.
+      - *More ruins* ("more ruins please"): `ruins.ron` has a site at 0.4 of
+        the lattice's points (was 0.15), 36 m across (was 26), 4 to 8
+        ruined houses (was 3 to 6) from a wider set of the planner's presets
+        (barn, inn, church and tower beside the house, cottage, workshop
+        and warehouse, so some are large), 1 to 3 windmills, 2 to 4 broken
+        towers and up to one great hall a site. `ruin_towers.py` bakes
+        three stumps (5, 11 and 21 m, each with a battered plinth, string
+        courses every 6 m and weathered sides, so none reads as a plain
+        round shaft), the two fallen lengths, an L of broken wall and a
+        great hall's shell (24 by 16 m, open on one side), each wall one
+        piece with a jagged, breached top. A broken tower is one of three
+        arrangements of them by its seed. A ruined house's room grows to
+        8.5 m for the larger presets. The ruins are derived from the seed
+        and data and never saved, and they are not ground: no world's cells
+        move, so no new generator version. Necromoria is the cutscene's
+        only, never a save's.
+        Measured (M4 Max, fast build, `--generator 2003 --fly --height 40
+        --time 17`, 45 s a run, frames after 20 s, the round-6 head's build
+        against this one, alternated twice): main thread p50 3.81 and 4.78
+        ms before against 4.39 and 4.21 after, wall p50 16.7 / 16.6 ms in
+        all four, p99 20.5 and 40.6 (one run with 13 frames over 30 ms)
+        against 20.7 and 21.0. A weak test: at the fly start one site stood
+        in range after (775 sites on the world, was 274) and none before.
+        A first pair of after runs, beside another session's game, had 29
+        and 34 main-thread frames over 30 ms that the repeat did not show.
+        The cutscene's run, over the densest ruins, was not measured apart.
+      - *Necromoria by day*: the sight search could take the run's middle
+        to a site whose sun had set once the time of day moved its 30
+        degrees (its dusk is 12 degrees up), which the retaken stills
+        showed as near black. A sight is now taken only where the sun
+        stands at least 8 degrees over it; the test checks it.
+      - *Traffic on a grid* ("traffic pattern on metropoline should be grid
+        like btw"): the seeded free lanes are replaced by routes on the
+        lattice the lanes start from (four levels over the lots, about
+        725 m node to node), along its three axes, so the avenues of
+        traffic run in the hex lots' own three directions. Each of the six
+        ways (an axis, one way along it) flies its own layer, 24 m apart,
+        the lowest 20 m over the tallest building any lot along the route
+        may carry (`ecumenopolis::tallest_m`): a 3D street grid. A route
+        runs up to seven legs node to node, straight on mostly and turning
+        60 or 120 degrees at a crossing, where the ship climbs or drops to
+        its new way's layer; no leg passes a spire's lot (every point of the
+        spires' grid along it is asked); a route stays on its node's face of
+        the icosahedron. At 6% of the nodes a vertical shaft runs from over
+        the city to 6 km, ships going up and down it: the orbit-to-ground
+        lanes. The avenue's lanes stay. Every ship's place is still a pure
+        function of the seed and the clock, and the fades are as before.
+      - *Quo's empty dialogue box* in the 161 s still: on the branch head
+        with the cabin agent's dialogue fix, the box at 161 s carries its
+        line ("One down side is the atmosphere is unbreathable ...").
+
 30. **Round 6 (the camp and the cabin): the camp at night, the beam over the sky, the sealed cabin,
     the dialog** (the owner on the first video recorded in the game,
     2026-12-03). Written before the code; the cause under each is what was
