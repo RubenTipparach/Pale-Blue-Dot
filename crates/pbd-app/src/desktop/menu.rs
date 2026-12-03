@@ -80,6 +80,9 @@ pub enum Screen {
     /// The bedroll's hours picker, opened with F on it (`survival-mode`
     /// design, "Sleep at any hour").
     Sleep,
+    /// The ship builder at a finished shipyard's office (`vehicle-yards`
+    /// 11.1).
+    ShipBuilder,
 }
 
 impl Screen {
@@ -114,6 +117,7 @@ impl Screen {
             | Screen::Planner
             | Screen::TownPlan
             | Screen::Dock
+            | Screen::ShipBuilder
             | Screen::Sleep => Screen::Playing,
             Screen::Trade | Screen::Board => Screen::Talk,
             // Only Wake up leaves it.

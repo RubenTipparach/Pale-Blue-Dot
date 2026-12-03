@@ -97,6 +97,8 @@ pub mod sea;
 #[cfg(feature = "desktop")]
 pub mod settings;
 #[cfg(feature = "desktop")]
+pub mod ships;
+#[cfg(feature = "desktop")]
 pub mod sites;
 #[cfg(feature = "desktop")]
 pub mod sky;

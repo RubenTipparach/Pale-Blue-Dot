@@ -1239,6 +1239,7 @@ interact:
     sleep: "Sleep in {thing}"
     take_ornament: "Take up {thing}"
     board: "Board {thing}"
+    steer: "Steer {thing}"
     build: "Build {thing}"
     check: "Check {thing}"
     switch_on: "Switch on the {thing}"
@@ -2672,6 +2673,19 @@ dock:
     flood_first: Flood the dock first
     shut: The gate is shut
 ship:
+  builder:
+    title: Ship builder
+    blank: Empty design
+    prev: Back
+    next: Next
+    layer: "Layer {layer}"
+    up: Up
+    down: Down
+    lay: Lay down
+    laid: Laid down
+    have:
+      one: "{count}"
+      other: "{count}"
   preset:
     launch: Rowing launch
     sloop: Sloop

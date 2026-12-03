@@ -165,6 +165,8 @@ pub enum Act {
     /// Work a finished shipyard's pump house or gantry crane
     /// (`vehicle-yards` design 11).
     Work,
+    /// Take or let go a hex ship's helm (`vehicle-yards` 11.4).
+    Steer,
 }
 
 /// One row of the table: an act, the verb the prompt names it by (the
@@ -183,7 +185,7 @@ const fn row(act: Act, verb: &'static str, reader: Reader) -> Row {
 
 /// Everything F does, highest priority first: the one table the prompt and
 /// the readers share.
-pub const ACTS: [Row; 60] = [
+pub const ACTS: [Row; 61] = [
     // A cart in hand, a seat or a back taken comes first: F lets it go.
     row(Act::LetGo, "let_go", Reader::Carts),
     row(Act::StepDown, "step_down", Reader::Carts),
@@ -236,6 +238,7 @@ pub const ACTS: [Row; 60] = [
     row(Act::Machine, "check", Reader::Automation),
     row(Act::Till, "till", Reader::Farm),
     row(Act::TakeLog, "take_log", Reader::Logs),
+    row(Act::Steer, "steer", Reader::Boats),
     row(Act::Board, "board", Reader::Boats),
     row(Act::Pull, "pull", Reader::Carts),
     row(Act::Drive, "drive", Reader::Carts),

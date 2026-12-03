@@ -54,6 +54,12 @@ pub struct Table {
     pub meshes: Vec<MeshRow>,
 }
 
+/// A prop's height as baked, metres, from the table alone.
+pub fn part_height(id: &str) -> Option<f32> {
+    let table: Table = ron::from_str(PROPS_RON).ok()?;
+    table.parts.iter().find(|p| p.id == id).map(|p| p.height_m)
+}
+
 /// The committed bake: the table, and each mesh with its row.
 pub fn committed() -> Result<(Table, Vec<(BakeMesh, MeshRow)>), String> {
     let table: Table = ron::from_str(PROPS_RON).map_err(|e| e.to_string())?;

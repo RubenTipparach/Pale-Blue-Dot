@@ -51,6 +51,7 @@ mod repro;
 mod scene;
 mod scroll_list;
 mod sea_gather;
+mod ship_builder;
 mod showcase;
 mod slots;
 // Advanced smelting's stations drawn (`advanced-smelting`).
@@ -2098,6 +2099,7 @@ pub fn run(args: &[String]) {
     // A shipyard's dock: its gate and pump (`vehicle-yards` design 11).
     .add_plugins(pbd_app::dock::plugin)
     .add_plugins(dock::plugin)
+    .add_plugins(ship_builder::plugin)
     .add_plugins(power::plugin)
     .add_plugins(town_plan::plugin)
     .add_plugins(growth_tree::plugin)
@@ -2929,6 +2931,9 @@ pub fn run(args: &[String]) {
         .add_plugins((
             WalkingPlugin,
             pbd_app::vehicles::VehiclePlugin,
+            // Hex ships laid down, afloat, walked and steered
+            // (`vehicle-yards` 11).
+            pbd_app::ships::ShipsPlugin,
             pbd_app::fish::FishPlugin,
             pbd_app::held::HeldPlugin,
             pbd_app::husbandry::HusbandryPlugin,
@@ -3424,6 +3429,7 @@ fn load_world(world: &mut World) {
         .get_resource::<pbd_app::atmosphere::Air>()
         .map(|air| air.now.to_bytes());
     let craft = pbd_app::vehicles::put_away(world);
+    let ships = pbd_app::ships::put_away(world);
     let root = {
         let mut open = world.resource_mut::<WorldSave>();
         if let Some(pose) = pose {
@@ -3434,6 +3440,9 @@ fn load_world(world: &mut World) {
         }
         if let Some(file) = craft {
             open.snapshot_vehicles(&file);
+        }
+        if let Some(file) = ships {
+            open.snapshot_ships(&file);
         }
         open.drain();
         open.root().to_path_buf()
