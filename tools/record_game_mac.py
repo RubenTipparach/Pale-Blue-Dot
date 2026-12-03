@@ -159,9 +159,10 @@ def analyse(ff, mp4, height):
     n = 16
     step = max(dur / n, 0.1)
     subprocess.run([ff, "-y", "-loglevel", "error", "-i", str(mp4), "-vf",
-                    f"fps=1/{step:.3f},scale=480:-2,drawtext=text='%{{pts\\:hms}}':x=8:y=8:fontsize=22:"
+                    f"select='isnan(prev_selected_t)+gte(t-prev_selected_t\\,{step:.3f})',"
+                    f"scale=480:-2,drawtext=text='%{{pts\\:hms}}':x=8:y=8:fontsize=22:"
                     f"fontcolor=white:box=1:boxcolor=black@0.6,tile=4x4",
-                    "-frames:v", "1", str(sheet)], check=False)
+                    "-fps_mode", "vfr", "-frames:v", "1", str(sheet)], check=False)
     print("contact sheet:", sheet, flush=True)
     bd = subprocess.run([ff, "-hide_banner", "-i", str(mp4), "-vf", "blackdetect=d=0.5:pic_th=0.98:pix_th=0.06",
                          "-an", "-f", "null", "-"], capture_output=True, text=True).stderr
