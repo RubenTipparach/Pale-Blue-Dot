@@ -2722,6 +2722,24 @@ also needs Fire and is a trunk leaf.
       ambience bus's silence aboard is not shown by `--audio-log` (it is
       set to -100 dB); the game's own campfire cell keeps its look (30.10).
 
+    - **The cabin lit warm orange** (the owner, 2026-12-03, after the
+      round-6 stills: "change lighting inside the ship to be warm orange").
+      The cabin's four lamps are a lamp's or fire's orange
+      (`intro_models::CABIN_WARM`, linear 1.0, 0.52, 0.2) where two were
+      the beam's mint; the glow of the well, the halo and the glyph and
+      panel maps is that orange too; and the cabin's grey-green panel
+      textures are drawn under a warm tint (`CABIN_TINT`), so walls and
+      floor read warm rather than green. The cabin is still sealed (its
+      own lights only, design above). Zib and Quo are lit by the cabin's
+      carried lights (they are field-lit, the walls are Bevy's PBR), which
+      are a warm white (`ALIENS_LAMP`), so they keep their own green under
+      it; they are not recoloured. The dish's charge and shot stay the
+      beam's mint: they are the aliens' machine, not the room's light.
+    - **The salmon panel behind the bedroll** (the Asleep stills): a
+      cell's side, a metre-high step of the ground a metre from the pit,
+      burnt near white by the fire's light at that range. The pit's place
+      is now one with no wall standing over it within 2.2 m (it may stand
+      by a drop); where no such place is near, the first flat one.
 31. **Round 6 (light): the planet's shadow, the far worlds' colour, the city's
     light on the saucer** (the owner on the first video recorded in the
     game, 2026-12-03). Written before the code; what was found is under

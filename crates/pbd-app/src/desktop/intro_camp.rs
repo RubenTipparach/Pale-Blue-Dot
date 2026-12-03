@@ -85,12 +85,24 @@ pub fn spots(camp: &Camp, laid: bool, ground: impl Fn(DVec3) -> f64) -> IntroCam
             let p = c + DVec3::new(a.cos() * 0.75, 0.0, a.sin() * 0.75);
             (ground(camp.at(p)) - h).abs() < FLAT_M
         });
-        (ok, h)
+        // no cell's wall standing over it near by: the fire's light at a
+        // wall a metre off burns it white (the salmon panel of round 6)
+        let open = [1.4, 2.2].iter().all(|r| {
+            (0..12).all(|k| {
+                let a = std::f64::consts::TAU * f64::from(k) / 12.0;
+                let p = c + DVec3::new(a.cos() * r, 0.0, a.sin() * r);
+                ground(camp.at(p)) - h < FLAT_M
+            })
+        });
+        (ok, open, h)
     };
-    let fire = FIRE_SPOTS
+    let tried: Vec<(DVec3, (bool, bool, f64))> =
+        FIRE_SPOTS.iter().map(|c| (*c, flat(*c))).collect();
+    let fire = tried
         .iter()
-        .map(|c| (*c, flat(*c)))
-        .find(|(_, (ok, _))| *ok)
+        .find(|(_, (ok, open, _))| *ok && *open)
+        .or_else(|| tried.iter().find(|(_, (ok, _, _))| *ok))
+        .copied()
         .map_or_else(
             || {
                 DVec3::new(
@@ -99,7 +111,7 @@ pub fn spots(camp: &Camp, laid: bool, ground: impl Fn(DVec3) -> f64) -> IntroCam
                     FIRE_SPOTS[0].z,
                 )
             },
-            |(c, (_, h))| DVec3::new(c.x, h, c.z),
+            |(c, (_, _, h))| DVec3::new(c.x, h, c.z),
         );
     let bedroll =
         (!laid).then(|| DVec3::new(BEDROLL_AT.x, ground(camp.at(BEDROLL_AT)), BEDROLL_AT.z));
