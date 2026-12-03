@@ -370,3 +370,12 @@ now." Written up in the design before code.
 - [x] 35.2 A save with the walker over 1,500 m above its ground opens with
   it on the ground; `a_walker_saved_far_over_its_ground_opens_on_it`.
 - [x] 35.3 `record_game_mac.py` deletes the save where the game keeps it.
+
+## 36. A brighter night over home in the cutscene (design 36)
+
+- [x] 36.1 Measured: the eye holds at 1.4 EV through the whole opening;
+  the `PBD_EV_LOG` instrument.
+- [ ] 36.2 `lighting.ron`'s `intro_night_fill`, eased in from the cabin over
+  home and out at a far world and the end; its tests.
+- [ ] 36.3 The first 50 s before and after as one video on Drive, the mean
+  per shot before and after, and the owner's look at it.

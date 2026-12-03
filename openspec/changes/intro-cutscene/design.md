@@ -3516,6 +3516,49 @@ also needs Fire and is a trunk leaf.
       an app test of the whole cutscene is not written, as it needs the
       voyage's worlds built.
 
+36. **A brighter night over home in the cutscene** (the owner, 2026-12-03:
+    "is there some sort of brightness balance? can we fix the brightness at
+    night time on planet tenebris?", then "just do it for this cutscene for
+    now", and on the measurements below: "bump the ambient night light
+    up?").
+    - *Measured first* (M4 Max, fast build, a 1600 by 900 point window, the
+      first 50 s of the cutscene filmed with `tools/record_game_mac.py`;
+      base 2d7ac1a4 with the instrument below):
+      - The eye does not move. Every frame of the 50 s (Asleep, the beam,
+        Aboard and the climb over home) metered 1.400 EV, the night's
+        ceiling (`exposure_max_ev` 2.0 less `night_ev_cut` 0.6): at night
+        the meter's target is always over it, so it is clamped there; the
+        field reads sky 1.0 and lamp 0.0 at the camera, by the fire (not a
+        field lamp) and in the cabin alike. A fixed night exposure would
+        change nothing seen, so it was dropped.
+      - What differs is the light. The picture's mean (0 to 255, the
+        video's luma): the camp by the fire 75 to 80, the beam 51, its
+        white-out 207 to 230 (meant), the cabin 85 to 96, the climb over
+        home at night 25 to 45.
+      - *The instrument*: `PBD_EV_LOG=1` logs the eye each frame
+        (`EYE ev target e night sky block`, `tone::meter_and_grade`). It is
+        a measurement instrument and changes nothing drawn.
+    - *The change.* A night fill of the cutscene's own on top of
+      `lighting.ron`'s `night_sky_fill`: `intro_night_fill` (a gain, 1 is
+      none) in `lighting.ron`, multiplying the night sky's fill by the
+      night's share (`planet::sky_sh_pair`), so the ground, the trees, the
+      props and the saucer over home are lit more by the moon and the stars.
+      - It is the cutscene's only: it is eased in from the cut into the
+        cabin (sealed, so no sky reaches it, design 30) and stays while the
+        camera is over home (no far world visited); it eases back to none
+        over `INTRO_FILL_EASE_S` (1.5 s) at a far world and when the
+        cutscene ends or is skipped. Normal play is unchanged.
+      - The camp and the beam are shot before it, so the fire-lit camp, the
+        beam and the cabin keep their look; the morning is by day, where
+        the night's share is none.
+      - Aimed at the climb's mean coming up to about the camp's (75).
+      - *Test*: `the_intro_fill_eases_and_play_has_none`
+        (`intro_camp`): none before the cabin and in play, the whole fill
+        over home after it, none at a far world, and the eased gain moving
+        at most its step a frame; `the_night_fill_gain_multiplies_only_the_night`
+        (`planet`): a gain of one changes nothing, by day nothing, at night
+        the fill.
+
 ## Open questions (recommendations taken, ask only with screenshots)
 
 - Bedroll recipe: 6 fibre (recommended) or fibre and a hide.
