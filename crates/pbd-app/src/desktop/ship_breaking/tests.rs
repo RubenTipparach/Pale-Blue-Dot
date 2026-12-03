@@ -15,8 +15,9 @@ const FPS: f64 = 60.0;
 
 /// A sloop upright on the planet's up at `(0, 4800, 0)` in the body's frame,
 /// and a player three metres off its starboard side looking at a hull cell:
-/// the app, the ship and the cell. `in_yard` stands a shipyard under it.
-fn app_at_a_ship(hand: Option<Item>, in_yard: bool) -> (App, Entity, ShipCell) {
+/// the app, the ship and the cell. `in_yard` stands a shipyard under it;
+/// `axe` puts a stone axe in the tool slot, swung by the left button.
+fn app_at_a_ship(hand: Option<Item>, in_yard: bool, axe: bool) -> (App, Entity, ShipCell) {
     let config = ShipConfig::shipped().unwrap();
     let design = config.preset("sloop").unwrap();
     let (lo, _) = design.layers().unwrap();
@@ -43,16 +44,26 @@ fn app_at_a_ship(hand: Option<Item>, in_yard: bool) -> (App, Entity, ShipCell) {
         hotbar.0.select(0);
     }
     let mut tools = pbd_app::fish::ToolSlot::default();
-    assert!(tools.0.hold(Tool::Axe));
+    if axe {
+        assert!(tools.0.hold(Tool::Axe));
+    }
     let mut yards = Shipyards::default();
     if in_yard {
-        // The cells round the ship's middle: its shipyard's footprint.
-        for dx in [-20.0, 0.0, 20.0] {
-            for dz in [-20.0, 0.0, 20.0] {
-                let p = (at + DVec3::new(dx, 0.0, dz)).as_vec3();
-                yards.0.insert(pbd_core::roads::nearest_key(p).unwrap());
+        // The cell under the ship's middle (its centre of mass), and those
+        // round it: its shipyard's footprint.
+        let middle = HexShip::new(1, &config, design.clone(), pose)
+            .afloat
+            .body
+            .position;
+        for dx in -12..=12 {
+            for dz in -12..=12 {
+                let p = middle + DVec3::new(f64::from(dx), 0.0, f64::from(dz));
+                yards
+                    .0
+                    .insert(pbd_core::roads::nearest_key(p.normalize().as_vec3()).unwrap());
             }
         }
+        assert!(yards.holds(middle));
     }
     let mut app = App::new();
     app.add_plugins((MinimalPlugins, TransformPlugin))
@@ -74,7 +85,9 @@ fn app_at_a_ship(hand: Option<Item>, in_yard: bool) -> (App, Entity, ShipCell) {
         .init_resource::<ShipBreak>()
         .init_resource::<ShipClaim>()
         .init_resource::<FarmNote>()
-        .add_systems(Update, break_ships);
+        .add_systems(Update, break_ships)
+        // As the input plugin does: a press is new for one frame.
+        .add_systems(Last, |mut b: ResMut<ButtonInput<MouseButton>>| b.clear());
     let ship = app
         .world_mut()
         .spawn(HexShip::new(1, &config, design, pose))
@@ -92,12 +105,12 @@ fn has(app: &App, ship: Entity, cell: ShipCell) -> bool {
         .is_some_and(|s| s.design.at(cell).is_some())
 }
 
-/// Hold the right button (the tool slot's axe) for `s` seconds.
+/// Hold the left button (the tool slot's axe) for `s` seconds.
 fn hold(app: &mut App, s: f32) {
     for _ in 0..(s * FPS as f32).round() as usize {
         app.world_mut()
             .resource_mut::<ButtonInput<MouseButton>>()
-            .press(MouseButton::Right);
+            .press(MouseButton::Left);
         app.update();
     }
 }
@@ -114,7 +127,7 @@ fn wood_axe() -> f32 {
 
 #[test]
 fn out_of_a_shipyard_a_ship_block_takes_ten_times_a_wooden_blocks_time() {
-    let (mut app, ship, cell) = app_at_a_ship(None, false);
+    let (mut app, ship, cell) = app_at_a_ship(None, false, true);
     assert!(
         app.world().resource::<ShipClaim>().0,
         "the ray is on the ship"
@@ -147,7 +160,7 @@ fn out_of_a_shipyard_a_ship_block_takes_ten_times_a_wooden_blocks_time() {
 
 #[test]
 fn in_a_shipyard_a_ship_block_takes_a_wooden_blocks_time() {
-    let (mut app, ship, cell) = app_at_a_ship(None, true);
+    let (mut app, ship, cell) = app_at_a_ship(None, true, true);
     let wood = wood_axe();
     hold(&mut app, wood - 0.1);
     assert!(has(&app, ship, cell));
@@ -157,7 +170,7 @@ fn in_a_shipyard_a_ship_block_takes_a_wooden_blocks_time() {
 
 #[test]
 fn bare_hands_do_not_break_a_ship_block() {
-    let (mut app, ship, cell) = app_at_a_ship(None, true);
+    let (mut app, ship, cell) = app_at_a_ship(None, true, false);
     for _ in 0..(10.0 * FPS) as usize {
         app.world_mut()
             .resource_mut::<ButtonInput<MouseButton>>()
@@ -179,7 +192,7 @@ fn click_left(app: &mut App) {
 fn a_ship_block_is_placed_in_a_shipyard_and_refused_out_of_one() {
     let rail = Item::Good(Block::Rail.good());
     // Out of a shipyard: refused with its reason, nothing taken.
-    let (mut app, ship, _) = app_at_a_ship(Some(rail), false);
+    let (mut app, ship, _) = app_at_a_ship(Some(rail), false, false);
     let before = app.world().get::<HexShip>(ship).unwrap().design.clone();
     click_left(&mut app);
     assert!(app.world().resource::<ShipClaim>().0);
@@ -188,7 +201,7 @@ fn a_ship_block_is_placed_in_a_shipyard_and_refused_out_of_one() {
     assert_eq!(*note, tr("ship.fixed").to_string().to_uppercase());
     assert_eq!(app.world().resource::<Hotbar>().0.count(rail), 4);
     // In one: placed in the cell before the hull, the rail taken.
-    let (mut app, ship, cell) = app_at_a_ship(Some(rail), true);
+    let (mut app, ship, cell) = app_at_a_ship(Some(rail), true, false);
     click_left(&mut app);
     let hex = app.world().get::<HexShip>(ship).unwrap();
     assert_eq!(

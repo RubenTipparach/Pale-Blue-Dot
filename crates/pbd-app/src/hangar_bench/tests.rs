@@ -71,15 +71,15 @@ fn pack(design: &PlaneDesign, less: Option<PlanePart>) -> Slots {
 fn a_finished_hangars_bench_works_and_an_unfinished_ones_does_not() {
     let data = load();
     let (_, root, _, sites, builds) = hangar("bench", None);
-    let benches = benches(&sites, &data.presets, &builds.pieces);
-    assert_eq!(benches.len(), 1);
-    assert!(benches[0].working && !benches[0].airship);
-    assert!(benches[0].parking().is_some());
+    let found = benches(&sites, &data.presets, &builds.pieces);
+    assert_eq!(found.len(), 1);
+    assert!(found[0].working && !found[0].airship);
+    assert!(found[0].parking().is_some());
     let _ = std::fs::remove_dir_all(&root);
     let (_, root, _, sites, builds) = hangar("lampless", Some(Part::HangarLamp));
-    let benches = benches(&sites, &data.presets, &builds.pieces);
-    assert_eq!(benches.len(), 1, "the bench stands");
-    assert!(!benches[0].working, "but the hangar is not finished");
+    let found = benches(&sites, &data.presets, &builds.pieces);
+    assert_eq!(found.len(), 1, "the bench stands");
+    assert!(!found[0].working, "but the hangar is not finished");
     let _ = std::fs::remove_dir_all(&root);
 }
 

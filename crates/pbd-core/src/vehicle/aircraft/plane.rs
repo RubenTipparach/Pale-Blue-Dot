@@ -432,13 +432,13 @@ impl PlaneChecks {
     }
 }
 
+/// Grid cells, `(x, y)`.
+pub type Cells = Vec<(i32, i32)>;
+
 /// The control surfaces: the trailing cell of each side's two outermost
 /// wing rows (ailerons), the tailplane cells (elevator), the fin cells
 /// (rudder).
-pub fn surfaces(
-    c: &AircraftConfig,
-    d: &PlaneDesign,
-) -> (Vec<(i32, i32)>, Vec<(i32, i32)>, Vec<(i32, i32)>) {
+pub fn surfaces(c: &AircraftConfig, d: &PlaneDesign) -> (Cells, Cells, Cells) {
     let mid = c.plane.mid;
     let mut ail = Vec::new();
     for side in [-1, 1] {
@@ -654,32 +654,33 @@ pub fn check(c: &AircraftConfig, d: &PlaneDesign) -> PlaneChecks {
             push(Verdict::No, Check::NacelleUnpaired);
         }
     }
-    if s.wing_m2 > 0.0 && s.can_use_runway {
-        if let Some(cl) = s.centre_of_lift {
-            let gap = s.cg - cl;
-            if gap < 0.0 {
-                push(Verdict::No, Check::TailHeavy { behind_m: -gap });
-            } else if gap > 1.5 {
-                push(Verdict::No, Check::NoseHeavy { ahead_m: gap });
-            } else {
-                push(Verdict::Ok, Check::Balanced { ahead_m: gap });
-            }
+    if s.wing_m2 > 0.0
+        && s.can_use_runway
+        && let Some(cl) = s.centre_of_lift
+    {
+        let gap = s.cg - cl;
+        if gap < 0.0 {
+            push(Verdict::No, Check::TailHeavy { behind_m: -gap });
+        } else if gap > 1.5 {
+            push(Verdict::No, Check::NoseHeavy { ahead_m: gap });
+        } else {
+            push(Verdict::Ok, Check::Balanced { ahead_m: gap });
         }
     }
-    if s.can_hover {
-        if let Some(axis) = s.rotor_axis {
-            let gap = s.cg - axis;
-            if gap.abs() <= 0.6 {
-                push(Verdict::Ok, Check::HangsLevel { off_m: gap.abs() });
-            } else {
-                push(
-                    Verdict::No,
-                    Check::TipsOver {
-                        off_m: gap.abs(),
-                        ahead: gap > 0.0,
-                    },
-                );
-            }
+    if s.can_hover
+        && let Some(axis) = s.rotor_axis
+    {
+        let gap = s.cg - axis;
+        if gap.abs() <= 0.6 {
+            push(Verdict::Ok, Check::HangsLevel { off_m: gap.abs() });
+        } else {
+            push(
+                Verdict::No,
+                Check::TipsOver {
+                    off_m: gap.abs(),
+                    ahead: gap > 0.0,
+                },
+            );
         }
     }
     let kind = s.kind();

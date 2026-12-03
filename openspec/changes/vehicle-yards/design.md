@@ -875,7 +875,11 @@ So the first rule is withdrawn and the rule is:
 6. **The last cell.** Breaking it removes the ship's record and entity;
    the helm, if held, is let go.
 7. **The ray.** It meets a ship before the ground behind it, so a click on
-   a hull never digs or places the terrain on its far side. Which cell the
+   a hull never digs or places the terrain on its far side. A ship block's
+   good in the hotbar's held slot places on a click whatever tool is in
+   the tool slot; otherwise the tool breaks (recommendation taken, ask
+   only with screenshots). A ship is in a shipyard when its centre of
+   mass stands over one of a finished shipyard's basin cells. Which cell the
    ray meets, the times, the placement rule and the record's edits are
    core (`hex_ship::breaking`), one rule for a client and a server.
 

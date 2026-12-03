@@ -324,8 +324,13 @@ fn a_ship_takes_blocks_in_the_shipyard_and_not_out_of_it() {
     let config = ShipConfig::shipped().unwrap();
     let design = config.preset("sloop").unwrap();
     let pose = lay_pose(&yard, &design).unwrap();
-    assert!(yards.holds(pose.position), "on the keel blocks");
-    let away = pbd_core::DQuat::from_axis_angle(DVec3::Y, 0.05) * pose.position;
+    // Its middle (the centre of mass) over the basin.
+    let at = HexShip::new(5, &config, design.clone(), pose)
+        .afloat
+        .body
+        .position;
+    assert!(yards.holds(at), "on the keel blocks");
+    let away = pbd_core::DQuat::from_axis_angle(DVec3::Y, 0.05) * at;
     assert!(!yards.holds(away), "at sea, three hundred metres off");
     let mut carried = Slots::default();
     carried.give(Item::Good(Block::Rail.good()), 4);
@@ -363,12 +368,8 @@ fn a_ship_takes_blocks_in_the_shipyard_and_not_out_of_it() {
     world.get_mut::<HexShip>(ship).unwrap().afloat.body.position = away;
     let out = in_yard(&world);
     assert!(!out);
-    let other = *design
-        .cells
-        .keys()
-        .filter(|k| k.layer == top && **k != on)
-        .last()
-        .unwrap();
+    // Above the rail just placed: beside the ship.
+    let other = on.up(1);
     assert_eq!(
         apply_place(
             &mut world,
@@ -381,14 +382,16 @@ fn a_ship_takes_blocks_in_the_shipyard_and_not_out_of_it() {
         Err(NotPlaced::Refused(PlaceRefused::NotInDock))
     );
     // Back in the shipyard: it takes one again.
-    world.get_mut::<HexShip>(ship).unwrap().afloat.body.position = pose.position;
+    world.get_mut::<HexShip>(ship).unwrap().afloat.body.position = at;
+    let back = in_yard(&world);
+    assert!(back);
     assert!(
         apply_place(
             &mut world,
             ship,
             other.up(1),
             Block::Rail,
-            in_yard(&world),
+            back,
             &Author::Player(0)
         )
         .is_ok()

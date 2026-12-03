@@ -67,7 +67,7 @@ fn app_at_a_bench(held: Option<Part>) -> App {
         .init_resource::<FarmNote>()
         .init_resource::<StationAt>()
         .init_resource::<HangarPanel>()
-        .add_systems(First, |mut k: ResMut<ButtonInput<KeyCode>>| k.clear())
+        .add_systems(Last, |mut k: ResMut<ButtonInput<KeyCode>>| k.clear())
         .add_systems(Update, (open, finish_open).chain());
     app.world_mut().spawn((
         Camera3d::default(),

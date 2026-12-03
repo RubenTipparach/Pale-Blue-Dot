@@ -121,6 +121,34 @@ pub fn break_ships(
             .as_deref()
             .is_some_and(|y| y.holds(s.afloat.body.position))
     });
+    let pressed_now =
+        buttons.just_pressed(MouseButton::Left) || buttons.just_pressed(MouseButton::Right);
+    // A ship block in hand: placed in the cell before the one aimed at.
+    let block = match hotbar.0.held().map(|s| s.item) {
+        Some(Item::Good(g)) => Block::of_good(g),
+        _ => None,
+    };
+    if let Some(block) = block {
+        if pressed_now {
+            match hit.place {
+                Some(at) => commands.queue(move |world: &mut World| {
+                    let why = match apply_place(world, ship, at, block, in_yard, &Author::Player(0))
+                    {
+                        Ok(_) => return,
+                        Err(NotPlaced::Refused(r)) => r.text(),
+                        Err(NotPlaced::NoBlock | NotPlaced::Gone) => return,
+                    };
+                    let now = world.resource::<Time>().elapsed_secs();
+                    if let Some(mut note) = world.get_resource_mut::<FarmNote>() {
+                        note.say(now, why);
+                    }
+                }),
+                None => note.say(time.elapsed_secs(), tr("ship.taken")),
+            }
+        }
+        state.breaking.step(dt, false, None, between);
+        return;
+    }
     let hands = tools.hands(Some(&*hotbar));
     let hand = hands.working(
         buttons.pressed(MouseButton::Left),
@@ -138,32 +166,7 @@ pub fn break_ships(
             .digging(hand, &tools.0)
             .map(|(tool, tier)| Digger::Tool(tool, tier))
     };
-    let pressed_now =
-        buttons.just_pressed(MouseButton::Left) || buttons.just_pressed(MouseButton::Right);
     let Some(digger) = digger else {
-        // A ship block in hand: placed in the cell before the one aimed at.
-        let held = hotbar.0.held().map(|s| s.item);
-        let block = match held {
-            Some(Item::Good(g)) => Block::of_good(g),
-            _ => None,
-        };
-        if pressed_now && let Some(block) = block {
-            match hit.place {
-                Some(at) => commands.queue(move |world: &mut World| {
-                    let why = match apply_place(world, ship, at, block, in_yard, &Author::Player(0))
-                    {
-                        Ok(_) => return,
-                        Err(NotPlaced::Refused(r)) => r.text(),
-                        Err(NotPlaced::NoBlock | NotPlaced::Gone) => return,
-                    };
-                    let now = world.resource::<Time>().elapsed_secs();
-                    if let Some(mut note) = world.get_resource_mut::<FarmNote>() {
-                        note.say(now, why);
-                    }
-                }),
-                None => note.say(time.elapsed_secs(), tr("ship.taken")),
-            }
-        }
         state.breaking.step(dt, false, None, between);
         return;
     };

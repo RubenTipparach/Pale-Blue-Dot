@@ -761,7 +761,11 @@ pub struct Shipyards(pub std::collections::BTreeSet<u32>);
 impl Shipyards {
     /// Whether a body-frame point stands over a shipyard's cell.
     pub fn holds(&self, p: DVec3) -> bool {
-        pbd_core::roads::nearest_key(p.as_vec3()).is_some_and(|k| self.0.contains(&k))
+        // A direction, taken in f64 before the cast (the floating-origin
+        // rule): a query, never a stored position.
+        p.try_normalize()
+            .and_then(|up| pbd_core::roads::nearest_key(up.as_vec3()))
+            .is_some_and(|k| self.0.contains(&k))
     }
 
     /// Every finished shipyard's footprint.
