@@ -54,6 +54,15 @@ judged against what they would cost.
 - [ ] 8.4 The hangar bench opens its parts panel only in a finished hangar. Verify: an app test that F on the bench in a finished hangar opens the panel and outside one says why.
 - [ ] 8.5 The assembly screen: grid, palette from the pack, checks, Roll out writing the record and taking the parts. Verify: app tests that a valid design rolls out (parts gone, record saved) and an invalid one or a short pack is refused. The look is the desktop's playtest.
 
+## 9. The shipyard in stages (design 10; the owner, 2026-12-03)
+
+- [ ] 9.1 The shipyard preset in data (`blueprints.ron`, a `yards` row) with its footprint, basin depth and the three stages' pieces: dig pieces, structure pieces, scaffold bays. Verify: a core test charts it on a coast and counts each stage's pieces.
+- [ ] 9.2 The stage rule in core (`building::yard`): the stage derived from the pieces; a piece of a later stage refused until the earlier is done; the seaward earth cells dug only after the gate stands. Verify: core tests walking a site through the three stages, refusing an early piece each stage, and that the basin is never open to the sea before the gate.
+- [ ] 9.3 Dig pieces struck with the pick through the durable edit path, the cell's goods to the pack. Verify: an app test that striking a dig piece removes the cell, adds its goods and advances the count, and survives a reload.
+- [ ] 9.4 Structure pieces and scaffold bays built from the pack with the mallet; the panel's stage and count in the locale file. Verify: app tests for a built piece and the refusals; the locale test.
+- [ ] 9.5 `yard::working` true only with all three stages done. Verify: a core test.
+- [ ] 9.6 How each stage looks in the world. For the desktop session's playtest.
+
 ## 6. Aircraft (on request, after approval)
 
 - [ ] 6.1 The aircraft record with livery; the hangar's workbench and door; an airship built only in a hangar whose bay clears its length and envelope (design 7). Verify: format tests, and a span-too-wide refusal.

@@ -523,6 +523,58 @@ the game's own mechanisms:
   (task 6.2 with the foil model), the livery, and the shipyard's basin and
   ship builder screen. A rolled-out aircraft is a saved record until then.
 
+### 10. The shipyard is built in three stages (the owner, 2026-12-03)
+
+The owner, 2026-12-03: "ok shipyard now, it will be built in stages. stage 1:
+clear out the dig site, stage 2: build the ship yard structure, stage 3:
+build scaffolding". The shipyard is a fixed blueprint (decision 8) set out
+from the aerial view by the ocean rule (decision 7), and then built in three
+stages, each finished before the next can start, the way a well is dug then
+lined (`building-planner` design 18, `building::well`):
+
+1. **Clear the dig site.** Every cell of the yard's footprint above its
+   floor, and every cell of the basin down to its floor (`basin_layers`
+   below the sea), is a dig piece: struck with the pick like any cell
+   (`dig`), the cell's own goods to the pack, in the yard's order (top
+   layer first, landward first, so the seaward wall of earth holding the
+   sea back is dug last and the basin never floods while being dug: the
+   caisson gate is built in stage 2 before that wall is opened).
+   The stage is done when every dig piece is gone. Water does not enter a
+   dug basin through the earth wall; the last seaward cells are dug in
+   stage 2, behind the gate.
+2. **Build the yard's structure.** The pieces of decision 8, from the
+   pack's goods with the mallet, as a house's are built: the stepped stone
+   dock walls lining the basin, the floor, the caisson gate (a baked model),
+   then the seaward cells behind it opened, the keel blocks on the floor,
+   the crane rails along the copings, the pump house and the yard office.
+   The stage is done when every structure piece stands.
+3. **Build the scaffolding.** Staging along both sides of the basin, from
+   the floor to the coping: timber poles, board walks at each layer and a
+   ladder bay, the building planner's own scaffold (`building::scaffold`:
+   its poles, boards, rope collars and ladder), so the walker reaches every
+   layer of a hull laid on the keel blocks. Done when every bay stands.
+
+**Only a yard with all three stages done works** (`yard::working`): the
+ship builder opens at the office and a hull is laid on the keel blocks.
+
+- **Saved as the site's stage**, derived from its pieces like a well's
+  progress, never a separate flag that could disagree with them: stage 1
+  while any dig piece remains, stage 2 while any structure piece is
+  missing, stage 3 while any scaffold bay is missing, then done. A site
+  from before stages (no shipyard site has been saved yet: yards were never
+  set out in a released build) needs no migration.
+- **The panel** names the stage and its count, plain and short: "Clear the
+  dig site 12/140", "Build the yard 30/64", "Build the scaffolding 4/12",
+  from the locale file. A piece of a later stage is refused with "Finish
+  clearing first" or "Finish the yard first".
+- **Numbers** (recommendations taken, ask only with screenshots):
+  `basin_layers` 7 below the sea as decision 3 draws it, the footprint of
+  decision 8 (28 by 13 m), and scaffold on both long sides. They live in
+  `blueprints.ron`'s shipyard row, never in code.
+- **The look** of each stage (the dug pit, the finished dock, the staging)
+  is the desktop session's playtest; M6's Aerial view tab and M23 already
+  draw the finished yard.
+
 ## Risks
 
 - **Hex hulls are blocky.** A hull of whole 2.833 m cells cannot curve, so a
