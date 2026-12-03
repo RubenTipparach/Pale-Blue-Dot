@@ -597,25 +597,33 @@ pub fn rebuild_hand_list(
     recipes: Res<Recipes>,
     kit: Option<Res<UiKit>>,
     icons: Option<Res<super::slots::ItemIcons>>,
-    mut lists: Query<(Entity, &mut HandList)>,
+    mut lists: Query<(
+        Entity,
+        &mut HandList,
+        Option<&Children>,
+        &mut ScrollPosition,
+    )>,
+    rows: Query<(), With<RecipeRow>>,
 ) {
-    if !recipes.is_changed() {
-        return;
-    }
     let (Some(kit), Some(icons)) = (kit, icons) else {
         return;
     };
     let hand: Vec<&Recipe> = recipes.0.at("hand").collect();
     let codes: Vec<String> = hand.iter().map(|r| r.code.clone()).collect();
-    for (entity, mut list) in &mut lists {
-        if list.0 == codes {
+    for (entity, mut list, children, mut scroll) in &mut lists {
+        // The rows actually standing in the list: a list whose rows went
+        // missing (or never came) is built again, whatever it remembers.
+        let standing = children.map_or(0, |c| c.iter().filter(|e| rows.contains(*e)).count());
+        if list.0 == codes && standing == codes.len() {
             continue;
         }
         info!(
-            "craft: the pack's list rebuilt, {} hand recipes",
-            codes.len()
+            "craft: the pack's list rebuilt, {} hand recipes ({} rows stood)",
+            codes.len(),
+            standing
         );
         list.0 = codes.clone();
+        scroll.0 = Vec2::ZERO;
         commands
             .entity(entity)
             .despawn_related::<Children>()

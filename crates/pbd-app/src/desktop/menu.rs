@@ -316,6 +316,11 @@ pub fn wheel_scroll(
         // Clamped only as the wheel turns: last frame's layout is a frame
         // behind a list just rebuilt, and clamping to it every frame would
         // throw away the offset a rebuild is meant to keep.
+        // A list with nothing to scroll is never left scrolled: its rows
+        // would sit out of sight above an empty box.
+        if room == Some(0.0) && at.0.y != 0.0 {
+            at.0.y = 0.0;
+        }
         if dy != 0.0 && shown.get() && !(worlds && asking) {
             at.0.y = (at.0.y - dy).max(0.0);
             if let Some(room) = room {

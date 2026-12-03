@@ -1000,6 +1000,9 @@ struct Slot {
     root: Entity,
     parts: Parts,
     figure: Figure,
+    /// The look the figure was built from: a person whose look changes
+    /// (the player choosing another) is built again.
+    look: look::Look,
     who: Option<PersonId>,
     shown: f32,
     mouth: Mouth,
@@ -1467,9 +1470,22 @@ fn step(
         .iter()
         .map(|&(_, t, i)| folk.towns[t].live[i].person.id)
         .collect();
-    for slot in &mut folk.slots {
-        if slot.who.is_some_and(|id| !wanted.contains(&id)) {
+    let Townsfolk { towns, slots, .. } = &mut *folk;
+    for slot in slots.iter_mut() {
+        let Some(id) = slot.who else { continue };
+        if !wanted.contains(&id) {
             slot.who = None;
+            continue;
+        }
+        // Its look changed: taken down at once and built again below.
+        let now = towns
+            .iter()
+            .flat_map(|t| t.live.iter())
+            .find(|l| l.person.id == id)
+            .map(|l| l.person.look);
+        if now.is_some_and(|look| look != slot.look) {
+            slot.who = None;
+            slot.shown = 0.0;
         }
     }
     for id in &wanted {
@@ -1498,6 +1514,7 @@ fn step(
             root,
             parts,
             figure,
+            look: l.person.look,
             who: Some(*id),
             shown: 0.0,
             mouth: Mouth::Smile,
