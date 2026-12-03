@@ -250,6 +250,11 @@ pub struct Environment {
     pub ducked: bool,
     /// The beds' targets, from the last read.
     pub beds: Option<BedMix>,
+    /// The ears are in a sealed room (the intro cutscene's cabin,
+    /// `intro-cutscene` design 30: "Silence only ship humm"): the beds are
+    /// silent and the world's placed loops are not asked for; what the
+    /// scene asks for itself still plays.
+    pub sealed: bool,
 }
 
 /// Whether the sound bank is decoded: the loading screen waits on it.
@@ -704,7 +709,13 @@ fn mix_frame(
         || engine.is_mock()
         || std::env::var_os("PBD_AUDIO_KEEP_FOCUS").is_some();
     let air_db = decibels(env.air.clamp(0.0, 1.0));
-    let shelter_db = if env.sheltered { mix.shelter_db } else { 0.0 };
+    let shelter_db = if env.sealed {
+        -100.0
+    } else if env.sheltered {
+        mix.shelter_db
+    } else {
+        0.0
+    };
     // The world's state, rounded so a tiny change does not re-send.
     let state = (
         env.underwater,

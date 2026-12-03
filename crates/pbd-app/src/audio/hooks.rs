@@ -651,6 +651,7 @@ fn fires(
     fine: Option<Res<PlanetFine>>,
     listener: Res<Listener>,
     data: Res<AudioData>,
+    env: Res<Environment>,
     mut sfx: ResMut<Sfx>,
     mut cache: Local<FireCache>,
 ) {
@@ -658,7 +659,7 @@ fn fires(
     let Some(fine) = fine else {
         return;
     };
-    if !listener.valid {
+    if !listener.valid || env.sealed {
         return;
     }
     let tier = &fine.set.columns;
@@ -713,6 +714,7 @@ fn falls(
     feet: Option<Res<crate::water_flow::FallFeet>>,
     listener: Res<Listener>,
     data: Res<AudioData>,
+    env: Res<Environment>,
     time: Res<Time>,
     mut sfx: ResMut<Sfx>,
     mut state: Local<FallSounds>,
@@ -729,7 +731,7 @@ fn falls(
         }
     });
     match feet.as_deref() {
-        Some(feet) if listener.valid => loudest_falls(
+        Some(feet) if listener.valid && !env.sealed => loudest_falls(
             feet.0.iter().map(|f| (f.at, f.height)),
             listener.eye,
             mix,
@@ -757,6 +759,7 @@ fn thunder_from_strikes(
     sun: Option<Res<crate::sky::Sun>>,
     listener: Res<Listener>,
     data: Res<AudioData>,
+    env: Res<Environment>,
     time: Res<Time>,
     mut sfx: ResMut<Sfx>,
     mut heard: Local<(Option<u64>, f32)>,
@@ -778,6 +781,10 @@ fn thunder_from_strikes(
         return;
     }
     *seen = newest;
+    // nothing outside is heard in a sealed room
+    if env.sealed {
+        return;
+    }
     let mix = &data.mix;
     let dt = air.now.settings.dt_s;
     let since_state = (sun.clock.seconds - air.at_seconds).max(0.0) as f32;
@@ -839,7 +846,7 @@ fn scatters(
         *wait = 12.0;
     }
     *wait -= time.delta_secs();
-    if *wait > 0.0 || !listener.valid {
+    if *wait > 0.0 || !listener.valid || env.sealed {
         return;
     }
     let mut roll = || {

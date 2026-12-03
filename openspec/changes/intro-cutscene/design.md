@@ -2527,13 +2527,13 @@ also needs Fire and is a trunk leaf.
         Baked by `tools/art/fire_pit_model.py` into
         `assets/models/props/fire_pit.glb` and its table: each stone one
         lump, out of round and sunk a little, smooth across its body, in
-        the set's `granite`; the logs round and tapered at their charred
+        the set's `scree`; the logs round and tapered at their charred
         ends in `bark`; the coal bed between them a low mound in `embers`;
         the flame three ribbons crossed at 60 degrees in `forgefire`, cut by
         its alpha and unlit, as the smithy's forge's flame is
         (`townsfolk` design 26b). Code only places it and moves the flame
         (a flicker of its height and turn). Its light is a carried light
-        at the flame (`NearLights`, warm, flickering, 7 m), which lights the
+        at the flame (`NearLights`, warm, flickering, 8 m), which lights the
         ground, the bedroll and the sleeper as a lamp does. In the morning
         the flame is out and the light with it.
       - The game's own campfire cell keeps its look: the owner's words are

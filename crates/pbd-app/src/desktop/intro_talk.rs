@@ -169,6 +169,11 @@ pub fn loops_at(t: f64, after: &After, pee: (f64, f64)) -> Vec<(&'static str, f3
     if (5.8..ABOARD_AT).contains(&t) {
         on.push(("saucer_hum", db(0.5)));
     }
+    // aboard and in the question, the cabin's own hum, alone (design 30:
+    // "Silence only ship humm")
+    if (ABOARD_AT..VOYAGE_AT).contains(&t) || (after.question..after.vortex).contains(&t) {
+        on.push(("saucer_hum", db(0.4)));
+    }
     if (VOYAGE_AT..after.question).contains(&t) {
         on.push(("saucer_hum", db(0.35)));
     }
@@ -243,9 +248,28 @@ const MARGIN_PCT: f32 = 4.0;
 /// and a little air, no more.
 const PAD: f32 = 10.0;
 
-/// The text's width for a screen `screen_w` native pixels wide.
+/// The bar's letters, times the kit's size (design 30: readable at 1080p,
+/// where the UI scale is 2).
+const TEXT_SIZE: u32 = 2;
+
+/// The text's width for a screen `screen_w` native pixels wide, in the
+/// font's own texels (the bar's letters are [`TEXT_SIZE`] times them).
 pub fn text_width(screen_w: f32) -> u32 {
     ((screen_w * (1.0 - 2.0 * MARGIN_PCT / 100.0) - 2.0 * PAD - 8.0).max(TEXT_W as f32)) as u32
+        / TEXT_SIZE
+}
+
+/// Where each row of a wrapped line starts, characters into the line: each
+/// row's words and the one space the wrap took between it and the next.
+pub fn row_starts(rows: &[String]) -> Vec<usize> {
+    let mut at = 0;
+    rows.iter()
+        .map(|r| {
+            let start = at;
+            at += r.chars().count() + 1;
+            start
+        })
+        .collect()
 }
 
 /// The bar: low across the bottom of the screen (M41's: 4% from the sides
@@ -278,7 +302,9 @@ pub fn spawn_bar(commands: &mut Commands, kit: &UiKit) -> Entity {
                 })
                 .with_children(|panel| {
                     panel.spawn((
-                        KitText::new(Localized::empty(), ui_kit::TITLE).shadow(ui_kit::INK),
+                        KitText::new(Localized::empty(), ui_kit::TITLE)
+                            .shadow(ui_kit::INK)
+                            .size(TEXT_SIZE),
                         DialogName,
                     ));
                     panel
@@ -292,7 +318,8 @@ pub fn spawn_bar(commands: &mut Commands, kit: &UiKit) -> Entity {
                             for i in 0..ROWS {
                                 col.spawn((
                                     KitText::new(Localized::empty(), ui_kit::TEXT)
-                                        .shadow(ui_kit::INK),
+                                        .shadow(ui_kit::INK)
+                                        .size(TEXT_SIZE),
                                     DialogRow(i),
                                     Node {
                                         display: Display::None,
@@ -329,19 +356,26 @@ pub fn wrap(kit: &UiKit, text: &str, width: u32) -> Vec<String> {
     rows
 }
 
-/// What the bar shows: the line (by its start) and how much of it, for
-/// redrawing only on a change.
+/// What the bar shows: the line (by its start), how much of it and the
+/// width it is wrapped to, for redrawing only on a change.
 #[derive(Default)]
-pub struct Shown(Option<(u64, usize)>);
+pub struct Shown(Option<(u64, usize, u32)>);
 
 /// Show the line on at `t`, typed so far, and keep its warble going while
 /// it types; none hides the bar. `t` is `None` when the cutscene is not
-/// playing.
+/// playing; `held` while its clock waits on a world (no warble then).
+///
+/// The line's rows are laid out once, from the whole line, when it starts,
+/// and its typing only shows their glyphs ([`KitText::typed`]): nothing is
+/// built again while it types, so the words neither blink nor move from
+/// one row to the next (design 30). The bar is shown from its first typed
+/// character, never empty.
 #[allow(clippy::too_many_arguments)]
 pub fn show(
     kit: &UiKit,
     lines: &[Line],
     t: Option<f64>,
+    held: bool,
     shown: &mut Shown,
     bar: &mut Query<&mut Visibility, (With<DialogBar>, Without<super::intro_models::SaucerBeam>)>,
     names: &mut Query<&mut KitText, With<DialogName>>,
@@ -350,10 +384,9 @@ pub fn show(
     eye: Vec3,
     text_w: u32,
 ) -> Option<usize> {
-    let on = t.and_then(|t| line_at(lines, t));
-    let want = on.map(|(l, n)| (l.t0.to_bits(), n));
+    let on = t.and_then(|t| line_at(lines, t)).filter(|(_, n)| *n >= 1);
     let typing = on.and_then(|(l, n)| (n < l.len()).then_some(l.who));
-    if let (Some((l, _)), Some(who)) = (on, typing) {
+    if let (Some((l, _)), Some(who), false) = (on, typing, held) {
         let index = lines.iter().position(|x| x == l).unwrap_or(0) as u64;
         sfx.keep(
             ("intro_talk", index),
@@ -363,17 +396,21 @@ pub fn show(
             PITCH[who],
         );
     }
+    let want = on.map(|(l, n)| (l.t0.to_bits(), n.min(l.len()), text_w));
     if shown.0 == want {
         return typing;
     }
-    let first = shown.0.map(|s| s.0) != want.map(|w| w.0);
+    let first = shown.0.map(|s| (s.0, s.2)) != want.map(|w| (w.0, w.2));
     shown.0 = want;
     for mut v in bar.iter_mut() {
-        *v = if on.is_some() {
+        let next = if on.is_some() {
             Visibility::Inherited
         } else {
             Visibility::Hidden
         };
+        if *v != next {
+            *v = next;
+        }
     }
     let Some((line, n)) = on else {
         return typing;
@@ -388,20 +425,26 @@ pub fn show(
                     ui_kit::RUNE
                 },
             )
-            .shadow(ui_kit::INK);
+            .shadow(ui_kit::INK)
+            .size(TEXT_SIZE);
         }
     }
     // the bar is as tall as the whole line's rows from its first letter, so
     // it does not grow while it types
-    let full = wrap(kit, line.text.as_str(), text_w).len().clamp(1, ROWS);
-    let said: String = line.text.as_str().chars().take(n).collect();
-    let wrapped = wrap(kit, &said, text_w);
+    let full = wrap(kit, line.text.as_str(), text_w);
+    let starts = row_starts(&full);
     for (row, mut text, mut node) in rows.iter_mut() {
-        let words = wrapped.get(row.0).cloned().unwrap_or_default();
-        if text.text.as_str() != words {
-            text.text = Localized::verbatim(words);
+        let words = full.get(row.0).map(String::as_str).unwrap_or_default();
+        let typed = starts.get(row.0).map_or(0, |s| n.saturating_sub(*s));
+        if first || text.text.as_str() != words {
+            *text = KitText::new(Localized::verbatim(words.to_string()), ui_kit::TEXT)
+                .shadow(ui_kit::INK)
+                .size(TEXT_SIZE)
+                .typed(typed);
+        } else if text.typed != Some(typed) {
+            text.typed = Some(typed);
         }
-        let display = if row.0 < full {
+        let display = if row.0 < full.len().clamp(1, ROWS) {
             Display::Flex
         } else {
             Display::None
@@ -458,6 +501,34 @@ mod tests {
         // half a line in, half of it is typed
         let (l, n) = line_at(&lines, lines[0].t0 + 1.0).unwrap();
         assert_eq!((l.who, n), (0, 30));
+    }
+
+    /// Aboard and in the question only the ship's hum loops (design 30).
+    #[test]
+    fn the_cabin_hears_only_its_hum() {
+        let after = After::of(&voyage());
+        for t in [ABOARD_AT + 1.0, VOYAGE_AT - 0.5, after.question + 3.0] {
+            let on = loops_at(t, &after, (0.0, 0.0));
+            assert_eq!(on.len(), 1, "{t}: {on:?}");
+            assert_eq!(on[0].0, "saucer_hum");
+        }
+    }
+
+    /// A wrapped line's rows start where the typing reaches them: after the
+    /// row before and the space the wrap took.
+    #[test]
+    fn the_rows_start_where_the_typing_reaches_them() {
+        let rows = [
+            "We come".to_string(),
+            "in peace".to_string(),
+            "x".to_string(),
+        ];
+        assert_eq!(row_starts(&rows), vec![0, 8, 17]);
+        let line = rows.join(" ");
+        for (r, s) in rows.iter().zip(row_starts(&rows)) {
+            let tail: String = line.chars().skip(s).take(r.chars().count()).collect();
+            assert_eq!(&tail, r);
+        }
     }
 
     /// The music is the night's under the opening and the voyage's after.

@@ -411,7 +411,9 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     let up = normalize(body);
     let sun = scene.sun.xyz;
     let elevation = dot(up, sun);
-    let daylight = smoothstep(-0.13, 0.20, elevation);
+    // In a sealed room (`field_light::SealedView`, `look.z` -1) no day
+    // reaches: the field's sky and lamps are already none.
+    let daylight = select(smoothstep(-0.13, 0.20, elevation), 0.0, field.look.z < -0.5);
     // The sun ends at the horizon (`sun-shadows` decision 5): a shadow cast
     // by a sun under it would say something false.
     let sunlight = smoothstep(-0.0145, 0.02, elevation);
