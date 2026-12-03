@@ -91,6 +91,12 @@ judged against what they would cost.
 - [x] 13.5 The panel's stage lines and counts, and F on a hangar's pieces. Verify: an app test that F builds a piece and a later stage's piece is refused; the locale test. Done: `construction::yard_stage_line` for hangars, `f_on_a_hangars_pieces_builds_the_floor_and_refuses_a_wall`, the locale test.
 - [ ] 13.6 How they look and build, by day and at night. For the desktop session's playtest.
 
+## 14. A laid ship's blocks are fixed; broken slowly (design 14; the owner, 2026-12-03: "ship blocks cannot be changed once its laid. A ship can be broken, but it takes much longer to do than a regular wooden block")
+
+- [ ] 14.1 The rule in core (`hex_ship::breaking`): the ray's cell on a ship, the break time (the wood row times `breaking.time_factor`, 8, in `ships.ron`), the yield (the block's good), the record's `broken` list with its author, and a design with a cell broken solved again. Verify: core tests of the time against a wooden block per tool and hands refused, the ray's nearest cell, a hull cell under the waterline flooding its compartment, the last cell leaving no ship, and an older record reading with no `broken`.
+- [ ] 14.2 The break action on a ship's cell in the game: the ray meets the ship first, the hold and the crack overlay on its cell, the good to the pack, the ships file written at once, the float, mesh and deck rebuilt, the ship gone with its last cell; a place aimed at a ship refused with `ship.fixed`. Verify: app tests that a ship block takes longer than a wooden block and leaves the record durably (back after a reload), that the last cell removes the ship, and that a place at a ship is refused; the locale test.
+- [ ] 14.3 How breaking a ship looks and feels (the cracks on a hull, a holed ship settling, a wreck on the bottom). For the desktop session's playtest.
+
 ## 6. Aircraft (on request, after approval)
 
 - [ ] 6.1 The aircraft record with livery; the hangar's workbench and door; an airship built only in a hangar whose bay clears its length and envelope (design 7). Verify: format tests, and a span-too-wide refusal.

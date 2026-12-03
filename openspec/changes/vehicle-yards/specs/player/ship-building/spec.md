@@ -140,3 +140,30 @@ SHALL name which rule failed.
 
 - **WHEN** a shipyard's ground stands more than `shore_layers` above the sea
 - **THEN** it is refused with "too high above the sea"
+
+### Requirement: A laid ship's blocks are fixed, and it is broken slowly
+
+Once a ship is laid down its cells SHALL NOT be added to or reshaped: a
+block placed at a ship SHALL be refused. A ship's block SHALL break with the
+break action, taking `breaking.time_factor` times as long as a wooden block
+with the same tool, and SHALL give the block's good back. The break SHALL be
+written to the ship's record at once, naming its author, and the ship SHALL
+float on the cells left; breaking its last cell SHALL remove the ship.
+
+#### Scenario: A ship block takes much longer than wood
+
+- **WHEN** a player holds a stone axe on a ship's hull cell
+- **THEN** it breaks after eight times a wooden block's time, the hull good
+  goes to the pack, and the ship's record no longer holds the cell after a
+  reload
+
+#### Scenario: Nothing is placed into a laid ship
+
+- **WHEN** a player places a block aimed at a ship's cell
+- **THEN** nothing is placed, and the game says "Ship blocks can't be changed"
+
+#### Scenario: A hole below the waterline floods its compartment
+
+- **WHEN** a hull cell beside a hold is broken below the waterline
+- **THEN** that hold floods and the ship sits deeper, or sinks to the bottom
+  if what is left cannot hold its weight

@@ -813,6 +813,67 @@ what the plan left open:
   the aerial view as the shipyard is; a refused hangar shows its reason
   and no ghost.
 
+### 14. A laid ship's blocks are fixed; a ship can be broken, slowly (the owner, 2026-12-03)
+
+The owner, 2026-12-03: "ship blocks cannot be changed once its laid. A ship
+can be broken, but it takes much longer to do than a regular wooden block".
+Recommendations taken throughout (ask only with screenshots); how it feels
+is the desktop session's playtest.
+
+1. **Fixed once laid.** Lay-down (decision 12) is the last time a ship's
+   cells are chosen. Nothing places a block into a laid ship or reshapes
+   one: the builder never reopens on a laid ship, and a place aimed at a
+   ship's cell is refused ("Ship blocks can't be changed", `ship.fixed`).
+   The ray meets the ship before the ground behind it, so a click on a hull
+   never digs or places the terrain on its far side.
+2. **Broken with the break action.** Holding the break button on a ship's
+   cell breaks it as a block is broken (`pbd_core::dig`'s hold, the crack
+   overlay's ten stages drawn on the ship's cell in its frame). Every ship
+   block, timber or iron, breaks on the wood row of the break-time matrix
+   (`dig.ron`: axe 0.6 s, pickaxe 2.0 s, shovel 2.5 s with stone tools,
+   over the tool tier's speed) times `breaking.time_factor` in `ships.ron`,
+   **8** (recommendation taken). So a stone axe takes 4.8 s on a ship block
+   against 0.6 s on a wooden one, a steel axe 1.3 s; a pickaxe 16 s. Bare
+   hands do not break a ship block, as they do not break wood ("Too hard to
+   dig by hand").
+3. **What it yields.** The block's own good (`ship-<block>`), one, to the
+   pack: what lay-down took for that cell comes back, nothing more
+   (recommendation taken). Breaking a ship up is the slow way to have its
+   blocks back; nothing turns a laid ship back into a design.
+4. **The record.** The cell leaves the ship's record and the ships file is
+   written at once through the durable path that lay-down uses
+   (`WorldSave::snapshot_ships`, CLAUDE.md "Every accepted world mutation
+   enters the durable transaction path immediately"). The record keeps the
+   break in a `broken` list: the cell, its block and the author's token
+   (`@p` for the single player, `records::Author`), skipped when empty so
+   an older ships file reads and writes as it did.
+5. **The hull after a break.** The ship is solved again from the cells left
+   (`hydro::solve`, the compartments rule the builder already uses) and its
+   float rebuilt about the same reference point and motion: a hole at or
+   below the waterline opens its compartment to the sea, that compartment
+   floods and the ship sits deeper; if the cells left cannot hold its weight
+   it sinks and comes to rest on the bottom by the ground contact
+   (decision 12), a wreck whose record is kept. No slow flooding over time:
+   the compartment is open or closed (kept simple). Its mesh is drawn again
+   and its deck re-cut for the walker, so a broken floor drops whoever
+   stood on it.
+6. **The last cell.** Breaking a ship's last cell removes its record from
+   the ships file and its entity from the world; the helm, if held, is let
+   go.
+7. **One rule.** Which cell a ray meets on a ship, how long it takes and
+   what breaking it leaves are core (`hex_ship::breaking`), so a server
+   applies the same rule a client does (CLAUDE.md, "one authoritative
+   implementation").
+
+Proof in the cloud: core tests that a ship block takes `time_factor` times
+a wooden block for each tool and refuses hands; that the ray meets the
+nearest cell; that breaking a hull cell under the waterline floods its
+compartment, and breaking the last cell leaves no ship. App tests that
+holding the break on a ship's cell takes longer than on a wooden block,
+removes the cell, gives its good and writes the ships file (and comes back
+after a reload), that the last cell removes the ship, and that a place
+aimed at a ship is refused.
+
 ## Risks
 
 - **Hex hulls are blocky.** A hull of whole 2.833 m cells cannot curve, so a
