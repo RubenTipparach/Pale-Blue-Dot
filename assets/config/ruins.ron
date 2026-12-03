@@ -8,7 +8,8 @@
 // - `flat_reach_m`, `flat_rise_m`: ... on dry ground that varies by no more than `flat_rise_m`
 //   across a ring `flat_reach_m` round it.
 // - `spread_m`: how far round its middle a site's pieces are laid.
-// - `houses`, `windmills`, `poles`, `trees`: how many a site, the least and the most.
+// - `houses`, `windmills`, `towers`, `poles`, `trees`: how many a site, the least and the most (a
+//   tower is a broken stump with its shaft fallen beside it, tools/art/ruin_towers.py).
 // - `presets`, `kits`: a ruined house is one of the planner's presets (blueprints.ron, small) in one
 //   of these kits (kits.ron).
 // - `fallen_share`, `snapped_share`: the share of windmills lying fallen and of trees snapped.
@@ -23,10 +24,11 @@
     flat_reach_m: 22.0,
     flat_rise_m: 4.0,
     spread_m: 26.0,
-    houses: (2, 4),
+    houses: (3, 6),
     presets: ["house", "cottage", "workshop", "warehouse"],
     kits: ["stone", "ashlar", "brick", "brickdark"],
     windmills: (1, 2),
+    towers: (1, 2),
     fallen_share: 0.4,
     poles: (3, 5),
     water_mill: 0.5,
