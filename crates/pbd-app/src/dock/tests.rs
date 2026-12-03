@@ -185,3 +185,87 @@ fn the_pump_house_works_the_dock_and_it_comes_back() {
     assert_eq!(closed.len(), edges, "draining, the gate holds");
     let _ = std::fs::remove_dir_all(&root);
 }
+
+/// The coordinator's two placement fixes (2026-12-03, from the Yards
+/// mockup): the gantry runs square across the dock wherever it stands, its
+/// feet paired by their place along the dock; and each coping lamp stands a
+/// metre off its rail, away from the basin.
+#[test]
+fn the_gantry_runs_square_and_the_lamps_stand_off_the_rail() {
+    use pbd_core::building::gantry::{Place, Travel};
+    let root = std::env::temp_dir().join(format!("pbd-dock-square-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let slot = crate::saves::create(&root, "Square", 35).unwrap();
+    let data = load();
+    let preset = data.presets.yard("shipyard").unwrap().clone();
+    let d = Vec3::new(0.3, -0.61, 0.73).normalize();
+    let origin = pbd_core::roads::nearest_key(d).unwrap();
+    let patch = patch_round(
+        pbd_core::cell_key::key_direction(origin).unwrap(),
+        PATCH_REACH_M,
+    );
+    let laid = shipyard::lay(
+        &preset,
+        &shipyard::plan_cells(&patch, &preset, origin, 2).unwrap(),
+    )
+    .unwrap();
+    let sea = 200;
+    let plan = ShipyardPlan {
+        preset: "shipyard".into(),
+        sea,
+        ground: laid.footprint().into_iter().map(|c| (c, sea + 1)).collect(),
+    };
+    let body = shipyard::site_body(&preset, plan, origin, 2);
+    let mut save = WorldSave::open(root.clone(), slot);
+    let id = set_out(&mut save, &body).unwrap();
+    let mut sites = Sites::default();
+    sites.follow(&save);
+    let yard = Yard::of(&sites, &data.presets, id).expect("a shipyard");
+    let top = preset.top(sea);
+    // Along the dock: the far row's first rail to its last.
+    let far_r = yard.laid.layout.far_row();
+    let far: Vec<_> = yard
+        .laid
+        .layout
+        .rails()
+        .into_iter()
+        .find(|r| r[0].1 == far_r)
+        .unwrap();
+    let a = yard.foot(far[0], top).unwrap().1;
+    let b = yard.foot(*far.last().unwrap(), top).unwrap().1;
+    let along = (b - a).normalize();
+    let travel = Travel::of(&yard.laid.layout);
+    for k in 0..=8 {
+        let place = Place {
+            along_m: travel.along_m * k as f32 / 8.0,
+            across_m: 0.0,
+        };
+        let (f, n) = yard.gantry_feet(place).unwrap();
+        let skew = (f - n).normalize().dot(along).abs().asin().to_degrees();
+        assert!(
+            skew < 1.0,
+            "the crane stands {skew} degrees skewed at {k}/8"
+        );
+    }
+    let basin: Vec<Vec3> = yard
+        .laid
+        .layout
+        .basin
+        .iter()
+        .map(|&c| yard.foot(c, top).unwrap().1)
+        .collect();
+    let middle = basin.iter().copied().sum::<Vec3>() / basin.len() as f32;
+    let spots = yard.lamp_spots();
+    assert_eq!(spots.len(), yard.lamps().len());
+    for (cell, at, up) in spots {
+        let rail = crate::dock::cell_foot(cell, top).unwrap().1;
+        let off = at - rail;
+        let off = (off - up * off.dot(up)).length();
+        assert!((off - 1.0).abs() < 0.05, "a lamp {off} m off its rail");
+        assert!(
+            at.distance(middle) > rail.distance(middle),
+            "a lamp stands toward the basin"
+        );
+    }
+    let _ = std::fs::remove_dir_all(&root);
+}

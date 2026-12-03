@@ -11,6 +11,7 @@ use pbd_core::building::Piece;
 use pbd_core::building::dock::{
     self, Action, DOCK_KIND, DOCK_SCHEMA, Dock, Refused, State, Water, Works,
 };
+use pbd_core::building::gantry;
 use pbd_core::building::shipyard::{self, Laid, Part, YardPreset};
 use pbd_core::building::yard;
 use pbd_core::edits::Edit;
@@ -18,6 +19,18 @@ use pbd_core::records::{Author, Record};
 use pbd_core::terrain::Material;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, RwLock};
+
+/// A cell's up and its point at `layer`, planet-local.
+pub fn cell_foot(cell: u32, layer: u16) -> Option<(Vec3, Vec3)> {
+    let up = pbd_core::cell_key::key_direction(cell)?;
+    let r = crate::planet::planet_radius() + pbd_core::column::layer_altitude(usize::from(layer));
+    Some((up, up * r))
+}
+
+/// A plan cell's place along the dock, cell radii.
+fn plan_x(c: (i32, i32)) -> f32 {
+    pbd_core::building::plan::middle(c).0
+}
 
 /// Edges no water crosses, by cell key.
 pub type Edges = BTreeSet<(u32, u32)>;
@@ -176,6 +189,84 @@ impl<'a> Yard<'a> {
             .lamps(self.preset.lamp_every_cells)
             .into_iter()
             .map(|c| (self.laid.key(c), top))
+            .collect()
+    }
+
+    /// A plan cell's up and its point at `layer`, planet-local.
+    pub fn foot(&self, c: (i32, i32), layer: u16) -> Option<(Vec3, Vec3)> {
+        cell_foot(*self.laid.keys.get(&c)?, layer)
+    }
+
+    /// The point on a row of plan cells at `x` along the dock (plan, cell
+    /// radii), between the two cells either side of it, planet-local.
+    fn row_at(&self, row: &[(i32, i32)], x: f32, layer: u16) -> Option<Vec3> {
+        let mut pts: Vec<(f32, Vec3)> = row
+            .iter()
+            .filter_map(|&c| Some((plan_x(c), self.foot(c, layer)?.1)))
+            .collect();
+        pts.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let (first, last) = (*pts.first()?, *pts.last()?);
+        if pts.len() == 1 || x <= first.0 {
+            return Some(first.1);
+        }
+        if x >= last.0 {
+            return Some(last.1);
+        }
+        let k = pts.windows(2).position(|w| x <= w[1].0)?;
+        let (a, b) = (pts[k], pts[k + 1]);
+        let t = (x - a.0) / (b.0 - a.0).max(1e-6);
+        Some(a.1.lerp(b.1, t))
+    }
+
+    /// The gantry's two feet at `place`, planet-local: on the far rail row
+    /// and the near one at the same place along the dock, so the crane runs
+    /// square across it (`vehicle-yards` design 11; the rows start a cell
+    /// apart, the office taking one).
+    pub fn gantry_feet(&self, place: gantry::Place) -> Option<(Vec3, Vec3)> {
+        let plan = self.site.body.shipyard.as_ref()?;
+        let top = self.preset.top(plan.sea);
+        let layout = &self.laid.layout;
+        let far_r = layout.far_row();
+        let rails = layout.rails();
+        let far = rails
+            .iter()
+            .find(|r| r.first().is_some_and(|c| c.1 == far_r))?;
+        let near = rails
+            .iter()
+            .find(|r| r.first().is_some_and(|c| c.1 != far_r))?;
+        let (x, _) = gantry::on_plan(layout, place);
+        Some((self.row_at(far, x, top)?, self.row_at(near, x, top)?))
+    }
+
+    /// Its coping lamps as drawn: each lamp cell, where the lamp stands
+    /// (`LAMP_OFF_RAIL_M` out from the rail, away from the basin) and its
+    /// up, planet-local.
+    pub fn lamp_spots(&self) -> Vec<(u32, Vec3, Vec3)> {
+        let Some(plan) = self.site.body.shipyard.as_ref() else {
+            return Vec::new();
+        };
+        let top = self.preset.top(plan.sea);
+        let layout = &self.laid.layout;
+        let rows: BTreeSet<i32> = layout.basin.iter().map(|c| c.1).collect();
+        let (Some(&r0), Some(&r1)) = (rows.first(), rows.last()) else {
+            return Vec::new();
+        };
+        let mid: Vec<(i32, i32)> = layout
+            .basin
+            .iter()
+            .copied()
+            .filter(|c| c.1 == (r0 + r1) / 2)
+            .collect();
+        layout
+            .lamps(self.preset.lamp_every_cells)
+            .into_iter()
+            .filter_map(|c| {
+                let (up, rail) = self.foot(c, top)?;
+                let centre = self.row_at(&mid, plan_x(c), top)?;
+                let out = rail - centre;
+                let out = (out - up * out.dot(up)).normalize_or_zero();
+                Some((self.laid.key(c), rail + out * shipyard::LAMP_OFF_RAIL_M, up))
+            })
             .collect()
     }
 

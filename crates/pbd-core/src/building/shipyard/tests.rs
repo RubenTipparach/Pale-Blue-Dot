@@ -515,11 +515,7 @@ fn the_last_rail_stops_at_the_copings_edge() {
     let c = cut(&cells, patch.keys[0], &rails, &kits, &|_| 2.0, 300.0).unwrap();
     let iron = &c.meshes["iron"].positions;
     let p = preset();
-    let laid = lay(
-        &p,
-        &plan_cells(&patch, &p, patch.keys[0], 0).unwrap(),
-    )
-    .unwrap();
+    let laid = lay(&p, &plan_cells(&patch, &p, patch.keys[0], 0).unwrap()).unwrap();
     // The flat-to-flat half width of a cell, less a rail's half width.
     let inner = crate::sites::FINE_SPACING_M * 0.5 - 0.1;
     let mut seen = 0;

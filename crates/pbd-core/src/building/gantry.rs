@@ -186,10 +186,11 @@ mod tests {
             across_m: 3.5,
         };
         assert_eq!(Place::from_cm(mid.to_cm(), t), mid);
-        // On the plan: the landward end over the gantry's cell, the trolley
-        // between the outer rows.
+        // On the plan: parked at the landward end of the rails' common
+        // span, where both its feet stand on rail, the trolley between the
+        // outer rows.
         let (x, z) = on_plan(&l, Place::parked(t));
-        assert!((x - middle(l.gantry_cell()).0).abs() < 1e-5);
+        assert!((x - l.rail_span().0).abs() < 1e-5);
         let zs: Vec<f32> = l.basin.iter().map(|&c| middle(c).1).collect();
         let (lo, hi) = (
             zs.iter().copied().fold(f32::MAX, f32::min),

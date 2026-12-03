@@ -14,7 +14,7 @@ use pbd_app::construction::{PlannerData, Sites};
 use pbd_app::dock::{Reader as Cells, Yard, dock_of, store_dock};
 use pbd_app::field_light::{LitByField, LitLikeTerrain};
 use pbd_app::interact::{Act, Interact, Offer, Reader};
-use pbd_app::planet::{PlanetFine, PlanetRenderFrame, planet_radius};
+use pbd_app::planet::{PlanetFine, PlanetRenderFrame};
 use pbd_app::saves::WorldSave;
 use pbd_app::ui_kit::{self, KitText, Localized, Set, UiKit, tr};
 use pbd_core::building::dock::Action;
@@ -408,45 +408,18 @@ pub fn load_props(world: &mut World) {
     pbd_app::yard_props::YardProps::ensure(world);
 }
 
-/// A cell's up and its point at `layer`, planet-local.
-fn foot(cell: u32, layer: u16) -> Option<(Vec3, Vec3)> {
-    let up = pbd_core::cell_key::key_direction(cell)?;
-    let r = planet_radius() + pbd_core::column::layer_altitude(usize::from(layer));
-    Some((up, up * r))
-}
+use pbd_app::dock::cell_foot as foot;
 
 /// Where a yard's gantry stands, planet-local: its foot's middle between
 /// the rails, its rotation (the beam along its x from the near side to the
 /// far, up its y), and the trolley's offset across the beam from the
-/// middle, metres.
+/// middle, metres. Its feet are paired by their place along the dock
+/// (`Yard::gantry_feet`), so it runs square across.
 fn gantry_pose(yard: &Yard, place: Place) -> Option<(Vec3, Quat, f32)> {
-    let plan = yard.site.body.shipyard.as_ref()?;
-    let top = yard.preset.top(plan.sea);
-    let rails = yard.laid.layout.rails();
-    let far = yard.laid.layout.far_row();
-    let row_ends = |row: &Vec<(i32, i32)>| -> Option<(Vec3, Vec3)> {
-        let a = foot(yard.laid.key(*row.first()?), top)?.1;
-        let b = foot(yard.laid.key(*row.last()?), top)?.1;
-        Some((a, b))
-    };
-    let far_row = rails
-        .iter()
-        .find(|r| r.first().is_some_and(|c| c.1 == far))?;
-    let near_row = rails
-        .iter()
-        .find(|r| r.first().is_some_and(|c| c.1 != far))?;
+    let (f, n) = yard.gantry_feet(place)?;
     let travel = Travel::of(&yard.laid.layout);
-    let t = if travel.along_m > 0.0 {
-        place.along_m / travel.along_m
-    } else {
-        0.0
-    };
-    let (fa, fb) = row_ends(far_row)?;
-    let (na, nb) = row_ends(near_row)?;
-    let f = fa.lerp(fb, t);
-    let n = na.lerp(nb, t);
     let mid = (f + n) * 0.5;
-    let up = pbd_core::cell_key::key_direction(yard.laid.key(far_row[0]))?;
+    let up = mid.normalize();
     let beam = f - n;
     let x = (beam - up * beam.dot(up)).normalize_or_zero();
     let rotation = Quat::from_mat3(&Mat3::from_cols(x, up, x.cross(up)));
@@ -512,13 +485,11 @@ pub fn show(
             }
         }
         if yard.working(&builds.pieces) {
-            for (cell, layer) in yard.lamps() {
-                if let Some((up, at)) = foot(cell, layer) {
-                    wanted.insert(
-                        (id, Some(cell)),
-                        (at, Quat::from_rotation_arc(Vec3::Y, up), 0.0),
-                    );
-                }
+            for (cell, at, up) in yard.lamp_spots() {
+                wanted.insert(
+                    (id, Some(cell)),
+                    (at, Quat::from_rotation_arc(Vec3::Y, up), 0.0),
+                );
             }
         }
     }

@@ -322,6 +322,10 @@ pub fn layout(p: &YardPreset) -> Layout {
 
 /// A plan cell's radius in metres: the planet's cells are 2.833 m across
 /// their flats on every body (CLAUDE.md, "Hex size is fixed").
+/// How far a coping lamp stands off its rail, away from the basin, metres
+/// (the coordinator, 2026-12-03: not on the rail).
+pub const LAMP_OFF_RAIL_M: f32 = 1.0;
+
 pub fn cell_radius_m() -> f32 {
     crate::sites::FINE_SPACING_M / 3f32.sqrt()
 }
