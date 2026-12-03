@@ -344,6 +344,14 @@ fn meter_and_grade(
         }
         let golden = smooth(0.35, 0.05, e) * smooth(-0.06, 0.03, e);
         let night = 1.0 - smooth(-0.12, 0.02, e);
+        // A measurement instrument (`intro-night-exposure`): the eye each
+        // frame, so a run can show how far and how fast it swings.
+        if std::env::var_os("PBD_EV_LOG").is_some() {
+            info!(
+                "EYE ev={:.3} target={:.3} e={e:.3} night={night:.2} sky={sky:.3} block={block:.3}",
+                eye.ev, target
+            );
+        }
         let g = Vec3::from_array(settings.golden_balance);
         let n = Vec3::from_array(settings.night_balance);
         let balance = Vec3::ONE + g * golden + n * night;
