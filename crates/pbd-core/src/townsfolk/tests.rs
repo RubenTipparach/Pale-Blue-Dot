@@ -70,7 +70,13 @@ fn laid(t: &Template, site: u32) -> (record::Town, crate::settlement::chart::Cha
 fn people(name: &str, site: u32) -> Vec<Person> {
     let t = template(name);
     let (town, chart) = laid(&t, site);
-    people_of(&town, &t, &chart, &patch().0)
+    people_of(
+        &town,
+        &t,
+        &chart,
+        &patch().0,
+        crate::terrain::GENERATOR_VERSION,
+    )
 }
 
 const LAND: [&str; 5] = ["village", "town", "desert", "tundra", "jungle"];
@@ -209,7 +215,13 @@ fn no_post_or_path_crosses_a_wall() {
 fn people_stand_at_their_heights_over_the_terrace() {
     let t = template("town");
     let (town, chart) = laid(&t, 3);
-    let folk = people_of(&town, &t, &chart, &patch().0);
+    let folk = people_of(
+        &town,
+        &t,
+        &chart,
+        &patch().0,
+        crate::terrain::GENERATOR_VERSION,
+    );
     let cells: BTreeMap<(i32, i32), usize> = town
         .cells
         .iter()
@@ -313,6 +325,8 @@ fn the_generator_is_the_mockups() {
 #[test]
 fn a_beard_is_only_in_front_and_off_the_mouth() {
     let hero = |beard| Look {
+        body: look::Body::Man,
+        wear: look::Wear::Trousers,
         build: Build::Round,
         height_m: 1.55,
         head: 0.98,
@@ -515,6 +529,8 @@ fn the_beard_is_soft_shaded() {
 #[test]
 fn the_figure_is_the_faces_tabs() {
     let hero = Look {
+        body: look::Body::Man,
+        wear: look::Wear::Trousers,
         build: Build::Round,
         height_m: 1.55,
         head: 0.98,
@@ -776,4 +792,102 @@ fn a_sleeping_face_keeps_its_eyes_closed() {
         pose = face.step(1.0 / 30.0, chosen, None, false);
     }
     assert!(pose.lid < 0.5, "woken, eyes open: {}", pose.lid);
+}
+
+/// `player-character` design 10, owner 2026-12-02: "make sure cities have
+/// male and female too". In a world made from [`look::WOMEN_FROM_GENERATOR`]
+/// on, every template's people (traders, stewards, guards, workers alike:
+/// one roll for all) hold both women and men, about half each over the
+/// templates; an older world's people are all as they were.
+#[test]
+fn a_new_worlds_towns_hold_women_and_men() {
+    // Laid on the test's inland patch (as `people`); the other templates'
+    // looks come from the same `generate_in` per people, checked below.
+    let (mut women, mut all) = (0, 0);
+    for site in 1..8 {
+        let name = "town";
+        let t = template(name);
+        let (town, chart) = laid(&t, site);
+        let new = people_of(&town, &t, &chart, &patch().0, look::WOMEN_FROM_GENERATOR);
+        let old = people_of(
+            &town,
+            &t,
+            &chart,
+            &patch().0,
+            look::WOMEN_FROM_GENERATOR - 1,
+        );
+        let w = new
+            .iter()
+            .filter(|p| p.look.body == look::Body::Woman)
+            .count();
+        if new.len() >= 6 {
+            assert!(w > 0 && w < new.len(), "{name}: {w} women of {}", new.len());
+        }
+        assert!(old.iter().all(|p| p.look.body == look::Body::Man), "{name}");
+        women += w;
+        all += new.len();
+    }
+    assert!(
+        women * 10 >= all * 3 && women * 10 <= all * 7,
+        "{women} of {all}"
+    );
+    // Every people, every role's tunic: both women and men.
+    for people in look::PEOPLES {
+        for &tunic in people.cloth {
+            let w = (0..40)
+                .filter(|&i| {
+                    look::generate_in(people, 11, i, tunic, look::WOMEN_FROM_GENERATOR).body
+                        == look::Body::Woman
+                })
+                .count();
+            assert!((8..32).contains(&w), "{tunic:06x}: {w} of 40");
+        }
+    }
+}
+
+/// `player-character` design 11, option 2: in a world made on generator 16,
+/// a town never stood rolls the new way and holds women and men; a town the
+/// player has been to keeps exactly today's people.
+#[test]
+fn an_old_worlds_unseen_town_holds_women_and_a_known_one_is_unchanged() {
+    let old_world = look::WOMEN_FROM_GENERATOR - 1;
+    let t = template("town");
+    let (mut women, mut all) = (0, 0);
+    for site in 1..8 {
+        let (town, chart) = laid(&t, site);
+        let today = people_of(&town, &t, &chart, &patch().0, old_world);
+        let known = people_of(&town, &t, &chart, &patch().0, first_roll(old_world, true));
+        assert_eq!(known, today, "site {site}: a known town's people moved");
+        let unseen = people_of(&town, &t, &chart, &patch().0, first_roll(old_world, false));
+        women += unseen
+            .iter()
+            .filter(|p| p.look.body == look::Body::Woman)
+            .count();
+        all += unseen.len();
+    }
+    assert!(women > 0 && women < all, "{women} women of {all}");
+}
+
+/// The migration: an old save holds a town's settlement record and no
+/// people record. Once decided as known, the record written reads back as
+/// the world's own generator, so the town keeps its people on every open;
+/// a save with no record reads none (and is decided once, on first stand).
+#[test]
+fn an_old_saves_known_town_keeps_its_people() {
+    let old_world = look::WOMEN_FROM_GENERATOR - 1;
+    let mut records = crate::records::Records::new();
+    assert_eq!(people_generator(&records, 4), None);
+    let line =
+        people_record(4, first_roll(old_world, true)).line(&crate::records::Author::Creation);
+    let (_, back) = crate::records::Record::parse_line(&line).expect("parses");
+    records.put(back);
+    assert_eq!(people_generator(&records, 4), Some(old_world));
+    assert_eq!(people_generator(&records, 5), None);
+    records.put(people_record(5, first_roll(old_world, false)));
+    assert_eq!(
+        people_generator(&records, 5),
+        Some(look::WOMEN_FROM_GENERATOR)
+    );
+    // A world already on the new generator keeps its own.
+    assert_eq!(first_roll(30, false), 30);
 }

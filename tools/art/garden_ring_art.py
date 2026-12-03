@@ -22,6 +22,9 @@ from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / "docs" / "mockups" / "intro-cutscene" / "game"
+# The game's copies (intro-cutscene design 26), with their manifest rows in
+# assets/textures/settlement/manifest.ron: the same tiles.
+GAME = ROOT / "assets" / "textures" / "settlement"
 M32 = 0xFFFFFFFF
 
 
@@ -89,16 +92,16 @@ def main():
     bad = []
     for name, (fn, mode) in TILES.items():
         im = draw(fn, mode)
-        path = OUT / f"{name}.png"
-        if check:
-            if not path.exists() or list(Image.open(path).convert(mode).getdata()) != list(im.getdata()):
-                bad.append(str(path.relative_to(ROOT)))
-        else:
-            im.save(path)
+        for path in (OUT / f"{name}.png", GAME / f"{name}.png"):
+            if check:
+                if not path.exists() or list(Image.open(path).convert(mode).getdata()) != list(im.getdata()):
+                    bad.append(str(path.relative_to(ROOT)))
+            else:
+                im.save(path)
     if bad:
         print("differs:", ", ".join(bad))
         sys.exit(1)
-    print("ok" if check else f"wrote {len(TILES)} tiles to {OUT}")
+    print("ok" if check else f"wrote {len(TILES)} tiles to {OUT} and {GAME}")
 
 
 if __name__ == "__main__":

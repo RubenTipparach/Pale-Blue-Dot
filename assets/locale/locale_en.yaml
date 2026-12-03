@@ -338,6 +338,7 @@ build:
     stair_cut: "A wall would cut the stair"
 character:
   beard: Beard
+  body: Body
   build: Build
   ears: Ears
   face: Face
@@ -345,6 +346,7 @@ character:
   hair_colour: Hair colour
   hat_colour: Hat colour
   height: Height
+  legs: Legs
   metres: "{metres} m"
   next: ">"
   nose: Nose
@@ -355,25 +357,42 @@ character:
   skin: Skin
   trousers: Trousers
   value:
+    afro: Afro
     bald: Bald
+    bob: Bob
     braid: Braid
     bun: Bun
     button: Button
+    buzz: Buzz
     crop: Crop
+    curls: Curls
+    dress: Dress
     full: Full
     goatee: Goatee
     happy: Happy
     hat: Hat
     long: Long
+    long_braid: Long braid
+    long_hair: Long
+    man: Man
+    mohawk: Mohawk
     neutral: Calm
     no: "No"
     none: None
     pear: Pear
+    pigtails: Pigtails
+    ponytail: Ponytail
     round: Round
+    side_part: Side part
+    skirt: Skirt
     sleepy: Sleepy
     stout: Stout
+    swept_back: Swept back
     tall: Tall
     thinking: Thinking
+    top_knot: Top knot
+    trousers: Trousers
+    woman: Woman
     yes: "Yes"
 chat:
   line: "Player {player}: {text}"
@@ -2105,7 +2124,7 @@ mission:
       "1": Set it down
     title: Make a fire
   night-sleep:
-    help: Make a bedroll in the Craft row from six fibre. Lay it with the right button, then sleep in it at night with F.
+    help: Make a bedroll in the Craft row from six fibre. Lay it with the right button, then sleep in it with F. Hit it to take it up.
     objective:
       "0": Make a bedroll
       "1": Lay it down
@@ -3420,6 +3439,13 @@ station:
     name: mixer
   workbench:
     name: workbench
+sleep:
+  title: Sleep
+  less: "-"
+  more: "+"
+  hours: "{count} H"
+  sleep: SLEEP
+  back: BACK
 survival:
   broke: "{tool} broke"
   nearly_broken: "{tool} nearly broken"

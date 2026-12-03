@@ -140,6 +140,23 @@ pub struct FarSpec {
     pub air_rgb: Option<(f32, f32, f32)>,
     pub sky_rgb: Option<(f32, f32, f32)>,
     pub night: bool,
+    /// The way down slowed past the garden rings (design 28), if the world
+    /// has them.
+    #[serde(default)]
+    pub rings_pass: Option<RingsPass>,
+}
+
+/// The way down slowed where it crosses the garden rings' circle
+/// (`intro-cutscene` design 28): the camera crosses it at `speed_m_s`,
+/// `in_s` after the run in and `out_s` before it is low over the kit. The
+/// circle's radius is the rings' own (`garden_rings.ron`'s `orbit_m`).
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
+pub struct RingsPass {
+    pub speed_m_s: f64,
+    pub in_s: f64,
+    pub out_s: f64,
+    /// How far over the circle the camera is slowest, m.
+    pub above_m: f64,
 }
 
 /// The file's whole.
@@ -238,6 +255,9 @@ pub struct Landing {
     pub air_rgb: Option<(f32, f32, f32)>,
     pub sky_rgb: Option<(f32, f32, f32)>,
     pub night: bool,
+    /// The way down slowed past the garden rings: the circle's radius, m,
+    /// and the pass (design 28).
+    pub rings_pass: Option<(f64, RingsPass)>,
     /// Its star in [`Voyage::bodies`] (Aubade's for Sequoia), its colour and light.
     pub star: usize,
     pub star_rgb: (f32, f32, f32),
@@ -824,6 +844,7 @@ impl Voyage {
             air_rgb: sq.air_rgb,
             sky_rgb: sq.sky_rgb,
             night: false,
+            rings_pass: None,
             star: 1,
             star_rgb: (1.0, 0.95, 0.82),
             star_lux: 15_000.0,
@@ -872,6 +893,9 @@ impl Voyage {
                 air_rgb: f.air_rgb,
                 sky_rgb: f.sky_rgb,
                 night: f.night,
+                rings_pass: f
+                    .rings_pass
+                    .map(|p| (crate::garden_ring::Spec::shipped().orbit_m, p)),
                 star: bodies.len() - 1,
                 star_rgb: f.star_rgb,
                 star_lux: f.star_lux,
@@ -1020,13 +1044,26 @@ impl Voyage {
                     let slow = 0.15 * w.radius;
                     push(&mut tt, dt_in, w.sys, run(&w, -0.7), slow);
                     landings[world].t_app = tt;
-                    push(
-                        &mut tt,
-                        8.0,
-                        w.sys,
-                        top - w.t * (w.length_m / 2.0),
-                        w.speed_m_s,
-                    );
+                    let low = top - w.t * (w.length_m / 2.0);
+                    let mut down = 8.0;
+                    if let Some((r, pass)) = w.rings_pass {
+                        // design 28: slowed where the line down crosses the rings' circle
+                        let a = run(&w, -0.7) - w.center;
+                        let d = low - w.center - a;
+                        // |a + d s| = r, the nearer root in 0..1
+                        let r = r + pass.above_m;
+                        let (qa, qb, qc) = (d.dot(d), 2.0 * a.dot(d), a.dot(a) - r * r);
+                        let disc = qb * qb - 4.0 * qa * qc;
+                        if disc > 0.0 {
+                            let s = (-qb - disc.sqrt()) / (2.0 * qa);
+                            if s > 0.0 && s < 1.0 {
+                                let at = w.center + a + d * s;
+                                push(&mut tt, pass.in_s, w.sys, at, pass.speed_m_s);
+                                down = pass.out_s;
+                            }
+                        }
+                    }
+                    push(&mut tt, down, w.sys, low, w.speed_m_s);
                     landings[world].t_low = tt;
                     if stop {
                         // design 17: it stops over the river bank and hangs there

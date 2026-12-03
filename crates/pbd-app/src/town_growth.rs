@@ -961,7 +961,15 @@ pub fn residents(
         })
         .enumerate()
         .map(|(n, (at, altitude, seed))| {
-            pbd_core::townsfolk::resident(site, n as u32, seed, at, altitude, scene)
+            pbd_core::townsfolk::resident(
+                site,
+                n as u32,
+                seed,
+                at,
+                altitude,
+                scene,
+                crate::planet::generator_version(),
+            )
         })
         .collect()
 }

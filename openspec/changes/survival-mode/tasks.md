@@ -68,3 +68,12 @@ waits on their approval and a request to build. Forest fires and torches are
 - [x] Measure the equatorial desert's noon feel (instrument `equator_desert_noon`): 24.3 C median before.
 - [x] Desert ground adds `desert_sun_c_at_1000_wm2` (12) to the sun's feel: 33.7 C median after; pinned by `an_equatorial_desert_noon_reaches_90_f_and_a_temperate_one_does_not`.
 - [ ] A thirsty walk in an equatorial desert at noon reaches the heat stroke warning: for the desktop session's playtest.
+
+## Sleep at any hour (owner, 2026-12-02; design "Sleep at any hour, the hours picker, the first night to midnight")
+
+- [ ] F on a laid bedroll sleeps at any hour (night to 06:00, a day rest of 8 h). Verify: `a_sleep_runs_to_six_and_the_bars_run_on_over_it`.
+- [ ] The hours picker: one readout with - and + (and the wheel), 1 to 12 h, opening at the hours to morning, SLEEP, BACK, Esc, the pointer freed; the hours run through the one sleep path. Verify: unit tests of the choice's seconds, an app test that a later sleep moves the clock by the chosen hours.
+- [ ] The first sleep (A night's sleep open) sleeps at any hour, skips the picker and runs to the next 00:00. Verify: an app test from 10:00, 18:00, 23:00, 00:30 and 03:00, each waking at the next midnight.
+- [ ] Hitting the laid bedroll takes it up before the dig; Shift+F dropped. Verify: an app test that a left click on it puts it in the pack.
+- [ ] The bot's sleep handles the picker (`phase-4-survival-sleep.ron`). For the desktop session's playtest.
+- [ ] A capture of the picker: for the desktop session.

@@ -1,9 +1,10 @@
 // A night's sleep, the sleep itself (survival-mode, Day pass 2): a
 // bedroll laid a step ahead at the start (`PBD_SURVIVAL_STATE=bedroll`, set
 // once), the hour 21:00; the player looks down at it and presses F. The
-// clock moves to 06:00 and the night's hours pass on the body.
+// first night runs to 00:00 (owner, 2026-12-02); a later sleep opens the
+// hours picker, which Enter answers with SLEEP. The hours pass on the body.
 (
-    goal: "Goal: sleep in a bedroll until morning",
+    goal: "Goal: sleep in a bedroll",
     at: Some((11.5085, -25.0992)),
     hour: 21.0,
     survival: true,
@@ -11,7 +12,7 @@
         (
             caption: "Sleep in the bedroll",
             max_s: 60.0,
-            acts: [Wait(4.0), Still, Look(0.0, -50.0, 1.0), Wait(1.0), Still, Tap("F"), Wait(4.0), Still],
+            acts: [Wait(4.0), Still, Look(0.0, -50.0, 1.0), Wait(1.0), Still, Tap("F"), Wait(1.0), Tap("Enter"), Wait(4.0), Still],
         ),
     ],
 )

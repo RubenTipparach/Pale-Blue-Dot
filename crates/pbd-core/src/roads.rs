@@ -1484,6 +1484,48 @@ thread_local! {
         const { std::cell::RefCell::new((u64::MAX, None)) };
 }
 
+/// Threads with road cells pinned ([`pin_cleared`]).
+static CLEARED_PINNED: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+thread_local! {
+    /// The road cells this thread reads in place of the installed ones while
+    /// a [`pin_cleared`] lives (`intro-cutscene` design 27).
+    static CLEARED_PIN: std::cell::RefCell<Option<Option<std::sync::Arc<Cleared>>>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// While it lives, this thread reads its pinned road cells.
+pub struct ClearedPin(Option<Option<std::sync::Arc<Cleared>>>);
+
+/// Read `cleared` on this thread in place of the installed road cells until
+/// the pin is dropped: a build for another world than the live one.
+pub fn pin_cleared(cleared: Option<std::sync::Arc<Cleared>>) -> ClearedPin {
+    CLEARED_PINNED.fetch_add(1, std::sync::atomic::Ordering::AcqRel);
+    ClearedPin(CLEARED_PIN.with(|p| p.replace(Some(cleared))))
+}
+
+impl Drop for ClearedPin {
+    fn drop(&mut self) {
+        CLEARED_PIN.with(|p| *p.borrow_mut() = self.0.take());
+        CLEARED_PINNED.fetch_sub(1, std::sync::atomic::Ordering::AcqRel);
+    }
+}
+
+/// This thread's pinned road cells, to pin on the threads it starts.
+pub fn pinned_cleared() -> Option<Option<std::sync::Arc<Cleared>>> {
+    if CLEARED_PINNED.load(std::sync::atomic::Ordering::Acquire) == 0 {
+        return None;
+    }
+    CLEARED_PIN.with(|p| p.borrow().clone())
+}
+
+fn on_cleared_pin<T>(f: impl FnOnce(Option<&Cleared>) -> T) -> Option<T> {
+    if CLEARED_PINNED.load(std::sync::atomic::Ordering::Acquire) == 0 {
+        return None;
+    }
+    CLEARED_PIN.with(|p| p.borrow().as_ref().map(|c| f(c.as_deref())))
+}
+
 /// The installed road cells, to put back with [`reinstall_cleared`].
 pub fn installed_cleared() -> Option<std::sync::Arc<Cleared>> {
     CLEARED.read().unwrap_or_else(|e| e.into_inner()).clone()
@@ -1507,6 +1549,9 @@ pub fn install_cleared(cleared: Option<Cleared>) {
 /// The altitude of a lamp beside a road of the installed world in the
 /// column at a direction (`townsfolk` design 34), or `None`.
 pub fn lamp(direction: Vec3) -> Option<f32> {
+    if let Some(r) = on_cleared_pin(|c| c.and_then(|c| c.lamp(direction))) {
+        return r;
+    }
     let generation = CLEARED_GENERATION.load(std::sync::atomic::Ordering::Acquire);
     CLEARED_LOCAL.with(|local| {
         let mut local = local.borrow_mut();
@@ -1634,6 +1679,9 @@ pub fn lamps(
 
 /// Whether a direction lies on a road cell of the installed world.
 pub fn cleared(direction: Vec3) -> bool {
+    if let Some(r) = on_cleared_pin(|c| c.is_some_and(|c| c.on_road(direction))) {
+        return r;
+    }
     let generation = CLEARED_GENERATION.load(std::sync::atomic::Ordering::Acquire);
     CLEARED_LOCAL.with(|local| {
         let mut local = local.borrow_mut();

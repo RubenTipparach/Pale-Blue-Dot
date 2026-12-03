@@ -49,8 +49,10 @@ const QUIET_FRAMES: u32 = 15;
 /// The fewest warm frames: the sweep along the route and a few still ones.
 const MIN_WARM_FRAMES: u32 = 30;
 
-/// The longest the black hold may last before it plays anyway, frames.
-const WARM_CAP_FRAMES: u32 = 1_800;
+/// The longest the black hold may last before it plays anyway, frames:
+/// a minute and a half at 60 fps, for every world built ahead (design 27;
+/// Metropoline's city is laid first).
+const WARM_CAP_FRAMES: u32 = 5_400;
 
 /// Seconds of the route the warm-up's sweep moves the camera each frame.
 const SWEEP_STEP_S: f64 = 2.0;
@@ -555,13 +557,15 @@ pub fn advance(
                     .is_none_or(|t| assets.is_loaded_with_dependencies(t))
             });
             let swept = sweep_t(intro.warm_frames, voyage).is_none();
-            let warm = maps && swept && intro.quiet >= QUIET_FRAMES;
+            // every world on the route built ahead (design 27)
+            let built = live.as_ref().is_none_or(|l| l.ready);
+            let warm = maps && swept && built && intro.quiet >= QUIET_FRAMES;
             if (warm && intro.warm_frames >= MIN_WARM_FRAMES)
                 || intro.warm_frames >= WARM_CAP_FRAMES
             {
                 if !warm {
                     warn!(
-                        "INTRO warm-up capped: maps {maps}, {} pipelines waiting",
+                        "INTRO warm-up capped: maps {maps}, worlds built {built}, {} pipelines waiting",
                         watch.waiting()
                     );
                 }

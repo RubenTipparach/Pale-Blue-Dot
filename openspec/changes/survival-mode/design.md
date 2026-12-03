@@ -3001,3 +3001,46 @@ stroke never happened on today's planet).
   (8 hours of noons: desert median >= 32.2 C, the temperate median more
   than 6 C under it). The game's look is unchanged; the playtest in the
   desert is the desktop session's.
+
+### Sleep at any hour, the hours picker, the first night to midnight (owner, 2026-12-02)
+
+The owner: "F should sleep in bedroll", "any time I can sleep not just
+night", "when i press to sleep I get to choose how many hours, but for this
+first night, we just fast forward to midnight", and "I should be able to hit
+the bed roll to pick it up".
+
+- **F sleeps, at any hour.** F on a laid bedroll always offers Sleep, by day
+  as by night. Taking it up is no longer F's (it was by day): see below.
+  `places::sleep_secs` keeps its night rule (to 06:00) and gives a daytime
+  rest of `DAY_SLEEP_H` (8 h); it is what "Until morning" reads.
+- **The hours picker.** F opens a small stone-kit panel (`Screen::Sleep`,
+  which frees the pointer as every panel does) (owner: "give the player a
+  various amount of hours to sleep, +/- buttons to change amount of
+  hours"): one readout ("8 H") with - and + beside it, a press (or a wheel
+  notch) moving it 1 h within 1 to 12 h (`places::step_sleep_hours`). It
+  opens at the hours left until 06:00, clamped to that range (by day, the
+  8 h rest; `places::sleep_hours_start`). No list of choices and no
+  separate "until morning". SLEEP or Enter sleeps; BACK or Esc closes it
+  with nothing slept. The hours run through the one sleep path F used
+  before: the bars at the resting rate (`sleep_through`), the clock moved
+  on, the `sleep` deed counted, the intro's hook. That path is now one
+  system fed by a `SleepFor(secs)` message, so the picker and the first
+  night share it.
+- **The first night runs to midnight, at any hour** (owner: "first night
+  the player can sleep at ANY time and wake at midnight!"). While "A
+  night's sleep" is not done (its `sleep` objective still open), F sleeps
+  at once, by day or night, with no panel and no refusal, and the clock
+  runs to the NEXT 00:00 (`places::secs_to_midnight`). From just past
+  midnight (00:30, 03:00) that is the following midnight, 23.5 h or 21 h
+  on; from 00:00 exactly, a whole day: a sleep always moves the clock. It
+  is the hook for the planned abduction cutscene (`intro-cutscene`); no
+  cutscene is built here. The world's first-sleep intro, where it plays,
+  takes the same seconds. Every later sleep uses the picker.
+- **Hit the bedroll to take it up.** A left click (the dig and strike
+  button) with the eye on a laid bedroll, with any tool or none, puts it back
+  in the pack through `places::take_up_bedroll`. It runs before
+  `dig_and_place` and takes the click, so the cell under the bedroll is not
+  dug by the same swing. Shift+F is dropped; the help line says "Hit it to
+  take it up".
+- **Saves.** Nothing stored changes shape: the bedroll record, the missions
+  record and the clock are as before.

@@ -77,6 +77,9 @@ pub enum Screen {
     /// A finished shipyard's pump house or gantry crane, opened with F on
     /// it (`vehicle-yards` design 11).
     Dock,
+    /// The bedroll's hours picker, opened with F on it (`survival-mode`
+    /// design, "Sleep at any hour").
+    Sleep,
 }
 
 impl Screen {
@@ -110,7 +113,8 @@ impl Screen {
             | Screen::Talk
             | Screen::Planner
             | Screen::TownPlan
-            | Screen::Dock => Screen::Playing,
+            | Screen::Dock
+            | Screen::Sleep => Screen::Playing,
             Screen::Trade | Screen::Board => Screen::Talk,
             // Only Wake up leaves it.
             Screen::Dead => Screen::Dead,
@@ -320,6 +324,11 @@ pub fn wheel_scroll(
         // Clamped only as the wheel turns: last frame's layout is a frame
         // behind a list just rebuilt, and clamping to it every frame would
         // throw away the offset a rebuild is meant to keep.
+        // A list with nothing to scroll is never left scrolled: its rows
+        // would sit out of sight above an empty box.
+        if room == Some(0.0) && at.0.y != 0.0 {
+            at.0.y = 0.0;
+        }
         if dy != 0.0 && shown.get() && !(worlds && asking) {
             at.0.y = (at.0.y - dy).max(0.0);
             if let Some(room) = room {

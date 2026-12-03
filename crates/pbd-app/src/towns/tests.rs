@@ -2703,7 +2703,13 @@ fn print_where_to_stand_for_the_townsfolk_shots() {
         )
         .unwrap();
         println!("{}: terrace {} m", site.name, laid.terrace_m);
-        pbd_core::townsfolk::people_of(&town, template, &laid.chart, &laid.patch)
+        pbd_core::townsfolk::people_of(
+            &town,
+            template,
+            &laid.chart,
+            &laid.patch,
+            pbd_core::terrain::GENERATOR_VERSION,
+        )
     };
     let village = load_template("village");
     let folk = people(&holbrook(), &village);

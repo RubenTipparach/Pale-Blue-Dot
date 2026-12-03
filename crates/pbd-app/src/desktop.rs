@@ -22,6 +22,7 @@ mod forge;
 mod frame_graph;
 mod fruit;
 mod furniture;
+mod garden_rings;
 mod glow_plants;
 mod guide;
 mod hud;
@@ -2083,6 +2084,7 @@ pub fn run(args: &[String]) {
     .add_plugins(pbd_app::towns::TownsPlugin)
     // A dead world's ruins, while it is the live planet (`intro-cutscene` 23y).
     .add_systems(Update, pbd_app::ruins::sync)
+    .add_systems(Update, pbd_app::ecumenopolis::sync)
     // A garden world's farms, while it is the live planet (`intro-cutscene` 23y).
     .add_systems(Update, solaria_towns::sync)
     // The player's buildings and build mode (`player-building`).
@@ -2442,6 +2444,7 @@ pub fn run(args: &[String]) {
             character_ui::press,
             character_ui::show,
             character_ui::preview,
+            character_ui::shift_panel,
         )
             .chain(),
     )
@@ -2702,6 +2705,12 @@ pub fn run(args: &[String]) {
                 .after(intro::settle)
                 .after(scene::center_stars)
                 .before(bevy::transform::TransformSystems::Propagate),
+            // Solaria's garden rings (`intro-cutscene` design 26)
+            garden_rings::sync
+                .after(intro_worlds::place)
+                .after(pbd_app::render_origin::rebase)
+                .before(bevy::transform::TransformSystems::Propagate)
+                .run_if(pbd_app::loading::ready),
         ),
     )
     // MEASUREMENT: `PBD_EYE_PATH`, the waterline videos' camera (`eye_path`).
@@ -2795,6 +2804,7 @@ pub fn run(args: &[String]) {
     // a walk (`cities-in-the-world` slice 4a): without it a photo drew them
     // with Bevy's own sun and ambient, near black on every face in shade.
     app.add_plugins(pbd_app::field_light::FieldLightPlugin);
+    app.add_plugins(pbd_app::mips::MipsPlugin);
     app.add_plugins(pbd_app::river_fill::RiverFillPlugin);
     // The player's settings (`player-settings`): the file in a plain run and
     // in a bot playing the game (owner, 2026-11-19: "it shouldnt skip

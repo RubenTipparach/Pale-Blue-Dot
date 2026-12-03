@@ -56,6 +56,10 @@
     // tools/art/herd_hide.py from M26's hides.
     // Nine rows since `survival-mode` 4.11: the game's five appended.
     (name: "herd_hide", width: 256, height: 288, repeat_m: 0.0),
+    // `player-character` design 10: the hairstyles' strands, curls and a
+    // braid's plaits, three 16 px grey tiles tinted by the hair's colour;
+    // drawn by tools/art/hair_textures.py.
+    (name: "hair", width: 48, height: 16, repeat_m: 0.0),
     (name: "banner", width: 32, height: 32, repeat_m: 0.0),
     (name: "sandstone", width: 32, height: 32, repeat_m: 2.0),
     (name: "salt", width: 32, height: 32, repeat_m: 2.0),
@@ -176,5 +180,25 @@
     (name: "lantern_glass", width: 16, height: 16, repeat_m: 0.0),
     (name: "lantern_glass_glow", width: 16, height: 16, repeat_m: 0.0),
     (name: "yard_sign", width: 32, height: 16, repeat_m: 0.0),
+    (name: "metro_crown", width: 128, height: 256, repeat_m: 12.0),
+    (name: "metro_crown_glow", width: 128, height: 256, repeat_m: 12.0),
+    (name: "metro_deck", width: 32, height: 32, repeat_m: 3.0),
+    (name: "metro_fin", width: 128, height: 256, repeat_m: 12.0),
+    (name: "metro_fin_glow", width: 128, height: 256, repeat_m: 12.0),
+    (name: "metro_glass", width: 128, height: 256, repeat_m: 12.0),
+    (name: "metro_glass_glow", width: 128, height: 256, repeat_m: 12.0),
+    (name: "metro_hab", width: 128, height: 256, repeat_m: 12.0),
+    (name: "metro_hab_glow", width: 128, height: 256, repeat_m: 12.0),
+    (name: "metro_lamp", width: 32, height: 32, repeat_m: 3.0),
+    (name: "metro_lamp_glow", width: 32, height: 32, repeat_m: 3.0),
+    (name: "metro_podium", width: 128, height: 256, repeat_m: 12.0),
+    (name: "metro_podium_glow", width: 128, height: 256, repeat_m: 12.0),
+    (name: "metro_roof", width: 32, height: 32, repeat_m: 3.0),
+    (name: "metro_tube", width: 128, height: 256, repeat_m: 12.0),
+    (name: "metro_tube_glow", width: 128, height: 256, repeat_m: 12.0),
+    // Solaria's garden rings (intro-cutscene 26), drawn by tools/art/garden_ring_art.py.
+    (name: "ring_hull", width: 32, height: 32, repeat_m: 3.0),
+    (name: "ring_hull_glow", width: 32, height: 32, repeat_m: 3.0),
+    (name: "ring_glass", width: 32, height: 32, repeat_m: 3.0),
   ],
 )

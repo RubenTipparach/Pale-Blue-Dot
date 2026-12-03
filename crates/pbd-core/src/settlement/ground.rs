@@ -480,8 +480,56 @@ pub fn reinstall(ground: Option<Arc<Ground>>) {
     ANY.store(any, Ordering::Release);
 }
 
+/// Threads with a ground pinned ([`pin`]): none, and a read never looks.
+static PINNED: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+thread_local! {
+    /// The ground this thread reads in place of the installed one, while a
+    /// [`pin`] lives: a planet built for a world other than the live one
+    /// (`intro-cutscene` design 27).
+    static PIN: std::cell::RefCell<Option<Option<Arc<Ground>>>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// While it lives, this thread reads its pinned ground (or none) and not the
+/// installed one.
+pub struct GroundPin(Option<Option<Arc<Ground>>>);
+
+/// Read `ground` on this thread in place of the installed ground until the
+/// pin is dropped: a build for another world than the live one.
+pub fn pin(ground: Option<Arc<Ground>>) -> GroundPin {
+    PINNED.fetch_add(1, Ordering::AcqRel);
+    GroundPin(PIN.with(|p| p.replace(Some(ground))))
+}
+
+impl Drop for GroundPin {
+    fn drop(&mut self) {
+        PIN.with(|p| *p.borrow_mut() = self.0.take());
+        PINNED.fetch_sub(1, Ordering::AcqRel);
+    }
+}
+
+/// This thread's pinned ground, to pin on the threads it starts.
+pub fn pinned() -> Option<Option<Arc<Ground>>> {
+    if PINNED.load(Ordering::Acquire) == 0 {
+        return None;
+    }
+    PIN.with(|p| p.borrow().clone())
+}
+
+/// Run `f` on this thread's pinned ground, if one is pinned.
+fn on_pin<T>(f: impl FnOnce(Option<&Arc<Ground>>) -> T) -> Option<T> {
+    if PINNED.load(Ordering::Acquire) == 0 {
+        return None;
+    }
+    PIN.with(|p| p.borrow().as_ref().map(|g| f(g.as_ref())))
+}
+
 /// The installed ground.
 pub fn installed() -> Option<Arc<Ground>> {
+    if let Some(g) = on_pin(|g| g.cloned()) {
+        return g;
+    }
     if !ANY.load(Ordering::Acquire) {
         return None;
     }
@@ -503,6 +551,17 @@ thread_local! {
 }
 
 fn with<T>(config: &TerrainConfig, direction: Vec3, f: impl FnOnce(&GroundAt) -> T) -> Option<T> {
+    let mut f = Some(f);
+    if let Some(r) = on_pin(|g| {
+        let g = g?;
+        if g.config != *config {
+            return None;
+        }
+        g.at(direction).map(f.take().expect("once"))
+    }) {
+        return r;
+    }
+    let f = f.take()?;
     if !ANY.load(Ordering::Acquire) {
         return None;
     }
@@ -544,6 +603,12 @@ pub fn top(config: &TerrainConfig, direction: Vec3) -> Option<Material> {
 /// [`crate::column::generate_solid`] puts in that column's first layer over
 /// the ground, where the layer is air.
 pub fn lamp(config: &TerrainConfig, direction: Vec3) -> Option<Lamp> {
+    if let Some(r) = on_pin(|g| {
+        let g = g?;
+        (g.config == *config).then(|| g.lamp(direction).copied())?
+    }) {
+        return r;
+    }
     if !ANY.load(Ordering::Acquire) {
         return None;
     }

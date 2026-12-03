@@ -555,3 +555,11 @@ fn the_city_rules_touch_only_the_fields_towns() {
     }
     assert!(TerrainConfig::TENEBRIS.cities.is_none());
 }
+
+/// An ecumenopolis (`intro-cutscene` design 23y, Metropoline v4) has no
+/// site at all: all of it is the city.
+#[test]
+fn an_ecumenopolis_has_no_sites() {
+    let list = generate(&shipped(), &TerrainConfig::METROPOLINE_V4, spawn(), 1);
+    assert!(list.sites.is_empty() && list.shortfall.is_empty());
+}

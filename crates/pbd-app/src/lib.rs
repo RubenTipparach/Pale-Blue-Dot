@@ -58,6 +58,8 @@ pub mod logs;
 #[cfg(feature = "desktop")]
 pub mod memory_trace;
 #[cfg(feature = "desktop")]
+pub mod mips;
+#[cfg(feature = "desktop")]
 pub mod missions;
 #[cfg(feature = "desktop")]
 pub mod models;
@@ -67,6 +69,7 @@ pub mod net_play;
 pub mod sim_origin;
 pub mod step_trace;
 pub use sim_origin::SimSpace;
+pub mod ecumenopolis;
 #[cfg(feature = "desktop")]
 pub mod night_lights;
 #[cfg(feature = "desktop")]
