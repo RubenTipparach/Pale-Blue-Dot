@@ -972,3 +972,52 @@ playtest (10.7).
   piece unbuilt (its stage goes back to stage 2 until it is struck, as a
   new piece of a fixed blueprint would; no shipyard has been finished in a
   released build), and with no dock record reads shut.
+
+## Implementation notes (group 11)
+
+Decision 12 and its point 4. This step builds the shore physics (11.3 and
+11.3b), which every later part of the group stands on; the ship builder
+at the office (11.1), the laid-down ship in the world (11.2) and walking
+and steering it (11.4) follow on it. Recommendations taken throughout (ask
+only with screenshots); the feel is the desktop session's playtest (11.5).
+
+- **One grounding step** (`pbd_core::vehicle::ground`), used by the hex
+  ship's float and by every hull-float boat (the Loon, the tube and the
+  raft) in place of the boats' three contact legs:
+  - the hull is sampled where it can touch: the hex ship's buoyancy
+    samples, a boat's hull cells, each at its foot, each carrying its
+    share of the hull (its volume over the whole);
+  - a sample whose foot is below the ground under it is pushed out along
+    the planet's up at that sample, never along the slope: a spring of
+    `stiffness_hz` against the sample's share of the mass, damped at
+    `damping_ratio` (over critical: damped hard), and never more than
+    `max_push_weights` of the whole hull's weight at one sample;
+  - friction against the ground's motion, Coulomb at `friction` times the
+    push, and no more than the damper would take, so a grounded hull stops
+    without chattering;
+  - while any sample is aground the hull's turning is taken out at
+    `angular_damping_per_s`, about its own axes, so a hull driven onto the
+    shore stops and settles instead of pitching up or rolling over.
+- **Numbers in data**, one file both read (`assets/config/grounding.ron`,
+  validated): `stiffness_hz` 1.5, `damping_ratio` 1.5, `max_push_weights`
+  1.0, `friction` 0.6, `angular_damping_per_s` 4.0 and
+  `grounding_max_heel_deg` 25 (the limit the tests hold a grounded hull
+  to). First guesses; the tests below pass on them with the worst heel
+  under 5 degrees.
+- **Tests** (core): the sloop and the steamer, under way at their top
+  speed (the sloop's reach speed), run onto a beach rising one in eight
+  and onto a rock ledge standing half a metre out of the sea, their way
+  taken off when they strike; the raft and the tube paddled at full
+  stroke onto a beach and onto a rock shelf just under the water. Each
+  stops (the ships within their own length of first touching, the boats
+  within 8 m), never heels or pitches past `grounding_max_heel_deg`, and
+  once the water deepens under it again floats off and comes back to how
+  it rests afloat within 2 degrees (upright for the ships; the tube rests
+  at about 2.6 degrees with its paddler, as it did before). Every
+  existing boat test still passes. The grounding's spring is per foot
+  and the friction is shared among the feet touching, capped by the whole
+  hull's critical damper, so a grounded hull stops dead without
+  chattering.
+- **Saves.** Nothing saved changes: the boats' `contacts` rows stay in
+  `vehicles.ron`, read and no longer used by the float, so an older file
+  reads as before.

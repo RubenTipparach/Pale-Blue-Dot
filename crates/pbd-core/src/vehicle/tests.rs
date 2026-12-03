@@ -17,6 +17,8 @@ struct World {
     sea: SeaTable,
     gusts: GustSettings,
     ground: f64,
+    /// The ground under a point where it is not flat (a shore).
+    shore: Option<std::rc::Rc<dyn Fn(DVec3) -> f64>>,
     wind: Vec3,
     sea_wind: f32,
     rain: f32,
@@ -34,6 +36,7 @@ impl World {
                 ..Default::default()
             },
             ground,
+            shore: None,
             wind: Vec3::ZERO,
             sea_wind: 0.0,
             rain: 0.0,
@@ -45,7 +48,8 @@ impl World {
 
     fn run(&mut self, craft: &mut Craft, seconds: f64, mut input: impl FnMut(&Craft) -> Input) {
         let ground = self.ground;
-        let ground_at = move |_: DVec3| ground;
+        let shore = self.shore.clone();
+        let ground_at = move |p: DVec3| shore.as_ref().map_or(ground, |f| f(p));
         for _ in 0..(seconds / TICK).round() as usize {
             let up = craft.body.position.normalize();
             let env = Surroundings {
@@ -675,6 +679,85 @@ fn a_tube_and_a_raft_float_upright_and_paddle_ahead() {
             kind.name()
         );
         assert!(made > least_m, "{kind:?}: {made} m, {speed} m/s");
+    }
+}
+
+/// `vehicle-yards` task 11.3b: the raft and the tube, paddled at their top
+/// speed onto a sloping beach and onto a rock shelf just under the water,
+/// stop there on the shared shore physics (`vehicle::ground`), never heel
+/// or pitch past its limit, and once the water deepens under them again
+/// float off and come upright within 2 degrees.
+#[test]
+fn a_raft_and_a_tube_driven_ashore_stop_upright_and_float_off() {
+    let limit = super::ground::Grounding::shipped().grounding_max_heel_deg;
+    let beach = |p: DVec3| (RADIUS - 3.0 + (-p.z - 12.0).max(0.0) * 0.12).min(RADIUS + 2.0);
+    let shelf = |p: DVec3| {
+        if -p.z < 14.0 {
+            RADIUS - 40.0
+        } else {
+            RADIUS - 0.04
+        }
+    };
+    for kind in [Kind::Raft, Kind::Tube] {
+        for (what, shore) in [
+            (
+                "beach",
+                std::rc::Rc::new(beach) as std::rc::Rc<dyn Fn(DVec3) -> f64>,
+            ),
+            ("shelf", std::rc::Rc::new(shelf)),
+        ] {
+            let mut craft = at_pole(kind, 0.0, 0.0);
+            craft.occupied = true;
+            craft.weigh();
+            let mut world = World::new(RADIUS - 40.0);
+            world.run(&mut craft, 20.0, |_| Input::default());
+            // How it rests afloat with its paddler: what it comes back to.
+            let rest = super::ground::tilt_deg(&craft.body);
+            world.shore = Some(shore.clone());
+            let mut worst: f64 = 0.0;
+            let mut touched: Option<f64> = None;
+            for _ in 0..(60.0 / TICK) as usize {
+                world.run(&mut craft, TICK, |_| Input {
+                    forward: 1.0,
+                    ..Default::default()
+                });
+                worst = worst.max(super::ground::tilt_deg(&craft.body));
+                let hull = match kind {
+                    Kind::Raft => craft.hulls.raft.clone(),
+                    Kind::Tube => craft.hulls.tube.clone(),
+                    Kind::Loon => craft.hulls.loon.clone(),
+                };
+                let aground = hull.feet.iter().any(|f| {
+                    let at = craft.body.point(f.at - craft.com);
+                    shore(at) > at.length()
+                });
+                if aground && touched.is_none() {
+                    touched = Some(-craft.body.position.z);
+                }
+            }
+            let went = -craft.body.position.z - touched.expect("it reaches the shore");
+            let speed = craft.body.velocity.length();
+            println!(
+                "{} onto the {what}: {went:.1} m on from first touching, worst tilt {worst:.1} \
+                 deg (rests at {rest:.1}), now {speed:.2} m/s",
+                kind.name()
+            );
+            assert!(worst < limit, "{kind:?} on the {what}: {worst:.1} deg");
+            assert!(speed < 0.2, "{kind:?} on the {what}: still {speed:.2} m/s");
+            assert!(
+                went < 8.0,
+                "{kind:?} on the {what}: ran {went:.1} m aground"
+            );
+            // The water deepens under it again: off it floats, back to how
+            // it rests afloat.
+            world.shore = None;
+            world.run(&mut craft, 40.0, |_| Input::default());
+            let tilt = super::ground::tilt_deg(&craft.body);
+            assert!(
+                (tilt - rest).abs() < 2.0,
+                "{kind:?} off the {what}: {tilt:.2} deg, rests at {rest:.2}"
+            );
+        }
     }
 }
 

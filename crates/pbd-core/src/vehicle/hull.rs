@@ -99,6 +99,9 @@ pub struct Hull {
     pub rim: Vec<Vec3>,
     /// The envelope's volume, m^3.
     pub volume: f64,
+    /// Each cell's foot, an equal share each: where the hull meets the
+    /// ground (`vehicle::ground`).
+    pub feet: Vec<super::ground::Foot>,
 }
 
 impl Hull {
@@ -130,11 +133,17 @@ impl Hull {
             }
         }
         let volume = cells.len() as f64 * (s as f64).powi(3);
+        let feet = super::ground::feet(
+            cells
+                .iter()
+                .map(|c| c.as_dvec3() - DVec3::Y * f64::from(s) / 2.0),
+        );
         Self {
             spec,
             cells,
             rim,
             volume,
+            feet,
         }
     }
 
@@ -230,6 +239,26 @@ pub struct Water<'a> {
     pub radius: f64,
     pub density: f64,
     pub gravity: f64,
+}
+
+/// The ground under a hull's cells, for one step: the shared grounding
+/// (`vehicle::ground`, `vehicle-yards` design 12.4), the same step the hex
+/// ships take.
+pub fn ground(
+    body: &mut RigidBody,
+    hull: &Hull,
+    com: DVec3,
+    ground: &dyn Fn(DVec3) -> f64,
+    gravity: f64,
+) -> super::ground::Aground {
+    super::ground::ground(
+        body,
+        &hull.feet,
+        com,
+        ground,
+        gravity,
+        super::ground::Grounding::get(),
+    )
 }
 
 /// Buoyancy and heave damping over every cell; returns the displaced volume,

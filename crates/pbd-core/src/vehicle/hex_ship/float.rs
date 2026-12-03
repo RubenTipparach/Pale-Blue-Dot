@@ -59,6 +59,39 @@ pub fn samples(cells: impl IntoIterator<Item = ShipCell>) -> Vec<Sample> {
     out
 }
 
+/// The samples' feet, each its share of the hull by volume: where the hull
+/// meets the ground (`vehicle::ground`).
+pub fn feet(samples: &[Sample]) -> Vec<crate::vehicle::ground::Foot> {
+    let total: f64 = samples.iter().map(|s| s.volume).sum::<f64>().max(1e-9);
+    samples
+        .iter()
+        .map(|s| crate::vehicle::ground::Foot {
+            at: s.at - DVec3::Y * (s.height / 2.0),
+            share: s.volume / total,
+        })
+        .collect()
+}
+
+/// The ground under a hex ship, for one step: the shared grounding
+/// (`vehicle::ground`, `vehicle-yards` design 12), the same step every made
+/// boat takes. `feet` are [`feet`] of its samples.
+pub fn ground(
+    body: &mut RigidBody,
+    feet: &[crate::vehicle::ground::Foot],
+    com: DVec3,
+    ground: &dyn Fn(DVec3) -> f64,
+    gravity: f64,
+) -> crate::vehicle::ground::Aground {
+    crate::vehicle::ground::ground(
+        body,
+        feet,
+        com,
+        ground,
+        gravity,
+        crate::vehicle::ground::Grounding::get(),
+    )
+}
+
 /// Buoyancy and heave damping over every sample; returns the displaced
 /// volume, m^3. `com` is the centre of mass in the reference frame;
 /// `damping` is N s/m per m^3 submerged.

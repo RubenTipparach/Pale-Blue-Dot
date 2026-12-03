@@ -158,6 +158,10 @@ pub struct LoonSpec {
     pub windage: WindageSpec,
     pub windage_empty_m2: [f32; 3],
     pub bilge: BilgeSpec,
+    /// The three contact legs the hull stood on before the shared shore
+    /// physics (`vehicle-yards` design 12.4): read so an older file reads as
+    /// before, and no longer used; the hull's own cells meet the ground
+    /// (`vehicle::ground`).
     pub contacts: [ContactSpec; 3],
     pub heave_damping: f32,
     pub angular_damping: f32,
