@@ -3030,9 +3030,11 @@ the bed roll to pick it up".
   the player can sleep at ANY time and wake at midnight!"). While "A
   night's sleep" is not done (its `sleep` objective still open), F sleeps
   at once, by day or night, with no panel and no refusal, and the clock
-  runs to the NEXT 00:00 (`places::secs_to_midnight`). From just past
-  midnight (00:30, 03:00) that is the following midnight, 23.5 h or 21 h
-  on; from 00:00 exactly, a whole day: a sleep always moves the clock. It
+  runs to the NEXT 00:00 (`places::first_sleep_secs`). Between 00:00 and
+  06:00 that would be most of a day, so a first sleep begun after midnight
+  wakes at 06:00 instead (owner, 2026-12-03, "do it", on the 1 a.m. case):
+  from 00:30 that is 5.5 h, from 03:00 3 h; from 06:00 on it is midnight
+  again. A sleep always moves the clock. It
   is the hook for the planned abduction cutscene (`intro-cutscene`); no
   cutscene is built here. The world's first-sleep intro, where it plays,
   takes the same seconds. Every later sleep uses the picker.

@@ -1397,4 +1397,17 @@ fn the_sleep_picker_steps_its_hours() {
             "{from}"
         );
     }
+    for (from, hours) in [
+        (10.0, 14.0),
+        (23.0, 1.0),
+        (0.5, 5.5),
+        (3.0, 3.0),
+        (0.0, 6.0),
+        (6.0, 18.0),
+    ] {
+        assert!(
+            (places::first_sleep_secs(from) - hours * day).abs() < 1e-2,
+            "first sleep from {from}"
+        );
+    }
 }

@@ -102,7 +102,7 @@ pub fn first_night(missions: Option<&pbd_app::missions::Missions>) -> bool {
 /// What F on the bedroll does: the first night's sleep to midnight, or
 /// `None`, the hours picker.
 pub fn sleep_on_f(first_night: bool, hour: f32) -> Option<SleepFor> {
-    first_night.then(|| SleepFor(places::secs_to_midnight(hour)))
+    first_night.then(|| SleepFor(places::first_sleep_secs(hour)))
 }
 
 /// The hours picker (owner, 2026-12-02): a stone panel of its own screen,
