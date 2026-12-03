@@ -53,6 +53,7 @@ judged against what they would cost.
 - [ ] 8.3 The part goods with their icons (a committed script in `tools/art/`), the hangar bench station and its recipes. Verify: the goods, icons, recipes and locale tests.
 - [ ] 8.4 The hangar bench opens its parts panel only in a finished hangar. Verify: an app test that F on the bench in a finished hangar opens the panel and outside one says why.
 - [ ] 8.5 The assembly screen: grid, palette from the pack, checks, Roll out writing the record and taking the parts. Verify: app tests that a valid design rolls out (parts gone, record saved) and an invalid one or a short pack is refused. The look is the desktop's playtest.
+- [ ] 8.6 How the bench's panels look and work, by day and at night. For the desktop session's playtest.
 
 ## 9. The shipyard in stages (design 10; the owner, 2026-12-03)
 
@@ -91,11 +92,11 @@ judged against what they would cost.
 - [x] 13.5 The panel's stage lines and counts, and F on a hangar's pieces. Verify: an app test that F builds a piece and a later stage's piece is refused; the locale test. Done: `construction::yard_stage_line` for hangars, `f_on_a_hangars_pieces_builds_the_floor_and_refuses_a_wall`, the locale test.
 - [ ] 13.6 How they look and build, by day and at night. For the desktop session's playtest.
 
-## 14. A laid ship's blocks are fixed; broken slowly (design 14; the owner, 2026-12-03: "ship blocks cannot be changed once its laid. A ship can be broken, but it takes much longer to do than a regular wooden block")
+## 14. A ship's blocks change in a shipyard; out of one it is only broken, ten times harder (design 14; the owner, 2026-12-03: "yes you can modify blocks on the ship ANYTIME it is in DOCK", "blocks on ships should be aboutg 10x stronger", "thisis only outside of a dock though", "by dock I mean shipyard")
 
-- [ ] 14.1 The rule in core (`hex_ship::breaking`): the ray's cell on a ship, the break time (the wood row times `breaking.time_factor`, 8, in `ships.ron`), the yield (the block's good), the record's `broken` list with its author, and a design with a cell broken solved again. Verify: core tests of the time against a wooden block per tool and hands refused, the ray's nearest cell, a hull cell under the waterline flooding its compartment, the last cell leaving no ship, and an older record reading with no `broken`.
-- [ ] 14.2 The break action on a ship's cell in the game: the ray meets the ship first, the hold and the crack overlay on its cell, the good to the pack, the ships file written at once, the float, mesh and deck rebuilt, the ship gone with its last cell; a place aimed at a ship refused with `ship.fixed`. Verify: app tests that a ship block takes longer than a wooden block and leaves the record durably (back after a reload), that the last cell removes the ship, and that a place at a ship is refused; the locale test.
-- [ ] 14.3 How breaking a ship looks and feels (the cracks on a hull, a holed ship settling, a wreck on the bottom). For the desktop session's playtest.
+- [ ] 14.1 The rule in core (`hex_ship::breaking`): the ray's cell on a ship and the empty one before it, the break time (a wooden block's in a shipyard, `breaking.time_factor` 10 times it out of one, in `ships.ron`), the placement rule (in a shipyard, an empty cell touching the ship, no newly failing check), the yield (the block's good), and the record's `edits` with their author. Verify: core tests of the times per tool and tier in and out, the ray, each placement refusal, a hole under the waterline flooding its compartment, the last cell leaving no ship, and an older record reading with no edits.
+- [ ] 14.2 In the game: the ray meets the ship first; the break on the hold with the crack overlay on its cell; a ship block placed from the pack in a shipyard, refused out of one; each change written at once, the float, mesh and deck rebuilt; the ship gone with its last cell. Verify: app tests of the shipyard's footprint, placing in and out of a shipyard and back, the break times in and out against a wooden block's, the record through a reload, the last cell; the locale test.
+- [ ] 14.3 How changing and breaking a ship looks and feels (the cracks on a hull, a holed ship settling, a wreck on the bottom). For the desktop session's playtest.
 
 ## 6. Aircraft (on request, after approval)
 

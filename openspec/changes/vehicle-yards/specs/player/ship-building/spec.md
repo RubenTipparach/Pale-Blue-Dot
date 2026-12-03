@@ -141,26 +141,33 @@ SHALL name which rule failed.
 - **WHEN** a shipyard's ground stands more than `shore_layers` above the sea
 - **THEN** it is refused with "too high above the sea"
 
-### Requirement: A laid ship's blocks are fixed, and it is broken slowly
+### Requirement: A ship's blocks change in a shipyard, and out of one it is only broken, slowly
 
-Once a ship is laid down its cells SHALL NOT be added to or reshaped: a
-block placed at a ship SHALL be refused. A ship's block SHALL break with the
-break action, taking `breaking.time_factor` times as long as a wooden block
-with the same tool, and SHALL give the block's good back. The break SHALL be
-written to the ship's record at once, naming its author, and the ship SHALL
-float on the cells left; breaking its last cell SHALL remove the ship.
+While a ship stands in a finished shipyard its blocks SHALL be placed from the
+pack and broken at a wooden block's strength, and a placement SHALL be refused
+when it would leave the ship failing a check it passed. Out of a shipyard no
+block SHALL be placed, and a block SHALL take `breaking.time_factor` (10)
+times as long to break as a wooden block with the same tool. Each change SHALL
+be written to the ship's record at once, naming its author, and the ship
+SHALL float on its cells as they are; breaking its last cell SHALL remove it.
 
-#### Scenario: A ship block takes much longer than wood
+#### Scenario: Ten times harder at sea
 
-- **WHEN** a player holds a stone axe on a ship's hull cell
-- **THEN** it breaks after eight times a wooden block's time, the hull good
+- **WHEN** a player holds a stone axe on a ship's hull cell at sea
+- **THEN** it breaks after ten times a wooden block's time, the hull good
   goes to the pack, and the ship's record no longer holds the cell after a
   reload
 
-#### Scenario: Nothing is placed into a laid ship
+#### Scenario: Normal strength in the shipyard
 
-- **WHEN** a player places a block aimed at a ship's cell
-- **THEN** nothing is placed, and the game says "Ship blocks can't be changed"
+- **WHEN** the same ship is back in its shipyard
+- **THEN** a hull cell breaks in a wooden block's time, and a rail from the
+  pack is placed on its deck
+
+#### Scenario: Nothing is placed at sea
+
+- **WHEN** a player places a ship block at a ship out of any shipyard
+- **THEN** nothing is placed, and the game says "Change ship blocks in a shipyard"
 
 #### Scenario: A hole below the waterline floods its compartment
 
