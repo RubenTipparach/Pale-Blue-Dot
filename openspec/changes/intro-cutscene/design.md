@@ -2913,7 +2913,12 @@ also needs Fire and is a trunk leaf.
         the star they see.
       - The saucer in the recording's run: at 600 m the near copy now
         takes 0.95 of the star where the far copy takes 0.97 (it was dark
-        against 1.00). Entering Tenebris's shadow, the light fell from 0.93
+        against 1.00), and both are lit in the terrain's units, so the
+        switch no longer jumps to a bright hull. What is left at the switch
+        is the sky's fill: the near copy, inside the air, takes the sky's
+        light on its iron upper hull (dark navy), the far copy none (black);
+        the dome and the rim read the same either side
+        (`r6-light-climb-51_2-*`, `-51_4-*`). Entering Tenebris's shadow, the light fell from 0.93
         to 0 over 1.5 s (57.0 to 58.5 s; it was 0.6 s), red last; leaving
         it the rise is still about 0.5 s (61.5 to 62.0 s): the saucer
         crosses the shadow's edge at about a kilometre a second there, and
@@ -2922,6 +2927,8 @@ also needs Fire and is a trunk leaf.
       - The garden rings: the stations past the terminator take the star
         through the penumbra (0.09 to 0.98 between two of them on one
         frame), where the local horizon's cut gave them none.
+      - Under a sealed view (`SealedView`, design 30) a row carries no
+        star and no city either.
       - **The bake**: 1024 by 512 a world, on threads, 265 ms (Sequoia,
         1003) to 735 ms (Solaria, 3003), all five while the black hold
         builds the worlds; 2.67 MB each with its mip chain, 13.3 MB for the
