@@ -313,6 +313,15 @@ pub fn render_code(material: Material) -> u32 {
         | Material::AqueductUnloader
         | Material::AqueductGate => WOOD,
         Material::DaylightSwitch | Material::Lever | Material::BeltDrive => 5,
+        // Advanced smelting's stations (`advanced-smelting`): modelled, drawn
+        // by none of the terrain; brick and stone, the loom timber.
+        Material::CokeOven
+        | Material::BlastFurnace
+        | Material::AdvancedBlastFurnace
+        | Material::RollingMill
+        | Material::GlassKiln
+        | Material::TarKiln => 5,
+        Material::Loom => WOOD,
         // A beaver's sticks (B25): the bark of the local trees, as the
         // workbench is drawn.
         Material::Sticks => WOOD,

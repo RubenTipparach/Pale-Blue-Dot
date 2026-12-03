@@ -51,6 +51,8 @@ mod scroll_list;
 mod sea_gather;
 mod showcase;
 mod slots;
+// Advanced smelting's stations drawn (`advanced-smelting`).
+mod smelting;
 mod solaria_towns;
 mod sounds;
 mod survival_kit;
@@ -2092,6 +2094,7 @@ pub fn run(args: &[String]) {
     .add_plugins(power::plugin)
     .add_plugins(town_plan::plugin)
     .add_plugins(automation::plugin)
+    .add_plugins(smelting::plugin)
     .init_resource::<build_mode::BuildMode>()
     .init_resource::<build_mode::Blueprints>()
     .init_resource::<pbd_app::build_view::BuildView>()

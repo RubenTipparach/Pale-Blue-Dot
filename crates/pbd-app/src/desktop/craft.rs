@@ -769,6 +769,28 @@ pub fn spawn_power_stations(
     );
 }
 
+/// Advanced smelting's panels (`advanced-smelting` design 1 to 3): a
+/// bench's each, under its own lintel; the advanced blast furnace's and the
+/// rolling mill's queues on their power, their line saying so.
+pub fn spawn_smelting_stations(
+    layer: &mut ChildSpawnerCommands,
+    kit: &UiKit,
+    atlas: &Handle<Image>,
+    recipes: &Recipes,
+) {
+    for (station, title) in [
+        ("coke-oven", tr("craft.coke_oven")),
+        ("blast-furnace", tr("craft.blast_furnace")),
+        ("advanced-blast-furnace", tr("craft.advanced_blast_furnace")),
+        ("rolling-mill", tr("craft.rolling_mill")),
+        ("glass-kiln", tr("craft.glass_kiln")),
+        ("loom", tr("craft.loom")),
+        ("tar-kiln", tr("craft.tar_kiln")),
+    ] {
+        spawn_station_bench(layer, kit, atlas, recipes, station, title, None);
+    }
+}
+
 /// A bench station's panel: its lintel, a branch's name over its grid when
 /// it has one, its recipes as wells, the recipe row, and the queue's line
 /// and bar.

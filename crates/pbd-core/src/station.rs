@@ -146,6 +146,52 @@ pub const STATIONS: &[StationRow] = &[
         max_jobs: 4,
         recipes_of: None,
     },
+    // `advanced-smelting` design 1 to 3: the stations balloons and boats
+    // need. Steel in two rungs (the advanced furnace and the rolling mill
+    // on the line), glass, cloth and tar.
+    StationRow {
+        code: "coke-oven",
+        material: Some(Material::CokeOven),
+        max_jobs: 4,
+        recipes_of: None,
+    },
+    StationRow {
+        code: "blast-furnace",
+        material: Some(Material::BlastFurnace),
+        max_jobs: 4,
+        recipes_of: None,
+    },
+    StationRow {
+        code: "advanced-blast-furnace",
+        material: Some(Material::AdvancedBlastFurnace),
+        max_jobs: 2,
+        recipes_of: None,
+    },
+    // It runs a stack through without the player feeding each ingot.
+    StationRow {
+        code: "rolling-mill",
+        material: Some(Material::RollingMill),
+        max_jobs: 8,
+        recipes_of: None,
+    },
+    StationRow {
+        code: "glass-kiln",
+        material: Some(Material::GlassKiln),
+        max_jobs: 4,
+        recipes_of: None,
+    },
+    StationRow {
+        code: "loom",
+        material: Some(Material::Loom),
+        max_jobs: 4,
+        recipes_of: None,
+    },
+    StationRow {
+        code: "tar-kiln",
+        material: Some(Material::TarKiln),
+        max_jobs: 4,
+        recipes_of: None,
+    },
 ];
 
 /// The record id of the hands' queue (`tool-crafting` decision 4): kept like
@@ -1013,6 +1059,122 @@ impl Default for RecipeFile {
                 &[(auto_block(Material::AqueductGate).as_str(), 1)],
             ),
         ]);
+        // `advanced-smelting` design 1 to 3 (tasks 2.1, 2.1c): each station's
+        // block at the workbench, then what it makes.
+        let smelt_block = |m: Material| format!("block:{}", crate::inventory::material_id(m));
+        file.recipes.extend([
+            recipe(
+                "coke-oven",
+                "workbench",
+                6.0,
+                &[("stone", 10), ("block:stone", 6), ("iron-ingot", 1)],
+                &[(smelt_block(Material::CokeOven).as_str(), 1)],
+            ),
+            recipe("coke", "coke-oven", 20.0, &[("coal", 2)], &[("coke", 1)]),
+            recipe(
+                "blast-furnace",
+                "workbench",
+                8.0,
+                &[
+                    ("block:stone", 8),
+                    ("iron-ingot", 4),
+                    ("leather", 2),
+                    ("planks", 4),
+                ],
+                &[(smelt_block(Material::BlastFurnace).as_str(), 1)],
+            ),
+            recipe(
+                "steel-ingot",
+                "blast-furnace",
+                30.0,
+                &[("iron-ingot", 2), ("coke", 1)],
+                &[("steel-ingot", 2)],
+            ),
+            recipe(
+                "advanced-blast-furnace",
+                "workbench",
+                10.0,
+                &[
+                    ("block:stone", 12),
+                    ("steel-ingot", 6),
+                    ("cement", 4),
+                    ("motor", 1),
+                ],
+                &[(smelt_block(Material::AdvancedBlastFurnace).as_str(), 1)],
+            ),
+            recipe(
+                "steel-charge",
+                "advanced-blast-furnace",
+                80.0,
+                &[("iron-ingot", 8), ("coke", 3)],
+                &[("steel-ingot", 8)],
+            ),
+            recipe(
+                "rolling-mill",
+                "workbench",
+                10.0,
+                &[
+                    ("steel-ingot", 8),
+                    ("axle", 2),
+                    ("motor", 1),
+                    ("block:stone", 4),
+                ],
+                &[(smelt_block(Material::RollingMill).as_str(), 1)],
+            ),
+            recipe(
+                "steel-bar",
+                "rolling-mill",
+                4.0,
+                &[("steel-ingot", 1)],
+                &[("steel-bar", 2)],
+            ),
+            recipe(
+                "steel-plate",
+                "rolling-mill",
+                6.0,
+                &[("steel-ingot", 2)],
+                &[("steel-plate", 1)],
+            ),
+            recipe(
+                "glass-kiln",
+                "workbench",
+                6.0,
+                &[("stone", 8), ("block:stone", 4), ("iron-ingot", 1)],
+                &[(smelt_block(Material::GlassKiln).as_str(), 1)],
+            ),
+            recipe(
+                "glass",
+                "glass-kiln",
+                12.0,
+                &[("block:sand", 2), ("coal", 1)],
+                &[("glass", 1)],
+            ),
+            recipe(
+                "glass-desert-sand",
+                "glass-kiln",
+                12.0,
+                &[(smelt_block(Material::DesertSand).as_str(), 2), ("coal", 1)],
+                &[("glass", 1)],
+            ),
+            recipe(
+                "loom",
+                "workbench",
+                5.0,
+                &[("planks", 8), ("rope", 4), ("log", 2)],
+                &[(smelt_block(Material::Loom).as_str(), 1)],
+            ),
+            recipe("cloth-wool", "loom", 8.0, &[("wool", 3)], &[("cloth", 1)]),
+            recipe("cloth-fibre", "loom", 8.0, &[("fibre", 4)], &[("cloth", 1)]),
+            recipe(
+                "tar-kiln",
+                "workbench",
+                6.0,
+                &[("stone", 10), ("block:stone", 4), ("bucket", 1)],
+                &[(smelt_block(Material::TarKiln).as_str(), 1)],
+            ),
+            recipe("tar-logs", "tar-kiln", 20.0, &[("log", 2)], &[("tar", 1)]),
+            recipe("tar-coal", "tar-kiln", 15.0, &[("coal", 1)], &[("tar", 1)]),
+        ]);
         file
     }
 }
@@ -1533,8 +1695,8 @@ mod tests {
         );
         assert_eq!(
             book.at("workbench").count(),
-            57,
-            "with early automation's fifteen (the fence is Survival's), the three hammers (hammers design 9), early power's thirteen (`early-power` design 3, 14), the drafting table and the mallet (building-planner), the bucket (water-flow E11), the fence and gate (starter-missions T.2), the incubator (animal-husbandry E4), the tube and raft (small-boats; the rowboat retired), the door (player-building B8), the grinder and mixer (townsfolk design 41), the wheel and the two carts (land-transport), the carpenter's bench (furniture design 1), and the wood chest (storage-chests)"
+            64,
+            "with advanced smelting's seven stations, early automation's fifteen (the fence is Survival's), the three hammers (hammers design 9), early power's thirteen (`early-power` design 3, 14), the drafting table and the mallet (building-planner), the bucket (water-flow E11), the fence and gate (starter-missions T.2), the incubator (animal-husbandry E4), the tube and raft (small-boats; the rowboat retired), the door (player-building B8), the grinder and mixer (townsfolk design 41), the wheel and the two carts (land-transport), the carpenter's bench (furniture design 1), and the wood chest (storage-chests)"
         );
         assert_eq!(book.at("windmill").count(), 2, "flour and feed mash");
         assert_eq!(book.at("boiler").count(), 1, "hot water");
@@ -1596,6 +1758,144 @@ mod tests {
         );
         assert_eq!(station_by_code("hand").map(|s| s.material), Some(None));
         assert_eq!(book.at("carpenter").count(), 10, "the Furniture branch");
+    }
+
+    /// `advanced-smelting` tasks 2.1 and 2.1c (design 1 to 3): each station
+    /// balloons and boats need is a block of its own code, made at the
+    /// workbench, and makes what the design's table says; the spec's coke
+    /// and steel scenarios queue and collect.
+    #[test]
+    fn the_smelting_stations_make_the_design_tables_materials() {
+        let book = book();
+        let g = |good: Good, n: u16| (Item::Good(good), n);
+        let block = |m: Material, n: u16| (Item::Block(m), n);
+        for (code, material, jobs, recipes) in [
+            ("coke-oven", Material::CokeOven, 4, 1),
+            ("blast-furnace", Material::BlastFurnace, 4, 1),
+            (
+                "advanced-blast-furnace",
+                Material::AdvancedBlastFurnace,
+                2,
+                1,
+            ),
+            ("rolling-mill", Material::RollingMill, 8, 2),
+            ("glass-kiln", Material::GlassKiln, 4, 2),
+            ("loom", Material::Loom, 4, 2),
+            ("tar-kiln", Material::TarKiln, 4, 2),
+        ] {
+            let row = station_by_code(code).unwrap();
+            assert_eq!(row.material, Some(material), "{code}");
+            assert_eq!(row.max_jobs, jobs, "{code}");
+            assert_eq!(station_of(material).map(|r| r.code), Some(code));
+            assert_eq!(book.at(code).count(), recipes, "{code}");
+            // Its block is made at the workbench, one at a time.
+            let made = book.get(code).unwrap_or_else(|| panic!("{code}'s block"));
+            assert_eq!(made.station.code, "workbench", "{code}");
+            assert_eq!(made.outputs, vec![block(material, 1)], "{code}");
+            assert!(material.modelled(), "{code} is drawn as its model");
+        }
+        let made = |code: &str| {
+            let r = book.get(code).unwrap();
+            (r.station.code, r.inputs.clone(), r.outputs.clone())
+        };
+        use Good as G;
+        assert_eq!(
+            made("coke"),
+            ("coke-oven", vec![g(G::COAL, 2)], vec![g(G::COKE, 1)])
+        );
+        assert_eq!(
+            made("steel-ingot"),
+            (
+                "blast-furnace",
+                vec![g(G::IRON_INGOT, 2), g(G::COKE, 1)],
+                vec![g(G::STEEL_INGOT, 2)]
+            )
+        );
+        assert_eq!(
+            made("steel-charge"),
+            (
+                "advanced-blast-furnace",
+                vec![g(G::IRON_INGOT, 8), g(G::COKE, 3)],
+                vec![g(G::STEEL_INGOT, 8)]
+            )
+        );
+        // Less time an ingot than rung 1.
+        let per = |code: &str| {
+            let r = book.get(code).unwrap();
+            r.secs / f32::from(r.outputs[0].1)
+        };
+        assert!(per("steel-charge") < per("steel-ingot"));
+        assert_eq!(
+            made("steel-bar"),
+            (
+                "rolling-mill",
+                vec![g(G::STEEL_INGOT, 1)],
+                vec![g(G::STEEL_BAR, 2)]
+            )
+        );
+        assert_eq!(
+            made("steel-plate"),
+            (
+                "rolling-mill",
+                vec![g(G::STEEL_INGOT, 2)],
+                vec![g(G::STEEL_PLATE, 1)]
+            )
+        );
+        assert_eq!(
+            made("glass"),
+            (
+                "glass-kiln",
+                vec![block(Material::Sand, 2), g(G::COAL, 1)],
+                vec![g(G::GLASS, 1)]
+            )
+        );
+        assert_eq!(
+            made("glass-desert-sand"),
+            (
+                "glass-kiln",
+                vec![block(Material::DesertSand, 2), g(G::COAL, 1)],
+                vec![g(G::GLASS, 1)]
+            )
+        );
+        assert_eq!(
+            made("cloth-wool"),
+            ("loom", vec![g(G::WOOL, 3)], vec![g(G::CLOTH, 1)])
+        );
+        assert_eq!(
+            made("cloth-fibre"),
+            ("loom", vec![g(G::FIBRE, 4)], vec![g(G::CLOTH, 1)])
+        );
+        assert_eq!(
+            made("tar-logs"),
+            ("tar-kiln", vec![g(G::LOG, 2)], vec![g(G::TAR, 1)])
+        );
+        assert_eq!(
+            made("tar-coal"),
+            ("tar-kiln", vec![g(G::COAL, 1)], vec![g(G::TAR, 1)])
+        );
+        // The spec's scenarios: coke at the oven, steel at the furnace.
+        for (station, recipe, give, out) in [
+            ("coke-oven", "coke", vec![g(G::COAL, 2)], g(G::COKE, 1)),
+            (
+                "blast-furnace",
+                "steel-ingot",
+                vec![g(G::IRON_INGOT, 2), g(G::COKE, 1)],
+                g(G::STEEL_INGOT, 2),
+            ),
+        ] {
+            let recipe = book.get(recipe).unwrap();
+            let mut slots = Slots::new();
+            for &(item, n) in &give {
+                slots.give(item, n);
+            }
+            let mut state = StationState::new(station_by_code(station).unwrap());
+            state.queue(&mut slots, recipe, 0.0).unwrap();
+            assert!(give.iter().all(|&(item, _)| slots.count(item) == 0));
+            let done = f64::from(recipe.secs);
+            assert_eq!(state.collect(&mut slots, &book, done - 0.01), 0);
+            assert_eq!(state.collect(&mut slots, &book, done), 1);
+            assert_eq!(slots.count(out.0), u32::from(out.1));
+        }
     }
 
     /// `survival-mode` task 4.10: the goods, recipes and stations of design

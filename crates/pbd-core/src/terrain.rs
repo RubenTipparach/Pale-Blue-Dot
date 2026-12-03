@@ -212,6 +212,23 @@ pub enum Material {
     AqueductUnloader = 88,
     /// An aqueduct's gate (design 16.3): shut, it stops the run past it.
     AqueductGate = 89,
+    // `advanced-smelting`'s stations, 90 on: each drawn as a baked model
+    // standing in its cell, as early power's are.
+    /// The coke oven: a brick beehive that bakes coal into coke.
+    CokeOven = 90,
+    /// The blast furnace: a stone stack, hand-blown, iron and coke to steel.
+    BlastFurnace = 91,
+    /// The advanced blast furnace: a full charge of steel, its blowers on
+    /// the line.
+    AdvancedBlastFurnace = 92,
+    /// The rolling mill: steel ingots into bar and plate, on the line.
+    RollingMill = 93,
+    /// The glass kiln: sand into glass.
+    GlassKiln = 94,
+    /// The loom: wool or fibre into cloth.
+    Loom = 95,
+    /// The tar kiln: logs or coal into tar.
+    TarKiln = 96,
     /// Flowing water (`water-flow`): Luanti's flowing liquid on the hex grid,
     /// at a level from 7 (beside its source) down to 0, a thin film. A
     /// `Fall` is the same with Luanti's "flowing down" set: the cell below is
@@ -346,6 +363,13 @@ impl Material {
                 | Material::AqueductLoader
                 | Material::AqueductUnloader
                 | Material::AqueductGate
+                | Material::CokeOven
+                | Material::BlastFurnace
+                | Material::AdvancedBlastFurnace
+                | Material::RollingMill
+                | Material::GlassKiln
+                | Material::Loom
+                | Material::TarKiln
         )
     }
 
@@ -399,7 +423,7 @@ impl Material {
     /// Every material, in code order. Codes need not be contiguous: two
     /// branches each take their own numbers, and a gap is a code another
     /// build holds.
-    pub const ALL: [Material; 57] = [
+    pub const ALL: [Material; 64] = [
         Material::Air,
         Material::Stone,
         Material::Soil,
@@ -457,6 +481,13 @@ impl Material {
         Material::AqueductLoader,
         Material::AqueductUnloader,
         Material::AqueductGate,
+        Material::CokeOven,
+        Material::BlastFurnace,
+        Material::AdvancedBlastFurnace,
+        Material::RollingMill,
+        Material::GlassKiln,
+        Material::Loom,
+        Material::TarKiln,
     ];
 
     /// Every light, in material order. The column pass's lamp kind is the
@@ -615,6 +646,14 @@ pub fn material_code(material: Material) -> u8 {
         Material::AqueductLoader => 87,
         Material::AqueductUnloader => 88,
         Material::AqueductGate => 89,
+        // `advanced-smelting`: 90 to 96.
+        Material::CokeOven => 90,
+        Material::BlastFurnace => 91,
+        Material::AdvancedBlastFurnace => 92,
+        Material::RollingMill => 93,
+        Material::GlassKiln => 94,
+        Material::Loom => 95,
+        Material::TarKiln => 96,
         // Flowing water (`water-flow` E4): 64 + level, 72 + level falling,
         // the material's own code, far from the blocks' run.
         flowing @ crate::flowing_water!() => flowing as u16 as u8,
@@ -680,6 +719,13 @@ pub fn material_of(code: u8) -> Option<Material> {
         87 => Material::AqueductLoader,
         88 => Material::AqueductUnloader,
         89 => Material::AqueductGate,
+        90 => Material::CokeOven,
+        91 => Material::BlastFurnace,
+        92 => Material::AdvancedBlastFurnace,
+        93 => Material::RollingMill,
+        94 => Material::GlassKiln,
+        95 => Material::Loom,
+        96 => Material::TarKiln,
         64..=79 => Material::flowing((code - 64) % 8, code >= 72),
         _ => return None,
     })

@@ -481,6 +481,13 @@ pub fn home_biome(material: Material) -> Option<Biome> {
         | Material::DaylightSwitch
         | Material::Lever
         | Material::BeltDrive
+        | Material::CokeOven
+        | Material::BlastFurnace
+        | Material::AdvancedBlastFurnace
+        | Material::RollingMill
+        | Material::GlassKiln
+        | Material::Loom
+        | Material::TarKiln
         | Material::Sticks => Biome::Fields,
         Material::JungleGrass => Biome::Jungle,
         Material::Sand => Biome::Beach,

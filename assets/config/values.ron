@@ -305,5 +305,22 @@
         ("broken-stone-hammer", 2, goods),
         ("broken-bronze-hammer", 10, goods),
         ("broken-iron-hammer", 13, goods),
+        // ---- advanced-smelting design 1 to 3: the balloon and boat
+        // materials and their stations. A recommendation, not a balance
+        // claim; a made good's worth is derived from its recipe.
+        ("coke", 8, ore),
+        ("steel-ingot", 22, ore),
+        ("steel-bar", 13, ore),
+        ("steel-plate", 50, ore),
+        ("glass", 10, goods),
+        ("cloth", 18, goods),
+        ("tar", 9, goods),
+        ("block:coke oven", 80, goods),
+        ("block:blast furnace", 150, goods),
+        ("block:advanced blast furnace", 400, goods),
+        ("block:rolling mill", 350, goods),
+        ("block:glass kiln", 70, goods),
+        ("block:loom", 60, goods),
+        ("block:tar kiln", 70, goods),
     ],
 )

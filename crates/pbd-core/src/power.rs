@@ -154,6 +154,8 @@ impl Default for PowerSettings {
                 row("bellows", 1.5, Some(0.6)),
                 row(STOVE, 1.0, Some(0.6)),
                 row(BOILER, 1.5, None),
+                row(BLAST_FURNACE, 4.0, None),
+                row(ROLLING_MILL, 5.0, None),
             ],
         }
     }
@@ -163,6 +165,9 @@ impl Default for PowerSettings {
 pub const LAMP: &str = "electric-lamp";
 pub const STOVE: &str = "electric-stove";
 pub const BOILER: &str = "boiler";
+/// `advanced-smelting` design 1: rung 2 of the steel ladder, on the line.
+pub const BLAST_FURNACE: &str = "advanced-blast-furnace";
+pub const ROLLING_MILL: &str = "rolling-mill";
 
 impl PowerSettings {
     /// The shipped file, parsed and checked.
@@ -233,7 +238,7 @@ impl PowerSettings {
                 return Err(format!("{}.time_scale must be in (0, 1], got {t}", a.code));
             }
         }
-        for code in [LAMP, STOVE, BOILER] {
+        for code in [LAMP, STOVE, BOILER, BLAST_FURNACE, ROLLING_MILL] {
             if !seen.contains(code) {
                 return Err(format!("no appliance row {code}"));
             }
@@ -475,6 +480,9 @@ pub fn node_kind(material: crate::terrain::Material) -> Option<NodeKind> {
         // `early-automation`: the saw bench, a belt's drive and the fence
         // draw on the line; the switches route it.
         M::SawBench | M::BeltDrive | M::ElectricFence => NodeKind::Appliance,
+        // `advanced-smelting` design 1: rung 2's furnace and the rolling
+        // mill run on the line (the water mill's, standing in for a dam).
+        M::AdvancedBlastFurnace | M::RollingMill => NodeKind::Appliance,
         M::DaylightSwitch | M::Lever => NodeKind::Switch,
         M::Windmill => NodeKind::Windmill,
         _ => return None,
@@ -501,6 +509,8 @@ pub fn appliance_code(material: crate::terrain::Material) -> Option<&'static str
         M::ElectricLamp => Some(LAMP),
         M::ElectricStove => Some(STOVE),
         M::Boiler => Some(BOILER),
+        M::AdvancedBlastFurnace => Some(BLAST_FURNACE),
+        M::RollingMill => Some(ROLLING_MILL),
         _ => None,
     }
 }

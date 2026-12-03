@@ -43,6 +43,20 @@ automation:
     no_switch: Not a switch
     survival_only: Survival worlds only
 block:
+  coke_oven:
+    name: coke oven
+  blast_furnace:
+    name: blast furnace
+  advanced_blast_furnace:
+    name: advanced blast furnace
+  rolling_mill:
+    name: rolling mill
+  glass_kiln:
+    name: glass kiln
+  loom:
+    name: loom
+  tar_kiln:
+    name: tar kiln
   hopper:
     name: hopper
   bin:
@@ -549,6 +563,13 @@ cooking:
     steady: STEADY HANDS
     stride: STRIDE
 craft:
+  coke_oven: COKE OVEN
+  blast_furnace: BLAST FURNACE
+  advanced_blast_furnace: ADVANCED BLAST FURNACE
+  rolling_mill: ROLLING MILL
+  glass_kiln: GLASS KILN
+  loom: LOOM
+  tar_kiln: TAR KILN
   carpenter: "CARPENTER'S BENCH"
   saw_bench: SAW BENCH
   windmill: WINDMILL
@@ -1263,6 +1284,20 @@ intro:
 inventory:
   fish: fish
 item:
+  coke:
+    name: coke
+  steel-ingot:
+    name: steel ingot
+  steel-bar:
+    name: steel bar
+  steel-plate:
+    name: steel plate
+  glass:
+    name: glass
+  cloth:
+    name: cloth
+  tar:
+    name: tar
   broken-stone-rod:
     name: broken stone rod
   broken-bronze-rod:
@@ -2526,6 +2561,42 @@ power:
   wind: Wind {percent}%
   kw: "{supply} of {demand} kW"
 recipe:
+  coke-oven:
+    name: COKE OVEN
+  coke:
+    name: COKE
+  blast-furnace:
+    name: BLAST FURNACE
+  steel-ingot:
+    name: STEEL X2
+  advanced-blast-furnace:
+    name: ADVANCED BLAST FURNACE
+  steel-charge:
+    name: STEEL X8
+  rolling-mill:
+    name: ROLLING MILL
+  steel-bar:
+    name: STEEL BAR X2
+  steel-plate:
+    name: STEEL PLATE
+  glass-kiln:
+    name: GLASS KILN
+  glass:
+    name: GLASS
+  glass-desert-sand:
+    name: GLASS
+  loom:
+    name: LOOM
+  cloth-wool:
+    name: CLOTH
+  cloth-fibre:
+    name: CLOTH
+  tar-kiln:
+    name: TAR KILN
+  tar-logs:
+    name: TAR
+  tar-coal:
+    name: TAR
   hopper:
     name: HOPPER
   bin:
@@ -3042,6 +3113,20 @@ species:
     name: Woolback
     tip: Four feeds of wheat or turf, standing still. Pen them on grass and they feed themselves.
 station:
+  coke-oven:
+    name: coke oven
+  blast-furnace:
+    name: blast furnace
+  advanced-blast-furnace:
+    name: advanced blast furnace
+  rolling-mill:
+    name: rolling mill
+  glass-kiln:
+    name: glass kiln
+  loom:
+    name: loom
+  tar-kiln:
+    name: tar kiln
   saw-bench:
     name: saw bench
   windmill:
