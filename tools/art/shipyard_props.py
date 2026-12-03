@@ -1096,7 +1096,7 @@ def walk(part, parent=None):
         yield from walk(c, part)
 
 
-def glb(parts):
+def glb(parts, generator="tools/art/shipyard_props.py"):
     blob = bytearray()
     views, accessors, gmeshes, nodes, materials, images, textures = [], [], [], [], [], [], []
     tex_index, mat_index = {}, {}
@@ -1179,7 +1179,7 @@ def glb(parts):
         blob.append(0)
     doc = {
         "accessors": accessors,
-        "asset": {"generator": "tools/art/shipyard_props.py", "version": "2.0"},
+        "asset": {"generator": generator, "version": "2.0"},
         "bufferViews": views,
         "buffers": [{"byteLength": len(blob)}],
         "images": images,

@@ -63,6 +63,18 @@ impl Cutter<'_> {
             // The ground's own hole, the planner's scaffold, and the gantry
             // crane, which moves and is drawn where it stands by the app.
             Part::Dig | Part::SeaCut | Part::Scaffold | Part::Gantry => {}
+            // A hangar's: cut with its bay's frame by `hangar::structure`,
+            // which knows the bay's lines (design 13).
+            Part::HangarFloor
+            | Part::HangarWall
+            | Part::HangarHeader
+            | Part::RoofRib
+            | Part::RoofSheet
+            | Part::Gable
+            | Part::HangarDoor
+            | Part::HangarBench
+            | Part::MooringMast
+            | Part::HangarLamp => {}
             Part::DockFloor => {
                 let outline: Vec<Vec2> = here
                     .corners

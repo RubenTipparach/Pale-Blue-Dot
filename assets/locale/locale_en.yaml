@@ -195,6 +195,8 @@ blueprint:
     well: Well
     well-house: Well house
     shipyard: Shipyard
+    hangar: Hangar
+    airship_hangar: Airship hangar
     workshop: Workshop
   size:
     large: Large
@@ -320,6 +322,16 @@ build:
     yard-office: yard office
     yard-scaffold: scaffolding
     gantry-crane: gantry crane
+    hangar-floor: hangar floor
+    hangar-wall: hangar wall
+    hangar-header: door header
+    roof-rib: roof rib
+    roof-sheet: roof sheeting
+    gable: gable
+    hangar-door: hangar door
+    hangar-bench: workbench
+    mooring-mast: mooring mast
+    hangar-lamp: lamp
   refused:
     clear: "A stair is there"
     door_clear: In a doorway
@@ -2651,6 +2663,21 @@ shipyard:
     structure: "Build the yard {built}/{total}"
     scaffold: "Build the scaffolding {built}/{total}"
     done: Shipyard ready
+hangar:
+  stage:
+    floor: "Floor and apron {built}/{total}"
+    walls: "Walls {built}/{total}"
+    roof: "Roof {built}/{total}"
+    fittings: "Doors and fittings {built}/{total}"
+    lamps: "Lamps {built}/{total}"
+    done: Hangar finished
+  refused:
+    floor_first: Lay the floor first
+    walls_first: Raise the walls first
+    roof_first: Finish the roof first
+    fittings_first: Hang the doors first
+    wet: Needs dry ground
+    uneven: Too uneven
 dock:
   title: Pump house
   state:

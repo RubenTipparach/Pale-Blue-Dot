@@ -402,6 +402,24 @@ pub fn sync(world: &mut World) {
         drawn.push(spawn_plot(world, &meshes, &[]));
         solids.push(stand);
     }
+    // The hangars' walls, roofs and props, cut in their bays' frames
+    // (`vehicle-yards` design 13), drawn and stood on as a plot is.
+    let hangars = match (
+        world.get_resource::<crate::construction::Sites>(),
+        world.get_resource::<crate::construction::PlannerData>(),
+    ) {
+        (Some(sites), Some(data)) => {
+            crate::construction::hangar_cuts(sites, &data.presets, &pieces, &repeat)
+        }
+        _ => Vec::new(),
+    };
+    for h in hangars {
+        let root = spawn_plot(world, &h.meshes, &[]);
+        spawn_props(world, root, &h.props);
+        drawn.push(root);
+        casting.push(std::sync::Arc::new(crate::towns::casting_of(&h.meshes)));
+        solids.push(h.solids);
+    }
     info!("BUILDS {} pieces in {} plots", pieces.len(), solids.len());
     world.insert_resource(PlayerStructures(solids));
     // The plots cast the sun's shadow as a town does (design 9), under ids
@@ -573,12 +591,18 @@ pub(crate) fn spawn_props(
     }
 }
 
-/// The shipyard's props the cut places, drawn from `shipyard_props.glb`.
-const SHIPYARD_MODELS: [&str; 4] = [
+/// The yards' props the cuts place, drawn from `shipyard_props.glb` and
+/// `hangar_props.glb`.
+const SHIPYARD_MODELS: [&str; 9] = [
     pbd_core::building::cut::CAISSON_GATE,
     pbd_core::building::cut::KEEL_BLOCK,
     pbd_core::building::cut::PUMP_HOUSE,
     pbd_core::building::cut::YARD_OFFICE,
+    pbd_core::building::hangar::HANGAR_DOOR,
+    pbd_core::building::hangar::AIRSHIP_DOOR,
+    pbd_core::building::hangar::HANGAR_BENCH,
+    pbd_core::building::hangar::MOORING_MAST,
+    pbd_core::building::hangar::HANGAR_LAMP,
 ];
 
 /// One shipyard prop under a plot's root: every mesh of it, stood on its

@@ -106,6 +106,10 @@ pub struct SiteBody {
     /// shipyards, which read unchanged.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub shipyard: Option<super::shipyard::ShipyardPlan>,
+    /// A hangar's plan (`vehicle-yards` design 13), likewise: absent from
+    /// every site set out before hangars, which read unchanged.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hangar: Option<super::hangar::HangarPlan>,
     /// The cost table it was set out under (`townsfolk` design 41b): 0, the
     /// table before cement (`building_costs_v0.ron`), for every site set
     /// out before there was a choice, so what is still to build, and what

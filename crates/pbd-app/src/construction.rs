@@ -127,7 +127,11 @@ pub struct Sites {
 /// pieces. `None` where the cells there no longer chart it (a world whose
 /// cells cannot change, so a corrupt record).
 pub fn chart_site(body: &SiteBody) -> Option<(Arc<Patch>, Charted)> {
-    if body.wall.is_some() || body.well.is_some() || body.shipyard.is_some() {
+    if body.wall.is_some()
+        || body.well.is_some()
+        || body.shipyard.is_some()
+        || body.hangar.is_some()
+    {
         return chart_traced(body);
     }
     let direction = pbd_core::cell_key::key_direction(body.chart.origin)?;
@@ -157,6 +161,13 @@ fn traced_data() -> &'static (Presets, Tunables) {
 /// The cells a traced site's pieces stand on, and how far round them a
 /// patch reaches: the middle of its line and the farthest cell from it.
 pub fn traced_reach(body: &SiteBody) -> Option<(Vec3, f32)> {
+    // A hangar's footprint round its origin (`vehicle-yards` design 13).
+    if let Some(h) = &body.hangar {
+        let spec = traced_data().0.yard(&h.preset)?.hangar.as_ref()?;
+        let d = pbd_core::cell_key::key_direction(body.chart.origin)?;
+        let reach = pbd_core::building::hangar::layout(spec).reach() as f32;
+        return Some((d, reach * pbd_core::sites::FINE_SPACING_M + 12.0));
+    }
     let cells: Vec<u32> = match (&body.wall, &body.well, &body.shipyard) {
         (Some(w), _, _) => pbd_core::building::wall::trace(w),
         (None, Some(w), _) => vec![w.cell],
@@ -459,6 +470,10 @@ pub fn yard_set_out(
     water: impl Fn(u32) -> Option<pbd_core::fauna::WaterClass>,
 ) -> Result<(SiteBody, Vec<u32>), Option<String>> {
     use pbd_core::building::shipyard;
+    if preset.hangar.is_some() {
+        return hangar_set_out(preset, cell, turn, &mut ground, &water)
+            .map(|body| (body, Vec::new()));
+    }
     let direction = pbd_core::cell_key::key_direction(cell).ok_or(None)?;
     let patch = patch_round(direction, PATCH_REACH_M);
     let turn = turn % 6;
@@ -493,6 +508,87 @@ pub fn yard_set_out(
     )
     .map_err(|why| Some(why.key().to_string()))?;
     Ok((shipyard::site_body(preset, plan, cell, turn), mouth))
+}
+
+/// A hangar set out at `cell`, turned `turn` sixths (`vehicle-yards`
+/// design 13): on dry land with every cell's ground within its
+/// `level_layers` of the doors' cell's, the planner's checks following in
+/// the aerial view. The site's body, or the rule it fails as its locale
+/// key; `None` where a cell's ground cannot be read yet.
+pub fn hangar_set_out(
+    preset: &pbd_core::building::shipyard::YardPreset,
+    cell: u32,
+    turn: u8,
+    ground: &mut dyn FnMut(u32) -> Option<u16>,
+    water: &dyn Fn(u32) -> Option<pbd_core::fauna::WaterClass>,
+) -> Result<SiteBody, Option<String>> {
+    use pbd_core::building::hangar;
+    let spec = preset.hangar.as_ref().ok_or(None)?;
+    let direction = pbd_core::cell_key::key_direction(cell).ok_or(None)?;
+    let layout = hangar::layout(spec);
+    let reach = layout.reach() as f32 * pbd_core::sites::FINE_SPACING_M + 12.0;
+    let patch = patch_round(direction, reach);
+    let turn = turn % 6;
+    let laid = hangar::plan_cells(&patch, spec, cell, turn)
+        .and_then(|pc| hangar::lay(spec, &pc).ok())
+        .ok_or(Some(pbd_core::building::site::Refusal::Chart.key()))?;
+    let mut read: BTreeMap<(i32, i32), (u16, bool)> = BTreeMap::new();
+    for c in layout.footprint() {
+        let key = laid.key(c);
+        let g = ground(key).ok_or(None)?;
+        read.insert(c, (g, water(key).is_some()));
+    }
+    let floor = hangar::site(spec, &|c| read.get(&c).copied())
+        .map_err(|why| Some(why.key().to_string()))?;
+    let plan = hangar::HangarPlan {
+        preset: preset.id.clone(),
+        floor,
+    };
+    Ok(hangar::site_body(preset, plan, cell, turn))
+}
+
+/// Every hangar's walls, roof and props as they stand (`vehicle-yards`
+/// design 13), cut in its bay's frame (`hangar::structure`): drawn and
+/// stood on with the plots by `builds::sync`.
+pub fn hangar_cuts(
+    sites: &Sites,
+    presets: &Presets,
+    built: &BTreeMap<u64, pbd_core::building::Piece>,
+    repeat: &dyn Fn(&str) -> f32,
+) -> Vec<pbd_core::building::hangar::HangarCut> {
+    use pbd_core::building::hangar;
+    let mut out = Vec::new();
+    for site in sites.by_id.values() {
+        let Some(plan) = site.body.hangar.as_ref() else {
+            continue;
+        };
+        let Some(spec) = presets.yard(&plan.preset).and_then(|p| p.hangar.as_ref()) else {
+            continue;
+        };
+        let Some(laid) = hangar::plan_cells(
+            &site.patch,
+            spec,
+            site.body.chart.origin,
+            site.body.chart.turn,
+        )
+        .and_then(|pc| hangar::lay(spec, &pc).ok()) else {
+            continue;
+        };
+        let radius = crate::planet::planet_radius()
+            + pbd_core::column::layer_altitude(usize::from(plan.floor));
+        let cells = pbd_core::building::Cells::new(&site.patch);
+        let direction = |k: u32| cells.cell(k).map(|c| c.direction);
+        let Some(bay) = hangar::BayFrame::of(spec, &laid, &direction, radius) else {
+            continue;
+        };
+        let corners = |k: u32| cells.cell(k).map(|c| c.corners.clone());
+        let standing = |p: &pbd_core::building::Piece| pbd_core::building::site::is_built(built, p);
+        let cut = hangar::structure(spec, plan, &laid, &bay, &corners, &standing, repeat);
+        if !cut.meshes.is_empty() || !cut.props.is_empty() {
+            out.push(cut);
+        }
+    }
+    out
 }
 
 /// The shipyard dig piece at `cell`'s `layer`, and its site, where one is
@@ -576,11 +672,17 @@ pub fn yard_stage_line(
     built: &BTreeMap<u64, pbd_core::building::Piece>,
 ) -> Option<pbd_core::locale::Localized> {
     use pbd_core::building::yard::{Stage, stage, stage_count};
-    site.body.shipyard.as_ref()?;
+    if site.body.shipyard.is_none() && site.body.hangar.is_none() {
+        return None;
+    }
     let pieces = || site.charted.iter().map(|(_, p)| p);
     let now = stage(pieces(), built);
     if now == Stage::Done {
-        return Some(pbd_core::locale::tr(now.key()));
+        return Some(if site.body.hangar.is_some() {
+            pbd_core::locale::tr("hangar.stage.done")
+        } else {
+            pbd_core::locale::tr(now.key())
+        });
     }
     let (b, t) = stage_count(pieces(), built, now);
     Some(pbd_core::locale::tr_with(
@@ -723,6 +825,7 @@ mod tests {
             aqueduct: None,
             yard: None,
             shipyard: None,
+            hangar: None,
         };
         let records_before;
         {

@@ -565,10 +565,16 @@ pub fn site_pieces(
     tun: &Tunables,
     cells: &Cells,
 ) -> Option<Charted> {
-    // A shipyard's pieces, laid from its plan (`vehicle-yards` design 10).
-    if body.shipyard.is_some() {
-        return Some(
+    // A shipyard's pieces, laid from its plan (`vehicle-yards` design 10),
+    // and a hangar's (design 13).
+    if body.shipyard.is_some() || body.hangar.is_some() {
+        let pieces = if body.shipyard.is_some() {
             super::shipyard::site_pieces(body, presets, cells.patch)?
+        } else {
+            super::hangar::site_pieces(body, presets, cells.patch)?
+        };
+        return Some(
+            pieces
                 .into_iter()
                 .enumerate()
                 .map(|(n, p)| {
@@ -653,6 +659,7 @@ pub fn site_body(plan: WallPlan, name: &str) -> super::site::SiteBody {
         aqueduct: None,
         yard: None,
         shipyard: None,
+        hangar: None,
     }
 }
 

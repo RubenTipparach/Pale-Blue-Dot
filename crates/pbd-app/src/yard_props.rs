@@ -60,10 +60,32 @@ pub fn part_height(id: &str) -> Option<f32> {
     table.parts.iter().find(|p| p.id == id).map(|p| p.height_m)
 }
 
-/// The committed bake: the table, and each mesh with its row.
+/// The hangars' bake (`tools/art/hangar_props.py`, `vehicle-yards` design
+/// 13): the door leaves, the bench, the mooring mast and the lamp.
+pub const HANGAR_PROPS_GLB: &str = "assets/models/props/hangar_props.glb";
+const HANGAR_PROPS: &[u8] = include_bytes!("../../../assets/models/props/hangar_props.glb");
+const HANGAR_PROPS_RON: &str = include_str!("../../../assets/models/props/hangar_props.ron");
+
+/// The committed bake: the table, and each mesh with its row; the
+/// shipyard's and the hangars' together.
 pub fn committed() -> Result<(Table, Vec<(BakeMesh, MeshRow)>), String> {
-    let table: Table = ron::from_str(PROPS_RON).map_err(|e| e.to_string())?;
-    let meshes = crate::models::read_glb(PROPS)?;
+    let (mut table, mut rows) = committed_of(PROPS_RON, PROPS, SHIPYARD_PROPS_GLB)?;
+    let (hangar, more) = committed_of(HANGAR_PROPS_RON, HANGAR_PROPS, HANGAR_PROPS_GLB)?;
+    table.parts.extend(hangar.parts);
+    table.nodes.extend(hangar.nodes);
+    table.meshes.extend(hangar.meshes);
+    rows.extend(more);
+    Ok((table, rows))
+}
+
+/// One bake: its table and each mesh with its row.
+fn committed_of(
+    ron_text: &str,
+    glb: &[u8],
+    path: &str,
+) -> Result<(Table, Vec<(BakeMesh, MeshRow)>), String> {
+    let table: Table = ron::from_str(ron_text).map_err(|e| e.to_string())?;
+    let meshes = crate::models::read_glb(glb)?;
     let rows = table
         .meshes
         .iter()
@@ -72,7 +94,7 @@ pub fn committed() -> Result<(Table, Vec<(BakeMesh, MeshRow)>), String> {
                 .iter()
                 .find(|m| m.name == row.model)
                 .cloned()
-                .ok_or_else(|| format!("{SHIPYARD_PROPS_GLB}: no mesh {}", row.model))?;
+                .ok_or_else(|| format!("{path}: no mesh {}", row.model))?;
             Ok((mesh, row.clone()))
         })
         .collect::<Result<Vec<_>, String>>()?;
@@ -339,6 +361,56 @@ mod tests {
         for part in pbd_core::building::shipyard::Part::ALL {
             let key = format!("build.piece.{}", part.id());
             assert!(locale.get(&key).is_some(), "{key}");
+        }
+    }
+
+    /// `vehicle-yards` design 13: the hangars' door leaves, bench, mooring
+    /// mast and lamp are in the committed bake, several meshes each in
+    /// settlement textures that exist; the airship hangar's leaf is as tall
+    /// as its doorway and the mast's beacon and the lamp's glass glow.
+    #[test]
+    fn the_hangar_props_are_baked_and_textured() {
+        use pbd_core::building::hangar::{
+            AIRSHIP_DOOR, HANGAR_BENCH, HANGAR_DOOR, HANGAR_LAMP, MOORING_MAST,
+        };
+        let (table, baked) = committed().unwrap();
+        let dir = crate::paths::assets_dir().join("textures/settlement");
+        for name in [
+            HANGAR_DOOR,
+            AIRSHIP_DOOR,
+            HANGAR_BENCH,
+            MOORING_MAST,
+            HANGAR_LAMP,
+        ] {
+            assert!(table.parts.iter().any(|p| p.id == name), "{name}");
+            let meshes: Vec<_> = baked.iter().filter(|(_, r)| r.part == name).collect();
+            assert!(meshes.len() > 1, "{name}: more than one material");
+            for (mesh, row) in meshes {
+                assert!(dir.join(format!("{}.png", row.texture)).exists(), "{name}");
+                assert_eq!(mesh.uvs.len(), mesh.positions.len(), "{}", row.model);
+                assert_eq!(mesh.normals.len(), mesh.positions.len(), "{}", row.model);
+            }
+        }
+        let presets = pbd_core::building::presets::Presets::shipped();
+        let airship = presets
+            .yard("airship_hangar")
+            .unwrap()
+            .hangar
+            .clone()
+            .unwrap();
+        let leaf = table.parts.iter().find(|p| p.id == AIRSHIP_DOOR).unwrap();
+        assert!(
+            (leaf.height_m - (airship.wall_m - 0.85)).abs() < 0.3,
+            "the leaf fills the doorway: {}",
+            leaf.height_m
+        );
+        for glowing in ["mooring_mast_beacon", "hangar_lamp_glass"] {
+            assert!(
+                baked
+                    .iter()
+                    .any(|(_, r)| r.model == glowing && r.glow.is_some()),
+                "{glowing}"
+            );
         }
     }
 }

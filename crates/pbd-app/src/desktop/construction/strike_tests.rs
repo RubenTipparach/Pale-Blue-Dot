@@ -226,3 +226,114 @@ fn f_on_a_shipyards_pieces_digs_refuses_and_builds() {
     }
     let _ = y.site;
 }
+
+/// `vehicle-yards` design 13 (task 13.5): F on a hangar's pieces, through
+/// the same strike: a floor flag built from the pack with its tool, and a
+/// wall refused with its reason while the floor is unfinished.
+#[test]
+fn f_on_a_hangars_pieces_builds_the_floor_and_refuses_a_wall() {
+    use pbd_core::building::hangar::{self, HangarPlan};
+    let anchor = super::super::spawn_direction(&super::super::Launch::parse(&[
+        "--walk".into(),
+        "--spawn".into(),
+        "fields".into(),
+    ]));
+    let (fine, contact) = pbd_app::planet::test_ground(anchor);
+    let data = pbd_app::construction::load();
+    let preset = data.presets.yard("hangar").unwrap().clone();
+    let origin = pbd_core::roads::nearest_key(anchor).unwrap();
+    let empty = WorldSave::memory_only();
+    let floor = (0..pbd_core::column::LAYERS as u16)
+        .rev()
+        .find(|&l| {
+            super::super::digging::material_of(&fine, &empty, (origin, usize::from(l)))
+                .is_some_and(|m| m != Material::Air && !m.is_water())
+        })
+        .expect("ground under the hangar")
+        + 1;
+    let body = hangar::site_body(
+        &preset,
+        HangarPlan {
+            preset: "hangar".into(),
+            floor,
+        },
+        origin,
+        0,
+    );
+    let mut save = WorldSave::memory_only();
+    let site = pbd_app::construction::set_out(&mut save, &body).unwrap();
+    let mut sites = Sites::default();
+    sites.follow(&save);
+    let pieces: Vec<Piece> = sites.by_id[&site]
+        .charted
+        .iter()
+        .map(|(_, p)| p.clone())
+        .collect();
+    assert!(!pieces.is_empty(), "the hangar charts");
+    let hotbar = super::super::slots::Hotbar::restore(&mut save);
+    let mut builds = Builds::default();
+    builds.follow_save(&save);
+    let mut app = App::new();
+    app.add_plugins((MinimalPlugins, TransformPlugin))
+        .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_secs_f64(
+            1.0 / 60.0,
+        )))
+        .insert_resource(fine)
+        .insert_resource(contact)
+        .insert_resource(save)
+        .insert_resource(hotbar)
+        .insert_resource(sites)
+        .insert_resource(builds)
+        .insert_resource(data)
+        .insert_resource(Screen::Playing)
+        .insert_resource(pbd_app::walking::WalkingReadout {
+            active: true,
+            captured: true,
+            ..default()
+        })
+        .init_resource::<ButtonInput<KeyCode>>()
+        .init_resource::<Interact>()
+        .init_resource::<Striking>()
+        .init_resource::<pbd_app::construction::SiteStrike>()
+        .init_resource::<FarmNote>()
+        .init_resource::<SiteTick>()
+        .add_message::<pbd_app::missions::Did>()
+        .add_message::<DigShaft>()
+        .add_systems(Update, strike);
+    let mut y = Yard { app, site, pieces };
+    // The tools in the pack: the reason heard is the stage's, not a tool's.
+    {
+        let mut hotbar = y.app.world_mut().resource_mut::<Hotbar>();
+        hotbar.0.give(Item::Good(pbd_core::goods::Good::MALLET), 1);
+        hotbar.0.give(
+            Item::Good(pbd_core::building::hammer::Striker::Iron.good()),
+            1,
+        );
+    }
+    // A wall while the floor is unfinished: refused with its reason.
+    let wall = y.first(Part::HangarWall);
+    y.look_at(&wall);
+    y.hold_f(120);
+    assert!(!y.built(&wall), "no wall before the floor");
+    assert!(
+        y.said()
+            .eq_ignore_ascii_case(&pbd_core::building::yard::Refused::HangarFloor.text()),
+        "said: {}",
+        y.said()
+    );
+    // A flag of the floor, from the pack with its tool.
+    let flag = y.first(Part::HangarFloor);
+    let data = pbd_app::construction::load();
+    let cost = data.costs.cost_of(&flag, data.tun.cost_scale).unwrap();
+    {
+        let mut hotbar = y.app.world_mut().resource_mut::<Hotbar>();
+        for (good, n) in &cost {
+            hotbar
+                .0
+                .give(pbd_core::station::item_named(good).unwrap(), *n as u16 * 4);
+        }
+    }
+    y.look_at(&flag);
+    y.hold_f(60 * 30);
+    assert!(y.built(&flag), "the flag is laid: {}", y.said());
+}

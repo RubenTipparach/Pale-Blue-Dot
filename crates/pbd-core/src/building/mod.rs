@@ -16,6 +16,7 @@ pub mod dock;
 pub mod door;
 pub mod gantry;
 pub mod hammer;
+pub mod hangar;
 pub mod plan;
 pub mod planner;
 pub mod presets;

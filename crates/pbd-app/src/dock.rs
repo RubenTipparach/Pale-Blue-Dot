@@ -367,6 +367,24 @@ pub fn lamps(
         }
         out.extend(yard.lamps());
     }
+    // A hangar's lamps, each once built (`vehicle-yards` design 13), on its
+    // floor's layer.
+    for site in sites.by_id.values() {
+        let Some(plan) = site.body.hangar.as_ref() else {
+            continue;
+        };
+        for (_, p) in &site.charted {
+            if let pbd_core::building::Shape::Yard {
+                cell,
+                part: Part::HangarLamp,
+                ..
+            } = p.shape
+                && pbd_core::building::site::is_built(built, p)
+            {
+                out.push((cell, plan.floor));
+            }
+        }
+    }
     out.sort_unstable();
     out.dedup();
     out

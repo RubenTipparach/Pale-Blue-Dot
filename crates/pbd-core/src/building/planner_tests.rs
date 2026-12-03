@@ -564,6 +564,7 @@ fn an_old_save_has_no_sites_and_a_site_reads_back() {
         aqueduct: None,
         yard: None,
         shipyard: None,
+        hangar: None,
     };
     let record = site_record(1, &body);
     // Through the journal's line and back, as a reopened world reads it.
@@ -1015,6 +1016,7 @@ fn a_site_set_out_before_cement_keeps_its_bill() {
         aqueduct: None,
         yard: None,
         shipyard: None,
+        hangar: None,
     };
     let mut records = Records::default();
     records.put(site_record(1, &body));

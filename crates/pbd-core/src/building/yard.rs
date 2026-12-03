@@ -63,7 +63,18 @@ pub enum Stage {
     Structure,
     /// Stage 3: a bay of the staging is missing.
     Scaffold,
-    /// All three stages done.
+    // A hangar's five (design 13), in the Yards tab's order.
+    /// Its floor and apron.
+    Floor,
+    /// Its walls and the doors' header.
+    Walls,
+    /// Its barrel roof and gables.
+    Roof,
+    /// Its doors, bench and mooring mast.
+    Fittings,
+    /// Its lamps.
+    Lamps,
+    /// Every stage done.
     Done,
 }
 
@@ -76,6 +87,11 @@ impl Stage {
             Stage::Clear => "shipyard.stage.clear",
             Stage::Structure => "shipyard.stage.structure",
             Stage::Scaffold => "shipyard.stage.scaffold",
+            Stage::Floor => "hangar.stage.floor",
+            Stage::Walls => "hangar.stage.walls",
+            Stage::Roof => "hangar.stage.roof",
+            Stage::Fittings => "hangar.stage.fittings",
+            Stage::Lamps => "hangar.stage.lamps",
             Stage::Done => "shipyard.stage.done",
         }
     }
@@ -134,6 +150,12 @@ pub enum Refused {
     FloorFirst,
     /// The gantry crane before every rail stands (design 11).
     RailsFirst,
+    /// A hangar's piece of a later stage while its floor, walls, roof or
+    /// fittings are unfinished (design 13).
+    HangarFloor,
+    HangarWalls,
+    HangarRoof,
+    HangarFittings,
 }
 
 impl Refused {
@@ -146,6 +168,10 @@ impl Refused {
             Refused::DigFirst => "shipyard.refused.dig_first",
             Refused::FloorFirst => "shipyard.refused.floor_first",
             Refused::RailsFirst => "shipyard.refused.rails_first",
+            Refused::HangarFloor => "hangar.refused.floor_first",
+            Refused::HangarWalls => "hangar.refused.walls_first",
+            Refused::HangarRoof => "hangar.refused.roof_first",
+            Refused::HangarFittings => "hangar.refused.fittings_first",
         }
     }
 
@@ -181,6 +207,16 @@ pub fn may_build_in<'a>(
     let Shape::Yard { cell, part, .. } = piece.shape else {
         return Ok(());
     };
+    // A hangar's stages, each finished before the next (design 13).
+    if part.stage() >= Stage::Floor {
+        return match now {
+            Stage::Floor if part.stage() > now => Err(Refused::HangarFloor),
+            Stage::Walls if part.stage() > now => Err(Refused::HangarWalls),
+            Stage::Roof if part.stage() > now => Err(Refused::HangarRoof),
+            Stage::Fittings if part.stage() > now => Err(Refused::HangarFittings),
+            _ => Ok(()),
+        };
+    }
     match (part.stage(), now) {
         (Stage::Clear, _) => return Ok(()),
         (_, Stage::Clear) => return Err(Refused::Clearing),
@@ -243,6 +279,7 @@ mod tests {
             aqueduct: None,
             yard,
             shipyard: None,
+            hangar: None,
             bill: 0,
         }
     }

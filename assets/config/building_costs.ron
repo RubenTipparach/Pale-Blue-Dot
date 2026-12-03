@@ -129,5 +129,18 @@
         scaffold_bay: (Hammer, [("planks", 6), ("rope", 1)]),
         // The gantry crane on its rails (design 11).
         gantry_crane: (Hammer, [("log", 10), ("planks", 12), ("iron-ingot", 8), ("rope", 2)]),
+        // The hangar and the airship hangar (design 13): from goods the game
+        // makes; the roof's iron is steel plate, the balloons' and boats'
+        // rung. Recommendation taken (ask only with screenshots).
+        hangar_floor: (Mallet, [("stone", 3)]),
+        hangar_wall: (Mallet, [("stone", 4), ("planks", 6), ("log", 1)]),
+        hangar_header: (Hammer, [("log", 4), ("iron-fittings", 4)]),
+        roof_rib: (Hammer, [("steel-plate", 2), ("iron-fittings", 2)]),
+        roof_sheet: (Hammer, [("steel-plate", 2)]),
+        gable: (Hammer, [("planks", 10)]),
+        hangar_door: (Hammer, [("planks", 6), ("iron-fittings", 2), ("rope", 1)]),
+        hangar_bench: (Hammer, [("planks", 6), ("iron-fittings", 2)]),
+        mooring_mast: (Hammer, [("steel-bar", 8), ("steel-plate", 2), ("stone", 6)]),
+        hangar_lamp: (Hammer, [("glass", 1), ("iron-fittings", 1)]),
     ),
 )

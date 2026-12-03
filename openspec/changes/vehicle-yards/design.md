@@ -787,6 +787,32 @@ planner's checks, the stage order and each stage's refusal, and the piece
 counts above; app tests that F builds a piece and a later stage's piece is
 refused with its reason.
 
+**As built (2026-12-03).** `building::hangar` holds the spec, the layout,
+the set-out rule, the pieces and the cut; the counts above are what the
+shipped rows chart. Where the build differs from the plan, or settles
+what the plan left open:
+- A hangar's walls and barrel roof are straight lines across the hex
+  rows, and a piece knows only its cells, so the per-plot cut cannot
+  draw them. `hangar::structure` cuts them from the site's laid plan in
+  the bay's own frame (`BayFrame`, from the laid cells' middles: `x` along
+  the front row, `z` from the back row to the front). The app draws them
+  and stands the walker on them as it does the sites' scaffolding
+  (`construction::hangar_cuts`, in `builds::sync`). The per-plot cut
+  draws nothing for a hangar's parts.
+- A roof rib's, a sheet's, a door leaf's and a lamp's index in the bay is
+  carried in its piece's layer over the floor. That keeps every piece's id
+  its own. Aiming at such a piece looks that many metres up, which suits
+  the ribs and is a little high for a door leaf or a lamp (the desktop
+  session's playtest, 13.6).
+- Both hangars' doors are baked leaves: `hangar_door` (2.75 by 5.15 m) and
+  the airship hangar's own `airship_door` (5.6 by 12.15 m). The lamps are
+  a hangar lamp of their own, baked from the coping lamp's shape, so a
+  plot's props keep the field's bake lanes. Contact sheets are in
+  `docs/screenshots/hangar-props/` (software rendered).
+- The Blueprint slot offers every yard, so the hangars are set out from
+  the aerial view as the shipyard is; a refused hangar shows its reason
+  and no ghost.
+
 ## Risks
 
 - **Hex hulls are blocky.** A hull of whole 2.833 m cells cannot curve, so a

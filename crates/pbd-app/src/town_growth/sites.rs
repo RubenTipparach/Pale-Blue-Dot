@@ -77,6 +77,7 @@ pub fn site_body(
         aqueduct: None,
         yard: None,
         shipyard: None,
+        hangar: None,
     };
     if let Some(w) = presets.wells.iter().find(|w| w.id == node.preset) {
         body.well = Some(pbd_core::building::well::WellPlan {

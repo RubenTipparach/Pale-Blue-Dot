@@ -58,10 +58,31 @@ pub enum Part {
     /// The gantry crane on its rails (stage 2, a baked model, after every
     /// rail: design 11).
     Gantry,
+    // ---- A hangar's (design 13), appended: a part's id is saved.
+    /// A flag on a cell of the bay or the apron.
+    HangarFloor,
+    /// A bay of wall: stone base, boards, timber post and cap.
+    HangarWall,
+    /// The timber header over the doors.
+    HangarHeader,
+    /// An iron rib of the barrel roof.
+    RoofRib,
+    /// The iron sheeting between two ribs, one side of the ridge.
+    RoofSheet,
+    /// A boarded gable, back or front.
+    Gable,
+    /// A sliding door leaf (baked).
+    HangarDoor,
+    /// The workbench at the back (baked).
+    HangarBench,
+    /// The airship hangar's mooring mast (baked).
+    MooringMast,
+    /// A lamp (the shipyard's baked coping lamp).
+    HangarLamp,
 }
 
 impl Part {
-    pub const ALL: [Part; 11] = [
+    pub const ALL: [Part; 21] = [
         Part::Dig,
         Part::SeaCut,
         Part::DockFloor,
@@ -73,6 +94,16 @@ impl Part {
         Part::Office,
         Part::Scaffold,
         Part::Gantry,
+        Part::HangarFloor,
+        Part::HangarWall,
+        Part::HangarHeader,
+        Part::RoofRib,
+        Part::RoofSheet,
+        Part::Gable,
+        Part::HangarDoor,
+        Part::HangarBench,
+        Part::MooringMast,
+        Part::HangarLamp,
     ];
 
     /// Its id in slots and in the locale file's `build.piece.*`.
@@ -89,6 +120,16 @@ impl Part {
             Part::Office => "yard-office",
             Part::Scaffold => "yard-scaffold",
             Part::Gantry => "gantry-crane",
+            Part::HangarFloor => "hangar-floor",
+            Part::HangarWall => "hangar-wall",
+            Part::HangarHeader => "hangar-header",
+            Part::RoofRib => "roof-rib",
+            Part::RoofSheet => "roof-sheet",
+            Part::Gable => "gable",
+            Part::HangarDoor => "hangar-door",
+            Part::HangarBench => "hangar-bench",
+            Part::MooringMast => "mooring-mast",
+            Part::HangarLamp => "hangar-lamp",
         }
     }
 
@@ -97,6 +138,11 @@ impl Part {
         match self {
             Part::Dig => Stage::Clear,
             Part::Scaffold => Stage::Scaffold,
+            Part::HangarFloor => Stage::Floor,
+            Part::HangarWall | Part::HangarHeader => Stage::Walls,
+            Part::RoofRib | Part::RoofSheet | Part::Gable => Stage::Roof,
+            Part::HangarDoor | Part::HangarBench | Part::MooringMast => Stage::Fittings,
+            Part::HangarLamp => Stage::Lamps,
             _ => Stage::Structure,
         }
     }
@@ -117,22 +163,31 @@ pub struct YardPreset {
     pub kind: YardKind,
     /// The basin: cells along a row, and rows (odd, so the keel blocks
     /// have a middle row).
+    #[serde(default)]
     pub basin_cells: i32,
+    #[serde(default)]
     pub basin_rows: i32,
     /// How far the basin's floor is below the sea, layers.
+    #[serde(default)]
     pub basin_layers: u16,
     /// How far the coping stands over the sea, layers.
+    #[serde(default)]
     pub coping_layers: u16,
     /// The staging's board walks: one every this many layers up from the
     /// floor.
+    #[serde(default)]
     pub walk_layers: u16,
     /// Water cells the pump takes out of the basin a second (design 11).
+    #[serde(default)]
     pub pump_cells_per_s: f32,
     /// A coping lamp every this many rail cells along each long coping.
+    #[serde(default)]
     pub lamp_every_cells: u16,
     /// The gantry crane's speed along its rails, and its trolley's across
     /// the dock, metres a second.
+    #[serde(default)]
     pub gantry_along_m_s: f32,
+    #[serde(default)]
     pub gantry_across_m_s: f32,
     /// The aerial view it is set out from (design 8): how high over the
     /// player, how far along the ground from them at most, and how steeply
@@ -140,11 +195,29 @@ pub struct YardPreset {
     pub aerial_height_m: f32,
     pub aerial_reach_m: f32,
     pub aerial_pitch_deg: f32,
+    /// A hangar's own numbers (design 13); none on a shipyard. The
+    /// shipyard's numbers above default, and are checked, only on one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hangar: Option<super::hangar::HangarSpec>,
 }
 
 impl YardPreset {
     pub fn validate(&self) -> Result<(), String> {
         let id = &self.id;
+        if !(20.0..=89.0).contains(&self.aerial_pitch_deg)
+            || !(self.aerial_height_m > 0.0 && self.aerial_reach_m > 0.0)
+        {
+            return Err(format!("yard {id}: the aerial view's numbers"));
+        }
+        if self.kind != YardKind::Shipyard {
+            return match &self.hangar {
+                Some(h) => h.validate(id),
+                None => Err(format!("yard {id}: a hangar needs its hangar numbers")),
+            };
+        }
+        if self.hangar.is_some() {
+            return Err(format!("yard {id}: a shipyard has no hangar numbers"));
+        }
         if self.basin_cells < 4 || self.basin_rows < 3 || self.basin_rows % 2 == 0 {
             return Err(format!(
                 "yard {id}: a basin is at least 4 cells by 3 rows, the rows odd"
@@ -651,6 +724,7 @@ pub fn site_body(
         aqueduct: None,
         yard: Some(preset.kind),
         shipyard: Some(plan),
+        hangar: None,
         bill: super::site::BILL_CEMENT,
     }
 }

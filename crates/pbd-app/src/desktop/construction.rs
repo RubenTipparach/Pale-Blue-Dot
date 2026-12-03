@@ -432,12 +432,12 @@ pub fn choices(
             Traced::Aqueduct(pbd_core::automation::aqueduct::Build::Wood),
             Traced::Aqueduct(pbd_core::automation::aqueduct::Build::Stone),
         ])
-        // The shipyard (`vehicle-yards` design 10).
+        // The shipyard (`vehicle-yards` design 10), the hangar and the
+        // airship hangar (design 13).
         .chain(
             data.presets
                 .yards
                 .iter()
-                .filter(|y| y.kind.needs_ocean())
                 .map(|y| Traced::Yard(y.id.clone())),
         );
     for t in traced {
@@ -715,7 +715,7 @@ pub fn draw_ghosts(
         let mut groups: BTreeMap<u8, Vec<Piece>> = BTreeMap::new();
         // A staged yard's stage, and the top dig piece left in each cell
         // (`vehicle-yards` design 10).
-        let staged = site.body.shipyard.is_some().then(|| {
+        let staged = (site.body.shipyard.is_some() || site.body.hangar.is_some()).then(|| {
             pbd_core::building::yard::stage(site.charted.iter().map(|(_, p)| p), &builds.pieces)
         });
         let mut dig_top: BTreeMap<u32, u16> = BTreeMap::new();
@@ -1004,7 +1004,7 @@ fn aimed_target(
             continue;
         }
         // A staged yard's stage, read once (`vehicle-yards` design 10).
-        let staged = site.body.shipyard.is_some().then(|| {
+        let staged = (site.body.shipyard.is_some() || site.body.hangar.is_some()).then(|| {
             pbd_core::building::yard::stage(site.charted.iter().map(|(_, p)| p), &builds.pieces)
         });
         for (_, piece) in &site.charted {
@@ -1828,6 +1828,7 @@ pub fn open_from_build_mode(
                     aqueduct: None,
                     yard: None,
                     shipyard: None,
+                    hangar: None,
                 });
                 planner.editing = Some(0);
                 open_planner(
@@ -2106,6 +2107,7 @@ pub fn set_out_here(
         aqueduct: None,
         yard: None,
         shipyard: None,
+        hangar: None,
     };
     let id = set_out(save, &body)?;
     if in_hand.0.as_ref() == Some(hand) {
@@ -2299,6 +2301,10 @@ pub fn traced_here(
                 Err(Some(why)) if why == Refusal::Chart.key() => {
                     return (none(Some(why)), None);
                 }
+                // A hangar refused on its ground: the reason, no ghost.
+                Err(Some(why)) if preset.hangar.is_some() => {
+                    return (none(Some(why)), None);
+                }
                 // Refused by the ocean rule: the ghost still shows where.
                 Err(Some(why)) => {
                     let Some(preset_body) =
@@ -2335,7 +2341,10 @@ pub fn traced_here(
                 None
             };
             if let Some(id) = set {
-                info!("SHIPYARD site {id} set out at cell {cell}, turn {turn}");
+                info!(
+                    "YARD {} site {id} set out at cell {cell}, turn {turn}",
+                    preset.id
+                );
             }
             (TracedShown { pieces, reason }, set)
         }
@@ -2406,6 +2415,7 @@ pub fn traced_here(
                 aqueduct: Some(filled),
                 yard: None,
                 shipyard: None,
+                hangar: None,
             };
             let reason = match &checked {
                 Err((why, _)) => Some(why.key().to_string()),
@@ -2472,6 +2482,7 @@ pub fn traced_here(
                 aqueduct: None,
                 yard: None,
                 shipyard: None,
+                hangar: None,
             };
             let Some((patch, charted)) = chart_site(&body) else {
                 return (none(None), None);

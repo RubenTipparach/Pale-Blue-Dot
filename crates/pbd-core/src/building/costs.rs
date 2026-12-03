@@ -123,6 +123,46 @@ pub struct YardCosts {
     /// it reads the code's row.
     #[serde(default = "gantry_row")]
     pub gantry_crane: Row,
+    /// A flag on a hangar's floor or apron. (design 13); a table written before hangars reads the
+    /// code's row.
+    #[serde(default = "hangar_floor_row")]
+    pub hangar_floor: Row,
+    /// A bay of hangar wall: stone base, boards, a timber post. (design 13); a table written before hangars reads the
+    /// code's row.
+    #[serde(default = "hangar_wall_row")]
+    pub hangar_wall: Row,
+    /// The timber header over the doors. (design 13); a table written before hangars reads the
+    /// code's row.
+    #[serde(default = "hangar_header_row")]
+    pub hangar_header: Row,
+    /// An iron rib of the barrel roof. (design 13); a table written before hangars reads the
+    /// code's row.
+    #[serde(default = "roof_rib_row")]
+    pub roof_rib: Row,
+    /// The roof's sheeting between two ribs, one side. (design 13); a table written before hangars reads the
+    /// code's row.
+    #[serde(default = "roof_sheet_row")]
+    pub roof_sheet: Row,
+    /// A boarded gable. (design 13); a table written before hangars reads the
+    /// code's row.
+    #[serde(default = "gable_row")]
+    pub gable: Row,
+    /// A sliding door leaf. (design 13); a table written before hangars reads the
+    /// code's row.
+    #[serde(default = "hangar_door_row")]
+    pub hangar_door: Row,
+    /// The workbench. (design 13); a table written before hangars reads the
+    /// code's row.
+    #[serde(default = "hangar_bench_row")]
+    pub hangar_bench: Row,
+    /// The airship hangar's mooring mast. (design 13); a table written before hangars reads the
+    /// code's row.
+    #[serde(default = "mooring_mast_row")]
+    pub mooring_mast: Row,
+    /// A lamp. (design 13); a table written before hangars reads the
+    /// code's row.
+    #[serde(default = "hangar_lamp_row")]
+    pub hangar_lamp: Row,
 }
 
 /// The gantry crane's row when a table has none: first guesses
@@ -131,6 +171,106 @@ fn gantry_row() -> Row {
     Row(
         SiteTool::Hammer,
         [("log", 10), ("planks", 12), ("iron-ingot", 8), ("rope", 2)]
+            .iter()
+            .map(|&(g, n)| (g.to_string(), n))
+            .collect(),
+    )
+}
+
+fn hangar_floor_row() -> Row {
+    Row(
+        SiteTool::Mallet,
+        [("stone", 3)]
+            .iter()
+            .map(|&(g, n)| (g.to_string(), n))
+            .collect(),
+    )
+}
+
+fn hangar_wall_row() -> Row {
+    Row(
+        SiteTool::Mallet,
+        [("stone", 4), ("planks", 6), ("log", 1)]
+            .iter()
+            .map(|&(g, n)| (g.to_string(), n))
+            .collect(),
+    )
+}
+
+fn hangar_header_row() -> Row {
+    Row(
+        SiteTool::Hammer,
+        [("log", 4), ("iron-fittings", 4)]
+            .iter()
+            .map(|&(g, n)| (g.to_string(), n))
+            .collect(),
+    )
+}
+
+fn roof_rib_row() -> Row {
+    Row(
+        SiteTool::Hammer,
+        [("steel-plate", 2), ("iron-fittings", 2)]
+            .iter()
+            .map(|&(g, n)| (g.to_string(), n))
+            .collect(),
+    )
+}
+
+fn roof_sheet_row() -> Row {
+    Row(
+        SiteTool::Hammer,
+        [("steel-plate", 2)]
+            .iter()
+            .map(|&(g, n)| (g.to_string(), n))
+            .collect(),
+    )
+}
+
+fn gable_row() -> Row {
+    Row(
+        SiteTool::Hammer,
+        [("planks", 10)]
+            .iter()
+            .map(|&(g, n)| (g.to_string(), n))
+            .collect(),
+    )
+}
+
+fn hangar_door_row() -> Row {
+    Row(
+        SiteTool::Hammer,
+        [("planks", 6), ("iron-fittings", 2), ("rope", 1)]
+            .iter()
+            .map(|&(g, n)| (g.to_string(), n))
+            .collect(),
+    )
+}
+
+fn hangar_bench_row() -> Row {
+    Row(
+        SiteTool::Hammer,
+        [("planks", 6), ("iron-fittings", 2)]
+            .iter()
+            .map(|&(g, n)| (g.to_string(), n))
+            .collect(),
+    )
+}
+
+fn mooring_mast_row() -> Row {
+    Row(
+        SiteTool::Hammer,
+        [("steel-bar", 8), ("steel-plate", 2), ("stone", 6)]
+            .iter()
+            .map(|&(g, n)| (g.to_string(), n))
+            .collect(),
+    )
+}
+
+fn hangar_lamp_row() -> Row {
+    Row(
+        SiteTool::Hammer,
+        [("glass", 1), ("iron-fittings", 1)]
             .iter()
             .map(|&(g, n)| (g.to_string(), n))
             .collect(),
@@ -167,6 +307,16 @@ impl Default for YardCosts {
             ),
             scaffold_bay: Row(SiteTool::Hammer, goods(&[("planks", 6), ("rope", 1)])),
             gantry_crane: gantry_row(),
+            hangar_floor: hangar_floor_row(),
+            hangar_wall: hangar_wall_row(),
+            hangar_header: hangar_header_row(),
+            roof_rib: roof_rib_row(),
+            roof_sheet: roof_sheet_row(),
+            gable: gable_row(),
+            hangar_door: hangar_door_row(),
+            hangar_bench: hangar_bench_row(),
+            mooring_mast: mooring_mast_row(),
+            hangar_lamp: hangar_lamp_row(),
         }
     }
 }
@@ -186,6 +336,16 @@ impl YardCosts {
             Part::Office => &self.yard_office,
             Part::Scaffold => &self.scaffold_bay,
             Part::Gantry => &self.gantry_crane,
+            Part::HangarFloor => &self.hangar_floor,
+            Part::HangarWall => &self.hangar_wall,
+            Part::HangarHeader => &self.hangar_header,
+            Part::RoofRib => &self.roof_rib,
+            Part::RoofSheet => &self.roof_sheet,
+            Part::Gable => &self.gable,
+            Part::HangarDoor => &self.hangar_door,
+            Part::HangarBench => &self.hangar_bench,
+            Part::MooringMast => &self.mooring_mast,
+            Part::HangarLamp => &self.hangar_lamp,
         }
     }
 }
@@ -292,6 +452,16 @@ impl CostTable {
             &y.yard_office,
             &y.scaffold_bay,
             &y.gantry_crane,
+            &y.hangar_floor,
+            &y.hangar_wall,
+            &y.hangar_header,
+            &y.roof_rib,
+            &y.roof_sheet,
+            &y.gable,
+            &y.hangar_door,
+            &y.hangar_bench,
+            &y.mooring_mast,
+            &y.hangar_lamp,
         ] {
             if list.is_empty() {
                 return Err("yards: every built piece costs something".into());
