@@ -37,9 +37,12 @@ const SLEEPER_HALF_M: f32 = 0.6;
 const SLEEPER_HALF_W_M: f32 = 0.11;
 const SLEEPER_M: f32 = 0.1;
 const SLEEPER_EVERY_M: f32 = 0.9;
-/// The pump house's and the office's half footprint, metres: their solids.
-const PUMP_HALF_M: f32 = 1.1;
-const OFFICE_HALF_M: f32 = 1.3;
+/// The pump house's and the office's half footprint, metres: their solids,
+/// across their fronts and front to back (the baked pump house is 2.2 by
+/// 2.4 m; the office's porch and sign stand out past its solid, walked
+/// on and under).
+const PUMP_HALF_M: (f32, f32) = (1.1, 1.2);
+const OFFICE_HALF_M: (f32, f32) = (1.3, 1.3);
 
 impl Cutter<'_> {
     pub(super) fn yard(&mut self, cell: u32, across: u32, layer: u16, part: Part) {
@@ -135,8 +138,8 @@ impl Cutter<'_> {
                     (YARD_OFFICE, OFFICE_HALF_M)
                 };
                 self.prop(model, centre, y, front, None);
-                let side = Vec2::new(-front.y, front.x) * half;
-                let fore = front * half;
+                let side = Vec2::new(-front.y, front.x) * half.0;
+                let fore = front * half.1;
                 self.solids.push(Solid {
                     outline: ccw(vec![
                         centre - side - fore,
