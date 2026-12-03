@@ -673,6 +673,18 @@ pub fn refresh(
             }
         }
         label(col, note, ui_kit::TEXT_DIM);
+        // The growth tree as cards (`town-growth` design 14.4).
+        col.spawn((
+            ui_kit::plaque(kit, Set::Stone, 70.0),
+            super::growth_tree::OpenTree,
+        ))
+        .insert(Plaque::new(Set::Stone))
+        .with_children(|b| {
+            b.spawn(ui_kit::plaque_label(
+                Set::Stone,
+                tr("town_growth.card.open"),
+            ));
+        });
         button(col, kit, tr("talk.back"), PlanButton::Back, false);
     });
 }

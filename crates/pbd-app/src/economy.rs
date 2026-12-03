@@ -424,10 +424,15 @@ pub enum Why {
     NoParcel,
     /// The save refused the write.
     Unsaved,
+    /// A growth request refused (`town-growth` design 14).
+    Growth(crate::town_growth::tree::GrowthWhy),
 }
 
 impl Why {
     pub fn words(self) -> Localized {
+        if let Why::Growth(r) = &self {
+            return crate::town_growth::tree::refused_words(&r.refused());
+        }
         tr(match self {
             Why::Trade(Refused::Short) => "trade.short",
             Why::Trade(Refused::NotSold) => "trade.not_sold",
@@ -442,6 +447,7 @@ impl Why {
             Why::Job(JobRefused::NotTaken) => "jobs.not_taken",
             Why::NoParcel => "jobs.no_parcel",
             Why::Unsaved => "trade.unsaved",
+            Why::Growth(_) => "town_growth.refused.locked",
         })
     }
 }
@@ -497,6 +503,11 @@ impl Shop<'_> {
             kind: town.kind,
             goodwill: goodwill_of(self.save, town.site).points,
             fish_ids: self.fish_ids,
+            shelf: crate::town_growth::tree::has_service(
+                self.save,
+                town.site,
+                pbd_core::town_growth::tree::Service::Shelf,
+            ),
         }
     }
 
@@ -549,10 +560,24 @@ impl Shop<'_> {
         if counted {
             lines.push(StoredRecord::of(JOBS_KIND, JOBS_ID, JOBS_SCHEMA, &jobs));
         }
+        // The town's growth: a share of the building goods sold to its
+        // stash, every one counted as trade (`town-growth` design 14.7).
+        let sold: Vec<(String, u32)> = if buying {
+            Vec::new()
+        } else {
+            vec![(code.to_string(), 1)]
+        };
+        lines.extend(crate::town_growth::tree::traded_line(
+            self.save, town.site, &sold,
+        ));
         if self.save.store(&Author::Player(0), lines).is_none() {
             return Err(Why::Unsaved);
         }
         self.save.note_record_kinds(&[
+            (
+                pbd_core::town_growth::tree::TREE_KIND,
+                pbd_core::town_growth::tree::TREE_SCHEMA,
+            ),
             (MARKET_KIND, MARKET_SCHEMA),
             (GOODWILL_KIND, GOODWILL_SCHEMA),
             (WORLD_MARKET_KIND, WORLD_MARKET_SCHEMA),
@@ -629,6 +654,15 @@ impl Shop<'_> {
         if counted {
             lines.push(StoredRecord::of(JOBS_KIND, JOBS_ID, JOBS_SCHEMA, &jobs));
         }
+        let sold: Vec<(String, u32)> = basket
+            .give
+            .iter()
+            .filter(|(_, n)| *n > 0)
+            .cloned()
+            .collect();
+        lines.extend(crate::town_growth::tree::traded_line(
+            self.save, town.site, &sold,
+        ));
         if self.save.store(&Author::Player(0), lines).is_none() {
             return Err(Why::Unsaved);
         }
@@ -814,6 +848,9 @@ impl Shop<'_> {
             StoredRecord::of(PURSE_KIND, PURSE_ID, PURSE_SCHEMA, &purse),
             StoredRecord::of(GOODWILL_KIND, town.site as u64, GOODWILL_SCHEMA, &goodwill),
             StoredRecord::of(JOBS_KIND, JOBS_ID, JOBS_SCHEMA, &jobs),
+            // One more job, and a gathering's goods into the stash
+            // (`town-growth` design 14.7).
+            crate::town_growth::tree::handed_in_line(self.save, &job),
         ];
         if self.save.store(&Author::Player(0), lines).is_none() {
             return Err(Why::Unsaved);
@@ -822,6 +859,10 @@ impl Shop<'_> {
             (PURSE_KIND, PURSE_SCHEMA),
             (GOODWILL_KIND, GOODWILL_SCHEMA),
             (JOBS_KIND, JOBS_SCHEMA),
+            (
+                pbd_core::town_growth::tree::TREE_KIND,
+                pbd_core::town_growth::tree::TREE_SCHEMA,
+            ),
         ]);
         info!("{} for job {} at {}", entry.log_line(), job.id, town.name);
         self.eco.purse = purse;
@@ -939,7 +980,7 @@ impl Shop<'_> {
     }
 
     /// Raise a town's goodwill by `by`: whether it reached its next step.
-    fn raise_goodwill(&self, goodwill: &mut Goodwill, by: u32) -> bool {
+    pub(crate) fn raise_goodwill(&self, goodwill: &mut Goodwill, by: u32) -> bool {
         let cfg = &self.cfg.trade.goodwill;
         let before = cfg.level(goodwill.points);
         goodwill.raise(by, cfg);
@@ -947,7 +988,7 @@ impl Shop<'_> {
     }
 
     /// A town's goodwill stepped up, for the mission trees.
-    fn note_step(&mut self, town: &TownInfo, stepped: bool) {
+    pub(crate) fn note_step(&mut self, town: &TownInfo, stepped: bool) {
         if stepped {
             self.eco
                 .raised
@@ -1184,6 +1225,7 @@ impl Plugin for EconomyPlugin {
                 (
                     crate::town_growth::steward,
                     crate::town_growth::raise_town_lines,
+                    crate::town_growth::sites::set_out_growth_sites,
                 )
                     .before(crate::missions::MissionsSet)
                     .run_if(crate::world_open)
@@ -1215,5 +1257,7 @@ impl Plugin for EconomyPlugin {
 
 #[cfg(test)]
 mod barter_tests;
+#[cfg(test)]
+mod growth_tests;
 #[cfg(test)]
 mod tests;

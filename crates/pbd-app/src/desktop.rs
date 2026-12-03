@@ -55,6 +55,7 @@ mod solaria_towns;
 mod sounds;
 mod survival_kit;
 // Survival's HUD, death, drinking and wear (`survival-mode`).
+mod growth_tree;
 mod survival_panels;
 mod survival_places;
 mod survival_play;
@@ -2091,6 +2092,7 @@ pub fn run(args: &[String]) {
     .add_plugins(construction::plugin)
     .add_plugins(power::plugin)
     .add_plugins(town_plan::plugin)
+    .add_plugins(growth_tree::plugin)
     .add_plugins(automation::plugin)
     .init_resource::<build_mode::BuildMode>()
     .init_resource::<build_mode::Blueprints>()

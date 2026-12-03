@@ -346,6 +346,10 @@ pub const GOODS: &[GoodRow] = &[
     ),
     // ---- early-power decision 3: the windmill's feed mash.
     row("feed-mash", 32, "items/goods/feed-mash.png"),
+    // ---- town-growth design 14.5: the building goods a town never stocks.
+    row("cloth", 64, "items/goods/cloth.png"),
+    row("glass", 32, "items/goods/glass.png"),
+    row("iron-fittings", 64, "items/goods/iron-fittings.png"),
 ];
 
 /// The row a code names, at compile time: a constant that cannot point at the

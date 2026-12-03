@@ -27,10 +27,12 @@ use glam::DVec3;
 /// setting, with `Refusal::NoOrder` and `Refusal::NoSwitch`
 /// (`early-automation` design 9). 8: `Refusal::TownLand`, a dig or place
 /// on a town's land outside the player's plot (`town-growth` design 13).
-/// 9: a look's body and wear, packed in its ears byte, and the new
-/// hairstyles' codes (`player-character` design 9 and 10); a version 8
+/// 9: `Request::Growth`, a town's growth tree asked at its board or struck
+/// on its plot, and `Refusal::Growth` (`town-growth` design 14).
+/// 10: a look's body and wear, packed in its ears byte, and the new
+/// hairstyles' codes (`player-character` design 9 and 10); a version 9
 /// look's bytes read the same, as a man in trousers.
-pub const PROTOCOL: u16 = 9;
+pub const PROTOCOL: u16 = 10;
 /// The oldest protocol this build still speaks (design 15.9). An older
 /// game reads a pose a byte short or sends requests a host cannot read,
 /// so it is refused rather than left to disagree.
@@ -114,6 +116,16 @@ pub enum Request {
     /// Set the lever or the aqueduct gate in `cell` at `layer` on (closed)
     /// or off (`early-automation` A7, 16.3).
     Lever { cell: u32, layer: u16, on: bool },
+    /// A request of `town`'s growth tree (`town-growth` design 14): the
+    /// node by its place in the shipped tree, the act
+    /// ([`crate::town_growth::tree::GrowthAct`]'s code) and its argument
+    /// (the pieces placed up to, for a strike; on or off, for the switch).
+    Growth {
+        town: u32,
+        node: u16,
+        act: u8,
+        arg: u32,
+    },
 }
 
 /// A recipe's code as `Request::Order` names it: its FNV hash, never 0.
@@ -169,6 +181,8 @@ pub enum Refusal {
     /// A town's land, outside the player's own plot (`town-growth`
     /// design 13).
     TownLand,
+    /// A growth request the tree refuses (`town-growth` design 14).
+    Growth,
 }
 
 impl From<crate::building::well::Refused> for Refusal {
@@ -651,7 +665,7 @@ const JOIN_REFUSALS: [JoinRefusal; 6] = [
     JoinRefusal::Banned,
     JoinRefusal::WrongPassword,
 ];
-const REFUSALS: [Refusal; 21] = [
+const REFUSALS: [Refusal; 22] = [
     Refusal::OutOfWorld,
     Refusal::Unchanged,
     Refusal::EmptySlot,
@@ -673,6 +687,7 @@ const REFUSALS: [Refusal; 21] = [
     Refusal::NoOrder,
     Refusal::NoSwitch,
     Refusal::TownLand,
+    Refusal::Growth,
 ];
 
 fn code_of<T: PartialEq>(table: &[T], v: &T) -> u8 {
@@ -779,6 +794,18 @@ impl ToServer {
                         w.u32(cell);
                         w.u16(layer);
                         w.u8(u8::from(on));
+                    }
+                    Request::Growth {
+                        town,
+                        node,
+                        act,
+                        arg,
+                    } => {
+                        w.u8(13);
+                        w.u32(town);
+                        w.u16(node);
+                        w.u8(act);
+                        w.u32(arg);
                     }
                     Request::Toss { slot, count, at_mm } => {
                         w.u8(5);
@@ -912,6 +939,12 @@ impl ToServer {
                             1 => true,
                             _ => return Err(Decode::Invalid),
                         },
+                    },
+                    13 => Request::Growth {
+                        town: r.u32()?,
+                        node: r.u16()?,
+                        act: r.u8()?,
+                        arg: r.u32()?,
                     },
                     5 => Request::Toss {
                         slot: r.u8()?,
@@ -1308,6 +1341,15 @@ mod tests {
                     cell: 9,
                     layer: 151,
                     on: false,
+                },
+            },
+            ToServer::Request {
+                id: 20,
+                request: Request::Growth {
+                    town: 77,
+                    node: 3,
+                    act: 2,
+                    arg: 5,
                 },
             },
             ToServer::Request {

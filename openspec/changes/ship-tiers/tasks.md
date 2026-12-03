@@ -56,6 +56,15 @@ Planning only. Nothing below starts until the owner asks for it (CLAUDE.md,
 - [ ] 0.9a The fusion and antimatter tabs redrawn round an orbital yard with
       radiators and shielded fuel storage; tier 3's surface-to-surface lander
       gone.
+- [x] 0.9b Sea launch: an underwater launch tower that launches by buoyancy,
+      and a Sea Dragon free float, from the record (design, "An underwater
+      launch tower, not a rig").
+- [x] 0.9d Launched in parts, assembled in orbit: M21's Orbital yard tab (six
+      launches building a nuclear ship at the yard).
+- [ ] 0.9c The orbital yard takes High Frontier's part mechanics (drives need
+      power, power makes heat, radiators shed it, prospectors and refineries),
+      drawn with this game's own names and art (design, "The orbital yard's
+      parts").
 
 ## 1. Parts and stages (pbd-core)
 - [ ] 1.1 A versioned part catalogue in data with units (mass t, propellant t,
