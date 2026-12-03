@@ -298,12 +298,16 @@ fn build_ahead(
     columns: pbd_app::config::ColumnSettings,
     scatter: pbd_app::config::ScatterSettings,
     edits: pbd_core::edits::Edits,
+    lamps: (pbd_core::daylight::Clock, bool),
 ) -> std::thread::JoinHandle<PreparedPlanet> {
     std::thread::Builder::new()
         .name("intro_ahead".into())
         .spawn(move || {
             let _in = pin.enter();
-            PreparedPlanet::build(near, &columns, &scatter, &edits)
+            let mut planet = PreparedPlanet::build(near, &columns, &scatter, &edits);
+            // its lamps as the held clock will have them where it goes in
+            planet.light_for(lamps.0, lamps.1);
+            planet
         })
         .expect("a world's build ahead")
 }
@@ -320,6 +324,10 @@ fn build_all_ahead(world: &mut World) {
     };
     let columns = world.resource::<pbd_app::config::ColumnSettings>().clone();
     let scatter = world.resource::<pbd_app::config::ScatterSettings>().clone();
+    let lamps = (
+        world.resource::<pbd_app::sky::Sun>().clock,
+        world.resource::<pbd_app::planet::DuskLamps>().lit,
+    );
     let pin_for = |live: &LivePlanet, generator: u32, ground| {
         let look = live.looks.iter().find(|l| l.wears(generator));
         pbd_app::planet::Pin::new(generator, look.map(sheets), ground, None)
@@ -345,7 +353,7 @@ fn build_all_ahead(world: &mut World) {
             pbd_core::roads::installed_cleared(),
         )
         .expect("the live generator");
-        let thread = build_ahead(home, camp, columns.clone(), scatter.clone(), edits);
+        let thread = build_ahead(home, camp, columns.clone(), scatter.clone(), edits, lamps);
         world
             .resource_mut::<LivePlanet>()
             .ahead
@@ -368,7 +376,14 @@ fn build_all_ahead(world: &mut World) {
                 .collect()
         };
         for (k, pin, near) in starts {
-            let thread = build_ahead(pin, near, columns.clone(), scatter.clone(), default());
+            let thread = build_ahead(
+                pin,
+                near,
+                columns.clone(),
+                scatter.clone(),
+                default(),
+                lamps,
+            );
             world
                 .resource_mut::<LivePlanet>()
                 .ahead
@@ -407,7 +422,14 @@ fn build_all_ahead(world: &mut World) {
                 live.frames[k].up.as_vec3(),
             )
         };
-        let thread = build_ahead(pin, near, columns.clone(), scatter.clone(), default());
+        let thread = build_ahead(
+            pin,
+            near,
+            columns.clone(),
+            scatter.clone(),
+            default(),
+            lamps,
+        );
         // its towns stood now, hidden, to be shown as it goes in
         let stood: Vec<Entity> = prep
             .towns

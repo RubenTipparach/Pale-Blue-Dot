@@ -568,6 +568,13 @@ fn still_view(spec: &Spec, at: &[(DVec3, DQuat)], sun: DVec3) -> Option<(DVec3, 
             let eye = p + out * 560.0 + across * 140.0;
             Some((eye, (p - eye).normalize(), across.cross(out).normalize()))
         }
+        // three-quarters on from beside the wheel: its rim, the hull's
+        // walls and the gardens through the glazing
+        "side" => {
+            let across = (t * DVec3::X).normalize();
+            let eye = p + across * 420.0 + out * 260.0 - (t * DVec3::Z) * 300.0;
+            Some((eye, (p - eye).normalize(), out))
+        }
         "inside" => {
             let x = pbd_core::garden_ring::CELL_M * 30.0;
             let z = pbd_core::garden_ring::row_m();

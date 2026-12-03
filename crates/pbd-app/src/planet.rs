@@ -51,8 +51,8 @@ pub mod weather_maps;
 
 pub use contact::{PlanetContact, SurfaceContact};
 pub use lod::{
-    Applied, LodRefresh, NearField, PlanetFine, band_m, base_level, cell_scale, finest_level,
-    tile_width_m,
+    Applied, DuskLamps, LodRefresh, NearField, PlanetFine, band_m, base_level, cell_scale,
+    finest_level, tile_width_m,
 };
 pub use terrain::{
     DIRT, ELEVATION_STEP, GRASS_SIDE, Pin, PinGuard, SNOW_SIDE, TENEBRIS_FINEST_LEVEL,
@@ -609,6 +609,20 @@ impl PreparedPlanet {
     /// Where the fine set is anchored.
     pub fn anchor(&self) -> Option<Vec3> {
         self.0.as_ref().map(|b| b.anchor)
+    }
+
+    /// Light its lamps as they will stand at `clock`'s hour over its anchor,
+    /// from `was` (the lamps' state as it will be put in place): done here,
+    /// on the thread that built it, so putting it in place does not relight
+    /// the tier on the main thread (`intro-cutscene` design 27). Putting it
+    /// in place relights it again only if the hour has moved since.
+    pub fn light_for(&mut self, clock: pbd_core::daylight::Clock, was: bool) {
+        let Some(built) = self.0.as_mut() else {
+            return;
+        };
+        let lit = clock.is_dusk_lit(built.anchor, was);
+        Arc::make_mut(&mut built.fine).columns.set_dusk(lit);
+        built.contacts.set_fine(&built.fine);
     }
 }
 
