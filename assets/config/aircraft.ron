@@ -1,0 +1,157 @@
+// Aircraft and airships built at a hangar bench (`vehicle-yards` design 4,
+// 7 and 9; pbd_core::vehicle::aircraft). Ported from the M24 page
+// (docs/mockups/hangar.html), whose numbers are the reference: every part's
+// mass, power, rotor, wing, fuel and hold, the grids, and the presets.
+//
+// Units are in the names: kg, kW, m, m^2, kg/m^3, m/s. A part is made at the
+// bench as the good named here (its recipe is in recipes.ron). Zero is a
+// valid value. Validated at load: every part named once with a distinct
+// glyph and good, masses and powers finite and zero or more, every preset's
+// glyphs known.
+(
+    version: 1,
+    plane: (
+        // The game's air at the ground, and a forgiving wing's best lift.
+        air_kg_m3: 1.225,
+        cl_max: 1.8,
+        // One wing cell's area.
+        wing_cell_m2: 3.0,
+        // A plane takes off from a runway when it stalls at or under this.
+        runway_stall_m_s: 32.0,
+        // The hangar bay's door: the widest a design may be.
+        door_m: 12.0,
+        // The builder's grid of 1 m cells, nose toward +x; row `mid` is the centre line.
+        cols: 13,
+        rows: 11,
+        mid: 5,
+        parts: [
+            (part: Cockpit, glyph: 'C', good: "part-cockpit", kg: 110.0, seats: 1),
+            (part: Fuselage, glyph: 'F', good: "part-fuselage", kg: 26.0),
+            (part: PropEngine, glyph: 'P', good: "part-prop-engine", kg: 125.0, power_kw: 420.0, efficiency: 0.8, fuel_kg_per_kwh: 0.25),
+            (part: Jet, glyph: 'J', good: "part-jet", kg: 130.0, power_kw: 420.0, efficiency: 0.85, fuel_kg_per_kwh: 0.38),
+            (part: Wing, glyph: 'W', good: "part-wing", kg: 16.0, wing_m2: 3.0),
+            (part: Tailplane, glyph: 'H', good: "part-tailplane", kg: 8.0, tail: 1),
+            (part: Fin, glyph: 'V', good: "part-fin", kg: 7.0),
+            (part: RotorMast, glyph: 'R', good: "part-rotor-mast", kg: 150.0, power_kw: 450.0, efficiency: 0.45, fuel_kg_per_kwh: 0.32, rotor_m: 4.5),
+            (part: TailRotor, glyph: 'T', good: "part-tail-rotor", kg: 14.0),
+            (part: TiltNacelle, glyph: 'N', good: "part-tilt-nacelle", kg: 75.0, power_kw: 270.0, efficiency: 0.75, fuel_kg_per_kwh: 0.3, rotor_m: 2.0),
+            (part: LandingGear, glyph: 'G', good: "part-landing-gear", kg: 12.0, gear: 1),
+            (part: Float, glyph: 'O', good: "part-float", kg: 22.0, float: 1),
+            (part: FuelTank, glyph: 'E', good: "part-fuel-tank", kg: 12.0, fuel_kg: 40.0),
+            (part: CargoPod, glyph: 'K', good: "part-cargo-pod", kg: 20.0, hold_kg: 120.0),
+            (part: UtilityPod, glyph: 'U', good: "part-utility-pod", kg: 25.0),
+        ],
+        presets: [
+            (id: "sharky", rows: [
+                ".............",
+                "......WWW....",
+                "......WWW....",
+                "....H.WGW....",
+                "....H.FFFFF..",
+                "....VFFCEFFP.",
+                "....H.FFFFF..",
+                "....H.WGW....",
+                "......WWW....",
+                "......WWW....",
+                ".............",
+            ]),
+            (id: "bumble", rows: [
+                ".............",
+                ".............",
+                ".............",
+                ".............",
+                "...H..GFFGC..",
+                ".TFFFFEFRFC..",
+                "...H..GFFGC..",
+                ".............",
+                ".............",
+                ".............",
+                ".............",
+            ]),
+            (id: "puffin", rows: [
+                ".............",
+                ".......N.....",
+                ".....WWW.....",
+                "...H.WWW.....",
+                "...H.GFFG....",
+                "...VFFFFFEC..",
+                "...H.GFFG....",
+                "...H.WWW.....",
+                ".....WWW.....",
+                ".......N.....",
+                ".............",
+            ]),
+            (id: "gull", rows: [
+                ".....WWW.....",
+                ".....WWW.....",
+                ".....WWW.....",
+                "...H..OOOO...",
+                "...H..FFF....",
+                "..VFFFFECFP..",
+                "...H..FFF....",
+                "...H..OOOO...",
+                ".....WWW.....",
+                ".....WWW.....",
+                ".....WWW.....",
+            ]),
+            (id: "dart", rows: [
+                ".............",
+                "....WW.......",
+                "....WWW......",
+                "...HWWWG.....",
+                "...H.FFFFF...",
+                "..JVFFEECFF..",
+                "...H.FFFFF...",
+                "...HWWWG.....",
+                "....WWW......",
+                "....WW.......",
+                ".............",
+            ]),
+        ],
+    ),
+    airship: (
+        air_kg_m3: 1.225,
+        // Each gas's density; the hull is filled this full at the ground.
+        helium_kg_m3: 0.17,
+        hydrogen_kg_m3: 0.09,
+        gas_fill: 0.7,
+        // The air's scale height at the game's g.
+        scale_height_m: 3300.0,
+        // The airship hangar's door.
+        door_width_m: 20.0,
+        door_height_m: 16.0,
+        // The builder's grid of 2 m cells, nose toward +x; row `mid` is the centre line.
+        cell_m: 2.0,
+        cols: 18,
+        rows: 7,
+        mid: 3,
+        parts: [
+            (part: GasCell, glyph: 'Y', good: "part-gas-cell", kg: 5.0, envelope: true),
+            (part: Gondola, glyph: 'C', good: "part-gondola", kg: 110.0, envelope: true, under: true),
+            (part: EnginePod, glyph: 'E', good: "part-engine-pod", kg: 40.0, power_kw: 30.0),
+            (part: AirshipFin, glyph: 'F', good: "part-airship-fin", kg: 8.0),
+            (part: BallastTank, glyph: 'B', good: "part-ballast-tank", kg: 5.0, envelope: true, under: true, water_kg: 40.0),
+            (part: MooringCone, glyph: 'M', good: "part-mooring-cone", kg: 6.0),
+        ],
+        presets: [
+            (id: "puff", rows: [
+                "......E...........",
+                ".....YYYYYY.......",
+                ".F.YYYYYYYYYY.....",
+                "FFYYYYYCBYYYYYM...",
+                ".F.YYYYYYYYYY.....",
+                ".....YYYYYY.......",
+                "......E...........",
+            ]),
+            (id: "albatross", rows: [
+                "......E.....E.....",
+                ".F.YYYYYYYYYYYYY..",
+                ".YYYYYYYYYYYYYYYY.",
+                "FFYYYBBCCCCCBBYYYM",
+                ".YYYYYYYYYYYYYYYY.",
+                ".F.YYYYYYYYYYYYY..",
+                "......E.....E.....",
+            ]),
+        ],
+    ),
+)
