@@ -2656,6 +2656,59 @@ also needs Fire and is a trunk leaf.
       - *Quo's empty dialogue box* in the 161 s still: on the branch head
         with the cabin agent's dialogue fix, the box at 161 s carries its
         line ("One down side is the atmosphere is unbreathable ...").
+    - **Round 6, third notes** (the owner on the 1 km night still and the
+      orbit, 2026-12-03). Written before the code; found and measured under
+      each.
+      - *Near bright, dimming outwards, no line* ("buildings closer should be
+        bright, and fade out in brightness, here tghere is a hardline
+        seperating the two, make that line softer"). The far tier was dark
+        and the near tier whole, so where they met at 1.8 km a ring showed.
+        Now the near towers dim with their distance from the eye, a
+        lighting falloff drawn only (`field_light::DimsWithDistance`, the
+        row's `look.w` 2, in `field_lit.wgsl`): whole within 250 m, down by a
+        smoothstep to the far tier's own level at 1.8 km (their lit albedo
+        to 0.084 of itself, the far material's sRGB 0.32 in linear; their
+        windows to 0.1, the far tier's 0.07 against the near's 0.7), so the
+        near tier reaches the hand-over already at the far tier's
+        brightness and no line shows; it also takes down the near tier's
+        1 to 2 km mip wash. It is a falloff in space, steady on a still
+        camera; the LOD hand-overs' screen-door fades keep their fixed time.
+        The shader's constants and the Rust ones agree by hand (noted at
+        both).
+      - *Brown haze* ("atmosphere haze is too bright, it should be a
+        brownish color"). Metropoline's air scattered nearly grey (Rayleigh
+        ratios 0.80, 0.70, 0.58 at 1.6), so its limb and haze glowed near
+        white. Now a smoggy brown, rendering only (`world_looks.ron`, no
+        generator change): ratios 0.92, 0.56, 0.26 (red most, blue least)
+        at 1.1, Mie 1.3 (was 0.8), the shade's sky light warm (0.86, 0.74,
+        0.60) and the ground fog's colour browner (0.40, 0.28, 0.16).
+      - *Traffic from orbit as sprites* ("traffic viewed from orbit are just
+        billboard particles"). Every ship was its mesh at every distance,
+        its running light beside it. Now within 1.5 km of the eye a ship is
+        its mesh and past it its sprite: one quad facing the eye, shared by
+        every ship (one mesh, two materials, so they draw instanced), held
+        at 2.2 px as a warm running light by night and 1.4 px as a pale
+        glint by day. Crossing 1.5 km (a band of 10% either side, so a ship
+        on the line never flickers) starts a 0.6 s hand-over, the mesh's
+        screen-door fade one way and the sprite's size the other. From orbit
+        no ship is a mesh. `PBD_TRAFFIC_ALL_MESHES=1` draws every ship as
+        its mesh again (a measurement instrument).
+      - *Measured* (M4 Max, fast build, `--generator 4004 --fly --pitch -25
+        --time 0`, at night, 38 s a run, frames after 15 s, every ship a mesh
+        (`PBD_TRAFFIC_ALL_MESHES`), sprites, and no traffic, alternated
+        twice; the window paced at 60 Hz):
+
+        | view | ships as meshes | sprites past 1.5 km | no traffic |
+        | --- | ---: | ---: | ---: |
+        | 1 km, main thread p50 | 5.75, 5.87 ms | 5.88, 5.61 ms | 5.68, 5.61 ms |
+        | 1 km, main thread p99 | 7.7, 7.3 ms | 7.0, 7.5 ms | 7.2, 8.8 ms |
+        | 30 km (orbit), main thread p50 | 6.61, 6.52 ms | 3.92, 3.94 ms | 3.67, 3.67 ms |
+        | 30 km (orbit), main thread p99 | 8.7, 8.7 ms | 8.2, 8.1 ms | 8.4, 8.2 ms |
+
+        From orbit the sprites take 2.6 ms off the main thread (the field's
+        light no longer read for some 300 moving ship meshes), leaving the
+        traffic 0.25 ms; at 1 km nothing beyond the spread. Wall p50 is
+        16.6 to 16.8 ms in every run.
 
 30. **Round 6 (the camp and the cabin): the camp at night, the beam over the sky, the sealed cabin,
     the dialog** (the owner on the first video recorded in the game,
