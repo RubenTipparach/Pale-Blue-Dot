@@ -1,7 +1,7 @@
 // app.js: M42 Metropoline Traffic. One renderer, one 3D view: each tab's scene is made when the tab
 // first opens and only the open tab's scene draws. Tabs: four lineups (a landing deck on a tower
-// top, the craft hovering over their pads) and the Traffic scene (a grid of avenues between towers,
-// the craft flying the grid: one direction per height layer, climb shafts at the nodes).
+// top, the craft hovering over their pads) and the Traffic scene (the game's lattice of avenues on
+// three axes, a layer for each of the six ways, turns at crossings, shafts out of the city).
 // The owner's picks per craft (variant, colours, size, verdict, note) live in the page's db,
 // collection "craft", one document per craft id.
 "use strict";
@@ -246,81 +246,96 @@
     o.traverse(c => { if (c.userData && c.userData.nav) c.visible = state.night; });
   }
 
-  // ---- the traffic scene: Metropoline's grid ------------------------------------------------------
-  // Nodes every P m on both axes; avenues run along x and z between the blocks. Each band holds four
-  // layers, one direction each (+x, -x, +z, -z). A craft flies its layer to a node; to turn it enters
-  // the node's climb shaft, climbs or drops to the new direction's layer, and leaves along it.
-  const P = 120, NODES = 3, AVE = 48; // nodes -3..3, avenues 48 m across
-  const BANDS = {
-    low: { ys: [26, 32, 38, 44], speed: 26, fams: ["cars"], ids: ["drone"] },
-    mid: { ys: [66, 74, 82, 90], speed: 20, fams: ["shuttles", "cargo"], ids: [] },
-    high: { ys: [176, 190, 204, 218], speed: 12, fams: ["freighters"], ids: [] },
-  };
-  const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
-  const DIRNAME = ["east", "west", "north", "south"];
-  const LAYER_COL = [0xffbe68, 0x70dece, 0xff8a5a, 0xb8c8ff];
+  // ---- the traffic scene: Metropoline's grid, on the game's lattice ------------------------------
+  // As the engine flies it (pbd_app::traffic, intro-cutscene design 29; the owner: "the hex layout is
+  // fine"): avenues along the lattice's three axes, 60 degrees apart, from node to node (about 725 m
+  // in the game, S here to fit the scene). Each of the six ways flies its own layer, 24 m apart, over
+  // the tallest building along the route. A craft turns at a crossing, climbing or dropping there to
+  // its new way's layer. At a few nodes a vertical shaft runs up out of the city: the orbit-to-ground
+  // lanes, where craft leave the grid upward and come down into it.
+  const S = 200, R = 3, AVE = 40, SQ3 = Math.sqrt(3);
+  const LAYERS = [150, 174, 198, 222, 246, 270]; // a layer a way: 0, 60, 120, 180, 240, 300 degrees
+  const TOP = 1400; // a shaft's top here (6 km in the game), lost in the haze
+  // the six ways in lattice steps: +a1, +a2, +a2-a1, and their opposites
+  const DIRS = [[1, 0], [0, 1], [-1, 1], [-1, 0], [0, -1], [1, -1]];
+  const LAYER_COL = [0xffbe68, 0x70dece, 0xff8a5a, 0xb8c8ff, 0xe6d27a, 0xd08ad8];
+  const SPEED = { cars: 30, cargo: 24, shuttles: 22, freighters: 14 };
+  const wx = (i, j) => [i * S + j * S / 2, j * S * SQ3 / 2];
+  const inGrid = (i, j) => Math.abs(i) <= R && Math.abs(j) <= R && Math.abs(i + j) <= R;
+  const isShaft = (i, j) => ((i - j) % 3 + 3) % 3 === 0 && ((i + j) % 2 + 2) % 2 === 0;
+  const yawOf = h => -h * Math.PI / 3; // heading h points 60h degrees from +x toward +z
   function traffic() {
     const scene = new THREE.Scene();
-    const span = P * NODES;
-    const w = makeWorld(scene, span * 1.2); w.scene = scene;
-    w.fog.near = span * .6; w.fog.far = span * 4.2;
-    const st = gameTex("metro_street", true); st.repeat.set(span, span);
+    const span = R * S;
+    const w = makeWorld(scene, span * 1.3); w.scene = scene;
+    w.fog.near = span * .6; w.fog.far = span * 4.4;
+    const G = (R + 3) * S * 2;
+    const st = gameTex("metro_street", true); st.repeat.set(G / 3, G / 3);
     const stg = gameTex("metro_street_glow", true); stg.repeat.copy(st.repeat);
-    const ground = new THREE.Mesh(new THREE.PlaneGeometry(span * 3, span * 3), litMat(st, stg, { day: 0, night: .25 }));
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(G, G), litMat(st, stg, { day: 0, night: .25 }));
     ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
-    // towers in the blocks: kept under the high band, a few landmarks through it, set back from the avenues
+    // towers in the triangular blocks between the avenues, all under the lowest layer but a few
+    // spires, which stand off the avenues so no lane passes them; some blocks are open plazas
     rs = 4004; const towers = [];
-    for (let i = -NODES - 2; i < NODES + 2; i++) for (let j = -NODES - 2; j < NODES + 2; j++) {
-      const cx = (i + .5) * P, cz = (j + .5) * P, blk = P - AVE;
-      const n = rnd() < .5 ? 1 : 4;
-      if (n === 1) { const tw = blk * (.6 + rnd() * .35); towers.push([cx, cz, tw, tw * (.8 + rnd() * .2), 0, rnd() < .07 ? 300 + rnd() * 60 : 70 + rnd() * 90]); }
-      else for (const [ox, oz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { const tw = blk * .42; towers.push([cx + ox * blk * .25, cz + oz * blk * .25, tw * (.7 + rnd() * .3), tw * (.7 + rnd() * .3), 0, 24 + rnd() * 110]); }
+    const room = S / (2 * SQ3) - AVE / 2 - 4; // the block's inner circle, less the avenue's half
+    for (let i = -R - 3; i <= R + 3; i++) for (let j = -R - 3; j <= R + 3; j++) for (const f of [1 / 3, 2 / 3]) {
+      const [cx, cz] = wx(i + f, j + f);
+      if (Math.hypot(cx, cz) > (R + 2.6) * S || rnd() < .12) continue;
+      const tw = room * Math.SQRT2 * (.62 + rnd() * .36);
+      const spire = rnd() < .06;
+      towers.push([cx, cz, spire ? tw * .7 : tw, spire ? tw * .7 : tw * (.8 + rnd() * .2), 0, spire ? 330 + rnd() * 60 : 40 + rnd() * 90]);
     }
     addTowers(scene, towers);
-    // street-lamp pools along every avenue, and their heads
-    const pools = []; for (let k = -NODES - 1; k <= NODES + 1; k++) for (let t = -span * 1.3; t <= span * 1.3; t += 24) for (const s of [-AVE / 2 + 4, AVE / 2 - 4]) { pools.push([k * P + s, t]); pools.push([t, k * P + s]); }
+    // street-lamp pools down both sides of every avenue, and their heads
+    const pools = [];
+    for (let i = -R - 3; i <= R + 3; i++) for (let j = -R - 3; j <= R + 3; j++) for (let h = 0; h < 3; h++) {
+      const [x0, z0] = wx(i, j), [x1, z1] = wx(i + DIRS[h][0], j + DIRS[h][1]);
+      if (Math.hypot(x0, z0) > (R + 2.6) * S) continue;
+      const dx = (x1 - x0) / S, dz = (z1 - z0) / S, nx = -dz, nz = dx;
+      for (let t = AVE / 2 + 6; t < S - AVE / 2 - 4; t += 24) for (const s of [-AVE / 2 + 3, AVE / 2 - 3]) pools.push([x0 + dx * t + nx * s, z0 + dz * t + nz * s]);
+    }
     const poolM = new THREE.MeshBasicMaterial({ map: poolTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: true });
     const poolI = new THREE.InstancedMesh(new THREE.PlaneGeometry(22, 22).rotateX(-Math.PI / 2), poolM, pools.length);
     const headI = new THREE.InstancedMesh(new THREE.PlaneGeometry(1.4, 1.4), new THREE.MeshBasicMaterial({ map: dotTex, color: 0xffc98a, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }), pools.length);
     const mm = new THREE.Matrix4();
     pools.forEach(([x, z], i) => { mm.makeTranslation(x, .05, z); poolI.setMatrixAt(i, mm); mm.makeTranslation(x, 7, z); headI.setMatrixAt(i, mm); });
-    headI.onBeforeRender = (r, s, cam) => { headI.quaternion.copy(cam.quaternion); };
     scene.add(poolI); scene.add(headI);
-    // the lanes: faint lines down every avenue at each layer, coloured by direction, and the shafts'
-    // beacons at every node, one per layer
-    const lanePos = [], laneCol = [], beac = [], beacCol = [];
-    for (const band of Object.values(BANDS)) band.ys.forEach((y, li) => {
-      const c = new THREE.Color(LAYER_COL[li]);
-      for (let k = -NODES; k <= NODES; k++) {
-        if (li < 2) { lanePos.push(-span, y, k * P, span, y, k * P); } else { lanePos.push(k * P, y, -span, k * P, y, span); }
-        laneCol.push(c.r, c.g, c.b, c.r, c.g, c.b);
+    // the lanes: a faint line down every avenue at each way's layer, in that way's colour; a beacon at
+    // every crossing on every layer; and the shafts, columns of light up into the haze
+    const lanePos = [], laneCol = [], beac = [], beacCol = [], shaftPos = [], shaftDots = [];
+    for (let i = -R; i <= R; i++) for (let j = -R; j <= R; j++) {
+      if (!inGrid(i, j)) continue;
+      const [x0, z0] = wx(i, j);
+      for (let h = 0; h < 6; h++) {
+        const c = new THREE.Color(LAYER_COL[h]), y = LAYERS[h];
+        beac.push(x0, y, z0); beacCol.push(c.r, c.g, c.b);
+        const ni = i + DIRS[h][0], nj = j + DIRS[h][1];
+        if (!inGrid(ni, nj)) continue;
+        const [x1, z1] = wx(ni, nj);
+        lanePos.push(x0, y, z0, x1, y, z1); laneCol.push(c.r, c.g, c.b, c.r, c.g, c.b);
       }
-      for (let i = -NODES; i <= NODES; i++) for (let j = -NODES; j <= NODES; j++) { beac.push(i * P, y, j * P); beacCol.push(c.r, c.g, c.b); }
-    });
-    const lg = new THREE.BufferGeometry(); lg.setAttribute("position", new THREE.Float32BufferAttribute(lanePos, 3)); lg.setAttribute("color", new THREE.Float32BufferAttribute(laneCol, 3));
-    const lanes = new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: .28, depthWrite: false }));
-    const bg = new THREE.BufferGeometry(); bg.setAttribute("position", new THREE.Float32BufferAttribute(beac, 3)); bg.setAttribute("color", new THREE.Float32BufferAttribute(beacCol, 3));
-    const beacons = new THREE.Points(bg, new THREE.PointsMaterial({ map: dotTex, size: 2.2, vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
-    // the shafts themselves: a thin column of light at each node through the bands
-    const shaftPos = [];
-    for (let i = -NODES; i <= NODES; i++) for (let j = -NODES; j <= NODES; j++) for (const band of Object.values(BANDS)) shaftPos.push(i * P, band.ys[0] - 3, j * P, i * P, band.ys[3] + 3, j * P);
-    const sg = new THREE.BufferGeometry(); sg.setAttribute("position", new THREE.Float32BufferAttribute(shaftPos, 3));
-    const shafts = new THREE.LineSegments(sg, new THREE.LineBasicMaterial({ color: 0xffe2b8, transparent: true, opacity: .35, depthWrite: false }));
-    const guides = new THREE.Group(); guides.add(lanes, beacons, shafts); scene.add(guides);
+      if (isShaft(i, j)) { shaftPos.push(x0, 20, z0, x0, TOP, z0); for (let y = 20; y < TOP; y += 30) shaftDots.push(x0, y, z0); }
+    }
+    const geo = (arr, cols) => { const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(arr, 3)); if (cols) g.setAttribute("color", new THREE.Float32BufferAttribute(cols, 3)); return g; };
+    const lanes = new THREE.LineSegments(geo(lanePos, laneCol), new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: .45, depthWrite: false }));
+    const beacons = new THREE.Points(geo(beac, beacCol), new THREE.PointsMaterial({ map: dotTex, size: 3, vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+    const shafts = new THREE.LineSegments(geo(shaftPos), new THREE.LineBasicMaterial({ color: 0xffe2b8, transparent: true, opacity: .5, depthWrite: false }));
+    const shaftLights = new THREE.Points(geo(shaftDots), new THREE.PointsMaterial({ map: dotTex, size: 5, color: 0xffe2b8, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+    const guides = new THREE.Group(); guides.add(lanes, beacons, shafts, shaftLights); scene.add(guides);
 
-    // the craft: each band's designs, cloned and set flying
+    // the craft: every family on the same six layers, at its own speed
     rs = 77; const agents = [];
-    const counts = { cars: 150, shuttles: 34, cargo: 44, freighters: 14 };
-    for (const [bk, band] of Object.entries(BANDS)) {
-      const pool = DESIGNS.filter(d => band.fams.includes(d.fam) || band.ids.includes(d.id)).filter(d => !(bk === "mid" && d.id === "drone"));
-      const n = band.fams.reduce((a, f) => a + counts[f], 0) + (band.ids.length ? 30 : 0);
-      for (let i = 0; i < n; i++) {
-        const d = pool[Math.floor(rnd() * pool.length)];
-        const o = craftObject(d);
-        const dir = Math.floor(rnd() * 4), ni = Math.floor(rnd() * (2 * NODES + 1)) - NODES, nj = Math.floor(rnd() * (2 * NODES + 1)) - NODES;
-        const a = { o, d, band, dir, node: [ni, nj], t: rnd(), state: "lane", next: null, y: band.ys[dir], speed: band.speed * (.85 + rnd() * .3), yaw: 0 };
-        if (!inGrid(ni + DIRS[dir][0], nj + DIRS[dir][1])) a.dir = dir ^ 1;
-        a.y = band.ys[a.dir]; a.yaw = yawOf(a.dir); planNext(a);
+    const nodes = []; for (let i = -R; i <= R; i++) for (let j = -R; j <= R; j++) if (inGrid(i, j)) nodes.push([i, j]);
+    const shaftNodes = nodes.filter(([i, j]) => isShaft(i, j));
+    const counts = { cars: 120, shuttles: 30, cargo: 40, freighters: 12 };
+    for (const [fam, n] of Object.entries(counts)) {
+      const pool = DESIGNS.filter(d => d.fam === fam);
+      for (let k = 0; k < n; k++) {
+        const d = pool[Math.floor(rnd() * pool.length)], o = craftObject(d);
+        let node, h;
+        do { node = nodes[Math.floor(rnd() * nodes.length)]; h = Math.floor(rnd() * 6); } while (!inGrid(node[0] + DIRS[h][0], node[1] + DIRS[h][1]));
+        const a = { o, d, h, node, t: rnd(), state: "lane", next: h, y: LAYERS[h], yaw: yawOf(h), speed: SPEED[fam] * (.85 + rnd() * .3), shaftNodes };
+        planNext(a);
         o.traverse(c => { if (c.isMesh) c.castShadow = false; if (c.isSprite) c.scale.multiplyScalar(3.5); });
         scene.add(o); agents.push(a);
       }
@@ -331,49 +346,56 @@
     step(sc, 0);
     return sc;
   }
-  const inGrid = (i, j) => Math.abs(i) <= NODES && Math.abs(j) <= NODES;
-  const yawOf = dir => Math.atan2(-DIRS[dir][1], DIRS[dir][0]);
-  // at the node ahead: carry on, or turn (one of the other three ways that stays on the grid)
+  // at the crossing ahead: carry on, or turn onto one of the other ways that stays on the grid
   function planNext(a) {
-    const [i, j] = a.node, ti = i + DIRS[a.dir][0], tj = j + DIRS[a.dir][1];
-    const ahead = inGrid(ti + DIRS[a.dir][0], tj + DIRS[a.dir][1]);
-    if (ahead && rnd() > .3) { a.next = a.dir; return; }
-    const opts = [0, 1, 2, 3].filter(k => k !== a.dir && inGrid(ti + DIRS[k][0], tj + DIRS[k][1]));
+    const ti = a.node[0] + DIRS[a.h][0], tj = a.node[1] + DIRS[a.h][1];
+    if (inGrid(ti + DIRS[a.h][0], tj + DIRS[a.h][1]) && rnd() > .3) { a.next = a.h; return; }
+    const opts = [0, 1, 2, 3, 4, 5].filter(k => k !== a.h && inGrid(ti + DIRS[k][0], tj + DIRS[k][1]));
     a.next = opts[Math.floor(rnd() * opts.length)];
   }
   function step(sc, dt) {
     for (const a of sc.agents) {
-      const [i, j] = a.node;
       if (a.state === "lane") {
-        const turning = a.next !== a.dir;
-        // ease into the node when it will turn there
-        const slow = turning ? Math.max(.25, Math.min(1, (1 - a.t) * 3)) : 1;
-        a.t += dt * a.speed * slow / P;
+        const turning = a.next !== a.h;
+        a.t += dt * a.speed * (turning ? Math.max(.3, Math.min(1, (1 - a.t) * 3)) : 1) / S;
         if (a.t >= 1) {
-          a.node = [i + DIRS[a.dir][0], j + DIRS[a.dir][1]]; a.t = 0;
-          if (turning) { a.state = "shaft"; a.y0 = a.y; a.yaw0 = a.yaw; a.s = 0; }
+          a.node = [a.node[0] + DIRS[a.h][0], a.node[1] + DIRS[a.h][1]]; a.t = 0;
+          if (isShaft(...a.node) && rnd() < .12) { a.state = "up"; a.y0 = a.y; a.s = 0; }
+          else if (turning) { a.state = "turn"; a.y0 = a.y; a.yaw0 = a.yaw; a.s = 0; }
           else planNext(a);
         }
-      } else {
-        // in the node's shaft: climb or drop to the new layer, turning on the spot
-        const ty = a.band.ys[a.next], dy = ty - a.y0, dur = Math.max(1.2, Math.abs(dy) / 6);
+      } else if (a.state === "turn") {
+        // at the crossing: climb or drop to the new way's layer, turning on the spot
+        const dy = LAYERS[a.next] - a.y0, dur = Math.max(1.2, Math.abs(dy) / 10);
         a.s = Math.min(1, a.s + dt / dur);
         const e = a.s * a.s * (3 - 2 * a.s);
         a.y = a.y0 + dy * e;
         let dyaw = yawOf(a.next) - a.yaw0; dyaw = Math.atan2(Math.sin(dyaw), Math.cos(dyaw));
         a.yaw = a.yaw0 + dyaw * Math.min(1, e * 1.4);
-        if (a.s >= 1) { a.dir = a.next; a.state = "lane"; a.t = 0; a.yaw = yawOf(a.dir); planNext(a); }
+        if (a.s >= 1) { a.h = a.next; a.state = "lane"; a.yaw = yawOf(a.h); planNext(a); }
+      } else if (a.state === "up") {
+        // up the shaft and out of the city; another shaft brings it (or another) back down
+        a.y += dt * 40;
+        if (a.y >= TOP) {
+          a.node = a.shaftNodes[Math.floor(rnd() * a.shaftNodes.length)];
+          const opts = [0, 1, 2, 3, 4, 5].filter(k => inGrid(a.node[0] + DIRS[k][0], a.node[1] + DIRS[k][1]));
+          a.h = a.next = opts[Math.floor(rnd() * opts.length)]; a.yaw = yawOf(a.h); a.state = "down";
+        }
+      } else {
+        a.y = Math.max(LAYERS[a.h], a.y - dt * 40);
+        if (a.y <= LAYERS[a.h]) { a.state = "lane"; a.t = 0; planNext(a); }
       }
-      const [ni, nj] = a.node, dd = DIRS[a.dir];
-      const x = (ni + (a.state === "lane" ? dd[0] * a.t : 0)) * P, z = (nj + (a.state === "lane" ? dd[1] * a.t : 0)) * P;
-      a.o.position.set(x, a.y - a.o.userData.height * a.o.scale.x * .5, z);
+      const [x0, z0] = wx(...a.node), dd = DIRS[a.h];
+      const lane = a.state === "lane";
+      const [x1, z1] = wx(a.node[0] + dd[0], a.node[1] + dd[1]);
+      a.o.position.set(lane ? x0 + (x1 - x0) * a.t : x0, a.y - a.o.userData.height * a.o.scale.x * .5, lane ? z0 + (z1 - z0) * a.t : z0);
       a.o.rotation.y = a.yaw;
     }
   }
   const VIEWS = {
-    avenue: [[-P * 1.9, 46, 12], [P * .5, 52, 0]],
-    node: [[P * .75, 118, 14], [0, 58, 0]],
-    above: [[P * 2.6, P * 3.2, P * 3.0], [0, 40, 0]],
+    avenue: [[-S * 2.4, 205, 14], [S * .6, 205, 0]],
+    node: [[S * .42, 290, S * .3], [0, 205, 0]],
+    above: [[S * 2.4, S * 2.9, S * 2.8], [0, 120, 0]],
   };
   function trafficView(k) { const [p, t] = VIEWS[k]; camera.position.set(...p); controls.target.set(...t); controls.update(); }
 

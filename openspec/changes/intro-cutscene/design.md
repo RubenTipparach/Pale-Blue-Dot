@@ -3043,21 +3043,25 @@ also needs Fire and is a trunk leaf.
       section) with a pixel texture in Metropoline's palette and a glow
       twin for windows, canopies, fan rings, running lights and engines.
       Lit at night by the pad lamps and the craft's own lights.
-    - **The grid.** Lanes run down the avenues in three bands of four
-      layers, each layer one direction (east, west, north, south): low
-      (26 to 44 m) for cars and drones, mid (66 to 90 m) for shuttles and
-      couriers, high (176 to 218 m, over the towers) for freighters. A craft
-      flies its layer to a node; to turn it slows into the node's climb
-      shaft, climbs or drops to the new direction's layer, turns there and
-      leaves. The engine's `pbd_app::traffic` lanes (great circles at three
-      heights) are being changed to this pattern in another session; the
-      mockup shows the pattern it is to match.
+    - **The grid, on the game's lattice** (version 2; the owner, on the
+      engine's hex layout: "the hex layout is fine"). The Traffic tab flies
+      what `pbd_app::traffic` flies since design 29's grid: avenues along
+      the lattice's three axes, 60 degrees apart, from node to node (about
+      725 m in the game, 200 m in the mockup so the scene fits); each of
+      the six ways (0, 60, 120, 180, 240 and 300 degrees) on its own layer,
+      24 m apart, over the tallest building along the route (150 to 270 m
+      in the mockup); a turn at a crossing is a climb or drop there to the
+      new way's layer; and at a few nodes a vertical shaft out of the city
+      (6 km in the game), where craft leave the grid upward and come down
+      into it. Every family shares the six layers at its own speed; spires
+      stand in the blocks, off the avenues. Version 1's square grid (three
+      bands of four layers, a shaft at every node) is gone.
     - **What it asks the owner.** For each craft: keep, change or drop; its
       look (variant), hull, accent and light colours and size; a note. The
       picks are saved in the page's database (collection `craft`, one
       document per craft id) and read back with `ArtifactData`. Whether the
-      game's five are kept, redrawn or replaced, and whether the grid's
-      bands read right by day and at night.
+      game's five are kept, redrawn or replaced, and whether the six
+      layers and the shafts read right over the city by day and at night.
     - **After the answers.** The kept designs are baked as model files by a
       committed script in `tools/art/` (CLAUDE.md, "Models are baked, not
       built in code"), never ported from the mockup's JS; the game's ship

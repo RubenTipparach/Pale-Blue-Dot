@@ -121,12 +121,14 @@ dialog.infomodal::backdrop { background: rgba(8, 5, 4, .76); }
       <div class="row"><button id="play" type="button" aria-pressed="true">Pause</button><button id="lanes" type="button" aria-pressed="true">Lanes</button></div>
       <div class="row" style="margin-top:8px"><span class="lbl">View</span><span class="seg"><button type="button" data-view="avenue">Avenue</button><button type="button" data-view="node">Node</button><button type="button" data-view="above">Above</button></span></div>
       <table class="legend" style="margin-top:10px">
-        <tr><th>Layer</th><th>Low</th><th>Mid</th><th>High</th></tr>
-        <tr><td><span class="sw" style="background:#ffbe68"></span>East</td><td>26 m</td><td>66 m</td><td>176 m</td></tr>
-        <tr><td><span class="sw" style="background:#70dece"></span>West</td><td>32 m</td><td>74 m</td><td>190 m</td></tr>
-        <tr><td><span class="sw" style="background:#ff8a5a"></span>North</td><td>38 m</td><td>82 m</td><td>204 m</td></tr>
-        <tr><td><span class="sw" style="background:#b8c8ff"></span>South</td><td>44 m</td><td>90 m</td><td>218 m</td></tr>
-        <tr><td>Flies it</td><td>Cars, drones</td><td>Shuttles, couriers</td><td>Freighters</td></tr>
+        <tr><th>Way</th><th>Layer</th></tr>
+        <tr><td><span class="sw" style="background:#ffbe68"></span>0°</td><td>150 m</td></tr>
+        <tr><td><span class="sw" style="background:#70dece"></span>60°</td><td>174 m</td></tr>
+        <tr><td><span class="sw" style="background:#ff8a5a"></span>120°</td><td>198 m</td></tr>
+        <tr><td><span class="sw" style="background:#b8c8ff"></span>180°</td><td>222 m</td></tr>
+        <tr><td><span class="sw" style="background:#e6d27a"></span>240°</td><td>246 m</td></tr>
+        <tr><td><span class="sw" style="background:#d08ad8"></span>300°</td><td>270 m</td></tr>
+        <tr><td><span class="sw" style="background:#ffe2b8"></span>Shaft</td><td>to orbit</td></tr>
       </table>
     </section>
   </aside>
@@ -147,7 +149,7 @@ dialog.infomodal::backdrop { background: rgba(8, 5, 4, .76); }
     <h3>The new designs</h3>
     <p>Every design is one lofted hull, as the game's five are: a ring of 24 points at each station, eased between stations, whose sides draw out into wings, whose top draws up into a fin or a canopy, and whose corners swell into fan pods or pontoons. Nothing is a box or a cylinder stuck on. Smooth shaded, hard only at the engine face. Each texture is painted in the game's pixel style (32 or 64 texels round the hull, nearest sampled) in Metropoline's palette: plate, bronze, umber, smoked bronze glass, amber light, a little teal. Shuttles 9 to 24 m, flying cars 4.4 to 5.8 m, couriers and haulers 2.6 to 18 m, freighters 26 to 80 m.</p>
     <h3>The traffic grid</h3>
-    <p>Metropoline's traffic flies a grid. Lanes run down the avenues, in three bands of four layers: low for cars and drones, mid for shuttles and couriers, high, over the towers, for freighters. Each layer carries one direction: east, west, north, south. A craft flies its layer to a node. To turn it slows into the node's climb shaft, climbs or drops to the new direction's layer, turns on the spot and leaves along it. <b>Lanes</b> shows the layers' lines and the shafts' beacons; <b>Pause</b> stops the traffic.</p>
+    <p>The owner, 2026-12-03: "traffic pattern on metropoline should be grid like btw", then, on the game's lattice: "the hex layout is fine". The tab flies the pattern the engine flies (<code>pbd_app::traffic</code>). Avenues run along the lattice's three axes, 60° apart, from node to node; in the game the nodes are about 725 m apart, here 200 m so the scene fits. Each of the six ways (0°, 60°, 120°, 180°, 240°, 300°) flies its own layer, 24 m apart, over the tallest building along the route, so the traffic stacks as a street grid in 3D. A craft flies its layer to a crossing. To turn there it slows, climbs or drops to the new way's layer, turns on the spot and leaves along it. At a few nodes a shaft of light runs up out of the city: the orbit-to-ground lanes (6 km in the game), where craft climb out of the grid and others come down into it. Every family shares the six layers, each at its own speed. The spires stand in the blocks, off the avenues, so no lane passes one. <b>Lanes</b> shows each way's line in its colour, the crossings' beacons and the shafts; <b>Pause</b> stops the traffic.</p>
     <h3>Which art is whose</h3>
     <ul>
       <li>The game's: the five ships' mesh and texture, the towers' façades (<code>metro_glass</code>, <code>metro_hab</code> and their glow maps), the deck, roof and street plates (<code>assets/textures/settlement</code>, copied into <code>metropoline-traffic/game/</code>).</li>
@@ -157,7 +159,7 @@ dialog.infomodal::backdrop { background: rgba(8, 5, 4, .76); }
     <ul>
       <li>Which designs to keep per family, and their colours and sizes.</li>
       <li>Whether the game's five are kept as they are, redrawn, or replaced.</li>
-      <li>Whether the grid's bands and layer heights read right, by day and by night.</li>
+      <li>Whether the six layers and the shafts read right over the city, by day and by night.</li>
     </ul>
     <p>OpenSpec: <code>intro-cutscene</code>, design 32 (Metropoline's traffic mockup).</p>
   </div>
@@ -167,6 +169,6 @@ dialog.infomodal::backdrop { background: rgba(8, 5, 4, .76); }
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
 <script src="metropoline-traffic/craft.js?v=1"></script>
-<script src="metropoline-traffic/app.js?v=1"></script>
+<script src="metropoline-traffic/app.js?v=2"></script>
 </body>
 </html>
