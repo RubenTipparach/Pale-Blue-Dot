@@ -56,6 +56,11 @@ const BAKED_CELL_M: f32 = 2.833;
 pub const FAR_FIELD: [f32; 3] = [0.035, 6.0, SHOWN_M * 0.75];
 /// How brightly the lit windows burn at night (the `_glow` maps' gain).
 const GLOW: f32 = 0.7;
+/// The far silhouettes' albedo, a share of the near towers' (sRGB), and
+/// their windows' gain at night: a far chunk's glow map, averaged down its
+/// mip chain to a wash, would otherwise burn as a pale sheet.
+const FAR_SHADE: f32 = 0.32;
+const FAR_GLOW: f32 = 0.07;
 
 #[derive(serde::Deserialize)]
 struct PropRow {
@@ -152,7 +157,7 @@ pub struct City {
     avenue: Avenue,
     lattice: Option<Lattice>,
     parts: Option<Arc<Parts>>,
-    materials: BTreeMap<String, Handle<StandardMaterial>>,
+    materials: BTreeMap<(String, bool), Handle<StandardMaterial>>,
     shown: BTreeMap<Key, Entity>,
     cutting: Vec<(Key, Task<Option<Cut>>)>,
     /// The far city's chunks standing and being laid (design 28).
@@ -440,9 +445,14 @@ fn viewer(world: &mut World) -> Option<Vec3> {
 }
 
 /// A texture's shared material: its albedo, and its `_glow` twin as the
-/// emissive the field-lit pass burns at night.
-fn material(world: &mut World, texture: &str) -> Handle<StandardMaterial> {
-    if let Some(h) = world.resource::<City>().materials.get(texture) {
+/// emissive the field-lit pass burns at night. The far silhouettes' own
+/// (design 29, the owner: "distant buildings should be darker not
+/// brighter"): their albedo darkened by [`FAR_SHADE`] and their windows at
+/// [`FAR_GLOW`], so they recede into the haze by day and stand as dark
+/// masses with sparse lights by night.
+fn material(world: &mut World, texture: &str, far: bool) -> Handle<StandardMaterial> {
+    let key = (texture.to_string(), far);
+    if let Some(h) = world.resource::<City>().materials.get(&key) {
         return h.clone();
     }
     // with mip chains: nearest up close, averaged far off (design 28)
@@ -453,9 +463,15 @@ fn material(world: &mut World, texture: &str) -> Handle<StandardMaterial> {
     let handle = world
         .resource_mut::<Assets<StandardMaterial>>()
         .add(StandardMaterial {
+            base_color: if far {
+                Color::srgb(FAR_SHADE, FAR_SHADE, FAR_SHADE)
+            } else {
+                Color::WHITE
+            },
             base_color_texture: Some(base),
             emissive: if glows {
-                LinearRgba::rgb(GLOW, GLOW, GLOW)
+                let g = if far { FAR_GLOW } else { GLOW };
+                LinearRgba::rgb(g, g, g)
             } else {
                 LinearRgba::BLACK
             },
@@ -466,11 +482,11 @@ fn material(world: &mut World, texture: &str) -> Handle<StandardMaterial> {
     world
         .resource_mut::<City>()
         .materials
-        .insert(texture.to_string(), handle.clone());
+        .insert(key, handle.clone());
     handle
 }
 
-fn spawn_chunk(world: &mut World, cut: Cut, swapping: bool) -> Entity {
+fn spawn_chunk(world: &mut World, cut: Cut, swapping: bool, far: bool) -> Entity {
     let frame = world
         .get_resource::<PlanetRenderFrame>()
         .map_or(Vec3::ZERO, |f| f.center.as_vec3());
@@ -505,7 +521,7 @@ fn spawn_chunk(world: &mut World, cut: Cut, swapping: bool) -> Entity {
         mesh.insert_attribute(Mesh::ATTRIBUTE_UV_0, buf.uvs);
         mesh.insert_indices(Indices::U32(buf.indices));
         let mesh = world.resource_mut::<Assets<Mesh>>().add(mesh);
-        let material = material(world, &texture);
+        let material = material(world, &texture, far);
         let child = world
             .spawn((
                 Mesh3d(mesh),
@@ -652,7 +668,7 @@ pub fn sync(world: &mut World) {
                 city.far_shown.remove(&key)
             }
         };
-        let root = spawn_chunk(world, cut, over.is_some());
+        let root = spawn_chunk(world, cut, over.is_some(), far);
         let mut city = world.resource_mut::<City>();
         if far {
             city.far_shown.insert(key, root);
