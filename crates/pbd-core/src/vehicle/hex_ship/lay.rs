@@ -66,12 +66,21 @@ impl Block {
     }
 }
 
+/// Goods by code and count.
+pub type Inputs = &'static [(&'static str, u16)];
+
+/// A block, its station, its seconds and its inputs.
+pub type BlockRecipe = (Block, &'static str, f32, Inputs);
+
+/// A recipe's row: its code, station, seconds, inputs and output's code.
+pub type RecipeRow = (String, &'static str, f32, Vec<(&'static str, u16)>, String);
+
 /// Where and how each block is made: the station, the seconds, and the
 /// inputs (`recipes.ron`, written out from this table and held to it by
 /// `the_shipped_recipes_resolve_and_agree_with_the_defaults`). Timber, rope
 /// and canvas at the carpenter; iron and machinery at the forge, its coal
 /// among the inputs as every forge recipe's is.
-pub const BLOCK_RECIPES: [(Block, &str, f32, &[(&str, u16)]); 28] = [
+pub const BLOCK_RECIPES: [BlockRecipe; 28] = [
     (
         Block::Keel,
         "carpenter",
@@ -239,7 +248,7 @@ pub const BLOCK_RECIPES: [(Block, &str, f32, &[(&str, u16)]); 28] = [
 
 /// The recipes' rows as `recipes.ron` holds them: code, station, seconds,
 /// inputs, and one block out.
-pub fn recipes() -> Vec<(String, &'static str, f32, Vec<(&'static str, u16)>, String)> {
+pub fn recipes() -> Vec<RecipeRow> {
     BLOCK_RECIPES
         .iter()
         .map(|&(block, station, secs, inputs)| {
@@ -294,12 +303,9 @@ impl Refused {
             Refused::Occupied => tr("ship.lay.occupied"),
             Refused::Empty => tr("ship.lay.empty"),
             Refused::Fails(check) => check_text(check),
-            Refused::Short { block, need, have } => said(
+            Refused::Short { block, need, have } => tr_with(
                 "ship.lay.short",
-                &[
-                    ("count", (need - have).to_string()),
-                    ("block", block.good().name().to_string()),
-                ],
+                &[("count", &(need - have)), ("block", &block.good().name())],
             ),
         }
     }

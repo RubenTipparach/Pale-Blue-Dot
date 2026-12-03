@@ -2672,17 +2672,6 @@ dock:
     flood_first: Flood the dock first
     shut: The gate is shut
 ship:
-  builder:
-    title: Ship builder
-    blank: Empty design
-    layer: "Layer {layer}"
-    up: Up
-    down: Down
-    lay: Lay down
-    laid: Laid down
-    have:
-      one: "{count} in the pack"
-      other: "{count} in the pack"
   preset:
     launch: Rowing launch
     sloop: Sloop
@@ -2699,9 +2688,6 @@ ship:
     short:
       one: "Needs {count} more {block}"
       other: "Needs {count} more {block}"
-  helm:
-    take: Take the helm
-    telegraph: "Telegraph {order}"
   check:
     empty: No blocks
     no-helm: No helm
