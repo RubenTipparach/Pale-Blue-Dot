@@ -3239,6 +3239,161 @@ also needs Fire and is a trunk leaf.
       warm-up, before `INTRO_PLAY`. The rowboat seen from below reads as
       a pale hull; the tools are small beside the core.
 
+34. **Round 7: the saucer's own lights, a brighter night, no snapping,
+    a ring's fly-by and the low path over the ground** (the owner, on the
+    second in-game video, 2026-12-03).
+    - **The saucer's lights.** "The saucer is completely dark here. It
+      should have lights." Over the camp after the abduction (about 40 to
+      45 s) the saucer was a black disc on near-black ground.
+      - *Finding.* The near copy (`SaucerNear`, lit as the terrain is) has
+        glow maps (the rim's lamps, the dome's ports and cap), but
+        `field_lit.wgsl` drops a terrain-lit mesh's emissive unless its
+        root is `GlowsAtNight`, and then burns it by night only. So near
+        the ground none of its lights showed. Its upper hull and collar are
+        the settlement's `iron`, 5% albedo in linear light, which reads
+        black under any soft light (design 31's note). The underside had
+        no glow at all.
+      - *The change.* A new marker, `field_light::OwnLights`, on the near
+        saucer: its emissive is its own lights and burns by day and by
+        night (row `lights.w` 1). `RunningLights` on the rim (row
+        `lights.w` 2): its 72 lamps (four to a u) run round as a chase in
+        the shader, every sixth lit full, the one behind it at 0.6, the
+        rest at 0.35, three lamps a second (`RUN_*` in `field_lit.wgsl`),
+        whole lamps at a time, on top of the ring's own turn.
+      - Painted, not modelled (`tools/art/saucer_art.py`): a lamp's spill
+        on the rim's trim round each lamp in `saucer_lamps` and its glow
+        map (the hull beside a lamp lit by it); a new `saucer_hull`, light
+        plating at about 30% albedo (linear 0.28, 0.30, 0.33) with dark
+        seams, a rivet row and wear, for the upper hull and the collar in
+        place of `iron`; a new `saucer_belly` and `saucer_belly_glow` for
+        the underside, laid along its whole profile (no repeat along v),
+        the alien panel with a dark seam at each step and a soft mint glow
+        round the beam well, brightest at the lip and gone by the second
+        step, dimmer up the well's wall. `tools/art/saucer_model.py` bakes
+        the new texture names into `saucer.glb` and `saucer.ron`.
+      - Kept: the lit cabin (the well's ceiling is still unlit and the
+        beam's source), the beam, and round 6's climb rule (the near copy
+        stays `Aloft`; its own lights are not sunlight and are not cut by
+        the planet's shadow).
+    - **Night ambient.** "Bump ambient light up at night time as well."
+      Game-wide, not the cutscene's. It touches the `lighting-model`
+      change (L2, the sky's light as SH: its night sky's moon and star
+      term, `pbd_core::sky_light::sky_radiance`'s `moon_sky`) and the
+      ambient that `openspec/specs/planet/light/spec.md` describes for
+      field-lit things; nothing in the old model (`NIGHT_FILL`) moves.
+      - *The change.* `lighting.ron` gains `night_sky_fill`, a gain on the
+        sky's SH by the night's share (`sky_light::night`): one at day and
+        dusk, the gain at full night. It is applied where the SH is read
+        (`planet::sky_sh_pair`), so the terrain, the town and every
+        field-lit prop and craft take it alike; the sky drawn, the clouds
+        and the lamps are not changed. The code's default is 1 (the
+        mockup's); `lighting.ron` sets it.
+      - **Before**: not set (1.0). **After**: 2.5. At full night the eye's
+        exposure stays at its clamped top (`exposure_max_ev` less
+        `night_ev_cut`, 1.4 EV) either way, so the ground reads 2.5 times
+        brighter, about 1.3 stops; the lamps, fires and windows are added
+        on top as before and still read clearly over it (stills).
+    - **No snapping leaving Solaria.** "When the ship leaves solaria
+      there's some rotational snapping going on. Clean this up."
+      - *Finding* (measured on the route at 60 Hz): leaving Solaria (about
+        3:31 in the video, 181.3 s into the voyage) the camera's target up
+        swings 65 degrees in 1.5 s as it climbs out of the air (the ground's
+        up handed to the leg's), and the rig's roll went from 0.06 to its
+        cap of 0.75 degrees a frame in one frame and ran at the cap into
+        the cut. The saucer's own attitude turned from 0.2 to 2.07 degrees
+        a frame and back in 0.6 s, stopping dead (its up handed from the
+        ground's to the camera's by height while it climbs at 3 km/s).
+        Coming down to Solaria the roll started the same way.
+      - *The change* (`pbd_core::intro`): every turn of the rig eases in
+        and out. The swing and the roll each keep a rate that is eased up
+        to its cap and back over `RIG_EASE_S` (0.6 s) and that closes on
+        its target by `RIG_CLOSE_PER_S` (2.5 a second) of what is left,
+        never running at the cap until it lands. The saucer's attitude is
+        now a track of its own at the rig's 30 Hz, slerped toward where it
+        wants to point by the same easing (cap `SAUCER_TURN_DEG_S`, 60
+        degrees a second).
+      - *Test*: `every_turn_eases_in_and_out`: frame to frame at 60 Hz the
+        camera's and the saucer's turn never changes by more than 0.12 of
+        a degree a frame along the whole route but the jumps between
+        systems (the flash). It changed by 0.69 (camera) and 0.5 (saucer)
+        leaving Solaria before; now 0.098 and 0.056 at most.
+    - **A fly-by of a garden ring.** "Can we have a flyby of one of the
+      garden rings?" Design 28's pass (about 3.5 s, a ring at a third of
+      the frame) becomes a fly-by of one station.
+      - The route lays one station where the way down crosses the rings'
+        circle (`RingFlyby`), and `garden_ring::Spec::cutscene_stations`
+        lays the circle through it. The saucer comes down 180 m over the
+        station's plane and 340 m from its axis, sweeps through the plane
+        310 m from the axis beside the hub (about 60 m outside the hull),
+        and out the same way below, at 52 m/s: two legs of 4.2 s.
+      - The camera, eased in over 2 s before and out over 2 s after,
+        stands 220 m over the plane and 400 m from the axis on the
+        saucer's side (outside the ring, so its way in and out never
+        crosses the hull), looking 40% of the way from the saucer to the
+        hub: the wheel large, its turning deck and vault seen from above
+        and across, the planet behind and below.
+      - Numbers in `intro_worlds.ron`'s `rings_pass` (validated: positive,
+        the path outside the hull). The far and near station cross-fade
+        stays time-based (`FADE_S`). The wheel turns at the world clock's
+        rate (24 minutes a turn), so it is seen turning only slowly.
+      - *Test*: `the_cutscene_flies_by_a_ring`: the wheel is over two
+        thirds of the frame's height for 11.2 s (8 to 12), the saucer
+        passes 70 m from a hull, the camera never within 144 m, and the
+        voyage is 189.3 s, 6.9 s longer than its 182.4 s.
+    - **The low path over the ground.** "around 35-41 seconds the saucer
+      flies under ground, needs to maintain altitiude from ground", and
+      "slerp around planet center not lerp two points".
+      - *Finding.* Every leg was a straight line between its waypoints in
+        the system frame: low over a world that is a chord, which cuts
+        under the curve between two points, and nothing knew the ground
+        between waypoints. At 35 to 41 s (2 to 8 s into the voyage) the
+        saucer climbs from its 13 m hover over the camp along home's orbit
+        points, 5 degrees apart, and the ground round a hillside camp
+        stands over that line.
+      - *The change.* A leg with both ends within a radius of the same
+        world is flown round that world's centre (`Around`): the direction
+        from the centre slerped and the radius taken separately, at the
+        share of the way the leg's own pacing has come, body-relative f64.
+        Over home the route knows the ground (`Start::home_generator`, the
+        world's generator; its turn is the held clock's
+        `sky_from_system`): each low waypoint is lifted first, then each
+        low leg carries a floor sampled every 8 m along its way, the
+        highest ground within 48 m either way plus `CLEARANCE_M` (35 m,
+        over trees and props), averaged over 24 m, and the path is lifted
+        over it with a smooth maximum (rounded over 12 m), so it follows
+        the ground gently. At the camp the floor is sunk 60 m and rises to
+        whole by 80 m out, so the hover and the beam are as laid.
+      - The far worlds are turned under the route by the game when it
+        plans their visits (their frame depends on the held clock's sun),
+        so their low legs are slerped but not floored; their runs are laid
+        24 to 78 m over ground the frame search checks.
+      - *Test*: `the_low_path_keeps_over_the_ground` samples the path every
+        0.05 s over the real ground: home from eight hilly camps on land
+        (at least 32 m over the ground past 80 m from the camp, at least
+        10 m by it; least margin 2.9 m), and each far world turned as the
+        game turns it under three suns (at least 15 m: Sequoia 26.0,
+        Necromoria 20.0, Metropoline 62.3, Solaria 49.5). Metropoline's
+        towers are not in it: its run is brought along an avenue by the
+        game from the towns it lays, and the run and its climb stay in the
+        avenue's vertical plane.
+    - **As built and seen** (M4 Max, fast build, a 1600 by 900 point
+      window, `PBD_INTRO_SHOTS`; before is the base 83ab51c1, the night's
+      fill before and after on the same build with `night_sky_fill` 1.0
+      and 2.5; `docs/screenshots/intro-engine/r7-lights.png`):
+      - The saucer over the camp, leaving it and over Metropoline reads by
+        its lit rim, ports and belly, its hull grey against the ground,
+        where it was a black disc; the beam and the cabin are unchanged.
+      - The night walk's trees and ground read where they were near black;
+        the lamp-lit town's lamps and the torch still read well over it.
+      - The fly-by: the station fills the frame from 192 to 202 s with the
+        planet below it; the saucer is small beside it and, as it crosses
+        the plane under the camera, often out of the frame's edge. The
+        wheel turns too slowly to see turn in 10 s (24 minutes a turn).
+      - Still off: the camera's last roll leaving Solaria is eased in now
+        but still running at its cap when the cut comes; the far worlds'
+        low legs are slerped but not floored over their real ground (task
+        34.8).
+
 ## Open questions (recommendations taken, ask only with screenshots)
 
 - Bedroll recipe: 6 fibre (recommended) or fibre and a hide.

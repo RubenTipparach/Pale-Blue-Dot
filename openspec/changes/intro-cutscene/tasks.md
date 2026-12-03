@@ -337,3 +337,24 @@ now." Written up in the design before code.
 - [ ] 33.6 Stills every second through the vortex, before and after
   (`r7-vortex`), and the owner's look at them.
 - [ ] 33.7 Planes and rockets join the vortex once M24 and M21 are approved.
+
+## 34. Round 7: the saucer's lights, the night's fill, no snapping, a ring's fly-by, the low path (design 34)
+
+- [x] 34.1 The saucer's own lights: `field_light::OwnLights` (its glow burns
+  by day and night near the ground), the rim's lamps running round
+  (`RunningLights`, `field_lit.wgsl`'s `running`), the lamps' spill painted
+  on the trim, a lit belly round the beam well (`saucer_belly_glow`).
+- [x] 34.2 The upper hull and collar in `saucer_hull`, light plating at
+  about 30% albedo, in place of the settlement's `iron`.
+- [x] 34.3 `lighting.ron`'s `night_sky_fill` (2.5): the night sky's fill on
+  the ground, props and craft, game-wide.
+- [x] 34.4 Every turn of the camera's rig and the saucer's attitude eased in
+  and out; `every_turn_eases_in_and_out`.
+- [x] 34.5 A fly-by of one garden ring (`RingsPass`, `RingFlyby`), the
+  stations laid through it; `the_cutscene_flies_by_a_ring`.
+- [x] 34.6 Low legs flown round their world's centre, home's over its real
+  ground with 35 m clearance; `the_low_path_keeps_over_the_ground`.
+- [ ] 34.7 Stills before and after (`r7-lights`) and the v3 video, and the
+  owner's look at them.
+- [ ] 34.8 The far worlds' low legs floored over their real ground, once
+  their frames are worked out with the route rather than after it.
