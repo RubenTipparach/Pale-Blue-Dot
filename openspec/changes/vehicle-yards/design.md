@@ -673,7 +673,18 @@ proved by tests in the cloud and played on the desktop:
    down from running aground. One that is overturned (its GM negative after
    flooding, decision 3) can still capsize: that is the sea, not the shore.
 
+4. **The same shore physics for every boat** (the owner, 2026-12-03:
+   "Make sure the physics fixes rafts and tubes too"). The raft, the tube
+   and every made boat that floats by `vehicle::hull::float` take the same
+   ground contact: one shared contact step in core, used by the hex ship
+   and the hull float alike (CLAUDE.md, "one authoritative implementation"),
+   with the same caps and damping, so a raft or a tube driven or drifted
+   onto a beach or a rock stops and stays upright too.
+
 Proof in the cloud:
+- the raft and the tube, pushed at their top speed onto a beach and onto a
+  ledge, stop, never heel past the limit, and are upright once floated off
+  (core tests through the shared contact step);
 - a laid-down ship's record round-trips through a reload, and lay-down
   takes exactly the blocks (app test);
 - a preset dropped in calm water settles at its solved draft, upright
