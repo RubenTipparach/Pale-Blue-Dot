@@ -98,6 +98,80 @@ impl AqueductCosts {
     }
 }
 
+/// What a shipyard's pieces cost (`vehicle-yards` design 10): its dug
+/// cells nothing (the pick and the cell's own goods), each structure piece
+/// and bay of staging its row.
+#[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct YardCosts {
+    /// A cell dug from the basin, the coping or the seaward bank: names
+    /// the tool only, and costs nothing.
+    pub dig: Row,
+    /// A cell of the dock's floor.
+    pub dock_floor: Row,
+    /// A dock wall on one edge, floor to coping.
+    pub dock_wall: Row,
+    pub caisson_gate: Row,
+    pub keel_block: Row,
+    /// A cell's length of rail.
+    pub crane_rail: Row,
+    pub pump_house: Row,
+    pub yard_office: Row,
+    /// A bay of staging, floor to coping.
+    pub scaffold_bay: Row,
+}
+
+impl Default for YardCosts {
+    fn default() -> Self {
+        let goods = |list: &[(&str, u32)]| -> Goods {
+            list.iter().map(|&(g, n)| (g.to_string(), n)).collect()
+        };
+        Self {
+            dig: Row(SiteTool::Mallet, Vec::new()),
+            dock_floor: Row(SiteTool::Mallet, goods(&[("stone", 4), ("gravel", 2)])),
+            dock_wall: Row(SiteTool::Mallet, goods(&[("stone", 12), ("cement", 2)])),
+            caisson_gate: Row(
+                SiteTool::Hammer,
+                goods(&[("log", 12), ("planks", 24), ("iron-ingot", 6), ("rope", 2)]),
+            ),
+            keel_block: Row(SiteTool::Hammer, goods(&[("log", 2), ("planks", 2)])),
+            crane_rail: Row(SiteTool::Hammer, goods(&[("iron-ingot", 2), ("planks", 1)])),
+            pump_house: Row(
+                SiteTool::Mallet,
+                goods(&[
+                    ("stone", 16),
+                    ("planks", 6),
+                    ("iron-ingot", 2),
+                    ("cement", 2),
+                ]),
+            ),
+            yard_office: Row(
+                SiteTool::Hammer,
+                goods(&[("planks", 16), ("log", 6), ("stone", 6)]),
+            ),
+            scaffold_bay: Row(SiteTool::Hammer, goods(&[("planks", 6), ("rope", 1)])),
+        }
+    }
+}
+
+impl YardCosts {
+    /// The row a shipyard piece pays from.
+    pub fn row(&self, part: super::shipyard::Part) -> &Row {
+        use super::shipyard::Part;
+        match part {
+            Part::Dig | Part::SeaCut => &self.dig,
+            Part::DockFloor => &self.dock_floor,
+            Part::DockWall => &self.dock_wall,
+            Part::Gate => &self.caisson_gate,
+            Part::KeelBlock => &self.keel_block,
+            Part::CraneRail => &self.crane_rail,
+            Part::PumpHouse => &self.pump_house,
+            Part::Office => &self.yard_office,
+            Part::Scaffold => &self.scaffold_bay,
+        }
+    }
+}
+
 /// `assets/config/building_costs.ron`.
 #[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -115,6 +189,10 @@ pub struct CostTable {
     /// the code's rows.
     #[serde(default)]
     pub aqueducts: AqueductCosts,
+    /// The shipyard (`vehicle-yards` design 10); a table written before it
+    /// reads the code's rows.
+    #[serde(default)]
+    pub yards: YardCosts,
 }
 
 /// Why a kit cannot be built: the locale key of its reason.
@@ -182,6 +260,32 @@ impl CostTable {
                 }
             }
         }
+        let y = &self.yards;
+        if !y.dig.1.is_empty() {
+            return Err("yards: a dug cell costs nothing".into());
+        }
+        for Row(_, list) in [
+            &y.dock_floor,
+            &y.dock_wall,
+            &y.caisson_gate,
+            &y.keel_block,
+            &y.crane_rail,
+            &y.pump_house,
+            &y.yard_office,
+            &y.scaffold_bay,
+        ] {
+            if list.is_empty() {
+                return Err("yards: every built piece costs something".into());
+            }
+            for (item, n) in list {
+                if crate::station::item_named(item).is_none() {
+                    return Err(format!("yards: no such good {item}"));
+                }
+                if *n == 0 {
+                    return Err(format!("yards: {item} costs nothing"));
+                }
+            }
+        }
         for (family, row) in &self.costs {
             for Row(_, list) in [
                 &row.wall,
@@ -223,6 +327,7 @@ impl CostTable {
         use super::well::Part;
         let w = &self.walls;
         let walls = match &piece.shape {
+            Shape::Yard { part, .. } => Some(self.yards.row(*part)),
             Shape::Aqueduct { part, .. } => Some(
                 self.aqueducts
                     .row(piece.kit == crate::automation::aqueduct::WOOD_KIT, *part),
@@ -271,7 +376,8 @@ impl CostTable {
             Shape::Rampart { .. }
             | Shape::Tower { .. }
             | Shape::Well { .. }
-            | Shape::Aqueduct { .. } => {
+            | Shape::Aqueduct { .. }
+            | Shape::Yard { .. } => {
                 return Ok(Vec::new());
             }
         };
@@ -294,6 +400,7 @@ impl CostTable {
             Shape::Aqueduct { part, .. } => self
                 .aqueducts
                 .row(piece.kit == crate::automation::aqueduct::WOOD_KIT, *part),
+            Shape::Yard { part, .. } => self.yards.row(*part),
             Shape::Rampart { .. } => match piece.kit.as_str() {
                 super::wall::BANK_KIT => &w.bank,
                 super::wall::PALISADE_KIT => &w.palisade,

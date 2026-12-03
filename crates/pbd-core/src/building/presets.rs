@@ -59,12 +59,31 @@ pub struct Presets {
     pub walls: Vec<super::wall::WallPreset>,
     /// The wells (design 18).
     pub wells: Vec<super::well::WellPreset>,
+    /// The yards' fixed blueprints (`vehicle-yards` design 8 to 10).
+    pub yards: Vec<super::shipyard::YardPreset>,
 }
 
 impl Presets {
     pub fn shipped() -> Self {
-        ron::from_str(include_str!("../../../../assets/config/blueprints.ron"))
-            .expect("blueprints.ron parses")
+        let presets: Self = ron::from_str(include_str!("../../../../assets/config/blueprints.ron"))
+            .expect("blueprints.ron parses");
+        if let Err(e) = presets.validate() {
+            panic!("blueprints.ron: {e}");
+        }
+        presets
+    }
+
+    /// What the file must hold past parsing: each yard's numbers sane, and
+    /// no id twice.
+    pub fn validate(&self) -> Result<(), String> {
+        let mut ids = std::collections::BTreeSet::new();
+        for y in &self.yards {
+            y.validate()?;
+            if !ids.insert(y.id.as_str()) {
+                return Err(format!("yard {} twice", y.id));
+            }
+        }
+        Ok(())
     }
 
     pub fn get(&self, id: &str) -> Option<&Preset> {
@@ -79,6 +98,11 @@ impl Presets {
     /// A well preset by id.
     pub fn well(&self, id: &str) -> Option<&super::well::WellPreset> {
         self.wells.iter().find(|p| p.id == id)
+    }
+
+    /// A yard preset by id.
+    pub fn yard(&self, id: &str) -> Option<&super::shipyard::YardPreset> {
+        self.yards.iter().find(|p| p.id == id)
     }
 }
 

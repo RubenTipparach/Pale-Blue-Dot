@@ -575,6 +575,8 @@ pub(super) fn reference(piece: &Piece) -> Option<Vec3> {
         Shape::Well { .. } => 0.5,
         // An aqueduct's piece at its middle (`early-automation`).
         Shape::Aqueduct { base, top, .. } => f32::from(top.saturating_sub(base)) * 0.5,
+        // A shipyard's piece at its cell's middle (`vehicle-yards` design 10).
+        Shape::Yard { .. } => 0.5,
     };
     let alt = column::layer_altitude(piece.shape.layer() as usize) + lift;
     Some(mean * (planet_radius() + alt))
@@ -818,7 +820,7 @@ pub fn aim_and_build(
                 (&sites, &builds.pieces),
                 &hand,
                 cell,
-                (mode.place, mode.take),
+                (mode.place, mode.take, mode.turn),
             );
             traced = Some((shown.reason, set));
             Some(shown.pieces)

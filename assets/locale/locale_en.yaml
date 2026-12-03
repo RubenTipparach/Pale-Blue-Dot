@@ -194,6 +194,7 @@ blueprint:
     warehouse: Warehouse
     well: Well
     well-house: Well house
+    shipyard: Shipyard
     workshop: Workshop
   size:
     large: Large
@@ -307,6 +308,17 @@ build:
     tower: tower
     wall: wall
     well: well
+    yard: shipyard
+    yard-dig: dig site
+    yard-sea-cut: seaward bank
+    dock-floor: dock floor
+    dock-wall: dock wall
+    caisson-gate: caisson gate
+    keel-block: keel blocks
+    crane-rail: crane rail
+    pump-house: pump house
+    yard-office: yard office
+    yard-scaffold: scaffolding
   refused:
     clear: "A stair is there"
     door_clear: In a doorway
@@ -2546,6 +2558,18 @@ shipyard:
   needs_ocean: Needs the ocean beside it
   too_high: Too high above the sea
   under_water: Needs dry ground
+  refused:
+    finish_clearing: Finish clearing first
+    finish_yard: Finish the yard first
+    gate_first: Build the gate first
+    dig_first: Dig it out first
+    floor_first: Lay the floor first
+  dig_with_pick: Dig it with a pickaxe
+  stage:
+    clear: "Clear the dig site {built}/{total}"
+    structure: "Build the yard {built}/{total}"
+    scaffold: "Build the scaffolding {built}/{total}"
+    done: Shipyard ready
 power:
   needs_rise: Needs higher ground
   trees: Trees in the way

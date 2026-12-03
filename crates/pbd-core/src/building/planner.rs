@@ -194,6 +194,15 @@ impl Tunables {
             Shape::Well { .. } => s.well,
             // An aqueduct's pieces are struck as a wall's courses.
             Shape::Aqueduct { .. } => s.rampart,
+            // A shipyard's walls and big pieces as a tower, the rest as a
+            // floor (`vehicle-yards` design 10).
+            Shape::Yard { part, .. } => {
+                use super::shipyard::Part;
+                match part {
+                    Part::DockWall | Part::Gate | Part::PumpHouse | Part::Office => s.tower,
+                    _ => s.floor,
+                }
+            }
         }
         .max(u32::from(!matches!(piece.shape, Shape::Furniture { .. })))
     }

@@ -130,6 +130,11 @@ pub const DATA_PREFIXES: &[&str] = &[
     // (`automation::Status`, `automation::Refused`; `automation::tests`).
     "automation.status.",
     "automation.refused.",
+    // `vehicle-yards` design 10: a shipyard's stage lines and the stage
+    // rule's refusals, held as keys (`building::yard::{Stage, Refused}`;
+    // `building::shipyard::tests`).
+    "shipyard.stage.",
+    "shipyard.refused.",
     "planner.adopted",
     "planner.saved",
     "site.planned_only",

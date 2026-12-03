@@ -127,7 +127,7 @@ pub struct Sites {
 /// pieces. `None` where the cells there no longer chart it (a world whose
 /// cells cannot change, so a corrupt record).
 pub fn chart_site(body: &SiteBody) -> Option<(Arc<Patch>, Charted)> {
-    if body.wall.is_some() || body.well.is_some() {
+    if body.wall.is_some() || body.well.is_some() || body.shipyard.is_some() {
         return chart_traced(body);
     }
     let direction = pbd_core::cell_key::key_direction(body.chart.origin)?;
@@ -157,9 +157,15 @@ fn traced_data() -> &'static (Presets, Tunables) {
 /// The cells a traced site's pieces stand on, and how far round them a
 /// patch reaches: the middle of its line and the farthest cell from it.
 pub fn traced_reach(body: &SiteBody) -> Option<(Vec3, f32)> {
-    let cells: Vec<u32> = match (&body.wall, &body.well) {
-        (Some(w), _) => pbd_core::building::wall::trace(w),
-        (None, Some(w)) => vec![w.cell],
+    let cells: Vec<u32> = match (&body.wall, &body.well, &body.shipyard) {
+        (Some(w), _, _) => pbd_core::building::wall::trace(w),
+        (None, Some(w), _) => vec![w.cell],
+        // A shipyard's footprint, and a margin for its mouth and the cells
+        // across its walls (`vehicle-yards` design 10).
+        (None, None, Some(y)) => {
+            let (mid, reach) = reach_over(&y.ground.keys().copied().collect::<Vec<_>>())?;
+            return Some((mid, reach + 8.0));
+        }
         _ => return None,
     };
     reach_over(&cells)
@@ -223,6 +229,7 @@ impl Sites {
                 && old.body.chart == body.chart
                 && old.body.wall == body.wall
                 && old.body.well == body.well
+                && old.body.shipyard == body.shipyard
             {
                 by_id.insert(id, SiteShown { body, ..old });
                 continue;
@@ -373,6 +380,23 @@ pub fn site_marks(records: &pbd_core::records::Records) -> SiteMarks {
             marks.push((w.cell, (None, None)));
             continue;
         }
+        // A shipyard's lime round its basin: the coping cells its dock
+        // walls stand against (`vehicle-yards` design 10).
+        if body.shipyard.is_some() {
+            let mut ring = std::collections::BTreeSet::new();
+            for (_, p) in &charted {
+                if let pbd_core::building::Shape::Yard {
+                    across,
+                    part: pbd_core::building::shipyard::Part::DockWall,
+                    ..
+                } = p.shape
+                {
+                    ring.insert(across);
+                }
+            }
+            marks.extend(ring.into_iter().map(|c| (c, (None, None))));
+            continue;
+        }
         let Some(at) = patch.keys.iter().position(|&k| k == body.chart.origin) else {
             continue;
         };
@@ -399,6 +423,116 @@ pub fn site_marks(records: &pbd_core::records::Records) -> SiteMarks {
     *LAST.lock().unwrap_or_else(|e| e.into_inner()) =
         Some((stamp, (marks.clone(), stakes.clone())));
     (marks, stakes)
+}
+
+/// The first air layer over the sea: what a shipyard's depths are counted
+/// from (`vehicle-yards` design 7, 10).
+pub fn sea_layer() -> u16 {
+    let sea = crate::planet::terrain_config().sea_level_m;
+    pbd_core::column::layer_at(sea - 1e-3).map_or(0, |l| l as u16 + 1)
+}
+
+/// The class of the water over a cell, by the generated ground under the
+/// sea (`fauna::water_class`): what a shipyard's mouth must be.
+pub fn water_class_at(cell: u32) -> Option<pbd_core::fauna::WaterClass> {
+    let d = pbd_core::cell_key::key_direction(cell)?;
+    let cfg = crate::planet::terrain_config();
+    let depth = cfg.sea_level_m - pbd_core::column::surface_m(cfg, d);
+    pbd_core::fauna::water_class(cfg, d, depth, &pbd_core::fauna::WaterLimits::default())
+}
+
+/// The shipyard dig piece at `cell`'s `layer`, and its site, where one is
+/// set out there and not dug yet (`vehicle-yards` design 10).
+pub fn yard_dig_at(
+    sites: &Sites,
+    built: &BTreeMap<u64, pbd_core::building::Piece>,
+    cell: u32,
+    layer: u16,
+) -> Option<(u64, pbd_core::building::Piece)> {
+    use pbd_core::building::Shape;
+    sites
+        .by_id
+        .iter()
+        .filter(|(_, s)| s.body.shipyard.is_some())
+        .find_map(|(id, s)| {
+            s.charted
+                .iter()
+                .map(|(_, p)| p)
+                .find(|p| {
+                    matches!(p.shape, Shape::Yard { cell: c, layer: l, part, .. }
+                        if c == cell && l == layer && part.dug())
+                        && !pbd_core::building::site::is_built(built, p)
+                })
+                .map(|p| (*id, p.clone()))
+        })
+}
+
+/// Why a staged yard's piece of site `site` may not be built now, if it may
+/// not: the core's stage rule (`yard::may_build`), the server's too.
+pub fn yard_refusal(
+    sites: &Sites,
+    site: u64,
+    built: &BTreeMap<u64, pbd_core::building::Piece>,
+    piece: &pbd_core::building::Piece,
+) -> Option<pbd_core::building::yard::Refused> {
+    let s = sites.by_id.get(&site)?;
+    pbd_core::building::yard::may_build(s.charted.iter().map(|(_, p)| p), built, piece).err()
+}
+
+/// Whether a dig at `cell`'s `layer` is refused by a shipyard's stages: the
+/// seaward bank before the gate, say. `None` where no dig piece is there,
+/// or it may be dug.
+pub fn yard_dig_refused(
+    sites: &Sites,
+    built: &BTreeMap<u64, pbd_core::building::Piece>,
+    cell: u32,
+    layer: u16,
+) -> Option<pbd_core::building::yard::Refused> {
+    let (site, piece) = yard_dig_at(sites, built, cell, layer)?;
+    yard_refusal(sites, site, built, &piece)
+}
+
+/// A shipyard's dig piece dug (`vehicle-yards` design 10): once the dig's
+/// own edit has gone through the save, the piece's record is written with
+/// the pack as it stands after it. `false` where no dig piece is there or
+/// the save refused it.
+pub fn record_yard_dig(
+    save: &mut WorldSave,
+    builds: &mut crate::builds::Builds,
+    sites: &Sites,
+    cell: u32,
+    layer: u16,
+    carried: &Slots,
+) -> bool {
+    let Some((site, piece)) = yard_dig_at(sites, &builds.pieces, cell, layer) else {
+        return false;
+    };
+    let placed = builds.place_with_hands(save, piece, carried);
+    if placed {
+        info!("SHIPYARD {site} dug cell {cell} layer {layer}");
+    }
+    placed
+}
+
+/// A staged yard's panel line: its stage and that stage's count, "Clear the
+/// dig site 12/382" (`vehicle-yards` design 10). `None` for a site with no
+/// stages.
+pub fn yard_stage_line(
+    site: &SiteShown,
+    built: &BTreeMap<u64, pbd_core::building::Piece>,
+) -> Option<pbd_core::locale::Localized> {
+    use pbd_core::building::yard::{Stage, stage, stage_count};
+    site.body.shipyard.as_ref()?;
+    let pieces = || site.charted.iter().map(|(_, p)| p);
+    let now = stage(pieces(), built);
+    if now == Stage::Done {
+        return Some(pbd_core::locale::tr(now.key()));
+    }
+    let (b, t) = stage_count(pieces(), built, now);
+    Some(pbd_core::locale::tr_with(
+        now.key(),
+        &[("built", &b), ("total", &t)],
+    ))
 }
 
 /// A good's name for a line the player reads: its item's name.
@@ -534,6 +668,7 @@ mod tests {
             well: None,
             aqueduct: None,
             yard: None,
+            shipyard: None,
         };
         let records_before;
         {
@@ -655,6 +790,193 @@ mod tests {
         for s in &plan.stakes {
             assert!(stakes.contains(s));
         }
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// `vehicle-yards` 9.3 to 9.5: a shipyard set out on the planet's
+    /// cells. Its first dig piece is dug as any cell is (the core's edit
+    /// rule, the cell's dirt floating out for the pack) through the durable
+    /// edit path, its record written after it, and the panel's count moves;
+    /// the seaward bank and the gate are held back with their reasons until
+    /// the dig is done; the gate is then built from the pack's goods, the
+    /// staging held back until the yard is finished; and all of it comes
+    /// back after a restart.
+    #[test]
+    fn a_shipyards_dig_piece_is_dug_counted_and_kept() {
+        use pbd_core::building::shipyard::{self, Part, ShipyardPlan};
+        use pbd_core::building::yard::{Refused, Stage, stage, stage_count};
+        use pbd_core::building::{Piece, Shape};
+        use pbd_core::inventory::Item;
+        use pbd_core::terrain::Material;
+        let root = std::env::temp_dir().join(format!("pbd-shipyard-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let slot = crate::saves::create(&root, "Shipyard", 33).unwrap();
+        let data = load();
+        let preset = data.presets.yard("shipyard").unwrap().clone();
+        let d = Vec3::new(0.31, 0.62, 0.72).normalize();
+        let origin = pbd_core::roads::nearest_key(d).unwrap();
+        let patch = patch_round(
+            pbd_core::cell_key::key_direction(origin).unwrap(),
+            PATCH_REACH_M,
+        );
+        let laid = shipyard::lay(
+            &preset,
+            &shipyard::plan_cells(&patch, &preset, origin, 0).unwrap(),
+        )
+        .unwrap();
+        let sea = 200;
+        let plan = ShipyardPlan {
+            preset: "shipyard".into(),
+            sea,
+            ground: laid.footprint().into_iter().map(|c| (c, sea + 1)).collect(),
+        };
+        let body = shipyard::site_body(&preset, plan, origin, 0);
+        let mut save = WorldSave::open(root.clone(), slot.clone());
+        let id = set_out(&mut save, &body).unwrap();
+        let mut sites = Sites::default();
+        sites.follow(&save);
+        let mut builds = crate::builds::Builds::default();
+        builds.follow_save(&save);
+        let charted: Vec<Piece> = sites.by_id[&id]
+            .charted
+            .iter()
+            .map(|(_, p)| p.clone())
+            .collect();
+        let of = |part: Part| {
+            charted
+                .iter()
+                .filter(move |p| matches!(p.shape, Shape::Yard { part: q, .. } if q == part))
+        };
+        assert_eq!(of(Part::Dig).count(), 360);
+        assert_eq!(stage(&charted, &builds.pieces), Stage::Clear);
+        let line = |sites: &Sites, builds: &crate::builds::Builds| {
+            yard_stage_line(&sites.by_id[&id], &builds.pieces)
+                .unwrap()
+                .to_string()
+        };
+        assert_eq!(line(&sites, &builds), "Clear the dig site 0/360");
+        // The first dig piece: the top layer, landward.
+        let first = of(Part::Dig).next().unwrap().clone();
+        let Shape::Yard { cell, layer, .. } = first.shape else {
+            unreachable!()
+        };
+        assert_eq!(layer, sea, "the top layer first");
+        assert_eq!(yard_dig_refused(&sites, &builds.pieces, cell, layer), None);
+        // The seaward bank is not dug before the dig site is cleared.
+        let Shape::Yard {
+            cell: bank_cell,
+            layer: bank_layer,
+            ..
+        } = of(Part::SeaCut).next().unwrap().shape
+        else {
+            unreachable!()
+        };
+        assert_eq!(
+            yard_dig_refused(&sites, &builds.pieces, bank_cell, bank_layer),
+            Some(Refused::Clearing)
+        );
+        // Dug as any cell: the core's rule on the pack, the save's edit.
+        let carried = Slots::default();
+        let taken = pbd_core::accept::edit(
+            pbd_core::accept::Ask {
+                cell,
+                layer: usize::from(layer),
+                material: Material::Air,
+                was: Material::Dirt,
+                lamp_in_column: false,
+                hands: pbd_core::accept::Hands::Take,
+            },
+            &carried,
+            || Item::Block(Material::Dirt),
+        )
+        .unwrap();
+        assert_eq!(taken.floats, Some(Item::Block(Material::Dirt)), "its goods");
+        assert!(save.accept(
+            pbd_core::edits::Edit {
+                cell,
+                layer,
+                material: Material::Air,
+            },
+            None,
+            &taken.slots
+        ));
+        assert!(record_yard_dig(
+            &mut save,
+            &mut builds,
+            &sites,
+            cell,
+            layer,
+            &taken.slots
+        ));
+        assert_eq!(
+            stage_count(&charted, &builds.pieces, Stage::Clear),
+            (1, 360)
+        );
+        assert_eq!(line(&sites, &builds), "Clear the dig site 1/360");
+        assert!(
+            !record_yard_dig(&mut save, &mut builds, &sites, cell, layer, &taken.slots),
+            "dug once"
+        );
+        // The gate waits on the clearing, the staging on the yard.
+        let gate = of(Part::Gate).next().unwrap().clone();
+        assert_eq!(
+            yard_refusal(&sites, id, &builds.pieces, &gate),
+            Some(Refused::Clearing)
+        );
+        assert_eq!(
+            Refused::Clearing.text().to_string(),
+            "Finish clearing first"
+        );
+        let rest: Vec<Piece> = of(Part::Dig).skip(1).cloned().collect();
+        assert!(builds.place(&mut save, rest));
+        assert_eq!(stage(&charted, &builds.pieces), Stage::Structure);
+        assert_eq!(
+            yard_dig_refused(&sites, &builds.pieces, bank_cell, bank_layer),
+            Some(Refused::Gate),
+            "the bank waits on the gate"
+        );
+        let bay = of(Part::Scaffold).next().unwrap().clone();
+        assert_eq!(
+            yard_refusal(&sites, id, &builds.pieces, &bay),
+            Some(Refused::Yard)
+        );
+        assert_eq!(Refused::Yard.text().to_string(), "Finish the yard first");
+        // The gate built from the pack's goods.
+        assert_eq!(yard_refusal(&sites, id, &builds.pieces, &gate), None);
+        let cost = data.costs.cost_of(&gate, data.tun.cost_scale).unwrap();
+        assert!(!cost.is_empty());
+        let mut pack = Slots::default();
+        for (good, n) in &cost {
+            pack.give(pbd_core::station::item_named(good).unwrap(), *n as u16);
+        }
+        let short = take_goods(&Slots::default(), &cost);
+        assert!(short.is_err(), "an empty pack builds nothing");
+        let after = take_goods(&pack, &cost).unwrap();
+        assert!(builds.place_with_hands(&mut save, gate.clone(), &after));
+        assert_eq!(after, Slots::default(), "the goods spent");
+        assert_eq!(
+            yard_dig_refused(&sites, &builds.pieces, bank_cell, bank_layer),
+            None,
+            "the bank opens behind the gate"
+        );
+        assert!(line(&sites, &builds).starts_with("Build the yard 1/"));
+        save.drain();
+        drop(save);
+        // A restart: the dug cell, the dig pieces and the gate come back.
+        let reopened = WorldSave::open(root.clone(), crate::saves::list(&root)[0].clone());
+        let mut sites = Sites::default();
+        sites.follow(&reopened);
+        let mut builds = crate::builds::Builds::default();
+        builds.follow_save(&reopened);
+        assert_eq!(sites.by_id[&id].body, body);
+        assert_eq!(
+            reopened.edits.for_cell(cell),
+            &[(layer, Material::Air)],
+            "the dug cell"
+        );
+        assert!(pbd_core::building::site::is_built(&builds.pieces, &first));
+        assert!(pbd_core::building::site::is_built(&builds.pieces, &gate));
+        assert_eq!(stage(&charted, &builds.pieces), Stage::Structure);
         let _ = std::fs::remove_dir_all(&root);
     }
 

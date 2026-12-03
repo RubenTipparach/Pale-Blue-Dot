@@ -19,6 +19,7 @@ pub mod planner;
 pub mod presets;
 pub mod rules;
 pub mod scaffold;
+pub mod shipyard;
 pub mod site;
 pub mod wall;
 pub mod well;
@@ -183,6 +184,16 @@ pub enum Shape {
         top: u16,
         part: crate::automation::aqueduct::Part,
     },
+    /// A shipyard's piece in `cell` on `layer` (`vehicle-yards` design 10):
+    /// a dug cell, a dock wall on the edge to `across`, the gate across the
+    /// mouth toward `across`, a rail toward `across`, or a piece in the cell
+    /// itself (`across` the cell).
+    Yard {
+        cell: u32,
+        across: u32,
+        layer: u16,
+        part: shipyard::Part,
+    },
 }
 
 /// A piece's class: what the slot rule and the palette speak of.
@@ -201,6 +212,7 @@ pub enum Class {
     Tower,
     Well,
     Aqueduct,
+    Yard,
 }
 
 impl Class {
@@ -220,6 +232,7 @@ impl Class {
             Class::Tower => "tower",
             Class::Well => "well",
             Class::Aqueduct => "aqueduct",
+            Class::Yard => "yard",
         }
     }
 }
@@ -240,6 +253,7 @@ impl Shape {
             Shape::Tower { .. } => Class::Tower,
             Shape::Well { .. } => Class::Well,
             Shape::Aqueduct { .. } => Class::Aqueduct,
+            Shape::Yard { .. } => Class::Yard,
         }
     }
 
@@ -254,7 +268,8 @@ impl Shape {
             | Shape::Roof { layer, .. }
             | Shape::Door { layer, .. }
             | Shape::Beam { layer, .. }
-            | Shape::Well { layer, .. } => *layer,
+            | Shape::Well { layer, .. }
+            | Shape::Yard { layer, .. } => *layer,
             Shape::Furniture { layer, .. } => *layer,
             Shape::Rampart { base, .. }
             | Shape::Tower { base, .. }
@@ -275,6 +290,8 @@ impl Shape {
             | Shape::Aqueduct { cell, .. } => vec![*cell],
             Shape::Stair { foot, head, .. } => vec![*foot, *head],
             Shape::Post { cells, .. } => cells.to_vec(),
+            Shape::Yard { cell, across, .. } if across == cell => vec![*cell],
+            Shape::Yard { cell, across, .. } => vec![*cell, *across],
             Shape::Roof { cells, .. } => cells.clone(),
             Shape::Beam { a, b, .. } => {
                 let mut cells: Vec<u32> = a.iter().chain(b).copied().collect();
@@ -320,6 +337,12 @@ impl Shape {
             Shape::Aqueduct {
                 cell, base, part, ..
             } => format!("aqueduct:{cell}:{}:{base}", part.id()),
+            Shape::Yard {
+                cell,
+                across,
+                layer,
+                part,
+            } => format!("yard:{cell}:{across}:{}:{layer}", part.id()),
         }
     }
 

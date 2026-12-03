@@ -54,4 +54,15 @@
         (id: "well", roofed: false),
         (id: "well-house", roofed: true),
     ],
+    // The yards' fixed blueprints (vehicle-yards design 8 to 10), used
+    // exactly as drawn. The shipyard: a basin `basin_cells` along a row by
+    // `basin_rows` rows (10 by 5, about 28 by 13 m), its floor
+    // `basin_layers` below the sea, its coping `coping_layers` over it, and
+    // staging down both long sides with a board walk every `walk_layers`
+    // layers (a storey, for headroom). Built in three stages: dig, yard,
+    // scaffolding. Recommendations taken (ask only with screenshots).
+    yards: [
+        (id: "shipyard", kind: Shipyard, basin_cells: 10, basin_rows: 5, basin_layers: 7,
+            coping_layers: 1, walk_layers: 3),
+    ],
 )

@@ -112,4 +112,20 @@
         pier: (Mallet, [("stone", 10), ("gravel", 2)]),
         arch: (Mallet, [("stone", 8)]),
     ),
+    // The shipyard (vehicle-yards design 10), first guesses (recommendation
+    // taken, ask only with screenshots). Its basin, coping and seaward bank
+    // are dug with the pick, the cell's own goods to the pack, and cost
+    // nothing; a dock wall is one edge, floor to coping; a rail one cell's
+    // length; a scaffold bay one basin cell's staging, floor to coping.
+    yards: (
+        dig: (Mallet, []),
+        dock_floor: (Mallet, [("stone", 4), ("gravel", 2)]),
+        dock_wall: (Mallet, [("stone", 12), ("cement", 2)]),
+        caisson_gate: (Hammer, [("log", 12), ("planks", 24), ("iron-ingot", 6), ("rope", 2)]),
+        keel_block: (Hammer, [("log", 2), ("planks", 2)]),
+        crane_rail: (Hammer, [("iron-ingot", 2), ("planks", 1)]),
+        pump_house: (Mallet, [("stone", 16), ("planks", 6), ("iron-ingot", 2), ("cement", 2)]),
+        yard_office: (Hammer, [("planks", 16), ("log", 6), ("stone", 6)]),
+        scaffold_bay: (Hammer, [("planks", 6), ("rope", 1)]),
+    ),
 )

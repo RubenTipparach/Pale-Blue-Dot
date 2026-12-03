@@ -101,6 +101,11 @@ pub struct SiteBody {
     /// before yards, which read unchanged.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub yard: Option<super::yard::YardKind>,
+    /// A shipyard's plan (`vehicle-yards` design 10): its pieces are laid
+    /// from it, and `plan` is empty. Absent from every site set out before
+    /// shipyards, which read unchanged.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shipyard: Option<super::shipyard::ShipyardPlan>,
     /// The cost table it was set out under (`townsfolk` design 41b): 0, the
     /// table before cement (`building_costs_v0.ron`), for every site set
     /// out before there was a choice, so what is still to build, and what
@@ -324,6 +329,9 @@ pub fn check_world(
                     inside.iter().all(|&c| blocks(c))
                 }
                 Shape::Roof { .. } => false,
+                // A shipyard is dug into the ground it stands on: its order
+                // is the stages' (`vehicle-yards` design 10).
+                Shape::Yard { .. } => false,
                 // A well's shaft and lining are dug into the ground.
                 Shape::Well {
                     part: super::well::Part::Shaft | super::well::Part::Lining,

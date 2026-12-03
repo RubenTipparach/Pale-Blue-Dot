@@ -1,0 +1,537 @@
+//! The shipyard, built in three stages (`vehicle-yards` design 10; the
+//! owner, 2026-12-03: "stage 1: clear out the dig site, stage 2: build the
+//! ship yard structure, stage 3: build scaffolding"). A fixed blueprint
+//! (`blueprints.ron`, `yards`) set out by the ocean rule
+//! (`vehicle::hex_ship::site`) and built piece by piece as a well is
+//! (`building::well`): its basin dug one cell a piece with the pick, then
+//! the dock's walls, floor, caisson gate, keel blocks, crane rails, pump
+//! house and office from the pack, then the staging down both long sides.
+//!
+//! The blueprint is drawn on a plan grid: the basin `basin_cells` along a
+//! row and `basin_rows` rows, its seaward end at plan `+x` (side 0), a ring
+//! of coping round it but for the mouth, where the gate stands. Turned and
+//! laid onto the planet's cells by [`PlanCells`], as a house's plan is.
+//!
+//! What stage a site is at is read from its pieces ([`super::yard::stage`]),
+//! never stored beside them.
+
+use super::plan::{Hex, PlanCells, middle, step};
+use super::presets::{Footprint, cells_of};
+use super::scaffold::Bay;
+use super::yard::{Stage, YardKind};
+use super::{Piece, Shape};
+use serde::{Deserialize, Serialize};
+use std::collections::{BTreeMap, BTreeSet};
+
+/// The kit every shipyard piece is recorded with: the costs' `yards` row
+/// is read by the piece's part, and the cut draws each part in its own
+/// textures.
+pub const YARD_KIT: &str = "yard";
+
+/// A shipyard piece. Ids never renamed once shipped: they are in a piece's
+/// slot, and so in its record id.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Deserialize, Serialize)]
+pub enum Part {
+    /// One cell of earth dug out of the basin or the coping (stage 1).
+    Dig,
+    /// One cell of the seaward bank, dug only once the gate stands
+    /// (stage 2).
+    SeaCut,
+    /// The dock's stone floor in a basin cell (stage 2).
+    DockFloor,
+    /// The stepped stone dock wall on the edge between a basin cell and the
+    /// coping (stage 2), from the floor up to the coping.
+    DockWall,
+    /// The caisson gate across the basin's mouth (stage 2, a baked model).
+    Gate,
+    /// The timber keel blocks on the floor (stage 2, a baked model).
+    KeelBlock,
+    /// A length of the gantry crane's rail along a coping (stage 2).
+    CraneRail,
+    /// The pump house that empties the dock (stage 2, a baked model).
+    PumpHouse,
+    /// The yard office where the ship builder opens (stage 2, a baked
+    /// model).
+    Office,
+    /// A bay of staging down a long side, floor to coping (stage 3).
+    Scaffold,
+}
+
+impl Part {
+    pub const ALL: [Part; 10] = [
+        Part::Dig,
+        Part::SeaCut,
+        Part::DockFloor,
+        Part::DockWall,
+        Part::Gate,
+        Part::KeelBlock,
+        Part::CraneRail,
+        Part::PumpHouse,
+        Part::Office,
+        Part::Scaffold,
+    ];
+
+    /// Its id in slots and in the locale file's `build.piece.*`.
+    pub fn id(self) -> &'static str {
+        match self {
+            Part::Dig => "yard-dig",
+            Part::SeaCut => "yard-sea-cut",
+            Part::DockFloor => "dock-floor",
+            Part::DockWall => "dock-wall",
+            Part::Gate => "caisson-gate",
+            Part::KeelBlock => "keel-block",
+            Part::CraneRail => "crane-rail",
+            Part::PumpHouse => "pump-house",
+            Part::Office => "yard-office",
+            Part::Scaffold => "yard-scaffold",
+        }
+    }
+
+    /// The stage it is built in.
+    pub fn stage(self) -> Stage {
+        match self {
+            Part::Dig => Stage::Clear,
+            Part::Scaffold => Stage::Scaffold,
+            _ => Stage::Structure,
+        }
+    }
+
+    /// Whether it is dug rather than built: struck with the pick, its
+    /// cell's goods to the pack, paid for with nothing.
+    pub fn dug(self) -> bool {
+        matches!(self, Part::Dig | Part::SeaCut)
+    }
+}
+
+/// A yard preset (`blueprints.ron`, `yards`): its id is saved in a site's
+/// record and never renamed; its name is `blueprint.preset.<id>`.
+#[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct YardPreset {
+    pub id: String,
+    pub kind: YardKind,
+    /// The basin: cells along a row, and rows (odd, so the keel blocks
+    /// have a middle row).
+    pub basin_cells: i32,
+    pub basin_rows: i32,
+    /// How far the basin's floor is below the sea, layers.
+    pub basin_layers: u16,
+    /// How far the coping stands over the sea, layers.
+    pub coping_layers: u16,
+    /// The staging's board walks: one every this many layers up from the
+    /// floor.
+    pub walk_layers: u16,
+}
+
+impl YardPreset {
+    pub fn validate(&self) -> Result<(), String> {
+        let id = &self.id;
+        if self.basin_cells < 4 || self.basin_rows < 3 || self.basin_rows % 2 == 0 {
+            return Err(format!(
+                "yard {id}: a basin is at least 4 cells by 3 rows, the rows odd"
+            ));
+        }
+        if self.basin_layers == 0 || self.coping_layers == 0 {
+            return Err(format!(
+                "yard {id}: basin_layers and coping_layers above zero"
+            ));
+        }
+        if self.walk_layers < 2 {
+            return Err(format!("yard {id}: walk_layers at least 2, for headroom"));
+        }
+        Ok(())
+    }
+
+    /// The basin's floor (its lowest dug layer) under a sea whose first air
+    /// layer is `sea`.
+    pub fn floor(&self, sea: u16) -> u16 {
+        sea.saturating_sub(self.basin_layers)
+    }
+
+    /// The coping's layer: the yard's ground, where its walls end.
+    pub fn top(&self, sea: u16) -> u16 {
+        sea + self.coping_layers
+    }
+
+    /// The layers the staging's board walks are on, floor up, under the
+    /// coping.
+    pub fn walks(&self, sea: u16) -> Vec<u16> {
+        let (floor, top) = (self.floor(sea), self.top(sea));
+        (1..)
+            .map(|k| floor + k * self.walk_layers)
+            .take_while(|&l| l < top)
+            .collect()
+    }
+}
+
+/// The shipped shipyard preset (`blueprints.ron`), read once: what the cut
+/// stands the dock's walls and gate up to.
+pub fn shipped() -> Option<&'static YardPreset> {
+    static SHIPPED: std::sync::OnceLock<super::presets::Presets> = std::sync::OnceLock::new();
+    SHIPPED
+        .get_or_init(super::presets::Presets::shipped)
+        .yards
+        .iter()
+        .find(|y| y.kind == YardKind::Shipyard)
+}
+
+/// A shipyard set out on a site (the `building-site` record's `shipyard`).
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
+pub struct ShipyardPlan {
+    /// The preset, `shipyard`.
+    pub preset: String,
+    /// The first air layer over the sea when it was set out.
+    pub sea: u16,
+    /// The first air layer over the ground in each cell of the footprint
+    /// when it was set out: what is dug.
+    pub ground: BTreeMap<u32, u16>,
+}
+
+/// The blueprint on the plan grid, before it is turned and laid down.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Layout {
+    pub basin: Vec<Hex>,
+    /// The basin's cells at its seaward end: the bank dug behind the gate.
+    pub seaward: BTreeSet<Hex>,
+    /// The ring round the basin but for the mouth.
+    pub coping: Vec<Hex>,
+    /// The coping's two long rows, where the crane rails run.
+    pub long: BTreeSet<Hex>,
+    /// The cells beyond the mouth: the sea the yard opens onto.
+    pub mouth: Vec<Hex>,
+    /// The middle row's seaward cell, where the gate stands.
+    pub gate: Hex,
+    pub pump_house: Hex,
+    pub office: Hex,
+    pub keel: Vec<Hex>,
+}
+
+/// A plan cell's distance seaward, for the yard's order.
+fn x_of(c: Hex) -> f32 {
+    middle(c).0
+}
+
+/// The blueprint's cells (design 8 and 10).
+pub fn layout(p: &YardPreset) -> Layout {
+    let basin = cells_of(Footprint::Rect(p.basin_cells, p.basin_rows));
+    let inside: BTreeSet<Hex> = basin.iter().copied().collect();
+    let (r0, r1) = (
+        basin.iter().map(|c| c.1).min().unwrap_or(0),
+        basin.iter().map(|c| c.1).max().unwrap_or(0),
+    );
+    let mid_row = (r0 + r1) / 2;
+    let seaward: BTreeSet<Hex> = basin
+        .iter()
+        .copied()
+        .filter(|&c| !inside.contains(&step(c, 0)))
+        .collect();
+    let ring: BTreeSet<Hex> = basin
+        .iter()
+        .flat_map(|&c| (0..6u8).map(move |d| step(c, d)))
+        .filter(|c| !inside.contains(c))
+        .collect();
+    // A ring cell is the mouth when every basin cell beside it is at the
+    // seaward end.
+    let is_mouth = |n: Hex| {
+        (0..6u8)
+            .map(|d| step(n, d))
+            .filter(|c| inside.contains(c))
+            .all(|c| seaward.contains(&c))
+    };
+    let mut mouth: Vec<Hex> = ring.iter().copied().filter(|&n| is_mouth(n)).collect();
+    let mut coping: Vec<Hex> = ring.iter().copied().filter(|&n| !is_mouth(n)).collect();
+    let by_x = |a: &Hex, b: &Hex| x_of(*a).total_cmp(&x_of(*b)).then(a.cmp(b));
+    mouth.sort_by(by_x);
+    coping.sort_by(by_x);
+    let long: BTreeSet<Hex> = coping
+        .iter()
+        .copied()
+        .filter(|c| c.1 < r0 || c.1 > r1)
+        .collect();
+    let row = |r: i32| {
+        let mut cells: Vec<Hex> = basin.iter().copied().filter(|c| c.1 == r).collect();
+        cells.sort_by(by_x);
+        cells
+    };
+    let middle_row = row(mid_row);
+    let gate = *middle_row.last().unwrap_or(&(0, 0));
+    let landward = *middle_row.first().unwrap_or(&(0, 0));
+    let pump_house = step(landward, 3);
+    let office = coping
+        .iter()
+        .copied()
+        .filter(|c| c.1 == r0 - 1)
+        .min_by(by_x)
+        .unwrap_or(step(landward, 4));
+    let keel = middle_row
+        .iter()
+        .copied()
+        .filter(|c| !seaward.contains(c))
+        .collect();
+    let mut basin = basin;
+    basin.sort_by(by_x);
+    Layout {
+        basin,
+        seaward,
+        coping,
+        long,
+        mouth,
+        gate,
+        pump_house,
+        office,
+        keel,
+    }
+}
+
+impl Layout {
+    /// The cells a site's ground is read in: the basin and its coping.
+    pub fn footprint(&self) -> Vec<Hex> {
+        self.basin.iter().chain(&self.coping).copied().collect()
+    }
+
+    /// How far from the plan's origin the blueprint reaches, cells.
+    pub fn reach(&self) -> i32 {
+        self.basin
+            .iter()
+            .chain(&self.coping)
+            .chain(&self.mouth)
+            .map(|&c| super::plan::distance(c))
+            .max()
+            .unwrap_or(0)
+            + 1
+    }
+
+    /// The sides of basin cell `c` that face a long coping row.
+    pub fn long_sides(&self, c: Hex) -> Vec<u8> {
+        (0..6u8)
+            .filter(|&d| self.long.contains(&step(c, d)))
+            .collect()
+    }
+}
+
+/// The blueprint's cells laid on the planet: the plan cells by key.
+pub struct Laid {
+    pub layout: Layout,
+    pub keys: BTreeMap<Hex, u32>,
+}
+
+/// Lay `layout` with `cells` (the site's origin and turn): every cell it
+/// names, the mouth and the cells across its walls and rails among them.
+pub fn lay(preset: &YardPreset, cells: &PlanCells) -> Result<Laid, String> {
+    let layout = layout(preset);
+    let mut keys = BTreeMap::new();
+    let mut want: BTreeSet<Hex> = layout.footprint().into_iter().collect();
+    want.extend(layout.mouth.iter().copied());
+    want.extend(layout.coping.iter().map(|&c| step(c, 0)));
+    for c in want {
+        keys.insert(c, cells.key(c)?);
+    }
+    Ok(Laid { layout, keys })
+}
+
+impl Laid {
+    fn key(&self, c: Hex) -> u32 {
+        self.keys[&c]
+    }
+
+    /// The footprint's keys, for the ground read at set-out.
+    pub fn footprint(&self) -> Vec<u32> {
+        self.layout
+            .footprint()
+            .into_iter()
+            .map(|c| self.key(c))
+            .collect()
+    }
+
+    /// The mouth's keys: the cells whose water must be the ocean.
+    pub fn mouth(&self) -> Vec<u32> {
+        self.layout.mouth.iter().map(|&c| self.key(c)).collect()
+    }
+
+    /// The staging's bays for the scaffold piece in basin cell `cell`:
+    /// one on each of its edges to a long coping row, the coping inside
+    /// and the basin outside, so the boards stand out from the dock wall.
+    pub fn bays(&self, cell: u32) -> Vec<Bay> {
+        let Some((&c, _)) = self.keys.iter().find(|&(_, &k)| k == cell) else {
+            return Vec::new();
+        };
+        self.layout
+            .long_sides(c)
+            .into_iter()
+            .map(|d| Bay {
+                inside: self.key(step(c, d)),
+                outside: cell,
+            })
+            .collect()
+    }
+}
+
+fn piece(cell: u32, across: u32, layer: u16, part: Part) -> Piece {
+    Piece::new(
+        YARD_KIT,
+        Shape::Yard {
+            cell,
+            across,
+            layer,
+            part,
+        },
+    )
+}
+
+/// The pieces of a shipyard, in the order they are built (design 10):
+/// stage 1's dig pieces from the top layer down, landward first; then the
+/// gate, the seaward bank behind it from the top down, the floor, the
+/// walls, the keel blocks, the rails, the pump house and the office; then
+/// the staging's bays. A cell whose ground is not known digs nothing.
+pub fn pieces(preset: &YardPreset, plan: &ShipyardPlan, laid: &Laid) -> Vec<Piece> {
+    let l = &laid.layout;
+    let (floor, top) = (preset.floor(plan.sea), preset.top(plan.sea));
+    let ground = |c: Hex| plan.ground.get(&laid.key(c)).copied();
+    // Stage 1: the basin but its seaward end down to the floor, the coping
+    // down to its layer.
+    let mut dig: Vec<(u16, f32, Hex)> = Vec::new();
+    for &c in &l.basin {
+        if l.seaward.contains(&c) {
+            continue;
+        }
+        for layer in floor..ground(c).unwrap_or(floor) {
+            dig.push((layer, x_of(c), c));
+        }
+    }
+    for &c in &l.coping {
+        for layer in top..ground(c).unwrap_or(top) {
+            dig.push((layer, x_of(c), c));
+        }
+    }
+    dig.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.total_cmp(&b.1)).then(a.2.cmp(&b.2)));
+    let mut out: Vec<Piece> = dig
+        .into_iter()
+        .map(|(layer, _, c)| {
+            let k = laid.key(c);
+            piece(k, k, layer, Part::Dig)
+        })
+        .collect();
+    // Stage 2: the gate first, then the bank behind it.
+    let gate = laid.key(l.gate);
+    out.push(piece(gate, laid.key(step(l.gate, 0)), floor, Part::Gate));
+    let mut bank: Vec<(u16, Hex)> = l
+        .seaward
+        .iter()
+        .flat_map(|&c| (floor..ground(c).unwrap_or(floor)).map(move |layer| (layer, c)))
+        .collect();
+    bank.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
+    out.extend(bank.into_iter().map(|(layer, c)| {
+        let k = laid.key(c);
+        piece(k, k, layer, Part::SeaCut)
+    }));
+    for &c in &l.basin {
+        let k = laid.key(c);
+        out.push(piece(k, k, floor, Part::DockFloor));
+    }
+    let coping: BTreeSet<Hex> = l.coping.iter().copied().collect();
+    for &c in &l.basin {
+        for d in 0..6u8 {
+            let n = step(c, d);
+            if coping.contains(&n) {
+                out.push(piece(laid.key(c), laid.key(n), floor, Part::DockWall));
+            }
+        }
+    }
+    for &c in &l.keel {
+        let k = laid.key(c);
+        out.push(piece(k, k, floor, Part::KeelBlock));
+    }
+    for &c in &l.coping {
+        if l.long.contains(&c) && c != l.office {
+            out.push(piece(
+                laid.key(c),
+                laid.key(step(c, 0)),
+                top,
+                Part::CraneRail,
+            ));
+        }
+    }
+    let pump = laid.key(l.pump_house);
+    out.push(piece(
+        pump,
+        laid.key(step(l.pump_house, 0)),
+        top,
+        Part::PumpHouse,
+    ));
+    let office = laid.key(l.office);
+    out.push(piece(
+        office,
+        laid.key(step(l.office, 0)),
+        top,
+        Part::Office,
+    ));
+    // Stage 3: a bay down each long side's basin cell.
+    for &c in &l.basin {
+        if !l.long_sides(c).is_empty() {
+            let k = laid.key(c);
+            out.push(piece(k, k, floor, Part::Scaffold));
+        }
+    }
+    out
+}
+
+/// A shipyard site's record body, set out with `yard` on it.
+pub fn site_body(
+    preset: &YardPreset,
+    plan: ShipyardPlan,
+    origin: u32,
+    turn: u8,
+) -> super::site::SiteBody {
+    super::site::SiteBody {
+        name: format!("blueprint.preset.{}", preset.id),
+        preset: None,
+        plan: super::plan::Plan::new(YARD_KIT),
+        chart: super::site::SiteChart {
+            origin,
+            turn,
+            base: preset.top(plan.sea),
+        },
+        marked: BTreeMap::new(),
+        scaffold: BTreeSet::new(),
+        cleared: false,
+        wall: None,
+        well: None,
+        aqueduct: None,
+        yard: Some(preset.kind),
+        shipyard: Some(plan),
+        bill: super::site::BILL_CEMENT,
+    }
+}
+
+/// The `PlanCells` a shipyard site is laid with, on `patch`.
+pub fn plan_cells<'a>(
+    patch: &'a crate::settlement::chart::Patch,
+    preset: &YardPreset,
+    origin: u32,
+    turn: u8,
+) -> Option<PlanCells<'a>> {
+    let at = patch.keys.iter().position(|&k| k == origin)?;
+    Some(PlanCells::new(
+        patch,
+        at,
+        usize::from(turn % 6),
+        layout(preset).reach(),
+    ))
+}
+
+/// A shipyard site's pieces where it stands, with the patch its origin is
+/// on: `None` where its preset is unknown or it does not chart.
+pub fn site_pieces(
+    body: &super::site::SiteBody,
+    presets: &super::presets::Presets,
+    patch: &crate::settlement::chart::Patch,
+) -> Option<Vec<Piece>> {
+    let plan = body.shipyard.as_ref()?;
+    let preset = presets.yard(&plan.preset)?;
+    let cells = plan_cells(patch, preset, body.chart.origin, body.chart.turn)?;
+    let laid = lay(preset, &cells).ok()?;
+    Some(pieces(preset, plan, &laid))
+}
+
+#[cfg(test)]
+mod tests;

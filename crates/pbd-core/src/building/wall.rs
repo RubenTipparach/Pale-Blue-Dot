@@ -565,6 +565,24 @@ pub fn site_pieces(
     tun: &Tunables,
     cells: &Cells,
 ) -> Option<Charted> {
+    // A shipyard's pieces, laid from its plan (`vehicle-yards` design 10).
+    if body.shipyard.is_some() {
+        return Some(
+            super::shipyard::site_pieces(body, presets, cells.patch)?
+                .into_iter()
+                .enumerate()
+                .map(|(n, p)| {
+                    (
+                        PlanPiece::Line {
+                            at: 0,
+                            part: n as u16,
+                        },
+                        p,
+                    )
+                })
+                .collect(),
+        );
+    }
     if let Some(wall) = &body.wall {
         let preset = presets.wall(&wall.preset)?;
         let line = trace(wall);
@@ -634,6 +652,7 @@ pub fn site_body(plan: WallPlan, name: &str) -> super::site::SiteBody {
         well: None,
         aqueduct: None,
         yard: None,
+        shipyard: None,
     }
 }
 

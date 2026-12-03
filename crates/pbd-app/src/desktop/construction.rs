@@ -58,6 +58,9 @@ pub enum Traced {
     Well(String),
     /// An aqueduct (`early-automation` design 16), wood or stone.
     Aqueduct(pbd_core::automation::aqueduct::Build),
+    /// A yard's fixed blueprint (`vehicle-yards` design 8, 10): the
+    /// shipyard, set out by the ocean rule.
+    Yard(String),
 }
 
 /// The wall being staked out in build mode (design 15): its stakes so far,
@@ -144,6 +147,9 @@ pub struct Target {
     pub site: u64,
     pub piece: Piece,
     pub act: Act,
+    /// A staged yard's piece not to be built yet, and why (`vehicle-yards`
+    /// design 10): F says so.
+    pub held: Option<pbd_core::building::yard::Refused>,
 }
 
 /// The strike's work: the piece being struck, its strokes so far, and the
@@ -425,10 +431,18 @@ pub fn choices(
         .chain([
             Traced::Aqueduct(pbd_core::automation::aqueduct::Build::Wood),
             Traced::Aqueduct(pbd_core::automation::aqueduct::Build::Stone),
-        ]);
+        ])
+        // The shipyard (`vehicle-yards` design 10).
+        .chain(
+            data.presets
+                .yards
+                .iter()
+                .filter(|y| y.kind.needs_ocean())
+                .map(|y| Traced::Yard(y.id.clone())),
+        );
     for t in traced {
         let id = match &t {
-            Traced::Wall(id) | Traced::Well(id) => id.clone(),
+            Traced::Wall(id) | Traced::Well(id) | Traced::Yard(id) => id.clone(),
             Traced::Aqueduct(b) => b.kit().to_string(),
         };
         list.push(InHand {
@@ -698,25 +712,70 @@ pub fn draw_ghosts(
             cells: &cells,
             ground: &ground,
         };
-        let mut groups: BTreeMap<u8, Vec<&Piece>> = BTreeMap::new();
+        let mut groups: BTreeMap<u8, Vec<Piece>> = BTreeMap::new();
+        // A staged yard's stage, and the top dig piece left in each cell
+        // (`vehicle-yards` design 10).
+        let staged = site.body.shipyard.is_some().then(|| {
+            pbd_core::building::yard::stage(site.charted.iter().map(|(_, p)| p), &builds.pieces)
+        });
+        let mut dig_top: BTreeMap<u32, u16> = BTreeMap::new();
+        for (_, piece) in &site.charted {
+            if let Shape::Yard {
+                cell, layer, part, ..
+            } = piece.shape
+                && part.dug()
+                && !is_built(&builds.pieces, piece)
+            {
+                let top = dig_top.entry(cell).or_insert(layer);
+                *top = (*top).max(layer);
+            }
+        }
         for (_, piece) in &site.charted {
             // A piece fading in is drawn as itself, not as its ghost.
             if is_built(&builds.pieces, piece) || fading.started == Some(piece.id()) {
                 continue;
             }
-            let ready = buildable(&rules, &standing, piece);
+            let ready = buildable(&rules, &standing, piece)
+                && staged.is_none_or(|now| {
+                    pbd_core::building::yard::may_build_in(
+                        now,
+                        site.charted.iter().map(|(_, p)| p),
+                        &builds.pieces,
+                        piece,
+                    )
+                    .is_ok()
+                });
+            // A dug cell is the ground's own hole: the one to dig next in
+            // its cell is shown by a slab on its top, the rest not at all.
+            if let Shape::Yard {
+                cell, layer, part, ..
+            } = piece.shape
+                && part.dug()
+            {
+                if ready && dig_top.get(&cell) == Some(&layer) {
+                    groups.entry(0).or_default().push(Piece::new(
+                        "stone",
+                        Shape::Floor {
+                            cell,
+                            layer: layer + 1,
+                        },
+                    ));
+                }
+                continue;
+            }
             groups
                 .entry(if ready { 0 } else { 1 })
                 .or_default()
-                .push(piece);
+                .push(piece.clone());
         }
         for piece in site.body.marked.values() {
             if is_built(&builds.pieces, piece) {
-                groups.entry(2).or_default().push(piece);
+                groups.entry(2).or_default().push(piece.clone());
             }
         }
         let anchor = site.body.chart.origin;
         for (group, pieces) in groups {
+            let pieces: Vec<&Piece> = pieces.iter().collect();
             let Some(c) = cut(
                 &cells,
                 anchor,
@@ -908,42 +967,52 @@ fn aimed_target(
             cells: &cells,
             ground: &ground,
         };
-        let mut consider = |piece: &Piece, act: Act| {
-            let Some(at) = reference(piece) else {
-                return;
+        let mut consider =
+            |piece: &Piece, act: Act, held: Option<pbd_core::building::yard::Refused>| {
+                let Some(at) = reference(piece) else {
+                    return;
+                };
+                let to = at - eye;
+                let dist = to.length();
+                if dist > data.tun.reach_m + 1.0 {
+                    return;
+                }
+                let off = 1.0 - to.normalize_or_zero().dot(look);
+                if off > 0.08 {
+                    return;
+                }
+                let score = off * 10.0 + dist * 0.05;
+                if best.as_ref().is_none_or(|(s, _)| score < *s) {
+                    best = Some((
+                        score,
+                        Target {
+                            site: *id,
+                            piece: piece.clone(),
+                            act,
+                            held,
+                        },
+                    ));
+                }
             };
-            let to = at - eye;
-            let dist = to.length();
-            if dist > data.tun.reach_m + 1.0 {
-                return;
-            }
-            let off = 1.0 - to.normalize_or_zero().dot(look);
-            if off > 0.08 {
-                return;
-            }
-            let score = off * 10.0 + dist * 0.05;
-            if best.as_ref().is_none_or(|(s, _)| score < *s) {
-                best = Some((
-                    score,
-                    Target {
-                        site: *id,
-                        piece: piece.clone(),
-                        act,
-                    },
-                ));
-            }
-        };
         // Marked pieces come down top first.
         if let Some(next) = pbd_core::building::site::next_down(&site.body.marked, &standing)
             && is_built(&builds.pieces, next)
         {
-            consider(next, Act::TakeDown);
+            consider(next, Act::TakeDown, None);
         }
         if !site.body.marked.is_empty() {
             continue;
         }
+        // A staged yard's stage, read once (`vehicle-yards` design 10).
+        let staged = site.body.shipyard.is_some().then(|| {
+            pbd_core::building::yard::stage(site.charted.iter().map(|(_, p)| p), &builds.pieces)
+        });
         for (_, piece) in &site.charted {
             if is_built(&builds.pieces, piece) {
+                continue;
+            }
+            // Out of reach: not asked about.
+            if reference(piece).is_some_and(|at| at.distance(eye) > data.tun.reach_m + 1.0) {
                 continue;
             }
             match piece.shape {
@@ -951,12 +1020,23 @@ fn aimed_target(
                     if carried.count(Item::Good(kind.good())) > 0
                         && can_place(&rules, &standing, piece).is_ok()
                     {
-                        consider(piece, Act::Fill);
+                        consider(piece, Act::Fill, None);
                     }
                 }
                 _ => {
                     if buildable(&rules, &standing, piece) {
-                        consider(piece, Act::Build);
+                        // A piece of a later stage is offered, and F says
+                        // why it waits.
+                        let held = staged.and_then(|now| {
+                            pbd_core::building::yard::may_build_in(
+                                now,
+                                site.charted.iter().map(|(_, p)| p),
+                                &builds.pieces,
+                                piece,
+                            )
+                            .err()
+                        });
+                        consider(piece, Act::Build, held);
                     }
                 }
             }
@@ -1058,6 +1138,39 @@ pub fn strike(
     }
     let now = time.elapsed_secs();
     let planned = setting(save) == BuildingSetting::Planned;
+    // A staged yard's piece that waits on an earlier stage: said on the
+    // press (`vehicle-yards` design 10).
+    if let Some(why) = target.held {
+        idle(&mut striking, &mut shown);
+        if keys.just_pressed(KeyCode::KeyF) {
+            note.say(now, why.text());
+        }
+        return;
+    }
+    // A shipyard's dig piece is dug with the pick, as any cell is; one whose
+    // cell is already open (a cave, an earlier dig) is marked done with F.
+    if let Shape::Yard {
+        cell, layer, part, ..
+    } = target.piece.shape
+        && part.dug()
+    {
+        idle(&mut striking, &mut shown);
+        if keys.just_pressed(KeyCode::KeyF) {
+            let open = super::digging::material_of(&fine, save, (cell, usize::from(layer)))
+                .is_some_and(|m| m == Material::Air || m.is_water() || m.is_lamp());
+            if open {
+                if builds.place_with_hands(save, target.piece.clone(), &hotbar.0) {
+                    info!(
+                        "SHIPYARD {} open cell {cell} layer {layer} marked dug",
+                        target.site
+                    );
+                }
+            } else {
+                note.say(now, tr("shipyard.dig_with_pick"));
+            }
+        }
+        return;
+    }
     // Furniture is set in its slot by hand, on the press.
     if target.act == Act::Fill {
         idle(&mut striking, &mut shown);
@@ -1307,13 +1420,35 @@ pub fn scaffolding(
             }
         }
     }
-    let key = (sites.revision, 0);
+    // A shipyard's staging stands as its bays are built (`vehicle-yards`
+    // design 10): cut again when one is.
+    let yard_bay = |p: &Piece| {
+        matches!(
+            p.shape,
+            Shape::Yard {
+                part: pbd_core::building::shipyard::Part::Scaffold,
+                ..
+            }
+        ) && is_built(&builds.pieces, p)
+    };
+    let bays_built = sites
+        .by_id
+        .values()
+        .filter(|s| s.body.shipyard.is_some())
+        .flat_map(|s| s.charted.iter().map(|(_, p)| p))
+        .filter(|p| yard_bay(p))
+        .count() as u64;
+    let key = (sites.revision, bays_built);
     if *cut_for == Some(key) {
         return;
     }
     *cut_for = Some(key);
     let mut stands = Vec::new();
     for site in sites.by_id.values() {
+        if let Some(plan) = &site.body.shipyard {
+            stands.extend(yard_staging(site, plan, &data, &yard_bay));
+            continue;
+        }
         let cells = Cells::new(&site.patch);
         let Some(at) = site
             .patch
@@ -1351,6 +1486,47 @@ pub fn scaffolding(
         scaffolds.0 = stands;
         builds.revision += 1;
     }
+}
+
+/// A shipyard's staging (`vehicle-yards` design 10): for each scaffold bay
+/// built, the planner's scaffold on its edges to the long copings, a board
+/// walk every `walk_layers` from the floor, its poles on the floor.
+fn yard_staging(
+    site: &SiteShown,
+    plan: &pbd_core::building::shipyard::ShipyardPlan,
+    data: &PlannerData,
+    built: &dyn Fn(&Piece) -> bool,
+) -> Vec<(
+    pbd_core::settlement::pieces::Meshes,
+    pbd_core::settlement::pieces::BuildingSolids,
+)> {
+    use pbd_core::building::shipyard;
+    let Some(preset) = data.presets.yard(&plan.preset) else {
+        return Vec::new();
+    };
+    let origin = site.body.chart.origin;
+    let Some(laid) = shipyard::plan_cells(&site.patch, preset, origin, site.body.chart.turn)
+        .and_then(|pc| shipyard::lay(preset, &pc).ok())
+    else {
+        return Vec::new();
+    };
+    let cells = Cells::new(&site.patch);
+    let bays: Vec<Bay> = site
+        .charted
+        .iter()
+        .map(|(_, p)| p)
+        .filter(|p| built(p))
+        .flat_map(|p| laid.bays(p.shape.cells()[0]))
+        .collect();
+    if bays.is_empty() {
+        return Vec::new();
+    }
+    let floor = preset.floor(plan.sea);
+    preset
+        .walks(plan.sea)
+        .into_iter()
+        .filter_map(|walk| scaffold(&cells, origin, &bays, floor, walk, planet_radius()))
+        .collect()
 }
 
 /// Apply a change saved in the planner (design 7): the new plan charted
@@ -1618,6 +1794,7 @@ pub fn open_from_build_mode(
                     well: None,
                     aqueduct: None,
                     yard: None,
+                    shipyard: None,
                 });
                 planner.editing = Some(0);
                 open_planner(
@@ -1740,10 +1917,16 @@ pub fn paint_hud(
         &data.tun,
     )
     .unwrap_or_default();
+    // A staged yard names its stage and that stage's count (`vehicle-yards`
+    // design 10).
+    let stage_line = pbd_app::construction::yard_stage_line(site, &builds.pieces);
     commands.entity(lines).with_children(|col| {
         col.spawn(
             KitText::new(site_display_name(&site.body.name), ui_kit::TITLE).shadow(ui_kit::INK),
         );
+        if let Some(line) = stage_line {
+            col.spawn(KitText::new(line, ui_kit::TEXT).shadow(ui_kit::INK));
+        }
         col.spawn(
             KitText::new(
                 tr_with(
@@ -1824,6 +2007,7 @@ pub fn set_out_here(
         well: None,
         aqueduct: None,
         yard: None,
+        shipyard: None,
     };
     let id = set_out(save, &body)?;
     if in_hand.0.as_ref() == Some(hand) {
@@ -1957,7 +2141,7 @@ pub fn traced_here(
     (sites, standing): (&Sites, &BTreeMap<u64, Piece>),
     hand: &InHand,
     cell: u32,
-    (place, take): (bool, bool),
+    (place, take, turn): (bool, bool, usize),
 ) -> (TracedShown, Option<u64>) {
     use pbd_core::building::wall::{self, Driven, WallPlan};
     let none = |reason: Option<String>| TracedShown {
@@ -1968,6 +2152,81 @@ pub fn traced_here(
         return (none(None), None);
     };
     match traced {
+        // The shipyard's fixed blueprint, its origin here and turned by the
+        // wheel, by the ocean rule (`vehicle-yards` design 7, 10).
+        Traced::Yard(id) => {
+            use pbd_core::building::shipyard;
+            let Some(preset) = data.presets.yard(id) else {
+                return (none(None), None);
+            };
+            let Some(direction) = pbd_core::cell_key::key_direction(cell) else {
+                return (none(None), None);
+            };
+            let patch = patch_round(direction, PATCH_REACH_M);
+            let turn = (turn % 6) as u8;
+            let Some(laid) = shipyard::plan_cells(&patch, preset, cell, turn)
+                .and_then(|pc| shipyard::lay(preset, &pc).ok())
+            else {
+                return (none(Some(Refusal::Chart.key())), None);
+            };
+            let sea = pbd_app::construction::sea_layer();
+            let footprint = laid.footprint();
+            let ground: BTreeMap<u32, u16> = footprint
+                .iter()
+                .filter_map(|&c| Some((c, ground_top(fine, save, cache, c)?)))
+                .collect();
+            if ground.len() < footprint.len() {
+                return (none(None), None);
+            }
+            let plan = shipyard::ShipyardPlan {
+                preset: id.clone(),
+                sea,
+                ground,
+            };
+            let ocean = pbd_core::vehicle::hex_ship::site::yard_site(
+                &pbd_core::vehicle::hex_ship::ShipConfig::shipped()
+                    .map(|c| c.yard)
+                    .unwrap_or(pbd_core::vehicle::hex_ship::site::YardSpec {
+                        sea_reach_cells: 1,
+                        shore_layers: 2,
+                    }),
+                i32::from(sea),
+                plan.ground.values().map(|&g| i32::from(g)),
+                laid.mouth()
+                    .into_iter()
+                    .map(|c| (1u16, pbd_app::construction::water_class_at(c))),
+            );
+            let body = shipyard::site_body(preset, plan, cell, turn);
+            let Some((patch, charted)) = chart_site(&body) else {
+                return (none(Some(Refusal::Chart.key())), None);
+            };
+            let pieces: Vec<Piece> = charted.iter().map(|(_, p)| p.clone()).collect();
+            let reason = match ocean {
+                Err(why) => Some(why.key().to_string()),
+                Ok(()) => check_here(
+                    fine,
+                    save,
+                    cache,
+                    &patch,
+                    &charted,
+                    body.chart.base,
+                    near,
+                    data,
+                    None,
+                )
+                .err()
+                .map(|(why, _)| why.key()),
+            };
+            let set = if place && reason.is_none() {
+                set_out(save, &body)
+            } else {
+                None
+            };
+            if let Some(id) = set {
+                info!("SHIPYARD site {id} set out at cell {cell}, turn {turn}");
+            }
+            (TracedShown { pieces, reason }, set)
+        }
         Traced::Aqueduct(build) => {
             use pbd_core::automation::aqueduct::{self as aq, AqueductPlan, Stake};
             if take {
@@ -2034,6 +2293,7 @@ pub fn traced_here(
                 well: None,
                 aqueduct: Some(filled),
                 yard: None,
+                shipyard: None,
             };
             let reason = match &checked {
                 Err((why, _)) => Some(why.key().to_string()),
@@ -2099,6 +2359,7 @@ pub fn traced_here(
                 }),
                 aqueduct: None,
                 yard: None,
+                shipyard: None,
             };
             let Some((patch, charted)) = chart_site(&body) else {
                 return (none(None), None);

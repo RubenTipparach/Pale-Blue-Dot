@@ -48,7 +48,7 @@ judged against what they would cost.
 
 ## 8. Yards and the hangar's screens (design 9)
 
-- [ ] 8.1 The yards as fixed presets in `blueprints.ron` (shipyard, hangar, airship hangar), set out with `yard` on the site, the shipyard by the ocean rule. Verify: core tests that each preset charts and passes the planner's checks, and that a shipyard site off the coast is refused.
+- [ ] 8.1 The yards as fixed presets in `blueprints.ron` (shipyard, hangar, airship hangar), set out with `yard` on the site, the shipyard by the ocean rule. Verify: core tests that each preset charts and passes the planner's checks, and that a shipyard site off the coast is refused. Part done (group 9): the shipyard's row and its set-out from build mode's Blueprint slot by the ocean rule; the hangar and airship hangar rows wait.
 - [ ] 8.2 Aircraft and airship parts in core: the part table, the grids, the M24 page's numbers and checks, and the aircraft record. Verify: the page's presets give the page's numbers and pass; each check has a failing case; a record round-trips.
 - [ ] 8.3 The part goods with their icons (a committed script in `tools/art/`), the hangar bench station and its recipes. Verify: the goods, icons, recipes and locale tests.
 - [ ] 8.4 The hangar bench opens its parts panel only in a finished hangar. Verify: an app test that F on the bench in a finished hangar opens the panel and outside one says why.
@@ -56,12 +56,12 @@ judged against what they would cost.
 
 ## 9. The shipyard in stages (design 10; the owner, 2026-12-03)
 
-- [ ] 9.1 The shipyard preset in data (`blueprints.ron`, a `yards` row) with its footprint, basin depth and the three stages' pieces: dig pieces, structure pieces, scaffold bays. Verify: a core test charts it on a coast and counts each stage's pieces.
-- [ ] 9.2 The stage rule in core (`building::yard`): the stage derived from the pieces; a piece of a later stage refused until the earlier is done; the seaward earth cells dug only after the gate stands. Verify: core tests walking a site through the three stages, refusing an early piece each stage, and that the basin is never open to the sea before the gate.
-- [ ] 9.3 Dig pieces struck with the pick through the durable edit path, the cell's goods to the pack. Verify: an app test that striking a dig piece removes the cell, adds its goods and advances the count, and survives a reload.
-- [ ] 9.4 Structure pieces and scaffold bays built from the pack with the mallet; the panel's stage and count in the locale file. Verify: app tests for a built piece and the refusals; the locale test.
-- [ ] 9.5 `yard::working` true only with all three stages done. Verify: a core test.
-- [ ] 9.6 How each stage looks in the world. For the desktop session's playtest.
+- [x] 9.1 The shipyard preset in data (`blueprints.ron`, a `yards` row) with its footprint, basin depth and the three stages' pieces: dig pieces, structure pieces, scaffold bays. Verify: a core test charts it on a coast and counts each stage's pieces. Done: `building::shipyard`, `the_shipyard_charts_on_a_coast_and_counts_each_stage` (380 dig, 168 structure, 20 bays on the test coast), `the_dig_goes_top_down_and_landward_first`.
+- [x] 9.2 The stage rule in core (`building::yard`): the stage derived from the pieces; a piece of a later stage refused until the earlier is done; the seaward earth cells dug only after the gate stands. Verify: core tests walking a site through the three stages, refusing an early piece each stage, and that the basin is never open to the sea before the gate. Done: `a_site_walks_through_the_three_stages`, `the_basin_is_never_open_to_the_sea_before_the_gate`.
+- [x] 9.3 Dig pieces struck with the pick through the durable edit path, the cell's goods to the pack. Verify: an app test that striking a dig piece removes the cell, adds its goods and advances the count, and survives a reload. Done: the dig (`digging::dig_and_place`) records the piece after its edit (`construction::record_yard_dig`); `a_shipyards_dig_piece_is_dug_counted_and_kept`.
+- [x] 9.4 Structure pieces and scaffold bays built from the pack with the mallet; the panel's stage and count in the locale file. Verify: app tests for a built piece and the refusals; the locale test. Done: the site strike holds a later stage's piece with its reason (`Target::held`), the HUD's stage line (`construction::yard_stage_line`), the staging cut from built bays; `a_shipyards_dig_piece_is_dug_counted_and_kept` (the gate from the pack, the refusals), the locale test.
+- [x] 9.5 `yard::working` true only with all three stages done. Verify: a core test. Done: `a_shipyard_works_only_with_all_three_stages_done`.
+- [ ] 9.6 How each stage looks in the world, the dig marker, the stepped walls, the staging and the four baked props (first cuts). For the desktop session's playtest.
 
 ## 6. Aircraft (on request, after approval)
 

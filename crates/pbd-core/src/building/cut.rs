@@ -44,7 +44,10 @@ mod walls;
 pub use walls::{PALISADE_LOGS, Prop, WINDLASS};
 #[path = "cut_ruin.rs"]
 mod ruin;
+#[path = "cut_yard.rs"]
+mod yard_cut;
 pub use ruin::{COURSE_M, RUBBLE, broken_top, cut_ruin};
+pub use yard_cut::{CAISSON_GATE, KEEL_BLOCK, PUMP_HOUSE, YARD_OFFICE};
 
 /// A plot cut: its meshes by texture, and its solids for the walker.
 #[derive(Clone, Debug)]
@@ -197,6 +200,18 @@ fn cut_with(
             {
                 c.trestle(cell, base, top);
             }
+            continue;
+        }
+        // A shipyard's pieces are drawn in their own textures
+        // (`vehicle-yards` design 10).
+        if let Shape::Yard {
+            cell,
+            across,
+            layer,
+            part,
+        } = piece.shape
+        {
+            c.yard(cell, across, layer, part);
             continue;
         }
         // A well's posts and roof are the timber kit's.
@@ -477,6 +492,12 @@ impl Cutter<'_> {
             Shape::Well { cell, layer, part } => self.well(kit, *cell, *layer, *part),
             // Cut a column at a time by `ramparts`, or a trestle by `cut`.
             Shape::Aqueduct { .. } => {}
+            Shape::Yard {
+                cell,
+                across,
+                layer,
+                part,
+            } => self.yard(*cell, *across, *layer, *part),
         }
     }
 

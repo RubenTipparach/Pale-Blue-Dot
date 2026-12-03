@@ -853,6 +853,7 @@ mod tests {
             Class::Rampart,
             Class::Tower,
             Class::Well,
+            Class::Yard,
         ] {
             let key = format!("build.piece.{}", class.id());
             assert!(locale.get(&key).is_some(), "{key}");
@@ -918,6 +919,43 @@ mod tests {
             (baked["palisade_log_a"].1.height_m - 4.2).abs() < 1e-3,
             "a log as tall as the palisade's"
         );
+    }
+
+    /// `vehicle-yards` design 10: the shipyard's baked props are in the
+    /// committed bake, each textured in a settlement texture, the gate baked
+    /// as tall as the shipped dock is deep, and every shipyard part's name
+    /// in the locale file.
+    #[test]
+    fn the_shipyard_props_are_baked_and_textured() {
+        use pbd_core::building::cut::{CAISSON_GATE, KEEL_BLOCK, PUMP_HOUSE, YARD_OFFICE};
+        let baked = committed_props().unwrap();
+        for name in [CAISSON_GATE, KEEL_BLOCK, PUMP_HOUSE, YARD_OFFICE] {
+            let (mesh, row) = baked.get(name).unwrap_or_else(|| panic!("{name}"));
+            let tex = crate::paths::assets_dir()
+                .join("textures/settlement")
+                .join(format!("{}.png", row.texture));
+            assert!(tex.exists(), "{name}: {}", tex.display());
+            assert_eq!(mesh.uvs.len(), mesh.positions.len(), "{name} is textured");
+            assert!(!mesh.indices.is_empty(), "{name}");
+        }
+        let p = pbd_core::building::shipyard::shipped().unwrap();
+        assert!(
+            (baked[CAISSON_GATE].1.height_m - f32::from(p.basin_layers + p.coping_layers)).abs()
+                < 1e-3
+        );
+        // Round bodies are smooth round them.
+        let (pump, _) = &baked[PUMP_HOUSE];
+        let round = pump
+            .normals
+            .iter()
+            .filter(|n| n.iter().filter(|c| c.abs() > 0.999).count() == 0)
+            .count();
+        assert!(round * 2 > pump.normals.len(), "the pump house is smooth");
+        let locale = Locale::english();
+        for part in pbd_core::building::shipyard::Part::ALL {
+            let key = format!("build.piece.{}", part.id());
+            assert!(locale.get(&key).is_some(), "{key}");
+        }
     }
 
     /// A placed piece is a record in the save, and a world opened again from
