@@ -3552,10 +3552,10 @@ also needs Fire and is a trunk leaf.
         skipped. Normal play is unchanged. The cabin is sealed (design 30)
         and takes no sky, so it keeps its look; the morning is by day, where
         the night's share is none.
-      - Chosen: 4.0 (the night's fill 10 against today's 2.5),
-        recommendation taken (ask only with screenshots): the climb over
-        home reads (ground, river, trees and the saucer), and the fire is
-        still the warmest and brightest thing at the camp.
+      - Chosen: 3.0 (the night's fill 7.5 against today's 2.5), the
+        owner's pick from the ladder below (2026-12-03: "x3 seems good"):
+        the climb over home reads (ground, river, trees and the saucer),
+        and the fire is still the warmest and brightest thing at the camp.
     - *The ladder* (the same build, a 1600 by 900 point window, the night's
       fill x1 today's 2.5, x2, x3, x4; the cutscene at 3, 10 and 40 s by
       `PBD_INTRO_SHOTS`; play at `--time 2` on fresh worlds; the picture's

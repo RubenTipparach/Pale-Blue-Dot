@@ -37,7 +37,7 @@
     // The intro cutscene's own night fill over home, on top of that (one is
     // none): from the cut into the cabin, eased out at a far world and at its
     // end; play never takes it (`intro-cutscene` design 36).
-    intro_night_fill: 4.0,
+    intro_night_fill: 3.0,
     // L3: contact-hardening sun shadows (PCSS lite) in the two finest
     // cascades. The sun's size against the real one (owner: x12), and how
     // much wider it looks under a full deck (the mockup had 5; the game's rain

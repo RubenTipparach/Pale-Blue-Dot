@@ -375,10 +375,12 @@ now." Written up in the design before code.
 
 - [x] 36.1 Measured: the eye holds at 1.4 EV through the whole opening;
   the `PBD_EV_LOG` instrument.
-- [x] 36.2 `lighting.ron`'s `intro_night_fill` (4.0), whole over home while
+- [x] 36.2 `lighting.ron`'s `intro_night_fill` (3.0), whole over home while
   the cutscene drives, eased out at a far world and at its end; its tests.
 - [x] 36.3 The ladder of stills (`docs/screenshots/intro-engine/night-ladder.jpg`; x1 to x4, the cutscene's night shots and
   play at night) with the mean of each.
-- [ ] 36.4 The owner's pick from the ladder, for the cutscene and for play.
-- [ ] 36.5 The first 50 s before and after as one video on Drive, once the
+- [x] 36.4 The owner's pick from the ladder for the cutscene: x3 ("x3
+  seems good"). Play's night is left as it is.
+- [ ] 36.5 The first 50 s before and after as one video on Drive, after the
+  moonlight change (which changes this look), once the
   owner has picked (the owner: screenshots first).
