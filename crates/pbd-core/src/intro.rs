@@ -808,7 +808,7 @@ pub fn run_targets(
                 .then_some((houses, f.centre))
             })
             .collect();
-        found.sort_by(|x, y| y.0.cmp(&x.0));
+        found.sort_by_key(|f| std::cmp::Reverse(f.0));
         return found.into_iter().map(|f| f.1).collect();
     }
     Vec::new()

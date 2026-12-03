@@ -216,6 +216,9 @@ fn lane_from(
 
 type Key = (u8, u32, u32);
 
+/// A lane laid on a thread: its key, and the lane if its point has one.
+type Laid = (Key, Option<Lane>);
+
 /// A lane flown: its ships' entities, its running lights', and its fade
 /// (0 drawn whole, 1 gone) toward in or out.
 struct Flown {
@@ -237,7 +240,7 @@ pub struct Traffic {
     flown: BTreeMap<Key, Flown>,
     /// The lanes in reach, nearest first, last looked.
     wanted: Vec<(Key, Vec3)>,
-    laying: Option<Task<Vec<(Key, Option<Lane>)>>>,
+    laying: Option<Task<Vec<Laid>>>,
     /// Keys looked at with no lane, so they are not laid again.
     empty: std::collections::BTreeSet<Key>,
     since: f32,
@@ -500,7 +503,7 @@ pub fn sync(world: &mut World) {
                         model: (roll(w, 1) * models as f32) as usize % models.max(1),
                         speed_m_s: speed + 10.0 * roll(w, 2),
                         phase: f64::from(i) / 5.0 + 0.1 * f64::from(roll(w, 3)),
-                        reverse: (k + i as usize) % 2 == 0,
+                        reverse: (k + i as usize).is_multiple_of(2),
                     }
                 })
                 .collect();
