@@ -66,7 +66,7 @@ The release app is `target/release/pbd-app.exe`, and its window belongs to `pbd-
   ```
   Check the game log (`output/scenic.log`) for `scenic route: into N m of cloud` to confirm it found cloud. The flight is about 50 s. The cadence check undercounts inside the cloud (near-uniform frames), so judge those seconds by eye.
 - **The other scenarios** launch the same way with the perf suite's arguments (`tools/perf_suite.py` `SCENARIOS`): `--route clouds` (cloud-hop, low through broken cloud), `--route scenic --rain 1` (storm), `--route far-side`, and `--walk-distance 1000` (start on `WALK_START`, stop on `WALK_DONE`; the walk quits by itself).
-- **Drive:** copy to `G:/My Drive/dungeon-crawler-2026/` as `pale-blue-dot-<what>-<height>p60.mp4`, for example `pale-blue-dot-scenic-cloud-flythrough-900p60.mp4` for a 1440x900 window.
+- **Drive:** copy to `G:/My Drive/dungeon-crawler-2026/pale-blue-dot/` (CLAUDE.md, "Every video goes in one Drive folder") as `pale-blue-dot-<what>-<height>p60.mp4`, for example `pale-blue-dot-scenic-cloud-flythrough-900p60.mp4` for a 1440x900 window.
 - **Timing a new route:** get the duration from `--verify-flight` or from the route's own numbers, not by guessing.
 
 ## Recording a mockup page on the Mac (with its sound)
@@ -101,9 +101,9 @@ one). Then:
 python3 tools/record_mockup.py intro-cutscene.html --hash cutscene --short 15 --out output/videos/test.mp4
 python3 tools/record_mockup.py intro-cutscene.html --hash cutscene \
   --out output/videos/pale-blue-dot-intro-cutscene-1080p60.mp4 \
-  --copy-to ~/Library/CloudStorage/GoogleDrive-*/"My Drive"
+  --copy-to ~/Library/CloudStorage/GoogleDrive-*/"My Drive"/dungeon-crawler-2026/pale-blue-dot
 ```
 
 Wrap a long take in `caffeinate -dimsu` (the Mac sleeps, never locks). The output is 1920x1080 at 60 fps, H.264
 with AAC; to share it under 100 MB, re-encode two-pass at about 2.35 Mbit/s for 1080p60 (a 4.7 min video comes to
-89 MB). Pale Blue Dot videos sit at the top of My Drive as `pale-blue-dot-<what>-<height>p60.mp4`.
+89 MB). Pale Blue Dot videos go in `My Drive/dungeon-crawler-2026/pale-blue-dot/` as `pale-blue-dot-<what>-<height>p60.mp4`.
