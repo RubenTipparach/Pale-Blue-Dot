@@ -179,7 +179,19 @@
         mb.quad(i % 3 === 1 ? "iron" : "ring_hull", P(a, S0[i]), P(b, S1[i]), P(b, S1[j]), P(a, S0[j]), [0, 0], [L / 3, 0], [L / 3, 1], [0, 1], [nx * (S0[i][0] + S0[j][0]), (S0[i][1] + S0[j][1]), nz * (S0[i][0] + S0[j][0])]); } };
     const rEnd = RD - HV - 1.0;
     for (let k = 0; k < 6; k++) { const a = k * Math.PI / 3 + Math.PI / 6, c = Math.cos(a), s = Math.sin(a), at = r => [c * r, 0, s * r];
-      tube(at(15), at(rEnd - 10), 6, 6); tube(at(rEnd - 10), at(rEnd), 6, 10); }
+      tube(at(15), at(rEnd - 10), 6, 6); tube(at(rEnd - 10), at(rEnd), 6, 10);
+      // the spoke's foot: its flared end closed by a hex plate seated on the crown spine, so the
+      // tube is never seen open from the gardens below (owner, v26: "ring struts missing geometry on bottom")
+      const e = at(rEnd), S = [[-5, 0], [-2.5, 4.3], [2.5, 4.3], [5, 0], [2.5, -4.3], [-2.5, -4.3]], nx = -s, nz = c;
+      const F = (r, q) => [c * r + nx * q[0], q[1], s * r + nz * q[0]];
+      for (let i = 0; i < 6; i++) { const j = (i + 1) % 6;
+        mb.tri("iron", e, F(rEnd, S[i]), F(rEnd, S[j]), [0, 0], [1, 0], [1, 1], [c, 0, s]);
+        // a skirt from the plate's rim out onto the spine, closing the gap the vault's curve leaves
+        const down = q => RD - HV * Math.sqrt(Math.max(0, 1 - (q[1] / ZD) ** 2)) - 0.05;   // to the vault's skin under that point
+        mb.quad("iron", F(rEnd, S[i]), F(down(S[i]), S[i]), F(down(S[j]), S[j]), F(rEnd, S[j]), [0, 0], [0.8, 0], [0.8, 1], [0, 1],
+          [nx * (S[i][0] + S[j][0]), S[i][1] + S[j][1], nz * (S[i][0] + S[j][0])]); }
+      const h = at(15); for (let i = 0; i < 6; i++) { const j = (i + 1) % 6, H = q => [h[0] + nx * q[0] * 0.6, q[1] * 0.6, h[2] + nz * q[0] * 0.6];
+        mb.tri("iron", h, H(S[i]), H(S[j]), [0, 0], [1, 0], [1, 1], [-c, 0, -s]); } }
     return mb.geos();
   }
   function build(group, U, detail) {
@@ -241,7 +253,10 @@
     // the stations: twelve far ones on the orbit; station 0 also has its full garden, shown close
     const roots = [], spins = [];
     for (let s = 0; s < NST; s++) {
-      const a = s / NST * Math.PI * 2, root = new THREE.Group(); root.position.set(Math.cos(a) * ORB, 0, Math.sin(a) * ORB); root.rotation.z = 0.12;   // a little tilted to the equator
+      const a = s / NST * Math.PI * 2, root = new THREE.Group(); root.position.set(Math.cos(a) * ORB, 0, Math.sin(a) * ORB);
+      // standing on edge, its axis pointed at Solaria, a wheel with the planet framed through it
+      // (owner, v26: "it was more striking when its flipped 90 degrees, with the rings oriented vertical")
+      root.quaternion.setFromUnitVectors(v3(0, 1, 0), v3(Math.cos(a), 0, Math.sin(a)));
       const spin = new THREE.Group(); root.add(spin); scene.add(root); roots.push(root); spins.push(spin);
     }
     const far = new THREE.Group(); build(far, U, false);

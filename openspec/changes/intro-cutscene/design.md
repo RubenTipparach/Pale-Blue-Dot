@@ -1739,6 +1739,12 @@ also needs Fire and is a trunk leaf.
        brown shell with heavy Mie, a dense brown fog among its towns that
        the far ground fades into, minimal cloud kept, its buildings
        untouched (a high-tech city is being mocked up separately).
+    - **Version 26, later the same day:** the stations stand on edge, each one's axis pointed at
+      Solaria, so from the station view the whole wheel is seen with the planet through its spokes
+      (owner: "it was more striking when the its flipped 90 degrees, with the rings oriented
+      vertical"). Each spoke's flared end is closed by a hex plate, with a skirt down onto the vault
+      under it, and the inner end is capped too (owner: "ring struts missing geometry on bottom":
+      seen from the gardens, the tube's open mouth showed its far walls).
 
        **Round 3, built (2026-12-02).** As written above, with these
        findings. The grey-lavender noon sky on Metropoline was the rain
