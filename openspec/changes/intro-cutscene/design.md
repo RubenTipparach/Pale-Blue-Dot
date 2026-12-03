@@ -1980,6 +1980,12 @@ also needs Fire and is a trunk leaf.
          landing's frame: the run's line 400 m past each end, 40 m either
          side): no building's cluster or skyway stands in it, so the saucer
          flies down a street of towers at its 78 m, never through one.
+         Checked in one windowed `--intro` run on a throwaway world
+         (`PBD_INTRO_SHOTS`): the city stands as the saucer comes down
+         (108 chunks laid over the visit, no hold) and the run is a lit
+         avenue under the brown haze
+         (`preview-metropoline-intro-{descent,run,run-2}.png`). No street
+         view is in the cutscene's shots, so none was taken of it.
        - **Measured** (an M4 Max, the fast build, a 1440 by 900 window
          at 2x, real time, no vsync asked but the window paced at 60 Hz,
          `--time 0`, two alternated runs of each, frames after 35 s):
