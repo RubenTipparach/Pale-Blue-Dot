@@ -697,32 +697,70 @@ with screenshots) where the build had to choose:
   so it never takes a board slot. Pieces from `bring_from` on wait for what
   you bring; GIVE hands it over from the pack. The last piece pays the
   node's coins and goodwill (+10) and opens its children.
-- **Cloth, glass and iron fittings** are not items yet: they are priced in
-  the tree's config and bought from the town (the "buy at double" option).
-  Rope comes from the pack or the town.
+- **Cloth, glass and iron fittings** are goods (2026-12-03, second pass):
+  rows in the goods table with icons drawn by
+  `tools/art/town_goods_icons.py`, values (5, 6 and 2 coins), and iron
+  fittings made at the forge (an iron ingot and a coal make 4). No kiln
+  or loom exists yet, so glass and cloth are bought from the town (the
+  "buy at double" option) until one does. No nails.
 - **Coins** go to the town's purse, and every `coins_per_trade` (4) coins
   count as one trade for the goals.
-- **Services** are listed on the board ("Smithy built: Tools made and
-  mended") and readable by `Growth::has(service)`; the workshops' daily
-  goods (flour, iron fittings, hides) go to the stash or, by the board's
-  SWITCH, a quarter to the player's plot chest, taken with TAKE at the
-  board.
-- **Multiplayer**: no new wire request yet; the board's requests run on the
-  in-process player's save as the other town board requests do. The
-  protocol stays 8.
+- **The workshops' daily goods** (flour, iron fittings, hides) go to the
+  stash or, by the board's SWITCH, a quarter to the player's plot chest,
+  taken with TAKE at the board.
 
-Not built yet, noted for the next step:
-- the tree drawn as cards and lines with pan and zoom (14.4): the board
-  shows the same nodes and states as rows;
-- the assemble job setting out a building-planner site of its preset on
-  its plot, struck in the world with the hammer or mallet (14.5): pieces are
-  placed from the board's PLACE row today, so nothing new stands in the
-  world;
-- the stash's heap by the hall door;
-- each service wired to its game system (the smithy's mending, the inn's
-  bed, the stall's second shelf, the school's second job, horses at the
-  stable): the services are recorded and listed, not yet read by those
-  systems.
+### As built, second pass (2026-12-03)
+
+- **The building on its plot (14.5).** Taking an Assemble job sets out a
+  real `building-site` of the node's preset (small size; the well as a
+  traced well) on a plot of the town plan: the first growth-layout plot
+  (`by: None`) of the node's kind (a house on a house plot, the well,
+  chapel, school and wall on a civic plot, the stall, inn, bakehouse and
+  dock on a market plot, the rest on a workshop plot), then any free plot
+  that is not a field or pasture (`town_growth::sites`). The `town_growth`
+  record keeps each node's site and cell (`sites`, optional). The player
+  strikes it with the hammer or mallet through the planner's strike path;
+  a growth site's piece is paid by the node's own bill, not the planner's
+  cost table: the world site's pieces are spread over the node's pieces
+  (`tree::pieces_for`) and each is paid stash first, pack after
+  (`Growth::place_upto`). Pieces past `bring_from` wait for what you
+  bring. The last piece finishes the node, pays its coins and goodwill,
+  and says so. Furniture slots are not counted. The board's PLACE row is
+  a debug build's only.
+- **Old saves.** A node already built by the board's PLACE gets its site
+  set out with every piece standing, so the building appears on its plot.
+  A town whose plan has no free plot keeps the node and logs it; no site.
+- **The card tree (14.4)** is a TREE button on the town plan screen: one
+  card per node with Done, Now, Open or Locked, the first unmet need
+  ("Needs 12 people (8 now)"), elbow lines to parents, drag to pan. The
+  card clicked shows its assemble rows and the coin options as buttons,
+  through the same `Shop::growth`. The mission tree's widget is bound to
+  mission chains, so the growth tree is its own small view in the same
+  stone kit and badges. No zoom buttons or Fit yet.
+- **Services wired:** the market stall gives the trader a second shelf
+  (`Trader::shelf`: it also sells goods whose town need is up to 1.5 times
+  the first shelf's limit); the smithy's town mends tools for three
+  quarters of the price (`tree::smithy_mend`). The mill's flour, the
+  smithy's fittings and the tannery's hides are the daily output. Still
+  recorded only, no system to read them yet: the inn's bed and respawn and
+  its meals, the bakehouse's bread for sale, the stable's horses (every
+  trader already sells a horse, `land-transport` design 10), the school's
+  second job, the well's free water, the chapel's bell, the wall's safe
+  nights, the dock's boats. Recommendations taken (ask only with
+  screenshots).
+- **Multiplayer:** protocol 9 (and its minimum): `Request::Growth { town,
+  node, act, arg }` for take, give, strike, the three coin options and
+  the output switch, served by the server on the town's record with the
+  player's pack (`Server::growth`, the core's `Growth::serve`), refused as
+  `Refusal::Growth`, the record sent to all. A joined player's board and
+  strike send it; the coin options are charged to the player's own purse
+  on their side first (the server holds no purses), so the server trusts
+  the payment. Taking the plot chest's goods stays local.
+
+Still not built: the tree's zoom and Fit and the selected card moving the
+view to its plot; the stash heap by the hall (needs a baked prop from
+`tools/art`, not drawn in this pass); a joined player's site pieces
+placed through the server (the pieces are records the host keeps).
 
 ## Risks / Trade-offs
 
