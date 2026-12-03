@@ -793,12 +793,22 @@ fn spawn_station_bench(
     let bar = kit.nine(Set::Stone, "bar");
     let fill = kit.whole(Set::Stone, "fill-progress");
     let count = recipes.0.at(station).count();
+    // As tall as its recipes need: a long book (the workbench's) spilled
+    // its last row of wells under the rock's rim. Padding, lintel, branch
+    // line, the grid's rows, the craft row, and the queue's line and bar.
+    let rows = count.div_ceil(10) as f32;
+    let need = 2.0 * 14.0
+        + 22.0
+        + if branch.is_some() { 14.0 } else { 0.0 }
+        + rows * slots::SLOT
+        + slots::SLOT
+        + 40.0;
     layer
         .spawn((
             rock,
             Node {
                 width: px(w),
-                height: px(h),
+                height: px((h as f32).max(need)),
                 padding: UiRect::all(px(14)),
                 flex_direction: FlexDirection::Column,
                 display: Display::None,
