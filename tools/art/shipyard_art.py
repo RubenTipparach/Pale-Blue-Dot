@@ -96,13 +96,13 @@ def wet(seed=11):
             for sx, ln in strands:
                 top = (sx * 7) % 32
                 if x == sx and (y - top) % 32 < ln:
-                    c = mix(c, (66, 104, 44), 0.8)
+                    c = mix(c, (58, 84, 42), 0.45)
             out.putpixel((x, y), c + (255,))
-    for _ in range(9):
+    for _ in range(5):
         bx, by = rnd.randrange(32), rnd.randrange(32)
-        for dx, dy in ((0, 0), (1, 0), (0, 1)):
+        for dx, dy in ((0, 0), (1, 0)):
             if rnd.random() < 0.7:
-                out.putpixel(((bx + dx) % 32, (by + dy) % 32), (150, 140, 120, 255))
+                out.putpixel(((bx + dx) % 32, (by + dy) % 32), (104, 98, 88, 255))
     return snapped(out, pal)
 
 

@@ -632,6 +632,20 @@ props and no water. This decision closes what it left rough:
    bake test and the origin guard on `townsfolk.rs`, which were failing
    before this branch, are fixed on it, so the PR merges green.
 
+10.1 notes (the bake, 2026-12-03). The six props are baked by
+`tools/art/shipyard_props.py` into `assets/models/props/shipyard_props.glb`
+and `shipyard_props.ron`, their own textures (`caisson_wet`,
+`caisson_tide`, `oak_end`, `yard_window`/`_glow`, `lantern_glass`/`_glow`,
+`yard_sign`) drawn by `tools/art/shipyard_art.py`. Each prop is a root node
+named by its id with one mesh node per material under it, every prop's
+first mesh named by the id; the crane's `gantry_trolley` and `gantry_hook`
+are child nodes of `gantry_crane`, with a one-metre `gantry_rope` under the
+trolley scaled in y to the hook. Windows and lantern glass carry an
+emissive map at factor 0, raised at night. The table's rows are per mesh
+(`part`, `node`, `texture`, `glow`), as `smelting_props.ron` is; the app
+still draws the one-mesh stand-ins of `wall_props.glb` until its loader
+reads this file. Contact sheets: `docs/screenshots/shipyard-props/`.
+
 Numbers (recommendations taken, ask only with screenshots):
 `pump_cells_per_s` 4, a coping lamp every 4 cells, the gantry's speed 1.5
 m/s along and 1 m/s across, in `blueprints.ron`'s shipyard row.
