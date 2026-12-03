@@ -36,6 +36,10 @@ pub struct ShipRecord {
     /// Who it belongs to; nobody yet, in a world with one player.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub owner: Option<String>,
+    /// Its cells placed and broken since it was laid, each with its block
+    /// and who changed it (design 14); none on an older record.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub edits: Vec<super::breaking::ShipEdit>,
 }
 
 /// Every ship in a world, as the save holds them.
@@ -75,6 +79,7 @@ impl ShipRecord {
             angular_velocity: pose.angular_velocity.to_array(),
             flooded: Vec::new(),
             owner: None,
+            edits: Vec::new(),
         }
     }
 

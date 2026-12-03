@@ -24,6 +24,7 @@ use pbd_core::edits::{Edit, Edits};
 use pbd_core::inventory::{Equipment, Slots};
 use pbd_core::net::ledger::{Ledger, Sequenced};
 use pbd_core::records::{Author, Proposal, Record as StoredRecord, Records, Refusal, YieldSet};
+use pbd_core::vehicle::aircraft::record::AircraftFile;
 use pbd_core::vehicle::hex_ship::record::ShipFile;
 use pbd_core::vehicle::record::VehicleFile;
 use std::collections::BTreeMap;
@@ -55,6 +56,10 @@ pub const VEHICLES: &str = "vehicles.ron";
 /// `vehicle-yards` design 6), replaced whole when one is built, changed or
 /// comes to rest. A world from before ships has none, which is no ships.
 pub const SHIPS: &str = "ships.ron";
+/// Every aircraft in the world (`pbd_core::vehicle::aircraft::record`,
+/// `vehicle-yards` design 15), replaced whole when one rolls out or
+/// changes. A world from before aircraft has none.
+pub const AIRCRAFT: &str = "aircraft.ron";
 /// Present once the intro cutscene has played in the world (`intro-cutscene`
 /// design 23g): it plays on the world's first sleep, once. A world from
 /// before it has none, and plays it on its next sleep.
@@ -297,6 +302,10 @@ pub struct WorldSave {
     /// A ships file is on the disk that this build cannot read. It is kept
     /// as it is and never written over: the ships in it are the player's.
     ships_kept: bool,
+    /// The aircraft as last written, and whether a file this build cannot
+    /// read is kept on the disk (never written over).
+    pub aircraft: Option<AircraftFile>,
+    aircraft_kept: bool,
     /// Whether the intro cutscene has played in this world ([`INTRO`]).
     intro_played: bool,
     /// The field guide's record, by species: folded from the log's catch
@@ -531,6 +540,8 @@ impl Default for WorldSave {
             vehicles: None,
             ships: None,
             ships_kept: false,
+            aircraft: None,
+            aircraft_kept: false,
             intro_played: false,
             catches: BTreeMap::new(),
             equipment: None,
@@ -609,6 +620,7 @@ impl WorldSave {
         let weather = std::fs::read(directory.join(WEATHER)).ok();
         let vehicles = read_vehicles(&directory.join(VEHICLES));
         let (ships, ships_kept) = read_ships(&directory.join(SHIPS));
+        let (aircraft, aircraft_kept) = read_aircraft(&directory.join(AIRCRAFT));
         let intro_played = directory.join(INTRO).exists();
         Self {
             ledger: Ledger::of(&edits),
@@ -624,6 +636,8 @@ impl WorldSave {
             vehicles,
             ships,
             ships_kept,
+            aircraft,
+            aircraft_kept,
             intro_played,
             catches,
             equipment,
@@ -1675,6 +1689,24 @@ impl WorldSave {
         true
     }
 
+    /// Write the aircraft file whole, through the writer (`vehicle-yards`
+    /// design 15), as [`Self::snapshot_ships`] writes the ships'. Refused
+    /// once the writer has failed, and while an unreadable file is kept.
+    pub fn snapshot_aircraft(&mut self, file: &AircraftFile) -> bool {
+        if self.writer.failure().is_some() || self.aircraft_kept {
+            return false;
+        }
+        self.aircraft = Some(file.clone());
+        let Some(slot) = self.slot.as_ref() else {
+            return true;
+        };
+        let body = ron::ser::to_string_pretty(file, ron::ser::PrettyConfig::default())
+            .expect("an aircraft file is plain data");
+        let path = self.root.join(&slot.id).join(AIRCRAFT);
+        self.writer.replace(path, body);
+        true
+    }
+
     /// The highest sequence the disk has taken: a line queued with a
     /// sequence at or below it is saved. A world with no disk behind it
     /// counts everything as saved, since nothing is ever queued.
@@ -1812,6 +1844,21 @@ fn read_ships(path: &Path) -> (Option<ShipFile>, bool) {
         return (None, false);
     };
     match pbd_core::vehicle::hex_ship::record::read(&text) {
+        Ok(file) => (Some(file), false),
+        Err(error) => {
+            warn!("{}: {error}; kept as it is", path.display());
+            (None, true)
+        }
+    }
+}
+
+/// The aircraft file, and whether one is there that this build cannot
+/// read (kept, never written over). No file is no aircraft.
+fn read_aircraft(path: &Path) -> (Option<AircraftFile>, bool) {
+    let Ok(text) = std::fs::read_to_string(path) else {
+        return (None, false);
+    };
+    match pbd_core::vehicle::aircraft::record::read(&text) {
         Ok(file) => (Some(file), false),
         Err(error) => {
             warn!("{}: {error}; kept as it is", path.display());
@@ -2742,6 +2789,52 @@ mod tests {
         assert_eq!(
             std::fs::read_to_string(&path).unwrap(),
             "(version: 9, next_id: 1, ships: [])"
+        );
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// `vehicle-yards` design 15: an aircraft comes back; a world from
+    /// before aircraft opens with none; a file this build cannot read is
+    /// kept and never written over.
+    #[test]
+    fn an_aircraft_survives_a_reload_and_an_unreadable_file_is_kept() {
+        use pbd_core::vehicle::aircraft::{AircraftConfig, record::*};
+        let config = AircraftConfig::shipped().unwrap();
+        let file = AircraftFile {
+            version: AIRCRAFT_RECORD_VERSION,
+            next_id: 2,
+            aircraft: vec![AircraftRecord::plane(
+                1,
+                &config,
+                &config.plane_preset("gull").unwrap(),
+                Livery::default(),
+                "planet:0",
+                pbd_core::DVec3::new(3.0, 4799.2, -8.0),
+                pbd_core::DQuat::IDENTITY,
+            )],
+        };
+        let root = temporary("aircraft");
+        let slot = create(&root, "Aircraft", 78).unwrap();
+        {
+            let mut save = WorldSave::open(root.clone(), slot.clone());
+            assert_eq!(save.aircraft, None, "a world from before aircraft has none");
+            assert!(save.snapshot_aircraft(&file));
+            save.drain();
+        }
+        let reopened = WorldSave::open(root.clone(), slot.clone());
+        assert_eq!(reopened.aircraft, Some(file.clone()));
+        drop(reopened);
+        let path = root.join(&slot.id).join(AIRCRAFT);
+        std::fs::write(&path, "(version: 9, next_id: 1, aircraft: [])").unwrap();
+        {
+            let mut save = WorldSave::open(root.clone(), slot.clone());
+            assert_eq!(save.aircraft, None);
+            assert!(!save.snapshot_aircraft(&file), "refused, not written over");
+            save.drain();
+        }
+        assert_eq!(
+            std::fs::read_to_string(&path).unwrap(),
+            "(version: 9, next_id: 1, aircraft: [])"
         );
         let _ = std::fs::remove_dir_all(&root);
     }

@@ -42,7 +42,7 @@
             (part: UtilityPod, glyph: 'U', good: "part-utility-pod", kg: 25.0),
         ],
         presets: [
-            (id: "sharky", rows: [
+            (id: "sharky", livery: Some((base: "teal", trim: "sunny", shark: true, number: "106", roundel: Some("dot"))), rows: [
                 ".............",
                 "......WWW....",
                 "......WWW....",
@@ -55,7 +55,7 @@
                 "......WWW....",
                 ".............",
             ]),
-            (id: "bumble", rows: [
+            (id: "bumble", livery: Some((base: "green", trim: "white", number: "07", roundel: Some("sun"))), rows: [
                 ".............",
                 ".............",
                 ".............",
@@ -68,7 +68,7 @@
                 ".............",
                 ".............",
             ]),
-            (id: "puffin", rows: [
+            (id: "puffin", livery: Some((base: "white", trim: "orange", number: "21", roundel: Some("chevron"))), rows: [
                 ".............",
                 ".......N.....",
                 ".....WWW.....",
@@ -81,7 +81,7 @@
                 ".......N.....",
                 ".............",
             ]),
-            (id: "gull", rows: [
+            (id: "gull", livery: Some((base: "sunny", trim: "blue", number: "33", roundel: Some("dot"))), rows: [
                 ".....WWW.....",
                 ".....WWW.....",
                 ".....WWW.....",
@@ -94,7 +94,7 @@
                 ".....WWW.....",
                 ".....WWW.....",
             ]),
-            (id: "dart", rows: [
+            (id: "dart", livery: Some((base: "red", trim: "white", shark: true, number: "88", roundel: Some("sun"))), rows: [
                 ".............",
                 "....WW.......",
                 "....WWW......",

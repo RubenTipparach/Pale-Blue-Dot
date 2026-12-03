@@ -142,7 +142,9 @@ fn hosts(c: &AircraftConfig, d: &PlaneDesign) -> BTreeMap<(i32, i32), Host> {
 }
 
 fn thrust_of(air: f64, rotor_m: f64, power_kw: f64) -> f64 {
-    (2.0 * air * std::f64::consts::PI * rotor_m * rotor_m).cbrt() * (power_kw * 1000.0).powf(2.0 / 3.0) * 0.8
+    (2.0 * air * std::f64::consts::PI * rotor_m * rotor_m).cbrt()
+        * (power_kw * 1000.0).powf(2.0 / 3.0)
+        * 0.8
 }
 
 pub fn stats(c: &AircraftConfig, d: &PlaneDesign) -> PlaneStats {
@@ -220,10 +222,19 @@ pub fn stats(c: &AircraftConfig, d: &PlaneDesign) -> PlaneStats {
         .cells
         .values()
         .copied()
-        .filter(|p| matches!(p, PlanePart::PropEngine | PlanePart::Jet | PlanePart::TiltNacelle))
+        .filter(|p| {
+            matches!(
+                p,
+                PlanePart::PropEngine | PlanePart::Jet | PlanePart::TiltNacelle
+            )
+        })
         .collect();
     let pushers: Vec<PlanePart> = if forward.is_empty() {
-        d.cells.values().copied().filter(|p| *p == PlanePart::RotorMast).collect()
+        d.cells
+            .values()
+            .copied()
+            .filter(|p| *p == PlanePart::RotorMast)
+            .collect()
     } else {
         forward
     };
@@ -300,47 +311,101 @@ pub fn stats(c: &AircraftConfig, d: &PlaneDesign) -> PlaneStats {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Check {
     Empty,
-    Seats { count: u32 },
+    Seats {
+        count: u32,
+    },
     NoCockpit,
     /// A cockpit looks straight at a part that blocks its view.
-    CockpitBlocked { by: PlanePart },
+    CockpitBlocked {
+        by: PlanePart,
+    },
     Joined,
-    Loose { count: u32 },
-    Engines { kw: f64 },
+    Loose {
+        count: u32,
+    },
+    Engines {
+        kw: f64,
+    },
     NoEngine,
     PropDiscBlocked,
     JetExhaustBlocked,
-    Fuel { kg: f64 },
+    Fuel {
+        kg: f64,
+    },
     NoFuel,
-    Wheels { count: u32, skids: bool },
-    Floats { count: u32 },
+    Wheels {
+        count: u32,
+        skids: bool,
+    },
+    Floats {
+        count: u32,
+    },
     NothingToStandOn,
-    Hovers { margin: f64 },
-    Runway { stall_m_s: f64 },
+    Hovers {
+        margin: f64,
+    },
+    Runway {
+        stall_m_s: f64,
+    },
     /// Stalls over the runway's limit; it can still go straight up.
-    VerticalOnly { stall_m_s: f64, limit_m_s: f64 },
-    CannotTakeOff { stall_m_s: f64, limit_m_s: f64 },
-    RotorsTooWeak { margin: f64 },
+    VerticalOnly {
+        stall_m_s: f64,
+        limit_m_s: f64,
+    },
+    CannotTakeOff {
+        stall_m_s: f64,
+        limit_m_s: f64,
+    },
+    RotorsTooWeak {
+        margin: f64,
+    },
     CannotFly,
     TailRotor,
     TailRotorTooClose,
     NoTailRotor,
-    Contrarotating { masts: u32 },
-    NacellePairs { count: u32 },
+    Contrarotating {
+        masts: u32,
+    },
+    NacellePairs {
+        count: u32,
+    },
     NacelleUnpaired,
-    Balanced { ahead_m: f64 },
-    TailHeavy { behind_m: f64 },
-    NoseHeavy { ahead_m: f64 },
-    HangsLevel { off_m: f64 },
-    TipsOver { off_m: f64, ahead: bool },
-    Ailerons { count: u32 },
+    Balanced {
+        ahead_m: f64,
+    },
+    TailHeavy {
+        behind_m: f64,
+    },
+    NoseHeavy {
+        ahead_m: f64,
+    },
+    HangsLevel {
+        off_m: f64,
+    },
+    TipsOver {
+        off_m: f64,
+        ahead: bool,
+    },
+    Ailerons {
+        count: u32,
+    },
     NoAileron,
-    Elevators { count: u32 },
+    Elevators {
+        count: u32,
+    },
     NoElevator,
-    Rudders { count: u32 },
+    Rudders {
+        count: u32,
+    },
     NoRudder,
-    FitsDoor { width_m: f64, door_m: f64 },
-    TooWide { width_m: f64, door_m: f64 },
+    FitsDoor {
+        width_m: f64,
+        door_m: f64,
+    },
+    TooWide {
+        width_m: f64,
+        door_m: f64,
+    },
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -356,7 +421,10 @@ impl PlaneChecks {
     }
 
     pub fn failing(&self) -> impl Iterator<Item = &Check> {
-        self.results.iter().filter(|(v, _)| *v == Verdict::No).map(|(_, c)| c)
+        self.results
+            .iter()
+            .filter(|(v, _)| *v == Verdict::No)
+            .map(|(_, c)| c)
     }
 
     pub fn has(&self, c: &Check) -> bool {
@@ -367,7 +435,10 @@ impl PlaneChecks {
 /// The control surfaces: the trailing cell of each side's two outermost
 /// wing rows (ailerons), the tailplane cells (elevator), the fin cells
 /// (rudder).
-pub fn surfaces(c: &AircraftConfig, d: &PlaneDesign) -> (Vec<(i32, i32)>, Vec<(i32, i32)>, Vec<(i32, i32)>) {
+pub fn surfaces(
+    c: &AircraftConfig,
+    d: &PlaneDesign,
+) -> (Vec<(i32, i32)>, Vec<(i32, i32)>, Vec<(i32, i32)>) {
     let mid = c.plane.mid;
     let mut ail = Vec::new();
     for side in [-1, 1] {
@@ -397,7 +468,13 @@ pub fn surfaces(c: &AircraftConfig, d: &PlaneDesign) -> (Vec<(i32, i32)>, Vec<(i
             }
         }
     }
-    let of = |q: PlanePart| d.cells.iter().filter(|(_, p)| **p == q).map(|(k, _)| *k).collect::<Vec<_>>();
+    let of = |q: PlanePart| {
+        d.cells
+            .iter()
+            .filter(|(_, p)| **p == q)
+            .map(|(k, _)| *k)
+            .collect::<Vec<_>>()
+    };
     (ail, of(PlanePart::Tailplane), of(PlanePart::Fin))
 }
 
@@ -414,18 +491,33 @@ pub fn check(c: &AircraftConfig, d: &PlaneDesign) -> PlaneChecks {
     let pc = &c.plane;
     let mut push = |v: Verdict, k: Check| out.results.push((v, k));
     let mut bad = BTreeSet::new();
-    let of = |q: PlanePart| d.cells.iter().filter(|(_, p)| **p == q).map(|(k, _)| *k).collect::<Vec<_>>();
+    let of = |q: PlanePart| {
+        d.cells
+            .iter()
+            .filter(|(_, p)| **p == q)
+            .map(|(k, _)| *k)
+            .collect::<Vec<_>>()
+    };
 
     let cockpits = of(PlanePart::Cockpit);
     if cockpits.is_empty() {
         push(Verdict::No, Check::NoCockpit);
     } else {
-        push(Verdict::Ok, Check::Seats { count: cockpits.len() as u32 });
+        push(
+            Verdict::Ok,
+            Check::Seats {
+                count: cockpits.len() as u32,
+            },
+        );
     }
     use PlanePart::*;
     for &(x, y) in &cockpits {
         for xx in x + 1..pc.cols {
-            if let Some(p @ (Jet | RotorMast | TiltNacelle | Fin | TailRotor | Tailplane | Wing | CargoPod | UtilityPod)) = d.at(xx, y) {
+            if let Some(
+                p @ (Jet | RotorMast | TiltNacelle | Fin | TailRotor | Tailplane | Wing | CargoPod
+                | UtilityPod),
+            ) = d.at(xx, y)
+            {
                 bad.insert((x, y));
                 push(Verdict::No, Check::CockpitBlocked { by: p });
                 break;
@@ -436,7 +528,12 @@ pub fn check(c: &AircraftConfig, d: &PlaneDesign) -> PlaneChecks {
     if loose.is_empty() {
         push(Verdict::Ok, Check::Joined);
     } else {
-        push(Verdict::No, Check::Loose { count: loose.len() as u32 });
+        push(
+            Verdict::No,
+            Check::Loose {
+                count: loose.len() as u32,
+            },
+        );
         bad.extend(loose);
     }
     if d.cells.values().any(|p| c.plane_spec(*p).power_kw > 0.0) {
@@ -466,7 +563,13 @@ pub fn check(c: &AircraftConfig, d: &PlaneDesign) -> PlaneChecks {
             push(Verdict::Ok, Check::Floats { count: s.floats });
         } else {
             let skids = d.cells.values().any(|p| *p == RotorMast) && s.wing_m2 == 0.0;
-            push(Verdict::Ok, Check::Wheels { count: s.gear, skids });
+            push(
+                Verdict::Ok,
+                Check::Wheels {
+                    count: s.gear,
+                    skids,
+                },
+            );
         }
     } else {
         push(Verdict::No, Check::NothingToStandOn);
@@ -477,11 +580,28 @@ pub fn check(c: &AircraftConfig, d: &PlaneDesign) -> PlaneChecks {
     if s.wing_m2 > 0.0 {
         let limit = pc.runway_stall_m_s;
         if s.can_use_runway {
-            push(Verdict::Ok, Check::Runway { stall_m_s: s.stall_m_s });
+            push(
+                Verdict::Ok,
+                Check::Runway {
+                    stall_m_s: s.stall_m_s,
+                },
+            );
         } else if s.can_hover {
-            push(Verdict::Warn, Check::VerticalOnly { stall_m_s: s.stall_m_s, limit_m_s: limit });
+            push(
+                Verdict::Warn,
+                Check::VerticalOnly {
+                    stall_m_s: s.stall_m_s,
+                    limit_m_s: limit,
+                },
+            );
         } else {
-            push(Verdict::No, Check::CannotTakeOff { stall_m_s: s.stall_m_s, limit_m_s: limit });
+            push(
+                Verdict::No,
+                Check::CannotTakeOff {
+                    stall_m_s: s.stall_m_s,
+                    limit_m_s: limit,
+                },
+            );
         }
     } else if !s.can_hover {
         if s.thrust_n > 0.0 {
@@ -500,11 +620,20 @@ pub fn check(c: &AircraftConfig, d: &PlaneDesign) -> PlaneChecks {
             bad.insert((mx, my));
             push(
                 Verdict::No,
-                if tails.is_empty() { Check::NoTailRotor } else { Check::TailRotorTooClose },
+                if tails.is_empty() {
+                    Check::NoTailRotor
+                } else {
+                    Check::TailRotorTooClose
+                },
             );
         }
     } else if masts.len() >= 2 {
-        push(Verdict::Ok, Check::Contrarotating { masts: masts.len() as u32 });
+        push(
+            Verdict::Ok,
+            Check::Contrarotating {
+                masts: masts.len() as u32,
+            },
+        );
     }
     let nacelles = of(TiltNacelle);
     if !nacelles.is_empty() {
@@ -514,7 +643,12 @@ pub fn check(c: &AircraftConfig, d: &PlaneDesign) -> PlaneChecks {
             .filter(|&(x, y)| y == pc.mid || d.at(x, 2 * pc.mid - y) != Some(TiltNacelle))
             .collect();
         if lone.is_empty() {
-            push(Verdict::Ok, Check::NacellePairs { count: nacelles.len() as u32 });
+            push(
+                Verdict::Ok,
+                Check::NacellePairs {
+                    count: nacelles.len() as u32,
+                },
+            );
         } else {
             bad.extend(lone);
             push(Verdict::No, Check::NacelleUnpaired);
@@ -538,34 +672,71 @@ pub fn check(c: &AircraftConfig, d: &PlaneDesign) -> PlaneChecks {
             if gap.abs() <= 0.6 {
                 push(Verdict::Ok, Check::HangsLevel { off_m: gap.abs() });
             } else {
-                push(Verdict::No, Check::TipsOver { off_m: gap.abs(), ahead: gap > 0.0 });
+                push(
+                    Verdict::No,
+                    Check::TipsOver {
+                        off_m: gap.abs(),
+                        ahead: gap > 0.0,
+                    },
+                );
             }
         }
     }
     let kind = s.kind();
     if s.wing_m2 > 0.0 && kind != Kind::Helicopter {
         let (ail, elev, rud) = surfaces(c, d);
-        let short = if kind == Kind::Vtol { Verdict::Warn } else { Verdict::No };
+        let short = if kind == Kind::Vtol {
+            Verdict::Warn
+        } else {
+            Verdict::No
+        };
         if ail.is_empty() {
             push(short, Check::NoAileron);
         } else {
-            push(Verdict::Ok, Check::Ailerons { count: ail.len() as u32 });
+            push(
+                Verdict::Ok,
+                Check::Ailerons {
+                    count: ail.len() as u32,
+                },
+            );
         }
         if elev.is_empty() {
             push(short, Check::NoElevator);
         } else {
-            push(Verdict::Ok, Check::Elevators { count: elev.len() as u32 });
+            push(
+                Verdict::Ok,
+                Check::Elevators {
+                    count: elev.len() as u32,
+                },
+            );
         }
         if rud.is_empty() {
             push(short, Check::NoRudder);
         } else {
-            push(Verdict::Ok, Check::Rudders { count: rud.len() as u32 });
+            push(
+                Verdict::Ok,
+                Check::Rudders {
+                    count: rud.len() as u32,
+                },
+            );
         }
     }
     if s.width_m <= pc.door_m {
-        push(Verdict::Ok, Check::FitsDoor { width_m: s.width_m, door_m: pc.door_m });
+        push(
+            Verdict::Ok,
+            Check::FitsDoor {
+                width_m: s.width_m,
+                door_m: pc.door_m,
+            },
+        );
     } else {
-        push(Verdict::No, Check::TooWide { width_m: s.width_m, door_m: pc.door_m });
+        push(
+            Verdict::No,
+            Check::TooWide {
+                width_m: s.width_m,
+                door_m: pc.door_m,
+            },
+        );
     }
     out.bad = bad;
     out

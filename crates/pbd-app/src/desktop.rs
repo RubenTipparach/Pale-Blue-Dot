@@ -25,6 +25,7 @@ mod furniture;
 mod garden_rings;
 mod glow_plants;
 mod guide;
+mod hangar_screen;
 mod hud;
 mod intro;
 mod intro_models;
@@ -51,6 +52,7 @@ mod repro;
 mod scene;
 mod scroll_list;
 mod sea_gather;
+mod ship_breaking;
 mod ship_builder;
 mod showcase;
 mod slots;
@@ -2100,6 +2102,8 @@ pub fn run(args: &[String]) {
     .add_plugins(pbd_app::dock::plugin)
     .add_plugins(dock::plugin)
     .add_plugins(ship_builder::plugin)
+    .add_plugins(ship_breaking::plugin)
+    .add_plugins(hangar_screen::plugin)
     .add_plugins(power::plugin)
     .add_plugins(town_plan::plugin)
     .add_plugins(growth_tree::plugin)

@@ -71,6 +71,8 @@ pub mod step_trace;
 pub use sim_origin::SimSpace;
 pub mod ecumenopolis;
 #[cfg(feature = "desktop")]
+pub mod hangar_bench;
+#[cfg(feature = "desktop")]
 pub mod night_lights;
 #[cfg(feature = "desktop")]
 pub mod overlay;
@@ -96,7 +98,6 @@ pub mod saves;
 pub mod sea;
 #[cfg(feature = "desktop")]
 pub mod settings;
-#[cfg(feature = "desktop")]
 pub mod ships;
 #[cfg(feature = "desktop")]
 pub mod sites;

@@ -11,6 +11,7 @@
 //! the planet: the no-flat-grid rule is about faking a sphere.
 
 pub mod afloat;
+pub mod breaking;
 pub mod checks;
 pub mod deck;
 pub mod float;
@@ -272,6 +273,9 @@ pub struct ShipConfig {
     pub yard: site::YardSpec,
     pub heave_damping: f64,
     pub helm: HelmSpec,
+    /// How a laid ship's block is broken (design 14).
+    #[serde(default)]
+    pub breaking: breaking::BreakingSpec,
     pub presets: Vec<PresetSpec>,
 }
 
@@ -332,6 +336,7 @@ impl ShipConfig {
         if powers.iter().any(|x| !(x.is_finite() && *x > 0.0)) {
             return Err("ships.ron: every power, rate and ratio must be above zero".into());
         }
+        self.breaking.validate()?;
         for preset in &self.presets {
             self.preset_design(preset)?;
         }

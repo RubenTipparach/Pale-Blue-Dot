@@ -823,14 +823,15 @@ The owner, 2026-12-03, in order (relayed by the coordinator):
 4. "right, and blocks on ships should be aboutg 10x stronger , which means
    an axe would take 10x more effort to break it than wood planks";
 5. "thisis only outside of a dock though";
-6. "on docks it is normal strength" and "by dock I mean shipyard".
+6. "on docks it is normal strength" and "by dock I mean shipyard";
+7. on a hull overhanging the quay: "it should not, that would require a
+   bigger yard".
 
 So the first rule is withdrawn and the rule is:
 
 1. **In a shipyard, a ship's blocks change freely.** A ship whose middle
-   stands over a finished shipyard's footprint (its basin and its quay,
-   the site's laid plan: `Shipyards`, kept with the keel blocks) is in the
-   shipyard, on the keel blocks or afloat in the flooded dock, gate open
+   stands over a finished shipyard's basin (the site's laid basin cells:
+   `Shipyards`, kept with the keel blocks) is in the shipyard, on the keel blocks or afloat in the flooded dock, gate open
    or shut. There its blocks are placed and broken at normal strength:
    a cell breaks in a wooden block's time with the tool in hand (the wood
    row of `dig.ron`, the row a plank-built block such as a chest is on),
@@ -841,6 +842,12 @@ So the first rule is withdrawn and the rule is:
    damaged ship can still be mended block by block). A refused placement
    says why ("That cell is taken", "Must touch the ship", or the check's
    own words).
+   **A ship fits its yard's basin.** The builder's dock check (10 cells
+   by 5 rows by 7 layers of draft, the shipyard preset's basin) was a
+   warning on the M23 page; now Lay down refuses a design too big for the
+   basin, and a placement that would take a ship past it is refused, both
+   "Too big for this yard" (`ship.lay.too-big`). A bigger ship needs a
+   bigger yard: a larger shipyard preset is future work, not built here.
 2. **Out of a shipyard** (at sea, on a river or a lake) nothing is placed
    ("Change ship blocks in a shipyard"), and a block breaks in
    `breaking.time_factor` times a wooden block's time with the same tool:
