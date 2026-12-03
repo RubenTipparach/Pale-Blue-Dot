@@ -384,6 +384,11 @@ pub fn count(mut c: Counting) {
         missions.progress = progress_of(&save);
         missions.notice = None;
         missions.joined = Some(save.serial());
+        // `--intro-done` stands for a world past its intro: its cutscene is
+        // played too, so the next sleep is a sleep, not the cutscene.
+        if c.intro.is_some() && !save.intro_played() {
+            save.mark_intro_played();
+        }
         if c.intro.is_some() && mark_intro(&mut missions.progress) {
             info!("INTRO_DONE the intro marked done");
             done.push(INTRO_LAST.to_string());

@@ -529,15 +529,52 @@ pub const SLEEP_FROM_H: f32 = 19.0;
 /// The hour a sleep wakes at.
 pub const WAKE_H: f32 = 6.0;
 
-/// The seconds of world time a sleep begun at `hour` lasts, to 06:00:
-/// `None` by day (19:00 to 05:30 is night enough to sleep).
+/// How long a daytime sleep lasts, hours: a rest, not a whole day.
+pub const DAY_SLEEP_H: f32 = 8.0;
+
+/// The seconds of world time a sleep begun at `hour` lasts: at night to
+/// 06:00, by day a rest of [`DAY_SLEEP_H`] (owner, 2026-12-02: "any time I
+/// can sleep not just night"). Always `Some`; kept an option for callers.
 pub fn sleep_secs(hour: f32) -> Option<f32> {
     let hour = hour.rem_euclid(24.0);
-    if (WAKE_H - 0.5..SLEEP_FROM_H).contains(&hour) {
-        return None;
-    }
-    let hours = (WAKE_H - hour).rem_euclid(24.0);
+    let hours = if (WAKE_H - 0.5..SLEEP_FROM_H).contains(&hour) {
+        DAY_SLEEP_H
+    } else {
+        (WAKE_H - hour).rem_euclid(24.0)
+    };
     Some(hours * pbd_core::daylight::DAY_S / 24.0)
+}
+
+/// The fewest and most hours the sleep picker's - and + reach (owner,
+/// 2026-12-02: "+/- buttons to change amount of hours").
+pub const SLEEP_HOURS_MIN: u8 = 1;
+pub const SLEEP_HOURS_MAX: u8 = 12;
+
+/// The hours the picker opens at, begun at `hour`: the hours left until
+/// morning (06:00), or a day's rest by day ([`sleep_secs`]), clamped to
+/// `SLEEP_HOURS_MIN..=SLEEP_HOURS_MAX`.
+pub fn sleep_hours_start(hour: f32) -> u8 {
+    let left = sleep_secs(hour).unwrap_or(0.0) / (pbd_core::daylight::DAY_S / 24.0);
+    (left.round() as i32).clamp(i32::from(SLEEP_HOURS_MIN), i32::from(SLEEP_HOURS_MAX)) as u8
+}
+
+/// The picker's hours a press of - (`-1`) or + (`+1`) from `hours`, held
+/// in `SLEEP_HOURS_MIN..=SLEEP_HOURS_MAX`.
+pub fn step_sleep_hours(hours: u8, by: i32) -> u8 {
+    (i32::from(hours) + by).clamp(i32::from(SLEEP_HOURS_MIN), i32::from(SLEEP_HOURS_MAX)) as u8
+}
+
+/// The world seconds `hours` of sleep last.
+pub fn sleep_hours_secs(hours: u8) -> f32 {
+    f32::from(hours) * pbd_core::daylight::DAY_S / 24.0
+}
+
+/// The world seconds from `hour` to the NEXT 00:00: the first night's sleep
+/// (owner, 2026-12-02: "first night the player can sleep at ANY time and
+/// wake at midnight"). Always more than nothing: from 00:30 it is the
+/// following midnight, 23.5 h on, and from 00:00 a whole day.
+pub fn secs_to_midnight(hour: f32) -> f32 {
+    (24.0 - hour.rem_euclid(24.0)) * pbd_core::daylight::DAY_S / 24.0
 }
 
 /// The body through a sleep of `secs` (Survival): the bars run on over the

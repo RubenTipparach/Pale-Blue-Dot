@@ -1,0 +1,33 @@
+// The bedroll's hours picker and its take-up (survival-mode, A night's
+// sleep; owner, 2026-12-02): the first night runs to midnight, a later F
+// opens the picker, the wheel steps it, Escape is BACK, Enter is SLEEP,
+// and a hit on the bedroll takes it up. Run with `PBD_SURVIVAL_STATE=bedroll`
+// and `--intro-done`, so the first sleep does not play the intro.
+(
+    goal: "Goal: sleep, choose the hours, take up the bedroll",
+    at: Some((11.5085, -25.0992)),
+    hour: 21.0,
+    survival: true,
+    shots: [
+        (
+            caption: "The first night, to midnight",
+            max_s: 60.0,
+            acts: [Wait(4.0), Look(0.0, -50.0, 1.0), Wait(1.0), Tap("F"), Wait(6.0), Still],
+        ),
+        (
+            caption: "A later sleep: the hours picker",
+            max_s: 60.0,
+            acts: [Tap("F"), Wait(1.0), Still, Tap("WheelUp"), Wait(0.3), Tap("WheelUp"), Wait(0.3), Still, Tap("WheelDown"), Wait(0.3), Still, Tap("Escape"), Wait(1.0), Still],
+        ),
+        (
+            caption: "Sleep the chosen hours",
+            max_s: 60.0,
+            acts: [Tap("F"), Wait(1.0), Still, Tap("Enter"), Wait(8.0), Still],
+        ),
+        (
+            caption: "Hit the bedroll to take it up",
+            max_s: 30.0,
+            acts: [Still, Tap("Click"), Wait(1.0), Still],
+        ),
+    ],
+)

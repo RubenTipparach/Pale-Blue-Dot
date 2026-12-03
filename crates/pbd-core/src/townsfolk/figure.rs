@@ -5,8 +5,14 @@
 //! into a swatch of its atlas; a part is in its pivot's own space, the
 //! figure facing +z with y up.
 
-use super::look::{Beard, Hair, Look, Nose, shade};
+use super::look::{Beard, Body, Hair, Look, Nose, Wear, shade};
 use glam::Vec3;
+
+mod hair;
+pub use hair::{
+    BUZZ_MIX, DRESS_HEM, SKIRT_HEM, WOMAN_BROW, WOMAN_K, WOMAN_LASH, WOMAN_LEGS, WOMAN_WIDTH, buzz,
+    hair_shell, skirt, woman_profile,
+};
 
 /// The head block, wide by tall by deep, and its bevel (`HW`, `HH`, `HD`,
 /// `HC`), metres at head scale 1.
@@ -37,9 +43,11 @@ pub const GLINT: u32 = 0xffffff;
 pub const LASH: u32 = 0x3a2a26;
 /// A guard's spear shaft: the towns mockup's timber.
 pub const SPEAR: u32 = 0x6b4a2e;
-/// The colours every figure may wear whatever its look: the face's and the
-/// spear's.
-pub const FACE_COLOURS: [u32; 5] = [WHITE, PUPIL, GLINT, LASH, SPEAR];
+/// The stockings under a skirt or a dress (`player-character` design 9).
+pub const STOCKING: u32 = 0x3e3430;
+/// The colours every figure may wear whatever its look: the face's, the
+/// spear's and the stockings'.
+pub const FACE_COLOURS: [u32; 6] = [WHITE, PUPIL, GLINT, LASH, SPEAR, STOCKING];
 
 /// Triangles with a colour each corner, and flat normals.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -109,6 +117,15 @@ impl Part {
                 }
             }
             self.normals[i] = sum.try_normalize().unwrap_or(own).to_array();
+        }
+    }
+
+    /// One triangle with its own normals, all in one colour.
+    fn tri(&mut self, p: [Vec3; 3], n: [Vec3; 3], colour: u32) {
+        for k in 0..3 {
+            self.positions.push(p[k].to_array());
+            self.normals.push(n[k].to_array());
+            self.colours.push(colour);
         }
     }
 
@@ -319,17 +336,31 @@ pub struct Figure {
 impl Figure {
     pub fn of(look: &Look) -> Self {
         let (b, hs) = (look.build, look.head);
-        let prof = b.profile();
+        let woman = look.body == Body::Woman;
+        let prof_v = if woman {
+            woman_profile(b)
+        } else {
+            b.profile().to_vec()
+        };
+        let prof = prof_v.as_slice();
         let head_h = HH * hs;
         let rest = look.height_m - head_h + 0.03;
-        let leg_len = rest * b.legs();
+        let leg_len = rest * (b.legs() + if woman { WOMAN_LEGS } else { 0.0 });
         let torso_h = rest - leg_len;
-        let w = b.width();
+        let w = b.width() * if woman { WOMAN_WIDTH } else { 1.0 };
+        let dress = look.wear == Wear::Dress;
+        // A dress is the shirt's colour from the collar to the hem, the
+        // torso's trouser band too (design 9).
+        let band = if dress { look.shirt } else { look.trousers };
         let skin_s = shade(look.skin, 0.84);
         let shirt_s = shade(look.shirt, 0.74);
-        let pants_s = shade(look.trousers, 0.72);
+        let pants_s = if dress {
+            shirt_s
+        } else {
+            shade(look.trousers, 0.72)
+        };
         let lo = LatheOpts::default();
-        let mut body = lathe(&cut_prof(prof, 0.0, 0.22, torso_h, w), lo, look.trousers);
+        let mut body = lathe(&cut_prof(prof, 0.0, 0.22, torso_h, w), lo, band);
         body.extend(lathe(
             &cut_prof(prof, 0.22, 1.0, torso_h, w),
             lo,
@@ -349,12 +380,24 @@ impl Figure {
             LatheOpts { open0: true, ..lo },
             shirt_s,
         ));
+        if look.wear != Wear::Trousers {
+            let hip_r = prof_at(prof, 0.14) * w * 1.03;
+            let hem = -leg_len * if dress { DRESS_HEM } else { SKIRT_HEM };
+            body.extend(skirt(
+                prof_at(prof, 0.3) * w * 0.98,
+                torso_h * 0.3,
+                (hip_r * 1.32).max(0.22),
+                hem,
+                band,
+            ));
+        }
+        let leg_colour = if look.wear == Wear::Trousers {
+            look.trousers
+        } else {
+            STOCKING
+        };
         let leg = || {
-            let mut p = lathe(
-                &[[-(leg_len - 0.05), 0.068], [0.0, 0.068]],
-                lo,
-                look.trousers,
-            );
+            let mut p = lathe(&[[-(leg_len - 0.05), 0.068], [0.0, 0.068]], lo, leg_colour);
             p.extend(lathe(
                 &[[-leg_len - 0.03, 0.085], [-leg_len + 0.06, 0.085]],
                 LatheOpts {
@@ -393,7 +436,7 @@ impl Figure {
             p
         };
         let mut head = block(HW, HH, HD, HC, 0.0, BlockOpts::default(), look.skin);
-        if look.ears {
+        if look.ears && !look.hair.covers_ears() {
             for s in [-1.0, 1.0] {
                 head.extend(ear(s, look.skin, skin_s));
             }
@@ -542,6 +585,7 @@ impl Figure {
                 ));
                 head.extend(back());
             }
+            style => head.extend(hair_shell(style, hair, look.skin)),
         }
         head.extend(beard_shell(look.beard, hair, look.skin));
         Figure {
@@ -938,6 +982,15 @@ pub fn ear(s: f32, skin: u32, inner: u32) -> Part {
     }
     p.smooth_from(0, SMOOTH_CREASE);
     p
+}
+
+/// The lash line's height scale and the brow's width and height scale for
+/// this look (design 9): a woman's lash heavier, her brow finer.
+pub fn lash_brow(look: &Look) -> (f32, [f32; 2]) {
+    match look.body {
+        Body::Woman => (WOMAN_LASH, WOMAN_BROW),
+        Body::Man => (1.0, [1.0, 1.0]),
+    }
 }
 
 fn default_block() -> BlockOpts {

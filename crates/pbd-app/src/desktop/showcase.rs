@@ -5240,6 +5240,17 @@ fn run(
         },
         Act::Fish(until) => fish(bot, until, s, out),
         Act::Seek(kind) => seek(bot, kind, s, out),
+        // A click and the wheel by name too: the left button's tap (a hit),
+        // and one notch of the wheel up or down (the sleep picker's hours).
+        Act::Tap(key) if key == "Click" => {
+            out.lmb_tap = true;
+            Status::Done
+        }
+        Act::Tap(key) if key == "WheelUp" || key == "WheelDown" => {
+            // The wheel turns the other way to the notch (`hands.wheel`).
+            out.wheel = if key == "WheelUp" { -1 } else { 1 };
+            Status::Done
+        }
         Act::Tap(key) => match key_named(key) {
             Some(code) => {
                 out.taps.push(code);
@@ -8586,6 +8597,7 @@ fn key_named(name: &str) -> Option<KeyCode> {
         "M" => KeyCode::KeyM,
         "Tab" => KeyCode::Tab,
         "Escape" => KeyCode::Escape,
+        "Enter" => KeyCode::Enter,
         _ => return None,
     })
 }

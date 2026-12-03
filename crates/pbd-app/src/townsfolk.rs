@@ -606,20 +606,69 @@ fn step_walk(l: &mut Live, clock: f64) {
     });
 }
 
+/// How near a town's anchor the walker is, when it stands, for the player to
+/// be in it (a save reopened there); a town approached from outside stands
+/// at [`crate::towns::STAND_M`].
+const IN_TOWN_M: f64 = 300.0;
+
+/// The generator a town's people roll by (`player-character` design 11,
+/// option 2): the one its `people` record fixed, or, for a town an older
+/// save holds without one, decided now and stored: the world's own where the
+/// player has evidently been (the home village, their edits or a house they
+/// built on its ground, or standing in it), the new roll with women
+/// elsewhere.
+fn people_roll(world: &mut World, held: &crate::towns::Held) -> u32 {
+    use pbd_core::townsfolk::{PEOPLE_RECORD, PEOPLE_SCHEMA, first_roll, people_generator};
+    let world_gen = crate::planet::generator_version();
+    let site = held.site.id;
+    let Some(save) = world.get_resource::<crate::saves::WorldSave>() else {
+        return world_gen;
+    };
+    if let Some(g) = people_generator(&save.records, site) {
+        return g;
+    }
+    let home = held.site.home;
+    let edited = !crate::towns::edited_cells(Some(save), &held.town).is_empty();
+    // Every town has a life record; a house the player built in it is
+    // their mark.
+    let grown = crate::town_growth::life_of(save, site)
+        .is_some_and(|l| !pbd_core::town_growth::in_player_houses(&l).is_empty());
+    let radius = f64::from(crate::planet::terrain_config().radius_m);
+    let here = crate::towns::viewer(world);
+    let inside = here.is_some_and(|p| {
+        let anchor = held.site.direction.as_dvec3() * radius;
+        (p.as_dvec3().normalize_or_zero() * radius - anchor).length() < IN_TOWN_M
+    });
+    let known = home || edited || grown || inside;
+    let generator = first_roll(world_gen, known);
+    let mut save = world.resource_mut::<crate::saves::WorldSave>();
+    if save
+        .store(
+            &pbd_core::records::Author::Creation,
+            vec![pbd_core::townsfolk::people_record(site, generator)],
+        )
+        .is_some()
+    {
+        save.note_record_kinds(&[(PEOPLE_RECORD, PEOPLE_SCHEMA)]);
+    }
+    info!(
+        "town {site}: its people roll by generator {generator} (home {home}, edited {edited}, grown {grown}, inside {inside})"
+    );
+    generator
+}
+
 /// A town has stood: lay its people (called from `towns::stand`).
-pub fn on_stand(
-    world: &mut World,
-    site: u32,
-    town: &pbd_core::settlement::record::Town,
-    laid: &crate::towns::Laid,
-) {
+pub fn on_stand(world: &mut World, held: &crate::towns::Held, laid: &crate::towns::Laid) {
+    let site = held.site.id;
+    let town = &held.town;
+    let generator = people_roll(world, held);
     let Some(template) = world
         .get_resource::<crate::towns::TownAssets>()
         .and_then(|a| a.template_named(&town.template))
     else {
         return;
     };
-    let mut people = people_of(town, template, &laid.chart, &laid.patch);
+    let mut people = people_of(town, template, &laid.chart, &laid.patch, generator);
     // Households moved into houses the player built (`town-growth` design
     // 4): each drawn at its own house, the same family every time.
     if let (Some(save), Some(sites)) = (
@@ -671,6 +720,14 @@ pub fn on_stand(
         info!("townsfolk: every face held {}", expression.id());
     }
     info!("{}: {} townspeople", laid.name, live.len());
+    // Where to stand to see them (a capture's `--at`): the first few.
+    for l in live.iter().take(4) {
+        let (lat, lon) = pbd_core::geo::lat_lon(l.person.at).degrees();
+        debug!(
+            "{}: a {:?} at --at {lat:.6} {lon:.6}",
+            laid.name, l.person.look.body
+        );
+    }
     folk.towns.retain(|f| f.site != site);
     folk.towns.push(Folk { site, live });
 }
@@ -708,7 +765,9 @@ pub fn on_replace(world: &mut World) {
 /// The atlas: the mouth cells at its top left, the swatches under them,
 /// two texels each.
 const ATLAS_W: usize = 128;
-const ATLAS_H: usize = 64;
+/// 128 rows since `player-character` design 10: the buzz cut's hair-on-skin
+/// colours took the swatches past the 64-row atlas's 768.
+const ATLAS_H: usize = 128;
 const SWATCH_Y: usize = 40;
 
 /// What every figure is drawn with.
@@ -1000,6 +1059,9 @@ struct Slot {
     root: Entity,
     parts: Parts,
     figure: Figure,
+    /// The look the figure was built from: a person whose look changes
+    /// (the player choosing another) is built again.
+    look: look::Look,
     who: Option<PersonId>,
     shown: f32,
     mouth: Mouth,
@@ -1183,6 +1245,9 @@ fn pose_parts(
     let ly = 0.913 * wr - lh + 0.0008;
     let lash_x = ((2.0 * (wr - ly.abs() / 1.732) + 0.01) / (2.04 * wr)).max(0.05);
     let es = face.eye * look.eye;
+    // A woman's lash line heavier and her brow finer (`player-character`
+    // design 9).
+    let (lash_k, brow_k) = figure::lash_brow(look);
     for (i, s) in [(0usize, -1.0f32), (1, 1.0)] {
         let eye = fc
             * t(Vec3::new(s * look.gap, figure::EYE_Y, 0.0))
@@ -1215,7 +1280,7 @@ fn pose_parts(
             base + 4,
             open.then(|| {
                 eye * t(Vec3::new(0.0, ly, 0.006))
-                    * Affine3A::from_scale(Vec3::new(lash_x, 1.0, 1.0))
+                    * Affine3A::from_scale(Vec3::new(lash_x, lash_k, 1.0))
             }),
         ));
         out.push((
@@ -1228,7 +1293,8 @@ fn pose_parts(
             18 + i,
             Some(
                 fc * t(Vec3::new(s * (look.gap + 0.01), by, 0.003))
-                    * Affine3A::from_rotation_z(face.brow_tilt[i]),
+                    * Affine3A::from_rotation_z(face.brow_tilt[i])
+                    * Affine3A::from_scale(Vec3::new(brow_k[0], brow_k[1], 1.0)),
             ),
         ));
         // The blush at the level nearest the face's.
@@ -1467,9 +1533,22 @@ fn step(
         .iter()
         .map(|&(_, t, i)| folk.towns[t].live[i].person.id)
         .collect();
-    for slot in &mut folk.slots {
-        if slot.who.is_some_and(|id| !wanted.contains(&id)) {
+    let Townsfolk { towns, slots, .. } = &mut *folk;
+    for slot in slots.iter_mut() {
+        let Some(id) = slot.who else { continue };
+        if !wanted.contains(&id) {
             slot.who = None;
+            continue;
+        }
+        // Its look changed: taken down at once and built again below.
+        let now = towns
+            .iter()
+            .flat_map(|t| t.live.iter())
+            .find(|l| l.person.id == id)
+            .map(|l| l.person.look);
+        if now.is_some_and(|look| look != slot.look) {
+            slot.who = None;
+            slot.shown = 0.0;
         }
     }
     for id in &wanted {
@@ -1498,6 +1577,7 @@ fn step(
             root,
             parts,
             figure,
+            look: l.person.look,
             who: Some(*id),
             shown: 0.0,
             mouth: Mouth::Smile,

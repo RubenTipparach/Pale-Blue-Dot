@@ -54,9 +54,193 @@ impl Plugin for SurvivalPlacesPlugin {
                 step_stills,
                 draw_bedroll,
                 draw_still_water,
+                hit_bedroll.before(super::digging::dig_and_place),
+                (press_sleep, paint_sleep, run_sleep.after(use_places)).chain(),
             )
                 .run_if(pbd_app::world_open),
-        );
+        )
+        .add_message::<SleepFor>()
+        .init_resource::<SleepPicker>()
+        .add_systems(Startup, spawn_sleep_panel);
+    }
+}
+
+/// A sleep of so many world seconds, through the one sleep path: from the
+/// picker's SLEEP, or the first night's F.
+#[derive(Message, Clone, Copy, Debug, PartialEq)]
+pub struct SleepFor(pub f32);
+
+/// The sleep picker's hours, set when it opens.
+#[derive(Resource, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SleepPicker(pub u8);
+
+impl Default for SleepPicker {
+    fn default() -> Self {
+        SleepPicker(places::sleep_hours_start(22.0))
+    }
+}
+
+/// The picker's buttons.
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SleepButton {
+    Less,
+    More,
+    Sleep,
+    Back,
+}
+
+/// The line that names the chosen hours.
+#[derive(Component)]
+pub struct SleepHoursText;
+
+/// Whether "A night's sleep" still waits on its sleep: the first night,
+/// which runs to midnight without the picker.
+pub fn first_night(missions: Option<&pbd_app::missions::Missions>) -> bool {
+    missions.is_some_and(|m| !m.progress.is_done(pbd_core::missions::PATHS_FROM))
+}
+
+/// What F on the bedroll does: the first night's sleep to midnight, or
+/// `None`, the hours picker.
+pub fn sleep_on_f(first_night: bool, hour: f32) -> Option<SleepFor> {
+    first_night.then(|| SleepFor(places::secs_to_midnight(hour)))
+}
+
+/// The hours picker (owner, 2026-12-02): a stone panel of its own screen,
+/// so it holds the pointer.
+fn spawn_sleep_panel(mut commands: Commands, kit: Res<pbd_app::ui_kit::UiKit>) {
+    use pbd_app::ui_kit::{self, KitText, Set};
+    let kit = &*kit;
+    let button = |row: &mut ChildSpawnerCommands,
+                  which: SleepButton,
+                  label: pbd_core::locale::Localized,
+                  w: f32| {
+        row.spawn((ui_kit::plaque(kit, Set::Stone, w), which))
+            .with_children(|p| {
+                p.spawn(ui_kit::plaque_label(Set::Stone, label));
+            });
+    };
+    commands
+        .spawn((
+            super::menu::layer(),
+            GlobalZIndex(10),
+            super::menu::Panel(Screen::Sleep),
+        ))
+        .with_children(|layer| {
+            layer
+                .spawn(super::menu::framed(kit, Set::Stone, 180.0))
+                .with_children(|col| {
+                    col.spawn(KitText::new(tr("sleep.title"), ui_kit::TITLE).shadow(ui_kit::INK));
+                    col.spawn(Node {
+                        column_gap: px(4),
+                        align_items: AlignItems::Center,
+                        margin: UiRect::vertical(px(4)),
+                        ..default()
+                    })
+                    .with_children(|row| {
+                        button(row, SleepButton::Less, tr("sleep.less"), 22.0);
+                        row.spawn((
+                            KitText::new(pbd_core::locale::Localized::empty(), ui_kit::LABEL)
+                                .shadow(ui_kit::INK),
+                            SleepHoursText,
+                            Node {
+                                min_width: px(70),
+                                justify_content: JustifyContent::Center,
+                                ..default()
+                            },
+                        ));
+                        button(row, SleepButton::More, tr("sleep.more"), 22.0);
+                    });
+                    col.spawn(Node {
+                        column_gap: px(4),
+                        ..default()
+                    })
+                    .with_children(|row| {
+                        button(row, SleepButton::Sleep, tr("sleep.sleep"), 60.0);
+                        button(row, SleepButton::Back, tr("sleep.back"), 60.0);
+                    });
+                });
+        });
+}
+
+/// The picker's presses: - and + (or the wheel), SLEEP (or Enter), BACK.
+fn press_sleep(
+    presses: Query<(&Interaction, &SleepButton), Changed<Interaction>>,
+    keys: Res<ButtonInput<KeyCode>>,
+    mut screen: ResMut<Screen>,
+    mut picker: ResMut<SleepPicker>,
+    mut wheel: MessageReader<bevy::input::mouse::MouseWheel>,
+    mut sleep: MessageWriter<SleepFor>,
+) {
+    if *screen != Screen::Sleep {
+        wheel.clear();
+        return;
+    }
+    for w in wheel.read() {
+        if w.y != 0.0 {
+            picker.0 = places::step_sleep_hours(picker.0, w.y.signum() as i32);
+        }
+    }
+    let mut go = keys.just_pressed(KeyCode::Enter) || keys.just_pressed(KeyCode::NumpadEnter);
+    for (interaction, which) in &presses {
+        if *interaction != Interaction::Pressed {
+            continue;
+        }
+        match which {
+            SleepButton::Less => picker.0 = places::step_sleep_hours(picker.0, -1),
+            SleepButton::More => picker.0 = places::step_sleep_hours(picker.0, 1),
+            SleepButton::Sleep => go = true,
+            SleepButton::Back => *screen = Screen::Playing,
+        }
+    }
+    if go {
+        *screen = Screen::Playing;
+        sleep.write(SleepFor(places::sleep_hours_secs(picker.0)));
+    }
+}
+
+/// The picker's hours line.
+fn paint_sleep(
+    picker: Res<SleepPicker>,
+    mut texts: Query<&mut pbd_app::ui_kit::KitText, With<SleepHoursText>>,
+) {
+    if !picker.is_changed() && texts.iter().all(|t| !t.text.is_empty()) {
+        return;
+    }
+    let text = pbd_core::locale::tr_with("sleep.hours", &[("count", &picker.0.to_string())]);
+    for mut t in &mut texts {
+        t.text = text.clone();
+    }
+}
+
+/// A hit on the laid bedroll takes it up (owner, 2026-12-02: "I should be
+/// able to hit the bed roll to pick it up"): the left button, any tool or
+/// none, before the swing digs the cell under it, whose click it takes.
+#[allow(clippy::too_many_arguments)]
+fn hit_bedroll(
+    mut buttons: ResMut<ButtonInput<MouseButton>>,
+    screen: Res<Screen>,
+    readout: Option<Res<pbd_app::walking::WalkingReadout>>,
+    walking: Option<Res<WalkingState>>,
+    walkers: Query<&avian3d::prelude::Position, With<Walker>>,
+    space: pbd_app::SimSpace,
+    mut save: ResMut<WorldSave>,
+    mut hotbar: ResMut<Hotbar>,
+) {
+    if *screen != Screen::Playing || !buttons.just_pressed(MouseButton::Left) {
+        return;
+    }
+    if !readout.is_some_and(|w| w.active && w.captured) {
+        return;
+    }
+    let Some(eye) = walking.as_deref().and_then(|w| eye_of(w, &walkers, &space)) else {
+        return;
+    };
+    if !aimed_bedroll(&save, &eye, &space) {
+        return;
+    }
+    if places::take_up_bedroll(&mut save, &mut hotbar.0) {
+        info!("SURVIVAL bedroll taken up by a hit");
+        buttons.reset(MouseButton::Left);
     }
 }
 
@@ -181,19 +365,14 @@ fn offer_places(
     walkers: Query<&avian3d::prelude::Position, With<Walker>>,
     mut interact: ResMut<Interact>,
     space: pbd_app::SimSpace,
-    sun: Res<pbd_app::sky::Sun>,
 ) {
-    // The laid bedroll, in either mode ("A night's sleep"): slept in at
-    // night, taken up by day.
+    // The laid bedroll, in either mode ("A night's sleep"): F sleeps in it
+    // at any hour (owner, 2026-12-02: "F should sleep in bedroll"); a hit
+    // takes it up (`hit_bedroll`).
     if let Some(eye) = walking.as_deref().and_then(|w| eye_of(w, &walkers, &space))
         && aimed_bedroll(&save, &eye, &space)
     {
-        let verb = if places::sleep_secs(sun.clock.hour()).is_some() {
-            Verb::Sleep
-        } else {
-            Verb::TakeUpBedroll
-        };
-        interact.offer(Offer::new(verb, Good::BEDROLL.name()));
+        interact.offer(Offer::new(Verb::Sleep, Good::BEDROLL.name()));
     }
     if !save.mode().is_survival() {
         return;
@@ -245,25 +424,25 @@ fn take_sip(
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 fn use_places(
     keys: Res<ButtonInput<KeyCode>>,
-    screen: Res<Screen>,
+    mut screen: ResMut<Screen>,
     interact: Option<Res<Interact>>,
     mut save: ResMut<WorldSave>,
     mut hotbar: ResMut<Hotbar>,
     mut survival: ResMut<Survival>,
     mut did: MessageWriter<pbd_app::missions::Did>,
-    (aim, fine, contact, walking, mut sun, air, mut intro): (
+    (aim, fine, contact, walking, sun, missions, mut sleep_for): (
         Res<Aim>,
         Option<Res<PlanetFine>>,
         Option<Res<PlanetContact>>,
         Option<Res<WalkingState>>,
-        ResMut<pbd_app::sky::Sun>,
-        Option<Res<pbd_app::atmosphere::Air>>,
-        Option<ResMut<super::intro::IntroCutscene>>,
+        Res<pbd_app::sky::Sun>,
+        Option<Res<pbd_app::missions::Missions>>,
+        MessageWriter<SleepFor>,
     ),
     walkers: Query<&avian3d::prelude::Position, With<Walker>>,
     space: pbd_app::SimSpace,
     farm: Option<Res<pbd_app::config::FarmConfig>>,
-    fires_near: Option<Res<pbd_app::survival::FiresNear>>,
+    mut picker: ResMut<SleepPicker>,
 ) {
     if !keys.just_pressed(KeyCode::KeyF) || *screen != Screen::Playing {
         return;
@@ -284,63 +463,17 @@ fn use_places(
             return;
         }
         Verb::Sleep => {
-            let hour = sun.clock.hour();
-            let Some(secs) = places::sleep_secs(hour) else {
-                return;
-            };
-            let before = save.vitals();
-            // The night's hours on the body, as it lies still where it is.
-            if save.mode().is_survival() {
-                let mut conditions = pbd_core::survival::Conditions::default();
-                if let (Some(air), Ok(position)) = (air.as_deref(), walkers.single()) {
-                    let up = space.origin().up_at(position.0);
-                    conditions.exposure =
-                        pbd_core::survival::temperature::Exposure::from_sample(&air.now.sample(up));
+            // The first night runs to midnight, no picker (owner,
+            // 2026-12-02); every later sleep chooses its hours.
+            match sleep_on_f(first_night(missions.as_deref()), sun.clock.hour()) {
+                Some(sleep) => {
+                    sleep_for.write(sleep);
                 }
-                conditions.exposure.worn = play::WornRecord::of(&save).worn();
-                // A fire in reach keeps the sleeper warm (validation pass 4).
-                if let Some(f) = fires_near.as_deref() {
-                    conditions.exposure.fires = f.0.clone();
+                None => {
+                    picker.0 = places::sleep_hours_start(sun.clock.hour());
+                    *screen = Screen::Sleep;
                 }
-                places::sleep_through(&mut save, &conditions, secs);
-                survival.vitals = save.vitals();
             }
-            // The world's first sleep plays the intro cutscene (`intro-cutscene`
-            // design 23g); it moves the clock on and counts the sleep when it ends.
-            if !save.intro_played()
-                && let Some(intro) = intro.as_deref_mut()
-                && intro.can_start()
-            {
-                save.mark_intro_played();
-                intro.start_after_sleep(secs);
-                info!("SLEEP at {hour:.2} plays the intro");
-                return;
-            }
-            sun.clock.advance(secs);
-            let after = save.vitals();
-            let num = |v: &Option<pbd_core::survival::Vitals>, k: usize| {
-                v.as_ref().map_or(f64::NAN, |v| match k {
-                    0 => v.water,
-                    1 => v.food_fp,
-                    _ => f64::from(v.body_c),
-                })
-            };
-            info!(
-                "SLEPT from {hour:.2} to {:.2} ({:.1} h); water {:.0} -> {:.0}, food {:.0} -> {:.0}, body {:.2} -> {:.2} C",
-                sun.clock.hour(),
-                secs / (pbd_core::daylight::DAY_S / 24.0),
-                num(&before, 0),
-                num(&after, 0),
-                num(&before, 1),
-                num(&after, 1),
-                num(&before, 2),
-                num(&after, 2)
-            );
-            did.write(pbd_app::missions::Did::new(
-                pbd_core::missions::Kind::Sleep,
-                "bedroll",
-                1,
-            ));
             return;
         }
         _ => {}
@@ -422,6 +555,82 @@ fn use_places(
         }
 
         _ => {}
+    }
+}
+
+/// The one sleep path (`SleepFor`): the hours on the body at the resting
+/// rate, the clock moved on (or the intro's, on the world's first sleep),
+/// the sleep counted.
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
+fn run_sleep(
+    mut sleeps: MessageReader<SleepFor>,
+    mut save: ResMut<WorldSave>,
+    mut survival: ResMut<Survival>,
+    mut did: MessageWriter<pbd_app::missions::Did>,
+    mut sun: ResMut<pbd_app::sky::Sun>,
+    (air, mut intro, fires_near): (
+        Option<Res<pbd_app::atmosphere::Air>>,
+        Option<ResMut<super::intro::IntroCutscene>>,
+        Option<Res<pbd_app::survival::FiresNear>>,
+    ),
+    walkers: Query<&avian3d::prelude::Position, With<Walker>>,
+    space: pbd_app::SimSpace,
+) {
+    for &SleepFor(secs) in sleeps.read() {
+        let hour = sun.clock.hour();
+        let before = save.vitals();
+        // The night's hours on the body, as it lies still where it is.
+        if save.mode().is_survival() {
+            let mut conditions = pbd_core::survival::Conditions::default();
+            if let (Some(air), Ok(position)) = (air.as_deref(), walkers.single()) {
+                let up = space.origin().up_at(position.0);
+                conditions.exposure =
+                    pbd_core::survival::temperature::Exposure::from_sample(&air.now.sample(up));
+            }
+            conditions.exposure.worn = play::WornRecord::of(&save).worn();
+            // A fire in reach keeps the sleeper warm (validation pass 4).
+            if let Some(f) = fires_near.as_deref() {
+                conditions.exposure.fires = f.0.clone();
+            }
+            places::sleep_through(&mut save, &conditions, secs);
+            survival.vitals = save.vitals();
+        }
+        // The world's first sleep plays the intro cutscene (`intro-cutscene`
+        // design 23g); it moves the clock on and counts the sleep when it ends.
+        if !save.intro_played()
+            && let Some(intro) = intro.as_deref_mut()
+            && intro.can_start()
+        {
+            save.mark_intro_played();
+            intro.start_after_sleep(secs);
+            info!("SLEEP at {hour:.2} plays the intro");
+            continue;
+        }
+        sun.clock.advance(secs);
+        let after = save.vitals();
+        let num = |v: &Option<pbd_core::survival::Vitals>, k: usize| {
+            v.as_ref().map_or(f64::NAN, |v| match k {
+                0 => v.water,
+                1 => v.food_fp,
+                _ => f64::from(v.body_c),
+            })
+        };
+        info!(
+            "SLEPT from {hour:.2} to {:.2} ({:.1} h); water {:.0} -> {:.0}, food {:.0} -> {:.0}, body {:.2} -> {:.2} C",
+            sun.clock.hour(),
+            secs / (pbd_core::daylight::DAY_S / 24.0),
+            num(&before, 0),
+            num(&after, 0),
+            num(&before, 1),
+            num(&after, 1),
+            num(&before, 2),
+            num(&after, 2)
+        );
+        did.write(pbd_app::missions::Did::new(
+            pbd_core::missions::Kind::Sleep,
+            "bedroll",
+            1,
+        ));
     }
 }
 
@@ -820,6 +1029,82 @@ fn draw_bedroll(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// An app with the picker's presses and the one sleep path, the clock
+    /// at `hour` on day 3.
+    fn sleep_app(hour: f32) -> App {
+        let mut app = App::new();
+        app.add_plugins(MinimalPlugins)
+            .insert_resource(pbd_app::sky::Sun {
+                clock: pbd_core::daylight::Clock::at(3, hour),
+                ..default()
+            })
+            .insert_resource(WorldSave::memory_only())
+            .init_resource::<Survival>()
+            .insert_resource(Screen::Playing)
+            .init_resource::<SleepPicker>()
+            .init_resource::<ButtonInput<KeyCode>>()
+            .add_message::<SleepFor>()
+            .add_message::<bevy::input::mouse::MouseWheel>()
+            .add_message::<pbd_app::missions::Did>()
+            .add_systems(Update, (press_sleep, run_sleep).chain());
+        app
+    }
+
+    fn hour_of(app: &App) -> f32 {
+        app.world().resource::<pbd_app::sky::Sun>().clock.hour()
+    }
+
+    /// The first sleep, "A night's sleep" open, skips the picker and lands
+    /// at 00:00 from whatever hour it is.
+    #[test]
+    fn the_first_sleep_runs_to_midnight() {
+        let missions = pbd_app::missions::Missions::default();
+        assert!(first_night(Some(&missions)));
+        // 00:30 and 03:00 wake at the FOLLOWING midnight, a day's turn on.
+        for hour in [10.0_f32, 18.0, 23.0, 0.5, 3.0] {
+            let mut app = sleep_app(hour);
+            let sleep = sleep_on_f(first_night(Some(&missions)), hour).unwrap();
+            app.world_mut().write_message(sleep);
+            app.update();
+            let now = hour_of(&app);
+            assert!(now < 0.01 || now > 23.99, "from {hour} to {now}");
+            let day = app.world().resource::<pbd_app::sky::Sun>().clock.day();
+            assert_eq!(day as u32, 4, "the next midnight, from {hour}");
+            assert_eq!(*app.world().resource::<Screen>(), Screen::Playing);
+        }
+    }
+
+    /// Once the night's sleep is done, F opens the picker, and SLEEP moves
+    /// the clock by the chosen hours.
+    #[test]
+    fn a_later_sleep_uses_the_chosen_hours() {
+        let mut missions = pbd_app::missions::Missions::default();
+        missions
+            .progress
+            .done
+            .insert(pbd_core::missions::PATHS_FROM.to_string());
+        assert!(!first_night(Some(&missions)));
+        assert_eq!(sleep_on_f(false, 14.0), None, "the picker");
+        let mut app = sleep_app(14.0);
+        *app.world_mut().resource_mut::<Screen>() = Screen::Sleep;
+        app.world_mut().resource_mut::<SleepPicker>().0 = 3;
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .press(KeyCode::Enter);
+        app.update();
+        assert!((hour_of(&app) - 17.0).abs() < 0.01, "{}", hour_of(&app));
+        assert_eq!(*app.world().resource::<Screen>(), Screen::Playing);
+        // 12 h, the most + reaches, from 14:00 wakes at 02:00.
+        let mut app = sleep_app(14.0);
+        *app.world_mut().resource_mut::<Screen>() = Screen::Sleep;
+        app.world_mut().resource_mut::<SleepPicker>().0 = places::step_sleep_hours(11, 5);
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .press(KeyCode::Enter);
+        app.update();
+        assert!((hour_of(&app) - 2.0).abs() < 0.01);
+    }
 
     /// One baked shape: the pad's long edges meet the ground, the head's
     /// roll rises out of the pad, and every normal faces up out of it (a

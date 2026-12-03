@@ -597,25 +597,33 @@ pub fn rebuild_hand_list(
     recipes: Res<Recipes>,
     kit: Option<Res<UiKit>>,
     icons: Option<Res<super::slots::ItemIcons>>,
-    mut lists: Query<(Entity, &mut HandList)>,
+    mut lists: Query<(
+        Entity,
+        &mut HandList,
+        Option<&Children>,
+        &mut ScrollPosition,
+    )>,
+    rows: Query<(), With<RecipeRow>>,
 ) {
-    if !recipes.is_changed() {
-        return;
-    }
     let (Some(kit), Some(icons)) = (kit, icons) else {
         return;
     };
     let hand: Vec<&Recipe> = recipes.0.at("hand").collect();
     let codes: Vec<String> = hand.iter().map(|r| r.code.clone()).collect();
-    for (entity, mut list) in &mut lists {
-        if list.0 == codes {
+    for (entity, mut list, children, mut scroll) in &mut lists {
+        // The rows actually standing in the list: a list whose rows went
+        // missing (or never came) is built again, whatever it remembers.
+        let standing = children.map_or(0, |c| c.iter().filter(|e| rows.contains(*e)).count());
+        if list.0 == codes && standing == codes.len() {
             continue;
         }
         info!(
-            "craft: the pack's list rebuilt, {} hand recipes",
-            codes.len()
+            "craft: the pack's list rebuilt, {} hand recipes ({} rows stood)",
+            codes.len(),
+            standing
         );
         list.0 = codes.clone();
+        scroll.0 = Vec2::ZERO;
         commands
             .entity(entity)
             .despawn_related::<Children>()
@@ -785,12 +793,22 @@ fn spawn_station_bench(
     let bar = kit.nine(Set::Stone, "bar");
     let fill = kit.whole(Set::Stone, "fill-progress");
     let count = recipes.0.at(station).count();
+    // As tall as its recipes need: a long book (the workbench's) spilled
+    // its last row of wells under the rock's rim. Padding, lintel, branch
+    // line, the grid's rows, the craft row, and the queue's line and bar.
+    let rows = count.div_ceil(10) as f32;
+    let need = 2.0 * 14.0
+        + 22.0
+        + if branch.is_some() { 14.0 } else { 0.0 }
+        + rows * slots::SLOT
+        + slots::SLOT
+        + 40.0;
     layer
         .spawn((
             rock,
             Node {
                 width: px(w),
-                height: px(h),
+                height: px((h as f32).max(need)),
                 padding: UiRect::all(px(14)),
                 flex_direction: FlexDirection::Column,
                 display: Display::None,

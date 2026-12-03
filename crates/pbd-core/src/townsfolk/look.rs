@@ -119,6 +119,10 @@ pub enum Beard {
     FullFront,
 }
 
+/// A hairstyle. The first five are M5's; the twelve after them are
+/// `player-character` design 10's, each one shell fitted to the block head
+/// ([`super::figure::hair_shell`]), added at the end so every older code
+/// keeps its meaning.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Hair {
     Bun,
@@ -126,11 +130,85 @@ pub enum Hair {
     Braid,
     Bald,
     Hat,
+    Long,
+    Ponytail,
+    Bob,
+    Pigtails,
+    SidePart,
+    Curls,
+    Afro,
+    Mohawk,
+    Buzz,
+    TopKnot,
+    SweptBack,
+    LongBraid,
+}
+
+impl Hair {
+    /// Design 10's styles, in the mockup's order.
+    pub const NEW: [Hair; 12] = [
+        Hair::Long,
+        Hair::Ponytail,
+        Hair::Bob,
+        Hair::Pigtails,
+        Hair::SidePart,
+        Hair::Curls,
+        Hair::Afro,
+        Hair::Mohawk,
+        Hair::Buzz,
+        Hair::TopKnot,
+        Hair::SweptBack,
+        Hair::LongBraid,
+    ];
+
+    /// Whether it hangs over the ears, which are then not drawn (design 10).
+    pub fn covers_ears(self) -> bool {
+        matches!(self, Hair::Long | Hair::Bob | Hair::Curls | Hair::Afro)
+    }
+
+    /// The appended roll's weights for a woman and a man (the mockup's
+    /// `wom` and `man`).
+    pub fn weights(self) -> (f32, f32) {
+        match self {
+            Hair::Long | Hair::Ponytail => (3.0, 1.0),
+            Hair::Bob => (3.0, 0.0),
+            Hair::Pigtails => (2.0, 0.0),
+            Hair::SidePart | Hair::SweptBack => (1.0, 3.0),
+            Hair::Curls | Hair::Afro | Hair::TopKnot => (2.0, 2.0),
+            Hair::Mohawk => (0.0, 1.0),
+            Hair::Buzz => (1.0, 3.0),
+            Hair::LongBraid => (2.0, 1.0),
+            Hair::Bun | Hair::Braid => (2.0, 0.0),
+            Hair::Crop => (1.0, 0.0),
+            Hair::Bald | Hair::Hat => (0.0, 0.0),
+        }
+    }
+}
+
+/// The figure's body (`player-character` design 9): a woman's torso is the
+/// build's own lathe with its profile reshaped, not a second model.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Body {
+    #[default]
+    Man,
+    Woman,
+}
+
+/// What is worn on the legs (design 9): trousers, or a skirt or a dress
+/// over stockings.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Wear {
+    #[default]
+    Trousers,
+    Skirt,
+    Dress,
 }
 
 /// Everything that tells one townsperson from another to look at.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Look {
+    pub body: Body,
+    pub wear: Wear,
     pub build: Build,
     /// Feet to the top of the head, metres.
     pub height_m: f32,
@@ -246,8 +324,76 @@ const HW: f32 = 0.5;
 const HC: f32 = 0.035;
 const WR: f32 = 0.08;
 
-/// The mockup's `genSpec(seed, i)`, the shirt the template's tunic.
+/// The first generator version whose towns roll women and the new
+/// hairstyles (`player-character` design 10): a world made before it keeps
+/// its people exactly as they were (CLAUDE.md "Saved games survive every
+/// change"). It is the next version [`crate::terrain::GENERATOR_VERSION`]
+/// takes, so the roll reaches the towns of the worlds made from then on.
+pub const WOMEN_FROM_GENERATOR: u32 = 17;
+
+/// The mockup's `genSpec(seed, i)`, the shirt the template's tunic: the
+/// look every world made before [`WOMEN_FROM_GENERATOR`] has.
 pub fn generate(people: People, seed: u32, index: u32, tunic: u32) -> Look {
+    rolled(people, seed, index, tunic).0
+}
+
+/// [`generate`] for a world of generator version `generator`: from
+/// [`WOMEN_FROM_GENERATOR`] on, one more roll appended after every other
+/// ([`roll_more`]), so no other feature of anyone moves.
+pub fn generate_in(people: People, seed: u32, index: u32, tunic: u32, generator: u32) -> Look {
+    let (mut look, mut rn) = rolled(people, seed, index, tunic);
+    if generator >= WOMEN_FROM_GENERATOR {
+        roll_more(&mut look, &mut rn);
+    }
+    look
+}
+
+fn pick_weighted(x: f32, list: &[(Hair, f32)]) -> Hair {
+    let total: f32 = list.iter().map(|(_, w)| w).sum();
+    let mut x = x * total;
+    for &(h, w) in list {
+        x -= w;
+        if x < 0.0 {
+            return h;
+        }
+    }
+    list[list.len() - 1].0
+}
+
+/// Design 10's appended roll (the mockup's `rollMore`): about half are
+/// women (the beard rolled off, a style from the women's weights, a skirt
+/// or a dress about six in ten); about four men in ten take a new style
+/// from the men's weights. A hat stays a hat.
+pub fn roll_more(look: &mut Look, rn: &mut Rng) {
+    let woman = rn.roll() < 0.5;
+    let style = rn.roll();
+    let wear = rn.roll();
+    let hair_ok = look.hair != Hair::Hat;
+    if woman {
+        look.body = Body::Woman;
+        look.beard = Beard::None;
+        if hair_ok {
+            let list: Vec<(Hair, f32)> = Hair::NEW
+                .iter()
+                .chain(&[Hair::Bun, Hair::Braid, Hair::Crop])
+                .map(|&h| (h, h.weights().0))
+                .collect();
+            look.hair = pick_weighted(style, &list);
+        }
+        look.wear = if wear < 0.4 {
+            Wear::Trousers
+        } else if wear < 0.75 {
+            Wear::Skirt
+        } else {
+            Wear::Dress
+        };
+    } else if hair_ok && style < 0.45 {
+        let list: Vec<(Hair, f32)> = Hair::NEW.iter().map(|&h| (h, h.weights().1)).collect();
+        look.hair = pick_weighted(style / 0.45, &list);
+    }
+}
+
+fn rolled(people: People, seed: u32, index: u32, tunic: u32) -> (Look, Rng) {
     let mut rn = Rng::new(
         seed.wrapping_mul(9973)
             .wrapping_add(index.wrapping_mul(131))
@@ -314,7 +460,9 @@ pub fn generate(people: People, seed: u32, index: u32, tunic: u32) -> Look {
         (true, true) => Beard::Goatee,
         (true, false) => Beard::FullFront,
     };
-    Look {
+    let look = Look {
+        body: Body::Man,
+        wear: Wear::Trousers,
         build,
         height_m,
         head,
@@ -331,7 +479,8 @@ pub fn generate(people: People, seed: u32, index: u32, tunic: u32) -> Look {
         shoe,
         hat,
         resting,
-    }
+    };
+    (look, rn)
 }
 
 /// `shade(hex, k)`: each sRGB channel times `k`, as the mockup's
@@ -397,6 +546,18 @@ pub fn swatches(tunics: impl IntoIterator<Item = u32>) -> Vec<u32> {
                     .iter()
                     .flat_map(|q| q.hair.iter())
                     .map(|&h| super::figure::stubble(h, s)),
+            );
+        }
+    }
+    // The buzz cut's and the mohawk's sides (design 10), any hair on any
+    // skin, as the stubble.
+    for p in PEOPLES.iter().chain([&ALIENS]) {
+        for &s in p.skin {
+            out.extend(
+                PEOPLES
+                    .iter()
+                    .flat_map(|q| q.hair.iter())
+                    .map(|&h| super::figure::buzz(h, s)),
             );
         }
     }

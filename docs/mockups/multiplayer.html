@@ -290,7 +290,11 @@ dialog.infomodal td, dialog.infomodal th { border-bottom: 1px solid var(--page-l
         <option value="horse">Horse</option>
         <option value="car">Car</option>
         <option value="plane">Plane</option>
+        <option value="people">Women and men</option>
+        <option value="hairs">Every hairstyle</option>
       </select></div>
+    <div class="grp"><label class="lab" for="cBody">Body</label><select class="sel" id="cBody"></select></div>
+    <div class="grp"><label class="lab" for="cHair">Hair</label><select class="sel" id="cHair"></select></div>
   </div>
   <main><div class="cwrap"><div class="cpanel" id="charPanel"></div><div class="view3d cview" id="cview"></div></div></main>
 </section>
@@ -312,6 +316,8 @@ dialog.infomodal td, dialog.infomodal th { border-bottom: 1px solid var(--page-l
       <li><b>1</b> (2026-11-27): Host, Join and Player.</li>
       <li><b>2</b> (2026-11-27): the other player is M5's townsperson, the game's NPC figure (owner: "humans should be consistent with the NPCs in the game").</li>
       <li><b>3</b> (2026-11-27): the <b>Character</b> tab (<code>player-character</code> 1.1): the character screen as a tab of the Options menu, and the same figure in a rowing boat, a hand cart, on a horse, in a car and in a plane. The title menu becomes CONTINUE, NEW WORLD, MULTIPLAYER, OPTIONS, QUIT, with Continue's list of worlds and a Servers list on the Join panel.</li>
+      <li><b>4</b> (2026-12-02): the <b>Loom</b> tab (<code>clothing</code> 1.1).</li>
+      <li><b>5</b> (2026-12-02): women and many more hairstyles on the <b>Character</b> tab (<code>player-character</code> design 9 and 10; owner: "make some mockups for women, too", "need more hair styles too"): a <b>Body</b> choice, a skirt or a dress, twelve new hairstyles, and two lineups under <b>Seen in</b>: <b>Women and men</b> (ten rolled townsfolk) and <b>Every hairstyle</b>.</li>
     </ul>
 
     <h3>Host (task 5.1, design 14.3)</h3>
@@ -361,6 +367,9 @@ dialog.infomodal td, dialog.infomodal th { border-bottom: 1px solid var(--page-l
       <li><b>Where it is made:</b> a <b>CHARACTER</b> tab of the Options menu (the settings screen's PICTURE, SOUND, INPUT, MOVEMENT, WEATHER and WORLD tabs, with this one added), so the look can be changed at any time, from the title or the pause menu (owner, 2026-11-27: fully customizable from Options at any time). A new world opens it once before it loads.</li>
       <li><b>One figure, one art</b> (design 1): the body is M5's townsperson, the figure the game draws for its NPCs (<code>pbd_core::townsfolk::look::Look</code> and <code>figure</code>; here <code>multiplayer/figure-kit.js</code>). No other body is made, and a choice the townsfolk's parts cannot draw is not offered.</li>
       <li><b>The choices</b>, every one on screen at once: <b>Build</b> (round, pear, tall, stout), <b>Height</b> (within the build's range, as the townsfolk roll it), <b>Skin</b>, <b>Hair</b> (short, bun, braid, bald) and its <b>colour</b>, <b>Beard</b> (none, goatee, full), <b>Face</b> (the resting face: happy, calm, thinking, sleepy, the four a townsperson rests in), <b>Shirt</b>, <b>Trousers</b>, <b>Shoes</b>, and <b>Hat</b> (none, a brim hat, a cap, a hood, a wrap, a helmet or a headset) with its colour. Under a hat the hair shows at the back only, as on the townsfolk; a hood or a headset covers the ears.</li>
+      <li><b>Women</b> (version 5, design 9): <b>Body</b> is Man or Woman, a drop-down in the bar and a row on the panel. A woman is the same figure with her torso's lathe reshaped: narrower shoulders, a waist and wider hips, the arms set in with the shoulders. Her lash line is heavier and her brow finer. <b>Legs</b> is Trousers, Skirt or Dress: one smooth flaring form from the hips, the cloth the game's linen tinted, the legs below it in stockings; a dress is the shirt's colour to the hem. Beards are offered to everyone; the townsfolk's roll gives women none.</li>
+      <li><b>Hairstyles</b> (version 5, design 10): Short, Bun, Braid and Bald as today, then Long, Ponytail, Bob, Pigtails, Side part, Curls, Afro, Mohawk, Buzz, Top knot, Swept back and Long braid, every one in the <b>Hair</b> drop-down. Each is one shell fitted over the block head, a rounded box a few millimetres off it thickened by the style, its hem sunk into the head so it tapers in and its edge irregular; a tail, a bun, pigtails or a braid is one smooth swept form grown out of that shell. Strands, curls and plaits are painted into 16 px textures, sampled nearest and tinted by the hair colour. No fringe comes below the brows. <b>Every hairstyle</b> lines them all up at night under the lamps, turned three-quarters so the backs show; front row left to right Short, Bun, Braid, Bald, Long, Ponytail, Bob, Pigtails; back row Side part, Curls, Afro, Mohawk, Buzz, Top knot, Swept back, Long braid.</li>
+      <li><b>Women and men</b> lines up ten rolled townsfolk, women and men in turn, as <code>look::generate</code> would roll them with the appended roll (design 10): about half are women, a woman's beard is rolled off, and a new hairstyle and a skirt or dress come from their own weights.</li>
       <li><b>Swatches, not a colour picker</b> (design 3): skin, hair and cloth come from the peoples' palettes (<code>look::People</code>; here <code>multiplayer/peoples.js</code>, copied from <code>npcs.html</code>), across every people, so a character always sits in the game's palette. Shoes are the townsfolk's three; a hat's colours are the cloth and the role hats' own (straw, helmet iron, headset grey).</li>
       <li><b>Random</b> rolls a look as <code>look::generate</code> rolls a townsperson: a people at random, its palette, and a hat from that people's hats.</li>
       <li><b>Seen in</b> (design 4 and 5): the same figure, from outside, in the chase view of each craft. Each craft names a seat and where the hands go; the arms are aimed there from the shoulders and the controls meet the hands, whatever the build and height:
@@ -409,6 +418,7 @@ dialog.infomodal td, dialog.infomodal th { border-bottom: 1px solid var(--page-l
       <li>Approve the host and join screens (5.1) and the other player (5.2) on the tracker. Until then nothing of this goes in the game; hosting stays on the command line.</li>
       <li>Approve the Character tab (<code>player-character</code> 1.1) for build. Until then no game code changes.</li>
       <li>Approve the Loom tab (<code>clothing</code> 1.1) for build.</li>
+      <li>Approve women and the new hairstyles (<code>player-character</code> 5.1) for build.</li>
     </ul>
   </div>
 </dialog>
@@ -658,7 +668,8 @@ hostRender(); joinRender(); setNight(false);
 <script src="multiplayer/figure-kit.js?v=1"></script>
 <script src="multiplayer/player.js?v=3"></script>
 <script src="multiplayer/peoples.js?v=1"></script>
-<script src="multiplayer/character.js?v=1"></script>
+<script src="multiplayer/hair-kit.js?v=1"></script>
+<script src="multiplayer/character.js?v=2"></script>
 <script src="multiplayer/loom.js?v=1"></script>
 <script>openTab(location.hash.slice(1));</script>
 </body>

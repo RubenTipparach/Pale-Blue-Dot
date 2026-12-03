@@ -29,7 +29,10 @@ use glam::DVec3;
 /// on a town's land outside the player's plot (`town-growth` design 13).
 /// 9: `Request::Growth`, a town's growth tree asked at its board or struck
 /// on its plot, and `Refusal::Growth` (`town-growth` design 14).
-pub const PROTOCOL: u16 = 9;
+/// 10: a look's body and wear, packed in its ears byte, and the new
+/// hairstyles' codes (`player-character` design 9 and 10); a version 9
+/// look's bytes read the same, as a man in trousers.
+pub const PROTOCOL: u16 = 10;
 /// The oldest protocol this build still speaks (design 15.9). An older
 /// game reads a pose a byte short or sends requests a host cannot read,
 /// so it is refused rather than left to disagree.

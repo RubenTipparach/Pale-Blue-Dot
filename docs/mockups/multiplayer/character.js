@@ -37,7 +37,9 @@
   };
   const OPT = {
     build: [["round", "Round"], ["pear", "Pear"], ["tall", "Tall"], ["stout", "Stout"]],
-    hair: [["crop", "Short"], ["bun", "Bun"], ["braid", "Braid"], ["bald", "Bald"]],
+    hair: HK.ALL,
+    body: [["man", "Man"], ["woman", "Woman"]],
+    wear: [["trousers", "Trousers"], ["skirt", "Skirt"], ["dress", "Dress"]],
     beard: [["none", "None"], ["goatee", "Goatee"], ["full", "Full"]],
     hat: [["none", "None"], ["brim", "Brim hat"], ["cap", "Cap"], ["hood", "Hood"], ["turban", "Wrap"], ["helmet", "Helmet"], ["headset", "Headset"]],
     mood: [["happy", "Happy"], ["neutral", "Calm"], ["thinking", "Thinking"], ["sleepy", "Sleepy"]],
@@ -56,6 +58,8 @@
       shirt: S.shirt, pants: S.pants, shoe: S.shoe,
       hat: H ? H[0] : "none", hatC: H && H[1] ? H[1] : S.hatC,
       mood: OPT.mood.some(m => m[0] === S.mood) ? S.mood : "happy",
+      // design 10: the body, a new hairstyle and the skirt, rolled after everything above
+      ...(m => ({ body: m.body, wear: m.wear, ...(m.hair ? { hairStyle: m.hair } : {}), ...(m.beard ? { beard: m.beard } : {}) }))(HK.rollMore(S, rn)),
     };
   }
   // the look as FK's spec: a hat replaces the hair (FK draws the hair's back under it), and a hood or
@@ -63,7 +67,7 @@
   const toSpec = L => ({
     build: L.build, h: L.h, head: L.head, eye: L.eye, gap: L.gap, nose: L.nose,
     ears: L.ears && L.hat !== "hood" && L.hat !== "headset",
-    hair: L.hat !== "none" ? "hat" : L.hairStyle, hatKind: L.hat, hatC: L.hatC, beard: L.beard,
+    hair: L.hat !== "none" ? "hat" : L.hairStyle, hatKind: L.hat, hatC: L.hatC, beard: L.beard, body: L.body, wear: L.wear,
     skin: L.skin, hairC: L.hairC, shirt: L.shirt, pants: L.pants, shoe: L.shoe, mood: L.mood,
   });
   let LOOK = roll(20261127);
@@ -98,13 +102,13 @@
     const panel = frame(360, ...lintel("Options", () => {}),
       h("div", { class: "k-otabs", role: "tablist", "aria-label": "Options" }, ...OPT_TABS.map(tab)),
       h("div", { class: "k-cols" },
-        h("div", { class: "k-rows" }, stepRow("Build", "build", OPT.build), heightRow(), swatchRow("Skin", "skin", PAL.skin),
+        h("div", { class: "k-rows" }, stepRow("Body", "body", OPT.body), stepRow("Build", "build", OPT.build), heightRow(), swatchRow("Skin", "skin", PAL.skin),
           stepRow("Hair", "hairStyle", OPT.hair), swatchRow("Hair colour", "hairC", PAL.hair), stepRow("Beard", "beard", OPT.beard), stepRow("Face", "mood", OPT.mood)),
-        h("div", { class: "k-rows" }, swatchRow("Shirt", "shirt", PAL.cloth), swatchRow("Trousers", "pants", PAL.cloth), swatchRow("Shoes", "shoe", PAL.shoe),
+        h("div", { class: "k-rows" }, swatchRow("Shirt", "shirt", PAL.cloth), stepRow("Legs", "wear", OPT.wear), swatchRow(LOOK.wear === "skirt" ? "Skirt" : "Trousers", "pants", PAL.cloth), swatchRow("Shoes", "shoe", PAL.shoe),
           stepRow("Hat", "hat", OPT.hat), hatC)),
       h("div", { class: "k-foot" }, btn("Random", () => { LOOK = roll(1 + Math.floor(Math.random() * 2e9)); rebuild(); renderPanel(); }), btn("Back", () => {}, { cls: "focus" })));
     const keep = document.activeElement && panelEl.contains(document.activeElement) ? document.activeElement.getAttribute("aria-label") : null;
-    panelEl.replaceChildren(panel);
+    panelEl.replaceChildren(panel); syncSel();
     if (keep) { const el = [...panelEl.querySelectorAll("[aria-label]")].find(e => e.getAttribute("aria-label") === keep); if (el) el.focus({ preventScroll: true }); }
   }
   function set(ch) {
@@ -113,6 +117,13 @@
     if (ch.hat && ch.hat !== "none" && HAT_C[ch.hat] && !PAL.hat.includes(LOOK.hatC)) LOOK.hatC = HAT_C[ch.hat];
     rebuild(); renderPanel();
   }
+  // the bar's drop-downs: Body and every hairstyle, kept in step with the panel
+  const selBody = $("cBody"), selHair = $("cHair");
+  for (const [k, l] of OPT.body) selBody.add(new Option(l, k));
+  for (const [k, l] of OPT.hair) selHair.add(new Option(l, k));
+  selBody.addEventListener("change", () => set({ body: selBody.value }));
+  selHair.addEventListener("change", () => set({ hairStyle: selHair.value, hat: "none" }));
+  function syncSel() { selBody.value = LOOK.body; selHair.value = LOOK.hairStyle; }
 
   // ================================================================ textures and materials
   function prep(t) { t.encoding = THREE.sRGBEncoding; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = t.minFilter = THREE.NearestFilter; t.generateMipmaps = false; return t; }
@@ -294,7 +305,7 @@
     LAMPS.push({ x: x + s * 0.45, y: y + 2.2, z, R: 5.6, c: lin(0xffd27a), p: 1.6 });
   }
   const LAMPCELL = new Set();
-  for (const [c, r, s] of [[1, 0, -1], [1, -2, -1], [-1, -6, 1], [2, -4, 1], [-1, 2, 1], [1, -10, -1], [-1, -14, 1]]) { LAMPCELL.add(key(c, r)); lampPost(cx(c, r), TOP.get(key(c, r)), cz(c, r), s); }
+  for (const [c, r, s] of [[-2, 0, 1], [2, 0, -1], [1, 0, -1], [1, -2, -1], [-1, -6, 1], [2, -4, 1], [-1, 2, 1], [1, -10, -1], [-1, -14, 1]]) { LAMPCELL.add(key(c, r)); lampPost(cx(c, r), TOP.get(key(c, r)), cz(c, r), s); }
   for (let r = R0; r <= R1; r++) for (let c = C0; c <= C1; c++) {
     const k = key(c, r), x = cx(c, r), z = cz(c, r);
     if (KIND.get(k) !== "grass" || Math.abs(x) < W * 2.2 || LAMPCELL.has(k) || PBD.hash2(c * 3 + 11, r * 7 + 5) > 0.16) continue;
@@ -588,10 +599,41 @@
     },
   };
 
+  // ================================================================ lineups: rolled women and men, and every hairstyle
+  // Each is built when first shown, on the path between the lamp posts, and lit by them at night.
+  function lineupOf(specs, at, yaw) {
+    const g = new THREE.Group(); scene.add(g); g.visible = false;
+    specs.forEach((sp, i) => { const Fi = HK.figure(sp); FK.setExprOn(Fi, sp.mood, true); FK.liveFace(Fi, 0); Fi.g.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } }); Fi.g.position.copy(at[i]); Fi.g.rotation.y = yaw[i] || 0; g.add(Fi.g); });
+    return g;
+  }
+  const LINEUP = {
+    people: { target: v(0, 1.0, -1.1), g: new THREE.Group(), made: false, make() {
+      if (this.made) return; this.made = true;
+      const W5 = [], M5 = []; for (let s = 1; W5.length < 5 || M5.length < 5; s++) { const L = roll(s * 7919 + 3); (L.body === "woman" ? W5 : M5).push(L); }
+      const specs = [], at = [];
+      for (let i = 0; i < 10; i++) { const L = (i % 2 ? M5 : W5)[i >> 1]; specs.push(toSpec(L)); at.push(v(-4.05 + i * 0.9, 0, -1.1)); }
+      this.g = lineupOf(specs, at, at.map(p => -p.x * 0.06));
+    } },
+    hairs: { target: v(0, 1.05, -1.5), g: new THREE.Group(), made: false, make() {
+      if (this.made) return; this.made = true;
+      const base = roll(20261202), skins = PAL.skin, hairs = [0x3b2a1e, 0xa04a2a, 0xd8b060, 0x1e1a18, 0x8a5a2a, 0x5a5a60, 0x2a201a];
+      const specs = [], at = [], yaw = [];
+      HK.ALL.forEach(([k], i) => {
+        const S = HK.STYLES[k], woman = S ? S.wom >= S.man : i % 2 === 1;
+        const L = Object.assign({}, base, { hairStyle: k, hat: "none", body: woman ? "woman" : "man", beard: woman || k === "bald" ? "none" : (i % 3 ? "none" : "goatee"),
+          skin: skins[(i * 3) % skins.length], hairC: hairs[i % hairs.length], shirt: PAL.cloth[(i * 5) % PAL.cloth.length], pants: PAL.cloth[(i * 5 + 7) % PAL.cloth.length], wear: woman ? ["skirt", "dress", "trousers"][i % 3] : "trousers", mood: "happy", build: ["round", "tall", "pear", "stout"][i % 4], h: 1.56, ears: true });
+        if (L.build === "tall") L.h = 1.64; if (L.build === "stout") L.h = 1.5;
+        const row = i < 8 ? 0 : 1, col = row ? i - 8 : i;
+        specs.push(toSpec(L)); at.push(v(-3.75 + col * 1.0 + row * 0.5, 0, row ? -2.5 : -0.9)); yaw.push(row ? 0.6 : -0.6);
+      });
+      this.g = lineupOf(specs, at, yaw);
+    } },
+  };
+
   // ================================================================ view state
   const CAM = {
     stand: { yaw: 0.35, pitch: 0.1, dist: 3.4 }, boat: { yaw: Math.PI - 0.55, pitch: 0.32, dist: 5.4 }, cart: { yaw: Math.PI + 0.62, pitch: 0.28, dist: 5.6 },
-    horse: { yaw: Math.PI - 0.62, pitch: 0.22, dist: 5.8 }, car: { yaw: Math.PI + 0.55, pitch: 0.34, dist: 5.6 }, plane: { yaw: Math.PI + 0.5, pitch: 0.28, dist: 8.5 },
+    horse: { yaw: Math.PI - 0.62, pitch: 0.22, dist: 5.8 }, people: { yaw: 0, pitch: 0.1, dist: 8.6 }, hairs: { yaw: 0, pitch: 0.24, dist: 10.5 }, car: { yaw: Math.PI + 0.55, pitch: 0.34, dist: 5.6 }, plane: { yaw: Math.PI + 0.5, pitch: 0.28, dist: 8.5 },
   };
   const ST = { mode: "stand", night: false, target: v(0, 1, 0) };
   let renderer = null, running = false, raf = 0, last = 0, dirty = true, shownAt = 0, wasBlink = false;
@@ -604,17 +646,24 @@
   function rebuild() {
     if (F) { F.g.parent && F.g.parent.remove(F.g); F.g.traverse(o => { if (o.isMesh && o.geometry) o.geometry.dispose(); }); }
     const spec = toSpec(LOOK);
-    F = FK.friend(spec); FK.setExprOn(F, spec.mood, true); FK.liveFace(F, 0);
+    F = HK.figure(spec); FK.setExprOn(F, spec.mood, true); FK.liveFace(F, 0);
     F.g.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
     place(); dirty = true;
   }
   function place() {
     for (const [k, C] of Object.entries(CRAFT)) C.g.visible = k === ST.mode;
     resetPose();
-    const tl = POSE[ST.mode]();
-    const host = ST.mode === "stand" ? STAND : CRAFT[ST.mode];
-    host.g.updateMatrixWorld(true);
-    ST.target = ST.mode === "stand" ? STAND.g.localToWorld(v(0, LOOK.h * 0.58, 0)) : host.g.localToWorld(tl);
+    const lineup = LINEUP[ST.mode];
+    if (lineup) lineup.make();
+    for (const [k, L] of Object.entries(LINEUP)) L.g.visible = k === ST.mode;
+    if (lineup) { F.g.visible = false; ST.target = lineup.target.clone(); }
+    else {
+      F.g.visible = true;
+      const tl = POSE[ST.mode]();
+      const host = ST.mode === "stand" ? STAND : CRAFT[ST.mode];
+      host.g.updateMatrixWorld(true);
+      ST.target = ST.mode === "stand" ? STAND.g.localToWorld(v(0, LOOK.h * 0.58, 0)) : host.g.localToWorld(tl);
+    }
     sun.target.position.copy(ST.target); setSun();
     setLights(); dirty = true;
   }
