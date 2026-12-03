@@ -183,5 +183,9 @@
     (name: "metro_roof", width: 32, height: 32, repeat_m: 3.0),
     (name: "metro_tube", width: 128, height: 256, repeat_m: 12.0),
     (name: "metro_tube_glow", width: 128, height: 256, repeat_m: 12.0),
+    // Solaria's garden rings (intro-cutscene 26), drawn by tools/art/garden_ring_art.py.
+    (name: "ring_hull", width: 32, height: 32, repeat_m: 3.0),
+    (name: "ring_hull_glow", width: 32, height: 32, repeat_m: 3.0),
+    (name: "ring_glass", width: 32, height: 32, repeat_m: 3.0),
   ],
 )

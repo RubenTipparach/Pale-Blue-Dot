@@ -31,6 +31,7 @@ pub mod flora_kit;
 pub mod frame;
 pub mod frustum;
 pub mod furniture;
+pub mod garden_ring;
 pub mod gather;
 pub mod geo;
 pub mod goods;

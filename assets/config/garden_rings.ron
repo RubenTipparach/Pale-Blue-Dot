@@ -1,0 +1,39 @@
+// Solaria's garden rings (`intro-cutscene` design 25 version 26, built in
+// design 26): twelve stations round the garden world, read by
+// pbd_core::garden_ring. Lengths in metres.
+//
+// - `count`, `orbit_m`: the stations, evenly round a circle of that radius
+//   about Solaria's centre, each on edge with its axis along the radial.
+// - `cells_round`: the deck's cells round the ring. Each is the gold
+//   standard's 2.833 m across flats, so the deck's radius is
+//   cells_round x 2.833 / 2 pi (532: 239.87 m, the station 480 m across).
+// - `half_rows`: rows either side of the channel (9: 19 rows, 45.8 m).
+// - `vault_m`: the D-section's height from the deck to the vault's crown;
+//   `wall_m`: the hull opaque (its windows) to here, glazed above;
+//   `hull_m`: its skin's thickness; `under_m`: the flat underside under the deck.
+// - `spokes`: to the hub; `hoop_every`: a structural hoop every so many cells.
+// - `spin_per_day`: turns a game day, read off the world clock (owner,
+//   2026-12-02: "30 mins reeal life = half day in game", "24 mins then").
+// - `deck_gravity_g`: the pull toward the deck, in g, set apart from the
+//   spin (owner: "it shoudld still be 1 g, we dont need super accurate
+//   physics on these").
+// - `pass_m`: in the cutscene, how far along the circle the nearest
+//   station's centre stands from where the camera crosses it.
+// - `full_within_m`: nearer than this a station is drawn in full; past it
+//   as one cheap mesh.
+(
+    count: 12,
+    orbit_m: 7600.0,
+    cells_round: 532,
+    half_rows: 9,
+    vault_m: 32.0,
+    wall_m: 13.0,
+    hull_m: 2.5,
+    under_m: 5.0,
+    spokes: 6,
+    hoop_every: 36,
+    spin_per_day: 2.0,
+    deck_gravity_g: 1.0,
+    pass_m: 860.0,
+    full_within_m: 3000.0,
+)
