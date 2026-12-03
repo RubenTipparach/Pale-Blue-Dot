@@ -2102,7 +2102,7 @@ mod tests {
             "    return 1.0 - clamp(daylight, 0.0, 1.0) * clamp(sky, 0.0, 1.0);".to_string(),
             // ... over a town's piece by its room's share of the sky too.
             "* lamp_share(sky * field.look.y, daylight);".to_string(),
-            "let daylight = smoothstep(-0.13, 0.20, elevation);".to_string(),
+            "let daylight = select(smoothstep(-0.13, 0.20, elevation), 0.0, field.look.z < -0.5);".to_string(),
             // `sun-shadows` decision 5: the sun ends at the horizon, the
             // terrain's own curve for its direct term.
             "let sunlight = smoothstep(-0.0145, 0.02, elevation);".to_string(),

@@ -1208,7 +1208,11 @@ pub fn stage_people(
     // Zib and Quo stand in the cabin from a second before the cut into it,
     // under the beam's white, and are shown whole at once (design 30), so
     // they are there on its first frame.
-    let before_cut = (shots::ABOARD_AT - ALIENS_EARLY_S..VOYAGE_AT).contains(&t);
+    let before_question = intro.voyage.as_ref().is_some_and(|v| {
+        let q = talk::After::of(v).question;
+        (q - ALIENS_EARLY_S..q).contains(&t)
+    });
+    let before_cut = (shots::ABOARD_AT - ALIENS_EARLY_S..VOYAGE_AT).contains(&t) || before_question;
     let aboard = frame.is_some_and(|f| f.cabin) || question.is_some() || before_cut;
     if let (Some(camp), true) = (camp, aboard) {
         for who in ZIB_QUO {

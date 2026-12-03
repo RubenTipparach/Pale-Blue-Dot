@@ -754,6 +754,7 @@ fn falls(
 }
 
 /// Thunder from the atmosphere's strikes (design section 6).
+#[allow(clippy::too_many_arguments)]
 fn thunder_from_strikes(
     air: Option<Res<crate::atmosphere::Air>>,
     sun: Option<Res<crate::sky::Sun>>,

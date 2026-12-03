@@ -2557,16 +2557,20 @@ also needs Fire and is a trunk leaf.
       only."). Found: aboard, the saucer's hull is hidden (only the cabin
       is drawn), so nothing shades the cabin from the terrain's sun, and
       the field at 13 m over the camp reads the open sky: the walls and
-      the aliens took the day's sun and sky fill. A new
-      `field_light::Sealed` on a root marks a room no outside light
-      reaches: its meshes read no sky and no lamp from the field (both
-      zero), so the terrain's sun (gated by the field's sky), the sky's
-      fill and the field's lamps are gone, and they are lit only by the
-      carried lights, which are the cabin's own (mint overhead, mint over
-      the console, warm at the side), and their own glow maps. The cabin's
-      root carries it, and the aliens' figures while they are aboard
-      (`Townsfolk::figure`). Bevy's own sun does not reach a field-lit
-      mesh's picture where the field's sky is zero.
+      the aliens took the day's sun and sky fill; the cabin's own walls
+      are Bevy's PBR, lit by the scene's key light (15,000 lux from the
+      sun's way, under the horizon at night too) and Bevy's ambient.
+      While the camera is in the cabin (Aboard and the question) the view
+      is sealed (`field_light::SealedView`, set by `intro_camp::seal`):
+      every field-lit mesh (the aliens) reads no sky and no lamp from the
+      field and takes no day (its row's `look.z` is -1, which
+      `field_lit.wgsl` reads as no daylight), so the terrain's sun (gated
+      by the field's sky), the sky's fill and the field's lamps are gone,
+      and they are lit only by the carried lights, which are the cabin's
+      own (mint overhead, mint over the console, warm at the side); Bevy's
+      ambient is none and the key light is off, so the cabin's walls take
+      only its four point lights and their glow maps. The key light is
+      given back as the game has it when the camera leaves.
     - **Only the ship's hum aboard** ("There's water sounds in here for
       some reason. Silence only ship humm."). Found: the ambience beds are
       read at the listener, which aboard is 13 m over the camp by the
@@ -2582,7 +2586,8 @@ also needs Fire and is a trunk leaf.
       should be in there before the we transition."). Found: they are
       visited only from the first frame of Aboard, and a visited figure
       fades in over `townsfolk::FADE_S` (0.8 s), so they dithered in after
-      the cut. They are now visited from 1 s before the cut, under the
+      the cut. They are now visited from 1 s before the cut (and 1 s before
+      the cut into the question), under the
       beam's flash, inside the hidden cabin, and shown whole at once
       (`Townsfolk::show_now`: no fade in), so they are built and drawn
       before the first frame aboard. Their pipelines are compiled in the
@@ -2607,6 +2612,23 @@ also needs Fire and is a trunk leaf.
         letter is 4 screen pixels to a texel, where it was 2; the rows wrap
         at half the width in texels, so the bar keeps its margins and grows
         a row where it must (at most five).
+
+    - **Built and checked** (M4 Max, fast build, a 2880 by 1800 window,
+      `--intro` on fresh worlds, `PBD_INTRO_SHOTS`, `PBD_INTRO_FROM=233`
+      for the end; `docs/screenshots/intro-engine/r6-*.png`): the clock is
+      moved on to 02:05 at the camp; Asleep shows the bedroll, the pit and
+      the fire's light on the ground; the cone stands over the stars; Zib
+      and Quo are in the cabin on the first frames after the cut and after
+      the cut into the question; the line types without a blink and wraps
+      as it will end; the morning is 07:59 with the fire out. With
+      `--audio-log`, the falls' loops stop at the cut aboard.
+    - **Not right yet**: the pit's stones are dark on their outer faces
+      (the fire is their only light at night; true, but they read as
+      dark lumps from the Asleep shot); in one run of five the sleeper
+      was not drawn at 6 s of Asleep (not seen again in 13 stills over
+      2 to 7.5 s); the bus meter is read before a bus's volume, so the
+      ambience bus's silence aboard is not shown by `--audio-log` (it is
+      set to -100 dB); the game's own campfire cell keeps its look (30.10).
 
 31. **Round 6 (light): the planet's shadow, the far worlds' colour, the city's
     light on the saucer** (the owner on the first video recorded in the
