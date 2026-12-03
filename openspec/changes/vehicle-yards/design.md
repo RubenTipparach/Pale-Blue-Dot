@@ -636,6 +636,59 @@ Numbers (recommendations taken, ask only with screenshots):
 `pump_cells_per_s` 4, a coping lamp every 4 cells, the gantry's speed 1.5
 m/s along and 1 m/s across, in `blueprints.ron`'s shipyard row.
 
+### 12. Ships built, afloat, and safe on the shore (the owner, 2026-12-03)
+
+The owner, 2026-12-03: "make sure you can build ships, the ships actual
+float on water and don't flip when they hit the shore". Three things, each
+proved by tests in the cloud and played on the desktop:
+
+1. **Building a ship.** The ship builder (task 5.6) opens at the finished
+   yard's office: the M23 builder's grid of hex cells by layer, the block
+   palette from the pack, the core's checks (`hex_ship::checks`, the page's
+   numbers), and **Lay down**, allowed when every check passes and the pack
+   holds every block. Laying down takes the blocks and writes the ship's
+   record (task 5.5a's `ShipFile`, through the durable path, task 5.5b) in
+   one step, the ship sitting on the dry dock's keel blocks. Flooding the
+   dock (decision 11) floats it; opening the gate lets it out.
+2. **Afloat in the world.** A laid-down ship is an entity in the world, its
+   cells meshed by code as player-built craft are, lit as the terrain is,
+   its pose a body-relative `f64` in its record and a local `f32` under the
+   floating origin. Each physics step it floats by `hex_ship::float` (the
+   fourteen samples a cell) against the water under each sample: the sea,
+   the flooded dock, a river or a lake, wherever the game's water is, and
+   rests on the keel blocks when the dock is dry. It is walked and steered
+   by the cog's paths (5.4, `steer-and-sail`).
+3. **It does not flip on the shore.** When a sample is below the ground
+   under it (the terrain column, or a solid cell), it is pushed out along
+   the planet's up at that sample, never along a slope's normal, with a
+   stiff spring and heavy damping, and the hull's speed into the ground is
+   taken away with friction. The push acts at the sample, so a grounded
+   ship heels only as its own hull shape and weight allow, and buoyancy and
+   its GM right it as the tide or a tow lifts it. Two guards hold it:
+   - the contact push is capped so it can never add more than the ship's
+     weight of lift at one sample;
+   - the angular speed from contacts is damped hard, so a ship driven onto
+     a beach stops, settles on its keel or bilge and stays upright.
+   A ship that the builder's checks passed (GM positive) never ends upside
+   down from running aground. One that is overturned (its GM negative after
+   flooding, decision 3) can still capsize: that is the sea, not the shore.
+
+Proof in the cloud:
+- a laid-down ship's record round-trips through a reload, and lay-down
+  takes exactly the blocks (app test);
+- a preset dropped in calm water settles at its solved draft, upright
+  (already: `a_dropped_ship_settles_at_its_solved_draft`), and the same in
+  a flooded dock (app or core test);
+- **a ship driven at its top speed onto a sloping beach, and onto a rock
+  ledge, stops within a few metres, never rolls or pitches past
+  `grounding_max_heel_deg` (recommendation 25 degrees), and is upright
+  within 2 degrees once floated off** (core test of the float and contact
+  step together);
+- a ship on dry keel blocks rests level and does not creep.
+
+The feel, the look and steering it out of the dock are the desktop
+session's playtest.
+
 ## Risks
 
 - **Hex hulls are blocky.** A hull of whole 2.833 m cells cannot curve, so a

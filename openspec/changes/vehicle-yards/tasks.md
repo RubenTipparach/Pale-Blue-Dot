@@ -73,6 +73,14 @@ judged against what they would cost.
 - [ ] 10.6 The tree clean: pbd-app clippy with -D warnings, the fish bake test and the origin guard. Verify: those three pass.
 - [ ] 10.7 How the yard looks and plays, by day and at night. For the desktop session's playtest.
 
+## 11. Ships built, afloat and safe on the shore (design 12; the owner, 2026-12-03)
+
+- [ ] 11.1 The ship builder at the finished yard's office (5.6): grid, palette from the pack, checks, Lay down taking the blocks and writing the record (5.5b) on the keel blocks. Verify: app tests that a preset lays down (blocks gone, record saved, survives a reload) and a failing design or a short pack is refused.
+- [ ] 11.2 A laid-down ship as an entity floating by `hex_ship::float` on whatever water is under each sample (sea, flooded dock, river, lake), resting on the keel blocks when dry, under the floating origin. Verify: a test that it settles at its draft in a flooded dock and rests level on dry keel blocks without creeping.
+- [ ] 11.3 Ground contact that never flips a ship: pushes along the planet's up at each grounded sample, capped, damped, with friction. Verify: core tests that a preset driven at top speed onto a beach and onto a ledge stops, never heels past 25 degrees, and is upright within 2 degrees once floated off.
+- [ ] 11.4 Walking and steering the ship through the cog's paths (5.4). Verify: the walker's tests on a hex ship; the feel for the desktop session's playtest.
+- [ ] 11.5 Building, floating out and running a ship aground, played. For the desktop session's playtest.
+
 ## 6. Aircraft (on request, after approval)
 
 - [ ] 6.1 The aircraft record with livery; the hangar's workbench and door; an airship built only in a hangar whose bay clears its length and envelope (design 7). Verify: format tests, and a span-too-wide refusal.
