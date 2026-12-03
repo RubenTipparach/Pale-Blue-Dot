@@ -37,6 +37,19 @@ pub struct LitLikeTerrain;
 #[derive(Component, Default, Clone, Copy)]
 pub struct GlowsAtNight;
 
+/// Put beside [`LitLikeTerrain`] on a root whose meshes' emissive is its
+/// own lights and burns by day and by night (`intro-cutscene` design 34,
+/// the owner: "The saucer is completely dark here. It should have lights"):
+/// the saucer's rim lamps, ports and well. Its row's `lights.w` is 1.
+#[derive(Component, Default, Clone, Copy)]
+pub struct OwnLights;
+
+/// Put on a mesh under an [`OwnLights`] root whose glow map is a ring of
+/// lamps round its u (the saucer's rim): they run round it as a chase
+/// (`field_lit.wgsl`'s `running`). Its row's `lights.w` is 2.
+#[derive(Component, Default, Clone, Copy)]
+pub struct RunningLights;
+
 /// Put beside [`GlowsAtNight`] on a root whose meshes dim with their
 /// distance from the eye (`intro-cutscene` design 29, Metropoline's near
 /// towers: "buildings closer should be bright, and fade out in brightness"):
@@ -231,7 +244,8 @@ pub struct FieldRow {
     /// burns at night ([`GlowsAtNight`]).
     pub look: Vec4,
     /// x the first of its room lights in `room_lights`, y how many; z one
-    /// where it stands in orbit ([`InOrbit`]).
+    /// where it stands in orbit ([`InOrbit`]); w its own lights, 1 steady
+    /// ([`OwnLights`]) and 2 running ([`RunningLights`]).
     pub lights: Vec4,
     /// A swimmer's body wave (`baked-models` design 7, [`Swimmer`]): x its
     /// phase, y its amplitude, z its bend, w one where the row carries it.
@@ -804,6 +818,8 @@ fn take_the_field(
     dims: Query<(), With<DimsWithDistance>>,
     in_orbit: Query<(), With<InOrbit>>,
     aloft: Query<(), With<Aloft>>,
+    own: Query<(), With<OwnLights>>,
+    running: Query<(), With<RunningLights>>,
     parents: Query<&ChildOf>,
     standard: Res<Assets<StandardMaterial>>,
     shadows: Option<Res<crate::planet::shadow::SunShadowMaps>>,
@@ -847,6 +863,17 @@ fn take_the_field(
         let over = std::iter::once(entity)
             .chain(parents.iter_ancestors(entity))
             .find(|at| in_orbit.contains(*at) || aloft.contains(*at));
+        // its own lights (design 34): steady, or running round its ring
+        let own_lights = if running.contains(entity) {
+            2.0
+        } else if std::iter::once(entity)
+            .chain(parents.iter_ancestors(entity))
+            .any(|at| own.contains(at))
+        {
+            1.0
+        } else {
+            0.0
+        };
         let handle = rows.shared(&material.0, base, &shadows, &mut lit);
         let lights = room_lights.map(RoomLights::pack).unwrap_or_default();
         // A mesh that carries room lights may gain some (a craft's lantern),
@@ -877,7 +904,7 @@ fn take_the_field(
                     first as f32,
                     lights.len() as f32,
                     if orbit { 1.0 } else { 0.0 },
-                    0.0,
+                    own_lights,
                 ),
                 ..default()
             },

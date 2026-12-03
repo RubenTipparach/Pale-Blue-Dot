@@ -158,6 +158,10 @@
     (name: "saucer_dome_glow", width: 96, height: 32, repeat_m: 0.0),
     (name: "saucer_lamps", width: 32, height: 8, repeat_m: 0.0),
     (name: "saucer_lamps_glow", width: 32, height: 8, repeat_m: 0.0),
+    // design 34: the saucer's light plating and its lit underside.
+    (name: "saucer_hull", width: 32, height: 32, repeat_m: 1.0),
+    (name: "saucer_belly", width: 32, height: 96, repeat_m: 0.0),
+    (name: "saucer_belly_glow", width: 32, height: 96, repeat_m: 0.0),
     (name: "cabin_wall", width: 64, height: 64, repeat_m: 0.0),
     (name: "cabin_floor", width: 32, height: 32, repeat_m: 1.6),
     (name: "city_facade", width: 32, height: 32, repeat_m: 3.0),

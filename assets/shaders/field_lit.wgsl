@@ -40,7 +40,7 @@
     pbr_functions::{apply_pbr_lighting, main_pass_post_lighting_processing},
 }
 #import pbd::sun_shadow::{SunCascades, sun_shadow_soft}
-#import bevy_pbr::mesh_view_bindings::view
+#import bevy_pbr::mesh_view_bindings::{view, globals}
 #endif
 
 // A city's near towers dim with their distance from the eye (`look.w` 2,
@@ -346,6 +346,24 @@ fn base_glow_weight(n: vec3<f32>, up: vec3<f32>) -> f32 {
     return clamp(0.5 - 0.5 * dot(n, up), 0.0, 1.0);
 }
 
+// A ring of running lights (`field_light::RunningLights`, intro-cutscene
+// 34): `RUN_LAMPS_PER_U` lamps to a unit of u round the ring, every
+// `RUN_GROUP`th lit full and running on at `RUN_LAMPS_S` lamps a second, the
+// rest at `RUN_REST` of it; by whole lamps, so each lamp is one light.
+const RUN_LAMPS_PER_U: f32 = 4.0;
+const RUN_GROUP: f32 = 6.0;
+const RUN_LAMPS_S: f32 = 3.0;
+const RUN_REST: f32 = 0.35;
+#ifndef PREPASS_PIPELINE
+fn running(u: f32) -> f32 {
+    let lamp = floor(u * RUN_LAMPS_PER_U);
+    let head = floor(globals.time * RUN_LAMPS_S);
+    let p = (lamp - head) - RUN_GROUP * floor((lamp - head) / RUN_GROUP);
+    // the head full, the one behind it fading, the rest at rest
+    return select(select(RUN_REST, 0.6, p == 1.0), 1.0, p == 0.0);
+}
+#endif
+
 @fragment
 fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> FragmentOutput {
     // A town fading in or out at the edge of its range (`cities-in-the-world`
@@ -509,6 +527,18 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
                 distance(in.world_position.xyz, view.world_position));
             lit = lit * mix(1.0, CITY_FAR_SHADE, far);
             glow = glow * mix(1.0, CITY_FAR_GLOW, far);
+        }
+        // Its own lights (`OwnLights`, intro-cutscene 34: the saucer's rim
+        // lamps, ports and well): the emissive burns by day and by night;
+        // `lights.w` 2 runs it round as a chase (`RunningLights`).
+        if field.lights.w > 0.5 {
+            var k = 1.0;
+#ifdef VERTEX_UVS_A
+            if field.lights.w > 1.5 {
+                k = running(in.uv.x);
+            }
+#endif
+            glow = pbr_input.material.emissive.rgb * k;
         }
         out.color = vec4<f32>(lit + lamp + own + glow, pbr_input.material.base_color.a);
     } else {

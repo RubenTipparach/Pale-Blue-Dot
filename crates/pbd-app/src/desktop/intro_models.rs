@@ -102,7 +102,10 @@ pub struct SaucerFar;
 /// belly's light among them) and once by the scene's sun ([`SaucerFar`]);
 /// `shade_saucer` shows one. In each, the ring's parts go under a
 /// [`SaucerRing`] child. Only the glow maps glow (the rim's lamps, the
-/// dome's portholes and cap) and the well's ceiling the beam's mint.
+/// dome's portholes and cap, the belly round the well) and the well's
+/// ceiling the beam's mint; near, they are its own lights
+/// ([`OwnLights`](pbd_app::field_light::OwnLights), design 34), burning by
+/// day and night, the rim's running round it.
 pub fn spawn_saucer(
     commands: &mut Commands,
     root: Entity,
@@ -117,6 +120,8 @@ pub fn spawn_saucer(
             pbd_app::field_light::LitLikeTerrain,
             // over the ground: its sun past the world and its air (design 31)
             pbd_app::field_light::Aloft,
+            // its lamps, ports and well lit by day and night (design 34)
+            pbd_app::field_light::OwnLights,
             Transform::default(),
             Visibility::Hidden,
             ChildOf(root),
@@ -183,6 +188,9 @@ pub fn spawn_saucer(
             ));
             if shaded {
                 part.insert(SaucerPart);
+            } else if row.model == "saucer_rim" {
+                // the rim's lamps run round it (design 34)
+                part.insert(pbd_app::field_light::RunningLights);
             }
         }
     }
