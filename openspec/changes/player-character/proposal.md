@@ -14,6 +14,13 @@ number (`multiplayer` design 24), so they cannot choose how they look.
 
 ## What Changes
 
+- **Women and more hairstyles (owner, 2026-12-02: "make some mockups for
+  women, too", "need more hair styles too"):** a Body choice (a woman's torso
+  with narrower shoulders, a waist and hips), a skirt or a dress, a heavier
+  lash line, and twelve new hairstyles for everyone, each one shell fitted to
+  the head (design 9 and 10). Townsfolk are rolled women about half the time
+  in new worlds only.
+
 - **A character of the player's own**, built from the townsfolk's own figure
   (M5, `pbd_core::townsfolk::look::Look` and `figure`), so the player and the
   NPCs are one art. The player chooses:

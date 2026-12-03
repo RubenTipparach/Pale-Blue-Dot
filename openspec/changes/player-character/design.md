@@ -100,6 +100,77 @@ it too. M40 version 2 shows the other player as that figure (owner,
      The car and the plane are not in the game (phase 5); their seats come
      with them, from the same mockup values.
 
+9. **Women (owner, 2026-12-02: "make some mockups for women, too").** A
+   `Body` part, `Man` or `Woman`, on the same figure. No second model
+   (decision 1):
+   - **The torso.** A woman's torso is the build's own six-sided lathe with
+     its profile reshaped by one factor table along the torso (t 0 the
+     crotch, 1 the neck): wider at the hips (about 1.09 at t 0.14), a waist
+     (0.86 at t 0.5), narrower shoulders (0.85 at t 0.86). The arms are set
+     in at the narrower shoulder, as they already follow the profile. Every
+     build has its woman's profile, so Build and Body are independent.
+   - **Legs.** A new `Wear` part: Trousers (today), Skirt or Dress. A skirt
+     is one smooth lathe flaring from the hips (t 0.3) to about half way
+     down the leg, in the trousers' colour; a dress runs to 0.62 of the leg
+     in the shirt's colour, and the torso's trouser band takes the shirt's
+     colour too. The legs below are in stockings. The cloth is the game's
+     linen tinted, as the shirt and trousers will be (`clothing`).
+   - **Face.** The lash line is drawn about twice as heavy and the brow
+     finer (0.86 wide, 0.62 high); the face atlas is unchanged.
+   - **Beards are offered to everyone** on the Character page. The
+     townsfolk's roll gives women none.
+   - **Seated:** the skirt is drawn as standing; in the seats of design 8 it
+     passes through the thighs. A seated drape (the skirt split over the
+     knees) is left for the seat work (task 5.6), not built here.
+
+10. **Many more hairstyles (owner, 2026-12-02: "need more hair styles too").**
+    Today's Crop, Bun, Braid, Bald and Hat stay as they are, so no existing
+    townsperson changes. Twelve are added, for everyone: Long, Ponytail, Bob,
+    Pigtails, Side part, Curls, Afro, Mohawk, Buzz, Top knot, Swept back and
+    Long braid. Each is built the same way, never from boxes:
+    - **One shell fitted to the block head.** A rounded box (a superquadric,
+      exponent 10) laid 7 mm off the head's block, so it follows the block's
+      faces and rounds its edges. A style gives its hairline at the front, the
+      sides and the back, a thickness over the head (fuller on top, a parting
+      groove, a swept front), and how far it hangs below the head. Below the
+      hairline the shell's vertices sink into the head, so the hem tapers in
+      rather than standing proud, and the hem has a smooth noise so its edge
+      is irregular. Hanging hair continues the shell straight down from the
+      head, flaring a little and thinning at its tips.
+    - **Tails grow from it.** A ponytail, pigtails, a top knot's bun and a
+      long braid are one smooth swept form each (a Catmull-Rom spine with a
+      radius per point, closed to a point at both ends), its root buried in
+      the shell. The braid's plaits are lobes of the same form and painted
+      into its texture.
+    - **Detail is painted.** Strands, curls and plaits are 16 px textures in
+      grey, sampled nearest and tinted by the hair colour (`tools/art/`, with
+      a manifest row, when built). Normals are smooth across the shell.
+    - **The face stays clear.** No fringe comes below 0.46 of the head
+      (above the highest brow); `HAIR_Y` stays the rule for the hat styles.
+      Long, Bob, Curls and Afro cover the ears, which are then not drawn, as
+      a hood hides them.
+    - **Buzz and Mohawk** are a thin shell in a colour between the hair and
+      the skin (as the beard's stubble is), the mohawk's crest a ridge of the
+      shell 6 cm wide down the middle.
+    - **In the game:** `figure::hair_shell(style)` builds the shell and the
+      swept forms from the style's data, as `beard_shell` does, and they are
+      baked parts of the figure, not rebuilt per frame (CLAUDE.md "Models are
+      baked": the townsfolk's figure is code-built like the houses today; if
+      it moves to baked glTF, each style is one baked mesh per head size).
+    - **The roll (townsfolk).** `look::generate` rolls everything as today,
+      then one more roll is appended after all the others: about half are
+      women (beard rolled off; a style from the women's weights; a skirt or a
+      dress about six in ten), and about four men in ten take a new style
+      from the men's weights. Because it comes after every other roll, no
+      other feature of anyone moves. Because it still changes who is drawn,
+      it is gated by the world's generator version (CLAUDE.md "Saved games
+      survive every change"): a world made before it keeps today's people
+      exactly, pinned by a digest test of a town's looks; only new worlds
+      roll it.
+    - **On the wire and in `character.ron`:** `Body`, `Wear` and the new
+      `Hair` codes are added at the end of their enums; a look without them
+      reads as Man and Trousers. This is a protocol version.
+
 ## Open questions (recommendations taken, ask only with screenshots)
 
 - Where the screen opens on a new world: before the world loads
