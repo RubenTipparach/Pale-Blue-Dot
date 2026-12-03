@@ -575,6 +575,67 @@ ship builder opens at the office and a hull is laid on the keel blocks.
   is the desktop session's playtest; M6's Aerial view tab and M23 already
   draw the finished yard.
 
+### 11. Making the shipyard good (the owner, 2026-12-03)
+
+The owner, 2026-12-03, on the first cut of decision 10: "Ok fix it. Make
+shipyard good". The first cut left the shipyard as rules with stand-in
+props and no water. This decision closes what it left rough:
+
+1. **Real models, not stand-ins.** Each yard prop is rebuilt as a model
+   with more than one material, shaped to read at a glance and looked at
+   close up before it ships (CLAUDE.md, "No obvious primitives", "Every
+   model is textured"):
+   - `caisson_gate`: a curved timber caisson the width of the dock mouth,
+     planked in weathered boards, banded in iron, with a walkway and rail
+     along its top, two sluice wheels and the dark tide line painted on;
+   - `keel_block`: squared oak courses with tapered wedges on top and the
+     grain and end checks painted in;
+   - `pump_house`: a stone engine house with a pitched shingle roof, a brick
+     chimney, a door and lit windows, and the pump's walking beam showing
+     through an opening;
+   - `yard_office`: a two-room timber office with a porch, board walls, a
+     shingle roof, windows that light at night and a sign board;
+   - `gantry_crane` (new): two braced timber-and-iron legs on wheels on the
+     rails, a beam across the dock, a trolley and a hook on a rope; its
+     trolley and hook are separate nodes so the game moves them by
+     transforms, never by rewriting the mesh;
+   - `coping_lamp` (new): a lamp post along each coping every few cells,
+     its light in the cell light field at night.
+   They are baked by the committed script, with a contact sheet rendered in
+   a headless browser for review (`docs/screenshots/shipyard-props/`).
+2. **The dock holds and lets in the sea.** The gate is a wall to the water
+   rule (`liquid`): shut, no water passes it. The pump house's panel works
+   the dock through five states: **dry, flooding, flooded, draining, gate
+   open**:
+   - **Flood** opens the gate's sluices: the sea's water enters by the
+     water rule's own flow, from the gate's cells, until the basin is level
+     with the sea (flooded);
+   - **Open gate** is allowed only when flooded (the level is the sea's);
+     the gate swings and the basin is open water a ship floats out by;
+   - **Shut gate** closes it again (the basin stays flooded);
+   - **Drain** runs the pump: it takes `pump_cells_per_s` water cells out of
+     the basin a second (recommendation: 4), deepest last, each one an edit
+     through the durable path authored by the yard, until it is dry.
+   The state is derived from the water in the basin and the gate's record
+   (open or shut), not a flag that could disagree with the cells. Only a
+   finished yard (decision 10) has a working gate and pump.
+3. **The gantry crane** is a stage 2 piece placed after its rails, built
+   from the pack like the rest; in the finished yard it runs along the
+   rails, and its trolley across, when the player uses its lever (a later
+   task lifts ship blocks with it; here it moves).
+4. **The aerial view** for setting the yard out (decision 8, task 7.4),
+   built now: tethered within 50 m and 30 m up, the live ghost and its
+   checks, the sea cells that count marked, Place and Esc.
+5. **The F strike** on yard pieces gets its own app test, not only the
+   helpers it calls.
+6. **The tree is left clean**: the clippy hits in `pbd-app`, the stale fish
+   bake test and the origin guard on `townsfolk.rs`, which were failing
+   before this branch, are fixed on it, so the PR merges green.
+
+Numbers (recommendations taken, ask only with screenshots):
+`pump_cells_per_s` 4, a coping lamp every 4 cells, the gantry's speed 1.5
+m/s along and 1 m/s across, in `blueprints.ron`'s shipyard row.
+
 ## Risks
 
 - **Hex hulls are blocky.** A hull of whole 2.833 m cells cannot curve, so a

@@ -63,6 +63,16 @@ judged against what they would cost.
 - [x] 9.5 `yard::working` true only with all three stages done. Verify: a core test. Done: `a_shipyard_works_only_with_all_three_stages_done`.
 - [ ] 9.6 How each stage looks in the world, the dig marker, the stepped walls, the staging and the four baked props (first cuts). For the desktop session's playtest.
 
+## 10. The shipyard made good (design 11; the owner, 2026-12-03)
+
+- [ ] 10.1 The yard props rebuilt (caisson gate, keel block, pump house, yard office) and the new gantry crane and coping lamp, multi-material, with a contact sheet in `docs/screenshots/shipyard-props/`. Verify: the bake script's check and the app's baked-props test; the contact sheet looked at.
+- [ ] 10.2 The gate as a wall to the water rule; the dock's five states derived from the basin's water and the gate's record; Flood, Drain, Open and Shut at the pump house panel, through the durable path. Verify: core tests that a shut gate holds the sea, Flood fills to sea level, Open is refused until flooded, Drain empties at its rate; an app test of the panel's actions and a reload.
+- [ ] 10.3 The gantry crane as a stage 2 piece after its rails; moving along and across in the finished yard. Verify: core tests of its order and its travel limits.
+- [ ] 10.4 The aerial view (7.4). Verify: an app test that a shipyard is set out from it on a coast and refused on a lake, and the camera never leaves 50 m.
+- [ ] 10.5 An app test of F on yard pieces (dig piece, refused later-stage piece, built piece).
+- [ ] 10.6 The tree clean: pbd-app clippy with -D warnings, the fish bake test and the origin guard. Verify: those three pass.
+- [ ] 10.7 How the yard looks and plays, by day and at night. For the desktop session's playtest.
+
 ## 6. Aircraft (on request, after approval)
 
 - [ ] 6.1 The aircraft record with livery; the hangar's workbench and door; an airship built only in a hangar whose bay clears its length and envelope (design 7). Verify: format tests, and a span-too-wide refusal.
