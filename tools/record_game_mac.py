@@ -10,7 +10,8 @@ second after `INTRO_DONE at` (`--start-on`, `--stop-on`, `--tail`). `--short N` 
 N seconds after the start. Always run a short test and look at its frames before the full take.
 
 The game runs from its checkout's root (it reads assets/ from there), with `--world <name>` for a
-fresh world whose save, `<exe dir>/saves/<name>`, is deleted before and after. Its log goes to
+fresh world whose save, `<cwd>/saves/<name>` (where the game keeps it) and `<exe dir>/saves/<name>`, is
+deleted before and after. Its log goes to
 `<out>.log`. The window is `PBD_WINDOW` (default 1600x900 points, 16:9, 3200x1800 pixels on a
 Retina screen), filmed and scaled to `--height` (1080).
 
@@ -207,13 +208,15 @@ def main():
     if subprocess.run(["pgrep", "-x", "pbd-app"], capture_output=True).returncode == 0:
         sys.exit("a pbd-app is already running: close it first (OBS cannot tell two windows apart)")
     ww, wh = (int(v) for v in a.window.lower().split("x"))
-    save = game.parent / "saves" / a.world
+    # the game keeps its saves under its working directory; the exe's folder too, for older runs
+    saves = [cwd / "saves" / a.world, game.parent / "saves" / a.world]
     out = Path(a.out).resolve()
     out.parent.mkdir(parents=True, exist_ok=True)
     work = out.parent / (out.stem + "-obs")
     work.mkdir(exist_ok=True)
     log_path = out.with_suffix(".log")
-    shutil.rmtree(save, ignore_errors=True)
+    for save in saves:
+        shutil.rmtree(save, ignore_errors=True)
 
     subprocess.run(["caffeinate", "-u", "-t", "2"])
     lines = {"start": threading.Event(), "stop": threading.Event()}
@@ -344,7 +347,8 @@ def main():
                     pass
         finally:
             obs_stop()
-            shutil.rmtree(save, ignore_errors=True)
+            for save in saves:
+                shutil.rmtree(save, ignore_errors=True)
     if not mkv:
         sys.exit("nothing recorded")
 
