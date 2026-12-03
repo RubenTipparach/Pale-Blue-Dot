@@ -11,7 +11,7 @@
 //! (`Faded`); every chunk goes on a switch of world. Lit as the terrain is,
 //! its windows burning at night (`GlowsAtNight`). Nothing here is saved.
 
-use crate::field_light::{Faded, GlowsAtNight, LitByField, LitLikeTerrain};
+use crate::field_light::{CrossFaded, Faded, GlowsAtNight, LitByField, LitLikeTerrain};
 use crate::models::BakeMesh;
 use crate::planet::lattice::Lattice;
 use crate::planet::{PlanetRenderFrame, generator_version, planet_radius, terrain_config};
@@ -106,6 +106,20 @@ struct Cut {
 #[derive(Component)]
 pub struct ChunkRoot {
     leaving: bool,
+    /// In a near and far hand-over ([`Swap`]): its fade is the swap's.
+    swapping: bool,
+}
+
+/// A chunk's near and far meshes handing over in one place (design 29: the
+/// owner's "buildings popping in and out"): the coming one and the leaving
+/// one drawn through the same screen-door mask, complementary
+/// ([`CrossFaded`]), so together they draw every pixel once. It starts when
+/// the coming one is laid and runs over [`FADE_S`]; then the leaving one
+/// goes. A fade is a moment in time, never a band of distance.
+struct Swap {
+    coming: Entity,
+    leaving: Entity,
+    share: f32,
 }
 
 type Key = (u8, u32, u32);
@@ -148,6 +162,11 @@ pub struct City {
     /// as threads come free: near or far, its key, centre and neighbours.
     queue: Vec<(bool, Key, Vec3, Vec<Vec3>)>,
     since: f32,
+    /// The near and far hand-overs running.
+    swaps: Vec<Swap>,
+    /// Near chunks out of reach kept standing until their far silhouettes
+    /// are laid to take over from them.
+    out: std::collections::BTreeSet<Key>,
 }
 
 fn canonical(p: crate::planet::lattice::LatticePoint) -> pbd_core::cell_key::Address {
@@ -451,19 +470,23 @@ fn material(world: &mut World, texture: &str) -> Handle<StandardMaterial> {
     handle
 }
 
-fn spawn_chunk(world: &mut World, cut: Cut) -> Entity {
+fn spawn_chunk(world: &mut World, cut: Cut, swapping: bool) -> Entity {
     let frame = world
         .get_resource::<PlanetRenderFrame>()
         .map_or(Vec3::ZERO, |f| f.center.as_vec3());
     let root = world
         .spawn((
             Name::new("City chunk"),
-            ChunkRoot { leaving: false },
+            ChunkRoot {
+                leaving: false,
+                swapping,
+            },
             TownRoot,
             LitByField,
             LitLikeTerrain,
             GlowsAtNight,
-            Faded(1.0),
+            // a hand-over's fade is its meshes' own; else it fades in
+            Faded(if swapping { 0.0 } else { 1.0 }),
             Transform::from_translation(frame),
             Visibility::default(),
         ))
@@ -515,6 +538,8 @@ pub fn sync(world: &mut World) {
         city.far_cutting.clear();
         city.far_shown.clear();
         city.queue.clear();
+        city.swaps.clear();
+        city.out.clear();
         let mut roots = world.query_filtered::<Entity, With<ChunkRoot>>();
         let all: Vec<Entity> = roots.iter(world).collect();
         for e in all {
@@ -529,6 +554,9 @@ pub fn sync(world: &mut World) {
     let mut roots = world.query::<(Entity, &ChunkRoot, &mut Faded)>();
     let mut gone = Vec::new();
     for (entity, root, mut faded) in roots.iter_mut(world) {
+        if root.swapping {
+            continue;
+        }
         let goal = if root.leaving { 1.0 } else { 0.0 };
         faded.0 = (faded.0 + (goal - faded.0).clamp(-step, step)).clamp(0.0, 1.0);
         if root.leaving && faded.0 >= 1.0 {
@@ -538,6 +566,42 @@ pub fn sync(world: &mut World) {
     for e in gone {
         world.entity_mut(e).despawn();
     }
+    // The hand-overs, over their fade time.
+    let mut swaps = std::mem::take(&mut world.resource_mut::<City>().swaps);
+    swaps.retain_mut(|swap| {
+        swap.share = (swap.share + step).min(1.0);
+        let whole = swap.share >= 1.0;
+        for (root, coming) in [(swap.coming, true), (swap.leaving, false)] {
+            let children: Vec<Entity> = world
+                .get::<Children>(root)
+                .map(|c| c.iter().collect())
+                .unwrap_or_default();
+            for child in children {
+                let mut e = world.entity_mut(child);
+                match (whole, coming) {
+                    (true, true) => {
+                        e.remove::<CrossFaded>();
+                    }
+                    (_, true) => {
+                        e.insert(CrossFaded::Coming(swap.share));
+                    }
+                    (_, false) => {
+                        e.insert(CrossFaded::Leaving(swap.share));
+                    }
+                }
+            }
+        }
+        if whole {
+            if let Some(mut r) = world.get_mut::<ChunkRoot>(swap.coming) {
+                r.swapping = false;
+            }
+            if let Ok(e) = world.get_entity_mut(swap.leaving) {
+                e.despawn();
+            }
+        }
+        !whole
+    });
+    world.resource_mut::<City>().swaps = swaps;
     // Chunks laid, near and far.
     let mut done = Vec::new();
     {
@@ -573,20 +637,37 @@ pub fn sync(world: &mut World) {
                 world.resource::<City>().shown.len() + 1
             );
         }
-        let root = spawn_chunk(world, cut);
+        // What it takes over from: a near chunk the far silhouettes of one
+        // gone out of reach, or the far silhouettes a near chunk coming in.
+        let over = {
+            let mut city = world.resource_mut::<City>();
+            if far {
+                if city.shown.contains_key(&key) && !city.out.contains(&key) {
+                    // back in reach before its silhouettes were laid: not wanted
+                    continue;
+                }
+                city.out.remove(&key);
+                city.shown.remove(&key)
+            } else {
+                city.far_shown.remove(&key)
+            }
+        };
+        let root = spawn_chunk(world, cut, over.is_some());
         let mut city = world.resource_mut::<City>();
-        let gives_way = if far {
+        if far {
             city.far_shown.insert(key, root);
-            None
         } else {
             city.shown.insert(key, root);
-            city.far_shown.remove(&key)
-        };
-        // the far silhouettes give way to it as it fades in
-        if let Some(e) = gives_way
-            && let Some(mut r) = world.get_mut::<ChunkRoot>(e)
-        {
-            r.leaving = true;
+        }
+        if let Some(leaving) = over {
+            city.swaps.push(Swap {
+                coming: root,
+                leaving,
+                share: 0.0,
+            });
+            if let Some(mut r) = world.get_mut::<ChunkRoot>(leaving) {
+                r.swapping = true;
+            }
         }
     }
     let radius = planet_radius();
@@ -621,6 +702,7 @@ pub fn sync(world: &mut World) {
             let near = distance <= SHOWN_M
                 || (distance <= SHOWN_M + MARGIN_M && city.shown.contains_key(&key));
             if near {
+                city.out.remove(&key);
                 near_keys.insert(key);
                 if distance <= SHOWN_M {
                     wanted.push((
@@ -632,17 +714,13 @@ pub fn sync(world: &mut World) {
                     ));
                 }
             }
-            // the far silhouettes where no near chunk stands, laid from just
-            // inside the near reach so they are there as it goes
-            let far = distance
-                <= FAR_M
-                    + if city.far_shown.contains_key(&key) {
-                        MARGIN_M
-                    } else {
-                        0.0
-                    }
-                && distance > SHOWN_M - MARGIN_M
-                && !city.shown.contains_key(&key);
+            // the far silhouettes where no near chunk stands to stay, laid
+            // from just inside the near reach so they are there as it goes,
+            // and kept until a near chunk takes over from them
+            let far_shown = city.far_shown.contains_key(&key);
+            let far = distance <= FAR_M + if far_shown { MARGIN_M } else { 0.0 }
+                && (distance > SHOWN_M - MARGIN_M || far_shown)
+                && !(near && city.shown.contains_key(&key));
             if far {
                 far_keys.insert(key);
                 wanted.push((
@@ -654,8 +732,9 @@ pub fn sync(world: &mut World) {
                 ));
             }
         }
-        // Leaving: a near chunk out of reach (its far silhouettes are laid
-        // first if it is still in the far reach), a far one out of reach.
+        // Leaving: a near chunk out of reach (kept while its far silhouettes
+        // are laid to take over from it, if it is still in the far reach), a
+        // far one out of reach.
         let leaving: Vec<Key> = city
             .shown
             .keys()
@@ -663,11 +742,11 @@ pub fn sync(world: &mut World) {
             .filter(|k| !near_keys.contains(k))
             .collect();
         for k in leaving {
-            let far_ready = city.far_shown.contains_key(&k) || !far_keys.contains(&k);
-            if !far_ready {
-                far_keys.insert(k);
+            if far_keys.contains(&k) {
+                city.out.insert(k);
                 continue;
             }
+            city.out.remove(&k);
             if let Some(e) = city.shown.remove(&k)
                 && let Some(mut root) = world.get_mut::<ChunkRoot>(e)
             {
