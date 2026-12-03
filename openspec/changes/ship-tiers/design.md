@@ -700,3 +700,57 @@ an semi submersed launch complex", "it will utilize buoyancy to launch the rocke
   craft the player builds; its size (a 44 m deck, a 12 m well) takes the one-ring rocket with room round
   it; the water is drawn slightly see-through so the pontoons and the rocket's lower half read under it.
 
+**An underwater launch tower, not a rig (owner, 2026-12-02):** "not like a drilling rig, but actual
+underwater launch tower, i think the seadragon was completely submersed?", "do your research!". What the
+record says:
+
+- **Sea Dragon** (Truax for Aerojet, 1962, never built): no platform at all. The rocket was towed out
+  and fuelled at sea; a ballast tank capping its first-stage bell was flooded, so it hung upright in the
+  water, nearly all of it submerged with only the second stage above the surface, and it lit its first
+  stage under water. Truax's Sea Bee tests had already fired an Aerobee submerged.
+  ([Wikipedia](https://en.wikipedia.org/wiki/Sea_Dragon_(rocket)),
+  [NASA report](https://ntrs.nasa.gov/api/citations/19630034440/downloads/SeaDragon%20Redacted.pdf))
+- **Project Hydra** (US Navy, 1960s): rockets fired from under the water, the first test lighting a
+  small rocket submerged at Point Mugu and flying it out
+  ([Navy chronology](https://historycentral.com/navy/chron/PART09/ipage_2.htm),
+  [USNI Proceedings](https://www.usni.org/magazines/proceedings/2021/january/hail-hydra-return-sea-launched-missile)).
+- **Submarine launches** push the missile up through the water and light it only once it is clear,
+  a cold launch ([TIME, 1960](https://time.com/archive/6888693/armed-forces-pop-up-polaris)).
+
+So the semi-submersible deck above (a drilling-rig shape) is replaced by two launches the owner can
+compare, both in the Sea launch view:
+
+- **Underwater tower (buoyancy):** a lattice launch tower stands on the sea bed, its top a few metres
+  under the surface, marked by lit buoys. The rocket waits inside it fully submerged, held by clamps at
+  the tower's top ring. Let go, it rises on its own buoyancy up the tower's guide rails, breaks the
+  surface and lights its engines once they clear the water: a cold launch, as a submarine's missile.
+- **Free float (Sea Dragon):** no structure. The rocket hangs upright on its flooded ballast cap, its
+  upper stage above the water, and lights its sea engines under water, as Sea Dragon would have.
+
+Either way only the sea engine is fitted: in the tower it sits flooded until it clears the water, and
+afloat it lights submerged.
+
+## The orbital yard's parts: ideas from High Frontier (owner, 2026-12-02)
+
+"have you checked out the highfrontier repo for ideas? Its got things like solar generators, reactors,
+different thruster types for vacuum, radiators, robonauts, prospectors, refineries". Read from
+`RubenTipparach/high-frontier-fan-game` (`data/card-data.json`, a fan implementation of High Frontier 4
+All; `30c4810`). A ship there is a set of parts that depend on each other:
+
+- **Thrusters** need a power source of a named kind (a reactor of one of three kinds, an electric
+  generator, or the sun), and each has a thrust, a fuel use and a fuel type.
+- **Reactors** (fission, fusion, antimatter traps) feed thrusters and generators and make waste heat.
+- **Radiators** shed that heat; every heat-making part is paid for in radiator capacity.
+- **Generators** turn reactor heat or sunlight into electricity for electric thrusters and tools.
+- **Robonauts** prospect and mine a body's sites, by its spectral type (C, S, V, M and so on).
+- **Refineries** turn what a site gives into factory goods.
+- Every part has a mass and a radiation hardness.
+
+This is the system the owner asked for (design, "One ring wide": nuclear and antimatter ships need
+radiators and specialised fuel storage and are built off the ground). Recommendation taken (ask only
+with screenshots): the orbital yard redraw (task 0.9a) takes these mechanics, a drive needing its power
+source, power making heat, heat sized by radiators, and prospectors and refineries for the industry
+behind it, drawn with the real technology each card is named for. It does not take the board game's
+card names, numbers or art: those are Sierra Madre Games' (the fan repo is educational and
+non-commercial), and this game draws its own.
+
