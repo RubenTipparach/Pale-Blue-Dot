@@ -336,7 +336,11 @@ now." Written up in the design before code.
   varied streaks, blue to gold, twisting, a pulsing core, wisps and sparks.
 - [ ] 33.6 Stills every second through the vortex, before and after
   (`r7-vortex`), and the owner's look at them.
-- [ ] 33.7 Planes and rockets join the vortex once M24 and M21 are approved.
+- [x] 33.8 Round 7b: what stands on the ground flies on islands of real hex
+  cells in the terrain atlas's tiles (roads, a pond), with two of the
+  planner's presets cut on them; Tenebris's classic rockets and the owner's
+  shuttle (M21) baked and flown last; six eras in the same 17 s.
+- [ ] 33.7 Planes join the vortex once M24 is approved.
 
 ## 34. Round 7: the saucer's lights, the night's fill, no snapping, a ring's fly-by, the low path (design 34)
 

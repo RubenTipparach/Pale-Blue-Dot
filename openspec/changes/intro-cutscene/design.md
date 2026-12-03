@@ -3238,6 +3238,95 @@ also needs Fire and is a trunk leaf.
       off before passing the eye. Every new pipeline compiles in the
       warm-up, before `INTRO_PLAY`. The rowboat seen from below reads as
       a pale hull; the tools are small beside the core.
+    - **Round 7b: islands of land, and Tenebris's rockets** (the owner,
+      2026-12-03, on the stills: "yea honestly I dont know how readable
+      detached floating buildings are, it would be cool to have like a
+      chunk of land on the buildings", and "definitely need to show the
+      tenebris classic rockets and shuttles"). Written before the code.
+      - **Floating islands.** Whatever stands on the ground flies on a
+        chunk of land torn out of the world: real hex cells at the gold
+        standard's width (2.833 m, 1 m layers; `building::plan::flat_patch`,
+        the planner's own flat disc of cells on a 300 m body), cut the way
+        the terrain is, in code (CLAUDE.md allows terrain and houses):
+        each cell a column with the terrain atlas's own tiles
+        (`tilesets/atlas.png`, a biome sheet's (0,0) ground on top, (1,0)
+        the ground fading into earth for the first layer of its side,
+        (2,0) earth, (3,0) stone below), sampled nearest. The underside is
+        jagged: each column runs deeper toward the middle, by whole layers
+        with a hash's jitter, so it tapers to a point, and two rim columns
+        hang a stone or two lower. No box: it is the world's own cells.
+        - the windmill, the water mill and the noria each on a ring of
+          seven grass cells;
+        - the carts on seven cells with a dirt road across them (the
+          towns' `roaddirt`);
+        - the boats on nineteen cells of sand round a pond: its seven
+          middle cells sunk half a layer, with still water over them
+          (`still_water`), the boat on the water;
+        - two of the building planner's presets, a cottage and a house
+          (`blueprints.ron`, small size), charted onto the same cells by
+          `building::plan::chart_plan` and cut by `building::cut::cut`,
+          the game's own planner cut, with their doors' leaves, each on
+          nineteen grass cells. This is how the houses fly, which design
+          33 left out.
+        - The tools and the small things fly free. The power pole is
+          dropped from the era to make room for the houses.
+        - An island is tilted about 25 degrees toward the eye, so its top
+          and what stands on it read, not only its edge; each is fitted
+          to its era's size with its land (carts 4.5 m, boats 5.5 m,
+          buildings 7 m).
+        - *Found on the stills*: a seven-cell island's middle column ran
+          two or three layers under its ring and read as a pillar, so a
+          small island's middle is only the step and a half deeper; the
+          atlas's pale stone read white under the models' fill, so the
+          ground takes a third of it (0.12); the eye's lamp at 16 million
+          washed a passing island to peach and is 6 million. A tool and
+          the near islands still pass close and large.
+        - *Found by the islands' test*: the disc's cells cut at layer 10
+          stood 135 m under the body's radius and came out 1.56 m wide;
+          the islands and their houses are cut at the layer at the radius
+          (145, `column::BASE_M` being -145), where a cell is 2.833 m, and
+          the test holds it.
+      - **Tenebris's rockets, the last era** (owner: "definitely need to
+        show the tenebris classic rockets and shuttles"; the owner calls
+        them classic and wants them shown, so they are taken as approved
+        for this use). They come from M21's Tenebris tab, which uses
+        Tenebris JS's own parts (RubenTipparach/tenebris, MIT, pinned at
+        `cc4dac54`, copied by `tools/art/tenebris_ship_art.py` into
+        `docs/mockups/ship-tiers/tenebris/`): the command module, the
+        medium fuel tank, the medium engine, the stage separator, the
+        vacuum engine and the nose module, each a 2 m hex prism with its
+        64 px sheet. `tools/art/tenebris_rockets.py` bakes three of the
+        tab's stacks as M21 stacks them (each part scaled evenly to one
+        game cell, its window face turned a hex step toward the viewer):
+        Tenebris classic (engine, three tanks, command module), the
+        two-stage orbiter (engine, tank, tank, separator, vacuum engine,
+        tank, command module) and the tri-core heavy (a crewed core of
+        four tanks between two nose-capped side cores of three), into
+        `assets/models/props/tenebris_rockets.glb`, its sheets copied to
+        the settlement set as `ten_*` with the provenance carried over.
+        They fly free, last, heading into the core. Tenebris's parts are
+        hex prisms with flat faces, and stay so: that is Tenebris's look.
+      - **The owner's shuttle** (owner: "the tenbris classic rockets are
+        in, use those and my spacehshuttle"): M21's Shuttle tab, the
+        orbiter on its cradle on the stack, baked by
+        `tools/art/shuttle_model.py` into `shuttle.glb` piece by piece from
+        `shuStack`, `shuMountPlane` and `planeMesh("orbiter")`: the tank
+        of twenty cells and its nose, the two boosters of sixteen with
+        their red cones and bells, the cradle's two arms meeting the
+        orbiter at a fifth and four fifths of its length (the owner's "the
+        upper connector isnt connected to the shuttle" fix), and the
+        orbiter's lathed hull, bevelled double-delta wing and fin, canopy
+        and three bells, nose up, belly to the tank. M21's own `tex-tank`,
+        `tex-booster`, `tex-fin`, `tex-engine` and its `shuTiles` sheet
+        (`shu_*`). One change the game's file asks for: M21 darkens the
+        belly by vertex colour where the hull faces down; here the faces
+        that face down wear the same sheet darkened to M21's 0.16
+        (`shu_belly`), so the line between white and black is a face's
+        edge, not a blend. Era 5 flies the classic, the two-stage orbiter,
+        the shuttle stack and the tri-core heavy.
+      - **Timing.** The shot stays 17 s: six eras of 2.67 s and a second
+        (was five of 3.2 s). The tunnel's palette gains a sixth step, a
+        white-gold for the rockets.
 
 34. **Round 7: the saucer's own lights, a brighter night, no snapping,
     a ring's fly-by and the low path over the ground** (the owner, on the

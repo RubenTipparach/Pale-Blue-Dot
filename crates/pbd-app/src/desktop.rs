@@ -29,6 +29,7 @@ mod hud;
 mod intro;
 mod intro_camp;
 mod intro_fade;
+mod intro_islands;
 mod intro_models;
 mod intro_planet;
 mod intro_shots;

@@ -151,7 +151,12 @@ def image(name, k):
 
 def manifest_text(text):
     rows = "".join("    (name: \"%s\", width: 32, height: 32, repeat_m: 2.0),\n" % n for n in TEXTURES)
-    text = re.sub(r"    \(name: \"lt_[a-z]+\".*\n", "", text)
+    # in place where they stand, so the other scripts' rows keep their order
+    lines = text.splitlines(keepends=True)
+    mine = [k for k, line in enumerate(lines) if line.startswith('    (name: "lt_')]
+    if mine:
+        rest = [line for k, line in enumerate(lines) if k not in mine]
+        return "".join(rest[:mine[0]]) + rows + "".join(rest[mine[0]:])
     at = text.rindex("  ],")
     return text[:at] + rows + text[at:]
 

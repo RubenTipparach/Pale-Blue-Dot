@@ -231,14 +231,17 @@ pub fn frame(camp: &Camp, t: f64) -> Frame {
     }
 }
 
-/// The shots after the voyage, s: the question, the vortex (five eras of
-/// `ERA_S` and a second), the morning (to the picker).
+/// The shots after the voyage, s: the question, the vortex (six eras of
+/// `ERA_S` and a second, 17 s as it was with five; design 33), the morning
+/// (to the picker).
 pub const QUESTION_S: f64 = 16.0;
 /// When in the question the dish's 11 s of choreography starts (M41's QD).
 pub const DISH_AT: f64 = 5.0;
 pub const DISH_S: f64 = 11.0;
-pub const ERA_S: f64 = 3.2;
-pub const VORTEX_S: f64 = ERA_S * 5.0 + 1.0;
+pub const ERA_S: f64 = 16.0 / 6.0;
+pub const VORTEX_S: f64 = ERA_S * 6.0 + 1.0;
+/// The vortex's eras: tools, carts, boats, buildings, cars and trains, rockets.
+pub const ERAS: usize = 6;
 pub const MORNING_S: f64 = 5.0;
 
 /// Where the vortex is, camp frame: high over the camp, out of everything.
@@ -321,7 +324,7 @@ pub fn after(camp: &Camp, t: f64) -> After {
     }
     let t = t - QUESTION_S;
     if t < VORTEX_S {
-        let era = ((t / ERA_S).floor() as usize).min(4);
+        let era = ((t / ERA_S).floor() as usize).min(ERAS - 1);
         let eye = camp.at(VORTEX + DVec3::new(0.0, 0.0, 10.0));
         return After::Vortex {
             eye,

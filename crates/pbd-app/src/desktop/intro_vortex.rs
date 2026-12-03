@@ -37,25 +37,31 @@ const AUTO_GLB: &[u8] = include_bytes!("../../../../assets/models/props/automati
 const AUTO_RON: &str = include_str!("../../../../assets/models/props/automation_props.ron");
 const LAND_GLB: &[u8] = include_bytes!("../../../../assets/models/props/land_transport.glb");
 const LAND_RON: &str = include_str!("../../../../assets/models/props/land_transport.ron");
+const TEN_GLB: &[u8] = include_bytes!("../../../../assets/models/props/tenebris_rockets.glb");
+const TEN_RON: &str = include_str!("../../../../assets/models/props/tenebris_rockets.ron");
+const SHUTTLE_GLB: &[u8] = include_bytes!("../../../../assets/models/props/shuttle.glb");
+const SHUTTLE_RON: &str = include_str!("../../../../assets/models/props/shuttle.ron");
 
 /// The tunnel's layers: their radius as a share of the tube's.
 const LAYERS: [f32; 3] = [0.55, 0.78, 1.0];
 
-/// Each era's models, fitted to this largest size, m: a tool, a cart, a
-/// boat, a mill, a car or an engine (design 33).
-pub const ERA_SIZE_M: [f32; 5] = [2.0, 3.2, 3.8, 5.0, 4.2];
+/// Each era's models, fitted to this largest size, m: a tool, a cart on
+/// its island, a boat on its island, a mill or a house on its island, a
+/// car or an engine, a rocket (design 33).
+pub const ERA_SIZE_M: [f32; shots::ERAS] = [2.0, 4.5, 5.5, 7.0, 4.2, 7.0];
 
 /// The models' own soft fill, as emissive over their texture.
 const FILL: f32 = 0.3;
 
 /// The tunnel's colours, era by era (design 33): near the eye, midway and
 /// at the core, linear. Warm at the start, cooling through cyan to violet.
-const PALETTE: [[[f32; 3]; 3]; 5] = [
+const PALETTE: [[[f32; 3]; 3]; shots::ERAS] = [
     [[0.10, 0.06, 0.34], [0.95, 0.45, 0.16], [1.0, 0.86, 0.52]],
     [[0.16, 0.05, 0.38], [0.92, 0.32, 0.38], [1.0, 0.80, 0.46]],
     [[0.04, 0.10, 0.40], [0.16, 0.70, 0.95], [1.0, 0.92, 0.70]],
     [[0.06, 0.08, 0.42], [0.20, 0.85, 0.90], [0.92, 0.96, 1.0]],
     [[0.18, 0.05, 0.46], [0.62, 0.36, 1.0], [1.0, 0.90, 1.0]],
+    [[0.20, 0.08, 0.42], [1.0, 0.72, 0.34], [1.0, 0.97, 0.86]],
 ];
 
 /// What `vortex.wgsl` reads (design 33).
@@ -158,6 +164,25 @@ fn filled(mut look: StandardMaterial) -> StandardMaterial {
         look.emissive = LinearRgba::rgb(FILL, FILL, FILL);
     }
     look
+}
+
+/// The terrain atlas (`tilesets/atlas.png`), nearest, lit, with its fill:
+/// what the islands' cells wear.
+fn atlas_look(assets: &AssetServer) -> StandardMaterial {
+    use bevy::image::{ImageLoaderSettings, ImageSampler};
+    let atlas = assets.load_with_settings(
+        "tilesets/atlas.png",
+        |settings: &mut ImageLoaderSettings| settings.sampler = ImageSampler::nearest(),
+    );
+    // a dimmer fill than the models': the ground's pale stone otherwise reads white
+    StandardMaterial {
+        emissive_texture: Some(atlas.clone()),
+        emissive: LinearRgba::rgb(0.12, 0.12, 0.12),
+        base_color_texture: Some(atlas),
+        perceptual_roughness: 0.95,
+        reflectance: 0.1,
+        ..default()
+    }
 }
 
 /// A textured part in a settlement texture, lit, with its fill.
@@ -305,6 +330,8 @@ fn models(assets: &AssetServer) -> Vec<Model> {
     // a weapon along +Y laid along x; a craft facing -Z turned to face +x
     let laid = Quat::from_rotation_z(-std::f32::consts::FRAC_PI_2);
     let craft = Quat::from_rotation_y(-std::f32::consts::FRAC_PI_2);
+    // an island tilted toward the eye, so its top and what stands on it read
+    let tilt = Quat::from_rotation_x(0.45);
     // era 0: the tools
     for name in ["pickaxe", "axe", "shovel", "rod"] {
         if let Some(part) = held_tool(name) {
@@ -322,33 +349,75 @@ fn models(assets: &AssetServer) -> Vec<Model> {
             turn: laid,
         });
     }
-    // era 1: the carts
-    for kind in [CartKind::HandCart, CartKind::HorseCart] {
+    // the islands' ground (round 7b): seven cells, and nineteen
+    let small = super::intro_islands::Ground::new(1);
+    let wide = super::intro_islands::Ground::new(2);
+    let atlas = atlas_look(assets);
+    let land = |ground: &super::intro_islands::Ground, top, seed| {
+        let isl = super::intro_islands::island(ground, top, seed);
+        let mut parts = vec![(isl.atlas, atlas.clone())];
+        for (texture, mesh) in isl.textured {
+            parts.push((mesh, textured(assets, &texture)));
+        }
+        parts
+    };
+    let placed = |parts: Vec<(Mesh, StandardMaterial)>, at: Transform| {
+        parts
+            .into_iter()
+            .map(|(m, look)| (m.transformed_by(at), look))
+            .collect::<Vec<_>>()
+    };
+    // era 1: the carts, on a road
+    for (k, kind) in [CartKind::HandCart, CartKind::HorseCart]
+        .into_iter()
+        .enumerate()
+    {
+        let mut parts = land(&small, super::intro_islands::Top::Road, 11 + k as u32);
+        parts.extend(placed(cart(assets, kind), Transform::from_rotation(craft)));
         out.push(Model {
             era: 1,
-            parts: cart(assets, kind),
-            turn: craft,
+            parts,
+            turn: tilt,
         });
     }
-    // era 2: the boats
-    for kind in ["canoe", "rowboat"] {
+    // era 2: the boats, on a pond
+    for (k, kind) in ["canoe", "rowboat"].into_iter().enumerate() {
+        let mut parts = land(&wide, super::intro_islands::Top::Pond, 21 + k as u32);
+        let at =
+            Transform::from_xyz(0.0, super::intro_islands::POND_WATER_Y, 0.0).with_rotation(craft);
+        parts.extend(placed(boat(assets, kind), at));
         out.push(Model {
             era: 2,
-            parts: boat(assets, kind),
-            turn: craft,
+            parts,
+            turn: tilt,
         });
     }
-    // era 3: the mills and the pole line
-    for (glb, ron, what, prefixes) in [
+    // era 3: the mills, and two of the building planner's houses
+    for (k, (glb, ron, what, prefixes)) in [
         (POWER_GLB, POWER_RON, "power_props", &["windmill"][..]),
         (POWER_GLB, POWER_RON, "power_props", &["water_mill"][..]),
         (AUTO_GLB, AUTO_RON, "automation_props", &["noria"][..]),
-        (POWER_GLB, POWER_RON, "power_props", &["power_pole"][..]),
-    ] {
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let mut parts = land(&small, super::intro_islands::Top::Grass, 31 + k as u32);
+        parts.extend(baked(assets, glb, ron, what, prefixes));
         out.push(Model {
             era: 3,
-            parts: baked(assets, glb, ron, what, prefixes),
-            turn: flat,
+            parts,
+            turn: tilt,
+        });
+    }
+    for (k, preset) in ["cottage", "house"].into_iter().enumerate() {
+        let mut parts = land(&wide, super::intro_islands::Top::Grass, 41 + k as u32);
+        for (texture, mesh) in super::intro_islands::house(&wide, preset, 0) {
+            parts.push((mesh, textured(assets, &texture)));
+        }
+        out.push(Model {
+            era: 3,
+            parts,
+            turn: tilt,
         });
     }
     // era 4: M38's car, truck and tank engine
@@ -359,6 +428,25 @@ fn models(assets: &AssetServer) -> Vec<Model> {
             turn: flat,
         });
     }
+    // era 5: Tenebris's classic rockets and the owner's shuttle, heading into the core
+    for rocket in ["classic", "twostage"] {
+        out.push(Model {
+            era: 5,
+            parts: baked(assets, TEN_GLB, TEN_RON, "tenebris_rockets", &[rocket]),
+            turn: Quat::from_rotation_z(0.25),
+        });
+    }
+    out.push(Model {
+        era: 5,
+        parts: baked(assets, SHUTTLE_GLB, SHUTTLE_RON, "shuttle", &["shuttle"]),
+        // its side to the eye, the orbiter on the stack's flank
+        turn: Quat::from_rotation_z(-0.2) * Quat::from_rotation_y(1.1),
+    });
+    out.push(Model {
+        era: 5,
+        parts: baked(assets, TEN_GLB, TEN_RON, "tenebris_rockets", &["tricore"]),
+        turn: Quat::from_rotation_z(0.25),
+    });
     out.retain(|m| !m.parts.is_empty());
     out
 }
@@ -424,8 +512,8 @@ pub fn build_vortex(
         }
         let all = models(&assets);
         let count = |era: usize| all.iter().filter(|m| m.era == era).count();
-        let counts: Vec<usize> = (0..5).map(count).collect();
-        let mut k_of = [0usize; 5];
+        let counts: Vec<usize> = (0..shots::ERAS).map(count).collect();
+        let mut k_of = [0usize; shots::ERAS];
         for model in all {
             let era = model.era;
             let k = k_of[era];
@@ -493,7 +581,7 @@ pub fn build_vortex(
                 WarpLight { core },
                 PointLight {
                     color: Color::WHITE,
-                    intensity: if core { 40_000_000.0 } else { 16_000_000.0 },
+                    intensity: if core { 40_000_000.0 } else { 6_000_000.0 },
                     range: if core { 90.0 } else { 60.0 },
                     shadows_enabled: false,
                     ..default()
@@ -511,7 +599,8 @@ pub fn build_vortex(
 
 /// The era's colours at `through` (0..1) into era `era`, eased into the next.
 fn palette(era: usize, through: f64) -> [[f32; 3]; 3] {
-    let (a, b) = (PALETTE[era.min(4)], PALETTE[(era + 1).min(4)]);
+    let last = shots::ERAS - 1;
+    let (a, b) = (PALETTE[era.min(last)], PALETTE[(era + 1).min(last)]);
     let k = (through * through * (3.0 - 2.0 * through)) as f32;
     let k = (k - 0.6).max(0.0) / 0.4;
     [0, 1, 2].map(|j| [0, 1, 2].map(|i| a[j][i] + (b[j][i] - a[j][i]) * k))
