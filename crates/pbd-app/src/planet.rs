@@ -483,11 +483,14 @@ impl Plugin for PlanetPlugin {
 /// stand on before its first tick. At launch, and when a load switches the
 /// generator (`bigger-biomes` decision 8).
 struct BuiltPlanet {
-    cells: Vec<topology::DualCell>,
     base: Arc<Vec<GpuCell>>,
     contacts: PlanetContact,
     fine: Arc<lod::FineSet>,
     anchor: Vec3,
+    /// Its base tiles' widths, measured with it (`tile_widths`), so putting
+    /// it in place does not walk every cell on the main thread
+    /// (`intro-cutscene` design 27).
+    widths: (f32, f32, f32),
 }
 
 fn build_planet(
@@ -516,12 +519,13 @@ fn build_planet(
     // A world opened has every saved change in the set it opens on.
     lod::report_missing_edits(&fine, edits, "building the planet's first fine set");
     contacts.set_fine(&fine);
+    let widths = tile_widths(&cells);
     BuiltPlanet {
-        cells,
         base,
         contacts,
         fine,
         anchor,
+        widths,
     }
 }
 
@@ -651,8 +655,7 @@ pub fn install_prepared(world: &mut World, mut prepared: PreparedPlanet) -> bool
 /// topology, and the finest level's from them (each level halves the tile;
 /// the test `measured_tile_width_follows_the_subdivision_law` holds the law).
 /// Logged for every world put in place (`intro-cutscene` design 23x).
-pub fn log_world_scale(cells: &[topology::DualCell]) {
-    let (narrowest, mean, widest) = tile_widths(cells);
+pub fn log_world_scale((narrowest, mean, widest): (f32, f32, f32)) {
     let to_finest = 2_f32.powi(i32::from(lod::finest_level() - lod::base_level()));
     info!(
         "World scale: generator {}, r={:.0} m, finest L{}: {:.3} m mean cell width \
@@ -672,7 +675,7 @@ fn install(world: &mut World, built: BuiltPlanet) {
     // MEASUREMENT (`intro-cutscene` design 27): what putting a planet in
     // place costs the frame, by step.
     let began = std::time::Instant::now();
-    log_world_scale(&built.cells);
+    log_world_scale(built.widths);
     let scaled = began.elapsed();
     // The lamps as they stand at the new anchor's hour, so the set goes in
     // lit as it will stay, not relit on the next frame (`intro-cutscene`
@@ -722,11 +725,11 @@ fn create_planet(
         commands.remove_resource::<PreparedPlanet>();
     }
     let BuiltPlanet {
-        cells,
         base,
         contacts,
         fine,
         anchor,
+        widths,
     } = taken.unwrap_or_else(|| {
         build_planet(
             flight.spawn_direction,
@@ -736,8 +739,8 @@ fn create_planet(
             lod::build_threads(),
         )
     });
-    let (narrowest, mean_width, widest) = tile_widths(&cells);
-    log_world_scale(&cells);
+    let (narrowest, mean_width, widest) = widths;
+    log_world_scale(widths);
     if !edits.edits.is_empty() {
         info!(
             "{} edits across {} cells loaded from the save",
