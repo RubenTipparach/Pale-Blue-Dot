@@ -812,3 +812,137 @@ desktop session's playtest (9.6).
 - **Saves.** `Shape::Yard`, `SiteBody::shipyard`, the costs' `yards` and
   the presets' `yards` are additions; every site and piece saved before
   reads unchanged, and no shipyard site was ever saved before this.
+
+## Implementation notes (group 10)
+
+Tasks 10.2 to 10.6 (decision 11's points 2 to 6). Task 10.1, the props'
+models, is the art's own commit; the app is wired to them by name
+(`gantry_crane` with its child nodes `gantry_trolley` and `gantry_hook`,
+`coping_lamp`). Recommendations taken throughout (ask only with
+screenshots); how the yard looks and plays is the desktop session's
+playtest (10.7).
+
+- **Numbers in the shipyard's row** (`blueprints.ron`, `yards`, validated
+  on load): `pump_cells_per_s: 4.0`, `lamp_every_cells: 4`,
+  `gantry_along_m_s: 1.5`, `gantry_across_m_s: 1.0`, `aerial_height_m:
+  30.0`, `aerial_reach_m: 50.0`, `aerial_pitch_deg: 55.0`. Each above zero;
+  the pitch between 20 and 89 degrees.
+- **The dock's record** is its own kind, `shipyard-dock` (schema 1), one a
+  site, its id the site's: `Dock { works, gantry_cm }`. `works` is what the
+  pump house was last told: `Shut`, `Flood` (the sluices open), `Open` (the
+  gate swung) or `Drain` (the pump running). No record reads as `Shut`
+  with the gantry parked at the landward end, so every shipyard saved
+  before this reads as it stood: shut and dry. The site's own record is not
+  touched, so its chart never moves.
+- **The dock's water** is counted, never stored: every basin cell from the
+  floor layer up to the sea's first air layer (`sea`, exclusive), 50 cells
+  by 7 layers on the shipped preset, and how many of them hold water
+  (a source or a flowing cell).
+- **The five states** are derived from `works` and that count
+  (`building::dock::state`): `Open` is **gate open**; otherwise a basin
+  full to the sea is **flooded**, an empty one **dry**, and a part-full one
+  **draining** while the pump runs and **flooding** otherwise (a basin part
+  full with the gate shut, by a bucket or a dig, offers Flood and Drain to
+  finish it).
+- **The actions** (`building::dock::act`, one rule for single player and
+  the server), each refused with a plain reason from the locale file:
+  - every action: refused unless the yard works (all three stages done):
+    "Finish the yard first";
+  - **Flood**: refused with the gate open ("The gate is open") or the basin
+    full ("Already flooded"); sets `Flood`;
+  - **Drain**: refused with the gate open ("Shut the gate first") or the
+    basin dry ("Already dry"); sets `Drain`;
+  - **Open gate**: refused unless the basin is full ("Flood the dock
+    first"), or already open ("The gate is open"); sets `Open`;
+  - **Shut gate**: refused unless the gate is open ("The gate is shut");
+    sets `Shut`.
+  The record is written as the player's, through the durable path.
+- **The gate is a wall to the water rule.** The gate's edges are every
+  edge between a seaward basin cell and a mouth cell
+  (`shipyard::Laid::gate_edges`). While the gate is built and the works are
+  `Shut` or `Drain`, the rule's grid has no neighbour across those edges,
+  at every layer: `liquid::Grid::around` leaves them out, so neither the
+  rule's flow, the sea's flood at a tier's build, nor the fill after an
+  edit crosses them, and the sea's reach (`dry-holes`, `sea_joined`) stops
+  at them too. `Flood` and `Open` let water across: the gate's cells and
+  the mouth's are queued for the rule, the sea's reach is walked again,
+  and the sea comes in by the rule's own flow (the basin is joined to the
+  sea, so it fills as sources) until it is level with the sea. In the app
+  the closed edges are a set by cell key the tier reads
+  (`dock::closed_edges`), refreshed when a dock record or a gate piece
+  changes; a tier built after that copies it in. The core holds the rule
+  (`dock::Gated`, a grid with edges taken out) and its tests run on a small
+  grid of its own.
+- **The pump** takes `pump_cells_per_s` water cells a second while the
+  works are `Drain`, the highest layer first ("deepest last"), in key
+  order within a layer: each one an edit to air, journaled under the
+  yard's author (`@wyard:building-site/<id>`) as the water's own changes
+  are (`WorldSave::accept_yard_water`: the pump only ever drains water, so
+  it does not pass the yield set, as the rule's own water does not). The
+  drained cell is written to the tier without queueing the rule, so the
+  water beside a part-drained layer does not renew it; a reload queues the
+  saved water again, and a cell the rule renews then is simply pumped
+  again.
+- **The pump house panel** opens with F on the built pump house of a
+  working yard (a new screen, `Screen::Dock`): its name, the dock's state
+  ("Dry", "Flooding", "Flooded", "Draining", "Gate open") and four buttons,
+  Flood, Drain, Open gate, Shut gate; a refused press says its reason under
+  them. F on the pump house of an unfinished yard says "Finish the yard
+  first".
+- **The gantry crane** is a stage 2 piece, `Part::Gantry` (appended), one
+  a yard, standing on the landward rail cell of the long side away from
+  the office, struck with the hammer from `yards.gantry_crane` (10 log, 12
+  planks, 8 iron ingots, 2 rope: first guesses). It may not be built until
+  every crane rail stands ("Lay the rails first", `Refused::RailsFirst`,
+  appended). Its travel (`building::gantry`): along the rails from the
+  landward rail cell's middle to the seaward one's, and its trolley across
+  the basin between the outer rows' middles, in metres on the plan;
+  `drive` moves it by `gantry_along_m_s` and `gantry_across_m_s` and stops
+  it at either end. It moves only in a working yard. In the app F on the
+  built gantry opens the same panel with four held buttons (along each
+  way, across each way); the position is written to the dock record
+  (`gantry_cm`) when the panel shuts, as the player's. The baked
+  `gantry_crane` is drawn at the gantry's place along the rails, and its
+  `gantry_trolley` and `gantry_hook` nodes moved across by their
+  transforms, never by rewriting the mesh.
+- **The coping lamps** stand along both long copings, one every
+  `lamp_every_cells` rail cells (the cells counted landward first), drawn
+  as the baked `coping_lamp` once the yard works, and lit in the cell light
+  field at night by the dusk-lit lamps' path (`ColumnTier::set_dusk`) as
+  the town's lamps are.
+- **The aerial view** (decision 8, task 7.4) is architecture mode's camera
+  (`build_view::BuildView`) entered tethered: with a yard's blueprint in
+  hand, Z in build mode raises it to `aerial_height_m` over the player at
+  `aerial_pitch_deg`, and every pan, turn or zoom is pulled back so the
+  camera's eye never stands more than `aerial_reach_m` along the ground
+  from the player's feet (`BuildView::tether`). The ghost under the
+  cursor is the yard's blueprint, checked live by the ocean rule then the
+  planner's, the first failure named; the mouth's sea cells are marked
+  with the ghost (their tint the ocean's when they count, the refusal's
+  when they do not); a click sets the site out and drops back to the
+  player's eyes, Esc drops back without. The set-out is one function
+  (`aerial::yard_set_out`) the view and its test share.
+- **Tests.** Core: the dock's states from works and water; each action and
+  refusal; a shut gate holds the sea, Flood fills the basin to the sea's
+  level by the rule, Open refused until full, Drain empties it at its rate
+  highest first (on `dock::Gated` over a small grid); the gantry's order
+  (refused before the rails) and its travel limits and speeds. App: the
+  panel's actions through the durable path, the pump's edits authored by
+  the yard, and the dock's state the same after a reload; the aerial view
+  setting a shipyard out on a coast and refusing it on a lake, its camera
+  never past 50 m; F on yard pieces through the strike system itself (a
+  dig piece marked dug, a later stage's piece refused with its reason, a
+  structure piece built from the pack).
+- **The tree made clean** (decision 11.6): the clippy hits (a negated
+  partial comparison, a needless borrow, `sort_by_key`, a literal bool in
+  `assert_eq!`, a field set after `Default`, a loop index, and systems
+  with many parameters allowed as the others are); the origin guard's
+  `townsfolk.rs`, whose visitor's up is taken through `up_of` from the
+  body's centre in f64 as the rest of the file does; and the fish bake
+  test, whose cause is recorded in the commit that fixes it.
+- **Saves.** `Part::Gantry`, `Refused::RailsFirst`, the costs'
+  `gantry_crane` (defaulted for a table without it) and the dock's record
+  kind are additions. A shipyard site saved before reads with its gantry
+  piece unbuilt (its stage goes back to stage 2 until it is struck, as a
+  new piece of a fixed blueprint would; no shipyard has been finished in a
+  released build), and with no dock record reads shut.
