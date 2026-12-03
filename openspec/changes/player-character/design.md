@@ -213,10 +213,32 @@ it too. M40 version 2 shows the other player as that figure (owner,
       2. **Apply to every town not yet stood.** Coarser: the towns a save
          has never laid out (no town record yet) roll the new way; towns
          already visited keep today's people exactly.
-      Recommendation: option 2 now (it needs only the town record that
-      already exists), option 1 when a met set exists for missions anyway.
-      Either needs the owner's word, as it changes people a saved world
-      will show.
+      Recommendation: option 2 now, option 1 when a met set exists for
+      missions anyway. **Option 2 taken (owner, 2026-12-02: "make sure
+      cities have male and female too"; the mechanism is a recommendation
+      taken, ask only with screenshots).** As built:
+      - A save lays every town of a world when the world is first opened,
+        so the settlement record cannot tell a visited town from one never
+        seen. Each town therefore gets a small `people` record (keyed by its
+        site, `{ generator }`): the generator its people are rolled with,
+        fixed the first time it is decided and never changed after.
+      - A town laid now is written with its `people` record in the same
+        store, at `max(world generator, WOMEN_FROM_GENERATOR)`: women.
+      - A town an older save already holds has no `people` record. The
+        first time it stands, it is decided and stored: the old roll (the
+        world's generator, people exactly as before) if the player has
+        evidently been there - the home village, a town whose ground holds
+        a player's edit or a house the player built for it, or a town the
+        player is standing in (within 300 m of its anchor) when it stands,
+        as a save reopened in a town does; otherwise the new roll. A town
+        approached from outside stands at 1200 m, so a town met on the road
+        for the first time rolls women.
+      - Looks stay derived from the seed; only the one number is saved. An
+        old save opens, its known towns keep their people, and the
+        migration test `an_old_saves_known_town_keeps_its_people` proves it.
+      - The limit: a town the player walked through once, left no mark in,
+        and is not standing in on reopening rolls the new way. Option 1's
+        met set would close that gap.
     - **The shell's grid** is 40 by 22 by 14 rather than the mockup's 56 by
       30 by 18.
 
