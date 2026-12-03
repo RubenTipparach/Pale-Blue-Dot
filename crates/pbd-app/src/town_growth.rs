@@ -858,6 +858,7 @@ pub fn stage_of(save: &WorldSave, site: u32) -> Option<Stage> {
     life_of(save, site).map(|l| l.stage)
 }
 
+pub mod sites;
 pub mod tree;
 
 #[cfg(test)]

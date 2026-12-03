@@ -242,3 +242,73 @@ fn boundary_stones_ring_the_claim() {
     assert_eq!(row.texture, "stone");
     assert_eq!(mesh.uvs.len(), mesh.positions.len());
 }
+
+/// Design 14.5: a taken node's site is set out on a plot of the town's
+/// plan, once, and a node built before sites (the board's stopgap) gets
+/// its site with every piece standing. A record without sites reads.
+#[test]
+fn a_taken_node_is_set_out_on_its_plot_and_a_built_one_stands() {
+    use crate::builds::{Builds, patch_round};
+    use pbd_core::town_growth::tree::{Growth, TREE_KIND, TREE_SCHEMA};
+    use pbd_core::town_growth::{GROWTH_LAYOUT, PLAN_KIND, Plot, PlotKind, SCHEMA};
+    let direction = Vec3::new(0.3, 0.5, 0.8).normalize();
+    let patch = patch_round(direction, 40.0);
+    let k = |d: Vec3| u64::from(patch.keys[patch.nearest(d.normalize()).unwrap()]);
+    let house_cell = k(direction);
+    let civic_cell = k(direction + Vec3::new(0.0, 0.0, 0.003));
+    assert_ne!(house_cell, civic_cell);
+    let mut save = WorldSave::memory_only();
+    let towns = towns(74, SiteKind::Village, 2);
+    let plan = TownPlan {
+        centre: 74,
+        radius: 8,
+        plots: vec![
+            Plot {
+                cells: vec![house_cell],
+                kind: PlotKind::House,
+                by: None,
+            },
+            Plot {
+                cells: vec![civic_cell],
+                kind: PlotKind::Civic,
+                by: None,
+            },
+        ],
+        streets: Vec::new(),
+        growth_layout: GROWTH_LAYOUT,
+    };
+    let mut g = Growth::default();
+    g.now = Some("weaver".into());
+    g.built.insert("well".into());
+    save.store(
+        &Author::Creation,
+        vec![
+            Record::of(PLAN_KIND, 74, SCHEMA, &plan),
+            Record::of(TREE_KIND, 74, TREE_SCHEMA, &g),
+        ],
+    )
+    .unwrap();
+    let mut builds = Builds::default();
+    let presets = crate::construction::load().presets;
+    let set = sites::set_out_sites(&mut save, &towns, &mut builds, &presets, |_| Some(170));
+    assert_eq!(set.len(), 2, "the weaver's house and the well");
+    let g = tree::stored(&save, 74);
+    assert_eq!(
+        g.sites["weaver"].cell as u64, house_cell,
+        "a house on a house plot"
+    );
+    assert_eq!(
+        g.sites["well"].cell as u64, civic_cell,
+        "the well on the civic plot"
+    );
+    assert_eq!(
+        sites::owner_of(&save, g.sites["weaver"].site),
+        Some((74, "weaver".into()))
+    );
+    // The built well stands whole; the weaver's house waits for the hammer.
+    assert!(!builds.pieces.is_empty(), "the well's pieces stand");
+    // Once only.
+    assert!(
+        sites::set_out_sites(&mut save, &towns, &mut builds, &presets, |_| Some(170)).is_empty()
+    );
+}

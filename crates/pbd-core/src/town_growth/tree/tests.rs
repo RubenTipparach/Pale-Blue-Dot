@@ -219,3 +219,40 @@ fn an_empty_record_reads_as_a_fresh_town() {
     let g: Growth = ron::from_str("()").unwrap();
     assert_eq!(g, Growth::default());
 }
+
+#[test]
+fn a_world_site_maps_its_pieces_onto_the_nodes_and_its_last_finishes_it() {
+    let c = cfg();
+    let node = c.node("weaver").unwrap().clone();
+    let mut g = Growth::default();
+    g.refresh(&c, 5, false);
+    g.take(&c, "weaver").unwrap();
+    for (good, n) in &node.bill {
+        g.stash.insert(good.clone(), *n);
+    }
+    let mut p = pack(&[]);
+    // A site of 20 world pieces over the node's 8.
+    let total = 20;
+    let mut paid = None;
+    for struck in 1..=total {
+        let upto = pieces_for(&node, struck, total);
+        paid = g.place_upto(&c, "weaver", upto, &mut p, 5, false).unwrap();
+        if struck < total {
+            assert!(paid.is_none(), "finished early at {struck}");
+            assert!(upto < node.pieces);
+        }
+    }
+    assert_eq!(paid.unwrap().node, "weaver");
+    assert!(g.built.contains("weaver"));
+    assert!(
+        g.stash.values().all(|n| *n == 0),
+        "the stash paid the whole bill"
+    );
+}
+
+#[test]
+fn a_record_without_sites_reads() {
+    let g: Growth = ron::from_str("(built: [\"well\"])").unwrap();
+    assert!(g.sites.is_empty());
+    assert!(g.built.contains("well"));
+}

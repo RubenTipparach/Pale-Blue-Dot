@@ -503,6 +503,11 @@ impl Shop<'_> {
             kind: town.kind,
             goodwill: goodwill_of(self.save, town.site).points,
             fish_ids: self.fish_ids,
+            shelf: crate::town_growth::tree::has_service(
+                self.save,
+                town.site,
+                pbd_core::town_growth::tree::Service::Shelf,
+            ),
         }
     }
 
@@ -1220,6 +1225,7 @@ impl Plugin for EconomyPlugin {
                 (
                     crate::town_growth::steward,
                     crate::town_growth::raise_town_lines,
+                    crate::town_growth::sites::set_out_growth_sites,
                 )
                     .before(crate::missions::MissionsSet)
                     .run_if(crate::world_open)

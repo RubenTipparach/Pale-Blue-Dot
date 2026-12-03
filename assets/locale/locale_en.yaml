@@ -1343,6 +1343,12 @@ item:
     name: loaf
   feed-mash:
     name: feed mash
+  cloth:
+    name: cloth
+  glass:
+    name: glass
+  iron-fittings:
+    name: iron fittings
   hot-water:
     name: hot water
   raw-meat:
@@ -2574,6 +2580,8 @@ recipe:
     name: FLOUR
   feed-mash:
     name: FEED MASH
+  iron-fittings:
+    name: IRON FITTINGS
   copper-wire:
     name: COPPER WIRE
   dynamo:
@@ -3578,6 +3586,13 @@ town_growth:
     commissioned: "{name}: builders at work"
     assemble: ASSEMBLE
     place: PLACE
+  card:
+    open: TREE
+    locked: LOCKED
+    placed: "{placed}/{pieces} built"
+    gives: "Gives: {gives}"
+    pick: Pick a building
+    close: CLOSE
   req:
     parent: "Needs the {name}"
     people: "Needs {need} people ({have} now)"

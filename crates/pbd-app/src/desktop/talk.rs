@@ -1177,6 +1177,11 @@ pub fn paint(
             &p.cfg,
             with.trader,
             &with.talker.role,
+            pbd_app::town_growth::tree::has_service(
+                save,
+                with.town.site,
+                pbd_core::town_growth::tree::Service::Smithing,
+            ),
         ),
         _ => None,
     };
@@ -1305,6 +1310,11 @@ fn paint_trade(
         kind: with.town.kind,
         goodwill,
         fish_ids: ids,
+        shelf: pbd_app::town_growth::tree::has_service(
+            save,
+            with.town.site,
+            pbd_core::town_growth::tree::Service::Shelf,
+        ),
     };
     let basket = &p.talking.basket;
     let market = pbd_app::economy::market_of(save, with.town.site).settled(now_s, &p.cfg.trade);

@@ -107,7 +107,12 @@ pub enum Done {
 pub enum Ask {
     Take(String),
     Bring(String),
+    /// The board's stopgap: the next piece struck from the board (debug
+    /// builds only; the building is struck on its plot).
     Place(String),
+    /// A piece of the node's site struck in the world: the node's pieces
+    /// placed up to this many (design 14.5).
+    Strike(String, u32),
     FillStash(String),
     BuyBring(String),
     Commission(String),
@@ -128,6 +133,12 @@ impl Shop<'_> {
     /// Do `ask` for `town`'s growth: the record, the pack, the purse and the
     /// town's goodwill in one line.
     pub fn growth(&mut self, town: &TownInfo, ask: &Ask) -> Result<Done, Why> {
+        if self.save.joined()
+            && let Some(request) = self.growth_request(town, ask)?
+        {
+            self.save.send_request(request);
+            return Ok(Done::Ok);
+        }
         let cfg = tree();
         let day = self.day();
         let (mut g, mut rewards) = today(self.save, town.site, town.kind, day);
@@ -138,6 +149,17 @@ impl Shop<'_> {
         let refused = |r: Refused| Why::Growth(GrowthWhy::of(&r));
         match ask {
             Ask::Take(id) => g.take(cfg, id).map_err(refused)?,
+            Ask::Strike(id, upto) => {
+                let before = pack_counts(&slots, cfg);
+                let mut pack = before.clone();
+                if let Some(r) = g
+                    .place_upto(cfg, id, *upto, &mut pack, homes, water)
+                    .map_err(refused)?
+                {
+                    rewards.push(r);
+                }
+                slots = take_spent(&slots, &before, &pack).ok_or(Why::Unsaved)?;
+            }
             Ask::Bring(id) | Ask::Place(id) => {
                 let before = pack_counts(&slots, cfg);
                 let mut pack = before.clone();
@@ -207,6 +229,69 @@ impl Shop<'_> {
         *self.slots = slots;
         self.note_step(town, stepped);
         Ok(rewards.pop().map_or(Done::Ok, Done::Built))
+    }
+}
+
+impl Shop<'_> {
+    /// A joined player's growth request, sent to the server
+    /// (`Request::Growth`, protocol 9): the coin options charged to the
+    /// player's own purse here first. `None` for what stays local (taking
+    /// the plot chest's goods into the pack).
+    fn growth_request(
+        &mut self,
+        town: &TownInfo,
+        ask: &Ask,
+    ) -> Result<Option<pbd_core::net::protocol::Request>, Why> {
+        use pbd_core::town_growth::tree::GrowthAct;
+        let cfg = tree();
+        let g = stored(self.save, town.site);
+        let node_of = |id: &str| cfg.nodes.iter().position(|n| n.id == id);
+        let (act, id, arg, cost) = match ask {
+            Ask::Take(id) => (GrowthAct::Take, id.as_str(), 0, 0),
+            Ask::Bring(id) => (GrowthAct::Bring, id.as_str(), 0, 0),
+            Ask::Place(id) => (
+                GrowthAct::Strike,
+                id.as_str(),
+                g.placed.get(id).copied().unwrap_or(0) + 1,
+                0,
+            ),
+            Ask::Strike(id, upto) => (GrowthAct::Strike, id.as_str(), *upto, 0),
+            Ask::FillStash(id) | Ask::BuyBring(id) | Ask::Commission(id) => {
+                let Some(node) = cfg.node(id) else {
+                    return Err(Why::Growth(GrowthWhy::of(&Refused::NoNode)));
+                };
+                let (act, cost) = match ask {
+                    Ask::FillStash(_) => (GrowthAct::FillStash, g.shortfall_cost(cfg, node)),
+                    Ask::BuyBring(_) => (GrowthAct::BuyBring, g.bring_cost(cfg, node)),
+                    _ => (GrowthAct::Commission, g.commission_cost(cfg, node)),
+                };
+                (act, id.as_str(), 0, cost)
+            }
+            Ask::ToPlot(on) => (GrowthAct::ToPlot, "", u32::from(*on), 0),
+            Ask::Collect => return Ok(None),
+        };
+        let node = if act == GrowthAct::ToPlot {
+            0
+        } else {
+            node_of(id).ok_or(Why::Growth(GrowthWhy::of(&Refused::NoNode)))?
+        };
+        if cost > 0 {
+            let mut purse = self.eco.purse.clone();
+            purse
+                .change(Reason::Bought, cost)
+                .map_err(|_| Why::Growth(GrowthWhy::of(&Refused::Coins(cost))))?;
+            let line = Record::of(PURSE_KIND, PURSE_ID, PURSE_SCHEMA, &purse);
+            if !self.save.store_with_hands(line, PURSE_SCHEMA, self.slots) {
+                return Err(Why::Unsaved);
+            }
+            self.eco.purse = purse;
+        }
+        Ok(Some(pbd_core::net::protocol::Request::Growth {
+            town: town.site,
+            node: node as u16,
+            act: act.code() | if on_water(town.kind) { 0x80 } else { 0 },
+            arg,
+        }))
     }
 }
 
@@ -339,7 +424,6 @@ fn goods_list(goods: &BTreeMap<String, u32>) -> String {
 /// and coin options, what the built ones give, and the workshops' share.
 pub fn board_rows(save: &WorldSave, site: u32, kind: SiteKind, day: u64) -> Vec<Row> {
     use pbd_core::locale::{tr, tr_with};
-    use pbd_core::town_growth::tree::{Req, State};
     let cfg = tree();
     let (g, _) = today(save, site, kind, day);
     let homes = households(save, site);
@@ -352,105 +436,7 @@ pub fn board_rows(save: &WorldSave, site: u32, kind: SiteKind, day: u64) -> Vec<
         tr_with("town_growth.stash.line", &[("goods", &stash)])
     }));
     for node in &cfg.nodes {
-        let name = node_name(&node.id);
-        match g.state(node) {
-            State::Done => rows.push(Row::Line(tr_with(
-                "town_growth.tree.done",
-                &[("name", &name), ("gives", &service_name(node.service))],
-            ))),
-            State::Open => rows.push(Row::Button(
-                tr_with("town_growth.tree.open", &[("name", &name)]),
-                Ask::Take(node.id.clone()),
-                tr("town_growth.tree.assemble"),
-            )),
-            State::Locked => {
-                let reqs = g.requirements(node, people, on_water(kind));
-                let Some(first) = reqs.iter().find(|r| !r.met()) else {
-                    continue;
-                };
-                let why = match first {
-                    Req::Parent(p, _) => {
-                        tr_with("town_growth.req.parent", &[("name", &node_name(p))])
-                    }
-                    Req::People { need, have } => {
-                        tr_with("town_growth.req.people", &[("need", need), ("have", have)])
-                    }
-                    Req::Goal { kind, need, have } => tr_with(
-                        match kind {
-                            pbd_core::town_growth::tree::GoalKind::Trade => "town_growth.req.trade",
-                            pbd_core::town_growth::tree::GoalKind::Jobs => "town_growth.req.jobs",
-                            pbd_core::town_growth::tree::GoalKind::Deliver => {
-                                "town_growth.req.deliver"
-                            }
-                        },
-                        &[("need", need), ("have", have)],
-                    ),
-                    Req::Water(_) => tr("town_growth.req.water"),
-                };
-                rows.push(Row::Line(tr_with(
-                    "town_growth.tree.locked",
-                    &[("name", &name), ("why", &why)],
-                )));
-            }
-            State::Now => {
-                let placed = g.placed.get(&node.id).copied().unwrap_or(0);
-                if g.commissioned.contains_key(&node.id) {
-                    rows.push(Row::Line(tr_with(
-                        "town_growth.tree.commissioned",
-                        &[("name", &name)],
-                    )));
-                    continue;
-                }
-                rows.push(Row::Button(
-                    tr_with(
-                        "town_growth.tree.now",
-                        &[
-                            ("name", &name),
-                            ("placed", &placed),
-                            ("pieces", &node.pieces),
-                        ],
-                    ),
-                    Ask::Place(node.id.clone()),
-                    tr("town_growth.tree.place"),
-                ));
-                let bring: BTreeMap<String, u32> = g.to_bring(node).into_iter().collect();
-                if !bring.is_empty() {
-                    let goods = goods_list(&bring);
-                    rows.push(Row::Button(
-                        tr_with("town_growth.bring.line", &[("goods", &goods)]),
-                        Ask::Bring(node.id.clone()),
-                        tr("town_growth.bring.hand_over"),
-                    ));
-                    rows.push(Row::Button(
-                        tr_with("town_growth.coins.buy", &[("goods", &goods)]),
-                        Ask::BuyBring(node.id.clone()),
-                        tr_with(
-                            "town_growth.coins.pay",
-                            &[("coins", &g.bring_cost(cfg, node))],
-                        ),
-                    ));
-                }
-                let short = g.shortfall(node);
-                if !short.is_empty() {
-                    rows.push(Row::Button(
-                        tr_with("town_growth.coins.fill", &[("goods", &goods_list(&short))]),
-                        Ask::FillStash(node.id.clone()),
-                        tr_with(
-                            "town_growth.coins.pay",
-                            &[("coins", &g.shortfall_cost(cfg, node))],
-                        ),
-                    ));
-                }
-                rows.push(Row::Button(
-                    tr("town_growth.coins.commission"),
-                    Ask::Commission(node.id.clone()),
-                    tr_with(
-                        "town_growth.coins.pay",
-                        &[("coins", &g.commission_cost(cfg, node).max(1))],
-                    ),
-                ));
-            }
-        }
+        rows.extend(node_block(&g, node, people, kind));
     }
     if cfg
         .nodes
@@ -478,8 +464,235 @@ pub fn board_rows(save: &WorldSave, site: u32, kind: SiteKind, day: u64) -> Vec<
     rows
 }
 
+/// The rows of one node: its state line, and while in hand its assemble
+/// rows and coin options.
+fn node_block(
+    g: &Growth,
+    node: &pbd_core::town_growth::tree::Node,
+    people: u32,
+    kind: SiteKind,
+) -> Vec<Row> {
+    use pbd_core::locale::{tr, tr_with};
+    use pbd_core::town_growth::tree::{Req, State};
+    let cfg = tree();
+    let mut rows = Vec::new();
+    let name = node_name(&node.id);
+    match g.state(node) {
+        State::Done => rows.push(Row::Line(tr_with(
+            "town_growth.tree.done",
+            &[("name", &name), ("gives", &service_name(node.service))],
+        ))),
+        State::Open => rows.push(Row::Button(
+            tr_with("town_growth.tree.open", &[("name", &name)]),
+            Ask::Take(node.id.clone()),
+            tr("town_growth.tree.assemble"),
+        )),
+        State::Locked => {
+            let reqs = g.requirements(node, people, on_water(kind));
+            let Some(first) = reqs.iter().find(|r| !r.met()) else {
+                return rows;
+            };
+            let why = match first {
+                Req::Parent(p, _) => tr_with("town_growth.req.parent", &[("name", &node_name(p))]),
+                Req::People { need, have } => {
+                    tr_with("town_growth.req.people", &[("need", need), ("have", have)])
+                }
+                Req::Goal { kind, need, have } => tr_with(
+                    match kind {
+                        pbd_core::town_growth::tree::GoalKind::Trade => "town_growth.req.trade",
+                        pbd_core::town_growth::tree::GoalKind::Jobs => "town_growth.req.jobs",
+                        pbd_core::town_growth::tree::GoalKind::Deliver => "town_growth.req.deliver",
+                    },
+                    &[("need", need), ("have", have)],
+                ),
+                Req::Water(_) => tr("town_growth.req.water"),
+            };
+            rows.push(Row::Line(tr_with(
+                "town_growth.tree.locked",
+                &[("name", &name), ("why", &why)],
+            )));
+        }
+        State::Now => {
+            let placed = g.placed.get(&node.id).copied().unwrap_or(0);
+            if g.commissioned.contains_key(&node.id) {
+                rows.push(Row::Line(tr_with(
+                    "town_growth.tree.commissioned",
+                    &[("name", &name)],
+                )));
+                return rows;
+            }
+            let now = tr_with(
+                "town_growth.tree.now",
+                &[
+                    ("name", &name),
+                    ("placed", &placed),
+                    ("pieces", &node.pieces),
+                ],
+            );
+            // The building is struck on its plot; the board's PLACE
+            // is a debug build's stopgap.
+            rows.push(if cfg!(debug_assertions) {
+                Row::Button(
+                    now,
+                    Ask::Place(node.id.clone()),
+                    tr("town_growth.tree.place"),
+                )
+            } else {
+                Row::Line(now)
+            });
+            let bring: BTreeMap<String, u32> = g.to_bring(node).into_iter().collect();
+            if !bring.is_empty() {
+                let goods = goods_list(&bring);
+                rows.push(Row::Button(
+                    tr_with("town_growth.bring.line", &[("goods", &goods)]),
+                    Ask::Bring(node.id.clone()),
+                    tr("town_growth.bring.hand_over"),
+                ));
+                rows.push(Row::Button(
+                    tr_with("town_growth.coins.buy", &[("goods", &goods)]),
+                    Ask::BuyBring(node.id.clone()),
+                    tr_with(
+                        "town_growth.coins.pay",
+                        &[("coins", &g.bring_cost(cfg, node))],
+                    ),
+                ));
+            }
+            let short = g.shortfall(node);
+            if !short.is_empty() {
+                rows.push(Row::Button(
+                    tr_with("town_growth.coins.fill", &[("goods", &goods_list(&short))]),
+                    Ask::FillStash(node.id.clone()),
+                    tr_with(
+                        "town_growth.coins.pay",
+                        &[("coins", &g.shortfall_cost(cfg, node))],
+                    ),
+                ));
+            }
+            rows.push(Row::Button(
+                tr("town_growth.coins.commission"),
+                Ask::Commission(node.id.clone()),
+                tr_with(
+                    "town_growth.coins.pay",
+                    &[("coins", &g.commission_cost(cfg, node).max(1))],
+                ),
+            ));
+        }
+    }
+    rows
+}
+
+/// One node's rows for the tree's side card.
+pub fn node_rows(save: &WorldSave, site: u32, kind: SiteKind, day: u64, id: &str) -> Vec<Row> {
+    let cfg = tree();
+    let (g, _) = today(save, site, kind, day);
+    let people = g.people(cfg, households(save, site));
+    cfg.node(id)
+        .map_or_else(Vec::new, |n| node_block(&g, n, people, kind))
+}
+
 /// The town's population: its households and its built houses (design
 /// 14.2).
 pub fn population(save: &WorldSave, site: u32) -> u32 {
     stored(save, site).people(tree(), households(save, site))
+}
+
+/// Each node's place on the card tree (design 14.4, M33's layout): its
+/// column one right of its deepest parent, its row the next free one in
+/// that column, in the config's order. Indexed as `cfg.nodes`.
+pub fn tree_layout(cfg: &TreeConfig) -> Vec<(usize, usize)> {
+    let mut at: Vec<(usize, usize)> = Vec::with_capacity(cfg.nodes.len());
+    let mut rows: BTreeMap<usize, usize> = BTreeMap::new();
+    for node in &cfg.nodes {
+        let col = node
+            .parents
+            .iter()
+            .filter_map(|p| cfg.nodes.iter().position(|n| &n.id == p))
+            .filter_map(|i| at.get(i))
+            .map(|(c, _)| c + 1)
+            .max()
+            .unwrap_or(0);
+        let row = rows.entry(col).or_default();
+        at.push((col, *row));
+        *row += 1;
+    }
+    at
+}
+
+/// One card of the tree: the node's state, its first unmet requirement
+/// ("Needs 12 people (8 now)"), and what it gives.
+#[derive(Clone, Debug, PartialEq)]
+pub struct CardView {
+    pub id: String,
+    pub state: pbd_core::town_growth::tree::State,
+    pub name: pbd_core::locale::Localized,
+    pub need: Option<pbd_core::locale::Localized>,
+    pub gives: pbd_core::locale::Localized,
+    /// Placed and all, for a node in hand.
+    pub placed: (u32, u32),
+}
+
+/// The words of a requirement.
+pub fn req_words(r: &pbd_core::town_growth::tree::Req) -> pbd_core::locale::Localized {
+    use pbd_core::locale::{tr, tr_with};
+    use pbd_core::town_growth::tree::{GoalKind, Req};
+    match r {
+        Req::Parent(p, _) => tr_with("town_growth.req.parent", &[("name", &node_name(p))]),
+        Req::People { need, have } => {
+            tr_with("town_growth.req.people", &[("need", need), ("have", have)])
+        }
+        Req::Goal { kind, need, have } => tr_with(
+            match kind {
+                GoalKind::Trade => "town_growth.req.trade",
+                GoalKind::Jobs => "town_growth.req.jobs",
+                GoalKind::Deliver => "town_growth.req.deliver",
+            },
+            &[("need", need), ("have", have)],
+        ),
+        Req::Water(_) => tr("town_growth.req.water"),
+    }
+}
+
+/// The town's cards, in `cfg.nodes`' order. A dock away from water is
+/// left out (its card is never shown).
+pub fn cards(save: &WorldSave, site: u32, kind: SiteKind, day: u64) -> Vec<Option<CardView>> {
+    let cfg = tree();
+    let (g, _) = today(save, site, kind, day);
+    let people = g.people(cfg, households(save, site));
+    let water = on_water(kind);
+    cfg.nodes
+        .iter()
+        .map(|node| {
+            if node.on_water && !water {
+                return None;
+            }
+            let state = g.state(node);
+            let need = (state == pbd_core::town_growth::tree::State::Locked)
+                .then(|| {
+                    g.requirements(node, people, water)
+                        .iter()
+                        .find(|r| !r.met())
+                        .map(req_words)
+                })
+                .flatten();
+            Some(CardView {
+                id: node.id.clone(),
+                state,
+                name: node_name(&node.id),
+                need,
+                gives: service_name(node.service),
+                placed: (g.placed.get(&node.id).copied().unwrap_or(0), node.pieces),
+            })
+        })
+        .collect()
+}
+
+/// Whether `site`'s town has built the node that gives `service` (design
+/// 14.9): what the game's systems read.
+pub fn has_service(
+    save: &WorldSave,
+    site: u32,
+    service: pbd_core::town_growth::tree::Service,
+) -> bool {
+    save.records.get(TREE_KIND, u64::from(site)).is_some()
+        && stored(save, site).has(tree(), service)
 }

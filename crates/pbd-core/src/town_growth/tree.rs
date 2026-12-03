@@ -230,6 +230,18 @@ pub struct Growth {
     /// Building goods sold so far, by good: the stash's share is taken of
     /// the running total, so single sales add up.
     pub sold: BTreeMap<String, u32>,
+    /// The construction site set out for a node on its plot (design 14.5),
+    /// by node. Absent from a record written before sites, which reads as
+    /// none set out: the game sets them out again.
+    pub sites: BTreeMap<String, GrowthSite>,
+}
+
+/// A node's construction site: the `building-site` record and the plot
+/// cell it was set out on.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
+pub struct GrowthSite {
+    pub site: u64,
+    pub cell: u32,
 }
 
 /// A node's state on the tree (design 14.4).
@@ -459,6 +471,27 @@ impl Growth {
             return Ok(None);
         }
         Ok(Some(self.finish(cfg, node, households, on_water)))
+    }
+
+    /// Strike pieces until `upto` of the node's are placed (the site in the
+    /// world maps its own pieces onto the node's, design 14.5): each paid
+    /// as [`Growth::place`] pays it. The reward when the last is placed.
+    pub fn place_upto(
+        &mut self,
+        cfg: &TreeConfig,
+        id: &str,
+        upto: u32,
+        pack: &mut BTreeMap<String, u32>,
+        households: u32,
+        on_water: bool,
+    ) -> Result<Option<Reward>, Refused> {
+        let node = cfg.node(id).ok_or(Refused::NoNode)?;
+        let upto = upto.min(node.pieces);
+        let mut reward = None;
+        while self.placed.get(id).copied().unwrap_or(0) < upto && !self.built.contains(id) {
+            reward = self.place(cfg, id, pack, households, on_water)?;
+        }
+        Ok(reward)
     }
 
     fn finish(&mut self, cfg: &TreeConfig, node: &Node, households: u32, on_water: bool) -> Reward {
@@ -714,6 +747,90 @@ pub fn piece_cost(node: &Node, k: u32) -> Vec<(String, u32)> {
             (share > 0).then(|| (g.clone(), share))
         })
         .collect()
+}
+
+/// A growth request as the wire names it (`Request::Growth`'s `act`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GrowthAct {
+    Take,
+    /// Hand over the "you bring" items from the pack.
+    Bring,
+    /// Pieces placed up to the argument.
+    Strike,
+    /// The coin options: the player's purse is their own and was charged
+    /// where they asked; the town's record takes the goods.
+    FillStash,
+    BuyBring,
+    Commission,
+    /// The workshops' share to the player's plot (argument 1) or the stash.
+    ToPlot,
+}
+
+impl GrowthAct {
+    pub const ALL: [GrowthAct; 7] = [
+        GrowthAct::Take,
+        GrowthAct::Bring,
+        GrowthAct::Strike,
+        GrowthAct::FillStash,
+        GrowthAct::BuyBring,
+        GrowthAct::Commission,
+        GrowthAct::ToPlot,
+    ];
+
+    pub fn code(self) -> u8 {
+        Self::ALL.iter().position(|a| *a == self).expect("listed") as u8
+    }
+
+    pub fn of_code(code: u8) -> Option<Self> {
+        Self::ALL.get(usize::from(code)).copied()
+    }
+}
+
+impl Growth {
+    /// Serve a wire request: the one rule the board and the strike use,
+    /// with the coin options' wallet the player's own (charged where they
+    /// asked, so unbounded here). The reward when a node is finished.
+    #[allow(clippy::too_many_arguments)]
+    pub fn serve(
+        &mut self,
+        cfg: &TreeConfig,
+        act: GrowthAct,
+        id: &str,
+        arg: u32,
+        pack: &mut BTreeMap<String, u32>,
+        (households, on_water, day): (u32, bool, u64),
+    ) -> Result<Option<Reward>, Refused> {
+        let mut wallet = u64::MAX;
+        self.daily(cfg, day, households, on_water);
+        match act {
+            GrowthAct::Take => self.take(cfg, id).map(|()| None),
+            GrowthAct::Bring => self.bring(cfg, id, pack).map(|_| None),
+            GrowthAct::Strike => self.place_upto(cfg, id, arg, pack, households, on_water),
+            GrowthAct::FillStash => self.fill_stash(cfg, id, &mut wallet).map(|_| None),
+            GrowthAct::BuyBring => self.buy_bring(cfg, id, &mut wallet).map(|_| None),
+            GrowthAct::Commission => self.commission(cfg, id, &mut wallet, day).map(|_| None),
+            GrowthAct::ToPlot => {
+                self.to_plot = arg != 0;
+                Ok(None)
+            }
+        }
+    }
+}
+
+/// The node's pieces that should be placed once `struck` of the world
+/// site's `total` pieces stand: spread evenly, the last with the last.
+pub fn pieces_for(node: &Node, struck: u32, total: u32) -> u32 {
+    if total == 0 || struck >= total {
+        return node.pieces;
+    }
+    (u64::from(struck) * u64::from(node.pieces) / u64::from(total)) as u32
+}
+
+/// What a smithy's town asks to mend a tool that would cost `coins`
+/// elsewhere: three quarters, at least 1 (design 14.3, recommendation
+/// taken).
+pub fn smithy_mend(coins: u32) -> u32 {
+    (coins * 3 / 4).max(1).min(coins.max(1))
 }
 
 /// The stage's label by population (design 14.2): the town's own
