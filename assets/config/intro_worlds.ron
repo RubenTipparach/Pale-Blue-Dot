@@ -17,6 +17,10 @@
 // - `over_m`: the height the saucer flies over the kit; `length_m`: the flight along it; `speed_m_s`:
 //   its speed there; `kit_below_m`: under this height the kit fades in and the sphere out.
 // - `air_rgb`, `sky_rgb`: its air's colour (a shell round it) and its sky's from inside, if any.
+// - `sight_x_m`: where along the run (m from its middle) the world's sight stands, its densest
+//   ruins or its town, if it has one: the run comes over it and the camera looks down at it
+//   (design 29).
+// - `photos`: the saucer takes its photographs low over this world (design 18 and 29).
 // - `spot`: where the pee break is (Sequoia's river bank, the kit's own frame, m); `pee_over_m`: how
 //   high the saucer hangs over it.
 (
@@ -53,6 +57,8 @@
             air_rgb: None,
             sky_rgb: None,
             night: false,
+            photos: true,
+            sight_x_m: Some(0.0),
         ),
         (
             id: "metropoline",
@@ -96,6 +102,7 @@
             sky_rgb: Some((0.776, 0.749, 0.918)),
             night: false,
             rings_pass: Some((speed_m_s: 40.0, in_s: 6.5, out_s: 6.5, above_m: 500.0)),
+            sight_x_m: Some(16.0),
         ),
     ],
 )

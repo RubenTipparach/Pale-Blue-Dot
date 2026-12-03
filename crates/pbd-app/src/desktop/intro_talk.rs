@@ -72,8 +72,6 @@ impl Line {
 /// time plus 1.4 s and 0.035 s a character.
 pub fn schedule(voyage: &Voyage) -> Vec<Line> {
     let v = |t: f64| VOYAGE_AT + t;
-    let fly = voyage.fly_windows();
-    let fly_at = |k: usize| v(fly.get(k).map_or(voyage.duration, |w| w.0) + 0.6);
     let chapter = |id: &str| v(voyage.chapter(id).unwrap_or(voyage.duration));
     let land = |k: usize| {
         voyage
@@ -93,9 +91,6 @@ pub fn schedule(voyage: &Voyage) -> Vec<Line> {
         (chapter("sequoia") - 3.0, 1, tr("intro.line.pee")),
         (v(seq_app + 4.0), 1, tr("intro.line.trees")),
         (v(pee_end + 0.4), 1, tr("intro.line.better")),
-        (v(pee_end), 0, tr("intro.line.planets")),
-        (fly_at(0), 1, tr("intro.line.chloe")),
-        (fly_at(1), 1, tr("intro.line.frostbite")),
         (chapter("necromoria") + 1.5, 0, tr("intro.line.necromoria")),
         (v(dead_low - 1.0), 1, tr("intro.line.warm")),
         (v(dead_low), 0, tr("intro.line.windmills")),
@@ -201,8 +196,8 @@ pub fn shots(voyage: &Voyage) -> Vec<(f64, &'static str, f32)> {
         (dish + 0.84 * DISH_S, "dish_fire", db(0.85)),
         (after.morning + 0.2, "morning_wake", db(0.6)),
     ];
-    // The photographs (design 18): at Chloe and Frostbite, as M41's fly-bys.
-    for &(from, _) in voyage.fly_windows().iter().take(2) {
+    // The photographs (design 18): low over Necromoria (design 29).
+    for (from, _) in voyage.photo_windows() {
         for d in pbd_core::intro::PHOTO_AT {
             out.push((VOYAGE_AT + from + d, "camera_shutter", db(0.7)));
         }
@@ -481,21 +476,22 @@ mod tests {
     fn the_lines_fit_their_shots() {
         let v = voyage();
         let lines = schedule(&v);
-        assert_eq!(lines.len(), 20);
+        assert_eq!(lines.len(), 17);
+        let n = lines.len();
         assert!(lines[0].t0 >= ABOARD_AT && lines[0].t1 <= VOYAGE_AT);
         for pair in lines.windows(2) {
             assert!(pair[1].t0 >= pair[0].t1 + 0.39);
         }
         let after = After::of(&v);
         // the voyage's lines inside the voyage, the question's in the question
-        for l in &lines[1..18] {
+        for l in &lines[1..n - 2] {
             assert!(
                 l.t0 >= VOYAGE_AT && l.t1 <= after.question,
                 "{:?}",
                 l.text.as_str()
             );
         }
-        assert!(lines[18].t0 >= after.question && lines[18].t1 <= after.vortex);
+        assert!(lines[n - 2].t0 >= after.question && lines[n - 2].t1 <= after.vortex);
         let last = lines.last().unwrap();
         assert!(last.t0 >= after.morning);
         // half a line in, half of it is typed

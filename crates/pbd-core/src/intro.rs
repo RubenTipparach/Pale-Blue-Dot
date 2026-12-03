@@ -1,7 +1,7 @@
 //! The intro cutscene's voyage through Aubade (`intro-cutscene` design 10, 13
 //! and 23d): the one take from the lift-off over the camp, the slow climbing
-//! quarter orbit of Tenebris, the fly-bys of Sequoia, Chloe and Frostbite,
-//! and out of the system.
+//! quarter orbit of Tenebris, down to Sequoia for the pee break, and out
+//! of the system (design 29: no fly-bys of the ice worlds).
 //!
 //! A port of M41's route and camera rig (`docs/mockups/intro-cutscene.html`,
 //! version 24: `PLAN`, `wp`, `legAt`, `shipAt`, `fwdAt`, `envAt`, `camTarget`,
@@ -19,7 +19,7 @@
 //!   not a step"), and near a waypoint the legs before and after are blended,
 //!   so there is no corner.
 //! - **The camera is a rig.** Rules say where it wants to be (behind and
-//!   above the saucer, framing the body below on the orbit and the fly-bys)
+//!   above the saucer, framing the body below on the orbit)
 //!   and which way is up (the near body's, or the leg's own far from every
 //!   body). It chases them at a capped rate, 70 degrees a second round the
 //!   saucer and 45 for its roll, worked out once in fixed steps from the
@@ -144,6 +144,15 @@ pub struct FarSpec {
     /// has them.
     #[serde(default)]
     pub rings_pass: Option<RingsPass>,
+    /// Whether the saucer takes its photographs low over this world
+    /// (design 18, moved here from the ice worlds' fly-bys by design 29).
+    #[serde(default)]
+    pub photos: bool,
+    /// Where along the run the world's sight stands (its densest ruins, its
+    /// town: [`run_targets`]), m from the run's middle, if it has one: the
+    /// run is brought over it and the camera looks down at it (design 29).
+    #[serde(default)]
+    pub sight_x_m: Option<f64>,
 }
 
 /// The way down slowed where it crosses the garden rings' circle
@@ -258,6 +267,9 @@ pub struct Landing {
     /// The way down slowed past the garden rings: the circle's radius, m,
     /// and the pass (design 28).
     pub rings_pass: Option<(f64, RingsPass)>,
+    /// Where along the run its sight stands, m from the run's middle, if
+    /// it has one (design 29).
+    pub sight_x_m: Option<f64>,
     /// Its star in [`Voyage::bodies`] (Aubade's for Sequoia), its colour and light.
     pub star: usize,
     pub star_rgb: (f32, f32, f32),
@@ -265,6 +277,8 @@ pub struct Landing {
     /// When the saucer reaches the run in, and when it is low over the kit.
     pub t_app: f64,
     pub t_low: f64,
+    /// When its low run ends and it climbs away.
+    pub t_end: f64,
     /// Under the kit's height: the times it crosses, and whether below after.
     crossings: Vec<(f64, bool)>,
 }
@@ -481,6 +495,230 @@ impl Landing {
         Some(self.lifted(turn, cfg, None))
     }
 
+    /// Sequoia's pee break on a stream's bank (design 29): the turn that
+    /// puts Quo's spot (`spot`, the kit's frame) on the bank of one of the
+    /// world's real rivers (`crate::rivers`, the drainage its ground is
+    /// carved by and its water stands in, not the noise channel), a metre
+    /// back from the water's edge, with the kit's ahead (its -z, the way the
+    /// camera looks past him) square across the stream, so the stream runs
+    /// across the frame in front of him. Of the reaches whose turn puts the
+    /// star within 30 degrees of `sun`, the best: dry land under him and
+    /// behind him, the water where the trickle lands, a stream 2 to 10 m
+    /// wide whose water lies a little under the bank, few trees on the bank
+    /// and under the camera, land under the saucer's run, the time of day
+    /// moved least. `None` for a world with no rivers, or none that fits.
+    pub fn pee_frame(
+        &self,
+        star: DVec3,
+        sun: DVec3,
+        cfg: &crate::planet_gen::TerrainConfig,
+        spot: DVec3,
+    ) -> Option<(DQuat, f64)> {
+        use crate::planet_gen::{Biome, biome_at, surface_altitude};
+        let settings = cfg.rivers.as_ref()?;
+        let map = crate::rivers::map(cfg, settings);
+        let r = f64::from(cfg.radius_m);
+        let a = (star - self.center).normalize();
+        let b = sun.normalize();
+        let s0 = (self.kit_point(spot.x, 0.0, spot.z) - self.center).normalize();
+        let ahead0 = (-self.z - s0 * (-self.z).dot(s0)).normalize();
+        let frame = |u: DVec3, f: DVec3| DMat3::from_cols(u, f, u.cross(f));
+        let sys_t = frame(s0, ahead0).transpose();
+        let star_from_spot = a.angle_between(s0);
+        let step = |d: DVec3, t: DVec3, m: f64| (d * r + t * m).normalize();
+        let tangent = |d: DVec3, t: DVec3| (t - d * t.dot(d)).normalize_or_zero();
+        let wet = |d: DVec3| crate::rivers::floods(cfg, d.as_vec3());
+        let alt = |d: DVec3| f64::from(surface_altitude(cfg, d.as_vec3()));
+        let sea = f64::from(cfg.sea_level_m);
+        let across = |d: DVec3| crate::rivers::at(cfg, d.as_vec3()).map(|h| h.across_m);
+        // The candidates, cheap first: a point on a reach's line, the way out
+        // to one bank, and the turn that stands Quo there looking back across.
+        // (the error, the line's point, the way out to the bank, the half width, the yaw)
+        let mut found: Vec<(f64, DVec3, DVec3, f32, f64)> = Vec::new();
+        let turn_at = |bank: DVec3, out: DVec3, yaw: f64| {
+            let ahead = DQuat::from_axis_angle(bank, yaw) * tangent(bank, -out);
+            DQuat::from_mat3(&(frame(bank, ahead) * sys_t)).normalize()
+        };
+        for k in map.rivers() {
+            let Some(down) = map.down(k) else {
+                continue;
+            };
+            let hw = map.half_width(k);
+            if !(1.0..=6.0).contains(&hw) {
+                continue;
+            }
+            let (c0, ..) = map.describe(k);
+            let (c1, ..) = map.describe(down);
+            let (c0, c1) = (c0.as_dvec3(), c1.as_dvec3());
+            // along the reach every 10 m: its bends turn its banks every way
+            let n = ((c0.angle_between(c1) * r / 10.0).ceil() as usize).max(1);
+            for i in 0..n {
+                let p = c0.lerp(c1, (i as f64 + 0.5) / n as f64).normalize();
+                // the sun's angle from the spot is kept by every turn's twist
+                if (star_from_spot - b.angle_between(p)).abs() > PEE_TILT_DEG.to_radians() {
+                    continue;
+                }
+                let Some(here) = crate::rivers::at(cfg, p.as_vec3()) else {
+                    continue;
+                };
+                let flow = tangent(p, here.upstream.as_dvec3());
+                if flow == DVec3::ZERO {
+                    continue;
+                }
+                let side = flow.cross(p).normalize();
+                let m = f64::from(here.across_m);
+                let line = [step(p, side, m), step(p, side, -m)]
+                    .into_iter()
+                    .filter_map(|q| across(q).map(|x| (x, q)))
+                    .min_by(|x, y| x.0.total_cmp(&y.0));
+                let Some((miss, line)) = line else {
+                    continue;
+                };
+                if miss > 1.0 {
+                    continue;
+                }
+                for sgn in [1.0, -1.0] {
+                    let out = tangent(line, side * sgn);
+                    let bank = step(line, out, f64::from(here.half_width_m) + 1.0);
+                    // square across the stream, or up to 40 degrees off it
+                    let best_yaw = [0.0_f64, 10.0, -10.0, 20.0, -20.0, 30.0, -30.0, 40.0, -40.0]
+                        .into_iter()
+                        .map(|y| {
+                            let err = (turn_at(bank, out, y.to_radians()) * a)
+                                .angle_between(b)
+                                .to_degrees();
+                            (err + y.abs() * 0.25, err, y)
+                        })
+                        .min_by(|x, y| x.0.total_cmp(&y.0));
+                    if let Some((cost, err, yaw)) = best_yaw
+                        && err <= PEE_TILT_DEG
+                    {
+                        found.push((cost, line, out, here.half_width_m, yaw.to_radians()));
+                    }
+                }
+            }
+        }
+        found.sort_by(|x, y| x.0.total_cmp(&y.0));
+        let mut best: Option<(f64, DQuat)> = None;
+        for (err, line, out, hw, yaw) in found.into_iter().take(800) {
+            if !wet(line) {
+                continue;
+            }
+            // the water's edge, out from the line until the ground is dry
+            let Some(edge) = (0..40)
+                .map(|i| f64::from(hw) * 0.5 + 0.25 * f64::from(i))
+                .find(|&m| !wet(step(line, out, m)))
+            else {
+                continue;
+            };
+            if !(1.0..=6.0).contains(&edge) {
+                continue;
+            }
+            let bank = step(line, out, edge + 0.8);
+            let turn = turn_at(bank, out, yaw);
+            let at = |x: f64, z: f64| {
+                (turn * (self.kit_point(spot.x + x, 0.0, spot.z + z) - self.center)).normalize()
+            };
+            let ground = alt(at(0.0, 0.0));
+            // dry land under him and behind him
+            let dry = [-1.5, 0.0, 1.5]
+                .into_iter()
+                .flat_map(|x| [-0.4, 0.0, 1.5, 3.0].map(|z| at(x, z)))
+                .all(|d| !wet(d) && alt(d) > sea + 0.3);
+            if !dry {
+                continue;
+            }
+            // the trickle lands in the water (`intro_worlds`: 1.55 m ahead)
+            let splash = at(0.0, -1.55);
+            let Some(top) = crate::rivers::flood_top(cfg, splash.as_vec3()) else {
+                continue;
+            };
+            // the camera's ground under it, 6.5 m behind him and 8 m up
+            if alt(at(1.5, 6.5)) > ground + 5.0 {
+                continue;
+            }
+            // land under the saucer's run, not the sea
+            let half = self.length_m * 0.5 + 40.0;
+            let run: Vec<f64> = (0..=24)
+                .map(|i| {
+                    alt(at(
+                        -spot.x - half + 2.0 * half * f64::from(i) / 24.0,
+                        -spot.z,
+                    ))
+                })
+                .collect();
+            if run.iter().any(|&h| h < 0.5) {
+                continue;
+            }
+            let high = run.iter().copied().fold(f64::MIN, f64::max) - ground;
+            let trees = [at(0.0, 0.0), at(0.0, 3.0), at(1.5, 6.5)]
+                .into_iter()
+                .map(|d| {
+                    let h = surface_altitude(cfg, d.as_vec3());
+                    let biome = biome_at(cfg, d.as_vec3(), h);
+                    if biome == Biome::Ocean {
+                        255.0
+                    } else {
+                        f64::from(cfg.trees.density[biome as usize])
+                    }
+                })
+                .sum::<f64>();
+            let drop = ground - f64::from(top);
+            let score = -err * 1.5
+                - trees / 256.0 * 40.0
+                - (drop - 1.0).abs() * 6.0
+                - (f64::from(hw) - 2.5).abs() * 2.0
+                - (high - (self.over_m - 18.0)).max(0.0) * 10.0;
+            if best.is_none_or(|(s, _)| score > s) {
+                best = Some((score, turn));
+            }
+        }
+        best.map(|(_, turn)| self.lifted(turn, cfg, Some(spot)))
+    }
+
+    /// The run brought over a sight (design 29): the turn that puts the
+    /// run's point `sight_x_m` along it exactly on one of `targets` (unit
+    /// directions on the planet, best first), twisted about it so the star
+    /// lands nearest `sun`, with land under the whole run. The first target
+    /// that takes it within 30 degrees of the sun wins. `None` if none does.
+    pub fn planet_frame_at(
+        &self,
+        star: DVec3,
+        sun: DVec3,
+        cfg: &crate::planet_gen::TerrainConfig,
+        targets: &[glam::Vec3],
+    ) -> Option<(DQuat, f64)> {
+        let a = (star - self.center).normalize();
+        let b = sun.normalize();
+        let m0 =
+            (self.kit_point(self.sight_x_m.unwrap_or(0.0), 0.0, 0.0) - self.center).normalize();
+        let land = |turn: DQuat| {
+            let half = self.length_m * 0.5 + 40.0;
+            (0..=24).all(|i| {
+                let x = -half + 2.0 * half * f64::from(i) / 24.0;
+                let p = turn * (self.kit_point(x, 0.0, 0.0) - self.center);
+                crate::planet_gen::surface_altitude(cfg, p.normalize().as_vec3()) >= 0.5
+            })
+        };
+        for t in targets {
+            let t = t.as_dvec3().normalize();
+            let onto = DQuat::from_rotation_arc(m0, t);
+            let best = (0..360)
+                .map(|k| {
+                    let turn = DQuat::from_axis_angle(t, f64::from(k).to_radians()) * onto;
+                    ((turn * a).angle_between(b), turn)
+                })
+                .filter(|(err, _)| *err <= 30f64.to_radians())
+                .min_by(|x, y| x.0.total_cmp(&y.0));
+            if let Some((_, turn)) = best
+                && land(turn)
+            {
+                return Some(self.lifted(turn, cfg, None));
+            }
+        }
+        None
+    }
+
     /// A turn and the lift that puts the kit's ground on the planet's.
     fn lifted(
         &self,
@@ -500,12 +738,100 @@ impl Landing {
     }
 }
 
+/// The sights a world's run is brought over (design 29), best first, of
+/// those `reach` lets through (the directions a turn can bring the run to):
+/// a dead world's densest ruins (the sites with most ruined houses and
+/// sites round them within 250 m, `crate::ruins`), a garden world's farms
+/// whose hamlet has an aqueduct and a windmill (`crate::farms`, its yard's
+/// middle). Empty for any other world. The lists the game draws.
+pub fn run_targets(
+    generator: u32,
+    cfg: &crate::planet_gen::TerrainConfig,
+    reach: impl Fn(glam::Vec3) -> bool,
+) -> Vec<glam::Vec3> {
+    let ruins = crate::ruins::RuinsData::shipped();
+    if ruins.on(generator) {
+        let sites: Vec<_> = crate::ruins::sites(generator, cfg, &ruins)
+            .into_iter()
+            .filter(|s| reach(s.direction))
+            .collect();
+        let near = |a: glam::Vec3, b: glam::Vec3| crate::sites::arc_m(a, b, cfg.radius_m) < 250.0;
+        // first by the sites round each, then by what is laid on them
+        let mut by: Vec<(usize, usize)> = (0..sites.len())
+            .map(|i| {
+                let n = sites
+                    .iter()
+                    .filter(|o| near(o.direction, sites[i].direction))
+                    .count();
+                (n, i)
+            })
+            .collect();
+        by.sort_by(|x, y| y.0.cmp(&x.0).then(x.1.cmp(&y.1)));
+        let mut scored: Vec<(usize, usize)> = by
+            .into_iter()
+            .take(24)
+            .map(|(_, i)| {
+                let houses: usize = sites
+                    .iter()
+                    .filter(|o| near(o.direction, sites[i].direction))
+                    .map(|o| {
+                        crate::ruins::lay(o, cfg, &ruins)
+                            .iter()
+                            .filter(|it| matches!(it.kind, crate::ruins::Kind::House { .. }))
+                            .count()
+                    })
+                    .sum();
+                (houses, i)
+            })
+            .collect();
+        scored.sort_by(|x, y| y.0.cmp(&x.0).then(x.1.cmp(&y.1)));
+        return scored
+            .into_iter()
+            .map(|(_, i)| sites[i].direction)
+            .collect();
+    }
+    if let Some(farms) = cfg.farms {
+        let data = crate::farms::FarmsData::shipped();
+        let mut found: Vec<(usize, glam::Vec3)> = farms
+            .all(cfg)
+            .into_iter()
+            .filter(|f| reach(f.centre))
+            .filter_map(|f| {
+                let items = crate::farms::lay(&f, &farms, cfg, &data);
+                let has = |k: fn(&crate::farms::Kind) -> bool| items.iter().any(|i| k(&i.kind));
+                let houses = items
+                    .iter()
+                    .filter(|i| matches!(i.kind, crate::farms::Kind::House { .. }))
+                    .count();
+                (has(|k| matches!(k, crate::farms::Kind::Aqueduct { .. }))
+                    && has(|k| matches!(k, crate::farms::Kind::Windmill)))
+                .then_some((houses, f.centre))
+            })
+            .collect();
+        found.sort_by(|x, y| y.0.cmp(&x.0));
+        return found.into_iter().map(|f| f.1).collect();
+    }
+    Vec::new()
+}
+
 /// How near a world the camera is, in its radii, for the engine's planet to
 /// be that world (design 23t). The way in starts at 3.5.
 pub const VISIT_RADII: f64 = 6.0;
 
 /// How long a kit takes to fade in or out, s (M41's `FADE`).
 pub const KIT_FADE_S: f64 = 1.0;
+
+/// A sight's framing (design 29): the camera this far behind the saucer
+/// and over it, m, looking down at the sight.
+pub const SIGHT_BACK_M: f64 = 40.0;
+pub const SIGHT_UP_M: f64 = 16.0;
+
+/// How far the pee break may move Sequoia's time of day to find a stream
+/// bank, degrees (design 29): rivers are few on an archipelago.
+pub const PEE_TILT_DEG: f64 = 45.0;
+
+/// The photographs' moments in their window, s (M41's `PHOTO_AT`).
+pub const PHOTO_AT: [f64; 4] = [1.0, 1.7, 2.2, 3.1];
 
 /// The landing frame (M41's `frameOf`): up faces the way in (`din` is the
 /// way the saucer travels in), leaning a little sideways; `t` leans the way
@@ -674,14 +1000,6 @@ enum Plan {
         v0: f64,
         v1: f64,
     },
-    /// A fly-by of a body: the seconds in to it and past it, and how far
-    /// from its centre it passes, in radii.
-    Fly {
-        body: usize,
-        dt_in: f64,
-        dt: f64,
-        pass: f64,
-    },
     /// Down to a world, along its kit and up (the pee break at Sequoia).
     Land { world: usize, dt_in: f64, pee: bool },
 }
@@ -727,7 +1045,8 @@ pub struct Voyage {
     pub pee_over_m: f64,
     legs: Vec<Leg>,
     orbit: (f64, f64),
-    fly: Vec<(f64, f64, usize)>,
+    /// The photographs' windows: when each begins, s, and its body.
+    photos: Vec<(f64, usize)>,
     rig: Vec<RigKey>,
 }
 
@@ -772,9 +1091,6 @@ fn mockup_orbit_s(a1: f64, r: (f64, f64), v: (f64, f64)) -> f64 {
         .sum()
 }
 
-/// The photographs' moments in a fly-by's window, s (M41's `PHOTO_AT`).
-pub const PHOTO_AT: [f64; 4] = [1.0, 1.7, 2.2, 3.1];
-
 impl Voyage {
     /// The voyage from `start` through the shipped catalog's bodies and the
     /// shipped worlds.
@@ -814,11 +1130,9 @@ impl Voyage {
         let find = |bodies: &[Sphere], id: &str| {
             bodies.iter().position(|b| b.id == id).expect("in catalog")
         };
-        let (sequoia, chloe, frostbite) = (
-            find(&bodies, "sequoia"),
-            find(&bodies, "chloe"),
-            find(&bodies, "frostbite"),
-        );
+        // Chloe is no longer flown by (design 29), but Sequoia's landing still
+        // leans the way it lies, so nothing on Sequoia moves.
+        let (sequoia, chloe) = (find(&bodies, "sequoia"), find(&bodies, "chloe"));
         // Sequoia's landing: up toward the way in, turned toward the star (M41's faceSun)
         let seq = &bodies[sequoia];
         let din = (seq.center - DVec3::ZERO).normalize();
@@ -845,11 +1159,13 @@ impl Voyage {
             sky_rgb: sq.sky_rgb,
             night: false,
             rings_pass: None,
+            sight_x_m: None,
             star: 1,
             star_rgb: (1.0, 0.95, 0.82),
             star_lux: 15_000.0,
             t_app: 0.0,
             t_low: 0.0,
+            t_end: 0.0,
             crossings: Vec::new(),
         }];
         // The far systems: each star's system a light-year hop from the last, its world at the
@@ -896,11 +1212,13 @@ impl Voyage {
                 rings_pass: f
                     .rings_pass
                     .map(|p| (crate::garden_ring::Spec::shipped().orbit_m, p)),
+                sight_x_m: f.sight_x_m,
                 star: bodies.len() - 1,
                 star_rgb: f.star_rgb,
                 star_lux: f.star_lux,
                 t_app: 0.0,
                 t_low: 0.0,
+                t_end: 0.0,
                 crossings: Vec::new(),
             });
         }
@@ -916,18 +1234,6 @@ impl Voyage {
                 world: 0,
                 dt_in: 12.0,
                 pee: true,
-            },
-            Plan::Fly {
-                body: chloe,
-                dt_in: 6.0,
-                dt: 5.0,
-                pass: 1.45,
-            },
-            Plan::Fly {
-                body: frostbite,
-                dt_in: 5.0,
-                dt: 4.0,
-                pass: 1.5,
             },
         ];
         for world in 1..landings.len() {
@@ -955,17 +1261,16 @@ impl Voyage {
             v: 1.0,
         }];
         let mut chapters = vec![(HOME.to_string(), 0.0)];
-        let (mut orbit, mut fly, mut pee) = ((0.0, 0.0), Vec::new(), (0.0, 0.0));
+        let (mut orbit, mut pee, mut photos) = ((0.0, 0.0), (0.0, 0.0), Vec::new());
+        let snaps: Vec<bool> = std::iter::once(false)
+            .chain(worlds.far.iter().map(|f| f.photos))
+            .collect();
         let spot = v3(sq.spot);
         let mut tt = 0.0;
-        let anchor = |item: &Plan, landings: &[Landing], bodies: &[Sphere]| match item {
+        let anchor = |item: &Plan, landings: &[Landing]| match item {
             Plan::Orbit { .. } => Place {
                 sys: 0,
                 p: DVec3::ZERO,
-            },
-            Plan::Fly { body, .. } => Place {
-                sys: bodies[*body].sys,
-                p: bodies[*body].center,
             },
             Plan::Land { world, .. } => Place {
                 sys: landings[*world].sys,
@@ -980,7 +1285,7 @@ impl Voyage {
             };
             match plan[i] {
                 Plan::Orbit { a1, r0, r1, v0, v1 } => {
-                    let next = anchor(&plan[i + 1], &landings, &bodies);
+                    let next = anchor(&plan[i + 1], &landings);
                     let toward = to_sys(&systems, next.sys, next.p, 0) - hover;
                     let mut heading = toward - up * toward.dot(up);
                     if heading.length_squared() < 1e-6 {
@@ -1006,32 +1311,6 @@ impl Voyage {
                         push(&mut tt, dt / scale, 0, p, v * scale);
                     }
                     orbit.1 = tt;
-                }
-                Plan::Fly {
-                    body,
-                    dt_in,
-                    dt,
-                    pass,
-                } => {
-                    chapters.push((bodies[body].id.clone(), tt));
-                    let b = bodies[body].clone();
-                    let next = plan.get(i + 1).map_or(b.center * 2.0, |n| {
-                        let a = anchor(n, &landings, &bodies);
-                        to_sys(&systems, a.sys, a.p, b.sys)
-                    });
-                    let from = to_sys(&systems, last.sys, last.p, b.sys);
-                    let along = (next - from).normalize();
-                    let d = b.center - from;
-                    let mut side = -(d - along * d.dot(along));
-                    if side.length_squared() < 1e-12 {
-                        side = along.cross(DVec3::Y);
-                    }
-                    let side = side.normalize();
-                    let v = 2.6 * b.radius / dt;
-                    let mid = b.center + side * (pass * b.radius);
-                    fly.push((tt + dt_in * 0.55, tt + dt_in + dt + 0.8, body));
-                    push(&mut tt, dt_in, b.sys, mid - along * (1.3 * b.radius), v);
-                    push(&mut tt, dt, b.sys, mid + along * (1.3 * b.radius), v);
                 }
                 Plan::Land {
                     world,
@@ -1065,6 +1344,13 @@ impl Voyage {
                     }
                     push(&mut tt, down, w.sys, low, w.speed_m_s);
                     landings[world].t_low = tt;
+                    if snaps[world] {
+                        let body = bodies
+                            .iter()
+                            .position(|b| b.sys == w.sys && b.id == w.id)
+                            .expect("its world");
+                        photos.push((tt + 1.5, body));
+                    }
                     if stop {
                         // design 17: it stops over the river bank and hangs there
                         let h = sq.pee_over_m;
@@ -1091,6 +1377,7 @@ impl Voyage {
                             w.speed_m_s,
                         );
                     }
+                    landings[world].t_end = tt;
                     let last_world = world + 1 == landings.len();
                     push(
                         &mut tt,
@@ -1123,7 +1410,7 @@ impl Voyage {
             spot,
             pee_over_m: sq.pee_over_m,
             orbit,
-            fly,
+            photos,
             rig: Vec::new(),
         };
         // the kits' hand-overs by height, as M41's `watch`, every 0.04 s
@@ -1183,15 +1470,13 @@ impl Voyage {
         }
     }
 
-    /// Each fly-by's framing window, [from, to] s into the voyage, and its
-    /// body, in the route's order (Chloe, Frostbite).
-    pub fn fly_windows(&self) -> Vec<(f64, f64)> {
-        self.fly.iter().map(|f| (f.0, f.1)).collect()
-    }
-
-    /// The fly-bys' bodies, in order.
-    pub fn fly_bodies(&self) -> Vec<&Sphere> {
-        self.fly.iter().map(|f| &self.bodies[f.2]).collect()
+    /// The photographs' windows (design 18 and 29): when each begins, s
+    /// into the voyage, and the world they are aimed at.
+    pub fn photo_windows(&self) -> Vec<(f64, &Sphere)> {
+        self.photos
+            .iter()
+            .map(|&(t, b)| (t, &self.bodies[b]))
+            .collect()
     }
 
     /// When the saucer leaves one star system for the next, s (M41's
@@ -1336,20 +1621,25 @@ impl Voyage {
         ease(((t - a - 2.0) / 14.0).clamp(0.0, 1.0)) * ease(((b - t) / 3.0).clamp(0.0, 1.0))
     }
 
-    /// A fly-by's framing, eased in and out over 1.5 s.
-    fn fly_weight(&self, t: f64) -> f64 {
-        self.fly
-            .iter()
-            .map(|&(a, b, _)| {
-                ease(((t - a) / 1.5).clamp(0.0, 1.0)) * ease(((b - t) / 1.5).clamp(0.0, 1.0))
-            })
-            .fold(0.0, f64::max)
-    }
-
     /// The pee stop's framing (design 17): down on the bank behind Quo.
     pub fn pee_weight(&self, t: f64) -> f64 {
         let (a, b) = self.pee;
         ease(((t - a + 1.5) / 2.5).clamp(0.0, 1.0)) * ease(((b + 0.5 - t) / 2.5).clamp(0.0, 1.0))
+    }
+
+    /// A sight's framing (design 29): over a world's low run with a sight,
+    /// eased in over 2.5 s from a second before the run and out over its
+    /// end; the landing and its weight.
+    fn sight_weight(&self, t: f64) -> Option<(&Landing, f64)> {
+        self.landings
+            .iter()
+            .filter(|l| l.sight_x_m.is_some())
+            .map(|l| {
+                let w = ease(((t - l.t_low + 1.0) / 2.5).clamp(0.0, 1.0))
+                    * ease(((l.t_end + 1.5 - t) / 2.5).clamp(0.0, 1.0));
+                (l, w)
+            })
+            .find(|(_, w)| *w > 0.0)
     }
 
     /// Where the camera wants to be (M41's `camTarget`).
@@ -1372,10 +1662,21 @@ impl Voyage {
             .fold(0.0, f64::max);
         let mut off = -fw * back + up * 6.0;
         let mut look = fw * (6.0 + 10.0 * over) + up * (-16.0 * over);
-        let ow = self.orbit_weight(t).max(self.fly_weight(t));
+        let ow = self.orbit_weight(t);
         if ow > 0.0 {
             off = off.lerp(up * 70.0 - fw * 45.0, ow);
             look = look.lerp(up * -260.0 + fw * 90.0, ow);
+        }
+        // a sight: above and behind the saucer, looking down at it below
+        if let Some((l, sw)) = self.sight_weight(t)
+            && s.sys == l.sys
+        {
+            let at = l.kit_point(l.sight_x_m.unwrap_or(0.0), 0.0, 0.0) - s.p;
+            // nearer for a lower run: Solaria's 50 m at the full distance
+            let k = (l.over_m / 50.0).clamp(0.4, 1.0);
+            off = off.lerp((-fw * SIGHT_BACK_M + up * SIGHT_UP_M) * k, sw);
+            // between the two, so the saucer stays in frame over it
+            look = look.lerp(at * 0.4, sw);
         }
         let pw = self.pee_weight(t);
         if pw > 0.0 && s.sys == self.landings[0].sys {
@@ -1722,6 +2023,94 @@ mod tests {
         }
     }
 
+    /// Sequoia's pee break is on a real stream's bank (design 29): dry
+    /// ground under Quo, and the stream's water where his trickle lands,
+    /// inside a river of the world's own drainage, for any time of day.
+    #[test]
+    fn the_pee_break_is_on_a_stream_bank() {
+        let v = voyage();
+        let l = &v.landings[0];
+        let cfg = crate::planet_gen::TerrainConfig::for_generator(l.generator).unwrap();
+        for sun in [
+            DVec3::new(0.3, 0.5, -0.8),
+            DVec3::new(-0.9, 0.1, 0.2),
+            DVec3::new(0.0, 0.2, 1.0),
+        ] {
+            let began = std::time::Instant::now();
+            let (turn, _) = l
+                .pee_frame(v.bodies[l.star].center, sun.normalize(), &cfg, v.spot)
+                .expect("a stream bank");
+            let at = |z: f64| {
+                (turn * (l.kit_point(v.spot.x, 0.0, v.spot.z + z) - l.center))
+                    .normalize()
+                    .as_vec3()
+            };
+            let star = (v.bodies[l.star].center - l.center).normalize();
+            assert!(
+                (turn * star).angle_between(sun.normalize()) <= (PEE_TILT_DEG + 0.5).to_radians()
+            );
+            assert!(
+                !crate::planet_gen::fresh_water_at(&cfg, at(0.0)),
+                "dry under him"
+            );
+            assert!(crate::planet_gen::surface_altitude(&cfg, at(0.0)) > cfg.sea_level_m);
+            let splash = at(-1.55);
+            assert!(crate::rivers::floods(&cfg, splash), "the water ahead");
+            let here = crate::rivers::at(&cfg, splash).expect("a river");
+            assert!(here.across_m < here.half_width_m + 4.0, "in the stream");
+            eprintln!(
+                "bank: {:.1} m up, stream {:.1} m wide, in {:.0} ms",
+                crate::planet_gen::surface_altitude(&cfg, at(0.0)),
+                2.0 * here.half_width_m,
+                began.elapsed().as_secs_f64() * 1e3
+            );
+        }
+    }
+
+    /// Necromoria's run passes over its densest ruins and Solaria's over a
+    /// farm's hamlet with its aqueduct and windmill (design 29), the sight
+    /// exactly at its point of the run, for any time of day.
+    #[test]
+    fn the_runs_pass_over_their_sights() {
+        let v = voyage();
+        for id in ["necromoria", "solaria"] {
+            let l = v.landings.iter().find(|l| l.id == id).unwrap();
+            let cfg = crate::planet_gen::TerrainConfig::for_generator(l.generator).unwrap();
+            for sun in [
+                DVec3::new(0.3, 0.5, -0.8),
+                DVec3::new(-0.9, 0.1, 0.2),
+                DVec3::new(0.0, 0.2, 1.0),
+            ] {
+                let began = std::time::Instant::now();
+                let star = v.bodies[l.star].center;
+                let a = (star - l.center).normalize();
+                let m0 = (l.kit_point(l.sight_x_m.unwrap_or(0.0), 0.0, 0.0) - l.center).normalize();
+                let b = sun.normalize();
+                let reach = |d: glam::Vec3| {
+                    (a.angle_between(m0) - b.angle_between(d.as_dvec3())).abs()
+                        <= 30f64.to_radians()
+                };
+                let targets = run_targets(l.generator, &cfg, reach);
+                assert!(!targets.is_empty(), "{id}: sights");
+                let (turn, _) = l
+                    .planet_frame_at(star, b, &cfg, &targets)
+                    .unwrap_or_else(|| panic!("{id}: over a sight"));
+                let at = (turn * m0).as_vec3();
+                let near = targets
+                    .iter()
+                    .map(|t| crate::sites::arc_m(*t, at, cfg.radius_m))
+                    .fold(f32::MAX, f32::min);
+                assert!(near < 1.0, "{id}: {near} m off");
+                assert!((turn * a).angle_between(b) <= 30.5f64.to_radians());
+                eprintln!(
+                    "{id}: {} sights, in {:.0} ms",
+                    targets.len(),
+                    began.elapsed().as_secs_f64() * 1e3
+                );
+            }
+        }
+    }
+
     #[test]
     fn every_leg_can_keep_its_speeds() {
         let v = voyage();
@@ -1822,28 +2211,24 @@ mod tests {
         }
     }
 
-    /// M41 version 24's route: the orbit, Sequoia landed on with the pee
-    /// break, Chloe and Frostbite, then the three far worlds, each a jump
-    /// between stars, and away from Solaria; about as long as M41's 197 s.
+    /// M41 version 24's route less the ice worlds (design 29): the orbit,
+    /// Sequoia landed on with the pee break, then the three far worlds, each
+    /// a jump between stars, and away from Solaria.
     #[test]
     fn it_visits_every_world_and_lasts_as_long_as_the_mockup() {
         let v = voyage();
         let names: Vec<&str> = v.chapters.iter().map(|c| c.0.as_str()).collect();
         assert_eq!(
             names,
-            [
-                "home",
-                "sequoia",
-                "chloe",
-                "frostbite",
-                "necromoria",
-                "metropoline",
-                "solaria"
-            ]
+            ["home", "sequoia", "necromoria", "metropoline", "solaria"]
         );
         println!("voyage {:.1} s, chapters {:?}", v.duration, v.chapters);
+        for l in &v.landings {
+            println!("{}: in {:.1} s, low {:.1} s", l.id, l.t_app, l.t_low);
+        }
+        println!("pee {:.1?}, photos {:.1?}", v.pee, v.photos);
         assert!(
-            (v.duration - 197.4).abs() < 0.1 * 197.4,
+            (v.duration - 182.4).abs() < 0.05 * 182.4,
             "{:.1} s",
             v.duration
         );
