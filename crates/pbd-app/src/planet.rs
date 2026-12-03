@@ -19,6 +19,8 @@ pub mod column;
 pub use column::mouth_of;
 #[path = "planet_contact.rs"]
 mod contact;
+#[path = "planet_handover.rs"]
+pub mod handover;
 #[path = "planet_lattice.rs"]
 pub(crate) mod lattice;
 #[path = "planet_lod.rs"]
@@ -374,6 +376,7 @@ impl Plugin for PlanetPlugin {
         app.add_plugins((
             ExtractResourcePlugin::<PlanetBase>::default(),
             ExtractResourcePlugin::<lod::PlanetFine>::default(),
+            ExtractResourcePlugin::<handover::LodHandover>::default(),
             // Its packed image, made in the same frame (`fine-set-upload`).
             ExtractResourcePlugin::<tier_gpu::FineGpu>::default(),
             ExtractResourcePlugin::<PlanetClock>::default(),
@@ -1508,6 +1511,11 @@ struct PlanetGpu {
     /// startup (behind the loading screen), and the first on a new generator,
     /// whose other half holds another planet.
     fresh: bool,
+    /// The handover bit the running dissolve marked its handed cells with
+    /// (`lod-handover`), zero for none; and the cells, to re-mark the new
+    /// half after a version written in place during the dissolve.
+    handover_bit: u32,
+    handed: std::sync::Arc<Vec<handover::Handed>>,
 }
 
 impl PlanetGpu {
@@ -1589,7 +1597,7 @@ fn delta_on_base(
 
 /// What a fine set's upload does to the two halves (`two-set-dissolve`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Landing {
+pub(crate) enum Landing {
     /// The partition did not move (an edit, a relight): written over the
     /// current half in place; a running dissolve runs on.
     InPlace,
@@ -1755,6 +1763,8 @@ fn upload_planet(
         lod: lod::LodParams::base_only(),
         lod_prev: None,
         fresh: true,
+        handover_bit: 0,
+        handed: Default::default(),
     });
 }
 
@@ -1775,6 +1785,7 @@ fn upload_fine(
     scatter: Option<Res<crate::config::ScatterSettings>>,
     relight: Option<Res<lod::DuskRelight>>,
     gpu: Option<Res<tier_gpu::FineGpu>>,
+    handed: Option<Res<handover::LodHandover>>,
 ) {
     let (Some(fine), Some(mut planet)) = (fine, planet) else {
         return;
@@ -1938,6 +1949,44 @@ fn upload_fine(
                 1 - planet.half
             );
             planet.lod_prev = Some((old, clock.0));
+        }
+    }
+    // The column tier's handover (`lod-handover`): the cells whose record
+    // this landing changed are marked in both halves, so they dissolve.
+    let marking = handover::marking(
+        how,
+        planet.handover_bit,
+        handed
+            .filter(|h| h.version == fine.version)
+            .map(|h| h.cells.clone()),
+        planet.handed.clone(),
+    );
+    planet.handover_bit = marking.bit;
+    planet.handed = marking.cells.clone();
+    if marking.bit != 0 && (marking.old_half || marking.new_half) {
+        let spare = (std::mem::offset_of!(GpuCell, spare) + 8) as u64;
+        let finest = &fine.set.levels[3];
+        let (now, before) = (planet.half, 1 - planet.half);
+        for cell in marking.cells.iter() {
+            if marking.new_half
+                && let Some(record) = finest.get(cell.new as usize)
+            {
+                let at = (fine_region(base_count, now, 3) + u64::from(cell.new)) * stride + spare;
+                queue.write_buffer(
+                    &planet.cells,
+                    at,
+                    bytemuck::bytes_of(&(record.spare[2] | marking.bit)),
+                );
+            }
+            if marking.old_half {
+                let at =
+                    (fine_region(base_count, before, 3) + u64::from(cell.old)) * stride + spare;
+                queue.write_buffer(
+                    &planet.cells,
+                    at,
+                    bytemuck::bytes_of(&(cell.old_spare | marking.bit)),
+                );
+            }
         }
     }
     planet.lod = new;
@@ -2353,7 +2402,12 @@ fn prepare_views(
                     if terrain::sheets_overridden() { 1. } else { 0. },
                 ),
             ],
-            lod_offsets: UVec4::new(planet.base_count, lod::FINE_CAPACITY, planet.half, 0),
+            lod_offsets: UVec4::new(
+                planet.base_count,
+                lod::FINE_CAPACITY,
+                planet.half,
+                planet.handover_bit,
+            ),
             lod_counts: UVec4::from_array(planet.counts),
             lod: centre.extend(lod::base_level() as f32),
             bands: lod.bands,

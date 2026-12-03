@@ -571,7 +571,12 @@ fn compact_visible(@builtin(global_invocation_id) id: vec3<u32>) {
     let fading = params.fade.z > 0.5;
     let draws_now = drawn(cell, now_part);
     let draws_before = fading && drawn(cell, before_part);
-    let alike = draws_now && draws_before && same_in_both(cell, now_part, before_part);
+    // A cell whose record the landing changed (`lod-handover`: the column
+    // tier's, entering or leaving it) is marked in both sets with the
+    // dissolve's handover bit, `lod_offsets.w`: drawn from each set's own
+    // record, it dissolves rather than switching to the new one at once.
+    let handed = fading && params.lod_offsets.w != 0u && (cell.spare.z & params.lod_offsets.w) != 0u;
+    let alike = draws_now && draws_before && !handed && same_in_both(cell, now_part, before_part);
     let ground = listing(kind, fading, draws_now, draws_before, alike);
     // Nothing of this slot is drawn: neither partition draws its cell, or it
     // is the old set's twin of a cell the current set draws for both. Its
@@ -706,7 +711,8 @@ fn compact_visible(@builtin(global_invocation_id) id: vec3<u32>) {
         let floor_at = cell.direction_height.xyz*(radius + COLUMN_BASE_M);
         if in_frustum_segment(floor_at,center,terrain_bound(cell,center,surface_radius)) {
             let slot = atomicAdd(&args[4].instance_count,1u);
-            column[slot] = id.x;
+            // A handed cell's faces are the new set's: they dissolve in.
+            column[slot] = entry(id.x, select(PART_BOTH, PART_NEW, handed));
         }
     }
 }

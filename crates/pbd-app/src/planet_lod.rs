@@ -2084,6 +2084,21 @@ pub fn refresh_lod(
         if let Some(mut prepared_gpu) = prepared_gpu {
             prepared_gpu.0 = Some(gpu);
         }
+        // The cells whose drawn record this landing changes (the column
+        // tier's, entering or leaving it) dissolve with the rest
+        // (`lod-handover`).
+        let handing = std::time::Instant::now();
+        let cells = super::handover::handover(&fine.set, &set, FINE_CAPACITY as usize);
+        debug!(
+            "LOD_HANDOVER set {}: {} cells handed over in {:.2} ms",
+            fine.version + 1,
+            cells.len(),
+            handing.elapsed().as_secs_f64() * 1e3
+        );
+        commands.insert_resource(super::handover::LodHandover {
+            version: fine.version + 1,
+            cells: Arc::new(cells),
+        });
         commands.insert_resource(PlanetFine {
             set,
             version: fine.version + 1,
