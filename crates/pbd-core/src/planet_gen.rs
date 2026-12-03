@@ -159,6 +159,10 @@ pub struct TerrainConfig {
     /// `None` for every Tenebris version and the other worlds, whose towns
     /// are the site survey's scattered list. It does not enter the ground.
     pub cities: Option<Cities>,
+    /// A garden world's farms (`intro-cutscene` design 23y, Solaria's
+    /// settlements): a field plot's grass is tilled in the tops. `None` for
+    /// every Tenebris version and every world but Solaria's version 3.
+    pub farms: Option<crate::farms::Farms>,
 }
 
 /// A city world's cities (`intro-cutscene` design 23y): the site survey
@@ -482,6 +486,7 @@ impl TerrainConfig {
         mountains: None,
         craters: None,
         cities: None,
+        farms: None,
     };
 }
 
@@ -577,8 +582,11 @@ pub mod worlds {
     /// Metropoline with its cities (design 23y): v2's ground, its towns laid
     /// densely round its city centres.
     pub const METROPOLINE_V3: u32 = 4_003;
+    /// Solaria with its farms (design 23y, Solaria's settlements): v2's
+    /// ground and flora, its fields' grass tilled.
+    pub const SOLARIA_V3: u32 = 3_003;
     /// Every world generator this build carries.
-    pub const ALL: [u32; 11] = [
+    pub const ALL: [u32; 12] = [
         SEQUOIA_V1,
         NECROMORIA_V1,
         SOLARIA_V1,
@@ -590,6 +598,7 @@ pub mod worlds {
         SEQUOIA_V3,
         SOLARIA_V2,
         METROPOLINE_V3,
+        SOLARIA_V3,
     ];
 }
 
@@ -747,6 +756,13 @@ impl TerrainConfig {
         ..Self::SOLARIA_V1
     };
 
+    /// Solaria v3: v2's ground and flora with its farms (design 23y,
+    /// Solaria's settlements): the fields' grass tilled, nothing else moved.
+    pub const SOLARIA_V3: Self = Self {
+        farms: Some(crate::farms::Farms::SOLARIA),
+        ..Self::SOLARIA_V2
+    };
+
     /// Metropoline v3: v2's ground with its cities (design 23y).
     pub const METROPOLINE_V3: Self = Self {
         cities: Some(Cities::METROPOLINE),
@@ -768,6 +784,7 @@ impl TerrainConfig {
             worlds::SEQUOIA_V3 => Some(Self::SEQUOIA_V3),
             worlds::SOLARIA_V2 => Some(Self::SOLARIA_V2),
             worlds::METROPOLINE_V3 => Some(Self::METROPOLINE_V3),
+            worlds::SOLARIA_V3 => Some(Self::SOLARIA_V3),
             _ => None,
         })
     }
@@ -1371,6 +1388,24 @@ pub fn swamp_patch(cfg: &TerrainConfig, swamps: &Swamps, direction: Vec3) -> f32
 /// The material of a column's top cell: the reference's top-block rule, which
 /// is where a biome becomes something a player can see.
 pub fn top_material(cfg: &TerrainConfig, direction: Vec3, surface_m: f32) -> Material {
+    let natural = natural_top(cfg, direction, surface_m);
+    // A garden world's fields (design 23y): its grass tilled, nothing else.
+    match cfg.farms.as_ref() {
+        Some(farms)
+            if matches!(
+                natural,
+                Material::Grass | Material::JungleGrass | Material::DryGrass
+            ) && !in_river(cfg, direction)
+                && farms.tilled(cfg, direction) =>
+        {
+            Material::Tilled
+        }
+        _ => natural,
+    }
+}
+
+/// The top block the world grows at `direction`, before a farm tills it.
+fn natural_top(cfg: &TerrainConfig, direction: Vec3, surface_m: f32) -> Material {
     let sea = cfg.sea_level_m;
     // The sea's cells (version 14, `ocean-environments` B24): a reef's rock,
     // a vent's basalt and mussel beds. `None` on every older version.

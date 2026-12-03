@@ -172,7 +172,9 @@ pub fn surface_code(direction: Vec3, height: f32) -> u32 {
     let biome = planet_gen::biome_at(cfg, d, height);
     // A town's footprint, or a road (`townsfolk` design 10a): no tree.
     let road = pbd_core::roads::cleared(d);
-    let cleared = pbd_core::settlement::ground::cleared(cfg, d) || road;
+    // A garden world's farm (`intro-cutscene` 23y): open ground, no wild tree.
+    let farm = cfg.farms.is_some_and(|f| f.within(cfg, d));
+    let cleared = pbd_core::settlement::ground::cleared(cfg, d) || road || farm;
     let back = planet_gen::beach_back(cfg, d, height, biome);
     // A sea cell's top far off is drawn from its own sheet, as the column
     // draws it near (`ocean-environments` B24).
