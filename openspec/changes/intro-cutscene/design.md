@@ -341,12 +341,15 @@ also needs Fire and is a trunk leaf.
     quickly. Played for a laugh, kept to that: seen from behind, at a
     distance.
 
-18. **Photographs** (owner, 2026-12-01: "just some camera flashes coming
-    out of the ship aimed at the planet"). At the frozen world and at the
-    gas giant's rings the saucer takes pictures: three or four camera
-    flashes pop from its rim on the side facing the planet, each a burst of
-    light thrown toward the planet that dies in a fraction of a second,
-    with a shutter click. The screen itself does not flash.
+18. **Photographs: withdrawn** (owner, 2026-12-03: "Remove the picture
+    snapping stuff from the necronplanet flyover"). The saucer takes no
+    pictures anywhere on the route: no flashes from its rim, no cone of
+    light thrown at a planet, no shutter click (design 33). The record:
+    on 2026-12-01 (the owner: "just some camera flashes coming out of the
+    ship aimed at the planet") it took three or four at the frozen world
+    and the gas giant's rings, and round 6 (design 29) moved them to
+    Necromoria's low run when those fly-bys were cut. M41 keeps them as
+    the design record; the game does not.
 
 19. **Portholes outside** (owner: "Change the dome area of the saucer a bit
     because when inside the space ship it has little portholes, so that is
@@ -3121,6 +3124,103 @@ also needs Fire and is a trunk leaf.
       table grows to carry them.
     - Screenshots taken on the Mac's GPU (Chrome, ANGLE Metal, Apple M4
       Max), each tab by day and night and at phone width.
+
+33. **Round 7: the vortex's machines are the game's own, the tunnel
+    made beautiful, and no photographs** (the owner, 2026-12-03, on the
+    v2 video). Written before the code; what was found is under each.
+    - **No photographs** (owner: "Remove the picture snapping stuff from
+      the necronplanet flyover"). Decision 18 is withdrawn: the flashes at
+      the saucer's rim, their cone and burst, the shutter cue and its three
+      takes (`camera_shutter`, its `cc0_cues.json` entry and sources rows),
+      the route's photo windows (`Voyage::photo_windows`, `PHOTO_AT`) and
+      `photos` in `intro_worlds.ron` go. The low run over Necromoria is
+      otherwise as it was. No locale key belonged to the photographs (their
+      lines went with the ice worlds in design 29). M41 keeps them as the
+      design record.
+    - **The vortex flies the game's own models** (owner: "You generated
+      fake models for this section. You should be using models I have
+      approved in mockup for cars, planes, boats, rockets and buildings we
+      have in game right now. And tools too"). Design 12's kit and design
+      23r's machines (a lathed car, steam train, sailing ship, airship,
+      aeroplane, jet, coal plant, refinery, reactor, rocket, station,
+      fusion and antimatter ships, the "plank", "stick" and "capsule" the
+      owner saw) were made up for the vortex; they are withdrawn with
+      `tools/art/vortex_machines.py`, and `vortex.glb` keeps only its
+      tunnel. Each era now flies what the game already has, or what an
+      approved mockup draws, in the order the player will meet it:
+      | Era | What flies | From |
+      | --- | --- | --- |
+      | 1, tools | the pickaxe, the axe, the shovel, the rod, the bow, the iron sword | the held tools (`held_tools.ron`, M17 Hex Tool Bench, approved for the game) and the weapons (`weapon_models.rs`, the survival weapons mockup, survey G10) |
+      | 2, carts | the hand cart, the horse cart | the game's carts (`vehicles/carts/model.rs`, M38 version 2, approved) |
+      | 3, boats | the canoe, the rowboat | the game's small boats (`settlement::pieces::dressing::small_boat`, the Loon of M19 and the towns mockup's harbour boats) |
+      | 4, buildings and power | the windmill, the water mill, the noria, the power pole with its lamp | `power_props.glb`, `automation_props.glb` (M20 Early grid and Automation tabs, approved for build) |
+      | 5, cars and trains | the early car, the small truck, the tank engine | M38 Land Transport version 2 (approved, 2026-11-22), baked by `tools/art/land_transport_models.py` into `assets/models/props/land_transport.glb` |
+      - **Cars and trains are baked from M38, not drawn anew.** The game
+        has no car or engine yet; M38 is the owner's approved design.
+        The script follows M38's `carVehicle`, `truckVehicle` and
+        `locoCar` piece by piece, at its sizes and in its paints, with
+        two changes the game's rules require of a baked model: each of
+        M38's boxes is a chamfered block (its edges bevelled, so nothing
+        reads as a primitive stuck on; the carts did the same with M38's
+        carts in `land-transport` design 12), and each round part (a
+        boiler, a smokebox, a lamp, a wheel) is turned smooth. Its
+        textures are M38's own paints (green, oxide, brass, black,
+        rubber, canvas, leather, roof, coal, glass, red, cream) redrawn at
+        32 px by `tools/art/land_transport_art.py` into the settlement set
+        with their manifest rows, sampled nearest. The driver figures M38
+        seats in them are left out: the vortex flies machines.
+      - **Left out, said plainly.** Planes (M24 Hangar and Chibi Aircraft)
+        and rockets (M21 Rockets and Landers) are drafted, not approved,
+        on the tracker, and the game has no aircraft or rocket model: they
+        do not fly until one is approved. The building planner's houses
+        are cut onto the planet's cells (`cut_building` needs a patch and
+        a chart) and cannot stand alone in the tunnel; the water mill's
+        house and the windmill are the era's buildings. The raft is drawn
+        from flat-coloured boxes (`vehicles/draw.rs`) and is left out; so
+        is the horse in the shafts, whose baked body is drawn by the
+        herd's field-lit path, which the tunnel does not have. M42's
+        traffic craft are not approved and do not fly.
+      - **Pacing and size.** The shot keeps its timing (five eras of
+        3.2 s and a second). Each model is fitted to a size by its bounds
+        so they read in proportion and in order: a tool 1.3 m, a cart
+        2.8 m, a boat 3.4 m, a building 5 m, a car or an engine 3.8 m
+        (the vortex's own scale, compressed so a tool is not lost and a
+        mill does not fill the screen). Each flies broadside to the eye,
+        turning slowly (a quarter turn over its flight, down from up to
+        2.4 rad), on a ring wide enough for its size, so it can be named
+        as it passes.
+      - **Light.** Out in the tunnel no field reaches (design 23p), so each
+        model keeps its own soft fill of its texture, and two lights stand
+        in for the warp: a cool one at the eye and a warm one down the
+        tunnel at its core, coloured with the tunnel as it shifts, so a
+        model is lit from the front and rimmed from behind by the core.
+        The held tools are vertex-coloured hexels with their shade baked
+        in (as the hand draws them) and are drawn unlit.
+      - **Warm-up.** While the cutscene warms (design 23), every flyer is
+        shown in front of the eye once, so each of their pipelines is
+        compiled before play.
+    - **The tunnel made beautiful** (owner: "Make the vortex itself
+      prettier"; today it is grey and white rectangular streaks on black).
+      The painted `vortex_streaks` texture goes; the tunnel is drawn by its
+      own shader (`assets/shaders/vortex.wgsl`, `VortexMaterial`), on the
+      same baked tube, additive and unlit, with nothing rebuilt per frame:
+      - three nested copies of the tube (0.55, 0.78 and 1.0 of its
+        radius), each a layer of streaks, so the near and far layers slide
+        past at different speeds: parallax;
+      - each streak is a tapered dash, bright at its head and fading to
+        its tail, with a soft glow across it; its length, width, speed and
+        colour vary streak by streak from a hash;
+      - the colour runs from deep blue and violet near the eye to gold and
+        white down at the core, and shifts with the eras (warm at the
+        start, cooling through cyan to violet at the end, M41's order);
+      - the tunnel twists as it pulls in (the angle turned by distance and
+        time), and its core pulses;
+      - faint nebula wisps (slow noise) and sparks between the streaks.
+      The uniform is updated once a frame from the shot's clock; the tube
+      does not move.
+    - **Checked by** stills every second through the shot, before and
+      after, on one contact sheet; the intro tests; `openspec validate
+      --all`; fmt.
 
 ## Open questions (recommendations taken, ask only with screenshots)
 

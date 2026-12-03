@@ -144,10 +144,6 @@ pub struct FarSpec {
     /// has them.
     #[serde(default)]
     pub rings_pass: Option<RingsPass>,
-    /// Whether the saucer takes its photographs low over this world
-    /// (design 18, moved here from the ice worlds' fly-bys by design 29).
-    #[serde(default)]
-    pub photos: bool,
     /// Where along the run the world's sight stands (its densest ruins, its
     /// town: [`run_targets`]), m from the run's middle, if it has one: the
     /// run is brought over it and the camera looks down at it (design 29).
@@ -837,8 +833,6 @@ pub const SIGHT_UP_M: f64 = 16.0;
 /// bank, degrees (design 29): rivers are few on an archipelago.
 pub const PEE_TILT_DEG: f64 = 45.0;
 
-/// The photographs' moments in their window, s (M41's `PHOTO_AT`).
-pub const PHOTO_AT: [f64; 4] = [1.0, 1.7, 2.2, 3.1];
 
 /// The landing frame (M41's `frameOf`): up faces the way in (`din` is the
 /// way the saucer travels in), leaning a little sideways; `t` leans the way
@@ -1052,8 +1046,6 @@ pub struct Voyage {
     pub pee_over_m: f64,
     legs: Vec<Leg>,
     orbit: (f64, f64),
-    /// The photographs' windows: when each begins, s, and its body.
-    photos: Vec<(f64, usize)>,
     rig: Vec<RigKey>,
 }
 
@@ -1268,10 +1260,7 @@ impl Voyage {
             v: 1.0,
         }];
         let mut chapters = vec![(HOME.to_string(), 0.0)];
-        let (mut orbit, mut pee, mut photos) = ((0.0, 0.0), (0.0, 0.0), Vec::new());
-        let snaps: Vec<bool> = std::iter::once(false)
-            .chain(worlds.far.iter().map(|f| f.photos))
-            .collect();
+        let (mut orbit, mut pee) = ((0.0, 0.0), (0.0, 0.0));
         let spot = v3(sq.spot);
         let mut tt = 0.0;
         let anchor = |item: &Plan, landings: &[Landing]| match item {
@@ -1351,13 +1340,6 @@ impl Voyage {
                     }
                     push(&mut tt, down, w.sys, low, w.speed_m_s);
                     landings[world].t_low = tt;
-                    if snaps[world] {
-                        let body = bodies
-                            .iter()
-                            .position(|b| b.sys == w.sys && b.id == w.id)
-                            .expect("its world");
-                        photos.push((tt + 1.5, body));
-                    }
                     if stop {
                         // design 17: it stops over the river bank and hangs there
                         let h = sq.pee_over_m;
@@ -1417,7 +1399,6 @@ impl Voyage {
             spot,
             pee_over_m: sq.pee_over_m,
             orbit,
-            photos,
             rig: Vec::new(),
         };
         // the kits' hand-overs by height, as M41's `watch`, every 0.04 s
@@ -1475,15 +1456,6 @@ impl Voyage {
         } else {
             at.p + (self.systems[at.sys] - self.systems[sys])
         }
-    }
-
-    /// The photographs' windows (design 18 and 29): when each begins, s
-    /// into the voyage, and the world they are aimed at.
-    pub fn photo_windows(&self) -> Vec<(f64, &Sphere)> {
-        self.photos
-            .iter()
-            .map(|&(t, b)| (t, &self.bodies[b]))
-            .collect()
     }
 
     /// When the saucer leaves one star system for the next, s (M41's
@@ -2279,7 +2251,7 @@ mod tests {
         for l in &v.landings {
             println!("{}: in {:.1} s, low {:.1} s", l.id, l.t_app, l.t_low);
         }
-        println!("pee {:.1?}, photos {:.1?}", v.pee, v.photos);
+        println!("pee {:.1?}", v.pee);
         assert!(
             (v.duration - 182.4).abs() < 0.05 * 182.4,
             "{:.1} s",

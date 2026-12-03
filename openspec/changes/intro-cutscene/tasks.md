@@ -321,3 +321,19 @@ now." Written up in the design before code.
   and fold them into this design.
 - [ ] 32.3 Bake the kept designs in `tools/art/` and fly them, once the
   owner asks for it.
+
+## 33. Round 7: the vortex's machines, its tunnel, no photographs (design 33)
+
+- [x] 33.1 The photographs withdrawn: the rim flashes, the shutter cue and
+  its takes, the photo windows and `photos` in `intro_worlds.ron`.
+- [ ] 33.2 The vortex's stand-ins withdrawn (`vortex_machines.py`, the
+  lathed era props); `vortex.glb` keeps only its tunnel.
+- [ ] 33.3 M38's early car, small truck and tank engine baked
+  (`tools/art/land_transport_models.py`, `land_transport_art.py`).
+- [ ] 33.4 The eras fly the game's tools, carts, boats, mills and M38's
+  cars and engine, fitted to size, broadside, lit by the warp's two lights.
+- [ ] 33.5 The tunnel drawn by `vortex.wgsl`: three layers of tapered,
+  varied streaks, blue to gold, twisting, a pulsing core, wisps and sparks.
+- [ ] 33.6 Stills every second through the vortex, before and after
+  (`r7-vortex`), and the owner's look at them.
+- [ ] 33.7 Planes and rockets join the vortex once M24 and M21 are approved.

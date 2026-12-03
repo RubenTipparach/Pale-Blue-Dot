@@ -196,12 +196,6 @@ pub fn shots(voyage: &Voyage) -> Vec<(f64, &'static str, f32)> {
         (dish + 0.84 * DISH_S, "dish_fire", db(0.85)),
         (after.morning + 0.2, "morning_wake", db(0.6)),
     ];
-    // The photographs (design 18): low over Necromoria (design 29).
-    for (from, _) in voyage.photo_windows() {
-        for d in pbd_core::intro::PHOTO_AT {
-            out.push((VOYAGE_AT + from + d, "camera_shutter", db(0.7)));
-        }
-    }
     // The pee break (design 17): down the beam, the trickle, back up.
     let (a, b) = voyage.pee;
     let ps = b - a;

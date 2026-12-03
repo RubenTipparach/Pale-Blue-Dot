@@ -2,8 +2,8 @@
 //! 10, 14, 17, 23q and 23t), as seen from afar: the far worlds' spheres and
 //! Tenebris's in maps baked from their generators (`body_albedo`, design 31),
 //! the catalog's bodies round the camera, each far system's star, the air
-//! round a world, the dust that streaks past between the stars, the
-//! photographs' flashes, and the pee break's trickle. Near a world the
+//! round a world, the dust that streaks past between the stars, and the
+//! pee break's trickle. Near a world the
 //! engine's own planet is that world (`intro_planet`).
 //!
 //! - **Frames.** The route's places are a star system and f64 metres in its
@@ -60,12 +60,6 @@ pub struct AirShell(pub usize);
 /// One streak of the dust between the stars.
 #[derive(Component)]
 pub struct Dust(pub usize);
-
-/// The photographs' flash: its cone and its burst.
-#[derive(Component)]
-pub struct PhotoFlash {
-    pub cone: bool,
-}
 
 /// The pee break's trickle (a drop, by its number) and the rings on the
 /// water.
@@ -138,7 +132,7 @@ fn texture(assets: &AssetServer, name: &str) -> Handle<Image> {
 }
 
 /// A soft round glow, white at its middle to nothing at its rim: the
-/// stars' and the flashes' halo (an effect, not a model).
+/// stars' halo (an effect, not a model).
 fn radial(images: &mut Assets<Image>) -> Handle<Image> {
     let n = 64_u32;
     let mut data = Vec::with_capacity((n * n * 4) as usize);
@@ -163,41 +157,6 @@ fn radial(images: &mut Assets<Image>) -> Handle<Image> {
         bevy::render::render_resource::TextureFormat::Rgba8UnormSrgb,
         RenderAssetUsages::default(),
     ))
-}
-
-/// A cone from its narrow end at the origin to its wide end 1 along +Y,
-/// its light fading to nothing at the wide end (design 22: the flash's
-/// cone).
-fn fading_cone(narrow: f32, wide: f32) -> Mesh {
-    let n = 24;
-    let mut pos = Vec::new();
-    let mut col = Vec::new();
-    let mut idx = Vec::new();
-    for ring in 0..=8 {
-        let v = ring as f32 / 8.0;
-        let r = narrow + (wide - narrow) * v;
-        let a = (1.0 - v).powf(1.6);
-        for k in 0..=n {
-            let th = std::f32::consts::TAU * k as f32 / n as f32;
-            pos.push([th.cos() * r, v, th.sin() * r]);
-            col.push([a, a, a, a]);
-        }
-    }
-    let w = n + 1;
-    for ring in 0..8 {
-        for k in 0..n {
-            let a = (ring * w + k) as u32;
-            let b = a + w as u32;
-            idx.extend_from_slice(&[a, b, a + 1, a + 1, b, b + 1]);
-        }
-    }
-    Mesh::new(
-        PrimitiveTopology::TriangleList,
-        RenderAssetUsages::default(),
-    )
-    .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, pos)
-    .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, col)
-    .with_inserted_indices(bevy::mesh::Indices::U32(idx))
 }
 
 fn glow(color: Color, texture: Option<Handle<Image>>) -> StandardMaterial {
@@ -363,25 +322,6 @@ pub fn spawn(
             far(),
         ));
     }
-    // the photographs' flash: a cone thrown toward the planet and a burst at the rim
-    commands.spawn((
-        PhotoFlash { cone: true },
-        WorldsUi,
-        Mesh3d(meshes.add(fading_cone(0.2, 7.0))),
-        MeshMaterial3d(materials.add(glow(Color::srgba(0.96, 0.98, 1.0, 0.0), None))),
-        bevy::light::NotShadowCaster,
-        hidden,
-        far(),
-    ));
-    commands.spawn((
-        PhotoFlash { cone: false },
-        WorldsUi,
-        Mesh3d(quad),
-        MeshMaterial3d(materials.add(glow(Color::srgba(1.0, 1.0, 1.0, 0.0), Some(halo)))),
-        bevy::light::NotShadowCaster,
-        hidden,
-        far(),
-    ));
 }
 
 /// A hash in 0..1 for the dust's fixed field.
@@ -453,21 +393,6 @@ pub fn place(
             Without<AirShell>,
         ),
     >,
-    mut flashes: Q<
-        (
-            &PhotoFlash,
-            &mut Transform,
-            &mut Visibility,
-            &MeshMaterial3d<StandardMaterial>,
-        ),
-        (
-            Without<HomeSphere>,
-            Without<FarSphere>,
-            Without<StarBall>,
-            Without<AirShell>,
-            Without<Dust>,
-        ),
-    >,
     mut trickles: Q<
         (&Trickle, &mut Transform, &mut Visibility),
         (
@@ -476,7 +401,6 @@ pub fn place(
             Without<StarBall>,
             Without<AirShell>,
             Without<Dust>,
-            Without<PhotoFlash>,
         ),
     >,
     mut ripples: Q<
@@ -492,7 +416,6 @@ pub fn place(
             Without<StarBall>,
             Without<AirShell>,
             Without<Dust>,
-            Without<PhotoFlash>,
             Without<Trickle>,
         ),
     >,
@@ -505,7 +428,6 @@ pub fn place(
             Without<StarBall>,
             Without<AirShell>,
             Without<Dust>,
-            Without<PhotoFlash>,
             Without<Trickle>,
             Without<Ripple>,
         ),
@@ -520,8 +442,7 @@ pub fn place(
                 Without<StarBall>,
                 Without<AirShell>,
                 Without<Dust>,
-                Without<PhotoFlash>,
-                Without<Trickle>,
+                    Without<Trickle>,
                 Without<Ripple>,
                 Without<super::scene::SunLight>,
                 Without<pbd_app::sky::SunDisc>,
@@ -536,8 +457,7 @@ pub fn place(
                 Without<StarBall>,
                 Without<AirShell>,
                 Without<Dust>,
-                Without<PhotoFlash>,
-                Without<Trickle>,
+                    Without<Trickle>,
                 Without<Ripple>,
                 Without<super::scene::SystemBody>,
             ),
@@ -769,54 +689,6 @@ pub fn place(
     }
     if let Some(m) = dust_material.and_then(|h| materials.get_mut(&h)) {
         m.base_color = m.base_color.with_alpha(opacity);
-    }
-    // the photographs (design 18, 29): flashes from the saucer's rim toward the planet
-    let mut burst = (0.0_f32, None);
-    for (from, body) in voyage.photo_windows() {
-        for dt in pbd_core::intro::PHOTO_AT {
-            let k = v - (from + dt);
-            if (0.0..0.25).contains(&k) {
-                let e = (-k / 0.05).exp() as f32;
-                if e > burst.0 {
-                    let to_b = (voyage.to_sys(
-                        Place {
-                            sys: body.sys,
-                            p: body.center,
-                        },
-                        ship.sys,
-                    ) - ship.p)
-                        .normalize();
-                    burst = (e, Some(to_b));
-                }
-            }
-        }
-    }
-    if now.warming && burst.1.is_none() {
-        burst = (0.0, Some(voyage.forward_at(v)));
-    }
-    for (flash, mut t, mut vis, material) in flashes.iter_mut() {
-        set(&mut vis, burst.1.is_some());
-        let Some(to_b) = burst.1 else {
-            continue;
-        };
-        let rim = Place {
-            sys: ship.sys,
-            p: ship.p + to_b * 4.6,
-        };
-        let (p, _) = at(rim);
-        let world = (now.turn * to_b).as_vec3();
-        t.translation = p;
-        if flash.cone {
-            t.rotation = Quat::from_rotation_arc(Vec3::Y, world);
-            t.scale = Vec3::new(1.0, 60.0, 1.0);
-        } else {
-            t.rotation = now.cam_rot;
-            t.scale = Vec3::splat(3.0);
-        }
-        let a = if flash.cone { 0.3 * burst.0 } else { burst.0 };
-        if let Some(m) = materials.get_mut(&material.0) {
-            m.base_color = m.base_color.with_alpha(a);
-        }
     }
     // the pee break's trickle and rings, in the landing's own frame (M41's kit frame)
     let pee = pee_at(voyage, v);

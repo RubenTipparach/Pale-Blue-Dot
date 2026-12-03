@@ -20,7 +20,6 @@
 // - `sight_x_m`: where along the run (m from its middle) the world's sight stands, its densest
 //   ruins or its town, if it has one: the run comes over it and the camera looks down at it
 //   (design 29).
-// - `photos`: the saucer takes its photographs low over this world (design 18 and 29).
 // - `spot`: where the pee break is (Sequoia's river bank, the kit's own frame, m); `pee_over_m`: how
 //   high the saucer hangs over it.
 (
@@ -57,7 +56,6 @@
             air_rgb: None,
             sky_rgb: None,
             night: false,
-            photos: true,
             sight_x_m: Some(0.0),
         ),
         (
