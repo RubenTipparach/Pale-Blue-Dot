@@ -639,10 +639,49 @@ one place the two meet, and it picks one).
 - **Pentagons.** The twelve pentagon cells have no opposite sides, so a
   level shaft cannot be set in one ("Needs a gearbox here"); a gearbox
   can, joining any of its five sides.
-- **A gearbox** is a block: a timber frame round two crossing wooden gears.
-  It joins whatever meets any of its six sides on its layer, and a vertical
-  shaft above or below it. It is how a run turns to another hex direction,
-  goes up or down a layer, or splits to two consumers.
+- **A gearbox** is a block. It joins whatever meets any of its six sides on
+  its layer, and a vertical shaft above or below it. It is how a run turns
+  to another hex direction, goes up or down a layer, or splits to two
+  consumers.
+- **How a gearbox looks and turns (2026-12-03, on the owner's notes on the
+  mockup).** The owner: "I dont really understand how these gears work
+  visually", then "the problem is that I can see, and they are
+  intersecting", then "ideal gear setup: gears arranged in a hexagon
+  pattern", then, on whether every side gets a gear, "just one attached to
+  the shaft". Read as follows (the layout below is this reading;
+  recommendation taken, ask only with screenshots, where it adds to those
+  words):
+  - **A hexagon round the cell.** A **crown wheel** lies flat in the middle
+    on an upright axle (a vertical shaft, up or down, goes through its hub).
+    Round its rim, a **pinion** faces each side **that has a shaft attached**
+    (the owner's answer: no gear on a side with no shaft), on a short stub
+    axle out through that side. Seen from above, the pinions sit 60 degrees
+    apart, a hexagon like the cell's. Every pinion meshes the crown only;
+    pinions never touch each other. A turn is shaft, pinion, crown, pinion,
+    shaft; a split is one pinion driving the crown and the crown driving the
+    rest.
+  - **Gears that mesh, never pass through each other.** They are bevel
+    gears whose cones share their apex at the cell's centre, at shaft
+    height: the crown's half-angle and a pinion's add up to 90 degrees, and
+    their pitch radii are in the ratio of their cogs (36 and 12 in the
+    mockup), so the pitch cones touch along one line. A cog's height is set
+    across that line with a 0.01 m clearance, a cog is narrower than a gap,
+    and each pinion is phased so a cog of one sits in a gap of the other;
+    with 36 cogs the six sides are 6 cogs apart, so one phase of the crown
+    suits every side. Speeds are in the ratio of the cogs (a pinion turns 3
+    times for the crown's once), so every shaft on the box turns at one
+    speed and they stay meshed.
+  - **The frame is low and open**: a hexagonal ring of six beams at shaft
+    height, a bearing hole in each beam a stub axle passes through, a post
+    at each corner, and a sole under the crown that holds its axle. Nothing
+    covers the gears.
+  - **Loss and recipe unchanged** (3% a gearbox, 15.5; 2 wooden gears and an
+    axle). The baked model (task 5.10) is this layout, with a pinion added
+    or taken away as shafts are joined or broken.
+  - **Checked in the mockup**: the page runs a check (to the console) that
+    no gear, axle, shaft, beam or post passes through another, and that
+    each pair keeps a cog in a gap at seven phases of its turn; it reports
+    none.
 - **What joins.** A shaft joins the two cells along its axis (the two layers
   for up); a gearbox joins all eight of its faces; a source or a consumer
   has **one shaft socket**, a side of its cell named by its record (a
@@ -656,6 +695,8 @@ one place the two meet, and it picks one).
   refused, "Needs a support". A trestle is a block (a timber post with a
   bearing cap, one layer), stacked one on another up to the shaft, as the
   Timberborn screenshots show the stilts; a trestle carries nothing itself.
+  The shaft lies in a half-round notch in a bearing block on the trestle's
+  cross beam, never through the beam, and its iron bands sit on its skin.
   Breaking a support that leaves a shaft unsupported drops that shaft as an
   item (it is not left floating), and the network splits as 15.5 says.
 - **Recipes** (workbench), from goods the game has:
