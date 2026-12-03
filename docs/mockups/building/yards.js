@@ -99,10 +99,13 @@
     if (["dry", "flooded", "open"].includes(Q.get("dock"))) ST.dock = Q.get("dock");
   }
   const VIEWS = {
-    shipyard: { tx: -1, ty: -3, tz: 1, yaw: -0.72, pitch: 0.62, dist: 52 },
-    hangar: { tx: 0, ty: 2.5, tz: -1, yaw: -0.55, pitch: 0.42, dist: 38 },
+    shipyard: { tx: -2, ty: -3, tz: 0, yaw: -0.42, pitch: 0.82, dist: 46 },
+    hangar: { tx: -1, ty: 2.5, tz: -2, yaw: -0.38, pitch: 0.36, dist: 30 },
     airship: { tx: 0, ty: 5, tz: 2, yaw: -0.58, pitch: 0.38, dist: 70 },
   };
+
+  // A narrow view (a phone held upright) stands further back, so the whole yard is in it.
+  const viewFor = (k, canvas) => { const v = { ...VIEWS[k] }, a = canvas.clientWidth / Math.max(1, canvas.clientHeight); if (a < 1.2) v.dist *= Math.min(1.9, Math.pow(1.35 / a, 0.75)); return v; };
 
   // ================================================================= the baked props
   // shipyard_props.glb, as the game ships it. Its images name the settlement textures by a path
@@ -163,11 +166,11 @@
       const P = m.geometry.attributes.position, N = m.geometry.attributes.normal, mw = m.matrixWorld, nm = new THREE.Matrix3().getNormalMatrix(mw), cl = [];
       for (let i = 0; i < P.count; i++) {
         const v = new THREE.Vector3().fromBufferAttribute(P, i).applyMatrix4(mw), nn = new THREE.Vector3().fromBufferAttribute(N, i).applyMatrix3(nm).normalize();
-        let k = cl.find(q => q.c.distanceTo(v) < 0.9 && q.n.dot(nn) > 0.7);
+        let k = cl.find(q => q.c.distanceTo(v) < 1.6 && q.n.dot(nn) > 0.7);
         if (!k) cl.push(k = { s: new THREE.Vector3(), c: v.clone(), n: nn.clone(), k: 0 });
         k.s.add(v); k.k++; k.c.copy(k.s).divideScalar(k.k);
       }
-      for (const q of cl) if (Math.abs(q.n.y) < 0.5) lights.push({ x: q.c.x + q.n.x * 0.7, y: q.c.y, z: q.c.z + q.n.z * 0.7, c: lin(0xffb05c), p: 0.9, R: 7 });
+      cl.filter(q => Math.abs(q.n.y) < 0.5).sort((a, b) => b.k - a.k).slice(0, 2).forEach(q => lights.push({ x: q.c.x + q.n.x * 0.7, y: q.c.y, z: q.c.z + q.n.z * 0.7, c: lin(0xffb05c), p: 1.0, R: 8 }));
     });
     return o;
   }
@@ -301,7 +304,7 @@
   function workLamp(G, lights, x, y, z) {
     const GS = new PBD.GeoSet(); PBD.lampPost(GS, x, y, z); PBD.addMeshes(GS, G);
     const lm = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.12, 0.3, 8), LAMPMAT); lm.position.set(x + 0.45, y + 2.26, z); G.add(lm);
-    lights.push({ x: x + 0.45, y: y + 2.3, z, c: lin(0xffc878), p: 1.5, R: 15 });
+    lights.push({ x: x + 0.45, y: y + 2.3, z, c: lin(0xffc878), p: 1.2, R: 16 });
   }
   // A lamp: the baked coping lamp, or the code-drawn lantern post if the props did not load.
   function lampPiece(lights, x, y, z, fx = 1, fz = 0) {
@@ -530,18 +533,24 @@
         break;
       }
       case "bench": {
-        const bx = G.x0 + 3.2, bz = G.z0 + 2.4;
+        const bx = G.ccx - 1.2, bz = G.z0 + 1.8;
         for (const [dx, dz] of [[-1.1, -0.38], [1.1, -0.38], [-1.1, 0.38], [1.1, 0.38]]) GS.box("timber", bx + dx, Y + 0.04, bz + dz, 0.12, 0.86, 0.12);
         GS.box("timber", bx, Y + 0.3, bz, 2.3, 0.08, 0.7); GS.box("plank", bx, Y + 0.9, bz, 2.6, 0.1, 1.0);
         GS.box("iron", bx + 1.0, Y + 1.0, bz + 0.42, 0.26, 0.16, 0.12);
         break;
       }
       case "mast": {
-        const mx = offX(...H.mast), mz = offZ(H.mast[1]), Hm = 16, acc = new Acc();
-        post(acc, mx, mz, Y, Y + Hm, 0.55, 0.32, 10, 1); post(acc, mx, mz, Y + Hm + 0.3, Y + Hm + 2.6, 0.38, 0.06, 10, 1);
+        // a braced iron tower: four legs leaning in, a ring every 3 m, a cross brace in each face
+        const mx = offX(...H.mast), mz = offZ(H.mast[1]), Hm = 16, acc = new Acc(), b0 = 1.5, b1 = 0.45;
+        const at = (y, sx, sz) => { const k = b0 + (b1 - b0) * (y - Y) / Hm; return [mx + sx * k, y, mz + sz * k]; };
+        const C4 = [[1, 1], [1, -1], [-1, -1], [-1, 1]];
+        for (const [sx, sz] of C4) beam(GS, "iron", at(Y, sx, sz), at(Y + Hm, sx, sz), 0.22, 0.22);
+        for (let y = Y + 3; y <= Y + Hm + 0.01; y += 3) for (let i = 0; i < 4; i++) beam(GS, "iron", at(y, ...C4[i]), at(y, ...C4[(i + 1) % 4]), 0.12, 0.14);
+        for (let y = Y; y < Y + Hm - 0.1; y += 3) for (let i = 0; i < 4; i++) beam(GS, "iron", at(y, ...C4[i]), at(Math.min(y + 3, Y + Hm), ...C4[(i + 1) % 4]), 0.08, 0.08);
+        post(acc, mx, mz, Y + Hm + 0.3, Y + Hm + 2.6, 0.38, 0.06, 10, 1);
         accMesh(acc, "iron", g);
         GS.prism("plank", "timber", [0, 1, 2, 3, 4, 5].map(k => [mx + 1.4 * Math.cos(k * Math.PI / 3), mz + 1.4 * Math.sin(k * Math.PI / 3)]), Y + Hm, Y + Hm + 0.3);
-        GS.prism("fieldstone", "fieldstone", [0, 1, 2, 3, 4, 5].map(k => [mx + 1.1 * Math.cos(k * Math.PI / 3 + 0.5), mz + 1.1 * Math.sin(k * Math.PI / 3 + 0.5)]), Y - 0.2, Y + 0.6);
+        for (const [sx, sz] of C4) GS.prism("fieldstone", "fieldstone", [0, 1, 2, 3, 4, 5].map(k => [mx + sx * b0 + 0.4 * Math.cos(k * Math.PI / 3), mz + sz * b0 + 0.4 * Math.sin(k * Math.PI / 3)]), Y - 0.2, Y + 0.35);
         lights.push({ x: mx, y: Y + Hm + 1.2, z: mz, c: lin(0xff5040), p: 1.2, R: 6 });
         const lm = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 8), new THREE.MeshBasicMaterial({ color: 0xff6a50 })); lm.position.set(mx, Y + Hm + 2.65, mz); g.add(lm);
         break;
@@ -568,7 +577,7 @@
     const hemi = new THREE.HemisphereLight(0xffffff, 0x1a1a22, 0.2); scene.add(hemi);
     const stars = (() => { const n = 900, p = new Float32Array(n * 3); let sd = 41; const rn = () => ((sd = (sd * 16807) % 2147483647) / 2147483647); for (let i = 0; i < n; i++) { const a = rn() * 6.283, e = 0.05 + rn() * 1.45; p[3 * i] = Math.cos(a) * Math.cos(e) * 400; p[3 * i + 1] = Math.sin(e) * 400; p[3 * i + 2] = Math.sin(a) * Math.cos(e) * 400; } const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(p, 3)); const m = new THREE.Points(g, new THREE.PointsMaterial({ color: 0xdfe6ff, size: 1.3, sizeAttenuation: false, fog: false, transparent: true })); scene.add(m); return m; })();
     const world = new THREE.Group(), ground = new THREE.Group(), water = new THREE.Group(); scene.add(world, ground, water);
-    C3 = { renderer, scene, camera, sun, hemi, stars, world, ground, water, canvas, ORB: { ...VIEWS[ST.yard] }, on: false };
+    C3 = { renderer, scene, camera, sun, hemi, stars, world, ground, water, canvas, ORB: null, on: false };
     // orbit: drag to turn, right-drag or two fingers to slide, wheel or pinch to come closer
     const pts = new Map(); let pair = null;
     const pairOf = () => { const [a, b] = [...pts.values()]; return { d: Math.hypot(a[0] - b[0], a[1] - b[1]), mx: (a[0] + b[0]) / 2, my: (a[1] + b[1]) / 2 }; };
@@ -600,7 +609,7 @@
       const cells = shipGround(), pieces = shipPieces(cells);
       for (const pc of pieces) { if (pc.dig) continue; pc.lights = []; pc.obj = shipObject(pc, pc.lights); }
       // the site's work lanterns, a cell out from the yard on the landward side and along it
-      for (const [x, z] of [[-22, -11.5], [-22, 11.5], [-4, -12.5], [-4, 12.5], [9, -12.5], [9, 12.5]]) workLamp(extra, lights0, x, cells.get(KC(nearestCell(x, z))).g, z);
+      for (const [x, z] of [[-19.5, -10.5], [-19.5, 10.5], [8.5, -11.2], [8.5, 11.2]]) workLamp(extra, lights0, x, cells.get(KC(nearestCell(x, z))).g, z);
       const stages = [{ key: "clear", name: "Clear the dig site" }, { key: "structure", name: "Build the yard" }, { key: "scaffold", name: "Build the scaffolding" }];
       const weights = [1, 1, 1];
       Y = { kind, cells, pieces, stages, weights, lights0, ready: "Shipyard ready" };
@@ -687,17 +696,22 @@
   function applyTime() {
     const { scene, sun, hemi, stars } = C3, c = new THREE.Color(ST.night ? 0x0e1424 : 0x9fc6e2);
     scene.background = c; scene.fog.color.copy(c);
-    if (ST.night) { sun.color.set(0x8fa6d8); sun.intensity = 0.07; hemi.intensity = 0.02; hemi.color.set(0x34405a); hemi.groundColor.set(0x1a1a22); }
+    if (ST.night) { sun.color.set(0x8fa6d8); sun.intensity = 0.1; hemi.intensity = 0.035; hemi.color.set(0x34405a); hemi.groundColor.set(0x1a1a22); }
     else { sun.color.set(0xfff0d8); sun.intensity = 1.4; hemi.intensity = 0.45; hemi.color.set(0xc8dcea); hemi.groundColor.set(0x5a5040); }
-    PBD.LU.uLamp.value = ST.night ? 1.2 : 0; LAMPMAT.color.set(ST.night ? 0xffd9a0 : 0x6a655a); stars.material.opacity = ST.night ? 1 : 0;
+    PBD.LU.uLamp.value = ST.night ? 1.05 : 0; LAMPMAT.color.set(ST.night ? 0xffd9a0 : 0x6a655a); stars.material.opacity = ST.night ? 1 : 0;
     for (const m of GLOW) m.emissive.setScalar(ST.night ? 1.8 : 0);
   }
 
   // ================================================================= the loop
+  // Textures arrive after the first draw: draw again as each one lands, and for a moment after
+  // any change (the atlas tiles are cut onto canvases when the sheet loads).
+  let settle = 0;
+  { const M = THREE.DefaultLoadingManager, prev = M.onProgress; M.onProgress = (...a) => { need = true; if (prev) prev(...a); }; }
   function frame() {
     if (TAB !== "yards") { C3.on = false; return; }
-    if (need) {
-      need = false;
+    if (need) settle = 30;
+    if (settle > 0) {
+      need = false; settle--;
       const O = C3.ORB, cp = Math.cos(O.pitch), cam = C3.camera;
       cam.position.set(O.tx + Math.sin(O.yaw) * cp * O.dist, O.ty + Math.sin(O.pitch) * O.dist, O.tz + Math.cos(O.yaw) * cp * O.dist); cam.lookAt(O.tx, O.ty, O.tz);
       C3.sun.target.position.set(O.tx, 0, O.tz); C3.sun.position.set(O.tx, 0, O.tz).add(ST.night ? SUN_NIGHT : SUN_DAY);
@@ -709,6 +723,7 @@
   function show() {
     if (!C3) init();
     resize();
+    if (!C3.ORB) C3.ORB = viewFor(ST.yard, C3.canvas);
     const go = () => {
       if (built !== ST.yard) { built = ST.yard; makeYard(); }
       apply();
@@ -716,7 +731,7 @@
     };
     if (!propsTried) { hudLoading(); loadProps(go); } else go();
   }
-  function pickYard(k) { ST.yard = k; if (C3) { C3.ORB = { ...VIEWS[k] }; if (propsTried) { built = k; makeYard(); apply(); } } else hud(); }
+  function pickYard(k) { ST.yard = k; if (C3) { C3.ORB = viewFor(k, C3.canvas); if (propsTried) { built = k; makeYard(); apply(); } } else hud(); }
 
   // ================================================================= controls
   function stageLine(n, finished, dock) {
