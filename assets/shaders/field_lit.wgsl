@@ -72,6 +72,9 @@ struct Scene {
     cut: array<vec4<f32>, 2>,
     // `memory-leak`: the reef's surge clock (x), read by `sway_vertex.wgsl`.
     sway: vec4<f32>,
+    // `moonlight`: the first moon's way (w one while the cascades are its),
+    // its light (w its spread), then the second's.
+    moons: array<vec4<f32>, 4>,
 }
 
 // How far round the site the cutaway cuts (`build_view::CUT_REACH_M`).
@@ -467,7 +470,8 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     let n = pbr_input.N;
     let facing = max(dot(n, sun), 0.0);
     var shadow = 1.0;
-    if facing > 0.0 && max(seen.x, max(seen.y, seen.z)) > 0.0 && (!aloft || elevation > 0.02) {
+    if facing > 0.0 && max(seen.x, max(seen.y, seen.z)) > 0.0 && (!aloft || elevation > 0.02)
+        && scene.moons[0].w < 0.5 {
         // `lighting-model` L3: `model.w` the sun's apparent radius, already
         // widened by the cover (zero: today's filter).
         shadow = sun_shadow_soft(sun_map, sun_cmp, sun_cascades, body, pbr_input.world_normal,
@@ -475,6 +479,27 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     }
     // The sun where it is up, the sky reaches and the cascades see it.
     let sun_up = seen * sky * shadow;
+    // The moons (`moonlight` design 5), on the ground's rule: each by its
+    // facing, cut at its own horizon, the first through the cascades while
+    // they are its, through the sky that reaches and the cover.
+    var moon = vec3<f32>(0.0);
+    if !aloft {
+        for (var k = 0u; k < 2u; k++) {
+            let rgb = scene.moons[2u * k + 1u].xyz;
+            let dir = scene.moons[2u * k].xyz;
+            let lit_by = max(dot(n, dir), 0.0) * smoothstep(-0.0145, 0.02, dot(up, dir));
+            if lit_by <= 0.0 || max(rgb.x, max(rgb.y, rgb.z)) <= 0.0 {
+                continue;
+            }
+            var shade = 1.0;
+            if k == 0u && scene.moons[0].w > 0.5 {
+                shade = sun_shadow_soft(sun_map, sun_cmp, sun_cascades, body, pbr_input.world_normal,
+                    scene.moons[1].w, dot(pbr_input.world_normal, dir));
+            }
+            moon += rgb * lit_by * shade;
+        }
+        moon *= sky * (1.0 - 0.85 * scene.model.y);
+    }
     // The city's glow from below (design 31), on what faces down most.
     let city = base_glow_weight(n, up) * field.aloft[1].xyz;
     let base = pbr_input.material.base_color.rgb;
@@ -512,7 +537,7 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
             // the world and its air leave of it.
             let star = select(sun_air(elevation),
                 field.aloft[0].xyz / SUN_NORM * SUN_NOW * scene.sway.yzw, aloft);
-            lit = base * (amb + star * facing * sky * shadow + bounce + city);
+            lit = base * (amb + star * facing * sky * shadow + bounce + city + moon);
         }
         let own = base * room_lights(body, n, 1.0 - daylight);
         // Lit windows (`GlowsAtNight`, intro-cutscene 23y): the material's
@@ -560,7 +585,7 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
                 pbr_input.material.perceptual_roughness, sky);
         }
         out.color = vec4<f32>(out.color.rgb * sun_up + ambient * (vec3(1.0) - sun_up) + mirrored + lamp
-            + base * city,
+            + base * city + base * (1.0 - pbr_input.material.metallic) * moon,
             out.color.a);
     }
     out.color = vec4<f32>(out.color.rgb + BUILD_EDGE * (build_glow * BUILD_EDGE_GAIN), out.color.a);

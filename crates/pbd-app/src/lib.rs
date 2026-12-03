@@ -62,6 +62,7 @@ pub mod mips;
 pub mod missions;
 #[cfg(feature = "desktop")]
 pub mod models;
+pub mod moonlight;
 #[cfg(feature = "desktop")]
 pub mod motion_trace;
 pub mod net_play;

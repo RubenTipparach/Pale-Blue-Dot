@@ -391,6 +391,7 @@ fn params(count: usize, camera_height: f32, half_width: f32) -> PlanetParams {
         shake: UVec4::ZERO,
         carried: [Vec4::ZERO; 2 * crate::carried_light::MAX_CARRIED_LIGHTS],
         sun_tint: Vec4::ONE,
+        moons: [Vec4::ZERO; 4],
     }
 }
 

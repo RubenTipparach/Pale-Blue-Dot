@@ -282,6 +282,19 @@ fn dress_cameras(
 /// scene's mean luminance off a mid-dark ground (albedo 0.25) under the sky,
 /// the sun and the lamps at the eye, against `exposure_key`.
 pub fn target_ev(settings: &LightingSettings, e: f32, cover: f32, sky: f32, block: f32) -> f32 {
+    target_ev_lit(settings, e, cover, sky, block, 0.0)
+}
+
+/// [`target_ev`] with the moons' light on an upward face at the eye
+/// (`moon`, its luminance; `moonlight` design 7), counted as the sun's is.
+pub fn target_ev_lit(
+    settings: &LightingSettings,
+    e: f32,
+    cover: f32,
+    sky: f32,
+    block: f32,
+    moon: f32,
+) -> f32 {
     let cover = cover.clamp(0.0, 1.0);
     let sky = sky.clamp(0.0, 1.0);
     let sh = crate::planet::sky_sh_pair(e);
@@ -293,7 +306,10 @@ pub fn target_ev(settings: &LightingSettings, e: f32, cover: f32, sky: f32, bloc
     let lamp =
         luma(pbd_core::light::lamp_light(block)) * pbd_core::light::lamp_share(sky, daylight);
     let mean = 0.25
-        * (luma(up) * sky + luma(sun) * e.max(0.0) * (1.0 - 0.85 * cover) * sky * 0.5 + lamp * 0.6)
+        * (luma(up) * sky
+            + luma(sun) * e.max(0.0) * (1.0 - 0.85 * cover) * sky * 0.5
+            + moon * (1.0 - 0.85 * cover) * sky * 0.5
+            + lamp * 0.6)
         + 1e-5;
     let night = 1.0 - smooth(-0.12, 0.02, e);
     let top = settings.exposure_max_ev - settings.night_ev_cut * night;
@@ -312,6 +328,7 @@ fn meter_and_grade(
     contact: Option<Res<PlanetContact>>,
     mut cameras: Query<(&Camera, &GlobalTransform, &mut ToneGrade, &mut Eye)>,
     mut sky_light_now: ResMut<SkyLight>,
+    moonlight: Option<Res<crate::moonlight::Moonlight>>,
 ) {
     let (Some(sun), Some(frame)) = (sun, frame) else {
         return;
@@ -334,7 +351,11 @@ fn meter_and_grade(
             lamp_glow: settings.lamp_glow,
             shadow_spread: settings.shadow_spread() * (1.0 + settings.shadow_cover_soften * cover),
         };
-        let target = target_ev(&settings, e, cover, sky, block);
+        let moon = moonlight.as_deref().map_or(0.0, |m| {
+            m.on(position.normalize_or(Vec3::Y))
+                .dot(Vec3::new(0.2126, 0.7152, 0.0722))
+        });
+        let target = target_ev_lit(&settings, e, cover, sky, block, moon);
         if eye.primed {
             let step = settings.adapt_ev_per_s * time.delta_secs();
             eye.ev += (target - eye.ev).clamp(-step, step);
@@ -348,7 +369,7 @@ fn meter_and_grade(
         // frame, so a run can show how far and how fast it swings.
         if std::env::var_os("PBD_EV_LOG").is_some() {
             info!(
-                "EYE ev={:.3} target={:.3} e={e:.3} night={night:.2} sky={sky:.3} block={block:.3}",
+                "EYE ev={:.3} target={:.3} e={e:.3} night={night:.2} sky={sky:.3} block={block:.3} moon={moon:.4}",
                 eye.ev, target
             );
         }

@@ -70,6 +70,7 @@ struct Params {
     shake: vec4<u32>,          // `tree-punch-shake`: x the worked tree's id, y its last hit's time (f32 bits), z one once hit, w spare
     carried: array<vec4<f32>,8>, // `glowing-mushrooms`: the carried lights, two a light (`carried_light`)
     sun_tint: vec4<f32>,       // `intro-cutscene` 23y: the world's star's tint on its light (ones on Tenebris)
+    moons: array<vec4<f32>,4>, // `moonlight`: the first moon's way (w one while the cascades are its), its light (w its spread), the second's
 }
 // The weather maps (`planet_weather.rs`): cover, cloud top, rain and optical
 // depth per place, the wind aloft, the overlay; one sampler.
@@ -99,6 +100,29 @@ fn cloud_sun(p: vec3<f32>, sun: vec3<f32>) -> f32 {
     let w = cloud_map_smooth(weather_cloud, weather_sampler, at);
     let blocked = clamp(w.x, 0.0, 1.0) * (1.0 - exp(-max(w.w, 0.0) * 0.25));
     return 1.0 - strength * blocked;
+}
+
+// `moonlight` (design 5): the moons' light on a face at `p` turned `n`, its
+// up `radial`: each moon by its facing, cut at its own horizon here as the
+// sun is, through the cloud toward it, the first through the cascades while
+// they are its (`moons[0].w`), its spread widened by `soften`.
+fn moon_light(p: vec3<f32>, n: vec3<f32>, radial: vec3<f32>, soften: f32) -> vec3<f32> {
+    var light = vec3(0.0);
+    for (var k = 0u; k < 2u; k++) {
+        let rgb = params.moons[2u*k + 1u].xyz;
+        if max(rgb.x, max(rgb.y, rgb.z)) <= 0.0 { continue; }
+        let dir = params.moons[2u*k].xyz;
+        let facing = max(dot(n, dir), 0.0)*smoothstep(-0.0145, 0.02, dot(radial, dir));
+        if facing <= 0.0 { continue; }
+        var shade = 1.0;
+#ifndef TERRAIN_OFF_SHADOW
+        if k == 0u && params.moons[0].w > 0.5 {
+            shade = sun_shadow_soft(sun_map, sun_cmp, sun_cascades, p, n, params.moons[1].w*soften, dot(n, dir));
+        }
+#endif
+        light += rgb*facing*shade*cloud_sun(p, dir);
+    }
+    return light;
 }
 
 // Over a cell's half-width: a tree has faded out before its cell's centre
@@ -3539,10 +3563,11 @@ fn reflect_trace(origin: vec3<f32>, dir: vec3<f32>, start: u32, sun: vec3<f32>,
                     vec3(0.006, 0.008, 0.011));
                 var key = vec3(0.0);
                 let facing = max(dot(hn, sun), 0.0)*smoothstep(-0.0145, 0.02, e);
-                if facing > 0.0 {
+                if facing > 0.0 && params.moons[0].w < 0.5 {
                     key = sun_air(e)*facing*cloud_sun(p, sun)
                         *sun_shadow_soft(sun_map, sun_cmp, sun_cascades, p, hn, 0.0, facing)*field.x;
                 }
+                key += moon_light(p, hn, up, 1.0)*field.x;
                 let lamps = TORCH_TINT*(lamp_strength(field.y)*TORCH_GAIN)*lamp_share(field.x, daylight);
                 col = alb*(amb + key + lamps);
             }
@@ -3963,7 +3988,8 @@ fn shade_terrain(input: VertexOut) -> vec4<f32> {
     let sunlight = smoothstep(-0.0145,0.02,sun_elevation);
     let facing = max(dot(n,sun),0.0)*sunlight;
     var shade = 1.0;
-    if facing > 0.0 {
+    // The cascades are the sun's only while no moon casts (`moonlight` design 4).
+    if facing > 0.0 && params.moons[0].w < 0.5 {
         // `lighting-model` L3: `light.z` is the sun's apparent radius as a
         // tangent (zero: today's filter), wider under the cover over this
         // face, so an overcast day softens its shadows (`light.w`).
@@ -4344,7 +4370,8 @@ fn shade_terrain(input: VertexOut) -> vec4<f32> {
         // fill: the sky's own light says what a wall and a cap get.
         let amb = max(max(sh_irradiance(sky_frame(n, radial, sun), here_cover), vec3(0.0))*skylight,
             vec3(0.006, 0.008, 0.011));
-        face_light = amb + sun_air(sun_elevation)*max(dot(n,sun),0.0)*sun_dim*shade*skylight;
+        face_light = amb + sun_air(sun_elevation)*max(dot(n,sun),0.0)*sun_dim*shade*skylight
+            + moon_light(input.position, n, radial, 1.0 + params.light.w*here_cover)*skylight;
         color = albedo*face_light;
         // L4: the sun thrown back off the faces round this one (baked in the
         // field), as dim as the cloud makes the sun here. The field does not
@@ -4675,8 +4702,14 @@ fn shade_terrain(input: VertexOut) -> vec4<f32> {
             // sheen; hidden where the reflection finds a surface in front of it.
             let a_key = max(a,0.02+0.25*here_cover);
             let key = sun_air(sun_elevation)*sun_dim*sunlight;
-            let glint = min(spec_light(wet_n,toward_camera,sun,key*3.14159,a_key),vec3(3.))
+            var glint = min(spec_light(wet_n,toward_camera,sun,key*3.14159,a_key),vec3(3.))
                 *shade*wet;
+            // The first moon's glint too (`moonlight`), cut at its horizon.
+            if params.moons[1].y > 0. {
+                let mdir = params.moons[0].xyz;
+                let mkey = params.moons[1].xyz*smoothstep(-0.0145,0.02,dot(radial,mdir));
+                glint += min(spec_light(wet_n,toward_camera,mdir,mkey*3.14159,a_key),vec3(3.))*wet;
+            }
             color += glint*(1.-hit.a);
             // Each lamp's own highlight, where its light reaches this face (the
             // field's block channel says so: none through a wall).

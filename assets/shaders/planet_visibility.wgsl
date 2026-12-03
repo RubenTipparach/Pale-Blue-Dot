@@ -62,6 +62,7 @@ struct Params {
     shake: vec4<u32>,          // `tree-punch-shake`, unread here
     carried: array<vec4<f32>,8>, // `glowing-mushrooms`, unread here
     sun_tint: vec4<f32>,       // `intro-cutscene` 23y: the world's star's tint on its light (ones on Tenebris)
+    moons: array<vec4<f32>,4>, // `moonlight`: the first moon's way (w one while the cascades are its), its light (w its spread), the second's
 }
 fn base_level() -> u32 { return u32(params.lod.w); }
 fn finest_level() -> u32 { return base_level() + 4u; }

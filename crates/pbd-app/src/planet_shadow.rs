@@ -209,13 +209,14 @@ fn create_maps(
 const JUMP_COS: f32 = 0.999_983;
 
 /// Fit the cascades to the camera, after it has moved.
-fn fit_cascades(
+pub(crate) fn fit_cascades(
     cameras: Query<(&Camera, &GlobalTransform, &Projection), With<Camera3d>>,
     frame: Option<Res<PlanetRenderFrame>>,
     sun: Option<Res<crate::sky::Sun>>,
     settings: Res<ShadowSettings>,
     quality: Option<Res<crate::config::SunShadowQuality>>,
     mut cascades: ResMut<SunCascades>,
+    moonlight: Option<Res<crate::moonlight::Moonlight>>,
 ) {
     let quality = quality.map(|q| q.0).unwrap_or_default();
     let (Some(frame), Some(sun)) = (frame, sun) else {
@@ -231,7 +232,9 @@ fn fit_cascades(
     let Projection::Perspective(lens) = projection else {
         return;
     };
-    let toward = sun.direction();
+    // One caster at a time (`moonlight` design 4): the sun, or at night the
+    // brighter moon over the eye's horizon.
+    let toward = moonlight.map_or(sun.direction(), |m| m.shadow_toward(sun.direction()));
     let view = fit::View {
         eye: transform.translation().as_dvec3() - frame.center,
         forward: transform.forward().as_dvec3(),
@@ -273,6 +276,7 @@ impl Plugin for SunShadowPlugin {
                 ExtractResourcePlugin::<TownCasters>::default(),
             ))
             .add_systems(Startup, (create_maps, load_module))
+            .add_plugins(crate::moonlight::MoonlightPlugin)
             .add_systems(
                 PostUpdate,
                 fit_cascades

@@ -278,6 +278,10 @@ pub struct IntroBlack;
 #[derive(Component)]
 pub struct IntroSaucer;
 
+/// How many days ahead the cutscene looks for its moonlit night
+/// (`moonlight` design 8): more than Lantern's month of about nine.
+const MOONLIT_SEARCH_DAYS: f32 = 10.0;
+
 /// Start it: the black hold, the screen, the clock held, the voyage planned
 /// from the walker's place.
 #[allow(clippy::too_many_arguments)]
@@ -318,15 +322,23 @@ pub fn start(
         });
     // Asleep at night (design 30): a start with daylight at the camp is
     // moved on to its darkest hour before the voyage is planned round it.
+    // A moonlit night (`moonlight` design 8): the hour within the next ten
+    // days at which the moons light the camp most with the sun well down
+    // (Lantern high and near full), the darkest hour where none would.
     let camp_dir = camp.normalize().as_vec3();
-    if sun.clock.daylight(camp_dir) > 0.0 {
-        let secs = sun.clock.to_darkest(camp_dir);
-        sun.clock.advance(secs);
-        info!(
-            "INTRO night: the clock on {secs:.0} s to {:.2} at the camp",
-            sun.clock.hour()
-        );
-    }
+    let secs = pbd_core::moonlight::to_moonlit_night(
+        &aubade.0,
+        sun.clock,
+        camp_dir,
+        camp.length(),
+        MOONLIT_SEARCH_DAYS,
+    );
+    sun.clock.advance(secs);
+    info!(
+        "INTRO night: the clock on {secs:.0} s to day {} {:.2} at the camp, moonlit",
+        sun.clock.day(),
+        sun.clock.hour()
+    );
     let clock = sun.clock;
     let turn = clock.sky_from_system().as_dquat();
     let start = Start {

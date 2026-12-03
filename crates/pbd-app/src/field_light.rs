@@ -312,6 +312,8 @@ pub struct FieldView {
     /// GPU"): x the sun clock's seconds, wrapped at an hour, read by
     /// `sway_vertex.wgsl`.
     pub sway: Vec4,
+    /// `moonlight`: the moons' light ([`crate::moonlight::Moonlight::packed`]).
+    pub moons: [Vec4; 4],
 }
 
 /// Bytes of a run of vec4s as WGSL lays them out in storage: packed, 16 a
@@ -358,7 +360,7 @@ impl LightRow {
 }
 
 impl FieldView {
-    const BYTES: u64 = (24 + 2 * crate::carried_light::MAX_CARRIED_LIGHTS as u64) * 16;
+    const BYTES: u64 = (28 + 2 * crate::carried_light::MAX_CARRIED_LIGHTS as u64) * 16;
     fn bytes(&self) -> Vec<u8> {
         vec4_bytes(
             [&self.centre, &self.sun, &self.model]
@@ -366,7 +368,8 @@ impl FieldView {
                 .chain(self.sky_sh.iter())
                 .chain(self.carried.iter())
                 .chain(self.cut.iter())
-                .chain(std::iter::once(&self.sway)),
+                .chain(std::iter::once(&self.sway))
+                .chain(self.moons.iter()),
         )
     }
 }
@@ -1170,6 +1173,7 @@ fn light_from_the_field(
         Option<Res<SealedView>>,
         Query<&ChildOf>,
     ),
+    moonlight: Option<Res<crate::moonlight::Moonlight>>,
 ) {
     let sealed = sealed.is_some_and(|s| s.0);
     let now_s = time.map_or(0.0, |t| t.elapsed_secs());
@@ -1204,6 +1208,9 @@ fn light_from_the_field(
             let tint = crate::sky::air_now().sun;
             Vec4::new(sway_clock, tint.x, tint.y, tint.z)
         },
+        moons: moonlight
+            .as_deref()
+            .map_or([Vec4::ZERO; 4], crate::moonlight::Moonlight::packed),
     };
     let key = match (&fine, &contact) {
         (Some(fine), Some(contact)) => (

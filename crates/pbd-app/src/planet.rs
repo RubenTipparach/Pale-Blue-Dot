@@ -1118,6 +1118,11 @@ struct PlanetParams {
     // (ones on Tenebris). Last, so the passes that do not read it declare
     // the struct without it.
     sun_tint: Vec4,
+    // `moonlight`: the moons' light (`moonlight::Moonlight::packed`): the
+    // first's way (w one while it casts through the cascades), its light
+    // (w its spread), then the second's. After `sun_tint`, for the same
+    // reason.
+    moons: [Vec4; 4],
 }
 
 /// Words of one half of the light buffer: a level per cell, four to a word,
@@ -2258,6 +2263,7 @@ fn prepare_views(
     frame: Res<PlanetRenderFrame>,
     tunables: Tunables,
     weather: Res<crate::weather::Weather>,
+    moonlight: Option<Res<crate::moonlight::Moonlight>>,
     mut views: Query<(Entity, &ExtractedView, Option<&mut PlanetViewGpu>), With<Msaa>>,
 ) {
     let water_settings = &tunables.water;
@@ -2627,6 +2633,9 @@ fn prepare_views(
                 crate::carried_light::CarriedLights::packed,
             ),
             sun_tint: crate::sky::air_now().sun.extend(1.0),
+            moons: moonlight
+                .as_deref()
+                .map_or([Vec4::ZERO; 4], crate::moonlight::Moonlight::packed),
             // w: there is a history to read, so not while the capture is off,
             // nor the frame it comes back on (REFLECTIONS raised from OFF):
             // the history is then of a frame from before (`reflection-quality`

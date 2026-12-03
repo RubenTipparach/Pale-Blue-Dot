@@ -51,6 +51,7 @@ pub mod locale;
 pub mod log_drive;
 pub mod map;
 pub mod missions;
+pub mod moonlight;
 pub mod mountain;
 pub mod net;
 pub mod night_lights;
