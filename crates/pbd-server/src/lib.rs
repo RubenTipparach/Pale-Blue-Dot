@@ -29,6 +29,7 @@ use pbd_core::edits::{Edit, Edits};
 use pbd_core::inventory::{Item, Slots};
 use pbd_core::missions::crew::{CrewChain, CrewProgress, Hand};
 use pbd_core::missions::{Happened, Kind, item_code};
+use pbd_core::net::ledger::CatchUp;
 use pbd_core::net::ledger::{Ledger, Sequenced};
 use pbd_core::net::protocol::{
     Change, JoinRefusal, Refusal, Request, ToClient, ToServer, Versions, agree,
@@ -809,6 +810,25 @@ impl Server {
                         bytes: snap.bytes,
                     },
                 );
+            }
+            ToServer::ResyncSince { region, since } => {
+                // Only what changed after `since`, or the region whole when
+                // the ledger no longer remembers that far or the whole is
+                // smaller (`edit-deltas` design 3).
+                let message = match store.ledger().catch_up(region, since, store.edits()) {
+                    CatchUp::Delta { since, seq, bytes } => ToClient::Delta {
+                        region,
+                        since,
+                        seq,
+                        bytes,
+                    },
+                    CatchUp::Whole(snap) => ToClient::Snapshot {
+                        region,
+                        seq: snap.seq,
+                        bytes: snap.bytes,
+                    },
+                };
+                self.send(To::Player(player), message);
             }
             // Subscription, presence, transactions and chat come with their
             // tasks (6.3, 8.1, 8.5).

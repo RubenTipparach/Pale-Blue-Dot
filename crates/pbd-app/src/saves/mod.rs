@@ -382,6 +382,13 @@ struct Outgoing {
     /// Regions to ask for whole, and those asked for and not yet sent.
     resync: Vec<u32>,
     resync_waiting: std::collections::BTreeSet<u32>,
+    /// Each region's last sequence at which its digest matched the
+    /// server's (`edit-deltas`): what a resync asks to be caught up from.
+    agreed: BTreeMap<u32, u64>,
+    /// Regions caught up by a delta since they last matched: asked again,
+    /// they are asked for whole, so a delta that did not mend a region is
+    /// never asked for twice.
+    delta_tried: std::collections::BTreeSet<u32>,
     /// The world clock the server last sent, s (design 15.8), not yet taken.
     clock_s: Option<f64>,
     /// Each power network's share as the server last sent it
@@ -1175,7 +1182,31 @@ impl WorldSave {
     /// tier must be brought round to: the snapshot's, and each cleared layer
     /// the snapshot does not name back to what the seed made it.
     pub fn take_snapshot(&mut self, region: u32, seq: u64, edits: &[Edit]) -> Vec<Edit> {
-        let in_region = |cell: u32| pbd_core::cell_key::region::of_key(cell) == Some(region);
+        self.replace_cells(region, seq, edits, None)
+    }
+
+    /// The cells of a region changed since `since`, whole, as of `seq`
+    /// (`edit-deltas`): each named cell this game holds is cleared and set
+    /// to the delta's; the rest of the region is left. Returns the edits for
+    /// the tier, as [`WorldSave::take_snapshot`] does.
+    pub fn take_delta(&mut self, region: u32, seq: u64, edits: &[Edit]) -> Vec<Edit> {
+        let mut keys: Vec<u32> = edits.iter().map(|e| e.cell).collect();
+        keys.dedup();
+        self.replace_cells(region, seq, edits, Some(&keys))
+    }
+
+    /// Replace `region`'s cells (all of them, or only `only`) with `edits`.
+    fn replace_cells(
+        &mut self,
+        region: u32,
+        seq: u64,
+        edits: &[Edit],
+        only: Option<&[u32]>,
+    ) -> Vec<Edit> {
+        let in_region = |cell: u32| {
+            pbd_core::cell_key::region::of_key(cell) == Some(region)
+                && only.is_none_or(|keys| keys.contains(&cell))
+        };
         let mut cleared: Vec<Edit> = self
             .edits
             .all()
@@ -1192,7 +1223,11 @@ impl WorldSave {
         }
         let mut keys: Vec<u32> = edits.iter().map(|e| e.cell).collect();
         keys.dedup();
-        self.ledger.resync(region, seq, &keys, &self.edits);
+        if only.is_some() {
+            self.ledger.patch(region, seq, &keys, &self.edits);
+        } else {
+            self.ledger.resync(region, seq, &keys, &self.edits);
+        }
         // A cleared layer the snapshot does not name goes back to the seed's.
         cleared.retain(|c| !edits.iter().any(|e| e.cell == c.cell && e.layer == c.layer));
         let terrain = crate::planet::terrain_config();
@@ -1230,6 +1265,10 @@ impl WorldSave {
             return;
         };
         let reached = out.server_seq.get(&region).copied().unwrap_or(0) == seq;
+        if reached && mine == digest {
+            out.agreed.insert(region, seq);
+            out.delta_tried.remove(&region);
+        }
         if reached
             && mine != digest
             && !out.resync_waiting.contains(&region)
@@ -1239,14 +1278,30 @@ impl WorldSave {
         }
     }
 
-    /// The regions to ask for whole, now waiting for their snapshots.
-    pub fn take_resyncs(&mut self) -> Vec<u32> {
+    /// The regions to ask for, now waiting for their answers, each with the
+    /// sequence to be caught up from (`edit-deltas`): the last one it agreed
+    /// with the server at, unless a delta was already tried since, or there
+    /// is none (then `None`: the region whole).
+    pub fn take_resyncs(&mut self) -> Vec<(u32, Option<u64>)> {
         let Some(out) = self.outgoing.as_mut() else {
             return Vec::new();
         };
         let asked = std::mem::take(&mut out.resync);
         out.resync_waiting.extend(asked.iter().copied());
         asked
+            .into_iter()
+            .map(|region| {
+                let since = out
+                    .agreed
+                    .get(&region)
+                    .copied()
+                    .filter(|_| !out.delta_tried.contains(&region));
+                if since.is_some() {
+                    out.delta_tried.insert(region);
+                }
+                (region, since)
+            })
+            .collect()
     }
 
     /// The world clock the server sent (design 15.8).
@@ -2113,6 +2168,75 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
     }
 
+    /// `edit-deltas`: a joined game that agreed with the server at a
+    /// sequence and then went wrong asks to be caught up from there, folds
+    /// in only the changed cells and matches again; a delta that did not
+    /// mend it is followed by a whole ask.
+    #[test]
+    fn a_region_wrong_after_it_agreed_is_caught_up_by_a_delta() {
+        let (cell, top) = dry_tops(1)[0];
+        let region = pbd_core::cell_key::region::of_key(cell).unwrap();
+        let dig = |layer| Edit {
+            cell,
+            layer,
+            material: Material::Air,
+        };
+        let mut server_edits = Edits::new();
+        let mut server_ledger = Ledger::default();
+        let mut joined = WorldSave::memory_only();
+        joined.join_remote();
+        // The region's other work: neighbours dug before, which the delta
+        // need not carry.
+        let mut a = pbd_core::cell_key::unpack(cell).unwrap();
+        let mut earlier: Vec<Edit> = Vec::new();
+        for n in 1..8 {
+            a.i ^= n;
+            if let Some(k) = pbd_core::cell_key::key(a)
+                .filter(|&k| pbd_core::cell_key::region::of_key(k) == Some(region))
+            {
+                earlier.push(Edit {
+                    cell: k,
+                    ..dig(top)
+                });
+            }
+            a.i ^= n;
+        }
+        assert!(earlier.len() >= 3);
+        earlier.push(dig(top));
+        earlier.push(dig(top - 1));
+        for (n, &edit) in earlier.iter().enumerate() {
+            server_edits.set(edit);
+            server_ledger.accept(edit, &server_edits);
+            joined.take_change(region, n as u64 + 1, edit);
+        }
+        let agreed = earlier.len() as u64;
+        joined.hear_digest(region, agreed, server_ledger.digest(region));
+        assert!(joined.take_resyncs().is_empty(), "agreed");
+        // The next change on the server; this game took a wrong one in its
+        // place.
+        server_edits.set(dig(top - 2));
+        server_ledger.accept(dig(top - 2), &server_edits);
+        joined.take_change(region, agreed + 1, dig(top - 7));
+        let digest = server_ledger.digest(region);
+        joined.hear_digest(region, agreed + 1, digest);
+        assert_eq!(joined.take_resyncs(), vec![(region, Some(agreed))]);
+        let pbd_core::net::ledger::CatchUp::Delta { seq, bytes, .. } =
+            server_ledger.catch_up(region, agreed, &server_edits)
+        else {
+            panic!("a delta")
+        };
+        let (_, edits) = pbd_core::net::digest::snapshot_edits(&bytes).unwrap();
+        joined.take_delta(region, seq, &edits);
+        assert_eq!(joined.ledger().digest(region), digest);
+        assert_eq!(joined.edits.for_cell(cell), server_edits.for_cell(cell));
+        // Wrong again before it next agrees: whole this time.
+        joined.take_change(region, agreed + 2, dig(top - 9));
+        server_edits.set(dig(top - 3));
+        server_ledger.accept(dig(top - 3), &server_edits);
+        joined.hear_digest(region, agreed + 2, server_ledger.digest(region));
+        assert_eq!(joined.take_resyncs(), vec![(region, None)]);
+    }
+
     /// `multiplayer` design 29: a joined game whose copy of a region is
     /// wrong asks for it once when the server's digest says so, not while
     /// it is behind in sequence; the snapshot replaces the region whole and
@@ -2145,7 +2269,7 @@ mod tests {
         joined.take_change(region, 2, dig(top - 1));
         joined.hear_digest(region, seq, digest);
         joined.hear_digest(region, seq, digest);
-        assert_eq!(joined.take_resyncs(), vec![region], "asked once");
+        assert_eq!(joined.take_resyncs(), vec![(region, None)], "asked once");
         joined.hear_digest(region, seq, digest);
         assert!(joined.take_resyncs().is_empty(), "not again while waiting");
         let snap = server_ledger.snapshot(region, &server_edits);

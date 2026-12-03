@@ -205,6 +205,24 @@ impl Regions {
         encode(region, &cells)
     }
 
+    /// The canonical bytes of only the cells of `region` among `keys`
+    /// (`edit-deltas`): the same encoding as a snapshot, of a subset, which
+    /// a client folds in cell by cell instead of replacing the region.
+    pub fn encode_cells(&self, region: u32, keys: &[u32], edits: &Edits) -> Vec<u8> {
+        let cells: Vec<(u16, &[(u16, Material)])> = self
+            .cells
+            .get(&region)
+            .map(|cells| {
+                cells
+                    .iter()
+                    .filter(|(_, key)| keys.contains(key))
+                    .map(|(&place, &key)| (place, edits.for_cell(key)))
+                    .collect()
+            })
+            .unwrap_or_default();
+        encode(region, &cells)
+    }
+
     /// Every region with an edit, ascending.
     pub fn regions(&self) -> Vec<u32> {
         let mut out: Vec<u32> = self.cells.keys().copied().collect();

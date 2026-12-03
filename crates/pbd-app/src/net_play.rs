@@ -546,9 +546,17 @@ pub fn play(
             for request in save.take_requests() {
                 client.send(&ToServer::Request { id: 0, request });
             }
-            for region in save.take_resyncs() {
-                info!("region {region:#x} differs from the host's: asked for it whole");
-                client.send(&ToServer::Resync { region });
+            for (region, since) in save.take_resyncs() {
+                match since {
+                    Some(since) => {
+                        info!("region {region:#x} differs from the host's: asked since {since}");
+                        client.send(&ToServer::ResyncSince { region, since });
+                    }
+                    None => {
+                        info!("region {region:#x} differs from the host's: asked for it whole");
+                        client.send(&ToServer::Resync { region });
+                    }
+                }
             }
             for message in client.poll() {
                 match message {
@@ -612,6 +620,18 @@ pub fn receive(player: u32, message: ToClient, save: &mut WorldSave, applied: &m
                     applied.extend(save.take_snapshot(region, seq, &edits));
                 }
                 _ => warn!("region {region:#x}'s snapshot could not be read"),
+            }
+        }
+        ToClient::Delta {
+            region, seq, bytes, ..
+        } => {
+            // Only the cells changed since the client's agreed sequence
+            // (`edit-deltas`): each replaced, the rest of the region kept.
+            match pbd_core::net::digest::snapshot_edits(&bytes) {
+                Some((r, edits)) if r == region => {
+                    applied.extend(save.take_delta(region, seq, &edits));
+                }
+                _ => warn!("region {region:#x}'s delta could not be read"),
             }
         }
         ToClient::Digest {
