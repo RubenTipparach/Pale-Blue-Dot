@@ -3046,3 +3046,24 @@ the bed roll to pick it up".
   take it up".
 - **Saves.** Nothing stored changes shape: the bedroll record, the missions
   record and the clock are as before.
+- **Bedroll playtest, 2026-12-03 (the desktop).** A bot played the first
+  night from the evening and from after midnight, two later nights through
+  the picker, and the take-up (`phase-4-survival-sleep-evening.ron`,
+  `phase-4-survival-sleep-late.ron`). Two findings, fixed:
+  - every launch panicked at start ("the UI kit has no well"): the town
+    growth tree, merged from main, asked for a stone `well` piece the kit
+    has never had. It draws the stone `frame`, as the mission tree's side
+    panel does;
+  - the bot could not press the picker's - and +: the showcase's panel
+    clicks gain the picker's buttons (`Tap("Less")`, `Tap("More")`),
+    pressed as every other control is. The wheel and Enter stay as they
+    were.
+  The capture start that lays a bedroll (`PBD_SURVIVAL_STATE=bedroll`)
+  cannot finish "A night's sleep": its craft and place objectives are
+  never counted, so F keeps taking the first-night sleep. The playtest
+  crafts and lays its bedroll instead, as a player does.
+  A shown showcase caption now carries the world clock (`[hh:mm]`), so a
+  sleep's start and wake hours read off the video. Measured: the evening
+  first night 21:07 -> 00:00 and the mission done; the after-midnight
+  first night 02:07 -> 06:00; picker sleeps 00:05 + 7 h -> 07:05 and
+  07:10 + 6 h -> 13:10; the hit put the bedroll back in the hotbar.

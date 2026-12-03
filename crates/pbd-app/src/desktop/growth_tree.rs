@@ -130,7 +130,7 @@ pub fn spawn(mut commands: Commands, kit: Res<UiKit>) {
                         })
                         .with_children(|row| {
                             row.spawn((
-                                kit.nine(Set::Stone, "well"),
+                                kit.nine(Set::Stone, "frame"),
                                 Node {
                                     width: px(VIEW_W),
                                     max_width: vw(90),
