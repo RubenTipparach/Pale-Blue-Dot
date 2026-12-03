@@ -1021,3 +1021,86 @@ only with screenshots); the feel is the desktop session's playtest (11.5).
 - **Saves.** Nothing saved changes: the boats' `contacts` rows stay in
   `vehicles.ron`, read and no longer used by the float, so an older file
   reads as before.
+
+### The rest of group 11: building, afloat, walked and steered
+
+The coordinator relayed the owner's ask (2026-12-03: "make sure you can
+build ships, the ships actual float on water"): 11.1, 11.2 and 11.4 on the
+shore physics above. Recommendations taken throughout (ask only with
+screenshots); how it looks and plays is the desktop session's (11.5).
+
+- **Block goods (11.1).** Each of the 28 blocks is a good, `ship-<block>`
+  (`ship-keel`, `ship-oar-bench` ...), stack 16, appended to
+  `goods::GOODS`; `Block::good()` names it. Their 16 px icons, in the item
+  set's manner with the UI's 1 px outline, are drawn by
+  `tools/art/ship_block_icons.py` into `assets/items/goods/`. Recipes:
+  the timber, rope and canvas blocks at the carpenter, the iron and the
+  machinery at the forge, from goods the game already makes (planks, logs,
+  rope, cloth, tar, iron fittings, iron and steel, copper, coal, stone,
+  glass). Every block can be made; the blocks' `level` gates them when
+  there is a progression to gate by. The numbers are in `recipes.ron` and
+  the station's defaults, held together by their test.
+- **The bill and Lay down (11.1, core `hex_ship::lay`).** A design's bill
+  is one good per cell. `lay::check` refuses, in this order: the yard not
+  finished, the dock not dry, a ship already on the blocks, the design's
+  first failing check (`checks::check`), and the first block the pack is
+  short of, with how many it needs. Laying down takes the bill from the
+  pack and writes the ship's record (`ShipRecord`, frame `planet:0`) in
+  one step through `WorldSave::snapshot_ships` (the durable path; 5.5b);
+  if the write fails the goods go back.
+- **Where it is laid.** On the keel blocks: the design's lowest layer's
+  foot on their tops (1.1 m, the keel block's baked height), its plan's
+  middle over the keel row's middle, its bow toward the gate, upright on
+  the planet's up there.
+- **The builder panel (11.1, `desktop::ship_builder`).** F on a finished
+  yard's office opens it (an unfinished one says why). It shows: the
+  design's name and a preset drop-down (the eight presets, or empty), the
+  layer shown with its up and down, that layer's cells as a grid of
+  buttons (click to lay the chosen block, again to clear it), the palette
+  of blocks with the pack's count of each, the checks in words from the
+  locale file (`ship.check.*`), the bill's shortfall, and Lay down with its
+  refusal under it. The design in hand lives while the game runs, by yard.
+- **Afloat (11.2, core `hex_ship::afloat`).** `Afloat` holds the ship's
+  rigid body (its centre of mass, in the body's frame in f64), its
+  samples and feet, and steps: gravity, `float::float_on` with the water
+  under each sample (a closure: the surface's radius and its velocity, or
+  none), the hull's resistance along its way and a keel's against its
+  sideslip, the drive and the rudder, and the shared grounding. Its pose
+  is the record's reference point. In the app (`pbd_app::ships`) the water
+  is the game's: the column tier's water at a sample (the sea's drawn
+  sheet and waves where that water is the sea's, a river's or a lake's
+  own surface over it, none in a dry dock), and the sea under the sea's
+  level off the tier; the ground is `vehicles::ground_under` and the keel
+  blocks' tops. A ship comes to rest and its pose is written; it sleeps far
+  from the camera as the boats do.
+- **Its look (11.2).** Its cells are meshed by code (CLAUDE.md: player-built
+  ships and craft), hex prisms with the faces between two cells left out,
+  each block in a settlement texture at the manifest's scale (timber,
+  planks, iron, canvas, stone), lit as the terrain is
+  (`LitByField`, `LitLikeTerrain`).
+- **The helm (11.4).** `ships.ron` gains `helm`: the rudder's turn at top
+  speed (`turn_deg_per_s` 5), how fast sideslip is taken off
+  (`sideslip_per_s` 1.2) and the telegraph's step (`telegraph_step`
+  0.25, astern to -0.5). Ahead is the design's top speed under power or
+  its reach speed under sail, the drive the hull's resistance at that
+  speed times the telegraph: sails drive at their reach as an engine
+  would until steer-and-sail brings the wind to them. On deck, F within
+  reach of the helm takes it (and lets it go); held, W and S move the
+  telegraph a step, A and D put the rudder over while held, and the
+  walker stands at the wheel (its pace held at nought).
+- **Walking the decks (11.4).** The deck riding the cog had
+  (`sail-the-cog` design 6, removed with it) comes back for hex ships:
+  `hex_ship::deck::solids` cuts a design into the walker's solids and
+  floors in the ship's frame (every solid cell a floor on top and a wall
+  to the walker, poles and machinery walls, clear cells open), the ship
+  stands in the walker's pieces as `Piece::Ship`, and a walker on a deck
+  is carried by the deck's motion over the tick, its feet kept in the
+  deck's frame; stepping off hands it the deck's way.
+- **Tests.** Core: the bill, each lay refusal; a preset afloat in a flooded
+  dock settles at its draft and upright; on dry keel blocks it rests level
+  and does not creep; full ahead makes its speed and the rudder turns it;
+  the deck cut stands the walker on the helm's floor and walls its solid
+  cells. App: a preset laid down at a finished yard (the goods gone, the
+  record written, the ship back after a reload), a failing design and a
+  short pack refused; a walker stands on a hex ship's deck through a turn
+  and leaves it with its way; the helm taken steers the ship.
