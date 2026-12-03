@@ -421,7 +421,7 @@ fn load_looks(world: &mut World, data: &FarmsData) -> Looks {
             "tower",
             vec![
                 ("garden_tower_white", still, None),
-                ("garden_tower_timber", still, None),
+                ("garden_tower_foot", still, None),
                 ("garden_tower_hedge", still, None),
             ],
         ),
