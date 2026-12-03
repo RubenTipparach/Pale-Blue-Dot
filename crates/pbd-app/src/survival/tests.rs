@@ -1253,11 +1253,17 @@ fn a_broken_tool_or_weapon_is_never_held_as_one() {
 #[test]
 fn a_sleep_runs_to_six_and_the_bars_run_on_over_it() {
     let day = pbd_core::daylight::DAY_S / 24.0;
-    assert_eq!(places::sleep_secs(12.0), None, "no sleep by day");
-    assert_eq!(places::sleep_secs(18.5), None);
+    assert!(
+        (places::sleep_secs(12.0).unwrap() - 8.0 * day).abs() < 1e-2,
+        "a rest by day"
+    );
+    assert!((places::sleep_secs(18.5).unwrap() - 8.0 * day).abs() < 1e-2);
     assert!((places::sleep_secs(20.0).unwrap() - 10.0 * day).abs() < 1e-2);
     assert!((places::sleep_secs(2.0).unwrap() - 4.0 * day).abs() < 1e-2);
-    assert_eq!(places::sleep_secs(5.8), None, "too near the dawn");
+    assert!(
+        (places::sleep_secs(5.8).unwrap() - 8.0 * day).abs() < 1e-2,
+        "near the dawn, a rest"
+    );
     let mut save = survival_memory();
     let warm = Conditions {
         exposure: Exposure {
@@ -1362,4 +1368,33 @@ fn an_explorer_world_lays_and_keeps_a_bedroll() {
     assert!(places::take_up_bedroll(&mut save, &mut hands));
     assert_eq!(hands.count(Item::Good(Good::BEDROLL)), 1);
     let _ = std::fs::remove_dir_all(&root);
+}
+
+/// The sleep picker's hours: - and + by one, held in 1 to 12; it opens at
+/// the hours left until morning, clamped; the first night's seconds to the
+/// next midnight.
+#[test]
+fn the_sleep_picker_steps_its_hours() {
+    let day = pbd_core::daylight::DAY_S / 24.0;
+    assert_eq!(places::step_sleep_hours(1, -1), 1);
+    assert_eq!(places::step_sleep_hours(8, 1), 9);
+    assert_eq!(places::step_sleep_hours(12, 1), 12);
+    assert_eq!(places::sleep_hours_start(22.0), 8, "to 06:00");
+    assert_eq!(places::sleep_hours_start(19.0), 11);
+    assert_eq!(places::sleep_hours_start(5.0), 1);
+    assert_eq!(places::sleep_hours_start(12.0), 8, "a day's rest");
+    assert!((places::sleep_hours_secs(3) - 3.0 * day).abs() < 1e-2);
+    for (from, hours) in [
+        (10.0, 14.0),
+        (18.0, 6.0),
+        (23.0, 1.0),
+        (0.5, 23.5),
+        (3.0, 21.0),
+        (0.0, 24.0),
+    ] {
+        assert!(
+            (places::secs_to_midnight(from) - hours * day).abs() < 1e-2,
+            "{from}"
+        );
+    }
 }

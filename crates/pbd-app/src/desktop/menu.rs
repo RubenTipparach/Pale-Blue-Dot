@@ -74,6 +74,9 @@ pub enum Screen {
     /// The intro cutscene playing (`intro-cutscene` design 23g): every input
     /// held; only Escape, which skips it, is read.
     Cutscene,
+    /// The bedroll's hours picker, opened with F on it (`survival-mode`
+    /// design, "Sleep at any hour").
+    Sleep,
 }
 
 impl Screen {
@@ -106,7 +109,8 @@ impl Screen {
             | Screen::Breeding
             | Screen::Talk
             | Screen::Planner
-            | Screen::TownPlan => Screen::Playing,
+            | Screen::TownPlan
+            | Screen::Sleep => Screen::Playing,
             Screen::Trade | Screen::Board => Screen::Talk,
             // Only Wake up leaves it.
             Screen::Dead => Screen::Dead,

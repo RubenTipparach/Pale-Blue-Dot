@@ -1998,7 +1998,7 @@ mission:
       "1": Set it down
     title: Make a fire
   night-sleep:
-    help: Make a bedroll in the Craft row from six fibre. Lay it with the right button, then sleep in it at night with F.
+    help: Make a bedroll in the Craft row from six fibre. Lay it with the right button, then sleep in it with F. Hit it to take it up.
     objective:
       "0": Make a bedroll
       "1": Lay it down
@@ -3070,6 +3070,13 @@ station:
     name: mixer
   workbench:
     name: workbench
+sleep:
+  title: Sleep
+  less: "-"
+  more: "+"
+  hours: "{count} H"
+  sleep: SLEEP
+  back: BACK
 survival:
   broke: "{tool} broke"
   nearly_broken: "{tool} nearly broken"

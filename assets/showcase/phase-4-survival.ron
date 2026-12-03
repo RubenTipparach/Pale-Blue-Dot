@@ -61,7 +61,7 @@
             acts: [Focus("fire"), Hand("axe"), Chop(Have("log", 2)), Hand("shovel"), Dig(Have("stone", 5), 2), Craft("campfire", 1), Place("block:campfire"), Still],
         ),
         (
-            caption: "A night's sleep: a bedroll laid and slept in until morning",
+            caption: "A night's sleep: a bedroll laid and slept in to midnight",
             // A few steps off first (validation pass 3: laid facing the still,
             // "no ground ahead"). Looking down at it before the wait, and F the
             // moment the evening comes: the sped clock passed 05:30 in the
