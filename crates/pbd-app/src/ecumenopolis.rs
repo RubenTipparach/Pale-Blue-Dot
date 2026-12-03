@@ -507,6 +507,12 @@ fn spawn_chunk(world: &mut World, cut: Cut, swapping: bool, far: bool) -> Entity
             Visibility::default(),
         ))
         .id();
+    // the near towers dim with distance to the far tier's level (design 29)
+    if !far {
+        world
+            .entity_mut(root)
+            .insert(crate::field_light::DimsWithDistance);
+    }
     let at = cut.centre * planet_radius();
     for (texture, buf) in cut.bufs {
         if buf.indices.is_empty() {

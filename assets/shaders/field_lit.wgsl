@@ -40,7 +40,19 @@
     pbr_functions::{apply_pbr_lighting, main_pass_post_lighting_processing},
 }
 #import pbd::sun_shadow::{SunCascades, sun_shadow_soft}
+#import bevy_pbr::mesh_view_bindings::view
 #endif
+
+// A city's near towers dim with their distance from the eye (`look.w` 2,
+// `field_light::DimsWithDistance`, intro-cutscene design 29): whole within
+// `CITY_DIM_FROM` m, down to the far silhouettes' own level by `CITY_DIM_TO`
+// (`ecumenopolis::SHOWN_M`), their albedo to `CITY_FAR_SHADE` of itself
+// (`ecumenopolis::FAR_SHADE`, sRGB 0.32 as linear) and their windows to
+// `CITY_FAR_GLOW` (`FAR_GLOW / GLOW`, 0.07 / 0.7).
+const CITY_DIM_FROM: f32 = 250.0;
+const CITY_DIM_TO: f32 = 1800.0;
+const CITY_FAR_SHADE: f32 = 0.0844;
+const CITY_FAR_GLOW: f32 = 0.1;
 
 // What every field-lit mesh reads alike.
 struct Scene {
@@ -490,6 +502,13 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
         var glow = vec3<f32>(0.0);
         if field.look.w > 0.5 {
             glow = pbr_input.material.emissive.rgb * (1.0 - daylight);
+        }
+        if field.look.w > 1.5 {
+            // steady with distance, never a band in time: a light's falloff
+            let far = smoothstep(CITY_DIM_FROM, CITY_DIM_TO,
+                distance(in.world_position.xyz, view.world_position));
+            lit = lit * mix(1.0, CITY_FAR_SHADE, far);
+            glow = glow * mix(1.0, CITY_FAR_GLOW, far);
         }
         out.color = vec4<f32>(lit + lamp + own + glow, pbr_input.material.base_color.a);
     } else {
