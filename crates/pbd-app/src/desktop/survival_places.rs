@@ -673,7 +673,16 @@ fn lay_bedroll(
         info!("SURVIVAL bedroll refused: no ground ahead");
         return;
     };
-    let at = on_cell_centre(&contact, o.to_world(ground));
+    let raw = o.to_world(ground);
+    let at = on_cell_centre(&contact, raw);
+    // MEASUREMENT (the bedroll on its hex): how far the snap moved it, and
+    // the cell under it before and after.
+    info!(
+        "SURVIVAL bedroll snap {:.2} m, cell {:?} -> {:?}",
+        (at.pos - raw.pos).length(),
+        contact.finest_key(raw.pos.as_vec3().normalize_or(Vec3::Y)),
+        contact.finest_key(at.pos.as_vec3().normalize_or(Vec3::Y))
+    );
     if places::lay_bedroll(&mut save, &mut hotbar.0, at, heading) {
         info!("SURVIVAL bedroll laid");
         did.write(pbd_app::missions::Did::new(

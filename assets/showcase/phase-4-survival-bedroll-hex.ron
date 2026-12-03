@@ -1,0 +1,18 @@
+// The laid bedroll centred on its hex (survival-mode, A night's sleep;
+// commit 7edb9599): crafted and laid, looked at from above, taken up by a
+// hit, then laid again from another heading and pitch; the looks are
+// driven over the bot's control port (`bot_do`, `bot_still`).
+// Run with `--at-sleep --cutscene-done --showcase-stills <dir>`.
+(
+    goal: "Goal: lay the bedroll twice and look at it on its hex",
+    at: Some((11.5085, -25.0992)),
+    hour: 12.0,
+    survival: true,
+    shots: [
+        (
+            caption: "Craft a bedroll and lay it",
+            max_s: 900.0,
+            acts: [Focus("night-sleep"), PickUp(Have("fibre", 6)), Craft("bedroll", 1), Hand("hand"), Away(4.0), Select("bedroll"), Look(0.0, -35.0, 1.0), Wait(0.5), Use, Wait(1.5), Wait(600.0)],
+        ),
+    ],
+)
