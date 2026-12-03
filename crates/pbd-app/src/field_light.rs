@@ -936,12 +936,13 @@ fn light_from_the_field(
     mut rows: ResMut<FieldRows>,
     mut read: Local<(u32, std::collections::HashMap<Entity, Corners>)>,
     frame_count: Option<Res<crate::loading::FrameCount>>,
-    (time, build_view, crossed, assembling, sealed): (
+    (time, build_view, crossed, assembling, sealed, up_from): (
         Option<Res<Time>>,
         Option<Res<crate::build_view::BuildView>>,
         Query<&CrossFaded>,
         Query<&Assembling>,
         Option<Res<SealedView>>,
+        Query<&ChildOf>,
     ),
 ) {
     let sealed = sealed.is_some_and(|s| s.0);
@@ -1011,8 +1012,17 @@ fn light_from_the_field(
         }
         let current = rows.rows[slot.row as usize];
         let (low, high) = world_bounds(transform, aabb);
+        // on its parent, or its parent's parent (a piece in a holder under a
+        // faded root: `intro-cutscene` design 29, a ruin's props)
         let gone = parent
-            .and_then(|p| faded.get(p.parent()).ok())
+            .and_then(|p| {
+                faded.get(p.parent()).ok().or_else(|| {
+                    up_from
+                        .get(p.parent())
+                        .ok()
+                        .and_then(|g| faded.get(g.parent()).ok())
+                })
+            })
             .map_or(0.0, |f| f.0.clamp(0.0, 1.0));
         let like_terrain = current.look.x > 0.5;
         let raw: [Vec3; 8] = std::array::from_fn(|i| {

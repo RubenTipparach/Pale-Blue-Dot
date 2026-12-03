@@ -1566,7 +1566,9 @@ pub fn lights(
         near.0.push(fire);
     }
     let mint = [0.345_f32, 0.930, 0.630];
-    let warm = [1.0_f32, 0.70, 0.36];
+    // the cabin's lamps on Zib and Quo (design 30): the walls' own orange,
+    // so they match the room's light
+    let lamp = super::intro_models::CABIN_WARM;
     let light = |at: DVec3, colour: [f32; 3], power: f64, reach: f32| {
         (
             pbd_core::light::Carried {
@@ -1579,8 +1581,8 @@ pub fn lights(
     if let Some(shots::After::Question { dish, .. }) = intro.after_shot() {
         let cabin = shots::CABIN;
         near.0.extend([
-            light(cabin + DVec3::new(0.0, 3.2, 0.0), mint, 1.3, 9.0),
-            light(cabin + DVec3::new(4.0, 2.6, 2.0), warm, 0.7, 5.0),
+            light(cabin + DVec3::new(0.0, 3.2, 0.0), lamp, 1.3, 9.0),
+            light(cabin + DVec3::new(4.0, 2.6, 2.0), lamp, 0.7, 5.0),
             light(cabin + dish.at, mint, 2.5 * dish.charge.max(dish.fire), 5.0),
         ]);
         return;
@@ -1592,9 +1594,9 @@ pub fn lights(
     if f.cabin {
         let cabin = shots::CABIN;
         near.0.extend([
-            light(cabin + DVec3::new(0.0, 3.2, 0.0), mint, 1.3, 9.0),
-            light(cabin + DVec3::new(0.0, 1.4, -3.6), mint, 1.6, 4.0),
-            light(cabin + DVec3::new(4.0, 2.6, 2.0), warm, 0.7, 5.0),
+            light(cabin + DVec3::new(0.0, 3.2, 0.0), lamp, 1.3, 9.0),
+            light(cabin + DVec3::new(0.0, 1.4, -3.6), lamp, 1.6, 4.0),
+            light(cabin + DVec3::new(4.0, 2.6, 2.0), lamp, 0.7, 5.0),
         ]);
     } else if let Some((at, _)) = f.saucer {
         let over = (at - camp.origin).dot(camp.up);

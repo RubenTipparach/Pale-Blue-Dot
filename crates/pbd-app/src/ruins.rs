@@ -34,6 +34,8 @@ const AUTOMATION_PROPS: &[u8] = include_bytes!("../../../assets/models/props/aut
 const POWER_PROPS_RON: &str = include_str!("../../../assets/models/props/power_props.ron");
 const AUTOMATION_PROPS_RON: &str =
     include_str!("../../../assets/models/props/automation_props.ron");
+const RUIN_TOWERS: &[u8] = include_bytes!("../../../assets/models/props/ruin_towers.glb");
+const RUIN_TOWERS_RON: &str = include_str!("../../../assets/models/props/ruin_towers.ron");
 
 /// How far past its range a shown site is kept before it fades, m.
 const MARGIN_M: f32 = 40.0;
@@ -337,11 +339,41 @@ fn load_looks(world: &mut World) -> RuinLooks {
     };
     let whole = trees(false, world);
     let snapped = trees(true, world);
+    // The broken tower (design 29): its stump, and its shaft fallen along
+    // the turn in two lengths, a little sunk, under the houses' dust.
+    let towers =
+        read_props(RUIN_TOWERS, RUIN_TOWERS_RON).unwrap_or_else(|e| panic!("ruin_towers: {e}"));
+    let mut dust = BTreeMap::new();
+    let mut tower = Vec::new();
+    for (name, at) in [
+        ("tower_stump", Transform::IDENTITY),
+        (
+            "tower_shaft_long",
+            Transform::from_xyz(4.6, -0.4, 0.6).with_rotation(Quat::from_rotation_y(0.12)),
+        ),
+        (
+            "tower_shaft_short",
+            Transform::from_xyz(19.8, -0.5, 3.2).with_rotation(Quat::from_rotation_y(-0.35)),
+        ),
+    ] {
+        let Some((mesh, texture)) = towers.get(name).cloned() else {
+            continue;
+        };
+        let points = mesh.positions.iter().map(|p| Vec3::from(*p)).collect();
+        let material = tinted(world, &mut dust, &texture, data.dust);
+        tower.push(Part {
+            mesh: world.resource_mut::<Assets<Mesh>>().add(mesh.to_mesh()),
+            material,
+            at,
+            points: Arc::new(points),
+        });
+    }
+    models.insert("tower", tower);
     RuinLooks {
         models,
         whole,
         snapped,
-        dust: BTreeMap::new(),
+        dust,
     }
 }
 
@@ -425,6 +457,7 @@ fn spawn_site(world: &mut World, site: usize, cut: Cut) -> Entity {
             Kind::House { .. } => continue,
             Kind::Windmill { .. } => (&looks.models["windmill"], 1.0),
             Kind::Pole => (&looks.models["pole"], 1.0),
+            Kind::Tower => (&looks.models["tower"], 1.0),
             Kind::WaterMill => (&looks.models["water_mill"], 1.0),
             Kind::Saw => (&looks.models["saw"], 1.0),
             Kind::Trunk { snapped } => {

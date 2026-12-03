@@ -427,9 +427,17 @@ pub fn prewarm_beam(
     *done = true;
 }
 
-/// Spawn the cabin's parts under `root`, with its lamps (M41's: the mint
-/// overhead and over the console, two warm at the sides), and the glowing
-/// parts lit.
+/// The cabin's lamp light (design 30, the owner: "change lighting inside
+/// the ship to be warm orange"): a lamp's or a fire's orange, linear.
+pub const CABIN_WARM: [f32; 3] = [1.0, 0.52, 0.2];
+
+/// The cabin's panels' cast under its lamps: the set's grey-green
+/// textures warmed, so the walls and floor read warm, not green.
+const CABIN_TINT: Color = Color::srgb(1.0, 0.8, 0.62);
+
+/// Spawn the cabin's parts under `root`, with its lamps (warm orange
+/// overhead, over the console and at the sides), and the glowing parts lit
+/// warm.
 pub fn spawn_cabin(
     commands: &mut Commands,
     root: Entity,
@@ -441,14 +449,13 @@ pub fn spawn_cabin(
         if row.part != "hull" {
             continue;
         }
-        let mut look = material(
-            assets,
-            &row,
-            if row.glow.is_some() { 2.0 } else { 0.0 },
-            None,
-        );
+        let warm = LinearRgba::rgb(CABIN_WARM[0], CABIN_WARM[1], CABIN_WARM[2]);
+        let mut look = material(assets, &row, 0.0, Some(CABIN_TINT));
+        if row.glow.is_some() {
+            look.emissive = warm * 2.0;
+        }
         if matches!(row.model.as_str(), "cabin_well" | "cabin_halo") {
-            look.emissive = MINT * 3.0;
+            look.emissive = warm * 3.0;
         }
         commands.spawn((
             Mesh3d(meshes.add(mesh)),
@@ -458,10 +465,10 @@ pub fn spawn_cabin(
             ChildOf(root),
         ));
     }
-    let warm = Color::srgb(1.0, 0.85, 0.63);
+    let warm = Color::linear_rgb(CABIN_WARM[0], CABIN_WARM[1], CABIN_WARM[2]);
     for (at, colour, power, range) in [
-        (Vec3::new(0.0, 3.2, 0.0), Color::from(MINT), 1.3, 9.0),
-        (Vec3::new(0.0, 1.4, -3.6), Color::from(MINT), 1.6, 4.0),
+        (Vec3::new(0.0, 3.2, 0.0), warm, 1.3, 9.0),
+        (Vec3::new(0.0, 1.4, -3.6), warm, 1.6, 4.0),
         (Vec3::new(4.0, 2.6, 2.0), warm, 0.7, 5.0),
         (Vec3::new(-4.0, 2.6, 2.0), warm, 0.7, 5.0),
     ] {

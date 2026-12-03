@@ -2417,10 +2417,10 @@ also needs Fire and is a trunk leaf.
       Sequoia's pee break the saucer climbs out (6 s) and crosses straight
       to Necromoria (the 12 s way in every far world has), so Quo's "Ahh
       that was better" runs into Zib's "Our first extra-solar stop!". The
-      photographs (decision 18) were taken only at those fly-bys, so the
-      camera flashes and shutter clicks go with them; the fly-by machinery
-      (`Plan::Fly`, its framing and windows) has no other user and is
-      removed. Sequoia's landing frame keeps leaning the way Chloe lies, as
+      photographs (decision 18) were taken only at those fly-bys; they
+      move to Necromoria's low run, aimed down at the wreckage. The fly-by
+      machinery (`Plan::Fly`, its framing and windows) has no other user
+      and is removed. Sequoia's landing frame keeps leaning the way Chloe lies, as
       it did, so nothing on Sequoia moves but the pee spot (below). The
       voyage is about 20 s shorter.
     - **Sequoia: the pee break on a stream bank** (owner: "Find a better
@@ -2472,10 +2472,9 @@ also needs Fire and is a trunk leaf.
       `assets/models/props/metropoline_ships.glb` and its table: a shuttle,
       a hauler, a courier, a lifter and a long liner, each one lofted hull
       (smooth across its curves, hard only at real creases), in two new
-      32 px textures in Metropoline's palette (`metro_ship`, its plating
+      textures in Metropoline's palette (`metro_ship`, its plating
       and lit windows, and its `_glow` twin with the windows and the
-      running lights), drawn by `tools/art/metropoline_city_art.py` with
-      their manifest rows. In the game they fly as traffic
+      running lights), drawn by the same script with their manifest rows. In the game they fly as traffic
       (`pbd_app::traffic`): lanes between neighbouring chunk points of the
       city lattice at three heights (between the towers, over them, and
       orbit-to-ground lanes climbing to 6 km), ships spaced along each lane
@@ -2498,6 +2497,99 @@ also needs Fire and is a trunk leaf.
       frame while Quo says "Not one shopping mall. Tragic."
     - Nothing here changes a generator: the frames, the ruins' data and the
       traffic are derived, the ruins never saved.
+    - **Built** (2026-12-03; stills `docs/screenshots/intro-engine/round6-*.png`,
+      an M4 Max, the fast build, a 1440 by 900 window at 2x, other
+      sessions' games and builds running beside it):
+      - *The route*: the fly-bys, `Plan::Fly` and its framing are gone; the
+        voyage is 182.4 s (was 197.4 + the rings' 5 s); the photographs
+        moved to Necromoria's low run (`photos: true` in
+        `intro_worlds.ron`), aimed down at the wreckage, so design 18 keeps
+        its flashes and shutter clicks. Locale keys `intro.line.planets`,
+        `.chloe`, `.frostbite` removed.
+      - *Sequoia*: `Landing::pee_frame` walks the river map's reaches every
+        10 m, finds each reach's line, stands Quo 0.8 m back from the
+        water's edge (found by `rivers::floods`) and turns the kit so his
+        ahead is square across the stream or up to 40 degrees off it. Rivers
+        are few on Sequoia (364 river cells), so a 30 degree band round the
+        sun found none at some times of day: the pee break may move the
+        time of day up to 45 degrees (`PEE_TILT_DEG`), the other worlds keep
+        30. 10 to 240 ms. A test holds the bank dry, the trickle's landing
+        in the water and inside a river, for three suns. The stream in the
+        still is about 5 to 7 m wide, its water in front of Quo.
+      - *Necromoria*: `run_targets` ranks ruin sites by the sites round them
+        within 250 m, then by their ruined houses; `Landing::planet_frame_at`
+        puts the run's sight point exactly on the best one a turn reaches
+        within 30 degrees of the sun (a sweep of the twist about it). The
+        camera frames a world's sight while it is low over it (eased in
+        and out): above and behind the saucer, looking down between the
+        saucer and the sight, nearer for a lower run. `ruins.ron` has 3 to
+        6 houses a site (was 2 to 4) and 1 to 2 broken towers, baked by
+        `tools/art/ruin_towers.py` (`ruin_towers.glb`: a hollow sixteen-sided
+        stump with a jagged, notched rim, and two lengths of its shaft
+        lying, broken at both ends, in the settlement `stone` under the
+        ruins' dust). A ruin's props are two levels under its faded root,
+        and the field's light read `Faded` on the parent only, so they
+        popped in and out with no fade; it now reads the grandparent too.
+        The haze was not touched.
+      - *Metropoline, the fades*: found in `ecumenopolis::sync`: (1) a near
+        chunk leaving reach inside the far reach was taken down at once
+        (its "far first" test could never be true, the far tier skipping any
+        key a near chunk stood on), so the towers at 1.8 to 2 km faded out
+        and came back as silhouettes a moment later; (2) a far chunk whose
+        key came inside 1.55 km before its near chunk was laid faded out,
+        leaving a hole; (3) a near chunk and the far silhouettes it replaced
+        faded through the same mask at once, half the pixels drawn twice
+        and half by neither, which reads as flicker. Now a chunk's near and
+        far meshes hand over through `CrossFaded` (complementary masks,
+        every pixel drawn once) over `FADE_S` from the moment the coming one
+        is laid; a near chunk out of reach stands until its silhouettes are
+        laid to take over; far silhouettes stand until their near chunk
+        takes over. Every fade starts when its threshold is crossed and
+        runs over its fixed time; nothing blends by distance (the owner,
+        2026-12-03: "fade ins have a fixed time, not distance based for
+        gradient"). Frame sequence `round6-metropoline-fade-sequence.png`
+        (the descent, every 0.2 s: chunks mid screen-door at 157.4 s, whole
+        by 158 s).
+      - *Metropoline, the traffic*: `pbd_app::traffic`, lanes from points
+        of the lattice four levels over the lots (about 725 m apart),
+        nearest 160 kept, laid on a thread 48 at a time: low lanes 0.5 to
+        0.9 km long kept over `ecumenopolis::tallest_m` along them (a new
+        core bound, tested against `pick`) and 45 m clear of every spire's
+        lot; high lanes over the spires' needles; climbing lanes to 6 km.
+        The cutscene's avenue (design 23y) carries three lanes of its own,
+        under the saucer (40 m) and over the camera (150 and 180 m), five
+        ships each, either way, so the run shows traffic. Ships fade in
+        and out over 1 s at their lane's ends and 0.8 s as lanes come into
+        and leave reach; at night each is a running light of 2.2 px.
+        `PBD_NO_TRAFFIC=1` turns it off (a measurement instrument).
+      - *Solaria*: `run_targets` lists farms with an aqueduct and a windmill
+        among their pieces, most houses first; the run's sight point
+        (`sight_x_m: Some(16.0)`) is put on the hamlet's middle, so the
+        saucer is over it as Quo says the line.
+      - *Measured* (the traffic's frame cost; `--generator 4004 --fly
+        --time 0`, at night, 1 km up and 120 m up, `--pitch -20`, 45 s a
+        run, frames after 20 s, on and off alternated twice, another
+        session's game running beside them, the window paced at 60 Hz):
+
+        | run | wall p50 | wall p99 | main thread p50 | main thread p99 |
+        | --- | ---: | ---: | ---: | ---: |
+        | 1 km, off | 16.7, 16.7 ms | 21.4, 20.5 ms | 4.06, 5.01 ms | 8.49, 8.41 ms |
+        | 1 km, on | 16.7, 16.7 ms | 20.5, 27.4 ms | 5.46, 5.60 ms | 8.69, 7.98 ms |
+        | 120 m, off | 16.7, 16.6 ms | 19.7, 20.7 ms | 5.06, 5.65 ms | 7.70, 7.30 ms |
+        | 120 m, on | 16.7, 16.6 ms | 19.7, 19.6 ms | 5.44, 5.18 ms | 8.09, 7.68 ms |
+
+        The frame stays at its 16.7 ms; on the main thread the traffic
+        costs up to about 0.5 ms at 1 km (some 300 ships placed a frame)
+        and nothing beyond the spread on the street. The 27.4 ms p99 is
+        one run; its repeat is 20.5. Not on the desktop, not `--release`.
+      - *Not right yet*: the ships read as dark silhouettes with lit
+        windows under Metropoline's brown night (they are lit by the
+        field, as everything is), and the liner's nose is a flat pale
+        patch up close; most lanes away from the avenue are over the towers
+        and so over the camera in the cutscene; the running lights from
+        orbit are faint dots; the pee break may move Sequoia's time of day
+        up to 45 degrees; the broken tower's stump is a plain round shaft;
+        the ruined houses are still small from the run's height.
 
 30. **Round 6 (the camp and the cabin): the camp at night, the beam over the sky, the sealed cabin,
     the dialog** (the owner on the first video recorded in the game,
@@ -2630,6 +2722,26 @@ also needs Fire and is a trunk leaf.
       ambience bus's silence aboard is not shown by `--audio-log` (it is
       set to -100 dB); the game's own campfire cell keeps its look (30.10).
 
+    - **The cabin lit warm orange** (the owner, 2026-12-03, after the
+      round-6 stills: "change lighting inside the ship to be warm orange").
+      The cabin's four lamps are a lamp's or fire's orange
+      (`intro_models::CABIN_WARM`, linear 1.0, 0.52, 0.2) where two were
+      the beam's mint; the glow of the well, the halo and the glyph and
+      panel maps is that orange too; and the cabin's grey-green panel
+      textures are drawn under a warm tint (`CABIN_TINT`), so walls and
+      floor read warm rather than green. The cabin is still sealed (its
+      own lights only, design above). Zib and Quo are lit by the cabin's
+      carried lights (they are field-lit, the walls are Bevy's PBR) in
+      the same orange (`CABIN_WARM`), so they take the room's light and
+      read yellow-olive in it: the owner, on a still with a warm white on
+      them instead, "I would rather aliens match the lighting". Their
+      own colour is not changed. The dish's charge and shot stay the
+      beam's mint: they are the aliens' machine, not the room's light.
+    - **The salmon panel behind the bedroll** (the Asleep stills): a
+      cell's side, a metre-high step of the ground a metre from the pit,
+      burnt near white by the fire's light at that range. The pit's place
+      is now one with no wall standing over it within 2.2 m (it may stand
+      by a drop); where no such place is near, the first flat one.
 31. **Round 6 (light): the planet's shadow, the far worlds' colour, the city's
     light on the saucer** (the owner on the first video recorded in the
     game, 2026-12-03). Written before the code; what was found is under

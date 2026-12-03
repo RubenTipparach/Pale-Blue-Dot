@@ -770,9 +770,9 @@ pub fn place(
     if let Some(m) = dust_material.and_then(|h| materials.get_mut(&h)) {
         m.base_color = m.base_color.with_alpha(opacity);
     }
-    // the photographs (design 18): flashes from the saucer's rim toward the planet
+    // the photographs (design 18, 29): flashes from the saucer's rim toward the planet
     let mut burst = (0.0_f32, None);
-    for ((from, _), body) in voyage.fly_windows().iter().zip(voyage.fly_bodies()) {
+    for (from, body) in voyage.photo_windows() {
         for dt in pbd_core::intro::PHOTO_AT {
             let k = v - (from + dt);
             if (0.0..0.25).contains(&k) {
