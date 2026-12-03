@@ -84,6 +84,10 @@ struct Cutter<'a> {
     /// Every floor and stair of the plot, by cell and layer: a floor with
     /// neither under it stands on a footing.
     floors: std::collections::BTreeSet<(u32, u16)>,
+    /// The cells a crane rail starts in (`vehicle-yards` design 10): a rail
+    /// runs on to the next only where the next has one; the last stops at
+    /// its cell's edge.
+    rails: std::collections::BTreeSet<u32>,
     repeat: &'a dyn Fn(&str) -> f32,
     radius_m: f32,
     frame: Frame,
@@ -160,10 +164,22 @@ fn cut_with(
             _ => Vec::new(),
         })
         .collect();
+    let rails = pieces
+        .iter()
+        .filter_map(|p| match p.shape {
+            Shape::Yard {
+                cell,
+                part: super::shipyard::Part::CraneRail,
+                ..
+            } => Some(cell),
+            _ => None,
+        })
+        .collect();
     let mut c = Cutter {
         cells,
         ground,
         floors,
+        rails,
 
         repeat,
         radius_m,

@@ -39,6 +39,10 @@ use syn::{Expr, Lit, Token};
 /// `localization` phase 3). A key under one of these counts as used; each
 /// table that builds them has a test that every id has its keys.
 pub const DATA_PREFIXES: &[&str] = &[
+    // `hex_ship::lay::check_text`: the ship builder's checks by their kind,
+    // and the builder's presets by their id (`ships.ron`).
+    "ship.check.",
+    "ship.preset.",
     // `controls`: key caps by Bevy's key name, group headings and actions by id.
     "controls.key.",
     "controls.group.",

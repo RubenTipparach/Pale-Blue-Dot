@@ -156,7 +156,12 @@ impl Cutter<'_> {
                 let Some(there) = self.cells.cell(across) else {
                     return;
                 };
-                let end = self.plan_y(there.direction, layer).0;
+                let mut end = self.plan_y(there.direction, layer).0;
+                // The last length stops at the coping's edge, never out over
+                // the mouth.
+                if !self.rails.contains(&across) {
+                    end = (centre + end) * 0.5;
+                }
                 let dir = (end - centre).normalize_or(Vec2::X);
                 let len = centre.distance(end);
                 let side = Vec2::new(-dir.y, dir.x);

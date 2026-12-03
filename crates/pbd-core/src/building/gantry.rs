@@ -57,14 +57,7 @@ impl Travel {
     /// between its outer rows' middles.
     pub fn of(layout: &Layout) -> Self {
         let r = cell_radius_m();
-        let far = layout.far_row();
-        let xs: Vec<f32> = layout
-            .rails()
-            .into_iter()
-            .flatten()
-            .filter(|c| c.1 == far)
-            .map(|c| middle(c).0)
-            .collect();
+        let (lo, hi) = layout.rail_span();
         let span = |v: &[f32]| {
             let lo = v.iter().copied().fold(f32::MAX, f32::min);
             let hi = v.iter().copied().fold(f32::MIN, f32::max);
@@ -72,7 +65,7 @@ impl Travel {
         };
         let zs: Vec<f32> = layout.basin.iter().map(|&c| middle(c).1).collect();
         Travel {
-            along_m: span(&xs) * r,
+            along_m: (hi - lo) * r,
             across_m: span(&zs) * r,
         }
     }
@@ -107,10 +100,10 @@ pub fn drive(place: Place, lever: Lever, dt: f32, preset: &YardPreset, travel: T
 
 /// Where the gantry stands on the plan, in cell radii: the beam's middle
 /// along the rails (`x`) and the trolley across (`z`), measured from the
-/// landward rail cell of the far row and the near outer row's middle.
+/// landward end of the rails' common span and the near outer row's middle.
 pub fn on_plan(layout: &Layout, place: Place) -> (f32, f32) {
     let r = cell_radius_m();
-    let start = middle(layout.gantry_cell()).0;
+    let start = layout.rail_span().0;
     let near = layout
         .basin
         .iter()

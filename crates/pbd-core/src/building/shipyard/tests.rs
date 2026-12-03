@@ -498,3 +498,75 @@ fn a_finished_yard_cuts_its_floor_walls_rails_and_props() {
         })
     );
 }
+
+/// The last crane rail on each long coping stops at the coping's edge: no
+/// rail out over the mouth (the coordinator, 2026-12-03, from the Yards
+/// mockup: it ran on to the mouth cell's middle).
+#[test]
+fn the_last_rail_stops_at_the_copings_edge() {
+    use crate::building::cut::cut;
+    let (patch, pieces) = the_pieces(0);
+    let cells = Cells::new(&patch);
+    let kits = crate::building::tests::kits();
+    let rails: Vec<&Piece> = pieces
+        .iter()
+        .filter(|q| part(q) == Part::CraneRail)
+        .collect();
+    let c = cut(&cells, patch.keys[0], &rails, &kits, &|_| 2.0, 300.0).unwrap();
+    let iron = &c.meshes["iron"].positions;
+    let p = preset();
+    let laid = lay(
+        &p,
+        &plan_cells(&patch, &p, patch.keys[0], 0).unwrap(),
+    )
+    .unwrap();
+    // The flat-to-flat half width of a cell, less a rail's half width.
+    let inner = crate::sites::FINE_SPACING_M * 0.5 - 0.1;
+    let mut seen = 0;
+    for &m in &laid.layout.mouth {
+        let up = cells.cell(laid.key(m)).unwrap().direction.normalize();
+        for v in iron {
+            let v = glam::Vec3::from(*v);
+            let flat = v - up * v.dot(up);
+            let d = flat.length();
+            if d < 4.0 {
+                seen += 1;
+            }
+            assert!(d > inner, "a rail {d} m from a mouth cell's middle");
+        }
+    }
+    assert!(seen > 0, "the rails reach toward the mouth");
+}
+
+/// The gantry's feet are paired by their place along the dock, not by
+/// their cell's index in each row: the near row starts a cell later (the
+/// office takes its first rail cell), and the crane's span is where both
+/// rows have rail.
+#[test]
+fn the_gantry_runs_square_where_both_rows_have_rail() {
+    use crate::building::gantry::{Place, Travel, on_plan};
+    let l = layout(&preset());
+    let rows = l.rails();
+    assert_eq!(rows.len(), 2);
+    let x = |c: (i32, i32)| crate::building::plan::middle(c).0;
+    let starts: Vec<f32> = rows.iter().map(|r| x(r[0])).collect();
+    assert!(
+        (starts[0] - starts[1]).abs() > 1.0,
+        "the rows start a cell apart: {starts:?}"
+    );
+    let (lo, hi) = l.rail_span();
+    for r in &rows {
+        assert!(x(r[0]) <= lo + 1e-4 && x(*r.last().unwrap()) >= hi - 1e-4);
+    }
+    let t = Travel::of(&l);
+    let r = crate::building::shipyard::cell_radius_m();
+    assert!((t.along_m - (hi - lo) * r).abs() < 1e-3);
+    for k in 0..=10 {
+        let place = Place {
+            along_m: t.along_m * k as f32 / 10.0,
+            across_m: 0.0,
+        };
+        let (along, _) = on_plan(&l, place);
+        assert!(along >= lo - 1e-4 && along <= hi + 1e-4);
+    }
+}

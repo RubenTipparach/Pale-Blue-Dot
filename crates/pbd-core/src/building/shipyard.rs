@@ -353,6 +353,25 @@ impl Layout {
             .collect()
     }
 
+    /// Where the gantry's two feet can both stand, on the plan, in cell
+    /// radii along the dock (`x`): from the landward end of the shorter
+    /// row to the seaward end of the shorter. The rows do not start level
+    /// (the office takes the near row's landward rail cell), so the crane
+    /// is paired across by its place along the dock, never by its cell's
+    /// index in each row, and runs square across it.
+    pub fn rail_span(&self) -> (f32, f32) {
+        let mut lo = f32::MIN;
+        let mut hi = f32::MAX;
+        for row in self.rails() {
+            let (Some(&a), Some(&b)) = (row.first(), row.last()) else {
+                continue;
+            };
+            lo = lo.max(x_of(a));
+            hi = hi.min(x_of(b));
+        }
+        if lo <= hi { (lo, hi) } else { (0.0, 0.0) }
+    }
+
     /// The gantry crane's cell: the landward rail cell of the far row.
     pub fn gantry_cell(&self) -> Hex {
         let far = self.far_row();
