@@ -426,6 +426,9 @@ impl pbd_server::Store for SaveStore<'_> {
         let drop = self.drop.take();
         self.save.accept_sequenced(edit, drop.as_ref(), &own)
     }
+    fn commit_world(&mut self, author: &Author, edit: Edit) -> Option<Sequenced> {
+        self.save.accept_world_edit(author, edit)
+    }
     fn floating(
         &mut self,
         author: &Author,
@@ -1746,6 +1749,21 @@ impl WorldSave {
                 .append(format::authored(&author, format::world_edit_line(edit)));
         }
         true
+    }
+
+    /// One edit the world made (`falling-sand`: a fall of sand), journaled
+    /// under `author` with no slots, as the water's are. It does not pass the
+    /// yield set: it follows a player's own edit. `None`, writing nothing,
+    /// once the writer has failed.
+    pub fn accept_world_edit(&mut self, author: &Author, edit: Edit) -> Option<Sequenced> {
+        if self.writer.failure().is_some() {
+            return None;
+        }
+        self.edits.set(edit);
+        let sequenced = self.ledger.accept(edit, &self.edits);
+        self.writer
+            .append(format::authored(author, format::world_edit_line(edit)));
+        Some(sequenced)
     }
 
     /// A world process's changes for a period, taken whole or refused whole

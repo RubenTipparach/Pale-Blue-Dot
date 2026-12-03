@@ -20,6 +20,7 @@ pub mod drops;
 pub mod economy;
 pub mod ecumenopolis;
 pub mod edits;
+pub mod falling_sand;
 pub mod farming;
 pub mod farms;
 pub mod fauna;

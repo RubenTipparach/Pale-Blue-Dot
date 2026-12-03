@@ -78,6 +78,11 @@ pub trait Store {
     /// set it in the edits, number it in its region and journal it. `None`
     /// refuses it, changing nothing, and the server refuses the request.
     fn commit(&mut self, author: &Author, edit: Edit, carried: &Slots) -> Option<Sequenced>;
+    /// Take one edit the world made (`falling-sand`: a fall), journaled
+    /// under `author` with no player's slots. `None` refuses it.
+    fn commit_world(&mut self, author: &Author, edit: Edit) -> Option<Sequenced> {
+        self.commit(author, edit, &Slots::new())
+    }
     /// The drop the next [`Store::commit`] writes on its line, for `item`
     /// floating out of `cell`'s `layer` (design 23): the app's own, made
     /// before it asked, for the host's player; one the store makes now,
@@ -285,6 +290,9 @@ pub struct Decided {
     pub slots: Slots,
     /// What floats out at the cell: a drop (a region record, task 8.2).
     pub floats: Option<Item>,
+    /// The sand the edit let fall (`falling-sand`), each write journaled
+    /// and broadcast after the edit, for the tier to apply.
+    pub falls: Vec<Edit>,
 }
 
 /// Who a message is for.
@@ -941,6 +949,7 @@ impl Server {
                         },
                         slots,
                         floats: None,
+                        falls: Vec::new(),
                     });
             }
             Request::Plant { cell, layer, slot } => {
@@ -1037,6 +1046,7 @@ impl Server {
                         },
                         slots,
                         floats: None,
+                        falls: Vec::new(),
                     });
             }
             Request::Pick { drop } => {
@@ -1055,6 +1065,7 @@ impl Server {
                         },
                         slots,
                         floats: None,
+                        falls: Vec::new(),
                     });
             }
         };
@@ -1175,11 +1186,51 @@ impl Server {
         if let Some(drop) = made {
             self.broadcast(ToClient::Drop { drop });
         }
+        let falls = self.settle_sand(store, cell, layer);
         Ok(Decided {
             sequenced,
             slots: taken.slots,
             floats: taken.floats,
+            falls,
         })
+    }
+
+    /// The sand an edit at `cell`'s `layer` let fall (`falling-sand`): the
+    /// core rule over the column as it now stands, each write committed under
+    /// the sand's author and sent to everyone. A store that refuses one stops
+    /// the fall there.
+    pub fn settle_sand(&mut self, store: &mut impl Store, cell: u32, layer: u16) -> Vec<Edit> {
+        let Some(column) = self.column(store.edits(), cell) else {
+            return Vec::new();
+        };
+        let writes = pbd_core::falling_sand::settle(
+            |l| column.material(l),
+            column::LAYERS,
+            usize::from(layer),
+        );
+        let author = sand_author(cell);
+        let mut out = Vec::with_capacity(writes.len());
+        for (layer, material) in writes {
+            let edit = Edit {
+                cell,
+                layer,
+                material,
+            };
+            let Some(sequenced) = store.commit_world(&author, edit) else {
+                break;
+            };
+            self.broadcast(ToClient::Change {
+                region: sequenced.region,
+                seq: sequenced.seq,
+                change: Change::Edit {
+                    cell,
+                    layer,
+                    material,
+                },
+            });
+            out.push(edit);
+        }
+        out
     }
 
     /// Decide a move in `player`'s pack, from `slots` (design 19): the core
@@ -1953,6 +2004,17 @@ fn no_edit(slots: Slots) -> Decided {
         },
         slots,
         floats: None,
+        falls: Vec::new(),
+    }
+}
+
+/// The author a fall of sand in `cell` is journaled under (`falling-sand`):
+/// `@wsand:cell/<cell>`.
+pub fn sand_author(cell: u32) -> Author {
+    Author::World {
+        process: "sand".into(),
+        kind: "cell".into(),
+        id: u64::from(cell),
     }
 }
 
