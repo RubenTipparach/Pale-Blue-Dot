@@ -2822,6 +2822,8 @@ dock:
     dry: Already dry
     flood_first: Flood the dock first
     shut: The gate is shut
+  needs_work: Needs power or a hand at the pump
+  pump: Pump
 ship:
   builder:
     title: Ship builder

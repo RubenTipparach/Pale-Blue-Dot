@@ -97,21 +97,52 @@ fn the_pump_house_works_the_dock_and_it_comes_back() {
     );
     assert_eq!(state_of(&yard, &save, &material(&save)), State::Flooding);
     let (closed, open) = gates(&save, &sites, &data.presets, &builds.pieces);
-    assert!(
-        closed.is_empty() && !open.is_empty(),
-        "the sluices let it in"
+    assert_eq!(
+        (closed.len(), open.len()),
+        (edges, 0),
+        "the sluices are metered: the gate holds the rule's flow (design 16)"
     );
-    // The rule's water fills the basin (the core's flow, `dock` tests).
-    let wet: Vec<Edit> = yard
-        .basin()
-        .into_iter()
-        .map(|(cell, layer)| Edit {
-            cell,
-            layer,
-            material: Material::Water,
-        })
-        .collect();
-    assert!(save.accept_water(&wet));
+    // The sluices: five cells a second, the floor first, the yard's.
+    let mut carry = 0.0;
+    let m = material(&save);
+    let first = work_water(
+        &mut save,
+        &yard,
+        Works::Flood,
+        PumpDrive::default(),
+        1.0,
+        &mut carry,
+        &m,
+    );
+    assert_eq!(first.len(), 5);
+    let floor = preset.floor(sea);
+    assert!(
+        first
+            .iter()
+            .all(|e| e.layer == floor && e.material == Material::Water)
+    );
+    assert_eq!(state_of(&yard, &save, &material(&save)), State::Flooding);
+    assert_eq!(
+        {
+            let m = material(&save);
+            act(&mut save, &yard, &builds.pieces, Action::OpenGate, &m)
+        },
+        Err(Refused::FloodFirst),
+        "part full: the gate stays shut"
+    );
+    // Seventy seconds of frames fill the 350 cells.
+    for _ in 0..70 * 10 {
+        let m = material(&save);
+        work_water(
+            &mut save,
+            &yard,
+            Works::Flood,
+            PumpDrive::default(),
+            0.1,
+            &mut carry,
+            &m,
+        );
+    }
     assert_eq!(state_of(&yard, &save, &material(&save)), State::Flooded);
     assert_eq!(
         {
@@ -143,18 +174,59 @@ fn the_pump_house_works_the_dock_and_it_comes_back() {
         },
         Ok(Works::Drain)
     );
-    // The pump: a second's four cells, the top layer first.
+    // Nothing at the pump: nothing drains, and the panel says why.
     let mut carry = 0.0;
-    let n = dock::pumped(preset.pump_cells_per_s, 1.0, &mut carry);
-    assert_eq!(n, 4);
+    let rates = preset.pump_rates();
     let m = material(&save);
-    let taken = pump(&mut save, &yard, n, &m);
-    assert_eq!(taken.len(), 4);
+    assert!(
+        work_water(
+            &mut save,
+            &yard,
+            Works::Drain,
+            PumpDrive::default(),
+            5.0,
+            &mut carry,
+            &m
+        )
+        .is_empty()
+    );
+    assert!(dock::needs_work(
+        Works::Drain,
+        yard.water(&material(&save)),
+        rates,
+        PumpDrive::default()
+    ));
+    // A hand at the pump: a cell and a half a second, the top layer first.
+    let hand = PumpDrive {
+        hand: true,
+        share: 0.0,
+    };
+    let m = material(&save);
+    let taken = work_water(&mut save, &yard, Works::Drain, hand, 2.0, &mut carry, &m);
+    assert_eq!(taken.len(), 3);
     assert!(
         taken
             .iter()
             .all(|e| e.layer == sea - 1 && e.material == Material::Air)
     );
+    // A mill's share through the interface (design 16): its whole share,
+    // four a second; the shafts will set it.
+    let mut drives = DockDrives::default();
+    drives.set_share(id, 1.0);
+    let m = material(&save);
+    let n = work_water(
+        &mut save,
+        &yard,
+        Works::Drain,
+        drives.drive(id),
+        0.25,
+        &mut carry,
+        &m,
+    )
+    .len();
+    assert_eq!(n, 1, "a quarter second at four a second");
+    drives.set_share(id, 0.0);
+    assert_eq!(drives.drive(id), PumpDrive::default());
     let water = yard.water(&material(&save));
     assert_eq!((water.wet, water.cells), (350 - 4, 350));
     assert_eq!(state_of(&yard, &save, &material(&save)), State::Draining);

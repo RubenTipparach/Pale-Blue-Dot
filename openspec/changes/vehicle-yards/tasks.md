@@ -98,6 +98,13 @@ judged against what they would cost.
 - [ ] 14.2 In the game: the ray meets the ship first; the break on the hold with the crack overlay on its cell; a ship block placed from the pack in a shipyard, refused out of one; each change written at once, the float, mesh and deck rebuilt; the ship gone with its last cell. Verify: app tests of the shipyard's footprint, placing in and out of a shipyard and back, the break times in and out against a wooden block's, the record through a reload, the last cell; the locale test.
 - [ ] 14.3 How changing and breaking a ship looks and feels (the cracks on a hull, a holed ship settling, a wreck on the bottom). For the desktop session's playtest.
 
+## 16. The dock's water (design 16; the owner, 2026-12-03: "water must fill before the doors open, so we should have a system that gradually lets water in, and before a ship can be built the player must pump water out, or use some kind of mechanical power (windmill or watermill) to pump out water")
+
+- [x] 16.1 Metered flooding in core (`dock::fill`, the gate holding the rule's flow while Flood) and in the game (`pbd_app::dock::work_water`, `fill_cells_per_s` 5.0 in `blueprints.ron`), the gate opening only on a full basin. Verify: `flood_fills_the_basin_gradually_to_the_seas_level`; the app's `the_pump_house_works_the_dock_and_it_comes_back`.
+- [x] 16.2 The pump needs work: `dock::PumpDrive`, `pump_rate` and `needs_work`; the hand at the pump (the panel open, F or the Pump plaque held, 1.5 cells a second) and a mechanical share through `DockDrives::set_share` (4.0 at the whole share); "Needs power or a hand at the pump" on the panel. Verify: `the_pump_needs_a_hand_or_power`, `the_shipped_rates_are_ordered`, and the app test's hand and share.
+- [ ] 16.3 The mill's shafts and gearboxes set the pump house's share (`early-power`). Waits on that change.
+- [ ] 16.4 How flooding and pumping by hand look and feel. For the desktop session's playtest.
+
 ## 6. Aircraft (on request, after approval)
 
 - [ ] 6.1 The aircraft record with livery; the hangar's workbench and door; an airship built only in a hangar whose bay clears its length and envelope (design 7). Verify: format tests, and a span-too-wide refusal.

@@ -995,6 +995,70 @@ gone, the record saved and back after a reload) while a failing design and
 a short pack are refused; the goods, icons, recipes and locale tests. How
 the screens look and the panel's feel are the desktop session's playtest.
 
+### 16. The dock's water: flooded gradually, pumped out by hand or by a mill (the owner, 2026-12-03)
+
+The owner, 2026-12-03 (relayed by the coordinator): "water must fill before
+the doors open, so we should have a system that gradually lets water in, and
+before a ship can be built the player must pump water out, or use some kind
+of mechanical power (windmill or watermill) to pump out water". And on how
+that power reaches the pump: the mill's power is carried to it by wooden
+shafts and gearboxes, Timberborn-style, and a windmill turns to face the
+wind. Those are written up and mocked up in `early-power`, not here.
+
+Decision 11 had the sluices let the sea in by the water rule's own flow (all
+of it in a few seconds) and the pump drain the basin for free at
+`pump_cells_per_s`. Now:
+
+1. **Flooding is metered.** Flood opens the gate's sluices, but the gate
+   still holds the water rule's flow; the sluices let in `fill_cells_per_s`
+   cells a second (`blueprints.ron`, **5.0**: the 350-cell basin in about
+   70 s), the lowest dry basin cell first, in key order within a layer
+   (`dock::fill`), each written as water and journaled under the yard's
+   author, as the pump's cells are. Only an open gate passes the rule's own
+   flow (`Works::passes`, now Open alone). Recommendation taken (ask only
+   with screenshots): the rate, and filling from the floor.
+2. **The gate opens only on a full basin**, level with the sea, else
+   "Flood the dock first" (`dock.refused.flood_first`). This was already
+   the rule; with metered flooding it now takes the fill's time.
+3. **Draining needs work.** Drain still sets the works; the pump takes
+   cells only while something works it (`dock::PumpDrive`):
+   - **a hand at the pump**: the pump house panel open and the use key (F)
+     or its Pump plaque held, at `hand_pump_cells_per_s` (**1.5**, about
+     4 min for the basin);
+   - **mechanical power**: a source's share, 0 to 1, at `pump_cells_per_s`
+     times the share (**4.0** at the whole share, about 90 s);
+   - with both, the faster (`dock::pump_rate`); with neither, nothing
+     drains and the panel says "Needs power or a hand at the pump"
+     (`dock.needs_work`, `dock::needs_work`).
+   Recommendation taken (ask only with screenshots): the two rates, the
+   faster of the two rather than their sum, and the hand being the panel
+   held open rather than a separate handle piece.
+4. **Lay down still needs a dry dock** ("Drain the dock first",
+   `ship.lay.not-dry`): unchanged, so a ship cannot be built until the
+   basin has been pumped out.
+5. **The power input is a small interface.** The app's `DockDrives` holds,
+   per shipyard site, whether a hand is at the pump and a mechanical share
+   (`set_share`). The existing power network (`early-power`'s electric
+   lines) has no link to the pump house, and wiring one would build what the
+   shafts are about to replace, so nothing feeds the share today: hand
+   pumping is the game's only way to drain until the shafts land. The
+   shafts and gearboxes of `early-power` will connect to the pump house by
+   setting its share; the powered path is proved through the interface.
+6. **Saves.** No `Works` variant is renamed; the dock's record is
+   unchanged. The new rates are yard preset fields (data, not save), each
+   `serde`-defaulted and validated above zero on a shipyard. A save left
+   flooding under the old rule simply keeps filling at the metered rate.
+
+Proof in the cloud: core tests that Flood brings nothing in by the rule
+alone, fills at its rate from the floor, refuses the gate part full and
+stops at the sea's level; that the pump's rate is none with nothing, the
+hand's by hand, the powered rate by its share, the faster of both, and that
+the panel's words come only when told to drain with water left and nothing
+working it; app tests that the sluices fill the basin under the yard's
+author and the pump drains nothing alone, by hand at its rate and through a
+mill's share at its rate. How the fill and the pumping look and feel is the
+desktop session's playtest.
+
 ## Risks
 
 - **Hex hulls are blocky.** A hull of whole 2.833 m cells cannot curve, so a

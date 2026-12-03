@@ -90,6 +90,35 @@ and depth.
 - **WHEN** a design is longer than the dock
 - **THEN** the builder refuses it with the dock's length and the design's
 
+### Requirement: A dock floods gradually and is pumped out by work
+
+A shipyard's dock SHALL let the sea in through its gate's sluices at
+`fill_cells_per_s` cells a second while flooding, the gate still holding the
+water's own flow, and its gate SHALL open only once the basin is full to the
+sea's level, else "Flood the dock first". Draining SHALL take water only while
+something works the pump: a hand at it at `hand_pump_cells_per_s`, or a
+mechanical source's share of `pump_cells_per_s`, the faster of the two. With
+neither, nothing SHALL drain and the pump house SHALL say "Needs power or a
+hand at the pump". A ship SHALL be laid down only in a dry dock.
+
+#### Scenario: The dock fills over time
+
+- **WHEN** the pump house is told to flood a dry dock
+- **THEN** the basin fills from its floor a few cells a second, and the gate
+  stays shut until it is full
+
+#### Scenario: Nobody at the pump
+
+- **WHEN** a flooded dock is told to drain and nothing works its pump
+- **THEN** no water leaves it, and the panel says "Needs power or a hand at
+  the pump"
+
+#### Scenario: Pumped by hand
+
+- **WHEN** the player holds the use key at the open pump house panel
+- **THEN** the pump takes `hand_pump_cells_per_s` cells a second, the top
+  layer first
+
 ### Requirement: A player walks a hex ship's decks under way
 
 A walker SHALL stand on a hex ship's walkable cells in the ship's frame, as on
@@ -163,6 +192,12 @@ SHALL float on its cells as they are; breaking its last cell SHALL remove it.
 - **WHEN** the same ship is back in its shipyard
 - **THEN** a hull cell breaks in a wooden block's time, and a rail from the
   pack is placed on its deck
+
+#### Scenario: A placement past the basin is refused
+
+- **WHEN** a player in a shipyard places a hull block that would make the ship
+  longer than the yard's basin
+- **THEN** nothing is placed, and the game says "Too big for this yard"
 
 #### Scenario: Nothing is placed at sea
 
