@@ -42,10 +42,6 @@ use super::menu::Screen;
 const SLEEPER: u32 = 4_000_000_001;
 const ZIB_QUO: [u32; 2] = [4_000_000_002, 4_000_000_003];
 
-/// The cabin's lamps' light on Zib and Quo (the carried lights that light
-/// them): a warm white, so the walls read orange and the aliens green.
-const ALIENS_LAMP: [f32; 3] = [1.0, 0.88, 0.74];
-
 /// How long before the cut into the cabin Zib and Quo stand in it, s.
 const ALIENS_EARLY_S: f64 = 1.0;
 
@@ -1570,9 +1566,9 @@ pub fn lights(
         near.0.push(fire);
     }
     let mint = [0.345_f32, 0.930, 0.630];
-    // the cabin's lamps on Zib and Quo (design 30): warm, but whiter than
-    // the walls' orange, so they keep their own green under it
-    let lamp = ALIENS_LAMP;
+    // the cabin's lamps on Zib and Quo (design 30): the walls' own orange,
+    // so they match the room's light
+    let lamp = super::intro_models::CABIN_WARM;
     let light = |at: DVec3, colour: [f32; 3], power: f64, reach: f32| {
         (
             pbd_core::light::Carried {

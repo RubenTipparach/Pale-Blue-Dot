@@ -2731,9 +2731,11 @@ also needs Fire and is a trunk leaf.
       textures are drawn under a warm tint (`CABIN_TINT`), so walls and
       floor read warm rather than green. The cabin is still sealed (its
       own lights only, design above). Zib and Quo are lit by the cabin's
-      carried lights (they are field-lit, the walls are Bevy's PBR), which
-      are a warm white (`ALIENS_LAMP`), so they keep their own green under
-      it; they are not recoloured. The dish's charge and shot stay the
+      carried lights (they are field-lit, the walls are Bevy's PBR) in
+      the same orange (`CABIN_WARM`), so they take the room's light and
+      read yellow-olive in it: the owner, on a still with a warm white on
+      them instead, "I would rather aliens match the lighting". Their
+      own colour is not changed. The dish's charge and shot stay the
       beam's mint: they are the aliens' machine, not the room's light.
     - **The salmon panel behind the bedroll** (the Asleep stills): a
       cell's side, a metre-high step of the ground a metre from the pit,
