@@ -29,6 +29,13 @@ pub struct LitByField;
 #[derive(Component, Default, Clone, Copy)]
 pub struct LitLikeTerrain;
 
+/// Put beside [`LitLikeTerrain`] on a root whose meshes' emissive (their
+/// `_glow` maps: lit windows) burns at night, by the night's share
+/// (`intro-cutscene` design 23y, Metropoline the ecumenopolis). Without it
+/// a terrain-lit mesh's emissive is dropped, as before.
+#[derive(Component, Default, Clone, Copy)]
+pub struct GlowsAtNight;
+
 /// The most lights a building's rooms carry (`cities-in-the-world` decision
 /// 7a): a hearth, a stair's sconces and its candles. `field_lit.wgsl`'s
 /// arrays are the same length, and a test holds them together.
@@ -143,7 +150,8 @@ pub struct FieldRow {
     pub block: [Vec4; 2],
     /// x one where it is lit as the terrain is ([`LitLikeTerrain`]); y the
     /// share of the sky that reaches it and z the sun bounced round a room
-    /// ([`SkyShare`]; one and zero outdoors).
+    /// ([`SkyShare`]; one and zero outdoors); w one where its emissive
+    /// burns at night ([`GlowsAtNight`]).
     pub look: Vec4,
     /// x the first of its room lights in `room_lights`, y how many.
     pub lights: Vec4,
@@ -703,6 +711,7 @@ fn take_the_field(
     >,
     roots: Query<(), With<LitByField>>,
     terrain_like: Query<(), With<LitLikeTerrain>>,
+    glows: Query<(), With<GlowsAtNight>>,
     parents: Query<&ChildOf>,
     standard: Res<Assets<StandardMaterial>>,
     shadows: Option<Res<crate::planet::shadow::SunShadowMaps>>,
@@ -734,6 +743,9 @@ fn take_the_field(
         let like_terrain = std::iter::once(entity)
             .chain(parents.iter_ancestors(entity))
             .any(|at| terrain_like.contains(at));
+        let glows_at_night = std::iter::once(entity)
+            .chain(parents.iter_ancestors(entity))
+            .any(|at| glows.contains(at));
         let handle = rows.shared(&material.0, base, &shadows, &mut lit);
         let lights = room_lights.map(RoomLights::pack).unwrap_or_default();
         // A mesh that carries room lights may gain some (a craft's lantern),
@@ -750,7 +762,12 @@ fn take_the_field(
         rows.set_row(
             row,
             FieldRow {
-                look: Vec4::new(if like_terrain { 1.0 } else { 0.0 }, 1.0, 0.0, 0.0),
+                look: Vec4::new(
+                    if like_terrain { 1.0 } else { 0.0 },
+                    1.0,
+                    0.0,
+                    if glows_at_night { 1.0 } else { 0.0 },
+                ),
                 lights: Vec4::new(first as f32, lights.len() as f32, 0.0, 0.0),
                 ..default()
             },

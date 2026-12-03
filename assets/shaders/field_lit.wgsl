@@ -451,7 +451,13 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
             lit = base * (amb + sun_air(elevation) * facing * sky * shadow + bounce);
         }
         let own = base * room_lights(body, n, 1.0 - daylight);
-        out.color = vec4<f32>(lit + lamp + own, pbr_input.material.base_color.a);
+        // Lit windows (`GlowsAtNight`, intro-cutscene 23y): the material's
+        // emissive, its `_glow` map, burns by the night's share.
+        var glow = vec3<f32>(0.0);
+        if field.look.w > 0.5 {
+            glow = pbr_input.material.emissive.rgb * (1.0 - daylight);
+        }
+        out.color = vec4<f32>(lit + lamp + own + glow, pbr_input.material.base_color.a);
     } else {
         out.color = apply_pbr_lighting(pbr_input);
         // Bevy's sun has no shadows and lights whatever faces it, from under

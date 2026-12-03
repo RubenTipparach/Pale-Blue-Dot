@@ -2080,6 +2080,7 @@ pub fn run(args: &[String]) {
     .add_plugins(pbd_app::towns::TownsPlugin)
     // A dead world's ruins, while it is the live planet (`intro-cutscene` 23y).
     .add_systems(Update, pbd_app::ruins::sync)
+    .add_systems(Update, pbd_app::ecumenopolis::sync)
     // A garden world's farms, while it is the live planet (`intro-cutscene` 23y).
     .add_systems(Update, solaria_towns::sync)
     // The player's buildings and build mode (`player-building`).

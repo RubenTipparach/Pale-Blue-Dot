@@ -1951,6 +1951,64 @@ also needs Fire and is a trunk leaf.
          the street round them is not lit by them), walking into a
          building (its solids are not the walker's).
 
+       **Metropoline the ecumenopolis, built (2026-12-02).** As designed,
+       with these findings:
+       - `pbd_core::ecumenopolis` (`Ecumenopolis::METROPOLINE`, `lay`,
+         `PROTOTYPES`), generator 4004 (`TerrainConfig::METROPOLINE_V4`,
+         its tops pinned, its heights 4002's), no sites on it
+         (`sites::generate`), `pbd_app::ecumenopolis` (the chunks, on
+         threads, merged, faded), `field_light::GlowsAtNight` with
+         `field_lit.wgsl`'s night glow, the far city field
+         (`planet_surface.wgsl`'s `city_night_field`, the far-lights
+         uniform's spare lanes), the baked `metropoline_props.glb`
+         (`tools/art/metropoline_props.py`, 7,524 vertices in 54 meshes) and
+         sixteen textures (`tools/art/metropoline_city_art.py`).
+       - The rivers first: `planet_gen::in_river` (the noise channel's
+         test) is true over about half of Metropoline's dry ground, far
+         wider than any water the column floods, so with it a chunk laid
+         about 55 of its 256 lots and paved half its tops. A lot and a
+         paved top now ask the river's own water (`rivers::floods`): a
+         river runs over its paved bed as a canal, and a chunk lays 230 to
+         256 buildings.
+       - Seen as first drawn: the far field as first set (gain 0.6, a lit
+         share from a low district threshold) washed the night side tan
+         from orbit and from 1 km; it is now 0.035 with districts lit from
+         a higher threshold, amber patches on a dark globe. The windows'
+         emissive at 1.6 burned pale peach; 0.7 keeps them amber.
+       - **The cutscene**: the run over Metropoline is an avenue
+         (`ecumenopolis::Avenue`, set by `intro_planet::begin` from the
+         landing's frame: the run's line 400 m past each end, 40 m either
+         side): no building's cluster or skyway stands in it, so the saucer
+         flies down a street of towers at its 78 m, never through one.
+       - **Measured** (an M4 Max, the fast build, a 1440 by 900 window
+         at 2x, real time, no vsync asked but the window paced at 60 Hz,
+         `--time 0`, two alternated runs of each, frames after 35 s):
+         4002 (the same ground, no city) against 4004, at 1 km
+         (`--fly --height 1000 --pitch -25`) and on the street
+         (`--fly --height 3`). Wall p50 16.7 ms in every run; p99 20.9
+         and 21.1 ms against 20.8 and 21.4 at 1 km, 21.2 and 20.2 against
+         20.7 and 18.8 on the street: inside the spread between repeats.
+         CPU main p50 3.8 against 3.7 ms, render 3.4 against 2.9 at 1 km
+         (the terrain draws fewer far pieces where the city stands). The
+         city in reach: 48 chunks, 10,643 buildings in 428 merged meshes
+         at 1 km; 82 chunks, 18,109 buildings in 733 meshes on the street:
+         one draw a mesh in view in the main pass and again in each
+         shadow cascade it reaches. A chunk lays in 3 to 6 ms on a
+         thread. The GPU pass timings are not recorded on this Mac
+         (`gpu_*` empty in the frame log), so the GPU cost is not split
+         out; the frame holds 60 Hz with it.
+       - Previews `docs/screenshots/intro-engine/preview-metropoline-{orbit,
+         1km,ground}{,-night}.png` (2880 by 1800 captures scaled to 1440
+         by 900, `--weather-at 7200`; the ground shots from a street at
+         `--at 28.92 2.0243 --fly --height 3 --pitch 18 --yaw 180`).
+       - Not yet: beyond the chunks' 1.8 km the city is the far field's
+         points on flat paving, so from 1 km the towers end at a line in
+         the fog rather than running to the horizon as M41's do; the
+         textures have no mip chain, so far windows shimmer; the paving's
+         lights set in the street (M41's) are not drawn; the sky over
+         Metropoline at night keeps a glow from the brown shell's Mie at
+         the horizon; and what is listed above as not in this step.
+
 ## Open questions (recommendations taken, ask only with screenshots)
 
 - Bedroll recipe: 6 fibre (recommended) or fibre and a hide.

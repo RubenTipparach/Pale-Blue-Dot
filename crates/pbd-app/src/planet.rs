@@ -2161,6 +2161,15 @@ fn prepare_views(
             ),
             |far| far.pack(sun.direction(), camera_position, planet_radius()),
         );
+        // An ecumenopolis's far city at night (`intro-cutscene` 23y): its
+        // brightness, its points' spacing and where it is gone near the eye.
+        let night = match terrain_config().ecumenopolis {
+            Some(_) => {
+                let [gain, spacing, near] = crate::ecumenopolis::FAR_FIELD;
+                Vec4::new(night.x, gain, spacing, near)
+            }
+            None => night,
+        };
         let params = PlanetParams {
             clip_from_body,
             camera: camera_position.extend(1.),

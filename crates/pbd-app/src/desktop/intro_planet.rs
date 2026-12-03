@@ -273,6 +273,9 @@ pub struct LivePlanet {
     held_since: Option<Instant>,
 }
 
+/// The half width of an ecumenopolis's avenue under the saucer's run, m.
+const AVENUE_HALF_M: f32 = 40.0;
+
 /// Plan the visits once the cutscene has its voyage: each world's frame,
 /// with its star on the planet frame's sun (the held clock's).
 fn plan(live: &mut LivePlanet, intro: &IntroCutscene, sun: DVec3) {
@@ -750,6 +753,22 @@ fn begin(world: &mut World, target: Option<usize>) {
         pbd_core::edits::Edits::default()
     };
     apply_look(world, target);
+    // An ecumenopolis's run is an avenue kept clear of its towers, so the
+    // saucer flies down a street of them (design 23y).
+    let avenue = target.and_then(|k| {
+        let l = world
+            .resource::<IntroCutscene>()
+            .voyage()?
+            .landings
+            .get(k)?
+            .clone();
+        pbd_core::planet_gen::TerrainConfig::for_generator(l.generator)?.ecumenopolis?;
+        let f = *world.resource::<LivePlanet>().frames.get(k)?;
+        let half = l.length_m * 0.5 + 400.0;
+        let end = |x: f64| f.planet(l.kit_point(x, 0.0, 0.0)).normalize().as_vec3();
+        Some((end(-half), end(half), AVENUE_HALF_M))
+    });
+    world.insert_resource(pbd_app::ecumenopolis::Avenue(avenue));
     let columns = world.resource::<pbd_app::config::ColumnSettings>().clone();
     let scatter = world.resource::<pbd_app::config::ScatterSettings>().clone();
     let thread = std::thread::Builder::new()
