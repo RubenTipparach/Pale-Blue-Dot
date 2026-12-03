@@ -97,7 +97,11 @@ mod tests {
             // deck under it is.
             let y = helm.layer as f32;
             assert!(!walls.iter().any(|w| w.holds(p.x, p.y, y, y + 1.8, 0.3)));
-            assert!(walls.iter().any(|w| w.holds(p.x, p.y, y - 0.5, y + 1.3, 0.3)));
+            assert!(
+                walls
+                    .iter()
+                    .any(|w| w.holds(p.x, p.y, y - 0.5, y + 1.3, 0.3))
+            );
         }
     }
 
@@ -106,7 +110,10 @@ mod tests {
         let c = ShipCell::new(2, -1, 0);
         let o = outline(c);
         let area: f32 = (0..6).map(|i| o[i].perp_dot(o[(i + 1) % 6])).sum::<f32>() / 2.0;
-        assert!((area - super::super::CELL_AREA as f32).abs() < 0.01, "{area}");
+        assert!(
+            (area - super::super::CELL_AREA as f32).abs() < 0.01,
+            "{area}"
+        );
         let m = reference(c.x(), c.z(), 0.0);
         let s = Solid {
             outline: o,

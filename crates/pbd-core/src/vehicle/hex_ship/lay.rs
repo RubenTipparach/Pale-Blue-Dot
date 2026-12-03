@@ -79,11 +79,26 @@ pub const BLOCK_RECIPES: [(Block, &str, f32, &[(&str, u16)]); 28] = [
         &[("planks", 6), ("tar", 1), ("iron-fittings", 2)],
     ),
     (Block::Hull, "carpenter", 4.0, &[("planks", 4), ("tar", 1)]),
-    (Block::Ballast, "carpenter", 4.0, &[("stone", 8), ("planks", 1)]),
-    (Block::Bulkhead, "carpenter", 4.0, &[("planks", 4), ("tar", 1)]),
+    (
+        Block::Ballast,
+        "carpenter",
+        4.0,
+        &[("stone", 8), ("planks", 1)],
+    ),
+    (
+        Block::Bulkhead,
+        "carpenter",
+        4.0,
+        &[("planks", 4), ("tar", 1)],
+    ),
     (Block::Deck, "carpenter", 3.0, &[("planks", 3)]),
     (Block::Hold, "carpenter", 2.0, &[("planks", 1)]),
-    (Block::Cabin, "carpenter", 5.0, &[("planks", 4), ("cloth", 1)]),
+    (
+        Block::Cabin,
+        "carpenter",
+        5.0,
+        &[("planks", 4), ("cloth", 1)],
+    ),
     (
         Block::Hatch,
         "carpenter",
@@ -117,8 +132,18 @@ pub const BLOCK_RECIPES: [(Block, &str, f32, &[(&str, u16)]); 28] = [
         2.0,
         &[("glass", 1), ("iron-fittings", 1)],
     ),
-    (Block::OarBench, "carpenter", 3.0, &[("planks", 2), ("log", 1)]),
-    (Block::Gangway, "carpenter", 3.0, &[("planks", 2), ("rope", 1)]),
+    (
+        Block::OarBench,
+        "carpenter",
+        3.0,
+        &[("planks", 2), ("log", 1)],
+    ),
+    (
+        Block::Gangway,
+        "carpenter",
+        3.0,
+        &[("planks", 2), ("rope", 1)],
+    ),
     (
         Block::Boiler,
         "forge",
@@ -142,7 +167,12 @@ pub const BLOCK_RECIPES: [(Block, &str, f32, &[(&str, u16)]); 28] = [
         6.0,
         &[("steel-plate", 2), ("iron-fittings", 2), ("coal", 1)],
     ),
-    (Block::Funnel, "forge", 5.0, &[("steel-plate", 2), ("coal", 1)]),
+    (
+        Block::Funnel,
+        "forge",
+        5.0,
+        &[("steel-plate", 2), ("coal", 1)],
+    ),
     (
         Block::Diesel,
         "forge",
@@ -475,9 +505,7 @@ mod tests {
         ));
         // A pack one hull block short.
         let bill = bill(&d);
-        let short = refused(BERTH, &d, &|b| {
-            bill[&b] - u32::from(b == Block::Hull)
-        });
+        let short = refused(BERTH, &d, &|b| bill[&b] - u32::from(b == Block::Hull));
         let need = bill[&Block::Hull];
         assert_eq!(
             short,
