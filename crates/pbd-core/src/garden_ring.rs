@@ -331,7 +331,11 @@ impl Deck {
                     }
                     Column {
                         top,
-                        top_mat: if k > 0.5 { DeckMat::Turf } else { DeckMat::Grass },
+                        top_mat: if k > 0.5 {
+                            DeckMat::Turf
+                        } else {
+                            DeckMat::Grass
+                        },
                         side_mat: DeckMat::Stone,
                     }
                 };
@@ -381,7 +385,10 @@ fn parity(j: i32) -> f64 {
 
 /// A cell's centre on the flat deck: x round the ring, z across.
 pub fn cell_centre(i: u32, j: i32) -> (f64, f64) {
-    (CELL_M * (f64::from(i) + 0.5 * parity(j)), row_m() * f64::from(j))
+    (
+        CELL_M * (f64::from(i) + 0.5 * parity(j)),
+        row_m() * f64::from(j),
+    )
 }
 
 /// Triangles by part, station frame, smooth or hard normals as built.
@@ -398,7 +405,8 @@ impl Buf {
     fn vertex(&mut self, p: DVec3, n: DVec3, uv: [f64; 2], c: [f32; 4]) -> u32 {
         let k = self.positions.len() as u32;
         self.positions.push(p.as_vec3().to_array());
-        self.normals.push(n.normalize_or_zero().as_vec3().to_array());
+        self.normals
+            .push(n.normalize_or_zero().as_vec3().to_array());
         self.uvs.push([uv[0] as f32, uv[1] as f32]);
         self.colours.push(c);
         k
@@ -496,17 +504,32 @@ pub fn mesh_deck(spec: &Spec, deck: &Deck, i0: u32, i1: u32) -> Vec<(DeckMat, Bu
                 let (bx, bz) = corner(x, z, k);
                 let a = f64::from(k) * PI / 3.0;
                 let flat_n = (a.cos(), a.sin());
-                let n_at = |px: f64| {
-                    spec.deck_forward(px) * flat_n.0 + DVec3::new(0.0, flat_n.1, 0.0)
-                };
+                let n_at =
+                    |px: f64| spec.deck_forward(px) * flat_n.0 + DVec3::new(0.0, flat_n.1, 0.0);
                 let side = &mut out[col.side_mat as usize].1;
                 let along = |px: f64, pz: f64| (px * -flat_n.1 + pz * flat_n.0) / REPEAT_M;
                 side.quad(
                     [
-                        (spec.warp(ax, top, az), n_at(ax), [along(ax, az), -top / REPEAT_M]),
-                        (spec.warp(bx, top, bz), n_at(bx), [along(bx, bz), -top / REPEAT_M]),
-                        (spec.warp(bx, low, bz), n_at(bx), [along(bx, bz), -low / REPEAT_M]),
-                        (spec.warp(ax, low, az), n_at(ax), [along(ax, az), -low / REPEAT_M]),
+                        (
+                            spec.warp(ax, top, az),
+                            n_at(ax),
+                            [along(ax, az), -top / REPEAT_M],
+                        ),
+                        (
+                            spec.warp(bx, top, bz),
+                            n_at(bx),
+                            [along(bx, bz), -top / REPEAT_M],
+                        ),
+                        (
+                            spec.warp(bx, low, bz),
+                            n_at(bx),
+                            [along(bx, bz), -low / REPEAT_M],
+                        ),
+                        (
+                            spec.warp(ax, low, az),
+                            n_at(ax),
+                            [along(ax, az), -low / REPEAT_M],
+                        ),
                     ],
                     WHITE,
                 );
@@ -582,7 +605,11 @@ impl Spec {
         (0..=n)
             .map(|i| {
                 let q = self.vault_at(a0 + (a1 - a0) * f64::from(i) / f64::from(n), off);
-                if inward { [q[0], q[1], -q[2], -q[3]] } else { q }
+                if inward {
+                    [q[0], q[1], -q[2], -q[3]]
+                } else {
+                    q
+                }
             })
             .collect()
     }
@@ -600,10 +627,19 @@ impl Spec {
             let (u0, u1) = (t0 * rd / repeat, t1 * rd / repeat);
             for w in p.windows(2) {
                 let v = |th: f64, q: &Sec, u: f64| {
-                    (self.p3(th, q.z, q.h), Self::n3(th, q.nz, q.nh), [u, q.s / repeat])
+                    (
+                        self.p3(th, q.z, q.h),
+                        Self::n3(th, q.nz, q.nh),
+                        [u, q.s / repeat],
+                    )
                 };
                 buf.quad(
-                    [v(t0, &w[0], u0), v(t1, &w[0], u1), v(t1, &w[1], u1), v(t0, &w[1], u0)],
+                    [
+                        v(t0, &w[0], u0),
+                        v(t1, &w[0], u1),
+                        v(t1, &w[1], u1),
+                        v(t0, &w[1], u0),
+                    ],
                     c,
                 );
             }
@@ -633,7 +669,12 @@ impl Spec {
         for w in p.windows(2) {
             for k in 0..S.len() - 1 {
                 buf.quad(
-                    [at(&w[0], S[k]), at(&w[0], S[k + 1]), at(&w[1], S[k + 1]), at(&w[1], S[k])],
+                    [
+                        at(&w[0], S[k]),
+                        at(&w[0], S[k + 1]),
+                        at(&w[1], S[k + 1]),
+                        at(&w[1], S[k]),
+                    ],
                     WHITE,
                 );
             }
@@ -648,7 +689,12 @@ impl Spec {
         let mut o = self.arc(self.glass_from(), 0.0, steps, t, false);
         for i in 0..=6 {
             let b = f64::from(i) / 6.0 * PI / 2.0;
-            o.push([zd + t - rc + rc * b.cos(), under + rc - rc * b.sin(), b.cos(), -b.sin()]);
+            o.push([
+                zd + t - rc + rc * b.cos(),
+                under + rc - rc * b.sin(),
+                b.cos(),
+                -b.sin(),
+            ]);
         }
         o.push([0.0, under, 0.0, -1.0]);
         o.into_iter()
@@ -672,13 +718,24 @@ impl Spec {
                 .map(|q| [q[0] * side, q[1], q[2] * side, q[3]])
                 .collect();
             self.sweep(&mut hull, &path(&inner), steps, HULL_REPEAT_M, WHITE);
-            self.sweep(&mut hull, &path(&self.outer(side, fine)), steps, HULL_REPEAT_M, WHITE);
+            self.sweep(
+                &mut hull,
+                &path(&self.outer(side, fine)),
+                steps,
+                HULL_REPEAT_M,
+                WHITE,
+            );
             // the rim beam: a rounded rail capping the wall
             let q = self.vault_at(a1, self.hull_m / 2.0);
             let rim: Vec<[f64; 4]> = (0..=10)
                 .map(|i| {
                     let b = f64::from(i) / 10.0 * TAU;
-                    [q[0] * side + 1.9 * b.cos(), q[1] + 1.9 * b.sin(), b.cos(), b.sin()]
+                    [
+                        q[0] * side + 1.9 * b.cos(),
+                        q[1] + 1.9 * b.sin(),
+                        b.cos(),
+                        b.sin(),
+                    ]
                 })
                 .collect();
             self.sweep(&mut iron, &path(&rim), steps, 1.0, WHITE);
@@ -689,7 +746,12 @@ impl Spec {
         let spine: Vec<[f64; 4]> = (0..=8)
             .map(|i| {
                 let b = f64::from(i) / 8.0 * PI;
-                [1.8 * b.cos(), self.vault_m - 0.3 + 1.5 * b.sin(), b.cos() / 1.8, b.sin() / 1.5]
+                [
+                    1.8 * b.cos(),
+                    self.vault_m - 0.3 + 1.5 * b.sin(),
+                    b.cos() / 1.8,
+                    b.sin() / 1.5,
+                ]
             })
             .collect();
         self.sweep(&mut iron, &path(&spine), steps, 1.0, WHITE);
@@ -697,16 +759,27 @@ impl Spec {
             let mut i = 0;
             while i < self.cells_round {
                 let th = TAU * f64::from(i) / f64::from(self.cells_round);
-                self.rib(&mut iron, &path(&self.arc(a1 * 0.7, PI - a1 * 0.7, 28, 0.0, true)), th, 0.55, 0.9);
+                self.rib(
+                    &mut iron,
+                    &path(&self.arc(a1 * 0.7, PI - a1 * 0.7, 28, 0.0, true)),
+                    th,
+                    0.55,
+                    0.9,
+                );
                 let mut o = self.outer(1.0, 10);
                 o.pop();
-                let back: Vec<[f64; 4]> = o.iter().rev().map(|q| [-q[0], q[1], -q[2], q[3]]).collect();
+                let back: Vec<[f64; 4]> =
+                    o.iter().rev().map(|q| [-q[0], q[1], -q[2], q[3]]).collect();
                 o.extend(back);
                 self.rib(&mut iron, &path(&o), th, 0.7, 0.8);
                 i += self.hoop_every;
             }
         }
-        vec![(HullMat::Hull, hull), (HullMat::Glass, glass), (HullMat::Iron, iron)]
+        vec![
+            (HullMat::Hull, hull),
+            (HullMat::Glass, glass),
+            (HullMat::Iron, iron),
+        ]
     }
 
     /// The hub with its dock and the spokes that flare into the crown spine,
@@ -735,7 +808,11 @@ impl Spec {
         };
         for w in LOFT.windows(2) {
             let (a, b) = (ring(w[0].0, w[0].1), ring(w[1].0, w[1].1));
-            let buf = if w[0].2 == HullMat::Hull { &mut hull } else { &mut iron };
+            let buf = if w[0].2 == HullMat::Hull {
+                &mut hull
+            } else {
+                &mut iron
+            };
             for k in 0..6 {
                 let l = (k + 1) % 6;
                 let mid = (a[k] + a[l] + b[k] + b[l]) / 4.0;
@@ -781,7 +858,9 @@ impl Spec {
             let (c, sn) = (a.cos(), a.sin());
             // across the spoke in the ring's plane, and along the axis
             let side = DVec3::new(-sn, 0.0, c);
-            let at = |r: f64, q: [f64; 2]| DVec3::new(c * r, 0.0, sn * r) + side * q[0] + DVec3::Y * q[1];
+            let at = |r: f64, q: [f64; 2]| {
+                DVec3::new(c * r, 0.0, sn * r) + side * q[0] + DVec3::Y * q[1]
+            };
             let tube = |buf_h: &mut Buf, buf_i: &mut Buf, r0: f64, r1: f64, w0: f64, w1: f64| {
                 let (s0, s1) = (sec(w0), sec(w1));
                 for k in 0..6 {
@@ -809,7 +888,11 @@ impl Spec {
             for k in 0..6 {
                 let l = (k + 1) % 6;
                 iron.tri(
-                    [(e, out, [0.5, 0.5]), (at(r_end, plate[k]), out, [0.0, 0.0]), (at(r_end, plate[l]), out, [1.0, 0.0])],
+                    [
+                        (e, out, [0.5, 0.5]),
+                        (at(r_end, plate[k]), out, [0.0, 0.0]),
+                        (at(r_end, plate[l]), out, [1.0, 0.0]),
+                    ],
                     WHITE,
                 );
                 let down = |q: [f64; 2]| {
@@ -835,7 +918,11 @@ impl Spec {
             for k in 0..6 {
                 let l = (k + 1) % 6;
                 iron.tri(
-                    [(h0, -out, [0.5, 0.5]), (at(15.0, small[k]), -out, [0.0, 0.0]), (at(15.0, small[l]), -out, [1.0, 0.0])],
+                    [
+                        (h0, -out, [0.5, 0.5]),
+                        (at(15.0, small[k]), -out, [0.0, 0.0]),
+                        (at(15.0, small[l]), -out, [1.0, 0.0]),
+                    ],
                     WHITE,
                 );
             }
@@ -861,8 +948,23 @@ impl Spec {
             };
             out.append(&tint(&b, c));
         }
+        // the gardens a green band on the deck, seen through the glazing
+        let zd = self.half_width_m();
+        let mut band = Buf::default();
+        self.sweep(
+            &mut band,
+            &path(&[[-zd, 1.5, 0.0, 1.0], [zd, 1.5, 0.0, 1.0]]),
+            96,
+            HULL_REPEAT_M,
+            WHITE,
+        );
+        out.append(&tint(&band, [0.62, 0.78, 0.3, 1.0]));
         for (mat, b) in self.mesh_hub() {
-            let c = if mat == HullMat::Hull { [1.0; 4] } else { [0.55, 0.55, 0.52, 1.0] };
+            let c = if mat == HullMat::Hull {
+                [1.0; 4]
+            } else {
+                [0.55, 0.55, 0.52, 1.0]
+            };
             out.append(&tint(&b, c));
         }
         out
@@ -894,7 +996,11 @@ mod tests {
         // and the chord between two neighbours' centres, measured off the cylinder
         let a = spec.warp(cell_centre(10, 0).0, 0.0, 0.0);
         let b = spec.warp(cell_centre(11, 0).0, 0.0, 0.0);
-        assert!((a.distance(b) - 2.83298).abs() < 1e-4, "chord {}", a.distance(b));
+        assert!(
+            (a.distance(b) - 2.83298).abs() < 1e-4,
+            "chord {}",
+            a.distance(b)
+        );
         // across: a neighbour in the next row is a cell's width away too
         let (x0, z0) = cell_centre(10, 0);
         let (x1, z1) = cell_centre(10, 1);
@@ -950,7 +1056,11 @@ mod tests {
         let spec = Spec::shipped();
         let deck = Deck::lay(&spec);
         assert_eq!(deck.columns.len(), 532 * 19);
-        let trees = deck.things.iter().filter(|t| matches!(t.2, Thing::Tree(_))).count();
+        let trees = deck
+            .things
+            .iter()
+            .filter(|t| matches!(t.2, Thing::Tree(_)))
+            .count();
         let lamps = deck.things.iter().filter(|t| t.2 == Thing::Lamp).count();
         assert!(trees > 300 && lamps > 100, "{trees} trees, {lamps} lamps");
         let parts = mesh_deck(&spec, &deck, 0, 28);

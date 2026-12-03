@@ -21,6 +21,7 @@ mod forge;
 mod frame_graph;
 mod fruit;
 mod furniture;
+mod garden_rings;
 mod glow_plants;
 mod guide;
 mod hud;
@@ -2696,6 +2697,12 @@ pub fn run(args: &[String]) {
                 .after(intro::settle)
                 .after(scene::center_stars)
                 .before(bevy::transform::TransformSystems::Propagate),
+            // Solaria's garden rings (`intro-cutscene` design 26)
+            garden_rings::sync
+                .after(intro_worlds::place)
+                .after(pbd_app::render_origin::rebase)
+                .before(bevy::transform::TransformSystems::Propagate)
+                .run_if(pbd_app::loading::ready),
         ),
     )
     // MEASUREMENT: `PBD_EYE_PATH`, the waterline videos' camera (`eye_path`).
