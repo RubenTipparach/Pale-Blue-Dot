@@ -2796,6 +2796,7 @@ pub fn run(args: &[String]) {
     // a walk (`cities-in-the-world` slice 4a): without it a photo drew them
     // with Bevy's own sun and ambient, near black on every face in shade.
     app.add_plugins(pbd_app::field_light::FieldLightPlugin);
+    app.add_plugins(pbd_app::mips::MipsPlugin);
     app.add_plugins(pbd_app::river_fill::RiverFillPlugin);
     // The player's settings (`player-settings`): the file in a plain run and
     // in a bot playing the game (owner, 2026-11-19: "it shouldnt skip

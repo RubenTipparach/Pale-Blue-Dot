@@ -100,7 +100,7 @@
             generator: 4004,
             sheets: ("ocean", "basalt_wastes", "basalt_wastes", "basalt_wastes", "basalt_wastes", "basalt_wastes", "basalt_wastes", "basalt_wastes"),
             air: true,
-            scatter: (0.95, 0.66, 0.40, 0.78),
+            scatter: (0.80, 0.70, 0.58, 0.78),
             rayleigh: 1.6,
             mie: 0.8,
             absorption_per_m: (0.32, 0.035, 0.012),
@@ -110,8 +110,8 @@
             // Hazy brown, a dense fog among its towns that the far ground fades into (owner,
             // round 3): a brown, Mie-heavy shell, the ground's haze thickened, a warm sky light
             // and a dense brown volumetric fog low over the ground.
-            haze: 1.6,
-            sky_light: (1.0, 0.82, 0.62),
+            haze: 1.2,
+            sky_light: (0.80, 0.80, 0.82),
             fog: Some((0.005, 300.0, (0.50, 0.38, 0.25))),
         ),
     ],

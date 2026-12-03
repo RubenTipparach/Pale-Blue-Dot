@@ -34,6 +34,9 @@ use std::f64::consts::{PI, TAU};
 /// fixed across every planet"), on the deck as on every world.
 pub const CELL_M: f64 = 2.833;
 
+/// The far mesh's sweep round the ring, steps.
+pub const FAR_STEPS: u32 = 96;
+
 /// One layer, as on the planet.
 pub const LAYER_M: f64 = 1.0;
 
@@ -181,6 +184,49 @@ impl Spec {
                 (centre + out * self.orbit_m, turn)
             })
             .collect()
+    }
+}
+
+impl Spec {
+    /// The cutscene's circle (design 26), in the landing's system frame:
+    /// laid through where the camera first comes down past `orbit_m` round
+    /// landing `k`, in the plane of its way, the nearest station `pass_m`
+    /// round from that point; and when the camera crosses it, s into the
+    /// voyage. A camera that never comes down past it gets the equator's.
+    pub fn cutscene_stations(
+        &self,
+        voyage: &crate::intro::Voyage,
+        k: usize,
+    ) -> (Vec<(DVec3, DQuat)>, Option<f64>) {
+        let l = &voyage.landings[k];
+        let (from, to) = voyage.visits()[k];
+        let mut last: Option<DVec3> = None;
+        let mut v = from;
+        while v < to {
+            let eye = voyage.view_at(v).eye();
+            if eye.sys == l.sys {
+                let p = eye.p - l.center;
+                if let Some(q) = last
+                    && p.length() < self.orbit_m
+                    && q.length() >= self.orbit_m
+                {
+                    let first = p.normalize();
+                    let way = p - q;
+                    let along =
+                        (way - first * way.dot(first)).normalize_or(first.any_orthonormal_vector());
+                    let a = self.pass_m / self.orbit_m;
+                    let start = first * a.cos() + along * a.sin();
+                    let along2 = along * a.cos() - first * a.sin();
+                    return (self.stations(l.center, start, along2), Some(v));
+                }
+                last = Some(p);
+            }
+            v += 0.05;
+        }
+        (
+            self.stations(l.center, l.u.any_orthonormal_vector(), l.u),
+            None,
+        )
     }
 }
 
@@ -940,7 +986,7 @@ impl Spec {
             b.colours.iter_mut().for_each(|x| *x = c);
             b
         };
-        for (mat, b) in self.mesh_hull(96, false) {
+        for (mat, b) in self.mesh_hull(FAR_STEPS, false) {
             let c = match mat {
                 HullMat::Hull => [0.82, 0.86, 0.8, 1.0],
                 HullMat::Glass => [0.3, 0.44, 0.44, 1.0],
@@ -1088,5 +1134,97 @@ mod tests {
         // a hull clears its neighbours and the planet's air (Solaria 4,800 m, 1.2 R)
         assert!(spec.validate().is_ok());
         assert!(spec.orbit_m - spec.deck_radius_m() > 4800.0 * 1.2);
+    }
+
+    /// The cutscene's voyage, as the intro's own tests make it.
+    fn voyage() -> crate::intro::Voyage {
+        use crate::daylight::Clock;
+        let clock = Clock::at(0, 22.0);
+        let up_planet = DVec3::new(0.3, 0.8, -0.2).normalize();
+        let camp_up = clock.sky_from_system().as_dquat().inverse() * up_planet;
+        crate::intro::Voyage::new(
+            &crate::system::System::shipped(),
+            crate::intro::Start {
+                clock,
+                camp_up,
+                ground_m: crate::intro::HOME_RADIUS_M + 12.0,
+            },
+        )
+    }
+
+    /// The seconds of the cutscene a station is on screen big enough to
+    /// read (its wheel over a twentieth of the frame's height), in a 60
+    /// degree by 16:10 view; when it is first, s from the crossing; and the
+    /// camera's speed as it crosses the stations' circle, m/s.
+    fn ring_pass(spec: &Spec, v: &crate::intro::Voyage, big: f64) -> (f64, f64, f64) {
+        let k = v
+            .landings
+            .iter()
+            .position(|l| l.id == "solaria")
+            .expect("solaria");
+        let (at, crossed) = spec.cutscene_stations(v, k);
+        let crossed = crossed.expect("it comes down past the circle");
+        let (half_v, aspect) = (30f64.to_radians(), 1.6);
+        let half_h = (half_v.tan() * aspect).atan();
+        let reach = spec.deck_radius_m() + spec.hull_m;
+        let sys = v.landings[k].sys;
+        let (mut shown, mut first, mut t) = (0.0, f64::NAN, crossed - 15.0);
+        let dt = 1.0 / 60.0;
+        while t < crossed + 15.0 {
+            let view = v.view_at(t);
+            let eye = view.eye();
+            let seen = eye.sys == sys
+                && at.iter().any(|(p, _)| {
+                    let c = view.look.inverse() * (*p - eye.p);
+                    let ang = (reach / c.length()).asin();
+                    // in front, its disc inside the view, and big enough to read
+                    -c.z > 0.0
+                        && (c.x / -c.z).atan().abs() < half_h + ang
+                        && (c.y / -c.z).atan().abs() < half_v + ang
+                        && ang > half_v / big
+                });
+            if seen {
+                shown += dt;
+                if first.is_nan() {
+                    first = t;
+                }
+            }
+            t += dt;
+        }
+        let a = v.view_at(crossed - 0.05).eye().p;
+        let b = v.view_at(crossed + 0.05).eye().p;
+        (shown, first - crossed, a.distance(b) / 0.1)
+    }
+
+    /// Design 28: the cutscene slows past the rings. The nearest station
+    /// is on screen over a sixth of the frame's height for 4 to 6 s (it was
+    /// 0.6 s at 3.2 km/s), the camera never comes within 150 m of a hull,
+    /// and the voyage is at most 5 s longer than its 197.4 s before.
+    #[test]
+    fn the_cutscene_slows_past_the_rings() {
+        let spec = Spec::shipped();
+        let v = voyage();
+        let (shown, _, speed) = ring_pass(&spec, &v, 6.0);
+        assert!((4.0..=6.0).contains(&shown), "on screen {shown:.2} s");
+        assert!(speed < 1_200.0, "crossing at {speed:.0} m/s");
+        assert!(v.duration <= 197.4 + 5.05, "{:.2} s", v.duration);
+        let k = v.landings.iter().position(|l| l.id == "solaria").unwrap();
+        let (at, crossed) = spec.cutscene_stations(&v, k);
+        let crossed = crossed.unwrap();
+        let mut t = crossed - 15.0;
+        while t < crossed + 15.0 {
+            let eye = v.view_at(t).eye().p;
+            for (p, turn) in &at {
+                // the station frame: the hull is a torus round its axis
+                let q = turn.inverse() * (eye - *p);
+                let round = DVec3::new(q.x, 0.0, q.z).length();
+                let off = DVec3::new(round - spec.deck_radius_m(), q.y, 0.0).length();
+                assert!(
+                    off > spec.vault_m + 150.0,
+                    "{off:.0} m from a hull at {t:.2}"
+                );
+            }
+            t += 1.0 / 60.0;
+        }
     }
 }

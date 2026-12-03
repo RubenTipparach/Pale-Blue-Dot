@@ -276,6 +276,14 @@ pub struct LivePlanet {
     /// under way.
     kept: Vec<(Option<usize>, PreparedPlanet)>,
     ahead: Vec<(Option<usize>, std::thread::JoinHandle<PreparedPlanet>)>,
+    /// The builds waiting their turn (design 28: at most [`AHEAD_AT_ONCE`]
+    /// run together), in the route's order: the world, its pin, where.
+    ahead_queue: Vec<(
+        Option<usize>,
+        pbd_app::planet::Pin,
+        Vec3,
+        pbd_core::edits::Edits,
+    )>,
     /// A city laid in the black hold, with its towns' ground.
     cities: Vec<(
         usize,
@@ -290,6 +298,12 @@ pub struct LivePlanet {
     pub ready: bool,
 }
 
+/// How many worlds the black hold builds at once (design 28). Each build
+/// runs on every core, so two keep the cores as busy as five did, and the
+/// transient memory of five builds at once (the resident set's peak) is
+/// not all in flight together.
+const AHEAD_AT_ONCE: usize = 2;
+
 /// Build `target`'s planet on a thread, on every core, under its own pin,
 /// whatever the live planet is (design 27).
 fn build_ahead(
@@ -299,6 +313,7 @@ fn build_ahead(
     scatter: pbd_app::config::ScatterSettings,
     edits: pbd_core::edits::Edits,
     lamps: (pbd_core::daylight::Clock, bool),
+    reach: f32,
 ) -> std::thread::JoinHandle<PreparedPlanet> {
     std::thread::Builder::new()
         .name("intro_ahead".into())
@@ -307,6 +322,8 @@ fn build_ahead(
             let mut planet = PreparedPlanet::build(near, &columns, &scatter, &edits);
             // its lamps as the held clock will have them where it goes in
             planet.light_for(lamps.0, lamps.1);
+            // and its GPU image packed, so it goes in without packing it
+            planet.pack_gpu(reach);
             planet
         })
         .expect("a world's build ahead")
@@ -353,11 +370,7 @@ fn build_all_ahead(world: &mut World) {
             pbd_core::roads::installed_cleared(),
         )
         .expect("the live generator");
-        let thread = build_ahead(home, camp, columns.clone(), scatter.clone(), edits, lamps);
-        world
-            .resource_mut::<LivePlanet>()
-            .ahead
-            .push((None, thread));
+        let home_build = (None, home, camp, edits);
         // each world without a city now; a city's once it is laid
         let starts: Vec<(usize, pbd_app::planet::Pin, Vec3)> = {
             let live = world.resource::<LivePlanet>();
@@ -375,20 +388,12 @@ fn build_all_ahead(world: &mut World) {
                 })
                 .collect()
         };
+        let mut live = world.resource_mut::<LivePlanet>();
         for (k, pin, near) in starts {
-            let thread = build_ahead(
-                pin,
-                near,
-                columns.clone(),
-                scatter.clone(),
-                default(),
-                lamps,
-            );
-            world
-                .resource_mut::<LivePlanet>()
-                .ahead
-                .push((Some(k), thread));
+            live.ahead_queue.push((Some(k), pin, near, default()));
         }
+        // Tenebris last: it is wanted last, for the morning
+        live.ahead_queue.push(home_build);
     }
     // a city laid: its landing moved over it, its world built on its ground
     let laid: Vec<(usize, std::thread::JoinHandle<CityPrep>)> = {
@@ -422,14 +427,6 @@ fn build_all_ahead(world: &mut World) {
                 live.frames[k].up.as_vec3(),
             )
         };
-        let thread = build_ahead(
-            pin,
-            near,
-            columns.clone(),
-            scatter.clone(),
-            default(),
-            lamps,
-        );
         // its towns stood now, hidden, to be shown as it goes in
         let stood: Vec<Entity> = prep
             .towns
@@ -443,7 +440,43 @@ fn build_all_ahead(world: &mut World) {
         let mut live = world.resource_mut::<LivePlanet>();
         live.cities.push((k, prep.towns, ground));
         live.stood.push((k, stood));
-        live.ahead.push((Some(k), thread));
+        // ahead of Tenebris's, which is wanted last
+        let at = live
+            .ahead_queue
+            .iter()
+            .position(|q| q.0.is_none())
+            .unwrap_or(live.ahead_queue.len());
+        live.ahead_queue.insert(at, (Some(k), pin, near, default()));
+    }
+    // start what may start
+    loop {
+        let next = {
+            let mut live = world.resource_mut::<LivePlanet>();
+            if live.ahead.len() >= AHEAD_AT_ONCE || live.ahead_queue.is_empty() {
+                break;
+            }
+            live.ahead_queue.remove(0)
+        };
+        let (target, pin, near, edits) = next;
+        let reach = world
+            .get_resource::<pbd_app::config::LightingSettings>()
+            .map_or_else(
+                || pbd_app::config::LightingSettings::default().reflection_reach_m,
+                |l| l.reflection_reach_m,
+            );
+        let thread = build_ahead(
+            pin,
+            near,
+            columns.clone(),
+            scatter.clone(),
+            edits,
+            lamps,
+            reach,
+        );
+        world
+            .resource_mut::<LivePlanet>()
+            .ahead
+            .push((target, thread));
     }
     // keep what is built
     let done: Vec<(Option<usize>, std::thread::JoinHandle<PreparedPlanet>)> = {
@@ -462,13 +495,15 @@ fn build_all_ahead(world: &mut World) {
         let mut live = world.resource_mut::<LivePlanet>();
         let began = live.ahead_began.map_or(0.0, |b| b.elapsed().as_secs_f32());
         info!(
-            "INTRO_PLANET built ahead: {} at {began:.2} s",
-            target.map_or("home".to_string(), |k| voyage.landings[k].id.clone())
+            "INTRO_PLANET built ahead: {} at {began:.2} s, holding {:.0} MB",
+            target.map_or("home".to_string(), |k| voyage.landings[k].id.clone()),
+            planet.held_bytes() as f64 / 1e6
         );
         live.kept.push((target, planet));
     }
     let mut live = world.resource_mut::<LivePlanet>();
     if live.ahead.is_empty()
+        && live.ahead_queue.is_empty()
         && live.city_prep.is_empty()
         && live.kept.len() == voyage.landings.len() + 1
     {
@@ -477,6 +512,7 @@ fn build_all_ahead(world: &mut World) {
             "INTRO_PLANET every world built ahead in {:.2} s",
             live.ahead_began.map_or(0.0, |b| b.elapsed().as_secs_f32())
         );
+        pbd_app::planet::release_freed_memory("hold");
     }
 }
 
@@ -621,6 +657,8 @@ pub fn drive(world: &mut World) {
         };
         pbd_app::planet::install_prepared(world, planet);
         stand_city(world, target);
+        // the set it replaced is dropped with it
+        pbd_app::planet::release_freed_memory("switch");
         // its first set is round the landing: no rebuild on every core at once
         {
             let mut refresh = world.resource_mut::<pbd_app::planet::LodRefresh>();

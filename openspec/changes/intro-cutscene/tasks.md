@@ -216,3 +216,21 @@ now." Written up in the design before code.
 - [x] 27.2 The black hold builds every world and Tenebris round the camp,
   and plays when all are kept; a switch puts the kept planet in place.
 - [ ] 27.3 No frame over 33 ms at a switch (measured: see design 27).
+
+## 28. Round 5 (design 28)
+
+- [x] 28.1 The rings turn while the cutscene plays (the held hour plus the
+  voyage's seconds), one turn in `DAY_S / 2`.
+- [x] 28.2 The pass over the rings slowed (`rings_pass`, a waypoint over the
+  circle); the cutscene's circle in `garden_ring::Spec::cutscene_stations`;
+  a test: a station over a sixth of the frame for 4 to 6 s, no hull within
+  150 m, the voyage at most 5 s longer.
+- [x] 28.3 The rings' shade lit by the sky from all round by day
+  (`field_light::InOrbit`), the night as before.
+- [x] 28.4 The far stations' windows at night.
+- [x] 28.5 Metropoline's far city to 6 km (silhouettes, cross-faded), its
+  greyer look, the teal windows one in fifty, mip chains on the city's and
+  the rings' textures (`pbd_app::mips`).
+- [x] 28.6 The pre-warm's memory (freed pages handed back, two builds at
+  once) and the switch frame's GPU image packed ahead (measured: design 28).
+- [ ] 28.7 The owner's look at the round-5 stills.

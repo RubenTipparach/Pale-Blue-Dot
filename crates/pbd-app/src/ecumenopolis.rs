@@ -30,6 +30,16 @@ const PROPS_RON: &str = include_str!("../../../assets/models/props/metropoline_p
 /// How far from the eye a chunk stands, m, and the margin past it before
 /// it goes.
 pub const SHOWN_M: f32 = 1_800.0;
+/// The far city (design 28): past [`SHOWN_M`] each chunk's buildings stand
+/// as one merged mesh of their silhouettes (a loft of their footprint to
+/// their roof, in their own wall textures), out to here, m.
+pub const FAR_M: f32 = 6_000.0;
+/// Past this the far city keeps only what stands over the haze: buildings
+/// at least [`FAR_TALL_M`] high, m.
+const FAR_ALL_M: f32 = 3_500.0;
+const FAR_TALL_M: f32 = 60.0;
+/// Far chunks laid on threads at once.
+const FAR_IN_FLIGHT: usize = 12;
 const MARGIN_M: f32 = 250.0;
 /// A chunk is a point this many levels over the lots' (5 on 4004: about
 /// 362 m apart, some 256 lots).
@@ -131,6 +141,12 @@ pub struct City {
     materials: BTreeMap<String, Handle<StandardMaterial>>,
     shown: BTreeMap<Key, Entity>,
     cutting: Vec<(Key, Task<Option<Cut>>)>,
+    /// The far city's chunks standing and being laid (design 28).
+    far_shown: BTreeMap<Key, Entity>,
+    far_cutting: Vec<(Key, Task<Option<Cut>>)>,
+    /// What is wanted, nearest first, worked out every [`LOOK_S`] and laid
+    /// as threads come free: near or far, its key, centre and neighbours.
+    queue: Vec<(bool, Key, Vec3, Vec<Vec3>)>,
     since: f32,
 }
 
@@ -150,6 +166,7 @@ fn cut_chunk(
     reach: f32,
     parts: &Parts,
     avenue: Avenue,
+    far: Option<f32>,
 ) -> Option<Cut> {
     let started = std::time::Instant::now();
     let cfg = terrain_config();
@@ -224,6 +241,38 @@ fn cut_chunk(
         let z = x.cross(up).normalize();
         Quat::from_mat3(&Mat3::from_cols(x, up, z))
     };
+    if let Some(least_m) = far {
+        // The far city: each building's silhouette, no lamps, no skyways.
+        let mut roofs = Buf::default();
+        for b in &laid.buildings {
+            let proto = PROTOTYPES[b.proto];
+            if proto.height_m < least_m {
+                continue;
+            }
+            let texture = match proto.kind {
+                ecumenopolis::Kind::Hab => "metro_hab",
+                _ => "metro_glass",
+            };
+            let rot = stand(b.direction, b.axis);
+            let at = local(b.direction, b.base_m);
+            silhouette(
+                bufs.entry(texture.to_string()).or_default(),
+                &mut roofs,
+                proto,
+                b,
+                rot,
+                at,
+            );
+        }
+        bufs.insert("metro_roof".to_string(), roofs);
+        return Some(Cut {
+            centre,
+            bufs,
+            buildings: laid.buildings.len(),
+            spire: None,
+            took_ms: started.elapsed().as_millis(),
+        });
+    }
     for b in &laid.buildings {
         let s = b.cell_m / BAKED_CELL_M;
         put(
@@ -278,6 +327,90 @@ fn cut_chunk(
     })
 }
 
+/// A wall texture's repeat across and up, m (`metropoline_city_art.py`:
+/// four storeys across, eight up).
+const WALL_REPEAT_M: [f32; 2] = [12.0, 24.0];
+
+/// One building's far silhouette into `walls` and `roofs`: its footprint (a
+/// hexagon across its cluster, as wide as its walls stand) lofted from
+/// under its foot to its roof, drawing in at the top as it does (a tower's
+/// crown, a spire's needle). Smooth round the sides, hard at the roof.
+fn silhouette(
+    walls: &mut Buf,
+    roofs: &mut Buf,
+    proto: ecumenopolis::Prototype,
+    b: &Building,
+    rot: Quat,
+    at: Vec3,
+) {
+    let r = (proto.k as f32 + 0.5) * b.cell_m * 0.86;
+    let h = proto.height_m;
+    // (height, radius scale) up the loft
+    let rings: &[(f32, f32)] = match proto.kind {
+        ecumenopolis::Kind::Hab => &[(-b.drop_m, 1.0), (h, 1.0)],
+        ecumenopolis::Kind::Tower => &[(-b.drop_m, 1.0), (h * 0.88, 1.0), (h, 0.72)],
+        ecumenopolis::Kind::Spire => &[
+            (-b.drop_m, 1.0),
+            (h * 0.55, 1.0),
+            (h * 0.62, 0.74),
+            (h * 0.9, 0.7),
+            (h, 0.3),
+        ],
+    };
+    const SIDES: usize = 6;
+    let corner = |i: usize, s: f32, y: f32| {
+        let a = std::f32::consts::TAU * (i % SIDES) as f32 / SIDES as f32;
+        rot * Vec3::new(a.cos() * r * s, y, a.sin() * r * s) + at
+    };
+    let edge_m = r * 2.0 * (std::f32::consts::PI / SIDES as f32).sin();
+    for w in rings.windows(2) {
+        let ((y0, s0), (y1, s1)) = (w[0], w[1]);
+        for i in 0..SIDES {
+            let first = walls.positions.len() as u32;
+            let quad = [
+                corner(i, s0, y0),
+                corner(i + 1, s0, y0),
+                corner(i + 1, s1, y1),
+                corner(i, s1, y1),
+            ];
+            let n = (quad[1] - quad[0])
+                .cross(quad[3] - quad[0])
+                .normalize_or(Vec3::Y);
+            let (u0, u1) = (
+                i as f32 * edge_m / WALL_REPEAT_M[0],
+                (i + 1) as f32 * edge_m / WALL_REPEAT_M[0],
+            );
+            let v = |y: f32| (h - y) / WALL_REPEAT_M[1];
+            for (p, uv) in quad
+                .iter()
+                .zip([[u0, v(y0)], [u1, v(y0)], [u1, v(y1)], [u0, v(y1)]])
+            {
+                walls.positions.push(p.to_array());
+                walls.normals.push((-n).to_array());
+                walls.uvs.push(uv);
+            }
+            walls
+                .indices
+                .extend([first, first + 2, first + 1, first, first + 3, first + 2]);
+        }
+    }
+    let (y, s) = rings[rings.len() - 1];
+    if s > 0.0 {
+        let first = roofs.positions.len() as u32;
+        let up = rot * Vec3::Y;
+        for i in 0..SIDES {
+            let p = corner(i, s, y);
+            roofs.positions.push(p.to_array());
+            roofs.normals.push(up.to_array());
+            let q = rot.inverse() * (p - at);
+            roofs.uvs.push([q.x / 3.0, q.z / 3.0]);
+        }
+        for i in 1..SIDES as u32 - 1 {
+            roofs.indices.extend([first, first + i + 1, first + i]);
+        }
+    }
+}
+
 fn viewer(world: &mut World) -> Option<Vec3> {
     let centre = world.get_resource::<PlanetRenderFrame>()?.center;
     let mut cameras = world.query_filtered::<(&Camera, &GlobalTransform), With<Camera3d>>();
@@ -293,10 +426,11 @@ fn material(world: &mut World, texture: &str) -> Handle<StandardMaterial> {
     if let Some(h) = world.resource::<City>().materials.get(texture) {
         return h.clone();
     }
-    let assets = world.resource::<AssetServer>();
-    let base = crate::towns::texture(assets, texture);
+    // with mip chains: nearest up close, averaged far off (design 28)
+    let base = crate::mips::load(world, format!("textures/settlement/{texture}.png"));
     let glows = !matches!(texture, "metro_roof" | "metro_deck");
-    let glow = glows.then(|| crate::towns::texture(assets, &format!("{texture}_glow")));
+    let glow =
+        glows.then(|| crate::mips::load(world, format!("textures/settlement/{texture}_glow.png")));
     let handle = world
         .resource_mut::<Assets<StandardMaterial>>()
         .add(StandardMaterial {
@@ -378,6 +512,9 @@ pub fn sync(world: &mut World) {
         city.avenue = avenue;
         city.cutting.clear();
         city.shown.clear();
+        city.far_cutting.clear();
+        city.far_shown.clear();
+        city.queue.clear();
         let mut roots = world.query_filtered::<Entity, With<ChunkRoot>>();
         let all: Vec<Entity> = roots.iter(world).collect();
         for e in all {
@@ -401,108 +538,213 @@ pub fn sync(world: &mut World) {
     for e in gone {
         world.entity_mut(e).despawn();
     }
-    // Chunks laid.
+    // Chunks laid, near and far.
     let mut done = Vec::new();
     {
         let mut city = world.resource_mut::<City>();
-        let mut i = 0;
-        while i < city.cutting.len() {
-            if let Some(cut) = block_on(future::poll_once(&mut city.cutting[i].1)) {
-                let (key, _) = city.cutting.swap_remove(i);
-                done.push((key, cut));
+        for far in [false, true] {
+            let cutting = if far {
+                &mut city.far_cutting
             } else {
-                i += 1;
+                &mut city.cutting
+            };
+            let mut i = 0;
+            while i < cutting.len() {
+                if let Some(cut) = block_on(future::poll_once(&mut cutting[i].1)) {
+                    let (key, _) = cutting.swap_remove(i);
+                    done.push((far, key, cut));
+                } else {
+                    i += 1;
+                }
             }
         }
     }
-    for (key, cut) in done {
+    for (far, key, cut) in done {
         let Some(cut) = cut else {
             continue;
         };
-        let meshes = cut.bufs.values().filter(|b| !b.indices.is_empty()).count();
-        let spire = cut.spire.map(pbd_core::farms::degrees);
-        info!(
-            "CITY chunk {key:?}: {} buildings in {meshes} meshes, {} ms laying, {} standing; spire {spire:?}",
-            cut.buildings,
-            cut.took_ms,
-            world.resource::<City>().shown.len() + 1
-        );
-        let root = spawn_chunk(world, cut);
-        world.resource_mut::<City>().shown.insert(key, root);
-    }
-    {
-        let mut city = world.resource_mut::<City>();
-        city.since += dt;
-        if city.since < LOOK_S {
-            return;
+        if !far {
+            let meshes = cut.bufs.values().filter(|b| !b.indices.is_empty()).count();
+            let spire = cut.spire.map(pbd_core::farms::degrees);
+            info!(
+                "CITY chunk {key:?}: {} buildings in {meshes} meshes, {} ms laying, {} standing; spire {spire:?}",
+                cut.buildings,
+                cut.took_ms,
+                world.resource::<City>().shown.len() + 1
+            );
         }
-        city.since = 0.0;
+        let root = spawn_chunk(world, cut);
+        let mut city = world.resource_mut::<City>();
+        let gives_way = if far {
+            city.far_shown.insert(key, root);
+            None
+        } else {
+            city.shown.insert(key, root);
+            city.far_shown.remove(&key)
+        };
+        // the far silhouettes give way to it as it fades in
+        if let Some(e) = gives_way
+            && let Some(mut r) = world.get_mut::<ChunkRoot>(e)
+        {
+            r.leaving = true;
+        }
     }
-    let Some(eye) = viewer(world) else {
-        return;
-    };
     let radius = planet_radius();
     let level = cfg.finest_level - eco.lot_levels - CHUNK_LEVELS;
     let chunk_step = 1.2087 / (1u32 << level) as f32;
-    let up = eye.normalize_or(Vec3::Y);
-    // The chunks in reach, nearest first: their centres and neighbours.
-    let reach = (SHOWN_M + MARGIN_M) / radius + chunk_step;
+    let look = {
+        let mut city = world.resource_mut::<City>();
+        city.since += dt;
+        let look = city.since >= LOOK_S;
+        if look {
+            city.since = 0.0;
+        }
+        look
+    };
+    if look && let Some(eye) = viewer(world) {
+        let up = eye.normalize_or(Vec3::Y);
+        // The chunks in reach, nearest first: their centres and neighbours.
+        let reach = (FAR_M + MARGIN_M) / radius + chunk_step;
+        let mut city = world.remove_resource::<City>().expect("city");
+        let cells = city
+            .lattice
+            .get_or_insert_with(Lattice::default)
+            .cells_in_band(level, up, 0.0, reach);
+        let mut wanted: Vec<(f32, bool, Key, Vec3, Vec<Vec3>)> = Vec::new();
+        let (mut near_keys, mut far_keys) = (
+            std::collections::BTreeSet::new(),
+            std::collections::BTreeSet::new(),
+        );
+        for c in &cells {
+            let key = key_of(canonical(c.point));
+            let distance = (c.cell.direction * radius).distance(eye);
+            let near = distance <= SHOWN_M
+                || (distance <= SHOWN_M + MARGIN_M && city.shown.contains_key(&key));
+            if near {
+                near_keys.insert(key);
+                if distance <= SHOWN_M {
+                    wanted.push((
+                        distance,
+                        false,
+                        key,
+                        c.cell.direction,
+                        c.neighbor_directions.clone(),
+                    ));
+                }
+            }
+            // the far silhouettes where no near chunk stands, laid from just
+            // inside the near reach so they are there as it goes
+            let far = distance
+                <= FAR_M
+                    + if city.far_shown.contains_key(&key) {
+                        MARGIN_M
+                    } else {
+                        0.0
+                    }
+                && distance > SHOWN_M - MARGIN_M
+                && !city.shown.contains_key(&key);
+            if far {
+                far_keys.insert(key);
+                wanted.push((
+                    distance,
+                    true,
+                    key,
+                    c.cell.direction,
+                    c.neighbor_directions.clone(),
+                ));
+            }
+        }
+        // Leaving: a near chunk out of reach (its far silhouettes are laid
+        // first if it is still in the far reach), a far one out of reach.
+        let leaving: Vec<Key> = city
+            .shown
+            .keys()
+            .copied()
+            .filter(|k| !near_keys.contains(k))
+            .collect();
+        for k in leaving {
+            let far_ready = city.far_shown.contains_key(&k) || !far_keys.contains(&k);
+            if !far_ready {
+                far_keys.insert(k);
+                continue;
+            }
+            if let Some(e) = city.shown.remove(&k)
+                && let Some(mut root) = world.get_mut::<ChunkRoot>(e)
+            {
+                root.leaving = true;
+            }
+        }
+        let far_leaving: Vec<Key> = city
+            .far_shown
+            .keys()
+            .copied()
+            .filter(|k| !far_keys.contains(k))
+            .collect();
+        for k in far_leaving {
+            if let Some(e) = city.far_shown.remove(&k)
+                && let Some(mut root) = world.get_mut::<ChunkRoot>(e)
+            {
+                root.leaving = true;
+            }
+        }
+        wanted.sort_by(|a, b| a.0.total_cmp(&b.0));
+        city.queue = wanted
+            .into_iter()
+            .filter(|(_, far, key, _, _)| {
+                if *far {
+                    !city.far_shown.contains_key(key)
+                } else {
+                    !city.shown.contains_key(key)
+                }
+            })
+            .map(|(_, far, key, c, o)| (far, key, c, o))
+            .collect();
+        world.insert_resource(city);
+    }
+    // Lay what is wanted as threads come free, every frame.
+    let Some(eye) = viewer(world) else {
+        return;
+    };
     let mut city = world.remove_resource::<City>().expect("city");
-    let cells = city
-        .lattice
-        .get_or_insert_with(Lattice::default)
-        .cells_in_band(level, up, 0.0, reach);
     let parts = city
         .parts
         .get_or_insert_with(|| {
             Arc::new(read_parts().unwrap_or_else(|e| panic!("metropoline_props: {e}")))
         })
         .clone();
-    let mut wanted: Vec<(f32, Key, Vec3, Vec<Vec3>)> = Vec::new();
-    let mut keys = std::collections::BTreeSet::new();
-    for c in &cells {
-        let key = key_of(canonical(c.point));
-        let distance = (c.cell.direction * radius).distance(eye);
-        if distance <= SHOWN_M {
-            keys.insert(key);
-            wanted.push((
-                distance,
-                key,
-                c.cell.direction,
-                c.neighbor_directions.clone(),
-            ));
-        } else if distance <= SHOWN_M + MARGIN_M && city.shown.contains_key(&key) {
-            keys.insert(key);
+    let mut queue = std::mem::take(&mut city.queue);
+    queue.retain(|(far, key, centre, others)| {
+        let (cutting, cap) = if *far {
+            (&city.far_cutting, FAR_IN_FLIGHT)
+        } else {
+            (&city.cutting, IN_FLIGHT)
+        };
+        if cutting.len() >= cap {
+            return true;
         }
-    }
-    // Leaving.
-    let leaving: Vec<Key> = city
-        .shown
-        .keys()
-        .copied()
-        .filter(|k| !keys.contains(k))
-        .collect();
-    for k in leaving {
-        if let Some(e) = city.shown.remove(&k)
-            && let Some(mut root) = world.get_mut::<ChunkRoot>(e)
-        {
-            root.leaving = true;
-        }
-    }
-    wanted.sort_by(|a, b| a.0.total_cmp(&b.0));
-    for (_, key, centre, others) in wanted {
-        if city.cutting.len() >= IN_FLIGHT {
-            break;
-        }
-        if city.shown.contains_key(&key) || city.cutting.iter().any(|(k, _)| *k == key) {
-            continue;
+        if cutting.iter().any(|(k, _)| k == key) {
+            return false;
         }
         let parts = parts.clone();
         let half = chunk_step * 0.75;
+        let (centre, others) = (*centre, others.clone());
+        let least = far.then(|| {
+            if (centre * radius).distance(eye) > FAR_ALL_M {
+                FAR_TALL_M
+            } else {
+                0.0
+            }
+        });
         let task = AsyncComputeTaskPool::get()
-            .spawn(async move { cut_chunk(centre, others, half, &parts, avenue) });
-        city.cutting.push((key, task));
-    }
+            .spawn(async move { cut_chunk(centre, others, half, &parts, avenue, least) });
+        if *far {
+            city.far_cutting.push((*key, task));
+        } else {
+            city.cutting.push((*key, task));
+        }
+        false
+    });
+    city.queue = queue;
     world.insert_resource(city);
 }
 
@@ -531,6 +773,7 @@ mod tests {
                 step * 0.75,
                 &parts,
                 Avenue(None),
+                None,
             )
             .unwrap();
             let dry = (0..200)
@@ -593,6 +836,65 @@ mod tests {
                 0.0
             };
             assert!((top - p.height_m - needle).abs() < 0.01, "{} {top}", p.name);
+        }
+    }
+
+    /// Design 28: a far silhouette is a closed loft of its footprint to its
+    /// roof, its walls facing out and its roof up, a few dozen vertices
+    /// against the baked building's hundreds.
+    #[test]
+    fn a_far_silhouette_stands_to_its_roof() {
+        for (i, proto) in PROTOTYPES.iter().enumerate() {
+            let b = Building {
+                lot: 0,
+                direction: Vec3::Y,
+                proto: i,
+                base_m: 0.0,
+                drop_m: 2.0,
+                axis: Vec3::X,
+                cell_m: 2.833,
+            };
+            let (mut walls, mut roofs) = (Buf::default(), Buf::default());
+            silhouette(
+                &mut walls,
+                &mut roofs,
+                *proto,
+                &b,
+                Quat::IDENTITY,
+                Vec3::ZERO,
+            );
+            let top = walls
+                .positions
+                .iter()
+                .map(|p| p[1])
+                .fold(f32::MIN, f32::max);
+            let foot = walls
+                .positions
+                .iter()
+                .map(|p| p[1])
+                .fold(f32::MAX, f32::min);
+            assert!(
+                (top - proto.height_m).abs() < 1e-3,
+                "{} top {top}",
+                proto.name
+            );
+            assert!((foot + 2.0).abs() < 1e-3);
+            assert!(walls.positions.len() <= 4 * 6 * 4, "{}", proto.name);
+            for (p, n) in walls.positions.iter().zip(&walls.normals) {
+                let out = Vec3::new(p[0], 0.0, p[2]).normalize();
+                assert!(
+                    Vec3::from(*n).dot(out) > 0.3,
+                    "{} wall faces in",
+                    proto.name
+                );
+            }
+            assert!(roofs.normals.iter().all(|n| n[1] > 0.99));
+            // its triangles wind to face their normals
+            for t in walls.indices.chunks(3) {
+                let [a, b, c] = [0, 1, 2].map(|k| Vec3::from(walls.positions[t[k] as usize]));
+                let face = (b - a).cross(c - a);
+                assert!(face.dot(Vec3::from(walls.normals[t[0] as usize])) > 0.0);
+            }
         }
     }
 }

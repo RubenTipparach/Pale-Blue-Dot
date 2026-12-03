@@ -25,7 +25,7 @@ use bevy::asset::RenderAssetUsages;
 use bevy::math::{DQuat, DVec3};
 use bevy::mesh::{Indices, PrimitiveTopology};
 use bevy::prelude::*;
-use pbd_app::field_light::{Faded, LitByField, LitLikeTerrain, RoomLights};
+use pbd_app::field_light::{Faded, InOrbit, LitByField, LitLikeTerrain, RoomLights};
 use pbd_core::garden_ring::{self as ring, Buf, Deck, DeckMat, HullMat, Spec, Thing};
 use pbd_core::settlement::pieces::{LightKind, RoomLight};
 use pbd_core::tree_kit::{self, Species};
@@ -45,6 +45,12 @@ const GREEN: Color = Color::srgb(0.886, 1.0, 0.353);
 const PHASE: f64 = 0.37;
 /// The full station's cross-fade with its far mesh, s.
 const FADE_S: f32 = 0.6;
+/// How far the far mesh's glow stands off its hull, m: seen from kilometres
+/// off, so further out than the full station's 4 cm.
+const FAR_GLOW_PROUD_M: f32 = 0.3;
+/// The station's lamps follow its turn only where the sun stands lower than
+/// this over its radial (a sine): toward and through the night.
+const LAMPS_FROM_SUN_SINE: f64 = 0.3;
 /// The landing whose world wears the rings, by its id.
 const SOLARIA: &str = "solaria";
 /// Solaria's generators are 3000 and up, under 4000.
@@ -72,12 +78,16 @@ struct Bufs {
     hull: Vec<(HullMat, Buf)>,
     hub: Vec<(HullMat, Buf)>,
     far: Buf,
+    /// The far mesh's lit windows (design 28): its hull again, a little
+    /// proud, for the unlit additive glow.
+    far_glow: Buf,
 }
 
 /// The stations drawn.
 struct Built {
-    /// Each station's root (place and spin) and its far mesh under it.
-    roots: Vec<(Entity, Entity)>,
+    /// Each station's root (place and spin), its far mesh under it, and the
+    /// far mesh's windows' glow (shown while that station is in the shadow).
+    roots: Vec<(Entity, Entity, Entity)>,
     /// The full station's root, shown at the nearest.
     near: Entity,
     /// The deck's arc meshes with their lamps, and the hull's meshes.
@@ -189,6 +199,14 @@ fn make(spec: &Spec) -> Bufs {
         hull: spec.mesh_hull(spec.cells_round, true),
         hub: spec.mesh_hub(),
         far: spec.mesh_far(),
+        far_glow: proud(
+            spec.mesh_hull(ring::FAR_STEPS, false)
+                .into_iter()
+                .find(|(m, _)| *m == HullMat::Hull)
+                .map(|(_, b)| b)
+                .unwrap_or_default(),
+            FAR_GLOW_PROUD_M,
+        ),
     };
     info!(
         "GARDEN_RINGS meshed in {:.0} ms: {} arcs, {} trees, {} lamps",
@@ -201,6 +219,14 @@ fn make(spec: &Spec) -> Bufs {
         deck.things.iter().filter(|t| t.2 == Thing::Lamp).count(),
     );
     bufs
+}
+
+/// A mesh pushed `by` metres out along its normals.
+fn proud(mut b: Buf, by: f32) -> Buf {
+    for (p, n) in b.positions.iter_mut().zip(&b.normals) {
+        *p = (Vec3::from(*p) + Vec3::from(*n) * by).to_array();
+    }
+    b
 }
 
 fn to_mesh(b: Buf) -> Mesh {
@@ -223,8 +249,8 @@ fn material(
     glow: Option<&str>,
     glass: bool,
 ) -> Handle<StandardMaterial> {
-    let image = pbd_app::towns::texture(world.resource::<AssetServer>(), texture);
-    let emissive = glow.map(|g| pbd_app::towns::texture(world.resource::<AssetServer>(), g));
+    let image = pbd_app::mips::load(world, format!("textures/settlement/{texture}.png"));
+    let emissive = glow.map(|g| pbd_app::mips::load(world, format!("textures/settlement/{g}.png")));
     world
         .resource_mut::<Assets<StandardMaterial>>()
         .add(StandardMaterial {
@@ -287,7 +313,7 @@ fn spawn(world: &mut World, spec: &Spec, bufs: Bufs) -> Built {
     });
     let iron = material(world, "iron", Color::WHITE, None, false);
     let hull_day = material(world, "ring_hull", Color::WHITE, None, false);
-    let glow_image = pbd_app::towns::texture(world.resource::<AssetServer>(), "ring_hull_glow");
+    let glow_image = pbd_app::mips::load(world, "textures/settlement/ring_hull_glow.png".into());
     let hull_glow = world
         .resource_mut::<Assets<StandardMaterial>>()
         .add(StandardMaterial {
@@ -313,6 +339,7 @@ fn spawn(world: &mut World, spec: &Spec, bufs: Bufs) -> Built {
             Name::new("Garden ring (full)"),
             LitByField,
             LitLikeTerrain,
+            InOrbit,
             hidden,
         ))
         .id();
@@ -339,11 +366,7 @@ fn spawn(world: &mut World, spec: &Spec, bufs: Bufs) -> Built {
         };
         if part == HullMat::Hull {
             // the lit windows a few centimetres proud of the hull, along its normals
-            let mut lit_buf = buf.clone();
-            for (p, n) in lit_buf.positions.iter_mut().zip(&lit_buf.normals) {
-                *p = (Vec3::from(*p) + Vec3::from(*n) * 0.04).to_array();
-            }
-            let e = add(world, near, lit_buf, hull_glow.clone());
+            let e = add(world, near, proud(buf.clone(), 0.04), hull_glow.clone());
             world.entity_mut(e).insert(Visibility::Hidden);
             glow.push(e);
         }
@@ -351,6 +374,9 @@ fn spawn(world: &mut World, spec: &Spec, bufs: Bufs) -> Built {
     }
     // the far stations, one shared mesh
     let far_mesh = world.resource_mut::<Assets<Mesh>>().add(to_mesh(bufs.far));
+    let far_glow_mesh = world
+        .resource_mut::<Assets<Mesh>>()
+        .add(to_mesh(bufs.far_glow));
     let roots = (0..spec.count)
         .map(|k| {
             let root = world
@@ -358,6 +384,7 @@ fn spawn(world: &mut World, spec: &Spec, bufs: Bufs) -> Built {
                     Name::new(format!("Garden ring {k}")),
                     LitByField,
                     LitLikeTerrain,
+                    InOrbit,
                     hidden,
                 ))
                 .id();
@@ -369,7 +396,16 @@ fn spawn(world: &mut World, spec: &Spec, bufs: Bufs) -> Built {
                 ))
                 .id();
             world.entity_mut(root).add_child(far);
-            (root, far)
+            let glow = world
+                .spawn((
+                    Mesh3d(far_glow_mesh.clone()),
+                    MeshMaterial3d(hull_glow.clone()),
+                    Transform::default(),
+                    Visibility::Hidden,
+                ))
+                .id();
+            world.entity_mut(root).add_child(glow);
+            (root, far, glow)
         })
         .collect();
     info!(
@@ -388,47 +424,23 @@ fn spawn(world: &mut World, spec: &Spec, bufs: Bufs) -> Built {
     }
 }
 
-/// The cutscene's circle in Solaria's system frame: through where the
-/// camera comes down past `orbit_m`, in the plane of its way, the nearest
-/// station `pass_m` round from that point.
-fn circle(spec: &Spec, voyage: &pbd_core::intro::Voyage, k: usize) -> Vec<(DVec3, DQuat)> {
-    let l = &voyage.landings[k];
-    let (from, to) = voyage.visits()[k];
-    let mut last: Option<DVec3> = None;
-    let mut v = from;
-    while v < to {
-        let eye = voyage.view_at(v).eye();
-        if eye.sys == l.sys {
-            let p = eye.p - l.center;
-            if let Some(q) = last
-                && p.length() < spec.orbit_m
-                && q.length() >= spec.orbit_m
-            {
-                let first = p.normalize();
-                let way = p - q;
-                let along =
-                    (way - first * way.dot(first)).normalize_or(first.any_orthonormal_vector());
-                let a = spec.pass_m / spec.orbit_m;
-                let start = first * a.cos() + along * a.sin();
-                info!(
-                    "GARDEN_RINGS laid: the camera comes down past {:.0} m {:.2} s into the voyage",
-                    spec.orbit_m, v
-                );
-                let along2 = along * a.cos() - first * a.sin();
-                return spec.stations(l.center, start, along2);
-            }
-            last = Some(p);
-        }
-        v += 0.05;
-    }
-    // never came down past it: the equator's circle of the landing
-    spec.stations(l.center, l.u.any_orthonormal_vector(), l.u)
+/// Where the stations stand this frame.
+struct Places {
+    /// Each station's place, planet frame, and its turn before the spin.
+    at: Vec<(DVec3, DQuat)>,
+    /// The black hold's stand-in in front of the camera.
+    warming: bool,
+    /// The clock the spin reads, s: the world's, or in the cutscene (which
+    /// holds the world's) the held hour plus the seconds into the voyage, so
+    /// the wheels turn while it plays at the same rate (design 28).
+    spin_s: f64,
 }
 
-/// Where each station stands this frame, planet frame, and its turn (before
-/// the spin); and whether it is the black hold's stand-in in front of the
-/// camera.
-fn places(world: &mut World, spec: &Spec) -> Option<(Vec<(DVec3, DQuat)>, bool)> {
+/// Where each station stands this frame (see [`Places`]).
+fn places(world: &mut World, spec: &Spec) -> Option<Places> {
+    let clock_s = world
+        .get_resource::<pbd_app::sky::Sun>()
+        .map_or(0.0, |s| s.clock.seconds);
     let intro = world.get_resource::<super::intro::IntroCutscene>()?;
     if intro.driving() {
         let now = world.get_resource::<super::intro::IntroNow>()?.0?;
@@ -446,7 +458,11 @@ fn places(world: &mut World, spec: &Spec) -> Option<(Vec<(DVec3, DQuat)>, bool)>
             let ahead = (now.cam_rot * Vec3::NEG_Z).as_dvec3();
             let at = cam + ahead * 600.0;
             let turn = DQuat::from_rotation_arc(DVec3::Y, ahead);
-            return Some((vec![(at, turn)], true));
+            return Some(Places {
+                at: vec![(at, turn)],
+                warming: true,
+                spin_s: clock_s,
+            });
         }
         if now.visit != Some(k) {
             return None;
@@ -454,21 +470,33 @@ fn places(world: &mut World, spec: &Spec) -> Option<(Vec<(DVec3, DQuat)>, bool)>
         let frame = intro.live.visit?;
         let mut rings = world.resource_mut::<GardenRings>();
         if rings.circle.as_ref().is_none_or(|(c, _)| *c != k) {
-            rings.circle = Some((k, circle(spec, &voyage, k)));
+            let (at, crossed) = spec.cutscene_stations(&voyage, k);
+            if let Some(v) = crossed {
+                info!(
+                    "GARDEN_RINGS laid: the camera comes down past {:.0} m {v:.2} s into the voyage",
+                    spec.orbit_m
+                );
+            }
+            rings.circle = Some((k, at));
         }
         let circle = &rings.circle.as_ref().expect("laid").1;
-        return Some((
-            circle
+        return Some(Places {
+            at: circle
                 .iter()
                 .map(|(p, t)| (frame.planet(*p), frame.turn * *t))
                 .collect(),
-            false,
-        ));
+            warming: false,
+            spin_s: clock_s + now.v,
+        });
     }
     if !SOLARIA_GENERATORS.contains(&pbd_app::planet::generator_version()) {
         return None;
     }
-    Some((spec.stations(DVec3::ZERO, DVec3::X, DVec3::NEG_Z), false))
+    Some(Places {
+        at: spec.stations(DVec3::ZERO, DVec3::X, DVec3::NEG_Z),
+        warming: false,
+        spin_s: clock_s,
+    })
 }
 
 /// The active 3D camera's render place.
@@ -593,6 +621,12 @@ fn still_view(spec: &Spec, at: &[(DVec3, DQuat)], sun: DVec3) -> Option<(DVec3, 
     }
 }
 
+/// Whether a station at `p` (planet frame) is in the planet's shadow.
+fn in_shadow(p: DVec3, sun: DVec3) -> bool {
+    let along = p.dot(sun);
+    along < 0.0 && (p - sun * along).length() < f64::from(pbd_app::planet::planet_radius())
+}
+
 fn set_shown(world: &mut World, e: Entity, on: bool) {
     let want = if on {
         Visibility::Inherited
@@ -606,14 +640,14 @@ fn set_shown(world: &mut World, e: Entity, on: bool) {
     }
 }
 
-fn place(
-    world: &mut World,
-    spec: &Spec,
-    built: &mut Built,
-    places: Option<(Vec<(DVec3, DQuat)>, bool)>,
-) {
-    let Some((places, warming)) = places else {
-        for &(root, _) in &built.roots {
+fn place(world: &mut World, spec: &Spec, built: &mut Built, places: Option<Places>) {
+    let Some(Places {
+        at: places,
+        warming,
+        spin_s: seconds,
+    }) = places
+    else {
+        for &(root, _, _) in &built.roots {
             set_shown(world, root, false);
         }
         set_shown(world, built.near, false);
@@ -625,9 +659,6 @@ fn place(
         .resource::<pbd_app::planet::PlanetRenderFrame>()
         .origin;
     let to_render = |p: DVec3| (p - physics - render).as_vec3();
-    let seconds = world
-        .get_resource::<pbd_app::sky::Sun>()
-        .map_or(0.0, |s| s.clock.seconds);
     let sun = world
         .get_resource::<pbd_app::sky::Sun>()
         .map_or(DVec3::Y, |s| s.direction().as_dvec3());
@@ -681,7 +712,7 @@ fn place(
         built.weight = 0.0;
     }
     let weight = built.weight;
-    for (k, &(root, far)) in built.roots.iter().enumerate() {
+    for (k, &(root, far, far_glow)) in built.roots.iter().enumerate() {
         let on = k < at.len();
         set_shown(world, root, on);
         if !on {
@@ -696,6 +727,14 @@ fn place(
         set_shown(world, far, !mine || weight < 1.0 || warming);
         let faded = if mine && !warming { weight } else { 0.0 };
         world.entity_mut(far).insert(Faded(faded));
+        // its windows by night, over the far mesh while that is the one shown
+        // (the glow is unlit, so it hands over at the fade's middle); in the
+        // black hold, unseen, so its pipeline is compiled before play
+        set_shown(
+            world,
+            far_glow,
+            (in_shadow(p, sun) && (!mine || weight < 0.5)) || warming,
+        );
     }
     let Some(k) = built.near_at else {
         set_shown(world, built.near, false);
@@ -708,21 +747,24 @@ fn place(
         tr.translation = to_render(p);
         tr.rotation = t.as_quat();
     }
-    // the windows lit while the station is in Solaria's shadow
-    let along = p.dot(sun);
-    let night =
-        along < 0.0 && (p - sun * along).length() < f64::from(pbd_app::planet::planet_radius());
+    // the windows lit while the station is in Solaria's shadow, over the
+    // full station once it is the one shown
+    let night = (in_shadow(p, sun) && weight >= 0.5) || warming;
     if night != built.night {
         built.night = night;
         for e in built.glow.clone() {
             set_shown(world, e, night);
         }
     }
-    // the lamps' lights, planet frame, packed again only when it has moved
+    // the lamps' lights, planet frame, packed again only when it has moved:
+    // a metre round the deck as it turns (design 28: packed on every frame of
+    // a turning wheel they cost the pass its frames), and only toward and
+    // through the night, the only time they burn
     let angle = spec.spin_angle(seconds, k as f64 * PHASE);
-    let moved = built
-        .lights_at
-        .is_none_or(|(n, q, a)| n != k || q.distance(p) > 0.2 || (a - angle).abs() > 1e-4);
+    let dusk = p.normalize().dot(sun) < LAMPS_FROM_SUN_SINE;
+    let moved = built.lights_at.is_none_or(|(n, q, a)| {
+        n != k || q.distance(p) > 0.2 || (dusk && (a - angle).abs() * spec.deck_radius_m() > 1.0)
+    });
     if moved {
         built.lights_at = Some((k, p, angle));
         let tq = t.as_quat();

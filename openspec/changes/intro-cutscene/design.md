@@ -2235,6 +2235,173 @@ also needs Fire and is a trunk leaf.
          five built in 8.8 s), frames over 33 ms at the switches 1, 1, 0, 1,
          0 (worst 41 ms), RSS 6.8 GB at play and 7.6 GB at its peak.
 
+28. **Round 5: the rings turn and are passed slowly, their colour by day,
+    the far stations' windows, Metropoline's far city, the pre-warm's
+    memory** (the owner's round-5 list, 2026-12-02; "24 mins then, it
+    shoudld still be 1 g"). Written before the code; the findings under
+    each are what was measured.
+    - **The rings turn in the cutscene.** The cutscene holds the world
+      clock (design 23g), and the spin read it, so the wheels stood still.
+      The spin now reads a clock of its own while the cutscene plays: the
+      held hour plus the seconds into the voyage, at the same one turn in
+      `DAY_S / 2` (`spin_per_day: 2.0`); off the cutscene it reads the
+      world clock as before. Nothing about the turn rate changes. A turning
+      wheel's lamps (night-only room lights, 132 of them over 19 arcs) were
+      packed again on every frame it turned; they now follow it a metre
+      round the deck at a time, and only where the sun is low or set over
+      the station (they burn only by night).
+    - **The pass over the rings is slowed.** Measured off the route
+      (`garden_ring` tests, a 60 degree by 16:10 view): the camera crossed
+      the stations' 7,600 m circle at 3.2 km/s, and the nearest station was
+      over a sixth of the frame's height for 0.6 s. Slowing at the circle
+      alone did not help: as the camera came level with the station it
+      looked down at the saucer and the station stood 40 to 85 degrees over
+      the frame. So the way down gains one waypoint, 500 m over the circle
+      (where the station is below and ahead, in the frame), at 40 m/s, 6.5 s
+      after the run in and 6.5 s before the camera is low over the kit (the
+      leg was 8 s, so the voyage is 5.0 s longer: 197.4 to 202.4 s), and the
+      nearest station stands 650 m round the circle from the crossing (was
+      860). It is data: `intro_worlds.ron`'s `rings_pass` on Solaria (speed,
+      seconds in and out, height over the circle), the circle's radius the
+      rings' own `orbit_m`. The cutscene's circle is worked out in one place,
+      `garden_ring::Spec::cutscene_stations`, which the game and the tests
+      both call. Measured after: a station over a sixth of the frame for
+      5.2 s (over a third for 3.5 s); the camera never within 150 m of a
+      hull (a test, every 60th of a second through the pass).
+    - **The rings' colour by day: the cause is the sky light.** The hull's
+      texture is pale ceramic (mean sRGB 159, 159, 144), and a face in the
+      sun reads pale (the close still). The faces out of the sun read dark
+      teal-green, and inside there is a green cast on one wall and a blue
+      one on the other, because a terrain-lit mesh's shade is lit by the
+      sky's light as a ground under it takes it (`sky_irradiance`, the L2
+      coefficients): the sky's blue on what faces up, the ground's green
+      (`GROUND_ALBEDO` 0.18, 0.26, 0.11) on what faces down, taken about the
+      planet's radial. A station stands on edge with its axis along that
+      radial, so its walls face straight up and straight down: one wall
+      took the blue sky, the other the green ground, and the outer skin a
+      mix of both. Not the material and not the field (the field reads open
+      sky out there, as it should). Fixed: `field_light::InOrbit`, on the
+      stations' roots, sets a field row's flag (`lights.z`) and by day the
+      shade of such a mesh is lit by the sky's light from all round (its
+      first band), grey, in the star's colour, the same on every side; by
+      night it is lit as before (blended by the shader's own `daylight`), so
+      the night look does not move. The glazing is still the teal of its
+      own texture.
+    - **The far stations' windows at night.** The far mesh drew no glow
+      (the full station's windows are a layer of their own over its hull).
+      The far mesh gains the same: its hull again (`FAR_STEPS` round,
+      shared by all twelve), 0.3 m proud, unlit and additive in
+      `ring_hull_glow`, shown per station while that station is in
+      Solaria's shadow, and handed to the full station's at the middle of
+      their cross-fade.
+    - **Metropoline's far city.** The towers stop at `SHOWN_M` (1.8 km), so
+      from 1 km they end in a line with paving beyond. Past it a far tier:
+      each chunk (the same chunks, the same lay, so the same buildings in
+      the same places) stands as one mesh per texture of its buildings'
+      silhouettes, each a six-sided loft of its footprint (as wide as its
+      walls stand) from under its foot to its roof, drawing in at the top
+      as it does (a tower's crown, a spire's setback and needle), in its own
+      wall texture (`metro_hab` for flats, `metro_glass` for towers) at the
+      walls' 12 by 24 m repeat, roofs in `metro_roof`, lit as the terrain
+      is and its windows burning at night. Out to `FAR_M` (6 km); past 3.5
+      km only what stands 60 m or more (the flats are under the haze
+      there). A far chunk gives way to its near chunk as that fades in
+      over it, and stands again before the near one goes: the screen-door
+      cross-fade every chunk already makes (no pop-in). Laid on threads,
+      twelve at once, from a queue refilled every quarter second. Nothing
+      about the ground changes: no new generator.
+    - **Metropoline's day orbit, pale beige**: its look (rendering only, no
+      ground changes): the shade's sky light from warm (1.0, 0.82, 0.62) to
+      grey (0.80, 0.80, 0.82), the shell's scatter from (0.95, 0.66, 0.40)
+      to a greyer brown (0.80, 0.70, 0.58) and its haze from 1.6 to 1.2; the
+      dense brown fog over the ground is as it was, so the street is still
+      in a brown haze. Recommendation taken (ask only with screenshots).
+    - **The teal windows** were one lit window in twelve (the mockup's
+      `lit_colour`); the game's tiles now take one in fifty
+      (`metropoline_city_art.py` draws them with its own `lit_colour`; the
+      mockup's script and tiles are untouched).
+    - **Mip chains on the city's and the rings' textures** (`pbd_app::mips`):
+      a PNG loads with one level, so a 32 px tile minified across the city
+      sparkles. The chain is made on the CPU when the image is in (a box in
+      linear light, alpha-weighted), the sampler magnifies nearest (pixels
+      crisp up close) and minifies trilinear. A test holds a checker's
+      chain to mid grey in linear light.
+    - **The pre-warm's memory, measured.** What the 6.1 to 7.6 GB
+      "resident" is: `vmmap` mid-voyage on the round-4 head showed 3.4 GB
+      of it `MALLOC_LARGE_REUSABLE`, large blocks the builds freed whose
+      pages macOS's allocator keeps mapped (counted in the resident set,
+      not in the physical footprint the system charges the game); the
+      footprint was 3.5 GB. The kept worlds themselves hold about 690 MB
+      (logged with each as it is built: Sequoia 209, Metropoline 202,
+      Necromoria 103, Solaria 94, Tenebris 80 MB; their base records most
+      of it). Cut, as performance work:
+      - the freed pages are handed back (`planet::release_freed_memory`,
+        `malloc_zone_pressure_relief` on a thread of its own, 9 to 40 ms
+        off the main thread) when the hold has built every world and as
+        each world goes in;
+      - the hold builds two worlds at once, not all five (each build runs
+        on every core, so the cores stay as busy), so five builds' transient
+        memory is not in flight together; Metropoline's city-laid build
+        takes its turn ahead of Tenebris's, which is wanted last.
+    - **The switch frame's main-thread work, attributed** (the
+      `system-times` build, `PBD_SLOW_US=6000`, one run): on each switch's
+      frame `pack_fine_gpu` packed the new fine set's GPU image whole,
+      9 to 19 ms (its `SPENT ... tier image` lines: 17.9, 18.3, 10.9, 9.9,
+      7.6 ms at Sequoia, Necromoria, Metropoline, Solaria, home), and the
+      render world's `upload_planet` wrote it, about 15 ms on its own
+      thread. The image is now packed ahead on the thread that built the
+      world (`PreparedPlanet::pack_gpu`, after its lamps are lit for the
+      held hour), and goes in through the landing's own path
+      (`PreparedGpu`) when the set going in is that same set (lit for the
+      hour, the reflections' reach it was packed for); else it is packed
+      as before. After it no switch packs on the main thread (the two
+      packs left are Tenebris's own at the start). The upload stays.
+    - **Measured** (M4 Max, fast build, a window, real time, `--intro
+      --frame-log`, the whole cutscene; the round-4 head `ca89468b` against
+      this, alternated: before, after, before, after, before, after, after;
+      other sessions' games and builds ran on the machine, load 3 to 15; the
+      resident set and `footprint`'s physical footprint sampled every
+      quarter second). Frames over 33 ms in each switch's window (Sequoia,
+      Necromoria, Metropoline, Solaria, home):
+
+      | run | switches | worst at a switch | over 33 ms in play | p99 | warm-up | RSS at play | RSS peak | footprint at play | footprint peak |
+      | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+      | before 2 | 1 1 1 1 0 | 39 ms | 5 | 22.6 ms | 10.9 s | 6.67 GB | 7.38 GB | 3.80 GB | 7.40 GB |
+      | before 3 | 1 1 0 0 0 | 38 ms | 12 | 22.4 ms | 10.6 s | 7.11 GB | 7.53 GB | 3.75 GB | 5.93 GB |
+      | before 4 | 1 1 0 0 0 | 39 ms | 19 | 22.4 ms | 10.6 s | 7.09 GB | 7.42 GB | 3.90 GB | 5.92 GB |
+      | before 5 | 0 0 0 0 0 | 27 ms | 13 | 22.5 ms | 10.8 s | 6.92 GB | 7.46 GB | 3.82 GB | 6.07 GB |
+      | after 3 (no pack ahead) | 1 1 0 1 0 | 37 ms | 18 | 22.0 ms | 11.0 s | 3.75 GB | 5.65 GB | 3.51 GB | 4.74 GB |
+      | after 4 (no pack ahead) | 1 1 0 0 0 | 37 ms | 17 | 22.2 ms | 11.0 s | 3.86 GB | 5.80 GB | 3.54 GB | 4.87 GB |
+      | after 5 | 0 0 0 0 0 | 25 ms | 13 | 22.5 ms | 13.1 s | 3.73 GB | 5.76 GB | 3.46 GB | 4.63 GB |
+      | after 6 | 0 0 0 1 0 | 34 ms | 11 | 22.1 ms | 11.2 s | 3.81 GB | 5.80 GB | 3.61 GB | 4.83 GB |
+
+      The resident set through the voyage is 3.7 to 3.9 GB against 6.7 to
+      7.1, its peak 5.7 to 5.8 against 7.4 to 7.5, and the footprint's peak
+      4.6 to 4.9 GB against 5.9 to 7.4. The warm-up is 11 s against 10.6 to
+      10.9 (13.1 in the run started at a load of 15). Frames over 33 ms in
+      play are inside the spread between repeats (most are the climb out of
+      Tenebris at 70 to 73 s, in every run before and after). The switches'
+      frames over 33 ms were never more than one each, and vary run to run;
+      what the attribution shows gone is the main thread's 8 to 18 ms pack.
+    - **The pass, in the engine** (`PBD_INTRO_SHOTS`, a windowed run,
+      `docs/screenshots/intro-engine/e2e-solaria-rings-slow-*.png`): the
+      wheel is in frame and growing from 208 s, close and pale from 210 to
+      213.5 s with the planet behind it, and leaves over the top of the
+      frame by 214.5 s as the camera comes down past it; the next station
+      round the circle stays small in frame after. The route's own measure
+      (a sixth of the frame or more) is 5.2 s; in the shots, a third of
+      the frame or more is about 3.5 s.
+    - Stills (`--generator 3003` and `4004`, M4 Max, fast build, 2880 by
+      1800 scaled to 1440 by 900): `rings-{orbit,close,side,inside}-{day,night}.png`
+      retaken, `round5-metropoline-{1km-day,1km-night,orbit-day}.png`.
+    - **Not right yet**: the glazing is the teal of its texture, so the
+      vault over the deck reads teal by day; the hull still casts no shadow
+      on the deck; Metropoline's towers near the eye read tan under the
+      brown fog by day; a station past the terminator but out of the
+      planet's shadow takes no sun (the shader's sun is cut at the local
+      horizon, a ground's rule); the switches' render-world upload (about
+      15 ms on its own thread) stays.
+
 ## Open questions (recommendations taken, ask only with screenshots)
 
 - Bedroll recipe: 6 fibre (recommended) or fibre and a hide.

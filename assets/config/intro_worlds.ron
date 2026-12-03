@@ -95,6 +95,7 @@
             air_rgb: Some((0.639, 0.639, 1.0)),
             sky_rgb: Some((0.776, 0.749, 0.918)),
             night: false,
+            rings_pass: Some((speed_m_s: 40.0, in_s: 6.5, out_s: 6.5, above_m: 500.0)),
         ),
     ],
 )

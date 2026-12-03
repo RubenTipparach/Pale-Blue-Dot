@@ -42,6 +42,19 @@ FNS = {
 
 _h = art.h
 
+# The game's lit windows: teal one in fifty (the mockup's one in twelve read as
+# too many across a city; `intro-cutscene` design 28), the rest as drawn.
+TEAL_SHARE = 0.02
+
+
+def lit_colour(k, x, y):
+    r = art.h(k, 7, 61)
+    c = art.TEAL if r < TEAL_SHARE else art.PALE if r < 0.35 else art.AMBER
+    return art.mul(c, 0.82 + 0.18 * art.h(x, y, 62))
+
+
+art.lit_colour = lit_colour
+
 
 def storey(fn, tx, ty, glow):
     """One 32 px storey of a wall at tile (tx, ty), its hash its own."""
@@ -98,11 +111,13 @@ def rows(out):
 
 def manifest_with(out):
     text = MANIFEST.read_text()
+    # the rows where they stand, else at the end
+    first = re.search(r'\n    \(name: "metro_', text)
     text = re.sub(r'\n    \(name: "metro_[a-z_]+",[^\n]*', "", text)
     add = "".join(
         '\n    (name: "%s", width: %d, height: %d, repeat_m: %.1f),' % r for r in rows(out)
     )
-    i = text.rindex("\n  ],")
+    i = first.start() if first else text.rindex("\n  ],")
     return text[:i] + add + text[i:]
 
 

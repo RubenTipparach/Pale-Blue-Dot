@@ -36,6 +36,15 @@ pub struct LitLikeTerrain;
 #[derive(Component, Default, Clone, Copy)]
 pub struct GlowsAtNight;
 
+/// Put beside [`LitLikeTerrain`] on a root that stands in orbit, over a
+/// world's air (`intro-cutscene` design 28: Solaria's garden rings). By day
+/// its shade is lit by the sky's light as it is from all round, in the
+/// star's colour, not as a ground under the sky takes it (the sky's blue
+/// on what faces up, the ground's green on what faces down): a station on
+/// edge has walls facing both. By night it is lit as before.
+#[derive(Component, Default, Clone, Copy)]
+pub struct InOrbit;
+
 /// The most lights a building's rooms carry (`cities-in-the-world` decision
 /// 7a): a hearth, a stair's sconces and its candles. `field_lit.wgsl`'s
 /// arrays are the same length, and a test holds them together.
@@ -153,7 +162,8 @@ pub struct FieldRow {
     /// ([`SkyShare`]; one and zero outdoors); w one where its emissive
     /// burns at night ([`GlowsAtNight`]).
     pub look: Vec4,
-    /// x the first of its room lights in `room_lights`, y how many.
+    /// x the first of its room lights in `room_lights`, y how many; z one
+    /// where it stands in orbit ([`InOrbit`]).
     pub lights: Vec4,
     /// A swimmer's body wave (`baked-models` design 7, [`Swimmer`]): x its
     /// phase, y its amplitude, z its bend, w one where the row carries it.
@@ -712,6 +722,7 @@ fn take_the_field(
     roots: Query<(), With<LitByField>>,
     terrain_like: Query<(), With<LitLikeTerrain>>,
     glows: Query<(), With<GlowsAtNight>>,
+    in_orbit: Query<(), With<InOrbit>>,
     parents: Query<&ChildOf>,
     standard: Res<Assets<StandardMaterial>>,
     shadows: Option<Res<crate::planet::shadow::SunShadowMaps>>,
@@ -746,6 +757,9 @@ fn take_the_field(
         let glows_at_night = std::iter::once(entity)
             .chain(parents.iter_ancestors(entity))
             .any(|at| glows.contains(at));
+        let orbit = std::iter::once(entity)
+            .chain(parents.iter_ancestors(entity))
+            .any(|at| in_orbit.contains(at));
         let handle = rows.shared(&material.0, base, &shadows, &mut lit);
         let lights = room_lights.map(RoomLights::pack).unwrap_or_default();
         // A mesh that carries room lights may gain some (a craft's lantern),
@@ -768,7 +782,12 @@ fn take_the_field(
                     0.0,
                     if glows_at_night { 1.0 } else { 0.0 },
                 ),
-                lights: Vec4::new(first as f32, lights.len() as f32, 0.0, 0.0),
+                lights: Vec4::new(
+                    first as f32,
+                    lights.len() as f32,
+                    if orbit { 1.0 } else { 0.0 },
+                    0.0,
+                ),
                 ..default()
             },
         );

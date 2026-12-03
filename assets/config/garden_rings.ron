@@ -34,6 +34,6 @@
     hoop_every: 36,
     spin_per_day: 2.0,
     deck_gravity_g: 1.0,
-    pass_m: 860.0,
+    pass_m: 650.0,
     full_within_m: 3000.0,
 )

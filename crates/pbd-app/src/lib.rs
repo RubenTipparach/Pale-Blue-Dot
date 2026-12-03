@@ -57,6 +57,8 @@ pub mod logs;
 #[cfg(feature = "desktop")]
 pub mod memory_trace;
 #[cfg(feature = "desktop")]
+pub mod mips;
+#[cfg(feature = "desktop")]
 pub mod missions;
 #[cfg(feature = "desktop")]
 pub mod models;

@@ -491,6 +491,11 @@ struct BuiltPlanet {
     /// it in place does not walk every cell on the main thread
     /// (`intro-cutscene` design 27).
     widths: (f32, f32, f32),
+    /// Its fine set's GPU image, packed ahead on the thread that built it
+    /// (`intro-cutscene` design 28: packed on the main thread as it went in,
+    /// 9 to 19 ms of the switch's frame), with the reflections' reach it was
+    /// packed for.
+    gpu: Option<(Arc<tier_gpu::TierImage>, f32)>,
 }
 
 fn build_planet(
@@ -526,6 +531,7 @@ fn build_planet(
         fine,
         anchor,
         widths,
+        gpu: None,
     }
 }
 
@@ -570,6 +576,21 @@ impl PreparedPlanet {
             edits,
             lod::background_threads(),
         )))
+    }
+
+    /// MEASUREMENT (`intro-cutscene` design 28): about what a kept planet
+    /// holds, bytes: its base records and their neighbours, its fine set's
+    /// records, and its column tier's stacks.
+    pub fn held_bytes(&self) -> usize {
+        let Some(b) = &self.0 else {
+            return 0;
+        };
+        let cell = std::mem::size_of::<GpuCell>();
+        let fine: usize = b.fine.levels.iter().map(|l| l.capacity() * cell).sum();
+        b.base.capacity() * (cell + 24)
+            + fine
+            + b.fine.finest_neighbors.capacity() * 24
+            + b.fine.columns.columns.capacity() * std::mem::size_of::<pbd_core::column::Column>()
     }
 
     /// Where a new world's walker starts on this planet, from `direction`
@@ -623,6 +644,18 @@ impl PreparedPlanet {
         let lit = clock.is_dusk_lit(built.anchor, was);
         Arc::make_mut(&mut built.fine).columns.set_dusk(lit);
         built.contacts.set_fine(&built.fine);
+        built.gpu = None;
+    }
+
+    /// Pack its fine set's GPU image now, on this thread, for the
+    /// reflections' reach `reach_m` (`intro-cutscene` design 28), so putting
+    /// it in place does not pack it on the main thread. Last, after
+    /// [`Self::light_for`]: the image is of the set as it is.
+    pub fn pack_gpu(&mut self, reach_m: f32) {
+        if let Some(built) = self.0.as_mut() {
+            let image = tier_gpu::TierImage::build(built.fine.clone(), reach_m);
+            built.gpu = Some((Arc::new(image), reach_m));
+        }
     }
 }
 
@@ -647,6 +680,38 @@ pub fn rebuild_planet(world: &mut World, near: Vec3) {
         near,
         started.elapsed().as_secs_f64()
     );
+}
+
+/// Hand the pages of what has been freed back to the system, on a thread of
+/// its own (`intro-cutscene` design 28). A planet's build on every core
+/// allocates and frees gigabytes; macOS's allocator keeps a large freed
+/// block's pages resident, marked reusable, until the system asks for them,
+/// so the resident set stood gigabytes over what the game holds through
+/// the whole voyage. Elsewhere it does nothing.
+pub fn release_freed_memory(why: &'static str) {
+    #[cfg(target_os = "macos")]
+    {
+        unsafe extern "C" {
+            fn malloc_zone_pressure_relief(zone: *mut std::ffi::c_void, goal: usize) -> usize;
+        }
+        let _ = std::thread::Builder::new()
+            .name("memory_relief".into())
+            .spawn(move || {
+                let began = std::time::Instant::now();
+                // SAFETY: a null zone asks every zone; a goal of zero frees
+                // all it can. It touches only the allocator's free pages.
+                let freed = unsafe { malloc_zone_pressure_relief(std::ptr::null_mut(), 0) };
+                // what it reports is the zones' own count, which leaves out
+                // the reusable pages it unmaps: the resident set shows those
+                info!(
+                    "MEMORY_RELIEF {why}: {:.0} MB in {:.1} ms",
+                    freed as f64 / 1e6,
+                    began.elapsed().as_secs_f64() * 1e3
+                );
+            });
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = why;
 }
 
 /// Put a planet the loading thread built in place of the one standing, as
@@ -699,11 +764,24 @@ fn install(world: &mut World, built: BuiltPlanet) {
         .get_resource::<crate::sky::Sun>()
         .map_or(was, |sun| sun.clock.is_dusk_lit(built.anchor, was));
     world.resource_mut::<lod::DuskLamps>().lit = dusk;
-    let mut fine = Arc::unwrap_or_clone(built.fine);
-    fine.columns.set_dusk(dusk);
-    let fine = Arc::new(fine);
+    // lit for this hour already (a world built ahead), it goes in as it is,
+    // with the GPU image packed for it
+    let (fine, gpu) = if built.fine.columns.dusk() == dusk {
+        (built.fine, built.gpu)
+    } else {
+        let mut fine = Arc::unwrap_or_clone(built.fine);
+        fine.columns.set_dusk(dusk);
+        (Arc::new(fine), None)
+    };
     let mut contacts = built.contacts;
     contacts.set_fine(&fine);
+    let reach = tier_gpu::reach_m(world.get_resource::<crate::config::LightingSettings>());
+    if let Some((image, packed_for)) = gpu
+        && packed_for.to_bits() == reach.to_bits()
+        && Arc::ptr_eq(&image.set, &fine)
+    {
+        world.resource_mut::<tier_gpu::PreparedGpu>().0 = Some(image);
+    }
     let generation = world.resource::<PlanetBase>().generation + 1;
     let version = world.resource::<lod::PlanetFine>().version + 1;
     let lamps = began.elapsed();
@@ -744,6 +822,7 @@ fn create_planet(
         fine,
         anchor,
         widths,
+        ..
     } = taken.unwrap_or_else(|| {
         build_planet(
             flight.spawn_direction,
