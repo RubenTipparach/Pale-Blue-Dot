@@ -1007,7 +1007,7 @@ before a ship can be built the player must pump water out, or use some kind
 of mechanical power (windmill or watermill) to pump out water". And on how
 that power reaches the pump: the mill's power is carried to it by wooden
 shafts and gearboxes, Timberborn-style, and a windmill turns to face the
-wind. Those are written up and mocked up in `early-power`, not here.
+wind. Those are written up and mocked up in `early-power` (design 15, M20's Shafts tab), not here.
 
 Decision 11 had the sluices let the sea in by the water rule's own flow (all
 of it in a few seconds) and the pump drain the basin for free at
