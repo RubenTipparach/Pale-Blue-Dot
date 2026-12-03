@@ -4,14 +4,18 @@
 //! `metropoline_ships.glb` flying lanes over the city while the live
 //! planet's generator is an ecumenopolis.
 //!
-//! A lane starts at a point of a coarse lattice over the lots and runs a
-//! great circle from it at its own heading, at one of three heights: low,
-//! over hab districts and between the towers that stand round them
-//! (kept over the tallest building any lot under it may carry, and clear of
-//! every spire's lot); high, over every spire; or climbing from over the
-//! city to 6 km, an orbit-to-ground lane. Its ships run it at their own
-//! speeds, each a pure function of the seed and the clock, so nothing is
-//! remembered from frame to frame and nothing is saved.
+//! The lanes are a grid (design 29, the owner: "traffic pattern on
+//! metropoline should be grid like"): avenues along the lattice's three
+//! axes from node to node of a lattice over the lots (about 725 m apart),
+//! fitted to the hex lots as the sphere allows. Each of the six ways flies
+//! its own layer, 24 m apart over the tallest building any lot along the
+//! route may carry, so the traffic stacks as a 3D street grid; a ship turns
+//! at a crossing, climbing or dropping to its new way's layer there. No
+//! leg passes a spire's lot. At a few nodes a vertical shaft runs from over
+//! the city to 6 km: the orbit-to-ground lanes. The cutscene's avenue
+//! carries its own lanes. Every ship's place is a pure function of the
+//! seed and the clock, so nothing is remembered from frame to frame and
+//! nothing is saved.
 //!
 //! Every appearance is a screen-door fade over a fixed time (CLAUDE.md, no
 //! pop-in): a lane coming into reach fades its ships in and one leaving
@@ -55,8 +59,6 @@ const BEACON_PX: f32 = 2.2;
 const BEACON_FROM_M: f32 = 0.0;
 /// The climbing lanes' top, m over the radius.
 const CLIMB_TOP_M: f32 = 6_000.0;
-/// How far a low lane keeps from a spire's lot, m.
-const SPIRE_CLEAR_M: f32 = 45.0;
 /// The avenue's lanes' keys: a face no lattice point has.
 const AVENUE_FACE: u8 = 250;
 /// How brightly the windows burn at night (the glow map's gain).
@@ -73,14 +75,6 @@ struct ShipRow {
     length_m: f32,
 }
 
-/// A lane's height.
-#[derive(Clone, Copy, Debug, PartialEq)]
-enum Tier {
-    Low,
-    High,
-    Climb,
-}
-
 /// One ship on a lane: its model, speed, where in its run it is at time 0
 /// (a share), and which way it flies.
 #[derive(Clone, Debug)]
@@ -91,127 +85,205 @@ struct Run {
     reverse: bool,
 }
 
-/// A lane: where it starts (a unit direction), its heading there (a unit
-/// tangent), its length along the ground, its height over the radius at
-/// its start, and its ships.
+/// A lane: a path of points (planet-local, m) and the level heading flown
+/// along each leg (a leg that only climbs or drops keeps the next one's),
+/// with its ships.
 #[derive(Clone, Debug)]
 struct Lane {
-    tier: Tier,
-    start: Vec3,
-    heading: Vec3,
-    length_m: f32,
-    base_m: f32,
+    points: Vec<Vec3>,
+    heads: Vec<Vec3>,
+    /// Metres along the path to each point.
+    along: Vec<f32>,
     runs: Vec<Run>,
 }
 
 impl Lane {
+    fn new(points: Vec<Vec3>, heads: Vec<Vec3>, runs: Vec<Run>) -> Self {
+        let mut along = vec![0.0];
+        for w in points.windows(2) {
+            along.push(along[along.len() - 1] + w[0].distance(w[1]));
+        }
+        Self {
+            points,
+            heads,
+            along,
+            runs,
+        }
+    }
+
+    fn length_m(&self) -> f32 {
+        self.along[self.along.len() - 1]
+    }
+
     /// Where along it `s` metres from its start is (planet-local, m), and
-    /// its forward.
-    fn at(&self, s: f32, radius: f32) -> (Vec3, Vec3) {
-        let r0 = radius + self.base_m;
-        let a = s / r0;
-        let dir = self.start * a.cos() + self.heading * a.sin();
-        let along = (-self.start * a.sin() + self.heading * a.cos()).normalize();
-        let (h, dh) = match self.tier {
-            Tier::Climb => {
-                let f = (s / self.length_m).clamp(0.0, 1.0);
-                let top = CLIMB_TOP_M - self.base_m;
-                (self.base_m + top * f * f, 2.0 * top * f / self.length_m)
-            }
-            _ => (self.base_m, 0.0),
-        };
-        let p = dir * (radius + h);
-        (p, (along + dir * dh).normalize())
+    /// the level heading it flies there.
+    fn at(&self, s: f32) -> (Vec3, Vec3) {
+        let s = s.clamp(0.0, self.length_m());
+        let k = self
+            .along
+            .windows(2)
+            .position(|w| s <= w[1])
+            .unwrap_or(self.points.len().saturating_sub(2));
+        let span = (self.along[k + 1] - self.along[k]).max(1e-3);
+        let f = (s - self.along[k]) / span;
+        (self.points[k].lerp(self.points[k + 1], f), self.heads[k])
     }
 }
 
-/// The lanes from one lattice point (none, or one), from the world's seed.
-fn lane_from(
+/// The six ways along the lattice's three axes, as steps of a face's
+/// (i, j): the city's grid of avenues on the hex lots (design 29, the
+/// owner: "traffic pattern on metropoline should be grid like"). Each way
+/// flies its own layer, so the grid stacks as a 3D street grid; the
+/// opposite of way `k` is way `k + 3`.
+const WAYS: [(i32, i32); 6] = [(1, 0), (0, 1), (-1, 1), (-1, 0), (0, -1), (1, -1)];
+/// The layers' spacing, m, and how far the lowest stands over the tallest
+/// building any lot along the route may carry.
+const LAYER_M: f32 = 24.0;
+const OVER_M: f32 = 20.0;
+/// Legs a route turns through, at most.
+const LEGS: usize = 7;
+
+/// The grid route from one node of the lanes' lattice (none, or one): legs
+/// along the lattice's axes from node to node, straight on or turning at an
+/// intersection, each leg in its way's layer, climbing or dropping to the
+/// next layer at the turn; never a leg whose ends or middle is a spire's
+/// lot, never off the node's face. Or, at a few nodes, a vertical shaft up
+/// to 6 km and down: the orbit-to-ground lanes. From the world's seed.
+#[allow(clippy::too_many_arguments)]
+fn route_from(
     world: u32,
-    key: (u8, u32, u32),
-    start: Vec3,
+    node: pbd_core::cell_key::Address,
     cfg: &pbd_core::planet_gen::TerrainConfig,
     eco: &ecumenopolis::Ecumenopolis,
-    spires: &[Vec3],
+    lane_levels: u8,
     models: usize,
 ) -> Option<Lane> {
-    let word = hash(world ^ u32::from(key.0) << 26 ^ key.1 << 13 ^ key.2);
+    use pbd_core::cell_key::{Address, canonical, direction};
+    let word = hash(world ^ u32::from(node.face) << 26 ^ node.i << 13 ^ node.j);
     let r = |k: u32| roll(word, k);
-    let tier = match r(1) {
-        x if x < 0.55 => Tier::Low,
-        x if x < 0.75 => Tier::High,
-        x if x < 0.83 => Tier::Climb,
-        _ => return None,
-    };
     let radius = cfg.radius_m;
-    let (north, east) = pbd_core::geo::north_east(start);
-    let turn = r(2) * std::f32::consts::TAU;
-    let heading = (east * turn.cos() + north * turn.sin()).normalize();
-    let length_m = match tier {
-        Tier::Low => 500.0 + 400.0 * r(3),
-        Tier::High => 3_000.0 + 2_000.0 * r(3),
-        Tier::Climb => 4_000.0 + 2_000.0 * r(3),
+    let side = 1i64 << node.level;
+    let valid = |i: i64, j: i64| i >= 0 && j >= 0 && i + j <= side;
+    let at = |i: i64, j: i64| {
+        direction(Address {
+            face: node.face,
+            level: node.level,
+            i: i as u32,
+            j: j as u32,
+        })
     };
-    // over the ground and what stands on it, all along
-    let probe = Lane {
-        tier: Tier::High,
-        start,
-        heading,
-        length_m,
-        base_m: 0.0,
-        runs: Vec::new(),
-    };
-    let n = (length_m / 100.0).ceil() as usize;
-    let (mut ground, mut tallest) = (f32::MIN, 0.0_f32);
-    let mut points = Vec::with_capacity(n + 1);
-    for i in 0..=n {
-        let s = length_m * i as f32 / n as f32;
-        let d = probe.at(s, radius).0.normalize();
-        ground = ground.max(ecumenopolis::ground_m(cfg, d).max(cfg.sea_level_m));
-        tallest = tallest.max(ecumenopolis::tallest_m(eco, cfg, d));
-        points.push(d);
-    }
-    let base_m = match tier {
-        Tier::Low => {
-            // between the towers: over what stands under it, clear of every spire
-            let near_spire = spires.iter().any(|sp| {
-                points
-                    .iter()
-                    .any(|p| pbd_core::sites::arc_m(*p, *sp, radius) < SPIRE_CLEAR_M)
+    // whether a leg from (i, j) one step along (di, dj) passes a spire's lot:
+    // every point of the spires' grid along it, as a lot's address
+    let lot_level = node.level + lane_levels;
+    let grid = lane_levels - eco.spire_levels;
+    let steps = 1i64 << grid;
+    let spire_on = |i: i64, j: i64, di: i64, dj: i64| {
+        (0..=steps).any(|k| {
+            let (gi, gj) = (i * steps + k * di, j * steps + k * dj);
+            let lot = canonical(Address {
+                face: node.face,
+                level: lot_level,
+                i: (gi as u32) << eco.spire_levels,
+                j: (gj as u32) << eco.spire_levels,
             });
-            if near_spire {
-                return None;
-            }
-            ground + tallest + 25.0 + 30.0 * r(4)
+            ecumenopolis::spire(eco, cfg.seed, lot).is_some()
+        })
+    };
+    let ground = |d: Vec3| ecumenopolis::ground_m(cfg, d).max(cfg.sea_level_m);
+    let models = models.max(1);
+    let pick = |k: u32| (roll(word, k) * models as f32) as usize % models;
+    let (i0, j0) = (i64::from(node.i), i64::from(node.j));
+    let tangent = |d: Vec3, toward: Vec3| (toward - d * toward.dot(d)).normalize_or(Vec3::X);
+    if r(1) < 0.06 {
+        // a shaft: straight up from over the city to 6 km
+        let d = at(i0, j0);
+        let low = ground(d) + 340.0;
+        let head = d.any_orthonormal_vector();
+        let runs = (0..2)
+            .map(|k| Run {
+                model: pick(10 + k),
+                speed_m_s: 110.0 + 60.0 * r(20 + k),
+                phase: f64::from(k) * 0.5 + 0.2 * f64::from(r(30 + k)),
+                reverse: k == 1,
+            })
+            .collect();
+        return Some(Lane::new(
+            vec![d * (radius + low), d * (radius + CLIMB_TOP_M)],
+            vec![head],
+            runs,
+        ));
+    }
+    if r(2) > 0.55 {
+        return None;
+    }
+    // the legs: from node to node, straight on mostly, turning at a crossing
+    let mut way = (r(3) * 6.0) as usize % 6;
+    let (mut i, mut j) = (i0, j0);
+    let mut nodes = vec![(i, j)];
+    let mut ways = Vec::new();
+    for leg in 0..LEGS as u32 {
+        let roll_turn = roll(word, 40 + leg);
+        let order: [usize; 5] = if roll_turn < 0.6 {
+            [0, 1, 5, 2, 4]
+        } else if roll_turn < 0.8 {
+            [1, 0, 5, 2, 4]
+        } else {
+            [5, 0, 1, 4, 2]
+        };
+        let next = order.iter().map(|o| (way + o) % 6).find(|&w| {
+            let (di, dj) = WAYS[w];
+            let (ni, nj) = (i + i64::from(di), j + i64::from(dj));
+            valid(ni, nj) && !spire_on(i, j, i64::from(di), i64::from(dj))
+        });
+        let Some(w) = next else {
+            break;
+        };
+        way = w;
+        i += i64::from(WAYS[w].0);
+        j += i64::from(WAYS[w].1);
+        nodes.push((i, j));
+        ways.push(w);
+    }
+    if ways.len() < 2 {
+        return None;
+    }
+    // the layers: over the tallest any lot along it may carry, and its ground
+    let dirs: Vec<Vec3> = nodes.iter().map(|&(i, j)| at(i, j)).collect();
+    let mut low = f32::MIN;
+    for w in dirs.windows(2) {
+        for f in [0.0, 0.25, 0.5, 0.75, 1.0] {
+            let d = w[0].lerp(w[1], f).normalize();
+            low = low.max(ground(d) + ecumenopolis::tallest_m(eco, cfg, d));
         }
-        // over the spires' needles (318 m)
-        Tier::High => ground + 340.0 + 90.0 * r(4),
-        Tier::Climb => ground + 340.0,
-    };
-    let (count, speed) = match tier {
-        Tier::Low => (2, (28.0, 18.0)),
-        Tier::High => (2, (60.0, 50.0)),
-        Tier::Climb => (1 + u32::from(r(5) < 0.5), (140.0, 120.0)),
-    };
-    let runs = (0..count)
-        .map(|k| {
-            let w = hash(word ^ (k + 1).wrapping_mul(0x9e37_79b9));
-            Run {
-                model: (roll(w, 1) * models as f32) as usize % models.max(1),
-                speed_m_s: speed.0 + speed.1 * roll(w, 2),
-                phase: f64::from(roll(w, 3)),
-                reverse: roll(w, 4) < 0.5,
-            }
+    }
+    let layer = |w: usize| low + OVER_M + LAYER_M * w as f32;
+    let mut points = Vec::new();
+    let mut heads = Vec::new();
+    for (k, &w) in ways.iter().enumerate() {
+        let (a, b) = (dirs[k], dirs[k + 1]);
+        let head = tangent(a, b);
+        let h = radius + layer(w);
+        if k > 0 {
+            // the turn at the crossing: up or down to this way's layer
+            heads.push(head);
+        }
+        points.push(a * h);
+        // the leg, its middle on the great circle so it keeps its height
+        heads.push(head);
+        points.push((a + b).normalize() * h);
+        heads.push(tangent((a + b).normalize(), b));
+        points.push(b * h);
+    }
+    let speed = 35.0 + 25.0 * r(5);
+    let runs = (0..2)
+        .map(|k| Run {
+            model: pick(10 + k),
+            speed_m_s: speed + 6.0 * r(20 + k),
+            phase: f64::from(k) * 0.5 + 0.2 * f64::from(r(30 + k)),
+            reverse: false,
         })
         .collect();
-    Some(Lane {
-        tier,
-        start,
-        heading,
-        length_m,
-        base_m,
-        runs,
-    })
+    Some(Lane::new(points, heads, runs))
 }
 
 type Key = (u8, u32, u32);
@@ -429,32 +501,17 @@ pub fn sync(world: &mut World) {
             if !todo.is_empty() {
                 t.laying = Some(AsyncComputeTaskPool::get().spawn(async move {
                     let world_word = hash((cfg.seed ^ (cfg.seed >> 32)) as u32 ^ 0x7aff_1c00);
-                    let spire_level = level + LANE_LEVELS - eco.spire_levels;
-                    let mut lattice = Lattice::default();
                     todo.into_iter()
-                        .map(|(key, start)| {
-                            // the spires near: the candidate lots, those that carry one
-                            let spires: Vec<Vec3> = lattice
-                                .cells_in_band(spire_level, start, 0.0, 2_600.0 / cfg.radius_m)
-                                .into_iter()
-                                .filter_map(|c| {
-                                    let p = c.point;
-                                    let shift = eco.spire_levels;
-                                    let lot = pbd_core::cell_key::canonical(
-                                        pbd_core::cell_key::Address {
-                                            face: p.face,
-                                            level: p.level + shift,
-                                            i: p.i << shift,
-                                            j: p.j << shift,
-                                        },
-                                    );
-                                    ecumenopolis::spire(&eco, cfg.seed, lot)
-                                        .map(|_| c.cell.direction)
-                                })
-                                .collect();
+                        .map(|(key, _)| {
+                            let node = pbd_core::cell_key::Address {
+                                face: key.0,
+                                level,
+                                i: key.1,
+                                j: key.2,
+                            };
                             (
                                 key,
-                                lane_from(world_word, key, start, &cfg, &eco, &spires, models),
+                                route_from(world_word, node, &cfg, &eco, LANE_LEVELS, models),
                             )
                         })
                         .collect()
@@ -487,8 +544,7 @@ pub fn sync(world: &mut World) {
             let along = (b - a * a.dot(b)).normalize_or(Vec3::X);
             let side = a.cross(along).normalize_or(Vec3::Z);
             let start = (a * radius + side * across).normalize();
-            let heading = (along - start * along.dot(start)).normalize();
-            let length_m = a.angle_between(b) * radius;
+            let end = (b * radius + side * across).normalize();
             // over the highest ground along it
             let ground = (0..=20)
                 .map(|i| {
@@ -509,13 +565,17 @@ pub fn sync(world: &mut World) {
                 .collect();
             laid_now.push((
                 key,
-                Some(Lane {
-                    tier: Tier::Low,
-                    start,
-                    heading,
-                    length_m,
-                    base_m: ground + height,
-                    runs,
+                Some({
+                    // down the avenue, its middles on the great circle
+                    let h = radius + ground + height;
+                    let points: Vec<Vec3> = (0..=8)
+                        .map(|i| start.slerp(end, i as f32 / 8.0) * h)
+                        .collect();
+                    let heads = points
+                        .windows(2)
+                        .map(|w| (w[1] - w[0]).normalize_or(Vec3::X))
+                        .collect();
+                    Lane::new(points, heads, runs)
                 }),
             ));
         }
@@ -601,13 +661,14 @@ pub fn sync(world: &mut World) {
         }
         for ((run, &ship), &beacon) in flown.lane.runs.iter().zip(&flown.ships).zip(&flown.beacons)
         {
-            let total = f64::from(flown.lane.length_m / run.speed_m_s);
+            let length = flown.lane.length_m();
+            let total = f64::from(length / run.speed_m_s);
             let u = (run.phase + now / total).rem_euclid(1.0);
             let (t_in, t_out) = (u * total, (1.0 - u) * total);
             let ends = 1.0 - (t_in.min(t_out) / END_S).min(1.0);
             let fade = flown.gone.max(ends as f32);
-            let s = if run.reverse { 1.0 - u } else { u } as f32 * flown.lane.length_m;
-            let (p, mut forward) = flown.lane.at(s, radius);
+            let s = if run.reverse { 1.0 - u } else { u } as f32 * length;
+            let (p, mut forward) = flown.lane.at(s);
             if run.reverse {
                 forward = -forward;
             }
