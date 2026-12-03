@@ -119,6 +119,22 @@ pub struct YardCosts {
     pub yard_office: Row,
     /// A bay of staging, floor to coping.
     pub scaffold_bay: Row,
+    /// The gantry crane on its rails (design 11); a table written before
+    /// it reads the code's row.
+    #[serde(default = "gantry_row")]
+    pub gantry_crane: Row,
+}
+
+/// The gantry crane's row when a table has none: first guesses
+/// (recommendation taken, ask only with screenshots).
+fn gantry_row() -> Row {
+    Row(
+        SiteTool::Hammer,
+        [("log", 10), ("planks", 12), ("iron-ingot", 8), ("rope", 2)]
+            .iter()
+            .map(|&(g, n)| (g.to_string(), n))
+            .collect(),
+    )
 }
 
 impl Default for YardCosts {
@@ -150,6 +166,7 @@ impl Default for YardCosts {
                 goods(&[("planks", 16), ("log", 6), ("stone", 6)]),
             ),
             scaffold_bay: Row(SiteTool::Hammer, goods(&[("planks", 6), ("rope", 1)])),
+            gantry_crane: gantry_row(),
         }
     }
 }
@@ -168,6 +185,7 @@ impl YardCosts {
             Part::PumpHouse => &self.pump_house,
             Part::Office => &self.yard_office,
             Part::Scaffold => &self.scaffold_bay,
+            Part::Gantry => &self.gantry_crane,
         }
     }
 }
@@ -273,6 +291,7 @@ impl CostTable {
             &y.pump_house,
             &y.yard_office,
             &y.scaffold_bay,
+            &y.gantry_crane,
         ] {
             if list.is_empty() {
                 return Err("yards: every built piece costs something".into());

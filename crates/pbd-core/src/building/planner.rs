@@ -199,7 +199,11 @@ impl Tunables {
             Shape::Yard { part, .. } => {
                 use super::shipyard::Part;
                 match part {
-                    Part::DockWall | Part::Gate | Part::PumpHouse | Part::Office => s.tower,
+                    Part::DockWall
+                    | Part::Gate
+                    | Part::PumpHouse
+                    | Part::Office
+                    | Part::Gantry => s.tower,
                     _ => s.floor,
                 }
             }

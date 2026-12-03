@@ -60,9 +60,17 @@
     // `basin_layers` below the sea, its coping `coping_layers` over it, and
     // staging down both long sides with a board walk every `walk_layers`
     // layers (a storey, for headroom). Built in three stages: dig, yard,
-    // scaffolding. Recommendations taken (ask only with screenshots).
+    // scaffolding. Made good (design 11): the pump takes
+    // `pump_cells_per_s` water cells a second, a coping lamp every
+    // `lamp_every_cells` rail cells, the gantry runs `gantry_along_m_s`
+    // along its rails and its trolley `gantry_across_m_s` across, and the
+    // aerial view it is set out from stands `aerial_height_m` over the
+    // player, never more than `aerial_reach_m` from them, looking down at
+    // `aerial_pitch_deg`. Recommendations taken (ask only with screenshots).
     yards: [
         (id: "shipyard", kind: Shipyard, basin_cells: 10, basin_rows: 5, basin_layers: 7,
-            coping_layers: 1, walk_layers: 3),
+            coping_layers: 1, walk_layers: 3, pump_cells_per_s: 4.0, lamp_every_cells: 4,
+            gantry_along_m_s: 1.5, gantry_across_m_s: 1.0, aerial_height_m: 30.0,
+            aerial_reach_m: 50.0, aerial_pitch_deg: 55.0),
     ],
 )

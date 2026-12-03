@@ -53,8 +53,9 @@ impl Cutter<'_> {
                 .unwrap_or(Vec2::X)
         };
         match part {
-            // The ground's own hole, and the planner's scaffold.
-            Part::Dig | Part::SeaCut | Part::Scaffold => {}
+            // The ground's own hole, the planner's scaffold, and the gantry
+            // crane, which moves and is drawn where it stands by the app.
+            Part::Dig | Part::SeaCut | Part::Scaffold | Part::Gantry => {}
             Part::DockFloor => {
                 let outline: Vec<Vec2> = here
                     .corners

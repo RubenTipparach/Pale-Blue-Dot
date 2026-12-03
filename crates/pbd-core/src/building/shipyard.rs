@@ -55,10 +55,13 @@ pub enum Part {
     Office,
     /// A bay of staging down a long side, floor to coping (stage 3).
     Scaffold,
+    /// The gantry crane on its rails (stage 2, a baked model, after every
+    /// rail: design 11).
+    Gantry,
 }
 
 impl Part {
-    pub const ALL: [Part; 10] = [
+    pub const ALL: [Part; 11] = [
         Part::Dig,
         Part::SeaCut,
         Part::DockFloor,
@@ -69,6 +72,7 @@ impl Part {
         Part::PumpHouse,
         Part::Office,
         Part::Scaffold,
+        Part::Gantry,
     ];
 
     /// Its id in slots and in the locale file's `build.piece.*`.
@@ -84,6 +88,7 @@ impl Part {
             Part::PumpHouse => "pump-house",
             Part::Office => "yard-office",
             Part::Scaffold => "yard-scaffold",
+            Part::Gantry => "gantry-crane",
         }
     }
 
@@ -121,6 +126,20 @@ pub struct YardPreset {
     /// The staging's board walks: one every this many layers up from the
     /// floor.
     pub walk_layers: u16,
+    /// Water cells the pump takes out of the basin a second (design 11).
+    pub pump_cells_per_s: f32,
+    /// A coping lamp every this many rail cells along each long coping.
+    pub lamp_every_cells: u16,
+    /// The gantry crane's speed along its rails, and its trolley's across
+    /// the dock, metres a second.
+    pub gantry_along_m_s: f32,
+    pub gantry_across_m_s: f32,
+    /// The aerial view it is set out from (design 8): how high over the
+    /// player, how far along the ground from them at most, and how steeply
+    /// it looks down.
+    pub aerial_height_m: f32,
+    pub aerial_reach_m: f32,
+    pub aerial_pitch_deg: f32,
 }
 
 impl YardPreset {
@@ -138,6 +157,24 @@ impl YardPreset {
         }
         if self.walk_layers < 2 {
             return Err(format!("yard {id}: walk_layers at least 2, for headroom"));
+        }
+        let positive = [
+            ("pump_cells_per_s", self.pump_cells_per_s),
+            ("gantry_along_m_s", self.gantry_along_m_s),
+            ("gantry_across_m_s", self.gantry_across_m_s),
+            ("aerial_height_m", self.aerial_height_m),
+            ("aerial_reach_m", self.aerial_reach_m),
+        ];
+        for (name, v) in positive {
+            if !(v.is_finite() && v > 0.0) {
+                return Err(format!("yard {id}: {name} above zero"));
+            }
+        }
+        if self.lamp_every_cells == 0 {
+            return Err(format!("yard {id}: lamp_every_cells above zero"));
+        }
+        if !(20.0..=89.0).contains(&self.aerial_pitch_deg) {
+            return Err(format!("yard {id}: aerial_pitch_deg 20 to 89"));
         }
         Ok(())
     }
@@ -283,7 +320,80 @@ pub fn layout(p: &YardPreset) -> Layout {
     }
 }
 
+/// A plan cell's radius in metres: the planet's cells are 2.833 m across
+/// their flats on every body (CLAUDE.md, "Hex size is fixed").
+pub fn cell_radius_m() -> f32 {
+    crate::sites::FINE_SPACING_M / 3f32.sqrt()
+}
+
 impl Layout {
+    /// The long coping row away from the office: where the gantry stands
+    /// and the lamps' first row.
+    pub fn far_row(&self) -> i32 {
+        let r = self.office.1;
+        let rows: BTreeSet<i32> = self.long.iter().map(|c| c.1).collect();
+        rows.into_iter().find(|&q| q != r).unwrap_or(r)
+    }
+
+    /// The rail cells of each long coping row, landward first: a rail on
+    /// every long coping cell but the office's.
+    pub fn rails(&self) -> Vec<Vec<Hex>> {
+        let rows: BTreeSet<i32> = self.long.iter().map(|c| c.1).collect();
+        rows.into_iter()
+            .map(|r| {
+                let mut row: Vec<Hex> = self
+                    .long
+                    .iter()
+                    .copied()
+                    .filter(|c| c.1 == r && *c != self.office)
+                    .collect();
+                row.sort_by(|a, b| x_of(*a).total_cmp(&x_of(*b)).then(a.cmp(b)));
+                row
+            })
+            .collect()
+    }
+
+    /// The gantry crane's cell: the landward rail cell of the far row.
+    pub fn gantry_cell(&self) -> Hex {
+        let far = self.far_row();
+        self.rails()
+            .into_iter()
+            .flatten()
+            .find(|c| c.1 == far)
+            .unwrap_or(self.office)
+    }
+
+    /// The coping lamps' cells: every `every`th rail cell of each long row,
+    /// landward first, and each row's seaward end.
+    pub fn lamps(&self, every: u16) -> Vec<Hex> {
+        let every = usize::from(every.max(1));
+        let mut out = Vec::new();
+        for row in self.rails() {
+            for (i, &c) in row.iter().enumerate() {
+                if i % every == 0 || i + 1 == row.len() {
+                    out.push(c);
+                }
+            }
+        }
+        out
+    }
+
+    /// The gate's edges: each seaward basin cell and a mouth cell beside
+    /// it, the edges the gate stands across (design 11).
+    pub fn gate_edges(&self) -> Vec<(Hex, Hex)> {
+        let mouth: BTreeSet<Hex> = self.mouth.iter().copied().collect();
+        let mut out = Vec::new();
+        for &c in &self.seaward {
+            for d in 0..6u8 {
+                let n = step(c, d);
+                if mouth.contains(&n) {
+                    out.push((c, n));
+                }
+            }
+        }
+        out
+    }
+
     /// The cells a site's ground is read in: the basin and its coping.
     pub fn footprint(&self) -> Vec<Hex> {
         self.basin.iter().chain(&self.coping).copied().collect()
@@ -330,7 +440,8 @@ pub fn lay(preset: &YardPreset, cells: &PlanCells) -> Result<Laid, String> {
 }
 
 impl Laid {
-    fn key(&self, c: Hex) -> u32 {
+    /// A plan cell's key (every cell the blueprint names is laid).
+    pub fn key(&self, c: Hex) -> u32 {
         self.keys[&c]
     }
 
@@ -341,6 +452,21 @@ impl Laid {
             .into_iter()
             .map(|c| self.key(c))
             .collect()
+    }
+
+    /// The gate's edges by key (design 11): the pairs the water rule sees
+    /// no neighbour across while the gate holds.
+    pub fn gate_edges(&self) -> Vec<(u32, u32)> {
+        self.layout
+            .gate_edges()
+            .into_iter()
+            .map(|(a, b)| (self.key(a), self.key(b)))
+            .collect()
+    }
+
+    /// The basin's cells by key.
+    pub fn basin(&self) -> Vec<u32> {
+        self.layout.basin.iter().map(|&c| self.key(c)).collect()
     }
 
     /// The mouth's keys: the cells whose water must be the ocean.
@@ -451,6 +577,9 @@ pub fn pieces(preset: &YardPreset, plan: &ShipyardPlan, laid: &Laid) -> Vec<Piec
             ));
         }
     }
+    // The gantry crane on its rails, after them (design 11).
+    let g = l.gantry_cell();
+    out.push(piece(laid.key(g), laid.key(step(g, 0)), top, Part::Gantry));
     let pump = laid.key(l.pump_house);
     out.push(piece(
         pump,

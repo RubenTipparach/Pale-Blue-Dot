@@ -132,6 +132,8 @@ pub enum Refused {
     DigFirst,
     /// A keel block on a floor not laid.
     FloorFirst,
+    /// The gantry crane before every rail stands (design 11).
+    RailsFirst,
 }
 
 impl Refused {
@@ -143,6 +145,7 @@ impl Refused {
             Refused::Gate => "shipyard.refused.gate_first",
             Refused::DigFirst => "shipyard.refused.dig_first",
             Refused::FloorFirst => "shipyard.refused.floor_first",
+            Refused::RailsFirst => "shipyard.refused.rails_first",
         }
     }
 
@@ -203,6 +206,7 @@ pub fn may_build_in<'a>(
             Err(Refused::DigFirst)
         }
         Part::KeelBlock if !standing(Part::DockFloor, cell) => Err(Refused::FloorFirst),
+        Part::Gantry if missing(Part::CraneRail, None) => Err(Refused::RailsFirst),
         _ => Ok(()),
     }
 }

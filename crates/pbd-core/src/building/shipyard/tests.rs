@@ -113,10 +113,11 @@ fn the_shipyard_charts_on_a_coast_and_counts_each_stage() {
         assert_eq!(count(&pieces, Part::PumpHouse), 1);
         assert_eq!(count(&pieces, Part::Office), 1);
         assert_eq!(count(&pieces, Part::CraneRail), long - 1);
+        assert_eq!(count(&pieces, Part::Gantry), 1, "the gantry crane");
         let walls = count(&pieces, Part::DockWall);
         assert_eq!(
             by_stage(Stage::Structure),
-            1 + 40 + 50 + walls + 9 + (long - 1) + 2
+            1 + 40 + 50 + walls + 9 + (long - 1) + 1 + 2
         );
         // Stage 3: a bay down each long side's basin cell, both sides.
         assert_eq!(count(&pieces, Part::Scaffold), 20);
@@ -261,6 +262,11 @@ fn a_site_walks_through_the_three_stages() {
                     may_build(&pieces, &built, &first(Part::Scaffold, &built)),
                     Err(Refused::Yard)
                 );
+                // The gantry waits on every rail (design 11).
+                assert_eq!(
+                    may_build(&pieces, &built, &first(Part::Gantry, &built)),
+                    Err(Refused::RailsFirst)
+                );
                 let long = layout(&preset()).long.len();
                 assert_eq!(
                     stage_count(&pieces, &built, Stage::Clear),
@@ -324,6 +330,46 @@ fn the_basin_is_never_open_to_the_sea_before_the_gate() {
         );
         assert_eq!(stage(&pieces, &built), Stage::Done);
     }
+}
+
+/// Task 10.3: the gantry crane is listed after the last rail and stands on
+/// the landward rail cell of the long side away from the office; with all
+/// but one rail laid it is still refused, and with the last it may stand.
+#[test]
+fn the_gantry_is_built_after_its_rails() {
+    let (_, pieces) = the_pieces(0);
+    let at = |want: Part| pieces.iter().position(|q| part(q) == want);
+    let last_rail = pieces
+        .iter()
+        .rposition(|q| part(q) == Part::CraneRail)
+        .unwrap();
+    assert!(at(Part::Gantry).unwrap() > last_rail, "listed after the rails");
+    let l = layout(&preset());
+    assert!(l.long.contains(&l.gantry_cell()));
+    assert_ne!(l.gantry_cell().1, l.office.1, "the far side from the office");
+    // Everything but the gantry and the last rail built, then the rail.
+    let gantry = pieces[at(Part::Gantry).unwrap()].clone();
+    let mut built: BTreeMap<u64, Piece> = pieces
+        .iter()
+        .enumerate()
+        .filter(|&(i, q)| i != last_rail && part(q) != Part::Gantry)
+        .map(|(_, q)| (q.id(), q.clone()))
+        .collect();
+    assert_eq!(stage(&pieces, &built), Stage::Structure);
+    assert_eq!(
+        may_build(&pieces, &built, &gantry),
+        Err(Refused::RailsFirst)
+    );
+    let rail = pieces[last_rail].clone();
+    built.insert(rail.id(), rail);
+    assert_eq!(may_build(&pieces, &built, &gantry), Ok(()));
+    assert_eq!(Refused::RailsFirst.text().to_string(), "Lay the rails first");
+    // The lamps stand along both copings, every fourth rail cell and the
+    // seaward ends.
+    let lamps = l.lamps(preset().lamp_every_cells);
+    let rails: usize = l.rails().iter().map(Vec::len).sum();
+    assert!(lamps.len() >= 4 && lamps.len() < rails, "{} of {rails}", lamps.len());
+    assert!(lamps.iter().all(|c| l.long.contains(c)));
 }
 
 /// Task 9.5: a shipyard works only with all three stages done.
@@ -397,6 +443,7 @@ fn every_piece_is_costed_and_every_refusal_has_words() {
         Refused::Gate,
         Refused::DigFirst,
         Refused::FloorFirst,
+        Refused::RailsFirst,
     ] {
         assert!(!r.text().to_string().is_empty(), "{}", r.key());
     }

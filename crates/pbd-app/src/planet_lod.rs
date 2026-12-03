@@ -2592,11 +2592,11 @@ mod near_field_tests {
         // second loop"): a far move widens no level by more than its margin,
         // and section 4's fallback draws the new partition whole beyond.
         let far = metres_away(anchor, 400.0);
-        for k in 0..fine_levels().len() {
+        for (k, (&level, &complete)) in fine_levels().iter().zip(&old_complete).enumerate() {
             let [_, outer] = cover_ring(k, far, &replacing, REGEN_DISTANCE_M).expect("laid");
-            let margin = REGEN_DISTANCE_M + 3.0 * tile_width_m(fine_levels()[k]);
+            let margin = REGEN_DISTANCE_M + 3.0 * tile_width_m(level);
             assert!(
-                outer <= old_complete[k] + margin + 1.5,
+                outer <= complete + margin + 1.5,
                 "level {k}: {outer}"
             );
         }

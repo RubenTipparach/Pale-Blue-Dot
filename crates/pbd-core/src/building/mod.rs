@@ -12,7 +12,9 @@
 pub mod blueprint;
 pub mod costs;
 pub mod cut;
+pub mod dock;
 pub mod door;
+pub mod gantry;
 pub mod hammer;
 pub mod plan;
 pub mod planner;

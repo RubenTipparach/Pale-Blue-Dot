@@ -387,7 +387,7 @@ pub fn pan(
 }
 
 /// A card or a side button pressed.
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn press(
     cards: Query<(&Interaction, &GrowthCard), Changed<Interaction>>,
     buttons: Query<(&Interaction, &GrowthButton), Changed<Interaction>>,

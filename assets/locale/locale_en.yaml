@@ -319,6 +319,7 @@ build:
     pump-house: pump house
     yard-office: yard office
     yard-scaffold: scaffolding
+    gantry-crane: gantry crane
   refused:
     clear: "A stair is there"
     door_clear: In a doorway
@@ -1240,6 +1241,7 @@ interact:
     light: "Light {thing}"
     mend: "Mend {thing}"
     open: "Open {thing}"
+    work: "Work {thing}"
     open_door: "Open {thing}"
     open_store: "Open {thing}"
     pick_fruit: "Pick {thing}"
@@ -2566,12 +2568,41 @@ shipyard:
     gate_first: Build the gate first
     dig_first: Dig it out first
     floor_first: Lay the floor first
+    rails_first: Lay the rails first
   dig_with_pick: Dig it with a pickaxe
   stage:
     clear: "Clear the dig site {built}/{total}"
     structure: "Build the yard {built}/{total}"
     scaffold: "Build the scaffolding {built}/{total}"
     done: Shipyard ready
+dock:
+  title: Pump house
+  state:
+    dry: Dry
+    flooding: Flooding
+    flooded: Flooded
+    draining: Draining
+    gate_open: Gate open
+  action:
+    flood: Flood
+    drain: Drain
+    open: Open gate
+    shut: Shut gate
+  refused:
+    unfinished: Finish the yard first
+    gate_open: The gate is open
+    flooded: Already flooded
+    shut_first: Shut the gate first
+    dry: Already dry
+    flood_first: Flood the dock first
+    shut: The gate is shut
+  close: Close
+gantry:
+  title: Gantry crane
+  landward: Landward
+  seaward: Seaward
+  near: Near side
+  far: Far side
 power:
   needs_rise: Needs higher ground
   trees: Trees in the way

@@ -127,5 +127,7 @@
         pump_house: (Mallet, [("stone", 16), ("planks", 6), ("iron-ingot", 2), ("cement", 2)]),
         yard_office: (Hammer, [("planks", 16), ("log", 6), ("stone", 6)]),
         scaffold_bay: (Hammer, [("planks", 6), ("rope", 1)]),
+        // The gantry crane on its rails (design 11).
+        gantry_crane: (Hammer, [("log", 10), ("planks", 12), ("iron-ingot", 8), ("rope", 2)]),
     ),
 )

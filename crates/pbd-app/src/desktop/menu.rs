@@ -2539,8 +2539,10 @@ mod tests {
         let mut spawn_x = |x: f32, w: f32| {
             let world = app.world_mut();
             let panel = world.spawn(InheritedVisibility::VISIBLE).id();
-            let mut node = ComputedNode::default();
-            node.size = Vec2::new(w, 22.0);
+            let node = ComputedNode {
+                size: Vec2::new(w, 22.0),
+                ..default()
+            };
             world
                 .spawn((
                     CloseX,

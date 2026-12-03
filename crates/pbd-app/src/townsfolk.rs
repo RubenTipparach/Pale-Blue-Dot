@@ -264,7 +264,11 @@ impl Townsfolk {
             let look = chosen.unwrap_or_else(|| {
                 look::generate(look::people_of_scene("fields"), seed, player, tunic)
             });
-            let up = feet.normalize();
+            // A visitor first stands on the planet: its centre is the
+            // body's (zero, the planet's own), and their up is taken from
+            // it in f64, as every other up here is (`up_of`).
+            let centre = DVec3::ZERO;
+            let up = up_of(feet - centre);
             let at = up.as_vec3();
             let person = Person {
                 id,
@@ -300,7 +304,7 @@ impl Townsfolk {
                 talking: false,
                 held: None,
                 behind: 0.0,
-                centre: DVec3::ZERO,
+                centre,
                 person,
             };
             match self.towns.iter_mut().find(|t| t.site == PLAYERS_SITE) {
