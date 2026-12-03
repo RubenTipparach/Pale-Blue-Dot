@@ -2015,6 +2015,137 @@ also needs Fire and is a trunk leaf.
          Metropoline at night keeps a glow from the brown shell's Mie at
          the horizon; and what is listed above as not in this step.
 
+26. **Solaria's garden rings in the engine** (owner, 2026-12-02: "STOP MESSING
+    WITH CUTSCENE MOCKUP, JUST BUILD IT"; approved = build). Design 25's
+    version 26 stations, built from the engine's own parts, not ported from
+    `rings.js` (which is read for its numbers only). Written before the code.
+    - **Where they are.** Twelve stations on a circle of 7,600 m round
+      Solaria's centre, 30 degrees apart, each standing on edge with its axis
+      along the radial, so from outside the wheel frames the planet through
+      its spokes (v26). Only while Solaria is the live planet (design 23t),
+      in its planet frame (body-relative `f64` worked out by
+      `pbd_core::garden_ring`, cast to render-local `f32` through the planet
+      render frame, never a planet-centred `f32` that is stored). In the
+      cutscene the circle is laid through the point where the inbound
+      camera crosses 7,600 m, in the plane of its path, and turned so the
+      nearest station's rim passes about 600 m beside it: a station is seen
+      close on the way down and the rest of the ring of them across the
+      planet. Outside the cutscene (`--generator 3003`) the circle is the
+      equator's, for the stills.
+    - **Spin and gravity are two settings, stylised on purpose** (owner,
+      2026-12-02: "rings should turn a lot slower, 1 revolution per 30
+      minutes", then "or 30 mins reeal life = half day in game", then "24
+      mins then, it shoudld still be 1 g, we dont need super accurate
+      physics on these"). A station turns `spin_per_day: 2.0` times a game
+      day, one turn in `DAY_S / 2` (1,440 s, 24 real minutes at today's
+      2,880 s day), its angle read off the world clock so the stations keep
+      step with the day and follow `DAY_S` if it moves. The deck's gravity
+      is its own setting, `deck_gravity_g: 1.0`, not derived from the spin:
+      anything on the deck is pulled at 1 g toward the floor, outward from
+      the ring's axis (`garden_ring::deck_gravity`). Real spin gravity at
+      that turn would be a thousandth of that; the physics is stylised, as
+      the owner asked. Nothing walks the deck yet (it is a cutscene), so
+      the walker does not read it; the rule is there and tested for when
+      something does. While the cutscene holds the clock (design 23g) the
+      stations stand still, as the clock does.
+    - **The deck is real cells.** The deck is a band of a cylinder, which is
+      developable, so the game's flat offset hex grid wraps onto it with no
+      stretch: N = 532 cells round (N x 2.833 m is the circumference, so the
+      deck's radius is 239.87 m and the station 480 m across) by 19 rows
+      across at 2.4534 m (the deck 45.8 m wide). Each cell is a column on
+      1 m layers, in the game's materials, laid by the mockup's rules: a
+      channel of still water down the middle, paths either side with lamps
+      every 8 cells and cross paths every 14, raised plank beds a layer up
+      with crop beds between, and three dressed-stone terraces two, three
+      and four layers up to the walls, with turf and grass. **Chosen: the
+      cells are meshed by a cell mesher of their own on the cylinder band**
+      (`pbd_core::garden_ring::Deck`, columns of hex prisms, each top a
+      hex and each side faced only where its neighbour is lower, carried
+      onto the cylinder vertex by vertex), not by the planet's terrain
+      mesher and not by the planner's pieces. Why: the planet's mesher and
+      its tiers are built on the geodesic sphere (`dual_sphere`, its
+      levels, its fine sets round one anchor on one live planet); a second
+      body's cells inside the live planet's set is the per-body work of
+      `per-body-rendering` and would not land before the cutscene does.
+      The planner's pieces are walls, floors and roofs of buildings, not
+      ground. The deck's cells are the same cells (2.833 m across flats,
+      1 m layers, the same offset rows, neighbours, materials and textures),
+      kept in the same packed-array way as terrain (one record per cell,
+      no entity per cell), and they are "built from cells", the CLAUDE.md
+      exception. Its textures are the settlement set's (`grass`, `turf`,
+      `meadow`, `dirt`, `flag`, `plank`, `stone`, `still_water`), nearest,
+      laid at the manifest's scale; the greens tinted Solaria's
+      yellow-green. A cell's arc round the ring is exactly 2.833 m and its
+      chord 2.83298 m (a test, with the row spacing and the wrap closing
+      with no seam).
+    - **The hull, glazing, spokes and hub are generated geometry**,
+      swept round the ring from the D-section (design 25 v26): the walls
+      straight up from the deck's edges with their lit windows to 13 m, the
+      half-elliptic vault to 32 m glazed above the walls, the 2.5 m thick
+      outer skin with a flat underside and rounded corners, the rim beams,
+      the crown spine and a hoop every 36 cells; the hub with its dock and
+      six spokes that flare into the spine, both ends closed (v26's caps).
+      They span the whole structure and are built from its cross-section,
+      the craft exception (as player-built craft are), with smooth normals
+      across their curves and hard ones only at real creases. Their tiles
+      are `ring_hull`, `ring_hull_glow` and `ring_glass` from
+      `tools/art/garden_ring_art.py`, now also written to the settlement
+      set with manifest rows (the mockup's copies are left as they are),
+      and `iron`.
+    - **Trees and lamps are the game's**: Solaria's orchard tree
+      (`tree_kit`, as its farms draw it) scattered on the beds and
+      terraces by the mockup's hash, and the baked `electric_lamp`
+      (`power_props.glb`) on the paths and the top terraces.
+    - **Lit as the terrain is**: every mesh is under `LitByField` and
+      `LitLikeTerrain`. Out at 2.8 km over the ground the field reads open
+      sky and the terrain's sun, so by day it is lit as the ground is; by
+      night the lamps are room lights (`RoomLights`, night only, at most 24
+      a mesh) on the deck's sections, which are cut into 19 arcs of 28
+      cells so each carries the lamps over it, and the windows glow from
+      `ring_hull_glow`. The terrain's sun cascades do not reach 2.8 km up,
+      so the hull casts no shadow on the deck (a stated limitation).
+    - **Levels of detail**: within 3 km of the camera a station is drawn in
+      full (the deck's cells, trees, lamps, the hull swept in 532 steps);
+      past it one cheap mesh per station (the hull at 128 steps, the deck as
+      a flat textured band, the spokes and hub), one shared mesh for all
+      twelve, so the ring of stations across the planet costs twelve draws.
+      The full one is built once, on the first sight of Solaria, and shared.
+    - Tests: the deck's cells are 2.833 m round and 2.4534 m across, the
+      wrap closes, a column's neighbours are the offset grid's; the spin's
+      period is `DAY_S / 2` from `spin_per_day`, and the deck's gravity reads
+      1 g toward the floor; the stations' circle clears the planet and its
+      air and the camera's path by its radius.
+
+27. **Every world on the route built before the voyage plays** (the owner's
+    "warm up the LOD stuff before cutscenes start so that it plays
+    seemlessly"; the cutscene's goal, design 23e: no frame over 33 ms).
+    Measured 2026-12-02 (design 23t): each switch of world still costs about
+    five frames over 33 ms, the worst 150 ms: two or three while its planet
+    builds on a quarter of the cores during the crossing, one as it goes in.
+    - **Built in the black hold, all of them.** While the cutscene warms
+      (design 23e), every world the route visits is built on threads, on
+      every core, round its landing: Sequoia, Necromoria, Metropoline (once
+      its city is laid), Solaria and its rings, and Tenebris again round the
+      camp for the morning. Each is kept as a `PreparedPlanet`; a switch on
+      the voyage only puts the kept one in place (`install_prepared`),
+      switches the generator and wears the look. No build runs during the
+      voyage. The hold plays when all are kept.
+    - **A build for a world other than the live one.** The terrain reads its
+      generator, radius, finest level, biome sheets, towns' ground and road
+      cells from process-wide state that the live planet's switch sets. A
+      build for another world pins its own on the threads that build it
+      (`planet_terrain::Pin`: a thread-local override read before the
+      globals, carried into the build's worker threads), so the live
+      Tenebris, its walker and its LOD read their own throughout. A test
+      holds a pinned build's digest equal to a build made after switching
+      the globals.
+    - **What it costs**, measured before and after on the Mac in one
+      sitting: frames over 33 ms per switch, the warm-up's length, and the
+      memory the kept worlds hold (resident set, and the GPU's where it can
+      be read). The kept planets are dropped as each goes in, Tenebris's last.
+    - Verify: `--intro --frame-log`, the whole cutscene, old head against
+      new, alternated; no frame over 33 ms at any switch.
+
 ## Open questions (recommendations taken, ask only with screenshots)
 
 - Bedroll recipe: 6 fibre (recommended) or fibre and a hide.
