@@ -2146,6 +2146,57 @@ also needs Fire and is a trunk leaf.
     - Verify: `--intro --frame-log`, the whole cutscene, old head against
       new, alternated; no frame over 33 ms at any switch.
 
+       **Built (2026-12-02).**
+       - `planet_terrain::Pin` (`Pin::new`, `enter`, `carry`) and the core's
+         `settlement::ground::pin` and `roads::pin_cleared`: a thread-local
+         world read before the process-wide one, counted so a read with no
+         pin entered anywhere costs one relaxed load. The fine set's three
+         worker spawns carry it. `tests/pinned_build.rs`: Sequoia (7,200 m,
+         level 12) built pinned while Tenebris is live has the same digest
+         as Sequoia built after switching, and the live radius and
+         generator never move.
+       - The black hold builds all five on every core; Metropoline waits on
+         its city (laid on a thread from the start, 19 s), and its towns are
+         stood there too, hidden, and shown as its planet goes in. A world
+         built ahead has its lamps lit for the held hour on its own thread
+         (`PreparedPlanet::light_for`: the tier's relight was 20 ms of the
+         switch frame on Metropoline), and its tile widths measured with it
+         (`log_world_scale` walked every base cell as it went in). A switch
+         is then one frame: the generator, the look, `install_prepared`
+         (`PLANET_INSTALL`: 1 to 4 ms).
+       - **Measured** (M4 Max Mac, fast build, a window, real time,
+         `--intro --frame-log`, the whole cutscene; the old head `8d8c6841`
+         against this, each in a folder of its own with its own assets,
+         alternated: before, after, before, after, after, before; other
+         sessions' builds and games were running on the machine, and the
+         first before run, at a load of 35, is left out). Frames over 33 ms
+         in each switch's window (from its build to 1.5 s after it is in
+         place), Sequoia, Necromoria, Metropoline, Solaria, home:
+
+         | run | Seq | Nec | Met | Sol | home | worst | over 33 ms in play | p99 | warm-up | RSS at play | RSS peak |
+         | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+         | before 2 | 37 | 8 | 19 | 3 | 4 | 147 ms | 96 | 26.7 ms | 8.2 s | 2.15 GB | 5.04 GB |
+         | before 3 | 37 | 6 | 14 | 4 | 3 | 210 ms | 85 | 25.1 ms | 8.1 s | 2.10 GB | 4.97 GB |
+         | after 1 | 1 | 1 | 1 | 1 | 0 | 63 ms | 20 | 23.0 ms | 26.2 s | 6.12 GB | 6.26 GB |
+         | after 2 | 1 | 1 | 1 | 0 | 0 | 59 ms | 23 | 23.0 ms | 24.9 s | 6.08 GB | 6.24 GB |
+         | after 3 (lamps lit ahead) | 1 | 1 | 1 | 1 | 0 | 45 ms | 53 | 23.7 ms | 25.8 s | 6.46 GB | 6.52 GB |
+
+         The p50 is 16.7 ms in every run. `LATE_PIPELINE` in play: 3 in
+         every run, before and after, all of them older (two vertex-coloured
+         pipelines on the climb at home, a glass dome's at Solaria); none
+         is the rings'. The GPU's own memory was not read (the M4's memory
+         is unified, and the resident set holds what the process maps of
+         it).
+       - **Open.** The goal of none over 33 ms is not met: each switch still
+         has one frame of 33 to 45 ms, the frame its planet goes in, where
+         the main thread takes 20 to 32 ms of which putting the planet in
+         place is 1 to 4. The rest is what follows a new planet in the
+         same frame (the light field's rows read again, the far lights, the
+         towns' ground), not yet attributed. The kept worlds hold about
+         4 GB more resident memory through the voyage (6.1 to 6.5 GB
+         against 2.1), freed as each goes in; the warm-up is 25 s against
+         8, most of it Metropoline's city.
+
 ## Open questions (recommendations taken, ask only with screenshots)
 
 - Bedroll recipe: 6 fibre (recommended) or fibre and a hide.
