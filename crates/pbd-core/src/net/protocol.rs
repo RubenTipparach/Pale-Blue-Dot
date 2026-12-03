@@ -27,11 +27,14 @@ use glam::DVec3;
 /// setting, with `Refusal::NoOrder` and `Refusal::NoSwitch`
 /// (`early-automation` design 9). 8: `Refusal::TownLand`, a dig or place
 /// on a town's land outside the player's plot (`town-growth` design 13).
-pub const PROTOCOL: u16 = 8;
+/// 9: a look's body and wear, packed in its ears byte, and the new
+/// hairstyles' codes (`player-character` design 9 and 10); a version 8
+/// look's bytes read the same, as a man in trousers.
+pub const PROTOCOL: u16 = 9;
 /// The oldest protocol this build still speaks (design 15.9). An older
 /// game reads a pose a byte short or sends requests a host cannot read,
 /// so it is refused rather than left to disagree.
-pub const PROTOCOL_MIN: u16 = 8;
+pub const PROTOCOL_MIN: u16 = 9;
 /// The longest chat line or name, in bytes.
 pub const MAX_TEXT: usize = 512;
 /// The most items any one list may hold, which bounds what a malformed

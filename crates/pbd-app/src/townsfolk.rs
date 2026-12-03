@@ -619,7 +619,13 @@ pub fn on_stand(
     else {
         return;
     };
-    let mut people = people_of(town, template, &laid.chart, &laid.patch);
+    let mut people = people_of(
+        town,
+        template,
+        &laid.chart,
+        &laid.patch,
+        crate::planet::generator_version(),
+    );
     // Households moved into houses the player built (`town-growth` design
     // 4): each drawn at its own house, the same family every time.
     if let (Some(save), Some(sites)) = (
@@ -708,7 +714,9 @@ pub fn on_replace(world: &mut World) {
 /// The atlas: the mouth cells at its top left, the swatches under them,
 /// two texels each.
 const ATLAS_W: usize = 128;
-const ATLAS_H: usize = 64;
+/// 128 rows since `player-character` design 10: the buzz cut's hair-on-skin
+/// colours took the swatches past the 64-row atlas's 768.
+const ATLAS_H: usize = 128;
 const SWATCH_Y: usize = 40;
 
 /// What every figure is drawn with.
@@ -1186,6 +1194,9 @@ fn pose_parts(
     let ly = 0.913 * wr - lh + 0.0008;
     let lash_x = ((2.0 * (wr - ly.abs() / 1.732) + 0.01) / (2.04 * wr)).max(0.05);
     let es = face.eye * look.eye;
+    // A woman's lash line heavier and her brow finer (`player-character`
+    // design 9).
+    let (lash_k, brow_k) = figure::lash_brow(look);
     for (i, s) in [(0usize, -1.0f32), (1, 1.0)] {
         let eye = fc
             * t(Vec3::new(s * look.gap, figure::EYE_Y, 0.0))
@@ -1218,7 +1229,7 @@ fn pose_parts(
             base + 4,
             open.then(|| {
                 eye * t(Vec3::new(0.0, ly, 0.006))
-                    * Affine3A::from_scale(Vec3::new(lash_x, 1.0, 1.0))
+                    * Affine3A::from_scale(Vec3::new(lash_x, lash_k, 1.0))
             }),
         ));
         out.push((
@@ -1231,7 +1242,8 @@ fn pose_parts(
             18 + i,
             Some(
                 fc * t(Vec3::new(s * (look.gap + 0.01), by, 0.003))
-                    * Affine3A::from_rotation_z(face.brow_tilt[i]),
+                    * Affine3A::from_rotation_z(face.brow_tilt[i])
+                    * Affine3A::from_scale(Vec3::new(brow_k[0], brow_k[1], 1.0)),
             ),
         ));
         // The blush at the level nearest the face's.

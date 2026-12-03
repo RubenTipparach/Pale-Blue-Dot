@@ -11,7 +11,7 @@
 //! - [`encode`] and [`decode`] are its bytes on the wire (`Hello`, design 24).
 
 use super::face::Expression;
-use super::look::{self, Beard, Build, Hair, Look, Nose, PEOPLES, SHOES};
+use super::look::{self, Beard, Body, Build, Hair, Look, Nose, PEOPLES, SHOES, Wear};
 use serde::{Deserialize, Serialize};
 
 /// The faces a character may rest in (the mockup's resting faces).
@@ -25,6 +25,13 @@ pub const RESTING: [Expression; 4] = [
 /// A look as the install's file holds it.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Character {
+    /// `man` or `woman`; a file from before design 9 has none, and reads
+    /// as a man.
+    #[serde(default)]
+    pub body: String,
+    /// `trousers`, `skirt` or `dress`; none reads as trousers.
+    #[serde(default)]
+    pub wear: String,
     pub build: String,
     pub height_m: f32,
     pub head: f32,
@@ -54,12 +61,32 @@ const NOSES: [(Nose, &str); 3] = [
     (Nose::Button, "button"),
     (Nose::Long, "long"),
 ];
-const HAIRS: [(Hair, &str); 5] = [
+/// Every style, its code on the wire its place here: design 10's are added
+/// at the end so an older code keeps its meaning.
+const HAIRS: [(Hair, &str); 17] = [
     (Hair::Bun, "bun"),
     (Hair::Crop, "crop"),
     (Hair::Braid, "braid"),
     (Hair::Bald, "bald"),
     (Hair::Hat, "hat"),
+    (Hair::Long, "long_hair"),
+    (Hair::Ponytail, "ponytail"),
+    (Hair::Bob, "bob"),
+    (Hair::Pigtails, "pigtails"),
+    (Hair::SidePart, "side_part"),
+    (Hair::Curls, "curls"),
+    (Hair::Afro, "afro"),
+    (Hair::Mohawk, "mohawk"),
+    (Hair::Buzz, "buzz"),
+    (Hair::TopKnot, "top_knot"),
+    (Hair::SweptBack, "swept_back"),
+    (Hair::LongBraid, "long_braid"),
+];
+const BODIES: [(Body, &str); 2] = [(Body::Man, "man"), (Body::Woman, "woman")];
+const WEARS: [(Wear, &str); 3] = [
+    (Wear::Trousers, "trousers"),
+    (Wear::Skirt, "skirt"),
+    (Wear::Dress, "dress"),
 ];
 const BEARDS: [(Beard, &str); 3] = [
     (Beard::None, "none"),
@@ -80,6 +107,8 @@ fn index_of<T: PartialEq + Copy>(table: &[(T, &'static str)], v: T) -> u8 {
 impl Character {
     pub fn of(look: &Look) -> Self {
         Self {
+            body: id_of(&BODIES, look.body).into(),
+            wear: id_of(&WEARS, look.wear).into(),
             build: id_of(&BUILDS, look.build).into(),
             height_m: look.height_m,
             head: look.head,
@@ -101,7 +130,12 @@ impl Character {
 
     /// The look, if every part is one this build has and it is [`valid`].
     pub fn look(&self) -> Option<Look> {
+        fn or<'a>(id: &'a str, old: &'a str) -> &'a str {
+            if id.is_empty() { old } else { id }
+        }
         let look = Look {
+            body: of_id(&BODIES, or(&self.body, "man"))?,
+            wear: of_id(&WEARS, or(&self.wear, "trousers"))?,
             build: of_id(&BUILDS, &self.build)?,
             height_m: self.height_m,
             head: self.head,
@@ -194,7 +228,11 @@ pub fn encode(look: &Look, out: &mut Vec<u8>) {
     out.push(index_of(&NOSES, look.nose));
     out.push(index_of(&HAIRS, look.hair));
     out.push(index_of(&BEARDS, look.beard));
-    out.push(u8::from(look.ears));
+    // The ears byte carries the body (bit 1) and the wear (bits 2 and 3,
+    // design 9), so a man in trousers is the same bytes as before them.
+    out.push(
+        u8::from(look.ears) | index_of(&BODIES, look.body) << 1 | index_of(&WEARS, look.wear) << 2,
+    );
     out.push(
         Expression::ALL
             .iter()
@@ -226,16 +264,17 @@ pub fn decode(bytes: &[u8]) -> Option<Look> {
     }
     let f = |i: usize| f32::from_le_bytes(bytes[i..i + 4].try_into().unwrap());
     let c = |i: usize| u32::from_le_bytes(bytes[i..i + 4].try_into().unwrap());
+    if bytes[4] >> 4 != 0 {
+        return None;
+    }
     let look = Look {
+        body: BODIES.get(usize::from(bytes[4] >> 1 & 1))?.0,
+        wear: WEARS.get(usize::from(bytes[4] >> 2 & 3))?.0,
         build: BUILDS.get(usize::from(bytes[0]))?.0,
         nose: NOSES.get(usize::from(bytes[1]))?.0,
         hair: HAIRS.get(usize::from(bytes[2]))?.0,
         beard: BEARDS.get(usize::from(bytes[3]))?.0,
-        ears: match bytes[4] {
-            0 => false,
-            1 => true,
-            _ => return None,
-        },
+        ears: bytes[4] & 1 == 1,
         resting: *Expression::ALL.get(usize::from(bytes[5]))?,
         height_m: f(6),
         head: f(10),
@@ -254,6 +293,7 @@ pub fn decode(bytes: &[u8]) -> Option<Look> {
 /// A row of the Character page (`player-character` design 7), in its order.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Field {
+    Body,
     Build,
     Height,
     Skin,
@@ -264,13 +304,15 @@ pub enum Field {
     Nose,
     Ears,
     Shirt,
+    Legs,
     Trousers,
     Shoes,
     HatColour,
 }
 
 impl Field {
-    pub const ALL: [Field; 13] = [
+    pub const ALL: [Field; 15] = [
+        Field::Body,
         Field::Build,
         Field::Height,
         Field::Skin,
@@ -281,6 +323,7 @@ impl Field {
         Field::Nose,
         Field::Ears,
         Field::Shirt,
+        Field::Legs,
         Field::Trousers,
         Field::Shoes,
         Field::HatColour,
@@ -289,6 +332,8 @@ impl Field {
     /// Its id: its label is `character.<id>` in the locale file.
     pub fn id(self) -> &'static str {
         match self {
+            Field::Body => "body",
+            Field::Legs => "legs",
             Field::Build => "build",
             Field::Height => "height",
             Field::Skin => "skin",
@@ -350,6 +395,8 @@ pub fn colours(field: Field) -> Vec<u32> {
 /// height, which are shown as themselves.
 pub fn value_id(look: &Look, field: Field) -> Option<&'static str> {
     Some(match field {
+        Field::Body => id_of(&BODIES, look.body),
+        Field::Legs => id_of(&WEARS, look.wear),
         Field::Build => id_of(&BUILDS, look.build),
         Field::Hair => id_of(&HAIRS, look.hair),
         Field::Beard => id_of(&BEARDS, look.beard),
@@ -410,6 +457,8 @@ pub fn step(look: &Look, field: Field, by: i32) -> Look {
                 next.height_m = next.height_m.clamp(lo, hi);
             }
             Field::Hair => next.hair = cycle(&HAIRS.map(|(h, _)| h), next.hair, by),
+            Field::Body => next.body = cycle(&BODIES.map(|(b, _)| b), next.body, by),
+            Field::Legs => next.wear = cycle(&WEARS.map(|(w, _)| w), next.wear, by),
             Field::Beard => next.beard = cycle(&BEARDS.map(|(b, _)| b), next.beard, by),
             Field::Nose => next.nose = cycle(&NOSES.map(|(n, _)| n), next.nose, by),
             Field::Face => next.resting = cycle(&RESTING, next.resting, by),
@@ -476,7 +525,7 @@ mod tests {
         cross.resting = Expression::Cross;
         assert!(!valid(&cross));
         let mut file = Character::of(&look);
-        file.hair = "mohawk".into();
+        file.hair = "mullet".into();
         assert_eq!(file.look(), None);
         let mut bytes = Vec::new();
         encode(&tall, &mut bytes);
@@ -526,5 +575,73 @@ mod tests {
             short = step(&short, Field::Height, -1);
         }
         assert!((short.height_m - lo).abs() < 0.011, "{}", short.height_m);
+    }
+
+    /// `player-character` 5.5: a `character.ron` from before design 9 (no
+    /// body, no wear) reads as a man in trousers, and so do a look's old
+    /// bytes on the wire, which are unchanged for him.
+    #[test]
+    fn an_old_character_and_an_old_wire_look_read_as_a_man_in_trousers() {
+        let look = rolled(&[4; 16]);
+        assert_eq!((look.body, look.wear), (Body::Man, Wear::Trousers));
+        let old: String = Character::of(&look)
+            .to_ron()
+            .lines()
+            .filter(|l| !l.contains("body:") && !l.contains("wear:"))
+            .collect::<Vec<_>>()
+            .join(
+                "
+",
+            );
+        assert!(!old.contains("body"));
+        let file = Character::from_ron(&old).expect("an old file reads");
+        assert_eq!(file.look(), Some(look));
+        // The old encoding, written by hand: the ears byte 0 or 1.
+        let mut bytes = Vec::new();
+        encode(&look, &mut bytes);
+        assert!(bytes[4] <= 1, "a man in trousers encodes as before");
+        assert_eq!(decode(&bytes), Some(look));
+        // A woman in a dress with a new style round trips, file and wire.
+        let mut her = look;
+        her.body = Body::Woman;
+        her.wear = Wear::Dress;
+        her.beard = Beard::None;
+        her.hair = Hair::LongBraid;
+        assert!(valid(&her));
+        assert_eq!(
+            Character::from_ron(&Character::of(&her).to_ron())
+                .unwrap()
+                .look(),
+            Some(her)
+        );
+        let mut bytes = Vec::new();
+        encode(&her, &mut bytes);
+        assert_eq!(bytes.len(), ENCODED_LEN);
+        assert_eq!(decode(&bytes), Some(her));
+        bytes[4] |= 0x10;
+        assert_eq!(decode(&bytes), None);
+    }
+
+    /// 5.5: the Hair, Body and Legs rows step through every value.
+    #[test]
+    fn step_walks_every_new_value() {
+        let mut look = rolled(&[6; 16]);
+        look.beard = Beard::None;
+        look.hair = Hair::Crop;
+        let mut seen = Vec::new();
+        for _ in 0..HAIRS.len() {
+            look = step(&look, Field::Hair, 1);
+            seen.push(look.hair);
+        }
+        for (h, _) in HAIRS {
+            assert!(seen.contains(&h), "{h:?}");
+        }
+        assert_eq!(step(&look, Field::Body, 1).body, Body::Woman);
+        let mut wears = Vec::new();
+        for _ in 0..3 {
+            look = step(&look, Field::Legs, 1);
+            wears.push(look.wear);
+        }
+        assert!(wears.contains(&Wear::Skirt) && wears.contains(&Wear::Dress));
     }
 }

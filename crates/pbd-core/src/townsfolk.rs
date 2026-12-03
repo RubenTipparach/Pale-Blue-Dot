@@ -260,7 +260,16 @@ pub fn seed_of(id: PersonId) -> u32 {
 /// A town's people, in its template's order (decision 20): each laid on the
 /// town's chart, given its look, its post or its path. A person whose post
 /// is off the chart is left out (a harbour's boat that was not laid).
-pub fn people_of(town: &Town, template: &Template, chart: &Chart, patch: &Patch) -> Vec<Person> {
+/// `generator` is the world's generator version: from
+/// [`look::WOMEN_FROM_GENERATOR`] on, its people roll women and the new
+/// hairstyles (`player-character` design 10); before it, exactly as ever.
+pub fn people_of(
+    town: &Town,
+    template: &Template,
+    chart: &Chart,
+    patch: &Patch,
+    generator: u32,
+) -> Vec<Person> {
     let cell_m = template.grid.cell_m;
     let datum = datum(template) as f32;
     let people = look::people_of_scene(&template.scene);
@@ -315,7 +324,7 @@ pub fn people_of(town: &Town, template: &Template, chart: &Chart, patch: &Patch)
                 altitude_m: town.terrace as f32 + (y - datum),
                 facing,
                 activity,
-                look: look::generate(people, seed, i as u32, def.tunic),
+                look: look::generate_in(people, seed, i as u32, def.tunic, generator),
                 seed,
             })
         })
@@ -338,6 +347,7 @@ pub fn resident(
     at: Vec3,
     altitude_m: f32,
     scene: &str,
+    generator: u32,
 ) -> Person {
     let id = PersonId {
         site,
@@ -361,7 +371,7 @@ pub fn resident(
         altitude_m,
         facing,
         activity: Activity::Post { work: Work::Idle },
-        look: look::generate(people, seed, id.index, tunic),
+        look: look::generate_in(people, seed, id.index, tunic, generator),
         seed,
     }
 }
@@ -390,4 +400,82 @@ pub fn overlaps(centre: DVec3, half_height: f32, radius: f32, feet: DVec3) -> Op
         let side = if up.x.abs() < 0.9 { DVec3::X } else { DVec3::Y };
         (side - up * side.dot(up)).normalize()
     })
+}
+
+/// `player-character` 5.4: a world made before the women roll keeps its
+/// people exactly (the digest taken on the code before it landed), and
+/// about half of a new world's people are women.
+#[cfg(test)]
+mod women_roll {
+    use super::look::{self, Body, Look};
+    pub fn looks_digest(f: impl Fn(look::People, u32, u32, u32) -> Look) -> u64 {
+        let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+        for (p, people) in look::PEOPLES.iter().enumerate() {
+            for seed in 0..60u32 {
+                for i in 0..8u32 {
+                    let l = f(
+                        *people,
+                        seed * 7919 + p as u32,
+                        i,
+                        people.cloth[i as usize % people.cloth.len()],
+                    );
+                    let s = format!(
+                        "{:?}{}{}{}{}{:?}{:?}{:?}{}{:x}{:x}{:x}{:x}{:x}{:x}{:?}",
+                        l.build,
+                        l.height_m.to_bits(),
+                        l.head.to_bits(),
+                        l.eye.to_bits(),
+                        l.gap.to_bits(),
+                        l.nose,
+                        l.hair,
+                        l.beard,
+                        l.ears,
+                        l.skin,
+                        l.hair_colour,
+                        l.shirt,
+                        l.trousers,
+                        l.shoe,
+                        l.hat,
+                        l.resting
+                    );
+                    for b in s.bytes() {
+                        h = (h ^ u64::from(b)).wrapping_mul(0x100_0000_01b3);
+                    }
+                }
+            }
+        }
+        h
+    }
+    const BEFORE: u64 = 0x7964_1ea1_a19a_96e8;
+
+    #[test]
+    fn an_old_worlds_people_are_unchanged() {
+        assert_eq!(looks_digest(look::generate), BEFORE);
+        let old = look::WOMEN_FROM_GENERATOR - 1;
+        assert_eq!(
+            looks_digest(|p, s, i, t| look::generate_in(p, s, i, t, old)),
+            BEFORE
+        );
+    }
+
+    #[test]
+    fn about_half_of_a_new_worlds_people_are_women() {
+        let g = look::WOMEN_FROM_GENERATOR;
+        let (mut women, mut n) = (0, 0);
+        for seed in 0..400u32 {
+            let l = look::generate_in(look::FIELDS, seed, seed % 9, look::FIELDS.cloth[0], g);
+            let base = look::generate(look::FIELDS, seed, seed % 9, look::FIELDS.cloth[0]);
+            // Only the appended parts move.
+            assert_eq!(
+                (l.build, l.skin, l.shirt, l.height_m),
+                (base.build, base.skin, base.shirt, base.height_m)
+            );
+            n += 1;
+            if l.body == Body::Woman {
+                women += 1;
+                assert_eq!(l.beard, look::Beard::None);
+            }
+        }
+        assert!((150..250).contains(&women), "{women} of {n}");
+    }
 }

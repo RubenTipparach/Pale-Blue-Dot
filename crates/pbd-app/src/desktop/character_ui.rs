@@ -36,6 +36,8 @@ pub struct LookSwatch(pub u8);
 /// A field's label.
 fn label(field: Field) -> Localized {
     match field {
+        Field::Body => tr("character.body"),
+        Field::Legs => tr("character.legs"),
         Field::Build => tr("character.build"),
         Field::Height => tr("character.height"),
         Field::Skin => tr("character.skin"),
@@ -64,6 +66,23 @@ fn value(id: &str) -> Localized {
         "braid" => tr("character.value.braid"),
         "bald" => tr("character.value.bald"),
         "hat" => tr("character.value.hat"),
+        "long_hair" => tr("character.value.long_hair"),
+        "ponytail" => tr("character.value.ponytail"),
+        "bob" => tr("character.value.bob"),
+        "pigtails" => tr("character.value.pigtails"),
+        "side_part" => tr("character.value.side_part"),
+        "curls" => tr("character.value.curls"),
+        "afro" => tr("character.value.afro"),
+        "mohawk" => tr("character.value.mohawk"),
+        "buzz" => tr("character.value.buzz"),
+        "top_knot" => tr("character.value.top_knot"),
+        "swept_back" => tr("character.value.swept_back"),
+        "long_braid" => tr("character.value.long_braid"),
+        "man" => tr("character.value.man"),
+        "woman" => tr("character.value.woman"),
+        "trousers" => tr("character.value.trousers"),
+        "skirt" => tr("character.value.skirt"),
+        "dress" => tr("character.value.dress"),
         "goatee" => tr("character.value.goatee"),
         "full" => tr("character.value.full"),
         "button" => tr("character.value.button"),
@@ -188,7 +207,7 @@ pub fn spawn(page: &mut ChildSpawnerCommands, kit: &UiKit) {
         ..default()
     })
     .with_children(|cols| {
-        for half in [0..7, 7..Field::ALL.len()] {
+        for half in [0..8, 8..Field::ALL.len()] {
             cols.spawn(Node {
                 flex_direction: FlexDirection::Column,
                 row_gap: px(1),
