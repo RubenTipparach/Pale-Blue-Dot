@@ -239,6 +239,14 @@ it too. M40 version 2 shows the other player as that figure (owner,
       - The limit: a town the player walked through once, left no mark in,
         and is not standing in on reopening rolls the new way. Option 1's
         met set would close that gap.
+    - **Playtest, 2026-12-03 (recommendation taken, ask only with
+      screenshots).** Long hair hung to the hips as wide as the head and
+      read from behind as a slab over the back; it now hangs to the
+      shoulder blades, narrowing as it falls, with an uneven hem
+      (`docs/screenshots/player-character/game/long-hair-back-and-front.png`).
+      The Character page's panel stands to the left while the page is
+      open, and the preview stands right of it by the view's angle; before,
+      the figure stood behind the centred panel.
     - **The shell's grid** is 40 by 22 by 14 rather than the mockup's 56 by
       30 by 18.
 
