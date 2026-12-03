@@ -811,3 +811,27 @@ phases after rocketry; none is built.
   its own rock as reaction mass (a mission for the exo-industry phase).
 - **Contracts** name a destination, a cargo and a reward, the town missions' board taken to space.
 
+### Launched in parts, assembled in orbit (owner, 2026-12-03)
+
+The owner: "we should be able to launch multiple parts to be assembled in space". This is how the
+one-ring rule and the orbital yard meet: a big ship is never lifted whole; its parts go up one rocket at
+a time and are put together at the yard in low orbit.
+
+- **Each launch is a one-ring rocket from the pad** carrying one part as its payload: a drive, a reactor,
+  a radiator section, a tank, a command module. Nuclear and antimatter parts go up cold and unfuelled
+  (their fuel follows separately, or is made in space), which is how they may leave the ground at all:
+  nothing runs until it is in orbit.
+- **At the yard** the payload's upper stage lets it go short of the yard and falls away; the part is
+  drawn in (by the yard's tug or its own thrusters) and joined to the ship growing on the yard's spine,
+  in the order the plan gives.
+- **The manifest** lists the launches, each part's mass and where it joins; a part arriving before the
+  part it joins to waits at the yard.
+- **Mockup:** M21's Orbital yard tab, to scale over Tenebris at the low orbit of the Chemical tab
+  (960 m up): a spine truss of Tenebris's lattice, lamps for the night side, and a nuclear ship assembled
+  from six launches (a nuclear thermal engine, a reactor, a radiator section with two radiator wings, two
+  cryogenic tanks and a command module), each arriving on its upper stage at the press of Launch next part.
+- Recommendations taken (ask only with screenshots): parts join end to end along the ship's axis, each
+  one Tenebris module; the radiator section is a module with two radiator wings, drawn as a new 32 x 64
+  pixel panel (heat pipes on a dark ground) by `tools/art/tenebris_ship_art.py`; the yard's tug is left
+  out of the mockup (parts glide in on their own thrusters).
+
