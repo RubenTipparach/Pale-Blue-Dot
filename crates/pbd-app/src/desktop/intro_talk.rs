@@ -460,6 +460,7 @@ mod tests {
                 clock,
                 camp_up: bevy::math::DVec3::new(0.2, 0.9, 0.1).normalize(),
                 ground_m: 4_860.0,
+                home_generator: None,
             },
         )
     }

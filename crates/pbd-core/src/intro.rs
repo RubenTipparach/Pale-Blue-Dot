@@ -50,6 +50,23 @@ pub const SWING_DEG_S: f64 = 70.0;
 /// The rig's cap on its roll about the view, degrees a second.
 pub const ROLL_DEG_S: f64 = 45.0;
 
+/// How long the rig takes to come up to its cap on a swing or a roll from
+/// rest, and to come back down, s (design 34, the owner: "When the ship
+/// leaves solaria there's some rotational snapping going on"): a turn eases
+/// in and out, never starting or stopping at full rate in a step.
+pub const RIG_EASE_S: f64 = 0.6;
+
+/// The share of what is left of a swing or a roll the rig wants to take in
+/// a second, before its cap (design 34): it closes on its target, slowing as
+/// it comes, instead of running at its cap until it lands on it.
+pub const RIG_CLOSE_PER_S: f64 = 2.5;
+
+/// The saucer's cap on its own turn, degrees a second (design 34): its
+/// attitude follows where it wants to point by the rig's easing, so the
+/// climb away from a world (its up handed from the ground's to the
+/// camera's in a second at 3 km/s) is a turn, not a snap.
+pub const SAUCER_TURN_DEG_S: f64 = 60.0;
+
 /// M41's home planet, m: its orbit's time is the pacing the game's keeps.
 const MOCKUP_HOME_RADIUS_M: f64 = 1_200.0;
 
@@ -151,17 +168,71 @@ pub struct FarSpec {
     pub sight_x_m: Option<f64>,
 }
 
-/// The way down slowed where it crosses the garden rings' circle
-/// (`intro-cutscene` design 28): the camera crosses it at `speed_m_s`,
-/// `in_s` after the run in and `out_s` before it is low over the kit. The
-/// circle's radius is the rings' own (`garden_rings.ron`'s `orbit_m`).
+/// The way down past the garden rings (`intro-cutscene` design 28, a fly-by
+/// of one station since design 34, the owner: "Can we have a flyby of one of
+/// the garden rings?"). Where the way down crosses the rings' circle
+/// (`garden_rings.ron`'s `orbit_m`) one station stands, and the saucer comes
+/// down past it close alongside: `in_s` after the run in it is `above_m`
+/// over the station's plane, `along_m` short of its hub along the way and
+/// `beside_m` plus `wide_m` out from its axis; it sweeps through the plane
+/// `beside_m` from the axis beside the hub, and out the same way below, at
+/// `speed_m_s`; `out_s` later it is low over the kit. The camera stands
+/// `cam_up_m` over the station's plane and `cam_side_m` from its axis on the
+/// saucer's side, looking `look_share` of the way from the saucer to the hub.
+/// Metres and seconds.
 #[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct RingsPass {
     pub speed_m_s: f64,
     pub in_s: f64,
     pub out_s: f64,
-    /// How far over the circle the camera is slowest, m.
     pub above_m: f64,
+    pub along_m: f64,
+    pub beside_m: f64,
+    pub wide_m: f64,
+    pub cam_up_m: f64,
+    pub cam_side_m: f64,
+    pub look_share: f64,
+    /// How long the camera takes to come round to the fly-by's framing, and
+    /// back, s.
+    pub frame_ease_s: f64,
+}
+
+impl RingsPass {
+    /// Whether its numbers can make a fly-by: positive lengths and times,
+    /// the path outside the station's hull, the look's share a fraction.
+    pub fn valid(&self, hull_out_m: f64) -> bool {
+        [
+            self.speed_m_s,
+            self.in_s,
+            self.out_s,
+            self.above_m,
+            self.along_m,
+            self.wide_m,
+            self.cam_up_m,
+            self.frame_ease_s,
+        ]
+        .iter()
+        .all(|v| v.is_finite() && *v > 0.0)
+            && self.beside_m > hull_out_m
+            && self.cam_side_m >= 0.0
+            && (0.0..=1.0).contains(&self.look_share)
+    }
+}
+
+/// The fly-by of one garden ring as the route lays it (design 34), in the
+/// landing's system frame: the station's centre, its radial out (its axis)
+/// and its way round (the way the saucer goes past it), the side the
+/// saucer passes on, and when it is over the plane, in it and under it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct RingFlyby {
+    pub station: DVec3,
+    pub out: DVec3,
+    pub along: DVec3,
+    pub side: DVec3,
+    pub t_over: f64,
+    pub t_beside: f64,
+    pub t_under: f64,
 }
 
 /// The file's whole.
@@ -193,6 +264,11 @@ impl WorldsSpec {
             );
             assert!(f.ly > 0.0 && f.star_m > 4.0 * f.radius_m + f.star_radius_m);
             assert!(f.over_m > 0.0 && f.length_m > 0.0 && f.speed_m_s > 0.0);
+            if let Some(pass) = f.rings_pass {
+                let ring = crate::garden_ring::Spec::shipped();
+                let hull_out = ring.deck_radius_m() + ring.hull_m + ring.under_m;
+                assert!(pass.valid(hull_out), "{}: rings_pass", f.id);
+            }
         }
         for g in spec
             .far
@@ -263,6 +339,8 @@ pub struct Landing {
     /// The way down slowed past the garden rings: the circle's radius, m,
     /// and the pass (design 28).
     pub rings_pass: Option<(f64, RingsPass)>,
+    /// The fly-by of one station as laid (design 34).
+    pub flyby: Option<RingFlyby>,
     /// Where along the run its sight stands, m from the run's middle, if
     /// it has one (design 29).
     pub sight_x_m: Option<f64>,
@@ -851,6 +929,78 @@ fn frame_from_up(u: DVec3, dn: DVec3, normal: DVec3) -> (DVec3, DVec3, DVec3) {
     (u, t, t.cross(u).normalize())
 }
 
+/// The least radius along a low leg over home (design 34): the ground's
+/// (the sea's where it is under), the highest within [`FLOOR_REACH_M`]
+/// either way, plus [`CLEARANCE_M`], averaged over [`FLOOR_SMOOTH_M`]. At
+/// the camp, where the saucer hovers lower over its own ground, the floor
+/// is sunk [`CAMP_SINK_M`] and rises to whole by [`CLEARANCE_FROM_CAMP_M`]
+/// out, so the path leaves the hover as laid. In the system frame; `turn`
+/// takes a direction to the planet's own frame, where its ground is.
+fn home_floor(
+    round: &Around,
+    cfg: &crate::planet_gen::TerrainConfig,
+    turn: DQuat,
+    camp: DVec3,
+) -> Vec<f64> {
+    let radius = f64::from(cfg.radius_m);
+    let arc = round.from.angle_between(round.to) * radius;
+    let n = ((arc / FLOOR_STEP_M).ceil() as usize).clamp(2, 4096);
+    let step = arc / n as f64;
+    let dirs: Vec<DVec3> = (0..=n)
+        .map(|i| slerp_dir(round.from, round.to, i as f64 / n as f64))
+        .collect();
+    let ground: Vec<f64> = dirs
+        .iter()
+        .map(|d| {
+            let alt = crate::planet_gen::surface_altitude(cfg, (turn * *d).as_vec3());
+            radius + f64::from(alt.max(0.0))
+        })
+        .collect();
+    let reach = (FLOOR_REACH_M / step.max(1e-6)).ceil() as usize;
+    let highest: Vec<f64> = (0..=n)
+        .map(|i| {
+            let (lo, hi) = (i.saturating_sub(reach), (i + reach).min(n));
+            ground[lo..=hi].iter().copied().fold(f64::MIN, f64::max) + CLEARANCE_M
+        })
+        .collect();
+    let smooth = (FLOOR_SMOOTH_M / step.max(1e-6)).ceil() as usize;
+    (0..=n)
+        .map(|i| {
+            let (lo, hi) = (i.saturating_sub(smooth), (i + smooth).min(n));
+            let floor = highest[lo..=hi].iter().sum::<f64>() / (hi - lo + 1) as f64;
+            let from_camp = dirs[i].angle_between(camp) * radius;
+            let near = ease((from_camp / CLEARANCE_FROM_CAMP_M).clamp(0.0, 1.0));
+            floor - (1.0 - near) * CAMP_SINK_M
+        })
+        .collect()
+}
+
+/// [`home_floor`] at one direction: the highest ground within
+/// [`FLOOR_REACH_M`] round it, plus the clearance, sunk at the camp.
+fn home_floor_at(
+    dir: DVec3,
+    cfg: &crate::planet_gen::TerrainConfig,
+    turn: DQuat,
+    camp: DVec3,
+) -> f64 {
+    let radius = f64::from(cfg.radius_m);
+    let (a, b) = (perp(dir), dir.cross(perp(dir)));
+    let reach = FLOOR_REACH_M / radius;
+    let highest = std::iter::once(DVec3::ZERO)
+        .chain((0..8).map(|k| {
+            let t = f64::from(k) * std::f64::consts::TAU / 8.0;
+            a * t.cos() + b * t.sin()
+        }))
+        .map(|o| {
+            let d = (dir + o * reach).normalize();
+            let alt = crate::planet_gen::surface_altitude(cfg, (turn * d).as_vec3());
+            radius + f64::from(alt.max(0.0))
+        })
+        .fold(f64::MIN, f64::max);
+    let near = ease((dir.angle_between(camp) * radius / CLEARANCE_FROM_CAMP_M).clamp(0.0, 1.0));
+    highest + CLEARANCE_M - (1.0 - near) * CAMP_SINK_M
+}
+
 /// Where the cutscene starts.
 #[derive(Clone, Copy, Debug)]
 pub struct Start {
@@ -860,6 +1010,10 @@ pub struct Start {
     pub camp_up: DVec3,
     /// The ground's radius at the camp, m (the planet's 4,800 m at the sea).
     pub ground_m: f64,
+    /// The home world's generator version, when the route is to keep its
+    /// low legs clear of its real ground (design 34); `None` flies them by
+    /// their waypoints alone.
+    pub home_generator: Option<u32>,
 }
 
 /// One waypoint: reached at `t`, at `p` in system `sys`'s frame, at speed `v`.
@@ -872,7 +1026,7 @@ pub struct Waypoint {
 }
 
 /// One leg between two waypoints, speed by a factor (M41's `LEGS`).
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 struct Leg {
     t0: f64,
     t1: f64,
@@ -892,7 +1046,80 @@ struct Leg {
     u0: DVec3,
     /// ...turned about the line by this much to the one it arrives with.
     roll: f64,
+    /// Near a world (design 34, the owner: "slerp around planet center not
+    /// lerp two points"): flown round its centre, not along the chord.
+    around: Option<Around>,
 }
+
+/// A low leg flown round a world's centre (design 34), body-relative f64:
+/// the direction from the centre slerped and the radius taken apart, at
+/// the share of the way the leg's own pacing has come; never under the
+/// floor, the ground's radius plus the clearance, sampled along the way.
+#[derive(Clone, Debug)]
+struct Around {
+    center: DVec3,
+    from: DVec3,
+    to: DVec3,
+    r0: f64,
+    r1: f64,
+    /// The least radius at evenly spaced shares of the way, smoothed; empty
+    /// where the ground is not known.
+    floor: Vec<f64>,
+}
+
+impl Around {
+    fn at(&self, f: f64) -> DVec3 {
+        let f = f.clamp(0.0, 1.0);
+        let dir = slerp_dir(self.from, self.to, f);
+        let mut r = mix(self.r0, self.r1, f);
+        if self.floor.len() > 1 {
+            let x = f * (self.floor.len() - 1) as f64;
+            let i = (x.floor() as usize).min(self.floor.len() - 2);
+            let low = mix(self.floor[i], self.floor[i + 1], x - i as f64);
+            r = smooth_max(r, low, FLOOR_BLEND_M);
+        }
+        self.center + dir * r
+    }
+}
+
+/// The unit direction `f` of the way from `a` to `b` round their great
+/// circle.
+fn slerp_dir(a: DVec3, b: DVec3, f: f64) -> DVec3 {
+    let angle = a.angle_between(b);
+    if angle < 1e-9 {
+        return a;
+    }
+    let s = angle.sin();
+    (a * ((1.0 - f) * angle).sin() / s + b * (f * angle).sin() / s).normalize()
+}
+
+/// The greater of `a` and `b`, rounded over `k` where they meet, so a path
+/// lifted over its floor turns up smoothly.
+fn smooth_max(a: f64, b: f64, k: f64) -> f64 {
+    let h = (0.5 + 0.5 * (b - a) / k).clamp(0.0, 1.0);
+    mix(a, b, h) + k * h * (1.0 - h)
+}
+
+/// A leg is flown round a world when both its ends are within this many of
+/// the world's radii over its ground (design 34).
+const LOW_LEG_RADII: f64 = 1.0;
+/// The least height over the ground (or the sea) along a low leg, m: over
+/// the trees and props (design 34, the owner: "needs to maintain altitiude
+/// from ground").
+pub const CLEARANCE_M: f64 = 35.0;
+/// How far from the camp the floor takes to rise to its whole, m along
+/// the ground.
+const CLEARANCE_FROM_CAMP_M: f64 = 80.0;
+/// How far under its whole the floor is at the camp, m.
+const CAMP_SINK_M: f64 = 60.0;
+/// The floor's samples, at most this far apart along the ground, m.
+const FLOOR_STEP_M: f64 = 8.0;
+/// How far either way the ground's highest is taken, m along the way (the
+/// saucer's width and its lean), and then averaged, so the floor is smooth.
+const FLOOR_REACH_M: f64 = 48.0;
+const FLOOR_SMOOTH_M: f64 = 24.0;
+/// Where the path meets its floor it is rounded over this, m.
+const FLOOR_BLEND_M: f64 = 12.0;
 
 impl Leg {
     /// `b_in_a`: the far end in the near end's frame.
@@ -924,6 +1151,7 @@ impl Leg {
             gb: (d / ab).ln_1p(),
             u0: DVec3::Y,
             roll: 0.0,
+            around: None,
         }
     }
 
@@ -957,7 +1185,11 @@ impl Leg {
                     hi = m;
                 }
             }
-            return near(self.a + self.dir * ((lo + hi) / 2.0));
+            let x = (lo + hi) / 2.0;
+            if let Some(round) = &self.around {
+                return near(round.at(x / d));
+            }
+            return near(self.a + self.dir * x);
         }
         let hy = |y: f64| ((d - y) / self.aa).ln_1p() - (y / self.ab).ln_1p();
         for _ in 0..90 {
@@ -968,7 +1200,11 @@ impl Leg {
                 hi = m;
             }
         }
-        far(self.b - self.dir * ((lo + hi) / 2.0))
+        let y = (lo + hi) / 2.0;
+        if let Some(round) = &self.around {
+            return far(round.at(1.0 - y / d));
+        }
+        far(self.b - self.dir * y)
     }
 }
 
@@ -1046,6 +1282,8 @@ pub struct Voyage {
     legs: Vec<Leg>,
     orbit: (f64, f64),
     rig: Vec<RigKey>,
+    /// The saucer's turn at each of the rig's steps, eased (design 34).
+    saucer_rig: Vec<DQuat>,
 }
 
 /// The rising curve round a planet (design 13), every 5 degrees, at speed
@@ -1157,6 +1395,7 @@ impl Voyage {
             sky_rgb: sq.sky_rgb,
             night: false,
             rings_pass: None,
+            flyby: None,
             sight_x_m: None,
             star: 1,
             star_rgb: (1.0, 0.95, 0.82),
@@ -1210,6 +1449,7 @@ impl Voyage {
                 rings_pass: f
                     .rings_pass
                     .map(|p| (crate::garden_ring::Spec::shipped().orbit_m, p)),
+                flyby: None,
                 sight_x_m: f.sight_x_m,
                 star: bodies.len() - 1,
                 star_rgb: f.star_rgb,
@@ -1321,18 +1561,43 @@ impl Voyage {
                     let low = top - w.t * (w.length_m / 2.0);
                     let mut down = 8.0;
                     if let Some((r, pass)) = w.rings_pass {
-                        // design 28: slowed where the line down crosses the rings' circle
+                        // design 34: a station where the line down crosses the
+                        // rings' circle, and the way down past it close alongside
                         let a = run(&w, -0.7) - w.center;
                         let d = low - w.center - a;
                         // |a + d s| = r, the nearer root in 0..1
-                        let r = r + pass.above_m;
                         let (qa, qb, qc) = (d.dot(d), 2.0 * a.dot(d), a.dot(a) - r * r);
                         let disc = qb * qb - 4.0 * qa * qc;
                         if disc > 0.0 {
                             let s = (-qb - disc.sqrt()) / (2.0 * qa);
                             if s > 0.0 && s < 1.0 {
-                                let at = w.center + a + d * s;
-                                push(&mut tt, pass.in_s, w.sys, at, pass.speed_m_s);
+                                let out = (a + d * s).normalize();
+                                let along = (d - out * d.dot(out))
+                                    .normalize_or(out.any_orthonormal_vector());
+                                // the station's +Z (`garden_ring::Spec::stations`)
+                                let side = along.cross(out);
+                                let station = w.center + out * r;
+                                let wide = side * (pass.beside_m + pass.wide_m);
+                                let over =
+                                    station + out * pass.above_m - along * pass.along_m + wide;
+                                let beside = station + side * pass.beside_m;
+                                let under =
+                                    station - out * pass.above_m + along * pass.along_m + wide;
+                                let leg = over.distance(beside) / pass.speed_m_s;
+                                push(&mut tt, pass.in_s, w.sys, over, pass.speed_m_s);
+                                let t_over = tt;
+                                push(&mut tt, leg, w.sys, beside, pass.speed_m_s);
+                                let t_beside = tt;
+                                push(&mut tt, leg, w.sys, under, pass.speed_m_s);
+                                landings[world].flyby = Some(RingFlyby {
+                                    station,
+                                    out,
+                                    along,
+                                    side,
+                                    t_over,
+                                    t_beside,
+                                    t_under: tt,
+                                });
                                 down = pass.out_s;
                             }
                         }
@@ -1382,10 +1647,61 @@ impl Voyage {
                 }
             }
         }
-        let legs: Vec<Leg> = waypoints
+        // design 34: every waypoint low over home lifted over its ground first,
+        // so the legs between are laid between points that clear it
+        let home_ground = start
+            .home_generator
+            .and_then(crate::planet_gen::TerrainConfig::for_version)
+            .map(|cfg| (cfg, start.clock.sky_from_system().as_dquat()));
+        let camp = start.camp_up.normalize();
+        if let Some((cfg, turn)) = &home_ground {
+            let home = &bodies[0];
+            for w in waypoints.iter_mut().skip(1).filter(|w| w.sys == home.sys) {
+                let r = w.p - home.center;
+                if r.length() - home.radius > LOW_LEG_RADII * home.radius {
+                    continue;
+                }
+                let floor = home_floor_at(r.normalize(), cfg, *turn, camp);
+                w.p = home.center + r.normalize() * r.length().max(floor);
+            }
+        }
+        let mut legs: Vec<Leg> = waypoints
             .windows(2)
             .map(|w| Leg::new(w[0], w[1], to_sys(&systems, w[1].sys, w[1].p, w[0].sys)))
             .collect();
+        // design 34: low legs round their world's centre, over its ground
+        for leg in legs.iter_mut().filter(|l| l.sa == l.sb) {
+            let low = |p: DVec3| {
+                bodies
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, b)| !b.star && b.sys == leg.sa)
+                    .map(|(i, b)| (i, (p - b.center).length() - b.radius))
+                    .min_by(|x, y| x.1.total_cmp(&y.1))
+            };
+            let (Some((ia, alt_a)), Some((ib, alt_b))) = (low(leg.a), low(leg.b)) else {
+                continue;
+            };
+            let body = &bodies[ia];
+            if ia != ib || alt_a.max(alt_b) > LOW_LEG_RADII * body.radius {
+                continue;
+            }
+            let (ra, rb) = (leg.a - body.center, leg.b - body.center);
+            let mut round = Around {
+                center: body.center,
+                from: ra.normalize(),
+                to: rb.normalize(),
+                r0: ra.length(),
+                r1: rb.length(),
+                floor: Vec::new(),
+            };
+            if ia == 0
+                && let Some((cfg, turn)) = &home_ground
+            {
+                round.floor = home_floor(&round, cfg, *turn, camp);
+            }
+            leg.around = Some(round);
+        }
         let mut voyage = Self {
             systems,
             bodies,
@@ -1399,6 +1715,7 @@ impl Voyage {
             pee_over_m: sq.pee_over_m,
             orbit,
             rig: Vec::new(),
+            saucer_rig: Vec::new(),
         };
         // the kits' hand-overs by height, as M41's `watch`, every 0.04 s
         for k in 0..voyage.landings.len() {
@@ -1620,6 +1937,23 @@ impl Voyage {
             .find(|(_, w)| *w > 0.0)
     }
 
+    /// A garden ring's fly-by's framing (design 34): eased in over
+    /// `frame_ease_s` up to the saucer's coming over the station's plane,
+    /// and out from its going under it; the landing, the fly-by and the
+    /// weight.
+    fn flyby_weight(&self, t: f64) -> Option<(&Landing, &RingFlyby, f64)> {
+        self.landings
+            .iter()
+            .filter_map(|l| {
+                let f = l.flyby.as_ref()?;
+                let ease_s = l.rings_pass?.1.frame_ease_s;
+                let w = ease(((t - f.t_over + ease_s) / ease_s).clamp(0.0, 1.0))
+                    * ease(((f.t_under + ease_s - t) / ease_s).clamp(0.0, 1.0));
+                Some((l, f, w))
+            })
+            .find(|(_, _, w)| *w > 0.0)
+    }
+
     /// Where the camera wants to be (M41's `camTarget`).
     fn target(&self, t: f64) -> Target {
         let s = self.ship_at(t);
@@ -1656,6 +1990,17 @@ impl Voyage {
             // between the two, so the saucer stays in frame over it
             look = look.lerp(at * 0.4, sw);
         }
+        // a garden ring's fly-by (design 34): the camera over the station's
+        // plane on the saucer's side, looking from the saucer toward the hub,
+        // the ring large with the planet behind it
+        if let Some((l, f, rw)) = self.flyby_weight(t)
+            && s.sys == l.sys
+            && let Some((_, pass)) = l.rings_pass
+        {
+            let cam = f.station + f.out * pass.cam_up_m + f.side * pass.cam_side_m;
+            off = off.lerp(cam - s.p, rw);
+            look = look.lerp((f.station - s.p) * pass.look_share, rw);
+        }
         let pw = self.pee_weight(t);
         if pw > 0.0 && s.sys == self.landings[0].sys {
             let w = &self.landings[0];
@@ -1670,6 +2015,13 @@ impl Voyage {
     fn build_rig(&mut self) {
         let max_swing = SWING_DEG_S.to_radians() / RIG_HZ;
         let max_roll = ROLL_DEG_S.to_radians() / RIG_HZ;
+        // design 34: each turn's rate per step, eased up to its cap and down
+        let (swing_acc, roll_acc) = (
+            max_swing / (RIG_EASE_S * RIG_HZ),
+            max_roll / (RIG_EASE_S * RIG_HZ),
+        );
+        let close = RIG_CLOSE_PER_S / RIG_HZ;
+        let (mut swing_w, mut roll_w) = (0.0_f64, 0.0_f64);
         let steps = (self.duration * RIG_HZ).ceil() as usize;
         let mut rig = Vec::with_capacity(steps + 1);
         let (mut d, mut dist, mut look, mut up, mut view) =
@@ -1682,7 +2034,9 @@ impl Voyage {
                 dist = dist_t;
                 look = tg.look;
             } else {
-                d = turn_toward(d, dt, max_swing);
+                let want = (d.angle_between(dt) * close).min(max_swing);
+                swing_w += (want - swing_w).clamp(-swing_acc, swing_acc);
+                d = turn_toward(d, dt, swing_w.max(0.0));
                 dist += (dist_t - dist) * 0.15;
                 look = look.lerp(tg.look, 0.15);
             }
@@ -1698,16 +2052,37 @@ impl Voyage {
                 up = DQuat::from_rotation_arc(view, v) * up;
                 up = (up - v * up.dot(v)).normalize();
                 let q = tg.up - v * tg.up.dot(v);
-                if q.length() > 0.3 {
+                let want = if q.length() > 0.3 {
                     let q = q.normalize();
                     let angle = up.cross(q).dot(v).atan2(up.dot(q));
-                    up = about(up, v, angle.clamp(-max_roll, max_roll));
-                }
+                    (angle * close).clamp(-max_roll, max_roll)
+                } else {
+                    0.0
+                };
+                roll_w += (want - roll_w).clamp(-roll_acc, roll_acc);
+                up = about(up, v, roll_w);
             }
             view = v;
             rig.push(RigKey { d, dist, look, up });
         }
         self.rig = rig;
+        // design 34: the saucer's own turn, eased in and out the same way
+        let max_turn = SAUCER_TURN_DEG_S.to_radians() / RIG_HZ;
+        let turn_acc = max_turn / (RIG_EASE_S * RIG_HZ);
+        let mut keys = Vec::with_capacity(steps + 1);
+        let (mut q, mut w) = (self.saucer_wants(0.0).1, 0.0_f64);
+        for n in 0..=steps {
+            let want = self.saucer_wants(n as f64 / RIG_HZ).1;
+            let want = if want.dot(q) < 0.0 { -want } else { want };
+            let angle = q.angle_between(want);
+            let rate = (angle * close).min(max_turn);
+            w += (rate - w).clamp(-turn_acc, turn_acc);
+            if angle > 1e-9 {
+                q = q.slerp(want, (w.max(0.0) / angle).min(1.0)).normalize();
+            }
+            keys.push(q);
+        }
+        self.saucer_rig = keys;
     }
 
     /// The camera at time `t`: the saucer's place, the camera's offset from
@@ -1759,6 +2134,20 @@ impl Voyage {
     /// bottom of the screen; the camera's up turns at a capped rate, so the
     /// saucer never flips.
     pub fn saucer_at(&self, t: f64) -> (Place, DQuat) {
+        let s = self.ship_at(t);
+        if self.saucer_rig.len() < 2 {
+            return self.saucer_wants(t);
+        }
+        let x = t.clamp(0.0, self.duration) * RIG_HZ;
+        let i = (x.floor() as usize).min(self.saucer_rig.len() - 2);
+        let (a, b) = (self.saucer_rig[i], self.saucer_rig[i + 1]);
+        (s, a.slerp(b, x - i as f64).normalize())
+    }
+
+    /// Where the saucer wants to point at `t`, before its turn is eased
+    /// (design 34): its up the ground's near a surface, turning to the
+    /// camera's by orbit height, its nose along the heading.
+    fn saucer_wants(&self, t: f64) -> (Place, DQuat) {
         let (s, _, _, cam_up) = self.camera_parts(t);
         let (env_up, _, _) = self.env(s);
         // the least of every body's weight, so it does not jump when the nearest changes
@@ -1913,19 +2302,26 @@ fn ecliptic_normal() -> DVec3 {
 mod tests {
     use super::*;
 
+    /// The home world the tests fly over: Tenebris's current generator.
+    const HOME_VERSION: u32 = 16;
+
+    /// A start at a camp on home's real ground (design 34), its up given in
+    /// the planet's frame and carried into the system's.
+    fn start_at(clock: Clock, up_planet: DVec3) -> Start {
+        let cfg = crate::planet_gen::TerrainConfig::for_version(HOME_VERSION).unwrap();
+        let alt = crate::planet_gen::surface_altitude(&cfg, up_planet.normalize().as_vec3());
+        Start {
+            clock,
+            camp_up: clock.sky_from_system().as_dquat().inverse() * up_planet.normalize(),
+            ground_m: f64::from(cfg.radius_m) + f64::from(alt.max(0.0)) + 12.0,
+            home_generator: Some(HOME_VERSION),
+        }
+    }
+
     fn voyage() -> Voyage {
-        let clock = Clock::at(0, 22.0);
         // the camp: a point on the planet, its up carried into the system frame
         let up_planet = DVec3::new(0.3, 0.8, -0.2).normalize();
-        let camp_up = clock.sky_from_system().as_dquat().inverse() * up_planet;
-        Voyage::new(
-            &System::shipped(),
-            Start {
-                clock,
-                camp_up,
-                ground_m: HOME_RADIUS_M + 12.0,
-            },
-        )
+        Voyage::new(&System::shipped(), start_at(Clock::at(0, 22.0), up_planet))
     }
 
     /// The saucer climbs out of a night camp in Tenebris's shadow and
@@ -1943,6 +2339,7 @@ mod tests {
                 clock,
                 camp_up,
                 ground_m: HOME_RADIUS_M + 12.0,
+                home_generator: None,
             },
         );
         let lit: Vec<f64> = (0..=600)
@@ -2312,5 +2709,189 @@ mod tests {
         let q = looking(DVec3::X, DVec3::Y);
         assert!((q * -DVec3::Z).distance(DVec3::X) < 1e-12);
         assert!((q * DVec3::Y).distance(DVec3::Y) < 1e-12);
+    }
+
+    /// Design 34 (the owner: "When the ship leaves solaria there's some
+    /// rotational snapping going on. Clean this up"): nothing turns in
+    /// jumps. Frame to frame at 60 Hz the camera's and the saucer's turn
+    /// never changes by more than 0.12 of a degree a frame (it changed by
+    /// 0.69 as the camera began its roll leaving Solaria), so every
+    /// turn eases in and out, the whole route through, but for the jumps
+    /// between systems, which are behind the flash.
+    #[test]
+    fn every_turn_eases_in_and_out() {
+        let v = voyage();
+        let jumping = |t: f64| {
+            v.legs
+                .iter()
+                .any(|l| l.sa != l.sb && t >= l.t0 - 0.05 && t <= l.t1 + 0.05)
+        };
+        let frames = (v.duration * 60.0).floor() as usize;
+        let (mut cam, mut ship) = (v.camera_at(0.0).1, v.saucer_at(0.0).1);
+        let (mut cam_step, mut ship_step) = (0.0_f64, 0.0_f64);
+        let (mut worst_cam, mut worst_ship) = ((0.0_f64, 0.0), (0.0_f64, 0.0));
+        for n in 1..=frames {
+            let t = n as f64 / 60.0;
+            let (c, s) = (v.camera_at(t).1, v.saucer_at(t).1);
+            let (cs, ss) = (
+                cam.angle_between(c).to_degrees(),
+                ship.angle_between(s).to_degrees(),
+            );
+            if n > 1 && !jumping(t) {
+                if (cs - cam_step).abs() > worst_cam.0 {
+                    worst_cam = ((cs - cam_step).abs(), t);
+                }
+                if (ss - ship_step).abs() > worst_ship.0 {
+                    worst_ship = ((ss - ship_step).abs(), t);
+                }
+            }
+            (cam, ship, cam_step, ship_step) = (c, s, cs, ss);
+        }
+        println!(
+            "turn's change a frame: camera {:.3} degrees at {:.2} s, saucer {:.3} at {:.2} s",
+            worst_cam.0, worst_cam.1, worst_ship.0, worst_ship.1
+        );
+        assert!(
+            worst_cam.0 < 0.12,
+            "camera {:.3} at {:.2}",
+            worst_cam.0,
+            worst_cam.1
+        );
+        assert!(
+            worst_ship.0 < 0.12,
+            "saucer {:.3} at {:.2}",
+            worst_ship.0,
+            worst_ship.1
+        );
+    }
+    /// The low path's least height over a world's ground (or sea), m, from
+    /// `t0` to `t1` s into the voyage, where the saucer is under a radius
+    /// over it; `planet` takes a system place to the world's own frame (its
+    /// turn and lift).
+    fn least_over(
+        v: &Voyage,
+        l: &Landing,
+        span: (f64, f64),
+        planet: impl Fn(DVec3) -> DVec3,
+        cfg: &crate::planet_gen::TerrainConfig,
+    ) -> (f64, f64) {
+        let mut least = (f64::INFINITY, 0.0);
+        let mut t = span.0;
+        while t < span.1 {
+            let at = v.ship_at(t);
+            if at.sys == l.sys {
+                let q = planet(at.p);
+                let over = q.length() - l.radius;
+                if over < l.radius {
+                    let d = q.normalize().as_vec3();
+                    let g = f64::from(crate::planet_gen::surface_altitude(cfg, d).max(0.0));
+                    let h = over - g;
+                    if h < least.0 {
+                        least = (h, t);
+                    }
+                }
+            }
+            t += 0.05;
+        }
+        least
+    }
+
+    /// Design 34 (the owner: "around 35-41 seconds the saucer flies under
+    /// ground, needs to maintain altitiude from ground", and "slerp around
+    /// planet center not lerp two points"): flown round each world's
+    /// centre, the low path keeps over its real ground everywhere, sampled
+    /// along the way and not only at the waypoints. Over home from camps on
+    /// land, hills and all: at least [`CLEARANCE_M`] less the floor's
+    /// smoothing once past the camp, and never under the hover's height
+    /// near it. Over each far world as the game turns it under the route:
+    /// at least 15 m over its ground (its runs are laid at 24 to 78 m).
+    /// Metropoline's towers are not here: its run is brought along an
+    /// avenue by the game from the towns it lays (`planet_frame_over`), and
+    /// the run and its climb stay in the avenue's vertical plane.
+    #[test]
+    fn the_low_path_keeps_over_the_ground() {
+        let cfg = crate::planet_gen::TerrainConfig::for_version(HOME_VERSION).unwrap();
+        let mut camps = 0;
+        for k in 0..400 {
+            let a = f64::from(k) * 2.399_963;
+            let z = 1.0 - 2.0 * (f64::from(k) + 0.5) / 400.0;
+            let up = DVec3::new(
+                a.cos() * (1.0 - z * z).sqrt(),
+                z,
+                a.sin() * (1.0 - z * z).sqrt(),
+            );
+            // camps on land, and the hillier the better
+            let alt = crate::planet_gen::surface_altitude(&cfg, up.as_vec3());
+            if alt < 20.0 {
+                continue;
+            }
+            camps += 1;
+            if camps > 8 {
+                break;
+            }
+            let clock = Clock::at(0, 22.0);
+            let v = Voyage::new(&System::shipped(), start_at(clock, up));
+            let turn = clock.sky_from_system().as_dquat();
+            let home = &v.bodies[0];
+            let camp = v.ship_at(0.0).p;
+            let mut least = (f64::INFINITY, 0.0);
+            let mut t = 0.0;
+            while t < v.leaves_home() {
+                let p = v.ship_at(t).p;
+                let over = p.length() - home.radius;
+                if over < home.radius {
+                    let d = (turn * p.normalize()).as_vec3();
+                    let g = f64::from(crate::planet_gen::surface_altitude(&cfg, d).max(0.0));
+                    let h = over - g;
+                    let from_camp = p.normalize().angle_between(camp.normalize()) * home.radius;
+                    let need = if from_camp > CLEARANCE_FROM_CAMP_M {
+                        CLEARANCE_M - 3.0
+                    } else {
+                        HOVER_M - 3.0
+                    };
+                    if h - need < least.0 {
+                        least = (h - need, t);
+                    }
+                }
+                t += 0.05;
+            }
+            eprintln!(
+                "home camp {alt:.0} m up: least margin {:.1} m at {:.2} s",
+                least.0, least.1
+            );
+            assert!(
+                least.0 >= 0.0,
+                "home: {:.1} m under its clearance at {:.2} s",
+                -least.0,
+                least.1
+            );
+        }
+        assert!(camps > 4, "{camps} camps on land");
+        let v = voyage();
+        for sun in [
+            DVec3::new(0.3, 0.5, -0.8),
+            DVec3::new(-0.9, 0.1, 0.2),
+            DVec3::new(0.6, 0.6, 0.5),
+        ] {
+            let sun = sun.normalize();
+            for (k, l) in v.landings.iter().enumerate() {
+                let cfg = crate::planet_gen::TerrainConfig::for_generator(l.generator).unwrap();
+                let star = v.bodies[l.star].center;
+                let spot = (k == 0).then_some(v.spot);
+                let (turn, lift) = spot
+                    .and_then(|s| l.pee_frame(star, sun, &cfg, s))
+                    .unwrap_or_else(|| l.planet_frame(star, sun, &cfg, spot));
+                let up = turn * l.u;
+                let planet = |p: DVec3| turn * (p - l.center) + up * lift;
+                // from where it comes down to the run to where it climbs away
+                let (least, at) = least_over(&v, l, (l.t_app, l.t_end + 6.0), planet, &cfg);
+                eprintln!("{}: least {least:.1} m over the ground at {at:.2} s", l.id);
+                assert!(
+                    least >= 15.0,
+                    "{}: {least:.1} m over the ground at {at:.2} s",
+                    l.id
+                );
+            }
+        }
     }
 }

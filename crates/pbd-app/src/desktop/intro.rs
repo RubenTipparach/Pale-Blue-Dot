@@ -329,6 +329,8 @@ pub fn start(
         clock,
         camp_up: turn.inverse() * camp.normalize(),
         ground_m: camp.length().max(pbd_core::intro::HOME_RADIUS_M),
+        // design 34: the route's low legs over the world's own ground
+        home_generator: Some(pbd_app::planet::generator_version()),
     };
     // The camp the opening is shot round: the walker's feet, and the bedroll
     // if one is laid (its head at its facing; the body lies back from it).
