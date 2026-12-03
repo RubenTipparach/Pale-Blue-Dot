@@ -248,6 +248,14 @@ impl Material for BeamMaterial {
         AlphaMode::Add
     }
 
+    /// Drawn after the sky (design 30): the atmosphere's shell is in the
+    /// same transparent pass, sorted by its centre, the planet's, which is
+    /// behind the eye while it looks up at the saucer; without this the
+    /// shell is drawn over the beam wherever there is sky.
+    fn depth_bias(&self) -> f32 {
+        BEAM_SORT_BIAS
+    }
+
     fn enable_prepass() -> bool {
         false
     }
@@ -274,6 +282,10 @@ impl Material for BeamMaterial {
         Ok(())
     }
 }
+
+/// The beam's sort bias in the transparent pass, m of view depth: more than
+/// any body's centre can be behind the eye, so it sorts after the sky.
+pub const BEAM_SORT_BIAS: f32 = 1.0e8;
 
 /// The cone's radii, local (its height is one, scaled to the beam's length).
 /// Its top fills the well's opening (1.15 m across the saucer's profile).
