@@ -74,6 +74,9 @@ pub enum Screen {
     /// The intro cutscene playing (`intro-cutscene` design 23g): every input
     /// held; only Escape, which skips it, is read.
     Cutscene,
+    /// A finished shipyard's pump house or gantry crane, opened with F on
+    /// it (`vehicle-yards` design 11).
+    Dock,
 }
 
 impl Screen {
@@ -106,7 +109,8 @@ impl Screen {
             | Screen::Breeding
             | Screen::Talk
             | Screen::Planner
-            | Screen::TownPlan => Screen::Playing,
+            | Screen::TownPlan
+            | Screen::Dock => Screen::Playing,
             Screen::Trade | Screen::Board => Screen::Talk,
             // Only Wake up leaves it.
             Screen::Dead => Screen::Dead,

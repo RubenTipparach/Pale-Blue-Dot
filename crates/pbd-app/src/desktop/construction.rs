@@ -2221,6 +2221,34 @@ pub struct TracedShown {
     pub reason: Option<String>,
 }
 
+/// A shipyard's site body where the ocean rule refuses it, so the ghost
+/// still shows where it would stand: its ground read as there.
+fn refused_body(
+    preset: &pbd_core::building::shipyard::YardPreset,
+    cell: u32,
+    turn: u8,
+    sea: u16,
+    fine: &PlanetFine,
+    save: &mut WorldSave,
+    cache: &mut GroundCache,
+) -> Option<SiteBody> {
+    use pbd_core::building::shipyard;
+    let direction = pbd_core::cell_key::key_direction(cell)?;
+    let patch = patch_round(direction, PATCH_REACH_M);
+    let laid = shipyard::lay(preset, &shipyard::plan_cells(&patch, preset, cell, turn)?).ok()?;
+    let ground = laid
+        .footprint()
+        .into_iter()
+        .map(|c| Some((c, ground_top(fine, save, cache, c)?)))
+        .collect::<Option<BTreeMap<u32, u16>>>()?;
+    let plan = shipyard::ShipyardPlan {
+        preset: preset.id.clone(),
+        sea,
+        ground,
+    };
+    Some(shipyard::site_body(preset, plan, cell, turn))
+}
+
 /// A town wall or a well in build mode's Blueprint slot, aimed at `cell`
 /// (design 15, 18). A wall: a click drives a stake there (on the first, it
 /// closes the ring), a click on a closed ring's line sets its gate, and a
@@ -2253,54 +2281,40 @@ pub fn traced_here(
         // The shipyard's fixed blueprint, its origin here and turned by the
         // wheel, by the ocean rule (`vehicle-yards` design 7, 10).
         Traced::Yard(id) => {
-            use pbd_core::building::shipyard;
             let Some(preset) = data.presets.yard(id) else {
                 return (none(None), None);
             };
-            let Some(direction) = pbd_core::cell_key::key_direction(cell) else {
-                return (none(None), None);
-            };
-            let patch = patch_round(direction, PATCH_REACH_M);
-            let turn = (turn % 6) as u8;
-            let Some(laid) = shipyard::plan_cells(&patch, preset, cell, turn)
-                .and_then(|pc| shipyard::lay(preset, &pc).ok())
-            else {
-                return (none(Some(Refusal::Chart.key())), None);
-            };
             let sea = pbd_app::construction::sea_layer();
-            let footprint = laid.footprint();
-            let ground: BTreeMap<u32, u16> = footprint
-                .iter()
-                .filter_map(|&c| Some((c, ground_top(fine, save, cache, c)?)))
-                .collect();
-            if ground.len() < footprint.len() {
-                return (none(None), None);
-            }
-            let plan = shipyard::ShipyardPlan {
-                preset: id.clone(),
+            let set_out_here = pbd_app::construction::yard_set_out(
+                preset,
+                cell,
+                (turn % 6) as u8,
                 sea,
-                ground,
-            };
-            let ocean = pbd_core::vehicle::hex_ship::site::yard_site(
-                &pbd_core::vehicle::hex_ship::ShipConfig::shipped()
-                    .map(|c| c.yard)
-                    .unwrap_or(pbd_core::vehicle::hex_ship::site::YardSpec {
-                        sea_reach_cells: 1,
-                        shore_layers: 2,
-                    }),
-                i32::from(sea),
-                plan.ground.values().map(|&g| i32::from(g)),
-                laid.mouth()
-                    .into_iter()
-                    .map(|c| (1u16, pbd_app::construction::water_class_at(c))),
+                |c| ground_top(fine, save, cache, c),
+                pbd_app::construction::water_class_at,
             );
-            let body = shipyard::site_body(preset, plan, cell, turn);
+            let (body, ocean) = match set_out_here {
+                Ok((body, _)) => (body, Ok(())),
+                Err(None) => return (none(None), None),
+                Err(Some(why)) if why == Refusal::Chart.key() => {
+                    return (none(Some(why)), None);
+                }
+                // Refused by the ocean rule: the ghost still shows where.
+                Err(Some(why)) => {
+                    let Some(preset_body) =
+                        refused_body(preset, cell, (turn % 6) as u8, sea, fine, save, cache)
+                    else {
+                        return (none(Some(why)), None);
+                    };
+                    (preset_body, Err(why))
+                }
+            };
             let Some((patch, charted)) = chart_site(&body) else {
                 return (none(Some(Refusal::Chart.key())), None);
             };
             let pieces: Vec<Piece> = charted.iter().map(|(_, p)| p.clone()).collect();
             let reason = match ocean {
-                Err(why) => Some(why.key().to_string()),
+                Err(why) => Some(why),
                 Ok(()) => check_here(
                     fine,
                     save,

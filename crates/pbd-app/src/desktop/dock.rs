@@ -1,0 +1,630 @@
+//! A finished shipyard worked in the game (`vehicle-yards` design 11, tasks
+//! 10.2 and 10.3): F on its pump house opens the pump house panel (the
+//! dock's state, Flood, Drain, Open gate, Shut gate), F on its gantry
+//! crane's lever the same panel with the crane's four held buttons; the
+//! gantry drawn where it stands, its trolley and hook moved by their
+//! transforms; and the coping lamps drawn along both copings. The rules are
+//! the core's (`building::dock`, `building::gantry`); the dock's record and
+//! water are `pbd_app::dock`'s.
+
+use super::farm::FarmNote;
+use super::menu::{self, Panel, Screen};
+use bevy::prelude::*;
+use pbd_app::construction::{PlannerData, Sites};
+use pbd_app::dock::{Reader as Cells, Yard, dock_of, store_dock};
+use pbd_app::field_light::{LitByField, LitLikeTerrain};
+use pbd_app::interact::{Act, Interact, Offer, Reader};
+use pbd_app::planet::{PlanetFine, PlanetRenderFrame, planet_radius};
+use pbd_app::saves::WorldSave;
+use pbd_app::ui_kit::{self, KitText, Localized, Set, UiKit, tr};
+use pbd_core::building::dock::Action;
+use pbd_core::building::gantry::{self, Lever, Place, Travel};
+use pbd_core::building::shipyard::Part;
+use std::collections::BTreeMap;
+
+/// How near the eye a pump house or a lever is worked from, metres.
+const REACH_M: f32 = 4.5;
+/// How far from the eye a yard's gantry and lamps are drawn, metres.
+const SHOWN_M: f32 = 300.0;
+
+/// What the panel is open on.
+#[derive(Resource, Default, Debug)]
+pub struct DockPanel {
+    /// The shipyard site.
+    pub site: Option<u64>,
+    /// The gantry crane's lever, not the pump house.
+    pub gantry: bool,
+    /// The last refusal, said under the buttons.
+    pub said: Option<Localized>,
+    /// The gantry's place while the panel is open, and whether it moved.
+    pub place: Option<Place>,
+    pub moved: bool,
+}
+
+/// The gantry's places as drawn: each site's, read from its record when
+/// the panel is shut.
+#[derive(Resource, Default)]
+pub struct GantryPlaces(pub BTreeMap<u64, Place>);
+
+#[derive(Component, Clone, Copy, PartialEq, Eq, Debug)]
+pub enum DockButton {
+    Act(Action),
+    Move(i8, i8),
+}
+
+#[derive(Component)]
+pub struct DockTitle;
+#[derive(Component)]
+pub struct DockLine;
+#[derive(Component)]
+pub struct DockSaid;
+#[derive(Component)]
+pub struct PumpRow;
+#[derive(Component)]
+pub struct GantryRow;
+
+/// Build the panel, hidden. `PostStartup`.
+pub fn spawn(mut commands: Commands, kit: Res<UiKit>) {
+    let kit = &*kit;
+    commands
+        .spawn((menu::layer(), GlobalZIndex(10), Panel(Screen::Dock)))
+        .with_children(|layer| {
+            layer
+                .spawn((
+                    kit.nine(Set::Stone, "frame"),
+                    Node {
+                        padding: UiRect::all(px(12)),
+                        flex_direction: FlexDirection::Column,
+                        row_gap: px(6),
+                        min_width: px(300),
+                        ..default()
+                    },
+                ))
+                .with_children(|panel| {
+                    menu::lintel(panel, kit, tr("dock.title"));
+                    panel.spawn((
+                        KitText::new(tr("dock.title"), ui_kit::TEXT).shadow(ui_kit::INK),
+                        DockTitle,
+                    ));
+                    panel.spawn((
+                        KitText::new(Localized::empty(), ui_kit::TEXT).shadow(ui_kit::INK),
+                        DockLine,
+                    ));
+                    let row = Node {
+                        column_gap: px(6),
+                        flex_wrap: FlexWrap::Wrap,
+                        ..default()
+                    };
+                    panel.spawn((row.clone(), PumpRow)).with_children(|row| {
+                        for action in Action::ALL {
+                            button(row, kit, action.text(), DockButton::Act(action));
+                        }
+                    });
+                    panel.spawn((row, GantryRow)).with_children(|row| {
+                        for (key, along, across) in [
+                            ("gantry.landward", -1, 0),
+                            ("gantry.seaward", 1, 0),
+                            ("gantry.near", 0, -1),
+                            ("gantry.far", 0, 1),
+                        ] {
+                            button(row, kit, tr(key), DockButton::Move(along, across));
+                        }
+                    });
+                    panel.spawn((
+                        KitText::new(Localized::empty(), ui_kit::TEXT).shadow(ui_kit::INK),
+                        DockSaid,
+                    ));
+                });
+        });
+}
+
+fn button(parent: &mut ChildSpawnerCommands, kit: &UiKit, text: Localized, act: DockButton) {
+    parent
+        .spawn((ui_kit::plaque(kit, Set::Stone, 70.0), act))
+        .with_children(|b| {
+            b.spawn(ui_kit::plaque_label(Set::Stone, text));
+        });
+}
+
+/// The built pump house or gantry of a finished shipyard the eye is on,
+/// within reach: its site, and whether it is the gantry.
+fn aimed(
+    sites: &Sites,
+    data: &PlannerData,
+    built: &BTreeMap<u64, pbd_core::building::Piece>,
+    eye: Vec3,
+    look: Vec3,
+) -> Option<(u64, bool, bool)> {
+    let mut best: Option<(f32, (u64, bool, bool))> = None;
+    for &id in sites.by_id.keys() {
+        let Some(yard) = Yard::of(sites, &data.presets, id) else {
+            continue;
+        };
+        for (part, gantry) in [(Part::PumpHouse, false), (Part::Gantry, true)] {
+            let Some(piece) = yard.built(built, part) else {
+                continue;
+            };
+            let Some(at) = super::build_mode::reference(&piece) else {
+                continue;
+            };
+            let to = at - eye;
+            if to.length() > REACH_M || to.normalize_or_zero().dot(look) < 0.85 {
+                continue;
+            }
+            let score = to.length();
+            if best.as_ref().is_none_or(|(s, _)| score < *s) {
+                best = Some((score, (id, gantry, yard.working(built))));
+            }
+        }
+    }
+    best.map(|(_, a)| a)
+}
+
+/// F on a finished yard's pump house or gantry lever opens the panel; on
+/// an unfinished one, says why not.
+#[allow(clippy::too_many_arguments)]
+pub fn open(
+    keys: Res<ButtonInput<KeyCode>>,
+    time: Res<Time>,
+    mut screen: ResMut<Screen>,
+    walking: Option<Res<pbd_app::walking::WalkingReadout>>,
+    cameras: Query<(&GlobalTransform, &Camera), With<Camera3d>>,
+    frame: Option<Res<PlanetRenderFrame>>,
+    (sites, data, builds): (Res<Sites>, Res<PlannerData>, Res<pbd_app::builds::Builds>),
+    save: Option<Res<WorldSave>>,
+    mut interact: ResMut<Interact>,
+    mut panel: ResMut<DockPanel>,
+    mut note: ResMut<FarmNote>,
+) {
+    let on_foot = walking.is_some_and(|w| w.active && w.captured) && *screen == Screen::Playing;
+    let Some(save) = save else {
+        return;
+    };
+    if !on_foot {
+        return;
+    }
+    let Some((camera, _)) = cameras.iter().find(|(_, c)| c.is_active) else {
+        return;
+    };
+    let eye = pbd_app::render_origin::local_of(frame.as_deref(), camera.translation());
+    let look = camera.forward().as_vec3();
+    let Some((site, gantry, working)) = aimed(&sites, &data, &builds.pieces, eye, look) else {
+        return;
+    };
+    let name = tr(if gantry {
+        "build.piece.gantry-crane"
+    } else {
+        "build.piece.pump-house"
+    });
+    interact.offer(Offer::new(Act::Work, name));
+    if !keys.just_pressed(KeyCode::KeyF) || !pbd_app::interact::may(Some(&interact), Reader::Yard)
+    {
+        return;
+    }
+    if !working {
+        note.say(
+            time.elapsed_secs(),
+            pbd_core::building::dock::Refused::Unfinished.text(),
+        );
+        return;
+    }
+    let place = Yard::of(&sites, &data.presets, site).map(|yard| {
+        let travel = Travel::of(&yard.laid.layout);
+        dock_of(&save, site)
+            .gantry_cm
+            .map_or(Place::parked(travel), |cm| Place::from_cm(cm, travel))
+    });
+    *panel = DockPanel {
+        site: Some(site),
+        gantry,
+        said: None,
+        place,
+        moved: false,
+    };
+    *screen = Screen::Dock;
+    info!("DOCK panel open on site {site}{}", if gantry { " (gantry)" } else { "" });
+}
+
+/// A pump house button pressed: the core's rule on the dock, the record
+/// written, or the refusal said.
+#[allow(clippy::too_many_arguments)]
+pub fn press(
+    screen: Res<Screen>,
+    buttons: Query<(&Interaction, &DockButton), Changed<Interaction>>,
+    mut panel: ResMut<DockPanel>,
+    (sites, data, builds): (Res<Sites>, Res<PlannerData>, Res<pbd_app::builds::Builds>),
+    fine: Option<Res<PlanetFine>>,
+    save: Option<ResMut<WorldSave>>,
+) {
+    let (Some(fine), Some(mut save)) = (fine, save) else {
+        return;
+    };
+    if *screen != Screen::Dock {
+        return;
+    }
+    let Some(site) = panel.site else {
+        return;
+    };
+    for (interaction, button) in &buttons {
+        let (Interaction::Pressed, DockButton::Act(action)) = (*interaction, *button) else {
+            continue;
+        };
+        let Some(yard) = Yard::of(&sites, &data.presets, site) else {
+            continue;
+        };
+        let basin = yard.basin();
+        let refused = {
+            let cells = Cells::new(&fine, &save, basin.iter().map(|&(c, _)| c));
+            let materials: BTreeMap<(u32, u16), pbd_core::terrain::Material> = basin
+                .iter()
+                .filter_map(|&(c, l)| Some(((c, l), cells.material(c, l)?)))
+                .collect();
+            let read = move |c: u32, l: u16| materials.get(&(c, l)).copied();
+            pbd_app::dock::act(&mut save, &yard, &builds.pieces, action, &read).err()
+        };
+        panel.said = refused.map(|r| r.text());
+    }
+}
+
+/// While the panel is open on the gantry: each held button drives it, by
+/// the core's speeds and limits.
+pub fn drive_gantry(
+    screen: Res<Screen>,
+    time: Res<Time>,
+    buttons: Query<(&Interaction, &DockButton)>,
+    mut panel: ResMut<DockPanel>,
+    (sites, data): (Res<Sites>, Res<PlannerData>),
+    mut places: ResMut<GantryPlaces>,
+) {
+    if *screen != Screen::Dock || !panel.gantry {
+        return;
+    }
+    let (Some(site), Some(place)) = (panel.site, panel.place) else {
+        return;
+    };
+    let mut lever = Lever::default();
+    for (interaction, button) in &buttons {
+        if let (Interaction::Pressed, DockButton::Move(along, across)) = (*interaction, *button) {
+            lever.along += along;
+            lever.across += across;
+        }
+    }
+    if lever == Lever::default() {
+        return;
+    }
+    let Some(yard) = Yard::of(&sites, &data.presets, site) else {
+        return;
+    };
+    let travel = Travel::of(&yard.laid.layout);
+    let now = gantry::drive(place, lever, time.delta_secs(), yard.preset, travel);
+    if now != place {
+        panel.place = Some(now);
+        panel.moved = true;
+        places.0.insert(site, now);
+    }
+}
+
+/// The panel's words: its title, the dock's state, the refusal; the pump
+/// row or the gantry row shown. Shutting it keeps the gantry where it was
+/// left, in the dock's record.
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
+pub fn paint(
+    screen: Res<Screen>,
+    mut panel: ResMut<DockPanel>,
+    (sites, data): (Res<Sites>, Res<PlannerData>),
+    fine: Option<Res<PlanetFine>>,
+    save: Option<ResMut<WorldSave>>,
+    mut texts: ParamSet<(
+        Query<&mut KitText, With<DockTitle>>,
+        Query<&mut KitText, With<DockLine>>,
+        Query<&mut KitText, With<DockSaid>>,
+    )>,
+    mut rows: Query<(&mut Node, Has<PumpRow>), Or<(With<PumpRow>, With<GantryRow>)>>,
+    mut since: Local<f32>,
+    time: Res<Time>,
+) {
+    let (Some(fine), Some(mut save)) = (fine, save) else {
+        return;
+    };
+    let Some(site) = panel.site else {
+        return;
+    };
+    if *screen != Screen::Dock {
+        if panel.gantry
+            && panel.moved
+            && let Some(place) = panel.place
+        {
+            let mut body = dock_of(&save, site);
+            body.gantry_cm = Some(place.to_cm());
+            if store_dock(&mut save, site, &body) {
+                info!("DOCK gantry of site {site} left at {:?}", place.to_cm());
+            }
+        }
+        *panel = DockPanel::default();
+        return;
+    }
+    for (mut node, pump) in &mut rows {
+        let show = pump != panel.gantry;
+        let display = if show { Display::Flex } else { Display::None };
+        if node.display != display {
+            node.display = display;
+        }
+    }
+    let set = |text: &mut KitText, to: Localized| {
+        if text.text != to {
+            text.text = to;
+        }
+    };
+    for mut t in &mut texts.p0() {
+        set(
+            &mut t,
+            tr(if panel.gantry {
+                "gantry.title"
+            } else {
+                "dock.title"
+            }),
+        );
+    }
+    for mut t in &mut texts.p2() {
+        set(&mut t, panel.said.clone().unwrap_or_else(Localized::empty));
+    }
+    // The dock's state, read again four times a second.
+    *since += time.delta_secs();
+    if *since < 0.25 {
+        return;
+    }
+    *since = 0.0;
+    let Some(yard) = Yard::of(&sites, &data.presets, site) else {
+        return;
+    };
+    let basin = yard.basin();
+    let cells = Cells::new(&fine, &save, basin.iter().map(|&(c, _)| c));
+    let state = pbd_app::dock::state_of(&yard, &save, &|c, l| cells.material(c, l));
+    for mut t in &mut texts.p1() {
+        set(&mut t, state.text());
+    }
+    let _ = &mut panel;
+}
+
+/// A yard's drawn gantry or lamp.
+#[derive(Component)]
+pub struct YardView {
+    site: u64,
+    lamp: Option<u32>,
+}
+
+/// The gantry's moving parts: across the dock by their transforms.
+#[derive(Component)]
+pub struct Trolley {
+    site: u64,
+}
+
+/// The yard's baked props for the gantry and the lamps, by part: the
+/// frame, the trolley, the hook and the lamp.
+#[derive(Resource, Default)]
+pub struct YardLooks {
+    parts: BTreeMap<&'static str, Vec<(Handle<Mesh>, Handle<StandardMaterial>)>>,
+}
+
+/// Which of the yard's parts a baked mesh is drawn as: the gantry's
+/// trolley and hook move, the rest of it stands; a coping lamp stands.
+pub fn part_of_mesh(name: &str) -> Option<&'static str> {
+    if name.starts_with("gantry_trolley") {
+        Some("trolley")
+    } else if name.starts_with("gantry_hook") {
+        Some("hook")
+    } else if name.starts_with("gantry") {
+        Some("gantry")
+    } else if name.starts_with("coping_lamp") {
+        Some("lamp")
+    } else {
+        None
+    }
+}
+
+/// Load the gantry's and the lamps' meshes once from the committed bake.
+pub fn load_looks(
+    mut commands: Commands,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+    assets: Res<AssetServer>,
+) {
+    let Ok(baked) = pbd_app::builds::committed_props() else {
+        commands.insert_resource(YardLooks::default());
+        return;
+    };
+    let mut parts: BTreeMap<&'static str, Vec<_>> = BTreeMap::new();
+    for (name, (mesh, row)) in baked {
+        let Some(part) = part_of_mesh(&name) else {
+            continue;
+        };
+        let material = materials.add(StandardMaterial {
+            base_color_texture: Some(pbd_app::towns::texture(&assets, &row.texture)),
+            perceptual_roughness: 0.9,
+            ..default()
+        });
+        parts
+            .entry(part)
+            .or_default()
+            .push((meshes.add(mesh.to_mesh()), material));
+    }
+    commands.insert_resource(YardLooks { parts });
+}
+
+/// A cell's up and its point at `layer`, planet-local.
+fn foot(cell: u32, layer: u16) -> Option<(Vec3, Vec3)> {
+    let up = pbd_core::cell_key::key_direction(cell)?;
+    let r = planet_radius() + pbd_core::column::layer_altitude(usize::from(layer));
+    Some((up, up * r))
+}
+
+/// Where a yard's gantry stands, planet-local: its beam's middle, its up,
+/// its way along the rails, and the trolley's offset across the beam from
+/// the middle, metres.
+fn gantry_pose(yard: &Yard, place: Place) -> Option<(Vec3, Vec3, Vec3, f32)> {
+    let plan = yard.site.body.shipyard.as_ref()?;
+    let top = yard.preset.top(plan.sea);
+    let rails = yard.laid.layout.rails();
+    let far = yard.laid.layout.far_row();
+    let row_ends = |row: &Vec<(i32, i32)>| -> Option<(Vec3, Vec3)> {
+        let a = foot(yard.laid.key(*row.first()?), top)?.1;
+        let b = foot(yard.laid.key(*row.last()?), top)?.1;
+        Some((a, b))
+    };
+    let far_row = rails.iter().find(|r| r.first().is_some_and(|c| c.1 == far))?;
+    let near_row = rails.iter().find(|r| r.first().is_some_and(|c| c.1 != far))?;
+    let travel = Travel::of(&yard.laid.layout);
+    let t = if travel.along_m > 0.0 {
+        place.along_m / travel.along_m
+    } else {
+        0.0
+    };
+    let (fa, fb) = row_ends(far_row)?;
+    let (na, nb) = row_ends(near_row)?;
+    let f = fa.lerp(fb, t);
+    let n = na.lerp(nb, t);
+    let mid = (f + n) * 0.5;
+    let up = pbd_core::cell_key::key_direction(yard.laid.key(far_row[0]))?;
+    let along = (fb - fa).normalize_or_zero();
+    let rows = yard.preset.basin_rows as f32;
+    let s = if travel.across_m > 0.0 {
+        place.across_m / travel.across_m
+    } else {
+        0.5
+    };
+    // The basin's outer rows stand a row in from each rail.
+    let world_s = (1.0 + s * (rows - 1.0)) / (rows + 1.0);
+    let across = (world_s - 0.5) * n.distance(f);
+    Some((mid, up, along, across))
+}
+
+/// Draw each near finished yard's gantry at its place and its coping
+/// lamps, and move the trolleys across.
+#[allow(clippy::too_many_arguments)]
+pub fn show(
+    mut commands: Commands,
+    looks: Option<Res<YardLooks>>,
+    (sites, data, builds): (Res<Sites>, Res<PlannerData>, Res<pbd_app::builds::Builds>),
+    save: Option<Res<WorldSave>>,
+    cameras: Query<(&GlobalTransform, &Camera), With<Camera3d>>,
+    frame: Option<Res<PlanetRenderFrame>>,
+    mut places: ResMut<GantryPlaces>,
+    mut views: Query<(Entity, &YardView, &mut Transform), Without<Trolley>>,
+    mut trolleys: Query<(&Trolley, &mut Transform), Without<YardView>>,
+) {
+    let (Some(looks), Some(save)) = (looks, save) else {
+        return;
+    };
+    let Some(eye) = cameras
+        .iter()
+        .find(|(_, c)| c.is_active)
+        .map(|(t, _)| pbd_app::render_origin::local_of(frame.as_deref(), t.translation()))
+    else {
+        return;
+    };
+    let drawn = |p: Vec3| pbd_app::render_origin::drawn_of(frame.as_deref(), p);
+    // What should stand: each near yard's gantry once built, and its lamps
+    // once it works.
+    let mut wanted: BTreeMap<(u64, Option<u32>), (Vec3, Quat, f32)> = BTreeMap::new();
+    for &id in sites.by_id.keys() {
+        let Some(yard) = Yard::of(&sites, &data.presets, id) else {
+            continue;
+        };
+        let Some(origin) = foot(yard.site.body.chart.origin, 0) else {
+            continue;
+        };
+        if origin.1.distance(eye) > SHOWN_M {
+            continue;
+        }
+        if yard.built(&builds.pieces, Part::Gantry).is_some() {
+            let travel = Travel::of(&yard.laid.layout);
+            let place = *places.0.entry(id).or_insert_with(|| {
+                dock_of(&save, id)
+                    .gantry_cm
+                    .map_or(Place::parked(travel), |cm| Place::from_cm(cm, travel))
+            });
+            if let Some((mid, up, along, across)) = gantry_pose(&yard, place) {
+                let rotation = Quat::from_mat3(&Mat3::from_cols(
+                    up.cross(along).normalize_or_zero(),
+                    up,
+                    along,
+                ));
+                wanted.insert((id, None), (mid, rotation, across));
+            }
+        }
+        if yard.working(&builds.pieces) {
+            for (cell, layer) in yard.lamps() {
+                if let Some((up, at)) = foot(cell, layer) {
+                    wanted.insert(
+                        (id, Some(cell)),
+                        (at, Quat::from_rotation_arc(Vec3::Y, up), 0.0),
+                    );
+                }
+            }
+        }
+    }
+    for (entity, view, mut transform) in &mut views {
+        match wanted.remove(&(view.site, view.lamp)) {
+            Some((at, rotation, across)) => {
+                transform.translation = drawn(at);
+                transform.rotation = rotation;
+                if view.lamp.is_none() {
+                    for (t, mut tt) in &mut trolleys {
+                        if t.site == view.site {
+                            tt.translation.x = across;
+                        }
+                    }
+                }
+            }
+            None => commands.entity(entity).despawn(),
+        }
+    }
+    for ((site, lamp), (at, rotation, across)) in wanted {
+        let mut root = commands.spawn((
+            Transform::from_translation(drawn(at)).with_rotation(rotation),
+            Visibility::default(),
+            LitByField,
+            LitLikeTerrain,
+            YardView { site, lamp },
+        ));
+        root.with_children(|parent| {
+            let still = if lamp.is_some() { "lamp" } else { "gantry" };
+            for (mesh, material) in looks.parts.get(still).into_iter().flatten() {
+                parent.spawn((Mesh3d(mesh.clone()), MeshMaterial3d(material.clone())));
+            }
+            if lamp.is_none() {
+                for part in ["trolley", "hook"] {
+                    for (mesh, material) in looks.parts.get(part).into_iter().flatten() {
+                        parent.spawn((
+                            Mesh3d(mesh.clone()),
+                            MeshMaterial3d(material.clone()),
+                            Transform::from_xyz(across, 0.0, 0.0),
+                            Trolley { site },
+                        ));
+                    }
+                }
+            }
+        });
+    }
+}
+
+/// The yard's systems.
+pub fn plugin(app: &mut App) {
+    app.init_resource::<DockPanel>()
+        .init_resource::<GantryPlaces>()
+        .add_systems(Startup, load_looks)
+        .add_systems(PostStartup, spawn.after(super::slots::load_icons))
+        .add_systems(
+            Update,
+            (
+                open.in_set(pbd_app::interact::InteractSet::Offer),
+                press,
+                drive_gantry,
+                paint,
+                show,
+            )
+                .chain()
+                .run_if(resource_exists::<PlannerData>)
+                .run_if(resource_exists::<Sites>),
+        );
+}

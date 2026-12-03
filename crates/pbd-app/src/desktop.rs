@@ -11,6 +11,7 @@ mod cpu_times;
 mod cracks;
 mod craft;
 mod digging;
+mod dock;
 mod drops_view;
 mod equipment;
 mod eye_path;
@@ -2092,6 +2093,9 @@ pub fn run(args: &[String]) {
     .add_plugins(furniture::plugin)
     // The building planner and construction sites (`building-planner`).
     .add_plugins(construction::plugin)
+    // A shipyard's dock: its gate and pump (`vehicle-yards` design 11).
+    .add_plugins(pbd_app::dock::plugin)
+    .add_plugins(dock::plugin)
     .add_plugins(power::plugin)
     .add_plugins(town_plan::plugin)
     .add_plugins(growth_tree::plugin)

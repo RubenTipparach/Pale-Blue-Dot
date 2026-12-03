@@ -25,6 +25,7 @@ pub mod combat;
 pub mod compass;
 #[cfg(feature = "desktop")]
 pub mod config;
+pub mod dock;
 pub mod construction;
 #[cfg(feature = "desktop")]
 pub mod controls;

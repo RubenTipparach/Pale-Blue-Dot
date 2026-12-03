@@ -1,0 +1,472 @@
+//! A shipyard's dock in the game (`vehicle-yards` design 11, task 10.2):
+//! its record, its water read from the world, the pump house's actions
+//! through the durable path, the gate as a wall to the water rule, and the
+//! pump draining the basin under the yard's own author. The rules are
+//! `pbd_core::building::dock`, one for single player and the server.
+
+use crate::construction::{SiteShown, Sites};
+use crate::saves::WorldSave;
+use bevy::prelude::*;
+use pbd_core::building::Piece;
+use pbd_core::building::dock::{self, Action, DOCK_KIND, DOCK_SCHEMA, Dock, Refused, State, Water, Works};
+use pbd_core::building::shipyard::{self, Laid, Part, YardPreset};
+use pbd_core::building::{Shape, yard};
+use pbd_core::edits::Edit;
+use pbd_core::records::{Author, Record};
+use pbd_core::terrain::Material;
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::{Arc, RwLock};
+
+/// The edges no water crosses now, by cell key: every shut dock gate's
+/// (design 11). A tier built reads it ([`closed_edges`]); the dock's
+/// systems write it.
+static CLOSED: RwLock<Option<Arc<BTreeSet<(u32, u32)>>>> = RwLock::new(None);
+
+/// The closed edges as they stand: what a tier is built with.
+pub fn closed_edges() -> Arc<BTreeSet<(u32, u32)>> {
+    CLOSED
+        .read()
+        .ok()
+        .and_then(|c| c.clone())
+        .unwrap_or_default()
+}
+
+fn set_closed(closed: Arc<BTreeSet<(u32, u32)>>) {
+    if let Ok(mut c) = CLOSED.write() {
+        *c = Some(closed);
+    }
+}
+
+/// The finished shipyards' coping lamps, `(key, layer)` in order: what a
+/// tier lights from dusk to dawn.
+static LAMPS: RwLock<Option<Arc<Vec<(u32, u16)>>>> = RwLock::new(None);
+
+/// The coping lamps as they stand: what a tier is built with.
+pub fn yard_lamps() -> Arc<Vec<(u32, u16)>> {
+    LAMPS.read().ok().and_then(|c| c.clone()).unwrap_or_default()
+}
+
+fn set_lamps(lamps: Arc<Vec<(u32, u16)>>) {
+    if let Ok(mut c) = LAMPS.write() {
+        *c = Some(lamps);
+    }
+}
+
+/// The dock's record of site `site`: none reads as shut and parked.
+pub fn dock_of(save: &WorldSave, site: u64) -> Dock {
+    save.records
+        .get(DOCK_KIND, site)
+        .and_then(|r| r.read::<Dock>())
+        .unwrap_or_default()
+}
+
+/// Write the dock's record as the player's, through the durable path.
+pub fn store_dock(save: &mut WorldSave, site: u64, body: &Dock) -> bool {
+    if save
+        .store(
+            &Author::Player(0),
+            vec![Record::of(DOCK_KIND, site, DOCK_SCHEMA, body)],
+        )
+        .is_none()
+    {
+        return false;
+    }
+    save.note_record_kinds(&[(DOCK_KIND, DOCK_SCHEMA)]);
+    true
+}
+
+/// The author of a yard's own changes: its pump.
+pub fn yard_author(site: u64) -> Author {
+    Author::World {
+        process: "yard".into(),
+        kind: pbd_core::building::site::SITE_RECORD.into(),
+        id: site,
+    }
+}
+
+/// A shipyard site laid where it stands: its preset and its cells.
+pub struct Yard<'a> {
+    pub id: u64,
+    pub site: &'a SiteShown,
+    pub preset: &'a YardPreset,
+    pub laid: Laid,
+}
+
+impl<'a> Yard<'a> {
+    /// The shipyard `id` of `sites`, if it is one and lays.
+    pub fn of(sites: &'a Sites, presets: &'a pbd_core::building::presets::Presets, id: u64) -> Option<Self> {
+        let site = sites.by_id.get(&id)?;
+        let plan = site.body.shipyard.as_ref()?;
+        let preset = presets.yard(&plan.preset)?;
+        let cells = shipyard::plan_cells(&site.patch, preset, site.body.chart.origin, site.body.chart.turn)?;
+        let laid = shipyard::lay(preset, &cells).ok()?;
+        Some(Yard {
+            id,
+            site,
+            preset,
+            laid,
+        })
+    }
+
+    pub fn pieces(&self) -> impl Iterator<Item = &Piece> + Clone {
+        self.site.charted.iter().map(|(_, p)| p)
+    }
+
+    /// Whether every piece of it is built: its gate and pump work.
+    pub fn working(&self, built: &BTreeMap<u64, Piece>) -> bool {
+        let progress = pbd_core::building::site::progress(
+            &self.site.charted,
+            self.site.body.marked.len(),
+            built,
+        );
+        let stage = yard::stage(self.pieces(), built);
+        yard::working(&self.site.body, &progress, stage).is_some()
+    }
+
+    /// The built piece of `part`, if one stands.
+    pub fn built(&self, built: &BTreeMap<u64, Piece>, part: Part) -> Option<Piece> {
+        self.pieces()
+            .find(|p| yard::part_of(p) == Some(part) && pbd_core::building::site::is_built(built, p))
+            .cloned()
+    }
+
+    /// The basin's water cells, `(cell, layer)`.
+    pub fn basin(&self) -> Vec<(u32, u16)> {
+        let plan = self.site.body.shipyard.as_ref().expect("a shipyard");
+        dock::basin_cells(self.preset, plan, &self.laid)
+    }
+
+    /// The basin's water, each cell read by `material`.
+    pub fn water(&self, material: &impl Fn(u32, u16) -> Option<Material>) -> Water {
+        Water::of(
+            self.basin()
+                .into_iter()
+                .map(|(c, l)| material(c, l).unwrap_or(Material::Stone)),
+        )
+    }
+
+    /// Its coping lamps, `(key, layer)`: on the coping's layer.
+    pub fn lamps(&self) -> Vec<(u32, u16)> {
+        let plan = self.site.body.shipyard.as_ref().expect("a shipyard");
+        let top = self.preset.top(plan.sea);
+        self.laid
+            .layout
+            .lamps(self.preset.lamp_every_cells)
+            .into_iter()
+            .map(|c| (self.laid.key(c), top))
+            .collect()
+    }
+
+    /// The gate's and the mouth's cells from the floor to the sea: where the
+    /// rule is started when the gate lets water through.
+    pub fn gate_cells(&self) -> Vec<(u32, u16)> {
+        let plan = self.site.body.shipyard.as_ref().expect("a shipyard");
+        let floor = self.preset.floor(plan.sea);
+        let mut keys: BTreeSet<u32> = BTreeSet::new();
+        for (a, b) in self.laid.gate_edges() {
+            keys.insert(a);
+            keys.insert(b);
+        }
+        keys.into_iter()
+            .flat_map(|k| (floor..=plan.sea).map(move |l| (k, l)))
+            .collect()
+    }
+}
+
+/// The dock's state now.
+pub fn state_of(
+    yard: &Yard,
+    save: &WorldSave,
+    material: &impl Fn(u32, u16) -> Option<Material>,
+) -> State {
+    dock::state(dock_of(save, yard.id).works, yard.water(material))
+}
+
+/// The pump house panel's action on shipyard `site`: the core's rule, and
+/// on its yes the dock's record written as the player's. The works after,
+/// or why not.
+pub fn act(
+    save: &mut WorldSave,
+    yard: &Yard,
+    built: &BTreeMap<u64, Piece>,
+    action: Action,
+    material: &impl Fn(u32, u16) -> Option<Material>,
+) -> Result<Works, Refused> {
+    let mut body = dock_of(save, yard.id);
+    let works = dock::act(yard.working(built), body.works, yard.water(material), action)?;
+    body.works = works;
+    if !store_dock(save, yard.id, &body) {
+        return Err(Refused::Unfinished);
+    }
+    info!("DOCK {} {action:?}: {works:?}", yard.id);
+    Ok(works)
+}
+
+/// The pump's next `n` cells taken out of a draining dock: edits to air,
+/// journaled under the yard's author. The edits taken, empty if none or
+/// the save refused them.
+pub fn pump(
+    save: &mut WorldSave,
+    yard: &Yard,
+    n: usize,
+    material: &impl Fn(u32, u16) -> Option<Material>,
+) -> Vec<Edit> {
+    if n == 0 {
+        return Vec::new();
+    }
+    let wet = yard
+        .basin()
+        .into_iter()
+        .filter(|&(c, l)| material(c, l).is_some_and(Material::is_water));
+    let edits: Vec<Edit> = dock::pump(wet, n)
+        .into_iter()
+        .map(|(cell, layer)| Edit {
+            cell,
+            layer,
+            material: Material::Air,
+        })
+        .collect();
+    if edits.is_empty() || !save.accept_water_by(&yard_author(yard.id), &edits) {
+        return Vec::new();
+    }
+    edits
+}
+
+/// Every finished shipyard's coping lamps, `(key, layer)` in order: one
+/// every `lamp_every_cells` rail cells, at the coping's layer.
+pub fn lamps(
+    sites: &Sites,
+    presets: &pbd_core::building::presets::Presets,
+    built: &BTreeMap<u64, Piece>,
+) -> Vec<(u32, u16)> {
+    let mut out = Vec::new();
+    for &id in sites.by_id.keys() {
+        let Some(yard) = Yard::of(sites, presets, id) else {
+            continue;
+        };
+        if !yard.working(built) {
+            continue;
+        }
+        out.extend(yard.lamps());
+    }
+    out.sort_unstable();
+    out.dedup();
+    out
+}
+
+/// Every shut dock gate's edges, and the cells to queue where a gate lets
+/// the sea through.
+pub fn gates(
+    save: &WorldSave,
+    sites: &Sites,
+    presets: &pbd_core::building::presets::Presets,
+    built: &BTreeMap<u64, Piece>,
+) -> (BTreeSet<(u32, u32)>, Vec<(u32, u16)>) {
+    let mut closed = BTreeSet::new();
+    let mut open = Vec::new();
+    for &id in sites.by_id.keys() {
+        let Some(yard) = Yard::of(sites, presets, id) else {
+            continue;
+        };
+        let works = dock_of(save, id).works;
+        let gate = yard.built(built, Part::Gate).is_some();
+        closed.extend(dock::closed_edges(&yard.laid, gate, works));
+        if gate && works.passes() {
+            open.extend(yard.gate_cells());
+        }
+    }
+    (closed, open)
+}
+
+/// The materials of a yard's cells: from the tier where it holds them,
+/// else from the save's edits. Found once, so a whole basin is read in one
+/// pass over the tier.
+pub struct Reader<'a> {
+    fine: &'a crate::planet::PlanetFine,
+    save: &'a WorldSave,
+    records: std::collections::HashMap<u32, usize>,
+}
+
+impl<'a> Reader<'a> {
+    pub fn new(
+        fine: &'a crate::planet::PlanetFine,
+        save: &'a WorldSave,
+        cells: impl IntoIterator<Item = u32>,
+    ) -> Self {
+        let want: std::collections::HashSet<u32> = cells.into_iter().collect();
+        let records = fine
+            .set
+            .finest_records()
+            .iter()
+            .enumerate()
+            .filter(|(_, c)| want.contains(&c.key()))
+            .map(|(i, c)| (c.key(), i))
+            .collect();
+        Reader {
+            fine,
+            save,
+            records,
+        }
+    }
+
+    pub fn material(&self, cell: u32, layer: u16) -> Option<Material> {
+        if let Some(&record) = self.records.get(&cell)
+            && let Some(column) = self.fine.set.columns.column(record)
+        {
+            return Some(column.material(usize::from(layer)));
+        }
+        self.save
+            .edits
+            .for_cell(cell)
+            .iter()
+            .find(|&&(l, _)| l == layer)
+            .map(|&(_, m)| m)
+    }
+}
+
+/// What the gates last were, so a tier is told only on a change.
+#[derive(Resource, Default)]
+pub struct DockGates {
+    stamp: Option<(u64, usize, u64, usize)>,
+    closed: Arc<BTreeSet<(u32, u32)>>,
+    /// Each draining dock's part of a cell carried to the next frame.
+    carry: BTreeMap<u64, f32>,
+}
+
+/// Keep the closed edges in step with the docks' records and gate pieces,
+/// and tell the tier when they change: a gate let open has the sea's cells
+/// queued for the rule.
+pub fn follow_gates(
+    save: Option<Res<WorldSave>>,
+    sites: Res<Sites>,
+    data: Res<crate::construction::PlannerData>,
+    builds: Res<crate::builds::Builds>,
+    fine: Option<ResMut<crate::planet::PlanetFine>>,
+    mut gates: ResMut<DockGates>,
+) {
+    let (Some(save), Some(mut fine)) = (save, fine) else {
+        return;
+    };
+    let docks = save.records.of_kind(DOCK_KIND).map(|r| r.body.len() + 1).sum::<usize>();
+    let stamp = (save.serial(), docks, sites.revision, builds.pieces.len());
+    if gates.stamp == Some(stamp) {
+        return;
+    }
+    gates.stamp = Some(stamp);
+    let (closed, open) = self::gates(&save, &sites, &data.presets, &builds.pieces);
+    let closed = Arc::new(closed);
+    let lamps = Arc::new(self::lamps(&sites, &data.presets, &builds.pieces));
+    let water = &fine.set.columns.water;
+    let gates_same = closed == gates.closed && open.is_empty() && water.closed == closed;
+    let lamps_same = water.yard_lamps == lamps;
+    set_closed(closed.clone());
+    set_lamps(lamps.clone());
+    gates.closed = closed.clone();
+    if gates_same && lamps_same {
+        return;
+    }
+    let mut set = (*fine.set).clone();
+    if !gates_same {
+        set.gate_changed(closed, &open);
+    }
+    if !lamps_same {
+        set.yard_lamps_changed(lamps);
+    }
+    fine.set = Arc::new(set);
+    fine.version += 1;
+}
+
+/// Each draining dock's pump: `pump_cells_per_s` cells a second out of the
+/// basin while its works are Drain and the yard works, each written to the
+/// tier without queueing the rule.
+pub fn run_pumps(
+    time: Res<Time>,
+    save: Option<ResMut<WorldSave>>,
+    sites: Res<Sites>,
+    data: Res<crate::construction::PlannerData>,
+    builds: Res<crate::builds::Builds>,
+    fine: Option<ResMut<crate::planet::PlanetFine>>,
+    contact: Option<ResMut<crate::planet::PlanetContact>>,
+    mut gates: ResMut<DockGates>,
+) {
+    let (Some(mut save), Some(mut fine), Some(mut contact)) = (save, fine, contact) else {
+        return;
+    };
+    let draining: Vec<u64> = save
+        .records
+        .of_kind(DOCK_KIND)
+        .filter(|r| r.read::<Dock>().is_some_and(|d| d.works == Works::Drain))
+        .map(|r| r.id)
+        .collect();
+    if draining.is_empty() {
+        gates.carry.clear();
+        return;
+    }
+    let dt = time.delta_secs();
+    let mut all = Vec::new();
+    for id in draining {
+        let Some(yard) = Yard::of(&sites, &data.presets, id) else {
+            continue;
+        };
+        if !yard.working(&builds.pieces) {
+            continue;
+        }
+        let carry = gates.carry.entry(id).or_insert(0.0);
+        let n = dock::pumped(yard.preset.pump_cells_per_s, dt, carry);
+        let basin = yard.basin();
+        let reader = Reader::new(&fine, &save, basin.iter().map(|&(c, _)| c));
+        let wet: Vec<(u32, u16)> = basin
+            .into_iter()
+            .filter(|&(c, l)| reader.material(c, l).is_some_and(Material::is_water))
+            .collect();
+        let taken = dock::pump(wet, n);
+        if taken.is_empty() {
+            continue;
+        }
+        let edits: Vec<Edit> = taken
+            .into_iter()
+            .map(|(cell, layer)| Edit {
+                cell,
+                layer,
+                material: Material::Air,
+            })
+            .collect();
+        if save.accept_water_by(&yard_author(id), &edits) {
+            all.extend(edits);
+        }
+    }
+    if all.is_empty() {
+        return;
+    }
+    let mut set = (*fine.set).clone();
+    let mut written = 0;
+    for edit in all {
+        if set.apply_pumped(edit) == crate::planet::Applied::Written {
+            written += 1;
+        }
+    }
+    if written == 0 {
+        return;
+    }
+    set.finish_edits_later();
+    let set = Arc::new(set);
+    contact.set_fine(&set);
+    fine.set = set;
+    fine.version += 1;
+}
+
+/// The dock's systems.
+pub fn plugin(app: &mut App) {
+    app.init_resource::<DockGates>().add_systems(
+        Update,
+        (follow_gates, run_pumps)
+            .chain()
+            .run_if(resource_exists::<crate::planet::PlanetFine>)
+            .run_if(resource_exists::<crate::construction::PlannerData>)
+            .run_if(resource_exists::<Sites>)
+            .run_if(resource_exists::<crate::builds::Builds>),
+    );
+}
+
+#[cfg(test)]
+mod tests;

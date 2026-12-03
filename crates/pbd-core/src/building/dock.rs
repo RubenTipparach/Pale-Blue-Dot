@@ -143,6 +143,10 @@ impl Action {
             Action::ShutGate => "dock.action.shut",
         }
     }
+
+    pub fn text(self) -> Localized {
+        tr(self.key())
+    }
 }
 
 /// Why the pump house will not do it.

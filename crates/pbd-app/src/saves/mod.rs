@@ -1735,10 +1735,19 @@ impl WorldSave {
     /// the player dug is what water does, not the world undoing the player.
     /// `false`, writing nothing, once the writer has failed.
     pub fn accept_water(&mut self, edits: &[Edit]) -> bool {
+        self.accept_water_by(&water_author(), edits)
+    }
+
+    /// Water moved by a world process other than the rule, under its own
+    /// author: a shipyard's pump draining its dock (`vehicle-yards` design
+    /// 11), journaled as the water's own changes are, since the pump only
+    /// ever takes water out. `false`, writing nothing, once the writer has
+    /// failed.
+    pub fn accept_water_by(&mut self, author: &Author, edits: &[Edit]) -> bool {
         if self.writer.failure().is_some() {
             return false;
         }
-        let author = water_author();
+        let author = author.clone();
         for &edit in edits {
             self.edits.set(edit);
             self.ledger.accept(edit, &self.edits);

@@ -780,6 +780,55 @@ impl FineSet {
         }
     }
 
+    /// A dock pump's cell drained (`vehicle-yards` design 11): written as
+    /// [`FineSet::apply`] writes an edit, but the water rule is not queued
+    /// for it, so the water beside a part-drained layer does not renew the
+    /// cell the pump took. A cell the tier does not hold is left to the next
+    /// build, which reads the edits.
+    pub fn apply_pumped(&mut self, edit: pbd_core::edits::Edit) -> Applied {
+        let Some(record) = self.levels[3].iter().position(|c| c.key() == edit.cell) else {
+            return Applied::Beyond;
+        };
+        if self.columns.column(record).is_none() {
+            return Applied::Beyond;
+        }
+        if !self
+            .columns
+            .set_layer(record, usize::from(edit.layer), edit.material)
+        {
+            return Applied::Unchanged;
+        }
+        self.columns.repack(record);
+        for &neighbor in self.finest_neighbors[record].iter() {
+            if neighbor != u32::MAX {
+                self.columns.repack(neighbor as usize);
+            }
+        }
+        self.reconcile(record);
+        Applied::Written
+    }
+
+    /// A dock gate's edges changed (`vehicle-yards` design 11): the tier
+    /// takes the closed edges, the sea's reach is walked again, and the
+    /// cells `queue` names (the gate's and the mouth's, when it lets water
+    /// through) are queued for the rule, which brings the sea in.
+    pub fn gate_changed(
+        &mut self,
+        closed: std::sync::Arc<std::collections::BTreeSet<(u32, u32)>>,
+        queue: &[(u32, u16)],
+    ) {
+        self.columns.water.closed = closed;
+        self.mark_sea();
+        self.columns.queue_cells(queue);
+    }
+
+    /// The shipyards' coping lamps changed: the tier takes them and its
+    /// light is baked again off the main thread.
+    pub fn yard_lamps_changed(&mut self, lamps: std::sync::Arc<Vec<(u32, u16)>>) {
+        self.columns.water.yard_lamps = lamps;
+        self.finish_edits_later();
+    }
+
     /// After one or more [`FineSet::apply`]: the light re-baked and the sea's
     /// sheet marked, once.
     pub fn finish_edits(&mut self) {

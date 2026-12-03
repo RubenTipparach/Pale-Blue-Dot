@@ -441,6 +441,60 @@ pub fn water_class_at(cell: u32) -> Option<pbd_core::fauna::WaterClass> {
     pbd_core::fauna::water_class(cfg, d, depth, &pbd_core::fauna::WaterLimits::default())
 }
 
+/// A shipyard set out at `cell`, turned `turn` sixths (`vehicle-yards`
+/// design 7, 8): its blueprint laid there, every footprint cell's ground
+/// read by `ground`, and the ocean rule on the mouth's water by `water`.
+/// The site's record body and the mouth's cells, or the first rule it
+/// fails, as its locale key; `None` for the reason where it cannot be read
+/// at all (a footprint cell the tier has not reached). The aerial view's
+/// ghost and its Place, and their test, share it; the planner's own checks
+/// follow it there.
+#[allow(clippy::type_complexity)]
+pub fn yard_set_out(
+    preset: &pbd_core::building::shipyard::YardPreset,
+    cell: u32,
+    turn: u8,
+    sea: u16,
+    mut ground: impl FnMut(u32) -> Option<u16>,
+    water: impl Fn(u32) -> Option<pbd_core::fauna::WaterClass>,
+) -> Result<(SiteBody, Vec<u32>), Option<String>> {
+    use pbd_core::building::shipyard;
+    let direction = pbd_core::cell_key::key_direction(cell).ok_or(None)?;
+    let patch = patch_round(direction, PATCH_REACH_M);
+    let turn = turn % 6;
+    let laid = shipyard::plan_cells(&patch, preset, cell, turn)
+        .and_then(|pc| shipyard::lay(preset, &pc).ok())
+        .ok_or(Some(pbd_core::building::site::Refusal::Chart.key()))?;
+    let footprint = laid.footprint();
+    let ground: BTreeMap<u32, u16> = footprint
+        .iter()
+        .filter_map(|&c| Some((c, ground(c)?)))
+        .collect();
+    if ground.len() < footprint.len() {
+        return Err(None);
+    }
+    let plan = shipyard::ShipyardPlan {
+        preset: preset.id.clone(),
+        sea,
+        ground,
+    };
+    let spec = pbd_core::vehicle::hex_ship::ShipConfig::shipped()
+        .map(|c| c.yard)
+        .unwrap_or(pbd_core::vehicle::hex_ship::site::YardSpec {
+            sea_reach_cells: 1,
+            shore_layers: 2,
+        });
+    let mouth = laid.mouth();
+    pbd_core::vehicle::hex_ship::site::yard_site(
+        &spec,
+        i32::from(sea),
+        plan.ground.values().map(|&g| i32::from(g)),
+        mouth.iter().map(|&c| (1u16, water(c))),
+    )
+    .map_err(|why| Some(why.key().to_string()))?;
+    Ok((shipyard::site_body(preset, plan, cell, turn), mouth))
+}
+
 /// The shipyard dig piece at `cell`'s `layer`, and its site, where one is
 /// set out there and not dug yet (`vehicle-yards` design 10).
 pub fn yard_dig_at(

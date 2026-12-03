@@ -171,6 +171,10 @@ fn each_action_is_refused_with_its_reason() {
     assert_eq!(act(true, Works::Shut, FULL, ShutGate), Err(Refused::Shut));
     assert_eq!(act(true, Works::Open, FULL, ShutGate), Ok(Works::Shut));
     assert_eq!(Refused::FloodFirst.text().to_string(), "Flood the dock first");
+    for a in Action::ALL {
+        assert!(!a.text().to_string().is_empty(), "{a:?}");
+    }
+    assert_eq!(Action::OpenGate.text().to_string(), "Open gate");
     for r in [
         Refused::Unfinished,
         Refused::GateOpen,

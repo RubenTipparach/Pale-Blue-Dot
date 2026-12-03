@@ -138,6 +138,12 @@ pub const DATA_PREFIXES: &[&str] = &[
     // `building::shipyard::tests`).
     "shipyard.stage.",
     "shipyard.refused.",
+    // `vehicle-yards` design 11: the dock's states, the pump house's
+    // actions and their refusals, held as keys (`building::dock::{State,
+    // Action, Refused}`; `building::dock::tests`).
+    "dock.state.",
+    "dock.action.",
+    "dock.refused.",
     "planner.adopted",
     "planner.saved",
     "site.planned_only",
