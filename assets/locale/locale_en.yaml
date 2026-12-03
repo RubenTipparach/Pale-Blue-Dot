@@ -1308,6 +1308,62 @@ item:
     name: steel plate
   tar:
     name: tar
+  ship-keel:
+    name: keel block
+  ship-hull:
+    name: hull block
+  ship-ballast:
+    name: ballast block
+  ship-bulkhead:
+    name: bulkhead
+  ship-deck:
+    name: deck block
+  ship-hold:
+    name: hold space
+  ship-cabin:
+    name: cabin
+  ship-hatch:
+    name: hatch
+  ship-mast:
+    name: mast
+  ship-sail:
+    name: sail
+  ship-rudder:
+    name: rudder
+  ship-helm:
+    name: ship's wheel
+  ship-capstan:
+    name: capstan
+  ship-rail:
+    name: deck rail
+  ship-lantern:
+    name: ship's lantern
+  ship-oar-bench:
+    name: oar bench
+  ship-boiler:
+    name: boiler
+  ship-turbine:
+    name: steam turbine
+  ship-coal-bunker:
+    name: coal bunker
+  ship-funnel:
+    name: funnel
+  ship-diesel:
+    name: diesel engine
+  ship-oil-tank:
+    name: oil tank
+  ship-reactor:
+    name: reactor
+  ship-shielding:
+    name: shielding
+  ship-battery:
+    name: battery bank
+  ship-motor:
+    name: electric motor
+  ship-propeller:
+    name: propeller
+  ship-gangway:
+    name: gangway
   broken-stone-rod:
     name: broken stone rod
   broken-bronze-rod:
@@ -2596,6 +2652,101 @@ dock:
     dry: Already dry
     flood_first: Flood the dock first
     shut: The gate is shut
+ship:
+  builder:
+    title: Ship builder
+    blank: Empty design
+    layer: "Layer {layer}"
+    up: Up
+    down: Down
+    lay: Lay down
+    laid: Laid down
+    have:
+      one: "{count} in the pack"
+      other: "{count} in the pack"
+  preset:
+    launch: Rowing launch
+    sloop: Sloop
+    steam: Steamer
+    oil: Motor ship
+    fission: Atomic ship
+    battery: Electric launch
+    trader: Trader
+    threemaster: Three-master
+  lay:
+    not-dry: Drain the dock first
+    occupied: A ship is on the blocks
+    empty: Lay some blocks first
+    short:
+      one: "Needs {count} more {block}"
+      other: "Needs {count} more {block}"
+  helm:
+    take: Take the helm
+    telegraph: "Telegraph {order}"
+  check:
+    empty: No blocks
+    no-helm: No helm
+    helm-aft: The helm is aft
+    helm-not-on-deck: The helm is not on a deck
+    helm-not-aft: The helm should be aft
+    no-rudder: No rudder
+    rudder-not-hung: The rudder is not hung on the stern
+    rudder-wet: The rudder is in the water
+    rudder-dry: The rudder is out of the water
+    mast-not-stepped: "A mast on layer {layer} is not on the keel"
+    masts-stepped:
+      one: "{count} mast stepped"
+      other: "{count} masts stepped"
+    sinks: "Sinks at {tonnes} t"
+    freeboard: "Freeboard {metres} m"
+    freeboard-low: "Low freeboard, {metres} m"
+    stiff: "Stable, GM {metres} m"
+    tender: "Tender, GM {metres} m"
+    capsizes: "Capsizes, GM {metres} m"
+    loose:
+      one: "{count} block is not joined"
+      other: "{count} blocks are not joined"
+    joined: Every block is joined
+    beam: "Beam {rows} rows, {metres} m"
+    too-narrow: Too narrow
+    sails-unhung:
+      one: "{count} sail is not on a mast"
+      other: "{count} sails are not on a mast"
+    cramped:
+      one: "{count} place is cramped"
+      other: "{count} places are cramped"
+    headroom: No headroom
+    no-gangway: No gangway
+    walk-to-helm:
+      one: "Gangway to helm, {count} place"
+      other: "Gangway to helm, {count} places"
+    helm-unreachable: The helm cannot be reached
+    boiler-half: A boiler needs a turbine
+    reactor-half: A reactor needs a turbine
+    no-coal: No coal bunker
+    no-oil: No oil tank
+    no-battery: No battery
+    no-turbine: No turbine
+    no-propeller: No propeller
+    funnel: Funnel up
+    no-funnel: No funnel
+    reactor-bare:
+      one: "{count} side of the reactor is bare"
+      other: "{count} sides of the reactor are bare"
+    reactor-shielded: The reactor is shielded
+    propeller-dry: The propeller is out of the water
+    propeller-not-aft: The propeller should be aft
+    propeller-no-shaft: The propeller has no engine
+    propellers:
+      one: "{count} propeller"
+      other: "{count} propellers"
+    shaft: "{kw} kW, {speed} m/s"
+    shaft-hours: "{kw} kW, {speed} m/s, {hours} h"
+    oar-benches:
+      one: "{count} oar bench, {kw} kW"
+      other: "{count} oar benches, {kw} kW"
+    fits-dock: Fits the dock
+    too-big-for-dock: Too big for the dock
 gantry:
   title: Gantry crane
   landward: Landward

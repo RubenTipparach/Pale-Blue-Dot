@@ -81,6 +81,14 @@
     yard: (sea_reach_cells: 1, shore_layers: 2),
     // Buoyancy damping against heave, N s/m per m^3 submerged.
     heave_damping: 4000.0,
+    // How a ship answers its helm (vehicle-yards 11.4; recommendation taken,
+    // ask only with screenshots): the rudder hard over turns it
+    // `turn_deg_per_s` at its top speed, its keel takes way across it off
+    // at `sideslip_per_s`, its turning comes to the rudder's at
+    // `answer_per_s`, and the telegraph steps a quarter of full ahead, to
+    // half astern.
+    helm: (turn_deg_per_s: 5.0, sideslip_per_s: 1.2, answer_per_s: 1.5,
+        telegraph_step: 0.25, astern: 0.5),
     // The builder's presets. A layer is five offset rows of cells, bow to
     // the right; the middle row (2) is unshifted and rows an odd step from it
     // sit half a cell toward the bow, as the world's rows do.

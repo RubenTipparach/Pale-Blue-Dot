@@ -231,6 +231,21 @@ select{font:14px var(--body);background:var(--raise);color:var(--ink);border:1px
 @media (pointer:coarse){.aerial .btn{min-height:44px}.aerial .touchkeys{display:block}.aerial .mousekeys{display:none}}
 @media (max-width:480px){.aerial .dbg{font-size:16px}}
 .aerial .reticle{position:absolute;left:50%;top:50%;width:14px;height:14px;margin:-7px 0 0 -7px;pointer-events:none;border-radius:50%;box-shadow:0 0 0 1px rgba(235,247,242,.75)}
+/* the Yards tab: the view first, its controls folded behind one button */
+.yards .stage{background:#0e1424}
+.yards .dbg{font-family:"VT323",ui-monospace,monospace;font-size:20px;line-height:1.1;letter-spacing:.02em;background:rgba(5,15,20,.55);padding:3px 8px;border-radius:3px;max-width:calc(100% - 120px)}
+.ctlbtn{position:absolute;right:8px;top:6px;z-index:2;font-family:var(--display);font-size:14px;letter-spacing:.05em;padding:6px 11px;border-radius:4px;border:1px solid var(--line);background:rgba(10,14,20,.8);color:var(--ink);cursor:pointer}
+.ctlbtn[aria-expanded="true"]{color:var(--amber);border-color:rgba(240,180,60,.55)}
+.ctlbtn:focus-visible{outline:2px solid var(--amber)}
+.builder.yards.folded{grid-template-columns:minmax(0,1fr)}
+.builder.yards.folded > .side{display:none}
+.yards input[type=range]{width:100%;accent-color:var(--amber)}
+.yards .field output{font-family:"VT323",ui-monospace,monospace;font-size:17px;color:var(--ink);letter-spacing:0;text-transform:none;margin-left:6px}
+.ystages{list-style:none;margin:0;padding:0;display:grid;gap:1px;font:18px/1.15 "VT323",ui-monospace,monospace;color:var(--muted)}
+.ystages .on{color:var(--amber)}
+.ystages .done{color:var(--ok)}
+@media (max-width:480px){.yards .dbg{font-size:17px}}
+@media (pointer:coarse){.yards .btn,.ctlbtn{min-height:44px}}
 /* the Town walls tab */
 .walls .stage{background:#0e1424}
 .walls .seg.stages{display:grid;grid-template-columns:repeat(8,1fr);gap:3px;background:none;padding:0}
@@ -256,6 +271,7 @@ select{font:14px var(--body);background:var(--raise);color:var(--ink);border:1px
       <button class="tab" role="tab" data-tab="builder" aria-selected="false">Free building</button>
       <button class="tab" role="tab" data-tab="walls" aria-selected="false">Town walls</button>
       <button class="tab" role="tab" data-tab="aerial" aria-selected="false">Aerial view</button>
+      <button class="tab" role="tab" data-tab="yards" aria-selected="false">Yards</button>
     </nav>
   </header>
 
@@ -393,10 +409,28 @@ select{font:14px var(--body);background:var(--raise);color:var(--ink);border:1px
     </div>
   </section>
 
+  <section class="pane" id="pane-yards" data-pane="yards" hidden aria-label="Yards">
+    <div class="builder site yards" id="ybuilder">
+      <div class="stage">
+        <canvas id="ycv" tabindex="0" aria-label="The yard on the hex ground, built as far as the slider says. Drag to turn the view, right-drag or two fingers to slide it, wheel or pinch to zoom."></canvas>
+        <div class="dbg" id="ytop"></div>
+        <button class="ctlbtn" id="yctl" aria-controls="yside" aria-expanded="true">Controls</button>
+      </div>
+      <aside class="side" id="yside" aria-label="Yards controls">
+        <label class="field"><span>Yard</span><select id="ysel"><option value="shipyard">Shipyard</option><option value="hangar">Hangar</option><option value="airship">Airship hangar</option></select></label>
+        <label class="field"><span>Built <output id="ypct">0%</output></span><input type="range" id="yp" min="0" max="1000" step="1" value="0"></label>
+        <ol class="ystages" id="ystages"></ol>
+        <div class="field"><span>Time</span><div class="seg"><button class="btn" id="ytNight" aria-pressed="true">Night</button><button class="btn" id="ytDay" aria-pressed="false">Day</button></div></div>
+        <label class="field" id="ydockF" hidden><span>Dock</span><select id="ydock"><option value="dry">Dry</option><option value="flooded">Flooded</option><option value="open">Gate open</option></select></label>
+        <div class="keys">Drag to turn &middot; right-drag or two fingers to slide &middot; wheel or pinch to zoom</div>
+      </aside>
+    </div>
+  </section>
+
 </div>
 <dialog class="infomodal" id="modal" aria-labelledby="mtitle">
   <div class="mhead"><b id="mtitle">Hex House Builder (M6)</b><button id="mclose" aria-label="Close">&#x2715;</button></div>
-  <nav class="mnav"><a href="#m-about">About</a><a href="#m-planner">Planner</a><a href="#m-site">Site</a><a href="#m-tune">Tunables</a><a href="#m-free">Free building</a><a href="#m-walls">Town walls</a><a href="#m-aerial">Aerial view</a><a href="#p-h">Pieces</a><a href="#c-h">Checks</a><a href="#q-h">Questions</a></nav>
+  <nav class="mnav"><a href="#m-about">About</a><a href="#m-planner">Planner</a><a href="#m-site">Site</a><a href="#m-tune">Tunables</a><a href="#m-free">Free building</a><a href="#m-walls">Town walls</a><a href="#m-aerial">Aerial view</a><a href="#m-yards">Yards</a><a href="#p-h">Pieces</a><a href="#c-h">Checks</a><a href="#q-h">Questions</a></nav>
   <div class="mbody">
     <h2 id="m-about">About</h2>
     <p>Building on the hex grid, from a plan. The owner, 2026-11-23: <q>Make presets for houses and buildings too. I want the player to be able to design structures and build according to blue prints. That way we avoid the jankiness of free building. Buildings can be modified mid builds in the building planner too. Please mock this up so I can fine tune it.</q> The OpenSpec change is <code>building-planner</code> (phase 3); it builds on <code>player-building</code>, whose build mode is the <b>Free building</b> tab. Everything on this page is proposed, not built.</p>
@@ -533,6 +567,7 @@ select{font:14px var(--body);background:var(--raise);color:var(--ink);border:1px
 <div id="err" hidden></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
 <script src="building/scene-kit.js?v=1"></script>
 <script>
 "use strict";
@@ -1083,6 +1118,7 @@ $("tiers").innerHTML = TIERS.map(([k, t, tx, from, txt]) => `<div class="tier"><
 for (const b of document.querySelectorAll("[data-kit2]")) b.addEventListener("click", () => { $("modal").close(); openTab("builder"); window.__setKit(b.dataset.kit2); });
 
 </script>
-<script src="building/planner.js?v=4"></script>
+<script src="building/planner.js?v=5"></script>
 <script src="building/walls.js?v=1"></script>
 <script src="building/aerial.js?v=1"></script>
+<script src="building/yards.js?v=1"></script>

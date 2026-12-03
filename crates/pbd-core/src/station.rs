@@ -1184,6 +1184,11 @@ impl Default for RecipeFile {
             recipe("tar-logs", "tar-kiln", 20.0, &[("log", 2)], &[("tar", 1)]),
             recipe("tar-coal", "tar-kiln", 15.0, &[("coal", 1)], &[("tar", 1)]),
         ]);
+        // `vehicle-yards` 11.1: a hex ship's blocks.
+        for (code, station, secs, inputs, out) in crate::vehicle::hex_ship::lay::recipes() {
+            file.recipes
+                .push(recipe(&code, station, secs, &inputs, &[(&out, 1)]));
+        }
         file
     }
 }
@@ -1693,7 +1698,7 @@ mod tests {
         // An Explorer world's book (the default): Survival's own are
         // counted in `survival_recipes_are_offered_only_in_a_survival_world`.
         let book = file.resolve().unwrap();
-        assert_eq!(book.at("forge").count(), 3);
+        assert_eq!(book.at("forge").count(), 14, "and the ship blocks' eleven");
         // Planks, rope, survey stakes (`townsfolk` design 41, in gravel's
         // old row), the workbench, the stone axe and torches by hand (`starter-missions` T.2); at the
         // bench the rest, fences and gates.
@@ -1766,7 +1771,11 @@ mod tests {
             Some(Item::Tool(crate::inventory::Tool::Pickaxe))
         );
         assert_eq!(station_by_code("hand").map(|s| s.material), Some(None));
-        assert_eq!(book.at("carpenter").count(), 10, "the Furniture branch");
+        assert_eq!(
+            book.at("carpenter").count(),
+            27,
+            "the Furniture branch, and the ship blocks' seventeen"
+        );
     }
 
     /// `advanced-smelting` tasks 2.1 and 2.1c (design 1 to 3): each station

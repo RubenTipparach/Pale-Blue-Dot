@@ -92,6 +92,50 @@ pub fn ground(
     )
 }
 
+/// The water's surface over a point: its radius from the planet's centre
+/// and how the water there moves, m and m/s.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Surface {
+    pub radius: f64,
+    pub velocity: DVec3,
+}
+
+/// Buoyancy and heave damping over every sample on whatever water is under
+/// it (`vehicle-yards` 11.2: the sea, a flooded dock, a river or a lake;
+/// none in a dry dock); returns the displaced volume, m^3. `com` is the
+/// centre of mass in the reference frame; `damping` is N s/m per m^3
+/// submerged.
+#[allow(clippy::too_many_arguments)]
+pub fn float_on(
+    body: &mut RigidBody,
+    samples: &[Sample],
+    com: DVec3,
+    water: &dyn Fn(DVec3) -> Option<Surface>,
+    density: f64,
+    gravity: f64,
+    damping: f64,
+) -> f64 {
+    let mut displaced = 0.0;
+    for s in samples {
+        let world = body.point(s.at - com);
+        let r = world.length();
+        let up = world / r;
+        let Some(surface) = water(world) else {
+            continue;
+        };
+        let depth = surface.radius - r + s.height / 2.0;
+        if depth <= 0.0 {
+            continue;
+        }
+        let submerged = s.volume * (depth / s.height).min(1.0);
+        displaced += submerged;
+        let relative = (body.velocity_at(world) - surface.velocity).dot(up);
+        let lift = density * gravity * submerged - damping * submerged * relative;
+        body.push(up * lift, world);
+    }
+    displaced
+}
+
 /// Buoyancy and heave damping over every sample; returns the displaced
 /// volume, m^3. `com` is the centre of mass in the reference frame;
 /// `damping` is N s/m per m^3 submerged.

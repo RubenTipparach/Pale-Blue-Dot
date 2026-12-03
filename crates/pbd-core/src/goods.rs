@@ -358,6 +358,37 @@ pub const GOODS: &[GoodRow] = &[
     row("steel-bar", 99, "items/goods/steel-bar.png"),
     row("steel-plate", 64, "items/goods/steel-plate.png"),
     row("tar", 32, "items/goods/tar.png"),
+    // ---- vehicle-yards 11.1: a hex ship's blocks, one good a cell
+    // (`vehicle::hex_ship::Block::good`); icons by
+    // `tools/art/ship_block_icons.py`.
+    row("ship-keel", 16, "items/goods/ship-keel.png"),
+    row("ship-hull", 16, "items/goods/ship-hull.png"),
+    row("ship-ballast", 16, "items/goods/ship-ballast.png"),
+    row("ship-bulkhead", 16, "items/goods/ship-bulkhead.png"),
+    row("ship-deck", 16, "items/goods/ship-deck.png"),
+    row("ship-hold", 16, "items/goods/ship-hold.png"),
+    row("ship-cabin", 16, "items/goods/ship-cabin.png"),
+    row("ship-hatch", 16, "items/goods/ship-hatch.png"),
+    row("ship-mast", 16, "items/goods/ship-mast.png"),
+    row("ship-sail", 16, "items/goods/ship-sail.png"),
+    row("ship-rudder", 16, "items/goods/ship-rudder.png"),
+    row("ship-helm", 16, "items/goods/ship-helm.png"),
+    row("ship-capstan", 16, "items/goods/ship-capstan.png"),
+    row("ship-rail", 16, "items/goods/ship-rail.png"),
+    row("ship-lantern", 16, "items/goods/ship-lantern.png"),
+    row("ship-oar-bench", 16, "items/goods/ship-oar-bench.png"),
+    row("ship-boiler", 16, "items/goods/ship-boiler.png"),
+    row("ship-turbine", 16, "items/goods/ship-turbine.png"),
+    row("ship-coal-bunker", 16, "items/goods/ship-coal-bunker.png"),
+    row("ship-funnel", 16, "items/goods/ship-funnel.png"),
+    row("ship-diesel", 16, "items/goods/ship-diesel.png"),
+    row("ship-oil-tank", 16, "items/goods/ship-oil-tank.png"),
+    row("ship-reactor", 16, "items/goods/ship-reactor.png"),
+    row("ship-shielding", 16, "items/goods/ship-shielding.png"),
+    row("ship-battery", 16, "items/goods/ship-battery.png"),
+    row("ship-motor", 16, "items/goods/ship-motor.png"),
+    row("ship-propeller", 16, "items/goods/ship-propeller.png"),
+    row("ship-gangway", 16, "items/goods/ship-gangway.png"),
 ];
 
 /// The row a code names, at compile time: a constant that cannot point at the
