@@ -549,14 +549,13 @@ fn still_view(spec: &Spec, at: &[(DVec3, DQuat)], sun: DVec3) -> Option<(DVec3, 
     let mut parts = spec_env.split(',');
     let (view, time) = (parts.next()?.trim(), parts.next().unwrap_or("day").trim());
     let night = time == "night";
-    let pick = at.iter().max_by(|a, b| {
-        let (x, y) = (a.0.normalize().dot(sun), b.0.normalize().dot(sun));
-        if night {
-            y.total_cmp(&x)
-        } else {
-            x.total_cmp(&y)
-        }
-    })?;
+    // by day one with the sun 50 degrees off its axis, so its walls and deck
+    // take the light across them (on the axis it grazes all of them)
+    let score = |q: &(DVec3, DQuat)| {
+        let c = q.0.normalize().dot(sun);
+        if night { -c } else { -(c - 0.64).abs() }
+    };
+    let pick = at.iter().max_by(|a, b| score(a).total_cmp(&score(b)))?;
     let (p, t) = *pick;
     let out = p.normalize();
     match view {

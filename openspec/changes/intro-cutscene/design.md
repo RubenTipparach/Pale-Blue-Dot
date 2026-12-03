@@ -2113,8 +2113,8 @@ also needs Fire and is a trunk leaf.
     - Tests: the deck's cells are 2.833 m round and 2.4534 m across, the
       wrap closes, a column's neighbours are the offset grid's; the spin's
       period is `DAY_S / 2` from `spin_per_day`, and the deck's gravity reads
-      1 g toward the floor; the stations' circle clears the planet and its
-      air and the camera's path by its radius.
+      1 g toward the floor; the stations stand on edge on their circle,
+      clear of each other and of the planet's air.
 
        **Built (2026-12-02).** As designed, with these findings:
        - The deck: 532 x 19 columns, 962 orchard trees and 132 lamps
