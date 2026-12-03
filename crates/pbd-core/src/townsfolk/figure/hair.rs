@@ -342,9 +342,12 @@ fn style(h: Hair) -> (bool, Option<Shell>, Vec<Tail>) {
         Hair::Long => (
             false,
             Some(Shell {
-                hang: -0.42,
-                flare: 0.3,
-                drift: -0.12,
+                // To the shoulder blades, narrowing as it falls: to the hips, as wide
+                // as the head, it read from behind as a slab over the back (2026-12-03).
+                hang: -0.26,
+                flare: -0.35,
+                drift: -0.1,
+                jag: 0.03,
                 ..shell(0.47, -0.3, -0.42, |n, p, _, _| {
                     0.026 + 0.012 * top(n) - 0.018 * part_groove(n, p, 0.018) * front(n)
                 })
@@ -507,7 +510,8 @@ fn shell_part(st: &Shell, colour: u32, painted: bool) -> Part {
             for (i, &(th, c, s, phi0)) in cols.iter().enumerate() {
                 let (p, n) = qbox(dir(phi0, c, s));
                 let line = line_at(n, th, p);
-                let end = line.max(st.hang + ring(th, 5, 9) * 0.03);
+                // An uneven hem, deeper for a rougher style.
+                let end = line.max(st.hang + ring(th, 5, 9) * (0.03 + 2.0 * st.jag));
                 let y = y_row.max(end);
                 let below = DOME_END - y;
                 let covered = cov[ND][i] && end < DOME_END;

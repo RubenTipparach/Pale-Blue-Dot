@@ -2433,6 +2433,7 @@ pub fn run(args: &[String]) {
             character_ui::press,
             character_ui::show,
             character_ui::preview,
+            character_ui::shift_panel,
         )
             .chain(),
     )

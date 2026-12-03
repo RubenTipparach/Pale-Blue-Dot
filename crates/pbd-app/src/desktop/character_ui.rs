@@ -20,10 +20,12 @@ pub const TAB: &str = "character";
 /// The visitor number the preview stands as: no host gives it to a player.
 pub const PREVIEW: u32 = u32::MAX - 1;
 
-/// How far in front of the camera the preview stands, m, and how far to the
-/// right of the panel.
+/// How far in front of the camera the preview stands, m.
 const AHEAD_M: f64 = 4.5;
-const RIGHT_M: f64 = 3.4;
+/// Where across the view the preview stands, as a fraction of the half
+/// width right of the centre: clear of the panel, which sits to the left
+/// while this page is open.
+const RIGHT_OF_CENTRE: f64 = 0.62;
 
 /// A row's value as words (a part, a face, the height), by field index.
 #[derive(Component)]
@@ -301,14 +303,14 @@ pub fn preview(
     folk: Option<ResMut<pbd_app::townsfolk::Townsfolk>>,
     space: pbd_app::SimSpace,
     walkers: Query<&Transform, With<pbd_app::walking::Walker>>,
-    cameras: Query<&GlobalTransform, With<pbd_app::walking::WalkingCamera>>,
+    cameras: Query<(&GlobalTransform, &Projection), With<pbd_app::walking::WalkingCamera>>,
     mut standing: Local<bool>,
 ) {
     let Some(mut folk) = folk else { return };
     let open = *screen == Screen::Settings
         && super::menu::SETTINGS_TABS.get(usize::from(tab.0)) == Some(&TAB);
     let eye = walkers.iter().next().zip(cameras.iter().next());
-    let Some((walker, camera)) = eye.filter(|_| open) else {
+    let Some((walker, (camera, projection))) = eye.filter(|_| open) else {
         if std::mem::take(&mut *standing) {
             folk.unvisit(PREVIEW);
         }
@@ -319,7 +321,14 @@ pub fn preview(
     let up = feet.normalize();
     let forward = pbd_core::net::protocol::forward_of(pose.yaw, up);
     let right = forward.cross(up);
-    let at = (feet + forward * AHEAD_M + right * RIGHT_M).normalize() * feet.length();
+    // Placed by the view's own angle, so it lands right of the panel at any
+    // window shape.
+    let half_w = match projection {
+        Projection::Perspective(p) => f64::from((p.fov * 0.5).tan() * p.aspect_ratio),
+        _ => 1.0,
+    };
+    let side = AHEAD_M * half_w * RIGHT_OF_CENTRE;
+    let at = (feet + forward * AHEAD_M + right * side).normalize() * feet.length();
     let facing = {
         let to = feet - at;
         let flat = to - up * to.dot(up);
@@ -349,5 +358,33 @@ pub fn offer(
     if let Some(i) = super::menu::SETTINGS_TABS.iter().position(|t| *t == TAB) {
         tab.0 = i as u8;
         *screen = Screen::Settings;
+    }
+}
+
+/// While this page is open the Settings panel stands to the left, so the
+/// preview to its right is not behind it; on every other page, centred.
+pub fn shift_panel(
+    screen: Res<Screen>,
+    tab: Res<SettingsTab>,
+    mut layers: Query<(&super::menu::Panel, &mut Node)>,
+) {
+    if !screen.is_changed() && !tab.is_changed() {
+        return;
+    }
+    let open = *screen == Screen::Settings
+        && super::menu::SETTINGS_TABS.get(usize::from(tab.0)) == Some(&TAB);
+    for (panel, mut node) in &mut layers {
+        if panel.0 != Screen::Settings {
+            continue;
+        }
+        let (justify, left) = if open {
+            (JustifyContent::FlexStart, Val::Percent(2.0))
+        } else {
+            (JustifyContent::Center, Val::Px(0.0))
+        };
+        if node.justify_content != justify {
+            node.justify_content = justify;
+            node.padding.left = left;
+        }
     }
 }
