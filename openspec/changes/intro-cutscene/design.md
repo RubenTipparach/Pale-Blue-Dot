@@ -2402,6 +2402,103 @@ also needs Fire and is a trunk leaf.
       horizon, a ground's rule); the switches' render-world upload (about
       15 ms on its own thread) stays.
 
+29. **Round 6: the route and the worlds** (the owner, 2026-12-03, on the
+    first video of the cutscene recorded in the game). Written before the
+    code; what was found and measured is added under each as it lands.
+    - **The two ice planets are cut** (owner: "Let's also cut out the visit
+      to the two ice planets. They don't look good right now, you didn't do
+      any details for them. I don't need them anyways"). The fly-bys of
+      Chloe (the pale blue giant with its moons) and Frostbite (the frozen
+      world) are the voyage's two ice-blue worlds and its only fly-bys;
+      both go, with Quo's lines at them ("Ooh, Chloe! ...", "Ooh,
+      Frostbite! ...") and Zib's line that announced them ("Now let's go
+      visit some other planets you have in your solar system"), which
+      leads nowhere once they are gone, and their locale keys. From
+      Sequoia's pee break the saucer climbs out (6 s) and crosses straight
+      to Necromoria (the 12 s way in every far world has), so Quo's "Ahh
+      that was better" runs into Zib's "Our first extra-solar stop!". The
+      photographs (decision 18) were taken only at those fly-bys, so the
+      camera flashes and shutter clicks go with them; the fly-by machinery
+      (`Plan::Fly`, its framing and windows) has no other user and is
+      removed. Sequoia's landing frame keeps leaning the way Chloe lies, as
+      it did, so nothing on Sequoia moves but the pee spot (below). The
+      voyage is about 20 s shorter.
+    - **Sequoia: the pee break on a stream bank** (owner: "Find a better
+      location on Sequoia for peeing. We had the alien pee next a stream").
+      The frame search scored a bank by the noise channel (`in_river`'s
+      carve) 16 to 40 m behind Quo and "water ahead" by any fresh water or
+      sea, so it settled on open grass with a pond some way off. The spot
+      is now found from the real rivers (`pbd_core::rivers`, the
+      version 8 drainage Sequoia's ground carries): every river reach of
+      the map is a candidate, its line found where `rivers::at`'s distance
+      from the line is least; Quo's spot is put on the bank a metre or two
+      past the water's edge, with the kit's ahead (its -z, the way the
+      camera looks past him) square across the stream, so the stream runs
+      across the frame in front of him. The turn that does that is fixed
+      by the spot and its heading; of the candidates whose star lands
+      within 30 degrees of the planet frame's sun (the time of day moved
+      as little as it can be, as before), the best has: the bank dry and
+      on land, the stream 2 to 10 m wide, the water's edge 1 to 4 m in
+      front of him, few trees on the bank, and land (or the stream) under
+      the saucer's run. A test holds it: at the spot no fresh water, and
+      `rivers::at` inside the stream's half width within 6 m ahead.
+    - **Necromoria: the run over the wreckage** (owner: "I can't see any
+      wreckage"). The run was placed by the ground alone (low, on land),
+      and ruin sites are one lattice point in seven, about 136 m apart, so
+      the run passed none. It is now steered over the densest ruins: each
+      site's neighbours within 300 m are counted (`pbd_core::ruins::sites`,
+      the same list the game draws), and the run's middle goes over the
+      site with most (as Metropoline's goes over a city,
+      `Landing::planet_frame_over`). The wreckage is made to read as
+      wreckage, from 24 m up: more ruined houses a site and broken
+      towers among them (a tower's stump standing, its shaft lying
+      across the ground broken in pieces; baked by a committed script in
+      `tools/art/`, in the settlement set's masonry, smooth normals, no
+      primitive left as one). Ruins are derived and never saved, so the
+      data change moves no save. If the star's low orange light and the
+      dusk still hide them in the shot, the camera comes lower over the
+      run (`over_m`) before any haze is touched.
+    - **Metropoline: towers fade, never pop** (owner: "Buildings popping
+      in and out. Something is messed up with your lod stuff. I'd like
+      them to fade in"). Found in the code and the run, under "Built"
+      below; the rule is CLAUDE.md's: every appearance and disappearance
+      is a screen-door fade that starts when it is decided and runs over
+      its fade time, near chunk, far chunk and their hand-over alike, and
+      nothing is taken down in one frame while it is in view.
+    - **Metropoline: traffic** (owner: "I want other random low poly
+      spaceships (not flying saucers) to be transiting around the planet
+      like a proper city planet"). Five low-poly ships, baked once by
+      `tools/art/metropoline_ships.py` into
+      `assets/models/props/metropoline_ships.glb` and its table: a shuttle,
+      a hauler, a courier, a lifter and a long liner, each one lofted hull
+      (smooth across its curves, hard only at real creases), in two new
+      32 px textures in Metropoline's palette (`metro_ship`, its plating
+      and lit windows, and its `_glow` twin with the windows and the
+      running lights), drawn by `tools/art/metropoline_city_art.py` with
+      their manifest rows. In the game they fly as traffic
+      (`pbd_app::traffic`): lanes between neighbouring chunk points of the
+      city lattice at three heights (between the towers, over them, and
+      orbit-to-ground lanes climbing to 6 km), ships spaced along each lane
+      at their own speeds, every position a pure function of the seed and
+      the clock, so a frame never has to remember one. Only while the live
+      world is an ecumenopolis; lit as the terrain is and burning their
+      windows at night; past a kilometre each ship is also a running light,
+      a small unlit spot held at a pixel or two, so from orbit the
+      traffic reads as moving lights. They fade in and out with the
+      screen-door as their lanes come into and leave reach. Their frame
+      cost is measured on and off at the same shots.
+    - **Solaria: the saucer over the town** (owner: "We're a little bit off
+      target here. The saucer is meant to hover over a city. But it's
+      clearly in the distance"). The run was placed by the ground alone,
+      so it came down over forest with a farm's hamlet in the distance.
+      The run's middle now goes over a farm's yard (its hamlet of houses),
+      choosing farms with an aqueduct and a windmill among their pieces
+      (`pbd_core::farms::lay`, the list the game draws), by
+      `Landing::planet_frame_over`, so the town is under the saucer and in
+      frame while Quo says "Not one shopping mall. Tragic."
+    - Nothing here changes a generator: the frames, the ruins' data and the
+      traffic are derived, the ruins never saved.
+
 ## Open questions (recommendations taken, ask only with screenshots)
 
 - Bedroll recipe: 6 fibre (recommended) or fibre and a hide.

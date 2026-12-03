@@ -234,3 +234,21 @@ now." Written up in the design before code.
 - [x] 28.6 The pre-warm's memory (freed pages handed back, two builds at
   once) and the switch frame's GPU image packed ahead (measured: design 28).
 - [ ] 28.7 The owner's look at the round-5 stills.
+
+## 29. Round 6: the route and the worlds (design 29)
+
+- [ ] 29.1 Cut the fly-bys of Chloe and Frostbite, their lines, Zib's
+  "planets" line and their locale keys; the photographs with them; the
+  voyage's test to the new chapters and length.
+- [ ] 29.2 Sequoia's pee spot on a real stream's bank (`pbd_core::rivers`),
+  the stream across the frame in front of Quo; a test.
+- [ ] 29.3 Necromoria's run over the densest ruins, broken towers baked
+  and laid among them.
+- [ ] 29.4 Metropoline's towers: every appearance and disappearance a
+  screen-door fade; a frame sequence of one.
+- [ ] 29.5 Metropoline's traffic: five baked ships, their textures, lanes
+  from a seed; lights from orbit; the frame cost measured.
+- [ ] 29.6 Solaria's run over a farm's hamlet with its aqueduct and
+  windmill.
+- [ ] 29.7 Stills of each (`docs/screenshots/intro-engine/round6-*`), and
+  the owner's look at them.
