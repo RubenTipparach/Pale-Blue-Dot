@@ -1203,3 +1203,39 @@ screenshots); how it looks and plays is the desktop session's (11.5).
   record written, the ship back after a reload), a failing design and a
   short pack refused; a walker stands on a hex ship's deck through a turn
   and leaves it with its way; the helm taken steers the ship.
+
+## Desktop playtest of PR #176 (2026-12-03)
+
+- **Instrument: `--yard-kit <smelt|yard>` (measurement only).** The PR's playtest list
+  plays "with the materials in the pack", and no launch path puts a shipyard's
+  or a hangar's goods there short of hours of mining and smelting. Like
+  `--survival-kit`, `--yard-kit smelt` tops the pack up once a world with the seven
+  `advanced-smelting` stations, a water mill, power poles and the chains' inputs;
+  `--yard-kit yard` with the goods the yards' and hangars' pieces cost
+  (`building_costs.ron`, `yards`) and a set of ship blocks. Each carries a
+  stack of dirt for the bot's get-out routine and leaves the pack room for what it
+  digs (one kit of everything filled the pack, and the bot, unable to take a dug
+  cell or find a block to stand on, was held in a pit). The bot's `Tap` also
+  learns the build-mode keys (B, Z, K, G, R, Ctrl, Page Up/Down, End, minus, the
+  digits). It changes no
+  rule: a world without the flag plays as before. Findings from the run are
+  recorded below as they are made.
+- **Bug 1, fixed: the game panicked on the first frame of play** ("the UI kit
+  has no slot", `ui_kit.rs`). The ship builder's grid and palette asked the
+  stone set for a piece named `slot`; the set has `slot-idle`, `slot-hover`,
+  `slot-selected` and `slot-disabled`. Every launch of a merged main crashed
+  as the builder panel was spawned. Fix: the builder's slots use `slot-idle`.
+- **Run notes (2026-12-03, desktop, fast build).** All seven stations were
+  set down from the pack in an Explorer world by day
+  (`docs/screenshots/shipyard-playtest/A1-stations-day.png`). Not yet seen:
+  the chains, any station at night, the shipyard, the ship and the hangars.
+  `--spawn beach`, `--spawn mouth` and `--at` on this seed put the walker
+  inland, under an overhang or under water, and the bot's `Shore` and
+  `DeepShore` walks of 300 m stalled under overhangs ("No room above")
+  without reaching a coast, so the yard run is still owed.
+  - **Open, for the owner's eye:** the advanced blast furnace reads as a
+    brick chimney with two dark cylinders stood beside it, and the tar and
+    glass kilns as plain cones (CLAUDE.md, "No obvious primitives").
+  - **Open:** one `LATE_PIPELINE` on a skinned, vertex-coloured mesh a
+    second after `READY` at the river-mouth spawn (a creature's pipeline,
+    not one of this change's).

@@ -156,7 +156,7 @@ pub fn spawn(mut commands: Commands, kit: Res<UiKit>) {
                                     for col in 0..COLUMNS {
                                         r.spawn((
                                             Button,
-                                            kit.nine(Set::Stone, "slot"),
+                                            kit.nine(Set::Stone, "slot-idle"),
                                             Node {
                                                 width: px(CELL_PX),
                                                 height: px(CELL_PX),
@@ -195,7 +195,7 @@ pub fn spawn(mut commands: Commands, kit: Res<UiKit>) {
                             for block in Block::ALL {
                                 p.spawn((
                                     Button,
-                                    kit.nine(Set::Stone, "slot"),
+                                    kit.nine(Set::Stone, "slot-idle"),
                                     Node {
                                         width: px(CELL_PX + 8.0),
                                         height: px(CELL_PX + 8.0),

@@ -351,6 +351,8 @@ pub struct Launch {
     /// `--survival-kit`: one of each survival good and both new stations in
     /// the pack (`survival-mode` 4.10, a capture instrument).
     pub survival_kit: bool,
+    /// `--yard-kit`: the yards' playtest goods in the pack (measurement).
+    pub yard_kit: Option<String>,
     /// `--intro-done`: a test start past the starter trunk's intro
     /// (`survival-mode` design, "Run 8"): "Make a fire" and every mission
     /// above it marked done in the world's record, and the intro's results
@@ -714,6 +716,7 @@ impl Launch {
             pick_glow: None,
             hold: None,
             survival_kit: false,
+            yard_kit: None,
             intro_done: false,
             at_sleep: false,
             lay_weapons: None,
@@ -1071,6 +1074,14 @@ impl Launch {
                     );
                 }
                 "--survival-kit" => result.survival_kit = true,
+                "--yard-kit" => {
+                    i += 1;
+                    result.yard_kit = Some(
+                        args.get(i)
+                            .expect("--yard-kit requires smelt or yard")
+                            .clone(),
+                    );
+                }
                 "--intro-done" => result.intro_done = true,
                 "--at-sleep" => result.at_sleep = true,
                 "--lay-weapons" => {
@@ -2611,6 +2622,7 @@ pub fn run(args: &[String]) {
             glow_plants::hold_script.run_if(pbd_app::loading::ready),
             (
                 survival_kit::give_kit,
+                survival_kit::give_yard_kit,
                 survival_kit::give_intro,
                 survival_kit::lay_weapons,
             )

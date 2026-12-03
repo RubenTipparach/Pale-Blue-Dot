@@ -83,6 +83,110 @@ fn kit_items() -> Vec<(Item, u16)> {
     items
 }
 
+/// The kits `--yard-kit <smelt|yard>` gives (vehicle-yards, "Desktop
+/// playtest of PR #176"). Each is small enough to leave room in the pack
+/// for what the bot digs, and carries a stack of dirt for its get-out
+/// routine (CLAUDE.md, "A bot is never stuck").
+/// `smelt`: the seven stations, a water mill and poles, and the chains'
+/// inputs.
+pub const SMELT_KIT: [&str; 7] = [
+    "coal",
+    "iron-ingot",
+    "block:sand",
+    "fibre",
+    "log",
+    "wool",
+    "block:dirt",
+];
+/// `yard`: what the yards' and hangars' pieces cost, and a ship's blocks.
+pub const YARD_KIT: [&str; 31] = [
+    "block:dirt",
+    "log",
+    "planks",
+    "stone",
+    "crushed-stone",
+    "cement",
+    "gravel",
+    "rope",
+    "iron-ingot",
+    "steel-plate",
+    "steel-bar",
+    "iron-fittings",
+    "glass",
+    "ship-keel",
+    "ship-hull",
+    "ship-ballast",
+    "ship-bulkhead",
+    "ship-deck",
+    "ship-hold",
+    "ship-cabin",
+    "ship-hatch",
+    "ship-mast",
+    "ship-sail",
+    "ship-rudder",
+    "ship-helm",
+    "ship-capstan",
+    "ship-rail",
+    "ship-lantern",
+    "ship-oar-bench",
+    "ship-gangway",
+    "ship-propeller",
+];
+
+/// `--yard-kit`: the kit named given once a world, topped up to full stacks.
+pub fn give_yard_kit(
+    launch: Res<super::Launch>,
+    hotbar: Option<ResMut<Hotbar>>,
+    save: Option<Res<pbd_app::saves::WorldSave>>,
+    mut done: Local<Option<u64>>,
+) {
+    let (Some(mut hotbar), Some(save)) = (hotbar, save) else {
+        return;
+    };
+    let Some(kit) = launch.yard_kit.as_deref() else {
+        return;
+    };
+    if *done == Some(save.serial()) {
+        return;
+    }
+    *done = Some(save.serial());
+    let mut items: Vec<(Item, u16)> = Vec::new();
+    let codes: &[&str] = if kit == "smelt" {
+        for m in [
+            Material::CokeOven,
+            Material::BlastFurnace,
+            Material::AdvancedBlastFurnace,
+            Material::RollingMill,
+            Material::GlassKiln,
+            Material::Loom,
+            Material::TarKiln,
+            Material::WaterMill,
+        ] {
+            items.push((Item::Block(m), 1));
+        }
+        items.push((Item::Block(Material::PowerPole), 8));
+        &SMELT_KIT
+    } else {
+        &YARD_KIT
+    };
+    for code in codes {
+        match pbd_core::station::item_named(code) {
+            Some(item @ Item::Good(good)) => items.push((item, good.stack_limit())),
+            Some(item) => items.push((item, 64)),
+            None => warn!("--yard-kit: no item {code}"),
+        }
+    }
+    let mut slots = hotbar.0.clone();
+    for (item, n) in items {
+        let short = n.saturating_sub(u16::try_from(slots.count(item)).unwrap_or(u16::MAX));
+        if short > 0 {
+            slots.give(item, short);
+        }
+    }
+    hotbar.0 = slots;
+    info!("YARD_KIT given");
+}
+
 /// `--intro-done`: the intro's results owned, once: stone axe, shovel and
 /// pickaxe in the tool slot (recorded in the save), a workbench and a
 /// campfire in the pack. The missions are marked by

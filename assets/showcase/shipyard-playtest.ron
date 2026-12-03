@@ -1,0 +1,17 @@
+// The PR #176 desktop playtest (vehicle-yards, "Desktop playtest of PR
+// #176"): an Explorer world on a beach with the yard kit in the pack
+// (`--yard-kit --intro-done`); the bot stands by and is driven act by act
+// over its control port (`bot_do`, `bot_still`).
+(
+    goal: "Goal: set out a shipyard and float a ship",
+    spawn: Some("mouth"),
+    hour: 12.0,
+    shots: [
+        (
+            caption: "Set out the stations and the yard",
+            max_s: 7200.0,
+            acts: [Wait(7000.0)],
+        ),
+    ],
+)
+
