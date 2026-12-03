@@ -659,6 +659,71 @@ nothing dropped.
 goals and rewards are recommendations taken (ask only with screenshots). The
 owner's review of the Growth jobs scene is the gate.
 
+### As built (2026-12-03)
+
+The owner approved the Growth jobs tab for build on 2026-12-03 ("approved
+means build"). Built on `claude/phase-2-1`. Recommendations taken (ask only
+with screenshots) where the build had to choose:
+
+- **The rule** is `pbd_core::town_growth::tree`, pure over
+  `TreeConfig` (`assets/config/town_growth_tree.ron`, validated: parents
+  before children, every bill good a stash good, every good priced, no
+  nails) and the town's `Growth` record. Sixteen nodes: the fifteen of
+  14.2 and 14.3 and the dock (`on_water`, a harbour). Each node carries
+  its parents, people, goal, coins, reputation, the people its houses add,
+  its preset, its service, its piece count, its bill in stash goods, what
+  you bring and from which piece, and its daily output.
+- **Population** is the town's households (`town_life`) plus its built
+  houses' people. The board's standing line shows it, and the stage follows
+  it (`tree::stage_of`, `village_at` 8 and `town_at` 24), never below the
+  stage `town_life` holds (design 7).
+- **The stash lives in the `town_growth` record**, not in `town_life`:
+  `town_life` is the world's (its daily step is proposed as the world, and
+  a player's line on it would refuse that step), and the stash is filled by
+  what the player does. The record is written only as the player.
+  Workshop output and finished commissions are brought to today when the
+  player next touches the record (`Growth::daily`), so the world proposes
+  nothing on it. No back pay for the days before a town's record is first
+  written.
+- **Trade** counts every good sold to the trader (single sales and basket
+  deals); the stash takes 1 in 4 of a building good from the running total
+  per good, so single sales add up. **Jobs**: every job handed in counts
+  one. **Deliveries**: a gathering job's goods all go to the stash; a
+  parcel delivery counts towards the goal but brings no goods.
+- **Assemble jobs** are the growth record's own: an open node is an
+  ASSEMBLE row on the board, taking it makes it the node in hand (Now), and
+  its PLACE row strikes the next piece from the board, paid from the stash
+  first and the pack after. The job is not one of the economy's `Job` rows,
+  so it never takes a board slot. Pieces from `bring_from` on wait for what
+  you bring; GIVE hands it over from the pack. The last piece pays the
+  node's coins and goodwill (+10) and opens its children.
+- **Cloth, glass and iron fittings** are not items yet: they are priced in
+  the tree's config and bought from the town (the "buy at double" option).
+  Rope comes from the pack or the town.
+- **Coins** go to the town's purse, and every `coins_per_trade` (4) coins
+  count as one trade for the goals.
+- **Services** are listed on the board ("Smithy built: Tools made and
+  mended") and readable by `Growth::has(service)`; the workshops' daily
+  goods (flour, iron fittings, hides) go to the stash or, by the board's
+  SWITCH, a quarter to the player's plot chest, taken with TAKE at the
+  board.
+- **Multiplayer**: no new wire request yet; the board's requests run on the
+  in-process player's save as the other town board requests do. The
+  protocol stays 8.
+
+Not built yet, noted for the next step:
+- the tree drawn as cards and lines with pan and zoom (14.4): the board
+  shows the same nodes and states as rows;
+- the assemble job setting out a building-planner site of its preset on
+  its plot, struck in the world with the hammer or mallet (14.5): pieces are
+  placed from the board's PLACE row today, so nothing new stands in the
+  world;
+- the stash's heap by the hall door;
+- each service wired to its game system (the smithy's mending, the inn's
+  bed, the stall's second shelf, the school's second job, horses at the
+  stable): the services are recorded and listed, not yet read by those
+  systems.
+
 ## Risks / Trade-offs
 
 - **The steward is not built.** The growth process needs it. Task 2 builds
