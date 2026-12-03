@@ -504,6 +504,8 @@ pub enum TalkAction {
     /// The town's plan (`town-growth` 4.1): `town_plan::open_from_board`
     /// opens it.
     Plan,
+    /// A growth tree request (`town-growth` design 14).
+    Growth(pbd_app::town_growth::tree::Ask),
 }
 
 #[derive(Component)]
@@ -984,6 +986,16 @@ pub fn act(shop: &mut Shop, town: &TownInfo, action: &TalkAction) -> Option<Loca
             .hand_in(town, *id)
             .map(|j| tr_with("jobs.paid", &[("coins", &j.reward)])),
         TalkAction::Abandon(id) => shop.abandon(*id).map(|_| tr("jobs.abandoned_line")),
+        TalkAction::Growth(ask) => shop.growth(town, ask).map(|done| match done {
+            pbd_app::town_growth::tree::Done::Ok => tr("town_growth.said.done"),
+            pbd_app::town_growth::tree::Done::Built(r) => tr_with(
+                "town_growth.said.built",
+                &[
+                    ("name", &pbd_app::town_growth::tree::node_name(&r.node)),
+                    ("coins", &r.coins),
+                ],
+            ),
+        }),
         TalkAction::Hire(station, material) => shop
             .hire(town, *station, *material)
             .map(|coins| tr_with("jobs.hired_line", &[("coins", &coins)])),
@@ -1903,6 +1915,19 @@ fn paint_board(
         for job in posted {
             let action = Some(TalkAction::Take(job.id));
             entries.push(Entry::Job(job, Vec::new(), action, tr("jobs.take")));
+        }
+        // The town's growth tree (`town-growth` design 14): its stash, its
+        // nodes, the assemble job in hand and the coin options.
+        if let Some(save) = p.save.as_deref() {
+            use pbd_app::town_growth::tree::Row;
+            let day = p.sun.clock.day();
+            for row in pbd_app::town_growth::tree::board_rows(save, town.site, town.kind, day) {
+                entries.push(match row {
+                    Row::Heading(t) => Entry::Heading(t),
+                    Row::Line(t) => Entry::Line(t),
+                    Row::Button(t, ask, label) => Entry::Hand(t, TalkAction::Growth(ask), label),
+                });
+            }
         }
         // Hands for the player's grinders and mixers (`early-automation`
         // 3.5): hire one, or pay the one there more days.
