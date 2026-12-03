@@ -22,7 +22,6 @@
 use bevy::asset::RenderAssetUsages;
 use bevy::image::{ImageSampler, ImageSamplerDescriptor};
 use bevy::math::{DQuat, DVec3};
-use bevy::mesh::PrimitiveTopology;
 use bevy::prelude::*;
 use pbd_core::intro::{Place, Voyage};
 
@@ -90,9 +89,6 @@ pub struct Now {
     pub turn: DQuat,
     /// s into the voyage.
     pub v: f64,
-    /// The black hold: what flashes only for a moment is drawn now, unseen,
-    /// so its pipeline is compiled before play.
-    pub warming: bool,
 }
 
 /// A place in render space and the scale it is drawn at.
@@ -442,7 +438,7 @@ pub fn place(
                 Without<StarBall>,
                 Without<AirShell>,
                 Without<Dust>,
-                    Without<Trickle>,
+                Without<Trickle>,
                 Without<Ripple>,
                 Without<super::scene::SunLight>,
                 Without<pbd_app::sky::SunDisc>,
@@ -457,7 +453,7 @@ pub fn place(
                 Without<StarBall>,
                 Without<AirShell>,
                 Without<Dust>,
-                    Without<Trickle>,
+                Without<Trickle>,
                 Without<Ripple>,
                 Without<super::scene::SystemBody>,
             ),
@@ -515,9 +511,6 @@ pub fn place(
             set(&mut v, false);
         }
         for (_, _, mut v, _) in dust.iter_mut() {
-            set(&mut v, false);
-        }
-        for (_, _, mut v, _) in flashes.iter_mut() {
             set(&mut v, false);
         }
         for (_, _, mut v) in trickles.iter_mut() {

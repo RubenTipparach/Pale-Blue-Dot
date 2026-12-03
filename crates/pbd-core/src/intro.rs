@@ -833,7 +833,6 @@ pub const SIGHT_UP_M: f64 = 16.0;
 /// bank, degrees (design 29): rivers are few on an archipelago.
 pub const PEE_TILT_DEG: f64 = 45.0;
 
-
 /// The landing frame (M41's `frameOf`): up faces the way in (`din` is the
 /// way the saucer travels in), leaning a little sideways; `t` leans the way
 /// it leaves.

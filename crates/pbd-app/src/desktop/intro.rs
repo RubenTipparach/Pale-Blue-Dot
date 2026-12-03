@@ -980,7 +980,6 @@ fn place(
             cam_rot: (f.turn * view.look).as_quat(),
             turn: f.turn,
             v,
-            warming: intro.state == IntroState::Warming,
         });
         (
             eye,
@@ -1014,7 +1013,6 @@ fn place(
             cam_rot: (intro.turn * view.look).as_quat(),
             turn: intro.turn,
             v,
-            warming: intro.state == IntroState::Warming,
         });
         (
             eye,
