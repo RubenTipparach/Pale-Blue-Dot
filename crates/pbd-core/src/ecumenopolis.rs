@@ -124,10 +124,10 @@ fn unit(x: u64) -> f32 {
 }
 
 /// Whether a direction is dry ground a lot may stand on: over the sea and
-/// off the rivers.
+/// where no river's water stands.
 pub fn dry(cfg: &TerrainConfig, direction: Vec3) -> bool {
     crate::planet_gen::surface_altitude(cfg, direction) >= cfg.sea_level_m
-        && !crate::planet_gen::in_river(cfg, direction)
+        && !crate::rivers::floods(cfg, direction)
 }
 
 /// The ground a building stands on at a direction, m over the radius.

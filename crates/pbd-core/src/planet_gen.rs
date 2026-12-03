@@ -1411,9 +1411,9 @@ pub fn swamp_patch(cfg: &TerrainConfig, swamps: &Swamps, direction: Vec3) -> f32
 /// The material of a column's top cell: the reference's top-block rule, which
 /// is where a biome becomes something a player can see.
 pub fn top_material(cfg: &TerrainConfig, direction: Vec3, surface_m: f32) -> Material {
-    // An ecumenopolis (design 23y): every dry top paved, the seas and the
-    // rivers its reservoirs and canals.
-    if cfg.ecumenopolis.is_some() && surface_m >= cfg.sea_level_m && !in_river(cfg, direction) {
+    // An ecumenopolis (design 23y): every top over the sea paved (a
+    // river's water stands over its paved bed: the city's canals).
+    if cfg.ecumenopolis.is_some() && surface_m >= cfg.sea_level_m {
         return Material::Stone;
     }
     let natural = natural_top(cfg, direction, surface_m);
@@ -1729,7 +1729,7 @@ mod tests {
                 surface_altitude(&TerrainConfig::METROPOLINE_V2, d)
             );
             let surface = surface_altitude(&v4, d).floor();
-            if surface >= v4.sea_level_m && !in_river(&v4, d) {
+            if surface >= v4.sea_level_m {
                 assert_eq!(top_material(&v4, d, surface), Material::Stone, "paved");
             }
         }
@@ -1816,7 +1816,7 @@ mod tests {
     const SOLARIA_V1_TOP_DIGEST: u64 = 4112911950590945568;
     const METROPOLINE_V1_TOP_DIGEST: u64 = 6646068010921166567;
     const METROPOLINE_V3_TOP_DIGEST: u64 = 7968298259067067603;
-    const METROPOLINE_V4_TOP_DIGEST: u64 = 4995815154324784346;
+    const METROPOLINE_V4_TOP_DIGEST: u64 = 3507886814333180299;
     /// The v2 worlds' top blocks over 2,000 directions, by world number
     /// (Sequoia, Necromoria, Solaria, which has no v2, Metropoline).
     const V2_TOP_DIGESTS: [u64; 4] = [
