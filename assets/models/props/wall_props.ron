@@ -8,4 +8,8 @@
     (model: "windlass", texture: "timber", height_m: 1.250),
     (model: "aqueduct_trestle", texture: "timber", height_m: 1.040),
     (model: "boundary_stone", texture: "stone", height_m: 0.670),
+    (model: "caisson_gate", texture: "boards_weathered", height_m: 8.000),
+    (model: "keel_block", texture: "timber", height_m: 1.100),
+    (model: "pump_house", texture: "fieldstone", height_m: 2.720),
+    (model: "yard_office", texture: "timber_weathered", height_m: 3.100),
 ]

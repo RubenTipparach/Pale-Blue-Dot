@@ -1302,9 +1302,21 @@ function hotbar() {
   canvas.addEventListener("pointermove", e => {
     const p = pts.get(e.pointerId); if (!p) return;
     const dx = e.clientX - p[0], dy = e.clientY - p[1]; moved += Math.abs(dx) + Math.abs(dy);
-    if (pts.size === 2) { p[0] = e.clientX; p[1] = e.clientY; const [a, b] = [...pts.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (pinch) ORB.dist = clamp(ORB.dist * pinch / d, 8, 110); pinch = d; placeCam(); return; }
+    if (pts.size === 2) {
+      // two fingers: the spread zooms, the two moving together pan (half each finger's move)
+      p[0] = e.clientX; p[1] = e.clientY; const [a, b] = [...pts.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]);
+      if (pinch) ORB.dist = clamp(ORB.dist * pinch / d, 8, 110); pinch = d;
+      const s = ORB.dist * 0.0016, v = dy / 2 / Math.max(Math.sin(ORB.pitch), 0.3), h = dx / 2;
+      ORB.tx -= (Math.cos(ORB.yaw) * h + Math.sin(ORB.yaw) * v) * s; ORB.tz -= (-Math.sin(ORB.yaw) * h + Math.cos(ORB.yaw) * v) * s;
+      placeCam(); return;
+    }
     if (moved < 6) return;
-    if (p[2] === 2 || p[3]) { const s = ORB.dist * 0.0016; ORB.tx -= (Math.cos(ORB.yaw) * dx - Math.sin(ORB.yaw) * dy) * s; ORB.tz -= (-Math.sin(ORB.yaw) * dx - Math.cos(ORB.yaw) * dy) * s; }
+    if (p[2] === 2 || p[3]) {
+      // pan holds the ground under the cursor: drag down brings the near ground with it; a low view
+      // foreshortens the ground, so the up-and-down part is stretched by 1 / sin(pitch)
+      const s = ORB.dist * 0.0016, v = dy / Math.max(Math.sin(ORB.pitch), 0.3);
+      ORB.tx -= (Math.cos(ORB.yaw) * dx + Math.sin(ORB.yaw) * v) * s; ORB.tz -= (-Math.sin(ORB.yaw) * dx + Math.cos(ORB.yaw) * v) * s;
+    }
     else { ORB.yaw -= dx * 0.006; ORB.pitch = clamp(ORB.pitch + dy * 0.005, 0.08, 1.45); }
     p[0] = e.clientX; p[1] = e.clientY; placeCam();
   });

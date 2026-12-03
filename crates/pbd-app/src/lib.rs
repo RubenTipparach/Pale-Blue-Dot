@@ -30,6 +30,7 @@ pub mod construction;
 pub mod controls;
 #[cfg(feature = "desktop")]
 pub mod critters;
+pub mod dock;
 #[cfg(feature = "desktop")]
 pub mod drops;
 #[cfg(feature = "desktop")]
@@ -96,6 +97,8 @@ pub mod sea;
 #[cfg(feature = "desktop")]
 pub mod settings;
 #[cfg(feature = "desktop")]
+pub mod ships;
+#[cfg(feature = "desktop")]
 pub mod sites;
 #[cfg(feature = "desktop")]
 pub mod sky;
@@ -131,6 +134,7 @@ pub mod weather;
 #[cfg(feature = "desktop")]
 pub mod wildfire;
 pub mod world_map;
+pub mod yard_props;
 
 #[cfg(all(test, feature = "desktop"))]
 mod clutter_gpu_tests;

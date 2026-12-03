@@ -1,0 +1,35 @@
+// The hangars' baked props (tools/art/hangar_props.py, `vehicle-yards`
+// design 13). `parts`: each prop's root node in hangar_props.glb and its
+// height as baked, metres. `nodes`: none move. `meshes`: each mesh, the
+// node it hangs under, its settlement texture, its emissive map lit at
+// night if any, and its height as baked. Written by the script; do not
+// edit.
+(
+    parts: [
+        (id: "hangar_door", height_m: 5.420),
+        (id: "airship_door", height_m: 12.420),
+        (id: "hangar_bench", height_m: 1.080),
+        (id: "mooring_mast", height_m: 18.950),
+        (id: "hangar_lamp", height_m: 3.270),
+    ],
+    nodes: [
+    ],
+    meshes: [
+        (model: "hangar_door", part: "hangar_door", node: "hangar_door", texture: "boards", glow: None, height_m: 5.150),
+        (model: "hangar_door_frame", part: "hangar_door", node: "hangar_door", texture: "timber", glow: None, height_m: 5.120),
+        (model: "hangar_door_iron", part: "hangar_door", node: "hangar_door", texture: "iron", glow: None, height_m: 5.420),
+        (model: "airship_door", part: "airship_door", node: "airship_door", texture: "boards", glow: None, height_m: 12.150),
+        (model: "airship_door_frame", part: "airship_door", node: "airship_door", texture: "timber", glow: None, height_m: 12.120),
+        (model: "airship_door_iron", part: "airship_door", node: "airship_door", texture: "iron", glow: None, height_m: 12.420),
+        (model: "hangar_bench", part: "hangar_bench", node: "hangar_bench", texture: "timber", glow: None, height_m: 0.860),
+        (model: "hangar_bench_top", part: "hangar_bench", node: "hangar_bench", texture: "plank", glow: None, height_m: 0.950),
+        (model: "hangar_bench_iron", part: "hangar_bench", node: "hangar_bench", texture: "iron", glow: None, height_m: 1.080),
+        (model: "mooring_mast", part: "mooring_mast", node: "mooring_mast", texture: "iron", glow: None, height_m: 18.600),
+        (model: "mooring_mast_deck", part: "mooring_mast", node: "mooring_mast", texture: "plank", glow: None, height_m: 16.300),
+        (model: "mooring_mast_feet", part: "mooring_mast", node: "mooring_mast", texture: "fieldstone", glow: None, height_m: 0.350),
+        (model: "mooring_mast_beacon", part: "mooring_mast", node: "mooring_mast", texture: "lantern_glass", glow: Some("lantern_glass_glow"), height_m: 18.950),
+        (model: "hangar_lamp", part: "hangar_lamp", node: "hangar_lamp", texture: "granite", glow: None, height_m: 0.460),
+        (model: "hangar_lamp_iron", part: "hangar_lamp", node: "hangar_lamp", texture: "iron", glow: None, height_m: 3.270),
+        (model: "hangar_lamp_glass", part: "hangar_lamp", node: "hangar_lamp", texture: "lantern_glass", glow: Some("lantern_glass_glow"), height_m: 2.920),
+    ],
+)

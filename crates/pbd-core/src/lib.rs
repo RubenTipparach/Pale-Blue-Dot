@@ -72,6 +72,7 @@ pub mod settlement;
 pub mod shadow;
 pub mod sites;
 pub mod sky_light;
+pub mod smelting;
 pub mod station;
 pub mod survival;
 pub mod system;

@@ -909,10 +909,11 @@ mod tests {
                 .iter()
                 .any(|n| n.id == g && n.kind == NodeKind::Appliance)
         );
-        assert_eq!(
-            networks_hold(&now, g, pbd_core::station::record_id(pole, 151)),
-            true
-        );
+        assert!(networks_hold(
+            &now,
+            g,
+            pbd_core::station::record_id(pole, 151)
+        ));
         assert_eq!(driven(&save, g, Material::Grinder), Some(Driven::Own(2.0)));
         let got = driven_stations(&save, &now.nodes);
         assert_eq!(got, {

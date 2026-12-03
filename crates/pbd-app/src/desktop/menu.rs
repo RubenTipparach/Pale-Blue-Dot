@@ -74,9 +74,15 @@ pub enum Screen {
     /// The intro cutscene playing (`intro-cutscene` design 23g): every input
     /// held; only Escape, which skips it, is read.
     Cutscene,
+    /// A finished shipyard's pump house or gantry crane, opened with F on
+    /// it (`vehicle-yards` design 11).
+    Dock,
     /// The bedroll's hours picker, opened with F on it (`survival-mode`
     /// design, "Sleep at any hour").
     Sleep,
+    /// The ship builder at a finished shipyard's office (`vehicle-yards`
+    /// 11.1).
+    ShipBuilder,
 }
 
 impl Screen {
@@ -110,6 +116,8 @@ impl Screen {
             | Screen::Talk
             | Screen::Planner
             | Screen::TownPlan
+            | Screen::Dock
+            | Screen::ShipBuilder
             | Screen::Sleep => Screen::Playing,
             Screen::Trade | Screen::Board => Screen::Talk,
             // Only Wake up leaves it.
@@ -2548,8 +2556,10 @@ mod tests {
         let mut spawn_x = |x: f32, w: f32| {
             let world = app.world_mut();
             let panel = world.spawn(InheritedVisibility::VISIBLE).id();
-            let mut node = ComputedNode::default();
-            node.size = Vec2::new(w, 22.0);
+            let node = ComputedNode {
+                size: Vec2::new(w, 22.0),
+                ..default()
+            };
             world
                 .spawn((
                     CloseX,

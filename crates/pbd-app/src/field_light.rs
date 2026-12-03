@@ -1038,7 +1038,8 @@ fn light_from_the_field(
                 // the ground, never in it.
                 if like_terrain && let Some(up) = at.try_normalize() {
                     let (asked_at, radius) = &mut ground[corner];
-                    if !(asked_at.distance(at) <= GROUND_REASK_M) {
+                    let off = asked_at.distance(at);
+                    if off.is_nan() || off > GROUND_REASK_M {
                         *asked_at = at;
                         *radius = planet_radius()
                             + pbd_core::column::surface_m(crate::planet::terrain_config(), up)

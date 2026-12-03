@@ -181,9 +181,22 @@ pub struct BuildView {
     pub distance: f32,
     /// The cutaway is on (End, design B11).
     pub cut: bool,
+    /// The aerial view's tether (`vehicle-yards` design 8): the camera's
+    /// eye kept within a reach of the player's feet along the ground.
+    pub tether: Option<Tether>,
     /// The eye and the point looked at, planet-centred, as drawn: eased
     /// toward [`BuildView::target`].
     shown: Option<(DVec3, DVec3)>,
+}
+
+/// The aerial view's tether (`vehicle-yards` design 8; the owner,
+/// 2026-12-02: "50 m is max distance"): where the player stands (a unit
+/// direction from the planet's centre) and how far along the ground from
+/// there the camera's eye may go, metres.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Tether {
+    pub feet: DVec3,
+    pub reach_m: f64,
 }
 
 /// `v` made square to `up`, or another tangent where it is along it.
@@ -209,10 +222,68 @@ impl BuildView {
         self.shown = Some((eye, at));
     }
 
+    /// Turn it on as the aerial view (`vehicle-yards` design 8): over the
+    /// player's `feet` (planet-centred), `height_m` up, looking down at
+    /// `pitch` radians, its eye never more than `reach_m` along the ground
+    /// from the feet; the walker's `eye` looking at `at` is where it rises
+    /// from.
+    #[allow(clippy::too_many_arguments)]
+    pub fn enter_aerial(
+        &mut self,
+        feet: DVec3,
+        layer: u16,
+        look: DVec3,
+        eye: DVec3,
+        at: DVec3,
+        (height_m, reach_m, pitch): (f32, f32, f32),
+    ) {
+        self.enter(feet, layer, look, eye, at);
+        self.tilt = pitch;
+        self.distance = height_m / pitch.sin().max(0.1);
+        self.tether = Some(Tether {
+            feet: feet.normalize_or(DVec3::Y),
+            reach_m: f64::from(reach_m),
+        });
+        self.hold_tether();
+    }
+
+    /// The eye's distance along the ground from the tether's feet, metres
+    /// (none when untethered).
+    pub fn eye_from_feet_m(&self) -> Option<f64> {
+        let t = self.tether?;
+        let (eye, _) = self.target();
+        let along = eye.normalize_or(t.feet).dot(t.feet).clamp(-1.0, 1.0).acos();
+        Some(along * self.radius())
+    }
+
+    /// Pull the site back so the eye stands within the tether's reach.
+    fn hold_tether(&mut self) {
+        let Some(t) = self.tether else {
+            return;
+        };
+        for _ in 0..4 {
+            let Some(off) = self.eye_from_feet_m() else {
+                return;
+            };
+            if off <= t.reach_m {
+                return;
+            }
+            // Move the site toward the feet by what the eye is over.
+            let (eye, _) = self.target();
+            let eye_dir = eye.normalize_or(t.feet);
+            let toward = tangent(t.feet - eye_dir, self.focus);
+            let back = off - t.reach_m + 1e-3;
+            let r = self.radius();
+            self.focus = (self.focus * r + toward * back).normalize_or(self.focus);
+            self.heading = tangent(self.heading, self.focus);
+        }
+    }
+
     /// Turn it off: nothing of it is kept for the walker's camera.
     pub fn leave(&mut self) {
         self.on = false;
         self.cut = false;
+        self.tether = None;
         self.shown = None;
     }
 
@@ -266,6 +337,7 @@ impl BuildView {
         let now = moved.normalize_or(up);
         self.focus = now;
         self.heading = tangent(ahead, now);
+        self.hold_tether();
     }
 
     /// Turn round the site by `yaw` radians and tilt by `tilt`.
@@ -273,11 +345,13 @@ impl BuildView {
         let turn = bevy::math::DQuat::from_axis_angle(self.focus, f64::from(-yaw));
         self.heading = tangent(turn * self.heading, self.focus);
         self.tilt = (self.tilt + tilt).clamp(TILT_MIN, TILT_MAX);
+        self.hold_tether();
     }
 
     /// Zoom by `steps` wheel steps, in toward the site for a positive one.
     pub fn zoom(&mut self, steps: i32) {
         self.distance = (self.distance * ZOOM_STEP.powi(-steps)).clamp(DISTANCE_MIN, DISTANCE_MAX);
+        self.hold_tether();
     }
 
     /// The build layer moved `layers` up (down for a negative number).
@@ -400,6 +474,45 @@ mod tests {
         assert_eq!(c.press(4.0, Vec2::ZERO), Click::None);
         assert_eq!(c.press(4.1, Vec2::new(40.0, 0.0)), Click::Single, "too far");
         assert_eq!(c.wait(4.5), Click::Single);
+    }
+
+    /// `vehicle-yards` task 10.4: the aerial view rises over the player at
+    /// its height and pitch, and however far it is panned, turned or
+    /// zoomed, its eye never stands more than its reach along the ground
+    /// from the player's feet.
+    #[test]
+    fn the_aerial_view_never_leaves_its_reach() {
+        let mut v = BuildView::default();
+        let feet = DVec3::new(0.3, 0.8, 0.2).normalize() * 4800.0;
+        let pitch = 55f32.to_radians();
+        v.enter_aerial(
+            feet,
+            160,
+            DVec3::X,
+            feet * 1.0005,
+            feet,
+            (30.0, 50.0, pitch),
+        );
+        let (eye, at) = v.target();
+        let over = eye.length() - at.length();
+        assert!((over - 30.0).abs() < 0.5, "30 m up: {over}");
+        assert!(v.eye_from_feet_m().unwrap() <= 50.0);
+        for k in 0..400 {
+            v.pan(3.0 * (k % 3) as f32 - 2.0, 5.0);
+            if k % 7 == 0 {
+                v.orbit(0.4, 0.05);
+            }
+            if k % 11 == 0 {
+                v.zoom(-3);
+            }
+            let off = v.eye_from_feet_m().unwrap();
+            assert!(off <= 50.0 + 1e-6, "step {k}: {off} m");
+        }
+        // It was pushed to its edge, not left at the feet.
+        assert!(v.eye_from_feet_m().unwrap() > 40.0);
+        v.leave();
+        assert_eq!(v.tether, None);
+        assert_eq!(v.eye_from_feet_m(), None);
     }
 
     /// Panning moves the site along the ground, orbiting turns the heading

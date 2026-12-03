@@ -39,6 +39,10 @@ use syn::{Expr, Lit, Token};
 /// `localization` phase 3). A key under one of these counts as used; each
 /// table that builds them has a test that every id has its keys.
 pub const DATA_PREFIXES: &[&str] = &[
+    // `hex_ship::lay::check_text`: the ship builder's checks by their kind,
+    // and the builder's presets by their id (`ships.ron`).
+    "ship.check.",
+    "ship.preset.",
     // `controls`: key caps by Bevy's key name, group headings and actions by id.
     "controls.key.",
     "controls.group.",
@@ -133,6 +137,22 @@ pub const DATA_PREFIXES: &[&str] = &[
     // (`automation::Status`, `automation::Refused`; `automation::tests`).
     "automation.status.",
     "automation.refused.",
+    // `vehicle-yards` design 10: a shipyard's stage lines and the stage
+    // rule's refusals, held as keys (`building::yard::{Stage, Refused}`;
+    // `building::shipyard::tests`).
+    "shipyard.stage.",
+    "shipyard.refused.",
+    // `vehicle-yards` design 13: a hangar's stage lines, the stage rule's
+    // refusals and its set-out's, held as keys (`building::yard`,
+    // `building::hangar::Refused`; `building::hangar::tests`).
+    "hangar.stage.",
+    "hangar.refused.",
+    // `vehicle-yards` design 11: the dock's states, the pump house's
+    // actions and their refusals, held as keys (`building::dock::{State,
+    // Action, Refused}`; `building::dock::tests`).
+    "dock.state.",
+    "dock.action.",
+    "dock.refused.",
     "planner.adopted",
     "planner.saved",
     "site.planned_only",

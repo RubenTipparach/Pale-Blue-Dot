@@ -277,8 +277,10 @@ fn a_taken_node_is_set_out_on_its_plot_and_a_built_one_stands() {
         streets: Vec::new(),
         growth_layout: GROWTH_LAYOUT,
     };
-    let mut g = Growth::default();
-    g.now = Some("weaver".into());
+    let mut g = Growth {
+        now: Some("weaver".into()),
+        ..Default::default()
+    };
     g.built.insert("well".into());
     save.store(
         &Author::Creation,

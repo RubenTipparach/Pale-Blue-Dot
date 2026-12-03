@@ -114,6 +114,15 @@ pub fn block_art(material: Material) -> Option<BlockArt> {
         | Material::AqueductLoader
         | Material::AqueductUnloader
         | Material::AqueductGate => one(1., 3.),
+        // Advanced smelting's stations (`advanced-smelting`): their slots
+        // draw their own pictures; a drop's face is the workbench's timber.
+        Material::CokeOven
+        | Material::BlastFurnace
+        | Material::AdvancedBlastFurnace
+        | Material::RollingMill
+        | Material::GlassKiln
+        | Material::Loom
+        | Material::TarKiln => one(1., 3.),
         // A chest (`storage-chests` design 1): the workbench's boards; its
         // slot draws its own picture.
         Material::Chest => one(1., 3.),
@@ -279,6 +288,8 @@ pub fn load_icons(
                 .iter()
                 .map(|k| k.material())
                 .chain([Material::SawBench])
+                // `advanced-smelting`: the seven stations, by their names.
+                .chain(pbd_core::smelting::BLOCKS)
                 .map(|m| {
                     (
                         m,
@@ -448,6 +459,11 @@ pub fn own_icon(item: Item, items: &ItemIcons) -> Option<Handle<Image>> {
         Item::Block(Material::TanningRack) => Some(items.tanning_rack.clone()),
         Item::Block(Material::Still) => Some(items.still.clone()),
         Item::Block(Material::Chest) => Some(items.chest.clone()),
+        Item::Block(material) if pbd_core::smelting::BLOCKS.contains(&material) => items
+            .power
+            .iter()
+            .find(|(m, _)| *m == material)
+            .map(|(_, h)| h.clone()),
         Item::Block(material)
             if pbd_core::power::node_kind(material).is_some() && !material.is_lamp() =>
         {

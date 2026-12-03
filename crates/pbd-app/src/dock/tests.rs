@@ -1,0 +1,271 @@
+//! `vehicle-yards` task 10.2: the pump house's actions through the
+//! durable path, the gate's edges closed and let open, the pump's cells
+//! journaled under the yard's author, and the dock's state the same after
+//! a reload.
+
+use super::*;
+use crate::builds::{Builds, PATCH_REACH_M, patch_round};
+use crate::construction::{load, set_out};
+use pbd_core::building::shipyard::ShipyardPlan;
+
+#[test]
+fn the_pump_house_works_the_dock_and_it_comes_back() {
+    let root = std::env::temp_dir().join(format!("pbd-dock-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let slot = crate::saves::create(&root, "Dock", 34).unwrap();
+    let data = load();
+    let preset = data.presets.yard("shipyard").unwrap().clone();
+    let d = Vec3::new(-0.42, 0.55, 0.72).normalize();
+    let origin = pbd_core::roads::nearest_key(d).unwrap();
+    let patch = patch_round(
+        pbd_core::cell_key::key_direction(origin).unwrap(),
+        PATCH_REACH_M,
+    );
+    let laid = shipyard::lay(
+        &preset,
+        &shipyard::plan_cells(&patch, &preset, origin, 0).unwrap(),
+    )
+    .unwrap();
+    let sea = 200;
+    let plan = ShipyardPlan {
+        preset: "shipyard".into(),
+        sea,
+        ground: laid.footprint().into_iter().map(|c| (c, sea + 1)).collect(),
+    };
+    let body = shipyard::site_body(&preset, plan, origin, 0);
+    let mut save = WorldSave::open(root.clone(), slot.clone());
+    let id = set_out(&mut save, &body).unwrap();
+    let mut sites = Sites::default();
+    sites.follow(&save);
+    let mut builds = Builds::default();
+    builds.follow_save(&save);
+    // What is in the world: the save's edits, air where none.
+    let material = |save: &WorldSave| {
+        let edits = save.edits.clone();
+        move |c: u32, l: u16| {
+            Some(
+                edits
+                    .for_cell(c)
+                    .iter()
+                    .find(|&&(el, _)| el == l)
+                    .map_or(Material::Air, |&(_, m)| m),
+            )
+        }
+    };
+    let yard = Yard::of(&sites, &data.presets, id).expect("a shipyard");
+    assert_eq!(yard.basin().len(), 50 * 7);
+    // Not finished: the pump house does nothing.
+    assert_eq!(
+        {
+            let m = material(&save);
+            act(&mut save, &yard, &builds.pieces, Action::Flood, &m)
+        },
+        Err(Refused::Unfinished)
+    );
+    assert_eq!(
+        Refused::Unfinished.text().to_string(),
+        "Finish the yard first"
+    );
+    let (closed, _) = gates(&save, &sites, &data.presets, &builds.pieces);
+    assert!(closed.is_empty(), "no gate yet, no wall");
+    // Every piece built.
+    let all: Vec<Piece> = yard.pieces().cloned().collect();
+    assert!(builds.place(&mut save, all));
+    assert!(yard.working(&builds.pieces));
+    assert_eq!(state_of(&yard, &save, &material(&save)), State::Dry);
+    let edges = yard.laid.gate_edges().len();
+    let (closed, open) = gates(&save, &sites, &data.presets, &builds.pieces);
+    assert_eq!(
+        (closed.len(), open.len()),
+        (edges, 0),
+        "the shut gate holds"
+    );
+    // Open is refused dry; Flood lets the sea through the sluices.
+    assert_eq!(
+        {
+            let m = material(&save);
+            act(&mut save, &yard, &builds.pieces, Action::OpenGate, &m)
+        },
+        Err(Refused::FloodFirst)
+    );
+    assert_eq!(
+        {
+            let m = material(&save);
+            act(&mut save, &yard, &builds.pieces, Action::Flood, &m)
+        },
+        Ok(Works::Flood)
+    );
+    assert_eq!(state_of(&yard, &save, &material(&save)), State::Flooding);
+    let (closed, open) = gates(&save, &sites, &data.presets, &builds.pieces);
+    assert!(
+        closed.is_empty() && !open.is_empty(),
+        "the sluices let it in"
+    );
+    // The rule's water fills the basin (the core's flow, `dock` tests).
+    let wet: Vec<Edit> = yard
+        .basin()
+        .into_iter()
+        .map(|(cell, layer)| Edit {
+            cell,
+            layer,
+            material: Material::Water,
+        })
+        .collect();
+    assert!(save.accept_water(&wet));
+    assert_eq!(state_of(&yard, &save, &material(&save)), State::Flooded);
+    assert_eq!(
+        {
+            let m = material(&save);
+            act(&mut save, &yard, &builds.pieces, Action::OpenGate, &m)
+        },
+        Ok(Works::Open)
+    );
+    assert_eq!(state_of(&yard, &save, &material(&save)), State::GateOpen);
+    assert_eq!(
+        {
+            let m = material(&save);
+            act(&mut save, &yard, &builds.pieces, Action::Drain, &m)
+        },
+        Err(Refused::ShutFirst)
+    );
+    assert_eq!(
+        {
+            let m = material(&save);
+            act(&mut save, &yard, &builds.pieces, Action::ShutGate, &m)
+        },
+        Ok(Works::Shut)
+    );
+    assert_eq!(state_of(&yard, &save, &material(&save)), State::Flooded);
+    assert_eq!(
+        {
+            let m = material(&save);
+            act(&mut save, &yard, &builds.pieces, Action::Drain, &m)
+        },
+        Ok(Works::Drain)
+    );
+    // The pump: a second's four cells, the top layer first.
+    let mut carry = 0.0;
+    let n = dock::pumped(preset.pump_cells_per_s, 1.0, &mut carry);
+    assert_eq!(n, 4);
+    let m = material(&save);
+    let taken = pump(&mut save, &yard, n, &m);
+    assert_eq!(taken.len(), 4);
+    assert!(
+        taken
+            .iter()
+            .all(|e| e.layer == sea - 1 && e.material == Material::Air)
+    );
+    let water = yard.water(&material(&save));
+    assert_eq!((water.wet, water.cells), (350 - 4, 350));
+    assert_eq!(state_of(&yard, &save, &material(&save)), State::Draining);
+    save.drain();
+    drop(save);
+    // The pump's edits are the yard's, in the journal.
+    let token = yard_author(id).token();
+    let journaled = std::fs::read_dir(root.join(&slot.id))
+        .unwrap()
+        .flatten()
+        .any(|f| std::fs::read_to_string(f.path()).is_ok_and(|t| t.contains(&token)));
+    assert!(journaled, "{token} in the journal");
+    // A restart: the same works, the same water, the same state.
+    let reopened = WorldSave::open(root.clone(), crate::saves::list(&root)[0].clone());
+    let mut sites = Sites::default();
+    sites.follow(&reopened);
+    let mut builds = Builds::default();
+    builds.follow_save(&reopened);
+    let yard = Yard::of(&sites, &data.presets, id).unwrap();
+    assert_eq!(dock_of(&reopened, id).works, Works::Drain);
+    assert_eq!(yard.water(&material(&reopened)).wet, 346);
+    assert!(yard.working(&builds.pieces));
+    assert_eq!(
+        state_of(&yard, &reopened, &material(&reopened)),
+        State::Draining
+    );
+    let (closed, _) = gates(&reopened, &sites, &data.presets, &builds.pieces);
+    assert_eq!(closed.len(), edges, "draining, the gate holds");
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+/// The coordinator's two placement fixes (2026-12-03, from the Yards
+/// mockup): the gantry runs square across the dock wherever it stands, its
+/// feet paired by their place along the dock; and each coping lamp stands a
+/// metre off its rail, away from the basin.
+#[test]
+fn the_gantry_runs_square_and_the_lamps_stand_off_the_rail() {
+    use pbd_core::building::gantry::{Place, Travel};
+    let root = std::env::temp_dir().join(format!("pbd-dock-square-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let slot = crate::saves::create(&root, "Square", 35).unwrap();
+    let data = load();
+    let preset = data.presets.yard("shipyard").unwrap().clone();
+    let d = Vec3::new(0.3, -0.61, 0.73).normalize();
+    let origin = pbd_core::roads::nearest_key(d).unwrap();
+    let patch = patch_round(
+        pbd_core::cell_key::key_direction(origin).unwrap(),
+        PATCH_REACH_M,
+    );
+    let laid = shipyard::lay(
+        &preset,
+        &shipyard::plan_cells(&patch, &preset, origin, 2).unwrap(),
+    )
+    .unwrap();
+    let sea = 200;
+    let plan = ShipyardPlan {
+        preset: "shipyard".into(),
+        sea,
+        ground: laid.footprint().into_iter().map(|c| (c, sea + 1)).collect(),
+    };
+    let body = shipyard::site_body(&preset, plan, origin, 2);
+    let mut save = WorldSave::open(root.clone(), slot);
+    let id = set_out(&mut save, &body).unwrap();
+    let mut sites = Sites::default();
+    sites.follow(&save);
+    let yard = Yard::of(&sites, &data.presets, id).expect("a shipyard");
+    let top = preset.top(sea);
+    // Along the dock: the far row's first rail to its last.
+    let far_r = yard.laid.layout.far_row();
+    let far: Vec<_> = yard
+        .laid
+        .layout
+        .rails()
+        .into_iter()
+        .find(|r| r[0].1 == far_r)
+        .unwrap();
+    let a = yard.foot(far[0], top).unwrap().1;
+    let b = yard.foot(*far.last().unwrap(), top).unwrap().1;
+    let along = (b - a).normalize();
+    let travel = Travel::of(&yard.laid.layout);
+    for k in 0..=8 {
+        let place = Place {
+            along_m: travel.along_m * k as f32 / 8.0,
+            across_m: 0.0,
+        };
+        let (f, n) = yard.gantry_feet(place).unwrap();
+        let skew = (f - n).normalize().dot(along).abs().asin().to_degrees();
+        assert!(
+            skew < 1.0,
+            "the crane stands {skew} degrees skewed at {k}/8"
+        );
+    }
+    let basin: Vec<Vec3> = yard
+        .laid
+        .layout
+        .basin
+        .iter()
+        .map(|&c| yard.foot(c, top).unwrap().1)
+        .collect();
+    let middle = basin.iter().copied().sum::<Vec3>() / basin.len() as f32;
+    let spots = yard.lamp_spots();
+    assert_eq!(spots.len(), yard.lamps().len());
+    for (cell, at, up) in spots {
+        let rail = crate::dock::cell_foot(cell, top).unwrap().1;
+        let off = at - rail;
+        let off = (off - up * off.dot(up)).length();
+        assert!((off - 1.0).abs() < 0.05, "a lamp {off} m off its rail");
+        assert!(
+            at.distance(middle) > rail.distance(middle),
+            "a lamp stands toward the basin"
+        );
+    }
+    let _ = std::fs::remove_dir_all(&root);
+}

@@ -54,6 +54,9 @@ pub enum Reader {
     /// A hopper, a bin or a trap opened, a lever or a gate switched, and
     /// what the eye on an automation piece reads (`early-automation`).
     Automation,
+    /// A finished shipyard's pump house and gantry crane (`vehicle-yards`
+    /// design 11).
+    Yard,
 }
 
 /// A thing F can do.
@@ -159,6 +162,11 @@ pub enum Act {
     SwitchOff,
     /// An automation piece looked at: what it is doing.
     Machine,
+    /// Work a finished shipyard's pump house or gantry crane
+    /// (`vehicle-yards` design 11).
+    Work,
+    /// Take or let go a hex ship's helm (`vehicle-yards` 11.4).
+    Steer,
 }
 
 /// One row of the table: an act, the verb the prompt names it by (the
@@ -177,7 +185,7 @@ const fn row(act: Act, verb: &'static str, reader: Reader) -> Row {
 
 /// Everything F does, highest priority first: the one table the prompt and
 /// the readers share.
-pub const ACTS: [Row; 59] = [
+pub const ACTS: [Row; 61] = [
     // A cart in hand, a seat or a back taken comes first: F lets it go.
     row(Act::LetGo, "let_go", Reader::Carts),
     row(Act::StepDown, "step_down", Reader::Carts),
@@ -220,6 +228,7 @@ pub const ACTS: [Row; 59] = [
     row(Act::TakeDown, "take_down", Reader::Site),
     row(Act::Build, "build", Reader::Site),
     row(Act::DrawWater, "draw_water", Reader::Site),
+    row(Act::Work, "work", Reader::Yard),
     row(Act::ShutSluice, "shut_sluice", Reader::Power),
     row(Act::OpenSluice, "open_sluice", Reader::Power),
     row(Act::Power, "check", Reader::Power),
@@ -229,6 +238,7 @@ pub const ACTS: [Row; 59] = [
     row(Act::Machine, "check", Reader::Automation),
     row(Act::Till, "till", Reader::Farm),
     row(Act::TakeLog, "take_log", Reader::Logs),
+    row(Act::Steer, "steer", Reader::Boats),
     row(Act::Board, "board", Reader::Boats),
     row(Act::Pull, "pull", Reader::Carts),
     row(Act::Drive, "drive", Reader::Carts),

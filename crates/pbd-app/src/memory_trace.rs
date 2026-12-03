@@ -187,7 +187,7 @@ fn ui_roots(world: &mut World, mut next: Local<f32>) {
             ),
         ));
     }
-    rows.sort_by(|a, b| b.0.cmp(&a.0));
+    rows.sort_by_key(|r| std::cmp::Reverse(r.0));
     let total: usize = rows.iter().map(|r| r.0).sum();
     let top: Vec<String> = rows
         .iter()

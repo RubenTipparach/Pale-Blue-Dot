@@ -1,0 +1,290 @@
+//! The shipyard's dock and its water (`vehicle-yards` design 11, point 2;
+//! the owner, 2026-12-03: "Ok fix it. Make shipyard good"). The caisson
+//! gate is a wall to the water rule (`liquid`) while it holds; the pump
+//! house floods the dock through the gate's sluices, opens and shuts the
+//! gate, and pumps the basin dry. One rule for single player and the
+//! server.
+//!
+//! The dock's state is never stored: it is read from what the pump house
+//! was last told (the dock's record, [`Works`]) and the water in the basin
+//! ([`Water`]), so it cannot disagree with the cells.
+
+use super::shipyard::{Laid, ShipyardPlan, YardPreset};
+use crate::liquid::{Cell, Grid};
+use crate::locale::{Localized, tr};
+use crate::terrain::Material;
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeSet;
+
+/// The dock's record kind: one a shipyard site, its id the site's.
+pub const DOCK_KIND: &str = "shipyard-dock";
+pub const DOCK_SCHEMA: u32 = 1;
+
+/// What the pump house was last told. Saved, so a variant is never renamed.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Deserialize, Serialize)]
+pub enum Works {
+    /// The gate shut, its sluices shut, the pump still.
+    #[default]
+    Shut,
+    /// The gate's sluices open: the sea comes in by the rule's own flow.
+    Flood,
+    /// The gate swung open.
+    Open,
+    /// The gate shut and the pump running.
+    Drain,
+}
+
+impl Works {
+    /// Whether water crosses the gate: through its sluices or its open
+    /// mouth.
+    pub fn passes(self) -> bool {
+        matches!(self, Works::Flood | Works::Open)
+    }
+}
+
+/// The dock's record body. No record reads as `Dock::default()`: shut, the
+/// gantry parked.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
+pub struct Dock {
+    pub works: Works,
+    /// The gantry crane's place, centimetres along its rails and across
+    /// the dock (`building::gantry`); none is parked.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gantry_cm: Option<[i32; 2]>,
+}
+
+/// The basin's water: its cells from the floor up to the sea's level, and
+/// how many hold water.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Water {
+    pub wet: usize,
+    pub cells: usize,
+}
+
+impl Water {
+    /// Counted from each basin cell's material.
+    pub fn of(materials: impl IntoIterator<Item = Material>) -> Self {
+        materials
+            .into_iter()
+            .fold(Water { wet: 0, cells: 0 }, |w, m| Water {
+                wet: w.wet + usize::from(m.is_water()),
+                cells: w.cells + 1,
+            })
+    }
+
+    pub fn full(self) -> bool {
+        self.cells > 0 && self.wet >= self.cells
+    }
+
+    pub fn dry(self) -> bool {
+        self.wet == 0
+    }
+}
+
+/// The dock's five states (design 11).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum State {
+    Dry,
+    Flooding,
+    Flooded,
+    Draining,
+    GateOpen,
+}
+
+impl State {
+    pub fn key(self) -> &'static str {
+        match self {
+            State::Dry => "dock.state.dry",
+            State::Flooding => "dock.state.flooding",
+            State::Flooded => "dock.state.flooded",
+            State::Draining => "dock.state.draining",
+            State::GateOpen => "dock.state.gate_open",
+        }
+    }
+
+    pub fn text(self) -> Localized {
+        tr(self.key())
+    }
+}
+
+/// The state from the works and the water: an open gate is open; a full
+/// basin flooded; with the sluices open and the basin not full, flooding;
+/// otherwise an empty basin dry, and a part-full one draining while the
+/// pump runs and flooding otherwise.
+pub fn state(works: Works, water: Water) -> State {
+    match works {
+        Works::Open => State::GateOpen,
+        _ if water.full() => State::Flooded,
+        Works::Flood => State::Flooding,
+        _ if water.dry() => State::Dry,
+        Works::Drain => State::Draining,
+        _ => State::Flooding,
+    }
+}
+
+/// What the pump house panel asks for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Action {
+    Flood,
+    Drain,
+    OpenGate,
+    ShutGate,
+}
+
+impl Action {
+    pub const ALL: [Action; 4] = [
+        Action::Flood,
+        Action::Drain,
+        Action::OpenGate,
+        Action::ShutGate,
+    ];
+
+    pub fn key(self) -> &'static str {
+        match self {
+            Action::Flood => "dock.action.flood",
+            Action::Drain => "dock.action.drain",
+            Action::OpenGate => "dock.action.open",
+            Action::ShutGate => "dock.action.shut",
+        }
+    }
+
+    pub fn text(self) -> Localized {
+        tr(self.key())
+    }
+}
+
+/// Why the pump house will not do it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Refused {
+    /// The yard is not finished (decision 10): its gate and pump do nothing.
+    Unfinished,
+    GateOpen,
+    Flooded,
+    ShutFirst,
+    Dry,
+    FloodFirst,
+    Shut,
+}
+
+impl Refused {
+    pub fn key(self) -> &'static str {
+        match self {
+            Refused::Unfinished => "dock.refused.unfinished",
+            Refused::GateOpen => "dock.refused.gate_open",
+            Refused::Flooded => "dock.refused.flooded",
+            Refused::ShutFirst => "dock.refused.shut_first",
+            Refused::Dry => "dock.refused.dry",
+            Refused::FloodFirst => "dock.refused.flood_first",
+            Refused::Shut => "dock.refused.shut",
+        }
+    }
+
+    pub fn text(self) -> Localized {
+        tr(self.key())
+    }
+}
+
+/// The works after `action`, or why not: Flood with the gate shut and the
+/// basin not full; Drain with the gate shut and water in it; Open only when
+/// the basin is level with the sea; Shut only an open gate. Nothing works
+/// in a yard that is not finished.
+pub fn act(working: bool, works: Works, water: Water, action: Action) -> Result<Works, Refused> {
+    if !working {
+        return Err(Refused::Unfinished);
+    }
+    let open = works == Works::Open;
+    match action {
+        Action::Flood if open => Err(Refused::GateOpen),
+        Action::Flood if water.full() => Err(Refused::Flooded),
+        Action::Flood => Ok(Works::Flood),
+        Action::Drain if open => Err(Refused::ShutFirst),
+        Action::Drain if water.dry() => Err(Refused::Dry),
+        Action::Drain => Ok(Works::Drain),
+        Action::OpenGate if open => Err(Refused::GateOpen),
+        Action::OpenGate if !water.full() => Err(Refused::FloodFirst),
+        Action::OpenGate => Ok(Works::Open),
+        Action::ShutGate if !open => Err(Refused::Shut),
+        Action::ShutGate => Ok(Works::Shut),
+    }
+}
+
+/// The basin's water cells, `(cell, layer)`: every basin cell from the
+/// floor up to the sea's first air layer (exclusive).
+pub fn basin_cells(preset: &YardPreset, plan: &ShipyardPlan, laid: &Laid) -> Vec<(u32, u16)> {
+    let floor = preset.floor(plan.sea);
+    laid.basin()
+        .into_iter()
+        .flat_map(|k| (floor..plan.sea).map(move |l| (k, l)))
+        .collect()
+}
+
+/// The cells the pump takes next, at most `n` of the `wet` ones: the
+/// highest layer first ("deepest last"), in key order within a layer.
+pub fn pump(wet: impl IntoIterator<Item = (u32, u16)>, n: usize) -> Vec<(u32, u16)> {
+    let mut wet: Vec<(u32, u16)> = wet.into_iter().collect();
+    wet.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
+    wet.truncate(n);
+    wet
+}
+
+/// How many cells the pump takes over `dt` seconds, carrying the part of a
+/// cell left over in `carry`.
+pub fn pumped(rate: f32, dt: f32, carry: &mut f32) -> usize {
+    *carry += rate.max(0.0) * dt.max(0.0);
+    let n = carry.floor();
+    *carry -= n;
+    n as usize
+}
+
+/// An edge between two cells, in one order.
+pub fn edge(a: u32, b: u32) -> (u32, u32) {
+    (a.min(b), a.max(b))
+}
+
+/// Whether water crosses between cells `a` and `b`: not across a closed
+/// edge.
+pub fn crosses(closed: &BTreeSet<(u32, u32)>, a: u32, b: u32) -> bool {
+    closed.is_empty() || !closed.contains(&edge(a, b))
+}
+
+/// The gate's edges a dock closes now: all of them while the gate stands
+/// and its works do not let water through; none otherwise.
+pub fn closed_edges(laid: &Laid, gate_built: bool, works: Works) -> Vec<(u32, u32)> {
+    if !gate_built || works.passes() {
+        return Vec::new();
+    }
+    laid.gate_edges()
+        .into_iter()
+        .map(|(a, b)| edge(a, b))
+        .collect()
+}
+
+/// A water grid with edges taken out: the rule sees no neighbour across a
+/// closed edge, at any layer. `key` names the cell (the column) a grid id
+/// is in.
+pub struct Gated<'a, G, K: Fn(u32) -> u32> {
+    pub grid: &'a mut G,
+    pub closed: &'a BTreeSet<(u32, u32)>,
+    pub key: K,
+}
+
+impl<G: Grid, K: Fn(u32) -> u32> Grid for Gated<'_, G, K> {
+    fn cell(&self, at: u32) -> Cell {
+        self.grid.cell(at)
+    }
+    fn set(&mut self, at: u32, cell: Cell) {
+        self.grid.set(at, cell);
+    }
+    fn around(&self, at: u32) -> [Option<u32>; 8] {
+        let here = (self.key)(at);
+        self.grid
+            .around(at)
+            .map(|n| n.filter(|&n| crosses(self.closed, here, (self.key)(n))))
+    }
+    fn sea(&self, at: u32) -> bool {
+        self.grid.sea(at)
+    }
+}
+
+#[cfg(test)]
+mod tests;

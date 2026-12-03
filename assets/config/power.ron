@@ -64,5 +64,9 @@
         (code: "bellows", draw_kw: 1.5, time_scale: Some(0.6)),
         (code: "electric-stove", draw_kw: 1.0, time_scale: Some(0.6)),
         (code: "boiler", draw_kw: 1.5),
+        // advanced-smelting design 1: rung 2 of the steel ladder, on the
+        // line; one water mill at full flow (6 kW) carries either.
+        (code: "advanced-blast-furnace", draw_kw: 4.0),
+        (code: "rolling-mill", draw_kw: 5.0),
     ],
 )

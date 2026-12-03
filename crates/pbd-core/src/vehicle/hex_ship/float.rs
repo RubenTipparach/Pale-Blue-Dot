@@ -59,6 +59,107 @@ pub fn samples(cells: impl IntoIterator<Item = ShipCell>) -> Vec<Sample> {
     out
 }
 
+/// The samples' feet, each its share of the hull by volume: where the hull
+/// meets the ground (`vehicle::ground`).
+pub fn feet(samples: &[Sample]) -> Vec<crate::vehicle::ground::Foot> {
+    let total: f64 = samples.iter().map(|s| s.volume).sum::<f64>().max(1e-9);
+    samples
+        .iter()
+        .map(|s| crate::vehicle::ground::Foot {
+            at: s.at - DVec3::Y * (s.height / 2.0),
+            share: s.volume / total,
+        })
+        .collect()
+}
+
+/// Where a design meets the ground: the lower half-layer samples of each
+/// column's lowest cell, each an equal share of the hull.
+pub fn bottom_feet(cells: impl IntoIterator<Item = ShipCell>) -> Vec<crate::vehicle::ground::Foot> {
+    let mut lowest: std::collections::BTreeMap<(i32, i32), ShipCell> = Default::default();
+    for c in cells {
+        let e = lowest.entry((c.q, c.r)).or_insert(c);
+        if c.layer < e.layer {
+            *e = c;
+        }
+    }
+    let bottoms: Vec<Sample> = samples(lowest.into_values())
+        .into_iter()
+        .filter(|s| s.at.y - s.at.y.floor() < 0.5)
+        .collect();
+    let share = 1.0 / bottoms.len().max(1) as f64;
+    bottoms
+        .iter()
+        .map(|s| crate::vehicle::ground::Foot {
+            at: s.at - DVec3::Y * (s.height / 2.0),
+            share,
+        })
+        .collect()
+}
+
+/// The ground under a hex ship, for one step: the shared grounding
+/// (`vehicle::ground`, `vehicle-yards` design 12), the same step every made
+/// boat takes. `feet` are [`feet`] of its samples.
+pub fn ground(
+    body: &mut RigidBody,
+    feet: &[crate::vehicle::ground::Foot],
+    com: DVec3,
+    ground: &dyn Fn(DVec3) -> f64,
+    gravity: f64,
+) -> crate::vehicle::ground::Aground {
+    crate::vehicle::ground::ground(
+        body,
+        feet,
+        com,
+        ground,
+        gravity,
+        &crate::vehicle::ground::Grounding::get().for_ships(),
+    )
+}
+
+/// The water's surface over a point: its radius from the planet's centre
+/// and how the water there moves, m and m/s.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Surface {
+    pub radius: f64,
+    pub velocity: DVec3,
+}
+
+/// Buoyancy and heave damping over every sample on whatever water is under
+/// it (`vehicle-yards` 11.2: the sea, a flooded dock, a river or a lake;
+/// none in a dry dock); returns the displaced volume, m^3. `com` is the
+/// centre of mass in the reference frame; `damping` is N s/m per m^3
+/// submerged.
+#[allow(clippy::too_many_arguments)]
+pub fn float_on(
+    body: &mut RigidBody,
+    samples: &[Sample],
+    com: DVec3,
+    water: &dyn Fn(DVec3) -> Option<Surface>,
+    density: f64,
+    gravity: f64,
+    damping: f64,
+) -> f64 {
+    let mut displaced = 0.0;
+    for s in samples {
+        let world = body.point(s.at - com);
+        let r = world.length();
+        let up = world / r;
+        let Some(surface) = water(world) else {
+            continue;
+        };
+        let depth = surface.radius - r + s.height / 2.0;
+        if depth <= 0.0 {
+            continue;
+        }
+        let submerged = s.volume * (depth / s.height).min(1.0);
+        displaced += submerged;
+        let relative = (body.velocity_at(world) - surface.velocity).dot(up);
+        let lift = density * gravity * submerged - damping * submerged * relative;
+        body.push(up * lift, world);
+    }
+    displaced
+}
+
 /// Buoyancy and heave damping over every sample; returns the displaced
 /// volume, m^3. `com` is the centre of mass in the reference frame;
 /// `damping` is N s/m per m^3 submerged.

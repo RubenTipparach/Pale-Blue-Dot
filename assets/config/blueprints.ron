@@ -54,4 +54,37 @@
         (id: "well", roofed: false),
         (id: "well-house", roofed: true),
     ],
+    // The yards' fixed blueprints (vehicle-yards design 8 to 10), used
+    // exactly as drawn. The shipyard: a basin `basin_cells` along a row by
+    // `basin_rows` rows (10 by 5, about 28 by 13 m), its floor
+    // `basin_layers` below the sea, its coping `coping_layers` over it, and
+    // staging down both long sides with a board walk every `walk_layers`
+    // layers (a storey, for headroom). Built in three stages: dig, yard,
+    // scaffolding. Made good (design 11): the pump takes
+    // `pump_cells_per_s` water cells a second, a coping lamp every
+    // `lamp_every_cells` rail cells, the gantry runs `gantry_along_m_s`
+    // along its rails and its trolley `gantry_across_m_s` across, and the
+    // aerial view it is set out from stands `aerial_height_m` over the
+    // player, never more than `aerial_reach_m` from them, looking down at
+    // `aerial_pitch_deg`. Recommendations taken (ask only with screenshots).
+    yards: [
+        (id: "shipyard", kind: Shipyard, basin_cells: 10, basin_rows: 5, basin_layers: 7,
+            coping_layers: 1, walk_layers: 3, pump_cells_per_s: 4.0, lamp_every_cells: 4,
+            gantry_along_m_s: 1.5, gantry_across_m_s: 1.0, aerial_height_m: 30.0,
+            aerial_reach_m: 50.0, aerial_pitch_deg: 55.0),
+        // The hangar and the airship hangar (design 13), the sizes M6's
+        // Yards tab draws: a bay of offset cells (columns c0..c1, rows
+        // r0..r1, the doors on r1's front), its walls `wall_m` high under a
+        // barrel roof rising `roof_rise_m`, a rib about every `rib_every_m`,
+        // the apron's rectangles before the doors, the airship hangar's
+        // mooring mast at the end of its walk; set out where no cell's
+        // ground stands more than `level_layers` from the doors' cell's.
+        (id: "hangar", kind: Hangar, aerial_height_m: 30.0, aerial_reach_m: 50.0,
+            aerial_pitch_deg: 55.0, hangar: Some((bay: (-3, 2, -4, -1), wall_m: 6.0,
+            roof_rise_m: 3.2, apron: [(-3, 2, 0, 1)], rib_every_m: 2.4, level_layers: 1))),
+        (id: "airship_hangar", kind: AirshipHangar, aerial_height_m: 30.0,
+            aerial_reach_m: 50.0, aerial_pitch_deg: 55.0, hangar: Some((bay: (-6, 5, -5, -1),
+            wall_m: 13.0, roof_rise_m: 7.0, apron: [(-6, 5, 0, 1), (-1, 0, 2, 6), (-1, 0, 7, 8)],
+            mast: Some((0, 8)), mast_m: 16.0, rib_every_m: 2.4, level_layers: 1))),
+    ],
 )

@@ -171,6 +171,15 @@
     // Solaria's settlements (intro-cutscene 23y), drawn by tools/art/solaria_art.py.
     (name: "solaria_hedge", width: 32, height: 32, repeat_m: 1.5),
     (name: "glasshouse", width: 32, height: 32, repeat_m: 2.0),
+    // `vehicle-yards` design 11.1: the shipyard props', drawn by tools/art/shipyard_art.py.
+    (name: "caisson_wet", width: 32, height: 32, repeat_m: 2.0),
+    (name: "caisson_tide", width: 32, height: 16, repeat_m: 2.0),
+    (name: "oak_end", width: 16, height: 16, repeat_m: 0.0),
+    (name: "yard_window", width: 16, height: 16, repeat_m: 0.0),
+    (name: "yard_window_glow", width: 16, height: 16, repeat_m: 0.0),
+    (name: "lantern_glass", width: 16, height: 16, repeat_m: 0.0),
+    (name: "lantern_glass_glow", width: 16, height: 16, repeat_m: 0.0),
+    (name: "yard_sign", width: 32, height: 16, repeat_m: 0.0),
     (name: "metro_crown", width: 128, height: 256, repeat_m: 12.0),
     (name: "metro_crown_glow", width: 128, height: 256, repeat_m: 12.0),
     (name: "metro_deck", width: 32, height: 32, repeat_m: 3.0),

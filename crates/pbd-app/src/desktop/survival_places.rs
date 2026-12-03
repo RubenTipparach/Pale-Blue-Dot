@@ -1094,7 +1094,7 @@ mod tests {
             app.world_mut().write_message(sleep);
             app.update();
             let now = hour_of(&app);
-            assert!(now < 0.01 || now > 23.99, "from {hour} to {now}");
+            assert!(!(0.01..=23.99).contains(&now), "from {hour} to {now}");
             let day = app.world().resource::<pbd_app::sky::Sun>().clock.day();
             assert_eq!(day as u32, 4, "the next midnight, from {hour}");
             assert_eq!(*app.world().resource::<Screen>(), Screen::Playing);

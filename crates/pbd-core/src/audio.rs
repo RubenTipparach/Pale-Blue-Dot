@@ -521,6 +521,14 @@ pub fn surface_family(material: Material) -> Option<Family> {
         | Material::AqueductUnloader
         | Material::AqueductGate => Family::Wood,
         Material::DaylightSwitch | Material::Lever | Material::BeltDrive => Family::Stone,
+        // `advanced-smelting`: brick, stone and iron; the loom is timber.
+        Material::CokeOven
+        | Material::BlastFurnace
+        | Material::AdvancedBlastFurnace
+        | Material::RollingMill
+        | Material::GlassKiln
+        | Material::TarKiln => Family::Stone,
+        Material::Loom => Family::Wood,
         Material::Water | crate::flowing_water!() => Family::Shallow,
         Material::Air
         | Material::Torch

@@ -48,7 +48,7 @@ fn spawn_park(mut commands: Commands) {
     commands.spawn((UiPark, Visibility::Hidden));
 }
 
-#[allow(clippy::type_complexity)]
+#[allow(clippy::type_complexity, clippy::too_many_arguments)]
 fn park_shut_screens(
     mut commands: Commands,
     park: Single<(Entity, Option<&Children>), With<UiPark>>,

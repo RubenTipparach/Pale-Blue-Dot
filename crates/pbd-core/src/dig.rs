@@ -100,6 +100,15 @@ impl Class {
             | Material::DaylightSwitch
             | Material::Lever
             | Material::BeltDrive => Class::Stone,
+            // `advanced-smelting`: the brick and stone stations take a pick;
+            // the loom is timber.
+            Material::CokeOven
+            | Material::BlastFurnace
+            | Material::AdvancedBlastFurnace
+            | Material::RollingMill
+            | Material::GlassKiln
+            | Material::TarKiln => Class::Stone,
+            Material::Loom => Class::Wood,
             Material::Torch
             | Material::LanternPost
             | Material::LanternWall

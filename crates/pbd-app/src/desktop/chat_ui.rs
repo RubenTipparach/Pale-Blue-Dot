@@ -168,6 +168,7 @@ pub fn input(
 
 /// The lines heard in the last [`SHOWN_S`], all of them while the line is
 /// open, and the line being typed.
+#[allow(clippy::type_complexity)]
 pub fn show(
     screen: Res<Screen>,
     others: Res<Others>,

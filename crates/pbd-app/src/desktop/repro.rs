@@ -216,6 +216,7 @@ pub fn scripted_press(
 /// a real-time run can open the pack, the map and the menu after `READY` and
 /// its log show whether doing so compiles a pipeline late. Nothing reads it
 /// in the game.
+#[allow(clippy::type_complexity)]
 pub fn scripted_keys(
     state: Res<super::CaptureState>,
     windows: Query<Entity, With<bevy::window::PrimaryWindow>>,

@@ -10,9 +10,12 @@
 //! A ship's grid is flat because a ship is a body that moves, not a patch of
 //! the planet: the no-flat-grid rule is about faking a sphere.
 
+pub mod afloat;
 pub mod checks;
+pub mod deck;
 pub mod float;
 pub mod hydro;
+pub mod lay;
 pub mod record;
 pub mod site;
 #[cfg(test)]
@@ -232,6 +235,23 @@ pub struct DockSpec {
     pub draft_layers: u32,
 }
 
+/// How a ship answers its helm (`vehicle-yards` 11.4).
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct HelmSpec {
+    /// How fast the rudder hard over turns it at its top speed, degrees a
+    /// second; slower in proportion as it goes slower.
+    pub turn_deg_per_s: f64,
+    /// How fast its keel takes way across it off, per second.
+    pub sideslip_per_s: f64,
+    /// How fast its turning comes to what the rudder asks, per second.
+    pub answer_per_s: f64,
+    /// One step of the engine telegraph, of full ahead; astern goes to
+    /// `astern` of it.
+    pub telegraph_step: f64,
+    pub astern: f64,
+}
+
 #[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct PresetSpec {
@@ -251,6 +271,7 @@ pub struct ShipConfig {
     pub dock: DockSpec,
     pub yard: site::YardSpec,
     pub heave_damping: f64,
+    pub helm: HelmSpec,
     pub presets: Vec<PresetSpec>,
 }
 
@@ -302,6 +323,11 @@ impl ShipConfig {
             p.efficiency,
             self.full_sail_ratio,
             self.heave_damping,
+            self.helm.turn_deg_per_s,
+            self.helm.sideslip_per_s,
+            self.helm.answer_per_s,
+            self.helm.telegraph_step,
+            self.helm.astern,
         ];
         if powers.iter().any(|x| !(x.is_finite() && *x > 0.0)) {
             return Err("ships.ron: every power, rate and ratio must be above zero".into());

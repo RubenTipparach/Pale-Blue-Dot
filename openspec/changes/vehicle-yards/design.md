@@ -523,6 +523,296 @@ the game's own mechanisms:
   (task 6.2 with the foil model), the livery, and the shipyard's basin and
   ship builder screen. A rolled-out aircraft is a saved record until then.
 
+### 10. The shipyard is built in three stages (the owner, 2026-12-03)
+
+The owner, 2026-12-03: "ok shipyard now, it will be built in stages. stage 1:
+clear out the dig site, stage 2: build the ship yard structure, stage 3:
+build scaffolding". The shipyard is a fixed blueprint (decision 8) set out
+from the aerial view by the ocean rule (decision 7), and then built in three
+stages, each finished before the next can start, the way a well is dug then
+lined (`building-planner` design 18, `building::well`):
+
+1. **Clear the dig site.** Every cell of the yard's footprint above its
+   floor, and every cell of the basin down to its floor (`basin_layers`
+   below the sea), is a dig piece: struck with the pick like any cell
+   (`dig`), the cell's own goods to the pack, in the yard's order (top
+   layer first, landward first, so the seaward wall of earth holding the
+   sea back is dug last and the basin never floods while being dug: the
+   caisson gate is built in stage 2 before that wall is opened).
+   The stage is done when every dig piece is gone. Water does not enter a
+   dug basin through the earth wall; the last seaward cells are dug in
+   stage 2, behind the gate.
+2. **Build the yard's structure.** The pieces of decision 8, from the
+   pack's goods with the mallet, as a house's are built: the stepped stone
+   dock walls lining the basin, the floor, the caisson gate (a baked model),
+   then the seaward cells behind it opened, the keel blocks on the floor,
+   the crane rails along the copings, the pump house and the yard office.
+   The stage is done when every structure piece stands.
+3. **Build the scaffolding.** Staging along both sides of the basin, from
+   the floor to the coping: timber poles, board walks at each layer and a
+   ladder bay, the building planner's own scaffold (`building::scaffold`:
+   its poles, boards, rope collars and ladder), so the walker reaches every
+   layer of a hull laid on the keel blocks. Done when every bay stands.
+
+**Only a yard with all three stages done works** (`yard::working`): the
+ship builder opens at the office and a hull is laid on the keel blocks.
+
+- **Saved as the site's stage**, derived from its pieces like a well's
+  progress, never a separate flag that could disagree with them: stage 1
+  while any dig piece remains, stage 2 while any structure piece is
+  missing, stage 3 while any scaffold bay is missing, then done. A site
+  from before stages (no shipyard site has been saved yet: yards were never
+  set out in a released build) needs no migration.
+- **The panel** names the stage and its count, plain and short: "Clear the
+  dig site 12/140", "Build the yard 30/64", "Build the scaffolding 4/12",
+  from the locale file. A piece of a later stage is refused with "Finish
+  clearing first" or "Finish the yard first".
+- **Numbers** (recommendations taken, ask only with screenshots):
+  `basin_layers` 7 below the sea as decision 3 draws it, the footprint of
+  decision 8 (28 by 13 m), and scaffold on both long sides. They live in
+  `blueprints.ron`'s shipyard row, never in code.
+- **The look** of each stage (the dug pit, the finished dock, the staging)
+  is the desktop session's playtest; M6's Aerial view tab and M23 already
+  draw the finished yard.
+
+### 11. Making the shipyard good (the owner, 2026-12-03)
+
+The owner, 2026-12-03, on the first cut of decision 10: "Ok fix it. Make
+shipyard good". The first cut left the shipyard as rules with stand-in
+props and no water. This decision closes what it left rough:
+
+1. **Real models, not stand-ins.** Each yard prop is rebuilt as a model
+   with more than one material, shaped to read at a glance and looked at
+   close up before it ships (CLAUDE.md, "No obvious primitives", "Every
+   model is textured"):
+   - `caisson_gate`: a curved timber caisson the width of the dock mouth,
+     planked in weathered boards, banded in iron, with a walkway and rail
+     along its top, two sluice wheels and the dark tide line painted on;
+   - `keel_block`: squared oak courses with tapered wedges on top and the
+     grain and end checks painted in;
+   - `pump_house`: a stone engine house with a pitched shingle roof, a brick
+     chimney, a door and lit windows, and the pump's walking beam showing
+     through an opening;
+   - `yard_office`: a two-room timber office with a porch, board walls, a
+     shingle roof, windows that light at night and a sign board;
+   - `gantry_crane` (new): two braced timber-and-iron legs on wheels on the
+     rails, a beam across the dock, a trolley and a hook on a rope; its
+     trolley and hook are separate nodes so the game moves them by
+     transforms, never by rewriting the mesh;
+   - `coping_lamp` (new): a lamp post along each coping every few cells,
+     its light in the cell light field at night.
+   They are baked by the committed script, with a contact sheet rendered in
+   a headless browser for review (`docs/screenshots/shipyard-props/`).
+2. **The dock holds and lets in the sea.** The gate is a wall to the water
+   rule (`liquid`): shut, no water passes it. The pump house's panel works
+   the dock through five states: **dry, flooding, flooded, draining, gate
+   open**:
+   - **Flood** opens the gate's sluices: the sea's water enters by the
+     water rule's own flow, from the gate's cells, until the basin is level
+     with the sea (flooded);
+   - **Open gate** is allowed only when flooded (the level is the sea's);
+     the gate swings and the basin is open water a ship floats out by;
+   - **Shut gate** closes it again (the basin stays flooded);
+   - **Drain** runs the pump: it takes `pump_cells_per_s` water cells out of
+     the basin a second (recommendation: 4), deepest last, each one an edit
+     through the durable path authored by the yard, until it is dry.
+   The state is derived from the water in the basin and the gate's record
+   (open or shut), not a flag that could disagree with the cells. Only a
+   finished yard (decision 10) has a working gate and pump.
+3. **The gantry crane** is a stage 2 piece placed after its rails, built
+   from the pack like the rest; in the finished yard it runs along the
+   rails, and its trolley across, when the player uses its lever (a later
+   task lifts ship blocks with it; here it moves).
+4. **The aerial view** for setting the yard out (decision 8, task 7.4),
+   built now: tethered within 50 m and 30 m up, the live ghost and its
+   checks, the sea cells that count marked, Place and Esc.
+5. **The F strike** on yard pieces gets its own app test, not only the
+   helpers it calls.
+6. **The tree is left clean**: the clippy hits in `pbd-app`, the stale fish
+   bake test and the origin guard on `townsfolk.rs`, which were failing
+   before this branch, are fixed on it, so the PR merges green.
+
+10.1 notes (the bake, 2026-12-03). The six props are baked by
+`tools/art/shipyard_props.py` into `assets/models/props/shipyard_props.glb`
+and `shipyard_props.ron`, their own textures (`caisson_wet`,
+`caisson_tide`, `oak_end`, `yard_window`/`_glow`, `lantern_glass`/`_glow`,
+`yard_sign`) drawn by `tools/art/shipyard_art.py`. Each prop is a root node
+named by its id with one mesh node per material under it, every prop's
+first mesh named by the id; the crane's `gantry_trolley` and `gantry_hook`
+are child nodes of `gantry_crane`, with a one-metre `gantry_rope` under the
+trolley scaled in y to the hook. Windows and lantern glass carry an
+emissive map at factor 0, raised at night. The table's rows are per mesh
+(`part`, `node`, `texture`, `glow`), as `smelting_props.ron` is; the app
+still draws the one-mesh stand-ins of `wall_props.glb` until its loader
+reads this file. Contact sheets: `docs/screenshots/shipyard-props/`.
+
+Numbers (recommendations taken, ask only with screenshots):
+`pump_cells_per_s` 4, a coping lamp every 4 cells, the gantry's speed 1.5
+m/s along and 1 m/s across, in `blueprints.ron`'s shipyard row.
+
+### 12. Ships built, afloat, and safe on the shore (the owner, 2026-12-03)
+
+The owner, 2026-12-03: "make sure you can build ships, the ships actual
+float on water and don't flip when they hit the shore". Three things, each
+proved by tests in the cloud and played on the desktop:
+
+1. **Building a ship.** The ship builder (task 5.6) opens at the finished
+   yard's office: the M23 builder's grid of hex cells by layer, the block
+   palette from the pack, the core's checks (`hex_ship::checks`, the page's
+   numbers), and **Lay down**, allowed when every check passes and the pack
+   holds every block. Laying down takes the blocks and writes the ship's
+   record (task 5.5a's `ShipFile`, through the durable path, task 5.5b) in
+   one step, the ship sitting on the dry dock's keel blocks. Flooding the
+   dock (decision 11) floats it; opening the gate lets it out.
+2. **Afloat in the world.** A laid-down ship is an entity in the world, its
+   cells meshed by code as player-built craft are, lit as the terrain is,
+   its pose a body-relative `f64` in its record and a local `f32` under the
+   floating origin. Each physics step it floats by `hex_ship::float` (the
+   fourteen samples a cell) against the water under each sample: the sea,
+   the flooded dock, a river or a lake, wherever the game's water is, and
+   rests on the keel blocks when the dock is dry. It is walked and steered
+   by the cog's paths (5.4, `steer-and-sail`).
+3. **It does not flip on the shore.** When a sample is below the ground
+   under it (the terrain column, or a solid cell), it is pushed out along
+   the planet's up at that sample, never along a slope's normal, with a
+   stiff spring and heavy damping, and the hull's speed into the ground is
+   taken away with friction. The push acts at the sample, so a grounded
+   ship heels only as its own hull shape and weight allow, and buoyancy and
+   its GM right it as the tide or a tow lifts it. Two guards hold it:
+   - the contact push is capped so it can never add more than the ship's
+     weight of lift at one sample;
+   - the angular speed from contacts is damped hard, so a ship driven onto
+     a beach stops, settles on its keel or bilge and stays upright.
+   A ship that the builder's checks passed (GM positive) never ends upside
+   down from running aground. One that is overturned (its GM negative after
+   flooding, decision 3) can still capsize: that is the sea, not the shore.
+
+4. **The same shore physics for every boat** (the owner, 2026-12-03:
+   "Make sure the physics fixes rafts and tubes too"). The raft, the tube
+   and every made boat that floats by `vehicle::hull::float` take the same
+   ground contact: one shared contact step in core, used by the hex ship
+   and the hull float alike (CLAUDE.md, "one authoritative implementation"),
+   with the same caps and damping, so a raft or a tube driven or drifted
+   onto a beach or a rock stops and stays upright too.
+
+Proof in the cloud:
+- the raft and the tube, pushed at their top speed onto a beach and onto a
+  ledge, stop, never heel past the limit, and are upright once floated off
+  (core tests through the shared contact step);
+- a laid-down ship's record round-trips through a reload, and lay-down
+  takes exactly the blocks (app test);
+- a preset dropped in calm water settles at its solved draft, upright
+  (already: `a_dropped_ship_settles_at_its_solved_draft`), and the same in
+  a flooded dock (app or core test);
+- **a ship driven at its top speed onto a sloping beach, and onto a rock
+  ledge, stops within a few metres, never rolls or pitches past
+  `grounding_max_heel_deg` (recommendation 25 degrees), and is upright
+  within 2 degrees once floated off** (core test of the float and contact
+  step together);
+- a ship on dry keel blocks rests level and does not creep.
+
+The feel, the look and steering it out of the dock are the desktop
+session's playtest.
+
+### 13. The hangar and the airship hangar built in the game (the owner, 2026-12-03)
+
+The owner, on M6 version 7's Yards tab (2026-12-03, relayed by the
+coordinator): "Looks good. Build it in game". The tab
+(`docs/mockups/building/yards.js`, its hangar and airship hangar section)
+is the reference: what each is, its stages and their order, and its piece
+counts. Recommendations taken throughout (ask only with screenshots); how
+they look and play is the desktop session's playtest.
+
+1. **Blueprints.** Two more rows in `blueprints.ron`'s `yards`, as task 8.1
+   asks, the sizes the mockup draws: the **hangar**, a bay of 6 cells by
+   4 rows (about 17 by 10 m), walls 6 m, the barrel roof rising 3.2 m over
+   them, an apron 6 cells by 2 rows before its doors; the **airship
+   hangar**, taller and longer, 12 cells by 5 rows (about 34 by 12 m),
+   walls 13 m, the roof rising 7 m, an apron 12 by 2 and a walk two cells
+   wide out to its mooring mast 8 rows from the doors. A row names its
+   kind; the shipyard's own numbers (basin, pump, gantry) default and are
+   checked only on a shipyard, a hangar's (`hangar: (...)`) only on a
+   hangar, so the shipyard's row reads as it did.
+2. **Set-out.** From the aerial view (design 8), on dry land: no ocean rule
+   (design 7), only the planner's own checks: every cell of the footprint
+   (bay and apron, and the mast's walk) is land with no water on it, and
+   its ground within one layer of the doors' cell's; the floor is laid at
+   the doors' cell's ground. Refused with "Needs dry ground" or "Too
+   uneven". The site keeps its plan (`hangar: Some(HangarPlan)` beside
+   `shipyard`, read as none from an older site, written only when set).
+3. **Pieces and stages.** `Shape::Yard` pieces, with `Part` variants
+   appended (append-only; a part's id is saved): `hangar-floor`,
+   `hangar-wall`, `hangar-header`, `roof-rib`, `roof-sheet`, `gable`,
+   `hangar-door`, `hangar-bench`, `mooring-mast`, `hangar-lamp`. Five
+   stages, appended to `yard::Stage` before `Done`, in the mockup's order:
+   - **Floor and apron**: a flag a cell, the bay's and the apron's cells,
+     nearest the doors first;
+   - **Walls**: a bay of wall a cell, stone base, boarded wall and timber
+     post, down the left side, across the back, up the right; then the
+     doors' header;
+   - **Roof**: the iron ribs back to front, the iron sheets between them,
+     both sides of the barrel, then the two boarded gables; the ribs one
+     every 2.4 m of the bay's depth or so (at least three), a rib's and a
+     sheet's index carried in its piece's layer over the walls' top;
+   - **Doors and bench** (and the mooring mast): six sliding door leaves,
+     the workbench at the back, the mast at the walk's end;
+   - **Lamps**: two either side of the doors, one on the apron, two inside
+     at the back (and one by the mast).
+   Each stage is built only once the one before is done (`yard::may_build`,
+   as the shipyard's). Counts on the shipped rows: the hangar 36 floor, 15
+   walls, 15 roof, 7 doors and bench, 5 lamps; the airship hangar 92 floor
+   (bay, apron and the walk), 23 walls, 18 roof, 8, 6.
+4. **Costs** in `building_costs.ron`, from goods the game already makes:
+   floor stone; a wall bay stone, planks and logs; the header logs and iron
+   fittings; a rib steel plate (iron ingots would be rung 1's; steel is the
+   balloons' and boats' rung, `advanced-smelting`) and iron fittings; a
+   sheet steel plate; a gable planks; a door leaf planks, iron fittings and
+   rope; the bench planks and iron fittings; the mast steel bars, steel
+   plate and stone; a lamp glass and iron fittings.
+5. **The panel.** Each stage's line and count from the locale file
+   (`hangar.stage.*`), as the shipyard's; "Hangar finished" when done.
+6. **Working.** `yard::working` turns true when every piece is built, the
+   shipyard's rule; the hangar bench (8.4) only needs that, later.
+7. **Models.** The door leaf, the workbench and the mooring mast are baked
+   (`tools/art/hangar_props.py`, like `shipyard_props.py`, into
+   `assets/models/props/hangar_props.glb` and its table, with a contact
+   sheet in `docs/screenshots/hangar-props/`); the lamps are the shipyard's
+   baked coping lamp. Walls, floor and roof are the planner's own pieces,
+   generated by the cut (`cut_yard`): stone, boards, timber posts, an iron
+   barrel roof of ribs and sheets, boarded gables. All are lit as the
+   terrain is, and the lamps light the cell light field at night.
+
+Proof in the cloud: core tests that each preset charts and passes the
+planner's checks, the stage order and each stage's refusal, and the piece
+counts above; app tests that F builds a piece and a later stage's piece is
+refused with its reason.
+
+**As built (2026-12-03).** `building::hangar` holds the spec, the layout,
+the set-out rule, the pieces and the cut; the counts above are what the
+shipped rows chart. Where the build differs from the plan, or settles
+what the plan left open:
+- A hangar's walls and barrel roof are straight lines across the hex
+  rows, and a piece knows only its cells, so the per-plot cut cannot
+  draw them. `hangar::structure` cuts them from the site's laid plan in
+  the bay's own frame (`BayFrame`, from the laid cells' middles: `x` along
+  the front row, `z` from the back row to the front). The app draws them
+  and stands the walker on them as it does the sites' scaffolding
+  (`construction::hangar_cuts`, in `builds::sync`). The per-plot cut
+  draws nothing for a hangar's parts.
+- A roof rib's, a sheet's, a door leaf's and a lamp's index in the bay is
+  carried in its piece's layer over the floor. That keeps every piece's id
+  its own. Aiming at such a piece looks that many metres up, which suits
+  the ribs and is a little high for a door leaf or a lamp (the desktop
+  session's playtest, 13.6).
+- Both hangars' doors are baked leaves: `hangar_door` (2.75 by 5.15 m) and
+  the airship hangar's own `airship_door` (5.6 by 12.15 m). The lamps are
+  a hangar lamp of their own, baked from the coping lamp's shape, so a
+  plot's props keep the field's bake lanes. Contact sheets are in
+  `docs/screenshots/hangar-props/` (software rendered).
+- The Blueprint slot offers every yard, so the hangars are set out from
+  the aerial view as the shipyard is; a refused hangar shows its reason
+  and no ghost.
+
 ## Risks
 
 - **Hex hulls are blocky.** A hull of whole 2.833 m cells cannot curve, so a
@@ -543,3 +833,373 @@ the game's own mechanisms:
 
 - **A1: the aircraft as drawn** (decision 4 stands).
 - **A2: ocean ships of whole cells, as drawn** (decision 3 stands); sloped hull pieces can still be added later without changing a saved ship.
+
+## Implementation notes (group 9)
+
+Tasks 9.1 to 9.5, and the part of 8.1 the shipyard needs (its preset in
+`blueprints.ron`, set out with `yard` on the site by the ocean rule). The
+hangar and the airship hangar, the aerial view (7.4), the gantry crane and
+the ship builder's screen are not in this step. Recommendations taken
+throughout (ask only with screenshots); the look of each stage is the
+desktop session's playtest (9.6).
+
+- **The preset in data.** `blueprints.ron` gains `yards`, one row a yard:
+  `(id: "shipyard", kind: Shipyard, basin_cells: 10, basin_rows: 5,
+  basin_layers: 7, coping_layers: 1, walk_layers: 3)`, read by
+  `building::shipyard::YardPreset` and validated on load (a basin at least
+  4 by 3 with odd rows, so the keel blocks have a middle row; depths above
+  zero; a walk every two layers or more). No number of the yard is in
+  code.
+- **Where each piece goes.** The blueprint is drawn on the planner's plan
+  grid and laid on the planet's cells by `PlanCells`, its origin and turn
+  the site's chart, as a house is:
+  - the **basin** is `Rect(10, 5)`, about 27 by 10 m between cell middles
+    (28 by 13 m to its edges); its **seaward end** is the last cell of each
+    row at plan `+x` (5 cells), the bank of earth that holds the sea back;
+  - the **coping** is the ring of cells round the basin but for the
+    **mouth**, the ring cells beside only the seaward end: the sea the yard
+    opens onto, and where `yard_site` looks for the ocean;
+  - the basin's floor is `basin_layers` under the sea's first air layer
+    (layer `sea - 7`), the coping `coping_layers` over it (`sea + 1`);
+  - the ground of every footprint cell is read when the site is set out and
+    kept in the site's `shipyard` plan (`ShipyardPlan { preset, sea,
+    ground }`), beside `yard: Some(Shipyard)`: what is dug is fixed then.
+- **The pieces, stage by stage** (`Shape::Yard { cell, across, layer,
+  part }`, a new piece shape appended to `Shape`; its slot names the part,
+  so a saved piece's id is stable):
+  1. **Clear the dig site**: a `Dig` piece for every layer of every basin
+     cell but the seaward end, from the floor up to its ground, and every
+     coping layer over the coping. Listed top layer first, landward first.
+     With the shipped preset on ground one layer over the sea, 8 layers a
+     cell: 360 basin cells, plus the coping's (20 on a test coast whose long
+     copings stand two over the sea: 380 in all).
+  2. **Build the yard**: the caisson `Gate` on the middle row's seaward
+     edge (1); the seaward bank's `SeaCut` pieces, dug from the top down
+     behind it (5 cells, 8 layers on that ground: 40); the `DockFloor` (50);
+     a stepped `DockWall` on every edge between the basin and the coping
+     (one piece floor to coping: 47); the `KeelBlock`s down the
+     middle row but its seaward cell (9); a `CraneRail` on each long coping
+     cell but the office's (19); the `PumpHouse` at the landward end and the
+     `Office` at the near corner of a long side (1 each): 168 in all on that coast.
+  3. **Build the scaffolding**: a `Scaffold` bay for each basin cell on a
+     long side (20, both sides), staging from the floor to the coping with
+     a board walk every `walk_layers` (3) layers, the building planner's
+     own `scaffold` (its poles, boards, rope collars and ladder), the
+     boards standing out from the dock wall into the basin.
+- **The stage rule** is `building::yard`, one rule for single player and
+  the server: `stage(pieces, built)` is the first stage with a piece not
+  built (a site with none is done); `may_build` refuses a stage 2 piece
+  while any dig piece remains ("Finish clearing first"), a stage 3 piece
+  while stage 2 is unfinished ("Finish the yard first"), a seaward bank
+  cell before the gate stands ("Build the gate first"), a floor or wall in
+  a seaward cell before its bank is dug ("Dig it out first") and a keel
+  block before its floor ("Lay the floor first"). The dig's order (top
+  layer first, landward first) is the order the pieces are listed, offered
+  and pointed to; it is not a refusal, since the pick can only reach the
+  exposed cell. `yard::working` is true only when every piece is built and
+  the stage is `Done`.
+- **The sea is kept out by the order, not the water rule.** The seaward
+  bank is no stage 1 piece, and none of it may be dug before the gate
+  stands, so whatever order the player digs in, the basin is never open to
+  the sea first. The gate as a barrier to the water (flooding and pumping
+  the dock) is task 5.3's.
+- **Dig pieces are dug as any cell is** (`dig`): the pick's break time and
+  tier, and the cell's own goods, finds and drops to the pack, through the
+  durable edit path; when the dug cell is a dig piece of a shipyard site,
+  the piece's record is written after it with the hands as they stand. A
+  dig piece the stage rule refuses is not dug, and the refusal is said. A
+  dig piece whose cell is already air (a cave, or a cell the player dug
+  before the site) is recorded with F, at no cost; F on a solid one says
+  "Dig it with a pickaxe".
+- **Structure pieces and bays** are struck with the mallet or a hammer from
+  the pack's goods, as a house's pieces are, through the same strike, its
+  tools by the piece's row.
+- **Costs** (`building_costs.ron`, `yards`; first guesses): a dug cell
+  nothing; a cell of dock floor 4 stone and 2 gravel; a dock wall 12 stone
+  and 2 cement; the caisson gate 12 log, 24 planks, 6 iron ingots and 2
+  rope; a keel block 2 log and 2 planks; a cell of crane rail 2 iron ingots
+  and a plank; the pump house 16 stone, 6 planks, 2 iron ingots and 2
+  cement; the office 16 planks, 6 log and 6 stone; a scaffold bay 6 planks
+  and a rope. The stone pieces are struck with the mallet, the timber and
+  iron ones with a hammer.
+- **What is drawn.** Dug cells are the ground's own hole and draw nothing;
+  a dig piece ready to dig is shown by the ghost as a tinted slab on its
+  cell's top. The floor, the stepped walls and the rails on their
+  sleepers are cut in code (the planner's pieces, and a rail spans two
+  points); the caisson gate, the keel blocks, the pump house and the office
+  are baked models added to `tools/art/wall_props.py`'s set
+  (`wall_props.glb`), each lit by the field as the terrain is. These four
+  models are modest first cuts, to be judged in the playtest.
+- **The panel** names the stage and its count from the locale file: "Clear
+  the dig site 12/380", "Build the yard 30/168", "Build the scaffolding
+  4/20".
+- **Saves.** `Shape::Yard`, `SiteBody::shipyard`, the costs' `yards` and
+  the presets' `yards` are additions; every site and piece saved before
+  reads unchanged, and no shipyard site was ever saved before this.
+
+## Implementation notes (group 10)
+
+Tasks 10.2 to 10.6 (decision 11's points 2 to 6). Task 10.1, the props'
+models, is the art's own commit; the app is wired to them by name
+(`gantry_crane` with its child nodes `gantry_trolley` and `gantry_hook`,
+`coping_lamp`). Recommendations taken throughout (ask only with
+screenshots); how the yard looks and plays is the desktop session's
+playtest (10.7).
+
+- **Numbers in the shipyard's row** (`blueprints.ron`, `yards`, validated
+  on load): `pump_cells_per_s: 4.0`, `lamp_every_cells: 4`,
+  `gantry_along_m_s: 1.5`, `gantry_across_m_s: 1.0`, `aerial_height_m:
+  30.0`, `aerial_reach_m: 50.0`, `aerial_pitch_deg: 55.0`. Each above zero;
+  the pitch between 20 and 89 degrees.
+- **The dock's record** is its own kind, `shipyard-dock` (schema 1), one a
+  site, its id the site's: `Dock { works, gantry_cm }`. `works` is what the
+  pump house was last told: `Shut`, `Flood` (the sluices open), `Open` (the
+  gate swung) or `Drain` (the pump running). No record reads as `Shut`
+  with the gantry parked at the landward end, so every shipyard saved
+  before this reads as it stood: shut and dry. The site's own record is not
+  touched, so its chart never moves.
+- **The dock's water** is counted, never stored: every basin cell from the
+  floor layer up to the sea's first air layer (`sea`, exclusive), 50 cells
+  by 7 layers on the shipped preset, and how many of them hold water
+  (a source or a flowing cell).
+- **The five states** are derived from `works` and that count
+  (`building::dock::state`): `Open` is **gate open**; otherwise a basin
+  full to the sea is **flooded**; with the sluices open and the basin not
+  yet full it is **flooding**; otherwise an empty one is **dry**, and a
+  part-full one **draining** while the pump runs and **flooding** otherwise (a basin part
+  full with the gate shut, by a bucket or a dig, offers Flood and Drain to
+  finish it).
+- **The actions** (`building::dock::act`, one rule for single player and
+  the server), each refused with a plain reason from the locale file:
+  - every action: refused unless the yard works (all three stages done):
+    "Finish the yard first";
+  - **Flood**: refused with the gate open ("The gate is open") or the basin
+    full ("Already flooded"); sets `Flood`;
+  - **Drain**: refused with the gate open ("Shut the gate first") or the
+    basin dry ("Already dry"); sets `Drain`;
+  - **Open gate**: refused unless the basin is full ("Flood the dock
+    first"), or already open ("The gate is open"); sets `Open`;
+  - **Shut gate**: refused unless the gate is open ("The gate is shut");
+    sets `Shut`.
+  The record is written as the player's, through the durable path.
+- **The gate is a wall to the water rule.** The gate's edges are every
+  edge between a seaward basin cell and a mouth cell
+  (`shipyard::Laid::gate_edges`). While the gate is built and the works are
+  `Shut` or `Drain`, the rule's grid has no neighbour across those edges,
+  at every layer: `liquid::Grid::around` leaves them out, so neither the
+  rule's flow, the sea's flood at a tier's build, nor the fill after an
+  edit crosses them, and the sea's reach (`dry-holes`, `sea_joined`) stops
+  at them too. `Flood` and `Open` let water across: the gate's cells and
+  the mouth's are queued for the rule, the sea's reach is walked again,
+  and the sea comes in by the rule's own flow (the basin is joined to the
+  sea, so it fills as sources) until it is level with the sea. In the app
+  the closed edges are a set by cell key the tier reads
+  (`dock::closed_edges`), refreshed when a dock record or a gate piece
+  changes; a tier built after that copies it in. The core holds the rule
+  (`dock::Gated`, a grid with edges taken out) and its tests run on a small
+  grid of its own.
+- **The pump** takes `pump_cells_per_s` water cells a second while the
+  works are `Drain`, the highest layer first ("deepest last"), in key
+  order within a layer: each one an edit to air, journaled under the
+  yard's author (`@wyard:building-site/<id>`) as the water's own changes
+  are (`WorldSave::accept_yard_water`: the pump only ever drains water, so
+  it does not pass the yield set, as the rule's own water does not). The
+  drained cell is written to the tier without queueing the rule, so the
+  water beside a part-drained layer does not renew it; a reload queues the
+  saved water again, and a cell the rule renews then is simply pumped
+  again.
+- **The pump house panel** opens with F on the built pump house of a
+  working yard (a new screen, `Screen::Dock`): its name, the dock's state
+  ("Dry", "Flooding", "Flooded", "Draining", "Gate open") and four buttons,
+  Flood, Drain, Open gate, Shut gate; a refused press says its reason under
+  them. F on the pump house of an unfinished yard says "Finish the yard
+  first".
+- **The gantry crane** is a stage 2 piece, `Part::Gantry` (appended), one
+  a yard, standing on the landward rail cell of the long side away from
+  the office, struck with the hammer from `yards.gantry_crane` (10 log, 12
+  planks, 8 iron ingots, 2 rope: first guesses). It may not be built until
+  every crane rail stands ("Lay the rails first", `Refused::RailsFirst`,
+  appended). Its travel (`building::gantry`): along the rails from the
+  landward rail cell's middle to the seaward one's, and its trolley across
+  the basin between the outer rows' middles, in metres on the plan;
+  `drive` moves it by `gantry_along_m_s` and `gantry_across_m_s` and stops
+  it at either end. It moves only in a working yard. In the app F on the
+  built gantry opens the same panel with four held buttons (along each
+  way, across each way); the position is written to the dock record
+  (`gantry_cm`) when the panel shuts, as the player's. The baked
+  `gantry_crane` is drawn at the gantry's place along the rails, and its
+  `gantry_trolley` and `gantry_hook` nodes moved across by their
+  transforms, never by rewriting the mesh.
+- **The coping lamps** stand along both long copings, one every
+  `lamp_every_cells` rail cells (the cells counted landward first), drawn
+  as the baked `coping_lamp` once the yard works, and lit in the cell light
+  field at night by the dusk-lit lamps' path (`ColumnTier::set_dusk`) as
+  the town's lamps are.
+- **The aerial view** (decision 8, task 7.4) is architecture mode's camera
+  (`build_view::BuildView`) entered tethered: with a yard's blueprint in
+  hand, Z in build mode raises it to `aerial_height_m` over the player at
+  `aerial_pitch_deg`, and every pan, turn or zoom is pulled back so the
+  camera's eye never stands more than `aerial_reach_m` along the ground
+  from the player's feet (`BuildView::tether`). The ghost under the
+  cursor is the yard's blueprint, checked live by the ocean rule then the
+  planner's, the first failure named; the mouth's sea cells are marked
+  with the ghost (their tint the ocean's when they count, the refusal's
+  when they do not); a click sets the site out and drops back to the
+  player's eyes, Esc drops back without. The set-out is one function
+  (`aerial::yard_set_out`) the view and its test share.
+- **Tests.** Core: the dock's states from works and water; each action and
+  refusal; a shut gate holds the sea, Flood fills the basin to the sea's
+  level by the rule, Open refused until full, Drain empties it at its rate
+  highest first (on `dock::Gated` over a small grid); the gantry's order
+  (refused before the rails) and its travel limits and speeds. App: the
+  panel's actions through the durable path, the pump's edits authored by
+  the yard, and the dock's state the same after a reload; the aerial view
+  setting a shipyard out on a coast and refusing it on a lake, its camera
+  never past 50 m; F on yard pieces through the strike system itself (a
+  dig piece marked dug, a later stage's piece refused with its reason, a
+  structure piece built from the pack).
+- **The tree made clean** (decision 11.6): the clippy hits (a negated
+  partial comparison, a needless borrow, `sort_by_key`, a literal bool in
+  `assert_eq!`, a field set after `Default`, a loop index, and systems
+  with many parameters allowed as the others are); the origin guard's
+  `townsfolk.rs`, whose visitor's up is taken through `up_of` from the
+  body's centre in f64 as the rest of the file does; and the fish bake
+  test, whose cause is recorded in the commit that fixes it.
+- **Saves.** `Part::Gantry`, `Refused::RailsFirst`, the costs'
+  `gantry_crane` (defaulted for a table without it) and the dock's record
+  kind are additions. A shipyard site saved before reads with its gantry
+  piece unbuilt (its stage goes back to stage 2 until it is struck, as a
+  new piece of a fixed blueprint would; no shipyard has been finished in a
+  released build), and with no dock record reads shut.
+
+## Implementation notes (group 11)
+
+Decision 12 and its point 4. This step builds the shore physics (11.3 and
+11.3b), which every later part of the group stands on; the ship builder
+at the office (11.1), the laid-down ship in the world (11.2) and walking
+and steering it (11.4) follow on it. Recommendations taken throughout (ask
+only with screenshots); the feel is the desktop session's playtest (11.5).
+
+- **One grounding step** (`pbd_core::vehicle::ground`), used by the hex
+  ship's float and by every hull-float boat (the Loon, the tube and the
+  raft) in place of the boats' three contact legs:
+  - the hull is sampled where it can touch: the hex ship's buoyancy
+    samples, a boat's hull cells, each at its foot, each carrying its
+    share of the hull (its volume over the whole);
+  - a sample whose foot is below the ground under it is pushed out along
+    the planet's up at that sample, never along the slope: a spring of
+    `stiffness_hz` against the sample's share of the mass, damped at
+    `damping_ratio` (over critical: damped hard), and never more than
+    `max_push_weights` of the whole hull's weight at one sample;
+  - friction against the ground's motion, Coulomb at `friction` times the
+    push, and no more than the damper would take, so a grounded hull stops
+    without chattering;
+  - while any sample is aground the hull's turning is taken out at
+    `angular_damping_per_s`, about its own axes, so a hull driven onto the
+    shore stops and settles instead of pitching up or rolling over.
+- **Numbers in data**, one file both read (`assets/config/grounding.ron`,
+  validated): `stiffness_hz` 1.5, `damping_ratio` 1.5, `max_push_weights`
+  1.0, `friction` 0.6, `angular_damping_per_s` 4.0 and
+  `grounding_max_heel_deg` 25 (the limit the tests hold a grounded hull
+  to). First guesses; the tests below pass on them with the worst heel
+  under 5 degrees.
+- **Tests** (core): the sloop and the steamer, under way at their top
+  speed (the sloop's reach speed), run onto a beach rising one in eight
+  and onto a rock ledge standing half a metre out of the sea, their way
+  taken off when they strike; the raft and the tube paddled at full
+  stroke onto a beach and onto a rock shelf just under the water. Each
+  stops (the ships within their own length of first touching, the boats
+  within 8 m), never heels or pitches past `grounding_max_heel_deg`, and
+  once the water deepens under it again floats off and comes back to how
+  it rests afloat within 2 degrees (upright for the ships; the tube rests
+  at about 2.6 degrees with its paddler, as it did before). Every
+  existing boat test still passes. The grounding's spring is per foot
+  and the friction is shared among the feet touching, capped by the whole
+  hull's critical damper, so a grounded hull stops dead without
+  chattering.
+- **Saves.** Nothing saved changes: the boats' `contacts` rows stay in
+  `vehicles.ron`, read and no longer used by the float, so an older file
+  reads as before.
+
+### The rest of group 11: building, afloat, walked and steered
+
+The coordinator relayed the owner's ask (2026-12-03: "make sure you can
+build ships, the ships actual float on water"): 11.1, 11.2 and 11.4 on the
+shore physics above. Recommendations taken throughout (ask only with
+screenshots); how it looks and plays is the desktop session's (11.5).
+
+- **Block goods (11.1).** Each of the 28 blocks is a good, `ship-<block>`
+  (`ship-keel`, `ship-oar-bench` ...), stack 16, appended to
+  `goods::GOODS`; `Block::good()` names it. Their 16 px icons, in the item
+  set's manner with the UI's 1 px outline, are drawn by
+  `tools/art/ship_block_icons.py` into `assets/items/goods/`. Recipes:
+  the timber, rope and canvas blocks at the carpenter, the iron and the
+  machinery at the forge, from goods the game already makes (planks, logs,
+  rope, cloth, tar, iron fittings, iron and steel, copper, coal, stone,
+  glass). Every block can be made; the blocks' `level` gates them when
+  there is a progression to gate by. The numbers are in `recipes.ron` and
+  the station's defaults, held together by their test.
+- **The bill and Lay down (11.1, core `hex_ship::lay`).** A design's bill
+  is one good per cell. `lay::check` refuses, in this order: the yard not
+  finished, the dock not dry, a ship already on the blocks, the design's
+  first failing check (`checks::check`), and the first block the pack is
+  short of, with how many it needs. Laying down takes the bill from the
+  pack and writes the ship's record (`ShipRecord`, frame `planet:0`) in
+  one step through `WorldSave::snapshot_ships` (the durable path; 5.5b);
+  if the write fails the goods go back.
+- **Where it is laid.** On the keel blocks: the design's lowest layer's
+  foot on their tops (1.1 m, the keel block's baked height), its plan's
+  middle over the keel row's middle, its bow toward the gate, upright on
+  the planet's up there.
+- **The builder panel (11.1, `desktop::ship_builder`).** F on a finished
+  yard's office opens it (an unfinished one says why). It shows: the
+  design's name and a preset drop-down (the eight presets, or empty), the
+  layer shown with its up and down, that layer's cells as a grid of
+  buttons (click to lay the chosen block, again to clear it), the palette
+  of blocks with the pack's count of each, the checks in words from the
+  locale file (`ship.check.*`), the bill's shortfall, and Lay down with its
+  refusal under it. The design in hand lives while the game runs, by yard.
+- **Afloat (11.2, core `hex_ship::afloat`).** `Afloat` holds the ship's
+  rigid body (its centre of mass, in the body's frame in f64), its
+  samples and feet, and steps: gravity, `float::float_on` with the water
+  under each sample (a closure: the surface's radius and its velocity, or
+  none), the hull's resistance along its way and a keel's against its
+  sideslip, the drive and the rudder, and the shared grounding. Its pose
+  is the record's reference point. In the app (`pbd_app::ships`) the water
+  is the game's: the column tier's water at a sample (the sea's drawn
+  sheet and waves where that water is the sea's, a river's or a lake's
+  own surface over it, none in a dry dock), and the sea under the sea's
+  level off the tier; the ground is `vehicles::ground_under` and the keel
+  blocks' tops. A ship comes to rest and its pose is written; it sleeps far
+  from the camera as the boats do.
+- **Its look (11.2).** Its cells are meshed by code (CLAUDE.md: player-built
+  ships and craft), hex prisms with the faces between two cells left out,
+  each block in a settlement texture at the manifest's scale (timber,
+  planks, iron, canvas, stone), lit as the terrain is
+  (`LitByField`, `LitLikeTerrain`).
+- **The helm (11.4).** `ships.ron` gains `helm`: the rudder's turn at top
+  speed (`turn_deg_per_s` 5), how fast sideslip is taken off
+  (`sideslip_per_s` 1.2) and the telegraph's step (`telegraph_step`
+  0.25, astern to -0.5). Ahead is the design's top speed under power or
+  its reach speed under sail, the drive the hull's resistance at that
+  speed times the telegraph: sails drive at their reach as an engine
+  would until steer-and-sail brings the wind to them. On deck, F within
+  reach of the helm takes it (and lets it go); held, W and S move the
+  telegraph a step, A and D put the rudder over while held, and the
+  walker stands at the wheel (its pace held at nought).
+- **Walking the decks (11.4).** The deck riding the cog had
+  (`sail-the-cog` design 6, removed with it) comes back for hex ships:
+  `hex_ship::deck::solids` cuts a design into the walker's solids and
+  floors in the ship's frame (every solid cell a floor on top and a wall
+  to the walker, poles and machinery walls, clear cells open), the ship
+  stands in the walker's pieces as `Piece::Ship`, and a walker on a deck
+  is carried by the deck's motion over the tick, its feet kept in the
+  deck's frame; stepping off hands it the deck's way.
+- **Tests.** Core: the bill, each lay refusal; a preset afloat in a flooded
+  dock settles at its draft and upright; on dry keel blocks it rests level
+  and does not creep; full ahead makes its speed and the rudder turns it;
+  the deck cut stands the walker on the helm's floor and walls its solid
+  cells. App: a preset laid down at a finished yard (the goods gone, the
+  record written, the ship back after a reload), a failing design and a
+  short pack refused; a walker stands on a hex ship's deck through a turn
+  and leaves it with its way; the helm taken steers the ship.

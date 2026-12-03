@@ -43,6 +43,20 @@ automation:
     no_switch: Not a switch
     survival_only: Survival worlds only
 block:
+  coke_oven:
+    name: coke oven
+  blast_furnace:
+    name: blast furnace
+  advanced_blast_furnace:
+    name: advanced blast furnace
+  rolling_mill:
+    name: rolling mill
+  glass_kiln:
+    name: glass kiln
+  loom:
+    name: loom
+  tar_kiln:
+    name: tar kiln
   hopper:
     name: hopper
   bin:
@@ -180,6 +194,9 @@ blueprint:
     warehouse: Warehouse
     well: Well
     well-house: Well house
+    shipyard: Shipyard
+    hangar: Hangar
+    airship_hangar: Airship hangar
     workshop: Workshop
   size:
     large: Large
@@ -293,6 +310,28 @@ build:
     tower: tower
     wall: wall
     well: well
+    yard: shipyard
+    yard-dig: dig site
+    yard-sea-cut: seaward bank
+    dock-floor: dock floor
+    dock-wall: dock wall
+    caisson-gate: caisson gate
+    keel-block: keel blocks
+    crane-rail: crane rail
+    pump-house: pump house
+    yard-office: yard office
+    yard-scaffold: scaffolding
+    gantry-crane: gantry crane
+    hangar-floor: hangar floor
+    hangar-wall: hangar wall
+    hangar-header: door header
+    roof-rib: roof rib
+    roof-sheet: roof sheeting
+    gable: gable
+    hangar-door: hangar door
+    hangar-bench: workbench
+    mooring-mast: mooring mast
+    hangar-lamp: lamp
   refused:
     clear: "A stair is there"
     door_clear: In a doorway
@@ -568,6 +607,13 @@ cooking:
     steady: STEADY HANDS
     stride: STRIDE
 craft:
+  coke_oven: COKE OVEN
+  blast_furnace: BLAST FURNACE
+  advanced_blast_furnace: ADVANCED BLAST FURNACE
+  rolling_mill: ROLLING MILL
+  glass_kiln: GLASS KILN
+  loom: LOOM
+  tar_kiln: TAR KILN
   carpenter: "CARPENTER'S BENCH"
   saw_bench: SAW BENCH
   windmill: WINDMILL
@@ -1205,6 +1251,7 @@ interact:
     sleep: "Sleep in {thing}"
     take_ornament: "Take up {thing}"
     board: "Board {thing}"
+    steer: "Steer {thing}"
     build: "Build {thing}"
     check: "Check {thing}"
     switch_on: "Switch on the {thing}"
@@ -1226,6 +1273,7 @@ interact:
     light: "Light {thing}"
     mend: "Mend {thing}"
     open: "Open {thing}"
+    work: "Work {thing}"
     open_door: "Open {thing}"
     open_store: "Open {thing}"
     pick_fruit: "Pick {thing}"
@@ -1282,6 +1330,72 @@ intro:
 inventory:
   fish: fish
 item:
+  coke:
+    name: coke
+  steel-ingot:
+    name: steel ingot
+  steel-bar:
+    name: steel bar
+  steel-plate:
+    name: steel plate
+  tar:
+    name: tar
+  ship-keel:
+    name: keel block
+  ship-hull:
+    name: hull block
+  ship-ballast:
+    name: ballast block
+  ship-bulkhead:
+    name: bulkhead
+  ship-deck:
+    name: deck block
+  ship-hold:
+    name: hold space
+  ship-cabin:
+    name: cabin
+  ship-hatch:
+    name: hatch
+  ship-mast:
+    name: mast
+  ship-sail:
+    name: sail
+  ship-rudder:
+    name: rudder
+  ship-helm:
+    name: ship's wheel
+  ship-capstan:
+    name: capstan
+  ship-rail:
+    name: deck rail
+  ship-lantern:
+    name: ship's lantern
+  ship-oar-bench:
+    name: oar bench
+  ship-boiler:
+    name: boiler
+  ship-turbine:
+    name: steam turbine
+  ship-coal-bunker:
+    name: coal bunker
+  ship-funnel:
+    name: funnel
+  ship-diesel:
+    name: diesel engine
+  ship-oil-tank:
+    name: oil tank
+  ship-reactor:
+    name: reactor
+  ship-shielding:
+    name: shielding
+  ship-battery:
+    name: battery bank
+  ship-motor:
+    name: electric motor
+  ship-propeller:
+    name: propeller
+  ship-gangway:
+    name: gangway
   broken-stone-rod:
     name: broken stone rod
   broken-bronze-rod:
@@ -2536,6 +2650,155 @@ shipyard:
   needs_ocean: Needs the ocean beside it
   too_high: Too high above the sea
   under_water: Needs dry ground
+  refused:
+    finish_clearing: Finish clearing first
+    finish_yard: Finish the yard first
+    gate_first: Build the gate first
+    dig_first: Dig it out first
+    floor_first: Lay the floor first
+    rails_first: Lay the rails first
+  dig_with_pick: Dig it with a pickaxe
+  stage:
+    clear: "Clear the dig site {built}/{total}"
+    structure: "Build the yard {built}/{total}"
+    scaffold: "Build the scaffolding {built}/{total}"
+    done: Shipyard ready
+hangar:
+  stage:
+    floor: "Floor and apron {built}/{total}"
+    walls: "Walls {built}/{total}"
+    roof: "Roof {built}/{total}"
+    fittings: "Doors and fittings {built}/{total}"
+    lamps: "Lamps {built}/{total}"
+    done: Hangar finished
+  refused:
+    floor_first: Lay the floor first
+    walls_first: Raise the walls first
+    roof_first: Finish the roof first
+    fittings_first: Hang the doors first
+    wet: Needs dry ground
+    uneven: Too uneven
+dock:
+  title: Pump house
+  state:
+    dry: Dry
+    flooding: Flooding
+    flooded: Flooded
+    draining: Draining
+    gate_open: Gate open
+  action:
+    flood: Flood
+    drain: Drain
+    open: Open gate
+    shut: Shut gate
+  refused:
+    unfinished: Finish the yard first
+    gate_open: The gate is open
+    flooded: Already flooded
+    shut_first: Shut the gate first
+    dry: Already dry
+    flood_first: Flood the dock first
+    shut: The gate is shut
+ship:
+  builder:
+    title: Ship builder
+    blank: Empty design
+    prev: Back
+    next: Next
+    layer: "Layer {layer}"
+    up: Up
+    down: Down
+    lay: Lay down
+    laid: Laid down
+    have:
+      one: "{count}"
+      other: "{count}"
+  preset:
+    launch: Rowing launch
+    sloop: Sloop
+    steam: Steamer
+    oil: Motor ship
+    fission: Atomic ship
+    battery: Electric launch
+    trader: Trader
+    threemaster: Three-master
+  lay:
+    not-dry: Drain the dock first
+    occupied: A ship is on the blocks
+    empty: Lay some blocks first
+    short:
+      one: "Needs {count} more {block}"
+      other: "Needs {count} more {block}"
+  check:
+    empty: No blocks
+    no-helm: No helm
+    helm-aft: The helm is aft
+    helm-not-on-deck: The helm is not on a deck
+    helm-not-aft: The helm should be aft
+    no-rudder: No rudder
+    rudder-not-hung: The rudder is not hung on the stern
+    rudder-wet: The rudder is in the water
+    rudder-dry: The rudder is out of the water
+    mast-not-stepped: "A mast on layer {layer} is not on the keel"
+    masts-stepped:
+      one: "{count} mast stepped"
+      other: "{count} masts stepped"
+    sinks: "Sinks at {tonnes} t"
+    freeboard: "Freeboard {metres} m"
+    freeboard-low: "Low freeboard, {metres} m"
+    stiff: "Stable, GM {metres} m"
+    tender: "Tender, GM {metres} m"
+    capsizes: "Capsizes, GM {metres} m"
+    loose:
+      one: "{count} block is not joined"
+      other: "{count} blocks are not joined"
+    joined: Every block is joined
+    beam: "Beam {rows} rows, {metres} m"
+    too-narrow: Too narrow
+    sails-unhung:
+      one: "{count} sail is not on a mast"
+      other: "{count} sails are not on a mast"
+    cramped:
+      one: "{count} place is cramped"
+      other: "{count} places are cramped"
+    headroom: No headroom
+    no-gangway: No gangway
+    walk-to-helm:
+      one: "Gangway to helm, {count} place"
+      other: "Gangway to helm, {count} places"
+    helm-unreachable: The helm cannot be reached
+    boiler-half: A boiler needs a turbine
+    reactor-half: A reactor needs a turbine
+    no-coal: No coal bunker
+    no-oil: No oil tank
+    no-battery: No battery
+    no-turbine: No turbine
+    no-propeller: No propeller
+    funnel: Funnel up
+    no-funnel: No funnel
+    reactor-bare:
+      one: "{count} side of the reactor is bare"
+      other: "{count} sides of the reactor are bare"
+    reactor-shielded: The reactor is shielded
+    propeller-dry: The propeller is out of the water
+    propeller-not-aft: The propeller should be aft
+    propeller-no-shaft: The propeller has no engine
+    propellers:
+      one: "{count} propeller"
+      other: "{count} propellers"
+    shaft: "{kw} kW, {speed} m/s"
+    shaft-hours: "{kw} kW, {speed} m/s, {hours} h"
+    oar-benches:
+      one: "{count} oar bench, {kw} kW"
+      other: "{count} oar benches, {kw} kW"
+    fits-dock: Fits the dock
+    too-big-for-dock: Too big for the dock
+gantry:
+  title: Gantry crane
+  landward: Landward
+  seaward: Seaward
+  near: Near side
+  far: Far side
 power:
   needs_rise: Needs higher ground
   trees: Trees in the way
@@ -2551,6 +2814,98 @@ power:
   wind: Wind {percent}%
   kw: "{supply} of {demand} kW"
 recipe:
+  coke-oven:
+    name: COKE OVEN
+  coke:
+    name: COKE
+  blast-furnace:
+    name: BLAST FURNACE
+  steel-ingot:
+    name: STEEL X2
+  advanced-blast-furnace:
+    name: ADVANCED BLAST FURNACE
+  steel-charge:
+    name: STEEL X8
+  rolling-mill:
+    name: ROLLING MILL
+  steel-bar:
+    name: STEEL BAR X2
+  steel-plate:
+    name: STEEL PLATE
+  glass-kiln:
+    name: GLASS KILN
+  glass:
+    name: GLASS
+  glass-desert-sand:
+    name: GLASS
+  loom:
+    name: LOOM
+  cloth-wool:
+    name: CLOTH
+  cloth-fibre:
+    name: CLOTH
+  tar-kiln:
+    name: TAR KILN
+  tar-logs:
+    name: TAR
+  tar-coal:
+    name: TAR
+  ship-keel:
+    name: KEEL BLOCK
+  ship-hull:
+    name: HULL BLOCK
+  ship-ballast:
+    name: BALLAST BLOCK
+  ship-bulkhead:
+    name: BULKHEAD
+  ship-deck:
+    name: DECK BLOCK
+  ship-hold:
+    name: HOLD SPACE
+  ship-cabin:
+    name: CABIN
+  ship-hatch:
+    name: HATCH
+  ship-mast:
+    name: MAST
+  ship-sail:
+    name: SAIL
+  ship-rudder:
+    name: RUDDER
+  ship-helm:
+    name: SHIP'S WHEEL
+  ship-capstan:
+    name: CAPSTAN
+  ship-rail:
+    name: DECK RAIL
+  ship-lantern:
+    name: SHIP'S LANTERN
+  ship-oar-bench:
+    name: OAR BENCH
+  ship-boiler:
+    name: BOILER
+  ship-turbine:
+    name: STEAM TURBINE
+  ship-coal-bunker:
+    name: COAL BUNKER
+  ship-funnel:
+    name: FUNNEL
+  ship-diesel:
+    name: DIESEL ENGINE
+  ship-oil-tank:
+    name: OIL TANK
+  ship-reactor:
+    name: REACTOR
+  ship-shielding:
+    name: SHIELDING
+  ship-battery:
+    name: BATTERY BANK
+  ship-motor:
+    name: ELECTRIC MOTOR
+  ship-propeller:
+    name: PROPELLER
+  ship-gangway:
+    name: GANGWAY
   hopper:
     name: HOPPER
   bin:
@@ -3069,6 +3424,20 @@ species:
     name: Woolback
     tip: Four feeds of wheat or turf, standing still. Pen them on grass and they feed themselves.
 station:
+  coke-oven:
+    name: coke oven
+  blast-furnace:
+    name: blast furnace
+  advanced-blast-furnace:
+    name: advanced blast furnace
+  rolling-mill:
+    name: rolling mill
+  glass-kiln:
+    name: glass kiln
+  loom:
+    name: loom
+  tar-kiln:
+    name: tar kiln
   saw-bench:
     name: saw bench
   windmill:

@@ -8,8 +8,7 @@ use super::foil::FoilForce;
 use super::hull::{bilge_flow, float, resist};
 use super::oars::{self, RowingState};
 use super::{
-    Context, Craft, CraftState, FORWARD, Input, Kind, RIGHT, SEA_DENSITY, Telemetry, contact, v3,
-    windage,
+    Context, Craft, CraftState, FORWARD, Input, Kind, RIGHT, SEA_DENSITY, Telemetry, v3, windage,
 };
 use glam::DVec3;
 
@@ -249,9 +248,9 @@ pub(super) fn forces(craft: &mut Craft, input: &Input, cx: &Context) {
         let moved = body.point(at + DVec3::X * slosh) - body.point(at);
         body.twist(moved.cross(cx.env.gravity * *bilge));
     }
-    for leg in &s.contacts {
-        contact(body, leg, com, cx.env.ground, true);
-    }
+    // The shore (`vehicle-yards` design 12.4): the hull's own cells on the
+    // ground, the same step the hex ships take.
+    super::hull::ground(body, &hull, com, cx.env.ground, cx.env.gravity.length());
 
     let forward = body.axis(FORWARD);
     let flat = |v: DVec3| v - up * v.dot(up);

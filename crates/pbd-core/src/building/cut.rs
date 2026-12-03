@@ -44,7 +44,10 @@ mod walls;
 pub use walls::{PALISADE_LOGS, Prop, WINDLASS};
 #[path = "cut_ruin.rs"]
 mod ruin;
+#[path = "cut_yard.rs"]
+mod yard_cut;
 pub use ruin::{COURSE_M, RUBBLE, broken_top, cut_ruin};
+pub use yard_cut::{CAISSON_GATE, COPING_LAMP, GANTRY_CRANE, KEEL_BLOCK, PUMP_HOUSE, YARD_OFFICE};
 
 /// A plot cut: its meshes by texture, and its solids for the walker.
 #[derive(Clone, Debug)]
@@ -81,6 +84,10 @@ struct Cutter<'a> {
     /// Every floor and stair of the plot, by cell and layer: a floor with
     /// neither under it stands on a footing.
     floors: std::collections::BTreeSet<(u32, u16)>,
+    /// The cells a crane rail starts in (`vehicle-yards` design 10): a rail
+    /// runs on to the next only where the next has one; the last stops at
+    /// its cell's edge.
+    rails: std::collections::BTreeSet<u32>,
     repeat: &'a dyn Fn(&str) -> f32,
     radius_m: f32,
     frame: Frame,
@@ -157,10 +164,22 @@ fn cut_with(
             _ => Vec::new(),
         })
         .collect();
+    let rails = pieces
+        .iter()
+        .filter_map(|p| match p.shape {
+            Shape::Yard {
+                cell,
+                part: super::shipyard::Part::CraneRail,
+                ..
+            } => Some(cell),
+            _ => None,
+        })
+        .collect();
     let mut c = Cutter {
         cells,
         ground,
         floors,
+        rails,
 
         repeat,
         radius_m,
@@ -197,6 +216,18 @@ fn cut_with(
             {
                 c.trestle(cell, base, top);
             }
+            continue;
+        }
+        // A shipyard's pieces are drawn in their own textures
+        // (`vehicle-yards` design 10).
+        if let Shape::Yard {
+            cell,
+            across,
+            layer,
+            part,
+        } = piece.shape
+        {
+            c.yard(cell, across, layer, part);
             continue;
         }
         // A well's posts and roof are the timber kit's.
@@ -477,6 +508,12 @@ impl Cutter<'_> {
             Shape::Well { cell, layer, part } => self.well(kit, *cell, *layer, *part),
             // Cut a column at a time by `ramparts`, or a trestle by `cut`.
             Shape::Aqueduct { .. } => {}
+            Shape::Yard {
+                cell,
+                across,
+                layer,
+                part,
+            } => self.yard(*cell, *across, *layer, *part),
         }
     }
 
