@@ -585,6 +585,13 @@ struct Bot {
     /// want of head room last seen, and until when (unstick seconds) it digs
     /// up through the roof before it builds again.
     roof_seen: (u32, f32),
+    /// `Level`: the cell being worked, and cells given up on.
+    level_cell: Option<u32>,
+    level_skip: Vec<u32>,
+    /// Where the bot stood, its heading and pitch, when the plan was aimed.
+    level_pose: Option<(Vec3, Vec3, f32)>,
+    /// The plan the wide search found, kept while the aim is measured.
+    level_target: Option<(u32, u8, u16, Vec<u32>)>,
     /// When blocks were last dug for the unstick.
     blocks_dug_at: Option<f32>,
     /// Seconds the eye has been under water without a dive asked for: past
@@ -5044,6 +5051,92 @@ fn run(
         Act::Repair => station(bot, Material::Workbench, REPAIR, 1, s, out),
         Act::UseAt(name) => use_at(bot, name, s, out),
         Act::Site(max_s) => site(bot, *max_s, s, out),
+        // Stand on the yard's origin cell: the aerial view looks down on the
+        // feet, so its aim is the origin.
+        // A new plan for the cell the aerial view aims at, and where the bot
+        // stood and looked to aim there.
+        Act::Level(mode) if mode == "replan" => {
+            if let Ok(mut l) = super::construction::YARD_LEVEL.lock() {
+                *l = None;
+            }
+            bot.level_pose = Some((s.feet, s.heading, s.pitch));
+            Status::Done
+        }
+        // Keep the plan the search found, to aim at it later.
+        Act::Level(mode) if mode == "keep" => {
+            bot.level_target = super::construction::YARD_LEVEL
+                .lock()
+                .ok()
+                .and_then(|l| l.clone());
+            match &bot.level_target {
+                Some(t) => {
+                    info!("showcase: level: keeping cell {} turn {}", t.0, t.1);
+                    Status::Done
+                }
+                None => Status::Fail("no plan to keep".into()),
+            }
+        }
+        // From the cell the aerial view aimed at after a replan, how the aim
+        // stands from the feet; then the place to stand so it aims at the
+        // kept plan's origin, and that plan made the one to level.
+        Act::Level(mode) if mode == "target" => {
+            let (Some(kept), Some((feet, heading, pitch))) =
+                (bot.level_target.clone(), bot.level_pose)
+            else {
+                return Status::Fail("no kept plan or no aimed pose".into());
+            };
+            let Some(aimed) = super::construction::YARD_LEVEL
+                .lock()
+                .ok()
+                .and_then(|l| l.as_ref().map(|l| l.0))
+            else {
+                return Status::Running;
+            };
+            let (Some(a), Some(t)) = (
+                pbd_core::cell_key::key_direction(aimed),
+                pbd_core::cell_key::key_direction(kept.0),
+            ) else {
+                return Status::Fail("no cell directions".into());
+            };
+            let r = feet.length();
+            let offset = feet - a * r;
+            let stand = (t * r + offset).normalize() * r;
+            info!(
+                "showcase: level: aimed {aimed}, {:.1} m from the feet; standing {:.1} m from here to aim at {}",
+                offset.length(),
+                tangent(stand - s.feet, s.up).length(),
+                kept.0
+            );
+            bot.level_pose = Some((stand, heading, pitch));
+            if let Ok(mut l) = super::construction::YARD_LEVEL.lock() {
+                *l = Some(kept);
+            }
+            Status::Done
+        }
+        // Back where the plan was aimed from, looking the same way, so the
+        // aerial view aims at the same cell.
+        Act::Level(mode) if mode == "stand" => {
+            let Some((feet, heading, pitch)) = bot.level_pose else {
+                return Status::Fail("no plan's place to stand on".into());
+            };
+            if bot.act_s > 60.0 {
+                return Status::Fail("never reached the plan's place".into());
+            }
+            if bot.phase == 0 {
+                if tangent(feet - s.feet, s.up).length() < 0.3
+                    || bot.walk_to(s, out, feet, 0.25) == Walked::There
+                {
+                    bot.next_phase();
+                }
+                return Status::Running;
+            }
+            if bot.steer(s, out, heading, pitch) && bot.phase_s > 0.5 {
+                info!("showcase: level: back where the plan was aimed from");
+                return Status::Done;
+            }
+            Status::Running
+        }
+        Act::Level(mode) => level(bot, mode == "raise", s, out),
         Act::Pillar(blocks) => {
             // Standing still on purpose: no rescue (run 7: the rescue moved
             // the bot off its pillar before the leap).
@@ -5332,6 +5425,12 @@ fn run(
                 _ => return Status::Fail(format!("no button named {key}")),
             };
             out.click = Some(click);
+            Status::Done
+        }
+        // Shift and the wheel together: a ghost turned a step.
+        Act::Tap(key) if key == "TurnUp" || key == "TurnDown" => {
+            out.held.insert(KeyCode::ShiftLeft);
+            out.wheel = if key == "TurnUp" { -1 } else { 1 };
             Status::Done
         }
         Act::Tap(key) if key == "WheelUp" || key == "WheelDown" => {
@@ -7824,6 +7923,109 @@ const REPAIR: &str = "repair";
 
 /// The `UseAt` act: walk to the nearest placed block named `name`
 /// (`still`), aim at it and press F once with what is in hand.
+/// The `Level` act: the yard's cells off the shore's band filled (`raise`)
+/// or dug (`lower`), the nearest first, each through the player's buttons.
+fn level(bot: &mut Bot, raise: bool, s: &Sight, out: &mut Intent) -> Status {
+    let Some((_, _, sea, cells)) = super::construction::YARD_LEVEL
+        .lock()
+        .ok()
+        .and_then(|l| l.clone())
+    else {
+        return Status::Fail("no yard to level (PBD_YARD_FIND)".into());
+    };
+    if s.screen != Screen::Playing {
+        if (bot.act_s % 0.6) < s.dt * 1.5 {
+            out.taps.push(KeyCode::Escape);
+        }
+        return Status::Running;
+    }
+    let solid = |c: u32, l: usize| {
+        digging::material_of(s.fine, s.save, (c, l))
+            .is_some_and(|m| m != Material::Air && !m.is_water())
+    };
+    // The first open layer over the ground, read from the sea's band down.
+    let top = |c: u32| -> usize {
+        let hi = usize::from(sea) + 8;
+        (usize::from(sea).saturating_sub(8)..=hi)
+            .rev()
+            .find(|&l| solid(c, l))
+            .map_or(usize::from(sea).saturating_sub(8), |l| l + 1)
+    };
+    let wants = |c: u32| {
+        let t = top(c);
+        if raise {
+            t < usize::from(sea)
+        } else {
+            t > usize::from(sea) + 2
+        }
+    };
+    let next = cells
+        .iter()
+        .copied()
+        .filter(|c| !bot.level_skip.contains(c) && wants(*c))
+        .filter_map(|c| {
+            let d = pbd_core::cell_key::key_direction(c)?;
+            Some((c, d))
+        })
+        .min_by(|a, b| {
+            let da = (a.1 * planet_radius()).distance(s.feet);
+            let db = (b.1 * planet_radius()).distance(s.feet);
+            da.total_cmp(&db)
+        });
+    let Some((cell, d)) = next else {
+        info!(
+            "showcase: level ({}) done",
+            if raise { "raise" } else { "lower" }
+        );
+        bot.level_skip.clear();
+        return Status::Done;
+    };
+    if bot.level_cell != Some(cell) {
+        bot.level_cell = Some(cell);
+        bot.phase = 0;
+        bot.phase_s = 0.0;
+    }
+    let t = top(cell);
+    let point = if raise {
+        d * (planet_radius() + pbd_core::column::layer_altitude(t) - 0.05)
+    } else {
+        d * (planet_radius() + pbd_core::column::layer_altitude(t - 1) + 0.5)
+    };
+    if bot.phase_s > 25.0 {
+        warn!("showcase: level: cell {cell} left as it is");
+        bot.level_skip.push(cell);
+        bot.level_cell = None;
+        return Status::Running;
+    }
+    if raise {
+        // The block in hand and no tool, as the climb has it.
+        let dirt = (0..SLOTS).find(|&k| s.slots.get(k).is_some_and(|st| junk_block(st.item)));
+        if dirt.is_some() && bot.fetch_tool(s, out, None) {
+            return Status::Running;
+        }
+        if let Some(k) = dirt
+            && s.slots.selected() != k
+        {
+            out.taps.push(DIGITS[k]);
+            return Status::Running;
+        }
+    }
+    let off = tangent(point - s.feet, s.up).length();
+    if off > 2.8 {
+        let _ = bot.walk_to(s, out, point, 2.2);
+        return Status::Running;
+    }
+    bot.aim_at(s, out, point);
+    if raise {
+        if (bot.phase_s % 0.6) < s.dt * 1.5 && !bot.rmb_down {
+            out.rmb_tap = true;
+        }
+    } else {
+        out.lmb = true;
+    }
+    Status::Running
+}
+
 /// The `Site` act: the construction site near built as a player builds it.
 fn site(bot: &mut Bot, max_s: f32, s: &Sight, out: &mut Intent) -> Status {
     if bot.act_s > max_s {

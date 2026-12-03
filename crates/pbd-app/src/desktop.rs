@@ -2938,7 +2938,11 @@ pub fn run(args: &[String]) {
                 .map_or(launch.yaw.unwrap_or(0.0), |l| l.0)
                 .to_radians(),
             turn: launch.turn.to_radians(),
-            exact_start: launch.at.is_some(),
+            // A coast or a beach asked for is kept as asked: the new world's
+            // search for a level plain walked it a kilometre inland and 40 m
+            // up (the PR #176 playtest, `vehicle-yards`).
+            exact_start: launch.at.is_some()
+                || matches!(launch.spawn.as_deref(), Some("coast" | "beach")),
             start_up_m: launch.up,
             auto_step: player.auto_step,
             ..default()
@@ -3861,17 +3865,32 @@ fn spawn_direction(launch: &Launch) -> Vec3 {
                 let a = k as f32 * std::f32::consts::TAU / 12.0;
                 let way = east * a.cos() + north * a.sin();
                 let at = |m: f32| (d + way * (m / planet_radius())).normalize();
-                h(at(25.0)) < -6.0 && h(at(60.0)) < -6.0
+                if !(h(at(20.0)) < -1.0 && h(at(60.0)) < -4.0) {
+                    return false;
+                }
+                // A shore wide and low enough for a shipyard: inland of
+                // here, 20 m along the shore and 15 m back, all within
+                // 2.5 m of the sea.
+                let side = way.cross(d).normalize();
+                (-1..=1).all(|i| {
+                    (1..=2).all(|j| {
+                        let p = d
+                            + (side * (i as f32 * 5.0) - way * (j as f32 * 5.0)) / planet_radius();
+                        (0.0..=3.0).contains(&h(p.normalize()))
+                    })
+                })
             })
         };
         let found = fibonacci_sphere(400_000)
-            .filter(|d| d.dot(default) > 0.9)
             .filter(|d| open(*d))
             .max_by(|a, b| a.dot(default).total_cmp(&b.dot(default)));
         if let Some(coast) = found {
             info!(
-                "spawn moved {:.0} m to the nearest open coast",
-                coast.dot(default).clamp(-1., 1.).acos() * planet_radius()
+                "spawn moved {:.0} m to the nearest open coast: ground {:.1} m by generator {} at r={} m",
+                coast.dot(default).clamp(-1., 1.).acos() * planet_radius(),
+                h(coast),
+                pbd_app::planet::generator_version(),
+                planet_radius()
             );
             return coast;
         }

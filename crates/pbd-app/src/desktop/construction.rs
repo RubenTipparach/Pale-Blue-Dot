@@ -382,6 +382,12 @@ pub fn follow(save: Option<Res<WorldSave>>, mut sites: ResMut<Sites>) {
     }
 }
 
+/// MEASUREMENT (the PR #176 playtest): the shipyard origin, turn and sea
+/// layer `PBD_YARD_FIND` chose, and its footprint cells off the shore's band,
+/// for the showcase bot's `Level`.
+pub static YARD_LEVEL: std::sync::Mutex<Option<(u32, u8, u16, Vec<u32>)>> =
+    std::sync::Mutex::new(None);
+
 /// The plans build mode's Blueprint slot steps through.
 pub fn choices(
     data: Res<PlannerData>,
@@ -2287,6 +2293,212 @@ pub fn traced_here(
                 return (none(None), None);
             };
             let sea = pbd_app::construction::sea_layer();
+            // MEASUREMENT (the PR #176 playtest, `vehicle-yards`): with
+            // `PBD_YARD_FIND` set, the first aim of a yard in hand searches
+            // the finest cells within 250 m for an origin and a turn this
+            // yard is set out at, and logs each found, so a playtest can
+            // start where the rule takes one.
+            static FOUND: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+            if std::env::var_os("PBD_YARD_FIND").is_some()
+                && !FOUND.swap(true, std::sync::atomic::Ordering::Relaxed)
+                && let Some(here) = pbd_core::cell_key::key_direction(cell)
+            {
+                let patch = pbd_app::builds::patch_round(here, 200.0);
+                let mut found = 0;
+                let mut tried = 0;
+                let mut why_not = std::collections::BTreeMap::new();
+                for &origin in &patch.keys {
+                    // Only an origin on the shore's own band: a yard's every
+                    // cell stands within it, so no other origin can pass.
+                    let low = ground_top(fine, save, cache, origin)
+                        .is_some_and(|g| g >= sea && g <= sea + 2);
+                    // One in four, to keep the search to seconds.
+                    if !low || origin % 4 != 0 {
+                        continue;
+                    }
+                    tried += 1;
+                    for t in [0u8, 2, 4] {
+                        let r = pbd_app::construction::yard_set_out(
+                            preset,
+                            origin,
+                            t,
+                            sea,
+                            |c| ground_top(fine, save, cache, c),
+                            pbd_app::construction::water_class_at,
+                        );
+                        if let Err(why) = &r {
+                            *why_not.entry(format!("{why:?}")).or_insert(0u32) += 1;
+                        }
+                        if r.is_ok()
+                            && let Some(d) = pbd_core::cell_key::key_direction(origin)
+                        {
+                            found += 1;
+                            info!(
+                                "YARD_FIND {id} cell {origin} turn {t}: {}",
+                                pbd_app::place::Place::of(d * planet_radius()).line()
+                            );
+                        }
+                    }
+                    if found >= 12 {
+                        break;
+                    }
+                }
+                info!(
+                    "YARD_FIND {id}: {found} found, {tried} shore origins tried of {} cells; refused {why_not:?}",
+                    patch.keys.len()
+                );
+                // None as the land lies: the origin and turn whose mouth
+                // opens on the ocean and whose footprint needs the fewest
+                // layers dug or filled to sit within the shore's band, and
+                // those cells, for the bot's `Level` (a player levels the
+                // ground first, as here).
+                if found == 0 {
+                    let spec = pbd_core::vehicle::hex_ship::ShipConfig::shipped()
+                        .map(|c| c.yard)
+                        .ok();
+                    let mut best: Option<(u32, u32, u8, Vec<(u32, u16)>)> = None;
+                    for &origin in &patch.keys {
+                        let low = ground_top(fine, save, cache, origin)
+                            .is_some_and(|g| g + 1 >= sea && g <= sea + 3);
+                        if !low || origin % 2 != 0 {
+                            continue;
+                        }
+                        let Some(d) = pbd_core::cell_key::key_direction(origin) else {
+                            continue;
+                        };
+                        let local = pbd_app::builds::patch_round(d, pbd_app::builds::PATCH_REACH_M);
+                        for t in 0..6u8 {
+                            let Some(laid) =
+                                pbd_core::building::shipyard::plan_cells(&local, preset, origin, t)
+                                    .and_then(|pc| {
+                                        pbd_core::building::shipyard::lay(preset, &pc).ok()
+                                    })
+                            else {
+                                continue;
+                            };
+                            let ocean = spec.as_ref().is_some_and(|spec| {
+                                pbd_core::vehicle::hex_ship::site::yard_site(
+                                    spec,
+                                    i32::from(sea),
+                                    [i32::from(sea)],
+                                    laid.mouth()
+                                        .iter()
+                                        .map(|&c| (1u16, pbd_app::construction::water_class_at(c))),
+                                )
+                                .is_ok()
+                            });
+                            if !ocean {
+                                continue;
+                            }
+                            let mut cost = 0u32;
+                            let mut fixes = Vec::new();
+                            let mut readable = true;
+                            for &c in laid.footprint().iter() {
+                                let Some(g) = ground_top(fine, save, cache, c) else {
+                                    readable = false;
+                                    break;
+                                };
+                                let off = if g < sea {
+                                    u32::from(sea - g) * 2
+                                } else {
+                                    u32::from(g.saturating_sub(sea + 2))
+                                };
+                                if off > 0 {
+                                    cost += off;
+                                    fixes.push((c, g));
+                                }
+                            }
+                            if readable && best.as_ref().is_none_or(|b| cost < b.0) {
+                                best = Some((cost, origin, t, fixes));
+                            }
+                        }
+                    }
+                    if let Some((cost, origin, t, fixes)) = best
+                        && let Some(d) = pbd_core::cell_key::key_direction(origin)
+                    {
+                        info!(
+                            "YARD_LEVEL {id} cell {origin} turn {t}: cost {cost}, {} cells to level, sea layer {sea}: {}",
+                            fixes.len(),
+                            pbd_app::place::Place::of(d * planet_radius()).line()
+                        );
+                        if let Ok(mut level) = YARD_LEVEL.lock() {
+                            *level =
+                                Some((origin, t, sea, fixes.into_iter().map(|(c, _)| c).collect()));
+                        }
+                    }
+                }
+            }
+            // MEASUREMENT, the same playtest: a plan asked for (the bot's
+            // `Level("replan")` empties it) is made for the cell aimed at
+            // now: the turn whose mouth opens on the ocean and whose
+            // footprint needs the fewest layers levelled, and those cells.
+            if std::env::var_os("PBD_YARD_FIND").is_some()
+                && YARD_LEVEL.lock().is_ok_and(|l| l.is_none())
+                && let Some(d) = pbd_core::cell_key::key_direction(cell)
+            {
+                let spec = pbd_core::vehicle::hex_ship::ShipConfig::shipped()
+                    .map(|c| c.yard)
+                    .ok();
+                let local = pbd_app::builds::patch_round(d, pbd_app::builds::PATCH_REACH_M);
+                let mut best: Option<(u32, u8, Vec<u32>)> = None;
+                for t in 0..6u8 {
+                    let Some(laid) =
+                        pbd_core::building::shipyard::plan_cells(&local, preset, cell, t)
+                            .and_then(|pc| pbd_core::building::shipyard::lay(preset, &pc).ok())
+                    else {
+                        continue;
+                    };
+                    let ocean = spec.as_ref().is_some_and(|spec| {
+                        pbd_core::vehicle::hex_ship::site::yard_site(
+                            spec,
+                            i32::from(sea),
+                            [i32::from(sea)],
+                            laid.mouth()
+                                .iter()
+                                .map(|&c| (1u16, pbd_app::construction::water_class_at(c))),
+                        )
+                        .is_ok()
+                    });
+                    if !ocean {
+                        continue;
+                    }
+                    let mut cost = 0u32;
+                    let mut fixes = Vec::new();
+                    for &c in laid.footprint().iter() {
+                        let g = ground_top(fine, save, cache, c).unwrap_or(0);
+                        let off = if g < sea {
+                            u32::from(sea - g) * 2
+                        } else {
+                            u32::from(g.saturating_sub(sea + 2))
+                        };
+                        if off > 0 {
+                            cost += off;
+                            fixes.push(c);
+                        }
+                    }
+                    if best.as_ref().is_none_or(|b| cost < b.0) {
+                        best = Some((cost, t, fixes));
+                    }
+                }
+                match best {
+                    Some((cost, t, fixes)) => {
+                        info!(
+                            "YARD_LEVEL {id} aimed cell {cell} turn {t} (in hand {}): cost {cost}, {} cells",
+                            turn % 6,
+                            fixes.len()
+                        );
+                        if let Ok(mut level) = YARD_LEVEL.lock() {
+                            *level = Some((cell, t, sea, fixes));
+                        }
+                    }
+                    None => {
+                        info!("YARD_LEVEL {id} aimed cell {cell}: no turn opens on the ocean");
+                        if let Ok(mut level) = YARD_LEVEL.lock() {
+                            *level = Some((cell, 0, sea, Vec::new()));
+                        }
+                    }
+                }
+            }
             let set_out_here = pbd_app::construction::yard_set_out(
                 preset,
                 cell,

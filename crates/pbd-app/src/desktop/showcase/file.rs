@@ -287,6 +287,11 @@ pub enum Act {
     /// compass ticks, look at it and hold F; a piece F will not take is dug
     /// with the tool in hand (a shipyard's basin), then F again.
     Site(f32),
+    /// Level the ground a shipyard is to stand on (`raise` fills the cells
+    /// under the shore's band with the block in hand, `lower` digs the
+    /// cells over it with the tool in hand), cell by cell, as a player
+    /// levels a site: the cells `PBD_YARD_FIND` chose.
+    Level(String),
 }
 
 /// Where the showcases live.
