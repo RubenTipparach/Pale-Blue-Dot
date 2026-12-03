@@ -164,3 +164,23 @@ fn the_prototypes_fit_the_lots() {
         assert!(2 * p.k as u32 + 1 < ECO.lot_cells() || p.kind == Kind::Spire);
     }
 }
+
+/// No lot's ordinary building stands over [`tallest_m`] there (the bound
+/// the traffic's lanes keep over, `intro-cutscene` design 29).
+#[test]
+fn no_building_stands_over_its_bound() {
+    let cfg = crate::planet_gen::TerrainConfig::for_generator(4004).unwrap();
+    let eco = cfg.ecumenopolis.unwrap();
+    let level = cfg.finest_level - eco.lot_levels;
+    let mut n = 0;
+    crate::cell_key::each_point(level, |a| {
+        n += 1;
+        if n % 97 != 0 {
+            return;
+        }
+        let a = crate::cell_key::canonical(a);
+        let d = crate::cell_key::direction(a);
+        let h = PROTOTYPES[pick(&eco, &cfg, a, d)].height_m;
+        assert!(h <= tallest_m(&eco, &cfg, d), "{h} m at {a:?}");
+    });
+}

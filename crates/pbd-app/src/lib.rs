@@ -111,6 +111,7 @@ pub mod town_growth;
 pub mod town_missions;
 pub mod towns;
 pub mod townsfolk;
+pub mod traffic;
 #[cfg(feature = "desktop")]
 pub mod tree_fx;
 pub mod tree_shake;
