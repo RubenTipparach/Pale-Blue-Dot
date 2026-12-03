@@ -1,0 +1,29 @@
+// The bedroll playtest, run 2 of 2 (survival-mode, A night's sleep): the
+// first night begun after midnight wakes at 06:00 (`first_sleep_secs`).
+// Run with `--at-sleep` and `--cutscene-done`.
+(
+    goal: "Goal: sleep the first night from after midnight",
+    at: Some((11.5085, -25.0992)),
+    hour: 18.0,
+    survival: true,
+    shots: [
+        (
+            caption: "Craft a bedroll from fibre and lay it",
+            max_s: 300.0,
+            rate: Some(1.001),
+            acts: [Focus("night-sleep"), PickUp(Have("fibre", 6)), Craft("bedroll", 1), Hand("hand"), Away(4.0), Select("bedroll"), Look(0.0, -35.0, 1.0), Wait(0.5), Use, Wait(1.0)],
+        ),
+        (
+            caption: "Waiting for 02:30 (sped up)",
+            max_s: 300.0,
+            rate: Some(240.0),
+            acts: [Hour(2.5)],
+        ),
+        (
+            caption: "First night, after midnight: should wake at 06:00",
+            max_s: 60.0,
+            rate: Some(1.001),
+            acts: [Wait(1.0), Wait(1.5), Still, Wait(0.5), Tap("F"), Wait(3.0), Wait(1.5), Still, Wait(1.0), Wait(2.0)],
+        ),
+    ],
+)

@@ -134,6 +134,9 @@ enum Click {
     Paths,
     /// The workbench's REPAIR plaque (`survival-mode` design 11).
     Repair,
+    /// A button of the bedroll's hours picker (`survival-mode`, A night's
+    /// sleep).
+    Sleep(super::survival_places::SleepButton),
 }
 
 /// One frame's inputs.
@@ -3803,6 +3806,18 @@ pub fn drive(
         }
         bot.mark = sight.tally;
     }
+    // A shown caption carries the world clock, so a sleep's start and wake
+    // hours can be read off the video (the bedroll playtest).
+    if shot.rate.is_some_and(|r| r > 1.0) {
+        let h = w.sun.clock.hour().rem_euclid(24.0);
+        let caption = format!(
+            "{}  [{:02}:{:02}]",
+            shot.caption,
+            h as u32,
+            (h.fract() * 60.0) as u32
+        );
+        set_caption(&mut captions, &caption);
+    }
     // Where the bot is in its acts, every ten seconds, so a stall can be
     // read off the log.
     if (bot.shot_s / 10.0).floor() != ((bot.shot_s + dt) / 10.0).floor() {
@@ -4688,7 +4703,10 @@ pub fn press_controls(
         Option<&super::furniture::StoreCoins>,
         Option<&super::path_picker::PathOf>,
         Option<&super::path_picker::PathsButton>,
-        Option<&super::survival_panels::BenchRepairPlaque>,
+        (
+            Option<&super::survival_panels::BenchRepairPlaque>,
+            Option<&super::survival_places::SleepButton>,
+        ),
     )>,
 ) {
     let Some(click) = pending.0.take() else {
@@ -4709,7 +4727,7 @@ pub fn press_controls(
         coins,
         path_of,
         paths,
-        repair,
+        (repair, sleep),
     ) in &mut controls
     {
         let this = match &click {
@@ -4739,6 +4757,7 @@ pub fn press_controls(
                 .is_some_and(|(b, open)| b == branch && *open),
             Click::Paths => paths.is_some(),
             Click::Repair => repair.is_some(),
+            Click::Sleep(b) => sleep == Some(b),
         };
         if this {
             *interaction = Interaction::Pressed;
@@ -5244,6 +5263,16 @@ fn run(
         // and one notch of the wheel up or down (the sleep picker's hours).
         Act::Tap(key) if key == "Click" => {
             out.lmb_tap = true;
+            Status::Done
+        }
+        // The hours picker's - and + pressed with the pointer, as a player
+        // clicks them.
+        Act::Tap(key) if key == "Less" || key == "More" => {
+            out.click = Some(Click::Sleep(if key == "Less" {
+                super::survival_places::SleepButton::Less
+            } else {
+                super::survival_places::SleepButton::More
+            }));
             Status::Done
         }
         Act::Tap(key) if key == "WheelUp" || key == "WheelDown" => {

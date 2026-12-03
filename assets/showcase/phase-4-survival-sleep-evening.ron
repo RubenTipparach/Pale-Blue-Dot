@@ -1,0 +1,58 @@
+// The bedroll playtest, run 1 of 2 (survival-mode, A night's sleep): the
+// first night begun in the evening wakes at 00:00 and completes the
+// mission; later nights take the hours picker, its - and + clicked; a hit
+// takes the bedroll up. Run with `--at-sleep`
+// and `--cutscene-done`. The caption shows the world clock
+// before and after each sleep (a rate a hair over one shows the
+// caption).
+(
+    goal: "Goal: sleep the first night and two later nights, then take up the bedroll",
+    at: Some((11.5085, -25.0992)),
+    hour: 18.0,
+    survival: true,
+    shots: [
+        (
+            caption: "Craft a bedroll from fibre and lay it",
+            max_s: 300.0,
+            rate: Some(1.001),
+            acts: [Focus("night-sleep"), PickUp(Have("fibre", 6)), Craft("bedroll", 1), Hand("hand"), Away(4.0), Select("bedroll"), Look(0.0, -35.0, 1.0), Wait(0.5), Use, Wait(1.0)],
+        ),
+        (
+            caption: "Waiting for 21:30 (sped up)",
+            max_s: 300.0,
+            rate: Some(240.0),
+            acts: [Hour(21.5)],
+        ),
+        (
+            caption: "First night, evening: should wake at 00:00",
+            until: ["night-sleep"],
+            max_s: 60.0,
+            rate: Some(1.001),
+            acts: [Wait(1.0), Wait(1.5), Still, Wait(0.5), Tap("F"), Wait(3.0), Wait(1.5), Still, Wait(1.0), Wait(2.0)],
+        ),
+        (
+            caption: "The path picker: Shelter and weather",
+            max_s: 40.0,
+            rate: Some(1.001),
+            acts: [Path("shelter"), Wait(1.5)],
+        ),
+        (
+            caption: "Later night: F, + + - clicked, sleep: wake = start + hours",
+            max_s: 60.0,
+            rate: Some(1.001),
+            acts: [Tap("F"), Wait(1.0), Still, Tap("More"), Wait(0.6), Tap("More"), Wait(0.6), Tap("Less"), Wait(0.6), Still, Tap("Enter"), Wait(3.0), Wait(1.5), Still, Wait(1.0)],
+        ),
+        (
+            caption: "Another night: F, - - clicked, sleep: wake = start + hours",
+            max_s: 60.0,
+            rate: Some(1.001),
+            acts: [Tap("F"), Wait(1.0), Still, Tap("Less"), Wait(0.6), Tap("Less"), Wait(0.6), Still, Tap("Enter"), Wait(3.0), Wait(1.5), Still, Wait(1.0)],
+        ),
+        (
+            caption: "Hit the bedroll: back to the hotbar",
+            max_s: 30.0,
+            rate: Some(1.001),
+            acts: [Still, Tap("Click"), Wait(2.0), Still],
+        ),
+    ],
+)

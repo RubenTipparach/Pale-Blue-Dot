@@ -102,7 +102,7 @@ pub fn first_night(missions: Option<&pbd_app::missions::Missions>) -> bool {
 /// What F on the bedroll does: the first night's sleep to midnight, or
 /// `None`, the hours picker.
 pub fn sleep_on_f(first_night: bool, hour: f32) -> Option<SleepFor> {
-    first_night.then(|| SleepFor(places::secs_to_midnight(hour)))
+    first_night.then(|| SleepFor(places::first_sleep_secs(hour)))
 }
 
 /// The hours picker (owner, 2026-12-02): a stone panel of its own screen,
@@ -673,7 +673,16 @@ fn lay_bedroll(
         info!("SURVIVAL bedroll refused: no ground ahead");
         return;
     };
-    let at = o.to_world(ground);
+    let raw = o.to_world(ground);
+    let at = on_cell_centre(&contact, raw);
+    // MEASUREMENT (the bedroll on its hex): how far the snap moved it, and
+    // the cell under it before and after.
+    info!(
+        "SURVIVAL bedroll snap {:.2} m, cell {:?} -> {:?}",
+        (at.pos - raw.pos).length(),
+        contact.finest_key(raw.pos.as_vec3().normalize_or(Vec3::Y)),
+        contact.finest_key(at.pos.as_vec3().normalize_or(Vec3::Y))
+    );
     if places::lay_bedroll(&mut save, &mut hotbar.0, at, heading) {
         info!("SURVIVAL bedroll laid");
         did.write(pbd_app::missions::Did::new(
@@ -682,6 +691,23 @@ fn lay_bedroll(
             1,
         ));
     }
+}
+
+/// `at` moved to the centre of the hex it lies on, at the same height
+/// (owner, 2026-12-03: "bedroll needs to be centered on a hex"). Unmoved
+/// where the fine tier is not resident.
+fn on_cell_centre(
+    contact: &PlanetContact,
+    mut at: pbd_core::world_frame::WorldPos,
+) -> pbd_core::world_frame::WorldPos {
+    let Some(cell) = contact.finest_record(at.pos.as_vec3().normalize_or(Vec3::Y)) else {
+        return at;
+    };
+    let Some(centre) = Vec3::from_slice(&cell.direction_height[..3]).try_normalize() else {
+        return at;
+    };
+    at.pos = centre.as_dvec3() * at.pos.length();
+    at
 }
 
 /// MEASUREMENT (`intro-cutscene` design 23o, the first sleep played through):

@@ -3002,6 +3002,15 @@ stroke never happened on today's planet).
   than 6 C under it). The game's look is unchanged; the playtest in the
   desert is the desktop session's.
 
+### The bedroll lies centred on its hex (owner, 2026-12-03)
+
+The owner: "bedroll needs to be centered on a hex". Laying the bedroll
+keeps the ground point found a step ahead, then moves it along the
+ground to the centre of the finest cell under it, at the same height, so
+it sits on a hex as a station does. Its heading still faces away from
+the player. Where the fine tier is not resident the point is left as
+found.
+
 ### Sleep at any hour, the hours picker, the first night to midnight (owner, 2026-12-02)
 
 The owner: "F should sleep in bedroll", "any time I can sleep not just
@@ -3030,9 +3039,11 @@ the bed roll to pick it up".
   the player can sleep at ANY time and wake at midnight!"). While "A
   night's sleep" is not done (its `sleep` objective still open), F sleeps
   at once, by day or night, with no panel and no refusal, and the clock
-  runs to the NEXT 00:00 (`places::secs_to_midnight`). From just past
-  midnight (00:30, 03:00) that is the following midnight, 23.5 h or 21 h
-  on; from 00:00 exactly, a whole day: a sleep always moves the clock. It
+  runs to the NEXT 00:00 (`places::first_sleep_secs`). Between 00:00 and
+  06:00 that would be most of a day, so a first sleep begun after midnight
+  wakes at 06:00 instead (owner, 2026-12-03, "do it", on the 1 a.m. case):
+  from 00:30 that is 5.5 h, from 03:00 3 h; from 06:00 on it is midnight
+  again. A sleep always moves the clock. It
   is the hook for the planned abduction cutscene (`intro-cutscene`); no
   cutscene is built here. The world's first-sleep intro, where it plays,
   takes the same seconds. Every later sleep uses the picker.
@@ -3044,3 +3055,24 @@ the bed roll to pick it up".
   take it up".
 - **Saves.** Nothing stored changes shape: the bedroll record, the missions
   record and the clock are as before.
+- **Bedroll playtest, 2026-12-03 (the desktop).** A bot played the first
+  night from the evening and from after midnight, two later nights through
+  the picker, and the take-up (`phase-4-survival-sleep-evening.ron`,
+  `phase-4-survival-sleep-late.ron`). Two findings, fixed:
+  - every launch panicked at start ("the UI kit has no well"): the town
+    growth tree, merged from main, asked for a stone `well` piece the kit
+    has never had. It draws the stone `frame`, as the mission tree's side
+    panel does;
+  - the bot could not press the picker's - and +: the showcase's panel
+    clicks gain the picker's buttons (`Tap("Less")`, `Tap("More")`),
+    pressed as every other control is. The wheel and Enter stay as they
+    were.
+  The capture start that lays a bedroll (`PBD_SURVIVAL_STATE=bedroll`)
+  cannot finish "A night's sleep": its craft and place objectives are
+  never counted, so F keeps taking the first-night sleep. The playtest
+  crafts and lays its bedroll instead, as a player does.
+  A shown showcase caption now carries the world clock (`[hh:mm]`), so a
+  sleep's start and wake hours read off the video. Measured: the evening
+  first night 21:07 -> 00:00 and the mission done; the after-midnight
+  first night 02:07 -> 06:00; picker sleeps 00:05 + 7 h -> 07:05 and
+  07:10 + 6 h -> 13:10; the hit put the bedroll back in the hotbar.

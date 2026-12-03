@@ -577,6 +577,18 @@ pub fn secs_to_midnight(hour: f32) -> f32 {
     (24.0 - hour.rem_euclid(24.0)) * pbd_core::daylight::DAY_S / 24.0
 }
 
+/// The first night's sleep from `hour`: to the next midnight, but begun
+/// between 00:00 and [`WAKE_H`] it wakes at [`WAKE_H`] instead of sleeping
+/// most of a day (owner, 2026-12-03).
+pub fn first_sleep_secs(hour: f32) -> f32 {
+    let hour = hour.rem_euclid(24.0);
+    if hour < WAKE_H {
+        (WAKE_H - hour) * pbd_core::daylight::DAY_S / 24.0
+    } else {
+        secs_to_midnight(hour)
+    }
+}
+
 /// The body through a sleep of `secs` (Survival): the bars run on over the
 /// slept hours at the resting rate (`survival.ron` `sleep`, validation
 /// pass 4), in steps of a few seconds. Nothing in Explorer.
