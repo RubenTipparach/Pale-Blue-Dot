@@ -358,6 +358,19 @@ not 3 separate videos". A fix proved on video gets one file, not three:
 This applies to every before-and-after video, including the Drive
 validation videos for complex water bugs.
 
+## Every video goes in one Drive folder (owner, 2026-12-03)
+
+**Standing instruction from the user:** "video files are going to random
+places, make sure it goes to dungeon crawler/pale blue dot folder on google
+drive", then "claude md that". Every Pale Blue Dot video, its contact sheet
+and any other file for the owner on Drive goes in
+`G:/My Drive/dungeon-crawler-2026/pale-blue-dot/` (Drive for Desktop),
+never the Drive root, `dungeon-crawler-2026/` itself or a new folder:
+- `obs-record` runs pass `--copy-to "G:/My Drive/dungeon-crawler-2026/pale-blue-dot"`;
+- a subfolder inside it is fine for a batch (`pale-blue-dot-validation`,
+  `pale-blue-dot-phase-1-2-demos` live there now);
+- the reply names the file's path in that folder.
+
 ## Every major step ends in a video (owner, 2026-09-27)
 
 **Standing instruction from the user:** "each major step needs a video
