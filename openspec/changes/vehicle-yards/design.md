@@ -1238,4 +1238,32 @@ screenshots); how it looks and plays is the desktop session's (11.5).
     glass kilns as plain cones (CLAUDE.md, "No obvious primitives").
   - **Open:** one `LATE_PIPELINE` on a skinned, vertex-coloured mesh a
     second after `READY` at the river-mouth spawn (a creature's pipeline,
-    not one of this change's).
+    not one of this change's).- **Second sitting (2026-12-03).**
+  - **Blueprint ghost: not a bug.** It does show. The first stills were taken
+    before the queued B, 9 and wheel inputs had run. With the inputs played
+    first, the hangar's ghost stands at the aim, refused with "Needs dry
+    ground" (`E1-hangar-ghost-needs-dry-ground-day.png`). Z with the shipyard
+    in hand raises the tethered aerial view, and the footprint is refused with
+    "Too high above the sea" (`B1-aerial-refused-too-high-day.png`,
+    `B2-aerial-ghost-small-beach-day.png`). Neither is a pass of B: no place
+    was found that the yard takes. The panel does not name the plan in hand.
+    That is a gap for the owner to weigh, not a fix made here.
+  - **Bot under a roof: fix made, not yet seen to work.** A pillar the game
+    refuses for want of head room is counted (`digging::NO_ROOM_ABOVE`). When
+    the count moves during a get-out, the routine digs up for 4 s before it
+    builds again. In this sitting the routine was held twice in a trench and
+    gave up after 45 s, but neither stall was a refused pillar, so the new
+    branch never ran. A trench walk that ends nowhere is still open.
+  - **`--spawn coast`: added, misses.** It finds dry ground 0.5 to 3 m up,
+    with sea at least 6 m deep 25 m and 60 m off on some bearing. On this
+    seed it moved the spawn 1.5 km and landed 42.6 m up in a forest.
+    `--spawn beach` landed 60 m up in a desert. `column::surface_m`, which
+    both read, and the ground the world draws disagree here (rivers and
+    canyons carved after?). This is open. A start taken from the bot's
+    `DeepShore` goal (`--at 27.06 19.17`) put the walker by the sea, but in a
+    cliffed inlet where the shipyard is too high.
+  - **Bot inputs added:** `Site(seconds)`, which works a construction site
+    piece by piece with F held (and the pick on a piece F will not take);
+    `Tap("Dock:Flood|Drain|OpenGate|ShutGate")`; and
+    `Tap("Builder:Lay|Next|Prev")`. The yard kit carries a mallet and an
+    iron hammer. None of these has run yet.

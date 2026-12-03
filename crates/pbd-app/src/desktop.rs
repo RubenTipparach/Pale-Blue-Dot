@@ -1314,8 +1314,11 @@ impl Launch {
                     i += 1;
                     let spawn = args.get(i).expect("--spawn requires a place").clone();
                     assert!(
-                        spawn == "mouth" || spawn == "snow" || spawn_biome(&spawn).is_some(),
-                        "--spawn knows mouth, snow and the biomes (beach, fields, desert, \
+                        spawn == "mouth"
+                            || spawn == "snow"
+                            || spawn == "coast"
+                            || spawn_biome(&spawn).is_some(),
+                        "--spawn knows mouth, snow, coast and the biomes (beach, fields, desert, \
                          jungle, swamp, mountains, tundra)"
                     );
                     result.spawn = Some(spawn);
@@ -3838,6 +3841,41 @@ fn spawn_direction(launch: &Launch) -> Vec3 {
             return snow;
         }
         warn!("no snowfield found; spawning at the default");
+    }
+    if launch.spawn.as_deref() == Some("coast") {
+        // An open coast for the shipyard (`vehicle-yards`, "Desktop playtest
+        // of PR #176"): the nearest dry land a little above the sea whose
+        // ground falls, within 25 m on some bearing, to sea at least 6 m
+        // deep and stays sea 60 m out, so it is the sea's shore and not a
+        // lake's (a lake stands above the sea). A measurement instrument,
+        // like `--spawn snow`.
+        let h = pbd_app::planet::surface_height;
+        let open = |d: Vec3| {
+            let ground = h(d);
+            if !(0.5..=3.0).contains(&ground) {
+                return false;
+            }
+            let east = d.cross(Vec3::Y).normalize_or(Vec3::X);
+            let north = east.cross(d).normalize();
+            (0..12).any(|k| {
+                let a = k as f32 * std::f32::consts::TAU / 12.0;
+                let way = east * a.cos() + north * a.sin();
+                let at = |m: f32| (d + way * (m / planet_radius())).normalize();
+                h(at(25.0)) < -6.0 && h(at(60.0)) < -6.0
+            })
+        };
+        let found = fibonacci_sphere(400_000)
+            .filter(|d| d.dot(default) > 0.9)
+            .filter(|d| open(*d))
+            .max_by(|a, b| a.dot(default).total_cmp(&b.dot(default)));
+        if let Some(coast) = found {
+            info!(
+                "spawn moved {:.0} m to the nearest open coast",
+                coast.dot(default).clamp(-1., 1.).acos() * planet_radius()
+            );
+            return coast;
+        }
+        warn!("no open coast found; spawning at the default");
     }
     if let Some(wanted) = launch.spawn.as_deref().and_then(spawn_biome) {
         // The nearest dry land inside the named biome, with the same biome

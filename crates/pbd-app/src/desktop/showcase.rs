@@ -137,6 +137,10 @@ enum Click {
     /// A button of the bedroll's hours picker (`survival-mode`, A night's
     /// sleep).
     Sleep(super::survival_places::SleepButton),
+    /// A button of the pump house's panel (`vehicle-yards` design 11).
+    Dock(super::dock::DockButton),
+    /// A control of the ship builder (`vehicle-yards` 11.5).
+    Builder(super::ship_builder::BuilderButton),
 }
 
 /// One frame's inputs.
@@ -577,6 +581,10 @@ struct Bot {
     held_anchor: Option<(Vec3, f32, f32)>,
     /// Seconds the eye has been out of the water during an unstick.
     unstick_dry_s: f32,
+    /// The get-out routine's roof watch: the count of pillars refused for
+    /// want of head room last seen, and until when (unstick seconds) it digs
+    /// up through the roof before it builds again.
+    roof_seen: (u32, f32),
     /// When blocks were last dug for the unstick.
     blocks_dug_at: Option<f32>,
     /// Seconds the eye has been under water without a dive asked for: past
@@ -723,6 +731,9 @@ struct Sight<'a> {
     path_picker: bool,
     /// F would drink the water ahead (`survival-mode` 6.6).
     can_drink: bool,
+    /// A construction site's next piece near, and what F offers now.
+    site_tick: Option<Vec3>,
+    f_offer: bool,
 }
 
 /// Of twelve ways round, the one whose generated ground three metres out
@@ -3350,6 +3361,8 @@ pub struct World<'w, 's> {
     scatter: Option<Res<'w, pbd_app::config::ScatterSettings>>,
     /// What F does now, for the status line (a stall reads off it).
     interact: Option<Res<'w, pbd_app::interact::Interact>>,
+    /// The compass's tick on a site's next piece (the Site act).
+    site_tick: Option<Res<'w, super::construction::SiteTick>>,
     /// The cast's speeds and charge, to see where a float would land.
     fauna: Res<'w, pbd_app::config::FaunaConfig>,
     /// The world's towns (the `Seek("town")` act walks to the nearest).
@@ -3597,6 +3610,8 @@ pub fn drive(
         }),
         aboard: w.aboard.as_deref().is_some_and(|a| a.0.is_some()),
         path_picker: w.path_picker.as_deref().is_some_and(|p| p.shown),
+        site_tick: w.site_tick.as_deref().and_then(|t| t.0),
+        f_offer: w.interact.as_deref().is_some_and(|i| i.now.is_some()),
         can_drink: w
             .interact
             .as_deref()
@@ -4257,6 +4272,9 @@ fn hour_reached(target: f32, now: f32) -> bool {
 }
 
 const UNSTICK_ROOF_S: f32 = 4.0;
+/// Seconds the get-out routine digs up after a pillar is refused for want
+/// of head room.
+const ROOF_DIG_S: f32 = 4.0;
 /// Seconds without three metres toward the place gone for before the bot
 /// builds itself out.
 const UNSTICK_HELD_S: f32 = 8.0;
@@ -4471,7 +4489,21 @@ impl Bot {
             }
             *out = Intent::default();
             let blocks = blocks_carried(s.slots) > 0;
-            match unstick_move(u.by, t, blocks) {
+            // A pillar refused for want of head room is under a roof: dig up
+            // through it for a while before building again (2026-12-03, the
+            // shipyard playtest: "No room above" for 45 s under an overhang,
+            // the routine given back three times without a metre gained).
+            let refused = super::digging::NO_ROOM_ABOVE.load(std::sync::atomic::Ordering::Relaxed);
+            if refused != self.roof_seen.0 {
+                self.roof_seen = (refused, t + ROOF_DIG_S);
+                info!("UNSTICK roof over the pillar: digging up");
+            }
+            let mv = if t < self.roof_seen.1 {
+                UnstickMove::DigUp
+            } else {
+                unstick_move(u.by, t, blocks)
+            };
+            match mv {
                 UnstickMove::DigUp => {
                     self.steer(s, out, s.heading, 1.45);
                     out.lmb = true;
@@ -4562,6 +4594,7 @@ impl Bot {
         });
         self.unstick_dry_s = 0.0;
         self.climb_s = 0.0;
+        self.roof_seen.1 = 0.0;
     }
 }
 
@@ -4616,6 +4649,8 @@ fn apply(bot: &mut Bot, hands: &mut Hands, w: &World, pending: &mut PendingClick
         KeyCode::Space,
         KeyCode::ShiftLeft,
         KeyCode::KeyG,
+        // F held on a site's piece strikes it on the beat (`Site`).
+        KeyCode::KeyF,
     ] {
         if out.held.contains(&key) {
             hands.keys.press(key);
@@ -4706,6 +4741,8 @@ pub fn press_controls(
         (
             Option<&super::survival_panels::BenchRepairPlaque>,
             Option<&super::survival_places::SleepButton>,
+            Option<&super::dock::DockButton>,
+            Option<&super::ship_builder::BuilderButton>,
         ),
     )>,
 ) {
@@ -4727,7 +4764,7 @@ pub fn press_controls(
         coins,
         path_of,
         paths,
-        (repair, sleep),
+        (repair, sleep, dock, builder),
     ) in &mut controls
     {
         let this = match &click {
@@ -4758,6 +4795,8 @@ pub fn press_controls(
             Click::Paths => paths.is_some(),
             Click::Repair => repair.is_some(),
             Click::Sleep(b) => sleep == Some(b),
+            Click::Dock(b) => dock == Some(b),
+            Click::Builder(b) => builder == Some(b),
         };
         if this {
             *interaction = Interaction::Pressed;
@@ -5004,6 +5043,7 @@ fn run(
         Act::Smelt(code, times) => station(bot, Material::Forge, code, *times, s, out),
         Act::Repair => station(bot, Material::Workbench, REPAIR, 1, s, out),
         Act::UseAt(name) => use_at(bot, name, s, out),
+        Act::Site(max_s) => site(bot, *max_s, s, out),
         Act::Pillar(blocks) => {
             // Standing still on purpose: no rescue (run 7: the rescue moved
             // the bot off its pillar before the leap).
@@ -5273,6 +5313,25 @@ fn run(
             } else {
                 super::survival_places::SleepButton::More
             }));
+            Status::Done
+        }
+        // The pump house's buttons and the ship builder's, pressed as the
+        // pointer presses them (`Dock:Flood`, `Builder:Lay`, `Builder:Next`).
+        Act::Tap(key) if key.starts_with("Dock:") || key.starts_with("Builder:") => {
+            use super::dock::DockButton;
+            use super::ship_builder::BuilderButton;
+            use pbd_core::building::dock::Action;
+            let click = match key.as_str() {
+                "Dock:Flood" => Click::Dock(DockButton::Act(Action::Flood)),
+                "Dock:Drain" => Click::Dock(DockButton::Act(Action::Drain)),
+                "Dock:OpenGate" => Click::Dock(DockButton::Act(Action::OpenGate)),
+                "Dock:ShutGate" => Click::Dock(DockButton::Act(Action::ShutGate)),
+                "Builder:Lay" => Click::Builder(BuilderButton::Lay),
+                "Builder:Next" => Click::Builder(BuilderButton::Design(1)),
+                "Builder:Prev" => Click::Builder(BuilderButton::Design(-1)),
+                _ => return Status::Fail(format!("no button named {key}")),
+            };
+            out.click = Some(click);
             Status::Done
         }
         Act::Tap(key) if key == "WheelUp" || key == "WheelDown" => {
@@ -7765,6 +7824,66 @@ const REPAIR: &str = "repair";
 
 /// The `UseAt` act: walk to the nearest placed block named `name`
 /// (`still`), aim at it and press F once with what is in hand.
+/// The `Site` act: the construction site near built as a player builds it.
+fn site(bot: &mut Bot, max_s: f32, s: &Sight, out: &mut Intent) -> Status {
+    if bot.act_s > max_s {
+        info!("showcase: site: {max_s:.0} s spent");
+        return Status::Done;
+    }
+    if s.screen != Screen::Playing {
+        if (bot.act_s % 0.6) < s.dt * 1.5 {
+            out.taps.push(KeyCode::Escape);
+        }
+        return Status::Running;
+    }
+    let Some(tick) = s.site_tick else {
+        if bot.act_s > 3.0 {
+            info!("showcase: site: no piece left near");
+            return Status::Done;
+        }
+        return Status::Running;
+    };
+    // A new piece ticked: walk to it.
+    let moved = match bot.goal {
+        Some(Goal::Point(at, _)) => at.distance(tick) > 0.3,
+        _ => true,
+    };
+    if moved {
+        bot.goal = Some(Goal::Point(tick, tick));
+        bot.phase = 0;
+        bot.phase_s = 0.0;
+    }
+    match bot.phase {
+        0 => {
+            let off = tangent(tick - s.feet, s.up).length();
+            if off < 2.6 || bot.walk_to(s, out, tick, 2.4) == Walked::There {
+                bot.next_phase();
+            } else if bot.phase_s > 40.0 {
+                return Status::Fail("never reached the site's next piece".into());
+            }
+        }
+        // Look at it and hold F; a piece that will not take F is dug.
+        1 => {
+            bot.aim_at(s, out, tick);
+            if s.f_offer {
+                out.held.insert(KeyCode::KeyF);
+            }
+            if bot.phase_s > 8.0 {
+                bot.next_phase();
+            }
+        }
+        _ => {
+            bot.aim_at(s, out, tick);
+            out.lmb = true;
+            if bot.phase_s > 5.0 {
+                bot.phase = 1;
+                bot.phase_s = 0.0;
+            }
+        }
+    }
+    Status::Running
+}
+
 fn use_at(bot: &mut Bot, name: &str, s: &Sight, out: &mut Intent) -> Status {
     let Some(Item::Block(material)) = pbd_core::station::item_named(&format!("block:{name}"))
     else {

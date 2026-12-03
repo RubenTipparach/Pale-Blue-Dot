@@ -282,6 +282,11 @@ pub enum Act {
     /// toward the deep water `DeepShore` found, "land" away from the
     /// nearest sea. Three seconds.
     StepOff(String),
+    /// Build the construction site near, piece by piece, for up to this
+    /// many seconds (`vehicle-yards` design 10): walk to the piece the
+    /// compass ticks, look at it and hold F; a piece F will not take is dug
+    /// with the tool in hand (a shipyard's basin), then F again.
+    Site(f32),
 }
 
 /// Where the showcases live.

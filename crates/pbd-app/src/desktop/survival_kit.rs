@@ -99,8 +99,10 @@ pub const SMELT_KIT: [&str; 7] = [
     "block:dirt",
 ];
 /// `yard`: what the yards' and hangars' pieces cost, and a ship's blocks.
-pub const YARD_KIT: [&str; 31] = [
+pub const YARD_KIT: [&str; 33] = [
     "block:dirt",
+    "mallet",
+    "iron-hammer",
     "log",
     "planks",
     "stone",

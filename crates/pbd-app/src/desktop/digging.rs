@@ -41,9 +41,15 @@ pub type Block = (u32, usize);
 /// the cracks leave it alone (`tool-crafting` decision 3).
 pub const TREE_LAYER: usize = usize::MAX;
 
+/// Placements under the feet refused for want of head room, counted for the
+/// showcase bot's get-out routine: a refused pillar means a roof to dig
+/// through first (CLAUDE.md, "A bot is never stuck").
+pub static NO_ROOM_ABOVE: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
 /// What the player is told when a block will not break, if anything. A
 /// worn-out tool goes to the pack (design 11, run 10), so "by hand" is only
 /// ever said with nothing in hand.
+
 fn refusal_line(why: Refusal) -> Option<pbd_core::locale::Localized> {
     match why {
         Refusal::NotByHand => Some(tr("digging.by_hand")),
