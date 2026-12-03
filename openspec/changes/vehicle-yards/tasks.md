@@ -44,7 +44,7 @@ judged against what they would cost.
 - [x] 7.2a The yard rules in core (`building::yard`): a site's `yard` kind, never changed mid-build (`Refusal::Fixed`), working only when every piece is built; old sites read with none. Verify: `a_yards_blueprint_cannot_be_changed_and_a_houses_can`, `a_part_built_yard_does_nothing`, `a_site_from_before_yards_reads_with_none_and_writes_none`.
 - [ ] 7.2b The yards' blueprints in data and the planner showing them read-only. Waits on 7.1's review, since the blueprints are what the mockup draws.
 - [ ] 7.3 The yard pieces (basin cells, dock walls, caisson gate, keel blocks, crane rails and gantry, hangar doors, workbench, builder desk), baked models where they are models, with their costs. Verify: their records and costs in core tests; their look is the desktop's playtest.
-- [ ] 7.4 Aerial view: the aerial camera tethered within `aerial_reach_m` (50 m) and `aerial_height_m` (30 m) of the player, the live ghost and checks, the sea marked for a shipyard, Place and Esc. Verify: an app test that a shipyard is set out on a coast and refused on a lake; the feel is the desktop's playtest.
+- [x] 7.4 Aerial view: the aerial camera tethered within `aerial_reach_m` (50 m) and `aerial_height_m` (30 m) of the player, the live ghost and checks, the sea marked for a shipyard, Place and Esc. Verify: an app test that a shipyard is set out on a coast and refused on a lake; the feel is the desktop's playtest.
 
 ## 8. Yards and the hangar's screens (design 9)
 
@@ -66,11 +66,11 @@ judged against what they would cost.
 ## 10. The shipyard made good (design 11; the owner, 2026-12-03)
 
 - [ ] 10.1 The yard props rebuilt (caisson gate, keel block, pump house, yard office) and the new gantry crane and coping lamp, multi-material, with a contact sheet in `docs/screenshots/shipyard-props/`. Verify: the bake script's check and the app's baked-props test; the contact sheet looked at.
-- [ ] 10.2 The gate as a wall to the water rule; the dock's five states derived from the basin's water and the gate's record; Flood, Drain, Open and Shut at the pump house panel, through the durable path. Verify: core tests that a shut gate holds the sea, Flood fills to sea level, Open is refused until flooded, Drain empties at its rate; an app test of the panel's actions and a reload.
-- [ ] 10.3 The gantry crane as a stage 2 piece after its rails; moving along and across in the finished yard. Verify: core tests of its order and its travel limits.
-- [ ] 10.4 The aerial view (7.4). Verify: an app test that a shipyard is set out from it on a coast and refused on a lake, and the camera never leaves 50 m.
-- [ ] 10.5 An app test of F on yard pieces (dig piece, refused later-stage piece, built piece).
-- [ ] 10.6 The tree clean: pbd-app clippy with -D warnings, the fish bake test and the origin guard. Verify: those three pass.
+- [x] 10.2 The gate as a wall to the water rule; the dock's five states derived from the basin's water and the gate's record; Flood, Drain, Open and Shut at the pump house panel, through the durable path. Verify: core tests that a shut gate holds the sea, Flood fills to sea level, Open is refused until flooded, Drain empties at its rate; an app test of the panel's actions and a reload. Done: `building::dock` (`a_shut_gate_holds_the_sea`, `flood_fills_the_basin_to_the_seas_level`, `drain_empties_the_basin_at_its_rate_highest_first`, `each_action_is_refused_with_its_reason`), `pbd_app::dock` (`the_pump_house_works_the_dock_and_it_comes_back`), the panel `desktop::dock`.
+- [x] 10.3 The gantry crane as a stage 2 piece after its rails; moving along and across in the finished yard. Verify: core tests of its order and its travel limits.
+- [x] 10.4 The aerial view (7.4). Verify: an app test that a shipyard is set out from it on a coast and refused on a lake, and the camera never leaves 50 m.
+- [x] 10.5 An app test of F on yard pieces (dig piece, refused later-stage piece, built piece).
+- [x] 10.6 The tree clean: pbd-app clippy with -D warnings, the fish bake test and the origin guard. Verify: those three pass. Done: the clippy hits fixed, the fish bake written again by its script (last-bit float noise from another machine's sin and cos), `townsfolk.rs`'s visitor's up through `up_of`.
 - [ ] 10.7 How the yard looks and plays, by day and at night. For the desktop session's playtest.
 
 ## 11. Ships built, afloat and safe on the shore (design 12; the owner, 2026-12-03)

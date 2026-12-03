@@ -1034,6 +1034,72 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
     }
 
+    /// `vehicle-yards` task 10.4: the aerial view's set-out (the ghost and
+    /// Place share it): a shipyard on a coast at the sea's height is set
+    /// out and kept; the same ground on a lake's shore (fresh water, not
+    /// the ocean), or high over the sea, is refused with its reason, and
+    /// nothing is set out. The camera's tether is `build_view`'s test.
+    #[test]
+    fn a_shipyard_is_set_out_on_a_coast_and_refused_on_a_lake() {
+        use pbd_core::fauna::WaterClass;
+        let data = load();
+        let preset = data.presets.yard("shipyard").unwrap().clone();
+        assert_eq!(
+            (
+                preset.aerial_height_m,
+                preset.aerial_reach_m,
+                preset.aerial_pitch_deg
+            ),
+            (30.0, 50.0, 55.0)
+        );
+        let d = Vec3::new(0.12, -0.7, 0.7).normalize();
+        let cell = pbd_core::roads::nearest_key(d).unwrap();
+        let sea = 200;
+        let coast = yard_set_out(
+            &preset,
+            cell,
+            1,
+            sea,
+            |_| Some(sea + 1),
+            |_| Some(WaterClass::Shallows),
+        );
+        let (body, mouth) = coast.expect("a coast takes it");
+        assert!(!mouth.is_empty());
+        assert_eq!(
+            body.yard,
+            Some(pbd_core::building::yard::YardKind::Shipyard)
+        );
+        let lake = yard_set_out(
+            &preset,
+            cell,
+            1,
+            sea,
+            |_| Some(sea + 1),
+            |_| Some(WaterClass::River),
+        );
+        assert_eq!(lake.err(), Some(Some("shipyard.needs_ocean".to_string())));
+        let dry = yard_set_out(&preset, cell, 1, sea, |_| Some(sea + 1), |_| None);
+        assert_eq!(dry.err(), Some(Some("shipyard.needs_ocean".to_string())));
+        let cliff = yard_set_out(
+            &preset,
+            cell,
+            1,
+            sea,
+            |_| Some(sea + 6),
+            |_| Some(WaterClass::Deep),
+        );
+        assert_eq!(cliff.err(), Some(Some("shipyard.too_high".to_string())));
+        let unread = yard_set_out(&preset, cell, 1, sea, |_| None, |_| None);
+        assert_eq!(unread.err(), Some(None), "ground not read yet: no answer");
+        // Placed: the site's record, and it charts where it was set out.
+        let mut save = WorldSave::memory_only();
+        let id = set_out(&mut save, &body).unwrap();
+        let mut sites = Sites::default();
+        sites.follow(&save);
+        assert_eq!(sites.by_id[&id].body, body);
+        assert!(!sites.by_id[&id].charted.is_empty());
+    }
+
     /// A world this build makes is planned.
     #[test]
     fn a_new_world_is_planned() {
