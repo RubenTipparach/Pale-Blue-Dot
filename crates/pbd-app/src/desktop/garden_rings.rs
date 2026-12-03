@@ -404,6 +404,10 @@ fn circle(spec: &Spec, voyage: &pbd_core::intro::Voyage, k: usize) -> Vec<(DVec3
                     (way - first * way.dot(first)).normalize_or(first.any_orthonormal_vector());
                 let a = spec.pass_m / spec.orbit_m;
                 let start = first * a.cos() + along * a.sin();
+                info!(
+                    "GARDEN_RINGS laid: the camera comes down past {:.0} m {:.2} s into the voyage",
+                    spec.orbit_m, v
+                );
                 let along2 = along * a.cos() - first * a.sin();
                 return spec.stations(l.center, start, along2);
             }

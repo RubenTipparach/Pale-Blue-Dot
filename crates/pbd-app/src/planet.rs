@@ -669,7 +669,11 @@ pub fn log_world_scale(cells: &[topology::DualCell]) {
 }
 
 fn install(world: &mut World, built: BuiltPlanet) {
+    // MEASUREMENT (`intro-cutscene` design 27): what putting a planet in
+    // place costs the frame, by step.
+    let began = std::time::Instant::now();
     log_world_scale(&built.cells);
+    let scaled = began.elapsed();
     // The lamps as they stand at the new anchor's hour, so the set goes in
     // lit as it will stay, not relit on the next frame (`intro-cutscene`
     // design 23t: a planet put in place at another world's landing).
@@ -685,6 +689,7 @@ fn install(world: &mut World, built: BuiltPlanet) {
     contacts.set_fine(&fine);
     let generation = world.resource::<PlanetBase>().generation + 1;
     let version = world.resource::<lod::PlanetFine>().version + 1;
+    let lamps = began.elapsed();
     world.insert_resource(PlanetBase {
         cells: built.base,
         generation,
@@ -692,6 +697,12 @@ fn install(world: &mut World, built: BuiltPlanet) {
     world.insert_resource(contacts);
     world.insert_resource(lod::PlanetFine { set: fine, version });
     world.resource_mut::<lod::LodRefresh>().abandon();
+    info!(
+        "PLANET_INSTALL scale {:.1} ms, lamps {:.1} ms, in place {:.1} ms",
+        scaled.as_secs_f64() * 1e3,
+        (lamps - scaled).as_secs_f64() * 1e3,
+        (began.elapsed() - lamps).as_secs_f64() * 1e3
+    );
 }
 
 fn create_planet(

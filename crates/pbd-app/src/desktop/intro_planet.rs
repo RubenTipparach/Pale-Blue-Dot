@@ -283,6 +283,9 @@ pub struct LivePlanet {
         Arc<pbd_core::settlement::ground::Ground>,
     )>,
     ahead_began: Option<Instant>,
+    /// A city's towns stood in the black hold, hidden, by landing: shown as
+    /// its planet goes in, so their meshes are made and uploaded before play.
+    stood: Vec<(usize, Vec<Entity>)>,
     /// Every world is built ahead: the black hold may end.
     pub ready: bool,
 }
@@ -405,8 +408,19 @@ fn build_all_ahead(world: &mut World) {
             )
         };
         let thread = build_ahead(pin, near, columns.clone(), scatter.clone(), default());
+        // its towns stood now, hidden, to be shown as it goes in
+        let stood: Vec<Entity> = prep
+            .towns
+            .laid
+            .iter()
+            .map(|laid| pbd_app::towns::stand_visit(world, laid))
+            .collect();
+        for &e in &stood {
+            world.entity_mut(e).insert(Visibility::Hidden);
+        }
         let mut live = world.resource_mut::<LivePlanet>();
         live.cities.push((k, prep.towns, ground));
+        live.stood.push((k, stood));
         live.ahead.push((Some(k), thread));
     }
     // keep what is built
@@ -531,6 +545,19 @@ pub fn drive(world: &mut World) {
             .is_some_and(|l| l.installed.is_some() || l.job.is_some() || l.home.is_some())
         {
             come_home_now(world);
+        }
+        // a city stood ahead and never shown (a skip)
+        let stood: Vec<Entity> = world
+            .get_resource_mut::<LivePlanet>()
+            .map(|mut l| std::mem::take(&mut l.stood))
+            .unwrap_or_default()
+            .into_iter()
+            .flat_map(|(_, e)| e)
+            .collect();
+        for e in stood {
+            if let Ok(e) = world.get_entity_mut(e) {
+                e.despawn();
+            }
         }
         if let Some(mut live) = world.get_resource_mut::<LivePlanet>() {
             *live = LivePlanet::default();
@@ -825,11 +852,29 @@ fn stand_city(world: &mut World, target: Option<usize>) {
     if Some(k) != target {
         return;
     }
-    let shown: Vec<Entity> = city
-        .laid
-        .iter()
-        .map(|laid| pbd_app::towns::stand_visit(world, laid))
-        .collect();
+    // stood in the black hold (design 27), or stood now
+    let stood = {
+        let mut live = world.resource_mut::<LivePlanet>();
+        live.stood
+            .iter()
+            .position(|(c, _)| *c == k)
+            .map(|i| live.stood.remove(i).1)
+    };
+    let shown: Vec<Entity> = match stood {
+        Some(stood) => {
+            for &e in &stood {
+                if let Ok(mut e) = world.get_entity_mut(e) {
+                    e.insert(Visibility::Inherited);
+                }
+            }
+            stood
+        }
+        None => city
+            .laid
+            .iter()
+            .map(|laid| pbd_app::towns::stand_visit(world, laid))
+            .collect(),
+    };
     info!("INTRO_PLANET {} towns of the city stand", shown.len());
     world.resource_mut::<LivePlanet>().city_shown = shown;
     if let Some(mut visited) = world.get_resource_mut::<pbd_app::night_lights::VisitedSites>() {

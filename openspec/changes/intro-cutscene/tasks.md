@@ -189,3 +189,30 @@ now." Written up in the design before code.
   generator, its brown haze as its sky look with the volumetric pass; the
   garden rings as stations round Solaria.
 
+
+## 26. Solaria's garden rings in the engine (design 26)
+
+- [x] 26.1 `pbd_core::garden_ring` and `assets/config/garden_rings.ron`: the
+  deck's cells on a cylinder band (532 cells of 2.833 m round, 19 rows of
+  2.4534 m), the layout, the hull's sweep from the D-section, the hub and
+  spokes, the far mesh, the stations' circle; spin `spin_per_day: 2.0` off
+  the world clock and `deck_gravity_g: 1.0` apart from it. Tests: the
+  cells' arc and chord, the wrap, the neighbours, the period `DAY_S / 2`, the
+  deck's 1 g, the stations on edge.
+- [x] 26.2 `desktop/garden_rings.rs`: twelve stations while Solaria is live,
+  the full one at the nearest within 3 km, the far mesh past it; lamps as
+  night-only room lights; the windows' glow by night; meshed on a thread;
+  stood in front of the black hold's camera so their pipelines compile.
+- [x] 26.3 The ring tiles in the settlement set (`garden_ring_art.py`).
+- [ ] 26.4 The owner's look at the stills (`docs/screenshots/intro-engine/`).
+- [ ] 26.5 Gravity on the deck for walkers (out of scope while it is a
+  cutscene).
+
+## 27. Every world built before the voyage (design 27)
+
+- [x] 27.1 `planet_terrain::Pin`: a build for another world reads its own
+  generator, radius, level, sheets, ground and road cells; carried into the
+  build's workers; `tests/pinned_build.rs`.
+- [x] 27.2 The black hold builds every world and Tenebris round the camp,
+  and plays when all are kept; a switch puts the kept planet in place.
+- [ ] 27.3 No frame over 33 ms at a switch (measured: see design 27).
