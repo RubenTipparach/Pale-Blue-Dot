@@ -3,6 +3,10 @@
 // baked, metres. Written by the script; do not edit.
 [
     (model: "tower_stump", texture: "stone", height_m: 12.486),
-    (model: "tower_shaft_long", texture: "stone", height_m: 6.400),
-    (model: "tower_shaft_short", texture: "stone", height_m: 6.392),
+    (model: "tower_stump_tall", texture: "stone", height_m: 22.544),
+    (model: "tower_stump_low", texture: "stone", height_m: 5.107),
+    (model: "tower_shaft_long", texture: "stone", height_m: 6.247),
+    (model: "tower_shaft_short", texture: "stone", height_m: 6.234),
+    (model: "ruin_wall_l", texture: "stone", height_m: 5.685),
+    (model: "ruin_hall", texture: "stone", height_m: 10.220),
 ]

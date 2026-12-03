@@ -51,6 +51,9 @@ pub struct RuinsData {
     /// Broken towers a site, the least and the most: a stump standing and
     /// its shaft fallen beside it (`intro-cutscene` design 29).
     pub towers: (u32, u32),
+    /// A great hall's broken shell a site, the least and the most.
+    #[serde(default)]
+    pub halls: (u32, u32),
     pub fallen_share: f32,
     /// Power poles in a leaning line, the least and the most.
     pub poles: (u32, u32),
@@ -87,6 +90,7 @@ impl RuinsData {
             ("houses", self.houses),
             ("windmills", self.windmills),
             ("towers", self.towers),
+            ("halls", self.halls),
             ("poles", self.poles),
             ("trees", self.trees),
         ] {
@@ -140,6 +144,8 @@ pub enum Kind {
     Pole,
     /// A broken tower: its stump, and its shaft fallen along its turn.
     Tower,
+    /// A great hall's broken shell.
+    Hall,
     WaterMill,
     Saw,
     /// A dead tree, whole or snapped.
@@ -226,11 +232,12 @@ pub fn offset(direction: Vec3, offset: Vec2, radius_m: f32) -> Vec3 {
 /// be: (clear radius, rise), metres.
 fn room(kind: &Kind) -> (f32, f32) {
     match kind {
-        Kind::House { .. } => (6.5, 2.5),
+        Kind::House { .. } => (8.5, 2.5),
         Kind::Windmill { fallen: true } => (6.0, 3.0),
         Kind::Windmill { fallen: false } => (3.0, 2.0),
         Kind::Pole => (0.6, 3.0),
         Kind::Tower => (7.0, 4.0),
+        Kind::Hall => (14.0, 3.5),
         Kind::WaterMill => (3.0, 2.0),
         Kind::Saw => (1.4, 2.0),
         Kind::Trunk { .. } => (1.2, 3.0),
@@ -282,6 +289,8 @@ pub fn lay(site: &Site, cfg: &TerrainConfig, data: &RuinsData) -> Vec<Item> {
                 Kind::Pole => (0.08 + 0.4 * r(2), 0.1),
                 // its stump is baked a metre into the ground
                 Kind::Tower => (0.0, 1.0),
+                // its walls are baked 0.8 m into the ground
+                Kind::Hall => (0.0, 0.8),
                 Kind::WaterMill => (0.08 + 0.12 * r(2), 0.4 + 0.3 * r(3)),
                 Kind::Saw => (1.3 + 0.25 * r(2), 0.05),
                 Kind::Trunk { snapped } => (if *snapped { 0.05 } else { 0.03 } + 0.12 * r(2), 0.05),
@@ -333,6 +342,16 @@ pub fn lay(site: &Site, cfg: &TerrainConfig, data: &RuinsData) -> Vec<Item> {
             Kind::Tower,
             spread * 0.2,
             spread * 0.9,
+            None,
+        );
+    }
+    for _ in 0..count(data.halls, next()) {
+        place(
+            &mut items,
+            &mut next,
+            Kind::Hall,
+            spread * 0.3,
+            spread * 1.0,
             None,
         );
     }
