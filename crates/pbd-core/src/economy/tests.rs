@@ -266,6 +266,7 @@ fn trader<'a>(
         kind,
         goodwill: 0,
         fish_ids: ids,
+        shelf: false,
     }
 }
 
