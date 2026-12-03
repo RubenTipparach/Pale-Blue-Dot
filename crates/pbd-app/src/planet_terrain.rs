@@ -26,6 +26,9 @@ static FINEST: AtomicU8 = AtomicU8::new(TENEBRIS_FINEST_LEVEL);
 /// cutscene has put another world in its place.
 #[inline]
 pub fn planet_radius() -> f32 {
+    if let Some(pin) = world_pin() {
+        return pin.radius;
+    }
     f32::from_bits(RADIUS_BITS.load(Ordering::Relaxed))
 }
 
@@ -33,7 +36,122 @@ pub fn planet_radius() -> f32 {
 /// its generator's (`TerrainConfig::finest_level`), 11 on Tenebris.
 #[inline]
 pub fn planet_finest_level() -> u8 {
+    if let Some(pin) = world_pin() {
+        return pin.finest;
+    }
     FINEST.load(Ordering::Relaxed)
+}
+
+/// Threads with a world pinned ([`Pin`]): none, and a read never looks.
+static PINS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+thread_local! {
+    /// The world this thread builds while a [`Pin`] is entered on it.
+    static PIN: std::cell::Cell<Option<WorldPin>> = const { std::cell::Cell::new(None) };
+}
+
+/// What of one world the terrain reads from the live planet's switch.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct WorldPin {
+    version: u32,
+    radius: f32,
+    finest: u8,
+    sheets: [u32; 8],
+}
+
+#[inline]
+fn world_pin() -> Option<WorldPin> {
+    if PINS.load(Ordering::Relaxed) == 0 {
+        return None;
+    }
+    PIN.with(std::cell::Cell::get)
+}
+
+/// A world other than the live one, as a build for it reads it
+/// (`intro-cutscene` design 27): its generator, radius, finest level and
+/// biome sheets, its towns' ground and its road cells. Entered on a thread,
+/// that thread reads them in place of the live planet's process-wide ones,
+/// so a world can be built ahead while another is played; the build's own
+/// worker threads carry it ([`carry`]).
+#[derive(Clone)]
+pub struct Pin {
+    world: WorldPin,
+    ground: Option<std::sync::Arc<pbd_core::settlement::ground::Ground>>,
+    cleared: Option<std::sync::Arc<pbd_core::roads::Cleared>>,
+}
+
+/// While it lives, its thread reads the pinned world.
+pub struct PinGuard {
+    was: Option<WorldPin>,
+    _ground: pbd_core::settlement::ground::GroundPin,
+    _cleared: pbd_core::roads::ClearedPin,
+}
+
+impl Drop for PinGuard {
+    fn drop(&mut self) {
+        PIN.with(|p| p.set(self.was));
+        PINS.fetch_sub(1, Ordering::AcqRel);
+    }
+}
+
+impl Pin {
+    /// The world `version` makes, drawn from `sheets` (`None` its own),
+    /// with that ground and those road cells.
+    pub fn new(
+        version: u32,
+        sheets: Option<[&str; 8]>,
+        ground: Option<std::sync::Arc<pbd_core::settlement::ground::Ground>>,
+        cleared: Option<std::sync::Arc<pbd_core::roads::Cleared>>,
+    ) -> Result<Self, String> {
+        let config = carried(version)
+            .ok_or_else(|| format!("no terrain generator version {version} in this build"))?;
+        Ok(Self {
+            world: WorldPin {
+                version,
+                radius: config.radius_m,
+                finest: config.finest_level,
+                sheets: std::array::from_fn(|k| sheets.map_or(NO_SHEET, |s| sheet_index(s[k]))),
+            },
+            ground,
+            cleared,
+        })
+    }
+
+    /// This thread's pin, if one is entered, to carry to threads it starts.
+    pub fn here() -> Option<Self> {
+        let world = world_pin()?;
+        Some(Self {
+            world,
+            ground: pbd_core::settlement::ground::pinned().flatten(),
+            cleared: pbd_core::roads::pinned_cleared().flatten(),
+        })
+    }
+
+    /// Read this world on this thread until the guard drops.
+    pub fn enter(&self) -> PinGuard {
+        PINS.fetch_add(1, Ordering::AcqRel);
+        let was = PIN.with(|p| p.replace(Some(self.world)));
+        PinGuard {
+            was,
+            _ground: pbd_core::settlement::ground::pin(self.ground.clone()),
+            _cleared: pbd_core::roads::pin_cleared(self.cleared.clone()),
+        }
+    }
+
+    /// The generator it is.
+    pub fn version(&self) -> u32 {
+        self.world.version
+    }
+}
+
+/// `f` made to run under the calling thread's pin, if it has one: for a
+/// build's worker threads.
+pub fn carry<R>(f: impl FnOnce() -> R + Send) -> impl FnOnce() -> R + Send {
+    let pin = Pin::here();
+    move || {
+        let _guard = pin.as_ref().map(Pin::enter);
+        f()
+    }
 }
 
 /// Vertical quantum of the surface, in metres: one column cap sits this far
@@ -94,6 +212,9 @@ pub fn terrain_config() -> &'static TerrainConfig {
 
 /// The generator version the planet is made by.
 pub fn generator_version() -> u32 {
+    if let Some(pin) = world_pin() {
+        return pin.version;
+    }
     CHOSEN.load(Ordering::Acquire)
 }
 
@@ -369,8 +490,12 @@ pub fn sheet_index(name: &str) -> u32 {
 /// (2,0) the earth, (3,0) the stone - so a biome is a slot and nothing else
 /// about the drawing changes.
 pub fn tileset_slot(biome: Biome) -> u32 {
-    // Another world's sheets while the intro cutscene visits it (design 23t).
-    let over = SHEETS_OVER[biome as usize].load(Ordering::Acquire);
+    // Another world's sheets while the intro cutscene visits it (design 23t),
+    // or while a build for it runs ahead (design 27).
+    let over = match world_pin() {
+        Some(pin) => pin.sheets[biome as usize],
+        None => SHEETS_OVER[biome as usize].load(Ordering::Acquire),
+    };
     if over != NO_SHEET {
         return over;
     }

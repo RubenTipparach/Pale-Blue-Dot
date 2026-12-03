@@ -107,3 +107,44 @@ python3 tools/record_mockup.py intro-cutscene.html --hash cutscene \
 Wrap a long take in `caffeinate -dimsu` (the Mac sleeps, never locks). The output is 1920x1080 at 60 fps, H.264
 with AAC; to share it under 100 MB, re-encode two-pass at about 2.35 Mbit/s for 1080p60 (a 4.7 min video comes to
 89 MB). Pale Blue Dot videos go in `My Drive/dungeon-crawler-2026/pale-blue-dot/` as `pale-blue-dot-<what>-<height>p60.mp4`.
+
+## Recording the game on the Mac (with its sound)
+
+`tools/record_game_mac.py` records `pbd-app`'s own window on the Mac with OBS, the way `record_mockup.py`
+records a page. It launches the game from its checkout root on a fresh `--world` (the save is deleted before
+and after), starts recording on a line of the game's log and stops on another. Defaults film the intro
+cutscene: `--game-args "--intro --no-readout"`, start on `INTRO_PLAY`, stop 1 s after `INTRO_DONE at` (not the
+bare `INTRO_DONE`: `INTRO_DONE the intro marked done` is logged when the world opens).
+
+```bash
+caffeinate -u -t 2
+caffeinate -dimsu python3 tools/record_game_mac.py --game target/fast/pbd-app --world intro-rec \
+  --short 20 --out output/videos/test.mp4            # the test: look at test_frames.png first
+caffeinate -dimsu python3 tools/record_game_mac.py --game target/fast/pbd-app --world intro-rec \
+  --out output/videos/pale-blue-dot-intro-cutscene-engine-1080p60.mp4
+```
+
+Other scenes: `--game-args`, `--start-on` and `--stop-on` (regexes on the log), `--short N`.
+
+What it does, and the lessons behind it (2026-12-03):
+- **The same rules as the mockup recorder:**
+  - one OBS, started first in the background (`open -g`) and quit after;
+  - the game's window through ScreenCaptureKit (`screen_capture`, type 1), so the "bypass the private window
+    picker" prompt, which still appears, stays out;
+  - system audio (`sck_audio_capture`, type 0), with the profile's microphones muted for the take;
+  - the game is brought to the front.
+- **Recording settings go into the profile before OBS starts.** OBS builds its recording output at launch: a
+  quality or encoder changed over the WebSocket afterwards (`RecQuality=HQ`) made `StartRecord` fail silently
+  (no error, nothing in OBS's log). The tool writes `[SimpleOutput]` (MKV, `apple_h264`, `HQ`, its folder)
+  into `basic.ini` first and puts the whole file back after OBS quits. The profile's own folder may not exist
+  (`Recording stopped because of bad output path`).
+- **Wait for OBS to be ready.** Requests are refused with code 207 for a moment after the WebSocket accepts.
+- **The window:** `PBD_WINDOW=1600x900` (16:9, 3200x1800 on the Retina screen). The capture includes the title
+  bar (3200x1856); it is cropped off and the picture scaled to `--height` 1080.
+- **The debug readout** shows top left by default; `--no-readout` hides it (a demo never shows it).
+- **The display must be awake.** A run while `CGSSessionScreenIsLocked=Yes` (the display asleep) films
+  nothing useful: wake it with `caffeinate -u -t 2` and wrap the run in `caffeinate -dimsu`.
+- After the take it remuxes the MKV to MP4 (no re-encode; about 17 Mbit/s), writes `<out>_frames.png` (16
+  frames), lists black stretches past the first 2 s and prints the sound's loudness. Look at the sheet.
+
+Copy it to `My Drive/dungeon-crawler-2026/pale-blue-dot/`; re-encode for Drive when the file is over 100 MB: two-pass about 2.35 Mbit/s at 1080p60.

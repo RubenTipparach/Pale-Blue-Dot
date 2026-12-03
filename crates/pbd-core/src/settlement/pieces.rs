@@ -596,6 +596,9 @@ pub enum LightKind {
     Hearth,
     Sconce,
     Candle,
+    /// A lamp post's light by night: the garden rings' (`intro-cutscene`
+    /// design 26), the mockup's `0xffd9a0` reaching 9 m.
+    Lamp,
 }
 
 impl LightKind {
@@ -606,6 +609,7 @@ impl LightKind {
             LightKind::Hearth => 0xff9a4a,
             LightKind::Sconce => 0xffb870,
             LightKind::Candle => 0xffb060,
+            LightKind::Lamp => 0xffd9a0,
         })
     }
 
@@ -615,13 +619,14 @@ impl LightKind {
             LightKind::Hearth => 7.0,
             LightKind::Sconce => 5.5,
             LightKind::Candle => 5.0,
+            LightKind::Lamp => 9.0,
         }
     }
 
     /// Whether it burns all day, as a fire does, or only by night, as a
     /// candle does.
     pub fn all_day(self) -> bool {
-        !matches!(self, LightKind::Candle)
+        !matches!(self, LightKind::Candle | LightKind::Lamp)
     }
 }
 

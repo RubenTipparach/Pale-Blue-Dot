@@ -3749,6 +3749,56 @@ fn far_night_lights(position: vec3<f32>, foot: f32) -> vec3<f32> {
     return FAR_LIGHT_TINT*(FAR_LIGHT_GAIN*sum*(1.0 - 0.97*smoothstep(0.2, 0.85, cover)));
 }
 
+// An ecumenopolis's far city at night (`intro-cutscene` 23y, Metropoline
+// the ecumenopolis): `night.y` its brightness (zero on every other world),
+// `z` its points' spacing, m, `w` the distance from the eye it is gone
+// within (the buildings' own windows are drawn there). Every dry pixel on
+// the night side: points on a 3D hash grid, thinned and blotched into
+// districts by a value noise, averaged where a pixel holds several.
+fn city_cell(c: vec3<i32>, salt: u32) -> f32 {
+    let h = hash((bitcast<u32>(c.x)*0x8da6b343u) ^ (bitcast<u32>(c.y)*0xd8163841u)
+        ^ (bitcast<u32>(c.z)*0xcb1ab31fu) ^ salt);
+    return f32(h & 0xffffu)/65535.0;
+}
+fn city_noise(p: vec3<f32>, salt: u32) -> f32 {
+    let i = vec3<i32>(floor(p));
+    let f = fract(p);
+    let w = f*f*(3.0 - 2.0*f);
+    let a = mix(mix(city_cell(i, salt), city_cell(i + vec3(1, 0, 0), salt), w.x),
+                mix(city_cell(i + vec3(0, 1, 0), salt), city_cell(i + vec3(1, 1, 0), salt), w.x), w.y);
+    let b = mix(mix(city_cell(i + vec3(0, 0, 1), salt), city_cell(i + vec3(1, 0, 1), salt), w.x),
+                mix(city_cell(i + vec3(0, 1, 1), salt), city_cell(i + vec3(1, 1, 1), salt), w.x), w.y);
+    return mix(a, b, w.z);
+}
+fn city_night_field(position: vec3<f32>, foot: f32) -> vec3<f32> {
+    let gain = params.night.y;
+    if gain <= 0.0 { return vec3(0.0); }
+    if length(position) < params.water_absorption.w { return vec3(0.0); }
+    let radial = normalized(position);
+    let night = 1.0 - smoothstep(-0.12, 0.06, dot(radial, params.sun.xyz));
+    let near = smoothstep(params.night.w, params.night.w*1.35, distance(position, params.camera.xyz));
+    if night*near <= 0.0 { return vec3(0.0); }
+    let spacing = max(params.night.z, 1.0);
+    // Districts: broad patches and blocks inside them, some dark.
+    let district = 0.6*city_noise(position/900.0, 0x51u) + 0.4*city_noise(position/170.0, 0x77u);
+    let share = smoothstep(0.44, 0.70, district);
+    let blob = max(FAR_POINT_M, foot*1.5);
+    let cell = vec3<i32>(floor(position/spacing));
+    let h = hash((bitcast<u32>(cell.x)*0x9e3779b9u) ^ (bitcast<u32>(cell.y)*0x85ebca6bu)
+        ^ (bitcast<u32>(cell.z)*0xc2b2ae35u));
+    var points = 0.0;
+    if f32(h & 1023u)/1023.0 < share*0.8 {
+        let at = (vec3<f32>(cell) + vec3(f32((h >> 10u) & 63u), f32((h >> 16u) & 63u),
+            f32((h >> 22u) & 63u))/63.0)*spacing;
+        let d = length(position - at)/blob;
+        points = (0.5 + 0.8*f32((h >> 28u) & 15u)/15.0)*exp(-2.0*d*d);
+    }
+    let mean = min(share*0.8*1.5708*(blob/spacing)*(blob/spacing), 1.0)*0.3;
+    let p = mix(points*(FAR_POINT_M/blob), mean, smoothstep(0.5, 1.5, blob/spacing));
+    let cover = textureSampleLevel(weather_cloud, weather_sampler, radial, 0.0).x;
+    return FAR_LIGHT_TINT*(FAR_LIGHT_GAIN*gain*night*near*p*(1.0 - 0.9*smoothstep(0.2, 0.85, cover)));
+}
+
 fn finish(lit: vec3<f32>, radial: vec3<f32>, toward_camera: vec3<f32>,
           distance_to_camera: f32, sun_elevation: f32, daylight: f32, cover: f32,
           skylight: f32) -> vec4<f32> {
@@ -3885,7 +3935,7 @@ fn shade_terrain(input: VertexOut) -> vec4<f32> {
     let toward_camera = normalized(params.camera.xyz-input.position);
     let distance_to_camera = distance(input.position,params.camera.xyz);
 #ifndef TERRAIN_OFF_NIGHT
-    far_glow = far_night_lights(input.position, foot);
+    far_glow = far_night_lights(input.position, foot) + city_night_field(input.position, foot);
 #endif
     let sun_elevation = dot(radial,sun);
     let daylight = smoothstep(-0.13,0.20,sun_elevation);

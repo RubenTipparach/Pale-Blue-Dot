@@ -447,11 +447,25 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
             + SUN_TINT * facing * sun_up + bounce) * gain;
         if scene.model.x > 0.5 {
             // The new model: the sky that is there, and the sun after the air.
-            let amb = max(sky_irradiance(n, up, sun, scene.model.y) * open, vec3(0.006, 0.008, 0.011));
+            var amb = max(sky_irradiance(n, up, sun, scene.model.y) * open, vec3(0.006, 0.008, 0.011));
+            if field.lights.z > 0.5 {
+                // In orbit (`InOrbit`, intro-cutscene 28): by day the sky's
+                // light from all round (its first band), grey, in the star's
+                // colour, the same on every side; by night as before.
+                let dc = mix(scene.sky_sh[0].xyz, scene.sky_sh[9].xyz, scene.model.y) * 0.282095;
+                let grey = dot(max(dc, vec3(0.0)), vec3(0.2126, 0.7152, 0.0722));
+                amb = mix(amb, max(vec3(grey) * scene.sway.yzw * open, vec3(0.006, 0.008, 0.011)), daylight);
+            }
             lit = base * (amb + sun_air(elevation) * facing * sky * shadow + bounce);
         }
         let own = base * room_lights(body, n, 1.0 - daylight);
-        out.color = vec4<f32>(lit + lamp + own, pbr_input.material.base_color.a);
+        // Lit windows (`GlowsAtNight`, intro-cutscene 23y): the material's
+        // emissive, its `_glow` map, burns by the night's share.
+        var glow = vec3<f32>(0.0);
+        if field.look.w > 0.5 {
+            glow = pbr_input.material.emissive.rgb * (1.0 - daylight);
+        }
+        out.color = vec4<f32>(lit + lamp + own + glow, pbr_input.material.base_color.a);
     } else {
         out.color = apply_pbr_lighting(pbr_input);
         // Bevy's sun has no shadows and lights whatever faces it, from under

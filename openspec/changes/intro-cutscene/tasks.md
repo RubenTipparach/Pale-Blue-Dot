@@ -189,3 +189,119 @@ now." Written up in the design before code.
   generator, its brown haze as its sky look with the volumetric pass; the
   garden rings as stations round Solaria.
 
+
+## 26. Solaria's garden rings in the engine (design 26)
+
+- [x] 26.1 `pbd_core::garden_ring` and `assets/config/garden_rings.ron`: the
+  deck's cells on a cylinder band (532 cells of 2.833 m round, 19 rows of
+  2.4534 m), the layout, the hull's sweep from the D-section, the hub and
+  spokes, the far mesh, the stations' circle; spin `spin_per_day: 2.0` off
+  the world clock and `deck_gravity_g: 1.0` apart from it. Tests: the
+  cells' arc and chord, the wrap, the neighbours, the period `DAY_S / 2`, the
+  deck's 1 g, the stations on edge.
+- [x] 26.2 `desktop/garden_rings.rs`: twelve stations while Solaria is live,
+  the full one at the nearest within 3 km, the far mesh past it; lamps as
+  night-only room lights; the windows' glow by night; meshed on a thread;
+  stood in front of the black hold's camera so their pipelines compile.
+- [x] 26.3 The ring tiles in the settlement set (`garden_ring_art.py`).
+- [ ] 26.4 The owner's look at the stills (`docs/screenshots/intro-engine/`).
+- [ ] 26.5 Gravity on the deck for walkers (out of scope while it is a
+  cutscene).
+
+## 27. Every world built before the voyage (design 27)
+
+- [x] 27.1 `planet_terrain::Pin`: a build for another world reads its own
+  generator, radius, level, sheets, ground and road cells; carried into the
+  build's workers; `tests/pinned_build.rs`.
+- [x] 27.2 The black hold builds every world and Tenebris round the camp,
+  and plays when all are kept; a switch puts the kept planet in place.
+- [ ] 27.3 No frame over 33 ms at a switch (measured: see design 27).
+
+## 28. Round 5 (design 28)
+
+- [x] 28.1 The rings turn while the cutscene plays (the held hour plus the
+  voyage's seconds), one turn in `DAY_S / 2`.
+- [x] 28.2 The pass over the rings slowed (`rings_pass`, a waypoint over the
+  circle); the cutscene's circle in `garden_ring::Spec::cutscene_stations`;
+  a test: a station over a sixth of the frame for 4 to 6 s, no hull within
+  150 m, the voyage at most 5 s longer.
+- [x] 28.3 The rings' shade lit by the sky from all round by day
+  (`field_light::InOrbit`), the night as before.
+- [x] 28.4 The far stations' windows at night.
+- [x] 28.5 Metropoline's far city to 6 km (silhouettes, cross-faded), its
+  greyer look, the teal windows one in fifty, mip chains on the city's and
+  the rings' textures (`pbd_app::mips`).
+- [x] 28.6 The pre-warm's memory (freed pages handed back, two builds at
+  once) and the switch frame's GPU image packed ahead (measured: design 28).
+- [ ] 28.7 The owner's look at the round-5 stills.
+
+## 29. Round 6: the route and the worlds (design 29)
+
+- [ ] 29.1 Cut the fly-bys of Chloe and Frostbite, their lines, Zib's
+  "planets" line and their locale keys; the photographs with them; the
+  voyage's test to the new chapters and length.
+- [ ] 29.2 Sequoia's pee spot on a real stream's bank (`pbd_core::rivers`),
+  the stream across the frame in front of Quo; a test.
+- [ ] 29.3 Necromoria's run over the densest ruins, broken towers baked
+  and laid among them.
+- [ ] 29.4 Metropoline's towers: every appearance and disappearance a
+  screen-door fade; a frame sequence of one.
+- [ ] 29.5 Metropoline's traffic: five baked ships, their textures, lanes
+  from a seed; lights from orbit; the frame cost measured.
+- [ ] 29.6 Solaria's run over a farm's hamlet with its aqueduct and
+  windmill.
+- [ ] 29.7 Stills of each (`docs/screenshots/intro-engine/round6-*`), and
+  the owner's look at them.
+
+## 30. Round 6: the camp at night, the beam, the cabin, the dialog (design 30)
+
+- [ ] 30.1 The opening at the camp's darkest hour when it starts in daylight
+  (`Clock::to_darkest`), before the voyage is planned; a test: from 09:00
+  the camp's sun is under the horizon, and a start after dark keeps its hour.
+- [ ] 30.2 The fire pit baked (`tools/art/fire_pit_model.py`,
+  `fire_pit.glb` and its table): stones, logs, coals and flame; a test: one
+  mesh a part, smooth normals, nothing floating over the ground.
+- [ ] 30.3 The camp's root: the baked bedroll when none is laid, the fire pit
+  beside it, the flame's flicker, the fire's carried light; out in the
+  morning.
+- [ ] 30.4 The beam drawn after the sky (`depth_bias`).
+- [ ] 30.5 `field_light::Sealed` on the cabin and the aliens aboard: no sky,
+  no sun, no field lamps; a test of the row.
+- [ ] 30.6 `audio::Environment::sealed` aboard, in the question and the
+  vortex: the beds silent, the world's placed loops not asked for; the hum
+  aboard and in the question.
+- [ ] 30.7 Zib and Quo visited 1 s before the cut and shown whole
+  (`Townsfolk::show_now`).
+- [ ] 30.8 The dialog: the line laid out once and typed by `KitText::typed`;
+  the bar from its first character, no warble while the clock holds; twice
+  the kit's size.
+- [ ] 30.9 Stills of Asleep, the beam, Aboard, the question and the morning
+  (`docs/screenshots/intro-engine/r6-*`).
+- [ ] 30.10 The game's own campfire cell drawn as the baked pit (a separate
+  change; not taken here).
+- [ ] 30.11 The owner's look at the round-6 video (the coordinator records
+  it once the three round-6 agents have landed).
+
+
+## 31. Round 6: light (design 31)
+
+- [ ] 31.1 `pbd_core::eclipse`: the star's light past a world and its air,
+  per channel; tests (full sun, umbra, a smooth and monotonic penumbra, the
+  air reddening it, airless, a world off the origin).
+- [ ] 31.2 `field_light::Aloft` and the rows' `aloft` vec4s; `InOrbit`
+  takes it; `field_lit.wgsl` uses it for those rows only, the ground's
+  path unchanged; a test of the row and of the shader's layout.
+- [ ] 31.3 The saucer: near copy `Aloft`, far copy's colour and
+  `Voyage::sun_on_saucer` from the same rule; the requirement moved into
+  `openspec/specs/planet/light`.
+- [ ] 31.4 `pbd_app::body_albedo`: the far worlds' maps baked from their
+  generators, sheets and water at 1024 by 512 with mips; the far spheres
+  and the catalog's Tenebris and Sequoia drawn in them; the hand-made maps,
+  `world_maps.py` and `body_map` removed; bake time and memory measured.
+- [ ] 31.5 The far sphere's screen-door cross-fade with the engine's planet
+  over `lod_fade_s` of cutscene time at a visit's start and before its end;
+  a frame sequence of each.
+- [ ] 31.6 The city's glow on aloft rows (`L` measured from the glow maps
+  and the city's lay); Metropoline's run before and after.
+- [ ] 31.7 Stills (`docs/screenshots/intro-engine/r6-light-*`) and the
+  owner's look at them.

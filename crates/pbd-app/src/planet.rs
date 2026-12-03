@@ -51,14 +51,14 @@ pub mod weather_maps;
 
 pub use contact::{PlanetContact, SurfaceContact};
 pub use lod::{
-    Applied, LodRefresh, NearField, PlanetFine, band_m, base_level, cell_scale, finest_level,
-    tile_width_m,
+    Applied, DuskLamps, LodRefresh, NearField, PlanetFine, band_m, base_level, cell_scale,
+    finest_level, tile_width_m,
 };
 pub use terrain::{
-    DIRT, ELEVATION_STEP, GRASS_SIDE, SNOW_SIDE, TENEBRIS_FINEST_LEVEL, TENEBRIS_RADIUS, TILESETS,
-    WATER, generator_version, nearest_ground_near, planet_finest_level, planet_radius,
-    river_channel, set_biome_sheets, sheet_index, snow_slot, surface_code, surface_height,
-    switch_generator, terrain_config, terrain_epoch, terrain_radius, tileset_slot,
+    DIRT, ELEVATION_STEP, GRASS_SIDE, Pin, PinGuard, SNOW_SIDE, TENEBRIS_FINEST_LEVEL,
+    TENEBRIS_RADIUS, TILESETS, WATER, generator_version, nearest_ground_near, planet_finest_level,
+    planet_radius, river_channel, set_biome_sheets, sheet_index, snow_slot, surface_code,
+    surface_height, switch_generator, terrain_config, terrain_epoch, terrain_radius, tileset_slot,
 };
 pub use water::{
     EyeWater, EyeWaterState, LensDrops, RainShadows, emerge, eye_surface_radius, eye_under_water,
@@ -483,11 +483,19 @@ impl Plugin for PlanetPlugin {
 /// stand on before its first tick. At launch, and when a load switches the
 /// generator (`bigger-biomes` decision 8).
 struct BuiltPlanet {
-    cells: Vec<topology::DualCell>,
     base: Arc<Vec<GpuCell>>,
     contacts: PlanetContact,
     fine: Arc<lod::FineSet>,
     anchor: Vec3,
+    /// Its base tiles' widths, measured with it (`tile_widths`), so putting
+    /// it in place does not walk every cell on the main thread
+    /// (`intro-cutscene` design 27).
+    widths: (f32, f32, f32),
+    /// Its fine set's GPU image, packed ahead on the thread that built it
+    /// (`intro-cutscene` design 28: packed on the main thread as it went in,
+    /// 9 to 19 ms of the switch's frame), with the reflections' reach it was
+    /// packed for.
+    gpu: Option<(Arc<tier_gpu::TierImage>, f32)>,
 }
 
 fn build_planet(
@@ -516,12 +524,14 @@ fn build_planet(
     // A world opened has every saved change in the set it opens on.
     lod::report_missing_edits(&fine, edits, "building the planet's first fine set");
     contacts.set_fine(&fine);
+    let widths = tile_widths(&cells);
     BuiltPlanet {
-        cells,
         base,
         contacts,
         fine,
         anchor,
+        widths,
+        gpu: None,
     }
 }
 
@@ -568,6 +578,21 @@ impl PreparedPlanet {
         )))
     }
 
+    /// MEASUREMENT (`intro-cutscene` design 28): about what a kept planet
+    /// holds, bytes: its base records and their neighbours, its fine set's
+    /// records, and its column tier's stacks.
+    pub fn held_bytes(&self) -> usize {
+        let Some(b) = &self.0 else {
+            return 0;
+        };
+        let cell = std::mem::size_of::<GpuCell>();
+        let fine: usize = b.fine.levels.iter().map(|l| l.capacity() * cell).sum();
+        b.base.capacity() * (cell + 24)
+            + fine
+            + b.fine.finest_neighbors.capacity() * 24
+            + b.fine.columns.columns.capacity() * std::mem::size_of::<pbd_core::column::Column>()
+    }
+
     /// Where a new world's walker starts on this planet, from `direction`
     /// ([`crate::walking::new_world_start`]).
     pub fn new_world_start(&self, sea_radius: f32, direction: Vec3) -> Option<Vec3> {
@@ -606,6 +631,32 @@ impl PreparedPlanet {
     pub fn anchor(&self) -> Option<Vec3> {
         self.0.as_ref().map(|b| b.anchor)
     }
+
+    /// Light its lamps as they will stand at `clock`'s hour over its anchor,
+    /// from `was` (the lamps' state as it will be put in place): done here,
+    /// on the thread that built it, so putting it in place does not relight
+    /// the tier on the main thread (`intro-cutscene` design 27). Putting it
+    /// in place relights it again only if the hour has moved since.
+    pub fn light_for(&mut self, clock: pbd_core::daylight::Clock, was: bool) {
+        let Some(built) = self.0.as_mut() else {
+            return;
+        };
+        let lit = clock.is_dusk_lit(built.anchor, was);
+        Arc::make_mut(&mut built.fine).columns.set_dusk(lit);
+        built.contacts.set_fine(&built.fine);
+        built.gpu = None;
+    }
+
+    /// Pack its fine set's GPU image now, on this thread, for the
+    /// reflections' reach `reach_m` (`intro-cutscene` design 28), so putting
+    /// it in place does not pack it on the main thread. Last, after
+    /// [`Self::light_for`]: the image is of the set as it is.
+    pub fn pack_gpu(&mut self, reach_m: f32) {
+        if let Some(built) = self.0.as_mut() {
+            let image = tier_gpu::TierImage::build(built.fine.clone(), reach_m);
+            built.gpu = Some((Arc::new(image), reach_m));
+        }
+    }
 }
 
 /// Rebuild the planet for the generator a load just switched to, round
@@ -631,6 +682,38 @@ pub fn rebuild_planet(world: &mut World, near: Vec3) {
     );
 }
 
+/// Hand the pages of what has been freed back to the system, on a thread of
+/// its own (`intro-cutscene` design 28). A planet's build on every core
+/// allocates and frees gigabytes; macOS's allocator keeps a large freed
+/// block's pages resident, marked reusable, until the system asks for them,
+/// so the resident set stood gigabytes over what the game holds through
+/// the whole voyage. Elsewhere it does nothing.
+pub fn release_freed_memory(why: &'static str) {
+    #[cfg(target_os = "macos")]
+    {
+        unsafe extern "C" {
+            fn malloc_zone_pressure_relief(zone: *mut std::ffi::c_void, goal: usize) -> usize;
+        }
+        let _ = std::thread::Builder::new()
+            .name("memory_relief".into())
+            .spawn(move || {
+                let began = std::time::Instant::now();
+                // SAFETY: a null zone asks every zone; a goal of zero frees
+                // all it can. It touches only the allocator's free pages.
+                let freed = unsafe { malloc_zone_pressure_relief(std::ptr::null_mut(), 0) };
+                // what it reports is the zones' own count, which leaves out
+                // the reusable pages it unmaps: the resident set shows those
+                info!(
+                    "MEMORY_RELIEF {why}: {:.0} MB in {:.1} ms",
+                    freed as f64 / 1e6,
+                    began.elapsed().as_secs_f64() * 1e3
+                );
+            });
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = why;
+}
+
 /// Put a planet the loading thread built in place of the one standing, as
 /// [`rebuild_planet`] does with one it builds: a world opened from the saves
 /// page (`new-world-arrival` decision 2). False when it was taken already.
@@ -651,8 +734,7 @@ pub fn install_prepared(world: &mut World, mut prepared: PreparedPlanet) -> bool
 /// topology, and the finest level's from them (each level halves the tile;
 /// the test `measured_tile_width_follows_the_subdivision_law` holds the law).
 /// Logged for every world put in place (`intro-cutscene` design 23x).
-pub fn log_world_scale(cells: &[topology::DualCell]) {
-    let (narrowest, mean, widest) = tile_widths(cells);
+pub fn log_world_scale((narrowest, mean, widest): (f32, f32, f32)) {
     let to_finest = 2_f32.powi(i32::from(lod::finest_level() - lod::base_level()));
     info!(
         "World scale: generator {}, r={:.0} m, finest L{}: {:.3} m mean cell width \
@@ -669,7 +751,11 @@ pub fn log_world_scale(cells: &[topology::DualCell]) {
 }
 
 fn install(world: &mut World, built: BuiltPlanet) {
-    log_world_scale(&built.cells);
+    // MEASUREMENT (`intro-cutscene` design 27): what putting a planet in
+    // place costs the frame, by step.
+    let began = std::time::Instant::now();
+    log_world_scale(built.widths);
+    let scaled = began.elapsed();
     // The lamps as they stand at the new anchor's hour, so the set goes in
     // lit as it will stay, not relit on the next frame (`intro-cutscene`
     // design 23t: a planet put in place at another world's landing).
@@ -678,13 +764,27 @@ fn install(world: &mut World, built: BuiltPlanet) {
         .get_resource::<crate::sky::Sun>()
         .map_or(was, |sun| sun.clock.is_dusk_lit(built.anchor, was));
     world.resource_mut::<lod::DuskLamps>().lit = dusk;
-    let mut fine = Arc::unwrap_or_clone(built.fine);
-    fine.columns.set_dusk(dusk);
-    let fine = Arc::new(fine);
+    // lit for this hour already (a world built ahead), it goes in as it is,
+    // with the GPU image packed for it
+    let (fine, gpu) = if built.fine.columns.dusk() == dusk {
+        (built.fine, built.gpu)
+    } else {
+        let mut fine = Arc::unwrap_or_clone(built.fine);
+        fine.columns.set_dusk(dusk);
+        (Arc::new(fine), None)
+    };
     let mut contacts = built.contacts;
     contacts.set_fine(&fine);
+    let reach = tier_gpu::reach_m(world.get_resource::<crate::config::LightingSettings>());
+    if let Some((image, packed_for)) = gpu
+        && packed_for.to_bits() == reach.to_bits()
+        && Arc::ptr_eq(&image.set, &fine)
+    {
+        world.resource_mut::<tier_gpu::PreparedGpu>().0 = Some(image);
+    }
     let generation = world.resource::<PlanetBase>().generation + 1;
     let version = world.resource::<lod::PlanetFine>().version + 1;
+    let lamps = began.elapsed();
     world.insert_resource(PlanetBase {
         cells: built.base,
         generation,
@@ -692,6 +792,12 @@ fn install(world: &mut World, built: BuiltPlanet) {
     world.insert_resource(contacts);
     world.insert_resource(lod::PlanetFine { set: fine, version });
     world.resource_mut::<lod::LodRefresh>().abandon();
+    info!(
+        "PLANET_INSTALL scale {:.1} ms, lamps {:.1} ms, in place {:.1} ms",
+        scaled.as_secs_f64() * 1e3,
+        (lamps - scaled).as_secs_f64() * 1e3,
+        (began.elapsed() - lamps).as_secs_f64() * 1e3
+    );
 }
 
 fn create_planet(
@@ -711,11 +817,12 @@ fn create_planet(
         commands.remove_resource::<PreparedPlanet>();
     }
     let BuiltPlanet {
-        cells,
         base,
         contacts,
         fine,
         anchor,
+        widths,
+        ..
     } = taken.unwrap_or_else(|| {
         build_planet(
             flight.spawn_direction,
@@ -725,8 +832,8 @@ fn create_planet(
             lod::build_threads(),
         )
     });
-    let (narrowest, mean_width, widest) = tile_widths(&cells);
-    log_world_scale(&cells);
+    let (narrowest, mean_width, widest) = widths;
+    log_world_scale(widths);
     if !edits.edits.is_empty() {
         info!(
             "{} edits across {} cells loaded from the save",
@@ -2161,6 +2268,15 @@ fn prepare_views(
             ),
             |far| far.pack(sun.direction(), camera_position, planet_radius()),
         );
+        // An ecumenopolis's far city at night (`intro-cutscene` 23y): its
+        // brightness, its points' spacing and where it is gone near the eye.
+        let night = match terrain_config().ecumenopolis {
+            Some(_) => {
+                let [gain, spacing, near] = crate::ecumenopolis::FAR_FIELD;
+                Vec4::new(night.x, gain, spacing, near)
+            }
+            None => night,
+        };
         let params = PlanetParams {
             clip_from_body,
             camera: camera_position.extend(1.),
