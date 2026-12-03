@@ -485,7 +485,14 @@ mod tests {
         let mut v = BuildView::default();
         let feet = DVec3::new(0.3, 0.8, 0.2).normalize() * 4800.0;
         let pitch = 55f32.to_radians();
-        v.enter_aerial(feet, 160, DVec3::X, feet * 1.0005, feet, (30.0, 50.0, pitch));
+        v.enter_aerial(
+            feet,
+            160,
+            DVec3::X,
+            feet * 1.0005,
+            feet,
+            (30.0, 50.0, pitch),
+        );
         let (eye, at) = v.target();
         let over = eye.length() - at.length();
         assert!((over - 30.0).abs() < 0.5, "30 m up: {over}");

@@ -64,10 +64,12 @@ pub struct Water {
 impl Water {
     /// Counted from each basin cell's material.
     pub fn of(materials: impl IntoIterator<Item = Material>) -> Self {
-        materials.into_iter().fold(Water { wet: 0, cells: 0 }, |w, m| Water {
-            wet: w.wet + usize::from(m.is_water()),
-            cells: w.cells + 1,
-        })
+        materials
+            .into_iter()
+            .fold(Water { wet: 0, cells: 0 }, |w, m| Water {
+                wet: w.wet + usize::from(m.is_water()),
+                cells: w.cells + 1,
+            })
     }
 
     pub fn full(self) -> bool {
@@ -106,12 +108,14 @@ impl State {
 }
 
 /// The state from the works and the water: an open gate is open; a full
-/// basin flooded and an empty one dry; a part-full one draining while the
+/// basin flooded; with the sluices open and the basin not full, flooding;
+/// otherwise an empty basin dry, and a part-full one draining while the
 /// pump runs and flooding otherwise.
 pub fn state(works: Works, water: Water) -> State {
     match works {
         Works::Open => State::GateOpen,
         _ if water.full() => State::Flooded,
+        Works::Flood => State::Flooding,
         _ if water.dry() => State::Dry,
         Works::Drain => State::Draining,
         _ => State::Flooding,

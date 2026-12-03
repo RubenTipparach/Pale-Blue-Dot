@@ -8,19 +8,26 @@ use crate::construction::{SiteShown, Sites};
 use crate::saves::WorldSave;
 use bevy::prelude::*;
 use pbd_core::building::Piece;
-use pbd_core::building::dock::{self, Action, DOCK_KIND, DOCK_SCHEMA, Dock, Refused, State, Water, Works};
+use pbd_core::building::dock::{
+    self, Action, DOCK_KIND, DOCK_SCHEMA, Dock, Refused, State, Water, Works,
+};
 use pbd_core::building::shipyard::{self, Laid, Part, YardPreset};
-use pbd_core::building::{Shape, yard};
+use pbd_core::building::yard;
 use pbd_core::edits::Edit;
 use pbd_core::records::{Author, Record};
 use pbd_core::terrain::Material;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, RwLock};
 
+/// Edges no water crosses, by cell key.
+pub type Edges = BTreeSet<(u32, u32)>;
+/// Cells by key and layer.
+pub type CellLayers = Vec<(u32, u16)>;
+
 /// The edges no water crosses now, by cell key: every shut dock gate's
 /// (design 11). A tier built reads it ([`closed_edges`]); the dock's
 /// systems write it.
-static CLOSED: RwLock<Option<Arc<BTreeSet<(u32, u32)>>>> = RwLock::new(None);
+static CLOSED: RwLock<Option<Arc<Edges>>> = RwLock::new(None);
 
 /// The closed edges as they stand: what a tier is built with.
 pub fn closed_edges() -> Arc<BTreeSet<(u32, u32)>> {
@@ -39,11 +46,15 @@ fn set_closed(closed: Arc<BTreeSet<(u32, u32)>>) {
 
 /// The finished shipyards' coping lamps, `(key, layer)` in order: what a
 /// tier lights from dusk to dawn.
-static LAMPS: RwLock<Option<Arc<Vec<(u32, u16)>>>> = RwLock::new(None);
+static LAMPS: RwLock<Option<Arc<CellLayers>>> = RwLock::new(None);
 
 /// The coping lamps as they stand: what a tier is built with.
 pub fn yard_lamps() -> Arc<Vec<(u32, u16)>> {
-    LAMPS.read().ok().and_then(|c| c.clone()).unwrap_or_default()
+    LAMPS
+        .read()
+        .ok()
+        .and_then(|c| c.clone())
+        .unwrap_or_default()
 }
 
 fn set_lamps(lamps: Arc<Vec<(u32, u16)>>) {
@@ -94,11 +105,20 @@ pub struct Yard<'a> {
 
 impl<'a> Yard<'a> {
     /// The shipyard `id` of `sites`, if it is one and lays.
-    pub fn of(sites: &'a Sites, presets: &'a pbd_core::building::presets::Presets, id: u64) -> Option<Self> {
+    pub fn of(
+        sites: &'a Sites,
+        presets: &'a pbd_core::building::presets::Presets,
+        id: u64,
+    ) -> Option<Self> {
         let site = sites.by_id.get(&id)?;
         let plan = site.body.shipyard.as_ref()?;
         let preset = presets.yard(&plan.preset)?;
-        let cells = shipyard::plan_cells(&site.patch, preset, site.body.chart.origin, site.body.chart.turn)?;
+        let cells = shipyard::plan_cells(
+            &site.patch,
+            preset,
+            site.body.chart.origin,
+            site.body.chart.turn,
+        )?;
         let laid = shipyard::lay(preset, &cells).ok()?;
         Some(Yard {
             id,
@@ -126,7 +146,9 @@ impl<'a> Yard<'a> {
     /// The built piece of `part`, if one stands.
     pub fn built(&self, built: &BTreeMap<u64, Piece>, part: Part) -> Option<Piece> {
         self.pieces()
-            .find(|p| yard::part_of(p) == Some(part) && pbd_core::building::site::is_built(built, p))
+            .find(|p| {
+                yard::part_of(p) == Some(part) && pbd_core::building::site::is_built(built, p)
+            })
             .cloned()
     }
 
@@ -193,7 +215,12 @@ pub fn act(
     material: &impl Fn(u32, u16) -> Option<Material>,
 ) -> Result<Works, Refused> {
     let mut body = dock_of(save, yard.id);
-    let works = dock::act(yard.working(built), body.works, yard.water(material), action)?;
+    let works = dock::act(
+        yard.working(built),
+        body.works,
+        yard.water(material),
+        action,
+    )?;
     body.works = works;
     if !store_dock(save, yard.id, &body) {
         return Err(Refused::Unfinished);
@@ -261,7 +288,7 @@ pub fn gates(
     sites: &Sites,
     presets: &pbd_core::building::presets::Presets,
     built: &BTreeMap<u64, Piece>,
-) -> (BTreeSet<(u32, u32)>, Vec<(u32, u16)>) {
+) -> (Edges, CellLayers) {
     let mut closed = BTreeSet::new();
     let mut open = Vec::new();
     for &id in sites.by_id.keys() {
@@ -347,7 +374,11 @@ pub fn follow_gates(
     let (Some(save), Some(mut fine)) = (save, fine) else {
         return;
     };
-    let docks = save.records.of_kind(DOCK_KIND).map(|r| r.body.len() + 1).sum::<usize>();
+    let docks = save
+        .records
+        .of_kind(DOCK_KIND)
+        .map(|r| r.body.len() + 1)
+        .sum::<usize>();
     let stamp = (save.serial(), docks, sites.revision, builds.pieces.len());
     if gates.stamp == Some(stamp) {
         return;
@@ -379,6 +410,7 @@ pub fn follow_gates(
 /// Each draining dock's pump: `pump_cells_per_s` cells a second out of the
 /// basin while its works are Drain and the yard works, each written to the
 /// tier without queueing the rule.
+#[allow(clippy::too_many_arguments)]
 pub fn run_pumps(
     time: Res<Time>,
     save: Option<ResMut<WorldSave>>,
@@ -457,15 +489,17 @@ pub fn run_pumps(
 
 /// The dock's systems.
 pub fn plugin(app: &mut App) {
-    app.init_resource::<DockGates>().add_systems(
-        Update,
-        (follow_gates, run_pumps)
-            .chain()
-            .run_if(resource_exists::<crate::planet::PlanetFine>)
-            .run_if(resource_exists::<crate::construction::PlannerData>)
-            .run_if(resource_exists::<Sites>)
-            .run_if(resource_exists::<crate::builds::Builds>),
-    );
+    app.init_resource::<DockGates>()
+        .add_systems(Update, crate::yard_props::glow_at_night)
+        .add_systems(
+            Update,
+            (follow_gates, run_pumps)
+                .chain()
+                .run_if(resource_exists::<crate::planet::PlanetFine>)
+                .run_if(resource_exists::<crate::construction::PlannerData>)
+                .run_if(resource_exists::<Sites>)
+                .run_if(resource_exists::<crate::builds::Builds>),
+        );
 }
 
 #[cfg(test)]

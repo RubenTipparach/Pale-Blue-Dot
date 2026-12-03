@@ -53,11 +53,11 @@ impl Row {
     }
 
     fn water(&self) -> Water {
-        Water::of(self.basin().into_iter().map(|(c, l)| {
-            self.cells[&id(c, l)]
-                .material()
-                .unwrap_or(Material::Stone)
-        }))
+        Water::of(
+            self.basin()
+                .into_iter()
+                .map(|(c, l)| self.cells[&id(c, l)].material().unwrap_or(Material::Stone)),
+        )
     }
 
     fn basin(&self) -> Vec<(u32, u16)> {
@@ -134,6 +134,11 @@ const PART: Water = Water { wet: 7, cells: 20 };
 fn the_five_states_come_from_the_works_and_the_water() {
     assert_eq!(state(Works::Shut, DRY), State::Dry);
     assert_eq!(state(Works::Flood, PART), State::Flooding);
+    assert_eq!(
+        state(Works::Flood, DRY),
+        State::Flooding,
+        "the sluices open"
+    );
     assert_eq!(state(Works::Flood, FULL), State::Flooded);
     assert_eq!(state(Works::Shut, FULL), State::Flooded, "shut again, full");
     assert_eq!(state(Works::Drain, PART), State::Draining);
@@ -161,16 +166,28 @@ fn each_action_is_refused_with_its_reason() {
     assert_eq!(act(true, Works::Shut, DRY, Flood), Ok(Works::Flood));
     assert_eq!(act(true, Works::Shut, FULL, Flood), Err(Refused::Flooded));
     assert_eq!(act(true, Works::Open, FULL, Flood), Err(Refused::GateOpen));
-    assert_eq!(act(true, Works::Shut, PART, OpenGate), Err(Refused::FloodFirst));
-    assert_eq!(act(true, Works::Flood, PART, OpenGate), Err(Refused::FloodFirst));
+    assert_eq!(
+        act(true, Works::Shut, PART, OpenGate),
+        Err(Refused::FloodFirst)
+    );
+    assert_eq!(
+        act(true, Works::Flood, PART, OpenGate),
+        Err(Refused::FloodFirst)
+    );
     assert_eq!(act(true, Works::Flood, FULL, OpenGate), Ok(Works::Open));
-    assert_eq!(act(true, Works::Open, FULL, OpenGate), Err(Refused::GateOpen));
+    assert_eq!(
+        act(true, Works::Open, FULL, OpenGate),
+        Err(Refused::GateOpen)
+    );
     assert_eq!(act(true, Works::Open, FULL, Drain), Err(Refused::ShutFirst));
     assert_eq!(act(true, Works::Shut, DRY, Drain), Err(Refused::Dry));
     assert_eq!(act(true, Works::Flood, FULL, Drain), Ok(Works::Drain));
     assert_eq!(act(true, Works::Shut, FULL, ShutGate), Err(Refused::Shut));
     assert_eq!(act(true, Works::Open, FULL, ShutGate), Ok(Works::Shut));
-    assert_eq!(Refused::FloodFirst.text().to_string(), "Flood the dock first");
+    assert_eq!(
+        Refused::FloodFirst.text().to_string(),
+        "Flood the dock first"
+    );
     for a in Action::ALL {
         assert!(!a.text().to_string().is_empty(), "{a:?}");
     }
@@ -279,15 +296,14 @@ fn the_gate_closes_the_mouth_and_the_record_round_trips() {
     use crate::building::shipyard::{lay, plan_cells};
     let preset = Presets::shipped().yard("shipyard").unwrap().clone();
     let patch = flat_patch(14);
-    let laid = lay(&preset, &plan_cells(&patch, &preset, patch.keys[0], 0).unwrap()).unwrap();
+    let laid = lay(
+        &preset,
+        &plan_cells(&patch, &preset, patch.keys[0], 0).unwrap(),
+    )
+    .unwrap();
     let edges = laid.gate_edges();
     assert!(edges.len() >= 5, "{}", edges.len());
-    let seaward: BTreeSet<u32> = laid
-        .layout
-        .seaward
-        .iter()
-        .map(|&c| laid.key(c))
-        .collect();
+    let seaward: BTreeSet<u32> = laid.layout.seaward.iter().map(|&c| laid.key(c)).collect();
     let mouth: BTreeSet<u32> = laid.mouth().into_iter().collect();
     for (a, b) in &edges {
         assert!(seaward.contains(a) && mouth.contains(b));

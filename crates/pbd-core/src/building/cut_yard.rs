@@ -19,6 +19,10 @@ pub const KEEL_BLOCK: &str = "keel_block";
 /// The baked pump house and yard office.
 pub const PUMP_HOUSE: &str = "pump_house";
 pub const YARD_OFFICE: &str = "yard_office";
+/// The baked gantry crane and coping lamp (`vehicle-yards` design 11),
+/// drawn by the app where they stand: the crane moves.
+pub const GANTRY_CRANE: &str = "gantry_crane";
+pub const COPING_LAMP: &str = "coping_lamp";
 
 /// A dock wall's steps into the basin, metres, from its foot up: the
 /// stepped altars of a drydock, each a third of its height.

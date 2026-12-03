@@ -56,10 +56,16 @@ fn the_pump_house_works_the_dock_and_it_comes_back() {
     assert_eq!(yard.basin().len(), 50 * 7);
     // Not finished: the pump house does nothing.
     assert_eq!(
-        act(&mut save, &yard, &builds.pieces, Action::Flood, &material(&save)),
+        {
+            let m = material(&save);
+            act(&mut save, &yard, &builds.pieces, Action::Flood, &m)
+        },
         Err(Refused::Unfinished)
     );
-    assert_eq!(Refused::Unfinished.text().to_string(), "Finish the yard first");
+    assert_eq!(
+        Refused::Unfinished.text().to_string(),
+        "Finish the yard first"
+    );
     let (closed, _) = gates(&save, &sites, &data.presets, &builds.pieces);
     assert!(closed.is_empty(), "no gate yet, no wall");
     // Every piece built.
@@ -69,19 +75,32 @@ fn the_pump_house_works_the_dock_and_it_comes_back() {
     assert_eq!(state_of(&yard, &save, &material(&save)), State::Dry);
     let edges = yard.laid.gate_edges().len();
     let (closed, open) = gates(&save, &sites, &data.presets, &builds.pieces);
-    assert_eq!((closed.len(), open.len()), (edges, 0), "the shut gate holds");
+    assert_eq!(
+        (closed.len(), open.len()),
+        (edges, 0),
+        "the shut gate holds"
+    );
     // Open is refused dry; Flood lets the sea through the sluices.
     assert_eq!(
-        act(&mut save, &yard, &builds.pieces, Action::OpenGate, &material(&save)),
+        {
+            let m = material(&save);
+            act(&mut save, &yard, &builds.pieces, Action::OpenGate, &m)
+        },
         Err(Refused::FloodFirst)
     );
     assert_eq!(
-        act(&mut save, &yard, &builds.pieces, Action::Flood, &material(&save)),
+        {
+            let m = material(&save);
+            act(&mut save, &yard, &builds.pieces, Action::Flood, &m)
+        },
         Ok(Works::Flood)
     );
     assert_eq!(state_of(&yard, &save, &material(&save)), State::Flooding);
     let (closed, open) = gates(&save, &sites, &data.presets, &builds.pieces);
-    assert!(closed.is_empty() && !open.is_empty(), "the sluices let it in");
+    assert!(
+        closed.is_empty() && !open.is_empty(),
+        "the sluices let it in"
+    );
     // The rule's water fills the basin (the core's flow, `dock` tests).
     let wet: Vec<Edit> = yard
         .basin()
@@ -95,30 +114,47 @@ fn the_pump_house_works_the_dock_and_it_comes_back() {
     assert!(save.accept_water(&wet));
     assert_eq!(state_of(&yard, &save, &material(&save)), State::Flooded);
     assert_eq!(
-        act(&mut save, &yard, &builds.pieces, Action::OpenGate, &material(&save)),
+        {
+            let m = material(&save);
+            act(&mut save, &yard, &builds.pieces, Action::OpenGate, &m)
+        },
         Ok(Works::Open)
     );
     assert_eq!(state_of(&yard, &save, &material(&save)), State::GateOpen);
     assert_eq!(
-        act(&mut save, &yard, &builds.pieces, Action::Drain, &material(&save)),
+        {
+            let m = material(&save);
+            act(&mut save, &yard, &builds.pieces, Action::Drain, &m)
+        },
         Err(Refused::ShutFirst)
     );
     assert_eq!(
-        act(&mut save, &yard, &builds.pieces, Action::ShutGate, &material(&save)),
+        {
+            let m = material(&save);
+            act(&mut save, &yard, &builds.pieces, Action::ShutGate, &m)
+        },
         Ok(Works::Shut)
     );
     assert_eq!(state_of(&yard, &save, &material(&save)), State::Flooded);
     assert_eq!(
-        act(&mut save, &yard, &builds.pieces, Action::Drain, &material(&save)),
+        {
+            let m = material(&save);
+            act(&mut save, &yard, &builds.pieces, Action::Drain, &m)
+        },
         Ok(Works::Drain)
     );
     // The pump: a second's four cells, the top layer first.
     let mut carry = 0.0;
     let n = dock::pumped(preset.pump_cells_per_s, 1.0, &mut carry);
     assert_eq!(n, 4);
-    let taken = pump(&mut save, &yard, n, &material(&save));
+    let m = material(&save);
+    let taken = pump(&mut save, &yard, n, &m);
     assert_eq!(taken.len(), 4);
-    assert!(taken.iter().all(|e| e.layer == sea - 1 && e.material == Material::Air));
+    assert!(
+        taken
+            .iter()
+            .all(|e| e.layer == sea - 1 && e.material == Material::Air)
+    );
     let water = yard.water(&material(&save));
     assert_eq!((water.wet, water.cells), (350 - 4, 350));
     assert_eq!(state_of(&yard, &save, &material(&save)), State::Draining);
@@ -129,9 +165,7 @@ fn the_pump_house_works_the_dock_and_it_comes_back() {
     let journaled = std::fs::read_dir(root.join(&slot.id))
         .unwrap()
         .flatten()
-        .any(|f| {
-            std::fs::read_to_string(f.path()).is_ok_and(|t| t.contains(&token))
-        });
+        .any(|f| std::fs::read_to_string(f.path()).is_ok_and(|t| t.contains(&token)));
     assert!(journaled, "{token} in the journal");
     // A restart: the same works, the same water, the same state.
     let reopened = WorldSave::open(root.clone(), crate::saves::list(&root)[0].clone());
@@ -143,7 +177,10 @@ fn the_pump_house_works_the_dock_and_it_comes_back() {
     assert_eq!(dock_of(&reopened, id).works, Works::Drain);
     assert_eq!(yard.water(&material(&reopened)).wet, 346);
     assert!(yard.working(&builds.pieces));
-    assert_eq!(state_of(&yard, &reopened, &material(&reopened)), State::Draining);
+    assert_eq!(
+        state_of(&yard, &reopened, &material(&reopened)),
+        State::Draining
+    );
     let (closed, _) = gates(&reopened, &sites, &data.presets, &builds.pieces);
     assert_eq!(closed.len(), edges, "draining, the gate holds");
     let _ = std::fs::remove_dir_all(&root);

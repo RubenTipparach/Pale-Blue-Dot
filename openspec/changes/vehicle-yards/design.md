@@ -865,8 +865,9 @@ playtest (10.7).
   (a source or a flowing cell).
 - **The five states** are derived from `works` and that count
   (`building::dock::state`): `Open` is **gate open**; otherwise a basin
-  full to the sea is **flooded**, an empty one **dry**, and a part-full one
-  **draining** while the pump runs and **flooding** otherwise (a basin part
+  full to the sea is **flooded**; with the sluices open and the basin not
+  yet full it is **flooding**; otherwise an empty one is **dry**, and a
+  part-full one **draining** while the pump runs and **flooding** otherwise (a basin part
   full with the gate shut, by a bucket or a dig, offers Flood and Drain to
   finish it).
 - **The actions** (`building::dock::act`, one rule for single player and

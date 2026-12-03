@@ -536,7 +536,15 @@ pub(crate) fn spawn_props(
         }
         world.insert_resource(WallProps(loaded));
     }
+    // The shipyard's props, several meshes each (`vehicle-yards` 11.1).
+    if props.iter().any(|p| SHIPYARD_MODELS.contains(&p.model)) {
+        crate::yard_props::YardProps::ensure(world);
+    }
     for prop in props {
+        if SHIPYARD_MODELS.contains(&prop.model) {
+            spawn_yard_prop(world, root, prop);
+            continue;
+        }
         let Some((mesh, texture, height)) =
             world.resource::<WallProps>().0.get(prop.model).cloned()
         else {
@@ -562,6 +570,55 @@ pub(crate) fn spawn_props(
             ))
             .id();
         world.entity_mut(root).add_child(child);
+    }
+}
+
+/// The shipyard's props the cut places, drawn from `shipyard_props.glb`.
+const SHIPYARD_MODELS: [&str; 4] = [
+    pbd_core::building::cut::CAISSON_GATE,
+    pbd_core::building::cut::KEEL_BLOCK,
+    pbd_core::building::cut::PUMP_HOUSE,
+    pbd_core::building::cut::YARD_OFFICE,
+];
+
+/// One shipyard prop under a plot's root: every mesh of it, stood on its
+/// foot, its front along the cut's, stretched to `tall_m` by the prop's
+/// baked height (the gate's walkway, not its rail).
+fn spawn_yard_prop(world: &mut World, root: Entity, prop: &pbd_core::building::cut::Prop) {
+    let Some((height, looks)) = world
+        .resource::<crate::yard_props::YardProps>()
+        .parts
+        .get(prop.model)
+        .cloned()
+    else {
+        return;
+    };
+    let right = prop.up.cross(prop.front).normalize_or_zero();
+    let front = right.cross(prop.up).normalize_or_zero();
+    let rotation = Quat::from_mat3(&Mat3::from_cols(right, prop.up, front));
+    let stretch = prop.tall_m.map_or(1.0, |t| t / height);
+    let holder = world
+        .spawn((
+            Transform {
+                translation: prop.at,
+                rotation,
+                scale: Vec3::new(1.0, stretch, 1.0),
+            },
+            Visibility::default(),
+        ))
+        .id();
+    world.entity_mut(root).add_child(holder);
+    for look in looks.into_iter().filter(|l| l.node == prop.model) {
+        let child = world
+            .spawn((
+                Mesh3d(look.mesh),
+                MeshMaterial3d(look.material),
+                Transform::IDENTITY,
+                BakedField::default(),
+                RoomLights(Vec::new()),
+            ))
+            .id();
+        world.entity_mut(holder).add_child(child);
     }
 }
 
@@ -919,43 +976,6 @@ mod tests {
             (baked["palisade_log_a"].1.height_m - 4.2).abs() < 1e-3,
             "a log as tall as the palisade's"
         );
-    }
-
-    /// `vehicle-yards` design 10: the shipyard's baked props are in the
-    /// committed bake, each textured in a settlement texture, the gate baked
-    /// as tall as the shipped dock is deep, and every shipyard part's name
-    /// in the locale file.
-    #[test]
-    fn the_shipyard_props_are_baked_and_textured() {
-        use pbd_core::building::cut::{CAISSON_GATE, KEEL_BLOCK, PUMP_HOUSE, YARD_OFFICE};
-        let baked = committed_props().unwrap();
-        for name in [CAISSON_GATE, KEEL_BLOCK, PUMP_HOUSE, YARD_OFFICE] {
-            let (mesh, row) = baked.get(name).unwrap_or_else(|| panic!("{name}"));
-            let tex = crate::paths::assets_dir()
-                .join("textures/settlement")
-                .join(format!("{}.png", row.texture));
-            assert!(tex.exists(), "{name}: {}", tex.display());
-            assert_eq!(mesh.uvs.len(), mesh.positions.len(), "{name} is textured");
-            assert!(!mesh.indices.is_empty(), "{name}");
-        }
-        let p = pbd_core::building::shipyard::shipped().unwrap();
-        assert!(
-            (baked[CAISSON_GATE].1.height_m - f32::from(p.basin_layers + p.coping_layers)).abs()
-                < 1e-3
-        );
-        // Round bodies are smooth round them.
-        let (pump, _) = &baked[PUMP_HOUSE];
-        let round = pump
-            .normals
-            .iter()
-            .filter(|n| n.iter().filter(|c| c.abs() > 0.999).count() == 0)
-            .count();
-        assert!(round * 2 > pump.normals.len(), "the pump house is smooth");
-        let locale = Locale::english();
-        for part in pbd_core::building::shipyard::Part::ALL {
-            let key = format!("build.piece.{}", part.id());
-            assert!(locale.get(&key).is_some(), "{key}");
-        }
     }
 
     /// A placed piece is a record in the save, and a world opened again from

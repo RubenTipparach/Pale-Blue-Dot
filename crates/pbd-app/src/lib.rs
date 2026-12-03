@@ -25,12 +25,12 @@ pub mod combat;
 pub mod compass;
 #[cfg(feature = "desktop")]
 pub mod config;
-pub mod dock;
 pub mod construction;
 #[cfg(feature = "desktop")]
 pub mod controls;
 #[cfg(feature = "desktop")]
 pub mod critters;
+pub mod dock;
 #[cfg(feature = "desktop")]
 pub mod drops;
 #[cfg(feature = "desktop")]
@@ -129,6 +129,7 @@ pub mod weather;
 #[cfg(feature = "desktop")]
 pub mod wildfire;
 pub mod world_map;
+pub mod yard_props;
 
 #[cfg(all(test, feature = "desktop"))]
 mod clutter_gpu_tests;

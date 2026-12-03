@@ -2596,7 +2596,6 @@ dock:
     dry: Already dry
     flood_first: Flood the dock first
     shut: The gate is shut
-  close: Close
 gantry:
   title: Gantry crane
   landward: Landward

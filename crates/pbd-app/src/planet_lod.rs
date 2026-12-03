@@ -2644,10 +2644,7 @@ mod near_field_tests {
         for (k, (&level, &complete)) in fine_levels().iter().zip(&old_complete).enumerate() {
             let [_, outer] = cover_ring(k, far, &replacing, REGEN_DISTANCE_M).expect("laid");
             let margin = REGEN_DISTANCE_M + 3.0 * tile_width_m(level);
-            assert!(
-                outer <= complete + margin + 1.5,
-                "level {k}: {outer}"
-            );
+            assert!(outer <= complete + margin + 1.5, "level {k}: {outer}");
         }
     }
 

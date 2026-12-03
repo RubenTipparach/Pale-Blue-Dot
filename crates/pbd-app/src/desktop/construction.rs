@@ -3072,3 +3072,6 @@ pub fn scripted(
         }
     }
 }
+
+#[cfg(test)]
+mod strike_tests;

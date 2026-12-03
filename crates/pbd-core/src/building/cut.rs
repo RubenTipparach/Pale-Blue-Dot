@@ -47,7 +47,7 @@ mod ruin;
 #[path = "cut_yard.rs"]
 mod yard_cut;
 pub use ruin::{COURSE_M, RUBBLE, broken_top, cut_ruin};
-pub use yard_cut::{CAISSON_GATE, KEEL_BLOCK, PUMP_HOUSE, YARD_OFFICE};
+pub use yard_cut::{CAISSON_GATE, COPING_LAMP, GANTRY_CRANE, KEEL_BLOCK, PUMP_HOUSE, YARD_OFFICE};
 
 /// A plot cut: its meshes by texture, and its solids for the walker.
 #[derive(Clone, Debug)]

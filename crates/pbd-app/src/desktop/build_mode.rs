@@ -152,6 +152,9 @@ pub struct BuildMode {
     /// The rule a red ghost breaks, or the dependant a removal is refused
     /// for, as a locale key: for the HUD line and the log.
     pub reason: Option<String>,
+    /// A yard set out from the aerial view: drop back to the player's eyes
+    /// (`vehicle-yards` design 8).
+    pub leave_view: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -274,6 +277,15 @@ pub fn take_input(
     // Z: architecture mode (design B9), read by `drive_view`.
     mode.view_toggle = keys.just_pressed(KeyCode::KeyZ);
     keys.reset(KeyCode::KeyZ);
+    // Esc drops the aerial view back to the player's eyes, setting nothing
+    // out (`vehicle-yards` design 8).
+    if viewing
+        && view.as_deref().is_some_and(|v| v.tether.is_some())
+        && keys.just_pressed(KeyCode::Escape)
+    {
+        mode.view_toggle = true;
+        keys.reset(KeyCode::Escape);
+    }
     let ctrl = keys.pressed(KeyCode::ControlLeft) || keys.pressed(KeyCode::ControlRight);
     if steps != 0 && viewing && ctrl {
         mode.zoom = -steps;
@@ -361,8 +373,12 @@ pub fn carried_furniture(
 /// build layer a storey. The camera eases toward its pose every frame.
 #[allow(clippy::too_many_arguments)]
 pub fn drive_view(
-    mode: Res<BuildMode>,
+    mut mode: ResMut<BuildMode>,
     mut view: ResMut<BuildView>,
+    (choices, data): (
+        Option<Res<super::construction::PlanChoices>>,
+        Option<Res<pbd_app::construction::PlannerData>>,
+    ),
     keys: Res<ButtonInput<KeyCode>>,
     buttons: Res<ButtonInput<MouseButton>>,
     motion: Option<Res<AccumulatedMouseMotion>>,
@@ -376,6 +392,12 @@ pub fn drive_view(
         info!("BUILD view off");
         return;
     }
+    // A yard set out from the aerial view drops back to the eyes.
+    if std::mem::take(&mut mode.leave_view) && view.on {
+        view.leave();
+        info!("BUILD aerial view off: set out");
+        return;
+    }
     if mode.view_toggle && mode.on {
         if view.on {
             view.leave();
@@ -387,6 +409,39 @@ pub fn drive_view(
         };
         let eye = pbd_app::render_origin::local_of(frame.as_deref(), transform.translation());
         let look = transform.forward().as_vec3();
+        // A yard's blueprint in hand: the aerial view, tethered to the
+        // player (`vehicle-yards` design 8).
+        let yard = (PALETTE[mode.slot] == Tool::Blueprint)
+            .then(|| {
+                let hand = choices
+                    .as_deref()?
+                    .0
+                    .get(mode.choice % choices.as_deref()?.0.len().max(1))?;
+                match hand.traced.as_ref()? {
+                    super::construction::Traced::Yard(id) => data.as_deref()?.presets.yard(id),
+                    _ => None,
+                }
+            })
+            .flatten();
+        if let Some(preset) = yard {
+            let feet_m = eye.length() - pbd_app::walking::EYE_HEIGHT;
+            let feet = eye.normalize_or(Vec3::Y) * feet_m;
+            let layer = column::layer_at(feet_m - planet_radius() + 0.02).unwrap_or(0) as u16;
+            view.enter_aerial(
+                feet.as_dvec3(),
+                layer,
+                look.as_dvec3(),
+                eye.as_dvec3(),
+                (eye + look * 8.0).as_dvec3(),
+                (
+                    preset.aerial_height_m,
+                    preset.aerial_reach_m,
+                    preset.aerial_pitch_deg.to_radians(),
+                ),
+            );
+            info!("BUILD aerial view on, layer {layer}");
+            return;
+        }
         let site = mode.aim.unwrap_or(eye + look * 8.0);
         // The build layer: the line the site stands on.
         let layer = column::layer_at(site.length() - planet_radius() + 0.02).unwrap_or(0) as u16;
@@ -962,6 +1017,9 @@ pub fn aim_and_build(
         if let Some(id) = set {
             info!("SITE {id} traced and set out");
             note.say(now, tr("site.set_out"));
+            if view.tether.is_some() {
+                mode.leave_view = true;
+            }
         }
     } else if mode.place && remove.is_none() {
         if ok

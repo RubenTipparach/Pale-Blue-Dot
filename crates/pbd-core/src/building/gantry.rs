@@ -100,10 +100,8 @@ pub struct Lever {
 pub fn drive(place: Place, lever: Lever, dt: f32, preset: &YardPreset, travel: Travel) -> Place {
     let dt = if dt.is_finite() { dt.max(0.0) } else { 0.0 };
     travel.hold(Place {
-        along_m: place.along_m
-            + f32::from(lever.along.signum()) * preset.gantry_along_m_s * dt,
-        across_m: place.across_m
-            + f32::from(lever.across.signum()) * preset.gantry_across_m_s * dt,
+        along_m: place.along_m + f32::from(lever.along.signum()) * preset.gantry_along_m_s * dt,
+        across_m: place.across_m + f32::from(lever.across.signum()) * preset.gantry_across_m_s * dt,
     })
 }
 
@@ -160,11 +158,29 @@ mod tests {
         assert!((at.across_m - was - 1.0).abs() < 1e-5, "1 m/s across");
         // Held long: stopped at the ends, never past them.
         for _ in 0..200 {
-            at = drive(at, Lever { along: 1, across: 1 }, 0.5, &p, t);
+            at = drive(
+                at,
+                Lever {
+                    along: 1,
+                    across: 1,
+                },
+                0.5,
+                &p,
+                t,
+            );
         }
         assert_eq!((at.along_m, at.across_m), (t.along_m, t.across_m));
         for _ in 0..200 {
-            at = drive(at, Lever { along: -1, across: -1 }, 0.5, &p, t);
+            at = drive(
+                at,
+                Lever {
+                    along: -1,
+                    across: -1,
+                },
+                0.5,
+                &p,
+                t,
+            );
         }
         assert_eq!((at.along_m, at.across_m), (0.0, 0.0));
         // A bad step moves nothing; the record's centimetres come back

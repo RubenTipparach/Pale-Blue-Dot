@@ -343,10 +343,17 @@ fn the_gantry_is_built_after_its_rails() {
         .iter()
         .rposition(|q| part(q) == Part::CraneRail)
         .unwrap();
-    assert!(at(Part::Gantry).unwrap() > last_rail, "listed after the rails");
+    assert!(
+        at(Part::Gantry).unwrap() > last_rail,
+        "listed after the rails"
+    );
     let l = layout(&preset());
     assert!(l.long.contains(&l.gantry_cell()));
-    assert_ne!(l.gantry_cell().1, l.office.1, "the far side from the office");
+    assert_ne!(
+        l.gantry_cell().1,
+        l.office.1,
+        "the far side from the office"
+    );
     // Everything but the gantry and the last rail built, then the rail.
     let gantry = pieces[at(Part::Gantry).unwrap()].clone();
     let mut built: BTreeMap<u64, Piece> = pieces
@@ -363,12 +370,19 @@ fn the_gantry_is_built_after_its_rails() {
     let rail = pieces[last_rail].clone();
     built.insert(rail.id(), rail);
     assert_eq!(may_build(&pieces, &built, &gantry), Ok(()));
-    assert_eq!(Refused::RailsFirst.text().to_string(), "Lay the rails first");
+    assert_eq!(
+        Refused::RailsFirst.text().to_string(),
+        "Lay the rails first"
+    );
     // The lamps stand along both copings, every fourth rail cell and the
     // seaward ends.
     let lamps = l.lamps(preset().lamp_every_cells);
     let rails: usize = l.rails().iter().map(Vec::len).sum();
-    assert!(lamps.len() >= 4 && lamps.len() < rails, "{} of {rails}", lamps.len());
+    assert!(
+        lamps.len() >= 4 && lamps.len() < rails,
+        "{} of {rails}",
+        lamps.len()
+    );
     assert!(lamps.iter().all(|c| l.long.contains(c)));
 }
 
