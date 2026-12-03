@@ -1032,6 +1032,7 @@ pub fn weathered_texture(texture: &str) -> &str {
 
 pub mod land;
 pub mod layout;
+pub mod tree;
 
 #[cfg(test)]
 mod tests;

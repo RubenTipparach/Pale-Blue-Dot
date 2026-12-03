@@ -1080,9 +1080,10 @@ pub fn strike(
     (mut striking, mut shown): (ResMut<Striking>, ResMut<pbd_app::construction::SiteStrike>),
     mut note: ResMut<FarmNote>,
     mut tick: ResMut<SiteTick>,
-    (mut did, mut shafts): (
+    (mut did, mut shafts, mut growth): (
         MessageWriter<pbd_app::missions::Did>,
         MessageWriter<DigShaft>,
+        GrowthStrike,
     ),
     mut cache: Local<GroundCache>,
 ) {
@@ -1229,7 +1230,39 @@ pub fn strike(
     // here.
     striking.strokes = 0;
     let piece = target.piece.clone();
+    let owner = (target.act == Act::Build)
+        .then(|| pbd_app::town_growth::sites::owner_of(save, target.site))
+        .flatten();
     let done = match target.act {
+        // A growth node's site (`town-growth` design 14.5): paid by the
+        // node's bill, the town stash first and the pack after.
+        Act::Build if owner.is_some() => {
+            let (town, node) = owner.clone().expect("checked");
+            let (struck, total) =
+                pbd_app::town_growth::sites::site_progress(&sites, &builds, target.site)
+                    .unwrap_or((0, 1));
+            match growth.strike(save, &mut hotbar.0, town, &node, struck + 1, total) {
+                Ok(built) => {
+                    if let Some(words) = built {
+                        note.say(now, words);
+                    }
+                }
+                Err(words) => {
+                    note.say(now, words);
+                    return;
+                }
+            }
+            let after = hotbar.0.clone();
+            let placed = builds.place_with_hands(save, piece.clone(), &after);
+            if placed {
+                info!(
+                    "SITE {} built {:?} for {node} in town {town}",
+                    target.site,
+                    piece.shape.class()
+                );
+            }
+            placed
+        }
         Act::Build => {
             let goods = if planned {
                 data.costs_of_site(&sites, target.site)
@@ -1982,6 +2015,71 @@ pub fn paint_hud(
             });
         }
     });
+}
+
+/// What striking a growth node's site reads and writes besides the site:
+/// the purse and the town (`town-growth` design 14.5).
+#[derive(bevy::ecs::system::SystemParam)]
+pub struct GrowthStrike<'w> {
+    eco: Option<ResMut<'w, pbd_app::economy::Economy>>,
+    cfg: Option<Res<'w, pbd_app::economy::EconomyConfig>>,
+    sun: Option<Res<'w, pbd_app::sky::Sun>>,
+    towns: Option<Res<'w, pbd_app::towns::Towns>>,
+}
+
+impl GrowthStrike<'_> {
+    /// Pay the node's pieces up to the world site's `struck` of `total`;
+    /// the words for the node built, or why it is refused.
+    fn strike(
+        &mut self,
+        save: &mut WorldSave,
+        slots: &mut pbd_core::inventory::Slots,
+        town: u32,
+        node: &str,
+        struck: u32,
+        total: u32,
+    ) -> Result<Option<Localized>, Localized> {
+        use pbd_app::town_growth::tree::{Ask, Done, node_name, tree};
+        let (Some(eco), Some(cfg), Some(sun)) = (
+            self.eco.as_deref_mut(),
+            self.cfg.as_deref(),
+            self.sun.as_deref(),
+        ) else {
+            return Err(tr("town_growth.refused.locked"));
+        };
+        let kind = self
+            .towns
+            .as_deref()
+            .and_then(|t| t.held.iter().find(|h| h.site.id == town))
+            .map_or(pbd_core::sites::SiteKind::Village, |h| h.site.kind);
+        let Some(n) = tree().node(node) else {
+            return Err(tr("town_growth.refused.locked"));
+        };
+        let upto = pbd_core::town_growth::tree::pieces_for(n, struck, total);
+        let info = pbd_app::economy::TownInfo {
+            site: town,
+            kind,
+            name: String::new(),
+            neighbours: Vec::new(),
+            roads_to: Vec::new(),
+        };
+        let mut shop = pbd_app::economy::Shop {
+            save,
+            slots,
+            eco,
+            cfg,
+            fish_ids: &[],
+            now_s: sun.clock.seconds,
+        };
+        match shop.growth(&info, &Ask::Strike(node.to_string(), upto)) {
+            Ok(Done::Ok) => Ok(None),
+            Ok(Done::Built(r)) => Ok(Some(tr_with(
+                "town_growth.said.built",
+                &[("name", &node_name(&r.node)), ("coins", &r.coins)],
+            ))),
+            Err(why) => Err(why.words()),
+        }
+    }
 }
 
 /// Set out the plan in the Blueprint slot where build mode aims (design 5):

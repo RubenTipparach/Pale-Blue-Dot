@@ -32,8 +32,6 @@ ICONS = {
     "items/goods/steel-ingot.png": art.icon_steel_ingot,
     "items/goods/steel-bar.png": art.icon_steel_bar,
     "items/goods/steel-plate.png": art.icon_steel_plate,
-    "items/goods/glass.png": art.icon_glass,
-    "items/goods/cloth.png": art.icon_cloth,
     "items/goods/tar.png": art.icon_tar,
     "items/stations/coke-oven.png": art.icon_coke_oven,
     "items/stations/blast-furnace.png": art.icon_blast_furnace,

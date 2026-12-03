@@ -248,6 +248,7 @@ fn a_basket_deal_paid_half_in_goods() {
         kind: SiteKind::Village,
         goodwill: 0,
         fish_ids: &ids,
+        shelf: false,
     };
     let fish = format!("fish:{}", ids[0]);
     let mut slots = Slots::new();

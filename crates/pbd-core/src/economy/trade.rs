@@ -206,7 +206,14 @@ pub struct Trader<'a> {
     pub goodwill: u32,
     /// The body's fish roster by index, to name a fish in the pack.
     pub fish_ids: &'a [String],
+    /// A second shelf (`town-growth` design 14.3, the market stall built):
+    /// it also sells what its town needs up to [`SECOND_SHELF`] times the
+    /// first shelf's limit.
+    pub shelf: bool,
 }
+
+/// How far past `makes_below` a second shelf's goods reach.
+pub const SECOND_SHELF: f32 = 1.5;
 
 /// What the trader does with one good now.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -358,7 +365,8 @@ impl Trader<'_> {
             return false;
         }
         self.cfg.staples.iter().any(|s| s == code)
-            || self.cfg.need(self.kind, value.group) <= self.cfg.makes_below
+            || self.cfg.need(self.kind, value.group)
+                <= self.cfg.makes_below * if self.shelf { SECOND_SHELF } else { 1.0 }
     }
 
     /// Whether this trader buys `code` at all.

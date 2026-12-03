@@ -23,6 +23,14 @@
             inputs: [("block:ore", 4), ("coal", 2)],
             outputs: [("copper-ingot", 2), ("iron-ingot", 1), ("tin-ore", 1)],
         ),
+        // town-growth design 14.5: iron fittings at the forge (no nails).
+        (
+            code: "iron-fittings",
+            station: "forge",
+            secs: 5.0,
+            inputs: [("iron-ingot", 1), ("coal", 1)],
+            outputs: [("iron-fittings", 4)],
+        ),
         (
             code: "bronze",
             station: "forge",

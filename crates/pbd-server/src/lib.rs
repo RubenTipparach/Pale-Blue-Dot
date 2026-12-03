@@ -498,7 +498,7 @@ impl Server {
             Request::Toss { at_mm, .. } => {
                 Some(glam::DVec3::new(at_mm[0] as f64, at_mm[1] as f64, at_mm[2] as f64) / 1000.0)
             }
-            Request::Pack(_) => None,
+            Request::Pack(_) | Request::Growth { .. } => None,
         }
     }
 
@@ -998,6 +998,17 @@ impl Server {
                 return self
                     .lever(store, player, id, (cell, layer), on)
                     .map(|()| no_edit(slots));
+            }
+            Request::Growth {
+                town,
+                node,
+                act,
+                arg,
+            } => {
+                let slots = self.players[&player].slots.clone();
+                return self
+                    .growth(store, player, id, (town, node, act, arg), slots)
+                    .map(no_edit);
             }
             Request::Toss { slot, count, at_mm } => {
                 let slots = self.players[&player].slots.clone();
@@ -1549,6 +1560,80 @@ impl Server {
             Err(_) => return Err(self.refuse_hands(player, id, Refusal::NoSwitch)),
         };
         self.commit_player_record(store, player, id, record)
+    }
+
+    /// Decide `player`'s request of `town`'s growth tree (`town-growth`
+    /// design 14): the core's rule (`Growth::serve`) on the town's
+    /// `town_growth` record, the pack paying what the stash lacks, the
+    /// record and the pack journaled in one line naming them, and the
+    /// record sent to all. `act`'s top bit says the town is on water.
+    pub fn growth(
+        &mut self,
+        store: &mut impl Store,
+        player: u32,
+        id: u32,
+        (town, node, act, arg): (u32, u16, u8, u32),
+        slots: Slots,
+    ) -> Result<Slots, Refusal> {
+        use pbd_core::town_growth::tree::{Growth, GrowthAct, TREE_KIND, TREE_SCHEMA, TreeConfig};
+        if !self.players.contains_key(&player) {
+            return Err(Refusal::Cheat);
+        }
+        static TREE: std::sync::OnceLock<TreeConfig> = std::sync::OnceLock::new();
+        let cfg = TREE.get_or_init(TreeConfig::shipped);
+        let water = act & 0x80 != 0;
+        let (Some(act), Some(node)) = (
+            GrowthAct::of_code(act & 0x7f),
+            cfg.nodes.get(usize::from(node)),
+        ) else {
+            return Err(self.refuse_hands(player, id, Refusal::Growth));
+        };
+        let mut g: Growth = store
+            .record(TREE_KIND, u64::from(town))
+            .and_then(|r| r.read())
+            .unwrap_or_default();
+        let households = store
+            .record(pbd_core::town_growth::LIFE_KIND, u64::from(town))
+            .and_then(|r| r.read::<pbd_core::town_growth::TownLife>())
+            .map_or(0, |l| l.people());
+        let day = pbd_core::daylight::Clock {
+            seconds: self.clock_s,
+        }
+        .day();
+        let before: BTreeMap<String, u32> = cfg
+            .prices
+            .keys()
+            .filter_map(|g| Some((g.clone(), slots.count(pbd_core::station::item_named(g)?))))
+            .collect();
+        let mut pack = before.clone();
+        if g.serve(cfg, act, &node.id, arg, &mut pack, (households, water, day))
+            .is_err()
+        {
+            return Err(self.refuse_hands(player, id, Refusal::Growth));
+        }
+        let mut after = slots.clone();
+        for (good, n) in &before {
+            let left = pack.get(good).copied().unwrap_or(0);
+            if left < *n {
+                let item = pbd_core::station::item_named(good).expect("counted");
+                after.take_item(item, (n - left) as u16);
+            }
+        }
+        let record = Record::of(TREE_KIND, u64::from(town), TREE_SCHEMA, &g);
+        if !store.commit_record_with_hands(&Author::Player(player), record.clone(), &after) {
+            return Err(self.refuse_hands(player, id, Refusal::NotSaved));
+        }
+        self.players.get_mut(&player).expect("checked").slots = after.clone();
+        self.send(
+            To::Player(player),
+            ToClient::Accepted {
+                id,
+                region: 0,
+                seq: 0,
+            },
+        );
+        self.broadcast(ToClient::Record { record });
+        Ok(after)
     }
 
     /// Journal a record a player's request set, naming them, accept the

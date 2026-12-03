@@ -343,6 +343,15 @@ impl Default for RecipeFile {
                     ],
                     survival: false,
                 },
+                // town-growth design 14.5: iron fittings (no nails).
+                RecipeEntry {
+                    code: "iron-fittings".into(),
+                    station: "forge".into(),
+                    secs: 5.0,
+                    inputs: vec![pair("iron-ingot", 1), pair("coal", 1)],
+                    outputs: vec![pair("iron-fittings", 4)],
+                    survival: false,
+                },
                 RecipeEntry {
                     code: "bronze".into(),
                     station: "forge".into(),
@@ -1684,7 +1693,7 @@ mod tests {
         // An Explorer world's book (the default): Survival's own are
         // counted in `survival_recipes_are_offered_only_in_a_survival_world`.
         let book = file.resolve().unwrap();
-        assert_eq!(book.at("forge").count(), 2);
+        assert_eq!(book.at("forge").count(), 3);
         // Planks, rope, survey stakes (`townsfolk` design 41, in gravel's
         // old row), the workbench, the stone axe and torches by hand (`starter-missions` T.2); at the
         // bench the rest, fences and gates.

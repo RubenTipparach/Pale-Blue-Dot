@@ -1304,10 +1304,6 @@ item:
     name: steel bar
   steel-plate:
     name: steel plate
-  glass:
-    name: glass
-  cloth:
-    name: cloth
   tar:
     name: tar
   broken-stone-rod:
@@ -1390,6 +1386,12 @@ item:
     name: loaf
   feed-mash:
     name: feed mash
+  cloth:
+    name: cloth
+  glass:
+    name: glass
+  iron-fittings:
+    name: iron fittings
   hot-water:
     name: hot water
   raw-meat:
@@ -2669,6 +2671,8 @@ recipe:
     name: FLOUR
   feed-mash:
     name: FEED MASH
+  iron-fittings:
+    name: IRON FITTINGS
   copper-wire:
     name: COPPER WIRE
   dynamo:
@@ -3675,6 +3679,87 @@ town_growth:
   standing:
     one: "{stage}, {count} person"
     other: "{stage}, {count} people"
+  said:
+    done: Done
+    built: "{name} built. +{coins}"
+  tree:
+    title: GROWTH
+    done: "{name} built: {gives}"
+    open: "{name}"
+    locked: "{name}: {why}"
+    now: "{name} {placed}/{pieces}"
+    commissioned: "{name}: builders at work"
+    assemble: ASSEMBLE
+    place: PLACE
+  card:
+    open: TREE
+    locked: LOCKED
+    placed: "{placed}/{pieces} built"
+    gives: "Gives: {gives}"
+    pick: Pick a building
+    close: CLOSE
+  req:
+    parent: "Needs the {name}"
+    people: "Needs {need} people ({have} now)"
+    trade: "Trade {need} ({have})"
+    jobs: "Finish {need} jobs ({have})"
+    deliver: "Deliver {need} goods ({have})"
+    water: Needs water
+  node:
+    weaver: Weaver's house
+    well: Well
+    potter: Potter's house
+    stall: Market stall
+    mill: Mill
+    farmhand: Farmhand's house
+    chapel: Chapel
+    smithy: Smithy
+    stable: Stable
+    dock: Dock
+    bakehouse: Bakehouse
+    row: Row houses
+    tannery: Tannery
+    inn: Inn
+    school: School
+    wall: Town wall
+  service:
+    home: New people
+    water: Free water
+    shelf: A second shelf
+    smithing: Tools made and mended
+    leather: Leather
+    wall: Safe nights
+    horses: Horses
+    flour: Flour
+    bread: Bread
+    inn: A bed and hot meals
+    bell: A bell at dusk
+    school: A second job a day
+    boats: Boats to hire
+  stash:
+    line: "Stash: {goods}"
+    empty: Stash empty
+  bring:
+    line: "You bring: {goods}"
+    hand_over: GIVE
+  coins:
+    buy: "Buy {goods}"
+    fill: "Stash short: {goods}"
+    commission: Commission the rest
+    pay: "PAY {coins}"
+  share:
+    stash: "Workshop goods: stash"
+    plot: "Workshop goods: your plot"
+    switch: SWITCH
+    waiting: "At your plot: {goods}"
+    collect: TAKE
+  refused:
+    locked: Not open yet
+    built: Already built
+    bring: "Bring {count} {good}"
+    short: "Need {count} more {good}"
+    nothing: Nothing to pay for
+    coins: "Needs {coins} coins"
 town_plan:
   brush:
     civic: Civic

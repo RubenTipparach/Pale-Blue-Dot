@@ -346,15 +346,17 @@ pub const GOODS: &[GoodRow] = &[
     ),
     // ---- early-power decision 3: the windmill's feed mash.
     row("feed-mash", 32, "items/goods/feed-mash.png"),
+    // ---- town-growth design 14.5: the building goods a town never stocks.
+    row("cloth", 64, "items/goods/cloth.png"),
+    row("glass", 32, "items/goods/glass.png"),
+    row("iron-fittings", 64, "items/goods/iron-fittings.png"),
     // ---- advanced-smelting design 1 to 3: coke and steel in two rungs, and
-    // glass, cloth and tar for balloons and boats. Icons by
-    // `tools/art/smelting_icons.py`.
+    // tar for boats; cloth and glass (above) are now made at the loom and
+    // the glass kiln. Icons by `tools/art/smelting_icons.py`.
     row("coke", 99, "items/goods/coke.png"),
     row("steel-ingot", 99, "items/goods/steel-ingot.png"),
     row("steel-bar", 99, "items/goods/steel-bar.png"),
     row("steel-plate", 64, "items/goods/steel-plate.png"),
-    row("glass", 64, "items/goods/glass.png"),
-    row("cloth", 64, "items/goods/cloth.png"),
     row("tar", 32, "items/goods/tar.png"),
 ];
 

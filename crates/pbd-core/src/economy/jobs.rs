@@ -476,6 +476,7 @@ impl Board<'_> {
             kind: town.kind,
             goodwill: 0,
             fish_ids: &[],
+            shelf: false,
         };
         let site = town.site;
         if kind == JobKind::Build {
