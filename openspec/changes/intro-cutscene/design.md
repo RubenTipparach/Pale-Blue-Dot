@@ -1835,6 +1835,925 @@ also needs Fire and is a trunk leaf.
        `preview-solaria-towns-{ground,1km}.png`), and the aqueduct's is
        reframed on the arcade (`preview-solaria-towns-aqueduct.png`).
 
+       **Metropoline the ecumenopolis (4004), designed (2026-12-02).** The
+       owner: "Every inch of metropoline should be some kind of building",
+       "Metropolinesl is an ecumonopolis"; and on the round-3 preview (green
+       grassland with trees under a brown sky) against M41 version 25's
+       METROPOLINE tab: "I looked at the history you had it right", then
+       "But you changed it for some reason". The target is that tab
+       (decision 24): from 1 km at night towers packed edge to edge to the
+       horizon, small amber windows, near-black ground, no gaps and no
+       green; by day thin towers rising out of a thick tan-brown fog; on
+       the street a paved plaza, tall glass towers with amber window grids,
+       skyways between them and lamps lit at the head; from orbit a dark
+       globe with amber patches and a thin brown limb. Found on 4003: eight
+       cities of about 480 medieval towns, green fields and trees between
+       them. Nothing of the mockup's JS is ported; its look is the brief.
+
+       - **A new generator, Metropoline v4, 4004**: 4002's ground (heights
+         unchanged, a test) with `TerrainConfig::ecumenopolis:
+         Some(Ecumenopolis::METROPOLINE)` and no `cities`. 4003 is carried
+         untouched beside it and stays pinned. `None` on every Tenebris
+         version and every other world, so no other top block moves.
+       - **Every land top is paved**: `top_material` makes every dry top
+         (over the sea, off the rivers) `Stone`, so no grass, sand or snow
+         is left; 4004's biome sheets are all `basalt_wastes`, whose stone
+         is dark hex-set paving, and the far ground fades to that sheet's
+         mean, so from orbit the land is dark grey city, never green. Its
+         flora roster is `Barren` with no tree density (no tree, cactus,
+         tuft or flower on its land).
+       - **Seas (recommendation taken, ask only with screenshots)**: the
+         seas and the rivers are kept, as the city's reservoirs and
+         canals: the ground under them is 4002's, so the sea and its
+         shores need no new term, and a dark sea between lit coasts reads
+         as a coastline from orbit. Every dry cell is built on or paved.
+       - **No towns**: the site survey lists no site on an ecumenopolis
+         (the medieval towns, roads and their far lights are gone); all
+         of its building is the city below.
+       - **Lots on the grid**: a building stands on a lot, a lattice point
+         three levels over the finest (level 9 on 4004: points 8 cells,
+         about 22.7 m, apart), and covers the cluster of fine cells within
+         `k` steps of it (k 2 or 3), so a block's walls follow the
+         cluster's zigzag outline on the real cells. The nested lattice
+         puts the fine grid's axes along the lot's lines to its
+         neighbours: the model is turned so its axis is the direction to
+         the lot's first neighbour, and scaled across by the local cell
+         width (the sphere's spread). Between lots is one to three cells
+         of street, and the triangle between three lots a small plaza.
+         Which building, its turn and its lamps follow from the world's
+         seed and the lot's canonical address, so the same seed lays the
+         same city; derived, never saved.
+       - **What stands** (`pbd_core::ecumenopolis`, the shares generator
+         data): hab blocks are the bulk (24 to 60 m, k 2 or 3); glass
+         towers (72 to 186 m, k 3) by a district field, denser in its
+         cores; spires (204 and 282 m, k 4 and 5) on lots that are also
+         level-6 points, by chance, whose six neighbouring lots are left
+         as their plaza; skyways (a six-sided tube) between two
+         neighbouring towers both over 60 m, at a height from the pair's
+         seed; a street lamp on a share of the plazas. Not on a lot any
+         of whose cluster's corners is water.
+       - **Baked**: `tools/art/metropoline_props.py` writes
+         `assets/models/props/metropoline_props.glb` and its table: ten
+         prototypes (four hab blocks, four towers, two spires), each one
+         loft up the k-cluster's zigzag outline (sections scaled about the
+         centre, so a taper, a chamfer or a setback continues the same
+         faces), split by texture (podium, glass or hab panels, the fin
+         texture on every other edge of a tower's shaft, crown, roof);
+         normals hard only at the outline's real corners, a needle lathed
+         smooth; plus the lamp (one tapering shaft flaring into its hood)
+         and the skyway's tube, a metre long, set from wall to wall (what
+         spans two points may be placed by code). Each building's foot
+         carries a plinth twelve metres down in its podium texture, so a
+         lot on a slope stands on its highest corner with no gap under it.
+         Fins and window grids are the textures', never boxes.
+       - **Textures**: `tools/art/metropoline_city_art.py` draws the game's
+         copies of decision 24's tiles from `metropoline_art.py`'s own
+         tile rules into `assets/textures/settlement` with manifest rows:
+         each wall texture four storeys across and eight high (128 by 256
+         px, 12 by 24 m), its lit windows picked per storey by a hash so
+         the storeys do not repeat, and a `_glow` twin that is black where
+         unlit.
+       - **Drawn in chunks, merged** (the cost): a chunk is the lots whose
+         nearest level-5 point (about 362 m apart) is its centre; within
+         `shown_m` (1,400 m) of the eye a chunk's buildings, lamps and
+         skyways are laid and merged on a thread into one mesh per
+         texture, so a chunk is about ten draws and the city in view a few
+         hundred, with no entity per building. A chunk fades in and out
+         through the terrain's screen-door (`Faded`), never pops; all of
+         it goes on a switch of world. Lit as the terrain is (`LitByField`,
+         `LitLikeTerrain`).
+       - **Windows lit at night**: a field-lit mesh under a `GlowsAtNight`
+         root carries a flag in its row (`look.w`), and `field_lit.wgsl`
+         adds its material's emissive (the `_glow` twin) by the night's
+         share (`1 - daylight`), so the windows burn at night and not by
+         day; no other mesh's look changes (the saucer's emissive stays
+         dropped as before).
+       - **The far city at night**: the far-lights uniform's spare lanes
+         carry a city field (`night.y` its brightness, `z` its points'
+         spacing, `w` the distance it is gone within): on an ecumenopolis
+         the terrain pass lights every dry pixel at night with points on a
+         3D hash grid, thinned and blotched by a district noise and
+         averaged where a pixel holds several, amber, gone near the eye
+         where the buildings' own windows are. From orbit the night side
+         is amber patches over a dark globe.
+       - **The air is 4003's**: the brown fog, the minimal cloud and the
+         thin shell move to 4004 in `world_looks.ron`, with the sheets;
+         `intro_worlds.ron` names 4004.
+       - Tests: 4004 carried, its heights 4002's, its tops pinned, every
+         dry top paved; 4003 unchanged; no site on 4004; the same seed lays
+         the same lots; no two lots' clusters overlap; a lot is never on
+         water; the baked models are in the file with manifest rows.
+       - Previews (an M4 Max, fast build): `preview-metropoline-{orbit,1km,
+         ground}.png` and the three with `-night`, 1440 wide; draw calls
+         and frame times at 1 km and on the ground.
+       - Not in this step: the arcology, the elevated way, aircraft
+         lights on the spires, light-field lamps (the lamps' heads glow,
+         the street round them is not lit by them), walking into a
+         building (its solids are not the walker's).
+
+       **Metropoline the ecumenopolis, built (2026-12-02).** As designed,
+       with these findings:
+       - `pbd_core::ecumenopolis` (`Ecumenopolis::METROPOLINE`, `lay`,
+         `PROTOTYPES`), generator 4004 (`TerrainConfig::METROPOLINE_V4`,
+         its tops pinned, its heights 4002's), no sites on it
+         (`sites::generate`), `pbd_app::ecumenopolis` (the chunks, on
+         threads, merged, faded), `field_light::GlowsAtNight` with
+         `field_lit.wgsl`'s night glow, the far city field
+         (`planet_surface.wgsl`'s `city_night_field`, the far-lights
+         uniform's spare lanes), the baked `metropoline_props.glb`
+         (`tools/art/metropoline_props.py`, 7,524 vertices in 54 meshes) and
+         sixteen textures (`tools/art/metropoline_city_art.py`).
+       - The rivers first: `planet_gen::in_river` (the noise channel's
+         test) is true over about half of Metropoline's dry ground, far
+         wider than any water the column floods, so with it a chunk laid
+         about 55 of its 256 lots and paved half its tops. A lot and a
+         paved top now ask the river's own water (`rivers::floods`): a
+         river runs over its paved bed as a canal, and a chunk lays 230 to
+         256 buildings.
+       - Seen as first drawn: the far field as first set (gain 0.6, a lit
+         share from a low district threshold) washed the night side tan
+         from orbit and from 1 km; it is now 0.035 with districts lit from
+         a higher threshold, amber patches on a dark globe. The windows'
+         emissive at 1.6 burned pale peach; 0.7 keeps them amber.
+       - **The cutscene**: the run over Metropoline is an avenue
+         (`ecumenopolis::Avenue`, set by `intro_planet::begin` from the
+         landing's frame: the run's line 400 m past each end, 40 m either
+         side): no building's cluster or skyway stands in it, so the saucer
+         flies down a street of towers at its 78 m, never through one.
+         Checked in one windowed `--intro` run on a throwaway world
+         (`PBD_INTRO_SHOTS`): the city stands as the saucer comes down
+         (108 chunks laid over the visit, no hold) and the run is a lit
+         avenue under the brown haze
+         (`preview-metropoline-intro-{descent,run,run-2}.png`). No street
+         view is in the cutscene's shots, so none was taken of it.
+       - **Measured** (an M4 Max, the fast build, a 1440 by 900 window
+         at 2x, real time, no vsync asked but the window paced at 60 Hz,
+         `--time 0`, two alternated runs of each, frames after 35 s):
+         4002 (the same ground, no city) against 4004, at 1 km
+         (`--fly --height 1000 --pitch -25`) and on the street
+         (`--fly --height 3`). Wall p50 16.7 ms in every run; p99 20.9
+         and 21.1 ms against 20.8 and 21.4 at 1 km, 21.2 and 20.2 against
+         20.7 and 18.8 on the street: inside the spread between repeats.
+         CPU main p50 3.8 against 3.7 ms, render 3.4 against 2.9 at 1 km
+         (the terrain draws fewer far pieces where the city stands). The
+         city in reach: 48 chunks, 10,643 buildings in 428 merged meshes
+         at 1 km; 82 chunks, 18,109 buildings in 733 meshes on the street:
+         one draw a mesh in view in the main pass and again in each
+         shadow cascade it reaches. A chunk lays in 3 to 6 ms on a
+         thread. The GPU pass timings are not recorded on this Mac
+         (`gpu_*` empty in the frame log), so the GPU cost is not split
+         out; the frame holds 60 Hz with it.
+       - Previews `docs/screenshots/intro-engine/preview-metropoline-{orbit,
+         1km,ground}{,-night}.png` (2880 by 1800 captures scaled to 1440
+         by 900, `--weather-at 7200`; the ground shots from a street at
+         `--at 28.92 2.0243 --fly --height 3 --pitch 18 --yaw 180`).
+       - Not yet: beyond the chunks' 1.8 km the city is the far field's
+         points on flat paving, so from 1 km the towers end at a line in
+         the fog rather than running to the horizon as M41's do; the
+         textures have no mip chain, so far windows shimmer; the paving's
+         lights set in the street (M41's) are not drawn; the sky over
+         Metropoline at night keeps a glow from the brown shell's Mie at
+         the horizon; and what is listed above as not in this step.
+
+26. **Solaria's garden rings in the engine** (owner, 2026-12-02: "STOP MESSING
+    WITH CUTSCENE MOCKUP, JUST BUILD IT"; approved = build). Design 25's
+    version 26 stations, built from the engine's own parts, not ported from
+    `rings.js` (which is read for its numbers only). Written before the code.
+    - **Where they are.** Twelve stations on a circle of 7,600 m round
+      Solaria's centre, 30 degrees apart, each standing on edge with its axis
+      along the radial, so from outside the wheel frames the planet through
+      its spokes (v26). Only while Solaria is the live planet (design 23t),
+      in its planet frame (body-relative `f64` worked out by
+      `pbd_core::garden_ring`, cast to render-local `f32` through the planet
+      render frame, never a planet-centred `f32` that is stored). In the
+      cutscene the circle is laid through the point where the inbound
+      camera crosses 7,600 m, in the plane of its path, and turned so the
+      nearest station's rim passes about 600 m beside it: a station is seen
+      close on the way down and the rest of the ring of them across the
+      planet. Outside the cutscene (`--generator 3003`) the circle is the
+      equator's, for the stills.
+    - **Spin and gravity are two settings, stylised on purpose** (owner,
+      2026-12-02: "rings should turn a lot slower, 1 revolution per 30
+      minutes", then "or 30 mins reeal life = half day in game", then "24
+      mins then, it shoudld still be 1 g, we dont need super accurate
+      physics on these"). A station turns `spin_per_day: 2.0` times a game
+      day, one turn in `DAY_S / 2` (1,440 s, 24 real minutes at today's
+      2,880 s day), its angle read off the world clock so the stations keep
+      step with the day and follow `DAY_S` if it moves. The deck's gravity
+      is its own setting, `deck_gravity_g: 1.0`, not derived from the spin:
+      anything on the deck is pulled at 1 g toward the floor, outward from
+      the ring's axis (`garden_ring::deck_gravity`). Real spin gravity at
+      that turn would be a thousandth of that; the physics is stylised, as
+      the owner asked. Nothing walks the deck yet (it is a cutscene), so
+      the walker does not read it; the rule is there and tested for when
+      something does. While the cutscene holds the clock (design 23g) the
+      stations stand still, as the clock does.
+    - **The deck is real cells.** The deck is a band of a cylinder, which is
+      developable, so the game's flat offset hex grid wraps onto it with no
+      stretch: N = 532 cells round (N x 2.833 m is the circumference, so the
+      deck's radius is 239.87 m and the station 480 m across) by 19 rows
+      across at 2.4534 m (the deck 45.8 m wide). Each cell is a column on
+      1 m layers, in the game's materials, laid by the mockup's rules: a
+      channel of still water down the middle, paths either side with lamps
+      every 8 cells and cross paths every 14, raised plank beds a layer up
+      with crop beds between, and three dressed-stone terraces two, three
+      and four layers up to the walls, with turf and grass. **Chosen: the
+      cells are meshed by a cell mesher of their own on the cylinder band**
+      (`pbd_core::garden_ring::Deck`, columns of hex prisms, each top a
+      hex and each side faced only where its neighbour is lower, carried
+      onto the cylinder vertex by vertex), not by the planet's terrain
+      mesher and not by the planner's pieces. Why: the planet's mesher and
+      its tiers are built on the geodesic sphere (`dual_sphere`, its
+      levels, its fine sets round one anchor on one live planet); a second
+      body's cells inside the live planet's set is the per-body work of
+      `per-body-rendering` and would not land before the cutscene does.
+      The planner's pieces are walls, floors and roofs of buildings, not
+      ground. The deck's cells are the same cells (2.833 m across flats,
+      1 m layers, the same offset rows, neighbours, materials and textures),
+      kept in the same packed-array way as terrain (one record per cell,
+      no entity per cell), and they are "built from cells", the CLAUDE.md
+      exception. Its textures are the settlement set's (`grass`, `turf`,
+      `meadow`, `dirt`, `flag`, `plank`, `stone`, `still_water`), nearest,
+      laid at the manifest's scale; the greens tinted Solaria's
+      yellow-green. A cell's arc round the ring is exactly 2.833 m and its
+      chord 2.83298 m (a test, with the row spacing and the wrap closing
+      with no seam).
+    - **The hull, glazing, spokes and hub are generated geometry**,
+      swept round the ring from the D-section (design 25 v26): the walls
+      straight up from the deck's edges with their lit windows to 13 m, the
+      half-elliptic vault to 32 m glazed above the walls, the 2.5 m thick
+      outer skin with a flat underside and rounded corners, the rim beams,
+      the crown spine and a hoop every 36 cells; the hub with its dock and
+      six spokes that flare into the spine, both ends closed (v26's caps).
+      They span the whole structure and are built from its cross-section,
+      the craft exception (as player-built craft are), with smooth normals
+      across their curves and hard ones only at real creases. Their tiles
+      are `ring_hull`, `ring_hull_glow` and `ring_glass` from
+      `tools/art/garden_ring_art.py`, now also written to the settlement
+      set with manifest rows (the mockup's copies are left as they are),
+      and `iron`.
+    - **Trees and lamps are the game's**: Solaria's orchard tree
+      (`tree_kit`, as its farms draw it) scattered on the beds and
+      terraces by the mockup's hash, and the baked `electric_lamp`
+      (`power_props.glb`) on the paths and the top terraces.
+    - **Lit as the terrain is**: every mesh is under `LitByField` and
+      `LitLikeTerrain`. Out at 2.8 km over the ground the field reads open
+      sky and the terrain's sun, so by day it is lit as the ground is; by
+      night the lamps are room lights (`RoomLights`, night only, at most 24
+      a mesh) on the deck's sections, which are cut into 19 arcs of 28
+      cells so each carries the lamps over it, and the windows glow from
+      `ring_hull_glow`. The terrain's sun cascades do not reach 2.8 km up,
+      so the hull casts no shadow on the deck (a stated limitation).
+    - **Levels of detail**: within 3 km of the camera a station is drawn in
+      full (the deck's cells, trees, lamps, the hull swept in 532 steps);
+      past it one cheap mesh per station (the hull at 128 steps, the deck as
+      a flat textured band, the spokes and hub), one shared mesh for all
+      twelve, so the ring of stations across the planet costs twelve draws.
+      The full one is built once, on the first sight of Solaria, and shared.
+    - Tests: the deck's cells are 2.833 m round and 2.4534 m across, the
+      wrap closes, a column's neighbours are the offset grid's; the spin's
+      period is `DAY_S / 2` from `spin_per_day`, and the deck's gravity reads
+      1 g toward the floor; the stations stand on edge on their circle,
+      clear of each other and of the planet's air.
+
+       **Built (2026-12-02).** As designed, with these findings:
+       - The deck: 532 x 19 columns, 962 orchard trees and 132 lamps
+         (`Deck::lay`), meshed with the hull, hub and far mesh in about
+         60 ms on a thread; the stations spawn in 3 ms. The cell tests pin
+         the arc round the ring at exactly 2.833 m, the chord at 2.83298 m,
+         a neighbour across at 2.833 m and the rows at 2.4534 m, the wrap
+         closing with no seam; the spin test pins one turn at `DAY_S / 2`
+         and the deck's pull at 1 g toward the floor.
+       - The field-lit material draws no emissive map, so the windows' glow
+         is a layer of its own: the hull's mesh again, 4 cm proud along its
+         normals, unlit and additive in `ring_hull_glow`, shown while the
+         station is in Solaria's shadow.
+       - The full station cross-fades with its far mesh over 0.6 s through
+         the terrain's screen-door mask (`Faded`) as the camera crosses
+         3 km: the first pass cut from one to the other in a frame.
+       - In the cutscene the camera comes down past 7,600 m 177.0 s into
+         the voyage at about 3.5 km/s, so the nearest station passes in
+         under a second (`intro-209.3` to `intro-209.8`), the wheel with
+         the planet behind it; the other eleven stand round the planet as
+         small rings.
+       - Stills (`PBD_RINGS_VIEW`, a `--generator 3003` launch, M4 Max, fast
+         build, 2880 by 1800 scaled to 1440 by 900):
+         `docs/screenshots/intro-engine/rings-{orbit,close,side,inside}-{day,night}.png`
+         (by day on a station with the sun 50 degrees off its axis: on the
+         axis it grazes every wall and the deck); the cutscene's own frames,
+         every world, `e2e-*.png` beside them, on the branch with
+         Metropoline's ecumenopolis (4004).
+       - Not right yet: by day the station seen from outside reads dark
+         and teal against the mockup's pale ceramic (by night, and inside
+         by day, it reads as the mockup does); the hull casts no shadow on
+         the deck (the terrain's cascades do not reach 2.8 km up); the far
+         stations' windows do not glow at night; the cutscene holds the
+         clock, so the stations stand still while it plays.
+
+27. **Every world on the route built before the voyage plays** (the owner's
+    "warm up the LOD stuff before cutscenes start so that it plays
+    seemlessly"; the cutscene's goal, design 23e: no frame over 33 ms).
+    Measured 2026-12-02 (design 23t): each switch of world still costs about
+    five frames over 33 ms, the worst 150 ms: two or three while its planet
+    builds on a quarter of the cores during the crossing, one as it goes in.
+    - **Built in the black hold, all of them.** While the cutscene warms
+      (design 23e), every world the route visits is built on threads, on
+      every core, round its landing: Sequoia, Necromoria, Metropoline (once
+      its city is laid), Solaria and its rings, and Tenebris again round the
+      camp for the morning. Each is kept as a `PreparedPlanet`; a switch on
+      the voyage only puts the kept one in place (`install_prepared`),
+      switches the generator and wears the look. No build runs during the
+      voyage. The hold plays when all are kept.
+    - **A build for a world other than the live one.** The terrain reads its
+      generator, radius, finest level, biome sheets, towns' ground and road
+      cells from process-wide state that the live planet's switch sets. A
+      build for another world pins its own on the threads that build it
+      (`planet_terrain::Pin`: a thread-local override read before the
+      globals, carried into the build's worker threads), so the live
+      Tenebris, its walker and its LOD read their own throughout. A test
+      holds a pinned build's digest equal to a build made after switching
+      the globals.
+    - **What it costs**, measured before and after on the Mac in one
+      sitting: frames over 33 ms per switch, the warm-up's length, and the
+      memory the kept worlds hold (resident set, and the GPU's where it can
+      be read). The kept planets are dropped as each goes in, Tenebris's last.
+    - Verify: `--intro --frame-log`, the whole cutscene, old head against
+      new, alternated; no frame over 33 ms at any switch.
+
+       **Built (2026-12-02).**
+       - `planet_terrain::Pin` (`Pin::new`, `enter`, `carry`) and the core's
+         `settlement::ground::pin` and `roads::pin_cleared`: a thread-local
+         world read before the process-wide one, counted so a read with no
+         pin entered anywhere costs one relaxed load. The fine set's three
+         worker spawns carry it. `tests/pinned_build.rs`: Sequoia (7,200 m,
+         level 12) built pinned while Tenebris is live has the same digest
+         as Sequoia built after switching, and the live radius and
+         generator never move.
+       - The black hold builds all five on every core; Metropoline waits on
+         its city (laid on a thread from the start, 19 s), and its towns are
+         stood there too, hidden, and shown as its planet goes in. A world
+         built ahead has its lamps lit for the held hour on its own thread
+         (`PreparedPlanet::light_for`: the tier's relight was 20 ms of the
+         switch frame on Metropoline), and its tile widths measured with it
+         (`log_world_scale` walked every base cell as it went in). A switch
+         is then one frame: the generator, the look, `install_prepared`
+         (`PLANET_INSTALL`: 1 to 4 ms).
+       - **Measured** (M4 Max Mac, fast build, a window, real time,
+         `--intro --frame-log`, the whole cutscene; the old head `8d8c6841`
+         against this, each in a folder of its own with its own assets,
+         alternated: before, after, before, after, after, before; other
+         sessions' builds and games were running on the machine, and the
+         first before run, at a load of 35, is left out). Frames over 33 ms
+         in each switch's window (from its build to 1.5 s after it is in
+         place), Sequoia, Necromoria, Metropoline, Solaria, home:
+
+         | run | Seq | Nec | Met | Sol | home | worst | over 33 ms in play | p99 | warm-up | RSS at play | RSS peak |
+         | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+         | before 2 | 37 | 8 | 19 | 3 | 4 | 147 ms | 96 | 26.7 ms | 8.2 s | 2.15 GB | 5.04 GB |
+         | before 3 | 37 | 6 | 14 | 4 | 3 | 210 ms | 85 | 25.1 ms | 8.1 s | 2.10 GB | 4.97 GB |
+         | after 1 | 1 | 1 | 1 | 1 | 0 | 63 ms | 20 | 23.0 ms | 26.2 s | 6.12 GB | 6.26 GB |
+         | after 2 | 1 | 1 | 1 | 0 | 0 | 59 ms | 23 | 23.0 ms | 24.9 s | 6.08 GB | 6.24 GB |
+         | after 3 (lamps lit ahead) | 1 | 1 | 1 | 1 | 0 | 45 ms | 53 | 23.7 ms | 25.8 s | 6.46 GB | 6.52 GB |
+
+         The p50 is 16.7 ms in every run. `LATE_PIPELINE` in play: 3 in
+         every run, before and after, all of them older (two vertex-coloured
+         pipelines on the climb at home, a glass dome's at Solaria); none
+         is the rings'. The GPU's own memory was not read (the M4's memory
+         is unified, and the resident set holds what the process maps of
+         it).
+       - **Open.** The goal of none over 33 ms is not met: each switch still
+         has one frame of 33 to 45 ms, the frame its planet goes in, where
+         the main thread takes 20 to 32 ms of which putting the planet in
+         place is 1 to 4. The rest is what follows a new planet in the
+         same frame (the light field's rows read again, the far lights, the
+         towns' ground), not yet attributed. The kept worlds hold about
+         4 GB more resident memory through the voyage (6.1 to 6.5 GB
+         against 2.1), freed as each goes in; the warm-up is 25 s against
+         8, most of it Metropoline's city.
+       - On the branch with Metropoline's ecumenopolis (4004, no towns to
+         lay), one run with the stills taken: the warm-up is 11.4 s (all
+         five built in 8.8 s), frames over 33 ms at the switches 1, 1, 0, 1,
+         0 (worst 41 ms), RSS 6.8 GB at play and 7.6 GB at its peak.
+
+28. **Round 5: the rings turn and are passed slowly, their colour by day,
+    the far stations' windows, Metropoline's far city, the pre-warm's
+    memory** (the owner's round-5 list, 2026-12-02; "24 mins then, it
+    shoudld still be 1 g"). Written before the code; the findings under
+    each are what was measured.
+    - **The rings turn in the cutscene.** The cutscene holds the world
+      clock (design 23g), and the spin read it, so the wheels stood still.
+      The spin now reads a clock of its own while the cutscene plays: the
+      held hour plus the seconds into the voyage, at the same one turn in
+      `DAY_S / 2` (`spin_per_day: 2.0`); off the cutscene it reads the
+      world clock as before. Nothing about the turn rate changes. A turning
+      wheel's lamps (night-only room lights, 132 of them over 19 arcs) were
+      packed again on every frame it turned; they now follow it a metre
+      round the deck at a time, and only where the sun is low or set over
+      the station (they burn only by night).
+    - **The pass over the rings is slowed.** Measured off the route
+      (`garden_ring` tests, a 60 degree by 16:10 view): the camera crossed
+      the stations' 7,600 m circle at 3.2 km/s, and the nearest station was
+      over a sixth of the frame's height for 0.6 s. Slowing at the circle
+      alone did not help: as the camera came level with the station it
+      looked down at the saucer and the station stood 40 to 85 degrees over
+      the frame. So the way down gains one waypoint, 500 m over the circle
+      (where the station is below and ahead, in the frame), at 40 m/s, 6.5 s
+      after the run in and 6.5 s before the camera is low over the kit (the
+      leg was 8 s, so the voyage is 5.0 s longer: 197.4 to 202.4 s), and the
+      nearest station stands 650 m round the circle from the crossing (was
+      860). It is data: `intro_worlds.ron`'s `rings_pass` on Solaria (speed,
+      seconds in and out, height over the circle), the circle's radius the
+      rings' own `orbit_m`. The cutscene's circle is worked out in one place,
+      `garden_ring::Spec::cutscene_stations`, which the game and the tests
+      both call. Measured after: a station over a sixth of the frame for
+      5.2 s (over a third for 3.5 s); the camera never within 150 m of a
+      hull (a test, every 60th of a second through the pass).
+    - **The rings' colour by day: the cause is the sky light.** The hull's
+      texture is pale ceramic (mean sRGB 159, 159, 144), and a face in the
+      sun reads pale (the close still). The faces out of the sun read dark
+      teal-green, and inside there is a green cast on one wall and a blue
+      one on the other, because a terrain-lit mesh's shade is lit by the
+      sky's light as a ground under it takes it (`sky_irradiance`, the L2
+      coefficients): the sky's blue on what faces up, the ground's green
+      (`GROUND_ALBEDO` 0.18, 0.26, 0.11) on what faces down, taken about the
+      planet's radial. A station stands on edge with its axis along that
+      radial, so its walls face straight up and straight down: one wall
+      took the blue sky, the other the green ground, and the outer skin a
+      mix of both. Not the material and not the field (the field reads open
+      sky out there, as it should). Fixed: `field_light::InOrbit`, on the
+      stations' roots, sets a field row's flag (`lights.z`) and by day the
+      shade of such a mesh is lit by the sky's light from all round (its
+      first band), grey, in the star's colour, the same on every side; by
+      night it is lit as before (blended by the shader's own `daylight`), so
+      the night look does not move. The glazing is still the teal of its
+      own texture.
+    - **The far stations' windows at night.** The far mesh drew no glow
+      (the full station's windows are a layer of their own over its hull).
+      The far mesh gains the same: its hull again (`FAR_STEPS` round,
+      shared by all twelve), 0.3 m proud, unlit and additive in
+      `ring_hull_glow`, shown per station while that station is in
+      Solaria's shadow, and handed to the full station's at the middle of
+      their cross-fade.
+    - **Metropoline's far city.** The towers stop at `SHOWN_M` (1.8 km), so
+      from 1 km they end in a line with paving beyond. Past it a far tier:
+      each chunk (the same chunks, the same lay, so the same buildings in
+      the same places) stands as one mesh per texture of its buildings'
+      silhouettes, each a six-sided loft of its footprint (as wide as its
+      walls stand) from under its foot to its roof, drawing in at the top
+      as it does (a tower's crown, a spire's setback and needle), in its own
+      wall texture (`metro_hab` for flats, `metro_glass` for towers) at the
+      walls' 12 by 24 m repeat, roofs in `metro_roof`, lit as the terrain
+      is and its windows burning at night. Out to `FAR_M` (6 km); past 3.5
+      km only what stands 60 m or more (the flats are under the haze
+      there). A far chunk gives way to its near chunk as that fades in
+      over it, and stands again before the near one goes: the screen-door
+      cross-fade every chunk already makes (no pop-in). Laid on threads,
+      twelve at once, from a queue refilled every quarter second. Nothing
+      about the ground changes: no new generator.
+    - **Metropoline's day orbit, pale beige**: its look (rendering only, no
+      ground changes): the shade's sky light from warm (1.0, 0.82, 0.62) to
+      grey (0.80, 0.80, 0.82), the shell's scatter from (0.95, 0.66, 0.40)
+      to a greyer brown (0.80, 0.70, 0.58) and its haze from 1.6 to 1.2; the
+      dense brown fog over the ground is as it was, so the street is still
+      in a brown haze. Recommendation taken (ask only with screenshots).
+    - **The teal windows** were one lit window in twelve (the mockup's
+      `lit_colour`); the game's tiles now take one in fifty
+      (`metropoline_city_art.py` draws them with its own `lit_colour`; the
+      mockup's script and tiles are untouched).
+    - **Mip chains on the city's and the rings' textures** (`pbd_app::mips`):
+      a PNG loads with one level, so a 32 px tile minified across the city
+      sparkles. The chain is made on the CPU when the image is in (a box in
+      linear light, alpha-weighted), the sampler magnifies nearest (pixels
+      crisp up close) and minifies trilinear. A test holds a checker's
+      chain to mid grey in linear light.
+    - **The pre-warm's memory, measured.** What the 6.1 to 7.6 GB
+      "resident" is: `vmmap` mid-voyage on the round-4 head showed 3.4 GB
+      of it `MALLOC_LARGE_REUSABLE`, large blocks the builds freed whose
+      pages macOS's allocator keeps mapped (counted in the resident set,
+      not in the physical footprint the system charges the game); the
+      footprint was 3.5 GB. The kept worlds themselves hold about 690 MB
+      (logged with each as it is built: Sequoia 209, Metropoline 202,
+      Necromoria 103, Solaria 94, Tenebris 80 MB; their base records most
+      of it). Cut, as performance work:
+      - the freed pages are handed back (`planet::release_freed_memory`,
+        `malloc_zone_pressure_relief` on a thread of its own, 9 to 40 ms
+        off the main thread) when the hold has built every world and as
+        each world goes in;
+      - the hold builds two worlds at once, not all five (each build runs
+        on every core, so the cores stay as busy), so five builds' transient
+        memory is not in flight together; Metropoline's city-laid build
+        takes its turn ahead of Tenebris's, which is wanted last.
+    - **The switch frame's main-thread work, attributed** (the
+      `system-times` build, `PBD_SLOW_US=6000`, one run): on each switch's
+      frame `pack_fine_gpu` packed the new fine set's GPU image whole,
+      9 to 19 ms (its `SPENT ... tier image` lines: 17.9, 18.3, 10.9, 9.9,
+      7.6 ms at Sequoia, Necromoria, Metropoline, Solaria, home), and the
+      render world's `upload_planet` wrote it, about 15 ms on its own
+      thread. The image is now packed ahead on the thread that built the
+      world (`PreparedPlanet::pack_gpu`, after its lamps are lit for the
+      held hour), and goes in through the landing's own path
+      (`PreparedGpu`) when the set going in is that same set (lit for the
+      hour, the reflections' reach it was packed for); else it is packed
+      as before. After it no switch packs on the main thread (the two
+      packs left are Tenebris's own at the start). The upload stays.
+    - **Measured** (M4 Max, fast build, a window, real time, `--intro
+      --frame-log`, the whole cutscene; the round-4 head `ca89468b` against
+      this, alternated: before, after, before, after, before, after, after;
+      other sessions' games and builds ran on the machine, load 3 to 15; the
+      resident set and `footprint`'s physical footprint sampled every
+      quarter second). Frames over 33 ms in each switch's window (Sequoia,
+      Necromoria, Metropoline, Solaria, home):
+
+      | run | switches | worst at a switch | over 33 ms in play | p99 | warm-up | RSS at play | RSS peak | footprint at play | footprint peak |
+      | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+      | before 2 | 1 1 1 1 0 | 39 ms | 5 | 22.6 ms | 10.9 s | 6.67 GB | 7.38 GB | 3.80 GB | 7.40 GB |
+      | before 3 | 1 1 0 0 0 | 38 ms | 12 | 22.4 ms | 10.6 s | 7.11 GB | 7.53 GB | 3.75 GB | 5.93 GB |
+      | before 4 | 1 1 0 0 0 | 39 ms | 19 | 22.4 ms | 10.6 s | 7.09 GB | 7.42 GB | 3.90 GB | 5.92 GB |
+      | before 5 | 0 0 0 0 0 | 27 ms | 13 | 22.5 ms | 10.8 s | 6.92 GB | 7.46 GB | 3.82 GB | 6.07 GB |
+      | after 3 (no pack ahead) | 1 1 0 1 0 | 37 ms | 18 | 22.0 ms | 11.0 s | 3.75 GB | 5.65 GB | 3.51 GB | 4.74 GB |
+      | after 4 (no pack ahead) | 1 1 0 0 0 | 37 ms | 17 | 22.2 ms | 11.0 s | 3.86 GB | 5.80 GB | 3.54 GB | 4.87 GB |
+      | after 5 | 0 0 0 0 0 | 25 ms | 13 | 22.5 ms | 13.1 s | 3.73 GB | 5.76 GB | 3.46 GB | 4.63 GB |
+      | after 6 | 0 0 0 1 0 | 34 ms | 11 | 22.1 ms | 11.2 s | 3.81 GB | 5.80 GB | 3.61 GB | 4.83 GB |
+
+      The resident set through the voyage is 3.7 to 3.9 GB against 6.7 to
+      7.1, its peak 5.7 to 5.8 against 7.4 to 7.5, and the footprint's peak
+      4.6 to 4.9 GB against 5.9 to 7.4. The warm-up is 11 s against 10.6 to
+      10.9 (13.1 in the run started at a load of 15). Frames over 33 ms in
+      play are inside the spread between repeats (most are the climb out of
+      Tenebris at 70 to 73 s, in every run before and after). The switches'
+      frames over 33 ms were never more than one each, and vary run to run;
+      what the attribution shows gone is the main thread's 8 to 18 ms pack.
+    - **The pass, in the engine** (`PBD_INTRO_SHOTS`, a windowed run,
+      `docs/screenshots/intro-engine/e2e-solaria-rings-slow-*.png`): the
+      wheel is in frame and growing from 208 s, close and pale from 210 to
+      213.5 s with the planet behind it, and leaves over the top of the
+      frame by 214.5 s as the camera comes down past it; the next station
+      round the circle stays small in frame after. The route's own measure
+      (a sixth of the frame or more) is 5.2 s; in the shots, a third of
+      the frame or more is about 3.5 s.
+    - Stills (`--generator 3003` and `4004`, M4 Max, fast build, 2880 by
+      1800 scaled to 1440 by 900): `rings-{orbit,close,side,inside}-{day,night}.png`
+      retaken, `round5-metropoline-{1km-day,1km-night,orbit-day}.png`.
+    - **Not right yet**: the glazing is the teal of its texture, so the
+      vault over the deck reads teal by day; the hull still casts no shadow
+      on the deck; Metropoline's towers near the eye read tan under the
+      brown fog by day; a station past the terminator but out of the
+      planet's shadow takes no sun (the shader's sun is cut at the local
+      horizon, a ground's rule); the switches' render-world upload (about
+      15 ms on its own thread) stays.
+
+29. **Round 6: the route and the worlds** (the owner, 2026-12-03, on the
+    first video of the cutscene recorded in the game). Written before the
+    code; what was found and measured is added under each as it lands.
+    - **The two ice planets are cut** (owner: "Let's also cut out the visit
+      to the two ice planets. They don't look good right now, you didn't do
+      any details for them. I don't need them anyways"). The fly-bys of
+      Chloe (the pale blue giant with its moons) and Frostbite (the frozen
+      world) are the voyage's two ice-blue worlds and its only fly-bys;
+      both go, with Quo's lines at them ("Ooh, Chloe! ...", "Ooh,
+      Frostbite! ...") and Zib's line that announced them ("Now let's go
+      visit some other planets you have in your solar system"), which
+      leads nowhere once they are gone, and their locale keys. From
+      Sequoia's pee break the saucer climbs out (6 s) and crosses straight
+      to Necromoria (the 12 s way in every far world has), so Quo's "Ahh
+      that was better" runs into Zib's "Our first extra-solar stop!". The
+      photographs (decision 18) were taken only at those fly-bys, so the
+      camera flashes and shutter clicks go with them; the fly-by machinery
+      (`Plan::Fly`, its framing and windows) has no other user and is
+      removed. Sequoia's landing frame keeps leaning the way Chloe lies, as
+      it did, so nothing on Sequoia moves but the pee spot (below). The
+      voyage is about 20 s shorter.
+    - **Sequoia: the pee break on a stream bank** (owner: "Find a better
+      location on Sequoia for peeing. We had the alien pee next a stream").
+      The frame search scored a bank by the noise channel (`in_river`'s
+      carve) 16 to 40 m behind Quo and "water ahead" by any fresh water or
+      sea, so it settled on open grass with a pond some way off. The spot
+      is now found from the real rivers (`pbd_core::rivers`, the
+      version 8 drainage Sequoia's ground carries): every river reach of
+      the map is a candidate, its line found where `rivers::at`'s distance
+      from the line is least; Quo's spot is put on the bank a metre or two
+      past the water's edge, with the kit's ahead (its -z, the way the
+      camera looks past him) square across the stream, so the stream runs
+      across the frame in front of him. The turn that does that is fixed
+      by the spot and its heading; of the candidates whose star lands
+      within 30 degrees of the planet frame's sun (the time of day moved
+      as little as it can be, as before), the best has: the bank dry and
+      on land, the stream 2 to 10 m wide, the water's edge 1 to 4 m in
+      front of him, few trees on the bank, and land (or the stream) under
+      the saucer's run. A test holds it: at the spot no fresh water, and
+      `rivers::at` inside the stream's half width within 6 m ahead.
+    - **Necromoria: the run over the wreckage** (owner: "I can't see any
+      wreckage"). The run was placed by the ground alone (low, on land),
+      and ruin sites are one lattice point in seven, about 136 m apart, so
+      the run passed none. It is now steered over the densest ruins: each
+      site's neighbours within 300 m are counted (`pbd_core::ruins::sites`,
+      the same list the game draws), and the run's middle goes over the
+      site with most (as Metropoline's goes over a city,
+      `Landing::planet_frame_over`). The wreckage is made to read as
+      wreckage, from 24 m up: more ruined houses a site and broken
+      towers among them (a tower's stump standing, its shaft lying
+      across the ground broken in pieces; baked by a committed script in
+      `tools/art/`, in the settlement set's masonry, smooth normals, no
+      primitive left as one). Ruins are derived and never saved, so the
+      data change moves no save. If the star's low orange light and the
+      dusk still hide them in the shot, the camera comes lower over the
+      run (`over_m`) before any haze is touched.
+    - **Metropoline: towers fade, never pop** (owner: "Buildings popping
+      in and out. Something is messed up with your lod stuff. I'd like
+      them to fade in"). Found in the code and the run, under "Built"
+      below; the rule is CLAUDE.md's: every appearance and disappearance
+      is a screen-door fade that starts when it is decided and runs over
+      its fade time, near chunk, far chunk and their hand-over alike, and
+      nothing is taken down in one frame while it is in view.
+    - **Metropoline: traffic** (owner: "I want other random low poly
+      spaceships (not flying saucers) to be transiting around the planet
+      like a proper city planet"). Five low-poly ships, baked once by
+      `tools/art/metropoline_ships.py` into
+      `assets/models/props/metropoline_ships.glb` and its table: a shuttle,
+      a hauler, a courier, a lifter and a long liner, each one lofted hull
+      (smooth across its curves, hard only at real creases), in two new
+      32 px textures in Metropoline's palette (`metro_ship`, its plating
+      and lit windows, and its `_glow` twin with the windows and the
+      running lights), drawn by `tools/art/metropoline_city_art.py` with
+      their manifest rows. In the game they fly as traffic
+      (`pbd_app::traffic`): lanes between neighbouring chunk points of the
+      city lattice at three heights (between the towers, over them, and
+      orbit-to-ground lanes climbing to 6 km), ships spaced along each lane
+      at their own speeds, every position a pure function of the seed and
+      the clock, so a frame never has to remember one. Only while the live
+      world is an ecumenopolis; lit as the terrain is and burning their
+      windows at night; past a kilometre each ship is also a running light,
+      a small unlit spot held at a pixel or two, so from orbit the
+      traffic reads as moving lights. They fade in and out with the
+      screen-door as their lanes come into and leave reach. Their frame
+      cost is measured on and off at the same shots.
+    - **Solaria: the saucer over the town** (owner: "We're a little bit off
+      target here. The saucer is meant to hover over a city. But it's
+      clearly in the distance"). The run was placed by the ground alone,
+      so it came down over forest with a farm's hamlet in the distance.
+      The run's middle now goes over a farm's yard (its hamlet of houses),
+      choosing farms with an aqueduct and a windmill among their pieces
+      (`pbd_core::farms::lay`, the list the game draws), by
+      `Landing::planet_frame_over`, so the town is under the saucer and in
+      frame while Quo says "Not one shopping mall. Tragic."
+    - Nothing here changes a generator: the frames, the ruins' data and the
+      traffic are derived, the ruins never saved.
+
+30. **Round 6 (the camp and the cabin): the camp at night, the beam over the sky, the sealed cabin,
+    the dialog** (the owner on the first video recorded in the game,
+    2026-12-03). Written before the code; the cause under each is what was
+    found in it.
+    - **The camp is asleep at night** ("I asked for this guy to be asleep
+      at night when he gets abducted. Missing bedroll and fire pit. New
+      bedroll in main. We should redo the fire pit to the more high quality
+      version found in mockup"). Found: `--intro` on a fresh world takes
+      the clock as it is (09:00, `START_HOUR`), so Asleep and the beam were
+      at midday; only a sleep (19:00 to 05:30) put them at night. No
+      bedroll is drawn unless one is laid, and the cutscene drew no fire.
+      - When it starts and the camp has any daylight
+        (`Clock::daylight(up) > 0`), the clock is moved on to the camp's
+        darkest hour (`Clock::to_darkest`, its local midnight) before the
+        voyage is planned, so the route and the held clock are the night's.
+        A sleep after dark keeps its hour. The morning is as before: the
+        clock on to the camp's first light, 8 degrees up (design 23p).
+      - The camp's things are the cutscene's own, on a root placed in the
+        camp's frame each frame, as the cabin is: the baked bedroll
+        (`bedroll.glb`, already on this branch from main's 61bfb1a0, its
+        `bedroll` texture) under the sleeper when none is laid (a laid one
+        is the world's, drawn by `survival_places`), and a fire pit beside
+        it, lit as the terrain is (`LitByField`, `LitLikeTerrain`).
+      - The fire pit is M41's (`intro-cutscene.html`, "the camp"): seven
+        stones round a 0.6 m ring and two logs crossed in it, with a flame.
+        Baked by `tools/art/fire_pit_model.py` into
+        `assets/models/props/fire_pit.glb` and its table: each stone one
+        lump, out of round and sunk a little, smooth across its body, in
+        the set's `granite`; the logs round and tapered at their charred
+        ends in `bark`; the coal bed between them a low mound in `embers`;
+        the flame three ribbons crossed at 60 degrees in `forgefire`, cut by
+        its alpha and unlit, as the smithy's forge's flame is
+        (`townsfolk` design 26b). Code only places it and moves the flame
+        (a flicker of its height and turn). Its light is a carried light
+        at the flame (`NearLights`, warm, flickering, 7 m), which lights the
+        ground, the bedroll and the sleeper as a lamp does. In the morning
+        the flame is out and the light with it.
+      - The game's own campfire cell keeps its look: the owner's words are
+        about the camp in the cutscene, and the placed campfire is a
+        terrain lamp cell. Replacing it with the baked pit is a separate
+        change (task 30.10), not taken here.
+    - **The beam over the sky** ("Light cone not appearing over sky
+      background"). Found: the beam is additive in the transparent pass,
+      and the sky is the atmosphere shell, also transparent (premultiplied,
+      depth `GreaterEqual`, so it draws only where nothing opaque is). Bevy
+      sorts the transparent pass by the view depth of each mesh's centre,
+      and the shell's centre is the planet's: under the camera, so while
+      the camera looks up at the saucer it is behind the eye and sorts
+      last. The shell is drawn over the beam wherever there is sky; over
+      the ground it fails its depth test and the beam stays. The beam's
+      material takes a sort bias (`Material::depth_bias`, 1e8 m) so it is
+      always drawn after the shell, adding to the sky as it does to the
+      ground. Nothing else's order changes.
+    - **The cabin is lit by its own lights only** ("Interior of ship has
+      light bleeding from outside. All lighting should be for this scene
+      only."). Found: aboard, the saucer's hull is hidden (only the cabin
+      is drawn), so nothing shades the cabin from the terrain's sun, and
+      the field at 13 m over the camp reads the open sky: the walls and
+      the aliens took the day's sun and sky fill. A new
+      `field_light::Sealed` on a root marks a room no outside light
+      reaches: its meshes read no sky and no lamp from the field (both
+      zero), so the terrain's sun (gated by the field's sky), the sky's
+      fill and the field's lamps are gone, and they are lit only by the
+      carried lights, which are the cabin's own (mint overhead, mint over
+      the console, warm at the side), and their own glow maps. The cabin's
+      root carries it, and the aliens' figures while they are aboard
+      (`Townsfolk::figure`). Bevy's own sun does not reach a field-lit
+      mesh's picture where the field's sky is zero.
+    - **Only the ship's hum aboard** ("There's water sounds in here for
+      some reason. Silence only ship humm."). Found: the ambience beds are
+      read at the listener, which aboard is 13 m over the camp by the
+      river, and the falls' and fires' placed loops are heard from there.
+      `audio::Environment` gains `sealed`: the cutscene sets it in every
+      shot inside the cabin (Aboard and the question at the end) and the
+      vortex. Sealed, the ambience bus is silent and the world's placed
+      loops (falls, fires, the scatters, thunder) are not asked for, so
+      they fade out; the cutscene's own cues (the hum, the warble, the
+      music) play as before. The hum plays aboard and in the question
+      (`talk::loops_at`): today it stops at `ABOARD_AT`.
+    - **Zib and Quo are there before the cut** ("Characters pop in, they
+      should be in there before the we transition."). Found: they are
+      visited only from the first frame of Aboard, and a visited figure
+      fades in over `townsfolk::FADE_S` (0.8 s), so they dithered in after
+      the cut. They are now visited from 1 s before the cut, under the
+      beam's flash, inside the hidden cabin, and shown whole at once
+      (`Townsfolk::show_now`: no fade in), so they are built and drawn
+      before the first frame aboard. Their pipelines are compiled in the
+      black hold already (the hold at 24 s is aboard).
+    - **The dialog** ("Dialog text is blinking in and out as it
+      teletypes."). Found: each new character rebuilt the row's words, and
+      the kit text despawns every glyph node and spawns them again when its
+      words change, so each row was torn down and built 30 times a second.
+      The rows also wrapped the typed part on its own, so a word could
+      start on one row and jump to the next as it finished. Now the line's
+      rows are laid out once, from the whole line, when it starts, and the
+      typing only shows glyphs: `KitText::typed(n)` draws the first `n`
+      characters and leaves the rest clear (a colour change, no rebuild).
+      - **The empty box** ("the box showed QUO with no text for a while",
+        the Metropoline run). Found: the cutscene's clock holds while the
+        next world is not in place (design 23t, `INTRO_PLANET hold`), and a
+        line whose start the clock had just reached stayed at no character
+        typed for the hold. The bar is now shown from its first typed
+        character, and the warble does not play while the clock holds.
+      - **Readable at 1080p.** The bar's name and rows are drawn at twice
+        the kit's size (`KitText::size(2)`): at 1080p (UI scale 2) a
+        letter is 4 screen pixels to a texel, where it was 2; the rows wrap
+        at half the width in texels, so the bar keeps its margins and grows
+        a row where it must (at most five).
+
+31. **Round 6 (light): the planet's shadow, the far worlds' colour, the city's
+    light on the saucer** (the owner on the first video recorded in the
+    game, 2026-12-03). Written before the code; what was found is under
+    each, and what was measured is added as it lands.
+    - **The planet's shadow** (owner: "Ship abruptly transitioning to
+      sunlight. Need to factor in umbra and penumbra of the planet and
+      gradually transition ship out of the shadow of the planet. This
+      special sun light case will need to be factored in for orbital
+      rockets in the future. It is important we get this right").
+      - Found, in the recording's log and its frames (a 22:00 camp, the
+        climb out of Tenebris's night side). At 51.4 s the saucer passes
+        600 m over the sea and its near copy (lit as the terrain is) gives
+        way to its far copy (lit by the scene's sun times
+        `system::sunlight_past`): the near copy's sun is cut at its own
+        local horizon, the ground's rule, so it was dark; the far copy's
+        share of the star was already 1.00, since from 600 m over a 4.8 km
+        world the true horizon is 27 degrees under the local one. The
+        saucer went from dark to full sun in one frame. The far copy then
+        crosses Tenebris's shadow and back (57.9 to 58.5 s and 61.4 to
+        61.9 s): a true penumbra, but 0.5 s at about a kilometre a second
+        and with no air at the planet's edge. The garden rings have the
+        same local-horizon cut: a station past the terminator but out of
+        the shadow takes no sun (`InOrbit`, design 28).
+      - **One rule for anything over a world** (`pbd_core::eclipse`): the
+        light of the star a point sees past a world, per colour channel,
+        1 for the whole disc above the air. The star is a disc of its
+        angular radius; the world a disc of its own (`asin(R / d)`), so
+        the share of the star's disc it hides gives the umbra and the
+        penumbra (two discs on the sky, the overlap exact, as
+        `sunlight_past` does). Round that disc, the world's air: the sky
+        between the world's limb and its shell's (or the whole sky round
+        a point inside the shell) is cut into bands by angle from the
+        world's centre, each band's overlap with the star's disc taken
+        exactly, and each band's light is the transmittance of a ray at
+        its middle through the air (`exp(-tau * column)`; the column
+        integrated along the ray through the shell, the density the sky's
+        own, `exp(-h / (0.22 shell))` tapered over its last band; `tau`
+        the sky's zenith depths `SKY_TAU + SKY_TAU_M`, so a grazing ray
+        is reddened as the sunset is). So the star comes out from behind
+        the world red and dim and whitens as it clears the air, and the
+        penumbra is as wide as the star's disc and the air together. A
+        world with no air has the bare discs. The ground does not use it:
+        the terrain and everything lit like it keep the local-horizon cut
+        and `sun_air` exactly.
+      - **Who takes it**: a field-lit root marked `field_light::Aloft`
+        (the saucer's near copy), or `InOrbit` (the stations). Its rows
+        carry the rule's colour (two new vec4s in the row, `aloft`; zero
+        on every other row, which takes the shader's path as it was), and
+        for them the shader takes the row's light in place of the local
+        horizon's cut and of `sun_air` (the star above the air,
+        `SUN_NOW / SUN_NORM`, times the rule); the cascades are read only
+        while the sun is over the local horizon. The far copy's base colour
+        takes the same rule's colour, so the two copies agree at 600 m;
+        `Voyage::sun_on_saucer` takes it too, against the nearest world
+        of whichever system the saucer is in (it was Tenebris's only).
+        A rocket or a craft out of the air takes it by carrying `Aloft`.
+      - **The lighting spec.** This is a lighting rule, not a cutscene's:
+        it goes into `openspec/specs/planet/light` ("The sun over a world
+        is the share of its disc the world and its air leave") in the
+        commit that builds it and its tests, and its delta stands in this
+        change's spec until then. It is not `lighting-model`'s, which is
+        the ground's sun and sky and keeps them.
+      - Tests (`pbd-core`): full sun, the umbra, the penumbra's share
+        moving smoothly and never backwards across the shadow's edge, the
+        air reddening it (red before blue), the airless world with the bare
+        discs, and the same shadow round a world off the origin.
+      - The saucer's speed is the route's: at about a kilometre a second
+        the air and the star's disc together still give the climb only a
+        second or two of change. Written down, not changed here.
+    - **The far worlds in their own colours** (owner: "Planet using fake
+      stand in texture from far away that doesn't match actual planet color
+      shading at all. We need to bake the planet atlas as a texture and use
+      that as albedo of planet material from a distance. Not make up pixel
+      art textures. Pixel art is placeholders only.").
+      - Found: far off, Tenebris, Sequoia, Necromoria, Solaria and
+        Metropoline are spheres in `map_<world>.png`, 128 by 64 texels
+        drawn nearest (`tools/art/world_maps.py`): every land texel its
+        biome's tile (0, 0) whatever its top block is, the sea one colour
+        picked by hand per world, Sequoia's made from generator 1001
+        where the cutscene visits 1003, lit by the scene's 15,000 lux sun.
+        Sequoia's sea, picked as (42, 102, 85), reads mint; the engine's
+        own sea there is near black-green (`deep_color` (0.006, 0.034,
+        0.024)).
+      - **Baked from the world itself** (`pbd_app::body_albedo`): for each
+        texel of a 1024 by 512 map laid as Bevy's sphere lays it, the
+        ground the world map reads (`pbd_core::map::base_texel`: altitude,
+        biome, top block), coloured by the world map's own rule
+        (`world_map::Palette`, each top block in its tile's mean from the
+        sheets the world draws with, read from `world_looks.ron`; Tenebris
+        its own) and the sea by its depth in the world's own water
+        (`shallow_color` to `deep_color`, as the water draws it). Linear
+        filtering with a mip chain, not nearest. Baked on threads when the
+        cutscene starts (every world it visits, while the black hold
+        builds them) and, for the catalog's bodies that have a generator
+        (Tenebris, Sequoia), when the sky first draws them. The hand-made
+        maps of those worlds (`map_home`, `map_*_v1`, `map_sequoia`,
+        `map_necromoria`, `map_solaria`, `map_metropoline`), the
+        `world_maps.py` that made them and its `body_map` example go. The
+        catalog's other bodies, which have no generator, keep their M1
+        maps as placeholders.
+      - Measured when built: the bake's time per world and the textures'
+        memory.
+    - **The far world gives way to the near one in a fixed time** (owner:
+      "make sure the fade in happens when you cross a threshold, fade ins
+      have a fixed time, not distance based for graident"). Today the far
+      sphere is hidden and the engine's planet drawn in the same frame the
+      camera comes within `VISIT_RADII` (6 radii). Now, as the detail fade
+      does (`detail-fade`, "a fade is a moment in time, never a place"):
+      - when a visit begins (the camera crosses into it and the world is
+        in place) the far sphere, drawn a little over the world's highest
+        ground so it covers the planet behind it, leaves through the
+        terrain's screen-door mask over `lod_fade_s` (1 s) of the
+        cutscene's clock, and is gone;
+      - when the camera crosses the moment `lod_fade_s` before the visit
+        ends, the far sphere comes back over the planet the same way, and
+        is whole when the engine's planet is switched away;
+      - nothing is ever drawn half-faded by where the camera is, and the
+        clock's hold (a world not yet in place) holds the fade with it.
+      Shown by a frame sequence of each.
+    - **Metropoline's lit city lights the saucer** (owner: "Also fix
+      lighting on saucer so it's getting lights from these well lit
+      buildings").
+      - Found: in the run the saucer's near copy is lit by the field, and
+        the city's windows are emissive only (`GlowsAtNight`): they light
+        nothing, so a dark saucer flies among bright towers.
+      - **The city's glow from below**: a city at night is a surface
+        glowing with a mean radiance `L` (its windows' glow over its
+        ground). Over a world covered by it, the light a point at `d` from
+        the centre takes from it is `pi L (R / d)^2` (a glowing sphere):
+        all of it among the towers, a quarter at two radii, falling as the
+        square of the distance in open space. It is taken times the
+        night's share at the point under it (the windows burn by it) and
+        the share of dry lots round that point (no city over the sea, so
+        none over the sea). `L` is measured, not tuned by eye: the `_glow`
+        maps' mean in linear light times the windows' gain (`GLOW`), times
+        the walls' area over the ground's from the city's own lay, times
+        the share of a wall's light that leaves its street.
+      - Aloft rows carry it (`aloft[1]`), and a surface takes `base L
+        (R/d)^2` weighted from below (one facing down, a half facing
+        across, none facing up). Nothing on the ground changes; the
+        towers do not light themselves twice.
+    - Stills: the climb at the shadow's edge (a sequence), each far world
+      beside its close look, the far-to-near cross-fade (a sequence), and
+      the saucer in Metropoline's run, before and after
+      (`docs/screenshots/intro-engine/r6-light-*`).
+
 ## Open questions (recommendations taken, ask only with screenshots)
 
 - Bedroll recipe: 6 fibre (recommended) or fibre and a hide.

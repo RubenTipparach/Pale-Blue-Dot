@@ -408,7 +408,11 @@ pub fn base_records(cells: &[DualCell]) -> Vec<GpuCell> {
     std::thread::scope(|scope| {
         let handles: Vec<_> = (0..cells.len())
             .step_by(chunk)
-            .map(|start| scope.spawn(move || build(start..(start + chunk).min(cells.len()))))
+            .map(|start| {
+                scope.spawn(super::terrain::carry(move || {
+                    build(start..(start + chunk).min(cells.len()))
+                }))
+            })
             .collect();
         handles
             .into_iter()
@@ -1436,11 +1440,11 @@ pub(crate) fn generate_fine_live_on(
                         .map(|k| (k, cover(k)))
                         .collect();
                     let live = &live;
-                    scope.spawn(move || {
+                    scope.spawn(super::terrain::carry(move || {
                         mine.into_iter()
                             .map(|(k, cover)| (k, lay_band(k, anchor, live, regen, cover, width)))
                             .collect::<Vec<_>>()
-                    })
+                    }))
                 })
                 .collect();
             for handle in handles {
@@ -1505,7 +1509,7 @@ pub(crate) fn generate_fine_live_on(
         let done: Vec<Mutex<Vec<GpuCell>>> = jobs.iter().map(|_| Mutex::default()).collect();
         std::thread::scope(|scope| {
             for _ in 0..threads.min(jobs.len()) {
-                scope.spawn(|| {
+                scope.spawn(super::terrain::carry(|| {
                     loop {
                         let index = next.fetch_add(1, Ordering::Relaxed);
                         let Some(work) = jobs.get(index) else {
@@ -1513,7 +1517,7 @@ pub(crate) fn generate_fine_live_on(
                         };
                         *done[index].lock().expect("one writer per job") = build(work);
                     }
-                });
+                }));
             }
         });
         done.into_iter()

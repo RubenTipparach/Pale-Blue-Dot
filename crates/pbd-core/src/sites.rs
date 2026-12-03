@@ -1170,6 +1170,14 @@ pub fn generate(
     spawn: Vec3,
     threads: usize,
 ) -> SiteList {
+    // An ecumenopolis has no towns: all of it is the city
+    // (`crate::ecumenopolis`, design 23y).
+    if terrain.ecumenopolis.is_some() {
+        return SiteList {
+            sites: Vec::new(),
+            shortfall: Vec::new(),
+        };
+    }
     let terrain = &terrain.site_ground();
     let cells = Cells::new(sites.level);
     let found = candidates(sites, terrain, &cells, threads);

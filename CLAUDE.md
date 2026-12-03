@@ -386,6 +386,37 @@ owner says otherwise:
 
 `exact-cell-keys` is the one step whose video was already made.
 
+## Proven in the game: record it and put it on Drive (owner, 2026-12-03)
+
+**Standing instruction from the user:** "Why you proved it works well
+record a video and upload", and "Document this in Claude md. I've
+received Google drive videos from you before but you forgot" (after the
+M41 intro cutscene was shown working in the engine with stills only).
+When a feature is shown working in the game, its video goes to Google
+Drive in the same round, unasked:
+- **Record the game itself with OBS**, one OBS only, the game's window
+  and its sound. A mockup page is not the game, and stills are not a
+  video. Screenshots still check a step as it is built ("For now,
+  screenshots stand in", above); once it works, it gets its video too.
+- **How:**
+  - on the Mac, the game with `tools/record_game_mac.py`, and a mockup
+    page with `tools/record_mockup.py`;
+  - on Windows, `.claude/skills/obs-record/scripts/obs_record.py`;
+  - test with a short take and look at its frames before the full take
+    (the `obs-record` skill).
+- **Where:**
+  - Mac: the top of My Drive in the Google Drive for Desktop folder,
+    `~/Library/CloudStorage/GoogleDrive-*/My Drive/`;
+  - Windows: `G:/My Drive/dungeon-crawler-2026/`.
+  - Name it `pale-blue-dot-<what>-<height>p60.mp4`. Re-encode a file
+    over 100 MB to about 2.35 Mbit/s for 1080p60.
+- **Confirm and link it:** search Drive for the title with the Drive
+  connector to see that it uploaded, and give the owner the Drive link in
+  the reply, with the contact sheet of its frames.
+- The other video rules still hold: a before and after is one video, a
+  gameplay demo is a bot playing to a goal, and nothing heavy runs during
+  a take.
+
 ## Demos: tech montages and a bot playing to a goal (owner, 2026-11-15)
 
 **Standing instruction from the user:** "these few seconds demos are cool,
