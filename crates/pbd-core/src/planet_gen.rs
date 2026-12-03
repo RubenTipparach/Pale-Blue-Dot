@@ -163,6 +163,10 @@ pub struct TerrainConfig {
     /// settlements): a field plot's grass is tilled in the tops. `None` for
     /// every Tenebris version and every world but Solaria's version 3.
     pub farms: Option<crate::farms::Farms>,
+    /// A world built over (`intro-cutscene` design 23y, Metropoline the
+    /// ecumenopolis): every dry top paved, every lot built on
+    /// ([`crate::ecumenopolis`]). `None` everywhere but Metropoline v4.
+    pub ecumenopolis: Option<crate::ecumenopolis::Ecumenopolis>,
 }
 
 /// A city world's cities (`intro-cutscene` design 23y): the site survey
@@ -487,6 +491,7 @@ impl TerrainConfig {
         craters: None,
         cities: None,
         farms: None,
+        ecumenopolis: None,
     };
 }
 
@@ -585,8 +590,11 @@ pub mod worlds {
     /// Solaria with its farms (design 23y, Solaria's settlements): v2's
     /// ground and flora, its fields' grass tilled.
     pub const SOLARIA_V3: u32 = 3_003;
+    /// Metropoline the ecumenopolis (design 23y): v2's ground, every dry top
+    /// paved and every lot built on; no cities of towns.
+    pub const METROPOLINE_V4: u32 = 4_004;
     /// Every world generator this build carries.
-    pub const ALL: [u32; 12] = [
+    pub const ALL: [u32; 13] = [
         SEQUOIA_V1,
         NECROMORIA_V1,
         SOLARIA_V1,
@@ -599,6 +607,7 @@ pub mod worlds {
         SOLARIA_V2,
         METROPOLINE_V3,
         SOLARIA_V3,
+        METROPOLINE_V4,
     ];
 }
 
@@ -769,6 +778,19 @@ impl TerrainConfig {
         ..Self::METROPOLINE_V2
     };
 
+    /// Metropoline v4, the ecumenopolis (design 23y): v2's ground, every dry
+    /// top paved, every lot built on, no tree or plant, and no cities of
+    /// towns (v3's are gone; v3 is carried beside it).
+    pub const METROPOLINE_V4: Self = Self {
+        ecumenopolis: Some(crate::ecumenopolis::Ecumenopolis::METROPOLINE),
+        flora: crate::flora_kit::FloraKit::Barren,
+        trees: crate::flora::TreeTable {
+            density: [0; 8],
+            ..crate::flora::TreeTable::V15
+        },
+        ..Self::METROPOLINE_V2
+    };
+
     /// The config a generator id names: a Tenebris version, or one of
     /// [`worlds`]. `None` for an id this build does not carry.
     pub fn for_generator(id: u32) -> Option<Self> {
@@ -785,6 +807,7 @@ impl TerrainConfig {
             worlds::SOLARIA_V2 => Some(Self::SOLARIA_V2),
             worlds::METROPOLINE_V3 => Some(Self::METROPOLINE_V3),
             worlds::SOLARIA_V3 => Some(Self::SOLARIA_V3),
+            worlds::METROPOLINE_V4 => Some(Self::METROPOLINE_V4),
             _ => None,
         })
     }
@@ -1388,6 +1411,11 @@ pub fn swamp_patch(cfg: &TerrainConfig, swamps: &Swamps, direction: Vec3) -> f32
 /// The material of a column's top cell: the reference's top-block rule, which
 /// is where a biome becomes something a player can see.
 pub fn top_material(cfg: &TerrainConfig, direction: Vec3, surface_m: f32) -> Material {
+    // An ecumenopolis (design 23y): every dry top paved, the seas and the
+    // rivers its reservoirs and canals.
+    if cfg.ecumenopolis.is_some() && surface_m >= cfg.sea_level_m && !in_river(cfg, direction) {
+        return Material::Stone;
+    }
     let natural = natural_top(cfg, direction, surface_m);
     // A garden world's fields (design 23y): its grass tilled, nothing else.
     match cfg.farms.as_ref() {
@@ -1676,8 +1704,39 @@ mod tests {
         );
         assert!(v3.cities.is_some());
         assert_eq!(top_digest(&v3, 2_000), METROPOLINE_V3_TOP_DIGEST);
+        // Metropoline v4, the ecumenopolis (design 23y): v2's ground, every
+        // dry top paved, no flora, its tops pinned under its own id.
+        let v4 = TerrainConfig::METROPOLINE_V4;
+        assert_eq!(
+            TerrainConfig::for_generator(worlds::METROPOLINE_V4),
+            Some(v4)
+        );
+        assert_eq!(TerrainConfig::for_version(worlds::METROPOLINE_V4), None);
+        assert_eq!(
+            TerrainConfig {
+                ecumenopolis: None,
+                flora: TerrainConfig::METROPOLINE_V2.flora,
+                trees: TerrainConfig::METROPOLINE_V2.trees,
+                ..v4
+            },
+            TerrainConfig::METROPOLINE_V2
+        );
+        assert!(v4.cities.is_none() && v3.ecumenopolis.is_none());
+        assert_eq!(v4.flora, crate::flora_kit::FloraKit::Barren);
+        for d in sphere(2_000) {
+            assert_eq!(
+                surface_altitude(&v4, d),
+                surface_altitude(&TerrainConfig::METROPOLINE_V2, d)
+            );
+            let surface = surface_altitude(&v4, d).floor();
+            if surface >= v4.sea_level_m && !in_river(&v4, d) {
+                assert_eq!(top_material(&v4, d, surface), Material::Stone, "paved");
+            }
+        }
+        assert_eq!(top_digest(&v4, 2_000), METROPOLINE_V4_TOP_DIGEST);
         for v in 4..=crate::terrain::GENERATOR_VERSION {
             assert!(TerrainConfig::for_version(v).is_none_or(|c| c.cities.is_none()));
+            assert!(TerrainConfig::for_version(v).is_none_or(|c| c.ecumenopolis.is_none()));
             if let Some(cfg) = TerrainConfig::for_version(v) {
                 assert_eq!(cfg.flora, crate::flora_kit::FloraKit::Tenebris);
             }
@@ -1757,6 +1816,7 @@ mod tests {
     const SOLARIA_V1_TOP_DIGEST: u64 = 4112911950590945568;
     const METROPOLINE_V1_TOP_DIGEST: u64 = 6646068010921166567;
     const METROPOLINE_V3_TOP_DIGEST: u64 = 7968298259067067603;
+    const METROPOLINE_V4_TOP_DIGEST: u64 = 4995815154324784346;
     /// The v2 worlds' top blocks over 2,000 directions, by world number
     /// (Sequoia, Necromoria, Solaria, which has no v2, Metropoline).
     const V2_TOP_DIGESTS: [u64; 4] = [

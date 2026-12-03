@@ -18,6 +18,7 @@ pub mod daylight;
 pub mod dig;
 pub mod drops;
 pub mod economy;
+pub mod ecumenopolis;
 pub mod edits;
 pub mod farming;
 pub mod farms;
