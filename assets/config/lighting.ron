@@ -34,6 +34,10 @@
     // stars' light) against the mockup's 1, by the night's share; day and dusk
     // keep theirs, and the sky drawn is not changed (`intro-cutscene` design 34).
     night_sky_fill: 2.5,
+    // The intro cutscene's own night fill over home, on top of that (one is
+    // none): from the cut into the cabin, eased out at a far world and at its
+    // end; play never takes it (`intro-cutscene` design 36).
+    intro_night_fill: 4.0,
     // L3: contact-hardening sun shadows (PCSS lite) in the two finest
     // cascades. The sun's size against the real one (owner: x12), and how
     // much wider it looks under a full deck (the mockup had 5; the game's rain

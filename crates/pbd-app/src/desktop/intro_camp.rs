@@ -311,6 +311,40 @@ pub fn seal(
     }
 }
 
+/// How long the cutscene's night fill takes to ease in or out, s.
+pub const INTRO_FILL_EASE_S: f32 = 1.5;
+
+/// The night fill the cutscene wants (`intro-cutscene` design 36): `fill`
+/// while it drives the camera over home (the black hold too, so it is whole
+/// when the picture fades in); none at a far world and in play.
+pub fn fill_wanted(driving: bool, at_far_world: bool, fill: f32) -> f32 {
+    if driving && !at_far_world { fill } else { 1.0 }
+}
+
+/// The fill eased toward `wanted` by at most `step`.
+pub fn ease_fill(now: f32, wanted: f32, step: f32) -> f32 {
+    now + (wanted - now).clamp(-step, step)
+}
+
+/// The cutscene's night fill over home (design 36), eased in and out; play
+/// is left at none.
+pub fn night_fill(
+    intro: Res<IntroCutscene>,
+    now: Res<super::intro::IntroNow>,
+    settings: Res<pbd_app::config::LightingSettings>,
+    time: Res<Time>,
+) {
+    let fill = settings.intro_night_fill;
+    let at_far = now.0.is_some_and(|n| n.visit.is_some());
+    let wanted = fill_wanted(intro.driving(), at_far, fill);
+    let current = pbd_app::planet::intro_night_fill();
+    if current == wanted {
+        return;
+    }
+    let step = (fill - 1.0).abs().max(1e-3) / INTRO_FILL_EASE_S * time.delta_secs();
+    pbd_app::planet::set_intro_night_fill(ease_fill(current, wanted, step));
+}
+
 /// The position readout (a developer's line) hidden while the cutscene
 /// plays, and shown again after it (CLAUDE.md: a demo carries no debug
 /// readout; the showcase's `hide_readout`).
@@ -360,6 +394,28 @@ pub fn clear(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Design 36: the whole fill while the cutscene drives over home, none
+    /// at a far world or in play; and it eases, never jumps.
+    #[test]
+    fn the_intro_fill_eases_and_play_has_none() {
+        let fill = 4.0;
+        assert_eq!(fill_wanted(true, false, fill), fill, "over home");
+        assert_eq!(fill_wanted(true, true, fill), 1.0, "a far world");
+        assert_eq!(fill_wanted(false, false, fill), 1.0, "play");
+        // eased over INTRO_FILL_EASE_S at 60 fps, each frame a step at most
+        let step = (fill - 1.0) / INTRO_FILL_EASE_S / 60.0;
+        let mut g = 1.0;
+        let mut frames = 0;
+        while g != fill {
+            let next = ease_fill(g, fill, step);
+            assert!((next - g).abs() <= step + 1e-6);
+            g = next;
+            frames += 1;
+        }
+        assert!((88..=92).contains(&frames), "{frames}");
+        assert_eq!(ease_fill(fill, 1.0, step), fill - step);
+    }
 
     fn camp() -> Camp {
         let feet = DVec3::new(0.0, 4_860.0, 0.0);

@@ -1391,7 +1391,8 @@ pub(crate) fn sky_sh_pair(e: f32) -> [Vec4; 18] {
     let k = (x.floor() as usize).min(N - 1);
     let t = x - k as f32;
     // the night sky's fill raised by its gain (`LightingSettings::night_sky_fill`)
-    let night = 1.0 + (night_sky_fill() - 1.0) * pbd_core::sky_light::night(e);
+    // and, while the intro cutscene is over home, by its own (design 36)
+    let night = night_fill_gain(night_sky_fill() * intro_night_fill(), e);
     // No air, no sky to light from (`intro-cutscene` 23y): an airless world's
     // shade is lit only by a faint scatter off its own ground, so its
     // shadows are hard and its sides take no sky's colour.
@@ -1420,6 +1421,28 @@ pub fn set_night_sky_fill(gain: f32) {
 /// The night sky's fill's gain.
 pub fn night_sky_fill() -> f32 {
     f32::from_bits(NIGHT_SKY_FILL.load(std::sync::atomic::Ordering::Relaxed))
+}
+
+/// The cutscene's own night fill over home (`LightingSettings::
+/// intro_night_fill`, `intro-cutscene` design 36), as `f32` bits: one in
+/// play, eased in and out by the cutscene.
+static INTRO_NIGHT_FILL: std::sync::atomic::AtomicU32 =
+    std::sync::atomic::AtomicU32::new(0x3f80_0000);
+
+/// Set the cutscene's night fill (one is none).
+pub fn set_intro_night_fill(gain: f32) {
+    INTRO_NIGHT_FILL.store(gain.to_bits(), std::sync::atomic::Ordering::Relaxed);
+}
+
+/// The cutscene's night fill (one in play).
+pub fn intro_night_fill() -> f32 {
+    f32::from_bits(INTRO_NIGHT_FILL.load(std::sync::atomic::Ordering::Relaxed))
+}
+
+/// The sky's light's gain for a night fill of `gain` at the sun's height
+/// `e`: one by day, `gain` at full night, by the night's share between.
+pub fn night_fill_gain(gain: f32, e: f32) -> f32 {
+    1.0 + (gain - 1.0) * pbd_core::sky_light::night(e)
 }
 
 /// What is left of the sky's light on a world with no air.
@@ -3047,6 +3070,19 @@ impl render_graph::Node for PlanetComputeNode {
 
 #[cfg(test)]
 mod tests {
+    /// `intro-cutscene` design 36: a gain of one changes nothing, by day no
+    /// gain does, and at full night the sky's light takes the whole gain.
+    #[test]
+    fn the_night_fill_gain_multiplies_only_the_night() {
+        for e in [-0.8, -0.05, 0.0, 0.5] {
+            assert_eq!(super::night_fill_gain(1.0, e), 1.0);
+        }
+        assert_eq!(super::night_fill_gain(4.0, 0.5), 1.0);
+        assert!((super::night_fill_gain(4.0, -0.8) - 4.0).abs() < 1e-6);
+        let dusk = super::night_fill_gain(4.0, -0.05);
+        assert!(dusk > 1.0 && dusk < 4.0, "{dusk}");
+    }
+
     #[test]
     fn a_delta_is_used_only_on_its_base() {
         let delta = tier_gpu::Delta {

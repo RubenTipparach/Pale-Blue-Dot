@@ -3538,26 +3538,50 @@ also needs Fire and is a trunk leaf.
       - *The instrument*: `PBD_EV_LOG=1` logs the eye each frame
         (`EYE ev target e night sky block`, `tone::meter_and_grade`). It is
         a measurement instrument and changes nothing drawn.
-    - *The change.* A night fill of the cutscene's own on top of
-      `lighting.ron`'s `night_sky_fill`: `intro_night_fill` (a gain, 1 is
-      none) in `lighting.ron`, multiplying the night sky's fill by the
-      night's share (`planet::sky_sh_pair`), so the ground, the trees, the
-      props and the saucer over home are lit more by the moon and the stars.
-      - It is the cutscene's only: it is eased in from the cut into the
-        cabin (sealed, so no sky reaches it, design 30) and stays while the
-        camera is over home (no far world visited); it eases back to none
-        over `INTRO_FILL_EASE_S` (1.5 s) at a far world and when the
-        cutscene ends or is skipped. Normal play is unchanged.
-      - The camp and the beam are shot before it, so the fire-lit camp, the
-        beam and the cabin keep their look; the morning is by day, where
+    - *The change* (the owner again: "still too dark at night, see what
+      you can do and take screenshots"). A night fill of the cutscene's own
+      on top of `lighting.ron`'s `night_sky_fill`: `intro_night_fill` (a
+      gain, 1 is none) in `lighting.ron`, multiplying the night sky's fill
+      by the night's share (`planet::night_fill_gain` in
+      `planet::sky_sh_pair`), so the ground, the cacti, the props and the
+      saucer over home are lit more by the moon and the stars.
+      - It is the cutscene's only: whole while it drives the camera over
+        home (the black hold too, so it is whole when the picture fades
+        in), none at a far world, eased in and out over
+        `INTRO_FILL_EASE_S` (1.5 s), so it goes when the cutscene ends or is
+        skipped. Normal play is unchanged. The cabin is sealed (design 30)
+        and takes no sky, so it keeps its look; the morning is by day, where
         the night's share is none.
-      - Aimed at the climb's mean coming up to about the camp's (75).
-      - *Test*: `the_intro_fill_eases_and_play_has_none`
-        (`intro_camp`): none before the cabin and in play, the whole fill
-        over home after it, none at a far world, and the eased gain moving
-        at most its step a frame; `the_night_fill_gain_multiplies_only_the_night`
-        (`planet`): a gain of one changes nothing, by day nothing, at night
-        the fill.
+      - Chosen: 4.0 (the night's fill 10 against today's 2.5),
+        recommendation taken (ask only with screenshots): the climb over
+        home reads (ground, river, trees and the saucer), and the fire is
+        still the warmest and brightest thing at the camp.
+    - *The ladder* (the same build, a 1600 by 900 point window, the night's
+      fill x1 today's 2.5, x2, x3, x4; the cutscene at 3, 10 and 40 s by
+      `PBD_INTRO_SHOTS`; play at `--time 2` on fresh worlds; the picture's
+      mean luma, 0 to 255):
+
+      | Still | x1 | x2 | x3 | x4 |
+      | --- | ---: | ---: | ---: | ---: |
+      | Cutscene: the camp, 3 s | 72 | 83 | 93 | 101 |
+      | Cutscene: the beam, 10 s | 40 | 44 | 49 | 52 |
+      | Cutscene: the climb, 40 s | 24 | 39 | 51 | 62 |
+      | Play: open ground | 52 | 67 | 72 | 76 |
+      | Play: by a campfire (`--campfire 4`) | 93 | 97 | 101 | 104 |
+      | Play: Holbrook's lit lane | 42 | 48 | 49 | 50 |
+
+      - In the cutscene the eye stays at its ceiling (1.4 EV) at every
+        strength, so the fill is seen whole. In play the meter answers it:
+        on open ground the eye comes down from 1.4 EV at x1 to 0.5 at x4,
+        and by the campfire to 0.07, so play gains far less. A brighter
+        night in play would want the meter's night key raised with it (or
+        `exposure_key`), not only the fill; play's default is not changed
+        (the owner's to pick from the ladder).
+      - *Test*: `the_intro_fill_eases_and_play_has_none` (`intro_camp`):
+        the whole fill over home while it drives, none at a far world and
+        in play, eased a step a frame at most, whole after 1.5 s;
+        `the_night_fill_gain_multiplies_only_the_night` (`planet`): a gain
+        of one changes nothing, by day nothing, at night the whole gain.
 
 ## Open questions (recommendations taken, ask only with screenshots)
 

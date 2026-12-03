@@ -2682,6 +2682,7 @@ pub fn run(args: &[String]) {
             intro_vortex::build_vortex,
             intro_vortex::stage_vortex,
             intro_camp::seal,
+            intro_camp::night_fill,
             intro_camp::hide_readout,
             intro::hint,
             intro::timed_shots,

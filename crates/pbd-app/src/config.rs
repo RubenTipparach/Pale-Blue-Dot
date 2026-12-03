@@ -1875,6 +1875,12 @@ pub struct LightingSettings {
     /// up at night time as well"). Terrain, props and craft alike; the sky
     /// drawn is not changed.
     pub night_sky_fill: f32,
+    /// The intro cutscene's own night fill over home, a gain on top of
+    /// `night_sky_fill` by the night's share (`intro-cutscene` design 36,
+    /// the owner: "bump the ambient night light up?"). Eased in from the cut
+    /// into the cabin while the camera is over home, out at a far world and
+    /// when it ends; one is none. Play never takes it.
+    pub intro_night_fill: f32,
     /// L3: contact-hardening sun shadows in the two finest cascades (PCSS
     /// lite). Off keeps today's 3 x 3 filter. `PBD_SOFT_SHADOWS=0` forces
     /// it off for A/B runs.
@@ -1927,6 +1933,7 @@ impl Default for LightingSettings {
             dither: 1.0,
             lamp_glow: 6.0,
             night_sky_fill: 1.0,
+            intro_night_fill: 1.0,
             soft_shadows: true,
             sun_size: 12.0,
             shadow_cover_soften: 2.0,
@@ -1964,6 +1971,7 @@ impl Validated for LightingSettings {
                 self.dither,
                 self.lamp_glow,
                 self.night_sky_fill,
+                self.intro_night_fill,
                 self.sun_size,
                 self.shadow_cover_soften,
                 self.reflection_reach_m,
