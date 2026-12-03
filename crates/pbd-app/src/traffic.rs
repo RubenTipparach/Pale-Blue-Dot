@@ -53,10 +53,15 @@ const FADE_S: f32 = 0.8;
 const END_S: f64 = 1.0;
 /// How often the lanes in reach are looked for, s.
 const LOOK_S: f32 = 0.5;
-/// The running light's least size, pixels, and how near a ship it shows
-/// from, m.
+/// The running light's size at night, pixels.
 const BEACON_PX: f32 = 2.2;
-const BEACON_FROM_M: f32 = 0.0;
+/// The day's glint, pixels.
+const GLINT_PX: f32 = 1.4;
+/// Past this from the eye a ship is its sprite, within it its mesh, m, and
+/// how long the hand-over between them takes, s (design 29, the owner:
+/// "traffic viewed from orbit are just billboard particles").
+const MESH_M: f32 = 1_500.0;
+const HANDOVER_S: f32 = 0.6;
 /// The climbing lanes' top, m over the radius.
 const CLIMB_TOP_M: f32 = 6_000.0;
 /// The avenue's lanes' keys: a face no lattice point has.
@@ -297,6 +302,11 @@ struct Flown {
     lane: Lane,
     ships: Vec<Entity>,
     beacons: Vec<Entity>,
+    /// Each ship's share drawn as its mesh (1) or as its sprite (0), moving
+    /// over [`HANDOVER_S`] once it crosses [`MESH_M`].
+    near: Vec<f32>,
+    /// Each sprite's material is the night's light (true) or the day's glint.
+    lit: Vec<bool>,
     gone: f32,
     leaving: bool,
 }
@@ -308,7 +318,12 @@ pub struct Traffic {
     root: Option<Entity>,
     meshes: Vec<Handle<Mesh>>,
     materials: Vec<Handle<StandardMaterial>>,
-    beacon: Option<(Handle<Mesh>, Handle<StandardMaterial>)>,
+    /// The sprite's quad, its night light and its day glint.
+    beacon: Option<(
+        Handle<Mesh>,
+        Handle<StandardMaterial>,
+        Handle<StandardMaterial>,
+    )>,
     flown: BTreeMap<Key, Flown>,
     /// The lanes in reach, nearest first, last looked.
     wanted: Vec<(Key, Vec3)>,
@@ -379,7 +394,16 @@ fn load(world: &mut World) {
             alpha_mode: AlphaMode::Add,
             ..default()
         });
-    world.resource_mut::<Traffic>().beacon = Some((quad, light));
+    // by day a small pale glint off the hull
+    let glint = world
+        .resource_mut::<Assets<StandardMaterial>>()
+        .add(StandardMaterial {
+            base_color: Color::from(LinearRgba::rgb(0.9, 0.85, 0.75)),
+            unlit: true,
+            alpha_mode: AlphaMode::Add,
+            ..default()
+        });
+    world.resource_mut::<Traffic>().beacon = Some((quad, light, glint));
 }
 
 /// Take everything down (a switch of world).
@@ -519,7 +543,7 @@ pub fn sync(world: &mut World) {
             }
         }
     }
-    let (quad, light) = world.resource::<Traffic>().beacon.clone().expect("loaded");
+    let (quad, light, glint) = world.resource::<Traffic>().beacon.clone().expect("loaded");
     // The avenue the cutscene's saucer flies down (design 23y) carries its own
     // lanes, kept clear of the towers as it is: one under the saucer and two
     // over the camera, either way.
@@ -626,6 +650,8 @@ pub fn sync(world: &mut World) {
             world.resource_mut::<Traffic>().flown.insert(
                 key,
                 Flown {
+                    near: vec![0.0; ships.len()],
+                    lit: vec![true; ships.len()],
                     lane,
                     ships,
                     beacons,
@@ -649,6 +675,9 @@ pub fn sync(world: &mut World) {
     if avenue.is_some() {
         keep.extend((0..3).map(|k| (AVENUE_FACE, k, 0)));
     }
+    // MEASUREMENT (design 29): every ship a mesh however far, the traffic
+    // as it was before its sprites, for the cost against them
+    let all_meshes = std::env::var_os("PBD_TRAFFIC_ALL_MESHES").is_some();
     let step = dt / FADE_S;
     let mut gone = Vec::new();
     for (key, flown) in traffic.flown.iter_mut() {
@@ -659,7 +688,13 @@ pub fn sync(world: &mut World) {
             gone.push(*key);
             continue;
         }
-        for ((run, &ship), &beacon) in flown.lane.runs.iter().zip(&flown.ships).zip(&flown.beacons)
+        for (n, ((run, &ship), &beacon)) in flown
+            .lane
+            .runs
+            .iter()
+            .zip(&flown.ships)
+            .zip(&flown.beacons)
+            .enumerate()
         {
             let length = flown.lane.length_m();
             let total = f64::from(length / run.speed_m_s);
@@ -677,12 +712,27 @@ pub fn sync(world: &mut World) {
             let up = side.cross(forward);
             // the model's forward is +x, its up +y
             let turn = Quat::from_mat3(&Mat3::from_cols(forward, up, -side));
-            let shown = fade < 1.0;
+            // Near the eye the ship's mesh, past [`MESH_M`] its sprite: the
+            // hand-over runs over a fixed time from the moment it crosses
+            // (a band either side, so it never flickers on the line).
+            let distance = p.distance(eye);
+            let want = if all_meshes {
+                true
+            } else if flown.near[n] > 0.5 {
+                distance < MESH_M * 1.1
+            } else {
+                distance < MESH_M * 0.9
+            };
+            let hand = dt / HANDOVER_S;
+            flown.near[n] = (flown.near[n] + if want { hand } else { -hand }).clamp(0.0, 1.0);
+            let near = flown.near[n];
+            let mesh_fade = fade.max(1.0 - near);
+            let shown = mesh_fade < 1.0;
             if let Ok(mut e) = world.get_entity_mut(ship) {
                 if let Some(mut f) = e.get_mut::<Faded>() {
-                    f.0 = fade;
+                    f.0 = mesh_fade;
                 }
-                if let Some(mut t) = e.get_mut::<Transform>() {
+                if shown && let Some(mut t) = e.get_mut::<Transform>() {
                     t.translation = p;
                     t.rotation = turn;
                 }
@@ -695,19 +745,30 @@ pub fn sync(world: &mut World) {
                     v.set_if_neq(want);
                 }
             }
-            // its running light: at night, past the near city, a pixel or two
-            let distance = p.distance(eye);
+            // its sprite: a running light at night, a glint by day, held at a
+            // pixel or two, as the mesh hands over to it
             let night = up.dot(sun) < 0.05;
-            let size = BEACON_PX * pixel * distance * (1.0 - fade);
-            let lit = shown && night && distance > BEACON_FROM_M;
+            let px = if night { BEACON_PX } else { GLINT_PX };
+            let size = px * pixel * distance * (1.0 - fade) * (1.0 - near);
+            let sprite = fade < 1.0 && near < 1.0;
+            if night != flown.lit[n] {
+                flown.lit[n] = night;
+                if let Ok(mut e) = world.get_entity_mut(beacon) {
+                    e.insert(MeshMaterial3d(if night {
+                        light.clone()
+                    } else {
+                        glint.clone()
+                    }));
+                }
+            }
             if let Ok(mut e) = world.get_entity_mut(beacon) {
-                if let Some(mut t) = e.get_mut::<Transform>() {
+                if sprite && let Some(mut t) = e.get_mut::<Transform>() {
                     t.translation = p;
                     t.rotation = eye_turn;
                     t.scale = Vec3::splat(size.max(0.01));
                 }
                 if let Some(mut v) = e.get_mut::<Visibility>() {
-                    let want = if lit {
+                    let want = if sprite {
                         Visibility::Inherited
                     } else {
                         Visibility::Hidden
