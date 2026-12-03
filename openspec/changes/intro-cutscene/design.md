@@ -2499,6 +2499,115 @@ also needs Fire and is a trunk leaf.
     - Nothing here changes a generator: the frames, the ruins' data and the
       traffic are derived, the ruins never saved.
 
+30. **Round 6 (the camp and the cabin): the camp at night, the beam over the sky, the sealed cabin,
+    the dialog** (the owner on the first video recorded in the game,
+    2026-12-03). Written before the code; the cause under each is what was
+    found in it.
+    - **The camp is asleep at night** ("I asked for this guy to be asleep
+      at night when he gets abducted. Missing bedroll and fire pit. New
+      bedroll in main. We should redo the fire pit to the more high quality
+      version found in mockup"). Found: `--intro` on a fresh world takes
+      the clock as it is (09:00, `START_HOUR`), so Asleep and the beam were
+      at midday; only a sleep (19:00 to 05:30) put them at night. No
+      bedroll is drawn unless one is laid, and the cutscene drew no fire.
+      - When it starts and the camp has any daylight
+        (`Clock::daylight(up) > 0`), the clock is moved on to the camp's
+        darkest hour (`Clock::to_darkest`, its local midnight) before the
+        voyage is planned, so the route and the held clock are the night's.
+        A sleep after dark keeps its hour. The morning is as before: the
+        clock on to the camp's first light, 8 degrees up (design 23p).
+      - The camp's things are the cutscene's own, on a root placed in the
+        camp's frame each frame, as the cabin is: the baked bedroll
+        (`bedroll.glb`, already on this branch from main's 61bfb1a0, its
+        `bedroll` texture) under the sleeper when none is laid (a laid one
+        is the world's, drawn by `survival_places`), and a fire pit beside
+        it, lit as the terrain is (`LitByField`, `LitLikeTerrain`).
+      - The fire pit is M41's (`intro-cutscene.html`, "the camp"): seven
+        stones round a 0.6 m ring and two logs crossed in it, with a flame.
+        Baked by `tools/art/fire_pit_model.py` into
+        `assets/models/props/fire_pit.glb` and its table: each stone one
+        lump, out of round and sunk a little, smooth across its body, in
+        the set's `granite`; the logs round and tapered at their charred
+        ends in `bark`; the coal bed between them a low mound in `embers`;
+        the flame three ribbons crossed at 60 degrees in `forgefire`, cut by
+        its alpha and unlit, as the smithy's forge's flame is
+        (`townsfolk` design 26b). Code only places it and moves the flame
+        (a flicker of its height and turn). Its light is a carried light
+        at the flame (`NearLights`, warm, flickering, 7 m), which lights the
+        ground, the bedroll and the sleeper as a lamp does. In the morning
+        the flame is out and the light with it.
+      - The game's own campfire cell keeps its look: the owner's words are
+        about the camp in the cutscene, and the placed campfire is a
+        terrain lamp cell. Replacing it with the baked pit is a separate
+        change (task 30.10), not taken here.
+    - **The beam over the sky** ("Light cone not appearing over sky
+      background"). Found: the beam is additive in the transparent pass,
+      and the sky is the atmosphere shell, also transparent (premultiplied,
+      depth `GreaterEqual`, so it draws only where nothing opaque is). Bevy
+      sorts the transparent pass by the view depth of each mesh's centre,
+      and the shell's centre is the planet's: under the camera, so while
+      the camera looks up at the saucer it is behind the eye and sorts
+      last. The shell is drawn over the beam wherever there is sky; over
+      the ground it fails its depth test and the beam stays. The beam's
+      material takes a sort bias (`Material::depth_bias`, 1e8 m) so it is
+      always drawn after the shell, adding to the sky as it does to the
+      ground. Nothing else's order changes.
+    - **The cabin is lit by its own lights only** ("Interior of ship has
+      light bleeding from outside. All lighting should be for this scene
+      only."). Found: aboard, the saucer's hull is hidden (only the cabin
+      is drawn), so nothing shades the cabin from the terrain's sun, and
+      the field at 13 m over the camp reads the open sky: the walls and
+      the aliens took the day's sun and sky fill. A new
+      `field_light::Sealed` on a root marks a room no outside light
+      reaches: its meshes read no sky and no lamp from the field (both
+      zero), so the terrain's sun (gated by the field's sky), the sky's
+      fill and the field's lamps are gone, and they are lit only by the
+      carried lights, which are the cabin's own (mint overhead, mint over
+      the console, warm at the side), and their own glow maps. The cabin's
+      root carries it, and the aliens' figures while they are aboard
+      (`Townsfolk::figure`). Bevy's own sun does not reach a field-lit
+      mesh's picture where the field's sky is zero.
+    - **Only the ship's hum aboard** ("There's water sounds in here for
+      some reason. Silence only ship humm."). Found: the ambience beds are
+      read at the listener, which aboard is 13 m over the camp by the
+      river, and the falls' and fires' placed loops are heard from there.
+      `audio::Environment` gains `sealed`: the cutscene sets it in every
+      shot inside the cabin (Aboard and the question at the end) and the
+      vortex. Sealed, the ambience bus is silent and the world's placed
+      loops (falls, fires, the scatters, thunder) are not asked for, so
+      they fade out; the cutscene's own cues (the hum, the warble, the
+      music) play as before. The hum plays aboard and in the question
+      (`talk::loops_at`): today it stops at `ABOARD_AT`.
+    - **Zib and Quo are there before the cut** ("Characters pop in, they
+      should be in there before the we transition."). Found: they are
+      visited only from the first frame of Aboard, and a visited figure
+      fades in over `townsfolk::FADE_S` (0.8 s), so they dithered in after
+      the cut. They are now visited from 1 s before the cut, under the
+      beam's flash, inside the hidden cabin, and shown whole at once
+      (`Townsfolk::show_now`: no fade in), so they are built and drawn
+      before the first frame aboard. Their pipelines are compiled in the
+      black hold already (the hold at 24 s is aboard).
+    - **The dialog** ("Dialog text is blinking in and out as it
+      teletypes."). Found: each new character rebuilt the row's words, and
+      the kit text despawns every glyph node and spawns them again when its
+      words change, so each row was torn down and built 30 times a second.
+      The rows also wrapped the typed part on its own, so a word could
+      start on one row and jump to the next as it finished. Now the line's
+      rows are laid out once, from the whole line, when it starts, and the
+      typing only shows glyphs: `KitText::typed(n)` draws the first `n`
+      characters and leaves the rest clear (a colour change, no rebuild).
+      - **The empty box** ("the box showed QUO with no text for a while",
+        the Metropoline run). Found: the cutscene's clock holds while the
+        next world is not in place (design 23t, `INTRO_PLANET hold`), and a
+        line whose start the clock had just reached stayed at no character
+        typed for the hold. The bar is now shown from its first typed
+        character, and the warble does not play while the clock holds.
+      - **Readable at 1080p.** The bar's name and rows are drawn at twice
+        the kit's size (`KitText::size(2)`): at 1080p (UI scale 2) a
+        letter is 4 screen pixels to a texel, where it was 2; the rows wrap
+        at half the width in texels, so the bar keeps its margins and grows
+        a row where it must (at most five).
+
 ## Open questions (recommendations taken, ask only with screenshots)
 
 - Bedroll recipe: 6 fibre (recommended) or fibre and a hide.

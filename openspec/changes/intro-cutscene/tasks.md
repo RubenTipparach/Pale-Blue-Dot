@@ -252,3 +252,33 @@ now." Written up in the design before code.
   windmill.
 - [ ] 29.7 Stills of each (`docs/screenshots/intro-engine/round6-*`), and
   the owner's look at them.
+
+## 30. Round 6: the camp at night, the beam, the cabin, the dialog (design 30)
+
+- [ ] 30.1 The opening at the camp's darkest hour when it starts in daylight
+  (`Clock::to_darkest`), before the voyage is planned; a test: from 09:00
+  the camp's sun is under the horizon, and a start after dark keeps its hour.
+- [ ] 30.2 The fire pit baked (`tools/art/fire_pit_model.py`,
+  `fire_pit.glb` and its table): stones, logs, coals and flame; a test: one
+  mesh a part, smooth normals, nothing floating over the ground.
+- [ ] 30.3 The camp's root: the baked bedroll when none is laid, the fire pit
+  beside it, the flame's flicker, the fire's carried light; out in the
+  morning.
+- [ ] 30.4 The beam drawn after the sky (`depth_bias`).
+- [ ] 30.5 `field_light::Sealed` on the cabin and the aliens aboard: no sky,
+  no sun, no field lamps; a test of the row.
+- [ ] 30.6 `audio::Environment::sealed` aboard, in the question and the
+  vortex: the beds silent, the world's placed loops not asked for; the hum
+  aboard and in the question.
+- [ ] 30.7 Zib and Quo visited 1 s before the cut and shown whole
+  (`Townsfolk::show_now`).
+- [ ] 30.8 The dialog: the line laid out once and typed by `KitText::typed`;
+  the bar from its first character, no warble while the clock holds; twice
+  the kit's size.
+- [ ] 30.9 Stills of Asleep, the beam, Aboard, the question and the morning
+  (`docs/screenshots/intro-engine/r6-*`).
+- [ ] 30.10 The game's own campfire cell drawn as the baked pit (a separate
+  change; not taken here).
+- [ ] 30.11 The owner's look at the round-6 video (the coordinator records
+  it once the three round-6 agents have landed).
+
