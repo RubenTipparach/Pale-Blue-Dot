@@ -46,6 +46,14 @@ judged against what they would cost.
 - [ ] 7.3 The yard pieces (basin cells, dock walls, caisson gate, keel blocks, crane rails and gantry, hangar doors, workbench, builder desk), baked models where they are models, with their costs. Verify: their records and costs in core tests; their look is the desktop's playtest.
 - [ ] 7.4 Aerial view: the aerial camera tethered within `aerial_reach_m` (50 m) and `aerial_height_m` (30 m) of the player, the live ghost and checks, the sea marked for a shipyard, Place and Esc. Verify: an app test that a shipyard is set out on a coast and refused on a lake; the feel is the desktop's playtest.
 
+## 8. Yards and the hangar's screens (design 9)
+
+- [ ] 8.1 The yards as fixed presets in `blueprints.ron` (shipyard, hangar, airship hangar), set out with `yard` on the site, the shipyard by the ocean rule. Verify: core tests that each preset charts and passes the planner's checks, and that a shipyard site off the coast is refused.
+- [ ] 8.2 Aircraft and airship parts in core: the part table, the grids, the M24 page's numbers and checks, and the aircraft record. Verify: the page's presets give the page's numbers and pass; each check has a failing case; a record round-trips.
+- [ ] 8.3 The part goods with their icons (a committed script in `tools/art/`), the hangar bench station and its recipes. Verify: the goods, icons, recipes and locale tests.
+- [ ] 8.4 The hangar bench opens its parts panel only in a finished hangar. Verify: an app test that F on the bench in a finished hangar opens the panel and outside one says why.
+- [ ] 8.5 The assembly screen: grid, palette from the pack, checks, Roll out writing the record and taking the parts. Verify: app tests that a valid design rolls out (parts gone, record saved) and an invalid one or a short pack is refused. The look is the desktop's playtest.
+
 ## 6. Aircraft (on request, after approval)
 
 - [ ] 6.1 The aircraft record with livery; the hangar's workbench and door; an airship built only in a hangar whose bay clears its length and envelope (design 7). Verify: format tests, and a span-too-wide refusal.

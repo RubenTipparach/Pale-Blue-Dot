@@ -1,7 +1,7 @@
 <title>Pits, Plants and Power</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&family=JetBrains+Mono:wght@400;600&family=VT323&display=swap">
 <style>
 /* Layout: the world view is the page's first screen, four tabs over one three.js stage with the game's HUD; the side panel and the sheet under the stage change with the tab. House style of building.html: dark ground, amber accent, condensed display face, the game's HUD greens. Single dark look by choice. */
 :root{
@@ -112,6 +112,13 @@ section{display:grid;gap:14px;min-width:0}
 .tbl tr:last-child td{border-bottom:0}
 .tbl th{font-family:var(--display);letter-spacing:.08em;text-transform:uppercase;font-size:12px;color:var(--muted);font-weight:600;background:var(--raise)}
 .tbl td.num{font-family:var(--mono);font-variant-numeric:tabular-nums;white-space:nowrap}
+.sflow{position:absolute;inset:0;z-index:30;overflow:auto;background:var(--panel-solid);padding:12px}
+#stage:not([data-tab="smelting"]) .sflow{display:none}
+.srec{display:flex;flex-wrap:wrap;align-items:center;gap:2px;padding:4px 0;border-bottom:1px solid var(--line)}
+.sarr{color:var(--amber);padding:0 4px}
+.smeta{width:100%;font-family:var(--mono);font-size:11px;color:var(--sky)}
+.sst{display:flex;align-items:center;gap:6px;margin-top:8px}
+.sst img{width:32px;height:32px;image-rendering:pixelated}
 .chip{display:inline-flex;align-items:center;gap:5px;border:1px solid var(--line);border-radius:3px;padding:1px 7px 1px 2px;background:var(--raise);font-size:13px;white-space:nowrap;margin:1px 2px}
 .chip img,.chip .tile{width:32px;height:32px;image-rendering:pixelated;background-size:32px 32px}
 .flow{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:12px;border:1px solid var(--hudline);background:var(--hudbg)}
@@ -180,6 +187,7 @@ dialog.info .ibody{padding:14px;display:grid;gap:28px;overflow:auto}
     <button class="btn tab" role="tab" data-tab="transport"><img src="industry/belt.png?v=2" alt="" width="32" height="32">6 Transport</button>
     <button class="btn tab" role="tab" data-tab="early-grid"><img src="industry/early/icon-water-mill.png?v=1" alt="" width="32" height="32">Early grid</button>
     <button class="btn tab" role="tab" data-tab="automation"><img src="industry/early/icon-grinder.png?v=1" alt="" width="32" height="32">Automation</button>
+    <button class="btn tab" role="tab" data-tab="smelting"><img src="industry/smelting/blast-furnace.png?v=1" alt="" width="32" height="32">Smelting</button>
     <span class="sp"></span>
     <button class="btn" id="tRun" aria-pressed="false" title="Machines stand still until this is pressed">Run machines</button>
     <button class="btn" id="tDay" aria-pressed="true">Day 14:00</button><button class="btn" id="tNight" aria-pressed="false">Night 22:00</button>
@@ -216,7 +224,8 @@ dialog.info .ibody{padding:14px;display:grid;gap:28px;overflow:auto}
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="building/scene-kit.js?v=1"></script>
-<script src="industry/early.js?v=2"></script>
+<script src="industry/early.js?v=3"></script>
+<script src="industry/smelting.js?v=1"></script>
 <script>
 "use strict";
 window.addEventListener("error", e => { const el = document.getElementById("err"); el.hidden = false; el.textContent += (e.message || e) + " @" + (e.lineno || "") + "\n"; });
@@ -258,10 +267,10 @@ function atlasTex(s, i) {
 }
 const atlasURL = (s, i) => new Promise(res => whenAtlas(() => { const cv = document.createElement("canvas"); cv.width = cv.height = 32; cv.getContext("2d").drawImage(ATLAS, (s % 4) * 128 + (i % 4) * 32, Math.floor(s / 4) * 128 + Math.floor(i / 4) * 32, 32, 32, 0, 0, 32, 32); res(cv.toDataURL()); }));
 const loader = new THREE.TextureLoader();
-const fileOf = k => k.startsWith("e:") ? "industry/early/" + k.slice(2) + ".png?v=1" : k.startsWith("m:") ? "industry/" + k.slice(2) + ".png?v=2" : k.startsWith("b:") ? "building/" + k.slice(2) + ".png?v=2" : "industry/game/" + k + ".png?v=1";
+const fileOf = k => k.startsWith("s:") ? "industry/smelting/" + k.slice(2) + ".png?v=1" : k.startsWith("e:") ? "industry/early/" + k.slice(2) + ".png?v=1" : k.startsWith("m:") ? "industry/" + k.slice(2) + ".png?v=2" : k.startsWith("b:") ? "building/" + k.slice(2) + ".png?v=2" : "industry/game/" + k + ".png?v=1";
 function texOf(k) { if (k.startsWith("a:")) { const [, s, i] = k.split(":"); return atlasTex(+s, +i); } return TEXC[k] || (TEXC[k] = prep(loader.load(fileOf(k)))); }
 const REP = { brick: 2, cobble: 2, flag: 2.5, iron: 1, plank: 2, timber: 1, rubble: 2, basalt: 2, granite: 2, sand: 2, boards: 2, stone: 2, slate: 2, fieldstone: 2 };
-const repOf = k => { k = k.replace(/^glow:/, "").split("#")[0]; return k.startsWith("e:") ? (EARLY.REP[k.slice(2)] || 2) : k.startsWith("a:") ? 2 : k.startsWith("m:") ? 2 : k.startsWith("b:") ? 1.5 : (REP[k] || 2); };
+const repOf = k => { k = k.replace(/^glow:/, "").split("#")[0]; return k.startsWith("s:") ? (SMELT.REP[k.slice(2)] || 1) : k.startsWith("e:") ? (EARLY.REP[k.slice(2)] || 2) : k.startsWith("a:") ? 2 : k.startsWith("m:") ? 2 : k.startsWith("b:") ? 1.5 : (REP[k] || 2); };
 const MATS = {}, GLOWS = [], OVMATS = [];
 function mat(k) {
   if (MATS[k]) return MATS[k];
@@ -1249,8 +1258,8 @@ function setCrew(v, S = CUR) { ST.crew = v; if (!S || !S.crewG) return; S.crewG.
 // ===================================================================
 const SCENES = {};
 let CUR = null;
-const sceneId = () => EARLY.TABS.includes(ST.tab) ? ST.tab : ST.tab === "power" ? (ST.gen === "platform" ? "offshore" : "power-" + ST.gen + (ST.gen === "dyson" && ST.space ? "-space" : "")) : ST.tab === "oil" && ST.oilView === "platform" ? "offshore" : ST.tab;
-function getScene(id) { if (!SCENES[id]) { SCENES[id] = id === "early-grid" ? EARLY.buildEarlyGrid() : id === "automation" ? EARLY.buildAutomation() : id === "mining" ? buildMining() : id === "offshore" ? buildOffshore() : id === "transport" ? buildTransport() : id === "oil" ? buildOil() : id === "refining" ? buildRefining() : id === "ether" ? buildEther() : id === "power-dyson-space" ? buildSwarm() : buildPower(id.slice(6)); SCENES[id].group.visible = false; scene.add(SCENES[id].group); } return SCENES[id]; }
+const sceneId = () => EARLY.TABS.includes(ST.tab) || SMELT.TABS.includes(ST.tab) ? ST.tab : ST.tab === "power" ? (ST.gen === "platform" ? "offshore" : "power-" + ST.gen + (ST.gen === "dyson" && ST.space ? "-space" : "")) : ST.tab === "oil" && ST.oilView === "platform" ? "offshore" : ST.tab;
+function getScene(id) { if (!SCENES[id]) { SCENES[id] = id === "smelting" ? SMELT.build() : id === "early-grid" ? EARLY.buildEarlyGrid() : id === "automation" ? EARLY.buildAutomation() : id === "mining" ? buildMining() : id === "offshore" ? buildOffshore() : id === "transport" ? buildTransport() : id === "oil" ? buildOil() : id === "refining" ? buildRefining() : id === "ether" ? buildEther() : id === "power-dyson-space" ? buildSwarm() : buildPower(id.slice(6)); SCENES[id].group.visible = false; scene.add(SCENES[id].group); } return SCENES[id]; }
 const ORB = { tx: 0, ty: 0, tz: 0, dist: 40, yaw: 0.5, pitch: 0.5 };
 function show() {
   if (CUR) CUR.group.visible = false;
@@ -1276,7 +1285,7 @@ function applyTime() {
 }
 function placeCam() { const cp = Math.cos(ORB.pitch); camera.position.set(ORB.tx + Math.sin(ORB.yaw) * cp * ORB.dist, ORB.ty + Math.sin(ORB.pitch) * ORB.dist, ORB.tz + Math.cos(ORB.yaw) * cp * ORB.dist); camera.lookAt(ORB.tx, ORB.ty, ORB.tz); }
 function status() { if (CUR) $("topline").textContent = `${CUR.status()} | ${ST.night ? "22:00" : "14:00"}`; }
-const ICON = k => k.startsWith("e:") ? `industry/early/${k.slice(2)}.png?v=1` : k.startsWith("g:") ? `industry/game/items/${k.slice(2)}.png` : k.startsWith("c:") ? `crafting/${k.slice(2)}.png?v=2` : `industry/${k.slice(2)}.png?v=2`;
+const ICON = k => k.startsWith("s:") ? `industry/smelting/${k.slice(2)}.png?v=1` : k.startsWith("e:") ? `industry/early/${k.slice(2)}.png?v=1` : k.startsWith("g:") ? `industry/game/items/${k.slice(2)}.png` : k.startsWith("c:") ? `crafting/${k.slice(2)}.png?v=2` : `industry/${k.slice(2)}.png?v=2`;
 function hotbar() {
   $("hotbar").innerHTML = CUR.hot.map(([k, l, n], i) => `<button data-i="${i}" aria-pressed="${i === CUR.sel}" title="${l}" aria-label="${l}"><img src="${ICON(k)}" alt="" width="32" height="32">${n > 1 ? `<span class="n">${n}</span>` : ""}</button>`).join("");
   $("held").textContent = CUR.hot[CUR.sel][1];
@@ -1334,6 +1343,7 @@ const itemChip = (n, v) => { const ic = ITEMICON[n]; return `<div class="row"><s
 function side() {
   const el = $("side");
   if (EARLY.TABS.includes(ST.tab)) { EARLY.side(el); return; }
+  if (SMELT.TABS.includes(ST.tab)) { SMELT.side(el); return; }
   if (ST.tab === "mining") {
     const { out, secs } = markedYield();
     const T = MT[ST.mineTier], { left } = markedYield();
@@ -1486,6 +1496,7 @@ function sheets() {
       <p class="note">A rocket's propellant is 1 t of the diesel cut to 2.4 t of liquid oxygen, piped to the depot and from the depot to the pad. Everything here runs only while the world is played.</p></section>`,
   };
   if (EARLY.TABS.includes(ST.tab)) { S.innerHTML = EARLY.NOTES[ST.tab]; paintTiles(S); return; }
+  if (SMELT.TABS.includes(ST.tab)) { S.innerHTML = SMELT.NOTES[ST.tab]; paintTiles(S); return; }
   S.innerHTML = blocks[ST.tab] + `<section style="margin-top:28px"><div class="sec-head"><div class="eyebrow">Decisions</div><h2>Recommendations taken</h2><p class="lede">Nothing here is asked of the owner: none of it has a choice to look at side by side. Each is recorded as "recommendation taken (ask only with screenshots)" and can be overturned on the tracker.</p></div><div class="qs">${DEC.map(([q, r]) => `<div class="q"><h3>${q}</h3><p class="rec"><b>Taken:</b> ${r}</p></div>`).join("")}</div></section>`;
   paintTiles(S); if (ST.tab === "power") grid();
 }
@@ -1550,8 +1561,10 @@ function grid() {
 // ===================================================================
 function route() {
   const raw = location.hash.slice(1) || "mining", parts = raw.startsWith("early-grid") ? ["early-grid", ...raw.slice(10).split("-").filter(Boolean)] : raw.split("-");
-  ST.tab = ["mining", "refining", "ether", "power", "oil", "transport", ...EARLY.TABS].includes(parts[0]) ? parts[0] : "mining";
+  ST.tab = ["mining", "refining", "ether", "power", "oil", "transport", ...EARLY.TABS, ...SMELT.TABS].includes(parts[0]) ? parts[0] : "mining";
   if (EARLY.TABS.includes(ST.tab)) EARLY.read(ST.tab, parts);
+  if (SMELT.TABS.includes(ST.tab)) SMELT.read(ST.tab, parts);
+  $("stage").dataset.tab = ST.tab;
   if (ST.tab === "oil") ST.oilView = ["well", "refinery", "rig", "platform"].includes(parts[1]) ? parts[1] : "overview";
   if (ST.tab === "mining") ST.mineTier = MT[parts[1]] ? parts[1] : "excavator";
   if (ST.tab === "transport") ST.crew = parts.includes("auto") ? "auto" : "hired";
@@ -1561,16 +1574,16 @@ function route() {
   if (ST.tab === "ether" && parts[1] === "extractor") ST.stage = 2;
   ST.night = parts.includes("night");
   for (const b of document.querySelectorAll("[data-tab]")) { b.setAttribute("aria-pressed", b.dataset.tab === ST.tab); b.setAttribute("aria-selected", b.dataset.tab === ST.tab); }
-  show(); if (CUR.tiers) setMineTier(ST.mineTier); if (CUR.crewG) setCrew(ST.crew); side(); sheets();
+  show(); if (CUR.tiers) setMineTier(ST.mineTier); if (CUR.crewG) setCrew(ST.crew); if (SMELT.TABS.includes(ST.tab)) SMELT.aim(); side(); sheets();
   if (ST.tab === "ether" && ST.stage === 2) $("st2").click();
 }
-const hashFor = () => ST.tab + (ST.tab === "mining" ? "-" + ST.mineTier : "") + (ST.tab === "transport" && ST.crew === "auto" ? "-auto" : "") + (ST.tab === "oil" && ST.oilView !== "overview" ? "-" + ST.oilView : "") + (ST.tab === "power" ? "-" + ST.gen + (ST.gen === "dyson" && ST.space ? "-space" : "") : "") + EARLY.flags(ST.tab) + (ST.night ? "-night" : "");
+const hashFor = () => ST.tab + (ST.tab === "mining" ? "-" + ST.mineTier : "") + (ST.tab === "transport" && ST.crew === "auto" ? "-auto" : "") + (ST.tab === "oil" && ST.oilView !== "overview" ? "-" + ST.oilView : "") + (ST.tab === "power" ? "-" + ST.gen + (ST.gen === "dyson" && ST.space ? "-space" : "") : "") + EARLY.flags(ST.tab) + SMELT.flags(ST.tab) + (ST.night ? "-night" : "");
 for (const b of document.querySelectorAll("[data-tab]")) b.addEventListener("click", () => { ST.tab = b.dataset.tab; location.hash = hashFor(); });
 $("tRun").addEventListener("click", () => setRun(!ST.run));
 $("tDay").addEventListener("click", () => { ST.night = false; history.replaceState(null, "", "#" + hashFor()); applyTime(); status(); });
 $("tNight").addEventListener("click", () => { ST.night = true; history.replaceState(null, "", "#" + hashFor()); applyTime(); status(); });
 window.addEventListener("hashchange", route);
-{ const dlg = $("info"), names = { mining: "Strip mining", refining: "Refining", ether: "Ether mining", power: "Power, to the Dyson swarm", oil: "Oil", transport: "Transport", "early-grid": "Early grid", automation: "Automation" };
+{ const dlg = $("info"), names = { mining: "Strip mining", refining: "Refining", ether: "Ether mining", power: "Power, to the Dyson swarm", oil: "Oil", transport: "Transport", "early-grid": "Early grid", automation: "Automation", smelting: "Smelting" };
   $("tInfo").addEventListener("click", () => { $("infoH").textContent = names[ST.tab] || "About this tab"; dlg.showModal(); });
   $("infoX").addEventListener("click", () => dlg.close());
   dlg.addEventListener("click", e => { if (e.target === dlg) dlg.close(); }); }
