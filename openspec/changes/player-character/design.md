@@ -171,6 +171,55 @@ it too. M40 version 2 shows the other player as that figure (owner,
       `Hair` codes are added at the end of their enums; a look without them
       reads as Man and Trousers. This is a protocol version.
 
+11. **Built (2026-12-02), after the owner's approval of M40 version 5**
+    ("EPIC characters build this into the game please"). Where the build
+    departs from design 9 and 10:
+    - **Models are baked (CLAUDE.md).** The townsfolk's figure is still
+      assembled in code (`Figure::of`), as before this change; the new
+      body, skirt and hair shells follow that path rather than rewrite it.
+      This conflicts with "Models are baked, not built in code"; moving the
+      figure to baked glTF (one mesh per style and head size) is its own
+      change.
+    - **Textures.** The figure is coloured by swatches of one atlas, with
+      no UVs, so the strand, curl and plait tiles (`tools/art/hair_textures.py`,
+      `hair.png`) are laid as swatch shades per cell, the hair's colour
+      and its 0.84 or 0.78 shade; sampling the PNG waits on the figure
+      having UVs.
+    - **The gate.** The roll is gated at generator 17
+      (`look::WOMEN_FROM_GENERATOR`), the next version, rather than
+      bumping the generator here: a bump carries a new terrain config, its
+      climate files and digests. Until then towns keep today's people and
+      women are seen on the player's own character and other players
+      (recommendation taken, ask only with screenshots).
+    - **The wire.** Body and wear are packed in the look's ears byte, so its
+      length is unchanged and a man in trousers is the same bytes; protocol
+      9, and 9 the oldest spoken, since an 8 cannot read a woman's look.
+    - **Existing worlds (owner, 2026-12-02: "make sure cities have male
+      and female too").** With the gate, a world made on generator 16 or
+      older shows no women in its towns; only new worlds, from the version
+      that takes 17, do. A save-safe way for existing towns to get women,
+      not built, for the owner to choose: a townsperson's look is derived
+      from the seed and never saved, so nothing on disk changes if it
+      does; what a player would notice is a person they already know
+      changing. Two options:
+      1. **A separate stream for people never seen.** Roll body, style and
+         wear from the person's own seed through a new hash (not the look's
+         xorshift), and apply it only to a `PersonId` the world has no record
+         of meeting. That needs a durable "met" set per world: a person
+         talked to, traded with or given a mission is recorded, with the
+         same durable path as every mutation. The people of towns never
+         visited, and the unmet in visited ones, then come out half women;
+         the met keep their looks.
+      2. **Apply to every town not yet stood.** Coarser: the towns a save
+         has never laid out (no town record yet) roll the new way; towns
+         already visited keep today's people exactly.
+      Recommendation: option 2 now (it needs only the town record that
+      already exists), option 1 when a met set exists for missions anyway.
+      Either needs the owner's word, as it changes people a saved world
+      will show.
+    - **The shell's grid** is 40 by 22 by 14 rather than the mockup's 56 by
+      30 by 18.
+
 ## Open questions (recommendations taken, ask only with screenshots)
 
 - Where the screen opens on a new world: before the world loads
