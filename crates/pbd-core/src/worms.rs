@@ -351,6 +351,14 @@ impl Worms {
         })
     }
 
+    /// Whether any gathered worm can carve the column at `direction`: the
+    /// cone test [`Self::carve`] filters by, asked once. `false` means the
+    /// carve would open no layer, so the column is its solid self
+    /// (`chunk-fill-hints`).
+    pub fn may_reach(&self, terrain: &TerrainConfig, direction: Vec3) -> bool {
+        self.near(direction, 4.0, terrain).next().is_some()
+    }
+
     /// Whether the point on the column at `altitude` is inside any worm.
     pub fn hollow(&self, terrain: &TerrainConfig, direction: Vec3, altitude: f32) -> bool {
         let p = direction * (terrain.radius_m + altitude);

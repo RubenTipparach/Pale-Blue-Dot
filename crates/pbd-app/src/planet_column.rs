@@ -782,12 +782,31 @@ pub(crate) struct BuildPhases {
     pub settle_ticks: usize,
     pub settle_sweeps: usize,
     pub settle_changed: usize,
+    /// Columns the fill hint built solid without the carve.
+    pub uniform: usize,
 }
 
 #[cfg(test)]
 thread_local! {
     pub(crate) static LAST_BUILD: std::cell::Cell<BuildPhases> =
         std::cell::Cell::new(BuildPhases::default());
+}
+
+/// Whether the column tier takes the fill hint (`chunk-fill-hints`): on, but
+/// for `PBD_NO_FILL_HINTS=1`, an A/B switch, and a test's override.
+fn fill_hints_on() -> bool {
+    static ENV: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    #[cfg(test)]
+    if let Some(on) = FILL_HINTS_TEST.with(|c| c.get()) {
+        return on;
+    }
+    *ENV.get_or_init(|| std::env::var("PBD_NO_FILL_HINTS").map_or(true, |v| v != "1"))
+}
+
+#[cfg(test)]
+thread_local! {
+    /// A test's override of the fill hint, on this thread.
+    pub static FILL_HINTS_TEST: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
 }
 
 #[cfg(test)]
@@ -2284,7 +2303,16 @@ pub fn build_with(
         // No caves where none are gathered (the river band, `worms_m` 0): a
         // river's valley is sealed from them, and a column is then the same
         // whatever anchor built it.
-        let column = if rim || members_of.worms_m <= 0.0 {
+        // The fill hint (`chunk-fill-hints`): a column no gathered worm can
+        // reach would come out of the carve solid, so it is built solid, as
+        // the rim is, without the crust, the seals and the carve. The edits
+        // go on in both paths.
+        let uniform = fill_hints_on() && !region.may_reach(terrain_config(), direction);
+        #[cfg(test)]
+        if uniform && !rim && members_of.worms_m > 0.0 {
+            instrument(|p| p.uniform += 1);
+        }
+        let column = if rim || members_of.worms_m <= 0.0 || uniform {
             column::generate_edited_solid(terrain_config(), direction, made)
         } else {
             column::generate_edited(&region, &field, terrain_config(), direction, made)
@@ -5182,5 +5210,160 @@ mod placed_block_tests {
                 "{name}"
             );
         }
+    }
+}
+
+/// `chunk-fill-hints`: a column no gathered worm can reach is built solid,
+/// without the carve, and the tier is the same either way.
+#[cfg(test)]
+mod fill_hint_tests {
+    use super::*;
+    use crate::planet::lod;
+    use pbd_core::edits::Edit;
+    use pbd_core::terrain::Material;
+    use std::time::Instant;
+
+    /// Sample anchors: a walk's start, the far side, a high latitude and a
+    /// coast, as the drainage tests pick them.
+    fn anchors() -> Vec<(&'static str, Vec3)> {
+        vec![
+            ("home", Vec3::new(0.8776, 0.4794, 0.0).normalize()),
+            ("far side", Vec3::new(-0.8776, -0.4794, 0.05).normalize()),
+            ("north", Vec3::new(0.2, 0.95, 0.3).normalize()),
+            ("east", Vec3::new(0.1, -0.2, 0.97).normalize()),
+        ]
+    }
+
+    /// Edits on a handful of the set's cells round the anchor: a dug pit, a
+    /// placed block, a dig in the rim's direction.
+    fn edits_on(finest: &[GpuCell]) -> Edits {
+        let mut edits = Edits::new();
+        for (i, cell) in finest.iter().enumerate().step_by(97).take(12) {
+            let direction = Vec3::from_slice(&cell.direction_height[..3]);
+            let top = column::layer_at(column::surface_m(terrain_config(), direction) - 0.5)
+                .unwrap_or(1)
+                .max(1);
+            let (layer, material) = if i % 2 == 0 {
+                (top, Material::Air)
+            } else {
+                (top + 1, Material::Stone)
+            };
+            edits.set(Edit {
+                cell: cell.key(),
+                layer: layer as u16,
+                material,
+            });
+        }
+        edits
+    }
+
+    fn tier(
+        anchor: Vec3,
+        finest: &mut [GpuCell],
+        set: &lod::FineSet,
+        edits: &Edits,
+        on: bool,
+    ) -> (ColumnTier, f64, usize) {
+        FILL_HINTS_TEST.with(|c| c.set(Some(on)));
+        let before = LAST_BUILD.with(|c| c.get()).uniform;
+        let started = Instant::now();
+        let tier = build(
+            anchor,
+            finest,
+            &set.finest_neighbors,
+            &ColumnSettings::default(),
+            edits,
+        );
+        let ms = started.elapsed().as_secs_f64() * 1e3;
+        let uniform = LAST_BUILD.with(|c| c.get()).uniform - before;
+        FILL_HINTS_TEST.with(|c| c.set(None));
+        (tier, ms, uniform)
+    }
+
+    #[test]
+    fn the_fill_hint_builds_the_same_tier() {
+        for (name, anchor) in anchors() {
+            let set = lod::generate_fine(anchor, &ColumnSettings::default(), &Edits::new());
+            for edited in [false, true] {
+                let edits = if edited {
+                    edits_on(&set.levels[3])
+                } else {
+                    Edits::new()
+                };
+                let (mut a, mut b) = (set.levels[3].to_vec(), set.levels[3].to_vec());
+                let (off, _, none) = tier(anchor, &mut a, &set, &edits, false);
+                let (on, _, uniform) = tier(anchor, &mut b, &set, &edits, true);
+                assert_eq!(none, 0, "{name}: off skips nothing");
+                assert!(
+                    off.columns == on.columns,
+                    "{name}, edited {edited}: columns"
+                );
+                assert_eq!(
+                    bytemuck::cast_slice::<GpuColumn, u8>(&off.records),
+                    bytemuck::cast_slice::<GpuColumn, u8>(&on.records),
+                    "{name}, edited {edited}: column records"
+                );
+                assert!(off.light == on.light, "{name}, edited {edited}: light");
+                assert_eq!(
+                    bytemuck::cast_slice::<GpuCell, u8>(&a),
+                    bytemuck::cast_slice::<GpuCell, u8>(&b),
+                    "{name}, edited {edited}: the finest records the terrain pass draws"
+                );
+                eprintln!(
+                    "{name}, edited {edited}: {uniform} of {} columns uniform",
+                    on.columns.len()
+                );
+            }
+        }
+    }
+
+    /// MEASUREMENT INSTRUMENT (`chunk-fill-hints` design 3): how many tier
+    /// columns the hint builds without the carve, and the tier's build time
+    /// with it on and off, best of three each, on one thread, along a walk
+    /// and at the sample anchors. CPU only.
+    #[test]
+    #[ignore = "measurement instrument: cargo test --profile fast -p pbd-app --lib fill_hint_counts -- --ignored --nocapture"]
+    fn fill_hint_counts() {
+        let east = |a: Vec3, m: f32| {
+            let e = Vec3::Y.cross(a).normalize_or(Vec3::X);
+            (a + e * (m / planet_radius())).normalize()
+        };
+        let home = anchors()[0].1;
+        let mut points: Vec<(String, Vec3)> = (0..8)
+            .map(|k| (format!("walk {} m", k * 55), east(home, k as f32 * 55.0)))
+            .collect();
+        points.extend(
+            anchors()
+                .into_iter()
+                .skip(1)
+                .map(|(n, a)| (n.to_string(), a)),
+        );
+        let (mut total_cols, mut total_uniform, mut t_off, mut t_on) = (0, 0, 0.0, 0.0);
+        for (name, anchor) in points {
+            let set = lod::generate_fine(anchor, &ColumnSettings::default(), &Edits::new());
+            let best = |on: bool| {
+                (0..3)
+                    .map(|_| {
+                        let mut f = set.levels[3].to_vec();
+                        let (t, ms, u) = tier(anchor, &mut f, &set, &Edits::new(), on);
+                        (ms, u, t.columns.len())
+                    })
+                    .min_by(|x, y| x.0.total_cmp(&y.0))
+                    .unwrap()
+            };
+            let (off_ms, _, cols) = best(false);
+            let (on_ms, uniform, _) = best(true);
+            eprintln!(
+                "FILL_HINT {name}: {uniform} of {cols} columns uniform; tier build {off_ms:.1} ms off, {on_ms:.1} ms on"
+            );
+            total_cols += cols;
+            total_uniform += uniform;
+            t_off += off_ms;
+            t_on += on_ms;
+        }
+        eprintln!(
+            "FILL_HINT all: {total_uniform} of {total_cols} columns uniform ({:.0}%); tier builds {t_off:.0} ms off, {t_on:.0} ms on",
+            100.0 * total_uniform as f64 / total_cols.max(1) as f64
+        );
     }
 }
