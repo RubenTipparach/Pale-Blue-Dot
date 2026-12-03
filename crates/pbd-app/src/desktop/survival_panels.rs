@@ -472,13 +472,21 @@ pub fn town_repair_price(
     cfg: &pbd_app::economy::EconomyConfig,
     trader: bool,
     role: &str,
+    smithy: bool,
 ) -> Option<u32> {
     if !(trader || role == "smith") {
         return None;
     }
     let (mend, _) = worn_in_hand(save, hotbar, tools)?;
     let value = cfg.values.get(&mend.value_key())?.coins;
-    Some(play::places::mend_coins_for(save, mend, value))
+    let coins = play::places::mend_coins_for(save, mend, value);
+    // A town with its smithy built mends for less (`town-growth` design
+    // 14.3).
+    Some(if smithy {
+        pbd_core::town_growth::tree::smithy_mend(coins)
+    } else {
+        coins
+    })
 }
 
 /// The town's REPAIR among the talk panel's buttons (painted by the talk
@@ -692,9 +700,19 @@ fn town_repair(
     let Some(with) = talking.with.as_ref() else {
         return;
     };
-    let Some(coins) =
-        town_repair_price(&save, &hotbar, &tools, cfg, with.trader, &with.talker.role)
-    else {
+    let Some(coins) = town_repair_price(
+        &save,
+        &hotbar,
+        &tools,
+        cfg,
+        with.trader,
+        &with.talker.role,
+        pbd_app::town_growth::tree::has_service(
+            &save,
+            with.town.site,
+            pbd_core::town_growth::tree::Service::Smithing,
+        ),
+    ) else {
         return;
     };
     let Some((mend, _)) = worn_in_hand(&save, &hotbar, &tools) else {

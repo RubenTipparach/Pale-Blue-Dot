@@ -528,18 +528,18 @@
       "name": "Solaria verdigris garden",
       "colors": [
         "#68a81c",
-        "#503850",
+        "#64462e",
         "#767290",
         "#e0c8f0"
       ],
       "surface": "vibrant yellow-green meadow",
-      "soil": "plum loam",
+      "soil": "warm brown loam",
       "rock": "lilac grey stone",
       "accent": "lilac blossom",
       "tiles": [
         "yellow-green meadow",
         "meadow over loam side",
-        "plum loam",
+        "warm brown loam",
         "lilac stone",
         "verdigris in stone",
         "pale clay",

@@ -382,19 +382,20 @@ GREENS = {
 
 
 def verdigris_garden(greens="lime"):
-    """Solaria: vibrant yellow-green meadow and leaves, plum loam, lilac stone,
+    """Solaria: vibrant yellow-green meadow and leaves, warm brown loam (owner,
+    2026-12-02: "Why the dirt purple? I think brown is fine"), lilac stone,
     silver bark, the blossom crown with lilac flowers."""
     g = GREENS[greens]
     meadow = ramp(*g["meadow"])
     blades = ramp(*g["blades"])
-    loam = ramp(0x2e1e30, 0x3e2a40, 0x503850, 0x624862)
+    loam = ramp(0x3a2818, 0x4e3622, 0x64462e, 0x7a583c)
     stone = ramp(0x4a4660, 0x5e5a78, 0x767290, 0x908ca8, 0xaaa6c0)
     bark_r = ramp(0x4a4c58, 0x686c78, 0x888c96, 0xa8acb2, 0xc8cacc)
     leaf = ramp(*g["leaf"])
     dark = hexrgb(g["dark"])
     lilac = ramp(0xc8a8e0, 0xe0c8f0, 0xf6eefa)
     top = ground(31, meadow, blades)
-    lo = earth(32, loam, [hexrgb(0x7a5a78), hexrgb(0x201420)])
+    lo = earth(32, loam, [hexrgb(0x8e6a48), hexrgb(0x24160c)])
     st = stones(33, stone, hexrgb(0x2a2638))
     t = {
         (0, 0): top,
@@ -411,8 +412,8 @@ def verdigris_garden(greens="lime"):
         (3, 2): flowers(42, ground(43, meadow, blades), lilac, hexrgb(0xfff6c8)),
         (0, 3): pebbles(44, top, stone, dark),
         (1, 3): boards(45, bark_r, hexrgb(0x34363e)),
-        (2, 3): tilled(46, loam, hexrgb(0x7a5a78)),
-        (3, 3): roots(47, lo, ramp(0x1a1020, 0x6a5070)),
+        (2, 3): tilled(46, loam, hexrgb(0x8e6a48)),
+        (3, 3): roots(47, lo, ramp(0x1e140a, 0x6e5236)),
     }
     return t
 

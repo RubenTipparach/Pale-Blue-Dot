@@ -172,3 +172,9 @@ worn bright face and a cross peen in the bronze ingot's warm ramp and the
 iron tools' greys, the 1 px icon outline; broken, a crack through the head
 and a split in the handle. Drawn by `tools/art/hammer_icons.py` (`hammers`
 design 12).
+
+`cloth.png`, `glass.png`, `iron-fittings.png`: the town's building goods
+(`town-growth` design 14.5): a folded bolt of linen, a pane in a lead came,
+and a strap hinge with a bracket (no nails), in the linen, glass and iron
+ramps of the item set, the 1 px icon outline. Drawn by
+`tools/art/town_goods_icons.py`.

@@ -1910,3 +1910,74 @@ fn a_guest_is_refused_on_town_land_and_builds_in_their_plot() {
     );
     assert_eq!(st.entries.len(), 2, "not the host's plot");
 }
+
+#[test]
+fn a_guests_growth_requests_go_through_the_server() {
+    use pbd_core::town_growth::tree::{Growth, GrowthAct, TREE_KIND, TreeConfig};
+    let cfg = TreeConfig::shipped();
+    let weaver = cfg.nodes.iter().position(|n| n.id == "weaver").unwrap() as u16;
+    let (mut s, mut st) = server();
+    let mut slots = Slots::default();
+    slots.give(Item::Good(pbd_core::goods::Good::PLANKS), 10);
+    slots.give(Item::Good(pbd_core::goods::Good::LOOSE_STONE), 10);
+    slots.give(Item::Good(pbd_core::goods::Good::LOG), 10);
+    let guest = joined(&mut s, &[1], slots)[0];
+    let ask = |s: &mut Server, st: &mut _, id, act: GrowthAct, arg| {
+        s.handle(
+            st,
+            guest,
+            ToServer::Request {
+                id,
+                request: Request::Growth {
+                    town: 73,
+                    node: weaver,
+                    act: act.code(),
+                    arg,
+                },
+            },
+        );
+        s.drain()
+    };
+    // Taken: the record names it in hand and goes to all.
+    let out = ask(&mut s, &mut st, 1, GrowthAct::Take, 0);
+    assert!(
+        out.iter()
+            .any(|(_, m)| matches!(m, ToClient::Accepted { id: 1, .. }))
+    );
+    assert!(
+        out.iter()
+            .any(|(_, m)| matches!(m, ToClient::Record { .. }))
+    );
+    let g: Growth = st.records.get(TREE_KIND, 73).unwrap().read().unwrap();
+    assert_eq!(g.now.as_deref(), Some("weaver"));
+    // A piece struck with an empty stash is paid from the pack.
+    let out = ask(&mut s, &mut st, 2, GrowthAct::Strike, 1);
+    assert!(
+        out.iter()
+            .any(|(_, m)| matches!(m, ToClient::Accepted { id: 2, .. }))
+    );
+    let g: Growth = st.records.get(TREE_KIND, 73).unwrap().read().unwrap();
+    assert_eq!(g.placed.get("weaver"), Some(&1));
+    // A node not open is refused.
+    let row = cfg.nodes.iter().position(|n| n.id == "row").unwrap() as u16;
+    s.handle(
+        &mut st,
+        guest,
+        ToServer::Request {
+            id: 3,
+            request: Request::Growth {
+                town: 73,
+                node: row,
+                act: GrowthAct::Take.code(),
+                arg: 0,
+            },
+        },
+    );
+    assert!(s.drain().iter().any(|(_, m)| matches!(
+        m,
+        ToClient::Refused {
+            id: 3,
+            reason: Refusal::Growth
+        }
+    )));
+}

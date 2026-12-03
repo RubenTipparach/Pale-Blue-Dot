@@ -368,32 +368,144 @@ def aqueduct_bay():
 # ---- the terraced garden tower ----------------------------------------------------------------
 
 TIERS_TOWER = 5
+TIER_M = 3.0
+
+
+def surface(m, rows, sides, inside_out=False):
+    """One smooth surface of revolution whose radius may change with the
+    angle: `rows` is a list of functions of the angle giving (radius,
+    height), foot to top. Every normal is the surface's own, from its
+    neighbours round and along, so the form is smooth across every row."""
+    rep = m.rep
+    grid = []
+    for row in rows:
+        ring = []
+        for k in range(sides):
+            a = 2.0 * math.pi * k / sides
+            r, y = row(a)
+            ring.append((r * math.cos(a), y, r * math.sin(a)))
+        grid.append(ring)
+    n_rows = len(grid)
+
+    def sub(p, q):
+        return (p[0] - q[0], p[1] - q[1], p[2] - q[2])
+
+    def cross(u, v):
+        return (u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0])
+
+    # Each column's own length along the surface, so the texels keep
+    # their size where a lobe stretches down.
+    run = [[0.0] * sides for _ in range(n_rows)]
+    for j in range(1, n_rows):
+        for k in range(sides):
+            run[j][k] = run[j - 1][k] + math.dist(grid[j - 1][k], grid[j][k])
+    rmax = max(math.hypot(p[0], p[2]) for ring in grid for p in ring)
+    idx = []
+    for j in range(n_rows):
+        row = []
+        for k in range(sides + 1):
+            kk = k % sides
+            p = grid[j][kk]
+            along = sub(grid[min(j + 1, n_rows - 1)][kk], grid[max(j - 1, 0)][kk])
+            round_ = sub(grid[j][(kk + 1) % sides], grid[j][(kk - 1) % sides])
+            # Outward: for rows that climb the outside with the body on
+            # their inner side; `inside_out` for rows whose body lies on
+            # their other side (a heap traversed from the wall over its top).
+            n = cross(along, round_)
+            if inside_out:
+                n = (-n[0], -n[1], -n[2])
+            row.append(m.vert(p, n, (2.0 * math.pi * rmax * k / sides / rep, -run[j][kk] / rep)))
+        idx.append(row)
+    for j in range(n_rows - 1):
+        for k in range(sides):
+            m.quad(idx[j][k], idx[j][k + 1], idx[j + 1][k + 1], idx[j + 1][k])
+
+
+def wobble(a, seed, amp):
+    """A smooth irregularity round the angle: three waves, fixed per seed."""
+    return amp * (0.5 * math.sin(3 * a + seed * 1.7) + 0.3 * math.sin(5 * a + seed * 2.9) + 0.2 * math.sin(7 * a + seed * 0.6))
+
+
+def lobes(a, seed, amp):
+    """Broad, rounded lobes round the angle (a tongue of leaves, not a
+    spike): two low waves, only their crests, eased in."""
+    w = 0.6 * math.sin(3 * a + seed * 1.3) + 0.4 * math.sin(4 * a + seed * 2.1)
+    w = max(0.0, w)
+    return amp * w * w * (3.0 - 2.0 * w) if w < 1.0 else amp
+
+
+def tier_r(i):
+    return 3.3 - 0.45 * i
+
+
+TOWER_TOP = TIERS_TOWER * TIER_M + 0.4
 
 
 def garden_tower():
-    """Five storeys of whitewash and timber, each a drum narrower than the
-    one under it, smooth round; round the top of each a planter terrace,
-    one lathed form with a rounded lip, its greenery the hedge texture; the
-    top a garden under the same."""
-    white = Mesh("garden_tower_white", "whitewash")
-    wood = Mesh("garden_tower_timber", "boards")
+    """A terraced garden tower: one whitewashed body that rises storey on
+    storey, each storey's wall swelling out under its top into a corbelled
+    planter shelf and drawing back in to the next, the whole wall a little
+    irregular round; out of each shelf greenery grows, tucked into the wall
+    behind it, heaped over the shelf and spilling over its lip in uneven
+    lobes that taper back under the corbel; a garden on the top. A
+    fieldstone foot flares into the ground. No part is a ring set on
+    another: the body is one surface, and the leaves grow from it."""
+    body = Mesh("garden_tower_white", "whitewash")
+    foot = Mesh("garden_tower_foot", "fieldstone")
     hedge = Mesh("garden_tower_hedge", "solaria_hedge")
+    sides = 40
+    r0 = tier_r(0)
+    surface(foot, [lambda a: (r0 + 0.55 + wobble(a, 9, 0.12), -0.3), lambda a: (r0 + 0.45 + wobble(a, 9, 0.1), 0.25),
+                   lambda a: (r0 + 0.18 + wobble(a, 9, 0.05), 0.75), lambda a: (r0 + 0.02, 1.0)], sides)
+    rows = [lambda a: (r0 + 0.04, 0.9)]
     for i in range(TIERS_TOWER):
-        r = 3.2 - 0.42 * i
-        y0 = 3.0 * i
-        body = white if i % 2 == 0 else wood
-        # Each storey swells out of the planter under it and draws in a
-        # little under its own, one smooth wall.
-        foot = y0 - (0.25 if i else 0.0)
-        lathe(body, [(r + 0.22, foot), (r + 0.06, foot + 0.45), (r * 0.97, y0 + 1.6), (r, y0 + 2.7)], 16)
-        # The planter: from the wall out to a rounded lip and back, its
-        # greenery heaped over the rim.
-        lathe(hedge, [(r - 0.02, y0 + 2.45), (r + 0.65, y0 + 2.35), (r + 1.0, y0 + 2.55), (r + 1.08, y0 + 2.85),
-                      (r + 0.95, y0 + 3.12), (r + 0.5, y0 + 3.28), (max(r - 0.42, 0.3), y0 + 3.22)], 18, hard=(1,))
-    top = 3.0 * TIERS_TOWER
-    r = 3.2 - 0.42 * (TIERS_TOWER - 1) - 0.42
-    lathe(hedge, [(r, top + 0.2), (r * 0.7, top + 0.55), (0.02, top + 0.65)], 14)
-    return [white, wood, hedge]
+        r, y0 = tier_r(i), TIER_M * i
+        rn = tier_r(i + 1) if i + 1 < TIERS_TOWER else tier_r(i) * 0.55
+        w = lambda a, i=i, amp=0.05: wobble(a, i, amp)  # noqa: E731
+        lip = lambda a, i=i: wobble(a, i + 20, 0.14)  # noqa: E731
+        rows += [
+            lambda a, r=r, y0=y0, w=w: (r + w(a), y0 + 1.2),
+            lambda a, r=r, y0=y0, w=w: (r * 0.985 + w(a), y0 + 1.9),
+            lambda a, r=r, y0=y0, w=w, lip=lip: (r + 0.25 + w(a) + 0.5 * lip(a), y0 + 2.35),
+            lambda a, r=r, y0=y0, lip=lip: (r + 0.6 + lip(a), y0 + 2.6),
+            lambda a, r=r, y0=y0, lip=lip: (r + 0.52 + lip(a), y0 + 2.75),
+            lambda a, rn=rn, y0=y0: (rn + 0.2, y0 + 2.85),
+        ]
+        if i + 1 < TIERS_TOWER:
+            rows.append(lambda a, rn=rn, y0=y0, i=i: (rn + 0.04 + wobble(a, i + 1, 0.05), y0 + TIER_M + 0.3))
+    rows.append(lambda a: (0.02, TOWER_TOP - 0.3))
+    surface(body, rows, sides)
+    # The greenery of each shelf, growing from the wall behind it: tucked
+    # into the wall and climbing it in creeping lobes, heaped unevenly over
+    # the shelf, and spilling over the lip in uneven tongues that taper back
+    # under the corbel. Nowhere the same height or width twice round.
+    for i in range(TIERS_TOWER):
+        r, y0 = tier_r(i), TIER_M * i
+        rn = tier_r(i + 1) if i + 1 < TIERS_TOWER else 0.0
+        lip = lambda a, i=i: wobble(a, i + 20, 0.14)  # noqa: E731
+        heap = lambda a, i=i: wobble(a, i + 40, 1.0)  # noqa: E731
+        spill = lambda a, i=i: lobes(a, i + 60, 1.5)  # noqa: E731
+        climb = lambda a, i=i: lobes(a, i + 80, 1.6)  # noqa: E731
+        if i + 1 < TIERS_TOWER:
+            inner = [
+                lambda a, rn=rn, y0=y0, climb=climb: (rn - 0.08, y0 + 3.0 + 1.3 * climb(a)),
+                lambda a, rn=rn, y0=y0, climb=climb: (rn + 0.06, y0 + 3.0 + 1.1 * climb(a)),
+                lambda a, rn=rn, y0=y0, heap=heap, climb=climb: (rn + 0.25, y0 + 3.1 + 0.15 * heap(a) + 0.5 * climb(a)),
+            ]
+        else:
+            inner = [
+                lambda a, y0=y0: (0.02, y0 + 3.5),
+                lambda a, rn=r * 0.45, y0=y0, heap=heap: (rn, y0 + 3.3 + 0.1 * heap(a)),
+            ]
+        rows = inner + [
+            lambda a, r=r, rn=rn, y0=y0, heap=heap, lip=lip: (0.5 * (r + 0.6 + rn) + lip(a), y0 + 3.15 + 0.3 * heap(a)),
+            lambda a, r=r, y0=y0, lip=lip, heap=heap: (r + 0.75 + lip(a) + 0.1 * heap(a), y0 + 2.8 + 0.15 * heap(a)),
+            lambda a, r=r, y0=y0, lip=lip, spill=spill: (r + 0.78 + lip(a) + 0.12 * spill(a), y0 + 2.4 - 0.9 * spill(a)),
+            lambda a, r=r, y0=y0, lip=lip, spill=spill: (r + 0.4 + 0.6 * lip(a) - 0.1 * spill(a), y0 + 2.25 - 1.0 * spill(a)),
+            lambda a, r=r, y0=y0, lip=lip, spill=spill: (r + 0.05 + 0.3 * lip(a), y0 + 2.15 - 0.9 * spill(a)),
+        ]
+        surface(hedge, rows, sides, inside_out=True)
+    return [body, foot, hedge]
 
 
 # ---- the glass dome ---------------------------------------------------------------------------
@@ -515,7 +627,7 @@ BLOCK = {
     "tall_windmill_sails": ["tall_windmill_sails", "tall_windmill_hub"],
     "solar_array": ["solar_array_panel", "solar_array_frame"],
     "aqueduct_bay": ["aqueduct_bay", "aqueduct_water"],
-    "garden_tower": ["garden_tower_white", "garden_tower_timber", "garden_tower_hedge"],
+    "garden_tower": ["garden_tower_white", "garden_tower_foot", "garden_tower_hedge"],
     "glass_dome": ["glass_dome_plinth", "glass_dome_glass"],
     "monorail_pylon": ["monorail_pylon", "monorail_saddle"],
     "monorail_beam": ["monorail_beam"],

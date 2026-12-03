@@ -334,6 +334,25 @@ def soyuz_model() -> dict:
     )
 
 
+def radiator_sheet() -> Image.Image:
+    """A radiator wing (32 x 64): a dark panel, silver heat pipes running its length from a manifold at
+    its root, a light frame; drawn in the command module's palette (owner, 2026-12-03, the orbital yard)."""
+    im = Image.new("RGBA", (32, 64), NAVY + (255,))
+    px = im.load()
+    for y in range(64):
+        for x in range(32):
+            px[x, y] = (NAVY2 if (x // 4 + y // 16) % 2 else NAVY) + (255,)
+    for x in range(2, 30, 4):                 # heat pipes
+        for y in range(4, 62):
+            px[x, y] = (LIGHT if y % 8 else WHITE) + (255,)
+            px[x + 1, y] = MID + (255,)
+    rect(px, (0, 0, 32, 4), MID)              # the manifold at the root
+    for x in range(32):
+        px[x, 1] = LIGHT + (255,)
+    frame(px, (0, 0, 32, 64), LIGHT)
+    return im
+
+
 def main() -> None:
     if len(sys.argv) != 2:
         sys.exit(__doc__)
@@ -345,6 +364,7 @@ def main() -> None:
     models = {k: obj_to_tris(src / p) for k, p in MODELS.items()}
     cupola_sheet().save(OUT / "cupola_module.png")
     soyuz_sheet().save(OUT / "soyuz_module.png")
+    radiator_sheet().save(OUT / "radiator_panel.png")
     models["cupola"] = cupola_model()
     models["soyuz"] = soyuz_model()
     # Tenebris's parts are scaled evenly by the page, as tenebris-rs scales them (rocket_fx.rs,
@@ -369,6 +389,7 @@ def main() -> None:
         " module under an orbital module). Every model is Tenebris's 2 m module size; the page scales"
         " them evenly to the game's cell, as tenebris-rs scales its own (`rocket_fx.rs`).\n"
         "- `cupola_module.png`, `soyuz_module.png`: their 64 px sheets, drawn in the command module's palette.\n"
+        "- `radiator_panel.png`: a radiator wing for the orbital yard's ships, 32 x 64, in the same palette.\n"
     )
     print("wrote", OUT)
 

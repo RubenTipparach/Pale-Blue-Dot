@@ -659,6 +659,109 @@ nothing dropped.
 goals and rewards are recommendations taken (ask only with screenshots). The
 owner's review of the Growth jobs scene is the gate.
 
+### As built (2026-12-03)
+
+The owner approved the Growth jobs tab for build on 2026-12-03 ("approved
+means build"). Built on `claude/phase-2-1`. Recommendations taken (ask only
+with screenshots) where the build had to choose:
+
+- **The rule** is `pbd_core::town_growth::tree`, pure over
+  `TreeConfig` (`assets/config/town_growth_tree.ron`, validated: parents
+  before children, every bill good a stash good, every good priced, no
+  nails) and the town's `Growth` record. Sixteen nodes: the fifteen of
+  14.2 and 14.3 and the dock (`on_water`, a harbour). Each node carries
+  its parents, people, goal, coins, reputation, the people its houses add,
+  its preset, its service, its piece count, its bill in stash goods, what
+  you bring and from which piece, and its daily output.
+- **Population** is the town's households (`town_life`) plus its built
+  houses' people. The board's standing line shows it, and the stage follows
+  it (`tree::stage_of`, `village_at` 8 and `town_at` 24), never below the
+  stage `town_life` holds (design 7).
+- **The stash lives in the `town_growth` record**, not in `town_life`:
+  `town_life` is the world's (its daily step is proposed as the world, and
+  a player's line on it would refuse that step), and the stash is filled by
+  what the player does. The record is written only as the player.
+  Workshop output and finished commissions are brought to today when the
+  player next touches the record (`Growth::daily`), so the world proposes
+  nothing on it. No back pay for the days before a town's record is first
+  written.
+- **Trade** counts every good sold to the trader (single sales and basket
+  deals); the stash takes 1 in 4 of a building good from the running total
+  per good, so single sales add up. **Jobs**: every job handed in counts
+  one. **Deliveries**: a gathering job's goods all go to the stash; a
+  parcel delivery counts towards the goal but brings no goods.
+- **Assemble jobs** are the growth record's own: an open node is an
+  ASSEMBLE row on the board, taking it makes it the node in hand (Now), and
+  its PLACE row strikes the next piece from the board, paid from the stash
+  first and the pack after. The job is not one of the economy's `Job` rows,
+  so it never takes a board slot. Pieces from `bring_from` on wait for what
+  you bring; GIVE hands it over from the pack. The last piece pays the
+  node's coins and goodwill (+10) and opens its children.
+- **Cloth, glass and iron fittings** are goods (2026-12-03, second pass):
+  rows in the goods table with icons drawn by
+  `tools/art/town_goods_icons.py`, values (5, 6 and 2 coins), and iron
+  fittings made at the forge (an iron ingot and a coal make 4). No kiln
+  or loom exists yet, so glass and cloth are bought from the town (the
+  "buy at double" option) until one does. No nails.
+- **Coins** go to the town's purse, and every `coins_per_trade` (4) coins
+  count as one trade for the goals.
+- **The workshops' daily goods** (flour, iron fittings, hides) go to the
+  stash or, by the board's SWITCH, a quarter to the player's plot chest,
+  taken with TAKE at the board.
+
+### As built, second pass (2026-12-03)
+
+- **The building on its plot (14.5).** Taking an Assemble job sets out a
+  real `building-site` of the node's preset (small size; the well as a
+  traced well) on a plot of the town plan: the first growth-layout plot
+  (`by: None`) of the node's kind (a house on a house plot, the well,
+  chapel, school and wall on a civic plot, the stall, inn, bakehouse and
+  dock on a market plot, the rest on a workshop plot), then any free plot
+  that is not a field or pasture (`town_growth::sites`). The `town_growth`
+  record keeps each node's site and cell (`sites`, optional). The player
+  strikes it with the hammer or mallet through the planner's strike path;
+  a growth site's piece is paid by the node's own bill, not the planner's
+  cost table: the world site's pieces are spread over the node's pieces
+  (`tree::pieces_for`) and each is paid stash first, pack after
+  (`Growth::place_upto`). Pieces past `bring_from` wait for what you
+  bring. The last piece finishes the node, pays its coins and goodwill,
+  and says so. Furniture slots are not counted. The board's PLACE row is
+  a debug build's only.
+- **Old saves.** A node already built by the board's PLACE gets its site
+  set out with every piece standing, so the building appears on its plot.
+  A town whose plan has no free plot keeps the node and logs it; no site.
+- **The card tree (14.4)** is a TREE button on the town plan screen: one
+  card per node with Done, Now, Open or Locked, the first unmet need
+  ("Needs 12 people (8 now)"), elbow lines to parents, drag to pan. The
+  card clicked shows its assemble rows and the coin options as buttons,
+  through the same `Shop::growth`. The mission tree's widget is bound to
+  mission chains, so the growth tree is its own small view in the same
+  stone kit and badges. No zoom buttons or Fit yet.
+- **Services wired:** the market stall gives the trader a second shelf
+  (`Trader::shelf`: it also sells goods whose town need is up to 1.5 times
+  the first shelf's limit); the smithy's town mends tools for three
+  quarters of the price (`tree::smithy_mend`). The mill's flour, the
+  smithy's fittings and the tannery's hides are the daily output. Still
+  recorded only, no system to read them yet: the inn's bed and respawn and
+  its meals, the bakehouse's bread for sale, the stable's horses (every
+  trader already sells a horse, `land-transport` design 10), the school's
+  second job, the well's free water, the chapel's bell, the wall's safe
+  nights, the dock's boats. Recommendations taken (ask only with
+  screenshots).
+- **Multiplayer:** protocol 9 (and its minimum): `Request::Growth { town,
+  node, act, arg }` for take, give, strike, the three coin options and
+  the output switch, served by the server on the town's record with the
+  player's pack (`Server::growth`, the core's `Growth::serve`), refused as
+  `Refusal::Growth`, the record sent to all. A joined player's board and
+  strike send it; the coin options are charged to the player's own purse
+  on their side first (the server holds no purses), so the server trusts
+  the payment. Taking the plot chest's goods stays local.
+
+Still not built: the tree's zoom and Fit and the selected card moving the
+view to its plot; the stash heap by the hall (needs a baked prop from
+`tools/art`, not drawn in this pass); a joined player's site pieces
+placed through the server (the pieces are records the host keeps).
+
 ## Risks / Trade-offs
 
 - **The steward is not built.** The growth process needs it. Task 2 builds
