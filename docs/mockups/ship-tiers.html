@@ -2799,9 +2799,17 @@ function shuStack(W) {
 function shuMountPlane(W) {
   const S = W.stack;
   // nose up, belly to the tank, fin out: the plane's own frame turned a quarter about x
-  const put = (p, R) => { p.rotation.set(Math.PI / 2, 0, 0); p.position.set(0, 2.2, HR + 1.3 + R); S.root.add(p); S.plane = p; kick(4); };
-  if (SHU.plane === "kestrel") withKestrel(k => { if (SHU.plane !== "kestrel" || W.stack !== S) return; const g = new THREE.Group(); k.position.z = -5.25; g.add(k); g.flames = []; put(g, 0.75); });
-  else { const p = planeMesh("orbiter"); put(p, p.R); }
+  // the plane hangs high on the tank, and the cradle's two arms meet it near its tail and near its nose,
+  // wherever its length puts them (owner, 2026-12-03: "shuttle mount shoudl be higher, the upper connector
+  // isnt connected to the shuttle")
+  const put = (p, R, L) => {
+    const y0 = 5.0; p.rotation.set(Math.PI / 2, 0, 0); p.position.set(0, y0, HR + 1.3 + R); S.root.add(p); S.plane = p;
+    const reach = HR + 1.3 + R - (R * 0.92) - HR;   // from the tank's face to the plane's belly
+    S.arms.forEach((a, i) => { a.position.y = y0 + (i ? L * 0.78 : L * 0.2); a.position.z = HR + reach / 2; a.scale.z = Math.max(0.6, reach / 1.5); });
+    kick(4);
+  };
+  if (SHU.plane === "kestrel") withKestrel(k => { if (SHU.plane !== "kestrel" || W.stack !== S) return; const g = new THREE.Group(); k.position.z = -5.25; g.add(k); g.flames = []; put(g, 0.75, 10.5); });
+  else { const p = planeMesh("orbiter"); put(p, p.R, p.len); }
 }
 function buildShuttle() {
   const W = makeWorld("shuttle"); shuField(W); shuStack(W);
