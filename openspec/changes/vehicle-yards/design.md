@@ -595,3 +595,106 @@ ship builder opens at the office and a hull is laid on the keel blocks.
 
 - **A1: the aircraft as drawn** (decision 4 stands).
 - **A2: ocean ships of whole cells, as drawn** (decision 3 stands); sloped hull pieces can still be added later without changing a saved ship.
+
+## Implementation notes (group 9)
+
+Tasks 9.1 to 9.5, and the part of 8.1 the shipyard needs (its preset in
+`blueprints.ron`, set out with `yard` on the site by the ocean rule). The
+hangar and the airship hangar, the aerial view (7.4), the gantry crane and
+the ship builder's screen are not in this step. Recommendations taken
+throughout (ask only with screenshots); the look of each stage is the
+desktop session's playtest (9.6).
+
+- **The preset in data.** `blueprints.ron` gains `yards`, one row a yard:
+  `(id: "shipyard", kind: Shipyard, basin_cells: 10, basin_rows: 5,
+  basin_layers: 7, coping_layers: 1, walk_layers: 3)`, read by
+  `building::shipyard::YardPreset` and validated on load (a basin at least
+  4 by 3 with odd rows, so the keel blocks have a middle row; depths above
+  zero; a walk every two layers or more). No number of the yard is in
+  code.
+- **Where each piece goes.** The blueprint is drawn on the planner's plan
+  grid and laid on the planet's cells by `PlanCells`, its origin and turn
+  the site's chart, as a house is:
+  - the **basin** is `Rect(10, 5)`, about 27 by 10 m between cell middles
+    (28 by 13 m to its edges); its **seaward end** is the last cell of each
+    row at plan `+x` (5 cells), the bank of earth that holds the sea back;
+  - the **coping** is the ring of cells round the basin but for the
+    **mouth**, the ring cells beside only the seaward end: the sea the yard
+    opens onto, and where `yard_site` looks for the ocean;
+  - the basin's floor is `basin_layers` under the sea's first air layer
+    (layer `sea - 7`), the coping `coping_layers` over it (`sea + 1`);
+  - the ground of every footprint cell is read when the site is set out and
+    kept in the site's `shipyard` plan (`ShipyardPlan { preset, sea,
+    ground }`), beside `yard: Some(Shipyard)`: what is dug is fixed then.
+- **The pieces, stage by stage** (`Shape::Yard { cell, across, layer,
+  part }`, a new piece shape appended to `Shape`; its slot names the part,
+  so a saved piece's id is stable):
+  1. **Clear the dig site**: a `Dig` piece for every layer of every basin
+     cell but the seaward end, from the floor up to its ground, and every
+     coping layer over the coping. Listed top layer first, landward first.
+     With the shipped preset on ground one layer over the sea, 8 layers a
+     cell: 360 basin cells, plus the coping's (20 on a test coast whose long
+     copings stand two over the sea: 380 in all).
+  2. **Build the yard**: the caisson `Gate` on the middle row's seaward
+     edge (1); the seaward bank's `SeaCut` pieces, dug from the top down
+     behind it (5 cells, 8 layers on that ground: 40); the `DockFloor` (50);
+     a stepped `DockWall` on every edge between the basin and the coping
+     (one piece floor to coping: 47); the `KeelBlock`s down the
+     middle row but its seaward cell (9); a `CraneRail` on each long coping
+     cell but the office's (19); the `PumpHouse` at the landward end and the
+     `Office` at the near corner of a long side (1 each): 168 in all on that coast.
+  3. **Build the scaffolding**: a `Scaffold` bay for each basin cell on a
+     long side (20, both sides), staging from the floor to the coping with
+     a board walk every `walk_layers` (3) layers, the building planner's
+     own `scaffold` (its poles, boards, rope collars and ladder), the
+     boards standing out from the dock wall into the basin.
+- **The stage rule** is `building::yard`, one rule for single player and
+  the server: `stage(pieces, built)` is the first stage with a piece not
+  built (a site with none is done); `may_build` refuses a stage 2 piece
+  while any dig piece remains ("Finish clearing first"), a stage 3 piece
+  while stage 2 is unfinished ("Finish the yard first"), a seaward bank
+  cell before the gate stands ("Build the gate first"), a floor or wall in
+  a seaward cell before its bank is dug ("Dig it out first") and a keel
+  block before its floor ("Lay the floor first"). The dig's order (top
+  layer first, landward first) is the order the pieces are listed, offered
+  and pointed to; it is not a refusal, since the pick can only reach the
+  exposed cell. `yard::working` is true only when every piece is built and
+  the stage is `Done`.
+- **The sea is kept out by the order, not the water rule.** The seaward
+  bank is no stage 1 piece, and none of it may be dug before the gate
+  stands, so whatever order the player digs in, the basin is never open to
+  the sea first. The gate as a barrier to the water (flooding and pumping
+  the dock) is task 5.3's.
+- **Dig pieces are dug as any cell is** (`dig`): the pick's break time and
+  tier, and the cell's own goods, finds and drops to the pack, through the
+  durable edit path; when the dug cell is a dig piece of a shipyard site,
+  the piece's record is written after it with the hands as they stand. A
+  dig piece the stage rule refuses is not dug, and the refusal is said. A
+  dig piece whose cell is already air (a cave, or a cell the player dug
+  before the site) is recorded with F, at no cost; F on a solid one says
+  "Dig it with a pickaxe".
+- **Structure pieces and bays** are struck with the mallet or a hammer from
+  the pack's goods, as a house's pieces are, through the same strike, its
+  tools by the piece's row.
+- **Costs** (`building_costs.ron`, `yards`; first guesses): a dug cell
+  nothing; a cell of dock floor 4 stone and 2 gravel; a dock wall 12 stone
+  and 2 cement; the caisson gate 12 log, 24 planks, 6 iron ingots and 2
+  rope; a keel block 2 log and 2 planks; a cell of crane rail 2 iron ingots
+  and a plank; the pump house 16 stone, 6 planks, 2 iron ingots and 2
+  cement; the office 16 planks, 6 log and 6 stone; a scaffold bay 6 planks
+  and a rope. The stone pieces are struck with the mallet, the timber and
+  iron ones with a hammer.
+- **What is drawn.** Dug cells are the ground's own hole and draw nothing;
+  a dig piece ready to dig is shown by the ghost as a tinted slab on its
+  cell's top. The floor, the stepped walls and the rails on their
+  sleepers are cut in code (the planner's pieces, and a rail spans two
+  points); the caisson gate, the keel blocks, the pump house and the office
+  are baked models added to `tools/art/wall_props.py`'s set
+  (`wall_props.glb`), each lit by the field as the terrain is. These four
+  models are modest first cuts, to be judged in the playtest.
+- **The panel** names the stage and its count from the locale file: "Clear
+  the dig site 12/380", "Build the yard 30/168", "Build the scaffolding
+  4/20".
+- **Saves.** `Shape::Yard`, `SiteBody::shipyard`, the costs' `yards` and
+  the presets' `yards` are additions; every site and piece saved before
+  reads unchanged, and no shipyard site was ever saved before this.
