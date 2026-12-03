@@ -25,7 +25,7 @@ use bevy::asset::RenderAssetUsages;
 use bevy::math::{DQuat, DVec3};
 use bevy::mesh::{Indices, PrimitiveTopology};
 use bevy::prelude::*;
-use pbd_app::field_light::{LitByField, LitLikeTerrain, RoomLights};
+use pbd_app::field_light::{Faded, LitByField, LitLikeTerrain, RoomLights};
 use pbd_core::garden_ring::{self as ring, Buf, Deck, DeckMat, HullMat, Spec, Thing};
 use pbd_core::settlement::pieces::{LightKind, RoomLight};
 use pbd_core::tree_kit::{self, Species};
@@ -43,6 +43,8 @@ const TREE_SCALE: f32 = 0.85;
 const GREEN: Color = Color::srgb(0.886, 1.0, 0.353);
 /// The stations' turns set apart, radians each.
 const PHASE: f64 = 0.37;
+/// The full station's cross-fade with its far mesh, s.
+const FADE_S: f32 = 0.6;
 /// The landing whose world wears the rings, by its id.
 const SOLARIA: &str = "solaria";
 /// Solaria's generators are 3000 and up, under 4000.
@@ -87,6 +89,9 @@ struct Built {
     night: bool,
     /// The station the full one stands at, and where its lights were packed.
     near_at: Option<usize>,
+    /// How far the full station has faded in over its far mesh, 0..1: a
+    /// cross-fade of [`FADE_S`] each way, never a cut (`detail-fade`).
+    weight: f32,
     lights_at: Option<(usize, DVec3, f64)>,
 }
 
@@ -378,6 +383,7 @@ fn spawn(world: &mut World, spec: &Spec, bufs: Bufs) -> Built {
         glow,
         night: false,
         near_at: None,
+        weight: 0.0,
         lights_at: None,
     }
 }
@@ -659,6 +665,23 @@ fn place(
         .min_by(|a, b| a.1.total_cmp(&b.1))
         .filter(|(_, d)| warming || f64::from(*d) < spec.full_within_m)
         .map(|(k, _)| k);
+    // the full station cross-fades with the far mesh where it stands: out
+    // from the one it leaves, then in at the next
+    let step = world
+        .get_resource::<Time>()
+        .map_or(1.0, |t| t.delta_secs() / FADE_S);
+    if warming {
+        built.near_at = nearest;
+        built.weight = 1.0;
+    } else if built.near_at == nearest {
+        built.weight = (built.weight + step).min(1.0);
+    } else if built.near_at.is_some() && built.weight > 0.0 {
+        built.weight = (built.weight - step).max(0.0);
+    } else {
+        built.near_at = nearest;
+        built.weight = 0.0;
+    }
+    let weight = built.weight;
     for (k, &(root, far)) in built.roots.iter().enumerate() {
         let on = k < at.len();
         set_shown(world, root, on);
@@ -670,19 +693,22 @@ fn place(
             tr.translation = to_render(p);
             tr.rotation = t.as_quat();
         }
-        set_shown(world, far, Some(k) != nearest || warming);
+        let mine = built.near_at == Some(k);
+        set_shown(world, far, !mine || weight < 1.0 || warming);
+        let faded = if mine && !warming { weight } else { 0.0 };
+        world.entity_mut(far).insert(Faded(faded));
     }
-    set_shown(world, built.near, nearest.is_some());
-    let Some(k) = nearest else {
-        built.near_at = None;
+    let Some(k) = built.near_at else {
+        set_shown(world, built.near, false);
         return;
     };
+    set_shown(world, built.near, weight > 0.0);
+    world.entity_mut(built.near).insert(Faded(1.0 - weight));
     let (p, t) = at[k];
     if let Some(mut tr) = world.get_mut::<Transform>(built.near) {
         tr.translation = to_render(p);
         tr.rotation = t.as_quat();
     }
-    built.near_at = Some(k);
     // the windows lit while the station is in Solaria's shadow
     let along = p.dot(sun);
     let night =

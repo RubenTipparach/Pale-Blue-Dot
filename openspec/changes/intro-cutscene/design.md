@@ -2116,6 +2116,37 @@ also needs Fire and is a trunk leaf.
       1 g toward the floor; the stations' circle clears the planet and its
       air and the camera's path by its radius.
 
+       **Built (2026-12-02).** As designed, with these findings:
+       - The deck: 532 x 19 columns, 962 orchard trees and 132 lamps
+         (`Deck::lay`), meshed with the hull, hub and far mesh in about
+         60 ms on a thread; the stations spawn in 3 ms. The cell tests pin
+         the arc round the ring at exactly 2.833 m, the chord at 2.83298 m,
+         a neighbour across at 2.833 m and the rows at 2.4534 m, the wrap
+         closing with no seam; the spin test pins one turn at `DAY_S / 2`
+         and the deck's pull at 1 g toward the floor.
+       - The field-lit material draws no emissive map, so the windows' glow
+         is a layer of its own: the hull's mesh again, 4 cm proud along its
+         normals, unlit and additive in `ring_hull_glow`, shown while the
+         station is in Solaria's shadow.
+       - The full station cross-fades with its far mesh over 0.6 s through
+         the terrain's screen-door mask (`Faded`) as the camera crosses
+         3 km: the first pass cut from one to the other in a frame.
+       - In the cutscene the camera comes down past 7,600 m 177.0 s into
+         the voyage at about 3.5 km/s, so the nearest station passes in
+         under a second (`intro-209.3` to `intro-209.8`), the wheel with
+         the planet behind it; the other eleven stand round the planet as
+         small rings.
+       - Stills (`PBD_RINGS_VIEW`, a `--generator 3003` launch, M4 Max, fast
+         build, 2880 by 1800 scaled to 1440 by 900):
+         `docs/screenshots/intro-engine/rings-{orbit,close,side,inside}-{day,night}.png`;
+         the cutscene's own frames `e2e-*.png` beside them.
+       - Not right yet: by day the station seen from outside reads dark
+         and teal against the mockup's pale ceramic (by night, and inside
+         by day, it reads as the mockup does); the hull casts no shadow on
+         the deck (the terrain's cascades do not reach 2.8 km up); the far
+         stations' windows do not glow at night; the cutscene holds the
+         clock, so the stations stand still while it plays.
+
 27. **Every world on the route built before the voyage plays** (the owner's
     "warm up the LOD stuff before cutscenes start so that it plays
     seemlessly"; the cutscene's goal, design 23e: no frame over 33 ms).

@@ -942,8 +942,8 @@ impl Spec {
         };
         for (mat, b) in self.mesh_hull(96, false) {
             let c = match mat {
-                HullMat::Hull => [1.0, 1.0, 1.0, 1.0],
-                HullMat::Glass => [0.34, 0.5, 0.52, 1.0],
+                HullMat::Hull => [0.82, 0.86, 0.8, 1.0],
+                HullMat::Glass => [0.3, 0.44, 0.44, 1.0],
                 HullMat::Iron => [0.55, 0.55, 0.52, 1.0],
             };
             out.append(&tint(&b, c));
