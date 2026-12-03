@@ -3002,6 +3002,15 @@ stroke never happened on today's planet).
   than 6 C under it). The game's look is unchanged; the playtest in the
   desert is the desktop session's.
 
+### The bedroll lies centred on its hex (owner, 2026-12-03)
+
+The owner: "bedroll needs to be centered on a hex". Laying the bedroll
+keeps the ground point found a step ahead, then moves it along the
+ground to the centre of the finest cell under it, at the same height, so
+it sits on a hex as a station does. Its heading still faces away from
+the player. Where the fine tier is not resident the point is left as
+found.
+
 ### Sleep at any hour, the hours picker, the first night to midnight (owner, 2026-12-02)
 
 The owner: "F should sleep in bedroll", "any time I can sleep not just

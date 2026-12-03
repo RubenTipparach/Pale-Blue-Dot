@@ -673,7 +673,7 @@ fn lay_bedroll(
         info!("SURVIVAL bedroll refused: no ground ahead");
         return;
     };
-    let at = o.to_world(ground);
+    let at = on_cell_centre(&contact, o.to_world(ground));
     if places::lay_bedroll(&mut save, &mut hotbar.0, at, heading) {
         info!("SURVIVAL bedroll laid");
         did.write(pbd_app::missions::Did::new(
@@ -682,6 +682,23 @@ fn lay_bedroll(
             1,
         ));
     }
+}
+
+/// `at` moved to the centre of the hex it lies on, at the same height
+/// (owner, 2026-12-03: "bedroll needs to be centered on a hex"). Unmoved
+/// where the fine tier is not resident.
+fn on_cell_centre(
+    contact: &PlanetContact,
+    mut at: pbd_core::world_frame::WorldPos,
+) -> pbd_core::world_frame::WorldPos {
+    let Some(cell) = contact.finest_record(at.pos.as_vec3().normalize_or(Vec3::Y)) else {
+        return at;
+    };
+    let Some(centre) = Vec3::from_slice(&cell.direction_height[..3]).try_normalize() else {
+        return at;
+    };
+    at.pos = centre.as_dvec3() * at.pos.length();
+    at
 }
 
 /// MEASUREMENT (`intro-cutscene` design 23o, the first sleep played through):
