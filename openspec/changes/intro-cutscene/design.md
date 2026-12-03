@@ -2138,8 +2138,11 @@ also needs Fire and is a trunk leaf.
          small rings.
        - Stills (`PBD_RINGS_VIEW`, a `--generator 3003` launch, M4 Max, fast
          build, 2880 by 1800 scaled to 1440 by 900):
-         `docs/screenshots/intro-engine/rings-{orbit,close,side,inside}-{day,night}.png`;
-         the cutscene's own frames `e2e-*.png` beside them.
+         `docs/screenshots/intro-engine/rings-{orbit,close,side,inside}-{day,night}.png`
+         (by day on a station with the sun 50 degrees off its axis: on the
+         axis it grazes every wall and the deck); the cutscene's own frames,
+         every world, `e2e-*.png` beside them, on the branch with
+         Metropoline's ecumenopolis (4004).
        - Not right yet: by day the station seen from outside reads dark
          and teal against the mockup's pale ceramic (by night, and inside
          by day, it reads as the mockup does); the hull casts no shadow on
@@ -2227,6 +2230,10 @@ also needs Fire and is a trunk leaf.
          4 GB more resident memory through the voyage (6.1 to 6.5 GB
          against 2.1), freed as each goes in; the warm-up is 25 s against
          8, most of it Metropoline's city.
+       - On the branch with Metropoline's ecumenopolis (4004, no towns to
+         lay), one run with the stills taken: the warm-up is 11.4 s (all
+         five built in 8.8 s), frames over 33 ms at the switches 1, 1, 0, 1,
+         0 (worst 41 ms), RSS 6.8 GB at play and 7.6 GB at its peak.
 
 ## Open questions (recommendations taken, ask only with screenshots)
 
