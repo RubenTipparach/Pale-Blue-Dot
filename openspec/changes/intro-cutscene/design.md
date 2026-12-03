@@ -1835,6 +1835,122 @@ also needs Fire and is a trunk leaf.
        `preview-solaria-towns-{ground,1km}.png`), and the aqueduct's is
        reframed on the arcade (`preview-solaria-towns-aqueduct.png`).
 
+       **Metropoline the ecumenopolis (4004), designed (2026-12-02).** The
+       owner: "Every inch of metropoline should be some kind of building",
+       "Metropolinesl is an ecumonopolis"; and on the round-3 preview (green
+       grassland with trees under a brown sky) against M41 version 25's
+       METROPOLINE tab: "I looked at the history you had it right", then
+       "But you changed it for some reason". The target is that tab
+       (decision 24): from 1 km at night towers packed edge to edge to the
+       horizon, small amber windows, near-black ground, no gaps and no
+       green; by day thin towers rising out of a thick tan-brown fog; on
+       the street a paved plaza, tall glass towers with amber window grids,
+       skyways between them and lamps lit at the head; from orbit a dark
+       globe with amber patches and a thin brown limb. Found on 4003: eight
+       cities of about 480 medieval towns, green fields and trees between
+       them. Nothing of the mockup's JS is ported; its look is the brief.
+
+       - **A new generator, Metropoline v4, 4004**: 4002's ground (heights
+         unchanged, a test) with `TerrainConfig::ecumenopolis:
+         Some(Ecumenopolis::METROPOLINE)` and no `cities`. 4003 is carried
+         untouched beside it and stays pinned. `None` on every Tenebris
+         version and every other world, so no other top block moves.
+       - **Every land top is paved**: `top_material` makes every dry top
+         (over the sea, off the rivers) `Stone`, so no grass, sand or snow
+         is left; 4004's biome sheets are all `basalt_wastes`, whose stone
+         is dark hex-set paving, and the far ground fades to that sheet's
+         mean, so from orbit the land is dark grey city, never green. Its
+         flora roster is `Barren` with no tree density (no tree, cactus,
+         tuft or flower on its land).
+       - **Seas (recommendation taken, ask only with screenshots)**: the
+         seas and the rivers are kept, as the city's reservoirs and
+         canals: the ground under them is 4002's, so the sea and its
+         shores need no new term, and a dark sea between lit coasts reads
+         as a coastline from orbit. Every dry cell is built on or paved.
+       - **No towns**: the site survey lists no site on an ecumenopolis
+         (the medieval towns, roads and their far lights are gone); all
+         of its building is the city below.
+       - **Lots on the grid**: a building stands on a lot, a lattice point
+         three levels over the finest (level 9 on 4004: points 8 cells,
+         about 22.7 m, apart), and covers the cluster of fine cells within
+         `k` steps of it (k 2 or 3), so a block's walls follow the
+         cluster's zigzag outline on the real cells. The nested lattice
+         puts the fine grid's axes along the lot's lines to its
+         neighbours: the model is turned so its axis is the direction to
+         the lot's first neighbour, and scaled across by the local cell
+         width (the sphere's spread). Between lots is one to three cells
+         of street, and the triangle between three lots a small plaza.
+         Which building, its turn and its lamps follow from the world's
+         seed and the lot's canonical address, so the same seed lays the
+         same city; derived, never saved.
+       - **What stands** (`pbd_core::ecumenopolis`, the shares generator
+         data): hab blocks are the bulk (24 to 60 m, k 2 or 3); glass
+         towers (72 to 186 m, k 3) by a district field, denser in its
+         cores; spires (204 and 282 m, k 4 and 5) on lots that are also
+         level-6 points, by chance, whose six neighbouring lots are left
+         as their plaza; skyways (a six-sided tube) between two
+         neighbouring towers both over 60 m, at a height from the pair's
+         seed; a street lamp on a share of the plazas. Not on a lot any
+         of whose cluster's corners is water.
+       - **Baked**: `tools/art/metropoline_props.py` writes
+         `assets/models/props/metropoline_props.glb` and its table: ten
+         prototypes (four hab blocks, four towers, two spires), each one
+         loft up the k-cluster's zigzag outline (sections scaled about the
+         centre, so a taper, a chamfer or a setback continues the same
+         faces), split by texture (podium, glass or hab panels, the fin
+         texture on every other edge of a tower's shaft, crown, roof);
+         normals hard only at the outline's real corners, a needle lathed
+         smooth; plus the lamp (one tapering shaft flaring into its hood)
+         and the skyway's tube, a metre long, set from wall to wall (what
+         spans two points may be placed by code). Each building's foot
+         carries a plinth twelve metres down in its podium texture, so a
+         lot on a slope stands on its highest corner with no gap under it.
+         Fins and window grids are the textures', never boxes.
+       - **Textures**: `tools/art/metropoline_city_art.py` draws the game's
+         copies of decision 24's tiles from `metropoline_art.py`'s own
+         tile rules into `assets/textures/settlement` with manifest rows:
+         each wall texture four storeys across and eight high (128 by 256
+         px, 12 by 24 m), its lit windows picked per storey by a hash so
+         the storeys do not repeat, and a `_glow` twin that is black where
+         unlit.
+       - **Drawn in chunks, merged** (the cost): a chunk is the lots whose
+         nearest level-5 point (about 362 m apart) is its centre; within
+         `shown_m` (1,400 m) of the eye a chunk's buildings, lamps and
+         skyways are laid and merged on a thread into one mesh per
+         texture, so a chunk is about ten draws and the city in view a few
+         hundred, with no entity per building. A chunk fades in and out
+         through the terrain's screen-door (`Faded`), never pops; all of
+         it goes on a switch of world. Lit as the terrain is (`LitByField`,
+         `LitLikeTerrain`).
+       - **Windows lit at night**: a field-lit mesh under a `GlowsAtNight`
+         root carries a flag in its row (`look.w`), and `field_lit.wgsl`
+         adds its material's emissive (the `_glow` twin) by the night's
+         share (`1 - daylight`), so the windows burn at night and not by
+         day; no other mesh's look changes (the saucer's emissive stays
+         dropped as before).
+       - **The far city at night**: the far-lights uniform's spare lanes
+         carry a city field (`night.y` its brightness, `z` its points'
+         spacing, `w` the distance it is gone within): on an ecumenopolis
+         the terrain pass lights every dry pixel at night with points on a
+         3D hash grid, thinned and blotched by a district noise and
+         averaged where a pixel holds several, amber, gone near the eye
+         where the buildings' own windows are. From orbit the night side
+         is amber patches over a dark globe.
+       - **The air is 4003's**: the brown fog, the minimal cloud and the
+         thin shell move to 4004 in `world_looks.ron`, with the sheets;
+         `intro_worlds.ron` names 4004.
+       - Tests: 4004 carried, its heights 4002's, its tops pinned, every
+         dry top paved; 4003 unchanged; no site on 4004; the same seed lays
+         the same lots; no two lots' clusters overlap; a lot is never on
+         water; the baked models are in the file with manifest rows.
+       - Previews (an M4 Max, fast build): `preview-metropoline-{orbit,1km,
+         ground}.png` and the three with `-night`, 1440 wide; draw calls
+         and frame times at 1 km and on the ground.
+       - Not in this step: the arcology, the elevated way, aircraft
+         lights on the spires, light-field lamps (the lamps' heads glow,
+         the street round them is not lit by them), walking into a
+         building (its solids are not the walker's).
+
 ## Open questions (recommendations taken, ask only with screenshots)
 
 - Bedroll recipe: 6 fibre (recommended) or fibre and a hide.
