@@ -2608,6 +2608,152 @@ also needs Fire and is a trunk leaf.
         at half the width in texels, so the bar keeps its margins and grows
         a row where it must (at most five).
 
+31. **Round 6 (light): the planet's shadow, the far worlds' colour, the city's
+    light on the saucer** (the owner on the first video recorded in the
+    game, 2026-12-03). Written before the code; what was found is under
+    each, and what was measured is added as it lands.
+    - **The planet's shadow** (owner: "Ship abruptly transitioning to
+      sunlight. Need to factor in umbra and penumbra of the planet and
+      gradually transition ship out of the shadow of the planet. This
+      special sun light case will need to be factored in for orbital
+      rockets in the future. It is important we get this right").
+      - Found, in the recording's log and its frames (a 22:00 camp, the
+        climb out of Tenebris's night side). At 51.4 s the saucer passes
+        600 m over the sea and its near copy (lit as the terrain is) gives
+        way to its far copy (lit by the scene's sun times
+        `system::sunlight_past`): the near copy's sun is cut at its own
+        local horizon, the ground's rule, so it was dark; the far copy's
+        share of the star was already 1.00, since from 600 m over a 4.8 km
+        world the true horizon is 27 degrees under the local one. The
+        saucer went from dark to full sun in one frame. The far copy then
+        crosses Tenebris's shadow and back (57.9 to 58.5 s and 61.4 to
+        61.9 s): a true penumbra, but 0.5 s at about a kilometre a second
+        and with no air at the planet's edge. The garden rings have the
+        same local-horizon cut: a station past the terminator but out of
+        the shadow takes no sun (`InOrbit`, design 28).
+      - **One rule for anything over a world** (`pbd_core::eclipse`): the
+        light of the star a point sees past a world, per colour channel,
+        1 for the whole disc above the air. The star is a disc of its
+        angular radius; the world a disc of its own (`asin(R / d)`), so
+        the share of the star's disc it hides gives the umbra and the
+        penumbra (two discs on the sky, the overlap exact, as
+        `sunlight_past` does). Round that disc, the world's air: the sky
+        between the world's limb and its shell's (or the whole sky round
+        a point inside the shell) is cut into bands by angle from the
+        world's centre, each band's overlap with the star's disc taken
+        exactly, and each band's light is the transmittance of a ray at
+        its middle through the air (`exp(-tau * column)`; the column
+        integrated along the ray through the shell, the density the sky's
+        own, `exp(-h / (0.22 shell))` tapered over its last band; `tau`
+        the sky's zenith depths `SKY_TAU + SKY_TAU_M`, so a grazing ray
+        is reddened as the sunset is). So the star comes out from behind
+        the world red and dim and whitens as it clears the air, and the
+        penumbra is as wide as the star's disc and the air together. A
+        world with no air has the bare discs. The ground does not use it:
+        the terrain and everything lit like it keep the local-horizon cut
+        and `sun_air` exactly.
+      - **Who takes it**: a field-lit root marked `field_light::Aloft`
+        (the saucer's near copy), or `InOrbit` (the stations). Its rows
+        carry the rule's colour (two new vec4s in the row, `aloft`; zero
+        on every other row, which takes the shader's path as it was), and
+        for them the shader takes the row's light in place of the local
+        horizon's cut and of `sun_air` (the star above the air,
+        `SUN_NOW / SUN_NORM`, times the rule); the cascades are read only
+        while the sun is over the local horizon. The far copy's base colour
+        takes the same rule's colour, so the two copies agree at 600 m;
+        `Voyage::sun_on_saucer` takes it too, against the nearest world
+        of whichever system the saucer is in (it was Tenebris's only).
+        A rocket or a craft out of the air takes it by carrying `Aloft`.
+      - **The lighting spec.** This is a lighting rule, not a cutscene's:
+        it goes into `openspec/specs/planet/light` ("The sun over a world
+        is the share of its disc the world and its air leave") in the
+        commit that builds it and its tests, and its delta stands in this
+        change's spec until then. It is not `lighting-model`'s, which is
+        the ground's sun and sky and keeps them.
+      - Tests (`pbd-core`): full sun, the umbra, the penumbra's share
+        moving smoothly and never backwards across the shadow's edge, the
+        air reddening it (red before blue), the airless world with the bare
+        discs, and the same shadow round a world off the origin.
+      - The saucer's speed is the route's: at about a kilometre a second
+        the air and the star's disc together still give the climb only a
+        second or two of change. Written down, not changed here.
+    - **The far worlds in their own colours** (owner: "Planet using fake
+      stand in texture from far away that doesn't match actual planet color
+      shading at all. We need to bake the planet atlas as a texture and use
+      that as albedo of planet material from a distance. Not make up pixel
+      art textures. Pixel art is placeholders only.").
+      - Found: far off, Tenebris, Sequoia, Necromoria, Solaria and
+        Metropoline are spheres in `map_<world>.png`, 128 by 64 texels
+        drawn nearest (`tools/art/world_maps.py`): every land texel its
+        biome's tile (0, 0) whatever its top block is, the sea one colour
+        picked by hand per world, Sequoia's made from generator 1001
+        where the cutscene visits 1003, lit by the scene's 15,000 lux sun.
+        Sequoia's sea, picked as (42, 102, 85), reads mint; the engine's
+        own sea there is near black-green (`deep_color` (0.006, 0.034,
+        0.024)).
+      - **Baked from the world itself** (`pbd_app::body_albedo`): for each
+        texel of a 1024 by 512 map laid as Bevy's sphere lays it, the
+        ground the world map reads (`pbd_core::map::base_texel`: altitude,
+        biome, top block), coloured by the world map's own rule
+        (`world_map::Palette`, each top block in its tile's mean from the
+        sheets the world draws with, read from `world_looks.ron`; Tenebris
+        its own) and the sea by its depth in the world's own water
+        (`shallow_color` to `deep_color`, as the water draws it). Linear
+        filtering with a mip chain, not nearest. Baked on threads when the
+        cutscene starts (every world it visits, while the black hold
+        builds them) and, for the catalog's bodies that have a generator
+        (Tenebris, Sequoia), when the sky first draws them. The hand-made
+        maps of those worlds (`map_home`, `map_*_v1`, `map_sequoia`,
+        `map_necromoria`, `map_solaria`, `map_metropoline`), the
+        `world_maps.py` that made them and its `body_map` example go. The
+        catalog's other bodies, which have no generator, keep their M1
+        maps as placeholders.
+      - Measured when built: the bake's time per world and the textures'
+        memory.
+    - **The far world gives way to the near one in a fixed time** (owner:
+      "make sure the fade in happens when you cross a threshold, fade ins
+      have a fixed time, not distance based for graident"). Today the far
+      sphere is hidden and the engine's planet drawn in the same frame the
+      camera comes within `VISIT_RADII` (6 radii). Now, as the detail fade
+      does (`detail-fade`, "a fade is a moment in time, never a place"):
+      - when a visit begins (the camera crosses into it and the world is
+        in place) the far sphere, drawn a little over the world's highest
+        ground so it covers the planet behind it, leaves through the
+        terrain's screen-door mask over `lod_fade_s` (1 s) of the
+        cutscene's clock, and is gone;
+      - when the camera crosses the moment `lod_fade_s` before the visit
+        ends, the far sphere comes back over the planet the same way, and
+        is whole when the engine's planet is switched away;
+      - nothing is ever drawn half-faded by where the camera is, and the
+        clock's hold (a world not yet in place) holds the fade with it.
+      Shown by a frame sequence of each.
+    - **Metropoline's lit city lights the saucer** (owner: "Also fix
+      lighting on saucer so it's getting lights from these well lit
+      buildings").
+      - Found: in the run the saucer's near copy is lit by the field, and
+        the city's windows are emissive only (`GlowsAtNight`): they light
+        nothing, so a dark saucer flies among bright towers.
+      - **The city's glow from below**: a city at night is a surface
+        glowing with a mean radiance `L` (its windows' glow over its
+        ground). Over a world covered by it, the light a point at `d` from
+        the centre takes from it is `pi L (R / d)^2` (a glowing sphere):
+        all of it among the towers, a quarter at two radii, falling as the
+        square of the distance in open space. It is taken times the
+        night's share at the point under it (the windows burn by it) and
+        the share of dry lots round that point (no city over the sea, so
+        none over the sea). `L` is measured, not tuned by eye: the `_glow`
+        maps' mean in linear light times the windows' gain (`GLOW`), times
+        the walls' area over the ground's from the city's own lay, times
+        the share of a wall's light that leaves its street.
+      - Aloft rows carry it (`aloft[1]`), and a surface takes `base L
+        (R/d)^2` weighted from below (one facing down, a half facing
+        across, none facing up). Nothing on the ground changes; the
+        towers do not light themselves twice.
+    - Stills: the climb at the shadow's edge (a sequence), each far world
+      beside its close look, the far-to-near cross-fade (a sequence), and
+      the saucer in Metropoline's run, before and after
+      (`docs/screenshots/intro-engine/r6-light-*`).
+
 ## Open questions (recommendations taken, ask only with screenshots)
 
 - Bedroll recipe: 6 fibre (recommended) or fibre and a hide.

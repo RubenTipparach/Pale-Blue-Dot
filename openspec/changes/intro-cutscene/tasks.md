@@ -282,3 +282,26 @@ now." Written up in the design before code.
 - [ ] 30.11 The owner's look at the round-6 video (the coordinator records
   it once the three round-6 agents have landed).
 
+
+## 31. Round 6: light (design 31)
+
+- [ ] 31.1 `pbd_core::eclipse`: the star's light past a world and its air,
+  per channel; tests (full sun, umbra, a smooth and monotonic penumbra, the
+  air reddening it, airless, a world off the origin).
+- [ ] 31.2 `field_light::Aloft` and the rows' `aloft` vec4s; `InOrbit`
+  takes it; `field_lit.wgsl` uses it for those rows only, the ground's
+  path unchanged; a test of the row and of the shader's layout.
+- [ ] 31.3 The saucer: near copy `Aloft`, far copy's colour and
+  `Voyage::sun_on_saucer` from the same rule; the requirement moved into
+  `openspec/specs/planet/light`.
+- [ ] 31.4 `pbd_app::body_albedo`: the far worlds' maps baked from their
+  generators, sheets and water at 1024 by 512 with mips; the far spheres
+  and the catalog's Tenebris and Sequoia drawn in them; the hand-made maps,
+  `world_maps.py` and `body_map` removed; bake time and memory measured.
+- [ ] 31.5 The far sphere's screen-door cross-fade with the engine's planet
+  over `lod_fade_s` of cutscene time at a visit's start and before its end;
+  a frame sequence of each.
+- [ ] 31.6 The city's glow on aloft rows (`L` measured from the glow maps
+  and the city's lay); Metropoline's run before and after.
+- [ ] 31.7 Stills (`docs/screenshots/intro-engine/r6-light-*`) and the
+  owner's look at them.
