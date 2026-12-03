@@ -2888,6 +2888,52 @@ also needs Fire and is a trunk leaf.
       the saucer in Metropoline's run, before and after
       (`docs/screenshots/intro-engine/r6-light-*`).
 
+32. **Metropoline's traffic, mocked up for the owner (M42)** (the owner,
+    2026-12-03: "if you can make a document mocking up various shuttles and
+    flying cars and frieghters in metropoline I would appreciate it, so I can
+    look them over and adjust", and "traffic pattern on metropoline should be
+    grid like btw"). A mockup only; no game code changes with it.
+    - **Where it lives.** A new page, M42 Metropoline Traffic
+      (`docs/mockups/metropoline-traffic.html`,
+      https://claude.ai/artifact/3gQqRtGcRxw1tuJch5qCKU). No existing
+      mockup covers a city's flying traffic: M21 is rockets, M24 is chibi
+      aircraft over hex hills, M38 is ground transport, and M41 shows
+      Metropoline but the owner asked for it to stop changing.
+    - **What it shows.** Four lineups on a tower-top deck (Shuttles, Flying
+      cars, Couriers and haulers, Freighters) and a Traffic scene. The five
+      ships the game flies today (design 29's shuttle, courier, hauler,
+      lifter and liner) are loaded from `metropoline_ships.glb` with their
+      own texture, marked "In the game now", each with a Redraw look (the
+      same hull, a rounded nose, a canopy for the liner's flat pale patch,
+      lighter plating: the owner found them crude up close, dark
+      silhouettes). Beside them, 18 new designs: three shuttles, six flying
+      cars, four couriers and haulers, three freighters, each one lofted
+      hull (wings, fins, canopies, fan pods and pontoons as the hull's own
+      section) with a pixel texture in Metropoline's palette and a glow
+      twin for windows, canopies, fan rings, running lights and engines.
+      Lit at night by the pad lamps and the craft's own lights.
+    - **The grid.** Lanes run down the avenues in three bands of four
+      layers, each layer one direction (east, west, north, south): low
+      (26 to 44 m) for cars and drones, mid (66 to 90 m) for shuttles and
+      couriers, high (176 to 218 m, over the towers) for freighters. A craft
+      flies its layer to a node; to turn it slows into the node's climb
+      shaft, climbs or drops to the new direction's layer, turns there and
+      leaves. The engine's `pbd_app::traffic` lanes (great circles at three
+      heights) are being changed to this pattern in another session; the
+      mockup shows the pattern it is to match.
+    - **What it asks the owner.** For each craft: keep, change or drop; its
+      look (variant), hull, accent and light colours and size; a note. The
+      picks are saved in the page's database (collection `craft`, one
+      document per craft id) and read back with `ArtifactData`. Whether the
+      game's five are kept, redrawn or replaced, and whether the grid's
+      bands read right by day and at night.
+    - **After the answers.** The kept designs are baked as model files by a
+      committed script in `tools/art/` (CLAUDE.md, "Models are baked, not
+      built in code"), never ported from the mockup's JS; the game's ship
+      table grows to carry them.
+    - Screenshots taken on the Mac's GPU (Chrome, ANGLE Metal, Apple M4
+      Max), each tab by day and night and at phone width.
+
 ## Open questions (recommendations taken, ask only with screenshots)
 
 - Bedroll recipe: 6 fibre (recommended) or fibre and a hide.

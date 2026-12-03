@@ -306,3 +306,13 @@ now." Written up in the design before code.
   and the city's lay); Metropoline's run before and after.
 - [ ] 31.7 Stills (`docs/screenshots/intro-engine/r6-light-*`) and the
   owner's look at them.
+
+## 32. Metropoline's traffic mockup (design 32)
+
+- [x] 32.1 M42 Metropoline Traffic published: the four lineups (the game's
+  five beside 18 new designs) and the grid Traffic scene, day and night,
+  with per-craft picks saved in the page's database.
+- [ ] 32.2 Read the owner's picks back (`ArtifactData`, collection `craft`)
+  and fold them into this design.
+- [ ] 32.3 Bake the kept designs in `tools/art/` and fly them, once the
+  owner asks for it.
