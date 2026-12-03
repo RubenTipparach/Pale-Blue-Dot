@@ -42,6 +42,9 @@ use super::menu::Screen;
 const SLEEPER: u32 = 4_000_000_001;
 const ZIB_QUO: [u32; 2] = [4_000_000_002, 4_000_000_003];
 
+/// How long before the cut into the cabin Zib and Quo stand in it, s.
+const ALIENS_EARLY_S: f64 = 1.0;
+
 /// Frames the pipeline cache must stay quiet before the voyage plays (the
 /// loading screen's own count).
 const QUIET_FRAMES: u32 = 15;
@@ -224,8 +227,13 @@ impl IntroCutscene {
         sweep_t(self.warm_frames, duration).unwrap_or(0.0)
     }
 
+    /// The camp the opening is shot round, while it plays.
+    pub(super) fn camp(&self) -> Option<&Camp> {
+        self.camp.as_ref()
+    }
+
     /// The shots after the voyage at the shown time, if it is past it.
-    fn after_shot(&self) -> Option<shots::After> {
+    pub(super) fn after_shot(&self) -> Option<shots::After> {
         let (voyage, camp) = (self.voyage.as_ref()?, self.camp.as_ref()?);
         let question = talk::After::of(voyage).question;
         let t = self.shown_t();
@@ -304,6 +312,17 @@ pub fn start(
         .map_or(DVec3::Y * pbd_core::intro::HOME_RADIUS_M, |p| {
             p.0.as_dvec3() + physics.0.origin
         });
+    // Asleep at night (design 30): a start with daylight at the camp is
+    // moved on to its darkest hour before the voyage is planned round it.
+    let camp_dir = camp.normalize().as_vec3();
+    if sun.clock.daylight(camp_dir) > 0.0 {
+        let secs = sun.clock.to_darkest(camp_dir);
+        sun.clock.advance(secs);
+        info!(
+            "INTRO night: the clock on {secs:.0} s to {:.2} at the camp",
+            sun.clock.hour()
+        );
+    }
     let clock = sun.clock;
     let turn = clock.sky_from_system().as_dquat();
     let start = Start {
@@ -333,6 +352,14 @@ pub fn start(
             + f64::from(pbd_app::planet::surface_height(p.normalize().as_vec3()))
             - base
     });
+    // The camp's own bedroll (when none is laid) and fire pit (design 30).
+    let spot = super::intro_camp::spots(&shot_camp, laid.is_some(), |p| {
+        f64::from(pbd_app::planet::planet_radius())
+            + f64::from(pbd_app::planet::surface_height(p.normalize().as_vec3()))
+            - base
+    });
+    super::intro_camp::spawn(&mut commands, spot, &assets, &mut meshes, &mut materials);
+    commands.insert_resource(spot);
     let began = std::time::Instant::now();
     let voyage = Voyage::new(&aubade.0, start);
     intro.lines = talk::schedule(&voyage);
@@ -1178,8 +1205,19 @@ pub fn stage_people(
         folk.set_expression(id, pbd_core::townsfolk::face::Expression::Happy, 0.5);
         was.1 = true;
     }
-    let aboard = frame.is_some_and(|f| f.cabin) || question.is_some();
+    // Zib and Quo stand in the cabin from a second before the cut into it,
+    // under the beam's white, and are shown whole at once (design 30), so
+    // they are there on its first frame.
+    let before_question = intro.voyage.as_ref().is_some_and(|v| {
+        let q = talk::After::of(v).question;
+        (q - ALIENS_EARLY_S..q).contains(&t)
+    });
+    let before_cut = (shots::ABOARD_AT - ALIENS_EARLY_S..VOYAGE_AT).contains(&t) || before_question;
+    let aboard = frame.is_some_and(|f| f.cabin) || question.is_some() || before_cut;
     if let (Some(camp), true) = (camp, aboard) {
+        for who in ZIB_QUO {
+            folk.show_now(who);
+        }
         let speaking = talk::speaking(&intro.lines, t);
         for (i, (feet, forward)) in shots::aliens(&camp).into_iter().enumerate() {
             folk.visit(
@@ -1509,11 +1547,24 @@ pub fn shade_saucer(
 /// as a talk's light): the saucer's belly on the camp and the sleeper, and
 /// the cabin's lamps on the aliens, so they are lit as the ground is
 /// (CLAUDE.md, "Everything in the world is lit as the terrain is").
-pub fn lights(intro: Res<IntroCutscene>, mut near: ResMut<pbd_app::carried_light::NearLights>) {
+pub fn lights(
+    intro: Res<IntroCutscene>,
+    spot: Option<Res<super::intro_camp::IntroCampSpot>>,
+    mut near: ResMut<pbd_app::carried_light::NearLights>,
+) {
     let Some(camp) = intro.camp.as_ref().filter(|_| intro.driving()) else {
         return;
     };
     let t = intro.shown_t();
+    // the camp's fire, while it burns (design 30), first: the opening's
+    // night is lit by it
+    if let Some(spot) = spot.as_deref()
+        && t < VOYAGE_AT
+        && !shots::frame(camp, t).cabin
+        && let Some(fire) = super::intro_camp::fire_light(camp, spot, t)
+    {
+        near.0.push(fire);
+    }
     let mint = [0.345_f32, 0.930, 0.630];
     let warm = [1.0_f32, 0.70, 0.36];
     let light = |at: DVec3, colour: [f32; 3], power: f64, reach: f32| {
@@ -1624,7 +1675,9 @@ pub fn stage_sound(
     ),
     mut belly: Query<&mut SpotLight, With<super::intro_models::BellyLight>>,
     mut flash: Query<&mut BackgroundColor, With<IntroFlash>>,
+    live: Option<Res<super::intro_planet::LivePlanet>>,
 ) {
+    let held = live.as_ref().is_some_and(|l| l.hold);
     let playing = intro.state == IntroState::Playing;
     let t = intro.shown_t();
     if let Some(music) = music.as_deref_mut() {
@@ -1648,6 +1701,7 @@ pub fn stage_sound(
             kit,
             &intro.lines,
             playing.then_some(t),
+            held,
             &mut shown,
             &mut bar,
             &mut name,

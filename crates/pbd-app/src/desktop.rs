@@ -26,6 +26,7 @@ mod glow_plants;
 mod guide;
 mod hud;
 mod intro;
+mod intro_camp;
 mod intro_models;
 mod intro_planet;
 mod intro_shots;
@@ -2669,9 +2670,12 @@ pub fn run(args: &[String]) {
             intro::stage_people,
             intro::stage_sound,
             intro::stage_after,
+            intro_camp::seal,
+            intro_camp::hide_readout,
             intro::hint,
             intro::timed_shots,
             intro::finish,
+            intro_camp::clear,
         )
             .chain()
             .run_if(pbd_app::loading::ready),
@@ -2686,6 +2690,10 @@ pub fn run(args: &[String]) {
                 .before(pbd_app::render_origin::rebase),
             intro::settle
                 .after(pbd_app::render_origin::rebase)
+                .before(bevy::transform::TransformSystems::Propagate),
+            // the camp's bedroll and fire pit (`intro-cutscene` design 30)
+            intro_camp::place
+                .after(intro::settle)
                 .before(bevy::transform::TransformSystems::Propagate),
             scene::center_stars
                 .after(intro::settle)

@@ -183,6 +183,9 @@ pub struct Townsfolk {
     slots: Vec<Slot>,
     near: Vec<(f32, usize, usize)>,
     clock: f64,
+    /// People whose figure is shown whole at once, never faded in
+    /// ([`Townsfolk::show_now`]).
+    instant: Vec<PersonId>,
 }
 
 impl Townsfolk {
@@ -312,6 +315,30 @@ impl Townsfolk {
             }
         }
         self.drive(id, feet, forward, walking);
+    }
+
+    /// A visiting player's figure shown whole from the frame it is built,
+    /// with no fade in: the intro cutscene's aliens, there before its cut
+    /// into the cabin (`intro-cutscene` design 30).
+    pub fn show_now(&mut self, player: u32) {
+        let id = PersonId {
+            site: PLAYERS_SITE,
+            index: player,
+        };
+        if !self.instant.contains(&id) {
+            self.instant.push(id);
+        }
+    }
+
+    /// The root of a visiting player's figure while it is drawn.
+    pub fn figure(&self, player: u32) -> Option<Entity> {
+        self.slots
+            .iter()
+            .find(|s| {
+                s.who
+                    .is_some_and(|id| id.site == PLAYERS_SITE && id.index == player)
+            })
+            .map(|s| s.root)
     }
 
     /// Another player gone: their figure fades out.
@@ -1594,8 +1621,19 @@ fn step(
         }
     }
     // Each figure faded, posed and placed.
-    let Townsfolk { towns, slots, .. } = folk;
+    let Townsfolk {
+        towns,
+        slots,
+        instant,
+        ..
+    } = folk;
     for slot in slots.iter_mut() {
+        if let Some(id) = slot.who
+            && let Some(k) = instant.iter().position(|i| *i == id)
+        {
+            slot.shown = 1.0;
+            instant.swap_remove(k);
+        }
         let live = slot.who.and_then(|id| {
             towns
                 .iter_mut()

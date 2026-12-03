@@ -45,6 +45,20 @@ pub struct GlowsAtNight;
 #[derive(Component, Default, Clone, Copy)]
 pub struct InOrbit;
 
+/// The camera is inside a sealed room no outside light reaches: the intro
+/// cutscene's cabin (`intro-cutscene` design 30, "All lighting should be
+/// for this scene only"). While it is set, every field-lit mesh reads no sky
+/// and no lamp from the field, so the terrain's sun (which the field's sky
+/// gates), the sky's fill and the field's lamps are gone and the day's
+/// share is none: what is drawn is lit by the carried lights and its own
+/// glow. Bevy's ambient is none with it.
+#[derive(Resource, Default, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SealedView(pub bool);
+
+/// A field row's `look.z` while the view is sealed ([`SealedView`]): the
+/// shader takes no daylight where it is under -0.5.
+pub const SEALED_LOOK_Z: f32 = -1.0;
+
 /// The most lights a building's rooms carry (`cities-in-the-world` decision
 /// 7a): a hearth, a stair's sconces and its candles. `field_lit.wgsl`'s
 /// arrays are the same length, and a test holds them together.
@@ -669,6 +683,7 @@ impl Plugin for FieldLightPlugin {
         }
         app.add_plugins(MaterialPlugin::<FieldLitMaterial>::default())
             .insert_resource(rows)
+            .init_resource::<SealedView>()
             .add_systems(
                 PostUpdate,
                 (
@@ -921,13 +936,15 @@ fn light_from_the_field(
     mut rows: ResMut<FieldRows>,
     mut read: Local<(u32, std::collections::HashMap<Entity, Corners>)>,
     frame_count: Option<Res<crate::loading::FrameCount>>,
-    (time, build_view, crossed, assembling): (
+    (time, build_view, crossed, assembling, sealed): (
         Option<Res<Time>>,
         Option<Res<crate::build_view::BuildView>>,
         Query<&CrossFaded>,
         Query<&Assembling>,
+        Option<Res<SealedView>>,
     ),
 ) {
+    let sealed = sealed.is_some_and(|s| s.0);
     let now_s = time.map_or(0.0, |t| t.elapsed_secs());
     let sky_light = sky_light.map(|s| *s).unwrap_or_default();
     let centre = frame
@@ -1090,7 +1107,11 @@ fn light_from_the_field(
                 entry.from = None;
             }
         }
-        let (sky, block) = entry.shown(now_s);
+        let (sky, block) = if sealed {
+            ([Vec4::ZERO; 2], [Vec4::ZERO; 2])
+        } else {
+            entry.shown(now_s)
+        };
         if entry
             .from
             .is_some_and(|(since, ..)| light::bake_blend(now_s - since) >= 1.0)
@@ -1120,7 +1141,11 @@ fn light_from_the_field(
                 .map_or(Vec4::ZERO, |a| a.packed()),
         };
         row.look.y = share.map_or(1.0, |s| s.sky);
-        row.look.z = share.map_or(0.0, |s| s.bounce);
+        row.look.z = if sealed {
+            SEALED_LOOK_Z
+        } else {
+            share.map_or(0.0, |s| s.bounce)
+        };
         let moved = (current.low - row.low).abs().max_element() > 1e-3
             || current.look != row.look
             || current.fade != row.fade
@@ -1143,8 +1168,12 @@ fn light_from_the_field(
             continue;
         };
         let current = rows.rows[row as usize];
+        let mut look = current.look;
+        // a part's own look carries no room's bounce (as `take_the_field`
+        // set it); sealed, no daylight
+        look.z = if sealed { SEALED_LOOK_Z } else { 0.0 };
         let next = FieldRow {
-            look: current.look,
+            look,
             lights: current.lights,
             swim: swimmer.map_or(Vec4::ZERO, |s| s.wave),
             tint: swimmer.map_or(Vec4::ZERO, |s| s.tint),
@@ -1754,6 +1783,7 @@ fn fill_follows_the_day(
     frame: Option<Res<crate::planet::PlanetRenderFrame>>,
     cameras: Query<(&Camera, &GlobalTransform, Option<&bevy::camera::Exposure>), With<Camera3d>>,
     ambient: Option<ResMut<GlobalAmbientLight>>,
+    sealed: Option<Res<SealedView>>,
 ) {
     let (Some(sun), Some(frame), Some(mut ambient)) = (sun, frame, ambient) else {
         return;
@@ -1762,7 +1792,12 @@ fn fill_follows_the_day(
         return;
     };
     let up = (at.translation().as_dvec3() - frame.center).as_vec3();
-    let fill = light::sky_fill(1.0, sun.clock.daylight(up));
+    // in a sealed room no sky reaches (`SealedView`)
+    let fill = if sealed.is_some_and(|s| s.0) {
+        0.0
+    } else {
+        light::sky_fill(1.0, sun.clock.daylight(up))
+    };
     let [r, g, b] = light::SKY_FILL;
     let brightness = fill / exposure.copied().unwrap_or_default().exposure();
     if (ambient.brightness - brightness).abs() > 1e-3 * brightness.max(1.0) {
@@ -2067,7 +2102,7 @@ mod tests {
             "    return 1.0 - clamp(daylight, 0.0, 1.0) * clamp(sky, 0.0, 1.0);".to_string(),
             // ... over a town's piece by its room's share of the sky too.
             "* lamp_share(sky * field.look.y, daylight);".to_string(),
-            "let daylight = smoothstep(-0.13, 0.20, elevation);".to_string(),
+            "let daylight = select(smoothstep(-0.13, 0.20, elevation), 0.0, field.look.z < -0.5);".to_string(),
             // `sun-shadows` decision 5: the sun ends at the horizon, the
             // terrain's own curve for its direct term.
             "let sunlight = smoothstep(-0.0145, 0.02, elevation);".to_string(),
