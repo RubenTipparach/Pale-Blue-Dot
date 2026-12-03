@@ -375,7 +375,7 @@ pub fn flyer(era: usize, k: usize, n: usize, size: f64, t: f64) -> Option<(DVec3
         a.cos() * r * 0.7,
         -44.0 + 60.0 * (0.62 * u + 0.38 * u * u * u),
     );
-    let side = if k % 2 == 0 { 1.0 } else { -1.0 };
+    let side = if k.is_multiple_of(2) { 1.0 } else { -1.0 };
     let spin = DVec3::new(
         0.15 * (u * 3.0 + k as f64).sin(),
         side * (u - 0.5) * 0.8,
