@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Bake the town walls' and wells' props (`building-planner` design 17, 18):
+"""Bake the town walls', wells' and shipyard's props (`building-planner`
+design 17, 18; `vehicle-yards` design 10):
 assets/models/props/wall_props.glb and its table wall_props.ron.
 
 CLAUDE.md, "Models are baked, not built in code": the palisade's logs and
@@ -274,6 +275,204 @@ def boundary_stone():
     return m
 
 
+def extrude(m, profile, depth, smooth=False):
+    """A closed plan `profile` (x, y) pairs, counter-clockwise, extruded
+    along z from -depth/2 to depth/2: its sides hard at each corner unless
+    `smooth`, and its two ends capped as a fan from the first point."""
+    rep = m.rep
+    n = len(profile)
+    h = depth / 2.0
+    run = 0.0
+    for k in range(n):
+        (ax, ay), (bx, by) = profile[k], profile[(k + 1) % n]
+        nx, ny = (by - ay), -(bx - ax)
+        ln = math.hypot(nx, ny) or 1.0
+        nx, ny = nx / ln, ny / ln
+        if smooth:
+            def vn(i):
+                (px, py), (qx, qy) = profile[(i - 1) % n], profile[(i + 1) % n]
+                tx, ty = qy - py, -(qx - px)
+                tl = math.hypot(tx, ty) or 1.0
+                return (tx / tl, ty / tl, 0.0)
+            na, nb = vn(k), vn((k + 1) % n)
+        else:
+            na = nb = (nx, ny, 0.0)
+        seg = math.hypot(bx - ax, by - ay)
+        v = [
+            m.vert((ax, ay, -h), na, (run / rep, -ay / rep)),
+            m.vert((bx, by, -h), nb, ((run + seg) / rep, -by / rep)),
+            m.vert((bx, by, h), nb, ((run + seg) / rep, -by / rep)),
+            m.vert((ax, ay, h), na, (run / rep, -ay / rep)),
+        ]
+        m.quad(v[0], v[1], v[2], v[3])
+        run += seg
+    for z, sign in ((h, 1.0), (-h, -1.0)):
+        ring = [m.vert((x, y, z), (0.0, 0.0, sign), (x / rep, -y / rep)) for x, y in profile]
+        for k in range(1, n - 1):
+            m.tri(ring[0], ring[k], ring[k + 1])
+
+
+def caisson_gate():
+    """The shipyard's caisson gate (`vehicle-yards` design 10): one timber
+    caisson across the dock's mouth, its faces bowed a little outward and
+    its top rounded into a walkway, its foot spread where it beds on the
+    sill. Baked 12.8 m across and 8 m tall, its front (+z) toward the basin;
+    the game stretches it to the dock's height. Its planking and iron bands
+    are the texture's."""
+    m = Mesh("caisson_gate", "boards_weathered")
+    # The section across the gate, foot to rounded top, counter-clockwise.
+    half_foot, half_waist, half_top = 0.85, 0.62, 0.5
+    section = [
+        (-half_foot, 0.0),
+        (half_foot, 0.0),
+        (half_waist + 0.06, 2.4),
+        (half_waist, 5.6),
+        (half_top + 0.04, 7.4),
+        (half_top * 0.7, 7.85),
+        (0.0, 8.0),
+        (-half_top * 0.7, 7.85),
+        (-half_top - 0.04, 7.4),
+        (-half_waist, 5.6),
+        (-half_waist - 0.06, 2.4),
+    ]
+    # Swept across the mouth along x: the section is (z, y).
+    width = 12.8
+    rep = m.rep
+    steps = 16
+    n = len(section)
+    rows = []
+    for i in range(steps + 1):
+        x = -width / 2 + width * i / steps
+        # Bowed toward the sea at the middle, as a caisson's skin is.
+        bow = 0.18 * (1.0 - (2.0 * i / steps - 1.0) ** 2)
+        rows.append([(x, y, z - bow) for z, y in section])
+
+    def normal(k):
+        (pz, py), (qz, qy) = section[(k - 1) % n], section[(k + 1) % n]
+        tz, ty = qz - pz, qy - py
+        nz, ny = ty, -tz
+        ln = math.hypot(nz, ny) or 1.0
+        # Outward from the section's middle.
+        cz, cy = section[k]
+        if nz * cz + ny * (cy - 4.0) < 0:
+            nz, ny = -nz, -ny
+        return (0.0, ny / ln, nz / ln)
+
+    grid = []
+    for i, row in enumerate(rows):
+        vs = []
+        for k in range(n + 1):
+            p = row[k % n]
+            vs.append(m.vert(p, normal(k % n), (p[0] / rep, -(p[1] + abs(p[2])) / rep)))
+        grid.append(vs)
+    for i in range(steps):
+        for k in range(n):
+            a, b = grid[i][k], grid[i][k + 1]
+            c, d = grid[i + 1][k + 1], grid[i + 1][k]
+            m.quad(a, b, c, d)
+    # The two ends, flat against the dock's walls.
+    for i, sign in ((0, -1.0), (steps, 1.0)):
+        ring = [m.vert(p, (sign, 0.0, 0.0), (p[2] / rep, -p[1] / rep)) for p in rows[i]]
+        for k in range(1, n - 1):
+            m.tri(ring[0], ring[k], ring[k + 1])
+    return m
+
+
+def keel_block():
+    """A keel block (`vehicle-yards` design 10): three courses of squared
+    timber cross-laid, each eased at its edges, the top course capped with a
+    softwood cap the keel beds on. 1.1 m tall."""
+    m = Mesh("keel_block", "timber")
+    courses = [(0.0, 0.34, 1.6, 0.5, 0.0), (0.34, 0.68, 1.4, 0.48, 1.0), (0.68, 1.0, 1.4, 0.46, 0.0), (1.0, 1.1, 1.0, 0.4, 1.0)]
+    for y0, y1, length, half_w, across in courses:
+        e = 0.05
+        prof = [
+            (-half_w + e, y0), (half_w - e, y0), (half_w, y0 + e), (half_w, y1 - e),
+            (half_w - e, y1), (-half_w + e, y1), (-half_w, y1 - e), (-half_w, y0 + e),
+        ]
+        start = len(m.pos)
+        extrude(m, prof, length)
+        if across:
+            # Laid the other way: swap x and z.
+            for i in range(start, len(m.pos)):
+                x, y, z = m.pos[i]
+                m.pos[i] = (z, y, x)
+                nx, ny, nz = m.nrm[i]
+                m.nrm[i] = (nz, ny, nx)
+            # The swap mirrors the winding: turn each new triangle back.
+            first = next(j for j in range(0, len(m.idx), 3) if m.idx[j] >= start)
+            for j in range(first, len(m.idx), 3):
+                m.idx[j + 1], m.idx[j + 2] = m.idx[j + 2], m.idx[j + 1]
+    return m
+
+
+def pump_house():
+    """The shipyard's pump house (`vehicle-yards` design 10): a squat
+    fieldstone drum that houses the pump, swelling at its foot and drawn in
+    under a low domed stone roof, one form, smooth round. 2.2 m across."""
+    m = Mesh("pump_house", "fieldstone")
+    rings = [
+        (-0.15, 1.12),
+        (0.0, 1.1),
+        (0.4, 1.02),
+        (1.7, 1.0),
+        (1.85, 1.08),
+        (2.0, 1.05),
+        (2.35, 0.82),
+        (2.6, 0.45),
+        (2.72, 0.0),
+    ]
+    sides = 16
+    grid = []
+    for h, r in rings:
+        grid.append([(r * math.cos(2 * math.pi * k / sides), h, r * math.sin(2 * math.pi * k / sides)) for k in range(sides)])
+
+    def normal(i, k):
+        p = grid[i][k]
+        if i == len(grid) - 1:
+            return (0.0, 1.0, 0.0)
+        down, up = grid[max(i - 1, 0)][k], grid[min(i + 1, len(grid) - 1)][k]
+        dr = math.hypot(up[0], up[2]) - math.hypot(down[0], down[2])
+        dh = up[1] - down[1]
+        a = 2 * math.pi * k / sides
+        return (dh * math.cos(a), -dr, dh * math.sin(a))
+
+    rep = m.rep
+    verts = []
+    for i in range(len(grid)):
+        row = []
+        for k in range(sides + 1):
+            p = grid[i][k % sides]
+            row.append(m.vert(p, normal(i, k % sides), ((2 * math.pi * 1.1 * k / sides) / rep, -p[1] / rep)))
+        verts.append(row)
+    for i in range(len(grid) - 1):
+        for k in range(sides):
+            m.quad(verts[i][k], verts[i][k + 1], verts[i + 1][k + 1], verts[i + 1][k])
+    return m
+
+
+def yard_office():
+    """The yard office (`vehicle-yards` design 10), where the ship builder
+    opens: a timber shed, its walls and pitched roof one shape in section,
+    the eaves run out past the walls, the gable ends closed. 2.6 m across,
+    2.4 m deep. Its boards and door are the texture's."""
+    m = Mesh("yard_office", "timber_weathered")
+    w, eave, wall_h, ridge = 1.3, 1.55, 2.1, 3.1
+    section = [
+        (-w, 0.0),
+        (w, 0.0),
+        (w, wall_h),
+        (eave, wall_h - 0.18),
+        (eave, wall_h - 0.06),
+        (0.0, ridge),
+        (-eave, wall_h - 0.06),
+        (-eave, wall_h - 0.18),
+        (-w, wall_h),
+    ]
+    extrude(m, section, 2.4)
+    return m
+
+
 def models():
     return [
         log("palisade_log_a", 0.17, 0.90, 0.0, 10, 1.3),
@@ -282,6 +481,10 @@ def models():
         windlass(),
         trestle(),
         boundary_stone(),
+        caisson_gate(),
+        keel_block(),
+        pump_house(),
+        yard_office(),
     ]
 
 
