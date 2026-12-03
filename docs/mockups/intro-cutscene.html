@@ -220,7 +220,7 @@ dialog .x { float: right; font: 20px/1 var(--body); background: none; border: 0;
     <li><b>Wake up</b>: the branch picker by itself.</li>
     <li><b>Necromoria, Solaria</b> (version 6): each planet type's asset kit, to look round. Drag to turn, wheel or pinch to zoom, DAY and NIGHT.</li>
     <li><b>Metropoline</b> (version 25): the city world's high-tech look, below. ORBIT, 1 KM and STREET in the one view; DAY and NIGHT (night first, as the cutscene comes down on its night side). Drag to turn or look round, wheel or pinch to zoom.</li>
-    <li><b>Garden rings</b> (version 25): Solaria's orbital garden stations, below. ORBIT, STATION and INSIDE; DAY and NIGHT.</li>
+    <li><b>Garden rings</b> (version 25, flat deck version 26): Solaria's orbital garden stations, below. ORBIT, STATION and INSIDE; DAY and NIGHT.</li>
   </ul>
   <h2>The shots</h2>
   <ol>
@@ -261,15 +261,17 @@ dialog .x { float: right; font: 20px/1 var(--body); background: none; border: 0;
     <li>The ground is the 9,600 m world's (the game's Metropoline, generator 4003), bent onto the sphere; from orbit its cities are grey sprawls under the brown haze by day and lights by night.</li>
     <li>Heights stay under the game's column top (+359 m), the tallest at about 320 m.</li>
   </ul>
-  <h2>Garden rings (version 25)</h2>
-  <p>The owner, 2026-12-02: "mockup the torus garden stations please".</p>
+  <h2>Garden rings (version 25, flat deck version 26)</h2>
+  <p>The owner, 2026-12-02: "mockup the torus garden stations please", then "Ring worlds, instead of being all.curved along the ring. Can we have a flat base?"</p>
   <ul>
-    <li><b>A hex torus.</b> A torus can be tiled with hexagons alone (its Euler characteristic is 0, so it needs none of the sphere's twelve pentagons): the game's cell grid wrapped both ways, <span id="ringN">532</span> cells round the ring by <span id="ringM">54</span> rows round the tube. The row count is even, so the half-cell shift of the odd rows closes round the tube. Cells are 2.833 m, layers 1 m.</li>
-    <li><b>The spread.</b> The ring is <span id="ringR">480</span> m across and its tube <span id="ringr">42</span> m (r/R <span id="ringRatio">0.088</span>). A cell round the ring is <span id="ringIn">2.58</span> m on the tube's inner side and <span id="ringOut">3.08</span> m on its outer side, ±<span id="ringPct">8.8</span>% about 2.833 m; the game's sphere itself spans 2.595 to 3.101 m (−8.4% to +9.5%). The garden floor is the outer side, where cells are about 3.0 m.</li>
-    <li><b>The station.</b> Gravity is the spin (1 g on the floor at one turn in <span id="ringT">32</span> s), so the floor is the tube's outer side and up is toward the hub. On it: a water channel down the middle, paths with the game's lamp posts, raised beds of plank a layer up with crop beds between, cross paths, and terraces of dressed stone two and three layers up the walls, lawns and trees on them, in Solaria's yellow-green. The walls are the station's skin with rows of windows, lit at night; the glazing faces the hub, a triangulated frame under structural hoops every 36 cells with two rim beams; six spokes run to the hub and its dock.</li>
+    <li><b>A flat deck</b> (version 26). The habitat's cross-section is a D: a flat garden deck across the ring's width, the hull's walls rising from its edges, and the glazed vault arching over it toward the hub. The deck still bends gently along the ring, because spin gravity needs that and nothing avoids it; across the width it is flat.</li>
+    <li><b>Exact cells.</b> The deck is a band of a cylinder, and a cylinder is developable: the game's flat cell grid wraps onto it with no stretch, <span id="ringN">532</span> cells round the ring by <span id="ringRows">19</span> rows across. Every cell is <span id="ringArc">2.833</span> m (the straight chord between neighbours <span id="ringChord">2.8330</span> m) and every row <span id="ringRow">2.453</span> m apart, on every row: no spread. Version 25's floor curved up round a torus tube and its cells spread ±8.8%.</li>
+    <li><b>The size.</b> The deck is <span id="ringR">480</span> m across the ring and <span id="ringW">46</span> m wide; the vault rises <span id="ringH">32</span> m over it. Layers are 1 m.</li>
+    <li><b>The station.</b> Gravity is the spin (1 g on the deck at one turn in <span id="ringT">31</span> s), so the deck is the outer side and up is toward the hub. On it: a water channel down the middle, paths with the game's lamp posts, raised beds of plank a layer up with crop beds between, cross paths, and three terraces of dressed stone, two, three and four layers up, stepping to the walls, with lawns, trees and lamps, in Solaria's yellow-green. The walls are the station's skin, rising straight from the top terrace and curving into the vault, with rows of windows lit at night inside and out; the hull's underside is flat under the deck, its corners rounded. The glazing over the gardens is a triangulated frame under hoops every 36 cells, between two rim beams, with a spine along the crown where the six spokes from the hub land.</li>
     <li>Twelve stations circle Solaria (4,800 m, the game's) at 7,600 m from its centre. In the cutscene the same stations replace the leafy hoops round the green world.</li>
     <li>Textures: the game's grass, leaves, bark, path, dirt, plank, stone, turf, meadow, water and iron, tinted yellow-green where they grow; the skin and the glazing are new 32 px tiles by <code>tools/art/garden_ring_art.py</code>.</li>
     <li>The rings turn because they are spinning stations; inside, you turn with yours, so the planet and the stars go round the glazing.</li>
+    <li>Recommendation taken (ask only with screenshots): the D section, a 46 m deck of 19 rows, a 32 m vault, the walls opaque to 13 m.</li>
   </ul>
   <h2>The planet kits (version 6)</h2>
   <ul>
@@ -298,7 +300,7 @@ dialog .x { float: right; font: 20px/1 var(--body); background: none; border: 0;
 <script src="intro-cutscene/tech-kit.js?v=1"></script>
 <script src="intro-cutscene/hexbuild.js?v=1"></script>
 <script src="intro-cutscene/metropoline.js?v=1"></script>
-<script src="intro-cutscene/rings.js?v=1"></script>
+<script src="intro-cutscene/rings.js?v=2"></script>
 <script>
 "use strict";
 // ================================================================ tabs and modal
@@ -1504,8 +1506,8 @@ function openKit(name) {
 window.addEventListener("hashchange", () => openKit(location.hash.slice(1)));
 // the garden rings' measured spread, from rings.js's own torus
 { const S = RINGS.SPREAD, put = (id, v) => { const e = document.getElementById(id); if (e) e.textContent = v; };
-  put("ringN", RINGS.N); put("ringM", RINGS.M); put("ringR", Math.round(2 * RINGS.R0)); put("ringr", Math.round(2 * RINGS.Rt)); put("ringRatio", (RINGS.Rt / RINGS.R0).toFixed(3));
-  put("ringIn", S.inner.toFixed(2)); put("ringOut", S.outer.toFixed(2)); put("ringPct", ((S.outer / S.mid - 1) * 100).toFixed(1)); put("ringT", Math.round(2 * Math.PI / RINGS.OMEGA)); }
+  put("ringN", RINGS.N); put("ringRows", RINGS.ROWS); put("ringR", Math.round(2 * RINGS.RD)); put("ringW", Math.round(S.width)); put("ringH", S.vault);
+  put("ringArc", S.arc.toFixed(3)); put("ringChord", S.chord.toFixed(4)); put("ringRow", S.row.toFixed(3)); put("ringT", Math.round(2 * Math.PI / RINGS.OMEGA)); }
 // The tabs were opened before the kit was loaded: open the asked one again now it is.
 openTab(location.hash.slice(1) || "missions"); openKit(location.hash.slice(1));
 

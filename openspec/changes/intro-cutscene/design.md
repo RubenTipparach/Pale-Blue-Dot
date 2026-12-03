@@ -1688,6 +1688,30 @@ also needs Fire and is a trunk leaf.
       overhead). Day and night (night: the ring in Solaria's shadow, lamps
       and windows lit). The rings turn at their 1 g rate; inside, the camera
       turns with the ring.
+    - **Version 26: a flat deck** (owner, 2026-12-02: "Ring worlds, instead
+      of being all.curved along the ring. Can we have a flat base?"). The
+      design below is a recommendation taken (ask only with screenshots).
+      The habitat's cross-section is a D: a flat garden deck across the
+      ring's width, the hull's walls rising straight from its edges and
+      curving into a half-elliptic vault, glazed over the gardens, arching
+      toward the hub. The deck still bends gently along the ring, because
+      spin gravity needs that and nothing avoids it; across the width it is
+      flat. The deck is therefore a band of a cylinder, which is
+      developable: the flat cell grid wraps onto it with no stretch, so its
+      cells are exact, with no spread (v25's torus floor spread ±8.8%).
+      Measured off the page: N = 532 cells round a deck of radius 239.9 m
+      (480 m across), each 2.833 m (the chord 2.8330 m), 19 rows across at
+      2.453 m, the deck 46 m wide; the vault 32 m high, the hull opaque to
+      13 m with its windows and glazed above; 1 g at one turn in 31 s. On
+      the deck: the channel, paths and lamp posts, raised plank beds and
+      crop beds as before, then three dressed-stone terraces two, three and
+      four layers up to the walls, with lawns, trees and lamps. The hull,
+      glazing, rim beams, crown spine and hoops are swept round the ring
+      from the cross-section with smooth normals; the hull's underside is
+      flat under the deck with rounded corners; the six spokes flare into
+      the crown spine. The cutscene's stations (`RINGS.far()`) take the new
+      section; its shot sees them only from outside. GPU shots
+      `docs/screenshots/m41-v26/` (Chrome, Metal, M4 Max).
        **Round 3 (owner, 2026-12-02, on the round-2 previews):
        "should be a thin red atmosphere over necromoria" (this replaces
        airless) and Metropoline "a hazy brown, dense volumetric fog".**
