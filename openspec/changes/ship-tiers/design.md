@@ -754,3 +754,84 @@ behind it, drawn with the real technology each card is named for. It does not ta
 card names, numbers or art: those are Sierra Madre Games' (the fan repo is educational and
 non-commercial), and this game draws its own.
 
+### The orbital yard and the industry behind it, taking inspiration from High Frontier (owner, 2026-12-03)
+
+The owner: "my highfrontier repo has lots of data", "can you take inspiration from that?", "it has cards
+and stuff". The whole fan repo was read (`data/support-chain.js`, `fuel-graph.js`, `lander-burn.js`,
+`sites.js`, `industrialize.md`, `solar.md`, `bernals.js`, `contracts.js`, `hermes.js` and the card data).
+**Inspiration only:** the repo is AGPL-3.0 (it bundles hf-mission-planner's map data) and its cards are
+Sierra Madre Games' High Frontier 4 content, so nothing is copied: no files, card names, card text or
+numbers. What is taken is the shape of the rules, built with this game's own parts, names and art. Each
+idea below is a recommendation taken (ask only with screenshots) for the orbital yard (task 0.9c) and the
+phases after rocketry; none is built.
+
+**Building a ship in the orbital yard**
+- **Every drive names the power it needs**: a chemical engine needs nothing; a nuclear thermal engine
+  needs a fission reactor; an ion or plasma drive needs electricity from a generator (fed by a reactor or
+  by solar panels); a fusion drive needs a fusion core; an antimatter drive needs a trap. The yard's
+  builder shows the chain and refuses a drive with no source.
+- **The power source changes the drive**: a better reactor raises thrust or lowers fuel use, at its own
+  mass.
+- **Heat is a budget paid in radiators**: every reactor needs radiators of its own, and the rest of the
+  heat (generators, drives, tools) shares what is left. A radiator trades mass for cooling (a light panel
+  or a heavy one). An over-budget ship cannot run that part at full power. This is the owner's "more
+  elaborate setups with radiators" made a rule.
+- **Solar power falls with distance from the sun**: solar panels and sails give more near the star and
+  nothing at the outer worlds, so far ships need reactors.
+- **Radiation hardness**: crossing a belt or riding out a flare tests the softest part aboard; shielded
+  and hardened parts, or a station's shadow, keep a ship whole.
+- **Fuel storage is a part**: water tanks, cryogenic tanks, isotope stores and antimatter traps, each
+  only for the drives that burn it (the owner's "specialized fuel storage").
+
+**Parts made in space are better**
+- A part built in an orbital or off-world factory is lighter, harder and thriftier than the same part
+  lifted from the ground. It is the reason to build industry off the planet, and it fits the one-ring
+  rule: the ground lifts the kit, space builds the good ships.
+
+**Prospecting and industry off the planet**
+- **Bodies have an ore type and a water content**: rocky, metal, carbon-rich, icy and so on, with how much
+  water each holds; the same idea as the game's own biomes, for asteroids and moons.
+- **Prospecting takes a rig matched to the body**: a prospector (drone, rover or drill) must be good
+  enough for how dry the body is; wetter bodies are easier and give more fuel.
+- **Fuel from the body**: a rig on a body makes fuel from its water, more the wetter it is.
+- **Founding an outpost spends the kit**: landing a refinery and a prospector together and setting them
+  up turns them into a factory, consumed in the building: a ship becomes the seed of a base (it joins the
+  `world-persistence` record of what the world holds).
+- **A factory makes what its ore allows**, and its goods are the space-made parts above.
+- **Prices fall as one ore floods the market** (M12's exchange), so players spread out.
+- **Stations anchor over a factory** and work with it, and a **space elevator**, once built, links a
+  surface factory with orbit for cargo.
+
+**Places and missions**
+- **Seasonal and doomed bodies**: comets that come and go with the seasons, and a sungrazer that is mined
+  quickly before its pass wipes it clean.
+- **One-way descents**: a heat shield and an atmosphere let a ship come down without the fuel to climb
+  back out (the Shuttle tab's heat tiles already do this).
+- **A deflection mission**: an asteroid on a collision course, turned aside by building on it and using
+  its own rock as reaction mass (a mission for the exo-industry phase).
+- **Contracts** name a destination, a cargo and a reward, the town missions' board taken to space.
+
+### Launched in parts, assembled in orbit (owner, 2026-12-03)
+
+The owner: "we should be able to launch multiple parts to be assembled in space". This is how the
+one-ring rule and the orbital yard meet: a big ship is never lifted whole; its parts go up one rocket at
+a time and are put together at the yard in low orbit.
+
+- **Each launch is a one-ring rocket from the pad** carrying one part as its payload: a drive, a reactor,
+  a radiator section, a tank, a command module. Nuclear and antimatter parts go up cold and unfuelled
+  (their fuel follows separately, or is made in space), which is how they may leave the ground at all:
+  nothing runs until it is in orbit.
+- **At the yard** the payload's upper stage lets it go short of the yard and falls away; the part is
+  drawn in (by the yard's tug or its own thrusters) and joined to the ship growing on the yard's spine,
+  in the order the plan gives.
+- **The manifest** lists the launches, each part's mass and where it joins; a part arriving before the
+  part it joins to waits at the yard.
+- **Mockup:** M21's Orbital yard tab, to scale over Tenebris at the low orbit of the Chemical tab
+  (960 m up): a spine truss of Tenebris's lattice, lamps for the night side, and a nuclear ship assembled
+  from six launches (a nuclear thermal engine, a reactor, a radiator section with two radiator wings, two
+  cryogenic tanks and a command module), each arriving on its upper stage at the press of Launch next part.
+- Recommendations taken (ask only with screenshots): parts join end to end along the ship's axis, each
+  one Tenebris module; the radiator section is a module with two radiator wings, drawn as a new 32 x 64
+  pixel panel (heat pipes on a dark ground) by `tools/art/tenebris_ship_art.py`; the yard's tug is left
+  out of the mockup (parts glide in on their own thrusters).
+

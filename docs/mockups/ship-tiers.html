@@ -199,6 +199,7 @@ form.addroute select{font:inherit;font-size:13.5px;background:var(--panel-2);col
     <button class="tab" role="tab" data-tab="fusion" aria-selected="false"><img src="ship-tiers/fusion.png?v=1" alt=""><b>Fusion</b><span>tier 2 &middot; fusion power</span></button>
     <button class="tab" role="tab" data-tab="antimatter" aria-selected="false"><img src="ship-tiers/antimatter.png?v=1" alt=""><b>Antimatter</b><span>tier 3 &middot; the collider</span></button>
     <button class="tab" role="tab" data-tab="plan" aria-selected="false"><img src="ship-tiers/navcomp.png?v=1" alt=""><b>Planner</b><span>nodes &middot; Taper &middot; Aubade</span></button>
+    <button class="tab" role="tab" data-tab="yard" aria-selected="false"><img src="ship-tiers/fusionship.png?v=1" alt=""><b>Orbital yard</b><span>launched in parts</span></button>
     <button class="tab" role="tab" data-tab="ten" aria-selected="false"><img src="ship-tiers/tenebris/command_module_face.png?v=1" alt=""><b>Tenebris look</b><span>eight designs</span></button>
   </div>
   <div class="stage" id="stage">
@@ -2799,9 +2800,17 @@ function shuStack(W) {
 function shuMountPlane(W) {
   const S = W.stack;
   // nose up, belly to the tank, fin out: the plane's own frame turned a quarter about x
-  const put = (p, R) => { p.rotation.set(Math.PI / 2, 0, 0); p.position.set(0, 2.2, HR + 1.3 + R); S.root.add(p); S.plane = p; kick(4); };
-  if (SHU.plane === "kestrel") withKestrel(k => { if (SHU.plane !== "kestrel" || W.stack !== S) return; const g = new THREE.Group(); k.position.z = -5.25; g.add(k); g.flames = []; put(g, 0.75); });
-  else { const p = planeMesh("orbiter"); put(p, p.R); }
+  // the plane hangs high on the tank, and the cradle's two arms meet it near its tail and near its nose,
+  // wherever its length puts them (owner, 2026-12-03: "shuttle mount shoudl be higher, the upper connector
+  // isnt connected to the shuttle")
+  const put = (p, R, L) => {
+    const y0 = 5.0; p.rotation.set(Math.PI / 2, 0, 0); p.position.set(0, y0, HR + 1.3 + R); S.root.add(p); S.plane = p;
+    const reach = HR + 1.3 + R - (R * 0.92) - HR;   // from the tank's face to the plane's belly
+    S.arms.forEach((a, i) => { a.position.y = y0 + (i ? L * 0.78 : L * 0.2); a.position.z = HR + reach / 2; a.scale.z = Math.max(0.6, reach / 1.5); });
+    kick(4);
+  };
+  if (SHU.plane === "kestrel") withKestrel(k => { if (SHU.plane !== "kestrel" || W.stack !== S) return; const g = new THREE.Group(); k.position.z = -5.25; g.add(k); g.flames = []; put(g, 0.75, 10.5); });
+  else { const p = planeMesh("orbiter"); put(p, p.R, p.len); }
 }
 function buildShuttle() {
   const W = makeWorld("shuttle"); shuField(W); shuStack(W);
@@ -3015,6 +3024,110 @@ function renderShuWork() {
     <div class="bars"><div class="bar"><span>Low orbit, Tenebris</span><span class="t"><i class="${A.total < need ? "short" : ""}" style="width:${Math.min(100, A.total / need * 100)}%"></i></span><span class="v">${need} m/s</span></div></div>
   </div>`;
 }
+// =====================================================================================
+// Orbital yard (2026-12-03: "we should be able to launch multiple parts to be assembled in space"). A big
+// ship is never lifted whole: each part goes up on its own one-ring rocket and is joined at the yard in
+// low orbit, 960 m over Tenebris, to scale. Parts are Tenebris modules (its own models and sheets, scaled
+// evenly to the cell); the radiator wings are a new panel drawn by tools/art/tenebris_ship_art.py.
+// =====================================================================================
+const YARD = {time: "day", next: 0};
+const YARD_PLAN = [
+  {part: "n", name: "Nuclear thermal engine", t: 3.4, note: "goes up cold: no reactor running on the ground"},
+  {part: "R", name: "Reactor", t: 6.0, note: "unfuelled; its fuel rods follow"},
+  {part: "rad", name: "Radiator section", t: 2.8, note: "two radiator wings fold out at the yard"},
+  {part: "Y", name: "Cryogenic tank", t: 2.2, note: "launched empty, filled at the yard"},
+  {part: "Y", name: "Cryogenic tank", t: 2.2, note: "launched empty, filled at the yard"},
+  {part: "C", name: "Command module", t: 4.5, note: "crewed last, once the ship is whole"},
+];
+const YARD_X0 = -YARD_PLAN.length * TEN_H / 2;   // the ship's tail on the spine; it grows toward +x
+function yardPart(W, k) {
+  const P = YARD_PLAN[k], g = new THREE.Group();
+  if (P.part === "rad") {
+    tenColumn(W, g, 0, 0, "M");
+    // two radiator wings on booms, folded flat against the section until it is joined
+    const pm = std({map: (() => { const t = tex(TENP + "radiator_panel", 1, 1); t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; return t; })(), roughness: 0.6, metalness: 0.3, side: THREE.DoubleSide});
+    g.wings = [-1, 1].map(sd => {
+      const w = new THREE.Group(); w.position.set(0, TEN_H / 2, sd * HR * 0.9); g.add(w);
+      const boom = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.16, 1.4, 8), partMats().dark); boom.rotation.x = Math.PI / 2; boom.position.z = sd * 0.7; w.add(boom);
+      const panel = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.08, 9), pm); panel.position.z = sd * 5.9; panel.castShadow = panel.receiveShadow = true; w.add(panel);
+      w.rotation.x = sd * 1.35; return w;   // folded
+    });
+  } else tenColumn(W, g, 0, 0, P.part);
+  return g;
+}
+function buildYard() {
+  const W = makeWorld("yard"); spaceBase(W);
+  W.camera.near = 0.3; W.camera.far = 30000; W.far = 30000; W.near = 0.3;
+  // Tenebris below, to scale: 4.8 km across the middle, the yard 960 m above its surface
+  const R = 4800, globe = new THREE.Group(); globe.position.set(0, -(R + LO_ALT), 0); globe.rotation.x = Math.PI / 2 + 0.35; W.scene.add(globe);   // the yard over the equator's lands, not the pole
+  globe.add(hexGlobe(W, {level: 5, radius: R, biome: BIOMES.home, layer: 35, lights: true}), airShell(R * 1.09, 0x5aa8ff, W.sunDir));
+  // the yard's spine: Tenebris's lattice laid along the ship's axis, behind it, with lamps along it
+  const seg = towerSegGeo(2), spine = new THREE.Group(); spine.position.set(0, 0, -HR * 2.6); spine.rotation.z = -Math.PI / 2; W.scene.add(spine);
+  const n = Math.ceil(YARD_PLAN.length * TEN_H / 2) + 4;
+  for (let k = 0; k < n; k++) { const t = new THREE.Mesh(seg, tenMat(W, "launch_tower")); t.position.y = YARD_X0 - 4 + k * 2; spine.add(t); }
+  for (let k = 0; k < YARD_PLAN.length + 1; k++) {
+    const x = YARD_X0 + k * TEN_H;
+    // a cradle arm from the spine to where each part joins
+    const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.22, HR * 1.4, 8), partMats().dark); arm.rotation.x = Math.PI / 2; arm.position.set(x, -0.6, -HR * 1.9); arm.castShadow = true; W.scene.add(arm);
+    W.lamp(x, 2.4, -HR * 2.6, 0xffd29a, 2.2, 14, {size: 0.14, halo: 1.2, always: true});
+  }
+  W.lamp(YARD_X0 - 6, 0, -HR * 2.6, 0xff3a30, 1.6, 6, {size: 0.16, halo: 1.6, always: true});
+  W.parts = []; W.flight = null; W.debris = [];
+  W.cam = {target: new THREE.Vector3(0, 0, -1), yaw: 0.5, pitch: 0.28, dist: 34, min: 6, max: 3000};
+  W.times = {day: {sun: 1.25, amb: 0.07, lamps: 0.25}, night: {sun: 0, amb: 0.03, lamps: 1}};
+  W.setTime = t => { YARD.time = t; const T = W.times[t]; W.sun.intensity = T.sun; W.amb.intensity = T.amb; W.lampsOn = T.lamps; kick(3); };
+  W.update = dt => yardUpdate(W, dt);
+  W.hud = () => W.flight ? W.flight.msg : YARD.next >= YARD_PLAN.length ? "Assembled: six launches, one ship" : `Low orbit, 960 m over Tenebris | ${YARD.next} of ${YARD_PLAN.length} parts joined`;
+  W.setTime(YARD.time);
+  return W;
+}
+const yardEase = u => u < 0 ? 0 : u > 1 ? 1 : u * u * (3 - 2 * u);
+function yardLaunch() {
+  const W = WORLDS.yard; if (!W || W.flight || YARD.next >= YARD_PLAN.length) return;
+  const k = YARD.next, P = YARD_PLAN[k], part = yardPart(W, k), stage = new THREE.Group();
+  tenColumn(W, stage, 0, 0, "V"); stage.position.y = -TEN_H; part.add(stage);   // its upper stage, under it
+  const target = new THREE.Vector3(YARD_X0 + k * TEN_H, 0, 0);
+  part.position.set(target.x + 30, -340, 70); W.scene.add(part);
+  W.flight = {k, part, stage, t: 0, from: part.position.clone(), hold: target.clone().add(new THREE.Vector3(6, -14, 18)), target, msg: `Launch ${k + 1}: ${P.name}, on its own rocket`};
+  renderCtl(); renderWork(); kick(4);
+}
+function yardUpdate(W, dt) {
+  W.debris.forEach(d => { d.position.addScaledVector(d.userData.v, dt); d.userData.v.y -= 2 * dt; d.rotation.x += dt * 0.6; d.rotation.z += dt * 0.4; if (d.position.y < -900) { W.scene.remove(d); d.userData.gone = true; } });
+  W.debris = W.debris.filter(d => !d.userData.gone);
+  const F = W.flight; if (!F) return;
+  F.t += dt; const t = F.t;
+  if (t < 6) {   // the climb from below, upright on its upper stage, slowing into the yard's orbit
+    const u = yardEase(t / 6); F.part.position.lerpVectors(F.from, F.hold, u); F.part.rotation.set(0, 0, 0);
+    F.msg = `Launch ${F.k + 1}: ${YARD_PLAN[F.k].name}, its upper stage burning to the yard's orbit`;
+  } else if (!F.dropped) {   // let go short of the yard: the stage falls away
+    F.dropped = true; const wp = new THREE.Vector3(); F.stage.getWorldPosition(wp); F.part.remove(F.stage); F.stage.position.copy(wp); W.scene.add(F.stage);
+    F.stage.userData.v = new THREE.Vector3(-1.5, -3, 1); W.debris.push(F.stage); F.msg = "Upper stage let go: it falls back to Tenebris";
+  } else if (t < 12) {   // drawn in on its own thrusters, turned along the ship's axis, joined
+    const u = yardEase((t - 6.5) / 5.5); F.part.position.lerpVectors(F.hold, F.target, u); F.part.rotation.z = -Math.PI / 2 * u;
+    F.msg = `Joining the ${YARD_PLAN[F.k].name.toLowerCase()} to the ship`;
+  } else {
+    F.part.position.copy(F.target); F.part.rotation.z = -Math.PI / 2; W.parts.push(F.part);
+    if (F.part.wings) F.part.wings.forEach((w, i) => { w.userData.unfold = true; w.userData.sd = i ? 1 : -1; });
+    YARD.next++; W.flight = null; renderCtl(); renderWork();
+  }
+  W.parts.forEach(p => (p.wings || []).forEach(w => { if (w.userData.unfold) w.rotation.x += (0 - w.rotation.x) * Math.min(1, dt * 1.5); }));
+  kick(2);
+}
+function yardReset() {
+  const W = WORLDS.yard; if (!W) return;
+  W.parts.forEach(p => W.scene.remove(p)); W.parts = []; if (W.flight) W.scene.remove(W.flight.part); W.flight = null;
+  W.debris.forEach(d => W.scene.remove(d)); W.debris = []; YARD.next = 0; renderCtl(); renderWork(); kick(3);
+}
+function renderYardWork() {
+  const done = YARD.next, total = YARD_PLAN.reduce((a, P) => a + P.t, 0);
+  WORK.innerHTML = `<div class="pane" style="grid-column:1/-1">
+    <div class="eyebrow">The manifest: one part a launch, joined in order at the yard</div>
+    <div class="tablebox"><table><thead><tr><th>#</th><th>Part</th><th>Mass</th><th>On the way up</th><th></th></tr></thead><tbody>
+    ${YARD_PLAN.map((P, i) => `<tr><td class="n">${i + 1}</td><td><b>${P.name}</b></td><td class="n">${P.t.toFixed(1)} t</td><td class="muted" style="font-size:13px">${P.note}</td><td>${i < done ? "joined" : i === done && WORLDS.yard && WORLDS.yard.flight ? "on its way" : "waiting"}</td></tr>`).join("")}
+    <tr><td></td><td><b>The ship</b></td><td class="n"><b>${total.toFixed(1)} t</b></td><td class="muted" style="font-size:13px">too heavy and too wide to lift whole; nothing nuclear runs until it is in orbit</td><td></td></tr>
+    </tbody></table></div>
+  </div>`;
+}
 let TAB = "vab";
 const CTL = $("ctl"), INFO = $("info"), WORK = $("work");
 function seg(id, items, cur, label) { return `<div class="seg" role="group" aria-label="${label}" id="${id}">${items.map(([v, n]) => `<button data-v="${v}" aria-pressed="${v === cur}">${n}</button>`).join("")}</div>`; }
@@ -3025,6 +3138,7 @@ function curWorld() {
   if (TAB === "fusion") return FUS.view === "lander" ? WORLDS.flander : WORLDS.fusion;
   if (TAB === "plan") return WORLDS.plan;
   if (TAB === "ten") return WORLDS.ten;
+  if (TAB === "yard") return WORLDS.yard;
   if (TAB === "shuttle") return SHU.view === "ssto" ? WORLDS.ssto : SHU.view === "sea" ? WORLDS.sea : WORLDS.shuttle;
   return AM.view === "course" ? WORLDS.amcourse : WORLDS.alander;
 }
@@ -3033,6 +3147,7 @@ function ensureWorlds() {
   if (TAB === "orbit" && !WORLDS.orbit) buildOrbit();
   if (TAB === "plan" && !WORLDS.plan) buildPlanner();
   if (TAB === "shuttle") { if (SHU.view === "stack" && !WORLDS.shuttle) buildShuttle(); if (SHU.view === "ssto" && !WORLDS.ssto) buildSpaceplane(); if (SHU.view === "sea" && !WORLDS.sea) buildSea(); }
+  if (TAB === "yard" && !WORLDS.yard) buildYard();
   if (TAB === "ten" && !WORLDS.ten) { buildTen(); if (TEN.focus !== "all") WORLDS.ten.aim(); }
   if (TAB === "fusion") { if (!WORLDS.fusion) buildFusion(); if (FUS.view === "lander" && !WORLDS.flander) { buildLanderWorld("flander", SHEET.fields, "lander"); WORLDS.flander.setTime(FUS.time); } }
   if (TAB === "antimatter") { if (AM.view === "course" && !WORLDS.amcourse) buildAmCourse(); if (AM.view === "lander" && !WORLDS.alander) { buildLanderWorld("alander", SHEET.basalt, "am"); WORLDS.alander.setTime(AM.time); } }
@@ -3071,6 +3186,10 @@ function renderCtl() {
     if (SHU.view === "stack") h += seg("splane", [["orbiter", "Orbiter"], ["kestrel", "Kestrel"]], SHU.plane, "Plane on the cradle");
     if (SHU.view === "sea") h += seg("smode", [["tower", "Underwater tower"], ["float", "Free float (Sea Dragon)"]], SHU.sea, "How it launches") + seg("seng", [["sea", "Sea engines"], ["chem", "Chemical engines"]], SHU.eng, "First stage engines");
     h += `<div class="seg"><button class="pbtn go" id="sGo">${W && W.fly ? "Again" : "Launch"}</button></div>`;
+  } else if (TAB === "yard") {
+    const W = WORLDS.yard, full = YARD.next >= YARD_PLAN.length;
+    h = seg("ytime", [["day", "Day side"], ["night", "Night side"]], YARD.time, "Where in the orbit")
+      + `<div class="seg"><button class="pbtn go" id="yGo"${W && W.flight ? " disabled" : ""}>${full ? "Again" : "Launch next part"}</button></div>`;
   } else if (TAB === "ten") {
     h = seg("ttime", [["day", "Day"], ["night", "Night"]], TEN.time, "Time of day")
       + `<label class="tsel"><span class="sr-only">Look at</span><select id="tfocus" aria-label="Look at">${[["all", "All designs"], ...TEN_DESIGNS.map(D => [D.id, D.name]), ["modules", "Command modules"], ["yard", "Orbital yard"], ["today", "Today's look"]].map(([v, n]) => `<option value="${v}"${v === TEN.focus ? " selected" : ""}>${n}</option>`).join("")}</select></label>`;
@@ -3108,6 +3227,8 @@ function renderCtl() {
   bindSeg("seng", v => { SHU.eng = v; shuReset(); renderWork(); });
   bindSeg("smode", v => { SHU.sea = v; shuReset(); renderWork(); });
   if ($("sGo")) $("sGo").onclick = () => { const W = curWorld(); if (W && W.fly) shuReset(); shuStart(); };
+  bindSeg("ytime", v => WORLDS.yard.setTime(v));
+  if ($("yGo")) $("yGo").onclick = () => YARD.next >= YARD_PLAN.length ? yardReset() : yardLaunch();
   bindSeg("ttime", v => { TEN.time = v; WORLDS.ten.setTime(v); });
   if ($("tfocus")) $("tfocus").onchange = e => { TEN.focus = e.target.value; WORLDS.ten.aim(); tenLabels(); };
   bindSeg("aview", v => { AM.view = v; go(); });
@@ -3121,6 +3242,7 @@ function renderInfo() {
     fusion: FUS.view === "freight" ? "<b>Freighters</b> fly the nav computer's courses between stops, with no pilot. Add a route in the panel below." : FUS.view === "lander" ? "<b>Landers</b> lift off to low orbit to meet the fusion ship, which never lands. Set it to night: the pad lamps and the exhaust light the ground." : "<b>The nav computer</b> plots a near-straight course: burn, flip at the midpoint, brake. The dashed line is what a chemical rocket flies instead.",
     plan: "<b>The planner.</b> Every body on its rails, the ship in their pull (in the frame of the body it is round, so the rails and the field agree), the line ahead that same integration run forward. Drag to turn, scroll to zoom from metres to the whole system. Click the line to place a node; drag its handles. Focus Taper to see an orbit round it close.",
     shuttle: SHU.view === "stack" ? "<b>Any plane rides a rocket.</b> The cradle holds it on the tank's side. Press Launch: boosters drop, then the tank; a plane with heat tiles glides home to the runway." : SHU.view === "ssto" ? "<b>One stage to orbit.</b> Air-breathing on the runway and through the air, rocket mode above it. Nothing is dropped; it lands on its wheels." : (SHU.sea === "tower" ? "<b>Underwater launch tower.</b> The rocket waits fully submerged in a tower on the sea bed. Press Launch: the clamps open, it rises on its own buoyancy and lights once clear of the water." : "<b>Free float, as Sea Dragon.</b> No structure: it hangs upright on its flooded ballast cap and lights its sea engines under the water."),
+    yard: "<b>Launched in parts.</b> A big ship never leaves the ground whole: each part rides its own one-ring rocket to the yard in low orbit and is joined there. Press Launch next part.",
     ten: "<b>Tenebris look.</b> Eight designs from Tenebris JS's own parts as of 2026-11-26 (its command module, tanks, cargo bays and engines, with their models and pixel textures) and two more command modules drawn to match: a glass cupola and a Soyuz-style pair. Every part is a Tenebris module scaled evenly to the 2.833 m cell. Its nuclear, fusion and ion engines stand apart: they are fitted in orbit. Today's stack stands at the end. Drag to turn, scroll to zoom.",
     antimatter: AM.view === "course" ? "<b>The nav computer</b> plots a lander's course from one surface to another: lift off, burn, flip, brake, set down. The dashed line is the fusion tier's way: lander up, ship across, lander down." : "<b>The antimatter lander</b> from the assembly building's examples, on Cinder after flying from Tenebris's surface with no orbit stop. Its deck, cabins and airlock are cells like any other.",
   };
@@ -3276,6 +3398,7 @@ function renderWork() {
   if (TAB === "vab") { renderVabWork(); return; }
   if (TAB === "plan") { renderPlanWork(); return; }
   if (TAB === "ten") { renderTenWork(); return; }
+  if (TAB === "yard") { renderYardWork(); return; }
   if (TAB === "shuttle") { renderShuWork(); return; }
   if (TAB === "orbit") {
     const W = WORLDS.orbit, f = W.flight;
@@ -3352,7 +3475,7 @@ function go() {
   canvas.classList.toggle("place", TAB === "vab" && VAB.view !== "inside");
   kick(4);
 }
-const TABS = ["vab", "orbit", "shuttle", "fusion", "antimatter", "plan", "ten"];
+const TABS = ["vab", "orbit", "shuttle", "yard", "fusion", "antimatter", "plan", "ten"];
 document.querySelectorAll(".tab").forEach(b => b.onclick = () => { TAB = b.dataset.tab; try { history.replaceState(null, "", "#" + TAB); } catch (e) {} go(); });
 window.addEventListener("hashchange", () => { const h = location.hash.slice(1); if (TABS.includes(h) && h !== TAB) { TAB = h; go(); } });
 window.addEventListener("keydown", e => {
