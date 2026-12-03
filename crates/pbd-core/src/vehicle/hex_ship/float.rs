@@ -72,6 +72,30 @@ pub fn feet(samples: &[Sample]) -> Vec<crate::vehicle::ground::Foot> {
         .collect()
 }
 
+/// Where a design meets the ground: the lower half-layer samples of each
+/// column's lowest cell, each an equal share of the hull.
+pub fn bottom_feet(cells: impl IntoIterator<Item = ShipCell>) -> Vec<crate::vehicle::ground::Foot> {
+    let mut lowest: std::collections::BTreeMap<(i32, i32), ShipCell> = Default::default();
+    for c in cells {
+        let e = lowest.entry((c.q, c.r)).or_insert(c);
+        if c.layer < e.layer {
+            *e = c;
+        }
+    }
+    let bottoms: Vec<Sample> = samples(lowest.into_values())
+        .into_iter()
+        .filter(|s| s.at.y - s.at.y.floor() < 0.5)
+        .collect();
+    let share = 1.0 / bottoms.len().max(1) as f64;
+    bottoms
+        .iter()
+        .map(|s| crate::vehicle::ground::Foot {
+            at: s.at - DVec3::Y * (s.height / 2.0),
+            share,
+        })
+        .collect()
+}
+
 /// The ground under a hex ship, for one step: the shared grounding
 /// (`vehicle::ground`, `vehicle-yards` design 12), the same step every made
 /// boat takes. `feet` are [`feet`] of its samples.
@@ -88,7 +112,7 @@ pub fn ground(
         com,
         ground,
         gravity,
-        crate::vehicle::ground::Grounding::get(),
+        &crate::vehicle::ground::Grounding::get().for_ships(),
     )
 }
 

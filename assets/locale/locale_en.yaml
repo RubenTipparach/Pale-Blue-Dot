@@ -2804,6 +2804,62 @@ recipe:
     name: TAR
   tar-coal:
     name: TAR
+  ship-keel:
+    name: KEEL BLOCK
+  ship-hull:
+    name: HULL BLOCK
+  ship-ballast:
+    name: BALLAST BLOCK
+  ship-bulkhead:
+    name: BULKHEAD
+  ship-deck:
+    name: DECK BLOCK
+  ship-hold:
+    name: HOLD SPACE
+  ship-cabin:
+    name: CABIN
+  ship-hatch:
+    name: HATCH
+  ship-mast:
+    name: MAST
+  ship-sail:
+    name: SAIL
+  ship-rudder:
+    name: RUDDER
+  ship-helm:
+    name: SHIP'S WHEEL
+  ship-capstan:
+    name: CAPSTAN
+  ship-rail:
+    name: DECK RAIL
+  ship-lantern:
+    name: SHIP'S LANTERN
+  ship-oar-bench:
+    name: OAR BENCH
+  ship-boiler:
+    name: BOILER
+  ship-turbine:
+    name: STEAM TURBINE
+  ship-coal-bunker:
+    name: COAL BUNKER
+  ship-funnel:
+    name: FUNNEL
+  ship-diesel:
+    name: DIESEL ENGINE
+  ship-oil-tank:
+    name: OIL TANK
+  ship-reactor:
+    name: REACTOR
+  ship-shielding:
+    name: SHIELDING
+  ship-battery:
+    name: BATTERY BANK
+  ship-motor:
+    name: ELECTRIC MOTOR
+  ship-propeller:
+    name: PROPELLER
+  ship-gangway:
+    name: GANGWAY
   hopper:
     name: HOPPER
   bin:

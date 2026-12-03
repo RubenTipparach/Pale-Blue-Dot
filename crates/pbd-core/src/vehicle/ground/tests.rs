@@ -90,7 +90,7 @@ fn ship(id: &str) -> Ship {
     let mut body = RigidBody::new(mass, inertia);
     body.orientation = DQuat::IDENTITY;
     body.position = DVec3::Y * (RADIUS + h.kg - h.waterline);
-    let feet = float::feet(&samples);
+    let feet = float::bottom_feet(d.cells.keys().copied());
     let hh = h.clone();
     Ship {
         body,
@@ -118,7 +118,7 @@ fn run(s: &mut Ship, shore: Shore, seconds: f64, engine: bool) -> (f64, Option<f
         gravity: g,
     };
     let ground_at = move |p: DVec3| shore.radius(p, RADIUS);
-    let grounding = Grounding::shipped();
+    let grounding = Grounding::shipped().for_ships();
     let dt = 1.0 / 240.0;
     let mut worst: f64 = 0.0;
     let mut touched = None;

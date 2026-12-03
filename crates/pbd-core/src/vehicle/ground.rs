@@ -24,6 +24,10 @@ pub struct Grounding {
     /// The contact's natural frequency against one sample's share of the
     /// hull's mass, Hz.
     pub stiffness_hz: f64,
+    /// The same for a hex ship (`vehicle-yards` 11.2), whose feet are its
+    /// columns' bottoms: stiffer, since a ship in a dry dock bears on its
+    /// keel's row alone, and must stand on the keel blocks, not in them.
+    pub ship_stiffness_hz: f64,
     /// Its damping ratio: 1 is critical, more is damped hard.
     pub damping_ratio: f64,
     /// The most one sample may push, in the whole hull's weights.
@@ -51,9 +55,18 @@ impl Grounding {
         SHIPPED.get_or_init(Self::shipped)
     }
 
+    /// The numbers a hex ship steps with: its own stiffness.
+    pub fn for_ships(&self) -> Self {
+        Self {
+            stiffness_hz: self.ship_stiffness_hz,
+            ..*self
+        }
+    }
+
     pub fn validate(&self) -> Result<(), String> {
         let all = [
             self.stiffness_hz,
+            self.ship_stiffness_hz,
             self.damping_ratio,
             self.max_push_weights,
             self.friction,
