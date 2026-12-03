@@ -1813,6 +1813,28 @@ also needs Fire and is a trunk leaf.
          900, `--weather-at 7200` for a clear sky):
          `preview-solaria-towns-{orbit,1km,ground,aqueduct}.png`.
 
+       **Solaria, round 4 (owner, 2026-12-02):** "Yea solar world looks
+       great", "Why the dirt purple? I think brown is fine", "Change water
+       to teal color". The soil, tilled soil, grass side and roots of
+       `verdigris_garden` are warm brown and Solaria's water teal (pushed
+       beside this as its own commit). Relayed with it: the garden tower
+       read as rings stacked on a cylinder. It is now one shaped form:
+       - its body is one smooth surface from a fieldstone foot to its
+         roof garden, each storey's wall a little irregular round and
+         swelling under its top into a corbelled shelf before drawing in
+         to the next (no drums, no separate planters);
+       - out of each shelf the greenery grows from the wall behind it:
+         tucked into the wall and climbing it in broad lobes, heaped
+         unevenly over the shelf, and spilling over the lip in rounded
+         tongues that taper back under the corbel, never the same height
+         or width twice round; its texels keep their size down each lobe;
+       - `tools/art/solaria_props.py` bakes it (`garden_tower_white`,
+         `garden_tower_foot`, `garden_tower_hedge`).
+       The Solaria previews are retaken on 3003 by day under a clear sky
+       (`preview-solaria-flora-{ground,1km}.png`, `preview-solaria-sea.png`,
+       `preview-solaria-towns-{ground,1km}.png`), and the aqueduct's is
+       reframed on the arcade (`preview-solaria-towns-aqueduct.png`).
+
 ## Open questions (recommendations taken, ask only with screenshots)
 
 - Bedroll recipe: 6 fibre (recommended) or fibre and a hide.
