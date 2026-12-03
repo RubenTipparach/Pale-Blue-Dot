@@ -88,9 +88,9 @@ founding, the town builds nothing, house missions grow it.
 
 - [x] 14.1 Write-up: design 14 (the growth tree: parents, populations and goals per node; population as the town's number; stages that follow it; assemble jobs from the town stash; rewards; the stash; saves).
 - [x] 14.2 The mockup: M15 version 15, the Growth jobs scene as a tree (`towns.html#jobs`); version 14 was the linear goals.
-- [ ] 14.3 Owner review of the growth tree mockup (the gate; approved means build).
-- [ ] 14.4 Core: the growth tree as data (nodes, parents, populations, goals, rewards, gives) in config, the `town_growth` record and the open rule, with tests (a node short of people stays locked; a built parent opens its child).
-- [ ] 14.5 Core: the town stash in `town_life` (serde default), filled by trade and deliveries, spent by assemble jobs, with tests.
-- [ ] 14.6 Game: the tree on the town board's screen (mission tree cards and lines, pan and zoom), the assemble job setting out a site on its plot, stash-first bills and "you bring" items, locale keys.
-- [ ] 14.8 Core and game: what each built building gives the player (design 14.9) and the coin options (14.10); growth gates no mission or tech node (14.8), with a test.
+- [x] 14.3 Owner review of the growth tree mockup (the gate; approved means build). Approved for build, owner 2026-12-03.
+- [x] 14.4 Core: the growth tree as data (nodes, parents, populations, goals, rewards, gives) in config, the `town_growth` record and the open rule, with tests (a node short of people stays locked; a built parent opens its child).
+- [x] 14.5 Core: the town stash (in the `town_growth` record rather than `town_life`, design 14 "As built 2026-12-03"), filled by trade and deliveries, spent by assemble jobs, with tests.
+- [ ] 14.6 Game (partly built, design 14 "As built 2026-12-03": the board's GROWTH rows, stash-first bills, you-bring items and locale keys are built; the card view with pan and zoom and the site set out on its plot are not): the tree on the town board's screen (mission tree cards and lines, pan and zoom), the assemble job setting out a site on its plot, stash-first bills and "you bring" items, locale keys.
+- [ ] 14.8 Core and game (partly built: the services are recorded and listed, the workshop share, the coin options and the gate test are built; wiring each service to its game system is not): what each built building gives the player (design 14.9) and the coin options (14.10); growth gates no mission or tech node (14.8), with a test.
 - [ ] 14.7 The tree, a node opening on population and an assemble job played through: for the desktop session's playtest.

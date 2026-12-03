@@ -858,6 +858,8 @@ pub fn stage_of(save: &WorldSave, site: u32) -> Option<Stage> {
     life_of(save, site).map(|l| l.stage)
 }
 
+pub mod tree;
+
 #[cfg(test)]
 mod tests;
 
@@ -918,14 +920,21 @@ pub fn lines_new(
 /// A town's stage and people, as its board shows them.
 pub fn standing_line(save: &WorldSave, site: u32) -> Option<pbd_core::locale::Localized> {
     let life = life_of(save, site)?;
-    let stage = match life.stage {
+    // The population counts the growth tree's houses, and the stage
+    // follows it; a stage is never lost (design 7, 14.2).
+    let people = tree::population(save, site);
+    let t = tunables();
+    let stage = life
+        .stage
+        .max(growth::tree::stage_of(people, t.village_at, t.town_at));
+    let stage = match stage {
         Stage::Hamlet => pbd_core::locale::tr("town_growth.stage.hamlet"),
         Stage::Village => pbd_core::locale::tr("town_growth.stage.village"),
         Stage::Town => pbd_core::locale::tr("town_growth.stage.town"),
     };
     Some(pbd_core::locale::tr_with(
         "town_growth.standing",
-        &[("stage", &stage), ("count", &life.people())],
+        &[("stage", &stage), ("count", &people)],
     ))
 }
 

@@ -1,4 +1,4 @@
-// M41 version 25: screenshots of the METROPOLINE and GARDEN RINGS tabs, each view by day and night,
+// M41 versions 25 and 26: screenshots of the METROPOLINE and GARDEN RINGS tabs, each view by day and night,
 // on the Mac's GPU (Chrome with Metal through ANGLE; never SwiftShader).
 //
 //   python3 -m http.server 8766 --directory docs/mockups &
