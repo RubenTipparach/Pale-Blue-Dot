@@ -75,7 +75,42 @@ network.
 - [ ] 4.1 Before-and-after screenshots; the bot plays the Power branch
       (for the desktop session's playtest).
 
+## 5. Shafts, gearboxes and a faced windmill (design 15, 2026-12-03)
+- [x] 5.0 The write-up (design 15) and the spec delta; M20's SHAFTS tab
+      (`docs/mockups/industry.html#shafts`, version 10) and its screenshots
+      (`docs/screenshots/mockup-industry/`, headless, software rendering).
+- [ ] 5.1 `power.ron`: the windmill's `facing_steps`, `facing_exponent`,
+      `turn_s`; the `shaft` block (losses, cap, span); the consumer rows
+      (`dock-pump`, `millstones`, `shaft-grinder`, `shaft-saw`); validation
+      and a test that refuses a bad row.
+- [ ] 5.2 `pbd_core::power`: the facing share (tests head on, 60 degrees,
+      side on, behind) and the windmill's share as wind times facing; a
+      windmill with no facing keeps 1.
+- [ ] 5.3 The windmill's minute mean of the level wind vector beside its
+      speed mean (`pbd_app::power`), from `wind::wind_at`'s direction.
+- [ ] 5.4 The shaft network: shaft (three axes and up), gearbox, trestle and
+      socket joins; the pentagon and support refusals; a union-find apart
+      from the line's, in record-id order (tests: a turn without a gearbox
+      does not join; order of adding does not change the ids).
+- [ ] 5.5 Efficiency and cap: the worked example of design 15.5 as a test
+      (7.46 kW; shares 1 and 0.35).
+- [ ] 5.6 The water mill's clutch (Line by default, absent in old records);
+      a test that Shaft takes its kW off the line.
+- [ ] 5.7 The dock pump's share fed by its shaft network (`vehicle-yards`'
+      pump input); millstones, a grinder and a saw bench on a shaft.
+- [ ] 5.8 Recipes `wooden-shaft`, `shaft-trestle`, `gearbox`; the `shafts`
+      mission in the Power branch; the locale keys of design 15.6.
+- [ ] 5.9 Placing: the ghost faces the view, snapped to twelfths, Shift and
+      the wheel turn it; the windmill panel's facing row; the server
+      requests for turning and the clutch.
+- [ ] 5.10 Baked models: shaft, gearbox (two crossing wooden gears in a
+      timber frame), trestle, the windmill's cap turning; shafts and gears
+      turn by a transform at the network's speed (for the desktop session's
+      playtest).
+
 ## Later (not this change)
+- A tail vane that turns a windmill to the wind by itself (design 15.1).
+- Iron shafts with a bigger cap, with M20's tier II (design 15.5).
 - Electric windmills, with batteries (the owner's G14 note).
 - The near-steam-age ideas of design 14.2, once the owner picks.
 - Coal and oil power, vehicles, appliances and basic computing, with phase 5

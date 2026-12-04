@@ -90,3 +90,22 @@ clear the bay it is built in.
 
 - **WHEN** an airship's envelope stands taller than its hangar bay's door
 - **THEN** the builder refuses it, naming the bay's height
+
+### Requirement: Parts are made at a finished hangar's bench and rolled out from the pack
+
+Each aircraft part SHALL be a good made at the hangar bench from the M24
+page's materials, and the bench SHALL work only in a finished hangar. Rolling
+a design out SHALL take its parts from the pack and write the aircraft's
+record in one step, and SHALL be refused when a check fails or the pack is
+short of a part.
+
+#### Scenario: The bench of an unfinished hangar
+
+- **WHEN** a player presses F on the bench of a hangar whose roof is not done
+- **THEN** no panel opens, and the game says "Finish the hangar first"
+
+#### Scenario: Sharky rolls out
+
+- **WHEN** a player with every part of the Sharky preset in the pack rolls it out
+- **THEN** the parts leave the pack, and the aircraft's record is in the save
+  after a reload, parked on the apron

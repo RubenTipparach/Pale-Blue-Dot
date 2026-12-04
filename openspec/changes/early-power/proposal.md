@@ -79,6 +79,19 @@ change is that rung, and it leads into M20 without contradicting it.
   the hand-over to M20's tier II. Automation on this power is its own change,
   `early-automation`.
 
+- **Shafts, gearboxes and a windmill that faces the wind** (design 15,
+  2026-12-03). The owner, verbatim: "timber born has these gear + wood tube
+  that transfers energy, we could use something like this to transfer
+  energy to water pumps", "windmills subject to wind currents
+  /speed/direction", "yea, windmills can be rotated for max efficiency".
+  Wooden shafts on trestles and gearboxes carry a windmill's or a water
+  mill's turning to the dock pump, millstones and stations, on a shaft
+  network derived like the line's, with a small loss a piece and a cap; a
+  windmill faces one of twelve ways, set and turned by the player, and its
+  output is its wind share times the cosine of its angle off the wind. The
+  rules and numbers are recommendation taken (ask only with screenshots);
+  M20's SHAFTS tab (`docs/mockups/industry.html#shafts`) shows them.
+
 ## What does not change
 
 - Nothing in the game until the owner asks. No save changes: the branch's

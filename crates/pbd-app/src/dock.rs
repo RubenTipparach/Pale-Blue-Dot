@@ -9,7 +9,7 @@ use crate::saves::WorldSave;
 use bevy::prelude::*;
 use pbd_core::building::Piece;
 use pbd_core::building::dock::{
-    self, Action, DOCK_KIND, DOCK_SCHEMA, Dock, Refused, State, Water, Works,
+    self, Action, DOCK_KIND, DOCK_SCHEMA, Dock, PumpDrive, Refused, State, Water, Works,
 };
 use pbd_core::building::gantry;
 use pbd_core::building::shipyard::{self, Laid, Part, YardPreset};
@@ -465,7 +465,8 @@ impl<'a> Reader<'a> {
 pub struct DockGates {
     stamp: Option<(u64, usize, u64, usize)>,
     closed: Arc<BTreeSet<(u32, u32)>>,
-    /// Each draining dock's part of a cell carried to the next frame.
+    /// Each flooding or draining dock's part of a cell carried to the next
+    /// frame.
     carry: BTreeMap<u64, f32>,
 }
 
@@ -516,9 +517,90 @@ pub fn follow_gates(
     fine.version += 1;
 }
 
-/// Each draining dock's pump: `pump_cells_per_s` cells a second out of the
-/// basin while its works are Drain and the yard works, each written to the
-/// tier without queueing the rule.
+/// What works each dock's pump this frame (design 16), by site: the docks
+/// with a hand at their pump, and each dock's share of a mechanical source.
+/// The desktop writes the hands; nothing writes a share yet: the mills'
+/// wooden shafts and gearboxes (`early-power`) will, through
+/// [`DockDrives::set_share`].
+#[derive(Resource, Default, Clone, Debug, PartialEq)]
+pub struct DockDrives {
+    pub hands: BTreeSet<u64>,
+    pub shares: BTreeMap<u64, f32>,
+}
+
+impl DockDrives {
+    /// The drive of shipyard `site`'s pump.
+    pub fn drive(&self, site: u64) -> PumpDrive {
+        PumpDrive {
+            hand: self.hands.contains(&site),
+            share: self.shares.get(&site).copied().unwrap_or(0.0),
+        }
+    }
+
+    /// A mechanical source's share, 0 to 1, reaching `site`'s pump house.
+    pub fn set_share(&mut self, site: u64, share: f32) {
+        if share > 0.0 && share.is_finite() {
+            self.shares.insert(site, share.min(1.0));
+        } else {
+            self.shares.remove(&site);
+        }
+    }
+}
+
+/// A dock's water over `dt` seconds (design 16): a flooding dock's sluices
+/// let in `fill_cells_per_s` cells, the floor first; a draining dock's pump
+/// takes cells at `pump_rate` for its drive, the top first, and none with
+/// nothing working it. Each cell journaled under the yard's author. The
+/// edits made, empty if none or the save refused them.
+#[allow(clippy::too_many_arguments)]
+pub fn work_water(
+    save: &mut WorldSave,
+    yard: &Yard,
+    works: Works,
+    drive: PumpDrive,
+    dt: f32,
+    carry: &mut f32,
+    material: &impl Fn(u32, u16) -> Option<Material>,
+) -> Vec<Edit> {
+    let basin = yard.basin();
+    let (taken, to) = match works {
+        Works::Flood => {
+            let n = dock::pumped(yard.preset.fill_cells_per_s, dt, carry);
+            let dry = basin
+                .into_iter()
+                .filter(|&(c, l)| material(c, l).is_some_and(|m| !m.is_water()));
+            (dock::fill(dry, n), Material::Water)
+        }
+        Works::Drain => {
+            let rate = dock::pump_rate(yard.preset.pump_rates(), drive);
+            let n = dock::pumped(rate, dt, carry);
+            let wet = basin
+                .into_iter()
+                .filter(|&(c, l)| material(c, l).is_some_and(Material::is_water));
+            (dock::pump(wet, n), Material::Air)
+        }
+        Works::Shut | Works::Open => {
+            *carry = 0.0;
+            return Vec::new();
+        }
+    };
+    let edits: Vec<Edit> = taken
+        .into_iter()
+        .map(|(cell, layer)| Edit {
+            cell,
+            layer,
+            material: to,
+        })
+        .collect();
+    if edits.is_empty() || !save.accept_water_by(&yard_author(yard.id), &edits) {
+        return Vec::new();
+    }
+    edits
+}
+
+/// Each working dock's water: the sluices of a flooding one and the pump
+/// of a draining one (design 16), each cell written to the tier without
+/// queueing the rule.
 #[allow(clippy::too_many_arguments)]
 pub fn run_pumps(
     time: Res<Time>,
@@ -526,6 +608,7 @@ pub fn run_pumps(
     sites: Res<Sites>,
     data: Res<crate::construction::PlannerData>,
     builds: Res<crate::builds::Builds>,
+    drives: Res<DockDrives>,
     fine: Option<ResMut<crate::planet::PlanetFine>>,
     contact: Option<ResMut<crate::planet::PlanetContact>>,
     mut gates: ResMut<DockGates>,
@@ -533,48 +616,37 @@ pub fn run_pumps(
     let (Some(mut save), Some(mut fine), Some(mut contact)) = (save, fine, contact) else {
         return;
     };
-    let draining: Vec<u64> = save
+    let busy: Vec<(u64, Works)> = save
         .records
         .of_kind(DOCK_KIND)
-        .filter(|r| r.read::<Dock>().is_some_and(|d| d.works == Works::Drain))
-        .map(|r| r.id)
+        .filter_map(|r| Some((r.id, r.read::<Dock>()?.works)))
+        .filter(|(_, w)| matches!(w, Works::Flood | Works::Drain))
         .collect();
-    if draining.is_empty() {
-        gates.carry.clear();
+    gates
+        .carry
+        .retain(|id, _| busy.iter().any(|(b, _)| b == id));
+    if busy.is_empty() {
         return;
     }
     let dt = time.delta_secs();
     let mut all = Vec::new();
-    for id in draining {
+    for (id, works) in busy {
         let Some(yard) = Yard::of(&sites, &data.presets, id) else {
             continue;
         };
         if !yard.working(&builds.pieces) {
             continue;
         }
-        let carry = gates.carry.entry(id).or_insert(0.0);
-        let n = dock::pumped(yard.preset.pump_cells_per_s, dt, carry);
         let basin = yard.basin();
         let reader = Reader::new(&fine, &save, basin.iter().map(|&(c, _)| c));
-        let wet: Vec<(u32, u16)> = basin
-            .into_iter()
-            .filter(|&(c, l)| reader.material(c, l).is_some_and(Material::is_water))
+        let materials: BTreeMap<(u32, u16), Material> = basin
+            .iter()
+            .filter_map(|&(c, l)| Some(((c, l), reader.material(c, l)?)))
             .collect();
-        let taken = dock::pump(wet, n);
-        if taken.is_empty() {
-            continue;
-        }
-        let edits: Vec<Edit> = taken
-            .into_iter()
-            .map(|(cell, layer)| Edit {
-                cell,
-                layer,
-                material: Material::Air,
-            })
-            .collect();
-        if save.accept_water_by(&yard_author(id), &edits) {
-            all.extend(edits);
-        }
+        let read = |c: u32, l: u16| materials.get(&(c, l)).copied();
+        let carry = gates.carry.entry(id).or_insert(0.0);
+        let edits = work_water(&mut save, &yard, works, drives.drive(id), dt, carry, &read);
+        all.extend(edits);
     }
     if all.is_empty() {
         return;
@@ -599,6 +671,7 @@ pub fn run_pumps(
 /// The dock's systems.
 pub fn plugin(app: &mut App) {
     app.init_resource::<DockGates>()
+        .init_resource::<DockDrives>()
         .add_systems(Update, crate::yard_props::glow_at_night)
         .add_systems(
             Update,

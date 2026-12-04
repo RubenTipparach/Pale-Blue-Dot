@@ -614,6 +614,8 @@ craft:
   glass_kiln: GLASS KILN
   loom: LOOM
   tar_kiln: TAR KILN
+  hangar_bench: HANGAR BENCH
+  assemble: Assemble
   carpenter: "CARPENTER'S BENCH"
   saw_bench: SAW BENCH
   windmill: WINDMILL
@@ -1396,6 +1398,52 @@ item:
     name: propeller
   ship-gangway:
     name: gangway
+  part-cockpit:
+    name: cockpit
+  part-fuselage:
+    name: fuselage
+  part-prop-engine:
+    name: prop engine
+  part-jet:
+    name: jet engine
+  part-wing:
+    name: wing
+  part-tailplane:
+    name: tailplane
+  part-fin:
+    name: fin
+  part-rotor-mast:
+    name: rotor mast
+  part-tail-rotor:
+    name: tail rotor
+  part-tilt-nacelle:
+    name: tilt nacelle
+  part-landing-gear:
+    name: landing gear
+  part-float:
+    name: float
+  part-fuel-tank:
+    name: fuel tank
+  part-cargo-pod:
+    name: cargo pod
+  part-utility-pod:
+    name: utility pod
+  part-gas-cell:
+    name: gas cell
+  part-gondola:
+    name: gondola
+  part-engine-pod:
+    name: engine pod
+  part-airship-fin:
+    name: airship fin
+  part-ballast-tank:
+    name: ballast tank
+  part-mooring-cone:
+    name: mooring cone
+  rubber:
+    name: rubber
+  control-board:
+    name: control board
   broken-stone-rod:
     name: broken stone rod
   broken-bronze-rod:
@@ -2678,6 +2726,81 @@ hangar:
     fittings_first: Hang the doors first
     wet: Needs dry ground
     uneven: Too uneven
+  unfinished: Finish the hangar first
+aircraft:
+  builder:
+    title: Assembly
+    blank: Empty design
+    prev: Back
+    next: Next
+    parts: Parts
+    roll: Roll out
+    rolled: Rolled out
+    have: "{count}"
+  preset:
+    sharky: Sharky
+    bumble: Bumble
+    puffin: Puffin
+    gull: Gull
+    dart: Dart
+  roll:
+    occupied: A craft is on the apron
+    short:
+      one: "Needs {count} more {part}"
+      other: "Needs {count} more {part}"
+  check:
+    empty: No parts
+    seats:
+      one: "{count} seat"
+      other: "{count} seats"
+    no-cockpit: Needs a cockpit
+    cockpit-blocked: "The cockpit faces a {part}"
+    joined: Every part joined on
+    loose:
+      one: "{count} part not joined on"
+      other: "{count} parts not joined on"
+    engines: "{kw} kW of engines"
+    no-engine: No engine, rotor or nacelle
+    prop-disc-blocked: "Something is in the prop's way"
+    jet-exhaust-blocked: "A jet's exhaust is blocked"
+    fuel: "{kg} kg of fuel"
+    no-fuel: No fuel tank
+    wheels:
+      one: "{count} wheel"
+      other: "{count} wheels"
+    skids:
+      one: "{count} skid"
+      other: "{count} skids"
+    floats:
+      one: "{count} float: lands on water"
+      other: "{count} floats: lands on water"
+    nothing-to-stand-on: Needs two wheels or floats
+    hovers: "Hovers: lifts {margin} of its weight"
+    runway: "Stalls at {speed} m/s: takes off from a runway"
+    vertical-only: "Stalls at {speed} m/s, over {limit}: takes off straight up"
+    cannot-take-off: "Stalls at {speed} m/s, over {limit}: can't take off"
+    rotors-too-weak: "Rotors lift {margin} of its weight: too weak"
+    cannot-fly: No wing and no rotor
+    tail-rotor: Tail rotor in place
+    tail-rotor-too-close: Tail rotor too close to the mast
+    no-tail-rotor: Needs a tail rotor
+    contrarotating: "{count} masts turn against each other"
+    nacelle-pairs: "{count} nacelles in pairs"
+    nacelle-unpaired: A nacelle has no twin
+    balanced: "Balanced, {metres} m ahead of the lift"
+    tail-heavy: "Tail heavy by {metres} m"
+    nose-heavy: "Nose heavy by {metres} m"
+    hangs-level: "Hangs level, {metres} m off the rotors"
+    tips-over-ahead: "Tips forward in a hover, {metres} m off"
+    tips-over-behind: "Tips back in a hover, {metres} m off"
+    ailerons: "{count} ailerons"
+    no-aileron: No aileron
+    elevators: "{count} elevators"
+    no-elevator: No elevator
+    rudders: "{count} rudders"
+    no-rudder: No rudder
+    fits-door: "{width} m across: fits the {door} m door"
+    too-wide: "{width} m across: wider than the {door} m door"
 dock:
   title: Pump house
   state:
@@ -2699,6 +2822,8 @@ dock:
     dry: Already dry
     flood_first: Flood the dock first
     shut: The gate is shut
+  needs_work: Needs power or a hand at the pump
+  pump: Pump
 ship:
   builder:
     title: Ship builder
@@ -2722,8 +2847,13 @@ ship:
     battery: Electric launch
     trader: Trader
     threemaster: Three-master
+  fixed: Change ship blocks in a shipyard
+  taken: That cell is taken
+  loose: Must touch the ship
+  pack_full: No room in the pack
   lay:
     not-dry: Drain the dock first
+    too-big: Too big for this yard
     occupied: A ship is on the blocks
     empty: Lay some blocks first
     short:
@@ -2906,6 +3036,52 @@ recipe:
     name: PROPELLER
   ship-gangway:
     name: GANGWAY
+  part-cockpit:
+    name: COCKPIT
+  part-fuselage:
+    name: FUSELAGE
+  part-prop-engine:
+    name: PROP ENGINE
+  part-jet:
+    name: JET ENGINE
+  part-wing:
+    name: WING
+  part-tailplane:
+    name: TAILPLANE
+  part-fin:
+    name: FIN
+  part-rotor-mast:
+    name: ROTOR MAST
+  part-tail-rotor:
+    name: TAIL ROTOR
+  part-tilt-nacelle:
+    name: TILT NACELLE
+  part-landing-gear:
+    name: LANDING GEAR
+  part-float:
+    name: FLOAT
+  part-fuel-tank:
+    name: FUEL TANK
+  part-cargo-pod:
+    name: CARGO POD
+  part-utility-pod:
+    name: UTILITY POD
+  part-gas-cell:
+    name: GAS CELL
+  part-gondola:
+    name: GONDOLA
+  part-engine-pod:
+    name: ENGINE POD
+  part-airship-fin:
+    name: AIRSHIP FIN
+  part-ballast-tank:
+    name: BALLAST TANK
+  part-mooring-cone:
+    name: MOORING CONE
+  rubber:
+    name: RUBBER
+  control-board:
+    name: CONTROL BOARD
   hopper:
     name: HOPPER
   bin:
@@ -3438,6 +3614,8 @@ station:
     name: loom
   tar-kiln:
     name: tar kiln
+  hangar-bench:
+    name: hangar bench
   saw-bench:
     name: saw bench
   windmill:

@@ -1087,8 +1087,7 @@ mod tests {
     fn the_first_sleep_runs_to_midnight() {
         let missions = pbd_app::missions::Missions::default();
         assert!(first_night(Some(&missions)));
-        // 00:30 and 03:00 wake at the FOLLOWING midnight, a day's turn on.
-        for hour in [10.0_f32, 18.0, 23.0, 0.5, 3.0] {
+        for hour in [10.0_f32, 18.0, 23.0] {
             let mut app = sleep_app(hour);
             let sleep = sleep_on_f(first_night(Some(&missions)), hour).unwrap();
             app.world_mut().write_message(sleep);
@@ -1097,6 +1096,20 @@ mod tests {
             assert!(!(0.01..=23.99).contains(&now), "from {hour} to {now}");
             let day = app.world().resource::<pbd_app::sky::Sun>().clock.day();
             assert_eq!(day as u32, 4, "the next midnight, from {hour}");
+            assert_eq!(*app.world().resource::<Screen>(), Screen::Playing);
+        }
+        // Begun after midnight (00:30, 03:00), it wakes at 06:00 the same
+        // day, not the following midnight (`first_sleep_secs`, 58440f1e).
+        for hour in [0.5_f32, 3.0] {
+            let mut app = sleep_app(hour);
+            let before = app.world().resource::<pbd_app::sky::Sun>().clock.day();
+            let sleep = sleep_on_f(first_night(Some(&missions)), hour).unwrap();
+            app.world_mut().write_message(sleep);
+            app.update();
+            let now = hour_of(&app);
+            assert!((now - places::WAKE_H).abs() < 0.01, "from {hour} to {now}");
+            let day = app.world().resource::<pbd_app::sky::Sun>().clock.day();
+            assert_eq!(day, before, "the same day, from {hour}");
             assert_eq!(*app.world().resource::<Screen>(), Screen::Playing);
         }
     }

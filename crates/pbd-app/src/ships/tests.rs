@@ -208,3 +208,195 @@ fn the_helms_keys_step_the_telegraph_and_hold_the_rudder() {
     assert_eq!(helm.telegraph, -config.helm.astern);
     assert_eq!(helm.rudder, 0.0);
 }
+
+/// `vehicle-yards` 14.2: a laid ship broken cell by cell keeps each break
+/// in its record through a reload, and its last cell takes it away.
+#[test]
+fn a_ship_broken_block_by_block_is_saved_and_gone_with_its_last_cell() {
+    let root = std::env::temp_dir().join(format!("pbd-ships-break-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let slot = crate::saves::create(&root, "Break", 36).unwrap();
+    let mut world = World::new();
+    world.insert_resource(WorldSave::open(root.clone(), slot.clone()));
+    world.insert_resource(crate::hotbar::Hotbar::default());
+    world.init_resource::<Ships>();
+    world.init_resource::<ShipDecks>();
+    world.init_resource::<AtHelm>();
+    let config = world.resource::<Ships>().config.clone();
+    let mut design = ShipDesign::default();
+    let cells = [
+        ShipCell::new(0, 0, 0),
+        ShipCell::new(1, 0, 0),
+        ShipCell::new(0, 0, 1),
+    ];
+    design.cells.insert(cells[0], Block::Keel);
+    design.cells.insert(cells[1], Block::Hull);
+    design.cells.insert(cells[2], Block::Deck);
+    let pose = ShipPose {
+        position: DVec3::new(0.0, 0.0, 6.4e6),
+        orientation: pbd_core::DQuat::IDENTITY,
+        velocity: DVec3::ZERO,
+        angular_velocity: DVec3::ZERO,
+    };
+    let ship = world.spawn(HexShip::new(7, &config, design, pose)).id();
+    world.resource_mut::<Ships>().spawned = true;
+    world.resource_mut::<AtHelm>().0 = Some(ship);
+    let out = apply_break(&mut world, ship, cells[1], &Author::Player(0)).unwrap();
+    assert!(!out.gone);
+    assert_eq!(
+        apply_break(&mut world, ship, cells[1], &Author::Player(0)),
+        Err(NotBroken::Gone),
+        "a cell broken once is gone"
+    );
+    assert_eq!(
+        world
+            .resource::<crate::hotbar::Hotbar>()
+            .0
+            .count(Item::Good(Block::Hull.good())),
+        1
+    );
+    // Through the durable path: after a reload, the ship without the cell
+    // and the break with its author.
+    world.resource_mut::<WorldSave>().drain();
+    let back = WorldSave::open(root.clone(), slot.clone());
+    let file = back.ships.clone().expect("a ships file");
+    assert_eq!(file.ships.len(), 1);
+    let (opened, _) = file.ships[0].open(&config).unwrap();
+    assert_eq!(opened.cells.len(), 2);
+    assert!(opened.at(cells[1]).is_none());
+    assert_eq!(file.ships[0].edits[0].by, "@p");
+    // The last two: the ship and its record are gone, the helm let go.
+    apply_break(&mut world, ship, cells[2], &Author::Player(0)).unwrap();
+    let last = apply_break(&mut world, ship, cells[0], &Author::Player(0)).unwrap();
+    assert!(last.gone);
+    assert!(world.get_entity(ship).is_err());
+    assert_eq!(world.resource::<AtHelm>().0, None);
+    world.resource_mut::<WorldSave>().drain();
+    let back = WorldSave::open(root.clone(), slot);
+    assert!(back.ships.clone().expect("a ships file").ships.is_empty());
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+/// A pack with no room keeps the block in the ship.
+#[test]
+fn a_full_pack_leaves_the_block_in_the_ship() {
+    let mut world = World::new();
+    world.insert_resource(WorldSave::memory_only());
+    let mut full = crate::hotbar::Hotbar::default();
+    while full.0.give(Item::Good(pbd_core::goods::Good::PLANKS), 99) == 0 {}
+    world.insert_resource(full);
+    world.init_resource::<Ships>();
+    let config = world.resource::<Ships>().config.clone();
+    let design = config.preset("launch").unwrap();
+    let cell = *design.cells.keys().next().unwrap();
+    let pose = ShipPose {
+        position: DVec3::new(0.0, 0.0, 6.4e6),
+        orientation: pbd_core::DQuat::IDENTITY,
+        velocity: DVec3::ZERO,
+        angular_velocity: DVec3::ZERO,
+    };
+    let ship = world.spawn(HexShip::new(1, &config, design, pose)).id();
+    assert_eq!(
+        apply_break(&mut world, ship, cell, &Author::Player(0)),
+        Err(NotBroken::NoRoom)
+    );
+    assert!(
+        world
+            .get::<HexShip>(ship)
+            .unwrap()
+            .design
+            .at(cell)
+            .is_some()
+    );
+}
+
+/// `vehicle-yards` 14.2: a ship on a finished shipyard's keel blocks is in
+/// the shipyard, and takes a block there; the same ship out at sea does
+/// not, and back in the shipyard it does again.
+#[test]
+fn a_ship_takes_blocks_in_the_shipyard_and_not_out_of_it() {
+    let (mut save, root, _, sites, builds, id) = finished_yard("refit");
+    let data = load();
+    let yards = Shipyards::of(&sites, &data, &builds.pieces);
+    let yard = Yard::of(&sites, &data.presets, id).unwrap();
+    let basin: std::collections::BTreeSet<u32> = yard.basin().into_iter().map(|(c, _)| c).collect();
+    assert_eq!(yards.0, basin, "the basin's cells");
+    let config = ShipConfig::shipped().unwrap();
+    let design = config.preset("sloop").unwrap();
+    let pose = lay_pose(&yard, &design).unwrap();
+    // Its middle (the centre of mass) over the basin.
+    let at = HexShip::new(5, &config, design.clone(), pose)
+        .afloat
+        .body
+        .position;
+    assert!(yards.holds(at), "on the keel blocks");
+    let away = pbd_core::DQuat::from_axis_angle(DVec3::Y, 0.05) * at;
+    assert!(!yards.holds(away), "at sea, three hundred metres off");
+    let mut carried = Slots::default();
+    carried.give(Item::Good(Block::Rail.good()), 4);
+    save.record_pack(&carried);
+    let mut world = World::new();
+    world.insert_resource(save);
+    world.insert_resource(crate::hotbar::Hotbar(carried));
+    world.init_resource::<Ships>();
+    let ship = world
+        .spawn(HexShip::new(5, &config, design.clone(), pose))
+        .id();
+    let top = design.layers().unwrap().1;
+    let on = *design.cells.keys().find(|k| k.layer == top).unwrap();
+    let in_yard = |w: &World| yards.holds(w.get::<HexShip>(ship).unwrap().afloat.body.position);
+    let here = in_yard(&world);
+    assert!(here);
+    let edit = apply_place(
+        &mut world,
+        ship,
+        on.up(1),
+        Block::Rail,
+        here,
+        &Author::Player(0),
+    )
+    .unwrap();
+    assert_eq!(edit.change, breaking::Change::Placed);
+    assert_eq!(
+        world
+            .resource::<crate::hotbar::Hotbar>()
+            .0
+            .count(Item::Good(Block::Rail.good())),
+        3
+    );
+    // Out to sea: refused, and nothing taken.
+    world.get_mut::<HexShip>(ship).unwrap().afloat.body.position = away;
+    let out = in_yard(&world);
+    assert!(!out);
+    // Above the rail just placed: beside the ship.
+    let other = on.up(1);
+    assert_eq!(
+        apply_place(
+            &mut world,
+            ship,
+            other.up(1),
+            Block::Rail,
+            out,
+            &Author::Player(0)
+        ),
+        Err(NotPlaced::Refused(PlaceRefused::NotInDock))
+    );
+    // Back in the shipyard: it takes one again.
+    world.get_mut::<HexShip>(ship).unwrap().afloat.body.position = at;
+    let back = in_yard(&world);
+    assert!(back);
+    assert!(
+        apply_place(
+            &mut world,
+            ship,
+            other.up(1),
+            Block::Rail,
+            back,
+            &Author::Player(0)
+        )
+        .is_ok()
+    );
+    let file = world.resource::<WorldSave>().ships.clone().unwrap();
+    assert_eq!(file.ships[0].edits.len(), 2);
+    let _ = std::fs::remove_dir_all(&root);
+}
