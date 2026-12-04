@@ -4126,6 +4126,42 @@ also needs Fire and is a trunk leaf.
     - *The scan again, with both changes*: the same 170 s take has no
       one-frame spike anywhere (10,207 frames).
 
+44. **The sleeper blinks, snaps upright, and the dialog bar is too big
+    (owner, 2026-12-04: "player blinks out of existence, also they snap
+    into upright position when getting sucked up", "you need to go frame
+    by frame", "there are multiple spots where they are missing", "player
+    blinking happens at 4:18-4:19 as well"; on the dialog bar: "why the
+    fuck does this get bigger every time", "this is un acceptable").**
+    - *Measured, frame by frame*: in the final take (1bab30fb) the
+      sleeper is missing in the first 15 frames and for single frames at
+      2.53, 3.20, 3.27, 3.33 and 4.95 s of the camp shot, and again in the
+      morning. A per-frame trace of the figure (`PBD_TRACE_FOLK`, a
+      measurement instrument, removed with the fix) shows the person is
+      never dropped: their `shown` (the figure's fade) swings 1.00, 0.98,
+      1.00, 0.97 every other frame.
+    - *Cause*: `townsfolk::step` moves `shown` toward its target with
+      `if to > shown { up } else { down }`, so at `shown == to == 1` it
+      takes the down branch. Every whole figure (every townsperson in the
+      game, not only the cutscene's) is faded by 2-4% on alternate frames,
+      put on the faded (dithered) draw and back, and on some of those
+      switches the figure is not drawn that frame.
+    - *Fix*: `shown` stays put at its target; a figure that is whole is
+      never faded. Test: `a_whole_figure_stays_whole`.
+    - *Snap upright*: the beam shot drew the sleeper lying until s 0.2 and
+      then standing at once. Now a posture `Tip { lie, top_m }`
+      (townsfolk) draws the figure between lying (1, exactly as `Lie`) and
+      standing (0) about the body's middle; the beam floats the sleeper
+      up off the roll still lying (s 0.08-0.30), swings them upright over
+      s 0.22-0.44 while turning them from the roll's line to face the
+      camera's side, then lifts them. Test:
+      `the_sleeper_tips_upright_without_a_jump` (no step in the drawn
+      middle or the lie between frames).
+    - *The dialog bar*: section 38 raised the letters to 40 UI units
+      (80 px at 1080p), and the bar is as tall as its line's rows, so it
+      grew to over half the screen. The letters go to 22 units and the bar
+      keeps one height for every line (the name and three rows), so it
+      neither covers the scene nor changes size between lines.
+
 ## Open questions (recommendations taken, ask only with screenshots)
 
 - Bedroll recipe: 6 fibre (recommended) or fibre and a hide.
