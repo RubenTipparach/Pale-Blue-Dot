@@ -69,3 +69,7 @@ syn = { version = "2", features = ["full", "visit"] }
 # The sea's WGSL is RUN on a GPU adapter in a test and compared with the Rust it
 # transcribes (lavapipe in a container). The same wgpu Bevy already carries.
 wgpu = { version = "27", default-features = false, features = ["vulkan", "wgsl"] }
+
+# The bot readout's console redraw (`step-videos`): virtual terminal mode.
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Console"] }

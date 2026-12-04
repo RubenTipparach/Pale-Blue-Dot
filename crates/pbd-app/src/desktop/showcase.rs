@@ -3722,7 +3722,7 @@ pub fn drive(
                 "do" => match command.body["act"].as_str().map(ron::from_str::<file::Act>) {
                     Some(Ok(act)) => {
                         info!("BOT_CONTROL do {act:?}");
-                        think::note(format!("queued {act:?}"));
+                        think::note(format!("was asked to start {}", think::plain(&act)));
                         bot.injected.push_back(act);
                         bot.reset_act(&sight);
                         serde_json::json!({"ok": true, "queued": bot.injected.len()})
@@ -3859,8 +3859,8 @@ pub fn drive(
         let act_now = bot
             .injected
             .front()
-            .map(|a| format!("{a:?} (queued)"))
-            .or_else(|| shot.acts.get(bot.act).map(|a| format!("{a:?}")))
+            .map(think::plain)
+            .or_else(|| shot.acts.get(bot.act).map(think::plain))
             .unwrap_or_default();
         let queue: Vec<String> = bot
             .injected
@@ -3868,46 +3868,48 @@ pub fn drive(
             .skip(1)
             .map(|a| format!("{a:?}"))
             .collect();
-        let aim = sight.aim.map(|t| {
-            format!(
-                "cell {} layer {} {:.1} m",
-                t.dig.cell,
-                t.dig.layer,
-                bot.goal_distance(&sight)
-            )
-        });
         let moved = bot
             .think_anchor
             .map_or(0.0, |(at, _)| tangent(sight.feet - at, sight.up).length());
         if bot.think_anchor.is_none_or(|(_, t)| sight.now - t > 5.0) {
             bot.think_anchor = Some((sight.feet, sight.now));
         }
+        let doing = match (bot.goal, bot.phase) {
+            (Some(Goal::Point(..)), 0) => format!("walking to it, {:.0} m away", bot.goal_distance(&sight)),
+            (_, 0) => "getting ready".to_string(),
+            _ => "working on it".to_string(),
+        };
+        let f_words = w
+            .interact
+            .as_deref()
+            .and_then(|i| i.now.as_ref())
+            .map(|o| o.words().into_string());
+        let tool = match sight.tools.held() {
+            Some(t) => format!("{t:?}").to_lowercase(),
+            None => "nothing (bare hands or a block)".to_string(),
+        };
+        let stuck = match bot.unstick.map(|u| u.by) {
+            Some(by) => format!("yes, trying to get out ({})", think::plain(&by)),
+            None if moved < 0.3 && bot.phase == 0 && bot.goal.is_some() => {
+                format!("maybe: not moved in 5 s ({:.0} s on this step)", bot.phase_s)
+            }
+            None => format!("no (moved {moved:.1} m in the last 5 s)"),
+        };
         think::draw(&[
-            format!("goal   {}", shot.caption),
-            format!("act    {act_now}"),
+            format!("Goal:     {}", shot.caption),
+            format!("Doing:    {act_now}"),
+            format!("          {doing}; {:.0} s on this step", bot.phase_s),
             format!(
-                "phase  {}  {:.0} s   act {:.0} s   shot {:.0} s",
-                bot.phase, bot.phase_s, bot.act_s, bot.shot_s
+                "Next:     {}",
+                if queue.is_empty() {
+                    "nothing queued".to_string()
+                } else {
+                    queue.join(", ")
+                }
             ),
-            format!("queue  {queue:?}"),
-            format!("target {:?}", bot.goal),
-            format!("aim    {aim:?}"),
-            format!(
-                "F      {:?}",
-                w.interact
-                    .as_deref()
-                    .and_then(|i| i.now.as_ref())
-                    .map(|o| o.words())
-            ),
-            format!(
-                "tool   {:?}   screen {:?}",
-                sight.tools.held(),
-                sight.screen
-            ),
-            format!(
-                "stuck  moved {moved:.1} m in 5 s   get-out {:?}",
-                bot.unstick.map(|u| u.by)
-            ),
+            format!("F offers: {}", f_words.unwrap_or_else(|| "nothing".to_string())),
+            format!("Holding:  {tool}"),
+            format!("Stuck?    {stuck}"),
         ]);
     }
     // Where the bot is in its acts, every ten seconds, so a stall can be
@@ -3985,14 +3987,14 @@ pub fn drive(
             Status::Running => {}
             Status::Done => {
                 info!("BOT_CONTROL done {act:?}");
-                think::note(format!("done {act:?}"));
+                think::note(format!("finished {}", think::plain(&act)));
                 bot.injected.pop_front();
                 bot.reset_act(&sight);
                 bot.injected_started = false;
             }
             Status::Fail(why) => {
                 warn!("BOT_CONTROL failed {act:?}: {why}");
-                think::note(format!("failed {act:?}: {why}"));
+                think::note(format!("gave up {}: {why}", think::plain(&act)));
                 bot.injected.pop_front();
                 bot.reset_act(&sight);
                 bot.injected_started = false;
@@ -4706,7 +4708,7 @@ impl Bot {
     }
 
     fn start_unstick(&mut self, by: StuckBy, s: &Sight, alt: f32) {
-        think::note(format!("stuck ({by:?}): get-out"));
+        think::note(format!("got stuck ({}), getting out", think::plain(&by)));
         self.unstick = Some(Unstick {
             by,
             since: s.now,
@@ -8342,6 +8344,7 @@ fn deposit(bot: &mut Bot, s: &Sight, out: &mut Intent) -> Status {
                 return Status::Running;
             }
             info!("showcase: deposit: done");
+            think::note("put the spare goods in the supply crate");
             bot.room_chest = None;
             return Status::Done;
         }
@@ -8673,7 +8676,7 @@ fn site(bot: &mut Bot, max_s: f32, s: &Sight, out: &mut Intent) -> Status {
     // under a piece in the sea cut): replan from where it stands.
     if bot.phase_s > 90.0 {
         warn!("showcase: site: 90 s on one piece; replanning");
-        think::note("site: 90 s on one piece, replanning");
+        think::note("90 s on one piece, picking again");
         bot.goal = None;
         bot.phase = 0;
         bot.phase_s = 0.0;
@@ -8684,7 +8687,7 @@ fn site(bot: &mut Bot, max_s: f32, s: &Sight, out: &mut Intent) -> Status {
             let off = tangent(tick - s.feet, s.up).length();
             if off < 2.6 || bot.walk_to(s, out, tick, 2.4) == Walked::There {
                 bot.next_phase();
-            } else if bot.phase_s > 15.0 && rise > 1.2 {
+            } else if bot.phase_s > 10.0 && (rise > 1.2 || bot.think_anchor.is_some_and(|(at, t)| s.now - t > 4.0 && tangent(s.feet - at, s.up).length() < 0.3)) {
                 // Walled in below it (the basin's side): cut a stair up the
                 // wall toward it, as a player does; a pillar would fill the
                 // basin it is digging.
@@ -8766,7 +8769,7 @@ fn site(bot: &mut Bot, max_s: f32, s: &Sight, out: &mut Intent) -> Status {
                     "showcase: site: piece at {tick:?} would not build (F offer {}); replanning",
                     s.f_offer
                 );
-                think::note("site: piece would not build, replanning");
+                think::note("a piece would not build, picking again");
                 bot.goal = None;
                 bot.phase = 0;
                 bot.phase_s = 0.0;

@@ -236,8 +236,19 @@ pub fn give_yard_kit(
                 if carried > 0 {
                     slots.take_item(item, carried);
                 }
-                if let Some(slot) = hold.slots.iter_mut().find(|s| s.is_none()) {
-                    *slot = Some(pbd_core::inventory::Stack::new(item, n));
+                // The yard's bill is mostly stone (about 700) and planks:
+                // more stacks of those, one of the rest.
+                let stacks = if Some(item) == pbd_core::station::item_named("stone") {
+                    7
+                } else if Some(item) == pbd_core::station::item_named("planks") {
+                    2
+                } else {
+                    1
+                };
+                for _ in 0..stacks {
+                    if let Some(slot) = hold.slots.iter_mut().find(|s| s.is_none()) {
+                        *slot = Some(pbd_core::inventory::Stack::new(item, n));
+                    }
                 }
             }
             pbd_app::chests::store(&mut save, c.cell, c.layer, &hold, &slots);

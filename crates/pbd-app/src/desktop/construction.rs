@@ -1459,6 +1459,7 @@ pub fn strike(
                     piece.shape.class(),
                     striker.code()
                 );
+                super::showcase::think::built(&piece.shape.class());
                 // A well's shaft is dug as it is struck.
                 if let Shape::Well {
                     cell,
