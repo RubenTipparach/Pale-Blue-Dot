@@ -4701,13 +4701,49 @@ also needs Fire and is a trunk leaf.
          game's copy; the mockup's script is untouched), the glow map only;
          the glass by day is as it was.
     - *Tests*: `a_far_silhouette_burns_as_its_building_does` (design 46)
-      stands; `a_far_silhouette_is_its_bake` checks the loft's bands,
-      heights, scales and UVs against the baked part's (each texture's wall
-      area and v range, the top's scale); the far tier keeps every
-      building of the lay (`the_far_tier_lays_every_building`).
+      stands, now at the new glass (towers 0.15 of their walls lit near and
+      far, spires 0.15, habs 0.115); `a_far_silhouette_is_its_bake`: for
+      every prototype the far loft wears the same wall textures as the
+      baked part, each over the same heights (within 0.5 m) at the same v
+      (within 0.05 of a repeat), and its roof at the bake's top scale;
+      `a_far_silhouette_stands_to_its_roof` now reaches a spire's needle.
+      The far branch lays every building of the lay (no cull is left to
+      test; a chunk test would need the live generator switched, which the
+      lib's parallel tests share).
     - *Check*: stills at the owner's frame (157.0 and 157.4 s) before and
       after, with a 1:1 crop of the seam where a near and a far tower stand
       side by side; no video.
+    - *Checked* (the Mac, M4 Max, the `fast` build, 1600 x 900 points,
+      `PBD_INTRO_FROM=148`, `PBD_SHOTS_NO_UI=1`, before and after one after
+      the other in one sitting, `--frame-log` on both). Stills:
+      `docs/screenshots/intro-engine/metropoline-tiers-same.jpg`. Before,
+      the band at the limb is bright towers and spires alone, flat-sided,
+      with the ground between; after, it is the whole city (flats, towers,
+      spires) in the bake's sections, its spires stepped with crowns and
+      needles, at the near city's tone. At the seam (157.8 s, 1:1) the far
+      towers carry the same bands, fins and windows as the near ones and
+      the line between the tiers is hard to find. What is left at 157.0 to
+      157.4 s is the near chunks coming in: about 30 arrive in the 0.2 s
+      before 157.0 s and fade in over 0.8 s, and where they have not yet
+      the ground shows the terrain's painted night field (its dots,
+      `city_night_field`), dark between. That is the fade's moment, not a
+      tier's look, and it is the same before and after (33 against 34 near
+      chunks laid by 157.0 s, 4 ms a chunk).
+    - *The frame* (the same takes, the 11 s of the descent through the
+      city): before p50 16.73 ms, p95 20.84, p99 48.3; after p50 16.70,
+      p95 20.63, p99 47.5. No measurable cost from the flats in the far
+      tier (one take each on the `fast` build; the p99 is the chunk
+      arrivals', in both).
+    - *The glass lit share*: needed, and done. With the tiers matched a
+      glass tower still burns 33 % of its walls against a hab's 11 %, so
+      the towers still read as gold where seen edge-on; at about a fifth of
+      its bays (17 % of the face) a tower is windows on dark walls near and
+      far.
+    - *Found on the way*: `metropoline_city_art.py` rewrites
+      `manifest.ron` without the `metro_ship` rows
+      (`metropoline_ships.py` writes them), so a plain run of the city
+      script drops them; the commit keeps the manifest as it was and only
+      the glass glow map changes. Left for the scripts' owner.
 
 ## Open questions (recommendations taken, ask only with screenshots)
 

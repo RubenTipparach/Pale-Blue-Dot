@@ -30,9 +30,27 @@ MANIFEST = OUT / "manifest.ron"
 
 # A wall texture's storeys across and up.
 ACROSS, UP = 4, 8
+
+# A glass bay burns at night when its hash is over this (`intro-cutscene`
+# design 50: the mockup's 0.3 lit 70 % of the bays, so a tower read as a gold
+# slab; at 0.75 a glass face burns about as much as a crown's). The glow map
+# only: the glass by day is the mockup's.
+GLASS_LIT_OVER = 0.75
+
+
+def glass(x, y, glow=False):
+    if not glow or y >= 28 or x % 8 == 0:
+        return art.glass(x, y, glow)
+    bay = x // 8
+    if art.h(bay, 3, 63) <= GLASS_LIT_OVER:
+        return art.BLACK
+    dim = 0.55 if art.h(bay, 5, 64) < 0.25 and y < 9 else 1.0
+    return art.mul(art.lit_colour(bay, x, y), dim)
+
+
 WALLS = ["metro_glass", "metro_fin", "metro_hab", "metro_podium", "metro_crown", "metro_tube"]
 FNS = {
-    "metro_glass": art.glass,
+    "metro_glass": glass,
     "metro_fin": art.fin,
     "metro_hab": art.hab,
     "metro_podium": art.podium,

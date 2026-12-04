@@ -566,11 +566,12 @@ now." Written up in the design before code.
 
 ## 50. Metropoline's tiers drawn the same (design 50)
 
-- [ ] 50.1 The far tier lays every building (`FAR_ALL_M` cull gone), its
-  frame cost measured on the Mac.
-- [ ] 50.2 The far silhouette as the bake's sections, scales and UVs;
-  `a_far_silhouette_is_its_bake`, `the_far_tier_lays_every_building`.
-- [ ] 50.3 The glass glow lights about a fifth of its bays
+- [x] 50.1 The far tier lays every building (`FAR_ALL_M` cull gone), its
+  frame cost measured on the Mac (no change: p50 16.7 ms, p95 20.8 to 20.6).
+- [x] 50.2 The far silhouette as the bake's sections, scales and UVs;
+  `a_far_silhouette_is_its_bake`.
+- [x] 50.3 The glass glow lights about a fifth of its bays
   (`metropoline_city_art.py`).
-- [ ] 50.4 Stills at 157.0 and 157.4 s before and after, and a seam crop.
+- [x] 50.4 Stills at 157.0 and 157.4 s before and after, and a seam crop
+  (`docs/screenshots/intro-engine/metropoline-tiers-same.jpg`).
 - [ ] 50.5 The owner's look at it.
