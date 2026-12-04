@@ -242,6 +242,12 @@ pub(super) struct WaterView {
     /// A world's own fog (`intro-cutscene` 23y round 3): its colour, lit by
     /// the shader; the lane `height_fog` carries it with w one.
     world_fog: Vec4,
+    /// A shaft of light in the air over the water (`light_shaft::lanes`,
+    /// `intro-cutscene` design 48): two cones of three lanes (top and its
+    /// radius, bottom and its radius, look), the colours with the motes'
+    /// clock and a pixel's width at a metre, the pool's centre and radius,
+    /// its normal and brightness. Body frame; all zero when none is drawn.
+    beam: [Vec4; 10],
 }
 
 /// `weather-rain` 7: the height fog's lane. Only with the rain volume off,
@@ -1611,6 +1617,11 @@ pub(super) struct WaterSky<'w> {
     carried: Option<Res<'w, crate::carried_light::CarriedLights>>,
     /// The held light's glow card, which the water lays back over itself.
     held_glow: Option<Res<'w, crate::carried_light::HeldGlow>>,
+    /// A shaft of light in the air (the intro's beam), which the water lays
+    /// over itself (`intro-cutscene` design 48).
+    light_shaft: Option<Res<'w, crate::light_shaft::LightShaft>>,
+    /// The main pass's clock (`globals.time`), which the beam's motes rise on.
+    time: Option<Res<'w, Time>>,
 }
 
 /// The sky's mean radiance for a sun at elevation sine `e` under `cover`:
@@ -1670,6 +1681,8 @@ fn prepare_water_views(
         columns,
         carried,
         held_glow,
+        light_shaft,
+        time,
     } = sky;
     // The fall splash's quads, within the buffer's room.
     let splash_lanes: &[[f32; 4]] = splash.as_deref().map_or(&[], |q| {
@@ -2145,6 +2158,16 @@ fn prepare_water_views(
                 }
             },
             world_fog: crate::sky::air_now().fog_color.extend(0.0),
+            beam: light_shaft.as_deref().map_or([Vec4::ZERO; 10], |shaft| {
+                let pix_at_1m =
+                    2.0 / (view.clip_from_view.y_axis.y * view.viewport.w.max(1) as f32);
+                crate::light_shaft::lanes(
+                    shaft,
+                    frame.center,
+                    time.as_deref().map_or(0.0, Time::elapsed_secs_wrapped),
+                    pix_at_1m,
+                )
+            }),
             ssr_eye: if lighting.as_ref().is_some_and(|l| {
                 l.reflect_sea_on(reflect_level) && l.reflect_capture_on(reflect_level)
             }) {
@@ -3472,8 +3495,10 @@ mod tests {
         let eights = block.matches("array<vec4<f32>, 8>").count();
         // And the sky's nine coefficients (`water-lit`).
         let sh = block.matches("array<vec4<f32>, 9>").count();
-        let vec4 = block.matches("vec4<f32>").count() + 7 * eights + 8 * sh;
-        assert_eq!((mat4, vec4, eights, sh), (4, 114, 4, 1));
+        // And the beam over the water's ten (`intro-cutscene` 48).
+        let tens = block.matches("array<vec4<f32>, 10>").count();
+        let vec4 = block.matches("vec4<f32>").count() + 7 * eights + 8 * sh + 9 * tens;
+        assert_eq!((mat4, vec4, eights, sh, tens), (4, 124, 4, 1, 1));
         assert_eq!(crate::water_flow::FALL_FEET_MAX, 8);
         assert!(block.contains("sea: SeaView,"));
         let sea = crate::shader_tests::sea_source();

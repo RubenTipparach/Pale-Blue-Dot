@@ -2712,6 +2712,8 @@ pub fn run(args: &[String]) {
             intro::settle
                 .after(pbd_app::render_origin::rebase)
                 .before(bevy::transform::TransformSystems::Propagate),
+            // the beam over the water (`intro-cutscene` design 48)
+            intro_models::shaft_over_water.after(bevy::transform::TransformSystems::Propagate),
             // the camp's bedroll and fire pit (`intro-cutscene` design 30)
             intro_camp::place
                 .after(intro::settle)
@@ -2995,6 +2997,8 @@ pub fn run(args: &[String]) {
             pbd_app::critters::CrittersPlugin,
             // The light a player carries (`glowing-mushrooms` part B).
             pbd_app::carried_light::CarriedLightPlugin,
+            // A shaft of light drawn over the water (`intro-cutscene` 48).
+            pbd_app::light_shaft::LightShaftPlugin,
         ))
         .add_systems(
             Update,

@@ -49,6 +49,7 @@ pub mod husbandry;
 pub mod interact;
 #[cfg(feature = "desktop")]
 pub mod kitchen;
+pub mod light_shaft;
 #[cfg(feature = "desktop")]
 pub mod loading;
 #[cfg(feature = "desktop")]

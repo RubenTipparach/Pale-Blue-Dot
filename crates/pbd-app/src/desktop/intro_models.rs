@@ -433,6 +433,83 @@ pub fn prewarm_beam(
     *done = true;
 }
 
+/// The beam as the water draws it over itself (design 48): its cones and
+/// its pool where they are drawn this frame, render space, into
+/// `light_shaft::LightShaft`; none while the beam is hidden. After the
+/// transforms are propagated, so it is where the main pass draws it.
+#[allow(clippy::type_complexity)]
+pub fn shaft_over_water(
+    beams: Query<(
+        &GlobalTransform,
+        &InheritedVisibility,
+        &MeshMaterial3d<BeamMaterial>,
+        Has<BeamPool>,
+    )>,
+    looks: Res<Assets<BeamMaterial>>,
+    mut shaft: ResMut<pbd_app::light_shaft::LightShaft>,
+    cameras: Query<(&Camera, &GlobalTransform), With<Camera3d>>,
+    time: Res<Time>,
+) {
+    let mut want = pbd_app::light_shaft::LightShaft::default();
+    let mut cones = Vec::new();
+    for (at, shown, look, pool) in &beams {
+        let Some(m) = looks.get(&look.0).map(|m| m.params) else {
+            continue;
+        };
+        if !shown.get() || m.look.x <= 0.0 {
+            continue;
+        }
+        let a = at.affine();
+        let width = a.transform_vector3(Vec3::X).length();
+        want.top_rgb = m.top.truncate();
+        want.foot_rgb = m.foot.truncate();
+        if pool {
+            want.pool_centre = a.translation.into();
+            want.pool_normal = a.transform_vector3(Vec3::Z).normalize_or_zero();
+            want.pool_radius = width;
+            want.pool_bright = m.look.x;
+        } else {
+            cones.push(pbd_app::light_shaft::ShaftCone {
+                top: a.transform_point3(Vec3::new(0.0, 0.5, 0.0)),
+                bottom: a.transform_point3(Vec3::new(0.0, -0.5, 0.0)),
+                top_r: m.top.w * width,
+                foot_r: m.foot.w * width,
+                look: m.look,
+            });
+        }
+    }
+    // the core (the narrower) first, then its halo
+    cones.sort_by(|a, b| a.top_r.total_cmp(&b.top_r));
+    for (slot, cone) in want.cones.iter_mut().zip(cones) {
+        *slot = cone;
+    }
+    // MEASUREMENT (design 48): `PBD_TRACE_BEAM=1` logs the eye against the
+    // core cone, four times a second while it is drawn. Changes nothing.
+    if want.cones[0].look.x > 0.0
+        && std::env::var_os("PBD_TRACE_BEAM").is_some()
+        && (time.elapsed_secs() * 4.0).floor()
+            != ((time.elapsed_secs() - time.delta_secs()) * 4.0).floor()
+        && let Some((_, eye)) = cameras.iter().find(|(c, _)| c.is_active)
+    {
+        let c = want.cones[0];
+        let axis = (c.bottom - c.top).normalize_or_zero();
+        let rel = eye.translation() - c.top;
+        let along = rel.dot(axis);
+        let off = (rel - axis * along).length();
+        let len = (c.bottom - c.top).length();
+        let r = c.top_r + (c.foot_r - c.top_r) * (along / len).clamp(0.0, 1.0);
+        info!(
+            "BEAM_TRACE len {len:.2} m, eye {along:.2} m down it, {off:.2} m off the axis (radius there {r:.2}), looking {:.2} along it, bright {:.3}, pool {:.3}",
+            eye.forward().dot(axis),
+            c.look.x,
+            want.pool_bright
+        );
+    }
+    if *shaft != want {
+        *shaft = want;
+    }
+}
+
 /// The cabin's lamp light (design 30, the owner: "change lighting inside
 /// the ship to be warm orange"): a lamp's or a fire's orange, linear.
 pub const CABIN_WARM: [f32; 3] = [1.0, 0.52, 0.2];
@@ -642,7 +719,7 @@ mod tests {
             !source.contains("noise3"),
             "the beam's swirls (value noise) are gone"
         );
-        assert!(source.contains("fn dust("), "the beam carries its motes");
+        assert!(source.contains("beam_dust("), "the beam carries its motes");
         let stubs = "
 struct View {
     clip_from_world: mat4x4<f32>,
@@ -658,11 +735,18 @@ fn mesh_get_world_from_local(i: u32) -> mat4x4<f32> { return transforms[i]; }
 fn mesh_position_local_to_world(m: mat4x4<f32>, p: vec4<f32>) -> vec4<f32> { return m * p; }
 fn position_world_to_clip(p: vec3<f32>) -> vec4<f32> { return view.clip_from_world * vec4<f32>(p, 1.0); }
 ";
+        // `pbd::beam` (design 48) spliced in as Bevy's composer would
+        let module: String = include_str!("../../../../assets/shaders/beam_light.wgsl")
+            .lines()
+            .filter(|l| !l.starts_with("#define_import_path"))
+            .collect::<Vec<_>>()
+            .join("\n");
         let mut body: String = source
             .lines()
             .filter(|l| !l.starts_with("#import"))
             .collect::<Vec<_>>()
             .join("\n");
+        body = format!("{module}\n{body}");
         body = body
             .replace("#{MATERIAL_BIND_GROUP}", "2")
             .replace(

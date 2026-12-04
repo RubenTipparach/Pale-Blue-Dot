@@ -83,6 +83,21 @@ pub(crate) fn sea_source() -> String {
         .join("\n")
 }
 
+/// `beam_light.wgsl` (`pbd::beam`, `intro-cutscene` design 48) without its
+/// import path line, as an importer sees its items.
+pub(crate) fn beam_light_source() -> String {
+    include_str!("../../../assets/shaders/beam_light.wgsl")
+        .lines()
+        .filter(|line| !line.starts_with("#define_import_path"))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+#[test]
+fn the_beam_light_module_compiles() {
+    validated_entry_points("beam_light.wgsl", &beam_light_source());
+}
+
 #[test]
 fn the_sea_module_compiles() {
     validated_entry_points("sea.wgsl", &sea_source());
@@ -690,6 +705,8 @@ pub(crate) fn water_source() -> String {
             out.push_str(&sea_source());
         } else if trimmed.starts_with("#import pbd::sun_shadow::") {
             out.push_str(&sun_shadow_source());
+        } else if trimmed.starts_with("#import pbd::beam::") {
+            out.push_str(&beam_light_source());
         } else if trimmed == "#ifdef MULTISAMPLED" {
             skipping = true;
         } else if trimmed == "#else" || trimmed == "#endif" {
