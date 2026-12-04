@@ -306,6 +306,15 @@ impl ViewNode for PlanetTerrainNode {
                 None => return Ok(()),
             },
         };
+        // The billboards' one-pass pipeline goes with the depth pass: without
+        // it they would be in no pass at all.
+        let far_pipeline = match (depth_pipeline, draw.far) {
+            (Some(_), Some(id)) => match cache.get_render_pipeline(id) {
+                Some(p) => Some(p),
+                None => return Ok(()),
+            },
+            _ => None,
+        };
         let (Some(pipeline), Some(maps), Some(shadows)) = (
             cache.get_render_pipeline(draw.pipeline),
             world.get_resource::<weather_maps::WeatherMapGpu>(),
@@ -349,12 +358,30 @@ impl ViewNode for PlanetTerrainNode {
                 occlusion_query_set: None,
             });
             let span = diagnostics.pass_span(&mut pass, "planet_terrain");
+            // With the depth pass on, the far forest's billboards are drawn
+            // last by a pipeline that tests and writes depth in one pass
+            // (`intro-cutscene` design 47).
+            let rest = if far_pipeline.is_some() {
+                super::TerrainDraws::AllButFar
+            } else {
+                super::TerrainDraws::All
+            };
             if let Some(depth_pipeline) = depth_pipeline {
                 pass.set_render_pipeline(depth_pipeline);
-                super::draw_terrain(&mut pass, view, maps, receiver);
+                super::draw_terrain(&mut pass, view, maps, receiver, rest);
             }
             pass.set_render_pipeline(pipeline);
-            super::draw_terrain(&mut pass, view, maps, receiver);
+            super::draw_terrain(&mut pass, view, maps, receiver, rest);
+            if let Some(far_pipeline) = far_pipeline {
+                pass.set_render_pipeline(far_pipeline);
+                super::draw_terrain(
+                    &mut pass,
+                    view,
+                    maps,
+                    receiver,
+                    super::TerrainDraws::FarOnly,
+                );
+            }
             span.end(&mut pass);
         }
         let Some(t) = split else {

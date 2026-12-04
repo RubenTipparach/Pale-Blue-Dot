@@ -83,6 +83,21 @@ pub(crate) fn sea_source() -> String {
         .join("\n")
 }
 
+/// `beam_light.wgsl` (`pbd::beam`, `intro-cutscene` design 48) without its
+/// import path line, as an importer sees its items.
+pub(crate) fn beam_light_source() -> String {
+    include_str!("../../../assets/shaders/beam_light.wgsl")
+        .lines()
+        .filter(|line| !line.starts_with("#define_import_path"))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+#[test]
+fn the_beam_light_module_compiles() {
+    validated_entry_points("beam_light.wgsl", &beam_light_source());
+}
+
 #[test]
 fn the_sea_module_compiles() {
     validated_entry_points("sea.wgsl", &sea_source());
@@ -573,7 +588,8 @@ fn each_puff_is_hazed_once_to_its_own_distance() {
         .find("air = cloud_air(eye, ray.direction,")
         .expect("the march's haze is kept");
     assert!(gate < air);
-    assert!(composite.contains("let cloud = upsampled*air;"));
+    // times the share of the clouds shown (`intro-cutscene` 40)
+    assert!(composite.contains("let cloud = upsampled*air*shown;"));
     assert!(
         !composite.contains("upsampled*cloud_air("),
         "the composite must not haze the puffs a second time"
@@ -689,6 +705,8 @@ pub(crate) fn water_source() -> String {
             out.push_str(&sea_source());
         } else if trimmed.starts_with("#import pbd::sun_shadow::") {
             out.push_str(&sun_shadow_source());
+        } else if trimmed.starts_with("#import pbd::beam::") {
+            out.push_str(&beam_light_source());
         } else if trimmed == "#ifdef MULTISAMPLED" {
             skipping = true;
         } else if trimmed == "#else" || trimmed == "#endif" {
@@ -1193,7 +1211,7 @@ fn the_body_wave_module_compiles_and_the_school_vertex_stage_imports_it() {
     // `baked-models` design 7: the creature's wave and tint are its field
     // row's tenth and eleventh vec4s, as `FieldRow` packs them and
     // `field_lit.wgsl`'s `Field` declares them.
-    assert!(vertex.contains("@binding(104)") && vertex.contains("array<vec4<f32>, 12>"));
+    assert!(vertex.contains("@binding(104)") && vertex.contains("array<vec4<f32>, 14>"));
     assert!(vertex.contains("field_row.v[9]") && vertex.contains("field_row.v[10]"));
     let lit = include_str!("../../../assets/shaders/field_lit.wgsl");
     let field = &lit[lit.find("struct Field {").unwrap()..];
@@ -1208,12 +1226,15 @@ fn the_body_wave_module_compiles_and_the_school_vertex_stage_imports_it() {
         .map(str::trim)
         .filter(|l| l.ends_with(',') && !l.starts_with("//"))
         .collect();
-    assert_eq!(members.len(), 10, "{members:?}");
+    assert_eq!(members.len(), 11, "{members:?}");
     assert!(members[7].starts_with("swim:") && members[8].starts_with("tint:"));
     // `hammers` design 0: a struck piece's noise cutaway, the twelfth.
     assert!(members[9].starts_with("build:"));
+    // `intro-cutscene` design 31: over a world, its sun and the city's glow,
+    // the thirteenth and fourteenth.
+    assert!(members[10].starts_with("aloft: array<vec4<f32>, 2>"));
     assert!(members[2].starts_with("fade:"));
-    assert_eq!(crate::field_light::FIELD_ROW_VEC4S, 12);
+    assert_eq!(crate::field_light::FIELD_ROW_VEC4S, 14);
     // The attributes it reads are the ones `FieldLit::specialize` lays out.
     for location in [
         "@location(10) swim_axes",
@@ -1229,4 +1250,169 @@ fn the_body_wave_module_compiles_and_the_school_vertex_stage_imports_it() {
         vertex.contains("@binding(106)"),
         "the table's binding moved"
     );
+}
+
+/// `intro-cutscene` design 41 (owner: "tree sizes inconsitent"): the card
+/// draw stands a tree at its own size whatever level its record is; nothing
+/// between the tree's frame and its cards reads the partition's bands.
+#[test]
+fn a_tree_is_its_own_size_at_every_level() {
+    let src = include_str!("../../../assets/shaders/planet_surface.wgsl").replace("\r\n", "\n");
+    let start = src
+        .find("material = IMPOSTOR_CODE;")
+        .expect("the card draw's tree frame");
+    let end = start + src[start..].find("let to_eye = ").expect("the card draw");
+    let sizing = &src[start..end];
+    assert!(
+        sizing.contains("let half_w = kit_f(t.header + 5u)*0.5*t.size;")
+            && sizing.contains("let tall = t.size;"),
+        "the cards are sized by the tree alone:\n{sizing}"
+    );
+    assert!(
+        !sizing.contains("band_t(") && !sizing.contains("grown"),
+        "the cards' size reads the partition:\n{sizing}"
+    );
+}
+
+/// `intro-cutscene` design 41: the far forest's lattice is one text in both
+/// passes, and its icosahedron is `pbd_core`'s, vertex for vertex and face
+/// for face.
+#[test]
+fn the_far_forest_lattice_is_one_text() {
+    let block = |src: &str| -> String {
+        let src = src.replace("\r\n", "\n");
+        let start = src
+            .find("// ---- `intro-cutscene` design 41: the far forest's lattice.")
+            .expect("the far forest's lattice");
+        let end = src[start..]
+            .find("// ---- end of the far forest's lattice ----")
+            .expect("its end");
+        src[start..start + end].to_string()
+    };
+    let visibility = block(include_str!(
+        "../../../assets/shaders/planet_visibility.wgsl"
+    ));
+    let surface = block(include_str!("../../../assets/shaders/planet_surface.wgsl"));
+    assert_eq!(
+        visibility, surface,
+        "the two passes' far forest lattices differ"
+    );
+    let (vertices, faces) = pbd_core::topology::icosahedron();
+    let a = vertices[1].x;
+    let b = vertices[1].y;
+    assert!(
+        visibility.contains(&format!("const ICO_A: f32 = {a:.7};")),
+        "ICO_A is not {a:.7}"
+    );
+    assert!(
+        visibility.contains(&format!("const ICO_B: f32 = {b:.7};")),
+        "ICO_B is not {b:.7}"
+    );
+    let name = |x: f32| {
+        if x == 0.0 {
+            "0.0"
+        } else if (x - a).abs() < 1e-6 {
+            "ICO_A"
+        } else if (x + a).abs() < 1e-6 {
+            "-ICO_A"
+        } else if (x - b).abs() < 1e-6 {
+            "ICO_B"
+        } else {
+            assert!((x + b).abs() < 1e-6, "{x}");
+            "-ICO_B"
+        }
+    };
+    let flat = visibility.split_whitespace().collect::<String>();
+    let mut verts = String::new();
+    for v in &vertices {
+        verts.push_str(&format!("vec3({},{},{}),", name(v.x), name(v.y), name(v.z)));
+    }
+    assert!(
+        flat.contains(verts.trim_end_matches(',')),
+        "the shader's icosahedron is not pbd_core's: {verts}"
+    );
+    let mut table = String::new();
+    for f in faces {
+        table.push_str(&format!("vec3({}u,{}u,{}u),", f[0], f[1], f[2]));
+    }
+    assert!(
+        flat.contains(table.trim_end_matches(',')),
+        "the face table is not ICOSAHEDRON_FACES"
+    );
+}
+
+/// The shader's ownership rule, transcribed: every finest lattice point is
+/// one coarse record's, once, at every level the far forest covers.
+#[test]
+fn every_far_tree_has_one_record() {
+    let src = include_str!("../../../assets/shaders/planet_visibility.wgsl");
+    for line in [
+        "let a = 2*dq + dr;",
+        "let b = dq + 2*dr;",
+        "let c = dr - dq;",
+        "return a <= 2*h && b <= 2*h && c <= 2*h && a > -2*h && b > -2*h && c > -2*h;",
+    ] {
+        assert!(src.contains(line), "far_owns no longer says `{line}`");
+    }
+    fn owns(dq: i32, dr: i32, h: i32) -> bool {
+        let (a, b, c) = (2 * dq + dr, dq + 2 * dr, dr - dq);
+        a <= 2 * h && b <= 2 * h && c <= 2 * h && a > -2 * h && b > -2 * h && c > -2 * h
+    }
+    for h in [1, 2, 4] {
+        let step = 2 * h;
+        for q in -12..12 {
+            for r in -12..12 {
+                let mut owners = 0;
+                for i in -8..8 {
+                    for j in -8..8 {
+                        let (dq, dr): (i32, i32) = (q - i * step, r - j * step);
+                        if dq.abs() <= 2 * h && dr.abs() <= 2 * h && owns(dq, dr, h) {
+                            owners += 1;
+                        }
+                    }
+                }
+                assert_eq!(owners, 1, "({q}, {r}) at h {h} has {owners} records");
+            }
+        }
+        let mut count = 0;
+        for dq in -2 * h..=2 * h {
+            for dr in -2 * h..=2 * h {
+                count += i32::from(owns(dq, dr, h));
+            }
+        }
+        assert_eq!(count, step * step, "a record at h {h} covers {count}");
+    }
+}
+
+/// The far forest's roll is the foliage roll: `has_nearby_foliage`'s lines
+/// on the record's word and the tree's id.
+#[test]
+fn the_far_roll_is_the_foliage_roll() {
+    let src = include_str!("../../../assets/shaders/planet_visibility.wgsl").replace("\r\n", "\n");
+    let at = src
+        .find("fn far_tree_rolls(id: u32, word: u32) -> bool {")
+        .expect("far_tree_rolls");
+    let body = &src[at..at + src[at..].find("\n}\n").unwrap()];
+    for line in [
+        "let roll = hash(cell.spare.x) & 0xffu;",
+        "let material = cell.metadata.y & 0xffu;",
+        "let back = ((cell.metadata.y >> BEACH_BACK_BIT) & 1u) == 1u;",
+        "let biome = tree_biome(cell.metadata.y);",
+        "let entry = params.plant_means[min(biome, 7u)].w;",
+        "let density = tree_line_density((entry >> 16u) & 0xffu, cell.metadata.y);",
+        "let grass = material==2u || material==3u || material==7u;",
+        "let sand = ((entry >> 24u) & 1u) == 1u && (material==1u || (back && material==4u));",
+        "let pine = ((entry >> 25u) & 1u) == 1u && material==6u;",
+        "let tree = (grass||sand||pine) && roll < density;",
+        "let standing = tree && !tree_felled(cell.spare.x);",
+    ] {
+        assert!(
+            src.contains(line),
+            "has_nearby_foliage no longer says `{line}`"
+        );
+        let far = line
+            .replace("cell.spare.x", "id")
+            .replace("cell.metadata.y", "word");
+        assert!(body.contains(&far), "far_tree_rolls lacks `{far}`");
+    }
 }

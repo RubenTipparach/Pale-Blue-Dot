@@ -1981,3 +1981,113 @@ fn a_guests_growth_requests_go_through_the_server() {
         }
     )));
 }
+
+fn place(s: &mut Server, st: &mut MemoryStore, id: u32, cell: u32, layer: u16, slot: u8) {
+    s.handle(
+        st,
+        0,
+        ToServer::Request {
+            id,
+            request: Request::Place { cell, layer, slot },
+        },
+    );
+}
+
+fn at(s: &Server, st: &MemoryStore, cell: u32, layer: u16) -> Material {
+    s.column(&st.edits, cell)
+        .unwrap()
+        .material(usize::from(layer))
+}
+
+/// `falling-sand`: sand placed over air falls to the ground, the fall
+/// journaled under the sand's author after the player's edit and sent to
+/// everyone as changes.
+#[test]
+fn sand_placed_over_air_falls_and_is_journaled_as_the_sands() {
+    let (mut s, mut st) = server();
+    let mut slots = Slots::default();
+    slots.give(Item::Block(Material::Sand), 4);
+    joined(&mut s, &[1], slots);
+    let (cell, top) = dry_cells(&s, 1)[0];
+    place(&mut s, &mut st, 1, cell, top + 3, 0);
+    assert_eq!(at(&s, &st, cell, top + 1), Material::Sand);
+    assert_eq!(at(&s, &st, cell, top + 3), Material::Air);
+    let authors: Vec<String> = st.entries.iter().map(|e| e.0.token()).collect();
+    let sand = sand_author(cell).token();
+    assert_eq!(authors[0], "@p");
+    assert!(authors[1..].iter().all(|a| *a == sand) && authors.len() == 3);
+    let changes = s
+        .drain()
+        .into_iter()
+        .filter(|(_, m)| matches!(m, ToClient::Change { .. }))
+        .count();
+    assert_eq!(changes, 3, "the place and its two writes");
+}
+
+/// `falling-sand`: digging the block under sand lets it down.
+#[test]
+fn digging_under_sand_lets_it_down() {
+    let (mut s, mut st) = server();
+    let mut slots = Slots::default();
+    slots.give(Item::Block(Material::Stone), 1);
+    slots.give(Item::Block(Material::Sand), 2);
+    joined(&mut s, &[1], slots);
+    let (cell, top) = dry_cells(&s, 1)[0];
+    place(&mut s, &mut st, 1, cell, top + 1, 0);
+    place(&mut s, &mut st, 2, cell, top + 2, 1);
+    place(&mut s, &mut st, 3, cell, top + 3, 1);
+    assert_eq!(at(&s, &st, cell, top + 3), Material::Sand, "on the stone");
+    s.handle(
+        &mut st,
+        0,
+        ToServer::Request {
+            id: 4,
+            request: Request::Dig {
+                cell,
+                layer: top + 1,
+            },
+        },
+    );
+    assert_eq!(at(&s, &st, cell, top + 1), Material::Sand);
+    assert_eq!(at(&s, &st, cell, top + 2), Material::Sand);
+    assert_eq!(at(&s, &st, cell, top + 3), Material::Air);
+}
+
+/// `falling-sand`, saves: sand already hanging in an old save opens where
+/// it was and stays through an edit that does not reach it; a block placed
+/// right under it brings it down.
+#[test]
+fn hanging_sand_in_an_old_save_falls_only_when_disturbed() {
+    let (s0, _) = server();
+    let cells = dry_cells(&s0, 2);
+    let ((cell, top), (other, other_top)) = (cells[0], cells[1]);
+    let mut old = Edits::new();
+    old.set(Edit {
+        cell,
+        layer: top + 3,
+        material: Material::Sand,
+    });
+    let (mut s, _) = server();
+    let mut st = MemoryStore::new(old.clone());
+    let mut slots = Slots::default();
+    slots.give(Item::Block(Material::Sand), 2);
+    joined(&mut s, &[1], slots);
+    assert_eq!(st.edits.all(), old.all(), "opened unchanged");
+    assert_eq!(at(&s, &st, cell, top + 3), Material::Sand);
+    // An edit elsewhere, and one in its column that does not reach it.
+    place(&mut s, &mut st, 1, other, other_top + 1, 0);
+    place(&mut s, &mut st, 2, cell, top + 1, 0);
+    assert_eq!(at(&s, &st, cell, top + 3), Material::Sand, "still hanging");
+    assert_eq!(at(&s, &st, cell, top + 2), Material::Air);
+    // Now right under it: sand at top + 2 stands on the sand at top + 1,
+    // and the old sand rests on it. Nothing hangs.
+    let (mut s, _) = server();
+    let mut st = MemoryStore::new(old);
+    let mut slots = Slots::default();
+    slots.give(Item::Block(Material::Sand), 1);
+    joined(&mut s, &[1], slots);
+    place(&mut s, &mut st, 1, cell, top + 2, 0);
+    assert_eq!(at(&s, &st, cell, top + 1), Material::Sand);
+    assert_eq!(at(&s, &st, cell, top + 2), Material::Sand);
+    assert_eq!(at(&s, &st, cell, top + 3), Material::Air);
+}

@@ -217,6 +217,26 @@ impl Clock {
         None
     }
 
+    /// Seconds from now to the darkest moment at a point (`up`, the planet's
+    /// frame) within the next day: where the sun stands lowest under its
+    /// horizon there, its local midnight (`intro-cutscene` design 30, the
+    /// abduction at night). Searched in 10 s steps over one day.
+    pub fn to_darkest(self, up: Vec3) -> f32 {
+        let step = 10.0_f32;
+        let mut best = (f32::INFINITY, 0.0_f32);
+        let mut s = 0.0_f32;
+        while s < DAY_S {
+            let mut c = self;
+            c.advance(s);
+            let e = c.elevation(up);
+            if e < best.0 {
+                best = (e, s);
+            }
+            s += step;
+        }
+        best.1
+    }
+
     /// How much it is day at a point, 0..1, from the sun's elevation there:
     /// the terrain shader's `smoothstep(-0.13, 0.20, sun_elevation)`, so a
     /// thing the terrain pass does not draw sees the same dusk the ground
@@ -270,6 +290,25 @@ mod tests {
             let mut before = clock;
             before.advance(s - 30.0);
             assert!(before.elevation(up) < e);
+        }
+    }
+    /// The intro's night: from the middle of the day, the darkest moment at
+    /// the camp is within a day and the sun is under its horizon there.
+    #[test]
+    fn the_darkest_moment_is_the_night_at_the_point() {
+        let up = Vec3::new(0.2, -0.4, 0.9).normalize();
+        for hour in [9.0, 13.0, 22.0] {
+            let clock = Clock::at(3, hour);
+            let s = clock.to_darkest(up);
+            assert!((0.0..DAY_S).contains(&s), "{hour}: {s}");
+            let mut night = clock;
+            night.advance(s);
+            assert!(night.elevation(up) < 0.0, "{hour}");
+            assert_eq!(night.daylight(up), 0.0, "{hour}");
+            // the lowest: half a day on, it is higher
+            let mut noon = night;
+            noon.advance(DAY_S / 2.0);
+            assert!(noon.elevation(up) > night.elevation(up));
         }
     }
     use super::*;

@@ -1,0 +1,11 @@
+// Metropoline's traffic (tools/art/metropoline_ships.py): each ship's
+// mesh in metropoline_ships.glb, the ship it is, its texture and glow
+// map, and its length as baked (forward +x), metres. Written by the
+// script; do not edit.
+[
+    (model: "ship_shuttle", part: "shuttle", texture: "metro_ship", glow: Some("metro_ship_glow"), length_m: 14.140),
+    (model: "ship_courier", part: "courier", texture: "metro_ship", glow: Some("metro_ship_glow"), length_m: 18.120),
+    (model: "ship_hauler", part: "hauler", texture: "metro_ship", glow: Some("metro_ship_glow"), length_m: 34.320),
+    (model: "ship_lifter", part: "lifter", texture: "metro_ship", glow: Some("metro_ship_glow"), length_m: 26.240),
+    (model: "ship_liner", part: "liner", texture: "metro_ship", glow: Some("metro_ship_glow"), length_m: 60.160),
+]

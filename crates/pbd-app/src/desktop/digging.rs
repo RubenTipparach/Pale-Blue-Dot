@@ -553,7 +553,7 @@ pub fn apply_edit(
     // happens; where it differs from the prediction above, its answer wins
     // and the difference is logged, for a playtest to find.
     let before_decide = entered.elapsed();
-    let sequenced = match save.decide_edit(edit, hands, &slots.0, dropped.as_ref()) {
+    let (sequenced, falls) = match save.decide_edit(edit, hands, &slots.0, dropped.as_ref()) {
         Ok(decided) => {
             if decided.slots != moved || decided.floats != taken_floats {
                 warn!(
@@ -562,7 +562,7 @@ pub fn apply_edit(
                 );
                 moved = decided.slots;
             }
-            decided.sequenced
+            (decided.sequenced, decided.falls)
         }
         Err(pbd_core::net::protocol::Refusal::NotSaved) => {
             // The durable path refused it, so the world must not change
@@ -599,6 +599,11 @@ pub fn apply_edit(
     let applied = set.apply(sequenced.edit, &save.edits);
     if applied != Applied::Written {
         warn!("edit at cell {cell} layer {layer} applied as {applied:?}");
+    }
+    // The sand it let fall (`falling-sand`), through the same APPLY, before
+    // the one relight below: it snaps to where it lands.
+    for &fall in &falls {
+        set.apply(fall, &save.edits);
     }
     if adopting.is_some() {
         info!("adopted cell {cell} into the tier ahead of the streaming");

@@ -62,7 +62,7 @@
 
 ## 5. Follow-ups, not this change
 
-- [ ] 5.1 The column tier dissolves at a landing (keep the old tier as the
+- [x] 5.1 (done in `lod-handover`, except the voxel faces of a cell leaving the tier) The column tier dissolves at a landing (keep the old tier as the
       old records are kept): today a cell entering or leaving the tier has its
       record's surface rewritten from its column, and its cap, its voxel light
       and (rarely) its tree change in one frame

@@ -50,6 +50,7 @@ pub mod husbandry;
 pub mod interact;
 #[cfg(feature = "desktop")]
 pub mod kitchen;
+pub mod light_shaft;
 #[cfg(feature = "desktop")]
 pub mod loading;
 #[cfg(feature = "desktop")]
@@ -63,6 +64,7 @@ pub mod mips;
 pub mod missions;
 #[cfg(feature = "desktop")]
 pub mod models;
+pub mod moonlight;
 #[cfg(feature = "desktop")]
 pub mod motion_trace;
 pub mod net_play;
@@ -115,6 +117,7 @@ pub mod town_growth;
 pub mod town_missions;
 pub mod towns;
 pub mod townsfolk;
+pub mod traffic;
 #[cfg(feature = "desktop")]
 pub mod tree_fx;
 pub mod tree_shake;

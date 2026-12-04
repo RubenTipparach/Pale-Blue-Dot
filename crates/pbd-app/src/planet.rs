@@ -9,6 +9,7 @@
 mod cloud_noise;
 #[path = "planet_cloud_puffs.rs"]
 mod cloud_puffs;
+pub use cloud_puffs::sites_radius as cloud_puff_sites_radius;
 #[path = "planet_cloud_timer.rs"]
 mod cloud_timer;
 pub use cloud_timer::cloud_gpu_ms;
@@ -19,6 +20,8 @@ pub mod column;
 pub use column::mouth_of;
 #[path = "planet_contact.rs"]
 mod contact;
+#[path = "planet_handover.rs"]
+pub mod handover;
 #[path = "planet_lattice.rs"]
 pub(crate) mod lattice;
 #[path = "planet_lod.rs"]
@@ -51,8 +54,8 @@ pub mod weather_maps;
 
 pub use contact::{PlanetContact, SurfaceContact};
 pub use lod::{
-    Applied, DuskLamps, LodRefresh, NearField, PlanetFine, band_m, base_level, cell_scale,
-    finest_level, tile_width_m,
+    Applied, DuskLamps, LodLookahead, LodRefresh, NearField, PlanetFine, band_m, base_level,
+    cell_scale, finest_level, tile_width_m,
 };
 pub use terrain::{
     DIRT, ELEVATION_STEP, GRASS_SIDE, Pin, PinGuard, SNOW_SIDE, TENEBRIS_FINEST_LEVEL,
@@ -151,7 +154,20 @@ pub(crate) fn clutter_first_vertex() -> u32 {
 /// Then nine more, the near trees, one per species (`flora-v2` design
 /// 10.5), whose vertex counts and first vertices the CPU writes once when
 /// the buffer is made (`near_args`) and the cull only counts instances into.
-pub(crate) const INDIRECT_BYTES: u64 = (5 + NEAR_SPECIES) * 16;
+///
+/// Then one more, the far forest's billboards (`intro-cutscene` design 41),
+/// which the cull writes whole each frame.
+pub(crate) const INDIRECT_BYTES: u64 = (5 + NEAR_SPECIES + 1) * 16;
+/// Where the far forest's draw arguments are in the indirect buffer.
+pub(crate) const FAR_ARGS_OFFSET: u64 = (5 + NEAR_SPECIES) * 16;
+/// Entries the far forest's list holds (`intro-cutscene` design 41): a tree
+/// a word, for every tree the coarser fine levels cover in view, both
+/// partitions while a landing dissolves. Past it the cull lists no more and
+/// the vertex shader draws nothing for the rest.
+pub(crate) const FAR_TREE_CAP: u64 = 6 << 20;
+/// The record index bits of a far tree's entry (`FAR_INDEX_MASK` in the
+/// shaders): every slot of the records buffer must fit them.
+pub(crate) const FAR_INDEX_BITS: u32 = 21;
 /// The near draws: one per species, krummholz the ninth (`mountain-ground`).
 pub(crate) const NEAR_SPECIES: u64 = pbd_core::tree_kit::SPECIES.len() as u64;
 /// Where the near draws' arguments start in the indirect buffer.
@@ -374,6 +390,7 @@ impl Plugin for PlanetPlugin {
         app.add_plugins((
             ExtractResourcePlugin::<PlanetBase>::default(),
             ExtractResourcePlugin::<lod::PlanetFine>::default(),
+            ExtractResourcePlugin::<handover::LodHandover>::default(),
             // Its packed image, made in the same frame (`fine-set-upload`).
             ExtractResourcePlugin::<tier_gpu::FineGpu>::default(),
             ExtractResourcePlugin::<PlanetClock>::default(),
@@ -435,6 +452,7 @@ impl Plugin for PlanetPlugin {
         .init_resource::<water::LensDrops>()
         .init_resource::<PlanetRenderFrame>()
         .init_resource::<lod::LodRefresh>()
+        .init_resource::<lod::LodLookahead>()
         .init_resource::<lod::NearField>()
         .init_resource::<lod::DuskLamps>()
         .add_systems(Startup, create_planet)
@@ -1115,6 +1133,11 @@ struct PlanetParams {
     // (ones on Tenebris). Last, so the passes that do not read it declare
     // the struct without it.
     sun_tint: Vec4,
+    // `moonlight`: the moons' light (`moonlight::Moonlight::packed`): the
+    // first's way (w one while it casts through the cascades), its light
+    // (w its spread), then the second's. After `sun_tint`, for the same
+    // reason.
+    moons: [Vec4; 4],
 }
 
 /// Words of one half of the light buffer: a level per cell, four to a word,
@@ -1387,6 +1410,9 @@ pub(crate) fn sky_sh_pair(e: f32) -> [Vec4; 18] {
     let x = (e.clamp(-1.0, 1.0) + 1.0) * 0.5 * N as f32;
     let k = (x.floor() as usize).min(N - 1);
     let t = x - k as f32;
+    // the night sky's fill raised by its gain (`LightingSettings::night_sky_fill`)
+    // and, while the intro cutscene is over home, by its own (design 36)
+    let night = night_fill_gain(night_sky_fill() * intro_night_fill(), e);
     // No air, no sky to light from (`intro-cutscene` 23y): an airless world's
     // shade is lit only by a faint scatter off its own ground, so its
     // shadows are hard and its sides take no sky's colour.
@@ -1398,7 +1424,45 @@ pub(crate) fn sky_sh_pair(e: f32) -> [Vec4; 18] {
         crate::sky::air_now().sky_light
     }
     .extend(1.0);
-    std::array::from_fn(|i| table[k][i].lerp(table[k + 1][i], t) * sky)
+    std::array::from_fn(|i| table[k][i].lerp(table[k + 1][i], t) * sky * night)
+}
+
+/// The night sky's fill's gain, as `f32` bits (`LightingSettings::
+/// night_sky_fill`, design 34): read by [`sky_sh_pair`], which the weather's
+/// threads call too.
+static NIGHT_SKY_FILL: std::sync::atomic::AtomicU32 =
+    std::sync::atomic::AtomicU32::new(0x3f80_0000);
+
+/// Set the night sky's fill's gain (`lighting.ron`).
+pub fn set_night_sky_fill(gain: f32) {
+    NIGHT_SKY_FILL.store(gain.to_bits(), std::sync::atomic::Ordering::Relaxed);
+}
+
+/// The night sky's fill's gain.
+pub fn night_sky_fill() -> f32 {
+    f32::from_bits(NIGHT_SKY_FILL.load(std::sync::atomic::Ordering::Relaxed))
+}
+
+/// The cutscene's own night fill over home (`LightingSettings::
+/// intro_night_fill`, `intro-cutscene` design 36), as `f32` bits: one in
+/// play, eased in and out by the cutscene.
+static INTRO_NIGHT_FILL: std::sync::atomic::AtomicU32 =
+    std::sync::atomic::AtomicU32::new(0x3f80_0000);
+
+/// Set the cutscene's night fill (one is none).
+pub fn set_intro_night_fill(gain: f32) {
+    INTRO_NIGHT_FILL.store(gain.to_bits(), std::sync::atomic::Ordering::Relaxed);
+}
+
+/// The cutscene's night fill (one in play).
+pub fn intro_night_fill() -> f32 {
+    f32::from_bits(INTRO_NIGHT_FILL.load(std::sync::atomic::Ordering::Relaxed))
+}
+
+/// The sky's light's gain for a night fill of `gain` at the sun's height
+/// `e`: one by day, `gain` at full night, by the night's share between.
+pub fn night_fill_gain(gain: f32, e: f32) -> f32 {
+    1.0 + (gain - 1.0) * pbd_core::sky_light::night(e)
 }
 
 /// What is left of the sky's light on a world with no air.
@@ -1508,6 +1572,11 @@ struct PlanetGpu {
     /// startup (behind the loading screen), and the first on a new generator,
     /// whose other half holds another planet.
     fresh: bool,
+    /// The handover bit the running dissolve marked its handed cells with
+    /// (`lod-handover`), zero for none; and the cells, to re-mark the new
+    /// half after a version written in place during the dissolve.
+    handover_bit: u32,
+    handed: std::sync::Arc<Vec<handover::Handed>>,
 }
 
 impl PlanetGpu {
@@ -1528,6 +1597,7 @@ struct PlanetViewGpu {
     _clutter: Buffer,
     _column_list: Buffer,
     _near: Buffer,
+    _far: Buffer,
     /// Water cell IDs the visibility pass listed; the water pass draws them.
     water: Buffer,
     indirect: Buffer,
@@ -1536,6 +1606,7 @@ struct PlanetViewGpu {
     clutter_bind_group: BindGroup,
     column_bind_group: BindGroup,
     near_bind_group: BindGroup,
+    far_bind_group: BindGroup,
     compute_bind_group: BindGroup,
     /// The fade centre (`distance-lod-fade`): the camera's ground point, held
     /// within the fine set's fit of its anchor and caught up at a bounded
@@ -1589,7 +1660,7 @@ fn delta_on_base(
 
 /// What a fine set's upload does to the two halves (`two-set-dissolve`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Landing {
+pub(crate) enum Landing {
     /// The partition did not move (an edit, a relight): written over the
     /// current half in place; a running dissolve runs on.
     InPlace,
@@ -1755,6 +1826,8 @@ fn upload_planet(
         lod: lod::LodParams::base_only(),
         lod_prev: None,
         fresh: true,
+        handover_bit: 0,
+        handed: Default::default(),
     });
 }
 
@@ -1775,6 +1848,7 @@ fn upload_fine(
     scatter: Option<Res<crate::config::ScatterSettings>>,
     relight: Option<Res<lod::DuskRelight>>,
     gpu: Option<Res<tier_gpu::FineGpu>>,
+    handed: Option<Res<handover::LodHandover>>,
 ) {
     let (Some(fine), Some(mut planet)) = (fine, planet) else {
         return;
@@ -1940,6 +2014,44 @@ fn upload_fine(
             planet.lod_prev = Some((old, clock.0));
         }
     }
+    // The column tier's handover (`lod-handover`): the cells whose record
+    // this landing changed are marked in both halves, so they dissolve.
+    let marking = handover::marking(
+        how,
+        planet.handover_bit,
+        handed
+            .filter(|h| h.version == fine.version)
+            .map(|h| h.cells.clone()),
+        planet.handed.clone(),
+    );
+    planet.handover_bit = marking.bit;
+    planet.handed = marking.cells.clone();
+    if marking.bit != 0 && (marking.old_half || marking.new_half) {
+        let spare = (std::mem::offset_of!(GpuCell, spare) + 8) as u64;
+        let finest = &fine.set.levels[3];
+        let (now, before) = (planet.half, 1 - planet.half);
+        for cell in marking.cells.iter() {
+            if marking.new_half
+                && let Some(record) = finest.get(cell.new as usize)
+            {
+                let at = (fine_region(base_count, now, 3) + u64::from(cell.new)) * stride + spare;
+                queue.write_buffer(
+                    &planet.cells,
+                    at,
+                    bytemuck::bytes_of(&(record.spare[2] | marking.bit)),
+                );
+            }
+            if marking.old_half {
+                let at =
+                    (fine_region(base_count, before, 3) + u64::from(cell.old)) * stride + spare;
+                queue.write_buffer(
+                    &planet.cells,
+                    at,
+                    bytemuck::bytes_of(&(cell.old_spare | marking.bit)),
+                );
+            }
+        }
+    }
     planet.lod = new;
     lod::spent("render: fine-set upload", timer);
     // The other half of an edit's own log line: the version it made is the
@@ -2000,6 +2112,8 @@ fn compute_layout() -> BindGroupLayoutDescriptor {
                 storage_buffer_sized(false, NonZeroU64::new(4)),
                 // The near trees, a region per species (design 10.5).
                 storage_buffer_sized(false, NonZeroU64::new(NEAR_LIST_BYTES)),
+                // The far forest's billboards (`intro-cutscene` design 41).
+                storage_buffer_sized(false, NonZeroU64::new(4)),
             ),
         ),
     )
@@ -2168,6 +2282,7 @@ fn prepare_views(
     frame: Res<PlanetRenderFrame>,
     tunables: Tunables,
     weather: Res<crate::weather::Weather>,
+    moonlight: Option<Res<crate::moonlight::Moonlight>>,
     mut views: Query<(Entity, &ExtractedView, Option<&mut PlanetViewGpu>), With<Msaa>>,
 ) {
     let water_settings = &tunables.water;
@@ -2353,7 +2468,12 @@ fn prepare_views(
                     if terrain::sheets_overridden() { 1. } else { 0. },
                 ),
             ],
-            lod_offsets: UVec4::new(planet.base_count, lod::FINE_CAPACITY, planet.half, 0),
+            lod_offsets: UVec4::new(
+                planet.base_count,
+                lod::FINE_CAPACITY,
+                planet.half,
+                planet.handover_bit,
+            ),
             lod_counts: UVec4::from_array(planet.counts),
             lod: centre.extend(lod::base_level() as f32),
             bands: lod.bands,
@@ -2532,6 +2652,9 @@ fn prepare_views(
                 crate::carried_light::CarriedLights::packed,
             ),
             sun_tint: crate::sky::air_now().sun.extend(1.0),
+            moons: moonlight
+                .as_deref()
+                .map_or([Vec4::ZERO; 4], crate::moonlight::Moonlight::packed),
             // w: there is a history to read, so not while the capture is off,
             // nor the frame it comes back on (REFLECTIONS raised from OFF):
             // the history is then of a frame from before (`reflection-quality`
@@ -2592,6 +2715,14 @@ fn prepare_views(
             usage: BufferUsages::STORAGE,
             mapped_at_creation: false,
         });
+        // The far forest's billboards (`intro-cutscene` design 41).
+        debug_assert!(planet.slots <= 1 << FAR_INDEX_BITS);
+        let far = device.create_buffer(&BufferDescriptor {
+            label: Some("GPU far forest billboards"),
+            size: FAR_TREE_CAP * 4,
+            usage: BufferUsages::STORAGE,
+            mapped_at_creation: false,
+        });
         // Two entries a cell as well: the sea sheet dissolves with the ground
         // at a landing (`two-set-dissolve`).
         let water = device.create_buffer(&BufferDescriptor {
@@ -2648,8 +2779,10 @@ fn prepare_views(
                 clutter.as_entire_binding(),
                 column_list.as_entire_binding(),
                 near.as_entire_binding(),
+                far.as_entire_binding(),
             )),
         );
+        let far_bind_group = view_bind_group("planet far forest view", &far);
         let foliage_bind_group = view_bind_group("planet foliage view", &foliage);
         let clutter_bind_group = view_bind_group("planet clutter view", &clutter);
         let column_bind_group = view_bind_group("planet column view", &column_list);
@@ -2661,6 +2794,7 @@ fn prepare_views(
             _clutter: clutter,
             _column_list: column_list,
             _near: near,
+            _far: far,
             water,
             indirect,
             draw_bind_group,
@@ -2668,6 +2802,7 @@ fn prepare_views(
             clutter_bind_group,
             column_bind_group,
             near_bind_group,
+            far_bind_group,
             compute_bind_group,
             centre,
             fitted: landing,
@@ -2690,6 +2825,9 @@ struct PlanetDraw {
     pipeline: CachedRenderPipelineId,
     /// The depth-only pass drawn first (`memory-leak` cut 6), when on.
     depth: Option<CachedRenderPipelineId>,
+    /// With the depth pass on, the far forest's billboards are drawn last by
+    /// this one-pass pipeline instead (`intro-cutscene` design 47).
+    far: Option<CachedRenderPipelineId>,
     split: bool,
 }
 
@@ -2767,56 +2905,129 @@ fn queue_planet(
                 (msaa.samples(), view.hdr, split, TerrainPass::Depth),
             )
         });
+        // The far forest's billboards test and write depth in one pass of
+        // their own after the colour pass (`intro-cutscene` design 47): one
+        // pipeline decides both a billboard pixel's depth and its colour.
+        let far = depth_pass_on().then(|| {
+            specialized.specialize(
+                &cache,
+                &pipeline,
+                (msaa.samples(), view.hdr, split, TerrainPass::Single),
+            )
+        });
         let pipeline =
             specialized.specialize(&cache, &pipeline, (msaa.samples(), view.hdr, split, colour));
         commands.entity(entity).insert(PlanetDraw {
             pipeline,
             depth,
+            far,
             split,
         });
     }
 }
 
-/// The terrain's four indirect draws: the surface, the foliage, the clutter
-/// and the columns, in that order.
+/// One of the terrain's indirect draws.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum TerrainDraw {
+    Ground,
+    Trees,
+    Near,
+    Far,
+    Clutter,
+    Column,
+}
+
+/// Which of the terrain's draws a pass makes (`intro-cutscene` design 47).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum TerrainDraws {
+    /// Every draw: the one-pass terrain (`PBD_TERRAIN_DEPTH_OFF`).
+    All,
+    /// Every draw but the far forest's billboards: the depth pass and the
+    /// colour pass after it. A billboard dropped by its band's screen-door
+    /// in one of those pipelines and kept in the other left its depth with
+    /// no colour, black dots along the band's ring; so the billboards are
+    /// not drawn there at all.
+    AllButFar,
+    /// The far forest's billboards alone, by the one-pass pipeline, after
+    /// the colour pass: they test against the depth the rest left and write
+    /// their own.
+    FarOnly,
+}
+
+/// The draws a pass makes, in order, less those `skip` names
+/// (`PBD_TERRAIN_SKIP`): the surface, the foliage, the near trees, the far
+/// forest, the clutter and last the columns.
+pub(crate) fn terrain_draws(
+    which: TerrainDraws,
+    skip: &str,
+) -> impl Iterator<Item = TerrainDraw> + '_ {
+    use TerrainDraw::*;
+    [
+        (Ground, "ground"),
+        (Trees, "trees"),
+        (Near, "near"),
+        (Far, "far"),
+        (Clutter, "clutter"),
+        (Column, "column"),
+    ]
+    .into_iter()
+    .filter(move |(draw, _)| match which {
+        TerrainDraws::All => true,
+        TerrainDraws::AllButFar => *draw != Far,
+        TerrainDraws::FarOnly => *draw == Far,
+    })
+    .filter(move |(_, name)| !skip.contains(name))
+    .map(|(draw, _)| draw)
+}
+
+/// The terrain's indirect draws that `which` names (`terrain_draws`).
 fn draw_terrain<'w>(
     pass: &mut TrackedRenderPass<'w>,
     view: &'w PlanetViewGpu,
     maps: &'w weather_maps::WeatherMapGpu,
     receiver: &'w BindGroup,
+    which: TerrainDraws,
 ) {
     pass.set_bind_group(1, &maps.bind_group, &[]);
     pass.set_bind_group(2, receiver, &[]);
-    let skip = terrain_skip();
-    if !skip.contains("ground") {
-        pass.set_bind_group(0, &view.draw_bind_group, &[]);
-        pass.draw_indirect(&view.indirect, 0);
-    }
-    if !skip.contains("trees") {
-        pass.set_bind_group(0, &view.foliage_bind_group, &[]);
-        pass.draw_indirect(&view.indirect, 16);
-    }
-    // The near trees, one draw per species (`flora-v2` design 10.5).
-    if !skip.contains("near") {
-        pass.set_bind_group(0, &view.near_bind_group, &[]);
-        for s in 0..NEAR_SPECIES {
-            pass.draw_indirect(&view.indirect, NEAR_ARGS_OFFSET + 16 * s);
+    for draw in terrain_draws(which, terrain_skip()) {
+        match draw {
+            TerrainDraw::Ground => {
+                pass.set_bind_group(0, &view.draw_bind_group, &[]);
+                pass.draw_indirect(&view.indirect, 0);
+            }
+            TerrainDraw::Trees => {
+                pass.set_bind_group(0, &view.foliage_bind_group, &[]);
+                pass.draw_indirect(&view.indirect, 16);
+            }
+            // The near trees, one draw per species (`flora-v2` design 10.5).
+            TerrainDraw::Near => {
+                pass.set_bind_group(0, &view.near_bind_group, &[]);
+                for s in 0..NEAR_SPECIES {
+                    pass.draw_indirect(&view.indirect, NEAR_ARGS_OFFSET + 16 * s);
+                }
+            }
+            // The far forest's billboards (`intro-cutscene` design 41).
+            TerrainDraw::Far => {
+                pass.set_bind_group(0, &view.far_bind_group, &[]);
+                pass.draw_indirect(&view.indirect, FAR_ARGS_OFFSET);
+            }
+            TerrainDraw::Clutter => {
+                pass.set_bind_group(0, &view.clutter_bind_group, &[]);
+                pass.draw_indirect(&view.indirect, 48);
+            }
+            // The inside of the world, last of the surface's draws: a cave
+            // face is only ever seen through a hole in that surface.
+            TerrainDraw::Column => {
+                pass.set_bind_group(0, &view.column_bind_group, &[]);
+                pass.draw_indirect(&view.indirect, 64);
+            }
         }
-    }
-    if !skip.contains("clutter") {
-        pass.set_bind_group(0, &view.clutter_bind_group, &[]);
-        pass.draw_indirect(&view.indirect, 48);
-    }
-    // The inside of the world, last: everything before it is the surface,
-    // and a cave face is only ever seen through a hole in that surface.
-    if !skip.contains("column") {
-        pass.set_bind_group(0, &view.column_bind_group, &[]);
-        pass.draw_indirect(&view.indirect, 64);
     }
 }
 
 /// A pricing instrument (`play-frame-budget`): `PBD_TERRAIN_SKIP=ground,trees,
-/// near,clutter,column` leaves those draws out of the terrain pass, so a
+/// near,far,clutter,column` leaves those draws out of the terrain pass, so a
 /// sitting can price each draw's share on the same replay.
 fn terrain_skip() -> &'static str {
     static SKIP: std::sync::OnceLock<String> = std::sync::OnceLock::new();
@@ -2826,6 +3037,32 @@ fn terrain_skip() -> &'static str {
 #[cfg(test)]
 mod pipeline_tests {
     use super::*;
+
+    /// `intro-cutscene` design 47: with the depth pass on, the far forest's
+    /// billboards are in neither the depth pass nor the colour pass after
+    /// it, and are drawn alone by their own one-pass pipeline; the one-pass
+    /// terrain still draws everything, in its order.
+    #[test]
+    fn the_far_forest_is_drawn_in_one_pass_after_the_depth_pass() {
+        use TerrainDraw::*;
+        assert_eq!(
+            terrain_draws(TerrainDraws::AllButFar, "").collect::<Vec<_>>(),
+            vec![Ground, Trees, Near, Clutter, Column]
+        );
+        assert_eq!(
+            terrain_draws(TerrainDraws::FarOnly, "").collect::<Vec<_>>(),
+            vec![Far]
+        );
+        assert_eq!(
+            terrain_draws(TerrainDraws::All, "").collect::<Vec<_>>(),
+            vec![Ground, Trees, Near, Far, Clutter, Column]
+        );
+        assert!(terrain_draws(TerrainDraws::FarOnly, "far").next().is_none());
+        assert_eq!(
+            terrain_draws(TerrainDraws::AllButFar, "trees,clutter").collect::<Vec<_>>(),
+            vec![Ground, Near, Column]
+        );
+    }
 
     #[test]
     fn live_pixel_material_uses_unfiltered_integer_texels() {
@@ -2975,6 +3212,19 @@ impl render_graph::Node for PlanetComputeNode {
 
 #[cfg(test)]
 mod tests {
+    /// `intro-cutscene` design 36: a gain of one changes nothing, by day no
+    /// gain does, and at full night the sky's light takes the whole gain.
+    #[test]
+    fn the_night_fill_gain_multiplies_only_the_night() {
+        for e in [-0.8, -0.05, 0.0, 0.5] {
+            assert_eq!(super::night_fill_gain(1.0, e), 1.0);
+        }
+        assert_eq!(super::night_fill_gain(4.0, 0.5), 1.0);
+        assert!((super::night_fill_gain(4.0, -0.8) - 4.0).abs() < 1e-6);
+        let dusk = super::night_fill_gain(4.0, -0.05);
+        assert!(dusk > 1.0 && dusk < 4.0, "{dusk}");
+    }
+
     #[test]
     fn a_delta_is_used_only_on_its_base() {
         let delta = tier_gpu::Delta {

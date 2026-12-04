@@ -14,7 +14,12 @@
 
 use super::digest::Regions;
 use crate::edits::{Edit, Edits};
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
+
+/// How many of a region's latest changes the ledger remembers the cells of
+/// (`edit-deltas` design 2): a client this far behind or less is sent only
+/// the cells that changed; further behind, the region whole.
+pub const JOURNAL_PER_REGION: usize = 256;
 
 /// Where a key no cell has is numbered: no region address is all ones (its
 /// face would be 31).
@@ -35,6 +40,10 @@ pub struct Ledger {
     /// A keyed lookup only.
     seqs: HashMap<u32, u64>,
     regions: Regions,
+    /// Per region, the cell of each of its latest changes, oldest first, at
+    /// most [`JOURNAL_PER_REGION`]: the last is the region's last sequence.
+    /// A keyed lookup only.
+    recent: HashMap<u32, VecDeque<u32>>,
 }
 
 impl Ledger {
@@ -50,6 +59,7 @@ impl Ledger {
         Self {
             seqs,
             regions: Regions::of(edits),
+            recent: HashMap::new(),
         }
     }
 
@@ -60,6 +70,11 @@ impl Ledger {
     /// save took.
     pub fn accept(&mut self, edit: Edit, edits: &Edits) -> Sequenced {
         let region = self.regions.note(edit.cell, edits).unwrap_or(NO_REGION);
+        let recent = self.recent.entry(region).or_default();
+        if recent.len() == JOURNAL_PER_REGION {
+            recent.pop_front();
+        }
+        recent.push_back(edit.cell);
         let seq = self.seqs.entry(region).or_default();
         *seq += 1;
         Sequenced {
@@ -75,6 +90,61 @@ impl Ledger {
     pub fn resync(&mut self, region: u32, seq: u64, keys: &[u32], edits: &Edits) {
         self.regions.refile(region, keys, edits);
         self.seqs.insert(region, seq);
+        self.recent.remove(&region);
+    }
+
+    /// `region`'s cells `keys` replaced from a delta as of `seq`
+    /// (`edit-deltas`): each refiled and the digest refreshed, the region's
+    /// sequence set to the server's.
+    pub fn patch(&mut self, region: u32, seq: u64, keys: &[u32], edits: &Edits) {
+        for &key in keys {
+            self.regions.note(key, edits);
+        }
+        self.seqs.insert(region, seq);
+        self.recent.remove(&region);
+    }
+
+    /// The cells of `region` changed after its sequence `since`, ascending
+    /// and once each, or `None` when the ledger no longer remembers that far
+    /// back (or `since` is ahead of it): then only the region whole will do.
+    pub fn cells_since(&self, region: u32, since: u64) -> Option<Vec<u32>> {
+        let seq = self.seq(region);
+        if since > seq {
+            return None;
+        }
+        let behind = usize::try_from(seq - since).ok()?;
+        let recent = self.recent.get(&region);
+        if behind > recent.map_or(0, VecDeque::len) {
+            return None;
+        }
+        let mut keys: Vec<u32> = recent
+            .map(|r| r.iter().rev().take(behind).copied().collect())
+            .unwrap_or_default();
+        keys.sort_unstable();
+        keys.dedup();
+        Some(keys)
+    }
+
+    /// What a client at `since` is sent to catch `region` up (`edit-deltas`
+    /// design 3): the changed cells when that is smaller than the region
+    /// whole, else the region whole.
+    pub fn catch_up(&self, region: u32, since: u64, edits: &Edits) -> CatchUp {
+        let whole = self.snapshot(region, edits);
+        match self.cells_since(region, since) {
+            Some(keys) => {
+                let bytes = self.regions.encode_cells(region, &keys, edits);
+                if bytes.len() < whole.bytes.len() {
+                    CatchUp::Delta {
+                        since,
+                        seq: whole.seq,
+                        bytes,
+                    }
+                } else {
+                    CatchUp::Whole(whole)
+                }
+            }
+            None => CatchUp::Whole(whole),
+        }
     }
 
     /// A region's last sequence: nought if nothing in it was ever changed.
@@ -102,6 +172,20 @@ impl Ledger {
             bytes: self.regions.encode(region, edits),
         }
     }
+}
+
+/// How a region is caught up (`edit-deltas`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum CatchUp {
+    /// The cells changed after `since`, whole, as of `seq`: a subset in the
+    /// snapshot's encoding.
+    Delta {
+        since: u64,
+        seq: u64,
+        bytes: Vec<u8>,
+    },
+    /// The region whole.
+    Whole(Snapshot),
 }
 
 /// A region's state as of a sequence: its canonical bytes
@@ -233,5 +317,101 @@ mod tests {
         assert_eq!(cl.digest(region), recompute(region, &ce));
         assert_eq!(cl.seq(region), sl.seq(region));
         assert_eq!(ce.for_cell(a), se.for_cell(a));
+    }
+
+    /// `edit-deltas` design 4, the measurement: a region with a typical
+    /// player's work in it (every cell of a 16 by 15 patch that falls in it,
+    /// 78 cells, dug two or three
+    /// layers deep, then four of them dug again), a client that missed the
+    /// last few changes. The catch-up is the changed cells, a small part of
+    /// the region; too far behind, or the ledger reopened, it is the whole.
+    #[test]
+    fn a_client_a_few_changes_behind_is_sent_only_the_cells_that_changed() {
+        use crate::net::protocol::ToClient;
+        let mut edits = Edits::new();
+        let mut ledger = Ledger::default();
+        let mut cells = Vec::new();
+        for i in 0..16u32 {
+            for j in 0..15u32 {
+                cells.push(cell(200 + i, 300 + j));
+            }
+        }
+        let region = crate::cell_key::region::of_key(cells[0]).unwrap();
+        cells.retain(|&c| crate::cell_key::region::of_key(c) == Some(region));
+        fn dig(edits: &mut Edits, ledger: &mut Ledger, cell: u32, layer: u16) {
+            let edit = Edit {
+                cell,
+                layer,
+                material: Material::Air,
+            };
+            edits.set(edit);
+            ledger.accept(edit, edits);
+        }
+        for (n, &c) in cells.iter().enumerate() {
+            for d in 0..(2 + n as u16 % 2) {
+                dig(&mut edits, &mut ledger, c, 300 - d);
+            }
+        }
+        let agreed = ledger.seq(region);
+        for &c in cells.iter().take(4) {
+            dig(&mut edits, &mut ledger, c, 290);
+        }
+        let to_client = |c: &CatchUp| match c.clone() {
+            CatchUp::Delta { since, seq, bytes } => ToClient::Delta {
+                region,
+                since,
+                seq,
+                bytes,
+            }
+            .encode()
+            .len(),
+            CatchUp::Whole(s) => ToClient::Snapshot {
+                region,
+                seq: s.seq,
+                bytes: s.bytes,
+            }
+            .encode()
+            .len(),
+        };
+        let whole = CatchUp::Whole(ledger.snapshot(region, &edits));
+        let delta = ledger.catch_up(region, agreed, &edits);
+        assert!(matches!(delta, CatchUp::Delta { .. }));
+        let (whole_b, delta_b) = (to_client(&whole), to_client(&delta));
+        eprintln!(
+            "EDIT_DELTAS cells {} changes {} behind 4: whole {whole_b} B, delta {delta_b} B",
+            cells.len(),
+            ledger.seq(region)
+        );
+        assert!(delta_b * 10 < whole_b, "{delta_b} against {whole_b}");
+        // The delta's cells, folded into a copy at `agreed`, make the
+        // server's region.
+        let CatchUp::Delta { bytes, seq, .. } = delta else {
+            unreachable!()
+        };
+        let (_, got) = crate::net::digest::snapshot_edits(&bytes).unwrap();
+        let mut copy = edits.clone();
+        for &c in cells.iter().take(4) {
+            copy.clear_cell(c);
+        }
+        for e in got {
+            copy.set(e);
+        }
+        assert_eq!(recompute(region, &copy), ledger.digest(region));
+        assert_eq!(seq, ledger.seq(region));
+        // Past the journal, or from a ledger reopened from the save: whole.
+        assert!(matches!(
+            ledger.catch_up(region, 0, &edits),
+            CatchUp::Whole(_)
+        ));
+        let reopened = Ledger::of(&edits);
+        assert!(matches!(
+            reopened.catch_up(region, agreed, &edits),
+            CatchUp::Whole(_)
+        ));
+        assert_eq!(
+            reopened.cells_since(region, reopened.seq(region)),
+            Some(vec![])
+        );
+        assert_eq!(ledger.cells_since(region, ledger.seq(region) + 1), None);
     }
 }

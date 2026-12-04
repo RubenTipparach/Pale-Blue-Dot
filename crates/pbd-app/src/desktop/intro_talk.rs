@@ -7,7 +7,7 @@
 use bevy::prelude::*;
 use bevy::ui::Val::Px as px_val;
 use pbd_app::audio::{MusicCue, Sfx, Where};
-use pbd_app::ui_kit::{self, KitText, Localized, Set, UiKit, tr};
+use pbd_app::ui_kit::{self, Localized, Set, UiKit, tr};
 use pbd_core::intro::Voyage;
 
 use super::intro_shots::{
@@ -72,8 +72,6 @@ impl Line {
 /// time plus 1.4 s and 0.035 s a character.
 pub fn schedule(voyage: &Voyage) -> Vec<Line> {
     let v = |t: f64| VOYAGE_AT + t;
-    let fly = voyage.fly_windows();
-    let fly_at = |k: usize| v(fly.get(k).map_or(voyage.duration, |w| w.0) + 0.6);
     let chapter = |id: &str| v(voyage.chapter(id).unwrap_or(voyage.duration));
     let land = |k: usize| {
         voyage
@@ -93,9 +91,6 @@ pub fn schedule(voyage: &Voyage) -> Vec<Line> {
         (chapter("sequoia") - 3.0, 1, tr("intro.line.pee")),
         (v(seq_app + 4.0), 1, tr("intro.line.trees")),
         (v(pee_end + 0.4), 1, tr("intro.line.better")),
-        (v(pee_end), 0, tr("intro.line.planets")),
-        (fly_at(0), 1, tr("intro.line.chloe")),
-        (fly_at(1), 1, tr("intro.line.frostbite")),
         (chapter("necromoria") + 1.5, 0, tr("intro.line.necromoria")),
         (v(dead_low - 1.0), 1, tr("intro.line.warm")),
         (v(dead_low), 0, tr("intro.line.windmills")),
@@ -169,6 +164,11 @@ pub fn loops_at(t: f64, after: &After, pee: (f64, f64)) -> Vec<(&'static str, f3
     if (5.8..ABOARD_AT).contains(&t) {
         on.push(("saucer_hum", db(0.5)));
     }
+    // aboard and in the question, the cabin's own hum, alone (design 30:
+    // "Silence only ship humm")
+    if (ABOARD_AT..VOYAGE_AT).contains(&t) || (after.question..after.vortex).contains(&t) {
+        on.push(("saucer_hum", db(0.4)));
+    }
     if (VOYAGE_AT..after.question).contains(&t) {
         on.push(("saucer_hum", db(0.35)));
     }
@@ -196,12 +196,6 @@ pub fn shots(voyage: &Voyage) -> Vec<(f64, &'static str, f32)> {
         (dish + 0.84 * DISH_S, "dish_fire", db(0.85)),
         (after.morning + 0.2, "morning_wake", db(0.6)),
     ];
-    // The photographs (design 18): at Chloe and Frostbite, as M41's fly-bys.
-    for &(from, _) in voyage.fly_windows().iter().take(2) {
-        for d in pbd_core::intro::PHOTO_AT {
-            out.push((VOYAGE_AT + from + d, "camera_shutter", db(0.7)));
-        }
-    }
     // The pee break (design 17): down the beam, the trickle, back up.
     let (a, b) = voyage.pee;
     let ps = b - a;
@@ -224,40 +218,46 @@ pub struct DialogBar;
 #[derive(Component)]
 pub struct DialogName;
 
-/// A row of the typed line, by its place (the bar keeps its rows and
-/// changes their words, so a row is never rebuilt from nothing mid-line).
+/// The typed part of the line, in VT323 (design 38: lower case reads; the
+/// kit's font has capitals only).
 #[derive(Component)]
-pub struct DialogRow(pub usize);
+pub struct DialogTyped;
 
-/// The most rows a line takes.
-const ROWS: usize = 5;
+/// The rest of the line, not yet typed: laid out but clear, so the words
+/// keep their rows while it types and the bar never grows (design 30).
+#[derive(Component)]
+pub struct DialogRest;
 
-/// How wide a line of the bar's text may run, native pixels, at the least
-/// (the bar spans the screen less 4% each side, as M41's `.dialog`).
-const TEXT_W: u32 = 300;
-
-/// The bar's margins, per cent of the screen (M41's 4%).
+/// The bar's margin from the bottom, per cent of the screen (M41's 4%).
 const MARGIN_PCT: f32 = 4.0;
+
+/// The bar's margins from the sides, per cent of the screen (design 44:
+/// the owner, "more padding on left and right too").
+const SIDE_PCT: f32 = 14.0;
 
 /// The bar's padding inside its frame, native pixels: the frame's border
 /// and a little air, no more.
-const PAD: f32 = 10.0;
+const PAD: f32 = 6.0;
 
-/// The text's width for a screen `screen_w` native pixels wide.
-pub fn text_width(screen_w: f32) -> u32 {
-    ((screen_w * (1.0 - 2.0 * MARGIN_PCT / 100.0) - 2.0 * PAD - 8.0).max(TEXT_W as f32)) as u32
-}
+/// The bar's letters, VT323 at this size in UI units (design 44: 40 made
+/// the bar cover half the screen, 22 still a quarter; 1080p has a UI
+/// scale of 2). The longest line (185 letters) takes two rows.
+const TEXT_PT: f32 = 15.0;
+
+/// The bar's one height, UI units: the name and two rows at VT323's line
+/// height, and the padding, so it never changes size between lines.
+const BAR_H: f32 = TEXT_PT * 1.2 * 3.0 + 2.0 * PAD + 4.0;
 
 /// The bar: low across the bottom of the screen (M41's: 4% from the sides
-/// and the bottom), the stone frame, as tall as its line's rows, hidden
+/// and the bottom), the stone frame, one height for every line, hidden
 /// until a line is said.
 pub fn spawn_bar(commands: &mut Commands, kit: &UiKit) -> Entity {
     commands
         .spawn((
             Node {
                 position_type: PositionType::Absolute,
-                left: Val::Percent(MARGIN_PCT),
-                right: Val::Percent(MARGIN_PCT),
+                left: Val::Percent(SIDE_PCT),
+                right: Val::Percent(SIDE_PCT),
                 bottom: Val::Percent(MARGIN_PCT),
                 justify_content: JustifyContent::Center,
                 ..default()
@@ -271,35 +271,47 @@ pub fn spawn_bar(commands: &mut Commands, kit: &UiKit) -> Entity {
                 .spawn(super::menu::framed(kit, Set::Stone, 0.0))
                 .insert(Node {
                     width: Val::Percent(100.0),
-                    padding: UiRect::axes(px_val(PAD + 4.0), px_val(PAD)),
+                    height: px_val(BAR_H),
+                    padding: UiRect::axes(px_val(PAD + 12.0), px_val(PAD)),
                     flex_direction: FlexDirection::Column,
                     row_gap: px_val(1.0),
                     ..default()
                 })
                 .with_children(|panel| {
                     panel.spawn((
-                        KitText::new(Localized::empty(), ui_kit::TITLE).shadow(ui_kit::INK),
+                        Text::new(String::new()),
+                        TextFont {
+                            font_size: TEXT_PT,
+                            ..default()
+                        },
+                        TextColor(ui_kit::TITLE),
+                        ui_kit::text_shadow(),
                         DialogName,
                     ));
                     panel
-                        .spawn(Node {
-                            flex_direction: FlexDirection::Column,
-                            row_gap: px_val(2.0),
-                            margin: UiRect::top(px_val(2.0)),
-                            ..default()
-                        })
-                        .with_children(|col| {
-                            for i in 0..ROWS {
-                                col.spawn((
-                                    KitText::new(Localized::empty(), ui_kit::TEXT)
-                                        .shadow(ui_kit::INK),
-                                    DialogRow(i),
-                                    Node {
-                                        display: Display::None,
-                                        ..default()
-                                    },
-                                ));
-                            }
+                        .spawn((
+                            Text::new(String::new()),
+                            TextFont {
+                                font_size: TEXT_PT,
+                                ..default()
+                            },
+                            TextColor(ui_kit::TEXT),
+                            Node {
+                                margin: UiRect::top(px_val(1.0)),
+                                ..default()
+                            },
+                            DialogTyped,
+                        ))
+                        .with_children(|line| {
+                            line.spawn((
+                                TextSpan::new(String::new()),
+                                TextFont {
+                                    font_size: TEXT_PT,
+                                    ..default()
+                                },
+                                TextColor(Color::NONE),
+                                DialogRest,
+                            ));
                         });
                 });
         })
@@ -329,31 +341,36 @@ pub fn wrap(kit: &UiKit, text: &str, width: u32) -> Vec<String> {
     rows
 }
 
-/// What the bar shows: the line (by its start) and how much of it, for
-/// redrawing only on a change.
+/// What the bar shows: the line (by its start), how much of it and the
+/// width it is wrapped to, for redrawing only on a change.
 #[derive(Default)]
-pub struct Shown(Option<(u64, usize)>);
+pub struct Shown(Option<(u64, usize, u32)>);
 
 /// Show the line on at `t`, typed so far, and keep its warble going while
 /// it types; none hides the bar. `t` is `None` when the cutscene is not
-/// playing.
-#[allow(clippy::too_many_arguments)]
+/// playing; `held` while its clock waits on a world (no warble then).
+///
+/// The line's rows are laid out once, from the whole line, when it starts,
+/// and its typing only shows their glyphs ([`KitText::typed`]): nothing is
+/// built again while it types, so the words neither blink nor move from
+/// one row to the next (design 30). The bar is shown from its first typed
+/// character, never empty.
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn show(
-    kit: &UiKit,
     lines: &[Line],
     t: Option<f64>,
+    held: bool,
     shown: &mut Shown,
     bar: &mut Query<&mut Visibility, (With<DialogBar>, Without<super::intro_models::SaucerBeam>)>,
-    names: &mut Query<&mut KitText, With<DialogName>>,
-    rows: &mut Query<(&DialogRow, &mut KitText, &mut Node), Without<DialogName>>,
+    names: &mut Query<(&mut Text, &mut TextColor), (With<DialogName>, Without<DialogTyped>)>,
+    typed: &mut Query<&mut Text, (With<DialogTyped>, Without<DialogName>)>,
+    rest: &mut Query<&mut TextSpan, With<DialogRest>>,
     sfx: &mut Sfx,
     eye: Vec3,
-    text_w: u32,
 ) -> Option<usize> {
-    let on = t.and_then(|t| line_at(lines, t));
-    let want = on.map(|(l, n)| (l.t0.to_bits(), n));
+    let on = t.and_then(|t| line_at(lines, t)).filter(|(_, n)| *n >= 1);
     let typing = on.and_then(|(l, n)| (n < l.len()).then_some(l.who));
-    if let (Some((l, _)), Some(who)) = (on, typing) {
+    if let (Some((l, _)), Some(who), false) = (on, typing, held) {
         let index = lines.iter().position(|x| x == l).unwrap_or(0) as u64;
         sfx.keep(
             ("intro_talk", index),
@@ -363,51 +380,50 @@ pub fn show(
             PITCH[who],
         );
     }
+    let want = on.map(|(l, n)| (l.t0.to_bits(), n.min(l.len()), 0));
     if shown.0 == want {
         return typing;
     }
-    let first = shown.0.map(|s| s.0) != want.map(|w| w.0);
+    let first = shown.0.map(|s| (s.0, s.2)) != want.map(|w| (w.0, w.2));
     shown.0 = want;
     for mut v in bar.iter_mut() {
-        *v = if on.is_some() {
+        let next = if on.is_some() {
             Visibility::Inherited
         } else {
             Visibility::Hidden
         };
+        if *v != next {
+            *v = next;
+        }
     }
     let Some((line, n)) = on else {
         return typing;
     };
     if first {
-        for mut text in names.iter_mut() {
-            *text = KitText::new(
-                name(line.who),
-                if line.who == 0 {
-                    ui_kit::TITLE
-                } else {
-                    ui_kit::RUNE
-                },
-            )
-            .shadow(ui_kit::INK);
+        for (mut text, mut colour) in names.iter_mut() {
+            text.0 = name(line.who).as_str().to_string();
+            colour.0 = if line.who == 0 {
+                ui_kit::TITLE
+            } else {
+                ui_kit::RUNE
+            };
         }
     }
-    // the bar is as tall as the whole line's rows from its first letter, so
-    // it does not grow while it types
-    let full = wrap(kit, line.text.as_str(), text_w).len().clamp(1, ROWS);
-    let said: String = line.text.as_str().chars().take(n).collect();
-    let wrapped = wrap(kit, &said, text_w);
-    for (row, mut text, mut node) in rows.iter_mut() {
-        let words = wrapped.get(row.0).cloned().unwrap_or_default();
-        if text.text.as_str() != words {
-            text.text = Localized::verbatim(words);
+    // the whole line is laid out from its first letter, the untyped rest
+    // clear, so it neither blinks nor moves between rows (design 30, 38)
+    let words = line.text.as_str();
+    let cut = words
+        .char_indices()
+        .nth(n.min(line.len()))
+        .map_or(words.len(), |(i, _)| i);
+    for mut text in typed.iter_mut() {
+        if text.0 != words[..cut] {
+            text.0 = words[..cut].to_string();
         }
-        let display = if row.0 < full {
-            Display::Flex
-        } else {
-            Display::None
-        };
-        if node.display != display {
-            node.display = display;
+    }
+    for mut span in rest.iter_mut() {
+        if span.0 != words[cut..] {
+            span.0 = words[cut..].to_string();
         }
     }
     typing
@@ -428,6 +444,7 @@ mod tests {
                 clock,
                 camp_up: bevy::math::DVec3::new(0.2, 0.9, 0.1).normalize(),
                 ground_m: 4_860.0,
+                home_generator: None,
             },
         )
     }
@@ -438,26 +455,38 @@ mod tests {
     fn the_lines_fit_their_shots() {
         let v = voyage();
         let lines = schedule(&v);
-        assert_eq!(lines.len(), 20);
+        assert_eq!(lines.len(), 17);
+        let n = lines.len();
         assert!(lines[0].t0 >= ABOARD_AT && lines[0].t1 <= VOYAGE_AT);
         for pair in lines.windows(2) {
             assert!(pair[1].t0 >= pair[0].t1 + 0.39);
         }
         let after = After::of(&v);
         // the voyage's lines inside the voyage, the question's in the question
-        for l in &lines[1..18] {
+        for l in &lines[1..n - 2] {
             assert!(
                 l.t0 >= VOYAGE_AT && l.t1 <= after.question,
                 "{:?}",
                 l.text.as_str()
             );
         }
-        assert!(lines[18].t0 >= after.question && lines[18].t1 <= after.vortex);
+        assert!(lines[n - 2].t0 >= after.question && lines[n - 2].t1 <= after.vortex);
         let last = lines.last().unwrap();
         assert!(last.t0 >= after.morning);
         // half a line in, half of it is typed
         let (l, n) = line_at(&lines, lines[0].t0 + 1.0).unwrap();
         assert_eq!((l.who, n), (0, 30));
+    }
+
+    /// Aboard and in the question only the ship's hum loops (design 30).
+    #[test]
+    fn the_cabin_hears_only_its_hum() {
+        let after = After::of(&voyage());
+        for t in [ABOARD_AT + 1.0, VOYAGE_AT - 0.5, after.question + 3.0] {
+            let on = loops_at(t, &after, (0.0, 0.0));
+            assert_eq!(on.len(), 1, "{t}: {on:?}");
+            assert_eq!(on[0].0, "saucer_hum");
+        }
     }
 
     /// The music is the night's under the opening and the voyage's after.

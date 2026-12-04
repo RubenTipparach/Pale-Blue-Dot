@@ -1,0 +1,13 @@
+// The owner's space shuttle, M21's Shuttle tab (tools/art/shuttle_model.py): each mesh's
+// name in shuttle.glb, its part, its settlement texture and its top, m. Written by the
+// script; do not edit.
+[
+    (model: "shuttle__shu_arm", part: "shuttle", texture: "shu_arm", glow: None, height_m: 13.530),
+    (model: "shuttle__shu_belly", part: "shuttle", texture: "shu_belly", glow: None, height_m: 15.500),
+    (model: "shuttle__shu_booster", part: "shuttle", texture: "shu_booster", glow: None, height_m: 16.000),
+    (model: "shuttle__shu_engine", part: "shuttle", texture: "shu_engine", glow: None, height_m: 5.000),
+    (model: "shuttle__shu_fin", part: "shuttle", texture: "shu_fin", glow: None, height_m: 17.000),
+    (model: "shuttle__shu_glass", part: "shuttle", texture: "shu_glass", glow: None, height_m: 13.900),
+    (model: "shuttle__shu_tank", part: "shuttle", texture: "shu_tank", glow: None, height_m: 24.200),
+    (model: "shuttle__shu_tiles", part: "shuttle", texture: "shu_tiles", glow: None, height_m: 15.500),
+]

@@ -3701,53 +3701,6 @@
   "peak_db": -2.0,
   "edits": "our teleport_down glide (2.2 kHz to 260 Hz) over the falling half of the same teleport beam (588605, from 0.6 s) slowed to 0.75, 8 dB down"
  },
- "camera_shutter": {
-  "group": "Cutscene",
-  "what": "The saucer taking a photograph: a camera shutter's click and the mirror's whirr, one of three takes a flash.",
-  "takes": [
-   {
-    "layers": [
-     {
-      "src": "freesound/157812:157812.mp3",
-      "start": 0.6,
-      "dur": 0.55,
-      "fadeout": 0.1
-     }
-    ]
-   },
-   {
-    "layers": [
-     {
-      "src": "freesound/238958:238958.mp3",
-      "start": 0.7,
-      "dur": 0.32,
-      "fadeout": 0.06
-     }
-    ]
-   },
-   {
-    "layers": [
-     {
-      "src": "freesound/520684:520684.mp3",
-      "start": 0.74,
-      "dur": 0.45,
-      "fadeout": 0.15
-     }
-    ]
-   }
-  ],
-  "layers": [
-   {
-    "src": "freesound/157812:157812.mp3",
-    "start": 0.6,
-    "dur": 0.55,
-    "fadeout": 0.1
-   }
-  ],
-  "hp": 150,
-  "peak_db": -4.0,
-  "edits": "three single shots: a DSLR click and mirror (157812), a DSLR shot (238958) and a Contarex leaf shutter (520684), each cut to its one shot; 150 Hz high pass"
- },
  "dish_charge": {
   "group": "Cutscene",
   "what": "The dish aiming at the player charging: a whine climbing for two and a half seconds, its pulse quickening, over a camera flash charging.",

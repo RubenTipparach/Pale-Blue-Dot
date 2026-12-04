@@ -34,6 +34,8 @@ const AUTOMATION_PROPS: &[u8] = include_bytes!("../../../assets/models/props/aut
 const POWER_PROPS_RON: &str = include_str!("../../../assets/models/props/power_props.ron");
 const AUTOMATION_PROPS_RON: &str =
     include_str!("../../../assets/models/props/automation_props.ron");
+const RUIN_TOWERS: &[u8] = include_bytes!("../../../assets/models/props/ruin_towers.glb");
+const RUIN_TOWERS_RON: &str = include_str!("../../../assets/models/props/ruin_towers.ron");
 
 /// How far past its range a shown site is kept before it fades, m.
 const MARGIN_M: f32 = 40.0;
@@ -337,11 +339,81 @@ fn load_looks(world: &mut World) -> RuinLooks {
     };
     let whole = trees(false, world);
     let snapped = trees(true, world);
+    // The broken tower (design 29): its stump, and its shaft fallen along
+    // the turn in two lengths, a little sunk, under the houses' dust.
+    let towers =
+        read_props(RUIN_TOWERS, RUIN_TOWERS_RON).unwrap_or_else(|e| panic!("ruin_towers: {e}"));
+    let mut dust = BTreeMap::new();
+    // three towers, by the piece's seed: a stump with its shaft fallen in
+    // two lengths; a tall stump, its shaft and an L of broken wall; a low
+    // stump, a short length and a wall
+    for (model, pieces) in [
+        (
+            "tower_a",
+            vec![
+                ("tower_stump", Transform::IDENTITY),
+                (
+                    "tower_shaft_long",
+                    Transform::from_xyz(4.6, -0.4, 0.6).with_rotation(Quat::from_rotation_y(0.12)),
+                ),
+                (
+                    "tower_shaft_short",
+                    Transform::from_xyz(19.8, -0.5, 3.2)
+                        .with_rotation(Quat::from_rotation_y(-0.35)),
+                ),
+            ],
+        ),
+        (
+            "tower_b",
+            vec![
+                ("tower_stump_tall", Transform::IDENTITY),
+                (
+                    "tower_shaft_long",
+                    Transform::from_xyz(-4.4, -0.4, -1.0).with_rotation(Quat::from_rotation_y(2.9)),
+                ),
+                (
+                    "ruin_wall_l",
+                    Transform::from_xyz(2.0, 0.0, 5.0).with_rotation(Quat::from_rotation_y(0.4)),
+                ),
+            ],
+        ),
+        (
+            "tower_c",
+            vec![
+                ("tower_stump_low", Transform::IDENTITY),
+                (
+                    "tower_shaft_short",
+                    Transform::from_xyz(0.5, -0.5, 4.2).with_rotation(Quat::from_rotation_y(1.4)),
+                ),
+                (
+                    "ruin_wall_l",
+                    Transform::from_xyz(-6.0, 0.0, -9.0).with_rotation(Quat::from_rotation_y(-0.7)),
+                ),
+            ],
+        ),
+        ("hall", vec![("ruin_hall", Transform::IDENTITY)]),
+    ] {
+        let mut made = Vec::new();
+        for (name, at) in pieces {
+            let Some((mesh, texture)) = towers.get(name).cloned() else {
+                continue;
+            };
+            let points = mesh.positions.iter().map(|p| Vec3::from(*p)).collect();
+            let material = tinted(world, &mut dust, &texture, data.dust);
+            made.push(Part {
+                mesh: world.resource_mut::<Assets<Mesh>>().add(mesh.to_mesh()),
+                material,
+                at,
+                points: Arc::new(points),
+            });
+        }
+        models.insert(model, made);
+    }
     RuinLooks {
         models,
         whole,
         snapped,
-        dust: BTreeMap::new(),
+        dust,
     }
 }
 
@@ -425,6 +497,11 @@ fn spawn_site(world: &mut World, site: usize, cut: Cut) -> Entity {
             Kind::House { .. } => continue,
             Kind::Windmill { .. } => (&looks.models["windmill"], 1.0),
             Kind::Pole => (&looks.models["pole"], 1.0),
+            Kind::Tower => (
+                &looks.models[["tower_a", "tower_b", "tower_c"][(item.seed % 3) as usize]],
+                1.0,
+            ),
+            Kind::Hall => (&looks.models["hall"], 1.0),
             Kind::WaterMill => (&looks.models["water_mill"], 1.0),
             Kind::Saw => (&looks.models["saw"], 1.0),
             Kind::Trunk { snapped } => {

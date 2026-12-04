@@ -325,3 +325,34 @@ player's own, then the nearest others within `carried_others_m`.
 - **THEN** one light is drawn at the torch, brighter than the torch alone by
   the glow's colour times strength
   (`light::tests::a_players_sources_add_as_one_light`)
+
+### Requirement: The sun over a world is the share of its disc the world and its air leave
+
+Anything lit in the world that stands above a world's ground (a field-lit
+root marked `Aloft`, a station marked `InOrbit`, the intro's saucer) SHALL
+take the star's light as the share of the star's disc that the world's disc
+does not hide, seen from where it is, each band of the sky round the world's
+limb dimmed and reddened by the air a ray there crosses (`pbd_core::eclipse`).
+It SHALL NOT be cut at its own local horizon. The ground and what is lit like
+it SHALL keep the local horizon's cut and the sun after the air unchanged.
+
+#### Scenario: Climbing out of the night side
+
+- **WHEN** a craft climbs out of a world's shadow into the sun
+- **THEN** its light rises without a step and never back through a penumbra
+  as wide as the star's disc and the air, red before it is white
+  (`eclipse::tests::the_penumbra_is_smooth_monotonic_and_reddened`,
+  `eclipse::tests::a_climb_sees_the_sun_under_its_local_horizon`)
+
+#### Scenario: A station past the terminator
+
+- **WHEN** a station is over the night side but outside the world's shadow
+- **THEN** it is in full sun
+  (`eclipse::tests::in_full_sun_on_the_day_side`)
+
+#### Scenario: The ground's rows are unchanged
+
+- **WHEN** a field-lit mesh on the ground and one under an `Aloft` root are lit
+- **THEN** only the `Aloft` one's row carries the world's shadow; the
+  ground's carries zeros and takes the shader's path as it was
+  (`field_light::tests::a_root_over_a_world_carries_its_sun_and_the_ground_does_not`)

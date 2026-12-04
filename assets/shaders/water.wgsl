@@ -9,6 +9,7 @@
 #import pbd::clouds::{CloudLayer, CloudSample, cloud_span, cloud_march, cloud_sphere_hit, cloud_flash_at, cloud_map_smooth, cloud_hash, cloud_near_m, cloud_near_fog, cloud_density, cloud_lookup, cloud_local, cloud_wind, cloud_noise, cloud_sunlight, cloud_sky_light, cloud_day_share}
 #import pbd::sea::{SeaView, sea_surface}
 #import pbd::sun_shadow::SunCascades
+#import pbd::beam::{BeamCone, BeamScreen, beam_entry, beam_haze, beam_dust, beam_pool_at}
 struct Cell {
     direction_height: vec4<f32>,
     corners: array<vec4<f32>,6>,
@@ -129,7 +130,9 @@ struct WaterView {
     ssr_clip: mat4x4<f32>,
     ssr_eye: vec4<f32>,
     // `water-lit`: the cover and the rain over the camera (the haze's); the
-    // sky's nine L2 coefficients at the camera, mixed by the cover.
+    // sky's nine L2 coefficients at the camera, mixed by the cover. z the
+    // world's own haze (none: no air), w the share of the clouds held back
+    // (`intro-cutscene` 40: the hand-over from a far world's painted clouds).
     haze_weather: vec4<f32>,
     sky_sh: array<vec4<f32>, 9>,
     // Under the water (`ocean-environments` B5): the shafts' strength and
@@ -183,6 +186,12 @@ struct WaterView {
     // `intro-cutscene` 23y round 3: a world's own fog's colour, read where
     // `height_fog.w` is one.
     world_fog: vec4<f32>,
+    // `intro-cutscene` 48: a shaft of light in the air (the saucer's beam,
+    // `light_shaft::lanes`), body frame: two cones of three lanes (top, w its
+    // radius; bottom, w its radius; look), the well's colour (w the motes'
+    // clock), the ground's (w a pixel's width at a metre), the pool's centre
+    // (w its radius) and normal (w its brightness). Zero when none is drawn.
+    beam: array<vec4<f32>, 10>,
 }
 @group(0) @binding(0) var<uniform> view: WaterView;
 @group(0) @binding(1) var<storage,read> cells: array<Cell>;
@@ -893,6 +902,78 @@ fn held_glow_at_uv(uv: vec2<f32>) -> vec3<f32> {
     if (view.held_glow_at.w <= 0.0) { return vec3<f32>(0.0); }
     return held_glow(reconstruct_local(uv, 0.01) - view.camera_time.xyz, 1.0e30);
 }
+// ---- The beam over the water (`intro-cutscene` design 48) -------------------
+// The saucer's beam is light in the air, drawn additive in the main pass with
+// no depth (`beam.wgsl`). The sheet is composed after it and covers it where
+// the sea floor is behind: the sheet takes it out of what it sees through
+// itself and lays the light in the air over the water, and the pool's glow on
+// its surface, back over itself, from the beam's own maths (`pbd::beam`).
+fn water_beam_on() -> bool {
+    return view.beam[2].x > 0.0 || view.beam[5].x > 0.0 || view.beam[9].w > 0.0;
+}
+fn water_beam_cone(i: u32) -> BeamCone {
+    let o = i*3u;
+    var c: BeamCone;
+    c.top = view.beam[o].xyz;
+    c.top_r = view.beam[o].w;
+    c.bottom = view.beam[o + 1u].xyz;
+    c.foot_r = view.beam[o + 1u].w;
+    c.look = view.beam[o + 2u];
+    c.top_rgb = view.beam[6].xyz;
+    c.foot_rgb = view.beam[7].xyz;
+    return c;
+}
+fn water_beam_screen() -> BeamScreen {
+    var s: BeamScreen;
+    s.clip_from_frame = view.clip_from_local;
+    s.viewport = vec4<f32>(vec2<f32>(0.0), vec2<f32>(textureDimensions(scene_color)));
+    s.pix_at_1m = view.beam[7].w;
+    s.time = view.beam[6].w;
+    return s;
+}
+// What the main pass drew of the beam at the pixel `frag` (its ray `ray`
+// from the eye), where the nearest surface there is `reach` m away: each
+// cone's light where its faces are nearer, and the pool's where its disc is.
+fn water_beam_drawn(frag: vec2<f32>, ray: vec3<f32>, reach: f32) -> vec3<f32> {
+    let eye = view.camera_time.xyz;
+    var light = vec3<f32>(0.0);
+    for (var i = 0u; i < 2u; i++) {
+        let cone = water_beam_cone(i);
+        if (cone.look.x <= 0.0) { continue; }
+        let e = beam_entry(eye, ray, cone);
+        if (e >= 0.0 && e < reach) {
+            light += beam_haze(eye, ray, cone) + beam_dust(frag, eye, ray, cone, water_beam_screen(), 1.0e9);
+        }
+    }
+    let n = view.beam[9].xyz;
+    let dn = dot(ray, n);
+    if (view.beam[9].w > 0.0 && abs(dn) > 1e-5) {
+        let t = dot(view.beam[8].xyz - eye, n)/dn;
+        if (t > 0.0 && t < reach) {
+            light += beam_pool_at(eye + ray*t, view.beam[8].xyz, n, view.beam[8].w, view.beam[7].xyz, view.beam[9].w);
+        }
+    }
+    return light;
+}
+// The beam over the water at the pixel `frag`, whose ray `ray` meets the
+// surface `surface_t` m away at `surface`: the light in the air before it,
+// and the pool's glow on it.
+fn water_beam_over(frag: vec2<f32>, ray: vec3<f32>, surface_t: f32, surface: vec3<f32>) -> vec3<f32> {
+    let eye = view.camera_time.xyz;
+    var light = vec3<f32>(0.0);
+    for (var i = 0u; i < 2u; i++) {
+        let cone = water_beam_cone(i);
+        if (cone.look.x <= 0.0) { continue; }
+        let e = beam_entry(eye, ray, cone);
+        if (e >= 0.0 && e < surface_t) {
+            light += beam_haze(eye, ray, cone) + beam_dust(frag, eye, ray, cone, water_beam_screen(), surface_t);
+        }
+    }
+    if (view.beam[9].w > 0.0) {
+        light += beam_pool_at(surface, view.beam[8].xyz, view.beam[9].xyz, view.beam[8].w, view.beam[7].xyz, view.beam[9].w);
+    }
+    return light;
+}
 // The glow the main pass laid over the screen point `uv`: only where the card
 // is nearer than what is drawn there, as the card's depth test has it, so a
 // thing nearer than the card (the torch's own head) takes none ("The held
@@ -1188,8 +1269,21 @@ fn fragment(in: VertexOut, @builtin(front_facing) front: bool) -> @location(0) v
     // The held glow is in the scene's colour (drawn in the main pass); what
     // the water shows through itself is the scene behind it, and the glow
     // is laid over the water whole below.
-    let scene = max(textureLoad(scene_color,rpx,0).rgb
+    var scene = max(textureLoad(scene_color,rpx,0).rgb
         - held_glow_at_uv((vec2<f32>(rpx) + 0.5)/vec2<f32>(csize)), vec3<f32>(0.0));
+    // The beam's light is in the scene's colour too (design 48): what the
+    // water shows through itself is the scene without it; the beam is laid
+    // over the water whole below.
+    let beam_on = water_beam_on() && in.clip.z > 0.0;
+    if (beam_on) {
+        let r_uv = (vec2<f32>(rpx) + 0.5)/vec2<f32>(csize);
+        let r_ray = safe_normal(reconstruct_local(r_uv, 0.01) - view.camera_time.xyz);
+        var reach = 1.0e9;
+        if (refracted_depth > 1e-7) {
+            reach = length(reconstruct_local(refracted_uv, refracted_depth) - view.camera_time.xyz);
+        }
+        scene = max(scene - water_beam_drawn(vec2<f32>(rpx) + 0.5, r_ray, reach), vec3<f32>(0.0));
+    }
     let glow_here = held_glow(in.local_position - view.camera_time.xyz, 1.0);
     let to_camera = view.camera_time.xyz-in.local_position;
     let camera_distance = length(to_camera);
@@ -1382,8 +1476,14 @@ fn fragment(in: VertexOut, @builtin(front_facing) front: bool) -> @location(0) v
     let fog = distance_fog(in.local_position,radial,sun_direction);
     let fogged = mix(color,fog.rgb,fog.a*clamp(in.sky_light,0.,1.));
     // The clouds over this water are the clouds pass's, drawn after the sheet
-    // over everything against depth. The held glow is in front of it all.
-    return vec4<f32>(fogged + glow_here,water_cover(in));
+    // over everything against depth. The held glow is in front of it all, and
+    // the beam in the air over the water (design 48), unfogged as the main
+    // pass draws it.
+    var beam_here = vec3<f32>(0.0);
+    if (beam_on) {
+        beam_here = water_beam_over(in.clip.xy, -look, camera_distance, in.local_position);
+    }
+    return vec4<f32>(fogged + glow_here + beam_here,water_cover(in));
 }
 
 // ---- The sea's screen trace (`lighting-model` L8, 10.3) ----------------------
@@ -2476,7 +2576,11 @@ fn clouds_over(uv: vec2<f32>) -> vec3<f32> {
     if (view.cloud_puff_fade.w < 0.5) {
         air = cloud_air(eye, ray.direction, min(select(span.x, at, at > 0.0), far));
     }
-    let cloud = upsampled*air;
+    // As much of the cloud as is shown (`intro-cutscene` 40): all of it in
+    // play; over a far world's hand-over it comes in over a fixed time.
+    let shown = 1.0 - clamp(view.haze_weather.w, 0.0, 1.0);
+    let cloud = upsampled*air*shown;
+    own *= shown;
     var behind = scene*(1.0-cloud.w)+cloud.rgb;
     // Under the puffs, with the sky behind: the cloud hides the scene by its
     // own coverage, and the air in front of it adds the sky's light, never
@@ -2493,7 +2597,7 @@ fn clouds_over(uv: vec2<f32>) -> vec3<f32> {
     let slab = clamp(min(far, near_m) - span.x, 0.0, near_m);
     if (slab <= 0.0) { return behind; }
     let fog = textureSampleLevel(cloud_near, cloud_history_sampler, uv, 0.0);
-    return mix(behind, fog.rgb, 1.0 - exp(-max(fog.a, 0.0)*slab));
+    return mix(behind, fog.rgb, (1.0 - exp(-max(fog.a, 0.0)*slab))*shown);
 }
 
 // ---- The puffs (`cloud-puffs`) ---------------------------------------------

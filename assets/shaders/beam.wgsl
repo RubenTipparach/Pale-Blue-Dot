@@ -16,6 +16,7 @@
 #import bevy_pbr::mesh_functions
 #import bevy_pbr::view_transformations::position_world_to_clip
 #import bevy_pbr::mesh_view_bindings::{view, globals}
+#import pbd::beam::{BeamCone, BeamScreen, beam_eye_inside, beam_haze, beam_dust}
 
 struct Beam {
     // rgb the light at the well, w the cone's radius there (local)
@@ -23,7 +24,8 @@ struct Beam {
     // rgb the light at the ground, w the cone's radius there (local)
     foot: vec4<f32>,
     // x brightness, y one for the ground's pool, z how soft the edge is (an
-    // exponent on the depth of light), w how much dust drifts in it
+    // exponent on the depth of light), w how much dust drifts in it (the
+    // motes' density, and the well's glow)
     look: vec4<f32>,
 };
 
@@ -60,30 +62,6 @@ fn vertex(v: Vertex) -> Out {
     return out;
 }
 
-fn hash3(p: vec3<f32>) -> f32 {
-    let q = fract(p * 0.1031);
-    let r = q + dot(q, q.yzx + 33.33);
-    return fract((r.x + r.y) * r.z);
-}
-
-// Value noise, 0..1.
-fn noise3(p: vec3<f32>) -> f32 {
-    let i = floor(p);
-    let f = fract(p);
-    let u = f * f * (3.0 - 2.0 * f);
-    let a = mix(
-        mix(hash3(i), hash3(i + vec3(1.0, 0.0, 0.0)), u.x),
-        mix(hash3(i + vec3(0.0, 1.0, 0.0)), hash3(i + vec3(1.0, 1.0, 0.0)), u.x),
-        u.y,
-    );
-    let b = mix(
-        mix(hash3(i + vec3(0.0, 0.0, 1.0)), hash3(i + vec3(1.0, 0.0, 1.0)), u.x),
-        mix(hash3(i + vec3(0.0, 1.0, 1.0)), hash3(i + vec3(1.0, 1.0, 1.0)), u.x),
-        u.y,
-    );
-    return mix(a, b, u.z);
-}
-
 @fragment
 fn fragment(in: Out, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
     // the pool on the ground: a round glow, brightest at its middle
@@ -92,51 +70,28 @@ fn fragment(in: Out, @builtin(front_facing) front: bool) -> @location(0) vec4<f3
         let a = pow(clamp(1.0 - d, 0.0, 1.0), 2.2);
         return vec4<f32>(beam.foot.rgb * a * beam.look.x, 0.0);
     }
+    var cone: BeamCone;
+    cone.top = in.top;
+    cone.bottom = in.bottom;
+    cone.top_r = beam.top.w * in.width;
+    cone.foot_r = beam.foot.w * in.width;
+    cone.top_rgb = beam.top.rgb;
+    cone.foot_rgb = beam.foot.rgb;
+    cone.look = beam.look;
     let eye = view.world_position;
     let ray = normalize(in.world - eye);
-    let span = in.top - in.bottom;
-    let length_m = max(length(span), 1e-3);
-    // down the beam, from the well
-    let axis = -span / length_m;
     // One sample a pixel: from outside the cone its near faces, which stand
     // in front of whatever is in the light, so the light between the eye and
     // it is drawn over it; from inside, its far faces.
-    let eye_s = dot(eye - in.top, axis) / length_m;
-    let eye_off = length((eye - in.top) - axis * eye_s * length_m);
-    let eye_r = mix(beam.top.w, beam.foot.w, clamp(eye_s, 0.0, 1.0)) * in.width;
-    let inside = eye_s > 0.0 && eye_s < 1.0 && eye_off < eye_r;
-    if front == inside {
+    if front == beam_eye_inside(eye, cone) {
         return vec4<f32>(0.0);
     }
-    // the point on the ray nearest the axis, and how far it is from it
-    let w0 = eye - in.top;
-    let b = dot(ray, axis);
-    let d_ = dot(ray, w0);
-    let e = dot(axis, w0);
-    let denom = max(1.0 - b * b, 1e-4);
-    let tc = max((b * e - d_) / denom, 0.0);
-    let near_ray = eye + ray * tc;
-    let along = clamp(dot(near_ray - in.top, axis) / length_m, 0.0, 1.0);
-    let on_axis = in.top + axis * along * length_m;
-    let off = length(near_ray - on_axis);
-    // the cone's radius there, render space
-    let radius = mix(beam.top.w, beam.foot.w, along) * in.width;
-    let r = clamp(off / max(radius, 1e-3), 0.0, 1.0);
-    // the depth of light the ray crosses: full on the axis, nothing at the edge
-    let depth = pow(sqrt(max(1.0 - r * r, 0.0)), beam.look.z);
-    // a ray along the beam crosses more of it (looking up it), capped
-    let slant = clamp(1.0 / max(sqrt(denom), 0.5), 1.0, 1.8);
-    // a soft brighter core on the axis
-    let core = exp(-(r * r) / 0.06);
-    // dust drifting up the light, slow
-    let t = globals.time;
-    let drift = near_ray - axis * t * 0.35;
-    let haze = mix(1.0, 0.75 + 0.5 * noise3(drift * 0.6), beam.look.w);
-    let motes = pow(noise3(near_ray * 5.0 - axis * t * 0.7), 16.0) * 3.0 * beam.look.w;
-    // teal-white at the well, warming to pale yellow at the ground
-    let colour = mix(beam.top.rgb, beam.foot.rgb, smoothstep(0.05, 0.95, along));
-    // its source: the well, bright, the light pouring out of the opening
-    let source = exp(-along * length_m / 1.4) * 3.0 * beam.look.w;
-    let light = (depth * slant * haze + core * 0.5) * (1.0 + source) + motes * depth;
-    return vec4<f32>(colour * light * beam.look.x, 0.0);
+    // the dust lifted in it (design 37): crisp motes, rising
+    var screen: BeamScreen;
+    screen.clip_from_frame = view.clip_from_world;
+    screen.viewport = view.viewport;
+    screen.pix_at_1m = 2.0 / (view.clip_from_view[1][1] * view.viewport.w);
+    screen.time = globals.time;
+    let motes = beam_dust(in.clip.xy, eye, ray, cone, screen, 1.0e9);
+    return vec4<f32>(beam_haze(eye, ray, cone) + motes, 0.0);
 }
