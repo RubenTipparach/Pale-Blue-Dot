@@ -193,16 +193,26 @@ pub fn image(level0: &[u8], w: u32, h: u32) -> Image {
 /// A far world's look (`far_body.wgsl`): lit as the terrain is, in its
 /// units, and drawn through the terrain's screen-door. `look.x` the share of
 /// it gone (0 whole), `look.y` the share of the star it sees (1 full sun).
+/// Its clouds (design 40, `far_clouds`): `cloud_map` the live puffs as seen
+/// from above (r their cover, g how storm-grey), `clouds.x` one while it has
+/// them, `clouds.y` the puffs' light wrap.
 #[derive(Asset, AsBindGroup, Reflect, Debug, Clone)]
 pub struct FarBody {
     #[uniform(100)]
     pub look: Vec4,
+    #[uniform(101)]
+    pub clouds: Vec4,
+    #[texture(102)]
+    #[sampler(103)]
+    pub cloud_map: Option<Handle<Image>>,
 }
 
 impl Default for FarBody {
     fn default() -> Self {
         Self {
             look: Vec4::new(0.0, 1.0, 0.0, 0.0),
+            clouds: Vec4::ZERO,
+            cloud_map: None,
         }
     }
 }
@@ -241,6 +251,8 @@ pub struct BodyAlbedos {
     ready: BTreeMap<u32, Handle<Image>>,
     baking: BTreeMap<u32, Baking>,
     waiting: Vec<(u32, AssetId<FarBodyMaterial>)>,
+    /// Every material that wears a generator's map, and the generator.
+    worn: Vec<(u32, AssetId<FarBodyMaterial>)>,
 }
 
 impl BodyAlbedos {
@@ -261,6 +273,12 @@ impl BodyAlbedos {
     pub fn wear(&mut self, generator: u32, material: AssetId<FarBodyMaterial>) {
         self.want(generator);
         self.waiting.push((generator, material));
+        self.worn.push((generator, material));
+    }
+
+    /// Every material that wears a generator's map, and the generator.
+    pub fn worn(&self) -> &[(u32, AssetId<FarBodyMaterial>)] {
+        &self.worn
     }
 
     /// A generator's map, if it is baked.

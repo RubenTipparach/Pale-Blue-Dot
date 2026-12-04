@@ -635,16 +635,58 @@ fn follow_weather(
             });
         }
         if let Some(sky) = materials.get_mut(&material.0) {
-            apply_weather(&mut sky.parameters, &settings, &weather);
-            sky.parameters.scatter = look.scatter;
-            sky.parameters.atmosphere.z *= look.rayleigh;
-            sky.parameters.atmosphere.w *= look.mie;
             // The shell's sun rides the same clock everything else does; what
             // a moving sun changes is where the light comes FROM, and the
             // terminator the sky already draws turns that into a sunset.
-            sky.parameters.sun = sun.direction().extend(sky.parameters.sun.w);
+            dome_air(
+                &mut sky.parameters,
+                &settings,
+                weather.cover,
+                &look,
+                sun.direction(),
+            );
         }
     }
+}
+
+/// The dome's air for a world in `look` under `cover` overhead, lit from
+/// `sun` (a unit vector toward it): the overcast's greying of the clear
+/// sky, the world's own scatter, Rayleigh and Mie, and the sun's way. The
+/// live dome's, every frame, and a far world's (`intro-cutscene` design 40),
+/// so the two cannot disagree. The centre and the radii are the caller's.
+pub fn dome_air(
+    sky: &mut SkyParameters,
+    settings: &WeatherSettings,
+    cover: f32,
+    look: &SkyLook,
+    sun: Vec3,
+) {
+    let (rayleigh, mie, radiance) = overcast_scatter(settings, cover);
+    sky.atmosphere.z = rayleigh * look.rayleigh;
+    sky.atmosphere.w = mie * look.mie;
+    sky.scatter = look.scatter;
+    sky.sun = sun.extend(radiance);
+}
+
+/// The dome's normalized scale height (the air's density falls by e over
+/// this share of the shell).
+pub const DOME_SCALE_HEIGHT: f32 = 0.22;
+
+/// The share of the live clouds held back, as bits: 0 shows all of them
+/// (play), 1 none. The intro cutscene's hand-over from a far world's painted
+/// clouds to the live ones (`intro-cutscene` design 40) runs it over a fixed
+/// time; the clouds pass reads it from the render world.
+static CLOUDS_HELD_BITS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
+/// Show `shown` (0..1) of the live clouds.
+pub fn set_clouds_shown(shown: f32) {
+    let held = (1.0 - shown).clamp(0.0, 1.0);
+    CLOUDS_HELD_BITS.store(held.to_bits(), std::sync::atomic::Ordering::Relaxed);
+}
+
+/// The share of the live clouds held back: 0 in play.
+pub fn clouds_held() -> f32 {
+    f32::from_bits(CLOUDS_HELD_BITS.load(std::sync::atomic::Ordering::Relaxed))
 }
 
 /// Everything the weather decides about the dome: the overcast's greying and
@@ -686,7 +728,12 @@ fn spawn_atmosphere(
     let sun = sun.direction();
     let mut parameters = SkyParameters {
         center_radius: Vec3::ZERO.extend(solid_radius(&water)),
-        atmosphere: Vec4::new(atmosphere_radius(), 0.22, CLEAR_RAYLEIGH, CLEAR_MIE),
+        atmosphere: Vec4::new(
+            atmosphere_radius(),
+            DOME_SCALE_HEIGHT,
+            CLEAR_RAYLEIGH,
+            CLEAR_MIE,
+        ),
         sun: sun.extend(CLEAR_SUN),
         scatter: TENEBRIS_SCATTER,
     };

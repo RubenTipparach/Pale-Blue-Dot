@@ -573,7 +573,8 @@ fn each_puff_is_hazed_once_to_its_own_distance() {
         .find("air = cloud_air(eye, ray.direction,")
         .expect("the march's haze is kept");
     assert!(gate < air);
-    assert!(composite.contains("let cloud = upsampled*air;"));
+    // times the share of the clouds shown (`intro-cutscene` 40)
+    assert!(composite.contains("let cloud = upsampled*air*shown;"));
     assert!(
         !composite.contains("upsampled*cloud_air("),
         "the composite must not haze the puffs a second time"

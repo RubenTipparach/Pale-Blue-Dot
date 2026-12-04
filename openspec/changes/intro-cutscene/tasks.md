@@ -431,17 +431,32 @@ now." Written up in the design before code.
   (`pale-blue-dot-intro-pee-bank-before-after-1080p60.mp4`).
 ## 40. The far worlds wear their clouds and their air (design 40)
 
-- [ ] 40.1 The cloud-cover map baked from the atmosphere (the overlay's
-  Cloud reading, smoothed as the cloud map is), rebaked as it publishes;
-  its test (the map is the simulation's cover).
-- [ ] 40.2 The far sphere's clouds in `far_body.wgsl`, each world's share
+- [x] 40.1 The cloud map baked from the atmosphere (the overlay's Cloud
+  reading, smoothed as the cloud map is) as the live puffs on their own
+  sites, rebaked as it publishes;
+  `the_far_clouds_read_the_cover_the_clouds_read`,
+  `the_map_paints_each_puff_where_it_stands`.
+- [x] 40.2 The far sphere's clouds in `far_body.wgsl`, each world's cover
   its `cloud_cover`, none without air or haze; on every far sphere, the
-  fade sphere and Tenebris's.
-- [ ] 40.3 The live clouds' presence (`haze_weather.w`), the far sphere's
-  share while it gives way, one outside the cutscene; its test.
-- [ ] 40.4 The far air as the live dome (`sky::dome_air`), in place of
-  `AirShell`; its test (the far dome's parameters are the live dome's).
-- [ ] 40.5 Stills at each hand-over before and after, and one BEFORE |
-  AFTER video on Drive.
-- [ ] 40.6 The frame cost on the GPU, on and off.
-
+  fade sphere and Tenebris's; `far_clouds_only_where_the_live_ones_are`.
+- [x] 40.3 The live clouds' presence (`haze_weather.w`), the far sphere's
+  share while it gives way, one outside the cutscene;
+  `the_live_clouds_come_in_by_the_share_handed_over`.
+- [x] 40.4 The far air as the live dome (`sky::dome_air`), in place of
+  `AirShell`, greyed by the cover under the camera on that world;
+  `the_far_dome_is_the_live_dome`.
+- [x] 40.5 Stills at each hand-over before and after
+  (`docs/screenshots/intro-engine/far-clouds-before-after.jpg`, the
+  hand-overs behind the dialog bar shot with `PBD_SHOTS_NO_UI=1`).
+- [ ] 40.5a One BEFORE | AFTER video on Drive, and the owner's look at it.
+- [x] 40.6 The frame cost, on the Mac (M4 Max, 1600 x 900 points, the
+  `fast` build, Sequoia's approach 130 to 50 km out, the 8 s before the
+  hand-over). No pass can be timed inside Bevy's main passes on Metal, and
+  the frame there is held at 16.6 ms by everything else, so the dome was
+  drawn n times over (`PBD_FAR_AIR_COPIES`, a measurement switch): frame
+  p50 16.58 ms off, 16.61 ms with one, 16.73 with 50, 17.08 with 150,
+  18.61 with 300, so about 0.010 ms a dome once the GPU is the limit (an
+  upper bound: the 300 entities' CPU is in it). The painted clouds are one
+  texture read and a few multiplies on the far sphere's own pixels; their
+  bake is about 4,600 sites on a pool thread every 2 s while the cutscene
+  drives. The live clouds' share is one multiply in the composite.

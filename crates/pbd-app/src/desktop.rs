@@ -15,6 +15,7 @@ mod digging;
 mod drops_view;
 mod equipment;
 mod eye_path;
+mod far_clouds;
 mod farm;
 mod fire_play;
 mod fish_map;
@@ -2304,6 +2305,7 @@ pub fn run(args: &[String]) {
     .add_plugins(MaterialPlugin::<intro_vortex::VortexMaterial>::default())
     .add_plugins(MaterialPlugin::<body_albedo::FarBodyMaterial>::default())
     .init_resource::<body_albedo::BodyAlbedos>()
+    .init_resource::<far_clouds::FarClouds>()
     .add_systems(
         Startup,
         (
@@ -2743,6 +2745,22 @@ pub fn run(args: &[String]) {
                 .before(bevy::transform::TransformSystems::Propagate)
                 .run_if(pbd_app::loading::ready),
         ),
+    )
+    // The far worlds' clouds and air, and the live clouds' hand-over
+    // (`intro-cutscene` design 40).
+    .add_systems(
+        PostUpdate,
+        (
+            far_clouds::bake,
+            far_clouds::dress,
+            far_clouds::hand_over,
+            far_clouds::spawn_air,
+            far_clouds::place_air,
+            far_clouds::hide_ui,
+        )
+            .chain()
+            .after(intro_fade::cross_fade)
+            .before(bevy::transform::TransformSystems::Propagate),
     )
     // MEASUREMENT: `PBD_EYE_PATH`, the waterline videos' camera (`eye_path`).
     .add_systems(Startup, eye_path::setup)

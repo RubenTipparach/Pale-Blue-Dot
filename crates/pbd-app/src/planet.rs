@@ -9,6 +9,7 @@
 mod cloud_noise;
 #[path = "planet_cloud_puffs.rs"]
 mod cloud_puffs;
+pub use cloud_puffs::sites_radius as cloud_puff_sites_radius;
 #[path = "planet_cloud_timer.rs"]
 mod cloud_timer;
 pub use cloud_timer::cloud_gpu_ms;

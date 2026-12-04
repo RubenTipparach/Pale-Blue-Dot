@@ -3933,26 +3933,32 @@ also needs Fire and is a trunk leaf.
       is 20,000 km out, where it is under a pixel.
 
     **The change:**
-    - **A cloud-cover map from the simulation.** The weather overlay's
-      Cloud reading (`Overlay::Cloud`, the cover of `Atmosphere::sample`)
-      is what the live clouds read too: the cloud map's cover channel is
-      the same cover, smoothed over a small disc (`atmosphere::weather_maps`)
-      and multiplied by the world's `cloud_cover`. A map of it is baked on a
-      thread (512 x 256, laid as the far maps are, `texel_direction`): the
-      smoothed cover and the cloud's top (which makes a column convective),
-      from the newest state, again when the atmosphere publishes a new one
-      and at most every 5 s. One map serves every far world, since the
-      engine has one atmosphere and each world scales its cover.
-    - **Drawn on the far sphere** (`far_body.wgsl`): the cover remapped as
-      the live clouds remap it (`clouds.wgsl`'s `cloud_density`: open where
-      the cover leaves it, the deck floor where it is not convective) over
-      the live clouds' own lump noise (`cloud_noise`, at the deck's scale,
-      22 cells a radius), white cloud over the ground's albedo, lit by the
-      key light as the ground is (the terrain's `SUN_NOW` and floor), with
-      the light wrapping a little round the terminator as a cloud's does.
-      Its share for each world is that world's `cloud_cover`, none on a
-      world with no air or no haze. The far sphere's albedo, the fade
-      sphere and Tenebris's far sphere all wear it.
+    - **A cloud map from the simulation.** The weather overlay's Cloud
+      reading (`Overlay::Cloud`, the cover of `Atmosphere::sample`) is what
+      the live clouds read too: the cloud map's lanes are that cover, the
+      cloud's top and the optical depth, smoothed over a small disc
+      (`atmosphere::weather_maps`), the cover and depth multiplied by the
+      world's `cloud_cover` (`atmosphere::cloud_seen` reads them). The live
+      clouds are puffs (`cloud_renderer: Puffs`): a fixed lattice of sites,
+      each carrying a puff by that cover (`pbd_core::cloud_puffs`). The far
+      map is the same puffs on the same sites (the lattice the drawn puffs
+      were laid on, `planet::cloud_puff_sites_radius`), each seen from above
+      as its billboard's disc, laid "over" one another, baked on a thread
+      into a 1024 x 512 map laid as the far maps are (`texel_direction`): r
+      how much they cover, g how storm-grey. One map a world, rebaked as the
+      atmosphere publishes a new state (at most every 2 s in the cutscene,
+      30 s in play). So the far clouds stand where the live ones will, lump
+      for lump.
+    - **Drawn on the far sphere** (`far_body.wgsl`): over the ground's
+      albedo, lit as a puff's top is lit (`cloud_puff_fragment`'s sun on a
+      cloud, `cloud_sunlight`, wrapped by `cloud_puff_wrap`, at `cloud_sun`,
+      and the sky's light on it, `cloud_sky_light`, at
+      `cloud_ambient_sky`), by the key light's way and the share of the star
+      the world sees, times a puff's mean shade seen from above (its grey
+      base and the shade under its billows, 0.5, set against stills of the
+      live puffs at the hand-over). None on a world with no air or no haze.
+      The far spheres, the fade sphere and Tenebris's far sphere all wear
+      it.
     - **The cross-fade is a moment in time.** The live clouds get a
       presence (0..1, the water pass's spare `haze_weather.w`, as one minus
       it so that zero is today's "all of it"): while the far sphere gives
@@ -3968,20 +3974,28 @@ also needs Fire and is a trunk leaf.
       (`sky::dome_air`, now the one function `follow_weather` uses too): its
       look's scatter, Rayleigh and Mie, its shell (1.2 R, Metropoline's 1.1 R),
       the overcast of the cover overhead, and the sun the key light comes
-      from. Same shader, same numbers: at the hand-over one is hidden and
+      from. "Overhead" is the cover the live dome will grey by once the
+      world is the engine's planet: the shown weather's cloud cell under the
+      camera on that world (its way from the world's centre in the world's
+      planet frame), not the weather's `here`, which while the camera is
+      parked reads a place on the planet that is not under it (measured on
+      Sequoia's approach: `here` 1.00, under the camera 0.08 at the
+      hand-over; drawn with 1.00, the far dome was a dull brown ring). Same shader, same numbers: at the hand-over one is hidden and
       the other shown, and the picture does not change. Necromoria, whose
       look has air, gets it too.
 
-    **What it costs** is measured on the GPU on the Mac (M4 Max) with the
-    far world near the hand-over, the feature on and off
-    (`PBD_FAR_CLOUDS=0`, a measurement switch that only hides it): the
-    result is in tasks 40.6.
+    **What it costs** is measured on the Mac (M4 Max) with the far world
+    near the hand-over, the feature on and off (`PBD_FAR_CLOUDS=0`, a
+    measurement switch that only hides it): the result is in tasks 40.6.
+    The stills of the hand-overs behind the dialog bar are shot with
+    `PBD_SHOTS_NO_UI=1`, a measurement switch that hides the UI's roots.
 
-    **Not done:** the painted clouds do not stand at the deck's height, so
-    a far world's limb has no cloud parallax; the drift of the live puffs
-    with the wind is not painted, so the lumps match the live ones in
-    where and how much, not lump for lump (the second-long cross-fade
-    covers it).
+    **Not done:** the painted clouds lie on the ground's sphere, not at the
+    deck's height, so a far world's limb has no cloud parallax; a painted
+    puff is its billboard's disc without the billows that eat its edge; and
+    the far map's sea is the water's albedo, darker and greener than the
+    live sea seen from orbit (Sequoia's reads teal once live), which is
+    left for its own change.
 
 ## Open questions (recommendations taken, ask only with screenshots)
 

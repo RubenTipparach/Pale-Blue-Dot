@@ -2046,6 +2046,7 @@ fn prepare_water_views(
             ssr_clip: planet_view.ssr_clip,
             // The rain fog is rain's: none in snow.
             // z: the world's air (`intro-cutscene` 23y), none on an airless one.
+            // w: the share of the clouds held back (`intro-cutscene` 40), 0 in play.
             haze_weather: Vec4::new(
                 weather.cover,
                 weather.liquid(),
@@ -2054,7 +2055,7 @@ fn prepare_water_views(
                 } else {
                     crate::sky::air_now().haze
                 },
-                0.0,
+                crate::sky::clouds_held(),
             ),
             sky_sh,
             under: Vec4::new(s.shafts, s.shaft_reach_m, s.snow, s.snow_from_m),

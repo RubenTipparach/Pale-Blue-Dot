@@ -1297,12 +1297,18 @@ fn apply_look(world: &mut World, target: Option<usize>) {
 /// reads it (the weather's first maps at launch): its shell and its cloud.
 /// Tenebris's for a generator with no look.
 pub fn publish_air(generator: u32) {
+    sky_look(generator).publish();
+}
+
+/// The air of the world `generator` names (`world_looks.ron`), Tenebris's
+/// for a generator with no look: what its live dome and clouds are drawn
+/// with, and so its far ones (design 40).
+pub fn sky_look(generator: u32) -> pbd_app::sky::SkyLook {
     looks()
         .into_iter()
         .find(|l| l.wears(generator))
         .map(|l| l.sky())
         .unwrap_or_default()
-        .publish();
 }
 
 /// A run launched on a visited world's generator (`--generator 1002`, the

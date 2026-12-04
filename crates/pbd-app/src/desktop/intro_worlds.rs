@@ -1,8 +1,9 @@
 //! The worlds the intro's saucer comes down to (`intro-cutscene` design 9,
 //! 10, 14, 17, 23q and 23t), as seen from afar: the far worlds' spheres and
 //! Tenebris's in maps baked from their generators (`body_albedo`, design 31),
-//! the catalog's bodies round the camera, each far system's star, the air
-//! round a world, the dust that streaks past between the stars, and the
+//! the catalog's bodies round the camera, each far system's star, the dust
+//! that streaks past between the stars (the air round a world is
+//! `far_clouds`'s, design 40), and the
 //! pee break's trickle. Near a world the
 //! engine's own planet is that world (`intro_planet`).
 //!
@@ -51,10 +52,6 @@ pub struct StarBall {
     pub body: usize,
     pub glow: bool,
 }
-
-/// The air round a landing's world.
-#[derive(Component)]
-pub struct AirShell(pub usize);
 
 /// One streak of the dust between the stars.
 #[derive(Component)]
@@ -233,25 +230,7 @@ pub fn spawn(
                 far(),
             ));
         }
-        // the air: a shell round the world, seen from inside as its sky
-        if let Some(air) = landing.air_rgb {
-            commands.spawn((
-                AirShell(i),
-                WorldsUi,
-                Mesh3d(meshes.add(Sphere::new(1.0).mesh().uv(64, 32))),
-                MeshMaterial3d(materials.add(StandardMaterial {
-                    base_color: colour(air).with_alpha(0.3),
-                    alpha_mode: AlphaMode::Blend,
-                    unlit: true,
-                    cull_mode: Some(bevy::render::render_resource::Face::Front),
-                    fog_enabled: false,
-                    ..default()
-                })),
-                bevy::light::NotShadowCaster,
-                hidden,
-                far(),
-            ));
-        }
+        // the air round the world is the live dome's (`far_clouds`, design 40)
     }
     // Tenebris, as the sky draws a body, in its generator's map
     commands.spawn((
@@ -366,15 +345,6 @@ pub fn place(
         (&StarBall, &mut Transform, &mut Visibility),
         (Without<HomeSphere>, Without<FarSphere>),
     >,
-    mut shells: Q<
-        (
-            &AirShell,
-            &mut Transform,
-            &mut Visibility,
-            &MeshMaterial3d<StandardMaterial>,
-        ),
-        (Without<HomeSphere>, Without<FarSphere>, Without<StarBall>),
-    >,
     mut dust: Q<
         (
             &Dust,
@@ -382,12 +352,7 @@ pub fn place(
             &mut Visibility,
             &MeshMaterial3d<StandardMaterial>,
         ),
-        (
-            Without<HomeSphere>,
-            Without<FarSphere>,
-            Without<StarBall>,
-            Without<AirShell>,
-        ),
+        (Without<HomeSphere>, Without<FarSphere>, Without<StarBall>),
     >,
     mut trickles: Q<
         (&Trickle, &mut Transform, &mut Visibility),
@@ -395,7 +360,6 @@ pub fn place(
             Without<HomeSphere>,
             Without<FarSphere>,
             Without<StarBall>,
-            Without<AirShell>,
             Without<Dust>,
         ),
     >,
@@ -410,7 +374,6 @@ pub fn place(
             Without<HomeSphere>,
             Without<FarSphere>,
             Without<StarBall>,
-            Without<AirShell>,
             Without<Dust>,
             Without<Trickle>,
         ),
@@ -422,7 +385,6 @@ pub fn place(
             Without<HomeSphere>,
             Without<FarSphere>,
             Without<StarBall>,
-            Without<AirShell>,
             Without<Dust>,
             Without<Trickle>,
             Without<Ripple>,
@@ -436,7 +398,6 @@ pub fn place(
                 Without<HomeSphere>,
                 Without<FarSphere>,
                 Without<StarBall>,
-                Without<AirShell>,
                 Without<Dust>,
                 Without<Trickle>,
                 Without<Ripple>,
@@ -451,7 +412,6 @@ pub fn place(
                 Without<HomeSphere>,
                 Without<FarSphere>,
                 Without<StarBall>,
-                Without<AirShell>,
                 Without<Dust>,
                 Without<Trickle>,
                 Without<Ripple>,
@@ -505,9 +465,6 @@ pub fn place(
             set(&mut v, false);
         }
         for (_, _, mut v) in stars.iter_mut() {
-            set(&mut v, false);
-        }
-        for (_, _, mut v, _) in shells.iter_mut() {
             set(&mut v, false);
         }
         for (_, _, mut v, _) in dust.iter_mut() {
@@ -621,36 +578,6 @@ pub fn place(
         } else {
             t.rotation = Quat::IDENTITY;
             t.scale = Vec3::splat((b.radius * s) as f32);
-        }
-    }
-    // the air: from inside, the world's sky; from out, a thin limb
-    for (shell, mut t, mut vis, material) in shells.iter_mut() {
-        let l = &voyage.landings[shell.0];
-        // the engine's planet draws its own air
-        let on = l.sys == now.cam.sys && now.visit != Some(shell.0);
-        set(&mut vis, on);
-        if !on {
-            continue;
-        }
-        let (p, s) = at(Place {
-            sys: l.sys,
-            p: l.center,
-        });
-        t.translation = p;
-        t.scale = Vec3::splat((l.radius * 1.05 * s) as f32);
-        let alt = now.cam.p.distance(l.center) - l.radius;
-        let k = ((alt - 0.15 * l.radius) / (1.05 * l.radius)).clamp(0.0, 1.0);
-        let f = 1.0 - k * k * (3.0 - 2.0 * k);
-        let air = l.air_rgb.unwrap_or((0.5, 0.6, 0.8));
-        let sky = l.sky_rgb.unwrap_or(air);
-        let c = Color::srgb(
-            air.0 + (sky.0 - air.0) * f as f32,
-            air.1 + (sky.1 - air.1) * f as f32,
-            air.2 + (sky.2 - air.2) * f as f32,
-        )
-        .with_alpha(0.3 + 0.62 * f as f32);
-        if let Some(m) = materials.get_mut(&material.0) {
-            m.base_color = c;
         }
     }
     // the dust: streaks as long as the speed, from a fixed field round the camera

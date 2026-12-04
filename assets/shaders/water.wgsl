@@ -129,7 +129,9 @@ struct WaterView {
     ssr_clip: mat4x4<f32>,
     ssr_eye: vec4<f32>,
     // `water-lit`: the cover and the rain over the camera (the haze's); the
-    // sky's nine L2 coefficients at the camera, mixed by the cover.
+    // sky's nine L2 coefficients at the camera, mixed by the cover. z the
+    // world's own haze (none: no air), w the share of the clouds held back
+    // (`intro-cutscene` 40: the hand-over from a far world's painted clouds).
     haze_weather: vec4<f32>,
     sky_sh: array<vec4<f32>, 9>,
     // Under the water (`ocean-environments` B5): the shafts' strength and
@@ -2476,7 +2478,11 @@ fn clouds_over(uv: vec2<f32>) -> vec3<f32> {
     if (view.cloud_puff_fade.w < 0.5) {
         air = cloud_air(eye, ray.direction, min(select(span.x, at, at > 0.0), far));
     }
-    let cloud = upsampled*air;
+    // As much of the cloud as is shown (`intro-cutscene` 40): all of it in
+    // play; over a far world's hand-over it comes in over a fixed time.
+    let shown = 1.0 - clamp(view.haze_weather.w, 0.0, 1.0);
+    let cloud = upsampled*air*shown;
+    own *= shown;
     var behind = scene*(1.0-cloud.w)+cloud.rgb;
     // Under the puffs, with the sky behind: the cloud hides the scene by its
     // own coverage, and the air in front of it adds the sky's light, never
@@ -2493,7 +2499,7 @@ fn clouds_over(uv: vec2<f32>) -> vec3<f32> {
     let slab = clamp(min(far, near_m) - span.x, 0.0, near_m);
     if (slab <= 0.0) { return behind; }
     let fog = textureSampleLevel(cloud_near, cloud_history_sampler, uv, 0.0);
-    return mix(behind, fog.rgb, 1.0 - exp(-max(fog.a, 0.0)*slab));
+    return mix(behind, fog.rgb, (1.0 - exp(-max(fog.a, 0.0)*slab))*shown);
 }
 
 // ---- The puffs (`cloud-puffs`) ---------------------------------------------
