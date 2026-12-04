@@ -667,3 +667,15 @@ now." Written up in the design before code.
   contact sheet in `docs/screenshots/intro-engine/`; the patches measured
   again.
 - [ ] 55.5 The owner's look at it.
+
+## 56. Metropoline's haze over the sea and from orbit, and the liner (design 56)
+
+- [x] 56.1 Measured: the fog's part per frame 145 to 165 s with it on and
+  off, over sea and city; the traffic's least room per frame.
+- [x] 56.2 The world's fog at every height, lit by the city at night;
+  4005's fall-off 100 m; the far sphere the same.
+- [x] 56.3 The traffic makes way for the saucer and the camera;
+  `no_ship_passes_through_the_saucer_or_the_camera`, `making_way_never_jumps`.
+- [x] 56.4 Before and after stills and the per-frame numbers
+  (`metropoline-haze-and-traffic.jpg`).
+- [ ] 56.5 The owner's look at it.

@@ -2523,9 +2523,61 @@ fn cloud_air(eye: vec3<f32>, direction: vec3<f32>, d: f32) -> f32 {
 // Coloured as the volume is lit, without its shadows and lamps: the rain's
 // tint in the sky's mean light and the sun's forward scatter.
 const HEIGHT_FOG_DEEPEST: f32 = 2.5;
+// A world's own fog (`intro-cutscene` 23y round 3, design 52 round 2): the
+// same exponential layer, but drawn whatever the eye's height and range, so
+// it reads from orbit and thickens without a step as the eye comes down
+// through it (`far_body.wgsl` draws the same layer on the far sphere). A ray
+// is integrated through the layer (up to `WORLD_FOG_TOP` falloffs over the
+// ground), from where it enters to where it stops (the scene, the sea or
+// out of the layer), in two pieces either side of its closest approach to
+// the centre, each with its height taken linear along it. At night it is lit
+// by the city under it (`view.city_air`), over the land and the sea alike.
+const WORLD_FOG_TOP: f32 = 12.0;
+// How much of the city's glow the fog takes at night.
+const WORLD_FOG_CITY: f32 = 0.35;
+fn fog_piece(eye: vec3<f32>, dir: vec3<f32>, a: f32, b: f32, ground: f32, fall: f32) -> f32 {
+    if (b <= a) { return 0.0; }
+    let ha = max((length(eye + dir*a) - ground)/fall, -HEIGHT_FOG_DEEPEST);
+    let hb = max((length(eye + dir*b) - ground)/fall, -HEIGHT_FOG_DEEPEST);
+    let dh = hb - ha;
+    var mean = exp(-ha)*(1.0 - 0.5*dh);
+    if (abs(dh) > 1e-3) { mean = (exp(-ha) - exp(-hb))/dh; }
+    return (b - a)*max(mean, 0.0);
+}
+fn world_fog(uv: vec2<f32>, color: vec3<f32>) -> vec3<f32> {
+    if (rain_under_water()) { return color; }
+    let ray = view_ray(uv);
+    let eye = ray.origin-view.planet_center.xyz;
+    let fall = max(view.height_fog.y, 1.0);
+    let ground = view.height_fog.z;
+    let top = cloud_sphere_hit(eye, ray.direction, ground + WORLD_FOG_TOP*fall);
+    if (top.y <= 0.0) { return color; }
+    let near = max(top.x, 0.0);
+    var far = top.y;
+    let depth = load_depth(uv);
+    if (depth > 1e-7) {
+        far = min(far, length(reconstruct_local(uv, depth) - ray.origin));
+    }
+    let sea = cloud_sphere_hit(eye, ray.direction, view.planet_center.w);
+    if (sea.x > 0.0 && !sea_gap(uv)) { far = min(far, sea.x); }
+    if (far <= near) { return color; }
+    let closest = clamp(-dot(eye, ray.direction), near, far);
+    let optical = view.height_fog.x*(fog_piece(eye, ray.direction, near, closest, ground, fall)
+        + fog_piece(eye, ray.direction, closest, far, ground, fall));
+    let kept = exp(-optical);
+    // its colour in its star's light, dimmed at night, and the city's glow
+    // from below at night
+    let up = dot(safe_normal(eye + ray.direction*far), safe_normal(view.sun.xyz));
+    let day = smoothstep(-0.1, 0.25, up);
+    let tint = view.world_fog.rgb*mix(0.06, 1.0, day)
+        + view.city_air.rgb*WORLD_FOG_CITY*(1.0 - day);
+    return color*kept + tint*(1.0 - kept);
+}
+
 fn height_fog(uv: vec2<f32>, color: vec3<f32>) -> vec3<f32> {
     let sigma0 = view.height_fog.x;
     if (sigma0 <= 0.0) { return color; }
+    if (view.height_fog.w > 0.5) { return world_fog(uv, color); }
     let far = rain_far(uv);
     if (far <= 0.0) { return color; }
     let ray = view_ray(uv);
@@ -2544,11 +2596,7 @@ fn height_fog(uv: vec2<f32>, color: vec3<f32>) -> vec3<f32> {
     // `rain_light` (the sun's height and the cover), the shells by the sky's
     // light and the sun's forward scatter.
     var tint = view.rain_tint.rgb*view.rain_look.z;
-    if (view.height_fog.w > 0.5) {
-        // A world's own fog: its colour in its star's light, dimmed at night.
-        let up = dot(normalize(eye), safe_normal(view.sun.xyz));
-        tint = view.world_fog.rgb*mix(0.06, 1.0, smoothstep(-0.1, 0.25, up));
-    } else if (view.rain_shell.w > 0.5 && view.rain_sky.w > 0.5) {
+    if (view.rain_shell.w > 0.5 && view.rain_sky.w > 0.5) {
         let mu = dot(ray.direction, safe_normal(view.sun.xyz));
         tint = view.rain_tint.rgb*(view.rain_sky.rgb
             + view.rain_sun.rgb*rain_phase(mu, view.rain_sun.w)*12.566371);

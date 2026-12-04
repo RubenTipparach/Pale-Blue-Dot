@@ -241,6 +241,13 @@ pub struct FarBody {
     /// without one.
     #[uniform(104)]
     pub city: Vec4,
+    /// The world's own fog (design 52 round 2), as the live planet's water
+    /// pass draws it (`water.wgsl`'s `world_fog`): x its extinction at the
+    /// ground per m, y its fall-off m (zeros: none); and its colour, rgb.
+    #[uniform(105)]
+    pub fog: Vec4,
+    #[uniform(106)]
+    pub fog_colour: Vec4,
 }
 
 impl Default for FarBody {
@@ -250,6 +257,8 @@ impl Default for FarBody {
             clouds: Vec4::ZERO,
             cloud_map: None,
             city: Vec4::ZERO,
+            fog: Vec4::ZERO,
+            fog_colour: Vec4::ZERO,
         }
     }
 }
@@ -490,6 +499,30 @@ mod tests {
             .map(|p| (p[2] as i32 * 4 / (p[0] as i32 + 1)).min(8))
             .collect();
         assert!(hues.len() >= 3, "{hues:?}");
+    }
+
+    /// Design 52 round 2: the far sphere wears the world's own fog as the
+    /// live planet's water pass draws it, so the hand-over does not change
+    /// it: the same layer (its extinction times its fall-off, through the
+    /// view's slant), the same colour by day and the same city glow by night.
+    #[test]
+    fn the_far_sphere_wears_the_live_fog() {
+        let far = include_str!("../../../../assets/shaders/far_body.wgsl").replace("\r\n", "\n");
+        let water = include_str!("../../../../assets/shaders/water.wgsl").replace("\r\n", "\n");
+        let city = |s: &str| {
+            let i = s
+                .find("const WORLD_FOG_CITY: f32 = ")
+                .expect("the city's share");
+            s[i..i + s[i..].find(';').unwrap()].to_string()
+        };
+        assert_eq!(city(&far), city(&water));
+        assert!(far.contains("let kept = exp(-fog.x*fog.y/slant);"));
+        assert!(far.contains(
+            "let tint = fog_colour.rgb*mix(0.06, 1.0, day) + city.rgb*WORLD_FOG_CITY*(1.0 - day);"
+        ));
+        assert!(water.contains("let tint = view.world_fog.rgb*mix(0.06, 1.0, day)"));
+        assert!(water.contains("+ view.city_air.rgb*WORLD_FOG_CITY*(1.0 - day);"));
+        assert!(water.contains("if (view.height_fog.w > 0.5) { return world_fog(uv, color); }"));
     }
 
     /// Where Bevy's sphere puts a texel: its north pole up, its seam at +X.

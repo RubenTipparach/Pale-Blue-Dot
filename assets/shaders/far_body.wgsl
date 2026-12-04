@@ -24,7 +24,7 @@
 #import bevy_pbr::{
     pbr_fragment::pbr_input_from_standard_material,
     pbr_functions::alpha_discard,
-    mesh_view_bindings::lights,
+    mesh_view_bindings::{lights, view},
 }
 
 #ifdef PREPASS_PIPELINE
@@ -46,6 +46,13 @@
 // A lit city's glow at night under its clouds, rgb (`intro-cutscene` design
 // 52): the live puffs' `view.city_air`, zero on every world without one.
 @group(#{MATERIAL_BIND_GROUP}) @binding(104) var<uniform> city: vec4<f32>;
+// The world's own fog (design 52 round 2): x its extinction at the ground
+// per m, y its fall-off m, and its colour; as `water.wgsl`'s `world_fog`
+// draws it on the live planet, here through a flat layer along the view.
+@group(#{MATERIAL_BIND_GROUP}) @binding(105) var<uniform> fog: vec4<f32>;
+@group(#{MATERIAL_BIND_GROUP}) @binding(106) var<uniform> fog_colour: vec4<f32>;
+// How much of the city's glow the fog takes at night (`water.wgsl`'s).
+const WORLD_FOG_CITY: f32 = 0.35;
 
 // A puff's top is the height its light is reckoned at, m over the sea: the
 // layer's middle (`sky::CLOUD_THICKNESS` 450 m, over its base 300 m up).
@@ -110,6 +117,17 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
             // puffs take it (`mix(1.0, 0.6, h)` up a puff: 0.8 its mean)
             + city.rgb * night * white * 0.8;
         colour = mix(colour, lit, cover);
+    }
+    // the world's own fog over all of it, the land and the sea alike: the
+    // layer's optical depth along the view (its vertical depth over the
+    // view's slant), lit by its star by day and by the city by night
+    if fog.x > 0.0 {
+        let toward = normalize(view.world_position - in.world_position.xyz);
+        let slant = max(dot(pbr_input.N, toward), 0.05);
+        let kept = exp(-fog.x*fog.y/slant);
+        let day = smoothstep(-0.1, 0.25, facing);
+        let tint = fog_colour.rgb*mix(0.06, 1.0, day) + city.rgb*WORLD_FOG_CITY*(1.0 - day);
+        colour = colour*kept + tint*(1.0 - kept);
     }
     out.color = vec4<f32>(colour, pbr_input.material.base_color.a);
     out.color = main_pass_post_lighting_processing(pbr_input, out.color);

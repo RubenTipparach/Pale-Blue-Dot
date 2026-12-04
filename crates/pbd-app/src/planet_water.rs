@@ -2149,15 +2149,14 @@ fn prepare_water_views(
                     &weather_settings,
                     camera,
                 );
-                // A world's own fog in the rain's place, under the same
-                // cover (`intro-cutscene` 23y round 3): w one says so. Its
-                // air is the world's, whatever falls through it.
+                // A world's own fog in the rain's place (`intro-cutscene`
+                // 23y round 3): w one says so. Its air is the world's,
+                // whatever falls through it, and it is drawn whatever the
+                // eye's height (design 52 round 2: under the cloud base
+                // only, it switched on 300 m up, and from orbit there was
+                // none).
                 let world = crate::sky::air_now().fog;
-                if world.x > 0.0
-                    && state <= 0.75
-                    && camera.length() < clouds.clouds.x
-                    && !*HEIGHT_FOG_OFF
-                {
+                if world.x > 0.0 && state <= 0.75 && !*HEIGHT_FOG_OFF {
                     Vec4::new(
                         world.x,
                         world.y.max(1.0),

@@ -1201,6 +1201,27 @@ pub fn lead(
     );
 }
 
+/// The saucer's hull's radius at scale one, m (`saucer.glb`'s widest).
+const SAUCER_HULL_M: f32 = 4.52;
+
+/// Tell the traffic where the saucer is, so every ship makes way for it
+/// (design 52 round 2, the owner: "clipping through space ship"). After
+/// `settle`, before `traffic::sync`.
+pub fn keep_clear(
+    intro: Res<IntroCutscene>,
+    saucers: Query<&Transform, With<IntroSaucer>>,
+    mut keep: ResMut<pbd_app::traffic::KeepClear>,
+) {
+    keep.0.clear();
+    if !intro.driving() {
+        return;
+    }
+    for t in &saucers {
+        keep.0
+            .push((t.translation, SAUCER_HULL_M * t.scale.max_element()));
+    }
+}
+
 /// Again after the rebase, so what is drawn is cast from f64 against this
 /// frame's origin rather than shifted in f32.
 pub fn settle(

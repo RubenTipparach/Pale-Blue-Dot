@@ -5561,6 +5561,92 @@ also needs Fire and is a trunk leaf.
       legible, but it is a backlit look by design), and the strength of
       the key's fall-off along the tunnel.
 
+56. **Metropoline's haze over the sea and from orbit, and a liner through
+    the saucer (owner, 2026-12-04, on take 4: at about 157 s "I dont really
+    see haze over water?"; at 2:38, about 158 s, "clipping through space
+    ship", and "haze not visible from orbit, looks like it pops in close
+    to the ground").** Written up with the change (the owner's notes came
+    in as design 52 landed; recommendation taken, ask only with
+    screenshots).
+    - *Seen and measured* (the Mac, the `fast` build of design 52 rebased
+      on design 53, `PBD_INTRO_FROM=143`, a still every 0.5 s from 145 to
+      165 s, each run twice, with the world's fog and with it hidden,
+      `PBD_HEIGHT_FOG=0`; the fog's part is the median difference of the
+      two over the planet's pixels, split into sea and city by the
+      fog-off frame):
+      - From orbit to 157 s the fog adds nothing: 0.7 to 6 of 255 over the
+        sea and the city alike (152 to 157 s, outside the moments chunks
+        land, which are run-to-run noise of 10 to 20). From 158.5 s it adds
+        20 to 25: the step the owner saw.
+      - *Why*: Metropoline's air at night is its own fog (`world_looks`'
+        `fog`, the height fog of the clouds composite); everything else that
+        hazes the ground or the sea (`finish`'s distance haze,
+        `distance_fog` over the water) goes with the daylight. The world fog
+        was drawn only while the eye was under the cloud base (300 m over
+        the sea) and only out to the rain's range, so from orbit and on the
+        descent there was none, then all of it at 300 m. Over the sea
+        nothing else stood in for it: the city's lit points sit on the land
+        only, so the land read as a glow and the sea as a clear dark
+        surface. The far sphere before the hand-over had no fog at all.
+      - *The liner*: the cutscene's avenue carries its own lanes at 40,
+        150 and 180 m over the ground, and the saucer comes down through
+        them; the grid's lanes cross it too, and the ships' places are a
+        function of the clock alone. Traced every frame
+        (`PBD_TRAFFIC_CLEAR=1`: the least room between a ship's hull, its
+        centre less half its length, and the saucer's hull or the camera),
+        314 of 1,380 frames of the visit had a ship within 30 m, at least
+        1.2 m: through.
+    - *The change*:
+      - **The world's fog drawn at every height** (`water.wgsl`'s
+        `world_fog`; `planet_water`'s lane no longer needs the eye under
+        the cloud base): a ray is integrated through the exponential layer
+        (to 12 fall-offs over the ground) from where it enters to where it
+        stops (the scene, the sea, or out of the layer), in two pieces
+        either side of its closest approach to the centre. So it reads from
+        orbit and thickens as the eye comes down, with nothing switching.
+      - **Lit by the city at night**: the fog's colour is its star-lit
+        colour by day and, by night, the city's glow (`city_air`, at 0.35),
+        by where each ray ends, so over the sea and the land alike.
+      - **4005's fog falls off over 100 m**, not 300 (`world_looks.ron`,
+        4005 only): drawn from above, the 300 m layer was an optical depth
+        of 1.5 straight down and hid the city from orbit (stills taken);
+        at 100 m it is 0.5, the districts read through it, and at the
+        saucer's 78 m the fog is about half as dense as before.
+      - **The far sphere wears the same fog** (`far_body.wgsl`, the
+        material's `fog` and `fog_colour` from the world's look): the
+        layer's depth over the view's slant, the same colours, so the
+        hand-over keeps it (`the_far_sphere_wears_the_live_fog` holds the
+        two shaders' numbers together).
+      - **The traffic makes way** (`traffic::make_way`, `KeepClear`, the
+        intro's `keep_clear` publishing the saucer each frame): a ship near
+        the saucer or the camera is moved aside, square to its heading, so
+        it passes at least 30 m (`CLEAR_M`) from either hull. It eases out
+        over twice that radius and back, keeps the side it was on, and goes
+        up if dead on the line: never a jump.
+    - *Tests*: `no_ship_passes_through_the_saucer_or_the_camera` (a descent
+      like the cutscene's, 2 km to 78 m and along the avenue, through the
+      avenue's lanes and a crossing one, frame by frame: as laid ships pass
+      through, made way none comes within 30 m), `making_way_never_jumps`,
+      `the_far_sphere_wears_the_live_fog`.
+    - *Measured after* (the same runs):
+      - The fog's part over the sea, 152 to 158.5 s: 23 to 39 of 255 in
+        every frame (before 1 to 16); over the city 3 to 29 (the city's
+        lights are near the fog's colour, so its part there is smaller);
+        from 158.5 s 21 to 28 as before (the street's fog is the same
+        kind). No step at the hand-over (151.5 s on the far sphere 11,
+        152 s live 17 to 23) or at 300 m.
+      - The traffic: the least room any frame, 40.9 m (as laid in the same
+        frames, 1.2 m); no frame under 30 m.
+    - *Stills*: `docs/screenshots/intro-engine/metropoline-haze-and-traffic.jpg`:
+      before and after at 153, 157, 158, 158.5 (the liner through the
+      saucer, before) and 160 s; the sea at 157 s; the far sphere fogged
+      at 151.5 s; and the fog's part per frame.
+    - *Left for the owner's eye*: near the limb at 157 s the slant through
+      the layer is long and the coast's sea is under the haze, not seen
+      through it (the fall-off and the city's share are the two knobs);
+      ships near the saucer swerve aside rather than being planned clear
+      of it from the start.
+
 ## Open questions (recommendations taken, ask only with screenshots)
 
 - Bedroll recipe: 6 fibre (recommended) or fibre and a hide.

@@ -2097,6 +2097,14 @@ pub fn run(args: &[String]) {
     .add_systems(Update, pbd_app::ecumenopolis::sync)
     // Its traffic (`intro-cutscene` 29), placed after the camera is, so its
     // sprites are sized for this frame's camera (design 43).
+    .init_resource::<pbd_app::traffic::KeepClear>()
+    .add_systems(
+        PostUpdate,
+        intro::keep_clear
+            .after(intro::settle)
+            .after(pbd_app::render_origin::rebase)
+            .before(pbd_app::traffic::sync),
+    )
     .add_systems(
         PostUpdate,
         pbd_app::traffic::sync

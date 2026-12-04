@@ -341,7 +341,7 @@ pub fn dress(
     settings: Res<pbd_app::config::WeatherSettings>,
     fades: Query<&MeshMaterial3d<FarBodyMaterial>, With<FadeSphere>>,
     mut materials: ResMut<Assets<FarBodyMaterial>>,
-    mut city_airs: Local<BTreeMap<u32, Vec4>>,
+    mut airs: Local<BTreeMap<u32, [Vec4; 3]>>,
 ) {
     if !enabled() {
         return;
@@ -354,19 +354,37 @@ pub fn dress(
             settings.cloud_sun,
             settings.cloud_ambient_sky,
         );
-        // the city's glow under its clouds, as the live puffs take it (design 52)
-        let city = generator.map_or(Vec4::ZERO, |g| {
-            *city_airs
-                .entry(g)
-                .or_insert_with(|| super::intro_planet::sky_look(g).city_air.extend(0.0))
+        // the city's glow under its clouds, as the live puffs take it, and
+        // the world's own fog, as the live water pass draws it (design 52)
+        let [city, fog, fog_colour] = generator.map_or([Vec4::ZERO; 3], |g| {
+            *airs.entry(g).or_insert_with(|| {
+                let look = super::intro_planet::sky_look(g);
+                // MEASUREMENT: `PBD_HEIGHT_FOG=0` hides the live fog
+                // (`planet_water`), and here the far sphere's with it
+                let fog_off = std::env::var("PBD_HEIGHT_FOG").is_ok_and(|v| v == "0");
+                [
+                    look.city_air.extend(0.0),
+                    if fog_off {
+                        Vec4::ZERO
+                    } else {
+                        look.fog.extend(0.0).extend(0.0)
+                    },
+                    look.fog_color.extend(0.0),
+                ]
+            })
         });
         if materials.get(id).is_some_and(|m| {
-            m.extension.cloud_map != map || m.extension.clouds != clouds || m.extension.city != city
+            m.extension.cloud_map != map
+                || m.extension.clouds != clouds
+                || m.extension.city != city
+                || m.extension.fog != fog
         }) && let Some(m) = materials.get_mut(id)
         {
             m.extension.cloud_map = map;
             m.extension.clouds = clouds;
             m.extension.city = city;
+            m.extension.fog = fog;
+            m.extension.fog_colour = fog_colour;
         }
     };
     for &(generator, id) in albedos.worn() {

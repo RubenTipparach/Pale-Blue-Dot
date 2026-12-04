@@ -121,7 +121,9 @@
             // Metropoline v5, more sea (design 52): 4004's look, with smog in its upper air (the
             // owner: "theres not a lot of cloud or haze in upper atmos"): Tenebris's shell, a
             // cloud cover of 1, Sequoia's (4004's 0.08 put cloud on 1 % of its disc, Sequoia's 17-24 %),
-            // and the city's amber glow in its air and under its clouds at night (`city_air`).
+            // and the city's amber glow in its air and under its clouds at night (`city_air`). Its
+            // fog falls off over 100 m, not 300 (design 52 round 2): it is drawn from orbit down now,
+            // and at 300 m the whole layer hid the city from above.
             generator: 4005,
             sheets: ("ocean", "basalt_wastes", "basalt_wastes", "basalt_wastes", "basalt_wastes", "basalt_wastes", "basalt_wastes", "basalt_wastes"),
             air: true,
@@ -134,7 +136,7 @@
             cloud_cover: 1.0,
             haze: 1.2,
             sky_light: (0.86, 0.74, 0.60),
-            fog: Some((0.005, 300.0, (0.40, 0.28, 0.16))),
+            fog: Some((0.005, 100.0, (0.40, 0.28, 0.16))),
             city_air: Some((0.05, 0.03, 0.013)),
         ),
     ],
