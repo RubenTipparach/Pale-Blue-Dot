@@ -180,6 +180,12 @@ pub fn load_tree(name: &str, keys: &str, catalog: &Catalog) -> Chain {
     for (id, missing) in chain.pending() {
         info!("mission {id} is pending: no {missing:?} in this build");
     }
+    // What waits for a later phase is shelved, never deleted (`early-power`
+    // design 16.4, `phases.ron`).
+    let chain = chain.gated(pbd_core::phase::Phases::shipped());
+    for m in &chain.shelved {
+        info!("mission {} waits for a later phase", m.id);
+    }
     chain
 }
 
@@ -537,7 +543,7 @@ pub fn refresh_locks(
     }
     if trees
         .iter()
-        .all(|(c, _)| c.missions.iter().all(|m| m.unlocks.is_empty()))
+        .all(|(c, _)| c.later.is_empty() && c.missions.iter().all(|m| m.unlocks.is_empty()))
     {
         if !locks.0.is_empty() {
             locks.0.clear();
@@ -577,10 +583,22 @@ pub fn refresh_locks(
                     .map(|(t, _)| item_code(Item::Tool(*t))),
             )
             .collect();
-        if !pbd_core::missions::recipe_open_in(&trees, &recipe.code, &makes, holds(recipe))
-            && let Some(m) = trees.iter().find_map(|(c, _)| c.unlocked_by(&recipe.code))
-        {
-            now.insert(recipe.code.clone(), m.title.clone());
+        if !pbd_core::missions::recipe_open_in(&trees, &recipe.code, &makes, holds(recipe)) {
+            // A recipe held for a later phase (`early-power` design 16.4)
+            // may have no mission on any tree: it is locked all the same.
+            let later = trees.iter().any(|(c, _)| c.later.contains(&recipe.code));
+            match trees.iter().find_map(|(c, _)| c.unlocked_by(&recipe.code)) {
+                Some(m) => {
+                    now.insert(recipe.code.clone(), m.title.clone());
+                }
+                None if later => {
+                    now.insert(
+                        recipe.code.clone(),
+                        pbd_core::locale::tr("craft.later").into(),
+                    );
+                }
+                None => {}
+            }
         }
     }
     // The planner's plan recipes (`infrastructure-missions` 3.3): held

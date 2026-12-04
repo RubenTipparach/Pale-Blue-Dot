@@ -40,6 +40,9 @@ struct SkyParameters {
     atmosphere: vec4<f32>,
     sun: vec4<f32>,
     scatter: vec4<f32>,
+    // A lit city's glow in its air at night, rgb (`intro-cutscene` design
+    // 52); zero on every world without one.
+    city: vec4<f32>,
 }
 @group(#{MATERIAL_BIND_GROUP}) @binding(0) var<uniform> sky: SkyParameters;
 
@@ -238,10 +241,21 @@ fn fragment(in: VertexOutput, @builtin(front_facing) front: bool) -> @location(0
     var view_depth = 0.0;
     var integrated = vec3<f32>(0.0);
     // Stable midpoint integration; no frame noise swimming on pixel terrain.
+    // The city's light in its air (design 52): each step's air, lit from
+    // below on the night side by the city under it, most near the ground,
+    // seen through the air in front of it. A smog over a lit city.
+    var city_air = 0.0;
+    let city_on = dot(sky.city.rgb, vec3<f32>(1.0)) > 0.0;
     for (var i=0u; i<16u; i++) {
         let p = camera+direction*(start+step_size*(f32(i)+0.5));
         let segment = air_density(p)*step_size/shell;
         view_depth += segment;
+        if (city_on) {
+            let r = length(p);
+            let night = 1.0-smoothstep(-0.12,0.06,dot(p/max(r,1e-3),sun));
+            let low = exp(-max(r-sky.center_radius.w,0.0)/(shell*0.2));
+            city_air += segment*night*low*exp(-(dot(beta_r,vec3<f32>(1.0/3.0))+beta_m)*view_depth);
+        }
         let visible_sun = mix(sun_visibility(p,sun),twilight,near_ground);
         if (visible_sun <= 0.0) { continue; }
         let light_depth = sun_depth(p,sun);
@@ -277,6 +291,7 @@ fn fragment(in: VertexOutput, @builtin(front_facing) front: bool) -> @location(0
         mix(mix(GROUND_RAYLEIGH_GAIN,1.0,limb_light),mix(tint,1.0,limb_light),handover),
         over_ground);
     var scattered = integrated*(beta_r*rayleigh_phase*rayleigh_gain+vec3<f32>(beta_m*mie_phase))*sky.sun.w;
+    scattered += sky.city.rgb*city_air;
 
     // The dusk tint, and near the ground over the ground's twilight band
     // (sine 0 to -0.2, to 11.5 degrees under) rather than to 16, where the

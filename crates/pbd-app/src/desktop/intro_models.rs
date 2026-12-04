@@ -31,9 +31,19 @@ pub struct PartRow {
     pub height_m: f32,
 }
 
-/// One of the saucer's parts, shaded by the planet's shadow (design 23l).
+/// One of the far saucer's parts, shaded by the planet's shadow (design 23l).
 #[derive(Component)]
 pub struct SaucerPart;
+
+/// One of the near saucer's parts (design 53).
+#[derive(Component)]
+pub struct SaucerNearPart;
+
+/// The far saucer's depth bias (Bevy's constant units): in a cross-fade
+/// both copies are drawn in one place, the near one whole and the far one
+/// through the screen-door mask over it, so the far one must win where it
+/// draws (design 53).
+pub const SAUCER_FAR_DEPTH_BIAS: f32 = 100.0;
 
 /// The saucer's own lamp over its hull, dimmed with the sun's light on it.
 #[derive(Component)]
@@ -99,8 +109,9 @@ pub struct SaucerFar;
 /// Spawn the saucer's parts under `root`, twice: once lit as the terrain is
 /// ([`SaucerNear`], `LitByField` and `LitLikeTerrain`: the terrain's sun with
 /// its shadows, the sky's fill and the lamps of the light field, the
-/// belly's light among them) and once by the scene's sun ([`SaucerFar`]);
-/// `shade_saucer` shows one. In each, the ring's parts go under a
+/// belly's light among them) and once by the scene's sun ([`SaucerFar`],
+/// `SceneLit`); `shade_saucer` shows one, and both while one cross-fades
+/// into the other (design 53). In each, the ring's parts go under a
 /// [`SaucerRing`] child. Only the glow maps glow (the rim's lamps, the
 /// dome's portholes and cap, the belly round the well) and the well's
 /// ceiling the beam's mint; near, they are its own lights
@@ -130,6 +141,10 @@ pub fn spawn_saucer(
     let far = commands
         .spawn((
             SaucerFar,
+            // Bevy's own picture, through the field's cross-fade with the
+            // near copy (design 53)
+            pbd_app::field_light::LitByField,
+            pbd_app::field_light::SceneLit,
             Transform::default(),
             Visibility::Inherited,
             ChildOf(root),
@@ -168,6 +183,12 @@ pub fn spawn_saucer(
                 if row.glow.is_some() { 2.0 } else { 0.0 },
                 None,
             );
+            if shaded {
+                // drawn a hair nearer than the near copy in the same place,
+                // so where it keeps its share of a cross-fade it is the one
+                // seen (design 53); a constant, so its pipeline is warmed
+                look.depth_bias = SAUCER_FAR_DEPTH_BIAS;
+            }
             if row.model == "saucer_well" {
                 look.emissive = LinearRgba::rgb(1.4, 2.6, 2.1);
                 if !shaded {
@@ -188,7 +209,10 @@ pub fn spawn_saucer(
             ));
             if shaded {
                 part.insert(SaucerPart);
-            } else if row.model == "saucer_rim" {
+            } else {
+                part.insert(SaucerNearPart);
+            }
+            if !shaded && row.model == "saucer_rim" {
                 // the rim's lamps run round it (design 34)
                 part.insert(pbd_app::field_light::RunningLights);
             }
@@ -518,6 +542,12 @@ pub const CABIN_WARM: [f32; 3] = [1.0, 0.52, 0.2];
 /// textures warmed, so the walls and floor read warm, not green.
 const CABIN_TINT: Color = Color::srgb(1.0, 0.8, 0.62);
 
+/// The console's screens' light (design 57): their mint-cyan backlight,
+/// linear, and where it is drawn from, cabin frame (in front of the middle
+/// bays' screens, a step out from the deck into the room, so no bay takes all of it).
+pub const SCREEN_GLOW: [f32; 3] = [0.16, 0.42, 0.40];
+pub const SCREEN_AT: bevy::math::DVec3 = bevy::math::DVec3::new(0.0, 1.45, -2.6);
+
 /// Spawn the cabin's parts under `root`, with its lamps (warm orange
 /// overhead, over the console and at the sides), and the glowing parts lit
 /// warm.
@@ -540,6 +570,10 @@ pub fn spawn_cabin(
         if matches!(row.model.as_str(), "cabin_well" | "cabin_halo") {
             look.emissive = warm * 3.0;
         }
+        if row.model == "cabin_console" {
+            // the screens, keys and strips in their own colours (design 57)
+            look.emissive = LinearRgba::rgb(1.3, 1.3, 1.3);
+        }
         commands.spawn((
             Mesh3d(meshes.add(mesh)),
             MeshMaterial3d(materials.add(look)),
@@ -549,9 +583,11 @@ pub fn spawn_cabin(
         ));
     }
     let warm = Color::linear_rgb(CABIN_WARM[0], CABIN_WARM[1], CABIN_WARM[2]);
+    let screen = Color::linear_rgb(SCREEN_GLOW[0], SCREEN_GLOW[1], SCREEN_GLOW[2]);
     for (at, colour, power, range) in [
+        (SCREEN_AT.as_vec3(), screen, 0.5, 3.5),
         (Vec3::new(0.0, 3.2, 0.0), warm, 1.3, 9.0),
-        (Vec3::new(0.0, 1.4, -3.6), warm, 1.6, 4.0),
+        (Vec3::new(0.0, 2.4, -2.3), warm, 1.6, 4.0),
         (Vec3::new(4.0, 2.6, 2.0), warm, 0.7, 5.0),
         (Vec3::new(-4.0, 2.6, 2.0), warm, 0.7, 5.0),
     ] {
@@ -694,18 +730,69 @@ mod tests {
         assert!(under.uvs.len() == under.positions.len());
     }
 
-    /// The cabin is baked whole: its seven parts, 6 m out, the console
+    /// The cabin is baked whole: its six parts, 6 m out, the console
     /// across from the well at -z.
     #[test]
     fn the_cabin_is_baked_whole() {
         let parts = parts(CABIN_GLB, CABIN_RON, "cabin");
-        assert_eq!(parts.iter().filter(|(_, r)| r.part == "hull").count(), 7);
+        assert_eq!(parts.iter().filter(|(_, r)| r.part == "hull").count(), 6);
+        assert!(!parts.iter().any(|(_, r)| r.model == "cabin_glyphs"));
         assert!(parts.iter().any(|(_, r)| r.part == "dish"));
         let meshes = pbd_app::models::read_glb(CABIN_GLB).unwrap();
         let console = meshes.iter().find(|m| m.name == "cabin_console").unwrap();
         assert!(
             console.positions.iter().all(|p| p[2] < 0.0),
             "the console is at -z"
+        );
+    }
+
+    /// The console is a closed solid (design 57): welded by position, every
+    /// edge of its mesh is shared by exactly two triangles, so it has no
+    /// open end or side; it stands inside the wall, at -z, under the eye
+    /// (1.5 m), and its normals are smooth across its turn (more vertices
+    /// carry a normal than a flat-shaded mesh's three a triangle would not).
+    #[test]
+    fn the_console_is_a_closed_solid() {
+        let meshes = pbd_app::models::read_glb(CABIN_GLB).unwrap();
+        let c = meshes.iter().find(|m| m.name == "cabin_console").unwrap();
+        let key = |p: [f32; 3]| p.map(|v| (v * 10_000.0).round() as i64);
+        let mut weld = std::collections::HashMap::new();
+        let ids: Vec<usize> = c
+            .positions
+            .iter()
+            .map(|p| {
+                let n = weld.len();
+                *weld.entry(key(*p)).or_insert(n)
+            })
+            .collect();
+        let mut edges: std::collections::HashMap<(usize, usize), u32> =
+            std::collections::HashMap::new();
+        for t in c.indices.chunks(3) {
+            let v = [ids[t[0] as usize], ids[t[1] as usize], ids[t[2] as usize]];
+            for k in 0..3 {
+                let (a, b) = (v[k], v[(k + 1) % 3]);
+                if a != b {
+                    *edges.entry((a.min(b), a.max(b))).or_default() += 1;
+                }
+            }
+        }
+        let open = edges.values().filter(|&&n| n != 2).count();
+        assert_eq!(
+            open,
+            0,
+            "{open} of {} edges are not shared by two faces",
+            edges.len()
+        );
+        for p in &c.positions {
+            let r = (p[0] * p[0] + p[2] * p[2]).sqrt();
+            assert!(
+                p[2] < 0.0 && r < 6.0 && p[1] >= -1e-4 && p[1] < 1.5,
+                "{p:?}"
+            );
+        }
+        assert!(
+            c.positions.len() < c.indices.len(),
+            "smooth, not one vertex a corner"
         );
     }
 

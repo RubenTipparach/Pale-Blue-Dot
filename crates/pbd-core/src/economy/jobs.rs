@@ -692,6 +692,7 @@ impl TakenJobs {
     pub fn chain(&self) -> Chain {
         Chain {
             missions: self.taken.iter().map(Job::mission).collect(),
+            ..Chain::default()
         }
     }
 

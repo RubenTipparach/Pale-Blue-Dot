@@ -485,7 +485,9 @@ mod tests {
         }
         let path = RiverPath::through(at(20.885, -6.393), 1.0).expect("a river");
         let length = path.length_m();
-        assert!((1_400.0..1_800.0).contains(&length), "{length} m");
+        // 1.6 km to the pool it ended in on version 16; 2.2 km to the sea on
+        // 17 (`rivers-reach-the-sea`).
+        assert!((2_000.0..2_400.0).contains(&length), "{length} m");
         for (line, bank) in path.line.iter().zip(&path.bank) {
             let off = line.angle_between(*bank) * planet_radius();
             assert!((9.0..25.0).contains(&off), "the bank {off} m off the line");

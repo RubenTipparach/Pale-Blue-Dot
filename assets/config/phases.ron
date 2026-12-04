@@ -1,0 +1,35 @@
+// Which roadmap phase this build plays, and what waits for a later one
+// (pbd_core::phase; `early-power` design 16.4, `early-automation` design
+// 18). Nothing listed here is removed from the game: it is built, and a
+// world that already holds it keeps it working. Setting `now` to a later
+// phase offers it again.
+//
+// Validated at load: `now` at least 1, each `later` phase above 0 and
+// listed once, every name a word and listed once.
+//
+// The code defaults written out; a test holds the two together.
+(
+    // The roadmap phase this build plays.
+    now: 4,
+    later: [
+        (
+            // Electricity, with its wires and pylons (owner, 2026-12-04).
+            phase: 5,
+            // Recipes not offered until then, unless the world already
+            // holds what one makes or a mission done there made it.
+            recipes: [
+                "copper-wire", "dynamo", "water-mill", "power-pole",
+                "electric-lamp", "motor", "bellows", "electric-stove",
+                "boiler", "daylight-switch", "lever", "electric-fence",
+            ],
+            // Missions left out of their tree until then.
+            missions: [
+                "dynamo", "water-mill", "turn", "poles", "line",
+                "line-lamps", "sluice", "motor-grinder", "bellows",
+                "motor-mixer", "daylight",
+            ],
+            // Town wants not posted until then.
+            wants: ["power"],
+        ),
+    ],
+)

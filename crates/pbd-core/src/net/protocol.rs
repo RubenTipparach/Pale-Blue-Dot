@@ -34,13 +34,18 @@ use glam::DVec3;
 /// look's bytes read the same, as a man in trousers.
 /// 11: `ToServer::ResyncSince` and `ToClient::Delta`, a region caught up by
 /// the cells changed since a sequence the client agreed at (`edit-deltas`).
-pub const PROTOCOL: u16 = 11;
+/// 12: `Request::Facing`, a windmill turned to one of its twelve ways, and
+/// `Request::Clutch`, a water mill's wheel set to the line or the shaft
+/// (`early-power` design 15.8); a shaft network's share goes out in
+/// `ToClient::Power` as a line's does.
+pub const PROTOCOL: u16 = 12;
 /// The oldest protocol this build still speaks (design 15.9). An older
 /// game reads a pose a byte short or sends requests a host cannot read,
 /// so it is refused rather than left to disagree. 11: a version 10 host
 /// cannot read `ResyncSince`, and a client does not know its host's version
-/// before it asks (`edit-deltas` design 5).
-pub const PROTOCOL_MIN: u16 = 11;
+/// before it asks (`edit-deltas` design 5). 12: a version 11 host cannot
+/// read `Facing` or `Clutch`.
+pub const PROTOCOL_MIN: u16 = 12;
 /// The longest chat line or name, in bytes.
 pub const MAX_TEXT: usize = 512;
 /// The most items any one list may hold, which bounds what a malformed
@@ -120,6 +125,12 @@ pub enum Request {
     /// Set the lever or the aqueduct gate in `cell` at `layer` on (closed)
     /// or off (`early-automation` A7, 16.3).
     Lever { cell: u32, layer: u16, on: bool },
+    /// Turn the windmill in `cell` at `layer` to face `facing`, in its
+    /// `facing_steps` from its cell's side 0 (`early-power` design 15.1).
+    Facing { cell: u32, layer: u16, facing: u8 },
+    /// Set the clutch of the water mill in `cell` at `layer` to its shaft
+    /// or back to the line (`early-power` design 15.4).
+    Clutch { cell: u32, layer: u16, shaft: bool },
     /// A request of `town`'s growth tree (`town-growth` design 14): the
     /// node by its place in the shipped tree, the act
     /// ([`crate::town_growth::tree::GrowthAct`]'s code) and its argument
@@ -814,6 +825,22 @@ impl ToServer {
                         w.u16(layer);
                         w.u8(u8::from(on));
                     }
+                    Request::Facing {
+                        cell,
+                        layer,
+                        facing,
+                    } => {
+                        w.u8(14);
+                        w.u32(cell);
+                        w.u16(layer);
+                        w.u8(facing);
+                    }
+                    Request::Clutch { cell, layer, shaft } => {
+                        w.u8(15);
+                        w.u32(cell);
+                        w.u16(layer);
+                        w.u8(u8::from(shaft));
+                    }
                     Request::Growth {
                         town,
                         node,
@@ -959,6 +986,20 @@ impl ToServer {
                         cell: r.u32()?,
                         layer: r.u16()?,
                         on: match r.u8()? {
+                            0 => false,
+                            1 => true,
+                            _ => return Err(Decode::Invalid),
+                        },
+                    },
+                    14 => Request::Facing {
+                        cell: r.u32()?,
+                        layer: r.u16()?,
+                        facing: r.u8()?,
+                    },
+                    15 => Request::Clutch {
+                        cell: r.u32()?,
+                        layer: r.u16()?,
+                        shaft: match r.u8()? {
                             0 => false,
                             1 => true,
                             _ => return Err(Decode::Invalid),
@@ -1387,6 +1428,22 @@ mod tests {
                     cell: 9,
                     layer: 151,
                     on: false,
+                },
+            },
+            ToServer::Request {
+                id: 21,
+                request: Request::Facing {
+                    cell: 9,
+                    layer: 150,
+                    facing: 11,
+                },
+            },
+            ToServer::Request {
+                id: 22,
+                request: Request::Clutch {
+                    cell: 9,
+                    layer: 150,
+                    shaft: true,
                 },
             },
             ToServer::Request {

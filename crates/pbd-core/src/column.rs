@@ -488,6 +488,13 @@ pub fn home_biome(material: Material) -> Option<Biome> {
         | Material::GlassKiln
         | Material::Loom
         | Material::TarKiln
+        | Material::WoodenShaft0
+        | Material::WoodenShaft1
+        | Material::WoodenShaft2
+        | Material::WoodenShaftUp
+        | Material::Gearbox
+        | Material::ShaftTrestle
+        | Material::WaterWheel
         | Material::Sticks => Biome::Fields,
         Material::JungleGrass => Biome::Jungle,
         Material::Sand => Biome::Beach,

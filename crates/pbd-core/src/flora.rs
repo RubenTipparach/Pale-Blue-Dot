@@ -193,8 +193,9 @@ impl TreeTable {
             ground
         };
         // The tree line (`mountain-ground` design 12): the record's thinning,
-        // nought on every world before version 15, where this is `density`.
-        let density = density * (15 - tree_line_thin(word)) / 15;
+        // nought on every world before version 15, where this is `density`;
+        // off the mountains, a forest edge's band (`intro-cutscene` 58).
+        let density = word_density(density, word);
         material < 32 && (ground >> material) & 1 == 1 && shader_hash(tree_id) & 0xff < density
     }
 
@@ -245,6 +246,84 @@ pub const FLAT_BIT: u32 = 23;
 /// A record's tree-line thinning, 0..=15.
 pub fn tree_line_thin(word: u32) -> u32 {
     ((word >> TREE_LINE_SHIFT) & 0xf).min(15)
+}
+
+/// The Mountains biome's byte: the one biome whose bits 17 to 23 are the
+/// tree line's, krummholz, scree and flat.
+pub const MOUNTAINS_BIOME: u32 = 6;
+
+/// Whether a record's word is a Mountains cell's, whose bits 17 to 23 are
+/// the mountains' (`mountain-ground`); on any other cell they are a forest
+/// edge's band (`intro-cutscene` design 58).
+pub fn mountain_word(word: u32) -> bool {
+    (word >> 8) & 0xff == MOUNTAINS_BIOME
+}
+
+/// The densities a forest edge's band level stands for (`intro-cutscene`
+/// design 58), trees per 256: level nought is the table's own, 1 to 15
+/// these, finer at the low end where a band's outliers are. Off the
+/// mountains, in a record's bits 17 to 20 ([`TREE_LINE_SHIFT`]).
+pub const EDGE_LEVELS: [u32; 16] = [0, 0, 2, 5, 9, 14, 20, 27, 35, 45, 57, 72, 90, 112, 140, 175];
+
+/// Where a forest edge's band carries its other side's biome, three bits,
+/// off the mountains (on a Mountains cell these are krummholz, scree and
+/// flat).
+pub const EDGE_OTHER_SHIFT: u32 = 21;
+
+/// The band level nearest a density, 1..=15.
+pub fn edge_level(density: f32) -> u32 {
+    (1..16u32)
+        .min_by(|&a, &b| {
+            let da = (EDGE_LEVELS[a as usize] as f32 - density).abs();
+            let db = (EDGE_LEVELS[b as usize] as f32 - density).abs();
+            da.total_cmp(&db)
+        })
+        .unwrap_or(1)
+}
+
+/// A record's band level, 0..=15: nought on a Mountains cell or where the
+/// cell is in no band.
+pub fn edge_level_of(word: u32) -> u32 {
+    if mountain_word(word) {
+        0
+    } else {
+        (word >> TREE_LINE_SHIFT) & 0xf
+    }
+}
+
+/// A band's other side, where the record is in one.
+pub fn edge_other(word: u32) -> Option<u32> {
+    (edge_level_of(word) != 0).then_some((word >> EDGE_OTHER_SHIFT) & 7)
+}
+
+/// The trees per 256 a record stands, from its biome's table `density`:
+/// on a Mountains cell thinned by the tree line, elsewhere the band's level
+/// where it is in one (the shaders' `tree_line_density`).
+pub fn word_density(density: u32, word: u32) -> u32 {
+    let field = tree_line_thin(word);
+    if mountain_word(word) {
+        density * (15 - field) / 15
+    } else if field == 0 {
+        density
+    } else {
+        EDGE_LEVELS[field as usize]
+    }
+}
+
+/// Whether a record's krummholz bit is set: on a Mountains cell only.
+pub fn krummholz(word: u32) -> bool {
+    mountain_word(word) && (word >> KRUMMHOLZ_BIT) & 1 == 1
+}
+
+/// A tree past a forest's edge is young (`intro-cutscene` design 58): its
+/// size times this. The shaders' `EDGE_SAPLING`.
+pub const EDGE_SAPLING: f32 = 0.6;
+
+/// Whether the tree `tree_id` on a record is a sapling: the cell is in a
+/// band and the tree's roll is over its own biome's table `density`, so it
+/// stands only because of the band.
+pub fn sapling(density: u32, tree_id: u32, word: u32) -> bool {
+    edge_level_of(word) != 0 && shader_hash(tree_id) & 0xff >= density
 }
 
 /// The biome a cell's trees are of (`flora-v2` design 12.13): the record's
@@ -910,7 +989,10 @@ mod tests {
             "return (word >> 8u) & 0xffu;",
             "let entry = params.plant_means[min(biome, 7u)].w;",
             "let density = tree_line_density((entry >> 16u) & 0xffu, cell.metadata.y);",
-            "return density*(15u - min((word >> TREE_LINE_SHIFT) & 0xfu, 15u))/15u;",
+            "let field = min((word >> TREE_LINE_SHIFT) & 0xfu, 15u);",
+            "if ((word >> 8u) & 0xffu) == 6u { return density*(15u - field)/15u; }",
+            "if field == 0u { return density; }",
+            "return EDGE_LEVELS[field];",
             "let grass = material==2u || material==3u || material==7u;",
             "let sand = ((entry >> 24u) & 1u) == 1u && (material==1u || (back && material==4u));",
             "let pine = ((entry >> 25u) & 1u) == 1u && material==6u;",
@@ -955,8 +1037,15 @@ mod tests {
             let back = (word >> BEACH_BACK_BIT) & 1 == 1;
             let biome = if back { 1 } else { (word >> 8) & 0xff };
             let entry = means_w[biome.min(7) as usize];
-            let density =
-                ((entry >> 16) & 0xff) * (15 - ((word >> TREE_LINE_SHIFT) & 0xf).min(15)) / 15;
+            let table = (entry >> 16) & 0xff;
+            let field = ((word >> TREE_LINE_SHIFT) & 0xf).min(15);
+            let density = if (word >> 8) & 0xff == 6 {
+                table * (15 - field) / 15
+            } else if field == 0 {
+                table
+            } else {
+                EDGE_LEVELS[field as usize]
+            };
             let grass = material == 2 || material == 3 || material == 7;
             let sand = (entry >> 24) & 1 == 1 && (material == 1 || (back && material == 4));
             let pine = (entry >> 25) & 1 == 1 && material == 6;

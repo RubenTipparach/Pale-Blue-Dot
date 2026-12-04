@@ -212,6 +212,7 @@ pub fn power_seen(watch: &mut PowerWatch, look: &PowerLook) -> Vec<Happened> {
             match n.kind {
                 NodeKind::Windmill => say(&mut out, Happened::new(Kind::Rise, "windmill", 1)),
                 NodeKind::Mill => say(&mut out, Happened::new(Kind::Flow, "water-mill", 1)),
+                NodeKind::Wheel => say(&mut out, Happened::new(Kind::Flow, "water-wheel", 1)),
                 _ => {}
             }
         }

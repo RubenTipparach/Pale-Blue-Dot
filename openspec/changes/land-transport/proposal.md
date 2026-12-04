@@ -26,7 +26,20 @@ runs on a hex world at all.
 asks.** This change is the plan and the mockup (M38, `land-transport.html`),
 written before any code as CLAUDE.md requires.
 
+**And 2026-12-04**, asking for the trains: "next up train stations, train
+tracks, advancved smelting, steam power, and coal power", then "implemenrt
+it", and "no electrical stuff yet, still mechanical, but steam adds a layer
+of efficiency to that which is dependent of water or wind". Track, stations
+and steam trains are built now (design 15 to 24), with no electricity; the
+steam and the coal are `steam-and-coal-power`.
+
 ## What Changes
+
+- **Track, stations and steam trains** (design 15 to 24): track laid cell
+  by cell from the pack and drawn as a span, a station preset in the
+  building planner and platforms beside the track, a tank engine, a coach
+  and a wagon as baked models stored as records, driven from the
+  footplate on steam from a tender of coal and water.
 
 - **A mockup, M38 Land Transport** (`docs/mockups/land-transport.html`), in
   four tabs, each with one 3D view, a Drive button (off by default), orbit by

@@ -419,6 +419,18 @@ pub fn flyer(era: usize, k: usize, n: usize, size: f64, t: f64) -> Option<(DVec3
     Some((at, spin))
 }
 
+/// MEASUREMENT (design 57): an eye `deg` degrees round a point of the
+/// cabin's console at (x, z), cabin frame (0 degrees is toward +z, the
+/// player's side), 2.4 m off and a little over the hood, looking at it:
+/// planet frame.
+pub fn console_orbit(camp: &Camp, deg: f64, x: f64, z: f64) -> (DVec3, DQuat) {
+    let centre = DVec3::new(x, 1.1, z);
+    let a = deg.to_radians();
+    let eye_l = centre + DVec3::new(a.sin() * 2.4, 0.75, a.cos() * 2.4);
+    let eye = camp.at(CABIN + eye_l);
+    (eye, looking(camp.at(CABIN + centre) - eye, camp.up))
+}
+
 /// Each alien's feet (planet frame) and the way they face, in the cabin.
 pub fn aliens(camp: &Camp) -> [(DVec3, DVec3); 2] {
     ALIENS.map(|(p, turn)| {

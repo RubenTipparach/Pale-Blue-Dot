@@ -198,6 +198,9 @@ pub struct SkyParameters {
     pub sun: Vec4,
     /// Rayleigh wavelength ratios RGB and Mie anisotropy w.
     pub scatter: Vec4,
+    /// A lit city's glow in its air at night, RGB (`intro-cutscene` design
+    /// 52; zero on every world without one); w spare.
+    pub city: Vec4,
 }
 
 /// The cloud layer as the shaders' `pbd::clouds::CloudLayer` reads it, this
@@ -521,6 +524,9 @@ pub struct SkyLook {
     /// colour (zeros on Tenebris: none).
     pub fog: Vec2,
     pub fog_color: Vec3,
+    /// A lit city's glow at night in its air and under its clouds, RGB
+    /// (`intro-cutscene` design 52; zeros on every world without one).
+    pub city_air: Vec3,
 }
 
 /// The air of the world being drawn, as the render world's uniforms read it
@@ -532,6 +538,7 @@ pub struct AirNow {
     pub sun: Vec3,
     pub fog: Vec2,
     pub fog_color: Vec3,
+    pub city_air: Vec3,
 }
 
 impl AirNow {
@@ -542,6 +549,7 @@ impl AirNow {
         sun: Vec3::ONE,
         fog: Vec2::ZERO,
         fog_color: Vec3::ZERO,
+        city_air: Vec3::ZERO,
     };
 }
 
@@ -566,6 +574,7 @@ impl SkyLook {
             sun: self.sun,
             fog: self.fog,
             fog_color: self.fog_color,
+            city_air: self.city_air,
         };
         if let Ok(mut air) = AIR_NOW.write()
             && *air != now
@@ -589,6 +598,7 @@ impl Default for SkyLook {
             sun: Vec3::ONE,
             fog: Vec2::ZERO,
             fog_color: Vec3::ZERO,
+            city_air: Vec3::ZERO,
         }
     }
 }
@@ -666,6 +676,7 @@ pub fn dome_air(
     sky.atmosphere.w = mie * look.mie;
     sky.scatter = look.scatter;
     sky.sun = sun.extend(radiance);
+    sky.city = look.city_air.extend(0.0);
 }
 
 /// The dome's normalized scale height (the air's density falls by e over
@@ -736,6 +747,7 @@ fn spawn_atmosphere(
         ),
         sun: sun.extend(CLEAR_SUN),
         scatter: TENEBRIS_SCATTER,
+        city: Vec4::ZERO,
     };
     apply_weather(&mut parameters, &weather_settings, &weather);
     let material = materials.add(SkyMaterial { parameters });
@@ -891,6 +903,7 @@ mod tests {
                     atmosphere: Vec4::ZERO,
                     sun: Vec4::ZERO,
                     scatter: Vec4::ZERO,
+                    city: Vec4::ZERO,
                 },
             });
         let shell = app

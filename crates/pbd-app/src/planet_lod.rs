@@ -50,7 +50,15 @@ pub fn fine_levels() -> [u8; 4] {
 }
 /// Room for the largest base any carried world has: its base level's
 /// cell count, `10 * 4^L + 2` (`intro-cutscene` 23x).
+///
+/// `PBD_OWN_BASE_ONLY` (a capture instrument for a software renderer)
+/// leaves room for the launched world's own base alone: a base level 9
+/// world's cells are 226 MB in one buffer, past lavapipe's 128 MB binding
+/// limit, and a capture that never leaves its world needs none of it.
 pub fn base_capacity() -> u32 {
+    if std::env::var_os("PBD_OWN_BASE_ONLY").is_some() {
+        return 0;
+    }
     let level = super::terrain::largest_finest_level() - 4;
     pbd_core::cell_key::point_count(level) as u32
 }
@@ -3539,8 +3547,18 @@ mod landing_replay {
         let dry: Vec<usize> = (0..set.levels[3].len())
             .filter(|&record| {
                 let slot = set.columns.slots[record];
+                // Dry, and no river's bank or levee within 12 m: a dig there
+                // lets its water out, which a tier built from cold settles
+                // and an applied edit leaves to the liquid rule's ticks.
                 slot != usize::MAX
                     && set.columns.gpu_records()[slot].more[3] & column::RIM_BIT == 0
+                    && pbd_core::rivers::beside(
+                        crate::planet::terrain::terrain_config(),
+                        Vec3::from_slice(&set.levels[3][record].direction_height[..3])
+                            .normalize_or(Vec3::Y),
+                        12.0,
+                    )
+                    .is_none()
                     && set.columns.column(record).is_some_and(|c| {
                         c.surface().is_some_and(|top| {
                             c.material(top + 1) == Material::Air

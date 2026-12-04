@@ -57,6 +57,12 @@ pub struct RiverSettings {
     /// from its spring, carried down every reach and across every
     /// confluence, in place of each point's own clamp.
     pub downhill: bool,
+    /// A river ends only at the open sea (generator version 17,
+    /// `rivers-reach-the-sea`): sea-level water that land shuts in is a lake
+    /// the river runs through and out of, at the sea's level from there on;
+    /// and its mouth comes down to the sea's level, runs straight into the
+    /// sea cell it ends at, and raises no bank over ground under the sea.
+    pub to_sea: bool,
 }
 
 impl RiverSettings {
@@ -70,6 +76,7 @@ impl RiverSettings {
         meander_m: 7.0,
         rim_m: 2.9,
         downhill: false,
+        to_sea: false,
     };
 
     /// Version 11 (`river-downhill`): version 8's rivers, never running
@@ -78,7 +85,24 @@ impl RiverSettings {
         downhill: true,
         ..Self::V8
     };
+
+    /// Version 17 (`rivers-reach-the-sea`): version 11's rivers, every one
+    /// of them reaching the open sea.
+    pub const V17: Self = Self {
+        to_sea: true,
+        ..Self::V11
+    };
 }
+
+/// The spacing of the grid a mouth's water is flooded on, metres: half a
+/// cell (`rivers-reach-the-sea` design 2).
+pub(crate) const FLOOD_STEP_M: f32 = 1.4;
+/// Ground this far under the sea's level, whole metres, is the open sea: a
+/// noise channel's bed is 3 m under, a river's 2 m.
+pub(crate) const FLOOD_DEEP_M: i32 = -6;
+/// A flood this many columns wide without meeting deep water is a body of
+/// water of its own, called the sea (about 40 hectares).
+pub(crate) const FLOOD_CAP: usize = 200_000;
 
 /// The spacing a sheet's levels fall by, metres: one cell.
 const CELL_M: f32 = 2.833;
@@ -135,6 +159,10 @@ pub struct RiverMap {
     /// its downstream cell's, whole metres over sea level; non-increasing
     /// along the reach and from reach to reach. Empty otherwise.
     ceilings: std::collections::HashMap<u32, [i32; CEILING_SAMPLES]>,
+    /// Under `to_sea` (`rivers-reach-the-sea` design 5.4): the highest water
+    /// in or falling into each river cell's reach, whole metres over sea
+    /// level, which its levee stands a layer over. Empty otherwise.
+    levees: std::collections::HashMap<u32, i32>,
 }
 
 /// How many points along a reach its water's ceiling is sampled at.
@@ -217,6 +245,7 @@ impl RiverMap {
             ],
             near: Vec::new(),
             ceilings: Default::default(),
+            levees: Default::default(),
         };
         let ground = TerrainConfig {
             rivers: None,
@@ -235,16 +264,87 @@ impl RiverMap {
                 });
             }
         });
+        let mut lake = vec![false; width * height];
+        map.drain(&alt, &lake, sea, settings);
+        if settings.to_sea {
+            // A river ends only at the open sea (`rivers-reach-the-sea`
+            // design 5.1): the sea cell each mouth ends at is proven by a
+            // flood of the ground without rivers, and one that land shuts in
+            // is a lake, land to the next flood. Until every mouth's is
+            // proven.
+            let mut proven = vec![false; width * height];
+            for _ in 0..64 {
+                let mut ends: Vec<usize> = map
+                    .rivers()
+                    .filter_map(|k| map.down(k))
+                    .filter(|&d| !map.nodes[d].river && !proven[d])
+                    .collect();
+                ends.sort_unstable();
+                ends.dedup();
+                if ends.is_empty() {
+                    break;
+                }
+                let mut found: Vec<Option<Vec<usize>>> = vec![None; ends.len()];
+                let chunk = ends.len().div_ceil(threads.max(1)).max(1);
+                std::thread::scope(|scope| {
+                    for (ends, found) in ends.chunks(chunk).zip(found.chunks_mut(chunk)) {
+                        let (map, ground, alt) = (&map, &ground, &alt);
+                        scope.spawn(move || {
+                            for (&d, f) in ends.iter().zip(found) {
+                                *f = map.shut_in(ground, alt, d);
+                            }
+                        });
+                    }
+                });
+                let mut any = false;
+                for (&d, f) in ends.iter().zip(found) {
+                    match f {
+                        None => proven[d] = true,
+                        Some(cells) => {
+                            for k in cells {
+                                any |= !lake[k];
+                                lake[k] = true;
+                            }
+                        }
+                    }
+                }
+                if !any {
+                    break;
+                }
+                map.drain(&alt, &lake, sea, settings);
+            }
+        }
+        map.fill_near();
+        if settings.downhill {
+            map.fill_ceilings(cfg, settings, threads);
+        }
+        map
+    }
+
+    /// The drainage of the lattice's ground `alt`: the priority flood from
+    /// every sea cell (a cell under the sea's level that is no `lake`), each
+    /// land cell's way down, and which cells are river.
+    fn drain(&mut self, alt: &[f32], lake: &[bool], sea: f32, settings: &RiverSettings) {
+        let (width, height) = (self.width, self.height);
+        for node in &mut self.nodes {
+            *node = Node {
+                down: NONE,
+                river: false,
+                level: 0,
+                drop: 0,
+                half_width: 0.0,
+            };
+        }
+        let map = self;
+        let is_sea = |k: usize| alt[k] < sea && !lake[k];
         // The priority flood, in a fixed order: the spill in millimetres,
         // then the index.
         let key = |m: f32| (m * 1000.0).round() as i64;
         let mut spill = vec![f32::NAN; width * height];
         let mut heap = BinaryHeap::new();
-        for (k, &a) in alt.iter().enumerate() {
-            if a < sea {
-                spill[k] = sea;
-                heap.push(Reverse((key(sea), k as u32)));
-            }
+        for k in (0..alt.len()).filter(|&k| is_sea(k)) {
+            spill[k] = sea;
+            heap.push(Reverse((key(sea), k as u32)));
         }
         let mut order = Vec::with_capacity(width * height);
         let mut done = vec![false; width * height];
@@ -279,10 +379,8 @@ impl RiverMap {
             }
         }
         // Sea cells drain nowhere.
-        for (k, &a) in alt.iter().enumerate() {
-            if a < sea {
-                map.nodes[k].down = NONE;
-            }
+        for k in (0..alt.len()).filter(|&k| is_sea(k)) {
+            map.nodes[k].down = NONE;
         }
         // What drains through each cell: upstream first.
         let mut catchment = vec![1u32; width * height];
@@ -295,7 +393,7 @@ impl RiverMap {
         for &k in &order {
             let node = &mut map.nodes[k];
             node.level = ((spill[k] - sea).floor() as i32 - 1).max(0);
-            node.river = alt[k] >= sea
+            node.river = !is_sea(k)
                 && catchment[k] >= settings.min_catchment
                 && spill[k] < sea + settings.max_spring_m;
             // A stream at its spring, a metre and a half wider each time
@@ -304,6 +402,20 @@ impl RiverMap {
                 .max(1.0)
                 .log2();
             node.half_width = (settings.half_width_m + 1.5 * grown).min(settings.max_half_width_m);
+        }
+        if settings.to_sea {
+            // From a lake on a river stands at the sea's level
+            // (`rivers-reach-the-sea` design 5.2): upstream first.
+            let mut low = vec![false; width * height];
+            for &k in order.iter().rev() {
+                if (lake[k] && map.nodes[k].river) || low[k] {
+                    map.nodes[k].level = 0;
+                    let down = map.nodes[k].down;
+                    if down != NONE {
+                        low[down as usize] = true;
+                    }
+                }
+            }
         }
         // The sea cell a river runs into is part of its mouth.
         for k in 0..width * height {
@@ -316,11 +428,57 @@ impl RiverMap {
                 }
             }
         }
-        map.fill_near();
-        if settings.downhill {
-            map.fill_ceilings(cfg, settings, threads);
+    }
+
+    /// Whether the sea-level water at sea cell `d` is shut in by land
+    /// (`rivers-reach-the-sea` design 5.1): the ground without rivers
+    /// flooded from its centre on a [`FLOOD_STEP_M`] grid, through its four
+    /// neighbours, until it meets ground [`FLOOD_DEEP_M`] under the sea or
+    /// has covered [`FLOOD_CAP`] columns. `None` when it joins the open sea;
+    /// otherwise the lattice's cells under the sea whose centres the flood
+    /// covered, `d` among them, in rising order.
+    fn shut_in(&self, ground: &TerrainConfig, alt: &[f32], d: usize) -> Option<Vec<usize>> {
+        let sea = ground.sea_level_m;
+        let origin = self.centre(d);
+        let east = Vec3::Y.cross(origin).normalize_or(Vec3::X);
+        let north = origin.cross(east);
+        let s = FLOOD_STEP_M / ground.radius_m;
+        let dir = |(i, j): (i32, i32)| {
+            (origin + east * (i as f32 * s) + north * (j as f32 * s)).normalize()
+        };
+        let floor = |at: (i32, i32)| {
+            (planet_gen::surface_altitude(ground, dir(at)).floor() - sea.round()) as i32
+        };
+        let mut seen = std::collections::HashSet::from([(0, 0)]);
+        let mut queue = std::collections::VecDeque::from([(0, 0)]);
+        let mut cells = std::collections::BTreeSet::from([d]);
+        while let Some(at) = queue.pop_front() {
+            let f = floor(at);
+            if f >= 0 {
+                continue;
+            }
+            if f <= FLOOD_DEEP_M || seen.len() > FLOOD_CAP {
+                return None;
+            }
+            let (ci, cj) = self.cell_of(dir(at));
+            if let Some(k) = self.index(ci, cj)
+                && alt[k] < sea
+                && !cells.contains(&k)
+            {
+                let v = (self.centre(k) - origin * self.centre(k).dot(origin)) / s;
+                let c = (v.dot(east).round() as i32, v.dot(north).round() as i32);
+                if c == at {
+                    cells.insert(k);
+                }
+            }
+            for (di, dj) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
+                let next = (at.0 + di, at.1 + dj);
+                if seen.insert(next) {
+                    queue.push_back(next);
+                }
+            }
         }
-        map
+        Some(cells.into_iter().collect())
     }
 
     /// The water's ceiling along every river's reach (`river-downhill`
@@ -349,7 +507,8 @@ impl RiverMap {
                 let wander =
                     (planet_gen::noise01(cfg.seed ^ MEANDER_SALT, on, cfg.scale_of(60.0), 2) - 0.5)
                         * 2.0
-                        * settings.meander_m;
+                        * settings.meander_m
+                        * self.wander_share(settings, k, t);
                 let side = on.cross(dir).normalize_or_zero();
                 let centre = (on + side * (wander / cfg.radius_m)).normalize_or(on);
                 let east = Vec3::Y.cross(centre).normalize_or(Vec3::X);
@@ -397,6 +556,19 @@ impl RiverMap {
         let mut ready: Vec<usize> = (0..rivers.len()).filter(|&i| feeders[i] == 0).collect();
         // In a fixed order, so the table is the same however it is reached.
         ready.sort_unstable_by_key(|&i| rivers[i]);
+        if settings.to_sea {
+            // A mouth comes down to the sea's level in its last stretch
+            // (`rivers-reach-the-sea` design 5.2).
+            for (i, c) in clamps.iter_mut().enumerate() {
+                if down_of(i).is_none() {
+                    // Two samples, 10 m of a 42 m reach: the levee's rule
+                    // reads two cells up the river ([`Self::at_sea_level`]).
+                    for s in &mut c[CEILING_SAMPLES - 2..] {
+                        *s = (*s).min(0);
+                    }
+                }
+            }
+        }
         let mut incoming = vec![i32::MAX; rivers.len()];
         let mut ceilings = std::collections::HashMap::with_capacity(rivers.len());
         while let Some(i) = ready.pop() {
@@ -433,7 +605,35 @@ impl RiverMap {
                 c[CEILING_SAMPLES - 1] = c[CEILING_SAMPLES - 1].min(first);
             }
         }
+        if settings.to_sea {
+            // Each reach's levee: over its own water at its highest (its
+            // start) and its feeders'.
+            let mut levees: std::collections::HashMap<u32, i32> =
+                ceilings.iter().map(|(&k, c)| (k, c[0].max(0))).collect();
+            for i in 0..rivers.len() {
+                let (Some(d), Some(c)) = (down_of(i), ceilings.get(&(rivers[i] as u32))) else {
+                    continue;
+                };
+                if let Some(l) = levees.get_mut(&(rivers[d] as u32)) {
+                    *l = (*l).max(c[0]);
+                }
+            }
+            self.levees = levees;
+        }
         self.ceilings = ceilings;
+    }
+
+    /// How much of its wander a river's line keeps `t` of the way down river
+    /// cell `k`'s reach: all of it, but under `to_sea` a mouth's reach eases
+    /// to none at its end, so the channel ends on the sea cell's centre
+    /// (`rivers-reach-the-sea` design 5.3).
+    fn wander_share(&self, settings: &RiverSettings, k: usize, t: f32) -> f32 {
+        let down = self.nodes[k].down;
+        if settings.to_sea && down != NONE && !self.nodes[down as usize].river {
+            1.0 - t.clamp(0.0, 1.0)
+        } else {
+            1.0
+        }
     }
 
     /// The water's ceiling where `here` is (`river-downhill`), whole metres
@@ -443,6 +643,40 @@ impl RiverMap {
         let c = self.ceilings.get(&here.node)?;
         let i = ((here.t * CEILING_SAMPLES as f32) as usize).min(CEILING_SAMPLES - 1);
         Some(c[i])
+    }
+
+    /// The highest river water at `d` in the reach `here` and within two
+    /// cells up the river from it, whole metres over sea level: what a levee
+    /// over ground under the sea has to hold (`rivers-reach-the-sea` design
+    /// 5.4). Not over the sea's level where the river has come down to it;
+    /// over it at a fall's foot. `None` without ceilings.
+    fn water_near(
+        &self,
+        cfg: &TerrainConfig,
+        settings: &RiverSettings,
+        here: &RiverHere,
+        d: Vec3,
+    ) -> Option<i32> {
+        let mut top = self.ceiling(here)?;
+        if here.t >= 1.0 {
+            // At and past a reach's end: its last water.
+            return Some(top);
+        }
+        if here.along_m < 2.0 * CELL_M {
+            // By the reach's start, whatever falls into it.
+            top = top.max(self.levees.get(&here.node).copied().unwrap_or(top));
+        }
+        for n in 1..=2 {
+            let at = (d.normalize_or(Vec3::Y) + here.upstream * (n as f32 * CELL_M / cfg.radius_m))
+                .normalize();
+            if let Some(c) = self
+                .at_widened(cfg, settings, at, LEVEE_M + LEVEE_FOOT_M + CELL_M)
+                .and_then(|up| self.ceiling(&up))
+            {
+                top = top.max(c);
+            }
+        }
+        Some(top)
     }
 
     /// The near-river mask from the nodes.
@@ -510,6 +744,7 @@ impl RiverMap {
                 .collect(),
             near: Vec::new(),
             ceilings: Default::default(),
+            levees: Default::default(),
         };
         map.fill_near();
         Some(map)
@@ -575,7 +810,8 @@ impl RiverMap {
                     (planet_gen::noise01(cfg.seed ^ MEANDER_SALT, on_line, cfg.scale_of(60.0), 2)
                         - 0.5)
                         * 2.0
-                        * settings.meander_m;
+                        * settings.meander_m
+                        * self.wander_share(settings, k, t);
                 let q = (-closest - side * wander).length();
                 let reach = node.half_width + settings.bank_m + extra;
                 if q < reach && q - node.half_width < best_q {
@@ -923,6 +1159,32 @@ fn carve_near(cfg: &TerrainConfig, settings: &RiverSettings, d: Vec3, base: f32)
     let Some(here) = map(cfg, settings).at_widened(cfg, settings, d, LEVEE_M + LEVEE_FOOT_M) else {
         return base;
     };
+    let carved = carve_valley(cfg, settings, &here, d, base);
+    if settings.to_sea
+        && base < cfg.sea_level_m
+        && let Some(top) = map(cfg, settings).water_near(cfg, settings, &here, d)
+    {
+        // Over ground that is under the sea (`rivers-reach-the-sea` design
+        // 5.4): no bank or levee where the river is at the sea's level, so
+        // no bar across a mouth; and at a fall's foot, where the river is
+        // still over the sea, one a layer over that water and no higher, or
+        // it would run out over the shallows.
+        if top <= 0 {
+            return carved.min(base);
+        }
+        return carved.min(base.max(cfg.sea_level_m + (top + 1) as f32 + 0.01));
+    }
+    carved
+}
+
+/// [`carve_near`]'s valley and levee, in the reach `here`.
+fn carve_valley(
+    cfg: &TerrainConfig,
+    settings: &RiverSettings,
+    here: &RiverHere,
+    d: Vec3,
+    base: f32,
+) -> f32 {
     if here.across_m >= here.half_width_m + settings.bank_m {
         // A levee round the valley, as high as any water in the valley near
         // it (its reach's level, and the reach above where it falls in),
@@ -931,9 +1193,9 @@ fn carve_near(cfg: &TerrainConfig, settings: &RiverSettings, d: Vec3, base: f32)
         // Flat for its width, then down at one in one to the ground: never
         // a wall a coarse tier's seam cannot close.
         let past = here.across_m - here.half_width_m - settings.bank_m - LEVEE_M;
-        return base.max(levee_m(cfg, &here) - past.max(0.0));
+        return base.max(levee_m(cfg, settings, here) - past.max(0.0));
     }
-    let top = top_of(cfg, settings, map(cfg, settings), &here, d, base);
+    let top = top_of(cfg, settings, map(cfg, settings), here, d, base);
     let water = cfg.sea_level_m + top as f32;
     // Under a fall of three layers or more, a plunge pool: two layers deeper
     // for two cells downstream of the step (M25's river tab).
@@ -960,7 +1222,7 @@ fn carve_near(cfg: &TerrainConfig, settings: &RiverSettings, d: Vec3, base: f32)
     // tier's walls can reach (the seam report's slits).
     // The banks rise to the levee where it stands over the ground, so the
     // valley meets it without a step.
-    let rim = base.max(levee_m(cfg, &here));
+    let rim = base.max(levee_m(cfg, settings, here));
     (bed + (rim - bed) * t).min(rim)
 }
 
@@ -985,7 +1247,14 @@ fn top_of(
 
 /// The levee's top round a reach, metres over the radius: a layer over its
 /// water and the fall into it.
-fn levee_m(cfg: &TerrainConfig, here: &RiverHere) -> f32 {
+fn levee_m(cfg: &TerrainConfig, settings: &RiverSettings, here: &RiverHere) -> f32 {
+    // Under `to_sea`, over the reach's own water (`rivers-reach-the-sea`
+    // design 5.4), which in a hollow is far under the lattice's level.
+    if settings.to_sea
+        && let Some(&top) = map(cfg, settings).levees.get(&here.node)
+    {
+        return cfg.sea_level_m + (top + 1) as f32 + 0.01;
+    }
     cfg.sea_level_m + (here.level + here.drop + 1) as f32 + 0.01
 }
 
@@ -1146,6 +1415,9 @@ pub fn rimmed(cfg: &TerrainConfig, d: Vec3, surface_m: f32) -> bool {
 }
 
 #[cfg(test)]
+mod mouths;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -1156,10 +1428,18 @@ mod tests {
     /// A river's course runs from a source no river feeds, down cells each
     /// draining into the next, to the sea; and it passes the cell it was
     /// asked about (`river-cache` design 8). The owner's river at 20.885
-    /// -6.393 is 1.6 km long.
+    /// -6.393 is 1.6 km long on version 16, where it ends in a pool that
+    /// land shuts in; on version 17 it runs on to the open sea, 2.2 km
+    /// (`rivers-reach-the-sea`).
     #[test]
     fn a_course_runs_from_its_source_to_the_sea() {
-        let cfg = TerrainConfig::for_version(crate::terrain::GENERATOR_VERSION).unwrap();
+        for (version, metres_in) in [(16, 1_400.0..1_800.0), (17, 2_000.0..2_400.0)] {
+            a_course_of(version, metres_in);
+        }
+    }
+
+    fn a_course_of(version: u32, metres_in: std::ops::Range<f32>) {
+        let cfg = TerrainConfig::for_version(version).unwrap();
         let settings = cfg.rivers.expect("rivers");
         let map = map(&cfg, &settings);
         let d = crate::geo::direction(crate::geo::LatLon {
@@ -1179,7 +1459,7 @@ mod tests {
             .windows(2)
             .map(|w| w[0].centre.angle_between(w[1].centre) * cfg.radius_m)
             .sum();
-        assert!((1_400.0..1_800.0).contains(&metres), "{metres} m");
+        assert!(metres_in.contains(&metres), "version {version}: {metres} m");
         let nearest = course
             .iter()
             .map(|s| s.centre.angle_between(d) * cfg.radius_m)

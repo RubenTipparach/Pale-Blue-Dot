@@ -7,6 +7,14 @@ wood)"). The mockup is M20's AUTOMATION tab
 (G15 to G18, G24) are folded in (design 15); the game code starts after this
 write-up.
 
+**Phase 4 is mechanical only (owner, 2026-12-04):** "Move electromagnetic
+energy to phase 5. And the wires and pylons with it. ... Phase 4 only
+mechanical energy". Design 18 has each piece: the belt stays, driven by a
+shaft (recommendation taken, ask only with screenshots); the saw bench runs
+on a shaft; the daylight switch, the lever and the electric fence wait for
+phase 5 behind `assets/config/phases.ron`, built and kept. Where the text
+below says motor, line or electric, read it with design 18.
+
 ## Why
 
 The owner, 2026-11-29, verbatim:

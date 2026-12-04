@@ -4,8 +4,14 @@
 // sized in metres was a third of a pixel for most stars and winked on and
 // off as the sky turned; sized in pixels it covers the same pixels at any
 // resolution or render scale, and its light is carried in the intensity.
-#import bevy_pbr::mesh_functions::{get_world_from_local, mesh_position_local_to_world}
-#import bevy_pbr::view_transformations::position_world_to_clip
+//
+// The field is at infinity (`intro-cutscene` design 53, the owner: "background
+// stars should render as a projection behind every other render objects"):
+// a star is a direction, turned by the field's rotation alone and projected
+// with w = 0, so no translation (the eye's, a rebase's, the mesh's) moves it
+// on screen, and it lies on the far plane, depth 0 in Bevy's reverse-z, behind
+// every drawn thing. Only the camera's rotation and the field's turn move it.
+#import bevy_pbr::mesh_functions::get_world_from_local
 #import bevy_pbr::mesh_view_bindings::view
 
 struct Vertex {
@@ -23,14 +29,26 @@ struct VertexOutput {
     @location(2) sigma: f32,
 }
 
+// ---- star_clip
+// A star's clip position: its local place taken as a direction, turned by the
+// field's rotation (`field`, the mesh's world-from-local without its
+// translation), projected at infinity (w = 0) and moved `corner` pixels on a
+// `viewport` of that size; on the far plane (z 0).
+fn star_clip(clip_from_world: mat4x4<f32>, field: mat3x3<f32>, local: vec3<f32>,
+    corner: vec2<f32>, viewport: vec2<f32>) -> vec4<f32> {
+    let dir = field*normalize(local);
+    let clip = clip_from_world*vec4<f32>(dir, 0.0);
+    return vec4<f32>(clip.xy + corner*2.0/viewport*clip.w, 0.0, clip.w);
+}
+// ---- end star_clip
+
 @vertex
 fn vertex(v: Vertex) -> VertexOutput {
-    let world_from_local = get_world_from_local(v.instance_index);
-    let world = mesh_position_local_to_world(world_from_local, vec4<f32>(v.position, 1.0));
-    var clip = position_world_to_clip(world.xyz);
-    clip = vec4<f32>(clip.xy + v.corner*2.0/view.viewport.zw*clip.w, clip.zw);
+    let m = get_world_from_local(v.instance_index);
+    let field = mat3x3<f32>(m[0].xyz, m[1].xyz, m[2].xyz);
     var out: VertexOutput;
-    out.clip_position = clip;
+    out.clip_position = star_clip(view.clip_from_world, field, v.position, v.corner,
+        view.viewport.zw);
     out.at = v.corner;
     out.sigma = max(abs(v.corner.x)/3.0, 1e-3);
     out.color = v.color;

@@ -89,6 +89,10 @@ struct Look {
     sun: (f32, f32, f32),
     #[serde(default)]
     fog: Option<(f32, f32, (f32, f32, f32))>,
+    /// A lit city's glow at night in its air and under its clouds, RGB
+    /// (`intro-cutscene` design 52); none when not named.
+    #[serde(default)]
+    city_air: Option<(f32, f32, f32)>,
 }
 
 fn ones() -> (f32, f32, f32) {
@@ -144,6 +148,9 @@ impl Look {
             fog_color: self
                 .fog
                 .map_or(Vec3::ZERO, |(_, _, c)| Vec3::new(c.0, c.1, c.2)),
+            city_air: self
+                .city_air
+                .map_or(Vec3::ZERO, |c| Vec3::new(c.0, c.1, c.2)),
         }
     }
 }

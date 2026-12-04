@@ -289,6 +289,10 @@ fn station_drive(
         {
             Some(Drive::Electric)
         }
+        // A grinder or a mixer a shaft drives runs at its shaft network's
+        // share (`early-automation` design 18), read as any powered
+        // station's is.
+        Some(crate::power::Driven::Shaft(_)) => Some(Drive::Electric),
         _ => auto::drive_of(st.material),
     };
     match drive {

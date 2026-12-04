@@ -286,7 +286,9 @@ pub fn river_channel(cfg: &TerrainConfig, direction: Vec3) -> f32 {
 ///
 /// Bits 17 to 23 are the mountains' (`mountain-ground`): the tree line's
 /// thinning and krummholz (version 15, `pbd_core::flora::TREE_LINE_SHIFT`),
-/// and the draw-time scree and flat bits (every world).
+/// and the draw-time scree and flat bits (every world). Off the mountains
+/// they are a forest edge's band (`intro-cutscene` design 58,
+/// `pbd_core::forest_edge`): its density level and its other side's biome.
 pub fn surface_code(direction: Vec3, height: f32) -> u32 {
     let d = direction.normalize_or(Vec3::Y);
     let cfg = terrain_config();
@@ -305,7 +307,16 @@ pub fn surface_code(direction: Vec3, height: f32) -> u32 {
     // relief (every world), on a Mountains cell only.
     let (thin, krummholz) = pbd_core::mountain::tree_line(cfg, height, biome);
     let relief = pbd_core::mountain::draw_relief(cfg, d, height, biome);
+    // `intro-cutscene` design 58: a forest edge's band, off the mountains
+    // (bits 17 to 23 are the mountains' there); not on a beach's back,
+    // whose trees are the beach's.
+    let band = if back {
+        0
+    } else {
+        pbd_core::forest_edge::word_bits(cfg, d, height, biome)
+    };
     material_index(d, height, biome)
+        | band
         | thin << pbd_core::flora::TREE_LINE_SHIFT
         | u32::from(krummholz) << pbd_core::flora::KRUMMHOLZ_BIT
         | u32::from(relief.scree) << pbd_core::flora::SCREE_BIT
