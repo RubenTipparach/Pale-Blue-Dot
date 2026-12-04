@@ -117,12 +117,14 @@ fn follow(
             (Some(a), Some(b)) => a.angle_between(b) * planet_radius(),
             _ => f32::MAX,
         };
+        let pieces = super::super::bot_build::route_pieces();
         let world = pbd_core::bot_plan::dry::World {
             solid: &solid,
             water: &water,
             neighbours: &pbd_core::roads::neighbours,
             across_m: &across,
             reach_m: 4.0,
+            pieces: &pieces,
         };
         match pbd_core::bot_plan::dry::walk_path(&world, here, stand, &[], 12) {
             Some(path) => {

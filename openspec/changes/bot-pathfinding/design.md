@@ -404,3 +404,31 @@ the checklist on screen; F3 shows no frame over 16.7 ms from the bot.
   only with screenshots).
 - The checklist in the console readout, not on the game screen (notes stay
   out of the game). Recommendation taken (ask only with screenshots).
+
+## 9. The route model sees built pieces (found 2026-12-04)
+
+`Build("shipyard")` on `yard-cp` stalled at step 2, the caisson gate, three
+runs out of three. The gate itself was never the problem: measured from the
+bot's own aim, `can_place` allowed it and F offers it from within reach
+(5 m) of its stand. The bot never got nearer than 12.2 m. Each run ended on
+`BOT_STUCK step=route ... from 1326179871/146 into 1326175775/137 ... here
+Air over Air`: the bot stood on a built piece where the terrain reads air,
+and the route asked for a move the walk's collision with the pieces refused.
+
+The route model's world (`solid`, `water`) read terrain materials only, so
+the dock walls, the dock floor, the scaffolding and the gate did not exist
+for it: it planned through walls and stood the bot on nothing.
+
+Fix, one definition shared by the dry run, the stands and the walk's
+route:
+- `dry::PieceBlocks::of(built pieces)`: every built piece's
+  `Shape::filled_blocks` (the same blocks the dry run marks solid after
+  building a piece, and the same ones "Stand clear" checks), plus a yard's
+  scaffolding block (staging is stood on), as solid; and every built edge
+  piece (a wall with no doorway, a yard's dock wall or gate) as a barrier between
+  its two cells over the layers it stands through (a storey; a dock wall
+  and a gate from their layer to the coping).
+- `World` carries it; `Sim::open` reads its blocks as solid, and a move
+  between two cells is refused where a barrier stands at the feet's or the
+  head's layer.
+- Test: `a_route_never_crosses_a_built_wall_and_stands_on_a_built_floor`.

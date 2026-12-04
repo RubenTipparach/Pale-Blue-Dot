@@ -90,6 +90,34 @@ pub fn plan_stand() -> Option<[(u32, u16, Vec3); 2]> {
     STAND.lock().ok().and_then(|n| *n)
 }
 
+/// The built pieces as the route model meets them, with how many pieces
+/// they were made from (bot-pathfinding 9).
+static ROUTE_PIECES: Mutex<Option<(usize, std::sync::Arc<pbd_core::bot_plan::dry::PieceBlocks>)>> =
+    Mutex::new(None);
+
+fn route_pieces_for(
+    built: &BTreeMap<u64, pbd_core::building::Piece>,
+) -> std::sync::Arc<pbd_core::bot_plan::dry::PieceBlocks> {
+    let mut cached = ROUTE_PIECES.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some((n, b)) = cached.as_ref()
+        && *n == built.len()
+    {
+        return b.clone();
+    }
+    let b = std::sync::Arc::new(pbd_core::bot_plan::dry::PieceBlocks::of(built.values()));
+    *cached = Some((built.len(), b.clone()));
+    b
+}
+
+/// The built pieces for the walk's route, as the plan last saw them.
+pub fn route_pieces() -> std::sync::Arc<pbd_core::bot_plan::dry::PieceBlocks> {
+    ROUTE_PIECES
+        .lock()
+        .ok()
+        .and_then(|c| c.as_ref().map(|(_, b)| b.clone()))
+        .unwrap_or_default()
+}
+
 fn stand_of(piece: &pbd_core::building::Piece) -> Option<[(u32, u16, Vec3); 2]> {
     let pbd_core::building::Shape::Yard {
         cell,
@@ -242,6 +270,9 @@ pub fn plan_and_watch(
         return;
     };
     let now = time.elapsed_secs();
+    // The built pieces as the route model meets them, for the dry run here
+    // and the walk's route (bot-pathfinding 9); remade when a piece lands.
+    let blocks = route_pieces_for(&builds.pieces);
     // The site with a supply crate whose job this is (a yard for "shipyard").
     let Some((id, shown, supply)) = sites.by_id.iter().find_map(|(id, shown)| {
         let fits = goal != "shipyard" || shown.body.shipyard.is_some();
@@ -322,6 +353,7 @@ pub fn plan_and_watch(
                     neighbours: &pbd_core::roads::neighbours,
                     across_m: &across,
                     reach_m: data.tun.reach_m,
+                    pieces: &blocks,
                 };
                 // The climbs out of the basin, planned as steps, then the
                 // whole plan checked.

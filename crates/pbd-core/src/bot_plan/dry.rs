@@ -33,6 +33,78 @@ pub struct World<'a> {
     pub across_m: &'a dyn Fn(u32, u32) -> f32,
     /// How far F reaches from the eye, m.
     pub reach_m: f32,
+    /// The built pieces, as the walk meets them.
+    pub pieces: &'a PieceBlocks,
+}
+
+/// The built pieces as the route model meets them (bot-pathfinding 9): the
+/// blocks they fill, solid, and the edges they wall off. One definition for
+/// the dry run, the stands and the walk's route.
+#[derive(Clone, Debug, Default)]
+pub struct PieceBlocks {
+    solid: BTreeSet<Block>,
+    /// (lower cell, higher cell) to the layers walled between them.
+    walls: BTreeMap<(u32, u32), BTreeSet<u16>>,
+}
+
+impl PieceBlocks {
+    pub fn of<'p>(built: impl IntoIterator<Item = &'p Piece>) -> Self {
+        use crate::building::Shape;
+        use crate::building::shipyard::Part;
+        let mut out = Self::default();
+        // A dock wall and a gate stand from their layer to the coping, as
+        // `cut_yard` cuts them.
+        let coping =
+            crate::building::shipyard::shipped().map_or(8, |p| p.basin_layers + p.coping_layers);
+        for p in built {
+            out.solid.extend(p.shape.filled_blocks());
+            let (a, b, from, to) = match p.shape {
+                Shape::Yard {
+                    cell,
+                    layer,
+                    part: Part::Scaffold,
+                    ..
+                } => {
+                    // Staging is stood on.
+                    out.solid.insert((cell, layer));
+                    continue;
+                }
+                Shape::Yard {
+                    cell,
+                    across,
+                    layer,
+                    part: Part::DockWall | Part::Gate,
+                } if across != cell => (cell, across, layer, layer + coping),
+                // A doorway is walked through; a door hung in it opens.
+                Shape::Wall {
+                    a,
+                    b,
+                    layer,
+                    opening,
+                } if opening != crate::building::Opening::Door => {
+                    (a, b, layer, layer + crate::building::STOREY - 1)
+                }
+                _ => continue,
+            };
+            out.walls
+                .entry((a.min(b), a.max(b)))
+                .or_default()
+                .extend(from..=to);
+        }
+        out
+    }
+
+    pub fn solid(&self, b: Block) -> bool {
+        self.solid.contains(&b)
+    }
+
+    /// Whether a body with its feet at `layer` is walled off between `a`
+    /// and `b` (the feet's or the head's layer).
+    pub fn walled(&self, a: u32, b: u32, layer: u16) -> bool {
+        self.walls
+            .get(&(a.min(b), a.max(b)))
+            .is_some_and(|ls| ls.contains(&layer) || ls.contains(&(layer + 1)))
+    }
 }
 
 /// A failing step and why.
@@ -57,7 +129,9 @@ struct Sim<'a, 'w> {
 
 impl Sim<'_, '_> {
     fn open(&self, b: Block) -> bool {
-        !self.placed.contains(&b) && (self.dug.contains(&b) || (self.world.solid)(b) == Some(false))
+        !self.placed.contains(&b)
+            && !self.world.pieces.solid(b)
+            && (self.dug.contains(&b) || (self.world.solid)(b) == Some(false))
     }
 
     /// Feet at `b`: open there and over the head, ground under it.
@@ -120,7 +194,7 @@ impl Sim<'_, '_> {
     fn moves(&self, (c, l): Block, area: &BTreeSet<u32>) -> Vec<Block> {
         let mut next = Vec::new();
         for n in (self.world.neighbours)(c) {
-            if !area.contains(&n) {
+            if !area.contains(&n) || self.world.pieces.walled(c, n, l) {
                 continue;
             }
             if self.standable((n, l)) {
@@ -150,7 +224,7 @@ impl Sim<'_, '_> {
         let mut queue = VecDeque::from([from]);
         while let Some((c, l)) = queue.pop_front() {
             for n in (self.world.neighbours)(c) {
-                if !area.contains(&n) {
+                if !area.contains(&n) || self.world.pieces.walled(c, n, l) {
                     continue;
                 }
                 let mut next = Vec::new();
@@ -627,6 +701,7 @@ mod stand_clear_tests {
             neighbours: &neighbours,
             across_m: &across,
             reach_m: 4.5,
+            pieces: &PieceBlocks::default(),
         };
         // A floor whose block is layer 5, the layer a walker stands in on
         // the ground; then a second floor over it.
@@ -654,5 +729,49 @@ mod stand_clear_tests {
             !low.shape.filled_blocks().contains(&(c, l))
                 && !low.shape.filled_blocks().contains(&(c, l + 1))
         );
+    }
+
+    /// bot-pathfinding 9: a built wall between two cells stops the route
+    /// model's walk, and a built piece's block is solid to it.
+    #[test]
+    fn a_route_never_crosses_a_built_wall_and_stands_on_a_built_floor() {
+        let solid = |(_, l): Block| Some(l < 5);
+        let water = |_: Block| false;
+        let neighbours = |c: u32| {
+            let mut n = Vec::new();
+            if c > 0 {
+                n.push(c - 1);
+            }
+            if c < 9 {
+                n.push(c + 1);
+            }
+            n
+        };
+        let across = |_: u32, _: u32| 2.8;
+        let wall = Piece::new(
+            "timber",
+            Shape::Wall {
+                a: 3,
+                b: 4,
+                layer: 5,
+                opening: crate::building::Opening::None,
+            },
+        );
+        let floor = Piece::new("timber", Shape::Floor { cell: 7, layer: 6 });
+        let none = PieceBlocks::default();
+        let built = PieceBlocks::of([&wall, &floor]);
+        let world = |pieces| World {
+            solid: &solid,
+            water: &water,
+            neighbours: &neighbours,
+            across_m: &across,
+            reach_m: 4.5,
+            pieces,
+        };
+        assert!(walk_path(&world(&none), (0, 5), (5, 5), &[0], 9).is_some());
+        assert!(walk_path(&world(&built), (0, 5), (5, 5), &[0], 9).is_none());
+        // The floor fills 7/5: nothing stands in it, and its top is stood on.
+        assert!(walk_path(&world(&built), (6, 5), (7, 5), &[6], 9).is_none());
+        assert!(walk_path(&world(&built), (6, 5), (7, 6), &[6], 9).is_some());
     }
 }
