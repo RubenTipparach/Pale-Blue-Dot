@@ -7,10 +7,15 @@ clippy in the cloud; screenshots are the desktop session's.
 
 ## 0. Before
 
-- [ ] 0.1 An app test that spawns the ship builder and the hangar on
+- [x] 0.1 An app test that spawns the ship builder and the hangar on
       `ui_kit::install_bare`, to settle whether `kit.nine(Set::Stone, "slot")`
       (`ship_builder.rs:159`, `:198`, `hangar_screen.rs:130`) panics on boot
       (design 3.1). If it does, fix it on its own, ahead of the cleanup.
+      Done: `UiKit::image` panics on a name the kit lacks and `slices.json`
+      has no `slot`, so the three calls now name `slot-idle`. The guard is a
+      test over every literal piece name in the code instead of one screen,
+      `ui_kit::tests::every_piece_the_code_names_is_in_the_kit` (fails on the
+      old `"slot"`, passes now).
 - [ ] 0.2 For the desktop session's screenshots, then the survey: a
       before-screenshot of every screen, at 1920 x 1080 (UI scale 2), by day,
       on the `fast` build, into `docs/screenshots/ui-cleanup/before/`, named:
