@@ -52,7 +52,7 @@ pub fn plan_next() -> Option<(Vec3, bool)> {
 /// Where the bot stands to strike the plan's next piece: an edge piece
 /// (a gate) from its `across` cell at its layer, inside the dug basin, not
 /// on the solid bank over it (run74, step 3).
-static STAND: Mutex<Option<Vec3>> = Mutex::new(None);
+static STAND: Mutex<Option<[(u32, u16, Vec3); 2]>> = Mutex::new(None);
 
 /// When the act reached the stand point of the piece in hand (the reach
 /// detector: F must offer the planned verb on it within `REACH_S`).
@@ -71,11 +71,14 @@ pub fn at_stand(there: bool) {
     }
 }
 
-pub fn plan_stand() -> Option<Vec3> {
+/// The two cells an edge piece can be struck from, at its layer: the act
+/// stands in the one that is open (run75: the gate's `across` was the
+/// solid bank, its own cell the dug basin).
+pub fn plan_stand() -> Option<[(u32, u16, Vec3); 2]> {
     STAND.lock().ok().and_then(|n| *n)
 }
 
-fn stand_of(piece: &pbd_core::building::Piece) -> Option<Vec3> {
+fn stand_of(piece: &pbd_core::building::Piece) -> Option<[(u32, u16, Vec3); 2]> {
     let pbd_core::building::Shape::Yard {
         cell, across, layer, ..
     } = piece.shape
@@ -85,8 +88,14 @@ fn stand_of(piece: &pbd_core::building::Piece) -> Option<Vec3> {
     if across == cell {
         return None;
     }
-    let d = pbd_core::cell_key::key_direction(across)?;
-    Some(d * (pbd_app::planet::planet_radius() + pbd_core::column::layer_altitude(usize::from(layer)) + 0.5))
+    let at = |k: u32| {
+        pbd_core::cell_key::key_direction(k).map(|d| {
+            d * (pbd_app::planet::planet_radius()
+                + pbd_core::column::layer_altitude(usize::from(layer))
+                + 0.5)
+        })
+    };
+    Some([(cell, layer, at(cell)?), (across, layer, at(across)?)])
 }
 
 fn set_next(next: Option<(Vec3, bool)>) {
@@ -412,7 +421,7 @@ pub fn plan_and_watch(
                 Some((_, verb, refused)) => format!("F offers {verb}, refused {refused:?}"),
             };
             let stand = plan_stand()
-                .map_or("its own place".to_string(), |v| format!("{:.1},{:.1},{:.1}", v.x, v.y, v.z));
+                .map_or("its own place".to_string(), |v| format!("{}/{} or {}/{}", v[0].0, v[0].1, v[1].0, v[1].1));
             let d = Diagnosis {
                 step: step.n,
                 act: describe(&step.act),

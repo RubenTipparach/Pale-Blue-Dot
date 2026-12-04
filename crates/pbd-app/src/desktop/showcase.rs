@@ -8715,7 +8715,14 @@ fn site(bot: &mut Bot, max_s: f32, s: &Sight, out: &mut Intent) -> Status {
     match bot.phase {
         0 => {
             // A planned edge piece is struck from its stand point (run74).
-            if let Some(stand) = super::bot_build::plan_stand() {
+            if let Some(stand) = super::bot_build::plan_stand().map(|two| {
+                // The open one of the two sides, at the piece's layer.
+                let open = |&(k, l, _): &(u32, u16, Vec3)| {
+                    digging::material_of(s.fine, s.save, (k, usize::from(l)))
+                        .is_none_or(|m| m == Material::Air || m.is_water())
+                };
+                two.iter().find(|c| open(c)).unwrap_or(&two[0]).2
+            }) {
                 let off = tangent(stand - s.feet, s.up).length();
                 let up = (stand - s.feet).dot(s.up);
                 // Reached in height too: the walk alone counts the ground's

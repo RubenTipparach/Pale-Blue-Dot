@@ -1463,3 +1463,8 @@ screenshots); how it looks and plays is the desktop session's (11.5).
       planned piece with the planned verb within 5 s. Otherwise BOT_STUCK
       (`prompt-mismatch`) names the stand point and what F showed. The 180 s
       no-change detector stays as the last net.
+  - **run75: the open side, not `across` (2026-12-04).** The gate's
+    `across` cell was the solid bank and its own cell the dug basin, so the
+    bot stood still on the bank's top, over its stand. The stand is now the
+    open side of the two at the piece's layer (air or water), read from the
+    world as it is.
