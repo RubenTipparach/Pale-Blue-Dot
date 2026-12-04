@@ -1048,6 +1048,13 @@ of it in a few seconds) and the pump drain the basin for free at
    pumping is the game's only way to drain until the shafts land. The
    shafts and gearboxes of `early-power` will connect to the pump house by
    setting its share; the powered path is proved through the interface.
+   **Built 2026-12-04 (`early-power` design 15.4 and 16.3):** a shaft or a
+   gearbox that meets the built pump house on any side, 1 to 3 layers over
+   its foot, makes it a consumer on that shaft network (2.0 kW while the
+   dock drains), and the host's power tick sets the pump's share from the
+   network's each world second; with nothing turning the shafts the share
+   is none and the hand works the pump as before. The panel says `Pump 85%`
+   or `By hand` while it drains.
 6. **Saves.** No `Works` variant is renamed; the dock's record is
    unchanged. The new rates are yard preset fields (data, not save), each
    `serde`-defaulted and validated above zero on a shipyard. A save left

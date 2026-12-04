@@ -108,7 +108,14 @@ impl Class {
             | Material::RollingMill
             | Material::GlassKiln
             | Material::TarKiln => Class::Stone,
-            Material::Loom => Class::Wood,
+            Material::Loom
+            | Material::WoodenShaft0
+            | Material::WoodenShaft1
+            | Material::WoodenShaft2
+            | Material::WoodenShaftUp
+            | Material::Gearbox
+            | Material::ShaftTrestle
+            | Material::WaterWheel => Class::Wood,
             Material::Torch
             | Material::LanternPost
             | Material::LanternWall

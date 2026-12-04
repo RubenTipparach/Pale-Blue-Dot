@@ -81,7 +81,11 @@ fn the_shipped_infrastructure_tree_is_a_strict_tree_of_its_own() {
     let file = infra_file();
     let chain = infra_chain();
     let town = town_chain();
-    assert_eq!(chain.missions.len(), 44);
+    assert_eq!(
+        chain.missions.len(),
+        48,
+        "with the four shaft missions (`early-power` design 16.5)"
+    );
     let roots: Vec<&str> = chain
         .missions
         .iter()
@@ -253,10 +257,13 @@ fn the_waiting_missions_are_pending_and_block_nothing() {
         "turn",
         "poles",
         "line",
+        "millstones",
+        "windmill",
     ] {
         p.done.insert(id.into());
     }
-    // The motor grinder waits, and the hopper is open past the line.
+    // The motor grinder waits, and the hopper is open past the windmill
+    // (its parent since `early-power` design 16.5; it was the line).
     let hopper = chain.get("hopper").unwrap();
     assert_eq!(p.standing(&chain, hopper), Standing::Open);
 }
@@ -444,4 +451,138 @@ fn the_well_preset_opens_with_the_town_trees_well_mission() {
         &|p: &str| p == "well-house",
         &none
     ));
+}
+
+/// `early-power` design 16.4 and 16.5: while the build plays phase 4 the
+/// electric missions are shelved and the Power branch is mechanical; the
+/// electric recipes are held whatever mission names them; a world that
+/// already has them keeps them; phase 5 gives the file back as written.
+#[test]
+fn phase_four_shelves_the_electric_missions_and_holds_their_recipes() {
+    let whole = infra_chain();
+    let phases = crate::phase::Phases::default();
+    let four = whole.gated(&phases);
+    let five = whole.gated(&phases.at(5));
+    assert_eq!(
+        five.missions, whole.missions,
+        "phase 5: the file as written"
+    );
+    assert!(five.later.is_empty() && five.shelved.is_empty());
+    let electric = [
+        "dynamo",
+        "water-mill",
+        "turn",
+        "poles",
+        "line",
+        "line-lamps",
+        "sluice",
+        "motor-grinder",
+        "bellows",
+        "motor-mixer",
+        "daylight",
+    ];
+    for id in electric {
+        assert!(four.get(id).is_none(), "{id} is off the tree");
+        assert!(four.shelved.iter().any(|m| m.id == id), "{id} is kept");
+    }
+    assert_eq!(four.missions.len() + electric.len(), whole.missions.len());
+    // What is left is still one strict tree from the grinder.
+    for m in &four.missions {
+        for need in m.needs.iter().chain(&m.after) {
+            assert!(four.get(need).is_some(), "{}: needs {need}", m.id);
+        }
+    }
+    let power: Vec<&str> = four
+        .missions
+        .iter()
+        .filter(|m| m.branch == "power")
+        .map(|m| m.id.as_str())
+        .collect();
+    assert_eq!(
+        power,
+        [
+            "gears",
+            "millstones",
+            "windmill",
+            "grind",
+            "loaf",
+            "mash",
+            "wind-grinder",
+            "face-wind",
+            "shafts",
+            "water-wheel",
+            "shaft-work"
+        ]
+    );
+    assert_eq!(four.get("hopper").unwrap().needs, ["windmill"]);
+    assert_eq!(four.get("noria").unwrap().needs, ["gears"]);
+    // A new world: "Cut gears" done opens the millstone and not the wire.
+    let mut new_world = Progress::default();
+    for id in ["grinder", "gears"] {
+        new_world.done.insert(id.into());
+    }
+    let open = |chain: &Chain, p: &Progress, code: &str, holds: bool| {
+        recipe_open_in(&[(chain, p)], code, &[], holds)
+    };
+    assert!(open(&four, &new_world, "millstone", false));
+    for code in [
+        "copper-wire",
+        "dynamo",
+        "water-mill",
+        "power-pole",
+        "electric-lamp",
+        "motor",
+        "bellows",
+        "electric-stove",
+        "boiler",
+        "daylight-switch",
+        "lever",
+        "electric-fence",
+    ] {
+        assert!(!open(&four, &new_world, code, false), "{code} waits");
+        assert!(
+            open(&four, &new_world, code, true),
+            "{code}: a world that holds it keeps it"
+        );
+    }
+    assert!(open(&five, &new_world, "copper-wire", false), "phase 5");
+    assert!(
+        !open(&five, &new_world, "power-pole", false),
+        "its mission first"
+    );
+    // The shaft recipes open down the mechanical branch.
+    assert!(!open(&four, &new_world, "gearbox", false));
+    new_world.done.insert("face-wind".into());
+    assert!(open(&four, &new_world, "gearbox", false));
+    assert!(open(&four, &new_world, "wooden-shaft", false));
+    assert!(!open(&four, &new_world, "water-wheel", false));
+    // An old world that wound a dynamo: the shelved mission's own crafts
+    // stay open; its done mark is untouched and nothing counts it again.
+    let mut old_world = new_world.clone();
+    old_world.done.insert("dynamo".into());
+    assert!(open(&four, &old_world, "dynamo", false));
+    assert!(open(&four, &old_world, "copper-wire", false));
+    assert!(!open(&four, &old_world, "power-pole", false));
+    let before = old_world.clone();
+    let step = old_world.record(
+        &four,
+        &Happened::new(Kind::Craft, "recipe:dynamo", 1),
+        &none,
+    );
+    assert!(
+        step.done.iter().all(|id| !electric.contains(&id.as_str())),
+        "a shelved mission is not counted: {:?}",
+        step.done
+    );
+    assert!(
+        old_world
+            .done
+            .difference(&before.done)
+            .all(|id| !electric.contains(&id.as_str()))
+    );
+    assert!(!old_world.counts.contains_key("water-mill"));
+    assert!(old_world.is_done("dynamo"), "done stays done");
+    // Its coins: paid once under its key, and the gated chain pays none.
+    let mut purse = crate::economy::coins::Purse::default();
+    assert_eq!(pay(&four, &["dynamo".to_string()], &mut purse), 0);
 }

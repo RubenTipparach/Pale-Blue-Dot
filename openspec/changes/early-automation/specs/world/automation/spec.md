@@ -2,6 +2,22 @@
 
 ## ADDED Requirements
 
+### Requirement: Phase 4 automation runs on mechanical power
+While the build plays phase 4, a belt's drive, a saw bench, a grinder and a
+mixer SHALL take their share from a shaft network that reaches them, and
+the recipes of the daylight switch, the lever and the electric fence SHALL
+NOT be offered until the build plays phase 5. A piece of any of these
+already placed in a world SHALL keep working by the rule it was built with.
+
+#### Scenario: A belt beside a gearbox
+- **WHEN** a belt's drive stands beside a gearbox on a shaft network at a share of 0.5 with goods on the belt
+- **THEN** the belt carries at half its rate, and draws on the shaft network and on no line
+
+#### Scenario: A lever in an old save
+- **WHEN** a save with a lever set off on a line is opened
+- **THEN** the line past the lever is still cut
+
+
 ### Requirement: A powered station with a standing order runs on its own
 A station with power and a standing order SHALL queue the order's recipe,
 taking its inputs from the hopper over it, whenever the hopper holds them and

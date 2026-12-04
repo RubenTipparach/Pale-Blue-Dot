@@ -21,7 +21,6 @@
 //!   colour, from where the star stands; out there no light field reaches.
 
 use bevy::asset::RenderAssetUsages;
-use bevy::image::{ImageSampler, ImageSamplerDescriptor};
 use bevy::math::{DQuat, DVec3};
 use bevy::prelude::*;
 use pbd_core::intro::{Place, Voyage};
@@ -108,22 +107,6 @@ fn colour((r, g, b): (f32, f32, f32)) -> Color {
     Color::srgb(r, g, b)
 }
 
-fn texture(assets: &AssetServer, name: &str) -> Handle<Image> {
-    if let Some(map) = name.strip_prefix("bodies:") {
-        return assets.load_with_settings(
-            format!("textures/bodies/{map}.png"),
-            |s: &mut bevy::image::ImageLoaderSettings| {
-                s.sampler = ImageSampler::Descriptor(ImageSamplerDescriptor {
-                    address_mode_u: bevy::image::ImageAddressMode::Repeat,
-                    address_mode_v: bevy::image::ImageAddressMode::Repeat,
-                    ..ImageSamplerDescriptor::nearest()
-                });
-            },
-        );
-    }
-    pbd_app::towns::texture(assets, name)
-}
-
 /// A soft round glow, white at its middle to nothing at its rim: the
 /// stars' halo (an effect, not a model).
 fn radial(images: &mut Assets<Image>) -> Handle<Image> {
@@ -169,7 +152,6 @@ fn glow(color: Color, texture: Option<Handle<Image>>) -> StandardMaterial {
 pub fn spawn(
     commands: &mut Commands,
     voyage: &Voyage,
-    assets: &AssetServer,
     meshes: &mut Assets<Mesh>,
     materials: &mut Assets<StandardMaterial>,
     images: &mut Assets<Image>,
@@ -207,21 +189,15 @@ pub fn spawn(
         // a far world's sphere, in its generator's map (Sequoia's is the catalog's, drawn by
         // the sky)
         if landing.sys > 0 {
-            let night = landing.night;
             commands.spawn((
                 FarSphere(i),
                 WorldsUi,
                 Mesh3d(meshes.add(Sphere::new(1.0).mesh().uv(96, 48))),
                 // its map baked from its own ground (design 31,
-                // `intro_fade::dress`), not a hand-drawn one
+                // `intro_fade::dress`), not a hand-drawn one; a city
+                // world's night lights baked from it too (design 52,
+                // `body_albedo::bake_night`)
                 MeshMaterial3d(materials.add(StandardMaterial {
-                    emissive: if night {
-                        LinearRgba::WHITE
-                    } else {
-                        LinearRgba::BLACK
-                    },
-                    emissive_texture:
-                        night.then(|| texture(assets, &format!("bodies:map_{}_glow", landing.id))),
                     perceptual_roughness: 1.0,
                     reflectance: 0.0,
                     ..default()
@@ -668,30 +644,43 @@ pub fn place(
         }
     }
     // the key light: a far system's star, in its colour, from where it stands
-    if now.parked {
-        let near = voyage
-            .landings
-            .iter()
-            .filter(|l| l.sys == now.cam.sys)
-            .min_by(|a, b| {
-                a.center
-                    .distance(now.cam.p)
-                    .total_cmp(&b.center.distance(now.cam.p))
-            });
-        if let Some(l) = near {
-            let star = &voyage.bodies[l.star];
-            let toward = (now.turn * (star.center - now.cam.p).normalize()).as_vec3();
-            for (mut t, mut light) in sun.iter_mut() {
-                // visiting, the light comes from the engine's sun, as the ground's does
-                if now.visit.is_none() {
-                    *t = Transform::from_translation(toward * 10_000.0)
-                        .looking_at(Vec3::ZERO, Vec3::Y);
-                }
-                light.color = colour(l.star_rgb);
-                light.illuminance = l.star_lux;
+    if now.parked
+        && let Some((toward, l)) = key_star(voyage, &now)
+    {
+        let toward = (now.turn * toward).as_vec3();
+        for (mut t, mut light) in sun.iter_mut() {
+            // visiting, the light comes from the engine's sun, as the ground's does
+            if now.visit.is_none() {
+                *t = Transform::from_translation(toward * 10_000.0).looking_at(Vec3::ZERO, Vec3::Y);
             }
+            light.color = colour(l.star_rgb);
+            light.illuminance = l.star_lux;
         }
     }
+}
+
+/// The star that lights the saucer where the camera is, and the landing it
+/// belongs to: the nearest landing's in the camera's system, its direction
+/// from the camera in the system frame. The key light's direction while the
+/// camera is parked (design 23t), and what it eases toward in a visit too
+/// (design 53: the sky's sun there is the same star seen from the world's
+/// centre, but the sky clock is set for a visited world a frame after the
+/// visit begins).
+pub fn key_star<'a>(
+    voyage: &'a Voyage,
+    now: &Now,
+) -> Option<(DVec3, &'a pbd_core::intro::Landing)> {
+    let l = voyage
+        .landings
+        .iter()
+        .filter(|l| l.sys == now.cam.sys)
+        .min_by(|a, b| {
+            a.center
+                .distance(now.cam.p)
+                .total_cmp(&b.center.distance(now.cam.p))
+        })?;
+    let star = voyage.bodies.get(l.star)?;
+    Some(((star.center - now.cam.p).normalize(), l))
 }
 
 /// Put the key light back as the game has it (its direction is the sky's,

@@ -2,6 +2,49 @@
 
 ## ADDED Requirements
 
+### Requirement: Phase 4 power is mechanical only
+While the build plays phase 4, the power a new world offers SHALL be
+mechanical: windmills, water wheels, shafts, gearboxes and trestles. The
+recipes and missions of electric power (the dynamo and the water mill that
+takes it, copper wire, power poles, the electric lamp, stove and boiler,
+motors and bellows) SHALL NOT be offered until the build plays phase 5,
+and the gate SHALL be one validated config file, with no electric rule
+removed from the game.
+
+#### Scenario: A new world at the workbench
+- **WHEN** a player in a new world finishes "Cut gears"
+- **THEN** the workbench offers the millstone and not copper wire or the dynamo
+
+#### Scenario: The build plays phase 5
+- **WHEN** the gate's phase is set to 5
+- **THEN** the electric recipes and missions are offered as they were built
+
+### Requirement: Electric power already in a save keeps working
+A world that holds electric pieces from before the gate SHALL open
+unchanged, and its mills, poles, lamps, stoves, boilers, belts and fences
+SHALL run by the rules they were built with. A recipe whose product the
+world already holds, or that a mission done in that world opened, SHALL
+stay offered. A mission done SHALL stay done and its coins SHALL NOT be
+paid again.
+
+#### Scenario: An old save with a line
+- **WHEN** a save with a water mill, poles, a lamp and a stove on one line is opened
+- **THEN** its journal is unchanged, the line has its share, the lamp is lit and the stove's clock runs
+
+### Requirement: A water wheel drives a shaft network
+A water wheel SHALL be set only beside moving water, SHALL make its rated
+power times its flow's share of the full flow, and SHALL give it only to a
+shaft network that reaches it; it SHALL join no electric network.
+
+#### Scenario: A wheel on a full river
+- **WHEN** a water wheel on water flowing at the full flow or faster is joined by a shaft to a saw bench with a job
+- **THEN** the network's supply is the wheel's rated power less the shaft's loss, and the saw bench runs at the network's share
+
+The requirements below that speak of the line, poles, lamps, the stove,
+the boiler and the clutch describe the electric half as it is built and
+kept; under the gate they apply to worlds that hold those pieces, and to
+every world from phase 5.
+
 ### Requirement: A network is the set of joined power nodes
 Mills, power poles and appliances SHALL be stored records, and a network SHALL
 be derived from them: a pole SHALL join every pole within 4 cells, and a mill
@@ -101,7 +144,13 @@ network.
 ### Requirement: A shaft is set where it can stand
 A level shaft SHALL not be set in a pentagon cell, and a shaft SHALL not be
 set without a solid block, a trestle, a gearbox, a source or a consumer
-within the configured span along its run.
+within the configured span along its run. A level shaft set across the end
+of another SHALL be refused, since a turn needs a gearbox. A shaft whose
+support is taken away SHALL join no network until it has one again.
+
+#### Scenario: A trestle broken under a run
+- **WHEN** the trestle that holds the far end of a run is broken
+- **THEN** the shafts past the span of the last support stand still and read "Needs a support", and the rest of the run is its own network
 
 #### Scenario: A level shaft in a pentagon
 - **WHEN** a player sets a level shaft in one of the twelve pentagon cells

@@ -875,8 +875,15 @@ fn spawn_station_bench(
             craft_row(panel, kit, atlas, station, 3);
             // A station that runs on its own (`early-automation` design 6):
             // its standing order's plaque.
-            if matches!(station, "windmill" | "saw-bench") {
+            // A grinder or a mixer takes one on a shaft or with a hired
+            // hand (`early-automation` design 18).
+            if matches!(station, "windmill" | "saw-bench" | "grinder" | "mixer") {
                 super::automation::spawn_run_button(panel, kit, station);
+            }
+            // The windmill's facing (`early-power` design 15.1): turn left,
+            // turn right, and how well it faces the wind.
+            if station == "windmill" {
+                super::power::spawn_facing_row(panel, kit);
             }
             // The hangar bench's way to its assembly screen.
             if station == "hangar-bench" {

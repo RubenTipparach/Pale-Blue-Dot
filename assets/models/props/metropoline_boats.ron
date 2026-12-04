@@ -1,0 +1,12 @@
+// Metropoline's boats and buoys (tools/art/metropoline_boats.py): each
+// one's mesh in metropoline_boats.glb, its name, its texture and glow
+// map, and its length as baked (a boat's bow +x, a buoy's across),
+// metres; the waterline at y = 0. Written by the script; do not edit.
+[
+    (model: "boat_ferry", part: "boat_ferry", texture: "metro_boat", glow: Some("metro_boat_glow"), length_m: 30.600),
+    (model: "boat_work", part: "boat_work", texture: "metro_boat", glow: Some("metro_boat_glow"), length_m: 14.600),
+    (model: "boat_cruiser", part: "boat_cruiser", texture: "metro_boat", glow: Some("metro_boat_glow"), length_m: 21.100),
+    (model: "buoy_red", part: "buoy_red", texture: "metro_buoy", glow: Some("metro_buoy_glow"), length_m: 2.400),
+    (model: "buoy_green", part: "buoy_green", texture: "metro_buoy", glow: Some("metro_buoy_glow"), length_m: 2.400),
+    (model: "buoy_yellow", part: "buoy_yellow", texture: "metro_buoy", glow: Some("metro_buoy_glow"), length_m: 2.400),
+]

@@ -729,8 +729,22 @@ impl Catalog {
             Kind::Grow => name == "stage",
             Kind::Rise => name == "windmill",
             Kind::Grind => item(),
-            Kind::Drive => matches!(name, "grinder" | "mixer" | "bellows"),
-            Kind::Flow => name == "water-mill",
+            Kind::Drive => matches!(
+                name,
+                "grinder"
+                    | "mixer"
+                    | "bellows"
+                    // `early-power` design 16.5: a windmill turned in its
+                    // panel, a shaft run joined to a mill, and what a
+                    // shaft drives.
+                    | "facing"
+                    | "shaft"
+                    | "pump"
+                    | "saw"
+                    | "shaft-grinder"
+                    | "shaft-mixer"
+            ),
+            Kind::Flow => matches!(name, "water-mill" | "water-wheel"),
             Kind::Power => name == "kwh",
             Kind::Pole => name == "pole",
             Kind::Line => name == "line",
@@ -767,6 +781,13 @@ pub fn item_code(item: crate::inventory::Item) -> String {
 #[derive(Clone, Debug, PartialEq, Eq, Default)]
 pub struct Chain {
     pub missions: Vec<Mission>,
+    /// The recipe codes that wait for a later phase ([`Chain::gated`]):
+    /// not offered, whatever mission names them, unless the world holds
+    /// what one makes or a mission done there made it.
+    pub later: BTreeSet<String>,
+    /// The missions that wait for a later phase, kept aside: never shown
+    /// or counted, and read only for what a world already did.
+    pub shelved: Vec<Mission>,
 }
 
 impl MissionFile {
@@ -901,7 +922,10 @@ impl MissionFile {
                 }
             }
         }
-        Ok(Chain { missions })
+        Ok(Chain {
+            missions,
+            ..Chain::default()
+        })
     }
 }
 
@@ -916,6 +940,30 @@ impl Chain {
                 .filter(|m| m.mode.is_none_or(|own| own == mode))
                 .cloned()
                 .collect(),
+            later: self.later.clone(),
+            shelved: self.shelved.clone(),
+        }
+    }
+
+    /// The tree a build playing `phases` has (`early-power` design 16.4):
+    /// the missions that wait for a later phase are shelved, a mission that
+    /// needed one no longer waits on it, and the recipes that wait are
+    /// held. Nothing in a world's record changes: a shelved mission done
+    /// stays done there, and is not counted, shown or paid again.
+    pub fn gated(&self, phases: &crate::phase::Phases) -> Chain {
+        let (shelved, mut missions): (Vec<Mission>, Vec<Mission>) = self
+            .missions
+            .iter()
+            .cloned()
+            .partition(|m| phases.mission_later(&m.id));
+        for m in &mut missions {
+            m.needs.retain(|n| !phases.mission_later(n));
+            m.after.retain(|n| !phases.mission_later(n));
+        }
+        Chain {
+            missions,
+            later: phases.recipes_later(),
+            shelved,
         }
     }
 
@@ -928,6 +976,7 @@ impl Chain {
     pub fn unlocked_by(&self, recipe: &str) -> Option<&Mission> {
         self.missions
             .iter()
+            .chain(&self.shelved)
             .find(|m| m.unlocks.iter().any(|u| u == recipe))
     }
 
@@ -945,6 +994,23 @@ impl Chain {
         makes: &[String],
         holds: bool,
     ) -> bool {
+        let code = format!("recipe:{recipe}");
+        let made_by = |missions: &[Mission]| {
+            missions
+                .iter()
+                .filter(|m| progress.is_done(&m.id))
+                .flat_map(|m| &m.objectives)
+                .filter(|o| o.kind == Kind::Craft)
+                .any(|o| {
+                    o.want.matches(Kind::Craft, &code)
+                        || makes.iter().any(|w| o.want.matches(Kind::Craft, w))
+                })
+        };
+        if self.later.contains(recipe) {
+            // It waits for a later phase: only a world that already has it
+            // keeps it.
+            return holds || made_by(&self.missions) || made_by(&self.shelved);
+        }
         let mut naming = self
             .missions
             .iter()
@@ -956,7 +1022,6 @@ impl Chain {
         if naming.any(|m| progress.is_done(&m.id) || m.pending.is_some()) {
             return true;
         }
-        let code = format!("recipe:{recipe}");
         self.missions
             .iter()
             .filter(|m| progress.is_done(&m.id))
@@ -979,9 +1044,11 @@ impl Chain {
 
     /// Whether any mission of this chain names `recipe` as an unlock.
     pub fn names(&self, recipe: &str) -> bool {
-        self.missions
-            .iter()
-            .any(|m| m.unlocks.iter().any(|u| u == recipe))
+        self.later.contains(recipe)
+            || self
+                .missions
+                .iter()
+                .any(|m| m.unlocks.iter().any(|u| u == recipe))
     }
 
     /// The missions skipped in this build, with what each waits for.

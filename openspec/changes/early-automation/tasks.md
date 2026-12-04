@@ -97,3 +97,17 @@ after `early-power`, whose network every powered piece draws on, and beside
 - [ ] 4.2 The bot leaves a farmstead running (a noria field, an aqueduct
       field and boats of flour) and comes back to full bins and grown
       crops, for the desktop session's playtest.
+
+## 5. Phase 4 mechanical only (design 18, owner 2026-12-04)
+- [x] 5.1 The write-up: design 18, the proposal and the spec delta.
+- [x] 5.2 A belt drive and a saw bench beside a shaft's end or a gearbox
+      take the shaft network's share (`early-power` task 6.6); the belt
+      drive's recipe without copper wire.
+- [x] 5.3 A grinder, a mixer or a saw bench on a shaft takes a standing
+      order (`station_drive`; the grinder's and the mixer's panels have the
+      plaque).
+- [x] 5.4 The `daylight-switch`, `lever` and `electric-fence` recipes and
+      the `daylight` mission behind the gate; `hopper` and `noria` on their
+      new parents (`early-power` task 6.4).
+- [ ] 5.5 How a shaft-driven belt and saw bench look and play, for the
+      desktop session's playtest.

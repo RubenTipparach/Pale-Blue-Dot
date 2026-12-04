@@ -950,6 +950,41 @@ impl Default for RecipeFile {
                 &[("water-bucket", 1)],
                 &[("hot-water", 1)],
             ),
+            // `early-power` design 15.3 and 16.2: shaft power.
+            recipe(
+                "wooden-shaft",
+                "workbench",
+                3.0,
+                &[("log", 1), ("planks", 1)],
+                &[(power_block(Material::WoodenShaft0).as_str(), 2)],
+            ),
+            recipe(
+                "shaft-trestle",
+                "workbench",
+                2.0,
+                &[("log", 1), ("planks", 1)],
+                &[(power_block(Material::ShaftTrestle).as_str(), 2)],
+            ),
+            recipe(
+                "gearbox",
+                "workbench",
+                6.0,
+                &[("planks", 4), ("wooden-gear", 2), ("axle", 1)],
+                &[(power_block(Material::Gearbox).as_str(), 1)],
+            ),
+            recipe(
+                "water-wheel",
+                "workbench",
+                10.0,
+                &[
+                    ("planks", 16),
+                    ("log", 4),
+                    ("wooden-gear", 2),
+                    ("axle", 1),
+                    ("block:stone", 4),
+                ],
+                &[(power_block(Material::WaterWheel).as_str(), 1)],
+            ),
         ]);
         // `early-automation` design 12.
         let auto_block = |m: Material| format!("block:{}", crate::inventory::material_id(m));
@@ -1049,7 +1084,9 @@ impl Default for RecipeFile {
                 "belt-drive",
                 "workbench",
                 6.0,
-                &[("iron-ingot", 2), ("copper-wire", 2), ("axle", 1)],
+                // No copper wire: a shaft turns it (`early-automation`
+                // design 18).
+                &[("iron-ingot", 2), ("wooden-gear", 2), ("axle", 1)],
                 &[(auto_block(Material::BeltDrive).as_str(), 1)],
             ),
             recipe(
@@ -1736,8 +1773,8 @@ mod tests {
         );
         assert_eq!(
             book.at("workbench").count(),
-            65,
-            "with the control board (vehicle-yards design 15), advanced smelting's seven stations, early automation's fifteen (the fence is Survival's), the three hammers (hammers design 9), early power's thirteen (`early-power` design 3, 14), the drafting table and the mallet (building-planner), the bucket (water-flow E11), the fence and gate (starter-missions T.2), the incubator (animal-husbandry E4), the tube and raft (small-boats; the rowboat retired), the door (player-building B8), the grinder and mixer (townsfolk design 41), the wheel and the two carts (land-transport), the carpenter's bench (furniture design 1), and the wood chest (storage-chests)"
+            69,
+            "with shaft power's four (`early-power` design 15.3, 16.2), the control board (vehicle-yards design 15), advanced smelting's seven stations, early automation's fifteen (the fence is Survival's), the three hammers (hammers design 9), early power's thirteen (`early-power` design 3, 14), the drafting table and the mallet (building-planner), the bucket (water-flow E11), the fence and gate (starter-missions T.2), the incubator (animal-husbandry E4), the tube and raft (small-boats; the rowboat retired), the door (player-building B8), the grinder and mixer (townsfolk design 41), the wheel and the two carts (land-transport), the carpenter's bench (furniture design 1), and the wood chest (storage-chests)"
         );
         assert_eq!(book.at("windmill").count(), 2, "flour and feed mash");
         assert_eq!(book.at("boiler").count(), 1, "hot water");

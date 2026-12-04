@@ -7,7 +7,7 @@
 // - `from`, `next`: the way the saucer comes in and leaves (M41's din and dn; Sequoia's are worked
 //   out from the catalog); the landing's up faces the way in.
 // - `generator`: the engine's generator the world is drawn by (pbd_core::planet_gen::worlds:
-//   Sequoia 1002, Necromoria 2003, Solaria 3003, Metropoline 4004 (the ecumenopolis, design 23y); design 23t, and 23x for the
+//   Sequoia 1004 (its forests thinning into the open, design 58), Necromoria 2003, Solaria 3005 (its greens from its own ground, design 54, its forests thinning into the open, design 58), Metropoline 4005 (the ecumenopolis, design 23y, with more sea, design 52); design 23t, and 23x for the
 //   worlds at their own sizes).
 // - `radius_m`: the world's radius, its generator's (design 23x: Necromoria 3,600 m, Metropoline
 //   9,600 m, Solaria 4,800 m; Sequoia's, 7,200 m, is the catalog's).
@@ -25,7 +25,7 @@
 (
     sequoia: (
         kit: "sequoia",
-        generator: 1003,
+        generator: 1004,
         over_m: 48.0,
         length_m: 100.0,
         speed_m_s: 12.0,
@@ -61,7 +61,7 @@
         (
             id: "metropoline",
             kit: "city",
-            generator: 4004,
+            generator: 4005,
             ly: 3.1,
             toward: (0.25, -0.1, 1.0),
             next: (-1.0, 0.3, 0.2),
@@ -82,7 +82,7 @@
         (
             id: "solaria",
             kit: "green",
-            generator: 3003,
+            generator: 3005,
             ly: 3.6,
             toward: (-1.0, 0.3, 0.2),
             next: (0.1, 1.0, -0.3),

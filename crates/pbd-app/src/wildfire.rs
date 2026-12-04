@@ -130,8 +130,12 @@ impl TierGround<'_> {
 pub fn plant_of(record: &GpuCell, word: u32, odds: &Odds) -> Plant {
     let id = record.spare[0];
     if pbd_core::flora::grows_tree(&terrain_config().trees, id, word)
-        && let Some(pick) =
-            pbd_core::tree_kit::pick_word_in(terrain_config().flora.roster(), id, word)
+        && let Some(pick) = pbd_core::tree_kit::pick_word_in(
+            terrain_config().flora.roster(),
+            &terrain_config().trees,
+            id,
+            word,
+        )
     {
         return Plant::of_tree(pick.species);
     }
@@ -923,6 +927,7 @@ pub fn shown(
                     point(key),
                     pbd_core::tree_kit::pick_word_in(
                         terrain_config().flora.roster(),
+                        &terrain_config().trees,
                         record.spare[0],
                         word,
                     ),

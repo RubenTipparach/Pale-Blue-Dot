@@ -1,8 +1,35 @@
 use super::*;
 use crate::records::{Author, Proposal, Record, Records, YieldSet};
 
+/// The shipped numbers with the power want open, as phase 5 plays it
+/// (`early-power` design 16.4): the want's own rule is what these test.
 fn t() -> Tunables {
-    Tunables::shipped()
+    Tunables {
+        power_want: true,
+        ..Tunables::shipped()
+    }
+}
+
+/// `early-power` design 16.4: while the build plays phase 4 a town at its
+/// town stage has no power need and posts no power want; at phase 5 it has
+/// both, with nothing else changed.
+#[test]
+fn the_power_want_waits_for_electricitys_phase() {
+    let text = include_str!("../../../../assets/config/town_growth.ron");
+    let phases = crate::phase::Phases::default();
+    let four = Tunables::parse_at(text, &phases).unwrap();
+    let five = Tunables::parse_at(text, &phases.at(5)).unwrap();
+    assert!(!four.power_want && five.power_want);
+    assert_eq!(
+        Tunables::shipped().power_want,
+        !crate::phase::Phases::shipped().want_later("power")
+    );
+    let (mut life, inputs) = town(24, 30);
+    life.stage = Stage::Town;
+    assert_eq!(needs(&life, &inputs, &four).power, None);
+    assert_eq!(needs(&life, &inputs, &five).power, Some(0.0));
+    assert!(!wants(&life, &inputs, &four).contains(&WantKind::Power));
+    assert!(wants(&life, &inputs, &five).contains(&WantKind::Power));
 }
 
 /// A flat hex grid for the plot check: a key is axial (q, r).

@@ -4618,16 +4618,38 @@ mod river_tier_tests {
     use crate::planet::lod;
 
     /// A river with a fall of three layers or more, as the drainage map has
-    /// it, for an anchor.
+    /// it, for an anchor. Not one with a swamp within 120 m: a swamp's pools
+    /// are not a river's water, and one beside a canyon spills flowing water
+    /// outside any river's banks (on version 16's rivers too; the anchors
+    /// moved onto one with version 17's, `rivers-reach-the-sea`).
     fn falls() -> Vec<Vec3> {
         let cfg = terrain_config();
         let settings = cfg.rivers.expect("the default generator has rivers");
         let map = pbd_core::rivers::map(cfg, &settings);
+        let dry_round = |c: Vec3| {
+            let east = Vec3::Y.cross(c).normalize_or(Vec3::X);
+            let north = c.cross(east);
+            (0..=6).all(|ring| {
+                (0..12).all(|n| {
+                    let a = n as f32 * std::f32::consts::TAU / 12.0;
+                    let r = ring as f32 * 20.0 / cfg.radius_m;
+                    let d = (c + (east * a.cos() + north * a.sin()) * r).normalize();
+                    pbd_core::planet_gen::biome(cfg, d) != pbd_core::planet_gen::Biome::Swamp
+                })
+            })
+        };
         let falls: Vec<Vec3> = map
             .rivers()
             .map(|k| map.describe(k))
             .filter(|&(c, level, drop, _)| drop >= 3 && level >= 3 && c.y.abs() < 0.7)
             .map(|(c, ..)| c)
+            // Its water over the sea in the ground as made: a reach in a
+            // canyon at the sea's level has a level but no fall.
+            .filter(|&c| {
+                pbd_core::rivers::far_surface(cfg, c, 60.0)
+                    .is_some_and(|top| top >= cfg.sea_level_m + 3.0)
+            })
+            .filter(|&c| dry_round(c))
             .step_by(97)
             .take(4)
             .collect();

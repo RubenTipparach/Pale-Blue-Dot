@@ -433,6 +433,14 @@ fn material_key(material: Material) -> &'static str {
         Material::GlassKiln => "block.glass_kiln.name",
         Material::Loom => "block.loom.name",
         Material::TarKiln => "block.tar_kiln.name",
+        // One good, four ways to set it: every wooden shaft has one name.
+        Material::WoodenShaft0
+        | Material::WoodenShaft1
+        | Material::WoodenShaft2
+        | Material::WoodenShaftUp => "block.wooden_shaft.name",
+        Material::Gearbox => "block.gearbox.name",
+        Material::ShaftTrestle => "block.shaft_trestle.name",
+        Material::WaterWheel => "block.water_wheel.name",
         crate::flowing_water!() => "block.flowing_water.name",
     }
 }

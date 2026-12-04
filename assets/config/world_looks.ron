@@ -3,7 +3,7 @@
 // Tenebris's own look is the code's defaults and is not listed. Read by desktop/intro_planet.rs.
 //
 // - `generator`: the world's generator (pbd_core::planet_gen::worlds); `also`: its later versions that
-//   wear the same look (Solaria v3, 3003, is v2 with its farms; design 23y). None when not named.
+//   wear the same look (Solaria v3, 3003, is v2 with its farms, design 23y; v4, 3004, v3 with its meadows, design 54). None when not named.
 // - `sheets`: the tileset each biome draws from, in `Biome` order (ocean, beach, fields, desert,
 //   jungle, swamp, mountains, tundra); names from planet_terrain::TILESETS.
 // - `air`: whether it has air (no shell, no cloud without it).
@@ -17,6 +17,7 @@
 //   multiplier on the sky's light in the shade (ones); `sun`: an RGB tint on the star's light (ones);
 //   `fog`: a volumetric fog, Some((extinction per m at the ground, fall-off height m, colour)), drawn
 //   by the height fog where no rain drives it (none). Design 23y round 3.
+// - `city_air`: a lit city's glow at night in the air and under the clouds, RGB (none). Design 52.
 (
     worlds: [
         (
@@ -24,6 +25,7 @@
             // giant redwoods and glowing mushrooms on tan sod (umber_grove), the fungal sporewood in
             // its jungles (star-systems design 1).
             generator: 1003,
+            also: [1004],
             sheets: ("ocean", "beach", "umber_grove", "basalt_wastes", "sporewood", "umber_grove", "mountains", "tundra"),
             air: true,
             scatter: (0.95, 0.62, 0.36, 0.72),
@@ -60,7 +62,7 @@
             // meadows and trees (verdigris_garden), a teal sea, and a pale lilac-blue
             // sky with a little more red in its scatter, under the mockup's warm sun.
             generator: 3002,
-            also: [3003],
+            also: [3003, 3004, 3005],
             sheets: ("ocean", "beach", "verdigris_garden", "desert", "verdigris_garden", "verdigris_garden", "mountains", "tundra"),
             air: true,
             scatter: (0.30, 0.44, 1.25, 0.66),
@@ -115,6 +117,28 @@
             haze: 1.2,
             sky_light: (0.86, 0.74, 0.60),
             fog: Some((0.005, 300.0, (0.40, 0.28, 0.16))),
+        ),
+        (
+            // Metropoline v5, more sea (design 52): 4004's look, with smog in its upper air (the
+            // owner: "theres not a lot of cloud or haze in upper atmos"): Tenebris's shell, a
+            // cloud cover of 1, Sequoia's (4004's 0.08 put cloud on 1 % of its disc, Sequoia's 17-24 %),
+            // and the city's amber glow in its air and under its clouds at night (`city_air`). Its
+            // fog falls off over 100 m, not 300 (design 52 round 2): it is drawn from orbit down now,
+            // and at 300 m the whole layer hid the city from above.
+            generator: 4005,
+            sheets: ("ocean", "basalt_wastes", "basalt_wastes", "basalt_wastes", "basalt_wastes", "basalt_wastes", "basalt_wastes", "basalt_wastes"),
+            air: true,
+            scatter: (0.92, 0.56, 0.26, 0.80),
+            rayleigh: 1.1,
+            mie: 1.3,
+            absorption_per_m: (0.32, 0.035, 0.012),
+            deep_color: (0.004, 0.018, 0.040),
+            shell: 0.2,
+            cloud_cover: 1.0,
+            haze: 1.2,
+            sky_light: (0.86, 0.74, 0.60),
+            fog: Some((0.005, 100.0, (0.40, 0.28, 0.16))),
+            city_air: Some((0.05, 0.03, 0.013)),
         ),
     ],
 )

@@ -228,6 +228,11 @@ pub struct DialogTyped;
 #[derive(Component)]
 pub struct DialogRest;
 
+/// The whole line, hidden: laid out in the bar's flow so the bar takes its
+/// measured size from the first letter (design 44).
+#[derive(Component)]
+pub struct DialogFull;
+
 /// The bar's margin from the bottom, per cent of the screen (M41's 4%).
 const MARGIN_PCT: f32 = 4.0;
 
@@ -239,18 +244,21 @@ const SIDE_PCT: f32 = 14.0;
 /// and a little air, no more.
 const PAD: f32 = 6.0;
 
+/// The room above the name and below the last row, UI units, clear of the
+/// frame's border (design 44: the owner, "better top and bottom padding
+/// needed for text").
+const PAD_V: f32 = 13.0;
+
 /// The bar's letters, VT323 at this size in UI units (design 44: 40 made
 /// the bar cover half the screen, 22 still a quarter; 1080p has a UI
-/// scale of 2). The longest line (185 letters) takes two rows.
+/// scale of 2).
 const TEXT_PT: f32 = 15.0;
 
-/// The bar's one height, UI units: the name and two rows at VT323's line
-/// height, and the padding, so it never changes size between lines.
-const BAR_H: f32 = TEXT_PT * 1.2 * 3.0 + 2.0 * PAD + 4.0;
-
 /// The bar: low across the bottom of the screen (M41's: 4% from the sides
-/// and the bottom), the stone frame, one height for every line, hidden
-/// until a line is said.
+/// and the bottom), the stone frame, hidden until a line is said. Its
+/// height is the layout's measure of the whole line (the typed text and the
+/// clear rest, [`DialogRest`]), so every line fits and the bar holds still
+/// while it types (design 44: a fixed height spilt the longest line).
 pub fn spawn_bar(commands: &mut Commands, kit: &UiKit) -> Entity {
     commands
         .spawn((
@@ -271,8 +279,7 @@ pub fn spawn_bar(commands: &mut Commands, kit: &UiKit) -> Entity {
                 .spawn(super::menu::framed(kit, Set::Stone, 0.0))
                 .insert(Node {
                     width: Val::Percent(100.0),
-                    height: px_val(BAR_H),
-                    padding: UiRect::axes(px_val(PAD + 12.0), px_val(PAD)),
+                    padding: UiRect::axes(px_val(PAD + 12.0), px_val(PAD_V)),
                     flex_direction: FlexDirection::Column,
                     row_gap: px_val(1.0),
                     ..default()
@@ -288,30 +295,64 @@ pub fn spawn_bar(commands: &mut Commands, kit: &UiKit) -> Entity {
                         ui_kit::text_shadow(),
                         DialogName,
                     ));
+                    // The line's box: a hidden copy of the whole line is laid
+                    // out in the flow and gives the box its measured size; the
+                    // typed text lies over it at the same width, so it wraps
+                    // the same and the box never grows while it types (design
+                    // 44).
                     panel
-                        .spawn((
-                            Text::new(String::new()),
-                            TextFont {
-                                font_size: TEXT_PT,
-                                ..default()
-                            },
-                            TextColor(ui_kit::TEXT),
-                            Node {
-                                margin: UiRect::top(px_val(1.0)),
-                                ..default()
-                            },
-                            DialogTyped,
-                        ))
-                        .with_children(|line| {
-                            line.spawn((
-                                TextSpan::new(String::new()),
+                        .spawn(Node {
+                            width: Val::Percent(100.0),
+                            margin: UiRect::top(px_val(1.0)),
+                            ..default()
+                        })
+                        .with_children(|cell| {
+                            cell.spawn((
+                                Text::new(String::new()),
                                 TextFont {
                                     font_size: TEXT_PT,
                                     ..default()
                                 },
-                                TextColor(Color::NONE),
-                                DialogRest,
-                            ));
+                                TextColor(ui_kit::TEXT),
+                                Visibility::Hidden,
+                            ))
+                            .with_children(|full| {
+                                full.spawn((
+                                    TextSpan::new(String::new()),
+                                    TextFont {
+                                        font_size: TEXT_PT,
+                                        ..default()
+                                    },
+                                    DialogFull,
+                                ));
+                            });
+                            cell.spawn((
+                                Text::new(String::new()),
+                                TextFont {
+                                    font_size: TEXT_PT,
+                                    ..default()
+                                },
+                                TextColor(ui_kit::TEXT),
+                                Node {
+                                    position_type: PositionType::Absolute,
+                                    left: Val::Px(0.0),
+                                    top: Val::Px(0.0),
+                                    width: Val::Percent(100.0),
+                                    ..default()
+                                },
+                                DialogTyped,
+                            ))
+                            .with_children(|line| {
+                                line.spawn((
+                                    TextSpan::new(String::new()),
+                                    TextFont {
+                                        font_size: TEXT_PT,
+                                        ..default()
+                                    },
+                                    TextColor(Color::NONE),
+                                    DialogRest,
+                                ));
+                            });
                         });
                 });
         })
@@ -364,9 +405,9 @@ pub fn show(
     bar: &mut Query<&mut Visibility, (With<DialogBar>, Without<super::intro_models::SaucerBeam>)>,
     names: &mut Query<(&mut Text, &mut TextColor), (With<DialogName>, Without<DialogTyped>)>,
     typed: &mut Query<&mut Text, (With<DialogTyped>, Without<DialogName>)>,
-    rest: &mut Query<&mut TextSpan, With<DialogRest>>,
+    rest: &mut Query<(&mut TextSpan, Has<DialogFull>), Or<(With<DialogRest>, With<DialogFull>)>>,
     sfx: &mut Sfx,
-    eye: Vec3,
+    _eye: Vec3,
 ) -> Option<usize> {
     let on = t.and_then(|t| line_at(lines, t)).filter(|(_, n)| *n >= 1);
     let typing = on.and_then(|(l, n)| (n < l.len()).then_some(l.who));
@@ -375,7 +416,7 @@ pub fn show(
         sfx.keep(
             ("intro_talk", index),
             "talk",
-            Where::At(eye),
+            Where::Menu,
             0.0,
             PITCH[who],
         );
@@ -421,9 +462,10 @@ pub fn show(
             text.0 = words[..cut].to_string();
         }
     }
-    for mut span in rest.iter_mut() {
-        if span.0 != words[cut..] {
-            span.0 = words[cut..].to_string();
+    for (mut span, full) in rest.iter_mut() {
+        let want = if full { words } else { &words[cut..] };
+        if span.0 != want {
+            span.0 = want.to_string();
         }
     }
     typing

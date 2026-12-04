@@ -206,6 +206,25 @@ fn the_power_branch_counts_from_the_power_tick() {
     let got = look_driven(&mut watch, &all, &nets, open, &[(3u64 << 16, "mixer")]);
     assert_eq!(got, [Happened::new(Kind::Drive, "mixer", 1)]);
     assert!(advances("motor-mixer", &got[0]));
+    // `early-power` design 16.5: a water wheel set counts its flow, and the
+    // shaft missions count what the shafts first drive.
+    let wheel = Node::new(900, 100, NodeKind::Wheel);
+    let with_wheel = [mill, windmill, near, far, wheel];
+    let got = look_driven(&mut watch, &with_wheel, &nets, open, &[]);
+    assert_eq!(got, [Happened::new(Kind::Flow, "water-wheel", 1)]);
+    assert!(advances("water-wheel", &got[0]));
+    for (id, name, mission) in [
+        (4u64 << 16, "facing", "face-wind"),
+        (5u64 << 16, "shaft", "shafts"),
+        (6u64 << 16, "pump", "shaft-work"),
+        (7u64 << 16, "saw", "shaft-work"),
+        (8u64 << 16, "shaft-grinder", "shaft-work"),
+        (9u64 << 16, "shaft-mixer", "shaft-work"),
+    ] {
+        let got = look_driven(&mut watch, &with_wheel, &nets, open, &[(id, name)]);
+        assert_eq!(got, [Happened::new(Kind::Drive, name, 1)]);
+        assert!(advances(mission, &got[0]), "{name} advances {mission}");
+    }
 }
 
 /// 3.5: what the water mills make counts in whole kWh.

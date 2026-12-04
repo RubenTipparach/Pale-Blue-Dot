@@ -371,6 +371,13 @@ pub(crate) fn flora_world_tables(roster: &pbd_core::flora_kit::Roster) -> ([UVec
     (mix, world)
 }
 
+/// `flora_world.w`: a garden world's meadows' strength, f32 bits, nought
+/// for a world without (`intro-cutscene` design 54; `planet_surface.wgsl`'s
+/// `meadow_strength`).
+pub(crate) fn meadow_word(meadows: Option<pbd_core::meadows::Meadows>) -> u32 {
+    meadows.map_or(0, |m| m.strength.max(0.0).to_bits())
+}
+
 #[derive(Resource, Clone, ExtractResource)]
 pub struct PlanetArt(pub Handle<Image>);
 
@@ -1100,7 +1107,7 @@ struct PlanetParams {
     // `intro-cutscene` 23y: the live world's tree mix per biome
     // (`pbd_core::flora_kit::Roster::packed_mix`), then x its cactus
     // density, y its krummholz species (0xff none), z its tallest tree's
-    // reach, f32 bits.
+    // reach, f32 bits; w its meadows' strength, f32 bits (design 54).
     tree_mix: [UVec4; 8],
     flora_world: UVec4,
     // Design 9.4, 9.6: x leaf fall, y gathered under trees, z leaf size, w
@@ -2315,7 +2322,8 @@ fn prepare_views(
             };
         let w = &weather_settings;
         let (flora_biome, tuft_ramps, plant_means) = flora_tables();
-        let (tree_mix, flora_world) = flora_world_tables(terrain_config().flora.roster());
+        let (tree_mix, mut flora_world) = flora_world_tables(terrain_config().flora.roster());
+        flora_world.w = meadow_word(terrain_config().meadows);
         let (felled, picked) = tunables
             .taken
             .as_deref()

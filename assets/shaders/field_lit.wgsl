@@ -332,6 +332,24 @@ fn sky_irradiance(n_world: vec3<f32>, up: vec3<f32>, sun: vec3<f32>, deck: f32) 
     return max(e, vec3(0.0));
 }
 
+// A city building's district light (`intro-cutscene` design 52), carried in
+// its u's whole `DISTRICT_U`s (`ecumenopolis::district_code`; its own u lies
+// well within half of one and its textures repeat, so no texel moves): one
+// plus its palette times `DISTRICT_LEVELS` plus its level's step (0.6 to
+// 1.4), zero for none. `pbd_core::ecumenopolis`'s palette; a test holds them.
+const DISTRICT_U: f32 = 64.0;
+const DISTRICT_LEVELS: i32 = 16;
+const DISTRICT_PALETTE = array<vec3<f32>, 5>(
+    vec3<f32>(1.00, 1.00, 1.00), vec3<f32>(1.20, 0.80, 0.55), vec3<f32>(0.85, 1.05, 1.40),
+    vec3<f32>(0.50, 1.10, 1.90), vec3<f32>(1.30, 0.65, 1.25));
+fn district_glow(u: f32) -> vec3<f32> {
+    let code = i32(round(u/DISTRICT_U));
+    if code <= 0 { return vec3<f32>(1.0); }
+    let c = code - 1;
+    let level = 0.6 + 0.8*f32(c % DISTRICT_LEVELS)/f32(DISTRICT_LEVELS - 1);
+    return DISTRICT_PALETTE[min(c/DISTRICT_LEVELS, 4)]*level;
+}
+
 // How much of the city's glow from below a face takes: all of it facing
 // down, half facing across, none facing up (`intro-cutscene` design 31).
 fn base_glow_weight(n: vec3<f32>, up: vec3<f32>) -> f32 {
@@ -403,6 +421,15 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     }
 #endif
     var tinted = in;
+    // A lit window's colour (`intro-cutscene` design 52): a city's
+    // buildings carry their district's light in their u (`district_glow`),
+    // which tints the night glow and never the walls.
+    var glow_tint = vec3<f32>(1.0);
+#ifdef VERTEX_UVS_A
+    if field.look.w > 0.5 {
+        glow_tint = district_glow(in.uv.x);
+    }
+#endif
 #ifdef VERTEX_COLORS
     // A town's outside carries light in its vertex colour (the bake before
     // the one it carries, `baked-light-ease` 7.4), never a tint.
@@ -416,6 +443,14 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     let out = deferred_output(in, pbr_input);
 #else
     var out: FragmentOutput;
+    // Bevy's own picture (`SceneLit`, `intro-cutscene` design 53: the far
+    // saucer, lit by the scene's key light and its hull lamp), the field
+    // only fading it (above).
+    if field.look.x < -0.5 {
+        out.color = apply_pbr_lighting(pbr_input);
+        out.color = main_pass_post_lighting_processing(pbr_input, out.color);
+        return out;
+    }
     let span = max(field.high.xyz - field.low.xyz, vec3<f32>(1e-3));
     let t = clamp((in.world_position.xyz - field.low.xyz) / span, vec3<f32>(0.0), vec3<f32>(1.0));
     var sky = blend(field.sky, t);
@@ -533,7 +568,7 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
         // emissive, its `_glow` map, burns by the night's share.
         var glow = vec3<f32>(0.0);
         if field.look.w > 0.5 {
-            glow = pbr_input.material.emissive.rgb * (1.0 - daylight);
+            glow = pbr_input.material.emissive.rgb * glow_tint * (1.0 - daylight);
         }
         // Its own lights (`OwnLights`, intro-cutscene 34: the saucer's rim
         // lamps, ports and well): the emissive burns by day and by night;
