@@ -10,7 +10,8 @@
 //! `pbd_app::builds`); the rules are the core's.
 
 use super::build_mode::{
-    BuildMode, GroundCache, PALETTE, Tool as PaletteTool, ground_top, reference,
+    BuildMode, GroundCache, PALETTE, Tool as PaletteTool, aim_at, ground_top, reference,
+    span_distance,
 };
 use super::farm::FarmNote;
 use super::menu::{self, Screen};
@@ -1009,9 +1010,11 @@ pub(super) fn aimed_or_nearest(
             site.charted
                 .iter()
                 .filter(|(_, p)| {
-                    reference(p).is_none_or(|at| {
-                        at.distance(eye) <= if look.is_some() { reach_m } else { 15.0 }
-                    })
+                    if look.is_some() {
+                        span_distance(p, eye).is_none_or(|d| d <= reach_m)
+                    } else {
+                        reference(p).is_none_or(|at| at.distance(eye) <= 15.0)
+                    }
                 })
                 .flat_map(|(_, p)| p.shape.cells()),
         );
@@ -1025,13 +1028,17 @@ pub(super) fn aimed_or_nearest(
                 let Some(at) = reference(piece) else {
                     return;
                 };
-                let to = at - eye;
-                let dist = to.length();
+                let dist = at.distance(eye);
                 let score = if let Some(look) = look {
+                    // Where the view meets the piece's drawn span, and the
+                    // reach measured to that point (the playtest: a dock
+                    // wall looked at square on its face gave no F).
+                    let Some((_, dist, off)) = aim_at(piece, eye, look) else {
+                        return;
+                    };
                     if dist > data.tun.reach_m + 1.0 {
                         return;
                     }
-                    let off = 1.0 - to.normalize_or_zero().dot(look);
                     if off > 0.08 {
                         return;
                     }
@@ -1082,7 +1089,12 @@ pub(super) fn aimed_or_nearest(
             } else {
                 15.0
             };
-            if reference(piece).is_some_and(|at| at.distance(eye) > reach) {
+            let far = if look.is_some() {
+                span_distance(piece, eye).is_some_and(|d| d > reach)
+            } else {
+                reference(piece).is_some_and(|at| at.distance(eye) > reach)
+            };
+            if far {
                 continue;
             }
             match piece.shape {

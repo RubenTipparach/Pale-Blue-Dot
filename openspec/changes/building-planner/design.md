@@ -1122,3 +1122,39 @@ becomes of it:**
 tool; make the open dig piece a stroke; one `needs_line(tool)` for all four
 lines; app tests for each row that changes.
 
+
+## Aiming at a piece: the view meets what is drawn (owner, 2026-12-04)
+
+The owner, in a shipyard's basin: "raycast is clunky, idk why it doesn't
+show build wall when I'm looking right at it from a normal angle". Looking
+square at a dock wall's face gave no F prompt; looking down at its foot or
+corner gave "F Build dock wall".
+
+**Cause.** `aimed_or_nearest` scored every piece by one point, its
+`reference`: the mean of its cells' directions lifted by a fixed amount
+(0.5 m for any yard piece). A dock wall is drawn from its layer to the
+coping (`basin_layers + coping_layers`, 8 m on the shipped preset), but its
+one point sat at its foot. The look had to fall within `1 - cos <= 0.08`
+(about 23 degrees) of that foot, and the reach (`reach_m + 1`, 5 m) was
+measured to it too, so a look at the face's middle from a few metres out
+missed on angle and often on reach. Terrain and other solids played no
+part; nothing else stood in front.
+
+**Fix.** One shared ray-against-piece function in `build_mode.rs`:
+`aim_span` gives each piece a vertical segment up the middle of what is
+drawn and a radius round it (a dock wall or caisson gate from its layer to
+the coping, half an edge wide; a rampart, tower or aqueduct over its
+column; a yard's own-cell piece about its cell; every other piece its
+reference point with no radius, aimed at exactly as before). `aim_at` finds
+where the view meets that span and returns the point, its distance and how
+far off the look it is (zero on a hit); `span_distance` is the span's
+nearest to the eye. With a look, the site target uses `aim_at` for its
+score and measures the reach to the point the view meets, and its reach
+prefilters use `span_distance`. The bot's no-look nearest piece, the dig
+rule ("F on any cell digs") and the view turn keep reading the reference
+point and the `Target` this returns, unchanged.
+
+**Test.** `build_mode::tests::a_dock_walls_face_is_aimed_at_square_on`: a
+dock wall, an eye in the basin 3 m out, a look at the face's middle; the
+old cone to the foot misses, the new aim hits within reach, a look away
+does not, and a lantern is still aimed at its reference point.
