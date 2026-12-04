@@ -2078,6 +2078,19 @@ impl<'a> WalkQuery<'a> {
             .column_material(Self::point(cell, layer, 0.5)?.as_vec3())
     }
 
+    /// Whether the block's middle lies under the floor the walker stands
+    /// on there (the column's drawn run top, which a cap can raise over the
+    /// block's own material): what the walker treats as solid
+    /// (bot-pathfinding 9.9). `None` off the tier.
+    pub fn block_solid(&self, cell: u32, layer: u16) -> Option<bool> {
+        let mid = Self::point(cell, layer, 0.5)?;
+        self.terrain.column_material(mid.as_vec3())?;
+        // The floor at or below the point is a run's top: over the point,
+        // the point is inside that run.
+        let stand = self.terrain.stand(mid.as_vec3());
+        Some(f64::from(stand.floor_radius) > mid.length())
+    }
+
     /// Whether a piece fills the block, as the walker meets it: its centre
     /// inside a piece's solid, or a piece's floor standing in the block's
     /// upper part (a slab whose top a body would stand on from the block

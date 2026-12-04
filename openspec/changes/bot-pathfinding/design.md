@@ -583,3 +583,32 @@ cannot go. A stall at an edge now says the walker's own reason.
 `dry::PieceBlocks` stays for what the plan builds later in its own
 simulation. Test: `the_route_query_and_the_walker_agree_on_every_edge_of_a_cell`
 (a cell's six edges, one walled: the query and a walking body agree).
+
+### 9.9 The walker's own step for the route model (2026-12-04, in progress)
+
+Measured on `yard-cp`: with a plain sweep, `passes` refused 769 edges as
+"a rise" on level ground (stopped on the first piece of the sweep, no
+slides). Now:
+- `step_body` is the walker's move (the sweep, its slides along a face, the
+  turned tries), pulled out of `resolve_ground`, which calls it;
+- `WalkQuery::passes` runs a ghost body through `step_body` tick by tick at
+  the walk speed, falling where unsupported, floating in water, a step up
+  starting at the higher layer;
+- the route model's solid and water come from the walker's own contact
+  column: solid is "under the floor the walker stands on" (`block_solid`,
+  the run's drawn top), its material where the column is not loaded;
+- the dry run asks the walker only of moves the blocks allow, and logs the
+  refused edges grouped by the walker's reason.
+Tests: the query against a walking body on every edge of a cell, walled
+(`..._on_every_edge_of_a_cell`), at a wall corner (`..._at_a_wall_corner`)
+and in water (`..._in_water`).
+
+Still open (measured after the merge, `776724ff`): the dry run fails 24
+steps, all "no route" between stands on the basin's sides at layers 139 to
+143. The refused edges: 759 a rise at a cell's edge (the ghost, walking
+straight at the next cell's middle as the bot does, meets a higher third
+cell under its footprint at the shared corner), 70 inside a piece, 56
+under a ceiling. Next: list the refused edges on each failing route, and
+for edges the walker truly refuses give the plan a different stand or a
+scaffold step; or let the route aim off the middle where the corner, not
+the cell, refuses.

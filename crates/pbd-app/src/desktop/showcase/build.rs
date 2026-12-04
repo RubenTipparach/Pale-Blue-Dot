@@ -203,7 +203,10 @@ fn follow(
         };
         let solid = |(c, l): pbd_core::bot_plan::dry::Block| {
             material(c, l).map(|m| {
-                (m != pbd_core::terrain::Material::Air && !m.is_water())
+                s.walk
+                    .as_ref()
+                    .and_then(|w| w.block_solid(c, l))
+                    .unwrap_or(m != pbd_core::terrain::Material::Air && !m.is_water())
                     || s.walk.as_ref().is_some_and(|w| w.piece_solid(c, l))
             })
         };
