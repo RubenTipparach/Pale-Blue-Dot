@@ -4579,6 +4579,83 @@ also needs Fire and is a trunk leaf.
         camera) against the new one, Quo at the water's edge, no tree in
         the shot.
 
+50. **Metropoline's two tiers still look like two textures (owner,
+    2026-12-04, on design 46's after stills at 157.0 and 157.4 s: "again,
+    this city appears to have two different textures for LOD", then "need
+    to use the same textures").** Near the limb on the descent the far band
+    is coarse bright gold bars, and the near city just inside it is dark
+    with fine dotted windows: two looks side by side.
+    - *Which tier draws what* (a measurement switch,
+      `PBD_CITY_TIER_ONLY=near|far`, hides the other tier; the Mac, the
+      `fast` build, `PBD_INTRO_FROM=148`, stills from 156.4 to 159 s): the
+      gold band at the limb is the far tier alone; everything inside it is
+      the near tier. Nothing else draws the city there.
+    - *What is the same*: the texture and the material. Both tiers take
+      each texture's one `StandardMaterial` handle (`material`, cached by
+      name: the same PNG, the same mip chain, the same sampler, the same
+      field-lit pass, the same `GLOW`), and the walls' texel scale is the
+      bake's, 12 by 24 m a repeat (`WALL_REPEAT_M`, `metropoline_props.py`'s
+      `WALL_U`, `WALL_V`). The mip a pixel takes follows its distance in
+      both tiers alike.
+    - *What differs, measured at the seam*:
+      1. **What the far tier lays.** Past 3.5 km (`FAR_ALL_M`) it keeps
+         only buildings 60 m or more (`FAR_TALL_M`, design 28: "the flats
+         are under the haze there"). From above they are not: the flats
+         (the dark `metro_hab`, 11 % lit) are most of the near city, so the
+         band past 3.5 km is towers and spires alone, bright glass with
+         the ground between, beside a near city that is mostly dark flats.
+      2. **The near chunks are half drawn as they come in.** On the descent
+         every near chunk arrives in the second before 157.8 s and fades in
+         through the screen-door over 0.8 s (a hand-over from its far
+         silhouettes, or a plain fade-in): in the near-only stills at 157.0
+         and 157.4 s the near city is a checker of every other pixel, dark
+         between; at 157.8 s it is whole. The far silhouettes it takes over
+         from should fill the other half, but they are a different shape
+         (8 to 16 % fatter, see 3) and, past 3.5 km, not there for the
+         flats at all, so the other half shows ground. That is the "fine
+         dotted" near city. It is a moment, not a place (the fade
+         finishes), but it is the moment the owner looked at.
+      3. **The loft is not the bake's shape or UV layout.** Its walls stand
+         at the footprint's full width (scale 1.0) where the bake's glass
+         stands at 0.92 tapering to 0.86 and its crown at 0.84; its u
+         starts again at every face where the bake's runs on round the
+         outline; its v is measured from the roof (`(h - y) / 24`) where
+         the bake's is from the foot (`-y / 24`), so on a tower whose
+         height is not a whole number of repeats the storeys and lit bays
+         sit at different heights in the two tiers.
+      4. **The glass is the brightest wall** (56 % of its face lit at
+         night against the fin's 12 %, the crown's 19 %, the hab's 11 %),
+         so wherever towers are seen edge-on the city reads as gold.
+    - *The change* (render side, nothing saved or generated moves):
+      1. The far tier lays every building, as the near tier does
+         (`FAR_ALL_M`, `FAR_TALL_M` go): the same buildings in the same
+         places, out to `FAR_M`. Its cost is measured on the Mac
+         (`--frame-log` through the descent, before and after) and
+         reported.
+      2. The far silhouette is the bake's sections on a six-sided
+         footprint: the same bands (podium, glass or hab panels, crown,
+         a spire's setbacks and fin needle), at the same heights and the
+         same scales, with the bake's deck ledges where a band steps in,
+         and the bake's UVs (u in metres run round the outline at the
+         band's mean scale, v `-y / 24` from the foot), so a tower's
+         storeys, bays and lit windows land where the near tower's do and
+         a hand-over cross-fades between two pictures that match.
+      3. The glass lights fewer bays (recommendation taken, ask only with
+         screenshots: the main session's): a bay burns when its hash is
+         over 0.75, not 0.3, so a glass face is lit about as much as a
+         crown's (about 19 %), and towers read as windows on dark walls
+         near and far alike. Drawn by `metropoline_city_art.py` (the
+         game's copy; the mockup's script is untouched), the glow map only;
+         the glass by day is as it was.
+    - *Tests*: `a_far_silhouette_burns_as_its_building_does` (design 46)
+      stands; `a_far_silhouette_is_its_bake` checks the loft's bands,
+      heights, scales and UVs against the baked part's (each texture's wall
+      area and v range, the top's scale); the far tier keeps every
+      building of the lay (`the_far_tier_lays_every_building`).
+    - *Check*: stills at the owner's frame (157.0 and 157.4 s) before and
+      after, with a 1:1 crop of the seam where a near and a far tower stand
+      side by side; no video.
+
 ## Open questions (recommendations taken, ask only with screenshots)
 
 - Bedroll recipe: 6 fibre (recommended) or fibre and a hide.

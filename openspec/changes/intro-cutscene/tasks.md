@@ -555,3 +555,14 @@ now." Written up in the design before code.
   `pee_view_trees`, `PEE_CLEAR_M`); `the_pee_break_is_at_the_waters_edge`
   asserts it.
 - [ ] 49.6 The owner's look at the stills (and the next final take).
+
+## 50. Metropoline's tiers drawn the same (design 50)
+
+- [ ] 50.1 The far tier lays every building (`FAR_ALL_M` cull gone), its
+  frame cost measured on the Mac.
+- [ ] 50.2 The far silhouette as the bake's sections, scales and UVs;
+  `a_far_silhouette_is_its_bake`, `the_far_tier_lays_every_building`.
+- [ ] 50.3 The glass glow lights about a fifth of its bays
+  (`metropoline_city_art.py`).
+- [ ] 50.4 Stills at 157.0 and 157.4 s before and after, and a seam crop.
+- [ ] 50.5 The owner's look at it.

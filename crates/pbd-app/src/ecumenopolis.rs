@@ -694,6 +694,13 @@ pub fn sync(world: &mut World) {
             }
         };
         let root = spawn_chunk(world, cut, over.is_some());
+        // MEASUREMENT (design 50): `PBD_CITY_TIER_ONLY=near|far` hides the
+        // other tier, to see which draws what at the seam
+        if let Ok(only) = std::env::var("PBD_CITY_TIER_ONLY")
+            && (only == "near") == far
+        {
+            world.entity_mut(root).insert(Visibility::Hidden);
+        }
         let mut city = world.resource_mut::<City>();
         if far {
             city.far_shown.insert(key, root);
