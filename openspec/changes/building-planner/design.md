@@ -1158,3 +1158,49 @@ point and the `Target` this returns, unchanged.
 dock wall, an eye in the basin 3 m out, a look at the face's middle; the
 old cone to the foot misses, the new aim hits within reach, a look away
 does not, and a lantern is still aimed at its reference point.
+
+## Where is the next piece (owner, 2026-12-04)
+
+The owner, at a shipyard that looked finished: F on the pump house said
+"Finish the yard first", the panel read "Build the yard 162/167" and
+"25 of 553 left", and the compass's tick read "Next piece 0 m". "So I get
+this message, but I'm not told where to go to fix it."
+
+**Why the tick read 0 m.** The tick took the aimed piece first, whatever
+it was, and only fell back to the nearest buildable one when nothing was
+aimed. Standing at the pump house the aim (or the nearest piece in reach)
+was most likely a piece the stages held (a stage 3 scaffold bay beside
+the player while five stage 2 pieces were still to build elsewhere; read
+from the code and the screenshot, not reproduced): the tick sat at
+the player's feet on a piece F would refuse. The fallback was also cut at
+`ghost_reach_m` (40 m), so a big yard's last pieces past that from the
+player's end were never pointed at.
+
+**The rule, one for every site.** `yard::nearest_open(pieces, built,
+distance)` in the core picks a site's nearest piece that is not built and
+that `yard::may_build_in` allows now (a house's, a wall's or a well's piece
+always is; a yard's by its stage order). The compass's tick
+(`next_piece_near`) takes it over every site with a piece within
+`ghost_reach_m`, however far across that site the piece is. An aimed piece
+whose stage is held is no longer the tick; an aimed piece that may be built
+still is.
+
+**The refusal counts.** F on a yard's works (the pump house, the gantry,
+the yard office, a hangar's bench) before the yard is finished says how
+many pieces are left: "5 yard pieces left", "1 hangar piece left"
+(`dock.refused.pieces_left`, `hangar.pieces_left`, plural by `{count}`;
+`construction::unfinished_note`). With none left to build but the yard
+still not working (a piece marked to take down) it says the plain
+"Finish the yard first".
+
+**The ghosts to build now stand out.** The ghosts were already two
+groups, buildable now (`ghost_opacity`) and waiting (`ghost_waiting_
+opacity`). The buildable group now swells slowly, its opacity raised by up
+to `ghost_pulse` (0.6) and back over `ghost_pulse_s` (1.6 s), through the
+existing ghost material: a tint, never an edge. Both are tunables in
+`building_planner.ron`, validated.
+
+Proved by unit tests (`yard::tests`: the nearest piece the stages allow,
+built and placeless pieces passed over, the next stage once one is done, a
+house's piece always open, the refusal's count). How it reads in the
+world is for the desktop's playtest.

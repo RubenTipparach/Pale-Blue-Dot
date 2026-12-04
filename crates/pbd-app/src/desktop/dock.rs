@@ -129,6 +129,10 @@ fn button(parent: &mut ChildSpawnerCommands, kit: &UiKit, text: Localized, act: 
         });
 }
 
+/// Whether the aimed works may be worked: yes, or the pump's own refusal,
+/// or `None` for a yard still unfinished.
+type Ready = Result<(), Option<pbd_core::building::dock::Refused>>;
+
 /// The built pump house or gantry of a finished shipyard the eye is on,
 /// within reach: its site, and whether it is the gantry.
 fn aimed(
@@ -137,8 +141,8 @@ fn aimed(
     built: &BTreeMap<u64, pbd_core::building::Piece>,
     eye: Vec3,
     look: Vec3,
-) -> Option<(u64, bool, bool)> {
-    let mut best: Option<(f32, (u64, bool, bool))> = None;
+) -> Option<(u64, bool, Ready)> {
+    let mut best: Option<(f32, (u64, bool, Ready))> = None;
     for &id in sites.by_id.keys() {
         let Some(yard) = Yard::of(sites, &data.presets, id) else {
             continue;
@@ -156,7 +160,14 @@ fn aimed(
             }
             let score = to.length();
             if best.as_ref().is_none_or(|(s, _)| score < *s) {
-                best = Some((score, (id, gantry, yard.working(built))));
+                // The pump house works once it, the gate and the dock walls
+                // stand (`dock::pump_ready`); the gantry with the whole yard.
+                let ready = if gantry {
+                    yard.working(built).then_some(()).ok_or(None)
+                } else {
+                    yard.pump_ready(built).map_err(Some)
+                };
+                best = Some((score, (id, gantry, ready)));
             }
         }
     }
@@ -203,11 +214,14 @@ pub fn open(
     if !keys.just_pressed(KeyCode::KeyF) || !pbd_app::interact::may(Some(&interact), Reader::Yard) {
         return;
     }
-    if !working {
-        note.say(
-            time.elapsed_secs(),
-            pbd_core::building::dock::Refused::Unfinished.text(),
-        );
+    // The pump's own need ("Build the gate first"), or how many pieces the
+    // gantry's yard still wants.
+    if let Err(why) = working {
+        let text = match why {
+            Some(r) if r != pbd_core::building::dock::Refused::Unfinished => r.text(),
+            _ => pbd_app::construction::unfinished_note(&sites, site, &builds.pieces),
+        };
+        note.say(time.elapsed_secs(), text);
         return;
     }
     let place = Yard::of(&sites, &data.presets, site).map(|yard| {

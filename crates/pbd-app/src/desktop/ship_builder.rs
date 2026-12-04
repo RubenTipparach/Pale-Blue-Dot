@@ -318,7 +318,7 @@ pub fn open(
     if !working {
         note.say(
             time.elapsed_secs(),
-            pbd_core::building::dock::Refused::Unfinished.text(),
+            pbd_app::construction::unfinished_note(&sites, site, &builds.pieces),
         );
         return;
     }

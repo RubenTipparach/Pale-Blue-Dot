@@ -2727,6 +2727,9 @@ hangar:
     wet: Needs dry ground
     uneven: Too uneven
   unfinished: Finish the hangar first
+  pieces_left:
+    one: "{count} hangar piece left"
+    other: "{count} hangar pieces left"
 aircraft:
   builder:
     title: Assembly
@@ -2816,6 +2819,10 @@ dock:
     shut: Shut gate
   refused:
     unfinished: Finish the yard first
+    walls_first: Build the dock walls first
+    pieces_left:
+      one: "{count} yard piece left"
+      other: "{count} yard pieces left"
     gate_open: The gate is open
     flooded: Already flooded
     shut_first: Shut the gate first

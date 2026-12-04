@@ -156,6 +156,12 @@ impl<'a> Yard<'a> {
         yard::working(&self.site.body, &progress, stage).is_some()
     }
 
+    /// Whether its pump house works yet: built, with the gate and the dock
+    /// walls (`dock::pump_ready`), not the whole yard.
+    pub fn pump_ready(&self, built: &BTreeMap<u64, Piece>) -> Result<(), Refused> {
+        pbd_core::building::dock::pump_ready(self.pieces(), built)
+    }
+
     /// The built piece of `part`, if one stands.
     pub fn built(&self, built: &BTreeMap<u64, Piece>, part: Part) -> Option<Piece> {
         self.pieces()
@@ -305,13 +311,9 @@ pub fn act(
     action: Action,
     material: &impl Fn(u32, u16) -> Option<Material>,
 ) -> Result<Works, Refused> {
+    yard.pump_ready(built)?;
     let mut body = dock_of(save, yard.id);
-    let works = dock::act(
-        yard.working(built),
-        body.works,
-        yard.water(material),
-        action,
-    )?;
+    let works = dock::act(true, body.works, yard.water(material), action)?;
     body.works = works;
     if !store_dock(save, yard.id, &body) {
         return Err(Refused::Unfinished);
@@ -634,7 +636,7 @@ pub fn run_pumps(
         let Some(yard) = Yard::of(&sites, &data.presets, id) else {
             continue;
         };
-        if !yard.working(&builds.pieces) {
+        if yard.pump_ready(&builds.pieces).is_err() {
             continue;
         }
         let basin = yard.basin();

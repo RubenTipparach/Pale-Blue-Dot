@@ -164,6 +164,10 @@ impl Action {
 pub enum Refused {
     /// The yard is not finished (decision 10): its gate and pump do nothing.
     Unfinished,
+    /// The caisson gate is not built: nothing holds the sea out.
+    GateFirst,
+    /// A dock wall is not built: nothing holds the basin's water in.
+    WallsFirst,
     GateOpen,
     Flooded,
     ShutFirst,
@@ -176,6 +180,8 @@ impl Refused {
     pub fn key(self) -> &'static str {
         match self {
             Refused::Unfinished => "dock.refused.unfinished",
+            Refused::GateFirst => "shipyard.refused.gate_first",
+            Refused::WallsFirst => "dock.refused.walls_first",
             Refused::GateOpen => "dock.refused.gate_open",
             Refused::Flooded => "dock.refused.flooded",
             Refused::ShutFirst => "dock.refused.shut_first",
@@ -193,7 +199,7 @@ impl Refused {
 /// The works after `action`, or why not: Flood with the gate shut and the
 /// basin not full; Drain with the gate shut and water in it; Open only when
 /// the basin is level with the sea; Shut only an open gate. Nothing works
-/// in a yard that is not finished.
+/// while the pump is not ready ([`pump_ready`]).
 pub fn act(working: bool, works: Works, water: Water, action: Action) -> Result<Works, Refused> {
     if !working {
         return Err(Refused::Unfinished);
@@ -211,6 +217,39 @@ pub fn act(working: bool, works: Works, water: Water, action: Action) -> Result<
         Action::OpenGate => Ok(Works::Open),
         Action::ShutGate if !open => Err(Refused::Shut),
         Action::ShutGate => Ok(Works::Shut),
+    }
+}
+
+/// Whether a shipyard's pump house works yet (owner, 2026-12-04: "pump
+/// house should totally work without having to finish the whole thing"):
+/// once it stands, with what the water physically needs: the gate that
+/// holds the sea out, and every dock wall that holds the basin in. The rest
+/// of the yard (keel blocks, rails, office, scaffolding) does not matter
+/// to the pump. The first piece missing, or `Ok`. `pieces` are the yard's
+/// charted pieces, `built` the world's.
+pub fn pump_ready<'a>(
+    pieces: impl IntoIterator<Item = &'a super::Piece>,
+    built: &std::collections::BTreeMap<u64, super::Piece>,
+) -> Result<(), Refused> {
+    use super::shipyard::Part;
+    let (mut house, mut gate, mut walls) = (false, true, true);
+    for p in pieces {
+        let up = super::site::is_built(built, p);
+        match super::yard::part_of(p) {
+            Some(Part::PumpHouse) => house |= up,
+            Some(Part::Gate) => gate &= up,
+            Some(Part::DockWall) => walls &= up,
+            _ => {}
+        }
+    }
+    if !house {
+        Err(Refused::Unfinished)
+    } else if !gate {
+        Err(Refused::GateFirst)
+    } else if !walls {
+        Err(Refused::WallsFirst)
+    } else {
+        Ok(())
     }
 }
 

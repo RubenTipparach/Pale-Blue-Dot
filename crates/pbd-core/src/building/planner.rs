@@ -90,6 +90,12 @@ pub struct Tunables {
     /// a preview, not lit by the field (design 5), so it is dimmed with the
     /// sun instead, never left glowing in the dark.
     pub ghost_night: f32,
+    /// 0..1: how far a ghost that can be built now swells above its
+    /// opacity and back, so the pieces to build next stand out from those
+    /// waiting ("Where is the next piece").
+    pub ghost_pulse: f32,
+    /// Seconds: one swell of a buildable ghost and back.
+    pub ghost_pulse_s: f32,
     pub strokes: Strokes,
     /// Seconds, the beat of every striking tool.
     pub stroke_s: f32,
@@ -127,6 +133,13 @@ impl Tunables {
         unit("ghost_opacity", self.ghost_opacity)?;
         unit("ghost_waiting_opacity", self.ghost_waiting_opacity)?;
         unit("ghost_night", self.ghost_night)?;
+        unit("ghost_pulse", self.ghost_pulse)?;
+        if self.ghost_pulse_s.is_nan() || self.ghost_pulse_s <= 0.0 {
+            return Err(format!(
+                "ghost_pulse_s {} must be above 0",
+                self.ghost_pulse_s
+            ));
+        }
         unit("refund_share", self.refund_share)?;
         for c in &self.ghost_tint {
             unit("ghost_tint", *c)?;

@@ -449,3 +449,49 @@ fn the_gate_closes_the_mouth_and_the_record_round_trips() {
     let parked: Dock = ron::from_str("(works: Shut)").unwrap();
     assert_eq!(parked, Dock::default());
 }
+
+#[test]
+fn the_pump_works_once_it_the_gate_and_the_walls_stand() {
+    use crate::building::shipyard::Part;
+    use crate::building::{Piece, Shape};
+    let piece = |cell: u32, part: Part| {
+        Piece::new(
+            "stone",
+            Shape::Yard {
+                cell,
+                across: 0,
+                layer: 200,
+                part,
+            },
+        )
+    };
+    let pieces = [
+        piece(1, Part::PumpHouse),
+        piece(2, Part::Gate),
+        piece(3, Part::DockWall),
+        piece(4, Part::DockWall),
+        piece(5, Part::KeelBlock),
+        piece(6, Part::Scaffold),
+        piece(7, Part::Office),
+    ];
+    let built = |n: &[usize]| -> BTreeMap<u64, Piece> {
+        n.iter()
+            .map(|&i| (pieces[i].id(), pieces[i].clone()))
+            .collect()
+    };
+    assert_eq!(pump_ready(&pieces, &built(&[])), Err(Refused::Unfinished));
+    assert_eq!(
+        pump_ready(&pieces, &built(&[0, 2, 3])),
+        Err(Refused::GateFirst)
+    );
+    assert_eq!(
+        pump_ready(&pieces, &built(&[0, 1, 2])),
+        Err(Refused::WallsFirst)
+    );
+    // Keel blocks, scaffolding and the office do not matter to the pump.
+    assert_eq!(pump_ready(&pieces, &built(&[0, 1, 2, 3])), Ok(()));
+    assert_eq!(
+        Refused::GateFirst.text().to_string(),
+        "Build the gate first"
+    );
+}

@@ -13,6 +13,8 @@
     ghost_tint: (0.15, 0.62, 0.81), // linear RGB: blueprint cyan (#6fd0e8)
     ghost_reach_m: 40.0,         // metres: how near the ghost and the HUD show
     ghost_night: 0.12,           // 0..1: the ghost's brightness at night against the day's
+    ghost_pulse: 0.6,            // 0..1: how far a buildable ghost swells above its opacity
+    ghost_pulse_s: 1.6,          // seconds: one swell of a buildable ghost and back
     strokes: (wall: 2, floor: 1, roof_cell: 1, stair: 2, post: 1, lantern: 1, door: 1, rampart: 2, tower: 4, well: 2), // halved (owner, 2026-12-04: "too many hammer strikes, maybe like half that")
     stroke_s: 0.5,               // seconds: the beat of the mallet and every hammer
     first_stroke_s: 0.23,        // seconds: the first stroke after F (a swing's windup, anticipation and hit)

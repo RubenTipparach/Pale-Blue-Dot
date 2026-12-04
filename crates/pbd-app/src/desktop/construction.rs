@@ -881,14 +881,26 @@ pub fn ghost_light(daylight: f32, night: f32) -> f32 {
     night + (1.0 - night) * daylight.clamp(0.0, 1.0)
 }
 
+/// How much a buildable ghost's opacity is raised at `t_s` seconds: from 1
+/// up to `1 + pulse` and back over `period_s`, so the pieces that may be
+/// built now stand out from those waiting ("Where is the next piece").
+/// A slow swell of the tint, never an edge.
+pub fn ghost_pulse(t_s: f32, pulse: f32, period_s: f32) -> f32 {
+    let phase = (t_s / period_s.max(0.01)).fract();
+    1.0 + pulse * 0.5 * (1.0 - (phase * std::f32::consts::TAU).cos())
+}
+
 /// Dim the ghosts with the sun (design 5): a ghost is a preview the field
-/// does not light, so at night it is dimmed rather than left glowing.
+/// does not light, so at night it is dimmed rather than left glowing. The
+/// ghosts that may be built now swell slowly ([`ghost_pulse`]).
+#[allow(clippy::too_many_arguments)]
 pub fn dim_ghosts(
     sun: Option<Res<pbd_app::sky::Sun>>,
     data: Res<PlannerData>,
+    time: Res<Time>,
     cameras: Query<(&GlobalTransform, &Camera), With<Camera3d>>,
     frame: Option<Res<PlanetRenderFrame>>,
-    ghosts: Query<(&SiteGhost, &MeshMaterial3d<StandardMaterial>)>,
+    ghosts: Query<(&SiteGhost, &MeshMaterial3d<StandardMaterial>, &Visibility)>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut shown: Local<Option<f32>>,
 ) {
@@ -900,14 +912,31 @@ pub fn dim_ghosts(
     };
     let eye = pbd_app::render_origin::local_of(frame.as_deref(), transform.translation());
     let light = ghost_light(sun.clock.daylight(eye), data.tun.ghost_night);
-    if shown.is_some_and(|s| (s - light).abs() < 0.01) {
-        return;
+    let relit = shown.is_none_or(|s| (s - light).abs() >= 0.01);
+    if relit {
+        *shown = Some(light);
+        debug!("SITE ghosts lit {light:.2}");
     }
-    *shown = Some(light);
-    debug!("SITE ghosts lit {light:.2}");
-    for (ghost, material) in &ghosts {
+    let swell = ghost_pulse(
+        time.elapsed_secs(),
+        data.tun.ghost_pulse,
+        data.tun.ghost_pulse_s,
+    );
+    let light = shown.unwrap_or(light);
+    for (ghost, material, visible) in &ghosts {
+        // The waiting and marked ghosts change only with the light; the
+        // ready one swells every frame while it is shown.
+        let pulsing = *ghost == SiteGhost::Ready && *visible != Visibility::Hidden;
+        if !relit && !pulsing {
+            continue;
+        }
         if let Some(m) = materials.get_mut(&material.0) {
-            m.base_color = ghost_colour(*ghost, &data.tun, light);
+            let c = ghost_colour(*ghost, &data.tun, light);
+            m.base_color = if *ghost == SiteGhost::Ready {
+                c.with_alpha((c.alpha() * swell).min(1.0))
+            } else {
+                c
+            };
         }
     }
 }
@@ -1375,8 +1404,12 @@ pub fn strike(
     } else {
         None
     };
+    // An aimed piece the stages hold is not the next piece: the tick goes
+    // to the nearest one that may be built (the owner's "NEXT PIECE 0 M"
+    // on a refused piece, 2026-12-04).
     tick.0 = target
         .as_ref()
+        .filter(|t| t.held.is_none())
         .and_then(|t| reference(&t.piece))
         .or(tick.1.map(|(at, _)| at))
         .or_else(|| next_piece_near(&sites, &builds, eye, tun.ghost_reach_m).map(|(at, _)| at));
@@ -1756,42 +1789,43 @@ fn fill(save: &mut WorldSave, builds: &mut Builds, hotbar: &mut Hotbar, target: 
     }
 }
 
-/// The nearest piece left to build within `reach_m`, for the compass.
+/// The nearest piece that may be built now, for the compass ("Where is the
+/// next piece", `building-planner` design): of every site with a piece
+/// within `reach_m`, its nearest unbuilt piece the stage order allows
+/// (`yard::nearest_open`, one rule for houses, walls, wells and yards),
+/// however far across the site it is. A big yard's last pieces can be
+/// past the reach while the player stands at its finished end.
 fn next_piece_near(
     sites: &Sites,
     builds: &Builds,
     eye: Vec3,
     reach_m: f32,
 ) -> Option<(Vec3, bool)> {
+    let place = |p: &Piece| {
+        (!matches!(p.shape, Shape::Furniture { .. }))
+            .then(|| reference(p))
+            .flatten()
+    };
     sites
         .by_id
         .values()
-        .flat_map(|s| {
-            // A staged yard's pieces of a later stage are not the next piece
-            // (the PR #176 playtest: the tick sat on a crane rail while the
-            // basin was still to dig).
-            let staged = (s.body.shipyard.is_some() || s.body.hangar.is_some()).then(|| {
-                pbd_core::building::yard::stage(s.charted.iter().map(|(_, p)| p), &builds.pieces)
-            });
-            s.charted.iter().map(|(_, p)| p).filter(move |p| {
-                staged.is_none_or(|now| {
-                    pbd_core::building::yard::may_build_in(
-                        now,
-                        s.charted.iter().map(|(_, p)| p),
-                        &builds.pieces,
-                        p,
-                    )
-                    .is_ok()
-                })
-            })
+        .filter(|s| {
+            s.charted
+                .iter()
+                .any(|(_, p)| place(p).is_some_and(|at| at.distance(eye) <= reach_m))
         })
-        .filter(|p| !matches!(p.shape, Shape::Furniture { .. }) && !is_built(&builds.pieces, p))
-        .filter_map(|p| {
+        .filter_map(|s| {
+            pbd_core::building::yard::nearest_open(
+                s.charted.iter().map(|(_, p)| p),
+                &builds.pieces,
+                |p| place(p).map(|at| at.distance(eye)),
+            )
+        })
+        .min_by(|a, b| a.1.total_cmp(&b.1))
+        .and_then(|(p, _)| {
             let dug = matches!(p.shape, Shape::Yard { part, .. } if part.dug());
             reference(p).map(|at| (at, dug))
         })
-        .filter(|(at, _)| at.distance(eye) <= reach_m)
-        .min_by(|a, b| a.0.distance(eye).total_cmp(&b.0.distance(eye)))
 }
 
 /// Put up and strike each site's scaffolding (design 6): round a storey

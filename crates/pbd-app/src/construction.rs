@@ -632,6 +632,28 @@ pub fn yard_refusal(
     pbd_core::building::yard::may_build(s.charted.iter().map(|(_, p)| p), built, piece).err()
 }
 
+/// What a yard's works (the pump house, the gantry, the office, a hangar's
+/// bench) say on F while site `site` is unfinished: how many pieces are
+/// left, so the player knows there is more to build ("Where is the next
+/// piece"; the compass's tick shows where).
+pub fn unfinished_note(
+    sites: &Sites,
+    site: u64,
+    built: &BTreeMap<u64, pbd_core::building::Piece>,
+) -> pbd_core::locale::Localized {
+    use pbd_core::building::yard::{YardKind, unfinished_text};
+    let Some(s) = sites.by_id.get(&site) else {
+        return pbd_core::locale::tr("dock.refused.unfinished");
+    };
+    let progress = pbd_core::building::site::progress(&s.charted, s.body.marked.len(), built);
+    let kind = s.body.yard.unwrap_or(if s.body.hangar.is_some() {
+        YardKind::Hangar
+    } else {
+        YardKind::Shipyard
+    });
+    unfinished_text(kind, progress.total.saturating_sub(progress.built))
+}
+
 /// Whether a dig at `cell`'s `layer` is refused by a shipyard's stages: the
 /// seaward bank before the gate, say. `None` where no dig piece is there,
 /// or it may be dug.

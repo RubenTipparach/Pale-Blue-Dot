@@ -1816,6 +1816,31 @@ was dug with the mouse.
   input a player now uses, not the left button.
 
 
+## The pump house works before the yard is finished (owner, 2026-12-04)
+
+The owner: "pump house should totally work without having to finish the
+whole thing". Until now the pump house's panel opened only once every
+piece of the yard was built (`yard::working`, decision 10), so a yard
+with five scaffold bays left could not flood or drain its dock.
+
+What the pump physically does (`dock::act`, `dock::work_water`): it lets
+the sea in through the sluices, pumps the basin dry, and opens and shuts
+the gate. That needs only three things, and nothing else of the yard:
+
+- the pump house itself;
+- the caisson gate, which holds the sea out of the basin;
+- every dock wall, which holds the basin's water in.
+
+`dock::pump_ready(pieces, built)` is that rule, one for the panel, the
+water's tick and the server. F on the pump house opens its panel once it
+holds; otherwise F names the first missing piece: "Build the gate first",
+"Build the dock walls first". Keel blocks, rails, the gantry, the office,
+the floor and the scaffolding do not stop the pump. The gantry, the
+office's ship builder and the coping lamps still wait for the whole yard,
+and say how many pieces are left ("5 yard pieces left", `building-planner`,
+"Where is the next piece"). Test: `dock::tests::the_pump_works_once_it_
+the_gate_and_the_walls_stand`.
+
 ## The dock wall's top z-fights the coping ground (owner, 2026-12-04)
 
 The owner, at night at their yard (`yard-cp`, about 45.915 S 3.008 E):

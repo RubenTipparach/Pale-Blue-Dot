@@ -717,19 +717,16 @@ fn ray_to_segment(eye: Vec3, look: Vec3, a: Vec3, b: Vec3) -> (Vec3, Vec3) {
     let w = eye - a;
     let (b_, d_, e_) = (look.dot(d), look.dot(w), d.dot(w));
     let denom = dd - b_ * b_;
-    let mut s = if denom > 1e-6 {
+    let s = if denom > 1e-6 {
         ((e_ - b_ * d_) / denom).clamp(0.0, 1.0)
     } else {
         0.0
     };
-    let mut t = b_ * s - d_;
-    if t < 0.0 {
-        t = 0.0;
-        s = (e_ / dd).clamp(0.0, 1.0);
-    }
+    // Behind the eye: the ray's start.
+    let t = (b_ * s - d_).max(0.0);
     let on_ray = eye + look * t;
     // Re-fit the segment point to the clamped ray point.
-    s = ((on_ray - a).dot(d) / dd).clamp(0.0, 1.0);
+    let s = ((on_ray - a).dot(d) / dd).clamp(0.0, 1.0);
     (on_ray, a + d * s)
 }
 
