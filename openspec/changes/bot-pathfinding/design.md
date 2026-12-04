@@ -205,6 +205,13 @@ fails (no metres closed in 3 s). Never on a bare timer.
 
 ## 3. Reading the game: `BotSense` (phase 1)
 
+**Superseded in part by the owner, 2026-12-03:** "there should be no reacting
+to anything, it should all be deterministic, and have detectors for stuck, and
+explain why it got stuck". So `BotSense` is kept as the record of what the game
+showed, and the reaction table (3.2) becomes a prediction check: each step
+carries the prompt or piece state the plan expects, and any other key is a
+stuck detector's finding (section 4.5). Nothing below that says "react" stands.
+
 ### 3.1 The event
 
 Every place the game shows the player a prompt, refusal or hint also sends
@@ -284,6 +291,25 @@ Example allowances:
 Hard rule beside it: no build tools, no teleport, no set-node, no state set
 behind the player's back. A request of goods under a declared test allowance
 is the only exception, and it is always shown.
+
+### 4.0b Determinism and stuck detectors (owner, 2026-12-03)
+
+- The plan is a pure function of (goal, world snapshot, rules, allowance):
+  `BTreeMap`/sorted `Vec` only, ties broken by cell key then layer.
+- Execution follows it. Detectors, each with a diagnosis
+  `{step, detector, expected, observed, cause}`:
+  - no progress toward the step's target for N s (3 s);
+  - off route: the feet more than one cell from the planned route;
+  - a prompt or refusal key the plan did not predict;
+  - an act that did not change what it expected (piece state, pack, crate);
+  - a resource short of the step's need.
+  Cause text is derived from which detector fired and the snapshot (a route
+  cell now solid that was open in the snapshot; a refusal whose rule the
+  plan's prerequisite order missed).
+- Output: the readout, `BOT_STUCK <step> <detector> expected=... observed=...
+  cause=...` in the log, and `target/bot/stuck-<goal>.txt`.
+- After a stall: stop and report. A test may set `replan_once`, which plans
+  again from the current snapshot with the diagnosis kept in the file.
 
 ### 4.1 Shape
 

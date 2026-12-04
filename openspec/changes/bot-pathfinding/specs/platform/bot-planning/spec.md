@@ -1,5 +1,26 @@
 ## ADDED Requirements
 
+### Requirement: The plan is deterministic and complete before the first step
+The bot SHALL compute its whole plan from the game's rules and the world state (piece prerequisites, stage order, materials, trees, terrain, reachability) before its first input, and the same world and goal SHALL give the identical plan on every run: stable ordering, no randomness, no hash-order iteration.
+
+#### Scenario: Same input, same plan
+- **WHEN** the shipyard is planned twice on the same fixture world
+- **THEN** the two numbered plans are identical, line for line
+
+### Requirement: Execution follows the plan; the unexpected is a stall, not a trigger
+The bot SHALL execute the plan exactly and SHALL NOT react to prompts or refusals. Stuck detectors SHALL fire on no progress toward the step's target, being off route, a prompt or refusal the plan did not predict, an action that did not change what the plan expected, and a resource short. Each SHALL produce a diagnosis naming the step, what was expected, what was observed and the likely cause, written to the readout, the log as `BOT_STUCK` and a file. After a stall the bot SHALL stop and report; a test MAY opt in to one replan from the current state with the diagnosis kept, and there SHALL be no silent retry.
+
+#### Scenario: A seeded mismatch
+- **WHEN** the plan expects the gate built and the game shows the refusal key `shipyard.refused.gate_first`
+- **THEN** a `BOT_STUCK` diagnosis names the step, the expected and observed state, and the cause "prerequisite missing from the plan's rules"
+
+### Requirement: The F prompt is verified against the plan
+Each step that uses F SHALL carry the prompt the plan predicts, by locale key, and a different prompt SHALL be a stuck detector's finding, not an input to the bot's choices.
+
+#### Scenario: Wrong prompt
+- **WHEN** a step predicts `interact.act.build` and F offers another act
+- **THEN** the bot stops the step with a prompt-mismatch diagnosis
+
 ### Requirement: One command plans the whole task up front
 A single goal command such as `Build("shipyard")` SHALL produce the bot's whole plan before its first step: where the site is set out, the cells to level, the trees to fell, every piece in a buildable order, the materials to deposit and when, the tools, the scaffolding to place, the route to each work spot and the final hammer. The plan SHALL be shown as a numbered list in the bot readout and written to a file so it can be checked before the run. The bot SHALL execute it step by step and SHALL replan only on a real surprise (a refusal, a change to the world on the plan, a blocked route), from that point, logging what changed.
 
@@ -51,16 +72,3 @@ The route search SHALL expand a bounded number of states per frame and SHALL giv
 - **WHEN** a route needs more states than one frame's budget
 - **THEN** the bot walks the best partial route and the search resumes next frame
 
-### Requirement: The bot reads the game's prompts and refusals by locale key
-Every prompt, refusal and hint the game shows the player SHALL also reach the bot as its locale key and arguments, and each refusal key SHALL have a reaction in the bot's table.
-
-#### Scenario: Gate first
-- **WHEN** the site refuses a piece with the key for "Build the gate first"
-- **THEN** the bot's plan puts the gate next, without retrying the refused piece
-
-### Requirement: The bot plans a task before doing it
-The bot SHALL expand a goal into a dependency-ordered checklist from the same rules the game uses to refuse, show it in the bot readout, do each step as a route plus one action, and replan from the current state on a failure, never trying the same step on the same target twice in a row.
-
-#### Scenario: Fell and stock
-- **WHEN** the goal is to stock the crate with logs and the pack fills
-- **THEN** the plan inserts a deposit at the crate before the next tree

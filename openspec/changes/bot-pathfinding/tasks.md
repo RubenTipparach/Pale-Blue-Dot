@@ -2,6 +2,7 @@
 
 ## 1. Phase 1: route search, reading the game, a task planner (the owner's minimum)
 
+- [ ] 1.00 Deterministic planner and stuck detectors with diagnoses (design 4.0b); tests: same input same plan, a seeded gate-first mismatch gives the right diagnosis.
 - [ ] 1.0 Headline (design 4.0): `Build(goal)` plans the whole task before any input; numbered plan in the readout and `target/bot/plan-<goal>.txt`; `--bot-plan-only`; replan only on a surprise with the diff shown; a unit test that plans the shipyard on a fixture world and replays it through the site rules with no refusal.
 - [ ] 1.0a Resources (design 4.0a): every need listed with its source; test allowances; `Request` steps logged, shown and captioned; `--yard-kit` fixed fills replaced; tests that a run with no allowance has no `Request`.
 - [ ] 1.0b Tests of design 4.0a's examples: the shipyard plan with iron and cement on its allowance (no smelting steps), and a separate smelting plan that smelts iron and makes cement itself with no `Request` of a smelted good.
@@ -11,7 +12,7 @@
 - [ ] 1.4 Per-frame node budget and partial paths walked while the search continues (design 2.6); favouring of the last path (2.7).
 - [ ] 1.5 Unit tests of design 7: pentagon, pit, gap, cliff, scaffolding, budget, favouring.
 - [ ] 1.6 `BotSense` event sent next to each prompt and refusal `tr` (design 3.1); the shown text unchanged.
-- [ ] 1.7 `bot_sense.ron` reaction table and a test that every refusal key has a row (design 3.2).
+- [ ] 1.7 `bot_sense.ron` prediction of prompt keys per step; mismatch is a detector (design 3, 4.0b).
 - [ ] 1.8 The Site refusal reading and `NO_ROOM_ABOVE` moved onto `BotSense`.
 - [ ] 1.9 Site prerequisite checks exposed as data, one function for the refusal and the planner (design 4.2).
 - [ ] 1.10 `plan.rs`: facts, actions, shipyard and fell-and-stock methods, bounded backward search (design 4.1); tests of design 7.
