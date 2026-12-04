@@ -4039,10 +4039,18 @@ pub fn drive(
     }
     bot.spare_stations(&sight, &mut out);
     out.work_right = sight.screen == Screen::Playing && work_right(&sight, out.strike);
-    let act = shot.acts.get(bot.act).cloned();
+    // The act running now: a queued one first (`bot_do`), else the shot's.
+    let act = bot
+        .injected
+        .front()
+        .cloned()
+        .or_else(|| shot.acts.get(bot.act).cloned());
     bot.surface(&sight, act.as_ref(), &mut out);
     bot.unstick_watch(&sight, act.as_ref(), &mut out);
-    bot.dig_act = matches!(act, Some(file::Act::Dig(..) | file::Act::Mine(..)));
+    bot.dig_act = matches!(
+        act,
+        Some(file::Act::Dig(..) | file::Act::Mine(..) | file::Act::Site(_))
+    );
     apply(bot, &mut hands, &w, &mut pending, out);
 }
 
@@ -4455,6 +4463,8 @@ impl Bot {
                     | file::Act::Leap(_)
                     | file::Act::Burst(_)
                     | file::Act::Hold(..)
+                    // A site works its own pit: the basin is dug on purpose.
+                    | file::Act::Site(_)
             )
         ) || waiting_is_not_stuck(act, eye_wet(s));
         if s.screen != Screen::Playing || on_purpose {
@@ -8060,18 +8070,62 @@ fn site(bot: &mut Bot, max_s: f32, s: &Sight, out: &mut Intent) -> Status {
         bot.phase = 0;
         bot.phase_s = 0.0;
     }
+    // Beside it but far above or below (on a pillar over the basin, or
+    // down in it under a piece on the rim): F reaches about four metres,
+    // so dig down through the floor, or build up, first.
+    let rise = (tick - s.feet).dot(s.up);
+    if bot.phase > 0 && tangent(tick - s.feet, s.up).length() < 3.0 {
+        if rise < -2.5 {
+            if bot.fetch_tool(s, out, Some(Tool::Pickaxe)) {
+                return Status::Running;
+            }
+            bot.steer(s, out, s.heading, -1.5);
+            out.lmb = true;
+            return Status::Running;
+        }
+        // Under a rim piece out of reach: walk back off it, to cut up.
+        if rise > 3.5 {
+            bot.phase = 0;
+            bot.phase_s = 16.0;
+        }
+    }
     match bot.phase {
         0 => {
             let off = tangent(tick - s.feet, s.up).length();
             if off < 2.6 || bot.walk_to(s, out, tick, 2.4) == Walked::There {
                 bot.next_phase();
-            } else if bot.phase_s > 40.0 {
-                return Status::Fail("never reached the site's next piece".into());
+            } else if bot.phase_s > 15.0 && rise > 1.2 {
+                // Walled in below it (the basin's side): cut a stair up the
+                // wall toward it, as a player does; a pillar would fill the
+                // basin it is digging.
+                if bot.fetch_tool(s, out, Some(Tool::Pickaxe)) {
+                    return Status::Running;
+                }
+                bot.steer(s, out, tick - s.feet, 0.25);
+                out.lmb = true;
+                out.held.insert(KeyCode::KeyW);
+                if (bot.phase_s % 1.0) < s.dt * 1.5 {
+                    out.taps.push(KeyCode::Space);
+                }
+            } else if bot.phase_s > 60.0 {
+                warn!("showcase: site: the next piece out of reach; again");
+                bot.goal = None;
             }
         }
         // A dig piece is dug with the tool in hand, aimed a little under its
         // mark; any other is struck with F held until it stands.
         _ if dug => {
+            // A tree standing on the cell is felled first ("Cut down the
+            // tree first"): the second half of every 20 s on a piece, the
+            // axe at its trunk.
+            if (bot.phase_s % 20.0) > 10.0 {
+                if bot.fetch_tool(s, out, Some(Tool::Axe)) {
+                    return Status::Running;
+                }
+                bot.aim_at(s, out, tick + s.up * 1.2);
+                out.lmb = true;
+                return Status::Running;
+            }
             // The pick in hand: the basin is stone and ore under the sand.
             if bot.fetch_tool(s, out, Some(Tool::Pickaxe)) {
                 return Status::Running;
@@ -8089,7 +8143,8 @@ fn site(bot: &mut Bot, max_s: f32, s: &Sight, out: &mut Intent) -> Status {
             }
             // Under the mark to dig it; at the mark itself to mark an open
             // cell done with F.
-            let open = (bot.phase_s % 3.0) > 2.0;
+            // Long enough under the mark for ore to break (5.5 s), then a second to mark.
+            let open = (bot.phase_s % 10.0) > 9.0;
             bot.aim_at(s, out, if open { tick } else { tick - s.up * 0.4 });
             out.lmb = !open;
             // A cell already open (water let in, an earlier dig) is marked
@@ -8098,7 +8153,7 @@ fn site(bot: &mut Bot, max_s: f32, s: &Sight, out: &mut Intent) -> Status {
                 out.taps.push(KeyCode::KeyF);
             }
             // Stuck on one: step back and come at it again.
-            if bot.phase_s > 20.0 {
+            if bot.phase_s > 60.0 {
                 warn!("showcase: site: a dig piece would not dig; again");
                 bot.goal = None;
             }

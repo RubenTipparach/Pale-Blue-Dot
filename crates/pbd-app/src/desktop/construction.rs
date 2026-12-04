@@ -1016,12 +1016,17 @@ pub(super) fn aimed_or_nearest(
                     if off > 0.08 {
                         return;
                     }
-                    off * 10.0 + dist * 0.05
+                    // A piece a stage still holds loses to one F can work
+                    // now (the playtest: the dock floor took F from the
+                    // basin's last dig pieces under it).
+                    off * 10.0 + dist * 0.05 + if held.is_some() { 1.0 } else { 0.0 }
                 } else {
                     if held.is_some() || dist > data.tun.ghost_reach_m {
                         return;
                     }
-                    dist
+                    // The highest first, then the nearest: a basin dug from
+                    // the top down, never a rim left out of reach overhead.
+                    dist * 0.2 - at.length()
                 };
                 if best.as_ref().is_none_or(|(s, _)| score < *s) {
                     best = Some((

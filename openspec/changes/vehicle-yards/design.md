@@ -1312,4 +1312,29 @@ screenshots); how it looks and plays is the desktop session's (11.5).
     fault.
   - **The pit routine left the basin alone.** The get-out routine was
     building pillars of dirt in the basin while the bot dug it, read as a
-    pit. `Site` is now exempt, as `Dig` and `Mine` are.
+    pit. `Site` is now exempt, as `Dig` and `Mine` are.  - **Bug, fixed: in the basin, F took a later stage's piece over the dig
+    piece under it.** At the bottom of the basin, the dock floor (stage 2)
+    and the last dig pieces stand in the same cells. `aimed_target` scored
+    them by angle and distance alone, so F offered "Build dock floor",
+    refused it for its stage, and the dig piece behind it could not be
+    reached. A held piece now scores below one F can work now. The bot
+    also needed fixing: it stood on a pillar over the basin, out of F's
+    reach. It now digs down to a piece below it, or climbs to one above.- **Fourth sitting (2026-12-03 to 12-04): stage 1 stops at 322 of 366.**
+  - **Bot fix: watches and guards now see the act that is running.** They
+    read the shot's own act (a `Wait`), not the act queued over the control
+    port. So the dig guard stopped the pick at any cell under water, and the
+    pit watch built pillars of dirt in the basin. Both now read the queued
+    act first.
+  - **What still holds the bot:**
+    - A palm on a rim cell answers the pick with "Cut down the tree first",
+      and the bot's axe pass has not felled it yet.
+    - Pieces the bot cannot reach from where it stands send it back and
+      forth: rim cells overhead from the basin floor, cells under it from a
+      pillar. The pillar dirt it placed earlier also turned dug cells back
+      into dig pieces.
+  - **Not a game bug.** A player levels a basin top down from the rim. The
+    bot's site walk does not plan routes up and down steps, so the yard's
+    later stages (floor, walls, gate, rails, gantry, lamps, dock panel)
+    were not reached. C, D and E were not reached either.
+  - **Next:** give the bot a basin plan that digs a layer at a time from the
+    rim (a stair cut first), and felling as its own act.
