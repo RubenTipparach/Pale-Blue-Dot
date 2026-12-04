@@ -5,26 +5,43 @@
       default world and three seeds (design 3).
 
 ## 2. Pin version 16
-- [ ] `planet_gen::tests::version_16_keeps_its_ground`, before 17 lands.
+- [x] `planet_gen::tests::version_16_keeps_its_ground`, before 17 lands
+      (heights, top blocks, sea places, and the land digest on 200,000
+      directions, taken in the Linux container). Taken with version 17's
+      code in the tree; that version 16's path did not move is held by
+      version 11's land digest (the same river settings, pinned on
+      2026-11-18) and by `version_16_still_has_its_short_rivers`.
 
 ## 3. Version 17
-- [ ] `RiverSettings::to_sea`, `V17`; `TENEBRIS_V17`; `for_version(17)`;
+- [x] `RiverSettings::to_sea`, `V17`; `TENEBRIS_V17`; `for_version(17)`;
       `GENERATOR_VERSION` 17.
-- [ ] The drainage map ends rivers only at the open sea (design 5.1).
-- [ ] Ceilings: 0 from a lake on, and at the mouth (5.2).
-- [ ] The mouth reach's wander eases out (5.3).
-- [ ] No ground raised where it is under the sea; the levee over the
-      reach's own water (5.4).
-- [ ] `climate_ground` reads version 11's rivers; `settled-g17-*` shipped
+- [x] The drainage map ends rivers only at the open sea (design 5.1).
+- [x] At the sea's level from a lake on (the map's levels), and at the
+      mouth (its last two ceilings) (5.2).
+- [x] The mouth reach's wander eases out (5.3).
+- [x] No ground raised where it is under the sea and the river is at the
+      sea's level; a fall's foot keeps a levee a layer over its water; the
+      levee elsewhere over the reach's own water (5.4).
+- [x] `climate_ground` reads version 11's rivers; `settled-g17-*` shipped
       as copies of 16's.
-- [ ] The map's build time, before and after.
+- [x] The map's build time: 3.1 s against 0.7 s the first time, 0.25 s
+      against 0.19 s on a launch (design 6).
 
 ## 4. Tests
-- [ ] `version_17_s_rivers_all_reach_the_sea`.
-- [ ] `version_17_s_mouths_meet_the_sea_at_its_level`.
-- [ ] `version_16_still_has_its_short_rivers`.
-- [ ] Version 17's rivers never rise downstream.
-- [ ] Versions 4 to 16's digests unchanged.
+- [x] `version_17_s_rivers_all_reach_the_sea` (212, 169, 146 and 183
+      mouths on the four worlds, none short).
+- [x] `version_17_is_version_16_off_its_rivers`.
+- [x] `version_17_s_mouths_meet_the_sea_at_its_level`.
+- [x] `version_16_still_has_its_short_rivers` (146 of 280 reach the sea).
+- [x] `version_17_s_rivers_never_rise_downstream`.
+- [x] `version_17_s_map_is_the_same_on_one_thread`.
+- [x] `a_course_runs_from_its_source_to_the_sea`: the owner's river at
+      20.885 -6.393 is 1.6 km and ends in a pool on 16; on 17 it runs 2.2 km
+      to the sea.
+- [x] Versions 4 to 16's digests unchanged.
+- [x] The app's tests that pick places off the default world's rivers
+      (`river_tier_tests::falls`, `landing_replay`, `river_walk`) moved
+      with them (design 8).
 
 ## 5. Show it
 - [ ] For the desktop session's playtest: a new version 17 world, walked or
@@ -42,3 +59,9 @@
       generator id each).
 - [ ] Landlocked pools no river reaches (lakes, not rivers): counted, not
       changed.
+- [ ] A swamp on a plateau beside a river that runs in a sea-level canyon
+      spills its pools down the canyon wall (found by
+      `a_freshly_built_tier_s_rivers_are_what_the_rule_keeps` at the
+      default world's river cell 132069; on version 16 too). The swamp
+      reads the river's lattice level, 30 m, where its water is at the
+      sea's. Not this change's.

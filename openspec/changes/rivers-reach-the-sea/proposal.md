@@ -28,8 +28,9 @@ ends there, sometimes falling 40 m into it.
   sea.** Sea-level water that does not join the open sea is a lake to the
   drainage: the river runs through it and on, down the lowest way out, to
   the sea, at the sea's level from the lake on. Its mouth is cut down to the
-  sea's level, runs straight into the sea cell it ends at, and never raises
-  a bank or levee over ground that is under the sea.
+  sea's level, runs straight into the sea cell it ends at, and raises no
+  bank or levee over ground that is under the sea where its water is at the
+  sea's level.
 - **Versions 8 to 16 keep their rivers cell for cell** (CLAUDE.md, "Saved
   games survive every change"). Every cause measured is in generated cells,
   so nothing here can be fixed for an old world without moving its ground:
@@ -54,5 +55,5 @@ ends there, sometimes falling 40 m into it.
 - The other planets (Sequoia, Solaria, Metropoline) are built on version
   16's rivers by name and keep them; giving them version 17's rivers is a
   new generator id each, left as a task.
-- Frame cost not measured (a cloud session). The map takes longer to make
-  the first time (the floods at the mouths), measured in design 6.
+- Frame cost not measured (a cloud session). The map takes 3.1 s to make
+  the first time against 0.7 s (design 6), then is read from its cache.

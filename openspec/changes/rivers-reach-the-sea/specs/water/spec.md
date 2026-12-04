@@ -21,9 +21,11 @@ sea's level. Worlds of earlier versions keep their rivers as they were made.
 
 ### Requirement: A river meets the sea at the sea's level (generator version 17)
 In a world of generator version 17 or later, a river's mouth SHALL hold
-water at the sea's level beside the sea's own water, and the river's banks
-and levee SHALL NOT stand over ground that is under the sea without the
-river.
+water at the sea's level beside the sea's own water. Where the river's
+water is at the sea's level, its banks and levee SHALL NOT stand over ground
+that is under the sea without the river; at the foot of a fall, where the
+river is still over the sea, a levee over such ground SHALL stand no more
+than a layer over that water.
 
 #### Scenario: At a mouth
 - **WHEN** the last column of a version 17 river's channel is read

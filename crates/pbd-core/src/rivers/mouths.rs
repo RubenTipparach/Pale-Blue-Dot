@@ -15,13 +15,13 @@ use super::*;
 use std::collections::{HashMap, VecDeque};
 
 /// The grid's spacing, metres: half a cell.
-const STEP_M: f32 = 1.4;
+const STEP_M: f32 = FLOOD_STEP_M;
 /// Water this deep under the sea's level is the open sea: a noise channel's
 /// bed is 3 m under, a river's 2 m.
-const DEEP_M: i32 = -6;
+const DEEP_M: i32 = FLOOD_DEEP_M;
 /// A flood this many columns wide without meeting deep water is a body of
 /// water of its own, called the sea (about 40 hectares).
-const CAP: usize = 200_000;
+const CAP: usize = FLOOD_CAP;
 
 /// One column as the generator makes it, whole metres over the sea's level.
 #[derive(Clone, Copy, Debug)]
@@ -94,8 +94,6 @@ pub(super) struct Mouth {
     pub lowest: i32,
     /// The tallest step its water takes down onto sea-level water.
     pub step: i32,
-    /// Columns flooded.
-    pub flooded: usize,
 }
 
 struct Grid<'a> {
@@ -159,7 +157,7 @@ fn flood(grid: &mut Grid, seeds: &[(i32, i32)]) -> (Option<End>, i32, i32, usize
             let there = grid.col(next);
             match there.surface {
                 Some(s) if s <= surface => {
-                    if s == 0 && !there.river {
+                    if s == 0 && !there.river && there.natural {
                         step = step.max(surface);
                     }
                     seen.insert(next);
@@ -230,10 +228,9 @@ pub(super) fn mouth(
             end: End::Dry,
             lowest: 0,
             step: 0,
-            flooded: 0,
         };
     }
-    let (reached, lowest, step, flooded, raised, natural) = flood(&mut grid, &seeds);
+    let (reached, lowest, step, _, raised, natural) = flood(&mut grid, &seeds);
     let end = match reached {
         Some(end) => end,
         None => {
@@ -261,12 +258,7 @@ pub(super) fn mouth(
             }
         }
     };
-    Mouth {
-        end,
-        lowest,
-        step,
-        flooded,
-    }
+    Mouth { end, lowest, step }
 }
 
 /// Every mouth of a world: the river cells whose downstream is a sea cell.
@@ -376,11 +368,15 @@ fn shallow_bodies(cfg: &TerrainConfig, map: &RiverMap) -> (usize, usize, usize) 
     (shallow, cells, fed.len())
 }
 
-/// The instrument: where every river of the newest Tenebris and of three
-/// other seeds ends. `cargo test -p pbd-core --profile fast -- --ignored
-/// --nocapture where_rivers_end`.
+/// The seeds the instrument and the tests read beside the default world.
+const SEEDS: [u64; 3] = [0x1111_2222, 0x0bad_cafe, 0x7e57_5eed];
+
+/// The instrument: where every river of a Tenebris version (16 unless
+/// `PBD_MOUTH_VERSION` names another) and of three other seeds ends. `cargo
+/// test -p pbd-core --profile fast --lib -- --ignored --nocapture
+/// where_rivers_end`.
 #[test]
-#[ignore = "a measurement: minutes"]
+#[ignore = "a measurement: half a minute"]
 fn where_rivers_end() {
     let version = std::env::var("PBD_MOUTH_VERSION")
         .ok()
@@ -388,10 +384,221 @@ fn where_rivers_end() {
         .unwrap_or(16);
     let cfg = TerrainConfig::for_version(version).expect("the version");
     report(&format!("tenebris v{version}"), &cfg);
-    for seed in [0x1111_2222u64, 0x0bad_cafe, 0x7e57_5eed] {
+    for seed in SEEDS {
         report(
             &format!("tenebris v{version} seed {seed:#x}"),
             &TerrainConfig { seed, ..cfg },
+        );
+    }
+}
+
+/// Version 17's worlds: the default and the three seeds, each with its map.
+fn v17_worlds() -> Vec<(TerrainConfig, RiverSettings, RiverMap)> {
+    let cfg = TerrainConfig::for_version(17).expect("version 17");
+    std::iter::once(cfg.seed)
+        .chain(SEEDS)
+        .map(|seed| {
+            let cfg = TerrainConfig { seed, ..cfg };
+            let settings = cfg.rivers.expect("rivers");
+            assert!(settings.to_sea);
+            (cfg, settings, RiverMap::build(&cfg, &settings))
+        })
+        .collect()
+}
+
+/// Every river of a version 17 world reaches the open sea
+/// (`rivers-reach-the-sea`, the owner 2026-12-04: "there are rivers in the
+/// game that dont pour out to sea, we wneed to make it touch the sea"): the
+/// columns flooded from the water in every river's last reach, through water
+/// that never stands higher than the column before, meet deep water; none
+/// ends short, and none steps down onto the sea's own water. On the default
+/// world and three other seeds.
+#[test]
+fn version_17_s_rivers_all_reach_the_sea() {
+    for (cfg, settings, map) in v17_worlds() {
+        let ks = mouths(&map);
+        assert!(ks.len() > 50, "{} mouths", ks.len());
+        let all = survey(&cfg, &settings, &map);
+        let short: Vec<_> = ks
+            .iter()
+            .zip(&all)
+            .filter(|(_, m)| !matches!(m.end, End::Sea | End::Wide) || m.step > 0)
+            .map(|(&k, m)| (map.describe(k).0, *m))
+            .collect();
+        assert!(
+            short.is_empty(),
+            "seed {:#x}: {} of {} mouths end short, the first {:?}",
+            cfg.seed,
+            short.len(),
+            ks.len(),
+            short.first()
+        );
+        // And every river cell's way down ends at such a mouth.
+        for k in map.rivers() {
+            assert!(
+                map.path_to_sea(k).1,
+                "river cell {k} does not reach the sea"
+            );
+        }
+    }
+}
+
+/// The mouth itself (`rivers-reach-the-sea` design 5.2 to 5.4): where a
+/// version 17 river's line ends, the column holds water at the sea's level,
+/// with no river water standing over it; the channel's last stretch stands
+/// at the sea's level too; and within a cell of the end is the sea's own
+/// water, ground that is under the sea without the river, not raised.
+#[test]
+fn version_17_s_mouths_meet_the_sea_at_its_level() {
+    for (cfg, settings, map) in v17_worlds() {
+        let sea = cfg.sea_level_m;
+        let (mut columns, mut feet) = (0_usize, 0_usize);
+        for k in mouths(&map) {
+            let down = map.down(k).unwrap();
+            let (a, b) = (map.centre(k), map.centre(down));
+            let end = column(&cfg, &settings, &map, b);
+            assert_eq!(
+                end.surface,
+                Some(0),
+                "the mouth at {b} stands at the sea's level"
+            );
+            assert!(end.natural, "the line ends in the sea's own water at {b}");
+            // The last eighth of the reach, on the line (it does not wander
+            // at its end): water at the sea's level, never a river's above.
+            for i in 0..=8 {
+                let t = 1.0 - 0.1 * i as f32 / 8.0;
+                let p = a.lerp(b, t).normalize();
+                let col = column(&cfg, &settings, &map, p);
+                assert_eq!(col.surface, Some(0), "{t} down the last reach to {b}");
+            }
+            // No bank or levee over the sea's shallows within three cells.
+            let east = Vec3::Y.cross(b).normalize_or(Vec3::X);
+            let north = b.cross(east);
+            for j in -6..=6 {
+                for i in -6..=6 {
+                    let s = STEP_M / cfg.radius_m;
+                    let d = (b + east * (i as f32 * s) + north * (j as f32 * s)).normalize();
+                    let base = planet_gen::surface_altitude_unrivered(&cfg, d);
+                    if base >= sea {
+                        continue;
+                    }
+                    columns += 1;
+                    if planet_gen::surface_altitude(&cfg, d) <= base {
+                        continue;
+                    }
+                    // Raised only at a fall's foot, where the river is
+                    // still over the sea two cells up: a layer over that
+                    // water, to hold it.
+                    let here = map
+                        .at_widened(&cfg, &settings, d, LEVEE_M + LEVEE_FOOT_M)
+                        .expect("raised by a river");
+                    let top = map.water_near(&cfg, &settings, &here, d).unwrap();
+                    assert!(top > 0, "ground raised over the sea at {d}");
+                    assert!(
+                        planet_gen::surface_altitude(&cfg, d) <= sea + (top + 1) as f32 + 0.02,
+                        "a levee higher than its fall's foot at {d}"
+                    );
+                    feet += 1;
+                }
+            }
+        }
+        eprintln!(
+            "seed {:#x}: {feet} of {columns} under-sea columns by a mouth are a fall's foot levee",
+            cfg.seed
+        );
+        // A fall this near a mouth is rare.
+        assert!(feet * 50 < columns, "{feet} of {columns}");
+    }
+}
+
+/// Version 16 keeps its rivers, the short ones too (CLAUDE.md, "Saved games
+/// survive every change"): on the default world 134 of its 280 mouths end
+/// short of the sea, as measured before version 17 landed.
+#[test]
+fn version_16_still_has_its_short_rivers() {
+    let cfg = TerrainConfig::for_version(16).expect("version 16");
+    let settings = cfg.rivers.expect("rivers");
+    assert!(!settings.to_sea);
+    let map = RiverMap::build(&cfg, &settings);
+    let all = survey(&cfg, &settings, &map);
+    let reach = all
+        .iter()
+        .filter(|m| matches!(m.end, End::Sea | End::Wide))
+        .count();
+    assert_eq!((all.len(), reach), (280, 146));
+}
+
+/// Version 17's rivers never rise downstream, as version 11's do not
+/// (`river-downhill`): down the lines of springs spread over the body, every
+/// 2 m, the water's top is never higher than the reading before.
+#[test]
+fn version_17_s_rivers_never_rise_downstream() {
+    let cfg = TerrainConfig::for_version(17).expect("version 17");
+    let settings = cfg.rivers.expect("rivers");
+    let map = RiverMap::build(&cfg, &settings);
+    let fed: std::collections::HashSet<usize> = map.rivers().filter_map(|k| map.down(k)).collect();
+    let springs: Vec<usize> = map
+        .rivers()
+        .filter(|k| !fed.contains(k))
+        .step_by(11)
+        .take(60)
+        .collect();
+    assert!(springs.len() >= 30, "{} springs", springs.len());
+    let (mut readings, mut ends) = (0, 0);
+    for &k in &springs {
+        let course = map.course(map.describe(k).0, 0);
+        assert!(!course.last().unwrap().river, "the course ends in the sea");
+        let mut last: Option<i32> = None;
+        for w in course.windows(2) {
+            let metres = w[0].centre.angle_between(w[1].centre) * cfg.radius_m;
+            let steps = (metres / 2.0).ceil().max(1.0) as usize;
+            for i in 0..steps {
+                let d = w[0]
+                    .centre
+                    .lerp(w[1].centre, i as f32 / steps as f32)
+                    .normalize();
+                let Some(top) = column(&cfg, &settings, &map, d).surface else {
+                    continue;
+                };
+                readings += 1;
+                assert!(
+                    last.is_none_or(|before| top <= before),
+                    "the water rises from {last:?} to {top} at {d}"
+                );
+                last = Some(top);
+            }
+        }
+        ends += usize::from(last == Some(0));
+    }
+    assert!(readings > 2_000, "{readings} readings");
+    assert_eq!(ends, springs.len(), "every river ends at the sea's level");
+}
+
+/// Version 17's map does not depend on how many threads make it, the proofs
+/// at its mouths included (`river-cache` design 2).
+#[test]
+fn version_17_s_map_is_the_same_on_one_thread() {
+    let cfg = TerrainConfig::for_version(17).expect("version 17");
+    let settings = cfg.rivers.expect("rivers");
+    assert!(RiverMap::build_on(&cfg, &settings, 1) == RiverMap::build_on(&cfg, &settings, 4));
+}
+
+/// How long the map takes to make, version 16 against 17 (design 6).
+#[test]
+#[ignore = "a measurement"]
+fn how_long_the_map_takes() {
+    for version in [16, 17] {
+        let cfg = TerrainConfig::for_version(version).unwrap();
+        let settings = cfg.rivers.unwrap();
+        let start = std::time::Instant::now();
+        let mut map = RiverMap::build(&cfg, &settings);
+        let built = start.elapsed();
+        let threads = std::thread::available_parallelism().map_or(1, |n| n.get());
+        let start = std::time::Instant::now();
+        map.fill_ceilings(&cfg, &settings, threads);
+        eprintln!(
+            "MAP v{version}: built in {built:.2?}, its ceilings alone (every launch) {:.2?}, on {threads} threads",
+            start.elapsed()
         );
     }
 }
