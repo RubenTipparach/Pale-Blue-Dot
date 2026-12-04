@@ -1133,6 +1133,30 @@ pub static BOT_REFUSED: std::sync::Mutex<Option<pbd_core::building::yard::Refuse
 pub static BOT_WANT: std::sync::Mutex<Option<pbd_core::building::yard::Refused>> =
     std::sync::Mutex::new(None);
 
+/// F on a dig piece (`building-planner`, "One rule"): the tools carried,
+/// the dig it drives and the view turned to the block it digs.
+type DigParams<'w> = (
+    Option<Res<'w, pbd_app::fish::ToolSlot>>,
+    Option<ResMut<'w, super::digging::SiteDig>>,
+    Option<ResMut<'w, pbd_app::walking::LookTurn>>,
+);
+
+/// Which of a site's open dig pieces F digs: the nearest whose reference
+/// point is within `reach` of the eye, the higher on a tie (a basin dug
+/// from the top down). `None` when none is in reach.
+pub(crate) fn nearest_dig(
+    eye: Vec3,
+    reach: f32,
+    at: impl IntoIterator<Item = Vec3>,
+) -> Option<usize> {
+    at.into_iter()
+        .enumerate()
+        .map(|(i, at)| (i, at.distance(eye), at.length()))
+        .filter(|(_, d, _)| *d <= reach)
+        .min_by(|a, b| a.1.total_cmp(&b.1).then(b.2.total_cmp(&a.2)))
+        .map(|(i, _, _)| i)
+}
+
 /// The nearest unbuilt piece of a site that `want` asks for and the stage
 /// allows now, with whether it is a dig piece.
 fn wanted_piece(
@@ -1216,15 +1240,16 @@ pub fn strike(
     ),
     (mut cache, mut next_at): (Local<GroundCache>, Local<f32>),
     // F on a dig piece digs as the left button does (`vehicle-yards` 10b).
-    (tools, mut site_dig): (
-        Option<Res<pbd_app::fish::ToolSlot>>,
-        Option<ResMut<super::digging::SiteDig>>,
-    ),
+    (tools, mut site_dig, mut look_turn): DigParams,
 ) {
     use pbd_core::building::hammer::best_striker;
     // Set again below each frame F digs a dig piece; off otherwise.
     if let Some(dig) = site_dig.as_deref_mut() {
         dig.0 = None;
+    }
+    shown.dig_tool = None;
+    if let Some(turn) = look_turn.as_deref_mut() {
+        turn.0 = None;
     }
     let tun = &data.tun;
     let idle = |striking: &mut Striking, shown: &mut pbd_app::construction::SiteStrike| {
@@ -1356,7 +1381,38 @@ pub fn strike(
         idle(&mut striking, &mut shown);
         return;
     };
-    interact.offer(Offer::new(target.act, piece_name(&target.piece)));
+    // While the site has dig pieces left, F on any of its cells digs
+    // (owner, 2026-12-04: "if there's blocks to dig out, pressing F on any
+    // cell will dig out stuff"): the aimed dig piece, else the nearest one
+    // in reach the stages allow. A build piece whose stage is open is built
+    // instead (`building-planner`, "One rule").
+    let aimed_dig = matches!(target.piece.shape, Shape::Yard { part, .. } if part.dug());
+    let builds_now = !aimed_dig && target.held.is_none();
+    let dig: Option<Piece> = if aimed_dig && target.held.is_none() {
+        Some(target.piece.clone())
+    } else if builds_now || target.act == Act::Fill {
+        None
+    } else {
+        sites.by_id.get(&target.site).and_then(|site| {
+            let open: Vec<(Piece, Vec3)> = site
+                .charted
+                .iter()
+                .map(|(_, p)| p)
+                .filter(|p| matches!(p.shape, Shape::Yard { part, .. } if part.dug()))
+                .filter(|p| !is_built(&builds.pieces, p))
+                .filter(|p| {
+                    pbd_app::construction::yard_refusal(&sites, target.site, &builds.pieces, p)
+                        .is_none()
+                })
+                .filter_map(|p| reference(p).map(|at| (p.clone(), at)))
+                .collect();
+            nearest_dig(eye, tun.reach_m, open.iter().map(|(_, at)| *at)).map(|i| open[i].0.clone())
+        })
+    };
+    match &dig {
+        Some(piece) => interact.offer(Offer::new(Act::Dig, piece_name(piece))),
+        None => interact.offer(Offer::new(target.act, piece_name(&target.piece))),
+    }
     if !keys.pressed(KeyCode::KeyF) || !pbd_app::interact::may(Some(&interact), Reader::Site) {
         idle(&mut striking, &mut shown);
         return;
@@ -1365,10 +1421,16 @@ pub fn strike(
     let planned = setting(save) == BuildingSetting::Planned;
     // A staged yard's piece that waits on an earlier stage: said on the
     // press (`vehicle-yards` design 10).
-    if let Some(why) = target.held {
+    if dig.is_none()
+        && let Some(why) = target.held
+    {
         idle(&mut striking, &mut shown);
         if keys.just_pressed(KeyCode::KeyF) {
-            note.say(now, why.text());
+            if aimed_dig {
+                note.say(now, tr("shipyard.nothing_to_dig"));
+            } else {
+                note.say(now, why.text());
+            }
         }
         return;
     }
@@ -1379,17 +1441,15 @@ pub fn strike(
     // driven by `SiteDig`): its strokes, drops and durable save, and the
     // piece recorded dug when the cell clears. One whose cell is already
     // open (a cave, an earlier dig) is marked done with F.
-    if let Shape::Yard {
-        cell, layer, part, ..
-    } = target.piece.shape
-        && part.dug()
+    if let Some(dig) = dig
+        && let Shape::Yard { cell, layer, .. } = dig.shape
     {
         idle(&mut striking, &mut shown);
         let block = super::digging::material_of(&fine, save, (cell, usize::from(layer)));
         let open = block.is_some_and(|m| m == Material::Air || m.is_water() || m.is_lamp());
         if open {
             if keys.just_pressed(KeyCode::KeyF)
-                && builds.place_with_hands(save, target.piece.clone(), &hotbar.0)
+                && builds.place_with_hands(save, dig.clone(), &hotbar.0)
             {
                 info!(
                     "SHIPYARD {} open cell {cell} layer {layer} marked dug",
@@ -1402,20 +1462,34 @@ pub fn strike(
             return;
         };
         let want = pbd_core::inventory::Tool::for_material(m);
-        // Either hand's tool: the hotbar's in the left, the tool slot's in
-        // the right (`dual-wield`).
-        let hand = tools.as_deref().and_then(|tools| {
-            let hands = tools.hands(Some(&*hotbar));
-            [
-                pbd_core::inventory::Hand::Left,
-                pbd_core::inventory::Hand::Right,
-            ]
-            .into_iter()
-            .find(|h| hands.digging(*h, &tools.0).map(|(t, _)| t) == Some(want))
-        });
-        if let Some(hand) = hand {
+        // The best unbroken one carried anywhere, held or not: the tool
+        // slot's tier, or stone for a tool item in the slots (owner,
+        // 2026-12-04: "any tool in inventory").
+        let tier = tools
+            .as_deref()
+            .and_then(|t| t.0.tier(want))
+            .or_else(|| {
+                (hotbar.0.count(pbd_core::inventory::Item::Tool(want)) > 0)
+                    .then_some(pbd_core::inventory::Tier::Stone)
+            })
+            .filter(|tier| {
+                !(save.mode().is_survival()
+                    && pbd_app::survival::WearBook::of(save).broken(want, *tier))
+            });
+        if let Some(tier) = tier {
             if let Some(dig) = site_dig.as_deref_mut() {
-                dig.0 = Some(hand);
+                dig.0 = Some(super::digging::SiteDigAt {
+                    tool: want,
+                    tier,
+                    block: (cell, usize::from(layer)),
+                });
+            }
+            shown.dig_tool = Some(want);
+            // The view turns to the block it digs, and holds there while F
+            // is held (owner, 2026-12-04: "the camera should move to the
+            // block that is being dug").
+            if let (Some(turn), Some(at)) = (look_turn.as_deref_mut(), reference(&dig)) {
+                turn.0 = Some((at - eye, tun.dig_look_turn_s));
             }
         } else if keys.just_pressed(KeyCode::KeyF) {
             note.say(
@@ -1469,6 +1543,7 @@ pub fn strike(
         since_s: striking.clock.since_s().unwrap_or(0.0),
         first_s: tun.first_stroke_s,
         beat_s: tun.stroke_s,
+        dig_tool: None,
     };
     if landed == 0 {
         return;

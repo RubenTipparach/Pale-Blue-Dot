@@ -63,12 +63,21 @@ fn refusal_line(why: Refusal) -> Option<pbd_core::locale::Localized> {
     }
 }
 
-/// F held on a site's dig piece with the tool its block takes, and the hand
-/// that holds it (`vehicle-yards` design 10b): set by the site's F each
-/// frame, read here as that hand's button held, so the dig is this file's
-/// own (its strokes, drops and durable save).
+/// F held on a site's dig piece, and the tool its block takes with the tier
+/// carried (`building-planner`, "One rule"): set by the site's F each frame,
+/// read here as the left button held with that tool, held or not, so the
+/// dig is this file's own (its strokes, drops and durable save).
 #[derive(Resource, Default)]
-pub struct SiteDig(pub Option<pbd_core::inventory::Hand>);
+pub struct SiteDig(pub Option<SiteDigAt>);
+
+/// What F digs on a site: the block, which need not be the aimed one, and
+/// the carried tool and tier it is dug with.
+#[derive(Clone, Copy, Debug)]
+pub struct SiteDigAt {
+    pub tool: Tool,
+    pub tier: pbd_core::inventory::Tier,
+    pub block: Block,
+}
 
 /// The block being broken and how far along it is (`pbd_core::dig`), kept
 /// between frames because breaking is a hold. The crack overlay reads
@@ -844,7 +853,7 @@ pub fn dig_and_place(
         Option<ResMut<pbd_app::builds::Builds>>,
         // The ray is on a laid ship (`vehicle-yards` design 14): its own.
         Option<Res<super::ship_breaking::ShipClaim>>,
-        // F held on a site's dig piece: its hand's button (design 10b).
+        // F held on a site's dig piece: its tool, carried (design 10b).
         Option<Res<SiteDig>>,
     ),
 ) {
@@ -867,12 +876,14 @@ pub fn dig_and_place(
     // button a tool picked on the hotbar, the right button the tool slot's
     // tool.
     let hands = tools.hands(Some(&*slots));
-    let hand = site_dig.unwrap_or_else(|| {
+    let hand = if site_dig.is_some() {
+        pbd_core::inventory::Hand::Left
+    } else {
         hands.working(
             buttons.pressed(MouseButton::Left),
             buttons.pressed(MouseButton::Right),
         )
-    });
+    };
     let button = match hand {
         pbd_core::inventory::Hand::Left => MouseButton::Left,
         pbd_core::inventory::Hand::Right => MouseButton::Right,
@@ -884,7 +895,8 @@ pub fn dig_and_place(
     let captured = walking
         .as_deref()
         .is_some_and(|readout| readout.active && readout.captured);
-    let a_digger = hands.bare(hand) || broken || hands.digging(hand, &tools.0).is_some();
+    let a_digger =
+        site_dig.is_some() || hands.bare(hand) || broken || hands.digging(hand, &tools.0).is_some();
     // The tool in hand strokes on the dig's beat (`held-swing` decision 5):
     // last frame's answer, a frame behind, which nobody can see. While a
     // block breaks, its time and how far in; in the pause after it, on
@@ -992,7 +1004,9 @@ pub fn dig_and_place(
     }
     // What breaks: bare hands dig soft ground (`tool-crafting` decision 1),
     // a tool at its tier; the rod nothing.
-    let digger = if hands.bare(hand) || broken {
+    let digger = if let Some(at) = site_dig {
+        Some(Digger::Tool(at.tool, at.tier))
+    } else if hands.bare(hand) || broken {
         Some(Digger::Hands)
     } else {
         hands
@@ -1001,6 +1015,7 @@ pub fn dig_and_place(
     };
     // A tree's trunk nearer than the ground is worked for a log (decision 3).
     if pressed
+        && site_dig.is_none()
         && digger.is_some()
         && let Some(tree) = tree_or_snag_on_ray(
             &fine,
@@ -1119,7 +1134,10 @@ pub fn dig_and_place(
     }
     let clicked =
         buttons.just_pressed(MouseButton::Left) || buttons.just_pressed(MouseButton::Right);
-    let Some(target) = target else {
+    // F on a site digs its chosen block, which need not be the aimed one
+    // (`building-planner`, "One rule"); the cracks show on it.
+    let site_block = site_dig.map(|d| d.block);
+    if target.is_none() && site_block.is_none() {
         mining.breaking.step(dt, false, None, between);
         if clicked && let Some(why) = unsampled {
             error!(
@@ -1129,14 +1147,18 @@ pub fn dig_and_place(
             );
         }
         return;
-    };
+    }
 
     // The working hand's button is its tool's, and breaking is a HOLD: the
     // block goes when the button has been down on it for its break time
     // (`pbd_core::dig`). A rod casts rather than digs, and the fishing system
     // has that button; bare hands break nothing (`inventory-grid` decision
     // 8); every other tool digs, the right one fastest.
-    let block = (target.dig.cell, target.dig.layer);
+    let block = match (site_block, target) {
+        (Some(block), _) => block,
+        (None, Some(t)) => (t.dig.cell, t.dig.layer),
+        (None, None) => return,
+    };
     let rooted = under_standing_tree(&fine, &edits, gather.0.axe_logs, block);
     if rooted && buttons.just_pressed(button) && digger.is_some() {
         note.say(time.elapsed_secs(), tr("farm.tree_first"));
@@ -1339,6 +1361,9 @@ pub fn dig_and_place(
     if held {
         return;
     }
+    let Some(target) = target else {
+        return;
+    };
 
     // The left hand places what the hotbar holds (`dual-wield`, owner
     // 2026-11-29). With a line out, it places nothing. This

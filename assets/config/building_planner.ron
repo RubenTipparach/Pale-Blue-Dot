@@ -20,6 +20,7 @@
     // half up, never below one. The mallet strikes stone, a hammer wood.
     hammer_strokes: (mallet: 1.0, stone: 1.0, bronze: 0.6, iron: 0.4),
     reach_m: 4.0,                // metres: how far F reaches a ghost
+    dig_look_turn_s: 0.15,       // seconds: the view's turn to the block F digs
     scaffold: true,              // scaffolding round upper storeys
     scaffold_cost: (planks_per_bay: 2, bays_per_rope: 3), // given back when it comes down
     removal: Mark,               // Mark or Return: dropped built pieces

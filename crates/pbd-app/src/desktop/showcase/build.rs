@@ -129,45 +129,22 @@ pub(super) fn act(bot: &mut Bot, goal: &str, s: &Sight, out: &mut Intent) -> Sta
     {
         out.held.insert(bevy::prelude::KeyCode::Space);
     }
+    if dug {
+        // A dig piece is dug by holding F in reach, as a player does: F
+        // takes the shovel or pickaxe from the pack and turns the view to
+        // the block it digs (`building-planner`, "One rule"), so the bot
+        // neither switches tools nor waits on its aim. It still looks
+        // toward the planned piece, so F has a site piece to start from.
+        let _ = bot.aim_at(s, out, at);
+        crate::desktop::bot_build::at_stand(true);
+        out.held.insert(bevy::prelude::KeyCode::KeyF);
+        return Status::Running;
+    }
     let lined_up = bot.aim_at(s, out, at);
     // The reach detector's clock starts once the aim is on the planned
     // piece's point: F read while the look is still turning names whatever
     // it passes over (bot-pathfinding 9.9).
     crate::desktop::bot_build::at_stand(lined_up);
-    if dug {
-        // A dig piece is dug by holding F with the tool its block takes,
-        // as a player does: the shovel for earth, the pickaxe for stone,
-        // rock and ore (owner, 2026-12-04: "rock = pickaxe, sand/soil =
-        // shovel", "F should just use those tools if equipped").
-        let want = s
-            .aim
-            .and_then(|t| {
-                crate::desktop::digging::material_of(s.fine, s.save, (t.dig.cell, t.dig.layer))
-            })
-            .map_or(
-                pbd_core::inventory::Tool::Shovel,
-                pbd_core::inventory::Tool::for_material,
-            );
-        if s.tools.held() != Some(want) {
-            if !bot
-                .injected
-                .iter()
-                .any(|a| matches!(a, super::file::Act::Hand(_)))
-            {
-                let name = match want {
-                    pbd_core::inventory::Tool::Pickaxe => "pickaxe",
-                    _ => "shovel",
-                };
-                bot.injected.push_front(super::file::Act::Hand(name.into()));
-                bot.injected_started = false;
-            }
-            return Status::Running;
-        }
-        if lined_up {
-            out.held.insert(bevy::prelude::KeyCode::KeyF);
-        }
-        return Status::Running;
-    }
     // F must name the planned piece; the watch's reach detector stalls with
     // both pieces when it names another (`bot_build`, design 4.0b).
     if lined_up && crate::desktop::bot_build::aimed_is_planned() {

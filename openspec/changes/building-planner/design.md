@@ -1043,9 +1043,49 @@ take one. The mockup's rule is the brief's (recommendation taken, ask only
 with screenshots); the dig-cell case stays as written above. Screenshots:
 `docs/screenshots/scaffolding/`, rendered on the desktop's GPU.
 
-## One rule: F with the tool in hand (proposed, owner, 2026-12-04)
+## One rule: F with the tool in hand (owner, 2026-12-04)
 
-The owner: "simplify build system". Written up, not built.
+The owner: "simplify build system". Approved for build the same day with
+one change: "any tool in inventory".
+
+**As approved (supersedes the rule and the `best_striker` row below):**
+- F on a site piece works when the piece's tool is anywhere the player
+  carries it: the hotbar, the pack or the tool slot. Nothing needs to be
+  held.
+- The best unbroken one is used: for a built piece, the hammer or mallet in
+  `best_striker`'s quality order (so `best_striker` **stays**); for a dig
+  piece, the shovel or pickaxe `Tool::for_material` names for its block, at
+  the best tier carried (the tool slot's tier, or stone for a tool item in
+  the slots), not broken.
+- None carried: "Needs a X", one line.
+- A dig through F digs at that tool's speed though it is not held
+  (`digging::SiteDig` carries the tool and tier into `dig_and_place`), and
+  the hand shows that tool while F strikes, through the held-tool display's
+  own `in_hand` (`SiteStrike::dig_tool`), then the hand goes back.
+- An open dig cell is marked dug on F's first stroke; take-down uses the
+  piece's tool as building does; Fill stays apart.
+- The bot holds F at its stand, with no tool switching for site work.
+
+**F on any cell digs (owner, 2026-12-04: "if there's blocks to dig out,
+pressing F on any cell will dig out stuff").** While a site has dig pieces
+left, F aimed at any of its pieces digs: the aimed dig piece, else the
+nearest dig piece in reach (`reach_m`) that the stages allow, the higher on
+a tie (`nearest_dig`, pinned by `f_picks_the_nearest_dig_block_in_reach`).
+`SiteDig` carries that block into `dig_and_place`, so the cracks show on
+the block being dug, not on the aimed one. A build piece whose stage is
+open is built instead; an aimed dig piece held by a stage, with no dig in
+reach, says "Nothing to dig here" (`shipyard.nothing_to_dig`). The prompt
+names the dig piece: "Dig {thing}".
+
+**The view turns to the dug block (owner, 2026-12-04: "the camera should
+move to the block that is being dug").** While F digs, the look turns to
+the block's reference point, 95% of the way in `dig_look_turn_s` (0.15 s,
+`building_planner.ron`), and holds on it while F is held; the raw mouse
+still applies on top, and on release the look is the player's alone
+(`walking::LookTurn`, `turn_look`, pinned by
+`the_dig_look_turns_onto_the_block`). This is an exception the owner asked
+for to CLAUDE.md's raw, un-eased mouse look: a scripted turn, not easing
+of the mouse. The bot holds F in reach and does not wait on its aim.
 
 **The rule.** F on any site piece uses the tool in the hand:
 - the hammer builds wood pieces, the mallet stone pieces;

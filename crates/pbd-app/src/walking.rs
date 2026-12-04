@@ -690,6 +690,7 @@ impl Plugin for WalkingPlugin {
             .init_resource::<WalkingReadout>()
             .init_resource::<SeatedEye>()
             .init_resource::<Lift>()
+            .init_resource::<LookTurn>()
             .add_systems(PostStartup, setup_walking.in_set(WalkingSetup))
             .add_systems(
                 RunFixedMainLoop,
@@ -729,6 +730,43 @@ impl Plugin for WalkingPlugin {
 /// cleared; the view eases up as on an auto step.
 #[derive(Resource, Default, Debug, Clone, Copy)]
 pub struct Lift(pub f32);
+
+/// A scripted turn of the view while F digs a site block (owner,
+/// 2026-12-04: "the camera should move to the block that is being dug"):
+/// the direction to the block, from the eye, and the turn's time, s. The
+/// raw mouse still applies on top; `None` leaves the look the player's.
+/// The one exception to un-eased look (`building-planner`, "One rule").
+#[derive(Resource, Default, Clone, Copy, Debug)]
+pub struct LookTurn(pub Option<(Vec3, f32)>);
+
+/// The look's heading and pitch after `dt` of a turn toward `toward` that
+/// takes about `turn_s`: the heading turned about `up` and the pitch eased
+/// by the same share, which is 95% of the way at `turn_s`.
+pub fn turn_look(
+    heading: Vec3,
+    pitch: f32,
+    up: Vec3,
+    toward: Vec3,
+    turn_s: f32,
+    dt: f32,
+) -> (Vec3, f32) {
+    let Some(toward) = toward.try_normalize() else {
+        return (heading, pitch);
+    };
+    let want_heading = tangent_heading(toward, up);
+    let want_pitch = toward
+        .dot(up)
+        .clamp(-1.0, 1.0)
+        .asin()
+        .clamp(-PITCH_LIMIT, PITCH_LIMIT);
+    let share = 1.0 - (-3.0 * dt / turn_s.max(1e-3)).exp();
+    let angle = heading
+        .cross(want_heading)
+        .dot(up)
+        .atan2(heading.dot(want_heading));
+    let heading = tangent_heading(Quat::from_axis_angle(up, angle * share) * heading, up);
+    (heading, pitch + (want_pitch - pitch) * share)
+}
 
 fn tangent_heading(forward: Vec3, up: Vec3) -> Vec3 {
     (forward - up * forward.dot(up)).normalize_or(Vec3::Y.cross(up).normalize_or(Vec3::X))
@@ -1426,11 +1464,15 @@ fn read_walking_input(
     space: crate::SimSpace,
     view: Option<Res<crate::build_view::BuildView>>,
     seated: Option<Res<SeatedEye>>,
+    // The view's turn to a block F digs (`building-planner`, "One rule").
+    (look_turn, time): (Option<Res<LookTurn>>, Option<Res<Time>>),
 ) {
     if !state.active {
         return;
     }
     let Some(keys) = keys else { return };
+    let look_turn = look_turn.as_deref().copied();
+    let dt = time.as_deref().map_or(0.0, |t| t.delta_secs());
     // Architecture mode (`player-building` design B9) holds the pointer as a
     // menu does, and the walker reads nothing under it: its pose is kept
     // exactly for the camera to come back to.
@@ -1470,6 +1512,11 @@ fn read_walking_input(
     }
     if let Ok(position) = walkers.single() {
         state.transport_up(space.origin().up_at(position.0));
+    }
+    if let Some((toward, turn_s)) = look_turn.and_then(|t| t.0) {
+        let (heading, pitch) = turn_look(state.heading, state.pitch, state.up, toward, turn_s, dt);
+        state.heading = heading;
+        state.pitch = pitch;
     }
     let delta = mouse.map_or(Vec2::ZERO, |m| m.delta);
     if delta.is_finite() {
@@ -4221,6 +4268,34 @@ mod tests {
         );
         assert!(pushes.windows(2).all(|w| len(&w[0]) <= len(&w[1]) + 1e-9));
         assert!(pushes.iter().any(|p| p.2 == 0.0), "no sideways push");
+    }
+
+    /// The dig's look turn: 95% of the way at its time, the heading turned
+    /// about up onto the block and the pitch down to it, and a whole second
+    /// lands on it.
+    #[test]
+    fn the_dig_look_turns_onto_the_block() {
+        let up = Vec3::Y;
+        let heading = Vec3::NEG_Z;
+        // A block to the right and below: 90 degrees round, 45 down.
+        let toward = Vec3::new(1.0, -1.0, 0.0);
+        let (h, p) = turn_look(heading, 0.0, up, toward, 0.15, 0.15);
+        let yaw = heading.angle_between(h);
+        assert!(
+            (yaw / std::f32::consts::FRAC_PI_2 - 0.95).abs() < 0.01,
+            "yaw {yaw}"
+        );
+        assert!(
+            h.cross(heading).dot(up) < 0.0 || h.x > 0.0,
+            "turned the wrong way"
+        );
+        assert!(
+            (p / -std::f32::consts::FRAC_PI_4 - 0.95).abs() < 0.01,
+            "pitch {p}"
+        );
+        let (h, p) = turn_look(heading, 0.0, up, toward, 0.15, 1.0);
+        assert!(h.distance(Vec3::X) < 1e-3, "heading {h}");
+        assert!((p + std::f32::consts::FRAC_PI_4).abs() < 1e-3, "pitch {p}");
     }
 
     /// A walker standing in the open is never lifted.

@@ -2705,6 +2705,7 @@ shipyard:
     rails_first: Lay the rails first
   needs_shovel: Needs a shovel
   needs_pickaxe: Needs a pickaxe
+  nothing_to_dig: Nothing to dig here
   stage:
     clear: "Clear the dig site {built}/{total}"
     structure: "Build the yard {built}/{total}"

@@ -98,6 +98,9 @@ pub fn load() -> PlannerData {
 pub struct SiteStrike {
     /// The mallet or the hammer striking, while F works on a piece.
     pub striker: Option<pbd_core::building::hammer::Striker>,
+    /// The shovel or pickaxe F digs a dig piece with, carried and shown in
+    /// hand while it strikes (`building-planner`, "One rule").
+    pub dig_tool: Option<pbd_core::inventory::Tool>,
     /// Seconds since F was pressed this press.
     pub since_s: f32,
     /// The rule's first stroke and beat, s (`building_planner.ron`).

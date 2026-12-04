@@ -100,6 +100,9 @@ pub struct Tunables {
     pub hammer_strokes: super::hammer::ByStriker<f32>,
     /// Metres F reaches a ghost.
     pub reach_m: f32,
+    /// Seconds the view takes to turn to the block F digs
+    /// (`building-planner`, "One rule"; owner, 2026-12-04).
+    pub dig_look_turn_s: f32,
     pub scaffold: bool,
     pub scaffold_cost: ScaffoldCost,
     pub removal: Removal,
@@ -139,6 +142,7 @@ impl Tunables {
             ("stroke_s", self.stroke_s),
             ("first_stroke_s", self.first_stroke_s),
             ("reach_m", self.reach_m),
+            ("dig_look_turn_s", self.dig_look_turn_s),
             ("cost_scale", self.cost_scale),
         ] {
             if !(v.is_finite() && v > 0.0) {
