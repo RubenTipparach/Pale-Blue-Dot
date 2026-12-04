@@ -1468,3 +1468,32 @@ screenshots); how it looks and plays is the desktop session's (11.5).
     bot stood still on the bank's top, over its stand. The stand is now the
     open side of the two at the piece's layer (air or water), read from the
     world as it is.
+- **The plan's dry run (coordinator for the owner, 2026-12-04: stop
+  finding plan errors one live run at a time).** Before the bot's first
+  input, `bot_plan::dry::dry_run` checks every step of the site plan
+  against the loaded world, with the digs before each step taken out:
+  - a stand point is open, with head room and ground under it;
+  - F from it reaches the piece within the planner's reach, height
+    included;
+  - a route of walks, one-layer steps and drops leads to it from the last
+    stand, within two rings of the site;
+  - `yard::may_build` allows the piece at that step.
+  Each failing step goes into `plan-<goal>.txt` with its reason. The act
+  stops with BOT_STUCK (`off-plan`) unless there are none. The bot never
+  moves on a plan with a failing step.
+  - **First dry run, run77: 4 failing steps of 277**, all "no route" from
+    the basin floor (layer 138) up to stands on the rim (140 to 145). The
+    basin's sides are sheer. A player climbs out by a pillar, and blocks
+    placed in a site are scaffolding. So the route model gains the pillar
+    move (up a layer in place where the head has room). The act builds the
+    pillar with the shared get-out routine when its stand is over 1.2 m up
+    and it has not moved in 3 s.
+  - **Replaced (coordinator: no reacting): the climb is a planned step.**
+    The route model has no free pillar. Where the walk cannot reach a stand
+    above the floor, `plan_climbs` inserts one scaffold stair before that
+    step: heights 1, 2 .. n of dirt on a line of floor cells, the tallest
+    beside the stand's cell. Each is a step: "place scaffold dirt at
+    cell/layer xk, climb to layer". The stair stays, and later steps reuse
+    it, because the dry run routes over it by step-ups. The act walks onto
+    each base and runs `Pillar(k)`. A step not done in 180 s is BOT_STUCK
+    with its diagnosis, never a fallback.

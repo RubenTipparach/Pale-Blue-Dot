@@ -8,6 +8,7 @@
 //! A developer tool: its lines are the bot's readout and log, not the game's
 //! text.
 
+pub mod dry;
 pub mod stuck;
 
 #[cfg(test)]
@@ -69,6 +70,10 @@ pub enum Act {
     },
     /// Strike a dig piece out with the pickaxe.
     Dig { piece: u64, cell: u32, layer: u16 },
+    /// One step of a scaffold stair (the dry run's climb out of a pit):
+    /// stand on `cell` at `from` and pillar `blocks` of dirt under the
+    /// feet, ending on top at `from + blocks`. Scaffolding inside a site.
+    Scaffold { cell: u32, from: u16, blocks: u32 },
     /// Strike a piece up with its tool.
     Build {
         piece: u64,
@@ -151,6 +156,10 @@ pub fn describe(act: &Act) -> String {
             from: Some(from),
         } => format!("reach {cell}/{layer} from {from}/{layer}"),
         Act::Dig { piece, cell, layer } => format!("dig {cell}/{layer} (piece {piece:x})"),
+        Act::Scaffold { cell, from, blocks } => format!(
+            "place scaffold dirt at {cell}/{from} x{blocks}, climb to {}",
+            u32::from(*from) + blocks
+        ),
         Act::Build {
             piece,
             part,

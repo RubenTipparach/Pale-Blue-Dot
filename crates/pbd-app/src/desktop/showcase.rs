@@ -4556,11 +4556,13 @@ impl Bot {
                     | file::Act::Hold(..)
                     // A site works its own pit: the basin is dug on purpose.
                     | file::Act::Site(_)
+                    | file::Act::Build(_)
                     | file::Act::Basin(_)
             )
         ) || waiting_is_not_stuck(act, eye_wet(s));
         // A site's own standstill starts the routine; let it run to the end.
-        let site_unstick = matches!(act, Some(file::Act::Site(_))) && self.unstick.is_some();
+        let site_unstick =
+            matches!(act, Some(file::Act::Site(_) | file::Act::Build(_))) && self.unstick.is_some();
         if s.screen != Screen::Playing || (on_purpose && !site_unstick) {
             self.unstick = None;
             self.surf_anchor = None;
@@ -4674,6 +4676,7 @@ impl Bot {
                     | file::Act::Mine(..)
                     | file::Act::Drink(..)
                     | file::Act::Site(_)
+                    | file::Act::Build(_)
                     | file::Act::Basin(_)
             )
         );

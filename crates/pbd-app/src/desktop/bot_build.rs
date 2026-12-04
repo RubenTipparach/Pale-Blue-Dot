@@ -16,6 +16,7 @@ use pbd_core::goods::Good;
 use pbd_core::inventory::{Item, Stack, Tool};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Mutex;
+use pbd_core::terrain::Material;
 
 /// What the act asked for, and what the planner made of it.
 #[derive(Default)]
@@ -96,6 +97,19 @@ fn stand_of(piece: &pbd_core::building::Piece) -> Option<[(u32, u16, Vec3); 2]> 
         })
     };
     Some([(cell, layer, at(cell)?), (across, layer, at(across)?)])
+}
+
+/// The planned scaffold step in hand: cell, base layer, blocks, step.
+static SCAFFOLD: Mutex<Option<(u32, u16, u32, usize)>> = Mutex::new(None);
+
+pub fn plan_scaffold() -> Option<(u32, u16, u32, usize)> {
+    SCAFFOLD.lock().ok().and_then(|n| *n)
+}
+
+fn set_scaffold(next: Option<(u32, u16, u32, usize)>) {
+    if let Ok(mut n) = SCAFFOLD.lock() {
+        *n = next;
+    }
 }
 
 fn set_next(next: Option<(Vec3, bool)>) {
@@ -195,6 +209,7 @@ pub fn plan_and_watch(
     sites: Option<Res<pbd_app::construction::Sites>>,
     builds: Option<Res<pbd_app::builds::Builds>>,
     data: Option<Res<pbd_app::construction::PlannerData>>,
+    fine: Option<Res<pbd_app::planet::PlanetFine>>,
 ) {
     let Ok(mut run) = RUN.lock() else {
         return;
@@ -268,7 +283,50 @@ pub fn plan_and_watch(
                 return;
             }
         };
-        let lines = plan.lines();
+        // The dry run: every step against the loaded world before the first
+        // input; the bot moves only on none failing.
+        let mut plan = plan;
+        let failures = match fine.as_deref() {
+            Some(fine) => {
+                let solid = |(c, l): pbd_core::bot_plan::dry::Block| {
+                    super::digging::material_of(fine, &save, (c, usize::from(l)))
+                        .map(|m| m != Material::Air && !m.is_water())
+                };
+                let across = |a: u32, b: u32| match (
+                    pbd_core::roads::centre(a),
+                    pbd_core::roads::centre(b),
+                ) {
+                    (Some(a), Some(b)) => a.angle_between(b) * pbd_app::planet::planet_radius(),
+                    _ => f32::MAX,
+                };
+                let world = pbd_core::bot_plan::dry::World {
+                    solid: &solid,
+                    neighbours: &pbd_core::roads::neighbours,
+                    across_m: &across,
+                    reach_m: data.tun.reach_m,
+                };
+                // The climbs out of the basin, planned as steps, then the
+                // whole plan checked.
+                let stairs = pbd_core::bot_plan::dry::plan_climbs(
+                    &mut plan,
+                    &pieces,
+                    &builds.pieces,
+                    None,
+                    &world,
+                );
+                info!("BOT_PLAN {stairs} scaffold stairs planned");
+                pbd_core::bot_plan::dry::dry_run(&plan, &pieces, &builds.pieces, None, &world)
+            }
+            None => vec![pbd_core::bot_plan::dry::Failure {
+                step: 0,
+                why: "no world loaded to check against".into(),
+            }],
+        };
+        let mut lines = plan.lines();
+        lines.push(format!("DRY RUN: {} failing steps", failures.len()));
+        for f in &failures {
+            lines.push(format!("  FAIL step {}: {}", f.step, f.why));
+        }
         for l in &lines {
             info!("BOT_PLAN {l}");
         }
@@ -276,6 +334,18 @@ pub fn plan_and_watch(
             out_dir().join(format!("plan-{goal}.txt")),
             lines.join("\n") + "\n",
         );
+        if let Some(first) = failures.first() {
+            let d = Diagnosis {
+                step: first.step,
+                act: format!("dry run of the plan for {goal}"),
+                detector: Detector::OffPlan,
+                expected: "every step checks out against the world".into(),
+                observed: format!("{} failing steps, first: {}", failures.len(), first.why),
+                cause: "the plan has steps the world does not allow; see the plan file".into(),
+            };
+            stall(&mut run, d);
+            return;
+        }
         super::showcase::think::note(format!("planned {} steps for {goal}", plan.steps.len()));
         // The test's requests, once, before the first input: goods into the
         // crate, tools into the pack while it has room.
@@ -331,6 +401,48 @@ pub fn plan_and_watch(
         return;
     };
     let standing = |piece: u64| builds.pieces.contains_key(&piece);
+    // A planned scaffold step before the next piece, not yet standing in
+    // the world, is the step in hand.
+    let solid = |c: u32, l: u16| {
+        fine.as_deref().is_some_and(|f| {
+            super::digging::material_of(f, &save, (c, usize::from(l)))
+                .is_some_and(|m| m != Material::Air && !m.is_water())
+        })
+    };
+    let first_piece = plan.steps.iter().position(|s| match s.act {
+        Act::Dig { piece, .. } | Act::Build { piece, .. } => !standing(piece),
+        _ => false,
+    });
+    let scaffold = plan.steps[..first_piece.unwrap_or(plan.steps.len())]
+        .iter()
+        .find(|s| match s.act {
+            Act::Scaffold { cell, from, blocks } => {
+                !(from..from + u16::try_from(blocks).unwrap_or(0)).all(|l| solid(cell, l))
+            }
+            _ => false,
+        });
+    if let Some(step) = scaffold
+        && let Act::Scaffold { cell, from, blocks } = step.act
+    {
+        set_scaffold(Some((cell, from, blocks, step.n)));
+        set_next(None);
+        if run.at.0 != step.n {
+            run.at = (step.n, now);
+        }
+        if now - run.at.1 > PIECE_S {
+            let d = Diagnosis {
+                step: step.n,
+                act: describe(&step.act),
+                detector: Detector::NoChange,
+                expected: format!("{blocks} scaffold blocks at {cell}/{from}"),
+                observed: format!("not all placed after {PIECE_S:.0} s"),
+                cause: "the walk to the scaffold base or the pillar did not complete".into(),
+            };
+            stall(&mut run, d);
+        }
+        return;
+    }
+    set_scaffold(None);
     let piece_steps: Vec<_> = plan
         .steps
         .iter()
