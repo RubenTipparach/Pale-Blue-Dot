@@ -1,11 +1,17 @@
 # Tasks
 
 The owner, 2026-12-04: "Before we proceed with implementing I'd like to focus
-on UI cleanup". Written up; no code until the owner asks for it. Each step ends
+on UI cleanup". Written up, then approved for build (0, below). Each step ends
 with its tests, `openspec validate --all`, `cargo fmt --all -- --check` and
 clippy in the cloud; screenshots are the desktop session's.
 
 ## 0. Before
+
+The owner approved building it, 2026-12-04: "I want you to send it. Then
+show me only new stuff. No comparison needed". Approved means build
+(CLAUDE.md). Every "before" shot below is dropped; the desktop owes the after
+shots only (0.3), and a choice that was to go to the survey with before and
+after screenshots goes with the after shots alone.
 
 - [x] 0.1 An app test that spawns the ship builder and the hangar on
       `ui_kit::install_bare`, to settle whether `kit.nine(Set::Stone, "slot")`
@@ -16,37 +22,18 @@ clippy in the cloud; screenshots are the desktop session's.
       test over every literal piece name in the code instead of one screen,
       `ui_kit::tests::every_piece_the_code_names_is_in_the_kit` (fails on the
       old `"slot"`, passes now).
-- [ ] 0.2 For the desktop session's screenshots, then the survey: a
-      before-screenshot of every screen, at 1920 x 1080 (UI scale 2), by day,
-      on the `fast` build, into `docs/screenshots/ui-cleanup/before/`, named:
-  - [ ] `hud-play.png` (crosshair, hotbar, compass, readout, goals panel)
-  - [ ] `hud-goals-long.png` (the goals panel with a delivery job tracked)
-  - [ ] `hud-prompt.png` (the F prompt on a ripe crop)
-  - [ ] `hud-toasts.png` (three item toasts)
-  - [ ] `hud-fishing-keys.png` (rod out at water)
-  - [ ] `hud-survival.png` (a Survival world's left stack)
-  - [ ] `hud-site.png` (a construction site's panel)
-  - [ ] `hud-build-palette.png` (build mode with the kit picker open)
-  - [ ] `hud-vehicle.png` (a craft's instruments while driven)
-  - [ ] `title.png`, `pause.png`, `settings-picture.png`,
-        `settings-input.png`, `settings-character.png`, `saves.png`,
-        `multiplayer.png`
-  - [ ] `pack.png`, `pack-x-closeup.png` (the X at 4x crop), `pack-chest.png`,
-        `pack-hold.png`, `pack-stats.png` (Survival)
-  - [ ] `workbench.png`, `forge.png`, `campfire.png`, `carpenter.png`,
-        `coke-oven.png`, `hangar-bench.png`
-  - [ ] `missions-tree.png`, `missions-side.png`, `path-picker.png`
-  - [ ] `map.png`, `guide.png`, `breeding.png`
-  - [ ] `talk.png`, `trade.png`, `board.png`
-  - [ ] `sleep.png`, `dead.png`
-  - [ ] `planner.png`, `town-plan.png`, `growth-tree.png`
-  - [ ] `dock-pump-house.png`, `ship-builder.png`, `hangar-assembly.png`
-  - [ ] `boat.png`, `furniture-container.png`, `chat.png`, `loading.png`
-  - [ ] `seams-lintel-4x.png`, `seams-oak-plaque-4x.png`,
-        `seams-workbench-rim-4x.png` (4x nearest crops of a join)
-  - [ ] the same set at 1600 x 900 into `before/900/`, for the fit rule
-- [ ] 0.3 The before set on a review page added to the mockup tracker
-      (Misc), linked from the survey's question on the order of work.
+- [x] 0.2 ~~A before-screenshot of every screen.~~ Dropped by the owner,
+      2026-12-04: "I want you to send it. Then show me only new stuff. No
+      comparison needed". No before set, no side-by-side.
+- [ ] 0.3 For the desktop session's screenshots (after only), at 1920 x 1080
+      (UI scale 2), by day, on the `fast` build, into
+      `docs/screenshots/ui-cleanup/`: one shot of each changed screen, named
+      as the screen (`pack.png`, `workbench.png`, `forge.png`,
+      `hud-goals.png` and the rest listed in the final group's report), plus
+      4x nearest crops of a few joins: `x-closeup-4x.png` (the pack's close),
+      `seams-lintel-4x.png`, `seams-oak-plaque-4x.png`,
+      `seams-workbench-rim-4x.png`. These go on the survey with the after
+      shots only, where a choice is the owner's.
 
 ## 1. The X (owner's note 1)
 
@@ -75,8 +62,7 @@ clippy in the cloud; screenshots are the desktop session's.
 - [ ] 2.5 Station benches, the hold and the furniture container on the stone
       frame, or on rocks baked at their sizes; a test (design 5.3).
 - [ ] 2.6 For the desktop session's screenshots, then the survey: the 4x
-      crops of 0.2 again, after; per detailed piece, tiled sides against a
-      re-rendered plain strip.
+      crops of 0.3 (after only); per detailed piece, the tiled sides as built.
 
 ## 3. The goals panel (owner's note 3)
 
@@ -107,8 +93,7 @@ clippy in the cloud; screenshots are the desktop session's.
 - [ ] 4.7 Dock, ship builder, hangar (their cells as slots with states),
       boat, furniture.
 - [ ] 4.8 Fit test at 600 x 450 native for every screen (design 5.8).
-- [ ] 4.9 For the desktop session's screenshots: the after set, named as
-      0.2, into `docs/screenshots/ui-cleanup/after/`.
+- [ ] 4.9 For the desktop session's screenshots: the after set of 0.3.
 
 ## 5. The out-of-play menus
 

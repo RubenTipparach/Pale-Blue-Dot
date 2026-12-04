@@ -532,8 +532,8 @@ pieces): idle, hover, pressed, disabled, focus, from the kit. No bare
 
 ## 6. Order of work
 
-0. The desktop session's before-screenshots of every screen (tasks 0), and
-   the boot test (3.1).
+0. The boot test (3.1). The before-screenshots are dropped (owner,
+   2026-12-04: "No comparison needed"); the desktop shoots after only.
 1. **The X** (owner's note 1): the close piece, the panel builder's corner,
    one per screen.
 2. **The seams** (owner's note 2): the bake's trim and the art's transparent
@@ -559,10 +559,14 @@ the cloud, and its after-screenshots owed by the desktop.
 
 ## 7. For the owner's eye (desktop screenshots, then the survey)
 
+The owner approved the build, 2026-12-04: "I want you to send it. Then show
+me only new stuff. No comparison needed". So the before set (tasks 0.2) is
+dropped, and each item below goes to the survey with its after screenshots
+only, never a before or a side-by-side.
+
 - The X: its size, its corner, stone and oak (task 1.5).
-- The seams: the pack, the workbench, a lintel and an oak plaque, before and
-  after the trim; and per detailed piece, tiled sides or a re-rendered plain
-  strip (task 2.6).
+- The seams: the pack, the workbench, a lintel and an oak plaque after the
+  trim; and per detailed piece, its tiled sides (task 2.6).
 - The goals panel's inset and wrap width (task 3.6).
 - The two body sizes (task 6.4).
 - The new plain lines of 3.8 where they show (task 8.4).
