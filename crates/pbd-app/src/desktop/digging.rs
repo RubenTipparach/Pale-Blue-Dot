@@ -1063,6 +1063,7 @@ pub fn dig_and_place(
         {
             take_planted_log(
                 &mut edits,
+                (&mut drops, sun.clock.seconds),
                 &mut slots,
                 &gather,
                 tree,
@@ -1077,6 +1078,7 @@ pub fn dig_and_place(
             let species = species_of(&fine, tree);
             take_log(
                 &mut edits,
+                (&mut drops, sun.clock.seconds),
                 &mut slots,
                 &gather,
                 tree,
@@ -1883,6 +1885,7 @@ pub(super) fn plant_propagule(
 #[allow(clippy::too_many_arguments)]
 fn take_planted_log(
     save: &mut WorldSave,
+    (drops, now_s): (&mut Drops, f64),
     slots: &mut super::slots::Hotbar,
     gather: &pbd_app::config::GatherConfig,
     tree: u32,
@@ -1907,12 +1910,17 @@ fn take_planted_log(
     }
     let log = Item::Good(pbd_core::goods::Good::LOG);
     let mut moved = slots.0.clone();
-    if moved.give(log, 1) > 0 {
-        note.say(wall_s, tr("farm.no_room"));
+    // A full pack never stops the stroke (`drop-and-trash` design 6).
+    let at = pbd_app::drops::at_cell_ground(tree);
+    let (save_ref, drops) = (&mut *save, &mut *drops);
+    let mut give = |moved: &mut pbd_core::inventory::Slots, item: Item, n: u16| {
+        pbd_app::drops::give_or_drop(save_ref, drops, moved, (item, n), at, now_s)
+    };
+    if give(&mut moved, log, 1).is_none() {
         return;
     }
     let fibre = Item::Good(pbd_core::goods::Good::FIBRE);
-    let got_fibre = moved.give(fibre, 1) == 0;
+    let got_fibre = give(&mut moved, fibre, 1).is_some_and(|n| n > 0);
     let felling = gather.0.tree_gives(planted.logs + 1, by_axe).is_err();
     let n = if felling {
         saplings.map_or_else(Default::default, |s| s.0).drops(tree)
@@ -1921,13 +1929,7 @@ fn take_planted_log(
     };
     let sapling = Item::Good(plant.row().good);
     let got = if n > 0 {
-        let mut with = moved.clone();
-        if with.give(sapling, n) == 0 {
-            moved = with;
-            n
-        } else {
-            0
-        }
+        give(&mut moved, sapling, n).unwrap_or(0)
     } else {
         0
     };
@@ -1999,6 +2001,7 @@ pub(super) fn sapling_drop(
 #[allow(clippy::too_many_arguments)]
 fn take_log(
     save: &mut WorldSave,
+    (drops, now_s): (&mut Drops, f64),
     slots: &mut super::slots::Hotbar,
     gather: &pbd_app::config::GatherConfig,
     tree: u32,
@@ -2030,44 +2033,36 @@ fn take_log(
     }
     let log = Item::Good(pbd_core::goods::Good::LOG);
     let mut moved = slots.0.clone();
-    if moved.give(log, 1) > 0 {
-        note.say(wall_s, tr("farm.no_room"));
+    // A full pack never stops the stroke (`drop-and-trash` design 6): what
+    // does not fit drops at the tree's foot.
+    let at = pbd_app::drops::at_cell_ground(tree);
+    let (save_ref, drops) = (&mut *save, &mut *drops);
+    let mut give = |moved: &mut pbd_core::inventory::Slots, item: Item, n: u16| {
+        pbd_app::drops::give_or_drop(save_ref, drops, moved, (item, n), at, now_s)
+    };
+    if give(&mut moved, log, 1).is_none() {
         return;
     }
     // Bark fibre with each log (owner, 2026-11-21: "cutting down trees
-    // should get me fibers too"; `gather-by-hand`): one, when there is room
-    // for it; the log is not held back for want of room for the fibre.
+    // should get me fibers too"; `gather-by-hand`).
     let fibre = Item::Good(pbd_core::goods::Good::FIBRE);
-    let got_fibre = moved.give(fibre, 1) == 0;
-    // The last log may bring saplings with it (`tree-saplings` design 2):
-    // as many as the cell's roll gives, in the same line, when all fit.
+    let got_fibre = give(&mut moved, fibre, 1).is_some_and(|n| n > 0);
+    // The last log may bring saplings with it (`tree-saplings` design 2).
     let saplings = sapling_drop(saplings, tree, gather.0.tree_gives(taken.logs + 1, by_axe));
     // The tree's own species' sapling (`regrow-everything` design 5).
     let sapling = Item::Good(species.map_or(pbd_core::goods::Good::SAPLING, |s| {
         pbd_core::regrow::Plant::of_species(s).row().good
     }));
     let got_saplings = if saplings > 0 {
-        let mut with = moved.clone();
-        if with.give(sapling, saplings) == 0 {
-            moved = with;
-            saplings
-        } else {
-            0
-        }
+        give(&mut moved, sapling, saplings).unwrap_or(0)
     } else {
         0
     };
     // A fruit-tree sapling too, now and then (`more-crops` design 4).
     let fruit_sapling = match (species, regrow) {
         (Some(s), Some(r)) if gather.0.tree_gives(taken.logs + 1, by_axe).is_err() => {
-            pbd_core::regrow::fruit_sapling(&r, s, tree).filter(|g| {
-                let mut with = moved.clone();
-                let fits = with.give(Item::Good(*g), 1) == 0;
-                if fits {
-                    moved = with;
-                }
-                fits
-            })
+            pbd_core::regrow::fruit_sapling(&r, s, tree)
+                .filter(|g| give(&mut moved, Item::Good(*g), 1).is_some_and(|n| n > 0))
         }
         _ => None,
     };

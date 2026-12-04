@@ -1413,7 +1413,24 @@ pub fn strike(
                         crate_after = Some((s, hold));
                         Ok(hotbar.0.clone())
                     }
-                    Err(e) => Err(e),
+                    // A crate holds 20 stacks and a shipyard's bill is more:
+                    // what the crate lacks comes from the pack (an owner
+                    // question with screenshots; "A supply crate per site").
+                    Err(_) => {
+                        let hold = pbd_app::chests::read(save, s.cell, s.layer);
+                        let (from_crate, from_pack) =
+                            pbd_app::construction::split_goods(&hold, &goods);
+                        match (
+                            pbd_app::construction::take_from_hold(&hold, &from_crate),
+                            take_goods(&hotbar.0, &from_pack),
+                        ) {
+                            (Ok(h), Ok(pack)) => {
+                                crate_after = Some((s, h));
+                                Ok(pack)
+                            }
+                            (_, Err(e)) | (Err(e), _) => Err(e),
+                        }
+                    }
                 },
                 None => take_goods(&hotbar.0, &goods),
             };
@@ -2175,7 +2192,7 @@ pub fn paint_hud(
             let item = pbd_core::station::item_named(good);
             // The crate's stock where the site has one.
             let have = match (item, supply.as_ref()) {
-                (Some(i), Some(h)) => pbd_app::construction::hold_count(h, i),
+                (Some(i), Some(h)) => pbd_app::construction::hold_count(h, i) + hotbar.0.count(i),
                 (Some(i), None) => hotbar.0.count(i),
                 _ => 0,
             };

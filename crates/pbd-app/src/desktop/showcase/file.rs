@@ -301,6 +301,10 @@ pub enum Act {
     /// supply crate per site"): walk to the nearest site's crate, open it
     /// with F and move every stack of a building good the pack carries.
     Deposit,
+    /// Fell the tree on this cell (`vehicle-yards`, "Plan: the bot's basin
+    /// dig"): the axe in hand, walked to its trunk, aimed at it and held
+    /// until the axe has had all its logs.
+    Fell(u32),
 }
 
 /// Where the showcases live.

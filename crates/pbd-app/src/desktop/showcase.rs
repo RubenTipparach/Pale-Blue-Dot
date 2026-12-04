@@ -588,6 +588,8 @@ struct Bot {
     /// `Level`: the cell being worked, and cells given up on.
     level_cell: Option<u32>,
     level_skip: Vec<u32>,
+    /// The queued act at the front has begun (its clock reset).
+    injected_started: bool,
     /// Where the bot stood, its heading and pitch, when the plan was aimed.
     level_pose: Option<(Vec3, Vec3, f32)>,
     /// The plan the wide search found, kept while the aim is measured.
@@ -3727,6 +3729,7 @@ pub fn drive(
                     None => serde_json::json!({"ok": false, "error": "do takes \"act\""}),
                 },
                 "skip" => {
+                    bot.injected_started = false;
                     if bot.injected.pop_front().is_none() {
                         bot.act += 1;
                     }
@@ -3904,6 +3907,12 @@ pub fn drive(
     }
     let mut out = Intent::default();
     if let Some(act) = bot.injected.front().cloned() {
+        // A queued act starts with its own clock (it inherited the shot's,
+        // and a Fell queued 193 s into a Wait failed its 180 s limit at once).
+        if !bot.injected_started {
+            bot.reset_act(&sight);
+            bot.injected_started = true;
+        }
         let status = run(
             bot,
             &act,
@@ -3918,13 +3927,23 @@ pub fn drive(
                 info!("BOT_CONTROL done {act:?}");
                 bot.injected.pop_front();
                 bot.reset_act(&sight);
+                bot.injected_started = false;
             }
             Status::Fail(why) => {
                 warn!("BOT_CONTROL failed {act:?}: {why}");
                 bot.injected.pop_front();
                 bot.reset_act(&sight);
+                bot.injected_started = false;
             }
         }
+        bot.dig_act = matches!(
+            act,
+            file::Act::Dig(..)
+                | file::Act::Mine(..)
+                | file::Act::Site(_)
+                | file::Act::Basin(_)
+                | file::Act::Fell(_)
+        );
         bot.spare_stations(&sight, &mut out);
         out.work_right = sight.screen == Screen::Playing && work_right(&sight, out.strike);
         bot.surface(&sight, Some(&act), &mut out);
@@ -5077,6 +5096,7 @@ fn run(
         Act::Site(max_s) => site(bot, *max_s, s, out),
         Act::Basin(max_s) => basin(bot, *max_s, s, out),
         Act::Deposit => deposit(bot, s, out),
+        Act::Fell(cell) => fell(bot, *cell, s, out),
         // Stand on the yard's origin cell: the aerial view looks down on the
         // feet, so its aim is the origin.
         // A new plan for the cell the aerial view aims at, and where the bot
@@ -8063,6 +8083,75 @@ fn stair_rank(at: Vec3, end: Vec3, axis: Vec3, up: Vec3) -> Option<u16> {
     (side < 1.5 && along > -1.0).then(|| (along / 2.833).round().max(0.0) as u16)
 }
 
+/// Whether the tree on `cell` still stands: its cell grows one and the axe
+/// has not had all its logs (the rule the pick obeys).
+fn tree_stands(bot: &mut Bot, s: &Sight, cell: u32) -> bool {
+    let Some(r) = bot.record(s, cell) else {
+        return false;
+    };
+    if !pbd_core::flora::grows_tree(
+        &pbd_app::planet::terrain_config().trees,
+        r.spare[0],
+        r.metadata[1],
+    ) {
+        return false;
+    }
+    let taken: pbd_core::gather::TreeTaken = s
+        .save
+        .records
+        .get(pbd_core::gather::TREE_KIND, u64::from(cell))
+        .and_then(|rec| rec.read())
+        .unwrap_or_default();
+    taken.logs < s.gather.0.axe_logs
+}
+
+/// The `Fell` act: the tree on `cell` cut down with the axe.
+fn fell(bot: &mut Bot, cell: u32, s: &Sight, out: &mut Intent) -> Status {
+    if !tree_stands(bot, s, cell) {
+        info!("showcase: fell: the tree on cell {cell} is down");
+        return Status::Done;
+    }
+    if s.screen != Screen::Playing {
+        if (bot.act_s % 0.6) < s.dt * 1.5 {
+            out.taps.push(KeyCode::Escape);
+        }
+        return Status::Running;
+    }
+    // The trunk's foot is the cell's generated ground, where the tree grew,
+    // whatever has been dug under it since.
+    let Some(base) = bot.record(s, cell).map(|r| {
+        Vec3::from_slice(&r.direction_height[..3]).normalize()
+            * (planet_radius() + r.direction_height[3])
+    }) else {
+        return Status::Fail(format!("no ground for cell {cell}"));
+    };
+    let up = base.normalize();
+    let off = tangent(base - s.feet, s.up).length();
+    // Stand a pace or two off the trunk; build up to its foot if it stands
+    // higher.
+    if off > 3.4 {
+        let rise = (base - s.feet).dot(s.up);
+        if rise > 1.5 && off < 5.0 && bot.phase_s > 6.0 {
+            if bot.climb_s > 6.0 {
+                bot.climb_s -= 6.0;
+            }
+            bot.climb(s, out);
+            return Status::Running;
+        }
+        let away = tangent(s.feet - base, up).normalize_or(-s.heading);
+        let _ = bot.walk_to(s, out, base + away * 1.7, 0.6);
+        return Status::Running;
+    }
+    // The axe only once there: the walk takes its own hands (the two
+    // fought over the tool wheel for minutes).
+    if bot.fetch_tool(s, out, Some(Tool::Axe)) {
+        return Status::Running;
+    }
+    bot.aim_at(s, out, base + up * 1.0);
+    out.lmb = true;
+    Status::Running
+}
+
 /// The goods a site is built of, which `Deposit` hauls into its crate.
 const BUILDING_GOODS: [&str; 12] = [
     "planks",
@@ -8217,14 +8306,45 @@ fn basin(bot: &mut Bot, max_s: f32, s: &Sight, out: &mut Intent) -> Status {
             && (base - s.feet).dot(s.up) > 1.5
             && tangent(base - s.feet, s.up).length() < 6.0
         {
+            // A roof over the pillar (the tree's own rooted block): a few
+            // paces out from under it first.
+            let refused = super::digging::NO_ROOM_ABOVE.load(std::sync::atomic::Ordering::Relaxed);
+            if refused != bot.roof_seen.0 {
+                bot.roof_seen = (refused, s.now + 3.0);
+            }
+            if s.now < bot.roof_seen.1 {
+                let away = tangent(s.feet - base, s.up).normalize_or(-s.heading);
+                bot.steer(s, out, away, 0.0);
+                out.held.insert(KeyCode::KeyW);
+                if (s.now % 1.0) < s.dt * 1.5 {
+                    out.taps.push(KeyCode::Space);
+                }
+                return Status::Running;
+            }
             if bot.climb_s > 6.0 {
                 bot.climb_s -= 6.0;
             }
             bot.climb(s, out);
             return Status::Running;
         }
+        // The axe in hand first: the chop reads a tree's wood by the tool
+        // held, and with the pick it finds none left.
+        if bot.fetch_tool(s, out, Some(Tool::Axe)) {
+            return Status::Running;
+        }
         let _ = chop(bot, &Until::Times(u32::MAX), s, out);
         return Status::Running;
+    }
+    // The pack kept near empty (owner, 2026-12-04: "the bot can never pick
+    // anything up"): over half full, the spoil goes into the site's crate,
+    // the nearest chest, before the next cell.
+    let free = (0..CARRIED).filter(|&k| s.slots.get(k).is_none()).count();
+    if free < CARRIED / 2 || bot.store_now {
+        bot.store_now = true;
+        if bot.make_room(s, out) {
+            return Status::Running;
+        }
+        bot.store_now = false;
     }
     let digs = super::construction::YARD_DIGS
         .lock()
@@ -8267,15 +8387,29 @@ fn basin(bot: &mut Bot, max_s: f32, s: &Sight, out: &mut Intent) -> Status {
         // All dug: out by a step cut beyond the yard's end.
         let rim = planet_radius() + pbd_core::column::layer_altitude(usize::from(top) + 1);
         if s.feet.length() < rim - 0.5 && bot.act_s < max_s {
-            if bot.fetch_tool(s, out, Some(Tool::Pickaxe)) {
+            // Out by a pillar: scaffolding inside a site, gone when it is
+            // done; a pace from under a roof first.
+            let refused = super::digging::NO_ROOM_ABOVE.load(std::sync::atomic::Ordering::Relaxed);
+            if refused != bot.roof_seen.0 {
+                bot.roof_seen = (refused, s.now + 3.0);
+            }
+            if s.now < bot.roof_seen.1 {
+                bot.steer(s, out, axis, 0.0);
+                out.held.insert(KeyCode::KeyW);
                 return Status::Running;
             }
-            bot.steer(s, out, -axis, 0.25);
-            out.lmb = true;
-            out.held.insert(KeyCode::KeyW);
-            if (bot.act_s % 1.0) < s.dt * 1.5 {
-                out.taps.push(KeyCode::Space);
+            if bot.climb_s > 6.0 {
+                bot.climb_s -= 6.0;
             }
+            bot.climb(s, out);
+            return Status::Running;
+        }
+        // Out, with cells passed over (a rim tree): those again, now from
+        // the rim, the trees with them.
+        if !bot.level_skip.is_empty() {
+            info!("showcase: basin: out; the cells passed over again");
+            bot.level_skip.clear();
+            bot.gave_up.clear();
             return Status::Running;
         }
         info!("showcase: basin: dug, and out");
@@ -8315,11 +8449,12 @@ fn basin(bot: &mut Bot, max_s: f32, s: &Sight, out: &mut Intent) -> Status {
             .and_then(|rec| rec.read())
             .unwrap_or_default();
         if taken.logs < s.gather.0.axe_logs && !bot.gave_up.contains(&cell) {
+            // Felled before any dig of its cell (owner, 2026-12-04: "bro you
+            // gotta chop tree down first"): the Fell act, run next.
             info!("showcase: basin: felling the tree on cell {cell}");
-            bot.goal = Some(Goal::Tree(cell));
-            bot.basin_tree_at = s.now;
-            bot.phase = 0;
-            bot.phase_s = 0.0;
+            bot.gave_up.insert(cell);
+            bot.injected.push_front(file::Act::Fell(cell));
+            bot.injected_started = false;
             return Status::Running;
         }
     }
@@ -8348,7 +8483,20 @@ fn basin(bot: &mut Bot, max_s: f32, s: &Sight, out: &mut Intent) -> Status {
         if anchor - off > 1.0 {
             bot.basin_walk = Some((off, s.now));
         } else if s.now - since > 4.0 && (centre - s.feet).dot(s.up) > 1.5 {
-            // Under it: a pillar up, scaffolding inside a site.
+            // Under it: a pillar up, scaffolding inside a site; out from
+            // under a roof first.
+            let refused = super::digging::NO_ROOM_ABOVE.load(std::sync::atomic::Ordering::Relaxed);
+            if refused != bot.roof_seen.0 {
+                bot.roof_seen = (refused, s.now + 3.0);
+            }
+            if s.now < bot.roof_seen.1 {
+                bot.steer(s, out, centre - s.feet, 0.0);
+                out.held.insert(KeyCode::KeyW);
+                if (s.now % 1.0) < s.dt * 1.5 {
+                    out.taps.push(KeyCode::Space);
+                }
+                return Status::Running;
+            }
             if bot.climb_s > 6.0 {
                 bot.climb_s -= 6.0;
             }
@@ -8367,12 +8515,10 @@ fn basin(bot: &mut Bot, max_s: f32, s: &Sight, out: &mut Intent) -> Status {
                     s.now - since
                 );
             }
-            if bot.fetch_tool(s, out, Some(Tool::Pickaxe)) {
-                return Status::Running;
-            }
-            let rise = (centre - s.feet).dot(s.up);
-            bot.steer(s, out, centre - s.feet, if rise > 0.5 { 0.3 } else { -0.2 });
-            out.lmb = true;
+            // No step cut into the ground: that dug the bot's own pillars and
+            // steps out again. A jump on toward it, and a pillar if it stands
+            // higher (scaffolding, left until the yard is done).
+            bot.steer(s, out, centre - s.feet, 0.0);
             out.held.insert(KeyCode::KeyW);
             if (bot.phase_s % 1.0) < s.dt * 1.5 {
                 out.taps.push(KeyCode::Space);

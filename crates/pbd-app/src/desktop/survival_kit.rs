@@ -141,11 +141,11 @@ pub const YARD_KIT: [&str; 33] = [
 pub fn give_yard_kit(
     launch: Res<super::Launch>,
     hotbar: Option<ResMut<Hotbar>>,
-    save: Option<Res<pbd_app::saves::WorldSave>>,
+    save: Option<ResMut<pbd_app::saves::WorldSave>>,
     time: Res<Time>,
     mut done: Local<Option<(u64, f32)>>,
 ) {
-    let (Some(mut hotbar), Some(save)) = (hotbar, save) else {
+    let (Some(mut hotbar), Some(mut save)) = (hotbar, save) else {
         return;
     };
     let Some(kit) = launch.yard_kit.as_deref() else {
@@ -182,6 +182,72 @@ pub fn give_yard_kit(
             Some(item) => items.push((item, 64)),
             None => warn!("--yard-kit: no item {code}"),
         }
+    }
+    // The yard kit (owner, 2026-12-04: materials never sit in the pack):
+    // the pack keeps its tools and one stack of dirt to climb out by; the
+    // site's goods go into its supply crate, topped up there, and any of
+    // them in the pack are moved into it.
+    if kit == "yard" {
+        // Once a run: the crate filled once, never a refill (owner,
+        // 2026-12-04: "every time it removes log you put more in").
+        static FILLED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+        if FILLED.load(std::sync::atomic::Ordering::Relaxed) {
+            return;
+        }
+        let mut slots = hotbar.0.clone();
+        let dirt = Item::Block(Material::Dirt);
+        let short = 64u16.saturating_sub(u16::try_from(slots.count(dirt)).unwrap_or(u16::MAX));
+        if short > 0 {
+            slots.give(dirt, short);
+        }
+        let crate_at = save
+            .records
+            .of_kind(pbd_app::construction::SUPPLY_KIND)
+            .filter_map(|r| r.read::<pbd_app::construction::Supply>())
+            .next();
+        if let Some(c) = crate_at {
+            let mut hold = pbd_app::chests::read(&save, c.cell, c.layer);
+            for (item, n) in items
+                .iter()
+                .copied()
+                .filter(|(i, _)| matches!(i, Item::Good(_)))
+            {
+                if item == dirt || item_is_tool(item) {
+                    continue;
+                }
+                // Out of the pack first, then the crate topped up.
+                let carried = u16::try_from(slots.count(item)).unwrap_or(u16::MAX);
+                if carried > 0 && !item_is_tool(item) {
+                    slots.take_item(item, carried);
+                }
+                let have = pbd_app::construction::hold_count(&hold, item);
+                let mut want = u32::from(n).saturating_sub(have);
+                for slot in hold.slots.iter_mut() {
+                    if want == 0 {
+                        break;
+                    }
+                    if slot.is_none() {
+                        let k = want.min(u32::from(n)) as u16;
+                        *slot = Some(pbd_core::inventory::Stack::new(item, k));
+                        want -= u32::from(k);
+                    }
+                }
+                // What a full crate cannot take, once, in the pack (a crate
+                // holds 20 stacks; a shipyard's bill is more).
+                if want > 0 {
+                    slots.give(item, want as u16);
+                }
+            }
+            pbd_app::chests::store(&mut save, c.cell, c.layer, &hold, &slots);
+            FILLED.store(true, std::sync::atomic::Ordering::Relaxed);
+        }
+        if slots != hotbar.0 {
+            hotbar.0 = slots;
+        }
+        if first {
+            info!("YARD_KIT given");
+        }
+        return;
     }
     let mut slots = hotbar.0.clone();
     for (item, n) in items {
@@ -302,4 +368,11 @@ mod tests {
             }
         }
     }
+}
+
+/// A tool the kit gives (kept in the pack).
+fn item_is_tool(item: Item) -> bool {
+    ["mallet", "iron-hammer"]
+        .iter()
+        .any(|c| pbd_core::station::item_named(c) == Some(item))
 }

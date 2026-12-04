@@ -1438,3 +1438,20 @@ mod supply_tests {
         let _ = Item::Good;
     }
 }
+
+/// `goods` split between what `hold` can pay and the rest.
+pub fn split_goods(hold: &pbd_core::vehicle::hold::Hold, goods: &Goods) -> (Goods, Goods) {
+    let mut from_crate = Vec::new();
+    let mut rest = Vec::new();
+    for (name, n) in goods {
+        let have = pbd_core::station::item_named(name).map_or(0, |i| hold_count(hold, i));
+        let take = have.min(*n);
+        if take > 0 {
+            from_crate.push((name.clone(), take));
+        }
+        if *n > take {
+            rest.push((name.clone(), *n - take));
+        }
+    }
+    (from_crate, rest)
+}
