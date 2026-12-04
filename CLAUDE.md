@@ -708,8 +708,12 @@ says they are playtesting:
   is waiting and what it holds;
 - build when the owner says they are done or asks for one.
 
-The one exception is the bot's own game: beside a bot run I started (and
-nobody else's game), a build is fine at `BelowNormal` priority.
+**No exceptions, enforced (owner, 2026-12-03):** "CARGO BUILD SHOULD BE
+IMPOSSIBLE IF GAME IS RUNNING" (after a build beside a bot's game dropped it
+to 14 fps). The bot's own game is no exception any more: close it, then build.
+A `PreToolUse` hook (`.claude/hooks/no_build_while_game.py`, wired in
+`.claude/settings.json`) refuses any `cargo build`, `test`, `clippy`, `check`,
+`run` or `build-play` while `pbd-app.exe` is running.
 
 ## Build with `fast`, always; `--release` only for performance (owner, 2026-11-13)
 
