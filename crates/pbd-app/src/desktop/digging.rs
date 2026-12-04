@@ -44,6 +44,9 @@ pub const TREE_LAYER: usize = usize::MAX;
 /// Placements under the feet refused for want of head room, counted for the
 /// showcase bot's get-out routine: a refused pillar means a roof to dig
 /// through first (CLAUDE.md, "A bot is never stuck").
+/// The cell the last "Cut down the tree first" was said for, for the
+/// showcase bot to read (it fells the tree).
+pub static TREE_FIRST: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(u32::MAX);
 pub static NO_ROOM_ABOVE: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
 
 /// What the player is told when a block will not break, if anything. A
@@ -1122,6 +1125,7 @@ pub fn dig_and_place(
     let rooted = under_standing_tree(&fine, &edits, gather.0.axe_logs, block);
     if rooted && buttons.just_pressed(button) && digger.is_some() {
         note.say(time.elapsed_secs(), tr("farm.tree_first"));
+        TREE_FIRST.store(block.0, std::sync::atomic::Ordering::Relaxed);
     }
     // Town land (`town-growth` design 13): no digging outside the
     // player's own plot; said once, on the press.

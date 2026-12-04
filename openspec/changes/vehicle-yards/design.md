@@ -1418,3 +1418,21 @@ screenshots); how it looks and plays is the desktop session's (11.5).
   - The pack keeps its tools and one stack of dirt; building goods never go
     in it (owner: "not sitting in my damn inventory"). Spoil over half the
     pack goes to the crate (unchanged).
+- **The bot reads the game's refusal (owner, 2026-12-04, screenshot at
+  49/167, F "Build seaward bank" over "Build the gate first": "your bot
+  should read this text lol").** The `Site` act kept striking a piece the
+  game refused. It now acts on the same refusal the player is shown, by its
+  cause, never by matching the shown words:
+  - **A yard's "X first"** (`yard::Refused`, its locale key
+    `shipyard.refused.*` / `hangar.refused.*`): the refusal names the part
+    wanted (`Refused::wants`: the gate, the rails, the floor, a dig piece,
+    the stage's parts). The bot's next-piece search takes only those pieces,
+    anywhere on the site, until none is left, and the bot walks to it.
+  - **"Cut down the tree first"** (`farm.tree_first`, counted by the dig
+    as `TREE_FIRST`): the bot runs `Fell` on the cell.
+  - **A good short** (`site.needs`, counted as `SITE_SHORT`): with
+    `--yard-kit yard`, the crate is stocked with the bill again, once per
+    shortage.
+  - A refused piece is never struck again while its refusal shows. Each
+    one goes in the readout: "game says: build the gate first, going to the
+    gate".

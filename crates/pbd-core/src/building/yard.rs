@@ -178,6 +178,22 @@ impl Refused {
     pub fn text(self) -> Localized {
         tr(self.key())
     }
+
+    /// Whether `part` is what this refusal asks for first: the gate, the
+    /// rails, the floor, a dig piece, or a part of the stage still open.
+    pub fn wants(self, part: Part) -> bool {
+        match self {
+            Refused::Gate => part == Part::Gate,
+            Refused::RailsFirst => part == Part::CraneRail,
+            Refused::FloorFirst => part == Part::DockFloor,
+            Refused::DigFirst | Refused::Clearing => part.dug(),
+            Refused::Yard => part.stage() == Stage::Structure,
+            Refused::HangarFloor => part.stage() == Stage::Floor,
+            Refused::HangarWalls => part.stage() == Stage::Walls,
+            Refused::HangarRoof => part.stage() == Stage::Roof,
+            Refused::HangarFittings => part.stage() == Stage::Fittings,
+        }
+    }
 }
 
 /// Whether `piece` of a site whose pieces are `pieces` may be built now
@@ -259,6 +275,16 @@ pub fn working(site: &SiteBody, progress: &Progress, stage: Stage) -> Option<Yar
 mod tests {
     use super::*;
     use crate::building::plan::Plan;
+
+    #[test]
+    fn a_refusal_names_the_part_it_wants() {
+        assert!(Refused::Gate.wants(Part::Gate));
+        assert!(!Refused::Gate.wants(Part::DockWall));
+        assert!(Refused::RailsFirst.wants(Part::CraneRail));
+        assert!(Refused::FloorFirst.wants(Part::DockFloor));
+        assert!(Refused::Clearing.wants(Part::Dig));
+        assert!(Refused::DigFirst.wants(Part::SeaCut));
+    }
     use crate::building::site::SiteChart;
 
     fn site(yard: Option<YardKind>) -> SiteBody {

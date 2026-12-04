@@ -1115,6 +1115,58 @@ pub(super) fn aimed_or_nearest(
     best.map(|(_, t)| t)
 }
 
+/// How many times a site's piece was refused for a good short, for the
+/// showcase bot and the yard kit to read.
+pub static SITE_SHORT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
+/// The refusal on the piece F aims at, while a showcase bot works a site.
+pub static BOT_REFUSED: std::sync::Mutex<Option<pbd_core::building::yard::Refused>> =
+    std::sync::Mutex::new(None);
+/// The refusal the bot is answering: the next-piece tick takes only the
+/// parts it asks for, until none is left.
+pub static BOT_WANT: std::sync::Mutex<Option<pbd_core::building::yard::Refused>> =
+    std::sync::Mutex::new(None);
+
+/// The nearest unbuilt piece of a site that `want` asks for and the stage
+/// allows now, with whether it is a dig piece.
+fn wanted_piece(
+    sites: &Sites,
+    builds: &Builds,
+    eye: Vec3,
+    want: pbd_core::building::yard::Refused,
+) -> Option<(Vec3, bool)> {
+    let mut best: Option<(f32, Vec3, bool)> = None;
+    for site in sites.by_id.values() {
+        let now = pbd_core::building::yard::stage(site.charted.iter().map(|(_, p)| p), &builds.pieces);
+        for (_, p) in &site.charted {
+            let Shape::Yard { part, .. } = p.shape else {
+                continue;
+            };
+            if !want.wants(part) || is_built(&builds.pieces, p) {
+                continue;
+            }
+            if pbd_core::building::yard::may_build_in(
+                now,
+                site.charted.iter().map(|(_, p)| p),
+                &builds.pieces,
+                p,
+            )
+            .is_err()
+            {
+                continue;
+            }
+            let Some(at) = reference(p) else {
+                continue;
+            };
+            let d = at.distance(eye);
+            if best.is_none_or(|(b, _, _)| d < b) {
+                best = Some((d, at, part.dug()));
+            }
+        }
+    }
+    best.map(|(_, at, dug)| (at, dug))
+}
+
 /// A piece's name as the prompt and the HUD say it.
 fn piece_name(piece: &Piece) -> Localized {
     match piece.shape {
@@ -1230,8 +1282,25 @@ pub fn strike(
             *d = digs;
         }
     }
+    // The refusal F shows now, for the bot to read (owner: "your bot should
+    // read this text").
+    if BOT_SITE.load(std::sync::atomic::Ordering::Relaxed)
+        && let Ok(mut r) = BOT_REFUSED.lock()
+    {
+        *r = target.as_ref().and_then(|t| t.held);
+    }
+    let want = BOT_WANT.lock().ok().and_then(|w| *w);
     tick.1 = if !due || !BOT_SITE.load(std::sync::atomic::Ordering::Relaxed) {
         tick.1
+    } else if let (true, Some(want)) = (on_foot, want) {
+        // What the refusal asks for first, anywhere on the site, nearest.
+        let found = wanted_piece(&sites, &builds, eye, want);
+        if found.is_none()
+            && let Ok(mut w) = BOT_WANT.lock()
+        {
+            *w = None;
+        }
+        found
     } else if on_foot {
         aimed_or_nearest(
             &sites, &builds, &data, &fine, save, &mut cache, &hotbar.0, eye, None,
@@ -1437,6 +1506,7 @@ pub fn strike(
             let after = match after {
                 Ok(after) => after,
                 Err((good, count)) => {
+                    SITE_SHORT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                     note.say(
                         now,
                         tr_with(

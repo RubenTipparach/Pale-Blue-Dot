@@ -196,7 +196,12 @@ pub fn give_yard_kit(
         // Once a run: the crate filled once, never a refill (owner,
         // 2026-12-04: "every time it removes log you put more in").
         static FILLED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-        if FILLED.load(std::sync::atomic::Ordering::Relaxed) {
+        // Again only when the game says a good is short (the bot reads it).
+        static SHORT_SEEN: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+        let short_now = super::construction::SITE_SHORT.load(std::sync::atomic::Ordering::Relaxed);
+        if FILLED.load(std::sync::atomic::Ordering::Relaxed)
+            && SHORT_SEEN.swap(short_now, std::sync::atomic::Ordering::Relaxed) == short_now
+        {
             return;
         }
         let mut slots = hotbar.0.clone();

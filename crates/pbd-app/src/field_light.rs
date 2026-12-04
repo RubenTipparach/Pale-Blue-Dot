@@ -1534,6 +1534,7 @@ fn bake_town_outsides(
     let mut kept = 0usize;
     for (mesh, mut state) in &mut outsides {
         let state = &mut *state;
+        let _town = SpentGuard(std::time::Instant::now(), state.probes.len(), "town");
         // What this town's light comes from under this set.
         if state.bounds.is_none() {
             let Some(m) = meshes.get(&mesh.0) else {
@@ -1571,6 +1572,10 @@ fn bake_town_outsides(
             && {
                 let set = std::sync::Arc::as_ptr(&fine.set) as usize;
                 if state.probe_cells.as_ref().is_none_or(|(s, _)| *s != set) {
+                    // MEASUREMENT (vehicle-yards, frame spikes while building).
+                    let looked = std::time::Instant::now();
+                    let _probes = state.probes.len();
+                    let _guard = scopeguard_spent(looked, _probes);
                     let at = state
                         .probes
                         .iter()
@@ -1578,6 +1583,7 @@ fn bake_town_outsides(
                         .collect();
                     state.probe_cells = Some((set, at));
                 }
+                let _digest = SpentGuard(std::time::Instant::now(), state.probes.len(), "digest");
                 state
                     .probe_cells
                     .as_ref()
@@ -1696,6 +1702,18 @@ fn bake_town_outsides(
     if kept > 0 {
         crate::planet::lod::spent(&format!("town bake kept: {kept} towns"), started);
     }
+}
+
+/// MEASUREMENT (vehicle-yards, frame spikes while building): logs how long
+/// a town's probe cells took to look up, when it is dropped.
+struct SpentGuard(std::time::Instant, usize, &'static str);
+impl Drop for SpentGuard {
+    fn drop(&mut self) {
+        crate::planet::lod::spent(&format!("town {}: {} probes", self.2, self.1), self.0);
+    }
+}
+fn scopeguard_spent(at: std::time::Instant, probes: usize) -> SpentGuard {
+    SpentGuard(at, probes, "lookup")
 }
 
 /// A mesh's baked `(sky, block)` per vertex, if it carries them.

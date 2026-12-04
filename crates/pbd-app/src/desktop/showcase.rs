@@ -8638,6 +8638,32 @@ fn site(bot: &mut Bot, max_s: f32, s: &Sight, out: &mut Intent) -> Status {
         }
         return Status::Running;
     }
+    // The game's own refusal, read by its cause (owner: "your bot should
+    // read this text"): never strike a refused piece again.
+    let refused = super::construction::BOT_REFUSED.lock().ok().and_then(|r| *r);
+    let wanting = super::construction::BOT_WANT.lock().ok().and_then(|w| *w);
+    if let Some(r) = refused
+        && wanting != Some(r)
+    {
+        if let Ok(mut w) = super::construction::BOT_WANT.lock() {
+            *w = Some(r);
+        }
+        info!("showcase: site: game says {}; going there", r.key());
+        think::note(format!("game says: {}, going to it", r.text()));
+        bot.goal = None;
+        bot.phase = 0;
+        bot.phase_s = 0.0;
+        return Status::Running;
+    }
+    static TREE_SEEN: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(u32::MAX);
+    let tree = super::digging::TREE_FIRST.load(std::sync::atomic::Ordering::Relaxed);
+    if tree != u32::MAX && TREE_SEEN.swap(tree, std::sync::atomic::Ordering::Relaxed) != tree {
+        info!("showcase: site: game says cut down the tree first; felling on cell {tree}");
+        think::note("game says: cut down the tree first, felling it");
+        bot.injected.push_front(file::Act::Fell(tree));
+        bot.injected_started = false;
+        return Status::Running;
+    }
     let Some((tick, dug)) = s.site_tick else {
         if bot.act_s > 3.0 {
             info!("showcase: site: no piece left near");
@@ -8687,7 +8713,13 @@ fn site(bot: &mut Bot, max_s: f32, s: &Sight, out: &mut Intent) -> Status {
     match bot.phase {
         0 => {
             let off = tangent(tick - s.feet, s.up).length();
-            if off < 2.6 || bot.walk_to(s, out, tick, 2.4) == Walked::There {
+            // F reaches about four metres: near enough, and near its
+            // height, is there (2026-12-04: held 3.3 m off by the crate,
+            // the get-out routine run five times over).
+            if off < 2.6
+                || (off < 3.6 && rise.abs() < 2.0)
+                || bot.walk_to(s, out, tick, 2.4) == Walked::There
+            {
                 bot.next_phase();
             } else if bot.phase_s > 10.0
                 && rise <= 1.2
