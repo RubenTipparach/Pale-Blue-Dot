@@ -240,6 +240,7 @@
                 (kind: craft, what: "recipe:wooden-gear", count: 4),
                 (kind: craft, what: "recipe:axle", count: 1),
             ],
+            // Copper wire and the dynamo wait for phase 5 (`phases.ron`).
             unlocks: ["millstone", "copper-wire", "dynamo"],
         ),
         (
@@ -403,11 +404,54 @@
                 (kind: craft, what: "recipe:mixed-gravel", count: 16),
             ],
         ),
+        // `early-power` design 16.5 (owner, 2026-12-04: "Phase 4 only
+        // mechanical energy"): phase 4's Power branch past the windmill.
+        // The electric missions above stay in this file behind
+        // `phases.ron`.
+        (
+            id: "face-wind",
+            branch: "power",
+            icon: "stations/windmill",
+            needs: ["windmill"],
+            objectives: [
+                (kind: drive, what: "facing", count: 1),
+            ],
+            unlocks: ["wooden-shaft", "shaft-trestle", "gearbox"],
+        ),
+        (
+            id: "shafts",
+            branch: "power",
+            icon: "stations/gearbox",
+            needs: ["face-wind"],
+            objectives: [
+                (kind: drive, what: "shaft", count: 1),
+            ],
+            unlocks: ["water-wheel"],
+        ),
+        (
+            id: "water-wheel",
+            branch: "power",
+            icon: "stations/water-wheel",
+            needs: ["shafts"],
+            objectives: [
+                (kind: craft, what: "block:water wheel", count: 1),
+                (kind: flow, what: "water-wheel", count: 1),
+            ],
+        ),
+        (
+            id: "shaft-work",
+            branch: "power",
+            icon: "stations/wooden-shaft",
+            needs: ["shafts"],
+            objectives: [
+                (kind: drive, what: "pump|saw|shaft-grinder|shaft-mixer", count: 1),
+            ],
+        ),
         (
             id: "hopper",
             branch: "automation",
             icon: "stations/hopper",
-            needs: ["line"],
+            needs: ["windmill"],
             objectives: [
                 (kind: craft, what: "block:hopper", count: 1),
                 (kind: auto, what: "ground", count: 30),
@@ -429,7 +473,7 @@
             id: "noria",
             branch: "automation",
             icon: "stations/noria",
-            needs: ["water-mill"],
+            needs: ["gears"],
             objectives: [
                 (kind: craft, what: "block:noria", count: 1),
                 (kind: auto, what: "watered", count: 6),

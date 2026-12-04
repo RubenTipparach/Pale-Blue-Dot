@@ -760,3 +760,27 @@ listed here.
   `Shape::Aqueduct`, `building_costs.ron`'s `aqueducts` with a default); an
   old save opens and plays with its journal and identity byte for byte
   unchanged (`automation::tests::an_old_save_opens_unchanged_and_keeps_a_hopper_a_bin_and_a_lever`).
+
+### As built: phase 4 mechanical only (2026-12-04)
+
+Built with `early-power`'s shafts, unit tested in a cloud session; how it
+looks and plays is for the desktop session's playtest. Recommendation taken
+(ask only with screenshots) throughout.
+
+- **A shaft wins over the line.** A belt drive, a saw bench, a grinder or a
+  mixer that a shaft's end or a gearbox meets is a consumer on that shaft
+  network (`power::shaft::Piece::of_block`), draws there and on no line,
+  and `PowerNow::share_of` gives it the shaft network's share, which the
+  settle, the station's work clock and the standing order already read.
+- **The saw bench on a shaft** draws `power.ron`'s `shaft-saw` (2.0 kW)
+  while it works; a belt on a shaft draws `automation.ron`'s belt row.
+- **A grinder or a mixer on a shaft** runs at twice the hand's speed
+  (`shaft-grinder`, `shaft-mixer`), joins with an empty queue as a floor's
+  grinder does, and takes a standing order: its panel has the "Run on its
+  own" plaque now, as the windmill's and the saw bench's do.
+- **The belt drive's recipe** is 2 iron ingot, 2 wooden gear and an axle.
+- **Behind the gate** (`phases.ron`): the `daylight-switch`, `lever` and
+  `electric-fence` recipes and the `daylight` mission. `hopper` hangs off
+  `windmill` and `noria` off `gears`.
+- **Not built**: a model of the belt drive's or the saw bench's pulley
+  taking the shaft; they stand beside the shaft's end as they are.

@@ -59,6 +59,7 @@ pub mod ocean;
 pub mod orbit;
 pub mod ore;
 pub mod overlay;
+pub mod phase;
 pub mod planet_gen;
 pub mod power;
 pub mod records;

@@ -1022,8 +1022,9 @@ build plays and what waits for a later one:
   for a world from before a tree (`missions::Chain::recipe_open`). So a
   save that has poles can still make poles.
 - **A later mission** is left out of the tree and never counted. One
-  already done stays done, in the record and on the tree, and its coins
-  were paid once under its key (`infrastructure::paid_key`), never again.
+  already done stays done in the world's record, and its coins were paid
+  once under its key (`infrastructure::paid_key`), never again; the tree
+  shows it again in phase 5 ("As built").
   One part done keeps its counts in the record for phase 5. A mission that
   needed a later one is given a mechanical parent in the file (16.5).
 - **Nothing placed is touched.** The blocks, records, networks, tick,
@@ -1214,6 +1215,101 @@ throughout.
   for the infrastructure tree, which it does not have (it counts crew
   missions only): written up in `infrastructure-missions` design, "Joined
   players", not built.
+
+### As built: shafts, a faced windmill and the phase gate (2026-12-04)
+
+Designs 15 and 16 are built and unit tested in a cloud session (no GPU, no
+playtest). How any of it looks or plays is for the desktop session's
+playtest; frame cost was not measured. Where the build departs from the
+design it is a recommendation taken (ask only with screenshots), listed
+here.
+
+- **One rule, `pbd_core::power::shaft`.** The pieces, the joins, the
+  supports, the refusals, the union-find, the efficiency, the cap and the
+  tick, with no Bevy in it; the facing, the turn and the clutch are in
+  `pbd_core::power` beside the sluice. The host's tick
+  (`pbd_app::power::tick`) runs both networks and publishes one set of
+  shares; a joined game derives the same shaft networks from the same
+  blocks and reads the share it was sent.
+- **Blocks 97 to 103**: `WoodenShaft0`, `1`, `2` (the three level axes),
+  `WoodenShaftUp`, `Gearbox`, `ShaftTrestle`, `WaterWheel`. One good makes
+  all four shafts and breaking any gives it back (`accept::yield_of`). A
+  trestle is a solid block and no network piece: it only holds a shaft up.
+- **The shaft's axis comes from the view when it is set**, upright when the
+  player looks steeply up or down. There is no ghost to turn with the wheel
+  (design 15.1 and 15.3 said the wheel turns the ghost): the game places a
+  block with no preview today. The same for a windmill: it faces the way
+  the player looks, snapped to a twelfth, and is turned after in its panel.
+- **The windmill's facing row** is two plaques in its panel (Turn left,
+  Turn right) and a third that reads `Facing 87%`, `Side on`, or its wind
+  on a windmill never turned. The small wind rose is not built. A windmill
+  never turned keeps a facing share of 1; its first turn starts from side
+  0.
+- **A faced windmill turns whole**, tower and cap together, a twelfth in
+  `turn_s`: its tower is round, so this reads as the cap turning without a
+  second model. Its sails stand while it turns.
+- **The windmill on a shaft network** gives it `shaft_kw` times its share,
+  and its own stones draw `millstones` (1.5 kW) while they grind, at the
+  network's share. A grinder on its floor runs at that same share and adds
+  no draw of its own (15.4 gave it `shaft-grinder`'s).
+- **The drop** joins two gearboxes in one cell two layers apart or more
+  with no shaft piece between them; what else stands between is not read.
+  The mockup's "Two gearboxes at most" and "Too close" refusals are not
+  built: two gearboxes one layer apart simply do not join.
+- **The pillow block stands on the deck.** A gearbox's shaft lies in a
+  saddle on its deck, not on a rail between two posts (15.3): the planet's
+  cells are not perfect hexagons, so a side is up to five degrees off the
+  tower's posts and a rail would pass through one. The saddle, the stub
+  axle and the pinion stand at the side's own direction; each pinion is
+  phased to the crown at its own angle, so every one meshes.
+- **All crowns turn one way.** Two gearboxes on one shaft would turn
+  opposite ways; the game turns every crown the same way and each pinion
+  from its own crown, which shows only as a shaft's bands turning the
+  other way at one end. Shafts and gears turn at a speed set by what the
+  network's sources make, and stand when nothing drives them.
+- **A shaft with no support stands still** and reads `Needs a support`; it
+  is not dropped as an item (design 16.3).
+- **The bake** is `tools/art/shaft_props.py`
+  (`assets/models/props/shaft_props.glb`): the shaft and its iron bands,
+  the upright shaft, the saddle with its half-round notch, the trestle, the
+  gearbox's tower, lid and shingle cap, the crown wheel (36 cogs) and a
+  pinion (12) as a bevel pair whose pitch cones share their apex, and the
+  water wheel's frame and axle, in the settlement set's timber, boards,
+  plank, shingle and iron. Its `--check` proves no crown cog is inside a
+  pinion's body or cog at seven phases. The water wheel turns the mill's
+  own baked wheel. Icons by `tools/art/early_power_icons.py --game`.
+- **The water wheel is one cell on the bank**, as the water mill is (the
+  mockup set it in a river cell with an axis): it takes a shaft on any side
+  at its own layer.
+- **The pump house** is found from the shipyard's built pump house piece
+  (`dock::pump_houses`); its share goes to `DockDrives::set_share` each
+  tick (`vehicle-yards` task 16.3), none when nothing turns its shafts.
+- **The water mill's clutch** is set with F at the mill while the readout
+  key (left Alt) is held, where the mill reads `Clutch: line` or `Clutch:
+  shaft`; the mill has no panel to put it in. The mill itself waits for
+  phase 5, so only a save that has one meets it.
+- **Protocol 12** (minimum 12): `Request::Facing` and `Request::Clutch`,
+  decided by the core's rules on the server (`Server::mill_setting`, which
+  the sluice shares, each keeping the record's other settings). No new
+  refusal: both refuse as `Refusal::NoMill`.
+- **The gate** is `assets/config/phases.ron` and `pbd_core::phase`.
+  `missions::Chain::gated` shelves the later missions (kept in
+  `Chain::shelved`, read only for what a world already did) and holds the
+  later recipes (`Chain::later`); every tree is gated when it is loaded.
+  A later recipe a mission names reads "Opens with" that mission; one no
+  mission names reads "Opens with: Later". `town_growth::Tunables` reads
+  the power want from the gate.
+- **A shelved mission is off the tree**, done or not (16.4 said one done
+  stays on it): the tree is laid out from the chain, and a mission shown
+  for some worlds and not others needs the tree's layout to change. Its
+  done mark, its counts and its coins in the record are untouched, and
+  phase 5 shows it again as it was.
+- **`advanced-smelting`'s rolling mill and advanced blast furnace** take a
+  motor to make and a line to run, so a new world cannot use them until
+  the gate plays phase 5. Mass transit is phase 5; nothing was changed in
+  that change.
+- **Not moved into `openspec/specs/`**: unarchived until the owner has
+  played it, as the phase changes are.
 
 ## Risks / Trade-offs
 
