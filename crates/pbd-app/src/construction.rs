@@ -1235,3 +1235,206 @@ mod tests {
         assert_eq!(back, carried);
     }
 }
+
+/// A block just placed at `cell`, `layer`, marked as scaffolding of every
+/// unfinished site whose footprint is within reach (`building-planner`,
+/// "Blocks as scaffolding"). A station, a chest or a lamp is never
+/// scaffolding: only the ground's own blocks are. Whether it was marked.
+pub fn mark_scaffold(
+    save: &mut WorldSave,
+    sites: &Sites,
+    pieces: &BTreeMap<u64, pbd_core::building::Piece>,
+    cell: u32,
+    layer: u16,
+    material: pbd_core::terrain::Material,
+    carried: &Slots,
+) -> bool {
+    use pbd_core::building::block_scaffold::{self as bs, Mark};
+    if pbd_core::station::station_of(material).is_some()
+        || material.is_lamp()
+        || material == pbd_core::terrain::Material::Chest
+    {
+        return false;
+    }
+    let Some(at) = pbd_core::cell_key::key_direction(cell) else {
+        return false;
+    };
+    let radius = crate::planet::planet_radius();
+    for (id, site) in &sites.by_id {
+        if site.body.cleared
+            || pbd_core::building::site::progress(&site.charted, site.body.marked.len(), pieces)
+                .finished
+        {
+            continue;
+        }
+        let footprint: Vec<Vec3> = site
+            .charted
+            .iter()
+            .flat_map(|(_, p)| p.shape.cells())
+            .filter_map(pbd_core::cell_key::key_direction)
+            .collect();
+        if !bs::near(at, &footprint, radius, 2.833) {
+            continue;
+        }
+        let mark = Mark {
+            site: *id,
+            cell,
+            layer,
+            material: pbd_core::terrain::material_code(material),
+            standing: true,
+        };
+        let record =
+            pbd_core::records::Record::of(bs::KIND, bs::id(cell, layer), bs::SCHEMA, &mark);
+        if save.store_with_hands(record, bs::SCHEMA, carried) {
+            info!("SCAFFOLD site {id} cell {cell} layer {layer}");
+            return true;
+        }
+        return false;
+    }
+    false
+}
+
+/// The scaffold marks still standing of every finished site: what crumbles
+/// now (`building-planner`, "Blocks as scaffolding").
+pub fn scaffold_to_crumble(
+    save: &WorldSave,
+    sites: &Sites,
+    pieces: &BTreeMap<u64, pbd_core::building::Piece>,
+) -> Vec<pbd_core::building::block_scaffold::Mark> {
+    use pbd_core::building::block_scaffold as bs;
+    let mut out = Vec::new();
+    let mut by_site: BTreeMap<u64, bool> = BTreeMap::new();
+    for mark in save
+        .records
+        .of_kind(bs::KIND)
+        .filter_map(|r| r.read::<bs::Mark>())
+        .filter(|m| m.standing)
+    {
+        let done = *by_site.entry(mark.site).or_insert_with(|| {
+            sites.by_id.get(&mark.site).is_none_or(|s| {
+                s.body.cleared
+                    || pbd_core::building::site::progress(&s.charted, s.body.marked.len(), pieces)
+                        .finished
+            })
+        });
+        if done {
+            out.push(mark);
+        }
+    }
+    out
+}
+
+/// A crumbled mark written as gone.
+pub fn scaffold_gone(
+    save: &mut WorldSave,
+    mark: pbd_core::building::block_scaffold::Mark,
+    carried: &Slots,
+) -> bool {
+    use pbd_core::building::block_scaffold as bs;
+    let gone = bs::Mark {
+        standing: false,
+        ..mark
+    };
+    save.store_with_hands(
+        pbd_core::records::Record::of(bs::KIND, bs::id(mark.cell, mark.layer), bs::SCHEMA, &gone),
+        bs::SCHEMA,
+        carried,
+    )
+}
+
+/// How many of `item` a hold has (a site's supply crate: `building-planner`,
+/// "A supply crate per site").
+pub fn hold_count(hold: &pbd_core::vehicle::hold::Hold, item: pbd_core::inventory::Item) -> u32 {
+    hold.slots
+        .iter()
+        .flatten()
+        .filter(|s| s.item == item)
+        .map(|s| u32::from(s.count))
+        .sum()
+}
+
+/// `hold` with `goods` taken out, or the first good it lacks and how many.
+pub fn take_from_hold(
+    hold: &pbd_core::vehicle::hold::Hold,
+    goods: &Goods,
+) -> Result<pbd_core::vehicle::hold::Hold, (String, u32)> {
+    let mut after = hold.clone();
+    for (name, n) in goods {
+        let Some(item) = pbd_core::station::item_named(name) else {
+            continue;
+        };
+        if hold_count(&after, item) < *n {
+            return Err((name.clone(), *n));
+        }
+        let mut left = *n;
+        for slot in after.slots.iter_mut() {
+            if left == 0 {
+                break;
+            }
+            if let Some(stack) = slot
+                && stack.item == item
+            {
+                let take = u32::from(stack.count).min(left);
+                stack.count -= take as u16;
+                left -= take;
+                if stack.count == 0 {
+                    *slot = None;
+                }
+            }
+        }
+    }
+    Ok(after)
+}
+
+/// The record kind of a site's supply crate (`building-planner`, "A supply
+/// crate per site"): where its chest stands, keyed by the site's id. A
+/// record of its own, so a site body set out before crates reads unchanged.
+pub const SUPPLY_KIND: &str = "site-supply";
+pub const SUPPLY_SCHEMA: u32 = 1;
+
+/// Where a site's supply crate stands.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct Supply {
+    pub cell: u32,
+    pub layer: u16,
+}
+
+/// Site `id`'s supply crate, if it has one.
+pub fn supply_of(save: &WorldSave, id: u64) -> Option<Supply> {
+    save.records
+        .get(SUPPLY_KIND, id)
+        .and_then(|r| r.read::<Supply>())
+}
+
+/// Write site `id`'s supply crate.
+pub fn store_supply(save: &mut WorldSave, id: u64, supply: Supply, carried: &Slots) -> bool {
+    save.store_with_hands(
+        pbd_core::records::Record::of(SUPPLY_KIND, id, SUPPLY_SCHEMA, &supply),
+        SUPPLY_SCHEMA,
+        carried,
+    )
+}
+
+#[cfg(test)]
+mod supply_tests {
+    use super::*;
+    use pbd_core::inventory::{Item, Stack};
+    use pbd_core::vehicle::hold::Hold;
+
+    /// A site's pieces are paid from its crate: the goods come out of the
+    /// hold across stacks, and a short hold is refused with the good it
+    /// lacks.
+    #[test]
+    fn a_crate_pays_for_a_piece_and_a_short_crate_is_refused() {
+        let planks = pbd_core::station::item_named("planks").unwrap();
+        let mut hold = Hold::sized(4);
+        hold.slots[0] = Some(Stack::new(planks, 3));
+        hold.slots[2] = Some(Stack::new(planks, 4));
+        assert_eq!(hold_count(&hold, planks), 7);
+        let after = take_from_hold(&hold, &vec![("planks".to_string(), 5)]).unwrap();
+        assert_eq!(hold_count(&after, planks), 2);
+        let short = take_from_hold(&hold, &vec![("planks".to_string(), 9)]);
+        assert_eq!(short.unwrap_err(), ("planks".to_string(), 9));
+        let _ = Item::Good;
+    }
+}

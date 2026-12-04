@@ -1589,6 +1589,19 @@ pub fn dig_and_place(
             if underfoot && let Some(lift) = lift.as_mut() {
                 lift.0 = 1.0;
             }
+            // A block placed at a site is its scaffolding (`building-planner`,
+            // "Blocks as scaffolding").
+            if let (Some(sites), Some(builds)) = (yard_sites.as_deref(), yard_builds.as_deref()) {
+                pbd_app::construction::mark_scaffold(
+                    &mut edits,
+                    sites,
+                    &builds.pieces,
+                    place.cell,
+                    place.layer as u16,
+                    material,
+                    &slots.0,
+                );
+            }
             did.write(pbd_app::missions::Did::block(
                 pbd_core::missions::Kind::Place,
                 material,

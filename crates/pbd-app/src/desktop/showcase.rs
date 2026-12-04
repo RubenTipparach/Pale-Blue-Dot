@@ -597,6 +597,8 @@ struct Bot {
     basin_layer: u16,
     /// `Basin`'s progress watch: the distance to the cell and since when.
     basin_walk: Option<(f32, f32)>,
+    /// When `Basin` began felling the tree it is on.
+    basin_tree_at: f32,
     /// When blocks were last dug for the unstick.
     blocks_dug_at: Option<f32>,
     /// Seconds the eye has been under water without a dive asked for: past
@@ -5074,6 +5076,7 @@ fn run(
         Act::UseAt(name) => use_at(bot, name, s, out),
         Act::Site(max_s) => site(bot, *max_s, s, out),
         Act::Basin(max_s) => basin(bot, *max_s, s, out),
+        Act::Deposit => deposit(bot, s, out),
         // Stand on the yard's origin cell: the aerial view looks down on the
         // feet, so its aim is the origin.
         // A new plan for the cell the aerial view aims at, and where the bot
@@ -8060,6 +8063,133 @@ fn stair_rank(at: Vec3, end: Vec3, axis: Vec3, up: Vec3) -> Option<u16> {
     (side < 1.5 && along > -1.0).then(|| (along / 2.833).round().max(0.0) as u16)
 }
 
+/// The goods a site is built of, which `Deposit` hauls into its crate.
+const BUILDING_GOODS: [&str; 12] = [
+    "planks",
+    "log",
+    "stone",
+    "crushed-stone",
+    "cement",
+    "gravel",
+    "rope",
+    "iron-ingot",
+    "steel-plate",
+    "steel-bar",
+    "iron-fittings",
+    "glass",
+];
+
+/// The `Deposit` act: the pack's building goods into the nearest site's
+/// supply crate, a stack at a time through the chest panel, as a player
+/// moves them.
+fn deposit(bot: &mut Bot, s: &Sight, out: &mut Intent) -> Status {
+    if bot.act_s > 120.0 {
+        if s.screen == Screen::Pack {
+            out.taps.push(KeyCode::Escape);
+        }
+        return Status::Fail("deposit took too long".into());
+    }
+    // The nearest crate, once.
+    if bot.room_chest.is_none() {
+        let best = s
+            .save
+            .records
+            .of_kind(pbd_app::construction::SUPPLY_KIND)
+            .filter_map(|r| r.read::<pbd_app::construction::Supply>())
+            .filter_map(|c| {
+                let at = bot.top_of(s, c.cell)?;
+                Some((c, at, at.distance(s.feet)))
+            })
+            .min_by(|a, b| a.2.total_cmp(&b.2));
+        let Some((c, at, d)) = best else {
+            return Status::Fail("no supply crate".into());
+        };
+        if d > 120.0 {
+            return Status::Fail("no supply crate near".into());
+        }
+        bot.room_chest = Some((c.cell, usize::from(c.layer), at));
+        bot.phase = 0;
+        bot.phase_s = 0.0;
+    }
+    let Some((cell, layer, at)) = bot.room_chest else {
+        return Status::Running;
+    };
+    let goods: Vec<Item> = BUILDING_GOODS
+        .iter()
+        .filter_map(|g| pbd_core::station::item_named(g))
+        .collect();
+    let next = (0..CARRIED).find(|&k| s.slots.get(k).is_some_and(|st| goods.contains(&st.item)));
+    match bot.phase {
+        0 => {
+            if bot.walk_to(s, out, at, 2.2) == Walked::There {
+                bot.next_phase();
+            }
+        }
+        1 => {
+            if s.screen == Screen::Pack {
+                bot.next_phase();
+                return Status::Running;
+            }
+            let aimed = bot.aim_at(s, out, at);
+            if aimed && bot.phase_s > 0.4 && (bot.phase_s % 1.5) < s.dt * 1.5 {
+                out.taps.push(KeyCode::KeyF);
+            }
+            if bot.phase_s > 12.0 {
+                bot.phase = 0;
+                bot.phase_s = 0.0;
+            }
+        }
+        2 if bot.phase_s > 0.4 => match next {
+            Some(k) => {
+                bot.room_item = s.slots.get(k).map(|st| st.item);
+                out.click = Some(Click::Cell(k));
+                out.lmb_tap = true;
+                bot.next_phase();
+            }
+            None => bot.phase = 4,
+        },
+        3 if bot.phase_s > 0.4 => {
+            let chest = pbd_app::chests::read(s.save, cell, layer as u16);
+            let held = bot.room_item;
+            let into = chest.slots.iter().position(|slot| match (slot, held) {
+                (None, _) => true,
+                (Some(st), Some(h)) => st.item == h && st.count < st.item.stack_limit(),
+                _ => false,
+            });
+            match into {
+                Some(j) => {
+                    out.click = Some(Click::Cell(CARRIED + j));
+                    out.lmb_tap = true;
+                    bot.phase = 2;
+                    bot.phase_s = 0.0;
+                }
+                None => {
+                    warn!("showcase: deposit: the crate is full");
+                    if let Some(k) = next {
+                        out.click = Some(Click::Cell(k));
+                        out.lmb_tap = true;
+                    }
+                    bot.phase = 4;
+                    bot.phase_s = 0.0;
+                }
+            }
+        }
+        4 => {
+            if s.screen == Screen::Pack {
+                if (bot.phase_s % 0.6) < s.dt * 1.5 {
+                    out.taps.push(KeyCode::Escape);
+                }
+                return Status::Running;
+            }
+            info!("showcase: deposit: done");
+            bot.room_chest = None;
+            return Status::Done;
+        }
+        _ => {}
+    }
+    Status::Running
+}
+
 /// The `Basin` act (`vehicle-yards`, "Plan: the bot's basin dig").
 fn basin(bot: &mut Bot, max_s: f32, s: &Sight, out: &mut Intent) -> Status {
     super::construction::BOT_BASIN.store(true, std::sync::atomic::Ordering::Relaxed);
@@ -8074,7 +8204,25 @@ fn basin(bot: &mut Bot, max_s: f32, s: &Sight, out: &mut Intent) -> Status {
     }
     // A tree being felled: the chop act's own walk and strokes, until the
     // axe has had its logs.
-    if matches!(bot.goal, Some(Goal::Tree(_))) {
+    if let Some(Goal::Tree(tree)) = bot.goal {
+        // Down in the basin under a rim tree: out by a pillar first, which
+        // is scaffolding here and crumbles when the yard is done.
+        if s.now - bot.basin_tree_at > 45.0 {
+            warn!("showcase: basin: the tree on cell {tree} out of reach; passed over");
+            bot.gave_up.insert(tree);
+            bot.goal = None;
+            return Status::Running;
+        }
+        if let Some(base) = bot.top_of(s, tree)
+            && (base - s.feet).dot(s.up) > 1.5
+            && tangent(base - s.feet, s.up).length() < 6.0
+        {
+            if bot.climb_s > 6.0 {
+                bot.climb_s -= 6.0;
+            }
+            bot.climb(s, out);
+            return Status::Running;
+        }
         let _ = chop(bot, &Until::Times(u32::MAX), s, out);
         return Status::Running;
     }
@@ -8169,6 +8317,7 @@ fn basin(bot: &mut Bot, max_s: f32, s: &Sight, out: &mut Intent) -> Status {
         if taken.logs < s.gather.0.axe_logs && !bot.gave_up.contains(&cell) {
             info!("showcase: basin: felling the tree on cell {cell}");
             bot.goal = Some(Goal::Tree(cell));
+            bot.basin_tree_at = s.now;
             bot.phase = 0;
             bot.phase_s = 0.0;
             return Status::Running;
@@ -8198,6 +8347,17 @@ fn basin(bot: &mut Bot, max_s: f32, s: &Sight, out: &mut Intent) -> Status {
         let (anchor, since) = *bot.basin_walk.get_or_insert((off, s.now));
         if anchor - off > 1.0 {
             bot.basin_walk = Some((off, s.now));
+        } else if s.now - since > 4.0 && (centre - s.feet).dot(s.up) > 1.5 {
+            // Under it: a pillar up, scaffolding inside a site.
+            if bot.climb_s > 6.0 {
+                bot.climb_s -= 6.0;
+            }
+            bot.climb(s, out);
+            if s.now - since > 30.0 {
+                bot.level_skip.push(cell);
+                bot.basin_walk = None;
+            }
+            return Status::Running;
         } else if s.now - since > 4.0 {
             if (s.now - since) as u32 % 2 == 0
                 && (s.now - since) - ((s.now - since).floor()) < s.dt * 1.5

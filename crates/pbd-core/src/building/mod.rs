@@ -9,6 +9,7 @@
 //! means the same place in every build. An edge is the pair of cells either
 //! side of it, sorted, so the same edge seen from either cell is one slot.
 
+pub mod block_scaffold;
 pub mod blueprint;
 pub mod costs;
 pub mod cut;

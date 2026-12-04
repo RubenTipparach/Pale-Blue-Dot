@@ -1400,7 +1400,24 @@ pub fn strike(
             } else {
                 Vec::new()
             };
-            let after = match take_goods(&hotbar.0, &goods) {
+            // From the site's supply crate where it has one ("A supply
+            // crate per site"), else from the pack (a site from before crates).
+            let supply = pbd_app::construction::supply_of(save, target.site);
+            let mut crate_after = None;
+            let after = match supply {
+                Some(s) => match pbd_app::construction::take_from_hold(
+                    &pbd_app::chests::read(save, s.cell, s.layer),
+                    &goods,
+                ) {
+                    Ok(hold) => {
+                        crate_after = Some((s, hold));
+                        Ok(hotbar.0.clone())
+                    }
+                    Err(e) => Err(e),
+                },
+                None => take_goods(&hotbar.0, &goods),
+            };
+            let after = match after {
                 Ok(after) => after,
                 Err((good, count)) => {
                     note.say(
@@ -1415,6 +1432,9 @@ pub fn strike(
             };
             let placed = builds.place_with_hands(save, piece.clone(), &after);
             if placed {
+                if let Some((s, hold)) = &crate_after {
+                    pbd_app::chests::store(save, s.cell, s.layer, hold, &after);
+                }
                 hotbar.0 = after;
                 info!(
                     "SITE {} built {:?} with the {}",
@@ -2053,7 +2073,16 @@ pub fn paint_hud(
     frame: Option<Res<PlanetRenderFrame>>,
     mut hud: Query<&mut Node, With<SiteHud>>,
     lines: Query<(Entity, Option<&Children>), With<SiteHudLines>>,
-    mut shown: Local<Option<(u64, u64, u64, pbd_core::inventory::Slots)>>,
+    save: Option<Res<WorldSave>>,
+    #[allow(clippy::type_complexity)] mut shown: Local<
+        Option<(
+            u64,
+            u64,
+            u64,
+            pbd_core::inventory::Slots,
+            Option<Vec<Option<pbd_core::inventory::Stack>>>,
+        )>,
+    >,
 ) {
     let Some((eye, _)) = cameras.iter().find(|(_, c)| c.is_active) else {
         return;
@@ -2068,11 +2097,18 @@ pub fn paint_hud(
             (dist <= data.tun.ghost_reach_m).then_some((dist, *id, s))
         })
         .min_by(|a, b| a.0.total_cmp(&b.0));
+    // The site's supply crate, whose stock the panel counts.
+    let supply = nearest.and_then(|n| {
+        let save = save.as_deref()?;
+        let s = pbd_app::construction::supply_of(save, n.1)?;
+        Some(pbd_app::chests::read(save, s.cell, s.layer))
+    });
     let key = (
         nearest.map_or(0, |n| n.1),
         builds.revision,
         sites.revision,
         hotbar.0.clone(),
+        supply.as_ref().map(|h| h.slots.clone()),
     );
     if shown.as_ref() == Some(&key) {
         return;
@@ -2137,7 +2173,12 @@ pub fn paint_hud(
         }
         for (good, n) in &need {
             let item = pbd_core::station::item_named(good);
-            let have = item.map_or(0, |i| hotbar.0.count(i));
+            // The crate's stock where the site has one.
+            let have = match (item, supply.as_ref()) {
+                (Some(i), Some(h)) => pbd_app::construction::hold_count(h, i),
+                (Some(i), None) => hotbar.0.count(i),
+                _ => 0,
+            };
             col.spawn(Node {
                 column_gap: px(3),
                 align_items: AlignItems::Center,
@@ -3031,6 +3072,10 @@ pub fn plugin(app: &mut App) {
         .init_resource::<Scaffolds>()
         .init_resource::<WallStakes>()
         .add_message::<DigShaft>()
+        .add_systems(
+            Update,
+            (crumble_scaffold, place_supply_crates).run_if(resource_exists::<PlanetFine>),
+        )
         .init_resource::<Planner>()
         .init_resource::<super::planner::TownPlans>()
         .add_systems(Startup, spawn_ghosts)
@@ -3447,3 +3492,152 @@ pub fn scripted(
 
 #[cfg(test)]
 mod strike_tests;
+
+/// A finished site's scaffold blocks crumble (`building-planner`, "Blocks as
+/// scaffolding"): each still standing is taken out through the one edit
+/// path a dig takes, its block to the pack or dropped at the feet where the
+/// pack is full, and its mark written gone. Read once a second.
+#[allow(clippy::too_many_arguments)]
+fn crumble_scaffold(
+    time: Res<Time>,
+    mut fine: ResMut<PlanetFine>,
+    mut contact: ResMut<pbd_app::planet::PlanetContact>,
+    mut save: ResMut<WorldSave>,
+    mut slots: ResMut<super::slots::Hotbar>,
+    mut drops: ResMut<pbd_app::drops::Drops>,
+    sun: Res<pbd_app::sky::Sun>,
+    (sites, builds): (Res<Sites>, Res<Builds>),
+    mut sfx: Option<ResMut<pbd_app::audio::Sfx>>,
+    mut next: Local<f32>,
+) {
+    let now = time.elapsed_secs();
+    if now < *next {
+        return;
+    }
+    *next = now + 1.0;
+    let marks = pbd_app::construction::scaffold_to_crumble(&save, &sites, &builds.pieces);
+    for mark in marks {
+        let layer = usize::from(mark.layer);
+        let here = super::digging::material_of(&fine, &save, (mark.cell, layer));
+        let standing = here.is_some_and(|m| pbd_core::terrain::material_code(m) == mark.material);
+        if standing {
+            let taken = super::digging::apply_edit(
+                &mut super::digging::Edited {
+                    fine: &mut fine,
+                    contact: &mut contact,
+                    save: &mut save,
+                    slots: &mut slots,
+                    drops: &mut drops,
+                    now_s: sun.clock.seconds,
+                },
+                super::digging::Hands::Take,
+                mark.cell,
+                layer,
+                pbd_core::terrain::Material::Air,
+            );
+            if taken.is_none() {
+                // The tier has not reached it: tried again later.
+                continue;
+            }
+            if let (Some(sfx), Some(d)) = (
+                sfx.as_deref_mut(),
+                pbd_core::cell_key::key_direction(mark.cell),
+            ) {
+                let at = d
+                    * (pbd_app::planet::planet_radius()
+                        + pbd_core::column::layer_altitude(layer)
+                        + 0.5);
+                sfx.play("dig_dirt", pbd_app::audio::Where::At(at));
+            }
+            info!(
+                "SCAFFOLD crumbled site {} cell {} layer {}",
+                mark.site, mark.cell, mark.layer
+            );
+        }
+        pbd_app::construction::scaffold_gone(&mut save, mark, &slots.0);
+    }
+}
+
+/// Every unfinished site gets its supply crate (`building-planner`, "A
+/// supply crate per site"): a chest set down at the site's edge, the
+/// nearest cell of its patch outside the footprint to its origin, on that
+/// cell's ground. A site set out before crates gets one the first time it is
+/// seen. Read once a second.
+#[allow(clippy::too_many_arguments)]
+fn place_supply_crates(
+    time: Res<Time>,
+    mut fine: ResMut<PlanetFine>,
+    mut contact: ResMut<pbd_app::planet::PlanetContact>,
+    mut save: ResMut<WorldSave>,
+    mut slots: ResMut<super::slots::Hotbar>,
+    mut drops: ResMut<pbd_app::drops::Drops>,
+    sun: Res<pbd_app::sky::Sun>,
+    (sites, builds): (Res<Sites>, Res<Builds>),
+    mut cache: Local<GroundCache>,
+    mut next: Local<f32>,
+) {
+    let now = time.elapsed_secs();
+    if now < *next {
+        return;
+    }
+    *next = now + 1.0;
+    for (id, site) in &sites.by_id {
+        if site.body.cleared
+            || pbd_app::construction::supply_of(&save, *id).is_some()
+            || pbd_core::building::site::progress(
+                &site.charted,
+                site.body.marked.len(),
+                &builds.pieces,
+            )
+            .finished
+        {
+            continue;
+        }
+        let Some(origin) = pbd_core::cell_key::key_direction(site.body.chart.origin) else {
+            continue;
+        };
+        let footprint: std::collections::BTreeSet<u32> = site
+            .charted
+            .iter()
+            .flat_map(|(_, p)| p.shape.cells())
+            .collect();
+        let mut best: Option<(f32, u32)> = None;
+        for &k in &site.patch.keys {
+            if footprint.contains(&k) {
+                continue;
+            }
+            let Some(d) = pbd_core::cell_key::key_direction(k) else {
+                continue;
+            };
+            let a = d.angle_between(origin);
+            if best.is_none_or(|b| a < b.0) {
+                best = Some((a, k));
+            }
+        }
+        let Some((_, cell)) = best else {
+            continue;
+        };
+        let Some(top) = ground_top(&fine, &save, &mut cache, cell) else {
+            continue;
+        };
+        let placed = super::digging::apply_edit(
+            &mut super::digging::Edited {
+                fine: &mut fine,
+                contact: &mut contact,
+                save: &mut save,
+                slots: &mut slots,
+                drops: &mut drops,
+                now_s: sun.clock.seconds,
+            },
+            super::digging::Hands::Empty,
+            cell,
+            usize::from(top),
+            Material::Chest,
+        );
+        if placed.is_some() {
+            let supply = pbd_app::construction::Supply { cell, layer: top };
+            pbd_app::construction::store_supply(&mut save, *id, supply, &slots.0);
+            info!("SITE {id} supply crate at cell {cell} layer {top}");
+        }
+    }
+}

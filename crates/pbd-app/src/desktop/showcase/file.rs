@@ -297,6 +297,10 @@ pub enum Act {
     /// left at one end to walk out by, trees felled first, the stair dug
     /// last, and out by a step cut beyond the yard's end.
     Basin(f32),
+    /// Haul a site's goods into its supply crate (`building-planner`, "A
+    /// supply crate per site"): walk to the nearest site's crate, open it
+    /// with F and move every stack of a building good the pack carries.
+    Deposit,
 }
 
 /// Where the showcases live.
