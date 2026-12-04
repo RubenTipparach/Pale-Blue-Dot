@@ -589,3 +589,27 @@ now." Written up in the design before code.
   the frame cost, stills at 157.0 and 157.4 s
   (`docs/screenshots/intro-engine/metropoline-city-lands-in-sets.jpg`).
 - [ ] 51.4 The owner's look at it.
+
+## 52. Metropoline: sea, colour, lit sea, smog (design 52)
+
+- [x] 52.1 Measured from the stills and the generator: sea share, the lit
+  city's hue spread, the cloud share and the limb against Sequoia and
+  Solaria.
+- [ ] 52.2 Generator 4005 (4004 at land bias 0.04), its digest pinned, 4004
+  carried; `intro_worlds.ron` and `world_looks.ron` name it; the descent
+  checked for sea in view.
+- [ ] 52.3 `district_light` in `pbd_core::ecumenopolis` and its WGSL port;
+  the buildings' vertex colours in both tiers; `field_lit.wgsl`'s glow
+  tinted; the painted field's mean by district.
+- [ ] 52.4 The far sphere's night map baked from the generator;
+  `map_metropoline_glow.png` gone.
+- [ ] 52.5 `tools/art/metropoline_boats.py`: boats and a buoy, baked, with
+  their textures and manifest rows.
+- [ ] 52.6 Boats and buoys laid on the water in both tiers; the water
+  pass's painted sea lights; the far map's sea lights.
+- [ ] 52.7 4005's cloud and shell; the city's glow in its air (the dome)
+  and under its clouds (puffs and far painted clouds).
+- [ ] 52.8 Stills before and after (orbit, mid-descent, towers, a sea
+  close-up) as a contact sheet in `docs/screenshots/intro-engine/`; the
+  measures again; the frame through the descent.
+- [ ] 52.9 The owner's look at it.

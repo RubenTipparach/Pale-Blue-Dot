@@ -4907,6 +4907,145 @@ also needs Fire and is a trunk leaf.
       before shows the gap of night dots and the after shows the city
       whole from the band to the saucer.
 
+52. **Metropoline: more sea, colour across the city, the sea lit at night,
+    and smog in the upper air (owner, 2026-12-04, on the latest take:
+    "that looking nicer, more oceans, variations in colors, maybe some
+    buoys boats on the ocean so its not completely dark", and "theres not
+    a lot of cloud or haze in upper atmos").**
+    - *Seen* (the Mac, M4 Max, the `fast` build at `3f4e0376`, a 1600 x
+      900 point window, `PBD_INTRO_FROM=148`, `PBD_SHOTS_NO_UI=1`, stills
+      every second from 148.5 to 166 s; Sequoia at 63 to 68 s and Solaria
+      at 186.5 to 190 s for the same approach): from orbit Metropoline is a
+      tan-gold disc (the far tier's 6 km of towers round the point under
+      the saucer, design 51) inside a ring of the painted night field,
+      itself tan blotches and dark gaps, with a few dark teal seas; down
+      among the towers everything is the one amber. Its limb is a thin
+      peach crescent where the star is behind it, and there is almost no
+      cloud.
+    - *Measured* (a script over the stills: the disc fitted from its edge,
+      its pixels classed; the generator sampled on 40,000 points):
+      - **Sea**: 29.9 % of 4004's sphere is sea (rivers 0.5 %); the run's
+        face shows less: 13 to 19 % of the disc's pixels at 152 to 154 s
+        are dark sea or dark district, and none of the descent's frames
+        from 156 s shows a coast. The land bias sets it: 0.12 today; 0.06
+        gives 42 %, 0.04 about 46 %, 0.0 56 %.
+      - **Colour**: the lit pixels (saturation over 0.25, brightest
+        channel over 60) have one hue, 37 degrees (amber), with a circular
+        spread of 4 to 6 degrees, all in one 30-degree bin; Sequoia's lit
+        disc spreads 32 to 62 degrees over 4 to 5 bins, Solaria's 52 to 58
+        over 5. The far tier's disc and the painted field's lit districts
+        are about as bright (mean luminance 54 and 47 of 255 at 154 s), but
+        the painted field's districts are on or off (its far average,
+        `min(share x ..., 1) x 0.3`, is saturated wherever a district is
+        lit at all), so it reads as blotches; and the far sphere before the
+        hand-over wears `map_metropoline_glow.png`, a hand-drawn speckle
+        that knows nothing of the world's seas.
+      - **Cloud**: 0.5 to 1.6 % of Metropoline's disc is cloud (its
+        `cloud_cover` 0.08), against Sequoia's 17 to 24 % and Solaria's 39
+        to 40 %. Its air shell is 0.1 R (Tenebris's 0.2). Seen from the
+        night side nothing lights its air or its clouds: the dome scatters
+        only the star, the puffs take only the sun, the sky and a daytime
+        bounce, so at night they are dark over a lit city.
+    - *(a) More sea, and the city meeting it.* A new generator,
+      **Metropoline v5, 4005**: 4004 with its land bias 0.12 to 0.04, about
+      46 % sea, otherwise 4004 (the ecumenopolis, no flora, no towns).
+      *Saves*: no save names a world that is not Tenebris
+      (`planet_gen::worlds`: a save's generator is a Tenebris version, and
+      none of these is one), so no save moves; still, a changed world is a
+      new id carried beside the old (CLAUDE.md, "Saved games survive every
+      change"): 4004 is carried and stays pinned by its digest, 4005 gets
+      its own digest test, `intro_worlds.ron` names 4005 and
+      `world_looks.ron` gives 4005 its own look (4004's unchanged). The city
+      already stops at the water (a lot is never on it); the coast is lit
+      by (c)'s buoys and the boats off it. The run keeps its own search
+      (`planet_frame`, land under the whole run); the stills check that
+      sea is in view on the descent, and if it is not the run's search
+      prefers a coast for an ecumenopolis.
+    - *(b) Colour across the city.* One function decides a district's
+      light everywhere it is drawn: `pbd_core::ecumenopolis::district_light`
+      (planet-frame metres): districts are the cells of a 3D grid
+      (`DISTRICT_LIGHT_M`, 900 m) warped by the value noise the painted
+      field already uses, so their borders wander; each takes one of five
+      window palettes by its hash (amber, sodium orange, warm white, teal,
+      rose, as multipliers on the windows' own amber), and a level from the
+      painted field's own district share (0.35 to 1), so some districts
+      burn and some are dim. The noise and its hash are ported to Rust
+      integer for integer from `planet_surface.wgsl` (a test holds the
+      shader's constants and palette to the Rust ones).
+      - The near and far tiers: each building's vertices carry its
+        district's light as a vertex colour, in both tiers alike, and
+        `field_lit.wgsl` multiplies a `GlowsAtNight` mesh's night glow by
+        it (its base colour stays white, so the walls by day are
+        unchanged).
+      - The painted field (`city_night_field`): its far average is the
+        district's level times its palette, not saturated, the same mean
+        the buildings average to.
+      - The far sphere before the hand-over: its night map is baked from
+        the generator at run time (`body_albedo`, beside its albedo) by the
+        same function and the same mean, the sea dark but for (c)'s lights,
+        and `far_body.wgsl` burns it by the night's share as the terrain
+        does. `map_metropoline_glow.png` goes.
+      - The same picture in every tier: no tier has a gain or a distance
+        term of its own (memory `lods-share-one-look`).
+    - *(c) The sea lit at night: buoys and boats.* Baked, not built in
+      code: `tools/art/metropoline_boats.py` writes
+      `assets/models/props/metropoline_boats.glb` with its table and
+      `metro_boat.png` and its `_glow` twin (16 or 32 px, the city's
+      palette, manifest rows): a ferry, a work boat and a cruiser, each one
+      lofted hull whose deckhouse is the section rising (no box on a deck),
+      and a channel buoy, one lathed float narrowing to a mast and a lamp;
+      the running lights (red to port, green to starboard, a white
+      masthead, a buoy's red, green or yellow lamp) and the cabins'
+      windows are in the glow map; smooth normals but at the sheer.
+      - Placed by code on the water (`pbd_core::ecumenopolis::lay`): a lot
+        on the sea (not a river or a canal) at least 4 m deep carries a boat
+        by its roll (one in 90), its heading by its roll; a wet lot with a
+        dry neighbour (the shore) a buoy (one in 6), so the coasts are lined
+        with lamps. They float at the sea's level and stand still (the
+        sea's swell is not under them; noted). Derived, never saved.
+      - LOD (memory `one-lod-handover`): a chunk's craft are merged into
+        its meshes in both tiers, the same baked meshes, so a chunk's
+        hand-over (design 51's sets, one tier whole while the other
+        dissolves over 0.8 s) carries them with it and nothing changes
+        look at the swap. Lit as the terrain is (the chunk root's
+        `LitByField`, `LitLikeTerrain`), lights burning at night
+        (`GlowsAtNight`).
+      - From afar, past the chunks: the water pass draws the sea's lights
+        as the terrain pass draws the city's, a hash grid of points (red,
+        green, white) on open water, averaged where a pixel holds many,
+        gone within the near reach where the boats are drawn
+        (`sea_night_lights`, a new lane of the water's view); the far
+        sphere's night map holds the same mean over its seas. So from orbit
+        the seas are a faint scatter of lights, not black.
+    - *(d) Cloud and haze in the upper air*, with the game's own systems
+      and the same numbers far and near:
+      - 4005's look: `cloud_cover` 0.08 to 0.45 and `shell` 0.1 to 0.2
+        (Tenebris's), the smog's brown scatter (design 29) kept. The far
+        painted clouds (design 40) read the same cover through the far
+        cloud map, and the far dome is the live dome (`sky::dome_air`), so
+        the hand-over does not change either.
+      - The city lights its air and its clouds at night: a world look's
+        `city_air` (an RGB glow, Metropoline's amber; zero on every other
+        world): the dome adds the city's light scattered by its air, low
+        air most, on the night side (`sky_atmosphere.wgsl`, the same
+        sixteen steps), so the night limb and the disc wear a warm smog;
+        the puffs take it on their undersides at night
+        (`cloud_puff_fragment`'s ground term), and the far painted clouds
+        the same (`far_body.wgsl`). Both domes take it through `dome_air`.
+    - *Tests*: 4005 carried with its own top digest, its sea share
+      between 0.4 and 0.55, 4004 unchanged; `district_light` the same for
+      the same place and spread over the palettes; the WGSL port holds the
+      Rust constants; a boat only on deep sea, a buoy only on the shore,
+      none on a lot that carries a building; the boats' glb in its table
+      with manifest rows; the far night map dark on the sea but for its
+      lights, its land's mean the painted field's.
+    - *Check* (stills, no video): before and after at the same times: from
+      orbit (153 s), mid-descent (157 s), among the towers (160 s), and a
+      sea close-up with boats and buoys; the same measures again (sea
+      share, hue spread, cloud share, limb). The frame through the descent
+      (148 to 170 s, `--frame-log`, p50, p95 and p99), before and after in
+      one sitting.
+
 ## Open questions (recommendations taken, ask only with screenshots)
 
 - Bedroll recipe: 6 fibre (recommended) or fibre and a hide.
