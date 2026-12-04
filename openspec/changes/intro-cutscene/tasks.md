@@ -514,13 +514,16 @@ now." Written up in the design before code.
 
 ## 47. Solaria's ragged LOD line, the far forest out of the depth pass (design 47)
 
-- [ ] 47.1 The far forest's billboards drawn after the colour pass by a
+- [x] 47.1 The far forest's billboards drawn after the colour pass by a
   pipeline that tests and writes depth (`TerrainPass::Single`), left out
   of the depth pass and the colour pass;
   `the_far_forest_is_drawn_in_one_pass_after_the_depth_pass`.
-- [ ] 47.2 Stills of Solaria's pass at the same cutscene times, before and
-  after, as one contact sheet.
-- [ ] 47.3 The frame cost on the pass, old and new interleaved.
+- [x] 47.2 Stills of Solaria's pass at the same cutscene times, before and
+  after, as one contact sheet
+  (`docs/screenshots/intro-engine/solaria-lod-line-before-after.jpg`,
+  and play: `solaria-lod-line-play-before-after.jpg`).
+- [x] 47.3 The frame cost on the pass, old and new interleaved: no
+  difference past the spread (design 47; a busy machine, a check only).
 - [ ] 47.4 The owner's look at it.
 
 ## 48. The beam over the water at the pee break (design 48)

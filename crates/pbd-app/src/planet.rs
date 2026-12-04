@@ -2825,6 +2825,9 @@ struct PlanetDraw {
     pipeline: CachedRenderPipelineId,
     /// The depth-only pass drawn first (`memory-leak` cut 6), when on.
     depth: Option<CachedRenderPipelineId>,
+    /// With the depth pass on, the far forest's billboards are drawn last by
+    /// this one-pass pipeline instead (`intro-cutscene` design 47).
+    far: Option<CachedRenderPipelineId>,
     split: bool,
 }
 
@@ -2902,56 +2905,124 @@ fn queue_planet(
                 (msaa.samples(), view.hdr, split, TerrainPass::Depth),
             )
         });
+        // The far forest's billboards test and write depth in one pass of
+        // their own after the colour pass (`intro-cutscene` design 47): one
+        // pipeline decides both a billboard pixel's depth and its colour.
+        let far = depth_pass_on().then(|| {
+            specialized.specialize(
+                &cache,
+                &pipeline,
+                (msaa.samples(), view.hdr, split, TerrainPass::Single),
+            )
+        });
         let pipeline =
             specialized.specialize(&cache, &pipeline, (msaa.samples(), view.hdr, split, colour));
         commands.entity(entity).insert(PlanetDraw {
             pipeline,
             depth,
+            far,
             split,
         });
     }
 }
 
-/// The terrain's four indirect draws: the surface, the foliage, the clutter
-/// and the columns, in that order.
+/// One of the terrain's indirect draws.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum TerrainDraw {
+    Ground,
+    Trees,
+    Near,
+    Far,
+    Clutter,
+    Column,
+}
+
+/// Which of the terrain's draws a pass makes (`intro-cutscene` design 47).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum TerrainDraws {
+    /// Every draw: the one-pass terrain (`PBD_TERRAIN_DEPTH_OFF`).
+    All,
+    /// Every draw but the far forest's billboards: the depth pass and the
+    /// colour pass after it. A billboard dropped by its band's screen-door
+    /// in one of those pipelines and kept in the other left its depth with
+    /// no colour, black dots along the band's ring; so the billboards are
+    /// not drawn there at all.
+    AllButFar,
+    /// The far forest's billboards alone, by the one-pass pipeline, after
+    /// the colour pass: they test against the depth the rest left and write
+    /// their own.
+    FarOnly,
+}
+
+/// The draws a pass makes, in order, less those `skip` names
+/// (`PBD_TERRAIN_SKIP`): the surface, the foliage, the near trees, the far
+/// forest, the clutter and last the columns.
+pub(crate) fn terrain_draws(
+    which: TerrainDraws,
+    skip: &str,
+) -> impl Iterator<Item = TerrainDraw> + '_ {
+    use TerrainDraw::*;
+    [
+        (Ground, "ground"),
+        (Trees, "trees"),
+        (Near, "near"),
+        (Far, "far"),
+        (Clutter, "clutter"),
+        (Column, "column"),
+    ]
+    .into_iter()
+    .filter(move |(draw, _)| match which {
+        TerrainDraws::All => true,
+        TerrainDraws::AllButFar => *draw != Far,
+        TerrainDraws::FarOnly => *draw == Far,
+    })
+    .filter(move |(_, name)| !skip.contains(name))
+    .map(|(draw, _)| draw)
+}
+
+/// The terrain's indirect draws that `which` names (`terrain_draws`).
 fn draw_terrain<'w>(
     pass: &mut TrackedRenderPass<'w>,
     view: &'w PlanetViewGpu,
     maps: &'w weather_maps::WeatherMapGpu,
     receiver: &'w BindGroup,
+    which: TerrainDraws,
 ) {
     pass.set_bind_group(1, &maps.bind_group, &[]);
     pass.set_bind_group(2, receiver, &[]);
-    let skip = terrain_skip();
-    if !skip.contains("ground") {
-        pass.set_bind_group(0, &view.draw_bind_group, &[]);
-        pass.draw_indirect(&view.indirect, 0);
-    }
-    if !skip.contains("trees") {
-        pass.set_bind_group(0, &view.foliage_bind_group, &[]);
-        pass.draw_indirect(&view.indirect, 16);
-    }
-    // The near trees, one draw per species (`flora-v2` design 10.5).
-    if !skip.contains("near") {
-        pass.set_bind_group(0, &view.near_bind_group, &[]);
-        for s in 0..NEAR_SPECIES {
-            pass.draw_indirect(&view.indirect, NEAR_ARGS_OFFSET + 16 * s);
+    for draw in terrain_draws(which, terrain_skip()) {
+        match draw {
+            TerrainDraw::Ground => {
+                pass.set_bind_group(0, &view.draw_bind_group, &[]);
+                pass.draw_indirect(&view.indirect, 0);
+            }
+            TerrainDraw::Trees => {
+                pass.set_bind_group(0, &view.foliage_bind_group, &[]);
+                pass.draw_indirect(&view.indirect, 16);
+            }
+            // The near trees, one draw per species (`flora-v2` design 10.5).
+            TerrainDraw::Near => {
+                pass.set_bind_group(0, &view.near_bind_group, &[]);
+                for s in 0..NEAR_SPECIES {
+                    pass.draw_indirect(&view.indirect, NEAR_ARGS_OFFSET + 16 * s);
+                }
+            }
+            // The far forest's billboards (`intro-cutscene` design 41).
+            TerrainDraw::Far => {
+                pass.set_bind_group(0, &view.far_bind_group, &[]);
+                pass.draw_indirect(&view.indirect, FAR_ARGS_OFFSET);
+            }
+            TerrainDraw::Clutter => {
+                pass.set_bind_group(0, &view.clutter_bind_group, &[]);
+                pass.draw_indirect(&view.indirect, 48);
+            }
+            // The inside of the world, last of the surface's draws: a cave
+            // face is only ever seen through a hole in that surface.
+            TerrainDraw::Column => {
+                pass.set_bind_group(0, &view.column_bind_group, &[]);
+                pass.draw_indirect(&view.indirect, 64);
+            }
         }
-    }
-    // The far forest's billboards (`intro-cutscene` design 41).
-    if !skip.contains("far") {
-        pass.set_bind_group(0, &view.far_bind_group, &[]);
-        pass.draw_indirect(&view.indirect, FAR_ARGS_OFFSET);
-    }
-    if !skip.contains("clutter") {
-        pass.set_bind_group(0, &view.clutter_bind_group, &[]);
-        pass.draw_indirect(&view.indirect, 48);
-    }
-    // The inside of the world, last: everything before it is the surface,
-    // and a cave face is only ever seen through a hole in that surface.
-    if !skip.contains("column") {
-        pass.set_bind_group(0, &view.column_bind_group, &[]);
-        pass.draw_indirect(&view.indirect, 64);
     }
 }
 
@@ -2966,6 +3037,32 @@ fn terrain_skip() -> &'static str {
 #[cfg(test)]
 mod pipeline_tests {
     use super::*;
+
+    /// `intro-cutscene` design 47: with the depth pass on, the far forest's
+    /// billboards are in neither the depth pass nor the colour pass after
+    /// it, and are drawn alone by their own one-pass pipeline; the one-pass
+    /// terrain still draws everything, in its order.
+    #[test]
+    fn the_far_forest_is_drawn_in_one_pass_after_the_depth_pass() {
+        use TerrainDraw::*;
+        assert_eq!(
+            terrain_draws(TerrainDraws::AllButFar, "").collect::<Vec<_>>(),
+            vec![Ground, Trees, Near, Clutter, Column]
+        );
+        assert_eq!(
+            terrain_draws(TerrainDraws::FarOnly, "").collect::<Vec<_>>(),
+            vec![Far]
+        );
+        assert_eq!(
+            terrain_draws(TerrainDraws::All, "").collect::<Vec<_>>(),
+            vec![Ground, Trees, Near, Far, Clutter, Column]
+        );
+        assert!(terrain_draws(TerrainDraws::FarOnly, "far").next().is_none());
+        assert_eq!(
+            terrain_draws(TerrainDraws::AllButFar, "trees,clutter").collect::<Vec<_>>(),
+            vec![Ground, Near, Column]
+        );
+    }
 
     #[test]
     fn live_pixel_material_uses_unfiltered_integer_texels() {

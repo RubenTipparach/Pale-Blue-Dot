@@ -4350,18 +4350,42 @@ also needs Fire and is a trunk leaf.
       and its colour, so a pixel it drops leaves the depth the ground and
       the record trees wrote, whose colour the colour pass already drew,
       and a pixel it keeps is shaded. The ground, the record trees, the
-      near trees, the clutter and the columns keep the pre-pass. The
-      cross-fades are unchanged: the band's ring still hands the
-      billboards over by the screen-door (`distance-lod-fade`), a landing
-      still dissolves in time (`detail-fade`). No brightness term.
+      near trees, the clutter and the columns keep the pre-pass. How the
+      billboards hand over is not changed here: since design 49 a band's
+      ring hands trees and billboards over on a line at the ring's middle,
+      not the screen-door, and a landing still dissolves in time
+      (`detail-fade`). No brightness term.
+    - *With design 49* (landed while this was in hand: the bands' trees on
+      a line at the ring's middle, the same value compared in both
+      passes): re-measured on the same stills, design 49 alone already
+      takes the black band away, on the pass and in play (black pixels
+      inside the forest per frame, 206.5 to 212 s: 280 to 920 before,
+      0 to 66 with design 49, 6 to 47 with both, the rest the dark walls
+      of the far farm's terraces, there before and after). The two passes
+      still reach the finer band's term by different values; a line
+      makes that show only on a billboard whose share sits at the line,
+      which the stills do not catch. This change is kept so that a
+      billboard's depth and colour come from one pipeline whatever its
+      test, and is cheap (below).
     - *What it costs*: the billboards lose the pre-pass's early depth test
       among themselves, so a billboard hidden behind a nearer billboard
-      drawn after it is still shaded. Measured on the pass (the Mac,
-      `fast`, the frame log, old and new interleaved); the numbers go in
-      tasks 47.3.
+      drawn after it is still shaded. Measured on the pass (the Mac M4 Max,
+      `fast`, 1600 x 900, `--frame-log`, the last 13 s of the pass from
+      `PBD_INTRO_FROM=200`, old and new interleaved, before design 49):
+      wall time mean 17.6 / 17.6 ms before, 17.4 after (p95 25.6 / 26.2
+      against 24.7; p99 31.0 / 33.6 against 29.5); a second after run was
+      thrown out (other sessions' builds ran beside it, 108 ms frames).
+      No difference past the spread. The machine was not quiet (other
+      sessions building), so this is a check, not a benchmark.
+    - *Stills*: `docs/screenshots/intro-engine/solaria-lod-line-before-after.jpg`
+      (the pass, 206.5 to 212 s every 0.5 s, the take's build against
+      this one with design 49) and `solaria-lod-line-play-before-after.jpg`
+      (play, flying 90 m over Solaria's forest: the black ring of the
+      band's hand-over across the hillside before, none after).
     - *Play*: the same pass draws the terrain in play, where the billboards
-      stand past the fine records' trees (design 41), so the same black
-      dots at the band's ring go there too.
+      stand past the fine records' trees (design 41): flying 90 m over
+      Solaria's forest the take's build drew the same black ring across
+      the hillside, a ragged line of black crowns; it is gone.
     - *Test*: `the_far_forest_is_drawn_in_one_pass_after_the_depth_pass`
       (`planet`): the depth pass's and the colour pass's draw lists leave
       the billboards' indirect draw out and the billboards' own list holds
