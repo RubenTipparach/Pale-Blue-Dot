@@ -36,7 +36,10 @@
 - [x] 5.2 The frame at night after, the same way as 1.2: about 8 ms at the
   median, what the sun's shadows cost by day.
 - [ ] 5.3 A night walk under the moon through a lamp-lit town, one
-  BEFORE | AFTER video on Drive; the owner's look at it.
+  BEFORE | AFTER video on Drive (`pale-blue-dot-moonlight-before-after-1080p60.mp4`,
+  https://drive.google.com/file/d/1qEhKzkZrhX4ZttrLQ6RxCv7ODzCcj7lh/view; a
+  stroll out of Holbrook and back under a full Lantern, no campfire on the
+  route); the owner's look at it.
 - [ ] 5.4 Still owed: the moon on the water sheet, the clouds and the rain
   volume; a campfire still in play (the cutscene's camp has one); whether
   the moon's shadows should cost less (for the owner, with screenshots).
