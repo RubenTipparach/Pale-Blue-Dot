@@ -3649,6 +3649,87 @@ also needs Fire and is a trunk leaf.
       120 m, so from the camera it only ever rises. Pinned by
       `the_morning_saucer_only_climbs`.
 
+39. **The jerk leaving Solaria, and Metropoline's tiers (owner,
+    2026-12-03).** Two notes on the moonlit full take:
+    - *The jerk.* "notice this sudden teleport or jerky motion, we should
+      eliminate that", "the flight is relatively smooth" (3:38 to 3:40, the
+      saucer climbing away from Solaria against the stars).
+      - *The finding, measured off the raw take.* Frame by frame (60 fps,
+        phase correlation of the star field with the saucer masked out),
+        the stars drift 0 to 4 px a frame through the climb, and at
+        3:40.60 the whole field changes in one frame (correlation peak
+        0.05 against 0.8 on either side) while the saucer stays where it
+        was. The log puts that frame on the end of Solaria's visit (its far
+        sphere back, `INTRO_FAR_FADE` 5% at 220.63). Nothing moved: the
+        star field turned.
+      - *The cause.* While a world is visited the camera is placed in that
+        world's frame (`VisitFrame::turn`, chosen so its star stands on the
+        held clock's sun), and everything the cutscene draws round it is
+        turned by `Now::turn`, which is that frame's. The engine's star
+        field is not: `scene::turn_stars` turns it by the sky clock's
+        `sky_from_system`, Tenebris's turn. So during every visit the stars
+        stood at the wrong angle to the rest of the system, and as the
+        visit began or ended and the camera went from one frame to the
+        other, the field snapped by the difference of the two turns: a jump
+        of tens of degrees in one frame, at each world's arrival and
+        departure. This is the "rotational snapping when the ship leaves
+        Solaria" the project saw before.
+      - *The change.* While the cutscene places the camera, the star field
+        is turned by `Now::turn`, the same turn the camera and the far
+        bodies are, after `intro::settle` in the same frame
+        (`intro::turn_stars`). Seen from the camera a star then stands at
+        the system direction the route looks along, whichever frame the
+        camera is placed in, so a visit's edge changes nothing on screen.
+        Play, and the cutscene's camp, keep the sky clock's turn (there
+        `Now::turn` is it).
+      - *Test.* `the_stars_hold_still_across_a_visit_edge` (`intro`):
+        with a visit's frame and home's turned far apart, a star's
+        direction in the camera is the same on both sides of the edge, and
+        the old turn is shown to jump.
+    - *Metropoline's banding.* "theres like this banding LOD crap that
+      sould be fixed" (from a few km up at night near the limb: long
+      smeared streaks and a dithered, blotchy boundary), and then (the
+      owner, the same day, on a crop of a warm near tier beside a
+      near-black far one with a hard seam): "I dont really like your
+      artifical diming of distant towers because they dont really look
+      good. I would rather all LODs just use the same damn texture so they
+      always have the same brightness or somethign? idk why you are doing.
+      these buildings next to each other is inconsitent".
+      - *The finding* (`PBD_INTRO_FROM=150`, stills at 155.5 to 160 s).
+        Three things draw a tower, and they disagree: the near chunks
+        (within `SHOWN_M`, 1,800 m: the baked buildings, `GLOW` 0.7), the
+        far silhouettes (to `FAR_M`: the loft, its albedo at `FAR_SHADE`
+        0.32 and its windows at `FAR_GLOW` 0.07, a tenth of the near), and
+        between them the near towers' own dimming with distance
+        (`DimsWithDistance`, `field_lit.wgsl`'s `CITY_DIM_*`, round 6's
+        "distant buildings should be darker" and "buildings closer should
+        be bright, and fade out in brightness"). So the same tower is three
+        brightnesses by which tier draws it. As the saucer comes down, the
+        hand-over runs across most of the screen at once, and its
+        screen-door cross-fade is between two pictures that do not match:
+        that is the blotchy band. The far tier's windows, at a tenth
+        and averaged down their mips, read as flat smears.
+      - *The change, render side only* (no generator change; saves are
+        untouched): every tier wears the same material. A texture has one
+        material, white albedo and the windows at `GLOW`, shared by the
+        near chunks and the far silhouettes; `FAR_SHADE` and `FAR_GLOW` go;
+        `DimsWithDistance`, its row's `look.w` 2 and the shader's
+        `CITY_DIM_*` falloff go. The far loft already lays the wall
+        textures at the art's own repeat (`WALL_REPEAT_M`, the baked
+        towers'), so a tower is the same texture and the same brightness
+        whichever tier draws it, and the cross-fade is between two pictures
+        that match. Only real light differs with distance: the sun, the
+        field light, the haze. This replaces round 6's distance dimming of
+        the towers (design 29's "far buildings darker" and its near
+        falloff).
+      - *Test.* `every_tier_wears_the_same_material` (`ecumenopolis`): a
+        near and a far chunk of a texture get the same material handle,
+        white and at `GLOW`; `field_light`'s row has no dimming value.
+    - *Checks.* Before-and-after stills of both moments (the same
+      `PBD_INTRO_FROM` runs, one binary before, one after), and one short
+      BEFORE | AFTER video of the two on Drive. The full cutscene is the
+      main session's take (38.4).
+
 ## Open questions (recommendations taken, ask only with screenshots)
 
 - Bedroll recipe: 6 fibre (recommended) or fibre and a hide.

@@ -389,3 +389,13 @@ now." Written up in the design before code.
 - [x] 38.3 The morning saucer climbs away above the skyline; its test.
 - [ ] 38.4 The full cutscene again on Drive with these and the jerk and
   banding fixes.
+
+## 39. The jerk leaving Solaria, and Metropoline's tiers (design 39)
+
+- [ ] 39.1 The star field turned by the cutscene's `Now::turn` after it
+  places the camera; `the_stars_hold_still_across_a_visit_edge`.
+- [ ] 39.2 One material a texture for every city tier; `FAR_SHADE`,
+  `FAR_GLOW`, `DimsWithDistance` and `CITY_DIM_*` gone;
+  `every_tier_wears_the_same_material`.
+- [ ] 39.3 Before-and-after stills of both moments, and one short
+  BEFORE | AFTER video on Drive.
