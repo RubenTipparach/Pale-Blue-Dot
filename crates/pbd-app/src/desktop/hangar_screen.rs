@@ -127,7 +127,7 @@ fn icon_well(
     parent
         .spawn((
             Button,
-            kit.nine(Set::Stone, "slot"),
+            kit.nine(Set::Stone, "slot-idle"),
             Node {
                 width: px(size),
                 height: px(size),

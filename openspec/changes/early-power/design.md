@@ -671,17 +671,43 @@ one place the two meet, and it picks one).
     suits every side. Speeds are in the ratio of the cogs (a pinion turns 3
     times for the crown's once), so every shaft on the box turns at one
     speed and they stay meshed.
-  - **The frame is low and open**: a hexagonal ring of six beams at shaft
-    height, a bearing hole in each beam a stub axle passes through, a post
-    at each corner, and a sole under the crown that holds its axle. Nothing
-    covers the gears.
+  - **The frame is the tower** (owner, 2026-12-04, on the first mockup's
+    tall hexagonal frame: "This structure made sense. But the gears didn't
+    connect"; on the low ring that replaced it: "The gear makes sense but now
+    the structure doesnt"): six corner posts from the ground to a boarded lid
+    under a shingle cap, a boarded deck below the shafts on which the crown's
+    upright axle stands in a step bearing, open on every side so the gears
+    show from the side and from above at an angle. A side with a shaft has a
+    rail between its two posts and a notched pillow block on it: the shaft
+    comes in through the middle of the opening, square to it, lies in the
+    block and ends in its pinion; it never meets a post.
+  - **Up and down: the drop (2026-12-04).** The owner: "Is there like an
+    elevation transfer?", then, on the plan, "Sounds good". A gearbox's crown
+    wheel stands on an upright axle, and that axle is the vertical shaft: two
+    gearboxes stacked in one cell, two layers apart or more, are joined by it.
+    The upper one's shaft goes down through a bearing in its deck (a hole and
+    a collar), past a collar on beams where its lid would be, and stands on
+    the lower crown's hub; both crowns turn with it, at one speed. The drop
+    counts its layers as shaft cells and each gearbox costs its 3% (15.5).
+    Its supports are the two towers, a bearing at most every 2 layers
+    (`span_cells`). Recommendation taken (ask only with screenshots) for the
+    layout; the owner's words are the elevation transfer.
+  - **The mockup lets the owner build it** (owner, 2026-12-04: "Show mockup.
+    Let me place pieces down"): M20's Shafts tab has a build mode with the
+    rules of 15.3 and 15.4 (a level shaft on one of three axes, a turn or a
+    height change through a gearbox, "Needs a support" past 2 cells, a pump
+    house by the dock taking its shaft 1 to 3 layers up, a windmill in twelve
+    facings), and derives the networks from what is placed, as the game
+    would. Its bare water wheel (the mill's wheel without house or dynamo,
+    shaft only, 6 kW) is a recommendation taken.
   - **Loss and recipe unchanged** (3% a gearbox, 15.5; 2 wooden gears and an
     axle). The baked model (task 5.10) is this layout, with a pinion added
     or taken away as shafts are joined or broken.
   - **Checked in the mockup**: the page runs a check (to the console) that
     no gear, axle, shaft, beam or post passes through another, and that
-    each pair keeps a cog in a gap at seven phases of its turn; it reports
-    none.
+    each pair keeps a cog in a gap at seven phases of its turn, and that the
+    gears clear the tower's deck, step bearing, lid, posts and rails; it
+    reports none.
 - **What joins.** A shaft joins the two cells along its axis (the two layers
   for up); a gearbox joins all eight of its faces; a source or a consumer
   has **one shaft socket**, a side of its cell named by its record (a

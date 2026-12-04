@@ -1166,6 +1166,53 @@ mod tests {
         Slices::load()
     }
 
+    /// Every piece the game's code names in `kit.nine`/`kit.whole` is in
+    /// `slices.json`, so no screen panics building its panel (`image` panics
+    /// on a missing name; the ship builder and hangar bench asked for
+    /// `"slot"` and would have, `ui-cleanup` 0.1).
+    #[test]
+    fn every_piece_the_code_names_is_in_the_kit() {
+        let s = slices();
+        let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        let mut files = vec![src];
+        let mut missing = Vec::new();
+        let mut seen = 0;
+        while let Some(p) = files.pop() {
+            if p.is_dir() {
+                for e in std::fs::read_dir(&p).unwrap() {
+                    files.push(e.unwrap().path());
+                }
+                continue;
+            }
+            if p.extension().is_none_or(|e| e != "rs") || p.ends_with("ui_kit.rs") {
+                continue;
+            }
+            let text = std::fs::read_to_string(&p).unwrap();
+            for call in ["kit.nine(Set::", "kit.whole(Set::"] {
+                for (i, _) in text.match_indices(call) {
+                    let rest = &text[i + call.len()..];
+                    let set = if rest.starts_with("Oak") {
+                        Set::Oak
+                    } else {
+                        Set::Stone
+                    };
+                    let Some(q) = rest.find('"') else { continue };
+                    if rest[..q].contains(')') {
+                        continue; // a name from a variable, not a literal
+                    }
+                    let name = &rest[q + 1..];
+                    let name = &name[..name.find('"').unwrap()];
+                    seen += 1;
+                    if !s.pieces.contains_key(&set.key(name)) {
+                        missing.push(format!("{}: {}", p.display(), set.key(name)));
+                    }
+                }
+            }
+        }
+        assert!(seen > 20, "found the calls ({seen})");
+        assert!(missing.is_empty(), "pieces not in slices.json: {missing:?}");
+    }
+
     /// The window height picks a whole number: 2 at 900 and 1080, 3 at
     /// 1440, 4 at 2160, never below 1 (design 6).
     #[test]
