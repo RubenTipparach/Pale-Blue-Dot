@@ -552,7 +552,7 @@ pub fn spawn_pack_craft(
                 .spawn(Node {
                     position_type: PositionType::Absolute,
                     left: px(0),
-                    top: px(5.0 + list_height(hand.len()) + 6.0),
+                    top: px(super::menu::TITLE_ROW + list_height(hand.len()) + 6.0),
                     width: percent(100),
                     flex_direction: FlexDirection::Column,
                     ..default()
@@ -643,7 +643,7 @@ pub fn rebuild_hand_list(
 /// foot under it (the craft row and the hands' bar, placed absolutely, so
 /// the panel round it is sized from this, or the foot hangs over its rim).
 pub fn column_height(rows: usize) -> f32 {
-    5.0 + list_height(rows) + 6.0 + 3.0 + slots::SLOT + 4.0 + 10.0
+    super::menu::TITLE_ROW + list_height(rows) + 6.0 + 3.0 + slots::SLOT + 4.0 + 10.0
 }
 
 /// The recipe list's height for `rows` recipes, native px: every row up to

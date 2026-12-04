@@ -1105,15 +1105,12 @@ pub(super) fn timber_lintel(parent: &mut ChildSpawnerCommands, kit: &UiKit, text
 /// [`close_x`]. Its row holds the X's height under it, so the first line
 /// below starts clear of the X (`ui-cleanup` design 1.1).
 pub(super) fn title_board(parent: &mut ChildSpawnerCommands, kit: &UiKit, text: Localized) {
-    let pad = kit.inset(Set::Stone) + ui_kit::S1;
-    // The board's top one native px above the frame, as it was pegged.
-    let top = -1.0;
-    let board = 16.0;
-    let clear = kit.inset(Set::Stone) + ui_kit::CLOSE + ui_kit::S1;
+    let board = TITLE_BOARD;
+    let (above, below) = title_row_margins(kit.inset(Set::Stone));
     parent
         .spawn(Node {
             justify_content: JustifyContent::Center,
-            margin: UiRect::new(px(0), px(0), px(top - pad), px(clear - (top + board))),
+            margin: UiRect::new(px(0), px(0), px(above), px(below)),
             flex_shrink: 0.0,
             ..default()
         })
@@ -1133,6 +1130,25 @@ pub(super) fn title_board(parent: &mut ChildSpawnerCommands, kit: &UiKit, text: 
                 board.spawn(KitText::new(text, ui_kit::OAK_LABEL));
             });
         });
+}
+
+/// The title board's height, native px (its piece's 16).
+pub(super) const TITLE_BOARD: f32 = 16.0;
+
+/// The height the title board's row takes in its column, native px: the
+/// board pegged a pixel above the frame, and the X's height reserved under
+/// it, which comes to the X's own height whatever the inset. A column that
+/// places things under its title by hand (the pack's craft foot) counts it.
+pub(super) const TITLE_ROW: f32 = ui_kit::CLOSE;
+
+/// The title board's row margins (above, below), native px, in a frame whose
+/// face starts `inset` in: the board's top one native px above the frame,
+/// as it was pegged, and the first line under it clear of the X.
+pub(super) fn title_row_margins(inset: f32) -> (f32, f32) {
+    let pad = inset + ui_kit::S1;
+    let top = -1.0;
+    let clear = inset + ui_kit::CLOSE + ui_kit::S1;
+    (top - pad, clear - (top + TITLE_BOARD))
 }
 
 /// The X in a panel's top-right corner, inside the frame (`stone-and-wood-ui`,
@@ -2521,6 +2537,20 @@ pub fn paint(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The title board's row takes the X's height in its column on every
+    /// frame, so a column that places its foot by hand under the title
+    /// (the pack's craft row) can count it as [`TITLE_ROW`]: counted as 5,
+    /// the craft row was drawn over the last recipe.
+    #[test]
+    fn the_title_row_takes_the_close_height() {
+        for inset in [6.0, 13.0, 22.0] {
+            let (above, below) = title_row_margins(inset);
+            assert_eq!(above + TITLE_BOARD + below, TITLE_ROW, "inset {inset}");
+            // The board's top a pixel above the frame, inside its padding.
+            assert_eq!(inset + ui_kit::S1 + above, -1.0);
+        }
+    }
 
     /// Three panels open side by side show one X, the rightmost; one open
     /// alone shows its own.
