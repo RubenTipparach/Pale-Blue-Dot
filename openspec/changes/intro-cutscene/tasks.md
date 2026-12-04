@@ -679,3 +679,14 @@ now." Written up in the design before code.
 - [x] 56.4 Before and after stills and the per-frame numbers
   (`metropoline-haze-and-traffic.jpg`).
 - [x] 56.5 The owner's look at it: approved, 2026-12-04 ("hell yea that fog look good"), on the before-and-after stills `metropoline-haze-and-traffic.jpg`; the 100 m layer and 0.35 glow stay.
+
+## 57. The cabin's console: a solid station (design 57)
+
+- [ ] 57.1 `tools/art/cabin_console.py`: the console's solid, its relief,
+  its closed ends, its textures and manifest rows; `cabin_glyphs` gone.
+- [ ] 57.2 The console drawn with its glow; the screens' light on the
+  walls and on Zib and Quo, aboard and in the question.
+- [ ] 57.3 `the_console_is_a_closed_solid`; `the_cabin_is_baked_whole`.
+- [ ] 57.4 Before and after stills (aboard, the question) and a close
+  orbit; the contact sheet.
+- [ ] 57.5 The owner's look at it.

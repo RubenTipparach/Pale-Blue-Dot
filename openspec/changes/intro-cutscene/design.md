@@ -5726,6 +5726,94 @@ also needs Fire and is a trunk leaf.
       ships near the saucer swerve aside rather than being planned clear
       of it from the start.
 
+57. **The cabin's console: a solid station, not a strip (owner,
+    2026-12-04, on the aboard shot at 0:19 to 0:33 and the question at
+    3:40 to 3:55: "this console needs work. its missing sides lol", "I
+    cant upload this to social media until it is fixed", "maybe add some
+    more scifi tech details, fleet-command had some good pointers on
+    that").** Written before the code.
+    - *Seen* (the Mac, the `fast` build of `claude/phase-2-1` at `9fa1da9a`,
+      `PBD_INTRO_FROM=19` with stills at 20, 23, 27 and 31 s, and
+      `PBD_INTRO_FROM=219` with stills at 221 to 233 s, `PBD_SHOTS_NO_UI=1`,
+      2880 by 1800), and read off `tools/art/cabin_model.py`:
+      - **The ends are open.** `cabin_console` is one closed profile
+        (`DESK`, 0.8 m deep, 1.05 m high) turned through 126 degrees and
+        never capped, so where the arc stops it is a hollow tube: at the
+        left of the aboard frame its end shows as a dark open mouth, and
+        everywhere it reads as one thin shell. Its material is two-sided
+        with culling off, so nothing is culled, but there is nothing at
+        the ends to cull.
+      - **No top to see.** The deck slopes *away* from the room (1.05 m at
+        its front, 0.9 m at the back), and from the player's eye (1.5 m,
+        5 m off) it is a grazing sliver; over it lies `cabin_glyphs`, a
+        separate film 15 mm above the deck, mostly black, so the top edge
+        reads as a black line with green dots (the glyphs' mint): the
+        owner's "gap with a green sliver".
+      - **It is the wall again.** Its front takes `alien_panel` (ribs every
+        8 texels, six repeats round the arc), the wall's own pattern, under
+        the same warm tint: a cardboard band with no thickness, no lip, no
+        screens and nothing to operate.
+      - **The rest of the cabin**, checked the same way: the wall, dome,
+        floor and well are surfaces of revolution seen from inside, closed
+        where they meet (the wall's top at r 6, 3.4 m is the dome's
+        spring; the floor meets the wall and the well's lip), so nothing
+        else is open. The halo and the dish are closed lathes. The glyph
+        film is the console's and goes with it.
+    - *The change* (Fleet Command's instrument-panel method, from the
+      `blender-ui-panels` and `panel-textures` skills: modelled slabs with
+      rolled edges, recessed wells, raised frames, proud fittings, lit
+      screens and buttons, every fit measured, never eyeballed; built as
+      a 3D model, not a UI panel):
+      - **One solid console**, baked by a new `tools/art/cabin_console.py`
+        into `cabin.glb` (`cabin_model.py` calls it; the game only places
+        it). A bridge station's profile turned through the same arc: a
+        recessed toe with a lit kick strip, a fascia leaning in, a rolled
+        lip, a deck sloping *up* toward the operator, a riser of screens
+        tilted back, a rolled hood over them (1.48 m), the plain back and
+        the base. Nine bays; the middle one behind the aliens.
+      - **The relief is the surface**: each screen a well sunk 35 mm into
+        the riser behind a raised bezel; the deck a sunk key tray and two
+        proud knobs (bays A), or a sunk gauge and a slider slot (bays B);
+        the fascia a sunk vent; a V seam between bays. Every one is a
+        displacement of the turned surface along its normal on a grid
+        whose lines fall on the feature's edges, with 45-degree chamfered
+        walls one texel wide, so a well, its chamfer and the panel round it
+        are one mesh (CLAUDE.md, "No obvious primitives").
+      - **The ends are closed**: the profile chamfers 25 mm in a little past
+        the arc's end and is capped (ear-clipped), so it is a solid with
+        two finished ends seen from any side.
+      - **Normals** smooth across the turn and the rolled lips, hard only at
+        real creases (35 degrees: a chamfer's foot, the deck into the
+        riser), computed from the faces, not set by hand.
+      - **Its own pixel textures**, drawn from the same feature table so
+        each painted detail sits on its shape: `cabin_console` (64 by 168,
+        two bays, about 36 texels a metre, as near the wall's and floor's
+        texel as screens can be legible) in the saucer's palette (the alien
+        panel's grey-green, its dark frame and trim), with keys, the gauge's
+        ring and needle, the vent's slats, studs, plate glyphs and seams;
+        `cabin_console_glow`, its emissive map: a mint trace and amber
+        bars, a radar sweep, rows of glyphs on a faint backlight, the lit
+        keys, an indicator row, the lip's line and the kick strip. Both
+        with manifest rows written by the script (`--check` holds them).
+      - **Lit as the rest of the cabin is**: the cabin is sealed (design
+        30), so the console is drawn like its walls, by the cabin's own
+        lamps, under `CABIN_TINT`; its glow map shows in its own colours
+        (not the lamps' orange). **The screens' glow lights the aliens a
+        little**: one cool screen light at the console, both a cabin point
+        light (for the walls and floor) and a carried light in the field
+        (for Zib and Quo, who are field-lit), in the aboard shot and the
+        question, faint beside the warm lamps.
+      - `cabin_glyphs` is gone (its film was the sliver).
+    - *Tests*: `the_cabin_is_baked_whole` (now six hull parts) and a new
+      `the_console_is_a_closed_solid`: every edge of the console's mesh is
+      shared by two triangles (welded by position), so it has no open
+      side; it sits at -z inside the wall, its top under the eye.
+    - *Proof*: before and after stills from the cutscene's own camera at
+      the aboard shot and the question, and a close orbit of the console
+      (a measurement instrument, `PBD_CABIN_ORBIT`: the aboard shot's
+      camera moved round the console; nothing else drawn changes), on one
+      contact sheet in `docs/screenshots/intro-engine/`.
+
 ## Open questions (recommendations taken, ask only with screenshots)
 
 - Bedroll recipe: 6 fibre (recommended) or fibre and a hide.
