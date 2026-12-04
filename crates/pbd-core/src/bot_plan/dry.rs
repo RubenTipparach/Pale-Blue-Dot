@@ -40,6 +40,11 @@ pub struct World<'a> {
     pub breath_s: f32,
     /// How long striking a piece takes, s (its strokes on the beat).
     pub strike_s: &'a dyn Fn(&Piece) -> f32,
+    /// Whether the walker itself carries a body standing in the first block
+    /// into the second (bot-pathfinding 9.8): the game's own sweep over the
+    /// terrain and every piece it collides with. Every move between cells
+    /// is asked, so the route model plans no move the walk refuses.
+    pub passes: &'a dyn Fn(Block, Block) -> bool,
 }
 
 /// The built pieces as the route model meets them (bot-pathfinding 9): the
@@ -133,6 +138,8 @@ struct Sim<'a, 'w> {
     dug: BTreeSet<Block>,
     /// Scaffold blocks the plan has placed by this step.
     placed: BTreeSet<Block>,
+    /// The walker's answers so far, by move.
+    passed: std::cell::RefCell<BTreeMap<(Block, Block), bool>>,
 }
 
 impl Sim<'_, '_> {
@@ -199,6 +206,16 @@ impl Sim<'_, '_> {
         seen
     }
 
+    /// The walker's own answer for a move between cells, asked once each.
+    fn passes(&self, a: Block, b: Block) -> bool {
+        if let Some(&p) = self.passed.borrow().get(&(a, b)) {
+            return p;
+        }
+        let p = (self.world.passes)(a, b);
+        self.passed.borrow_mut().insert((a, b), p);
+        p
+    }
+
     /// Whether a block is water (a dug block is not).
     fn wet(&self, b: Block) -> bool {
         !self.dug.contains(&b) && (self.world.water)(b)
@@ -228,13 +245,17 @@ impl Sim<'_, '_> {
             if !area.contains(&n) || self.world.pieces.walled(c, n, l) {
                 continue;
             }
-            if self.standable((n, l)) {
+            let along = self.passes((c, l), (n, l));
+            if along && self.standable((n, l)) {
                 next.push((n, l));
             }
-            if self.open((c, l + 2)) && self.standable((n, l + 1)) {
+            if self.open((c, l + 2))
+                && self.standable((n, l + 1))
+                && self.passes((c, l), (n, l + 1))
+            {
                 next.push((n, l + 1));
             }
-            if self.open((n, l)) && self.open((n, l + 1)) {
+            if along && self.open((n, l)) && self.open((n, l + 1)) {
                 let mut d = l;
                 while d > 0 && self.open((n, d - 1)) && !self.wet((n, d - 1)) && l - d < 24 {
                     d -= 1;
@@ -301,6 +322,7 @@ fn pass(
         world,
         dug: BTreeSet::new(),
         placed: BTreeSet::new(),
+        passed: Default::default(),
     };
     let mut built = built.clone();
     let mut last = start;
@@ -499,6 +521,7 @@ pub fn walk_path(
         world,
         dug: BTreeSet::new(),
         placed: BTreeSet::new(),
+        passed: Default::default(),
     };
     // The cheapest walk (a swim costs more), ties broken by the block, so
     // the same world gives the same path.
@@ -722,6 +745,7 @@ fn stair(
         world,
         dug: BTreeSet::new(),
         placed: BTreeSet::new(),
+        passed: Default::default(),
     };
     for s in &head.steps {
         match s.act {
@@ -863,6 +887,7 @@ mod stand_clear_tests {
             pieces: &PieceBlocks::default(),
             breath_s: 0.0,
             strike_s: &|_| 0.0,
+            passes: &|_, _| true,
         };
         // A floor whose block is layer 5, the layer a walker stands in on
         // the ground; then a second floor over it.
@@ -930,6 +955,7 @@ mod stand_clear_tests {
             pieces,
             breath_s: 0.0,
             strike_s: &|_| 0.0,
+            passes: &|_, _| true,
         };
         assert!(walk_path(&world(&none), (0, 5), (5, 5), &[0], 9).is_some());
         assert!(walk_path(&world(&built), (0, 5), (5, 5), &[0], 9).is_none());
@@ -979,6 +1005,7 @@ mod stand_clear_tests {
             pieces: &pieces,
             breath_s: 0.0,
             strike_s: &|_| 0.0,
+            passes: &|_, _| true,
         };
         let down = walk_path(&world, (5, 10), (3, 5), &[5], 9).expect("a way down");
         assert!(down.contains(&(4, 10)), "onto the surface first: {down:?}");
@@ -1011,6 +1038,7 @@ mod stand_clear_tests {
             pieces: &pieces,
             breath_s: 0.0,
             strike_s: &|_| 0.0,
+            passes: &|_, _| true,
         };
         // Over the basin's edge cell: stands at 3/10 (on the water) and
         // 5/10 (the rim) both reach it.
@@ -1088,6 +1116,7 @@ mod stand_clear_tests {
             pieces: &pieces_none,
             breath_s: 30.0,
             strike_s: strike,
+            passes: &|_, _| true,
         };
         let mut quick = plan(&floors);
         assert_eq!(

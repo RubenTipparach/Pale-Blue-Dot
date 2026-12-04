@@ -556,3 +556,30 @@ reactive surfacing took it off its stand. The plan now carries the breath:
   its cause ("the dry run's breath sums missed this stretch"), and the body
   still comes up.
 - Test: `breaths_are_planned_when_the_work_under_water_runs_past_the_breath`.
+
+### 9.8 One world for the walker and the route model (2026-12-04)
+
+Three stops in a row (9.0's pieces, 9.1's water, then an edge on dry land
+between 1326179870/145 and 1326179871/145) were the route model missing
+something the walker collides with. The route model kept its own list of
+solids; the walker asks the terrain and every piece through `Meets`. Two
+lists that must agree do not (CLAUDE.md, "one authoritative
+implementation").
+
+`walking::WalkWorld` (a system parameter over exactly the resources the
+walker collides with: the contact terrain, the towns' pieces, the player's
+builds with the sites' scaffolding and hangars, the roads, the
+townspeople, the ships' decks) gives `WalkQuery`:
+- `passes(from, to)`: the walker's own sweep from one block's centre to
+  the next, at the higher of the two (a step up is a jump), refused where
+  the walker would be, with the reason;
+- `piece_solid(cell, layer)`: a block a piece fills as the walker meets it
+  (inside a piece's solid, or a piece's floor in its upper part).
+The route model's `World` takes `passes` and builds `solid` from the
+terrain's material and `piece_solid`; every move between cells asks
+`passes` (memoised per plan). `bot_build`'s plan and the walk's route both
+build their `World` from it, so the plan cannot route where the walker
+cannot go. A stall at an edge now says the walker's own reason.
+`dry::PieceBlocks` stays for what the plan builds later in its own
+simulation. Test: `the_route_query_and_the_walker_agree_on_every_edge_of_a_cell`
+(a cell's six edges, one walled: the query and a walking body agree).

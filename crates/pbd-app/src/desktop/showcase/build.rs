@@ -193,8 +193,13 @@ fn follow(
         .is_some_and(|(to, path)| *to == stand && path.contains(&here));
     if !on {
         let solid = |(c, l): pbd_core::bot_plan::dry::Block| {
-            crate::desktop::digging::material_of(s.fine, s.save, (c, usize::from(l)))
-                .map(|m| m != pbd_core::terrain::Material::Air && !m.is_water())
+            crate::desktop::digging::material_of(s.fine, s.save, (c, usize::from(l))).map(|m| {
+                (m != pbd_core::terrain::Material::Air && !m.is_water())
+                    || s.walk.as_ref().is_some_and(|w| w.piece_solid(c, l))
+            })
+        };
+        let passes = |a: pbd_core::bot_plan::dry::Block, b: pbd_core::bot_plan::dry::Block| {
+            s.walk.as_ref().is_none_or(|w| w.passes(a, b).is_ok())
         };
         let water = |(c, l): pbd_core::bot_plan::dry::Block| {
             crate::desktop::digging::material_of(s.fine, s.save, (c, usize::from(l)))
@@ -215,6 +220,7 @@ fn follow(
             pieces: &pieces,
             breath_s: 0.0,
             strike_s: &|_| 0.0,
+            passes: &passes,
         };
         match pbd_core::bot_plan::dry::walk_path(&world, here, stand, &[], 12) {
             Some(path) => {
@@ -277,7 +283,7 @@ fn follow(
                         .map_or("unloaded".to_string(), |m| format!("{m:?}"))
                     };
                     return Some(Status::Fail(format!(
-                        "BOT_STUCK step=route detector=no-progress expected=\"from {}/{} into {}/{}\" observed=\"no block changed in 4 s; here {} over {}, next {} over {}\" cause=\"the walk's collision differs from the route model at this edge\"",
+                        "BOT_STUCK step=route detector=no-progress expected=\"from {}/{} into {}/{}\" observed=\"no block changed in 4 s; here {} over {}, next {} over {}\" cause=\"the walk's collision differs from the route model at this edge\" walker=\"{}\"",
                         here.0,
                         here.1,
                         next_of(path, here, stand).0,
@@ -289,6 +295,13 @@ fn follow(
                             next_of(path, here, stand).0,
                             next_of(path, here, stand).1.saturating_sub(1)
                         )),
+                        s.walk.as_ref().map_or_else(
+                            || "no walker query".to_string(),
+                            |w| match w.passes(here, next_of(path, here, stand)) {
+                                Ok(()) => "passes".to_string(),
+                                Err(e) => e,
+                            }
+                        ),
                     )));
                 }
             }

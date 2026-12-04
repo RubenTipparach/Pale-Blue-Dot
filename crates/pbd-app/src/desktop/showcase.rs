@@ -694,6 +694,8 @@ struct Sight<'a> {
     slots: &'a pbd_core::inventory::Slots,
     tools: &'a pbd_core::inventory::Equipment,
     aim: Option<pbd_core::aim::Target>,
+    /// The walker's own world (bot-pathfinding 9.8).
+    walk: Option<pbd_app::walking::WalkQuery<'a>>,
     screen: Screen,
     fishery: Option<&'a pbd_app::fish::Fishery>,
     yard: Option<&'a pbd_app::husbandry::Farmyard>,
@@ -3328,6 +3330,8 @@ pub struct Hands<'w, 's> {
 #[derive(bevy::ecs::system::SystemParam)]
 pub struct World<'w, 's> {
     time: Res<'w, Time>,
+    /// The walker's own world, for the route model (bot-pathfinding 9.8).
+    walk: pbd_app::walking::WalkWorld<'w>,
     /// Absent in a test's app, which has a camera and no walker plugin.
     state: Option<ResMut<'w, pbd_app::walking::WalkingState>>,
     walkers: Query<'w, 's, &'static Position, With<pbd_app::walking::Walker>>,
@@ -3538,6 +3542,7 @@ pub fn drive(
         slots: &w.hotbar.0,
         tools: &w.tools.0,
         aim: w.aim.target,
+        walk: w.walk.query(),
         screen: *w.screen,
         fishery: w.fishery.as_deref(),
         yard: w.yard.as_deref(),

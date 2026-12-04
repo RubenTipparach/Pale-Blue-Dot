@@ -1983,6 +1983,139 @@ pub(crate) fn swim_surface(
     }
 }
 
+/// The walker's world, as the bot's route model asks it (`bot-pathfinding`
+/// 9.8): the same terrain and the same pieces the walker collides with (the
+/// towns', the player's builds with the sites' scaffolding and hangars, the
+/// roads, the townspeople, the ships' decks), asked by the walker's own
+/// footprint and sweep. One answer for both: the route model never keeps a
+/// second list of solids that can fall out of step with this one.
+#[derive(SystemParam)]
+pub struct WalkWorld<'w> {
+    terrain: Option<Res<'w, PlanetContact>>,
+    config: Option<Res<'w, WalkingConfig>>,
+    towns: Option<Res<'w, Structures>>,
+    builds: Option<Res<'w, PlayerStructures>>,
+    roads: Option<Res<'w, crate::roads::RoadPieces>>,
+    people: Option<Res<'w, crate::townsfolk::TownsfolkSolids>>,
+    ships: Option<Res<'w, crate::ships::ShipDecks>>,
+}
+
+impl WalkWorld<'_> {
+    /// The query, once the terrain is in.
+    pub fn query(&self) -> Option<WalkQuery<'_>> {
+        Some(WalkQuery {
+            terrain: self.terrain.as_deref()?,
+            config: self.config.as_deref().copied().unwrap_or_default(),
+            meets: Meets {
+                towns: self.towns.as_deref(),
+                builds: self.builds.as_deref(),
+                roads: self.roads.as_deref(),
+                people: self.people.as_deref(),
+                ships: self.ships.as_deref(),
+                origin: crate::sim_origin::SimFrame::default().0,
+                near: None,
+            },
+        })
+    }
+}
+
+/// [`WalkWorld`] read for one frame. Blocks are (cell, layer), a layer a
+/// metre from `column::BASE_M`.
+pub struct WalkQuery<'a> {
+    terrain: &'a PlanetContact,
+    config: WalkingConfig,
+    meets: Meets<'a>,
+}
+
+impl<'a> WalkQuery<'a> {
+    #[cfg(test)]
+    pub(crate) fn of(terrain: &'a PlanetContact, meets: Meets<'a>) -> Self {
+        Self {
+            terrain,
+            config: WalkingConfig::default(),
+            meets,
+        }
+    }
+
+    /// The planet point of a block's centre column at `lift` m over its
+    /// line.
+    fn point(cell: u32, layer: u16, lift: f64) -> Option<DVec3> {
+        let dir = pbd_core::cell_key::key_direction(cell)?.as_dvec3();
+        let alt = f64::from(pbd_core::column::layer_altitude(usize::from(layer)));
+        Some(dir * (f64::from(crate::planet::planet_radius()) + alt + lift))
+    }
+
+    /// Whether a piece fills the block, as the walker meets it: its centre
+    /// inside a piece's solid, or a piece's floor standing in the block's
+    /// upper part (a slab whose top a body would stand on from the block
+    /// over it).
+    pub fn piece_solid(&self, cell: u32, layer: u16) -> bool {
+        let Some(mid) = Self::point(cell, layer, 0.5) else {
+            return false;
+        };
+        if self.meets.holds(mid) {
+            return true;
+        }
+        let Some(top) = Self::point(cell, layer, 0.999) else {
+            return false;
+        };
+        let line = top.length() - 0.999;
+        let (floor, _) = self.meets.stand(top, 0.0);
+        floor.is_some_and(|(f, _)| f > line + 0.5 && f <= line + 1.0 + 0.05)
+    }
+
+    /// Whether the walker's sweep carries a body standing in `from` into
+    /// `to`: along the ground, or at the higher of the two heights for a
+    /// step up (the jump), the move the route model plans. `Err` with what
+    /// refused it.
+    pub fn passes(&self, from: (u32, u16), to: (u32, u16)) -> Result<(), String> {
+        let lift = f64::from(HALF_HEIGHT + CONTACT_SKIN) + 0.05;
+        let high = from.1.max(to.1);
+        let (Some(a), Some(b)) = (
+            Self::point(from.0, high, lift),
+            Self::point(to.0, high, lift),
+        ) else {
+            return Err("a cell with no direction".into());
+        };
+        let o = SimOrigin {
+            frame: crate::sim_origin::HOME,
+            origin: a,
+        };
+        let meets = Meets {
+            origin: o,
+            ..self.meets
+        };
+        let start = Vec3::ZERO;
+        let dest = (b - a).as_vec3();
+        let mut velocity = Vec3::ZERO;
+        let swept = sweep(
+            &o,
+            start,
+            dest,
+            true,
+            &mut velocity,
+            &self.config,
+            self.terrain,
+            meets,
+        );
+        let off = (swept.accepted - dest).length();
+        if !swept.refused || off < 0.5 {
+            return Ok(());
+        }
+        let at = o.origin + swept.accepted.as_dvec3();
+        let ahead = at + (b - at).normalize() * 0.3;
+        let fp = footprint_in(self.terrain, meets, ahead, self.config.step_height);
+        let feet = at.length() - f64::from(HALF_HEIGHT);
+        Err(format!(
+            "refused {off:.1} m short: support {:+.2} m, ceiling {:?}, inside a piece {}, on {:?}",
+            f64::from(fp.support) - feet,
+            fp.ceiling.map(|c| f64::from(c) - feet),
+            meets.holds(ahead),
+            fp.on
+        ))
+    }
+}
+
 /// What the body at `position` stands between: the highest floor and the
 /// lowest ceiling over its five-point footprint.
 struct Footprint {
@@ -3926,6 +4059,109 @@ mod tests {
         let surface = f64::from(terrain.sample(flat.normalize()).floor_radius);
         let at = up * (surface + f64::from(HALF_HEIGHT + CONTACT_SKIN));
         assert_eq!(free_standing(&terrain, Meets::default(), at, 0.6), None);
+    }
+
+    /// bot-pathfinding 9.8: the route model's query and the walker agree.
+    /// From one cell into each of its neighbours, with a town wall across
+    /// one of the edges: `WalkQuery::passes` says yes exactly where the
+    /// walker, holding W toward the neighbour's middle, gets there.
+    #[test]
+    fn the_route_query_and_the_walker_agree_on_every_edge_of_a_cell() {
+        use pbd_core::settlement::pieces::{BuildingSolids, Frame, Solid};
+        let (terrain, flat) = PlanetContact::test_flat_land(5);
+        let a = pbd_core::roads::nearest_key(flat).expect("a cell");
+        let da = pbd_core::cell_key::key_direction(a).unwrap();
+        let ground = terrain.sample(da).floor_radius - planet_radius();
+        let layer = pbd_core::column::layer_at(ground + 0.01).unwrap() as u16;
+        let ns = pbd_core::roads::neighbours(a);
+        let walled = ns[0];
+        // A wall 30 m long and 3 m high across the edge to the first
+        // neighbour, at the edge's middle: too long for the walker's slide
+        // along it to get round in the test's time.
+        let db = pbd_core::cell_key::key_direction(walled).unwrap();
+        let mid = (da + db).normalize();
+        let x = (db - da).normalize();
+        let frame = Frame {
+            origin: mid * terrain.sample(mid).floor_radius,
+            x,
+            y: mid,
+            z: x.cross(mid).normalize(),
+        };
+        let house = BuildingSolids {
+            frame,
+            reach_m: 16.0,
+            solids: vec![Solid {
+                outline: vec![
+                    Vec2::new(-0.1, -15.0),
+                    Vec2::new(0.1, -15.0),
+                    Vec2::new(0.1, 15.0),
+                    Vec2::new(-0.1, 15.0),
+                ],
+                y0: -1.0,
+                y1: 3.0,
+            }],
+            roof_plan: Vec::new(),
+            surfaces: Vec::new(),
+            doors: Vec::new(),
+            rooms: Default::default(),
+            lights: Vec::new(),
+            top_m: 3.0,
+            furniture: Vec::new(),
+        };
+        let towns = Structures(vec![house.clone()]);
+        let meets = Meets {
+            towns: Some(&towns),
+            ..Meets::default()
+        };
+        let query = WalkQuery::of(&terrain, meets);
+        for &b in &ns {
+            let db = pbd_core::cell_key::key_direction(b).unwrap();
+            let lb = pbd_core::column::layer_at(
+                terrain.sample(db).floor_radius - planet_radius() + 0.01,
+            )
+            .unwrap() as u16;
+            let answer = query.passes((a, layer), (b, lb));
+            let said = answer.is_ok();
+            let mut app = app_with_terrain_at(PlanetContact::test_flat_land(5).0, flat);
+            app.insert_resource(Structures(vec![house.clone()]));
+            place_walker(
+                app.world_mut(),
+                da,
+                Some(Transform::IDENTITY.looking_to(db - da, da).rotation),
+            );
+            app.world_mut().resource_mut::<WalkingState>().captured = true;
+            app.world_mut()
+                .resource_mut::<ButtonInput<KeyCode>>()
+                .press(KeyCode::KeyW);
+            let body = app.world().resource::<WalkingState>().body;
+            let p0 = crate::sim_origin::origin_of(app.world())
+                .query_point(app.world().get::<Position>(body).unwrap().0);
+            // Ground distances in f64: an f32 `angle_between` at these small
+            // angles is out by a metre and more.
+            let ground = |p: Vec3, d: Vec3| {
+                (p.as_dvec3().normalize() - d.as_dvec3().normalize()).length()
+                    * f64::from(planet_radius())
+            };
+            let start_off = ground(p0, da);
+            let mut reached = false;
+            for _ in 0..240 {
+                app.update();
+                let p = crate::sim_origin::origin_of(app.world())
+                    .query_point(app.world().get::<Position>(body).unwrap().0);
+                reached |= ground(p, db) < 0.8;
+            }
+            assert_eq!(
+                said,
+                reached,
+                "edge {a} to {b} (walled {}): the query said {answer:?}, the walker got there {reached}, start {:.2} m from {a}",
+                b == walled,
+                start_off
+            );
+        }
+        assert!(
+            query.passes((a, layer), (walled, layer)).is_err(),
+            "the wall refuses"
+        );
     }
 
     /// Slice 2a (`cities-in-the-world`): a town's wall stops the walker the

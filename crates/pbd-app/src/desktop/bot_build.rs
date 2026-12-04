@@ -342,7 +342,9 @@ pub fn plan_and_watch(
     builds: Option<Res<pbd_app::builds::Builds>>,
     data: Option<Res<pbd_app::construction::PlannerData>>,
     fine: Option<Res<pbd_app::planet::PlanetFine>>,
+    walk: pbd_app::walking::WalkWorld,
 ) {
+    let walk = walk.query();
     let Ok(mut run) = RUN.lock() else {
         return;
     };
@@ -423,9 +425,17 @@ pub fn plan_and_watch(
         let mut plan = plan;
         let failures = match fine.as_deref() {
             Some(fine) => {
+                // The walker's own world (bot-pathfinding 9.8): the terrain
+                // and every piece it collides with, by the walker's sweep.
                 let solid = |(c, l): pbd_core::bot_plan::dry::Block| {
-                    super::digging::material_of(fine, &save, (c, usize::from(l)))
-                        .map(|m| m != Material::Air && !m.is_water())
+                    super::digging::material_of(fine, &save, (c, usize::from(l))).map(|m| {
+                        (m != Material::Air && !m.is_water())
+                            || walk.as_ref().is_some_and(|w| w.piece_solid(c, l))
+                    })
+                };
+                let passes = |a: pbd_core::bot_plan::dry::Block,
+                              b: pbd_core::bot_plan::dry::Block| {
+                    walk.as_ref().is_none_or(|w| w.passes(a, b).is_ok())
                 };
                 let water = |(c, l): pbd_core::bot_plan::dry::Block| {
                     crate::desktop::digging::material_of(fine, &save, (c, usize::from(l)))
@@ -462,6 +472,7 @@ pub fn plan_and_watch(
                     pieces: &blocks,
                     breath_s: pbd_app::survival::rules().breath.under_s,
                     strike_s: &strike_s,
+                    passes: &passes,
                 };
                 // The climbs out of the basin, planned as steps, then the
                 // whole plan checked.
