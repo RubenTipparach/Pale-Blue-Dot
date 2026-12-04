@@ -291,6 +291,25 @@ fn route_from(
     Some(Lane::new(points, heads, runs))
 }
 
+/// A ship's turn at `place` (planet-local, m) flying `heading` (design 45):
+/// its up the planet's up there, its nose `heading` made level there, so it
+/// flies level along its lane whatever vertical part a heading taken
+/// elsewhere on the leg (or a chord) has. The model's forward is +x and its
+/// up +y, so its +z is forward x up: a proper rotation, never the mirror
+/// the turn was built from before (which pointed ships anywhere).
+fn ship_turn(place: Vec3, heading: Vec3) -> Quat {
+    use bevy::math::{DMat3, DQuat, DVec3};
+    let up = place.as_dvec3().normalize_or(DVec3::Y);
+    let h = heading.as_dvec3();
+    let nose = (h - up * h.dot(up))
+        .try_normalize()
+        .unwrap_or_else(|| up.any_orthonormal_vector());
+    let side = nose.cross(up);
+    DQuat::from_mat3(&DMat3::from_cols(nose, up, side))
+        .normalize()
+        .as_quat()
+}
+
 type Key = (u8, u32, u32);
 
 /// A lane laid on a thread: its key, and the lane if its point has one.
@@ -714,11 +733,8 @@ pub fn sync(world: &mut World) {
             if run.reverse {
                 forward = -forward;
             }
-            let up = p.normalize();
-            let side = forward.cross(up).normalize_or(Vec3::Z);
-            let up = side.cross(forward);
-            // the model's forward is +x, its up +y
-            let turn = Quat::from_mat3(&Mat3::from_cols(forward, up, -side));
+            let turn = ship_turn(p, forward);
+            let up = turn * Vec3::Y;
             // Near the eye the ship's mesh, past [`MESH_M`] its sprite: the
             // hand-over runs over a fixed time from the moment it crosses
             // (a band either side, so it never flickers on the line).
@@ -833,5 +849,39 @@ mod tests {
         // metres, not the kilometres last frame's camera would give
         let size = 2.0 * pixel * eye.length();
         assert!(size < 200.0, "{size} m");
+    }
+
+    /// Every ship flies level (design 45, the owner: "these floating
+    /// spaceships should be aligned with the planet surface"): its up the
+    /// planet's up at its place, its nose its heading's level part, and a
+    /// unit turn (the mirrored matrix gave 3 to 177 degrees off up).
+    #[test]
+    fn traffic_flies_level() {
+        let mut worst = (0.0_f32, 0.0_f32);
+        for a in 0..40 {
+            for b in 0..12 {
+                let up =
+                    Quat::from_euler(EulerRot::YXZ, a as f32 * 0.37, b as f32 * 0.29 - 1.5, 0.0)
+                        * Vec3::Y;
+                let place = up * (9_600.0 + 40.0 * b as f32);
+                let level = Quat::from_axis_angle(up, (a * 12 + b) as f32 * 0.7)
+                    * up.any_orthonormal_vector();
+                // some headings with a vertical part, as a chord or a leg's end has
+                let heading = (level + up * (b as f32 - 6.0) * 0.02).normalize();
+                let turn = ship_turn(place, heading);
+                assert!((turn.length() - 1.0).abs() < 1e-5, "{turn}");
+                let tilt = (turn * Vec3::Y).angle_between(up).to_degrees();
+                let nose = (turn * Vec3::X).angle_between(level).to_degrees();
+                worst = (worst.0.max(tilt), worst.1.max(nose));
+                // and its +z is nose x up: no mirror
+                let z = (turn * Vec3::X).cross(turn * Vec3::Y);
+                assert!((turn * Vec3::Z).distance(z) < 1e-4);
+            }
+        }
+        assert!(worst.0 < 0.05, "up off by {} degrees", worst.0);
+        assert!(worst.1 < 0.05, "nose off level by {} degrees", worst.1);
+        // straight up or down a shaft, a heading along up: still level
+        let turn = ship_turn(Vec3::new(0.0, 9_700.0, 0.0), Vec3::Y);
+        assert!((turn * Vec3::Y).angle_between(Vec3::Y).to_degrees() < 0.01);
     }
 }

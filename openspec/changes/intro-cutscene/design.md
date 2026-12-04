@@ -4205,12 +4205,21 @@ also needs Fire and is a trunk leaf.
       only at crossings, where the ship's heading steps to the next leg's.
     - *Test*: `traffic_flies_level` turns ships at many places and
       headings (some with a vertical part, as a chord has) and asserts
-      the ship's up is the planet's up within 0.01 degree, its nose is
-      the heading's level part within 0.01 degree, and the turn is a unit
+      the ship's up is the planet's up within 0.05 degree (f32's acos), its nose is
+      the heading's level part within 0.05 degree, and the turn is a unit
       quaternion.
     - *Check*: stills at the same cutscene times before and after
       (`PBD_INTRO_FROM`, `PBD_INTRO_SHOTS`), a contact sheet; no video
       (the main session's request).
+    - *Checked* (the Mac, M4 Max, the `fast` build, 1600 x 900 points,
+      `PBD_INTRO_FROM=148`, a still every second from 151 to 165 s with
+      `PBD_SHOTS_NO_UI=1`; the binary before the change and after, the
+      same seed): before, the ships near the avenue at 160, 162 and 165 s
+      stand on end, their long axis along the towers' (a liner nose-down
+      beside the saucer); after, the same moments show them flying level,
+      their long axis across the towers and their wings flat (at 165 s a
+      courier seen from a little below, red and green lights level).
+      Stills: `docs/screenshots/intro-engine/metropoline-traffic-level.jpg`.
 
 ## Open questions (recommendations taken, ask only with screenshots)
 
