@@ -1781,7 +1781,10 @@ pub fn stage_sound(
         >,
         Query<(&mut Text, &mut TextColor), (With<talk::DialogName>, Without<talk::DialogTyped>)>,
         Query<&mut Text, (With<talk::DialogTyped>, Without<talk::DialogName>)>,
-        Query<&mut TextSpan, With<talk::DialogRest>>,
+        Query<
+            (&mut TextSpan, Has<talk::DialogFull>),
+            Or<(With<talk::DialogRest>, With<talk::DialogFull>)>,
+        >,
     ),
     (mut beams, mut beam_looks): (
         Query<

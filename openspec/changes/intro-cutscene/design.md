@@ -4169,6 +4169,18 @@ also needs Fire and is a trunk leaf.
       stands 14% in from each side, with more room inside its frame.
       The text keeps 13 units clear of the frame above the name and below
       the last row ("better top and bottom padding needed for text").
+      The fixed height then spilt the longest line (the question, 207
+      letters, takes three rows): "text spill", "need to measure text width
+      and height and adjust box", "cant just custom hard coding this". The
+      bar has no set height now: its size is the UI layout's measure of the
+      whole line, laid out from the first letter (the untyped rest clear),
+      so each line gets the rows it needs and the bar does not move while
+      it types.
+      A clear span alone did not hold the rows (Bevy's text measure left
+      the untyped rest out, and the bar grew a row at a time as it typed),
+      so a hidden copy of the whole line (`DialogFull`) is laid out in the
+      flow and sizes the box, and the typed text lies over it at the same
+      width. Stills: `docs/screenshots/intro-cutscene-44/dialog-bar-measured-*.png`.
 
 45. **Metropoline's traffic flies level (owner, 2026-12-04, on the final
     take, among the towers while Quo says "One down side is the atmosphere
