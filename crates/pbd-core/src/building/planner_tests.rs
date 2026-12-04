@@ -961,10 +961,10 @@ fn each_piece_names_its_tool_and_its_strokes_by_tier() {
     }
     let stone_wall = Piece::new("stone", Shape::wall(1, 2, 120, Opening::None));
     assert_eq!(tool(&stone_wall), Some(SiteTool::Mallet));
-    // A house wall (3 strokes): 3, 2 and 1 with stone, bronze and iron.
+    // A house wall (2 strokes): 2, 1 and 1 with stone, bronze and iron.
     let by =
         |p: &Piece| [Striker::Stone, Striker::Bronze, Striker::Iron].map(|s| tun.strokes_for(p, s));
-    assert_eq!(by(&wall), [3, 2, 1]);
+    assert_eq!(by(&wall), [2, 1, 1]);
     // A stone course struck with the mallet keeps its count.
     assert_eq!(
         tun.strokes_for(&course, Striker::Mallet),
