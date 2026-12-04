@@ -492,3 +492,12 @@ now." Written up in the design before code.
 - [ ] 44.3 The dialog bar at 22 units and one fixed height.
 - [ ] 44.4 Frame-by-frame scan of the camp, the beam and the morning in
   a new full take: no frame without the sleeper; the full take on Drive.
+
+## 45. Metropoline's traffic flies level (design 45)
+
+- [ ] 45.1 `traffic::ship_turn`: the planet's up at the ship's place, the
+  nose the lane's level heading, a proper rotation (no mirror);
+  `traffic_flies_level`.
+- [ ] 45.2 Stills at the same cutscene times among the towers, before and
+  after, as one contact sheet.
+- [ ] 45.3 The owner's look at it.

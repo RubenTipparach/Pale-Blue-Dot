@@ -4162,6 +4162,55 @@ also needs Fire and is a trunk leaf.
       keeps one height for every line (the name and three rows), so it
       neither covers the scene nor changes size between lines.
 
+45. **Metropoline's traffic flies level (owner, 2026-12-04, on the final
+    take, among the towers while Quo says "One down side is the atmosphere
+    is unbreathable": "I think these floating spaceships should be aligned
+    with the planet surface?").** The city's traffic craft hang nose-down
+    or nose-up between the towers, or roll on their sides, instead of
+    flying level along their lanes.
+    - *Seen* (the owner's take, `pale-blue-dot-intro-cutscene-final-1080p60.mp4`,
+      frame by frame from 158 to 166 s): the craft over the avenue (above
+      the saucer, to its right) stand with their
+      long axis within about 15 degrees of the towers', that is 75 to 90
+      degrees off level, while the towers beside them stand plumb; the
+      saucer itself is level. They move along their lane while pointing
+      along the planet's up.
+    - *Measured* (a measurement test, removed once read: the turn exactly
+      as `traffic::sync` builds it, 480 ships at 40 ups round the sphere
+      and 12 headings each): the angle between the ship's up (+y turned)
+      and the planet's up at its place is 3 to 177 degrees, median 64,
+      and 54 % of ships are more than 60 degrees off; the nose (+x turned)
+      is 1 to 175 degrees off its lane, median 91. The turn's length is
+      0.71 to 0.97, not 1, so the mesh was also shrunk unevenly.
+    - *The cause*: not a frame mix-up, a sprite facing the camera or a
+      lane with a vertical part. `sync` turns a ship by
+      `Quat::from_mat3(Mat3::from_cols(forward, up, -side))` with
+      `side = forward x up`. The model's axes are forward +x, up +y, so its
+      +z is +x cross +y = forward x up = `side`, not `-side`: the matrix is
+      a mirror (determinant -1), which no rotation can be, and
+      `from_mat3` of a mirror returns an unnormalised quaternion that
+      points the ship anywhere. The lanes' headings are level at each
+      leg's points (design 29) and the up is the planet's, so the inputs
+      were right and only the last line was wrong.
+    - *The change* (`traffic.rs`, render side only, nothing saved or
+      generated moves): one function, `ship_turn(place, heading)`, gives
+      every ship's turn: its up the planet's up at its place (the lane's
+      planet-local point, taken to f64 before it is normalised), its nose
+      the lane's heading with any part along that up taken out (so a
+      heading taken at a leg's end and flown at its middle, or a chord
+      down the avenue, is level where the ship is), and its +z
+      nose x up, a proper rotation. A climbing shaft's ships keep their
+      level heading and rise level. No bank is added: the lanes turn
+      only at crossings, where the ship's heading steps to the next leg's.
+    - *Test*: `traffic_flies_level` turns ships at many places and
+      headings (some with a vertical part, as a chord has) and asserts
+      the ship's up is the planet's up within 0.01 degree, its nose is
+      the heading's level part within 0.01 degree, and the turn is a unit
+      quaternion.
+    - *Check*: stills at the same cutscene times before and after
+      (`PBD_INTRO_FROM`, `PBD_INTRO_SHOTS`), a contact sheet; no video
+      (the main session's request).
+
 ## Open questions (recommendations taken, ask only with screenshots)
 
 - Bedroll recipe: 6 fibre (recommended) or fibre and a hide.
