@@ -5336,6 +5336,116 @@ also needs Fire and is a trunk leaf.
         stars are the same quads, the far saucer gains a field row per
         part and is drawn with the near one only during a 1.5 s swap.
 
+54. **Solaria's green is one green (owner, 2026-12-04, looking down from
+    the saucer at 205 s: "the green is also kinda too uniform", and on the
+    trees: "different shades of green on plants usually in real life break
+    this up, maybe normal maps on those billboard[s] would give trees some
+    contrast?").** From 40 to 300 m up over Solaria's farms the meadow, the
+    forest's crowns and the far hillside are one flat saturated lime,
+    broken only by the brown tilled plots and the dark streams.
+    - *Measured* (the Mac, M4 Max, `fast` at `af445d42`, 1600 x 900 point
+      window, `PBD_INTRO_FROM=198 PBD_SHOTS_NO_UI=1 PBD_INTRO_SHOTS` at
+      200, 202, 205, 208, 211, 212 s; Sequoia at 77 to 80 s for the same
+      descent; a script over the stills: the green pixels, hue 55 to 160,
+      saturation over 0.25, and the spread of 40 px block means, the
+      patch-scale variation the eye reads as uniform or not):
+      - Solaria at 205 s (straight down on the farm and its forest): 87 %
+        of the frame green, hue 89 +- 9.6 degrees, saturation 0.88; the
+        block means' hue spread **3.4 degrees** and value spread 0.060. At
+        208 to 212 s (the farm and the hillside): block hue spread 6 to 7
+        degrees, all of it in two or three 10-degree bins.
+      - Sequoia at 77 to 80 s: block hue spread **25 to 34 degrees** over
+        five or six bins (its sod, its sea-green shallows, its rust crowns).
+      - The home planet's grassland is not on the cutscene's route by day;
+        its ground is compared by its tiles (the atlas, each sheet's
+        ground tile's mean): Tenebris draws its three green biomes from
+        three sheets: fields hue 79 degrees value 0.54, jungle 132 degrees
+        value 0.37, swamp 81 degrees value 0.32, a 53-degree spread and a
+        value ratio of 1.7. Solaria draws fields, jungle and swamp all from
+        `verdigris_garden`, whose ground is hue 86, value 0.67, saturation
+        0.79, and its leaves hue 88, saturation 0.79: the ground and the
+        crowns are the same green.
+    - *What makes it uniform* (each part checked in the code):
+      1. **One sheet for three biomes** (`world_looks.ron`: fields, jungle
+         and swamp all `verdigris_garden`), so every green top is the same
+         tile; a top's tile is chosen by its biome's sheet only.
+      2. **One tuft ramp and one plant mean** for the three (`flora_kit`'s
+         `Roster::SOLARIA`: `0x4e8a14, 0x68a81c, 0x88c626` for all three).
+      3. **No per-tree colour**: `tree_tint` (`conifer-shading` D) gives a
+         tree its own value and hue only on a conifer; Solaria's orchard,
+         blossom and parasol crowns are each one green, tree after tree,
+         and their leaf tile is the meadow's hue.
+      4. **No moisture or height in the colour**: nothing in the draw reads
+         where a meadow is drier or wetter; the per-cell jitter is +-6 % of
+         value.
+      5. **The far sphere** is baked from the same sheet's tile mean
+         (`body_albedo`), so from orbit too the land is one lime.
+      - *Not the cause: the billboards' lighting.* The far forest's
+        billboards already take the near model's own normals and
+        root-to-tip shade, baked beside each view (`tree-impostor-depth`,
+        `scatter.ron`'s `tree_impostor_relief` 1.0). Checked on the
+        stills: with the relief set to 0 (the flat card) the far hillside
+        at 211 s is a different picture (a mean change of 27 of 255 a
+        pixel, value 0.59 to 0.47), so the relief is on and lighting the
+        crowns; what it lights is one green crown beside the next. With
+        the sun 35 degrees off the landing's up and the camera looking down
+        with it behind, little of any crown's shade side is in view, near
+        or far. No new normal map is made; the per-tree shade (below)
+        is what breaks the far crowns up, in both tiers alike.
+    - *The plan: Solaria v4, generator 3004.* The variation is the world's
+      own data, decided in one place, `pbd_core::meadows`, and drawn the
+      same in every tier (`lods-share-one-look`):
+      - **Moisture from the biome and the ground.** A meadow's wetness is
+        its biome (fields dry, swamp wetter, jungle wettest), its height
+        over the sea (low ground by the water wetter, the ridges drier) and
+        a broad value noise (520 m and 140 m), ported line for line between
+        Rust and the shader as design 52's `city_noise` is. Its shade is a
+        multiplier on the green, in linear light, between three stops in
+        Solaria's own palette: **dry** yellow-green (the straw end of the
+        lime ramp), the **meadow** itself (one, the tile as drawn), and the
+        **woods'** deeper green; a fine noise (40 m) moves the value +-7 %
+        so neighbouring patches differ.
+      - **Wildflower patches.** In a dry-to-meadow field, where a 90 m
+        noise is high, a whole cell (its own roll, so never a cut cell)
+        draws the sheet's flowered meadow tile (`verdigris_garden` (3,2),
+        lilac and cream flowers), and at range that tile's mean, already
+        in the sheet.
+      - **Every green takes it**: the ground's top and its sod lip, the
+        tufts and blades, the plants' leaves and the trees' crowns (near
+        leaves, mid cards and far billboards, the same function at the
+        same place), and the far sphere's bake (its texel's biome and
+        height). Earth, stone, flowers, fruit and bark keep their colours.
+      - **Each plant its own green.** A tree's crown takes its own value
+        (+-10 %) and hue nudge (+-6 %, toward yellow or toward blue-green)
+        from its seed, `tree_tint`'s own term, on Solaria v4's species;
+        the near model and the far billboard share the seed, so a tree is
+        the same shade in every tier. A tuft or a plant takes its own
+        +-8 % from its seed, as the creatures' coat tints theirs.
+      - **Crops** stay as the farms draw them: six crops and two stages
+        already (`solaria_towns.ron`), which read on the stills; v4 is
+        added to the farms' generators.
+      - *Saves*: no save names a world that is not Tenebris
+        (`planet_gen::worlds`), so no save moves; still, the changed world
+        is a new id beside the old (CLAUDE.md, "Saved games survive every
+        change"): 3003 is carried unchanged and keeps its look (the
+        shade is off for it); 3004 is 3003's ground, cell for cell (its top
+        digest equals 3003's), with `meadows: Some(Meadows::SOLARIA)`, and
+        its own digest test pins the shade over the sphere.
+        `intro_worlds.ron`, `world_looks.ron`, `solaria_towns.ron` and the
+        rings name 3004. Tenebris, Sequoia, Necromoria and Metropoline do
+        not change: the shade and the per-plant tint are off for every
+        generator without `meadows`.
+    - *Where the shader learns it*: `flora_world.w` (spare until now) is
+      one while the live world has meadows. The shader's constants (the
+      stops, the scales, the salts) are held to `pbd_core::meadows`'s by a
+      test, and a test samples the Rust function against values computed
+      from the shader's formula transcribed.
+    - *Check*: stills of the pass at 200, 205, 208 and 211 s and a close
+      crop of a tree stand near and far, before and after, as one contact
+      sheet in `docs/screenshots/intro-engine/`; the green spread
+      re-measured by the same script; the frame cost on the Solaria pass
+      (`--frame-log`, old and new in one sitting).
+
 ## Open questions (recommendations taken, ask only with screenshots)
 
 - Bedroll recipe: 6 fibre (recommended) or fibre and a hide.
