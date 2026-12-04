@@ -270,20 +270,9 @@ fn cut_chunk(
             if proto.height_m < least_m {
                 continue;
             }
-            let texture = match proto.kind {
-                ecumenopolis::Kind::Hab => "metro_hab",
-                _ => "metro_glass",
-            };
             let rot = stand(b.direction, b.axis);
             let at = local(b.direction, b.base_m);
-            silhouette(
-                bufs.entry(texture.to_string()).or_default(),
-                &mut roofs,
-                proto,
-                b,
-                rot,
-                at,
-            );
+            far_silhouette(&mut bufs, &mut roofs, proto, b, rot, at);
         }
         bufs.insert("metro_roof".to_string(), roofs);
         return Some(Cut {
@@ -352,12 +341,26 @@ fn cut_chunk(
 /// four storeys across, eight up).
 const WALL_REPEAT_M: [f32; 2] = [12.0, 24.0];
 
-/// One building's far silhouette into `walls` and `roofs`: its footprint (a
-/// hexagon across its cluster, as wide as its walls stand) lofted from
-/// under its foot to its roof, drawing in at the top as it does (a tower's
-/// crown, a spire's needle). Smooth round the sides, hard at the roof.
-fn silhouette(
-    walls: &mut Buf,
+/// One band of a far silhouette's walls: from the ring before it to its
+/// own height and scale, in `texture`, every `every`th face in the fin
+/// (`tools/art/metropoline_props.py`'s `band`; 0 none).
+struct Band {
+    to_m: f32,
+    scale: f32,
+    texture: &'static str,
+    every: usize,
+}
+
+/// A building's far silhouette into `bufs` (each texture's) and `roofs`:
+/// its footprint (a hexagon across its cluster, as wide as its walls
+/// stand) lofted from under its foot to its roof, drawing in at the top as
+/// it does (a tower's crown, a spire's needle). Smooth round the sides,
+/// hard at the roof. It wears its building's textures as the bake lays
+/// them (design 46: a podium at the foot, glass or hab panels with the
+/// bake's share of fin faces, a crown at the top), so its walls burn at
+/// night as the near building's do; never one texture for the whole.
+fn far_silhouette(
+    bufs: &mut BTreeMap<String, Buf>,
     roofs: &mut Buf,
     proto: ecumenopolis::Prototype,
     b: &Building,
@@ -366,16 +369,30 @@ fn silhouette(
 ) {
     let r = (proto.k as f32 + 0.5) * b.cell_m * 0.86;
     let h = proto.height_m;
-    // (height, radius scale) up the loft
-    let rings: &[(f32, f32)] = match proto.kind {
-        ecumenopolis::Kind::Hab => &[(-b.drop_m, 1.0), (h, 1.0)],
-        ecumenopolis::Kind::Tower => &[(-b.drop_m, 1.0), (h * 0.88, 1.0), (h, 0.72)],
-        ecumenopolis::Kind::Spire => &[
-            (-b.drop_m, 1.0),
-            (h * 0.55, 1.0),
-            (h * 0.62, 0.74),
-            (h * 0.9, 0.7),
-            (h, 0.3),
+    let band = |to_m: f32, scale: f32, texture: &'static str, every: usize| Band {
+        to_m,
+        scale,
+        texture,
+        every,
+    };
+    // the foot's ring, then each band up the loft (the bake's `hab`,
+    // `tower` and `spire` sections, on design 28's shape)
+    let bands: Vec<Band> = match proto.kind {
+        ecumenopolis::Kind::Hab => vec![
+            band(3.0, 1.0, "metro_podium", 0),
+            band(h, 1.0, "metro_hab", 6),
+        ],
+        ecumenopolis::Kind::Tower => vec![
+            band(3.0, 1.0, "metro_podium", 0),
+            band(h * 0.88, 1.0, "metro_glass", 2),
+            band(h, 0.72, "metro_crown", 0),
+        ],
+        ecumenopolis::Kind::Spire => vec![
+            band(6.0, 1.0, "metro_podium", 0),
+            band(h * 0.55, 1.0, "metro_glass", 3),
+            band(h * 0.62, 0.74, "metro_glass", 0),
+            band(h * 0.9, 0.7, "metro_glass", 3),
+            band(h, 0.3, "metro_crown", 0),
         ],
     };
     const SIDES: usize = 6;
@@ -384,9 +401,16 @@ fn silhouette(
         rot * Vec3::new(a.cos() * r * s, y, a.sin() * r * s) + at
     };
     let edge_m = r * 2.0 * (std::f32::consts::PI / SIDES as f32).sin();
-    for w in rings.windows(2) {
-        let ((y0, s0), (y1, s1)) = (w[0], w[1]);
+    let (mut y0, mut s0) = (-b.drop_m, 1.0);
+    for band in &bands {
+        let (y1, s1) = (band.to_m, band.scale);
         for i in 0..SIDES {
+            let texture = if band.every > 0 && i % band.every == 0 {
+                "metro_fin"
+            } else {
+                band.texture
+            };
+            let walls = bufs.entry(texture.to_string()).or_default();
             let first = walls.positions.len() as u32;
             let quad = [
                 corner(i, s0, y0),
@@ -414,13 +438,13 @@ fn silhouette(
                 .indices
                 .extend([first, first + 2, first + 1, first, first + 3, first + 2]);
         }
+        (y0, s0) = (y1, s1);
     }
-    let (y, s) = rings[rings.len() - 1];
-    if s > 0.0 {
+    if s0 > 0.0 {
         let first = roofs.positions.len() as u32;
         let up = rot * Vec3::Y;
         for i in 0..SIDES {
-            let p = corner(i, s, y);
+            let p = corner(i, s0, y0);
             roofs.positions.push(p.to_array());
             roofs.normals.push(up.to_array());
             let q = rot.inverse() * (p - at);
@@ -950,15 +974,22 @@ mod tests {
                 axis: Vec3::X,
                 cell_m: 2.833,
             };
-            let (mut walls, mut roofs) = (Buf::default(), Buf::default());
-            silhouette(
-                &mut walls,
+            let (mut bufs, mut roofs) = (BTreeMap::new(), Buf::default());
+            far_silhouette(
+                &mut bufs,
                 &mut roofs,
                 *proto,
                 &b,
                 Quat::IDENTITY,
                 Vec3::ZERO,
             );
+            let mut walls = Buf::default();
+            for buf in bufs.values() {
+                let first = walls.positions.len() as u32;
+                walls.positions.extend_from_slice(&buf.positions);
+                walls.normals.extend_from_slice(&buf.normals);
+                walls.indices.extend(buf.indices.iter().map(|i| i + first));
+            }
             let top = walls
                 .positions
                 .iter()
@@ -975,7 +1006,7 @@ mod tests {
                 proto.name
             );
             assert!((foot + 2.0).abs() < 1e-3);
-            assert!(walls.positions.len() <= 4 * 6 * 4, "{}", proto.name);
+            assert!(walls.positions.len() <= 5 * 6 * 4, "{}", proto.name);
             for (p, n) in walls.positions.iter().zip(&walls.normals) {
                 let out = Vec3::new(p[0], 0.0, p[2]).normalize();
                 assert!(
@@ -1004,7 +1035,14 @@ mod tests {
         let rows: Vec<PropRow> = ron::from_str(PROPS_RON).expect("the props table");
         let mut textures: Vec<&str> = rows.iter().map(|r| r.texture.as_str()).collect();
         // the far silhouettes' own (`cut_chunk`)
-        textures.extend(["metro_hab", "metro_glass", "metro_roof"]);
+        textures.extend([
+            "metro_hab",
+            "metro_glass",
+            "metro_fin",
+            "metro_podium",
+            "metro_crown",
+            "metro_roof",
+        ]);
         for texture in textures {
             let (albedo, glow) = look_of(texture);
             assert_eq!(albedo, Color::WHITE, "{texture}");
@@ -1016,5 +1054,97 @@ mod tests {
         let shader = include_str!("../../../assets/shaders/field_lit.wgsl");
         assert!(!shader.contains("CITY_DIM"), "no city dimming by distance");
         assert!(!shader.contains("CITY_FAR_SHADE"), "no far shade");
+    }
+
+    /// The share of a wall texture's face whose window burns at night (its
+    /// `_glow` map lit), read off the committed art.
+    fn lit_share(texture: &str) -> f32 {
+        let path = format!(
+            "{}/../../assets/textures/settlement/{texture}_glow.png",
+            env!("CARGO_MANIFEST_DIR")
+        );
+        let img = image::open(&path).expect("a glow map").to_rgb8();
+        let lit = img
+            .pixels()
+            .filter(|p| p.0.iter().copied().max().unwrap_or(0) > 40)
+            .count();
+        lit as f32 / (img.width() * img.height()) as f32
+    }
+
+    /// The lit share of the walls (faces across, over the ground), by area:
+    /// the podium left out, a band at the foot both tiers lay alike whose
+    /// baked plinth reaches below the ground.
+    fn walls_lit<'a>(walls: impl Iterator<Item = ([Vec3; 3], &'a str)>) -> f32 {
+        let (mut area, mut lit) = (0.0, 0.0);
+        let mut shares = BTreeMap::new();
+        for (t, texture) in walls {
+            if matches!(texture, "metro_roof" | "metro_deck" | "metro_podium") {
+                continue;
+            }
+            let n = (t[1] - t[0]).cross(t[2] - t[0]);
+            let centre = (t[0] + t[1] + t[2]) / 3.0;
+            if n.length() < 1e-9 || n.normalize().y.abs() > 0.5 || centre.y < 0.0 {
+                continue;
+            }
+            let share = *shares
+                .entry(texture.to_string())
+                .or_insert_with(|| lit_share(texture));
+            area += n.length() * 0.5;
+            lit += n.length() * 0.5 * share;
+        }
+        lit / area.max(1e-6)
+    }
+
+    /// The far tier wears the near buildings' textures as they lay them
+    /// (design 46, the owner: "these really bright buildings are actually
+    /// missing textures and you are just shading them as solid gold?"): a
+    /// far tower's walls burn as much of their face at night as the baked
+    /// tower's do, not all of it in the glass texture.
+    #[test]
+    fn a_far_silhouette_burns_as_its_building_does() {
+        let parts = read_parts().expect("metropoline_props");
+        let mut off = Vec::new();
+        for (i, proto) in PROTOTYPES.iter().enumerate() {
+            let near = walls_lit(parts[proto.name].iter().flat_map(|(m, texture)| {
+                m.indices.chunks(3).map(move |t| {
+                    (
+                        [0, 1, 2].map(|k| Vec3::from(m.positions[t[k] as usize])),
+                        texture.as_str(),
+                    )
+                })
+            }));
+            let b = Building {
+                lot: 0,
+                direction: Vec3::Y,
+                proto: i,
+                base_m: 0.0,
+                drop_m: 0.0,
+                axis: Vec3::X,
+                cell_m: BAKED_CELL_M,
+            };
+            let mut bufs: BTreeMap<String, Buf> = BTreeMap::new();
+            let mut roofs = Buf::default();
+            far_silhouette(
+                &mut bufs,
+                &mut roofs,
+                *proto,
+                &b,
+                Quat::IDENTITY,
+                Vec3::ZERO,
+            );
+            let far = walls_lit(bufs.iter().flat_map(|(texture, buf)| {
+                buf.indices.chunks(3).map(move |t| {
+                    (
+                        [0, 1, 2].map(|k| Vec3::from(buf.positions[t[k] as usize])),
+                        texture.as_str(),
+                    )
+                })
+            }));
+            eprintln!("{}: near {near:.3} far {far:.3}", proto.name);
+            if (far / near - 1.0).abs() >= 0.15 {
+                off.push(format!("{} far {far:.3} near {near:.3}", proto.name));
+            }
+        }
+        assert!(off.is_empty(), "far walls burn unlike near: {off:?}");
     }
 }

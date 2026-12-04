@@ -505,10 +505,11 @@ now." Written up in the design before code.
 
 ## 46. Metropoline's far towers wear their building's textures (design 46)
 
-- [ ] 46.1 The far silhouette in its building's textures (podium, glass
+- [x] 46.1 The far silhouette in its building's textures (podium, glass
   and fin faces, crown); `a_far_silhouette_burns_as_its_building_does`.
-- [ ] 46.2 Stills of the descent at the same cutscene times, before and
-  after, as one contact sheet.
+- [x] 46.2 Stills of the descent at the same cutscene times, before and
+  after, as one contact sheet
+  (`docs/screenshots/intro-engine/metropoline-far-towers.jpg`).
 - [ ] 46.3 The owner's look at it.
 
 ## 47. Solaria's ragged LOD line, the far forest out of the depth pass (design 47)

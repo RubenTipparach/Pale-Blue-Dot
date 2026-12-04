@@ -4276,6 +4276,25 @@ also needs Fire and is a trunk leaf.
       spires 41 %).
     - *Check*: stills of the descent at the same cutscene times before and
       after, as a contact sheet; no video.
+    - *Checked* (the Mac, M4 Max, the `fast` build, 1600 x 900 points,
+      `PBD_INTRO_FROM=148`, stills from 156.4 to 159 s with
+      `PBD_SHOTS_NO_UI=1`; the same tree built with the old far branch and
+      with the change). The test's walls now burn within 4 % of the near
+      ones (towers 0.32 against 0.33, spires 0.41 against 0.39, habs equal,
+      the podium left out of the count as both tiers lay it alike). In the
+      stills the far ring at the limb, a near-white slab at 157.0 s before,
+      is towers with their fin faces and crowns read one by one after; the
+      ring's luminance falls from a mean of 71 to 49 (90th percentile 188
+      to 145) at 157.0 s and from 71 to 60 at 157.4 s. From 158 s the view
+      is the near tier's, the same in both builds. Stills:
+      `docs/screenshots/intro-engine/metropoline-far-towers.jpg`.
+    - *Left as it is, for the owner's eye*: the near tier itself is bright
+      where its walls are seen edge-on from above at night (158 s), because
+      the glass texture lights 56 % of its face; at the game's 3200 x 1800
+      the windows read, and a 1080p video averages them into a gold field.
+      That is the art's lit share (`metropoline_city_art.py`), a change in
+      how the city looks near and far, so it waits for the owner with these
+      stills rather than being made here.
 
 47. **Solaria's ragged LOD line and its dark blotches (owner, 2026-12-04,
     on the final take over Solaria's farms: "again, we can see this rough
