@@ -8731,7 +8731,19 @@ fn site(bot: &mut Bot, max_s: f32, s: &Sight, out: &mut Intent) -> Status {
                 // Standing still with the piece level or below: the shared
                 // get-out routine (pillar, step, dig up), then replan. Never a
                 // tunnel cut at any height (875486fd dug into hillsides).
-                warn!("showcase: site: still 4 s short of the piece; getting out");
+                let cause = if s.f_offer {
+                    "something in the way it can use (F is offered)"
+                } else if rise < -1.0 {
+                    "the piece is below, in a pit it cannot step into"
+                } else {
+                    "a bank or block in the way the walk does not climb"
+                };
+                warn!(
+                    "BOT_STUCK step=site expected=walk to the piece {off:.1} m off, {rise:.1} m up saw=no movement for 4 s cause={cause}"
+                );
+                think::note(format!(
+                    "stuck on site: expected to reach the piece {off:.1} m off, did not move in 4 s; likely {cause}"
+                ));
                 let alt = s.feet.length() - planet_radius();
                 bot.start_unstick(StuckBy::Held, s, alt);
                 bot.goal = None;
