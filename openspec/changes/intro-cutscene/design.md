@@ -5130,6 +5130,146 @@ also needs Fire and is a trunk leaf.
       after its own in `manifest.ron`); the boats' script keeps its rows
       before the ships' so it does not add to that.
 
+53. **The stars snap between worlds, and the saucer's light jumps (owner,
+    2026-12-04, on take 3).** Two notes on the space legs (62 to 65, 102
+    to 106, 137 to 142, 147 to 151, 173 to 176 and 217 to 222 s):
+    "background stars are snapping, this means that the star skybox is
+    changing position or orientation, that should never happen. background
+    stars should render as a projection behind every other render
+    objects", and "spaceship needs better transition lighting, lighting
+    likes to change abruptly".
+    - *How it was measured.* The take frame by frame (60 fps, 1080p):
+      consecutive frames' star points (small bright maxima, the saucer,
+      the worlds and the bar masked) phase-correlated, a one-frame change
+      of the whole field flagged where the correlation falls below 0.3
+      between frames whose neighbours correlate above 0.5. And a
+      measurement instrument, `PBD_INTRO_TRACE=1` (`intro_trace`, one
+      `INTRO_TRACE` line a frame after the transforms are propagated,
+      changing nothing drawn), on the same build and the same route: the
+      stars' error on screen (each of four probe stars' direction from the
+      eye as drawn, against its direction at infinity in the field's own
+      turn, the camera's position playing no part), and everything that
+      lights the saucer (which copy shows, the key light's direction in the
+      system frame, colour and lux, the exposure, the far copy's colour,
+      the hull lamp, the near copy's sun share) with the saucer's box on
+      the screen, so its brightness is read off the take's pixels in that
+      box.
+    - *The stars: the finding.* The field's turn is right: it is
+      `Now::turn` in every frame of the voyage (design 39), and the trace
+      reads under 0.04 degrees (f32 rounding) between the field's turn and
+      the camera's frame turn through every space leg, hand-over and visit
+      edge. What moves is
+      its centre. The field is a shell of quads 180 km out, and
+      `scene::center_stars` puts its centre on the engine's planet while
+      the eye is within 8 km of it and, past that, 8 km from the eye toward
+      that planet (`STARS_HELD_M`). So in the voyage every star stands up
+      to 2.5 degrees off its true direction (the trace: 2.19 mean, 2.55
+      max after 53 s), the offset set by which way the engine's planet lies
+      from the eye. When the engine's planet changes (a world put in
+      place) or the camera is placed in another frame (a visit's edge) that
+      way changes in one frame and the whole field jumps by up to twice
+      that, while the saucer and the worlds, placed from the camera, stay:
+      the frames the take flags, at 62.38 s (Sequoia put in place,
+      correlation 0.12 between frames that correlate 0.99 either side),
+      66.52 (Sequoia's visit begins), 116.73 (Necromoria's), 175.50 (Solaria
+      put in place), and smaller at the others. The 8 km hold was added
+      so the voyage's eye never leaves the 180 km shell.
+    - *The stars: the change.* The star field is drawn at infinity, a
+      projection behind everything: `stars.wgsl` turns each star's
+      direction by the field's rotation alone and projects it with w = 0,
+      so no translation (the eye's, a rebase's, the shell's centre) enters,
+      and puts it on the far plane (depth 0 in Bevy's reverse-z, which the
+      opaque pass's greater-or-equal test keeps behind every drawn thing).
+      `center_stars` and `STARS_HELD_M` go; the field's transform carries
+      only its turn. The turn is unchanged: the sky clock's in play (the
+      planet's spin, which is the camera's own rotation in the system
+      frame) and, while the cutscene places the camera, `Now::turn`
+      (design 39), so seen from the camera a star stands at its fixed
+      system direction whichever frame the camera is in, and the jerk 39
+      removed cannot return: what moves a star on screen is the camera's
+      rotation alone. Nothing else reads the field's depth (it has no
+      prepass, so `ssr_capture` and the rain splash never saw it).
+    - *The stars: test.* A GPU test runs `stars.wgsl`'s own placement
+      (`star_clip`, sliced from the file) for one view rotation from eyes
+      at the origin, 20,000 km off and inside a visited world's frame, and
+      holds every star's screen place identical and its depth 0; the
+      existing `the_stars_hold_still_across_a_visit_edge` keeps the turn.
+    - *The saucer: the findings* (the trace's steps frame to frame, the
+      box's brightness off the take):
+      1. **Its two copies swap in one frame.** Under 600 m over a world it
+         is the near copy, lit as the terrain is (the field's sun, the
+         sky's fill, the city's glow under it); above, the far copy, lit by
+         the scene's key light alone. The swap is instant, at every visit's
+         climb-out and descent (75.35, 102.14, 122.14, 137.01, 157.40,
+         170.98, 204.39, 217.07 s) and the camp's lift-off (51.39). Leaving
+         a world the near copy's shade side is filled by the sky and the
+         city, the far copy's is black: at 170.9 s the box goes from 44 to
+         7 (of 255) in one frame, the pale teal hull to a silhouette with
+         its rim lamps. That is the owner's "lit to dark".
+      2. **The sun's share steps.** Out of and into a world's shadow the
+         share of the star the far copy takes (`sun_on_saucer_rgb`, right
+         for where it is) runs 0 to 1 in 0.12 to 0.6 s as the route crosses
+         the terminator fast: 58.8 s (0 to 0.95 in 0.6 s), 155.26 (0.17 to 0
+         in 0.13 s), 172.37 (0 to 0.19 in 0.1 s).
+      3. **The key light jumps.** Its direction is the star from the
+         parked camera in a space leg, the sky clock's sun in a visit and
+         near home, and between systems the next system's star: steps of
+         3 to 8 degrees at each visit's edge (66.57, 106.67, 116.82,
+         141.23, 185.85, 220.69 s) and a whole flip, 180 degrees with the
+         colour and lux of the other star, at each change of system (111.56,
+         146.45, 180.65 s: the facing side goes from lit, +1, to unlit, -1,
+         in a frame).
+      4. **The far copy's colour lags its light by a frame.** It is set
+         from the key light's lux so the two cancel (design 31), but
+         `shade_saucer` is not ordered after `intro_worlds::place`, which
+         sets the lux: at 111.56, 146.45 and 180.65 s the lux steps and the
+         colour follows a frame later (one frame of 0.73 or 1.36 times the
+         brightness).
+      The exposure never moves (0.0010 throughout), and nothing else
+      steps.
+    - *The saucer: the change* (render side only; nothing saved changes):
+      - The copies cross-fade over `SAUCER_SWAP_S`, 1.5 s, through the
+        screen-door mask the engine's cross-fades use (`CrossFaded`,
+        `townsfolk` 15.3): the share of the far copy runs linearly in
+        time toward 1 above 600 m and toward 0 under it, the near copy
+        keeping the pixels the far one does not, both drawn while it runs.
+        For that the far copy is field-lit too, in a new plain mode
+        (`field_light::SceneLit`, its row's `look.x` -1): Bevy's own
+        picture of it (the key light, the hull lamp) exactly as today,
+        only taking the field's fades. Its colour is now set on its
+        field-lit material's base.
+      - The far copy's sun share eases toward the share where it is, with
+        a time constant of `SAUCER_EASE_S`, 0.4 s: a step in it becomes a
+        ramp of about a second and a half, and an eclipse's own ramp is
+        kept, a little later.
+      - While the voyage places the camera, the key light's direction and
+        colour ease toward what the cutscene sets them to with the same
+        time constant (`intro::ease_key_light`, after every writer and
+        before the transforms propagate): a visit's edge is a turn of a
+        few degrees over a second, a change of system the light swinging
+        round to the next star over about a second and a half. Its lux is
+        not eased: the far copy's colour cancels it, and the cabin's seal
+        must stay a cut. Outside the voyage (the camp, the cabin, play) it
+        is set as it was.
+      - `shade_saucer` runs after the key light is eased, so its colour
+        and the lux it cancels are the same frame's.
+      - The saucer stays lit by the system's real sun: the share past the
+        world and its air and the star's colour and direction are the
+        ones it had, only reached over time.
+    - *Tests.* The swap share moves linearly and takes `SAUCER_SWAP_S`
+      either way; an eased value never steps by more than its time
+      constant allows in a frame however far its target jumps, and
+      arrives; a 180-degree flip of the key light's target turns it no
+      more than the ease allows per frame and arrives; a `SceneLit` root's
+      meshes get rows whose `look.x` is -1 and `field_lit.wgsl` draws them
+      as Bevy's picture.
+    - *Proof.* A new take (renamed binary, `--window-match`, OBS quit
+      after) scanned as above: the field's one-frame changes in the space
+      legs and at every hand-over gone, the trace's star error 0 to
+      rounding; the saucer's box brightness with no frame-to-frame step
+      at the swaps, the eclipses and the system changes; before and after
+      stills at the swaps and a hand-over.
+
 ## Open questions (recommendations taken, ask only with screenshots)
 
 - Bedroll recipe: 6 fibre (recommended) or fibre and a hide.
