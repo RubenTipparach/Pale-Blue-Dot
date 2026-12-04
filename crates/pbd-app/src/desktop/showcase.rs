@@ -28,6 +28,7 @@ pub mod control;
 pub mod file;
 pub mod path;
 pub mod think;
+mod build;
 
 use super::digging::{self, Aim};
 use super::menu::Screen;
@@ -5169,6 +5170,7 @@ fn run(
         Act::Repair => station(bot, Material::Workbench, REPAIR, 1, s, out),
         Act::UseAt(name) => use_at(bot, name, s, out),
         Act::Site(max_s) => site(bot, *max_s, s, out),
+        Act::Build(goal) => build::act(bot, goal, s, out),
         Act::Basin(max_s) => basin(bot, *max_s, s, out),
         Act::Deposit => deposit(bot, s, out),
         Act::Fell(cell) => fell(bot, *cell, s, out),

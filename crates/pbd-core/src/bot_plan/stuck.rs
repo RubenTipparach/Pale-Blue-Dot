@@ -22,6 +22,9 @@ pub enum Detector {
     PromptMismatch,
     NoChange,
     ResourceShort,
+    /// The world reached a state the plan's order did not: a piece built
+    /// ahead of an earlier planned one.
+    OffPlan,
 }
 
 impl Detector {
@@ -33,6 +36,7 @@ impl Detector {
             Detector::PromptMismatch => "prompt-mismatch",
             Detector::NoChange => "no-change",
             Detector::ResourceShort => "resource-short",
+            Detector::OffPlan => "off-plan",
         }
     }
 }

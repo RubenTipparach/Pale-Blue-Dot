@@ -200,3 +200,14 @@ fn a_prompt_other_than_the_predicted_one_is_a_mismatch() {
         Detector::PromptMismatch
     );
 }
+
+#[test]
+fn every_built_piece_predicts_the_build_prompt_and_a_dig_none() {
+    for s in &plan_with(None).steps {
+        match s.act {
+            Act::Build { .. } => assert_eq!(s.expect.prompt.as_deref(), Some(BUILD_PROMPT)),
+            Act::Dig { .. } => assert_eq!(s.expect.prompt, None),
+            _ => {}
+        }
+    }
+}

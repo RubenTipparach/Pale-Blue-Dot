@@ -175,6 +175,10 @@ pub struct SiteJob<'a> {
     pub allowance: Option<&'a Allowance>,
 }
 
+/// The F prompt's key a site's built piece offers (`interact.rs`,
+/// `Act::Build`'s verb).
+pub const BUILD_PROMPT: &str = "interact.act.build";
+
 /// The pickaxe a dig piece is struck with.
 pub const PICKAXE: &str = "pickaxe";
 
@@ -326,7 +330,9 @@ pub fn plan_site(job: &SiteJob) -> Result<Plan, PlanError> {
             n: 0,
             act,
             expect: Expect {
-                prompt: None,
+                // A built piece is struck with F held, which offers
+                // `interact.act.build`; a dig piece is struck with the pick.
+                prompt: (!part.dug()).then(|| BUILD_PROMPT.to_string()),
                 built: Some(p.id()),
                 tool: Some(tool),
             },

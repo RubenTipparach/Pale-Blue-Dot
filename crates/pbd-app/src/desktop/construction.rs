@@ -1289,8 +1289,17 @@ pub fn strike(
     {
         *r = target.as_ref().and_then(|t| t.held);
     }
+    // The aimed piece, F's act on it and its refusal, for a `Build` plan's
+    // watch (`bot-pathfinding` design 4.0b).
+    super::bot_build::saw_target(target.as_ref().map(|t| {
+        (t.piece.id(), t.act.row().verb, t.held.map(|h| h.key()))
+    }));
     let want = BOT_WANT.lock().ok().and_then(|w| *w);
-    tick.1 = if !due || !BOT_SITE.load(std::sync::atomic::Ordering::Relaxed) {
+    // A `Build(goal)` bot works its plan's own next piece, never the
+    // nearest one (`bot-pathfinding` design 4.0).
+    tick.1 = if let Some(planned) = super::bot_build::plan_next() {
+        Some(planned)
+    } else if !due || !BOT_SITE.load(std::sync::atomic::Ordering::Relaxed) {
         tick.1
     } else if let (true, Some(want)) = (on_foot, want) {
         // What the refusal asks for first, anywhere on the site, nearest.

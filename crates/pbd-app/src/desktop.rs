@@ -52,6 +52,7 @@ mod scene;
 mod scroll_list;
 mod sea_gather;
 mod ship_builder;
+mod bot_build;
 mod showcase;
 mod slots;
 // Advanced smelting's stations drawn (`advanced-smelting`).
@@ -2626,6 +2627,7 @@ pub fn run(args: &[String]) {
             (
                 survival_kit::give_kit,
                 survival_kit::give_yard_kit,
+                bot_build::plan_and_watch,
                 survival_kit::give_intro,
                 survival_kit::lay_weapons,
             )

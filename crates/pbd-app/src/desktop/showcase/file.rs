@@ -287,6 +287,12 @@ pub enum Act {
     /// compass ticks, look at it and hold F; a piece F will not take is dug
     /// with the tool in hand (a shipyard's basin), then F again.
     Site(f32),
+    /// Plan a whole job up front and do it step by step (`bot-pathfinding`
+    /// design 4.0): `Build("shipyard")` plans the site near from the game's
+    /// rules, writes the numbered plan, takes the test allowance's requests
+    /// (`PBD_BOT_ALLOWANCE`), then builds by F and the pick; anything the
+    /// plan did not predict stops it with a `BOT_STUCK` diagnosis.
+    Build(String),
     /// Level the ground a shipyard is to stand on (`raise` fills the cells
     /// under the shore's band with the block in hand, `lower` digs the
     /// cells over it with the tool in hand), cell by cell, as a player
