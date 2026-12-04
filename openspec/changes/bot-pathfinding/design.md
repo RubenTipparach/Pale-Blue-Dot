@@ -457,3 +457,22 @@ layer, so the stall detector fired.
   only for a piece no dry stand reaches.
 - Tests: `a_route_into_water_stops_at_the_surface_and_swims_a_layer_at_a_time`,
   `a_dry_stand_is_taken_over_one_in_water`.
+
+### 9.2 The last layer: to the cell's middle (found 2026-12-04)
+
+The next stop after 9.1 was a layer over the basin floor:
+`from 1326163490/139 into 1326163490/138`. Measured with `PBD_WALK_TRACE`:
+the walker was not treading or floating (eyes under, not grounded,
+velocity zero). It was at rest a layer up, its footprint (0.3 m round
+the axis) on the higher step at the cell's edge. The walker's support is
+the highest floor under its footprint, so a body at a cell's edge stands
+on the edge's step. The swim within a cell let go of steering, so it never
+moved off that step.
+
+Fix in the walk, not the plan: a swim down or up within a cell first
+steers to the cell's middle (W toward it until within 0.4 m), then sinks
+or rises. The plan's block stays where the bot will be: the cell's middle
+at that layer. The treading rule (`walking::treads`: only from a grounded
+wade, and only while the bed is within the wading depth) does not apply in
+the basin's 5 layers of water, so the route model's stand on the flooded
+floor is a place the walker can hold.

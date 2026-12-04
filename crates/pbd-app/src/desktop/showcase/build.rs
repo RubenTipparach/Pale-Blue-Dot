@@ -213,7 +213,15 @@ fn follow(
     // A swim down or up in one cell (bot-pathfinding 9): no way along the
     // ground, so no W. The walker has no buoyancy, so a swimmer sinks a layer
     // with Space let go, and rises one with it held.
+    // To the cell's middle first: the body's footprint rests on the higher
+    // step at a cell's edge, and from there it never sinks the last layer
+    // (`yard-cp`, at rest a layer over the basin floor).
     if next.0 == here.0 {
+        let off = tangent(at - s.feet, s.up);
+        if off.length() > 0.4 {
+            bot.steer(s, out, off, 0.0);
+            out.held.insert(bevy::prelude::KeyCode::KeyW);
+        }
         if next.1 > here.1 {
             out.held.insert(bevy::prelude::KeyCode::Space);
         }
