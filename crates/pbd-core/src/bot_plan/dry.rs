@@ -427,6 +427,41 @@ fn pass(
     (out, first_unrouted, stand_at)
 }
 
+/// What the bot may dig on a site (bot-pathfinding 9.4): in the cells of
+/// any of the site's pieces, only the blocks that are the site's own dig
+/// pieces (a basin's `Dig`, the bank's `SeaCut`). Anything else there is the
+/// site's ground (a bank, a coping, a floor's bed), and a hole in it can let
+/// the sea in before the plan cuts the bank: the old reactive tunnelling dug
+/// a shaft in a bank cell of `yard-cp` and flooded the basin.
+#[derive(Clone, Debug, Default)]
+pub struct DigGuard {
+    cells: BTreeSet<u32>,
+    digs: BTreeSet<Block>,
+}
+
+impl DigGuard {
+    pub fn of<'p>(pieces: impl IntoIterator<Item = &'p Piece>) -> Self {
+        use crate::building::Shape;
+        let mut out = Self::default();
+        for p in pieces {
+            out.cells.extend(p.shape.cells());
+            if let Shape::Yard {
+                cell, layer, part, ..
+            } = p.shape
+                && part.dug()
+            {
+                out.digs.insert((cell, layer));
+            }
+        }
+        out
+    }
+
+    /// Whether the bot may dig `block`.
+    pub fn may_dig(&self, block: Block) -> bool {
+        !self.cells.contains(&block.0) || self.digs.contains(&block)
+    }
+}
+
 /// The stand the dry run chose for each piece step, by step number: where
 /// the act walks before it strikes.
 pub fn stands(
@@ -886,5 +921,31 @@ mod stand_clear_tests {
             &world,
         );
         assert_eq!(stands[&1], (5, 10));
+    }
+
+    /// bot-pathfinding 9.4: on a site, only its dig pieces may be dug; a
+    /// bank cell beside the basin is refused, and ground off the site is not
+    /// the guard's.
+    #[test]
+    fn the_bot_digs_only_the_sites_dig_pieces() {
+        use crate::building::shipyard::Part;
+        let yard = |cell, across, layer, part| {
+            Piece::new(
+                "stone",
+                Shape::Yard {
+                    cell,
+                    across,
+                    layer,
+                    part,
+                },
+            )
+        };
+        let dig = yard(10, 10, 140, Part::Dig);
+        let wall = yard(10, 11, 140, Part::DockWall);
+        let guard = DigGuard::of([&dig, &wall]);
+        assert!(guard.may_dig((10, 140)), "the basin's own dig");
+        assert!(!guard.may_dig((10, 139)), "under the dig: the floor's bed");
+        assert!(!guard.may_dig((11, 144)), "the bank cell by the dock wall");
+        assert!(guard.may_dig((50, 144)), "off the site");
     }
 }

@@ -56,17 +56,40 @@ pub(super) fn act(bot: &mut Bot, goal: &str, s: &Sight, out: &mut Intent) -> Sta
     }
     // The dry run's stand for the step: walked to by the planned route,
     // block by block, before the strike.
-    if let Some(stand) = crate::desktop::bot_build::plan_stand_block()
+    let stand = crate::desktop::bot_build::plan_stand_block();
+    if let Some(stand) = stand
         && let Some(st) = follow(bot, s, out, stand)
     {
         return st;
     }
-    match site(bot, f32::MAX, s, out) {
+    let status = site(bot, f32::MAX, s, out);
+    // At the plan's stand the strike only looks and presses F: the site
+    // act's own walking and jumping moved the bot off its stand (in the
+    // basin it swam the body back up a layer each time; bot-pathfinding 9.5).
+    if stand.is_some() {
+        strike_only(out);
+    }
+    match status {
         // The site act stops when the game ticks no piece near; the plan
         // decides when the job is done.
         Status::Done => Status::Running,
         other => other,
     }
+}
+
+/// Keep only the look, F and the work stroke: no walking, no jumping.
+fn strike_only(out: &mut Intent) {
+    use bevy::prelude::KeyCode;
+    for k in [
+        KeyCode::KeyW,
+        KeyCode::KeyA,
+        KeyCode::KeyS,
+        KeyCode::KeyD,
+        KeyCode::Space,
+    ] {
+        out.held.remove(&k);
+    }
+    out.taps.retain(|k| *k != KeyCode::Space);
 }
 
 /// The bot's feet as a block: its cell and layer.
@@ -187,13 +210,14 @@ fn follow(
     let next = *path.get(i + 1).unwrap_or(&stand);
     if (bot.act_s % 2.0) < s.dt * 1.5 {
         bevy::log::info!(
-            "BOT_ROUTE at {}/{} next {}/{} stand {}/{}",
+            "BOT_ROUTE at {}/{} next {}/{} stand {}/{} centre-alt {:.2}",
             here.0,
             here.1,
             next.0,
             next.1,
             stand.0,
-            stand.1
+            stand.1,
+            s.feet.length() - planet_radius()
         );
     }
     let dir = pbd_core::cell_key::key_direction(next.0)?;

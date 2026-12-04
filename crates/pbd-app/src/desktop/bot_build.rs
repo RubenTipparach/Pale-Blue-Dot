@@ -110,6 +110,41 @@ fn route_pieces_for(
 }
 
 /// The built pieces for the walk's route, as the plan last saw them.
+/// What the bot may dig on the sites near (bot-pathfinding 9.4), made from
+/// every site's pieces each frame the sites are read.
+static DIG_GUARD: Mutex<Option<std::sync::Arc<pbd_core::bot_plan::dry::DigGuard>>> =
+    Mutex::new(None);
+
+/// Whether the bot may dig `block`: no site's ground but its dig pieces.
+pub fn may_dig(block: pbd_core::bot_plan::dry::Block) -> bool {
+    DIG_GUARD
+        .lock()
+        .ok()
+        .and_then(|g| g.as_ref().map(|g| g.may_dig(block)))
+        .unwrap_or(true)
+}
+
+/// Publish the dig guard for every site's pieces.
+pub fn guard_digs(sites: Option<Res<pbd_app::construction::Sites>>, mut seen: Local<usize>) {
+    let Some(sites) = sites else {
+        return;
+    };
+    let n: usize = sites.by_id.values().map(|s| s.charted.len()).sum();
+    if n == *seen {
+        return;
+    }
+    *seen = n;
+    let guard = pbd_core::bot_plan::dry::DigGuard::of(
+        sites
+            .by_id
+            .values()
+            .flat_map(|s| s.charted.iter().map(|(_, p)| p)),
+    );
+    if let Ok(mut g) = DIG_GUARD.lock() {
+        *g = Some(std::sync::Arc::new(guard));
+    }
+}
+
 pub fn route_pieces() -> std::sync::Arc<pbd_core::bot_plan::dry::PieceBlocks> {
     ROUTE_PIECES
         .lock()

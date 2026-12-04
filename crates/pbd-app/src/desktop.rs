@@ -2628,6 +2628,7 @@ pub fn run(args: &[String]) {
                 survival_kit::give_kit,
                 survival_kit::give_yard_kit,
                 bot_build::plan_and_watch,
+                bot_build::guard_digs,
                 survival_kit::give_intro,
                 survival_kit::lay_weapons,
             )

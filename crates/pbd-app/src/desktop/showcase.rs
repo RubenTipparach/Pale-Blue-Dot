@@ -4809,6 +4809,25 @@ fn apply(bot: &mut Bot, hands: &mut Hands, w: &World, pending: &mut PendingClick
     }
     // The work stroke goes to the button of the hand in use; a switch of
     // hands lets the other button up first.
+    // Never a dig into a site's ground but its own dig pieces
+    // (bot-pathfinding 9.4): the stroke at such a block is dropped.
+    if (out.lmb || out.lmb_tap)
+        && let Some(aim) = w.aim.target
+        && !super::bot_build::may_dig((aim.dig.cell, aim.dig.layer as u16))
+    {
+        out.lmb = false;
+        out.lmb_tap = false;
+        // The plan never asks for one: a dropped stroke is a bot bug, said
+        // as a stall's diagnosis (once a second while it lasts).
+        static SAID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let now = w.time.elapsed_secs() as u64;
+        if SAID.swap(now, std::sync::atomic::Ordering::Relaxed) != now {
+            warn!(
+                "BOT_STUCK step=dig detector=off-plan expected=\"a stroke only at a site's dig piece\" observed=\"a stroke at {}/{}, site ground\" cause=\"an act aimed its work stroke off the plan; the stroke was dropped\"",
+                aim.dig.cell, aim.dig.layer
+            );
+        }
+    }
     let work = if out.work_right {
         MouseButton::Right
     } else {

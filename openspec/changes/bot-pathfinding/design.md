@@ -491,3 +491,35 @@ high, so on the floor at 138 it thought it was at 139 and waited to sink.
 Fix: `feet_layer` takes the centre's altitude less `HALF_HEIGHT`
 (`the_feet_layer_is_read_at_the_feet_not_the_centre`). The swim centring of
 9.2 stays: it is right on its own, but it was not this stop's cause.
+
+### 9.4 The bot digs only a site's dig pieces (found 2026-12-04)
+
+`yard-cp`'s basin is flooded. Traced in its journal: the basin cells were
+dug dry; then, at about 5627 s of world time, the bot dug a shaft straight
+down in a bank cell beside the basin (1326155299, layers 144 to 140), a
+cell the plan only stands in, and in the same ticks `water:flow` filled the
+basin from it. The game let no water in early: water ran into an opening
+below the sea, as it does. The shaft was the bot's (the old reactive
+tunnelling).
+
+Guard: `dry::DigGuard` (every site's pieces' cells; only their `Dig` and
+`SeaCut` blocks may be dug there), published by `bot_build::guard_digs` and
+applied where the bot's work stroke is pressed: a stroke whose aimed block
+it refuses is dropped. Off a site nothing changes. Test:
+`the_bot_digs_only_the_sites_dig_pieces`. Whether a player may dig a yard's
+bank before the cut is the owner's (raised separately).
+
+### 9.5 At the stand the strike does not walk (found 2026-12-04)
+
+Measured with a footprint trace and the route's own altitude: the walker
+was right every time (on the basin's terrain bed at -6.985 m, 7 m of
+water, no piece under it, not treading), and `feet_layer` read it right.
+The body bobbed: each time it reached the floor at its stand, the
+`Build` act handed over to the older `site` act, whose own walk ("route
+blocked at a cell 1.7 m off; planning round it") swam and jumped toward
+the piece, lifting the body back a layer at about 1.9 m/s, so the route
+found the bot off its stand and the progress check fired.
+
+Fix: at the plan's stand, what the `site` act asks for is kept to the
+look, F and the work stroke (`strike_only`): the plan says where the bot
+is when it strikes, and nothing else moves it there.
