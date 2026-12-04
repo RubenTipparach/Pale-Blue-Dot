@@ -578,11 +578,14 @@ now." Written up in the design before code.
 
 ## 51. Metropoline's city lands as the trees do (design 51)
 
-- [ ] 51.1 Sets: planned for the eye, laid whole and held, landed in one
-  frame with one timed dissolve; the set before stands meanwhile;
-  `a_set_lands_whole`.
-- [ ] 51.2 A hand-over spawned with its cross-fade at 0;
-  `a_hand_over_is_never_drawn_whole`.
-- [ ] 51.3 Frame-by-frame counts 150 to 162 s before and after (bare
-  area, buildings popping), the frame cost, stills at 157.0 and 157.4 s.
+- [x] 51.1 Sets: planned for the eye, landed whole; the set before stands
+  meanwhile; laid ahead round the point under the eye; spawned hidden a
+  few a frame; `a_set_lands_whole`.
+- [x] 51.2 A hand-over that keeps one of the two whole, spawned hidden;
+  `a_hand_over_is_never_a_hole`.
+- [x] 51.2a The far loft's roof the bake's size; `a_far_roof_is_its_bakes_size`.
+- [x] 51.3 Counts 150 to 162 s before and after (chunks not drawn, bare
+  ground on the stills; the 60 fps pop count found unusable and said so),
+  the frame cost, stills at 157.0 and 157.4 s
+  (`docs/screenshots/intro-engine/metropoline-city-lands-in-sets.jpg`).
 - [ ] 51.4 The owner's look at it.

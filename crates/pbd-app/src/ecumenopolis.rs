@@ -11,7 +11,7 @@
 //! (`Faded`); every chunk goes on a switch of world. Lit as the terrain is,
 //! its windows burning at night (`GlowsAtNight`). Nothing here is saved.
 
-use crate::field_light::{CrossFaded, Faded, GlowsAtNight, LitByField, LitLikeTerrain};
+use crate::field_light::{Faded, GlowsAtNight, LitByField, LitLikeTerrain};
 use crate::models::BakeMesh;
 use crate::planet::lattice::Lattice;
 use crate::planet::{PlanetRenderFrame, generator_version, planet_radius, terrain_config};
@@ -45,6 +45,9 @@ const FADE_S: f32 = 0.8;
 const LOOK_S: f32 = 0.25;
 /// Chunks laid on threads at once.
 const IN_FLIGHT: usize = 6;
+/// Laid chunks spawned hidden a frame, at most (design 51: their meshes'
+/// upload spread over frames, never a thousand in the landing's).
+const STAGE_PER_FRAME: usize = 8;
 /// The cell the buildings are baked on, m.
 const BAKED_CELL_M: f32 = 2.833;
 /// The far city at night, drawn by the terrain pass past the chunks
@@ -106,13 +109,17 @@ pub struct ChunkRoot {
     leaving: bool,
     /// In a near and far hand-over ([`Swap`]): its fade is the swap's.
     swapping: bool,
+    /// Laid and spawned hidden, waiting for its set to land (design 51):
+    /// its meshes go up to the GPU as it is laid, not all in the landing's
+    /// frame, and its fade waits.
+    staged: bool,
 }
 
 /// A chunk's near and far meshes handing over in one place (design 29: the
-/// owner's "buildings popping in and out"): the coming one and the leaving
-/// one drawn through the same screen-door mask, complementary
-/// ([`CrossFaded`]), so together they draw every pixel once. It starts when
-/// the coming one is laid and runs over [`FADE_S`]; then the leaving one
+/// owner's "buildings popping in and out"): the coming one fades in while
+/// the leaving one stands whole, then the leaving one fades out behind it
+/// ([`hand_over`], design 51), so one of them is always drawn whole. It
+/// starts when its set lands and runs over [`FADE_S`]; then the leaving one
 /// goes. A fade is a moment in time, never a band of distance.
 struct Swap {
     coming: Entity,
@@ -163,9 +170,38 @@ pub struct City {
     since: f32,
     /// The near and far hand-overs running.
     swaps: Vec<Swap>,
-    /// Near chunks out of reach kept standing until their far silhouettes
-    /// are laid to take over from them.
-    out: std::collections::BTreeSet<Key>,
+    /// The set being laid (design 51): planned for the eye, held until all
+    /// of it is laid, then landed in one frame.
+    plan: Option<Plan>,
+    /// Chunks laid and spawned hidden, not yet shown, by tier (true far)
+    /// and key: the set's, and those laid ahead round the point under the
+    /// eye so a set coming down on the city finds them laid (design 51).
+    cache: BTreeMap<(bool, Key), Entity>,
+    /// Cuts laid on threads, waiting their turn to be spawned hidden, a few
+    /// a frame ([`STAGE_PER_FRAME`]).
+    laid: Vec<(bool, Key, Cut)>,
+}
+
+/// A set of the city, as the terrain's sets carry Sequoia's trees (design
+/// 51, the owner: "why aren't buildings on this planet working the same way
+/// TREES worked on Sequoia"): each chunk in reach and the tier that draws
+/// it, and the cuts it needs, laid and held, not shown. While it is laid
+/// the set before stands untouched; it lands whole ([`land`]).
+#[derive(Default)]
+struct Plan {
+    near: std::collections::BTreeSet<Key>,
+    far: std::collections::BTreeSet<Key>,
+    /// The cuts it needs (true far): the chunks no tier stands with yet.
+    need: Vec<(bool, Key)>,
+}
+
+impl City {
+    /// Every cut of the set laid: it may land.
+    fn ready(&self) -> bool {
+        self.plan
+            .as_ref()
+            .is_some_and(|p| p.need.iter().all(|n| self.cache.contains_key(n)))
+    }
 }
 
 fn canonical(p: crate::planet::lattice::LatticePoint) -> pbd_core::cell_key::Address {
@@ -418,7 +454,10 @@ fn far_silhouette(
     rot: Quat,
     at: Vec3,
 ) {
-    let r = (proto.k as f32 + 0.5) * b.cell_m * 0.86;
+    // the hexagon of the bake's outline's area: the cluster's own reach
+    // (design 51: at 0.86 of it the far roofs were a quarter smaller and
+    // the far city lighter from above than the near one)
+    let r = (proto.k as f32 + 0.5) * b.cell_m;
     const SIDES: usize = 6;
     let corner = |i: usize, s: f32, y: f32| {
         let a = std::f32::consts::TAU * (i % SIDES) as f32 / SIDES as f32;
@@ -590,13 +629,14 @@ fn spawn_chunk(world: &mut World, cut: Cut, swapping: bool) -> Entity {
             ChunkRoot {
                 leaving: false,
                 swapping,
+                staged: false,
             },
             TownRoot,
             LitByField,
             LitLikeTerrain,
             GlowsAtNight,
-            // a hand-over's fade is its meshes' own; else it fades in
-            Faded(if swapping { 0.0 } else { 1.0 }),
+            // it fades in, by itself or as a hand-over's first half
+            Faded(1.0),
             Transform::from_translation(frame),
             Visibility::default(),
         ))
@@ -628,6 +668,123 @@ fn spawn_chunk(world: &mut World, cut: Cut, swapping: bool) -> Entity {
     root
 }
 
+/// Spawn a laid chunk hidden, waiting for its set (design 51).
+fn stage(world: &mut World, cut: Cut) -> Entity {
+    let root = spawn_chunk(world, cut, false);
+    if let Some(mut r) = world.get_mut::<ChunkRoot>(root) {
+        r.staged = true;
+    }
+    world.entity_mut(root).insert(Visibility::Hidden);
+    root
+}
+
+/// A hand-over's two fades at `share` of its time (design 51): the coming
+/// chunk fades in over the first half while the one it replaces stands
+/// whole, and that one fades out over the second half behind it, whole. One
+/// of the two is always drawn whole, so the ground never shows through
+/// where their shapes differ, as it did when the two dissolved through
+/// complementary halves of one mask. `Faded` shares, 0 whole and 1 gone.
+fn hand_over(share: f32) -> (f32, f32) {
+    let share = share.clamp(0.0, 1.0);
+    ((1.0 - 2.0 * share).max(0.0), (2.0 * share - 1.0).max(0.0))
+}
+
+/// Land a set (design 51): every cut of it spawned in this one frame, each
+/// over what it replaces by the timed cross-fade (a near chunk over its far
+/// silhouettes, or those over a near chunk leaving), a chunk with nothing
+/// under it fading in, and every chunk the set no longer holds fading out,
+/// all over the same [`FADE_S`]. The set before stood untouched until now.
+fn land(world: &mut World, plan: Plan) {
+    // a chunk whose other tier is still fading in waits for the next set:
+    // a hand-over starts from a chunk drawn whole, never from one half in
+    let mut deferred = std::collections::BTreeSet::new();
+    for (far, key) in plan.need {
+        let other = {
+            let city = world.resource::<City>();
+            if far {
+                city.shown.get(&key).copied()
+            } else {
+                city.far_shown.get(&key).copied()
+            }
+        };
+        if let Some(e) = other
+            && world
+                .get::<ChunkRoot>(e)
+                .is_some_and(|r| !r.swapping && !r.leaving)
+            && world.get::<Faded>(e).is_some_and(|f| f.0 > 0.0)
+        {
+            deferred.insert((!far, key));
+            continue;
+        }
+        let Some(root) = world.resource_mut::<City>().cache.remove(&(far, key)) else {
+            continue;
+        };
+        // what it takes over from: the other tier's chunk in its place
+        let over = {
+            let mut city = world.resource_mut::<City>();
+            if far {
+                city.shown.remove(&key)
+            } else {
+                city.far_shown.remove(&key)
+            }
+        };
+        if let Some(mut r) = world.get_mut::<ChunkRoot>(root) {
+            r.staged = false;
+            r.swapping = over.is_some();
+        }
+        world.entity_mut(root).insert(Visibility::Inherited);
+        // MEASUREMENT (design 50): `PBD_CITY_TIER_ONLY=near|far` hides the
+        // other tier, to see which draws what at the seam
+        if let Ok(only) = std::env::var("PBD_CITY_TIER_ONLY")
+            && (only == "near") == far
+        {
+            world.entity_mut(root).insert(Visibility::Hidden);
+        }
+        {
+            let mut city = world.resource_mut::<City>();
+            if far {
+                city.far_shown.insert(key, root);
+            } else {
+                city.shown.insert(key, root);
+            }
+        }
+        if let Some(leaving) = over {
+            world.resource_mut::<City>().swaps.push(Swap {
+                coming: root,
+                leaving,
+                share: 0.0,
+            });
+            if let Some(mut r) = world.get_mut::<ChunkRoot>(leaving) {
+                r.swapping = true;
+            }
+        }
+    }
+    // what the set no longer holds fades out with the landing
+    let mut city = world.resource_mut::<City>();
+    let gone: Vec<Entity> = {
+        let near: Vec<Key> = city
+            .shown
+            .keys()
+            .copied()
+            .filter(|k| !plan.near.contains(k) && !deferred.contains(&(false, *k)))
+            .collect();
+        let far: Vec<Key> = city
+            .far_shown
+            .keys()
+            .copied()
+            .filter(|k| !plan.far.contains(k) && !deferred.contains(&(true, *k)))
+            .collect();
+        let mut gone: Vec<Entity> = near.iter().filter_map(|k| city.shown.remove(k)).collect();
+        gone.extend(far.iter().filter_map(|k| city.far_shown.remove(k)));
+        gone
+    };
+    for e in gone {
+        if let Some(mut root) = world.get_mut::<ChunkRoot>(e) {
+            root.leaving = true;
+        }
+    }
+}
+
 /// Keep the city round the eye while the live world is an ecumenopolis.
 pub fn sync(world: &mut World) {
     if !world.contains_resource::<City>() {
@@ -649,7 +806,9 @@ pub fn sync(world: &mut World) {
         city.far_shown.clear();
         city.queue.clear();
         city.swaps.clear();
-        city.out.clear();
+        city.plan = None;
+        city.cache.clear();
+        city.laid.clear();
         let mut roots = world.query_filtered::<Entity, With<ChunkRoot>>();
         let all: Vec<Entity> = roots.iter(world).collect();
         for e in all {
@@ -664,7 +823,7 @@ pub fn sync(world: &mut World) {
     let mut roots = world.query::<(Entity, &ChunkRoot, &mut Faded)>();
     let mut gone = Vec::new();
     for (entity, root, mut faded) in roots.iter_mut(world) {
-        if root.swapping {
+        if root.swapping || root.staged {
             continue;
         }
         let goal = if root.leaving { 1.0 } else { 0.0 };
@@ -681,24 +840,10 @@ pub fn sync(world: &mut World) {
     swaps.retain_mut(|swap| {
         swap.share = (swap.share + step).min(1.0);
         let whole = swap.share >= 1.0;
-        for (root, coming) in [(swap.coming, true), (swap.leaving, false)] {
-            let children: Vec<Entity> = world
-                .get::<Children>(root)
-                .map(|c| c.iter().collect())
-                .unwrap_or_default();
-            for child in children {
-                let mut e = world.entity_mut(child);
-                match (whole, coming) {
-                    (true, true) => {
-                        e.remove::<CrossFaded>();
-                    }
-                    (_, true) => {
-                        e.insert(CrossFaded::Coming(swap.share));
-                    }
-                    (_, false) => {
-                        e.insert(CrossFaded::Leaving(swap.share));
-                    }
-                }
+        let (coming, leaving) = hand_over(swap.share);
+        for (root, faded) in [(swap.coming, coming), (swap.leaving, leaving)] {
+            if let Some(mut f) = world.get_mut::<Faded>(root) {
+                f.0 = faded;
             }
         }
         if whole {
@@ -712,10 +857,10 @@ pub fn sync(world: &mut World) {
         !whole
     });
     world.resource_mut::<City>().swaps = swaps;
-    // Chunks laid, near and far.
-    let mut done = Vec::new();
-    {
+    // Chunks laid, near and far: held, not shown, until a set lands them.
+    let laid: Vec<(bool, Key, Cut)> = {
         let mut city = world.resource_mut::<City>();
+        let mut done = Vec::new();
         for far in [false, true] {
             let cutting = if far {
                 &mut city.far_cutting
@@ -726,66 +871,36 @@ pub fn sync(world: &mut World) {
             while i < cutting.len() {
                 if let Some(cut) = block_on(future::poll_once(&mut cutting[i].1)) {
                     let (key, _) = cutting.swap_remove(i);
-                    done.push((far, key, cut));
+                    if let Some(cut) = cut {
+                        done.push((far, key, cut));
+                    }
                 } else {
                     i += 1;
                 }
             }
         }
+        city.laid.extend(done);
+        let n = city.laid.len().min(STAGE_PER_FRAME);
+        city.laid.drain(..n).collect()
+    };
+    {
+        for (far, key, cut) in laid {
+            if !far {
+                let meshes = cut.bufs.values().filter(|b| !b.indices.is_empty()).count();
+                let spire = cut.spire.map(pbd_core::farms::degrees);
+                info!(
+                    "CITY chunk {key:?}: {} buildings in {meshes} meshes, {} ms laying; spire {spire:?}",
+                    cut.buildings, cut.took_ms
+                );
+            }
+            let root = stage(world, cut);
+            world.resource_mut::<City>().cache.insert((far, key), root);
+        }
     }
-    for (far, key, cut) in done {
-        let Some(cut) = cut else {
-            continue;
-        };
-        if !far {
-            let meshes = cut.bufs.values().filter(|b| !b.indices.is_empty()).count();
-            let spire = cut.spire.map(pbd_core::farms::degrees);
-            info!(
-                "CITY chunk {key:?}: {} buildings in {meshes} meshes, {} ms laying, {} standing; spire {spire:?}",
-                cut.buildings,
-                cut.took_ms,
-                world.resource::<City>().shown.len() + 1
-            );
-        }
-        // What it takes over from: a near chunk the far silhouettes of one
-        // gone out of reach, or the far silhouettes a near chunk coming in.
-        let over = {
-            let mut city = world.resource_mut::<City>();
-            if far {
-                if city.shown.contains_key(&key) && !city.out.contains(&key) {
-                    // back in reach before its silhouettes were laid: not wanted
-                    continue;
-                }
-                city.out.remove(&key);
-                city.shown.remove(&key)
-            } else {
-                city.far_shown.remove(&key)
-            }
-        };
-        let root = spawn_chunk(world, cut, over.is_some());
-        // MEASUREMENT (design 50): `PBD_CITY_TIER_ONLY=near|far` hides the
-        // other tier, to see which draws what at the seam
-        if let Ok(only) = std::env::var("PBD_CITY_TIER_ONLY")
-            && (only == "near") == far
-        {
-            world.entity_mut(root).insert(Visibility::Hidden);
-        }
-        let mut city = world.resource_mut::<City>();
-        if far {
-            city.far_shown.insert(key, root);
-        } else {
-            city.shown.insert(key, root);
-        }
-        if let Some(leaving) = over {
-            city.swaps.push(Swap {
-                coming: root,
-                leaving,
-                share: 0.0,
-            });
-            if let Some(mut r) = world.get_mut::<ChunkRoot>(leaving) {
-                r.swapping = true;
-            }
-        }
+    // The set lands whole once all of it is laid.
+    if world.resource::<City>().ready() {
+        let plan = world.resource_mut::<City>().plan.take().expect("a set");
+        land(world, plan);
     }
     let radius = planet_radius();
     let level = cfg.finest_level - eco.lot_levels - CHUNK_LEVELS;
@@ -799,7 +914,54 @@ pub fn sync(world: &mut World) {
         }
         look
     };
-    if look && let Some(eye) = viewer(world) {
+    // MEASUREMENT (design 51): `PBD_CITY_HOLES=1` logs, every look, the
+    // chunks in reach (out to `FAR_M`) that no tier draws, and those drawn
+    // under half (fading in from nothing past its middle)
+    if look
+        && std::env::var_os("PBD_CITY_HOLES").is_some()
+        && let Some(eye) = viewer(world)
+    {
+        let up = eye.normalize_or(Vec3::Y);
+        let reach = (FAR_M + MARGIN_M) / radius + chunk_step;
+        let mut city = world.remove_resource::<City>().expect("city");
+        let cells = city
+            .lattice
+            .get_or_insert_with(Lattice::default)
+            .cells_in_band(level, up, 0.0, reach);
+        let in_reach: Vec<Key> = cells
+            .iter()
+            .filter(|c| (c.cell.direction * radius).distance(eye) <= FAR_M)
+            .map(|c| key_of(canonical(c.point)))
+            .collect();
+        let (mut bare, mut thin) = (0, 0);
+        let mut roots = world.query::<(&ChunkRoot, &Faded)>();
+        for k in &in_reach {
+            let drawn: Vec<Entity> = [city.shown.get(k), city.far_shown.get(k)]
+                .into_iter()
+                .flatten()
+                .copied()
+                .collect();
+            if drawn.is_empty() {
+                bare += 1;
+            } else if drawn.iter().all(|&e| {
+                roots
+                    .get(world, e)
+                    .is_ok_and(|(r, f)| !r.swapping && f.0 > 0.5)
+            }) {
+                thin += 1;
+            }
+        }
+        let (cached, queued) = (city.cache.len(), city.queue.len());
+        world.insert_resource(city);
+        info!(
+            "CITY_HOLES {bare} bare, {thin} under half drawn, of {} in reach; {cached} laid ahead, {queued} queued",
+            in_reach.len()
+        );
+    }
+    if look
+        && world.resource::<City>().plan.is_none()
+        && let Some(eye) = viewer(world)
+    {
         let up = eye.normalize_or(Vec3::Y);
         // The chunks in reach, nearest first: their centres and neighbours.
         let reach = (FAR_M + MARGIN_M) / radius + chunk_step;
@@ -808,122 +970,101 @@ pub fn sync(world: &mut World) {
             .lattice
             .get_or_insert_with(Lattice::default)
             .cells_in_band(level, up, 0.0, reach);
-        let mut wanted: Vec<(f32, bool, Key, Vec3, Vec<Vec3>)> = Vec::new();
         let (mut near_keys, mut far_keys) = (
             std::collections::BTreeSet::new(),
             std::collections::BTreeSet::new(),
         );
+        // what the set needs laid, and what is laid ahead: (order, far, key,
+        // centre, neighbours); the set's first, nearest first
+        let mut need = Vec::new();
+        let mut wanted: Vec<(f32, bool, Key, Vec3, Vec<Vec3>)> = Vec::new();
+        let mut ahead: Vec<(f32, bool, Key, Vec3, Vec<Vec3>)> = Vec::new();
+        let mut keep = std::collections::BTreeSet::new();
         for c in &cells {
             let key = key_of(canonical(c.point));
             let distance = (c.cell.direction * radius).distance(eye);
-            let near = distance <= SHOWN_M
-                || (distance <= SHOWN_M + MARGIN_M && city.shown.contains_key(&key));
-            if near {
-                city.out.remove(&key);
-                near_keys.insert(key);
-                if distance <= SHOWN_M {
-                    wanted.push((
-                        distance,
-                        false,
-                        key,
-                        c.cell.direction,
-                        c.neighbor_directions.clone(),
-                    ));
+            // over the ground: from the point under the eye
+            let across = c.cell.direction.dot(up).clamp(-1.0, 1.0).acos() * radius;
+            // each chunk in reach is drawn by one tier: near within the
+            // near reach (kept a margin past it), far out to the far reach
+            // MEASUREMENT (design 51): `PBD_CITY_ONE_TIER=far|near` draws the
+            // city by that tier alone, to compare the two on the same frame
+            let one = std::env::var("PBD_CITY_ONE_TIER").ok();
+            let near = match one.as_deref() {
+                Some("far") => false,
+                Some("near") => distance <= FAR_M,
+                _ => {
+                    distance <= SHOWN_M
+                        || (distance <= SHOWN_M + MARGIN_M && city.shown.contains_key(&key))
                 }
-            }
-            // the far silhouettes where no near chunk stands to stay, laid
-            // from just inside the near reach so they are there as it goes,
-            // and kept until a near chunk takes over from them
+            };
             let far_shown = city.far_shown.contains_key(&key);
-            let far = distance <= FAR_M + if far_shown { MARGIN_M } else { 0.0 }
-                && (distance > SHOWN_M - MARGIN_M || far_shown)
-                && !(near && city.shown.contains_key(&key));
-            if far {
-                far_keys.insert(key);
-                wanted.push((
+            // the far reach over the ground, not from the eye: coming down
+            // on the city, no far chunk enters the set on a line round the
+            // eye (design 51); laid ahead, it is there when the eye arrives
+            let far = !near && across <= FAR_M + if far_shown { MARGIN_M } else { 0.0 };
+            for (tier, shown_in) in [(false, near), (true, far)] {
+                let standing = if tier {
+                    city.far_shown.contains_key(&key)
+                } else {
+                    city.shown.contains_key(&key)
+                };
+                let entry = (
                     distance,
-                    true,
+                    tier,
                     key,
                     c.cell.direction,
                     c.neighbor_directions.clone(),
-                ));
-            }
-        }
-        // MEASUREMENT (design 51): `PBD_CITY_HOLES=1` logs the chunks in the
-        // near reach that neither tier draws, and the near ones still fading
-        // in from nothing (no far silhouettes under them)
-        if std::env::var_os("PBD_CITY_HOLES").is_some() {
-            let in_reach: Vec<Key> = cells
-                .iter()
-                .filter(|c| (c.cell.direction * radius).distance(eye) <= SHOWN_M)
-                .map(|c| key_of(canonical(c.point)))
-                .collect();
-            let holes = in_reach
-                .iter()
-                .filter(|k| !city.shown.contains_key(k) && !city.far_shown.contains_key(k))
-                .count();
-            let mut fading = 0;
-            let mut roots = world.query::<(&ChunkRoot, &Faded)>();
-            for k in &in_reach {
-                if let Some(&e) = city.shown.get(k)
-                    && let Ok((root, faded)) = roots.get(world, e)
-                    && !root.swapping
-                    && faded.0 > 0.01
-                {
-                    fading += 1;
+                );
+                if shown_in {
+                    if tier {
+                        far_keys.insert(key);
+                    } else {
+                        near_keys.insert(key);
+                    }
+                    if !standing {
+                        need.push((tier, key));
+                        keep.insert((tier, key));
+                        wanted.push(entry);
+                    }
+                } else if !standing && across <= if tier { FAR_M } else { SHOWN_M } {
+                    // laid ahead round the point under the eye
+                    keep.insert((tier, key));
+                    ahead.push((across, tier, key, entry.3, entry.4));
                 }
             }
-            info!(
-                "CITY_HOLES {holes} bare, {fading} fading in from nothing, of {} in the near reach",
-                in_reach.len()
-            );
         }
-        // Leaving: a near chunk out of reach (kept while its far silhouettes
-        // are laid to take over from it, if it is still in the far reach), a
-        // far one out of reach.
-        let leaving: Vec<Key> = city
-            .shown
-            .keys()
-            .copied()
-            .filter(|k| !near_keys.contains(k))
+        let dropped: Vec<Entity> = city
+            .cache
+            .iter()
+            .filter(|(k, _)| !keep.contains(k))
+            .map(|(_, &e)| e)
             .collect();
-        for k in leaving {
-            if far_keys.contains(&k) {
-                city.out.insert(k);
-                continue;
-            }
-            city.out.remove(&k);
-            if let Some(e) = city.shown.remove(&k)
-                && let Some(mut root) = world.get_mut::<ChunkRoot>(e)
-            {
-                root.leaving = true;
-            }
-        }
-        let far_leaving: Vec<Key> = city
-            .far_shown
-            .keys()
-            .copied()
-            .filter(|k| !far_keys.contains(k))
-            .collect();
-        for k in far_leaving {
-            if let Some(e) = city.far_shown.remove(&k)
-                && let Some(mut root) = world.get_mut::<ChunkRoot>(e)
-            {
-                root.leaving = true;
+        city.cache.retain(|k, _| keep.contains(k));
+        city.laid
+            .retain(|(far, key, _)| keep.contains(&(*far, *key)));
+        for e in dropped {
+            if let Ok(e) = world.get_entity_mut(e) {
+                e.despawn();
             }
         }
         wanted.sort_by(|a, b| a.0.total_cmp(&b.0));
+        ahead.sort_by(|a, b| a.0.total_cmp(&b.0));
         city.queue = wanted
             .into_iter()
+            .chain(ahead)
             .filter(|(_, far, key, _, _)| {
-                if *far {
-                    !city.far_shown.contains_key(key)
-                } else {
-                    !city.shown.contains_key(key)
-                }
+                !city.cache.contains_key(&(*far, *key))
+                    && !city.laid.iter().any(|(f, k, _)| (f, k) == (far, key))
             })
             .map(|(_, far, key, c, o)| (far, key, c, o))
             .collect();
+        // the set: landed whole when every cut it needs is laid
+        city.plan = Some(Plan {
+            near: near_keys,
+            far: far_keys,
+            need,
+        });
         world.insert_resource(city);
     }
     // Lay what is wanted as threads come free, every frame.
@@ -1234,7 +1375,7 @@ mod tests {
                 .iter()
                 .map(|p| Vec3::new(p[0], 0.0, p[2]).length())
                 .fold(0.0_f32, f32::max);
-            let r = (proto.k as f32 + 0.5) * BAKED_CELL_M * 0.86;
+            let r = (proto.k as f32 + 0.5) * BAKED_CELL_M;
             assert!((far_top - r * top.s1).abs() < 1e-2, "{}", proto.name);
         }
     }
@@ -1360,5 +1501,201 @@ mod tests {
             }
         }
         assert!(off.is_empty(), "far walls burn unlike near: {off:?}");
+    }
+
+    /// A world with what landing a set needs: the mesh and material stores
+    /// and the city, its one material already made (no asset server here).
+    fn landing_world() -> World {
+        let mut world = World::new();
+        world.init_resource::<Assets<Mesh>>();
+        world.init_resource::<Assets<StandardMaterial>>();
+        let material = world
+            .resource_mut::<Assets<StandardMaterial>>()
+            .add(StandardMaterial::default());
+        let mut city = City::default();
+        city.materials.insert("metro_hab".to_string(), material);
+        world.insert_resource(city);
+        world
+    }
+
+    /// One building's silhouette as a cut.
+    fn one_cut() -> Cut {
+        let b = Building {
+            lot: 0,
+            direction: Vec3::Y,
+            proto: 0,
+            base_m: 0.0,
+            drop_m: 2.0,
+            axis: Vec3::X,
+            cell_m: BAKED_CELL_M,
+        };
+        let mut bufs = BTreeMap::new();
+        let mut roofs = Buf::default();
+        far_silhouette(
+            &mut bufs,
+            &mut roofs,
+            PROTOTYPES[0],
+            &b,
+            Quat::IDENTITY,
+            Vec3::ZERO,
+        );
+        let hab = bufs.remove("metro_hab").expect("a hab's walls");
+        Cut {
+            centre: Vec3::Y,
+            bufs: BTreeMap::from([("metro_hab".to_string(), hab)]),
+            buildings: 1,
+            spire: None,
+            took_ms: 0,
+        }
+    }
+
+    /// Design 51: a set lands whole, as the terrain's sets carry the trees.
+    /// Nothing lands while any of it is still being laid; when the last is
+    /// laid every cut lands in the one call, the near chunk over the far
+    /// silhouettes in its place by a cross-fade at its start, the chunk
+    /// with nothing under it fading in from nothing, and the chunk the set
+    /// no longer holds fading out with them.
+    #[test]
+    fn a_set_lands_whole() {
+        let mut world = landing_world();
+        let (a, b, c) = ((0, 1, 1), (0, 1, 2), (0, 1, 3));
+        // the set before: far silhouettes at `a` and `c`
+        let far_a = spawn_chunk(&mut world, one_cut(), false);
+        let far_c = spawn_chunk(&mut world, one_cut(), false);
+        // `a` still fading in: its near chunk waits for a later set
+        {
+            let mut city = world.resource_mut::<City>();
+            city.far_shown.insert(a, far_a);
+        }
+        let staged = stage(&mut world, one_cut());
+        world
+            .resource_mut::<City>()
+            .cache
+            .insert((false, a), staged);
+        land(
+            &mut world,
+            Plan {
+                near: [a].into(),
+                far: Default::default(),
+                need: vec![(false, a)],
+            },
+        );
+        {
+            let city = world.resource::<City>();
+            assert!(
+                !city.shown.contains_key(&a),
+                "no hand-over from a chunk half in"
+            );
+            assert_eq!(city.far_shown.get(&a), Some(&far_a), "the far one stays");
+            assert!(city.cache.contains_key(&(false, a)), "its near cut is kept");
+        }
+        // drawn whole now, as the set before stands
+        for e in [far_a, far_c] {
+            world.entity_mut(e).insert(Faded(0.0));
+        }
+        let staged_b = stage(&mut world, one_cut());
+        {
+            let mut city = world.resource_mut::<City>();
+            city.far_shown.insert(a, far_a);
+            city.far_shown.insert(c, far_c);
+            // the next: `a` near, `b` far, `c` out of reach; `b` still laying
+            city.plan = Some(Plan {
+                near: [a].into(),
+                far: [b].into(),
+                need: vec![(false, a), (true, b)],
+            });
+            assert!(!city.ready(), "a set with a cut still to lay does not land");
+            city.cache.insert((true, b), staged_b);
+            assert!(city.ready());
+        }
+        let plan = world.resource_mut::<City>().plan.take().unwrap();
+        land(&mut world, plan);
+        let city = world.resource::<City>();
+        let (near_a, far_b) = (city.shown[&a], city.far_shown[&b]);
+        assert!(!city.far_shown.contains_key(&a) && !city.far_shown.contains_key(&c));
+        assert_eq!(city.swaps.len(), 1);
+        assert_eq!(
+            (city.swaps[0].coming, city.swaps[0].leaving),
+            (near_a, far_a)
+        );
+        // the near chunk comes in hidden over the far one, which stands whole
+        assert_eq!(world.get::<Faded>(near_a).map(|f| f.0), Some(1.0));
+        assert_eq!(world.get::<Faded>(far_a).map(|f| f.0), Some(0.0));
+        assert!(world.get::<ChunkRoot>(far_a).is_some_and(|r| r.swapping));
+        // `b` fades in from nothing, `c` fades out, both on the landing's clock
+        assert_eq!(world.get::<Faded>(far_b).map(|f| f.0), Some(1.0));
+        assert!(world.get::<ChunkRoot>(far_c).is_some_and(|r| r.leaving));
+    }
+
+    /// Design 51: a hand-over is never a hole. The coming chunk is spawned
+    /// hidden (never drawn whole on its first frame over the one it
+    /// replaces), and at every moment of the hand-over one of the two is
+    /// drawn whole: the coming one fades in over the first half, the leaving
+    /// one fades out over the second.
+    #[test]
+    fn a_hand_over_is_never_a_hole() {
+        let mut world = landing_world();
+        let coming = spawn_chunk(&mut world, one_cut(), true);
+        assert_eq!(world.get::<Faded>(coming).map(|f| f.0), Some(1.0));
+        assert_eq!(hand_over(0.0), (1.0, 0.0));
+        assert_eq!(hand_over(1.0), (0.0, 1.0));
+        let mut last = (1.0, 0.0);
+        for i in 0..=100 {
+            let (c, l) = hand_over(i as f32 / 100.0);
+            assert!(c == 0.0 || l == 0.0, "one whole at {i}%: {c} {l}");
+            assert!(c <= last.0 && l >= last.1, "it only goes one way");
+            last = (c, l);
+        }
+    }
+
+    /// Design 51: a far silhouette covers the ground its building does: its
+    /// roof is the baked roof's area within a tenth, so from above the far
+    /// city is as much roof and as little street as the near one.
+    #[test]
+    fn a_far_roof_is_its_bakes_size() {
+        let parts = read_parts().expect("metropoline_props");
+        let area = |positions: &[[f32; 3]], indices: &[u32]| -> f32 {
+            indices
+                .chunks(3)
+                .map(|t| {
+                    let [a, b, c] = [0, 1, 2].map(|k| Vec3::from(positions[t[k] as usize]));
+                    (b - a).cross(c - a).length() * 0.5
+                })
+                .sum()
+        };
+        for (i, proto) in PROTOTYPES.iter().enumerate() {
+            if proto.kind == ecumenopolis::Kind::Spire {
+                continue; // its top is a needle, no roof
+            }
+            let near: f32 = parts[proto.name]
+                .iter()
+                .filter(|(_, t)| t == "metro_roof")
+                .map(|(m, _)| area(&m.positions, &m.indices))
+                .sum();
+            let b = Building {
+                lot: 0,
+                direction: Vec3::Y,
+                proto: i,
+                base_m: 0.0,
+                drop_m: 2.0,
+                axis: Vec3::X,
+                cell_m: BAKED_CELL_M,
+            };
+            let (mut bufs, mut roofs) = (BTreeMap::new(), Buf::default());
+            far_silhouette(
+                &mut bufs,
+                &mut roofs,
+                *proto,
+                &b,
+                Quat::IDENTITY,
+                Vec3::ZERO,
+            );
+            let far = area(&roofs.positions, &roofs.indices);
+            assert!(
+                (far / near - 1.0).abs() < 0.1,
+                "{}: far roof {far:.0} m2, near {near:.0}",
+                proto.name
+            );
+        }
     }
 }

@@ -4757,10 +4757,13 @@ also needs Fire and is a trunk leaf.
       measurement switches, the descent filmed from the game's own window
       at 60 fps with `tools/record_game_mac.py`, `PBD_INTRO_FROM=148`,
       `PBD_SHOTS_NO_UI=1`):
-      - `PBD_CITY_HOLES=1` logs, every look (0.25 s), the chunks in the
-        near reach that neither tier draws: 0 in all 66 looks of the
-        descent, with 21 to 78 chunks in reach. So the gap is not missing
-        chunks.
+      - `PBD_CITY_HOLES=1` logs, every look (0.25 s), the chunks in reach
+        that no tier draws or draws under half. Counted first over the
+        near reach (1.8 km) only: 0 in all 66 looks, so the near city has
+        no holes. Counted over the whole reach (6 km, the switch as it now
+        stands): 184 of 184 chunks bare at 155.7 s, 265 bare and 157 under
+        half of 422 at 155.9 s, 42 and 229 of 905 at 157.2 s; none only
+        from 160 s. The gap is the far tier, not yet laid.
       - The gap at 1:1 (157.0 s): a regular grid of single lit pixels,
         eight screen pixels apart, square to the screen and not to the
         ground. That is the screen-door at a share of a few per cent: a
@@ -4805,41 +4808,104 @@ also needs Fire and is a trunk leaf.
       buildings merged on a thread into one mesh per texture, from the
       lots of `pbd_core::ecumenopolis`, with no record or species behind
       it. So the city mirrors the trees' scheme on its own chunks, rule for
-      rule:
-      1. **Sets.** Every look, the city plans a set for the eye: each
-         chunk in reach and the tier that draws it (near within
-         `SHOWN_M`, far out to `FAR_M`, with the margins as before). The
-         chunks the set needs and no tier stands with are laid on
-         threads, held, not shown.
-      2. **The set before stands while the next is laid.** Nothing is
-         spawned, faded or removed while a set is being laid; no chunk
-         changes tier on a distance line.
-      3. **A set lands whole, with one timed dissolve.** When every cut
-         of the set is laid, they all land in one frame: a near chunk
-         over its far silhouettes (or a far one over a near chunk leaving)
-         cross-fades with it over 0.8 s; a chunk with nothing under it
-         fades in over the same 0.8 s; a chunk the set no longer holds
-         fades out over them. Then the next set is planned. The city
-         arrives as one dissolve, not patch by patch.
-      4. **One tier at a time.** Outside a landing's dissolve every chunk
-         is drawn by exactly one tier, and the far tier keeps a chunk until
-         the set that carries its near chunk has landed.
-      5. **No frame drawn whole by mistake.** A chunk that takes over is
-         spawned with its `CrossFaded::Coming(0)` on every mesh, and the
-         one it replaces gets `CrossFaded::Leaving(0)` at once.
+      rule, and says where it had to go further:
+      1. **Sets.** Every look (0.25 s) the city plans a set for the eye:
+         each chunk in reach and the one tier that draws it, near within
+         `SHOWN_M` of the eye, far out to `FAR_M`. The set lands whole when
+         every chunk it needs is laid; meanwhile the set before stands
+         untouched, and no chunk changes tier on a line round the eye
+         while it is laid (`Plan`, `City::ready`, `land`).
+      2. **The coarsest level is there before the eye is.** The trees'
+         billboards stand on every coarse record; the city's far tier was
+         laid only once a chunk came within 6 km of the eye, so on the
+         descent the city had to be laid as the eye fell through it. Now
+         the far tier's reach is measured over the ground from the point
+         under the eye, not from the eye, and the chunks round that point
+         (the far reach, and the near reach for the near tier) are laid
+         ahead, from the moment the world is in place, before they are
+         wanted. On the descent the far set is laid long before the eye
+         comes down (about 1,060 chunks held by 156 s), so the near sets
+         land as soon as they are planned. This is the one change to what
+         is drawn where: from high over Metropoline the far city now
+         stands round the point under the eye, 6 km over the ground, where
+         before it waited for the eye to come within 6 km. Seen from
+         orbit, the planet's face round the saucer is city, not paving.
+      3. **Laid chunks are spawned hidden, a few a frame** (8,
+         `STAGE_PER_FRAME`), so their meshes go up to the GPU as they are
+         laid and the landing frame only turns them on: a first build that
+         spawned a thousand at the landing took a 211 ms frame.
+      4. **A hand-over is never a hole.** The near and far shapes are not
+         the same pixels (a hexagon against the bake's stepped outline),
+         so dissolving one into the other through complementary halves of
+         one mask showed the ground through both where they differ: at
+         157.0 s a whole region of the near city mid-hand-over was half
+         ground, darker than the city round it. Now the coming chunk fades
+         in over the first half of the 0.8 s while the one it replaces
+         stands whole, and that one fades out behind it over the second
+         half (`hand_over`): one of the two is always drawn whole. A chunk
+         is never handed over from one still fading in; its turn waits for
+         the next set.
+      5. **No frame drawn whole by mistake.** The coming chunk is spawned
+         with its fade at nothing; the old one set its cross-fade a frame
+         late, so for one frame the coming chunk was drawn whole over the
+         one it replaced.
+      6. **The far loft covers its building's ground.** Measured on the
+         baked parts: a hab's roof is 132 m2 against the far loft's 96, a
+         tower's 181 against 133, so from above the far city showed a
+         quarter more street. The loft's hexagon now reaches the cluster's
+         own reach (`(k + 0.5)` cells, not 0.86 of it): roofs within a
+         tenth of the bake's (`a_far_roof_is_its_bakes_size`). With it the
+         two tiers drawn alone at the same moment (157.8 s, a switch,
+         `PBD_CITY_ONE_TIER`) are 53.2 and 54.4 mean luminance, where they
+         were 41 and 55.
     - *What stays as it was*: the near and far reaches (1.8 and 6 km), the
       far tier's sections (design 50), the 0.8 s fade, the threads. Past
-      `FAR_M` the city is the terrain's painted night lights, as before
-      (design 28): no tier there, so nothing changes level there.
-    - *Tests*: `a_set_lands_whole` (a plan whose cuts are not all laid
-      spawns nothing; when the last is laid all land in one call, each
-      over what it replaces with a cross-fade at 0), `a_hand_over_is_never_drawn_whole`
-      (the coming meshes carry `Coming(0)` on the frame they are spawned).
-    - *Check*: the descent filmed at 60 fps before and after (a
-      measurement, not shown), every frame from 150 to 162 s scored for
-      the bare area above and for buildings appearing or vanishing (8 px
-      blocks most of whose pixels change by more than 40 and change back
-      on the next frame); stills at 157.0 and 157.4 s; no video.
+      the far reach the city is the terrain's painted night lights.
+    - *Tests*: `a_set_lands_whole` (nothing lands while a cut of the set is
+      unlaid; then every chunk lands in one call, the near one hidden over
+      the far one, which stands whole; a chunk with nothing under it fades
+      in; one the set no longer holds fades out; a hand-over from a chunk
+      still fading in waits), `a_hand_over_is_never_a_hole` (spawned hidden;
+      at every share one of the two drawn whole, and the fades only go one
+      way), `a_far_roof_is_its_bakes_size`.
+    - *Measured after* (the Mac, the `fast` build, `PBD_INTRO_FROM=148`,
+      the same seed, the build before (design 50) and this one, one after
+      the other):
+      - Chunks within 6 km of the eye that no tier draws, or draw under
+        half (`PBD_CITY_HOLES`, every 0.25 s): before, 184 of 184 at 155.7
+        s, 265 + 157 of 422 at 155.9 s, still 42 + 229 of 905 at 157.2 s,
+        none only from 160 s; after, at most 3 % of the reach in any look
+        (0 bare until 157.3 s; a few at the edge of the reach as the eye
+        moves along the avenue, each fading in).
+      - The bare ground on screen, every 0.1 s from 155 to 160 s and every
+        0.5 s round it, on the game's own 3200 x 1800 stills (8 px blocks
+        nearly black with a few lone lit pixels: ground with no building,
+        the screen-door's few drawn pixels or the painted night lights;
+        the city seen from above, its black roofs edged with lit walls,
+        scores about 3 % whatever draws it): before, 13.7 % of the screen
+        at 156.7 s and 10.0 % at 157.0 s (the gap), over 4 % from 156.7
+        to 157.2 s; after, at most 4.1 %, the city's own 3 to 4 %, from
+        156.3 to 158.2 s, as before's from 157.4 s.
+      - Buildings appearing or vanishing: by construction now none. Every
+        chunk is spawned hidden and shown by a timed fade, and leaves by
+        one; a hand-over keeps one whole. The 60 fps takes were scored too
+        (8 px blocks that change by more than 40 and change back the next
+        frame), but on the take's 1080p video the windows' shimmer and the
+        capture's uneven frames swamp it (the count is as high on the
+        spires at the limb as anywhere), so it says nothing either way and
+        is not used.
+      - The frame (the same stills' runs, 150 to 162 s, screenshots in
+        both): before p50 16.68 ms, p95 21.0, p99 25.3, max 49.8; after
+        p50 16.84, p95 21.9, p99 44.8, max 52.0. The screenshot frames are
+        about 48 ms in both; the after has two or three more frames of 35
+        to 45 ms, at the arrival and as the near sets land. Stated, not
+        hidden: a little more is drawn while the saucer is still high (the
+        far city round the point under it).
+    - *Stills*: `docs/screenshots/intro-engine/metropoline-city-lands-in-sets.jpg`:
+      156.7, 157.0 and 157.4 s before and after; the near tier alone and
+      the far tier alone at 157.8 s; and a 1:1 crop at 157.0 s where the
+      before shows the gap of night dots and the after shows the city
+      whole from the band to the saucer.
 
 ## Open questions (recommendations taken, ask only with screenshots)
 
