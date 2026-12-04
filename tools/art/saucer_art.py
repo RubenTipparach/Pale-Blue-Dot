@@ -12,15 +12,24 @@ assets/textures/settlement with their manifest rows.
 - saucer_dome_glow: the dome's emissive map: the portholes warm and the cap
   mint, black elsewhere;
 - saucer_lamps (32 x 8): the rim band: dark trim with four mint lamps;
-  its own emissive map (the lamps lit, the trim black) is saucer_lamps_glow;
+  its own emissive map (the lamps lit, a soft spill on the trim round each,
+  the rest black) is saucer_lamps_glow (design 34);
+- saucer_hull (32 x 32): the upper hull's and the collar's plating, a
+  plausible light metal (about 30% albedo in linear light, design 34; the
+  settlement's `iron`, 5%, read black under any soft light), plates with
+  dark seams, a rivet row and a little wear;
+- saucer_belly (32 x 96): the underside from the well's wall out to the rim
+  along its whole profile (v 0 the well's top, 96 texels the rim, not
+  repeated), the alien panel with a dark seam at each step of the hull; its
+  emissive map saucer_belly_glow is the soft mint glow round the beam well,
+  brightest at the lip and gone by the second step, and dimmer up the
+  well's wall (design 34);
 - cabin_wall (64 x 64): two of the cabin's twelve wall panels, floor to
   ceiling, the alien panel's ribs with a seam at waist height, the first
   with its round window (an iron ring round the night outside, a few
   stars): the cabin's windows painted in, not stuck on;
 - cabin_floor (32 x 32): the floor's plates, grey with dark seams and a
-  rivet at each corner;
-- vortex_streaks (32 x 32): the vortex's tunnel, light streaks along it on
-  black, drawn additive and tinted by the era.
+  rivet at each corner.
 
 Detail is painted here, never modelled (CLAUDE.md, "Every model is
 textured").
@@ -77,11 +86,59 @@ def dome(x, y, glow=False):
 
 def lamps(x, y, glow=False):
     on = 2 <= x % 8 <= 5 and 2 <= y <= 5
+    # the lamp's spill on the trim round it (design 34): the hull beside a
+    # lamp lit by it, painted in, never a light stuck on
+    spill = not on and 1 <= x % 8 <= 6 and 1 <= y <= 6
     if glow:
-        return mul(LAMP, 0.9) if on else (0, 0, 0)
+        if on:
+            return mul(LAMP, 0.9)
+        return mul(LAMP, 0.22) if spill else (0, 0, 0)
     if on:
         return LAMP
-    return mul(TRIM, 0.9 + 0.2 * h(x, y, 64))
+    return mul(TRIM, (1.5 if spill else 0.9) + 0.2 * h(x, y, 64))
+
+
+HULL = (150, 156, 162)
+
+
+def hull(x, y):
+    """Light plating: 16-texel plates, a dark seam, a rivet row, wear."""
+    seam = x % 16 == 0 or y % 16 == 0
+    if seam:
+        return mul(HULL, 0.62)
+    rivet = y % 16 == 2 and x % 4 == 2
+    if rivet:
+        return mul(HULL, 1.18)
+    lit = 1.06 if (y % 16) < 2 else 0.94 if (y % 16) > 13 else 1.0
+    wear = 0.96 + 0.06 * h(x >> 1, y >> 1, 65)
+    return mul(HULL, lit * wear)
+
+
+# The underside's profile (saucer_model.UNDER) by length: where its steps
+# fall, metres from the well's top, and its whole length.
+BELLY_LEN_M = 4.809
+BELLY_STEPS_M = (1.110, 1.238, 1.520, 1.904, 2.018, 2.790, 2.910, 3.678, 3.806, 4.527)
+BELLY_LIP_M = 1.238
+
+
+def belly(x, y, glow=False):
+    m = (y + 0.5) / 96.0 * BELLY_LEN_M
+    step = any(abs(m - s) < 0.5 * BELLY_LEN_M / 96.0 for s in BELLY_STEPS_M)
+    if glow:
+        if m < BELLY_STEPS_M[0]:
+            # up the well's wall, dim
+            k = 0.18 + 0.12 * (m / BELLY_STEPS_M[0])
+        else:
+            # round the lip, falling off in three bands by the second step
+            d = abs(m - BELLY_LIP_M)
+            k = 0.55 if d < 0.25 else 0.32 if d < 0.55 else 0.14 if d < 0.85 else 0.0
+        if k == 0.0:
+            return (0, 0, 0)
+        if step or x % 8 == 1:
+            k *= 0.5
+        return mul(MINT, k)
+    c = city.alien(x, y % 32)
+    return mul(c, 0.6) if step else c
 
 
 NIGHT = (14, 20, 40)
@@ -113,16 +170,6 @@ def cabin_floor(x, y):
     return mul(PLATE, v)
 
 
-def streaks(x, y):
-    lane = h(x, 0, 80)
-    if lane > 0.55:
-        run = (y + int(h(x, 1, 81) * 32)) % 32
-        if run < 6 + int(lane * 10):
-            v = 1.0 - run / (16.0 + lane * 10)
-            return mul((235, 240, 255), max(0.2, v))
-    return (0, 0, 0)
-
-
 TILES = {
     "alien_panel": (32, 32, city.alien),
     "alien_glyph": (32, 32, city.glyph),
@@ -130,9 +177,11 @@ TILES = {
     "saucer_dome_glow": (96, 32, lambda x, y: dome(x, y, glow=True)),
     "saucer_lamps": (32, 8, lambda x, y: lamps(x, y)),
     "saucer_lamps_glow": (32, 8, lambda x, y: lamps(x, y, glow=True)),
+    "saucer_hull": (32, 32, hull),
+    "saucer_belly": (32, 96, lambda x, y: belly(x, y)),
+    "saucer_belly_glow": (32, 96, lambda x, y: belly(x, y, glow=True)),
     "cabin_wall": (64, 64, cabin_wall),
     "cabin_floor": (32, 32, cabin_floor),
-    "vortex_streaks": (32, 32, streaks),
 }
 
 

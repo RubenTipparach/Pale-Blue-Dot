@@ -1,9 +1,14 @@
 //! The shipyard's dock and its water (`vehicle-yards` design 11, point 2;
-//! the owner, 2026-12-03: "Ok fix it. Make shipyard good"). The caisson
-//! gate is a wall to the water rule (`liquid`) while it holds; the pump
-//! house floods the dock through the gate's sluices, opens and shuts the
-//! gate, and pumps the basin dry. One rule for single player and the
-//! server.
+//! the owner, 2026-12-03: "Ok fix it. Make shipyard good"; and design 16:
+//! "water must fill before the doors open, so we should have a system that
+//! gradually lets water in, and before a ship can be built the player must
+//! pump water out, or use some kind of mechanical power (windmill or
+//! watermill) to pump out water"). The caisson gate is a wall to the water
+//! rule (`liquid`) until it swings open; the pump house lets the sea in
+//! through the gate's sluices a metered few cells a second ([`fill`]),
+//! opens the gate only on a full basin, and pumps the basin dry only while
+//! something works the pump: a hand at it, or a mechanical source's share
+//! ([`PumpDrive`]). One rule for single player and the server.
 //!
 //! The dock's state is never stored: it is read from what the pump house
 //! was last told (the dock's record, [`Works`]) and the water in the basin
@@ -26,7 +31,7 @@ pub enum Works {
     /// The gate shut, its sluices shut, the pump still.
     #[default]
     Shut,
-    /// The gate's sluices open: the sea comes in by the rule's own flow.
+    /// The gate's sluices open: the sea comes in, metered (design 16).
     Flood,
     /// The gate swung open.
     Open,
@@ -35,10 +40,11 @@ pub enum Works {
 }
 
 impl Works {
-    /// Whether water crosses the gate: through its sluices or its open
-    /// mouth.
+    /// Whether water crosses the gate by the water rule's own flow: only
+    /// through its open mouth. The sluices are metered ([`fill`]), so a
+    /// flooding dock's gate still holds (design 16).
     pub fn passes(self) -> bool {
-        matches!(self, Works::Flood | Works::Open)
+        self == Works::Open
     }
 }
 
@@ -234,6 +240,52 @@ pub fn pumped(rate: f32, dt: f32, carry: &mut f32) -> usize {
     let n = carry.floor();
     *carry -= n;
     n as usize
+}
+
+/// The cells the sluices fill next, at most `n` of the `dry` ones: the
+/// lowest layer first, in key order within a layer, so the basin fills
+/// from its floor as water poured in would (design 16).
+pub fn fill(dry: impl IntoIterator<Item = (u32, u16)>, n: usize) -> Vec<(u32, u16)> {
+    let mut dry: Vec<(u32, u16)> = dry.into_iter().collect();
+    dry.sort_by(|a, b| a.1.cmp(&b.1).then(a.0.cmp(&b.0)));
+    dry.truncate(n);
+    dry
+}
+
+/// What works a dock's pump now (design 16): a hand at its handle, and the
+/// share, 0 to 1, of whatever mechanical source drives it. The source is
+/// not this module's business: today nothing feeds the share, and the
+/// mill's wooden shafts and gearboxes (`early-power`) will connect to it.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct PumpDrive {
+    pub hand: bool,
+    pub share: f32,
+}
+
+/// The pump's rates, cells a second, from the yard preset: by hand, and
+/// with a mechanical source's whole share.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PumpRates {
+    pub hand: f32,
+    pub powered: f32,
+}
+
+/// How many cells a second the pump takes for `drive`: the faster of the
+/// hand's rate and the powered rate by its share; none with neither.
+pub fn pump_rate(rates: PumpRates, drive: PumpDrive) -> f32 {
+    let share = if drive.share.is_finite() {
+        drive.share.clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    let hand = if drive.hand { rates.hand } else { 0.0 };
+    hand.max(rates.powered * share).max(0.0)
+}
+
+/// Whether the panel says the pump needs working: told to drain, water
+/// left, and nothing working it.
+pub fn needs_work(works: Works, water: Water, rates: PumpRates, drive: PumpDrive) -> bool {
+    works == Works::Drain && !water.dry() && pump_rate(rates, drive) <= 0.0
 }
 
 /// An edge between two cells, in one order.

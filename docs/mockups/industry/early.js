@@ -699,5 +699,5 @@
   function park(S) { (S.parked || []).forEach(f => f()); }
   window.EARLY = { REP, buildEarlyGrid, buildAutomation, side, NOTES, flags, read, park, EG, AU, TABS: ["early-grid", "automation"],
     // the shared kit, for M20's later tabs (industry/smelting.js)
-    KIT: { rbox, lathe, put, matDS, boardBetween, crease, planarUV, hopperGeo, river, sackGeo, wire, ground, pole, lineAng, string, lampOn, lampPostAt, pad, heapGeo, bin, hopper, motor, forge, treeOn, label, P, shareOf } };
+    KIT: { waterMill, windmill, rbox, lathe, put, matDS, boardBetween, crease, planarUV, hopperGeo, river, sackGeo, wire, ground, pole, lineAng, string, lampOn, lampPostAt, pad, heapGeo, bin, hopper, motor, forge, treeOn, label, P, shareOf } };
 })();

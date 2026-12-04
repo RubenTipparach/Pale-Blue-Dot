@@ -43,6 +43,10 @@ pub const DATA_PREFIXES: &[&str] = &[
     // and the builder's presets by their id (`ships.ron`).
     "ship.check.",
     "ship.preset.",
+    // `aircraft::roll::check_text`: the hangar's checks by their kind, and
+    // the assembly screen's presets by their id (`aircraft.ron`).
+    "aircraft.check.",
+    "aircraft.preset.",
     // `controls`: key caps by Bevy's key name, group headings and actions by id.
     "controls.key.",
     "controls.group.",

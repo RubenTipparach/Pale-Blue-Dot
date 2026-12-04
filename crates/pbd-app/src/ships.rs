@@ -20,8 +20,12 @@ use pbd_core::DVec3;
 use pbd_core::building::Piece;
 use pbd_core::building::shipyard::Part;
 use pbd_core::inventory::{Item, Slots};
+use pbd_core::records::Author;
 use pbd_core::settlement::pieces::{BuildingSolids, Frame, Meshes};
+use pbd_core::vehicle::hex_ship::Block;
+use pbd_core::vehicle::hex_ship::ShipCell;
 use pbd_core::vehicle::hex_ship::afloat::{Afloat, Env, Helm};
+use pbd_core::vehicle::hex_ship::breaking::{self, PlaceRefused, ShipEdit};
 use pbd_core::vehicle::hex_ship::float::Surface;
 use pbd_core::vehicle::hex_ship::lay::{self, Berth, Refused};
 use pbd_core::vehicle::hex_ship::record::{SHIP_RECORD_VERSION, ShipFile, ShipPose, ShipRecord};
@@ -82,6 +86,9 @@ pub struct HexShip {
     pub helm: Helm,
     /// Who it belongs to, as its record keeps it.
     pub owner: Option<String>,
+    /// Its cells placed and broken since it was laid, with who changed
+    /// them (design 14).
+    pub edits: Vec<ShipEdit>,
     still: f32,
     pub rested: bool,
     dozing: u32,
@@ -96,6 +103,7 @@ impl HexShip {
             afloat,
             helm: Helm::default(),
             owner: None,
+            edits: Vec::new(),
             still: 0.0,
             rested: false,
             dozing: 0,
@@ -105,6 +113,7 @@ impl HexShip {
     pub fn record(&self, config: &ShipConfig) -> ShipRecord {
         let mut r = ShipRecord::new(self.id, config, &self.design, FRAME, self.afloat.pose());
         r.owner = self.owner.clone();
+        r.edits = self.edits.clone();
         r
     }
 }
@@ -373,6 +382,7 @@ pub fn spawn_ships(world: &mut World) {
             Ok((design, pose)) => {
                 let mut ship = HexShip::new(record.id, &config, design, pose);
                 ship.owner = record.owner.clone();
+                ship.edits = record.edits.clone();
                 spawn_ship(world, ship);
             }
             Err(why) => {
@@ -431,6 +441,184 @@ fn draw_cells(world: &mut World, root: Entity, meshes: &Meshes) {
             .spawn((Mesh3d(mesh), MeshMaterial3d(material), Transform::default()))
             .id();
         world.entity_mut(root).add_child(child);
+    }
+}
+
+/// Why a ship's block was not broken (design 14).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NotBroken {
+    /// No such ship or cell.
+    Gone,
+    /// The pack has no room for its good.
+    NoRoom,
+}
+
+/// Break `cell` out of `ship` for `author` (`vehicle-yards` design 14):
+/// the block's good to the pack, the ship solved and drawn again from the
+/// cells left (or gone with its last), and the ships file written at once
+/// through the durable path. Returns what was broken.
+pub fn apply_break(
+    world: &mut World,
+    ship: Entity,
+    cell: ShipCell,
+    author: &Author,
+) -> Result<breaking::Broken, NotBroken> {
+    let config = world
+        .get_resource::<Ships>()
+        .ok_or(NotBroken::Gone)?
+        .config
+        .clone();
+    let block = world
+        .get::<HexShip>(ship)
+        .and_then(|s| s.design.at(cell))
+        .ok_or(NotBroken::Gone)?;
+    // Room in the pack first: the good is never lost.
+    if let Some(mut hotbar) = world.get_resource_mut::<crate::hotbar::Hotbar>() {
+        let mut carried = hotbar.0.clone();
+        if carried.give(Item::Good(block.good()), 1) > 0 {
+            return Err(NotBroken::NoRoom);
+        }
+        hotbar.0 = carried.clone();
+        // The pack's line, through the save's own path.
+        if let Some(mut save) = world.get_resource_mut::<WorldSave>() {
+            save.record_pack(&carried);
+        }
+    }
+    let out = {
+        let mut hex = world.get_mut::<HexShip>(ship).ok_or(NotBroken::Gone)?;
+        let out = breaking::break_cell(&mut hex.design, cell, author).ok_or(NotBroken::Gone)?;
+        hex.edits.push(out.edit.clone());
+        out
+    };
+    if out.gone {
+        gone(world, ship);
+    } else {
+        refit(world, ship, &config);
+    }
+    write_now(world);
+    info!(
+        "SHIP block {:?} broken out of a ship by {}{}",
+        out.edit.cell,
+        out.edit.by,
+        if out.gone { ": the ship is gone" } else { "" }
+    );
+    Ok(out)
+}
+
+/// Why a block was not placed on a ship.
+#[derive(Clone, Debug, PartialEq)]
+pub enum NotPlaced {
+    Gone,
+    /// The pack holds none of it.
+    NoBlock,
+    Refused(PlaceRefused),
+}
+
+/// Place `block` from the pack into `cell` of `ship` for `author`
+/// (design 14): only in a shipyard, beside the ship and keeping it valid
+/// (`breaking::may_place`); the good taken, the ship solved and drawn
+/// again, and the ships file written at once.
+pub fn apply_place(
+    world: &mut World,
+    ship: Entity,
+    cell: ShipCell,
+    block: Block,
+    in_yard: bool,
+    author: &Author,
+) -> Result<ShipEdit, NotPlaced> {
+    let config = world
+        .get_resource::<Ships>()
+        .ok_or(NotPlaced::Gone)?
+        .config
+        .clone();
+    {
+        let hex = world.get::<HexShip>(ship).ok_or(NotPlaced::Gone)?;
+        breaking::may_place(&config, &hex.design, cell, block, in_yard)
+            .map_err(NotPlaced::Refused)?;
+    }
+    {
+        let mut hotbar = world
+            .get_resource_mut::<crate::hotbar::Hotbar>()
+            .ok_or(NotPlaced::NoBlock)?;
+        let mut carried = hotbar.0.clone();
+        if !carried.take_item(Item::Good(block.good()), 1) {
+            return Err(NotPlaced::NoBlock);
+        }
+        hotbar.0 = carried.clone();
+        if let Some(mut save) = world.get_resource_mut::<WorldSave>() {
+            save.record_pack(&carried);
+        }
+    }
+    let edit = {
+        let mut hex = world.get_mut::<HexShip>(ship).ok_or(NotPlaced::Gone)?;
+        let edit = breaking::place_cell(&mut hex.design, cell, block, author);
+        hex.edits.push(edit.clone());
+        edit
+    };
+    refit(world, ship, &config);
+    write_now(world);
+    info!("SHIP block {block:?} placed at {cell:?} by {}", edit.by);
+    Ok(edit)
+}
+
+/// A ship gone with its last cell: its deck, its helm and its entity.
+fn gone(world: &mut World, ship: Entity) {
+    if let Some(mut decks) = world.get_resource_mut::<ShipDecks>() {
+        decks.list.retain(|d| d.ship != ship);
+        if decks.carrying == Some(ship) {
+            decks.carrying = None;
+        }
+    }
+    if let Some(mut helm) = world.get_resource_mut::<AtHelm>()
+        && helm.0 == Some(ship)
+    {
+        helm.0 = None;
+    }
+    world.entity_mut(ship).despawn();
+}
+
+/// A ship whose cells changed: floated about the same reference point and
+/// motion by the new cells, its deck cut again and its cells drawn again.
+fn refit(world: &mut World, ship: Entity, config: &ShipConfig) {
+    let meshes = {
+        let Some(mut hex) = world.get_mut::<HexShip>(ship) else {
+            return;
+        };
+        let pose = hex.afloat.pose();
+        hex.afloat = Afloat::new(config, &hex.design, pose);
+        hex.rested = false;
+        hex.still = 0.0;
+        hex.dozing = 0;
+        let repeats = crate::towns::load_repeats();
+        deck::mesh(config, &hex.design, &|name| {
+            repeats.get(name).copied().unwrap_or(2.0)
+        })
+    };
+    if let Some(mut decks) = world.get_resource_mut::<ShipDecks>() {
+        decks.list.retain(|d| d.ship != ship);
+    }
+    world.entity_mut(ship).despawn_related::<Children>();
+    if world.get_resource::<AssetServer>().is_some() {
+        draw_cells(world, ship, &meshes);
+    }
+}
+
+/// Write the ships file now, through the durable path.
+pub fn write_now(world: &mut World) {
+    let mut query = world.query::<&HexShip>();
+    let records: Vec<ShipRecord> = {
+        let Some(fleet) = world.get_resource::<Ships>() else {
+            return;
+        };
+        let config = fleet.config.clone();
+        query.iter(world).map(|s| s.record(&config)).collect()
+    };
+    let file = world.resource::<Ships>().file_of(records);
+    let written = world
+        .get_resource_mut::<WorldSave>()
+        .is_some_and(|mut save| save.snapshot_ships(&file));
+    if let Some(mut fleet) = world.get_resource_mut::<Ships>() {
+        fleet.dirty = !written;
     }
 }
 
@@ -563,12 +751,45 @@ pub fn step_ships(
     }
 }
 
-/// Keep the keel blocks the ships rest on in step with the yards.
+/// The basin cells of every finished shipyard (design 14: the owner, "by
+/// dock I mean shipyard", and a ship must fit the basin: "that would
+/// require a bigger yard"): a ship over one is in a shipyard, where its
+/// blocks change freely.
+#[derive(Resource, Default, Clone, Debug, PartialEq)]
+pub struct Shipyards(pub std::collections::BTreeSet<u32>);
+
+impl Shipyards {
+    /// Whether a body-frame point stands over a shipyard's cell.
+    pub fn holds(&self, p: DVec3) -> bool {
+        // A direction, taken in f64 before the cast (the floating-origin
+        // rule): a query, never a stored position.
+        p.try_normalize()
+            .and_then(|up| pbd_core::roads::nearest_key(up.as_vec3()))
+            .is_some_and(|k| self.0.contains(&k))
+    }
+
+    /// Every finished shipyard's footprint.
+    pub fn of(sites: &Sites, data: &PlannerData, built: &BTreeMap<u64, Piece>) -> Self {
+        let mut out = std::collections::BTreeSet::new();
+        for &id in sites.by_id.keys() {
+            let Some(yard) = Yard::of(sites, &data.presets, id) else {
+                continue;
+            };
+            if yard.working(built) {
+                out.extend(yard.basin().into_iter().map(|(c, _)| c));
+            }
+        }
+        Self(out)
+    }
+}
+
+/// Keep the keel blocks the ships rest on, and the shipyards' cells, in
+/// step with the yards.
 pub fn follow_keels(
     sites: Option<Res<Sites>>,
     data: Option<Res<PlannerData>>,
     builds: Option<Res<crate::builds::Builds>>,
-    mut keels: ResMut<KeelBlocks>,
+    (mut keels, mut yards): (ResMut<KeelBlocks>, ResMut<Shipyards>),
     mut seen: Local<Option<(u64, usize)>>,
 ) {
     let (Some(sites), Some(data), Some(builds)) = (sites, data, builds) else {
@@ -580,6 +801,7 @@ pub fn follow_keels(
     }
     *seen = Some(now);
     *keels = keel_blocks(&sites, &data, &builds.pieces);
+    *yards = Shipyards::of(&sites, &data, &builds.pieces);
 }
 
 /// Write the ships when one comes to rest or is laid down, and every so
@@ -867,6 +1089,7 @@ impl Plugin for ShipsPlugin {
         crate::sim_origin::add_rebase_hook(app, rebase_decks);
         app.init_resource::<Ships>()
             .init_resource::<KeelBlocks>()
+            .init_resource::<Shipyards>()
             .init_resource::<ShipDecks>()
             .init_resource::<AtHelm>()
             .add_systems(

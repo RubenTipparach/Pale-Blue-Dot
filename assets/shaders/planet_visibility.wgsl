@@ -62,6 +62,7 @@ struct Params {
     shake: vec4<u32>,          // `tree-punch-shake`, unread here
     carried: array<vec4<f32>,8>, // `glowing-mushrooms`, unread here
     sun_tint: vec4<f32>,       // `intro-cutscene` 23y: the world's star's tint on its light (ones on Tenebris)
+    moons: array<vec4<f32>,4>, // `moonlight`: the first moon's way (w one while the cascades are its), its light (w its spread), the second's
 }
 fn base_level() -> u32 { return u32(params.lod.w); }
 fn finest_level() -> u32 { return base_level() + 4u; }
@@ -130,7 +131,7 @@ struct DrawArgs {
 @group(0) @binding(0) var<uniform> params: Params;
 @group(0) @binding(1) var<storage,read> cells: array<Cell>;
 @group(0) @binding(2) var<storage,read_write> visible: array<u32>;
-@group(0) @binding(3) var<storage,read_write> args: array<DrawArgs,20>;
+@group(0) @binding(3) var<storage,read_write> args: array<DrawArgs,21>;
 @group(0) @binding(4) var<storage,read_write> foliage: array<u32>;
 @group(0) @binding(5) var<storage,read_write> water: array<u32>;
 @group(0) @binding(6) var<storage,read_write> clutter: array<u32>;
@@ -140,6 +141,11 @@ struct DrawArgs {
 // first vertices the CPU wrote when the buffer was made.
 @group(0) @binding(8) var<storage,read_write> near: array<u32>;
 const NEAR_CAP: u32 = 4096u;
+// Species with a region of the near list (`planet::NEAR_SPECIES`).
+const NEAR_SPECIES: u32 = 15u;
+// `intro-cutscene` design 41: the far forest's billboards, drawn by
+// `args[20]`, one entry a tree (`FAR_CHILD_SHIFT`).
+@group(0) @binding(9) var<storage,read_write> far: array<u32>;
 
 // The bottom of a column's span, metres against sea level. `column::BASE_M` in
 // pbd-core is the one source; planet_surface.wgsl carries the same constant and
@@ -184,6 +190,11 @@ fn clear_indirect() {
     for (var s = 5u; s < 20u; s++) {
         atomicStore(&args[s].instance_count, 0u);
     }
+    // The far forest's billboards (`intro-cutscene` design 41).
+    args[20].vertex_count = FAR_TREE_VERTICES;
+    atomicStore(&args[20].instance_count, 0u);
+    args[20].first_vertex = FAR_TREE_FIRST_VERTEX;
+    args[20].first_instance = 0u;
 }
 
 // `flora-v2` design 12.13: a beach's back (version 12, the dry ground just
@@ -307,7 +318,7 @@ fn has_nearby_foliage(cell: Cell, center: vec3<f32>, part: Partition) -> bool {
     // of the finest cell at its centre (`distance-lod-fade`): the same roll
     // on the same id, so the tree a coarse level keeps is the fine tree that
     // stood there, never one of its own at another place. A quarter of the
-    // trees per level out, each wider (the surface pass), so the cover holds.
+    // trees per level out, each at its own size (`intro-cutscene` design 41).
     // A town's footprint grows nothing (`cities-in-the-world` decision 3):
     // bit 24 of the material word, `planet_terrain::CLEARED_BIT`.
     // Nor a cell water stands on (`flora-v2` 12.11): bit 25,
@@ -368,6 +379,38 @@ const TREE_LINE_SHIFT: u32 = 17u;
 const KRUMMHOLZ_BIT: u32 = 21u;
 fn tree_line_density(density: u32, word: u32) -> u32 {
     return density*(15u - min((word >> TREE_LINE_SHIFT) & 0xfu, 15u))/15u;
+}
+
+// `intro-cutscene` design 41: whether the finest cell `id` on a coarse
+// record whose material word is `word` stands a tree: `has_nearby_foliage`'s
+// roll, the same lines on the record's word, felled trees and cacti as
+// there (`shader_tests::the_far_roll_is_the_foliage_roll`).
+fn far_tree_rolls(id: u32, word: u32) -> bool {
+    let roll = hash(id) & 0xffu;
+    let material = word & 0xffu;
+    let back = ((word >> BEACH_BACK_BIT) & 1u) == 1u;
+    let biome = tree_biome(word);
+    let entry = params.plant_means[min(biome, 7u)].w;
+    let density = tree_line_density((entry >> 16u) & 0xffu, word);
+    let grass = material==2u || material==3u || material==7u;
+    let sand = ((entry >> 24u) & 1u) == 1u && (material==1u || (back && material==4u));
+    let pine = ((entry >> 25u) & 1u) == 1u && material==6u;
+    let tree = (grass||sand||pine) && roll < density;
+    let standing = tree && !tree_felled(id);
+    let cactus = biome==3u && (material==1u || material==4u)
+        && (hash(id ^ SALT_CACTUS) & 0xffu) < params.flora_world.x;
+    return standing || cactus;
+}
+// Whether a coarse record stands the far forest's billboards for partition
+// `part`: one of the three coarser fine levels, drawn there as its trees
+// are (`has_nearby_foliage`), not cleared or flooded, within the trees'
+// range of the eye by its own width.
+fn far_ground(cell: Cell, center: vec3<f32>, part: Partition, reach: f32) -> bool {
+    let level = cell.metadata.x >> 8u;
+    if level + 3u < finest_level() || level >= finest_level() { return false; }
+    if !(owner_fine_in(cell.owner_a.xyz, level, part) && owner_fine_in(cell.owner_b.xyz, level, part)) { return false; }
+    if ((cell.metadata.y >> 24u) & 3u) != 0u { return false; }
+    return distance(params.camera.xyz, center) < params.settings.w + reach;
 }
 
 // Whether this cell has a voxel column to draw the inside of. The CPU decides
@@ -499,6 +542,115 @@ fn emit(index: u32, list: Listing) -> array<u32, 2> {
     return out;
 }
 
+// ---- `intro-cutscene` design 41: the far forest's lattice. Every tree a
+// coarse record covers stands as a billboard, rolled and placed as the
+// finest record there will be. This block is the same text in
+// planet_visibility.wgsl and planet_surface.wgsl
+// (`shader_tests::the_far_forest_lattice_is_one_text`). ----
+// `pbd_core::cell_key`'s packing of an exact key.
+const KEY_FIRST_LEVEL: u32 = 8u;
+const KEY_LEVEL_12_STRIDE: u32 = 4097u;
+const KEY_LEVEL_12_MARK: u32 = 0x800000u;
+// A far tree's list entry: the record's index in the low 21 bits, the
+// tree's lattice offset from the record's centre (FAR_SIDE x FAR_SIDE,
+// FAR_SPAN steps each way) above it, the partition mark in the top two.
+const FAR_SPAN: i32 = 8;
+const FAR_SIDE: u32 = 17u;
+const FAR_CHILD_SHIFT: u32 = 21u;
+const FAR_INDEX_MASK: u32 = 0x1fffffu;
+// The far trees' draw: the far cards (the X and the crown cap) from here.
+const FAR_TREE_FIRST_VERTEX: u32 = 524288u;
+const FAR_TREE_VERTICES: u32 = 18u;
+struct LatticePoint { face: u32, level: u32, i: u32, j: u32, ok: bool }
+// `cell_key::unpack`, without its canonical check (the key was packed from
+// a canonical address).
+fn unpack_key(key: u32) -> LatticePoint {
+    if (key >> 31u) != 0u { return LatticePoint(0u, 0u, 0u, 0u, false); }
+    let field = (key >> 24u) & 3u;
+    if (key & KEY_LEVEL_12_MARK) != 0u && field < 3u {
+        let index = (field << 23u) | (key & 0x7fffffu);
+        return LatticePoint(key >> 26u, 12u, index/KEY_LEVEL_12_STRIDE, index%KEY_LEVEL_12_STRIDE, true);
+    }
+    return LatticePoint(key >> 26u, field + KEY_FIRST_LEVEL, (key >> 12u) & 0xfffu, key & 0xfffu, true);
+}
+// `cell_key::old_hash`: a finest cell's tree id (`planet_lod::tree_id`).
+fn lattice_hash(face: u32, level: u32, i: u32, j: u32) -> u32 {
+    var h = (face*0x9e3779b9u) ^ (i*0x85ebca6bu) ^ (j*0xc2b2ae35u) ^ (level << 27u);
+    h ^= h >> 15u;
+    h = h*0x2c1b3c6du;
+    return h ^ (h >> 12u);
+}
+// Whether the lattice point `(dq, dr)` steps from a coarse record's centre
+// is the record's: nearer its centre than any neighbour's, the neighbours
+// `2h` steps away along the six lattice directions. Half-open, so a point on
+// the bisector between two records is one record's only. Doubled to stay in
+// integers.
+fn far_owns(dq: i32, dr: i32, h: i32) -> bool {
+    let a = 2*dq + dr;
+    let b = dq + 2*dr;
+    let c = dr - dq;
+    return a <= 2*h && b <= 2*h && c <= 2*h && a > -2*h && b > -2*h && c > -2*h;
+}
+// The icosahedron `pbd_core::topology::icosahedron` subdivides, normalised.
+const ICO_A: f32 = 0.5257311;
+const ICO_B: f32 = 0.8506508;
+var<private> ICO_VERTS: array<vec3<f32>,12> = array<vec3<f32>,12>(
+    vec3(-ICO_A, ICO_B, 0.0), vec3(ICO_A, ICO_B, 0.0), vec3(-ICO_A, -ICO_B, 0.0), vec3(ICO_A, -ICO_B, 0.0),
+    vec3(0.0, -ICO_A, ICO_B), vec3(0.0, ICO_A, ICO_B), vec3(0.0, -ICO_A, -ICO_B), vec3(0.0, ICO_A, -ICO_B),
+    vec3(ICO_B, 0.0, -ICO_A), vec3(ICO_B, 0.0, ICO_A), vec3(-ICO_B, 0.0, -ICO_A), vec3(-ICO_B, 0.0, ICO_A));
+var<private> ICO_FACES: array<vec3<u32>,20> = array<vec3<u32>,20>(
+    vec3(0u, 11u, 5u), vec3(0u, 5u, 1u), vec3(0u, 1u, 7u), vec3(0u, 7u, 10u), vec3(0u, 10u, 11u),
+    vec3(1u, 5u, 9u), vec3(5u, 11u, 4u), vec3(11u, 10u, 2u), vec3(10u, 7u, 6u), vec3(7u, 1u, 8u),
+    vec3(3u, 9u, 4u), vec3(3u, 4u, 2u), vec3(3u, 2u, 6u), vec3(3u, 6u, 8u), vec3(3u, 8u, 9u),
+    vec3(4u, 9u, 5u), vec3(2u, 4u, 11u), vec3(6u, 2u, 10u), vec3(8u, 6u, 7u), vec3(9u, 8u, 1u));
+// `cell_key::direction`: down the face's triangle, keeping the child that
+// holds the point, one normalised midpoint per level.
+fn lattice_direction(face: u32, level: u32, i: u32, j: u32) -> vec3<f32> {
+    let f = ICO_FACES[min(face, 19u)];
+    var c0 = ICO_VERTS[f.x];
+    var c1 = ICO_VERTS[f.y];
+    var c2 = ICO_VERTS[f.z];
+    var side = 1u << level;
+    var w = vec3<u32>(side - i - j, i, j);
+    for (var k = 0u; k < 32u; k++) {
+        if w.x == side { return c0; }
+        if w.y == side { return c1; }
+        if w.z == side { return c2; }
+        if side <= 1u { return c0; }
+        let half = side/2u;
+        let m01 = normalize(c0 + c1);
+        let m12 = normalize(c1 + c2);
+        let m20 = normalize(c2 + c0);
+        if w.x >= half {
+            c1 = m01; c2 = m20; w.x -= half;
+        } else if w.y >= half {
+            c0 = m01; c2 = m12; w.y -= half;
+        } else if w.z >= half {
+            c0 = m20; c1 = m12; w.z -= half;
+        } else {
+            c0 = m12; c1 = m20; c2 = m01;
+            w = vec3<u32>(half - w.x, half - w.y, half - w.z);
+        }
+        side = half;
+    }
+    return c0;
+}
+// The finest lattice point a far tree stands on: the record's own point at
+// the finest level, offset by its entry's step. `ok` false off the face's
+// inside (a point on an icosahedron edge belongs to whichever face the
+// finest record was laid from).
+fn far_point(record: LatticePoint, finest: u32, child: u32) -> LatticePoint {
+    let s = finest - record.level;
+    let dq = i32(child/FAR_SIDE) - FAR_SPAN;
+    let dr = i32(child%FAR_SIDE) - FAR_SPAN;
+    let i = (i32(record.i) << s) + dq;
+    let j = (i32(record.j) << s) + dr;
+    let side = i32(1u << finest);
+    let ok = record.ok && i > 0 && j > 0 && i + j < side;
+    return LatticePoint(record.face, finest, u32(max(i, 0)), u32(max(j, 0)), ok);
+}
+// ---- end of the far forest's lattice ----
+
 fn in_frustum(center: vec3<f32>, radius: f32) -> bool {
     // WebGPU clip volume is -w <= x,y <= w and 0 <= z <= w. Using
     // homogeneous planes also covers reverse-Z and an infinite far plane:
@@ -557,7 +709,7 @@ fn compact_visible(@builtin(global_invocation_id) id: vec3<u32>) {
     // The terrain and foliage lists take a cell twice while a landing
     // cross-fades, once per partition (`detail-fade`), so they hold two.
     if arrayLength(&cells)<count || arrayLength(&visible)<2u*count || arrayLength(&foliage)<2u*count || arrayLength(&column)<count { return; }
-    if arrayLength(&near) < 8u*NEAR_CAP { return; }
+    if arrayLength(&near) < NEAR_SPECIES*NEAR_CAP { return; }
     // The sea list takes a cell twice as well, once per partition.
     if !cascade && (arrayLength(&water)<2u*count || arrayLength(&clutter)<count) { return; }
     if id.x >= count { return; }
@@ -571,7 +723,12 @@ fn compact_visible(@builtin(global_invocation_id) id: vec3<u32>) {
     let fading = params.fade.z > 0.5;
     let draws_now = drawn(cell, now_part);
     let draws_before = fading && drawn(cell, before_part);
-    let alike = draws_now && draws_before && same_in_both(cell, now_part, before_part);
+    // A cell whose record the landing changed (`lod-handover`: the column
+    // tier's, entering or leaving it) is marked in both sets with the
+    // dissolve's handover bit, `lod_offsets.w`: drawn from each set's own
+    // record, it dissolves rather than switching to the new one at once.
+    let handed = fading && params.lod_offsets.w != 0u && (cell.spare.z & params.lod_offsets.w) != 0u;
+    let alike = draws_now && draws_before && !handed && same_in_both(cell, now_part, before_part);
     let ground = listing(kind, fading, draws_now, draws_before, alike);
     // Nothing of this slot is drawn: neither partition draws its cell, or it
     // is the old set's twin of a cell the current set draws for both. Its
@@ -685,6 +842,43 @@ fn compact_visible(@builtin(global_invocation_id) id: vec3<u32>) {
             }
         }
     }
+    // `intro-cutscene` design 41 (owner: "you should have dense billboard
+    // trees like the other planets, then trees get replaced with detailed
+    // ones close up"): every other tree a coarse record covers, as the far
+    // cards, rolled and placed as the finest record there will be. Listed by
+    // the ground's rows, so a landing dissolves them as it does the trees.
+    // Not into the sun's cascades: they take the shadows, not cast them.
+    let level = cell.metadata.x >> 8u;
+    if !cascade && level + 3u >= finest_level() && level < finest_level() {
+        let reach = 1.2087*radius/f32(1u << level);
+        let far_now = far_ground(cell, center, now_part, reach);
+        let far_before = draws_before && far_ground(cell, center, before_part, reach);
+        let rows = listing(kind, fading, far_now, far_before, alike);
+        let record = unpack_key(cell.spare.y);
+        if (rows.now || rows.before || rows.both) && record.ok && record.level == level
+            && in_frustum(center, reach + bitcast<f32>(params.flora_world.z))
+            && distance(lattice_direction(record.face, record.level, record.i, record.j), cell.direction_height.xyz) < 1e-4 {
+            let entries = emit(id.x, rows);
+            let h = i32(1u << (finest_level() - level - 1u));
+            for (var dq = -2*h; dq <= 2*h; dq++) {
+                for (var dr = -2*h; dr <= 2*h; dr++) {
+                    if (dq == 0 && dr == 0) || !far_owns(dq, dr, h) { continue; }
+                    let child = u32(dq + FAR_SPAN)*FAR_SIDE + u32(dr + FAR_SPAN);
+                    let p = far_point(record, finest_level(), child);
+                    if !p.ok || !far_tree_rolls(lattice_hash(p.face, p.level, p.i, p.j), cell.metadata.y) { continue; }
+                    for (var e = 0u; e < 2u; e++) {
+                        if entries[e] != 0xffffffffu {
+                            let slot = atomicAdd(&args[20].instance_count, 1u);
+                            if slot < arrayLength(&far) {
+                                far[slot] = (entries[e] & ~PART_MASK) | (child << FAR_CHILD_SHIFT)
+                                    | (entries[e] & FAR_INDEX_MASK);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
     // A clutter bound is the cell's own hexagon and the tallest piece standing
     // on it, which is a couple of metres rather than a tree's fifteen.
     if now && !cascade && has_clutter(cell,center) && in_frustum(center,4.) {
@@ -706,7 +900,8 @@ fn compact_visible(@builtin(global_invocation_id) id: vec3<u32>) {
         let floor_at = cell.direction_height.xyz*(radius + COLUMN_BASE_M);
         if in_frustum_segment(floor_at,center,terrain_bound(cell,center,surface_radius)) {
             let slot = atomicAdd(&args[4].instance_count,1u);
-            column[slot] = id.x;
+            // A handed cell's faces are the new set's: they dissolve in.
+            column[slot] = entry(id.x, select(PART_BOTH, PART_NEW, handed));
         }
     }
 }

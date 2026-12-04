@@ -89,6 +89,8 @@ pub fn setup(
     mut star_materials: ResMut<Assets<StarMaterial>>,
     frame: Res<pbd_app::planet::PlanetRenderFrame>,
     sun: Res<pbd_app::sky::Sun>,
+    mut albedos: ResMut<super::body_albedo::BodyAlbedos>,
+    mut far_materials: ResMut<Assets<super::body_albedo::FarBodyMaterial>>,
 ) {
     // The planet's centre in render space (`movement-smoothness` design 6).
     let offset = frame.center.as_vec3();
@@ -116,25 +118,40 @@ pub fn setup(
         } else {
             (false, 48)
         };
-        let map = assets.load_with_settings(
-            format!("textures/bodies/map_{}.png", body.map),
-            |s: &mut ImageLoaderSettings| {
-                s.sampler = ImageSampler::nearest();
-            },
-        );
+        // A body with ground of its own in a map baked from it (design 31);
+        // the rest in their placeholder maps.
+        let map = body.generator.is_none().then(|| {
+            assets.load_with_settings(
+                format!("textures/bodies/map_{}.png", body.map),
+                |s: &mut ImageLoaderSettings| {
+                    s.sampler = ImageSampler::nearest();
+                },
+            )
+        });
+        let standard = StandardMaterial {
+            base_color_texture: map,
+            perceptual_roughness: 1.0,
+            reflectance: 0.0,
+            ..default()
+        };
         let mut entity = commands.spawn((
             Name::new(body.name.clone()),
             SystemBody(index),
             Mesh3d(meshes.add(Sphere::new(radius).mesh().uv(segments, segments / 2))),
-            MeshMaterial3d(materials.add(StandardMaterial {
-                base_color_texture: Some(map),
-                perceptual_roughness: 1.0,
-                reflectance: 0.0,
-                ..default()
-            })),
             Transform::from_translation(Vec3::new(0.0, -1.0e6, 0.0)),
             bevy::camera::visibility::NoFrustumCulling,
         ));
+        match body.generator {
+            // lit as the terrain is (`far_body.wgsl`)
+            Some(generator) => {
+                let material = far_materials.add(super::body_albedo::far_body(&standard));
+                albedos.wear(generator, material.id());
+                entity.insert(MeshMaterial3d(material));
+            }
+            None => {
+                entity.insert(MeshMaterial3d(materials.add(standard)));
+            }
+        }
         if rings {
             // Amber's rings, 1.35 to 2.3 radii, in its equator
             entity.with_child((
@@ -221,6 +238,7 @@ pub fn setup(
 /// system frame, carried into the planet's by the spin: they cross the sky as
 /// the planet turns under them, as the sun does. The same clock as the sun's,
 /// so the star the catalog places and the sun the light comes from agree.
+#[allow(clippy::type_complexity)]
 pub fn move_bodies(
     aubade: Res<Aubade>,
     frame: Res<pbd_app::PhysicsFrame>,
@@ -229,14 +247,16 @@ pub fn move_bodies(
     mut bodies: Query<(
         &SystemBody,
         &mut Transform,
-        &MeshMaterial3d<StandardMaterial>,
+        Option<&MeshMaterial3d<StandardMaterial>>,
+        Option<&MeshMaterial3d<super::body_albedo::FarBodyMaterial>>,
     )>,
     mut materials: ResMut<Assets<StandardMaterial>>,
+    mut far_materials: ResMut<Assets<super::body_albedo::FarBodyMaterial>>,
 ) {
     let turn = sun.sky_rotation().as_dquat();
     let placed = aubade.0.placed(sun.clock);
     let star = System::star_from_home(sun.clock);
-    for (body, mut transform, material) in &mut bodies {
+    for (body, mut transform, material, far) in &mut bodies {
         let Some(at) = placed.iter().find(|p| p.index == body.0) else {
             continue;
         };
@@ -250,7 +270,29 @@ pub fn move_bodies(
             f64::from(pbd_app::planet::planet_radius()),
             star,
         ) as f32;
-        shade(&mut materials, &material.0, lit);
+        if let Some(material) = material {
+            shade(&mut materials, &material.0, lit);
+        }
+        if let Some(far) = far {
+            shade_far(&mut far_materials, &far.0, lit);
+        }
+    }
+}
+
+/// [`shade`] for a world drawn in its baked map (design 31): the share of
+/// the star it sees, in its own look, its floor the terrain's.
+pub fn shade_far(
+    materials: &mut Assets<super::body_albedo::FarBodyMaterial>,
+    handle: &Handle<super::body_albedo::FarBodyMaterial>,
+    lit: f32,
+) {
+    let k = lit.clamp(0.0, 1.0);
+    if materials
+        .get(handle)
+        .is_some_and(|m| (m.extension.look.y - k).abs() > 0.004)
+        && let Some(m) = materials.get_mut(handle)
+    {
+        m.extension.look.y = k;
     }
 }
 

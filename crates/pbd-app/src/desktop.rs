@@ -1,6 +1,7 @@
 mod arrival;
 mod automation;
 mod boat;
+mod body_albedo;
 mod bot_build;
 mod breeding;
 mod build_mode;
@@ -16,6 +17,7 @@ mod dock;
 mod drops_view;
 mod equipment;
 mod eye_path;
+mod far_clouds;
 mod farm;
 mod fire_play;
 mod fish_map;
@@ -26,12 +28,17 @@ mod furniture;
 mod garden_rings;
 mod glow_plants;
 mod guide;
+mod hangar_screen;
 mod hud;
 mod intro;
+mod intro_camp;
+mod intro_fade;
+mod intro_islands;
 mod intro_models;
 mod intro_planet;
 mod intro_shots;
 mod intro_talk;
+mod intro_vortex;
 mod intro_worlds;
 mod join_ui;
 mod kitchen;
@@ -52,6 +59,7 @@ mod repro;
 mod scene;
 mod scroll_list;
 mod sea_gather;
+mod ship_breaking;
 mod ship_builder;
 mod showcase;
 mod slots;
@@ -2101,6 +2109,15 @@ pub fn run(args: &[String]) {
     // A dead world's ruins, while it is the live planet (`intro-cutscene` 23y).
     .add_systems(Update, pbd_app::ruins::sync)
     .add_systems(Update, pbd_app::ecumenopolis::sync)
+    // Its traffic (`intro-cutscene` 29), placed after the camera is, so its
+    // sprites are sized for this frame's camera (design 43).
+    .add_systems(
+        PostUpdate,
+        pbd_app::traffic::sync
+            .after(intro::settle)
+            .after(pbd_app::render_origin::rebase)
+            .before(bevy::transform::TransformSystems::Propagate),
+    )
     // A garden world's farms, while it is the live planet (`intro-cutscene` 23y).
     .add_systems(Update, solaria_towns::sync)
     // The player's buildings and build mode (`player-building`).
@@ -2115,6 +2132,8 @@ pub fn run(args: &[String]) {
     .add_plugins(pbd_app::dock::plugin)
     .add_plugins(dock::plugin)
     .add_plugins(ship_builder::plugin)
+    .add_plugins(ship_breaking::plugin)
+    .add_plugins(hangar_screen::plugin)
     .add_plugins(power::plugin)
     .add_plugins(town_plan::plugin)
     .add_plugins(growth_tree::plugin)
@@ -2318,6 +2337,10 @@ pub fn run(args: &[String]) {
     .add_plugins(pbd_app::water_flow::WaterFlowPlugin)
     .add_plugins(MaterialPlugin::<scene::StarMaterial>::default())
     .add_plugins(MaterialPlugin::<intro_models::BeamMaterial>::default())
+    .add_plugins(MaterialPlugin::<intro_vortex::VortexMaterial>::default())
+    .add_plugins(MaterialPlugin::<body_albedo::FarBodyMaterial>::default())
+    .init_resource::<body_albedo::BodyAlbedos>()
+    .init_resource::<far_clouds::FarClouds>()
     .add_systems(
         Startup,
         (
@@ -2696,9 +2719,15 @@ pub fn run(args: &[String]) {
             intro::stage_people,
             intro::stage_sound,
             intro::stage_after,
+            intro_vortex::build_vortex,
+            intro_vortex::stage_vortex,
+            intro_camp::seal,
+            intro_camp::night_fill,
+            intro_camp::hide_readout,
             intro::hint,
             intro::timed_shots,
             intro::finish,
+            intro_camp::clear,
         )
             .chain()
             .run_if(pbd_app::loading::ready),
@@ -2714,16 +2743,40 @@ pub fn run(args: &[String]) {
             intro::settle
                 .after(pbd_app::render_origin::rebase)
                 .before(bevy::transform::TransformSystems::Propagate),
+            // the beam over the water (`intro-cutscene` design 48)
+            intro_models::shaft_over_water.after(bevy::transform::TransformSystems::Propagate),
+            // the camp's bedroll and fire pit (`intro-cutscene` design 30)
+            intro_camp::place
+                .after(intro::settle)
+                .before(bevy::transform::TransformSystems::Propagate),
             scene::center_stars
+                .after(intro::settle)
+                .before(bevy::transform::TransformSystems::Propagate),
+            // the stars in the cutscene's turn, after it places the camera
+            // (`intro-cutscene` design 39)
+            intro::turn_stars
                 .after(intro::settle)
                 .before(bevy::transform::TransformSystems::Propagate),
             intro::lights
                 .after(talk::talk_light)
                 .before(pbd_app::carried_light::gather),
             intro::shade_saucer.after(intro::settle),
+            intro::publish_lookahead.after(intro::settle),
             intro_worlds::place
                 .after(intro::settle)
                 .after(scene::center_stars)
+                .before(bevy::transform::TransformSystems::Propagate),
+            // The far worlds in their own colours, and their fixed-time
+            // cross-fade with the engine's planet (design 31).
+            (
+                intro::star_disc,
+                intro_fade::dress,
+                body_albedo::take_bakes,
+                intro_fade::orient,
+                intro_fade::cross_fade,
+            )
+                .chain()
+                .after(intro_worlds::place)
                 .before(bevy::transform::TransformSystems::Propagate),
             // Solaria's garden rings (`intro-cutscene` design 26)
             garden_rings::sync
@@ -2732,6 +2785,22 @@ pub fn run(args: &[String]) {
                 .before(bevy::transform::TransformSystems::Propagate)
                 .run_if(pbd_app::loading::ready),
         ),
+    )
+    // The far worlds' clouds and air, and the live clouds' hand-over
+    // (`intro-cutscene` design 40).
+    .add_systems(
+        PostUpdate,
+        (
+            far_clouds::bake,
+            far_clouds::dress,
+            far_clouds::hand_over,
+            far_clouds::spawn_air,
+            far_clouds::place_air,
+            far_clouds::hide_ui,
+        )
+            .chain()
+            .after(intro_fade::cross_fade)
+            .before(bevy::transform::TransformSystems::Propagate),
     )
     // MEASUREMENT: `PBD_EYE_PATH`, the waterline videos' camera (`eye_path`).
     .add_systems(Startup, eye_path::setup)
@@ -2966,6 +3035,8 @@ pub fn run(args: &[String]) {
             pbd_app::critters::CrittersPlugin,
             // The light a player carries (`glowing-mushrooms` part B).
             pbd_app::carried_light::CarriedLightPlugin,
+            // A shaft of light drawn over the water (`intro-cutscene` 48).
+            pbd_app::light_shaft::LightShaftPlugin,
         ))
         .add_systems(
             Update,
@@ -3639,7 +3710,13 @@ fn autosave(
     mut save: ResMut<WorldSave>,
     mut due: Local<f32>,
     space: pbd_app::SimSpace,
+    intro: Option<Res<intro::IntroCutscene>>,
 ) {
+    // Never while the intro cutscene has the walker (`intro-cutscene` design
+    // 35): its worlds push the body about; it writes the camp at its end.
+    if intro.is_some_and(|i| i.driving()) {
+        return;
+    }
     let opening = screen.is_changed() && *screen != menu::Screen::Playing;
     *due -= time.delta_secs();
     if !opening && *due > 0.0 {

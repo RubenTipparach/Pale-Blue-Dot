@@ -287,6 +287,9 @@ pub enum Refused {
     Empty,
     /// The design's first failing check.
     Fails(Check),
+    /// It does not fit the yard's basin (design 14; the owner: "it should
+    /// not, that would require a bigger yard").
+    TooBig,
     /// The pack is short of a block: how many the design needs, and has.
     Short {
         block: Block,
@@ -303,6 +306,7 @@ impl Refused {
             Refused::Occupied => tr("ship.lay.occupied"),
             Refused::Empty => tr("ship.lay.empty"),
             Refused::Fails(check) => check_text(check),
+            Refused::TooBig => tr("ship.lay.too-big"),
             Refused::Short { block, need, have } => tr_with(
                 "ship.lay.short",
                 &[("count", &(need - have)), ("block", &block.good().name())],
@@ -335,6 +339,13 @@ pub fn check_lay(
     let checks = check(config, design, &solve(config, design));
     if let Some(first) = checks.failing().next() {
         return Err(Refused::Fails(first.clone()));
+    }
+    if checks
+        .results
+        .iter()
+        .any(|(_, c)| *c == Check::TooBigForDock)
+    {
+        return Err(Refused::TooBig);
     }
     let bill = bill(design);
     for (&block, &need) in &bill {
@@ -509,6 +520,25 @@ mod tests {
             refused(BERTH, &helmless, &|_| 0),
             Refused::Fails(_)
         ));
+        // Longer than the basin: too big for this yard (the owner: "that
+        // would require a bigger yard").
+        let mut long = d.clone();
+        let keel = *long.cells.keys().min_by_key(|k| (k.layer, k.q)).unwrap();
+        let bow = long.cells.keys().map(|k| k.q).max().unwrap();
+        for q in bow + 1..bow + 12 {
+            long.cells.insert(
+                super::super::ShipCell::new(q, keel.r, keel.layer),
+                Block::Keel,
+            );
+        }
+        let said = refused(BERTH, &long, &plenty);
+        assert!(
+            said == Refused::TooBig || matches!(said, Refused::Fails(_)),
+            "{said:?}"
+        );
+        if said == Refused::TooBig {
+            assert_eq!(said.text().to_string(), "Too big for this yard");
+        }
         // A pack one hull block short.
         let bill = bill(&d);
         let short = refused(BERTH, &d, &|b| bill[&b] - u32::from(b == Block::Hull));

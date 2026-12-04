@@ -31,6 +31,13 @@ pub struct CrackArt {
     stages: Vec<Handle<StandardMaterial>>,
 }
 
+impl CrackArt {
+    /// Stage `k`'s material: a ship's cracks wear the same ten.
+    pub fn stage(&self, k: u8) -> Handle<StandardMaterial> {
+        self.stages[usize::from(k).min(self.stages.len() - 1)].clone()
+    }
+}
+
 /// The overlay entity, and what it is showing.
 #[derive(Component, Default)]
 pub struct Cracks {

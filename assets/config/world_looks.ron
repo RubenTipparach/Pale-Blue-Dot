@@ -100,9 +100,11 @@
             generator: 4004,
             sheets: ("ocean", "basalt_wastes", "basalt_wastes", "basalt_wastes", "basalt_wastes", "basalt_wastes", "basalt_wastes", "basalt_wastes"),
             air: true,
-            scatter: (0.80, 0.70, 0.58, 0.78),
-            rayleigh: 1.6,
-            mie: 0.8,
+            // A smoggy brown air (owner, round 6: "atmosphere haze is too bright, it should be a
+            // brownish color"; design 29): red scattered most and blue least, a Mie-heavy smog.
+            scatter: (0.92, 0.56, 0.26, 0.80),
+            rayleigh: 1.1,
+            mie: 1.3,
             absorption_per_m: (0.32, 0.035, 0.012),
             deep_color: (0.004, 0.018, 0.040),
             shell: 0.1,
@@ -111,8 +113,8 @@
             // round 3): a brown, Mie-heavy shell, the ground's haze thickened, a warm sky light
             // and a dense brown volumetric fog low over the ground.
             haze: 1.2,
-            sky_light: (0.80, 0.80, 0.82),
-            fog: Some((0.005, 300.0, (0.50, 0.38, 0.25))),
+            sky_light: (0.86, 0.74, 0.60),
+            fog: Some((0.005, 300.0, (0.40, 0.28, 0.16))),
         ),
     ],
 )

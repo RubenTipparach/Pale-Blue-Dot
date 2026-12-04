@@ -83,6 +83,9 @@ pub enum Screen {
     /// The ship builder at a finished shipyard's office (`vehicle-yards`
     /// 11.1).
     ShipBuilder,
+    /// The assembly screen at a finished hangar's bench (`vehicle-yards`
+    /// design 15).
+    Hangar,
 }
 
 impl Screen {
@@ -118,6 +121,7 @@ impl Screen {
             | Screen::TownPlan
             | Screen::Dock
             | Screen::ShipBuilder
+            | Screen::Hangar
             | Screen::Sleep => Screen::Playing,
             Screen::Trade | Screen::Board => Screen::Talk,
             // Only Wake up leaves it.

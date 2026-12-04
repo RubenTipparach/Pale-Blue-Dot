@@ -21,23 +21,6 @@ chosen.
 - **THEN** the sky turns to night, the cutscene plays, and the branch
   picker opens by the bedroll in the morning
 
-### Requirement: The sun over a world is the share of its disc the world and its air leave
-Anything lit in the world that stands above a world's ground (a craft out of
-the air, a station, the intro's saucer) SHALL take the star's light as the
-share of the star's disc that the world's disc does not hide, seen from where
-it is, each band of the sky round the world's limb dimmed and reddened by
-the air a ray there crosses. It SHALL NOT be cut at its own local horizon.
-The ground and what is lit like it SHALL keep their light unchanged.
-
-#### Scenario: Climbing out of the night side
-- **WHEN** a craft climbs out of a world's shadow into the sun
-- **THEN** its light rises without a step through a penumbra as wide as the
-  star's disc and the air, red before it is white
-
-#### Scenario: A station past the terminator
-- **WHEN** a station is over the night side but outside the world's shadow
-- **THEN** it is in full sun
-
 ### Requirement: A far world is drawn in its own ground's colours
 A world seen from afar SHALL be drawn in a map baked from its own generator,
 its own tilesets and its own water, and SHALL give way to its near drawing,

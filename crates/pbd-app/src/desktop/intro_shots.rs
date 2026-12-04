@@ -120,8 +120,14 @@ impl Camp {
 pub enum Sleeper {
     /// Lying on the bedroll.
     Lying,
-    /// Lifted up the beam: the feet, planet frame, and the way they face.
-    Lifted { feet: DVec3, forward: DVec3 },
+    /// Lifted up the beam: where they are driven (planet frame: the
+    /// pillow's point while lying, the feet once upright), the way they
+    /// face, and how far they still lie (1 lying, 0 upright; design 44).
+    Lifted {
+        feet: DVec3,
+        forward: DVec3,
+        lie: f64,
+    },
     /// Not drawn: in first person, or aboard.
     Gone,
 }
@@ -140,6 +146,14 @@ pub struct Frame {
     pub cabin: bool,
     /// The white flash over the screen, 0..1.
     pub flash: f64,
+}
+
+/// `from` turned about `up` toward `to` by `k` (0..1), the short way.
+fn turned(from: DVec3, to: DVec3, up: DVec3, k: f64) -> DVec3 {
+    let flat = |v: DVec3| (v - up * v.dot(up)).normalize_or(from);
+    let (a, b) = (flat(from), flat(to));
+    let angle = a.cross(b).dot(up).atan2(a.dot(b));
+    DQuat::from_axis_angle(up, angle * k) * a
 }
 
 /// The opening at time `t` (s from the cutscene's start, under
@@ -172,15 +186,24 @@ pub fn frame(camp: &Camp, t: f64) -> Frame {
         // turning; then into their eyes, looking up into the lit well.
         let s = (t - BEAM_AT) / BEAM_S;
         let on = ease(s / 0.08);
+        // Floated up off the roll still lying, swung upright about the
+        // middle, then turned and lifted (design 44: no snap upright).
         let slip = ease((s - 0.08) / 0.22);
+        let tip = ease((s - 0.22) / 0.22);
         let turn = ease((s - 0.2) / 0.22);
         let lift = ease((s - 0.34) / 0.58);
         let under = camp.at(DVec3::new(0.0, 0.0, 0.0));
         let start = camp.pillow + camp.lying * 0.8;
         let ground = start.lerp(under, turn);
         let rise = slip * 0.9 + lift * (HOVER.y - 1.0 - 0.9);
-        let feet = ground + up * rise;
-        let forward = DQuat::from_axis_angle(up, lift * 2.2) * camp.x;
+        let standing = ground + up * rise;
+        let floating = camp.pillow + up * (slip * 0.9);
+        let feet = floating.lerp(standing, tip);
+        // facing down the roll while they tip (the swing is about their
+        // side), then turned to the lift's spin
+        let spin = ((s - 0.44) / 0.48).clamp(0.0, 1.0);
+        let face = DQuat::from_axis_angle(up, lift * 2.2) * camp.x;
+        let forward = turned(camp.lying, face, up, ease(spin));
         let third = camp.at(camp.third);
         let look3 = camp.at(DVec3::new(0.0, 6.2 + lift * 3.0, 0.0));
         let head = feet + up * 1.5;
@@ -201,16 +224,22 @@ pub fn frame(camp: &Camp, t: f64) -> Frame {
             saucer: Some((hover, camp.turn())),
             beam: (on, HOVER.y - 0.7),
             sleeper: if k < 0.9 {
-                if s < 0.2 {
+                if s < 0.08 {
                     Sleeper::Lying
                 } else {
-                    Sleeper::Lifted { feet, forward }
+                    Sleeper::Lifted {
+                        feet,
+                        forward,
+                        lie: 1.0 - tip,
+                    }
                 }
             } else {
                 Sleeper::Gone
             },
             cabin: false,
-            flash: ((s - 0.86) / 0.14).clamp(0.0, 1.0) * 0.95,
+            // white as the eye turns up into the well, whole before it can
+            // see into the saucer, and held to the cut (design 38)
+            flash: ease((s - 0.5) / 0.1),
         };
     }
     // Aboard: first person in the cabin, facing the aliens across it from the
@@ -227,18 +256,21 @@ pub fn frame(camp: &Camp, t: f64) -> Frame {
         beam: (0.0, 0.0),
         sleeper: Sleeper::Gone,
         cabin: true,
-        flash: (0.9 - s * 5.0).max(0.0),
+        flash: (1.0 - s * 5.0).clamp(0.0, 1.0),
     }
 }
 
-/// The shots after the voyage, s: the question, the vortex (five eras of
-/// `ERA_S` and a second), the morning (to the picker).
+/// The shots after the voyage, s: the question, the vortex (six eras of
+/// `ERA_S` and a second, 17 s as it was with five; design 33), the morning
+/// (to the picker).
 pub const QUESTION_S: f64 = 16.0;
 /// When in the question the dish's 11 s of choreography starts (M41's QD).
 pub const DISH_AT: f64 = 5.0;
 pub const DISH_S: f64 = 11.0;
-pub const ERA_S: f64 = 3.2;
-pub const VORTEX_S: f64 = ERA_S * 5.0 + 1.0;
+pub const ERA_S: f64 = 16.0 / 6.0;
+pub const VORTEX_S: f64 = ERA_S * 6.0 + 1.0;
+/// The vortex's eras: tools, carts, boats, buildings, cars and trains, rockets.
+pub const ERAS: usize = 6;
 pub const MORNING_S: f64 = 5.0;
 
 /// Where the vortex is, camp frame: high over the camp, out of everything.
@@ -321,7 +353,7 @@ pub fn after(camp: &Camp, t: f64) -> After {
     }
     let t = t - QUESTION_S;
     if t < VORTEX_S {
-        let era = ((t / ERA_S).floor() as usize).min(4);
+        let era = ((t / ERA_S).floor() as usize).min(ERAS - 1);
         let eye = camp.at(VORTEX + DVec3::new(0.0, 0.0, 10.0));
         return After::Vortex {
             eye,
@@ -340,9 +372,12 @@ pub fn after(camp: &Camp, t: f64) -> After {
         let body = camp.pillow + camp.lying * 0.8;
         let cam = body + camp.dir(DVec3::new(4.4, 1.9, 4.7));
         let toward = (body + up * 0.9 - cam).normalize();
+        // it climbs as it goes, steeper than it travels, so from the camera
+        // it only ever rises: never into the hills behind the camp (design
+        // 38; it flew level into one at 60 m over 170 m)
         let go = ease(s / 0.42);
         let saucer =
-            (s < 0.45).then(|| cam + toward * mix(28.0, 170.0, go) + up * mix(9.0, 60.0, go));
+            (s < 0.45).then(|| cam + toward * mix(28.0, 120.0, go) + up * mix(9.0, 140.0, go));
         let look_up = 2.0 * (1.0 - ease((s - 0.32) / 0.14));
         return After::Morning {
             eye: cam,
@@ -354,24 +389,33 @@ pub fn after(camp: &Camp, t: f64) -> After {
     After::Done
 }
 
-/// Where a flyer of the vortex is: era `era`, its `k`-th of `n`, at `t` s
-/// into the vortex, tunnel frame (z down the tunnel toward the eye); none
-/// while it is not in flight (M41's `flying`).
-pub fn flyer(era: usize, k: usize, n: usize, t: f64) -> Option<(DVec3, DVec3)> {
+/// Where a flyer of the vortex is: era `era`, its `k`-th of `n`, fitted to
+/// `size` m, at `t` s into the vortex, tunnel frame (z down the tunnel
+/// toward the eye), and its tumble (Euler XYZ, rad); none while it is not
+/// in flight (M41's `flying`). It flies broadside on a ring wide enough for
+/// its size, turning a quarter turn at most over its flight (design 33).
+pub fn flyer(era: usize, k: usize, n: usize, size: f64, t: f64) -> Option<(DVec3, DVec3)> {
     let t0 = era as f64 * ERA_S + k as f64 * (ERA_S * 0.75 / n.max(1) as f64) - 0.8;
     let life = 3.6 / (1.0 + era as f64 * 0.25).sqrt();
     let u = (t - t0) / life;
     if !(0.0..1.0).contains(&u) {
         return None;
     }
-    let a = k as f64 * 2.1 + era as f64 * 0.9 + u * 1.5;
-    let r = 2.0 + (k % 2) as f64 * 0.8;
+    let a = k as f64 * 2.1 + era as f64 * 0.9 + u * 1.2;
+    let r = 1.0 + 0.55 * size + (k % 2) as f64 * 0.5;
+    // out of the core, lingering where it can be named (10 to 25 m off),
+    // then past the eye (at z 10) and out of sight
     let at = DVec3::new(
         a.sin() * r,
         a.cos() * r * 0.7,
-        -50.0 + 57.0 * (0.55 * u + 0.45 * u * u * u),
+        -44.0 + 60.0 * (0.62 * u + 0.38 * u * u * u),
     );
-    let spin = DVec3::new(0.3 + u * 0.8, k as f64 + u * 2.4, 0.2 * (u * 6.0).sin());
+    let side = if k.is_multiple_of(2) { 1.0 } else { -1.0 };
+    let spin = DVec3::new(
+        0.15 * (u * 3.0 + k as f64).sin(),
+        side * (u - 0.5) * 0.8,
+        0.12 * (u * 2.0 + era as f64).sin(),
+    );
     Some((at, spin))
 }
 
@@ -435,5 +479,73 @@ mod tests {
         let hover = camp.at(HOVER);
         assert!((hover.length() - (camp.origin.length() + 0.9 + 13.0)).abs() < 1e-6);
         assert!(frame(&camp, ABOARD_AT + 1.0).cabin);
+    }
+
+    /// The beam takes the sleeper from the roll as they lie, tips them
+    /// upright and lifts them, never stepping (design 44: no snap).
+    #[test]
+    fn the_beam_tips_the_sleeper_up_smoothly() {
+        let camp = camp();
+        let mut was: Option<(DVec3, DVec3, f64)> = None;
+        let mut t = BEAM_AT;
+        while t < ABOARD_AT {
+            if let Sleeper::Lifted { feet, forward, lie } = frame(&camp, t).sleeper {
+                match was {
+                    None => {
+                        assert!((feet - camp.pillow).length() < 0.02);
+                        assert!(forward.dot(camp.lying) > 0.9999);
+                        assert!(lie > 0.999);
+                    }
+                    Some((f, w, l)) => {
+                        assert!((feet - f).length() < 0.1, "a step at {t}");
+                        assert!(forward.dot(w) > 0.995, "a turn at {t}");
+                        assert!(lie <= l && l - lie < 0.02, "the lie at {t}");
+                    }
+                }
+                was = Some((feet, forward, lie));
+            }
+            t += 1.0 / 60.0;
+        }
+        assert_eq!(was.map(|w| w.2), Some(0.0));
+    }
+
+    /// The saucer leaving in the morning only climbs as seen from the
+    /// camera, so it never flies into the land behind the camp (design 38).
+    #[test]
+    fn the_morning_saucer_only_climbs() {
+        let camp = camp();
+        let mut last = -1.0;
+        let mut t = 0.0;
+        while t < 4.5 {
+            if let After::Morning {
+                eye,
+                saucer: Some(at),
+                ..
+            } = after(&camp, QUESTION_S + VORTEX_S + t)
+            {
+                let d = (at - eye).normalize();
+                let rise = d.dot(camp.up).asin();
+                assert!(rise >= last - 1e-9, "dips at {t:.2}");
+                assert!(rise > 0.15, "{rise:.2} rad at {t:.2}");
+                last = rise;
+            }
+            t += 1.0 / 60.0;
+        }
+        assert!(last > 0.0);
+    }
+
+    /// The white is whole before the eye has turned up into the well, and
+    /// holds to the cut into the cabin (design 38): the saucer's inside is
+    /// never seen.
+    #[test]
+    fn the_white_holds_through_the_well() {
+        let camp = camp();
+        let mut t = BEAM_AT + 0.6 * BEAM_S;
+        while t < ABOARD_AT {
+            assert_eq!(frame(&camp, t).flash, 1.0, "at {t:.2}");
+            t += 1.0 / 60.0;
+        }
+        assert_eq!(frame(&camp, ABOARD_AT).flash, 1.0);
+        assert!(frame(&camp, BEAM_AT + 0.4 * BEAM_S).flash == 0.0);
     }
 }

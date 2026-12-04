@@ -60,9 +60,28 @@ pub(super) struct PuffSites {
     order: Vec<(f32, u32)>,
 }
 
+/// The radius the drawn puffs' sites were laid out for, as bits (0 before
+/// any): the sites are made once, for the planet of the time, so a far
+/// world's painted puffs (`intro-cutscene` design 40) are laid on the same
+/// lattice as the ones it hands over to.
+static SITES_RADIUS_BITS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
+/// The radius the drawn puffs' sites were laid out for: the live planet's
+/// when none have been laid yet.
+pub fn sites_radius() -> f32 {
+    let r = f32::from_bits(SITES_RADIUS_BITS.load(std::sync::atomic::Ordering::Relaxed));
+    if r > 0.0 {
+        r
+    } else {
+        crate::planet::planet_radius()
+    }
+}
+
 impl PuffSites {
     pub fn new(spacing_m: f32) -> Self {
-        let sites = cloud_puffs::sites(crate::planet::planet_radius(), spacing_m);
+        let radius = crate::planet::planet_radius();
+        SITES_RADIUS_BITS.store(radius.to_bits(), std::sync::atomic::Ordering::Relaxed);
+        let sites = cloud_puffs::sites(radius, spacing_m);
         let taps = sites
             .iter()
             .map(|s| cube_taps(s.direction, MAP_SIZE))

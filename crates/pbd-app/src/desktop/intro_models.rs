@@ -13,10 +13,6 @@ const SAUCER_GLB: &[u8] = include_bytes!("../../../../assets/models/props/saucer
 const SAUCER_RON: &str = include_str!("../../../../assets/models/props/saucer.ron");
 const CABIN_GLB: &[u8] = include_bytes!("../../../../assets/models/props/cabin.glb");
 const CABIN_RON: &str = include_str!("../../../../assets/models/props/cabin.ron");
-const VORTEX_GLB: &[u8] = include_bytes!("../../../../assets/models/props/vortex.glb");
-const VORTEX_RON: &str = include_str!("../../../../assets/models/props/vortex.ron");
-const POWER_GLB: &[u8] = include_bytes!("../../../../assets/models/props/power_props.glb");
-const POWER_RON: &str = include_str!("../../../../assets/models/props/power_props.ron");
 
 /// The beam's mint (M41's 0x9ff7d0), linear.
 const MINT: LinearRgba = LinearRgba::rgb(0.345, 0.930, 0.630);
@@ -106,7 +102,10 @@ pub struct SaucerFar;
 /// belly's light among them) and once by the scene's sun ([`SaucerFar`]);
 /// `shade_saucer` shows one. In each, the ring's parts go under a
 /// [`SaucerRing`] child. Only the glow maps glow (the rim's lamps, the
-/// dome's portholes and cap) and the well's ceiling the beam's mint.
+/// dome's portholes and cap, the belly round the well) and the well's
+/// ceiling the beam's mint; near, they are its own lights
+/// ([`OwnLights`](pbd_app::field_light::OwnLights), design 34), burning by
+/// day and night, the rim's running round it.
 pub fn spawn_saucer(
     commands: &mut Commands,
     root: Entity,
@@ -119,6 +118,10 @@ pub fn spawn_saucer(
             SaucerNear,
             pbd_app::field_light::LitByField,
             pbd_app::field_light::LitLikeTerrain,
+            // over the ground: its sun past the world and its air (design 31)
+            pbd_app::field_light::Aloft,
+            // its lamps, ports and well lit by day and night (design 34)
+            pbd_app::field_light::OwnLights,
             Transform::default(),
             Visibility::Hidden,
             ChildOf(root),
@@ -185,6 +188,9 @@ pub fn spawn_saucer(
             ));
             if shaded {
                 part.insert(SaucerPart);
+            } else if row.model == "saucer_rim" {
+                // the rim's lamps run round it (design 34)
+                part.insert(pbd_app::field_light::RunningLights);
             }
         }
     }
@@ -248,6 +254,14 @@ impl Material for BeamMaterial {
         AlphaMode::Add
     }
 
+    /// Drawn after the sky (design 30): the atmosphere's shell is in the
+    /// same transparent pass, sorted by its centre, the planet's, which is
+    /// behind the eye while it looks up at the saucer; without this the
+    /// shell is drawn over the beam wherever there is sky.
+    fn depth_bias(&self) -> f32 {
+        BEAM_SORT_BIAS
+    }
+
     fn enable_prepass() -> bool {
         false
     }
@@ -274,6 +288,10 @@ impl Material for BeamMaterial {
         Ok(())
     }
 }
+
+/// The beam's sort bias in the transparent pass, m of view depth: more than
+/// any body's centre can be behind the eye, so it sorts after the sky.
+pub const BEAM_SORT_BIAS: f32 = 1.0e8;
 
 /// The cone's radii, local (its height is one, scaled to the beam's length).
 /// Its top fills the well's opening (1.15 m across the saucer's profile).
@@ -415,9 +433,94 @@ pub fn prewarm_beam(
     *done = true;
 }
 
-/// Spawn the cabin's parts under `root`, with its lamps (M41's: the mint
-/// overhead and over the console, two warm at the sides), and the glowing
-/// parts lit.
+/// The beam as the water draws it over itself (design 48): its cones and
+/// its pool where they are drawn this frame, render space, into
+/// `light_shaft::LightShaft`; none while the beam is hidden. After the
+/// transforms are propagated, so it is where the main pass draws it.
+#[allow(clippy::type_complexity)]
+pub fn shaft_over_water(
+    beams: Query<(
+        &GlobalTransform,
+        &InheritedVisibility,
+        &MeshMaterial3d<BeamMaterial>,
+        Has<BeamPool>,
+    )>,
+    looks: Res<Assets<BeamMaterial>>,
+    mut shaft: ResMut<pbd_app::light_shaft::LightShaft>,
+    cameras: Query<(&Camera, &GlobalTransform), With<Camera3d>>,
+    time: Res<Time>,
+) {
+    let mut want = pbd_app::light_shaft::LightShaft::default();
+    let mut cones = Vec::new();
+    for (at, shown, look, pool) in &beams {
+        let Some(m) = looks.get(&look.0).map(|m| m.params) else {
+            continue;
+        };
+        if !shown.get() || m.look.x <= 0.0 {
+            continue;
+        }
+        let a = at.affine();
+        let width = a.transform_vector3(Vec3::X).length();
+        want.top_rgb = m.top.truncate();
+        want.foot_rgb = m.foot.truncate();
+        if pool {
+            want.pool_centre = a.translation.into();
+            want.pool_normal = a.transform_vector3(Vec3::Z).normalize_or_zero();
+            want.pool_radius = width;
+            want.pool_bright = m.look.x;
+        } else {
+            cones.push(pbd_app::light_shaft::ShaftCone {
+                top: a.transform_point3(Vec3::new(0.0, 0.5, 0.0)),
+                bottom: a.transform_point3(Vec3::new(0.0, -0.5, 0.0)),
+                top_r: m.top.w * width,
+                foot_r: m.foot.w * width,
+                look: m.look,
+            });
+        }
+    }
+    // the core (the narrower) first, then its halo
+    cones.sort_by(|a, b| a.top_r.total_cmp(&b.top_r));
+    for (slot, cone) in want.cones.iter_mut().zip(cones) {
+        *slot = cone;
+    }
+    // MEASUREMENT (design 48): `PBD_TRACE_BEAM=1` logs the eye against the
+    // core cone, four times a second while it is drawn. Changes nothing.
+    if want.cones[0].look.x > 0.0
+        && std::env::var_os("PBD_TRACE_BEAM").is_some()
+        && (time.elapsed_secs() * 4.0).floor()
+            != ((time.elapsed_secs() - time.delta_secs()) * 4.0).floor()
+        && let Some((_, eye)) = cameras.iter().find(|(c, _)| c.is_active)
+    {
+        let c = want.cones[0];
+        let axis = (c.bottom - c.top).normalize_or_zero();
+        let rel = eye.translation() - c.top;
+        let along = rel.dot(axis);
+        let off = (rel - axis * along).length();
+        let len = (c.bottom - c.top).length();
+        let r = c.top_r + (c.foot_r - c.top_r) * (along / len).clamp(0.0, 1.0);
+        info!(
+            "BEAM_TRACE len {len:.2} m, eye {along:.2} m down it, {off:.2} m off the axis (radius there {r:.2}), looking {:.2} along it, bright {:.3}, pool {:.3}",
+            eye.forward().dot(axis),
+            c.look.x,
+            want.pool_bright
+        );
+    }
+    if *shaft != want {
+        *shaft = want;
+    }
+}
+
+/// The cabin's lamp light (design 30, the owner: "change lighting inside
+/// the ship to be warm orange"): a lamp's or a fire's orange, linear.
+pub const CABIN_WARM: [f32; 3] = [1.0, 0.52, 0.2];
+
+/// The cabin's panels' cast under its lamps: the set's grey-green
+/// textures warmed, so the walls and floor read warm, not green.
+const CABIN_TINT: Color = Color::srgb(1.0, 0.8, 0.62);
+
+/// Spawn the cabin's parts under `root`, with its lamps (warm orange
+/// overhead, over the console and at the sides), and the glowing parts lit
+/// warm.
 pub fn spawn_cabin(
     commands: &mut Commands,
     root: Entity,
@@ -429,14 +532,13 @@ pub fn spawn_cabin(
         if row.part != "hull" {
             continue;
         }
-        let mut look = material(
-            assets,
-            &row,
-            if row.glow.is_some() { 2.0 } else { 0.0 },
-            None,
-        );
+        let warm = LinearRgba::rgb(CABIN_WARM[0], CABIN_WARM[1], CABIN_WARM[2]);
+        let mut look = material(assets, &row, 0.0, Some(CABIN_TINT));
+        if row.glow.is_some() {
+            look.emissive = warm * 2.0;
+        }
         if matches!(row.model.as_str(), "cabin_well" | "cabin_halo") {
-            look.emissive = MINT * 3.0;
+            look.emissive = warm * 3.0;
         }
         commands.spawn((
             Mesh3d(meshes.add(mesh)),
@@ -446,10 +548,10 @@ pub fn spawn_cabin(
             ChildOf(root),
         ));
     }
-    let warm = Color::srgb(1.0, 0.85, 0.63);
+    let warm = Color::linear_rgb(CABIN_WARM[0], CABIN_WARM[1], CABIN_WARM[2]);
     for (at, colour, power, range) in [
-        (Vec3::new(0.0, 3.2, 0.0), Color::from(MINT), 1.3, 9.0),
-        (Vec3::new(0.0, 1.4, -3.6), Color::from(MINT), 1.6, 4.0),
+        (Vec3::new(0.0, 3.2, 0.0), warm, 1.3, 9.0),
+        (Vec3::new(0.0, 1.4, -3.6), warm, 1.6, 4.0),
         (Vec3::new(4.0, 2.6, 2.0), warm, 0.7, 5.0),
         (Vec3::new(-4.0, 2.6, 2.0), warm, 0.7, 5.0),
     ] {
@@ -566,137 +668,6 @@ pub fn glow_material(alpha: f32) -> StandardMaterial {
     }
 }
 
-/// The vortex machines' own fill, as emissive over their texture.
-const VORTEX_FILL: f32 = 0.55;
-
-/// A machine of the vortex: its era, its baked meshes, its scale.
-type Machine = (usize, Vec<(Mesh, PartRow)>, f32);
-
-/// The vortex's tunnel, turned and slid down its length as the eras pass.
-#[derive(Component)]
-pub struct VortexTunnel;
-
-/// One of the vortex's machines: its era, its place in the era, how many
-/// fly with it.
-#[derive(Component)]
-pub struct Flyer {
-    pub era: usize,
-    pub k: usize,
-    pub n: usize,
-}
-
-/// Spawn the vortex under `root` (its z down the tunnel toward the eye):
-/// the tunnel, and the eras' machines, hidden until each flies. The first
-/// era flies the game's own baked props (the windmill, the water mill, the
-/// power pole and the electric lamp); the rest the stand-ins of `vortex.ron`. Lit
-/// by its own lamp at the eye (no light field reaches it).
-pub fn spawn_vortex(
-    commands: &mut Commands,
-    root: Entity,
-    assets: &AssetServer,
-    meshes: &mut Assets<Mesh>,
-    materials: &mut Assets<StandardMaterial>,
-) {
-    // the props of each machine, as groups of baked meshes
-    let mut machines: Vec<Machine> = Vec::new();
-    let power = parts(POWER_GLB, POWER_RON, "power_props");
-    for (set, prefixes) in [
-        (&power, &["windmill"][..]),
-        (&power, &["water_mill"][..]),
-        (&power, &["power_pole"][..]),
-        (&power, &["electric_lamp"][..]),
-    ] {
-        let group: Vec<(Mesh, PartRow)> = set
-            .iter()
-            .filter(|(_, r)| prefixes.iter().any(|p| r.part.starts_with(p)))
-            .cloned()
-            .collect();
-        let top = group.iter().map(|(_, r)| r.height_m).fold(0.5, f32::max);
-        machines.push((0, group, 3.4 / top));
-    }
-    for (mesh, row) in parts(VORTEX_GLB, VORTEX_RON, "vortex") {
-        if row.part == "tunnel" {
-            let mut look = material(assets, &row, 0.0, None);
-            look.unlit = true;
-            look.alpha_mode = AlphaMode::Add;
-            commands.spawn((
-                VortexTunnel,
-                Mesh3d(meshes.add(mesh)),
-                MeshMaterial3d(materials.add(look)),
-                Transform::from_rotation(Quat::from_rotation_x(std::f32::consts::FRAC_PI_2)),
-                ChildOf(root),
-            ));
-            continue;
-        }
-        let era = row.part.trim_start_matches("era").parse().unwrap_or(1);
-        // a machine of several meshes (`<machine>__<texture>`) flies as one
-        let name = row.model.split("__").next().unwrap_or("").to_string();
-        if let Some(m) = machines.iter_mut().find(|m| {
-            m.0 == era
-                && m.1
-                    .first()
-                    .is_some_and(|(_, r)| r.model.split("__").next() == Some(name.as_str()))
-        }) {
-            m.1.push((mesh, row));
-            continue;
-        }
-        machines.push((era, vec![(mesh, row)], 3.8));
-    }
-    let count = |era: usize| machines.iter().filter(|m| m.0 == era).count();
-    let mut k_of = [0usize; 5];
-    let counts: Vec<usize> = (0..5).map(count).collect();
-    for (era, group, scale) in machines {
-        let k = k_of[era];
-        k_of[era] += 1;
-        let flyer = commands
-            .spawn((
-                Flyer {
-                    era,
-                    k,
-                    n: counts[era],
-                },
-                Transform::from_scale(Vec3::splat(scale)),
-                Visibility::Hidden,
-                ChildOf(root),
-            ))
-            .id();
-        for (mesh, row) in group {
-            // the sails and the wheel are baked round their own axles
-            // (`desktop/power.rs`'s HUB and AXLE)
-            let axle = match row.part.as_str() {
-                "windmill_sails" => Vec3::new(0.0, 4.1, 1.05),
-                "water_mill_wheel" => Vec3::new(1.8, 0.9, 0.0),
-                _ => Vec3::ZERO,
-            };
-            // its own light (design 23p): out in the tunnel no field and no sun
-            // reaches it, so a machine carries a soft fill of its own colours (M41's
-            // hemisphere light) besides the lamp at the eye
-            let mut look = material(assets, &row, 0.0, None);
-            if look.emissive_texture.is_none() {
-                look.emissive_texture = look.base_color_texture.clone();
-                look.emissive = LinearRgba::rgb(VORTEX_FILL, VORTEX_FILL, VORTEX_FILL);
-            }
-            commands.spawn((
-                Mesh3d(meshes.add(mesh)),
-                MeshMaterial3d(materials.add(look)),
-                Transform::from_translation(axle + Vec3::new(0.0, -0.35, 0.0)),
-                ChildOf(flyer),
-            ));
-        }
-    }
-    commands.spawn((
-        PointLight {
-            color: Color::srgb(0.85, 0.93, 1.0),
-            intensity: 40_000_000.0,
-            range: 120.0,
-            shadows_enabled: false,
-            ..default()
-        },
-        Transform::from_xyz(0.0, 3.0, 6.0),
-        ChildOf(root),
-    ));
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -730,13 +701,73 @@ mod tests {
         let parts = parts(CABIN_GLB, CABIN_RON, "cabin");
         assert_eq!(parts.iter().filter(|(_, r)| r.part == "hull").count(), 7);
         assert!(parts.iter().any(|(_, r)| r.part == "dish"));
-        let vortex = super::parts(VORTEX_GLB, VORTEX_RON, "vortex");
-        assert_eq!(vortex.len(), 23);
         let meshes = pbd_app::models::read_glb(CABIN_GLB).unwrap();
         let console = meshes.iter().find(|m| m.name == "cabin_console").unwrap();
         assert!(
             console.positions.iter().all(|p| p[2] < 0.0),
             "the console is at -z"
         );
+    }
+
+    /// `beam.wgsl` parses and validates (design 37), with Bevy's imports
+    /// stood in by the items it reads, and the beam's dust is motes, not the
+    /// noise that drew the swirls.
+    #[test]
+    fn beam_shader_parses() {
+        let source = include_str!("../../../../assets/shaders/beam.wgsl");
+        assert!(
+            !source.contains("noise3"),
+            "the beam's swirls (value noise) are gone"
+        );
+        assert!(source.contains("beam_dust("), "the beam carries its motes");
+        let stubs = "
+struct View {
+    clip_from_world: mat4x4<f32>,
+    clip_from_view: mat4x4<f32>,
+    world_position: vec3<f32>,
+    viewport: vec4<f32>,
+};
+struct Globals { time: f32, delta_time: f32, frame_count: u32 };
+@group(0) @binding(0) var<uniform> view: View;
+@group(0) @binding(1) var<uniform> globals: Globals;
+@group(1) @binding(0) var<storage, read> transforms: array<mat4x4<f32>>;
+fn mesh_get_world_from_local(i: u32) -> mat4x4<f32> { return transforms[i]; }
+fn mesh_position_local_to_world(m: mat4x4<f32>, p: vec4<f32>) -> vec4<f32> { return m * p; }
+fn position_world_to_clip(p: vec3<f32>) -> vec4<f32> { return view.clip_from_world * vec4<f32>(p, 1.0); }
+";
+        // `pbd::beam` (design 48) spliced in as Bevy's composer would
+        let module: String = include_str!("../../../../assets/shaders/beam_light.wgsl")
+            .lines()
+            .filter(|l| !l.starts_with("#define_import_path"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        let mut body: String = source
+            .lines()
+            .filter(|l| !l.starts_with("#import"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        body = format!("{module}\n{body}");
+        body = body
+            .replace("#{MATERIAL_BIND_GROUP}", "2")
+            .replace(
+                "mesh_functions::get_world_from_local",
+                "mesh_get_world_from_local",
+            )
+            .replace("mesh_functions::", "");
+        let full = format!("{stubs}\n{body}");
+        let module = naga::front::wgsl::parse_str(&full)
+            .unwrap_or_else(|e| panic!("beam.wgsl must parse:\n{}", e.emit_to_string(&full)));
+        naga::valid::Validator::new(
+            naga::valid::ValidationFlags::all(),
+            naga::valid::Capabilities::all(),
+        )
+        .validate(&module)
+        .unwrap_or_else(|e| panic!("beam.wgsl must validate:\n{}", e.emit_to_string(&full)));
+        let entries: Vec<_> = module
+            .entry_points
+            .iter()
+            .map(|e| e.name.as_str())
+            .collect();
+        assert!(entries.contains(&"vertex") && entries.contains(&"fragment"));
     }
 }

@@ -221,29 +221,146 @@ fn a_shut_gate_holds_the_sea() {
     assert!(open.water().full());
 }
 
-/// Flood lets the sea in by the rule's own flow until the basin is level
-/// with the sea, no higher; then the gate may open, and shut again with the
-/// basin still flooded.
+/// The sluices let `rate` cells a second in for `secs` seconds, in tenths
+/// as frames take it: the lowest dry basin cells first. The cells let in.
+fn sluice(row: &mut Row, rate: f32, secs: u32) -> usize {
+    let mut carry = 0.0;
+    let mut n = 0;
+    for _ in 0..secs * 10 {
+        let k = pumped(rate, 0.1, &mut carry);
+        let dry: Vec<(u32, u16)> = row
+            .basin()
+            .into_iter()
+            .filter(|&(c, l)| !row.cells[&id(c, l)].is_liquid())
+            .collect();
+        for (c, l) in fill(dry, k) {
+            row.cells.insert(id(c, l), Cell::Source);
+            n += 1;
+        }
+    }
+    n
+}
+
+/// Design 16 (the owner: "water must fill before the doors open, so we
+/// should have a system that gradually lets water in"): Flood lets the sea
+/// in a metered few cells a second, the floor first, the gate still holding
+/// the rule's own flow; the gate opens only on a basin full to the sea's
+/// level, and shuts again with it still flooded.
 #[test]
-fn flood_fills_the_basin_to_the_seas_level() {
+fn flood_fills_the_basin_gradually_to_the_seas_level() {
     let mut row = Row::new();
     settle(&mut row, Works::Shut);
     let works = act(true, Works::Shut, row.water(), Action::OpenGate);
     assert_eq!(works, Err(Refused::FloodFirst), "not before it is flooded");
     let works = act(true, Works::Shut, row.water(), Action::Flood).unwrap();
+    // The rule alone brings nothing in: the sluices are metered.
     settle(&mut row, works);
+    assert!(row.water().dry(), "the gate holds while flooding");
+    // Two seconds at five a second: ten cells, the floor's first.
+    assert_eq!(sluice(&mut row, 5.0, 2), 10);
+    assert_eq!(row.water().wet, 10);
+    for c in BASIN {
+        assert!(row.cells[&id(c, FLOOR)].is_liquid(), "the floor first");
+        assert!(!row.cells[&id(c, SEA - 1)].is_liquid());
+    }
+    assert_eq!(state(works, row.water()), State::Flooding);
+    assert_eq!(
+        act(true, works, row.water(), Action::OpenGate),
+        Err(Refused::FloodFirst),
+        "part full: the gate stays shut"
+    );
+    settle(&mut row, works);
+    assert_eq!(row.water().wet, 10, "the rule neither adds nor takes");
+    // Two more seconds fill it, and the sluices stop at the sea's level.
+    assert_eq!(sluice(&mut row, 5.0, 4), 10);
     assert_eq!(row.water(), FULL);
-    assert_eq!(state(works, row.water()), State::Flooded);
     for c in BASIN {
         assert_eq!(row.cells[&id(c, SEA)], Cell::Air, "level with the sea");
-        assert_eq!(row.cells[&id(c, FLOOR)], Cell::Source);
     }
+    assert_eq!(state(works, row.water()), State::Flooded);
     let works = act(true, works, row.water(), Action::OpenGate).unwrap();
     settle(&mut row, works);
+    assert_eq!(row.water(), FULL);
     assert_eq!(state(works, row.water()), State::GateOpen);
     let works = act(true, works, row.water(), Action::ShutGate).unwrap();
     settle(&mut row, works);
     assert_eq!(state(works, row.water()), State::Flooded, "stays flooded");
+}
+
+/// Design 16: the pump needs working. With nothing at it, it takes nothing
+/// and the panel says so; by hand it takes the hand's rate; a mechanical
+/// source takes the powered rate by its share; with both, the faster.
+#[test]
+fn the_pump_needs_a_hand_or_power() {
+    let rates = PumpRates {
+        hand: 1.5,
+        powered: 4.0,
+    };
+    let none = PumpDrive::default();
+    let hand = PumpDrive {
+        hand: true,
+        share: 0.0,
+    };
+    let half = PumpDrive {
+        hand: false,
+        share: 0.5,
+    };
+    let full = PumpDrive {
+        hand: false,
+        share: 1.0,
+    };
+    assert_eq!(pump_rate(rates, none), 0.0);
+    assert_eq!(pump_rate(rates, hand), 1.5);
+    assert_eq!(pump_rate(rates, half), 2.0);
+    assert_eq!(pump_rate(rates, full), 4.0);
+    assert_eq!(
+        pump_rate(
+            rates,
+            PumpDrive {
+                hand: true,
+                share: 0.25
+            }
+        ),
+        1.5,
+        "the faster of the two"
+    );
+    for bad in [-1.0, f32::NAN, 3.0] {
+        let r = pump_rate(
+            rates,
+            PumpDrive {
+                hand: false,
+                share: bad,
+            },
+        );
+        assert!((0.0..=4.0).contains(&r), "{bad}: {r}");
+    }
+    assert!(needs_work(Works::Drain, PART, rates, none));
+    assert!(!needs_work(Works::Drain, PART, rates, hand));
+    assert!(!needs_work(Works::Drain, PART, rates, half));
+    assert!(!needs_work(Works::Drain, DRY, rates, none), "nothing to do");
+    assert!(!needs_work(Works::Shut, PART, rates, none), "not told to");
+    assert_eq!(
+        tr("dock.needs_work").to_string(),
+        "Needs power or a hand at the pump"
+    );
+    // A second with nothing at the pump takes nothing.
+    let mut carry = 0.0;
+    assert_eq!(pumped(pump_rate(rates, none), 1.0, &mut carry), 0);
+    // Two seconds by hand: three cells.
+    assert_eq!(pumped(pump_rate(rates, hand), 2.0, &mut carry), 3);
+}
+
+/// The shipped shipyard's rates: the sluices faster than a hand, a mill's
+/// whole share faster than a hand, each above zero.
+#[test]
+fn the_shipped_rates_are_ordered() {
+    let preset = crate::building::presets::Presets::shipped()
+        .yard("shipyard")
+        .unwrap()
+        .clone();
+    let r = preset.pump_rates();
+    assert!(r.hand > 0.0 && r.powered > r.hand, "{r:?}");
+    assert!(preset.fill_cells_per_s > r.hand);
 }
 
 /// Drain takes four cells a second, the highest first, until the basin is
@@ -251,7 +368,7 @@ fn flood_fills_the_basin_to_the_seas_level() {
 #[test]
 fn drain_empties_the_basin_at_its_rate_highest_first() {
     let mut row = Row::new();
-    settle(&mut row, Works::Flood);
+    sluice(&mut row, 5.0, 4);
     assert!(row.water().full());
     let works = act(true, Works::Flood, row.water(), Action::Drain).unwrap();
     let mut carry = 0.0;
@@ -310,7 +427,11 @@ fn the_gate_closes_the_mouth_and_the_record_round_trips() {
     }
     assert_eq!(closed_edges(&laid, true, Works::Shut).len(), edges.len());
     assert_eq!(closed_edges(&laid, true, Works::Drain).len(), edges.len());
-    assert!(closed_edges(&laid, true, Works::Flood).is_empty());
+    assert_eq!(
+        closed_edges(&laid, true, Works::Flood).len(),
+        edges.len(),
+        "flooding through the sluices, the gate holds (design 16)"
+    );
     assert!(closed_edges(&laid, true, Works::Open).is_empty());
     assert!(closed_edges(&laid, false, Works::Shut).is_empty());
     let plan = ShipyardPlan {

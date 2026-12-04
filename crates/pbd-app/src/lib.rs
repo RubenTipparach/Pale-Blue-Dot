@@ -50,6 +50,7 @@ pub mod husbandry;
 pub mod interact;
 #[cfg(feature = "desktop")]
 pub mod kitchen;
+pub mod light_shaft;
 #[cfg(feature = "desktop")]
 pub mod loading;
 #[cfg(feature = "desktop")]
@@ -63,6 +64,7 @@ pub mod mips;
 pub mod missions;
 #[cfg(feature = "desktop")]
 pub mod models;
+pub mod moonlight;
 #[cfg(feature = "desktop")]
 pub mod motion_trace;
 pub mod net_play;
@@ -70,6 +72,8 @@ pub mod sim_origin;
 pub mod step_trace;
 pub use sim_origin::SimSpace;
 pub mod ecumenopolis;
+#[cfg(feature = "desktop")]
+pub mod hangar_bench;
 #[cfg(feature = "desktop")]
 pub mod night_lights;
 #[cfg(feature = "desktop")]
@@ -96,7 +100,6 @@ pub mod saves;
 pub mod sea;
 #[cfg(feature = "desktop")]
 pub mod settings;
-#[cfg(feature = "desktop")]
 pub mod ships;
 #[cfg(feature = "desktop")]
 pub mod sites;
@@ -114,6 +117,7 @@ pub mod town_growth;
 pub mod town_missions;
 pub mod towns;
 pub mod townsfolk;
+pub mod traffic;
 #[cfg(feature = "desktop")]
 pub mod tree_fx;
 pub mod tree_shake;

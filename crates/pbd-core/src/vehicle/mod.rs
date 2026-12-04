@@ -11,6 +11,7 @@
 //! places the Avian body where the craft ends up. The prototype this was held
 //! to is `docs/mockups/vehicles.html`.
 
+pub mod aircraft;
 pub mod anchor;
 pub mod body;
 pub mod cart;

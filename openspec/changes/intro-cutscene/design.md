@@ -214,6 +214,9 @@ also needs Fire and is a trunk leaf.
     pages show. They come in eras: each era's models arrive together, the
     tunnel's colour shifts from warm to cold as the eras pass, and the
     speed rises.
+    *Superseded by design 33 (owner, 2026-12-03): the vortex flies the
+    game's own models and M38's approved cars and engine, not a shared kit
+    of made-up stand-ins; planes and rockets wait for M24 and M21.*
 
 13. **The abduction, the saucer and the lift-off, again** (owner, 2026-12-01,
     on version 9's screenshots: "getting sucked up into the spaceship needs
@@ -341,12 +344,15 @@ also needs Fire and is a trunk leaf.
     quickly. Played for a laugh, kept to that: seen from behind, at a
     distance.
 
-18. **Photographs** (owner, 2026-12-01: "just some camera flashes coming
-    out of the ship aimed at the planet"). At the frozen world and at the
-    gas giant's rings the saucer takes pictures: three or four camera
-    flashes pop from its rim on the side facing the planet, each a burst of
-    light thrown toward the planet that dies in a fraction of a second,
-    with a shutter click. The screen itself does not flash.
+18. **Photographs: withdrawn** (owner, 2026-12-03: "Remove the picture
+    snapping stuff from the necronplanet flyover"). The saucer takes no
+    pictures anywhere on the route: no flashes from its rim, no cone of
+    light thrown at a planet, no shutter click (design 33). The record:
+    on 2026-12-01 (the owner: "just some camera flashes coming out of the
+    ship aimed at the planet") it took three or four at the frozen world
+    and the gas giant's rings, and round 6 (design 29) moved them to
+    Necromoria's low run when those fly-bys were cut. M41 keeps them as
+    the design record; the game does not.
 
 19. **Portholes outside** (owner: "Change the dome area of the saucer a bit
     because when inside the space ship it has little portholes, so that is
@@ -2417,10 +2423,10 @@ also needs Fire and is a trunk leaf.
       Sequoia's pee break the saucer climbs out (6 s) and crosses straight
       to Necromoria (the 12 s way in every far world has), so Quo's "Ahh
       that was better" runs into Zib's "Our first extra-solar stop!". The
-      photographs (decision 18) were taken only at those fly-bys, so the
-      camera flashes and shutter clicks go with them; the fly-by machinery
-      (`Plan::Fly`, its framing and windows) has no other user and is
-      removed. Sequoia's landing frame keeps leaning the way Chloe lies, as
+      photographs (decision 18) were taken only at those fly-bys; they
+      move to Necromoria's low run, aimed down at the wreckage. The fly-by
+      machinery (`Plan::Fly`, its framing and windows) has no other user
+      and is removed. Sequoia's landing frame keeps leaning the way Chloe lies, as
       it did, so nothing on Sequoia moves but the pee spot (below). The
       voyage is about 20 s shorter.
     - **Sequoia: the pee break on a stream bank** (owner: "Find a better
@@ -2472,10 +2478,9 @@ also needs Fire and is a trunk leaf.
       `assets/models/props/metropoline_ships.glb` and its table: a shuttle,
       a hauler, a courier, a lifter and a long liner, each one lofted hull
       (smooth across its curves, hard only at real creases), in two new
-      32 px textures in Metropoline's palette (`metro_ship`, its plating
+      textures in Metropoline's palette (`metro_ship`, its plating
       and lit windows, and its `_glow` twin with the windows and the
-      running lights), drawn by `tools/art/metropoline_city_art.py` with
-      their manifest rows. In the game they fly as traffic
+      running lights), drawn by the same script with their manifest rows. In the game they fly as traffic
       (`pbd_app::traffic`): lanes between neighbouring chunk points of the
       city lattice at three heights (between the towers, over them, and
       orbit-to-ground lanes climbing to 6 km), ships spaced along each lane
@@ -2498,6 +2503,218 @@ also needs Fire and is a trunk leaf.
       frame while Quo says "Not one shopping mall. Tragic."
     - Nothing here changes a generator: the frames, the ruins' data and the
       traffic are derived, the ruins never saved.
+    - **Built** (2026-12-03; stills `docs/screenshots/intro-engine/round6-*.png`,
+      an M4 Max, the fast build, a 1440 by 900 window at 2x, other
+      sessions' games and builds running beside it):
+      - *The route*: the fly-bys, `Plan::Fly` and its framing are gone; the
+        voyage is 182.4 s (was 197.4 + the rings' 5 s); the photographs
+        moved to Necromoria's low run (`photos: true` in
+        `intro_worlds.ron`), aimed down at the wreckage, so design 18 keeps
+        its flashes and shutter clicks. Locale keys `intro.line.planets`,
+        `.chloe`, `.frostbite` removed.
+      - *Sequoia*: `Landing::pee_frame` walks the river map's reaches every
+        10 m, finds each reach's line, stands Quo 0.8 m back from the
+        water's edge (found by `rivers::floods`) and turns the kit so his
+        ahead is square across the stream or up to 40 degrees off it. Rivers
+        are few on Sequoia (364 river cells), so a 30 degree band round the
+        sun found none at some times of day: the pee break may move the
+        time of day up to 45 degrees (`PEE_TILT_DEG`), the other worlds keep
+        30. 10 to 240 ms. A test holds the bank dry, the trickle's landing
+        in the water and inside a river, for three suns. The stream in the
+        still is about 5 to 7 m wide, its water in front of Quo.
+      - *Necromoria*: `run_targets` ranks ruin sites by the sites round them
+        within 250 m, then by their ruined houses; `Landing::planet_frame_at`
+        puts the run's sight point exactly on the best one a turn reaches
+        within 30 degrees of the sun (a sweep of the twist about it). The
+        camera frames a world's sight while it is low over it (eased in
+        and out): above and behind the saucer, looking down between the
+        saucer and the sight, nearer for a lower run. `ruins.ron` has 3 to
+        6 houses a site (was 2 to 4) and 1 to 2 broken towers, baked by
+        `tools/art/ruin_towers.py` (`ruin_towers.glb`: a hollow sixteen-sided
+        stump with a jagged, notched rim, and two lengths of its shaft
+        lying, broken at both ends, in the settlement `stone` under the
+        ruins' dust). A ruin's props are two levels under its faded root,
+        and the field's light read `Faded` on the parent only, so they
+        popped in and out with no fade; it now reads the grandparent too.
+        The haze was not touched.
+      - *Metropoline, the fades*: found in `ecumenopolis::sync`: (1) a near
+        chunk leaving reach inside the far reach was taken down at once
+        (its "far first" test could never be true, the far tier skipping any
+        key a near chunk stood on), so the towers at 1.8 to 2 km faded out
+        and came back as silhouettes a moment later; (2) a far chunk whose
+        key came inside 1.55 km before its near chunk was laid faded out,
+        leaving a hole; (3) a near chunk and the far silhouettes it replaced
+        faded through the same mask at once, half the pixels drawn twice
+        and half by neither, which reads as flicker. Now a chunk's near and
+        far meshes hand over through `CrossFaded` (complementary masks,
+        every pixel drawn once) over `FADE_S` from the moment the coming one
+        is laid; a near chunk out of reach stands until its silhouettes are
+        laid to take over; far silhouettes stand until their near chunk
+        takes over. Every fade starts when its threshold is crossed and
+        runs over its fixed time; nothing blends by distance (the owner,
+        2026-12-03: "fade ins have a fixed time, not distance based for
+        gradient"). Frame sequence `round6-metropoline-fade-sequence.png`
+        (the descent, every 0.2 s: chunks mid screen-door at 157.4 s, whole
+        by 158 s).
+      - *Metropoline, the traffic*: `pbd_app::traffic`, lanes from points
+        of the lattice four levels over the lots (about 725 m apart),
+        nearest 160 kept, laid on a thread 48 at a time: low lanes 0.5 to
+        0.9 km long kept over `ecumenopolis::tallest_m` along them (a new
+        core bound, tested against `pick`) and 45 m clear of every spire's
+        lot; high lanes over the spires' needles; climbing lanes to 6 km.
+        The cutscene's avenue (design 23y) carries three lanes of its own,
+        under the saucer (40 m) and over the camera (150 and 180 m), five
+        ships each, either way, so the run shows traffic. Ships fade in
+        and out over 1 s at their lane's ends and 0.8 s as lanes come into
+        and leave reach; at night each is a running light of 2.2 px.
+        `PBD_NO_TRAFFIC=1` turns it off (a measurement instrument).
+      - *Solaria*: `run_targets` lists farms with an aqueduct and a windmill
+        among their pieces, most houses first; the run's sight point
+        (`sight_x_m: Some(16.0)`) is put on the hamlet's middle, so the
+        saucer is over it as Quo says the line.
+      - *Measured* (the traffic's frame cost; `--generator 4004 --fly
+        --time 0`, at night, 1 km up and 120 m up, `--pitch -20`, 45 s a
+        run, frames after 20 s, on and off alternated twice, another
+        session's game running beside them, the window paced at 60 Hz):
+
+        | run | wall p50 | wall p99 | main thread p50 | main thread p99 |
+        | --- | ---: | ---: | ---: | ---: |
+        | 1 km, off | 16.7, 16.7 ms | 21.4, 20.5 ms | 4.06, 5.01 ms | 8.49, 8.41 ms |
+        | 1 km, on | 16.7, 16.7 ms | 20.5, 27.4 ms | 5.46, 5.60 ms | 8.69, 7.98 ms |
+        | 120 m, off | 16.7, 16.6 ms | 19.7, 20.7 ms | 5.06, 5.65 ms | 7.70, 7.30 ms |
+        | 120 m, on | 16.7, 16.6 ms | 19.7, 19.6 ms | 5.44, 5.18 ms | 8.09, 7.68 ms |
+
+        The frame stays at its 16.7 ms; on the main thread the traffic
+        costs up to about 0.5 ms at 1 km (some 300 ships placed a frame)
+        and nothing beyond the spread on the street. The 27.4 ms p99 is
+        one run; its repeat is 20.5. Not on the desktop, not `--release`.
+      - *Not right yet*: the ships read as dark silhouettes with lit
+        windows under Metropoline's brown night (they are lit by the
+        field, as everything is), and the liner's nose is a flat pale
+        patch up close; most lanes away from the avenue are over the towers
+        and so over the camera in the cutscene; the running lights from
+        orbit are faint dots; the pee break may move Sequoia's time of day
+        up to 45 degrees; the broken tower's stump is a plain round shaft;
+        the ruined houses are still small from the run's height.
+
+    - **Round 6, second notes** (the owner on the round-6 stills,
+      2026-12-03). Written before the code; what was found is under each.
+      - *Far buildings darker* ("distant buildings should be darker not
+        brighter lol", on the descent still at 157.4 s). Found: the far
+        silhouettes shared the near towers' materials, with the windows'
+        glow map at the near gain (0.7); a far chunk's glow map, averaged
+        down its mip chain over a wall, is a wash of the lit share, so by
+        night the whole far tier burned as a pale cream sheet, brighter
+        than the near towers beside it, whose windows still resolve. The
+        far tier now has its own materials: its albedo at 0.32 of the
+        near's and its windows at 0.07, so by day it recedes into the haze
+        and by night it stands as dark masses with a few lights. Nothing
+        else about the far tier moved. Stills: the descent at 157.4 s and
+        Metropoline at 1 km by day and night (`--generator 4004 --fly
+        --height 1000 --pitch -25`), before and after.
+      - *More ruins* ("more ruins please"): `ruins.ron` has a site at 0.4 of
+        the lattice's points (was 0.15), 36 m across (was 26), 4 to 8
+        ruined houses (was 3 to 6) from a wider set of the planner's presets
+        (barn, inn, church and tower beside the house, cottage, workshop
+        and warehouse, so some are large), 1 to 3 windmills, 2 to 4 broken
+        towers and up to one great hall a site. `ruin_towers.py` bakes
+        three stumps (5, 11 and 21 m, each with a battered plinth, string
+        courses every 6 m and weathered sides, so none reads as a plain
+        round shaft), the two fallen lengths, an L of broken wall and a
+        great hall's shell (24 by 16 m, open on one side), each wall one
+        piece with a jagged, breached top. A broken tower is one of three
+        arrangements of them by its seed. A ruined house's room grows to
+        8.5 m for the larger presets. The ruins are derived from the seed
+        and data and never saved, and they are not ground: no world's cells
+        move, so no new generator version. Necromoria is the cutscene's
+        only, never a save's.
+        Measured (M4 Max, fast build, `--generator 2003 --fly --height 40
+        --time 17`, 45 s a run, frames after 20 s, the round-6 head's build
+        against this one, alternated twice): main thread p50 3.81 and 4.78
+        ms before against 4.39 and 4.21 after, wall p50 16.7 / 16.6 ms in
+        all four, p99 20.5 and 40.6 (one run with 13 frames over 30 ms)
+        against 20.7 and 21.0. A weak test: at the fly start one site stood
+        in range after (775 sites on the world, was 274) and none before.
+        A first pair of after runs, beside another session's game, had 29
+        and 34 main-thread frames over 30 ms that the repeat did not show.
+        The cutscene's run, over the densest ruins, was not measured apart.
+      - *Necromoria by day*: the sight search could take the run's middle
+        to a site whose sun had set once the time of day moved its 30
+        degrees (its dusk is 12 degrees up), which the retaken stills
+        showed as near black. A sight is now taken only where the sun
+        stands at least 8 degrees over it; the test checks it.
+      - *Traffic on a grid* ("traffic pattern on metropoline should be grid
+        like btw"): the seeded free lanes are replaced by routes on the
+        lattice the lanes start from (four levels over the lots, about
+        725 m node to node), along its three axes, so the avenues of
+        traffic run in the hex lots' own three directions. Each of the six
+        ways (an axis, one way along it) flies its own layer, 24 m apart,
+        the lowest 20 m over the tallest building any lot along the route
+        may carry (`ecumenopolis::tallest_m`): a 3D street grid. A route
+        runs up to seven legs node to node, straight on mostly and turning
+        60 or 120 degrees at a crossing, where the ship climbs or drops to
+        its new way's layer; no leg passes a spire's lot (every point of the
+        spires' grid along it is asked); a route stays on its node's face of
+        the icosahedron. At 6% of the nodes a vertical shaft runs from over
+        the city to 6 km, ships going up and down it: the orbit-to-ground
+        lanes. The avenue's lanes stay. Every ship's place is still a pure
+        function of the seed and the clock, and the fades are as before.
+      - *Quo's empty dialogue box* in the 161 s still: on the branch head
+        with the cabin agent's dialogue fix, the box at 161 s carries its
+        line ("One down side is the atmosphere is unbreathable ...").
+    - **Round 6, third notes** (the owner on the 1 km night still and the
+      orbit, 2026-12-03). Written before the code; found and measured under
+      each.
+      - *Near bright, dimming outwards, no line* ("buildings closer should be
+        bright, and fade out in brightness, here tghere is a hardline
+        seperating the two, make that line softer"). The far tier was dark
+        and the near tier whole, so where they met at 1.8 km a ring showed.
+        Now the near towers dim with their distance from the eye, a
+        lighting falloff drawn only (`field_light::DimsWithDistance`, the
+        row's `look.w` 2, in `field_lit.wgsl`): whole within 250 m, down by a
+        smoothstep to the far tier's own level at 1.8 km (their lit albedo
+        to 0.084 of itself, the far material's sRGB 0.32 in linear; their
+        windows to 0.1, the far tier's 0.07 against the near's 0.7), so the
+        near tier reaches the hand-over already at the far tier's
+        brightness and no line shows; it also takes down the near tier's
+        1 to 2 km mip wash. It is a falloff in space, steady on a still
+        camera; the LOD hand-overs' screen-door fades keep their fixed time.
+        The shader's constants and the Rust ones agree by hand (noted at
+        both).
+      - *Brown haze* ("atmosphere haze is too bright, it should be a
+        brownish color"). Metropoline's air scattered nearly grey (Rayleigh
+        ratios 0.80, 0.70, 0.58 at 1.6), so its limb and haze glowed near
+        white. Now a smoggy brown, rendering only (`world_looks.ron`, no
+        generator change): ratios 0.92, 0.56, 0.26 (red most, blue least)
+        at 1.1, Mie 1.3 (was 0.8), the shade's sky light warm (0.86, 0.74,
+        0.60) and the ground fog's colour browner (0.40, 0.28, 0.16).
+      - *Traffic from orbit as sprites* ("traffic viewed from orbit are just
+        billboard particles"). Every ship was its mesh at every distance,
+        its running light beside it. Now within 1.5 km of the eye a ship is
+        its mesh and past it its sprite: one quad facing the eye, shared by
+        every ship (one mesh, two materials, so they draw instanced), held
+        at 2.2 px as a warm running light by night and 1.4 px as a pale
+        glint by day. Crossing 1.5 km (a band of 10% either side, so a ship
+        on the line never flickers) starts a 0.6 s hand-over, the mesh's
+        screen-door fade one way and the sprite's size the other. From orbit
+        no ship is a mesh. `PBD_TRAFFIC_ALL_MESHES=1` draws every ship as
+        its mesh again (a measurement instrument).
+      - *Measured* (M4 Max, fast build, `--generator 4004 --fly --pitch -25
+        --time 0`, at night, 38 s a run, frames after 15 s, every ship a mesh
+        (`PBD_TRAFFIC_ALL_MESHES`), sprites, and no traffic, alternated
+        twice; the window paced at 60 Hz):
+
+        | view | ships as meshes | sprites past 1.5 km | no traffic |
+        | --- | ---: | ---: | ---: |
+        | 1 km, main thread p50 | 5.75, 5.87 ms | 5.88, 5.61 ms | 5.68, 5.61 ms |
+        | 1 km, main thread p99 | 7.7, 7.3 ms | 7.0, 7.5 ms | 7.2, 8.8 ms |
+        | 30 km (orbit), main thread p50 | 6.61, 6.52 ms | 3.92, 3.94 ms | 3.67, 3.67 ms |
+        | 30 km (orbit), main thread p99 | 8.7, 8.7 ms | 8.2, 8.1 ms | 8.4, 8.2 ms |
+
+        From orbit the sprites take 2.6 ms off the main thread (the field's
+        light no longer read for some 300 moving ship meshes), leaving the
+        traffic 0.25 ms; at 1 km nothing beyond the spread. Wall p50 is
+        16.6 to 16.8 ms in every run.
 
 30. **Round 6 (the camp and the cabin): the camp at night, the beam over the sky, the sealed cabin,
     the dialog** (the owner on the first video recorded in the game,
@@ -2527,13 +2744,13 @@ also needs Fire and is a trunk leaf.
         Baked by `tools/art/fire_pit_model.py` into
         `assets/models/props/fire_pit.glb` and its table: each stone one
         lump, out of round and sunk a little, smooth across its body, in
-        the set's `granite`; the logs round and tapered at their charred
+        the set's `scree`; the logs round and tapered at their charred
         ends in `bark`; the coal bed between them a low mound in `embers`;
         the flame three ribbons crossed at 60 degrees in `forgefire`, cut by
         its alpha and unlit, as the smithy's forge's flame is
         (`townsfolk` design 26b). Code only places it and moves the flame
         (a flicker of its height and turn). Its light is a carried light
-        at the flame (`NearLights`, warm, flickering, 7 m), which lights the
+        at the flame (`NearLights`, warm, flickering, 8 m), which lights the
         ground, the bedroll and the sleeper as a lamp does. In the morning
         the flame is out and the light with it.
       - The game's own campfire cell keeps its look: the owner's words are
@@ -2557,16 +2774,20 @@ also needs Fire and is a trunk leaf.
       only."). Found: aboard, the saucer's hull is hidden (only the cabin
       is drawn), so nothing shades the cabin from the terrain's sun, and
       the field at 13 m over the camp reads the open sky: the walls and
-      the aliens took the day's sun and sky fill. A new
-      `field_light::Sealed` on a root marks a room no outside light
-      reaches: its meshes read no sky and no lamp from the field (both
-      zero), so the terrain's sun (gated by the field's sky), the sky's
-      fill and the field's lamps are gone, and they are lit only by the
-      carried lights, which are the cabin's own (mint overhead, mint over
-      the console, warm at the side), and their own glow maps. The cabin's
-      root carries it, and the aliens' figures while they are aboard
-      (`Townsfolk::figure`). Bevy's own sun does not reach a field-lit
-      mesh's picture where the field's sky is zero.
+      the aliens took the day's sun and sky fill; the cabin's own walls
+      are Bevy's PBR, lit by the scene's key light (15,000 lux from the
+      sun's way, under the horizon at night too) and Bevy's ambient.
+      While the camera is in the cabin (Aboard and the question) the view
+      is sealed (`field_light::SealedView`, set by `intro_camp::seal`):
+      every field-lit mesh (the aliens) reads no sky and no lamp from the
+      field and takes no day (its row's `look.z` is -1, which
+      `field_lit.wgsl` reads as no daylight), so the terrain's sun (gated
+      by the field's sky), the sky's fill and the field's lamps are gone,
+      and they are lit only by the carried lights, which are the cabin's
+      own (mint overhead, mint over the console, warm at the side); Bevy's
+      ambient is none and the key light is off, so the cabin's walls take
+      only its four point lights and their glow maps. The key light is
+      given back as the game has it when the camera leaves.
     - **Only the ship's hum aboard** ("There's water sounds in here for
       some reason. Silence only ship humm."). Found: the ambience beds are
       read at the listener, which aboard is 13 m over the camp by the
@@ -2582,7 +2803,8 @@ also needs Fire and is a trunk leaf.
       should be in there before the we transition."). Found: they are
       visited only from the first frame of Aboard, and a visited figure
       fades in over `townsfolk::FADE_S` (0.8 s), so they dithered in after
-      the cut. They are now visited from 1 s before the cut, under the
+      the cut. They are now visited from 1 s before the cut (and 1 s before
+      the cut into the question), under the
       beam's flash, inside the hidden cabin, and shown whole at once
       (`Townsfolk::show_now`: no fade in), so they are built and drawn
       before the first frame aboard. Their pipelines are compiled in the
@@ -2608,6 +2830,43 @@ also needs Fire and is a trunk leaf.
         at half the width in texels, so the bar keeps its margins and grows
         a row where it must (at most five).
 
+    - **Built and checked** (M4 Max, fast build, a 2880 by 1800 window,
+      `--intro` on fresh worlds, `PBD_INTRO_SHOTS`, `PBD_INTRO_FROM=233`
+      for the end; `docs/screenshots/intro-engine/r6-*.png`): the clock is
+      moved on to 02:05 at the camp; Asleep shows the bedroll, the pit and
+      the fire's light on the ground; the cone stands over the stars; Zib
+      and Quo are in the cabin on the first frames after the cut and after
+      the cut into the question; the line types without a blink and wraps
+      as it will end; the morning is 07:59 with the fire out. With
+      `--audio-log`, the falls' loops stop at the cut aboard.
+    - **Not right yet**: the pit's stones are dark on their outer faces
+      (the fire is their only light at night; true, but they read as
+      dark lumps from the Asleep shot); in one run of five the sleeper
+      was not drawn at 6 s of Asleep (not seen again in 13 stills over
+      2 to 7.5 s); the bus meter is read before a bus's volume, so the
+      ambience bus's silence aboard is not shown by `--audio-log` (it is
+      set to -100 dB); the game's own campfire cell keeps its look (30.10).
+
+    - **The cabin lit warm orange** (the owner, 2026-12-03, after the
+      round-6 stills: "change lighting inside the ship to be warm orange").
+      The cabin's four lamps are a lamp's or fire's orange
+      (`intro_models::CABIN_WARM`, linear 1.0, 0.52, 0.2) where two were
+      the beam's mint; the glow of the well, the halo and the glyph and
+      panel maps is that orange too; and the cabin's grey-green panel
+      textures are drawn under a warm tint (`CABIN_TINT`), so walls and
+      floor read warm rather than green. The cabin is still sealed (its
+      own lights only, design above). Zib and Quo are lit by the cabin's
+      carried lights (they are field-lit, the walls are Bevy's PBR) in
+      the same orange (`CABIN_WARM`), so they take the room's light and
+      read yellow-olive in it: the owner, on a still with a warm white on
+      them instead, "I would rather aliens match the lighting". Their
+      own colour is not changed. The dish's charge and shot stay the
+      beam's mint: they are the aliens' machine, not the room's light.
+    - **The salmon panel behind the bedroll** (the Asleep stills): a
+      cell's side, a metre-high step of the ground a metre from the pit,
+      burnt near white by the fire's light at that range. The pit's place
+      is now one with no wall standing over it within 2.2 m (it may stand
+      by a drop); where no such place is near, the first flat one.
 31. **Round 6 (light): the planet's shadow, the far worlds' colour, the city's
     light on the saucer** (the owner on the first video recorded in the
     game, 2026-12-03). Written before the code; what was found is under
@@ -2753,6 +3012,1900 @@ also needs Fire and is a trunk leaf.
       beside its close look, the far-to-near cross-fade (a sequence), and
       the saucer in Metropoline's run, before and after
       (`docs/screenshots/intro-engine/r6-light-*`).
+
+    - **As built and measured** (M4 Max, fast build, a window at 2880 by
+      1800, `PBD_INTRO_SHOTS`; stills `docs/screenshots/intro-engine/r6-light-*`
+      and the contact sheet):
+      - `pbd_core::eclipse::sun_seen` (24 bands, 64 steps a ray) costs 3.4
+        microseconds a call; `field_light::see_the_sun` calls it once per
+        `Aloft` or `InOrbit` root a frame (the saucer and the thirteen
+        garden-ring roots: about 50 microseconds). Climbing straight up
+        with the star 15 degrees under the local horizon of a 4.8 km world,
+        the light goes from 0 at 100 m through red (0.28, 0.17, 0.05) at
+        200 m and (0.75, 0.65, 0.46) at 500 m to whole at 1,200 m.
+      - **A second finding, the far copy's brightness.** With both copies
+        on one rule the near-to-far switch at 600 m still jumped: the far
+        copy is lit by Bevy's 15,000 lux key light, which gives a face
+        `albedo / pi` times the lux times the camera's exposure, about 4.6
+        times the terrain's `albedo * SUN_NOW`. The far copy's colour (and
+        its hull lamp) now takes that ratio, read from the key light and
+        the camera each frame, so it is lit in the terrain's units.
+        The same ratio is why the far worlds read several times brighter
+        than their own ground up close (Sequoia's sea 0.26 against 0.027
+        in linear green, the same frame pair): they are drawn by
+        `far_body.wgsl` in the terrain's units, the key light's way and
+        colour at `SUN_NOW`, over the ambient floor, times the share of
+        the star they see.
+      - The saucer in the recording's run: at 600 m the near copy now
+        takes 0.95 of the star where the far copy takes 0.97 (it was dark
+        against 1.00), and both are lit in the terrain's units, so the
+        switch no longer jumps to a bright hull. What is left at the switch
+        is the sky's fill: the near copy, inside the air, takes the sky's
+        light on its iron upper hull (dark navy), the far copy none (black);
+        the dome and the rim read the same either side
+        (`r6-light-climb-51_2-*`, `-51_4-*`). Entering Tenebris's shadow, the light fell from 0.93
+        to 0 over 1.5 s (57.0 to 58.5 s; it was 0.6 s), red last; leaving
+        it the rise is still about 0.5 s (61.5 to 62.0 s): the saucer
+        crosses the shadow's edge at about a kilometre a second there, and
+        the air and the star's disc together are some 1.3 km wide. Slower
+        is the route's to give, and is not changed here.
+      - The garden rings: the stations past the terminator take the star
+        through the penumbra (0.09 to 0.98 between two of them on one
+        frame), where the local horizon's cut gave them none.
+      - Under a sealed view (`SealedView`, design 30) a row carries no
+        star and no city either.
+      - **The bake**: 1024 by 512 a world, on threads, 265 ms (Sequoia,
+        1003) to 735 ms (Solaria, 3003), all five while the black hold
+        builds the worlds; 2.67 MB each with its mip chain, 13.3 MB for the
+        cutscene's five on the GPU (the CPU copy is dropped after upload).
+        Outside the cutscene only Sequoia's is baked, once, when the sky
+        spawns it. Frame cost: `far_body.wgsl` does less than Bevy's PBR
+        it replaces on the same spheres, and the fade sphere is drawn only
+        for the second of a fade; not measured with `--frame-log` (no
+        sitting was free of the other agents' builds).
+      - **The far world matches the near one**: its continents where the
+        engine's are (turned by the visit's frame), its sea black-green,
+        its land the sheets' tan. What still differs as the cross-fade
+        runs: the far sphere has no clouds and no lit air over it, and the
+        star stands up to 30 degrees from where it lights the visit (the
+        route's frame search moves the time of day that much at most).
+      - **Metropoline's city on the saucer**: at the run's height (95 m
+        over the ground) the saucer takes (0.12, 0.075, 0.033) from the
+        city, (0.025, 0.016, 0.007) at 400 m, 0.01 at 7 km, none by day or
+        over the sea. Its dome, rim and underside read warm in the run;
+        its upper hull is the `iron` texture, 5% albedo in linear light, so
+        it stays nearly black under any light this soft: a lighter hull, or
+        a specular hull mirroring the towers, is the next step and is
+        written here, not taken.
+
+32. **Metropoline's traffic, mocked up for the owner (M42)** (the owner,
+    2026-12-03: "if you can make a document mocking up various shuttles and
+    flying cars and frieghters in metropoline I would appreciate it, so I can
+    look them over and adjust", and "traffic pattern on metropoline should be
+    grid like btw"). A mockup only; no game code changes with it.
+    - **Where it lives.** A new page, M42 Metropoline Traffic
+      (`docs/mockups/metropoline-traffic.html`,
+      https://claude.ai/artifact/3gQqRtGcRxw1tuJch5qCKU). No existing
+      mockup covers a city's flying traffic: M21 is rockets, M24 is chibi
+      aircraft over hex hills, M38 is ground transport, and M41 shows
+      Metropoline but the owner asked for it to stop changing.
+    - **What it shows.** Four lineups on a tower-top deck (Shuttles, Flying
+      cars, Couriers and haulers, Freighters) and a Traffic scene. The five
+      ships the game flies today (design 29's shuttle, courier, hauler,
+      lifter and liner) are loaded from `metropoline_ships.glb` with their
+      own texture, marked "In the game now", each with a Redraw look (the
+      same hull, a rounded nose, a canopy for the liner's flat pale patch,
+      lighter plating: the owner found them crude up close, dark
+      silhouettes). Beside them, 18 new designs: three shuttles, six flying
+      cars, four couriers and haulers, three freighters, each one lofted
+      hull (wings, fins, canopies, fan pods and pontoons as the hull's own
+      section) with a pixel texture in Metropoline's palette and a glow
+      twin for windows, canopies, fan rings, running lights and engines.
+      Lit at night by the pad lamps and the craft's own lights.
+    - **The grid, on the game's lattice** (version 2; the owner, on the
+      engine's hex layout: "the hex layout is fine"). The Traffic tab flies
+      what `pbd_app::traffic` flies since design 29's grid: avenues along
+      the lattice's three axes, 60 degrees apart, from node to node (about
+      725 m in the game, 200 m in the mockup so the scene fits); each of
+      the six ways (0, 60, 120, 180, 240 and 300 degrees) on its own layer,
+      24 m apart, over the tallest building along the route (150 to 270 m
+      in the mockup); a turn at a crossing is a climb or drop there to the
+      new way's layer; and at a few nodes a vertical shaft out of the city
+      (6 km in the game), where craft leave the grid upward and come down
+      into it. Every family shares the six layers at its own speed; spires
+      stand in the blocks, off the avenues. Version 1's square grid (three
+      bands of four layers, a shaft at every node) is gone.
+    - **What it asks the owner.** For each craft: keep, change or drop; its
+      look (variant), hull, accent and light colours and size; a note. The
+      picks are saved in the page's database (collection `craft`, one
+      document per craft id) and read back with `ArtifactData`. Whether the
+      game's five are kept, redrawn or replaced, and whether the six
+      layers and the shafts read right over the city by day and at night.
+    - **After the answers.** The kept designs are baked as model files by a
+      committed script in `tools/art/` (CLAUDE.md, "Models are baked, not
+      built in code"), never ported from the mockup's JS; the game's ship
+      table grows to carry them.
+    - Screenshots taken on the Mac's GPU (Chrome, ANGLE Metal, Apple M4
+      Max), each tab by day and night and at phone width.
+
+33. **Round 7: the vortex's machines are the game's own, the tunnel
+    made beautiful, and no photographs** (the owner, 2026-12-03, on the
+    v2 video). Written before the code; what was found is under each.
+    - **No photographs** (owner: "Remove the picture snapping stuff from
+      the necronplanet flyover"). Decision 18 is withdrawn: the flashes at
+      the saucer's rim, their cone and burst, the shutter cue and its three
+      takes (`camera_shutter`, its `cc0_cues.json` entry and sources rows),
+      the route's photo windows (`Voyage::photo_windows`, `PHOTO_AT`) and
+      `photos` in `intro_worlds.ron` go. The low run over Necromoria is
+      otherwise as it was. No locale key belonged to the photographs (their
+      lines went with the ice worlds in design 29). M41 keeps them as the
+      design record.
+    - **The vortex flies the game's own models** (owner: "You generated
+      fake models for this section. You should be using models I have
+      approved in mockup for cars, planes, boats, rockets and buildings we
+      have in game right now. And tools too"). Design 12's kit and design
+      23r's machines (a lathed car, steam train, sailing ship, airship,
+      aeroplane, jet, coal plant, refinery, reactor, rocket, station,
+      fusion and antimatter ships, the "plank", "stick" and "capsule" the
+      owner saw) were made up for the vortex; they are withdrawn with
+      `tools/art/vortex_machines.py`, and `vortex.glb` keeps only its
+      tunnel. Each era now flies what the game already has, or what an
+      approved mockup draws, in the order the player will meet it:
+      | Era | What flies | From |
+      | --- | --- | --- |
+      | 1, tools | the pickaxe, the axe, the shovel, the rod, the bow, the iron sword | the held tools (`held_tools.ron`, M17 Hex Tool Bench, approved for the game) and the weapons (`weapon_models.rs`, the survival weapons mockup, survey G10) |
+      | 2, carts | the hand cart, the horse cart | the game's carts (`vehicles/carts/model.rs`, M38 version 2, approved) |
+      | 3, boats | the canoe, the rowboat | the game's small boats (`settlement::pieces::dressing::small_boat`, the Loon of M19 and the towns mockup's harbour boats) |
+      | 4, buildings and power | the windmill, the water mill, the noria, the power pole with its lamp | `power_props.glb`, `automation_props.glb` (M20 Early grid and Automation tabs, approved for build) |
+      | 5, cars and trains | the early car, the small truck, the tank engine | M38 Land Transport version 2 (approved, 2026-11-22), baked by `tools/art/land_transport_models.py` into `assets/models/props/land_transport.glb` |
+      - **Cars and trains are baked from M38, not drawn anew.** The game
+        has no car or engine yet; M38 is the owner's approved design.
+        The script follows M38's `carVehicle`, `truckVehicle` and
+        `locoCar` piece by piece, at its sizes and in its paints, with
+        two changes the game's rules require of a baked model: each of
+        M38's boxes is a chamfered block (its edges bevelled, so nothing
+        reads as a primitive stuck on; the carts did the same with M38's
+        carts in `land-transport` design 12), and each round part (a
+        boiler, a smokebox, a lamp, a wheel) is turned smooth. Its
+        textures are M38's own paints (green, oxide, brass, black,
+        rubber, canvas, leather, roof, coal, glass, red, cream) redrawn at
+        32 px by `tools/art/land_transport_art.py` into the settlement set
+        with their manifest rows, sampled nearest. The driver figures M38
+        seats in them are left out: the vortex flies machines.
+      - **Left out, said plainly.** Planes (M24 Hangar and Chibi Aircraft)
+        and rockets (M21 Rockets and Landers) are drafted, not approved,
+        on the tracker, and the game has no aircraft or rocket model: they
+        do not fly until one is approved. The building planner's houses
+        are cut onto the planet's cells (`cut_building` needs a patch and
+        a chart) and cannot stand alone in the tunnel; the water mill's
+        house and the windmill are the era's buildings. The raft is drawn
+        from flat-coloured boxes (`vehicles/draw.rs`) and is left out; so
+        is the horse in the shafts, whose baked body is drawn by the
+        herd's field-lit path, which the tunnel does not have. M42's
+        traffic craft are not approved and do not fly.
+      - **Pacing and size.** The shot keeps its timing (five eras of
+        3.2 s and a second). Each model is fitted to a size by its bounds
+        so they read in proportion and in order: a tool 1.3 m, a cart
+        2.8 m, a boat 3.4 m, a building 5 m, a car or an engine 3.8 m
+        (the vortex's own scale, compressed so a tool is not lost and a
+        mill does not fill the screen). Each flies broadside to the eye,
+        turning slowly (a quarter turn over its flight, down from up to
+        2.4 rad), on a ring wide enough for its size, so it can be named
+        as it passes.
+      - **Light.** Out in the tunnel no field reaches (design 23p), so each
+        model keeps its own soft fill of its texture, and two lights stand
+        in for the warp: a cool one at the eye and a warm one down the
+        tunnel at its core, coloured with the tunnel as it shifts, so a
+        model is lit from the front and rimmed from behind by the core.
+        The held tools are vertex-coloured hexels with their shade baked
+        in (as the hand draws them) and are drawn unlit.
+      - **Warm-up.** While the cutscene warms (design 23), every flyer is
+        shown in front of the eye once, so each of their pipelines is
+        compiled before play.
+    - **The tunnel made beautiful** (owner: "Make the vortex itself
+      prettier"; today it is grey and white rectangular streaks on black).
+      The painted `vortex_streaks` texture goes; the tunnel is drawn by its
+      own shader (`assets/shaders/vortex.wgsl`, `VortexMaterial`), on the
+      same baked tube, additive and unlit, with nothing rebuilt per frame:
+      - three nested copies of the tube (0.55, 0.78 and 1.0 of its
+        radius), each a layer of streaks, so the near and far layers slide
+        past at different speeds: parallax;
+      - each streak is a tapered dash, bright at its head and fading to
+        its tail, with a soft glow across it; its length, width, speed and
+        colour vary streak by streak from a hash;
+      - the colour runs from deep blue and violet near the eye to gold and
+        white down at the core, and shifts with the eras (warm at the
+        start, cooling through cyan to violet at the end, M41's order);
+      - the tunnel twists as it pulls in (the angle turned by distance and
+        time), and its core pulses;
+      - faint nebula wisps (slow noise) and sparks between the streaks.
+      The uniform is updated once a frame from the shot's clock; the tube
+      does not move.
+    - **Checked by** stills every second through the shot, before and
+      after, on one contact sheet; the intro tests; `openspec validate
+      --all`; fmt.
+    - **Built** (2026-12-03; an M4 Max, the fast build, a 2880 by 1800
+      window, `PBD_INTRO_FROM=226` and `PBD_INTRO_SHOTS` every second from
+      230.5 s to 249.5 s, the build before this round beside it; contact
+      sheet `r7-vortex.png` in the session's scratchpad). The vortex's
+      contents are filled by `intro_vortex::build_vortex` and staged by
+      `stage_vortex`, apart from `intro::stage_after`. What was found: the
+      tube's far end was an open black hole, so the core is a disc of
+      light across it (layer 3 of the same shader); the first lights
+      (90 and 30 million) washed the car's green to mint, so they are 40
+      and 16 million and the fill 0.3; the first sizes (a tool 1.3 m) were
+      lost by the core, so a tool is 2 m and the path lingers 10 to 25 m
+      off before passing the eye. Every new pipeline compiles in the
+      warm-up, before `INTRO_PLAY`. The rowboat seen from below reads as
+      a pale hull; the tools are small beside the core.
+    - **Round 7b: islands of land, and Tenebris's rockets** (the owner,
+      2026-12-03, on the stills: "yea honestly I dont know how readable
+      detached floating buildings are, it would be cool to have like a
+      chunk of land on the buildings", and "definitely need to show the
+      tenebris classic rockets and shuttles"). Written before the code.
+      - **Floating islands.** Whatever stands on the ground flies on a
+        chunk of land torn out of the world: real hex cells at the gold
+        standard's width (2.833 m, 1 m layers; `building::plan::flat_patch`,
+        the planner's own flat disc of cells on a 300 m body), cut the way
+        the terrain is, in code (CLAUDE.md allows terrain and houses):
+        each cell a column with the terrain atlas's own tiles
+        (`tilesets/atlas.png`, a biome sheet's (0,0) ground on top, (1,0)
+        the ground fading into earth for the first layer of its side,
+        (2,0) earth, (3,0) stone below), sampled nearest. The underside is
+        jagged: each column runs deeper toward the middle, by whole layers
+        with a hash's jitter, so it tapers to a point, and two rim columns
+        hang a stone or two lower. No box: it is the world's own cells.
+        - the windmill, the water mill and the noria each on a ring of
+          seven grass cells;
+        - the carts on seven cells with a dirt road across them (the
+          towns' `roaddirt`);
+        - the boats on nineteen cells of sand round a pond: its seven
+          middle cells sunk half a layer, with still water over them
+          (`still_water`), the boat on the water;
+        - two of the building planner's presets, a cottage and a house
+          (`blueprints.ron`, small size), charted onto the same cells by
+          `building::plan::chart_plan` and cut by `building::cut::cut`,
+          the game's own planner cut, with their doors' leaves, each on
+          nineteen grass cells. This is how the houses fly, which design
+          33 left out.
+        - The tools and the small things fly free. The power pole is
+          dropped from the era to make room for the houses.
+        - An island is tilted about 25 degrees toward the eye, so its top
+          and what stands on it read, not only its edge; each is fitted
+          to its era's size with its land (carts 4.5 m, boats 5.5 m,
+          buildings 7 m).
+        - *Found on the stills*: a seven-cell island's middle column ran
+          two or three layers under its ring and read as a pillar, so a
+          small island's middle is only the step and a half deeper; the
+          atlas's pale stone read white under the models' fill, so the
+          ground takes a third of it (0.12); the eye's lamp at 16 million
+          washed a passing island to peach and is 6 million. A tool and
+          the near islands still pass close and large.
+        - *Found by the islands' test*: the disc's cells cut at layer 10
+          stood 135 m under the body's radius and came out 1.56 m wide;
+          the islands and their houses are cut at the layer at the radius
+          (145, `column::BASE_M` being -145), where a cell is 2.833 m, and
+          the test holds it.
+      - **Tenebris's rockets, the last era** (owner: "definitely need to
+        show the tenebris classic rockets and shuttles"; the owner calls
+        them classic and wants them shown, so they are taken as approved
+        for this use). They come from M21's Tenebris tab, which uses
+        Tenebris JS's own parts (RubenTipparach/tenebris, MIT, pinned at
+        `cc4dac54`, copied by `tools/art/tenebris_ship_art.py` into
+        `docs/mockups/ship-tiers/tenebris/`): the command module, the
+        medium fuel tank, the medium engine, the stage separator, the
+        vacuum engine and the nose module, each a 2 m hex prism with its
+        64 px sheet. `tools/art/tenebris_rockets.py` bakes three of the
+        tab's stacks as M21 stacks them (each part scaled evenly to one
+        game cell, its window face turned a hex step toward the viewer):
+        Tenebris classic (engine, three tanks, command module), the
+        two-stage orbiter (engine, tank, tank, separator, vacuum engine,
+        tank, command module) and the tri-core heavy (a crewed core of
+        four tanks between two nose-capped side cores of three), into
+        `assets/models/props/tenebris_rockets.glb`, its sheets copied to
+        the settlement set as `ten_*` with the provenance carried over.
+        They fly free, last, heading into the core. Tenebris's parts are
+        hex prisms with flat faces, and stay so: that is Tenebris's look.
+      - **The owner's shuttle** (owner: "the tenbris classic rockets are
+        in, use those and my spacehshuttle"): M21's Shuttle tab, the
+        orbiter on its cradle on the stack, baked by
+        `tools/art/shuttle_model.py` into `shuttle.glb` piece by piece from
+        `shuStack`, `shuMountPlane` and `planeMesh("orbiter")`: the tank
+        of twenty cells and its nose, the two boosters of sixteen with
+        their red cones and bells, the cradle's two arms meeting the
+        orbiter at a fifth and four fifths of its length (the owner's "the
+        upper connector isnt connected to the shuttle" fix), and the
+        orbiter's lathed hull, bevelled double-delta wing and fin, canopy
+        and three bells, nose up, belly to the tank. M21's own `tex-tank`,
+        `tex-booster`, `tex-fin`, `tex-engine` and its `shuTiles` sheet
+        (`shu_*`). One change the game's file asks for: M21 darkens the
+        belly by vertex colour where the hull faces down; here the faces
+        that face down wear the same sheet darkened to M21's 0.16
+        (`shu_belly`), so the line between white and black is a face's
+        edge, not a blend. Era 5 flies the classic, the two-stage orbiter,
+        the shuttle stack and the tri-core heavy.
+      - **Timing.** The shot stays 17 s: six eras of 2.67 s and a second
+        (was five of 3.2 s). The tunnel's palette gains a sixth step, a
+        white-gold for the rockets.
+
+34. **Round 7: the saucer's own lights, a brighter night, no snapping,
+    a ring's fly-by and the low path over the ground** (the owner, on the
+    second in-game video, 2026-12-03).
+    - **The saucer's lights.** "The saucer is completely dark here. It
+      should have lights." Over the camp after the abduction (about 40 to
+      45 s) the saucer was a black disc on near-black ground.
+      - *Finding.* The near copy (`SaucerNear`, lit as the terrain is) has
+        glow maps (the rim's lamps, the dome's ports and cap), but
+        `field_lit.wgsl` drops a terrain-lit mesh's emissive unless its
+        root is `GlowsAtNight`, and then burns it by night only. So near
+        the ground none of its lights showed. Its upper hull and collar are
+        the settlement's `iron`, 5% albedo in linear light, which reads
+        black under any soft light (design 31's note). The underside had
+        no glow at all.
+      - *The change.* A new marker, `field_light::OwnLights`, on the near
+        saucer: its emissive is its own lights and burns by day and by
+        night (row `lights.w` 1). `RunningLights` on the rim (row
+        `lights.w` 2): its 72 lamps (four to a u) run round as a chase in
+        the shader, every sixth lit full, the one behind it at 0.6, the
+        rest at 0.35, three lamps a second (`RUN_*` in `field_lit.wgsl`),
+        whole lamps at a time, on top of the ring's own turn.
+      - Painted, not modelled (`tools/art/saucer_art.py`): a lamp's spill
+        on the rim's trim round each lamp in `saucer_lamps` and its glow
+        map (the hull beside a lamp lit by it); a new `saucer_hull`, light
+        plating at about 30% albedo (linear 0.28, 0.30, 0.33) with dark
+        seams, a rivet row and wear, for the upper hull and the collar in
+        place of `iron`; a new `saucer_belly` and `saucer_belly_glow` for
+        the underside, laid along its whole profile (no repeat along v),
+        the alien panel with a dark seam at each step and a soft mint glow
+        round the beam well, brightest at the lip and gone by the second
+        step, dimmer up the well's wall. `tools/art/saucer_model.py` bakes
+        the new texture names into `saucer.glb` and `saucer.ron`.
+      - Kept: the lit cabin (the well's ceiling is still unlit and the
+        beam's source), the beam, and round 6's climb rule (the near copy
+        stays `Aloft`; its own lights are not sunlight and are not cut by
+        the planet's shadow).
+    - **Night ambient.** "Bump ambient light up at night time as well."
+      Game-wide, not the cutscene's. It touches the `lighting-model`
+      change (L2, the sky's light as SH: its night sky's moon and star
+      term, `pbd_core::sky_light::sky_radiance`'s `moon_sky`) and the
+      ambient that `openspec/specs/planet/light/spec.md` describes for
+      field-lit things; nothing in the old model (`NIGHT_FILL`) moves.
+      - *The change.* `lighting.ron` gains `night_sky_fill`, a gain on the
+        sky's SH by the night's share (`sky_light::night`): one at day and
+        dusk, the gain at full night. It is applied where the SH is read
+        (`planet::sky_sh_pair`), so the terrain, the town and every
+        field-lit prop and craft take it alike; the sky drawn, the clouds
+        and the lamps are not changed. The code's default is 1 (the
+        mockup's); `lighting.ron` sets it.
+      - **Before**: not set (1.0). **After**: 2.5. At full night the eye's
+        exposure stays at its clamped top (`exposure_max_ev` less
+        `night_ev_cut`, 1.4 EV) either way, so the ground reads 2.5 times
+        brighter, about 1.3 stops; the lamps, fires and windows are added
+        on top as before and still read clearly over it (stills).
+    - **No snapping leaving Solaria.** "When the ship leaves solaria
+      there's some rotational snapping going on. Clean this up."
+      - *Finding* (measured on the route at 60 Hz): leaving Solaria (about
+        3:31 in the video, 181.3 s into the voyage) the camera's target up
+        swings 65 degrees in 1.5 s as it climbs out of the air (the ground's
+        up handed to the leg's), and the rig's roll went from 0.06 to its
+        cap of 0.75 degrees a frame in one frame and ran at the cap into
+        the cut. The saucer's own attitude turned from 0.2 to 2.07 degrees
+        a frame and back in 0.6 s, stopping dead (its up handed from the
+        ground's to the camera's by height while it climbs at 3 km/s).
+        Coming down to Solaria the roll started the same way.
+      - *The change* (`pbd_core::intro`): every turn of the rig eases in
+        and out. The swing and the roll each keep a rate that is eased up
+        to its cap and back over `RIG_EASE_S` (0.6 s) and that closes on
+        its target by `RIG_CLOSE_PER_S` (2.5 a second) of what is left,
+        never running at the cap until it lands. The saucer's attitude is
+        now a track of its own at the rig's 30 Hz, slerped toward where it
+        wants to point by the same easing (cap `SAUCER_TURN_DEG_S`, 60
+        degrees a second).
+      - *Test*: `every_turn_eases_in_and_out`: frame to frame at 60 Hz the
+        camera's and the saucer's turn never changes by more than 0.12 of
+        a degree a frame along the whole route but the jumps between
+        systems (the flash). It changed by 0.69 (camera) and 0.5 (saucer)
+        leaving Solaria before; now 0.098 and 0.056 at most.
+    - **A fly-by of a garden ring.** "Can we have a flyby of one of the
+      garden rings?" Design 28's pass (about 3.5 s, a ring at a third of
+      the frame) becomes a fly-by of one station.
+      - The route lays one station where the way down crosses the rings'
+        circle (`RingFlyby`), and `garden_ring::Spec::cutscene_stations`
+        lays the circle through it. The saucer comes down 180 m over the
+        station's plane and 340 m from its axis, sweeps through the plane
+        310 m from the axis beside the hub (about 60 m outside the hull),
+        and out the same way below, at 52 m/s: two legs of 4.2 s.
+      - The camera, eased in over 2 s before and out over 2 s after,
+        stands 220 m over the plane and 400 m from the axis on the
+        saucer's side (outside the ring, so its way in and out never
+        crosses the hull), looking 40% of the way from the saucer to the
+        hub: the wheel large, its turning deck and vault seen from above
+        and across, the planet behind and below.
+      - Numbers in `intro_worlds.ron`'s `rings_pass` (validated: positive,
+        the path outside the hull). The far and near station cross-fade
+        stays time-based (`FADE_S`). The wheel turns at the world clock's
+        rate (24 minutes a turn), so it is seen turning only slowly.
+      - *Test*: `the_cutscene_flies_by_a_ring`: the wheel is over two
+        thirds of the frame's height for 11.2 s (8 to 12), the saucer
+        passes 70 m from a hull, the camera never within 144 m, and the
+        voyage is 189.3 s, 6.9 s longer than its 182.4 s.
+    - **The low path over the ground.** "around 35-41 seconds the saucer
+      flies under ground, needs to maintain altitiude from ground", and
+      "slerp around planet center not lerp two points".
+      - *Finding.* Every leg was a straight line between its waypoints in
+        the system frame: low over a world that is a chord, which cuts
+        under the curve between two points, and nothing knew the ground
+        between waypoints. At 35 to 41 s (2 to 8 s into the voyage) the
+        saucer climbs from its 13 m hover over the camp along home's orbit
+        points, 5 degrees apart, and the ground round a hillside camp
+        stands over that line.
+      - *The change.* A leg with both ends within a radius of the same
+        world is flown round that world's centre (`Around`): the direction
+        from the centre slerped and the radius taken separately, at the
+        share of the way the leg's own pacing has come, body-relative f64.
+        Over home the route knows the ground (`Start::home_generator`, the
+        world's generator; its turn is the held clock's
+        `sky_from_system`): each low waypoint is lifted first, then each
+        low leg carries a floor sampled every 8 m along its way, the
+        highest ground within 48 m either way plus `CLEARANCE_M` (35 m,
+        over trees and props), averaged over 24 m, and the path is lifted
+        over it with a smooth maximum (rounded over 12 m), so it follows
+        the ground gently. At the camp the floor is sunk 60 m and rises to
+        whole by 80 m out, so the hover and the beam are as laid.
+      - The far worlds are turned under the route by the game when it
+        plans their visits (their frame depends on the held clock's sun),
+        so their low legs are slerped but not floored; their runs are laid
+        24 to 78 m over ground the frame search checks.
+      - *Test*: `the_low_path_keeps_over_the_ground` samples the path every
+        0.05 s over the real ground: home from eight hilly camps on land
+        (at least 32 m over the ground past 80 m from the camp, at least
+        10 m by it; least margin 2.9 m), and each far world turned as the
+        game turns it under three suns (at least 15 m: Sequoia 26.0,
+        Necromoria 20.0, Metropoline 62.3, Solaria 49.5). Metropoline's
+        towers are not in it: its run is brought along an avenue by the
+        game from the towns it lays, and the run and its climb stay in the
+        avenue's vertical plane.
+    - **As built and seen** (M4 Max, fast build, a 1600 by 900 point
+      window, `PBD_INTRO_SHOTS`; before is the base 83ab51c1, the night's
+      fill before and after on the same build with `night_sky_fill` 1.0
+      and 2.5; `docs/screenshots/intro-engine/r7-lights.png`):
+      - The saucer over the camp, leaving it and over Metropoline reads by
+        its lit rim, ports and belly, its hull grey against the ground,
+        where it was a black disc; the beam and the cabin are unchanged.
+      - The night walk's trees and ground read where they were near black;
+        the lamp-lit town's lamps and the torch still read well over it.
+      - The fly-by: the station fills the frame from 192 to 202 s with the
+        planet below it; the saucer is small beside it and, as it crosses
+        the plane under the camera, often out of the frame's edge. The
+        wheel turns too slowly to see turn in 10 s (24 minutes a turn).
+      - Still off: the camera's last roll leaving Solaria is eased in now
+        but still running at its cap when the cut comes; the far worlds'
+        low legs are slerped but not floored over their real ground (task
+        34.8).
+
+35. **The walker's saved place after the cutscene** (found recording v3,
+    2026-12-03; the coordinator, for the owner: "a world saved just after
+    INTRO_DONE reloads with the walker about 4.8 km up").
+    - *Finding.* A take loaded the world the take before had saved a second
+      after `INTRO_DONE` (`tools/record_game_mac.py` deleted the save under
+      the binary's folder, but the game keeps it under its working
+      directory), and its walker spawned 4,847.6 m over the ground, the
+      camp floating in black. While the cutscene plays, the live planet is
+      each far world in turn; the walker's body stays in the physics world
+      and is pushed out onto that world's ground. Metropoline's radius is
+      9,600 m, 4,800 m over home's, which is the height it was saved at. The
+      autosave kept writing the walker's place all the while, and nothing
+      put the body back.
+    - *The change.*
+      - The autosave writes no pose while the cutscene drives
+        (`IntroCutscene::driving`).
+      - `save_roots` notes the walker's place (planet frame, as a save
+        writes it) with the roots; `finish` puts the body back there with
+        `walking::restore` and writes that pose to the save at once
+        (`INTRO_WALKER back at the camp`).
+      - A save that already holds the bad place opens with the walker stood
+        on the ground under it: a restored walker more than
+        `walking::RESTORED_ALOFT_M` (1,500 m) over its ground is placed on
+        it (`WALKER_RESTORED`). The world itself is untouched; nothing is
+        reset.
+      - The record script deletes the save where the game keeps it.
+    - *Test*: `a_walker_saved_far_over_its_ground_opens_on_it` (a pose
+      31 m up opens where it was, one 4,847.6 m up opens on the ground).
+      The cutscene's own put-back is checked in the game (quit three
+      seconds after `INTRO_DONE`, reopen: the walker on the camp's ground);
+      an app test of the whole cutscene is not written, as it needs the
+      voyage's worlds built.
+
+36. **A brighter night over home in the cutscene** (the owner, 2026-12-03:
+    "is there some sort of brightness balance? can we fix the brightness at
+    night time on planet tenebris?", then "just do it for this cutscene for
+    now", and on the measurements below: "bump the ambient night light
+    up?").
+    - *Measured first* (M4 Max, fast build, a 1600 by 900 point window, the
+      first 50 s of the cutscene filmed with `tools/record_game_mac.py`;
+      base 2d7ac1a4 with the instrument below):
+      - The eye does not move. Every frame of the 50 s (Asleep, the beam,
+        Aboard and the climb over home) metered 1.400 EV, the night's
+        ceiling (`exposure_max_ev` 2.0 less `night_ev_cut` 0.6): at night
+        the meter's target is always over it, so it is clamped there; the
+        field reads sky 1.0 and lamp 0.0 at the camera, by the fire (not a
+        field lamp) and in the cabin alike. A fixed night exposure would
+        change nothing seen, so it was dropped.
+      - What differs is the light. The picture's mean (0 to 255, the
+        video's luma): the camp by the fire 75 to 80, the beam 51, its
+        white-out 207 to 230 (meant), the cabin 85 to 96, the climb over
+        home at night 25 to 45.
+      - *The instrument*: `PBD_EV_LOG=1` logs the eye each frame
+        (`EYE ev target e night sky block`, `tone::meter_and_grade`). It is
+        a measurement instrument and changes nothing drawn.
+    - *The change* (the owner again: "still too dark at night, see what
+      you can do and take screenshots"). A night fill of the cutscene's own
+      on top of `lighting.ron`'s `night_sky_fill`: `intro_night_fill` (a
+      gain, 1 is none) in `lighting.ron`, multiplying the night sky's fill
+      by the night's share (`planet::night_fill_gain` in
+      `planet::sky_sh_pair`), so the ground, the cacti, the props and the
+      saucer over home are lit more by the moon and the stars.
+      - It is the cutscene's only: whole while it drives the camera over
+        home (the black hold too, so it is whole when the picture fades
+        in), none at a far world, eased in and out over
+        `INTRO_FILL_EASE_S` (1.5 s), so it goes when the cutscene ends or is
+        skipped. Normal play is unchanged. The cabin is sealed (design 30)
+        and takes no sky, so it keeps its look; the morning is by day, where
+        the night's share is none.
+      - Chosen: 3.0 (the night's fill 7.5 against today's 2.5), the
+        owner's pick from the ladder below (2026-12-03: "x3 seems good"):
+        the climb over home reads (ground, river, trees and the saucer),
+        and the fire is still the warmest and brightest thing at the camp.
+    - *The ladder* (the same build, a 1600 by 900 point window, the night's
+      fill x1 today's 2.5, x2, x3, x4; the cutscene at 3, 10 and 40 s by
+      `PBD_INTRO_SHOTS`; play at `--time 2` on fresh worlds; the picture's
+      mean luma, 0 to 255):
+
+      | Still | x1 | x2 | x3 | x4 |
+      | --- | ---: | ---: | ---: | ---: |
+      | Cutscene: the camp, 3 s | 72 | 83 | 93 | 101 |
+      | Cutscene: the beam, 10 s | 40 | 44 | 49 | 52 |
+      | Cutscene: the climb, 40 s | 24 | 39 | 51 | 62 |
+      | Play: open ground | 52 | 67 | 72 | 76 |
+      | Play: by a campfire (`--campfire 4`) | 93 | 97 | 101 | 104 |
+      | Play: Holbrook's lit lane | 42 | 48 | 49 | 50 |
+
+      - In the cutscene the eye stays at its ceiling (1.4 EV) at every
+        strength, so the fill is seen whole. In play the meter answers it:
+        on open ground the eye comes down from 1.4 EV at x1 to 0.5 at x4,
+        and by the campfire to 0.07, so play gains far less. A brighter
+        night in play would want the meter's night key raised with it (or
+        `exposure_key`), not only the fill; play's default is not changed
+        (the owner's to pick from the ladder).
+      - *Test*: `the_intro_fill_eases_and_play_has_none` (`intro_camp`):
+        the whole fill over home while it drives, none at a far world and
+        in play, eased a step a frame at most, whole after 1.5 s;
+        `the_night_fill_gain_multiplies_only_the_night` (`planet`): a gain
+        of one changes nothing, by day nothing, at night the whole gain.
+
+37. **Dust in the beam, not swirls** (the owner, 2026-12-03, on the Beam
+    shot, 7 to 19 s: "the ufo light has some wierd swirls in it, I was
+    expecting tthis to be more like dust specles, can you add that?").
+    - *The finding.* `beam.wgsl` (23v) puts two value-noise terms on the
+      cone: `haze` (`noise3` at 0.6 per m, scrolled up the axis, scaling the
+      whole glow from 0.75 to 1.25) and `motes` (`noise3` at 5 per m raised
+      to the 16th). Both are smooth noise, so each shows as soft blobs a
+      few tens of pixels across that slide up the cone: the swirls. Neither
+      is a speck.
+    - *The change, all in `beam.wgsl`* (the beam's own material; nothing
+      else moves):
+      - Both noise terms go. The cone keeps its glow as it was without
+        them: the depth of light across the axis, the soft core, the slant
+        looking up it and the well's source, brighter at the top, fading
+        down, soft at its edges, and still drawn after the sky (30).
+      - Dust motes in their place, done in the shader, not as sprites: the
+        pixel's ray walks a grid of 0.3 m cells through the cone (a 3D DDA
+        over the stretch of ray inside the cone's bounding cylinder, capped
+        at 128 cells). The grid scrolls up the axis with time (0.35 m/s);
+        each cell holds at most one mote at a hashed place, more likely
+        near the axis and in the last metre over the ground (the dust
+        kicked up from the sand). A mote also wanders a little sideways and
+        rises at its own pace inside its cell, fading in and out over its
+        cell so it never pops.
+      - Each mote is projected to the screen and drawn as a square of
+        whole pixels, 1, 2 or 3 across (most are 1), hard-edged: crisp
+        pixel specks, never a blur. Its brightness is hashed (0.35 to 1)
+        and twinkles slowly (a sine at its own rate, 0.7 to 1). It takes
+        the beam's light where it is, mixed half to white, so it reads as
+        mint-white dust catching the light, warming near the ground as the
+        beam does.
+      - Only the core cone carries motes (`look.w`, its dust, is one; the
+        halo's and the pool's are none), so the cost is the core's pixels
+        only; a cell with no mote costs a hash.
+    - *Why the shader, not sprites.* Instanced sprites would need a mesh of
+      quads moved every frame and their own pass; the shader needs nothing
+      new on the CPU, draws in the cone's own additive pass (so the motes
+      sit in the light, after the sky), and is free where the beam is off.
+    - *Checks.* Stills at 8, 10, 12 and 14 s before and after, and a 0.5 s
+      sequence of the motes rising; a BEFORE | AFTER video of the Beam shot
+      on Drive. The shader is checked by `beam_shader_parses`
+      (`intro_models`), which runs naga's WGSL front end on it with Bevy's
+      imports stubbed.
+
+38. **The full take's notes: the white holds, lower case, the morning
+    climb (owner, 2026-12-03).** On the moonlit full take:
+    - "I shouldnt see the interior of the saucer like this the white should
+      hold until you transition to the next scene" (at 0:18). The white
+      came up only over the beam's last 14% and stopped at 95%, so the eye
+      looked up into the lit well for about 3 s. Now it rises as the eye
+      turns up (the beam's 50% to 60%), is whole (1.0) from then to the cut
+      and the cabin starts from whole white. Pinned by
+      `the_white_holds_through_the_well`.
+    - "I wish you used a font THAT HAS LOWER CASE", "upper case is hard to
+      read". The kit's pixel font has capitals only. The bar's name and
+      line are now VT323 (the game's body face, already in
+      `assets/fonts/`), in the locale's own case. The typing keeps
+      design 30's rule: the whole line is laid out from its first letter,
+      the untyped rest a clear span, so the words never move between rows
+      and the bar never grows.
+    - "it ends withthe spceship flyig into a hill lol". The morning
+      saucer left along the camera's line at 60 m up over 170 m, level
+      with the hills behind the camp. It now climbs 140 m as it travels
+      120 m, so from the camera it only ever rises. Pinned by
+      `the_morning_saucer_only_climbs`.
+
+39. **The jerk leaving Solaria, and Metropoline's tiers (owner,
+    2026-12-03).** Two notes on the moonlit full take:
+    - *The jerk.* "notice this sudden teleport or jerky motion, we should
+      eliminate that", "the flight is relatively smooth" (3:38 to 3:40, the
+      saucer climbing away from Solaria against the stars).
+      - *The finding, measured off the raw take.* Frame by frame (60 fps,
+        phase correlation of the star field with the saucer masked out),
+        the stars drift 0 to 4 px a frame through the climb, and at
+        3:40.60 the whole field changes in one frame (correlation peak
+        0.05 against 0.8 on either side) while the saucer stays where it
+        was. The log puts that frame on the end of Solaria's visit (its far
+        sphere back, `INTRO_FAR_FADE` 5% at 220.63). Nothing moved: the
+        star field turned.
+      - *The cause.* While a world is visited the camera is placed in that
+        world's frame (`VisitFrame::turn`, chosen so its star stands on the
+        held clock's sun), and everything the cutscene draws round it is
+        turned by `Now::turn`, which is that frame's. The engine's star
+        field is not: `scene::turn_stars` turns it by the sky clock's
+        `sky_from_system`, Tenebris's turn. So during every visit the stars
+        stood at the wrong angle to the rest of the system, and as the
+        visit began or ended and the camera went from one frame to the
+        other, the field snapped by the difference of the two turns: a jump
+        of tens of degrees in one frame, at each world's arrival and
+        departure. This is the "rotational snapping when the ship leaves
+        Solaria" the project saw before.
+      - *The change.* While the cutscene places the camera, the star field
+        is turned by `Now::turn`, the same turn the camera and the far
+        bodies are, after `intro::settle` in the same frame
+        (`intro::turn_stars`). Seen from the camera a star then stands at
+        the system direction the route looks along, whichever frame the
+        camera is placed in, so a visit's edge changes nothing on screen.
+        Play, and the cutscene's camp, keep the sky clock's turn (there
+        `Now::turn` is it).
+      - *Test.* `the_stars_hold_still_across_a_visit_edge` (`intro`):
+        with a visit's frame and home's turned far apart, a star's
+        direction in the camera is the same on both sides of the edge, and
+        the old turn is shown to jump.
+    - *Metropoline's banding.* "theres like this banding LOD crap that
+      sould be fixed" (from a few km up at night near the limb: long
+      smeared streaks and a dithered, blotchy boundary), and then (the
+      owner, the same day, on a crop of a warm near tier beside a
+      near-black far one with a hard seam): "I dont really like your
+      artifical diming of distant towers because they dont really look
+      good. I would rather all LODs just use the same damn texture so they
+      always have the same brightness or somethign? idk why you are doing.
+      these buildings next to each other is inconsitent".
+      - *The finding* (`PBD_INTRO_FROM=150`, stills at 155.5 to 160 s).
+        Three things draw a tower, and they disagree: the near chunks
+        (within `SHOWN_M`, 1,800 m: the baked buildings, `GLOW` 0.7), the
+        far silhouettes (to `FAR_M`: the loft, its albedo at `FAR_SHADE`
+        0.32 and its windows at `FAR_GLOW` 0.07, a tenth of the near), and
+        between them the near towers' own dimming with distance
+        (`DimsWithDistance`, `field_lit.wgsl`'s `CITY_DIM_*`, round 6's
+        "distant buildings should be darker" and "buildings closer should
+        be bright, and fade out in brightness"). So the same tower is three
+        brightnesses by which tier draws it. As the saucer comes down, the
+        hand-over runs across most of the screen at once, and its
+        screen-door cross-fade is between two pictures that do not match:
+        that is the blotchy band. The far tier's windows, at a tenth
+        and averaged down their mips, read as flat smears.
+      - *The change, render side only* (no generator change; saves are
+        untouched): every tier wears the same material. A texture has one
+        material, white albedo and the windows at `GLOW`, shared by the
+        near chunks and the far silhouettes; `FAR_SHADE` and `FAR_GLOW` go;
+        `DimsWithDistance`, its row's `look.w` 2 and the shader's
+        `CITY_DIM_*` falloff go. The far loft already lays the wall
+        textures at the art's own repeat (`WALL_REPEAT_M`, the baked
+        towers'), so a tower is the same texture and the same brightness
+        whichever tier draws it, and the cross-fade is between two pictures
+        that match. Only real light differs with distance: the sun, the
+        field light, the haze. This replaces round 6's distance dimming of
+        the towers (design 29's "far buildings darker" and its near
+        falloff).
+      - *Test.* `every_tier_wears_the_same_material` (`ecumenopolis`):
+        every texture the near buildings and the far silhouettes draw with
+        is lit as white with its windows at `GLOW` (the two tiers share one
+        material a texture by construction: `material` no longer takes the
+        tier), and `field_lit.wgsl` has no `CITY_DIM` falloff left.
+    - *Checks* (the Mac, `PBD_INTRO_FROM=152`, the same runs with the binary
+      before and after). Stills: `docs/screenshots/intro-engine/jerk-banding-stills.jpg`.
+      Video: `pale-blue-dot-intro-jerk-banding-before-after-1080p60.mp4` on
+      Drive. Measured on the takes (star-field phase correlation, one frame
+      to the next, saucer masked): before, at Solaria's visit end the match
+      falls to 0.05 in one frame with a random shift; after, nothing below
+      0.15 between the climb and the jump (the median is 0.68 in both). The
+      Metropoline shots show the far tier at the same brightness as the near
+      one; at the limb the sunlit far tier is now pale, which is the real
+      sun on it, no longer darkened. The full cutscene is the main session's
+      take (38.4).
+
+41. **The Sequoia pass: tree sizes, the late fine set, trees that vanish
+    (owner, 2026-12-03).** On the full take, 1:16-1:20, the saucer coming
+    down over the sequoia forest ("Ooh, nice trees. Very private."): "tree
+    sizes inconsitent, tree LOD is broken, when camera zooms in tree
+    disapears".
+    - *What the take shows* (frames at 74-82 s, and the same moments shot
+      again with `PBD_INTRO_FROM=68 PBD_INTRO_SHOTS`): bare hex ground to
+      76 s; then flat orange crosses and crown caps many times a tree's
+      size, with giant hex cells under them; then, as the camera comes in,
+      whole patches round the saucer bare; then, at about 78.3 s, the real
+      trees at their own size.
+    - *Cause one: the fine set is a second late and laid for the wrong
+      height.* The camera falls from 6,200 m (74 s) to 580 m (76 s) and
+      97 m (78 s), and crosses 700 m of ground a second. A fine set is laid
+      for the camera's height when it is asked for (`live_bands_m`: from
+      height h a band reaches `sqrt(B^2 - h^2)`, none once h >= B), takes
+      0.1-1.3 s to build, and then waits for the last landing's 1 s
+      dissolve, so one lands a second. The log of the take: set 49 asked
+      for at 1,362 m lands at 75.7 s with bands [1080, 0, 0, 0] m (only the
+      coarsest fine level); set 50, asked for at 406 m, lands at 76.7 s with
+      [1710, 782, 188, 0] while the camera is 130 m up and 700 m from its
+      anchor; set 51, the first with all four, lands at 77.7 s. So for two
+      seconds the ground under the camera is one to three levels coarser
+      than the camera's height wants. The set's horizontal lead
+      (`led_anchor`) does not help: it drops any speed over 400 m/s as a
+      jump, and it never looks down.
+    - *Cause two: a tree's size is its record's level.* Trees stand on the
+      four fine levels; a coarse record stands the tree of the finest cell
+      at its centre (the same roll, the same place), and the card draw
+      widened it twice per level coarser and made it `sqrt` of that taller
+      (`grown`, `distance-lod-fade`), so the far forest kept its cover: 8x
+      as wide and 2.8x as tall on the coarsest fine level. Seen from 300 m
+      over a coarse set that is the "flat orange blobs": crowns and caps
+      40-80 m across, beside near-model trees at their own size. When the
+      finer set lands, each giant is replaced by the different, smaller
+      trees of the finer records, so where the giant stood and the finer
+      cells roll fewer trees there is ground: the vanishing patches, the
+      dissolve running from one tree pattern to an unrelated one.
+    - *Not the cause:* the ring tiers (near model, mid and far cards) are
+      decided by the time fade at the camera itself, not the walker
+      (`TreeFade`, design 13.3 of `flora-v2`), and their sizes agree.
+    - *The fix, render side* (no generator change, so every save keeps its
+      trees cell for cell):
+      1. **One size in every tier.** The card draw stands every tree at its
+         own size (`grown` gone). A coarse record still stands the tree at
+         its centre, which is the same tree, at the same place and size, as
+         the finest record there; coming in, a finer set only adds the
+         trees between, through the landing's dissolve (a moment in time).
+         So a tree never shrinks, grows or is swapped for another as the
+         camera comes in. The cost: from high up, far from the camera, the
+         forest is the real trees thinned (a quarter of them per level
+         out), not giants; from the ground the coarse levels are past
+         450 m, where the trees overlap along the line of sight anyway.
+      2. **The fine set laid for where the camera will be.** A set is asked
+         for with a look-ahead: the camera's place when it will land
+         (the hold left for the last dissolve, plus the last build time)
+         and over the second it then stands (one dissolve more). The bands
+         are laid for the lowest of those heights, and the anchor at the
+         camera's place halfway through, kept within half the second
+         band of where it is now. Where the look-ahead comes from:
+         - the cutscene, which knows its route, publishes the camera's
+           planet-frame place at 0.25 s steps two seconds ahead while it
+           visits a world (`LodLookahead`);
+         - in play, the camera's own velocity, now in three dimensions
+           (falling counts) and up to the speed of a ship, with a jump
+           (over 2 km in a frame) still not a velocity.
+         The trigger asks for a set whenever the set standing was laid for
+         less than the look-ahead wants. Capacity is unchanged: a band laid
+         for a lower height is at most the band on the ground, which the
+         records were always sized for.
+    - *Checks.* Stills at 74-80 s every 0.25 s before and after; one
+      BEFORE | AFTER video of the pass on Drive. Tests: the look-ahead's
+      height and anchor (`lookahead_*` in `planet_lod`), and that the card
+      draw no longer reads the band for its size (`shader_tests`).
+    - *What it showed* (stills `docs/screenshots/intro-engine/tree-lod-before-after.jpg`,
+      the same moments of the pass shot with `PBD_INTRO_FROM=68
+      PBD_INTRO_SHOTS`; play from 120 m and on foot in a jungle,
+      `tree-lod-play-before-after.jpg`): the first set laid for the ground
+      lands at 75.1 s instead of 77.7 s, every tree is at its own size from
+      the first, the forest fills in round the saucer as finer sets land, and
+      no patch goes bare. In play from 120 m up and on foot the far forest
+      looks the same: it is closed along the line of sight either way.
+    - *Frame cost* (the M4 Max Mac, `fast` profile, 1600x900, the pass t
+      72-86 s with `--frame-log`, old and new interleaved, each run started
+      only with no other game, OBS or rustc running for 20 s): wall time mean
+      17.4 / 16.9 ms before, 16.9 / 16.9 after; p95 22.0 / 20.3 before, 20.2 /
+      20.1 after; p99 23.2 / 23.1 before, 24.0 / 25.5 after. No difference past
+      the spread between repeats. (Runs taken while another session recorded
+      with OBS were thrown out: every one of them, old or new, had 100 ms
+      frames.) A release perf suite was not run.
+    - *The owner on the thinned forest (2026-12-03), on the after stills at
+      76.8 and 77.2 s:* "this doesnt make sense either, you should have
+      dense billboard trees like the other planets, then trees get replaced
+      with detailed ones close up". Thinning is rejected. What replaces it:
+      1. **Every tree a coarse record covers stands as a billboard.** A
+         record at a coarse fine level stands, besides the tree at its
+         centre, a billboard for every other finest cell it covers: the
+         finest lattice points nearer its centre than any neighbour's (its
+         hexagon on the lattice of its icosahedron face, half-open so two
+         records never both take one), up to 63 on the coarsest fine level.
+         Each is rolled exactly as the finest record there will roll it:
+         the same id (`old_hash` of the finest address, which the shader
+         builds from the record's exact key, `spare.y`), the same density,
+         ground and felled list, read from the coarse record's own biome
+         word. It stands at that cell's direction (the same midpoint
+         descent `cell_key::direction` makes), on the coarse cap, at the
+         tree's own size. So the far forest is as dense as the near one,
+         and each billboard is a tree that will be there.
+      2. **The billboard is the far cards.** It is the same baked impostor
+         the far ring already draws (cards 0 and 2, the X, and the crown cap
+         seen from above: `crossed-tree-cards`, never turned to the eye),
+         lit and textured as the trees are, from the species' kit.
+      3. **The hand-over is the landing.** When the finer set lands, that
+         point is a record's centre tree, drawn by the card path (far
+         cards, mid cards, then the near model inside its ring), and the
+         set's 1 s dissolve swaps the one for the other at the same place
+         and size; the near model takes over from the cards by the ring
+         tiers' fixed-time fade, as before. Nothing thins, nothing goes
+         bare, nothing is a giant.
+      4. **Where it cannot.** A coarse record astride an icosahedron edge
+         stands only the billboards on its own face (the far side's ids
+         are its neighbour face's): a strip one coarse cell wide along the
+         30 edges is half as dense far off. A billboard rolls on the coarse
+         record's ground and biome, so at a biome's edge a few stand where
+         the finer ground then grows none, and leave through the dissolve.
+      - *How.* The cull lists the billboards into a list of their own
+        (`far`, binding 9; an entry is the record's index, the tree's
+        lattice step from the record's centre and the partition mark),
+        drawn by one more indirect draw (`args[20]`, 18 vertices from
+        `FAR_TREE_FIRST_VERTEX`), which runs the card draw's own code with
+        the finest cell's id and direction. The lattice arithmetic (the
+        key's unpacking, `old_hash`, `cell_key::direction`'s descent, the
+        ownership rule) is one block of text in both passes, held together
+        and to `pbd_core`'s icosahedron by tests. The billboards take the
+        sun's shadows but are not listed into its cascades, so they cast
+        none; the trees of the records themselves still do.
+      - *Cost.* A forest 1,800 m round holds of the order of a million
+        trees, a third of them in view. On the pass (the M4 Max Mac, `fast`,
+        1600x900, vsync on, t 72-86 s, old and new interleaved on a quiet
+        machine) the frame holds 60 Hz either way: wall time mean 16.8 /
+        16.8 ms before, 16.9 / 16.9 after; p95 20.4 / 20.0 against 20.5 /
+        19.9; p99 22.0 / 21.5 against 23.3 / 23.0, a millisecond worse at
+        the tail. An unpaced (`--no-vsync`) sitting, which would show the
+        GPU's headroom, was not run: the main session's recording had the
+        machine.
+      - *What it shows* (`docs/screenshots/intro-engine/tree-lod-v2-before-after.jpg`,
+        t 75.5-79.5 s, the old build from its own shaders against the new):
+        the forest stands dense from 75.5 s, from 1 km up, at its trees'
+        own size, where the old build showed bare giant hexes until 77 s
+        and then giant crowns; it never thins or goes bare as the camera
+        comes in. The owner waived the BEFORE | AFTER video ("the shots you
+        showed are good enough").
+
+42. **The pee break at the water's edge, on the water the game draws**
+    (the owner, 2026-12-03, on the full take at 1:29: "also beach or river
+    bank, common man!"; in round 6: "Find a better location on Sequoia for
+    peeing. We had the alien pee next a stream"; and on the trickle's
+    sound: "yea the sound fx is water pouring on water").
+    - *What the take showed.* Quo on a dry grass slope of hex terraces,
+      the nearest water (the sea) 30 m and more away behind trees. The log:
+      `INTRO_PLANET sequoia: ground 12.4 m at the bank, wet false`.
+    - *The cause, measured.* `Landing::pee_frame` (design 29) returned
+      `None` for the sun the game holds at the start of a fresh world
+      (`[-0.764, 0.347, 0.544]` in the planet frame), so the plan fell back
+      to `planet_frame`'s ground search, which only scores the spot dry
+      and puts no water near it. An instrument line
+      (`INTRO_PLANET sequoia: pee break by ...`) showed `the fallback` for
+      that sun, and a sweep of 72 suns found 3 with no stream bank at all
+      (rivers are few on Sequoia, 364 river cells, and design 29 ranks
+      only reaches in a 45 degree band). Every stream bank the search did
+      find stood 50 to 85 m up; 12.4 m was never one. A second gap made
+      it fragile even where it found one: it tested the water with
+      `rivers::floods` at the exact points 1.55 m ahead and under Quo,
+      where the game draws each finest cell (2.8 m across) whole, from the
+      water at its centre, so a point could read wet while its cell is
+      drawn dry, or the reverse. The kit's spot, turn and the trickle's
+      placement were applied as planned (the trickle and Quo stand where
+      the frame puts them); the frame was simply chosen without water.
+    - *The fix.*
+      - `cell_key::nearest(direction, level)`: the finest cell a direction
+        falls in, by walking down the same subdivision `cell_key::direction`
+        climbs (the child triangle holding it at each level, then the
+        nearest of the last triangle's corners). Its test: a lattice point
+        is found back from a little off it, and no neighbour is nearer.
+      - `intro::drawn_at(cfg, d)`: what the game draws there, from that
+        cell's centre: the ground's top (`column::surface_m`) and the
+        water over it, the river's (`rivers::flood_top`, the sources the
+        column tier is filled with) or the sea's (every layer from the
+        ground's top to sea level, `column::generate_solid`).
+      - `pee_frame` takes candidates from two sources: the river reaches
+        as before, and the sea's shore, found round circles about the sun
+        where the star keeps its angle to the spot (nearest first, every
+        25 m, out to 20 degrees off), wherever the ground crosses sea
+        level, with the way inland from the ground's slope. Along each,
+        Quo moves out from the water until his cell is dry land, and the
+        candidate is kept only on drawn cells: his cell dry and not under
+        the sea, the six cells behind him dry, his trickle's cell (1.55 m
+        ahead, `PEE_SPLASH_M`) water at his feet or up to 2 m under them
+        (`PEE_DROP_M`), and at least two of five points 3 to 6 m in front
+        of him water, so the water fills the frame past him. The best: the
+        time of day moved least, the most water in front, few trees, the
+        drop nearest a metre, a stream near 5 m wide, low ground under the
+        saucer. The saucer's run may now pass over the sea (the beach's).
+      - The lift stands his feet on his cell's drawn top, not the smooth
+        altitude (they differ by up to a metre).
+      - `intro::pee_drop` gives the water's depth under his feet for the
+        frame chosen; the plan keeps it in the visit's frame, and the
+        trickle falls to it and its rings float on it (they floated at a
+        fixed 1.97 m under his feet, under the water when it was nearer).
+    - *Recommendation taken (ask only with screenshots).* A river bank and
+      a beach are scored alike; on Sequoia the beach wins at most times of
+      day (3 of 73 suns pick a river bank) because the sea fills more of
+      the frame in front of him. Stated here so a preference for streams
+      can be put back as a weight.
+    - *Checks.* `the_pee_break_is_at_the_waters_edge` (replacing
+      `the_pee_break_is_on_a_stream_bank`) runs the take's sun and 72
+      others and asserts on `drawn_at` for each: a frame found, his cell
+      dry and his feet on its top, dry behind him, the trickle's cell
+      water within 2 m under him and `pee_drop` agreeing, water in front.
+      `nearest_finds_the_cell_a_direction_falls_in` pins the cell lookup.
+      The search takes 45 to 480 ms in the test build, once, at the plan.
+      Before and after stills of the pee break and one BEFORE | AFTER
+      video on Drive.
+40. **The far worlds wear their clouds and their air (owner, 2026-12-03).**
+    On the moonlit full take: "and boom clouds, also atmosphere looks
+    different when we get close. we need to fade those clouds in and better
+    transition the planet. maybe use a texture for clouds placeholders? ...
+    you do have tht simulation overlay that we can just turn into a texture
+    for cloud cover". The owner's two crops: from afar a small green world
+    with a thin orange rim and no cloud; a moment later the same world under
+    cloud, with a much wider, softer peach glow.
+
+    **Which worlds, and why** (the raw take and its log, video time = the
+    cutscene's clock; the hand-overs at t = 66.6, 116.8, 151.6 and 185.8):
+    - Every world on the route changes at its hand-over. Sequoia (1003) and
+      Solaria (3003) gain a whole cloud deck in a frame, Metropoline (4004)
+      its few (`cloud_cover` 0.08); Necromoria (2003) has no cloud
+      (`haze` 0, so the clouds pass draws none) but gains its air.
+    - **The clouds.** The far sphere (design 31) is the world's ground map
+      and nothing else. At the visit's start the engine's planet comes in
+      under the far sphere's screen-door (`intro_fade`), but the clouds pass
+      draws over everything against the scene's depth: the live deck sits
+      300 to 750 m over the sea, over the fade sphere's 120 m, so it is
+      drawn whole over the far sphere in the visit's first frame. That is
+      the "boom".
+    - **The air.** From afar the world's air is `AirShell`: an unlit sphere
+      at 1.05 R in the landing's `air_rgb` at 30%, back faces only, so a
+      thin flat ring round the limb (Necromoria has none). The live air is
+      the dome (`sky_atmosphere.wgsl`): 1.2 R (Metropoline 1.1 R), sixteen
+      steps of Rayleigh and Mie scattering lit by the sun, in the world's
+      `world_looks.ron` colours. The two share neither width, colour nor
+      falloff, and one replaces the other in a frame.
+    - Home is not affected: Tenebris is the live planet until the camera
+      is 20,000 km out, where it is under a pixel.
+
+    **The change:**
+    - **A cloud map from the simulation.** The weather overlay's Cloud
+      reading (`Overlay::Cloud`, the cover of `Atmosphere::sample`) is what
+      the live clouds read too: the cloud map's lanes are that cover, the
+      cloud's top and the optical depth, smoothed over a small disc
+      (`atmosphere::weather_maps`), the cover and depth multiplied by the
+      world's `cloud_cover` (`atmosphere::cloud_seen` reads them). The live
+      clouds are puffs (`cloud_renderer: Puffs`): a fixed lattice of sites,
+      each carrying a puff by that cover (`pbd_core::cloud_puffs`). The far
+      map is the same puffs on the same sites (the lattice the drawn puffs
+      were laid on, `planet::cloud_puff_sites_radius`), each seen from above
+      as its billboard's disc, laid "over" one another, baked on a thread
+      into a 1024 x 512 map laid as the far maps are (`texel_direction`): r
+      how much they cover, g how storm-grey. One map a world, rebaked as the
+      atmosphere publishes a new state (at most every 2 s in the cutscene,
+      30 s in play). So the far clouds stand where the live ones will, lump
+      for lump.
+    - **Drawn on the far sphere** (`far_body.wgsl`): over the ground's
+      albedo, lit as a puff's top is lit (`cloud_puff_fragment`'s sun on a
+      cloud, `cloud_sunlight`, wrapped by `cloud_puff_wrap`, at `cloud_sun`,
+      and the sky's light on it, `cloud_sky_light`, at
+      `cloud_ambient_sky`), by the key light's way and the share of the star
+      the world sees, times a puff's mean shade seen from above (its grey
+      base and the shade under its billows, 0.5, set against stills of the
+      live puffs at the hand-over). None on a world with no air or no haze.
+      The far spheres, the fade sphere and Tenebris's far sphere all wear
+      it.
+    - **The cross-fade is a moment in time.** The live clouds get a
+      presence (0..1, the water pass's spare `haze_weather.w`, as one minus
+      it so that zero is today's "all of it"): while the far sphere gives
+      way (`intro_fade::cross_fade`, the detail fade's time,
+      `lod_fade_s`), the live clouds' presence is the far sphere's share
+      gone, and back again the same time before the visit ends. Over the
+      fade the painted clouds leave through the screen-door with the
+      ground they lie on and the live clouds come in over it. Outside the
+      cutscene the presence is one, so play is unchanged.
+    - **The far air is the live air.** `AirShell`'s flat ring is replaced
+      by the dome itself: one more `SkyMaterial` round each far world whose
+      look has air, with the parameters the live dome would have for it
+      (`sky::dome_air`, now the one function `follow_weather` uses too): its
+      look's scatter, Rayleigh and Mie, its shell (1.2 R, Metropoline's 1.1 R),
+      the overcast of the cover overhead, and the sun the key light comes
+      from. "Overhead" is the cover the live dome will grey by once the
+      world is the engine's planet: the shown weather's cloud cell under the
+      camera on that world (its way from the world's centre in the world's
+      planet frame), not the weather's `here`, which while the camera is
+      parked reads a place on the planet that is not under it (measured on
+      Sequoia's approach: `here` 1.00, under the camera 0.08 at the
+      hand-over; drawn with 1.00, the far dome was a dull brown ring). Same shader, same numbers: at the hand-over one is hidden and
+      the other shown, and the picture does not change. Necromoria, whose
+      look has air, gets it too.
+
+    **What it costs** is measured on the Mac (M4 Max) with the far world
+    near the hand-over, the feature on and off (`PBD_FAR_CLOUDS=0`, a
+    measurement switch that only hides it): the result is in tasks 40.6.
+    The stills of the hand-overs behind the dialog bar are shot with
+    `PBD_SHOTS_NO_UI=1`, a measurement switch that hides the UI's roots.
+
+    **Not done:** the painted clouds lie on the ground's sphere, not at the
+    deck's height, so a far world's limb has no cloud parallax; a painted
+    puff is its billboard's disc without the billows that eat its edge; and
+    the far map's sea is the water's albedo, darker and greener than the
+    live sea seen from orbit (Sequoia's reads teal once live), which is
+    left for its own change.
+
+43. **The white frame at Metropoline's arrival (owner, 2026-12-04: "what
+    the hell is this?", "fix that glitch").** One frame, the first of the
+    visit (t about 151.55, the first `INTRO_FAR_FADE world 2`): the planet
+    gone and a flat white shape with a straight slanted edge over the left
+    half of the screen, the saucer in front of it; the next frame is right.
+    - *Measured* (the Mac, `PBD_INTRO_FROM=146`, 8 to 12 s takes with the
+      game's own window, every frame's mean): the white frame is in 7 of 8
+      takes, at video 5.47 to 5.52 s (mean about 160 against 5 either
+      side); one take had none, so it is intermittent. It is there with the
+      build before design 39 (`280b692b`) and after it, so the star change
+      did not bring it.
+    - *Ruled out, one switch at a time*: the fade sphere hidden, the sun
+      disc hidden, the sky dome unspawned (`PBD_NO_SKY`), the clouds pass
+      off (`PBD_NO_CLOUDS`) and the terrain flat grey
+      (`PBD_TERRAIN_OFF=flat`): the white shape is in every one, still
+      white.
+    - *Found* with a measurement probe (temporary, removed): every mesh drawn
+      in the frame before the visit and the two from it, with its size.
+      Hundreds of meshes stand 28 km across in the frame before (19,990 km
+      from the camera) and in the visit's first frame (now 45 km away), and
+      64 m in the frame after: Metropoline's traffic sprites
+      (`traffic::sync`, the glints and running lights held at a pixel or
+      two: their size is `pixel * distance`). The sizing runs in `Update`
+      and reads the camera's `GlobalTransform`, which is last frame's. At
+      the hand-over the camera jumps 20,000 km in one frame (parked far
+      out, then placed in the visited world's frame), so for that one frame
+      each sprite is sized for a camera 20,000 km away and turned to its
+      old facing: a field of white quads kilometres across, seen edge-on
+      from 45 km. Intermittent because whether a lane's sprites are
+      already laid and shown that frame depends on the lanes' laying task.
+    - *The change.* The traffic is placed after the camera is: `traffic::sync`
+      runs in `PostUpdate` after the cutscene places the camera and after
+      the render origin's rebase (`intro::settle`), before propagation, and
+      its viewer reads the camera's `Transform` (a root, so its place this
+      frame) rather than last frame's `GlobalTransform`. In play nothing
+      changes but the frame the sizes are from: the walker's and the
+      flight camera are placed before the rebase too.
+    - *Test.* `the_traffic_sees_the_camera_where_it_is_this_frame`
+      (`traffic`): a camera moved this frame with its `GlobalTransform`
+      still last frame's; the viewer reads the new place.
+    - *After the change*: no white frame in 4 of 4 takes of the arrival
+      (`PBD_INTRO_FROM=146`), against 7 of 8 before. Stills:
+      `docs/screenshots/intro-engine/metropoline-arrival-white-frame.jpg`
+      (the frame before the visit, its first and the next, before and
+      after). No video (the owner, 2026-12-04, via the main session).
+    - *The other hand-overs.* A take from t 58 s to 228 s (every world's
+      arrival and departure: Sequoia, Necromoria, Metropoline, Solaria),
+      every frame's mean scanned, and every frame that stands out from both
+      its neighbours (a one-frame spike) listed. No hand-over has one; the
+      largest frame-to-frame changes there are the dialog bar coming and
+      going, the jump's start and the planned cut to the cabin.
+    - *A second one-frame glitch found by the scan*, not at a hand-over: in
+      the jump between worlds a dust streak (`intro_worlds`, up to 220 m
+      long in a 600 m field that wraps round the camera) now and then
+      passes through the eye and is drawn for one frame as a pale wedge
+      across a third of the screen (in the owner's full take at 147.1 and
+      181.0 s, and in the first scan's take). A streak whose nearest point
+      comes within 30 m of the eye is not drawn that frame
+      (`dust_clear_of_eye`; about one streak in a hundred of a fast leg's).
+      *Test*: `no_dust_streak_passes_through_the_eye`.
+    - *Seen once and not reproduced*: in the first scan's take, one frame
+      of a cream quad while the camera climbs out of Metropoline past a
+      cruise ship (t about 170 s); two more takes of that climb show none.
+      Left open.
+    - *The scan again, with both changes*: the same 170 s take has no
+      one-frame spike anywhere (10,207 frames).
+
+44. **The sleeper blinks, snaps upright, and the dialog bar is too big
+    (owner, 2026-12-04: "player blinks out of existence, also they snap
+    into upright position when getting sucked up", "you need to go frame
+    by frame", "there are multiple spots where they are missing", "player
+    blinking happens at 4:18-4:19 as well"; on the dialog bar: "why the
+    fuck does this get bigger every time", "this is un acceptable").**
+    - *Measured, frame by frame*: in the final take (1bab30fb) the
+      sleeper is missing in the first 15 frames and for single frames at
+      2.53, 3.20, 3.27, 3.33 and 4.95 s of the camp shot, and again in the
+      morning. A per-frame trace of the figure (`PBD_TRACE_FOLK`, a
+      measurement instrument, removed with the fix) shows the person is
+      never dropped: their `shown` (the figure's fade) swings 1.00, 0.98,
+      1.00, 0.97 every other frame.
+    - *Cause*: `townsfolk::step` moves `shown` toward its target with
+      `if to > shown { up } else { down }`, so at `shown == to == 1` it
+      takes the down branch. Every whole figure (every townsperson in the
+      game, not only the cutscene's) is faded by 2-4% on alternate frames,
+      put on the faded (dithered) draw and back, and on some of those
+      switches the figure is not drawn that frame.
+    - *Fix*: `shown` stays put at its target; a figure that is whole is
+      never faded. Test: `a_whole_figure_stays_whole`.
+    - *Snap upright*: the beam shot drew the sleeper lying until s 0.2 and
+      then standing at once. Now a posture `Tip { lie, top_m }`
+      (townsfolk) draws the figure between lying (1, exactly as `Lie`) and
+      standing (0) about the body's middle; the beam floats the sleeper
+      up off the roll still lying (s 0.08-0.30), swings them upright over
+      s 0.22-0.44 while turning them from the roll's line to face the
+      camera's side, then lifts them. Test:
+      `the_sleeper_tips_upright_without_a_jump` and
+      `the_beam_tips_the_sleeper_up_smoothly` (no step in the drawn
+      middle or the lie between frames).
+    - *The dialog bar*: section 38 raised the letters to 40 UI units
+      (80 px at 1080p), and the bar is as tall as its line's rows, so it
+      grew to over half the screen. The letters go to 15 units and the bar
+      keeps one height for every line (the name and two rows, the longest
+      line's 185 letters taking two), so it neither covers the scene nor
+      changes size between lines. (A first cut at 22 units and three rows,
+      a quarter of the screen, was still too big: "dialog bar should be
+      50% of that size", "its too big still covers too much of the game",
+      "smaller text", "more padding on left and right too".) The bar
+      stands 14% in from each side, with more room inside its frame.
+
+45. **Metropoline's traffic flies level (owner, 2026-12-04, on the final
+    take, among the towers while Quo says "One down side is the atmosphere
+    is unbreathable": "I think these floating spaceships should be aligned
+    with the planet surface?").** The city's traffic craft hang nose-down
+    or nose-up between the towers, or roll on their sides, instead of
+    flying level along their lanes.
+    - *Seen* (the owner's take, `pale-blue-dot-intro-cutscene-final-1080p60.mp4`,
+      frame by frame from 158 to 166 s): the craft over the avenue (above
+      the saucer, to its right) stand with their
+      long axis within about 15 degrees of the towers', that is 75 to 90
+      degrees off level, while the towers beside them stand plumb; the
+      saucer itself is level. They move along their lane while pointing
+      along the planet's up.
+    - *Measured* (a measurement test, removed once read: the turn exactly
+      as `traffic::sync` builds it, 480 ships at 40 ups round the sphere
+      and 12 headings each): the angle between the ship's up (+y turned)
+      and the planet's up at its place is 3 to 177 degrees, median 64,
+      and 54 % of ships are more than 60 degrees off; the nose (+x turned)
+      is 1 to 175 degrees off its lane, median 91. The turn's length is
+      0.71 to 0.97, not 1, so the mesh was also shrunk unevenly.
+    - *The cause*: not a frame mix-up, a sprite facing the camera or a
+      lane with a vertical part. `sync` turns a ship by
+      `Quat::from_mat3(Mat3::from_cols(forward, up, -side))` with
+      `side = forward x up`. The model's axes are forward +x, up +y, so its
+      +z is +x cross +y = forward x up = `side`, not `-side`: the matrix is
+      a mirror (determinant -1), which no rotation can be, and
+      `from_mat3` of a mirror returns an unnormalised quaternion that
+      points the ship anywhere. The lanes' headings are level at each
+      leg's points (design 29) and the up is the planet's, so the inputs
+      were right and only the last line was wrong.
+    - *The change* (`traffic.rs`, render side only, nothing saved or
+      generated moves): one function, `ship_turn(place, heading)`, gives
+      every ship's turn: its up the planet's up at its place (the lane's
+      planet-local point, taken to f64 before it is normalised), its nose
+      the lane's heading with any part along that up taken out (so a
+      heading taken at a leg's end and flown at its middle, or a chord
+      down the avenue, is level where the ship is), and its +z
+      nose x up, a proper rotation. A climbing shaft's ships keep their
+      level heading and rise level. No bank is added: the lanes turn
+      only at crossings, where the ship's heading steps to the next leg's.
+    - *Test*: `traffic_flies_level` turns ships at many places and
+      headings (some with a vertical part, as a chord has) and asserts
+      the ship's up is the planet's up within 0.05 degree (f32's acos), its nose is
+      the heading's level part within 0.05 degree, and the turn is a unit
+      quaternion.
+    - *Check*: stills at the same cutscene times before and after
+      (`PBD_INTRO_FROM`, `PBD_INTRO_SHOTS`), a contact sheet; no video
+      (the main session's request).
+    - *Checked* (the Mac, M4 Max, the `fast` build, 1600 x 900 points,
+      `PBD_INTRO_FROM=148`, a still every second from 151 to 165 s with
+      `PBD_SHOTS_NO_UI=1`; the binary before the change and after, the
+      same seed): before, the ships near the avenue at 160, 162 and 165 s
+      stand on end, their long axis along the towers' (a liner nose-down
+      beside the saucer); after, the same moments show them flying level,
+      their long axis across the towers and their wings flat (at 165 s a
+      courier seen from a little below, red and green lights level).
+      Stills: `docs/screenshots/intro-engine/metropoline-traffic-level.jpg`.
+
+46. **Metropoline's far towers are a solid gold mass (owner, 2026-12-04,
+    on the final take's descent: "I think these really bright buildings
+    are actually missing textures and you are just shading them as solid
+    gold?").** Looking down on the city from a few kilometres, a field of
+    long bars (the towers' tops and sides) is flat bright gold with no
+    window, while the towers beside and below show their windows.
+    - *Seen, frame by frame* (the owner's take at 156.5 to 158 s, and the
+      game's own stills at 3200 x 1800 at 157 and 158 s, `PBD_INTRO_FROM=148`):
+      it is night at the run (the near towers' windows burn, the sky is
+      dark), so the gold is the windows' glow, not the sun. At full size
+      the bright bars do carry the window pattern (cream and teal cells),
+      but so densely lit that they read as one gold slab, and in the
+      1080p video, which averages two screen pixels into one, they are
+      flat. Beside them the same kind of tower drawn by the near tier is
+      dark walls with a sprinkle of lit windows. So the texture is there
+      and nothing is blown out; the two tiers disagree.
+    - *The cause, measured*: the far tier (design 28, past `SHOWN_M`, the
+      chunks a few km off that fill the descent) lofts every tower and
+      spire in **one** texture, `metro_glass`, and every hab in
+      `metro_hab` (`cut_chunk`'s far branch). The baked buildings the near
+      tier draws are not one texture: a tower is a podium at its foot,
+      glass with every other face of its outline a fin, and a crown band
+      at the top (`tools/art/metropoline_props.py`, `tower`); a spire the
+      same with a fin every third face and a fin needle. The glass glow
+      map is the city's brightest wall: 56 % of its face burns at night,
+      against the fin's 12 %, the crown's 19 % and the hab's 11 %. Read
+      off the committed art and the baked meshes (a test, the walls'
+      lit share by area over the ground): a baked tower's walls burn
+      0.33 of their face, its far silhouette 0.56; a spire 0.39 against
+      0.56; a hab 0.115 against 0.113. So a far tower is 1.7 times as
+      bright at night as the same tower near, and a field of them is a
+      gold slab with dark habs between: the bright and dark bars of the
+      owner's frame.
+    - *The change, how the tier is made* (the rule: every tier the same
+      texture and lighting, never a brightness ramp; `ecumenopolis.rs`,
+      render side, nothing saved or generated moves): the far silhouette
+      wears its building's textures as the bake lays them. Its loft gets a
+      podium band at the foot (to 3 m; 6 m on a spire), its six faces take
+      the bake's fin pattern (a tower's every other face fin, a spire's
+      every third, a hab's one in six), its top band is the crown (a
+      tower's last ring, a spire's crown), and its shape is unchanged
+      (design 28's loft). The far walls then burn the share of their face
+      the near ones do, and a tower is one look whichever tier draws it.
+      No gain, no distance term, no material change.
+    - *Test*: `a_far_silhouette_burns_as_its_building_does`: for every
+      prototype, the far silhouette's walls burn within 15 % of the
+      share the baked building's walls do (before: towers 70 % over,
+      spires 41 %).
+    - *Check*: stills of the descent at the same cutscene times before and
+      after, as a contact sheet; no video.
+    - *Checked* (the Mac, M4 Max, the `fast` build, 1600 x 900 points,
+      `PBD_INTRO_FROM=148`, stills from 156.4 to 159 s with
+      `PBD_SHOTS_NO_UI=1`; the same tree built with the old far branch and
+      with the change). The test's walls now burn within 4 % of the near
+      ones (towers 0.32 against 0.33, spires 0.41 against 0.39, habs equal,
+      the podium left out of the count as both tiers lay it alike). In the
+      stills the far ring at the limb, a near-white slab at 157.0 s before,
+      is towers with their fin faces and crowns read one by one after; the
+      ring's luminance falls from a mean of 71 to 49 (90th percentile 188
+      to 145) at 157.0 s and from 71 to 60 at 157.4 s. From 158 s the view
+      is the near tier's, the same in both builds. Stills:
+      `docs/screenshots/intro-engine/metropoline-far-towers.jpg`.
+    - *Left as it is, for the owner's eye*: the near tier itself is bright
+      where its walls are seen edge-on from above at night (158 s), because
+      the glass texture lights 56 % of its face; at the game's 3200 x 1800
+      the windows read, and a 1080p video averages them into a gold field.
+      That is the art's lit share (`metropoline_city_art.py`), a change in
+      how the city looks near and far, so it waits for the owner with these
+      stills rather than being made here.
+
+47. **Solaria's ragged LOD line and its dark blotches (owner, 2026-12-04,
+    on the final take over Solaria's farms: "again, we can see this rough
+    LOD line, the loading speed is awesome, but we need to get rid of these
+    border areas", "blend them better").** From 60 to 100 m up over a farm,
+    a ragged band runs across the forested hillside a few hundred metres
+    off, with dark, dotted patches along it.
+    - *Seen, frame by frame* (the take at 3:27 to 3:36, ten frames a second;
+      the game's own stills at 3200 x 1800 every 0.5 s from 202 to 212 s,
+      `PBD_INTRO_FROM=199 PBD_INTRO_SHOTS PBD_SHOTS_NO_UI=1`): the patches
+      are pure black pixels in a regular dither pattern, standing still on
+      the ground and moving with the camera, never fading in time. They lie
+      on a ring round the camera: where the forest goes over from the fine
+      records' own trees to the far forest's billboards (design 41).
+    - *Pinned by taking it apart* (the same still, one draw or pass off at a
+      time): with the terrain's trees, near trees and billboards all off
+      (`PBD_TERRAIN_SKIP`), the ground is one surface from the farm to the
+      ridge with no seam, so the ground tiers match. With only the
+      billboards off, the patches are gone and nothing is missing behind
+      them. With the clutter off they stay. With the terrain's depth pass
+      off (`PBD_TERRAIN_DEPTH_OFF`, one pass as before `memory-leak` cut 6)
+      they are gone. A debug colour on every dark or NaN pixel the colour
+      pass writes never lands on them. So they are pixels the colour pass
+      writes nothing to: the depth pass left a billboard's depth there and
+      the colour pass, which only shades what the depth pass left nearest
+      (`TerrainPass::AfterDepth`, depth writes off), dropped that
+      billboard's pixel. What shows is the target as it was, black.
+    - *Which test disagrees* (bisected in the shader, a billboard's pixel
+      dropped by one term at a time): the impostor's cut-out alone, or a
+      fixed half of the screen-door mask, leave no black; the band's
+      cross-fade does, and of its terms the finer band's at the record's
+      centre (`fade_t.z`, a coarse record giving way to the next level),
+      even quantised to 1/64. Running the colour pass's whole shading in
+      the depth pass's fragment makes the two agree; running only its
+      prologue (the derivatives) before the same test does not. So the
+      two pipelines, built from the same source, do not reach the same
+      keep-or-drop for a billboard in the band's ring, which the depth
+      pre-pass assumes they always do. Positions agree (`@invariant`, and
+      with the dithering off there is no black). Why the Metal compile of
+      the depth-only fragment and the colour fragment reach different
+      values for the billboards' finer-band term is not found; the fix does
+      not depend on it.
+    - *The ragged edge itself* is not a tier: it is the farm's own edge
+      (`farms::Farms::within`: no wild tree stands inside a farm's plan
+      and its 8 m margin), the same with every LOD draw off. What
+      made it read as a seam is the black band along it.
+    - *The change* (render side; nothing saved or generated moves; play and
+      the cutscene alike): the far forest's billboards leave the depth
+      pre-pass and are drawn last, after the colour pass, by a pipeline of
+      their own that tests and writes depth in one pass
+      (`TerrainPass::Single`, the pass the terrain drew in before the
+      pre-pass). One pipeline then decides both a billboard pixel's depth
+      and its colour, so a pixel it drops leaves the depth the ground and
+      the record trees wrote, whose colour the colour pass already drew,
+      and a pixel it keeps is shaded. The ground, the record trees, the
+      near trees, the clutter and the columns keep the pre-pass. How the
+      billboards hand over is not changed here: since design 49 a band's
+      ring hands trees and billboards over on a line at the ring's middle,
+      not the screen-door, and a landing still dissolves in time
+      (`detail-fade`). No brightness term.
+    - *With design 49* (landed while this was in hand: the bands' trees on
+      a line at the ring's middle, the same value compared in both
+      passes): re-measured on the same stills, design 49 alone already
+      takes the black band away, on the pass and in play (black pixels
+      inside the forest per frame, 206.5 to 212 s: 280 to 920 before,
+      0 to 66 with design 49, 6 to 47 with both, the rest the dark walls
+      of the far farm's terraces, there before and after). The two passes
+      still reach the finer band's term by different values; a line
+      makes that show only on a billboard whose share sits at the line,
+      which the stills do not catch. This change is kept so that a
+      billboard's depth and colour come from one pipeline whatever its
+      test, and is cheap (below).
+    - *What it costs*: the billboards lose the pre-pass's early depth test
+      among themselves, so a billboard hidden behind a nearer billboard
+      drawn after it is still shaded. Measured on the pass (the Mac M4 Max,
+      `fast`, 1600 x 900, `--frame-log`, the last 13 s of the pass from
+      `PBD_INTRO_FROM=200`, old and new interleaved, before design 49):
+      wall time mean 17.6 / 17.6 ms before, 17.4 after (p95 25.6 / 26.2
+      against 24.7; p99 31.0 / 33.6 against 29.5); a second after run was
+      thrown out (other sessions' builds ran beside it, 108 ms frames).
+      No difference past the spread. The machine was not quiet (other
+      sessions building), so this is a check, not a benchmark.
+    - *Stills*: `docs/screenshots/intro-engine/solaria-lod-line-before-after.jpg`
+      (the pass, 206.5 to 212 s every 0.5 s, the take's build against
+      this one with design 49) and `solaria-lod-line-play-before-after.jpg`
+      (play, flying 90 m over Solaria's forest: the black ring of the
+      band's hand-over across the hillside before, none after).
+    - *Play*: the same pass draws the terrain in play, where the billboards
+      stand past the fine records' trees (design 41): flying 90 m over
+      Solaria's forest the take's build drew the same black ring across
+      the hillside, a ragged line of black crowns; it is gone.
+    - *Test*: `the_far_forest_is_drawn_in_one_pass_after_the_depth_pass`
+      (`planet`): the depth pass's and the colour pass's draw lists leave
+      the billboards' indirect draw out and the billboards' own list holds
+      only it.
+    - *Check*: stills of the pass at the same cutscene times before and
+      after, as one contact sheet, frame by frame through the stretch; no
+      video.
+
+48. **The beam over the water at the pee break (owner, 2026-12-04, on the
+    final take: "light cone not rendering over water").** At Sequoia's pee
+    break Quo stands on the beach at the water's edge in the saucer's beam;
+    seen from above, the cone and its lit pool show over the sand and stop
+    at the waterline, as if the sea were drawn over them.
+    - *Measured* (the Mac, the `fast` build, `PBD_INTRO_FROM=76`, stills
+      every 0.5 s from 84 to 94 s, 1600 x 900 points). The take's frame:
+      the beach, the sun the game starts a fresh world with, "the water
+      0.0 m under his feet". A measurement line (`PBD_TRACE_BEAM=1`,
+      `BEAM_TRACE`, four times a second while the beam is on) gives the
+      geometry while Quo is down (85.5 to 92 s): the beam 26.45 m long,
+      the eye 18.45 m down it and 6.6 to 6.8 m off its axis (its radius
+      there 2.43 m), so outside the cone, looking 0.66 along it (down and
+      across), core brightness 0.128, pool 0.176. From outside the cone the
+      beam is drawn on its near faces, which lie over the sea for most of
+      their length. In every still from 86 to 92 s nothing of the cone
+      shows over the water, and the warm pool round his feet stops at the
+      waterline. In numbers (luma of 255, the column over the sea above
+      Quo against the water either side, at 88, 89, 90 and 91 s): +6, +9,
+      +9 and +5 before, the sea's own pattern; +14, +16, +19 and +17 with
+      the fix below, the beam's light.
+    - *The cause.* The beam (`beam.wgsl`, design 23v) is drawn additive in
+      the main pass and writes no depth. The water is not in the main
+      pass: the water's node (`planet_water`, after `EndMainPass`) draws the
+      sea's sheet over the finished scene, depth-tested against it, and the
+      sheet's colour REPLACES the scene's (`water_cover` is one wherever the
+      scene's depth is behind the surface). What it keeps of the scene is
+      only what it sees through itself: refracted (an offset sample),
+      absorbed over the path to the sea floor, and mixed under the
+      reflection by the Fresnel term. The beam's faces stand in the air
+      over the water, but the scene behind them is the sea floor, so the
+      sheet drew over the beam's light as if it lay on the sea floor; over
+      the sand the ground is nearer than any water and the beam stays.
+      The pool is the same: a disc 0.15 m over the sand's top, over the
+      water it is in the air in front of the sea floor and is covered the
+      same way. Nothing in the land's lighting is the beam's at the pee
+      break (the light field's lights for the beam, design 23v, are only
+      the camp's, `intro::lights`), so the land's pool is that disc alone.
+      The same would happen to any light drawn without depth over water;
+      the held glow met it before and is laid back over the water by the
+      sheet (`carried_light::HeldGlow`, "The held glow over water").
+    - *The fix, the held glow's way.*
+      - The beam's maths moves into one module, `shaders/beam_light.wgsl`
+        (`#import pbd::beam`): the cone's haze (`beam_haze`), its motes
+        (`beam_dust`, design 37, with the screen and the clock it is drawn
+        on passed in, and a distance to stop at), where a ray first meets
+        the cone (`beam_entry`, the faces' sides and their ends) and the
+        pool's glow at a point (`beam_pool_at`). `beam.wgsl` calls it and
+        draws as before (its own look unchanged: the camp's beam before and
+        after differs by 0.6 of 255 on average, the motes' timing).
+      - The beam's pieces as drawn this frame (render space, after the
+        transforms are propagated, its brightness from the material the
+        cutscene sets) go into a resource, `light_shaft::LightShaft`,
+        extracted to the render world; the water takes them into its view
+        uniform in the body frame (ten lanes, `beam`), all zero when no
+        beam is drawn, so the sheet costs one uniform branch then.
+      - Seen from above the water, the sheet takes the beam's light out of
+        the scene it sees through itself (the main pass's light along the
+        refracted pixel's ray, where its faces or the pool's disc are
+        nearer than what is drawn there), and lays the beam over itself
+        whole: the cone's light where the ray meets the cone before the
+        surface, its motes up to the surface, and the pool's glow at the
+        surface point, so the lit pool lies on the water as on the sand.
+        Unfogged, as the main pass draws it. Seen from under the water,
+        nothing changes.
+    - *Recommendation taken (ask only with screenshots).* The light stops
+      at the surface: the beam is not carried into the water (no lit cone
+      under the surface, no light on the sea floor). The sea there is a
+      metre or two deep and seen from above; a shaft under the water is a
+      new look, for the owner to ask for.
+    - *Checks.* `the_lanes_are_in_the_body_frame` and
+      `no_shaft_hands_the_water_nothing` (`light_shaft`); the module
+      validates on its own (`the_beam_light_module_compiles`), and
+      `beam.wgsl` and `water.wgsl` with it spliced in
+      (`beam_shader_parses`, the water shader's entry points); the water's
+      uniform size test counts the ten lanes.
+    - *Round 2 (owner, 2026-12-04, on the first 89 s still: "not seeing
+      any light cone").* That still was at the old beach, where the
+      camera looks down the shaft from 6.6 m off its axis and the part of
+      the cone over the sea is a narrow band through the brightest
+      shallows: +10 of 255 over the sea there is not a cone. Re-shot at
+      design 49's beach, clear of trees, same world (`--world
+      beamwater-x`), every 0.5 s from 84.5 to 93 s, BEFORE with the
+      water's half switched off (`PBD_BEAM_WATER=0`, a measurement
+      switch: the beam's lanes zero, so the sheet draws as it did before
+      this change, and the beam's own pass is the same, the camp's frames
+      matching to 0.6 of 255) and AFTER with it on; the two runs frame
+      for frame (0.25 of 255 apart on the sand away from the beam).
+      Measured along the shaft's middle, in the same AFTER frame, from
+      the sand across the waterline and up the cone over the sea (luma of
+      255, smoothed over 11 px at 960 x 540): at 85.0 s 216 and 227 on the
+      sand below the waterline, 230, 228, 227, 227, 224, 222 over the sea
+      above it, the sea beside the shaft 149 to 163; at 85.5 s 210, 225,
+      225 on the sand, 229, 226, 222, 223, 220 over the sea, the sea
+      beside it 161 to 168. So the shaft reads as bright over the sea as
+      over the sand, with no step at the waterline; BEFORE, it stops
+      there (the sea under it 200 to 217, its own glints and shallows).
+      The light is laid over the water's final colour as the main pass
+      lays it over the ground (the same additive term, after the water's
+      fog and reflection, never through its refraction or its dimming),
+      so the two cannot differ but by the motes under the surface,
+      which are not drawn. The lit pool lies on the surface where the
+      disc reaches the water. Stills, frame by frame through the pee
+      break, in `docs/screenshots/intro-cutscene-48/`
+      (`pee-break-frames-84.5-88.5-before-after.jpg`,
+      `pee-break-frames-89-93-before-after.jpg`, 85 s and 89 s large),
+      and the camp's beam unchanged (`camp-beam-unchanged-before-after.jpg`).
+
+49. **Sequoia's near trees vanish, and its far trees flicker (owner,
+    2026-12-04, on the final take: "trees are disappearing, close up lod
+    missing?" and "trees flickering in the distance, perhaps overlapping
+    lod?").** At the pee break the camera comes down over the bank beside
+    the saucer; a dense stand of orange redwoods right of it dissolves to
+    bare hex ground in about 0.2 s (the take at 84.05 to 84.25 s, frame by
+    frame), leaving one tree at the top edge. Leaving, flying broadside
+    past the hillside, the far forest shimmers.
+    - *Measured, the vanishing.* The same moment in the engine
+      (`PBD_INTRO_FROM=77 PBD_INTRO_SHOTS`, every 0.1 s, 80 to 86 s, the
+      take's own build): the stand is whole to 84.0 s and gone by 84.4 s,
+      as in the take, with no set landing then (the log's last landing
+      before the pee break is set 59, two seconds earlier). It is the
+      trees' own time fade (`TreeFade`, `flora-v2` 13.3), shortened by
+      the lag to about 0.2 s at the dive's speed: as the camera comes
+      within the near ring (`tree_near_m` 44 m, switched at 0.85 of it),
+      each tree fades from its mid cards to its near model, and the near
+      model is never drawn.
+    - *Why the near model is not drawn.* A near tree's draw reads its
+      species' region of the near list, and the surface shader picks the
+      region as `min(species, 8u)`: the krummholz's, the ninth species,
+      the last when the near draws were written (`mountain-ground`). The
+      six species the visited worlds brought (`intro-cutscene` 23y:
+      Sequoia's redwood, spire and glowcap, Solaria's orchard, blossom and
+      parasol, indices 9 to 14) were added after it; the cull lists them
+      in their own regions (`near[species*NEAR_CAP + k]`) and counts their
+      instances into their own draws, but each of those draws reads the
+      krummholz region, which on Sequoia holds nothing of this frame. So
+      no tree of Sequoia or Solaria is ever drawn as a near model, and
+      every one vanishes inside 37 m of the camera. Home's nine species
+      are untouched, which is why it never showed in play.
+    - *Measured, the flicker.* The broadside pass recorded from the game's
+      own window (`PBD_INTRO_FROM=90`, OBS, 60 fps), the far hillside
+      zoomed frame by frame: crowns along the skyline stand checkered,
+      half drawn, frame after frame, and their checker crawls as the
+      camera moves. No set lands between 86.7 and 99.6 s, so it is not a
+      landing's dissolve and not the trees' time fade. It is the fine
+      levels' distance cross-fade (`distance-lod-fade`, `lod_fade_width`
+      0.3): across the inner 0.3 of each band the pixels divide by a
+      screen-space Bayer mask between the coarser record's tree (or, since
+      design 41, its billboards) and the finer records' trees. The trees
+      are in the same `dropped` rule as the ground: `next_t > mask` and
+      `min(fade_t) <= mask`. So in each ring every tree is drawn twice,
+      each half, steadily: a place, not a moment. The two copies do not
+      even coincide: a billboard stands on its coarse record's cap and the
+      finer record's tree on its own cell's top, metres apart on a slope,
+      so the half-drawn crowns double up; and the mask is fixed to the
+      screen, so as the camera moves the visible half of each tree changes
+      every frame. That is the shimmer.
+    - *The change.*
+      1. **The near draw reads its own species' region**:
+         `min(species, KIT_LAST_SPECIES)` in place of `min(species, 8u)`
+         (the visibility pass's guard on the list's length likewise counts
+         every species). A test holds the near list's index to the kit's
+         last species, so a sixteenth species cannot fall behind again.
+      2. **A tree is drawn by one level at a time.** In a band's ring the
+         trees take the partition's hard line, the ring's middle (half its
+         width), not the dither: the coarser record's tree and billboards
+         where the finer level's share there is under half, the finer
+         records' trees where it is over. The two tests are complementary
+         (a finer cell's owner is the coarser cell, so both read the same
+         share), so every tree is drawn by exactly one level. While a set
+         stands the line does not move, so a still or moving camera sees
+         every tree whole; when the next set lands, the trees that change
+         level change through its one-second dissolve, a moment in time.
+         The ground keeps its distance cross-fade: it is one surface, and
+         its two levels coincide.
+      Nothing in the generator moves, so every save keeps its trees.
+    - *Found with the near trees drawn: the pee break stood in a redwood.*
+      With (1) in, the take's own pee break (the beach design 42 chose,
+      the same frame) shows the camera inside a redwood's tiers from
+      86 to 92 s: the tree was always there, its near model never drawn.
+      Design 42 scored "few trees" by the biome's density at three points,
+      which says nothing of whether a tree stands where the camera is.
+      3. **The pee break is chosen clear of trees.** `tree_may_stand`
+         (`pbd_core::intro`): the foliage pass's roll on a finest cell (its
+         id, `old_hash` of the finest address, against its biome's density,
+         a beach's back the beach's), on drawn dry ground outside a town;
+         it does not read the ground's material, so it is cautious (it says
+         yes on some bare cells). `pee_view_trees` counts those cells within
+         `PEE_CLEAR_M` (9 m) of the camera's ground point (the kit's
+         `(1.5, 6.5)` from Quo, where the shot's camera stands) or of the
+         line from it to Quo, and `pee_frame` takes 60 off a candidate's
+         score for each (more than any other term gives), counted only for
+         a frame that could still win. For the take's sun the chosen beach
+         has none; of 73 suns, 2 keep one (the test allows 3). Every
+         candidate stands on a beach now (none of 73 on a river bank,
+         against 3 of 73 before): Sequoia's few stream banks are forested.
+         The search's slowest sun takes 672 ms in the test build (480
+         before); the plan in the game, 757 ms against 414 at `INTRO_START`.
+    - *Beside design 47 and 48.* Design 47 moves the billboards out of the
+      depth pre-pass because the depth and colour pipelines disagree on a
+      billboard's keep-or-drop by the band's screen-door; with (2) a tree's
+      band term is a fixed line, not the screen mask, so both passes compare
+      the same share with the same constant. That may be enough on its own
+      for 47's black dots; it is not measured here and 47 stands. 47's line
+      "the band's ring still hands the billboards over by the screen-door"
+      no longer holds for trees: the ground keeps the screen-door, the
+      trees take the line. Design 48's beam over the water is untouched;
+      its stills were of the old beach, and (3) moves the pee break to
+      another one, still on the sea's edge with water at his feet.
+    - *What is left.* A billboard still stands on its coarse record's cap,
+      so at a landing a tree that changes level on a slope can rise or
+      sink a few metres through the dissolve. The finest cell's own height
+      is not in a coarse record; standing it there is a change of its own.
+    - *Checks.* `the_near_draw_reads_every_species_region` and
+      `trees_take_the_bands_hard_line` (`planet::trees`);
+      `the_pee_break_is_at_the_waters_edge` now also asserts no tree by the
+      camera for the take's sun and at most 3 of 73 suns with one. Stills
+      before and after at the same cutscene times, frame by frame through
+      the dive and the broadside pass; no video (the owner: stills for
+      fixes, one final video).
+    - *What it showed* (the M4 Max Mac, `fast`, 1600 x 900 points):
+      - `docs/screenshots/intro-engine/sequoia-near-trees-before-after.jpg`,
+        83.6 to 85.5 s every 0.1 s: before, the stand right of the saucer
+        dissolves to bare ground at 84.0 to 84.4 s; after, the same trees
+        stand through the dive and the near redwoods and glowcaps are
+        drawn whole as the camera reaches them; the final row is the
+        moved pee break's dive, no tree leaving but by the frame's edge.
+      - `docs/screenshots/intro-engine/sequoia-far-trees-flicker-before-after.jpg`,
+        8 consecutive 60 fps frames of the broadside pass (t 96.5 s), the
+        far skyline at 2x: before, checkered half-drawn crowns along it in
+        every frame; after, none. Frame-to-frame reversals (a pixel that
+        changes and changes back) in that crop over 2.5 s: mean 8.7 a
+        frame before, 2.1 after.
+      - `docs/screenshots/intro-engine/sequoia-pee-break-clear-of-trees.jpg`:
+        the old beach with the near trees drawn (the redwood over the
+        camera) against the new one, Quo at the water's edge, no tree in
+        the shot.
+
+50. **Metropoline's two tiers still look like two textures (owner,
+    2026-12-04, on design 46's after stills at 157.0 and 157.4 s: "again,
+    this city appears to have two different textures for LOD", then "need
+    to use the same textures").** Near the limb on the descent the far band
+    is coarse bright gold bars, and the near city just inside it is dark
+    with fine dotted windows: two looks side by side.
+    - *Which tier draws what* (a measurement switch,
+      `PBD_CITY_TIER_ONLY=near|far`, hides the other tier; the Mac, the
+      `fast` build, `PBD_INTRO_FROM=148`, stills from 156.4 to 159 s): the
+      gold band at the limb is the far tier alone; everything inside it is
+      the near tier. Nothing else draws the city there.
+    - *What is the same*: the texture and the material. Both tiers take
+      each texture's one `StandardMaterial` handle (`material`, cached by
+      name: the same PNG, the same mip chain, the same sampler, the same
+      field-lit pass, the same `GLOW`), and the walls' texel scale is the
+      bake's, 12 by 24 m a repeat (`WALL_REPEAT_M`, `metropoline_props.py`'s
+      `WALL_U`, `WALL_V`). The mip a pixel takes follows its distance in
+      both tiers alike.
+    - *What differs, measured at the seam*:
+      1. **What the far tier lays.** Past 3.5 km (`FAR_ALL_M`) it keeps
+         only buildings 60 m or more (`FAR_TALL_M`, design 28: "the flats
+         are under the haze there"). From above they are not: the flats
+         (the dark `metro_hab`, 11 % lit) are most of the near city, so the
+         band past 3.5 km is towers and spires alone, bright glass with
+         the ground between, beside a near city that is mostly dark flats.
+      2. **The near chunks are half drawn as they come in.** On the descent
+         every near chunk arrives in the second before 157.8 s and fades in
+         through the screen-door over 0.8 s (a hand-over from its far
+         silhouettes, or a plain fade-in): in the near-only stills at 157.0
+         and 157.4 s the near city is a checker of every other pixel, dark
+         between; at 157.8 s it is whole. The far silhouettes it takes over
+         from should fill the other half, but they are a different shape
+         (8 to 16 % fatter, see 3) and, past 3.5 km, not there for the
+         flats at all, so the other half shows ground. That is the "fine
+         dotted" near city. It is a moment, not a place (the fade
+         finishes), but it is the moment the owner looked at.
+      3. **The loft is not the bake's shape or UV layout.** Its walls stand
+         at the footprint's full width (scale 1.0) where the bake's glass
+         stands at 0.92 tapering to 0.86 and its crown at 0.84; its u
+         starts again at every face where the bake's runs on round the
+         outline; its v is measured from the roof (`(h - y) / 24`) where
+         the bake's is from the foot (`-y / 24`), so on a tower whose
+         height is not a whole number of repeats the storeys and lit bays
+         sit at different heights in the two tiers.
+      4. **The glass is the brightest wall** (56 % of its face lit at
+         night against the fin's 12 %, the crown's 19 %, the hab's 11 %),
+         so wherever towers are seen edge-on the city reads as gold.
+    - *The change* (render side, nothing saved or generated moves):
+      1. The far tier lays every building, as the near tier does
+         (`FAR_ALL_M`, `FAR_TALL_M` go): the same buildings in the same
+         places, out to `FAR_M`. Its cost is measured on the Mac
+         (`--frame-log` through the descent, before and after) and
+         reported.
+      2. The far silhouette is the bake's sections on a six-sided
+         footprint: the same bands (podium, glass or hab panels, crown,
+         a spire's setbacks and fin needle), at the same heights and the
+         same scales, with the bake's deck ledges where a band steps in,
+         and the bake's UVs (u in metres run round the outline at the
+         band's mean scale, v `-y / 24` from the foot), so a tower's
+         storeys, bays and lit windows land where the near tower's do and
+         a hand-over cross-fades between two pictures that match.
+      3. The glass lights fewer bays (recommendation taken, ask only with
+         screenshots: the main session's): a bay burns when its hash is
+         over 0.75, not 0.3, so a glass face is lit about as much as a
+         crown's (about 19 %), and towers read as windows on dark walls
+         near and far alike. Drawn by `metropoline_city_art.py` (the
+         game's copy; the mockup's script is untouched), the glow map only;
+         the glass by day is as it was.
+    - *Tests*: `a_far_silhouette_burns_as_its_building_does` (design 46)
+      stands, now at the new glass (towers 0.15 of their walls lit near and
+      far, spires 0.15, habs 0.115); `a_far_silhouette_is_its_bake`: for
+      every prototype the far loft wears the same wall textures as the
+      baked part, each over the same heights (within 0.5 m) at the same v
+      (within 0.05 of a repeat), and its roof at the bake's top scale;
+      `a_far_silhouette_stands_to_its_roof` now reaches a spire's needle.
+      The far branch lays every building of the lay (no cull is left to
+      test; a chunk test would need the live generator switched, which the
+      lib's parallel tests share).
+    - *Check*: stills at the owner's frame (157.0 and 157.4 s) before and
+      after, with a 1:1 crop of the seam where a near and a far tower stand
+      side by side; no video.
+    - *Checked* (the Mac, M4 Max, the `fast` build, 1600 x 900 points,
+      `PBD_INTRO_FROM=148`, `PBD_SHOTS_NO_UI=1`, before and after one after
+      the other in one sitting, `--frame-log` on both). Stills:
+      `docs/screenshots/intro-engine/metropoline-tiers-same.jpg`. Before,
+      the band at the limb is bright towers and spires alone, flat-sided,
+      with the ground between; after, it is the whole city (flats, towers,
+      spires) in the bake's sections, its spires stepped with crowns and
+      needles, at the near city's tone. At the seam (157.8 s, 1:1) the far
+      towers carry the same bands, fins and windows as the near ones and
+      the line between the tiers is hard to find. What is left at 157.0 to
+      157.4 s is the near chunks coming in: about 30 arrive in the 0.2 s
+      before 157.0 s and fade in over 0.8 s, and where they have not yet
+      the ground shows the terrain's painted night field (its dots,
+      `city_night_field`), dark between. That is the fade's moment, not a
+      tier's look, and it is the same before and after (33 against 34 near
+      chunks laid by 157.0 s, 4 ms a chunk).
+    - *The frame* (the same takes, the 11 s of the descent through the
+      city): before p50 16.73 ms, p95 20.84, p99 48.3; after p50 16.70,
+      p95 20.63, p99 47.5. No measurable cost from the flats in the far
+      tier (one take each on the `fast` build; the p99 is the chunk
+      arrivals', in both).
+    - *The glass lit share*: needed, and done. With the tiers matched a
+      glass tower still burns 33 % of its walls against a hab's 11 %, so
+      the towers still read as gold where seen edge-on; at about a fifth of
+      its bays (17 % of the face) a tower is windows on dark walls near and
+      far.
+    - *Found on the way*: `metropoline_city_art.py` rewrites
+      `manifest.ron` without the `metro_ship` rows
+      (`metropoline_ships.py` writes them), so a plain run of the city
+      script drops them; the commit keeps the manifest as it was and only
+      the glass glow map changes. Left for the scripts' owner.
+
+51. **Metropoline's city lands as Sequoia's trees do (owner, 2026-12-04, on
+    design 50's after stills: a far band, a dark empty gap, then the near
+    city at 157.0 s, "the same issue, just less obvious" at 157.4 s; "as
+    we zoom in there's a stripe pattern of buildings popping in and out,
+    why?"; and "why aren't buildings on this planet working the same way
+    TREES worked on Sequoia").** The city's own hand-over scheme is the
+    cause of the gap, the stripes and the two looks. It is replaced by the
+    trees' scheme (design 41 and 49).
+    - *Measured* (the Mac, the `fast` build of design 50 with two
+      measurement switches, the descent filmed from the game's own window
+      at 60 fps with `tools/record_game_mac.py`, `PBD_INTRO_FROM=148`,
+      `PBD_SHOTS_NO_UI=1`):
+      - `PBD_CITY_HOLES=1` logs, every look (0.25 s), the chunks in reach
+        that no tier draws or draws under half. Counted first over the
+        near reach (1.8 km) only: 0 in all 66 looks, so the near city has
+        no holes. Counted over the whole reach (6 km, the switch as it now
+        stands): 184 of 184 chunks bare at 155.7 s, 265 bare and 157 under
+        half of 422 at 155.9 s, 42 and 229 of 905 at 157.2 s; none only
+        from 160 s. The gap is the far tier, not yet laid.
+      - The gap at 1:1 (157.0 s): a regular grid of single lit pixels,
+        eight screen pixels apart, square to the screen and not to the
+        ground. That is the screen-door at a share of a few per cent: a
+        chunk that has just been laid, fading in from nothing (`Faded` 1
+        to 0 over 0.8 s), not the terrain's painted night lights, which
+        lie in perspective on the ground.
+      - The city's scheme lays chunks one at a time, nearest first, up to
+        12 far and 6 near at once, and each fades in from nothing the
+        moment it is laid unless a far one stands under it. At the
+        arrival the far reach (6 km) holds about a thousand chunks; laid
+        at about 4 ms each, the far tier takes over a second to fill, and
+        the camera dives through it meanwhile. So the city comes in as a
+        succession of patches, nearest first, each mid-fade: strips of
+        buildings half drawn beside strips whole, changing every frame
+        (the stripes), and at 157.0 s a ring of chunks just laid, a few
+        per cent drawn, between the far band and the near city (the gap).
+        Per frame, the screen's bare dark area with that grid in it
+        (8 px blocks, mean luminance under 20, two or more lit pixels;
+        960 by 540): a mean of 50,300 pixels in the second about 157 s
+        (peak 77,900), 6,400 in the next, under 1,300 once the city has
+        stood a second.
+      - A second fault, from the code: a chunk that takes over from
+        another (`over`) is spawned with its meshes bare, and its
+        `CrossFaded::Coming` is first set by the next frame's hand-over
+        pass, so for one frame it is drawn whole on top of the one it
+        replaces, then drops to nothing and dissolves in: a building that
+        pops in for a frame and out again.
+    - *Why the trees do not do this.* Sequoia's trees are drawn by the
+      terrain's sets (`planet::trees`): a set is planned for the eye,
+      laid whole, and lands at once with its one timed dissolve; while it
+      is being laid the set before stands, untouched, and the coarsest
+      level (the billboards of every coarse record, design 41) is always
+      there under the finer ones. A tree is drawn by exactly one level at
+      a time on the band's hard line, which does not move while a set
+      stands (design 49); a tree changes level only at a landing, through
+      its dissolve: a moment, never a place. The city had none of it: no
+      set, a per-chunk fade on the chunk's own clock, and a tier that
+      comes in patch by patch.
+    - *Why the trees' code cannot carry the buildings.* The trees are
+      instances placed per record on the GPU by the terrain's cull from a
+      species kit, one mesh per species; a city chunk is hundreds of baked
+      buildings merged on a thread into one mesh per texture, from the
+      lots of `pbd_core::ecumenopolis`, with no record or species behind
+      it. So the city mirrors the trees' scheme on its own chunks, rule for
+      rule, and says where it had to go further:
+      1. **Sets.** Every look (0.25 s) the city plans a set for the eye:
+         each chunk in reach and the one tier that draws it, near within
+         `SHOWN_M` of the eye, far out to `FAR_M`. The set lands whole when
+         every chunk it needs is laid; meanwhile the set before stands
+         untouched, and no chunk changes tier on a line round the eye
+         while it is laid (`Plan`, `City::ready`, `land`).
+      2. **The coarsest level is there before the eye is.** The trees'
+         billboards stand on every coarse record; the city's far tier was
+         laid only once a chunk came within 6 km of the eye, so on the
+         descent the city had to be laid as the eye fell through it. Now
+         the far tier's reach is measured over the ground from the point
+         under the eye, not from the eye, and the chunks round that point
+         (the far reach, and the near reach for the near tier) are laid
+         ahead, from the moment the world is in place, before they are
+         wanted. On the descent the far set is laid long before the eye
+         comes down (about 1,060 chunks held by 156 s), so the near sets
+         land as soon as they are planned. This is the one change to what
+         is drawn where: from high over Metropoline the far city now
+         stands round the point under the eye, 6 km over the ground, where
+         before it waited for the eye to come within 6 km. Seen from
+         orbit, the planet's face round the saucer is city, not paving.
+      3. **Laid chunks are spawned hidden, a few a frame** (8,
+         `STAGE_PER_FRAME`), so their meshes go up to the GPU as they are
+         laid and the landing frame only turns them on: a first build that
+         spawned a thousand at the landing took a 211 ms frame.
+      4. **A hand-over is never a hole.** The near and far shapes are not
+         the same pixels (a hexagon against the bake's stepped outline),
+         so dissolving one into the other through complementary halves of
+         one mask showed the ground through both where they differ: at
+         157.0 s a whole region of the near city mid-hand-over was half
+         ground, darker than the city round it. Now the coming chunk fades
+         in over the first half of the 0.8 s while the one it replaces
+         stands whole, and that one fades out behind it over the second
+         half (`hand_over`): one of the two is always drawn whole. A chunk
+         is never handed over from one still fading in; its turn waits for
+         the next set.
+      5. **No frame drawn whole by mistake.** The coming chunk is spawned
+         with its fade at nothing; the old one set its cross-fade a frame
+         late, so for one frame the coming chunk was drawn whole over the
+         one it replaced.
+      6. **The far loft covers its building's ground.** Measured on the
+         baked parts: a hab's roof is 132 m2 against the far loft's 96, a
+         tower's 181 against 133, so from above the far city showed a
+         quarter more street. The loft's hexagon now reaches the cluster's
+         own reach (`(k + 0.5)` cells, not 0.86 of it): roofs within a
+         tenth of the bake's (`a_far_roof_is_its_bakes_size`). With it the
+         two tiers drawn alone at the same moment (157.8 s, a switch,
+         `PBD_CITY_ONE_TIER`) are 53.2 and 54.4 mean luminance, where they
+         were 41 and 55.
+    - *What stays as it was*: the near and far reaches (1.8 and 6 km), the
+      far tier's sections (design 50), the 0.8 s fade, the threads. Past
+      the far reach the city is the terrain's painted night lights.
+    - *Tests*: `a_set_lands_whole` (nothing lands while a cut of the set is
+      unlaid; then every chunk lands in one call, the near one hidden over
+      the far one, which stands whole; a chunk with nothing under it fades
+      in; one the set no longer holds fades out; a hand-over from a chunk
+      still fading in waits), `a_hand_over_is_never_a_hole` (spawned hidden;
+      at every share one of the two drawn whole, and the fades only go one
+      way), `a_far_roof_is_its_bakes_size`.
+    - *Measured after* (the Mac, the `fast` build, `PBD_INTRO_FROM=148`,
+      the same seed, the build before (design 50) and this one, one after
+      the other):
+      - Chunks within 6 km of the eye that no tier draws, or draw under
+        half (`PBD_CITY_HOLES`, every 0.25 s): before, 184 of 184 at 155.7
+        s, 265 + 157 of 422 at 155.9 s, still 42 + 229 of 905 at 157.2 s,
+        none only from 160 s; after, at most 3 % of the reach in any look
+        (0 bare until 157.3 s; a few at the edge of the reach as the eye
+        moves along the avenue, each fading in).
+      - The bare ground on screen, every 0.1 s from 155 to 160 s and every
+        0.5 s round it, on the game's own 3200 x 1800 stills (8 px blocks
+        nearly black with a few lone lit pixels: ground with no building,
+        the screen-door's few drawn pixels or the painted night lights;
+        the city seen from above, its black roofs edged with lit walls,
+        scores about 3 % whatever draws it): before, 13.7 % of the screen
+        at 156.7 s and 10.0 % at 157.0 s (the gap), over 4 % from 156.7
+        to 157.2 s; after, at most 4.1 %, the city's own 3 to 4 %, from
+        156.3 to 158.2 s, as before's from 157.4 s.
+      - Buildings appearing or vanishing: by construction now none. Every
+        chunk is spawned hidden and shown by a timed fade, and leaves by
+        one; a hand-over keeps one whole. The 60 fps takes were scored too
+        (8 px blocks that change by more than 40 and change back the next
+        frame), but on the take's 1080p video the windows' shimmer and the
+        capture's uneven frames swamp it (the count is as high on the
+        spires at the limb as anywhere), so it says nothing either way and
+        is not used.
+      - The frame (the same stills' runs, 150 to 162 s, screenshots in
+        both): before p50 16.68 ms, p95 21.0, p99 25.3, max 49.8; after
+        p50 16.84, p95 21.9, p99 44.8, max 52.0. The screenshot frames are
+        about 48 ms in both; the after has two or three more frames of 35
+        to 45 ms, at the arrival and as the near sets land. Stated, not
+        hidden: a little more is drawn while the saucer is still high (the
+        far city round the point under it).
+    - *Stills*: `docs/screenshots/intro-engine/metropoline-city-lands-in-sets.jpg`:
+      156.7, 157.0 and 157.4 s before and after; the near tier alone and
+      the far tier alone at 157.8 s; and a 1:1 crop at 157.0 s where the
+      before shows the gap of night dots and the after shows the city
+      whole from the band to the saucer.
 
 ## Open questions (recommendations taken, ask only with screenshots)
 

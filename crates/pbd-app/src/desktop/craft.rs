@@ -166,6 +166,10 @@ pub fn state_of(save: &WorldSave, id: u64, row: &StationRow) -> StationState {
 /// The station block standing at a cell and layer: stations are always
 /// placed, so it is the edit's material.
 pub fn station_row_at(save: &WorldSave, cell: u32, layer: u16) -> Option<&'static StationRow> {
+    // A yard's bench is a piece, not a block (`vehicle-yards` design 15).
+    if layer == pbd_core::station::YARD_BENCH_LAYER {
+        return station::station_by_code("hangar-bench");
+    }
     save.edits
         .for_cell(cell)
         .iter()
@@ -794,6 +798,7 @@ pub fn spawn_smelting_stations(
         ("glass-kiln", tr("craft.glass_kiln")),
         ("loom", tr("craft.loom")),
         ("tar-kiln", tr("craft.tar_kiln")),
+        ("hangar-bench", tr("craft.hangar_bench")),
     ] {
         spawn_station_bench(layer, kit, atlas, recipes, station, title, None);
     }
@@ -874,6 +879,10 @@ fn spawn_station_bench(
             // its standing order's plaque.
             if matches!(station, "windmill" | "saw-bench") {
                 super::automation::spawn_run_button(panel, kit, station);
+            }
+            // The hangar bench's way to its assembly screen.
+            if station == "hangar-bench" {
+                super::hangar_screen::spawn_assemble_button(panel, kit);
             }
             // The queue's line and its bar, centred in the space under the
             // recipes rather than sat on the panel's bottom rim (owner,

@@ -8,10 +8,12 @@ is one surface of revolution round y, from M41's own profiles (metres, the
 rim 4.46 m out):
 
 - saucer_under: up the belly well's wall, over its lip, then out in stepped
-  rings to the rim, in the alien panel;
+  rings to the rim, in saucer_belly along its whole length (lit round the
+  well by saucer_belly_glow, design 34);
 - saucer_rim: the band of lamps round the rim (saucer_lamps, lit);
-- saucer_upper: the iron upper hull from the rim up to the dome's collar;
-- saucer_collar: the iron collar the dome sits in;
+- saucer_upper: the upper hull from the rim up to the dome's collar, in
+  saucer_hull's light plating (design 34; it was the settlement's iron);
+- saucer_collar: the collar the dome sits in, in saucer_hull;
 - saucer_dome: the dome with its six portholes and lit cap (saucer_dome,
   lit by saucer_dome_glow);
 - saucer_well: the well's lit ceiling, what the player sees going up.
@@ -118,11 +120,12 @@ WELL = [(0.0, 0.54), (1.15, 0.54)]
 def parts():
     dome_len = sum(math.hypot(b[0] - a[0], b[1] - a[1]) for a, b in zip(DOME, DOME[1:]))
     rim_len = sum(math.hypot(b[0] - a[0], b[1] - a[1]) for a, b in zip(RIM, RIM[1:]))
+    under_len = sum(math.hypot(b[0] - a[0], b[1] - a[1]) for a, b in zip(UNDER, UNDER[1:]))
     return [
-        Lathe("saucer_under", "alien_panel", None, "ring", UNDER, 72, 14, 2.0),
+        Lathe("saucer_under", "saucer_belly", "saucer_belly_glow", "ring", UNDER, 72, 14, under_len),
         Lathe("saucer_rim", "saucer_lamps", "saucer_lamps_glow", "ring", RIM, 72, 18, rim_len),
-        Lathe("saucer_upper", "iron", None, "ring", UPPER, 72, 14, 1.0),
-        Lathe("saucer_collar", "iron", None, "hull", COLLAR, 48, 6, 1.0),
+        Lathe("saucer_upper", "saucer_hull", None, "ring", UPPER, 72, 14, 1.0),
+        Lathe("saucer_collar", "saucer_hull", None, "hull", COLLAR, 48, 6, 1.0),
         Lathe("saucer_dome", "saucer_dome", "saucer_dome_glow", "hull", DOME, 48, 1, dome_len, v_from_end=True),
         Lathe("saucer_well", "alien_panel", "alien_panel", "hull", WELL, 32, 4, 2.0),
     ]

@@ -24,6 +24,7 @@ use pbd_core::edits::{Edit, Edits};
 use pbd_core::inventory::{Equipment, Slots};
 use pbd_core::net::ledger::{Ledger, Sequenced};
 use pbd_core::records::{Author, Proposal, Record as StoredRecord, Records, Refusal, YieldSet};
+use pbd_core::vehicle::aircraft::record::AircraftFile;
 use pbd_core::vehicle::hex_ship::record::ShipFile;
 use pbd_core::vehicle::record::VehicleFile;
 use std::collections::BTreeMap;
@@ -55,6 +56,10 @@ pub const VEHICLES: &str = "vehicles.ron";
 /// `vehicle-yards` design 6), replaced whole when one is built, changed or
 /// comes to rest. A world from before ships has none, which is no ships.
 pub const SHIPS: &str = "ships.ron";
+/// Every aircraft in the world (`pbd_core::vehicle::aircraft::record`,
+/// `vehicle-yards` design 15), replaced whole when one rolls out or
+/// changes. A world from before aircraft has none.
+pub const AIRCRAFT: &str = "aircraft.ron";
 /// Present once the intro cutscene has played in the world (`intro-cutscene`
 /// design 23g): it plays on the world's first sleep, once. A world from
 /// before it has none, and plays it on its next sleep.
@@ -297,6 +302,10 @@ pub struct WorldSave {
     /// A ships file is on the disk that this build cannot read. It is kept
     /// as it is and never written over: the ships in it are the player's.
     ships_kept: bool,
+    /// The aircraft as last written, and whether a file this build cannot
+    /// read is kept on the disk (never written over).
+    pub aircraft: Option<AircraftFile>,
+    aircraft_kept: bool,
     /// Whether the intro cutscene has played in this world ([`INTRO`]).
     intro_played: bool,
     /// The field guide's record, by species: folded from the log's catch
@@ -382,6 +391,13 @@ struct Outgoing {
     /// Regions to ask for whole, and those asked for and not yet sent.
     resync: Vec<u32>,
     resync_waiting: std::collections::BTreeSet<u32>,
+    /// Each region's last sequence at which its digest matched the
+    /// server's (`edit-deltas`): what a resync asks to be caught up from.
+    agreed: BTreeMap<u32, u64>,
+    /// Regions caught up by a delta since they last matched: asked again,
+    /// they are asked for whole, so a delta that did not mend a region is
+    /// never asked for twice.
+    delta_tried: std::collections::BTreeSet<u32>,
     /// The world clock the server last sent, s (design 15.8), not yet taken.
     clock_s: Option<f64>,
     /// Each power network's share as the server last sent it
@@ -425,6 +441,9 @@ impl pbd_server::Store for SaveStore<'_> {
         let own = self.own(author, carried);
         let drop = self.drop.take();
         self.save.accept_sequenced(edit, drop.as_ref(), &own)
+    }
+    fn commit_world(&mut self, author: &Author, edit: Edit) -> Option<Sequenced> {
+        self.save.accept_world_edit(author, edit)
     }
     fn floating(
         &mut self,
@@ -531,6 +550,8 @@ impl Default for WorldSave {
             vehicles: None,
             ships: None,
             ships_kept: false,
+            aircraft: None,
+            aircraft_kept: false,
             intro_played: false,
             catches: BTreeMap::new(),
             equipment: None,
@@ -609,6 +630,7 @@ impl WorldSave {
         let weather = std::fs::read(directory.join(WEATHER)).ok();
         let vehicles = read_vehicles(&directory.join(VEHICLES));
         let (ships, ships_kept) = read_ships(&directory.join(SHIPS));
+        let (aircraft, aircraft_kept) = read_aircraft(&directory.join(AIRCRAFT));
         let intro_played = directory.join(INTRO).exists();
         Self {
             ledger: Ledger::of(&edits),
@@ -624,6 +646,8 @@ impl WorldSave {
             vehicles,
             ships,
             ships_kept,
+            aircraft,
+            aircraft_kept,
             intro_played,
             catches,
             equipment,
@@ -1172,7 +1196,31 @@ impl WorldSave {
     /// tier must be brought round to: the snapshot's, and each cleared layer
     /// the snapshot does not name back to what the seed made it.
     pub fn take_snapshot(&mut self, region: u32, seq: u64, edits: &[Edit]) -> Vec<Edit> {
-        let in_region = |cell: u32| pbd_core::cell_key::region::of_key(cell) == Some(region);
+        self.replace_cells(region, seq, edits, None)
+    }
+
+    /// The cells of a region changed since `since`, whole, as of `seq`
+    /// (`edit-deltas`): each named cell this game holds is cleared and set
+    /// to the delta's; the rest of the region is left. Returns the edits for
+    /// the tier, as [`WorldSave::take_snapshot`] does.
+    pub fn take_delta(&mut self, region: u32, seq: u64, edits: &[Edit]) -> Vec<Edit> {
+        let mut keys: Vec<u32> = edits.iter().map(|e| e.cell).collect();
+        keys.dedup();
+        self.replace_cells(region, seq, edits, Some(&keys))
+    }
+
+    /// Replace `region`'s cells (all of them, or only `only`) with `edits`.
+    fn replace_cells(
+        &mut self,
+        region: u32,
+        seq: u64,
+        edits: &[Edit],
+        only: Option<&[u32]>,
+    ) -> Vec<Edit> {
+        let in_region = |cell: u32| {
+            pbd_core::cell_key::region::of_key(cell) == Some(region)
+                && only.is_none_or(|keys| keys.contains(&cell))
+        };
         let mut cleared: Vec<Edit> = self
             .edits
             .all()
@@ -1189,7 +1237,11 @@ impl WorldSave {
         }
         let mut keys: Vec<u32> = edits.iter().map(|e| e.cell).collect();
         keys.dedup();
-        self.ledger.resync(region, seq, &keys, &self.edits);
+        if only.is_some() {
+            self.ledger.patch(region, seq, &keys, &self.edits);
+        } else {
+            self.ledger.resync(region, seq, &keys, &self.edits);
+        }
         // A cleared layer the snapshot does not name goes back to the seed's.
         cleared.retain(|c| !edits.iter().any(|e| e.cell == c.cell && e.layer == c.layer));
         let terrain = crate::planet::terrain_config();
@@ -1227,6 +1279,10 @@ impl WorldSave {
             return;
         };
         let reached = out.server_seq.get(&region).copied().unwrap_or(0) == seq;
+        if reached && mine == digest {
+            out.agreed.insert(region, seq);
+            out.delta_tried.remove(&region);
+        }
         if reached
             && mine != digest
             && !out.resync_waiting.contains(&region)
@@ -1236,14 +1292,30 @@ impl WorldSave {
         }
     }
 
-    /// The regions to ask for whole, now waiting for their snapshots.
-    pub fn take_resyncs(&mut self) -> Vec<u32> {
+    /// The regions to ask for, now waiting for their answers, each with the
+    /// sequence to be caught up from (`edit-deltas`): the last one it agreed
+    /// with the server at, unless a delta was already tried since, or there
+    /// is none (then `None`: the region whole).
+    pub fn take_resyncs(&mut self) -> Vec<(u32, Option<u64>)> {
         let Some(out) = self.outgoing.as_mut() else {
             return Vec::new();
         };
         let asked = std::mem::take(&mut out.resync);
         out.resync_waiting.extend(asked.iter().copied());
         asked
+            .into_iter()
+            .map(|region| {
+                let since = out
+                    .agreed
+                    .get(&region)
+                    .copied()
+                    .filter(|_| !out.delta_tried.contains(&region));
+                if since.is_some() {
+                    out.delta_tried.insert(region);
+                }
+                (region, since)
+            })
+            .collect()
     }
 
     /// The world clock the server sent (design 15.8).
@@ -1675,6 +1747,24 @@ impl WorldSave {
         true
     }
 
+    /// Write the aircraft file whole, through the writer (`vehicle-yards`
+    /// design 15), as [`Self::snapshot_ships`] writes the ships'. Refused
+    /// once the writer has failed, and while an unreadable file is kept.
+    pub fn snapshot_aircraft(&mut self, file: &AircraftFile) -> bool {
+        if self.writer.failure().is_some() || self.aircraft_kept {
+            return false;
+        }
+        self.aircraft = Some(file.clone());
+        let Some(slot) = self.slot.as_ref() else {
+            return true;
+        };
+        let body = ron::ser::to_string_pretty(file, ron::ser::PrettyConfig::default())
+            .expect("an aircraft file is plain data");
+        let path = self.root.join(&slot.id).join(AIRCRAFT);
+        self.writer.replace(path, body);
+        true
+    }
+
     /// The highest sequence the disk has taken: a line queued with a
     /// sequence at or below it is saved. A world with no disk behind it
     /// counts everything as saved, since nothing is ever queued.
@@ -1757,6 +1847,21 @@ impl WorldSave {
         true
     }
 
+    /// One edit the world made (`falling-sand`: a fall of sand), journaled
+    /// under `author` with no slots, as the water's are. It does not pass the
+    /// yield set: it follows a player's own edit. `None`, writing nothing,
+    /// once the writer has failed.
+    pub fn accept_world_edit(&mut self, author: &Author, edit: Edit) -> Option<Sequenced> {
+        if self.writer.failure().is_some() {
+            return None;
+        }
+        self.edits.set(edit);
+        let sequenced = self.ledger.accept(edit, &self.edits);
+        self.writer
+            .append(format::authored(author, format::world_edit_line(edit)));
+        Some(sequenced)
+    }
+
     /// A world process's changes for a period, taken whole or refused whole
     /// (`world-persistence` decision 6): refused, with nothing written, if
     /// any of it would change a cell or a record field the player has.
@@ -1812,6 +1917,21 @@ fn read_ships(path: &Path) -> (Option<ShipFile>, bool) {
         return (None, false);
     };
     match pbd_core::vehicle::hex_ship::record::read(&text) {
+        Ok(file) => (Some(file), false),
+        Err(error) => {
+            warn!("{}: {error}; kept as it is", path.display());
+            (None, true)
+        }
+    }
+}
+
+/// The aircraft file, and whether one is there that this build cannot
+/// read (kept, never written over). No file is no aircraft.
+fn read_aircraft(path: &Path) -> (Option<AircraftFile>, bool) {
+    let Ok(text) = std::fs::read_to_string(path) else {
+        return (None, false);
+    };
+    match pbd_core::vehicle::aircraft::record::read(&text) {
         Ok(file) => (Some(file), false),
         Err(error) => {
             warn!("{}: {error}; kept as it is", path.display());
@@ -2104,6 +2224,75 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
     }
 
+    /// `edit-deltas`: a joined game that agreed with the server at a
+    /// sequence and then went wrong asks to be caught up from there, folds
+    /// in only the changed cells and matches again; a delta that did not
+    /// mend it is followed by a whole ask.
+    #[test]
+    fn a_region_wrong_after_it_agreed_is_caught_up_by_a_delta() {
+        let (cell, top) = dry_tops(1)[0];
+        let region = pbd_core::cell_key::region::of_key(cell).unwrap();
+        let dig = |layer| Edit {
+            cell,
+            layer,
+            material: Material::Air,
+        };
+        let mut server_edits = Edits::new();
+        let mut server_ledger = Ledger::default();
+        let mut joined = WorldSave::memory_only();
+        joined.join_remote();
+        // The region's other work: neighbours dug before, which the delta
+        // need not carry.
+        let mut a = pbd_core::cell_key::unpack(cell).unwrap();
+        let mut earlier: Vec<Edit> = Vec::new();
+        for n in 1..8 {
+            a.i ^= n;
+            if let Some(k) = pbd_core::cell_key::key(a)
+                .filter(|&k| pbd_core::cell_key::region::of_key(k) == Some(region))
+            {
+                earlier.push(Edit {
+                    cell: k,
+                    ..dig(top)
+                });
+            }
+            a.i ^= n;
+        }
+        assert!(earlier.len() >= 3);
+        earlier.push(dig(top));
+        earlier.push(dig(top - 1));
+        for (n, &edit) in earlier.iter().enumerate() {
+            server_edits.set(edit);
+            server_ledger.accept(edit, &server_edits);
+            joined.take_change(region, n as u64 + 1, edit);
+        }
+        let agreed = earlier.len() as u64;
+        joined.hear_digest(region, agreed, server_ledger.digest(region));
+        assert!(joined.take_resyncs().is_empty(), "agreed");
+        // The next change on the server; this game took a wrong one in its
+        // place.
+        server_edits.set(dig(top - 2));
+        server_ledger.accept(dig(top - 2), &server_edits);
+        joined.take_change(region, agreed + 1, dig(top - 7));
+        let digest = server_ledger.digest(region);
+        joined.hear_digest(region, agreed + 1, digest);
+        assert_eq!(joined.take_resyncs(), vec![(region, Some(agreed))]);
+        let pbd_core::net::ledger::CatchUp::Delta { seq, bytes, .. } =
+            server_ledger.catch_up(region, agreed, &server_edits)
+        else {
+            panic!("a delta")
+        };
+        let (_, edits) = pbd_core::net::digest::snapshot_edits(&bytes).unwrap();
+        joined.take_delta(region, seq, &edits);
+        assert_eq!(joined.ledger().digest(region), digest);
+        assert_eq!(joined.edits.for_cell(cell), server_edits.for_cell(cell));
+        // Wrong again before it next agrees: whole this time.
+        joined.take_change(region, agreed + 2, dig(top - 9));
+        server_edits.set(dig(top - 3));
+        server_ledger.accept(dig(top - 3), &server_edits);
+        joined.hear_digest(region, agreed + 2, server_ledger.digest(region));
+        assert_eq!(joined.take_resyncs(), vec![(region, None)]);
+    }
+
     /// `multiplayer` design 29: a joined game whose copy of a region is
     /// wrong asks for it once when the server's digest says so, not while
     /// it is behind in sequence; the snapshot replaces the region whole and
@@ -2136,7 +2325,7 @@ mod tests {
         joined.take_change(region, 2, dig(top - 1));
         joined.hear_digest(region, seq, digest);
         joined.hear_digest(region, seq, digest);
-        assert_eq!(joined.take_resyncs(), vec![region], "asked once");
+        assert_eq!(joined.take_resyncs(), vec![(region, None)], "asked once");
         joined.hear_digest(region, seq, digest);
         assert!(joined.take_resyncs().is_empty(), "not again while waiting");
         let snap = server_ledger.snapshot(region, &server_edits);
@@ -2742,6 +2931,52 @@ mod tests {
         assert_eq!(
             std::fs::read_to_string(&path).unwrap(),
             "(version: 9, next_id: 1, ships: [])"
+        );
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// `vehicle-yards` design 15: an aircraft comes back; a world from
+    /// before aircraft opens with none; a file this build cannot read is
+    /// kept and never written over.
+    #[test]
+    fn an_aircraft_survives_a_reload_and_an_unreadable_file_is_kept() {
+        use pbd_core::vehicle::aircraft::{AircraftConfig, record::*};
+        let config = AircraftConfig::shipped().unwrap();
+        let file = AircraftFile {
+            version: AIRCRAFT_RECORD_VERSION,
+            next_id: 2,
+            aircraft: vec![AircraftRecord::plane(
+                1,
+                &config,
+                &config.plane_preset("gull").unwrap(),
+                Livery::default(),
+                "planet:0",
+                pbd_core::DVec3::new(3.0, 4799.2, -8.0),
+                pbd_core::DQuat::IDENTITY,
+            )],
+        };
+        let root = temporary("aircraft");
+        let slot = create(&root, "Aircraft", 78).unwrap();
+        {
+            let mut save = WorldSave::open(root.clone(), slot.clone());
+            assert_eq!(save.aircraft, None, "a world from before aircraft has none");
+            assert!(save.snapshot_aircraft(&file));
+            save.drain();
+        }
+        let reopened = WorldSave::open(root.clone(), slot.clone());
+        assert_eq!(reopened.aircraft, Some(file.clone()));
+        drop(reopened);
+        let path = root.join(&slot.id).join(AIRCRAFT);
+        std::fs::write(&path, "(version: 9, next_id: 1, aircraft: [])").unwrap();
+        {
+            let mut save = WorldSave::open(root.clone(), slot.clone());
+            assert_eq!(save.aircraft, None);
+            assert!(!save.snapshot_aircraft(&file), "refused, not written over");
+            save.drain();
+        }
+        assert_eq!(
+            std::fs::read_to_string(&path).unwrap(),
+            "(version: 9, next_id: 1, aircraft: [])"
         );
         let _ = std::fs::remove_dir_all(&root);
     }

@@ -1,0 +1,109 @@
+// A world seen from afar (`intro-cutscene` design 31): its sphere in the map
+// baked from its own ground (`desktop/body_albedo.rs`), lit as the terrain
+// is lit, in the terrain's own units (`field_lit.wgsl`'s new model: the star
+// after no air, `SUN_NOW`, on what faces it, over the ambient floor), not by
+// Bevy's picture of a 15,000 lux sun, which drew a far world several times
+// brighter than the same ground up close.
+//
+// And its screen-door (owner, 2026-12-03: "fade ins have a fixed time, not
+// distance based"): `look.x` is the share of it gone, 0 whole to 1 gone; a
+// pixel whose threshold (the terrain's own `bayer4`) is under it is not
+// drawn, so the planet behind shows there. `look.y` is the share of the star
+// it sees past the world that shades it (`system::sunlight_past`), 1 in full
+// sun.
+//
+// And its clouds (`intro-cutscene` design 40): `cloud_map` is the live puffs
+// as seen from above (`desktop/far_clouds.rs`: r their cover, g how
+// storm-grey), laid as the albedo is, and drawn over the ground lit as a
+// puff's top is lit (`cloud_puff_fragment`: the sun on a cloud, wrapped by
+// `clouds.y`, at `clouds.z`, and the sky's light on it at `clouds.w`), by
+// the key light's way and share. `clouds.x` is one while it has a
+// map.
+
+#import pbd::clouds::{cloud_sunlight, cloud_sky_light}
+#import bevy_pbr::{
+    pbr_fragment::pbr_input_from_standard_material,
+    pbr_functions::alpha_discard,
+    mesh_view_bindings::lights,
+}
+
+#ifdef PREPASS_PIPELINE
+#import bevy_pbr::{
+    prepass_io::{VertexOutput, FragmentOutput},
+    pbr_deferred_functions::deferred_output,
+}
+#else
+#import bevy_pbr::{
+    forward_io::{VertexOutput, FragmentOutput},
+    pbr_functions::main_pass_post_lighting_processing,
+}
+#endif
+
+@group(#{MATERIAL_BIND_GROUP}) @binding(100) var<uniform> look: vec4<f32>;
+@group(#{MATERIAL_BIND_GROUP}) @binding(101) var<uniform> clouds: vec4<f32>;
+@group(#{MATERIAL_BIND_GROUP}) @binding(102) var cloud_map: texture_2d<f32>;
+@group(#{MATERIAL_BIND_GROUP}) @binding(103) var cloud_sampler: sampler;
+
+// A puff's top is the height its light is reckoned at, m over the sea: the
+// layer's middle (`sky::CLOUD_THICKNESS` 450 m, over its base 300 m up).
+const CLOUD_TOP_M: f32 = 525.0;
+// A puff's mean shade seen from above (`cloud_puff_fragment`'s `body` and
+// `shadow` over the disc of a low billboard, its middle about 150 m over the
+// base): its grey base and the shade under its billows, averaged.
+const PUFF_SHADE: f32 = 0.5;
+
+// `pbd_core::sky_light::SUN_NOW` and `AMBIENT_FLOOR`, as `field_lit.wgsl`
+// has them (a test holds them).
+const SUN_NOW = vec3<f32>(1.12, 1.03, 0.87);
+const AMBIENT_FLOOR = vec3<f32>(0.006, 0.008, 0.011);
+
+fn bayer4(pixel: vec2<f32>) -> f32 {
+    let p = vec2<u32>(pixel) & vec2<u32>(3u);
+    let m = array<u32,16>(0u,8u,2u,10u, 12u,4u,14u,6u, 3u,11u,1u,9u, 15u,7u,13u,5u);
+    return (f32(m[p.y*4u + p.x]) + 0.5)/16.0;
+}
+
+@fragment
+fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> FragmentOutput {
+    if bayer4(in.position.xy) < look.x {
+        discard;
+    }
+    var pbr_input = pbr_input_from_standard_material(in, is_front);
+    pbr_input.material.base_color = alpha_discard(pbr_input.material, pbr_input.material.base_color);
+#ifdef PREPASS_PIPELINE
+    let out = deferred_output(in, pbr_input);
+#else
+    var out: FragmentOutput;
+    let albedo = pbr_input.material.base_color.rgb;
+    var sun = vec3<f32>(0.0);
+    var facing = 0.0;
+    if lights.n_directional_lights > 0u {
+        // the scene's key light: its way and its colour (a far system's
+        // star's), at the terrain's strength
+        let key = lights.directional_lights[0];
+        let c = key.color.rgb;
+        let tint = c / max(max(c.r, c.g), max(c.b, 1e-6));
+        facing = dot(pbr_input.N, normalize(key.direction_to_light));
+        sun = SUN_NOW * tint * max(facing, 0.0) * look.y;
+    }
+    // a night side's lit windows (`map_metropoline_glow`), as the terrain
+    // pass adds a glow
+    var colour = albedo * (sun + AMBIENT_FLOOR) + pbr_input.material.emissive.rgb;
+    if clouds.x > 0.5 {
+        let cloud = textureSample(cloud_map, cloud_sampler, in.uv);
+        let cover = clamp(cloud.r, 0.0, 1.0);
+        let white = mix(1.0, 0.55, clamp(cloud.g, 0.0, 1.0));
+        let wrap = clouds.y;
+        let diffuse = clamp((facing + wrap)/(1.0 + wrap), 0.0, 1.0);
+        // the live puffs' own sun and sky (not the far star's tint: up close
+        // they are lit by the engine's sun, `cloud_sunlight`)
+        let lit = (cloud_sunlight(facing, CLOUD_TOP_M) * clouds.z * 1.6 * (diffuse + 0.25)
+                + cloud_sky_light(facing, cover) * clouds.w) * look.y * white * PUFF_SHADE
+            + AMBIENT_FLOOR * white;
+        colour = mix(colour, lit, cover);
+    }
+    out.color = vec4<f32>(colour, pbr_input.material.base_color.a);
+    out.color = main_pass_post_lighting_processing(pbr_input, out.color);
+#endif
+    return out;
+}

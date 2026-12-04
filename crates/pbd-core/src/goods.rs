@@ -389,6 +389,33 @@ pub const GOODS: &[GoodRow] = &[
     row("ship-motor", 16, "items/goods/ship-motor.png"),
     row("ship-propeller", 16, "items/goods/ship-propeller.png"),
     row("ship-gangway", 16, "items/goods/ship-gangway.png"),
+    // ---- vehicle-yards design 15: the aircraft's parts, one good a cell
+    // (`vehicle::aircraft::PlanePart::good`), and the two materials they
+    // need from `advanced-smelting` design 3; icons by
+    // `tools/art/aircraft_part_icons.py`.
+    row("part-cockpit", 16, "items/goods/part-cockpit.png"),
+    row("part-fuselage", 16, "items/goods/part-fuselage.png"),
+    row("part-prop-engine", 16, "items/goods/part-prop-engine.png"),
+    row("part-jet", 16, "items/goods/part-jet.png"),
+    row("part-wing", 16, "items/goods/part-wing.png"),
+    row("part-tailplane", 16, "items/goods/part-tailplane.png"),
+    row("part-fin", 16, "items/goods/part-fin.png"),
+    row("part-rotor-mast", 16, "items/goods/part-rotor-mast.png"),
+    row("part-tail-rotor", 16, "items/goods/part-tail-rotor.png"),
+    row("part-tilt-nacelle", 16, "items/goods/part-tilt-nacelle.png"),
+    row("part-landing-gear", 16, "items/goods/part-landing-gear.png"),
+    row("part-float", 16, "items/goods/part-float.png"),
+    row("part-fuel-tank", 16, "items/goods/part-fuel-tank.png"),
+    row("part-cargo-pod", 16, "items/goods/part-cargo-pod.png"),
+    row("part-utility-pod", 16, "items/goods/part-utility-pod.png"),
+    row("part-gas-cell", 16, "items/goods/part-gas-cell.png"),
+    row("part-gondola", 16, "items/goods/part-gondola.png"),
+    row("part-engine-pod", 16, "items/goods/part-engine-pod.png"),
+    row("part-airship-fin", 16, "items/goods/part-airship-fin.png"),
+    row("part-ballast-tank", 16, "items/goods/part-ballast-tank.png"),
+    row("part-mooring-cone", 16, "items/goods/part-mooring-cone.png"),
+    row("rubber", 32, "items/goods/rubber.png"),
+    row("control-board", 32, "items/goods/control-board.png"),
 ];
 
 /// The row a code names, at compile time: a constant that cannot point at the

@@ -50,6 +50,8 @@ pub struct GantryPlaces(pub BTreeMap<u64, Place>);
 pub enum DockButton {
     Act(Action),
     Move(i8, i8),
+    /// Held: a hand at the pump (design 16).
+    Pump,
 }
 
 #[derive(Component)]
@@ -99,6 +101,7 @@ pub fn spawn(mut commands: Commands, kit: Res<UiKit>) {
                         for action in Action::ALL {
                             button(row, kit, action.text(), DockButton::Act(action));
                         }
+                        button(row, kit, tr("dock.pump"), DockButton::Pump);
                     });
                     panel.spawn((row, GantryRow)).with_children(|row| {
                         for (words, along, across) in [
@@ -268,6 +271,27 @@ pub fn press(
     }
 }
 
+/// A hand at the pump (design 16): while the pump house panel is open, the
+/// use key or the Pump plaque held works the pump by hand.
+pub fn hand_at_pump(
+    screen: Res<Screen>,
+    keys: Res<ButtonInput<KeyCode>>,
+    buttons: Query<(&Interaction, &DockButton)>,
+    panel: Res<DockPanel>,
+    mut drives: ResMut<pbd_app::dock::DockDrives>,
+) {
+    let held = *screen == Screen::Dock
+        && !panel.gantry
+        && (keys.pressed(KeyCode::KeyF)
+            || buttons
+                .iter()
+                .any(|(i, b)| *i == Interaction::Pressed && *b == DockButton::Pump));
+    let now: std::collections::BTreeSet<u64> = panel.site.filter(|_| held).into_iter().collect();
+    if drives.hands != now {
+        drives.hands = now;
+    }
+}
+
 /// While the panel is open on the gantry: each held button drives it, by
 /// the core's speeds and limits.
 pub fn drive_gantry(
@@ -322,8 +346,9 @@ pub fn paint(
         Query<&mut KitText, With<DockSaid>>,
     )>,
     mut rows: Query<(&mut Node, Has<PumpRow>), Or<(With<PumpRow>, With<GantryRow>)>>,
-    mut since: Local<f32>,
+    (mut since, mut needs): (Local<f32>, Local<bool>),
     time: Res<Time>,
+    drives: Res<pbd_app::dock::DockDrives>,
 ) {
     let (Some(fine), Some(mut save)) = (fine, save) else {
         return;
@@ -367,8 +392,12 @@ pub fn paint(
             }),
         );
     }
+    let said = panel
+        .said
+        .clone()
+        .or_else(|| needs.then(|| tr("dock.needs_work")));
     for mut t in &mut texts.p2() {
-        set(&mut t, panel.said.clone().unwrap_or_else(Localized::empty));
+        set(&mut t, said.clone().unwrap_or_else(Localized::empty));
     }
     // The dock's state, read again four times a second.
     *since += time.delta_secs();
@@ -381,11 +410,18 @@ pub fn paint(
     };
     let basin = yard.basin();
     let cells = Cells::new(&fine, &save, basin.iter().map(|&(c, _)| c));
-    let state = pbd_app::dock::state_of(&yard, &save, &|c, l| cells.material(c, l));
+    let read = |c, l| cells.material(c, l);
+    let state = pbd_app::dock::state_of(&yard, &save, &read);
+    *needs = !panel.gantry
+        && pbd_core::building::dock::needs_work(
+            dock_of(&save, site).works,
+            yard.water(&read),
+            yard.preset.pump_rates(),
+            drives.drive(site),
+        );
     for mut t in &mut texts.p1() {
         set(&mut t, state.text());
     }
-    let _ = &mut panel;
 }
 
 /// A yard's drawn gantry or lamp.
@@ -590,6 +626,7 @@ pub fn plugin(app: &mut App) {
             (
                 open.in_set(pbd_app::interact::InteractSet::Offer),
                 press,
+                hand_at_pump,
                 drive_gantry,
                 paint,
                 show,
@@ -598,4 +635,65 @@ pub fn plugin(app: &mut App) {
                 .run_if(resource_exists::<PlannerData>)
                 .run_if(resource_exists::<Sites>),
         );
+}
+
+#[cfg(test)]
+mod tests {
+    //! `vehicle-yards` 16.2: a hand at the pump is the pump house panel
+    //! open with the use key or the Pump plaque held.
+    use super::*;
+
+    fn app() -> App {
+        let mut app = App::new();
+        app.insert_resource(Screen::Playing)
+            .init_resource::<ButtonInput<KeyCode>>()
+            .init_resource::<DockPanel>()
+            .init_resource::<pbd_app::dock::DockDrives>()
+            .add_systems(Update, hand_at_pump);
+        app
+    }
+
+    fn hands(app: &App) -> Vec<u64> {
+        app.world()
+            .resource::<pbd_app::dock::DockDrives>()
+            .hands
+            .iter()
+            .copied()
+            .collect()
+    }
+
+    #[test]
+    fn the_use_key_held_at_the_open_pump_house_works_the_pump() {
+        let mut app = app();
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .press(KeyCode::KeyF);
+        app.update();
+        assert!(hands(&app).is_empty(), "no panel open");
+        app.world_mut().resource_mut::<DockPanel>().site = Some(7);
+        *app.world_mut().resource_mut::<Screen>() = Screen::Dock;
+        app.update();
+        assert_eq!(hands(&app), vec![7]);
+        assert!(
+            app.world()
+                .resource::<pbd_app::dock::DockDrives>()
+                .drive(7)
+                .hand
+        );
+        // On the gantry's lever it is not the pump.
+        app.world_mut().resource_mut::<DockPanel>().gantry = true;
+        app.update();
+        assert!(hands(&app).is_empty());
+        app.world_mut().resource_mut::<DockPanel>().gantry = false;
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .release(KeyCode::KeyF);
+        app.update();
+        assert!(hands(&app).is_empty(), "let go");
+        // The Pump plaque held does the same.
+        app.world_mut()
+            .spawn((Interaction::Pressed, DockButton::Pump));
+        app.update();
+        assert_eq!(hands(&app), vec![7]);
+    }
 }

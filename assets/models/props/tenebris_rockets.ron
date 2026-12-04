@@ -1,0 +1,17 @@
+// Tenebris's classic rockets (tools/art/tenebris_rockets.py; Tenebris JS, MIT, cc4dac54):
+// each mesh's name in tenebris_rockets.glb, its rocket, its sheet and its top, m.
+// Written by the script; do not edit.
+[
+    (model: "classic__ten_command_module", part: "classic", texture: "ten_command_module", glow: None, height_m: 16.356),
+    (model: "classic__ten_medium_engine", part: "classic", texture: "ten_medium_engine", glow: None, height_m: 3.271),
+    (model: "classic__ten_medium_fuel_tank", part: "classic", texture: "ten_medium_fuel_tank", glow: None, height_m: 13.085),
+    (model: "twostage__ten_command_module", part: "twostage", texture: "ten_command_module", glow: None, height_m: 22.899),
+    (model: "twostage__ten_medium_engine", part: "twostage", texture: "ten_medium_engine", glow: None, height_m: 3.271),
+    (model: "twostage__ten_medium_fuel_tank", part: "twostage", texture: "ten_medium_fuel_tank", glow: None, height_m: 19.628),
+    (model: "twostage__ten_stage_separator", part: "twostage", texture: "ten_stage_separator", glow: None, height_m: 13.085),
+    (model: "twostage__ten_vacuum_engine", part: "twostage", texture: "ten_vacuum_engine", glow: None, height_m: 16.356),
+    (model: "tricore__ten_command_module", part: "tricore", texture: "ten_command_module", glow: None, height_m: 19.628),
+    (model: "tricore__ten_medium_engine", part: "tricore", texture: "ten_medium_engine", glow: None, height_m: 3.271),
+    (model: "tricore__ten_medium_fuel_tank", part: "tricore", texture: "ten_medium_fuel_tank", glow: None, height_m: 16.356),
+    (model: "tricore__ten_nose_module", part: "tricore", texture: "ten_nose_module", glow: None, height_m: 16.356),
+]

@@ -562,7 +562,7 @@ pub fn apply_edit(
     // happens; where it differs from the prediction above, its answer wins
     // and the difference is logged, for a playtest to find.
     let before_decide = entered.elapsed();
-    let sequenced = match save.decide_edit(edit, hands, &slots.0, dropped.as_ref()) {
+    let (sequenced, falls) = match save.decide_edit(edit, hands, &slots.0, dropped.as_ref()) {
         Ok(decided) => {
             if decided.slots != moved || decided.floats != taken_floats {
                 warn!(
@@ -571,7 +571,7 @@ pub fn apply_edit(
                 );
                 moved = decided.slots;
             }
-            decided.sequenced
+            (decided.sequenced, decided.falls)
         }
         Err(pbd_core::net::protocol::Refusal::NotSaved) => {
             // The durable path refused it, so the world must not change
@@ -608,6 +608,11 @@ pub fn apply_edit(
     let applied = set.apply(sequenced.edit, &save.edits);
     if applied != Applied::Written {
         warn!("edit at cell {cell} layer {layer} applied as {applied:?}");
+    }
+    // The sand it let fall (`falling-sand`), through the same APPLY, before
+    // the one relight below: it snaps to where it lands.
+    for &fall in &falls {
+        set.apply(fall, &save.edits);
     }
     if adopting.is_some() {
         info!("adopted cell {cell} into the tier ahead of the streaming");
@@ -827,9 +832,11 @@ pub fn dig_and_place(
         ),
     ),
     // A shipyard's dig pieces (`vehicle-yards` design 10).
-    (yard_sites, mut yard_builds): (
+    (yard_sites, mut yard_builds, ship_claim): (
         Option<Res<pbd_app::construction::Sites>>,
         Option<ResMut<pbd_app::builds::Builds>>,
+        // The ray is on a laid ship (`vehicle-yards` design 14): its own.
+        Option<Res<super::ship_breaking::ShipClaim>>,
     ),
 ) {
     let broken = broken.is_some_and(|b| b.0);
@@ -841,7 +848,7 @@ pub fn dig_and_place(
     let between = dig.0.between_s;
     // A click that is a strike's digs nothing, and the strike draws its
     // own stroke (`survival-mode` combat C1).
-    if claim.is_some_and(|c| c.0) {
+    if claim.is_some_and(|c| c.0) || ship_claim.is_some_and(|c| c.0) {
         aimed.target = None;
         mining.breaking.step(dt, false, None, between);
         return;

@@ -189,16 +189,23 @@ impl Spec {
 
 impl Spec {
     /// The cutscene's circle (design 26), in the landing's system frame:
-    /// laid through where the camera first comes down past `orbit_m` round
-    /// landing `k`, in the plane of its way, the nearest station `pass_m`
-    /// round from that point; and when the camera crosses it, s into the
-    /// voyage. A camera that never comes down past it gets the equator's.
+    /// since design 34 laid through the station the route flies by
+    /// (`intro::RingFlyby`), and the time it is beside its hub. Without a
+    /// fly-by, through where the camera first comes down past `orbit_m`
+    /// round landing `k`, in the plane of its way, the nearest station
+    /// `pass_m` round from that point, and when the camera crosses it, s
+    /// into the voyage. A camera that never comes down past it gets the
+    /// equator's.
     pub fn cutscene_stations(
         &self,
         voyage: &crate::intro::Voyage,
         k: usize,
     ) -> (Vec<(DVec3, DQuat)>, Option<f64>) {
         let l = &voyage.landings[k];
+        // design 34: the route's fly-by laid its station; the rest round it
+        if let Some(f) = l.flyby {
+            return (self.stations(l.center, f.out, f.along), Some(f.t_beside));
+        }
         let (from, to) = voyage.visits()[k];
         let mut last: Option<DVec3> = None;
         let mut v = from;
@@ -1148,6 +1155,7 @@ mod tests {
                 clock,
                 camp_up,
                 ground_m: crate::intro::HOME_RADIUS_M + 12.0,
+                home_generator: None,
             },
         )
     }
@@ -1196,35 +1204,57 @@ mod tests {
         (shown, first - crossed, a.distance(b) / 0.1)
     }
 
-    /// Design 28: the cutscene slows past the rings. The nearest station
-    /// is on screen over a sixth of the frame's height for 4 to 6 s (it was
-    /// 0.6 s at 3.2 km/s), the camera never comes within 150 m of a hull,
-    /// and the voyage is at most 5 s longer than its 197.4 s before.
+    /// Design 34 (the owner: "Can we have a flyby of one of the garden
+    /// rings?"): the camera frames one station large, its wheel over two
+    /// thirds of the frame's height, for 8 to 12 s; the saucer passes
+    /// within 100 m of its hull and never into it, the camera never within
+    /// 100 m of one; and the voyage is at most 10 s longer than its 182.4 s
+    /// before.
     #[test]
-    fn the_cutscene_slows_past_the_rings() {
+    fn the_cutscene_flies_by_a_ring() {
         let spec = Spec::shipped();
         let v = voyage();
-        let (shown, _, speed) = ring_pass(&spec, &v, 6.0);
-        assert!((4.0..=6.0).contains(&shown), "on screen {shown:.2} s");
-        assert!(speed < 1_200.0, "crossing at {speed:.0} m/s");
-        assert!(v.duration <= 197.4 + 5.05, "{:.2} s", v.duration);
+        let (shown, _, speed) = ring_pass(&spec, &v, 1.5);
+        let (wide, _, _) = ring_pass(&spec, &v, 6.0);
+        println!(
+            "flyby: large {shown:.2} s, on screen {wide:.2} s, {speed:.0} m/s, voyage {:.2} s",
+            v.duration
+        );
+        assert!((8.0..=12.0).contains(&shown), "large {shown:.2} s");
+        assert!(speed < 100.0, "crossing at {speed:.0} m/s");
+        assert!(v.duration <= 182.4 + 10.05, "{:.2} s", v.duration);
         let k = v.landings.iter().position(|l| l.id == "solaria").unwrap();
         let (at, crossed) = spec.cutscene_stations(&v, k);
         let crossed = crossed.unwrap();
-        let mut t = crossed - 15.0;
-        while t < crossed + 15.0 {
+        let hull = |p: DVec3, turn: &DQuat, q: DVec3| {
+            // the station frame: the hull is a torus round its axis
+            let q = turn.inverse() * (q - p);
+            let round = DVec3::new(q.x, 0.0, q.z).length();
+            DVec3::new(round - spec.deck_radius_m(), q.y, 0.0).length()
+        };
+        let (mut eye_near, mut ship_near) = (f64::INFINITY, f64::INFINITY);
+        let mut when = 0.0;
+        let mut t = crossed - 20.0;
+        while t < crossed + 20.0 {
             let eye = v.view_at(t).eye().p;
+            let ship = v.ship_at(t).p;
             for (p, turn) in &at {
-                // the station frame: the hull is a torus round its axis
-                let q = turn.inverse() * (eye - *p);
-                let round = DVec3::new(q.x, 0.0, q.z).length();
-                let off = DVec3::new(round - spec.deck_radius_m(), q.y, 0.0).length();
-                assert!(
-                    off > spec.vault_m + 150.0,
-                    "{off:.0} m from a hull at {t:.2}"
-                );
+                if hull(*p, turn, eye) < eye_near {
+                    when = t;
+                }
+                eye_near = eye_near.min(hull(*p, turn, eye));
+                ship_near = ship_near.min(hull(*p, turn, ship));
             }
             t += 1.0 / 60.0;
         }
+        let out = spec.vault_m.max(spec.hull_m + spec.under_m);
+        println!(
+            "nearest the hull: camera {eye_near:.0} m at {when:.2} s, saucer {ship_near:.0} m"
+        );
+        assert!(eye_near > out + 100.0, "camera {eye_near:.0} m from a hull");
+        assert!(
+            ship_near > out + 20.0 && ship_near < out + 100.0,
+            "saucer {ship_near:.0} m from a hull"
+        );
     }
 }

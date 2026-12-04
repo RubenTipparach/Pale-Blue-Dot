@@ -9,6 +9,7 @@
 
 use crate::planet::{PlanetContact, PlanetFine, planet_radius};
 use bevy::camera::primitives::Aabb;
+use bevy::math::DVec3;
 use bevy::pbr::{ExtendedMaterial, MaterialExtension};
 use bevy::prelude::*;
 use bevy::render::render_resource::{AsBindGroup, BufferUsages};
@@ -36,6 +37,19 @@ pub struct LitLikeTerrain;
 #[derive(Component, Default, Clone, Copy)]
 pub struct GlowsAtNight;
 
+/// Put beside [`LitLikeTerrain`] on a root whose meshes' emissive is its
+/// own lights and burns by day and by night (`intro-cutscene` design 34,
+/// the owner: "The saucer is completely dark here. It should have lights"):
+/// the saucer's rim lamps, ports and well. Its row's `lights.w` is 1.
+#[derive(Component, Default, Clone, Copy)]
+pub struct OwnLights;
+
+/// Put on a mesh under an [`OwnLights`] root whose glow map is a ring of
+/// lamps round its u (the saucer's rim): they run round it as a chase
+/// (`field_lit.wgsl`'s `running`). Its row's `lights.w` is 2.
+#[derive(Component, Default, Clone, Copy)]
+pub struct RunningLights;
+
 /// Put beside [`LitLikeTerrain`] on a root that stands in orbit, over a
 /// world's air (`intro-cutscene` design 28: Solaria's garden rings). By day
 /// its shade is lit by the sky's light as it is from all round, in the
@@ -44,6 +58,63 @@ pub struct GlowsAtNight;
 /// edge has walls facing both. By night it is lit as before.
 #[derive(Component, Default, Clone, Copy)]
 pub struct InOrbit;
+
+/// The camera is inside a sealed room no outside light reaches: the intro
+/// cutscene's cabin (`intro-cutscene` design 30, "All lighting should be
+/// for this scene only"). While it is set, every field-lit mesh reads no sky
+/// and no lamp from the field, so the terrain's sun (which the field's sky
+/// gates), the sky's fill and the field's lamps are gone and the day's
+/// share is none: what is drawn is lit by the carried lights and its own
+/// glow. Bevy's ambient is none with it.
+#[derive(Resource, Default, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SealedView(pub bool);
+
+/// A field row's `look.z` while the view is sealed ([`SealedView`]): the
+/// shader takes no daylight where it is under -0.5.
+pub const SEALED_LOOK_Z: f32 = -1.0;
+
+/// Put on the root of anything field-lit that stands over a world's ground
+/// rather than on it: a craft out of the air, the intro's saucer, a rocket
+/// (`intro-cutscene` design 31). Its sun is not cut at its own local horizon
+/// as the ground's is, but is the share of the star's disc the world and its
+/// air leave it, per channel (`pbd_core::eclipse`), and it takes the glow of
+/// a lit city under it ([`CityGlow`]). [`InOrbit`] roots take it too.
+#[derive(Component, Default, Clone, Copy)]
+pub struct Aloft;
+
+/// What an [`Aloft`] or [`InOrbit`] root sees, written each frame by
+/// [`see_the_sun`]: the star's light past the world and its air, rgb (1 the
+/// whole disc above the air), and the city's glow from below, rgb (the light
+/// a face turned down takes, before its albedo).
+#[derive(Component, Clone, Copy, Debug, Default, PartialEq)]
+pub struct SunSeen {
+    pub sun: Vec3,
+    pub city: Vec3,
+}
+
+/// The star's angular radius, radians, as seen from the live world, where
+/// the cutscene names one (a far system's star); `None` is Aubade's from
+/// Tenebris (`system::STAR_RADIUS_M` at its distance).
+#[derive(Resource, Clone, Copy, Debug, Default, PartialEq)]
+pub struct StarDisc(pub Option<f64>);
+
+/// A lit city's walls at night, linear radiance (`intro-cutscene` design
+/// 31, measured): the mean of Metropoline's `_glow` maps in linear light,
+/// the towers' glass (0.41, 0.27, 0.12) and the habs' (0.090, 0.057,
+/// 0.026), weighed by the walls each stands (a tower's some 130 m by 69 m
+/// round on a third of the lots, a hab's 42 m by 60 m on the rest: 0.64 of
+/// the walls are towers'), times the windows' gain (`ecumenopolis::GLOW`,
+/// 0.7).
+pub const CITY_WALL_GLOW: Vec3 = Vec3::new(0.21, 0.135, 0.06);
+/// The city seen from over its roofs as a share of a wall's glow: its walls'
+/// area over its ground's (some 10.5: the walls above on lots 22.7 m apart)
+/// times the share of a wall's light that leaves a street 100 m deep and
+/// 6 m wide for the sky (its view factor, about 0.03).
+pub const CITY_ROOF_SHARE: f32 = 0.3;
+/// The city's roofs, m over its ground, its walls' mean height: under them
+/// a craft is among the walls and takes their glow; over twice this, the
+/// roofs' share of it.
+pub const CITY_ROOF_M: f32 = 100.0;
 
 /// The most lights a building's rooms carry (`cities-in-the-world` decision
 /// 7a): a hearth, a stair's sconces and its candles. `field_lit.wgsl`'s
@@ -163,7 +234,8 @@ pub struct FieldRow {
     /// burns at night ([`GlowsAtNight`]).
     pub look: Vec4,
     /// x the first of its room lights in `room_lights`, y how many; z one
-    /// where it stands in orbit ([`InOrbit`]).
+    /// where it stands in orbit ([`InOrbit`]); w its own lights, 1 steady
+    /// ([`OwnLights`]) and 2 running ([`RunningLights`]).
     pub lights: Vec4,
     /// A swimmer's body wave (`baked-models` design 7, [`Swimmer`]): x its
     /// phase, y its amplitude, z its bend, w one where the row carries it.
@@ -173,6 +245,10 @@ pub struct FieldRow {
     /// A site's piece being struck ([`Assembling`]): x the share shown, y
     /// its noise's seed, z one where the row carries it.
     pub build: Vec4,
+    /// Over a world ([`Aloft`], [`InOrbit`]; [`SunSeen`]): the star's light
+    /// past the world and its air, rgb, w one where the row carries it; the
+    /// city's glow from below, rgb. Zeros on every other row.
+    pub aloft: [Vec4; 2],
 }
 
 /// A creature drawn from a baked body (`baked-models` design 7): what its
@@ -226,6 +302,8 @@ pub struct FieldView {
     /// GPU"): x the sun clock's seconds, wrapped at an hour, read by
     /// `sway_vertex.wgsl`.
     pub sway: Vec4,
+    /// `moonlight`: the moons' light ([`crate::moonlight::Moonlight::packed`]).
+    pub moons: [Vec4; 4],
 }
 
 /// Bytes of a run of vec4s as WGSL lays them out in storage: packed, 16 a
@@ -240,7 +318,7 @@ fn vec4_bytes<'a>(vec4s: impl IntoIterator<Item = &'a Vec4>) -> Vec<u8> {
 
 /// How many vec4s a [`FieldRow`] packs: `field_lit.wgsl`'s `Field` and
 /// `swim_vertex.wgsl`'s raw row read the same.
-pub const FIELD_ROW_VEC4S: usize = 12;
+pub const FIELD_ROW_VEC4S: usize = 14;
 
 impl FieldRow {
     const BYTES: u64 = FIELD_ROW_VEC4S as u64 * 16;
@@ -258,6 +336,8 @@ impl FieldRow {
             self.swim,
             self.tint,
             self.build,
+            self.aloft[0],
+            self.aloft[1],
         ]
     }
 }
@@ -270,7 +350,7 @@ impl LightRow {
 }
 
 impl FieldView {
-    const BYTES: u64 = (24 + 2 * crate::carried_light::MAX_CARRIED_LIGHTS as u64) * 16;
+    const BYTES: u64 = (28 + 2 * crate::carried_light::MAX_CARRIED_LIGHTS as u64) * 16;
     fn bytes(&self) -> Vec<u8> {
         vec4_bytes(
             [&self.centre, &self.sun, &self.model]
@@ -278,7 +358,8 @@ impl FieldView {
                 .chain(self.sky_sh.iter())
                 .chain(self.carried.iter())
                 .chain(self.cut.iter())
-                .chain(std::iter::once(&self.sway)),
+                .chain(std::iter::once(&self.sway))
+                .chain(self.moons.iter()),
         )
     }
 }
@@ -436,6 +517,8 @@ struct Slot {
     row: u32,
     first: u32,
     cap: u32,
+    /// The root over a world it takes its sun from ([`Aloft`], [`InOrbit`]).
+    aloft: Option<Entity>,
 }
 
 /// What changed this frame, for the render world to write
@@ -669,9 +752,12 @@ impl Plugin for FieldLightPlugin {
         }
         app.add_plugins(MaterialPlugin::<FieldLitMaterial>::default())
             .insert_resource(rows)
+            .init_resource::<SealedView>()
+            .init_resource::<StarDisc>()
             .add_systems(
                 PostUpdate,
                 (
+                    see_the_sun,
                     take_the_field,
                     drop_the_field,
                     light_from_the_field,
@@ -723,6 +809,9 @@ fn take_the_field(
     terrain_like: Query<(), With<LitLikeTerrain>>,
     glows: Query<(), With<GlowsAtNight>>,
     in_orbit: Query<(), With<InOrbit>>,
+    aloft: Query<(), With<Aloft>>,
+    own: Query<(), With<OwnLights>>,
+    running: Query<(), With<RunningLights>>,
     parents: Query<&ChildOf>,
     standard: Res<Assets<StandardMaterial>>,
     shadows: Option<Res<crate::planet::shadow::SunShadowMaps>>,
@@ -760,6 +849,20 @@ fn take_the_field(
         let orbit = std::iter::once(entity)
             .chain(parents.iter_ancestors(entity))
             .any(|at| in_orbit.contains(at));
+        let over = std::iter::once(entity)
+            .chain(parents.iter_ancestors(entity))
+            .find(|at| in_orbit.contains(*at) || aloft.contains(*at));
+        // its own lights (design 34): steady, or running round its ring
+        let own_lights = if running.contains(entity) {
+            2.0
+        } else if std::iter::once(entity)
+            .chain(parents.iter_ancestors(entity))
+            .any(|at| own.contains(at))
+        {
+            1.0
+        } else {
+            0.0
+        };
         let handle = rows.shared(&material.0, base, &shadows, &mut lit);
         let lights = room_lights.map(RoomLights::pack).unwrap_or_default();
         // A mesh that carries room lights may gain some (a craft's lantern),
@@ -786,12 +889,20 @@ fn take_the_field(
                     first as f32,
                     lights.len() as f32,
                     if orbit { 1.0 } else { 0.0 },
-                    0.0,
+                    own_lights,
                 ),
                 ..default()
             },
         );
-        rows.slots.insert(entity, Slot { row, first, cap });
+        rows.slots.insert(
+            entity,
+            Slot {
+                row,
+                first,
+                cap,
+                aloft: over,
+            },
+        );
         commands
             .entity(entity)
             .remove::<MeshMaterial3d<StandardMaterial>>()
@@ -800,6 +911,120 @@ fn take_the_field(
     if grown {
         rows.rebind(&mut lit);
     }
+}
+
+/// What every root over a world sees this frame ([`SunSeen`]): the star's
+/// light past the live world and its air (`pbd_core::eclipse`), from where
+/// the root stands, in the planet frame in f64; and the glow of the city
+/// under it.
+#[allow(clippy::type_complexity)]
+pub fn see_the_sun(
+    mut commands: Commands,
+    roots: Query<(Entity, &GlobalTransform, Option<&SunSeen>), Or<(With<Aloft>, With<InOrbit>)>>,
+    sun: Option<Res<crate::sky::Sun>>,
+    frame: Option<Res<crate::planet::PlanetRenderFrame>>,
+    disc: Option<Res<StarDisc>>,
+) {
+    let (Some(sun), Some(frame)) = (sun, frame) else {
+        return;
+    };
+    if roots.is_empty() {
+        return;
+    }
+    let to_sun = sun.direction().as_dvec3().normalize_or(DVec3::Y);
+    let radius = f64::from(planet_radius());
+    let air = (!crate::sky::airless())
+        .then(|| pbd_core::eclipse::Air::of_shell(radius, f64::from(crate::sky::shell_share())));
+    let star = disc.and_then(|d| d.0).unwrap_or_else(|| {
+        let d = pbd_core::system::System::star_from_home(sun.clock).length();
+        (pbd_core::system::STAR_RADIUS_M / d.max(pbd_core::system::STAR_RADIUS_M)).asin()
+    });
+    let cfg = crate::planet::terrain_config();
+    for (entity, at, had) in &roots {
+        let p = at.translation().as_dvec3() - frame.center;
+        let s = pbd_core::eclipse::sun_seen(p, radius, air.as_ref(), to_sun, star);
+        let now = SunSeen {
+            sun: Vec3::new(s[0] as f32, s[1] as f32, s[2] as f32),
+            city: if cfg.ecumenopolis.is_some() {
+                city_glow(p, radius, to_sun, cfg)
+            } else {
+                Vec3::ZERO
+            },
+        };
+        if had != Some(&now) {
+            // MEASUREMENT (`intro-cutscene` design 31): what it sees, each
+            // time it moves by a twentieth.
+            let step = |v: Vec3| (v * 20.0).round();
+            if had.is_none_or(|h| step(h.sun) != step(now.sun) || step(h.city) != step(now.city)) {
+                info!(
+                    "SUN_SEEN {entity}: sun ({:.2}, {:.2}, {:.2}) city ({:.3}, {:.3}, {:.3}) at {:.0} m",
+                    now.sun.x,
+                    now.sun.y,
+                    now.sun.z,
+                    now.city.x,
+                    now.city.y,
+                    now.city.z,
+                    p.length() - radius
+                );
+            }
+            commands.entity(entity).insert(now);
+        }
+    }
+}
+
+/// The glow a face turned down takes from a lit city under a point `p`
+/// (planet frame, m) over a world of radius `radius` covered by it, before
+/// its albedo (`intro-cutscene` design 31): among the walls their glow,
+/// over the roofs the city's as a glowing surface, and away from the world
+/// a glowing sphere's, `(R / d)^2` of it. By the night's share where it
+/// stands (the windows burn by it) and the share of city round the point
+/// under it (none over the sea).
+pub fn city_glow(
+    p: DVec3,
+    radius: f64,
+    to_sun: DVec3,
+    cfg: &pbd_core::planet_gen::TerrainConfig,
+) -> Vec3 {
+    let d = p.length();
+    if d <= 1.0 {
+        return Vec3::ZERO;
+    }
+    let up = p / d;
+    let e = up.dot(to_sun) as f32;
+    let t = ((e + 0.13) / 0.33).clamp(0.0, 1.0);
+    let night = 1.0 - t * t * (3.0 - 2.0 * t);
+    if night <= 0.0 {
+        return Vec3::ZERO;
+    }
+    let nadir = up.as_vec3();
+    let over = (d - radius) as f32 - pbd_core::ecumenopolis::ground_m(cfg, nadir);
+    // The city round the point under it, out as far as the craft is high
+    // (at least a lot or two): the share of 19 points (the one under it and
+    // two rings) over the sea, each eased over a metre either side of the
+    // shore so a coast passing under it moves the share without a step.
+    let reach = (over.max(40.0) / radius as f32).min(0.5);
+    let side = nadir.any_orthonormal_vector();
+    let other = nadir.cross(side);
+    let ring = |n: usize, r: f32| {
+        (0..n).map(move |k| {
+            let a = (k as f32 + 0.5 * (n % 12) as f32) * std::f32::consts::TAU / n as f32;
+            (nadir + (side * a.cos() + other * a.sin()) * r).normalize()
+        })
+    };
+    let dry = std::iter::once(nadir)
+        .chain(ring(6, 0.5 * reach))
+        .chain(ring(12, reach))
+        .map(|dir| {
+            let h = pbd_core::planet_gen::surface_altitude(cfg, dir) - cfg.sea_level_m;
+            let t = ((h + 1.0) / 2.0).clamp(0.0, 1.0);
+            t * t * (3.0 - 2.0 * t)
+        })
+        .sum::<f32>()
+        / 19.0;
+    let k = (over / (2.0 * CITY_ROOF_M)).clamp(0.0, 1.0);
+    let roofs = 1.0 + (CITY_ROOF_SHARE - 1.0) * k * k * (3.0 - 2.0 * k);
+    let sphere = (radius / d).powi(2).min(1.0) as f32;
+    CITY_WALL_GLOW * (roofs * sphere * night * dry)
 }
 
 /// Give back the rows of the meshes that are gone, and every so often the
@@ -916,18 +1141,23 @@ fn light_from_the_field(
         With<MeshMaterial3d<FieldLitMaterial>>,
     >,
     faded: Query<&Faded>,
+    sun_seen: Query<&SunSeen>,
     sky_light: Option<Res<crate::tone::SkyLight>>,
     carried: Option<Res<crate::carried_light::CarriedLights>>,
     mut rows: ResMut<FieldRows>,
     mut read: Local<(u32, std::collections::HashMap<Entity, Corners>)>,
     frame_count: Option<Res<crate::loading::FrameCount>>,
-    (time, build_view, crossed, assembling): (
+    (time, build_view, crossed, assembling, sealed, up_from): (
         Option<Res<Time>>,
         Option<Res<crate::build_view::BuildView>>,
         Query<&CrossFaded>,
         Query<&Assembling>,
+        Option<Res<SealedView>>,
+        Query<&ChildOf>,
     ),
+    moonlight: Option<Res<crate::moonlight::Moonlight>>,
 ) {
+    let sealed = sealed.is_some_and(|s| s.0);
     let now_s = time.map_or(0.0, |t| t.elapsed_secs());
     let sky_light = sky_light.map(|s| *s).unwrap_or_default();
     let centre = frame
@@ -960,6 +1190,9 @@ fn light_from_the_field(
             let tint = crate::sky::air_now().sun;
             Vec4::new(sway_clock, tint.x, tint.y, tint.z)
         },
+        moons: moonlight
+            .as_deref()
+            .map_or([Vec4::ZERO; 4], crate::moonlight::Moonlight::packed),
     };
     let key = match (&fine, &contact) {
         (Some(fine), Some(contact)) => (
@@ -994,8 +1227,17 @@ fn light_from_the_field(
         }
         let current = rows.rows[slot.row as usize];
         let (low, high) = world_bounds(transform, aabb);
+        // on its parent, or its parent's parent (a piece in a holder under a
+        // faded root: `intro-cutscene` design 29, a ruin's props)
         let gone = parent
-            .and_then(|p| faded.get(p.parent()).ok())
+            .and_then(|p| {
+                faded.get(p.parent()).ok().or_else(|| {
+                    up_from
+                        .get(p.parent())
+                        .ok()
+                        .and_then(|g| faded.get(g.parent()).ok())
+                })
+            })
             .map_or(0.0, |f| f.0.clamp(0.0, 1.0));
         let like_terrain = current.look.x > 0.5;
         let raw: [Vec3; 8] = std::array::from_fn(|i| {
@@ -1091,7 +1333,11 @@ fn light_from_the_field(
                 entry.from = None;
             }
         }
-        let (sky, block) = entry.shown(now_s);
+        let (sky, block) = if sealed {
+            ([Vec4::ZERO; 2], [Vec4::ZERO; 2])
+        } else {
+            entry.shown(now_s)
+        };
         if entry
             .from
             .is_some_and(|(since, ..)| light::bake_blend(now_s - since) >= 1.0)
@@ -1119,15 +1365,26 @@ fn light_from_the_field(
             build: parent
                 .and_then(|p| assembling.get(p.parent()).ok())
                 .map_or(Vec4::ZERO, |a| a.packed()),
+            // sealed (`SealedView`): no star and no city reach it either
+            aloft: slot
+                .aloft
+                .filter(|_| !sealed)
+                .and_then(|root| sun_seen.get(root).ok())
+                .map_or([Vec4::ZERO; 2], |s| [s.sun.extend(1.0), s.city.extend(0.0)]),
         };
         row.look.y = share.map_or(1.0, |s| s.sky);
-        row.look.z = share.map_or(0.0, |s| s.bounce);
+        row.look.z = if sealed {
+            SEALED_LOOK_Z
+        } else {
+            share.map_or(0.0, |s| s.bounce)
+        };
         let moved = (current.low - row.low).abs().max_element() > 1e-3
             || current.look != row.look
             || current.fade != row.fade
             || current.swim != row.swim
             || current.tint != row.tint
             || current.build != row.build
+            || current.aloft != row.aloft
             || (current.high - row.high).abs().max_element() > 1e-3
             || (0..2).any(|k| {
                 (current.sky[k] - row.sky[k]).abs().max_element() > 1e-3
@@ -1144,8 +1401,12 @@ fn light_from_the_field(
             continue;
         };
         let current = rows.rows[row as usize];
+        let mut look = current.look;
+        // a part's own look carries no room's bounce (as `take_the_field`
+        // set it); sealed, no daylight
+        look.z = if sealed { SEALED_LOOK_Z } else { 0.0 };
         let next = FieldRow {
-            look: current.look,
+            look,
             lights: current.lights,
             swim: swimmer.map_or(Vec4::ZERO, |s| s.wave),
             tint: swimmer.map_or(Vec4::ZERO, |s| s.tint),
@@ -1792,6 +2053,7 @@ fn fill_follows_the_day(
     frame: Option<Res<crate::planet::PlanetRenderFrame>>,
     cameras: Query<(&Camera, &GlobalTransform, Option<&bevy::camera::Exposure>), With<Camera3d>>,
     ambient: Option<ResMut<GlobalAmbientLight>>,
+    sealed: Option<Res<SealedView>>,
 ) {
     let (Some(sun), Some(frame), Some(mut ambient)) = (sun, frame, ambient) else {
         return;
@@ -1800,7 +2062,12 @@ fn fill_follows_the_day(
         return;
     };
     let up = (at.translation().as_dvec3() - frame.center).as_vec3();
-    let fill = light::sky_fill(1.0, sun.clock.daylight(up));
+    // in a sealed room no sky reaches (`SealedView`)
+    let fill = if sealed.is_some_and(|s| s.0) {
+        0.0
+    } else {
+        light::sky_fill(1.0, sun.clock.daylight(up))
+    };
     let [r, g, b] = light::SKY_FILL;
     let brightness = fill / exposure.copied().unwrap_or_default().exposure();
     if (ambient.brightness - brightness).abs() > 1e-3 * brightness.max(1.0) {
@@ -2041,6 +2308,90 @@ mod tests {
         assert_eq!(fade(&world, wall).y, 1.0);
     }
 
+    /// Over a world (`intro-cutscene` design 31): an `Aloft` root's meshes
+    /// carry what it sees of the sun, and a ground mesh's row is as it was,
+    /// zeros, so the shader takes the ground's path for it.
+    #[test]
+    fn a_root_over_a_world_carries_its_sun_and_the_ground_does_not() {
+        let mut world = World::new();
+        let mut standard = Assets::<StandardMaterial>::default();
+        let hull = standard.add(StandardMaterial::default());
+        world.insert_resource(standard);
+        world.insert_resource(Assets::<FieldLitMaterial>::default());
+        let mut buffers = Assets::<ShaderStorageBuffer>::default();
+        let rows = FieldRows::new(&mut buffers);
+        world.insert_resource(buffers);
+        world.insert_resource(rows);
+        world.insert_resource(crate::planet::shadow::SunShadowMaps {
+            map: Handle::default(),
+            cascades: Handle::default(),
+        });
+        // The sun along +X; the planet at the origin of the render frame.
+        let sun = crate::sky::Sun {
+            running: false,
+            ..default()
+        };
+        let toward = sun.direction();
+        world.insert_resource(sun);
+        world.insert_resource(crate::planet::PlanetRenderFrame::default());
+        let r = planet_radius();
+        let spawn_root = |world: &mut World, at: Vec3, over: bool| {
+            let mut root = world.spawn((
+                LitByField,
+                LitLikeTerrain,
+                Transform::from_translation(at),
+                GlobalTransform::from_translation(at),
+            ));
+            if over {
+                root.insert(Aloft);
+            }
+            let root = root.id();
+            let e = world
+                .spawn((
+                    MeshMaterial3d(hull.clone()),
+                    Transform::default(),
+                    GlobalTransform::from_translation(at),
+                ))
+                .id();
+            world.entity_mut(root).add_child(e);
+            e
+        };
+        // over the day side: full sun; behind the planet: its umbra
+        let day = spawn_root(&mut world, toward * (r * 1.5), true);
+        let night = spawn_root(&mut world, -toward * (r * 2.0), true);
+        let ground = spawn_root(&mut world, toward * (r + 2.0), false);
+        let mut see = IntoSystem::into_system(see_the_sun);
+        see.initialize(&mut world);
+        see.run((), &mut world).unwrap();
+        world.flush();
+        let mut take = IntoSystem::into_system(take_the_field);
+        take.initialize(&mut world);
+        take.run((), &mut world).unwrap();
+        world.flush();
+        let mut lit = IntoSystem::into_system(light_from_the_field);
+        lit.initialize(&mut world);
+        lit.run((), &mut world).unwrap();
+        let rows = world.resource::<FieldRows>();
+        let aloft = |e| rows.row(e).expect("a row").aloft;
+        assert_eq!(aloft(day)[0].w, 1.0);
+        assert!(
+            aloft(day)[0].truncate().min_element() > 0.99,
+            "{:?}",
+            aloft(day)
+        );
+        assert_eq!(aloft(night)[0].w, 1.0);
+        assert!(
+            aloft(night)[0].truncate().max_element() < 1e-3,
+            "{:?}",
+            aloft(night)
+        );
+        assert_eq!(
+            aloft(ground),
+            [Vec4::ZERO; 2],
+            "the ground's row is as it was"
+        );
+    }
+
     /// A fading town is drawn through the terrain's own mask
     /// (`cities-in-the-world` slice 4a), so the two dissolve alike.
     #[test]
@@ -2059,7 +2410,10 @@ mod tests {
         // `hammers` design 0: a struck piece is cut by its noise against the
         // share shown, from the row's twelfth vec4.
         assert!(town.contains("if noise > field.build.x {"));
-        assert!(town.contains("    build: vec4<f32>,\n}"));
+        assert!(town.contains("    build: vec4<f32>,\n"));
+        // `intro-cutscene` design 31: over a world, the thirteenth and
+        // fourteenth.
+        assert!(town.contains("    aloft: array<vec4<f32>, 2>,\n}"));
         assert_eq!(
             Assembling {
                 shown: 1.5,
@@ -2105,13 +2459,15 @@ mod tests {
             "    return 1.0 - clamp(daylight, 0.0, 1.0) * clamp(sky, 0.0, 1.0);".to_string(),
             // ... over a town's piece by its room's share of the sky too.
             "* lamp_share(sky * field.look.y, daylight);".to_string(),
-            "let daylight = smoothstep(-0.13, 0.20, elevation);".to_string(),
+            "let daylight = select(smoothstep(-0.13, 0.20, elevation), 0.0, field.look.z < -0.5);".to_string(),
             // `sun-shadows` decision 5: the sun ends at the horizon, the
             // terrain's own curve for its direct term.
             "let sunlight = smoothstep(-0.0145, 0.02, elevation);".to_string(),
             // Decision 14 and `sun-shadows` decision 4: the sun only where it
-            // is up, the sky reaches and the cascades see it.
-            "let sun_up = sunlight * sky * shadow;".to_string(),
+            // is up, the sky reaches and the cascades see it; per channel
+            // since `intro-cutscene` design 31, the ground's `seen` the same
+            // `sunlight` in each.
+            "let sun_up = seen * sky * shadow;".to_string(),
             // `sun-shadows` decision 7: a town is lit as the terrain is, by
             // its numbers.
             "const SUN_TINT: vec3<f32> = vec3<f32>(1.12, 1.03, 0.87);".to_string(),
@@ -2126,7 +2482,10 @@ mod tests {
             ),
             "var ambient = base * SKY_FILL * max(AMBIENT_FLOOR, mix(NIGHT_FILL, 1.0, daylight) * sky);"
                 .to_string(),
-            "out.color.rgb * sun_up + ambient * (1.0 - sun_up) + mirrored + lamp".to_string(),
+            // per channel since `intro-cutscene` design 31: the ground's is
+            // the same scalar in all three
+            "out.color.rgb * sun_up + ambient * (vec3(1.0) - sun_up) + mirrored + lamp".to_string(),
+            "let seen = select(vec3<f32>(sunlight), field.aloft[0].xyz, aloft);".to_string(),
             // `crab-breeze-lessons` rank 2: a mesh's own row, found by its
             // tag, and what every mesh reads alike.
             "@binding(104) var<storage, read> rows: array<Field>;".to_string(),

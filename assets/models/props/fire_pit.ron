@@ -1,0 +1,10 @@
+// The intro cutscene's fire pit (tools/art/fire_pit_model.py): each mesh's
+// name in fire_pit.glb, its part (pit lit as the ground, coals and flame
+// drawn unlit), its settlement texture and its top, metres. Written by
+// the script; do not edit.
+[
+    (model: "fire_pit_stones", part: "pit", texture: "scree", glow: None, height_m: 0.179),
+    (model: "fire_pit_coals", part: "coals", texture: "embers", glow: None, height_m: 0.075),
+    (model: "fire_pit_logs", part: "pit", texture: "bark", glow: None, height_m: 0.255),
+    (model: "fire_pit_flame", part: "flame", texture: "forgefire", glow: None, height_m: 0.840),
+]

@@ -813,6 +813,256 @@ what the plan left open:
   the aerial view as the shipyard is; a refused hangar shows its reason
   and no ghost.
 
+### 14. A ship's blocks change in a shipyard; out of one it is only broken, ten times harder (the owner, 2026-12-03)
+
+The owner, 2026-12-03, in order (relayed by the coordinator):
+1. "ship blocks cannot be changed once its laid. A ship can be broken, but
+   it takes much longer to do than a regular wooden block";
+2. told that "laid" meant pressing Lay down: "then what I said was false";
+3. "yes you can modify blocks on the ship ANYTIME it is in DOCK";
+4. "right, and blocks on ships should be aboutg 10x stronger , which means
+   an axe would take 10x more effort to break it than wood planks";
+5. "thisis only outside of a dock though";
+6. "on docks it is normal strength" and "by dock I mean shipyard";
+7. on a hull overhanging the quay: "it should not, that would require a
+   bigger yard".
+
+So the first rule is withdrawn and the rule is:
+
+1. **In a shipyard, a ship's blocks change freely.** A ship whose middle
+   stands over a finished shipyard's basin (the site's laid basin cells:
+   `Shipyards`, kept with the keel blocks) is in the shipyard, on the keel blocks or afloat in the flooded dock, gate open
+   or shut. There its blocks are placed and broken at normal strength:
+   a cell breaks in a wooden block's time with the tool in hand (the wood
+   row of `dig.ron`, the row a plank-built block such as a chest is on),
+   and a ship block's good in hand is placed into the empty cell the eye
+   ray crossed just before the ship. A placement must keep the ship valid:
+   the cell is empty, it touches one of the ship's cells (side, above or
+   below), and no builder check fails afterwards that passed before (a
+   damaged ship can still be mended block by block). A refused placement
+   says why ("That cell is taken", "Must touch the ship", or the check's
+   own words).
+   **A ship fits its yard's basin.** The builder's dock check (10 cells
+   by 5 rows by 7 layers of draft, the shipyard preset's basin) was a
+   warning on the M23 page; now Lay down refuses a design too big for the
+   basin, and a placement that would take a ship past it is refused, both
+   "Too big for this yard" (`ship.lay.too-big`). A bigger ship needs a
+   bigger yard: a larger shipyard preset is future work, not built here.
+2. **Out of a shipyard** (at sea, on a river or a lake) nothing is placed
+   ("Change ship blocks in a shipyard"), and a block breaks in
+   `breaking.time_factor` times a wooden block's time with the same tool:
+   **10** in `ships.ron`, the owner's number. A stone axe takes 0.6 s on a
+   wooden block and 6 s on a ship's block at sea. Bare hands break neither.
+   A ship brought back into a shipyard changes freely again.
+3. **What a break yields.** The block's own good (`ship-<block>`), one, to
+   the pack (recommendation taken, ask only with screenshots): what
+   lay-down took for that cell comes back. With no room in the pack the
+   block stays ("No room in the pack").
+4. **The record.** Each change is written at once through the durable path
+   lay-down uses (`WorldSave::snapshot_ships`, the pack's line with it),
+   and kept in the record's `edits` list: the cell, its block, placed or
+   broken, and the author's token (`@p` for the single player,
+   `records::Author`), skipped when empty so an older ships file reads and
+   writes as it did.
+5. **The hull after a change.** The ship is solved again from its cells
+   (`hydro::solve`, the builder's compartments rule) and its float rebuilt
+   about the same reference point and motion: a hole at or below the
+   waterline opens its compartment to the sea, that compartment floods
+   and the ship sits deeper; if the cells left cannot hold its weight it
+   sinks to the bottom and rests there by the ground contact (decision
+   12), its record kept. No slow flooding (kept simple). Its cells are
+   drawn again and its deck re-cut for the walker.
+6. **The last cell.** Breaking it removes the ship's record and entity;
+   the helm, if held, is let go.
+7. **The ray.** It meets a ship before the ground behind it, so a click on
+   a hull never digs or places the terrain on its far side. A ship block's
+   good in the hotbar's held slot places on a click whatever tool is in
+   the tool slot; otherwise the tool breaks (recommendation taken, ask
+   only with screenshots). A ship is in a shipyard when its centre of
+   mass stands over one of a finished shipyard's basin cells. Which cell the
+   ray meets, the times, the placement rule and the record's edits are
+   core (`hex_ship::breaking`), one rule for a client and a server.
+
+Proof in the cloud: core tests that a ship block takes a wooden block's
+time in a shipyard and ten times it out of one for every tool and tier
+(and hands refused), the ray's nearest cell and the empty one before it,
+placement refused out of a shipyard, on a taken cell, off the ship and on
+a failing check, a hole under the waterline flooding its compartment, the
+last cell leaving no ship, and the record's edits round-tripping. App tests
+that a shipyard's footprint holds a ship on its keel blocks and not one at
+sea, that a block is placed in the shipyard, refused at sea and placed
+again back in the shipyard, each written at once; that holding an axe on a
+ship's block out of a shipyard breaks it at ten times a wooden block's
+time and in one at a wooden block's; and that breaking keeps the record
+through a reload and the last cell removes the ship.
+
+### 15. The aircraft parts, the hangar bench and the assembly screen (tasks 8.2 to 8.5)
+
+The owner, 2026-12-03 (relayed by the coordinator): "continue with aircraft
+stuff". Decision 9's two hangar screens on the finished hangars of
+decision 13. Where decisions 4, 9 and 13 leave a point open, or the M24
+page has moved on from them, it is settled here; every point is a
+recommendation taken (ask only with screenshots) unless quoted.
+
+1. **The page is the reference.** `assets/config/aircraft.ron` is the M24
+   page's part table (`MOD` and `AMOD`), its grids (13 by 11 cells of 1 m,
+   nose to +x, centre row 5; 18 by 7 cells of 2 m, centre row 3), its five
+   plane presets and two airships, and its constants at the game's g
+   (25 m/s^2): air 1.225 kg/m^3, `CLMAX` 1.8, 3 m^2 a wing cell, a runway
+   stall of 32 m/s, a bay door of 12 m; helium 0.17 and hydrogen 0.09
+   kg/m^3, a fill of 0.7, a scale height of 3300 m and the airship shed's
+   door of 20 by 16 m. Decision 4's first numbers (CLmax 1.4, 1 m^2 a wing
+   cell, 45 m/s) are the page's earlier ones, retuned on it since ("chibi
+   planes fly like toys"); the page wins. `pbd_core::vehicle::aircraft`
+   ports its `stats` and `checks` (`plane`) and its `airshipStats` and
+   `airshipChecks` (`airship`), each check a typed result whose words are
+   in the locale file (`aircraft.check.*`), as the ship builder's are. The
+   tests hold every preset to the page's numbers (mass, centre of mass,
+   stall, hover margin, top speed, range, width; envelope, lift, free lift,
+   ceiling for both gases), every preset passing, and a failing case for
+   each check.
+2. **The bay's door.** The page's 12 m door is the plane check, and its
+   20 by 16 m shed door the airship's. The game's hangar opens 6 cells
+   (about 17 m) and its leaves stand 5.15 m, wider than the page's door,
+   so the page's check is the tighter one and stays (the chibi planes stand
+   under 4 m).
+3. **The aircraft record.** `aircraft::record`: an `AircraftRecord` with
+   its stable id, the part set's version, the kind (plane or airship), its
+   grid as `(x, y, part)` cells, the gas for an airship, its livery (base
+   and trim colour names from the page's nine paints, a shark mouth, a nose
+   number, a roundel; a preset's own livery, else the page's default teal
+   and sunny), its frame and pose (body-relative f64, as a ship's), its
+   fuel (kg, full when rolled out) and damage (0 to 1), and its owner. The
+   world's aircraft are their own file in the save, `aircraft.ron` beside
+   the ships', written whole through `WorldSave::snapshot_aircraft` (the
+   ships' durable path); a save from before aircraft has none and reads as
+   none. A per-piece paint brush (decision 4) is not in this step; the
+   record has room for it (`paint`, empty).
+4. **The part goods.** Each of the 21 parts is a good, `part-<name>` as
+   `aircraft.ron` names it, appended to `goods::GOODS`. Stack **16**, not
+   decision 9's 1: Sharky alone is 16 wing cells, and a pack of single
+   parts could not carry one plane. Their 16 px icons are reduced from the
+   page's own 32 px part icons (`tools/art/hangar_art.py`'s, in the
+   livery's base colour) by `tools/art/aircraft_part_icons.py`, which takes
+   the most common colour of each 2 by 2 block and redraws the UI icons'
+   1 px outline round the result.
+5. **What a part costs.** The page's costs, in goods the game makes:
+   steel ingot, glass, cloth, planks, copper ingot and bronze ingot as
+   named; the page's "alloy plate" is the rolling mill's **steel plate**
+   (the owner: "Steel is an alloy between iron and coal"); its "circuit"
+   is `advanced-smelting`'s **control board** and its "polymer" that
+   change's **rubber**. Those two are brought forward from
+   `advanced-smelting` design 3's table, by its recipes and on stations
+   already built, so nothing is a stand-in (the owner: "Do not sub"):
+   rubber is 1 tar and 1 leather at the tar kiln, a control board is 2
+   copper wire and 1 steel plate at the workbench. Each part is one
+   recipe at the hangar bench, taking a few seconds of world time as the
+   workbench's do.
+6. **The hangar bench is the hangar's bench piece.** Decision 13 made the
+   bench a piece of the hangar (`Part::HangarBench`, baked), so decision
+   9's placed block is not built. The station is a `STATIONS` row,
+   `hangar-bench`, with no block; its queue is a station record at the
+   bench piece's cell under the layer `station::YARD_BENCH_LAYER`
+   (`u16::MAX - 1`, which no ground layer reaches), so the generic bench
+   panel, its queue and its saved line are the workbench's. F on the bench
+   of a finished hangar or airship hangar opens its parts panel; on one
+   not yet finished it says "Finish the hangar first" (`hangar.unfinished`).
+7. **The assembly screen** (Screen `Hangar`), opened from the parts
+   panel's Assemble plaque and back with its Parts plaque:
+   - the plane grid, 13 by 11 buttons, nose to the right; a click lays
+     the chosen part, again clears it;
+   - the design cycled through empty and the five presets;
+   - the palette: the 15 plane parts with the pack's count of each;
+   - the checks, failing first, in words from the locale file; the bill's
+     shortfall; Roll out with its refusal under it.
+   **Roll out** (`aircraft::roll::check`): refused, in this order, when the
+   hangar is not finished, a craft already stands on its apron, the design
+   fails a check (the first failing one named), or the pack is short of a
+   part (the first, with how many). Allowed, it takes the parts and writes
+   the record in one step through the durable path; if the write fails the
+   parts go back. The record's pose is the apron's middle at the floor's
+   ground, nose out of the doors, upright on the planet's up, at rest.
+8. **Not in this step.** Drawing the aircraft in the world and flying it
+   (task 6.2, the foil model), painting it, and airships at the airship
+   hangar's bench: the airship's numbers and checks are ported and tested,
+   but there is no lifting gas in the game yet (hydrogen waits on the
+   electrolyser, `advanced-smelting` 2.3), so the airship grid comes with
+   the gas. A rolled-out aircraft is a saved record parked on its apron
+   until then.
+
+Proof in the cloud: core tests of the presets against the page, a failing
+case per check, the record's round trip and an older save's none, the
+roll-out's refusals in order and its bill; app tests that F on a finished
+hangar's bench opens the parts panel and on an unfinished one says why,
+that a part is made at the bench, and that a preset rolls out (the parts
+gone, the record saved and back after a reload) while a failing design and
+a short pack are refused; the goods, icons, recipes and locale tests. How
+the screens look and the panel's feel are the desktop session's playtest.
+
+### 16. The dock's water: flooded gradually, pumped out by hand or by a mill (the owner, 2026-12-03)
+
+The owner, 2026-12-03 (relayed by the coordinator): "water must fill before
+the doors open, so we should have a system that gradually lets water in, and
+before a ship can be built the player must pump water out, or use some kind
+of mechanical power (windmill or watermill) to pump out water". And on how
+that power reaches the pump: the mill's power is carried to it by wooden
+shafts and gearboxes, Timberborn-style, and a windmill turns to face the
+wind. Those are written up and mocked up in `early-power` (design 15, M20's Shafts tab), not here.
+
+Decision 11 had the sluices let the sea in by the water rule's own flow (all
+of it in a few seconds) and the pump drain the basin for free at
+`pump_cells_per_s`. Now:
+
+1. **Flooding is metered.** Flood opens the gate's sluices, but the gate
+   still holds the water rule's flow; the sluices let in `fill_cells_per_s`
+   cells a second (`blueprints.ron`, **5.0**: the 350-cell basin in about
+   70 s), the lowest dry basin cell first, in key order within a layer
+   (`dock::fill`), each written as water and journaled under the yard's
+   author, as the pump's cells are. Only an open gate passes the rule's own
+   flow (`Works::passes`, now Open alone). Recommendation taken (ask only
+   with screenshots): the rate, and filling from the floor.
+2. **The gate opens only on a full basin**, level with the sea, else
+   "Flood the dock first" (`dock.refused.flood_first`). This was already
+   the rule; with metered flooding it now takes the fill's time.
+3. **Draining needs work.** Drain still sets the works; the pump takes
+   cells only while something works it (`dock::PumpDrive`):
+   - **a hand at the pump**: the pump house panel open and the use key (F)
+     or its Pump plaque held, at `hand_pump_cells_per_s` (**1.5**, about
+     4 min for the basin);
+   - **mechanical power**: a source's share, 0 to 1, at `pump_cells_per_s`
+     times the share (**4.0** at the whole share, about 90 s);
+   - with both, the faster (`dock::pump_rate`); with neither, nothing
+     drains and the panel says "Needs power or a hand at the pump"
+     (`dock.needs_work`, `dock::needs_work`).
+   Recommendation taken (ask only with screenshots): the two rates, the
+   faster of the two rather than their sum, and the hand being the panel
+   held open rather than a separate handle piece.
+4. **Lay down still needs a dry dock** ("Drain the dock first",
+   `ship.lay.not-dry`): unchanged, so a ship cannot be built until the
+   basin has been pumped out.
+5. **The power input is a small interface.** The app's `DockDrives` holds,
+   per shipyard site, whether a hand is at the pump and a mechanical share
+   (`set_share`). The existing power network (`early-power`'s electric
+   lines) has no link to the pump house, and wiring one would build what the
+   shafts are about to replace, so nothing feeds the share today: hand
+   pumping is the game's only way to drain until the shafts land. The
+   shafts and gearboxes of `early-power` will connect to the pump house by
+   setting its share; the powered path is proved through the interface.
+6. **Saves.** No `Works` variant is renamed; the dock's record is
+   unchanged. The new rates are yard preset fields (data, not save), each
+   `serde`-defaulted and validated above zero on a shipyard. A save left
+   flooding under the old rule simply keeps filling at the metered rate.
+
+Proof in the cloud: core tests that Flood brings nothing in by the rule
+alone, fills at its rate from the floor, refuses the gate part full and
+stops at the sea's level; that the pump's rate is none with nothing, the
+hand's by hand, the powered rate by its share, the faster of both, and that
+the panel's words come only when told to drain with water left and nothing
+working it; app tests that the sluices fill the basin under the yard's
+author and the pump drains nothing alone, by hand at its rate and through a
+mill's share at its rate. How the fill and the pumping look and feel is the
+desktop session's playtest.
+
 ## Risks
 
 - **Hex hulls are blocky.** A hull of whole 2.833 m cells cannot curve, so a

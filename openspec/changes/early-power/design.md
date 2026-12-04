@@ -135,7 +135,9 @@ New goods and blocks are proposals; every input is a good the game has.
   a grinder set on its floor (one at a time). It is never on a line in this
   tier: electric wind is M20's turbine, tier II.
 - **Footprint**: 1 cell, 4 layers tall, a timber tower on a fieldstone foot,
-  four sails 9 m across that turn to face the wind.
+  four sails 9 m across that turn to face the wind. **Changed 2026-12-03
+  (design 15.1):** the sails face where the player sets them, and the
+  wind's direction counts.
 - **On a rise**, M20's turbine rule: the cell stands 2 layers above every
   cell within 3, and the sails are clear of trees within 2 cells. Placing
   elsewhere is refused with "Needs higher ground" or "Trees in the way".
@@ -304,7 +306,9 @@ The mockup is M20's EARLY GRID tab (`docs/mockups/industry.html#early-grid`).
   into it or set on its floor, and nothing further away. The windmill's
   shaft turns its millstones, or one machine set on its floor (decision 4).
   A shaft is never carried by a line, and there is no line shaft between
-  buildings in this tier.
+  buildings in this tier. **Changed 2026-12-03 (design 15):** shafts and
+  gearboxes now carry a mill's turning between buildings, on a shaft network
+  of their own; still never on the electric line.
 - **Electric power** is the water mill's dynamo, carried by the line to
   appliances on it. Only the water mill makes electricity in this tier.
 - Both use the same share rule (13.4), so a slow wind and a low river read
@@ -539,6 +543,325 @@ phase 5, mass transportation. CLAUDE.md's roadmap puts coal and oil in phase
 6 (the age of flight and industry); the main session updates CLAUDE.md, and
 M20's power ladder (`industry-tiers`) follows whichever it settles on.
 
+### 15. Shafts, gearboxes and a windmill that faces the wind (owner, 2026-12-03)
+
+The owner, 2026-12-03, verbatim, with two Timberborn screenshots (wooden
+gear boxes on stilts joined by wooden shafts, and a water wheel): "timber
+born has these gear + wood tube that transfers energy, we could use
+something like this to transfer energy to water pumps", then "windmills
+subject to wind currents /speed/direction", then "yea, windmills can be
+rotated for max efficiency". The context is the shipyard's dry dock
+(`vehicle-yards`), which is now pumped out by hand or by mechanical power
+from a windmill or a water mill.
+
+What is the owner's: shafts and gear boxes carry a mill's turning to a
+pump; the windmill's output depends on the wind's speed and direction; the
+windmill can be turned to face the wind. **Everything else in this section
+is recommendation taken (ask only with screenshots)**: the numbers, the
+hex rules, the keys, the recipes, the loss and the cap. The mockup is M20's
+SHAFTS tab (`docs/mockups/industry.html#shafts`), where the owner judges it.
+
+This **replaces the last sentence of 13.1** ("A shaft is never carried by a
+line, and there is no line shaft between buildings in this tier"): shaft
+power now travels between buildings, on its own network of shafts and
+gearboxes. It is still never carried by the electric line, and a shaft
+network and a line network never join (the water mill's clutch, 15.4, is the
+one place the two meet, and it picks one).
+
+#### 15.1 The windmill faces a way
+
+- **Facing** is a stored setting of the windmill: one of **twelve** ways,
+  `facing` in twelfths of a turn from the cell's side 0 (the six sides of its
+  cell and the six corners between them), so the worst a turned mill can be
+  off the wind is 15 degrees (cos 15 = 0.966).
+- **Placing.** The ghost's sails face the way the player looks, snapped to
+  the nearest twelfth, so a player aims it by looking into the wind; Shift
+  and the mouse wheel turn the ghost a twelfth at a time, as the wheel turns
+  a stair or a blueprint's ghost in build mode (`building-planner` design 5).
+  The brief's R and Shift+R are not used: R is the walk-or-fly key
+  (`controls.rs`), and the game turns a ghost with the wheel already.
+- **Turning it after.** The windmill's panel (F at the mill) gets a row
+  `Facing` with two buttons, turn left and turn right, a twelfth each: the
+  cap turns on its curb, as a tower mill's cap is turned by its tail pole.
+  Each turn is one `power-mill` record line through the durable path,
+  naming the player. The turn takes `turn_s` (2.0 s) of world time, during
+  which the sails stand; nothing else changes. The same row shows where the
+  wind is from and the facing share (15.2).
+- **Old windmills.** A windmill set before this change has no facing in its
+  record. It keeps the rule it was built with (sails that turn themselves to
+  the wind, facing share 1) until a player first turns it in its panel,
+  which writes a facing and from then on it is faced. No save changes and
+  no mill a player built stops (CLAUDE.md, "Saved games survive every
+  change").
+- **Later, not this change:** a **tail vane** fitted to a windmill that
+  turns its cap to the wind by itself, a twelfth at a time when the mean
+  wind has moved past the next twelfth; a fitting (`power-fit`, `vane`)
+  with its own recipe. Noted here so the facing record leaves room for it.
+
+#### 15.2 The wind's direction, and the facing share
+
+- **The wind already has a direction.** `pbd_core::wind::wind_at` returns a
+  vector: the atmosphere's surface wind (`atmosphere`, one deterministic
+  simulation with trade winds, a jet and moving storms, stepped once a
+  second), sheared with height, with gusts. Its direction turns slowly with
+  the weather systems and swings in a storm. Nothing needs adding to the
+  weather model: the windmill reads the direction it already has, the same on
+  every machine. If a playtest finds a place where the wind never turns,
+  that is the climate, not a bug (a trade-wind coast is a good place for a
+  mill).
+- **Two means.** The windmill keeps its minute mean of the wind's speed (as
+  built, 13.4) and adds a minute mean of the wind's level vector (its
+  component along the ground, in the mill cell's own east and north), both
+  over `wind_mean_s` (60 s). The speed mean gives the wind share as today;
+  the vector mean gives the direction the wind is **from**.
+- **The facing share** is `max(0, cos(a))` raised to `facing_exponent`
+  (1.0), where `a` is the angle between the way the sails face and the way
+  the mean wind comes from. Head on it is 1; 60 degrees off, 0.5; side on
+  (90 degrees) or from behind, 0: the sails stand.
+- **The windmill's share** is `wind share * facing share`, in twentieths
+  (`share_steps`). It drives its own stones and a grinder on its floor as
+  today (decision 4, "The windmill's floor"), and its worth on a shaft
+  network is `shaft_kw * wind share * facing share` (3.0 kW at best).
+- In calm air (a mean vector shorter than `cut_in_m_s`) the direction is
+  undefined and the share is 0 anyway (below cut in).
+
+#### 15.3 Shafts and gearboxes on the hex grid
+
+- **A shaft** is a block: a wooden shaft through one cell, at one layer.
+  It runs straight along one of its cell's **three axes** (a pair of
+  opposite sides: 0 and 3, 1 and 4, 2 and 5), or **up** through the cell
+  (a vertical shaft, joining the layer above and below). So a level run
+  goes cell to cell along one of the six neighbour directions, centre to
+  centre (2.833 m a cell); a run that turns needs a gearbox. Stored as
+  `(cell, layer, axis 0..3)`; placing takes the axis nearest the player's
+  view (or up when looking up or down), and the wheel turns the ghost to the
+  next axis.
+- **Pentagons.** The twelve pentagon cells have no opposite sides, so a
+  level shaft cannot be set in one ("Needs a gearbox here"); a gearbox
+  can, joining any of its five sides.
+- **A gearbox** is a block. It joins whatever meets any of its six sides on
+  its layer, and a vertical shaft above or below it. It is how a run turns
+  to another hex direction, goes up or down a layer, or splits to two
+  consumers.
+- **How a gearbox looks and turns (2026-12-03, on the owner's notes on the
+  mockup).** The owner: "I dont really understand how these gears work
+  visually", then "the problem is that I can see, and they are
+  intersecting", then "ideal gear setup: gears arranged in a hexagon
+  pattern", then, on whether every side gets a gear, "just one attached to
+  the shaft". Read as follows (the layout below is this reading;
+  recommendation taken, ask only with screenshots, where it adds to those
+  words):
+  - **A hexagon round the cell.** A **crown wheel** lies flat in the middle
+    on an upright axle (a vertical shaft, up or down, goes through its hub).
+    Round its rim, a **pinion** faces each side **that has a shaft attached**
+    (the owner's answer: no gear on a side with no shaft), on a short stub
+    axle out through that side. Seen from above, the pinions sit 60 degrees
+    apart, a hexagon like the cell's. Every pinion meshes the crown only;
+    pinions never touch each other. A turn is shaft, pinion, crown, pinion,
+    shaft; a split is one pinion driving the crown and the crown driving the
+    rest.
+  - **Gears that mesh, never pass through each other.** They are bevel
+    gears whose cones share their apex at the cell's centre, at shaft
+    height: the crown's half-angle and a pinion's add up to 90 degrees, and
+    their pitch radii are in the ratio of their cogs (36 and 12 in the
+    mockup), so the pitch cones touch along one line. A cog's height is set
+    across that line with a 0.01 m clearance, a cog is narrower than a gap,
+    and each pinion is phased so a cog of one sits in a gap of the other;
+    with 36 cogs the six sides are 6 cogs apart, so one phase of the crown
+    suits every side. Speeds are in the ratio of the cogs (a pinion turns 3
+    times for the crown's once), so every shaft on the box turns at one
+    speed and they stay meshed.
+  - **The frame is the tower** (owner, 2026-12-04, on the first mockup's
+    tall hexagonal frame: "This structure made sense. But the gears didn't
+    connect"; on the low ring that replaced it: "The gear makes sense but now
+    the structure doesnt"): six corner posts from the ground to a boarded lid
+    under a shingle cap, a boarded deck below the shafts on which the crown's
+    upright axle stands in a step bearing, open on every side so the gears
+    show from the side and from above at an angle. A side with a shaft has a
+    rail between its two posts and a notched pillow block on it: the shaft
+    comes in through the middle of the opening, square to it, lies in the
+    block and ends in its pinion; it never meets a post.
+  - **Up and down: the drop (2026-12-04).** The owner: "Is there like an
+    elevation transfer?", then, on the plan, "Sounds good". A gearbox's crown
+    wheel stands on an upright axle, and that axle is the vertical shaft: two
+    gearboxes stacked in one cell, two layers apart or more, are joined by it.
+    The upper one's shaft goes down through a bearing in its deck (a hole and
+    a collar), past a collar on beams where its lid would be, and stands on
+    the lower crown's hub; both crowns turn with it, at one speed. The drop
+    counts its layers as shaft cells and each gearbox costs its 3% (15.5).
+    Its supports are the two towers, a bearing at most every 2 layers
+    (`span_cells`). Recommendation taken (ask only with screenshots) for the
+    layout; the owner's words are the elevation transfer.
+  - **The mockup lets the owner build it** (owner, 2026-12-04: "Show mockup.
+    Let me place pieces down"): M20's Shafts tab has a build mode with the
+    rules of 15.3 and 15.4 (a level shaft on one of three axes, a turn or a
+    height change through a gearbox, "Needs a support" past 2 cells, a pump
+    house by the dock taking its shaft 1 to 3 layers up, a windmill in twelve
+    facings), and derives the networks from what is placed, as the game
+    would. Its bare water wheel (the mill's wheel without house or dynamo,
+    shaft only, 6 kW) is a recommendation taken.
+  - **Loss and recipe unchanged** (3% a gearbox, 15.5; 2 wooden gears and an
+    axle). The baked model (task 5.10) is this layout, with a pinion added
+    or taken away as shafts are joined or broken.
+  - **Checked in the mockup**: the page runs a check (to the console) that
+    no gear, axle, shaft, beam or post passes through another, and that
+    each pair keeps a cog in a gap at seven phases of its turn, and that the
+    gears clear the tower's deck, step bearing, lid, posts and rails; it
+    reports none.
+- **What joins.** A shaft joins the two cells along its axis (the two layers
+  for up); a gearbox joins all eight of its faces; a source or a consumer
+  has **one shaft socket**, a side of its cell named by its record (a
+  windmill's is under it, through a gearbox at its foot or a vertical shaft
+  down its tower; a water mill's is the landward end of its wheel's axle;
+  the pump house's and a station's is the side the shaft meets). Two pieces
+  join only if each reaches the other.
+- **Supports.** A shaft must rest on something within `span_cells` (2)
+  along its run: a solid block under a shaft cell, a **trestle** under it,
+  a gearbox, or a source or consumer it joins. Otherwise placing it is
+  refused, "Needs a support". A trestle is a block (a timber post with a
+  bearing cap, one layer), stacked one on another up to the shaft, as the
+  Timberborn screenshots show the stilts; a trestle carries nothing itself.
+  The shaft lies in a half-round notch in a bearing block on the trestle's
+  cross beam, never through the beam, and its iron bands sit on its skin.
+  Breaking a support that leaves a shaft unsupported drops that shaft as an
+  item (it is not left floating), and the network splits as 15.5 says.
+- **Recipes** (workbench), from goods the game has:
+
+| Code | Secs | Inputs | Outputs |
+| --- | ---: | --- | --- |
+| `wooden-shaft` | 3 | 1 log, 1 planks | 2 block:wooden shaft |
+| `shaft-trestle` | 2 | 1 log, 1 planks | 2 block:trestle |
+| `gearbox` | 6 | 4 planks, 2 wooden-gear, 1 axle | 1 block:gearbox |
+
+  The gearbox's axle needs an iron ingot, so shafts sit after "The iron
+  age", as the windmill does; they unlock in the Power branch with the
+  windmill (`gears`, then a new mission `shafts`, "Run a shaft": set 6
+  shafts and a gearbox joined to a mill; recommendation taken).
+
+#### 15.4 Sources and consumers
+
+- **The windmill** is a source when a shaft network reaches its socket:
+  `shaft_kw * wind share * facing share`. Its own stones and a grinder on
+  its floor then become consumers on that network (`millstones` 1.5 kW,
+  `shaft-grinder` 2.0 kW while they have a job), so a windmill joined to a
+  pump shares its wind between them by the share rule.
+- **The water mill's wheel** drives its dynamo through a **clutch**, a
+  stored setting of the mill beside its sluice, set in its panel: `Line`
+  (the dynamo turns, the electric line gets `mill_kw` as today, and no
+  shaft is driven) or `Shaft` (the dynamo stands, the line gets 0, and a
+  shaft network joined to the axle's end gets the same `mill_kw`). A mill
+  with no clutch in its record is at `Line`, so no existing line changes.
+  The sluice still stops both.
+- **Consumers** draw their `draw_kw` while they work, as appliances do
+  (13.5): the **dock pump** (`vehicle-yards`) 2.0 kW while it drains;
+  **millstones** 1.5; a **grinder** or **saw bench** fitted to a shaft (set
+  with its side to a shaft's end or a gearbox) 2.0. A station joins either
+  a shaft or the line, never both (a fitted motor wins, as a floor does
+  today).
+- **The pump house.** `vehicle-yards` gives the dock's pump a power input,
+  a share from 0 to 1, and drains at `pump_cells_per_s * share`. A shaft
+  network that reaches the pump house's socket feeds it that network's
+  share; with no shaft, or a share of 0, the pump is worked by hand as
+  `vehicle-yards` says. This change only supplies the share.
+
+#### 15.5 The shaft network: one rule, like the line's
+
+- **Nodes are records** (each names its author, through the durable path):
+  every shaft, gearbox and trestle is a block edit; a windmill's facing and
+  a water mill's clutch are lines in its `power-mill` record. **Networks are
+  derived, never saved**: rebuilt by the same union-find as the line's
+  (13.2), in record-id order, whenever a shaft-kind node is added or
+  removed. A shaft network's id is its smallest record id. It never joins an
+  electric network (a separate union-find over separate node kinds).
+- **Losses.** Wood on wood rubs. A network's **efficiency** is
+  `(1 - loss_per_cell) ^ shafts * (1 - loss_per_gearbox) ^ gearboxes` over
+  every shaft cell and gearbox in it (0.5% a cell, 3% a gearbox): one number
+  for the whole network, cheap and the same on every machine, so a long or
+  twisty run costs, and a tidy one does not. It counts the whole network,
+  not a path, so a spur nobody uses still costs a little; that is the hint
+  to keep runs short.
+- **The cap.** A wooden shaft and a gearbox each carry at most
+  `cap_kw` (8.0); the network's delivered power is
+  `min(supply * efficiency, cap_kw)`. Two water mills on shafts (12 kW) hit
+  it: the hint that iron shafts come with M20's tier II (an upgrade of the
+  same records, as the line's heavier wire is; not this change).
+- **The tick and the share** are 13.3's, unchanged: once a world second,
+  supply over demand, capped at 1, rounded down to twentieths, 1 when
+  nothing draws; every consumer runs at that share; the published share
+  moves the look only when its twentieth changes; a powered station's
+  checkpoint is 13.6's. The server alone publishes a share (13.9); a shaft
+  network's share goes out as an electric one's does, `(network, share)`.
+- **What turns.** Every shaft and gear on a network turns together (they are
+  geared together), at a speed set by the supply: they turn whenever a
+  source turns, loaded or not, and stand when nothing drives them. So
+  shafts move because the wind and the river move them.
+- **Worked example** (the SHAFTS tab): a windmill at 10 m/s, faced 30
+  degrees off the wind (facing share 0.866): 3.0 * 1 * 0.866 = 2.6 kW. A
+  water mill at 1.2 m/s on its clutch's Shaft: 6.0 kW. The network has 10
+  shaft cells and 3 gearboxes: efficiency 0.995^10 * 0.97^3 = 0.951 * 0.913
+  = 0.868. Delivered: 8.6 * 0.868 = 7.46 kW, under the 8 kW cap. The dock
+  pump asks 2.0: share 1, it drains 4 cells a second. Water mill off, the
+  wind down to 6 m/s (wind share 0.6) and the mill 60 degrees off (0.5):
+  3.0 * 0.6 * 0.5 * 0.868 = 0.78 kW for 2.0 asked, share 0.35 (7
+  twentieths, from 0.39), and the pump drains 1.4 cells a second. Turn the
+  mill head on to the wind: 1.56 kW, share 0.75, 3 cells a second.
+
+#### 15.6 What the player sees
+
+- **Looking at a shaft or gearbox**: one line, `Turning 85%`, or `Still`;
+  held with the readout key, `7.5 of 2.0 kW`. At the windmill, `Wind 85%`
+  and the facing share, `Facing 87%`; `Side on` when it is 0. At the pump
+  house, `Pump 85%`, or `By hand`. Plain, from the locale file.
+- **In the windmill's panel**: the facing row (turn left, turn right), a
+  small wind rose with where the wind is from, and the two shares.
+- **In the world**: the shafts and gears turn at the network's speed; the
+  sails at the windmill's share; the dock's water falls as the pump works.
+  No HUD meter (G13).
+- **Game text** (the locale file): "Needs a support", "Needs a gearbox
+  here", "Turning {share}%", "Still", "Facing {share}%", "Side on", "By
+  hand", "Clutch: line", "Clutch: shaft", "Turn left", "Turn right".
+
+#### 15.7 `power.ron`, the new rows
+
+```ron
+    windmill: (
+        // ... as before, and:
+        facing_steps: 12,       // ways a windmill can face: twelfths of a turn
+        facing_exponent: 1.0,   // facing share = max(0, cos a) ^ this
+        turn_s: 2.0,            // world seconds a turn of the cap takes
+    ),
+    shaft: (
+        loss_per_cell: 0.005,   // a shaft cell's share lost to rubbing
+        loss_per_gearbox: 0.03, // a gearbox's
+        cap_kw: 8.0,            // what a wooden shaft or gearbox carries
+        span_cells: 2,          // a shaft rests on a support this near
+    ),
+    // consumers on a shaft, kW while working
+    appliances: [ ...,
+        (code: "dock-pump", draw_kw: 2.0),
+        (code: "millstones", draw_kw: 1.5),
+        (code: "shaft-grinder", draw_kw: 2.0, time_scale: Some(0.5)),
+        (code: "shaft-saw", draw_kw: 2.0, time_scale: Some(0.5)),
+    ],
+```
+
+Validated at load as the rest: `facing_steps` 4 to 24 and even,
+`facing_exponent` above 0, both losses in [0, 1), `cap_kw` and `turn_s`
+positive and finite, `span_cells` at least 1. Zero is a valid loss.
+
+#### 15.8 Saves and multiplayer
+
+- **New record kinds and fields only**: shaft, gearbox and trestle blocks
+  (new block codes, after the ones in use when they are built); a windmill's
+  `facing` and a water mill's `clutch` as optional fields in `power-mill`,
+  absent meaning "as before" (15.1, 15.4). A world from before has none of
+  them and loads as it is.
+- **Multiplayer**: placing, breaking, turning a windmill and setting a
+  clutch are requests the server accepts or refuses, as a sluice is
+  (`Request::Sluice` gains siblings in the next protocol). The union-find,
+  the facing share, the efficiency and the share are `pbd_core::power`, run
+  by the host; clients draw from the published share.
+
 ## As built (2026-11-29)
 
 Tasks 1.1, 1.2 and 2.1 to 2.7 are built and unit tested in a cloud session
@@ -700,3 +1023,7 @@ throughout.
   appliances' numbers and recipes are a recommendation taken; 14.2 is a
   list of proposals for the owner, not a plan.
 - The approval for build: the owner's words, 2026-11-29.
+- Design 15: shafts and gear boxes carrying power to pumps, the windmill
+  subject to the wind's speed and direction, and turned for the best
+  output are the owner's words (2026-12-03); every number, key, recipe and
+  hex rule in it is a recommendation taken (ask only with screenshots).

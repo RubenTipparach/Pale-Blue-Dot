@@ -177,9 +177,17 @@ pub struct YardPreset {
     /// floor.
     #[serde(default)]
     pub walk_layers: u16,
-    /// Water cells the pump takes out of the basin a second (design 11).
+    /// Water cells the pump takes out of the basin a second with a
+    /// mechanical source's whole share (design 11, design 16).
     #[serde(default)]
     pub pump_cells_per_s: f32,
+    /// Water cells the pump takes a second worked by hand (design 16).
+    #[serde(default)]
+    pub hand_pump_cells_per_s: f32,
+    /// Water cells the gate's sluices let in a second while flooding
+    /// (design 16).
+    #[serde(default)]
+    pub fill_cells_per_s: f32,
     /// A coping lamp every this many rail cells along each long coping.
     #[serde(default)]
     pub lamp_every_cells: u16,
@@ -233,6 +241,8 @@ impl YardPreset {
         }
         let positive = [
             ("pump_cells_per_s", self.pump_cells_per_s),
+            ("hand_pump_cells_per_s", self.hand_pump_cells_per_s),
+            ("fill_cells_per_s", self.fill_cells_per_s),
             ("gantry_along_m_s", self.gantry_along_m_s),
             ("gantry_across_m_s", self.gantry_across_m_s),
             ("aerial_height_m", self.aerial_height_m),
@@ -250,6 +260,14 @@ impl YardPreset {
             return Err(format!("yard {id}: aerial_pitch_deg 20 to 89"));
         }
         Ok(())
+    }
+
+    /// The pump's rates (design 16).
+    pub fn pump_rates(&self) -> super::dock::PumpRates {
+        super::dock::PumpRates {
+            hand: self.hand_pump_cells_per_s,
+            powered: self.pump_cells_per_s,
+        }
     }
 
     /// The basin's floor (its lowest dug layer) under a sea whose first air

@@ -1868,6 +1868,27 @@ pub struct LightingSettings {
     /// A lantern's panes and a flame, as HDR: bright enough to bloom (the
     /// mockup's 6).
     pub lamp_glow: f32,
+    /// The night sky's fill on what it lights (the moon's and the stars'
+    /// light in the sky's SH, `pbd_core::sky_light::sky_radiance`) against
+    /// the mockup's, a gain by the night's share, so day and dusk are as
+    /// they were (`intro-cutscene` design 34, the owner: "Bump ambient light
+    /// up at night time as well"). Terrain, props and craft alike; the sky
+    /// drawn is not changed.
+    pub night_sky_fill: f32,
+    /// The intro cutscene's own night fill over home, a gain on top of
+    /// `night_sky_fill` by the night's share (`intro-cutscene` design 36,
+    /// the owner: "bump the ambient night light up?"). Eased in from the cut
+    /// into the cabin while the camera is over home, out at a far world and
+    /// when it ends; one is none. Play never takes it.
+    pub intro_night_fill: f32,
+    /// `moonlight` design 2: what a full Lantern at its orbit's distance
+    /// gives a face turned to it, in the shaders' units (the noon sun about
+    /// one); the other moons and the phases are measured against it. Zero:
+    /// no moonlight.
+    pub moon_light: f32,
+    /// The moonlight's colour (linear rgb, a cool silver-blue), before the
+    /// air between reddens it near the horizon.
+    pub moon_tint: [f32; 3],
     /// L3: contact-hardening sun shadows in the two finest cascades (PCSS
     /// lite). Off keeps today's 3 x 3 filter. `PBD_SOFT_SHADOWS=0` forces
     /// it off for A/B runs.
@@ -1919,6 +1940,10 @@ impl Default for LightingSettings {
             cover_desaturate: 0.15,
             dither: 1.0,
             lamp_glow: 6.0,
+            night_sky_fill: 1.0,
+            intro_night_fill: 1.0,
+            moon_light: 0.12,
+            moon_tint: [0.60, 0.76, 1.0],
             soft_shadows: true,
             sun_size: 12.0,
             shadow_cover_soften: 2.0,
@@ -1955,6 +1980,9 @@ impl Validated for LightingSettings {
                 self.cover_desaturate,
                 self.dither,
                 self.lamp_glow,
+                self.night_sky_fill,
+                self.intro_night_fill,
+                self.moon_light,
                 self.sun_size,
                 self.shadow_cover_soften,
                 self.reflection_reach_m,
@@ -1965,6 +1993,7 @@ impl Validated for LightingSettings {
             .contains(&self.reflect_render_scale)
             .then_some(())
             .ok_or("reflect_render_scale must be within 0.25..=1")?;
+        non_negative("moon_tint", &self.moon_tint)?;
         finite("golden_balance", &self.golden_balance)?;
         finite("night_balance", &self.night_balance)
     }
@@ -2300,7 +2329,11 @@ impl Plugin for ConfigPlugin {
             .insert_resource(load::<WeatherSettings>("weather"))
             .insert_resource(load::<ScatterSettings>("scatter"))
             .insert_resource(load::<ColumnSettings>("column"))
-            .insert_resource(load::<LightingSettings>("lighting"))
+            .insert_resource({
+                let lighting = load::<LightingSettings>("lighting");
+                crate::planet::set_night_sky_fill(lighting.night_sky_fill);
+                lighting
+            })
             .insert_resource(AtmosphereConfig(load("atmosphere")))
             .insert_resource(VehiclesConfig(load("vehicles")))
             .insert_resource(FaunaConfig(load("fauna")))

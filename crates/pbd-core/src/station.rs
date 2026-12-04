@@ -192,7 +192,20 @@ pub const STATIONS: &[StationRow] = &[
         max_jobs: 4,
         recipes_of: None,
     },
+    // `vehicle-yards` design 15: a finished hangar's bench, a piece of the
+    // hangar rather than a block; its queue is kept at the bench piece's
+    // cell under [`YARD_BENCH_LAYER`].
+    StationRow {
+        code: "hangar-bench",
+        material: None,
+        max_jobs: 4,
+        recipes_of: None,
+    },
 ];
+
+/// The layer a yard's bench keeps its station record under, at its cell:
+/// above every layer the ground reaches, so its [`record_id`] is its own.
+pub const YARD_BENCH_LAYER: u16 = u16::MAX - 1;
 
 /// The record id of the hands' queue (`tool-crafting` decision 4): kept like
 /// a station's, under an id no cell's [`record_id`] reaches (those stop at
@@ -1189,6 +1202,20 @@ impl Default for RecipeFile {
             file.recipes
                 .push(recipe(&code, station, secs, &inputs, &[(&out, 1)]));
         }
+        // `vehicle-yards` design 15: the aircraft's materials and parts.
+        for (code, station, secs, inputs) in crate::vehicle::aircraft::roll::MATERIAL_RECIPES {
+            file.recipes
+                .push(recipe(code, station, secs, inputs, &[(code, 1)]));
+        }
+        for (code, secs, inputs) in crate::vehicle::aircraft::roll::PART_RECIPES {
+            file.recipes.push(recipe(
+                code,
+                crate::vehicle::aircraft::roll::BENCH,
+                secs,
+                inputs,
+                &[(code, 1)],
+            ));
+        }
         file
     }
 }
@@ -1709,8 +1736,8 @@ mod tests {
         );
         assert_eq!(
             book.at("workbench").count(),
-            64,
-            "with advanced smelting's seven stations, early automation's fifteen (the fence is Survival's), the three hammers (hammers design 9), early power's thirteen (`early-power` design 3, 14), the drafting table and the mallet (building-planner), the bucket (water-flow E11), the fence and gate (starter-missions T.2), the incubator (animal-husbandry E4), the tube and raft (small-boats; the rowboat retired), the door (player-building B8), the grinder and mixer (townsfolk design 41), the wheel and the two carts (land-transport), the carpenter's bench (furniture design 1), and the wood chest (storage-chests)"
+            65,
+            "with the control board (vehicle-yards design 15), advanced smelting's seven stations, early automation's fifteen (the fence is Survival's), the three hammers (hammers design 9), early power's thirteen (`early-power` design 3, 14), the drafting table and the mallet (building-planner), the bucket (water-flow E11), the fence and gate (starter-missions T.2), the incubator (animal-husbandry E4), the tube and raft (small-boats; the rowboat retired), the door (player-building B8), the grinder and mixer (townsfolk design 41), the wheel and the two carts (land-transport), the carpenter's bench (furniture design 1), and the wood chest (storage-chests)"
         );
         assert_eq!(book.at("windmill").count(), 2, "flour and feed mash");
         assert_eq!(book.at("boiler").count(), 1, "hot water");
@@ -1799,7 +1826,8 @@ mod tests {
             ("rolling-mill", Material::RollingMill, 8, 2),
             ("glass-kiln", Material::GlassKiln, 4, 2),
             ("loom", Material::Loom, 4, 2),
-            ("tar-kiln", Material::TarKiln, 4, 2),
+            // Tar from logs and coal, and rubber (vehicle-yards design 15).
+            ("tar-kiln", Material::TarKiln, 4, 3),
         ] {
             let row = station_by_code(code).unwrap();
             assert_eq!(row.material, Some(material), "{code}");
