@@ -813,6 +813,13 @@ impl Landing {
                 - hw.map_or(0.0, |hw| (f64::from(hw) - 2.5).abs() * 2.0)
                 - (drop - 1.0).abs() * 3.0
                 - (high - (self.over_m - 18.0)).max(0.0) * 10.0;
+            if best.is_some_and(|(s, ..)| score <= s) {
+                continue;
+            }
+            // design 49: no tree's crown round the camera or between it and
+            // him (each tree there costs more than any other term gains);
+            // counted only for a frame that could still win
+            let score = score - pee_view_trees(self, turn, cfg, spot) as f64 * 60.0;
             if best.is_none_or(|(s, ..)| score > s) {
                 best = Some((score, turn, ground));
             }
@@ -989,6 +996,74 @@ pub const PEE_SPLASH_M: f64 = 1.55;
 /// 42): his cell's top over the water's surface where the trickle lands, 0
 /// on a beach level with the sea, 1 on a bank a layer over the water.
 pub const PEE_DROP_M: f64 = 2.0;
+
+/// How far round the pee break's camera no tree may stand, m (design 49):
+/// Sequoia's redwoods spread their tiers several metres from the bole.
+pub const PEE_CLEAR_M: f64 = 9.0;
+
+/// Whether a tree may stand in the finest cell `d` falls in (design 49):
+/// the foliage pass's roll (`flora::TreeTable::grows`) on that cell's id
+/// (`cell_key::old_hash` of its finest address, the records' tree lane),
+/// its biome (a beach's back the beach's) and its density, on drawn dry
+/// ground outside a town. The ground's material is not read, so this says
+/// yes on some cells the pass leaves bare: a cautious count, for keeping a
+/// camera out of the trees.
+pub fn tree_may_stand(cfg: &crate::planet_gen::TerrainConfig, d: glam::Vec3) -> bool {
+    use crate::planet_gen::{Biome, beach_back, biome_at, surface_altitude};
+    let address = crate::cell_key::nearest(d, cfg.finest_level);
+    let cell = crate::cell_key::direction(address);
+    if drawn_at(cfg, cell).1.is_some() || crate::settlement::ground::cleared(cfg, cell) {
+        return false;
+    }
+    let h = surface_altitude(cfg, cell);
+    let biome = biome_at(cfg, cell, h);
+    let biome = if beach_back(cfg, cell, h, biome) {
+        Biome::Beach
+    } else {
+        biome
+    };
+    let density = cfg.trees.density.get(biome as usize).copied().unwrap_or(0);
+    crate::flora::shader_hash(crate::cell_key::old_hash(address)) & 0xff < density
+}
+
+/// The cells round the pee break's camera where a tree may stand (design
+/// 44): within [`PEE_CLEAR_M`] of the camera's ground point (the kit's
+/// `(1.5, 6.5)` from Quo, `Track::target`'s pee shot) or of the line from it
+/// to Quo. A tree there stands its crown in the shot; the owner's take had
+/// one (`flora-v2`'s near model then never drew, so it was not seen).
+pub fn pee_view_trees(
+    landing: &Landing,
+    turn: DQuat,
+    cfg: &crate::planet_gen::TerrainConfig,
+    spot: DVec3,
+) -> usize {
+    let at = |x: f64, z: f64| {
+        (turn * (landing.kit_point(spot.x + x, 0.0, spot.z + z) - landing.center))
+            .normalize()
+            .as_vec3()
+    };
+    let (cam, quo) = (glam::DVec2::new(1.5, 6.5), glam::DVec2::ZERO);
+    let near = |p: glam::DVec2| {
+        let seg = quo - cam;
+        let t = ((p - cam).dot(seg) / seg.length_squared()).clamp(0.0, 1.0);
+        p.distance(cam + seg * t) <= PEE_CLEAR_M
+    };
+    let mut seen = std::collections::BTreeSet::new();
+    let step = 1.0;
+    let n = (PEE_CLEAR_M / step).ceil() as i32;
+    for i in -n..=n + 2 {
+        for k in -n..=n + 7 {
+            let p = glam::DVec2::new(f64::from(i) * step, f64::from(k) * step);
+            if !near(p) {
+                continue;
+            }
+            seen.insert(crate::cell_key::nearest(at(p.x, p.y), cfg.finest_level));
+        }
+    }
+    seen.into_iter()
+        .filter(|a| tree_may_stand(cfg, crate::cell_key::direction(*a)))
+        .count()
+}
 
 /// How far the water lies under Quo's feet at the pee break, m (design 42):
 /// his cell's drawn top less the water's surface in his trickle's cell,
@@ -2582,6 +2657,7 @@ mod tests {
             }
         }
         let (mut rivers, mut slowest) = (0, 0.0_f64);
+        let (mut treed, mut first) = (0, true);
         for sun in suns {
             let sun = sun.normalize();
             let began = std::time::Instant::now();
@@ -2630,17 +2706,25 @@ mod tests {
             assert!(ahead >= 2, "{sun:.3}: water in front of him");
             let river = crate::rivers::flood_top(&cfg, splash).is_some();
             rivers += usize::from(river);
+            // design 49: no tree round the camera or between it and him
+            let trees = pee_view_trees(l, turn, &cfg, v.spot);
+            treed += usize::from(trees > 0);
+            if first {
+                assert_eq!(trees, 0, "the take's sun: a tree in the pee shot");
+                first = false;
+            }
             eprintln!(
-                "{sun:.3}: {} {:.0} m up, {ahead} of 5 ahead wet, in {:.0} ms",
+                "{sun:.3}: {} {:.0} m up, {ahead} of 5 ahead wet, {trees} trees by the camera, in {:.0} ms",
                 if river { "river bank" } else { "beach" },
                 ground,
                 began.elapsed().as_secs_f64() * 1e3
             );
         }
         eprintln!(
-            "{rivers} river banks of 73, slowest {:.0} ms",
+            "{rivers} river banks of 73, {treed} with a tree by the camera, slowest {:.0} ms",
             slowest * 1e3
         );
+        assert!(treed <= 3, "{treed} of 73 suns put a tree in the pee shot");
     }
 
     /// Necromoria's run passes over its densest ruins and Solaria's over a

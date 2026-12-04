@@ -1402,8 +1402,11 @@ fn mark_distance(cell: Cell, degree: u32, t: u32, axis: vec3<f32>, tangent: vec3
 fn vertex(@builtin(vertex_index) vertex: u32, @builtin(instance_index) instance: u32) -> VertexOut {
     // A near tree's draw reads its species' region of the near list.
     var index = instance;
+    // Every species has its region, the visited worlds' too (`intro-cutscene`
+    // design 49: clamped at the krummholz, Sequoia's and Solaria's near
+    // trees read its region and none was drawn).
     if vertex >= NEAR_TREE_FIRST_VERTEX {
-        index = min(((vertex - NEAR_TREE_FIRST_VERTEX) >> 16u), 8u)*NEAR_CAP + min(instance, NEAR_CAP - 1u);
+        index = min(((vertex - NEAR_TREE_FIRST_VERTEX) >> 16u), KIT_LAST_SPECIES)*NEAR_CAP + min(instance, NEAR_CAP - 1u);
     }
     // A far forest billboard (`intro-cutscene` design 41): its record, and
     // which of the finest cells the record covers it stands on.
@@ -3302,6 +3305,10 @@ fn tree_albedo_bare(input: VertexOut) -> vec3<f32> {
 // an impostor's clear pixel, a card's cut-out, a deciduous card fallen for
 // winter, and the rings' cross-fade, the outgoing level keeping the pixels
 // whose threshold is under 1 - t and the incoming the rest.
+// Where in a band's ring a tree changes level (`intro-cutscene` design 49):
+// the middle of the ring, a hard line, so a tree is the coarser level's or
+// the finer's and never both.
+const TREE_BAND_LINE: f32 = 0.5;
 fn tree_dropped(input: VertexOut) -> bool {
     let code = input.material & 0xffu;
     if code == IMPOSTOR_CODE && (impostor_pixel(input) >> 24u) < 128u { return true; }
@@ -3380,14 +3387,22 @@ fn dropped(input: VertexOut) -> bool {
     // a ring the pixels divide between the two levels by distance; outside
     // one, this is the hard partition as before. A cut wall stands where the
     // owners fall on different sides.
+    //
+    // A tree is drawn by one level at a time (`intro-cutscene` design 49;
+    // owner: "trees flickering in the distance, perhaps overlapping lod?"):
+    // it takes the ring's middle as a hard line, never the dither, so no
+    // tree stands half drawn twice; a tree changes level only through a
+    // landing's dissolve, a moment in time. The two tests read the same
+    // share (a finer cell's owner is the coarser cell), so they meet.
+    let band_mask = select(mask, TREE_BAND_LINE, input.kind == 2u);
     let cut = input.fade_t.z < 0.0;
     let next_t = select(input.fade_t.z, -1.0 - input.fade_t.z, cut);
-    if next_t > mask { return true; }
+    if next_t > band_mask { return true; }
     if input.level > base_level() {
         if cut {
             if (input.fade_t.x > mask) == (input.fade_t.y > mask) { return true; }
         } else if input.kind == 2u {
-            if min(input.fade_t.x, input.fade_t.y) <= mask { return true; }
+            if min(input.fade_t.x, input.fade_t.y) <= band_mask { return true; }
         } else {
             let owner_t = select(input.fade_t.y, input.fade_t.x, dot(radial, input.split) >= 0.0);
             if owner_t <= mask { return true; }

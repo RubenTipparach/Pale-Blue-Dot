@@ -141,6 +141,8 @@ struct DrawArgs {
 // first vertices the CPU wrote when the buffer was made.
 @group(0) @binding(8) var<storage,read_write> near: array<u32>;
 const NEAR_CAP: u32 = 4096u;
+// Species with a region of the near list (`planet::NEAR_SPECIES`).
+const NEAR_SPECIES: u32 = 15u;
 // `intro-cutscene` design 41: the far forest's billboards, drawn by
 // `args[20]`, one entry a tree (`FAR_CHILD_SHIFT`).
 @group(0) @binding(9) var<storage,read_write> far: array<u32>;
@@ -707,7 +709,7 @@ fn compact_visible(@builtin(global_invocation_id) id: vec3<u32>) {
     // The terrain and foliage lists take a cell twice while a landing
     // cross-fades, once per partition (`detail-fade`), so they hold two.
     if arrayLength(&cells)<count || arrayLength(&visible)<2u*count || arrayLength(&foliage)<2u*count || arrayLength(&column)<count { return; }
-    if arrayLength(&near) < 8u*NEAR_CAP { return; }
+    if arrayLength(&near) < NEAR_SPECIES*NEAR_CAP { return; }
     // The sea list takes a cell twice as well, once per partition.
     if !cascade && (arrayLength(&water)<2u*count || arrayLength(&clutter)<count) { return; }
     if id.x >= count { return; }
