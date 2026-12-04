@@ -537,3 +537,20 @@ now." Written up in the design before code.
   (`docs/screenshots/intro-cutscene-48/`: every 0.5 s from 84 to 94 s in
   two sheets, 89 s large, the camp at 11 and 14 s).
 - [ ] 48.5 The owner's look at it.
+
+## 49. Sequoia's near trees vanish, its far trees flicker (design 49)
+
+- [x] 49.1 Measured frame by frame: the take's dive (84.05-84.25 s) and the
+  engine's (`PBD_INTRO_FROM=77`, 84.0-84.4 s), the near ring's time fade to
+  a near model that never draws; the broadside pass recorded at 60 fps, the
+  skyline's trees steadily half drawn by the bands' distance cross-fade.
+- [x] 49.2 The near draw reads its own species' region (`KIT_LAST_SPECIES`);
+  `the_near_draw_reads_every_species_region`.
+- [x] 49.3 Trees take the bands' hard line, not the dither;
+  `trees_take_the_bands_hard_line`.
+- [x] 49.4 Stills before and after: the dive frame by frame, the broadside
+  pass zoomed over consecutive frames.
+- [x] 49.5 The pee break chosen clear of trees (`tree_may_stand`,
+  `pee_view_trees`, `PEE_CLEAR_M`); `the_pee_break_is_at_the_waters_edge`
+  asserts it.
+- [ ] 49.6 The owner's look at the stills (and the next final take).

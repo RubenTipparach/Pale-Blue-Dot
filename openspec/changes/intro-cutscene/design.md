@@ -4430,6 +4430,136 @@ also needs Fire and is a trunk leaf.
       the same cutscene times, frame by frame through the pee break, in
       `docs/screenshots/intro-cutscene-48/`.
 
+49. **Sequoia's near trees vanish, and its far trees flicker (owner,
+    2026-12-04, on the final take: "trees are disappearing, close up lod
+    missing?" and "trees flickering in the distance, perhaps overlapping
+    lod?").** At the pee break the camera comes down over the bank beside
+    the saucer; a dense stand of orange redwoods right of it dissolves to
+    bare hex ground in about 0.2 s (the take at 84.05 to 84.25 s, frame by
+    frame), leaving one tree at the top edge. Leaving, flying broadside
+    past the hillside, the far forest shimmers.
+    - *Measured, the vanishing.* The same moment in the engine
+      (`PBD_INTRO_FROM=77 PBD_INTRO_SHOTS`, every 0.1 s, 80 to 86 s, the
+      take's own build): the stand is whole to 84.0 s and gone by 84.4 s,
+      as in the take, with no set landing then (the log's last landing
+      before the pee break is set 59, two seconds earlier). It is the
+      trees' own time fade (`TreeFade`, `flora-v2` 13.3), shortened by
+      the lag to about 0.2 s at the dive's speed: as the camera comes
+      within the near ring (`tree_near_m` 44 m, switched at 0.85 of it),
+      each tree fades from its mid cards to its near model, and the near
+      model is never drawn.
+    - *Why the near model is not drawn.* A near tree's draw reads its
+      species' region of the near list, and the surface shader picks the
+      region as `min(species, 8u)`: the krummholz's, the ninth species,
+      the last when the near draws were written (`mountain-ground`). The
+      six species the visited worlds brought (`intro-cutscene` 23y:
+      Sequoia's redwood, spire and glowcap, Solaria's orchard, blossom and
+      parasol, indices 9 to 14) were added after it; the cull lists them
+      in their own regions (`near[species*NEAR_CAP + k]`) and counts their
+      instances into their own draws, but each of those draws reads the
+      krummholz region, which on Sequoia holds nothing of this frame. So
+      no tree of Sequoia or Solaria is ever drawn as a near model, and
+      every one vanishes inside 37 m of the camera. Home's nine species
+      are untouched, which is why it never showed in play.
+    - *Measured, the flicker.* The broadside pass recorded from the game's
+      own window (`PBD_INTRO_FROM=90`, OBS, 60 fps), the far hillside
+      zoomed frame by frame: crowns along the skyline stand checkered,
+      half drawn, frame after frame, and their checker crawls as the
+      camera moves. No set lands between 86.7 and 99.6 s, so it is not a
+      landing's dissolve and not the trees' time fade. It is the fine
+      levels' distance cross-fade (`distance-lod-fade`, `lod_fade_width`
+      0.3): across the inner 0.3 of each band the pixels divide by a
+      screen-space Bayer mask between the coarser record's tree (or, since
+      design 41, its billboards) and the finer records' trees. The trees
+      are in the same `dropped` rule as the ground: `next_t > mask` and
+      `min(fade_t) <= mask`. So in each ring every tree is drawn twice,
+      each half, steadily: a place, not a moment. The two copies do not
+      even coincide: a billboard stands on its coarse record's cap and the
+      finer record's tree on its own cell's top, metres apart on a slope,
+      so the half-drawn crowns double up; and the mask is fixed to the
+      screen, so as the camera moves the visible half of each tree changes
+      every frame. That is the shimmer.
+    - *The change.*
+      1. **The near draw reads its own species' region**:
+         `min(species, KIT_LAST_SPECIES)` in place of `min(species, 8u)`
+         (the visibility pass's guard on the list's length likewise counts
+         every species). A test holds the near list's index to the kit's
+         last species, so a sixteenth species cannot fall behind again.
+      2. **A tree is drawn by one level at a time.** In a band's ring the
+         trees take the partition's hard line, the ring's middle (half its
+         width), not the dither: the coarser record's tree and billboards
+         where the finer level's share there is under half, the finer
+         records' trees where it is over. The two tests are complementary
+         (a finer cell's owner is the coarser cell, so both read the same
+         share), so every tree is drawn by exactly one level. While a set
+         stands the line does not move, so a still or moving camera sees
+         every tree whole; when the next set lands, the trees that change
+         level change through its one-second dissolve, a moment in time.
+         The ground keeps its distance cross-fade: it is one surface, and
+         its two levels coincide.
+      Nothing in the generator moves, so every save keeps its trees.
+    - *Found with the near trees drawn: the pee break stood in a redwood.*
+      With (1) in, the take's own pee break (the beach design 42 chose,
+      the same frame) shows the camera inside a redwood's tiers from
+      86 to 92 s: the tree was always there, its near model never drawn.
+      Design 42 scored "few trees" by the biome's density at three points,
+      which says nothing of whether a tree stands where the camera is.
+      3. **The pee break is chosen clear of trees.** `tree_may_stand`
+         (`pbd_core::intro`): the foliage pass's roll on a finest cell (its
+         id, `old_hash` of the finest address, against its biome's density,
+         a beach's back the beach's), on drawn dry ground outside a town;
+         it does not read the ground's material, so it is cautious (it says
+         yes on some bare cells). `pee_view_trees` counts those cells within
+         `PEE_CLEAR_M` (9 m) of the camera's ground point (the kit's
+         `(1.5, 6.5)` from Quo, where the shot's camera stands) or of the
+         line from it to Quo, and `pee_frame` takes 60 off a candidate's
+         score for each (more than any other term gives), counted only for
+         a frame that could still win. For the take's sun the chosen beach
+         has none; of 73 suns, 2 keep one (the test allows 3). Every
+         candidate stands on a beach now (none of 73 on a river bank,
+         against 3 of 73 before): Sequoia's few stream banks are forested.
+         The search's slowest sun takes 672 ms in the test build (480
+         before); the plan in the game, 757 ms against 414 at `INTRO_START`.
+    - *Beside design 47 and 48.* Design 47 moves the billboards out of the
+      depth pre-pass because the depth and colour pipelines disagree on a
+      billboard's keep-or-drop by the band's screen-door; with (2) a tree's
+      band term is a fixed line, not the screen mask, so both passes compare
+      the same share with the same constant. That may be enough on its own
+      for 47's black dots; it is not measured here and 47 stands. 47's line
+      "the band's ring still hands the billboards over by the screen-door"
+      no longer holds for trees: the ground keeps the screen-door, the
+      trees take the line. Design 48's beam over the water is untouched;
+      its stills were of the old beach, and (3) moves the pee break to
+      another one, still on the sea's edge with water at his feet.
+    - *What is left.* A billboard still stands on its coarse record's cap,
+      so at a landing a tree that changes level on a slope can rise or
+      sink a few metres through the dissolve. The finest cell's own height
+      is not in a coarse record; standing it there is a change of its own.
+    - *Checks.* `the_near_draw_reads_every_species_region` and
+      `trees_take_the_bands_hard_line` (`planet::trees`);
+      `the_pee_break_is_at_the_waters_edge` now also asserts no tree by the
+      camera for the take's sun and at most 3 of 73 suns with one. Stills
+      before and after at the same cutscene times, frame by frame through
+      the dive and the broadside pass; no video (the owner: stills for
+      fixes, one final video).
+    - *What it showed* (the M4 Max Mac, `fast`, 1600 x 900 points):
+      - `docs/screenshots/intro-engine/sequoia-near-trees-before-after.jpg`,
+        83.6 to 85.5 s every 0.1 s: before, the stand right of the saucer
+        dissolves to bare ground at 84.0 to 84.4 s; after, the same trees
+        stand through the dive and the near redwoods and glowcaps are
+        drawn whole as the camera reaches them; the final row is the
+        moved pee break's dive, no tree leaving but by the frame's edge.
+      - `docs/screenshots/intro-engine/sequoia-far-trees-flicker-before-after.jpg`,
+        8 consecutive 60 fps frames of the broadside pass (t 96.5 s), the
+        far skyline at 2x: before, checkered half-drawn crowns along it in
+        every frame; after, none. Frame-to-frame reversals (a pixel that
+        changes and changes back) in that crop over 2.5 s: mean 8.7 a
+        frame before, 2.1 after.
+      - `docs/screenshots/intro-engine/sequoia-pee-break-clear-of-trees.jpg`:
+        the old beach with the near trees drawn (the redwood over the
+        camera) against the new one, Quo at the water's edge, no tree in
+        the shot.
+
 ## Open questions (recommendations taken, ask only with screenshots)
 
 - Bedroll recipe: 6 fibre (recommended) or fibre and a hide.
