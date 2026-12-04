@@ -3960,6 +3960,39 @@ fn city_noise(p: vec3<f32>, salt: u32) -> f32 {
                 mix(city_cell(i + vec3(0, 1, 1), salt), city_cell(i + vec3(1, 1, 1), salt), w.x), w.y);
     return mix(a, b, w.z);
 }
+// A district's light (`intro-cutscene` design 52):
+// `pbd_core::ecumenopolis::district_light`, ported line for line (a test
+// holds the two together), so the painted field, the buildings' vertex
+// colours and the far sphere's night map agree on every district. `p` is
+// planet-frame metres on the world's sphere.
+const DISTRICT_LIGHT_M: f32 = 900.0;
+const DISTRICT_PALETTE = array<vec3<f32>, 5>(
+    vec3<f32>(1.00, 1.00, 1.00), vec3<f32>(1.20, 0.80, 0.55), vec3<f32>(0.85, 1.05, 1.40),
+    vec3<f32>(0.50, 1.10, 1.90), vec3<f32>(1.30, 0.65, 1.25));
+const DISTRICT_SHARES = array<u32, 5>(307u, 512u, 737u, 901u, 1024u);
+fn district_share(p: vec3<f32>) -> f32 {
+    let district = 0.6*city_noise(p/900.0, 0x51u) + 0.4*city_noise(p/170.0, 0x77u);
+    let share = smoothstep(0.44, 0.70, district);
+    return share;
+}
+fn district_level(share: f32) -> f32 {
+    return 0.6 + 0.8*share;
+}
+fn district_palette(p: vec3<f32>) -> vec3<f32> {
+    let warp = vec3(city_noise(p/600.0, 0x91u), city_noise(p/600.0, 0x92u),
+        city_noise(p/600.0, 0x93u)) - vec3(0.5);
+    let q = vec3<i32>(floor((p + warp*700.0)/DISTRICT_LIGHT_M));
+    let h = hash((bitcast<u32>(q.x)*0x9e3779b9u) ^ (bitcast<u32>(q.y)*0x85ebca6bu)
+        ^ (bitcast<u32>(q.z)*0xc2b2ae35u) ^ 0xd1u) & 1023u;
+    var i = 0u;
+    for (var k = 0u; k < 4u; k++) {
+        if h >= DISTRICT_SHARES[k] { i = k + 1u; }
+    }
+    return DISTRICT_PALETTE[i];
+}
+// The painted field's mean where a pixel holds many points, at a district
+// level of one: what the buildings' windows average to from afar.
+const CITY_FAR_MEAN: f32 = 0.3;
 fn city_night_field(position: vec3<f32>, foot: f32) -> vec3<f32> {
     let gain = params.night.y;
     if gain <= 0.0 { return vec3(0.0); }
@@ -3969,24 +4002,24 @@ fn city_night_field(position: vec3<f32>, foot: f32) -> vec3<f32> {
     let near = smoothstep(params.night.w, params.night.w*1.35, distance(position, params.camera.xyz));
     if night*near <= 0.0 { return vec3(0.0); }
     let spacing = max(params.night.z, 1.0);
-    // Districts: broad patches and blocks inside them, some dark.
-    let district = 0.6*city_noise(position/900.0, 0x51u) + 0.4*city_noise(position/170.0, 0x77u);
-    let share = smoothstep(0.44, 0.70, district);
+    // Its district: how brightly it burns and in which colour (design 52).
+    let on_sphere = radial*params.settings.x;
+    let level = district_level(district_share(on_sphere));
+    let tint = district_palette(on_sphere);
     let blob = max(FAR_POINT_M, foot*1.5);
     let cell = vec3<i32>(floor(position/spacing));
     let h = hash((bitcast<u32>(cell.x)*0x9e3779b9u) ^ (bitcast<u32>(cell.y)*0x85ebca6bu)
         ^ (bitcast<u32>(cell.z)*0xc2b2ae35u));
     var points = 0.0;
-    if f32(h & 1023u)/1023.0 < share*0.8 {
+    if f32(h & 1023u)/1023.0 < 0.4*level {
         let at = (vec3<f32>(cell) + vec3(f32((h >> 10u) & 63u), f32((h >> 16u) & 63u),
             f32((h >> 22u) & 63u))/63.0)*spacing;
         let d = length(position - at)/blob;
         points = (0.5 + 0.8*f32((h >> 28u) & 15u)/15.0)*exp(-2.0*d*d);
     }
-    let mean = min(share*0.8*1.5708*(blob/spacing)*(blob/spacing), 1.0)*0.3;
-    let p = mix(points*(FAR_POINT_M/blob), mean, smoothstep(0.5, 1.5, blob/spacing));
+    let lit = mix(points*(FAR_POINT_M/blob), CITY_FAR_MEAN*level, smoothstep(0.5, 1.5, blob/spacing));
     let cover = textureSampleLevel(weather_cloud, weather_sampler, radial, 0.0).x;
-    return FAR_LIGHT_TINT*(FAR_LIGHT_GAIN*gain*night*near*p*(1.0 - 0.9*smoothstep(0.2, 0.85, cover)));
+    return FAR_LIGHT_TINT*tint*(FAR_LIGHT_GAIN*gain*night*near*lit*(1.0 - 0.9*smoothstep(0.2, 0.85, cover)));
 }
 
 fn finish(lit: vec3<f32>, radial: vec3<f32>, toward_camera: vec3<f32>,

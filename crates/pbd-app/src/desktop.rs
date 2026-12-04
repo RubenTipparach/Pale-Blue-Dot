@@ -37,6 +37,7 @@ mod intro_models;
 mod intro_planet;
 mod intro_shots;
 mod intro_talk;
+mod intro_trace;
 mod intro_vortex;
 mod intro_worlds;
 mod join_ui;
@@ -2743,6 +2744,8 @@ pub fn run(args: &[String]) {
                 .after(talk::talk_light)
                 .before(pbd_app::carried_light::gather),
             intro::shade_saucer.after(intro::settle),
+            // MEASUREMENT (`intro-cutscene` design 53): `PBD_INTRO_TRACE=1`
+            intro_trace::trace.after(bevy::transform::TransformSystems::Propagate),
             intro::publish_lookahead.after(intro::settle),
             intro_worlds::place
                 .after(intro::settle)

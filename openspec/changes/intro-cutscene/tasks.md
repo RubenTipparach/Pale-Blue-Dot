@@ -489,7 +489,7 @@ now." Written up in the design before code.
   `a_whole_figure_stays_whole`.
 - [x] 44.2 The beam tips the sleeper upright from lying, no snap;
   `the_sleeper_tips_upright_without_a_jump`.
-- [x] 44.3 The dialog bar at 15 units, two rows and one fixed height.
+- [x] 44.3 The dialog bar at 15 units, sized by the layout to its whole line.
 - [ ] 44.4 Frame-by-frame scan of the camp, the beam and the morning in
   a new full take: no frame without the sleeper; the full take on Drive.
 
@@ -589,3 +589,48 @@ now." Written up in the design before code.
   the frame cost, stills at 157.0 and 157.4 s
   (`docs/screenshots/intro-engine/metropoline-city-lands-in-sets.jpg`).
 - [ ] 51.4 The owner's look at it.
+
+## 52. Metropoline: sea, colour, lit sea, smog (design 52)
+
+- [x] 52.1 Measured from the stills and the generator: sea share, the lit
+  city's hue spread, the cloud share and the limb against Sequoia and
+  Solaria.
+- [x] 52.2 Generator 4005 (4004 at land bias 0.04), its digest pinned, 4004
+  carried; `intro_worlds.ron` and `world_looks.ron` name it; the descent
+  checked for sea in view.
+- [x] 52.3 `district_light` in `pbd_core::ecumenopolis` and its WGSL port;
+  the buildings' district code (in u) in both tiers; `field_lit.wgsl`'s glow
+  tinted; the painted field's mean by district.
+- [x] 52.4 The far sphere's night map baked from the generator;
+  `map_metropoline_glow.png` gone.
+- [x] 52.5 `tools/art/metropoline_boats.py`: boats and a buoy, baked, with
+  their textures and manifest rows.
+- [x] 52.6 Boats and buoys laid on the water in both tiers; the water
+  pass's painted sea lights; the far map's sea lights.
+- [x] 52.7 4005's cloud and shell; the city's glow in its air (the dome)
+  and under its clouds (puffs and far painted clouds).
+- [x] 52.8 Stills before and after (orbit, mid-descent, towers, a sea
+  close-up) as a contact sheet in `docs/screenshots/intro-engine/`; the
+  measures again; the frame through the descent
+  (`metropoline-seas-colour-smog.jpg`; p95 +1.6 ms, p50 and p99 unchanged;
+  the vertex colour's 0.6 ms cut by carrying the district in u).
+- [ ] 52.9 The owner's look at it.
+
+## 53. Stars at infinity, the saucer's light eased (design 53)
+
+- [x] 53.1 Measured take 3 frame by frame (the star field's one-frame
+  changes, the saucer's box brightness) and the same route with
+  `PBD_INTRO_TRACE=1` (the stars' error on screen, everything that lights
+  the saucer); causes in design 53.
+- [ ] 53.2 `stars.wgsl` draws each star at infinity on the far plane;
+  `center_stars` and `STARS_HELD_M` go; a GPU test holds a star's screen
+  place independent of the eye's position and its depth 0.
+- [ ] 53.3 `field_light::SceneLit` (Bevy's own picture through the
+  field's fades); the far saucer field-lit in it; the copies cross-fade
+  over `SAUCER_SWAP_S` with `CrossFaded`.
+- [ ] 53.4 The far copy's sun share and, in the voyage, the key light's
+  direction and colour eased (`SAUCER_EASE_S`); `shade_saucer` after the
+  ease; unit tests of the swap and the eases.
+- [ ] 53.5 A new take scanned: no one-frame change of the field, the trace's
+  star error 0, no step in the saucer's box; before and after stills.
+- [ ] 53.6 The owner's look at it.

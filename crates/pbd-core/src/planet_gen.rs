@@ -593,8 +593,11 @@ pub mod worlds {
     /// Metropoline the ecumenopolis (design 23y): v2's ground, every dry top
     /// paved and every lot built on; no cities of towns.
     pub const METROPOLINE_V4: u32 = 4_004;
+    /// Metropoline with more sea (design 52): v4 at a lower land bias, about
+    /// 46 % of it sea where v4 had 30 %.
+    pub const METROPOLINE_V5: u32 = 4_005;
     /// Every world generator this build carries.
-    pub const ALL: [u32; 13] = [
+    pub const ALL: [u32; 14] = [
         SEQUOIA_V1,
         NECROMORIA_V1,
         SOLARIA_V1,
@@ -608,6 +611,7 @@ pub mod worlds {
         METROPOLINE_V3,
         SOLARIA_V3,
         METROPOLINE_V4,
+        METROPOLINE_V5,
     ];
 }
 
@@ -791,6 +795,14 @@ impl TerrainConfig {
         ..Self::METROPOLINE_V2
     };
 
+    /// Metropoline v5 (design 52, the owner: "more oceans"): v4 with its
+    /// continents pushed down (land bias 0.12 to 0.04), so about 46 % of it
+    /// is sea; the city, its paving and its bare flora as v4's.
+    pub const METROPOLINE_V5: Self = Self {
+        land_bias: 0.04,
+        ..Self::METROPOLINE_V4
+    };
+
     /// The config a generator id names: a Tenebris version, or one of
     /// [`worlds`]. `None` for an id this build does not carry.
     pub fn for_generator(id: u32) -> Option<Self> {
@@ -808,6 +820,7 @@ impl TerrainConfig {
             worlds::METROPOLINE_V3 => Some(Self::METROPOLINE_V3),
             worlds::SOLARIA_V3 => Some(Self::SOLARIA_V3),
             worlds::METROPOLINE_V4 => Some(Self::METROPOLINE_V4),
+            worlds::METROPOLINE_V5 => Some(Self::METROPOLINE_V5),
             _ => None,
         })
     }
@@ -1734,6 +1747,31 @@ mod tests {
             }
         }
         assert_eq!(top_digest(&v4, 2_000), METROPOLINE_V4_TOP_DIGEST);
+        // Metropoline v5 (design 52): v4 with more sea, every dry top still
+        // paved, its tops pinned under its own id.
+        let v5 = TerrainConfig::METROPOLINE_V5;
+        assert_eq!(
+            TerrainConfig::for_generator(worlds::METROPOLINE_V5),
+            Some(v5)
+        );
+        assert_eq!(TerrainConfig::for_version(worlds::METROPOLINE_V5), None);
+        assert_eq!(
+            TerrainConfig {
+                land_bias: v4.land_bias,
+                ..v5
+            },
+            v4
+        );
+        let (sea4, _) = census(&v4, 4_000);
+        let (sea5, _) = census(&v5, 4_000);
+        assert!(sea4 < 0.35 && (0.40..0.55).contains(&sea5), "{sea4} {sea5}");
+        for d in sphere(2_000) {
+            let surface = surface_altitude(&v5, d).floor();
+            if surface >= v5.sea_level_m {
+                assert_eq!(top_material(&v5, d, surface), Material::Stone, "paved");
+            }
+        }
+        assert_eq!(top_digest(&v5, 2_000), METROPOLINE_V5_TOP_DIGEST);
         for v in 4..=crate::terrain::GENERATOR_VERSION {
             assert!(TerrainConfig::for_version(v).is_none_or(|c| c.cities.is_none()));
             assert!(TerrainConfig::for_version(v).is_none_or(|c| c.ecumenopolis.is_none()));
@@ -1817,6 +1855,7 @@ mod tests {
     const METROPOLINE_V1_TOP_DIGEST: u64 = 6646068010921166567;
     const METROPOLINE_V3_TOP_DIGEST: u64 = 7968298259067067603;
     const METROPOLINE_V4_TOP_DIGEST: u64 = 3507886814333180299;
+    const METROPOLINE_V5_TOP_DIGEST: u64 = 460444293458729589;
     /// The v2 worlds' top blocks over 2,000 directions, by world number
     /// (Sequoia, Necromoria, Solaria, which has no v2, Metropoline).
     const V2_TOP_DIGESTS: [u64; 4] = [

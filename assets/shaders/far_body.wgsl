@@ -43,6 +43,9 @@
 @group(#{MATERIAL_BIND_GROUP}) @binding(101) var<uniform> clouds: vec4<f32>;
 @group(#{MATERIAL_BIND_GROUP}) @binding(102) var cloud_map: texture_2d<f32>;
 @group(#{MATERIAL_BIND_GROUP}) @binding(103) var cloud_sampler: sampler;
+// A lit city's glow at night under its clouds, rgb (`intro-cutscene` design
+// 52): the live puffs' `view.city_air`, zero on every world without one.
+@group(#{MATERIAL_BIND_GROUP}) @binding(104) var<uniform> city: vec4<f32>;
 
 // A puff's top is the height its light is reckoned at, m over the sea: the
 // layer's middle (`sky::CLOUD_THICKNESS` 450 m, over its base 300 m up).
@@ -86,9 +89,12 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
         facing = dot(pbr_input.N, normalize(key.direction_to_light));
         sun = SUN_NOW * tint * max(facing, 0.0) * look.y;
     }
-    // a night side's lit windows (`map_metropoline_glow`), as the terrain
-    // pass adds a glow
-    var colour = albedo * (sun + AMBIENT_FLOOR) + pbr_input.material.emissive.rgb;
+    // a night side's lit windows and its sea's lights (design 52: its night
+    // map, baked from its own ground as the terrain's painted night field
+    // draws it, `body_albedo::bake_night`), by the night's share as the
+    // terrain pass burns them
+    let night = 1.0 - smoothstep(-0.12, 0.06, facing);
+    var colour = albedo * (sun + AMBIENT_FLOOR) + pbr_input.material.emissive.rgb * night;
     if clouds.x > 0.5 {
         let cloud = textureSample(cloud_map, cloud_sampler, in.uv);
         let cover = clamp(cloud.r, 0.0, 1.0);
@@ -99,7 +105,10 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
         // they are lit by the engine's sun, `cloud_sunlight`)
         let lit = (cloud_sunlight(facing, CLOUD_TOP_M) * clouds.z * 1.6 * (diffuse + 0.25)
                 + cloud_sky_light(facing, cover) * clouds.w) * look.y * white * PUFF_SHADE
-            + AMBIENT_FLOOR * white;
+            + AMBIENT_FLOOR * white
+            // the city under it at night, through the smog as the live
+            // puffs take it (`mix(1.0, 0.6, h)` up a puff: 0.8 its mean)
+            + city.rgb * night * white * 0.8;
         colour = mix(colour, lit, cover);
     }
     out.color = vec4<f32>(colour, pbr_input.material.base_color.a);

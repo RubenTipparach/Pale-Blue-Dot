@@ -248,6 +248,12 @@ pub(super) struct WaterView {
     /// clock and a pixel's width at a metre, the pool's centre and radius,
     /// its normal and brightness. Body frame; all zero when none is drawn.
     beam: [Vec4; 10],
+    /// `intro-cutscene` design 52: a lit city's glow at night in its air and
+    /// under its clouds, RGB; and the sea's own lights from afar: their
+    /// brightness, spacing m, the distance from the eye they are gone
+    /// within, m, and the world's radius, m (zeros: none).
+    city_air: Vec4,
+    sea_lights: Vec4,
 }
 
 /// `weather-rain` 7: the height fog's lane. Only with the rain volume off,
@@ -2163,6 +2169,8 @@ fn prepare_water_views(
                 }
             },
             world_fog: crate::sky::air_now().fog_color.extend(0.0),
+            city_air: crate::sky::air_now().city_air.extend(0.0),
+            sea_lights: crate::ecumenopolis::sea_lights_lane(),
             beam: light_shaft
                 .as_deref()
                 .filter(|_| !*BEAM_OVER_WATER_OFF)
@@ -3506,7 +3514,7 @@ mod tests {
         // And the beam over the water's ten (`intro-cutscene` 48).
         let tens = block.matches("array<vec4<f32>, 10>").count();
         let vec4 = block.matches("vec4<f32>").count() + 7 * eights + 8 * sh + 9 * tens;
-        assert_eq!((mat4, vec4, eights, sh, tens), (4, 124, 4, 1, 1));
+        assert_eq!((mat4, vec4, eights, sh, tens), (4, 126, 4, 1, 1));
         assert_eq!(crate::water_flow::FALL_FEET_MAX, 8);
         assert!(block.contains("sea: SeaView,"));
         let sea = crate::shader_tests::sea_source();

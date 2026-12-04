@@ -4167,6 +4167,25 @@ also needs Fire and is a trunk leaf.
       50% of that size", "its too big still covers too much of the game",
       "smaller text", "more padding on left and right too".) The bar
       stands 14% in from each side, with more room inside its frame.
+      The text keeps 13 units clear of the frame above the name and below
+      the last row ("better top and bottom padding needed for text").
+      The fixed height then spilt the longest line (the question, 207
+      letters, takes three rows): "text spill", "need to measure text width
+      and height and adjust box", "cant just custom hard coding this". The
+      bar has no set height now: its size is the UI layout's measure of the
+      whole line, laid out from the first letter (the untyped rest clear),
+      so each line gets the rows it needs and the bar does not move while
+      it types.
+      A clear span alone did not hold the rows (Bevy's text measure left
+      the untyped rest out, and the bar grew a row at a time as it typed),
+      so a hidden copy of the whole line (`DialogFull`) is laid out in the
+      flow and sizes the box, and the typed text lies over it at the same
+      width. Stills: `docs/screenshots/intro-cutscene-44/dialog-bar-measured-*.png`.
+    - *The teletype silent in space* (owner: "some of the teletype text in
+      space is silent"): the `talk` cue was a placed effect at the eye, and
+      the effects bus is scaled by the air density at the eye
+      (`audio::mix_frame`), so in space it was muted. It is an interface
+      sound and is now on the menus bus, unplaced, heard the same anywhere.
 
 45. **Metropoline's traffic flies level (owner, 2026-12-04, on the final
     take, among the towers while Quo says "One down side is the atmosphere
@@ -4906,6 +4925,350 @@ also needs Fire and is a trunk leaf.
       the far tier alone at 157.8 s; and a 1:1 crop at 157.0 s where the
       before shows the gap of night dots and the after shows the city
       whole from the band to the saucer.
+
+52. **Metropoline: more sea, colour across the city, the sea lit at night,
+    and smog in the upper air (owner, 2026-12-04, on the latest take:
+    "that looking nicer, more oceans, variations in colors, maybe some
+    buoys boats on the ocean so its not completely dark", and "theres not
+    a lot of cloud or haze in upper atmos").**
+    - *Seen* (the Mac, M4 Max, the `fast` build at `3f4e0376`, a 1600 x
+      900 point window, `PBD_INTRO_FROM=148`, `PBD_SHOTS_NO_UI=1`, stills
+      every second from 148.5 to 166 s; Sequoia at 63 to 68 s and Solaria
+      at 186.5 to 190 s for the same approach): from orbit Metropoline is a
+      tan-gold disc (the far tier's 6 km of towers round the point under
+      the saucer, design 51) inside a ring of the painted night field,
+      itself tan blotches and dark gaps, with a few dark teal seas; down
+      among the towers everything is the one amber. Its limb is a thin
+      peach crescent where the star is behind it, and there is almost no
+      cloud.
+    - *Measured* (a script over the stills: the disc fitted from its edge,
+      its pixels classed; the generator sampled on 40,000 points):
+      - **Sea**: 29.9 % of 4004's sphere is sea (rivers 0.5 %); the run's
+        face shows less: 13 to 19 % of the disc's pixels at 152 to 154 s
+        are dark sea or dark district, and none of the descent's frames
+        from 156 s shows a coast. The land bias sets it: 0.12 today; 0.06
+        gives 42 %, 0.04 about 46 %, 0.0 56 %.
+      - **Colour**: the lit pixels (saturation over 0.25, brightest
+        channel over 60) have one hue, 37 degrees (amber), with a circular
+        spread of 4 to 6 degrees, all in one 30-degree bin; Sequoia's lit
+        disc spreads 32 to 62 degrees over 4 to 5 bins, Solaria's 52 to 58
+        over 5. The far tier's disc and the painted field's lit districts
+        are about as bright (mean luminance 54 and 47 of 255 at 154 s), but
+        the painted field's districts are on or off (its far average,
+        `min(share x ..., 1) x 0.3`, is saturated wherever a district is
+        lit at all), so it reads as blotches; and the far sphere before the
+        hand-over wears `map_metropoline_glow.png`, a hand-drawn speckle
+        that knows nothing of the world's seas.
+      - **Cloud**: 0.5 to 1.6 % of Metropoline's disc is cloud (its
+        `cloud_cover` 0.08), against Sequoia's 17 to 24 % and Solaria's 39
+        to 40 %. Its air shell is 0.1 R (Tenebris's 0.2). Seen from the
+        night side nothing lights its air or its clouds: the dome scatters
+        only the star, the puffs take only the sun, the sky and a daytime
+        bounce, so at night they are dark over a lit city.
+    - *(a) More sea, and the city meeting it.* A new generator,
+      **Metropoline v5, 4005**: 4004 with its land bias 0.12 to 0.04, about
+      46 % sea, otherwise 4004 (the ecumenopolis, no flora, no towns).
+      *Saves*: no save names a world that is not Tenebris
+      (`planet_gen::worlds`: a save's generator is a Tenebris version, and
+      none of these is one), so no save moves; still, a changed world is a
+      new id carried beside the old (CLAUDE.md, "Saved games survive every
+      change"): 4004 is carried and stays pinned by its digest, 4005 gets
+      its own digest test, `intro_worlds.ron` names 4005 and
+      `world_looks.ron` gives 4005 its own look (4004's unchanged). The city
+      already stops at the water (a lot is never on it); the coast is lit
+      by (c)'s buoys and the boats off it. The run keeps its own search
+      (`planet_frame`, land under the whole run); the stills check that
+      sea is in view on the descent, and if it is not the run's search
+      prefers a coast for an ecumenopolis.
+    - *(b) Colour across the city.* One function decides a district's
+      light everywhere it is drawn: `pbd_core::ecumenopolis::district_light`
+      (planet-frame metres): districts are the cells of a 3D grid
+      (`DISTRICT_LIGHT_M`, 900 m) warped by the value noise the painted
+      field already uses, so their borders wander; each takes one of five
+      window palettes by its hash (amber, sodium orange, warm white, teal,
+      rose, as multipliers on the windows' own amber), and a level from the
+      painted field's own district share (0.35 to 1), so some districts
+      burn and some are dim. The noise and its hash are ported to Rust
+      integer for integer from `planet_surface.wgsl` (a test holds the
+      shader's constants and palette to the Rust ones).
+      - The near and far tiers: each building's vertices carry its
+        district's light as a vertex colour, in both tiers alike, and
+        `field_lit.wgsl` multiplies a `GlowsAtNight` mesh's night glow by
+        it (its base colour stays white, so the walls by day are
+        unchanged).
+      - The painted field (`city_night_field`): its far average is the
+        district's level times its palette, not saturated, the same mean
+        the buildings average to.
+      - The far sphere before the hand-over: its night map is baked from
+        the generator at run time (`body_albedo`, beside its albedo) by the
+        same function and the same mean, the sea dark but for (c)'s lights,
+        and `far_body.wgsl` burns it by the night's share as the terrain
+        does. `map_metropoline_glow.png` goes.
+      - The same picture in every tier: no tier has a gain or a distance
+        term of its own (memory `lods-share-one-look`).
+    - *(c) The sea lit at night: buoys and boats.* Baked, not built in
+      code: `tools/art/metropoline_boats.py` writes
+      `assets/models/props/metropoline_boats.glb` with its table and
+      `metro_boat.png` and its `_glow` twin (16 or 32 px, the city's
+      palette, manifest rows): a ferry, a work boat and a cruiser, each one
+      lofted hull whose deckhouse is the section rising (no box on a deck),
+      and a channel buoy, one lathed float narrowing to a mast and a lamp;
+      the running lights (red to port, green to starboard, a white
+      masthead, a buoy's red, green or yellow lamp) and the cabins'
+      windows are in the glow map; smooth normals but at the sheer.
+      - Placed by code on the water (`pbd_core::ecumenopolis::lay`): a lot
+        on the sea (not a river or a canal) at least 4 m deep carries a boat
+        by its roll (one in 90), its heading by its roll; a wet lot with a
+        dry neighbour (the shore) a buoy (one in 6), so the coasts are lined
+        with lamps. They float at the sea's level and stand still (the
+        sea's swell is not under them; noted). Derived, never saved.
+      - LOD (memory `one-lod-handover`): a chunk's craft are merged into
+        its meshes in both tiers, the same baked meshes, so a chunk's
+        hand-over (design 51's sets, one tier whole while the other
+        dissolves over 0.8 s) carries them with it and nothing changes
+        look at the swap. Lit as the terrain is (the chunk root's
+        `LitByField`, `LitLikeTerrain`), lights burning at night
+        (`GlowsAtNight`).
+      - From afar, past the chunks: the water pass draws the sea's lights
+        as the terrain pass draws the city's, a hash grid of points (red,
+        green, white) on open water, averaged where a pixel holds many,
+        gone within the near reach where the boats are drawn
+        (`sea_night_lights`, a new lane of the water's view); the far
+        sphere's night map holds the same mean over its seas. So from orbit
+        the seas are a faint scatter of lights, not black.
+    - *(d) Cloud and haze in the upper air*, with the game's own systems
+      and the same numbers far and near:
+      - 4005's look: `cloud_cover` 0.08 to 0.45 and `shell` 0.1 to 0.2
+        (Tenebris's), the smog's brown scatter (design 29) kept. The far
+        painted clouds (design 40) read the same cover through the far
+        cloud map, and the far dome is the live dome (`sky::dome_air`), so
+        the hand-over does not change either.
+      - The city lights its air and its clouds at night: a world look's
+        `city_air` (an RGB glow, Metropoline's amber; zero on every other
+        world): the dome adds the city's light scattered by its air, low
+        air most, on the night side (`sky_atmosphere.wgsl`, the same
+        sixteen steps), so the night limb and the disc wear a warm smog;
+        the puffs take it on their undersides at night
+        (`cloud_puff_fragment`'s ground term), and the far painted clouds
+        the same (`far_body.wgsl`). Both domes take it through `dome_air`.
+    - *Tests*: 4005 carried with its own top digest, its sea share
+      between 0.4 and 0.55, 4004 unchanged; `district_light` the same for
+      the same place and spread over the palettes; the WGSL port holds the
+      Rust constants; a boat only on deep sea, a buoy only on the shore,
+      none on a lot that carries a building; the boats' glb in its table
+      with manifest rows; the far night map dark on the sea but for its
+      lights, its land's mean the painted field's.
+    - *Check* (stills, no video): before and after at the same times: from
+      orbit (153 s), mid-descent (157 s), among the towers (160 s), and a
+      sea close-up with boats and buoys; the same measures again (sea
+      share, hue spread, cloud share, limb). The frame through the descent
+      (148 to 170 s, `--frame-log`, p50, p95 and p99), before and after in
+      one sitting.
+    - **Built and checked** (the Mac, M4 Max, `fast` builds, 1600 x 900
+      points, `PBD_INTRO_FROM=148`, `PBD_SHOTS_NO_UI=1`; the "before" build
+      is the branch's head under this change, `3a09d30e`, with its own
+      assets). As designed, with these findings and changes:
+      - *The descent sees the sea*: with no change to the run's search,
+        4005's run lands by a coast; the sea is in frame from 152 to 158 s
+        and the avenue runs beside it, so the run's coast preference was
+        not needed and was not built.
+      - *The district light rides in u, not a vertex colour*: as first
+        built each building carried its district's light as a vertex
+        colour, and that cost 0.6 ms at the 95th percentile on the descent
+        (measured: the same world, 4004, with and without the colour
+        attribute, 20.7 against 21.3 ms; 16 bytes a vertex over every
+        chunk). It is now a code in the whole 64s of the vertex's u
+        (`ecumenopolis::district_code`, `field_lit.wgsl`'s
+        `district_glow`): every part's own u lies within 0.4 of a step (a test), the
+        textures repeat, so no texel moves, and the level is kept to 16
+        steps. The picture is the same.
+      - *The sea's far mean*: at first as bright as the city's (the
+        painted sea outshone the land from orbit); now a fifth of it
+        (`SEA_LIGHT_FAR_MEAN` 0.07, the far map's test asserts the sea
+        darker than the land).
+      - *The clouds* take the city's light through them (`mix(1.0, 0.6,
+        h)` up a puff), not only on their undersides: seen from orbit, a
+        deck lit only underneath was dark tops over the lights. 4005's
+        cover is 1, Sequoia's; its air's `city_air` (0.05, 0.03, 0.013).
+    - *Measured after* (the same scripts as before):
+      - Sea: 46 % of 4005's sphere (30 % of 4004's); of the disc at 153 s,
+        30 % against 19 %.
+      - Colour: the lit pixels' hue spread 19 to 47 degrees over 2 to 4
+        30-degree bins at 153 to 160 s, against 4 to 15 degrees in one bin.
+      - Cloud and air: the grey-cloud measure no longer finds the night
+        clouds (they are amber now, lit by the city), so it is not quoted;
+        in the stills the deck reads as amber patches over the night side.
+        The limb's band past the disc is 0.18 R at 154 s (0.15 before),
+        with the shell at 0.2 R.
+      - The hand-over (151.4 s far sphere, 151.8 s live planet): the same
+        districts, seas and ring; the far sphere a little warmer.
+    - *The frame* (150 to 170 s of the cutscene's clock, two runs each,
+      alternated, nothing else running): before p50 16.78 / 16.78, p95
+      20.36 / 20.47, p99 25.98 / 24.07 ms; after p50 16.80 / 16.81, p95
+      22.24 / 21.86, p99 26.17 / 24.47 ms. So p95 is up about 1.6 ms and
+      p50 and p99 are unchanged. By A/B: the shader additions (district
+      palette, sea lights, the dome's city air) about 0.3 ms
+      (the three turned off in the shaders, 22.07 with all of them off), 4005's
+      world itself (more sea on screen) about 0.8 ms (the same code on 4004,
+      21.3), the clouds nothing measurable (cover 0.08 against 1 gave the
+      same numbers). Stated, not hidden: the sea the owner asked for costs
+      most of it.
+    - *Stills*: `docs/screenshots/intro-engine/metropoline-seas-colour-smog.jpg`:
+      before and after at 153 (orbit), 157 (mid-descent) and 160 s (among
+      the towers); the same place on 4004 and 4005 at 45 m (`--at -14.2
+      162 --fly --height 45 --pitch -18 --yaw -40 --time 12`): a city
+      before, a coast, the sea and a ferry after; 1:1 crops of the ferry
+      (lit windows, its port light and their glints) and the shore (buoys'
+      red and yellow lamps, the city in the water); and the far sphere and
+      the live planet either side of the hand-over.
+    - *Left for the owner's eye*: the ring of lit air round the limb is
+      wider with the 0.2 R shell (Sequoia's width); the boats and buoys
+      stand still on the swell; from the cutscene's heights the buoys are
+      a few pixels; Metropoline's brown fog hides the sea past a few
+      hundred metres at street height. `tools/art/metropoline_ships.py
+      --check` already failed on the branch before this change (rows added
+      after its own in `manifest.ron`); the boats' script keeps its rows
+      before the ships' so it does not add to that.
+
+53. **The stars snap between worlds, and the saucer's light jumps (owner,
+    2026-12-04, on take 3).** Two notes on the space legs (62 to 65, 102
+    to 106, 137 to 142, 147 to 151, 173 to 176 and 217 to 222 s):
+    "background stars are snapping, this means that the star skybox is
+    changing position or orientation, that should never happen. background
+    stars should render as a projection behind every other render
+    objects", and "spaceship needs better transition lighting, lighting
+    likes to change abruptly".
+    - *How it was measured.* The take frame by frame (60 fps, 1080p):
+      consecutive frames' star points (small bright maxima, the saucer,
+      the worlds and the bar masked) phase-correlated, a one-frame change
+      of the whole field flagged where the correlation falls below 0.3
+      between frames whose neighbours correlate above 0.5. And a
+      measurement instrument, `PBD_INTRO_TRACE=1` (`intro_trace`, one
+      `INTRO_TRACE` line a frame after the transforms are propagated,
+      changing nothing drawn), on the same build and the same route: the
+      stars' error on screen (each of four probe stars' direction from the
+      eye as drawn, against its direction at infinity in the field's own
+      turn, the camera's position playing no part), and everything that
+      lights the saucer (which copy shows, the key light's direction in the
+      system frame, colour and lux, the exposure, the far copy's colour,
+      the hull lamp, the near copy's sun share) with the saucer's box on
+      the screen, so its brightness is read off the take's pixels in that
+      box.
+    - *The stars: the finding.* The field's turn is right: it is
+      `Now::turn` in every frame of the voyage (design 39), and the trace
+      reads under 0.04 degrees (f32 rounding) between the field's turn and
+      the camera's frame turn through every space leg, hand-over and visit
+      edge. What moves is
+      its centre. The field is a shell of quads 180 km out, and
+      `scene::center_stars` puts its centre on the engine's planet while
+      the eye is within 8 km of it and, past that, 8 km from the eye toward
+      that planet (`STARS_HELD_M`). So in the voyage every star stands up
+      to 2.5 degrees off its true direction (the trace: 2.19 mean, 2.55
+      max after 53 s), the offset set by which way the engine's planet lies
+      from the eye. When the engine's planet changes (a world put in
+      place) or the camera is placed in another frame (a visit's edge) that
+      way changes in one frame and the whole field jumps by up to twice
+      that, while the saucer and the worlds, placed from the camera, stay:
+      the frames the take flags, at 62.38 s (Sequoia put in place,
+      correlation 0.12 between frames that correlate 0.99 either side),
+      66.52 (Sequoia's visit begins), 116.73 (Necromoria's), 175.50 (Solaria
+      put in place), and smaller at the others. The 8 km hold was added
+      so the voyage's eye never leaves the 180 km shell.
+    - *The stars: the change.* The star field is drawn at infinity, a
+      projection behind everything: `stars.wgsl` turns each star's
+      direction by the field's rotation alone and projects it with w = 0,
+      so no translation (the eye's, a rebase's, the shell's centre) enters,
+      and puts it on the far plane (depth 0 in Bevy's reverse-z, which the
+      opaque pass's greater-or-equal test keeps behind every drawn thing).
+      `center_stars` and `STARS_HELD_M` go; the field's transform carries
+      only its turn. The turn is unchanged: the sky clock's in play (the
+      planet's spin, which is the camera's own rotation in the system
+      frame) and, while the cutscene places the camera, `Now::turn`
+      (design 39), so seen from the camera a star stands at its fixed
+      system direction whichever frame the camera is in, and the jerk 39
+      removed cannot return: what moves a star on screen is the camera's
+      rotation alone. Nothing else reads the field's depth (it has no
+      prepass, so `ssr_capture` and the rain splash never saw it).
+    - *The stars: test.* A GPU test runs `stars.wgsl`'s own placement
+      (`star_clip`, sliced from the file) for one view rotation from eyes
+      at the origin, 20,000 km off and inside a visited world's frame, and
+      holds every star's screen place identical and its depth 0; the
+      existing `the_stars_hold_still_across_a_visit_edge` keeps the turn.
+    - *The saucer: the findings* (the trace's steps frame to frame, the
+      box's brightness off the take):
+      1. **Its two copies swap in one frame.** Under 600 m over a world it
+         is the near copy, lit as the terrain is (the field's sun, the
+         sky's fill, the city's glow under it); above, the far copy, lit by
+         the scene's key light alone. The swap is instant, at every visit's
+         climb-out and descent (75.35, 102.14, 122.14, 137.01, 157.40,
+         170.98, 204.39, 217.07 s) and the camp's lift-off (51.39). Leaving
+         a world the near copy's shade side is filled by the sky and the
+         city, the far copy's is black: at 170.9 s the box goes from 44 to
+         7 (of 255) in one frame, the pale teal hull to a silhouette with
+         its rim lamps. That is the owner's "lit to dark".
+      2. **The sun's share steps.** Out of and into a world's shadow the
+         share of the star the far copy takes (`sun_on_saucer_rgb`, right
+         for where it is) runs 0 to 1 in 0.12 to 0.6 s as the route crosses
+         the terminator fast: 58.8 s (0 to 0.95 in 0.6 s), 155.26 (0.17 to 0
+         in 0.13 s), 172.37 (0 to 0.19 in 0.1 s).
+      3. **The key light jumps.** Its direction is the star from the
+         parked camera in a space leg, the sky clock's sun in a visit and
+         near home, and between systems the next system's star: steps of
+         3 to 8 degrees at each visit's edge (66.57, 106.67, 116.82,
+         141.23, 185.85, 220.69 s) and a whole flip, 180 degrees with the
+         colour and lux of the other star, at each change of system (111.56,
+         146.45, 180.65 s: the facing side goes from lit, +1, to unlit, -1,
+         in a frame).
+      4. **The far copy's colour lags its light by a frame.** It is set
+         from the key light's lux so the two cancel (design 31), but
+         `shade_saucer` is not ordered after `intro_worlds::place`, which
+         sets the lux: at 111.56, 146.45 and 180.65 s the lux steps and the
+         colour follows a frame later (one frame of 0.73 or 1.36 times the
+         brightness).
+      The exposure never moves (0.0010 throughout), and nothing else
+      steps.
+    - *The saucer: the change* (render side only; nothing saved changes):
+      - The copies cross-fade over `SAUCER_SWAP_S`, 1.5 s, through the
+        screen-door mask the engine's cross-fades use (`CrossFaded`,
+        `townsfolk` 15.3): the share of the far copy runs linearly in
+        time toward 1 above 600 m and toward 0 under it, the near copy
+        keeping the pixels the far one does not, both drawn while it runs.
+        For that the far copy is field-lit too, in a new plain mode
+        (`field_light::SceneLit`, its row's `look.x` -1): Bevy's own
+        picture of it (the key light, the hull lamp) exactly as today,
+        only taking the field's fades. Its colour is now set on its
+        field-lit material's base.
+      - The far copy's sun share eases toward the share where it is, with
+        a time constant of `SAUCER_EASE_S`, 0.4 s: a step in it becomes a
+        ramp of about a second and a half, and an eclipse's own ramp is
+        kept, a little later.
+      - While the voyage places the camera, the key light's direction and
+        colour ease toward what the cutscene sets them to with the same
+        time constant (`intro::ease_key_light`, after every writer and
+        before the transforms propagate): a visit's edge is a turn of a
+        few degrees over a second, a change of system the light swinging
+        round to the next star over about a second and a half. Its lux is
+        not eased: the far copy's colour cancels it, and the cabin's seal
+        must stay a cut. Outside the voyage (the camp, the cabin, play) it
+        is set as it was.
+      - `shade_saucer` runs after the key light is eased, so its colour
+        and the lux it cancels are the same frame's.
+      - The saucer stays lit by the system's real sun: the share past the
+        world and its air and the star's colour and direction are the
+        ones it had, only reached over time.
+    - *Tests.* The swap share moves linearly and takes `SAUCER_SWAP_S`
+      either way; an eased value never steps by more than its time
+      constant allows in a frame however far its target jumps, and
+      arrives; a 180-degree flip of the key light's target turns it no
+      more than the ease allows per frame and arrives; a `SceneLit` root's
+      meshes get rows whose `look.x` is -1 and `field_lit.wgsl` draws them
+      as Bevy's picture.
+    - *Proof.* A new take (renamed binary, `--window-match`, OBS quit
+      after) scanned as above: the field's one-frame changes in the space
+      legs and at every hand-over gone, the trace's star error 0 to
+      rounding; the saucer's box brightness with no frame-to-frame step
+      at the swaps, the eclipses and the system changes; before and after
+      stills at the swaps and a hand-over.
 
 ## Open questions (recommendations taken, ask only with screenshots)
 

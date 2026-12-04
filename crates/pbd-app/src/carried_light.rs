@@ -596,7 +596,9 @@ mod tests {
             )
         );
         assert!(surface.contains("return vec4<f32>(seen + glow_here,water_cover(in));"));
-        assert!(surface.contains("return vec4<f32>(fogged + glow_here,water_cover(in));"));
+        assert!(
+            surface.contains("return vec4<f32>(fogged + glow_here + beam_here,water_cover(in));")
+        );
     }
 
     /// The rain volume lays its haze over the scene without the glow and
