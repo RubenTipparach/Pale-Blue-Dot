@@ -3722,13 +3722,22 @@ also needs Fire and is a trunk leaf.
         field light, the haze. This replaces round 6's distance dimming of
         the towers (design 29's "far buildings darker" and its near
         falloff).
-      - *Test.* `every_tier_wears_the_same_material` (`ecumenopolis`): a
-        near and a far chunk of a texture get the same material handle,
-        white and at `GLOW`; `field_light`'s row has no dimming value.
-    - *Checks.* Before-and-after stills of both moments (the same
-      `PBD_INTRO_FROM` runs, one binary before, one after), and one short
-      BEFORE | AFTER video of the two on Drive. The full cutscene is the
-      main session's take (38.4).
+      - *Test.* `every_tier_wears_the_same_material` (`ecumenopolis`):
+        every texture the near buildings and the far silhouettes draw with
+        is lit as white with its windows at `GLOW` (the two tiers share one
+        material a texture by construction: `material` no longer takes the
+        tier), and `field_lit.wgsl` has no `CITY_DIM` falloff left.
+    - *Checks* (the Mac, `PBD_INTRO_FROM=152`, the same runs with the binary
+      before and after). Stills: `docs/screenshots/intro-engine/jerk-banding-stills.jpg`.
+      Video: `pale-blue-dot-intro-jerk-banding-before-after-1080p60.mp4` on
+      Drive. Measured on the takes (star-field phase correlation, one frame
+      to the next, saucer masked): before, at Solaria's visit end the match
+      falls to 0.05 in one frame with a random shift; after, nothing below
+      0.15 between the climb and the jump (the median is 0.68 in both). The
+      Metropoline shots show the far tier at the same brightness as the near
+      one; at the limb the sunlit far tier is now pale, which is the real
+      sun on it, no longer darkened. The full cutscene is the main session's
+      take (38.4).
 
 ## Open questions (recommendations taken, ask only with screenshots)
 
