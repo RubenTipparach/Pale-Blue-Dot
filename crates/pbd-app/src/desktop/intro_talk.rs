@@ -239,6 +239,11 @@ const SIDE_PCT: f32 = 14.0;
 /// and a little air, no more.
 const PAD: f32 = 6.0;
 
+/// The room above the name and below the last row, UI units, clear of the
+/// frame's border (design 44: the owner, "better top and bottom padding
+/// needed for text").
+const PAD_V: f32 = 13.0;
+
 /// The bar's letters, VT323 at this size in UI units (design 44: 40 made
 /// the bar cover half the screen, 22 still a quarter; 1080p has a UI
 /// scale of 2). The longest line (185 letters) takes two rows.
@@ -246,7 +251,7 @@ const TEXT_PT: f32 = 15.0;
 
 /// The bar's one height, UI units: the name and two rows at VT323's line
 /// height, and the padding, so it never changes size between lines.
-const BAR_H: f32 = TEXT_PT * 1.2 * 3.0 + 2.0 * PAD + 4.0;
+const BAR_H: f32 = TEXT_PT * 1.2 * 3.0 + 2.0 * PAD_V + 4.0;
 
 /// The bar: low across the bottom of the screen (M41's: 4% from the sides
 /// and the bottom), the stone frame, one height for every line, hidden
@@ -272,7 +277,7 @@ pub fn spawn_bar(commands: &mut Commands, kit: &UiKit) -> Entity {
                 .insert(Node {
                     width: Val::Percent(100.0),
                     height: px_val(BAR_H),
-                    padding: UiRect::axes(px_val(PAD + 12.0), px_val(PAD)),
+                    padding: UiRect::axes(px_val(PAD + 12.0), px_val(PAD_V)),
                     flex_direction: FlexDirection::Column,
                     row_gap: px_val(1.0),
                     ..default()

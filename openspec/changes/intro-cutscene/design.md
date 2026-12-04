@@ -4167,6 +4167,8 @@ also needs Fire and is a trunk leaf.
       50% of that size", "its too big still covers too much of the game",
       "smaller text", "more padding on left and right too".) The bar
       stands 14% in from each side, with more room inside its frame.
+      The text keeps 13 units clear of the frame above the name and below
+      the last row ("better top and bottom padding needed for text").
 
 45. **Metropoline's traffic flies level (owner, 2026-12-04, on the final
     take, among the towers while Quo says "One down side is the atmosphere
