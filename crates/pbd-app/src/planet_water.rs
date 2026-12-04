@@ -267,6 +267,11 @@ fn height_fog_lane(volume_off: bool, rain: f32, s: &WeatherSettings, camera: Vec
     )
 }
 
+/// `PBD_BEAM_WATER=0`: the A/B instrument of `intro-cutscene` design 48, the
+/// water as it was before it laid the beam over itself. Not a setting.
+static BEAM_OVER_WATER_OFF: std::sync::LazyLock<bool> =
+    std::sync::LazyLock::new(|| std::env::var("PBD_BEAM_WATER").is_ok_and(|v| v == "0"));
+
 /// `PBD_HEIGHT_FOG=0`: a pricing instrument, not a setting (`weather-rain` 7).
 static HEIGHT_FOG_OFF: std::sync::LazyLock<bool> =
     std::sync::LazyLock::new(|| std::env::var("PBD_HEIGHT_FOG").is_ok_and(|v| v == "0"));
@@ -2158,16 +2163,19 @@ fn prepare_water_views(
                 }
             },
             world_fog: crate::sky::air_now().fog_color.extend(0.0),
-            beam: light_shaft.as_deref().map_or([Vec4::ZERO; 10], |shaft| {
-                let pix_at_1m =
-                    2.0 / (view.clip_from_view.y_axis.y * view.viewport.w.max(1) as f32);
-                crate::light_shaft::lanes(
-                    shaft,
-                    frame.center,
-                    time.as_deref().map_or(0.0, Time::elapsed_secs_wrapped),
-                    pix_at_1m,
-                )
-            }),
+            beam: light_shaft
+                .as_deref()
+                .filter(|_| !*BEAM_OVER_WATER_OFF)
+                .map_or([Vec4::ZERO; 10], |shaft| {
+                    let pix_at_1m =
+                        2.0 / (view.clip_from_view.y_axis.y * view.viewport.w.max(1) as f32);
+                    crate::light_shaft::lanes(
+                        shaft,
+                        frame.center,
+                        time.as_deref().map_or(0.0, Time::elapsed_secs_wrapped),
+                        pix_at_1m,
+                    )
+                }),
             ssr_eye: if lighting.as_ref().is_some_and(|l| {
                 l.reflect_sea_on(reflect_level) && l.reflect_capture_on(reflect_level)
             }) {

@@ -538,8 +538,13 @@ now." Written up in the design before code.
   lays the cone, its motes and the pool's glow over the water.
 - [x] 48.4 Stills before and after at the same cutscene times, frame by
   frame through the pee break, and the camp's beam unchanged
-  (`docs/screenshots/intro-cutscene-48/`: every 0.5 s from 84 to 94 s in
-  two sheets, 89 s large, the camp at 11 and 14 s).
+  (`docs/screenshots/intro-cutscene-48/`: every 0.5 s from 84.5 to 93 s
+  at design 49's beach in two sheets, 85 s and 89 s large, the camp at 11
+  and 14 s).
+- [x] 48.4a Round 2 ("not seeing any light cone"): re-shot at design 49's
+  beach; the shaft measured along its middle across the waterline in the
+  same frame (sand 210 to 227, sea 220 to 230 of 255, the sea beside it
+  149 to 168); `PBD_BEAM_WATER=0` the A/B switch.
 - [ ] 48.5 The owner's look at it.
 
 ## 49. Sequoia's near trees vanish, its far trees flicker (design 49)

@@ -4469,9 +4469,38 @@ also needs Fire and is a trunk leaf.
       validates on its own (`the_beam_light_module_compiles`), and
       `beam.wgsl` and `water.wgsl` with it spliced in
       (`beam_shader_parses`, the water shader's entry points); the water's
-      uniform size test counts the ten lanes. Stills before and after at
-      the same cutscene times, frame by frame through the pee break, in
-      `docs/screenshots/intro-cutscene-48/`.
+      uniform size test counts the ten lanes.
+    - *Round 2 (owner, 2026-12-04, on the first 89 s still: "not seeing
+      any light cone").* That still was at the old beach, where the
+      camera looks down the shaft from 6.6 m off its axis and the part of
+      the cone over the sea is a narrow band through the brightest
+      shallows: +10 of 255 over the sea there is not a cone. Re-shot at
+      design 49's beach, clear of trees, same world (`--world
+      beamwater-x`), every 0.5 s from 84.5 to 93 s, BEFORE with the
+      water's half switched off (`PBD_BEAM_WATER=0`, a measurement
+      switch: the beam's lanes zero, so the sheet draws as it did before
+      this change, and the beam's own pass is the same, the camp's frames
+      matching to 0.6 of 255) and AFTER with it on; the two runs frame
+      for frame (0.25 of 255 apart on the sand away from the beam).
+      Measured along the shaft's middle, in the same AFTER frame, from
+      the sand across the waterline and up the cone over the sea (luma of
+      255, smoothed over 11 px at 960 x 540): at 85.0 s 216 and 227 on the
+      sand below the waterline, 230, 228, 227, 227, 224, 222 over the sea
+      above it, the sea beside the shaft 149 to 163; at 85.5 s 210, 225,
+      225 on the sand, 229, 226, 222, 223, 220 over the sea, the sea
+      beside it 161 to 168. So the shaft reads as bright over the sea as
+      over the sand, with no step at the waterline; BEFORE, it stops
+      there (the sea under it 200 to 217, its own glints and shallows).
+      The light is laid over the water's final colour as the main pass
+      lays it over the ground (the same additive term, after the water's
+      fog and reflection, never through its refraction or its dimming),
+      so the two cannot differ but by the motes under the surface,
+      which are not drawn. The lit pool lies on the surface where the
+      disc reaches the water. Stills, frame by frame through the pee
+      break, in `docs/screenshots/intro-cutscene-48/`
+      (`pee-break-frames-84.5-88.5-before-after.jpg`,
+      `pee-break-frames-89-93-before-after.jpg`, 85 s and 89 s large),
+      and the camp's beam unchanged (`camp-beam-unchanged-before-after.jpg`).
 
 49. **Sequoia's near trees vanish, and its far trees flicker (owner,
     2026-12-04, on the final take: "trees are disappearing, close up lod
