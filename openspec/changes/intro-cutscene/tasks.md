@@ -429,3 +429,19 @@ now." Written up in the design before code.
 - [x] 42.5 Before and after stills of the pee break
   (`docs/screenshots/intro-engine/pee-bank-before-after.jpg`, top row before, bottom after, at 84 and 89 s), and one BEFORE | AFTER video on Drive
   (`pale-blue-dot-intro-pee-bank-before-after-1080p60.mp4`).
+## 40. The far worlds wear their clouds and their air (design 40)
+
+- [ ] 40.1 The cloud-cover map baked from the atmosphere (the overlay's
+  Cloud reading, smoothed as the cloud map is), rebaked as it publishes;
+  its test (the map is the simulation's cover).
+- [ ] 40.2 The far sphere's clouds in `far_body.wgsl`, each world's share
+  its `cloud_cover`, none without air or haze; on every far sphere, the
+  fade sphere and Tenebris's.
+- [ ] 40.3 The live clouds' presence (`haze_weather.w`), the far sphere's
+  share while it gives way, one outside the cutscene; its test.
+- [ ] 40.4 The far air as the live dome (`sky::dome_air`), in place of
+  `AirShell`; its test (the far dome's parameters are the live dome's).
+- [ ] 40.5 Stills at each hand-over before and after, and one BEFORE |
+  AFTER video on Drive.
+- [ ] 40.6 The frame cost on the GPU, on and off.
+

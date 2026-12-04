@@ -3900,6 +3900,88 @@ also needs Fire and is a trunk leaf.
       The search takes 45 to 480 ms in the test build, once, at the plan.
       Before and after stills of the pee break and one BEFORE | AFTER
       video on Drive.
+40. **The far worlds wear their clouds and their air (owner, 2026-12-03).**
+    On the moonlit full take: "and boom clouds, also atmosphere looks
+    different when we get close. we need to fade those clouds in and better
+    transition the planet. maybe use a texture for clouds placeholders? ...
+    you do have tht simulation overlay that we can just turn into a texture
+    for cloud cover". The owner's two crops: from afar a small green world
+    with a thin orange rim and no cloud; a moment later the same world under
+    cloud, with a much wider, softer peach glow.
+
+    **Which worlds, and why** (the raw take and its log, video time = the
+    cutscene's clock; the hand-overs at t = 66.6, 116.8, 151.6 and 185.8):
+    - Every world on the route changes at its hand-over. Sequoia (1003) and
+      Solaria (3003) gain a whole cloud deck in a frame, Metropoline (4004)
+      its few (`cloud_cover` 0.08); Necromoria (2003) has no cloud
+      (`haze` 0, so the clouds pass draws none) but gains its air.
+    - **The clouds.** The far sphere (design 31) is the world's ground map
+      and nothing else. At the visit's start the engine's planet comes in
+      under the far sphere's screen-door (`intro_fade`), but the clouds pass
+      draws over everything against the scene's depth: the live deck sits
+      300 to 750 m over the sea, over the fade sphere's 120 m, so it is
+      drawn whole over the far sphere in the visit's first frame. That is
+      the "boom".
+    - **The air.** From afar the world's air is `AirShell`: an unlit sphere
+      at 1.05 R in the landing's `air_rgb` at 30%, back faces only, so a
+      thin flat ring round the limb (Necromoria has none). The live air is
+      the dome (`sky_atmosphere.wgsl`): 1.2 R (Metropoline 1.1 R), sixteen
+      steps of Rayleigh and Mie scattering lit by the sun, in the world's
+      `world_looks.ron` colours. The two share neither width, colour nor
+      falloff, and one replaces the other in a frame.
+    - Home is not affected: Tenebris is the live planet until the camera
+      is 20,000 km out, where it is under a pixel.
+
+    **The change:**
+    - **A cloud-cover map from the simulation.** The weather overlay's
+      Cloud reading (`Overlay::Cloud`, the cover of `Atmosphere::sample`)
+      is what the live clouds read too: the cloud map's cover channel is
+      the same cover, smoothed over a small disc (`atmosphere::weather_maps`)
+      and multiplied by the world's `cloud_cover`. A map of it is baked on a
+      thread (512 x 256, laid as the far maps are, `texel_direction`): the
+      smoothed cover and the cloud's top (which makes a column convective),
+      from the newest state, again when the atmosphere publishes a new one
+      and at most every 5 s. One map serves every far world, since the
+      engine has one atmosphere and each world scales its cover.
+    - **Drawn on the far sphere** (`far_body.wgsl`): the cover remapped as
+      the live clouds remap it (`clouds.wgsl`'s `cloud_density`: open where
+      the cover leaves it, the deck floor where it is not convective) over
+      the live clouds' own lump noise (`cloud_noise`, at the deck's scale,
+      22 cells a radius), white cloud over the ground's albedo, lit by the
+      key light as the ground is (the terrain's `SUN_NOW` and floor), with
+      the light wrapping a little round the terminator as a cloud's does.
+      Its share for each world is that world's `cloud_cover`, none on a
+      world with no air or no haze. The far sphere's albedo, the fade
+      sphere and Tenebris's far sphere all wear it.
+    - **The cross-fade is a moment in time.** The live clouds get a
+      presence (0..1, the water pass's spare `haze_weather.w`, as one minus
+      it so that zero is today's "all of it"): while the far sphere gives
+      way (`intro_fade::cross_fade`, the detail fade's time,
+      `lod_fade_s`), the live clouds' presence is the far sphere's share
+      gone, and back again the same time before the visit ends. Over the
+      fade the painted clouds leave through the screen-door with the
+      ground they lie on and the live clouds come in over it. Outside the
+      cutscene the presence is one, so play is unchanged.
+    - **The far air is the live air.** `AirShell`'s flat ring is replaced
+      by the dome itself: one more `SkyMaterial` round each far world whose
+      look has air, with the parameters the live dome would have for it
+      (`sky::dome_air`, now the one function `follow_weather` uses too): its
+      look's scatter, Rayleigh and Mie, its shell (1.2 R, Metropoline's 1.1 R),
+      the overcast of the cover overhead, and the sun the key light comes
+      from. Same shader, same numbers: at the hand-over one is hidden and
+      the other shown, and the picture does not change. Necromoria, whose
+      look has air, gets it too.
+
+    **What it costs** is measured on the GPU on the Mac (M4 Max) with the
+    far world near the hand-over, the feature on and off
+    (`PBD_FAR_CLOUDS=0`, a measurement switch that only hides it): the
+    result is in tasks 40.6.
+
+    **Not done:** the painted clouds do not stand at the deck's height, so
+    a far world's limb has no cloud parallax; the drift of the live puffs
+    with the wind is not painted, so the lumps match the live ones in
+    where and how much, not lump for lump (the second-long cross-fade
+    covers it).
 
 ## Open questions (recommendations taken, ask only with screenshots)
 
