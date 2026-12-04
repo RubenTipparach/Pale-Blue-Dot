@@ -547,6 +547,33 @@ impl DockDrives {
     }
 }
 
+/// Every shipyard's built pump house: its cell, the layer it stands on and
+/// its site. What a shaft network reaches to drive the pump (`early-power`
+/// design 15.4).
+pub fn pump_houses(
+    sites: &Sites,
+    presets: &pbd_core::building::presets::Presets,
+    built: &BTreeMap<u64, Piece>,
+) -> Vec<(u32, u16, u64)> {
+    let mut out = Vec::new();
+    for (&id, site) in &sites.by_id {
+        if site.body.shipyard.is_none() {
+            continue;
+        }
+        let Some(yard) = Yard::of(sites, presets, id) else {
+            continue;
+        };
+        if let Some(Piece {
+            shape: pbd_core::building::Shape::Yard { cell, layer, .. },
+            ..
+        }) = yard.built(built, Part::PumpHouse)
+        {
+            out.push((cell, layer, id));
+        }
+    }
+    out
+}
+
 /// A dock's water over `dt` seconds (design 16): a flooding dock's sluices
 /// let in `fill_cells_per_s` cells, the floor first; a draining dock's pump
 /// takes cells at `pump_rate` for its drive, the top first, and none with

@@ -95,6 +95,14 @@ pub fn block_art(material: Material) -> Option<BlockArt> {
         // pictures; a drop's face is the workbench's timber, the stove's
         // and the boiler's the forge's slate.
         Material::Windmill | Material::WaterMill | Material::PowerPole => one(1., 3.),
+        // Shaft power's blocks (`early-power` design 15.3): timber too.
+        Material::WoodenShaft0
+        | Material::WoodenShaft1
+        | Material::WoodenShaft2
+        | Material::WoodenShaftUp
+        | Material::Gearbox
+        | Material::ShaftTrestle
+        | Material::WaterWheel => one(1., 3.),
         Material::ElectricStove | Material::Boiler => one(1., 3.),
         // Early automation's blocks (`early-automation`): their slots draw
         // their own pictures; a drop's face is the workbench's timber.
@@ -280,6 +288,10 @@ pub fn load_icons(
             (Material::PowerPole, "items/stations/power-pole.png"),
             (Material::ElectricStove, "items/stations/electric-stove.png"),
             (Material::Boiler, "items/stations/boiler.png"),
+            (Material::WoodenShaft0, "items/stations/wooden-shaft.png"),
+            (Material::Gearbox, "items/stations/gearbox.png"),
+            (Material::ShaftTrestle, "items/stations/shaft-trestle.png"),
+            (Material::WaterWheel, "items/stations/water-wheel.png"),
         ]
         .into_iter()
         .map(|(m, path)| (m, assets.load(path)))

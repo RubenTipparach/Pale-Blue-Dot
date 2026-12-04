@@ -1,0 +1,25 @@
+// Shaft power's baked models (tools/art/shaft_props.py): each mesh's
+// name in shaft_props.glb, the part it is drawn as, its settlement
+// texture and its height as baked, metres. Written by the script; do
+// not edit.
+[
+    (model: "wooden_shaft", part: "shaft", texture: "timber", height_m: 0.120),
+    (model: "wooden_shaft_bands", part: "shaft", texture: "iron", height_m: 0.132),
+    (model: "shaft_upright", part: "shaft_upright", texture: "timber", height_m: 1.000),
+    (model: "shaft_upright_bands", part: "shaft_upright", texture: "iron", height_m: 0.545),
+    (model: "shaft_saddle", part: "shaft_saddle", texture: "timber", height_m: 0.420),
+    (model: "shaft_trestle", part: "shaft_trestle", texture: "timber", height_m: 1.000),
+    (model: "gearbox_posts", part: "gearbox", texture: "timber", height_m: 1.260),
+    (model: "gearbox_deck", part: "gearbox", texture: "boards", height_m: 0.070),
+    (model: "gearbox_step", part: "gearbox", texture: "timber", height_m: 0.170),
+    (model: "gearbox_lid", part: "gearbox_roof", texture: "boards", height_m: 1.330),
+    (model: "gearbox_cap", part: "gearbox_roof", texture: "shingle", height_m: 1.920),
+    (model: "gearbox_crown", part: "gearbox_crown", texture: "plank", height_m: 0.360),
+    (model: "gearbox_crown_axle", part: "gearbox_crown", texture: "timber", height_m: 1.000),
+    (model: "gearbox_crown_cogs", part: "gearbox_crown", texture: "timber", height_m: 0.276),
+    (model: "gearbox_pinion", part: "gearbox_pinion", texture: "plank", height_m: 0.632),
+    (model: "gearbox_pinion_axle", part: "gearbox_pinion", texture: "timber", height_m: 0.540),
+    (model: "gearbox_pinion_cogs", part: "gearbox_pinion", texture: "timber", height_m: 0.668),
+    (model: "water_wheel_frame", part: "water_wheel", texture: "timber", height_m: 0.920),
+    (model: "water_wheel_axle", part: "water_wheel_axle", texture: "timber", height_m: 0.100),
+]

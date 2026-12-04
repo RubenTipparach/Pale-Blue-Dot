@@ -24,6 +24,22 @@ use std::collections::{BTreeMap, BTreeSet};
 
 const POWER_PROPS: &[u8] = include_bytes!("../../../../assets/models/props/power_props.glb");
 const POWER_PROPS_RON: &str = include_str!("../../../../assets/models/props/power_props.ron");
+/// Shaft power's models (`tools/art/shaft_props.py`, design 15.3, 16.2).
+const SHAFT_PROPS: &[u8] = include_bytes!("../../../../assets/models/props/shaft_props.glb");
+const SHAFT_PROPS_RON: &str = include_str!("../../../../assets/models/props/shaft_props.ron");
+/// A shaft's axis over the foot of its block, and half the length it is
+/// baked at, m (`tools/art/shaft_props.py`).
+const SHAFT_Y: f32 = 0.42;
+const SHAFT_BAKED_M: f32 = 2.84;
+/// Where a shaft's saddle stands in a gearbox, from its centre, m.
+const SEAT_M: f32 = 0.98;
+/// A crown wheel's turn at a network's full speed, rad/s; a pinion and a
+/// shaft turn three times as fast, by their cogs (36 and 12).
+const CROWN_RAD_S: f32 = 0.8;
+const GEAR_RATIO: f32 = 3.0;
+/// Half a pinion's pitch: a pinion sits half a cog out of step with the
+/// crown, so each cog meets a gap.
+const PINION_PHASE: f32 = std::f32::consts::PI / 12.0;
 
 /// How far from the eye the power blocks and the wire are drawn, m.
 const SHOWN_M: f32 = 96.0;
@@ -51,18 +67,23 @@ pub struct PropRow {
 
 /// The committed bake: each mesh with its row.
 pub fn committed() -> Result<Vec<(pbd_app::models::BakeMesh, PropRow)>, String> {
-    let rows: Vec<PropRow> = ron::from_str(POWER_PROPS_RON).map_err(|e| e.to_string())?;
-    let meshes = pbd_app::models::read_glb(POWER_PROPS)?;
-    rows.into_iter()
-        .map(|row| {
+    let mut all = Vec::new();
+    for (name, table, glb) in [
+        ("power_props.glb", POWER_PROPS_RON, POWER_PROPS),
+        ("shaft_props.glb", SHAFT_PROPS_RON, SHAFT_PROPS),
+    ] {
+        let rows: Vec<PropRow> = ron::from_str(table).map_err(|e| e.to_string())?;
+        let meshes = pbd_app::models::read_glb(glb)?;
+        for row in rows {
             let mesh = meshes
                 .iter()
                 .find(|m| m.name == row.model)
                 .cloned()
-                .ok_or_else(|| format!("power_props.glb: no mesh {}", row.model))?;
-            Ok((mesh, row))
-        })
-        .collect()
+                .ok_or_else(|| format!("{name}: no mesh {}", row.model))?;
+            all.push((mesh, row));
+        }
+    }
+    Ok(all)
 }
 
 /// The part a block is drawn as, and the part that turns on it.
@@ -74,6 +95,7 @@ fn parts_of(material: Material) -> Option<(&'static str, Option<&'static str>)> 
         Material::ElectricLamp => ("electric_lamp", None),
         Material::ElectricStove => ("electric_stove", None),
         Material::Boiler => ("boiler", None),
+        Material::WaterWheel => ("water_wheel", Some("water_mill_wheel")),
         _ => return None,
     })
 }
@@ -138,6 +160,51 @@ pub fn load_looks(
 pub struct PowerView {
     pub id: u64,
     pub leaving: bool,
+    /// What it was drawn for: a gearbox's joined sides, a shaft's axis and
+    /// saddle, a windmill's facing being set. Drawn again when it changes.
+    pub mark: u32,
+}
+
+/// A windmill a player has faced (design 15.1): its cap turns to its
+/// facing, a twelfth in `turn_s`.
+#[derive(Component)]
+pub struct Faced {
+    pub id: u64,
+    pub cell: u32,
+}
+
+/// A part that turns with its shaft network (design 15.5, "What turns"):
+/// the piece whose network turns it, and how.
+#[derive(Component)]
+pub struct Spin {
+    pub piece: u64,
+    pub kind: SpinKind,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum SpinKind {
+    /// A gearbox's crown wheel, about its upright axle.
+    Crown,
+    /// A pinion on the side at this turn about the gearbox's up, about its
+    /// own stub axle.
+    Pinion(f32),
+    /// A level shaft, about its length.
+    Shaft,
+    /// An upright shaft, about its length: it turns with the crown.
+    Upright,
+}
+
+/// How far each shaft network's crown wheels have turned, by network id:
+/// every gear and shaft on one network turns from the one angle, so they
+/// stay meshed.
+#[derive(Resource, Default)]
+pub struct ShaftAngles(pub BTreeMap<u64, f32>);
+
+/// The turn about `up` that takes a model's +x to the level direction
+/// `toward`, in the frame `base` stands in.
+fn turn_to(base: Quat, toward: Vec3) -> f32 {
+    let local = base.inverse() * toward;
+    (-local.z).atan2(local.x)
 }
 
 /// The turning part of a mill: its node, about which axis, and whether it
@@ -308,13 +375,75 @@ pub fn show(
         }
         wanted.insert(node.id, (*node, material, up, at));
     }
+    // The shafts, gearboxes and trestles (design 15.3): each a block, drawn
+    // as its baked model. What each is drawn for is its mark.
+    let mut shafts: BTreeMap<u64, (u32, u16, Material, Vec3, Vec3)> = BTreeMap::new();
+    let links = now
+        .pieces
+        .iter()
+        .filter(|p| p.kind.is_link())
+        .map(|p| (p.cell, p.layer));
+    for (cell, layer) in links.chain(now.trestles.iter().copied()) {
+        let Some(material) = material_at(&save, cell, layer) else {
+            continue;
+        };
+        let Some((up, at)) = foot(&fine, cell, layer) else {
+            continue;
+        };
+        if at.distance(eye) <= SHOWN_M {
+            let id = pbd_core::station::record_id(cell, layer);
+            shafts.insert(id, (cell, layer, material, up, at));
+        }
+    }
+    let mark_for = |id: u64| -> u32 {
+        if let Some(&(cell, layer, material, _, _)) = shafts.get(&id) {
+            let sides = now
+                .shaft
+                .sides
+                .get(&id)
+                .map_or(0u32, |s| s.iter().fold(0, |m, k| m | 1 << k));
+            let rests = u32::from(
+                layer > 0 && pbd_app::power::holds_up(&save, Some(&fine), cell, layer - 1),
+            );
+            let over = material_at(&save, cell, layer + 1)
+                .map_or(0, |m| u32::from(pbd_core::terrain::material_code(m)));
+            return sides
+                | rests << 8
+                | over << 9
+                | u32::from(pbd_core::terrain::material_code(material)) << 17;
+        }
+        // A windmill is drawn again when it is first faced.
+        u32::from(power::mill_record(&save.records, id).facing.is_some())
+    };
+    let marks: BTreeMap<u64, u32> = wanted
+        .keys()
+        .chain(shafts.keys())
+        .map(|id| (*id, mark_for(*id)))
+        .collect();
+    let mark_of = |id: u64| marks.get(&id).copied().unwrap_or(0);
     for (_, mut view, _) in &mut views {
         if view.leaving {
             continue;
         }
-        if wanted.remove(&view.id).is_none() {
+        let stands = wanted.contains_key(&view.id) || shafts.contains_key(&view.id);
+        if stands && view.mark == mark_of(view.id) {
+            wanted.remove(&view.id);
+            shafts.remove(&view.id);
+        } else {
             view.leaving = true;
         }
+    }
+    for (id, (cell, layer, material, up, at)) in &shafts {
+        spawn_shaft_piece(
+            &mut commands,
+            &looks,
+            &now,
+            &save,
+            &fine,
+            (*id, *cell, *layer, *material),
+            (*up, drawn(*at)),
+            mark_of(*id),
+        );
     }
     for (id, (node, material, up, at)) in &wanted {
         let fitting = power::fitted_on(&save.records, *id, *material);
@@ -341,7 +470,15 @@ pub fn show(
                     .next()
             })
             .flatten();
-        let rotation = standing(*up, toward, node.cell);
+        // A faced windmill stands to its facing (design 15.1): its front,
+        // the sails, toward it.
+        let facing = (*material == Material::Windmill)
+            .then(|| power::mill_record(&save.records, *id).facing)
+            .flatten();
+        let rotation = match facing {
+            Some(f) => faced_rotation(*up, node.cell, f),
+            None => standing(*up, toward, node.cell),
+        };
         let mut root = commands.spawn((
             Transform::from_translation(drawn(*at)).with_rotation(rotation),
             Visibility::default(),
@@ -351,8 +488,15 @@ pub fn show(
             PowerView {
                 id: *id,
                 leaving: false,
+                mark: mark_of(*id),
             },
         ));
+        if facing.is_some() {
+            root.insert(Faced {
+                id: *id,
+                cell: node.cell,
+            });
+        }
         root.with_children(|block| {
             for (mesh, material) in looks.parts.get(part).into_iter().flatten() {
                 block.spawn((
@@ -381,8 +525,17 @@ pub fn show(
                         },
                     ))
                     .with_children(|pivot| {
-                        for (mesh, material) in looks.parts.get(turn).into_iter().flatten() {
-                            pivot.spawn((Mesh3d(mesh.clone()), MeshMaterial3d(material.clone())));
+                        // The water wheel's own axle runs through its
+                        // frame to the landward side, where a shaft meets it.
+                        let axle =
+                            (*material == Material::WaterWheel).then_some("water_wheel_axle");
+                        for part in [Some(turn), axle].into_iter().flatten() {
+                            for (mesh, material) in looks.parts.get(part).into_iter().flatten() {
+                                pivot.spawn((
+                                    Mesh3d(mesh.clone()),
+                                    MeshMaterial3d(material.clone()),
+                                ));
+                            }
                         }
                     });
             }
@@ -458,6 +611,243 @@ pub fn show(
     }
 }
 
+/// The rotation a faced windmill stands at: up along its cell's, its front
+/// (the model's +z, where the sails are) toward its facing.
+fn faced_rotation(up: Vec3, cell: u32, facing: u8) -> Quat {
+    let base = Quat::from_rotation_arc(Vec3::Y, up);
+    let local = base.inverse() * pbd_app::power::facing_direction(cell, facing);
+    base * Quat::from_rotation_y(local.x.atan2(local.z))
+}
+
+/// Spawn one shaft, upright shaft, gearbox or trestle (design 15.3): its
+/// baked parts under one root lit as the terrain is, the turning ones
+/// under pivots a transform turns.
+#[allow(clippy::too_many_arguments)]
+fn spawn_shaft_piece(
+    commands: &mut Commands,
+    looks: &PowerLooks,
+    now: &PowerNow,
+    save: &WorldSave,
+    fine: &PlanetFine,
+    (id, cell, layer, material): (u64, u32, u16, Material),
+    (up, at): (Vec3, Vec3),
+    mark: u32,
+) {
+    let base = Quat::from_rotation_arc(Vec3::Y, up);
+    let ring = pbd_core::roads::ring(cell);
+    // The level direction to the cell across side `k`, and how far it is.
+    let side = |k: usize| -> Option<(Vec3, f32)> {
+        let (_, there) = foot(fine, *ring.get(k)?, layer)?;
+        let (_, here) = foot(fine, cell, layer)?;
+        let to = there - here;
+        let flat = to - up * to.dot(up);
+        Some((flat.try_normalize()?, flat.length()))
+    };
+    let rests = layer > 0 && pbd_app::power::holds_up(save, Some(fine), cell, layer - 1);
+    let part = |block: &mut ChildSpawnerCommands, name: &str, transform: Transform| {
+        for (mesh, material) in looks.parts.get(name).into_iter().flatten() {
+            block.spawn((
+                Mesh3d(mesh.clone()),
+                MeshMaterial3d(material.clone()),
+                transform,
+            ));
+        }
+    };
+    let spun = |block: &mut ChildSpawnerCommands,
+                name: &str,
+                pivot: Transform,
+                inner: Transform,
+                kind: SpinKind| {
+        block
+            .spawn((pivot, Visibility::default(), Spin { piece: id, kind }))
+            .with_children(|p| {
+                for (mesh, material) in looks.parts.get(name).into_iter().flatten() {
+                    p.spawn((
+                        Mesh3d(mesh.clone()),
+                        MeshMaterial3d(material.clone()),
+                        inner,
+                    ));
+                }
+            });
+    };
+    let axis = material.shaft_axis().map(usize::from);
+    // A level shaft lies along its axis; a trestle under one stands across
+    // it; anything else stands square to its cell's side 0.
+    let over_axis = material_at(save, cell, layer + 1)
+        .and_then(|m| m.shaft_axis())
+        .filter(|a| *a < 3)
+        .map(usize::from);
+    let lie = match (material, axis) {
+        (_, Some(a)) if a < 3 => side(a),
+        (Material::ShaftTrestle, _) => over_axis.and_then(side),
+        _ => None,
+    };
+    let turn = lie
+        .or_else(|| side(0))
+        .map_or(0.0, |(d, _)| turn_to(base, d));
+    let rotation = base * Quat::from_rotation_y(turn);
+    let mut root = commands.spawn((
+        Transform::from_translation(at).with_rotation(rotation),
+        Visibility::default(),
+        LitByField,
+        LitLikeTerrain,
+        Faded(1.0),
+        PowerView {
+            id,
+            leaving: false,
+            mark,
+        },
+    ));
+    root.with_children(|block| match material {
+        Material::ShaftTrestle => part(block, "shaft_trestle", Transform::IDENTITY),
+        Material::WoodenShaftUp => spun(
+            block,
+            "shaft_upright",
+            Transform::IDENTITY,
+            Transform::IDENTITY,
+            SpinKind::Upright,
+        ),
+        Material::Gearbox => {
+            let joined = now.shaft.sides.get(&id).cloned().unwrap_or_default();
+            part(block, "gearbox", Transform::IDENTITY);
+            if !joined.contains(&power::shaft::SIDE_UP) {
+                part(block, "gearbox_roof", Transform::IDENTITY);
+            }
+            spun(
+                block,
+                "gearbox_crown",
+                Transform::IDENTITY,
+                Transform::IDENTITY,
+                SpinKind::Crown,
+            );
+            // A pinion on each side a shaft meets, and no other (the
+            // owner: "just one attached to the shaft"), its shaft in a
+            // saddle on the deck.
+            for k in joined.iter().filter(|k| **k < 6) {
+                let Some((d, _)) = side(usize::from(*k)) else {
+                    continue;
+                };
+                let phi = turn_to(rotation, d);
+                let out = Quat::from_rotation_y(phi);
+                part(
+                    block,
+                    "shaft_saddle",
+                    Transform::from_translation(out * Vec3::X * SEAT_M).with_rotation(out),
+                );
+                block
+                    .spawn((Transform::from_rotation(out), Visibility::default()))
+                    .with_children(|arm| {
+                        spun(
+                            arm,
+                            "gearbox_pinion",
+                            Transform::from_translation(Vec3::Y * SHAFT_Y),
+                            Transform::from_translation(-Vec3::Y * SHAFT_Y),
+                            SpinKind::Pinion(phi),
+                        );
+                    });
+            }
+            // The drop: the upright axle up to the next gearbox in this
+            // cell, a baked upright shaft for each layer between.
+            let above = now
+                .pieces
+                .iter()
+                .filter(|p| p.cell == cell && p.layer > layer)
+                .min_by_key(|p| p.layer);
+            if let Some(next) = above
+                && next.kind == power::shaft::PieceKind::Gearbox
+                && joined.contains(&power::shaft::SIDE_UP)
+            {
+                for k in 1..(next.layer - layer) {
+                    spun(
+                        block,
+                        "shaft_upright",
+                        Transform::from_translation(Vec3::Y * f32::from(k)),
+                        Transform::IDENTITY,
+                        SpinKind::Upright,
+                    );
+                }
+            }
+        }
+        _ => {
+            // A level shaft: as long as its cell is across along its axis.
+            let a = axis.unwrap_or(0);
+            let across = match (side(a), side(a + 3)) {
+                (Some((_, d0)), Some((_, d1))) => (d0 + d1) / 2.0,
+                _ => SHAFT_BAKED_M,
+            };
+            spun(
+                block,
+                "shaft",
+                Transform::from_translation(Vec3::Y * SHAFT_Y).with_scale(Vec3::new(
+                    across / SHAFT_BAKED_M,
+                    1.0,
+                    1.0,
+                )),
+                Transform::IDENTITY,
+                SpinKind::Shaft,
+            );
+            if rests {
+                part(block, "shaft_saddle", Transform::IDENTITY);
+            }
+        }
+    });
+}
+
+/// Turn every shaft, crown and pinion with its network (design 15.5): one
+/// angle a network, so its gears stay meshed; they stand when nothing
+/// drives it. Cosmetic.
+pub fn spin_shafts(
+    now: Res<PowerNow>,
+    time: Res<Time>,
+    mut angles: ResMut<ShaftAngles>,
+    mut spinning: Query<(&Spin, &mut Transform)>,
+) {
+    let dt = time.delta_secs();
+    let nets = now.shaft.ids();
+    angles.0.retain(|net, _| nets.contains(net));
+    for net in nets {
+        let rate = CROWN_RAD_S * now.shaft_speed(net);
+        let angle = angles.0.entry(net).or_insert(0.0);
+        // A whole turn of the crown is three of a pinion: keep both whole.
+        *angle = (*angle + rate * dt) % std::f32::consts::TAU;
+    }
+    for (spin, mut transform) in &mut spinning {
+        let crown = now
+            .shaft
+            .network(spin.piece)
+            .and_then(|net| angles.0.get(&net).copied())
+            .unwrap_or(0.0);
+        transform.rotation = match spin.kind {
+            SpinKind::Crown | SpinKind::Upright => Quat::from_rotation_y(crown),
+            SpinKind::Pinion(phi) => {
+                Quat::from_rotation_x(GEAR_RATIO * (crown - phi) + PINION_PHASE)
+            }
+            SpinKind::Shaft => Quat::from_rotation_x(GEAR_RATIO * crown),
+        };
+    }
+}
+
+/// Turn each faced windmill's cap toward its facing (design 15.1): a
+/// twelfth of a turn in `turn_s`, never a jump.
+pub fn face_windmills(
+    save: Res<WorldSave>,
+    time: Res<Time>,
+    mut faced: Query<(&Faced, &mut Transform)>,
+) {
+    let s = &settings().windmill;
+    let rate = std::f32::consts::TAU / f32::from(s.facing_steps.max(1)) / s.turn_s.max(0.1);
+    for (mill, mut transform) in &mut faced {
+        let Some(facing) = power::mill_record(&save.records, mill.id).facing else {
+            continue;
+        };
+        let up = transform.rotation * Vec3::Y;
+        let goal = faced_rotation(up, mill.cell, facing);
+        transform.rotation = transform
+            .rotation
+            .rotate_towards(goal, rate * time.delta_secs());
+    }
+}
+
 /// Turn the sails and the wheel at their share (design 13.7): the sails
 /// stand in a calm and are furled in a gale; the wheel stands with the
 /// sluice shut or the river still. Cosmetic: the share decides whether
@@ -488,9 +878,13 @@ pub fn turn(
         }
         let rate = if part.wheel {
             let open = power::sluice_open(&save.records, part.id);
+            // A water wheel's and a mill on its shaft's kW are the shaft
+            // network's supply; a mill on its dynamo's the line's.
             let kw = now
-                .supply
+                .shaft_supply
                 .get(&part.id)
+                .filter(|kw| **kw > 0.0)
+                .or_else(|| now.supply.get(&part.id))
                 .copied()
                 .unwrap_or(if now.share_of(part.id) > 0 {
                     s.water_mill.rated_kw
@@ -503,7 +897,7 @@ pub fn turn(
                 0.0
             }
         } else {
-            SAILS_RAD_S * s.fraction(now.share_of(part.id))
+            SAILS_RAD_S * s.fraction(now.sails_share(part.id))
         };
         part.angle = (part.angle + rate * dt) % std::f32::consts::TAU;
         transform.rotation = if part.wheel {
@@ -545,7 +939,9 @@ pub fn sluice(
     let aimed = now
         .nodes
         .iter()
-        .filter(|n| matches!(n.kind, NodeKind::Mill | NodeKind::Pole) || is_lamp(save, n))
+        .filter(|n| {
+            matches!(n.kind, NodeKind::Mill | NodeKind::Pole | NodeKind::Wheel) || is_lamp(save, n)
+        })
         .filter_map(|n| {
             let layer = (n.id & 0xffff) as u16;
             let (up, at) = foot(&fine, n.cell, layer)?;
@@ -554,13 +950,41 @@ pub fn sluice(
                 .then_some((to.length(), *n))
         })
         .min_by(|a, b| a.0.total_cmp(&b.0));
+    let detail = keys.pressed(KeyCode::AltLeft);
+    // A shaft or a gearbox reads how it turns (design 15.6).
+    let shaft = now
+        .pieces
+        .iter()
+        .filter(|p| p.kind.is_link())
+        .filter_map(|p| {
+            let (up, at) = foot(&fine, p.cell, p.layer)?;
+            let to = at + up * SHAFT_Y - eye;
+            (to.length() <= reach && to.normalize_or_zero().dot(look) > 0.9)
+                .then_some((to.length(), *p))
+        })
+        .min_by(|a, b| a.0.total_cmp(&b.0));
+    if let Some((near, piece)) = shaft
+        && aimed.is_none_or(|(d, _)| near < d)
+    {
+        let name = material_at(save, piece.cell, piece.layer).map_or_else(
+            pbd_core::locale::Localized::empty,
+            pbd_core::inventory::material_name,
+        );
+        let line = pbd_app::power::shaft_line(&now, piece.id, detail);
+        interact.offer(Offer::new(Act::Power, name).with_detail(line));
+        return;
+    }
     let Some((_, node)) = aimed else {
         return;
     };
     let layer = (node.id & 0xffff) as u16;
-    let detail = keys.pressed(KeyCode::AltLeft);
     let line = pbd_app::power::look_line(&now, save, &node, detail);
     if node.kind != NodeKind::Mill {
+        let line = if node.kind == NodeKind::Wheel {
+            pbd_app::power::shaft_line(&now, node.id, detail)
+        } else {
+            line
+        };
         let name = material_at(save, node.cell, layer).map_or_else(
             pbd_core::locale::Localized::empty,
             pbd_core::inventory::material_name,
@@ -574,9 +998,46 @@ pub fn sluice(
     } else {
         Act::OpenSluice
     };
+    // Held with the readout key, the mill reads its clutch, and F sets it
+    // to the other (design 15.4): its dynamo and the line, or a shaft.
+    let clutch = power::mill_record(&save.records, node.id)
+        .clutch
+        .unwrap_or_default();
+    let line = if detail {
+        tr(match clutch {
+            power::Clutch::Line => "power.clutch_line",
+            power::Clutch::Shaft => "power.clutch_shaft",
+        })
+    } else {
+        line
+    };
     interact.offer(Offer::new(act, tr("block.water_mill.name")).with_detail(line));
     if !keys.just_pressed(KeyCode::KeyF) || !pbd_app::interact::may(Some(&interact), Reader::Power)
     {
+        return;
+    }
+    if detail {
+        let next = match clutch {
+            power::Clutch::Line => power::Clutch::Shaft,
+            power::Clutch::Shaft => power::Clutch::Line,
+        };
+        if save.joined() {
+            save.send_request(pbd_core::net::protocol::Request::Clutch {
+                cell: node.cell,
+                layer,
+                shaft: next == power::Clutch::Shaft,
+            });
+        } else {
+            match pbd_app::power::set_clutch(
+                save,
+                &pbd_core::records::Author::Player(0),
+                (node.cell, layer),
+                next,
+            ) {
+                Ok(()) => info!("POWER clutch at cell {} {next:?}", node.cell),
+                Err(why) => info!("POWER clutch refused: {why:?}"),
+            }
+        }
         return;
     }
     if save.joined() {
@@ -588,7 +1049,8 @@ pub fn sluice(
         return;
     }
     let material = material_at(save, node.cell, layer).unwrap_or(Material::Air);
-    match power::set_sluice(material, node.cell, layer, !open) {
+    let was = power::mill_record(&save.records, node.id);
+    match power::set_sluice(material, node.cell, layer, !open, was) {
         Ok(record) => {
             if save
                 .store(&pbd_core::records::Author::Player(0), vec![record])
@@ -660,6 +1122,124 @@ pub fn fit_station(
     }
 }
 
+/// The windmill panel's facing row (design 15.1): turn left, turn right,
+/// and how well it faces the wind.
+#[derive(Component)]
+pub struct FacingButton(pub i8);
+#[derive(Component)]
+pub struct FacingLabel;
+
+/// Spawn the row in the windmill's panel (called from `craft`).
+pub fn spawn_facing_row(panel: &mut ChildSpawnerCommands, kit: &pbd_app::ui_kit::UiKit) {
+    for (step, words) in [(-1i8, tr("power.turn_left")), (1, tr("power.turn_right"))] {
+        panel
+            .spawn((
+                pbd_app::ui_kit::plaque(
+                    kit,
+                    pbd_app::ui_kit::Set::Stone,
+                    super::craft::CRAFT_PLAQUE,
+                ),
+                FacingButton(step),
+            ))
+            .with_children(|p| {
+                p.spawn(pbd_app::ui_kit::plaque_label(
+                    pbd_app::ui_kit::Set::Stone,
+                    words,
+                ));
+            });
+    }
+    panel
+        .spawn(pbd_app::ui_kit::plaque(
+            kit,
+            pbd_app::ui_kit::Set::Stone,
+            super::craft::CRAFT_PLAQUE,
+        ))
+        .with_children(|p| {
+            p.spawn((
+                pbd_app::ui_kit::plaque_label(
+                    pbd_app::ui_kit::Set::Stone,
+                    pbd_core::locale::Localized::empty(),
+                ),
+                FacingLabel,
+            ));
+        });
+}
+
+/// What the facing row reads: `Facing 87%`, `Side on`, or the wind's own
+/// share on a windmill never turned.
+pub fn facing_words(now: &PowerNow, id: u64) -> pbd_core::locale::Localized {
+    let s = settings();
+    let pct = |share: u8| (s.fraction(share) * 100.0).round() as u32;
+    match now.facing.get(&id) {
+        Some(0) => tr("power.side_on"),
+        Some(&f) => pbd_core::locale::tr_with("power.facing", &[("percent", &pct(f))]),
+        None => {
+            let share = now.sails_share(id);
+            if share == 0 {
+                tr("power.no_wind")
+            } else {
+                pbd_core::locale::tr_with("power.wind", &[("percent", &pct(share))])
+            }
+        }
+    }
+}
+
+/// The facing row pressed: the windmill turned a twelfth, through the host
+/// on a joined game, by the core's rule either way.
+pub fn facing_buttons(
+    screen: Res<Screen>,
+    at: Res<super::farm::StationAt>,
+    sun: Option<Res<pbd_app::sky::Sun>>,
+    now: Res<PowerNow>,
+    mut save: ResMut<WorldSave>,
+    buttons: Query<(&Interaction, &FacingButton), Changed<Interaction>>,
+    mut labels: Query<&mut pbd_app::ui_kit::KitText, With<FacingLabel>>,
+) {
+    if *screen != Screen::Forge {
+        return;
+    }
+    let Some((cell, layer)) = at.0 else {
+        return;
+    };
+    if material_at(&save, cell, layer) != Some(Material::Windmill) {
+        return;
+    }
+    let id = pbd_core::station::record_id(cell, layer);
+    let want = facing_words(&now, id);
+    for mut text in &mut labels {
+        if text.text != want {
+            text.text = want.clone();
+        }
+    }
+    let Some(sun) = sun else { return };
+    for (interaction, button) in &buttons {
+        if *interaction != Interaction::Pressed {
+            continue;
+        }
+        if save.joined() {
+            let s = &settings().windmill;
+            let from = power::mill_record(&save.records, id).facing.unwrap_or(0);
+            save.send_request(pbd_core::net::protocol::Request::Facing {
+                cell,
+                layer,
+                facing: power::facing_stepped(s, from, button.0),
+            });
+            continue;
+        }
+        match pbd_app::power::turn_windmill(
+            &mut save,
+            &pbd_core::records::Author::Player(0),
+            (cell, layer),
+            button.0,
+            None,
+            sun.clock.seconds,
+        ) {
+            Ok(facing) => info!("POWER windmill at cell {cell} faces {facing}"),
+            Err(why) => info!("POWER windmill turn refused: {why:?}"),
+        }
+    }
+}
+
 fn is_lamp(save: &WorldSave, n: &Node) -> bool {
     material_at(save, n.cell, (n.id & 0xffff) as u16) == Some(Material::ElectricLamp)
 }
@@ -667,6 +1247,7 @@ fn is_lamp(save: &WorldSave, n: &Node) -> bool {
 /// Early power's systems (`early-power` tasks 3.1 to 3.3).
 pub fn plugin(app: &mut App) {
     app.init_resource::<PowerNow>()
+        .init_resource::<ShaftAngles>()
         .add_systems(PostStartup, load_looks)
         .add_systems(
             Update,
@@ -674,7 +1255,10 @@ pub fn plugin(app: &mut App) {
                 pbd_app::power::tick.run_if(resource_exists::<WorldSave>),
                 show.run_if(resource_exists::<WorldSave>),
                 turn.run_if(resource_exists::<WorldSave>),
+                spin_shafts,
+                face_windmills.run_if(resource_exists::<WorldSave>),
                 sluice.run_if(resource_exists::<PlanetFine>),
+                facing_buttons.run_if(resource_exists::<WorldSave>),
             )
                 .chain(),
         );
@@ -698,6 +1282,7 @@ mod tests {
             Material::ElectricLamp,
             Material::ElectricStove,
             Material::Boiler,
+            Material::WaterWheel,
         ] {
             let (part, turning) = parts_of(m).unwrap();
             for p in [Some(part), turning].into_iter().flatten() {
@@ -716,12 +1301,32 @@ mod tests {
                 row.model
             );
         }
+        // Shaft power's parts (design 15.3, 16.2), each one the game draws.
+        for part in [
+            "shaft",
+            "shaft_upright",
+            "shaft_saddle",
+            "shaft_trestle",
+            "gearbox",
+            "gearbox_roof",
+            "gearbox_crown",
+            "gearbox_pinion",
+            "water_wheel",
+            "water_wheel_axle",
+        ] {
+            assert!(baked.iter().any(|(_, r)| r.part == part), "{part} is baked");
+        }
         for name in [
             "windmill_tower",
             "boiler",
             "power_pole",
             "electric_lamp",
             "windmill_cap",
+            "wooden_shaft",
+            "shaft_upright",
+            "gearbox_crown",
+            "gearbox_pinion",
+            "water_wheel_axle",
         ] {
             let (mesh, _) = baked.iter().find(|(_, r)| r.model == name).unwrap();
             let round = mesh
@@ -731,6 +1336,55 @@ mod tests {
                 .count();
             assert!(round * 2 > mesh.normals.len(), "{name} is smooth-shaded");
         }
+    }
+
+    /// design 15.3: the gearbox's gears are the bake's own bevel pair. The
+    /// crown has three cogs for a pinion's one, and a pinion is turned half
+    /// its pitch out of step, so the game's angles keep a cog in a gap.
+    #[test]
+    fn a_pinion_turns_three_times_for_the_crown_and_half_a_pitch_out() {
+        let baked = committed().unwrap();
+        let cogs = |name: &str| {
+            let (mesh, _) = baked.iter().find(|(_, r)| r.model == name).unwrap();
+            // A cog is five faces of four corners.
+            mesh.positions.len() / 20
+        };
+        let (crown, pinion) = (cogs("gearbox_crown_cogs"), cogs("gearbox_pinion_cogs"));
+        assert_eq!((crown, pinion), (36, 12));
+        assert_eq!(GEAR_RATIO, crown as f32 / pinion as f32);
+        assert!((PINION_PHASE - std::f32::consts::PI / pinion as f32).abs() < 1e-6);
+        // A pinion on the side at `phi`: when a crown cog is at its side,
+        // the pinion's angle is half a pitch off a cog of its own.
+        let pitch = std::f32::consts::TAU / pinion as f32;
+        for phi in [0.0f32, 1.0, 2.2, -0.7] {
+            for k in 0..crown {
+                let crown_angle = phi + std::f32::consts::TAU * k as f32 / crown as f32;
+                let spin = GEAR_RATIO * (crown_angle - phi) + PINION_PHASE;
+                let off = spin.rem_euclid(pitch);
+                assert!((off - pitch / 2.0).abs() < 1e-3, "{phi} {k}: {off}");
+            }
+        }
+        // A shaft's saddle holds it at the bake's shaft height.
+        let (saddle, _) = baked
+            .iter()
+            .find(|(_, r)| r.model == "shaft_saddle")
+            .unwrap();
+        let top = saddle
+            .positions
+            .iter()
+            .map(|p| p[1])
+            .fold(f32::MIN, f32::max);
+        assert!((top - SHAFT_Y).abs() < 1e-4, "{top}");
+        let (shaft, _) = baked
+            .iter()
+            .find(|(_, r)| r.model == "wooden_shaft")
+            .unwrap();
+        let long = shaft
+            .positions
+            .iter()
+            .map(|p| p[0])
+            .fold(f32::MIN, f32::max);
+        assert!((2.0 * long - SHAFT_BAKED_M).abs() < 1e-4, "{long}");
     }
 
     /// The wire sags below the straight line between its two ends.

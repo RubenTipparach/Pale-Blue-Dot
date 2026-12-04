@@ -21,6 +21,7 @@ use crate::saves::WorldSave;
 use bevy::math::DVec3;
 use bevy::prelude::*;
 use pbd_core::column;
+use pbd_core::power::shaft::{Piece, PieceKind, ShaftNets, ShaftState};
 use pbd_core::power::{
     self, Mean, NetState, Networks, Node, NodeKind, PowerSettings, Shares, WorkClock,
 };
@@ -58,6 +59,9 @@ pub fn station_speed(material: Material, s: &PowerSettings) -> Option<f64> {
 pub enum Driven {
     /// On its own share at this speed (a stove, a fitted grinder).
     Own(f64),
+    /// On the share of the shaft network that reaches it, at this speed (a
+    /// grinder or a mixer beside a shaft's end or a gearbox; design 16.2).
+    Shaft(f64),
     /// On the windmill `id`'s share at this speed (a grinder on its floor).
     Floor(u64, f64),
 }
@@ -65,7 +69,7 @@ pub enum Driven {
 impl Driven {
     pub fn speed(self) -> f64 {
         match self {
-            Driven::Own(s) | Driven::Floor(_, s) => s,
+            Driven::Own(s) | Driven::Shaft(s) | Driven::Floor(_, s) => s,
         }
     }
 }
@@ -81,18 +85,33 @@ pub fn driven(save: &WorldSave, id: u64, material: Material) -> Option<Driven> {
     {
         return s.appliance(code).map(|a| Driven::Own(a.speed()));
     }
-    if material == Material::Grinder {
+    if matches!(material, Material::Grinder | Material::Mixer) {
         let (cell, layer) = ((id >> 16) as u32, (id & 0xffff) as u16);
         // A queue started on world time does not move onto the shaft's
-        // clock under its jobs: a grinder joins the floor empty.
+        // clock under its jobs: a station joins a floor or a shaft empty.
         let clocked = save.records.get(power::CLOCK_KIND, id).is_some();
         if !clocked && !queue_empty(save, id) {
             return None;
         }
-        return floor_of(save, cell, layer)
-            .map(|w| Driven::Floor(w, f64::from(s.windmill.grinder_speed)));
+        if shaft_reaches(save, cell, layer) {
+            return power::shaft::shaft_code(material)
+                .and_then(|code| s.appliance(code))
+                .map(|a| Driven::Shaft(a.speed()));
+        }
+        if material == Material::Grinder {
+            return floor_of(save, cell, layer)
+                .map(|w| Driven::Floor(w, f64::from(s.windmill.grinder_speed)));
+        }
     }
     None
+}
+
+/// Whether a shaft's end or a gearbox meets the block at `(cell, layer)`
+/// (`power::shaft::reaches`), read from the edits round it.
+pub fn shaft_reaches(save: &WorldSave, cell: u32, layer: u16) -> bool {
+    power::shaft::reaches(cell, layer, &pbd_core::roads::ring, &|c, l| {
+        material_at(save, c, l)
+    })
 }
 
 /// Whether station `id`'s queue holds no job.
@@ -198,6 +217,28 @@ pub struct PowerNow {
     pub open: std::collections::BTreeSet<u64>,
     /// Each daylight switch's state at the last tick, for its hysteresis.
     daylight: BTreeMap<u64, bool>,
+    /// The shaft pieces, their networks and each network's state
+    /// (`early-power` design 15.5): derived as the line's are, never saved.
+    /// A shaft network's share is in [`PowerNow::shares`] under its own id.
+    pub pieces: Vec<Piece>,
+    /// Each trestle an edit placed, `(cell, layer)`: it carries nothing,
+    /// and is only drawn.
+    pub trestles: Vec<(u32, u16)>,
+    pub shaft: ShaftNets,
+    pub shaft_states: BTreeMap<u64, ShaftState>,
+    /// What each source gave its shaft network at the last tick, kW.
+    pub shaft_supply: BTreeMap<u64, f32>,
+    /// Each pump house on a shaft, by its piece id: its shipyard's site.
+    pub pumps: BTreeMap<u64, u64>,
+    /// Each faced windmill's facing share, in steps, and where each
+    /// windmill's mean wind blows (planet-local, m/s): the panel's rose.
+    pub facing: BTreeMap<u64, u8>,
+    pub wind_to: BTreeMap<u64, Vec3>,
+    wind_east: BTreeMap<u64, Mean>,
+    wind_north: BTreeMap<u64, Mean>,
+    /// What the shaft networks were derived from: the nodes' key and the
+    /// fine set's version.
+    shaft_seen: Option<((u64, u64, u64), u64, usize)>,
     /// What the infrastructure tree's watch has counted this opening.
     pub watch: pbd_core::missions::infrastructure::events::PowerWatch,
     /// The missions' events since they were last raised
@@ -257,13 +298,116 @@ impl PowerNow {
         true
     }
 
-    /// The share a node runs at now: its network's, its own wind for a
-    /// windmill, none off any network.
+    /// The share a node runs at now: its shaft network's when a shaft
+    /// reaches it (a shaft wins over the line), its own wind for a
+    /// windmill on none, its line's otherwise, none off any network.
     pub fn share_of(&self, node: u64) -> u8 {
+        if let Some(net) = self.shaft.network(node) {
+            return self.shares.get(&net).copied().unwrap_or(0);
+        }
         if let Some(&s) = self.windmills.get(&node) {
             return s;
         }
         power::node_share(&self.networks, &self.shares, node)
+    }
+
+    /// The share a windmill's sails turn at: its wind times its facing,
+    /// whatever its shafts are asked for.
+    pub fn sails_share(&self, node: u64) -> u8 {
+        self.windmills.get(&node).copied().unwrap_or(0)
+    }
+
+    /// A piece's shaft network state, the host's.
+    pub fn shaft_state_of(&self, piece: u64) -> Option<ShaftState> {
+        self.shaft
+            .network(piece)
+            .and_then(|n| self.shaft_states.get(&n).copied())
+    }
+
+    /// Whether the shaft network `piece` is on turns: something drives it.
+    /// A joined game, which is not sent the supply, reads its share.
+    pub fn shaft_turns(&self, piece: u64) -> bool {
+        match self.shaft_state_of(piece) {
+            Some(state) => state.turns(),
+            None => self
+                .shaft
+                .network(piece)
+                .is_some_and(|n| self.shares.get(&n).is_some_and(|s| *s > 0)),
+        }
+    }
+
+    /// How fast the shaft network `piece` is on turns, 0 to 1: by what its
+    /// sources make of what a wooden shaft carries, never a crawl while
+    /// anything drives it, and none when nothing does (design 15.5, "What
+    /// turns").
+    pub fn shaft_speed(&self, piece: u64) -> f32 {
+        if !self.shaft_turns(piece) {
+            return 0.0;
+        }
+        match self.shaft_state_of(piece) {
+            Some(state) => (state.made_kw / settings().shaft.cap_kw).clamp(0.2, 1.0),
+            None => 0.5,
+        }
+    }
+
+    /// Derive the shaft networks again when the blocks, the fittings, the
+    /// pump houses or the ground under them moved (design 15.5).
+    pub fn refresh_shafts(
+        &mut self,
+        save: &WorldSave,
+        fine: Option<&PlanetFine>,
+        pumps: &[(u32, u16, u64)],
+    ) -> bool {
+        let Some(seen) = self.seen else {
+            return false;
+        };
+        let key = (seen, fine.map_or(0, |f| f.version), pumps.len());
+        if self.shaft_seen == Some(key) {
+            return false;
+        }
+        // The blocks are read again only when the edits, the fittings or
+        // the pump houses moved; the ground under them alone moving (the
+        // fine set following the player) only derives the networks again,
+        // and not at all with no shaft anywhere.
+        let blocks_moved = self
+            .shaft_seen
+            .is_none_or(|was| (was.0, was.2) != (key.0, key.2));
+        self.shaft_seen = Some(key);
+        if blocks_moved {
+            // A fitted motor wins over a shaft (design 15.4).
+            let mut pieces: Vec<Piece> = power::shaft::pieces_of(&save.edits)
+                .into_iter()
+                .filter(|p| {
+                    material_at(save, p.cell, p.layer)
+                        .is_none_or(|m| power::fitted_on(&save.records, p.id, m).is_none())
+                })
+                .collect();
+            self.pumps.clear();
+            for &(cell, layer, site) in pumps {
+                let piece = Piece::pump_house(cell, layer);
+                self.pumps.insert(piece.id, site);
+                pieces.push(piece);
+            }
+            pieces.sort();
+            self.pieces = pieces;
+            self.trestles = save
+                .edits
+                .all()
+                .into_iter()
+                .filter(|e| e.material == Material::ShaftTrestle)
+                .map(|e| (e.cell, e.layer))
+                .collect();
+            self.trestles.sort_unstable();
+        }
+        if !self.pieces.iter().any(|p| p.kind.is_link()) {
+            let had = !self.shaft.of.is_empty();
+            self.shaft = ShaftNets::default();
+            return blocks_moved || had;
+        }
+        self.shaft = power::shaft::networks_on_planet(&self.pieces, &settings().shaft, |c, l| {
+            holds_up(save, fine, c, l)
+        });
+        true
     }
 
     /// A node's network state, the host's.
@@ -271,6 +415,23 @@ impl PowerNow {
         self.networks
             .network(node)
             .and_then(|n| self.states.get(&n).copied())
+    }
+}
+
+/// Whether the block at `(cell, layer)` holds a shaft up: a block an edit
+/// placed, or the ground the fine set knows; ground out of its sight is
+/// taken as there, so a far run does not fall apart unseen.
+pub fn holds_up(save: &WorldSave, fine: Option<&PlanetFine>, cell: u32, layer: u16) -> bool {
+    if let Some(m) = material_at(save, cell, layer) {
+        return !(m == Material::Air || m.is_water() || m.is_lamp());
+    }
+    match fine.and_then(|f| {
+        f.set
+            .finest_index_of(cell)
+            .and_then(|i| f.set.columns.column(i))
+    }) {
+        Some(column) => column.solid(usize::from(layer)),
+        None => true,
     }
 }
 
@@ -303,16 +464,16 @@ pub fn flow_at(contact: &PlanetContact, cell: u32, layer: u16) -> Option<f32> {
     best
 }
 
-/// The 10 m wind at a windmill, m/s.
+/// The 10 m wind at a windmill, m/s, planet-local: where it blows to.
 fn wind_at(
     air: &crate::atmosphere::Air,
     weather: &crate::config::WeatherSettings,
     cell: u32,
     layer: u16,
     now_s: f64,
-) -> f32 {
+) -> Vec3 {
     let Some(point) = at_layer(cell, layer, 10.0) else {
-        return 0.0;
+        return Vec3::ZERO;
     };
     let direction = point.normalize().as_vec3();
     let sample = air.now.sample(direction);
@@ -322,7 +483,45 @@ fn wind_at(
         rain_mmh: sample.rain_rate * 3600.0,
         over_land: true,
     };
-    pbd_core::wind::wind_at(&weather.gusts, &here, point.as_vec3(), 10.0, now_s).length()
+    pbd_core::wind::wind_at(&weather.gusts, &here, point.as_vec3(), 10.0, now_s)
+}
+
+/// A windmill's up and the level direction to its cell's side 0
+/// (`roads::ring`'s first), which its facing is counted from (design
+/// 15.1). A query on the planet's own cells, never stored.
+pub fn mill_frame(cell: u32) -> Option<(Vec3, Vec3)> {
+    let up = pbd_core::cell_key::key_direction(cell)?.try_normalize()?;
+    let first = *pbd_core::roads::ring(cell).first()?;
+    let to = pbd_core::cell_key::key_direction(first)?.try_normalize()? - up;
+    Some((up, (to - up * to.dot(up)).try_normalize()?))
+}
+
+/// The level direction a windmill in `cell` facing `facing` looks.
+pub fn facing_direction(cell: u32, facing: u8) -> Vec3 {
+    mill_frame(cell).map_or(Vec3::ZERO, |(up, side0)| {
+        power::facing_direction(&settings().windmill, up, side0, facing)
+    })
+}
+
+/// The shipyards' pump houses and their drives, as the power tick reads
+/// and writes them (`vehicle-yards` design 16, `early-power` 15.4).
+#[derive(bevy::ecs::system::SystemParam)]
+pub struct Docks<'w> {
+    sites: Option<Res<'w, crate::construction::Sites>>,
+    data: Option<Res<'w, crate::construction::PlannerData>>,
+    builds: Option<Res<'w, crate::builds::Builds>>,
+    drives: Option<ResMut<'w, crate::dock::DockDrives>>,
+}
+
+impl Docks<'_> {
+    fn pump_houses(&self) -> Vec<(u32, u16, u64)> {
+        match (&self.sites, &self.data, &self.builds) {
+            (Some(sites), Some(data), Some(builds)) => {
+                crate::dock::pump_houses(sites, &data.presets, &builds.pieces)
+            }
+            _ => Vec::new(),
+        }
+    }
 }
 
 /// Each world second: the networks, the supply and demand, the shares, the
@@ -339,6 +538,7 @@ pub fn tick(
     weather: Option<Res<crate::config::WeatherSettings>>,
     recipes: Option<Res<Recipes>>,
     automation: Option<Res<crate::automation::AutomationNow>>,
+    mut docks: Docks,
 ) {
     let Some(sun) = sun else { return };
     let s = settings();
@@ -351,11 +551,13 @@ pub fn tick(
     }
     now.next_s = Some(now_s + tick_s);
     now.refresh(&save);
+    now.refresh_shafts(&save, fine.as_deref(), &docks.pump_houses());
     now.set_switches(&save, sun.clock);
     watch_missions(&mut now, &save, sun.clock);
     if save.joined() {
         now.shares = save.remote_power().clone();
         now.states.clear();
+        now.shaft_states.clear();
     } else {
         decide(
             &mut now,
@@ -367,9 +569,36 @@ pub fn tick(
             recipes.as_deref(),
             automation.as_deref(),
         );
+        drive_pumps(&now, docks.drives.as_deref_mut());
     }
     if let Some(fine) = fine {
         light_lamps(&now, fine, contact);
+    }
+}
+
+/// Give each shipyard's pump the share of the shaft network that reaches
+/// its pump house (`vehicle-yards` design 16.3): none with no shaft, or
+/// with nothing turning it, and then the pump is the hand's.
+fn drive_pumps(now: &PowerNow, drives: Option<&mut crate::dock::DockDrives>) {
+    let Some(drives) = drives else { return };
+    let s = settings();
+    let fed: BTreeMap<u64, f32> = now
+        .pumps
+        .iter()
+        .filter(|(piece, _)| now.shaft_turns(**piece))
+        .map(|(piece, site)| (*site, s.fraction(now.share_of(*piece))))
+        .collect();
+    let gone: Vec<u64> = drives
+        .shares
+        .keys()
+        .copied()
+        .filter(|site| !fed.contains_key(site))
+        .collect();
+    for site in gone {
+        drives.set_share(site, 0.0);
+    }
+    for (site, share) in fed {
+        drives.set_share(site, share);
     }
 }
 
@@ -384,7 +613,10 @@ fn watch_missions(now: &mut PowerNow, save: &WorldSave, clock: pbd_core::dayligh
         clock.is_dusk_lit(up, false)
     };
     let nodes = std::mem::take(&mut now.nodes);
-    let driven = driven_stations(save, &nodes);
+    let mut driven = driven_stations(save, &nodes);
+    driven.extend(shaft_driven(now, save, &nodes));
+    driven.sort_unstable();
+    driven.dedup_by_key(|d| d.0);
     let got = power_seen(
         &mut now.watch,
         &PowerLook {
@@ -399,6 +631,52 @@ fn watch_missions(now: &mut PowerNow, save: &WorldSave, clock: pbd_core::dayligh
     );
     now.nodes = nodes;
     now.happened.extend(got);
+}
+
+/// How many shaft cells a run joined to a mill needs for "Run a shaft"
+/// (`early-power` design 16.5), with a gearbox.
+pub const RUN_SHAFTS: u32 = 6;
+
+/// What the shafts count for the missions now (`early-power` design 16.5),
+/// each by an id of its own: `drive facing` for a windmill a player has
+/// turned, `drive shaft` for a network with a source, a gearbox and
+/// [`RUN_SHAFTS`] shaft cells, and `drive pump | saw | shaft-grinder |
+/// shaft-mixer` for each of those on a network with a source.
+pub fn shaft_driven(now: &PowerNow, save: &WorldSave, nodes: &[Node]) -> Vec<(u64, &'static str)> {
+    let mut out = Vec::new();
+    for n in nodes.iter().filter(|n| n.kind == NodeKind::Windmill) {
+        if power::mill_record(&save.records, n.id).facing.is_some() {
+            out.push((n.id, "facing"));
+        }
+    }
+    let sourced: std::collections::BTreeSet<u64> = now
+        .pieces
+        .iter()
+        .filter(|p| p.kind == PieceKind::Source)
+        .filter_map(|p| now.shaft.network(p.id))
+        .collect();
+    for &net in &sourced {
+        let count = |m: &BTreeMap<u64, u32>| m.get(&net).copied().unwrap_or(0);
+        if count(&now.shaft.shafts) >= RUN_SHAFTS && count(&now.shaft.gearboxes) >= 1 {
+            out.push((net, "shaft"));
+        }
+    }
+    for p in now.pieces.iter().filter(|p| p.kind == PieceKind::Consumer) {
+        if !now
+            .shaft
+            .network(p.id)
+            .is_some_and(|n| sourced.contains(&n))
+        {
+            continue;
+        }
+        let name = if now.pumps.contains_key(&p.id) {
+            Some("pump")
+        } else {
+            material_at(save, p.cell, p.layer).and_then(power::shaft::drive_name)
+        };
+        out.extend(name.map(|n| (p.id, n)));
+    }
+    out
 }
 
 /// Every station driven now, with its `drive` name: each fitted appliance
@@ -447,7 +725,19 @@ fn decide(
     let mut supply = BTreeMap::new();
     let mut loads = BTreeMap::new();
     let mut windmills = BTreeMap::new();
+    let mut shaft_supply: BTreeMap<u64, f32> = BTreeMap::new();
+    let mut shaft_loads: BTreeMap<u64, f32> = BTreeMap::new();
+    let mut facing: BTreeMap<u64, u8> = BTreeMap::new();
+    let mut wind_to: BTreeMap<u64, Vec3> = BTreeMap::new();
     let nodes = now.nodes.clone();
+    let working = |save: &WorldSave, id: u64| {
+        recipes.is_some_and(|book| {
+            save.records
+                .get(STATION_KIND, id)
+                .and_then(|r| r.read::<StationState>())
+                .is_some_and(|st| st.working(&book.0, station_now(save, id, now_s)))
+        })
+    };
     for node in &nodes {
         let layer = (node.id & 0xffff) as u16;
         let material = material_at(save, node.cell, layer);
@@ -461,21 +751,84 @@ fn decide(
                     flow,
                     s.water_mill.flow_mean_s,
                 );
-                let open = power::sluice_open(&save.records, node.id);
-                supply.insert(node.id, power::mill_kw(&s.water_mill, mean, open, false));
+                let record = power::mill_record(&save.records, node.id);
+                let kw = power::mill_kw(&s.water_mill, mean, record.sluice_open, false);
+                // The clutch picks the line or the shaft, never both
+                // (design 15.4); a mill with none is on the line.
+                if record.clutch == Some(power::Clutch::Shaft) {
+                    supply.insert(node.id, 0.0);
+                    shaft_supply.insert(node.id, kw);
+                } else {
+                    supply.insert(node.id, kw);
+                }
+            }
+            NodeKind::Wheel => {
+                // The water wheel: the mill's wheel with no dynamo, for a
+                // shaft network only (design 16.2).
+                let flow = contact
+                    .and_then(|c| flow_at(c, node.cell, layer))
+                    .unwrap_or(0.0);
+                let mean = now.flow.entry(node.id).or_default().push(
+                    now_s,
+                    flow,
+                    s.water_mill.flow_mean_s,
+                );
+                shaft_supply.insert(node.id, power::mill_kw(&s.water_mill, mean, true, false));
             }
             NodeKind::Windmill => {
-                let v = match (air, weather) {
+                let wind = match (air, weather) {
                     (Some(air), Some(weather)) => wind_at(air, weather, node.cell, layer, now_s),
-                    _ => 0.0,
+                    _ => Vec3::ZERO,
                 };
-                let mean =
-                    now.wind
+                let window = s.windmill.wind_mean_s;
+                let speed = now
+                    .wind
+                    .entry(node.id)
+                    .or_default()
+                    .push(now_s, wind.length(), window);
+                // The minute mean of the wind's level vector, in the mill
+                // cell's own east and north (design 15.2).
+                let up = pbd_core::cell_key::key_direction(node.cell).unwrap_or(Vec3::Y);
+                let (north, east) = pbd_core::geo::north_east(up);
+                let e =
+                    now.wind_east
                         .entry(node.id)
                         .or_default()
-                        .push(now_s, v, s.windmill.wind_mean_s);
-                windmills.insert(node.id, power::wind_steps(s, mean));
+                        .push(now_s, wind.dot(east), window);
+                let n =
+                    now.wind_north
+                        .entry(node.id)
+                        .or_default()
+                        .push(now_s, wind.dot(north), window);
+                let mean = east * e + north * n;
+                wind_to.insert(node.id, mean);
+                let record = power::mill_record(&save.records, node.id);
+                let cell = node.cell;
+                let share = power::windmill_share(
+                    &s.windmill,
+                    &record,
+                    speed,
+                    mean,
+                    |f| facing_direction(cell, f),
+                    now_s,
+                );
+                if let Some(f) = record.facing {
+                    let face = power::facing_share(&s.windmill, facing_direction(cell, f), mean);
+                    facing.insert(node.id, power::steps_of(face, steps));
+                }
+                windmills.insert(node.id, power::steps_of(share, steps));
+                if now.shaft.network(node.id).is_some() {
+                    // On a shaft network it is a source, and its own stones
+                    // a consumer while they grind (design 15.4).
+                    shaft_supply.insert(node.id, s.windmill.shaft_kw * share);
+                    if let Some(row) = s.appliance(power::MILLSTONES) {
+                        shaft_loads.insert(node.id, power::draw_kw(row, working(save, node.id)));
+                    }
+                }
             }
+            // A shaft reaches it: it draws on the shaft network, below, and
+            // on no line (design 16.2).
+            NodeKind::Appliance if now.shaft.network(node.id).is_some() => {}
             NodeKind::Appliance => {
                 let hand_busy = || {
                     recipes.is_some_and(|book| {
@@ -536,18 +889,70 @@ fn decide(
     ) {
         now.happened.push(h);
     }
+    // What each shaft network's consumers ask (design 15.4, 16.2): a
+    // grinder, a mixer or a saw bench with a job, a belt carrying, the
+    // dock's pump while it drains.
+    let consumers: Vec<Piece> = now
+        .pieces
+        .iter()
+        .filter(|p| p.kind == PieceKind::Consumer && now.shaft.network(p.id).is_some())
+        .copied()
+        .collect();
+    for piece in &consumers {
+        if let Some(&site) = now.pumps.get(&piece.id) {
+            let draining =
+                crate::dock::dock_of(save, site).works == pbd_core::building::dock::Works::Drain;
+            if let Some(row) = s.appliance(power::DOCK_PUMP) {
+                shaft_loads.insert(piece.id, power::draw_kw(row, draining));
+            }
+            continue;
+        }
+        let Some(material) = material_at(save, piece.cell, piece.layer) else {
+            continue;
+        };
+        let kw = match material {
+            Material::BeltDrive => automation
+                .and_then(|auto| crate::automation::draw_kw(auto, save, material, piece.id, false)),
+            Material::SawBench => {
+                let runs = working(save, piece.id)
+                    || automation.is_some_and(|auto| {
+                        crate::automation::draw_kw(auto, save, material, piece.id, false)
+                            .is_some_and(|kw| kw > 0.0)
+                    });
+                s.appliance(power::SHAFT_SAW)
+                    .map(|row| power::draw_kw(row, runs))
+            }
+            _ => power::shaft::shaft_code(material)
+                .and_then(|code| s.appliance(code))
+                .map(|row| power::draw_kw(row, working(save, piece.id))),
+        };
+        if let Some(kw) = kw {
+            shaft_loads.insert(piece.id, kw);
+        }
+    }
     let states = power::tick(&now.networks, &supply, &loads, s);
+    let shaft_states = power::shaft::tick(&now.shaft, &shaft_supply, &shaft_loads, s);
     now.loads = loads.clone();
+    now.loads.extend(shaft_loads);
     let supply_kw = supply.clone();
-    let shares: Shares = states.iter().map(|(k, v)| (*k, v.share)).collect();
+    // One publication for both kinds: a shaft network's id is a shaft's or
+    // a gearbox's, never a line node's, so the two never meet.
+    let mut shares: Shares = states.iter().map(|(k, v)| (*k, v.share)).collect();
+    shares.extend(shaft_states.iter().map(|(k, v)| (*k, v.share)));
     save.serve_power(&shares);
     now.states = states;
+    now.shaft_states = shaft_states;
     now.shares = shares;
     now.windmills = windmills;
+    now.facing = facing;
+    now.wind_to = wind_to;
     now.supply = supply_kw;
+    now.shaft_supply = shaft_supply;
     let live: std::collections::BTreeSet<u64> = nodes.iter().map(|n| n.id).collect();
     now.flow.retain(|k, _| live.contains(k));
     now.wind.retain(|k, _| live.contains(k));
+    now.wind_east.retain(|k, _| live.contains(k));
+    now.wind_north.retain(|k, _| live.contains(k));
     // Each powered station's clock: one line when its share moved. A
     // grinder on a windmill's floor runs on the windmill's share.
     let mut clocked: Vec<(u64, u8, f64)> = Vec::new();
@@ -570,6 +975,17 @@ fn decide(
             }
         }
     }
+    // A grinder or a mixer a shaft drives is no line node: its clock runs
+    // on its shaft network's share.
+    for piece in &consumers {
+        if let Some(Driven::Shaft(speed)) =
+            material_at(save, piece.cell, piece.layer).and_then(|m| driven(save, piece.id, m))
+        {
+            clocked.push((piece.id, now.share_of(piece.id), speed));
+        }
+    }
+    clocked.sort_by(|a, b| a.0.cmp(&b.0));
+    clocked.dedup_by_key(|c| c.0);
     for (id, share, speed) in clocked {
         let mut clock: WorkClock = power::work_clock(&save.records, id);
         if clock.reshare(now_s, share, steps, speed) {
@@ -628,13 +1044,26 @@ pub fn look_line(
     let pct = |share: u8| (s.fraction(share) * 100.0).round() as u32;
     match node.kind {
         NodeKind::Windmill => {
-            let share = now.share_of(node.id);
-            if share == 0 {
+            // Held with the readout key, a faced windmill reads its facing
+            // (design 15.6): `Facing 87%`, or `Side on`.
+            if detail && let Some(&face) = now.facing.get(&node.id) {
+                return if face == 0 {
+                    pbd_core::locale::tr("power.side_on")
+                } else {
+                    pbd_core::locale::tr_with("power.facing", &[("percent", &pct(face))])
+                };
+            }
+            let record = power::mill_record(&save.records, node.id);
+            let share = now.sails_share(node.id);
+            if now.facing.get(&node.id) == Some(&0) && record.facing.is_some() {
+                pbd_core::locale::tr("power.side_on")
+            } else if share == 0 {
                 pbd_core::locale::tr("power.no_wind")
             } else {
                 pbd_core::locale::tr_with("power.wind", &[("percent", &pct(share))])
             }
         }
+        NodeKind::Wheel => shaft_line(now, node.id, detail),
         _ if node.kind == NodeKind::Mill && !power::sluice_open(&save.records, node.id) => {
             pbd_core::locale::tr("power.sluice_shut")
         }
@@ -656,6 +1085,48 @@ pub fn look_line(
                 pbd_core::locale::tr_with("power.share", &[("percent", &pct(share))])
             }
         }
+    }
+}
+
+/// What the eye on a shaft, a gearbox, a water wheel or anything a shaft
+/// drives reads (design 15.6): `Turning 85%`, `Still`, `Needs a support`
+/// on a shaft with nothing to rest on; held with the readout key, `7.5 of
+/// 2.0 kW`.
+pub fn shaft_line(now: &PowerNow, piece: u64, detail: bool) -> pbd_core::locale::Localized {
+    let s = settings();
+    if now.shaft.unsupported.contains(&piece) {
+        return pbd_core::locale::tr("power.needs_support");
+    }
+    if detail && let Some(state) = now.shaft_state_of(piece) {
+        let kw = |v: f32| format!("{v:.1}");
+        return pbd_core::locale::tr_with(
+            "power.kw",
+            &[
+                ("supply", &kw(state.sent_kw)),
+                ("demand", &kw(state.demand_kw)),
+            ],
+        );
+    }
+    let share = now.share_of(piece);
+    if !now.shaft_turns(piece) || share == 0 {
+        pbd_core::locale::tr("power.shaft_still")
+    } else {
+        let pct = (s.fraction(share) * 100.0).round() as u32;
+        pbd_core::locale::tr_with("power.shaft_share", &[("percent", &pct)])
+    }
+}
+
+/// What the eye on a pump house reads (design 15.6): `Pump 85%` on a
+/// turning shaft, `By hand` with none.
+pub fn pump_line(now: &PowerNow, site: u64) -> pbd_core::locale::Localized {
+    let s = settings();
+    let piece = now.pumps.iter().find(|(_, s)| **s == site).map(|(p, _)| *p);
+    match piece.filter(|p| now.shaft_turns(*p) && now.share_of(*p) > 0) {
+        Some(p) => {
+            let pct = (s.fraction(now.share_of(p)) * 100.0).round() as u32;
+            pbd_core::locale::tr_with("power.pump", &[("percent", &pct)])
+        }
+        None => pbd_core::locale::tr("power.by_hand"),
     }
 }
 
@@ -695,11 +1166,144 @@ pub fn may_place(
                 std::iter::empty(),
             )
         }
-        Material::WaterMill => {
+        // The water wheel stands where a water mill may (design 16.2).
+        Material::WaterMill | Material::WaterWheel => {
             power::water_mill_site(&s.water_mill, contact.and_then(|c| flow_at(c, cell, layer)))
         }
         _ => Ok(()),
     }
+}
+
+/// Whether a shaft piece may be set at `(cell, layer)` (design 15.3): a
+/// level shaft not in a pentagon, not across another's end, and on a
+/// support within its span; an upright one on something. The rule is the
+/// core's (`power::shaft::may_set`); this reads the blocks and the ground.
+pub fn may_place_shaft(
+    save: &WorldSave,
+    fine: &PlanetFine,
+    material: Material,
+    cell: u32,
+    layer: u16,
+) -> Result<(), power::Refused> {
+    let Some(new) = Piece::of_block(material, cell, layer) else {
+        return Ok(());
+    };
+    if !new.kind.is_link() {
+        return Ok(());
+    }
+    power::shaft::may_set(
+        &power::shaft::pieces_of(&save.edits),
+        &new,
+        &settings().shaft,
+        pbd_core::roads::ring,
+        |c, l| holds_up(save, Some(fine), c, l),
+    )
+}
+
+/// The wooden shaft block to set in `cell` for a player looking along
+/// `look` (design 15.3): the axis nearest the view, or upright when
+/// looking steeply up or down. In a pentagon, where no level shaft lies,
+/// the nearest axis is still named and the placing refuses it.
+pub fn shaft_for_view(cell: u32, look: Vec3) -> Material {
+    let Some(up) = pbd_core::cell_key::key_direction(cell).and_then(|d| d.try_normalize()) else {
+        return Material::WoodenShaft0;
+    };
+    if look.dot(up).abs() > 0.8 {
+        return Material::WoodenShaftUp;
+    }
+    let flat = (look - up * look.dot(up)).normalize_or_zero();
+    let ring = pbd_core::roads::ring(cell);
+    let best = ring
+        .iter()
+        .enumerate()
+        .filter_map(|(k, &n)| {
+            let to = pbd_core::cell_key::key_direction(n)?.try_normalize()? - up;
+            let to = (to - up * to.dot(up)).try_normalize()?;
+            Some((k, to.dot(flat).abs()))
+        })
+        .max_by(|a, b| a.1.total_cmp(&b.1))
+        .map_or(0, |(k, _)| k);
+    Material::wooden_shaft((best % 3) as u8)
+}
+
+/// The facing a windmill set in `cell` by a player looking along `look`
+/// takes (design 15.1): the way the player looks, snapped to a twelfth, so
+/// a player aims it by looking into the wind.
+pub fn facing_for_view(cell: u32, look: Vec3) -> Option<u8> {
+    let (up, side0) = mill_frame(cell)?;
+    Some(power::facing_toward(&settings().windmill, up, side0, look))
+}
+
+/// Turn the windmill at `(cell, layer)` a step left (`-1`) or right, or to
+/// `to` when given (design 15.1): the `power-mill` line stored on the
+/// durable path under `author`, by the core's rule. Whether it was taken.
+pub fn turn_windmill(
+    save: &mut WorldSave,
+    author: &Author,
+    (cell, layer): (u32, u16),
+    step: i8,
+    to: Option<u8>,
+    now_s: f64,
+) -> Result<u8, power::Refused> {
+    let s = &settings().windmill;
+    let id = pbd_core::station::record_id(cell, layer);
+    let was = power::mill_record(&save.records, id);
+    let material = material_at(save, cell, layer).unwrap_or(Material::Air);
+    // A windmill never turned takes its first facing from the wind it
+    // stands in, as its self-facing sails did: nearest side 0 otherwise.
+    let from = was.facing.unwrap_or(0);
+    let facing = to.unwrap_or_else(|| power::facing_stepped(s, from, step));
+    let record = power::set_facing(s, material, cell, layer, facing, now_s, was)?;
+    if save.store(author, vec![record]).is_none() {
+        return Err(power::Refused::NoMill);
+    }
+    save.note_record_kinds(&[(power::MILL_KIND, power::MILL_SCHEMA)]);
+    Ok(facing)
+}
+
+/// A windmill just set at `(cell, layer)` faces `facing` (design 15.1):
+/// its first facing, with no turn to wait out. Through the host on a
+/// joined game.
+pub fn face_new_windmill(save: &mut WorldSave, (cell, layer): (u32, u16), facing: u8) {
+    if save.joined() {
+        save.send_request(pbd_core::net::protocol::Request::Facing {
+            cell,
+            layer,
+            facing,
+        });
+        return;
+    }
+    let record = pbd_core::records::Record::of(
+        power::MILL_KIND,
+        pbd_core::station::record_id(cell, layer),
+        power::MILL_SCHEMA,
+        &power::MillRecord {
+            facing: Some(facing % settings().windmill.facing_steps.max(1)),
+            ..power::MillRecord::default()
+        },
+    );
+    if save.store(&Author::Player(0), vec![record]).is_some() {
+        save.note_record_kinds(&[(power::MILL_KIND, power::MILL_SCHEMA)]);
+    }
+}
+
+/// Set the clutch of the water mill at `(cell, layer)` (design 15.4), the
+/// same way.
+pub fn set_clutch(
+    save: &mut WorldSave,
+    author: &Author,
+    (cell, layer): (u32, u16),
+    clutch: power::Clutch,
+) -> Result<(), power::Refused> {
+    let id = pbd_core::station::record_id(cell, layer);
+    let was = power::mill_record(&save.records, id);
+    let material = material_at(save, cell, layer).unwrap_or(Material::Air);
+    let record = power::set_clutch(material, cell, layer, clutch, was)?;
+    if save.store(author, vec![record]).is_none() {
+        return Err(power::Refused::NoMill);
+    }
+    save.note_record_kinds(&[(power::MILL_KIND, power::MILL_SCHEMA)]);
+    Ok(())
 }
 
 #[cfg(test)]
@@ -793,7 +1397,14 @@ mod tests {
         }
         let mill_id = pbd_core::station::record_id(mill, 151);
         let stove_id = pbd_core::station::record_id(stove, 151);
-        let shut = power::set_sluice(Material::WaterMill, mill, 151, false).unwrap();
+        let shut = power::set_sluice(
+            Material::WaterMill,
+            mill,
+            151,
+            false,
+            power::MillRecord::default(),
+        )
+        .unwrap();
         save.store(&Author::Player(0), vec![shut]).unwrap();
         let (save, now) = ticked(save, &[200.0, 201.0]);
         assert_eq!(now.nodes.len(), 3);
@@ -922,6 +1533,484 @@ mod tests {
             v
         });
         assert_eq!(station_now(&save, m, 300.0), 300.0, "world time");
+    }
+
+    /// A straight walk over the planet's own cells from `start` out its
+    /// side 0: each cell with the axis a shaft lying along the walk has.
+    fn straight(start: u32, cells: usize) -> Vec<(u32, u8)> {
+        use pbd_core::roads::ring;
+        let mut path = vec![start, ring(start)[0]];
+        while path.len() <= cells {
+            let (a, b) = (path[path.len() - 2], path[path.len() - 1]);
+            let r = ring(b);
+            assert_eq!(r.len(), 6, "the walk crosses no pentagon");
+            let back = r.iter().position(|c| *c == a).unwrap();
+            path.push(r[(back + 3) % 6]);
+        }
+        path.windows(2)
+            .map(|w| {
+                let k = ring(w[0]).iter().position(|c| *c == w[1]).unwrap();
+                (w[0], (k % 3) as u8)
+            })
+            .collect()
+    }
+
+    /// `early-power` design 16.4 and task 6.7 (CLAUDE.md, "Saved games
+    /// survive every change"): a save from before the gate, with a water
+    /// mill's dynamo on a pole line to a lamp and a stove, opens with its
+    /// journal and identity byte for byte as they were, derives the same
+    /// line, and still runs: the mill makes its kW, the lamp is lit, the
+    /// stove's clock goes on. Each piece can be taken up and set again.
+    #[test]
+    fn an_old_save_with_a_dynamo_line_opens_unchanged_and_still_runs() {
+        let root = std::env::temp_dir().join(format!("pbd-electric-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let slot = crate::saves::create(&root, "Electric", 32).unwrap();
+        let identity_path = root.join(&slot.id).join(crate::saves::IDENTITY);
+        let mut identity = crate::saves::format::Identity::legacy(32, 1);
+        identity.tools = 1;
+        std::fs::write(&identity_path, identity.to_ron()).unwrap();
+        // The line: a mill, two poles in reach of each other, a lamp
+        // beside the first and a stove beside the second.
+        let mill = pbd_core::roads::nearest_key(Vec3::new(0.31, 0.62, 0.72).normalize()).unwrap();
+        let run = straight(mill, 5);
+        let (pole_a, pole_b, stove) = (run[1].0, run[3].0, run[4].0);
+        let lamp = *pbd_core::roads::neighbours(pole_a)
+            .iter()
+            .find(|c| **c != mill && !run.iter().any(|(r, _)| r == *c))
+            .unwrap();
+        let layer = 151u16;
+        let id = |c: u32| pbd_core::station::record_id(c, layer);
+        // The journal as the build before the gate wrote it: the blocks as
+        // edits, the mill's sluice with only its one field, the stove's
+        // clock mid-job at the whole share.
+        let mut log = String::new();
+        for (cell, code) in [
+            (mill, 53),
+            (pole_a, 54),
+            (pole_b, 54),
+            (lamp, 55),
+            (stove, 56),
+        ] {
+            log.push_str(&format!("{cell} {layer} {code}\n"));
+        }
+        log.push_str(
+            &pbd_core::records::Record {
+                kind: power::MILL_KIND.into(),
+                id: id(mill),
+                schema: power::MILL_SCHEMA,
+                body: "(sluice_open:true)".into(),
+            }
+            .line(&Author::Player(0)),
+        );
+        let old_clock = WorkClock {
+            last: Some(power::Checkpoint {
+                at_s: 50.0,
+                done_s: 12.0,
+                share: 20,
+            }),
+        };
+        log.push_str(&power::clock_record(id(stove), &old_clock).line(&clock_author(id(stove))));
+        let log_path = root.join(&slot.id).join("edits.v1.log");
+        std::fs::write(&log_path, &log).unwrap();
+        let (log_before, identity_before) = (
+            std::fs::read(&log_path).unwrap(),
+            std::fs::read(&identity_path).unwrap(),
+        );
+        let unchanged = |what: &str| {
+            assert_eq!(
+                std::fs::read(&log_path).unwrap(),
+                log_before,
+                "the journal {what}"
+            );
+            assert_eq!(
+                std::fs::read(&identity_path).unwrap(),
+                identity_before,
+                "the identity {what}"
+            );
+        };
+        let mut save = WorldSave::open(root.clone(), slot.clone());
+        let mut now = PowerNow::default();
+        now.refresh(&save);
+        now.refresh_shafts(&save, None, &[]);
+        assert_eq!(now.nodes.len(), 5);
+        assert_eq!(now.networks.ids().len(), 1, "one line");
+        for c in [mill, pole_a, pole_b, lamp, stove] {
+            assert_eq!(now.networks.network(id(c)), now.networks.network(id(mill)));
+        }
+        assert!(now.shaft.of.is_empty(), "no shafts in an old save");
+        assert_eq!(
+            power::mill_record(&save.records, id(mill)).clutch,
+            None,
+            "an old mill is on the line"
+        );
+        // It still runs: the river at the full flow for the last minute.
+        let s = settings();
+        now.flow.entry(id(mill)).or_default().push(
+            99.0,
+            2.0 * s.water_mill.full_flow_m_s,
+            s.water_mill.flow_mean_s,
+        );
+        decide(&mut now, &mut save, 100.0, None, None, None, None, None);
+        assert_eq!(
+            now.supply[&id(mill)],
+            s.water_mill.rated_kw,
+            "the dynamo's kW"
+        );
+        assert!(now.shaft_supply.is_empty(), "none of it on a shaft");
+        assert_eq!(now.share_of(id(lamp)), 20, "the lamp on the whole share");
+        assert_eq!(now.share_of(id(stove)), 20);
+        assert_eq!(
+            power::lamp_level(
+                Material::ElectricLamp.emission(),
+                now.share_of(id(lamp)),
+                s.full()
+            ),
+            Material::ElectricLamp.emission(),
+            "lit"
+        );
+        // The stove's clock, as it was left, goes on at the stove's speed.
+        assert_eq!(power::work_clock(&save.records, id(stove)), old_clock);
+        let worked = station_now(&save, id(stove), 56.0);
+        assert!(
+            (worked - 22.0).abs() < 1e-6,
+            "12 s and 6 s at 1 / 0.6: {worked}"
+        );
+        save.drain();
+        unchanged("after it ran");
+        // Shut the sluice and every lamp is dark, as built.
+        let shut = power::set_sluice(
+            Material::WaterMill,
+            mill,
+            layer,
+            false,
+            power::mill_record(&save.records, id(mill)),
+        )
+        .unwrap();
+        save.store(&Author::Player(0), vec![shut]).unwrap();
+        decide(&mut now, &mut save, 101.0, None, None, None, None, None);
+        assert_eq!(now.share_of(id(lamp)), 0, "dark");
+        // Each piece can be taken up and set again.
+        for (cell, material) in [
+            (lamp, Material::ElectricLamp),
+            (pole_b, Material::PowerPole),
+            (stove, Material::ElectricStove),
+            (mill, Material::WaterMill),
+        ] {
+            for m in [Material::Air, material] {
+                assert!(
+                    save.accept(
+                        Edit {
+                            cell,
+                            layer,
+                            material: m,
+                        },
+                        None,
+                        &Slots::default(),
+                    ),
+                    "{material:?} to {m:?}"
+                );
+            }
+        }
+        assert!(now.refresh(&save));
+        assert_eq!(now.nodes.len(), 5);
+        assert_eq!(now.networks.ids().len(), 1);
+        save.drain();
+        drop(save);
+        // And it comes back the same after a restart.
+        let reopened = WorldSave::open(root.clone(), crate::saves::list(&root)[0].clone());
+        let mut again = PowerNow::default();
+        again.refresh(&reopened);
+        assert_eq!(again.nodes, now.nodes);
+        assert_eq!(again.networks, now.networks);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// `early-power` design 15 and 16.2, `vehicle-yards` 16.3: a windmill's
+    /// shaft drops through a gearbox, runs along trestle-borne shafts and
+    /// drives the dock's pump. The network is derived from the blocks; an
+    /// old windmill (never turned) gives its wind whatever way it blows; a
+    /// faced one gives its wind times its facing; the pump house's share is
+    /// the network's.
+    #[test]
+    fn a_windmills_shaft_drives_the_dock_pump() {
+        let mill = pbd_core::roads::nearest_key(Vec3::new(-0.42, 0.55, 0.72).normalize()).unwrap();
+        let run = straight(mill, 9);
+        let layer = 151u16;
+        let mut save = WorldSave::memory_only();
+        let mut set = |cell: u32, layer: u16, material: Material| {
+            save.edits.set(Edit {
+                cell,
+                layer,
+                material,
+            })
+        };
+        // The windmill takes its shaft one layer above its foot.
+        set(mill, layer, Material::Windmill);
+        set(run[1].0, layer + 1, Material::Gearbox);
+        for &(cell, axis) in &run[2..9] {
+            set(cell, layer + 1, Material::wooden_shaft(axis));
+        }
+        // The pump house stands past the run's end: find the cell the last
+        // shaft points at.
+        let end = {
+            let r = pbd_core::roads::ring(run[8].0);
+            let back = r.iter().position(|c| *c == run[7].0).unwrap();
+            r[(back + 3) % 6]
+        };
+        let site = 77u64;
+        let mut now = PowerNow::default();
+        now.refresh(&save);
+        assert!(now.refresh_shafts(&save, None, &[(end, layer, site)]));
+        let mill_id = pbd_core::station::record_id(mill, layer);
+        let pump = Piece::pump_house(end, layer).id;
+        let net = now.shaft.network(pump).expect("the pump is on the shafts");
+        assert_eq!(now.shaft.network(mill_id), Some(net));
+        assert_eq!(now.shaft.ids().len(), 1);
+        assert_eq!((now.shaft.shafts[&net], now.shaft.gearboxes[&net]), (7, 1));
+        assert!(now.networks.of.is_empty(), "no line anywhere");
+        // The pump drains.
+        let mut dock = crate::dock::dock_of(&save, site);
+        dock.works = pbd_core::building::dock::Works::Drain;
+        assert!(crate::dock::store_dock(&mut save, site, &dock));
+        let s = settings();
+        let blow = |now: &mut PowerNow, at_s: f64, speed: f32, toward: Vec3| {
+            // A minute of this wind behind the tick's own sample (which is
+            // calm here: no air).
+            let up = pbd_core::cell_key::key_direction(mill).unwrap();
+            let (north, east) = pbd_core::geo::north_east(up);
+            for (mean, v) in [
+                (&mut now.wind, speed),
+                (&mut now.wind_east, toward.dot(east) * speed),
+                (&mut now.wind_north, toward.dot(north) * speed),
+            ] {
+                let m = mean.entry(mill_id).or_default();
+                *m = Mean::default();
+                for k in 0..59 {
+                    m.push(
+                        at_s - 59.0 + f64::from(k),
+                        v * 60.0 / 59.0,
+                        s.windmill.wind_mean_s,
+                    );
+                }
+            }
+        };
+        // An old windmill, never turned: a 10 m/s wind from any way.
+        let any_way = facing_direction(mill, 3);
+        blow(&mut now, 100.0, 10.0, any_way);
+        decide(&mut now, &mut save, 100.0, None, None, None, None, None);
+        let eff = power::shaft::efficiency(&s.shaft, 7, 1);
+        let state = now.shaft_state_of(pump).unwrap();
+        assert!(
+            (state.made_kw - s.windmill.shaft_kw).abs() < 1e-3,
+            "{state:?}"
+        );
+        assert!((state.sent_kw - s.windmill.shaft_kw * eff).abs() < 1e-3);
+        assert_eq!(state.demand_kw, 2.0, "the pump's draw while it drains");
+        assert_eq!(now.share_of(pump), 20);
+        assert_eq!(now.sails_share(mill_id), 20);
+        let mut drives = crate::dock::DockDrives::default();
+        drive_pumps(&now, Some(&mut drives));
+        assert_eq!(drives.drive(site).share, 1.0);
+        assert_eq!(
+            shaft_line(&now, pump, false),
+            pbd_core::locale::tr_with("power.shaft_share", &[("percent", &100u32)])
+        );
+        assert_eq!(
+            pump_line(&now, site),
+            pbd_core::locale::tr_with("power.pump", &[("percent", &100u32)])
+        );
+        let counted = shaft_driven(&now, &save, &now.nodes);
+        assert!(counted.contains(&(pump, "pump")));
+        assert!(
+            counted.contains(&(net, "shaft")),
+            "7 shafts and a gearbox to a mill"
+        );
+        assert!(!counted.contains(&(mill_id, "facing")), "not turned yet");
+        // Turned to face 60 degrees off the wind: half its wind. The wind
+        // comes from the way side 0 looks.
+        let from = facing_direction(mill, 0);
+        assert_eq!(
+            turn_windmill(
+                &mut save,
+                &Author::Player(0),
+                (mill, layer),
+                0,
+                Some(2),
+                200.0
+            ),
+            Ok(2)
+        );
+        assert_eq!(
+            turn_windmill(&mut save, &Author::Player(0), (mill, layer), 1, None, 201.0),
+            Err(power::Refused::Turning),
+            "its cap is still turning"
+        );
+        blow(&mut now, 300.0, 10.0, -from);
+        decide(&mut now, &mut save, 300.0, None, None, None, None, None);
+        let state = now.shaft_state_of(pump).unwrap();
+        assert!(
+            (state.made_kw - s.windmill.shaft_kw * 0.5).abs() < 0.05,
+            "{state:?}"
+        );
+        // In twentieths, rounded down: 0.5 less a hair of the cells' own
+        // geometry may read 9.
+        assert!((9..=10).contains(&now.facing[&mill_id]), "facing share 0.5");
+        // 1.5 kW less the rubbing, of 2.0 asked.
+        let want = power::steps_of(s.windmill.shaft_kw * 0.5 * eff / 2.0, 20);
+        assert!((13..=14).contains(&want));
+        assert!((i32::from(now.share_of(pump)) - i32::from(want)).abs() <= 1);
+        drive_pumps(&now, Some(&mut drives));
+        assert!((drives.drive(site).share - s.fraction(now.share_of(pump))).abs() < 1e-6);
+        assert!(shaft_driven(&now, &save, &now.nodes).contains(&(mill_id, "facing")));
+        // Turned head on: all of it.
+        assert_eq!(
+            turn_windmill(
+                &mut save,
+                &Author::Player(0),
+                (mill, layer),
+                0,
+                Some(0),
+                400.0
+            ),
+            Ok(0)
+        );
+        blow(&mut now, 500.0, 10.0, -from);
+        decide(&mut now, &mut save, 500.0, None, None, None, None, None);
+        assert!(now.facing[&mill_id] >= 19, "head on");
+        assert_eq!(now.share_of(pump), 20);
+        // Side on: the sails stand, the shafts are still, the pump is the
+        // hand's again.
+        blow(&mut now, 600.0, 10.0, facing_direction(mill, 3));
+        decide(&mut now, &mut save, 600.0, None, None, None, None, None);
+        assert_eq!(now.sails_share(mill_id), 0);
+        assert!(!now.shaft_turns(pump));
+        assert_eq!(
+            shaft_line(&now, pump, false),
+            pbd_core::locale::tr("power.shaft_still")
+        );
+        assert_eq!(pump_line(&now, site), pbd_core::locale::tr("power.by_hand"));
+        drive_pumps(&now, Some(&mut drives));
+        assert_eq!(drives.drive(site).share, 0.0);
+        // A gearbox broken: the run past it is its own network with no
+        // source, from the next look.
+        save.edits.set(Edit {
+            cell: run[1].0,
+            layer: layer + 1,
+            material: Material::Air,
+        });
+        now.refresh(&save);
+        now.refresh_shafts(&save, None, &[(end, layer, site)]);
+        assert_eq!(now.shaft.network(mill_id), None);
+        assert!(now.shaft.network(pump).is_some());
+    }
+
+    /// `early-power` design 16.2: a saw bench, a grinder and a mixer set
+    /// beside a shaft's end are driven by it and by no line; the same
+    /// blocks with no shaft are as they were. A water wheel is a source for
+    /// shafts only.
+    #[test]
+    fn stations_beside_a_shaft_are_driven_by_it() {
+        let start = pbd_core::roads::nearest_key(Vec3::new(0.12, -0.7, 0.7).normalize()).unwrap();
+        let run = straight(start, 5);
+        let layer = 151u16;
+        let mut save = WorldSave::memory_only();
+        let mut set = |cell: u32, material: Material| {
+            save.edits.set(Edit {
+                cell,
+                layer,
+                material,
+            })
+        };
+        set(run[0].0, Material::WaterWheel);
+        set(run[1].0, Material::wooden_shaft(run[1].1));
+        set(run[2].0, Material::Gearbox);
+        set(run[3].0, Material::wooden_shaft(run[3].1));
+        set(run[4].0, Material::Grinder);
+        // A mixer on another side of the gearbox, and a mixer on its own.
+        let beside = *pbd_core::roads::ring(run[2].0)
+            .iter()
+            .find(|c| **c != run[1].0 && **c != run[3].0)
+            .unwrap();
+        set(beside, Material::Mixer);
+        let far = pbd_core::roads::nearest_key(Vec3::new(-0.5, 0.2, 0.84).normalize()).unwrap();
+        set(far, Material::Mixer);
+        let id = |c: u32| pbd_core::station::record_id(c, layer);
+        assert_eq!(
+            driven(&save, id(run[4].0), Material::Grinder),
+            Some(Driven::Shaft(2.0))
+        );
+        assert_eq!(
+            driven(&save, id(beside), Material::Mixer),
+            Some(Driven::Shaft(2.0))
+        );
+        assert_eq!(driven(&save, id(far), Material::Mixer), None, "by hand");
+        assert_eq!(station_now(&save, id(far), 300.0), 300.0, "world time");
+        let mut now = PowerNow::default();
+        now.refresh(&save);
+        now.refresh_shafts(&save, None, &[]);
+        assert!(now.nodes.iter().any(|n| n.kind == NodeKind::Wheel));
+        assert!(now.networks.of.is_empty(), "the wheel joins no line");
+        let net = now
+            .shaft
+            .network(id(run[0].0))
+            .expect("the wheel is on the shafts");
+        assert_eq!(now.shaft.network(id(run[4].0)), Some(net));
+        assert_eq!(now.shaft.network(id(beside)), Some(net));
+        assert_eq!(now.shaft.network(id(far)), None);
+        // The river at the full flow for the last minute.
+        let s = settings();
+        now.flow.entry(id(run[0].0)).or_default().push(
+            99.0,
+            2.0 * s.water_mill.full_flow_m_s,
+            s.water_mill.flow_mean_s,
+        );
+        decide(&mut now, &mut save, 100.0, None, None, None, None, None);
+        assert_eq!(now.shaft_supply[&id(run[0].0)], s.water_mill.rated_kw);
+        assert!(now.supply.is_empty(), "no line supply from a wheel");
+        assert_eq!(now.share_of(id(run[4].0)), 20, "nothing draws: whole");
+        // Their clocks are written once, at the shaft's share.
+        assert_eq!(power::work_clock(&save.records, id(run[4].0)).share(), 20);
+        assert_eq!(power::work_clock(&save.records, id(beside)).share(), 20);
+        assert_eq!(power::work_clock(&save.records, id(far)).last, None);
+        let counted = shaft_driven(&now, &save, &now.nodes);
+        assert!(counted.contains(&(id(run[4].0), "shaft-grinder")));
+        assert!(counted.contains(&(id(beside), "shaft-mixer")));
+    }
+
+    /// `early-power` design 15.1 and 15.3: a shaft set takes the axis
+    /// nearest the view, or stands upright under a steep look; a windmill
+    /// set faces the way the player looks; a level shaft out past its span
+    /// is refused "Needs a support".
+    #[test]
+    fn a_shaft_and_a_windmill_are_set_by_the_view() {
+        let cell = pbd_core::roads::nearest_key(Vec3::new(0.2, 0.4, -0.89).normalize()).unwrap();
+        let up = pbd_core::cell_key::key_direction(cell).unwrap().normalize();
+        let ring = pbd_core::roads::ring(cell);
+        for (k, &n) in ring.iter().enumerate() {
+            let to = pbd_core::cell_key::key_direction(n).unwrap().normalize() - up;
+            assert_eq!(
+                shaft_for_view(cell, to),
+                Material::wooden_shaft((k % 3) as u8),
+                "side {k}"
+            );
+        }
+        assert_eq!(shaft_for_view(cell, up), Material::WoodenShaftUp);
+        assert_eq!(shaft_for_view(cell, -up), Material::WoodenShaftUp);
+        for f in 0..12u8 {
+            assert_eq!(facing_for_view(cell, facing_direction(cell, f)), Some(f));
+        }
+        // A new windmill's first facing is stored with no turn to wait.
+        let mut save = WorldSave::memory_only();
+        save.edits.set(Edit {
+            cell,
+            layer: 151,
+            material: Material::Windmill,
+        });
+        face_new_windmill(&mut save, (cell, 151), 7);
+        let record = power::mill_record(&save.records, pbd_core::station::record_id(cell, 151));
+        assert_eq!((record.facing, record.turned_s), (Some(7), None));
+        assert!(record.sluice_open);
     }
 
     fn networks_hold(now: &PowerNow, a: u64, b: u64) -> bool {
