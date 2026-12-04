@@ -20,6 +20,12 @@ It does three things the render does not, and is safe to run again:
    `TILE_FROM`) gets `"sides": "tile"`, which the game's slicer reads.
 3. **Content insets** (design 1.3): where each frame's face starts, measured
    off the art, as `"inset"` in native px.
+4. **No cross-marks at the corners** (design 10): the stone frame's quoin
+   joints and the step a corner draws where it meets its side are healed,
+   each strip blended along its side from the texels just outside it, so the
+   grooves and the bevel run straight into the corner. It reads the raw
+   render in `docs/mockups/ui/rendered/hires/` and writes the piece, so a
+   second run changes nothing; no other texel moves.
 
 `slices.json` is rewritten with the same layout `ui_panels_blend.py` writes.
 """
@@ -61,6 +67,110 @@ TILE_FROM = 10
 INSETS = {"frame": 13, "oak/frame": 13, "tooltip": 6, "oak/tooltip": 6, "map-frame": 22}
 
 
+# The quoin joints of the stone frame (`r_frame`): native 12.5 and 35.5 on
+# both axes, across the moulding. Each strip runs, along its side, from the
+# texel outside the joint to the slice line, and across the moulding only:
+# render (lo, hi) along the side, blended between lo - 1 and hi + 1.
+FRAME_JOINTS = [(95, 111), (272, 288)]
+MOULDING = 76  # render texels from the outer edge: the moulding and its seam
+# A join between a corner slice and its side band draws a mark when one of
+# the corner's first three lines is far off both the band beside it and the
+# corner five texels in, while the band and the corner five in agree: a line,
+# not the edge of a feature that starts in the corner. Luminance 0..255, the
+# 80th percentile over the opaque texels of the line.
+STEP_FROM = 15.0
+FEATURE_UNDER = 10.0
+HEAL_PX = 4
+
+
+def blend_along(a: np.ndarray, axis: int, lo: int, hi: int, across: slice) -> None:
+    """Texels lo..hi (inclusive) along `axis`, within `across` on the other
+    axis, become the linear blend of texels lo - 1 and hi + 1. Alpha stays."""
+    n = hi - lo + 2
+    for i, k in enumerate(range(lo, hi + 1), start=1):
+        t = i / n
+        if axis == 1:
+            a0, a1 = a[across, lo - 1, :3].astype(np.float32), a[across, hi + 1, :3].astype(np.float32)
+            a[across, k, :3] = (a0 * (1 - t) + a1 * t).round().astype(np.uint8)
+        else:
+            a0, a1 = a[lo - 1, across, :3].astype(np.float32), a[hi + 1, across, :3].astype(np.float32)
+            a[k, across, :3] = (a0 * (1 - t) + a1 * t).round().astype(np.uint8)
+
+
+def heal_frame_joints(a: np.ndarray) -> None:
+    """The four corners' joints, on the top and bottom bands (columns) and the
+    side bands (rows), across the moulding."""
+    h, w = a.shape[:2]
+    for lo, hi in FRAME_JOINTS:
+        for across in (slice(0, MOULDING), slice(h - MOULDING, h)):
+            blend_along(a, 1, lo, hi, across)
+        for across in (slice(0, MOULDING), slice(w - MOULDING, w)):
+            blend_along(a, 0, lo, hi, across)
+
+
+def lum(px: np.ndarray) -> np.ndarray:
+    return px[..., :3].astype(np.float32).mean(-1)
+
+
+def corner_joins(a: np.ndarray, sl: list) -> list:
+    """The eight joins between a corner slice and its side band: (axis along
+    the side, the band's last line, the corner's first line, the step into
+    the corner, the range across, a name)."""
+    t, r, b, l = [v * K for v in sl]
+    h, w = a.shape[:2]
+    return [
+        (1, l, l - 1, -1, slice(0, t), "top-left, top"),
+        (1, w - r - 1, w - r, 1, slice(0, t), "top-right, top"),
+        (1, l, l - 1, -1, slice(h - b, h), "bottom-left, bottom"),
+        (1, w - r - 1, w - r, 1, slice(h - b, h), "bottom-right, bottom"),
+        (0, t, t - 1, -1, slice(0, l), "top-left, left"),
+        (0, h - b - 1, h - b, 1, slice(0, l), "bottom-left, left"),
+        (0, t, t - 1, -1, slice(w - r, w), "top-right, right"),
+        (0, h - b - 1, h - b, 1, slice(w - r, w), "bottom-right, right"),
+    ]
+
+
+def join_mark(a: np.ndarray, axis: int, band: int, first: int, step: int, across: slice) -> float:
+    """How strongly a join draws a line (0 if it reads as a feature's edge)."""
+    line = (lambda i: lum(a[across, i])) if axis == 1 else (lambda i: lum(a[i, across]))
+    solid = a[across, band, 3] > 0 if axis == 1 else a[band, across, 3] > 0
+    if not solid.any():
+        return 0.0
+    p80 = lambda v: float(np.percentile(np.abs(v)[solid], 80))
+    bd, inner = line(band), line(first + step * 5)
+    off_band = max(p80(line(first + step * k) - bd) for k in range(3))
+    off_inner = max(p80(line(first + step * k) - inner) for k in range(3))
+    if off_band >= STEP_FROM and off_inner >= 0.7 * off_band and p80(bd - inner) <= FEATURE_UNDER:
+        return off_band
+    return 0.0
+
+
+def heal_corner_steps(a: np.ndarray, sl: list) -> list:
+    """Each join that draws a line: the corner's first HEAL_PX lines blended
+    from the band's line into the corner. Returns what was healed."""
+    healed = []
+    for axis, band, first, step, across, name in corner_joins(a, sl):
+        mark = join_mark(a, axis, band, first, step, across)
+        if not mark:
+            continue
+        end = first + step * (HEAL_PX - 1)
+        blend_along(a, axis, min(first, end), max(first, end), across)
+        healed.append(f"{name} ({mark:.0f})")
+    return healed
+
+
+def heal(name: str, raw: np.ndarray, p: dict) -> tuple:
+    a = raw.copy()
+    notes = []
+    if name == "frame":
+        heal_frame_joints(a)
+        notes.append("quoin joints")
+    elif "slice" in p:
+        s = p["slice"]
+        notes += heal_corner_steps(a, s if isinstance(s, list) else [s] * 4)
+    return a, notes
+
+
 def square(plaque: np.ndarray) -> np.ndarray:
     out = np.zeros((SIZE * K, SIZE * K, 4), np.uint8)
     for i, r in enumerate(ROWS):
@@ -93,6 +203,20 @@ def main() -> int:
     with open(meta_path) as f:
         report = json.load(f)
     pieces = report["pieces"]
+    for name, p in pieces.items():
+        if "slice" not in p:
+            continue
+        src = os.path.join(HIRES, f"{name}.png")
+        dst = os.path.join(UI, name if "/" in name else f"stone/{name}") + ".png"
+        if not (os.path.exists(src) and os.path.exists(dst)):
+            continue  # cut here (the key) or not drawn by the game
+        raw = np.array(Image.open(src).convert("RGBA"))
+        if raw.shape != np.array(Image.open(dst)).shape:
+            continue
+        out, notes = heal(name, raw, p)
+        if (out != np.array(Image.open(dst).convert("RGBA"))).any():
+            save(out, dst)
+            print(f"healed {name}: {', '.join(notes)}; {int((out != raw).any(-1).sum())} texels")
     for set_dir, prefix, icon_path in [
         ("stone", "", os.path.join(HIRES, "icon-close.png")),
         ("oak", "oak/", os.path.join(HIRES, "oak", "icon-close.png")),

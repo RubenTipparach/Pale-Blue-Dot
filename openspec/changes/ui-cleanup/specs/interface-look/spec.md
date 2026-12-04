@@ -36,6 +36,12 @@ be drawn only at the size it was baked for.
   pack rock, opens
 - **THEN** its panel is the stone frame grown to fit, not the rock stretched
 
+#### Scenario: A corner meets its sides
+
+- **WHEN** the stone frame, a plaque or a tooltip is drawn at any size
+- **THEN** no dark line crosses its moulding or bevel where a corner slice
+  meets a side: each side's grooves and bevel run unbroken into the corner
+
 ### Requirement: One close button on every screen over the world
 
 Every screen with a panel over the world SHALL show one close button, the same

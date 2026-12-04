@@ -111,6 +111,18 @@ after screenshots goes with the after shots alone.
 - [ ] 2.6 For the desktop session's screenshots, then the survey: the 4x
       crops of 0.3 (after only); per detailed piece, the tiled sides as built.
 
+- [x] 2.7 The cross-marks at the corners (design 10): the frame's quoin
+      joints and the corner-to-side steps healed in the committed pieces by
+      `ui_kit_finish.py`, every changed texel inside a mark's strip; the
+      source fixed in `ui_panels_blend.py` for the next render. Done
+      (design 10.3); the joints checked at three sizes by
+      `ui_slice_check.py`. The craft foot counts the title row
+      (`menu::TITLE_ROW`).
+- [x] 2.8 The M29 mockup's "Screens" tab: the game's screens from the healed
+      pieces at UI scale 2. Done (version 2, to publish).
+- [ ] 2.9 For the desktop session's screenshots: the four corners of the
+      frame and a plaque in the game.
+
 ## 3. The goals panel (owner's note 3)
 
 - [x] 3.1 A content inset per frame piece in `slices.json`, measured off the
