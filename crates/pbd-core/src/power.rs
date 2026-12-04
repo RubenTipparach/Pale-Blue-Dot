@@ -250,7 +250,7 @@ impl PowerSettings {
         positive("windmill.grinder_speed", w.grinder_speed)?;
         positive("windmill.shaft_kw", w.shaft_kw)?;
         positive("windmill.wind_mean_s", w.wind_mean_s)?;
-        if !(4..=24).contains(&w.facing_steps) || w.facing_steps % 2 != 0 {
+        if !(4..=24).contains(&w.facing_steps) || !w.facing_steps.is_multiple_of(2) {
             return Err("windmill.facing_steps must be even, 4 to 24".into());
         }
         positive("windmill.facing_exponent", w.facing_exponent)?;

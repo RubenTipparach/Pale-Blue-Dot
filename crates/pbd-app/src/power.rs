@@ -984,7 +984,7 @@ fn decide(
             clocked.push((piece.id, now.share_of(piece.id), speed));
         }
     }
-    clocked.sort_by(|a, b| a.0.cmp(&b.0));
+    clocked.sort_by_key(|c| c.0);
     clocked.dedup_by_key(|c| c.0);
     for (id, share, speed) in clocked {
         let mut clock: WorkClock = power::work_clock(&save.records, id);

@@ -181,8 +181,10 @@ mod tests {
 
     #[test]
     fn a_bad_row_is_refused() {
-        let mut p = Phases::default();
-        p.now = 0;
+        let p = Phases {
+            now: 0,
+            ..Phases::default()
+        };
         assert!(p.validate().is_err());
         let mut p = Phases::default();
         p.later.push(p.later[0].clone());

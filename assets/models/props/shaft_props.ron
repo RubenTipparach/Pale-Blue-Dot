@@ -3,8 +3,8 @@
 // texture and its height as baked, metres. Written by the script; do
 // not edit.
 [
-    (model: "wooden_shaft", part: "shaft", texture: "timber", height_m: 0.120),
-    (model: "wooden_shaft_bands", part: "shaft", texture: "iron", height_m: 0.132),
+    (model: "wooden_shaft", part: "shaft", texture: "timber", height_m: 0.116),
+    (model: "wooden_shaft_bands", part: "shaft", texture: "iron", height_m: 0.128),
     (model: "shaft_upright", part: "shaft_upright", texture: "timber", height_m: 1.000),
     (model: "shaft_upright_bands", part: "shaft_upright", texture: "iron", height_m: 0.545),
     (model: "shaft_saddle", part: "shaft_saddle", texture: "timber", height_m: 0.420),
@@ -21,5 +21,5 @@
     (model: "gearbox_pinion_axle", part: "gearbox_pinion", texture: "timber", height_m: 0.540),
     (model: "gearbox_pinion_cogs", part: "gearbox_pinion", texture: "timber", height_m: 0.668),
     (model: "water_wheel_frame", part: "water_wheel", texture: "timber", height_m: 0.920),
-    (model: "water_wheel_axle", part: "water_wheel_axle", texture: "timber", height_m: 0.100),
+    (model: "water_wheel_axle", part: "water_wheel_axle", texture: "timber", height_m: 0.097),
 ]

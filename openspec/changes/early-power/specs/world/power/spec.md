@@ -144,7 +144,13 @@ network.
 ### Requirement: A shaft is set where it can stand
 A level shaft SHALL not be set in a pentagon cell, and a shaft SHALL not be
 set without a solid block, a trestle, a gearbox, a source or a consumer
-within the configured span along its run.
+within the configured span along its run. A level shaft set across the end
+of another SHALL be refused, since a turn needs a gearbox. A shaft whose
+support is taken away SHALL join no network until it has one again.
+
+#### Scenario: A trestle broken under a run
+- **WHEN** the trestle that holds the far end of a run is broken
+- **THEN** the shafts past the span of the last support stand still and read "Needs a support", and the rest of the run is its own network
 
 #### Scenario: A level shaft in a pentagon
 - **WHEN** a player sets a level shaft in one of the twelve pentagon cells

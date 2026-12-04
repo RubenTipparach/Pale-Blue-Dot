@@ -89,6 +89,17 @@ def lathe(m, profile, sides, axis="y", at=(0.0, 0.0, 0.0), phase=0.0):
             m.quad(a, c, d, b)
 
 
+# A round timber is turned a little about its own length, so no flat of its
+# twelve sides faces straight up or straight to the side.
+TURNED = math.radians(15)
+
+
+def along(r, h0, h1, parts=4):
+    """A round timber's side from `h0` to `h1` at radius `r`, in `parts`
+    lengths: its grain is laid in runs, as its texture repeats."""
+    return [(r, h0 + (h1 - h0) * k / parts) for k in range(parts + 1)]
+
+
 def beam(m, a, b, wide, thick):
     """A sawn timber from `a` to `b`: `wide` across (level) and `thick`
     the other way, its four faces hard-edged and both ends closed."""
@@ -149,10 +160,10 @@ def shaft():
     round, its two iron bands lying on its skin."""
     wood = Mesh("wooden_shaft", "timber")
     r = SHAFT_R
-    lathe(wood, [(0.0, -SHAFT_HALF), (r, -SHAFT_HALF), (r, SHAFT_HALF), (0.0, SHAFT_HALF)], 12, axis="x")
+    lathe(wood, [(0.0, -SHAFT_HALF)] + along(r, -SHAFT_HALF, SHAFT_HALF) + [(0.0, SHAFT_HALF)], 12, axis="x", phase=TURNED)
     bands = Mesh("wooden_shaft_bands", "iron")
     for x in (-1.05, 1.05):
-        lathe(bands, [(r, x - 0.045), (r + 0.012, x - 0.035), (r + 0.012, x + 0.035), (r, x + 0.045)], 12, axis="x")
+        lathe(bands, [(r, x - 0.045), (r + 0.012, x - 0.035), (r + 0.012, x + 0.035), (r, x + 0.045)], 12, axis="x", phase=TURNED)
     return [wood, bands]
 
 
@@ -160,9 +171,9 @@ def upright():
     """An upright shaft through one layer: the same timber stood on end."""
     wood = Mesh("shaft_upright", "timber")
     r = 0.09
-    lathe(wood, [(0.0, 0.0), (r, 0.0), (r, 1.0), (0.0, 1.0)], 12)
+    lathe(wood, [(0.0, 0.0)] + along(r, 0.0, 1.0) + [(0.0, 1.0)], 12, phase=TURNED)
     bands = Mesh("shaft_upright_bands", "iron")
-    lathe(bands, [(r, 0.455), (r + 0.012, 0.465), (r + 0.012, 0.535), (r, 0.545)], 12)
+    lathe(bands, [(r, 0.455), (r + 0.012, 0.465), (r + 0.012, 0.535), (r, 0.545)], 12, phase=TURNED)
     return [wood, bands]
 
 
@@ -357,7 +368,7 @@ def wheel_frame():
     for s in (-1.0, 1.0):
         beam(m, (0.5, 0.06, s * 0.62), (1.05, 0.06, s * 0.62), 0.16, 0.12)
     axle = Mesh("water_wheel_axle", "timber")
-    lathe(axle, [(0.0, -1.42), (0.1, -1.42), (0.1, 3.0), (0.0, 3.0)], 12, axis="x")
+    lathe(axle, [(0.0, -1.42)] + along(0.1, -1.42, 3.0) + [(0.0, 3.0)], 12, axis="x", phase=TURNED)
     return [m], [axle]
 
 

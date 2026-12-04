@@ -364,11 +364,11 @@ pub fn networks(
     }
     // A network's id: the smallest id of its shafts and gearboxes.
     let mut id_of: BTreeMap<usize, u64> = BTreeMap::new();
-    for i in 0..sorted.len() {
-        if sorted[i].kind.is_link() && live(&sorted[i]) {
+    for (i, p) in sorted.iter().enumerate() {
+        if p.kind.is_link() && live(p) {
             let r = root(&mut parent, i);
-            let e = id_of.entry(r).or_insert(sorted[i].id);
-            *e = (*e).min(sorted[i].id);
+            let e = id_of.entry(r).or_insert(p.id);
+            *e = (*e).min(p.id);
         }
     }
     let mut nets = ShaftNets {
@@ -376,12 +376,11 @@ pub fn networks(
         unsupported: unsupported.clone(),
         ..ShaftNets::default()
     };
-    for i in 0..sorted.len() {
+    for (i, p) in sorted.iter().enumerate() {
         let r = root(&mut parent, i);
         let Some(&net) = id_of.get(&r) else {
             continue;
         };
-        let p = &sorted[i];
         if !live(p) {
             continue;
         }
