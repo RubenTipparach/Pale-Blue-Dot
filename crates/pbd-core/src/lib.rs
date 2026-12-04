@@ -50,6 +50,7 @@ pub mod liquid;
 pub mod locale;
 pub mod log_drive;
 pub mod map;
+pub mod meadows;
 pub mod missions;
 pub mod moonlight;
 pub mod mountain;

@@ -5445,6 +5445,52 @@ also needs Fire and is a trunk leaf.
       sheet in `docs/screenshots/intro-engine/`; the green spread
       re-measured by the same script; the frame cost on the Solaria pass
       (`--frame-log`, old and new in one sitting).
+    - *Built* (tuned on the stills; the plan's numbers moved, these are
+      what shipped, `pbd_core::meadows` and its port):
+      - Solaria's green land, sampled on 6,000 points: jungle 52 %, fields
+        33 %, swamp 10 %; their wetness medians 0.74, 0.41 and 0.68 (the
+        biome terms +0.45, +0.12 and +0.30; height dries by 0.30 at 70 m,
+        the ground under 8 m up to 0.12 wetter).
+      - The noises at 300 m and 90 m (weights 0.55 and 0.45): at 520 m and
+        140 m a 300 m view held one patch. The patch value +-12 % at 30 m.
+      - The stops: dry (2.10, 0.92, 1.40), about sRGB (159, 165, 44) on the
+        lime; woods (0.42, 0.62, 1.10), about (75, 139, 38). A crown takes
+        0.6 of its place's shade, so a dry ridge's trees go olive rather
+        than gold.
+      - Each tree its own value +-18 % and hue nudge +-14 % (by its seed,
+        the same seed near and far); tufts, blades and bushes the same.
+      - Wildflower cells in any drier green meadow, thinning as the meadow
+        wets from 0.50 to 0.62 so a patch fades rather than stops; the
+        patch noise 90 m, filling over 0.55 to 0.75, at most 85 % of its
+        cells.
+      - Not on the far sphere: the flowered cells (the flowered tile's mean
+        is within 5 % of the meadow's).
+    - *Measured after* (the same script, the same moments, 3003 against
+      3004): block hue spread 3.4 to **7.3 degrees** at 205 s, 6.7 to 10.0
+      at 208, 6.2 to 9.1 at 211, 8 to 16.5 at 200 (from orbit); block value
+      spread 0.060 to 0.070, 0.086 to 0.099, 0.073 to 0.093. The far
+      hillside alone (211 s, its top quarter): hue spread 6.0 to 8.5.
+      Still under Sequoia's 25 to 34: Solaria stays a vibrant yellow-green
+      world by the owner's word, so its greens spread within that hue, not
+      across to Sequoia's rust and teal.
+    - *Frame cost* (the Mac M4 Max, `fast`, 1600 x 900 points, the pass
+      from 198 s, the frames between the stills at 200 and 214 s, old and
+      new interleaved four times): median wall 17.0 / 17.2 ms before
+      against 17.7 / 17.6 after on the last pairs (two earlier pairs 19.1 /
+      17.0 against 18.6 / 17.3); p95 and p99 swing 26 to 76 ms between runs
+      of the same binary. Other sessions' games and builds ran throughout,
+      so this is a check, not a benchmark: the shade is a few value-noise
+      lookups on the green fragments, under a millisecond if anything.
+      No GPU pass times (the frame log has none on this Mac).
+    - *Stills*: `docs/screenshots/intro-engine/solaria-greens-before-after.jpg`
+      (200, 205, 208, 211 s) and `solaria-greens-trees-before-after.jpg`
+      (near trees at 205 s, the far forest's billboards at 211 s). The
+      garden ring's hull at 200 s is lit in some runs and dark in others,
+      before and after alike (its brightness over 12 runs: 66 or 172); not
+      this change.
+    - *For the owner*: whether the dry ridges' olive crowns read as dry
+      summer or as autumn; whether the greens should spread further (the
+      stops and the per-tree range are the knobs).
 
 55. **The vortex's islands lit by the vortex (owner, 2026-12-04, on take
     4 at 3:50 to 4:15: "lighting for the vortex stuff is kinda weird").**
@@ -5679,6 +5725,110 @@ also needs Fire and is a trunk leaf.
       through it (the fall-off and the city's share are the two knobs);
       ships near the saucer swerve aside rather than being planned clear
       of it from the start.
+
+57. **The cabin's console: a solid station, not a strip (owner,
+    2026-12-04, on the aboard shot at 0:19 to 0:33 and the question at
+    3:40 to 3:55: "this console needs work. its missing sides lol", "I
+    cant upload this to social media until it is fixed", "maybe add some
+    more scifi tech details, fleet-command had some good pointers on
+    that").** Written before the code.
+    - *Seen* (the Mac, the `fast` build of `claude/phase-2-1` at `9fa1da9a`,
+      `PBD_INTRO_FROM=19` with stills at 20, 23, 27 and 31 s, and
+      `PBD_INTRO_FROM=219` with stills at 221 to 233 s, `PBD_SHOTS_NO_UI=1`,
+      2880 by 1800), and read off `tools/art/cabin_model.py`:
+      - **The ends are open.** `cabin_console` is one closed profile
+        (`DESK`, 0.8 m deep, 1.05 m high) turned through 126 degrees and
+        never capped, so where the arc stops it is a hollow tube: at the
+        left of the aboard frame its end shows as a dark open mouth, and
+        everywhere it reads as one thin shell. Its material is two-sided
+        with culling off, so nothing is culled, but there is nothing at
+        the ends to cull.
+      - **No top to see.** The deck slopes *away* from the room (1.05 m at
+        its front, 0.9 m at the back), and from the player's eye (1.5 m,
+        5 m off) it is a grazing sliver; over it lies `cabin_glyphs`, a
+        separate film 15 mm above the deck, mostly black, so the top edge
+        reads as a black line with green dots (the glyphs' mint): the
+        owner's "gap with a green sliver".
+      - **It is the wall again.** Its front takes `alien_panel` (ribs every
+        8 texels, six repeats round the arc), the wall's own pattern, under
+        the same warm tint: a cardboard band with no thickness, no lip, no
+        screens and nothing to operate.
+      - **The rest of the cabin**, checked the same way: the wall, dome,
+        floor and well are surfaces of revolution seen from inside, closed
+        where they meet (the wall's top at r 6, 3.4 m is the dome's
+        spring; the floor meets the wall and the well's lip), so nothing
+        else is open. The halo and the dish are closed lathes. The glyph
+        film is the console's and goes with it.
+    - *The change* (Fleet Command's instrument-panel method, from the
+      `blender-ui-panels` and `panel-textures` skills: modelled slabs with
+      rolled edges, recessed wells, raised frames, proud fittings, lit
+      screens and buttons, every fit measured, never eyeballed; built as
+      a 3D model, not a UI panel):
+      - **One solid console**, baked by a new `tools/art/cabin_console.py`
+        into `cabin.glb` (`cabin_model.py` calls it; the game only places
+        it). A bridge station's profile turned through the same arc: a
+        recessed toe with a lit kick strip, a fascia leaning in, a rolled
+        lip, a deck sloping *up* toward the operator, a riser of screens
+        tilted back, a rolled hood over them (1.48 m), the plain back and
+        the base. Nine bays; the middle one behind the aliens.
+      - **The relief is the surface**: each screen a well sunk 35 mm into
+        the riser behind a raised bezel; the deck a sunk key tray and two
+        proud knobs (bays A), or a sunk gauge and a slider slot (bays B);
+        the fascia a sunk vent; a V seam between bays. Every one is a
+        displacement of the turned surface along its normal on a grid
+        whose lines fall on the feature's edges, with 45-degree chamfered
+        walls one texel wide, so a well, its chamfer and the panel round it
+        are one mesh (CLAUDE.md, "No obvious primitives").
+      - **The ends are closed**: the profile chamfers 25 mm in a little past
+        the arc's end and is capped (ear-clipped), so it is a solid with
+        two finished ends seen from any side.
+      - **Normals** smooth across the turn and the rolled lips, hard only at
+        real creases (35 degrees: a chamfer's foot, the deck into the
+        riser), computed from the faces, not set by hand.
+      - **Its own pixel textures**, drawn from the same feature table so
+        each painted detail sits on its shape: `cabin_console` (64 by 168,
+        two bays, about 36 texels a metre, as near the wall's and floor's
+        texel as screens can be legible) in the saucer's palette (the alien
+        panel's grey-green, its dark frame and trim), with keys, the gauge's
+        ring and needle, the vent's slats, studs, plate glyphs and seams;
+        `cabin_console_glow`, its emissive map: a mint trace and amber
+        bars, a radar sweep, rows of glyphs on a faint backlight, the lit
+        keys, an indicator row, the lip's line and the kick strip. Both
+        with manifest rows written by the script (`--check` holds them).
+      - **Lit as the rest of the cabin is**: the cabin is sealed (design
+        30), so the console is drawn like its walls, by the cabin's own
+        lamps, under `CABIN_TINT`; its glow map shows in its own colours
+        (not the lamps' orange). **The screens' glow lights the aliens a
+        little**: one cool screen light at the console, both a cabin point
+        light (for the walls and floor) and a carried light in the field
+        (for Zib and Quo, who are field-lit), in the aboard shot and the
+        question, faint beside the warm lamps.
+      - `cabin_glyphs` is gone (its film was the sliver).
+    - *Tests*: `the_cabin_is_baked_whole` (now six hull parts) and a new
+      `the_console_is_a_closed_solid`: every edge of the console's mesh is
+      shared by two triangles (welded by position), so it has no open
+      side; it sits at -z inside the wall, its top under the eye.
+    - *Proof*: before and after stills from the cutscene's own camera at
+      the aboard shot and the question, and a close orbit of the console
+      (a measurement instrument, `PBD_CABIN_ORBIT`: the aboard shot's
+      camera moved round the console; nothing else drawn changes), on one
+      contact sheet in `docs/screenshots/intro-engine/`.
+    - *Built* (the Mac, the `fast` build, 2880 by 1800, the same runs as
+      *Seen*; `docs/screenshots/intro-engine/cabin-console-before-after.jpg`:
+      before and after at 20 and 27 s aboard and 230 s in the question,
+      and six orbit views, the front, both sides, both closed ends and
+      behind one end). The console is 11,628 vertices and 15,758
+      triangles; `the_console_is_a_closed_solid` finds no open edge in
+      23,637. Found on the way: the old warm lamp "over the console" at
+      (0, 1.4, -3.6) sat 0.3 m in front of the new riser and burnt the
+      middle bay white; it and its carried twin move to (0, 2.4, -2.3),
+      over the aliens toward the console. The screen light is at
+      (0, 1.45, -2.6), a step into the room for the same reason. The
+      console's glow is drawn at 1.3.
+    - *Left for the owner's eye*: the console's back, which faces the wall
+      and no lamp, is near black in the orbit from behind (no shot of the
+      cutscene sees it); the end caps are plain plating; the screens' light
+      on Zib and Quo is faint by design.
 
 ## Open questions (recommendations taken, ask only with screenshots)
 

@@ -640,15 +640,15 @@ now." Written up in the design before code.
 
 - [x] 54.1 Measured the pass's green spread (200 to 212 s) against
   Sequoia's descent and the home planet's tiles; causes in design 54.
-- [ ] 54.2 `pbd_core::meadows`: the shade by biome, height and noise, the
+- [x] 54.2 `pbd_core::meadows`: the shade by biome, height and noise, the
   wildflower cell, the per-plant tint; `TerrainConfig::meadows`; Solaria
   v4 (3004) beside 3003 with its digest test.
-- [ ] 54.3 The shader: the same shade on the ground, the tufts and plants,
+- [x] 54.3 The shader: the same shade on the ground, the tufts and plants,
   the trees in every tier, and the flowered cells, behind `flora_world.w`;
   a test holds its constants and formula to the Rust.
-- [ ] 54.4 The far sphere's bake takes the shade; `intro_worlds.ron`,
+- [x] 54.4 The far sphere's bake takes the shade; `intro_worlds.ron`,
   `world_looks.ron`, `solaria_towns.ron` and the rings name 3004.
-- [ ] 54.5 Before and after stills (200, 205, 208, 211 s, a tree stand
+- [x] 54.5 Before and after stills (200, 205, 208, 211 s, a tree stand
   close crop), the green spread re-measured, the frame cost on the pass.
 - [ ] 54.6 The owner's look at it.
 
@@ -679,3 +679,14 @@ now." Written up in the design before code.
 - [x] 56.4 Before and after stills and the per-frame numbers
   (`metropoline-haze-and-traffic.jpg`).
 - [x] 56.5 The owner's look at it: approved, 2026-12-04 ("hell yea that fog look good"), on the before-and-after stills `metropoline-haze-and-traffic.jpg`; the 100 m layer and 0.35 glow stay.
+
+## 57. The cabin's console: a solid station (design 57)
+
+- [x] 57.1 `tools/art/cabin_console.py`: the console's solid, its relief,
+  its closed ends, its textures and manifest rows; `cabin_glyphs` gone.
+- [x] 57.2 The console drawn with its glow; the screens' light on the
+  walls and on Zib and Quo, aboard and in the question.
+- [x] 57.3 `the_console_is_a_closed_solid`; `the_cabin_is_baked_whole`.
+- [x] 57.4 Before and after stills (aboard, the question) and a close
+  orbit; the contact sheet (`cabin-console-before-after.jpg`).
+- [ ] 57.5 The owner's look at it.

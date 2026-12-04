@@ -3,7 +3,7 @@
 // Tenebris's own look is the code's defaults and is not listed. Read by desktop/intro_planet.rs.
 //
 // - `generator`: the world's generator (pbd_core::planet_gen::worlds); `also`: its later versions that
-//   wear the same look (Solaria v3, 3003, is v2 with its farms; design 23y). None when not named.
+//   wear the same look (Solaria v3, 3003, is v2 with its farms, design 23y; v4, 3004, v3 with its meadows, design 54). None when not named.
 // - `sheets`: the tileset each biome draws from, in `Biome` order (ocean, beach, fields, desert,
 //   jungle, swamp, mountains, tundra); names from planet_terrain::TILESETS.
 // - `air`: whether it has air (no shell, no cloud without it).
@@ -61,7 +61,7 @@
             // meadows and trees (verdigris_garden), a teal sea, and a pale lilac-blue
             // sky with a little more red in its scatter, under the mockup's warm sun.
             generator: 3002,
-            also: [3003],
+            also: [3003, 3004],
             sheets: ("ocean", "beach", "verdigris_garden", "desert", "verdigris_garden", "verdigris_garden", "mountains", "tundra"),
             air: true,
             scatter: (0.30, 0.44, 1.25, 0.66),

@@ -49,7 +49,8 @@ struct Params {
     // `intro-cutscene` 23y: the world's tree mix per biome (x the species
     // count and the species, 4 bits each over the count's 4; yzw the first
     // three cumulative shares, f32 bits), and x its cactus density, y its
-    // krummholz species (0xff none), z the tallest tree's reach (f32 bits).
+    // krummholz species (0xff none), z the tallest tree's reach (f32 bits),
+    // w the meadows' strength (f32 bits, `intro-cutscene` design 54).
     tree_mix: array<vec4<u32>,8>,
     flora_world: vec4<u32>,
     flora_fall: vec4<f32>,     // 9.4, 9.6: x leaf fall, y gathered under trees, z leaf size, w fruit chance

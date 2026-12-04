@@ -3,7 +3,7 @@
 // (`TerrainConfig::farms`); this file is what stands on a farm. Derived from the world's seed and
 // this file, never saved.
 //
-// - `generators`: the worlds whose farms are drawn, by generator id (Solaria v3's 3003); each must
+// - `generators`: the worlds whose farms are drawn, by generator id (Solaria v3 3003, v4 3004); each must
 //   carry farms in its generator. No other world falls back onto them.
 // - `crops`, `ripe_share`: a field's crop is one of the game's crops (farming's codes); this share of
 //   fields is ripe, the rest a stage short of it.
@@ -19,7 +19,7 @@
 // - `water_mill`: the chance a farm a river runs through has a mill on its bank.
 // - `shown_m`: a farm is drawn within this far of the eye.
 (
-    generators: [3003],
+    generators: [3003, 3004],
     crops: ["wheat", "potato", "tomato", "strawberry", "onion", "turnip"],
     ripe_share: 0.7,
     houses: (2, 4),

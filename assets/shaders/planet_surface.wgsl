@@ -57,7 +57,8 @@ struct Params {
     // `intro-cutscene` 23y: the world's tree mix per biome (x the species
     // count and the species, 4 bits each over the count's 4; yzw the first
     // three cumulative shares, f32 bits), and x its cactus density, y its
-    // krummholz species (0xff none), z the tallest tree's reach (f32 bits).
+    // krummholz species (0xff none), z the tallest tree's reach (f32 bits),
+    // w the meadows' strength (f32 bits, `intro-cutscene` design 54).
     tree_mix: array<vec4<u32>,8>,
     flora_world: vec4<u32>,
     flora_fall: vec4<f32>,     // 9.4, 9.6: x leaf fall, y gathered under trees, z leaf size, w fruit chance
@@ -3282,6 +3283,7 @@ fn tree_albedo_bare(input: VertexOut) -> vec3<f32> {
                 albedo = tree_autumn(albedo, tree, 0.0, max(season.x, season.y));
             }
             albedo = tree_tint(albedo, sh, input.seed);
+            albedo = meadow_crown(albedo, input);
         }
         return albedo*impostor_shade;
     }
@@ -3293,6 +3295,7 @@ fn tree_albedo_bare(input: VertexOut) -> vec3<f32> {
         albedo = mix(vec3(kit_f(sh + 8u), kit_f(sh + 9u), kit_f(sh + 10u)), albedo, kit_f(sh + 7u));
         if input.split.z < -0.5 { albedo *= VINE_TINT; }
         albedo = tree_tint(albedo, sh, input.seed);
+        albedo = meadow_crown(albedo, input);
         // The last leaves hanging on into winter keep their autumn colour.
         let season = season_at(normalized(input.position));
         if deciduous { albedo = tree_autumn(albedo, tree, input.split.y, max(season.x, season.y)); }
@@ -3960,6 +3963,93 @@ fn city_noise(p: vec3<f32>, salt: u32) -> f32 {
                 mix(city_cell(i + vec3(0, 1, 1), salt), city_cell(i + vec3(1, 1, 1), salt), w.x), w.y);
     return mix(a, b, w.z);
 }
+// A tree's crown on a garden world (design 54): the meadow's shade where it
+// stands and its own green, the same in every tier (the same seed and place).
+fn meadow_crown(albedo: vec3<f32>, input: VertexOut) -> vec3<f32> {
+    if meadow_strength() <= 0.0 { return albedo; }
+    let shade = mix(vec3(1.0), meadow_shade(input.position, (input.material >> 8u) & 0xffu), MEADOW_CROWN);
+    return meadow_plant(albedo*shade, input.seed);
+}
+// A garden world's greens from its own ground (`intro-cutscene` design 54):
+// `pbd_core::meadows`, ported line for line (a test holds the two together),
+// so the ground, its plants, the trees in every tier and the far sphere's bake
+// agree at every place. On while `flora_world.w` (its strength, f32 bits) is
+// over nought: Solaria v4 only. `p` is planet-frame metres on the world's
+// sphere, `height` metres over its radius.
+const MEADOW_BROAD_M: f32 = 300.0;
+const MEADOW_FINE_M: f32 = 90.0;
+const MEADOW_JITTER_M: f32 = 30.0;
+const MEADOW_JITTER: f32 = 0.12;
+const MEADOW_FLOWER_M: f32 = 90.0;
+const MEADOW_FLOWER_BAND = vec2<f32>(0.55, 0.75);
+const MEADOW_FLOWER_MOST: f32 = 0.85;
+const MEADOW_FLOWER_WET = vec2<f32>(0.5, 0.62);
+const MEADOW_SALTS = array<u32, 5>(0x3e1u, 0x3e2u, 0x3e3u, 0x3e4u, 0x3e5u);
+// fields, jungle, swamp
+const MEADOW_BIOME_WET = vec3<f32>(0.12, 0.45, 0.3);
+const MEADOW_DRY_M: f32 = 70.0;
+const MEADOW_DRY_K: f32 = 0.3;
+const MEADOW_LOW_M: f32 = 8.0;
+const MEADOW_LOW_K: f32 = 0.12;
+const MEADOW_DRY = vec3<f32>(2.1, 0.92, 1.4);
+const MEADOW_WOODS = vec3<f32>(0.42, 0.62, 1.1);
+const MEADOW_DRY_EASE = vec2<f32>(0.15, 0.5);
+const MEADOW_WOODS_EASE = vec2<f32>(0.5, 0.85);
+const MEADOW_CROWN: f32 = 0.6;
+const MEADOW_PLANT_VALUE: f32 = 0.18;
+const MEADOW_PLANT_HUE: f32 = 0.14;
+fn meadow_strength() -> f32 { return bitcast<f32>(params.flora_world.w); }
+// A green biome's own wetness (Fields 2, Jungle 4, Swamp 5), or below
+// nought for one that is not green.
+fn meadow_biome_wet(biome: u32) -> f32 {
+    if biome == 2u { return MEADOW_BIOME_WET.x; }
+    if biome == 4u { return MEADOW_BIOME_WET.y; }
+    if biome == 5u { return MEADOW_BIOME_WET.z; }
+    return -1.0;
+}
+fn meadow_wetness(p: vec3<f32>, height: f32, b: f32) -> f32 {
+    let n = 0.55*city_noise(p/MEADOW_BROAD_M, MEADOW_SALTS[0]) + 0.45*city_noise(p/MEADOW_FINE_M, MEADOW_SALTS[1]);
+    let dry = clamp(height/MEADOW_DRY_M, 0.0, 1.0)*MEADOW_DRY_K;
+    let low = (1.0 - clamp(height/MEADOW_LOW_M, 0.0, 1.0))*MEADOW_LOW_K;
+    return clamp(n + b - dry + low, 0.0, 1.0);
+}
+// The multiplier on a green at a planet-frame position, eased by the
+// world's strength: ones off the green biomes and on every other world.
+fn meadow_shade(position: vec3<f32>, biome: u32) -> vec3<f32> {
+    let k = meadow_strength();
+    let b = meadow_biome_wet(biome);
+    if k <= 0.0 || b < 0.0 { return vec3(1.0); }
+    let p = normalized(position)*params.settings.x;
+    let height = length(position) - params.settings.x;
+    let wet = meadow_wetness(p, height, b);
+    var stop = mix(MEADOW_DRY, vec3(1.0), smoothstep(MEADOW_DRY_EASE.x, MEADOW_DRY_EASE.y, wet));
+    if wet >= MEADOW_DRY_EASE.y {
+        stop = mix(vec3(1.0), MEADOW_WOODS, smoothstep(MEADOW_WOODS_EASE.x, MEADOW_WOODS_EASE.y, wet));
+    }
+    let v = 1.0 - MEADOW_JITTER + 2.0*MEADOW_JITTER*city_noise(p/MEADOW_JITTER_M, MEADOW_SALTS[2]);
+    return mix(vec3(1.0), stop*v, min(k, 1.0));
+}
+// Whether a cell (its seed) draws the flowered meadow: a drier green
+// meadow, thinning as it grows wetter, where the patch noise is high.
+fn meadow_flowered(position: vec3<f32>, biome: u32, seed: u32) -> bool {
+    let b = meadow_biome_wet(biome);
+    if meadow_strength() <= 0.0 || b < 0.0 { return false; }
+    let p = normalized(position)*params.settings.x;
+    let height = length(position) - params.settings.x;
+    let wet = meadow_wetness(p, height, b);
+    let share = smoothstep(MEADOW_FLOWER_BAND.x, MEADOW_FLOWER_BAND.y, city_noise(p/MEADOW_FLOWER_M, MEADOW_SALTS[3]))
+        *MEADOW_FLOWER_MOST*(1.0 - smoothstep(MEADOW_FLOWER_WET.x, MEADOW_FLOWER_WET.y, wet));
+    return random(seed ^ MEADOW_SALTS[4]) < share;
+}
+// A plant's own green (a tree's crown, a tuft, a leaf): its value and a hue
+// nudge from its seed, `tree_tint`'s terms; the near model and the far
+// billboard share the seed, so a tree is one shade in every tier.
+fn meadow_plant(albedo: vec3<f32>, seed: u32) -> vec3<f32> {
+    if meadow_strength() <= 0.0 { return albedo; }
+    let value = (random(seed ^ 0x6d2b79f5u)*2.0 - 1.0)*MEADOW_PLANT_VALUE;
+    let hue = (random(seed ^ 0x2545f491u)*2.0 - 1.0)*MEADOW_PLANT_HUE;
+    return albedo*(1.0 + value)*vec3(1.0 + hue*1.2, 1.0, 1.0 - hue*1.6);
+}
 // A district's light (`intro-cutscene` design 52):
 // `pbd_core::ecumenopolis::district_light`, ported line for line (a test
 // holds the two together), so the painted field, the buildings' vertex
@@ -4380,6 +4470,15 @@ fn shade_terrain(input: VertexOut) -> vec4<f32> {
             snow_patch = clamp((h - (sl - 14.0))/14.0, 0.0, 1.0)*0.85*shade_k;
         }
     }
+    // `intro-cutscene` design 54: a garden world's wildflower patches, a
+    // whole cell at a time (its own roll), drawn from its sheet's flowered
+    // meadow, (3,2); at range that tile's mean.
+    let meadow_ground = (input.kind==0u || input.kind==1u || input.kind==4u) && own_ground && !ore
+        && (code==2u || code==3u || code==7u || code==GRASS_SIDE_CODE);
+    if meadow_ground && face_up && code != GRASS_SIDE_CODE
+        && meadow_flowered(input.position, (input.material >> 8u) & 0xffu, input.seed) {
+        tile = vec2(3.,2.);
+    }
 #ifdef TERRAIN_OFF_TEXTURE
     var art = base;
 #else
@@ -4477,6 +4576,14 @@ fn shade_terrain(input: VertexOut) -> vec4<f32> {
 #ifndef TERRAIN_OFF_SEASON
         albedo = ground_tint(albedo, normalized(input.position));
 #endif
+    }
+    // Design 54: the meadow's shade on its ground, and on its grass, tufts
+    // and leaves, each plant its own green.
+    if meadow_ground {
+        albedo *= meadow_shade(input.position, (input.material >> 8u) & 0xffu);
+    }
+    if input.kind == 3u && (cap == TUFT_CODE || cap == 2u || cap == 3u || cap == 7u || cap == 9u) {
+        albedo = meadow_plant(albedo*meadow_shade(input.position, (input.material >> 8u) & 0xffu), input.seed);
     }
     // `wildfire` design 8: a burnt cell's top is ash, in its own texels'
     // grain, so the scar is pixel ground and not paint.
