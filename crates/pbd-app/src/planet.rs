@@ -154,7 +154,20 @@ pub(crate) fn clutter_first_vertex() -> u32 {
 /// Then nine more, the near trees, one per species (`flora-v2` design
 /// 10.5), whose vertex counts and first vertices the CPU writes once when
 /// the buffer is made (`near_args`) and the cull only counts instances into.
-pub(crate) const INDIRECT_BYTES: u64 = (5 + NEAR_SPECIES) * 16;
+///
+/// Then one more, the far forest's billboards (`intro-cutscene` design 41),
+/// which the cull writes whole each frame.
+pub(crate) const INDIRECT_BYTES: u64 = (5 + NEAR_SPECIES + 1) * 16;
+/// Where the far forest's draw arguments are in the indirect buffer.
+pub(crate) const FAR_ARGS_OFFSET: u64 = (5 + NEAR_SPECIES) * 16;
+/// Entries the far forest's list holds (`intro-cutscene` design 41): a tree
+/// a word, for every tree the coarser fine levels cover in view, both
+/// partitions while a landing dissolves. Past it the cull lists no more and
+/// the vertex shader draws nothing for the rest.
+pub(crate) const FAR_TREE_CAP: u64 = 6 << 20;
+/// The record index bits of a far tree's entry (`FAR_INDEX_MASK` in the
+/// shaders): every slot of the records buffer must fit them.
+pub(crate) const FAR_INDEX_BITS: u32 = 21;
 /// The near draws: one per species, krummholz the ninth (`mountain-ground`).
 pub(crate) const NEAR_SPECIES: u64 = pbd_core::tree_kit::SPECIES.len() as u64;
 /// Where the near draws' arguments start in the indirect buffer.
@@ -1584,6 +1597,7 @@ struct PlanetViewGpu {
     _clutter: Buffer,
     _column_list: Buffer,
     _near: Buffer,
+    _far: Buffer,
     /// Water cell IDs the visibility pass listed; the water pass draws them.
     water: Buffer,
     indirect: Buffer,
@@ -1592,6 +1606,7 @@ struct PlanetViewGpu {
     clutter_bind_group: BindGroup,
     column_bind_group: BindGroup,
     near_bind_group: BindGroup,
+    far_bind_group: BindGroup,
     compute_bind_group: BindGroup,
     /// The fade centre (`distance-lod-fade`): the camera's ground point, held
     /// within the fine set's fit of its anchor and caught up at a bounded
@@ -2097,6 +2112,8 @@ fn compute_layout() -> BindGroupLayoutDescriptor {
                 storage_buffer_sized(false, NonZeroU64::new(4)),
                 // The near trees, a region per species (design 10.5).
                 storage_buffer_sized(false, NonZeroU64::new(NEAR_LIST_BYTES)),
+                // The far forest's billboards (`intro-cutscene` design 41).
+                storage_buffer_sized(false, NonZeroU64::new(4)),
             ),
         ),
     )
@@ -2698,6 +2715,14 @@ fn prepare_views(
             usage: BufferUsages::STORAGE,
             mapped_at_creation: false,
         });
+        // The far forest's billboards (`intro-cutscene` design 41).
+        debug_assert!(planet.slots <= 1 << FAR_INDEX_BITS);
+        let far = device.create_buffer(&BufferDescriptor {
+            label: Some("GPU far forest billboards"),
+            size: FAR_TREE_CAP * 4,
+            usage: BufferUsages::STORAGE,
+            mapped_at_creation: false,
+        });
         // Two entries a cell as well: the sea sheet dissolves with the ground
         // at a landing (`two-set-dissolve`).
         let water = device.create_buffer(&BufferDescriptor {
@@ -2754,8 +2779,10 @@ fn prepare_views(
                 clutter.as_entire_binding(),
                 column_list.as_entire_binding(),
                 near.as_entire_binding(),
+                far.as_entire_binding(),
             )),
         );
+        let far_bind_group = view_bind_group("planet far forest view", &far);
         let foliage_bind_group = view_bind_group("planet foliage view", &foliage);
         let clutter_bind_group = view_bind_group("planet clutter view", &clutter);
         let column_bind_group = view_bind_group("planet column view", &column_list);
@@ -2767,6 +2794,7 @@ fn prepare_views(
             _clutter: clutter,
             _column_list: column_list,
             _near: near,
+            _far: far,
             water,
             indirect,
             draw_bind_group,
@@ -2774,6 +2802,7 @@ fn prepare_views(
             clutter_bind_group,
             column_bind_group,
             near_bind_group,
+            far_bind_group,
             compute_bind_group,
             centre,
             fitted: landing,
@@ -2909,6 +2938,11 @@ fn draw_terrain<'w>(
             pass.draw_indirect(&view.indirect, NEAR_ARGS_OFFSET + 16 * s);
         }
     }
+    // The far forest's billboards (`intro-cutscene` design 41).
+    if !skip.contains("far") {
+        pass.set_bind_group(0, &view.far_bind_group, &[]);
+        pass.draw_indirect(&view.indirect, FAR_ARGS_OFFSET);
+    }
     if !skip.contains("clutter") {
         pass.set_bind_group(0, &view.clutter_bind_group, &[]);
         pass.draw_indirect(&view.indirect, 48);
@@ -2922,7 +2956,7 @@ fn draw_terrain<'w>(
 }
 
 /// A pricing instrument (`play-frame-budget`): `PBD_TERRAIN_SKIP=ground,trees,
-/// near,clutter,column` leaves those draws out of the terrain pass, so a
+/// near,far,clutter,column` leaves those draws out of the terrain pass, so a
 /// sitting can price each draw's share on the same replay.
 fn terrain_skip() -> &'static str {
     static SKIP: std::sync::OnceLock<String> = std::sync::OnceLock::new();

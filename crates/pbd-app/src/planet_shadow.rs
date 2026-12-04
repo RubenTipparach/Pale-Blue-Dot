@@ -644,6 +644,8 @@ fn prepare_shadows(
         // still binds somewhere for them.
         let water = list("sun cascade (no sea)", 4);
         let clutter = list("sun cascade (no clutter)", 4);
+        // Nor the far forest's billboards (`intro-cutscene` design 41).
+        let far = list("sun cascade (no far forest)", 4);
         let indirect = device.create_buffer(&BufferDescriptor {
             label: Some("sun cascade indirect draws"),
             size: INDIRECT_BYTES,
@@ -701,6 +703,7 @@ fn prepare_shadows(
                     clutter.as_entire_binding(),
                     column.as_entire_binding(),
                     near.as_entire_binding(),
+                    far.as_entire_binding(),
                 )),
             ));
             let mut caster = UniformBuffer::from(
@@ -717,7 +720,7 @@ fn prepare_shadows(
         }
         commands.entity(entity).insert(PlanetShadowGpu {
             uniforms,
-            _lists: vec![visible, foliage, column, water, clutter, near],
+            _lists: vec![visible, foliage, column, water, clutter, near, far],
             indirect,
             compute,
             terrain,

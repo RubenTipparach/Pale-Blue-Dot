@@ -3829,6 +3829,68 @@ also needs Fire and is a trunk leaf.
       the spread between repeats. (Runs taken while another session recorded
       with OBS were thrown out: every one of them, old or new, had 100 ms
       frames.) A release perf suite was not run.
+    - *The owner on the thinned forest (2026-12-03), on the after stills at
+      76.8 and 77.2 s:* "this doesnt make sense either, you should have
+      dense billboard trees like the other planets, then trees get replaced
+      with detailed ones close up". Thinning is rejected. What replaces it:
+      1. **Every tree a coarse record covers stands as a billboard.** A
+         record at a coarse fine level stands, besides the tree at its
+         centre, a billboard for every other finest cell it covers: the
+         finest lattice points nearer its centre than any neighbour's (its
+         hexagon on the lattice of its icosahedron face, half-open so two
+         records never both take one), up to 63 on the coarsest fine level.
+         Each is rolled exactly as the finest record there will roll it:
+         the same id (`old_hash` of the finest address, which the shader
+         builds from the record's exact key, `spare.y`), the same density,
+         ground and felled list, read from the coarse record's own biome
+         word. It stands at that cell's direction (the same midpoint
+         descent `cell_key::direction` makes), on the coarse cap, at the
+         tree's own size. So the far forest is as dense as the near one,
+         and each billboard is a tree that will be there.
+      2. **The billboard is the far cards.** It is the same baked impostor
+         the far ring already draws (cards 0 and 2, the X, and the crown cap
+         seen from above: `crossed-tree-cards`, never turned to the eye),
+         lit and textured as the trees are, from the species' kit.
+      3. **The hand-over is the landing.** When the finer set lands, that
+         point is a record's centre tree, drawn by the card path (far
+         cards, mid cards, then the near model inside its ring), and the
+         set's 1 s dissolve swaps the one for the other at the same place
+         and size; the near model takes over from the cards by the ring
+         tiers' fixed-time fade, as before. Nothing thins, nothing goes
+         bare, nothing is a giant.
+      4. **Where it cannot.** A coarse record astride an icosahedron edge
+         stands only the billboards on its own face (the far side's ids
+         are its neighbour face's): a strip one coarse cell wide along the
+         30 edges is half as dense far off. A billboard rolls on the coarse
+         record's ground and biome, so at a biome's edge a few stand where
+         the finer ground then grows none, and leave through the dissolve.
+      - *How.* The cull lists the billboards into a list of their own
+        (`far`, binding 9; an entry is the record's index, the tree's
+        lattice step from the record's centre and the partition mark),
+        drawn by one more indirect draw (`args[20]`, 18 vertices from
+        `FAR_TREE_FIRST_VERTEX`), which runs the card draw's own code with
+        the finest cell's id and direction. The lattice arithmetic (the
+        key's unpacking, `old_hash`, `cell_key::direction`'s descent, the
+        ownership rule) is one block of text in both passes, held together
+        and to `pbd_core`'s icosahedron by tests. The billboards take the
+        sun's shadows but are not listed into its cascades, so they cast
+        none; the trees of the records themselves still do.
+      - *Cost.* A forest 1,800 m round holds of the order of a million
+        trees, a third of them in view. On the pass (the M4 Max Mac, `fast`,
+        1600x900, vsync on, t 72-86 s, old and new interleaved on a quiet
+        machine) the frame holds 60 Hz either way: wall time mean 16.8 /
+        16.8 ms before, 16.9 / 16.9 after; p95 20.4 / 20.0 against 20.5 /
+        19.9; p99 22.0 / 21.5 against 23.3 / 23.0, a millisecond worse at
+        the tail. An unpaced (`--no-vsync`) sitting, which would show the
+        GPU's headroom, was not run: the main session's recording had the
+        machine.
+      - *What it shows* (`docs/screenshots/intro-engine/tree-lod-v2-before-after.jpg`,
+        t 75.5-79.5 s, the old build from its own shaders against the new):
+        the forest stands dense from 75.5 s, from 1 km up, at its trees'
+        own size, where the old build showed bare giant hexes until 77 s
+        and then giant crowns; it never thins or goes bare as the camera
+        comes in. The owner waived the BEFORE | AFTER video ("the shots you
+        showed are good enough").
 
 42. **The pee break at the water's edge, on the water the game draws**
     (the owner, 2026-12-03, on the full take at 1:29: "also beach or river

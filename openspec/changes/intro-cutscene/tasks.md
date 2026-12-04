@@ -414,6 +414,13 @@ now." Written up in the design before code.
   difference past the spread between repeats).
 - [x] 41.5 One BEFORE | AFTER video of the pass on Drive
   (`pale-blue-dot-intro-tree-lod-before-after-1080p60.mp4`).
+- [x] 41.6 The owner rejects the thinned far forest ("you should have dense
+  billboard trees like the other planets"): a billboard for every tree a
+  coarse record covers, rolled and placed as the finest record will; its
+  tests.
+- [x] 41.7 Stills at 75.5-79.5 s before and after
+  (`tree-lod-v2-before-after.jpg`) and the frame cost at 60 Hz; the video
+  waived by the owner. An unpaced cost sitting is still owed.
 
 ## 42. The pee break at the water's edge, on the water the game draws (design 42)
 

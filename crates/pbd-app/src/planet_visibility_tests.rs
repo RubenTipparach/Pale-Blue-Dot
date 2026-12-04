@@ -137,6 +137,9 @@ impl VisibilityGpu {
             "near tree visibility under test",
             (crate::planet::NEAR_LIST_BYTES / 4) as usize,
         );
+        // The far forest's billboards (`intro-cutscene` design 41): bound,
+        // not read here.
+        let far = output("far forest under test", 1024);
         let bind_group = self.device.create_bind_group(
             "visibility regression inputs",
             &self.layout,
@@ -150,6 +153,7 @@ impl VisibilityGpu {
                 clutter.as_entire_binding(),
                 column.as_entire_binding(),
                 near.as_entire_binding(),
+                far.as_entire_binding(),
             )),
         );
         let list_bytes = capacities.map(|count| (count * size_of::<u32>()) as u64);
