@@ -50,7 +50,15 @@ pub fn fine_levels() -> [u8; 4] {
 }
 /// Room for the largest base any carried world has: its base level's
 /// cell count, `10 * 4^L + 2` (`intro-cutscene` 23x).
+///
+/// `PBD_OWN_BASE_ONLY` (a capture instrument for a software renderer)
+/// leaves room for the launched world's own base alone: a base level 9
+/// world's cells are 226 MB in one buffer, past lavapipe's 128 MB binding
+/// limit, and a capture that never leaves its world needs none of it.
 pub fn base_capacity() -> u32 {
+    if std::env::var_os("PBD_OWN_BASE_ONLY").is_some() {
+        return 0;
+    }
     let level = super::terrain::largest_finest_level() - 4;
     pbd_core::cell_key::point_count(level) as u32
 }
