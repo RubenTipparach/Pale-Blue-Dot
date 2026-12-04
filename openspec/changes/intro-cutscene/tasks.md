@@ -400,6 +400,16 @@ now." Written up in the design before code.
 - [x] 39.3 Before-and-after stills of both moments, and one short
   BEFORE | AFTER video on Drive.
 
+## 41. The Sequoia pass: one tree size, the fine set laid ahead (design 41)
+
+- [ ] 41.1 Measured: the take's sets, bands and heights at 74-80 s, and the
+  same moments shot again before the change.
+- [ ] 41.2 The card draw stands every tree at its own size; a shader test.
+- [ ] 41.3 The fine set asked for with a look-ahead (the cutscene's route,
+  else the camera's velocity in three dimensions); its tests.
+- [ ] 41.4 Stills at 74-80 s before and after, and the frame cost.
+- [ ] 41.5 One BEFORE | AFTER video of the pass on Drive.
+
 ## 42. The pee break at the water's edge, on the water the game draws (design 42)
 
 - [x] 42.1 Measured: the take's sun found no stream bank and fell back to

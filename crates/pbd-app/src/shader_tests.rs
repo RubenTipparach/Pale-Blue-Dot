@@ -1233,3 +1233,25 @@ fn the_body_wave_module_compiles_and_the_school_vertex_stage_imports_it() {
         "the table's binding moved"
     );
 }
+
+/// `intro-cutscene` design 41 (owner: "tree sizes inconsitent"): the card
+/// draw stands a tree at its own size whatever level its record is; nothing
+/// between the tree's frame and its cards reads the partition's bands.
+#[test]
+fn a_tree_is_its_own_size_at_every_level() {
+    let src = include_str!("../../../assets/shaders/planet_surface.wgsl").replace("\r\n", "\n");
+    let start = src
+        .find("material = IMPOSTOR_CODE;")
+        .expect("the card draw's tree frame");
+    let end = start + src[start..].find("let to_eye = ").expect("the card draw");
+    let sizing = &src[start..end];
+    assert!(
+        sizing.contains("let half_w = kit_f(t.header + 5u)*0.5*t.size;")
+            && sizing.contains("let tall = t.size;"),
+        "the cards are sized by the tree alone:\n{sizing}"
+    );
+    assert!(
+        !sizing.contains("band_t(") && !sizing.contains("grown"),
+        "the cards' size reads the partition:\n{sizing}"
+    );
+}

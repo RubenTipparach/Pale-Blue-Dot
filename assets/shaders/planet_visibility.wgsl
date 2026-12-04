@@ -308,7 +308,7 @@ fn has_nearby_foliage(cell: Cell, center: vec3<f32>, part: Partition) -> bool {
     // of the finest cell at its centre (`distance-lod-fade`): the same roll
     // on the same id, so the tree a coarse level keeps is the fine tree that
     // stood there, never one of its own at another place. A quarter of the
-    // trees per level out, each wider (the surface pass), so the cover holds.
+    // trees per level out, each at its own size (`intro-cutscene` design 41).
     // A town's footprint grows nothing (`cities-in-the-world` decision 3):
     // bit 24 of the material word, `planet_terrain::CLEARED_BIT`.
     // Nor a cell water stands on (`flora-v2` 12.11): bit 25,

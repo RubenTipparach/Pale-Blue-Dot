@@ -3739,6 +3739,81 @@ also needs Fire and is a trunk leaf.
       sun on it, no longer darkened. The full cutscene is the main session's
       take (38.4).
 
+41. **The Sequoia pass: tree sizes, the late fine set, trees that vanish
+    (owner, 2026-12-03).** On the full take, 1:16-1:20, the saucer coming
+    down over the sequoia forest ("Ooh, nice trees. Very private."): "tree
+    sizes inconsitent, tree LOD is broken, when camera zooms in tree
+    disapears".
+    - *What the take shows* (frames at 74-82 s, and the same moments shot
+      again with `PBD_INTRO_FROM=68 PBD_INTRO_SHOTS`): bare hex ground to
+      76 s; then flat orange crosses and crown caps many times a tree's
+      size, with giant hex cells under them; then, as the camera comes in,
+      whole patches round the saucer bare; then, at about 78.3 s, the real
+      trees at their own size.
+    - *Cause one: the fine set is a second late and laid for the wrong
+      height.* The camera falls from 6,200 m (74 s) to 580 m (76 s) and
+      97 m (78 s), and crosses 700 m of ground a second. A fine set is laid
+      for the camera's height when it is asked for (`live_bands_m`: from
+      height h a band reaches `sqrt(B^2 - h^2)`, none once h >= B), takes
+      0.1-1.3 s to build, and then waits for the last landing's 1 s
+      dissolve, so one lands a second. The log of the take: set 49 asked
+      for at 1,362 m lands at 75.7 s with bands [1080, 0, 0, 0] m (only the
+      coarsest fine level); set 50, asked for at 406 m, lands at 76.7 s with
+      [1710, 782, 188, 0] while the camera is 130 m up and 700 m from its
+      anchor; set 51, the first with all four, lands at 77.7 s. So for two
+      seconds the ground under the camera is one to three levels coarser
+      than the camera's height wants. The set's horizontal lead
+      (`led_anchor`) does not help: it drops any speed over 400 m/s as a
+      jump, and it never looks down.
+    - *Cause two: a tree's size is its record's level.* Trees stand on the
+      four fine levels; a coarse record stands the tree of the finest cell
+      at its centre (the same roll, the same place), and the card draw
+      widened it twice per level coarser and made it `sqrt` of that taller
+      (`grown`, `distance-lod-fade`), so the far forest kept its cover: 8x
+      as wide and 2.8x as tall on the coarsest fine level. Seen from 300 m
+      over a coarse set that is the "flat orange blobs": crowns and caps
+      40-80 m across, beside near-model trees at their own size. When the
+      finer set lands, each giant is replaced by the different, smaller
+      trees of the finer records, so where the giant stood and the finer
+      cells roll fewer trees there is ground: the vanishing patches, the
+      dissolve running from one tree pattern to an unrelated one.
+    - *Not the cause:* the ring tiers (near model, mid and far cards) are
+      decided by the time fade at the camera itself, not the walker
+      (`TreeFade`, design 13.3 of `flora-v2`), and their sizes agree.
+    - *The fix, render side* (no generator change, so every save keeps its
+      trees cell for cell):
+      1. **One size in every tier.** The card draw stands every tree at its
+         own size (`grown` gone). A coarse record still stands the tree at
+         its centre, which is the same tree, at the same place and size, as
+         the finest record there; coming in, a finer set only adds the
+         trees between, through the landing's dissolve (a moment in time).
+         So a tree never shrinks, grows or is swapped for another as the
+         camera comes in. The cost: from high up, far from the camera, the
+         forest is the real trees thinned (a quarter of them per level
+         out), not giants; from the ground the coarse levels are past
+         450 m, where the trees overlap along the line of sight anyway.
+      2. **The fine set laid for where the camera will be.** A set is asked
+         for with a look-ahead: the camera's place when it will land
+         (the hold left for the last dissolve, plus the last build time)
+         and over the second it then stands (one dissolve more). The bands
+         are laid for the lowest of those heights, and the anchor at the
+         camera's place halfway through, kept within half the second
+         band of where it is now. Where the look-ahead comes from:
+         - the cutscene, which knows its route, publishes the camera's
+           planet-frame place at 0.25 s steps two seconds ahead while it
+           visits a world (`LodLookahead`);
+         - in play, the camera's own velocity, now in three dimensions
+           (falling counts) and up to the speed of a ship, with a jump
+           (over 2 km in a frame) still not a velocity.
+         The trigger asks for a set whenever the set standing was laid for
+         less than the look-ahead wants. Capacity is unchanged: a band laid
+         for a lower height is at most the band on the ground, which the
+         records were always sized for.
+    - *Checks.* Stills at 74-80 s every 0.25 s before and after; one
+      BEFORE | AFTER video of the pass on Drive. Tests: the look-ahead's
+      height and anchor (`lookahead_*` in `planet_lod`), and that the card
+      draw no longer reads the band for its size (`shader_tests`).
+
 42. **The pee break at the water's edge, on the water the game draws**
     (the owner, 2026-12-03, on the full take at 1:29: "also beach or river
     bank, common man!"; in round 6: "Find a better location on Sequoia for

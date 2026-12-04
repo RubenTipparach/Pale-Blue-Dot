@@ -53,8 +53,8 @@ pub mod weather_maps;
 
 pub use contact::{PlanetContact, SurfaceContact};
 pub use lod::{
-    Applied, DuskLamps, LodRefresh, NearField, PlanetFine, band_m, base_level, cell_scale,
-    finest_level, tile_width_m,
+    Applied, DuskLamps, LodLookahead, LodRefresh, NearField, PlanetFine, band_m, base_level,
+    cell_scale, finest_level, tile_width_m,
 };
 pub use terrain::{
     DIRT, ELEVATION_STEP, GRASS_SIDE, Pin, PinGuard, SNOW_SIDE, TENEBRIS_FINEST_LEVEL,
@@ -438,6 +438,7 @@ impl Plugin for PlanetPlugin {
         .init_resource::<water::LensDrops>()
         .init_resource::<PlanetRenderFrame>()
         .init_resource::<lod::LodRefresh>()
+        .init_resource::<lod::LodLookahead>()
         .init_resource::<lod::NearField>()
         .init_resource::<lod::DuskLamps>()
         .add_systems(Startup, create_planet)

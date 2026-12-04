@@ -222,3 +222,20 @@ runs.
 that the landing is refused; the GPU cross-fade test gains a case where the
 records' ring excludes part of the old partition, and the new cells there are
 listed unmarked while the rest stay NEW or OLD.
+
+## 5. One tree size in every tier, and the set laid ahead (2026-12-03)
+
+The fix for the owner's "tree sizes inconsitent, tree LOD is broken, when
+camera zooms in tree disapears" (the intro's Sequoia pass) is in the general
+tree LOD, so it is noted here; the finding and the plan are
+`intro-cutscene` design 41.
+
+- A coarse record no longer widens its tree to stand for four: every tree is
+  drawn at its own size from whichever level's record stands it, so a finer
+  set landing only adds trees (through this change's dissolve), and never
+  swaps a giant for the smaller, different trees under it.
+- The fine set is asked for with a look-ahead: laid for the lowest the camera
+  will be before the next set can land, round where it will be (the
+  cutscene's route, else the camera's velocity in three dimensions), so a
+  fast descent is not drawn on sets a level or three coarser than its height
+  wants.

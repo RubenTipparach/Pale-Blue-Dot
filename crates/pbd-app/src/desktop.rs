@@ -2719,6 +2719,7 @@ pub fn run(args: &[String]) {
                 .after(talk::talk_light)
                 .before(pbd_app::carried_light::gather),
             intro::shade_saucer.after(intro::settle),
+            intro::publish_lookahead.after(intro::settle),
             intro_worlds::place
                 .after(intro::settle)
                 .after(scene::center_stars)

@@ -1806,15 +1806,13 @@ fn vertex(@builtin(vertex_index) vertex: u32, @builtin(instance_index) instance:
         material = IMPOSTOR_CODE;
         position = t.base;
         normal = axis;
-        // Past the fine band a tree stands for four (`distance-lod-fade`):
-        // as wide as the prism grew, and half as much taller, so a far
-        // forest keeps its cover.
-        var grown = 1.0;
-        for (var l = finest_level(); l > finest_level() - 3u; l--) {
-            grown = mix(2.0*grown, grown, band_t(axis, l, part));
-        }
-        let half_w = kit_f(t.header + 5u)*0.5*t.size*grown;
-        let tall = t.size*sqrt(grown);
+        // A tree is its own size whatever level its record is
+        // (`intro-cutscene` design 41; owner: "tree sizes inconsitent"): a
+        // coarse record stands the finest tree at its centre, the same tree
+        // in the same place, never one widened to stand for four, so a
+        // finer set landing only adds the trees between.
+        let half_w = kit_f(t.header + 5u)*0.5*t.size;
+        let tall = t.size;
         let y0 = kit_f(t.header + 6u)*tall;
         let y1 = kit_f(t.header + 7u)*tall;
         let to_eye = params.camera.xyz - t.base;

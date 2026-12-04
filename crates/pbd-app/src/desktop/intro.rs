@@ -1139,6 +1139,47 @@ fn place(
     }
 }
 
+/// `intro-cutscene` design 41: the camera's route two seconds ahead, body-
+/// local, while it visits a world the engine's planet is, so the fine set is
+/// laid where the camera is going rather than where it was (the pass over
+/// Sequoia falls 6 km in 4 s). Empty everywhere else.
+pub fn publish_lookahead(
+    intro: Res<IntroCutscene>,
+    physics: Res<pbd_app::PhysicsFrame>,
+    render: Res<pbd_app::planet::PlanetRenderFrame>,
+    time: Res<Time>,
+    mut ahead: ResMut<pbd_app::planet::LodLookahead>,
+) {
+    let route = (|| {
+        if !intro.driving() {
+            return None;
+        }
+        let voyage = intro.voyage.as_ref()?;
+        let f = intro.live.visit?;
+        let v = intro.shown_t() - VOYAGE_AT;
+        if v < 0.0 || !f.holds(voyage.view_at(v).eye(), v) {
+            return None;
+        }
+        let mut route = Vec::with_capacity(8);
+        for k in 1..=8 {
+            let dt = 0.25 * f64::from(k);
+            let at = voyage.view_at(v + dt).eye();
+            if !f.holds(at, v + dt) {
+                break;
+            }
+            let p = f.planet(at.p) - physics.0.origin - render.origin - render.center;
+            route.push((dt as f32, p.as_vec3()));
+        }
+        Some(route)
+    })()
+    .unwrap_or_default();
+    if route.is_empty() && ahead.route.is_empty() {
+        return;
+    }
+    ahead.route = route;
+    ahead.written_s = time.elapsed_secs();
+}
+
 /// The camera where the shot has it, after the walker's and the flight
 /// camera's and before the render origin's rebase, so the origin follows it.
 pub fn lead(
