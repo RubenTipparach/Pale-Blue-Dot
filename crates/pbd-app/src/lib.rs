@@ -151,6 +151,8 @@ mod sea_gpu_tests;
 #[cfg(test)]
 mod shader_tests;
 #[cfg(all(test, feature = "desktop"))]
+mod stars_gpu_tests;
+#[cfg(all(test, feature = "desktop"))]
 mod weather_gpu_tests;
 
 use std::time::Duration;

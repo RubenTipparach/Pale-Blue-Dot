@@ -22,7 +22,8 @@ pub struct Aubade(pub System);
 #[derive(Component)]
 pub struct SystemBody(pub usize);
 
-/// The star field, which is fixed in the system frame and turns with the sky.
+/// The star field, fixed in the system frame and turned with the sky, drawn
+/// at infinity behind everything (`intro-cutscene` design 53).
 #[derive(Component)]
 pub struct Stars;
 
@@ -87,13 +88,10 @@ pub fn setup(
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut star_materials: ResMut<Assets<StarMaterial>>,
-    frame: Res<pbd_app::planet::PlanetRenderFrame>,
     sun: Res<pbd_app::sky::Sun>,
     mut albedos: ResMut<super::body_albedo::BodyAlbedos>,
     mut far_materials: ResMut<Assets<super::body_albedo::FarBodyMaterial>>,
 ) {
-    // The planet's centre in render space (`movement-smoothness` design 6).
-    let offset = frame.center.as_vec3();
     let sun = sun.direction();
     commands.spawn((
         Name::new("Sun"),
@@ -229,7 +227,8 @@ pub fn setup(
         Mesh3d(meshes.add(star_mesh)),
         MeshMaterial3d(star_materials.add(StarMaterial::default())),
         bevy::camera::visibility::NoFrustumCulling,
-        Transform::from_translation(offset),
+        // at infinity (`stars.wgsl`): only its turn is read
+        Transform::default(),
         Stars,
     ));
 }
@@ -318,44 +317,6 @@ pub fn shade(
 
 /// What a body or the saucer keeps in full shadow: the starlight's share.
 pub const SHADED_FLOOR: f32 = 0.04;
-
-/// How far the star field's centre may stand from the eye, m. Within it the
-/// field stays centred on the planet as it always was, so nothing changes
-/// from the ground or in flight; past it (the intro cutscene's voyage, far
-/// out) the centre is held this far from the eye toward the planet, so the
-/// eye never leaves the 180 km sphere the stars are laid on.
-const STARS_HELD_M: f64 = 8_000.0;
-
-/// The active camera, for the star field.
-type Eyes<'w, 's> =
-    Query<'w, 's, (&'static Camera, &'static Transform), (With<Camera3d>, Without<Stars>)>;
-
-/// Keep the star field round the eye: centred on the planet while the eye is
-/// near it, and following the eye out past [`STARS_HELD_M`]. After the render
-/// origin's rebase and every camera writer, cast from f64.
-pub fn center_stars(
-    frame: Res<pbd_app::planet::PlanetRenderFrame>,
-    cameras: Eyes,
-    mut stars: Query<&mut Transform, (With<Stars>, Without<Camera3d>)>,
-) {
-    let Some(eye) = cameras
-        .iter()
-        .find(|(camera, _)| camera.is_active)
-        .map(|(_, t)| t.translation.as_dvec3())
-    else {
-        return;
-    };
-    let to_centre = frame.center - eye;
-    let length = to_centre.length();
-    let held = if length > STARS_HELD_M {
-        to_centre * (STARS_HELD_M / length)
-    } else {
-        to_centre
-    };
-    for mut transform in &mut stars {
-        transform.translation = (eye + held).as_vec3();
-    }
-}
 
 /// The star field turns with the sky. One rotation, the sun's own, so a night
 /// in which the sun set and the stars stood still cannot be drawn.

@@ -162,6 +162,37 @@ pub fn bake(generator: u32, w: u32, h: u32) -> Result<Vec<u8>, String> {
     Ok(out)
 }
 
+/// An ecumenopolis's night map (`intro-cutscene` design 52), `w` by `h`,
+/// RGBA sRGB, laid as [`bake`]'s: for each texel what its night side burns
+/// seen from afar (`pbd_app::ecumenopolis::far_night`: the painted field's
+/// mean by district over the city, the boats' lights over the sea). `None`
+/// for a world that is not one. Its emissive, burnt by the night's share in
+/// `far_body.wgsl`.
+pub fn bake_night(generator: u32, w: u32, h: u32) -> Option<Vec<u8>> {
+    let cfg = TerrainConfig::for_generator(generator)?;
+    cfg.ecumenopolis?;
+    let threads = std::thread::available_parallelism()
+        .map_or(4, |n| n.get())
+        .clamp(1, 8) as u32;
+    let rows_each = h.div_ceil(threads);
+    let mut out = vec![0u8; (w * h * 4) as usize];
+    std::thread::scope(|scope| {
+        for (k, part) in out.chunks_mut((rows_each * w * 4) as usize).enumerate() {
+            let cfg = &cfg;
+            scope.spawn(move || {
+                let first = k as u32 * rows_each;
+                for (i, px) in part.chunks_exact_mut(4).enumerate() {
+                    let (col, row) = (i as u32 % w, first + i as u32 / w);
+                    let c = pbd_app::ecumenopolis::far_night(cfg, texel_direction(col, row, w, h));
+                    px[..3].copy_from_slice(&c.map(|v| to_srgb(v).round().clamp(0.0, 255.0) as u8));
+                    px[3] = 255;
+                }
+            });
+        }
+    });
+    Some(out)
+}
+
 /// A baked map as an image: its mip chain, linear filtering, repeating
 /// round the equator.
 pub fn image(level0: &[u8], w: u32, h: u32) -> Image {
@@ -205,6 +236,18 @@ pub struct FarBody {
     #[texture(102)]
     #[sampler(103)]
     pub cloud_map: Option<Handle<Image>>,
+    /// A lit city's glow at night under its painted clouds, RGB, as the
+    /// live puffs take it (`intro-cutscene` design 52); zero on every world
+    /// without one.
+    #[uniform(104)]
+    pub city: Vec4,
+    /// The world's own fog (design 52 round 2), as the live planet's water
+    /// pass draws it (`water.wgsl`'s `world_fog`): x its extinction at the
+    /// ground per m, y its fall-off m (zeros: none); and its colour, rgb.
+    #[uniform(105)]
+    pub fog: Vec4,
+    #[uniform(106)]
+    pub fog_colour: Vec4,
 }
 
 impl Default for FarBody {
@@ -213,6 +256,9 @@ impl Default for FarBody {
             look: Vec4::new(0.0, 1.0, 0.0, 0.0),
             clouds: Vec4::ZERO,
             cloud_map: None,
+            city: Vec4::ZERO,
+            fog: Vec4::ZERO,
+            fog_colour: Vec4::ZERO,
         }
     }
 }
@@ -244,11 +290,13 @@ pub fn far_body(base: &StandardMaterial) -> FarBodyMaterial {
 /// The far maps baked and being baked, by generator, and the materials
 /// that wait for them.
 /// A bake under way: the map and the seconds it took, or why it failed.
-type Baking = Task<Result<(Vec<u8>, f64), String>>;
+type Baking = Task<Result<(Vec<u8>, Option<Vec<u8>>, f64), String>>;
 
 #[derive(Resource, Default)]
 pub struct BodyAlbedos {
     ready: BTreeMap<u32, Handle<Image>>,
+    /// An ecumenopolis's night map (design 52), by generator.
+    nights: BTreeMap<u32, Handle<Image>>,
     baking: BTreeMap<u32, Baking>,
     waiting: Vec<(u32, AssetId<FarBodyMaterial>)>,
     /// Every material that wears a generator's map, and the generator.
@@ -263,7 +311,10 @@ impl BodyAlbedos {
         }
         let task = AsyncComputeTaskPool::get().spawn(async move {
             let started = std::time::Instant::now();
-            bake(generator, WIDTH, HEIGHT).map(|m| (m, started.elapsed().as_secs_f64()))
+            bake(generator, WIDTH, HEIGHT).map(|m| {
+                let night = bake_night(generator, WIDTH, HEIGHT);
+                (m, night, started.elapsed().as_secs_f64())
+            })
         });
         self.baking.insert(generator, task);
     }
@@ -307,7 +358,11 @@ pub fn take_bakes(
             continue;
         };
         match block_on(future::poll_once(task)) {
-            Some(Ok((map, secs))) => {
+            Some(Ok((map, night, secs))) => {
+                if let Some(night) = night {
+                    let night = images.add(image(&night, WIDTH, HEIGHT));
+                    albedos.nights.insert(generator, night);
+                }
                 let image = image(&map, WIDTH, HEIGHT);
                 let bytes = image.data.as_ref().map_or(0, Vec::len);
                 info!(
@@ -327,6 +382,13 @@ pub fn take_bakes(
         };
         if let Some(m) = materials.get_mut(*id) {
             m.base.base_color_texture = Some(map.clone());
+            // its night side's lights (design 52), none on a world without
+            m.base.emissive_texture = albedos.nights.get(generator).cloned();
+            m.base.emissive = if m.base.emissive_texture.is_some() {
+                LinearRgba::WHITE
+            } else {
+                LinearRgba::BLACK
+            };
         }
         false
     });
@@ -390,6 +452,77 @@ mod tests {
         };
         assert_eq!(body(&shader), body(&terrain));
         assert!(shader.contains("if bayer4(in.position.xy) < look.x {"));
+    }
+
+    /// Design 52: a city world's night map is its own ground's: the sea
+    /// dark but for its boats' lights, the city in its districts' light;
+    /// no other world has one.
+    #[test]
+    fn the_night_map_is_the_worlds_own_ground() {
+        assert!(bake_night(1003, 8, 4).is_none(), "Sequoia has no city");
+        let (w, h) = (64, 32);
+        let night = bake_night(4005, w, h).expect("Metropoline v5 burns");
+        let cfg = TerrainConfig::for_generator(4005).unwrap();
+        let (mut sea, mut land) = (Vec::new(), Vec::new());
+        for row in 0..h {
+            for col in 0..w {
+                let d = texel_direction(col, row, w, h);
+                let i = ((row * w + col) * 4) as usize;
+                let px = [night[i], night[i + 1], night[i + 2]];
+                let want = pbd_app::ecumenopolis::far_night(&cfg, d)
+                    .map(|v| to_srgb(v).round().clamp(0.0, 255.0) as u8);
+                assert_eq!(px, want);
+                if pbd_core::planet_gen::surface_altitude(&cfg, d) < cfg.sea_level_m {
+                    sea.push(px);
+                } else {
+                    land.push(px);
+                }
+            }
+        }
+        let mean = |v: &[[u8; 3]]| {
+            v.iter()
+                .map(|p| p.iter().map(|&c| c as f32).sum::<f32>())
+                .sum::<f32>()
+                / v.len() as f32
+        };
+        assert!(!sea.is_empty() && !land.is_empty());
+        assert!(
+            mean(&sea) > 0.0 && mean(&sea) < 0.6 * mean(&land),
+            "{} {}",
+            mean(&sea),
+            mean(&land)
+        );
+        // the districts differ in colour: more than one hue over the land
+        let hues: std::collections::BTreeSet<_> = land
+            .iter()
+            .filter(|p| p.iter().any(|&c| c > 0))
+            .map(|p| (p[2] as i32 * 4 / (p[0] as i32 + 1)).min(8))
+            .collect();
+        assert!(hues.len() >= 3, "{hues:?}");
+    }
+
+    /// Design 52 round 2: the far sphere wears the world's own fog as the
+    /// live planet's water pass draws it, so the hand-over does not change
+    /// it: the same layer (its extinction times its fall-off, through the
+    /// view's slant), the same colour by day and the same city glow by night.
+    #[test]
+    fn the_far_sphere_wears_the_live_fog() {
+        let far = include_str!("../../../../assets/shaders/far_body.wgsl").replace("\r\n", "\n");
+        let water = include_str!("../../../../assets/shaders/water.wgsl").replace("\r\n", "\n");
+        let city = |s: &str| {
+            let i = s
+                .find("const WORLD_FOG_CITY: f32 = ")
+                .expect("the city's share");
+            s[i..i + s[i..].find(';').unwrap()].to_string()
+        };
+        assert_eq!(city(&far), city(&water));
+        assert!(far.contains("let kept = exp(-fog.x*fog.y/slant);"));
+        assert!(far.contains(
+            "let tint = fog_colour.rgb*mix(0.06, 1.0, day) + city.rgb*WORLD_FOG_CITY*(1.0 - day);"
+        ));
+        assert!(water.contains("let tint = view.world_fog.rgb*mix(0.06, 1.0, day)"));
+        assert!(water.contains("+ view.city_air.rgb*WORLD_FOG_CITY*(1.0 - day);"));
+        assert!(water.contains("if (view.height_fog.w > 0.5) { return world_fog(uv, color); }"));
     }
 
     /// Where Bevy's sphere puts a texel: its north pole up, its seam at +X.

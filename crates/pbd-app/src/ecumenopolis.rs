@@ -26,6 +26,9 @@ use std::sync::Arc;
 
 const PROPS: &[u8] = include_bytes!("../../../assets/models/props/metropoline_props.glb");
 const PROPS_RON: &str = include_str!("../../../assets/models/props/metropoline_props.ron");
+/// The boats and buoys on its seas (design 52, `tools/art/metropoline_boats.py`).
+const BOATS: &[u8] = include_bytes!("../../../assets/models/props/metropoline_boats.glb");
+const BOATS_RON: &str = include_str!("../../../assets/models/props/metropoline_boats.ron");
 
 /// How far from the eye a chunk stands, m, and the margin past it before
 /// it goes.
@@ -54,6 +57,58 @@ const BAKED_CELL_M: f32 = 2.833;
 /// (`city_night_field`): its brightness, its points' spacing, m, and the
 /// distance from the eye it is gone within, m.
 pub const FAR_FIELD: [f32; 3] = [0.035, 6.0, SHOWN_M * 0.75];
+/// The painted field's own numbers (`planet_surface.wgsl`): its tint, its
+/// gain and its mean where a pixel holds many points, at a district level
+/// of one (design 52; a test holds them to the shader's).
+pub const FAR_LIGHT_TINT: [f32; 3] = [1.0, 0.70, 0.36];
+pub const FAR_LIGHT_GAIN: f32 = 3.0;
+pub const CITY_FAR_MEAN: f32 = 0.3;
+/// The sea's lights from afar (design 52, `water.wgsl`'s
+/// `sea_night_lights`): their brightness, their points' spacing, m, and the
+/// distance from the eye they are gone within, m (the boats' own lights are
+/// drawn there).
+pub const SEA_FIELD: [f32; 3] = [0.3, 120.0, SHOWN_M * 0.75];
+/// The sea's lights' share of points lit, their mean where a pixel holds
+/// many, and their colours (`water.wgsl`'s, a test holds them).
+pub const SEA_LIGHT_SHARE: f32 = 0.35;
+pub const SEA_LIGHT_FAR_MEAN: f32 = 0.07;
+pub const SEA_LIGHT_COLOURS: [[f32; 3]; 4] = [
+    [1.00, 0.95, 0.85],
+    [1.00, 0.25, 0.20],
+    [0.25, 1.00, 0.45],
+    [1.00, 0.85, 0.35],
+];
+
+/// The water's lane for the sea's lights from afar (design 52): zeros on a
+/// world that is not an ecumenopolis.
+pub fn sea_lights_lane() -> Vec4 {
+    let cfg = terrain_config();
+    if cfg.ecumenopolis.is_none() {
+        return Vec4::ZERO;
+    }
+    let [gain, spacing, near] = SEA_FIELD;
+    Vec4::new(gain, spacing, near, cfg.radius_m)
+}
+
+/// What an ecumenopolis's night side burns seen from afar at a direction,
+/// linear RGB (design 52): the painted field's mean over the city (its
+/// district's palette and level) and over the sea the mean of its boats'
+/// lights; what the far sphere's night map holds, so the far sphere and the
+/// live planet's painted field agree at the hand-over. Rivers and canals are
+/// dark (their water stands over the paving).
+pub fn far_night(cfg: &pbd_core::planet_gen::TerrainConfig, direction: Vec3) -> [f32; 3] {
+    let d = direction.normalize_or(Vec3::Y);
+    if pbd_core::planet_gen::surface_altitude(cfg, d) < cfg.sea_level_m {
+        let k = SEA_FIELD[0] * SEA_LIGHT_SHARE * SEA_LIGHT_FAR_MEAN * 0.25;
+        return std::array::from_fn(|c| k * SEA_LIGHT_COLOURS.iter().map(|l| l[c]).sum::<f32>());
+    }
+    if pbd_core::rivers::floods(cfg, d) {
+        return [0.0; 3];
+    }
+    let tint = ecumenopolis::district_light(d * cfg.radius_m);
+    let k = FAR_LIGHT_GAIN * FAR_FIELD[0] * CITY_FAR_MEAN;
+    std::array::from_fn(|c| FAR_LIGHT_TINT[c] * tint[c] * k)
+}
 /// How brightly the lit windows burn at night (the `_glow` maps' gain), on
 /// every tier alike (`intro-cutscene` design 39).
 const GLOW: f32 = 0.7;
@@ -67,20 +122,42 @@ struct PropRow {
     height_m: f32,
 }
 
-/// The baked parts of each building, lamp and skyway: (mesh, texture).
+#[derive(serde::Deserialize)]
+struct BoatRow {
+    model: String,
+    part: String,
+    texture: String,
+    #[allow(dead_code)]
+    glow: Option<String>,
+    #[allow(dead_code)]
+    length_m: f32,
+}
+
+/// The baked parts of each building, lamp, skyway, boat and buoy: (mesh,
+/// texture).
 type Parts = BTreeMap<String, Vec<(BakeMesh, String)>>;
 
 fn read_parts() -> Result<Parts, String> {
     let rows: Vec<PropRow> = ron::from_str(PROPS_RON).map_err(|e| e.to_string())?;
+    let boats: Vec<BoatRow> = ron::from_str(BOATS_RON).map_err(|e| e.to_string())?;
     let meshes = crate::models::read_glb(PROPS)?;
+    let boat_meshes = crate::models::read_glb(BOATS)?;
     let mut parts = Parts::new();
-    for row in rows {
-        let mesh = meshes
+    let rows = rows
+        .into_iter()
+        .map(|r| (r.model, r.part, r.texture, &meshes))
+        .chain(
+            boats
+                .into_iter()
+                .map(|r| (r.model, r.part, r.texture, &boat_meshes)),
+        );
+    for (model, part, texture, from) in rows {
+        let mesh = from
             .iter()
-            .find(|m| m.name == row.model)
+            .find(|m| m.name == model)
             .cloned()
-            .ok_or_else(|| format!("no mesh {}", row.model))?;
-        parts.entry(row.part).or_default().push((mesh, row.texture));
+            .ok_or_else(|| format!("no mesh {model}"))?;
+        parts.entry(part).or_default().push((mesh, texture));
     }
     Ok(parts)
 }
@@ -93,6 +170,74 @@ struct Buf {
     normals: Vec<[f32; 3]>,
     uvs: Vec<[f32; 2]>,
     indices: Vec<u32>,
+}
+
+/// No district: a boat, a buoy (their u as baked).
+const NO_TINT: f32 = 0.0;
+
+/// The u a district's code is carried in, a whole number of these (design
+/// 52): every wall, roof and deck's own u lies well within half of it, the
+/// textures repeat, so the offset changes no texel, and `field_lit.wgsl`
+/// reads the code back as `round(u / DISTRICT_U)`. A vertex colour carried
+/// the same light first, and cost 0.6 ms at the 95th percentile on the
+/// descent (the Mac, measured): 16 bytes more a vertex over the whole city.
+pub const DISTRICT_U: f32 = 64.0;
+/// The district levels the code carries (0.6 to 1.4 in these steps).
+const DISTRICT_LEVELS: u32 = 16;
+
+/// The district code a building's u carries (design 52), on every tier
+/// alike: one plus its palette (`pbd_core::ecumenopolis::district_palette`)
+/// times [`DISTRICT_LEVELS`] plus its level's step, times [`DISTRICT_U`];
+/// zero is no district.
+fn district_code(direction: Vec3, radius: f32) -> f32 {
+    let p = direction * radius;
+    let palette = ecumenopolis::district_palette(p) as u32;
+    let level = ((ecumenopolis::district_level(p) - 0.6) / 0.8 * (DISTRICT_LEVELS - 1) as f32)
+        .round()
+        .clamp(0.0, (DISTRICT_LEVELS - 1) as f32) as u32;
+    (1 + palette * DISTRICT_LEVELS + level) as f32 * DISTRICT_U
+}
+
+/// The light a district code stands for: its palette times its level;
+/// white for none. `field_lit.wgsl`'s `district_glow`, a test holds them.
+pub fn district_glow(u: f32) -> [f32; 3] {
+    let code = (u / DISTRICT_U).round() as i32;
+    if code <= 0 {
+        return [1.0; 3];
+    }
+    let c = (code - 1) as u32;
+    let palette = ecumenopolis::DISTRICT_PALETTE[(c / DISTRICT_LEVELS).min(4) as usize];
+    let level = 0.6 + 0.8 * (c % DISTRICT_LEVELS) as f32 / (DISTRICT_LEVELS - 1) as f32;
+    palette.map(|v| v * level)
+}
+
+/// One baked part into the chunk's buffers, turned, scaled and placed, its
+/// u carrying `code` (its district's, [`district_code`]).
+fn put_part(
+    bufs: &mut BTreeMap<String, Buf>,
+    parts: &Parts,
+    part: &str,
+    (rot, scale, at): (Quat, Vec3, Vec3),
+    code: f32,
+) {
+    let Some(meshes) = parts.get(part) else {
+        return;
+    };
+    for (mesh, texture) in meshes {
+        let buf = bufs.entry(texture.clone()).or_default();
+        let first = buf.positions.len() as u32;
+        for (p, n) in mesh.positions.iter().zip(&mesh.normals) {
+            buf.positions
+                .push((rot * (Vec3::from(*p) * scale) + at).to_array());
+            buf.normals.push(
+                (rot * (Vec3::from(*n) / scale))
+                    .normalize_or(Vec3::Y)
+                    .to_array(),
+            );
+        }
+        buf.uvs.extend(mesh.uvs.iter().map(|[u, v]| [u + code, *v]));
+        buf.indices.extend(mesh.indices.iter().map(|i| i + first));
+    }
 }
 
 struct Cut {
@@ -266,26 +411,6 @@ fn cut_chunk(
     }
     let origin = centre.as_dvec3() * radius as f64;
     let mut bufs: BTreeMap<String, Buf> = BTreeMap::new();
-    let mut put = |part: &str, rot: Quat, scale: Vec3, at: Vec3| {
-        let Some(meshes) = parts.get(part) else {
-            return;
-        };
-        for (mesh, texture) in meshes {
-            let buf = bufs.entry(texture.clone()).or_default();
-            let first = buf.positions.len() as u32;
-            for (p, n) in mesh.positions.iter().zip(&mesh.normals) {
-                buf.positions
-                    .push((rot * (Vec3::from(*p) * scale) + at).to_array());
-                buf.normals.push(
-                    (rot * (Vec3::from(*n) / scale))
-                        .normalize_or(Vec3::Y)
-                        .to_array(),
-                );
-            }
-            buf.uvs.extend_from_slice(&mesh.uvs);
-            buf.indices.extend(mesh.indices.iter().map(|i| i + first));
-        }
-    };
     // A point over the radius, about the chunk's centre (f64 before the
     // cast: the chunk is small, the planet is not).
     let local = |d: Vec3, height_m: f32| -> Vec3 {
@@ -295,6 +420,26 @@ fn cut_chunk(
         let z = x.cross(up).normalize();
         Quat::from_mat3(&Mat3::from_cols(x, up, z))
     };
+    // The boats and buoys on its sea lots (design 52), the same baked
+    // meshes in both tiers, so a hand-over carries them unchanged. They
+    // float at the sea's level, bow along their heading.
+    for c in &laid.craft {
+        let part = match c.kind {
+            ecumenopolis::CraftKind::Boat(i) => ecumenopolis::BOATS[i],
+            ecumenopolis::CraftKind::Buoy(i) => ecumenopolis::BUOYS[i],
+        };
+        put_part(
+            &mut bufs,
+            parts,
+            part,
+            (
+                stand(c.direction, c.heading),
+                Vec3::ONE,
+                local(c.direction, cfg.sea_level_m),
+            ),
+            NO_TINT,
+        );
+    }
     if far {
         // The far city: every building's silhouette, no lamps, no skyways
         // (design 50: the same buildings the near tier lays, flats too).
@@ -303,7 +448,8 @@ fn cut_chunk(
             let proto = PROTOTYPES[b.proto];
             let rot = stand(b.direction, b.axis);
             let at = local(b.direction, b.base_m);
-            far_silhouette(&mut bufs, &mut roofs, proto, b, rot, at);
+            let code = district_code(b.direction, radius);
+            far_silhouette(&mut bufs, &mut roofs, proto, b, (rot, at), code);
         }
         bufs.insert("metro_roof".to_string(), roofs);
         return Some(Cut {
@@ -316,20 +462,30 @@ fn cut_chunk(
     }
     for b in &laid.buildings {
         let s = b.cell_m / BAKED_CELL_M;
-        put(
+        put_part(
+            &mut bufs,
+            parts,
             PROTOTYPES[b.proto].name,
-            stand(b.direction, b.axis),
-            Vec3::new(s, 1.0, s),
-            local(b.direction, b.base_m),
+            (
+                stand(b.direction, b.axis),
+                Vec3::new(s, 1.0, s),
+                local(b.direction, b.base_m),
+            ),
+            district_code(b.direction, radius),
         );
     }
     for lamp in &laid.lamps {
         let x = (Vec3::X - lamp.direction * lamp.direction.x).normalize_or(Vec3::Z);
-        put(
+        put_part(
+            &mut bufs,
+            parts,
             "lamp",
-            stand(lamp.direction, x),
-            Vec3::ONE,
-            local(lamp.direction, lamp.base_m),
+            (
+                stand(lamp.direction, x),
+                Vec3::ONE,
+                local(lamp.direction, lamp.base_m),
+            ),
+            district_code(lamp.direction, radius),
         );
     }
     for way in &laid.skyways {
@@ -348,11 +504,16 @@ fn cut_chunk(
         let mid = ((way.from.direction + way.to.direction) * 0.5).normalize();
         let up = (mid - along * mid.dot(along)).normalize();
         let x = up.cross(along).normalize();
-        put(
+        put_part(
+            &mut bufs,
+            parts,
             "skyway",
-            Quat::from_mat3(&Mat3::from_cols(x, up, along)),
-            Vec3::new(1.0, 1.0, length),
-            start,
+            (
+                Quat::from_mat3(&Mat3::from_cols(x, up, along)),
+                Vec3::new(1.0, 1.0, length),
+                start,
+            ),
+            district_code(way.from.direction, radius),
         );
     }
     Some(Cut {
@@ -451,8 +612,8 @@ fn far_silhouette(
     roofs: &mut Buf,
     proto: ecumenopolis::Prototype,
     b: &Building,
-    rot: Quat,
-    at: Vec3,
+    (rot, at): (Quat, Vec3),
+    code: f32,
 ) {
     // the hexagon of the bake's outline's area: the cluster's own reach
     // (design 51: at 0.86 of it the far roofs were a quarter smaller and
@@ -475,7 +636,7 @@ fn far_silhouette(
                 buf.positions.push(p.to_array());
                 buf.normals.push(up.to_array());
                 let q = rot.inverse() * (p - at);
-                buf.uvs.push([q.x / 3.0, q.z / 3.0]);
+                buf.uvs.push([q.x / 3.0 + code, q.z / 3.0]);
             }
         }
         let k = SIDES as u32;
@@ -534,7 +695,7 @@ fn far_silhouette(
             {
                 walls.positions.push(p.to_array());
                 walls.normals.push((-n).to_array());
-                walls.uvs.push(uv);
+                walls.uvs.push([uv[0] + code, uv[1]]);
             }
             walls
                 .indices
@@ -557,7 +718,7 @@ fn far_silhouette(
             for (p, uv) in [(a, [0.0, 0.0]), (c, [0.25, 0.0]), (tip, [0.125, -1.5])] {
                 fin.positions.push(p.to_array());
                 fin.normals.push((-n).to_array());
-                fin.uvs.push(uv);
+                fin.uvs.push([uv[0] + code, uv[1]]);
             }
             fin.indices.extend([first, first + 2, first + 1]);
         }
@@ -1112,6 +1273,139 @@ pub fn sync(world: &mut World) {
 mod tests {
     use super::*;
 
+    /// Design 52: the boats and buoys are baked, in their table, each in a
+    /// texture with its glow twin and its manifest row, and the parts the
+    /// sea's lots name are all there.
+    #[test]
+    fn the_boats_and_buoys_are_baked() {
+        let parts = read_parts().expect("the props and the boats");
+        let manifest = include_str!("../../../assets/textures/settlement/manifest.ron");
+        for name in ecumenopolis::BOATS.iter().chain(&ecumenopolis::BUOYS) {
+            let meshes = parts.get(*name).unwrap_or_else(|| panic!("no {name}"));
+            for (mesh, texture) in meshes {
+                assert!(!mesh.positions.is_empty() && !mesh.indices.is_empty());
+                assert_eq!(mesh.uvs.len(), mesh.positions.len());
+                assert!(
+                    texture == "metro_boat" || texture == "metro_buoy",
+                    "{texture}"
+                );
+                for t in [texture.clone(), format!("{texture}_glow")] {
+                    assert!(
+                        manifest.contains(&format!("(name: \"{t}\",")),
+                        "{t} has a manifest row"
+                    );
+                    let path =
+                        crate::paths::assets_dir().join(format!("textures/settlement/{t}.png"));
+                    assert!(path.exists(), "{}", path.display());
+                }
+                // the waterline at y = 0: some of it under, most of it over
+                let (lo, hi) = mesh
+                    .positions
+                    .iter()
+                    .fold((f32::MAX, f32::MIN), |(lo, hi), p| {
+                        (lo.min(p[1]), hi.max(p[1]))
+                    });
+                assert!(lo < 0.0 && hi > 1.5 && -lo < hi, "{name}: {lo} to {hi}");
+            }
+        }
+    }
+
+    /// Design 52: what the far sphere's night map holds is the painted
+    /// field's mean (its district's palette and level over the city) and
+    /// the sea's lights' mean over the sea, in the shaders' own numbers.
+    #[test]
+    fn the_far_night_is_the_painted_fields() {
+        let surface = include_str!("../../../assets/shaders/planet_surface.wgsl");
+        let water = include_str!("../../../assets/shaders/water.wgsl");
+        let [r, g, b] = FAR_LIGHT_TINT;
+        assert!(surface.contains(&format!(
+            "const FAR_LIGHT_TINT: vec3<f32> = vec3<f32>({r:.1}, {g:.2}, {b:.2});"
+        )));
+        assert!(surface.contains(&format!("const FAR_LIGHT_GAIN: f32 = {FAR_LIGHT_GAIN:.1};")));
+        assert!(surface.contains(&format!("const CITY_FAR_MEAN: f32 = {CITY_FAR_MEAN:.1};")));
+        assert!(surface.contains("CITY_FAR_MEAN*level"));
+        assert!(water.contains(&format!(
+            "const SEA_LIGHT_SHARE: f32 = {SEA_LIGHT_SHARE:.2};"
+        )));
+        assert!(water.contains(&format!(
+            "const SEA_LIGHT_FAR_MEAN: f32 = {SEA_LIGHT_FAR_MEAN:.2};"
+        )));
+        for c in SEA_LIGHT_COLOURS {
+            let lit = format!("vec3<f32>({:.2}, {:.2}, {:.2})", c[0], c[1], c[2]);
+            assert!(water.contains(&lit), "{lit}");
+        }
+        let cfg = pbd_core::planet_gen::TerrainConfig::METROPOLINE_V5;
+        let (mut sea, mut land) = (0, 0);
+        for i in 0..400 {
+            let y = 1.0 - 2.0 * (i as f32 + 0.5) / 400.0;
+            let r = (1.0 - y * y).sqrt();
+            let a = i as f32 * 2.399_963;
+            let d = Vec3::new(r * a.cos(), y, r * a.sin());
+            let night = far_night(&cfg, d);
+            if pbd_core::planet_gen::surface_altitude(&cfg, d) < cfg.sea_level_m {
+                sea += 1;
+                let k = SEA_FIELD[0] * SEA_LIGHT_SHARE * SEA_LIGHT_FAR_MEAN * 0.25;
+                let mean: f32 = SEA_LIGHT_COLOURS.iter().map(|c| c[0]).sum::<f32>() * k;
+                assert!((night[0] - mean).abs() < 1e-6, "the sea's lights");
+            } else if !pbd_core::rivers::floods(&cfg, d) {
+                land += 1;
+                let light = ecumenopolis::district_light(d * cfg.radius_m);
+                for c in 0..3 {
+                    let want = FAR_LIGHT_TINT[c]
+                        * light[c]
+                        * FAR_LIGHT_GAIN
+                        * FAR_FIELD[0]
+                        * CITY_FAR_MEAN;
+                    assert!((night[c] - want).abs() < 1e-6, "the city's district");
+                }
+            }
+        }
+        assert!(sea > 100 && land > 100, "{sea} {land}");
+    }
+
+    /// Design 52: a building's windows burn in its district's light,
+    /// `pbd_core`'s, on every tier.
+    #[test]
+    fn a_building_burns_in_its_districts_light() {
+        let d = Vec3::new(0.3, 0.8, -0.52).normalize();
+        // a building's code is its district's light, to the level's step
+        for k in 0..200 {
+            let d = (d + Vec3::new(k as f32 * 0.013, -(k as f32) * 0.007, k as f32 * 0.011))
+                .normalize();
+            let want = ecumenopolis::district_light(d * 9_600.0);
+            let got = district_glow(district_code(d, 9_600.0) + 0.37);
+            for c in 0..3 {
+                assert!((want[c] - got[c]).abs() < 0.03 * 1.9, "{want:?} {got:?}");
+            }
+        }
+        // a part's own u (well within half a step) changes no code: every
+        // baked part's u is
+        for (name, meshes) in read_parts().expect("the parts") {
+            for (mesh, _) in meshes {
+                let most = mesh.uvs.iter().map(|uv| uv[0].abs()).fold(0.0, f32::max);
+                assert!(most < DISTRICT_U * 0.4, "{name}: u to {most}");
+            }
+        }
+        assert_eq!(district_glow(0.0), [1.0; 3]);
+        assert_eq!(district_glow(-31.0), [1.0; 3]);
+        assert_eq!(
+            district_glow(DISTRICT_U * 5.0 + 31.0),
+            district_glow(DISTRICT_U * 5.0 - 31.0)
+        );
+        // and the shader reads it the same
+        let field = include_str!("../../../assets/shaders/field_lit.wgsl");
+        assert!(field.contains(&format!("const DISTRICT_U: f32 = {DISTRICT_U:.1};")));
+        assert!(field.contains(&format!("const DISTRICT_LEVELS: i32 = {DISTRICT_LEVELS};")));
+        for c in ecumenopolis::DISTRICT_PALETTE {
+            let lit = format!("vec3<f32>({:.2}, {:.2}, {:.2})", c[0], c[1], c[2]);
+            assert!(field.contains(&lit), "{lit}");
+        }
+        assert!(
+            field
+                .contains("glow = pbr_input.material.emissive.rgb * glow_tint * (1.0 - daylight);")
+        );
+    }
+
     /// MEASUREMENT: how many of a chunk's lots are kept and built.
     #[test]
     #[ignore]
@@ -1220,8 +1514,8 @@ mod tests {
                 &mut roofs,
                 *proto,
                 &b,
-                Quat::IDENTITY,
-                Vec3::ZERO,
+                (Quat::IDENTITY, Vec3::ZERO),
+                NO_TINT,
             );
             let mut walls = Buf::default();
             for (texture, buf) in &bufs {
@@ -1331,8 +1625,8 @@ mod tests {
                 &mut roofs,
                 *proto,
                 &b,
-                Quat::IDENTITY,
-                Vec3::ZERO,
+                (Quat::IDENTITY, Vec3::ZERO),
+                NO_TINT,
             );
             let mut far = BTreeMap::new();
             for (texture, buf) in &bufs {
@@ -1484,8 +1778,8 @@ mod tests {
                 &mut roofs,
                 *proto,
                 &b,
-                Quat::IDENTITY,
-                Vec3::ZERO,
+                (Quat::IDENTITY, Vec3::ZERO),
+                NO_TINT,
             );
             let far = walls_lit(bufs.iter().flat_map(|(texture, buf)| {
                 buf.indices.chunks(3).map(move |t| {
@@ -1536,8 +1830,8 @@ mod tests {
             &mut roofs,
             PROTOTYPES[0],
             &b,
-            Quat::IDENTITY,
-            Vec3::ZERO,
+            (Quat::IDENTITY, Vec3::ZERO),
+            NO_TINT,
         );
         let hab = bufs.remove("metro_hab").expect("a hab's walls");
         Cut {
@@ -1687,8 +1981,8 @@ mod tests {
                 &mut roofs,
                 *proto,
                 &b,
-                Quat::IDENTITY,
-                Vec3::ZERO,
+                (Quat::IDENTITY, Vec3::ZERO),
+                NO_TINT,
             );
             let far = area(&roofs.positions, &roofs.indices);
             assert!(

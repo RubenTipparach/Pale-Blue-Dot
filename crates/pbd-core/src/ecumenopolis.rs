@@ -276,12 +276,81 @@ pub struct Skyway {
     pub height_m: f32,
 }
 
+/// What floats on a sea lot (`intro-cutscene` design 52): a boat, its
+/// heading along the sea, or a channel buoy by the shore.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum CraftKind {
+    /// One of [`BOATS`].
+    Boat(usize),
+    /// One of [`BUOYS`].
+    Buoy(usize),
+}
+
+/// The baked boats (`tools/art/metropoline_boats.py`), by name.
+pub const BOATS: [&str; 3] = ["boat_ferry", "boat_work", "boat_cruiser"];
+/// The baked buoys, by their lamp: red, green, yellow.
+pub const BUOYS: [&str; 3] = ["buoy_red", "buoy_green", "buoy_yellow"];
+
+/// A boat or a buoy on the sea, at the sea's level.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Craft {
+    /// Its lot's centre, a unit direction.
+    pub direction: Vec3,
+    pub kind: CraftKind,
+    /// Its bow's way, in its tangent plane.
+    pub heading: Vec3,
+}
+
+/// The depth of sea a boat needs under it, m.
+pub const BOAT_DEPTH_M: f32 = 4.0;
+/// The depth a buoy needs, m (no buoy on a beach's wet sand).
+pub const BUOY_DEPTH_M: f32 = 1.0;
+/// The share of open-sea lots with a boat, and of shore lots with a buoy.
+pub const BOAT_CHANCE: f32 = 1.0 / 90.0;
+pub const BUOY_CHANCE: f32 = 1.0 / 6.0;
+
+/// What a sea lot carries, if anything: a boat on open sea at least
+/// [`BOAT_DEPTH_M`] deep with no shore among its neighbours, a buoy on a
+/// lot with dry land among them. Never on a river or a canal (their water
+/// stands over the sea's level), never on dry ground. `neighbours` are the
+/// lot's neighbouring lots' directions.
+pub fn craft(
+    cfg: &TerrainConfig,
+    seed: u64,
+    a: Address,
+    up: Vec3,
+    neighbours: &[Vec3],
+) -> Option<Craft> {
+    let depth = cfg.sea_level_m - crate::planet_gen::surface_altitude(cfg, up);
+    if depth < BUOY_DEPTH_M {
+        return None;
+    }
+    let shore = neighbours.iter().any(|n| dry(cfg, *n));
+    let r = roll(seed, a, 7);
+    let kind = if shore {
+        (unit(r) < BUOY_CHANCE).then_some(CraftKind::Buoy((r >> 8) as usize % BUOYS.len()))?
+    } else if depth >= BOAT_DEPTH_M {
+        (unit(r) < BOAT_CHANCE).then_some(CraftKind::Boat((r >> 8) as usize % BOATS.len()))?
+    } else {
+        return None;
+    };
+    let first = neighbours.first().map_or(Vec3::X, |n| tangent(up, *n));
+    let turn = unit(roll(seed, a, 8)) * std::f32::consts::TAU;
+    Some(Craft {
+        direction: up,
+        kind,
+        heading: glam::Quat::from_axis_angle(up, turn) * first,
+    })
+}
+
 /// What a set of lots carries.
 #[derive(Clone, Debug, Default)]
 pub struct Laid {
     pub buildings: Vec<Building>,
     pub lamps: Vec<Lamp>,
     pub skyways: Vec<Skyway>,
+    /// Boats and buoys on its sea lots (design 52).
+    pub craft: Vec<Craft>,
 }
 
 fn tangent(up: Vec3, toward: Vec3) -> Vec3 {
@@ -372,6 +441,11 @@ pub fn lay(
         }
         if let Some(b) = building[i] {
             out.buildings.push(b);
+        } else if !dry(cfg, lot.direction) {
+            let around: Vec<Vec3> = lot.neighbours.iter().map(|(_, n)| *n).collect();
+            if let Some(c) = craft(cfg, seed, lot.address, lot.direction, &around) {
+                out.craft.push(c);
+            }
         }
         // The plaza between this lot and its first two neighbours.
         if lot.neighbours.len() >= 2 && lamp(eco, seed, lot.address) {
@@ -424,6 +498,108 @@ pub fn lay(
         }
     }
     out
+}
+
+// ---- A district's light (design 52) ------------------------------------------
+//
+// One function says what colour and how bright a district's windows burn,
+// wherever the city is drawn: the buildings' vertex colours in both tiers,
+// the terrain's painted night field (`planet_surface.wgsl`'s
+// `district_light`, the same integer hash and value noise ported line for
+// line) and the far sphere's night map. Planet-frame metres on the sphere of
+// the world's radius.
+
+/// The districts' size, m: cells of a 3D grid, their borders warped.
+pub const DISTRICT_LIGHT_M: f32 = 900.0;
+/// The warp's scale and its reach, m.
+const DISTRICT_WARP_M: f32 = 600.0;
+const DISTRICT_WARP_REACH_M: f32 = 700.0;
+/// The window palettes, as multipliers on the windows' own amber, and the
+/// share of districts each takes (cumulative, of 1024).
+pub const DISTRICT_PALETTE: [[f32; 3]; 5] = [
+    [1.00, 1.00, 1.00],
+    [1.20, 0.80, 0.55],
+    [0.85, 1.05, 1.40],
+    [0.50, 1.10, 1.90],
+    [1.30, 0.65, 1.25],
+];
+pub const DISTRICT_SHARES: [u32; 5] = [307, 512, 737, 901, 1024];
+
+/// The shader's `hash` (`planet_surface.wgsl`), integer for integer.
+pub fn gpu_hash(x: u32) -> u32 {
+    let mut h = x.wrapping_mul(747_796_405).wrapping_add(2_891_336_453);
+    h = ((h >> ((h >> 28) + 4)) ^ h).wrapping_mul(277_803_737);
+    (h >> 22) ^ h
+}
+
+fn city_cell(c: [i32; 3], salt: u32) -> f32 {
+    let h = gpu_hash(
+        (c[0] as u32).wrapping_mul(0x8da6_b343)
+            ^ (c[1] as u32).wrapping_mul(0xd816_3841)
+            ^ (c[2] as u32).wrapping_mul(0xcb1a_b31f)
+            ^ salt,
+    );
+    (h & 0xffff) as f32 / 65535.0
+}
+
+/// The shader's `city_noise`: a value noise on the unit grid, smoothstepped.
+pub fn city_noise(p: Vec3, salt: u32) -> f32 {
+    let i = p.floor();
+    let f = p - i;
+    let w = f * f * (Vec3::splat(3.0) - 2.0 * f);
+    let i = [i.x as i32, i.y as i32, i.z as i32];
+    let c = |x: i32, y: i32, z: i32| city_cell([i[0] + x, i[1] + y, i[2] + z], salt);
+    let mix = |a: f32, b: f32, t: f32| a + (b - a) * t;
+    let a = mix(
+        mix(c(0, 0, 0), c(1, 0, 0), w.x),
+        mix(c(0, 1, 0), c(1, 1, 0), w.x),
+        w.y,
+    );
+    let b = mix(
+        mix(c(0, 0, 1), c(1, 0, 1), w.x),
+        mix(c(0, 1, 1), c(1, 1, 1), w.x),
+        w.y,
+    );
+    mix(a, b, w.z)
+}
+
+/// The painted field's district share at a place: how much of it is lit
+/// (`city_night_field`'s own, 0..1).
+pub fn district_share(p: Vec3) -> f32 {
+    let d = 0.6 * city_noise(p / 900.0, 0x51) + 0.4 * city_noise(p / 170.0, 0x77);
+    let t = ((d - 0.44) / (0.70 - 0.44)).clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
+}
+
+/// Which palette a district takes at a place (an index into
+/// [`DISTRICT_PALETTE`]).
+pub fn district_palette(p: Vec3) -> usize {
+    let warp = Vec3::new(
+        city_noise(p / DISTRICT_WARP_M, 0x91),
+        city_noise(p / DISTRICT_WARP_M, 0x92),
+        city_noise(p / DISTRICT_WARP_M, 0x93),
+    ) - Vec3::splat(0.5);
+    let q = ((p + warp * DISTRICT_WARP_REACH_M) / DISTRICT_LIGHT_M).floor();
+    let h = gpu_hash(
+        (q.x as i32 as u32).wrapping_mul(0x9e37_79b9)
+            ^ (q.y as i32 as u32).wrapping_mul(0x85eb_ca6b)
+            ^ (q.z as i32 as u32).wrapping_mul(0xc2b2_ae35)
+            ^ 0xd1,
+    ) & 1023;
+    DISTRICT_SHARES.iter().position(|&s| h < s).unwrap_or(0)
+}
+
+/// How brightly a district burns, by its share: 0.6 to 1.4.
+pub fn district_level(p: Vec3) -> f32 {
+    0.6 + 0.8 * district_share(p)
+}
+
+/// A district's light at a place: its palette times its level, the
+/// multiplier on its windows' glow. `p` is planet-frame metres on the
+/// world's sphere (a direction times its radius).
+pub fn district_light(p: Vec3) -> [f32; 3] {
+    let k = district_level(p);
+    DISTRICT_PALETTE[district_palette(p)].map(|c| c * k)
 }
 
 #[cfg(test)]

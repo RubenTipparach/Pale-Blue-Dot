@@ -30,6 +30,14 @@ pub struct LitByField;
 #[derive(Component, Default, Clone, Copy)]
 pub struct LitLikeTerrain;
 
+/// Put beside [`LitByField`] on a root whose meshes keep Bevy's own picture,
+/// lit by the scene's lights alone (its key light, its point lights), as an
+/// unextended material draws them: the field only fades them, its
+/// [`Faded`] and [`CrossFaded`] (`intro-cutscene` design 53, the far saucer
+/// cross-fading with the near one). Its row's `look.x` is -1.
+#[derive(Component, Default, Clone, Copy)]
+pub struct SceneLit;
+
 /// Put beside [`LitLikeTerrain`] on a root whose meshes' emissive (their
 /// `_glow` maps: lit windows) burns at night, by the night's share
 /// (`intro-cutscene` design 23y, Metropoline the ecumenopolis). Without it
@@ -228,7 +236,8 @@ pub struct FieldRow {
     /// The field at the bounds' eight corners, corner `x + 2y + 4z`.
     pub sky: [Vec4; 2],
     pub block: [Vec4; 2],
-    /// x one where it is lit as the terrain is ([`LitLikeTerrain`]); y the
+    /// x one where it is lit as the terrain is ([`LitLikeTerrain`]), -1 where
+    /// it keeps Bevy's own picture ([`SceneLit`]); y the
     /// share of the sky that reaches it and z the sun bounced round a room
     /// ([`SkyShare`]; one and zero outdoors); w one where its emissive
     /// burns at night ([`GlowsAtNight`]).
@@ -721,10 +730,16 @@ impl FieldRows {
             .clone()
     }
 
-    /// Every shared material given the buffers again, after one has grown.
+    /// Every field-lit material given the buffers again, after one has
+    /// grown: every one alive, not only those still in `shared`, which
+    /// forgets a material once its base is gone while its meshes still draw
+    /// with it (`intro-cutscene` design 53: the saucer's parts kept reading
+    /// the old, no longer written buffer and drew another mesh's fades).
     fn rebind(&self, lit: &mut Assets<FieldLitMaterial>) {
-        for handle in self.shared.values() {
-            if let Some(material) = lit.get_mut(handle) {
+        for (_, material) in lit.iter_mut() {
+            if material.extension.rows != self.uploads.rows_buffer
+                || material.extension.room_lights != self.uploads.lights_buffer
+            {
                 material.extension.rows = self.uploads.rows_buffer.clone();
                 material.extension.room_lights = self.uploads.lights_buffer.clone();
             }
@@ -807,7 +822,7 @@ fn take_the_field(
     >,
     roots: Query<(), With<LitByField>>,
     terrain_like: Query<(), With<LitLikeTerrain>>,
-    glows: Query<(), With<GlowsAtNight>>,
+    (glows, scene_lit): (Query<(), With<GlowsAtNight>>, Query<(), With<SceneLit>>),
     in_orbit: Query<(), With<InOrbit>>,
     aloft: Query<(), With<Aloft>>,
     own: Query<(), With<OwnLights>>,
@@ -843,6 +858,9 @@ fn take_the_field(
         let like_terrain = std::iter::once(entity)
             .chain(parents.iter_ancestors(entity))
             .any(|at| terrain_like.contains(at));
+        let plain = std::iter::once(entity)
+            .chain(parents.iter_ancestors(entity))
+            .any(|at| scene_lit.contains(at));
         let glows_at_night = std::iter::once(entity)
             .chain(parents.iter_ancestors(entity))
             .any(|at| glows.contains(at));
@@ -880,7 +898,13 @@ fn take_the_field(
             row,
             FieldRow {
                 look: Vec4::new(
-                    if like_terrain { 1.0 } else { 0.0 },
+                    if plain {
+                        -1.0
+                    } else if like_terrain {
+                        1.0
+                    } else {
+                        0.0
+                    },
                     1.0,
                     0.0,
                     if glows_at_night { 1.0 } else { 0.0 },
@@ -2584,6 +2608,127 @@ mod tests {
         assert_eq!(vec4s("RoomLight") * 16, LightRow::BYTES);
         assert_eq!(vec4s("Scene") * 16, FieldView::BYTES);
         assert_eq!(FieldView::default().bytes().len() as u64, FieldView::BYTES);
+    }
+
+    /// A `SceneLit` root's meshes keep Bevy's own picture (`intro-cutscene`
+    /// design 53, the far saucer): their rows say so with `look.x` -1, and
+    /// `field_lit.wgsl` draws such a row as Bevy's lighting alone, after the
+    /// fades and the cross-fade and before any of the field's light.
+    #[test]
+    fn a_scene_lit_mesh_keeps_bevys_picture() {
+        let mut world = World::new();
+        let mut standard = Assets::<StandardMaterial>::default();
+        let hull = standard.add(StandardMaterial::default());
+        world.insert_resource(standard);
+        world.insert_resource(Assets::<FieldLitMaterial>::default());
+        let mut buffers = Assets::<ShaderStorageBuffer>::default();
+        let rows = FieldRows::new(&mut buffers);
+        world.insert_resource(buffers);
+        world.insert_resource(rows);
+        world.insert_resource(crate::planet::shadow::SunShadowMaps {
+            map: Handle::default(),
+            cascades: Handle::default(),
+        });
+        let root = world
+            .spawn((LitByField, SceneLit, Transform::default()))
+            .id();
+        let part = world
+            .spawn((
+                MeshMaterial3d(hull.clone()),
+                Transform::default(),
+                GlobalTransform::default(),
+            ))
+            .id();
+        world.entity_mut(root).add_child(part);
+        let mut take = IntoSystem::into_system(take_the_field);
+        take.initialize(&mut world);
+        take.run((), &mut world).unwrap();
+        world.flush();
+        assert!(
+            world
+                .get::<MeshMaterial3d<FieldLitMaterial>>(part)
+                .is_some()
+        );
+        let look = world.resource::<FieldRows>().row(part).expect("a row").look;
+        assert_eq!(look.x, -1.0, "Bevy's own picture");
+        let shader = include_str!("../../../assets/shaders/field_lit.wgsl");
+        let plain = shader
+            .find("if field.look.x < -0.5 {")
+            .expect("the plain path is gone");
+        let crossing = shader
+            .find("let crossing = field.fade.w;")
+            .expect("the cross-fade");
+        let field = shader
+            .find("let span = max(field.high.xyz")
+            .expect("the field's light");
+        assert!(
+            crossing < plain && plain < field,
+            "faded first, lit by Bevy alone"
+        );
+        let body = &shader[plain..plain + shader[plain..].find("return out;").unwrap()];
+        assert!(body.contains("out.color = apply_pbr_lighting(pbr_input);"));
+    }
+
+    /// When the rows outgrow their buffer, every field-lit material alive is
+    /// given the new one, a material the shared map has forgotten (its base
+    /// gone) too: else its meshes read a buffer no longer written
+    /// (`intro-cutscene` design 53, the saucer's hull vanishing).
+    #[test]
+    fn a_grown_buffer_reaches_every_material() {
+        let mut world = World::new();
+        let mut standard = Assets::<StandardMaterial>::default();
+        let first = standard.add(StandardMaterial::default());
+        world.insert_resource(standard);
+        world.insert_resource(Assets::<FieldLitMaterial>::default());
+        let mut buffers = Assets::<ShaderStorageBuffer>::default();
+        let rows = FieldRows::new(&mut buffers);
+        world.insert_resource(buffers);
+        world.insert_resource(rows);
+        world.insert_resource(crate::planet::shadow::SunShadowMaps {
+            map: Handle::default(),
+            cascades: Handle::default(),
+        });
+        let root = world.spawn((LitByField, Transform::default())).id();
+        let piece = |world: &mut World, material: Handle<StandardMaterial>| {
+            let e = world
+                .spawn((
+                    MeshMaterial3d(material),
+                    Transform::default(),
+                    GlobalTransform::default(),
+                ))
+                .id();
+            world.entity_mut(root).add_child(e);
+            e
+        };
+        let a = piece(&mut world, first);
+        let mut take = IntoSystem::into_system(take_the_field);
+        take.initialize(&mut world);
+        take.run((), &mut world).unwrap();
+        world.flush();
+        // its base gone, the shared map forgets it (as `drop_the_field` does)
+        world.resource_mut::<FieldRows>().shared.clear();
+        let other = world
+            .resource_mut::<Assets<StandardMaterial>>()
+            .add(StandardMaterial::default());
+        for _ in 0..ROWS_START + 1 {
+            piece(&mut world, other.clone());
+        }
+        take.run((), &mut world).unwrap();
+        world.flush();
+        let handle = world
+            .get::<MeshMaterial3d<FieldLitMaterial>>(a)
+            .expect("field-lit")
+            .0
+            .clone();
+        let now = world.resource::<FieldRows>().uploads.rows_buffer.clone();
+        let rows = world
+            .resource::<Assets<FieldLitMaterial>>()
+            .get(&handle)
+            .expect("alive")
+            .extension
+            .rows
+            .clone();
+        assert_eq!(rows, now, "the forgotten material reads the old buffer");
     }
 
     /// Meshes of one base material share one field-lit material, each with

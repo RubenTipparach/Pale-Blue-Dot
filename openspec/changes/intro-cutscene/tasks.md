@@ -489,7 +489,7 @@ now." Written up in the design before code.
   `a_whole_figure_stays_whole`.
 - [x] 44.2 The beam tips the sleeper upright from lying, no snap;
   `the_sleeper_tips_upright_without_a_jump`.
-- [x] 44.3 The dialog bar at 15 units, two rows and one fixed height.
+- [x] 44.3 The dialog bar at 15 units, sized by the layout to its whole line.
 - [ ] 44.4 Frame-by-frame scan of the camp, the beam and the morning in
   a new full take: no frame without the sleeper; the full take on Drive.
 
@@ -589,3 +589,93 @@ now." Written up in the design before code.
   the frame cost, stills at 157.0 and 157.4 s
   (`docs/screenshots/intro-engine/metropoline-city-lands-in-sets.jpg`).
 - [ ] 51.4 The owner's look at it.
+
+## 52. Metropoline: sea, colour, lit sea, smog (design 52)
+
+- [x] 52.1 Measured from the stills and the generator: sea share, the lit
+  city's hue spread, the cloud share and the limb against Sequoia and
+  Solaria.
+- [x] 52.2 Generator 4005 (4004 at land bias 0.04), its digest pinned, 4004
+  carried; `intro_worlds.ron` and `world_looks.ron` name it; the descent
+  checked for sea in view.
+- [x] 52.3 `district_light` in `pbd_core::ecumenopolis` and its WGSL port;
+  the buildings' district code (in u) in both tiers; `field_lit.wgsl`'s glow
+  tinted; the painted field's mean by district.
+- [x] 52.4 The far sphere's night map baked from the generator;
+  `map_metropoline_glow.png` gone.
+- [x] 52.5 `tools/art/metropoline_boats.py`: boats and a buoy, baked, with
+  their textures and manifest rows.
+- [x] 52.6 Boats and buoys laid on the water in both tiers; the water
+  pass's painted sea lights; the far map's sea lights.
+- [x] 52.7 4005's cloud and shell; the city's glow in its air (the dome)
+  and under its clouds (puffs and far painted clouds).
+- [x] 52.8 Stills before and after (orbit, mid-descent, towers, a sea
+  close-up) as a contact sheet in `docs/screenshots/intro-engine/`; the
+  measures again; the frame through the descent
+  (`metropoline-seas-colour-smog.jpg`; p95 +1.6 ms, p50 and p99 unchanged;
+  the vertex colour's 0.6 ms cut by carrying the district in u).
+- [ ] 52.9 The owner's look at it.
+
+## 53. Stars at infinity, the saucer's light eased (design 53)
+
+- [x] 53.1 Measured take 3 frame by frame (the star field's one-frame
+  changes, the saucer's box brightness) and the same route with
+  `PBD_INTRO_TRACE=1` (the stars' error on screen, everything that lights
+  the saucer); causes in design 53.
+- [x] 53.2 `stars.wgsl` draws each star at infinity on the far plane;
+  `center_stars` and `STARS_HELD_M` go; a GPU test holds a star's screen
+  place independent of the eye's position and its depth 0.
+- [x] 53.3 `field_light::SceneLit` (Bevy's own picture through the
+  field's fades); the far saucer field-lit in it; the copies cross-fade
+  over `SAUCER_SWAP_S`, the far one through `CrossFaded` over the whole
+  near one; `FieldRows::rebind` reaches every field-lit material.
+- [x] 53.4 The far copy's sun share and, in the voyage, the key light's
+  direction and colour eased (`SAUCER_EASE_S`); `shade_saucer` after the
+  ease; unit tests of the swap and the eases.
+- [x] 53.5 A new take scanned: no one-frame change of the field, the trace's
+  star error 0, no step in the saucer's box; before and after stills.
+- [ ] 53.6 The owner's look at it.
+
+## 54. Solaria's greens from its own ground (design 54)
+
+- [x] 54.1 Measured the pass's green spread (200 to 212 s) against
+  Sequoia's descent and the home planet's tiles; causes in design 54.
+- [ ] 54.2 `pbd_core::meadows`: the shade by biome, height and noise, the
+  wildflower cell, the per-plant tint; `TerrainConfig::meadows`; Solaria
+  v4 (3004) beside 3003 with its digest test.
+- [ ] 54.3 The shader: the same shade on the ground, the tufts and plants,
+  the trees in every tier, and the flowered cells, behind `flora_world.w`;
+  a test holds its constants and formula to the Rust.
+- [ ] 54.4 The far sphere's bake takes the shade; `intro_worlds.ron`,
+  `world_looks.ron`, `solaria_towns.ron` and the rings name 3004.
+- [ ] 54.5 Before and after stills (200, 205, 208, 211 s, a tree stand
+  close crop), the green spread re-measured, the frame cost on the pass.
+- [ ] 54.6 The owner's look at it.
+
+## 55. The vortex's islands lit by the vortex (design 55)
+
+- [x] 55.1 Measured take 4's vortex frame by frame and the same vortex in
+  the game with `trace_vortex` (`PBD_INTRO_TRACE=1`, `PBD_VORTEX_OFF`):
+  every light on every flyer, one term off at a time; causes in design 54.
+- [ ] 55.2 The vortex sealed (`SealedView`); the warp's point lights and
+  the emissive fill gone; every flyer `LitByField` + `LitLikeTerrain`; the
+  held tools lit.
+- [ ] 55.3 `field_light::LightRows`; each flyer's key (the core, warm,
+  falling off) and fill (the streaks, cool) as room-light rows, moved
+  each frame; unit tests of the rows.
+- [ ] 55.4 Before and after stills of every era at matched times, a
+  contact sheet in `docs/screenshots/intro-engine/`; the patches measured
+  again.
+- [ ] 55.5 The owner's look at it.
+
+## 56. Metropoline's haze over the sea and from orbit, and the liner (design 56)
+
+- [x] 56.1 Measured: the fog's part per frame 145 to 165 s with it on and
+  off, over sea and city; the traffic's least room per frame.
+- [x] 56.2 The world's fog at every height, lit by the city at night;
+  4005's fall-off 100 m; the far sphere the same.
+- [x] 56.3 The traffic makes way for the saucer and the camera;
+  `no_ship_passes_through_the_saucer_or_the_camera`, `making_way_never_jumps`.
+- [x] 56.4 Before and after stills and the per-frame numbers
+  (`metropoline-haze-and-traffic.jpg`).
+- [x] 56.5 The owner's look at it: approved, 2026-12-04 ("hell yea that fog look good"), on the before-and-after stills `metropoline-haze-and-traffic.jpg`; the 100 m layer and 0.35 glow stay.
