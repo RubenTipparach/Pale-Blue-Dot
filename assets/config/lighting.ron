@@ -33,16 +33,21 @@
     // The night sky's fill on the ground, props and craft (the moon's and the
     // stars' light) against the mockup's 1, by the night's share; day and dusk
     // keep theirs, and the sky drawn is not changed (`intro-cutscene` design 34).
+    // The stars' and the sky's small share since the moons light the night
+    // themselves (`moonlight` design 6: 2.5 before): a moonless night is a
+    // little under the old flat night.
     night_sky_fill: 2.0,
     // The intro cutscene's own night fill over home, on top of that (one is
     // none): from the cut into the cabin, eased out at a far world and at its
-    // end; play never takes it (`intro-cutscene` design 36).
-    intro_night_fill: 3.0,
+    // end; play never takes it (`intro-cutscene` design 36). The owner's x3
+    // came down to 1.75 once its night is moonlit (`moonlight` design 8):
+    // about as bright, most of it the moon's.
+    intro_night_fill: 1.75,
     // `moonlight`: what a full Lantern at its orbit's distance gives a face
     // turned to it (the noon sun is about 1); Selene and every phase are
     // measured against it, and it fades in after dusk. Zero is no moonlight.
     // Its colour, a cool silver-blue (linear), reddened low by the air.
-    moon_light: 0.08,
+    moon_light: 0.12,
     moon_tint: (0.60, 0.76, 1.0),
     // L3: contact-hardening sun shadows (PCSS lite) in the two finest
     // cascades. The sun's size against the real one (owner: x12), and how

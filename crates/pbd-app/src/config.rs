@@ -1942,7 +1942,7 @@ impl Default for LightingSettings {
             lamp_glow: 6.0,
             night_sky_fill: 1.0,
             intro_night_fill: 1.0,
-            moon_light: 0.08,
+            moon_light: 0.12,
             moon_tint: [0.60, 0.76, 1.0],
             soft_shadows: true,
             sun_size: 12.0,

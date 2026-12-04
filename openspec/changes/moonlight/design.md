@@ -98,12 +98,14 @@ What is there today (`a91b7221`):
    drops, craft, creatures): a moon term beside the sun's, `rgb *
    max(n.l, 0) * horizon * cloud * shadow * sky`, through the field's sky
    channel as the sun's is, so a cave or a room is not moonlit. Not yet: the
-   water's glint, the clouds and the rain volume (they keep the night sky's
-   fill; listed as still owed).
+   water sheet's glint, the clouds and the rain volume (they keep the night
+   sky's fill; listed as still owed). Wet ground takes the first moon's
+   glint, as it takes the sun's.
 6. **The flat fill comes down.** `night_sky_fill` 2.5 to a value measured so
    a moonless night stays readable, about today's or a little under, and a
    moonlit one is clearly brighter and shaded. `moon_sky` in the sky's own
-   radiance is unchanged (it is also the sky drawn).
+   radiance is unchanged (it is also the sky drawn). Settled at 2.0
+   (Measurements).
 7. **The meter counts the moon.** `tone::target_ev` adds the moons' light on
    an upward face to the metered mean. At night the target stays over the
    ceiling, so the eye stays at 1.4 EV (measured before and after); a night
@@ -126,6 +128,70 @@ What is there today (`a91b7221`):
 
 ## Measurements
 
-To be filled in from the runs (M4 Max, fast build, 1600 x 900 points):
-the EV before and after, the mean brightness of each still, and the frame
-cost of the moon's shadows.
+M4 Max, fast build, before `a91b7221` (with the owner's `intro_night_fill`
+3.0) against the branch. Stills: `--capture` at 1280 x 720 points, 900
+fixed steps, clear weather (`--rain 0 --weather-at 14400`; the earlier
+`7200` had a deck over the moon, whose light the cloud rightly takes).
+Places: open desert with cacti (`--at 21.71525 0.79677`), by a lantern at
+Holbrook's job giver (`--at 29.700 1.170`), Holbrook's lane (`--at 29.69673
+1.19287`). Moons (from `print_the_moons_by_night`): full Lantern day 8 04:00
+(lit 0.95, 40 to 50 degrees up), crescent day 6 06:00 (lit 0.2), moonless
+day 5 01:00 (both down).
+
+**Values settled** (`lighting.ron`): `moon_light` 0.12, `moon_tint` (0.60,
+0.76, 1.0), `night_sky_fill` 2.5 to 2.0, `intro_night_fill` 1.75 (was the
+owner's 3.0: over home the cutscene's night is about 3.5 parts flat fill
+to 6 of a full Lantern, where it was 7.5 of fill). The night fill on an upward face is (0.018, 0.026, 0.047) at
+2.0; a full Lantern 45 degrees up gives (0.06, 0.08, 0.10): about three
+times the fill, so a lit side and a shadow side read. A thin crescent gives
+a twentieth of that: a crescent night is as dark as a moonless one.
+
+**Mean brightness** (0 to 255, the HUD's top and bottom bars left out):
+
+| Still | Before | After |
+| --- | ---: | ---: |
+| Open ground, full Lantern | 16.9 | 37.0 |
+| Open ground, crescent | 16.9 | 17.4 |
+| Open ground, moonless | 16.9 | 14.7 |
+| By a lantern, full | 71.5 | 73.4 |
+| By a lantern, crescent | 71.5 | 71.8 |
+| By a lantern, moonless | 71.5 | 71.5 |
+| Town lane, full | 24.5 | 35.9 |
+| Town lane, crescent | 24.5 | 24.1 |
+| Town lane, moonless | 24.5 | 23.3 |
+| Looking up at Lantern | 5.5 | 5.7 |
+
+Before, every night is the same night whatever the moons do. After, a full
+Lantern doubles the open ground's brightness and gives it form; a moonless
+night is a little under today's; a lamp's pool is unchanged (lamps still
+read).
+
+**The eye**: 1.400 EV at every still but the lantern's (block light at the
+eye: 0.77 to 0.99 before, 0.87 to 1.01 after). The moons' light is in the
+meter now (`moon=` in `PBD_EV_LOG`: 0.089 full, 0.005 crescent), and the
+target stays over the night's ceiling, so no night key was needed.
+
+**The cutscene** (the first 45 s filmed with `record_game_mac.py`, frames
+at 3, 10 and 40 s): before (x3 fill) 91.4, 48.7, 46.3; after (fill 1.75)
+102.0, 50.4, 39.7. Its night is now day 8 04:15 at the camp,
+Lantern 43 degrees up and full, casting; the climb flies a different route
+from the new hour, so its 40 s frame is not the same ground. The eye holds
+at 1.4 EV throughout.
+
+**Frame cost** (real time, no vsync, 1600 x 900 points, Holbrook's lane
+under a full Lantern, 2,400 frames, first 10 s skipped, the same build with
+`moon_light` 0 against 0.12, interleaved twice):
+
+| Run | p50 ms | p90 | p99 |
+| --- | ---: | ---: | ---: |
+| moon off, 1 | 12.44 | 17.27 | 22.06 |
+| moon on, 1 | 20.50 | 24.83 | 36.26 |
+| moon off, 2 | 12.42 | 17.30 | 22.79 |
+| moon on, 2 | 20.50 | 24.86 | 35.64 |
+| day (10:00), sun shadows | 20.79 | 25.80 | 35.96 |
+
+The moon's shadows cost what the sun's do by day, about 8 ms at the median
+on this machine in the fast build: a moonlit night is as expensive as a
+day, where a night used to be the cheap part of the cycle. Not cut here:
+the cheaper options (the moon casting only in the two finest cascades, or a
+moon-off setting) change what a player sees, so they go to the owner.
