@@ -30,6 +30,7 @@ pub mod construction;
 pub mod controls;
 #[cfg(feature = "desktop")]
 pub mod critters;
+pub mod dock;
 #[cfg(feature = "desktop")]
 pub mod drops;
 #[cfg(feature = "desktop")]
@@ -72,6 +73,8 @@ pub mod step_trace;
 pub use sim_origin::SimSpace;
 pub mod ecumenopolis;
 #[cfg(feature = "desktop")]
+pub mod hangar_bench;
+#[cfg(feature = "desktop")]
 pub mod night_lights;
 #[cfg(feature = "desktop")]
 pub mod overlay;
@@ -97,6 +100,7 @@ pub mod saves;
 pub mod sea;
 #[cfg(feature = "desktop")]
 pub mod settings;
+pub mod ships;
 #[cfg(feature = "desktop")]
 pub mod sites;
 #[cfg(feature = "desktop")]
@@ -134,6 +138,7 @@ pub mod weather;
 #[cfg(feature = "desktop")]
 pub mod wildfire;
 pub mod world_map;
+pub mod yard_props;
 
 #[cfg(all(test, feature = "desktop"))]
 mod clutter_gpu_tests;

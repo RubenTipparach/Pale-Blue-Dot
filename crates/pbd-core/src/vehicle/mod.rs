@@ -11,10 +11,12 @@
 //! places the Avian body where the craft ends up. The prototype this was held
 //! to is `docs/mockups/vehicles.html`.
 
+pub mod aircraft;
 pub mod anchor;
 pub mod body;
 pub mod cart;
 pub mod foil;
+pub mod ground;
 pub mod hex_ship;
 pub mod hold;
 pub mod hull;
@@ -34,7 +36,7 @@ use crate::wind::{AirHere, GustSettings, wind_at};
 use body::RigidBody;
 use glam::{DQuat, DVec3};
 use hull::Hull;
-use spec::{ContactSpec, InertiaBox, LoonSpec, Part, VehicleSpecs, WindageSpec};
+use spec::{InertiaBox, LoonSpec, Part, VehicleSpecs, WindageSpec};
 use std::sync::Arc;
 
 pub const AIR_DENSITY: f64 = 1.225;
@@ -356,45 +358,6 @@ pub fn mass_model(parts: &[Part], spread: &InertiaBox) -> (f64, DVec3, DVec3) {
 
 pub(crate) fn v3(a: [f32; 3]) -> DVec3 {
     DVec3::from(a.map(f64::from))
-}
-
-/// A spring-damper against the ground under a point, with friction along and
-/// across the craft. Returns the normal force, N.
-pub(crate) fn contact(
-    body: &mut RigidBody,
-    spec: &ContactSpec,
-    com: DVec3,
-    ground: &dyn Fn(DVec3) -> f64,
-    braked: bool,
-) -> f64 {
-    let at = body.point(v3(spec.at) - com);
-    let r = at.length();
-    let up = at / r;
-    let depth = ground(at) - r;
-    if depth <= 0.0 {
-        return 0.0;
-    }
-    let v = body.velocity_at(at);
-    let vn = v.dot(up);
-    let normal = (spec.stiffness as f64 * depth - spec.damping as f64 * vn).max(0.0);
-    let tangent = v - up * vn;
-    let forward = body.axis(FORWARD);
-    let forward = (forward - up * forward.dot(up)).normalize_or_zero();
-    let along = tangent.dot(forward);
-    let side = tangent - forward * along;
-    let mu_along = if braked {
-        spec.friction_braked
-    } else {
-        spec.friction_rolling
-    } as f64;
-    let mut force = up * normal;
-    force -= forward * along.signum() * (mu_along * normal).min(6000.0 * along.abs());
-    let side_speed = side.length();
-    if side_speed > 1e-4 {
-        force -= side / side_speed * (spec.friction_side as f64 * normal).min(6000.0 * side_speed);
-    }
-    body.push(force, at);
-    normal
 }
 
 /// Drag of a craft's parts in the air, per body axis.

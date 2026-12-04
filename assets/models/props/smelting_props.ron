@@ -1,0 +1,27 @@
+// Advanced smelting's baked models (tools/art/smelting_props.py):
+// each mesh's name in smelting_props.glb, the part it is drawn as,
+// its settlement texture and its height as baked, metres. Written by
+// the script; do not edit.
+[
+    (model: "coke_oven", part: "coke_oven", texture: "brick", height_m: 1.530),
+    (model: "coke_oven_plinth", part: "coke_oven", texture: "fieldstone", height_m: 0.180),
+    (model: "coke_oven_door", part: "coke_oven", texture: "iron", height_m: 0.780),
+    (model: "coke_oven_flue", part: "coke_oven", texture: "brick", height_m: 1.750),
+    (model: "blast_furnace", part: "blast_furnace", texture: "fieldstone", height_m: 2.200),
+    (model: "blast_furnace_bands", part: "blast_furnace", texture: "iron", height_m: 1.480),
+    (model: "blast_furnace_bellows", part: "blast_furnace", texture: "plank", height_m: 0.420),
+    (model: "adv_blast_furnace", part: "advanced_blast_furnace", texture: "brickdark", height_m: 3.000),
+    (model: "adv_blast_furnace_stoves", part: "advanced_blast_furnace", texture: "iron", height_m: 2.200),
+    (model: "adv_blast_furnace_blower", part: "advanced_blast_furnace", texture: "iron", height_m: 0.550),
+    (model: "rolling_mill_bed", part: "rolling_mill", texture: "timber", height_m: 0.300),
+    (model: "rolling_mill_housings", part: "rolling_mill", texture: "iron", height_m: 1.350),
+    (model: "rolling_mill_rolls", part: "rolling_mill", texture: "iron", height_m: 1.180),
+    (model: "rolling_mill_motor", part: "rolling_mill", texture: "iron", height_m: 0.680),
+    (model: "glass_kiln", part: "glass_kiln", texture: "brickbuff", height_m: 1.150),
+    (model: "glass_kiln_mouth", part: "glass_kiln", texture: "iron", height_m: 0.550),
+    (model: "glass_kiln_flue", part: "glass_kiln", texture: "iron", height_m: 1.700),
+    (model: "loom", part: "loom", texture: "timber", height_m: 1.450),
+    (model: "loom_warp", part: "loom", texture: "cloth", height_m: 1.360),
+    (model: "tar_kiln", part: "tar_kiln", texture: "fieldstone", height_m: 1.450),
+    (model: "tar_kiln_barrel", part: "tar_kiln", texture: "barrel", height_m: 0.500),
+]

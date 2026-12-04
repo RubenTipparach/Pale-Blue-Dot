@@ -102,7 +102,7 @@ pub fn first_night(missions: Option<&pbd_app::missions::Missions>) -> bool {
 /// What F on the bedroll does: the first night's sleep to midnight, or
 /// `None`, the hours picker.
 pub fn sleep_on_f(first_night: bool, hour: f32) -> Option<SleepFor> {
-    first_night.then(|| SleepFor(places::secs_to_midnight(hour)))
+    first_night.then(|| SleepFor(places::first_sleep_secs(hour)))
 }
 
 /// The hours picker (owner, 2026-12-02): a stone panel of its own screen,
@@ -673,7 +673,16 @@ fn lay_bedroll(
         info!("SURVIVAL bedroll refused: no ground ahead");
         return;
     };
-    let at = o.to_world(ground);
+    let raw = o.to_world(ground);
+    let at = on_cell_centre(&contact, raw);
+    // MEASUREMENT (the bedroll on its hex): how far the snap moved it, and
+    // the cell under it before and after.
+    info!(
+        "SURVIVAL bedroll snap {:.2} m, cell {:?} -> {:?}",
+        (at.pos - raw.pos).length(),
+        contact.finest_key(raw.pos.as_vec3().normalize_or(Vec3::Y)),
+        contact.finest_key(at.pos.as_vec3().normalize_or(Vec3::Y))
+    );
     if places::lay_bedroll(&mut save, &mut hotbar.0, at, heading) {
         info!("SURVIVAL bedroll laid");
         did.write(pbd_app::missions::Did::new(
@@ -682,6 +691,23 @@ fn lay_bedroll(
             1,
         ));
     }
+}
+
+/// `at` moved to the centre of the hex it lies on, at the same height
+/// (owner, 2026-12-03: "bedroll needs to be centered on a hex"). Unmoved
+/// where the fine tier is not resident.
+fn on_cell_centre(
+    contact: &PlanetContact,
+    mut at: pbd_core::world_frame::WorldPos,
+) -> pbd_core::world_frame::WorldPos {
+    let Some(cell) = contact.finest_record(at.pos.as_vec3().normalize_or(Vec3::Y)) else {
+        return at;
+    };
+    let Some(centre) = Vec3::from_slice(&cell.direction_height[..3]).try_normalize() else {
+        return at;
+    };
+    at.pos = centre.as_dvec3() * at.pos.length();
+    at
 }
 
 /// MEASUREMENT (`intro-cutscene` design 23o, the first sleep played through):
@@ -1061,16 +1087,29 @@ mod tests {
     fn the_first_sleep_runs_to_midnight() {
         let missions = pbd_app::missions::Missions::default();
         assert!(first_night(Some(&missions)));
-        // 00:30 and 03:00 wake at the FOLLOWING midnight, a day's turn on.
-        for hour in [10.0_f32, 18.0, 23.0, 0.5, 3.0] {
+        for hour in [10.0_f32, 18.0, 23.0] {
             let mut app = sleep_app(hour);
             let sleep = sleep_on_f(first_night(Some(&missions)), hour).unwrap();
             app.world_mut().write_message(sleep);
             app.update();
             let now = hour_of(&app);
-            assert!(now < 0.01 || now > 23.99, "from {hour} to {now}");
+            assert!(!(0.01..=23.99).contains(&now), "from {hour} to {now}");
             let day = app.world().resource::<pbd_app::sky::Sun>().clock.day();
             assert_eq!(day as u32, 4, "the next midnight, from {hour}");
+            assert_eq!(*app.world().resource::<Screen>(), Screen::Playing);
+        }
+        // Begun after midnight (00:30, 03:00), it wakes at 06:00 the same
+        // day, not the following midnight (`first_sleep_secs`, 58440f1e).
+        for hour in [0.5_f32, 3.0] {
+            let mut app = sleep_app(hour);
+            let before = app.world().resource::<pbd_app::sky::Sun>().clock.day();
+            let sleep = sleep_on_f(first_night(Some(&missions)), hour).unwrap();
+            app.world_mut().write_message(sleep);
+            app.update();
+            let now = hour_of(&app);
+            assert!((now - places::WAKE_H).abs() < 0.01, "from {hour} to {now}");
+            let day = app.world().resource::<pbd_app::sky::Sun>().clock.day();
+            assert_eq!(day, before, "the same day, from {hour}");
             assert_eq!(*app.world().resource::<Screen>(), Screen::Playing);
         }
     }

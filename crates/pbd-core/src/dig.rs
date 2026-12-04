@@ -100,6 +100,15 @@ impl Class {
             | Material::DaylightSwitch
             | Material::Lever
             | Material::BeltDrive => Class::Stone,
+            // `advanced-smelting`: the brick and stone stations take a pick;
+            // the loom is timber.
+            Material::CokeOven
+            | Material::BlastFurnace
+            | Material::AdvancedBlastFurnace
+            | Material::RollingMill
+            | Material::GlassKiln
+            | Material::TarKiln => Class::Stone,
+            Material::Loom => Class::Wood,
             Material::Torch
             | Material::LanternPost
             | Material::LanternWall
@@ -309,6 +318,14 @@ impl DigSettings {
     /// reach not at all.
     pub fn secs_by(&self, material: Material, digger: Digger) -> Result<f32, Refusal> {
         let class = Class::of(material).ok_or(Refusal::NotABlock)?;
+        self.secs_of_class(class, ore_tier(material), digger)
+    }
+
+    /// How long a block of `class` whose ore wants tier `wants` (0 for
+    /// none) takes for `digger`, s, or why it does not break: the rule of
+    /// [`Self::secs_by`] for a block that is not a terrain material, such
+    /// as a ship's (`vehicle-yards` design 14).
+    pub fn secs_of_class(&self, class: Class, wants: u8, digger: Digger) -> Result<f32, Refusal> {
         let row = self.row(class);
         match digger {
             Digger::Hands => match class {
@@ -317,7 +334,6 @@ impl DigSettings {
             },
             Digger::Tool(tool, tier) => {
                 let secs = row.of(tool).ok_or(Refusal::NotADiggingTool)?;
-                let wants = ore_tier(material);
                 if wants > tier.reach() {
                     let needed = Tier::ALL
                         .into_iter()

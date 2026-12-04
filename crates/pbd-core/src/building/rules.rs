@@ -519,6 +519,9 @@ fn held_up<'a>(
         // A roof is held by its room's walls: the room rule; a door by its
         // wall: the doorway rule; a beam by its posts: the posts rule.
         Shape::Roof { .. } | Shape::Door { .. } | Shape::Beam { .. } => true,
+        // A shipyard's pieces are held in their order by its stages
+        // (`yard::may_build`, `vehicle-yards` design 10).
+        Shape::Yard { .. } => true,
     }
 }
 

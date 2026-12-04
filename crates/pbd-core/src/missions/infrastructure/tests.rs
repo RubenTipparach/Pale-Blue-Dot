@@ -376,6 +376,8 @@ fn body(preset: Option<&str>) -> SiteBody {
         well: None,
         aqueduct: None,
         yard: None,
+        shipyard: None,
+        hangar: None,
         bill: 0,
     }
 }

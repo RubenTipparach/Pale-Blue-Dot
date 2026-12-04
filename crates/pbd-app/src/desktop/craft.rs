@@ -166,6 +166,10 @@ pub fn state_of(save: &WorldSave, id: u64, row: &StationRow) -> StationState {
 /// The station block standing at a cell and layer: stations are always
 /// placed, so it is the edit's material.
 pub fn station_row_at(save: &WorldSave, cell: u32, layer: u16) -> Option<&'static StationRow> {
+    // A yard's bench is a piece, not a block (`vehicle-yards` design 15).
+    if layer == pbd_core::station::YARD_BENCH_LAYER {
+        return station::station_by_code("hangar-bench");
+    }
     save.edits
         .for_cell(cell)
         .iter()
@@ -777,6 +781,29 @@ pub fn spawn_power_stations(
     );
 }
 
+/// Advanced smelting's panels (`advanced-smelting` design 1 to 3): a
+/// bench's each, under its own lintel; the advanced blast furnace's and the
+/// rolling mill's queues on their power, their line saying so.
+pub fn spawn_smelting_stations(
+    layer: &mut ChildSpawnerCommands,
+    kit: &UiKit,
+    atlas: &Handle<Image>,
+    recipes: &Recipes,
+) {
+    for (station, title) in [
+        ("coke-oven", tr("craft.coke_oven")),
+        ("blast-furnace", tr("craft.blast_furnace")),
+        ("advanced-blast-furnace", tr("craft.advanced_blast_furnace")),
+        ("rolling-mill", tr("craft.rolling_mill")),
+        ("glass-kiln", tr("craft.glass_kiln")),
+        ("loom", tr("craft.loom")),
+        ("tar-kiln", tr("craft.tar_kiln")),
+        ("hangar-bench", tr("craft.hangar_bench")),
+    ] {
+        spawn_station_bench(layer, kit, atlas, recipes, station, title, None);
+    }
+}
+
 /// A bench station's panel: its lintel, a branch's name over its grid when
 /// it has one, its recipes as wells, the recipe row, and the queue's line
 /// and bar.
@@ -852,6 +879,10 @@ fn spawn_station_bench(
             // its standing order's plaque.
             if matches!(station, "windmill" | "saw-bench") {
                 super::automation::spawn_run_button(panel, kit, station);
+            }
+            // The hangar bench's way to its assembly screen.
+            if station == "hangar-bench" {
+                super::hangar_screen::spawn_assemble_button(panel, kit);
             }
             // The queue's line and its bar, centred in the space under the
             // recipes rather than sat on the panel's bottom rim (owner,

@@ -255,6 +255,8 @@ pub fn build_name(shape: &pbd_core::building::Shape) -> &'static str {
             opening: Opening::Window,
             ..
         } => "window",
+        // A shipyard's piece by its part (`vehicle-yards` design 10).
+        Shape::Yard { part, .. } => part.id(),
         other => other.class().id(),
     }
 }

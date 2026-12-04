@@ -1,0 +1,21 @@
+// A hull on the ground (pbd_core::vehicle::ground, vehicle-yards design 12,
+// points 3 and 4): one step for the hex ships and every made boat. Each
+// sample whose foot is under the ground is pushed out along the planet's up
+// by a spring of `stiffness_hz` against its share of the hull's mass, damped
+// at `damping_ratio` (over 1: damped hard) and never past
+// `max_push_weights` of the whole hull's weight; `friction` against the
+// ground; while aground its turning is taken out at
+// `angular_damping_per_s`. A grounded hull never heels or pitches past
+// `grounding_max_heel_deg` (the tests' limit). First guesses, tuned by the
+// tests (recommendation taken, ask only with screenshots). A hex ship's feet
+// are its columns' bottoms and bear on `ship_stiffness_hz`: in a dry dock it
+// stands on its keel's row alone (vehicle-yards 11.2).
+(
+    stiffness_hz: 1.5,
+    ship_stiffness_hz: 4.0,
+    damping_ratio: 1.5,
+    max_push_weights: 1.0,
+    friction: 0.6,
+    angular_damping_per_s: 4.0,
+    grounding_max_heel_deg: 25.0,
+)

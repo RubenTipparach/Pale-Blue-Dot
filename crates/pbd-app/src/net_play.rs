@@ -204,6 +204,7 @@ pub fn seated(mut pose: Pose, rower: Option<(DVec3, DVec3)>, bench: bool, mount:
 }
 
 /// Send this game's pose 20 times a second, joined or hosting (design 24).
+#[allow(clippy::too_many_arguments)]
 pub fn send_presence(
     net: Option<Res<NetPlay>>,
     mut save: ResMut<WorldSave>,
@@ -418,6 +419,7 @@ pub fn install_key() -> [u8; 16] {
 
 /// Each frame: the network's messages in, the server's out, and every
 /// change this game's tier has not seen applied to it.
+#[allow(clippy::too_many_arguments)]
 pub fn play(
     net: Option<ResMut<NetPlay>>,
     mut save: ResMut<WorldSave>,

@@ -77,6 +77,9 @@ pub enum Piece {
     /// A road cell standing (`townsfolk` design 10a), by its place in
     /// [`crate::roads::RoadPieces`].
     Road(usize),
+    /// A hex ship's deck, by its ship (`vehicle-yards` 11.4): a piece that
+    /// moves, asked in its local frame.
+    Ship(Entity),
 }
 
 /// The player's buildings' solids (`player-building` design B4), one a
@@ -103,6 +106,9 @@ pub(crate) struct Meets<'a> {
     /// The townspeople's circles (`townsfolk` decision 25), asked after the
     /// towns' pieces.
     pub people: Option<&'a crate::townsfolk::TownsfolkSolids>,
+    /// The hex ships' decks (`vehicle-yards` 11.4), always asked, in their
+    /// local frames.
+    pub ships: Option<&'a crate::ships::ShipDecks>,
     pub origin: SimOrigin,
     /// The pieces near the body, picked once a step: asked in place of
     /// every town's, build's and road's (`memory-leak`, towns at 60 fps:
@@ -117,6 +123,7 @@ impl Default for Meets<'_> {
             builds: None,
             roads: None,
             people: None,
+            ships: None,
             origin: crate::sim_origin::SimFrame::default().0,
             near: None,
         }
@@ -130,6 +137,7 @@ impl<'a> Meets<'a> {
             builds: world.get_resource::<PlayerStructures>(),
             roads: world.get_resource::<crate::roads::RoadPieces>(),
             people: world.get_resource::<crate::townsfolk::TownsfolkSolids>(),
+            ships: world.get_resource::<crate::ships::ShipDecks>(),
             origin: crate::sim_origin::origin_of(world),
             near: None,
         }
@@ -150,8 +158,7 @@ impl<'a> Meets<'a> {
     }
 
     /// Each piece, the frame it is asked in, and whether that frame is a
-    /// local one (none is, since the decks went: kept for a piece that
-    /// moves again).
+    /// local one (a ship's deck's is).
     fn pieces(&self) -> impl Iterator<Item = (Piece, &'a BuildingSolids, Frame, bool)> + use<'a> {
         let near = self
             .near
@@ -164,7 +171,18 @@ impl<'a> Meets<'a> {
             .then(|| self.all_pieces())
             .into_iter()
             .flatten();
-        near.chain(all)
+        near.chain(all).chain(self.ship_decks())
+    }
+
+    /// The ships' decks, each in its local frame.
+    fn ship_decks(
+        &self,
+    ) -> impl Iterator<Item = (Piece, &'a BuildingSolids, Frame, bool)> + use<'a> {
+        self.ships.into_iter().flat_map(|s| {
+            s.list
+                .iter()
+                .map(|d| (Piece::Ship(d.ship), &d.solids, d.solids.frame, true))
+        })
     }
 
     /// Every piece standing, wherever it is.
@@ -236,6 +254,7 @@ impl<'a> Meets<'a> {
         // face slid along (with the near pieces alone the bot's walk out of
         // Holbrook stalled, `memory-leak`).
         self.all_pieces()
+            .chain(self.ship_decks())
             .find_map(|(_, b, frame, local)| {
                 b.push_normal_in(
                     self.in_frame(&frame, local, centre),
@@ -447,8 +466,13 @@ pub struct GroundState {
     pub on: Option<Piece>,
     /// A way along the ground the walker is carried with while its feet are
     /// off it, m/s: kept while it is in the air or the water, and gone when
-    /// it lands. (It was a moving deck's way, until `retire-rowboat-and-cog`.)
+    /// it lands: a ship's deck's way, kept by a walker who stepped off it.
     pub drift: Vec3,
+    /// Where the feet are on the ship's deck it rides, in the deck's frame
+    /// (`vehicle-yards` 11.4, as the cog's was): the body stands over them
+    /// along the planet's up, however the deck heels, and the place is kept
+    /// in the deck's small numbers.
+    pub on_deck: Option<Vec3>,
 }
 
 /// A cap on the walker's pace (`land-transport` design 11): a hand cart in
@@ -676,7 +700,7 @@ impl Plugin for WalkingPlugin {
             )
             .add_systems(
                 PhysicsSchedule,
-                (drive_walker,)
+                (crate::ships::move_ship_decks, ride_decks, drive_walker)
                     .chain()
                     .after(PhysicsStepSystems::First)
                     .after(crate::apply_ship_controls)
@@ -784,6 +808,7 @@ fn setup_walking(world: &mut World) {
                 grounded: true,
                 on: None,
                 drift: Vec3::ZERO,
+                on_deck: None,
             },
         ))
         .id();
@@ -1013,6 +1038,7 @@ pub fn drop_walker(world: &mut World, eye: Vec3, velocity: Vec3, view: Quat) {
             grounded: false,
             on: None,
             drift: Vec3::ZERO,
+            on_deck: None,
         },
     ));
     let mut state = world.resource_mut::<WalkingState>();
@@ -1055,6 +1081,7 @@ pub fn restore(world: &mut World, pose: RestoredPose) {
             grounded: false,
             on: None,
             drift: Vec3::ZERO,
+            on_deck: None,
         },
     ));
     let mut state = world.resource_mut::<WalkingState>();
@@ -1355,6 +1382,7 @@ fn place_walker(world: &mut World, up: Vec3, view: Option<Quat>) {
             grounded: !floating,
             on: None,
             drift: Vec3::ZERO,
+            on_deck: None,
         },
     ));
     let mut state = world.resource_mut::<WalkingState>();
@@ -1488,6 +1516,47 @@ fn walk_axis_scale() -> Option<f32> {
             .and_then(|v| v.trim().parse::<f32>().ok())
             .filter(|s| s.is_finite() && *s > 0.0 && *s <= 1.0)
     })
+}
+
+/// Carry a walker a ship's deck holds by the deck's own motion over the
+/// tick (`vehicle-yards` 11.4, the cog's `sail-the-cog` design 6): its place
+/// on the deck and its heading kept, and the place its sweep starts from
+/// with it.
+fn ride_decks(
+    decks: Option<ResMut<crate::ships::ShipDecks>>,
+    mut state: ResMut<WalkingState>,
+    mut walkers: Query<(&mut Position, &mut GroundState), With<Walker>>,
+    space: crate::SimSpace,
+) {
+    let Some(mut decks) = decks else {
+        return;
+    };
+    decks.carrying = None;
+    if !state.active {
+        return;
+    }
+    let o = space.origin();
+    for (mut position, mut ground) in &mut walkers {
+        let Some(Piece::Ship(ship)) = ground.on else {
+            continue;
+        };
+        let Some(deck) = decks.at(ship).map(|d| d.motion) else {
+            continue;
+        };
+        decks.carrying = Some(ship);
+        // The feet go with the deck; the body stands over them along the
+        // planet's up, so a deck that heels does not tip the walker with it.
+        // The deck's frames are local, so the carry is in small numbers.
+        let lift = HALF_HEIGHT + CONTACT_SKIN;
+        let local = ground
+            .on_deck
+            .unwrap_or_else(|| deck.then.local(position.0 - o.up_at(position.0) * lift));
+        let on_deck_at = deck.now.world(local);
+        position.0 = on_deck_at + o.up_at(on_deck_at) * lift;
+        ground.previous = position.0;
+        ground.on_deck = Some(local);
+        state.heading = deck.carry_dir(state.heading);
+    }
 }
 
 #[allow(clippy::type_complexity, clippy::too_many_arguments)]
@@ -2218,6 +2287,7 @@ fn resolve_ground(
     builds: Option<Res<PlayerStructures>>,
     roads: Option<Res<crate::roads::RoadPieces>>,
     people: Option<Res<crate::townsfolk::TownsfolkSolids>>,
+    ships: Option<Res<crate::ships::ShipDecks>>,
     time: Res<Time>,
     mut walkers: Query<(&mut Position, &mut LinearVelocity, &mut GroundState), With<Walker>>,
     space: crate::SimSpace,
@@ -2247,8 +2317,13 @@ fn resolve_ground(
         builds: builds.as_deref(),
         roads: roads.as_deref(),
         people: people.as_deref(),
+        ships: ships.as_deref(),
         origin: *o,
         near: None,
+    };
+    let motion = |piece: Option<Piece>| match piece {
+        Some(Piece::Ship(e)) => ships.as_deref().and_then(|d| d.at(e)).map(|d| d.motion),
+        _ => None,
     };
     for (mut position, mut velocity, mut ground) in &mut walkers {
         // The pieces a step can meet: within `NEAR_PIECES_M` of where the
@@ -2272,6 +2347,7 @@ fn resolve_ground(
             velocity.0 = Vec3::ZERO;
             ground.drift = Vec3::ZERO;
             ground.on = None;
+            ground.on_deck = None;
             ground.grounded = climb.t >= 1.0;
             state.climb = (climb.t < 1.0).then_some(climb);
             continue;
@@ -2428,6 +2504,7 @@ fn resolve_ground(
             ground.previous = accepted;
             ground.grounded = false;
             ground.on = None;
+            ground.on_deck = None;
             velocity.0 = Vec3::ZERO;
             continue;
         }
@@ -2449,9 +2526,30 @@ fn resolve_ground(
         } else {
             None
         };
+        // A ship's deck left (`vehicle-yards` 11.4, as the cog's was): its
+        // rise or fall into the walker's own, its way along the ground kept
+        // as drift until the feet are down.
+        if on != ground.on
+            && let Some(deck) = motion(ground.on)
+        {
+            let way = deck.velocity_at(accepted, time.delta_secs());
+            let up = o.up_at(accepted);
+            velocity.0 += up * way.dot(up);
+            ground.drift = way - up * way.dot(up);
+        }
         if ground.grounded {
             ground.drift = Vec3::ZERO;
         }
+        // Its place on a deck, moved only when the walker moved on it by
+        // more than a step's rounding.
+        ground.on_deck = motion(on).map(|deck| {
+            let feet = accepted - o.up_at(accepted) * (HALF_HEIGHT + CONTACT_SKIN);
+            let local = deck.now.local(feet);
+            match ground.on_deck.filter(|_| ground.on == on) {
+                Some(kept) if kept.distance(local) < 2e-3 => kept,
+                _ => local,
+            }
+        });
         ground.on = on;
     }
 }
@@ -3236,6 +3334,7 @@ mod tests {
                 grounded,
                 on: None,
                 drift: Vec3::ZERO,
+                on_deck: None,
             },
         ));
         walker
@@ -3813,6 +3912,7 @@ mod tests {
                     grounded: false,
                     on: None,
                     drift: Vec3::ZERO,
+                    on_deck: None,
                 },
             ));
             let mut ticks = 0;
@@ -3862,6 +3962,7 @@ mod tests {
                     grounded: false,
                     on: None,
                     drift: Vec3::ZERO,
+                    on_deck: None,
                 },
             ));
             let ship = crate::spawn_ship(
@@ -5578,6 +5679,152 @@ mod tests {
             "slid past him: {} m along",
             (end - start).dot(ahead)
         );
+    }
+
+    /// A sloop's deck standing on the flat test land as the walker's one
+    /// ship deck, its layer 0's foot at the land; the test moves it.
+    fn sloop_deck() -> (App, pbd_core::settlement::pieces::BuildingSolids, Entity) {
+        use pbd_core::settlement::pieces::Frame;
+        let (terrain, flat) = PlanetContact::test_flat_land(5);
+        let site = (flat + flat.any_orthonormal_vector() * (25.0 / planet_radius())).normalize();
+        let floor = terrain.sample(site).floor_radius;
+        let x = site.any_orthonormal_vector();
+        let frame = Frame {
+            origin: site * floor,
+            x,
+            y: site,
+            z: x.cross(site),
+        };
+        let config = pbd_core::vehicle::hex_ship::ShipConfig::shipped().unwrap();
+        let design = config.preset("sloop").unwrap();
+        let solids = crate::ships::cut_deck(&config, &design, frame);
+        let mut app = app_with_terrain_at(terrain, flat);
+        let ship = app.world_mut().spawn_empty().id();
+        app.insert_resource(crate::ships::ShipDecks {
+            list: vec![crate::ships::ShipDeck {
+                ship,
+                solids: solids.clone(),
+                motion: crate::ships::Motion {
+                    then: frame,
+                    now: frame,
+                },
+            }],
+            carrying: None,
+        });
+        (app, solids, ship)
+    }
+
+    /// The deck turned `angle` about its frame's up through its origin.
+    fn turn_deck(app: &mut App, rest: &pbd_core::settlement::pieces::Frame, angle: f32) {
+        let q = Quat::from_axis_angle(rest.y, angle);
+        let now = pbd_core::settlement::pieces::Frame {
+            origin: rest.origin,
+            x: q * rest.x,
+            y: rest.y,
+            z: q * rest.z,
+        };
+        let mut decks = app.world_mut().resource_mut::<crate::ships::ShipDecks>();
+        let d = &mut decks.list[0];
+        d.motion.then = d.motion.now;
+        d.motion.now = now;
+        d.solids.frame = now;
+    }
+
+    /// The helm's place on the sloop's deck, in its frame: the wheel's
+    /// cell's middle at its foot.
+    fn sloop_helm() -> Vec3 {
+        let config = pbd_core::vehicle::hex_ship::ShipConfig::shipped().unwrap();
+        let design = config.preset("sloop").unwrap();
+        crate::ships::helm_point(&design).unwrap() - Vec3::Y
+    }
+
+    /// `vehicle-yards` 11.4 (the cog's `player/walking`, standing through a
+    /// turn): a walker set on a hex ship's deck while it turns a quarter
+    /// round in ten seconds stands where it was on the deck, held by it all
+    /// the way.
+    #[test]
+    fn a_walker_stands_on_a_hex_ships_deck_through_a_quarter_turn() {
+        let (mut app, ship, entity) = sloop_deck();
+        let at = sloop_helm() + Vec3::new(0.0, 0.0, 1.5);
+        stand_in(&mut app, &ship, at.x, at.y, at.z);
+        let body = app.world().resource::<WalkingState>().body;
+        let p = app.world().get::<Position>(body).unwrap().0;
+        app.world_mut()
+            .entity_mut(body)
+            .insert(Transform::from_translation(p));
+        app.world_mut().get_mut::<GroundState>(body).unwrap().on = Some(Piece::Ship(entity));
+        let rest = ship.frame;
+        let ticks = 600;
+        for k in 1..=ticks {
+            turn_deck(
+                &mut app,
+                &rest,
+                std::f32::consts::FRAC_PI_2 * k as f32 / ticks as f32,
+            );
+            app.update();
+            let ground = app.world().get::<GroundState>(body).unwrap();
+            assert!(
+                ground.grounded && ground.on == Some(Piece::Ship(entity)),
+                "let go at tick {k}"
+            );
+        }
+        let f = app.world().resource::<crate::ships::ShipDecks>().list[0]
+            .motion
+            .now;
+        assert!(f.x.angle_between(rest.x) > 1.5, "the deck turned");
+        let p = app.world().get::<Position>(body).unwrap().0;
+        let mut local = f.local(p);
+        local.y -= HALF_HEIGHT + CONTACT_SKIN;
+        assert!(
+            local.distance(at) < 0.02,
+            "on the deck at {local}, set at {at}"
+        );
+    }
+
+    /// `vehicle-yards` 11.4 (the cog's over the side): a walker walks off a
+    /// turning hex ship's deck, leaves it with the deck's way kept as
+    /// drift, and lands on the ground with it gone.
+    #[test]
+    fn a_walker_leaves_a_turning_hex_ships_deck_with_its_way() {
+        let (mut app, ship, entity) = sloop_deck();
+        let at = sloop_helm() + Vec3::new(0.0, 0.0, 1.5);
+        stand_in(&mut app, &ship, at.x, at.y, at.z);
+        let body = app.world().resource::<WalkingState>().body;
+        let p = app.world().get::<Position>(body).unwrap().0;
+        app.world_mut()
+            .entity_mut(body)
+            .insert(Transform::from_translation(p));
+        app.world_mut().get_mut::<GroundState>(body).unwrap().on = Some(Piece::Ship(entity));
+        let rest = ship.frame;
+        app.world_mut().resource_mut::<WalkingState>().captured = true;
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .press(KeyCode::KeyW);
+        let mut left = None;
+        let mut landed = false;
+        for k in 1..=600 {
+            turn_deck(&mut app, &rest, 0.2 * k as f32 / 60.0);
+            let f = app.world().resource::<crate::ships::ShipDecks>().list[0]
+                .motion
+                .now;
+            let p = app.world().get::<Position>(body).unwrap().0;
+            // Toward starboard, over the side.
+            app.world_mut()
+                .resource_mut::<WalkingState>()
+                .face(p.normalize(), f.x);
+            app.update();
+            let ground = app.world().get::<GroundState>(body).unwrap();
+            if left.is_none() && ground.on.is_none() {
+                left = Some(ground.drift.length());
+            }
+            if left.is_some() && ground.grounded && ground.on.is_none() {
+                landed = ground.drift == Vec3::ZERO;
+                break;
+            }
+        }
+        let left = left.expect("walked off the deck");
+        assert!(left > 0.05, "left with the deck's way: {left} m/s");
+        assert!(landed, "landed with the way gone");
     }
 }
 

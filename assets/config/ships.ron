@@ -81,6 +81,21 @@
     yard: (sea_reach_cells: 1, shore_layers: 2),
     // Buoyancy damping against heave, N s/m per m^3 submerged.
     heave_damping: 4000.0,
+    // How a ship answers its helm (vehicle-yards 11.4; recommendation taken,
+    // ask only with screenshots): the rudder hard over turns it
+    // `turn_deg_per_s` at its top speed, its keel takes way across it off
+    // at `sideslip_per_s`, its turning comes to the rudder's at
+    // `answer_per_s`, and the telegraph steps a quarter of full ahead, to
+    // half astern.
+    helm: (turn_deg_per_s: 5.0, sideslip_per_s: 1.2, answer_per_s: 1.5,
+        telegraph_step: 0.25, astern: 0.5),
+    // A ship's block out of the dock (design 14; the owner, 2026-12-03:
+    // "blocks on ships should be aboutg 10x stronger , which means an axe
+    // would take 10x more effort to break it than wood planks", "thisis
+    // only outside of a dock though"): the wood row of dig.ron's break
+    // times, for the tool in hand, times this. In the dock it is the wood
+    // row as it is.
+    breaking: (time_factor: 10.0),
     // The builder's presets. A layer is five offset rows of cells, bow to
     // the right; the middle row (2) is unshifted and rows an odd step from it
     // sit half a cell toward the bow, as the world's rows do.

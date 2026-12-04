@@ -61,10 +61,76 @@ and lose nothing.
 - **THEN** the share is 0.85 (in twentieths), and each stove cooks and the boiler heats at 85% of its speed
 
 ### Requirement: The windmill makes no electricity in this tier
-A windmill SHALL turn only its own stones and the one machine on its floor,
-and SHALL join no network, until a later tier brings batteries.
+A windmill SHALL turn only its own stones, the one machine on its floor and
+a shaft network joined to it, and SHALL join no electric network, until a
+later tier brings batteries.
 
 #### Scenario: A windmill beside a pole
 - **WHEN** a windmill stands within a cell of a pole
 - **THEN** the pole's network gains no supply from it
+
+### Requirement: A windmill's output follows the wind's speed and its facing
+A windmill SHALL face one of twelve ways, set when it is placed and turned a
+twelfth at a time in its panel, each turn a stored record line. Its share
+SHALL be its wind share (from the minute mean of the wind's speed) times its
+facing share, `max(0, cos a)` raised to the configured exponent, where `a`
+is the angle between the way its sails face and the way the minute mean of
+the wind's level vector comes from. A windmill whose record has no facing
+SHALL keep a facing share of 1.
+
+#### Scenario: Head on, at an angle and side on
+- **WHEN** a windmill in a full wind faces the wind head on, 60 degrees off, and 90 degrees off
+- **THEN** its facing share is 1, 0.5 and 0, and its sails stand when it is 0
+
+#### Scenario: A windmill from an older world
+- **WHEN** a world saved before windmills had a facing is opened
+- **THEN** each of its windmills runs at its wind share as before, until a player turns it
+
+### Requirement: Shafts and gearboxes carry turning power on their own network
+Wooden shafts, gearboxes and trestles SHALL be stored blocks. A shaft SHALL
+run along one of its cell's three axes or up, joining the two cells along it;
+a gearbox SHALL join every face of its cell; a source or a consumer SHALL
+join through its one socket. A shaft network SHALL be derived from these
+records in record-id order, never saved, and SHALL never join an electric
+network.
+
+#### Scenario: A run that turns
+- **WHEN** two shafts meet at an angle in one cell without a gearbox
+- **THEN** they are not joined, and with a gearbox in that cell they are one network
+
+### Requirement: A shaft is set where it can stand
+A level shaft SHALL not be set in a pentagon cell, and a shaft SHALL not be
+set without a solid block, a trestle, a gearbox, a source or a consumer
+within the configured span along its run.
+
+#### Scenario: A level shaft in a pentagon
+- **WHEN** a player sets a level shaft in one of the twelve pentagon cells
+- **THEN** it is refused with "Needs a gearbox here"
+
+#### Scenario: A shaft over open ground
+- **WHEN** a player sets a shaft three cells past the last trestle
+- **THEN** it is refused with "Needs a support"
+
+### Requirement: A shaft network loses a little to each piece and is capped
+A shaft network's delivered power SHALL be its sources' power times
+`(1 - loss_per_cell)` for every shaft cell and `(1 - loss_per_gearbox)` for
+every gearbox in it, capped at the configured `cap_kw`, and its share SHALL
+be the share rule of the electric network, in twentieths.
+
+#### Scenario: A windmill and a water mill drive the dock pump
+- **WHEN** a windmill gives 2.6 kW and a water mill on its clutch's shaft gives 6.0 kW to a network of 10 shafts and 3 gearboxes with a 2.0 kW dock pump on it
+- **THEN** the network delivers 7.46 kW and the pump runs at a share of 1
+
+#### Scenario: A weak wind, side on
+- **WHEN** only a windmill at a wind share of 0.6 and a facing share of 0.5 drives that network
+- **THEN** the share is 0.35 and the pump drains at 0.35 of its rate
+
+### Requirement: A water mill's clutch picks the line or the shaft
+A water mill SHALL give its power to its electric line when its clutch is at
+Line, and to a shaft network joined to its axle when it is at Shaft, never
+to both; a mill with no clutch in its record SHALL be at Line.
+
+#### Scenario: Turning the clutch to the shaft
+- **WHEN** a water mill feeding lamps is set to Shaft
+- **THEN** the lamps' network has no supply from it and the shaft network gains its kW from the next tick
 

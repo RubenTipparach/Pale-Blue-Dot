@@ -350,6 +350,72 @@ pub const GOODS: &[GoodRow] = &[
     row("cloth", 64, "items/goods/cloth.png"),
     row("glass", 32, "items/goods/glass.png"),
     row("iron-fittings", 64, "items/goods/iron-fittings.png"),
+    // ---- advanced-smelting design 1 to 3: coke and steel in two rungs, and
+    // tar for boats; cloth and glass (above) are now made at the loom and
+    // the glass kiln. Icons by `tools/art/smelting_icons.py`.
+    row("coke", 99, "items/goods/coke.png"),
+    row("steel-ingot", 99, "items/goods/steel-ingot.png"),
+    row("steel-bar", 99, "items/goods/steel-bar.png"),
+    row("steel-plate", 64, "items/goods/steel-plate.png"),
+    row("tar", 32, "items/goods/tar.png"),
+    // ---- vehicle-yards 11.1: a hex ship's blocks, one good a cell
+    // (`vehicle::hex_ship::Block::good`); icons by
+    // `tools/art/ship_block_icons.py`.
+    row("ship-keel", 16, "items/goods/ship-keel.png"),
+    row("ship-hull", 16, "items/goods/ship-hull.png"),
+    row("ship-ballast", 16, "items/goods/ship-ballast.png"),
+    row("ship-bulkhead", 16, "items/goods/ship-bulkhead.png"),
+    row("ship-deck", 16, "items/goods/ship-deck.png"),
+    row("ship-hold", 16, "items/goods/ship-hold.png"),
+    row("ship-cabin", 16, "items/goods/ship-cabin.png"),
+    row("ship-hatch", 16, "items/goods/ship-hatch.png"),
+    row("ship-mast", 16, "items/goods/ship-mast.png"),
+    row("ship-sail", 16, "items/goods/ship-sail.png"),
+    row("ship-rudder", 16, "items/goods/ship-rudder.png"),
+    row("ship-helm", 16, "items/goods/ship-helm.png"),
+    row("ship-capstan", 16, "items/goods/ship-capstan.png"),
+    row("ship-rail", 16, "items/goods/ship-rail.png"),
+    row("ship-lantern", 16, "items/goods/ship-lantern.png"),
+    row("ship-oar-bench", 16, "items/goods/ship-oar-bench.png"),
+    row("ship-boiler", 16, "items/goods/ship-boiler.png"),
+    row("ship-turbine", 16, "items/goods/ship-turbine.png"),
+    row("ship-coal-bunker", 16, "items/goods/ship-coal-bunker.png"),
+    row("ship-funnel", 16, "items/goods/ship-funnel.png"),
+    row("ship-diesel", 16, "items/goods/ship-diesel.png"),
+    row("ship-oil-tank", 16, "items/goods/ship-oil-tank.png"),
+    row("ship-reactor", 16, "items/goods/ship-reactor.png"),
+    row("ship-shielding", 16, "items/goods/ship-shielding.png"),
+    row("ship-battery", 16, "items/goods/ship-battery.png"),
+    row("ship-motor", 16, "items/goods/ship-motor.png"),
+    row("ship-propeller", 16, "items/goods/ship-propeller.png"),
+    row("ship-gangway", 16, "items/goods/ship-gangway.png"),
+    // ---- vehicle-yards design 15: the aircraft's parts, one good a cell
+    // (`vehicle::aircraft::PlanePart::good`), and the two materials they
+    // need from `advanced-smelting` design 3; icons by
+    // `tools/art/aircraft_part_icons.py`.
+    row("part-cockpit", 16, "items/goods/part-cockpit.png"),
+    row("part-fuselage", 16, "items/goods/part-fuselage.png"),
+    row("part-prop-engine", 16, "items/goods/part-prop-engine.png"),
+    row("part-jet", 16, "items/goods/part-jet.png"),
+    row("part-wing", 16, "items/goods/part-wing.png"),
+    row("part-tailplane", 16, "items/goods/part-tailplane.png"),
+    row("part-fin", 16, "items/goods/part-fin.png"),
+    row("part-rotor-mast", 16, "items/goods/part-rotor-mast.png"),
+    row("part-tail-rotor", 16, "items/goods/part-tail-rotor.png"),
+    row("part-tilt-nacelle", 16, "items/goods/part-tilt-nacelle.png"),
+    row("part-landing-gear", 16, "items/goods/part-landing-gear.png"),
+    row("part-float", 16, "items/goods/part-float.png"),
+    row("part-fuel-tank", 16, "items/goods/part-fuel-tank.png"),
+    row("part-cargo-pod", 16, "items/goods/part-cargo-pod.png"),
+    row("part-utility-pod", 16, "items/goods/part-utility-pod.png"),
+    row("part-gas-cell", 16, "items/goods/part-gas-cell.png"),
+    row("part-gondola", 16, "items/goods/part-gondola.png"),
+    row("part-engine-pod", 16, "items/goods/part-engine-pod.png"),
+    row("part-airship-fin", 16, "items/goods/part-airship-fin.png"),
+    row("part-ballast-tank", 16, "items/goods/part-ballast-tank.png"),
+    row("part-mooring-cone", 16, "items/goods/part-mooring-cone.png"),
+    row("rubber", 32, "items/goods/rubber.png"),
+    row("control-board", 32, "items/goods/control-board.png"),
 ];
 
 /// The row a code names, at compile time: a constant that cannot point at the
@@ -482,6 +548,14 @@ impl Good {
     pub const LEMON_SAPLING: Good = by_code_const("lemon-sapling");
     pub const BAKED_POTATO: Good = by_code_const("baked-potato");
     pub const GARDEN_STEW: Good = by_code_const("garden-stew");
+    // advanced-smelting.
+    pub const COKE: Good = by_code_const("coke");
+    pub const STEEL_INGOT: Good = by_code_const("steel-ingot");
+    pub const STEEL_BAR: Good = by_code_const("steel-bar");
+    pub const STEEL_PLATE: Good = by_code_const("steel-plate");
+    pub const GLASS: Good = by_code_const("glass");
+    pub const CLOTH: Good = by_code_const("cloth");
+    pub const TAR: Good = by_code_const("tar");
 
     /// Every good, in table order.
     pub fn all() -> impl Iterator<Item = Good> {
@@ -608,6 +682,33 @@ mod tests {
         }
         assert_eq!(Good::RAW_MEAT.code(), "raw-meat");
         assert_eq!(Good::MEAT_STEW.code(), "meat-stew");
+    }
+
+    /// `advanced-smelting` task 2.1a: the smelting goods are appended after
+    /// every older row (`feed-mash` was the last), so no saved code moves,
+    /// and each has an icon of its own (`tools/art/smelting_icons.py`).
+    #[test]
+    fn smelting_goods_are_appended_with_their_icons() {
+        let last_old = Good::by_code("feed-mash").unwrap().index();
+        for (good, code) in [
+            (Good::COKE, "coke"),
+            (Good::STEEL_INGOT, "steel-ingot"),
+            (Good::STEEL_BAR, "steel-bar"),
+            (Good::STEEL_PLATE, "steel-plate"),
+            (Good::GLASS, "glass"),
+            (Good::CLOTH, "cloth"),
+            (Good::TAR, "tar"),
+        ] {
+            assert_eq!(good.code(), code);
+            assert!(good.index() > last_old, "{code} is appended");
+            assert_eq!(good.icon(), format!("items/goods/{code}.png"));
+            let path = format!(
+                "{}/../../assets/{}",
+                env!("CARGO_MANIFEST_DIR"),
+                good.icon()
+            );
+            assert!(std::path::Path::new(&path).exists(), "{path}");
+        }
     }
 
     /// The named constants index the rows their names say.

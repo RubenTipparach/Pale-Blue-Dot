@@ -426,6 +426,13 @@ fn material_key(material: Material) -> &'static str {
         Material::AqueductLoader => "block.aqueduct_loader.name",
         Material::AqueductUnloader => "block.aqueduct_unloader.name",
         Material::AqueductGate => "block.aqueduct_gate.name",
+        Material::CokeOven => "block.coke_oven.name",
+        Material::BlastFurnace => "block.blast_furnace.name",
+        Material::AdvancedBlastFurnace => "block.advanced_blast_furnace.name",
+        Material::RollingMill => "block.rolling_mill.name",
+        Material::GlassKiln => "block.glass_kiln.name",
+        Material::Loom => "block.loom.name",
+        Material::TarKiln => "block.tar_kiln.name",
         crate::flowing_water!() => "block.flowing_water.name",
     }
 }

@@ -27,6 +27,15 @@ pub enum YardRefused {
 }
 
 impl YardRefused {
+    /// Its words' key in the locale file.
+    pub fn key(self) -> &'static str {
+        match self {
+            YardRefused::NoOcean => "shipyard.needs_ocean",
+            YardRefused::TooHigh => "shipyard.too_high",
+            YardRefused::UnderWater => "shipyard.under_water",
+        }
+    }
+
     pub fn text(self) -> Localized {
         tr(match self {
             YardRefused::NoOcean => "shipyard.needs_ocean",

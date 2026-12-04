@@ -2640,7 +2640,7 @@ fn lay_tile(
     let seed = (key.1 as u32).wrapping_mul(73_856_093)
         ^ (key.2 as u32).wrapping_mul(19_349_663)
         ^ u32::from(key.0);
-    let built = build_tile(&pieces, packed, anchor, &bed, sea_radius, under, seed);
+    let built = build_tile(&pieces, packed, anchor, bed, sea_radius, under, seed);
     let build_ms = build_started.elapsed().as_secs_f64() * 1e3;
     if build_ms > 4.0 {
         info!(

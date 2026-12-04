@@ -603,3 +603,92 @@ fn one_grinder_stands_on_a_windmills_floor() {
         Some(w)
     );
 }
+
+/// `advanced-smelting` task 2.1b, the spec's "A mill with no power" and "A
+/// powered mill": the rolling mill and the advanced blast furnace are
+/// appliances on the line. A rolling mill alone, with no water mill on its
+/// network, runs at a share of 0 and rolls nothing however long it waits;
+/// joined by a pole to a running water mill it runs at the full share, and 2
+/// steel ingots queued for plate give 1 steel plate when the job finishes.
+#[test]
+fn a_rolling_mill_rolls_only_on_power() {
+    use crate::goods::Good;
+    use crate::inventory::{Item, Slots};
+    use crate::station::{RecipeFile, StationState, station_of};
+    let s = PowerSettings::default();
+    let book = RecipeFile::default().resolve().unwrap();
+    for m in [Material::RollingMill, Material::AdvancedBlastFurnace] {
+        assert_eq!(node_kind(m), Some(NodeKind::Appliance), "{m:?}");
+        let code = appliance_code(m).unwrap();
+        assert!(s.appliance(code).is_some(), "{code} has its row");
+        assert_eq!(station_of(m).map(|r| r.code), Some(code));
+    }
+    // The blast furnace of rung 1 and the other new stations need no power.
+    for m in [
+        Material::CokeOven,
+        Material::BlastFurnace,
+        Material::GlassKiln,
+        Material::Loom,
+        Material::TarKiln,
+    ] {
+        assert_eq!(node_kind(m), None, "{m:?}");
+        assert_eq!(appliance_code(m), None, "{m:?}");
+    }
+    let row = s.appliance(ROLLING_MILL).unwrap();
+    let mill_row = station_of(Material::RollingMill).unwrap();
+    let plate = book.get("steel-plate").unwrap();
+    assert_eq!(plate.station.code, "rolling-mill");
+    let mill_at = node(3, NodeKind::Appliance);
+    let steps = s.full();
+    // What one network gives the rolling mill, with or without a water
+    // mill joined to it.
+    let share_for = |nodes: &[Node]| {
+        let nets = networks(nodes, &s.line, on_a_line);
+        let supply: BTreeMap<u64, f32> = nodes
+            .iter()
+            .filter(|n| n.kind == NodeKind::Mill)
+            .map(|n| (n.id, mill_kw(&s.water_mill, 1.2, true, false)))
+            .collect();
+        let loads = BTreeMap::from([(mill_at.id, draw_kw(row, true))]);
+        let states = tick(&nets, &supply, &loads, &s);
+        let shares: Shares = states.iter().map(|(k, v)| (*k, v.share)).collect();
+        node_share(&nets, &shares, mill_at.id)
+    };
+    let alone = share_for(&[mill_at]);
+    let powered = share_for(&[
+        node(0, NodeKind::Mill),
+        node(1, NodeKind::Pole),
+        node(2, NodeKind::Pole),
+        mill_at,
+    ]);
+    assert_eq!(alone, 0, "no water mill: no power");
+    assert_eq!(powered, steps, "one water mill carries the rolling mill");
+    let queued = || {
+        let mut slots = Slots::default();
+        slots.give(Item::Good(Good::STEEL_INGOT), 2);
+        let mut state = StationState::new(mill_row);
+        state.queue(&mut slots, plate, 0.0).unwrap();
+        assert_eq!(slots.count(Item::Good(Good::STEEL_INGOT)), 0, "taken");
+        (state, slots)
+    };
+    // No power: the clock stands and nothing is rolled.
+    let mut clock = WorkClock::default();
+    clock.reshare(0.0, alone, steps, row.speed());
+    let (mut state, mut slots) = queued();
+    let later = clock.at(1.0e6, steps, row.speed());
+    assert_eq!(later, 0.0);
+    assert_eq!(state.collect(&mut slots, &book, later), 0);
+    assert_eq!(slots.count(Item::Good(Good::STEEL_PLATE)), 0);
+    assert!(state.busy(), "it waits, losing nothing");
+    // Power: the plate comes out when the job's time has passed.
+    let mut clock = WorkClock::default();
+    clock.reshare(0.0, powered, steps, row.speed());
+    let (mut state, mut slots) = queued();
+    let secs = f64::from(plate.secs);
+    let before = clock.at(secs - 0.01, steps, row.speed());
+    assert_eq!(state.collect(&mut slots, &book, before), 0);
+    let after = clock.at(secs + 0.01, steps, row.speed());
+    assert_eq!(state.collect(&mut slots, &book, after), 1);
+    assert_eq!(slots.count(Item::Good(Good::STEEL_PLATE)), 1);
+    assert!(!state.busy());
+}

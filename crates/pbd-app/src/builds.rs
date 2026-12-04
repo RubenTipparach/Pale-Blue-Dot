@@ -402,6 +402,24 @@ pub fn sync(world: &mut World) {
         drawn.push(spawn_plot(world, &meshes, &[]));
         solids.push(stand);
     }
+    // The hangars' walls, roofs and props, cut in their bays' frames
+    // (`vehicle-yards` design 13), drawn and stood on as a plot is.
+    let hangars = match (
+        world.get_resource::<crate::construction::Sites>(),
+        world.get_resource::<crate::construction::PlannerData>(),
+    ) {
+        (Some(sites), Some(data)) => {
+            crate::construction::hangar_cuts(sites, &data.presets, &pieces, &repeat)
+        }
+        _ => Vec::new(),
+    };
+    for h in hangars {
+        let root = spawn_plot(world, &h.meshes, &[]);
+        spawn_props(world, root, &h.props);
+        drawn.push(root);
+        casting.push(std::sync::Arc::new(crate::towns::casting_of(&h.meshes)));
+        solids.push(h.solids);
+    }
     info!("BUILDS {} pieces in {} plots", pieces.len(), solids.len());
     world.insert_resource(PlayerStructures(solids));
     // The plots cast the sun's shadow as a town does (design 9), under ids
@@ -536,7 +554,15 @@ pub(crate) fn spawn_props(
         }
         world.insert_resource(WallProps(loaded));
     }
+    // The shipyard's props, several meshes each (`vehicle-yards` 11.1).
+    if props.iter().any(|p| SHIPYARD_MODELS.contains(&p.model)) {
+        crate::yard_props::YardProps::ensure(world);
+    }
     for prop in props {
+        if SHIPYARD_MODELS.contains(&prop.model) {
+            spawn_yard_prop(world, root, prop);
+            continue;
+        }
         let Some((mesh, texture, height)) =
             world.resource::<WallProps>().0.get(prop.model).cloned()
         else {
@@ -562,6 +588,61 @@ pub(crate) fn spawn_props(
             ))
             .id();
         world.entity_mut(root).add_child(child);
+    }
+}
+
+/// The yards' props the cuts place, drawn from `shipyard_props.glb` and
+/// `hangar_props.glb`.
+const SHIPYARD_MODELS: [&str; 9] = [
+    pbd_core::building::cut::CAISSON_GATE,
+    pbd_core::building::cut::KEEL_BLOCK,
+    pbd_core::building::cut::PUMP_HOUSE,
+    pbd_core::building::cut::YARD_OFFICE,
+    pbd_core::building::hangar::HANGAR_DOOR,
+    pbd_core::building::hangar::AIRSHIP_DOOR,
+    pbd_core::building::hangar::HANGAR_BENCH,
+    pbd_core::building::hangar::MOORING_MAST,
+    pbd_core::building::hangar::HANGAR_LAMP,
+];
+
+/// One shipyard prop under a plot's root: every mesh of it, stood on its
+/// foot, its front along the cut's, stretched to `tall_m` by the prop's
+/// baked height (the gate's walkway, not its rail).
+fn spawn_yard_prop(world: &mut World, root: Entity, prop: &pbd_core::building::cut::Prop) {
+    let Some((height, looks)) = world
+        .resource::<crate::yard_props::YardProps>()
+        .parts
+        .get(prop.model)
+        .cloned()
+    else {
+        return;
+    };
+    let right = prop.up.cross(prop.front).normalize_or_zero();
+    let front = right.cross(prop.up).normalize_or_zero();
+    let rotation = Quat::from_mat3(&Mat3::from_cols(right, prop.up, front));
+    let stretch = prop.tall_m.map_or(1.0, |t| t / height);
+    let holder = world
+        .spawn((
+            Transform {
+                translation: prop.at,
+                rotation,
+                scale: Vec3::new(1.0, stretch, 1.0),
+            },
+            Visibility::default(),
+        ))
+        .id();
+    world.entity_mut(root).add_child(holder);
+    for look in looks.into_iter().filter(|l| l.node == prop.model) {
+        let child = world
+            .spawn((
+                Mesh3d(look.mesh),
+                MeshMaterial3d(look.material),
+                Transform::IDENTITY,
+                BakedField::default(),
+                RoomLights(Vec::new()),
+            ))
+            .id();
+        world.entity_mut(holder).add_child(child);
     }
 }
 
@@ -853,6 +934,7 @@ mod tests {
             Class::Rampart,
             Class::Tower,
             Class::Well,
+            Class::Yard,
         ] {
             let key = format!("build.piece.{}", class.id());
             assert!(locale.get(&key).is_some(), "{key}");

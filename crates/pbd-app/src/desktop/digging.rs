@@ -822,6 +822,13 @@ pub fn dig_and_place(
             Option<Res<pbd_app::config::RegrowConfig>>,
         ),
     ),
+    // A shipyard's dig pieces (`vehicle-yards` design 10).
+    (yard_sites, mut yard_builds, ship_claim): (
+        Option<Res<pbd_app::construction::Sites>>,
+        Option<ResMut<pbd_app::builds::Builds>>,
+        // The ray is on a laid ship (`vehicle-yards` design 14): its own.
+        Option<Res<super::ship_breaking::ShipClaim>>,
+    ),
 ) {
     let broken = broken.is_some_and(|b| b.0);
     let regrow_settings = regrow.as_deref().map_or_else(Default::default, |r| r.0);
@@ -832,7 +839,7 @@ pub fn dig_and_place(
     let between = dig.0.between_s;
     // A click that is a strike's digs nothing, and the strike draws its
     // own stroke (`survival-mode` combat C1).
-    if claim.is_some_and(|c| c.0) {
+    if claim.is_some_and(|c| c.0) || ship_claim.is_some_and(|c| c.0) {
         aimed.target = None;
         mining.breaking.step(dt, false, None, between);
         return;
@@ -1122,6 +1129,29 @@ pub fn dig_and_place(
         note.say(time.elapsed_secs(), tr("digging.town_land"));
     }
     let rooted = rooted || town;
+    // A shipyard's stages (`vehicle-yards` design 10): a dig piece the
+    // stages hold back (the seaward bank before the gate) is not dug; said
+    // once, on the press.
+    let yard_held =
+        yard_sites
+            .as_deref()
+            .zip(yard_builds.as_deref())
+            .and_then(|(sites, builds)| {
+                pbd_app::construction::yard_dig_refused(
+                    sites,
+                    &builds.pieces,
+                    block.0,
+                    block.1 as u16,
+                )
+            });
+    if let Some(why) = yard_held
+        && !rooted
+        && buttons.just_pressed(button)
+        && digger.is_some()
+    {
+        note.say(time.elapsed_secs(), why.text());
+    }
+    let rooted = rooted || yard_held.is_some();
     let held = buttons.pressed(button) && digger.is_some() && !rooted;
     let secs = match digger {
         // Keen (`cooking` design S5): a break takes its time over the
@@ -1247,6 +1277,19 @@ pub fn dig_and_place(
             }
             if taken == Material::Tilled {
                 super::farm::uproot(&mut edits, &slots.0, cell);
+            }
+            // A shipyard's dig piece dug: its record after the dig's
+            // (`vehicle-yards` design 10).
+            if let (Some(sites), Some(builds)) = (yard_sites.as_deref(), yard_builds.as_deref_mut())
+            {
+                pbd_app::construction::record_yard_dig(
+                    &mut edits,
+                    builds,
+                    sites,
+                    cell,
+                    layer as u16,
+                    &slots.0,
+                );
             }
             // What the starter missions count: a block dug (`gather`).
             did.write(pbd_app::missions::Did::block(

@@ -94,3 +94,35 @@ against the world and the yard's own siting rules.
 - **WHEN** the player in the aerial view aims the shipyard at a sea shore at the
   sea's height and presses Place
 - **THEN** the site is set out there and the view drops back to the player
+
+### Requirement: A shipyard is built in three stages
+
+A shipyard site SHALL be built in three stages, each finished before the next
+starts: clearing its dig site (every cell of its basin and coping dug with the
+pick, the cell's own goods to the pack), building the yard's structure (the
+caisson gate, the dock's floor and walls, keel blocks, crane rails, pump
+house and office, from the pack's goods), and building its scaffolding down
+both long sides. The stage SHALL be read from the site's pieces, never kept
+beside them. The seaward bank of earth SHALL be dug only once the caisson gate
+stands, so the basin is never open to the sea before it. The numbers (the
+basin's size and depth, the coping, the staging's walks) SHALL come from the
+yard's row in `blueprints.ron`. A shipyard SHALL work only with all three
+stages done.
+
+#### Scenario: A piece of a later stage waits
+
+- **WHEN** the player strikes the caisson gate while a dig piece remains
+- **THEN** it is refused with "Finish clearing first", and a scaffold bay
+  struck while the yard is unfinished is refused with "Finish the yard first"
+
+#### Scenario: The bank holds until the gate stands
+
+- **WHEN** the dig site is cleared and the gate is not built
+- **THEN** a cell of the seaward bank is not dug, with "Build the gate
+  first", and once the gate stands it is
+
+#### Scenario: A dig piece is dug and kept
+
+- **WHEN** the player digs a cell of the dig site with the pick
+- **THEN** the cell is dug as any cell is, its goods go to the pack, the
+  panel's "Clear the dig site" count moves on, and both survive a reload

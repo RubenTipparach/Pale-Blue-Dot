@@ -303,6 +303,14 @@ pub struct TierWater {
     /// (so a build's river settle runs on the rule alone), and again after
     /// every edit.
     pub joined: Vec<bool>,
+    /// The edges, by cell key, no water crosses at any layer: a shipyard's
+    /// shut caisson gate (`vehicle-yards` design 11). Empty almost always.
+    pub closed: std::sync::Arc<std::collections::BTreeSet<(u32, u32)>>,
+    /// The finished shipyards' coping lamps, `(key, layer)` in order: lit
+    /// from dusk to dawn in the cell light field as a street lantern is
+    /// (`vehicle-yards` design 11). Kept here, beside the gates, as the
+    /// other per-key extras the yard gives the tier.
+    pub yard_lamps: std::sync::Arc<Vec<(u32, u16)>>,
 }
 
 /// Layers a slot's water ids are spaced by: a cell is `slot * 512 + layer`.
@@ -355,6 +363,21 @@ impl ColumnTier {
             .map_or(6, |record| ((record.more[2] & DEGREE_MASK) as usize).min(6))
     }
 
+    /// A slot's neighbours that water reaches: [`ColumnTier::sides_of`]
+    /// but across a closed edge (a shut dock gate, `vehicle-yards` design
+    /// 11), at every layer.
+    pub fn water_sides_of(&self, slot: usize) -> [Option<usize>; 6] {
+        let sides = self.sides_of(slot);
+        if self.water.closed.is_empty() {
+            return sides;
+        }
+        let key = |s: usize| self.water.keys.get(s).copied().unwrap_or(u32::MAX);
+        let here = key(slot);
+        sides.map(|n| {
+            n.filter(|&n| pbd_core::building::dock::crosses(&self.water.closed, here, key(n)))
+        })
+    }
+
     pub fn sides_of(&self, slot: usize) -> [Option<usize>; 6] {
         let mut out = [None; 6];
         let (Some(record), Some(sides)) = (self.records.get(slot), self.sides.get(slot)) else {
@@ -385,7 +408,7 @@ impl ColumnTier {
         if layer + 1 < LAYERS {
             out[liquid::UP] = Some(water_id(slot, layer + 1));
         }
-        for (k, side) in self.sides_of(slot).into_iter().enumerate() {
+        for (k, side) in self.water_sides_of(slot).into_iter().enumerate() {
             out[liquid::SIDE + k] = side.map(|s| water_id(s, layer));
         }
         if layer > 0 {
@@ -502,6 +525,29 @@ impl ColumnTier {
         queue.touch(&TierGrid(self), at);
         self.water.queue = queue;
         filled
+    }
+
+    /// Queue these cells, `(key, layer)`, and their neighbours for the water
+    /// rule: a dock's gate opened to the sea (`vehicle-yards` design 11).
+    /// Cells the tier does not hold are skipped.
+    pub fn queue_cells(&mut self, cells: &[(u32, u16)]) {
+        if cells.is_empty() {
+            return;
+        }
+        let slots: std::collections::HashMap<u32, usize> = self
+            .water
+            .keys
+            .iter()
+            .enumerate()
+            .map(|(s, &k)| (k, s))
+            .collect();
+        let mut queue = std::mem::take(&mut self.water.queue);
+        for &(key, layer) in cells {
+            if let Some(&slot) = slots.get(&key) {
+                queue.touch(&TierGrid(self), water_id(slot, usize::from(layer)));
+            }
+        }
+        self.water.queue = queue;
     }
 
     /// Queue every cell of the tier that holds water the edits put there, and
@@ -1513,6 +1559,24 @@ impl ColumnTier {
                     level: flora::GLOW_FLOWER_LEVEL,
                 });
             }
+            // A finished shipyard's coping lamp (`vehicle-yards` design 11),
+            // from dusk to dawn, as a street lantern.
+            if self.dusk
+                && !self.water.yard_lamps.is_empty()
+                && let Some(&key) = self.water.keys.get(slot)
+            {
+                let from = self.water.yard_lamps.partition_point(|l| l.0 < key);
+                for &(_, layer) in self.water.yard_lamps[from..]
+                    .iter()
+                    .take_while(|l| l.0 == key)
+                {
+                    found.push(light::Emitter {
+                        column: slot as u32,
+                        layer,
+                        level: Material::LanternPost.emission(),
+                    });
+                }
+            }
             // A burning cell (`wildfire` 4.2): its flames, a layer over its
             // top, as any lamp.
             if !self.fire.burning.is_empty()
@@ -2059,7 +2123,7 @@ impl ColumnTier {
             };
             visit(slot, layer + 1, &mut open);
             visit(slot, layer.saturating_sub(1), &mut open);
-            for side in self.sides_of(slot).into_iter().flatten() {
+            for side in self.water_sides_of(slot).into_iter().flatten() {
                 visit(side, layer, &mut open);
             }
         }
@@ -2394,6 +2458,10 @@ pub fn build_with(
                 })
                 .collect(),
             joined: Vec::new(),
+            // A shut dock gate holds from the tier's build on, and a yard's
+            // lamps light.
+            closed: crate::dock::closed_edges(),
+            yard_lamps: crate::dock::yard_lamps(),
         },
     };
     // The sea floods what a carve or an edit opened onto it (`volumetric-water`

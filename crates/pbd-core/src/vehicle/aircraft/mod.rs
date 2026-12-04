@@ -12,6 +12,7 @@
 pub mod airship;
 pub mod plane;
 pub mod record;
+pub mod roll;
 #[cfg(test)]
 mod tests;
 
@@ -62,7 +63,10 @@ impl PlanePart {
     /// The body: cockpit, fuselage, engines, masts, fins.
     pub fn core(self) -> bool {
         use PlanePart::*;
-        matches!(self, Cockpit | Fuselage | PropEngine | Jet | RotorMast | Fin | TailRotor)
+        matches!(
+            self,
+            Cockpit | Fuselage | PropEngine | Jet | RotorMast | Fin | TailRotor
+        )
     }
 
     /// What hangs on the body or a wing: gear, floats, tanks, pods.
@@ -155,6 +159,9 @@ pub struct AirshipPartSpec {
 pub struct PresetRows {
     pub id: String,
     pub rows: Vec<String>,
+    /// The page's livery for it.
+    #[serde(default)]
+    pub livery: Option<record::Livery>,
 }
 
 #[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
@@ -275,7 +282,10 @@ fn parse_rows<P: Ord + Copy>(
     what: &str,
 ) -> Result<Grid<P>, String> {
     if rows.len() as i32 != height {
-        return Err(format!("aircraft.ron: {what} has {} rows, not {height}", rows.len()));
+        return Err(format!(
+            "aircraft.ron: {what} has {} rows, not {height}",
+            rows.len()
+        ));
     }
     let mut grid = Grid::default();
     for (y, row) in rows.iter().enumerate() {
@@ -286,7 +296,8 @@ fn parse_rows<P: Ord + Copy>(
             if c == '.' {
                 continue;
             }
-            let p = glyph(c).ok_or_else(|| format!("aircraft.ron: {what} has unknown glyph {c:?}"))?;
+            let p =
+                glyph(c).ok_or_else(|| format!("aircraft.ron: {what} has unknown glyph {c:?}"))?;
             grid.cells.insert((x as i32, y as i32), p);
         }
     }
@@ -305,14 +316,18 @@ impl AircraftConfig {
         for part in PlanePart::ALL {
             let n = p.parts.iter().filter(|s| s.part == part).count();
             if n != 1 {
-                return Err(format!("aircraft.ron: {part:?} is named {n} times, not once"));
+                return Err(format!(
+                    "aircraft.ron: {part:?} is named {n} times, not once"
+                ));
             }
         }
         let a = &self.airship;
         for part in AirshipPart::ALL {
             let n = a.parts.iter().filter(|s| s.part == part).count();
             if n != 1 {
-                return Err(format!("aircraft.ron: {part:?} is named {n} times, not once"));
+                return Err(format!(
+                    "aircraft.ron: {part:?} is named {n} times, not once"
+                ));
             }
         }
         let mut goods: Vec<&str> = p.parts.iter().map(|s| s.good.as_str()).collect();
@@ -324,20 +339,44 @@ impl AircraftConfig {
             return Err("aircraft.ron: a good names two parts".into());
         }
         for (i, s) in p.parts.iter().enumerate() {
-            let v = [s.kg, s.power_kw, s.efficiency, s.fuel_kg_per_kwh, s.rotor_m, s.wing_m2, s.fuel_kg, s.hold_kg];
+            let v = [
+                s.kg,
+                s.power_kw,
+                s.efficiency,
+                s.fuel_kg_per_kwh,
+                s.rotor_m,
+                s.wing_m2,
+                s.fuel_kg,
+                s.hold_kg,
+            ];
             if v.iter().any(|x| !(x.is_finite() && *x >= 0.0)) {
-                return Err(format!("aircraft.ron: {:?} has a negative or non-finite number", s.part));
+                return Err(format!(
+                    "aircraft.ron: {:?} has a negative or non-finite number",
+                    s.part
+                ));
             }
             if s.glyph == '.' || p.parts[..i].iter().any(|o| o.glyph == s.glyph) {
-                return Err(format!("aircraft.ron: plane glyph {:?} is '.' or used twice", s.glyph));
+                return Err(format!(
+                    "aircraft.ron: plane glyph {:?} is '.' or used twice",
+                    s.glyph
+                ));
             }
         }
         for (i, s) in a.parts.iter().enumerate() {
-            if ![s.kg, s.power_kw, s.water_kg].iter().all(|x| x.is_finite() && *x >= 0.0) {
-                return Err(format!("aircraft.ron: {:?} has a negative or non-finite number", s.part));
+            if ![s.kg, s.power_kw, s.water_kg]
+                .iter()
+                .all(|x| x.is_finite() && *x >= 0.0)
+            {
+                return Err(format!(
+                    "aircraft.ron: {:?} has a negative or non-finite number",
+                    s.part
+                ));
             }
             if s.glyph == '.' || a.parts[..i].iter().any(|o| o.glyph == s.glyph) {
-                return Err(format!("aircraft.ron: airship glyph {:?} is '.' or used twice", s.glyph));
+                return Err(format!(
+                    "aircraft.ron: airship glyph {:?} is '.' or used twice",
+                    s.glyph
+                ));
             }
         }
         let positive = [
@@ -354,7 +393,9 @@ impl AircraftConfig {
             a.door_height_m,
             a.cell_m,
         ];
-        if positive.iter().any(|x| !(x.is_finite() && *x > 0.0)) || !(a.gas_fill > 0.0 && a.gas_fill < 1.0) {
+        if positive.iter().any(|x| !(x.is_finite() && *x > 0.0))
+            || !(a.gas_fill > 0.0 && a.gas_fill < 1.0)
+        {
             return Err("aircraft.ron: every size and density must be above zero".into());
         }
         if p.mid < 0 || p.mid >= p.rows || a.mid < 0 || a.mid >= a.rows {
@@ -362,6 +403,10 @@ impl AircraftConfig {
         }
         for preset in &p.presets {
             self.plane_preset_of(preset)?;
+            if let Some(l) = &preset.livery {
+                l.validate()
+                    .map_err(|e| format!("aircraft.ron: {}: {e}", preset.id))?;
+            }
         }
         for preset in &a.presets {
             self.airship_preset_of(preset)?;
@@ -387,16 +432,34 @@ impl AircraftConfig {
 
     /// The plane part a good is, if any.
     pub fn plane_part_of_good(&self, good: &str) -> Option<PlanePart> {
-        self.plane.parts.iter().find(|s| s.good == good).map(|s| s.part)
+        self.plane
+            .parts
+            .iter()
+            .find(|s| s.good == good)
+            .map(|s| s.part)
     }
 
     pub fn airship_part_of_good(&self, good: &str) -> Option<AirshipPart> {
-        self.airship.parts.iter().find(|s| s.good == good).map(|s| s.part)
+        self.airship
+            .parts
+            .iter()
+            .find(|s| s.good == good)
+            .map(|s| s.part)
     }
 
     pub fn plane_preset(&self, id: &str) -> Option<PlaneDesign> {
         let p = self.plane.presets.iter().find(|p| p.id == id)?;
         self.plane_preset_of(p).ok()
+    }
+
+    /// A plane preset's livery as the page paints it, else the default.
+    pub fn plane_livery(&self, id: &str) -> record::Livery {
+        self.plane
+            .presets
+            .iter()
+            .find(|p| p.id == id)
+            .and_then(|p| p.livery.clone())
+            .unwrap_or_default()
     }
 
     pub fn airship_preset(&self, id: &str) -> Option<AirshipDesign> {
