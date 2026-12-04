@@ -4154,7 +4154,8 @@ also needs Fire and is a trunk leaf.
       up off the roll still lying (s 0.08-0.30), swings them upright over
       s 0.22-0.44 while turning them from the roll's line to face the
       camera's side, then lifts them. Test:
-      `the_sleeper_tips_upright_without_a_jump` (no step in the drawn
+      `the_sleeper_tips_upright_without_a_jump` and
+      `the_beam_tips_the_sleeper_up_smoothly` (no step in the drawn
       middle or the lie between frames).
     - *The dialog bar*: section 38 raised the letters to 40 UI units
       (80 px at 1080p), and the bar is as tall as its line's rows, so it

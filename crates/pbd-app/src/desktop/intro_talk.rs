@@ -235,12 +235,16 @@ const MARGIN_PCT: f32 = 4.0;
 /// and a little air, no more.
 const PAD: f32 = 10.0;
 
-/// The bar's letters, VT323 at this size in UI units (design 38; readable
-/// at 1080p, where the UI scale is 2).
-const TEXT_PT: f32 = 40.0;
+/// The bar's letters, VT323 at this size in UI units (design 44: 40 made
+/// the bar cover half the screen; 1080p has a UI scale of 2).
+const TEXT_PT: f32 = 22.0;
+
+/// The bar's one height, UI units: the name and three rows at VT323's line
+/// height, and the padding, so it never changes size between lines.
+const BAR_H: f32 = TEXT_PT * 1.2 * 4.0 + 2.0 * PAD + 4.0;
 
 /// The bar: low across the bottom of the screen (M41's: 4% from the sides
-/// and the bottom), the stone frame, as tall as its line's rows, hidden
+/// and the bottom), the stone frame, one height for every line, hidden
 /// until a line is said.
 pub fn spawn_bar(commands: &mut Commands, kit: &UiKit) -> Entity {
     commands
@@ -262,6 +266,7 @@ pub fn spawn_bar(commands: &mut Commands, kit: &UiKit) -> Entity {
                 .spawn(super::menu::framed(kit, Set::Stone, 0.0))
                 .insert(Node {
                     width: Val::Percent(100.0),
+                    height: px_val(BAR_H),
                     padding: UiRect::axes(px_val(PAD + 4.0), px_val(PAD)),
                     flex_direction: FlexDirection::Column,
                     row_gap: px_val(1.0),

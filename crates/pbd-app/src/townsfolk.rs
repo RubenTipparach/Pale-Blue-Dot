@@ -160,6 +160,10 @@ pub enum Posture {
     /// On a bed whose mattress is this high, m; laid from where they are
     /// driven (the pillow) along their forward.
     Lie { top_m: f32 },
+    /// Between lying and standing (`intro-cutscene` design 44): `lie` 1
+    /// is drawn exactly as [`Posture::Lie`] from where they are driven, 0
+    /// standing there; between, the figure swings about its middle.
+    Tip { lie: f32, top_m: f32 },
 }
 
 /// A walk under way: its route, when it set out on the town clock, and
@@ -947,6 +951,49 @@ fn card_expression(chosen: Expression, talking: bool, asleep: bool) -> Expressio
 /// shows it and `card` the far card's share ([`FaceLod`]): the face's
 /// pieces while the card is not whole, the card while it shows at all,
 /// everything else as posed.
+/// Where a [`Posture::Tip`] figure's feet are and how it is turned:
+/// lying (`lie` 1) as [`Posture::Lie`] lays it from `at` (the pillow) along
+/// `forward`, standing (0) at `at` turned `stand`, and between, its middle
+/// moved and its turn slerped, so nothing jumps.
+fn tipped(
+    at: DVec3,
+    centre: DVec3,
+    forward: DVec3,
+    stand: Quat,
+    height: f64,
+    lie: f32,
+    top_m: f32,
+) -> (DVec3, Quat) {
+    let up = up_of(at - centre);
+    let along = (forward - up * forward.dot(up))
+        .try_normalize()
+        .unwrap_or(DVec3::X);
+    let head = -along;
+    let x = head.cross(up);
+    let lay = Quat::from_mat3(&Mat3::from_cols(x.as_vec3(), head.as_vec3(), up.as_vec3()));
+    let lie = lie.clamp(0.0, 1.0);
+    let lying_mid = at + along * (height * 0.5 - 0.12) + up * f64::from(top_m + 0.1);
+    let standing_mid = at + up * (height * 0.5);
+    let mid = standing_mid.lerp(lying_mid, f64::from(lie));
+    let rot = stand.slerp(lay, lie).normalize();
+    let feet = mid - (rot * Vec3::Y).as_dvec3() * (height * 0.5);
+    (feet, rot)
+}
+
+/// A figure's fade one frame on toward `to` (0 or 1): held there once it
+/// arrives, so a whole figure is never faded (`intro-cutscene` design 44:
+/// at `shown == to == 1` it was faded 2% every other frame and blinked).
+fn fade_toward(shown: f32, to: f32, dt: f32) -> f32 {
+    let step = dt / FADE_S;
+    if to > shown {
+        (shown + step).min(to)
+    } else if to < shown {
+        (shown - step).max(to)
+    } else {
+        shown
+    }
+}
+
 fn part_drawn(k: usize, posed: bool, card: f32) -> bool {
     match k {
         6..=26 => posed && card < 1.0,
@@ -1643,11 +1690,7 @@ fn step(
                 .find(|l| l.person.id == id)
         });
         let to = if live.is_some() { 1.0 } else { 0.0 };
-        slot.shown = if to > slot.shown {
-            (slot.shown + dt / FADE_S).min(1.0)
-        } else {
-            (slot.shown - dt / FADE_S).max(0.0)
-        };
+        slot.shown = fade_toward(slot.shown, to, dt);
         if let Ok(mut v) = visibility.get_mut(slot.root) {
             let want = if slot.shown > 0.0 {
                 Visibility::Visible
@@ -1703,7 +1746,7 @@ fn step(
             }
             // The hips on the seat, where they are driven.
             Some(Posture::Ride(_)) => Doing::Sitting(slot.figure.leg_len),
-            Some(Posture::Lie { .. }) => Doing::Lying,
+            Some(Posture::Lie { .. } | Posture::Tip { .. }) => Doing::Lying,
             None if l.placed.walking => Doing::Walking(l.person.pace().unwrap_or(1.0)),
             None => match l.person.work() {
                 Some(Work::Hammer) => Doing::Hammering,
@@ -1738,6 +1781,18 @@ fn step(
                 let height = f64::from(slot.figure.height_m());
                 let feet = l.placed.feet + along * (height - 0.12) + up * f64::from(top_m + 0.1);
                 (feet, lay)
+            }
+            Some(Posture::Tip { lie, top_m }) => {
+                let height = f64::from(slot.figure.height_m());
+                tipped(
+                    l.placed.feet,
+                    l.centre,
+                    l.placed.forward,
+                    rot,
+                    height,
+                    lie,
+                    top_m,
+                )
             }
             _ => (l.placed.feet, rot),
         };

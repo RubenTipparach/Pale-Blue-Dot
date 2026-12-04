@@ -1255,13 +1255,20 @@ pub fn stage_people(
             folk.set_expression(id, pbd_core::townsfolk::face::Expression::Sleepy, 0.5);
             was.0 = true;
         }
-        (Some(_), Some(Sleeper::Lifted { feet, forward })) => {
+        (Some(_), Some(Sleeper::Lifted { feet, forward, lie })) => {
             let me = look.as_deref().map(|l| l.0);
             let id = pbd_app::townsfolk::player_id(SLEEPER);
-            if folk.resting(id).is_some() {
-                folk.stand(id);
-            }
             folk.visit(SLEEPER, feet, forward, false, me, 0);
+            // swung from lying to upright about the middle (design 44)
+            folk.rest(
+                id,
+                feet,
+                forward,
+                pbd_app::townsfolk::Posture::Tip {
+                    lie: lie as f32,
+                    top_m: 0.06,
+                },
+            );
             folk.set_expression(id, pbd_core::townsfolk::face::Expression::Surprised, 0.5);
             was.0 = true;
         }

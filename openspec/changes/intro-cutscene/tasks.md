@@ -485,11 +485,11 @@ now." Written up in the design before code.
 
 ## 44. The sleeper's blinks and tip, the dialog bar's size (design 44)
 
-- [ ] 44.1 A whole figure is never faded: `shown` held at its target;
+- [x] 44.1 A whole figure is never faded: `shown` held at its target;
   `a_whole_figure_stays_whole`.
-- [ ] 44.2 The beam tips the sleeper upright from lying, no snap;
+- [x] 44.2 The beam tips the sleeper upright from lying, no snap;
   `the_sleeper_tips_upright_without_a_jump`.
-- [ ] 44.3 The dialog bar at 22 units and one fixed height.
+- [x] 44.3 The dialog bar at 22 units and one fixed height.
 - [ ] 44.4 Frame-by-frame scan of the camp, the beam and the morning in
   a new full take: no frame without the sleeper; the full take on Drive.
 

@@ -120,8 +120,14 @@ impl Camp {
 pub enum Sleeper {
     /// Lying on the bedroll.
     Lying,
-    /// Lifted up the beam: the feet, planet frame, and the way they face.
-    Lifted { feet: DVec3, forward: DVec3 },
+    /// Lifted up the beam: where they are driven (planet frame: the
+    /// pillow's point while lying, the feet once upright), the way they
+    /// face, and how far they still lie (1 lying, 0 upright; design 44).
+    Lifted {
+        feet: DVec3,
+        forward: DVec3,
+        lie: f64,
+    },
     /// Not drawn: in first person, or aboard.
     Gone,
 }
@@ -140,6 +146,14 @@ pub struct Frame {
     pub cabin: bool,
     /// The white flash over the screen, 0..1.
     pub flash: f64,
+}
+
+/// `from` turned about `up` toward `to` by `k` (0..1), the short way.
+fn turned(from: DVec3, to: DVec3, up: DVec3, k: f64) -> DVec3 {
+    let flat = |v: DVec3| (v - up * v.dot(up)).normalize_or(from);
+    let (a, b) = (flat(from), flat(to));
+    let angle = a.cross(b).dot(up).atan2(a.dot(b));
+    DQuat::from_axis_angle(up, angle * k) * a
 }
 
 /// The opening at time `t` (s from the cutscene's start, under
@@ -172,15 +186,24 @@ pub fn frame(camp: &Camp, t: f64) -> Frame {
         // turning; then into their eyes, looking up into the lit well.
         let s = (t - BEAM_AT) / BEAM_S;
         let on = ease(s / 0.08);
+        // Floated up off the roll still lying, swung upright about the
+        // middle, then turned and lifted (design 44: no snap upright).
         let slip = ease((s - 0.08) / 0.22);
+        let tip = ease((s - 0.22) / 0.22);
         let turn = ease((s - 0.2) / 0.22);
         let lift = ease((s - 0.34) / 0.58);
         let under = camp.at(DVec3::new(0.0, 0.0, 0.0));
         let start = camp.pillow + camp.lying * 0.8;
         let ground = start.lerp(under, turn);
         let rise = slip * 0.9 + lift * (HOVER.y - 1.0 - 0.9);
-        let feet = ground + up * rise;
-        let forward = DQuat::from_axis_angle(up, lift * 2.2) * camp.x;
+        let standing = ground + up * rise;
+        let floating = camp.pillow + up * (slip * 0.9);
+        let feet = floating.lerp(standing, tip);
+        // facing down the roll while they tip (the swing is about their
+        // side), then turned to the lift's spin
+        let spin = ((s - 0.44) / 0.48).clamp(0.0, 1.0);
+        let face = DQuat::from_axis_angle(up, lift * 2.2) * camp.x;
+        let forward = turned(camp.lying, face, up, ease(spin));
         let third = camp.at(camp.third);
         let look3 = camp.at(DVec3::new(0.0, 6.2 + lift * 3.0, 0.0));
         let head = feet + up * 1.5;
@@ -201,10 +224,14 @@ pub fn frame(camp: &Camp, t: f64) -> Frame {
             saucer: Some((hover, camp.turn())),
             beam: (on, HOVER.y - 0.7),
             sleeper: if k < 0.9 {
-                if s < 0.2 {
+                if s < 0.08 {
                     Sleeper::Lying
                 } else {
-                    Sleeper::Lifted { feet, forward }
+                    Sleeper::Lifted {
+                        feet,
+                        forward,
+                        lie: 1.0 - tip,
+                    }
                 }
             } else {
                 Sleeper::Gone
@@ -452,6 +479,34 @@ mod tests {
         let hover = camp.at(HOVER);
         assert!((hover.length() - (camp.origin.length() + 0.9 + 13.0)).abs() < 1e-6);
         assert!(frame(&camp, ABOARD_AT + 1.0).cabin);
+    }
+
+    /// The beam takes the sleeper from the roll as they lie, tips them
+    /// upright and lifts them, never stepping (design 44: no snap).
+    #[test]
+    fn the_beam_tips_the_sleeper_up_smoothly() {
+        let camp = camp();
+        let mut was: Option<(DVec3, DVec3, f64)> = None;
+        let mut t = BEAM_AT;
+        while t < ABOARD_AT {
+            if let Sleeper::Lifted { feet, forward, lie } = frame(&camp, t).sleeper {
+                match was {
+                    None => {
+                        assert!((feet - camp.pillow).length() < 0.02);
+                        assert!(forward.dot(camp.lying) > 0.9999);
+                        assert!(lie > 0.999);
+                    }
+                    Some((f, w, l)) => {
+                        assert!((feet - f).length() < 0.1, "a step at {t}");
+                        assert!(forward.dot(w) > 0.995, "a turn at {t}");
+                        assert!(lie <= l && l - lie < 0.02, "the lie at {t}");
+                    }
+                }
+                was = Some((feet, forward, lie));
+            }
+            t += 1.0 / 60.0;
+        }
+        assert_eq!(was.map(|w| w.2), Some(0.0));
     }
 
     /// The saucer leaving in the morning only climbs as seen from the
