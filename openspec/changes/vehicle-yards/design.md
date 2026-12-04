@@ -1497,3 +1497,24 @@ screenshots); how it looks and plays is the desktop session's (11.5).
     it, because the dry run routes over it by step-ups. The act walks onto
     each base and runs `Pillar(k)`. A step not done in 180 s is BOT_STUCK
     with its diagnosis, never a fallback.
+- **run82: the walk, not the plan (2026-12-04).** With zero dry-run
+  failures the bot still stalled on step 2, the gate. `BOT_STUCK step=2
+  ... detector=no-change ... not standing after 180 s`. The act walked with
+  the showcase's general `walk_to`, which plans its own legs and tunnels
+  ("digging through toward the goal"). It never took the drop into the
+  basin that the dry run had routed.
+  - **Fix.** The act walks the dry run's own route. Each piece step carries
+    the stand the dry run chose (`dry::stands`). The act asks
+    `dry::walk_path` for the route from its feet's block to that stand, on
+    the world as it is: walks, steps up of one with a jump, and drops. It
+    steers block by block and routes again only when off the route.
+  - No route is `BOT_STUCK ... detector=no-route`, never a tunnel.
+- **run84: water in the route model.** The bot spawned swimming in the sea
+  beside the yard. Its route dropped "through" the sea to the floor at 138,
+  which a swimmer cannot do, so it pressed W against the bank and stayed.
+  Water (a column's water block, as `feet_wet` reads it) now
+  floats the walker: a block at a water surface is
+  standable, and a drop through water is a dive (looking down and swimming;
+  run86: the basin is flooded, so the gate is struck from its floor under
+  water). Climbing out onto a bank is
+  the step-up move, with its jump.

@@ -4013,6 +4013,14 @@ pub fn drive(
         out.work_right = sight.screen == Screen::Playing && work_right(&sight, out.strike);
         bot.surface(&sight, Some(&act), &mut out);
         bot.unstick_watch(&sight, Some(&act), &mut out);
+        // MEASUREMENT (run87: the Build act's route walk never moved the
+        // bot): what the act's intent is after the watches.
+        if (bot.act_s % 2.0) < sight.dt * 1.5 {
+            info!(
+                "BOT_INTENT held {:?} look {:?} taps {:?} screen {:?}",
+                out.held, out.look, out.taps, sight.screen
+            );
+        }
         apply(bot, &mut hands, &w, &mut pending, out);
         return;
     }

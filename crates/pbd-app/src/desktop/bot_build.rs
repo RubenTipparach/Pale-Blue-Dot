@@ -31,6 +31,8 @@ pub struct Run {
     pub done: bool,
     /// The plan's step the run is on, and since when, s.
     pub at: (usize, f32),
+    /// The dry run's stand for each piece step.
+    pub stands: BTreeMap<usize, pbd_core::bot_plan::dry::Block>,
 }
 
 pub static RUN: Mutex<Run> = Mutex::new(Run {
@@ -39,7 +41,16 @@ pub static RUN: Mutex<Run> = Mutex::new(Run {
     stall: None,
     done: false,
     at: (0, 0.0),
+    stands: BTreeMap::new(),
 });
+
+/// The dry run's stand for the step in hand: where the act walks, by the
+/// planned route, before it strikes.
+static STAND_BLOCK: Mutex<Option<pbd_core::bot_plan::dry::Block>> = Mutex::new(None);
+
+pub fn plan_stand_block() -> Option<pbd_core::bot_plan::dry::Block> {
+    STAND_BLOCK.lock().ok().and_then(|n| *n)
+}
 
 /// The plan's next piece: where it stands and whether it is dug, for the
 /// site's tick the bot's act walks to and strikes.
@@ -292,6 +303,9 @@ pub fn plan_and_watch(
                     super::digging::material_of(fine, &save, (c, usize::from(l)))
                         .map(|m| m != Material::Air && !m.is_water())
                 };
+                let water = |(c, l): pbd_core::bot_plan::dry::Block| {
+                    crate::desktop::digging::material_of(fine, &save, (c, usize::from(l))).is_some_and(|m| m.is_water())
+                };
                 let across = |a: u32, b: u32| match (
                     pbd_core::roads::centre(a),
                     pbd_core::roads::centre(b),
@@ -301,6 +315,7 @@ pub fn plan_and_watch(
                 };
                 let world = pbd_core::bot_plan::dry::World {
                     solid: &solid,
+                    water: &water,
                     neighbours: &pbd_core::roads::neighbours,
                     across_m: &across,
                     reach_m: data.tun.reach_m,
@@ -315,6 +330,8 @@ pub fn plan_and_watch(
                     &world,
                 );
                 info!("BOT_PLAN {stairs} scaffold stairs planned");
+                run.stands =
+                    pbd_core::bot_plan::dry::stands(&plan, &pieces, &builds.pieces, None, &world);
                 pbd_core::bot_plan::dry::dry_run(&plan, &pieces, &builds.pieces, None, &world)
             }
             None => vec![pbd_core::bot_plan::dry::Failure {
@@ -466,6 +483,9 @@ pub fn plan_and_watch(
     set_next(at.map(|a| (a, dug)));
     if let Ok(mut st) = STAND.lock() {
         *st = piece.and_then(stand_of);
+    }
+    if let Ok(mut st) = STAND_BLOCK.lock() {
+        *st = run.stands.get(&step.n).copied();
     }
     if run.at.0 != step.n {
         at_stand(false);

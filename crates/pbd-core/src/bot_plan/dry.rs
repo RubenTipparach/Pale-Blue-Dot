@@ -24,6 +24,9 @@ pub struct World<'a> {
     /// Whether a block is solid ground now (`None`: not loaded, read as
     /// solid).
     pub solid: &'a dyn Fn(Block) -> Option<bool>,
+    /// Whether a block is water: a swimmer floats at its top and never
+    /// drops through it.
+    pub water: &'a dyn Fn(Block) -> bool,
     /// A cell's neighbours.
     pub neighbours: &'a dyn Fn(u32) -> Vec<u32>,
     /// The ground distance between two neighbouring cells' centres, m.
@@ -59,7 +62,12 @@ impl Sim<'_, '_> {
 
     /// Feet at `b`: open there and over the head, ground under it.
     fn standable(&self, b: Block) -> bool {
-        b.1 > 0 && self.open(b) && self.open((b.0, b.1 + 1)) && !self.open((b.0, b.1 - 1))
+        let wet = |b: Block| !self.dug.contains(&b) && (self.world.water)(b);
+        // Ground under the feet, or water under them (swimming at its top).
+        b.1 > 0
+            && self.open(b)
+            && self.open((b.0, b.1 + 1))
+            && (!self.open((b.0, b.1 - 1)) || wet((b.0, b.1 - 1)) || wet(b))
     }
 
     /// Where F can be pressed on the piece at `at` from: the feet's block.
@@ -177,13 +185,20 @@ impl Sim<'_, '_> {
 
 /// One pass over the plan: every failing step, and the first "no route"
 /// as (step index, from, the stands it could not reach).
+type Pass = (
+    Vec<Failure>,
+    Option<(usize, Block, Vec<Block>)>,
+    BTreeMap<usize, Block>,
+);
+
 fn pass(
     plan: &Plan,
     pieces: &[Piece],
     built: &BTreeMap<u64, Piece>,
     start: Option<Block>,
     world: &World,
-) -> (Vec<Failure>, Option<(usize, Block, Vec<Block>)>) {
+) -> Pass {
+    let mut stand_at = BTreeMap::new();
     let by_id: BTreeMap<u64, &Piece> = pieces.iter().map(|p| (p.id(), p)).collect();
     let mut area: BTreeSet<u32> = pieces.iter().flat_map(|p| p.shape.cells()).collect();
     for _ in 0..ROUTE_RINGS {
@@ -226,6 +241,7 @@ fn pass(
                 sim.placed.insert((cell, l));
             }
             last = Some((cell, top));
+            stand_at.insert(s.n, (cell, from));
             continue;
         }
         let (id, dug) = match s.act {
@@ -290,6 +306,9 @@ fn pass(
                 None => last = Some(stands[0]),
             }
         }
+        if let Some(l) = last {
+            stand_at.insert(s.n, l);
+        }
         if dug {
             sim.dug.insert(at);
         }
@@ -297,7 +316,58 @@ fn pass(
             built.insert(p.id(), p.clone());
         }
     }
-    (out, first_unrouted)
+    (out, first_unrouted, stand_at)
+}
+
+/// The stand the dry run chose for each piece step, by step number: where
+/// the act walks before it strikes.
+pub fn stands(
+    plan: &Plan,
+    pieces: &[Piece],
+    built: &BTreeMap<u64, Piece>,
+    start: Option<Block>,
+    world: &World,
+) -> BTreeMap<usize, Block> {
+    pass(plan, pieces, built, start, world).2
+}
+
+/// The walk from `from` to `to` on the world as it is now, block by block
+/// (walks, steps up of one, drops), within `rings` of `near`'s cells.
+pub fn walk_path(world: &World, from: Block, to: Block, near: &[u32], rings: usize) -> Option<Vec<Block>> {
+    let mut area: BTreeSet<u32> = near.iter().copied().collect();
+    area.insert(from.0);
+    area.insert(to.0);
+    for _ in 0..rings {
+        let ring: Vec<u32> = area.iter().flat_map(|&c| (world.neighbours)(c)).collect();
+        area.extend(ring);
+    }
+    let sim = Sim {
+        world,
+        dug: BTreeSet::new(),
+        placed: BTreeSet::new(),
+    };
+    let mut parent: BTreeMap<Block, Block> = BTreeMap::new();
+    let mut queue = VecDeque::from([from]);
+    parent.insert(from, from);
+    while let Some(b) = queue.pop_front() {
+        if b == to {
+            let mut path = vec![b];
+            let mut at = b;
+            while at != from {
+                at = parent[&at];
+                path.push(at);
+            }
+            path.reverse();
+            return Some(path);
+        }
+        for n in sim.moves(b, &area) {
+            if let std::collections::btree_map::Entry::Vacant(e) = parent.entry(n) {
+                e.insert(b);
+                queue.push_back(n);
+            }
+        }
+    }
+    None
 }
 
 /// Every failing step of `plan` for a site of `pieces`, from `built`, with
@@ -325,7 +395,7 @@ pub fn plan_climbs(
 ) -> usize {
     let mut stairs = 0;
     for _ in 0..8 {
-        let (_, first) = pass(plan, pieces, built, start, world);
+        let (_, first, _) = pass(plan, pieces, built, start, world);
         let Some((i, from, stands)) = first else {
             break;
         };
