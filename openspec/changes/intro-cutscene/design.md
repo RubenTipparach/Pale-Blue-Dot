@@ -4351,6 +4351,85 @@ also needs Fire and is a trunk leaf.
       after, as one contact sheet, frame by frame through the stretch; no
       video.
 
+48. **The beam over the water at the pee break (owner, 2026-12-04, on the
+    final take: "light cone not rendering over water").** At Sequoia's pee
+    break Quo stands on the beach at the water's edge in the saucer's beam;
+    seen from above, the cone and its lit pool show over the sand and stop
+    at the waterline, as if the sea were drawn over them.
+    - *Measured* (the Mac, the `fast` build, `PBD_INTRO_FROM=76`, stills
+      every 0.5 s from 84 to 94 s, 1600 x 900 points). The take's frame:
+      the beach, the sun the game starts a fresh world with, "the water
+      0.0 m under his feet". A measurement line (`PBD_TRACE_BEAM=1`,
+      `BEAM_TRACE`, four times a second while the beam is on) gives the
+      geometry while Quo is down (85.5 to 92 s): the beam 26.45 m long,
+      the eye 18.45 m down it and 6.6 to 6.8 m off its axis (its radius
+      there 2.43 m), so outside the cone, looking 0.66 along it (down and
+      across), core brightness 0.128, pool 0.176. From outside the cone the
+      beam is drawn on its near faces, which lie over the sea for most of
+      their length. In every still from 86 to 92 s nothing of the cone
+      shows over the water, and the warm pool round his feet stops at the
+      waterline. In numbers (luma of 255, the column over the sea above
+      Quo against the water either side, at 88, 89, 90 and 91 s): +6, +9,
+      +9 and +5 before, the sea's own pattern; +14, +16, +19 and +17 with
+      the fix below, the beam's light.
+    - *The cause.* The beam (`beam.wgsl`, design 23v) is drawn additive in
+      the main pass and writes no depth. The water is not in the main
+      pass: the water's node (`planet_water`, after `EndMainPass`) draws the
+      sea's sheet over the finished scene, depth-tested against it, and the
+      sheet's colour REPLACES the scene's (`water_cover` is one wherever the
+      scene's depth is behind the surface). What it keeps of the scene is
+      only what it sees through itself: refracted (an offset sample),
+      absorbed over the path to the sea floor, and mixed under the
+      reflection by the Fresnel term. The beam's faces stand in the air
+      over the water, but the scene behind them is the sea floor, so the
+      sheet drew over the beam's light as if it lay on the sea floor; over
+      the sand the ground is nearer than any water and the beam stays.
+      The pool is the same: a disc 0.15 m over the sand's top, over the
+      water it is in the air in front of the sea floor and is covered the
+      same way. Nothing in the land's lighting is the beam's at the pee
+      break (the light field's lights for the beam, design 23v, are only
+      the camp's, `intro::lights`), so the land's pool is that disc alone.
+      The same would happen to any light drawn without depth over water;
+      the held glow met it before and is laid back over the water by the
+      sheet (`carried_light::HeldGlow`, "The held glow over water").
+    - *The fix, the held glow's way.*
+      - The beam's maths moves into one module, `shaders/beam_light.wgsl`
+        (`#import pbd::beam`): the cone's haze (`beam_haze`), its motes
+        (`beam_dust`, design 37, with the screen and the clock it is drawn
+        on passed in, and a distance to stop at), where a ray first meets
+        the cone (`beam_entry`, the faces' sides and their ends) and the
+        pool's glow at a point (`beam_pool_at`). `beam.wgsl` calls it and
+        draws as before (its own look unchanged: the camp's beam before and
+        after differs by 0.6 of 255 on average, the motes' timing).
+      - The beam's pieces as drawn this frame (render space, after the
+        transforms are propagated, its brightness from the material the
+        cutscene sets) go into a resource, `light_shaft::LightShaft`,
+        extracted to the render world; the water takes them into its view
+        uniform in the body frame (ten lanes, `beam`), all zero when no
+        beam is drawn, so the sheet costs one uniform branch then.
+      - Seen from above the water, the sheet takes the beam's light out of
+        the scene it sees through itself (the main pass's light along the
+        refracted pixel's ray, where its faces or the pool's disc are
+        nearer than what is drawn there), and lays the beam over itself
+        whole: the cone's light where the ray meets the cone before the
+        surface, its motes up to the surface, and the pool's glow at the
+        surface point, so the lit pool lies on the water as on the sand.
+        Unfogged, as the main pass draws it. Seen from under the water,
+        nothing changes.
+    - *Recommendation taken (ask only with screenshots).* The light stops
+      at the surface: the beam is not carried into the water (no lit cone
+      under the surface, no light on the sea floor). The sea there is a
+      metre or two deep and seen from above; a shaft under the water is a
+      new look, for the owner to ask for.
+    - *Checks.* `the_lanes_are_in_the_body_frame` and
+      `no_shaft_hands_the_water_nothing` (`light_shaft`); the module
+      validates on its own (`the_beam_light_module_compiles`), and
+      `beam.wgsl` and `water.wgsl` with it spliced in
+      (`beam_shader_parses`, the water shader's entry points); the water's
+      uniform size test counts the ten lanes. Stills before and after at
+      the same cutscene times, frame by frame through the pee break, in
+      `docs/screenshots/intro-cutscene-48/`.
+
 ## Open questions (recommendations taken, ask only with screenshots)
 
 - Bedroll recipe: 6 fibre (recommended) or fibre and a hide.

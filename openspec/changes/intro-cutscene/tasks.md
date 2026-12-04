@@ -521,3 +521,19 @@ now." Written up in the design before code.
   after, as one contact sheet.
 - [ ] 47.3 The frame cost on the pass, old and new interleaved.
 - [ ] 47.4 The owner's look at it.
+
+## 48. The beam over the water at the pee break (design 48)
+
+- [ ] 48.1 The beam's maths in one module (`shaders/beam_light.wgsl`,
+  `pbd::beam`), `beam.wgsl` drawing from it unchanged; the module, the
+  beam and the water validate with it.
+- [ ] 48.2 The beam as drawn handed to the water (`light_shaft::LightShaft`,
+  the intro's `shaft_over_water`), into the water's view in the body frame;
+  `the_lanes_are_in_the_body_frame`, `no_shaft_hands_the_water_nothing`.
+- [ ] 48.3 The sheet takes the beam out of what it sees through itself and
+  lays the cone, its motes and the pool's glow over the water.
+- [ ] 48.4 Stills before and after at the same cutscene times, frame by
+  frame through the pee break, and the camp's beam unchanged
+  (`docs/screenshots/intro-cutscene-48/`: every 0.5 s from 84 to 94 s in
+  two sheets, 89 s large, the camp at 11 and 14 s).
+- [ ] 48.5 The owner's look at it.
