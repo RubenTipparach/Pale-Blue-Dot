@@ -1862,7 +1862,7 @@ pub fn spawn_hud(mut commands: Commands, kit: Res<UiKit>) {
                 position_type: PositionType::Absolute,
                 top: px(130),
                 right: px(8),
-                padding: UiRect::all(px(8)),
+                padding: kit.panel_padding(Set::Stone),
                 flex_direction: FlexDirection::Column,
                 row_gap: px(2),
                 min_width: px(120),

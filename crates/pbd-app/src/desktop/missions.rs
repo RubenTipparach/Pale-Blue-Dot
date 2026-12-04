@@ -52,6 +52,13 @@ pub struct TrackerHint(pub usize);
 const TRACKER_ROWS: usize = 4;
 /// An icon in the tracker, UI pixels.
 const TRACKER_ICON: f32 = 16.0;
+/// The tracker's widest, native px (`ui-cleanup` design 1.3,
+/// recommendation taken): about forty letters, its lines wrapping inside.
+pub const TRACKER_W: f32 = 200.0;
+/// The check box, drawn at its piece's own 12 x 12.
+const TRACKER_CHECK: f32 = 12.0;
+/// The gap between a row's check, icon and words.
+const TRACKER_GAP: f32 = 4.0;
 
 /// The strip of tabs over the pack and the missions, and what each opens.
 #[derive(Component)]
@@ -77,9 +84,13 @@ pub fn spawn(mut commands: Commands, kit: Res<UiKit>) {
     let row = || Node {
         flex_direction: FlexDirection::Row,
         align_items: AlignItems::Center,
-        column_gap: px(4),
+        column_gap: px(TRACKER_GAP),
         ..default()
     };
+    // The face inside the frame's inset: every line wraps in it.
+    let inner = TRACKER_W - 2.0 * (kit.inset(Set::Stone) + ui_kit::S1);
+    let row_words = inner - TRACKER_CHECK - TRACKER_ICON - 2.0 * TRACKER_GAP;
+    let hint_in = TRACKER_CHECK + TRACKER_ICON + 2.0 * TRACKER_GAP;
     let icon = || {
         (
             ImageNode::default(),
@@ -104,15 +115,12 @@ pub fn spawn(mut commands: Commands, kit: Res<UiKit>) {
                 flex_direction: FlexDirection::Column,
                 align_items: AlignItems::FlexStart,
                 row_gap: px(3),
-                // The frame's bottom edge is thicker than its top, so the
-                // last line (often the dim hint) needs more room under it.
-                padding: UiRect {
-                    left: px(10),
-                    right: px(10),
-                    top: px(8),
-                    bottom: px(13),
-                },
+                // Inside the frame's face, the same on every side
+                // (`ui-cleanup` design 1.3: the moulding is 13 deep all
+                // round).
+                padding: kit.panel_padding(Set::Stone),
                 min_width: px(150),
+                max_width: px(TRACKER_W),
                 ..default()
             },
             Visibility::Hidden,
@@ -124,7 +132,9 @@ pub fn spawn(mut commands: Commands, kit: Res<UiKit>) {
             // should maybe not place an icon in front of it, and make the
             // header bold and appera like a header").
             tracker.spawn((
-                KitText::new(Localized::empty(), ui_kit::RUNE).shadow(ui_kit::INK),
+                KitText::new(Localized::empty(), ui_kit::RUNE)
+                    .shadow(ui_kit::INK)
+                    .wrap(inner),
                 Node {
                     display: Display::None,
                     ..default()
@@ -132,7 +142,9 @@ pub fn spawn(mut commands: Commands, kit: Res<UiKit>) {
                 TrackerPath,
             ));
             tracker.spawn((
-                KitText::new(Localized::empty(), ui_kit::TITLE).outline(ui_kit::INK),
+                KitText::new(Localized::empty(), ui_kit::TITLE)
+                    .outline(ui_kit::INK)
+                    .wrap(inner),
                 TrackerTitle,
             ));
             tracker.spawn((
@@ -149,23 +161,29 @@ pub fn spawn(mut commands: Commands, kit: Res<UiKit>) {
                     r.spawn((
                         kit.whole(Set::Stone, "check-off"),
                         Node {
-                            width: px(9),
-                            height: px(9),
+                            width: px(TRACKER_CHECK),
+                            height: px(TRACKER_CHECK),
+                            flex_shrink: 0.0,
                             ..default()
                         },
                         TrackerCheck(k),
                     ));
                     r.spawn((icon(), TrackerIcon(k)));
                     r.spawn((
-                        KitText::new(Localized::empty(), ui_kit::TEXT).shadow(ui_kit::INK),
+                        KitText::new(Localized::empty(), ui_kit::TEXT)
+                            .shadow(ui_kit::INK)
+                            .wrap(row_words),
                         TrackerText(k),
                     ));
                 });
                 tracker.spawn((
-                    KitText::new(Localized::empty(), ui_kit::TEXT_DIM).shadow(ui_kit::INK),
+                    KitText::new(Localized::empty(), ui_kit::TEXT_DIM)
+                        .shadow(ui_kit::INK)
+                        .wrap(inner - hint_in),
                     Node {
                         display: Display::None,
-                        margin: UiRect::left(px(22)),
+                        // Under its row's words, not its check box.
+                        margin: UiRect::left(px(hint_in)),
                         ..default()
                     },
                     TrackerHint(k),

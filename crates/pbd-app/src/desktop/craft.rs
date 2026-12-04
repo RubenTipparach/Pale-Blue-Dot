@@ -26,7 +26,7 @@ use pbd_app::config::Recipes;
 use pbd_app::fish::ToolSlot;
 use pbd_app::hotbar::{Gained, How};
 use pbd_app::saves::WorldSave;
-use pbd_app::ui_kit::{self, KitText, Plaque, Set, Tooltip, UiKit};
+use pbd_app::ui_kit::{self, KitPiece, KitText, Plaque, Set, Tooltip, UiKit};
 use pbd_app::ui_kit::{Localized, tr};
 use pbd_core::inventory::{Item, Stack, Tier};
 use pbd_core::locale::{caps, tr_with};
@@ -518,7 +518,7 @@ pub fn spawn_pack_craft(
                     ..default()
                 })
                 .with_children(|top| {
-                    super::menu::lintel(top, kit, tr("craft.title"));
+                    super::menu::title_board(top, kit, tr("craft.title"));
                     // Six rows show; a longer list scrolls with the wheel.
                     top.spawn((
                         Node {
@@ -816,27 +816,20 @@ fn spawn_station_bench(
     title: Localized,
     branch: Option<Localized>,
 ) {
-    let (rock, (w, h)) = kit.rock("pack");
+    // As wide as the pack's rock, as tall as its recipes need: the stone
+    // frame grown to fit, never the rock stretched (`ui-cleanup` design
+    // 1.2 D; the workbench's book is twice the rock's height).
+    let (w, _) = kit.slices.rock_panels["pack"];
     let bar = kit.nine(Set::Stone, "bar");
     let fill = kit.whole(Set::Stone, "fill-progress");
     let count = recipes.0.at(station).count();
-    // As tall as its recipes need: a long book (the workbench's) spilled
-    // its last row of wells under the rock's rim. Padding, lintel, branch
-    // line, the grid's rows, the craft row, and the queue's line and bar.
-    let rows = count.div_ceil(10) as f32;
-    let need = 2.0 * 14.0
-        + 22.0
-        + if branch.is_some() { 14.0 } else { 0.0 }
-        + rows * slots::SLOT
-        + slots::SLOT
-        + 40.0;
     layer
         .spawn((
-            rock,
+            kit.nine(Set::Stone, "frame"),
+            KitPiece(Set::Stone.key("frame")),
             Node {
-                width: px(w),
-                height: px((h as f32).max(need)),
-                padding: UiRect::all(px(14)),
+                width: px(w as f32),
+                padding: kit.panel_padding(Set::Stone),
                 flex_direction: FlexDirection::Column,
                 display: Display::None,
                 ..default()

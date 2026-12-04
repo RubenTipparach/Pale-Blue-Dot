@@ -271,7 +271,7 @@ pub fn spawn(
                 .spawn((
                     kit.nine(Set::Stone, "frame"),
                     Node {
-                        padding: UiRect::all(px(12)),
+                        padding: kit.panel_padding(Set::Stone),
                         flex_direction: FlexDirection::Column,
                         ..default()
                     },

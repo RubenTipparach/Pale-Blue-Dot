@@ -1978,7 +1978,7 @@ menu:
   bloom: Bloom
   cancel: CANCEL
   click_key_then_press_new: Click a key, then press the new one. Esc cancels.
-  close: X
+  close: Close
   continue: CONTINUE
   could_not_delete: "could not delete {world}: {error}"
   could_not_make_world: "could not make a world: {error}"
@@ -2501,7 +2501,6 @@ mission_tree:
     walls: "TOWN WALLS"
     wood: WOOD PATH
   branch_label: "{number} · {name}"
-  close: X
   done: DONE
   help: HELP
   needs: NEEDS
@@ -2635,7 +2634,6 @@ planner:
     storeys: Too many storeys
     way_in: No way in
   checks: Checks
-  close: Close
   default_name: "My plan {n}"
   floor: "Floor {n}"
   ground: Ground
@@ -4165,7 +4163,6 @@ town_growth:
     placed: "{placed}/{pieces} built"
     gives: "Gives: {gives}"
     pick: Pick a building
-    close: CLOSE
   req:
     parent: "Needs the {name}"
     people: "Needs {need} people ({have} now)"

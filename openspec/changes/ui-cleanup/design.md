@@ -579,3 +579,36 @@ tiling detailed sides; the content inset plus 2; a 200 px tracker width; the
 type and spacing tokens; one key glyph and key placeholders; sentence case;
 the plain lines of 3.8; keyboard focus later. Each goes to the survey with its
 screenshots once the desktop has shot it.
+
+## 9. As built (2026-12-04, a cloud session)
+
+Built on the owner's word ("I want you to send it"), in the order of section
+6, as far as the tasks record. Choices made while building, each a
+recommendation taken (ask only with screenshots):
+
+- **The close and key pieces without Blender.** `tools/art/ui_kit_finish.py`
+  cuts a 16 x 16 square from each plaque render by a block map: the
+  plaque's top and left bevel (two native px), an 11 x 11 patch of its plain
+  face (clear of the studs and the inner groove), its lower bevel and shadow
+  (two), the background ring transparent. The close carries `icon-close`
+  inlaid; the key is the bare square, 9-sliced 3/2/2/3 to grow with a name.
+  The script also writes the `"sides": "tile"` flags and the content insets,
+  and is run after any render of the kit (`ui_panels_blend.py` rewrites
+  `slices.json` from the drawn kit's rows).
+- **Where the X stands.** Inside the frame at the inset (13, 13 from the
+  top-right corner). The lintel stays pegged on the frame's top edge as
+  before; its row now reserves the X's height, so the first line under it
+  starts at inset + 16 + 2 = 31 native px, clear of the X. Panels are about
+  11 px taller for it.
+- **Tiled sides** are the pieces whose side strip measured 10 or more native
+  px off plain: the frame, the lintel, the map frame, the bar, the hovered
+  stone and oak plaques and the disabled oak plaque.
+- **No slice below its piece** is held by one kit system
+  (`hold_slice_minimums`) for every node, not a rule each screen keeps.
+- **Lists that outgrow a 450 px window** (the forge, the campfire, the
+  breeding body) scroll with the wheel through the existing
+  `menu::WheelScrolls`; the talk screen's scroll bar on them waits for the
+  panel builder.
+- **Keys in a line** are `{key:<act>}`, filled with the bound key's name
+  from the binding table; drawing it as the stone glyph inline is still
+  open (the body font's `Text` cannot hold an image).
