@@ -14,9 +14,9 @@ use pbd_core::bot_plan::stuck::{Detector, Diagnosis};
 use pbd_core::bot_plan::{Act, Allowance, Plan, SiteJob, Store, describe, plan_site};
 use pbd_core::goods::Good;
 use pbd_core::inventory::{Item, Stack, Tool};
+use pbd_core::terrain::Material;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Mutex;
-use pbd_core::terrain::Material;
 
 /// What the act asked for, and what the planner made of it.
 #[derive(Default)]
@@ -92,7 +92,10 @@ pub fn plan_stand() -> Option<[(u32, u16, Vec3); 2]> {
 
 fn stand_of(piece: &pbd_core::building::Piece) -> Option<[(u32, u16, Vec3); 2]> {
     let pbd_core::building::Shape::Yard {
-        cell, across, layer, ..
+        cell,
+        across,
+        layer,
+        ..
     } = piece.shape
     else {
         return None;
@@ -304,15 +307,15 @@ pub fn plan_and_watch(
                         .map(|m| m != Material::Air && !m.is_water())
                 };
                 let water = |(c, l): pbd_core::bot_plan::dry::Block| {
-                    crate::desktop::digging::material_of(fine, &save, (c, usize::from(l))).is_some_and(|m| m.is_water())
+                    crate::desktop::digging::material_of(fine, &save, (c, usize::from(l)))
+                        .is_some_and(|m| m.is_water())
                 };
-                let across = |a: u32, b: u32| match (
-                    pbd_core::roads::centre(a),
-                    pbd_core::roads::centre(b),
-                ) {
-                    (Some(a), Some(b)) => a.angle_between(b) * pbd_app::planet::planet_radius(),
-                    _ => f32::MAX,
-                };
+                let across =
+                    |a: u32, b: u32| match (pbd_core::roads::centre(a), pbd_core::roads::centre(b))
+                    {
+                        (Some(a), Some(b)) => a.angle_between(b) * pbd_app::planet::planet_radius(),
+                        _ => f32::MAX,
+                    };
                 let world = pbd_core::bot_plan::dry::World {
                     solid: &solid,
                     water: &water,
@@ -552,15 +555,19 @@ pub fn plan_and_watch(
                 }
                 Some((_, verb, refused)) => format!("F offers {verb}, refused {refused:?}"),
             };
-            let stand = plan_stand()
-                .map_or("its own place".to_string(), |v| format!("{}/{} or {}/{}", v[0].0, v[0].1, v[1].0, v[1].1));
+            let stand = plan_stand().map_or("its own place".to_string(), |v| {
+                format!("{}/{} or {}/{}", v[0].0, v[0].1, v[1].0, v[1].1)
+            });
             let d = Diagnosis {
                 step: step.n,
                 act: describe(&step.act),
                 detector: Detector::PromptMismatch,
-                expected: format!("F on piece {next_piece:x} within {REACH_S:.0} s at the stand point {stand}"),
+                expected: format!(
+                    "F on piece {next_piece:x} within {REACH_S:.0} s at the stand point {stand}"
+                ),
                 observed,
-                cause: "the stand point does not reach the piece, or another piece is in the aim".into(),
+                cause: "the stand point does not reach the piece, or another piece is in the aim"
+                    .into(),
             };
             stall(&mut run, d);
             return;

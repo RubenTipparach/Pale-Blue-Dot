@@ -1,6 +1,7 @@
 mod arrival;
 mod automation;
 mod boat;
+mod bot_build;
 mod breeding;
 mod build_mode;
 mod character_ui;
@@ -52,7 +53,6 @@ mod scene;
 mod scroll_list;
 mod sea_gather;
 mod ship_builder;
-mod bot_build;
 mod showcase;
 mod slots;
 // Advanced smelting's stations drawn (`advanced-smelting`).

@@ -24,11 +24,11 @@
 //!
 //! locale: dev
 
+mod build;
 pub mod control;
 pub mod file;
 pub mod path;
 pub mod think;
-mod build;
 
 use super::digging::{self, Aim};
 use super::menu::Screen;
@@ -3876,7 +3876,9 @@ pub fn drive(
             bot.think_anchor = Some((sight.feet, sight.now));
         }
         let doing = match (bot.goal, bot.phase) {
-            (Some(Goal::Point(..)), 0) => format!("walking to it, {:.0} m away", bot.goal_distance(&sight)),
+            (Some(Goal::Point(..)), 0) => {
+                format!("walking to it, {:.0} m away", bot.goal_distance(&sight))
+            }
             (_, 0) => "getting ready".to_string(),
             _ => "working on it".to_string(),
         };
@@ -3892,7 +3894,10 @@ pub fn drive(
         let stuck = match bot.unstick.map(|u| u.by) {
             Some(by) => format!("yes, trying to get out ({})", think::plain(&by)),
             None if moved < 0.3 && bot.phase == 0 && bot.goal.is_some() => {
-                format!("maybe: not moved in 5 s ({:.0} s on this step)", bot.phase_s)
+                format!(
+                    "maybe: not moved in 5 s ({:.0} s on this step)",
+                    bot.phase_s
+                )
             }
             None => format!("no (moved {moved:.1} m in the last 5 s)"),
         };
@@ -3908,7 +3913,10 @@ pub fn drive(
                     queue.join(", ")
                 }
             ),
-            format!("F offers: {}", f_words.unwrap_or_else(|| "nothing".to_string())),
+            format!(
+                "F offers: {}",
+                f_words.unwrap_or_else(|| "nothing".to_string())
+            ),
             format!("Holding:  {tool}"),
             format!("Stuck?    {stuck}"),
         ]);
@@ -8653,7 +8661,10 @@ fn site(bot: &mut Bot, max_s: f32, s: &Sight, out: &mut Intent) -> Status {
     }
     // The game's own refusal, read by its cause (owner: "your bot should
     // read this text"): never strike a refused piece again.
-    let refused = super::construction::BOT_REFUSED.lock().ok().and_then(|r| *r);
+    let refused = super::construction::BOT_REFUSED
+        .lock()
+        .ok()
+        .and_then(|r| *r);
     let wanting = super::construction::BOT_WANT.lock().ok().and_then(|w| *w);
     if let Some(r) = refused
         && wanting != Some(r)
@@ -8759,7 +8770,9 @@ fn site(bot: &mut Bot, max_s: f32, s: &Sight, out: &mut Intent) -> Status {
             } else if bot.phase_s > 10.0
                 && rise <= 1.2
                 && bot.unstick.is_none()
-                && bot.think_anchor.is_some_and(|(at, t)| s.now - t > 4.0 && tangent(s.feet - at, s.up).length() < 0.3)
+                && bot.think_anchor.is_some_and(|(at, t)| {
+                    s.now - t > 4.0 && tangent(s.feet - at, s.up).length() < 0.3
+                })
             {
                 // Standing still with the piece level or below: the shared
                 // get-out routine (pillar, step, dig up), then replan. Never a

@@ -57,7 +57,10 @@ fn vt_on(con: &std::fs::File) {
     // SAFETY: a console handle we opened, alive for the call.
     unsafe {
         if GetConsoleMode(h, &mut mode) != 0 {
-            SetConsoleMode(h, mode | ENABLE_PROCESSED_OUTPUT | ENABLE_VIRTUAL_TERMINAL_PROCESSING);
+            SetConsoleMode(
+                h,
+                mode | ENABLE_PROCESSED_OUTPUT | ENABLE_VIRTUAL_TERMINAL_PROCESSING,
+            );
         }
     }
 }

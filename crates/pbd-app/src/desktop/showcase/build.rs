@@ -36,14 +36,16 @@ pub(super) fn act(bot: &mut Bot, goal: &str, s: &Sight, out: &mut Intent) -> Sta
         let Some(dir) = pbd_core::cell_key::key_direction(cell) else {
             return Status::Fail(format!("scaffold step {step}: no cell {cell}"));
         };
-        let base = dir
-            * (planet_radius() + pbd_core::column::layer_altitude(usize::from(from)) + 0.5);
+        let base =
+            dir * (planet_radius() + pbd_core::column::layer_altitude(usize::from(from)) + 0.5);
         let off = tangent(base - s.feet, s.up).length();
         let up = (base - s.feet).dot(s.up);
         static STARTED: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
         if off < 0.7 && up.abs() < 0.8 {
             if STARTED.swap(step, std::sync::atomic::Ordering::Relaxed) != step {
-                think::note(format!("step {step}: scaffold {blocks} blocks at {cell}/{from}"));
+                think::note(format!(
+                    "step {step}: scaffold {blocks} blocks at {cell}/{from}"
+                ));
                 bot.injected.push_front(super::file::Act::Pillar(blocks));
                 bot.injected_started = false;
             }
@@ -77,9 +79,17 @@ fn feet_block(s: &Sight) -> Option<pbd_core::bot_plan::dry::Block> {
 /// Walk the planned route toward `stand`: `None` once there, else the act's
 /// status this frame. No route on the world as it is ends the act with its
 /// diagnosis.
-fn follow(bot: &mut Bot, s: &Sight, out: &mut Intent, stand: pbd_core::bot_plan::dry::Block) -> Option<Status> {
+fn follow(
+    bot: &mut Bot,
+    s: &Sight,
+    out: &mut Intent,
+    stand: pbd_core::bot_plan::dry::Block,
+) -> Option<Status> {
     use std::sync::Mutex;
-    type Route = (pbd_core::bot_plan::dry::Block, Vec<pbd_core::bot_plan::dry::Block>);
+    type Route = (
+        pbd_core::bot_plan::dry::Block,
+        Vec<pbd_core::bot_plan::dry::Block>,
+    );
     static ROUTE: Mutex<Option<Route>> = Mutex::new(None);
     let Some(here) = feet_block(s) else {
         bevy::log::warn!("BOT_ROUTE no feet block (cell or layer unknown)");
@@ -99,9 +109,11 @@ fn follow(bot: &mut Bot, s: &Sight, out: &mut Intent, stand: pbd_core::bot_plan:
                 .map(|m| m != pbd_core::terrain::Material::Air && !m.is_water())
         };
         let water = |(c, l): pbd_core::bot_plan::dry::Block| {
-            crate::desktop::digging::material_of(s.fine, s.save, (c, usize::from(l))).is_some_and(|m| m.is_water())
+            crate::desktop::digging::material_of(s.fine, s.save, (c, usize::from(l)))
+                .is_some_and(|m| m.is_water())
         };
-        let across = |a: u32, b: u32| match (pbd_core::roads::centre(a), pbd_core::roads::centre(b)) {
+        let across = |a: u32, b: u32| match (pbd_core::roads::centre(a), pbd_core::roads::centre(b))
+        {
             (Some(a), Some(b)) => a.angle_between(b) * planet_radius(),
             _ => f32::MAX,
         };
@@ -164,15 +176,26 @@ fn follow(bot: &mut Bot, s: &Sight, out: &mut Intent, stand: pbd_core::bot_plan:
                 if s.now - t > 4.0 {
                     *since = None;
                     let what = |b: pbd_core::bot_plan::dry::Block| {
-                        crate::desktop::digging::material_of(s.fine, s.save, (b.0, usize::from(b.1)))
-                            .map_or("unloaded".to_string(), |m| format!("{m:?}"))
+                        crate::desktop::digging::material_of(
+                            s.fine,
+                            s.save,
+                            (b.0, usize::from(b.1)),
+                        )
+                        .map_or("unloaded".to_string(), |m| format!("{m:?}"))
                     };
                     return Some(Status::Fail(format!(
                         "BOT_STUCK step=route detector=no-progress expected=\"from {}/{} into {}/{}\" observed=\"no block changed in 4 s; here {} over {}, next {} over {}\" cause=\"the walk's collision differs from the route model at this edge\"",
-                        here.0, here.1, next_of(path, here, stand).0, next_of(path, here, stand).1,
-                        what(here), what((here.0, here.1.saturating_sub(1))),
-                        what(next_of(path, here, stand)), what((next_of(path, here, stand).0, next_of(path, here, stand).1.saturating_sub(1))),
-
+                        here.0,
+                        here.1,
+                        next_of(path, here, stand).0,
+                        next_of(path, here, stand).1,
+                        what(here),
+                        what((here.0, here.1.saturating_sub(1))),
+                        what(next_of(path, here, stand)),
+                        what((
+                            next_of(path, here, stand).0,
+                            next_of(path, here, stand).1.saturating_sub(1)
+                        )),
                     )));
                 }
             }
@@ -180,7 +203,11 @@ fn follow(bot: &mut Bot, s: &Sight, out: &mut Intent, stand: pbd_core::bot_plan:
         }
     }
     // Down through water is a dive: look down along the way and swim.
-    let pitch = if next.1 < here.1 && super::feet_wet(s) { -1.0 } else { 0.0 };
+    let pitch = if next.1 < here.1 && super::feet_wet(s) {
+        -1.0
+    } else {
+        0.0
+    };
     bot.steer(s, out, tangent(at - s.feet, s.up), pitch);
     out.held.insert(bevy::prelude::KeyCode::KeyW);
     if next.1 > here.1 && (bot.act_s % 0.5) < s.dt * 1.5 {
@@ -189,7 +216,11 @@ fn follow(bot: &mut Bot, s: &Sight, out: &mut Intent, stand: pbd_core::bot_plan:
     Some(Status::Running)
 }
 
-fn next_of(path: &[pbd_core::bot_plan::dry::Block], here: pbd_core::bot_plan::dry::Block, stand: pbd_core::bot_plan::dry::Block) -> pbd_core::bot_plan::dry::Block {
+fn next_of(
+    path: &[pbd_core::bot_plan::dry::Block],
+    here: pbd_core::bot_plan::dry::Block,
+    stand: pbd_core::bot_plan::dry::Block,
+) -> pbd_core::bot_plan::dry::Block {
     let i = path.iter().position(|b| *b == here).unwrap_or(0);
     *path.get(i + 1).unwrap_or(&stand)
 }
