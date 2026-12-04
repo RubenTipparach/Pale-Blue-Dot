@@ -651,3 +651,19 @@ now." Written up in the design before code.
 - [ ] 54.5 Before and after stills (200, 205, 208, 211 s, a tree stand
   close crop), the green spread re-measured, the frame cost on the pass.
 - [ ] 54.6 The owner's look at it.
+
+## 55. The vortex's islands lit by the vortex (design 55)
+
+- [x] 55.1 Measured take 4's vortex frame by frame and the same vortex in
+  the game with `trace_vortex` (`PBD_INTRO_TRACE=1`, `PBD_VORTEX_OFF`):
+  every light on every flyer, one term off at a time; causes in design 54.
+- [ ] 55.2 The vortex sealed (`SealedView`); the warp's point lights and
+  the emissive fill gone; every flyer `LitByField` + `LitLikeTerrain`; the
+  held tools lit.
+- [ ] 55.3 `field_light::LightRows`; each flyer's key (the core, warm,
+  falling off) and fill (the streaks, cool) as room-light rows, moved
+  each frame; unit tests of the rows.
+- [ ] 55.4 Before and after stills of every era at matched times, a
+  contact sheet in `docs/screenshots/intro-engine/`; the patches measured
+  again.
+- [ ] 55.5 The owner's look at it.

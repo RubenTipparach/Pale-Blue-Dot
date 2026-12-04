@@ -5446,6 +5446,121 @@ also needs Fire and is a trunk leaf.
       re-measured by the same script; the frame cost on the Solaria pass
       (`--frame-log`, old and new in one sitting).
 
+55. **The vortex's islands lit by the vortex (owner, 2026-12-04, on take
+    4 at 3:50 to 4:15: "lighting for the vortex stuff is kinda weird").**
+    In the owner's frame an island of the next era (a grass block with
+    dirt sides and a cart) flies past in the tunnel of streaks round a
+    blazing white-gold core, lit flat and pale as if by a soft light from
+    the camera's side, with no relation to the core (the scene's obvious
+    light) or the tunnel's colour; its colours are washed out, and the
+    small islands near the core read as cut-outs.
+    - *How it was measured.* Take 4 frame by frame (2 fps contact sheet
+      over 225 to 260 s, full frames at 245.5, 248.5, 253 s). Then the
+      same vortex in the game (the Mac, M4 Max, `fast` build at
+      `af445d42`, a 1600 x 900 point window, `PBD_INTRO_FROM=225`,
+      `PBD_SHOTS_NO_UI=1`; the vortex plays from 238.3 s, an era every
+      2.67 s) with a measurement instrument, `intro_trace::trace_vortex`:
+      with `PBD_INTRO_TRACE=1` an `INTRO_VORTEX` line every 0.2 s of every
+      light that can reach a flyer (the key light's lux and direction in
+      the tunnel's frame, Bevy's ambient, each warp lamp's lux at each
+      flyer and whether it faces the eye) and the exposure; and
+      `PBD_VORTEX_OFF=sun|ambient|eye|core|fill`, which takes one term
+      away so a still is shot one term off. Stills at matched times, one
+      per era with its flyer close (240.4, 243.0, 245.4, 247.9, 250.4,
+      252.9 s) and one with it mid-tunnel (240.0 to 252.5 s), with every
+      term and with each term off; the faces' linear luminance (Y) and
+      saturation read off 40 px patches.
+    - *What lights an island today* (design 33's "Light"): its meshes are
+      plain `StandardMaterial`s, so Bevy's own lights reach them, and the
+      field does not:
+      1. **The terrain's key light, 15,000 lux, unshadowed, from under the
+         camp.** The vortex hangs 30 km over the camp (`shots::VORTEX`) at
+         02:05, so the sun is under the horizon: in the tunnel's frame it
+         shines from (-0.79, -0.58, 0.21), from below and to the left,
+         slightly toward the eye. Every dirt side, every island's pale
+         underside and the windmill's sails face it. Sun off, the cart
+         island's camera-side dirt goes from Y 0.559 (sRGB 250, 183, 130,
+         saturation 0.48) to Y 0.047 (82, 53, 26, saturation 0.68): 92% of
+         that face's light is a sun under the planet. The sails, 0.744 to
+         0.322.
+      2. **The eye lamp, a 6,000,000 lm point light 4 m in front of the
+         eye.** It faces the eye from every flyer (0.89 to 1.0 of its
+         direction toward the camera), at 300 to 19,000 lux by distance:
+         the flat light from the camera's side the owner saw. Eye lamp
+         off, the cart island's grass top falls from Y 0.850 (207, 251,
+         167, saturation 0.33) to Y 0.053 (53, 70, 8, saturation 0.89):
+         94% of the top's light. The car's wheels, grey rims in the eye
+         lamp, are dark iron without it.
+      3. **The core lamp, 40,000,000 lm at z -38**, the one light where
+         the eye sees the light: it reaches 1,000 to 170,000 lux, but
+         every flyer between the core and the eye is lit by it only on the
+         faces turned away from the eye (-0.87 to -0.99 of its direction
+         toward the camera). On the faces seen it adds nothing.
+      4. **Bevy's ambient** (119.8, the sky's blue) and the **emissive
+         fill** (the texture at 0.3, the islands' atlas at 0.12, not
+         scaled by the exposure): flat, on every face alike; under 5% of
+         a face's light where measured (fill off moves the patches within
+         run-to-run noise).
+      5. **The held tools** (era 0) are vertex-coloured and unlit: no light
+         reaches them at all, so they read as flat cut-outs against the
+         core.
+      So what the owner sees is two lights the scene does not show (a sun
+      under the planet, a lamp in the eye), each strong enough to push the
+      faces it reaches to the tonemapper's shoulder (the wash: saturation
+      0.33 where the texture's own is 0.89), and the one light the scene
+      does show lighting only the backs. The tunnel's colour reaches
+      nothing.
+    - *The plan* (as CLAUDE.md's "Everything in the world is lit as the
+      terrain is"): the islands, their props and every era's machines are
+      lit through the world's own path, `field_light::LitByField` with
+      `LitLikeTerrain`, so `field_lit.wgsl`'s terrain terms light them,
+      and the vortex gives that path its own light:
+      1. **Sealed from the world**, as the cabin is (design 30): while the
+         vortex plays, `SealedView` is set, so the field gives no sky, no
+         terrain sun, no lamp and no moon, and Bevy's ambient is none. The
+         world's light is outside the tunnel.
+      2. **The warp's two Bevy point lights go**, and the emissive fill
+         with them (the terrain path draws no emissive unless asked);
+         a model keeps its texture's own colours.
+      3. **The core is the key light**: warm (the era's core colour, as
+         the tunnel draws it), coming from the core at the tunnel's far
+         end, falling off with the flyer's distance from it, so a flyer
+         is brightest as it leaves the core and dims as it flies past the
+         eye.
+      4. **The streaks are the fill**: the tunnel's cool colour (the
+         era's edge colour, deep blue to violet) from the tube's wall
+         outside the flyer, so the faces turned out to the streaks take a
+         cool fill and rim. Nothing lights from the eye: the camera's side
+         is the darker one.
+      5. **Both are room lights** (`field_lit.wgsl`'s `room_lights`, the
+         term a town's hearths and lamp posts light it with: within its
+         reach, its facing with the 0.3 share a face turned away still
+         takes), given to each flyer's meshes as rows: a key light set
+         6 m from the flyer toward the core and a fill 6 m out toward the
+         wall, moved with it each frame, each in the planet's frame worked
+         out in f64 from the camp (`Camp::at`) before the cast. Its key's
+         strength is the carried lamps' falloff, `1 / (1 + (d / L)^2)` of
+         its distance d to the core, scaled so a flyer mid-tunnel takes
+         about the light a lamp-lit wall does. A field-light component,
+         `field_light::LightRows`, carries rows given directly (a
+         building's `RoomLights` are made from its fires and candles,
+         whose colours are fixed); `take_the_field` and
+         `repack_room_lights` read either.
+      6. **The held tools** become lit vertex-coloured materials, so they
+         take the same light as the rest.
+      7. The trace (`trace_vortex`) stays as the instrument and reports the
+         seal and each flyer's key and fill.
+    - *Check* (stills, no video): before and after at the same times for
+      every era, the flyer close and mid-tunnel, on one contact sheet in
+      `docs/screenshots/intro-engine/`; the same patches (the cart
+      island's top and camera-side dirt, the sails): the wash gone (the
+      texture's saturation back), the faces toward the core warm and
+      lighter than the camera's side, the outward faces cool.
+    - *For the owner's eye*: how dark the camera's side reads with the key
+      behind the islands (the room light's 0.3 share and the fill keep it
+      legible, but it is a backlit look by design), and the strength of
+      the key's fall-off along the tunnel.
+
 ## Open questions (recommendations taken, ask only with screenshots)
 
 - Bedroll recipe: 6 fibre (recommended) or fibre and a hide.

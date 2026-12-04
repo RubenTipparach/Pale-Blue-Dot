@@ -139,3 +139,119 @@ pub fn trace(
         dir_sys.z,
     );
 }
+
+/// MEASUREMENT (`intro-cutscene` design 55): with `PBD_INTRO_TRACE=1`, one
+/// `INTRO_VORTEX` line every fifth of a second in the vortex: every light
+/// that can reach its flyers (the key light's lux and its direction in the
+/// tunnel's frame; Bevy's ambient; each warp light's lux at each flyer) and
+/// the exposure, with each flyer's era and place in the tunnel.
+/// `PBD_VORTEX_OFF=<terms>` (any of `sun`, `ambient`, `eye`, `core`,
+/// `fill`, comma-separated) takes those terms away while the vortex plays,
+/// so a still can be shot one term off. Changes nothing drawn unless that is
+/// set.
+#[allow(clippy::type_complexity, clippy::too_many_arguments)]
+pub fn trace_vortex(
+    intro: Res<super::intro::IntroCutscene>,
+    cameras: Query<(&Camera, &GlobalTransform, Option<&bevy::camera::Exposure>), With<Camera3d>>,
+    roots: Query<&GlobalTransform, With<super::intro::IntroVortex>>,
+    flyers: Query<(
+        &super::intro_vortex::Flyer,
+        &GlobalTransform,
+        &InheritedVisibility,
+    )>,
+    mut warp: Query<(
+        &super::intro_vortex::WarpLight,
+        &mut PointLight,
+        &GlobalTransform,
+    )>,
+    mut key: Query<(&mut DirectionalLight, &GlobalTransform), With<super::scene::SunLight>>,
+    mut ambient: ResMut<GlobalAmbientLight>,
+    looks: Query<(&MeshMaterial3d<StandardMaterial>, &ChildOf)>,
+    parents: Query<&ChildOf>,
+    is_flyer: Query<(), With<super::intro_vortex::Flyer>>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+    mut last: Local<f64>,
+) {
+    let Some(super::intro_shots::After::Vortex { era, t, .. }) =
+        intro.after_shot().filter(|_| intro.driving())
+    else {
+        return;
+    };
+    // the terms taken away for a one-term-off still
+    let off = std::env::var("PBD_VORTEX_OFF").unwrap_or_default();
+    let off = |term: &str| off.split(',').any(|s| s.trim() == term);
+    if off("sun") {
+        for (mut l, _) in &mut key {
+            l.illuminance = 0.0;
+        }
+    }
+    if off("ambient") {
+        ambient.brightness = 0.0;
+    }
+    for (w, mut l, _) in &mut warp {
+        if (w.core && off("core")) || (!w.core && off("eye")) {
+            l.intensity = 0.0;
+        }
+    }
+    if off("fill") {
+        for (look, parent) in &looks {
+            let under = std::iter::once(parent.parent())
+                .chain(parents.iter_ancestors(parent.parent()))
+                .any(|e| is_flyer.contains(e));
+            if under && let Some(m) = materials.get_mut(&look.0) {
+                m.emissive = LinearRgba::BLACK;
+            }
+        }
+    }
+    if !on() || (t - *last).abs() < 0.2 {
+        return;
+    }
+    *last = t;
+    let (Some((_, eye, exposure)), Some(root)) = (
+        cameras.iter().find(|(c, _, _)| c.is_active),
+        roots.iter().next(),
+    ) else {
+        return;
+    };
+    let ex = exposure.copied().unwrap_or_default().exposure();
+    let turn = root.compute_transform().rotation;
+    let (lux, sun_world) = key.iter().next().map_or((0.0, Vec3::ZERO), |(l, g)| {
+        (l.illuminance, -g.forward().as_vec3())
+    });
+    let sun_dir = turn.inverse() * sun_world;
+    let a = ambient.color.to_linear();
+    info!(
+        "INTRO_VORTEX t={t:.2} era={era} ex={ex:.5} sun_lux={lux:.0} sun_dir_tunnel=({:.2},{:.2},{:.2}) ambient={:.1}x({:.3},{:.3},{:.3})",
+        sun_dir.x, sun_dir.y, sun_dir.z, ambient.brightness, a.red, a.green, a.blue
+    );
+    for (f, at, shown) in &flyers {
+        if !shown.get() {
+            continue;
+        }
+        let p = at.translation();
+        let local = turn.inverse() * (p - root.translation());
+        // the sun's facing toward the eye: + lights the side the eye sees
+        let to_eye = (eye.translation() - p).normalize_or_zero();
+        let sun_to_eye = sun_world.dot(to_eye);
+        info!(
+            "INTRO_VORTEX_FLYER era={} k={} size={:.1} at=({:.1},{:.1},{:.1}) eye_d={:.1} sun_toward_eye={sun_to_eye:.2}",
+            f.era,
+            f.k,
+            f.size,
+            local.x,
+            local.y,
+            local.z,
+            eye.translation().distance(p),
+        );
+        for (w, l, g) in &warp {
+            let d = g.translation().distance(p).max(0.1);
+            let window = (1.0 - (d / l.range).powi(4)).clamp(0.0, 1.0).powi(2);
+            let lux = l.intensity / (4.0 * std::f32::consts::PI * d * d) * window;
+            let faces = (g.translation() - p).normalize_or_zero().dot(to_eye);
+            info!(
+                "INTRO_VORTEX_LAMP era={} k={} core={} lux={lux:.0} d={d:.1} toward_eye={faces:.2}",
+                f.era, f.k, w.core
+            );
+        }
+    }
+}

@@ -2752,6 +2752,8 @@ pub fn run(args: &[String]) {
                 .before(bevy::transform::TransformSystems::Propagate),
             // MEASUREMENT (`intro-cutscene` design 53): `PBD_INTRO_TRACE=1`
             intro_trace::trace.after(bevy::transform::TransformSystems::Propagate),
+            // MEASUREMENT (`intro-cutscene` design 55): the vortex's light
+            intro_trace::trace_vortex.after(bevy::transform::TransformSystems::Propagate),
             intro::publish_lookahead.after(intro::settle),
             intro_worlds::place
                 .after(intro::settle)
