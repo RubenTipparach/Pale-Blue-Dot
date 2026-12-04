@@ -230,6 +230,9 @@ pub fn yield_of(
                 None => Item::Block(Material::Sand),
             }
         }
+        // One good, four ways to set it (`early-power` design 16.3): a
+        // wooden shaft dug gives the shaft back, whatever way it lay.
+        shaft if shaft.shaft_axis().is_some() => Item::Block(Material::WoodenShaft0),
         other => Item::Block(other),
     }
 }

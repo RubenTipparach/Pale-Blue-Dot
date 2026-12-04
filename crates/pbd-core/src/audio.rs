@@ -528,7 +528,14 @@ pub fn surface_family(material: Material) -> Option<Family> {
         | Material::RollingMill
         | Material::GlassKiln
         | Material::TarKiln => Family::Stone,
-        Material::Loom => Family::Wood,
+        Material::Loom
+        | Material::WoodenShaft0
+        | Material::WoodenShaft1
+        | Material::WoodenShaft2
+        | Material::WoodenShaftUp
+        | Material::Gearbox
+        | Material::ShaftTrestle
+        | Material::WaterWheel => Family::Wood,
         Material::Water | crate::flowing_water!() => Family::Shallow,
         Material::Air
         | Material::Torch

@@ -269,6 +269,52 @@ def hot_water(d):
     px(d, [(6, 3), (9, 2), (10, 4)], "c")
 
 
+def wooden_shaft(d):
+    """A wooden shaft lying across the slot, an iron band near each end."""
+    rect(d, (1, 6, 14, 9), "W")
+    line(d, (1, 9), (14, 9), "w")
+    line(d, (1, 6), (14, 6), "T")
+    rect(d, (3, 5, 4, 10), "I")
+    rect(d, (11, 5, 12, 10), "I")
+    px(d, [(3, 10), (4, 10), (11, 10), (12, 10)], "j")
+    px(d, [(6, 7), (8, 8), (9, 7)], "w")
+
+
+def gearbox(d):
+    """A timber tower under a shingle cap, a wooden gear showing inside."""
+    poly(d, [(2, 5), (13, 5), (11, 1), (4, 1)], "t")
+    line(d, (2, 5), (13, 5), "v")
+    rect(d, (3, 6, 4, 14), "W")
+    rect(d, (11, 6, 12, 14), "W")
+    px(d, [(4, 7), (4, 10), (4, 13), (12, 7), (12, 10), (12, 13)], "w")
+    rect(d, (3, 13, 12, 14), "w")
+    gear(d, 8, 9, 2)
+
+
+def shaft_trestle(d):
+    """Two splayed timber legs under a notched bearing cap."""
+    line(d, (4, 15), (7, 5), "W", 2)
+    line(d, (11, 15), (8, 5), "W", 2)
+    line(d, (5, 11), (10, 11), "w")
+    rect(d, (5, 3, 10, 5), "w")
+    px(d, [(7, 3), (8, 3)], "v")
+    line(d, (5, 3), (6, 3), "T")
+    px(d, [(4, 15), (11, 15)], "v")
+
+
+def water_wheel(d):
+    """The mill's wheel on a timber frame in the race: no house."""
+    ell(d, (2, 1, 13, 12), "w")
+    ell(d, (4, 3, 11, 10), "W")
+    for a, b in (((7, 1), (7, 12)), ((2, 6), (13, 6)), ((4, 3), (11, 10)), ((11, 3), (4, 10))):
+        line(d, a, b, "v")
+    ell(d, (6, 5, 9, 8), "I")
+    line(d, (1, 14), (4, 7), "v")
+    line(d, (14, 14), (11, 7), "v")
+    rect(d, (0, 13, 15, 15), "A")
+    px(d, [(2, 13), (7, 14), (12, 13)], "c")
+
+
 ICONS = {
     "wooden-gear": wooden_gear,
     "axle": axle,
@@ -289,6 +335,11 @@ ICONS = {
     "electric-stove": electric_stove,
     "boiler": boiler,
     "hot-water": hot_water,
+    # `early-power` design 15 and 16: shaft power's blocks.
+    "wooden-shaft": wooden_shaft,
+    "gearbox": gearbox,
+    "shaft-trestle": shaft_trestle,
+    "water-wheel": water_wheel,
 }
 
 # The game's copies (--game): where each built thing's icon goes.
@@ -311,6 +362,10 @@ GAME = {
     "electric-stove": "items/stations/electric-stove.png",
     "boiler": "items/stations/boiler.png",
     "electric-lamp": "items/lights/electric_lamp.png",
+    "wooden-shaft": "items/stations/wooden-shaft.png",
+    "gearbox": "items/stations/gearbox.png",
+    "shaft-trestle": "items/stations/shaft-trestle.png",
+    "water-wheel": "items/stations/water-wheel.png",
 }
 
 if __name__ == "__main__":

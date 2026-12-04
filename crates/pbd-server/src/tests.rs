@@ -1640,6 +1640,75 @@ fn the_server_alone_publishes_a_share() {
             id: 6,
             reason: Refusal::NoMill
         }));
+    // `early-power` design 15.4, 15.8: the guest sets the mill's clutch to
+    // its shaft; the record keeps the sluice as it was, and a clutch asked
+    // of a pole is refused.
+    s.handle(
+        &mut st,
+        guest,
+        ToServer::Request {
+            id: 60,
+            request: Request::Clutch {
+                cell: mill_cell,
+                layer,
+                shaft: true,
+            },
+        },
+    );
+    let sent = s.drain();
+    assert!(sent.iter().any(|(to, m)| *to == To::Player(host)
+        && matches!(m, ToClient::Record { record } if record.kind == power::MILL_KIND)));
+    let mill = power::mill_record(&st.records, pbd_core::station::record_id(mill_cell, layer));
+    assert_eq!(mill.clutch, Some(power::Clutch::Shaft));
+    assert!(!mill.sluice_open, "the sluice as it was left");
+    s.handle(
+        &mut st,
+        guest,
+        ToServer::Request {
+            id: 61,
+            request: Request::Clutch {
+                cell: pole_cell,
+                layer,
+                shaft: true,
+            },
+        },
+    );
+    assert!(s.drain().iter().any(|(_, m)| *m
+        == ToClient::Refused {
+            id: 61,
+            reason: Refusal::NoMill
+        }));
+    // A facing asked of a water mill is refused: it is a windmill's.
+    s.handle(
+        &mut st,
+        guest,
+        ToServer::Request {
+            id: 62,
+            request: Request::Facing {
+                cell: mill_cell,
+                layer,
+                facing: 3,
+            },
+        },
+    );
+    assert!(s.drain().iter().any(|(_, m)| *m
+        == ToClient::Refused {
+            id: 62,
+            reason: Refusal::NoMill
+        }));
+    s.handle(
+        &mut st,
+        guest,
+        ToServer::Request {
+            id: 63,
+            request: Request::Clutch {
+                cell: mill_cell,
+                layer,
+                shaft: false,
+            },
+        },
+    );
+    s.drain();
     // Open again, then the guest breaks the pole: two networks, the lamp's
     // with no supply.
     s.sluice(&mut st, host, 7, (mill_cell, layer), true)

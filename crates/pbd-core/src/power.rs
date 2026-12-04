@@ -46,6 +46,26 @@ pub struct WindmillSettings {
     pub shaft_kw: f32,
     /// The wind it turns on is a mean over this, s.
     pub wind_mean_s: f32,
+    /// The ways it can face: this many steps to a turn (design 15.1).
+    pub facing_steps: u8,
+    /// Its facing share is `max(0, cos a)` raised to this (design 15.2).
+    pub facing_exponent: f32,
+    /// World seconds a turn of its cap takes; its sails stand meanwhile.
+    pub turn_s: f32,
+}
+
+/// Wooden shafts and gearboxes (design 15.5).
+#[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct ShaftSettings {
+    /// The share of its power a network loses to each shaft cell.
+    pub loss_per_cell: f32,
+    /// And to each gearbox.
+    pub loss_per_gearbox: f32,
+    /// What a wooden shaft or gearbox carries, kW.
+    pub cap_kw: f32,
+    /// A shaft rests on a support this many cells along its run, or nearer.
+    pub span_cells: u16,
 }
 
 /// The water mill (design 5).
@@ -109,6 +129,7 @@ pub struct PowerSettings {
     pub windmill: WindmillSettings,
     pub water_mill: WaterMillSettings,
     pub line: LineSettings,
+    pub shaft: ShaftSettings,
     pub network: NetworkSettings,
     pub appliances: Vec<ApplianceRow>,
 }
@@ -131,6 +152,9 @@ impl Default for PowerSettings {
                 grinder_speed: 2.0,
                 shaft_kw: 3.0,
                 wind_mean_s: 60.0,
+                facing_steps: 12,
+                facing_exponent: 1.0,
+                turn_s: 2.0,
             },
             water_mill: WaterMillSettings {
                 min_flow_m_s: 0.4,
@@ -142,6 +166,12 @@ impl Default for PowerSettings {
                 pole_reach_cells: 4,
                 join_reach_cells: 1,
                 capacity_kw: 20.0,
+            },
+            shaft: ShaftSettings {
+                loss_per_cell: 0.005,
+                loss_per_gearbox: 0.03,
+                cap_kw: 8.0,
+                span_cells: 2,
             },
             network: NetworkSettings {
                 tick_s: 1.0,
@@ -156,6 +186,11 @@ impl Default for PowerSettings {
                 row(BOILER, 1.5, None),
                 row(BLAST_FURNACE, 4.0, None),
                 row(ROLLING_MILL, 5.0, None),
+                row(DOCK_PUMP, 2.0, None),
+                row(MILLSTONES, 1.5, None),
+                row(SHAFT_GRINDER, 2.0, Some(0.5)),
+                row(SHAFT_MIXER, 2.5, Some(0.5)),
+                row(SHAFT_SAW, 2.0, None),
             ],
         }
     }
@@ -168,6 +203,14 @@ pub const BOILER: &str = "boiler";
 /// `advanced-smelting` design 1: rung 2 of the steel ladder, on the line.
 pub const BLAST_FURNACE: &str = "advanced-blast-furnace";
 pub const ROLLING_MILL: &str = "rolling-mill";
+/// What a shaft network drives (design 15.4, 16.2): the dock's pump, a
+/// windmill's own stones, and a grinder, a mixer or a saw bench set beside
+/// a shaft's end or a gearbox.
+pub const DOCK_PUMP: &str = "dock-pump";
+pub const MILLSTONES: &str = "millstones";
+pub const SHAFT_GRINDER: &str = "shaft-grinder";
+pub const SHAFT_MIXER: &str = "shaft-mixer";
+pub const SHAFT_SAW: &str = "shaft-saw";
 
 impl PowerSettings {
     /// The shipped file, parsed and checked.
@@ -207,6 +250,25 @@ impl PowerSettings {
         positive("windmill.grinder_speed", w.grinder_speed)?;
         positive("windmill.shaft_kw", w.shaft_kw)?;
         positive("windmill.wind_mean_s", w.wind_mean_s)?;
+        if !(4..=24).contains(&w.facing_steps) || w.facing_steps % 2 != 0 {
+            return Err("windmill.facing_steps must be even, 4 to 24".into());
+        }
+        positive("windmill.facing_exponent", w.facing_exponent)?;
+        positive("windmill.turn_s", w.turn_s)?;
+        let sh = &self.shaft;
+        for (n, v) in [
+            ("shaft.loss_per_cell", sh.loss_per_cell),
+            ("shaft.loss_per_gearbox", sh.loss_per_gearbox),
+        ] {
+            finite(n, v)?;
+            if !(0.0..1.0).contains(&v) {
+                return Err(format!("{n} must be in [0, 1), got {v}"));
+            }
+        }
+        positive("shaft.cap_kw", sh.cap_kw)?;
+        if sh.span_cells == 0 {
+            return Err("shaft.span_cells must be at least 1".into());
+        }
         let m = &self.water_mill;
         finite("water_mill.min_flow_m_s", m.min_flow_m_s)?;
         if m.min_flow_m_s < 0.0 {
@@ -238,7 +300,18 @@ impl PowerSettings {
                 return Err(format!("{}.time_scale must be in (0, 1], got {t}", a.code));
             }
         }
-        for code in [LAMP, STOVE, BOILER, BLAST_FURNACE, ROLLING_MILL] {
+        for code in [
+            LAMP,
+            STOVE,
+            BOILER,
+            BLAST_FURNACE,
+            ROLLING_MILL,
+            DOCK_PUMP,
+            MILLSTONES,
+            SHAFT_GRINDER,
+            SHAFT_MIXER,
+            SHAFT_SAW,
+        ] {
             if !seen.contains(code) {
                 return Err(format!("no appliance row {code}"));
             }
@@ -291,6 +364,13 @@ pub enum Refused {
     StillWater,
     /// A sluice asked of something that is no water mill.
     NoMill,
+    /// A windmill's cap is still turning.
+    Turning,
+    /// A level shaft where none can lie: a pentagon, or across the end of
+    /// another shaft. "Needs a gearbox here".
+    NeedsGearbox,
+    /// A shaft with nothing to rest on within its span: "Needs a support".
+    NeedsSupport,
 }
 
 impl Refused {
@@ -301,6 +381,9 @@ impl Refused {
             Refused::Trees => "power.trees",
             Refused::StillWater => "power.needs_flow",
             Refused::NoMill => "power.no_mill",
+            Refused::Turning => "power.turning",
+            Refused::NeedsGearbox => "power.needs_gearbox",
+            Refused::NeedsSupport => "power.needs_support",
         })
     }
 }
@@ -353,44 +436,219 @@ pub fn mill_kw(s: &WaterMillSettings, flow_m_s: f32, sluice_open: bool, frozen: 
 pub const MILL_KIND: &str = "power-mill";
 pub const MILL_SCHEMA: u32 = 1;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize, Serialize)]
 pub struct MillRecord {
     pub sluice_open: bool,
+    /// A windmill's facing, in `facing_steps` from its cell's side 0
+    /// (design 15.1). None on a windmill never turned: it keeps the rule it
+    /// was built with, sails that face the wind themselves.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub facing: Option<u8>,
+    /// The world second its cap was last turned at: its sails stand for
+    /// `turn_s` after it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub turned_s: Option<f64>,
+    /// A water mill's clutch (design 15.4). None is the line, as built.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub clutch: Option<Clutch>,
 }
 
 impl Default for MillRecord {
     fn default() -> Self {
-        Self { sluice_open: true }
+        Self {
+            sluice_open: true,
+            facing: None,
+            turned_s: None,
+            clutch: None,
+        }
     }
 }
 
-/// A mill's sluice as the records hold it: open unless a record says shut.
-pub fn sluice_open(records: &crate::records::Records, id: u64) -> bool {
+/// What a water mill's wheel drives (design 15.4): its dynamo and the
+/// line, or a shaft network at its axle's end. Never both.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Clutch {
+    #[default]
+    Line,
+    Shaft,
+}
+
+/// A mill's record as the records hold it: the defaults with none.
+pub fn mill_record(records: &crate::records::Records, id: u64) -> MillRecord {
     records
         .get(MILL_KIND, id)
         .and_then(|r| r.read::<MillRecord>())
         .unwrap_or_default()
-        .sluice_open
 }
 
-/// Set the sluice of the block at `(cell, layer)`, which is `material` now:
-/// the record to journal, or why not. The rule the host and the server
-/// both decide `Request::Sluice` with.
+/// A mill's sluice as the records hold it: open unless a record says shut.
+pub fn sluice_open(records: &crate::records::Records, id: u64) -> bool {
+    mill_record(records, id).sluice_open
+}
+
+/// Set the sluice of the block at `(cell, layer)`, which is `material` now
+/// and whose record is `was`: the record to journal, or why not. The rule
+/// the host and the server both decide `Request::Sluice` with.
 pub fn set_sluice(
     material: crate::terrain::Material,
     cell: u32,
     layer: u16,
     open: bool,
+    was: MillRecord,
 ) -> Result<crate::records::Record, Refused> {
     if material != crate::terrain::Material::WaterMill {
         return Err(Refused::NoMill);
     }
-    Ok(crate::records::Record::of(
+    Ok(mill_line(
+        cell,
+        layer,
+        MillRecord {
+            sluice_open: open,
+            ..was
+        },
+    ))
+}
+
+/// A mill's record as one line.
+fn mill_line(cell: u32, layer: u16, record: MillRecord) -> crate::records::Record {
+    crate::records::Record::of(
         MILL_KIND,
         crate::station::record_id(cell, layer),
         MILL_SCHEMA,
-        &MillRecord { sluice_open: open },
+        &record,
+    )
+}
+
+/// Set the clutch of the water mill at `(cell, layer)` (design 15.4): the
+/// record to journal, or why not. The rule `Request::Clutch` is decided
+/// with.
+pub fn set_clutch(
+    material: crate::terrain::Material,
+    cell: u32,
+    layer: u16,
+    clutch: Clutch,
+    was: MillRecord,
+) -> Result<crate::records::Record, Refused> {
+    if material != crate::terrain::Material::WaterMill {
+        return Err(Refused::NoMill);
+    }
+    Ok(mill_line(
+        cell,
+        layer,
+        MillRecord {
+            clutch: Some(clutch),
+            ..was
+        },
     ))
+}
+
+/// Turn the windmill at `(cell, layer)` to `facing` at world second
+/// `now_s` (design 15.1): the record to journal, or why not. A windmill
+/// still turning is refused. The rule `Request::Facing` is decided with.
+pub fn set_facing(
+    s: &WindmillSettings,
+    material: crate::terrain::Material,
+    cell: u32,
+    layer: u16,
+    facing: u8,
+    now_s: f64,
+    was: MillRecord,
+) -> Result<crate::records::Record, Refused> {
+    if material != crate::terrain::Material::Windmill || facing >= s.facing_steps {
+        return Err(Refused::NoMill);
+    }
+    if turning(s, &was, now_s) {
+        return Err(Refused::Turning);
+    }
+    Ok(mill_line(
+        cell,
+        layer,
+        MillRecord {
+            facing: Some(facing),
+            turned_s: Some(now_s),
+            ..was
+        },
+    ))
+}
+
+/// Whether a windmill's cap is still turning at `now_s`: its sails stand.
+pub fn turning(s: &WindmillSettings, record: &MillRecord, now_s: f64) -> bool {
+    record
+        .turned_s
+        .is_some_and(|t| now_s >= t && now_s - t < f64::from(s.turn_s))
+}
+
+/// The facing one step left (`-1`) or right (`+1`) of `facing`.
+pub fn facing_stepped(s: &WindmillSettings, facing: u8, step: i8) -> u8 {
+    let n = i16::from(s.facing_steps.max(1));
+    (i16::from(facing) + i16::from(step)).rem_euclid(n) as u8
+}
+
+/// The facing nearest the level direction `toward` for a windmill in
+/// `cell`, given the direction to its side 0 (`side0`) and its up: what a
+/// ghost aimed by the view snaps to (design 15.1).
+pub fn facing_toward(
+    s: &WindmillSettings,
+    up: glam::Vec3,
+    side0: glam::Vec3,
+    toward: glam::Vec3,
+) -> u8 {
+    let flat = |v: glam::Vec3| (v - up * v.dot(up)).normalize_or_zero();
+    let (a, t) = (flat(side0), flat(toward));
+    let b = up.cross(a);
+    let angle = t.dot(b).atan2(t.dot(a)).rem_euclid(std::f32::consts::TAU);
+    let n = f32::from(s.facing_steps);
+    ((angle / std::f32::consts::TAU * n).round() as i32).rem_euclid(n as i32) as u8
+}
+
+/// The level direction a windmill facing `facing` looks: its side 0's
+/// direction turned counter-clockwise (seen from above) by `facing` steps.
+pub fn facing_direction(
+    s: &WindmillSettings,
+    up: glam::Vec3,
+    side0: glam::Vec3,
+    facing: u8,
+) -> glam::Vec3 {
+    let a = (side0 - up * side0.dot(up)).normalize_or_zero();
+    let b = up.cross(a);
+    let angle = f32::from(facing) / f32::from(s.facing_steps.max(1)) * std::f32::consts::TAU;
+    a * angle.cos() + b * angle.sin()
+}
+
+/// A windmill's facing share (design 15.2): `max(0, cos a) ^ exponent`,
+/// where `a` is the angle between the way its sails face (`facing`, a
+/// level unit vector) and the way the wind comes from (`wind`, the mean
+/// wind's level vector, which blows the other way). None with no wind to
+/// take a direction from.
+pub fn facing_share(s: &WindmillSettings, facing: glam::Vec3, wind: glam::Vec3) -> f32 {
+    let from = -wind.normalize_or_zero();
+    let cos = facing.normalize_or_zero().dot(from);
+    if !cos.is_finite() || cos <= 0.0 {
+        return 0.0;
+    }
+    cos.min(1.0).powf(s.facing_exponent)
+}
+
+/// A windmill's share (design 15.2): its wind share times its facing
+/// share. A windmill with no facing in its record keeps a facing share of
+/// 1 (the rule it was built with); one turning its cap gives nothing.
+pub fn windmill_share(
+    s: &WindmillSettings,
+    record: &MillRecord,
+    speed_m_s: f32,
+    wind: glam::Vec3,
+    facing_of: impl Fn(u8) -> glam::Vec3,
+    now_s: f64,
+) -> f32 {
+    if turning(s, record, now_s) {
+        return 0.0;
+    }
+    let face = match record.facing {
+        None => 1.0,
+        Some(f) => facing_share(s, facing_of(f), wind),
+    };
+    wind_share(s, speed_m_s) * face
 }
 
 // ---- A mean over a window (design 13.4) -----------------------------------
@@ -444,6 +702,9 @@ pub enum NodeKind {
     Appliance,
     /// A windmill: shaft power only, it joins no network (survey G14).
     Windmill,
+    /// A water wheel (design 16.2): a shaft network's source only, it joins
+    /// no line.
+    Wheel,
     /// A daylight switch or a lever (`early-automation` A7): closed, a pole
     /// that joins as a pole does; open, a pole that joins nothing past
     /// itself, so it splits the line by a player's choice or the sun's
@@ -485,6 +746,7 @@ pub fn node_kind(material: crate::terrain::Material) -> Option<NodeKind> {
         M::AdvancedBlastFurnace | M::RollingMill => NodeKind::Appliance,
         M::DaylightSwitch | M::Lever => NodeKind::Switch,
         M::Windmill => NodeKind::Windmill,
+        M::WaterWheel => NodeKind::Wheel,
         _ => return None,
     })
 }
@@ -588,7 +850,7 @@ pub fn networks_with(
     let mut sorted: Vec<Node> = nodes
         .iter()
         .copied()
-        .filter(|n| n.kind != NodeKind::Windmill)
+        .filter(|n| !matches!(n.kind, NodeKind::Windmill | NodeKind::Wheel))
         .filter(|n| !(n.kind == NodeKind::Switch && open.contains(&n.id)))
         .map(|n| {
             if n.kind == NodeKind::Switch {
@@ -1068,6 +1330,8 @@ pub fn on_floor(
         })
         .map(|w| w.id)
 }
+
+pub mod shaft;
 
 #[cfg(test)]
 mod tests;

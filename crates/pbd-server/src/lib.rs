@@ -72,6 +72,14 @@ pub const MAX_PLAYERS: usize = 8;
 /// durable. The server answers a change as accepted only after
 /// [`Store::commit`] has taken it (design 4, "the durability rule does not
 /// move").
+/// One setting of a mill a player asks to change.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum MillSetting {
+    Sluice(bool),
+    Facing(u8),
+    Clutch(bool),
+}
+
 pub trait Store {
     fn edits(&self) -> &Edits;
     fn ledger(&self) -> &Ledger;
@@ -501,6 +509,8 @@ impl Server {
             Request::Harvest { cell } | Request::Water { cell } => at_cell(cell, None),
             Request::DrawWater { cell, layer }
             | Request::Sluice { cell, layer, .. }
+            | Request::Facing { cell, layer, .. }
+            | Request::Clutch { cell, layer, .. }
             | Request::Order { cell, layer, .. }
             | Request::Lever { cell, layer, .. } => at_cell(cell, Some(layer)),
             Request::Pick { drop } => store.drop(drop).map(|d| d.position),
@@ -1028,6 +1038,28 @@ impl Server {
                     .lever(store, player, id, (cell, layer), on)
                     .map(|()| no_edit(slots));
             }
+            Request::Facing {
+                cell,
+                layer,
+                facing,
+            } => {
+                let slots = self.players[&player].slots.clone();
+                return self
+                    .mill_setting(
+                        store,
+                        player,
+                        id,
+                        (cell, layer),
+                        MillSetting::Facing(facing),
+                    )
+                    .map(|()| no_edit(slots));
+            }
+            Request::Clutch { cell, layer, shaft } => {
+                let slots = self.players[&player].slots.clone();
+                return self
+                    .mill_setting(store, player, id, (cell, layer), MillSetting::Clutch(shaft))
+                    .map(|()| no_edit(slots));
+            }
             Request::Growth {
                 town,
                 node,
@@ -1535,6 +1567,23 @@ impl Server {
         (cell, layer): (u32, u16),
         open: bool,
     ) -> Result<(), Refusal> {
+        self.mill_setting(store, player, id, (cell, layer), MillSetting::Sluice(open))
+    }
+
+    /// Decide `player` changing one setting of the mill in `cell` at
+    /// `layer`: its sluice (design 13.4), a windmill's facing (15.1) or a
+    /// water mill's clutch (15.4). The core's rule each, the mill's
+    /// `power-mill` record journaled naming them with its other settings
+    /// kept, and sent to all.
+    fn mill_setting(
+        &mut self,
+        store: &mut impl Store,
+        player: u32,
+        id: u32,
+        (cell, layer): (u32, u16),
+        setting: MillSetting,
+    ) -> Result<(), Refusal> {
+        use pbd_core::power;
         if !self.players.contains_key(&player) {
             return Err(Refusal::Cheat);
         }
@@ -1542,7 +1591,31 @@ impl Server {
             .column(store.edits(), cell)
             .filter(|_| usize::from(layer) < column::LAYERS)
             .map_or(Material::Air, |c| c.material(usize::from(layer)));
-        let record = match pbd_core::power::set_sluice(material, cell, layer, open) {
+        let was = store
+            .record(power::MILL_KIND, pbd_core::station::record_id(cell, layer))
+            .and_then(|r| r.read::<power::MillRecord>())
+            .unwrap_or_default();
+        let decided = match setting {
+            MillSetting::Sluice(open) => power::set_sluice(material, cell, layer, open, was),
+            MillSetting::Facing(facing) => power::set_facing(
+                &power::PowerSettings::shipped().windmill,
+                material,
+                cell,
+                layer,
+                facing,
+                self.clock_s,
+                was,
+            ),
+            MillSetting::Clutch(shaft) => {
+                let clutch = if shaft {
+                    power::Clutch::Shaft
+                } else {
+                    power::Clutch::Line
+                };
+                power::set_clutch(material, cell, layer, clutch, was)
+            }
+        };
+        let record = match decided {
             Ok(record) => record,
             Err(_) => return Err(self.refuse_hands(player, id, Refusal::NoMill)),
         };
