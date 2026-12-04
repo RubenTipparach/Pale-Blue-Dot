@@ -2626,6 +2626,8 @@ mod placed_tests {
                 // Turned soil is dirt again (`farming-and-smelting` decision 2).
                 Material::Tilled => Item::Block(Material::Dirt),
                 Material::Ore => pbd_core::station::ore_yield(cell, under as u16 + 1, true),
+                // A shaft on any axis is the one shaft item (`early-power` design 15).
+                shaft if shaft.shaft_axis().is_some() => Item::Block(Material::WoodenShaft0),
                 other => Item::Block(other),
             };
             assert_eq!(
