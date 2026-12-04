@@ -607,6 +607,40 @@ This overrides the older guidance to render changes with headless
 `--capture` shots from a cloud session, and the screenshot gates elsewhere
 in this file: in a cloud session those shots are owed by the desktop.
 
+### Running the game in a cloud container, when the owner asks for proof (owner, 2026-12-04)
+
+**Standing instruction from the user:** "you dont have to fully playtest bot
+it, I just want to see proof of these feautres", and "Make sure to document
+the limitation for cloud in Claude DB for running future games". When the
+owner asks for screenshots from a cloud session, a `--capture` still of the
+feature is the proof: no bot run and no playtest. What it takes there:
+- **Set `PBD_OWN_BASE_ONLY=1`.** The planet's cell buffer is sized for the
+  largest world the intro cutscene carries (base level 9, 226 MB in one
+  buffer), and lavapipe refuses a buffer binding over 128 MB, so without the
+  switch the game stops just after `READY` with "Buffer binding 1 range ...
+  exceeds max_*_buffer_binding_size". The switch sizes the buffer for the
+  launched world alone, so a capture cannot travel to another world. A real
+  GPU needs none of this.
+- **Launch into the world**, with `--fly` or `--walk`. A launch that opens
+  on the title screen under `--capture` stops on a missing resource (cause
+  not found yet, 2026-12-04).
+- **Build from committed code when agents share the checkout.** The game
+  reads `assets/config/` from the source folder it was built in, so a
+  binary built beside another agent's half-written recipes will not start.
+  Make a sparse worktree of `HEAD` (`Cargo.toml`, `Cargo.lock`, `crates/`,
+  `assets/`, about 160 MB) and build it with `CARGO_TARGET_DIR` pointing at
+  the main `target/`, then copy the binary out before the next build.
+- **Give it time.** Loading takes 30 to 70 s and a 200 frame capture can
+  take 10 minutes or more while builds run beside it. Use a small window
+  (1152x720), `--frames 200`, a timeout of 25 minutes, and run it in the
+  background. Run it under `xvfb-run -a -s "-screen 0 1152x720x24"`.
+- **Place things with the capture flags**: `--place-row "<block>,<block>"
+  <metres>` sets blocks in a row ahead by their English names, `--at <lat>
+  <lon>`, `--height`, `--pitch`, `--yaw`, `--time`, `--generator <version>`
+  for an old generator beside a new one, `--no-readout`.
+- The stills show what things look like on a software renderer. They say
+  nothing about frame time, and the reply says they were rendered that way.
+
 ## One pull request, not many (owner, 2026-11-18)
 
 **Standing instruction from the user:** "add to claude md to maintain a
