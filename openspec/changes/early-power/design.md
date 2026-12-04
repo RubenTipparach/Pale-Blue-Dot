@@ -681,6 +681,25 @@ one place the two meet, and it picks one).
     rail between its two posts and a notched pillow block on it: the shaft
     comes in through the middle of the opening, square to it, lies in the
     block and ends in its pinion; it never meets a post.
+  - **Up and down: the drop (2026-12-04).** The owner: "Is there like an
+    elevation transfer?", then, on the plan, "Sounds good". A gearbox's crown
+    wheel stands on an upright axle, and that axle is the vertical shaft: two
+    gearboxes stacked in one cell, two layers apart or more, are joined by it.
+    The upper one's shaft goes down through a bearing in its deck (a hole and
+    a collar), past a collar on beams where its lid would be, and stands on
+    the lower crown's hub; both crowns turn with it, at one speed. The drop
+    counts its layers as shaft cells and each gearbox costs its 3% (15.5).
+    Its supports are the two towers, a bearing at most every 2 layers
+    (`span_cells`). Recommendation taken (ask only with screenshots) for the
+    layout; the owner's words are the elevation transfer.
+  - **The mockup lets the owner build it** (owner, 2026-12-04: "Show mockup.
+    Let me place pieces down"): M20's Shafts tab has a build mode with the
+    rules of 15.3 and 15.4 (a level shaft on one of three axes, a turn or a
+    height change through a gearbox, "Needs a support" past 2 cells, a pump
+    house by the dock taking its shaft 1 to 3 layers up, a windmill in twelve
+    facings), and derives the networks from what is placed, as the game
+    would. Its bare water wheel (the mill's wheel without house or dynamo,
+    shaft only, 6 kW) is a recommendation taken.
   - **Loss and recipe unchanged** (3% a gearbox, 15.5; 2 wooden gears and an
     axle). The baked model (task 5.10) is this layout, with a pinion added
     or taken away as shafts are joined or broken.
