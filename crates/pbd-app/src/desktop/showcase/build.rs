@@ -172,181 +172,120 @@ mod tests {
 /// Walk the planned route toward `stand`: `None` once there, else the act's
 /// status this frame. No route on the world as it is ends the act with its
 /// diagnosis.
+/// Walk the plan's own path for the step in hand (bot-pathfinding 9.10):
+/// the dry run routed it block by block, and the walk follows it exactly,
+/// with no search of its own. `None` once at the stand. Off the path, or no
+/// progress toward the next waypoint, is a stall naming the waypoint and the
+/// walker's own reason: never a new route.
 fn follow(
     bot: &mut Bot,
     s: &Sight,
     out: &mut Intent,
     stand: pbd_core::bot_plan::dry::Block,
 ) -> Option<Status> {
+    use pbd_core::bot_plan::dry::{Along, along};
     use std::sync::Mutex;
-    type Route = (
-        pbd_core::bot_plan::dry::Block,
-        Vec<pbd_core::bot_plan::dry::Block>,
-    );
-    static ROUTE: Mutex<Option<Route>> = Mutex::new(None);
     let Some(here) = feet_block(s) else {
         bevy::log::warn!("BOT_ROUTE no feet block (cell or layer unknown)");
         return Some(Status::Running);
     };
-    if here == stand {
-        return None;
-    }
-    let mut route = ROUTE.lock().ok()?;
-    // Off the route, or a new stand: plan the walk again on the world now.
-    let on = route
-        .as_ref()
-        .is_some_and(|(to, path)| *to == stand && path.contains(&here));
-    if !on {
-        // The walker's contact column first, the save where it is not loaded.
-        let material = |c: u32, l: u16| {
-            s.walk
-                .as_ref()
-                .and_then(|w| w.block_material(c, l))
-                .or_else(|| {
-                    crate::desktop::digging::material_of(s.fine, s.save, (c, usize::from(l)))
-                })
-        };
-        let solid = |(c, l): pbd_core::bot_plan::dry::Block| {
-            material(c, l).map(|m| {
-                s.walk
-                    .as_ref()
-                    .and_then(|w| w.block_solid(c, l))
-                    .unwrap_or(m != pbd_core::terrain::Material::Air && !m.is_water())
-                    || s.walk.as_ref().is_some_and(|w| w.piece_solid(c, l))
-            })
-        };
-        let passes = |a: pbd_core::bot_plan::dry::Block, b: pbd_core::bot_plan::dry::Block| {
-            s.walk.as_ref().is_none_or(|w| w.passes(a, b).is_ok())
-        };
-        let water =
-            |(c, l): pbd_core::bot_plan::dry::Block| material(c, l).is_some_and(|m| m.is_water());
-        let across = |a: u32, b: u32| match (pbd_core::roads::centre(a), pbd_core::roads::centre(b))
-        {
-            (Some(a), Some(b)) => a.angle_between(b) * planet_radius(),
-            _ => f32::MAX,
-        };
-        let pieces = super::super::bot_build::route_pieces();
-        let world = pbd_core::bot_plan::dry::World {
-            solid: &solid,
-            water: &water,
-            neighbours: &pbd_core::roads::neighbours,
-            across_m: &across,
-            reach_m: 4.0,
-            pieces: &pieces,
-            breath_s: 0.0,
-            strike_s: &|_| 0.0,
-            passes: &passes,
-        };
-        // From the feet's block, or the one over or under it: on a ramp
-        // between layers the feet read a layer off the block the route
-        // model stands them in.
-        let found = [here.1, here.1 + 1, here.1.saturating_sub(1)]
-            .into_iter()
-            .find_map(|l| pbd_core::bot_plan::dry::walk_path(&world, (here.0, l), stand, &[], 12));
-        match found {
-            Some(path) => {
-                bevy::log::info!(
-                    "BOT_ROUTE {}/{} -> {}/{}: {:?}",
-                    here.0,
-                    here.1,
-                    stand.0,
-                    stand.1,
-                    path
-                );
-                super::think::note(format!(
-                    "route to {}/{}: {} blocks",
-                    stand.0,
-                    stand.1,
-                    path.len()
-                ));
-                *route = Some((stand, path));
-            }
-            None => {
-                *route = None;
-                return Some(Status::Fail(format!(
-                    "BOT_STUCK step=route detector=no-route expected=\"a walk from {}/{} to the stand {}/{}\" observed=\"none on the world as it is\" cause=\"the ground changed since the dry run, or the stand is cut off\"",
-                    here.0, here.1, stand.0, stand.1
-                )));
-            }
+    let Some((step, path)) = crate::desktop::bot_build::step_path() else {
+        if here == stand {
+            return None;
         }
-    }
-    let (_, path) = route.as_ref()?;
-    let i = path.iter().position(|b| *b == here).unwrap_or(0);
-    let next = *path.get(i + 1).unwrap_or(&stand);
+        return Some(Status::Fail(format!(
+            "BOT_STUCK step=route detector=no-path expected=\"the plan's path to {}/{}\" observed=\"the dry run kept none for the step\" cause=\"the plan has no route for this step\"",
+            stand.0, stand.1
+        )));
+    };
+    // Where on the path the walk is, for this step.
+    static AT: Mutex<Option<(usize, usize)>> = Mutex::new(None);
+    let mut at_lock = AT.lock().ok()?;
+    let idx = match *at_lock {
+        Some((n, i)) if n == step => i,
+        _ => 1.min(path.len().saturating_sub(1)),
+    };
+    let wet = super::feet_wet(s);
+    let walker_why = |from: pbd_core::bot_plan::dry::Block, to: pbd_core::bot_plan::dry::Block| {
+        s.walk.as_ref().map_or_else(
+            || "no walker query".to_string(),
+            |w| match w.passes(from, to) {
+                Ok(()) => "passes".to_string(),
+                Err(e) => e,
+            },
+        )
+    };
+    let (next, sinking) = match along(&path, idx, here, wet) {
+        Along::There => {
+            *at_lock = None;
+            return None;
+        }
+        Along::Next(k) => {
+            *at_lock = Some((step, k));
+            (path[k], false)
+        }
+        Along::Sink(k) => {
+            *at_lock = Some((step, k + 1));
+            (path[k], true)
+        }
+        Along::Off(k) => {
+            let w = path[k.min(path.len() - 1)];
+            *at_lock = None;
+            return Some(Status::Fail(format!(
+                "BOT_STUCK step=route detector=off-path expected=\"on the plan's path of step {step}, waypoint {k} at {}/{}\" observed=\"feet at {}/{}\" cause=\"the walk left the planned path\" walker=\"{}\"",
+                w.0,
+                w.1,
+                here.0,
+                here.1,
+                walker_why(here, w)
+            )));
+        }
+    };
+    drop(at_lock);
     if (bot.act_s % 2.0) < s.dt * 1.5 {
         bevy::log::info!(
-            "BOT_ROUTE at {}/{} next {}/{} stand {}/{} centre-alt {:.2}",
+            "BOT_ROUTE step {step} at {}/{} next {}/{} of {} waypoints",
             here.0,
             here.1,
             next.0,
             next.1,
-            stand.0,
-            stand.1,
-            s.feet.length() - planet_radius()
+            path.len()
         );
     }
     let dir = pbd_core::cell_key::key_direction(next.0)?;
     let at = dir * (planet_radius() + pbd_core::column::layer_altitude(usize::from(next.1)));
-    // The route's progress detector (CLAUDE.md, "A bot is never stuck":
-    // progress is distance closed): toward the next block, at least 0.3 m
-    // closed every 4 s, or the walk the dry run predicted is not what the
-    // world does. A block's change alone was too strict for a swim, a fifth
-    // of the walk's speed (bot-pathfinding 9.9).
+    // Progress is distance closed (CLAUDE.md, "A bot is never stuck"): at
+    // least 0.3 m toward the waypoint every 4 s.
     static SINCE: Mutex<Option<(pbd_core::bot_plan::dry::Block, f32, f32)>> = Mutex::new(None);
     let gap = (at - s.feet).length();
     if let Ok(mut since) = SINCE.lock() {
         match *since {
-            Some((b, t, best)) if b == here => {
+            Some((b, t, best)) if b == next => {
                 if gap < best - 0.3 {
-                    *since = Some((here, s.now, gap));
+                    *since = Some((next, s.now, gap));
                 } else if s.now - t > 4.0 {
                     *since = None;
-                    let what = |b: pbd_core::bot_plan::dry::Block| {
-                        crate::desktop::digging::material_of(
-                            s.fine,
-                            s.save,
-                            (b.0, usize::from(b.1)),
-                        )
-                        .map_or("unloaded".to_string(), |m| format!("{m:?}"))
-                    };
                     return Some(Status::Fail(format!(
-                        "BOT_STUCK step=route detector=no-progress expected=\"from {}/{} into {}/{}\" observed=\"no block changed in 4 s; here {} over {}, next {} over {}\" cause=\"the walk's collision differs from the route model at this edge\" walker=\"{}\"",
+                        "BOT_STUCK step=route detector=no-progress expected=\"from {}/{} into waypoint {}/{} of step {step}\" observed=\"under 0.3 m closed in 4 s, {gap:.1} m off\" cause=\"the walk does not make the planned move\" walker=\"{}\"",
                         here.0,
                         here.1,
-                        next_of(path, here, stand).0,
-                        next_of(path, here, stand).1,
-                        what(here),
-                        what((here.0, here.1.saturating_sub(1))),
-                        what(next_of(path, here, stand)),
-                        what((
-                            next_of(path, here, stand).0,
-                            next_of(path, here, stand).1.saturating_sub(1)
-                        )),
-                        s.walk.as_ref().map_or_else(
-                            || "no walker query".to_string(),
-                            |w| match w.passes(here, next_of(path, here, stand)) {
-                                Ok(()) => "passes".to_string(),
-                                Err(e) => e,
-                            }
-                        ),
+                        next.0,
+                        next.1,
+                        walker_why(here, next)
                     )));
                 }
             }
-            _ => *since = Some((here, s.now, gap)),
+            _ => *since = Some((next, s.now, gap)),
         }
     }
+    // Back down to the path after a planned breath: sink, no keys.
+    if sinking {
+        return Some(Status::Running);
+    }
     // Down through water is a dive: look down along the way and swim.
-    let pitch = if next.1 < here.1 && super::feet_wet(s) {
-        -1.0
-    } else {
-        0.0
-    };
-    // A swim down or up in one cell (bot-pathfinding 9): no way along the
-    // ground, so no W. The walker has no buoyancy, so a swimmer sinks a layer
-    // with Space let go, and rises one with it held.
-    // To the cell's middle first: the body's footprint rests on the higher
-    // step at a cell's edge, and from there it never sinks the last layer
-    // (`yard-cp`, at rest a layer over the basin floor).
+    let pitch = if next.1 < here.1 && wet { -1.0 } else { 0.0 };
+    // A swim down or up in one cell: to the cell's middle first, then sink
+    // (Space let go) or rise (Space held).
     if next.0 == here.0 {
         let off = tangent(at - s.feet, s.up);
         if off.length() > 0.4 {
@@ -364,13 +303,4 @@ fn follow(
         out.taps.push(bevy::prelude::KeyCode::Space);
     }
     Some(Status::Running)
-}
-
-fn next_of(
-    path: &[pbd_core::bot_plan::dry::Block],
-    here: pbd_core::bot_plan::dry::Block,
-    stand: pbd_core::bot_plan::dry::Block,
-) -> pbd_core::bot_plan::dry::Block {
-    let i = path.iter().position(|b| *b == here).unwrap_or(0);
-    *path.get(i + 1).unwrap_or(&stand)
 }

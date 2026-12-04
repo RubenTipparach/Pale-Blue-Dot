@@ -289,6 +289,32 @@ impl Sim<'_, '_> {
         next.into_iter().map(|b| (b, cost(b))).collect()
     }
 
+    /// The walk from `from` to the nearest of `to`, block by block: the
+    /// same moves as [`Sim::route`], kept as a path (bot-pathfinding 9.10).
+    fn path(&self, from: Block, to: &BTreeSet<Block>, area: &BTreeSet<u32>) -> Option<Vec<Block>> {
+        let mut parent: BTreeMap<Block, Block> = BTreeMap::from([(from, from)]);
+        let mut queue = VecDeque::from([from]);
+        while let Some(b) = queue.pop_front() {
+            if to.contains(&b) {
+                let mut path = vec![b];
+                let mut at = b;
+                while at != from {
+                    at = parent[&at];
+                    path.push(at);
+                }
+                path.reverse();
+                return Some(path);
+            }
+            for n in self.moves(b, area) {
+                if let std::collections::btree_map::Entry::Vacant(e) = parent.entry(n) {
+                    e.insert(b);
+                    queue.push_back(n);
+                }
+            }
+        }
+        None
+    }
+
     fn route(&self, from: Block, to: &BTreeSet<Block>, area: &BTreeSet<u32>) -> bool {
         if to.contains(&from) {
             return true;
@@ -315,6 +341,7 @@ type Pass = (
     Vec<Failure>,
     Option<(usize, Block, Vec<Block>)>,
     BTreeMap<usize, Block>,
+    BTreeMap<usize, Vec<Block>>,
 );
 
 fn pass(
@@ -325,8 +352,12 @@ fn pass(
     world: &World,
 ) -> Pass {
     let mut stand_at = BTreeMap::new();
+    let mut paths: BTreeMap<usize, Vec<Block>> = BTreeMap::new();
     let by_id: BTreeMap<u64, &Piece> = pieces.iter().map(|p| (p.id(), p)).collect();
     let mut area: BTreeSet<u32> = pieces.iter().flat_map(|p| p.shape.cells()).collect();
+    if let Some(s) = start {
+        area.insert(s.0);
+    }
     for _ in 0..ROUTE_RINGS {
         let ring: Vec<u32> = area.iter().flat_map(|&c| (world.neighbours)(c)).collect();
         area.extend(ring);
@@ -350,8 +381,10 @@ fn pass(
                     why: format!("scaffold base {cell}/{from} is not open ground with head room"),
                 });
             } else if let Some(f) = last
-                && !sim.route(f, &to, &area)
+                && let Some(p) = sim.path(f, &to, &area)
             {
+                paths.insert(s.n, p);
+            } else if let Some(f) = last {
                 out.push(Failure {
                     step: s.n,
                     why: format!(
@@ -438,14 +471,19 @@ fn pass(
                     last = Some(stands[0]);
                 }
                 Some(from) => {
-                    // The stand the walk reaches nearest: the first one routed.
-                    last = Some(
-                        stands
-                            .iter()
-                            .copied()
-                            .find(|b| sim.route(from, &BTreeSet::from([*b]), &area))
-                            .unwrap_or(stands[0]),
-                    );
+                    // The stand the walk reaches nearest: the first one
+                    // routed, and the path to it kept for the walk.
+                    let routed = stands
+                        .iter()
+                        .copied()
+                        .find_map(|b| sim.path(from, &BTreeSet::from([b]), &area).map(|p| (b, p)));
+                    match routed {
+                        Some((b, p)) => {
+                            paths.insert(s.n, p);
+                            last = Some(b);
+                        }
+                        None => last = Some(stands[0]),
+                    }
                 }
                 None => last = Some(stands[0]),
             }
@@ -464,7 +502,63 @@ fn pass(
             sim.placed.extend(p.shape.filled_blocks());
         }
     }
-    (out, first_unrouted, stand_at)
+    (out, first_unrouted, stand_at, paths)
+}
+
+/// Each walking step's path, block by block, from where the bot is before
+/// it (the last stand, or `start`) to its stand: what the walk follows,
+/// exactly, with no search of its own (bot-pathfinding 9.10).
+pub fn paths(
+    plan: &Plan,
+    pieces: &[Piece],
+    built: &BTreeMap<u64, Piece>,
+    start: Option<Block>,
+    world: &World,
+) -> BTreeMap<usize, Vec<Block>> {
+    pass(plan, pieces, built, start, world).3
+}
+
+/// Where the walk is on its path (bot-pathfinding 9.10).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Along {
+    /// Head for this waypoint (its index in the path).
+    Next(usize),
+    /// Sink in this cell to the waypoint under the feet (after a breath).
+    Sink(usize),
+    /// At the path's end: the stand.
+    There,
+    /// Off the path: the waypoint it should be at or heading for.
+    Off(usize),
+}
+
+/// The walk's one rule over a planned path: `at` is the waypoint it was
+/// heading for. The feet's block may read a layer off a waypoint (a ramp
+/// between layers). Being over the waypoint in its own cell, in water, is a
+/// sink back down to it (a planned breath came up from there). Anything
+/// else is off the path: the walk never searches for another.
+pub fn along(path: &[Block], at: usize, here: Block, wet: bool) -> Along {
+    let near = |w: Block| w.0 == here.0 && w.1.abs_diff(here.1) <= 1;
+    let last = path.len().saturating_sub(1);
+    // The furthest waypoint from `at` on that the feet are at.
+    if let Some(k) = (at..path.len()).rev().find(|&k| near(path[k])) {
+        return if k >= last {
+            Along::There
+        } else {
+            Along::Next(k + 1)
+        };
+    }
+    // Still on the way from the waypoint before `at`.
+    if at > 0 && near(path[at - 1]) {
+        return Along::Next(at);
+    }
+    if let Some(&w) = path.get(at.saturating_sub(1).max(0))
+        && wet
+        && w.0 == here.0
+        && here.1 > w.1
+    {
+        return Along::Sink(at.saturating_sub(1));
+    }
+    Along::Off(at)
 }
 
 /// What the bot may dig on a site (bot-pathfinding 9.4): in the cells of
@@ -687,7 +781,7 @@ pub fn plan_climbs(
 ) -> usize {
     let mut stairs = 0;
     for _ in 0..8 {
-        let (_, first, _) = pass(plan, pieces, built, start, world);
+        let (_, first, _, _) = pass(plan, pieces, built, start, world);
         let Some((i, from, stands)) = first else {
             break;
         };
@@ -1158,5 +1252,54 @@ mod stand_clear_tests {
         );
         // Numbered again from 1.
         assert!(slow.steps.iter().enumerate().all(|(k, s)| s.n == k + 1));
+    }
+
+    /// bot-pathfinding 9.10: the walk consumes the plan's path, waypoint by
+    /// waypoint: on it, it heads for the next; at the end it is there; over
+    /// a waypoint in water it sinks back to it; anywhere else it is off the
+    /// path (never a new search).
+    #[test]
+    fn the_walk_consumes_the_plans_path() {
+        let path = vec![(1, 10), (2, 10), (3, 11), (4, 11)];
+        assert_eq!(along(&path, 1, (1, 10), false), Along::Next(1));
+        assert_eq!(along(&path, 1, (2, 10), false), Along::Next(2));
+        // A ramp: the feet read a layer under the waypoint.
+        assert_eq!(along(&path, 2, (3, 10), false), Along::Next(3));
+        assert_eq!(along(&path, 3, (4, 11), false), Along::There);
+        // Up from a breath over the first waypoint: sink back to it.
+        assert_eq!(along(&path, 1, (1, 14), true), Along::Sink(0));
+        // A cell not on the path.
+        assert_eq!(along(&path, 2, (9, 10), false), Along::Off(2));
+        // And the dry run keeps the path it routed for a step.
+        let (solid, water, neighbours, across) = basin();
+        let pieces_none = PieceBlocks::default();
+        let world = World {
+            solid: &solid,
+            water: &water,
+            neighbours: &neighbours,
+            across_m: &across,
+            reach_m: 3.0,
+            pieces: &pieces_none,
+            breath_s: 0.0,
+            strike_s: &|_| 0.0,
+            passes: &|_, _| true,
+        };
+        let floor = Piece::new("timber", Shape::Floor { cell: 2, layer: 7 });
+        let plan = Plan {
+            goal: "test".into(),
+            steps: vec![build(1, &floor)],
+            needs: BTreeMap::new(),
+            tools: BTreeSet::new(),
+        };
+        let p = paths(
+            &plan,
+            &[floor.clone()],
+            &BTreeMap::new(),
+            Some((4, 10)),
+            &world,
+        );
+        let walk = &p[&1];
+        assert_eq!(walk[0], (4, 10));
+        assert!(walk.windows(2).all(|w| w[0] != w[1]));
     }
 }

@@ -35,6 +35,8 @@ pub struct Run {
     pub stands: BTreeMap<usize, pbd_core::bot_plan::dry::Block>,
     /// The planned breaths taken, by step (bot-pathfinding 9.7).
     pub breathed: BTreeSet<usize>,
+    /// Each walking step's path, block by block (bot-pathfinding 9.10).
+    pub paths: BTreeMap<usize, Vec<pbd_core::bot_plan::dry::Block>>,
 }
 
 pub static RUN: Mutex<Run> = Mutex::new(Run {
@@ -45,7 +47,21 @@ pub static RUN: Mutex<Run> = Mutex::new(Run {
     at: (0, 0.0),
     stands: BTreeMap::new(),
     breathed: BTreeSet::new(),
+    paths: BTreeMap::new(),
 });
+
+/// The step in hand and its planned path, for the walk to follow exactly.
+static STEP_PATH: Mutex<Option<(usize, Vec<pbd_core::bot_plan::dry::Block>)>> = Mutex::new(None);
+
+pub fn step_path() -> Option<(usize, Vec<pbd_core::bot_plan::dry::Block>)> {
+    STEP_PATH.lock().ok().and_then(|p| p.clone())
+}
+
+fn set_step_path(run: &Run, n: Option<usize>) {
+    if let Ok(mut p) = STEP_PATH.lock() {
+        *p = n.and_then(|n| run.paths.get(&n).map(|path| (n, path.clone())));
+    }
+}
 
 /// The planned breath in hand: up from this cell and layer, by step.
 static SURFACE: Mutex<Option<(u32, u16, usize)>> = Mutex::new(None);
@@ -553,6 +569,8 @@ pub fn plan_and_watch(
                 info!("BOT_PLAN {breaths} breaths planned");
                 run.stands =
                     pbd_core::bot_plan::dry::stands(&plan, &pieces, &builds.pieces, start, &world);
+                run.paths =
+                    pbd_core::bot_plan::dry::paths(&plan, &pieces, &builds.pieces, start, &world);
                 let out =
                     pbd_core::bot_plan::dry::dry_run(&plan, &pieces, &builds.pieces, start, &world);
                 for (kind, (n, eg)) in refused.borrow().iter() {
@@ -689,6 +707,7 @@ pub fn plan_and_watch(
         && let Act::Scaffold { cell, from, blocks } = step.act
     {
         set_scaffold(Some((cell, from, blocks, step.n)));
+        set_step_path(&run, Some(step.n));
         set_next(None);
         if run.at.0 != step.n {
             run.at = (step.n, now);
@@ -759,6 +778,7 @@ pub fn plan_and_watch(
     if let Ok(mut st) = STAND_BLOCK.lock() {
         *st = run.stands.get(&step.n).copied();
     }
+    set_step_path(&run, Some(step.n));
     if run.at.0 != step.n {
         at_stand(false);
         run.at = (step.n, now);

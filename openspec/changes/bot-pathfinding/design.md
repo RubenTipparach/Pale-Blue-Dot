@@ -631,3 +631,23 @@ between layers).
 Next stop: the walk, replanned from partway along the planned route
 (1326179871/144), finds no route to the gate's stand that the plan's own
 route from the start found.
+
+### 9.10 The walk follows the plan's own path (owner's rule, 2026-12-04)
+
+The dry run passed from the bot's feet, and the walk, re-searching its own
+route from partway along, found none: two route searches (different areas,
+different memos) that disagreed. The owner's rule: deterministic, no
+reacting. Now:
+- the dry run keeps each walking step's path, block by block, from where
+  the bot is before the step (the last stand, or its feet) to the step's
+  stand (`dry::paths`);
+- the walk follows that path exactly (`dry::along`): it heads for the next
+  waypoint; a feet block a layer off a waypoint counts as on it (a ramp
+  between layers); over a waypoint in its own cell in water it sinks back
+  to it (after a planned breath); at the path's end it is at the stand;
+- anywhere else is off the path: a stall (`off-path`) naming the waypoint
+  and the walker's own reason. No progress toward the next waypoint (0.3 m
+  closed in 4 s) is a stall naming the waypoint too. The walk never
+  searches: the route builder in `showcase/build.rs` is deleted.
+Test: `the_walk_consumes_the_plans_path` (the follower's rule, and the dry
+run keeping a step's path from the start).
