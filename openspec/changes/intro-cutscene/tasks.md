@@ -678,4 +678,4 @@ now." Written up in the design before code.
   `no_ship_passes_through_the_saucer_or_the_camera`, `making_way_never_jumps`.
 - [x] 56.4 Before and after stills and the per-frame numbers
   (`metropoline-haze-and-traffic.jpg`).
-- [ ] 56.5 The owner's look at it.
+- [x] 56.5 The owner's look at it: approved, 2026-12-04 ("hell yea that fog look good"), on the before-and-after stills `metropoline-haze-and-traffic.jpg`; the 100 m layer and 0.35 glow stay.
