@@ -410,7 +410,6 @@ pub fn start(
     super::intro_worlds::spawn(
         &mut commands,
         &voyage,
-        &assets,
         &mut meshes,
         &mut materials,
         &mut images,

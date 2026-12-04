@@ -5045,6 +5045,71 @@ also needs Fire and is a trunk leaf.
       share, hue spread, cloud share, limb). The frame through the descent
       (148 to 170 s, `--frame-log`, p50, p95 and p99), before and after in
       one sitting.
+    - **Built and checked** (the Mac, M4 Max, `fast` builds, 1600 x 900
+      points, `PBD_INTRO_FROM=148`, `PBD_SHOTS_NO_UI=1`; the "before" build
+      is the branch's head under this change, `3a09d30e`, with its own
+      assets). As designed, with these findings and changes:
+      - *The descent sees the sea*: with no change to the run's search,
+        4005's run lands by a coast; the sea is in frame from 152 to 158 s
+        and the avenue runs beside it, so the run's coast preference was
+        not needed and was not built.
+      - *The district light rides in u, not a vertex colour*: as first
+        built each building carried its district's light as a vertex
+        colour, and that cost 0.6 ms at the 95th percentile on the descent
+        (measured: the same world, 4004, with and without the colour
+        attribute, 20.7 against 21.3 ms; 16 bytes a vertex over every
+        chunk). It is now a code in the whole 64s of the vertex's u
+        (`ecumenopolis::district_code`, `field_lit.wgsl`'s
+        `district_glow`): every part's own u lies within 0.4 of a step (a test), the
+        textures repeat, so no texel moves, and the level is kept to 16
+        steps. The picture is the same.
+      - *The sea's far mean*: at first as bright as the city's (the
+        painted sea outshone the land from orbit); now a fifth of it
+        (`SEA_LIGHT_FAR_MEAN` 0.07, the far map's test asserts the sea
+        darker than the land).
+      - *The clouds* take the city's light through them (`mix(1.0, 0.6,
+        h)` up a puff), not only on their undersides: seen from orbit, a
+        deck lit only underneath was dark tops over the lights. 4005's
+        cover is 1, Sequoia's; its air's `city_air` (0.05, 0.03, 0.013).
+    - *Measured after* (the same scripts as before):
+      - Sea: 46 % of 4005's sphere (30 % of 4004's); of the disc at 153 s,
+        30 % against 19 %.
+      - Colour: the lit pixels' hue spread 19 to 47 degrees over 2 to 4
+        30-degree bins at 153 to 160 s, against 4 to 15 degrees in one bin.
+      - Cloud and air: the grey-cloud measure no longer finds the night
+        clouds (they are amber now, lit by the city), so it is not quoted;
+        in the stills the deck reads as amber patches over the night side.
+        The limb's band past the disc is 0.18 R at 154 s (0.15 before),
+        with the shell at 0.2 R.
+      - The hand-over (151.4 s far sphere, 151.8 s live planet): the same
+        districts, seas and ring; the far sphere a little warmer.
+    - *The frame* (150 to 170 s of the cutscene's clock, two runs each,
+      alternated, nothing else running): before p50 16.78 / 16.78, p95
+      20.36 / 20.47, p99 25.98 / 24.07 ms; after p50 16.80 / 16.81, p95
+      22.24 / 21.86, p99 26.17 / 24.47 ms. So p95 is up about 1.6 ms and
+      p50 and p99 are unchanged. By A/B: the shader additions (district
+      palette, sea lights, the dome's city air) about 0.3 ms
+      (the three turned off in the shaders, 22.07 with all of them off), 4005's
+      world itself (more sea on screen) about 0.8 ms (the same code on 4004,
+      21.3), the clouds nothing measurable (cover 0.08 against 1 gave the
+      same numbers). Stated, not hidden: the sea the owner asked for costs
+      most of it.
+    - *Stills*: `docs/screenshots/intro-engine/metropoline-seas-colour-smog.jpg`:
+      before and after at 153 (orbit), 157 (mid-descent) and 160 s (among
+      the towers); the same place on 4004 and 4005 at 45 m (`--at -14.2
+      162 --fly --height 45 --pitch -18 --yaw -40 --time 12`): a city
+      before, a coast, the sea and a ferry after; 1:1 crops of the ferry
+      (lit windows, its port light and their glints) and the shore (buoys'
+      red and yellow lamps, the city in the water); and the far sphere and
+      the live planet either side of the hand-over.
+    - *Left for the owner's eye*: the ring of lit air round the limb is
+      wider with the 0.2 R shell (Sequoia's width); the boats and buoys
+      stand still on the swell; from the cutscene's heights the buoys are
+      a few pixels; Metropoline's brown fog hides the sea past a few
+      hundred metres at street height. `tools/art/metropoline_ships.py
+      --check` already failed on the branch before this change (rows added
+      after its own in `manifest.ron`); the boats' script keeps its rows
+      before the ships' so it does not add to that.
 
 ## Open questions (recommendations taken, ask only with screenshots)
 

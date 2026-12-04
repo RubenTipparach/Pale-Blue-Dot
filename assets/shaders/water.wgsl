@@ -192,6 +192,14 @@ struct WaterView {
     // clock), the ground's (w a pixel's width at a metre), the pool's centre
     // (w its radius) and normal (w its brightness). Zero when none is drawn.
     beam: array<vec4<f32>, 10>,
+    // `intro-cutscene` design 52: a lit city's glow at night in its air and
+    // under its clouds, rgb (zero on every world without one); and the
+    // sea's own lights seen from afar (`sea_night_lights`): x their
+    // brightness (zero: none), y their points' spacing m, z the distance
+    // from the eye they are gone within (the boats' own lights are drawn
+    // there), w the world's radius m.
+    city_air: vec4<f32>,
+    sea_lights: vec4<f32>,
 }
 @group(0) @binding(0) var<uniform> view: WaterView;
 @group(0) @binding(1) var<storage,read> cells: array<Cell>;
@@ -1079,9 +1087,56 @@ fn flowing_depth(in: VertexOut) {
     if (water_hidden(in)) { discard; }
 }
 
+// The sea's own lights seen from afar (`intro-cutscene` design 52): the
+// boats' and buoys' running lights, drawn as the terrain's painted night
+// field draws the city's: points on a hash grid over the sea, white, red,
+// green and yellow, averaged where a pixel holds many, gone near the eye
+// where the boats themselves are drawn (`view.sea_lights`). Only on the
+// sea's own surface, never a river's.
+const SEA_LIGHT_POINT_M: f32 = 2.5;
+const SEA_LIGHT_SHARE: f32 = 0.35;
+const SEA_LIGHT_FAR_MEAN: f32 = 0.07;
+const SEA_LIGHT_COLOURS = array<vec3<f32>, 4>(
+    vec3<f32>(1.00, 0.95, 0.85), vec3<f32>(1.00, 0.25, 0.20),
+    vec3<f32>(0.25, 1.00, 0.45), vec3<f32>(1.00, 0.85, 0.35));
+fn sea_light_hash(x: u32) -> u32 {
+    var h = x*747796405u+2891336453u;
+    h = ((h >> ((h >> 28u)+4u))^h)*277803737u;
+    return (h>>22u)^h;
+}
+fn sea_night_lights(p: vec3<f32>, foot: f32, radial: vec3<f32>, sun: vec3<f32>) -> vec3<f32> {
+    let gain = view.sea_lights.x;
+    if (gain <= 0.0) { return vec3<f32>(0.0); }
+    if (abs(length(p) - view.planet_center.w) > 3.0) { return vec3<f32>(0.0); }
+    let night = 1.0 - smoothstep(-0.12, 0.06, dot(radial, sun));
+    let eye = view.camera_time.xyz - view.planet_center.xyz;
+    let near = smoothstep(view.sea_lights.z, view.sea_lights.z*1.35, distance(p, eye));
+    if (night*near <= 0.0) { return vec3<f32>(0.0); }
+    let spacing = max(view.sea_lights.y, 1.0);
+    let blob = max(SEA_LIGHT_POINT_M, foot*1.5);
+    let cell = vec3<i32>(floor(p/spacing));
+    let h = sea_light_hash((bitcast<u32>(cell.x)*0x9e3779b9u) ^ (bitcast<u32>(cell.y)*0x85ebca6bu)
+        ^ (bitcast<u32>(cell.z)*0xc2b2ae35u) ^ 0x5eau);
+    var points = vec3<f32>(0.0);
+    if (f32(h & 1023u)/1023.0 < SEA_LIGHT_SHARE) {
+        let jitter = vec3<f32>(f32((h >> 10u) & 63u), f32((h >> 16u) & 63u),
+            f32((h >> 22u) & 15u)*4.2)/63.0;
+        let at = safe_normal((vec3<f32>(cell) + jitter)*spacing)*length(p);
+        let d = length(p - at)/blob;
+        points = SEA_LIGHT_COLOURS[(h >> 26u) & 3u]*exp(-2.0*d*d);
+    }
+    let mean = (SEA_LIGHT_COLOURS[0] + SEA_LIGHT_COLOURS[1] + SEA_LIGHT_COLOURS[2]
+        + SEA_LIGHT_COLOURS[3])*0.25*SEA_LIGHT_SHARE*SEA_LIGHT_FAR_MEAN;
+    let lit = mix(points*(SEA_LIGHT_POINT_M/blob), mean, smoothstep(0.5, 1.5, blob/spacing));
+    let cover = textureSampleLevel(weather_cloud, weather_sampler, radial, 0.0).x;
+    return lit*gain*night*near*(1.0 - 0.9*smoothstep(0.2, 0.85, cover));
+}
+
 @fragment
 fn fragment(in: VertexOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
     let radial = safe_normal(in.body_position);
+    // a pixel's footprint on the water, m, before anything can branch
+    let foot = length(fwidth(in.body_position));
     if (water_hidden(in)) { discard; }
     let face = safe_normal(in.normal);
     let sun_direction = safe_normal(view.sun.xyz);
@@ -1473,6 +1528,10 @@ fn fragment(in: VertexOut, @builtin(front_facing) front: bool) -> @location(0) v
     color += view.sun_tint.rgb
         *pow(max(dot(normal,half_vector),0.),max(view.sun_tint.w,1.))
         *view.sun.w*view.rain_sun.rgb*clamp(in.sky_light,0.,1.);
+    // the boats' and buoys' lights from afar (design 52), hazed as the sea is
+    if (!below) {
+        color += sea_night_lights(in.body_position, foot, radial, sun_direction);
+    }
     let fog = distance_fog(in.local_position,radial,sun_direction);
     let fogged = mix(color,fog.rgb,fog.a*clamp(in.sky_light,0.,1.));
     // The clouds over this water are the clouds pass's, drawn after the sheet
@@ -2776,8 +2835,14 @@ fn cloud_puff_fragment(in: PuffVaryings) -> PuffOut {
     let sky = cloud_sky_light(elevation, puff.layer.z);
     let ground = vec3<f32>(0.30, 0.32, 0.28)*day*(1.0 - h);
     let albedo = mix(1.0, 0.55, dark);
+    // A lit city under it at night (`intro-cutscene` design 52): its glow
+    // through the smog, most at the puff's base (`view.city_air`, zero on
+    // every world without one; `far_body.wgsl` paints the same).
+    let city_night = 1.0 - smoothstep(-0.12, 0.06, elevation);
+    let city = view.city_air.rgb*city_night*mix(1.0, 0.6, h)*albedo;
     let lit = sun_colour*layer.light.x*1.6*(diffuse*body + silver + 0.25*body)*albedo
         + sky*layer.clouds.y*mix(0.45, 1.0, h)*mix(0.5, 1.0, shadow)*albedo
+        + city
         + ground*layer.slab.y*(1.0 - under*0.5)
         + vec3<f32>(layer.clouds.w)
         + vec3<f32>(0.80, 0.85, 1.0)*cloud_flash_at(in.body, layer);

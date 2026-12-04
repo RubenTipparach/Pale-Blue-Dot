@@ -21,7 +21,6 @@
 //!   colour, from where the star stands; out there no light field reaches.
 
 use bevy::asset::RenderAssetUsages;
-use bevy::image::{ImageSampler, ImageSamplerDescriptor};
 use bevy::math::{DQuat, DVec3};
 use bevy::prelude::*;
 use pbd_core::intro::{Place, Voyage};
@@ -108,22 +107,6 @@ fn colour((r, g, b): (f32, f32, f32)) -> Color {
     Color::srgb(r, g, b)
 }
 
-fn texture(assets: &AssetServer, name: &str) -> Handle<Image> {
-    if let Some(map) = name.strip_prefix("bodies:") {
-        return assets.load_with_settings(
-            format!("textures/bodies/{map}.png"),
-            |s: &mut bevy::image::ImageLoaderSettings| {
-                s.sampler = ImageSampler::Descriptor(ImageSamplerDescriptor {
-                    address_mode_u: bevy::image::ImageAddressMode::Repeat,
-                    address_mode_v: bevy::image::ImageAddressMode::Repeat,
-                    ..ImageSamplerDescriptor::nearest()
-                });
-            },
-        );
-    }
-    pbd_app::towns::texture(assets, name)
-}
-
 /// A soft round glow, white at its middle to nothing at its rim: the
 /// stars' halo (an effect, not a model).
 fn radial(images: &mut Assets<Image>) -> Handle<Image> {
@@ -169,7 +152,6 @@ fn glow(color: Color, texture: Option<Handle<Image>>) -> StandardMaterial {
 pub fn spawn(
     commands: &mut Commands,
     voyage: &Voyage,
-    assets: &AssetServer,
     meshes: &mut Assets<Mesh>,
     materials: &mut Assets<StandardMaterial>,
     images: &mut Assets<Image>,
@@ -207,21 +189,15 @@ pub fn spawn(
         // a far world's sphere, in its generator's map (Sequoia's is the catalog's, drawn by
         // the sky)
         if landing.sys > 0 {
-            let night = landing.night;
             commands.spawn((
                 FarSphere(i),
                 WorldsUi,
                 Mesh3d(meshes.add(Sphere::new(1.0).mesh().uv(96, 48))),
                 // its map baked from its own ground (design 31,
-                // `intro_fade::dress`), not a hand-drawn one
+                // `intro_fade::dress`), not a hand-drawn one; a city
+                // world's night lights baked from it too (design 52,
+                // `body_albedo::bake_night`)
                 MeshMaterial3d(materials.add(StandardMaterial {
-                    emissive: if night {
-                        LinearRgba::WHITE
-                    } else {
-                        LinearRgba::BLACK
-                    },
-                    emissive_texture:
-                        night.then(|| texture(assets, &format!("bodies:map_{}_glow", landing.id))),
                     perceptual_roughness: 1.0,
                     reflectance: 0.0,
                     ..default()

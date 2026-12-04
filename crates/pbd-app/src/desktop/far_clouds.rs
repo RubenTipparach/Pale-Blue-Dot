@@ -332,7 +332,7 @@ pub fn bake(
 
 /// Give each far world's material its clouds (and the fade sphere the
 /// visited world's), changing a material only when its clouds change.
-#[allow(clippy::type_complexity)]
+#[allow(clippy::type_complexity, clippy::too_many_arguments)]
 pub fn dress(
     far: Res<FarClouds>,
     albedos: Res<BodyAlbedos>,
@@ -341,6 +341,7 @@ pub fn dress(
     settings: Res<pbd_app::config::WeatherSettings>,
     fades: Query<&MeshMaterial3d<FarBodyMaterial>, With<FadeSphere>>,
     mut materials: ResMut<Assets<FarBodyMaterial>>,
+    mut city_airs: Local<BTreeMap<u32, Vec4>>,
 ) {
     if !enabled() {
         return;
@@ -353,13 +354,19 @@ pub fn dress(
             settings.cloud_sun,
             settings.cloud_ambient_sky,
         );
-        if materials
-            .get(id)
-            .is_some_and(|m| m.extension.cloud_map != map || m.extension.clouds != clouds)
-            && let Some(m) = materials.get_mut(id)
+        // the city's glow under its clouds, as the live puffs take it (design 52)
+        let city = generator.map_or(Vec4::ZERO, |g| {
+            *city_airs
+                .entry(g)
+                .or_insert_with(|| super::intro_planet::sky_look(g).city_air.extend(0.0))
+        });
+        if materials.get(id).is_some_and(|m| {
+            m.extension.cloud_map != map || m.extension.clouds != clouds || m.extension.city != city
+        }) && let Some(m) = materials.get_mut(id)
         {
             m.extension.cloud_map = map;
             m.extension.clouds = clouds;
+            m.extension.city = city;
         }
     };
     for &(generator, id) in albedos.worn() {
@@ -460,6 +467,7 @@ pub fn spawn_air(
                         atmosphere: Vec4::ZERO,
                         sun: Vec4::ZERO,
                         scatter: Vec4::ZERO,
+                        city: Vec4::ZERO,
                     },
                 })),
                 Transform::from_xyz(0.0, -1.0e6, 0.0),
@@ -609,6 +617,7 @@ pub fn far_dome(
         ),
         sun: Vec4::ZERO,
         scatter: Vec4::ZERO,
+        city: Vec4::ZERO,
     };
     pbd_app::sky::dome_air(&mut parameters, settings, cover, look, sun);
     parameters
