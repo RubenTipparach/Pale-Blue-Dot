@@ -7,7 +7,7 @@
 use bevy::prelude::*;
 use bevy::ui::Val::Px as px_val;
 use pbd_app::audio::{MusicCue, Sfx, Where};
-use pbd_app::ui_kit::{self, KitText, Localized, Set, UiKit, tr};
+use pbd_app::ui_kit::{self, Localized, Set, UiKit, tr};
 use pbd_core::intro::Voyage;
 
 use super::intro_shots::{
@@ -218,17 +218,15 @@ pub struct DialogBar;
 #[derive(Component)]
 pub struct DialogName;
 
-/// A row of the typed line, by its place (the bar keeps its rows and
-/// changes their words, so a row is never rebuilt from nothing mid-line).
+/// The typed part of the line, in VT323 (design 38: lower case reads; the
+/// kit's font has capitals only).
 #[derive(Component)]
-pub struct DialogRow(pub usize);
+pub struct DialogTyped;
 
-/// The most rows a line takes.
-const ROWS: usize = 5;
-
-/// How wide a line of the bar's text may run, native pixels, at the least
-/// (the bar spans the screen less 4% each side, as M41's `.dialog`).
-const TEXT_W: u32 = 300;
+/// The rest of the line, not yet typed: laid out but clear, so the words
+/// keep their rows while it types and the bar never grows (design 30).
+#[derive(Component)]
+pub struct DialogRest;
 
 /// The bar's margins, per cent of the screen (M41's 4%).
 const MARGIN_PCT: f32 = 4.0;
@@ -237,29 +235,9 @@ const MARGIN_PCT: f32 = 4.0;
 /// and a little air, no more.
 const PAD: f32 = 10.0;
 
-/// The bar's letters, times the kit's size (design 30: readable at 1080p,
-/// where the UI scale is 2).
-const TEXT_SIZE: u32 = 2;
-
-/// The text's width for a screen `screen_w` native pixels wide, in the
-/// font's own texels (the bar's letters are [`TEXT_SIZE`] times them).
-pub fn text_width(screen_w: f32) -> u32 {
-    ((screen_w * (1.0 - 2.0 * MARGIN_PCT / 100.0) - 2.0 * PAD - 8.0).max(TEXT_W as f32)) as u32
-        / TEXT_SIZE
-}
-
-/// Where each row of a wrapped line starts, characters into the line: each
-/// row's words and the one space the wrap took between it and the next.
-pub fn row_starts(rows: &[String]) -> Vec<usize> {
-    let mut at = 0;
-    rows.iter()
-        .map(|r| {
-            let start = at;
-            at += r.chars().count() + 1;
-            start
-        })
-        .collect()
-}
+/// The bar's letters, VT323 at this size in UI units (design 38; readable
+/// at 1080p, where the UI scale is 2).
+const TEXT_PT: f32 = 40.0;
 
 /// The bar: low across the bottom of the screen (M41's: 4% from the sides
 /// and the bottom), the stone frame, as tall as its line's rows, hidden
@@ -291,31 +269,39 @@ pub fn spawn_bar(commands: &mut Commands, kit: &UiKit) -> Entity {
                 })
                 .with_children(|panel| {
                     panel.spawn((
-                        KitText::new(Localized::empty(), ui_kit::TITLE)
-                            .shadow(ui_kit::INK)
-                            .size(TEXT_SIZE),
+                        Text::new(String::new()),
+                        TextFont {
+                            font_size: TEXT_PT,
+                            ..default()
+                        },
+                        TextColor(ui_kit::TITLE),
+                        ui_kit::text_shadow(),
                         DialogName,
                     ));
                     panel
-                        .spawn(Node {
-                            flex_direction: FlexDirection::Column,
-                            row_gap: px_val(2.0),
-                            margin: UiRect::top(px_val(2.0)),
-                            ..default()
-                        })
-                        .with_children(|col| {
-                            for i in 0..ROWS {
-                                col.spawn((
-                                    KitText::new(Localized::empty(), ui_kit::TEXT)
-                                        .shadow(ui_kit::INK)
-                                        .size(TEXT_SIZE),
-                                    DialogRow(i),
-                                    Node {
-                                        display: Display::None,
-                                        ..default()
-                                    },
-                                ));
-                            }
+                        .spawn((
+                            Text::new(String::new()),
+                            TextFont {
+                                font_size: TEXT_PT,
+                                ..default()
+                            },
+                            TextColor(ui_kit::TEXT),
+                            Node {
+                                margin: UiRect::top(px_val(1.0)),
+                                ..default()
+                            },
+                            DialogTyped,
+                        ))
+                        .with_children(|line| {
+                            line.spawn((
+                                TextSpan::new(String::new()),
+                                TextFont {
+                                    font_size: TEXT_PT,
+                                    ..default()
+                                },
+                                TextColor(Color::NONE),
+                                DialogRest,
+                            ));
                         });
                 });
         })
@@ -361,17 +347,16 @@ pub struct Shown(Option<(u64, usize, u32)>);
 /// character, never empty.
 #[allow(clippy::too_many_arguments)]
 pub fn show(
-    kit: &UiKit,
     lines: &[Line],
     t: Option<f64>,
     held: bool,
     shown: &mut Shown,
     bar: &mut Query<&mut Visibility, (With<DialogBar>, Without<super::intro_models::SaucerBeam>)>,
-    names: &mut Query<&mut KitText, With<DialogName>>,
-    rows: &mut Query<(&DialogRow, &mut KitText, &mut Node), Without<DialogName>>,
+    names: &mut Query<(&mut Text, &mut TextColor), (With<DialogName>, Without<DialogTyped>)>,
+    typed: &mut Query<&mut Text, (With<DialogTyped>, Without<DialogName>)>,
+    rest: &mut Query<&mut TextSpan, With<DialogRest>>,
     sfx: &mut Sfx,
     eye: Vec3,
-    text_w: u32,
 ) -> Option<usize> {
     let on = t.and_then(|t| line_at(lines, t)).filter(|(_, n)| *n >= 1);
     let typing = on.and_then(|(l, n)| (n < l.len()).then_some(l.who));
@@ -385,7 +370,7 @@ pub fn show(
             PITCH[who],
         );
     }
-    let want = on.map(|(l, n)| (l.t0.to_bits(), n.min(l.len()), text_w));
+    let want = on.map(|(l, n)| (l.t0.to_bits(), n.min(l.len()), 0));
     if shown.0 == want {
         return typing;
     }
@@ -405,41 +390,30 @@ pub fn show(
         return typing;
     };
     if first {
-        for mut text in names.iter_mut() {
-            *text = KitText::new(
-                name(line.who),
-                if line.who == 0 {
-                    ui_kit::TITLE
-                } else {
-                    ui_kit::RUNE
-                },
-            )
-            .shadow(ui_kit::INK)
-            .size(TEXT_SIZE);
+        for (mut text, mut colour) in names.iter_mut() {
+            text.0 = name(line.who).as_str().to_string();
+            colour.0 = if line.who == 0 {
+                ui_kit::TITLE
+            } else {
+                ui_kit::RUNE
+            };
         }
     }
-    // the bar is as tall as the whole line's rows from its first letter, so
-    // it does not grow while it types
-    let full = wrap(kit, line.text.as_str(), text_w);
-    let starts = row_starts(&full);
-    for (row, mut text, mut node) in rows.iter_mut() {
-        let words = full.get(row.0).map(String::as_str).unwrap_or_default();
-        let typed = starts.get(row.0).map_or(0, |s| n.saturating_sub(*s));
-        if first || text.text.as_str() != words {
-            *text = KitText::new(Localized::verbatim(words.to_string()), ui_kit::TEXT)
-                .shadow(ui_kit::INK)
-                .size(TEXT_SIZE)
-                .typed(typed);
-        } else if text.typed != Some(typed) {
-            text.typed = Some(typed);
+    // the whole line is laid out from its first letter, the untyped rest
+    // clear, so it neither blinks nor moves between rows (design 30, 38)
+    let words = line.text.as_str();
+    let cut = words
+        .char_indices()
+        .nth(n.min(line.len()))
+        .map_or(words.len(), |(i, _)| i);
+    for mut text in typed.iter_mut() {
+        if text.0 != words[..cut] {
+            text.0 = words[..cut].to_string();
         }
-        let display = if row.0 < full.len().clamp(1, ROWS) {
-            Display::Flex
-        } else {
-            Display::None
-        };
-        if node.display != display {
-            node.display = display;
+    }
+    for mut span in rest.iter_mut() {
+        if span.0 != words[cut..] {
+            span.0 = words[cut..].to_string();
         }
     }
     typing
@@ -502,23 +476,6 @@ mod tests {
             let on = loops_at(t, &after, (0.0, 0.0));
             assert_eq!(on.len(), 1, "{t}: {on:?}");
             assert_eq!(on[0].0, "saucer_hum");
-        }
-    }
-
-    /// A wrapped line's rows start where the typing reaches them: after the
-    /// row before and the space the wrap took.
-    #[test]
-    fn the_rows_start_where_the_typing_reaches_them() {
-        let rows = [
-            "We come".to_string(),
-            "in peace".to_string(),
-            "x".to_string(),
-        ];
-        assert_eq!(row_starts(&rows), vec![0, 8, 17]);
-        let line = rows.join(" ");
-        for (r, s) in rows.iter().zip(row_starts(&rows)) {
-            let tail: String = line.chars().skip(s).take(r.chars().count()).collect();
-            assert_eq!(&tail, r);
         }
     }
 

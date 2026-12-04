@@ -210,7 +210,9 @@ pub fn frame(camp: &Camp, t: f64) -> Frame {
                 Sleeper::Gone
             },
             cabin: false,
-            flash: ((s - 0.86) / 0.14).clamp(0.0, 1.0) * 0.95,
+            // white as the eye turns up into the well, whole before it can
+            // see into the saucer, and held to the cut (design 38)
+            flash: ease((s - 0.5) / 0.1),
         };
     }
     // Aboard: first person in the cabin, facing the aliens across it from the
@@ -227,7 +229,7 @@ pub fn frame(camp: &Camp, t: f64) -> Frame {
         beam: (0.0, 0.0),
         sleeper: Sleeper::Gone,
         cabin: true,
-        flash: (0.9 - s * 5.0).max(0.0),
+        flash: (1.0 - s * 5.0).clamp(0.0, 1.0),
     }
 }
 
@@ -343,9 +345,12 @@ pub fn after(camp: &Camp, t: f64) -> After {
         let body = camp.pillow + camp.lying * 0.8;
         let cam = body + camp.dir(DVec3::new(4.4, 1.9, 4.7));
         let toward = (body + up * 0.9 - cam).normalize();
+        // it climbs as it goes, steeper than it travels, so from the camera
+        // it only ever rises: never into the hills behind the camp (design
+        // 38; it flew level into one at 60 m over 170 m)
         let go = ease(s / 0.42);
         let saucer =
-            (s < 0.45).then(|| cam + toward * mix(28.0, 170.0, go) + up * mix(9.0, 60.0, go));
+            (s < 0.45).then(|| cam + toward * mix(28.0, 120.0, go) + up * mix(9.0, 140.0, go));
         let look_up = 2.0 * (1.0 - ease((s - 0.32) / 0.14));
         return After::Morning {
             eye: cam,
@@ -447,5 +452,45 @@ mod tests {
         let hover = camp.at(HOVER);
         assert!((hover.length() - (camp.origin.length() + 0.9 + 13.0)).abs() < 1e-6);
         assert!(frame(&camp, ABOARD_AT + 1.0).cabin);
+    }
+
+    /// The saucer leaving in the morning only climbs as seen from the
+    /// camera, so it never flies into the land behind the camp (design 38).
+    #[test]
+    fn the_morning_saucer_only_climbs() {
+        let camp = camp();
+        let mut last = -1.0;
+        let mut t = 0.0;
+        while t < 4.5 {
+            if let After::Morning {
+                eye,
+                saucer: Some(at),
+                ..
+            } = after(&camp, QUESTION_S + VORTEX_S + t)
+            {
+                let d = (at - eye).normalize();
+                let rise = d.dot(camp.up).asin();
+                assert!(rise >= last - 1e-9, "dips at {t:.2}");
+                assert!(rise > 0.15, "{rise:.2} rad at {t:.2}");
+                last = rise;
+            }
+            t += 1.0 / 60.0;
+        }
+        assert!(last > 0.0);
+    }
+
+    /// The white is whole before the eye has turned up into the well, and
+    /// holds to the cut into the cabin (design 38): the saucer's inside is
+    /// never seen.
+    #[test]
+    fn the_white_holds_through_the_well() {
+        let camp = camp();
+        let mut t = BEAM_AT + 0.6 * BEAM_S;
+        while t < ABOARD_AT {
+            assert_eq!(frame(&camp, t).flash, 1.0, "at {t:.2}");
+            t += 1.0 / 60.0;
+        }
+        assert_eq!(frame(&camp, ABOARD_AT).flash, 1.0);
+        assert!(frame(&camp, BEAM_AT + 0.4 * BEAM_S).flash == 0.0);
     }
 }

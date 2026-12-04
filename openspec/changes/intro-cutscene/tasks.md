@@ -384,3 +384,8 @@ now." Written up in the design before code.
 - [ ] 36.5 The first 50 s before and after as one video on Drive, after the
   moonlight change (which changes this look), once the
   owner has picked (the owner: screenshots first).
+- [x] 38.1 The white holds from the eye turning up to the cabin; its test.
+- [x] 38.2 The dialog bar in VT323, lower case, typed without reflow.
+- [x] 38.3 The morning saucer climbs away above the skyline; its test.
+- [ ] 38.4 The full cutscene again on Drive with these and the jerk and
+  banding fixes.

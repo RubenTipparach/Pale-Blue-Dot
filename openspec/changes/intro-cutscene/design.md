@@ -3627,6 +3627,28 @@ also needs Fire and is a trunk leaf.
       (`intro_models`), which runs naga's WGSL front end on it with Bevy's
       imports stubbed.
 
+38. **The full take's notes: the white holds, lower case, the morning
+    climb (owner, 2026-12-03).** On the moonlit full take:
+    - "I shouldnt see the interior of the saucer like this the white should
+      hold until you transition to the next scene" (at 0:18). The white
+      came up only over the beam's last 14% and stopped at 95%, so the eye
+      looked up into the lit well for about 3 s. Now it rises as the eye
+      turns up (the beam's 50% to 60%), is whole (1.0) from then to the cut
+      and the cabin starts from whole white. Pinned by
+      `the_white_holds_through_the_well`.
+    - "I wish you used a font THAT HAS LOWER CASE", "upper case is hard to
+      read". The kit's pixel font has capitals only. The bar's name and
+      line are now VT323 (the game's body face, already in
+      `assets/fonts/`), in the locale's own case. The typing keeps
+      design 30's rule: the whole line is laid out from its first letter,
+      the untyped rest a clear span, so the words never move between rows
+      and the bar never grows.
+    - "it ends withthe spceship flyig into a hill lol". The morning
+      saucer left along the camera's line at 60 m up over 170 m, level
+      with the hills behind the camp. It now climbs 140 m as it travels
+      120 m, so from the camera it only ever rises. Pinned by
+      `the_morning_saucer_only_climbs`.
+
 ## Open questions (recommendations taken, ask only with screenshots)
 
 - Bedroll recipe: 6 fibre (recommended) or fibre and a hide.

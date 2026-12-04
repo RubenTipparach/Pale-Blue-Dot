@@ -1724,7 +1724,7 @@ pub fn stage_sound(
     mut sfx: Option<ResMut<pbd_app::audio::Sfx>>,
     mut music: Option<ResMut<pbd_app::audio::Music>>,
     mut shown: Local<talk::Shown>,
-    (mut bar, mut name, mut rows): (
+    (mut bar, mut name, mut typed, mut rest): (
         Query<
             &mut Visibility,
             (
@@ -1732,14 +1732,10 @@ pub fn stage_sound(
                 Without<super::intro_models::SaucerBeam>,
             ),
         >,
-        Query<&mut pbd_app::ui_kit::KitText, With<talk::DialogName>>,
-        Query<
-            (&talk::DialogRow, &mut pbd_app::ui_kit::KitText, &mut Node),
-            Without<talk::DialogName>,
-        >,
+        Query<(&mut Text, &mut TextColor), (With<talk::DialogName>, Without<talk::DialogTyped>)>,
+        Query<&mut Text, (With<talk::DialogTyped>, Without<talk::DialogName>)>,
+        Query<&mut TextSpan, With<talk::DialogRest>>,
     ),
-    windows: Query<&Window, With<bevy::window::PrimaryWindow>>,
-    ui_scale: Option<Res<UiScale>>,
     (mut beams, mut beam_looks): (
         Query<
             (
@@ -1774,21 +1770,18 @@ pub fn stage_sound(
         }
     }
     let eye = listener.map_or(Vec3::ZERO, |l| l.eye);
-    let scale = ui_scale.map_or(1.0, |s| s.0).max(0.1);
-    let text_w = talk::text_width(windows.iter().next().map_or(720.0, |w| w.width()) / scale);
-    if let (Some(kit), Some(sfx)) = (kit.as_deref(), sfx.as_deref_mut()) {
+    if let (Some(_kit), Some(sfx)) = (kit.as_deref(), sfx.as_deref_mut()) {
         talk::show(
-            kit,
             &intro.lines,
             playing.then_some(t),
             held,
             &mut shown,
             &mut bar,
             &mut name,
-            &mut rows,
+            &mut typed,
+            &mut rest,
             sfx,
             eye,
-            text_w,
         );
         if playing {
             let after = intro.voyage.as_ref().map(|v| talk::After::of(v));
