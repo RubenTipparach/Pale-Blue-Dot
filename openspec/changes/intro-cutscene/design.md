@@ -5813,6 +5813,22 @@ also needs Fire and is a trunk leaf.
       (a measurement instrument, `PBD_CABIN_ORBIT`: the aboard shot's
       camera moved round the console; nothing else drawn changes), on one
       contact sheet in `docs/screenshots/intro-engine/`.
+    - *Built* (the Mac, the `fast` build, 2880 by 1800, the same runs as
+      *Seen*; `docs/screenshots/intro-engine/cabin-console-before-after.jpg`:
+      before and after at 20 and 27 s aboard and 230 s in the question,
+      and six orbit views, the front, both sides, both closed ends and
+      behind one end). The console is 11,628 vertices and 15,758
+      triangles; `the_console_is_a_closed_solid` finds no open edge in
+      23,637. Found on the way: the old warm lamp "over the console" at
+      (0, 1.4, -3.6) sat 0.3 m in front of the new riser and burnt the
+      middle bay white; it and its carried twin move to (0, 2.4, -2.3),
+      over the aliens toward the console. The screen light is at
+      (0, 1.45, -2.6), a step into the room for the same reason. The
+      console's glow is drawn at 1.3.
+    - *Left for the owner's eye*: the console's back, which faces the wall
+      and no lamp, is near black in the orbit from behind (no shot of the
+      cutscene sees it); the end caps are plain plating; the screens' light
+      on Zib and Quo is faint by design.
 
 ## Open questions (recommendations taken, ask only with screenshots)
 

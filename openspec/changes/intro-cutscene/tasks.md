@@ -682,11 +682,11 @@ now." Written up in the design before code.
 
 ## 57. The cabin's console: a solid station (design 57)
 
-- [ ] 57.1 `tools/art/cabin_console.py`: the console's solid, its relief,
+- [x] 57.1 `tools/art/cabin_console.py`: the console's solid, its relief,
   its closed ends, its textures and manifest rows; `cabin_glyphs` gone.
-- [ ] 57.2 The console drawn with its glow; the screens' light on the
+- [x] 57.2 The console drawn with its glow; the screens' light on the
   walls and on Zib and Quo, aboard and in the question.
-- [ ] 57.3 `the_console_is_a_closed_solid`; `the_cabin_is_baked_whole`.
-- [ ] 57.4 Before and after stills (aboard, the question) and a close
-  orbit; the contact sheet.
+- [x] 57.3 `the_console_is_a_closed_solid`; `the_cabin_is_baked_whole`.
+- [x] 57.4 Before and after stills (aboard, the question) and a close
+  orbit; the contact sheet (`cabin-console-before-after.jpg`).
 - [ ] 57.5 The owner's look at it.

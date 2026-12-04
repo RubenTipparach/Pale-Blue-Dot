@@ -164,6 +164,9 @@
     (name: "saucer_belly_glow", width: 32, height: 96, repeat_m: 0.0),
     (name: "cabin_wall", width: 64, height: 64, repeat_m: 0.0),
     (name: "cabin_floor", width: 32, height: 32, repeat_m: 1.6),
+    // design 57: the cabin's console, drawn by tools/art/cabin_console.py.
+    (name: "cabin_console", width: 64, height: 168, repeat_m: 0.0),
+    (name: "cabin_console_glow", width: 64, height: 168, repeat_m: 0.0),
     (name: "city_facade", width: 32, height: 32, repeat_m: 3.0),
     (name: "city_facade_glow", width: 32, height: 32, repeat_m: 3.0),
     (name: "city_panel", width: 32, height: 32, repeat_m: 4.0),

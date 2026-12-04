@@ -653,6 +653,28 @@ fn jump_start() -> f64 {
         .unwrap_or(0.0)
 }
 
+/// MEASUREMENT (`intro-cutscene` design 57): `PBD_CABIN_ORBIT=<degrees>[,<x>,<z>]`
+/// moves the aboard shot's camera round a point of the cabin's console
+/// (its middle unless given, cabin frame), so it can be looked at close up
+/// from the side and at its ends. Changes nothing drawn but where the
+/// camera is.
+fn cabin_orbit() -> Option<(f64, f64, f64)> {
+    static ON: std::sync::OnceLock<Option<(f64, f64, f64)>> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| {
+        let spec = std::env::var("PBD_CABIN_ORBIT").ok()?;
+        let v: Vec<f64> = spec
+            .split(',')
+            .filter_map(|s| s.trim().parse::<f64>().ok())
+            .filter(|d| d.is_finite())
+            .collect();
+        match v.as_slice() {
+            [d] => Some((*d, 0.0, -3.6)),
+            [d, x, z] => Some((*d, *x, *z)),
+            _ => None,
+        }
+    })
+}
+
 /// MEASUREMENT (`intro-cutscene` 23p): `PBD_INTRO_SHOTS=<dir>,<s>,<s>...`
 /// saves a screenshot as the cutscene's clock passes each time, as
 /// `<dir>/intro-<s>.png`, with an `INTRO_SHOT` line. Changes nothing drawn.
@@ -1022,7 +1044,13 @@ fn place(
     let mut saucer_render: Option<Vec3> = None;
     let (eye, look, saucer, cabin) = if t < VOYAGE_AT {
         let f = shots::frame(camp, t);
-        (f.eye, f.look, f.saucer, f.cabin)
+        match (f.cabin, cabin_orbit()) {
+            (true, Some((deg, x, z))) => {
+                let (eye, look) = shots::console_orbit(camp, deg, x, z);
+                (eye, look, f.saucer, f.cabin)
+            }
+            _ => (f.eye, f.look, f.saucer, f.cabin),
+        }
     } else if t >= question {
         match shots::after(camp, t - question) {
             shots::After::Question { eye, look, .. } => (eye, look, None, true),
@@ -1921,6 +1949,8 @@ pub fn lights(
     // the cabin's lamps on Zib and Quo (design 30): the walls' own orange,
     // so they match the room's light
     let lamp = super::intro_models::CABIN_WARM;
+    // the console's screens, a little, on their backs (design 57)
+    let screen = super::intro_models::SCREEN_GLOW;
     let light = |at: DVec3, colour: [f32; 3], power: f64, reach: f32| {
         (
             pbd_core::light::Carried {
@@ -1935,6 +1965,7 @@ pub fn lights(
         near.0.extend([
             light(cabin + DVec3::new(0.0, 3.2, 0.0), lamp, 1.3, 9.0),
             light(cabin + DVec3::new(4.0, 2.6, 2.0), lamp, 0.7, 5.0),
+            light(cabin + super::intro_models::SCREEN_AT, screen, 1.0, 3.5),
             light(cabin + dish.at, mint, 2.5 * dish.charge.max(dish.fire), 5.0),
         ]);
         return;
@@ -1947,8 +1978,9 @@ pub fn lights(
         let cabin = shots::CABIN;
         near.0.extend([
             light(cabin + DVec3::new(0.0, 3.2, 0.0), lamp, 1.3, 9.0),
-            light(cabin + DVec3::new(0.0, 1.4, -3.6), lamp, 1.6, 4.0),
+            light(cabin + DVec3::new(0.0, 2.4, -2.3), lamp, 1.6, 4.0),
             light(cabin + DVec3::new(4.0, 2.6, 2.0), lamp, 0.7, 5.0),
+            light(cabin + super::intro_models::SCREEN_AT, screen, 1.0, 3.5),
         ]);
     } else if let Some((at, _)) = f.saucer {
         let over = (at - camp.origin).dot(camp.up);
