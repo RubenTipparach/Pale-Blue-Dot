@@ -4272,6 +4272,80 @@ also needs Fire and is a trunk leaf.
     - *Check*: stills of the descent at the same cutscene times before and
       after, as a contact sheet; no video.
 
+47. **Solaria's ragged LOD line and its dark blotches (owner, 2026-12-04,
+    on the final take over Solaria's farms: "again, we can see this rough
+    LOD line, the loading speed is awesome, but we need to get rid of these
+    border areas", "blend them better").** From 60 to 100 m up over a farm,
+    a ragged band runs across the forested hillside a few hundred metres
+    off, with dark, dotted patches along it.
+    - *Seen, frame by frame* (the take at 3:27 to 3:36, ten frames a second;
+      the game's own stills at 3200 x 1800 every 0.5 s from 202 to 212 s,
+      `PBD_INTRO_FROM=199 PBD_INTRO_SHOTS PBD_SHOTS_NO_UI=1`): the patches
+      are pure black pixels in a regular dither pattern, standing still on
+      the ground and moving with the camera, never fading in time. They lie
+      on a ring round the camera: where the forest goes over from the fine
+      records' own trees to the far forest's billboards (design 41).
+    - *Pinned by taking it apart* (the same still, one draw or pass off at a
+      time): with the terrain's trees, near trees and billboards all off
+      (`PBD_TERRAIN_SKIP`), the ground is one surface from the farm to the
+      ridge with no seam, so the ground tiers match. With only the
+      billboards off, the patches are gone and nothing is missing behind
+      them. With the clutter off they stay. With the terrain's depth pass
+      off (`PBD_TERRAIN_DEPTH_OFF`, one pass as before `memory-leak` cut 6)
+      they are gone. A debug colour on every dark or NaN pixel the colour
+      pass writes never lands on them. So they are pixels the colour pass
+      writes nothing to: the depth pass left a billboard's depth there and
+      the colour pass, which only shades what the depth pass left nearest
+      (`TerrainPass::AfterDepth`, depth writes off), dropped that
+      billboard's pixel. What shows is the target as it was, black.
+    - *Which test disagrees* (bisected in the shader, a billboard's pixel
+      dropped by one term at a time): the impostor's cut-out alone, or a
+      fixed half of the screen-door mask, leave no black; the band's
+      cross-fade does, and of its terms the finer band's at the record's
+      centre (`fade_t.z`, a coarse record giving way to the next level),
+      even quantised to 1/64. Running the colour pass's whole shading in
+      the depth pass's fragment makes the two agree; running only its
+      prologue (the derivatives) before the same test does not. So the
+      two pipelines, built from the same source, do not reach the same
+      keep-or-drop for a billboard in the band's ring, which the depth
+      pre-pass assumes they always do. Positions agree (`@invariant`, and
+      with the dithering off there is no black). Why the Metal compile of
+      the depth-only fragment and the colour fragment reach different
+      values for the billboards' finer-band term is not found; the fix does
+      not depend on it.
+    - *The ragged edge itself* is not a tier: it is the farm's own edge
+      (`farms::Farms::within`: no wild tree stands inside a farm's plan
+      and its 8 m margin), the same with every LOD draw off. What
+      made it read as a seam is the black band along it.
+    - *The change* (render side; nothing saved or generated moves; play and
+      the cutscene alike): the far forest's billboards leave the depth
+      pre-pass and are drawn last, after the colour pass, by a pipeline of
+      their own that tests and writes depth in one pass
+      (`TerrainPass::Single`, the pass the terrain drew in before the
+      pre-pass). One pipeline then decides both a billboard pixel's depth
+      and its colour, so a pixel it drops leaves the depth the ground and
+      the record trees wrote, whose colour the colour pass already drew,
+      and a pixel it keeps is shaded. The ground, the record trees, the
+      near trees, the clutter and the columns keep the pre-pass. The
+      cross-fades are unchanged: the band's ring still hands the
+      billboards over by the screen-door (`distance-lod-fade`), a landing
+      still dissolves in time (`detail-fade`). No brightness term.
+    - *What it costs*: the billboards lose the pre-pass's early depth test
+      among themselves, so a billboard hidden behind a nearer billboard
+      drawn after it is still shaded. Measured on the pass (the Mac,
+      `fast`, the frame log, old and new interleaved); the numbers go in
+      tasks 47.3.
+    - *Play*: the same pass draws the terrain in play, where the billboards
+      stand past the fine records' trees (design 41), so the same black
+      dots at the band's ring go there too.
+    - *Test*: `the_far_forest_is_drawn_in_one_pass_after_the_depth_pass`
+      (`planet`): the depth pass's and the colour pass's draw lists leave
+      the billboards' indirect draw out and the billboards' own list holds
+      only it.
+    - *Check*: stills of the pass at the same cutscene times before and
+      after, as one contact sheet, frame by frame through the stretch; no
+      video.
+
 ## Open questions (recommendations taken, ask only with screenshots)
 
 - Bedroll recipe: 6 fibre (recommended) or fibre and a hide.

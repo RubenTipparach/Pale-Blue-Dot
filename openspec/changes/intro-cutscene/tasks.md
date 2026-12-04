@@ -510,3 +510,14 @@ now." Written up in the design before code.
 - [ ] 46.2 Stills of the descent at the same cutscene times, before and
   after, as one contact sheet.
 - [ ] 46.3 The owner's look at it.
+
+## 47. Solaria's ragged LOD line, the far forest out of the depth pass (design 47)
+
+- [ ] 47.1 The far forest's billboards drawn after the colour pass by a
+  pipeline that tests and writes depth (`TerrainPass::Single`), left out
+  of the depth pass and the colour pass;
+  `the_far_forest_is_drawn_in_one_pass_after_the_depth_pass`.
+- [ ] 47.2 Stills of Solaria's pass at the same cutscene times, before and
+  after, as one contact sheet.
+- [ ] 47.3 The frame cost on the pass, old and new interleaved.
+- [ ] 47.4 The owner's look at it.
