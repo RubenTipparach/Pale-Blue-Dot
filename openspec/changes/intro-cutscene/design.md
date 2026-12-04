@@ -3813,6 +3813,22 @@ also needs Fire and is a trunk leaf.
       BEFORE | AFTER video of the pass on Drive. Tests: the look-ahead's
       height and anchor (`lookahead_*` in `planet_lod`), and that the card
       draw no longer reads the band for its size (`shader_tests`).
+    - *What it showed* (stills `docs/screenshots/intro-engine/tree-lod-before-after.jpg`,
+      the same moments of the pass shot with `PBD_INTRO_FROM=68
+      PBD_INTRO_SHOTS`; play from 120 m and on foot in a jungle,
+      `tree-lod-play-before-after.jpg`): the first set laid for the ground
+      lands at 75.1 s instead of 77.7 s, every tree is at its own size from
+      the first, the forest fills in round the saucer as finer sets land, and
+      no patch goes bare. In play from 120 m up and on foot the far forest
+      looks the same: it is closed along the line of sight either way.
+    - *Frame cost* (the M4 Max Mac, `fast` profile, 1600x900, the pass t
+      72-86 s with `--frame-log`, old and new interleaved, each run started
+      only with no other game, OBS or rustc running for 20 s): wall time mean
+      17.4 / 16.9 ms before, 16.9 / 16.9 after; p95 22.0 / 20.3 before, 20.2 /
+      20.1 after; p99 23.2 / 23.1 before, 24.0 / 25.5 after. No difference past
+      the spread between repeats. (Runs taken while another session recorded
+      with OBS were thrown out: every one of them, old or new, had 100 ms
+      frames.) A release perf suite was not run.
 
 42. **The pee break at the water's edge, on the water the game draws**
     (the owner, 2026-12-03, on the full take at 1:29: "also beach or river

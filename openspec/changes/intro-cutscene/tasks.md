@@ -410,7 +410,8 @@ now." Written up in the design before code.
   else the camera's velocity in three dimensions);
   `lookahead_lays_the_set_for_where_the_camera_falls_to`,
   `lookahead_route_holds_its_end_and_goes_stale`.
-- [ ] 41.4 Stills at 74-80 s before and after, and the frame cost.
+- [x] 41.4 Stills at 74-80 s before and after, and the frame cost (no
+  difference past the spread between repeats).
 - [x] 41.5 One BEFORE | AFTER video of the pass on Drive
   (`pale-blue-dot-intro-tree-lod-before-after-1080p60.mp4`).
 
