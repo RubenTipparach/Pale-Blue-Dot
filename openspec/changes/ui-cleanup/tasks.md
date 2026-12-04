@@ -233,3 +233,9 @@ after screenshots goes with the after shots alone.
 
 - [ ] 9.1 Arrow keys and Enter on the title, pause, settings and saves,
       drawn with `button-focus`; written up in detail before it is built.
+
+## 11. Stone title boards (design 11)
+
+- [x] 11.1 `oak/lintel` is the wood board; `stone/lintel` made from it in the STONE ramp by `ui_kit_finish.py`.
+- [x] 11.2 `title_board` takes the set: stone panels the stone board and `LABEL`, timber menus the oak board.
+- [ ] 11.3 For the desktop session's screenshots: the pack and craft boards in stone, the pause menu's still oak.

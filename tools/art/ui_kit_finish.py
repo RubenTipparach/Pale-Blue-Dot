@@ -27,6 +27,10 @@ It does three things the render does not, and is safe to run again:
    render in `docs/mockups/ui/rendered/hires/` and writes the piece, so a
    second run changes nothing; no other texel moves.
 
+5. **Stone title boards** (design 11): the carved wood title board is the
+   oak set's `oak/lintel`; `stone/lintel` is made from it, recoloured into
+   the STONE ramp by luminance, so the stone panels carry a stone board.
+
 `slices.json` is rewritten with the same layout `ui_panels_blend.py` writes.
 """
 
@@ -198,16 +202,44 @@ def save(arr: np.ndarray, path: str) -> None:
     Image.fromarray(arr, "RGBA").save(path, optimize=True)
 
 
+def ramp_rgb(ramp: list) -> np.ndarray:
+    return np.array([[int(h[i : i + 2], 16) for i in (1, 3, 5)] for h in ramp], dtype=np.float64)
+
+
+def restone(wood: np.ndarray, wood_ramp: list, stone_ramp: list) -> np.ndarray:
+    """The wood board in stone (design 11): each texel's luminance placed
+    between the WOOD ramp's darkest and lightest, and read off the STONE
+    ramp at the same place, linearly between its steps. Alpha is kept."""
+    w = ramp_rgb(wood_ramp)
+    st = ramp_rgb(stone_ramp)
+    wl = w @ [0.299, 0.587, 0.114]
+    rgb = wood[..., :3].astype(np.float64)
+    t = (rgb @ [0.299, 0.587, 0.114] - wl.min()) / (wl.max() - wl.min())
+    t = np.clip(t, 0.0, 1.0) * (len(st) - 1)
+    i = np.minimum(np.floor(t).astype(int), len(st) - 2)
+    f = (t - i)[..., None]
+    out = wood.copy()
+    out[..., :3] = np.round(st[i] * (1 - f) + st[i + 1] * f).astype(np.uint8)
+    return out
+
+
 def main() -> int:
     meta_path = os.path.join(UI, "slices.json")
     with open(meta_path) as f:
         report = json.load(f)
     pieces = report["pieces"]
+    # The wood title board is the oak set's (design 11). Before the first
+    # run it is the stone set's file, which was wood.
+    oak_lintel = os.path.join(UI, "oak", "lintel.png")
+    if not os.path.exists(oak_lintel):
+        Image.open(os.path.join(UI, "stone", "lintel.png")).save(oak_lintel)
     for name, p in pieces.items():
         if "slice" not in p:
             continue
         src = os.path.join(HIRES, f"{name}.png")
         dst = os.path.join(UI, name if "/" in name else f"stone/{name}") + ".png"
+        if name == "lintel":
+            dst = oak_lintel  # the render's board is wood (design 11)
         if not (os.path.exists(src) and os.path.exists(dst)):
             continue  # cut here (the key) or not drawn by the game
         raw = np.array(Image.open(src).convert("RGBA"))
@@ -243,12 +275,17 @@ def main() -> int:
                     "centre": "stretch",
                     "note": "key cap: the square plaque, grown along x with a key's name (ui_kit_finish.py)",
                 }
+    wood = np.array(Image.open(oak_lintel).convert("RGBA"))
+    save(restone(wood, report["ramps"]["WOOD"], report["ramps"]["STONE"]), os.path.join(UI, "stone", "lintel.png"))
+    pieces["oak/lintel"] = dict(pieces["lintel"], note="carved oak title board over a timber menu")
+    pieces["lintel"]["note"] = "the title board in stone, made from oak/lintel (ui_kit_finish.py, design 11)"
     changed = report.get("plain_sides_changed_px", {})
     for name, p in pieces.items():
         if "slice" in p and p.get("sides") in ("stretch", "tile"):
             p["sides"] = "tile" if changed.get(name, 0) >= TILE_FROM else "stretch"
         if name in INSETS:
             p["inset"] = INSETS[name]
+    pieces["oak/lintel"]["sides"] = pieces["lintel"]["sides"]  # the same board
     with open(meta_path, "w") as f:
         json.dump(report, f, indent=1)
     tiled = sorted(n for n, p in pieces.items() if p.get("sides") == "tile")

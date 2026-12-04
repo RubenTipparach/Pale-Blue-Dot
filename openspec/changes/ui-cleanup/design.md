@@ -714,3 +714,27 @@ At the source and in the committed art:
   pinned by `the_title_row_takes_the_close_height`).
 - **The mockup**: M29's Screens tab (version 2), drawn from these pieces;
   `docs/screenshots/ui-cleanup/screens-*-1440.png` and `-430.png`.
+
+## 11. Stone title boards on the stone panels (owner, 2026-12-04)
+
+The owner, on the PACK and CRAFT boards over the pack's panels: "these need
+to be stone themed". The title board (`lintel`, 40 x 16, slice 5/9) is one
+piece, carved oak, and `menu::title_board` hangs it on every panel, the
+stone ones in play (pack, craft, growth tree, stations) and the timber
+menus out of play (pause, settings, worlds, join) alike.
+
+The plan, keeping the board's shape, size, slices and carving:
+
+- the wood board becomes the oak set's piece, `oak/lintel` (same art, same
+  slices.json row); the timber menus keep it;
+- `stone/lintel` is the same board recoloured into the kit's STONE ramp by
+  luminance (each texel's place between the WOOD ramp's darkest and lightest
+  mapped onto the STONE ramp), by `tools/art/ui_kit_finish.py`, so the two
+  never drift: the wood board is the source and the stone one is made from
+  it on every run;
+- `title_board` takes the panel's set: a stone panel gets the stone board,
+  a timber menu the oak board. The title stays cut in `OAK_LABEL`'s near
+  black on both: the stone board's face is light (the STONE ramp's upper
+  steps), where white would read at about 2.4:1 and the dark cut at over 7.
+
+Nothing else on the frames changes.

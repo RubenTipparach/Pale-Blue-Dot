@@ -132,7 +132,12 @@ pub fn spawn(mut commands: Commands, kit: Res<UiKit>) {
                         ),
                         GrowthButton::Close,
                     ));
-                    menu::title_board(panel, kit, tr("town_growth.tree.title"));
+                    menu::title_board(
+                        panel,
+                        kit,
+                        pbd_app::ui_kit::Set::Stone,
+                        tr("town_growth.tree.title"),
+                    );
                     panel
                         .spawn(Node {
                             column_gap: px(8),

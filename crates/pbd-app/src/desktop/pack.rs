@@ -585,7 +585,12 @@ pub fn spawn(
                                         ..default()
                                     })
                                     .with_children(|top| {
-                                        menu::title_board(top, kit, tr("pack.pack"));
+                                        menu::title_board(
+                                            top,
+                                            kit,
+                                            pbd_app::ui_kit::Set::Stone,
+                                            tr("pack.pack"),
+                                        );
                                         for row in 0..PACK / SLOTS {
                                             slot_line(top, kit, &atlas, SLOTS + row * SLOTS);
                                         }

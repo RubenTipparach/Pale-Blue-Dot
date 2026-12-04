@@ -24,7 +24,7 @@
    ],
    "sides": "tile",
    "centre": "stretch",
-   "note": "timber accent: the carved oak title board over a menu"
+   "note": "the title board in stone, made from oak/lintel (ui_kit_finish.py, design 11)"
   },
   "slot-idle": {
    "w": 24,
@@ -426,6 +426,19 @@
    "w": 16,
    "h": 16,
    "note": "square close: the plaque's bevel and face with icon-close inlaid (ui_kit_finish.py)"
+  },
+  "oak/lintel": {
+   "w": 40,
+   "h": 16,
+   "slice": [
+    5,
+    9,
+    5,
+    9
+   ],
+   "sides": "tile",
+   "centre": "stretch",
+   "note": "carved oak title board over a timber menu"
   }
  },
  "contrast": {

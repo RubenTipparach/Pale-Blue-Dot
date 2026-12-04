@@ -1090,21 +1090,28 @@ pub(super) fn framed(kit: &UiKit, set: Set, width: f32) -> impl Bundle {
 /// `parent` is the frame itself.
 pub(super) fn lintel(parent: &mut ChildSpawnerCommands, kit: &UiKit, text: Localized) {
     close_x(parent, kit, Set::Stone);
-    title_board(parent, kit, text);
+    title_board(parent, kit, Set::Stone, text);
 }
 
 /// [`lintel`] on a timber menu (pause, settings, worlds): its X is oak, as
 /// every plaque out of play is.
 pub(super) fn timber_lintel(parent: &mut ChildSpawnerCommands, kit: &UiKit, text: Localized) {
     close_x(parent, kit, Set::Oak);
-    title_board(parent, kit, text);
+    title_board(parent, kit, Set::Oak, text);
 }
 
 /// The lintel alone, for a panel whose title stands in a column inside the
 /// frame (the pack, its craft panel), which puts its X on the frame with
 /// [`close_x`]. Its row holds the X's height under it, so the first line
-/// below starts clear of the X (`ui-cleanup` design 1.1).
-pub(super) fn title_board(parent: &mut ChildSpawnerCommands, kit: &UiKit, text: Localized) {
+/// below starts clear of the X (`ui-cleanup` design 1.1). The board is the
+/// panel's own set: stone over a stone panel, oak over a timber menu
+/// (`ui-cleanup` design 11).
+pub(super) fn title_board(
+    parent: &mut ChildSpawnerCommands,
+    kit: &UiKit,
+    set: Set,
+    text: Localized,
+) {
     let board = TITLE_BOARD;
     let (above, below) = title_row_margins(kit.inset(Set::Stone));
     parent
@@ -1116,8 +1123,8 @@ pub(super) fn title_board(parent: &mut ChildSpawnerCommands, kit: &UiKit, text: 
         })
         .with_children(|row| {
             row.spawn((
-                kit.nine(Set::Stone, "lintel"),
-                KitPiece("lintel".into()),
+                kit.nine(set, "lintel"),
+                KitPiece(set.key("lintel")),
                 Node {
                     min_height: px(board),
                     min_width: px(40),

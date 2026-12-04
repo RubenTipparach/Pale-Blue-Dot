@@ -285,8 +285,9 @@ pub const STONE: [&str; 27] = [
 
 /// The oak pieces the timber menus draw (`assets/ui/oak/<name>.png`; named
 /// `oak/<name>` in `slices.json`).
-pub const OAK: [&str; 15] = [
+pub const OAK: [&str; 16] = [
     "frame",
+    "lintel",
     "button-idle",
     "button-hover",
     "button-pressed",

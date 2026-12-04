@@ -518,7 +518,12 @@ pub fn spawn_pack_craft(
                     ..default()
                 })
                 .with_children(|top| {
-                    super::menu::title_board(top, kit, tr("craft.title"));
+                    super::menu::title_board(
+                        top,
+                        kit,
+                        pbd_app::ui_kit::Set::Stone,
+                        tr("craft.title"),
+                    );
                     // Six rows show; a longer list scrolls with the wheel.
                     top.spawn((
                         Node {
