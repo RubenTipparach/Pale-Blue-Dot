@@ -411,5 +411,6 @@ now." Written up in the design before code.
   over the take's sun and 72 others.
 - [x] 42.4 The trickle falls to the water under his feet and its rings float
   on it (`pee_drop`).
-- [ ] 42.5 Before and after stills of the pee break, and one BEFORE | AFTER
-  video on Drive.
+- [x] 42.5 Before and after stills of the pee break
+  (`docs/screenshots/intro-engine/pee-bank-before-after.jpg`, top row before, bottom after, at 84 and 89 s), and one BEFORE | AFTER video on Drive
+  (`pale-blue-dot-intro-pee-bank-before-after-1080p60.mp4`).
