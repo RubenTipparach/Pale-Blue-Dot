@@ -200,3 +200,26 @@ fn a_world_proposal_touching_the_players_work_is_refused_whole() {
     };
     assert_eq!(touched.check(&other, &records), Ok(()));
 }
+
+/// A world process writing a record whose kind holds `_` (town growth's
+/// `town_life`) names that kind in its author token; the line reads back
+/// whole. Before, every such line in a save was skipped as damaged.
+#[test]
+fn world_authored_record_with_underscore_kind_round_trips() {
+    let author = Author::World {
+        process: "town-growth".into(),
+        kind: "town_life".into(),
+        id: 10215,
+    };
+    let record = Record {
+        kind: "town_life".into(),
+        id: 10215,
+        schema: 1,
+        body: "(stage:Village,households:[(id:1,seed:16131697110700574820)])".into(),
+    };
+    let line = record.line(&author);
+    assert!(line.starts_with("rec @wtown-growth:town_life/10215 town_life 10215 1 "));
+    let (back_author, back) = Record::parse_line(&line).expect("not damaged");
+    assert_eq!(back_author, author);
+    assert_eq!(back, record);
+}

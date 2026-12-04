@@ -1518,3 +1518,23 @@ screenshots); how it looks and plays is the desktop session's (11.5).
   run86: the basin is flooded, so the gate is struck from its floor under
   water). Climbing out onto a bank is
   the step-up move, with its jump.
+
+## Found 2026-12-04: a site piece built through the player
+
+The walker frozen at `yard-cp` stood inside a site piece's slab: the piece
+was built while the bot's body was in its block, and the dry run had chosen
+that very block as the stand. Two rules now:
+
+- **Stand clear.** F on a site piece whose filled blocks
+  (`Shape::filled_blocks`: a floor's block under its line, a rampart's,
+  tower's or aqueduct's column, a yard piece in its own cell that is not dug,
+  the scaffolding or the gantry) take in the player's body (the two layers
+  under the eye, in the cells the footprint touches, the rule a placed block
+  already had) is refused with `site.stand_clear`, "Stand clear".
+- **The dry run's stands.** A stand is never one whose body blocks the piece
+  fills, and every built piece's filled blocks are solid for the stands and
+  routes of the steps after it
+  (`a_stand_is_never_inside_the_piece_it_builds_or_one_built_before`).
+
+The walker's footprint rescue (`swimming`, the same date) stays, for saves
+like `yard-cp` that already hold a body inside a piece.

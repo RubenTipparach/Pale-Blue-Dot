@@ -1137,7 +1137,8 @@ fn wanted_piece(
 ) -> Option<(Vec3, bool)> {
     let mut best: Option<(f32, Vec3, bool)> = None;
     for site in sites.by_id.values() {
-        let now = pbd_core::building::yard::stage(site.charted.iter().map(|(_, p)| p), &builds.pieces);
+        let now =
+            pbd_core::building::yard::stage(site.charted.iter().map(|(_, p)| p), &builds.pieces);
         for (_, p) in &site.charted {
             let Shape::Yard { part, .. } = p.shape else {
                 continue;
@@ -1195,7 +1196,11 @@ pub fn strike(
     walking: Option<Res<pbd_app::walking::WalkingReadout>>,
     cameras: Query<(&GlobalTransform, &Camera), With<Camera3d>>,
     frame: Option<Res<PlanetRenderFrame>>,
-    (fine, mut save): (Option<Res<PlanetFine>>, Option<ResMut<WorldSave>>),
+    (fine, mut save, contact): (
+        Option<Res<PlanetFine>>,
+        Option<ResMut<WorldSave>>,
+        Option<Res<PlanetContact>>,
+    ),
     (sites, mut builds, data): (Res<Sites>, ResMut<Builds>, Res<PlannerData>),
     mut hotbar: ResMut<Hotbar>,
     mut interact: ResMut<Interact>,
@@ -1291,9 +1296,11 @@ pub fn strike(
     }
     // The aimed piece, F's act on it and its refusal, for a `Build` plan's
     // watch (`bot-pathfinding` design 4.0b).
-    super::bot_build::saw_target(target.as_ref().map(|t| {
-        (t.piece.id(), t.act.row().verb, t.held.map(|h| h.key()))
-    }));
+    super::bot_build::saw_target(
+        target
+            .as_ref()
+            .map(|t| (t.piece.id(), t.act.row().verb, t.held.map(|h| h.key()))),
+    );
     let want = BOT_WANT.lock().ok().and_then(|w| *w);
     // A `Build(goal)` bot works its plan's own next piece, never the
     // nearest one (`bot-pathfinding` design 4.0).
@@ -1354,6 +1361,27 @@ pub fn strike(
             note.say(now, why.text());
         }
         return;
+    }
+    // A piece is never built through the player's own body: a slab laid
+    // over the feet left the walker inside it (`yard-cp`, 2026-12-04).
+    if target.act == Act::Build
+        && let Some(contact) = contact.as_deref()
+    {
+        let blocks: Vec<(u32, usize)> = target
+            .piece
+            .shape
+            .filled_blocks()
+            .into_iter()
+            .map(|(c, l)| (c, usize::from(l)))
+            .collect();
+        if super::digging::body_in(contact, eye, &blocks) {
+            idle(&mut striking, &mut shown);
+            if keys.just_pressed(KeyCode::KeyF) {
+                info!("SITE {} refused: stand clear", target.site);
+                note.say(now, tr("site.stand_clear"));
+            }
+            return;
+        }
     }
     // A shipyard's dig piece is dug with the pick, as any cell is; one whose
     // cell is already open (a cave, an earlier dig) is marked done with F.

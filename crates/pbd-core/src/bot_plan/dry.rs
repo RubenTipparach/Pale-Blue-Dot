@@ -227,7 +227,10 @@ fn pass(
             {
                 out.push(Failure {
                     step: s.n,
-                    why: format!("no route from {}/{} to the scaffold at {cell}/{from}", f.0, f.1),
+                    why: format!(
+                        "no route from {}/{} to the scaffold at {cell}/{from}",
+                        f.0, f.1
+                    ),
                 });
             }
             let top = from + u16::try_from(blocks).unwrap_or(0);
@@ -262,9 +265,19 @@ fn pass(
                 why: format!("refused at this step: {}", r.key()),
             });
         }
-        let at = (p.shape.cells().first().copied().unwrap_or(0), p.shape.layer());
+        let at = (
+            p.shape.cells().first().copied().unwrap_or(0),
+            p.shape.layer(),
+        );
         let cells = p.shape.cells();
-        let stands = sim.stands(&cells, at);
+        // Never a stand whose body the piece would be built through: the
+        // walker was left inside a slab that way at `yard-cp` (2026-12-04).
+        let fills = p.shape.filled_blocks();
+        let stands: Vec<Block> = sim
+            .stands(&cells, at)
+            .into_iter()
+            .filter(|&(c, l)| !fills.contains(&(c, l)) && !fills.contains(&(c, l + 1)))
+            .collect();
         if stands.is_empty() {
             out.push(Failure {
                 step: s.n,
@@ -315,6 +328,10 @@ fn pass(
         if !is_built(&built, p) {
             built.insert(p.id(), p.clone());
         }
+        // What it fills is solid for every later step's stand and route.
+        if !dug {
+            sim.placed.extend(p.shape.filled_blocks());
+        }
     }
     (out, first_unrouted, stand_at)
 }
@@ -333,7 +350,13 @@ pub fn stands(
 
 /// The walk from `from` to `to` on the world as it is now, block by block
 /// (walks, steps up of one, drops), within `rings` of `near`'s cells.
-pub fn walk_path(world: &World, from: Block, to: Block, near: &[u32], rings: usize) -> Option<Vec<Block>> {
+pub fn walk_path(
+    world: &World,
+    from: Block,
+    to: Block,
+    near: &[u32],
+    rings: usize,
+) -> Option<Vec<Block>> {
     let mut area: BTreeSet<u32> = near.iter().copied().collect();
     area.insert(from.0);
     area.insert(to.0);
@@ -548,15 +571,88 @@ fn stair(
         ));
     };
     // Built from the low end: heights 1 .. n, the tallest beside the stand.
-    Ok(
-        line.iter()
-            .rev()
-            .enumerate()
-            .map(|(k, &cell)| Act::Scaffold {
-                cell,
-                from: floor,
-                blocks: u32::try_from(k + 1).unwrap_or(1),
-            })
-            .collect(),
-    )
+    Ok(line
+        .iter()
+        .rev()
+        .enumerate()
+        .map(|(k, &cell)| Act::Scaffold {
+            cell,
+            from: floor,
+            blocks: u32::try_from(k + 1).unwrap_or(1),
+        })
+        .collect())
+}
+
+#[cfg(test)]
+mod stand_clear_tests {
+    use super::*;
+    use crate::building::Shape;
+    use crate::building::shipyard::Part;
+
+    fn build(n: usize, p: &Piece) -> super::super::Step {
+        super::super::Step {
+            n,
+            act: Act::Build {
+                piece: p.id(),
+                part: Part::DockFloor,
+                cell: p.shape.cells()[0],
+                layer: p.shape.layer(),
+                tool: "hammer",
+            },
+            expect: Default::default(),
+        }
+    }
+
+    /// The stand for a piece is never inside the block the piece fills, and
+    /// a built piece's block is solid for the steps after it: the walker
+    /// was left inside a slab at `yard-cp` (2026-12-04).
+    #[test]
+    fn a_stand_is_never_inside_the_piece_it_builds_or_one_built_before() {
+        let solid = |(_, l): Block| Some(l < 5);
+        let water = |_: Block| false;
+        let neighbours = |c: u32| {
+            let mut n = Vec::new();
+            if c > 0 {
+                n.push(c - 1);
+            }
+            if c < 9 {
+                n.push(c + 1);
+            }
+            n
+        };
+        let across = |_: u32, _: u32| 2.8;
+        let world = World {
+            solid: &solid,
+            water: &water,
+            neighbours: &neighbours,
+            across_m: &across,
+            reach_m: 4.5,
+        };
+        // A floor whose block is layer 5, the layer a walker stands in on
+        // the ground; then a second floor over it.
+        let low = Piece::new("timber", Shape::Floor { cell: 3, layer: 6 });
+        let high = Piece::new("timber", Shape::Floor { cell: 3, layer: 7 });
+        let plan = Plan {
+            goal: "test".into(),
+            steps: vec![build(1, &low), build(2, &high)],
+            needs: BTreeMap::new(),
+            tools: BTreeSet::new(),
+        };
+        let pieces = vec![low.clone(), high.clone()];
+        let stands = stands(&plan, &pieces, &BTreeMap::new(), Some((0, 5)), &world);
+        for (step, piece) in [(1, &low), (2, &high)] {
+            let (c, l) = stands[&step];
+            let fills = piece.shape.filled_blocks();
+            assert!(
+                !fills.contains(&(c, l)) && !fills.contains(&(c, l + 1)),
+                "step {step} stands at {c}/{l}, inside its own piece"
+            );
+        }
+        // The second's stand is not inside the first floor's block.
+        let (c, l) = stands[&2];
+        assert!(
+            !low.shape.filled_blocks().contains(&(c, l))
+                && !low.shape.filled_blocks().contains(&(c, l + 1))
+        );
+    }
 }

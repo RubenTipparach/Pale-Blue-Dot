@@ -3231,6 +3231,7 @@ site:
     taken: Something is already here
   scaffold_needs: Needs planks and rope for the scaffolding
   set_out: Set out
+  stand_clear: Stand clear
   stroke: "{n} of {of}"
   to_take_down: "{count} to take down"
 sites:

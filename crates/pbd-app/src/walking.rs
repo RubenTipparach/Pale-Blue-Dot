@@ -2087,6 +2087,73 @@ fn headroom(support: f32, ceiling: Option<f32>) -> bool {
     ceiling.is_none_or(|c| c - (support + CONTACT_SKIN) >= 2.0 * HALF_HEIGHT + CONTACT_SKIN)
 }
 
+/// The floor and ceiling at the body's centre alone, with the pieces in
+/// them: what [`free_standing`] asks, so a footprint point grazing a wall or
+/// under an overhang's edge never reads as the body being trapped.
+fn centre_stand(
+    terrain: &PlanetContact,
+    meets: Meets,
+    at: DVec3,
+    reach: f32,
+) -> (f64, Option<f32>) {
+    let feet = at.normalize() * (at.length() - f64::from(HALF_HEIGHT));
+    let stand = terrain.stand(feet.as_vec3());
+    let (floor, roof) = meets.stand(feet, reach);
+    let floor = match floor {
+        Some((f, _)) if f >= stand.floor_precise => f,
+        _ => stand.floor_precise,
+    };
+    let ceiling = match (stand.ceiling_radius, roof) {
+        (Some(a), Some(b)) => Some(a.min(b)),
+        (a, b) => a.or(b),
+    };
+    (floor, ceiling)
+}
+
+/// How far up [`free_standing`] looks for room, m.
+const FREE_SEARCH_M: f64 = 64.0;
+
+/// Where a trapped body is lifted to, as the radius of its centre, or `None`
+/// where it is not trapped. Trapped is no room for a body where it stands
+/// (a pocket one cell high under an overhang, which refuses every step as a
+/// passage too low and leaves nothing to slide along), or the feet sunk more
+/// than a step into the ground (a pose saved or put inside solid). Either
+/// way no input moves it, and a player is never frozen (`swimming`, found
+/// 2026-12-04): it goes to the nearest open standing point straight above.
+fn free_standing(terrain: &PlanetContact, meets: Meets, at: DVec3, reach: f32) -> Option<f64> {
+    let radius = at.length();
+    let feet = radius - f64::from(HALF_HEIGHT);
+    let (floor, ceiling) = centre_stand(terrain, meets, at, reach);
+    let sunk = floor - feet > f64::from(reach.max(0.1));
+    let room = headroom(floor as f32, ceiling);
+    // The whole footprint too: the sweep refuses any step into a place with
+    // no room over the footprint, so a body only gets into one by being put
+    // there (a load, a piece built round it; the yard's slab at `yard-cp`),
+    // and from there every step is refused.
+    let fp = footprint_in(terrain, meets, at, reach);
+    let fp_room = headroom(fp.support, fp.ceiling);
+    if !sunk && room && fp_room {
+        return None;
+    }
+    let up = at / radius;
+    let mut probe = feet;
+    while probe < feet + FREE_SEARCH_M {
+        probe += 0.25;
+        let point = up * (probe + f64::from(HALF_HEIGHT));
+        let (floor, ceiling) = centre_stand(terrain, meets, point, reach);
+        let fp = footprint_in(terrain, meets, point, reach);
+        let floor = floor.max(fp.support_precise);
+        if floor <= probe + 0.01
+            && floor > feet + 0.1
+            && headroom(floor as f32, ceiling)
+            && headroom(fp.support, fp.ceiling)
+        {
+            return Some(floor + f64::from(HALF_HEIGHT + CONTACT_SKIN));
+        }
+    }
+    None
+}
+
 /// One sweep of the body from `start` toward `destination`.
 struct Swept {
     accepted: Vec3,
@@ -2326,6 +2393,27 @@ fn resolve_ground(
             ground.grounded = climb.t >= 1.0;
             state.climb = (climb.t < 1.0).then_some(climb);
             continue;
+        }
+        // A body with no room where it stands, or sunk in the ground, is
+        // lifted out before it moves: nothing else would ever move it.
+        if let Some(to) = free_standing(
+            &terrain,
+            meets,
+            world_point(o, ground.previous),
+            config.step_height,
+        ) {
+            let from = o.radius_at(ground.previous);
+            let lifted = o.with_radius(ground.previous, to);
+            let rise = lifted - ground.previous;
+            info!(
+                "WALKER_FREED from radius {from:.2} to {to:.2} ({:.2} m up)",
+                to - from
+            );
+            ground.previous = lifted;
+            position.0 += rise;
+            let up = o.up_at(lifted);
+            let down = velocity.0.dot(up).min(0.0);
+            velocity.0 -= up * down;
         }
         let was_grounded = ground.grounded;
         let mut start = ground.previous;
@@ -3794,6 +3882,50 @@ mod tests {
             (landed - floor_radius).abs() < 0.03,
             "and come back down onto the floor"
         );
+    }
+
+    /// `swimming` (found 2026-12-04): a body put 2.2 m into the ground, as a
+    /// loaded pose can be, is lifted onto the ground over it on its first
+    /// tick, and then walks. Before, every step was refused and it stood
+    /// frozen at speed 0 whatever was held.
+    #[test]
+    fn a_walker_with_no_headroom_is_lifted_to_open_ground() {
+        let (terrain, flat) = PlanetContact::test_flat_land(5);
+        let up = flat.normalize();
+        let surface = terrain.sample(up).floor_radius;
+        let mut app = app_with_terrain_at(terrain, flat);
+        let body = place_at(&mut app, up * (surface - 2.2 + HALF_HEIGHT), false);
+        app.update();
+        let feet = app.world().get::<Position>(body).unwrap().0.length() - HALF_HEIGHT;
+        assert!(
+            (feet - surface).abs() < 0.05,
+            "feet {:.2} m from the ground after the first tick",
+            feet - surface
+        );
+        {
+            let mut state = app.world_mut().resource_mut::<WalkingState>();
+            state.captured = true;
+            state.scripted = true;
+        }
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .press(KeyCode::KeyW);
+        let start = app.world().get::<Position>(body).unwrap().0;
+        for _ in 0..60 {
+            app.update();
+        }
+        let moved = app.world().get::<Position>(body).unwrap().0.distance(start);
+        assert!(moved > 0.5, "the freed walker moved only {moved:.2} m");
+    }
+
+    /// A walker standing in the open is never lifted.
+    #[test]
+    fn free_standing_leaves_an_open_walker_alone() {
+        let (terrain, flat) = PlanetContact::test_flat_land(5);
+        let up = flat.normalize().as_dvec3();
+        let surface = f64::from(terrain.sample(flat.normalize()).floor_radius);
+        let at = up * (surface + f64::from(HALF_HEIGHT + CONTACT_SKIN));
+        assert_eq!(free_standing(&terrain, Meets::default(), at, 0.6), None);
     }
 
     /// Slice 2a (`cities-in-the-world`): a town's wall stops the walker the

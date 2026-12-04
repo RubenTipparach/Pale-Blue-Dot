@@ -2157,12 +2157,25 @@ fn head_room(fine: &PlanetFine, save: &WorldSave, place: Sample) -> bool {
 }
 
 fn occupies(fine: &PlanetFine, contact: &PlanetContact, eye: Vec3, place: Sample) -> bool {
+    let _ = fine;
+    body_in(contact, eye, &[(place.cell, place.layer)])
+}
+
+/// Whether the player's body, its eye at `eye`, is in any of `blocks`
+/// (cell, layer): the two layers under the eye, in the cells its footprint
+/// touches. A block placed or a site piece built there would be built
+/// through the player (`site.stand_clear`).
+pub(crate) fn body_in(contact: &PlanetContact, eye: Vec3, blocks: &[(u32, usize)]) -> bool {
     let altitude = eye.length() - planet_radius();
     let Some(head) = column::layer_at(altitude) else {
         return false;
     };
     let feet = head.saturating_sub(1);
-    if !(feet..=head).contains(&place.layer) {
+    let here: Vec<&(u32, usize)> = blocks
+        .iter()
+        .filter(|(_, l)| (feet..=head).contains(l))
+        .collect();
+    if here.is_empty() {
         return false;
     }
     // The capsule's footprint: its axis and four points on its rim.
@@ -2175,14 +2188,13 @@ fn occupies(fine: &PlanetFine, contact: &PlanetContact, eye: Vec3, place: Sample
     // `contact.serves(&fine.set)` here refused every place at foot level in
     // that window, and the window followed every edit (owner, 2026-11-16:
     // "now suddenly I cant place anything").
-    let _ = fine;
     let keys: Vec<u32> = [Vec3::ZERO, east, -east, north, -north]
         .into_iter()
         .filter_map(|offset| contact.finest_key((eye + offset * rim).normalize()))
         .collect();
     // No contact tier at all (the first frames): the body may be anywhere,
     // so refuse, as before.
-    keys.is_empty() || keys.contains(&place.cell)
+    keys.is_empty() || here.iter().any(|(c, _)| keys.contains(c))
 }
 
 /// `--lamps`: every light in a row across the view, one cell apart, each on
