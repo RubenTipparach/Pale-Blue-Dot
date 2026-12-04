@@ -108,7 +108,31 @@ network.
       turn by a transform at the network's speed (for the desktop session's
       playtest).
 
+## 6. Phase 4 mechanical only (design 16, owner 2026-12-04)
+- [ ] 6.0 The write-up: design 16, the proposal, the spec delta,
+      `early-automation`, CLAUDE.md's roadmap, the tracker's roadmap and
+      the mockup log.
+- [ ] 6.1 `assets/config/phases.ron` and `pbd_core::phase`: validated, a
+      test that refuses a bad row and holds the file to the code's default.
+- [ ] 6.2 A later recipe is not offered, unless the world holds what it
+      makes or a done mission opened it; a test with `now` 4 and 5.
+- [ ] 6.3 A later mission is left out of the tree and not counted; one
+      done stays done and is never paid twice; a test.
+- [ ] 6.4 The Power and Automation branches of design 16.5 in
+      `infrastructure_missions.ron`, their words in the locale file.
+- [ ] 6.5 The water wheel: block, recipe, site rule, a source on a shaft
+      network; its baked model.
+- [ ] 6.6 The mixer and the belt drive on a shaft; the belt drive's recipe
+      without copper wire.
+- [ ] 6.7 An app test: an old save with a dynamo line, poles, a lamp and a
+      stove opens unchanged and they still run.
+- [ ] 6.8 `town-growth`'s power want held behind the gate.
+- [ ] 6.9 How the shafts, gearboxes, trestles, the water wheel and a faced
+      windmill look and play (for the desktop session's playtest).
+
 ## Later (not this change)
+- Phase 5: electricity (the gate's `now: 5`), with coal power beside it
+  (owner, 2026-12-04).
 - A tail vane that turns a windmill to the wind by itself (design 15.1).
 - Iron shafts with a bigger cap, with M20's tier II (design 15.5).
 - Electric windmills, with batteries (the owner's G14 note).

@@ -7,6 +7,11 @@ be compared side by side, the recommendation is taken (CLAUDE.md, "Ask only
 with screenshots") and marked so. The owner's survey answers of 2026-11-29
 are design 15; aqueducts are design 16 and powered belts design 17.
 
+**Phase 4 is mechanical only (owner, 2026-12-04, design 18).** The belt is
+driven by a shaft; the daylight switch, the lever and the electric fence
+wait for phase 5 with electricity. They are built and kept behind
+`assets/config/phases.ron`.
+
 ## Context
 
 - **Power** (`early-power`, design 13): shaft power from the windmill to its
@@ -551,6 +556,47 @@ numbers are a recommendation taken (ask only with screenshots).
 - **M20's belts** (phase 5 and on) are heavier rows of the same record:
   longer runs, faster, steeper. A phase 4 belt is kept when they come.
 
+### 18. Phase 4 is mechanical only (owner, 2026-12-04)
+
+The owner, 2026-12-04, verbatim: "Merge current pr, then implement the new
+power system. Move electromagnetic energy to phase 5. And the wires and
+pylons with it. Phase 5 will also deal with coal energy as well. Phase 4
+only mechanical energy". `early-power` design 16 is the whole of it; this
+is the automation set's part. Phase 4 mechanical only and electricity in
+phase 5 are the owner's words; **every row below is recommendation taken
+(ask only with screenshots)**.
+
+| # | Piece | Phase 4 from 2026-12-04 |
+| --- | --- | --- |
+| A1 | Hopper and bin, the standing order | Stays. The stations that take an order: the windmill (its wind), a grinder on its floor, a grinder, a mixer or a saw bench on a shaft, and a grinder or mixer with a hired hand. Motor stations and a forge with bellows take one in phase 5. |
+| A2 | Chute | Stays (gravity). |
+| A3 | Saw bench | Stays, on a shaft: set with its side to a shaft's end or a gearbox (`shaft-saw`, 2.0 kW). On the line in phase 5; one on a line in an old save keeps running on it. |
+| A4 | Noria and flume | Stays (the river's current). |
+| A5 | Auto-feeder | Stays (gravity). |
+| A6 | Fish trap | Stays (the river's current). |
+| A7 | Daylight switch and lever | **Phase 5.** Both only route an electric line. The aqueduct's gate, which shares the lever's record kind, stays. |
+| A8 | Hired hand | Stays. |
+| A9 | Electric fence | **Phase 5.** |
+| A10 | Aqueduct and its boats | Stays (gravity and water). |
+| A11 | Belt | **Stays, driven by a shaft.** The owner pulled belts into phase 4 (2026-11-29, "power conveyor belts") and a rope-and-slat belt turned from a line shaft is mechanical. The belt drive beside a shaft's end or a gearbox takes that shaft network's share; its recipe is 2 iron ingot, 2 wooden gear and an axle (no copper wire). A belt drive on a line (an old save's, or phase 5's) runs on the line as built. |
+
+- **The drives table of decision 1** reads, for phase 4: Wind and Water
+  reach past their own building along shafts and gearboxes (`early-power`
+  design 15); Electric is phase 5.
+- **Missions** (decision 7): `hopper` hangs off the Power branch's
+  `windmill` (was `line`), `noria` off `gears` (was `water-mill`), and
+  `daylight` waits for phase 5; the rest are as built (`early-power` design
+  16.5). No id is renamed.
+- **The gate** is `assets/config/phases.ron` (`early-power` design 16.4):
+  the `daylight-switch`, `lever` and `electric-fence` recipes and the
+  `daylight` mission are behind it. Their blocks, records, rules and
+  `Request::Lever` are unchanged, so one already placed works as built and
+  phase 5 needs no code to bring them back.
+- **Nothing in a save changes.** A switch, a lever, a fence and a belt on a
+  line in an old world read and run as before
+  (`an_old_save_opens_unchanged_and_keeps_a_hopper_a_bin_and_a_lever`
+  still passes).
+
 ## Risks / Trade-offs
 
 - A standing order on every powered station is a lot of reach for one
@@ -574,6 +620,10 @@ numbers are a recommendation taken (ask only with screenshots).
 - Every row of design 2 and every number of designs 3, 11, 12, 16 and 17
   not quoted from the owner: recommendation taken (ask only with
   screenshots).
+
+- Design 18: phase 4 mechanical only is the owner's (2026-12-04); which
+  piece stays, the shaft-driven belt and the missions' new parents are a
+  recommendation taken (ask only with screenshots).
 
 ## Open questions for the owner
 
