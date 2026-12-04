@@ -448,7 +448,11 @@ now." Written up in the design before code.
 - [x] 40.5 Stills at each hand-over before and after
   (`docs/screenshots/intro-engine/far-clouds-before-after.jpg`, the
   hand-overs behind the dialog bar shot with `PBD_SHOTS_NO_UI=1`).
-- [ ] 40.5a One BEFORE | AFTER video on Drive, and the owner's look at it.
+- [x] 40.5a One BEFORE | AFTER video on Drive:
+  `pale-blue-dot-intro-far-clouds-before-after-1080p60.mp4` (the four
+  hand-overs, 8 s each, side by side; `f3b28203` against this change, both
+  from 58 s with the dialog bar hidden).
+- [ ] 40.5b The owner's look at it.
 - [x] 40.6 The frame cost, on the Mac (M4 Max, 1600 x 900 points, the
   `fast` build, Sequoia's approach 130 to 50 km out, the 8 s before the
   hand-over). No pass can be timed inside Bevy's main passes on Metal, and
