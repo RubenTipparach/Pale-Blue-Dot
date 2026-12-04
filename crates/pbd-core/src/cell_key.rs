@@ -275,6 +275,70 @@ pub fn direction(a: Address) -> Vec3 {
     }
 }
 
+/// The cell `direction` falls in at `level` (`intro-cutscene` design 42):
+/// the lattice point nearest it, found by walking down the same
+/// subdivision [`direction`] climbs, into the child triangle that holds it
+/// at each level, then taking the nearest of the last triangle's corners.
+/// The point a column is generated at, so what is asked of it is what the
+/// game draws there.
+pub fn nearest(direction: Vec3, level: u8) -> Address {
+    let (vertices, faces) = icosahedron();
+    let d = direction.normalize_or(Vec3::Y).as_dvec3();
+    // how far inside a triangle `d` is: the least of its three side tests,
+    // signed so a triangle's inside is positive whichever way it winds (in
+    // f64: a finest triangle's sides are a few f32 ulps of its corners)
+    let inside = |c: [Vec3; 3]| {
+        let c = c.map(|v| v.as_dvec3());
+        let wind = c[0].dot(c[1].cross(c[2])).signum();
+        (0..3)
+            .map(|k| wind * d.dot(c[k].cross(c[(k + 1) % 3])))
+            .fold(f64::MAX, f64::min)
+    };
+    let (face, _) = faces
+        .iter()
+        .enumerate()
+        .map(|(f, t)| (f, inside([vertices[t[0]], vertices[t[1]], vertices[t[2]]])))
+        .max_by(|a, b| a.1.total_cmp(&b.1))
+        .expect("twenty faces");
+    let t = faces[face];
+    let side = 1u32 << level;
+    let mut corners = [vertices[t[0]], vertices[t[1]], vertices[t[2]]];
+    // each corner's lattice weights on the face's corners
+    let mut w = [[side, 0, 0], [0, side, 0], [0, 0, side]];
+    let mid = |a: [u32; 3], b: [u32; 3]| [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2];
+    for _ in 0..level {
+        let (m01, m12, m20) = (
+            midpoint(corners[0], corners[1]),
+            midpoint(corners[1], corners[2]),
+            midpoint(corners[2], corners[0]),
+        );
+        let (w01, w12, w20) = (mid(w[0], w[1]), mid(w[1], w[2]), mid(w[2], w[0]));
+        let children = [
+            ([corners[0], m01, m20], [w[0], w01, w20]),
+            ([m01, corners[1], m12], [w01, w[1], w12]),
+            ([m20, m12, corners[2]], [w20, w12, w[2]]),
+            ([m12, m20, m01], [w12, w20, w01]),
+        ];
+        let best = children
+            .into_iter()
+            .max_by(|a, b| inside(a.0).total_cmp(&inside(b.0)))
+            .expect("four children");
+        (corners, w) = best;
+    }
+    // nearest by the gap, not the dot: a finest cell's corners differ in
+    // their dot with `d` by less than an f32 corner's own rounding
+    let gap = |k: usize| (corners[k].as_dvec3().normalize() - d).length_squared();
+    let k = (0..3)
+        .min_by(|&a, &b| gap(a).total_cmp(&gap(b)))
+        .expect("three corners");
+    Address {
+        face: face as u8,
+        level,
+        i: w[k][1],
+        j: w[k][2],
+    }
+}
+
 /// Where the cell with this key lies, or `None` for a number no cell has.
 pub fn key_direction(key: u32) -> Option<Vec3> {
     unpack(key).map(direction)
@@ -517,5 +581,53 @@ mod tests {
         })
         .unwrap();
         assert_eq!(key_direction(keyed), Some(at(3, 900, 300)));
+    }
+
+    /// The cell a direction falls in (design 42) is the lattice point it
+    /// came from, a little off it, and never more than a cell's width from
+    /// any direction.
+    #[test]
+    fn nearest_finds_the_cell_a_direction_falls_in() {
+        for level in [11u8, 12] {
+            let side = 1u32 << level;
+            let mut seed = 7u32;
+            let mut next = |m: u32| {
+                seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                (seed >> 8) % m
+            };
+            for _ in 0..300 {
+                let face = next(20) as u8;
+                let i = next(side + 1);
+                let j = next(side + 1 - i);
+                let a = Address { face, level, i, j };
+                let c = direction(a);
+                let off = c.any_orthonormal_vector() * (0.2 / side as f32);
+                let found = nearest((c + off).normalize(), level);
+                assert_eq!(
+                    key(canonical(found)),
+                    key(canonical(a)),
+                    "{a:?} found {found:?}"
+                );
+                // a direction anywhere is within a cell of its cell's centre
+                let e = c.cross(Vec3::Y).normalize_or(Vec3::X);
+                let d = (c + e * (0.37 / side as f32)).normalize();
+                let near = nearest(d, level);
+                let gap = |p: Address| (direction(p).as_dvec3() - d.as_dvec3()).length();
+                assert!(gap(near) * f64::from(side) < 0.8, "{near:?} off");
+                // and no lattice neighbour on its face is nearer
+                for (di, dj) in [(1, 0), (-1, 0), (0, 1), (0, -1), (1, -1), (-1, 1)] {
+                    let (i, j) = (near.i as i64 + di, near.j as i64 + dj);
+                    if i < 0 || j < 0 || i + j > i64::from(side) {
+                        continue;
+                    }
+                    let n = Address {
+                        i: i as u32,
+                        j: j as u32,
+                        ..near
+                    };
+                    assert!(gap(near) <= gap(n) + 1e-9, "{n:?} nearer than {near:?}");
+                }
+            }
+        }
     }
 }

@@ -20,3 +20,5 @@
 
 - [x] 9. Fade every landing; the ring the records lack is drawn whole from the new partition (design section 4): `records_in`/`records_out`, the visibility rule, the log, the tests. On the cloud-hop recording every landing fades; 7 of 24 draw a ring whole (`LOD_FADE partial`), the scenic clouds 3 of 26
 - [ ] 10. The column tier and the water sheet still switch at a landing (design section 3): not in this change
+- [x] 11. One tree size in every tier and the fine set laid ahead (design
+  section 5; `intro-cutscene` design 41)

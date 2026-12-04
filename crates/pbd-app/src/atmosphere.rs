@@ -485,6 +485,20 @@ fn smoothed(atmosphere: &Atmosphere, direction: Vec3) -> pbd_core::atmosphere::S
     sum
 }
 
+/// The cloud the clouds read at a direction, before a world's own
+/// `cloud_cover`: the weather overlay's Cloud reading (`Overlay::Cloud`, the
+/// simulation's cover) smoothed as the cloud map smooths it, the cloud's
+/// top, 0..1, and the column's optical depth: the cloud map's lanes
+/// (`intro-cutscene` design 40: a far world's painted clouds).
+pub fn cloud_seen(atmosphere: &Atmosphere, direction: Vec3) -> pbd_core::cloud_puffs::Look {
+    let s = smoothed(atmosphere, direction);
+    pbd_core::cloud_puffs::Look {
+        cover: pbd_core::overlay::Overlay::Cloud.texel(&s)[0] / 100.0,
+        top: s.cloud_top,
+        optical_depth: s.optical_depth,
+    }
+}
+
 /// Where the weather slider is brewing a storm: at the player, at the
 /// slider's strength.
 fn forcing_here(weather: &crate::weather::Weather, strength: f32) -> Vec<Forcing> {
@@ -730,6 +744,46 @@ mod tests {
         assert!(cube_direction(0, 32, 0, 64).z > 0.5);
         assert!(cube_direction(0, 0, 32, 64).y > 0.5);
         assert!(cube_direction(4, 32, 0, 64).x < -0.5);
+    }
+
+    /// A far world's painted cloud (`intro-cutscene` 40) is the cover the
+    /// live clouds read: the cloud map's cover channel, before the world's
+    /// own multiplier, at every texel, and the same cloud tops.
+    #[test]
+    fn the_far_clouds_read_the_cover_the_clouds_read() {
+        let settings = AtmosphereSettings {
+            level: 3,
+            ..Default::default()
+        };
+        let air = Air::open(
+            settings,
+            terrain_config().seed,
+            None,
+            Clock::default().seconds,
+        );
+        let thin = crate::sky::cloud_cover();
+        let maps = weather_maps(&air.now);
+        if crate::sky::cloud_cover() != thin || thin <= 0.0 {
+            return; // another test published a look meanwhile
+        }
+        let mut cloudy = 0;
+        for i in (0..maps.cloud.len()).step_by(97) {
+            let (face, rest) = (i / (MAP_SIZE * MAP_SIZE), i % (MAP_SIZE * MAP_SIZE));
+            let d = cube_direction(face, rest / MAP_SIZE, rest % MAP_SIZE, MAP_SIZE);
+            let seen = cloud_seen(&air.now, d);
+            assert!(
+                (seen.cover * thin - maps.cloud[i][0]).abs() < 1e-4,
+                "texel {i}"
+            );
+            assert!((seen.top - maps.cloud[i][1]).abs() < 1e-4, "texel {i}");
+            let od = seen.optical_depth * thin;
+            assert!(
+                (od - maps.cloud[i][3]).abs() < 1e-3 * od.max(1.0),
+                "texel {i}"
+            );
+            cloudy += usize::from(seen.cover > 0.05);
+        }
+        assert!(cloudy > 0, "the settled climate has cloud");
     }
 
     /// States for the shown pair's tests: one small atmosphere, copied with

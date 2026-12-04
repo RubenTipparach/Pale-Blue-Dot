@@ -42,6 +42,9 @@ use super::menu::Screen;
 const SLEEPER: u32 = 4_000_000_001;
 const ZIB_QUO: [u32; 2] = [4_000_000_002, 4_000_000_003];
 
+/// How long before the cut into the cabin Zib and Quo stand in it, s.
+const ALIENS_EARLY_S: f64 = 1.0;
+
 /// Frames the pipeline cache must stay quiet before the voyage plays (the
 /// loading screen's own count).
 const QUIET_FRAMES: u32 = 15;
@@ -132,6 +135,10 @@ struct Saved {
     /// local (sim) origin in between changes nothing.
     origin_scene: DVec3,
     roots: HashMap<Entity, Vec3>,
+    /// The walker at the camp, in the planet's frame, as the save writes it
+    /// (design 35): put back when the cutscene ends, whatever its worlds did
+    /// to the body while it played.
+    walker: Option<pbd_app::walking::RestoredPose>,
 }
 
 /// The intro cutscene's timeline.
@@ -224,8 +231,13 @@ impl IntroCutscene {
         sweep_t(self.warm_frames, duration).unwrap_or(0.0)
     }
 
+    /// The camp the opening is shot round, while it plays.
+    pub(super) fn camp(&self) -> Option<&Camp> {
+        self.camp.as_ref()
+    }
+
     /// The shots after the voyage at the shown time, if it is past it.
-    fn after_shot(&self) -> Option<shots::After> {
+    pub(super) fn after_shot(&self) -> Option<shots::After> {
         let (voyage, camp) = (self.voyage.as_ref()?, self.camp.as_ref()?);
         let question = talk::After::of(voyage).question;
         let t = self.shown_t();
@@ -266,6 +278,10 @@ pub struct IntroBlack;
 #[derive(Component)]
 pub struct IntroSaucer;
 
+/// How many days ahead the cutscene looks for its moonlit night
+/// (`moonlight` design 8): more than Lantern's month of about nine.
+const MOONLIT_SEARCH_DAYS: f32 = 10.0;
+
 /// Start it: the black hold, the screen, the clock held, the voyage planned
 /// from the walker's place.
 #[allow(clippy::too_many_arguments)]
@@ -304,12 +320,33 @@ pub fn start(
         .map_or(DVec3::Y * pbd_core::intro::HOME_RADIUS_M, |p| {
             p.0.as_dvec3() + physics.0.origin
         });
+    // Asleep at night (design 30): a start with daylight at the camp is
+    // moved on to its darkest hour before the voyage is planned round it.
+    // A moonlit night (`moonlight` design 8): the hour within the next ten
+    // days at which the moons light the camp most with the sun well down
+    // (Lantern high and near full), the darkest hour where none would.
+    let camp_dir = camp.normalize().as_vec3();
+    let secs = pbd_core::moonlight::to_moonlit_night(
+        &aubade.0,
+        sun.clock,
+        camp_dir,
+        camp.length(),
+        MOONLIT_SEARCH_DAYS,
+    );
+    sun.clock.advance(secs);
+    info!(
+        "INTRO night: the clock on {secs:.0} s to day {} {:.2} at the camp, moonlit",
+        sun.clock.day(),
+        sun.clock.hour()
+    );
     let clock = sun.clock;
     let turn = clock.sky_from_system().as_dquat();
     let start = Start {
         clock,
         camp_up: turn.inverse() * camp.normalize(),
         ground_m: camp.length().max(pbd_core::intro::HOME_RADIUS_M),
+        // design 34: the route's low legs over the world's own ground
+        home_generator: Some(pbd_app::planet::generator_version()),
     };
     // The camp the opening is shot round: the walker's feet, and the bedroll
     // if one is laid (its head at its facing; the body lies back from it).
@@ -333,6 +370,14 @@ pub fn start(
             + f64::from(pbd_app::planet::surface_height(p.normalize().as_vec3()))
             - base
     });
+    // The camp's own bedroll (when none is laid) and fire pit (design 30).
+    let spot = super::intro_camp::spots(&shot_camp, laid.is_some(), |p| {
+        f64::from(pbd_app::planet::planet_radius())
+            + f64::from(pbd_app::planet::surface_height(p.normalize().as_vec3()))
+            - base
+    });
+    super::intro_camp::spawn(&mut commands, spot, &assets, &mut meshes, &mut materials);
+    commands.insert_resource(spot);
     let began = std::time::Instant::now();
     let voyage = Voyage::new(&aubade.0, start);
     intro.lines = talk::schedule(&voyage);
@@ -413,15 +458,13 @@ pub fn start(
         .id();
     super::intro_models::spawn_cabin(&mut commands, cabin, &assets, &mut meshes, &mut materials);
     super::intro_models::spawn_dish(&mut commands, cabin, &assets, &mut meshes, &mut materials);
-    // The vortex (design 23n), shown after the dish fires.
-    let vortex = commands
-        .spawn((
-            IntroVortex,
-            Transform::from_translation(Vec3::new(0.0, -1.0e6, 0.0)),
-            Visibility::Hidden,
-        ))
-        .id();
-    super::intro_models::spawn_vortex(&mut commands, vortex, &assets, &mut meshes, &mut materials);
+    // The vortex (design 23n), shown after the dish fires; filled by
+    // `intro_vortex::build_vortex` (design 33).
+    commands.spawn((
+        IntroVortex,
+        Transform::from_translation(Vec3::new(0.0, -1.0e6, 0.0)),
+        Visibility::Hidden,
+    ));
     // The white of the beam's top and the dialog bar, over the world.
     commands.spawn((
         IntroFlash,
@@ -500,10 +543,17 @@ pub fn save_roots(world: &mut World) {
         Without<Camera3d>,
     )>();
     let roots: HashMap<Entity, Vec3> = roots.iter(world).map(|(e, t)| (e, t.translation)).collect();
-    info!("INTRO_SAVED {} roots", roots.len());
+    let walker = walker_pose(world);
+    info!(
+        "INTRO_SAVED {} roots, the walker {}",
+        roots.len(),
+        walker.map_or(String::new(), |w| pbd_app::place::Place::of(w.position)
+            .line())
+    );
     world.resource_mut::<IntroCutscene>().saved = Some(Saved {
         origin_scene: origin + physics,
         roots,
+        walker,
     });
 }
 
@@ -657,6 +707,59 @@ pub fn timed_shots(
 /// Done or skipped: the screen back to play, the clock running again, the
 /// cutscene's own things gone, and the roots and render origin put back as
 /// they were, so the camera returns to the walker in the frame it left.
+/// The walker's place in the planet's frame and its view, as a save writes
+/// them (`world-frames`: never local).
+fn walker_pose(world: &mut World) -> Option<pbd_app::walking::RestoredPose> {
+    let (heading, pitch) = world
+        .get_resource::<pbd_app::walking::WalkingState>()?
+        .view();
+    let origin = pbd_app::sim_origin::origin_of(world);
+    let mut walkers = world.query_filtered::<&Position, With<pbd_app::walking::Walker>>();
+    let local = walkers.iter(world).next()?.0;
+    Some(pbd_app::walking::RestoredPose {
+        position: origin.query_point(local),
+        heading,
+        pitch,
+    })
+}
+
+/// The walker put back at the camp when the cutscene ends (design 35, the
+/// owner: a world saved just after it reloaded with the walker 4.8 km up):
+/// while it played, the live planet was each far world in turn, and the
+/// walker's body was pushed out onto that world's ground (Metropoline's
+/// 9,600 m radius is 4,800 m over home's). Its place is written to the
+/// save at once, so a quit straight after keeps the camp.
+fn put_walker_back(world: &mut World, pose: pbd_app::walking::RestoredPose) {
+    if world
+        .get_resource::<pbd_app::walking::WalkingState>()
+        .is_none()
+    {
+        return;
+    }
+    pbd_app::walking::restore(world, pose);
+    let selected = world
+        .get_resource::<pbd_app::hotbar::Hotbar>()
+        .map_or(0, |h| h.selected());
+    let seconds = world
+        .get_resource::<pbd_app::sky::Sun>()
+        .map_or(f64::NAN, |s| s.clock.seconds);
+    if let Some(mut save) = world.get_resource_mut::<pbd_app::saves::WorldSave>() {
+        save.snapshot(
+            pbd_app::saves::Pose {
+                position: pose.position,
+                heading: pose.heading,
+                pitch: pose.pitch,
+                selected,
+            },
+            seconds,
+        );
+    }
+    info!(
+        "INTRO_WALKER back at the camp {}",
+        pbd_app::place::Place::of(pose.position).line()
+    );
+}
+
 pub fn finish(world: &mut World) {
     let done = world
         .get_resource::<IntroCutscene>()
@@ -777,6 +880,9 @@ pub fn finish(world: &mut World) {
         "INTRO_RESTORED {restored} roots, origin moved {:.0} m",
         delta.length()
     );
+    if let Some(pose) = saved.walker {
+        put_walker_back(world, pose);
+    }
 }
 
 /// How high over the camp's horizon the sun stands at the cutscene's
@@ -953,7 +1059,6 @@ fn place(
             cam_rot: (f.turn * view.look).as_quat(),
             turn: f.turn,
             v,
-            warming: intro.state == IntroState::Warming,
         });
         (
             eye,
@@ -987,7 +1092,6 @@ fn place(
             cam_rot: (intro.turn * view.look).as_quat(),
             turn: intro.turn,
             v,
-            warming: intro.state == IntroState::Warming,
         });
         (
             eye,
@@ -1033,6 +1137,47 @@ fn place(
             *shown = want;
         }
     }
+}
+
+/// `intro-cutscene` design 41: the camera's route two seconds ahead, body-
+/// local, while it visits a world the engine's planet is, so the fine set is
+/// laid where the camera is going rather than where it was (the pass over
+/// Sequoia falls 6 km in 4 s). Empty everywhere else.
+pub fn publish_lookahead(
+    intro: Res<IntroCutscene>,
+    physics: Res<pbd_app::PhysicsFrame>,
+    render: Res<pbd_app::planet::PlanetRenderFrame>,
+    time: Res<Time>,
+    mut ahead: ResMut<pbd_app::planet::LodLookahead>,
+) {
+    let route = (|| {
+        if !intro.driving() {
+            return None;
+        }
+        let voyage = intro.voyage.as_ref()?;
+        let f = intro.live.visit?;
+        let v = intro.shown_t() - VOYAGE_AT;
+        if v < 0.0 || !f.holds(voyage.view_at(v).eye(), v) {
+            return None;
+        }
+        let mut route = Vec::with_capacity(8);
+        for k in 1..=8 {
+            let dt = 0.25 * f64::from(k);
+            let at = voyage.view_at(v + dt).eye();
+            if !f.holds(at, v + dt) {
+                break;
+            }
+            let p = f.planet(at.p) - physics.0.origin - render.origin - render.center;
+            route.push((dt as f32, p.as_vec3()));
+        }
+        Some(route)
+    })()
+    .unwrap_or_default();
+    if route.is_empty() && ahead.route.is_empty() {
+        return;
+    }
+    ahead.route = route;
+    ahead.written_s = time.elapsed_secs();
 }
 
 /// The camera where the shot has it, after the walker's and the flight
@@ -1110,13 +1255,20 @@ pub fn stage_people(
             folk.set_expression(id, pbd_core::townsfolk::face::Expression::Sleepy, 0.5);
             was.0 = true;
         }
-        (Some(_), Some(Sleeper::Lifted { feet, forward })) => {
+        (Some(_), Some(Sleeper::Lifted { feet, forward, lie })) => {
             let me = look.as_deref().map(|l| l.0);
             let id = pbd_app::townsfolk::player_id(SLEEPER);
-            if folk.resting(id).is_some() {
-                folk.stand(id);
-            }
             folk.visit(SLEEPER, feet, forward, false, me, 0);
+            // swung from lying to upright about the middle (design 44)
+            folk.rest(
+                id,
+                feet,
+                forward,
+                pbd_app::townsfolk::Posture::Tip {
+                    lie: lie as f32,
+                    top_m: 0.06,
+                },
+            );
             folk.set_expression(id, pbd_core::townsfolk::face::Expression::Surprised, 0.5);
             was.0 = true;
         }
@@ -1178,8 +1330,19 @@ pub fn stage_people(
         folk.set_expression(id, pbd_core::townsfolk::face::Expression::Happy, 0.5);
         was.1 = true;
     }
-    let aboard = frame.is_some_and(|f| f.cabin) || question.is_some();
+    // Zib and Quo stand in the cabin from a second before the cut into it,
+    // under the beam's white, and are shown whole at once (design 30), so
+    // they are there on its first frame.
+    let before_question = intro.voyage.as_ref().is_some_and(|v| {
+        let q = talk::After::of(v).question;
+        (q - ALIENS_EARLY_S..q).contains(&t)
+    });
+    let before_cut = (shots::ABOARD_AT - ALIENS_EARLY_S..VOYAGE_AT).contains(&t) || before_question;
+    let aboard = frame.is_some_and(|f| f.cabin) || question.is_some() || before_cut;
     if let (Some(camp), true) = (camp, aboard) {
+        for who in ZIB_QUO {
+            folk.show_now(who);
+        }
         let speaking = talk::speaking(&intro.lines, t);
         for (i, (feet, forward)) in shots::aliens(&camp).into_iter().enumerate() {
             folk.visit(
@@ -1211,18 +1374,8 @@ pub fn stage_people(
     }
 }
 
-/// The colours the vortex's tunnel cools through, era by era (M41's).
-const TUNNEL: [[f32; 3]; 5] = [
-    [1.0, 0.81, 0.54],
-    [1.0, 0.69, 0.44],
-    [0.72, 0.88, 1.0],
-    [0.62, 0.91, 1.0],
-    [0.78, 0.66, 1.0],
-];
-
-/// The question and the vortex: the dish dropping, aiming, charging and
-/// firing; the tunnel turning, speeding and cooling through the eras, the
-/// machines flying past; and the morning's clock (design 23m and n).
+/// The question: the dish dropping, aiming, charging and firing; and the
+/// morning's clock (design 23m). The vortex is `intro_vortex`'s.
 #[allow(clippy::type_complexity, clippy::too_many_arguments)]
 pub fn stage_after(
     mut intro: ResMut<IntroCutscene>,
@@ -1243,24 +1396,6 @@ pub fn stage_after(
             With<super::intro_models::DishShot>,
             Without<super::intro_models::DishRoot>,
             Without<super::intro_models::DishRing>,
-        ),
-    >,
-    mut tunnel: Query<
-        (&mut Transform, &MeshMaterial3d<StandardMaterial>),
-        (
-            With<super::intro_models::VortexTunnel>,
-            Without<super::intro_models::DishRoot>,
-            Without<super::intro_models::DishRing>,
-            Without<super::intro_models::DishShot>,
-        ),
-    >,
-    mut flyers: Query<
-        (&super::intro_models::Flyer, &mut Transform, &mut Visibility),
-        (
-            Without<super::intro_models::VortexTunnel>,
-            Without<super::intro_models::DishRoot>,
-            Without<super::intro_models::DishRing>,
-            Without<super::intro_models::DishShot>,
         ),
     >,
     mut materials: ResMut<Assets<StandardMaterial>>,
@@ -1334,41 +1469,6 @@ pub fn stage_after(
             *shown = want;
         }
     }
-    // the vortex
-    if let Some(shots::After::Vortex {
-        era, through, t, ..
-    }) = after
-    {
-        let pace = 1.0 + t / shots::ERA_S * 0.6;
-        for (mut transform, material) in &mut tunnel {
-            let slide = ((t * 30.0 * pace) % 100.0) as f32 - 50.0;
-            transform.translation = Vec3::new(0.0, 0.0, slide * 0.25);
-            transform.rotation = Quat::from_rotation_z((t * (1.0 + t * 0.08)) as f32)
-                * Quat::from_rotation_x(std::f32::consts::FRAC_PI_2);
-            let (a, b) = (TUNNEL[era.min(4)], TUNNEL[(era + 1).min(4)]);
-            let k = (through * through * (3.0 - 2.0 * through)) as f32;
-            let c = [0, 1, 2].map(|i| a[i] + (b[i] - a[i]) * k);
-            if let Some(m) = materials.get_mut(&material.0) {
-                m.base_color = Color::linear_rgb(c[0], c[1], c[2]);
-            }
-        }
-        for (flyer, mut transform, mut shown) in &mut flyers {
-            let at = shots::flyer(flyer.era, flyer.k, flyer.n, t);
-            if let Some((p, spin)) = at {
-                transform.translation = p.as_vec3();
-                transform.rotation =
-                    Quat::from_euler(EulerRot::XYZ, spin.x as f32, spin.y as f32, spin.z as f32);
-            }
-            let want = if at.is_some() {
-                Visibility::Inherited
-            } else {
-                Visibility::Hidden
-            };
-            if *shown != want {
-                *shown = want;
-            }
-        }
-    }
     // the morning: the night slept through, put on the clock as it comes
     if intro.state == IntroState::Playing
         && matches!(after, Some(shots::After::Morning { .. }))
@@ -1423,6 +1523,10 @@ pub fn shade_saucer(
     now: Res<IntroNow>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut seen: Local<(Option<i8>, Option<bool>)>,
+    (key, cameras): (
+        Query<&DirectionalLight, With<super::scene::SunLight>>,
+        Query<(&Camera, Option<&bevy::camera::Exposure>), With<Camera3d>>,
+    ),
 ) {
     if !intro.driving() {
         return;
@@ -1462,19 +1566,31 @@ pub fn shade_saucer(
         .voyage
         .as_ref()
         .filter(|v| t >= VOYAGE_AT && t < talk::After::of(v).question);
-    let lit = match on_voyage {
-        Some(voyage) => voyage.sun_on_saucer(t - VOYAGE_AT) as f32,
+    // Per channel, past the world and its air (design 31): the same rule
+    // the near copy's rows take (`field_light::see_the_sun`), so the two
+    // agree where one gives way to the other.
+    let rgb = match on_voyage {
+        Some(voyage) => voyage.sun_on_saucer_rgb(t - VOYAGE_AT),
         None => {
             let star = sun.clock.sky_from_system().as_dquat()
                 * pbd_core::system::System::star_from_home(sun.clock);
-            pbd_core::system::sunlight_past(
-                at.translation.as_dvec3() - render.center,
-                DVec3::ZERO,
-                f64::from(pbd_app::planet::planet_radius()),
-                star,
-            ) as f32
+            let radius = f64::from(pbd_app::planet::planet_radius());
+            let air = (!pbd_app::sky::airless()).then(|| {
+                pbd_core::eclipse::Air::of_shell(radius, f64::from(pbd_app::sky::shell_share()))
+            });
+            let p = at.translation.as_dvec3() - render.center;
+            let d = (star - p).length();
+            pbd_core::eclipse::sun_seen(
+                p,
+                radius,
+                air.as_ref(),
+                (star - p) / d.max(1.0),
+                (pbd_core::system::STAR_RADIUS_M / d.max(pbd_core::system::STAR_RADIUS_M)).asin(),
+            )
         }
     };
+    let rgb = rgb.map(|c| c.clamp(0.0, 1.0) as f32);
+    let lit = (rgb[0] + rgb[1] + rgb[2]) / 3.0;
     let tenth = (lit * 10.0).round() as i8;
     if seen.0 != Some(tenth) {
         seen.0 = Some(tenth);
@@ -1483,25 +1599,73 @@ pub fn shade_saucer(
             intro.shown_t()
         );
     }
-    let k = lit.clamp(0.0, 1.0).max(SAUCER_SHADED_FLOOR);
+    // Lit as the near copy is (design 31): Bevy gives a face `albedo / pi`
+    // of the key light's lux times the camera's exposure, the terrain
+    // `albedo` times `SUN_NOW`; so the far copy's colour takes the ratio,
+    // and the two agree where one gives way to the other (it was some four
+    // times as bright, and the saucer jumped to full sun at 600 m).
+    let lux = key.iter().next().map_or(15_000.0, |l| l.illuminance);
+    let exposure = cameras
+        .iter()
+        .find(|(c, _)| c.is_active)
+        .and_then(|(_, e)| e.copied())
+        .unwrap_or_default()
+        .exposure();
+    let to_terrain = std::f32::consts::PI / (lux * exposure).max(1e-6);
+    // The star above the air, as the near copy's rows take it
+    // (`field_lit.wgsl`: `SUN_NOW / SUN_NORM` times what it sees).
+    let norm = pbd_core::sky_light::sun_norm();
+    let k: [f32; 3] = std::array::from_fn(|c| {
+        rgb[c].max(SAUCER_SHADED_FLOOR) * pbd_core::sky_light::SUN_NOW[c] / norm[c] * to_terrain
+    });
     for material in &parts {
         let Some(m) = materials.get(&material.0) else {
             continue;
         };
-        if (m.base_color.to_linear().red - k).abs() > 0.004
+        let was = m.base_color.to_linear();
+        if ((was.red - k[0]).abs() > 0.004
+            || (was.green - k[1]).abs() > 0.004
+            || (was.blue - k[2]).abs() > 0.004)
             && let Some(m) = materials.get_mut(&material.0)
         {
             // the sun's specular goes with it: a black hull under an
             // unshadowed sun still shines
-            m.base_color = Color::linear_rgb(k, k, k);
-            m.reflectance = 0.5 * k;
+            m.base_color = Color::linear_rgb(k[0], k[1], k[2]);
+            m.reflectance = (0.5 * lit * to_terrain).min(0.5);
         }
     }
     for mut lamp in &mut lamps {
-        let want = 600_000.0 * lit;
+        // in the terrain's units too, as the hull it lights
+        let want = 600_000.0 * lit * to_terrain;
         if (lamp.intensity - want).abs() > 1.0 {
             lamp.intensity = want;
         }
+    }
+}
+
+/// The star's disc as the live world sees it (design 31): a far system's
+/// star while its world is the engine's planet, Aubade's otherwise.
+pub fn star_disc(
+    intro: Res<IntroCutscene>,
+    now: Res<IntroNow>,
+    disc: Option<ResMut<pbd_app::field_light::StarDisc>>,
+) {
+    let Some(mut disc) = disc else {
+        return;
+    };
+    let want = intro
+        .voyage
+        .as_ref()
+        .filter(|_| intro.driving())
+        .zip(now.0.as_ref().and_then(|n| n.visit))
+        .and_then(|(voyage, k)| {
+            let landing = voyage.landings.get(k)?;
+            let star = voyage.bodies.get(landing.star)?;
+            let d = (star.center - landing.center).length();
+            Some((star.radius / d.max(star.radius)).asin())
+        });
+    if disc.0 != want {
+        disc.0 = want;
     }
 }
 
@@ -1509,13 +1673,28 @@ pub fn shade_saucer(
 /// as a talk's light): the saucer's belly on the camp and the sleeper, and
 /// the cabin's lamps on the aliens, so they are lit as the ground is
 /// (CLAUDE.md, "Everything in the world is lit as the terrain is").
-pub fn lights(intro: Res<IntroCutscene>, mut near: ResMut<pbd_app::carried_light::NearLights>) {
+pub fn lights(
+    intro: Res<IntroCutscene>,
+    spot: Option<Res<super::intro_camp::IntroCampSpot>>,
+    mut near: ResMut<pbd_app::carried_light::NearLights>,
+) {
     let Some(camp) = intro.camp.as_ref().filter(|_| intro.driving()) else {
         return;
     };
     let t = intro.shown_t();
+    // the camp's fire, while it burns (design 30), first: the opening's
+    // night is lit by it
+    if let Some(spot) = spot.as_deref()
+        && t < VOYAGE_AT
+        && !shots::frame(camp, t).cabin
+        && let Some(fire) = super::intro_camp::fire_light(camp, spot, t)
+    {
+        near.0.push(fire);
+    }
     let mint = [0.345_f32, 0.930, 0.630];
-    let warm = [1.0_f32, 0.70, 0.36];
+    // the cabin's lamps on Zib and Quo (design 30): the walls' own orange,
+    // so they match the room's light
+    let lamp = super::intro_models::CABIN_WARM;
     let light = |at: DVec3, colour: [f32; 3], power: f64, reach: f32| {
         (
             pbd_core::light::Carried {
@@ -1528,8 +1707,8 @@ pub fn lights(intro: Res<IntroCutscene>, mut near: ResMut<pbd_app::carried_light
     if let Some(shots::After::Question { dish, .. }) = intro.after_shot() {
         let cabin = shots::CABIN;
         near.0.extend([
-            light(cabin + DVec3::new(0.0, 3.2, 0.0), mint, 1.3, 9.0),
-            light(cabin + DVec3::new(4.0, 2.6, 2.0), warm, 0.7, 5.0),
+            light(cabin + DVec3::new(0.0, 3.2, 0.0), lamp, 1.3, 9.0),
+            light(cabin + DVec3::new(4.0, 2.6, 2.0), lamp, 0.7, 5.0),
             light(cabin + dish.at, mint, 2.5 * dish.charge.max(dish.fire), 5.0),
         ]);
         return;
@@ -1541,9 +1720,9 @@ pub fn lights(intro: Res<IntroCutscene>, mut near: ResMut<pbd_app::carried_light
     if f.cabin {
         let cabin = shots::CABIN;
         near.0.extend([
-            light(cabin + DVec3::new(0.0, 3.2, 0.0), mint, 1.3, 9.0),
-            light(cabin + DVec3::new(0.0, 1.4, -3.6), mint, 1.6, 4.0),
-            light(cabin + DVec3::new(4.0, 2.6, 2.0), warm, 0.7, 5.0),
+            light(cabin + DVec3::new(0.0, 3.2, 0.0), lamp, 1.3, 9.0),
+            light(cabin + DVec3::new(0.0, 1.4, -3.6), lamp, 1.6, 4.0),
+            light(cabin + DVec3::new(4.0, 2.6, 2.0), lamp, 0.7, 5.0),
         ]);
     } else if let Some((at, _)) = f.saucer {
         let over = (at - camp.origin).dot(camp.up);
@@ -1593,7 +1772,7 @@ pub fn stage_sound(
     mut sfx: Option<ResMut<pbd_app::audio::Sfx>>,
     mut music: Option<ResMut<pbd_app::audio::Music>>,
     mut shown: Local<talk::Shown>,
-    (mut bar, mut name, mut rows): (
+    (mut bar, mut name, mut typed, mut rest): (
         Query<
             &mut Visibility,
             (
@@ -1601,14 +1780,10 @@ pub fn stage_sound(
                 Without<super::intro_models::SaucerBeam>,
             ),
         >,
-        Query<&mut pbd_app::ui_kit::KitText, With<talk::DialogName>>,
-        Query<
-            (&talk::DialogRow, &mut pbd_app::ui_kit::KitText, &mut Node),
-            Without<talk::DialogName>,
-        >,
+        Query<(&mut Text, &mut TextColor), (With<talk::DialogName>, Without<talk::DialogTyped>)>,
+        Query<&mut Text, (With<talk::DialogTyped>, Without<talk::DialogName>)>,
+        Query<&mut TextSpan, With<talk::DialogRest>>,
     ),
-    windows: Query<&Window, With<bevy::window::PrimaryWindow>>,
-    ui_scale: Option<Res<UiScale>>,
     (mut beams, mut beam_looks): (
         Query<
             (
@@ -1624,7 +1799,9 @@ pub fn stage_sound(
     ),
     mut belly: Query<&mut SpotLight, With<super::intro_models::BellyLight>>,
     mut flash: Query<&mut BackgroundColor, With<IntroFlash>>,
+    live: Option<Res<super::intro_planet::LivePlanet>>,
 ) {
+    let held = live.as_ref().is_some_and(|l| l.hold);
     let playing = intro.state == IntroState::Playing;
     let t = intro.shown_t();
     if let Some(music) = music.as_deref_mut() {
@@ -1641,20 +1818,18 @@ pub fn stage_sound(
         }
     }
     let eye = listener.map_or(Vec3::ZERO, |l| l.eye);
-    let scale = ui_scale.map_or(1.0, |s| s.0).max(0.1);
-    let text_w = talk::text_width(windows.iter().next().map_or(720.0, |w| w.width()) / scale);
-    if let (Some(kit), Some(sfx)) = (kit.as_deref(), sfx.as_deref_mut()) {
+    if let (Some(_kit), Some(sfx)) = (kit.as_deref(), sfx.as_deref_mut()) {
         talk::show(
-            kit,
             &intro.lines,
             playing.then_some(t),
+            held,
             &mut shown,
             &mut bar,
             &mut name,
-            &mut rows,
+            &mut typed,
+            &mut rest,
             sfx,
             eye,
-            text_w,
         );
         if playing {
             let after = intro.voyage.as_ref().map(|v| talk::After::of(v));
@@ -1742,5 +1917,84 @@ pub fn stage_sound(
     }
     for mut colour in &mut flash {
         colour.0 = Color::WHITE.with_alpha(white as f32);
+    }
+}
+
+/// The turn the star field takes while the cutscene places the camera
+/// (design 39): the one everything round the camera is turned by,
+/// `Now::turn`, the visited world's frame during a visit and the sky's
+/// otherwise, so a star stands at its system direction from the camera
+/// whichever frame the camera is placed in.
+pub fn star_turn(now: &super::intro_worlds::Now) -> Quat {
+    now.turn.as_quat()
+}
+
+/// Turn the star field as the cutscene's camera is turned, after it is
+/// placed this frame (`scene::turn_stars` turns it by the sky clock, which
+/// is right for play and over home, and wrong in a visited world's frame:
+/// the snap at every visit's edge, design 39).
+pub fn turn_stars(now: Res<IntroNow>, mut stars: Query<&mut Transform, With<super::scene::Stars>>) {
+    let Some(now) = now.0.as_ref() else {
+        return;
+    };
+    for mut transform in &mut stars {
+        transform.rotation = star_turn(now);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::intro_worlds::Now;
+    use super::*;
+    use pbd_core::intro::{Place, looking};
+
+    fn now(turn: DQuat, look: DQuat, visit: Option<usize>) -> Now {
+        Now {
+            parked: true,
+            visit,
+            cam: Place {
+                sys: 0,
+                p: DVec3::new(0.0, 9e6, 0.0),
+            },
+            cam_render: Vec3::ZERO,
+            cam_rot: (turn * look).as_quat(),
+            turn,
+            v: 0.0,
+        }
+    }
+
+    /// A star's direction as the camera sees it, with the field turned by
+    /// `field`.
+    fn seen(now: &Now, field: Quat, star: Vec3) -> Vec3 {
+        now.cam_rot.inverse() * (field * star)
+    }
+
+    /// The camera is placed in a visited world's frame and then in home's
+    /// as the visit ends (`intro::place`), the same route look on both
+    /// sides. With the field turned by the cutscene's turn a star does not
+    /// move on screen across the edge; turned by the sky's alone (the old
+    /// way) it jumps by the angle between the two frames.
+    #[test]
+    fn the_stars_hold_still_across_a_visit_edge() {
+        let home = DQuat::from_euler(EulerRot::YXZ, 0.4, -0.2, 0.1);
+        let world = DQuat::from_euler(EulerRot::YXZ, 2.1, 0.9, -0.6);
+        let look = looking(DVec3::new(0.3, -0.5, -1.0), DVec3::Y);
+        let (inside, outside) = (now(world, look, Some(3)), now(home, look, None));
+        let stars = [Vec3::X, Vec3::Y, Vec3::Z, Vec3::new(0.6, -0.48, 0.64)];
+        for star in stars {
+            let (a, b) = (
+                seen(&inside, star_turn(&inside), star),
+                seen(&outside, star_turn(&outside), star),
+            );
+            assert!(
+                a.angle_between(b).to_degrees() < 0.01,
+                "a star moves {:.3} degrees on screen at the edge",
+                a.angle_between(b).to_degrees()
+            );
+        }
+        // the old field, the sky's turn (home's) on both sides, jumps
+        let sky = home.as_quat();
+        let jump = seen(&inside, sky, Vec3::X).angle_between(seen(&outside, sky, Vec3::X));
+        assert!(jump.to_degrees() > 10.0, "the old way jumps {jump}");
     }
 }

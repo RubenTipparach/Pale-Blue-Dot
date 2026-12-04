@@ -734,6 +734,30 @@ fn tangent_heading(forward: Vec3, up: Vec3) -> Vec3 {
     (forward - up * forward.dot(up)).normalize_or(Vec3::Y.cross(up).normalize_or(Vec3::X))
 }
 
+/// How far over its ground a saved walker may stand and be restored where
+/// it was, m: more than any jump, fall or cliff of the world's own ground.
+/// A save over it was written while the intro cutscene had pushed the body
+/// onto a far world's ground (`intro-cutscene` design 35: Metropoline's
+/// radius is 4,800 m over home's), and opens on the ground there instead:
+/// moved forward, the world itself untouched.
+pub const RESTORED_ALOFT_M: f32 = 1_500.0;
+
+/// A restored walker's place: as saved, or, saved more than
+/// [`RESTORED_ALOFT_M`] over its ground, stood on the ground under it.
+fn put_on_ground_if_aloft(ground: &PlanetContact, saved: Vec3, up: Vec3) -> Vec3 {
+    let floor = ground.sample(up).radius;
+    if saved.length() - floor <= RESTORED_ALOFT_M {
+        return saved;
+    }
+    let support = footprint(ground, up.as_dvec3() * f64::from(floor + HALF_HEIGHT)).support;
+    let placed = up * (support + HALF_HEIGHT + CONTACT_SKIN);
+    info!(
+        "WALKER_RESTORED {:.0} m over the ground; stood on it",
+        saved.length() - floor
+    );
+    placed
+}
+
 fn setup_walking(world: &mut World) {
     let config = *world.resource::<WalkingConfig>();
     assert!(config.walk_speed.is_finite() && config.walk_speed > 0.0);
@@ -749,7 +773,8 @@ fn setup_walking(world: &mut World) {
             // The save's planet point: the origin is at the planet's centre
             // here, and moves onto the walker at the end of the setup.
             let saved = pose.position;
-            (saved, saved.normalize_or(direction))
+            let up = saved.normalize_or(direction);
+            (put_on_ground_if_aloft(ground, saved, up), up)
         }
         None => {
             let sea = world
@@ -5968,6 +5993,28 @@ mod sim_origin_tests {
         );
         // The simulation carries on from there.
         app.update();
+    }
+
+    /// `intro-cutscene` design 35: a world saved while the intro cutscene
+    /// had pushed the walker onto a far world's ground (4.8 km over home's)
+    /// opens with the walker stood on the ground under it; a walker saved
+    /// on a cliff or in a jump opens where it was.
+    #[test]
+    fn a_walker_saved_far_over_its_ground_opens_on_it() {
+        let app = app(true, 8.0);
+        let ground = app.world().resource::<PlanetContact>();
+        let up = Vec3::new(-0.42, 0.61, 0.67).normalize();
+        let floor = ground.sample(up).radius;
+        let near = up * (floor + 31.25);
+        assert_eq!(put_on_ground_if_aloft(ground, near, up), near);
+        let aloft = up * (floor + 4_847.6);
+        let placed = put_on_ground_if_aloft(ground, aloft, up);
+        assert!(
+            (placed.length() - floor - HALF_HEIGHT).abs() < 3.0,
+            "{} m over the ground",
+            placed.length() - floor
+        );
+        assert!(placed.normalize().angle_between(up) < 1e-4);
     }
 
     /// A pose saved in the planet's frame, restored far from where the

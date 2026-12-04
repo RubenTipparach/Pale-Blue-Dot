@@ -1,9 +1,10 @@
 //! The worlds the intro's saucer comes down to (`intro-cutscene` design 9,
 //! 10, 14, 17, 23q and 23t), as seen from afar: the far worlds' spheres and
-//! Tenebris's in maps made from their generators (`tools/art/world_maps.py`),
-//! the catalog's bodies round the camera, each far system's star, the air
-//! round a world, the dust that streaks past between the stars, the
-//! photographs' flashes, and the pee break's trickle. Near a world the
+//! Tenebris's in maps baked from their generators (`body_albedo`, design 31),
+//! the catalog's bodies round the camera, each far system's star, the dust
+//! that streaks past between the stars (the air round a world is
+//! `far_clouds`'s, design 40), and the
+//! pee break's trickle. Near a world the
 //! engine's own planet is that world (`intro_planet`).
 //!
 //! - **Frames.** The route's places are a star system and f64 metres in its
@@ -22,7 +23,6 @@
 use bevy::asset::RenderAssetUsages;
 use bevy::image::{ImageSampler, ImageSamplerDescriptor};
 use bevy::math::{DQuat, DVec3};
-use bevy::mesh::PrimitiveTopology;
 use bevy::prelude::*;
 use pbd_core::intro::{Place, Voyage};
 
@@ -53,19 +53,9 @@ pub struct StarBall {
     pub glow: bool,
 }
 
-/// The air round a landing's world.
-#[derive(Component)]
-pub struct AirShell(pub usize);
-
 /// One streak of the dust between the stars.
 #[derive(Component)]
 pub struct Dust(pub usize);
-
-/// The photographs' flash: its cone and its burst.
-#[derive(Component)]
-pub struct PhotoFlash {
-    pub cone: bool,
-}
 
 /// The pee break's trickle (a drop, by its number) and the rings on the
 /// water.
@@ -96,9 +86,6 @@ pub struct Now {
     pub turn: DQuat,
     /// s into the voyage.
     pub v: f64,
-    /// The black hold: what flashes only for a moment is drawn now, unseen,
-    /// so its pipeline is compiled before play.
-    pub warming: bool,
 }
 
 /// A place in render space and the scale it is drawn at.
@@ -138,7 +125,7 @@ fn texture(assets: &AssetServer, name: &str) -> Handle<Image> {
 }
 
 /// A soft round glow, white at its middle to nothing at its rim: the
-/// stars' and the flashes' halo (an effect, not a model).
+/// stars' halo (an effect, not a model).
 fn radial(images: &mut Assets<Image>) -> Handle<Image> {
     let n = 64_u32;
     let mut data = Vec::with_capacity((n * n * 4) as usize);
@@ -163,41 +150,6 @@ fn radial(images: &mut Assets<Image>) -> Handle<Image> {
         bevy::render::render_resource::TextureFormat::Rgba8UnormSrgb,
         RenderAssetUsages::default(),
     ))
-}
-
-/// A cone from its narrow end at the origin to its wide end 1 along +Y,
-/// its light fading to nothing at the wide end (design 22: the flash's
-/// cone).
-fn fading_cone(narrow: f32, wide: f32) -> Mesh {
-    let n = 24;
-    let mut pos = Vec::new();
-    let mut col = Vec::new();
-    let mut idx = Vec::new();
-    for ring in 0..=8 {
-        let v = ring as f32 / 8.0;
-        let r = narrow + (wide - narrow) * v;
-        let a = (1.0 - v).powf(1.6);
-        for k in 0..=n {
-            let th = std::f32::consts::TAU * k as f32 / n as f32;
-            pos.push([th.cos() * r, v, th.sin() * r]);
-            col.push([a, a, a, a]);
-        }
-    }
-    let w = n + 1;
-    for ring in 0..8 {
-        for k in 0..n {
-            let a = (ring * w + k) as u32;
-            let b = a + w as u32;
-            idx.extend_from_slice(&[a, b, a + 1, a + 1, b, b + 1]);
-        }
-    }
-    Mesh::new(
-        PrimitiveTopology::TriangleList,
-        RenderAssetUsages::default(),
-    )
-    .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, pos)
-    .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, col)
-    .with_inserted_indices(bevy::mesh::Indices::U32(idx))
 }
 
 fn glow(color: Color, texture: Option<Handle<Image>>) -> StandardMaterial {
@@ -255,14 +207,14 @@ pub fn spawn(
         // a far world's sphere, in its generator's map (Sequoia's is the catalog's, drawn by
         // the sky)
         if landing.sys > 0 {
-            let map = format!("bodies:map_{}_v1", landing.id);
             let night = landing.night;
             commands.spawn((
                 FarSphere(i),
                 WorldsUi,
                 Mesh3d(meshes.add(Sphere::new(1.0).mesh().uv(96, 48))),
+                // its map baked from its own ground (design 31,
+                // `intro_fade::dress`), not a hand-drawn one
                 MeshMaterial3d(materials.add(StandardMaterial {
-                    base_color_texture: Some(texture(assets, &map)),
                     emissive: if night {
                         LinearRgba::WHITE
                     } else {
@@ -278,33 +230,15 @@ pub fn spawn(
                 far(),
             ));
         }
-        // the air: a shell round the world, seen from inside as its sky
-        if let Some(air) = landing.air_rgb {
-            commands.spawn((
-                AirShell(i),
-                WorldsUi,
-                Mesh3d(meshes.add(Sphere::new(1.0).mesh().uv(64, 32))),
-                MeshMaterial3d(materials.add(StandardMaterial {
-                    base_color: colour(air).with_alpha(0.3),
-                    alpha_mode: AlphaMode::Blend,
-                    unlit: true,
-                    cull_mode: Some(bevy::render::render_resource::Face::Front),
-                    fog_enabled: false,
-                    ..default()
-                })),
-                bevy::light::NotShadowCaster,
-                hidden,
-                far(),
-            ));
-        }
+        // the air round the world is the live dome's (`far_clouds`, design 40)
     }
     // Tenebris, as the sky draws a body, in its generator's map
     commands.spawn((
         HomeSphere,
         WorldsUi,
         Mesh3d(meshes.add(Sphere::new(1.0).mesh().uv(96, 48))),
+        // its map baked from its own ground (design 31, `intro_fade::dress`)
         MeshMaterial3d(materials.add(StandardMaterial {
-            base_color_texture: Some(texture(assets, "bodies:map_home")),
             perceptual_roughness: 1.0,
             reflectance: 0.0,
             ..default()
@@ -363,25 +297,19 @@ pub fn spawn(
             far(),
         ));
     }
-    // the photographs' flash: a cone thrown toward the planet and a burst at the rim
-    commands.spawn((
-        PhotoFlash { cone: true },
-        WorldsUi,
-        Mesh3d(meshes.add(fading_cone(0.2, 7.0))),
-        MeshMaterial3d(materials.add(glow(Color::srgba(0.96, 0.98, 1.0, 0.0), None))),
-        bevy::light::NotShadowCaster,
-        hidden,
-        far(),
-    ));
-    commands.spawn((
-        PhotoFlash { cone: false },
-        WorldsUi,
-        Mesh3d(quad),
-        MeshMaterial3d(materials.add(glow(Color::srgba(1.0, 1.0, 1.0, 0.0), Some(halo)))),
-        bevy::light::NotShadowCaster,
-        hidden,
-        far(),
-    ));
+}
+
+/// How near the eye a dust streak may pass and still be drawn, m.
+const DUST_CLEAR_M: f64 = 30.0;
+
+/// Whether a dust streak (a box `len` long along `dir`, centred at `rel`
+/// from the eye) stays [`DUST_CLEAR_M`] clear of the eye. Up to 220 m long
+/// in a 600 m field that wraps round the camera, one now and then passed
+/// through the eye and was drawn for a frame as a wedge across the screen
+/// (design 43).
+pub fn dust_clear_of_eye(rel: DVec3, dir: DVec3, len: f64) -> bool {
+    let along = (-rel.dot(dir)).clamp(-len / 2.0, len / 2.0);
+    (rel + dir * along).length() >= DUST_CLEAR_M
 }
 
 /// A hash in 0..1 for the dust's fixed field.
@@ -430,15 +358,6 @@ pub fn place(
         (&StarBall, &mut Transform, &mut Visibility),
         (Without<HomeSphere>, Without<FarSphere>),
     >,
-    mut shells: Q<
-        (
-            &AirShell,
-            &mut Transform,
-            &mut Visibility,
-            &MeshMaterial3d<StandardMaterial>,
-        ),
-        (Without<HomeSphere>, Without<FarSphere>, Without<StarBall>),
-    >,
     mut dust: Q<
         (
             &Dust,
@@ -446,27 +365,7 @@ pub fn place(
             &mut Visibility,
             &MeshMaterial3d<StandardMaterial>,
         ),
-        (
-            Without<HomeSphere>,
-            Without<FarSphere>,
-            Without<StarBall>,
-            Without<AirShell>,
-        ),
-    >,
-    mut flashes: Q<
-        (
-            &PhotoFlash,
-            &mut Transform,
-            &mut Visibility,
-            &MeshMaterial3d<StandardMaterial>,
-        ),
-        (
-            Without<HomeSphere>,
-            Without<FarSphere>,
-            Without<StarBall>,
-            Without<AirShell>,
-            Without<Dust>,
-        ),
+        (Without<HomeSphere>, Without<FarSphere>, Without<StarBall>),
     >,
     mut trickles: Q<
         (&Trickle, &mut Transform, &mut Visibility),
@@ -474,9 +373,7 @@ pub fn place(
             Without<HomeSphere>,
             Without<FarSphere>,
             Without<StarBall>,
-            Without<AirShell>,
             Without<Dust>,
-            Without<PhotoFlash>,
         ),
     >,
     mut ripples: Q<
@@ -490,9 +387,7 @@ pub fn place(
             Without<HomeSphere>,
             Without<FarSphere>,
             Without<StarBall>,
-            Without<AirShell>,
             Without<Dust>,
-            Without<PhotoFlash>,
             Without<Trickle>,
         ),
     >,
@@ -503,9 +398,7 @@ pub fn place(
             Without<HomeSphere>,
             Without<FarSphere>,
             Without<StarBall>,
-            Without<AirShell>,
             Without<Dust>,
-            Without<PhotoFlash>,
             Without<Trickle>,
             Without<Ripple>,
         ),
@@ -518,9 +411,7 @@ pub fn place(
                 Without<HomeSphere>,
                 Without<FarSphere>,
                 Without<StarBall>,
-                Without<AirShell>,
                 Without<Dust>,
-                Without<PhotoFlash>,
                 Without<Trickle>,
                 Without<Ripple>,
                 Without<super::scene::SunLight>,
@@ -534,9 +425,7 @@ pub fn place(
                 Without<HomeSphere>,
                 Without<FarSphere>,
                 Without<StarBall>,
-                Without<AirShell>,
                 Without<Dust>,
-                Without<PhotoFlash>,
                 Without<Trickle>,
                 Without<Ripple>,
                 Without<super::scene::SystemBody>,
@@ -591,13 +480,7 @@ pub fn place(
         for (_, _, mut v) in stars.iter_mut() {
             set(&mut v, false);
         }
-        for (_, _, mut v, _) in shells.iter_mut() {
-            set(&mut v, false);
-        }
         for (_, _, mut v, _) in dust.iter_mut() {
-            set(&mut v, false);
-        }
-        for (_, _, mut v, _) in flashes.iter_mut() {
             set(&mut v, false);
         }
         for (_, _, mut v) in trickles.iter_mut() {
@@ -653,7 +536,7 @@ pub fn place(
             p: DVec3::ZERO,
         });
         t.translation = p;
-        // its map is laid as the planet frame's ground (`world_maps.py`): the
+        // its map is laid as the planet frame's ground (`body_albedo`): the
         // sphere's pole on the planet's +Y, the planet frame into this one
         t.rotation = (now.turn * intro.home_turn().inverse()).as_quat()
             * Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2);
@@ -710,36 +593,6 @@ pub fn place(
             t.scale = Vec3::splat((b.radius * s) as f32);
         }
     }
-    // the air: from inside, the world's sky; from out, a thin limb
-    for (shell, mut t, mut vis, material) in shells.iter_mut() {
-        let l = &voyage.landings[shell.0];
-        // the engine's planet draws its own air
-        let on = l.sys == now.cam.sys && now.visit != Some(shell.0);
-        set(&mut vis, on);
-        if !on {
-            continue;
-        }
-        let (p, s) = at(Place {
-            sys: l.sys,
-            p: l.center,
-        });
-        t.translation = p;
-        t.scale = Vec3::splat((l.radius * 1.05 * s) as f32);
-        let alt = now.cam.p.distance(l.center) - l.radius;
-        let k = ((alt - 0.15 * l.radius) / (1.05 * l.radius)).clamp(0.0, 1.0);
-        let f = 1.0 - k * k * (3.0 - 2.0 * k);
-        let air = l.air_rgb.unwrap_or((0.5, 0.6, 0.8));
-        let sky = l.sky_rgb.unwrap_or(air);
-        let c = Color::srgb(
-            air.0 + (sky.0 - air.0) * f as f32,
-            air.1 + (sky.1 - air.1) * f as f32,
-            air.2 + (sky.2 - air.2) * f as f32,
-        )
-        .with_alpha(0.3 + 0.62 * f as f32);
-        if let Some(m) = materials.get_mut(&material.0) {
-            m.base_color = c;
-        }
-    }
     // the dust: streaks as long as the speed, from a fixed field round the camera
     let vel = voyage.to_sys(voyage.ship_at(v + 0.05), ship.sys)
         - voyage.to_sys(voyage.ship_at(v - 0.05), ship.sys);
@@ -762,6 +615,11 @@ pub fn place(
             wrap(base.y - now.cam.p.y),
             wrap(base.z - now.cam.p.z),
         ) - dir * (len / 2.0);
+        // a streak passing through the eye is not drawn (design 43)
+        if !dust_clear_of_eye(rel, dir, len) {
+            set(&mut vis, false);
+            continue;
+        }
         let world_dir = (now.turn * dir).as_vec3();
         t.translation = now.cam_render + (now.turn * rel).as_vec3();
         t.rotation = Quat::from_rotation_arc(Vec3::Z, world_dir);
@@ -769,54 +627,6 @@ pub fn place(
     }
     if let Some(m) = dust_material.and_then(|h| materials.get_mut(&h)) {
         m.base_color = m.base_color.with_alpha(opacity);
-    }
-    // the photographs (design 18): flashes from the saucer's rim toward the planet
-    let mut burst = (0.0_f32, None);
-    for ((from, _), body) in voyage.fly_windows().iter().zip(voyage.fly_bodies()) {
-        for dt in pbd_core::intro::PHOTO_AT {
-            let k = v - (from + dt);
-            if (0.0..0.25).contains(&k) {
-                let e = (-k / 0.05).exp() as f32;
-                if e > burst.0 {
-                    let to_b = (voyage.to_sys(
-                        Place {
-                            sys: body.sys,
-                            p: body.center,
-                        },
-                        ship.sys,
-                    ) - ship.p)
-                        .normalize();
-                    burst = (e, Some(to_b));
-                }
-            }
-        }
-    }
-    if now.warming && burst.1.is_none() {
-        burst = (0.0, Some(voyage.forward_at(v)));
-    }
-    for (flash, mut t, mut vis, material) in flashes.iter_mut() {
-        set(&mut vis, burst.1.is_some());
-        let Some(to_b) = burst.1 else {
-            continue;
-        };
-        let rim = Place {
-            sys: ship.sys,
-            p: ship.p + to_b * 4.6,
-        };
-        let (p, _) = at(rim);
-        let world = (now.turn * to_b).as_vec3();
-        t.translation = p;
-        if flash.cone {
-            t.rotation = Quat::from_rotation_arc(Vec3::Y, world);
-            t.scale = Vec3::new(1.0, 60.0, 1.0);
-        } else {
-            t.rotation = now.cam_rot;
-            t.scale = Vec3::splat(3.0);
-        }
-        let a = if flash.cone { 0.3 * burst.0 } else { burst.0 };
-        if let Some(m) = materials.get_mut(&material.0) {
-            m.base_color = m.base_color.with_alpha(a);
-        }
     }
     // the pee break's trickle and rings, in the landing's own frame (M41's kit frame)
     let pee = pee_at(voyage, v);
@@ -830,19 +640,27 @@ pub fn place(
     let kit_turn = (now.turn * seq.kit_turn()).as_quat();
     // (a visit's lift moves the whole frame, so the offsets round the camera keep it)
     let in_kit = |local: Vec3| root + kit_turn * local;
+    // the water under his feet where the trickle lands (design 42): it
+    // falls to it and its rings float on it
+    let drop = intro
+        .live
+        .visit
+        .filter(|f| f.landing == 0)
+        .map_or(1.0, |f| f.pee_drop) as f32;
+    let splash = pbd_core::intro::PEE_SPLASH_M as f32;
     for (Trickle(i), mut t, mut vis) in trickles.iter_mut() {
         set(&mut vis, go > 0.0);
         let k = ((*i as f64 / 16.0) + v * 1.6).rem_euclid(1.0) as f32;
         t.translation = in_kit(Vec3::new(
             spot.x + (*i as f32).sin() * 0.02,
-            spot.y + 0.8 + k * 0.35 - k * k * 2.2,
-            spot.z - 0.25 - k * 1.3,
+            spot.y + 0.8 + k * 0.35 - k * k * (1.15 + drop),
+            spot.z - 0.25 - k * (splash - 0.25),
         ));
     }
     for (Ripple(i), mut t, mut vis, material) in ripples.iter_mut() {
         set(&mut vis, go > 0.0);
         let k = (v * 0.7 + *i as f64 * 0.5).rem_euclid(1.0) as f32;
-        t.translation = in_kit(Vec3::new(spot.x, -0.97, spot.z - 1.55));
+        t.translation = in_kit(Vec3::new(spot.x, spot.y - drop + 0.03, spot.z - splash));
         t.rotation = kit_turn * Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2);
         t.scale = Vec3::splat(0.15 + k * 0.9);
         if let Some(m) = materials.get_mut(&material.0) {
@@ -883,5 +701,46 @@ pub fn restore_light(world: &mut World) {
     for mut light in q.iter_mut(world) {
         light.color = Color::WHITE;
         light.illuminance = 15_000.0;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Design 43: a dust streak never passes through the eye. Walked through
+    /// a fast leg's field the way `place` lays it (the 600 m box wrapping
+    /// round the camera, 220 m streaks), every streak drawn stays clear, so
+    /// none is ever a wedge across the screen; and most are still drawn.
+    #[test]
+    fn no_dust_streak_passes_through_the_eye() {
+        let dir = DVec3::new(0.3, -0.2, 0.93).normalize();
+        let len = 220.0;
+        let (mut drawn, mut hidden) = (0, 0);
+        for step in 0..600 {
+            let cam = dir * (f64::from(step) * 37.0);
+            for i in 0..DUST as u32 {
+                let base = DVec3::new(h(i, 1), h(i, 2), h(i, 3)) * 600.0;
+                let wrap = |x: f64| (x.rem_euclid(600.0)) - 300.0;
+                let rel = DVec3::new(
+                    wrap(base.x - cam.x),
+                    wrap(base.y - cam.y),
+                    wrap(base.z - cam.z),
+                ) - dir * (len / 2.0);
+                if dust_clear_of_eye(rel, dir, len) {
+                    drawn += 1;
+                    // its nearest point to the eye
+                    let along = (-rel.dot(dir)).clamp(-len / 2.0, len / 2.0);
+                    assert!((rel + dir * along).length() >= DUST_CLEAR_M);
+                } else {
+                    hidden += 1;
+                }
+            }
+        }
+        assert!(hidden > 0, "the field does pass through the eye");
+        assert!(drawn > 20 * hidden, "drawn {drawn}, hidden {hidden}");
+        // one straight through the eye is not drawn
+        assert!(!dust_clear_of_eye(DVec3::ZERO, dir, len));
+        assert!(!dust_clear_of_eye(dir * 100.0, dir, len));
     }
 }

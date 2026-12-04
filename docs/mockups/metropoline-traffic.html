@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Metropoline Traffic</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="description" content="Pale Blue Dot mockup M42: Metropoline's flying traffic, shuttles, flying cars, couriers, haulers and freighters, to look over and adjust, and the city's grid of traffic lanes by day and night.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=VT323&display=swap">
+<style>
+/* One screen: the header, the tab bar, one 3D view with the controls beside it (under it on a phone).
+   The game's UI look, the stone-and-carved-wood kit's colours, by day and night alike, so the page
+   commits to one dark look in every theme. Text in the game's own font, VT323. */
+:root {
+  --ink: #010000; --page: #0d0a09; --page-2: #1a1411; --line: #3a2e26; --text: #e8d6bd; --dim: #b39c82;
+  --title: #faaf5c; --rune: #84e3b5; --rune-dim: #53998b; --oak: #8a5a32; --oak-hi: #b07a46;
+  --keep: #84e3b5; --change: #faaf5c; --drop: #e06a52;
+  --font: "VT323", ui-monospace, "SF Mono", Menlo, monospace;
+  color-scheme: dark;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --page: #0d0a09; color-scheme: dark; } }
+:root[data-theme="dark"] { --page: #0d0a09; color-scheme: dark; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; height: 100%; }
+body { background: var(--page); color: var(--text); font: 20px/1.15 var(--font); display: flex; flex-direction: column; overflow-x: hidden; }
+a { color: var(--rune); }
+.wrap { padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+header.top { padding-block: 6px 4px; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px; border-bottom: 1px solid var(--line); }
+.pbd-tracker { flex-basis: 100%; margin: 0; font-size: 18px; }
+header.top h1 { font: 400 34px/1 var(--font); color: var(--title); margin: 0; letter-spacing: 1px; text-shadow: 0 2px 0 var(--ink); }
+.spacer { flex: 1; }
+button { font: inherit; color: var(--text); background: var(--page-2); border: 1px solid var(--line); padding: 3px 10px; cursor: pointer; }
+button:hover { border-color: var(--oak-hi); }
+button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px solid var(--rune); outline-offset: 2px; }
+button[aria-pressed="true"], button[aria-selected="true"] { background: var(--oak); border-color: var(--oak-hi); color: #fff4e0; }
+button:disabled { opacity: .45; cursor: default; }
+.seg { display: inline-flex; gap: 0; flex-wrap: wrap; }
+.seg button + button { border-left: 0; }
+.infobtn { width: 34px; height: 34px; border-radius: 50%; border-color: var(--rune-dim); color: var(--rune); padding: 0; font-size: 24px; }
+nav.tabs { display: flex; gap: 3px; padding-block: 6px 0; overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid var(--line); }
+nav.tabs button { white-space: nowrap; border-bottom: 0; font-size: 22px; }
+main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 330px; }
+#view { position: relative; min-height: 320px; background: #000; touch-action: none; }
+#view canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+aside { border-left: 1px solid var(--line); overflow-y: auto; padding-block: 10px 16px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.lbl { color: var(--dim); font-size: 18px; min-width: 64px; }
+#craft-list { display: flex; flex-wrap: wrap; gap: 5px; }
+.chip { display: inline-flex; gap: 6px; align-items: baseline; }
+.badge { font-size: 15px; color: var(--rune); border: 1px solid var(--rune-dim); padding: 0 4px; }
+.v { font-size: 15px; padding: 0 4px; color: var(--ink); }
+.v-keep { background: var(--keep); } .v-change { background: var(--change); } .v-drop { background: var(--drop); }
+#editor { display: flex; flex-direction: column; gap: 8px; border-top: 1px solid var(--line); padding-top: 8px; }
+#e-name { font-size: 30px; color: var(--title); margin: 0; }
+#e-role { color: var(--dim); margin: 0; }
+.ingame { color: var(--ink); background: var(--rune); padding: 1px 6px; font-size: 17px; align-self: flex-start; }
+input[type=color] { width: 46px; height: 30px; padding: 0 2px; border: 1px solid var(--line); background: var(--page-2); }
+input[type=range] { flex: 1; min-width: 120px; accent-color: var(--oak-hi); }
+textarea { width: 100%; min-height: 70px; font: 19px/1.1 var(--font); color: var(--text); background: var(--page-2); border: 1px solid var(--line); padding: 6px; resize: vertical; }
+#e-status { color: var(--rune); min-height: 1em; }
+.legend { border-collapse: collapse; font-size: 18px; width: 100%; }
+.legend td, .legend th { padding: 2px 4px; text-align: left; border-bottom: 1px solid var(--line); font-weight: 400; }
+.legend th { color: var(--dim); }
+.sw { display: inline-block; width: 12px; height: 12px; vertical-align: middle; margin-right: 4px; }
+dialog.infomodal { width: min(780px, 94vw); max-height: 88vh; max-height: 88dvh; padding: 0; border: 3px solid var(--oak); background: var(--page-2); color: var(--text); }
+dialog.infomodal::backdrop { background: rgba(8, 5, 4, .76); }
+.mhead { display: flex; align-items: center; justify-content: space-between; padding: 8px 14px; border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--page-2); }
+.mhead h2 { margin: 0; color: var(--title); font-weight: 400; font-size: 28px; }
+.mbody { padding: 4px 18px 16px; font-size: 20px; line-height: 1.2; }
+.mbody h3 { color: var(--title); font-weight: 400; font-size: 24px; margin: 14px 0 4px; }
+.mbody p, .mbody li { max-width: 68ch; }
+@media (max-width: 760px) {
+  main { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto; }
+  #view { min-height: 0; height: 56vh; height: 56dvh; }
+  aside { border-left: 0; border-top: 1px solid var(--line); overflow: visible; }
+  body { height: auto; min-height: 100%; }
+  html { height: auto; }
+}
+@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto; } }
+</style>
+</head>
+<body>
+<header class="top wrap">
+  <p class="pbd-tracker"><a href="https://claude.ai/artifact/VyvoqUcJ869F7Hi6C5dxuA" target="_blank" rel="noopener">All Pale Blue Dot mockups (the tracker)</a></p>
+  <h1>Metropoline Traffic</h1>
+  <button class="infobtn" id="info" type="button" aria-label="About this mockup">i</button>
+  <span class="spacer"></span>
+  <span class="seg" role="group" aria-label="Time of day"><button id="t-day" type="button" aria-pressed="true">Day</button><button id="t-night" type="button" aria-pressed="false">Night</button></span>
+</header>
+<nav class="tabs wrap" aria-label="Craft families">
+  <button type="button" data-tab="shuttles" aria-selected="true">Shuttles</button>
+  <button type="button" data-tab="cars" aria-selected="false">Flying cars</button>
+  <button type="button" data-tab="cargo" aria-selected="false">Couriers and haulers</button>
+  <button type="button" data-tab="freighters" aria-selected="false">Freighters</button>
+  <button type="button" data-tab="traffic" aria-selected="false">Traffic</button>
+</nav>
+<main>
+  <div id="view" aria-label="3D view: drag to turn, pinch or scroll to zoom"></div>
+  <aside class="wrap">
+    <section id="panel-craft">
+      <div class="row" style="margin-bottom:8px"><button id="lineup" type="button">Whole lineup</button><button id="turn" type="button" aria-pressed="false">Turn</button></div>
+      <div id="craft-list"></div>
+      <p id="pick-hint" class="lbl" style="margin:8px 0 0">Pick a craft to adjust it.</p>
+      <div id="editor" hidden>
+        <h2 id="e-name"></h2>
+        <span class="ingame" id="e-game">In the game now</span>
+        <p id="e-role"></p>
+        <div class="row" id="e-variant-row"><span class="lbl">Look</span><span class="seg" id="e-variant"></span></div>
+        <div class="row"><span class="lbl">Hull</span><input type="color" id="e-hull" aria-label="Hull colour"><span class="lbl">Accent</span><input type="color" id="e-accent" aria-label="Accent colour"><span class="lbl">Lights</span><input type="color" id="e-light" aria-label="Window and engine light colour"></div>
+        <p id="e-colours-note" class="lbl" style="margin:0">Colours apply to the redraw.</p>
+        <div class="row"><label class="lbl" for="e-size">Size</label><input type="range" id="e-size" min="0.6" max="1.5" step="0.05"><span id="e-size-v"></span> <span id="e-len" class="lbl"></span></div>
+        <div class="row"><span class="lbl">Verdict</span><span class="seg" id="e-verdict"><button type="button" data-v="keep">Keep</button><button type="button" data-v="change">Change</button><button type="button" data-v="drop">Drop</button></span></div>
+        <label class="lbl" for="e-note">Note</label>
+        <textarea id="e-note" maxlength="2000"></textarea>
+        <div class="row"><button id="e-save" type="button">Save</button><button id="e-reset" type="button">Defaults</button><span id="e-status" role="status"></span></div>
+      </div>
+    </section>
+    <section id="panel-traffic" hidden>
+      <div class="row"><button id="play" type="button" aria-pressed="true">Pause</button><button id="lanes" type="button" aria-pressed="true">Lanes</button></div>
+      <div class="row" style="margin-top:8px"><span class="lbl">View</span><span class="seg"><button type="button" data-view="avenue">Avenue</button><button type="button" data-view="node">Node</button><button type="button" data-view="above">Above</button></span></div>
+      <table class="legend" style="margin-top:10px">
+        <tr><th>Way</th><th>Layer</th></tr>
+        <tr><td><span class="sw" style="background:#ffbe68"></span>0°</td><td>150 m</td></tr>
+        <tr><td><span class="sw" style="background:#70dece"></span>60°</td><td>174 m</td></tr>
+        <tr><td><span class="sw" style="background:#ff8a5a"></span>120°</td><td>198 m</td></tr>
+        <tr><td><span class="sw" style="background:#b8c8ff"></span>180°</td><td>222 m</td></tr>
+        <tr><td><span class="sw" style="background:#e6d27a"></span>240°</td><td>246 m</td></tr>
+        <tr><td><span class="sw" style="background:#d08ad8"></span>300°</td><td>270 m</td></tr>
+        <tr><td><span class="sw" style="background:#ffe2b8"></span>Shaft</td><td>to orbit</td></tr>
+      </table>
+    </section>
+  </aside>
+</main>
+
+<dialog class="infomodal" id="modal" aria-labelledby="mtitle">
+  <div class="mhead"><h2 id="mtitle">Metropoline Traffic</h2><button id="mclose" type="button" aria-label="Close">✕</button></div>
+  <div class="mbody">
+    <p>The owner, 2026-12-03: "if you can make a document mocking up various shuttles and flying cars and frieghters in metropoline I would appreciate it, so I can look them over and adjust". And: "traffic pattern on metropoline should be grid like btw".</p>
+    <h3>What to do here</h3>
+    <ul>
+      <li>Each family has a tab. Pick a craft from the list or click it in the view. Drag to turn the view, scroll or pinch to zoom. <b>Turn</b> turns the picked craft on its pad; it is off until pressed.</li>
+      <li>Adjust its <b>look</b> (a variant), its <b>hull</b>, <b>accent</b> and <b>lights</b> colours and its <b>size</b>, mark it <b>Keep</b>, <b>Change</b> or <b>Drop</b>, and leave a note. <b>Save</b> keeps it in this page for the next session to read back and build from.</li>
+      <li><b>Day</b> and <b>Night</b> switch the whole page. At night the windows, canopies, fan rings and engines burn, the running lights show (red to port, green to starboard, a white strobe on the spine), and the pad lamps throw warm pools.</li>
+    </ul>
+    <h3>In the game now</h3>
+    <p>Five craft fly Metropoline today: the shuttle, courier, hauler, lifter and liner, baked by <code>tools/art/metropoline_ships.py</code> into <code>assets/models/props/metropoline_ships.glb</code> and flown by <code>pbd_app::traffic</code>. They are shown here from that very file and its texture <code>metro_ship.png</code> (with its glow twin), marked "In the game now". Their <b>Redraw</b> look is the same hull with a rounded nose, a canopy where the liner has its flat pale patch, and lighter plating, after the owner's note that they look crude up close: dark silhouettes.</p>
+    <h3>The new designs</h3>
+    <p>Every design is one lofted hull, as the game's five are: a ring of 24 points at each station, eased between stations, whose sides draw out into wings, whose top draws up into a fin or a canopy, and whose corners swell into fan pods or pontoons. Nothing is a box or a cylinder stuck on. Smooth shaded, hard only at the engine face. Each texture is painted in the game's pixel style (32 or 64 texels round the hull, nearest sampled) in Metropoline's palette: plate, bronze, umber, smoked bronze glass, amber light, a little teal. Shuttles 9 to 24 m, flying cars 4.4 to 5.8 m, couriers and haulers 2.6 to 18 m, freighters 26 to 80 m.</p>
+    <h3>The traffic grid</h3>
+    <p>The owner, 2026-12-03: "traffic pattern on metropoline should be grid like btw", then, on the game's lattice: "the hex layout is fine". The tab flies the pattern the engine flies (<code>pbd_app::traffic</code>). Avenues run along the lattice's three axes, 60° apart, from node to node; in the game the nodes are about 725 m apart, here 200 m so the scene fits. Each of the six ways (0°, 60°, 120°, 180°, 240°, 300°) flies its own layer, 24 m apart, over the tallest building along the route, so the traffic stacks as a street grid in 3D. A craft flies its layer to a crossing. To turn there it slows, climbs or drops to the new way's layer, turns on the spot and leaves along it. At a few nodes a shaft of light runs up out of the city: the orbit-to-ground lanes (6 km in the game), where craft climb out of the grid and others come down into it. Every family shares the six layers, each at its own speed. The spires stand in the blocks, off the avenues, so no lane passes one. <b>Lanes</b> shows each way's line in its colour, the crossings' beacons and the shafts; <b>Pause</b> stops the traffic.</p>
+    <h3>Which art is whose</h3>
+    <ul>
+      <li>The game's: the five ships' mesh and texture, the towers' façades (<code>metro_glass</code>, <code>metro_hab</code> and their glow maps), the deck, roof and street plates (<code>assets/textures/settlement</code>, copied into <code>metropoline-traffic/game/</code>).</li>
+      <li>Mockup only: every new hull and its texture (<code>metropoline-traffic/craft.js</code>), the pad markings, the lane lines and the lamp pools. Whatever is kept gets baked as model files in <code>tools/art/</code> before the game flies it.</li>
+    </ul>
+    <h3>The questions</h3>
+    <ul>
+      <li>Which designs to keep per family, and their colours and sizes.</li>
+      <li>Whether the game's five are kept as they are, redrawn, or replaced.</li>
+      <li>Whether the six layers and the shafts read right over the city, by day and by night.</li>
+    </ul>
+    <p>OpenSpec: <code>intro-cutscene</code>, design 32 (Metropoline's traffic mockup).</p>
+  </div>
+</dialog>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script src="metropoline-traffic/craft.js?v=1"></script>
+<script src="metropoline-traffic/app.js?v=2"></script>
+</body>
+</html>

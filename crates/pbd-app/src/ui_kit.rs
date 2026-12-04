@@ -730,6 +730,11 @@ pub struct KitText {
     /// count laid over an icon.
     pub outline: bool,
     pub size: u32,
+    /// Only the first this many characters drawn, the rest laid out and
+    /// clear: a line typed out (`intro-cutscene` design 30). Changing it
+    /// recolours the glyphs and never builds them again, so the words do
+    /// not blink or move while they type. `None` draws them all.
+    pub typed: Option<usize>,
 }
 
 impl KitText {
@@ -740,7 +745,19 @@ impl KitText {
             shadow: None,
             outline: false,
             size: 1,
+            typed: None,
         }
+    }
+
+    /// Draw only the first `n` characters ([`KitText::typed`]).
+    pub fn typed(mut self, n: usize) -> Self {
+        self.typed = Some(n);
+        self
+    }
+
+    /// Whether the character at `index` is drawn.
+    fn shows(&self, index: usize) -> bool {
+        self.typed.is_none_or(|n| index < n)
     }
 
     /// A one-pixel outline all round in `colour` (the slot counts).
@@ -774,6 +791,8 @@ pub struct KitTextBuilt {
 #[derive(Component)]
 pub struct KitGlyph {
     shadow: bool,
+    /// Its character's place in the text.
+    index: usize,
 }
 
 /// Build a `KitText`'s glyphs when its words change, and recolour them when
@@ -811,7 +830,9 @@ pub fn draw_kit_text(
             for child in children.into_iter().flatten() {
                 for leaf in holders.get(*child).into_iter().flatten() {
                     if let Ok((glyph, mut image)) = glyphs.get_mut(*leaf) {
-                        let want = if glyph.shadow {
+                        let want = if !text.shows(glyph.index) {
+                            Color::NONE
+                        } else if glyph.shadow {
                             text.shadow.unwrap_or(Color::NONE)
                         } else {
                             text.colour
@@ -838,7 +859,8 @@ pub fn draw_kit_text(
             size: text.size,
         });
         commands.entity(entity).with_children(|row| {
-            for c in text.text.as_str().chars() {
+            for (at, c) in text.text.as_str().chars().enumerate() {
+                let shown = text.shows(at);
                 if c == ' ' {
                     // A space is its own advance, less the gap either side.
                     let w = (font.space as f32 - font.spacing as f32).max(0.0) * s;
@@ -880,17 +902,23 @@ pub fn draw_kit_text(
                         for (dx, dy) in offsets {
                             cell.spawn((
                                 ImageNode::from_atlas_image(font.image.clone(), atlas())
-                                    .with_color(shadow),
+                                    .with_color(if shown { shadow } else { Color::NONE }),
                                 leaf(dx * s, dy * s),
-                                KitGlyph { shadow: true },
+                                KitGlyph {
+                                    shadow: true,
+                                    index: at,
+                                },
                             ));
                         }
                     }
                     cell.spawn((
                         ImageNode::from_atlas_image(font.image.clone(), atlas())
-                            .with_color(text.colour),
+                            .with_color(if shown { text.colour } else { Color::NONE }),
                         leaf(0.0, 0.0),
-                        KitGlyph { shadow: false },
+                        KitGlyph {
+                            shadow: false,
+                            index: at,
+                        },
                     ));
                 });
             }
@@ -1164,6 +1192,55 @@ mod tests {
 
     fn slices() -> Slices {
         Slices::load()
+    }
+
+    /// A typed line (`intro-cutscene` design 30): the glyphs are built once
+    /// and typing only shows them, first to last, never building again.
+    #[test]
+    fn typing_shows_the_glyphs_without_building_them_again() {
+        let mut app = App::new();
+        install_bare(&mut app);
+        app.add_systems(Update, draw_kit_text);
+        let text = app
+            .world_mut()
+            .spawn(KitText::new(Localized::verbatim("Hi, you."), TEXT).typed(1))
+            .id();
+        app.update();
+        let shown = |app: &mut App| {
+            let world = app.world_mut();
+            let mut q = world.query::<(Entity, &KitGlyph, &ImageNode)>();
+            let mut v: Vec<(Entity, usize, bool)> = q
+                .iter(world)
+                .filter(|(_, g, _)| !g.shadow)
+                .map(|(e, g, i)| (e, g.index, i.color.alpha() > 0.0))
+                .collect();
+            v.sort_by_key(|x| x.1);
+            v
+        };
+        let first = shown(&mut app);
+        // "Hi, you." is seven glyphs and a space
+        assert_eq!(first.len(), 7);
+        assert_eq!(
+            first
+                .iter()
+                .filter(|g| g.2)
+                .map(|g| g.1)
+                .collect::<Vec<_>>(),
+            vec![0]
+        );
+        for n in [3, 6, 8] {
+            app.world_mut().get_mut::<KitText>(text).unwrap().typed = Some(n);
+            app.update();
+            let now = shown(&mut app);
+            let lit: Vec<usize> = now.iter().filter(|g| g.2).map(|g| g.1).collect();
+            let want: Vec<usize> = now.iter().map(|g| g.1).filter(|i| *i < n).collect();
+            assert_eq!(lit, want, "typed {n}");
+            // the same glyphs: nothing built again
+            assert_eq!(
+                now.iter().map(|g| g.0).collect::<Vec<_>>(),
+                first.iter().map(|g| g.0).collect::<Vec<_>>()
+            );
+        }
     }
 
     /// Every piece the game's code names in `kit.nine`/`kit.whole` is in

@@ -32,11 +32,15 @@ use glam::DVec3;
 /// 10: a look's body and wear, packed in its ears byte, and the new
 /// hairstyles' codes (`player-character` design 9 and 10); a version 9
 /// look's bytes read the same, as a man in trousers.
-pub const PROTOCOL: u16 = 10;
+/// 11: `ToServer::ResyncSince` and `ToClient::Delta`, a region caught up by
+/// the cells changed since a sequence the client agreed at (`edit-deltas`).
+pub const PROTOCOL: u16 = 11;
 /// The oldest protocol this build still speaks (design 15.9). An older
 /// game reads a pose a byte short or sends requests a host cannot read,
-/// so it is refused rather than left to disagree.
-pub const PROTOCOL_MIN: u16 = 9;
+/// so it is refused rather than left to disagree. 11: a version 10 host
+/// cannot read `ResyncSince`, and a client does not know its host's version
+/// before it asks (`edit-deltas` design 5).
+pub const PROTOCOL_MIN: u16 = 11;
 /// The longest chat line or name, in bytes.
 pub const MAX_TEXT: usize = 512;
 /// The most items any one list may hold, which bounds what a malformed
@@ -310,6 +314,13 @@ pub enum ToServer {
     Resync {
         region: u32,
     },
+    /// A region whose digest did not match, held as the server's up to
+    /// `since`: send what changed after it, or the region whole
+    /// (`edit-deltas`).
+    ResyncSince {
+        region: u32,
+        since: u64,
+    },
     /// Where the player is, 20 times a second.
     Presence {
         pose: Pose,
@@ -365,6 +376,14 @@ pub enum ToClient {
     /// A region whole, its canonical bytes (`digest::encode`) as of `seq`.
     Snapshot {
         region: u32,
+        seq: u64,
+        bytes: Vec<u8>,
+    },
+    /// The cells of a region changed after `since`, whole, as of `seq`, in
+    /// the snapshot's encoding (`edit-deltas`): each replaces the client's.
+    Delta {
+        region: u32,
+        since: u64,
         seq: u64,
         bytes: Vec<u8>,
     },
@@ -862,6 +881,11 @@ impl ToServer {
                 w.u8(9);
                 crate::townsfolk::character::encode(look, &mut w.0);
             }
+            Self::ResyncSince { region, since } => {
+                w.u8(10);
+                w.u32(*region);
+                w.u64(*since);
+            }
         }
         w.0
     }
@@ -982,6 +1006,10 @@ impl ToServer {
             }
             8 => Self::Chat { text: r.text()? },
             9 => Self::Look { look: r.look()? },
+            10 => Self::ResyncSince {
+                region: r.u32()?,
+                since: r.u64()?,
+            },
             other => return Err(Decode::Unknown(other)),
         };
         r.end(message)
@@ -1109,6 +1137,18 @@ impl ToClient {
                 w.u32(*player);
                 crate::townsfolk::character::encode(look, &mut w.0);
             }
+            Self::Delta {
+                region,
+                since,
+                seq,
+                bytes,
+            } => {
+                w.u8(19);
+                w.u32(*region);
+                w.u64(*since);
+                w.u64(*seq);
+                w.bytes(bytes);
+            }
             Self::Power { network, share } => {
                 w.u8(18);
                 w.u64(*network);
@@ -1218,6 +1258,12 @@ impl ToClient {
                 left: r.u16()?,
             },
             15 => Self::Gone { player: r.u32()? },
+            19 => Self::Delta {
+                region: r.u32()?,
+                since: r.u64()?,
+                seq: r.u64()?,
+                bytes: r.bytes(MAX_SNAPSHOT)?,
+            },
             18 => Self::Power {
                 network: r.u64()?,
                 share: r.u8()?,
@@ -1366,6 +1412,10 @@ mod tests {
             },
             ToServer::Got { regions: vec![] },
             ToServer::Resync { region: 77 },
+            ToServer::ResyncSince {
+                region: 77,
+                since: 12,
+            },
             ToServer::Presence { pose: pose() },
             ToServer::Transaction {
                 id: 1,
@@ -1427,6 +1477,12 @@ mod tests {
                 region: 4,
                 seq: 2,
                 digest: 0xdead_beef,
+            },
+            ToClient::Delta {
+                region: 4,
+                since: 1,
+                seq: 2,
+                bytes: vec![1, 2, 3],
             },
             ToClient::Presence {
                 player: 2,

@@ -177,6 +177,29 @@ pub fn pick(eco: &Ecumenopolis, cfg: &TerrainConfig, a: Address, direction: Vec3
     i.min(7)
 }
 
+/// The tallest ordinary building (not a spire) any lot at a direction may
+/// carry, m: [`pick`]'s bound from the district field alone, with its roll
+/// at its tallest. What the traffic's lanes keep over (`intro-cutscene`
+/// design 29).
+pub fn tallest_m(eco: &Ecumenopolis, cfg: &TerrainConfig, direction: Vec3) -> f32 {
+    let district = crate::planet_gen::noise01(
+        cfg.seed ^ DISTRICT_SALT,
+        direction,
+        cfg.scale_of(eco.district_m),
+        3,
+    );
+    let district = ((district - 0.5) * 2.2 + 0.5).clamp(0.0, 1.0);
+    let tall = district * (0.35 + 0.9);
+    let i = if tall < eco.mixed_above {
+        3
+    } else if tall < eco.towers_above {
+        5
+    } else {
+        7
+    };
+    PROTOTYPES[i].height_m
+}
+
 fn seed_of(cfg: &TerrainConfig) -> u64 {
     cfg.seed
 }

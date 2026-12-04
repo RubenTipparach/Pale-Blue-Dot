@@ -1865,22 +1865,125 @@ pub struct LodRefresh {
     velocity: Vec3,
     /// How long the last set took to build, s.
     last_build_s: f32,
+    /// Where the camera was last frame, body-local, and when: what its
+    /// velocity in three dimensions is measured from (`intro-cutscene`
+    /// design 41: falling counts).
+    last_place: Option<(Vec3, std::time::Instant)>,
+    /// The camera's velocity, body-local m/s, smoothed over a quarter second.
+    velocity3: Vec3,
 }
 
-/// Where to anchor a set requested at `direction` for a player moving at
-/// `velocity` (m/s, along the ground) when a set takes `build_s` to build:
-/// where the player will be when it lands, at most `regen` metres ahead, so
-/// the tier is centred on the player rather than behind them (`river-cache`
-/// design 14).
-pub fn led_anchor(direction: Vec3, velocity: Vec3, build_s: f32, regen: f32) -> Vec3 {
-    let lead = velocity * build_s.max(0.0);
-    let lead = if lead.length() > regen {
-        lead.normalize_or_zero() * regen
-    } else {
-        lead
-    };
-    (direction + lead / planet_radius()).normalize_or(direction)
+/// `intro-cutscene` design 41: where the camera will be, for a set that
+/// lands a second from now and stands a second more. Written by whoever
+/// knows the camera's route (the cutscene, while it visits a world): its
+/// body-local place at seconds ahead, ascending. Read only while fresh, so a
+/// route nobody updates any more is no route.
+#[derive(Resource, Default, Clone, Debug)]
+pub struct LodLookahead {
+    pub route: Vec<(f32, Vec3)>,
+    /// The game clock when it was written, s.
+    pub written_s: f32,
 }
+
+impl LodLookahead {
+    /// The route if it was written within the last `fresh_s` of `now_s`.
+    pub fn fresh(&self, now_s: f32, fresh_s: f32) -> &[(f32, Vec3)] {
+        if !self.route.is_empty() && (now_s - self.written_s).abs() <= fresh_s {
+            &self.route
+        } else {
+            &[]
+        }
+    }
+}
+
+/// What a set asked for now must serve (`intro-cutscene` design 41).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Ahead {
+    /// The lowest the camera will be over the ground (at its height now
+    /// above `ground`), from now to the end of the set's stand, m, >= 0.
+    pub lowest_m: f32,
+    /// The direction to anchor it at: the camera halfway through its stand,
+    /// at most `max_lead_m` of ground from where it is now.
+    pub anchor: Vec3,
+    /// The direction the camera will be at when it lands.
+    pub arrive: Vec3,
+}
+
+/// A camera's place `t` seconds ahead: along `route` (seconds ahead,
+/// body-local place; held at its last point past its end), else on at
+/// `velocity`.
+fn place_ahead(now: Vec3, velocity: Vec3, route: &[(f32, Vec3)], t: f32) -> Vec3 {
+    if route.is_empty() {
+        return now + velocity * t;
+    }
+    let mut before = (0.0, now);
+    for &(at, place) in route {
+        if t <= at {
+            let span = (at - before.0).max(1e-6);
+            let k = ((t - before.0) / span).clamp(0.0, 1.0);
+            return before.1.lerp(place, k);
+        }
+        before = (at, place);
+    }
+    before.1
+}
+
+/// Where a set asked for now must serve the camera at `now` (body-local,
+/// over ground at radius `ground`): it lands in `latency_s` and stands
+/// `stand_s` before the next can (`intro-cutscene` design 41).
+pub fn look_ahead(
+    now: Vec3,
+    velocity: Vec3,
+    route: &[(f32, Vec3)],
+    ground: f32,
+    latency_s: f32,
+    stand_s: f32,
+    max_lead_m: f32,
+) -> Ahead {
+    let dir = now.normalize_or(Vec3::Y);
+    let until = latency_s.max(0.0) + stand_s.max(0.0);
+    let mut lowest = (now.length() - ground).max(0.0);
+    const STEPS: u32 = 8;
+    for k in 1..=STEPS {
+        let p = place_ahead(now, velocity, route, until * k as f32 / STEPS as f32);
+        if p.is_finite() {
+            lowest = lowest.min((p.length() - ground).max(0.0));
+        }
+    }
+    let clamp = |p: Vec3| {
+        let to = p.normalize_or(dir);
+        toward(dir, to, max_lead_m.max(0.0) / planet_radius())
+    };
+    Ahead {
+        lowest_m: lowest,
+        anchor: clamp(place_ahead(
+            now,
+            velocity,
+            route,
+            latency_s.max(0.0) + 0.5 * stand_s.max(0.0),
+        )),
+        arrive: clamp(place_ahead(now, velocity, route, latency_s.max(0.0))),
+    }
+}
+
+/// The great-circle turn from `from` toward `to`, at most `angle` radians.
+fn toward(from: Vec3, to: Vec3, angle: f32) -> Vec3 {
+    let between = from.dot(to).clamp(-1.0, 1.0).acos();
+    if between <= angle || between < 1e-7 {
+        return to;
+    }
+    let axis = from.cross(to).normalize_or_zero();
+    if axis == Vec3::ZERO {
+        return from;
+    }
+    Quat::from_axis_angle(axis, angle.max(0.0)) * from
+}
+
+/// A camera that moves further than this in one frame has been put
+/// somewhere, not flown there: no velocity (`intro-cutscene` design 41).
+const LOOKAHEAD_JUMP_M: f32 = 2_000.0;
+/// A published route older than this is not followed, s.
+const LOOKAHEAD_FRESH_S: f32 = 0.25;
 
 /// A built set waiting to land (`LodRefresh::held`).
 struct Held {
@@ -1979,16 +2082,36 @@ pub fn refresh_lod(
     count: Option<Res<crate::loading::FrameCount>>,
     // `baked-light-ease` 7.2: what the set's task bakes beside it, and where
     // the landing draws it.
-    (sun, lighting, mut bounce, mut lamp_bake, prepared_gpu): (
+    (sun, lighting, mut bounce, mut lamp_bake, prepared_gpu, lookahead): (
         Option<Res<crate::sky::Sun>>,
         Option<Res<crate::config::LightingSettings>>,
         ResMut<super::bounce::BounceField>,
         ResMut<super::bounce::LampBakeField>,
         Option<ResMut<super::tier_gpu::PreparedGpu>>,
+        Option<Res<LodLookahead>>,
     ),
 ) {
     let player = player_position(&cameras, frame.center);
     let direction = player.and_then(|p| p.try_normalize());
+    // The camera's velocity in three dimensions (`intro-cutscene` design
+    // 41), at any speed a ship or the cutscene flies; a jump of kilometres
+    // in a frame (a rebase onto another world, a teleport) is not one.
+    if let Some(place) = player.filter(|p| p.is_finite()) {
+        let now = std::time::Instant::now();
+        if let Some((last, at)) = refresh.last_place {
+            let dt = now.duration_since(at).as_secs_f32();
+            if dt > 1e-4 {
+                let moved = place - last;
+                if moved.length() < LOOKAHEAD_JUMP_M {
+                    let k = (dt / 0.25).min(1.0);
+                    refresh.velocity3 = refresh.velocity3.lerp(moved / dt, k);
+                } else {
+                    refresh.velocity3 = Vec3::ZERO;
+                }
+            }
+        }
+        refresh.last_place = Some((place, now));
+    }
     if let Some(direction) = direction {
         let now = std::time::Instant::now();
         if let Some((last, at)) = refresh.last_seen {
@@ -2133,6 +2256,21 @@ pub fn refresh_lod(
         if let Some(mut prepared_gpu) = prepared_gpu {
             prepared_gpu.0 = Some(gpu);
         }
+        // The cells whose drawn record this landing changes (the column
+        // tier's, entering or leaving it) dissolve with the rest
+        // (`lod-handover`).
+        let handing = std::time::Instant::now();
+        let cells = super::handover::handover(&fine.set, &set, FINE_CAPACITY as usize);
+        debug!(
+            "LOD_HANDOVER set {}: {} cells handed over in {:.2} ms",
+            fine.version + 1,
+            cells.len(),
+            handing.elapsed().as_secs_f64() * 1e3
+        );
+        commands.insert_resource(super::handover::LodHandover {
+            version: fine.version + 1,
+            cells: Arc::new(cells),
+        });
         commands.insert_resource(PlanetFine {
             set,
             version: fine.version + 1,
@@ -2147,12 +2285,38 @@ pub fn refresh_lod(
     // The bands as the player can use them from where they are: from high up
     // the finest are not live at all, and nothing is built for them.
     let ground = super::terrain::terrain_radius(direction);
-    let live = live_bands_m(player.length(), ground);
+    // A set asked for now lands after the last landing's dissolve and its own
+    // build, and stands one dissolve before the next can land: it is laid for
+    // the lowest the camera will be over that time, round where it will be
+    // (`intro-cutscene` design 41). On foot this is where the player is.
+    let now_s = time.elapsed_secs();
+    let latency = hold_for(refresh.landed_s, now_s, scatter.lod_fade_s)
+        + refresh.last_build_s.clamp(0.1, 1.5);
+    let route = lookahead
+        .as_deref()
+        .map_or(&[][..], |l| l.fresh(now_s, LOOKAHEAD_FRESH_S));
+    let reach = settings.reach_m.max(0.0);
+    let lead_m = regen_m(player.length() - ground)
+        .max(reach * 0.5)
+        .max(band_m()[1] * 0.5);
+    let ahead = look_ahead(
+        player,
+        refresh.velocity3,
+        route,
+        ground,
+        latency,
+        scatter.lod_fade_s,
+        lead_m,
+    );
+    let live = live_bands_m(ground + ahead.lowest_m, ground);
     let regen = regen_m(player.length() - ground);
     // Past the coarsest band by a margin, so hovering at the edge does not
     // swap an empty set in and out.
-    let clear_of_all = player.length() - ground > band_m()[0] * 1.05;
+    let clear_of_all = ahead.lowest_m > band_m()[0] * 1.05;
     let moved = fine.set.metres_from_anchor(direction);
+    // How far from the standing set's anchor the camera will be when the next
+    // set could land: a set is asked for when either outruns it.
+    let moved_ahead = moved.max(fine.set.metres_from_anchor(ahead.arrive));
     // A rebuild the player is not waiting on waits for the atmosphere's step
     // to finish; see `advance_air`.
     let air_busy = air.is_some_and(|air| air.stepping());
@@ -2167,13 +2331,13 @@ pub fn refresh_lod(
     // 15 m of it (`river-cache` design 14). Past the tier there is no water
     // physics and no live rule, so a walker who outruns it walks a river's
     // bed under its water.
-    let reach = settings.reach_m.max(0.0);
     let outrunning_tier = reach > 0.0
         && moved + refresh.velocity.length() * refresh.last_build_s.max(1.0) > reach - 15.0;
     if !held_set
         && !refresh.paused
         && (refresh.force
-            || (!air_busy && (fine.set.outrun(&live, moved, clear_of_all) || outrunning_tier)))
+            || (!air_busy
+                && (fine.set.outrun(&live, moved_ahead, clear_of_all) || outrunning_tier)))
     {
         let threads = if refresh.force {
             build_threads()
@@ -2192,9 +2356,17 @@ pub fn refresh_lod(
         let replacing = fine.set.replaced();
         let width = scatter.lod_fade_width;
         info!(
-            "fine set requested: {:.0} m above the ground, live bands {:.0?} m, {moved:.0} m from the anchor, {threads} threads",
+            "fine set requested: {:.0} m above the ground, live bands {:.0?} m, {moved:.0} m from the anchor, {threads} threads; laid for {:.0} m up, {:.0} m ahead, {:.1} s out{}",
             player.length() - ground,
-            live
+            live,
+            ahead.lowest_m,
+            ahead.anchor.dot(direction).clamp(-1.0, 1.0).acos() * planet_radius(),
+            latency,
+            if route.is_empty() {
+                ""
+            } else {
+                " on the route"
+            }
         );
         refresh.started = Some(std::time::Instant::now());
         refresh.epoch = super::terrain::terrain_epoch();
@@ -2210,10 +2382,10 @@ pub fn refresh_lod(
             .flatten();
         let bake_lamps = lighting.as_ref().is_some_and(|l| l.lamp_bake_on());
         let reach_m = super::tier_gpu::reach_m(lighting.as_deref());
-        // Up to half the tier's reach ahead, so a set built at a walker's
-        // pace lands with the walker still well inside it.
-        let lead_m = regen.max(settings.reach_m * 0.5);
-        let anchor = led_anchor(direction, refresh.velocity, refresh.last_build_s, lead_m);
+        // Where the camera will be halfway through the set's stand: on foot
+        // a few metres ahead of the walker (`river-cache` design 14), in
+        // flight or the cutscene up to half the second band ahead.
+        let anchor = ahead.anchor;
         refresh.task = Some(AsyncComputeTaskPool::get().spawn(async move {
             let mut set = generate_fine_live(
                 anchor,
@@ -2284,6 +2456,68 @@ pub struct LodParams {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// `intro-cutscene` design 41: a camera falling 6 km in 4 s has its set
+    /// laid for the ground it is falling to, round where it is going; on
+    /// the cutscene's route the same; a still camera is laid where it is.
+    #[test]
+    fn lookahead_lays_the_set_for_where_the_camera_falls_to() {
+        let ground = planet_radius() + 10.0;
+        let up = Vec3::Y;
+        let along = Vec3::X;
+        let now = up * (ground + 1_500.0);
+        // Falling 900 m/s and crossing 300 m/s: in 2 s it would be under
+        // ground, and the set is laid for the ground itself.
+        let falling = -up * 900.0 + along * 300.0;
+        let a = look_ahead(now, falling, &[], ground, 1.0, 1.0, 450.0);
+        assert!(a.lowest_m < 1.0, "laid for {} m up", a.lowest_m);
+        let lead = a.anchor.angle_between(up) * planet_radius();
+        assert!((300.0..=451.0).contains(&lead), "anchored {lead} m ahead");
+        assert!(a.anchor.dot(along) > 0.0, "ahead, not behind");
+        // Bands laid for that height are the ground's whole bands.
+        let live = live_bands_m(ground + a.lowest_m, ground);
+        assert!(live[3] > band_m()[3] * 0.95, "{live:?}");
+        // The same descent as a route: the cutscene's published places.
+        let route: Vec<(f32, Vec3)> = (1..=8)
+            .map(|k| {
+                let t = 0.25 * k as f32;
+                (t, up * (ground + (1_500.0 - 700.0 * t).max(80.0)))
+            })
+            .collect();
+        let r = look_ahead(now, Vec3::ZERO, &route, ground, 1.0, 1.0, 450.0);
+        assert!(
+            (r.lowest_m - 100.0).abs() < 1.0,
+            "laid for {} m up",
+            r.lowest_m
+        );
+        // Still: where it is, as high as it is.
+        let s = look_ahead(now, Vec3::ZERO, &[], ground, 1.0, 1.0, 450.0);
+        assert!(
+            (s.lowest_m - 1_500.0).abs() < 0.5
+                && s.anchor.angle_between(up) * planet_radius() < 3.0
+        );
+        // Climbing: laid for where it is now, the lowest it will be.
+        let c = look_ahead(now, up * 500.0, &[], ground, 1.0, 1.0, 450.0);
+        assert!((c.lowest_m - 1_500.0).abs() < 0.5);
+    }
+
+    /// A route past its end holds its last place, and one not refreshed is
+    /// no route at all.
+    #[test]
+    fn lookahead_route_holds_its_end_and_goes_stale() {
+        let ground = planet_radius();
+        let now = Vec3::Y * (ground + 500.0);
+        let route = vec![(0.5, Vec3::Y * (ground + 200.0))];
+        assert_eq!(place_ahead(now, Vec3::ZERO, &route, 3.0), route[0].1);
+        let mid = place_ahead(now, Vec3::ZERO, &route, 0.25);
+        assert!((mid.length() - (ground + 350.0)).abs() < 0.5);
+        let ahead = LodLookahead {
+            route: route.clone(),
+            written_s: 10.0,
+        };
+        assert_eq!(ahead.fresh(10.1, 0.25).len(), 1);
+        assert!(ahead.fresh(11.0, 0.25).is_empty());
+    }
 
     /// On the ground the live bands are the nominal ones; from height they
     /// shrink by the slant distance, level 11 is gone from 300 m up and every

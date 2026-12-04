@@ -1,6 +1,6 @@
 # Audio sources
 
-Every recording Pale Blue Dot's sounds are cut from. 121 packs, every one CC0 or public domain by its own page when `tools/audio/fetch_cc0.py` read it (a pack whose page does not say so is refused), except the few the owner asked for under another licence (`tools/audio/licence_exceptions.json`), each printed with the credit its page asks for, which the game's credits must carry. CC0 asks for no credit; the people who recorded them are named anyway.
+Every recording Pale Blue Dot's sounds are cut from. 118 packs, every one CC0 or public domain by its own page when `tools/audio/fetch_cc0.py` read it (a pack whose page does not say so is refused), except the few the owner asked for under another licence (`tools/audio/licence_exceptions.json`), each printed with the credit its page asks for, which the game's credits must carry. CC0 asks for no credit; the people who recorded them are named anyway.
 
 This file is written by `python3 tools/audio/list_sources.py` (run by `tools/audio/render_sfx.sh`) from `tools/audio/cc0_cues.json` and `tools/audio/cc0_licences.json`: edit those, not this. Each cue's exact files and edits are in `assets/audio/sfx/SOURCES.md` and `assets/audio/ambience/SOURCES.md`. Freesound sounds are taken from the high-quality preview Freesound serves without an account (an MP3), under the same licence as the sound.
 
@@ -13,7 +13,6 @@ This file is written by `python3 tools/audio/list_sources.py` (run by `tools/aud
 | [ELECTRIC_ZAP_001.wav](https://freesound.org/people/JoelAudio/sounds/136542/) | Freesound | JoelAudio | CC0 | `dish_fire` |
 | [Rocket Boost Engine Loop.wav](https://freesound.org/people/qubodup/sounds/146770/) | Freesound | qubodup | CC0 | `thruster_loop` |
 | [Charged laser](https://freesound.org/people/LegoLunatic/sounds/151243/) | Freesound | LegoLunatic | CC0 | `dish_fire` |
-| [DSLR Camera Click](https://freesound.org/people/akonze/sounds/157812/) | Freesound | akonze | CC0 | `camera_shutter` |
 | [Quiet Spring Woodland Ambience.wav](https://freesound.org/people/ecfike/sounds/160893/) | Freesound | ecfike | CC0 | `amb_meadow_day` |
 | [Rain from inside.wav](https://freesound.org/people/allrealsound/sounds/161705/) | Freesound | allrealsound | CC0 | `amb_rain_roof` |
 | [AMBIENCE NIGHT FIELD CRICKET 01.wav](https://freesound.org/people/sengjinn/sounds/175020/) | Freesound | sengjinn | CC0 | `amb_night_crickets` |
@@ -28,7 +27,6 @@ This file is written by `python3 tools/audio/list_sources.py` (run by `tools/aud
 | [Steam/hiss](https://freesound.org/people/wubitog/sounds/234782/) | Freesound | wubitog | CC0 | `fire_out`, `strike_hit_tree` |
 | [Water Sloshing](https://freesound.org/people/vmgraw/sounds/235625/) | Freesound | vmgraw | CC0 | `water_slosh` |
 | [Stream Running Into Pond](https://freesound.org/people/mhtaylor67/sounds/236981/) | Freesound | mhtaylor67 | CC0 | `trickle` |
-| [DSLR Camera Shots](https://freesound.org/people/qubodup/sounds/238958/) | Freesound | qubodup | CC0 | `camera_shutter` |
 | [WavesOnTheShore.wav](https://freesound.org/people/richardemoore/sounds/260263/) | Freesound | richardemoore | CC0 | `amb_surf` |
 | [Kirkstall Rock Crumble .wav](https://freesound.org/people/rokenjocu/sounds/262118/) | Freesound | rokenjocu | CC0 | `break_stone` |
 | [Seagull single call](https://freesound.org/people/steaq/sounds/263786/) | Freesound | steaq | CC0 | `gull` |
@@ -85,7 +83,6 @@ This file is written by `python3 tools/audio/list_sources.py` (run by `tools/aud
 | [Rock Smash](https://freesound.org/people/NeoSpica/sounds/512243/) | Freesound | NeoSpica | CC0 | `strike_hit_ground` |
 | [Bubbles.wav](https://freesound.org/people/erkanozan/sounds/51745/) | Freesound | erkanozan | CC0 | `bubbles` |
 | [Apple Munch.wav](https://freesound.org/people/GentlemanWalrus/sounds/518049/) | Freesound | GentlemanWalrus | CC0 | `eat_crisp` |
-| [Contarex camera shutter.wav](https://freesound.org/people/Tonik1105/sounds/520684/) | Freesound | Tonik1105 | CC0 | `camera_shutter` |
 | [Medium Waterfall (Loopable).wav](https://freesound.org/people/Osiruswaltz/sounds/530170/) | Freesound | Osiruswaltz | CC0 | `fall_medium` |
 | [Footsteps_Boots_Gritty_Ground_(Gravel).wav](https://freesound.org/people/Nox_Sound/sounds/530589/) | Freesound | Nox_Sound | CC0 | `step_stone` |
 | [Ocean Waves.wav](https://freesound.org/people/Noted451/sounds/531015/) | Freesound | Noted451 | CC0 | `amb_gulls` |

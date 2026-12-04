@@ -40,6 +40,7 @@
     pbr_functions::{apply_pbr_lighting, main_pass_post_lighting_processing},
 }
 #import pbd::sun_shadow::{SunCascades, sun_shadow_soft}
+#import bevy_pbr::mesh_view_bindings::{view, globals}
 #endif
 
 // What every field-lit mesh reads alike.
@@ -60,6 +61,9 @@ struct Scene {
     cut: array<vec4<f32>, 2>,
     // `memory-leak`: the reef's surge clock (x), read by `sway_vertex.wgsl`.
     sway: vec4<f32>,
+    // `moonlight`: the first moon's way (w one while the cascades are its),
+    // its light (w its spread), then the second's.
+    moons: array<vec4<f32>, 4>,
 }
 
 // How far round the site the cutaway cuts (`build_view::CUT_REACH_M`).
@@ -90,6 +94,10 @@ struct Field {
     // A site's piece being struck (`hammers` design 0, `Assembling`): x the
     // share of it shown, y its noise's seed, z one where the row carries it.
     build: vec4<f32>,
+    // Over a world (`Aloft`, `InOrbit`; `intro-cutscene` design 31): the
+    // star's light it sees past the world and its air, rgb, w one where the
+    // row carries it; then the city's glow from below, rgb.
+    aloft: array<vec4<f32>, 2>,
 }
 
 // A building's own light (`cities-in-the-world` decision 7a): where, in the
@@ -324,6 +332,30 @@ fn sky_irradiance(n_world: vec3<f32>, up: vec3<f32>, sun: vec3<f32>, deck: f32) 
     return max(e, vec3(0.0));
 }
 
+// How much of the city's glow from below a face takes: all of it facing
+// down, half facing across, none facing up (`intro-cutscene` design 31).
+fn base_glow_weight(n: vec3<f32>, up: vec3<f32>) -> f32 {
+    return clamp(0.5 - 0.5 * dot(n, up), 0.0, 1.0);
+}
+
+// A ring of running lights (`field_light::RunningLights`, intro-cutscene
+// 34): `RUN_LAMPS_PER_U` lamps to a unit of u round the ring, every
+// `RUN_GROUP`th lit full and running on at `RUN_LAMPS_S` lamps a second, the
+// rest at `RUN_REST` of it; by whole lamps, so each lamp is one light.
+const RUN_LAMPS_PER_U: f32 = 4.0;
+const RUN_GROUP: f32 = 6.0;
+const RUN_LAMPS_S: f32 = 3.0;
+const RUN_REST: f32 = 0.35;
+#ifndef PREPASS_PIPELINE
+fn running(u: f32) -> f32 {
+    let lamp = floor(u * RUN_LAMPS_PER_U);
+    let head = floor(globals.time * RUN_LAMPS_S);
+    let p = (lamp - head) - RUN_GROUP * floor((lamp - head) / RUN_GROUP);
+    // the head full, the one behind it fading, the rest at rest
+    return select(select(RUN_REST, 0.6, p == 1.0), 1.0, p == 0.0);
+}
+#endif
+
 @fragment
 fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> FragmentOutput {
     // A town fading in or out at the edge of its range (`cities-in-the-world`
@@ -411,21 +443,54 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     let up = normalize(body);
     let sun = scene.sun.xyz;
     let elevation = dot(up, sun);
-    let daylight = smoothstep(-0.13, 0.20, elevation);
+    // In a sealed room (`field_light::SealedView`, `look.z` -1) no day
+    // reaches: the field's sky and lamps are already none.
+    let daylight = select(smoothstep(-0.13, 0.20, elevation), 0.0, field.look.z < -0.5);
     // The sun ends at the horizon (`sun-shadows` decision 5): a shadow cast
     // by a sun under it would say something false.
     let sunlight = smoothstep(-0.0145, 0.02, elevation);
+    // Over a world (`Aloft`, `InOrbit`; `intro-cutscene` design 31): not the
+    // local horizon's cut but the share of the star's disc the world and its
+    // air leave it, per channel, from the row (`pbd_core::eclipse`). The
+    // cascades are read only while the sun is over the local horizon, where
+    // they were made for it. Every other row: the ground's rule, as it was.
+    let aloft = field.aloft[0].w > 0.5;
+    let seen = select(vec3<f32>(sunlight), field.aloft[0].xyz, aloft);
     let n = pbr_input.N;
     let facing = max(dot(n, sun), 0.0);
     var shadow = 1.0;
-    if facing > 0.0 && sunlight > 0.0 {
+    if facing > 0.0 && max(seen.x, max(seen.y, seen.z)) > 0.0 && (!aloft || elevation > 0.02)
+        && scene.moons[0].w < 0.5 {
         // `lighting-model` L3: `model.w` the sun's apparent radius, already
         // widened by the cover (zero: today's filter).
         shadow = sun_shadow_soft(sun_map, sun_cmp, sun_cascades, body, pbr_input.world_normal,
             scene.model.w, dot(pbr_input.world_normal, sun));
     }
     // The sun where it is up, the sky reaches and the cascades see it.
-    let sun_up = sunlight * sky * shadow;
+    let sun_up = seen * sky * shadow;
+    // The moons (`moonlight` design 5), on the ground's rule: each by its
+    // facing, cut at its own horizon, the first through the cascades while
+    // they are its, through the sky that reaches and the cover.
+    var moon = vec3<f32>(0.0);
+    if !aloft {
+        for (var k = 0u; k < 2u; k++) {
+            let rgb = scene.moons[2u * k + 1u].xyz;
+            let dir = scene.moons[2u * k].xyz;
+            let lit_by = max(dot(n, dir), 0.0) * smoothstep(-0.0145, 0.02, dot(up, dir));
+            if lit_by <= 0.0 || max(rgb.x, max(rgb.y, rgb.z)) <= 0.0 {
+                continue;
+            }
+            var shade = 1.0;
+            if k == 0u && scene.moons[0].w > 0.5 {
+                shade = sun_shadow_soft(sun_map, sun_cmp, sun_cascades, body, pbr_input.world_normal,
+                    scene.moons[1].w, dot(pbr_input.world_normal, dir));
+            }
+            moon += rgb * lit_by * shade;
+        }
+        moon *= sky * (1.0 - 0.85 * scene.model.y);
+    }
+    // The city's glow from below (design 31), on what faces down most.
+    let city = base_glow_weight(n, up) * field.aloft[1].xyz;
     let base = pbr_input.material.base_color.rgb;
     var lamp = base * TORCH_TINT * (lamp_strength(block) * TORCH_GAIN)
         * lamp_share(sky * field.look.y, daylight);
@@ -444,7 +509,7 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
         let open = sky * field.look.y;
         let bounce = ROOM_BOUNCE * (field.look.z * open * sunlight * max(elevation, 0.0));
         var lit = base * (fill * max(AMBIENT_FLOOR, mix(night, 1.0, daylight) * open)
-            + SUN_TINT * facing * sun_up + bounce) * gain;
+            + SUN_TINT * facing * sun_up + bounce + city) * gain;
         if scene.model.x > 0.5 {
             // The new model: the sky that is there, and the sun after the air.
             var amb = max(sky_irradiance(n, up, sun, scene.model.y) * open, vec3(0.006, 0.008, 0.011));
@@ -456,7 +521,12 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
                 let grey = dot(max(dc, vec3(0.0)), vec3(0.2126, 0.7152, 0.0722));
                 amb = mix(amb, max(vec3(grey) * scene.sway.yzw * open, vec3(0.006, 0.008, 0.011)), daylight);
             }
-            lit = base * (amb + sun_air(elevation) * facing * sky * shadow + bounce);
+            // Over a world the star above the air (`sun_air` at the zenith
+            // is `SUN_NOW`, its air's `1 / SUN_NORM` taken out) times what
+            // the world and its air leave of it.
+            let star = select(sun_air(elevation),
+                field.aloft[0].xyz / SUN_NORM * SUN_NOW * scene.sway.yzw, aloft);
+            lit = base * (amb + star * facing * sky * shadow + bounce + city + moon);
         }
         let own = base * room_lights(body, n, 1.0 - daylight);
         // Lit windows (`GlowsAtNight`, intro-cutscene 23y): the material's
@@ -464,6 +534,18 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
         var glow = vec3<f32>(0.0);
         if field.look.w > 0.5 {
             glow = pbr_input.material.emissive.rgb * (1.0 - daylight);
+        }
+        // Its own lights (`OwnLights`, intro-cutscene 34: the saucer's rim
+        // lamps, ports and well): the emissive burns by day and by night;
+        // `lights.w` 2 runs it round as a chase (`RunningLights`).
+        if field.lights.w > 0.5 {
+            var k = 1.0;
+#ifdef VERTEX_UVS_A
+            if field.lights.w > 1.5 {
+                k = running(in.uv.x);
+            }
+#endif
+            glow = pbr_input.material.emissive.rgb * k;
         }
         out.color = vec4<f32>(lit + lamp + own + glow, pbr_input.material.base_color.a);
     } else {
@@ -484,7 +566,8 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
             mirrored = sky_specular(n, pbr_input.V, up, sun, scene.model.y, base, metallic,
                 pbr_input.material.perceptual_roughness, sky);
         }
-        out.color = vec4<f32>(out.color.rgb * sun_up + ambient * (1.0 - sun_up) + mirrored + lamp,
+        out.color = vec4<f32>(out.color.rgb * sun_up + ambient * (vec3(1.0) - sun_up) + mirrored + lamp
+            + base * city + base * (1.0 - pbr_input.material.metallic) * moon,
             out.color.a);
     }
     out.color = vec4<f32>(out.color.rgb + BUILD_EDGE * (build_glow * BUILD_EDGE_GAIN), out.color.a);

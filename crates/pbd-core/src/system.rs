@@ -54,8 +54,14 @@ pub struct Body {
     pub period_days: Option<f64>,
     /// Metres, on the gold-standard ladder (300 m times a power of two).
     pub radius_m: f64,
-    /// `assets/textures/bodies/map_<map>.png`.
+    /// `assets/textures/bodies/map_<map>.png`, a placeholder for a body
+    /// with no ground of its own (one with a `generator` is drawn in a map
+    /// baked from it; `intro-cutscene` design 31).
     pub map: String,
+    /// The generator of a body the engine can draw up close (Sequoia's): from
+    /// afar it is drawn in a map baked from that ground, not from `map`.
+    #[serde(default)]
+    pub generator: Option<u32>,
     /// Its air's colour as `0xRRGGBB`, or none for an airless body.
     pub air: Option<u32>,
     /// Rings from 1.35 to 2.3 radii (Amber).

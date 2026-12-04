@@ -258,4 +258,51 @@ mod tests {
             }
         }
     }
+
+    /// `intro-cutscene` design 49: each near draw reads its own species'
+    /// region of the near list, the visited worlds' six as well. Clamped at
+    /// the krummholz (8), Sequoia's and Solaria's trees read its region and
+    /// no near model of theirs was ever drawn.
+    #[test]
+    fn the_near_draw_reads_every_species_region() {
+        assert!(SURFACE.contains(
+            "index = min(((vertex - NEAR_TREE_FIRST_VERTEX) >> 16u), KIT_LAST_SPECIES)*NEAR_CAP"
+        ));
+        assert!(!SURFACE.contains("8u)*NEAR_CAP"));
+        assert_eq!(
+            constant(SURFACE, "KIT_LAST_SPECIES") + 1,
+            crate::planet::NEAR_SPECIES as u32
+        );
+        // The cull writes `near[species*NEAR_CAP + k]` for every species, so
+        // it refuses a list without a region for each.
+        assert_eq!(
+            constant(VISIBILITY, "NEAR_SPECIES"),
+            crate::planet::NEAR_SPECIES as u32
+        );
+        assert!(VISIBILITY.contains("if arrayLength(&near) < NEAR_SPECIES*NEAR_CAP { return; }"));
+        assert_eq!(
+            crate::planet::NEAR_LIST_BYTES,
+            crate::planet::NEAR_SPECIES * NEAR_CAP as u64 * 4
+        );
+    }
+
+    /// `intro-cutscene` design 49 (owner: "trees flickering in the distance,
+    /// perhaps overlapping lod?"): in a band's ring a tree is the coarser
+    /// level's or the finer's by a hard line, never both through the
+    /// screen's dither; the ground keeps its dither.
+    #[test]
+    fn trees_take_the_bands_hard_line() {
+        assert!(SURFACE.contains("const TREE_BAND_LINE: f32 = 0.5;"));
+        assert!(
+            SURFACE.contains("let band_mask = select(mask, TREE_BAND_LINE, input.kind == 2u);")
+        );
+        // The coarser record drops its tree where the finer level's share is
+        // over the line; the finer record keeps its own only there.
+        assert!(SURFACE.contains("if next_t > band_mask { return true; }"));
+        assert!(
+            SURFACE
+                .contains("if min(input.fade_t.x, input.fade_t.y) <= band_mask { return true; }")
+        );
+        assert!(!SURFACE.contains("if next_t > mask { return true; }"));
+    }
 }

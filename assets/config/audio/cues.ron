@@ -21,7 +21,6 @@
         "break_wood": (volume_db: -3.0, pitch: (0.95, 1.05), cap: 3, audible_m: 50.0),
         "breath": (volume_db: -9.0, cap: 1),
         "bubbles": (takes: 2, volume_db: -11.0, pitch: (0.9, 1.1), cap: 2),
-        "camera_shutter": (takes: 3, volume_db: -6.0, pitch: (0.95, 1.05), cap: 2, full_within_m: 10.0, audible_m: 200.0),
         "cast_whoosh": (volume_db: -7.0, pitch: (0.9, 1.1), cap: 1),
         "catch_chime": (volume_db: -7.0, cap: 1, bus: Menus),
         "dish_charge": (volume_db: -5.0, cap: 1),

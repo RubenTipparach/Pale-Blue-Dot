@@ -237,46 +237,47 @@ now." Written up in the design before code.
 
 ## 29. Round 6: the route and the worlds (design 29)
 
-- [ ] 29.1 Cut the fly-bys of Chloe and Frostbite, their lines, Zib's
-  "planets" line and their locale keys; the photographs with them; the
-  voyage's test to the new chapters and length.
-- [ ] 29.2 Sequoia's pee spot on a real stream's bank (`pbd_core::rivers`),
+- [x] 29.1 Cut the fly-bys of Chloe and Frostbite, their lines, Zib's
+  "planets" line and their locale keys; the photographs moved to
+  Necromoria's low run; the voyage's test to the new chapters and length.
+- [x] 29.2 Sequoia's pee spot on a real stream's bank (`pbd_core::rivers`),
   the stream across the frame in front of Quo; a test.
-- [ ] 29.3 Necromoria's run over the densest ruins, broken towers baked
+- [x] 29.3 Necromoria's run over the densest ruins, broken towers baked
   and laid among them.
-- [ ] 29.4 Metropoline's towers: every appearance and disappearance a
+- [x] 29.4 Metropoline's towers: every appearance and disappearance a
   screen-door fade; a frame sequence of one.
-- [ ] 29.5 Metropoline's traffic: five baked ships, their textures, lanes
+- [x] 29.5 Metropoline's traffic: five baked ships, their textures, lanes
   from a seed; lights from orbit; the frame cost measured.
-- [ ] 29.6 Solaria's run over a farm's hamlet with its aqueduct and
+- [x] 29.6 Solaria's run over a farm's hamlet with its aqueduct and
   windmill.
 - [ ] 29.7 Stills of each (`docs/screenshots/intro-engine/round6-*`), and
   the owner's look at them.
 
 ## 30. Round 6: the camp at night, the beam, the cabin, the dialog (design 30)
 
-- [ ] 30.1 The opening at the camp's darkest hour when it starts in daylight
+- [x] 30.1 The opening at the camp's darkest hour when it starts in daylight
   (`Clock::to_darkest`), before the voyage is planned; a test: from 09:00
   the camp's sun is under the horizon, and a start after dark keeps its hour.
-- [ ] 30.2 The fire pit baked (`tools/art/fire_pit_model.py`,
+- [x] 30.2 The fire pit baked (`tools/art/fire_pit_model.py`,
   `fire_pit.glb` and its table): stones, logs, coals and flame; a test: one
   mesh a part, smooth normals, nothing floating over the ground.
-- [ ] 30.3 The camp's root: the baked bedroll when none is laid, the fire pit
+- [x] 30.3 The camp's root: the baked bedroll when none is laid, the fire pit
   beside it, the flame's flicker, the fire's carried light; out in the
   morning.
-- [ ] 30.4 The beam drawn after the sky (`depth_bias`).
-- [ ] 30.5 `field_light::Sealed` on the cabin and the aliens aboard: no sky,
-  no sun, no field lamps; a test of the row.
-- [ ] 30.6 `audio::Environment::sealed` aboard, in the question and the
+- [x] 30.4 The beam drawn after the sky (`depth_bias`).
+- [x] 30.5 `field_light::SealedView` while the camera is in the cabin: no
+  sky, no sun, no field lamps, no ambient, the key light off.
+- [x] 30.6 `audio::Environment::sealed` aboard, in the question and the
   vortex: the beds silent, the world's placed loops not asked for; the hum
   aboard and in the question.
-- [ ] 30.7 Zib and Quo visited 1 s before the cut and shown whole
+- [x] 30.7 Zib and Quo visited 1 s before the cut and shown whole
   (`Townsfolk::show_now`).
-- [ ] 30.8 The dialog: the line laid out once and typed by `KitText::typed`;
+- [x] 30.8 The dialog: the line laid out once and typed by `KitText::typed`;
   the bar from its first character, no warble while the clock holds; twice
   the kit's size.
-- [ ] 30.9 Stills of Asleep, the beam, Aboard, the question and the morning
-  (`docs/screenshots/intro-engine/r6-*`).
+- [x] 30.9 Stills of Asleep, the beam, Aboard, the question and the morning
+  (`docs/screenshots/intro-engine/r6-*`; M4 Max, fast build, 2880 by
+  1800 scaled to 1440 by 900).
 - [ ] 30.10 The game's own campfire cell drawn as the baked pit (a separate
   change; not taken here).
 - [ ] 30.11 The owner's look at the round-6 video (the coordinator records
@@ -285,23 +286,306 @@ now." Written up in the design before code.
 
 ## 31. Round 6: light (design 31)
 
-- [ ] 31.1 `pbd_core::eclipse`: the star's light past a world and its air,
+- [x] 31.1 `pbd_core::eclipse`: the star's light past a world and its air,
   per channel; tests (full sun, umbra, a smooth and monotonic penumbra, the
   air reddening it, airless, a world off the origin).
-- [ ] 31.2 `field_light::Aloft` and the rows' `aloft` vec4s; `InOrbit`
+- [x] 31.2 `field_light::Aloft` and the rows' `aloft` vec4s; `InOrbit`
   takes it; `field_lit.wgsl` uses it for those rows only, the ground's
   path unchanged; a test of the row and of the shader's layout.
-- [ ] 31.3 The saucer: near copy `Aloft`, far copy's colour and
+- [x] 31.3 The saucer: near copy `Aloft`, far copy's colour and
   `Voyage::sun_on_saucer` from the same rule; the requirement moved into
   `openspec/specs/planet/light`.
-- [ ] 31.4 `pbd_app::body_albedo`: the far worlds' maps baked from their
+- [x] 31.4 `pbd_app::body_albedo`: the far worlds' maps baked from their
   generators, sheets and water at 1024 by 512 with mips; the far spheres
   and the catalog's Tenebris and Sequoia drawn in them; the hand-made maps,
   `world_maps.py` and `body_map` removed; bake time and memory measured.
-- [ ] 31.5 The far sphere's screen-door cross-fade with the engine's planet
+- [x] 31.5 The far sphere's screen-door cross-fade with the engine's planet
   over `lod_fade_s` of cutscene time at a visit's start and before its end;
   a frame sequence of each.
-- [ ] 31.6 The city's glow on aloft rows (`L` measured from the glow maps
+- [x] 31.6 The city's glow on aloft rows (`L` measured from the glow maps
   and the city's lay); Metropoline's run before and after.
+- [x] 31.6a The saucer's far copy lit in the terrain's units (the key
+  light's lux and the camera's exposure taken out), so it agrees with the
+  near copy at 600 m; the far worlds drawn by `far_body.wgsl` the same way.
+- [ ] 31.6b The saucer's upper hull (`iron`, 5% albedo) stays near black
+  under the city's light: a lighter hull or a specular one, when asked.
 - [ ] 31.7 Stills (`docs/screenshots/intro-engine/r6-light-*`) and the
   owner's look at them.
+
+## 32. Metropoline's traffic mockup (design 32)
+
+- [x] 32.1 M42 Metropoline Traffic published: the four lineups (the game's
+  five beside 18 new designs) and the grid Traffic scene, day and night,
+  with per-craft picks saved in the page's database.
+- [ ] 32.2 Read the owner's picks back (`ArtifactData`, collection `craft`)
+  and fold them into this design.
+- [ ] 32.3 Bake the kept designs in `tools/art/` and fly them, once the
+  owner asks for it.
+
+## 33. Round 7: the vortex's machines, its tunnel, no photographs (design 33)
+
+- [x] 33.1 The photographs withdrawn: the rim flashes, the shutter cue and
+  its takes, the photo windows and `photos` in `intro_worlds.ron`.
+- [x] 33.2 The vortex's stand-ins withdrawn (`vortex_machines.py`, the
+  lathed era props); `vortex.glb` keeps only its tunnel.
+- [x] 33.3 M38's early car, small truck and tank engine baked
+  (`tools/art/land_transport_models.py`, `land_transport_art.py`).
+- [x] 33.4 The eras fly the game's tools, carts, boats, mills and M38's
+  cars and engine, fitted to size, broadside, lit by the warp's two lights.
+- [x] 33.5 The tunnel drawn by `vortex.wgsl`: three layers of tapered,
+  varied streaks, blue to gold, twisting, a pulsing core, wisps and sparks.
+- [ ] 33.6 Stills every second through the vortex, before and after
+  (`r7-vortex`), and the owner's look at them.
+- [x] 33.8 Round 7b: what stands on the ground flies on islands of real hex
+  cells in the terrain atlas's tiles (roads, a pond), with two of the
+  planner's presets cut on them; Tenebris's classic rockets and the owner's
+  shuttle (M21) baked and flown last; six eras in the same 17 s.
+- [ ] 33.7 Planes join the vortex once M24 is approved.
+
+## 34. Round 7: the saucer's lights, the night's fill, no snapping, a ring's fly-by, the low path (design 34)
+
+- [x] 34.1 The saucer's own lights: `field_light::OwnLights` (its glow burns
+  by day and night near the ground), the rim's lamps running round
+  (`RunningLights`, `field_lit.wgsl`'s `running`), the lamps' spill painted
+  on the trim, a lit belly round the beam well (`saucer_belly_glow`).
+- [x] 34.2 The upper hull and collar in `saucer_hull`, light plating at
+  about 30% albedo, in place of the settlement's `iron`.
+- [x] 34.3 `lighting.ron`'s `night_sky_fill` (2.5): the night sky's fill on
+  the ground, props and craft, game-wide.
+- [x] 34.4 Every turn of the camera's rig and the saucer's attitude eased in
+  and out; `every_turn_eases_in_and_out`.
+- [x] 34.5 A fly-by of one garden ring (`RingsPass`, `RingFlyby`), the
+  stations laid through it; `the_cutscene_flies_by_a_ring`.
+- [x] 34.6 Low legs flown round their world's centre, home's over its real
+  ground with 35 m clearance; `the_low_path_keeps_over_the_ground`.
+- [ ] 34.7 Stills before and after (`r7-lights`) and the v3 video, and the
+  owner's look at them.
+- [ ] 34.8 The far worlds' low legs floored over their real ground, once
+  their frames are worked out with the route rather than after it.
+
+## 35. The walker's saved place after the cutscene (design 35)
+
+- [x] 35.1 No pose autosaved while the cutscene drives; the walker put back
+  at the camp at its end and that pose saved at once.
+- [x] 35.2 A save with the walker over 1,500 m above its ground opens with
+  it on the ground; `a_walker_saved_far_over_its_ground_opens_on_it`.
+- [x] 35.3 `record_game_mac.py` deletes the save where the game keeps it.
+
+## 36. A brighter night over home in the cutscene (design 36)
+
+- [x] 36.1 Measured: the eye holds at 1.4 EV through the whole opening;
+  the `PBD_EV_LOG` instrument.
+- [x] 36.2 `lighting.ron`'s `intro_night_fill` (3.0), whole over home while
+  the cutscene drives, eased out at a far world and at its end; its tests.
+- [x] 36.3 The ladder of stills (`docs/screenshots/intro-engine/night-ladder.jpg`; x1 to x4, the cutscene's night shots and
+  play at night) with the mean of each.
+- [x] 36.4 The owner's pick from the ladder for the cutscene: x3 ("x3
+  seems good"). Play's night is left as it is.
+- [ ] 36.5 The first 50 s before and after as one video on Drive, after the
+  moonlight change (which changes this look), once the
+  owner has picked (the owner: screenshots first).
+- [x] 38.1 The white holds from the eye turning up to the cabin; its test.
+- [x] 38.2 The dialog bar in VT323, lower case, typed without reflow.
+- [x] 38.3 The morning saucer climbs away above the skyline; its test.
+- [ ] 38.4 The full cutscene again on Drive with these and the jerk and
+  banding fixes.
+
+## 39. The jerk leaving Solaria, and Metropoline's tiers (design 39)
+
+- [x] 39.1 The star field turned by the cutscene's `Now::turn` after it
+  places the camera; `the_stars_hold_still_across_a_visit_edge`.
+- [x] 39.2 One material a texture for every city tier; `FAR_SHADE`,
+  `FAR_GLOW`, `DimsWithDistance` and `CITY_DIM_*` gone;
+  `every_tier_wears_the_same_material`.
+- [x] 39.3 Before-and-after stills of both moments, and one short
+  BEFORE | AFTER video on Drive.
+
+## 41. The Sequoia pass: one tree size, the fine set laid ahead (design 41)
+
+- [x] 41.1 Measured: the take's sets, bands and heights at 74-80 s, and the
+  same moments shot again before the change.
+- [x] 41.2 The card draw stands every tree at its own size;
+  `a_tree_is_its_own_size_at_every_level`.
+- [x] 41.3 The fine set asked for with a look-ahead (the cutscene's route,
+  else the camera's velocity in three dimensions);
+  `lookahead_lays_the_set_for_where_the_camera_falls_to`,
+  `lookahead_route_holds_its_end_and_goes_stale`.
+- [x] 41.4 Stills at 74-80 s before and after, and the frame cost (no
+  difference past the spread between repeats).
+- [x] 41.5 One BEFORE | AFTER video of the pass on Drive
+  (`pale-blue-dot-intro-tree-lod-before-after-1080p60.mp4`).
+- [x] 41.6 The owner rejects the thinned far forest ("you should have dense
+  billboard trees like the other planets"): a billboard for every tree a
+  coarse record covers, rolled and placed as the finest record will; its
+  tests.
+- [x] 41.7 Stills at 75.5-79.5 s before and after
+  (`tree-lod-v2-before-after.jpg`) and the frame cost at 60 Hz; the video
+  waived by the owner. An unpaced cost sitting is still owed.
+
+## 42. The pee break at the water's edge, on the water the game draws (design 42)
+
+- [x] 42.1 Measured: the take's sun found no stream bank and fell back to
+  the dry ground search; 3 of 72 suns found none.
+- [x] 42.2 `cell_key::nearest` and `intro::drawn_at`: the finest cell a
+  point falls in and the ground and water drawn there; their tests.
+- [x] 42.3 `pee_frame` searches river banks and sea beaches, checked on the
+  drawn cells; his feet on his cell's top; `the_pee_break_is_at_the_waters_edge`
+  over the take's sun and 72 others.
+- [x] 42.4 The trickle falls to the water under his feet and its rings float
+  on it (`pee_drop`).
+- [x] 42.5 Before and after stills of the pee break
+  (`docs/screenshots/intro-engine/pee-bank-before-after.jpg`, top row before, bottom after, at 84 and 89 s), and one BEFORE | AFTER video on Drive
+  (`pale-blue-dot-intro-pee-bank-before-after-1080p60.mp4`).
+## 40. The far worlds wear their clouds and their air (design 40)
+
+- [x] 40.1 The cloud map baked from the atmosphere (the overlay's Cloud
+  reading, smoothed as the cloud map is) as the live puffs on their own
+  sites, rebaked as it publishes;
+  `the_far_clouds_read_the_cover_the_clouds_read`,
+  `the_map_paints_each_puff_where_it_stands`.
+- [x] 40.2 The far sphere's clouds in `far_body.wgsl`, each world's cover
+  its `cloud_cover`, none without air or haze; on every far sphere, the
+  fade sphere and Tenebris's; `far_clouds_only_where_the_live_ones_are`.
+- [x] 40.3 The live clouds' presence (`haze_weather.w`), the far sphere's
+  share while it gives way, one outside the cutscene;
+  `the_live_clouds_come_in_by_the_share_handed_over`.
+- [x] 40.4 The far air as the live dome (`sky::dome_air`), in place of
+  `AirShell`, greyed by the cover under the camera on that world;
+  `the_far_dome_is_the_live_dome`.
+- [x] 40.5 Stills at each hand-over before and after
+  (`docs/screenshots/intro-engine/far-clouds-before-after.jpg`, the
+  hand-overs behind the dialog bar shot with `PBD_SHOTS_NO_UI=1`).
+- [x] 40.5a One BEFORE | AFTER video on Drive:
+  `pale-blue-dot-intro-far-clouds-before-after-1080p60.mp4` (the four
+  hand-overs, 8 s each, side by side; `f3b28203` against this change, both
+  from 58 s with the dialog bar hidden).
+- [ ] 40.5b The owner's look at it.
+- [x] 40.6 The frame cost, on the Mac (M4 Max, 1600 x 900 points, the
+  `fast` build, Sequoia's approach 130 to 50 km out, the 8 s before the
+  hand-over). No pass can be timed inside Bevy's main passes on Metal, and
+  the frame there is held at 16.6 ms by everything else, so the dome was
+  drawn n times over (`PBD_FAR_AIR_COPIES`, a measurement switch): frame
+  p50 16.58 ms off, 16.61 ms with one, 16.73 with 50, 17.08 with 150,
+  18.61 with 300, so about 0.010 ms a dome once the GPU is the limit (an
+  upper bound: the 300 entities' CPU is in it). The painted clouds are one
+  texture read and a few multiplies on the far sphere's own pixels; their
+  bake is about 4,600 sites on a pool thread every 2 s while the cutscene
+  drives. The live clouds' share is one multiply in the composite.
+
+## 43. The white frame at Metropoline's arrival (design 43)
+
+- [x] 43.1 The traffic placed after the camera (`PostUpdate` after
+  `intro::settle`), its viewer reading the camera's `Transform`;
+  `the_traffic_sees_the_camera_where_it_is_this_frame`.
+- [x] 43.2 Every hand-over (arriving at and leaving each world) scanned
+  frame by frame after the change; stills of the Metropoline arrival
+  before and after.
+- [x] 43.3 No dust streak drawn through the eye in the jump;
+  `no_dust_streak_passes_through_the_eye`.
+
+## 44. The sleeper's blinks and tip, the dialog bar's size (design 44)
+
+- [x] 44.1 A whole figure is never faded: `shown` held at its target;
+  `a_whole_figure_stays_whole`.
+- [x] 44.2 The beam tips the sleeper upright from lying, no snap;
+  `the_sleeper_tips_upright_without_a_jump`.
+- [x] 44.3 The dialog bar at 15 units, two rows and one fixed height.
+- [ ] 44.4 Frame-by-frame scan of the camp, the beam and the morning in
+  a new full take: no frame without the sleeper; the full take on Drive.
+
+## 45. Metropoline's traffic flies level (design 45)
+
+- [x] 45.1 `traffic::ship_turn`: the planet's up at the ship's place, the
+  nose the lane's level heading, a proper rotation (no mirror);
+  `traffic_flies_level`.
+- [x] 45.2 Stills at the same cutscene times among the towers, before and
+  after, as one contact sheet
+  (`docs/screenshots/intro-engine/metropoline-traffic-level.jpg`).
+- [ ] 45.3 The owner's look at it.
+
+## 46. Metropoline's far towers wear their building's textures (design 46)
+
+- [x] 46.1 The far silhouette in its building's textures (podium, glass
+  and fin faces, crown); `a_far_silhouette_burns_as_its_building_does`.
+- [x] 46.2 Stills of the descent at the same cutscene times, before and
+  after, as one contact sheet
+  (`docs/screenshots/intro-engine/metropoline-far-towers.jpg`).
+- [ ] 46.3 The owner's look at it.
+
+## 47. Solaria's ragged LOD line, the far forest out of the depth pass (design 47)
+
+- [x] 47.1 The far forest's billboards drawn after the colour pass by a
+  pipeline that tests and writes depth (`TerrainPass::Single`), left out
+  of the depth pass and the colour pass;
+  `the_far_forest_is_drawn_in_one_pass_after_the_depth_pass`.
+- [x] 47.2 Stills of Solaria's pass at the same cutscene times, before and
+  after, as one contact sheet
+  (`docs/screenshots/intro-engine/solaria-lod-line-before-after.jpg`,
+  and play: `solaria-lod-line-play-before-after.jpg`).
+- [x] 47.3 The frame cost on the pass, old and new interleaved: no
+  difference past the spread (design 47; a busy machine, a check only).
+- [ ] 47.4 The owner's look at it.
+
+## 48. The beam over the water at the pee break (design 48)
+
+- [x] 48.1 The beam's maths in one module (`shaders/beam_light.wgsl`,
+  `pbd::beam`), `beam.wgsl` drawing from it unchanged; the module, the
+  beam and the water validate with it.
+- [x] 48.2 The beam as drawn handed to the water (`light_shaft::LightShaft`,
+  the intro's `shaft_over_water`), into the water's view in the body frame;
+  `the_lanes_are_in_the_body_frame`, `no_shaft_hands_the_water_nothing`.
+- [x] 48.3 The sheet takes the beam out of what it sees through itself and
+  lays the cone, its motes and the pool's glow over the water.
+- [x] 48.4 Stills before and after at the same cutscene times, frame by
+  frame through the pee break, and the camp's beam unchanged
+  (`docs/screenshots/intro-cutscene-48/`: every 0.5 s from 84.5 to 93 s
+  at design 49's beach in two sheets, 85 s and 89 s large, the camp at 11
+  and 14 s).
+- [x] 48.4a Round 2 ("not seeing any light cone"): re-shot at design 49's
+  beach; the shaft measured along its middle across the waterline in the
+  same frame (sand 210 to 227, sea 220 to 230 of 255, the sea beside it
+  149 to 168); `PBD_BEAM_WATER=0` the A/B switch.
+- [ ] 48.5 The owner's look at it.
+
+## 49. Sequoia's near trees vanish, its far trees flicker (design 49)
+
+- [x] 49.1 Measured frame by frame: the take's dive (84.05-84.25 s) and the
+  engine's (`PBD_INTRO_FROM=77`, 84.0-84.4 s), the near ring's time fade to
+  a near model that never draws; the broadside pass recorded at 60 fps, the
+  skyline's trees steadily half drawn by the bands' distance cross-fade.
+- [x] 49.2 The near draw reads its own species' region (`KIT_LAST_SPECIES`);
+  `the_near_draw_reads_every_species_region`.
+- [x] 49.3 Trees take the bands' hard line, not the dither;
+  `trees_take_the_bands_hard_line`.
+- [x] 49.4 Stills before and after: the dive frame by frame, the broadside
+  pass zoomed over consecutive frames.
+- [x] 49.5 The pee break chosen clear of trees (`tree_may_stand`,
+  `pee_view_trees`, `PEE_CLEAR_M`); `the_pee_break_is_at_the_waters_edge`
+  asserts it.
+- [ ] 49.6 The owner's look at the stills (and the next final take).
+
+## 50. Metropoline's tiers drawn the same (design 50)
+
+- [x] 50.1 The far tier lays every building (`FAR_ALL_M` cull gone), its
+  frame cost measured on the Mac (no change: p50 16.7 ms, p95 20.8 to 20.6).
+- [x] 50.2 The far silhouette as the bake's sections, scales and UVs;
+  `a_far_silhouette_is_its_bake`.
+- [x] 50.3 The glass glow lights about a fifth of its bays
+  (`metropoline_city_art.py`).
+- [x] 50.4 Stills at 157.0 and 157.4 s before and after, and a seam crop
+  (`docs/screenshots/intro-engine/metropoline-tiers-same.jpg`).
+- [ ] 50.5 The owner's look at it.
+
+## 51. Metropoline's city lands as the trees do (design 51)
+
+- [x] 51.1 Sets: planned for the eye, landed whole; the set before stands
+  meanwhile; laid ahead round the point under the eye; spawned hidden a
+  few a frame; `a_set_lands_whole`.
+- [x] 51.2 A hand-over that keeps one of the two whole, spawned hidden;
+  `a_hand_over_is_never_a_hole`.
+- [x] 51.2a The far loft's roof the bake's size; `a_far_roof_is_its_bakes_size`.
+- [x] 51.3 Counts 150 to 162 s before and after (chunks not drawn, bare
+  ground on the stills; the 60 fps pop count found unusable and said so),
+  the frame cost, stills at 157.0 and 157.4 s
+  (`docs/screenshots/intro-engine/metropoline-city-lands-in-sets.jpg`).
+- [ ] 51.4 The owner's look at it.

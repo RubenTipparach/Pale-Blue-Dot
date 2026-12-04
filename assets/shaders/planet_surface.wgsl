@@ -70,6 +70,7 @@ struct Params {
     shake: vec4<u32>,          // `tree-punch-shake`: x the worked tree's id, y its last hit's time (f32 bits), z one once hit, w spare
     carried: array<vec4<f32>,8>, // `glowing-mushrooms`: the carried lights, two a light (`carried_light`)
     sun_tint: vec4<f32>,       // `intro-cutscene` 23y: the world's star's tint on its light (ones on Tenebris)
+    moons: array<vec4<f32>,4>, // `moonlight`: the first moon's way (w one while the cascades are its), its light (w its spread), the second's
 }
 // The weather maps (`planet_weather.rs`): cover, cloud top, rain and optical
 // depth per place, the wind aloft, the overlay; one sampler.
@@ -99,6 +100,29 @@ fn cloud_sun(p: vec3<f32>, sun: vec3<f32>) -> f32 {
     let w = cloud_map_smooth(weather_cloud, weather_sampler, at);
     let blocked = clamp(w.x, 0.0, 1.0) * (1.0 - exp(-max(w.w, 0.0) * 0.25));
     return 1.0 - strength * blocked;
+}
+
+// `moonlight` (design 5): the moons' light on a face at `p` turned `n`, its
+// up `radial`: each moon by its facing, cut at its own horizon here as the
+// sun is, through the cloud toward it, the first through the cascades while
+// they are its (`moons[0].w`), its spread widened by `soften`.
+fn moon_light(p: vec3<f32>, n: vec3<f32>, radial: vec3<f32>, soften: f32) -> vec3<f32> {
+    var light = vec3(0.0);
+    for (var k = 0u; k < 2u; k++) {
+        let rgb = params.moons[2u*k + 1u].xyz;
+        if max(rgb.x, max(rgb.y, rgb.z)) <= 0.0 { continue; }
+        let dir = params.moons[2u*k].xyz;
+        let facing = max(dot(n, dir), 0.0)*smoothstep(-0.0145, 0.02, dot(radial, dir));
+        if facing <= 0.0 { continue; }
+        var shade = 1.0;
+#ifndef TERRAIN_OFF_SHADOW
+        if k == 0u && params.moons[0].w > 0.5 {
+            shade = sun_shadow_soft(sun_map, sun_cmp, sun_cascades, p, n, params.moons[1].w*soften, dot(n, dir));
+        }
+#endif
+        light += rgb*facing*shade*cloud_sun(p, dir);
+    }
+    return light;
 }
 
 // Over a cell's half-width: a tree has faded out before its cell's centre
@@ -1175,6 +1199,115 @@ fn tree_shake(t: TreeFrame, id: u32, w: vec3<f32>, leaf: bool) -> vec3<f32> {
     let side = cross(t.up, away);
     return w + away*s + side*s*0.35*cos(age*TAU*TREE_SHAKE_HZ*0.7);
 }
+// ---- `intro-cutscene` design 41: the far forest's lattice. Every tree a
+// coarse record covers stands as a billboard, rolled and placed as the
+// finest record there will be. This block is the same text in
+// planet_visibility.wgsl and planet_surface.wgsl
+// (`shader_tests::the_far_forest_lattice_is_one_text`). ----
+// `pbd_core::cell_key`'s packing of an exact key.
+const KEY_FIRST_LEVEL: u32 = 8u;
+const KEY_LEVEL_12_STRIDE: u32 = 4097u;
+const KEY_LEVEL_12_MARK: u32 = 0x800000u;
+// A far tree's list entry: the record's index in the low 21 bits, the
+// tree's lattice offset from the record's centre (FAR_SIDE x FAR_SIDE,
+// FAR_SPAN steps each way) above it, the partition mark in the top two.
+const FAR_SPAN: i32 = 8;
+const FAR_SIDE: u32 = 17u;
+const FAR_CHILD_SHIFT: u32 = 21u;
+const FAR_INDEX_MASK: u32 = 0x1fffffu;
+// The far trees' draw: the far cards (the X and the crown cap) from here.
+const FAR_TREE_FIRST_VERTEX: u32 = 524288u;
+const FAR_TREE_VERTICES: u32 = 18u;
+struct LatticePoint { face: u32, level: u32, i: u32, j: u32, ok: bool }
+// `cell_key::unpack`, without its canonical check (the key was packed from
+// a canonical address).
+fn unpack_key(key: u32) -> LatticePoint {
+    if (key >> 31u) != 0u { return LatticePoint(0u, 0u, 0u, 0u, false); }
+    let field = (key >> 24u) & 3u;
+    if (key & KEY_LEVEL_12_MARK) != 0u && field < 3u {
+        let index = (field << 23u) | (key & 0x7fffffu);
+        return LatticePoint(key >> 26u, 12u, index/KEY_LEVEL_12_STRIDE, index%KEY_LEVEL_12_STRIDE, true);
+    }
+    return LatticePoint(key >> 26u, field + KEY_FIRST_LEVEL, (key >> 12u) & 0xfffu, key & 0xfffu, true);
+}
+// `cell_key::old_hash`: a finest cell's tree id (`planet_lod::tree_id`).
+fn lattice_hash(face: u32, level: u32, i: u32, j: u32) -> u32 {
+    var h = (face*0x9e3779b9u) ^ (i*0x85ebca6bu) ^ (j*0xc2b2ae35u) ^ (level << 27u);
+    h ^= h >> 15u;
+    h = h*0x2c1b3c6du;
+    return h ^ (h >> 12u);
+}
+// Whether the lattice point `(dq, dr)` steps from a coarse record's centre
+// is the record's: nearer its centre than any neighbour's, the neighbours
+// `2h` steps away along the six lattice directions. Half-open, so a point on
+// the bisector between two records is one record's only. Doubled to stay in
+// integers.
+fn far_owns(dq: i32, dr: i32, h: i32) -> bool {
+    let a = 2*dq + dr;
+    let b = dq + 2*dr;
+    let c = dr - dq;
+    return a <= 2*h && b <= 2*h && c <= 2*h && a > -2*h && b > -2*h && c > -2*h;
+}
+// The icosahedron `pbd_core::topology::icosahedron` subdivides, normalised.
+const ICO_A: f32 = 0.5257311;
+const ICO_B: f32 = 0.8506508;
+var<private> ICO_VERTS: array<vec3<f32>,12> = array<vec3<f32>,12>(
+    vec3(-ICO_A, ICO_B, 0.0), vec3(ICO_A, ICO_B, 0.0), vec3(-ICO_A, -ICO_B, 0.0), vec3(ICO_A, -ICO_B, 0.0),
+    vec3(0.0, -ICO_A, ICO_B), vec3(0.0, ICO_A, ICO_B), vec3(0.0, -ICO_A, -ICO_B), vec3(0.0, ICO_A, -ICO_B),
+    vec3(ICO_B, 0.0, -ICO_A), vec3(ICO_B, 0.0, ICO_A), vec3(-ICO_B, 0.0, -ICO_A), vec3(-ICO_B, 0.0, ICO_A));
+var<private> ICO_FACES: array<vec3<u32>,20> = array<vec3<u32>,20>(
+    vec3(0u, 11u, 5u), vec3(0u, 5u, 1u), vec3(0u, 1u, 7u), vec3(0u, 7u, 10u), vec3(0u, 10u, 11u),
+    vec3(1u, 5u, 9u), vec3(5u, 11u, 4u), vec3(11u, 10u, 2u), vec3(10u, 7u, 6u), vec3(7u, 1u, 8u),
+    vec3(3u, 9u, 4u), vec3(3u, 4u, 2u), vec3(3u, 2u, 6u), vec3(3u, 6u, 8u), vec3(3u, 8u, 9u),
+    vec3(4u, 9u, 5u), vec3(2u, 4u, 11u), vec3(6u, 2u, 10u), vec3(8u, 6u, 7u), vec3(9u, 8u, 1u));
+// `cell_key::direction`: down the face's triangle, keeping the child that
+// holds the point, one normalised midpoint per level.
+fn lattice_direction(face: u32, level: u32, i: u32, j: u32) -> vec3<f32> {
+    let f = ICO_FACES[min(face, 19u)];
+    var c0 = ICO_VERTS[f.x];
+    var c1 = ICO_VERTS[f.y];
+    var c2 = ICO_VERTS[f.z];
+    var side = 1u << level;
+    var w = vec3<u32>(side - i - j, i, j);
+    for (var k = 0u; k < 32u; k++) {
+        if w.x == side { return c0; }
+        if w.y == side { return c1; }
+        if w.z == side { return c2; }
+        if side <= 1u { return c0; }
+        let half = side/2u;
+        let m01 = normalize(c0 + c1);
+        let m12 = normalize(c1 + c2);
+        let m20 = normalize(c2 + c0);
+        if w.x >= half {
+            c1 = m01; c2 = m20; w.x -= half;
+        } else if w.y >= half {
+            c0 = m01; c2 = m12; w.y -= half;
+        } else if w.z >= half {
+            c0 = m20; c1 = m12; w.z -= half;
+        } else {
+            c0 = m12; c1 = m20; c2 = m01;
+            w = vec3<u32>(half - w.x, half - w.y, half - w.z);
+        }
+        side = half;
+    }
+    return c0;
+}
+// The finest lattice point a far tree stands on: the record's own point at
+// the finest level, offset by its entry's step. `ok` false off the face's
+// inside (a point on an icosahedron edge belongs to whichever face the
+// finest record was laid from).
+fn far_point(record: LatticePoint, finest: u32, child: u32) -> LatticePoint {
+    let s = finest - record.level;
+    let dq = i32(child/FAR_SIDE) - FAR_SPAN;
+    let dr = i32(child%FAR_SIDE) - FAR_SPAN;
+    let i = (i32(record.i) << s) + dq;
+    let j = (i32(record.j) << s) + dr;
+    let side = i32(1u << finest);
+    let ok = record.ok && i > 0 && j > 0 && i + j < side;
+    return LatticePoint(record.face, finest, u32(max(i, 0)), u32(max(j, 0)), ok);
+}
+// ---- end of the far forest's lattice ----
+
 // A tree's cross-fade is a moment in time, never a place (design 13.3;
 // owner, 2026-11-16: "dithering should either stay or go, dont have it
 // linger if the player isnt moving"). Which representation a tree at `base`
@@ -1213,6 +1346,18 @@ fn ring_show(base: vec3<f32>) -> f32 {
     let t = clamp(params.tree_fade[0].w, 0.0, 1.0);
     let a = was == 1u || was == 2u;
     let b = now == 1u || now == 2u;
+    if a && b { return 1.0; }
+    if b { return 2.0 + t; }
+    if a { return 1.0 - t; }
+    return 0.0;
+}
+// A far forest billboard (`intro-cutscene` design 41): whole wherever the
+// trees reach, seen from either end of the trees' fade, and fading by time
+// across the reach's edge as the rings do.
+fn far_show(base: vec3<f32>) -> f32 {
+    let a = tree_level(params.tree_fade[0].xyz, base) != 3u;
+    let b = tree_level(params.tree_fade[1].xyz, base) != 3u;
+    let t = clamp(params.tree_fade[0].w, 0.0, 1.0);
     if a && b { return 1.0; }
     if b { return 2.0 + t; }
     if a { return 1.0 - t; }
@@ -1257,13 +1402,25 @@ fn mark_distance(cell: Cell, degree: u32, t: u32, axis: vec3<f32>, tangent: vec3
 fn vertex(@builtin(vertex_index) vertex: u32, @builtin(instance_index) instance: u32) -> VertexOut {
     // A near tree's draw reads its species' region of the near list.
     var index = instance;
+    // Every species has its region, the visited worlds' too (`intro-cutscene`
+    // design 49: clamped at the krummholz, Sequoia's and Solaria's near
+    // trees read its region and none was drawn).
     if vertex >= NEAR_TREE_FIRST_VERTEX {
-        index = min(((vertex - NEAR_TREE_FIRST_VERTEX) >> 16u), 8u)*NEAR_CAP + min(instance, NEAR_CAP - 1u);
+        index = min(((vertex - NEAR_TREE_FIRST_VERTEX) >> 16u), KIT_LAST_SPECIES)*NEAR_CAP + min(instance, NEAR_CAP - 1u);
     }
+    // A far forest billboard (`intro-cutscene` design 41): its record, and
+    // which of the finest cells the record covers it stands on.
+    let far_tree = vertex >= FAR_TREE_FIRST_VERTEX && vertex < NEAR_TREE_FIRST_VERTEX;
     let listed = visible[index];
     let mark = listed >> PART_SHIFT;
     let part = partition_of(mark);
-    let cell = cells[listed & PART_MASK];
+    var record = listed & PART_MASK;
+    var far_child = 0u;
+    if far_tree {
+        record = listed & FAR_INDEX_MASK;
+        far_child = (listed >> FAR_CHILD_SHIFT) & 0x1ffu;
+    }
+    let cell = cells[record];
     let degree = cell.metadata.x & 0xffu;
     let level = cell.metadata.x >> 8u;
     let axis = cell.direction_height.xyz;
@@ -1566,7 +1723,7 @@ fn vertex(@builtin(vertex_index) vertex: u32, @builtin(instance_index) instance:
                 }
             }
         }
-    } else if vertex >= COLUMN_FIRST_VERTEX {
+    } else if vertex >= COLUMN_FIRST_VERTEX && !far_tree {
         // ---- The inside of the world.
         //
         // What the terrain pass draws is a cap at the surface and a wall from it
@@ -1766,7 +1923,7 @@ fn vertex(@builtin(vertex_index) vertex: u32, @builtin(instance_index) instance:
                 }
             }
         }
-    } else if vertex < CLUTTER_FIRST_VERTEX {
+    } else if vertex < CLUTTER_FIRST_VERTEX || far_tree {
         // ---- A tree's crossed cards and crown cap (`flora-v2` design 10.3,
         // `crossed-tree-cards`), baked from its near model. The tree is the
         // finest cell's at this cell's centre (`distance-lod-fade`): it rolls
@@ -1774,23 +1931,41 @@ fn vertex(@builtin(vertex_index) vertex: u32, @builtin(instance_index) instance:
         // The compute pass selects the cells; no tree vertex is invoked for a
         // cell without one.
         kind = 2u;
-        let id = cell.spare.x;
+        var id = cell.spare.x;
+        // A far forest billboard is the far cards of the finest cell it
+        // stands for: that cell's tree, at its place on this cap, its own
+        // size (`intro-cutscene` design 41). Its eighteen vertices are the
+        // far ring's: cards 0 and 2 and the crown cap.
+        var tree_axis = axis;
+        var tree_tangent = tangent;
+        var tree_bitangent = bitangent;
+        var v = vertex - 60u;
+        var far_ok = true;
+        if far_tree {
+            let fv = min(vertex - FAR_TREE_FIRST_VERTEX, FAR_TREE_VERTICES - 1u);
+            v = (fv/6u)*12u + fv%6u;
+            let p = far_point(unpack_key(cell.spare.y), finest_level(), far_child);
+            far_ok = p.ok && instance < arrayLength(&visible);
+            id = lattice_hash(p.face, p.level, p.i, p.j);
+            tree_axis = lattice_direction(p.face, p.level, p.i, p.j);
+            let up_ref = select(vec3(0.,1.,0.),vec3(1.,0.,0.),abs(tree_axis.y)>0.95);
+            tree_tangent = normalized(cross(up_ref, tree_axis));
+            tree_bitangent = cross(tree_axis, tree_tangent);
+        }
         let biome = tree_biome(cell.metadata.y);
-        let t = tree_frame(id, cell.metadata.y, axis*radius, axis, tangent, bitangent);
+        let t = tree_frame(id, cell.metadata.y, tree_axis*radius, tree_axis, tree_tangent, tree_bitangent);
         out_flags = (t.species << SPECIES_SHIFT) | (t.variant << VARIANT_SHIFT);
         tree_split = vec3(f32(hash(id) & 3u), 0.0, 0.0);
         material = IMPOSTOR_CODE;
         position = t.base;
-        normal = axis;
-        // Past the fine band a tree stands for four (`distance-lod-fade`):
-        // as wide as the prism grew, and half as much taller, so a far
-        // forest keeps its cover.
-        var grown = 1.0;
-        for (var l = finest_level(); l > finest_level() - 3u; l--) {
-            grown = mix(2.0*grown, grown, band_t(axis, l, part));
-        }
-        let half_w = kit_f(t.header + 5u)*0.5*t.size*grown;
-        let tall = t.size*sqrt(grown);
+        normal = tree_axis;
+        // A tree is its own size whatever level its record is
+        // (`intro-cutscene` design 41; owner: "tree sizes inconsitent"): a
+        // coarse record stands the finest tree at its centre, the same tree
+        // in the same place, never one widened to stand for four, so a
+        // finer set landing only adds the trees between.
+        let half_w = kit_f(t.header + 5u)*0.5*t.size;
+        let tall = t.size;
         let y0 = kit_f(t.header + 6u)*tall;
         let y1 = kit_f(t.header + 7u)*tall;
         let to_eye = params.camera.xyz - t.base;
@@ -1805,8 +1980,7 @@ fn vertex(@builtin(vertex_index) vertex: u32, @builtin(instance_index) instance:
         // apart from the others. Each shown card and the cap then carry
         // their baked view's level direction instead (`tree-impostor-depth`),
         // and the fragment rebuilds this standing normal from the eye.
-        normal = normalized(t.x*dir.x + t.z*dir.y + axis*IMPOSTOR_LIFT);
-        let v = vertex - 60u;
+        normal = normalized(t.x*dir.x + t.z*dir.y + tree_axis*IMPOSTOR_LIFT);
         let k = v/6u;
         // Four cards crossed through the trunk at fixed angles on the tree's
         // own turn, never turned to the eye (owner, 2026-11-17: "2 - 4
@@ -1815,6 +1989,9 @@ fn vertex(@builtin(vertex_index) vertex: u32, @builtin(instance_index) instance:
         // Whole, or fading in or out by time (design 13.3).
         var f = ring_show(t.base);
         if k == 1u || k == 3u { f = tree_show(t.base, 1u); }
+        // A billboard is the only tree there until the finer set lands, so
+        // it stands wherever the trees reach.
+        if far_tree { f = select(0.0, far_show(t.base), far_ok); }
         if f > 0.0 {
             out_height = f;
             var corners = array<vec3<f32>,4>(t.base, t.base, t.base, t.base);
@@ -1829,14 +2006,14 @@ fn vertex(@builtin(vertex_index) vertex: u32, @builtin(instance_index) instance:
                 flip = dot(eye, vec2(sin(phi), cos(phi))) < 0.0;
                 view = select(k, k + 4u, flip);
                 corners = array<vec3<f32>,4>(
-                    t.base + axis*y0 - along*half_w, t.base + axis*y0 + along*half_w,
-                    t.base + axis*y1 + along*half_w, t.base + axis*y1 - along*half_w);
+                    t.base + tree_axis*y0 - along*half_w, t.base + tree_axis*y0 + along*half_w,
+                    t.base + tree_axis*y1 + along*half_w, t.base + tree_axis*y1 - along*half_w);
             } else {
                 // The crown cap (design 3): level, a little over halfway up,
                 // showing the bake from straight above; drawn only while the
                 // eye is above it, where it is edge-on as the eye crosses.
-                let cap = t.base + axis*(kit_f(t.header + 4u)*IMPOSTOR_CAP_HEIGHT*tall);
-                shown = dot(params.camera.xyz - cap, axis) > 0.0;
+                let cap = t.base + tree_axis*(kit_f(t.header + 4u)*IMPOSTOR_CAP_HEIGHT*tall);
+                shown = dot(params.camera.xyz - cap, tree_axis) > 0.0;
                 view = IMPOSTOR_TOP_VIEW;
                 corners = array<vec3<f32>,4>(
                     cap + (t.z - t.x)*half_w, cap + (t.z + t.x)*half_w,
@@ -3128,6 +3305,10 @@ fn tree_albedo_bare(input: VertexOut) -> vec3<f32> {
 // an impostor's clear pixel, a card's cut-out, a deciduous card fallen for
 // winter, and the rings' cross-fade, the outgoing level keeping the pixels
 // whose threshold is under 1 - t and the incoming the rest.
+// Where in a band's ring a tree changes level (`intro-cutscene` design 49):
+// the middle of the ring, a hard line, so a tree is the coarser level's or
+// the finer's and never both.
+const TREE_BAND_LINE: f32 = 0.5;
 fn tree_dropped(input: VertexOut) -> bool {
     let code = input.material & 0xffu;
     if code == IMPOSTOR_CODE && (impostor_pixel(input) >> 24u) < 128u { return true; }
@@ -3206,14 +3387,22 @@ fn dropped(input: VertexOut) -> bool {
     // a ring the pixels divide between the two levels by distance; outside
     // one, this is the hard partition as before. A cut wall stands where the
     // owners fall on different sides.
+    //
+    // A tree is drawn by one level at a time (`intro-cutscene` design 49;
+    // owner: "trees flickering in the distance, perhaps overlapping lod?"):
+    // it takes the ring's middle as a hard line, never the dither, so no
+    // tree stands half drawn twice; a tree changes level only through a
+    // landing's dissolve, a moment in time. The two tests read the same
+    // share (a finer cell's owner is the coarser cell), so they meet.
+    let band_mask = select(mask, TREE_BAND_LINE, input.kind == 2u);
     let cut = input.fade_t.z < 0.0;
     let next_t = select(input.fade_t.z, -1.0 - input.fade_t.z, cut);
-    if next_t > mask { return true; }
+    if next_t > band_mask { return true; }
     if input.level > base_level() {
         if cut {
             if (input.fade_t.x > mask) == (input.fade_t.y > mask) { return true; }
         } else if input.kind == 2u {
-            if min(input.fade_t.x, input.fade_t.y) <= mask { return true; }
+            if min(input.fade_t.x, input.fade_t.y) <= band_mask { return true; }
         } else {
             let owner_t = select(input.fade_t.y, input.fade_t.x, dot(radial, input.split) >= 0.0);
             if owner_t <= mask { return true; }
@@ -3539,10 +3728,11 @@ fn reflect_trace(origin: vec3<f32>, dir: vec3<f32>, start: u32, sun: vec3<f32>,
                     vec3(0.006, 0.008, 0.011));
                 var key = vec3(0.0);
                 let facing = max(dot(hn, sun), 0.0)*smoothstep(-0.0145, 0.02, e);
-                if facing > 0.0 {
+                if facing > 0.0 && params.moons[0].w < 0.5 {
                     key = sun_air(e)*facing*cloud_sun(p, sun)
                         *sun_shadow_soft(sun_map, sun_cmp, sun_cascades, p, hn, 0.0, facing)*field.x;
                 }
+                key += moon_light(p, hn, up, 1.0)*field.x;
                 let lamps = TORCH_TINT*(lamp_strength(field.y)*TORCH_GAIN)*lamp_share(field.x, daylight);
                 col = alb*(amb + key + lamps);
             }
@@ -3963,7 +4153,8 @@ fn shade_terrain(input: VertexOut) -> vec4<f32> {
     let sunlight = smoothstep(-0.0145,0.02,sun_elevation);
     let facing = max(dot(n,sun),0.0)*sunlight;
     var shade = 1.0;
-    if facing > 0.0 {
+    // The cascades are the sun's only while no moon casts (`moonlight` design 4).
+    if facing > 0.0 && params.moons[0].w < 0.5 {
         // `lighting-model` L3: `light.z` is the sun's apparent radius as a
         // tangent (zero: today's filter), wider under the cover over this
         // face, so an overcast day softens its shadows (`light.w`).
@@ -4344,7 +4535,8 @@ fn shade_terrain(input: VertexOut) -> vec4<f32> {
         // fill: the sky's own light says what a wall and a cap get.
         let amb = max(max(sh_irradiance(sky_frame(n, radial, sun), here_cover), vec3(0.0))*skylight,
             vec3(0.006, 0.008, 0.011));
-        face_light = amb + sun_air(sun_elevation)*max(dot(n,sun),0.0)*sun_dim*shade*skylight;
+        face_light = amb + sun_air(sun_elevation)*max(dot(n,sun),0.0)*sun_dim*shade*skylight
+            + moon_light(input.position, n, radial, 1.0 + params.light.w*here_cover)*skylight;
         color = albedo*face_light;
         // L4: the sun thrown back off the faces round this one (baked in the
         // field), as dim as the cloud makes the sun here. The field does not
@@ -4675,8 +4867,14 @@ fn shade_terrain(input: VertexOut) -> vec4<f32> {
             // sheen; hidden where the reflection finds a surface in front of it.
             let a_key = max(a,0.02+0.25*here_cover);
             let key = sun_air(sun_elevation)*sun_dim*sunlight;
-            let glint = min(spec_light(wet_n,toward_camera,sun,key*3.14159,a_key),vec3(3.))
+            var glint = min(spec_light(wet_n,toward_camera,sun,key*3.14159,a_key),vec3(3.))
                 *shade*wet;
+            // The first moon's glint too (`moonlight`), cut at its horizon.
+            if params.moons[1].y > 0. {
+                let mdir = params.moons[0].xyz;
+                let mkey = params.moons[1].xyz*smoothstep(-0.0145,0.02,dot(radial,mdir));
+                glint += min(spec_light(wet_n,toward_camera,mdir,mkey*3.14159,a_key),vec3(3.))*wet;
+            }
             color += glint*(1.-hit.a);
             // Each lamp's own highlight, where its light reaches this face (the
             // field's block channel says so: none through a wall).

@@ -381,3 +381,58 @@ fn a_face_card_is_its_tile_in_swatches() {
         }
     }
 }
+
+/// A whole figure stays whole frame after frame, and a fade in or out
+/// arrives and stops (`intro-cutscene` design 44: whole figures were faded
+/// 2% every other frame, and blinked).
+#[test]
+fn a_whole_figure_stays_whole() {
+    let mut shown = 1.0;
+    for _ in 0..120 {
+        shown = fade_toward(shown, 1.0, 1.0 / 60.0);
+        assert_eq!(shown, 1.0);
+    }
+    let mut shown = 0.0;
+    for _ in 0..120 {
+        shown = fade_toward(shown, 1.0, 1.0 / 60.0);
+    }
+    assert_eq!(shown, 1.0);
+    for _ in 0..120 {
+        shown = fade_toward(shown, 0.0, 1.0 / 60.0);
+    }
+    assert_eq!(shown, 0.0);
+    assert_eq!(fade_toward(0.0, 0.0, 1.0 / 60.0), 0.0);
+}
+
+/// A tipped figure lies exactly as `Lie` lays it at 1, stands at 0, and
+/// swings between without a jump (`intro-cutscene` design 44).
+#[test]
+fn the_sleeper_tips_upright_without_a_jump() {
+    let centre = DVec3::ZERO;
+    let at = DVec3::new(0.0, 1000.0, 0.0);
+    let forward = DVec3::X;
+    let stand = basis(at - centre, forward);
+    let h = 1.7;
+    // lying: as the Lie arm draws it
+    let (feet, rot) = tipped(at, centre, forward, stand, h, 1.0, 0.06);
+    let lie_feet = at + forward * (h - 0.12) + DVec3::Y * (0.06f64 + 0.1);
+    assert!((feet - lie_feet).length() < 1e-4, "{feet} {lie_feet}");
+    assert!((rot * Vec3::Y).dot(-Vec3::X) > 0.999);
+    // standing: where driven, turned as standing
+    let (feet, rot) = tipped(at, centre, forward, stand, h, 0.0, 0.06);
+    assert!((feet - at).length() < 1e-6);
+    assert!(rot.dot(stand).abs() > 0.9999);
+    // between: small steps for a small change of lie
+    let mut was = tipped(at, centre, forward, stand, h, 1.0, 0.06);
+    for i in 1..=100 {
+        let lie = 1.0 - i as f32 / 100.0;
+        let now = tipped(at, centre, forward, stand, h, lie, 0.06);
+        let head = |(f, r): (DVec3, Quat)| f + (r * Vec3::Y).as_dvec3() * h;
+        assert!((now.0 - was.0).length() < 0.05, "feet jumped at {lie}");
+        assert!(
+            (head(now) - head(was)).length() < 0.05,
+            "head jumped at {lie}"
+        );
+        was = now;
+    }
+}
