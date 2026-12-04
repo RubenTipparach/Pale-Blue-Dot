@@ -474,9 +474,11 @@ now." Written up in the design before code.
 
 ## 43. The white frame at Metropoline's arrival (design 43)
 
-- [ ] 43.1 The traffic placed after the camera (`PostUpdate` after
+- [x] 43.1 The traffic placed after the camera (`PostUpdate` after
   `intro::settle`), its viewer reading the camera's `Transform`;
   `the_traffic_sees_the_camera_where_it_is_this_frame`.
-- [ ] 43.2 Every hand-over (arriving at and leaving each world) scanned
+- [x] 43.2 Every hand-over (arriving at and leaving each world) scanned
   frame by frame after the change; stills of the Metropoline arrival
   before and after.
+- [x] 43.3 No dust streak drawn through the eye in the jump;
+  `no_dust_streak_passes_through_the_eye`.

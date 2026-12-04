@@ -299,6 +299,19 @@ pub fn spawn(
     }
 }
 
+/// How near the eye a dust streak may pass and still be drawn, m.
+const DUST_CLEAR_M: f64 = 30.0;
+
+/// Whether a dust streak (a box `len` long along `dir`, centred at `rel`
+/// from the eye) stays [`DUST_CLEAR_M`] clear of the eye. Up to 220 m long
+/// in a 600 m field that wraps round the camera, one now and then passed
+/// through the eye and was drawn for a frame as a wedge across the screen
+/// (design 43).
+pub fn dust_clear_of_eye(rel: DVec3, dir: DVec3, len: f64) -> bool {
+    let along = (-rel.dot(dir)).clamp(-len / 2.0, len / 2.0);
+    (rel + dir * along).length() >= DUST_CLEAR_M
+}
+
 /// A hash in 0..1 for the dust's fixed field.
 fn h(i: u32, k: u32) -> f64 {
     let mut x = i
@@ -602,6 +615,11 @@ pub fn place(
             wrap(base.y - now.cam.p.y),
             wrap(base.z - now.cam.p.z),
         ) - dir * (len / 2.0);
+        // a streak passing through the eye is not drawn (design 43)
+        if !dust_clear_of_eye(rel, dir, len) {
+            set(&mut vis, false);
+            continue;
+        }
         let world_dir = (now.turn * dir).as_vec3();
         t.translation = now.cam_render + (now.turn * rel).as_vec3();
         t.rotation = Quat::from_rotation_arc(Vec3::Z, world_dir);
@@ -683,5 +701,46 @@ pub fn restore_light(world: &mut World) {
     for mut light in q.iter_mut(world) {
         light.color = Color::WHITE;
         light.illuminance = 15_000.0;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Design 43: a dust streak never passes through the eye. Walked through
+    /// a fast leg's field the way `place` lays it (the 600 m box wrapping
+    /// round the camera, 220 m streaks), every streak drawn stays clear, so
+    /// none is ever a wedge across the screen; and most are still drawn.
+    #[test]
+    fn no_dust_streak_passes_through_the_eye() {
+        let dir = DVec3::new(0.3, -0.2, 0.93).normalize();
+        let len = 220.0;
+        let (mut drawn, mut hidden) = (0, 0);
+        for step in 0..600 {
+            let cam = dir * (f64::from(step) * 37.0);
+            for i in 0..DUST as u32 {
+                let base = DVec3::new(h(i, 1), h(i, 2), h(i, 3)) * 600.0;
+                let wrap = |x: f64| (x.rem_euclid(600.0)) - 300.0;
+                let rel = DVec3::new(
+                    wrap(base.x - cam.x),
+                    wrap(base.y - cam.y),
+                    wrap(base.z - cam.z),
+                ) - dir * (len / 2.0);
+                if dust_clear_of_eye(rel, dir, len) {
+                    drawn += 1;
+                    // its nearest point to the eye
+                    let along = (-rel.dot(dir)).clamp(-len / 2.0, len / 2.0);
+                    assert!((rel + dir * along).length() >= DUST_CLEAR_M);
+                } else {
+                    hidden += 1;
+                }
+            }
+        }
+        assert!(hidden > 0, "the field does pass through the eye");
+        assert!(drawn > 20 * hidden, "drawn {drawn}, hidden {hidden}");
+        // one straight through the eye is not drawn
+        assert!(!dust_clear_of_eye(DVec3::ZERO, dir, len));
+        assert!(!dust_clear_of_eye(dir * 100.0, dir, len));
     }
 }

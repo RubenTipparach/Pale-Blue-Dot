@@ -333,10 +333,15 @@ pub struct Traffic {
     since: f32,
 }
 
+/// The camera as it is placed this frame, planet-centred: its place, its turn
+/// and a pixel's size at a metre. Its `Transform`, never its
+/// `GlobalTransform`, which is last frame's until propagation: [`sync`] runs
+/// after the camera is placed and the render origin rebased, and a sprite
+/// sized for last frame's camera is kilometres across when the camera has
+/// jumped (`intro-cutscene` design 43, the white frame at a world's arrival).
 fn viewer(world: &mut World) -> Option<(Vec3, Quat, f32)> {
     let centre = world.get_resource::<PlanetRenderFrame>()?.center;
-    let mut cameras =
-        world.query_filtered::<(&Camera, &GlobalTransform, &Projection), With<Camera3d>>();
+    let mut cameras = world.query_filtered::<(&Camera, &Transform, &Projection), With<Camera3d>>();
     let (camera, at, projection) = cameras.iter(world).find(|(c, _, _)| c.is_active)?;
     let fov = match projection {
         Projection::Perspective(p) => p.fov,
@@ -348,8 +353,8 @@ fn viewer(world: &mut World) -> Option<(Vec3, Quat, f32)> {
         .max(1.0);
     let pixel = 2.0 * (fov * 0.5).tan() / height;
     Some((
-        (at.translation().as_dvec3() - centre).as_vec3(),
-        at.rotation(),
+        (at.translation.as_dvec3() - centre).as_vec3(),
+        at.rotation,
         pixel,
     ))
 }
@@ -421,7 +426,9 @@ fn clear(world: &mut World) {
 }
 
 /// Keep the traffic flying round the eye while the live world is an
-/// ecumenopolis.
+/// ecumenopolis. Runs in `PostUpdate` after the camera is placed and the
+/// render origin rebased, before propagation (design 43): its sprites are
+/// sized and turned for the camera of this frame.
 pub fn sync(world: &mut World) {
     if !world.contains_resource::<Traffic>() {
         world.init_resource::<Traffic>();
@@ -788,4 +795,43 @@ pub fn sync(world: &mut World) {
         }
     }
     world.insert_resource(traffic);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use bevy::math::DVec3;
+
+    /// At a world's arrival the cutscene's camera jumps 20,000 km in a
+    /// frame; until propagation its `GlobalTransform` is last frame's. The
+    /// traffic's viewer reads where the camera is placed this frame, so a
+    /// sprite held at a pixel or two is sized for the camera that draws it
+    /// (design 43: sized for the old one, each was kilometres across).
+    #[test]
+    fn the_traffic_sees_the_camera_where_it_is_this_frame() {
+        let mut world = World::new();
+        world.insert_resource(PlanetRenderFrame {
+            center: DVec3::new(-52_992.0, -2_432.0, 2_176.0),
+            origin: DVec3::ZERO,
+        });
+        let was = Vec3::new(19_769_360.0, 2_783_616.0, 1_193_240.0);
+        let now = Vec3::new(21.1, 15.2, 50.4);
+        let turn = Quat::from_rotation_y(1.1);
+        world.spawn((
+            Camera::default(),
+            Camera3d::default(),
+            Projection::Perspective(PerspectiveProjection::default()),
+            Transform::from_translation(now).with_rotation(turn),
+            GlobalTransform::from_translation(was),
+        ));
+        let (eye, eye_turn, pixel) = viewer(&mut world).expect("a camera");
+        let centre = world.resource::<PlanetRenderFrame>().center;
+        let expected = (now.as_dvec3() - centre).as_vec3();
+        assert!(eye.distance(expected) < 1e-2, "eye {eye} want {expected}");
+        assert!(eye_turn.angle_between(turn) < 1e-5);
+        // a sprite two pixels across at the city about 53 km off is tens of
+        // metres, not the kilometres last frame's camera would give
+        let size = 2.0 * pixel * eye.length();
+        assert!(size < 200.0, "{size} m");
+    }
 }

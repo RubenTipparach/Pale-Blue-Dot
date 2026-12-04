@@ -2088,8 +2088,15 @@ pub fn run(args: &[String]) {
     // A dead world's ruins, while it is the live planet (`intro-cutscene` 23y).
     .add_systems(Update, pbd_app::ruins::sync)
     .add_systems(Update, pbd_app::ecumenopolis::sync)
-    // Its traffic (`intro-cutscene` 29).
-    .add_systems(Update, pbd_app::traffic::sync)
+    // Its traffic (`intro-cutscene` 29), placed after the camera is, so its
+    // sprites are sized for this frame's camera (design 43).
+    .add_systems(
+        PostUpdate,
+        pbd_app::traffic::sync
+            .after(intro::settle)
+            .after(pbd_app::render_origin::rebase)
+            .before(bevy::transform::TransformSystems::Propagate),
+    )
     // A garden world's farms, while it is the live planet (`intro-cutscene` 23y).
     .add_systems(Update, solaria_towns::sync)
     // The player's buildings and build mode (`player-building`).

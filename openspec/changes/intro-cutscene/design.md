@@ -4099,10 +4099,32 @@ also needs Fire and is a trunk leaf.
     - *Test.* `the_traffic_sees_the_camera_where_it_is_this_frame`
       (`traffic`): a camera moved this frame with its `GlobalTransform`
       still last frame's; the viewer reads the new place.
-    - *The other hand-overs.* Every frame's mean scanned over each world's
-      arrival and departure (Sequoia, Necromoria, Metropoline, Solaria),
-      after the change: stills only, no video (the owner, 2026-12-04, via
-      the main session).
+    - *After the change*: no white frame in 4 of 4 takes of the arrival
+      (`PBD_INTRO_FROM=146`), against 7 of 8 before. Stills:
+      `docs/screenshots/intro-engine/metropoline-arrival-white-frame.jpg`
+      (the frame before the visit, its first and the next, before and
+      after). No video (the owner, 2026-12-04, via the main session).
+    - *The other hand-overs.* A take from t 58 s to 228 s (every world's
+      arrival and departure: Sequoia, Necromoria, Metropoline, Solaria),
+      every frame's mean scanned, and every frame that stands out from both
+      its neighbours (a one-frame spike) listed. No hand-over has one; the
+      largest frame-to-frame changes there are the dialog bar coming and
+      going, the jump's start and the planned cut to the cabin.
+    - *A second one-frame glitch found by the scan*, not at a hand-over: in
+      the jump between worlds a dust streak (`intro_worlds`, up to 220 m
+      long in a 600 m field that wraps round the camera) now and then
+      passes through the eye and is drawn for one frame as a pale wedge
+      across a third of the screen (in the owner's full take at 147.1 and
+      181.0 s, and in the first scan's take). A streak whose nearest point
+      comes within 30 m of the eye is not drawn that frame
+      (`dust_clear_of_eye`; about one streak in a hundred of a fast leg's).
+      *Test*: `no_dust_streak_passes_through_the_eye`.
+    - *Seen once and not reproduced*: in the first scan's take, one frame
+      of a cream quad while the camera climbs out of Metropoline past a
+      cruise ship (t about 170 s); two more takes of that climb show none.
+      Left open.
+    - *The scan again, with both changes*: the same 170 s take has no
+      one-frame spike anywhere (10,207 frames).
 
 ## Open questions (recommendations taken, ask only with screenshots)
 
