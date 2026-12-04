@@ -117,6 +117,9 @@ pub struct Failure {
 /// Eye height over the feet, m; a layer is a metre.
 const EYE_M: f32 = 1.6;
 
+/// What a move into or on water costs over a dry one (bot-pathfinding 9).
+const SWIM_COST: u32 = 4;
+
 /// How many cells out from the site a route may go.
 const ROUTE_RINGS: usize = 2;
 
@@ -191,8 +194,31 @@ impl Sim<'_, '_> {
         seen
     }
 
-    fn moves(&self, (c, l): Block, area: &BTreeSet<u32>) -> Vec<Block> {
+    /// Whether a block is water (a dug block is not).
+    fn wet(&self, b: Block) -> bool {
+        !self.dug.contains(&b) && (self.world.water)(b)
+    }
+
+    /// Whether the feet at `b` are in or on water: a swimmer.
+    fn swimming(&self, b: Block) -> bool {
+        self.wet(b) || (b.1 > 0 && self.wet((b.0, b.1 - 1)))
+    }
+
+    fn moves(&self, b: Block, area: &BTreeSet<u32>) -> Vec<Block> {
+        self.moves_costed(b, area)
+            .into_iter()
+            .map(|(b, _)| b)
+            .collect()
+    }
+
+    /// Every move from `(c, l)` with its cost: a walk, a step up of one, a
+    /// drop to the first ground below or to the water's surface (a swimmer
+    /// floats; it never falls through water), and a swim down or up one
+    /// layer through water. Anything in water costs [`SWIM_COST`] more, so
+    /// a dry way round is taken where there is one (bot-pathfinding 9).
+    fn moves_costed(&self, (c, l): Block, area: &BTreeSet<u32>) -> Vec<(Block, u32)> {
         let mut next = Vec::new();
+        let cost = |b: Block| if self.swimming(b) { 1 + SWIM_COST } else { 1 };
         for n in (self.world.neighbours)(c) {
             if !area.contains(&n) || self.world.pieces.walled(c, n, l) {
                 continue;
@@ -205,7 +231,7 @@ impl Sim<'_, '_> {
             }
             if self.open((n, l)) && self.open((n, l + 1)) {
                 let mut d = l;
-                while d > 0 && self.open((n, d - 1)) && l - d < 24 {
+                while d > 0 && self.open((n, d - 1)) && !self.wet((n, d - 1)) && l - d < 24 {
                     d -= 1;
                 }
                 if self.standable((n, d)) {
@@ -213,7 +239,15 @@ impl Sim<'_, '_> {
                 }
             }
         }
-        next
+        // Down through water, one layer at a time: a dive.
+        if l > 0 && self.wet((c, l - 1)) && self.standable((c, l - 1)) {
+            next.push((c, l - 1));
+        }
+        // Up through water to its surface.
+        if self.wet((c, l)) && self.standable((c, l + 1)) {
+            next.push((c, l + 1));
+        }
+        next.into_iter().map(|b| (b, cost(b))).collect()
     }
 
     fn route(&self, from: Block, to: &BTreeSet<Block>, area: &BTreeSet<u32>) -> bool {
@@ -222,34 +256,13 @@ impl Sim<'_, '_> {
         }
         let mut seen = BTreeSet::from([from]);
         let mut queue = VecDeque::from([from]);
-        while let Some((c, l)) = queue.pop_front() {
-            for n in (self.world.neighbours)(c) {
-                if !area.contains(&n) || self.world.pieces.walled(c, n, l) {
-                    continue;
+        while let Some(b) = queue.pop_front() {
+            for n in self.moves(b, area) {
+                if to.contains(&n) {
+                    return true;
                 }
-                let mut next = Vec::new();
-                if self.standable((n, l)) {
-                    next.push((n, l));
-                }
-                if self.open((c, l + 2)) && self.standable((n, l + 1)) {
-                    next.push((n, l + 1));
-                }
-                if self.open((n, l)) && self.open((n, l + 1)) {
-                    let mut d = l;
-                    while d > 0 && self.open((n, d - 1)) && l - d < 24 {
-                        d -= 1;
-                    }
-                    if self.standable((n, d)) {
-                        next.push((n, d));
-                    }
-                }
-                for b in next {
-                    if to.contains(&b) {
-                        return true;
-                    }
-                    if seen.insert(b) {
-                        queue.push_back(b);
-                    }
+                if seen.insert(n) {
+                    queue.push_back(n);
                 }
             }
         }
@@ -352,6 +365,10 @@ fn pass(
             .into_iter()
             .filter(|&(c, l)| !fills.contains(&(c, l)) && !fills.contains(&(c, l + 1)))
             .collect();
+        // A dry stand first: a stand in water only where no dry one reaches
+        // (bot-pathfinding 9).
+        let mut stands = stands;
+        stands.sort_by_key(|&b| sim.swimming(b));
         if stands.is_empty() {
             out.push(Failure {
                 step: s.n,
@@ -443,24 +460,31 @@ pub fn walk_path(
         dug: BTreeSet::new(),
         placed: BTreeSet::new(),
     };
-    let mut parent: BTreeMap<Block, Block> = BTreeMap::new();
-    let mut queue = VecDeque::from([from]);
-    parent.insert(from, from);
-    while let Some(b) = queue.pop_front() {
+    // The cheapest walk (a swim costs more), ties broken by the block, so
+    // the same world gives the same path.
+    use std::cmp::Reverse;
+    use std::collections::BinaryHeap;
+    let mut best: BTreeMap<Block, (u32, Block)> = BTreeMap::from([(from, (0, from))]);
+    let mut heap = BinaryHeap::from([Reverse((0u32, from))]);
+    while let Some(Reverse((cost, b))) = heap.pop() {
+        if best.get(&b).is_some_and(|(c, _)| *c < cost) {
+            continue;
+        }
         if b == to {
             let mut path = vec![b];
             let mut at = b;
             while at != from {
-                at = parent[&at];
+                at = best[&at].1;
                 path.push(at);
             }
             path.reverse();
             return Some(path);
         }
-        for n in sim.moves(b, &area) {
-            if let std::collections::btree_map::Entry::Vacant(e) = parent.entry(n) {
-                e.insert(b);
-                queue.push_back(n);
+        for (n, step) in sim.moves_costed(b, &area) {
+            let c = cost + step;
+            if best.get(&n).is_none_or(|(had, _)| c < *had) {
+                best.insert(n, (c, b));
+                heap.push(Reverse((c, n)));
             }
         }
     }
@@ -773,5 +797,94 @@ mod stand_clear_tests {
         // The floor fills 7/5: nothing stands in it, and its top is stood on.
         assert!(walk_path(&world(&built), (6, 5), (7, 5), &[6], 9).is_none());
         assert!(walk_path(&world(&built), (6, 5), (7, 6), &[6], 9).is_some());
+    }
+
+    /// A rim of ground (cells 5 to 9, solid under layer 10) beside a flooded
+    /// basin (cells 0 to 4: a floor under layer 5, water from 5 to 9).
+    fn basin() -> (
+        impl Fn(Block) -> Option<bool>,
+        impl Fn(Block) -> bool,
+        impl Fn(u32) -> Vec<u32>,
+        impl Fn(u32, u32) -> f32,
+    ) {
+        (
+            |(c, l): Block| Some(if c >= 5 { l < 10 } else { l < 5 }),
+            |(c, l): Block| c < 5 && (5..10).contains(&l),
+            |c: u32| {
+                let mut n = Vec::new();
+                if c > 0 {
+                    n.push(c - 1);
+                }
+                if c < 9 {
+                    n.push(c + 1);
+                }
+                n
+            },
+            |_: u32, _: u32| 2.8,
+        )
+    }
+
+    /// bot-pathfinding 9: off the rim into the basin the walk stops at the
+    /// water's surface and swims down a layer at a time; it never drops
+    /// through water, and comes back up a layer at a time.
+    #[test]
+    fn a_route_into_water_stops_at_the_surface_and_swims_a_layer_at_a_time() {
+        let (solid, water, neighbours, across) = basin();
+        let pieces = PieceBlocks::default();
+        let world = World {
+            solid: &solid,
+            water: &water,
+            neighbours: &neighbours,
+            across_m: &across,
+            reach_m: 4.5,
+            pieces: &pieces,
+        };
+        let down = walk_path(&world, (5, 10), (3, 5), &[5], 9).expect("a way down");
+        assert!(down.contains(&(4, 10)), "onto the surface first: {down:?}");
+        for w in down.windows(2) {
+            if water(w[1]) || water((w[1].0, w[1].1 - 1)) {
+                assert!(
+                    w[0].1.abs_diff(w[1].1) <= 1,
+                    "a drop through water from {:?} to {:?}",
+                    w[0],
+                    w[1]
+                );
+            }
+        }
+        let up = walk_path(&world, (3, 5), (5, 10), &[5], 9).expect("a way back up");
+        assert!(up.windows(2).all(|w| w[1].1 <= w[0].1 + 1), "{up:?}");
+    }
+
+    /// bot-pathfinding 9: a piece reached from a dry stand on the rim and
+    /// from one in the water is struck from the rim.
+    #[test]
+    fn a_dry_stand_is_taken_over_one_in_water() {
+        let (solid, water, neighbours, across) = basin();
+        let pieces = PieceBlocks::default();
+        let world = World {
+            solid: &solid,
+            water: &water,
+            neighbours: &neighbours,
+            across_m: &across,
+            reach_m: 4.5,
+            pieces: &pieces,
+        };
+        // Over the basin's edge cell: stands at 3/10 (on the water) and
+        // 5/10 (the rim) both reach it.
+        let edge = Piece::new("timber", Shape::Floor { cell: 4, layer: 11 });
+        let plan = Plan {
+            goal: "test".into(),
+            steps: vec![build(1, &edge)],
+            needs: BTreeMap::new(),
+            tools: BTreeSet::new(),
+        };
+        let stands = stands(
+            &plan,
+            &[edge.clone()],
+            &BTreeMap::new(),
+            Some((5, 10)),
+            &world,
+        );
+        assert_eq!(stands[&1], (5, 10));
     }
 }

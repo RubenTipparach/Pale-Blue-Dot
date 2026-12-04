@@ -432,3 +432,28 @@ route:
   between two cells is refused where a barrier stands at the feet's or the
   head's layer.
 - Test: `a_route_never_crosses_a_built_wall_and_stands_on_a_built_floor`.
+
+### 9.1 Water in the route model (found 2026-12-04, the next stop)
+
+With the pieces in, the next `Build("shipyard")` stopped at
+`from 1326163489/145 into 1326163490/138 ... here Air over Water, next
+Water over Stone`: the route model's drop fell to the first ground below and
+counted water as open, so it asked for a 7-layer drop through the flooded
+basin. The walker has no buoyancy (it sinks under gravity unless Space is
+held), but the walk held W toward the next cell and never went down a
+layer, so the stall detector fired.
+
+- A drop stops at the water's surface: a swimmer floats there.
+- A swim down is a move of one layer within a cell through water, and a
+  swim up one layer to the surface. The walk does them as the walker
+  allows: no W, Space let go to sink a layer, held to rise one. The route
+  stall detector already wants one block's progress in 4 s, which a sink at
+  about 2.5 m/s makes.
+- The route is the cheapest, not the shortest: a move into or on water
+  costs 4 more than a dry one, so a dry way round is taken where there is
+  one.
+- A dry stand is taken before one in water: a piece reached from the rim
+  (within 5 m of the eye) is struck from the rim, and the basin is entered
+  only for a piece no dry stand reaches.
+- Tests: `a_route_into_water_stops_at_the_surface_and_swims_a_layer_at_a_time`,
+  `a_dry_stand_is_taken_over_one_in_water`.

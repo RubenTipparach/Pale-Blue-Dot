@@ -210,6 +210,15 @@ fn follow(
     } else {
         0.0
     };
+    // A swim down or up in one cell (bot-pathfinding 9): no way along the
+    // ground, so no W. The walker has no buoyancy, so a swimmer sinks a layer
+    // with Space let go, and rises one with it held.
+    if next.0 == here.0 {
+        if next.1 > here.1 {
+            out.held.insert(bevy::prelude::KeyCode::Space);
+        }
+        return Some(Status::Running);
+    }
     bot.steer(s, out, tangent(at - s.feet, s.up), pitch);
     out.held.insert(bevy::prelude::KeyCode::KeyW);
     if next.1 > here.1 && (bot.act_s % 0.5) < s.dt * 1.5 {
