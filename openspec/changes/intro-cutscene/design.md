@@ -4059,6 +4059,51 @@ also needs Fire and is a trunk leaf.
     live sea seen from orbit (Sequoia's reads teal once live), which is
     left for its own change.
 
+43. **The white frame at Metropoline's arrival (owner, 2026-12-04: "what
+    the hell is this?", "fix that glitch").** One frame, the first of the
+    visit (t about 151.55, the first `INTRO_FAR_FADE world 2`): the planet
+    gone and a flat white shape with a straight slanted edge over the left
+    half of the screen, the saucer in front of it; the next frame is right.
+    - *Measured* (the Mac, `PBD_INTRO_FROM=146`, 8 to 12 s takes with the
+      game's own window, every frame's mean): the white frame is in 7 of 8
+      takes, at video 5.47 to 5.52 s (mean about 160 against 5 either
+      side); one take had none, so it is intermittent. It is there with the
+      build before design 39 (`280b692b`) and after it, so the star change
+      did not bring it.
+    - *Ruled out, one switch at a time*: the fade sphere hidden, the sun
+      disc hidden, the sky dome unspawned (`PBD_NO_SKY`), the clouds pass
+      off (`PBD_NO_CLOUDS`) and the terrain flat grey
+      (`PBD_TERRAIN_OFF=flat`): the white shape is in every one, still
+      white.
+    - *Found* with a measurement probe (temporary, removed): every mesh drawn
+      in the frame before the visit and the two from it, with its size.
+      Hundreds of meshes stand 28 km across in the frame before (19,990 km
+      from the camera) and in the visit's first frame (now 45 km away), and
+      64 m in the frame after: Metropoline's traffic sprites
+      (`traffic::sync`, the glints and running lights held at a pixel or
+      two: their size is `pixel * distance`). The sizing runs in `Update`
+      and reads the camera's `GlobalTransform`, which is last frame's. At
+      the hand-over the camera jumps 20,000 km in one frame (parked far
+      out, then placed in the visited world's frame), so for that one frame
+      each sprite is sized for a camera 20,000 km away and turned to its
+      old facing: a field of white quads kilometres across, seen edge-on
+      from 45 km. Intermittent because whether a lane's sprites are
+      already laid and shown that frame depends on the lanes' laying task.
+    - *The change.* The traffic is placed after the camera is: `traffic::sync`
+      runs in `PostUpdate` after the cutscene places the camera and after
+      the render origin's rebase (`intro::settle`), before propagation, and
+      its viewer reads the camera's `Transform` (a root, so its place this
+      frame) rather than last frame's `GlobalTransform`. In play nothing
+      changes but the frame the sizes are from: the walker's and the
+      flight camera are placed before the rebase too.
+    - *Test.* `the_traffic_sees_the_camera_where_it_is_this_frame`
+      (`traffic`): a camera moved this frame with its `GlobalTransform`
+      still last frame's; the viewer reads the new place.
+    - *The other hand-overs.* Every frame's mean scanned over each world's
+      arrival and departure (Sequoia, Necromoria, Metropoline, Solaria),
+      after the change: stills only, no video (the owner, 2026-12-04, via
+      the main session).
+
 ## Open questions (recommendations taken, ask only with screenshots)
 
 - Bedroll recipe: 6 fibre (recommended) or fibre and a hide.

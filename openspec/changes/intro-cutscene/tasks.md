@@ -471,3 +471,12 @@ now." Written up in the design before code.
   texture read and a few multiplies on the far sphere's own pixels; their
   bake is about 4,600 sites on a pool thread every 2 s while the cutscene
   drives. The live clouds' share is one multiply in the composite.
+
+## 43. The white frame at Metropoline's arrival (design 43)
+
+- [ ] 43.1 The traffic placed after the camera (`PostUpdate` after
+  `intro::settle`), its viewer reading the camera's `Transform`;
+  `the_traffic_sees_the_camera_where_it_is_this_frame`.
+- [ ] 43.2 Every hand-over (arriving at and leaving each world) scanned
+  frame by frame after the change; stills of the Metropoline arrival
+  before and after.
