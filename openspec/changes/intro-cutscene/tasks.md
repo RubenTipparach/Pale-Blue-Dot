@@ -502,3 +502,11 @@ now." Written up in the design before code.
   after, as one contact sheet
   (`docs/screenshots/intro-engine/metropoline-traffic-level.jpg`).
 - [ ] 45.3 The owner's look at it.
+
+## 46. Metropoline's far towers wear their building's textures (design 46)
+
+- [ ] 46.1 The far silhouette in its building's textures (podium, glass
+  and fin faces, crown); `a_far_silhouette_burns_as_its_building_does`.
+- [ ] 46.2 Stills of the descent at the same cutscene times, before and
+  after, as one contact sheet.
+- [ ] 46.3 The owner's look at it.

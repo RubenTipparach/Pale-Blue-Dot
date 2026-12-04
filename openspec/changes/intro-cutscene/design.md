@@ -4221,6 +4221,57 @@ also needs Fire and is a trunk leaf.
       courier seen from a little below, red and green lights level).
       Stills: `docs/screenshots/intro-engine/metropoline-traffic-level.jpg`.
 
+46. **Metropoline's far towers are a solid gold mass (owner, 2026-12-04,
+    on the final take's descent: "I think these really bright buildings
+    are actually missing textures and you are just shading them as solid
+    gold?").** Looking down on the city from a few kilometres, a field of
+    long bars (the towers' tops and sides) is flat bright gold with no
+    window, while the towers beside and below show their windows.
+    - *Seen, frame by frame* (the owner's take at 156.5 to 158 s, and the
+      game's own stills at 3200 x 1800 at 157 and 158 s, `PBD_INTRO_FROM=148`):
+      it is night at the run (the near towers' windows burn, the sky is
+      dark), so the gold is the windows' glow, not the sun. At full size
+      the bright bars do carry the window pattern (cream and teal cells),
+      but so densely lit that they read as one gold slab, and in the
+      1080p video, which averages two screen pixels into one, they are
+      flat. Beside them the same kind of tower drawn by the near tier is
+      dark walls with a sprinkle of lit windows. So the texture is there
+      and nothing is blown out; the two tiers disagree.
+    - *The cause, measured*: the far tier (design 28, past `SHOWN_M`, the
+      chunks a few km off that fill the descent) lofts every tower and
+      spire in **one** texture, `metro_glass`, and every hab in
+      `metro_hab` (`cut_chunk`'s far branch). The baked buildings the near
+      tier draws are not one texture: a tower is a podium at its foot,
+      glass with every other face of its outline a fin, and a crown band
+      at the top (`tools/art/metropoline_props.py`, `tower`); a spire the
+      same with a fin every third face and a fin needle. The glass glow
+      map is the city's brightest wall: 56 % of its face burns at night,
+      against the fin's 12 %, the crown's 19 % and the hab's 11 %. Read
+      off the committed art and the baked meshes (a test, the walls'
+      lit share by area over the ground): a baked tower's walls burn
+      0.33 of their face, its far silhouette 0.56; a spire 0.39 against
+      0.56; a hab 0.115 against 0.113. So a far tower is 1.7 times as
+      bright at night as the same tower near, and a field of them is a
+      gold slab with dark habs between: the bright and dark bars of the
+      owner's frame.
+    - *The change, how the tier is made* (the rule: every tier the same
+      texture and lighting, never a brightness ramp; `ecumenopolis.rs`,
+      render side, nothing saved or generated moves): the far silhouette
+      wears its building's textures as the bake lays them. Its loft gets a
+      podium band at the foot (to 3 m; 6 m on a spire), its six faces take
+      the bake's fin pattern (a tower's every other face fin, a spire's
+      every third, a hab's one in six), its top band is the crown (a
+      tower's last ring, a spire's crown), and its shape is unchanged
+      (design 28's loft). The far walls then burn the share of their face
+      the near ones do, and a tower is one look whichever tier draws it.
+      No gain, no distance term, no material change.
+    - *Test*: `a_far_silhouette_burns_as_its_building_does`: for every
+      prototype, the far silhouette's walls burn within 15 % of the
+      share the baked building's walls do (before: towers 70 % over,
+      spires 41 %).
+    - *Check*: stills of the descent at the same cutscene times before and
+      after, as a contact sheet; no video.
+
 ## Open questions (recommendations taken, ask only with screenshots)
 
 - Bedroll recipe: 6 fibre (recommended) or fibre and a hide.
