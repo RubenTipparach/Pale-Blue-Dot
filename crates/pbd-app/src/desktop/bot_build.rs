@@ -33,6 +33,8 @@ pub struct Run {
     pub at: (usize, f32),
     /// The dry run's stand for each piece step.
     pub stands: BTreeMap<usize, pbd_core::bot_plan::dry::Block>,
+    /// The planned breaths taken, by step (bot-pathfinding 9.7).
+    pub breathed: BTreeSet<usize>,
 }
 
 pub static RUN: Mutex<Run> = Mutex::new(Run {
@@ -42,7 +44,50 @@ pub static RUN: Mutex<Run> = Mutex::new(Run {
     done: false,
     at: (0, 0.0),
     stands: BTreeMap::new(),
+    breathed: BTreeSet::new(),
 });
+
+/// The planned breath in hand: up from this cell and layer, by step.
+static SURFACE: Mutex<Option<(u32, u16, usize)>> = Mutex::new(None);
+
+pub fn plan_surface() -> Option<(u32, u16, usize)> {
+    SURFACE.lock().ok().and_then(|s| *s)
+}
+
+/// The act took the planned breath of step `n`.
+pub fn surfaced(n: usize) {
+    if let Ok(mut run) = RUN.lock() {
+        run.breathed.insert(n);
+    }
+    if let Ok(mut s) = SURFACE.lock() {
+        *s = None;
+    }
+}
+
+/// A stall the act saw for itself (the reactive surfacing inside a planned
+/// build, bot-pathfinding 9.7).
+pub fn fail(detector: Detector, expected: String, observed: String, cause: String) {
+    if let Ok(mut run) = RUN.lock()
+        && run.goal.is_some()
+        && run.stall.is_none()
+    {
+        let step = run.at.0;
+        let act = run
+            .plan
+            .as_ref()
+            .and_then(|p| p.steps.iter().find(|s| s.n == step))
+            .map_or_else(|| "none".to_string(), |s| describe(&s.act));
+        let d = Diagnosis {
+            step,
+            act,
+            detector,
+            expected,
+            observed,
+            cause,
+        };
+        stall(&mut run, d);
+    }
+}
 
 /// The dry run's stand for the step in hand: where the act walks, by the
 /// planned route, before it strikes.
@@ -204,6 +249,16 @@ fn set_next(next: Option<(Vec3, bool)>) {
 /// (`construction`).
 type Aimed = (u64, &'static str, Option<&'static str>);
 static AIMED: Mutex<Option<Aimed>> = Mutex::new(None);
+
+/// The plan's piece in hand, by id (bot-pathfinding 9.6).
+static NEXT_PIECE: Mutex<Option<u64>> = Mutex::new(None);
+
+/// Whether F aims the plan's piece in hand, with no refusal.
+pub fn aimed_is_planned() -> bool {
+    let want = NEXT_PIECE.lock().ok().and_then(|n| *n);
+    let seen = AIMED.lock().ok().and_then(|a| *a);
+    matches!((want, seen), (Some(w), Some((p, _, None))) if w == p)
+}
 
 pub fn saw_target(t: Option<Aimed>) {
     if let Ok(mut x) = AIMED.lock() {
@@ -382,6 +437,22 @@ pub fn plan_and_watch(
                         (Some(a), Some(b)) => a.angle_between(b) * pbd_app::planet::planet_radius(),
                         _ => f32::MAX,
                     };
+                // A piece's strike: its strokes on the beat, with the slowest
+                // striker the job may hold (the breath's sums err long).
+                let strike_s = |p: &pbd_core::building::Piece| {
+                    use pbd_core::building::hammer::Striker;
+                    let strokes = [
+                        Striker::Mallet,
+                        Striker::Stone,
+                        Striker::Bronze,
+                        Striker::Iron,
+                    ]
+                    .into_iter()
+                    .map(|st| data.tun.strokes_for(p, st))
+                    .max()
+                    .unwrap_or(1);
+                    data.tun.first_stroke_s + strokes as f32 * data.tun.stroke_s
+                };
                 let world = pbd_core::bot_plan::dry::World {
                     solid: &solid,
                     water: &water,
@@ -389,6 +460,8 @@ pub fn plan_and_watch(
                     across_m: &across,
                     reach_m: data.tun.reach_m,
                     pieces: &blocks,
+                    breath_s: pbd_app::survival::rules().breath.under_s,
+                    strike_s: &strike_s,
                 };
                 // The climbs out of the basin, planned as steps, then the
                 // whole plan checked.
@@ -400,6 +473,15 @@ pub fn plan_and_watch(
                     &world,
                 );
                 info!("BOT_PLAN {stairs} scaffold stairs planned");
+                // The breaths, after the climbs: they read the stands.
+                let breaths = pbd_core::bot_plan::dry::plan_breaths(
+                    &mut plan,
+                    &pieces,
+                    &builds.pieces,
+                    None,
+                    &world,
+                );
+                info!("BOT_PLAN {breaths} breaths planned");
                 run.stands =
                     pbd_core::bot_plan::dry::stands(&plan, &pieces, &builds.pieces, None, &world);
                 pbd_core::bot_plan::dry::dry_run(&plan, &pieces, &builds.pieces, None, &world)
@@ -530,6 +612,28 @@ pub fn plan_and_watch(
         return;
     }
     set_scaffold(None);
+    // A planned breath before the next piece, not yet taken.
+    let before = &plan.steps[..first_piece.unwrap_or(plan.steps.len())];
+    let breath = before
+        .iter()
+        .rev()
+        .take_while(|s| !matches!(s.act, Act::Dig { .. } | Act::Build { .. }))
+        .find(|s| matches!(s.act, Act::Surface { .. }) && !run.breathed.contains(&s.n));
+    if let Some(step) = breath
+        && let Act::Surface { cell, layer } = step.act
+    {
+        if let Ok(mut sf) = SURFACE.lock() {
+            *sf = Some((cell, layer, step.n));
+        }
+        set_next(None);
+        if run.at.0 != step.n {
+            run.at = (step.n, now);
+        }
+        return;
+    }
+    if let Ok(mut sf) = SURFACE.lock() {
+        *sf = None;
+    }
     let piece_steps: Vec<_> = plan
         .steps
         .iter()
@@ -546,6 +650,9 @@ pub fn plan_and_watch(
         return;
     };
     let (step, next_piece) = piece_steps[next];
+    if let Ok(mut n) = NEXT_PIECE.lock() {
+        *n = Some(next_piece);
+    }
     // The tick the act walks to and strikes: this piece, by its own place.
     let dug = matches!(step.act, Act::Dig { .. });
     let piece = pieces.iter().find(|p| p.id() == next_piece);

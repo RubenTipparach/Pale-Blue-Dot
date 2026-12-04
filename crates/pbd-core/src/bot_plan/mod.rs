@@ -74,6 +74,10 @@ pub enum Act {
     /// stand on `cell` at `from` and pillar `blocks` of dirt under the
     /// feet, ending on top at `from + blocks`. Scaffolding inside a site.
     Scaffold { cell: u32, from: u16, blocks: u32 },
+    /// Swim up from `cell`/`layer` to the air, breathe until the breath is
+    /// full, and swim back (bot-pathfinding 9.7): planned where the work
+    /// under water would run past the breath.
+    Surface { cell: u32, layer: u16 },
     /// Strike a piece up with its tool.
     Build {
         piece: u64,
@@ -156,6 +160,9 @@ pub fn describe(act: &Act) -> String {
             from: Some(from),
         } => format!("reach {cell}/{layer} from {from}/{layer}"),
         Act::Dig { piece, cell, layer } => format!("dig {cell}/{layer} (piece {piece:x})"),
+        Act::Surface { cell, layer } => {
+            format!("surface from {cell}/{layer}, breathe, and return")
+        }
         Act::Scaffold { cell, from, blocks } => format!(
             "place scaffold dirt at {cell}/{from} x{blocks}, climb to {}",
             u32::from(*from) + blocks

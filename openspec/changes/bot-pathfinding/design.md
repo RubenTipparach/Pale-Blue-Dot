@@ -523,3 +523,36 @@ found the bot off its stand and the progress check fired.
 Fix: at the plan's stand, what the `site` act asks for is kept to the
 look, F and the work stroke (`strike_only`): the plan says where the bot
 is when it strikes, and nothing else moves it there.
+
+### 9.6 Build strikes the plan's piece itself (2026-12-04)
+
+With 9.5 the bot stood still at its stand and never pressed F: the older
+`site` act chose its own target (it aimed the seaward bank, a later stage)
+and, without its walk, never lined up. `site` is out of `Build` now. At
+the stand the act looks at the planned piece's reference point
+(`build_mode::reference`, the point F's aim scores against), and:
+- a dig piece: the pickaxe in hand (a `Hand` act first if not), then the
+  work stroke at its block (the dig guard allows only that block);
+- any other piece: F held only while F names the planned piece with no
+  refusal (`bot_build::aimed_is_planned`). F naming another piece is the
+  watch's prompt-mismatch stall, which names both pieces.
+
+### 9.7 Breaths are planned (2026-12-04)
+
+The stand on the flooded floor is 7 layers under; after 20 s the bot's
+reactive surfacing took it off its stand. The plan now carries the breath:
+- `World` knows the breath (`survival.ron` `breath.under_s`, 30 s) and each
+  piece's strike time (its strokes on the beat, the slowest striker).
+- `dry::plan_breaths` walks the stands in order, adding the seconds under
+  water: the swim between stands (0.8 s a block), 1 s to aim, the strike.
+  Before a piece whose work would run past the breath less 8 s, it inserts
+  `Act::Surface { cell, layer }` from the stand the bot is at; the count
+  starts again from the surface, less the swim down.
+- The act carries it out: straight up (Space, no W) until the eye is out,
+  then held at the top for the refill (`breath.refill_s` + 1 s), then on to
+  the next stand by the planned route.
+- The reactive surfacing does not fire in a planned build before the
+  breath is nearly out (`under_s` - 3 s); if it does, it is a stall with
+  its cause ("the dry run's breath sums missed this stretch"), and the body
+  still comes up.
+- Test: `breaths_are_planned_when_the_work_under_water_runs_past_the_breath`.

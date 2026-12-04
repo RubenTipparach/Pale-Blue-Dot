@@ -4300,7 +4300,24 @@ impl Bot {
         } else {
             self.under_s = 0.0;
         }
-        if self.under_s > SURFACE_AFTER_S && !stays_under {
+        // A planned build plans its breaths (bot-pathfinding 9.7): the
+        // reactive surfacing never fires inside one, and doing so anyway is
+        // a stall, said with its cause; the body still comes up for air.
+        let planned = matches!(act, Some(file::Act::Build(_)));
+        let after = if planned {
+            pbd_app::survival::rules().breath.under_s - 3.0
+        } else {
+            SURFACE_AFTER_S
+        };
+        if planned && self.under_s > after && self.surfacing_s <= 0.0 {
+            super::bot_build::fail(
+                pbd_core::bot_plan::stuck::Detector::NoProgress,
+                "the plan's own breaths keep the bot in air".into(),
+                format!("under water {:.0} s with no planned breath", self.under_s),
+                "the dry run's breath sums missed this stretch under water".into(),
+            );
+        }
+        if self.under_s > after && !stays_under {
             if self.surfacing_s <= 0.0 {
                 info!("showcase: under water {SURFACE_AFTER_S:.0} s; up for air");
             }

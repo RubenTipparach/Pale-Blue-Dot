@@ -35,6 +35,11 @@ pub struct World<'a> {
     pub reach_m: f32,
     /// The built pieces, as the walk meets them.
     pub pieces: &'a PieceBlocks,
+    /// How long the breath lasts under water, s (`survival.ron`
+    /// `breath.under_s`); 0 where no plan needs it (a walk's route).
+    pub breath_s: f32,
+    /// How long striking a piece takes, s (its strokes on the beat).
+    pub strike_s: &'a dyn Fn(&Piece) -> f32,
 }
 
 /// The built pieces as the route model meets them (bot-pathfinding 9): the
@@ -538,6 +543,101 @@ pub fn dry_run(
     pass(plan, pieces, built, start, world).0
 }
 
+/// Seconds kept in hand under the breath (bot-pathfinding 9.7).
+pub const BREATH_MARGIN_S: f32 = 8.0;
+/// Seconds a block of the walk or swim takes, for the breath's sums.
+const BLOCK_S: f32 = 0.8;
+/// Seconds to line the aim up on a piece before the first stroke.
+const AIM_S: f32 = 1.0;
+
+/// Plan the breaths (bot-pathfinding 9.7): walking the plan's stands in
+/// order, the seconds under water add up (the swim between stands, the aim
+/// and the strike); before a piece whose work would run past the breath less
+/// [`BREATH_MARGIN_S`], a `Surface` step from the stand the bot is at is
+/// inserted, and the count starts again from the surface. Returns how many.
+pub fn plan_breaths(
+    plan: &mut Plan,
+    pieces: &[Piece],
+    built: &BTreeMap<u64, Piece>,
+    start: Option<Block>,
+    world: &World,
+) -> usize {
+    if world.breath_s <= 0.0 {
+        return 0;
+    }
+    let budget = world.breath_s - BREATH_MARGIN_S;
+    let stands = stands(plan, pieces, built, start, world);
+    let by_id: BTreeMap<u64, &Piece> = pieces.iter().map(|p| (p.id(), p)).collect();
+    let under = |(c, l): Block| (world.water)((c, l + 1));
+    // Layers of water over a stand: the swim from the air to it.
+    let depth = |(c, l): Block| {
+        let mut d = 0u16;
+        while (world.water)((c, l + 1 + d)) && d < 64 {
+            d += 1;
+        }
+        d
+    };
+    let mut inserts: Vec<(usize, Act)> = Vec::new();
+    let mut air = budget;
+    let mut last: Option<Block> = start;
+    for (i, s) in plan.steps.iter().enumerate() {
+        let piece = match s.act {
+            Act::Dig { piece, .. } | Act::Build { piece, .. } => piece,
+            _ => continue,
+        };
+        let Some(&b) = stands.get(&s.n) else { continue };
+        if !under(b) {
+            air = budget;
+            last = Some(b);
+            continue;
+        }
+        let work = AIM_S + by_id.get(&piece).map_or(0.0, |p| (world.strike_s)(p));
+        let swim = match last {
+            Some(from) if under(from) => {
+                walk_path(world, from, b, &[from.0, b.0], 2).map_or(10.0, |p| p.len() as f32)
+                    * BLOCK_S
+            }
+            _ => f32::from(depth(b)) * BLOCK_S,
+        };
+        if swim + work > air {
+            // Up from where the bot is (the last stand, or this one), then
+            // back down to this stand.
+            let from = last.filter(|f| under(*f)).unwrap_or(b);
+            let at = if i > 0 && matches!(plan.steps[i - 1].act, Act::Reach { .. }) {
+                i - 1
+            } else {
+                i
+            };
+            inserts.push((
+                at,
+                Act::Surface {
+                    cell: from.0,
+                    layer: from.1,
+                },
+            ));
+            air = budget - f32::from(depth(b)) * BLOCK_S - work;
+        } else {
+            air -= swim + work;
+        }
+        last = Some(b);
+    }
+    let n = inserts.len();
+    for (at, act) in inserts.into_iter().rev() {
+        plan.steps.insert(
+            at,
+            super::Step {
+                n: 0,
+                act,
+                expect: super::Expect::default(),
+            },
+        );
+    }
+    for (k, s) in plan.steps.iter_mut().enumerate() {
+        s.n = k + 1;
+    }
+    n
+}
+
 /// Plan the climbs out of pits: for each step the walk cannot reach from a
 /// lower floor, one scaffold stair (heights 1, 2 .. n on a line of floor
 /// cells leading to the wall under the stand), inserted before it and
@@ -761,6 +861,8 @@ mod stand_clear_tests {
             across_m: &across,
             reach_m: 4.5,
             pieces: &PieceBlocks::default(),
+            breath_s: 0.0,
+            strike_s: &|_| 0.0,
         };
         // A floor whose block is layer 5, the layer a walker stands in on
         // the ground; then a second floor over it.
@@ -826,6 +928,8 @@ mod stand_clear_tests {
             across_m: &across,
             reach_m: 4.5,
             pieces,
+            breath_s: 0.0,
+            strike_s: &|_| 0.0,
         };
         assert!(walk_path(&world(&none), (0, 5), (5, 5), &[0], 9).is_some());
         assert!(walk_path(&world(&built), (0, 5), (5, 5), &[0], 9).is_none());
@@ -873,6 +977,8 @@ mod stand_clear_tests {
             across_m: &across,
             reach_m: 4.5,
             pieces: &pieces,
+            breath_s: 0.0,
+            strike_s: &|_| 0.0,
         };
         let down = walk_path(&world, (5, 10), (3, 5), &[5], 9).expect("a way down");
         assert!(down.contains(&(4, 10)), "onto the surface first: {down:?}");
@@ -903,6 +1009,8 @@ mod stand_clear_tests {
             across_m: &across,
             reach_m: 4.5,
             pieces: &pieces,
+            breath_s: 0.0,
+            strike_s: &|_| 0.0,
         };
         // Over the basin's edge cell: stands at 3/10 (on the water) and
         // 5/10 (the rim) both reach it.
@@ -947,5 +1055,66 @@ mod stand_clear_tests {
         assert!(!guard.may_dig((10, 139)), "under the dig: the floor's bed");
         assert!(!guard.may_dig((11, 144)), "the bank cell by the dock wall");
         assert!(guard.may_dig((50, 144)), "off the site");
+    }
+
+    /// bot-pathfinding 9.7: strikes on the flooded floor that add up past
+    /// the breath get a planned surface before the piece that would run
+    /// over, and none while the work fits.
+    #[test]
+    fn breaths_are_planned_when_the_work_under_water_runs_past_the_breath() {
+        let (solid, water, neighbours, across) = basin();
+        let pieces_none = PieceBlocks::default();
+        // Three floor pieces in the basin, each struck from its own cell's
+        // floor at layer 5 (5 layers of water over it).
+        let floors: Vec<Piece> = (1..=3)
+            .map(|c| Piece::new("timber", Shape::Floor { cell: c, layer: 7 }))
+            .collect();
+        let plan = |pieces: &[Piece]| Plan {
+            goal: "test".into(),
+            steps: pieces
+                .iter()
+                .enumerate()
+                .map(|(i, p)| build(i + 1, p))
+                .collect(),
+            needs: BTreeMap::new(),
+            tools: BTreeSet::new(),
+        };
+        let world = |strike: &'static dyn Fn(&Piece) -> f32| World {
+            solid: &solid,
+            water: &water,
+            neighbours: &neighbours,
+            across_m: &across,
+            reach_m: 3.0,
+            pieces: &pieces_none,
+            breath_s: 30.0,
+            strike_s: strike,
+        };
+        let mut quick = plan(&floors);
+        assert_eq!(
+            plan_breaths(
+                &mut quick,
+                &floors,
+                &BTreeMap::new(),
+                Some((2, 5)),
+                &world(&|_| 2.0)
+            ),
+            0
+        );
+        let mut slow = plan(&floors);
+        let n = plan_breaths(
+            &mut slow,
+            &floors,
+            &BTreeMap::new(),
+            Some((2, 5)),
+            &world(&|_| 9.0),
+        );
+        assert!(n >= 1, "{:?}", slow.lines());
+        assert!(
+            slow.steps
+                .iter()
+                .any(|s| matches!(s.act, Act::Surface { .. }))
+        );
+        // Numbered again from 1.
+        assert!(slow.steps.iter().enumerate().all(|(k, s)| s.n == k + 1));
     }
 }

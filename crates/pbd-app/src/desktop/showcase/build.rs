@@ -5,7 +5,7 @@
 //! F) until every planned piece stands. A stall the plan did not predict
 //! ends the act as a failure carrying its diagnosis: never a silent retry.
 
-use super::{Bot, Intent, Sight, Status, planet_radius, site, tangent, think};
+use super::{Bot, Intent, Sight, Status, planet_radius, tangent, think};
 use crate::desktop::bot_build::RUN;
 
 pub(super) fn act(bot: &mut Bot, goal: &str, s: &Sight, out: &mut Intent) -> Status {
@@ -54,6 +54,32 @@ pub(super) fn act(bot: &mut Bot, goal: &str, s: &Sight, out: &mut Intent) -> Sta
         }
         return Status::Running;
     }
+    // A planned breath (bot-pathfinding 9.7): straight up to the air,
+    // breathe until the breath is full, then on to the next stand.
+    if let Some((_, _, step)) = crate::desktop::bot_build::plan_surface() {
+        static OUT_SINCE: std::sync::Mutex<Option<(usize, f32)>> = std::sync::Mutex::new(None);
+        let mut since = OUT_SINCE.lock().unwrap_or_else(|e| e.into_inner());
+        if super::eye_wet(s) {
+            *since = None;
+            out.held.insert(bevy::prelude::KeyCode::Space);
+            return Status::Running;
+        }
+        let t0 = match *since {
+            Some((n, t)) if n == step => t,
+            _ => {
+                think::note(format!("step {step}: breathing"));
+                *since = Some((step, s.now));
+                s.now
+            }
+        };
+        // Held at the top so the body stays out while the breath refills.
+        out.held.insert(bevy::prelude::KeyCode::Space);
+        if s.now - t0 > pbd_app::survival::rules().breath.refill_s + 1.0 {
+            *since = None;
+            crate::desktop::bot_build::surfaced(step);
+        }
+        return Status::Running;
+    }
     // The dry run's stand for the step: walked to by the planned route,
     // block by block, before the strike.
     let stand = crate::desktop::bot_build::plan_stand_block();
@@ -62,34 +88,44 @@ pub(super) fn act(bot: &mut Bot, goal: &str, s: &Sight, out: &mut Intent) -> Sta
     {
         return st;
     }
-    let status = site(bot, f32::MAX, s, out);
-    // At the plan's stand the strike only looks and presses F: the site
-    // act's own walking and jumping moved the bot off its stand (in the
-    // basin it swam the body back up a layer each time; bot-pathfinding 9.5).
-    if stand.is_some() {
-        strike_only(out);
+    // At the stand, the plan's own strike (bot-pathfinding 9.6): look at
+    // the planned piece's reference point, check that F names that piece,
+    // and strike it. The older site act is not used in a planned build.
+    let Some(stand) = stand else {
+        return Status::Running;
+    };
+    let _ = stand;
+    crate::desktop::bot_build::at_stand(true);
+    let Some((at, dug)) = crate::desktop::bot_build::plan_next() else {
+        return Status::Running;
+    };
+    let lined_up = bot.aim_at(s, out, at);
+    if dug {
+        // A dig piece is struck out with the pick, at its own block.
+        let want = super::tool_named("pickaxe").flatten();
+        if s.tools.held() != want {
+            if !bot
+                .injected
+                .iter()
+                .any(|a| matches!(a, super::file::Act::Hand(_)))
+            {
+                bot.injected
+                    .push_front(super::file::Act::Hand("pickaxe".into()));
+                bot.injected_started = false;
+            }
+            return Status::Running;
+        }
+        if lined_up {
+            out.lmb = true;
+        }
+        return Status::Running;
     }
-    match status {
-        // The site act stops when the game ticks no piece near; the plan
-        // decides when the job is done.
-        Status::Done => Status::Running,
-        other => other,
+    // F must name the planned piece; the watch's reach detector stalls with
+    // both pieces when it names another (`bot_build`, design 4.0b).
+    if lined_up && crate::desktop::bot_build::aimed_is_planned() {
+        out.held.insert(bevy::prelude::KeyCode::KeyF);
     }
-}
-
-/// Keep only the look, F and the work stroke: no walking, no jumping.
-fn strike_only(out: &mut Intent) {
-    use bevy::prelude::KeyCode;
-    for k in [
-        KeyCode::KeyW,
-        KeyCode::KeyA,
-        KeyCode::KeyS,
-        KeyCode::KeyD,
-        KeyCode::Space,
-    ] {
-        out.held.remove(&k);
-    }
-    out.taps.retain(|k| *k != KeyCode::Space);
+    Status::Running
 }
 
 /// The bot's feet as a block: its cell and layer.
@@ -177,6 +213,8 @@ fn follow(
             across_m: &across,
             reach_m: 4.0,
             pieces: &pieces,
+            breath_s: 0.0,
+            strike_s: &|_| 0.0,
         };
         match pbd_core::bot_plan::dry::walk_path(&world, here, stand, &[], 12) {
             Some(path) => {
