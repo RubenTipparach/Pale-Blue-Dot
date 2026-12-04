@@ -2710,6 +2710,11 @@ pub fn run(args: &[String]) {
             scene::center_stars
                 .after(intro::settle)
                 .before(bevy::transform::TransformSystems::Propagate),
+            // the stars in the cutscene's turn, after it places the camera
+            // (`intro-cutscene` design 39)
+            intro::turn_stars
+                .after(intro::settle)
+                .before(bevy::transform::TransformSystems::Propagate),
             intro::lights
                 .after(talk::talk_light)
                 .before(pbd_app::carried_light::gather),

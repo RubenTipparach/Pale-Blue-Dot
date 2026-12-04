@@ -1871,3 +1871,82 @@ pub fn stage_sound(
         colour.0 = Color::WHITE.with_alpha(white as f32);
     }
 }
+
+/// The turn the star field takes while the cutscene places the camera
+/// (design 39): the one everything round the camera is turned by,
+/// `Now::turn`, the visited world's frame during a visit and the sky's
+/// otherwise, so a star stands at its system direction from the camera
+/// whichever frame the camera is placed in.
+pub fn star_turn(now: &super::intro_worlds::Now) -> Quat {
+    now.turn.as_quat()
+}
+
+/// Turn the star field as the cutscene's camera is turned, after it is
+/// placed this frame (`scene::turn_stars` turns it by the sky clock, which
+/// is right for play and over home, and wrong in a visited world's frame:
+/// the snap at every visit's edge, design 39).
+pub fn turn_stars(now: Res<IntroNow>, mut stars: Query<&mut Transform, With<super::scene::Stars>>) {
+    let Some(now) = now.0.as_ref() else {
+        return;
+    };
+    for mut transform in &mut stars {
+        transform.rotation = star_turn(now);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::intro_worlds::Now;
+    use super::*;
+    use pbd_core::intro::{Place, looking};
+
+    fn now(turn: DQuat, look: DQuat, visit: Option<usize>) -> Now {
+        Now {
+            parked: true,
+            visit,
+            cam: Place {
+                sys: 0,
+                p: DVec3::new(0.0, 9e6, 0.0),
+            },
+            cam_render: Vec3::ZERO,
+            cam_rot: (turn * look).as_quat(),
+            turn,
+            v: 0.0,
+        }
+    }
+
+    /// A star's direction as the camera sees it, with the field turned by
+    /// `field`.
+    fn seen(now: &Now, field: Quat, star: Vec3) -> Vec3 {
+        now.cam_rot.inverse() * (field * star)
+    }
+
+    /// The camera is placed in a visited world's frame and then in home's
+    /// as the visit ends (`intro::place`), the same route look on both
+    /// sides. With the field turned by the cutscene's turn a star does not
+    /// move on screen across the edge; turned by the sky's alone (the old
+    /// way) it jumps by the angle between the two frames.
+    #[test]
+    fn the_stars_hold_still_across_a_visit_edge() {
+        let home = DQuat::from_euler(EulerRot::YXZ, 0.4, -0.2, 0.1);
+        let world = DQuat::from_euler(EulerRot::YXZ, 2.1, 0.9, -0.6);
+        let look = looking(DVec3::new(0.3, -0.5, -1.0), DVec3::Y);
+        let (inside, outside) = (now(world, look, Some(3)), now(home, look, None));
+        let stars = [Vec3::X, Vec3::Y, Vec3::Z, Vec3::new(0.6, -0.48, 0.64)];
+        for star in stars {
+            let (a, b) = (
+                seen(&inside, star_turn(&inside), star),
+                seen(&outside, star_turn(&outside), star),
+            );
+            assert!(
+                a.angle_between(b).to_degrees() < 0.01,
+                "a star moves {:.3} degrees on screen at the edge",
+                a.angle_between(b).to_degrees()
+            );
+        }
+        // the old field, the sky's turn (home's) on both sides, jumps
+        let sky = home.as_quat();
+        let jump = seen(&inside, sky, Vec3::X).angle_between(seen(&outside, sky, Vec3::X));
+        assert!(jump.to_degrees() > 10.0, "the old way jumps {jump}");
+    }
+}

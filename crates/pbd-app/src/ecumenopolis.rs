@@ -54,13 +54,9 @@ const BAKED_CELL_M: f32 = 2.833;
 /// (`city_night_field`): its brightness, its points' spacing, m, and the
 /// distance from the eye it is gone within, m.
 pub const FAR_FIELD: [f32; 3] = [0.035, 6.0, SHOWN_M * 0.75];
-/// How brightly the lit windows burn at night (the `_glow` maps' gain).
+/// How brightly the lit windows burn at night (the `_glow` maps' gain), on
+/// every tier alike (`intro-cutscene` design 39).
 const GLOW: f32 = 0.7;
-/// The far silhouettes' albedo, a share of the near towers' (sRGB), and
-/// their windows' gain at night: a far chunk's glow map, averaged down its
-/// mip chain to a wash, would otherwise burn as a pale sheet.
-const FAR_SHADE: f32 = 0.32;
-const FAR_GLOW: f32 = 0.07;
 
 #[derive(serde::Deserialize)]
 struct PropRow {
@@ -157,7 +153,8 @@ pub struct City {
     avenue: Avenue,
     lattice: Option<Lattice>,
     parts: Option<Arc<Parts>>,
-    materials: BTreeMap<(String, bool), Handle<StandardMaterial>>,
+    /// A texture's one material, shared by the near and the far tiers.
+    materials: BTreeMap<String, Handle<StandardMaterial>>,
     shown: BTreeMap<Key, Entity>,
     cutting: Vec<(Key, Task<Option<Cut>>)>,
     /// The far city's chunks standing and being laid (design 28).
@@ -444,37 +441,38 @@ fn viewer(world: &mut World) -> Option<Vec3> {
         .map(|(_, at)| (at.translation().as_dvec3() - centre).as_vec3())
 }
 
-/// A texture's shared material: its albedo, and its `_glow` twin as the
-/// emissive the field-lit pass burns at night. The far silhouettes' own
-/// (design 29, the owner: "distant buildings should be darker not
-/// brighter"): their albedo darkened by [`FAR_SHADE`] and their windows at
-/// [`FAR_GLOW`], so they recede into the haze by day and stand as dark
-/// masses with sparse lights by night.
-fn material(world: &mut World, texture: &str, far: bool) -> Handle<StandardMaterial> {
-    let key = (texture.to_string(), far);
-    if let Some(h) = world.resource::<City>().materials.get(&key) {
+/// What a texture's material is lit as: white albedo, and its windows at
+/// [`GLOW`] (none on roofs and decks). The same on every tier, near or far
+/// (`intro-cutscene` design 39, the owner: "I would rather all LODs just use
+/// the same damn texture so they always have the same brightness"): only
+/// real light (the sun, the field light, the haze) differs with distance.
+fn look_of(texture: &str) -> (Color, Option<LinearRgba>) {
+    let glows = !matches!(texture, "metro_roof" | "metro_deck");
+    (
+        Color::WHITE,
+        glows.then(|| LinearRgba::rgb(GLOW, GLOW, GLOW)),
+    )
+}
+
+/// A texture's one material, shared by the near chunks and the far
+/// silhouettes: its albedo, and its `_glow` twin as the emissive the
+/// field-lit pass burns at night ([`look_of`]).
+fn material(world: &mut World, texture: &str) -> Handle<StandardMaterial> {
+    if let Some(h) = world.resource::<City>().materials.get(texture) {
         return h.clone();
     }
+    let (albedo, glow_gain) = look_of(texture);
     // with mip chains: nearest up close, averaged far off (design 28)
     let base = crate::mips::load(world, format!("textures/settlement/{texture}.png"));
-    let glows = !matches!(texture, "metro_roof" | "metro_deck");
-    let glow =
-        glows.then(|| crate::mips::load(world, format!("textures/settlement/{texture}_glow.png")));
+    let glow = glow_gain
+        .is_some()
+        .then(|| crate::mips::load(world, format!("textures/settlement/{texture}_glow.png")));
     let handle = world
         .resource_mut::<Assets<StandardMaterial>>()
         .add(StandardMaterial {
-            base_color: if far {
-                Color::srgb(FAR_SHADE, FAR_SHADE, FAR_SHADE)
-            } else {
-                Color::WHITE
-            },
+            base_color: albedo,
             base_color_texture: Some(base),
-            emissive: if glows {
-                let g = if far { FAR_GLOW } else { GLOW };
-                LinearRgba::rgb(g, g, g)
-            } else {
-                LinearRgba::BLACK
-            },
+            emissive: glow_gain.unwrap_or(LinearRgba::BLACK),
             emissive_texture: glow,
             perceptual_roughness: 0.9,
             ..default()
@@ -482,11 +480,14 @@ fn material(world: &mut World, texture: &str, far: bool) -> Handle<StandardMater
     world
         .resource_mut::<City>()
         .materials
-        .insert(key, handle.clone());
+        .insert(texture.to_string(), handle.clone());
     handle
 }
 
-fn spawn_chunk(world: &mut World, cut: Cut, swapping: bool, far: bool) -> Entity {
+/// A chunk's meshes under one root, near or far alike: each texture's one
+/// material ([`material`]), so a tower is drawn the same whichever tier it
+/// is in (design 39).
+fn spawn_chunk(world: &mut World, cut: Cut, swapping: bool) -> Entity {
     let frame = world
         .get_resource::<PlanetRenderFrame>()
         .map_or(Vec3::ZERO, |f| f.center.as_vec3());
@@ -507,12 +508,6 @@ fn spawn_chunk(world: &mut World, cut: Cut, swapping: bool, far: bool) -> Entity
             Visibility::default(),
         ))
         .id();
-    // the near towers dim with distance to the far tier's level (design 29)
-    if !far {
-        world
-            .entity_mut(root)
-            .insert(crate::field_light::DimsWithDistance);
-    }
     let at = cut.centre * planet_radius();
     for (texture, buf) in cut.bufs {
         if buf.indices.is_empty() {
@@ -527,7 +522,7 @@ fn spawn_chunk(world: &mut World, cut: Cut, swapping: bool, far: bool) -> Entity
         mesh.insert_attribute(Mesh::ATTRIBUTE_UV_0, buf.uvs);
         mesh.insert_indices(Indices::U32(buf.indices));
         let mesh = world.resource_mut::<Assets<Mesh>>().add(mesh);
-        let material = material(world, &texture, far);
+        let material = material(world, &texture);
         let child = world
             .spawn((
                 Mesh3d(mesh),
@@ -674,7 +669,7 @@ pub fn sync(world: &mut World) {
                 city.far_shown.remove(&key)
             }
         };
-        let root = spawn_chunk(world, cut, over.is_some(), far);
+        let root = spawn_chunk(world, cut, over.is_some());
         let mut city = world.resource_mut::<City>();
         if far {
             city.far_shown.insert(key, root);
@@ -997,5 +992,29 @@ mod tests {
                 assert!(face.dot(Vec3::from(walls.normals[t[0] as usize])) > 0.0);
             }
         }
+    }
+
+    /// Every tier wears a texture's one look (design 39): white albedo and
+    /// the windows at `GLOW` for every wall texture the near buildings or
+    /// the far silhouettes draw with, none on roofs and decks. A tower is
+    /// the same brightness whichever tier draws it; nothing dims it by its
+    /// distance (no `DimsWithDistance` row, no far shade).
+    #[test]
+    fn every_tier_wears_the_same_material() {
+        let rows: Vec<PropRow> = ron::from_str(PROPS_RON).expect("the props table");
+        let mut textures: Vec<&str> = rows.iter().map(|r| r.texture.as_str()).collect();
+        // the far silhouettes' own (`cut_chunk`)
+        textures.extend(["metro_hab", "metro_glass", "metro_roof"]);
+        for texture in textures {
+            let (albedo, glow) = look_of(texture);
+            assert_eq!(albedo, Color::WHITE, "{texture}");
+            match texture {
+                "metro_roof" | "metro_deck" => assert!(glow.is_none(), "{texture}"),
+                _ => assert_eq!(glow, Some(LinearRgba::rgb(GLOW, GLOW, GLOW)), "{texture}"),
+            }
+        }
+        let shader = include_str!("../../../assets/shaders/field_lit.wgsl");
+        assert!(!shader.contains("CITY_DIM"), "no city dimming by distance");
+        assert!(!shader.contains("CITY_FAR_SHADE"), "no far shade");
     }
 }

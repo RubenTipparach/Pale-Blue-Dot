@@ -50,16 +50,6 @@ pub struct OwnLights;
 #[derive(Component, Default, Clone, Copy)]
 pub struct RunningLights;
 
-/// Put beside [`GlowsAtNight`] on a root whose meshes dim with their
-/// distance from the eye (`intro-cutscene` design 29, Metropoline's near
-/// towers: "buildings closer should be bright, and fade out in brightness"):
-/// a lighting falloff, drawn only, steady over the distance, reaching the far
-/// silhouettes' level at the near reach's edge (`field_lit.wgsl`'s
-/// `CITY_DIM_*`, `ecumenopolis::FAR_SHADE` and `FAR_GLOW`), so the hand-over
-/// to the far tier shows no line. Its row's `look.w` is 2.
-#[derive(Component, Default, Clone, Copy)]
-pub struct DimsWithDistance;
-
 /// Put beside [`LitLikeTerrain`] on a root that stands in orbit, over a
 /// world's air (`intro-cutscene` design 28: Solaria's garden rings). By day
 /// its shade is lit by the sky's light as it is from all round, in the
@@ -818,7 +808,6 @@ fn take_the_field(
     roots: Query<(), With<LitByField>>,
     terrain_like: Query<(), With<LitLikeTerrain>>,
     glows: Query<(), With<GlowsAtNight>>,
-    dims: Query<(), With<DimsWithDistance>>,
     in_orbit: Query<(), With<InOrbit>>,
     aloft: Query<(), With<Aloft>>,
     own: Query<(), With<OwnLights>>,
@@ -857,9 +846,6 @@ fn take_the_field(
         let glows_at_night = std::iter::once(entity)
             .chain(parents.iter_ancestors(entity))
             .any(|at| glows.contains(at));
-        let dims_with_distance = std::iter::once(entity)
-            .chain(parents.iter_ancestors(entity))
-            .any(|at| dims.contains(at));
         let orbit = std::iter::once(entity)
             .chain(parents.iter_ancestors(entity))
             .any(|at| in_orbit.contains(at));
@@ -897,11 +883,7 @@ fn take_the_field(
                     if like_terrain { 1.0 } else { 0.0 },
                     1.0,
                     0.0,
-                    match (glows_at_night, dims_with_distance) {
-                        (_, true) => 2.0,
-                        (true, false) => 1.0,
-                        (false, false) => 0.0,
-                    },
+                    if glows_at_night { 1.0 } else { 0.0 },
                 ),
                 lights: Vec4::new(
                     first as f32,
