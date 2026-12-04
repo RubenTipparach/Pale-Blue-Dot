@@ -44,7 +44,7 @@
 
   // ---------------------------------------------------------------- the pieces
   const SY = 3.3;                               // the shafts' height, a layer above the rise
-  const BOX = 1.04;                             // a gearbox's reach from its cell's centre: its shafts start here
+  const BOX = 1.16;                             // a gearbox's reach from its cell's centre: its shafts start here
   const RY = 0.88;                              // its bearing yokes, from the centre
   const SR = 0.12;                              // a shaft's radius
   const dirOf = (a, b) => { const dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz); return [dx / L, dz / L]; };
@@ -118,31 +118,39 @@
     S.solids.push({ tags: ["trestle:" + x.toFixed(1)], a: V3(x - p[0] * 0.4, top - 0.06, z - p[1] * 0.4), b: V3(x + p[0] * 0.4, top - 0.06, z + p[1] * 0.4), r: 0.07 });
     S.solids.push({ tags: ["trestle:" + x.toFixed(1), tag], a: V3(x - p[0] * 0.18, top - 0.08, z - p[1] * 0.18), b: V3(x + p[0] * 0.18, top - 0.08, z + p[1] * 0.18), r: 0.08 });
   }
-  // A gearbox (design 15.3, the owner's "gears arranged in a hexagon pattern"): built round its hex cell.
-  // A crown wheel lies flat in the middle on an upright axle; round its rim a pinion faces each side that has
-  // a shaft, on a stub axle out through that side. The frame is low and open: a hexagonal ring of six beams
-  // at shaft height (a beam with a shaft has a bearing hole for its stub axle), six corner posts, and a sole
-  // under the crown that holds its axle. Nothing over the gears.
-  // sides: [[o ([x, z] outward), line tag]...]; low: the sole's depth under the shafts' axis
-  function hexFrame(S, x, z, sides, g0, low, tag) {
+  // A gearbox (design 15.3): the owner's "gears arranged in a hexagon pattern", in the frame he liked
+  // ("This structure made sense"): a hexagonal tower of six corner posts from the ground to a boarded lid
+  // under a shingle cap, a boarded deck on the posts below the shafts, open on every side. On the deck the
+  // crown wheel's axle stands in a step bearing; round the crown, a pinion on each side that has a shaft.
+  // A side with a shaft has a rail between its two posts and a notched pillow block on it, so the shaft comes
+  // in square through the middle of the opening, lies in its bearing and ends in its pinion; never a post.
+  const RC = 1.2;                               // the tower's corner radius (and side length)
+  function towerFrame(S, x, z, sides, g0, yd, tag) {
     const grp = new T.Group(); grp.position.set(x, 0, z); S.group.add(grp);
-    const ap = 0.95, side = 2 * ap / Math.sqrt(3), cr = ap / Math.cos(Math.PI / 6), yb = SY - low;
-    for (let k = 0; k < 6; k++) {
-      const a = k * Math.PI / 3, o = [Math.cos(a), Math.sin(a)], n = [-o[1], o[0]], used = sides.find(s => Math.hypot(s[0][0] - o[0], s[0][1] - o[1]) < 0.01);
-      const sh = new T.Shape(); sh.moveTo(-side / 2 - 0.06, -0.12); sh.lineTo(side / 2 + 0.06, -0.12); sh.lineTo(side / 2 + 0.06, 0.12); sh.lineTo(-side / 2 - 0.06, 0.12); sh.closePath();
-      if (used) { const h = new T.Path(); h.absarc(0, 0, 0.106, 0, Math.PI * 2, true); sh.holes.push(h); }
-      const g = new T.ExtrudeGeometry(sh, { depth: 0.12, bevelEnabled: true, bevelThickness: 0.012, bevelSize: 0.008, bevelSegments: 1, curveSegments: 16 }); g.translate(0, 0, -0.06); planarUV(g, 1);
-      const m = put(grp, crease(g, 40), E("timber"), o[0] * ap, SY, o[1] * ap); m.quaternion.setFromRotationMatrix(new T.Matrix4().makeBasis(V3(n[0], 0, n[1]), Yv, V3(o[0], 0, o[1])));
-      for (const dy of [-0.06, 0.06]) S.solids.push({ tags: used ? [tag, used[1]] : [tag], a: V3(x + o[0] * ap - n[0] * side / 2, SY + dy, z + o[1] * ap - n[1] * side / 2), b: V3(x + o[0] * ap + n[0] * side / 2, SY + dy, z + o[1] * ap + n[1] * side / 2), r: 0.075 });
-      // the corner posts, from the ground to the ring's top, at the hexagon's corners
-      const ca = a + Math.PI / 6, cx = Math.cos(ca) * cr, cz = Math.sin(ca) * cr;
-      put(grp, rbox(0.13, SY + 0.14 - g0, 0.13, 0.03, 1), E("timber"), cx, g0, cz, { ry: -ca });
-      S.solids.push({ tags: [tag], a: V3(x + cx, g0, z + cz), b: V3(x + cx, SY + 0.14, z + cz), r: 0.09 });
-    }
-    // the sole: three boards from alternate corners to a hub block that holds the crown's axle
-    for (let k = 0; k < 3; k++) { const ca = k * 2 * Math.PI / 3 + Math.PI / 6;
-      boardBetween(grp, E("plank"), [Math.cos(ca) * cr, yb, Math.sin(ca) * cr], [0, yb, 0], 0.16, 0.07, 2); }
-    put(grp, lathe([[0, 0], [0.2, 0], [0.22, 0.03], [0.22, 0.1], [0.12, 0.12], [0, 0.12]], 0.5, 18), E("timber"), 0, yb, 0);
+    const ap = RC * Math.cos(Math.PI / 6), y1 = SY + 0.95, pr = RC * 0.95;
+    const C = [0, 1, 2, 3, 4, 5].map(k => { const a = (k * 60 + 30) * Math.PI / 180; return [Math.cos(a) * pr, Math.sin(a) * pr]; });
+    for (const [cx, cz] of C) { put(grp, rbox(0.15, y1 - g0 + 0.04, 0.15, 0.035, 1), E("timber"), cx, g0, cz, { ry: -Math.atan2(cz, cx) });
+      S.solids.push({ tags: [tag], a: V3(x + cx, g0, z + cz), b: V3(x + cx, y1, z + cz), r: 0.1 }); }
+    for (let k = 0; k < 6; k++) { const a = C[k], b = C[(k + 1) % 6];
+      boardBetween(grp, E("timber"), [a[0], yd - 0.08, a[1]], [b[0], yd - 0.08, b[1]], 0.12, 0.12, 1);
+      boardBetween(grp, E("timber"), [a[0], y1, a[1]], [b[0], y1, b[1]], 0.12, 0.12, 1);
+      for (const y of [yd - 0.14, y1 - 0.06]) S.solids.push({ tags: [tag], a: V3(x + a[0], y, z + a[1]), b: V3(x + b[0], y, z + b[1]), r: 0.085 }); }
+    const slab = (r, h, k, y) => { const g = crease(new T.CylinderGeometry(r, r, h, 6), 40); g.translate(0, h / 2, 0); planarUV(g, 2); put(grp, g, E(k), 0, y, 0); };
+    slab(RC - 0.02, 0.08, "boards", yd - 0.08);                   // the deck the crown stands on
+    slab(RC + 0.08, 0.09, "boards", y1); slab(RC - 0.02, 0.08, "shingle", y1 + 0.09);
+    put(grp, lathe([[0.7, 0], [0.4, 0.32], [0.08, 0.5], [0, 0.52]], 2, 6), matDS(E("shingle")), 0, y1 + 0.17, 0, { ry: Math.PI / 6 });
+    // the crown's step bearing on the deck
+    put(grp, lathe([[0, 0], [0.2, 0], [0.22, 0.03], [0.22, 0.09], [0.13, 0.11], [0, 0.11]], 0.5, 18), E("timber"), 0, yd, 0);
+    S.solids.push({ tags: [tag, "crown:" + tag], a: V3(x, yd, z), b: V3(x, yd + 0.11, z), r: 0.22 });
+    // braces under the deck where the legs are long
+    if (yd - g0 > 1.0) for (const k of [0, 2, 4]) { const a = C[k], b = C[(k + 1) % 6]; boardBetween(grp, E("plank"), [a[0] * 1.06, g0 + 0.3, a[1] * 1.06], [b[0] * 1.06, yd - 0.3, b[1] * 1.06], 0.12, 0.05, 2); }
+    // a rail and a pillow block on each side with a shaft
+    for (const [o, line] of sides) { const n = [-o[1], o[0]], cx = o[0] * ap, cz = o[1] * ap, h = RC / 2 - 0.02;
+      boardBetween(grp, E("timber"), [cx - n[0] * h, SY - 0.2, cz - n[1] * h], [cx + n[0] * h, SY - 0.2, cz + n[1] * h], 0.16, 0.13, 1);
+      notchBlock(grp, cx, cz, SY - 0.2, o, 0.17, 0.16);
+      S.solids.push({ tags: [tag, line], a: V3(x + cx - n[0] * h, SY - 0.27, z + cz - n[1] * h), b: V3(x + cx + n[0] * h, SY - 0.27, z + cz + n[1] * h), r: 0.09 });
+      S.solids.push({ tags: [tag, line], a: V3(x + cx - n[0] * 0.17, SY - 0.12, z + cz - n[1] * 0.17), b: V3(x + cx + n[0] * 0.17, SY - 0.12, z + cz + n[1] * 0.17), r: 0.08 }); }
+    S.decks.push({ x, z, yd, bearing: yd + 0.11, lid: y1 });
   }
   // a gabled roof over a w x d box from y0, ridge along x, h high
   function gable(parent, w, d, y0, h, k) {
@@ -218,7 +226,7 @@
 
   // ---------------------------------------------------------------- the scene
   function build() {
-    const S = newScene("shafts"); S.spins = []; S.solids = []; S.lines = []; S.etherLight = true; S.lookOnly = true;
+    const S = newScene("shafts"); S.spins = []; S.solids = []; S.lines = []; S.decks = []; S.etherLight = true; S.lookOnly = true;
     const N = 13, riverX = z => 16 + 1.6 * Math.sin(z / 8);
     const isRiver = (q, r) => Math.abs(hx(q, r) - riverX(hz(q, r))) < 2.6;
     const WQ = -5, WR = -3;
@@ -256,7 +264,7 @@
     const WX = hx(WQ, WR), WZ = hz(WQ, WR); S.wind = windmill(S, WX, 2, WZ);
     S.wind.cap.rotation.y = Math.PI / 2 - SH.face * Math.PI / 6; SH.cap = S.wind.cap.rotation.y;
     // the water mill on the east bank's west side, its axle's landward end coming out of the house's west wall
-    const MZ = hz(5, -6), RX = riverX(MZ), MX = RX - 5.2;
+    const MZ = hz(5, -6), RX = riverX(MZ), MX = RX - 4.9;
     S.mill = K.waterMill(S, MX, 0, MZ, RX - 1.2, -0.35);
     // the pump house beside the dock, its socket on the west wall
     const PQ = [4, -2], PX = hx(...PQ), PZ = hz(...PQ); S.pump = pumpHouse(S, PX, PZ);
@@ -286,9 +294,9 @@
     S.boxes = boxes.map((B, i) => {
       const [x, z] = B.at, tag = "box:" + i, g0 = B.g0 != null ? B.g0 : S.gAt(x, z);
       const specs = B.sides.map(([o]) => pairSpec(crownAx, v(o), NC, NP, RHO, WG)), C = specs[0].A, low = C.d1 + 0.22;
-      hexFrame(S, x, z, B.sides, g0, low, tag);
-      const crown = gearOn(S, x, z, crownAx, C, [C.d1 - C.w + 0.01, low], 0, specs[0].p); crown.tags = [tag + ":crown", "crown:" + i];
-      S.lines.push({ tags: ["crown:" + i], a: V3(x, SY - C.d1, z), b: V3(x, SY - low, z), r: 0.1 });
+      towerFrame(S, x, z, B.sides, g0, SY - low, tag);
+      const crown = gearOn(S, x, z, crownAx, C, [C.d1 - C.w + 0.01, low], 0, specs[0].p); crown.tags = [tag + ":crown", "crown:" + i, "crown:" + tag];
+      S.lines.push({ tags: ["crown:" + i, "crown:" + tag], a: V3(x, SY - C.d1, z), b: V3(x, SY - low, z), r: 0.1 });
       const pins = B.sides.map(([o, line], k) => { const g = gearOn(S, x, z, v(o), specs[k].B, [specs[k].B.d1 - specs[k].B.w + 0.01, BOX], specs[k].B.P / 2, specs[k].p); g.tags = [tag + ":" + k, line]; g.p = specs[k].p;
         S.lines.push({ tags: [line], a: V3(x, SY, z).addScaledVector(v(o), g.axle[0]), b: V3(x, SY, z).addScaledVector(v(o), BOX), r: 0.1 }); return g; });
       return { x, z, crown, pins, tag };
@@ -323,6 +331,9 @@
       // gears in one box that do not mesh (pinion and pinion) keep clear of each other
       const env = g => { const G = g.G, pts = []; for (const d of [G.d1, G.d1 - G.w]) for (let k = 0; k < 72; k++) { const a = k / 72 * Math.PI * 2, f = d / G.d1; pts.push(V3(G.tip * f * Math.cos(a), d, G.tip * f * Math.sin(a)).applyMatrix4(g.grp.matrixWorld)); } return pts; };
       for (const b of S.boxes) for (let i = 0; i < b.pins.length; i++) for (let j = i + 1; j < b.pins.length; j++) { const P = env(b.pins[i]), Q = env(b.pins[j]); let m = 1e9; for (const p of P) for (const q of Q) m = Math.min(m, p.distanceTo(q)); if (m < 0.03) out.push(`${b.tag}: pinions ${i} and ${j} touch (${m.toFixed(3)})`); }
+      // every gear stands clear of its tower's deck and lid, and the crown clear of its step bearing
+      for (const b of S.boxes) { const D = S.decks.find(d => Math.hypot(d.x - b.x, d.z - b.z) < 0.1); for (const g of [b.crown, ...b.pins]) { const ys = env(g).map(p => p.y), lo = Math.min(...ys), hi = Math.max(...ys);
+        if (lo < (g === b.crown ? D.bearing + 0.02 : D.yd)) out.push(`${g.tags[0]} reaches its deck or bearing`); if (hi > D.lid - 0.05) out.push(`${g.tags[0]} reaches its lid`); } }
       // cogs: A's cog tips must sit in B's gaps (and B's in A's) at every phase
       const inside = (pt, g) => { const v = pt.clone().applyMatrix4(g.spin.matrixWorld.clone().invert()), G = g.G; if (v.y < G.d1 - G.w || v.y > G.d1) return false; const f = v.y / G.d1, r = Math.hypot(v.x, v.z) / f; if (r >= G.tip) return false; if (r < G.root) return true;
         const P = G.P, ph = ((Math.atan2(v.z, v.x) % P) + P) % P, off = Math.min(ph, P - ph), half = (0.3 + (0.18 - 0.3) * (r - G.root) / (G.tip - G.root)) * P; return off < half; };
@@ -344,15 +355,15 @@
     const L = (text, x, y, z) => { const i = S.tags.length; label(S, text, x, y, z); return i; };
     S.lab = {
       wind: L("", WX, 12.2, WZ), mill: L("", MX, 6.2, MZ), pump: L("", PX, 6.6, PZ),
-      g1: L("", G1[0], SY + 1.0, G1[1]), j: L("", J[0], SY + 1.0, J[1]), g3: L("", G3[0], SY + 1.0, G3[1]),
+      g1: L("", G1[0], SY + 1.9, G1[1]), j: L("", J[0], SY + 1.9, J[1]), g3: L("", G3[0], SY + 1.9, G3[1]),
       rw: L("", S.runs[0].mid[0], SY + 0.7, S.runs[0].mid[1]), rm: L("", S.runs[1].mid[0], SY + 0.7, S.runs[1].mid[1]), rp: L("", S.runs[2].mid[0], SY + 0.7, S.runs[2].mid[1]),
       dock: L("", 6.2, 0.6, 6.5),
     };
     finish(S);
     S.cam = { tx: -2, ty: 2, tz: -2, dist: 44, yaw: 0.35, pitch: 0.52 };
     // the views of the drop-down: the whole site, each gearbox close, the pump house
-    S.views = [["The whole site", S.cam], ["Gearbox at the junction", { tx: J[0], ty: SY - 0.1, tz: J[1], dist: 4.2, yaw: 0.25, pitch: 0.62 }],
-      ["Gearbox at the windmill", { tx: G1[0], ty: SY - 0.1, tz: G1[1], dist: 4.2, yaw: 2.6, pitch: 0.6 }], ["Gearbox at the water mill", { tx: G3[0], ty: SY - 0.1, tz: G3[1], dist: 4.2, yaw: -1.2, pitch: 0.6 }],
+    S.views = [["The whole site", S.cam], ["Gearbox at the junction", { tx: J[0], ty: SY - 0.1, tz: J[1], dist: 5.6, yaw: 0.25, pitch: 0.55 }],
+      ["Gearbox at the windmill", { tx: G1[0], ty: SY - 0.1, tz: G1[1], dist: 5.6, yaw: 2.6, pitch: 0.5 }], ["Gearbox at the water mill", { tx: G3[0], ty: SY - 0.1, tz: G3[1], dist: 5.6, yaw: -1.2, pitch: 0.5 }],
       ["Pump house", { tx: PX, ty: 1.5, tz: PZ + 1, dist: 12, yaw: 0.7, pitch: 0.4 }]];
     S.cam = S.views[SH.view][1];
 
@@ -458,7 +469,7 @@
         <div class="card"><h3>Wind speed and direction</h3><p>The game's wind already has a direction: the atmosphere's surface wind, with its trade winds and storms, the same on every machine. The mill keeps a minute's mean of its speed (the wind share: nothing below 3 m/s, full from 8, furled above 20) and of its direction. Facing share = cos of the angle off the wind, 0 side on or behind. Output = 3.0 kW &times; wind share &times; facing share.</p></div>
         <div class="card"><h3>Shafts on the hex grid</h3><p>A wooden shaft is a block through one cell, along one of its three axes (a pair of opposite sides) or up. So a run goes cell to cell along the six neighbour directions, 2.833 m a cell, iron couplings at the cell edges. A turn, a step up or down, or a split needs a gearbox. A pentagon has no opposite sides: only a gearbox goes there.</p></div>
         <div class="card"><h3>Trestles</h3><p>A shaft must rest on a support within 2 cells: solid ground under it, a trestle, a gearbox, a mill or a pump. A trestle is a post a layer tall, stacked; the shaft lies in a half-round notch on its beam. Recipes: 2 shafts from a log and planks; 2 trestles from a log and planks; a gearbox from 4 planks, 2 wooden gears and an axle.</p></div>
-        <div class="card" style="grid-column:1/-1"><h3>The gearbox: gears in a hexagon</h3><p>The owner: "I dont really understand how these gears work visually", "the problem is that I can see, and they are intersecting", "ideal gear setup: gears arranged in a hexagon pattern", and "just one attached to the shaft". So a gearbox is built round its hex cell: a crown wheel (36 cogs) lies flat in the middle, and a pinion (12 cogs) faces each side that has a shaft, on a stub axle out through that side's beam. A side with no shaft has no gear. Each pinion meshes the crown only, at the same speed as its shaft; a turn goes shaft, pinion, crown, pinion, shaft. The cones share their tip at the cell's centre, so they touch along one line, cog in gap, and the page checks that nothing passes through anything at seven phases (the console says so). Look closer picks a gearbox.</p>
+        <div class="card" style="grid-column:1/-1"><h3>The gearbox: gears in a hexagon</h3><p>The owner: "I dont really understand how these gears work visually", "the problem is that I can see, and they are intersecting", "ideal gear setup: gears arranged in a hexagon pattern", and "just one attached to the shaft". So a gearbox is built round its hex cell: a crown wheel (36 cogs) lies flat in the middle, and a pinion (12 cogs) faces each side that has a shaft, on a stub axle that lies in a notched bearing on a rail across that side. A side with no shaft has no gear. The frame is the tower the owner liked ("This structure made sense"): six corner posts to a boarded lid and shingle cap, the crown's axle in a step bearing on a boarded deck, open on every side, each shaft coming in through the middle of a side between two posts. Each pinion meshes the crown only, at the same speed as its shaft; a turn goes shaft, pinion, crown, pinion, shaft. The cones share their tip at the cell's centre, so they touch along one line, cog in gap, and the page checks that nothing passes through anything at seven phases (the console says so). Look closer picks a gearbox.</p>
           <svg viewBox="0 0 440 360" role="img" aria-label="Top view of the junction gearbox: a crown wheel in the middle of a hexagonal ring, three pinions on the sides with shafts, arrows showing which way each turns" style="width:100%;max-width:560px;height:auto;background:rgba(5,15,20,.6);border:1px solid var(--line)">
             <g transform="translate(220,190)" font-family="Barlow,system-ui,sans-serif" font-size="12" fill="#a89d86">
               <polygon points="${[0, 1, 2, 3, 4, 5].map(k => { const a = (k * 60 + 30) * Math.PI / 180; return (Math.cos(a) * 118).toFixed(1) + "," + (Math.sin(a) * 118).toFixed(1); }).join(" ")}" fill="none" stroke="#8d6a3a" stroke-width="10" stroke-linejoin="round"/>

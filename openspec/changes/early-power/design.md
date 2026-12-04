@@ -671,17 +671,24 @@ one place the two meet, and it picks one).
     suits every side. Speeds are in the ratio of the cogs (a pinion turns 3
     times for the crown's once), so every shaft on the box turns at one
     speed and they stay meshed.
-  - **The frame is low and open**: a hexagonal ring of six beams at shaft
-    height, a bearing hole in each beam a stub axle passes through, a post
-    at each corner, and a sole under the crown that holds its axle. Nothing
-    covers the gears.
+  - **The frame is the tower** (owner, 2026-12-04, on the first mockup's
+    tall hexagonal frame: "This structure made sense. But the gears didn't
+    connect"; on the low ring that replaced it: "The gear makes sense but now
+    the structure doesnt"): six corner posts from the ground to a boarded lid
+    under a shingle cap, a boarded deck below the shafts on which the crown's
+    upright axle stands in a step bearing, open on every side so the gears
+    show from the side and from above at an angle. A side with a shaft has a
+    rail between its two posts and a notched pillow block on it: the shaft
+    comes in through the middle of the opening, square to it, lies in the
+    block and ends in its pinion; it never meets a post.
   - **Loss and recipe unchanged** (3% a gearbox, 15.5; 2 wooden gears and an
     axle). The baked model (task 5.10) is this layout, with a pinion added
     or taken away as shafts are joined or broken.
   - **Checked in the mockup**: the page runs a check (to the console) that
     no gear, axle, shaft, beam or post passes through another, and that
-    each pair keeps a cog in a gap at seven phases of its turn; it reports
-    none.
+    each pair keeps a cog in a gap at seven phases of its turn, and that the
+    gears clear the tower's deck, step bearing, lid, posts and rails; it
+    reports none.
 - **What joins.** A shaft joins the two cells along its axis (the two layers
   for up); a gearbox joins all eight of its faces; a source or a consumer
   has **one shaft socket**, a side of its cell named by its record (a
