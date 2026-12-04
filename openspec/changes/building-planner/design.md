@@ -1015,3 +1015,30 @@ supply crate".
   yard` tops up the pack, and the bot deposits from it.
 - **Correction:** the "99" counts on the shipyard panel were the yard kit's
   full stacks, not a display cap.
+
+### The scaffolding mockup (2026-12-03)
+
+The owner: "can you mockup how scaffolding grids work?". M6 version 8's
+Scaffolding tab (`docs/mockups/building.html#scaffold`,
+`docs/mockups/building/scaffold.js`) shows the two sections above on a small
+house site and on the shipyard's basin:
+
+- the zone (footprint and a 2-cell ring) as a faint ground overlay in build
+  mode;
+- a scaffold block drawn as the placed block's own texture, pale, with
+  corner poles and rope lashing painted into the texture; the same block
+  outside the zone is ordinary;
+- a stair round the house to the eaves, and a stair down the basin's north
+  row;
+- the supply crate with its stock against what is still needed, Deposit
+  from the pack, pieces built from the crate only;
+- Hammer the door (or the gate) once every other piece is built, the
+  scaffold crumbling into chunks that fade, and the toast "Scaffolding
+  cleared, 34 blocks returned".
+
+One difference to settle in the game: the mockup refuses a scaffold block
+in any cell the plan owns, built or not (the ghost red, "Plan cell"), where
+the section above refuses only a built piece's cell and lets a dig cell
+take one. The mockup's rule is the brief's (recommendation taken, ask only
+with screenshots); the dig-cell case stays as written above. Screenshots:
+`docs/screenshots/scaffolding/`, rendered on the desktop's GPU.
