@@ -208,6 +208,17 @@ impl Sim<'_, '_> {
 
     /// The walker's own answer for a move between cells, asked once each.
     fn passes(&self, a: Block, b: Block) -> bool {
+        // The walker answers for the world as it stands now. Where the plan
+        // has dug or placed a block of either column near the move by this
+        // step, the world it walks then is not that one, and the block
+        // model, which holds the plan's own digs, answers instead
+        // (bot-pathfinding 9.9).
+        let (lo, hi) = (a.1.min(b.1).saturating_sub(1), a.1.max(b.1) + 2);
+        let changed =
+            |c: u32| (lo..=hi).any(|l| self.dug.contains(&(c, l)) || self.placed.contains(&(c, l)));
+        if changed(a.0) || changed(b.0) {
+            return true;
+        }
         if let Some(&p) = self.passed.borrow().get(&(a, b)) {
             return p;
         }

@@ -27,6 +27,8 @@ pub(super) fn act(bot: &mut Bot, goal: &str, s: &Sight, out: &mut Intent) -> Sta
             return Status::Done;
         }
         if run.plan.is_none() {
+            // Where the plan starts: the bot's feet (bot-pathfinding 9.9).
+            crate::desktop::bot_build::set_feet(feet_block(s));
             return Status::Running;
         }
     }
@@ -95,11 +97,14 @@ pub(super) fn act(bot: &mut Bot, goal: &str, s: &Sight, out: &mut Intent) -> Sta
         return Status::Running;
     };
     let _ = stand;
-    crate::desktop::bot_build::at_stand(true);
     let Some((at, dug)) = crate::desktop::bot_build::plan_next() else {
         return Status::Running;
     };
     let lined_up = bot.aim_at(s, out, at);
+    // The reach detector's clock starts once the aim is on the planned
+    // piece's point: F read while the look is still turning names whatever
+    // it passes over (bot-pathfinding 9.9).
+    crate::desktop::bot_build::at_stand(lined_up);
     if dug {
         // A dig piece is struck out with the pick, at its own block.
         let want = super::tool_named("pickaxe").flatten();
@@ -232,7 +237,13 @@ fn follow(
             strike_s: &|_| 0.0,
             passes: &passes,
         };
-        match pbd_core::bot_plan::dry::walk_path(&world, here, stand, &[], 12) {
+        // From the feet's block, or the one over or under it: on a ramp
+        // between layers the feet read a layer off the block the route
+        // model stands them in.
+        let found = [here.1, here.1 + 1, here.1.saturating_sub(1)]
+            .into_iter()
+            .find_map(|l| pbd_core::bot_plan::dry::walk_path(&world, (here.0, l), stand, &[], 12));
+        match found {
             Some(path) => {
                 bevy::log::info!(
                     "BOT_ROUTE {}/{} -> {}/{}: {:?}",
@@ -276,13 +287,19 @@ fn follow(
     }
     let dir = pbd_core::cell_key::key_direction(next.0)?;
     let at = dir * (planet_radius() + pbd_core::column::layer_altitude(usize::from(next.1)));
-    // The route's progress detector: the feet's block must change within
-    // 4 s, or the walk the dry run predicted is not what the world does.
-    static SINCE: Mutex<Option<(pbd_core::bot_plan::dry::Block, f32)>> = Mutex::new(None);
+    // The route's progress detector (CLAUDE.md, "A bot is never stuck":
+    // progress is distance closed): toward the next block, at least 0.3 m
+    // closed every 4 s, or the walk the dry run predicted is not what the
+    // world does. A block's change alone was too strict for a swim, a fifth
+    // of the walk's speed (bot-pathfinding 9.9).
+    static SINCE: Mutex<Option<(pbd_core::bot_plan::dry::Block, f32, f32)>> = Mutex::new(None);
+    let gap = (at - s.feet).length();
     if let Ok(mut since) = SINCE.lock() {
         match *since {
-            Some((b, t)) if b == here => {
-                if s.now - t > 4.0 {
+            Some((b, t, best)) if b == here => {
+                if gap < best - 0.3 {
+                    *since = Some((here, s.now, gap));
+                } else if s.now - t > 4.0 {
                     *since = None;
                     let what = |b: pbd_core::bot_plan::dry::Block| {
                         crate::desktop::digging::material_of(
@@ -315,7 +332,7 @@ fn follow(
                     )));
                 }
             }
-            _ => *since = Some((here, s.now)),
+            _ => *since = Some((here, s.now, gap)),
         }
     }
     // Down through water is a dive: look down along the way and swim.

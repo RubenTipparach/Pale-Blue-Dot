@@ -250,6 +250,19 @@ fn set_next(next: Option<(Vec3, bool)>) {
 type Aimed = (u64, &'static str, Option<&'static str>);
 static AIMED: Mutex<Option<Aimed>> = Mutex::new(None);
 
+/// The bot's feet block, as the act last saw it: where the plan starts.
+static FEET: Mutex<Option<pbd_core::bot_plan::dry::Block>> = Mutex::new(None);
+
+pub fn set_feet(b: Option<pbd_core::bot_plan::dry::Block>) {
+    if let Ok(mut f) = FEET.lock() {
+        *f = b;
+    }
+}
+
+fn bot_feet() -> Option<pbd_core::bot_plan::dry::Block> {
+    FEET.lock().ok().and_then(|f| *f)
+}
+
 /// The plan's piece in hand, by id (bot-pathfinding 9.6).
 static NEXT_PIECE: Mutex<Option<u64>> = Mutex::new(None);
 
@@ -375,6 +388,11 @@ pub fn plan_and_watch(
     };
     let pieces: Vec<_> = shown.charted.iter().map(|(_, p)| p.clone()).collect();
     if run.plan.is_none() {
+        // The plan starts from the bot's feet: wait the frame for the act
+        // to say where they are.
+        if bot_feet().is_none() {
+            return;
+        }
         let costs = data.costs_for(shown.body.bill);
         let hold = pbd_app::chests::read(&save, supply.cell, supply.layer);
         let mut crate_goods = BTreeMap::new();
@@ -446,6 +464,11 @@ pub fn plan_and_watch(
                 // measurement for bot-pathfinding 9.9).
                 let refused: std::cell::RefCell<BTreeMap<&'static str, (usize, String)>> =
                     Default::default();
+                type Edge = (
+                    pbd_core::bot_plan::dry::Block,
+                    pbd_core::bot_plan::dry::Block,
+                );
+                let edges: std::cell::RefCell<BTreeMap<Edge, String>> = Default::default();
                 let passes = |a: pbd_core::bot_plan::dry::Block,
                               b: pbd_core::bot_plan::dry::Block| {
                     match walk.as_ref().map(|w| w.passes(a, b)) {
@@ -457,6 +480,7 @@ pub fn plan_and_watch(
                             } else {
                                 "a rise or edge"
                             };
+                            edges.borrow_mut().insert((a, b), why.clone());
                             let mut r = refused.borrow_mut();
                             let e = r.entry(kind).or_insert((
                                 0,
@@ -504,13 +528,17 @@ pub fn plan_and_watch(
                     strike_s: &strike_s,
                     passes: &passes,
                 };
+                // From where the bot stands now: the first walk is planned
+                // and checked too (bot-pathfinding 9.9).
+                let start = bot_feet();
+                info!("BOT_PLAN from the bot's feet at {start:?}");
                 // The climbs out of the basin, planned as steps, then the
                 // whole plan checked.
                 let stairs = pbd_core::bot_plan::dry::plan_climbs(
                     &mut plan,
                     &pieces,
                     &builds.pieces,
-                    None,
+                    start,
                     &world,
                 );
                 info!("BOT_PLAN {stairs} scaffold stairs planned");
@@ -519,16 +547,37 @@ pub fn plan_and_watch(
                     &mut plan,
                     &pieces,
                     &builds.pieces,
-                    None,
+                    start,
                     &world,
                 );
                 info!("BOT_PLAN {breaths} breaths planned");
                 run.stands =
-                    pbd_core::bot_plan::dry::stands(&plan, &pieces, &builds.pieces, None, &world);
+                    pbd_core::bot_plan::dry::stands(&plan, &pieces, &builds.pieces, start, &world);
                 let out =
-                    pbd_core::bot_plan::dry::dry_run(&plan, &pieces, &builds.pieces, None, &world);
+                    pbd_core::bot_plan::dry::dry_run(&plan, &pieces, &builds.pieces, start, &world);
                 for (kind, (n, eg)) in refused.borrow().iter() {
                     info!("BOT_PLAN refused edges: {n} {kind}, e.g. {eg}");
+                }
+                // Each failing step's refused edges out of its "from" block.
+                for f in &out {
+                    let Some(from) = f.why.split("from ").nth(1).and_then(|r| {
+                        let t = r.split_whitespace().next()?;
+                        let (c, l) = t.split_once('/')?;
+                        Some((c.parse::<u32>().ok()?, l.parse::<u16>().ok()?))
+                    }) else {
+                        continue;
+                    };
+                    for ((a, b), why) in edges
+                        .borrow()
+                        .iter()
+                        .filter(|((a, _), _)| *a == from)
+                        .take(6)
+                    {
+                        info!(
+                            "BOT_PLAN   step {} edge {}/{} -> {}/{}: {why}",
+                            f.step, a.0, a.1, b.0, b.1
+                        );
+                    }
                 }
                 out
             }

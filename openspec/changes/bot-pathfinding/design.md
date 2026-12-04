@@ -612,3 +612,22 @@ under a ceiling. Next: list the refused edges on each failing route, and
 for edges the walker truly refuses give the plan a different stand or a
 scaffold step; or let the route aim off the middle where the corner, not
 the cell, refuses.
+
+Update (2026-12-04, after the merge): the dry run on `yard-cp` reaches 0
+failing steps. What closed the 24:
+- `block_solid` is asked where the walker's feet would be, on the tier or
+  off it (the height field): off the tier it had answered nothing, and a
+  stand 4 m inside a bank was taken as open;
+- the plan's own digs: the dry run plays them forward, the walker answers
+  for the world as it is now, so in a column the plan has dug or placed by
+  that step the block model answers (it holds the digs), the walker
+  everywhere else;
+- the plan starts from the bot's feet, so the first walk is checked too.
+In the run: the route's progress is distance closed (0.3 m in 4 s), not a
+block's change, which a swim at a fifth of the walk's speed missed; the
+reach clock starts once the aim is on the planned piece; the walk's route
+is tried from the feet's block and the one over and under it (a ramp
+between layers).
+Next stop: the walk, replanned from partway along the planned route
+(1326179871/144), finds no route to the gate's stand that the plan's own
+route from the start found.
