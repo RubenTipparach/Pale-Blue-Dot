@@ -943,3 +943,75 @@ Docks and train stations wait for phase 5's ships and trains.
   toggle and the removal toggle are there for the owner to try; decisions 7
   and 11 are recommendations taken (ask only with screenshots) until the
   owner tunes them in M6.
+
+## Blocks as scaffolding (owner, 2026-12-04)
+
+The owner: "all blocks should be treated as scaffolding for when building
+stuff, once construction is done, the player can hammer the door in and the
+scaffolding crumbles", and "that way, no matter the size of structures
+player can always climb in any direction". So there is no height limit and
+no special climbing piece: placing blocks is how the player reaches any part
+of any site. (A ladder piece was drafted first and dropped for this.)
+
+- **What counts.** A block the player places inside an active construction
+  site's footprint, or within 2 cells of it, is marked as that site's
+  scaffolding. This covers pillars, steps and bridges. A site is active from
+  set-out until it completes.
+- **Recorded.** Each mark is a record (`scaffold` kind: site id, cell, layer,
+  material) taken in the same transaction as the placement. It survives a
+  reload.
+- **The plan's cells win.** A scaffold block never stands for a plan piece:
+  - It never counts as a built piece.
+  - It never fills a dig piece's cell as far as the site is concerned. A
+    dig piece is done when its cell is open, and a scaffold block in it is
+    simply struck out with the pick when the bot or player gets to it.
+  - Placing a scaffold block where a built piece stands is refused, as any
+    placement into a solid cell is.
+- **Completion.** The site's last piece (a house's door, a yard's last
+  piece) is hammered in as today, and that completes the site. Every
+  scaffolding block of that site then crumbles: a short dust burst (the
+  dig particles) and the block-break sound, played per block. Its material
+  goes back to the player, into the pack, or dropped at the player's feet
+  as items where the pack is full (recommendation taken, ask only with
+  screenshots).
+  - A scaffold block the player has already dug out is not given back
+    twice: only blocks still standing crumble.
+- **The bot.** It builds scaffolding freely inside a site, and its stuck
+  rule allows pillars there. This also ends the "pillars refill dug cells"
+  problem: a pillar on a dig cell is scaffolding, not a plan cell.
+- **Tests.** Core:
+  - a placement in or near a site's footprint is marked;
+  - a placement elsewhere is not;
+  - completion lists the site's standing scaffold.
+
+  App:
+  - the marks survive a reload;
+  - completing a site removes its scaffold and gives the blocks back;
+  - a full pack drops them.
+
+## A supply crate per site (owner, 2026-12-04)
+
+The owner, on the shipyard panel's "99/46": "it should be deposited into a
+supply crate".
+
+- **The crate.** Every construction site gets a supply crate, set down with
+  it at the site's edge: the nearest cell outside the footprint to the
+  site's origin, on its ground. It is the game's own chest model and
+  storage (`storage-chests`), recorded as the site's (`SiteBody::crate`).
+- **Depositing.** The player puts materials in by F on the crate, which
+  opens it like a chest, or by dropping a stack on it. Pieces are built
+  from the crate's stock, not the pack.
+- **The panel.** The site panel shows the crate's count against what is
+  still needed (`{have}/{count}`), met in white and short in red as today.
+- **Saved.** The crate's contents are saved as a chest's are.
+- **On completion.** Anything left stays in the crate, which becomes a
+  normal crate the player can empty or break.
+- **Old sites.** A site set out before this has no crate. Its pieces are
+  still built from the pack, so a save keeps playing (CLAUDE.md, "Saved
+  games survive every change"). A crate is added to it the first time it
+  is opened after this lands.
+- **The bot and the yard kit.** The bot hauls goods into the crate (an act
+  that opens it and moves each stack the site still needs). `--yard-kit
+  yard` tops up the pack, and the bot deposits from it.
+- **Correction:** the "99" counts on the shipyard panel were the yard kit's
+  full stacks, not a display cap.

@@ -388,6 +388,15 @@ pub fn follow(save: Option<Res<WorldSave>>, mut sites: ResMut<Sites>) {
 pub static YARD_LEVEL: std::sync::Mutex<Option<(u32, u8, u16, Vec<u32>)>> =
     std::sync::Mutex::new(None);
 
+/// The yards' dig pieces buildable now: cell, layer and mark (planet-local),
+/// read twice a second for the showcase bot's `Basin`.
+/// A showcase bot is working a site: the bot-only searches run.
+pub static BOT_SITE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// A showcase bot is digging a basin: the yard's dig list is read.
+pub static BOT_BASIN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub static YARD_DIGS: std::sync::Mutex<Vec<(u32, u16, Vec3)>> = std::sync::Mutex::new(Vec::new());
+
 /// The plans build mode's Blueprint slot steps through.
 pub fn choices(
     data: Res<PlannerData>,
@@ -990,11 +999,21 @@ pub(super) fn aimed_or_nearest(
             continue;
         }
         let cells = Cells::new(&site.patch);
+        // Only the ground of pieces F could reach (with a look): reading all
+        // of a shipyard's 553 every frame cost 2 ms.
+        let reach_m = data.tun.reach_m + 2.0;
         let tops = tops_of(
             fine,
             save,
             cache,
-            site.charted.iter().flat_map(|(_, p)| p.shape.cells()),
+            site.charted
+                .iter()
+                .filter(|(_, p)| {
+                    reference(p).is_none_or(|at| {
+                        at.distance(eye) <= if look.is_some() { reach_m } else { 15.0 }
+                    })
+                })
+                .flat_map(|(_, p)| p.shape.cells()),
         );
         let ground = |c: u32| tops.get(&c).copied().flatten();
         let rules = Site {
@@ -1058,9 +1077,12 @@ pub(super) fn aimed_or_nearest(
                 continue;
             }
             // Out of reach: not asked about.
-            if look.is_some()
-                && reference(piece).is_some_and(|at| at.distance(eye) > data.tun.reach_m + 1.0)
-            {
+            let reach = if look.is_some() {
+                data.tun.reach_m + 1.0
+            } else {
+                15.0
+            };
+            if reference(piece).is_some_and(|at| at.distance(eye) > reach) {
                 continue;
             }
             match piece.shape {
@@ -1167,11 +1189,48 @@ pub fn strike(
     // The nearest buildable piece apart from the aim, and whether it is a
     // shipyard's dig (the showcase bot works a site by it).
     // Every half second: it reads every piece's ground (14 fps every frame).
+    // Only for a showcase bot working a site (BOT_SITE): at a shipyard it
+    // cost a 65 ms frame twice a second (the playtest's 14 fps).
     let due = time.elapsed_secs() >= *next_at;
     if due {
         *next_at = time.elapsed_secs() + 0.5;
     }
-    tick.1 = if !due {
+    // The yards' dig pieces buildable now, for the showcase bot's `Basin`
+    // (`vehicle-yards`, "Plan: the bot's basin dig").
+    if due && BOT_BASIN.load(std::sync::atomic::Ordering::Relaxed) {
+        let mut digs = Vec::new();
+        for site in sites.by_id.values() {
+            if site.body.shipyard.is_none() {
+                continue;
+            }
+            let now = pbd_core::building::yard::stage(
+                site.charted.iter().map(|(_, p)| p),
+                &builds.pieces,
+            );
+            for (_, p) in &site.charted {
+                if let Shape::Yard {
+                    cell, layer, part, ..
+                } = p.shape
+                    && part.dug()
+                    && !is_built(&builds.pieces, p)
+                    && pbd_core::building::yard::may_build_in(
+                        now,
+                        site.charted.iter().map(|(_, p)| p),
+                        &builds.pieces,
+                        p,
+                    )
+                    .is_ok()
+                    && let Some(at) = reference(p)
+                {
+                    digs.push((cell, layer, at));
+                }
+            }
+        }
+        if let Ok(mut d) = YARD_DIGS.lock() {
+            *d = digs;
+        }
+    }
+    tick.1 = if !due || !BOT_SITE.load(std::sync::atomic::Ordering::Relaxed) {
         tick.1
     } else if on_foot {
         aimed_or_nearest(

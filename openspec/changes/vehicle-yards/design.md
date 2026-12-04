@@ -1337,4 +1337,55 @@ screenshots); how it looks and plays is the desktop session's (11.5).
     later stages (floor, walls, gate, rails, gantry, lamps, dock panel)
     were not reached. C, D and E were not reached either.
   - **Next:** give the bot a basin plan that digs a layer at a time from the
-    rim (a stair cut first), and felling as its own act.
+    rim (a stair cut first), and felling as its own act.- **Plan: the bot's basin dig and felling (2026-12-04), before code.**
+  These are showcase bot acts, playing through the player's own inputs.
+  No game rule changes.
+  - **`Fell`.** Before it digs a basin cell, the bot checks the cell's
+    tree. If the cell grows a tree the axe has not felled (the rule the pick
+    obeys, `digging::under_standing_tree`), the bot takes the axe to its
+    trunk with the chop act's own walk and stroke until the axe has had all
+    its logs, then walks over what it dropped.
+  - **`Basin(seconds)`.** The yard's dig pieces are read every half second
+    by the game (`construction::YARD_DIGS`: cell, layer and mark of each
+    dig piece buildable now).
+    - The bot digs the highest layer still standing, nearest piece first,
+      standing on the cells of that layer that are not dug yet. When a layer
+      is gone it drops a metre onto the next.
+    - A cell already open is marked with F.
+    - The pick is held long enough for ore.
+    - It never stands in the cell it digs.
+  - **A walk-out stair, then the stair.** The asked-for "stair cut at one
+    end first" is kept as a rule on the dig order:
+    - The cells nearest one end of the basin (along its long axis) keep a
+      staircase. The end cell keeps every layer, the next keeps all but the
+      top layer, and so on.
+    - At any depth the bot can walk out a step at a time, and nothing is
+      placed in the footprint.
+    - The stair's own cells are dug last, from the top down, as the bot
+      walks down them. The last steps are left by cutting a step into the
+      bank beyond the yard's end, outside the footprint.
+  - **No pillar in a yard.** The get-out routine does not run during
+    `Basin`. Its own exits are the stair and a cut step outside the
+    footprint.
+  - **A checkpoint save.** The world with the yard just set out (levelled,
+    accepted, stage 1 untouched) is copied aside, and each run starts from a
+    copy. A rebuild no longer replays the levelling.
+- **Cross-notes (2026-12-04).** The owner's two building changes are written
+  up in `building-planner` design, "Blocks as scaffolding" and "A supply
+  crate per site". Both apply to yards:
+  - Blocks placed in or near a yard are scaffolding and crumble when it
+    completes. This replaces the dropped ladder piece and lets the bot
+    pillar inside a basin.
+  - A yard's goods are deposited in its supply crate.
+- **Frame time at the yard (14 fps, p50 48.7 ms, p99 256 ms, owner's
+  screenshot).** Measured with `--frame-log` (run48):
+  - `cpu_main` p50 15.7 ms, with a 65 ms frame every 0.5 s.
+  - The spikes are my bot aid: the twice-a-second search for the bot's
+    next piece and the yard's dig list (`aimed_or_nearest` with no look,
+    and `YARD_DIGS`). They checked all 553 pieces against all 355 built
+    ones.
+  - They now run only while a showcase bot works a site (`BOT_SITE`), and
+    the no-look search only reads pieces within 15 m.
+  - The F aim reads ground only near the eye (it was 2 ms a frame).
+  - A `cargo build` beside the game made it worse in the owner's last
+    view; builds no longer run while a game is open.

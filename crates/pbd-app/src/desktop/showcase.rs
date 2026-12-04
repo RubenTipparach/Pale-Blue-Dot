@@ -592,6 +592,11 @@ struct Bot {
     level_pose: Option<(Vec3, Vec3, f32)>,
     /// The plan the wide search found, kept while the aim is measured.
     level_target: Option<(u32, u8, u16, Vec<u32>)>,
+    /// `Basin`: its top layer, one end and its long axis; the layer worked.
+    basin_shape: Option<(u16, Vec3, Vec3)>,
+    basin_layer: u16,
+    /// `Basin`'s progress watch: the distance to the cell and since when.
+    basin_walk: Option<(f32, f32)>,
     /// When blocks were last dug for the unstick.
     blocks_dug_at: Option<f32>,
     /// Seconds the eye has been under water without a dive asked for: past
@@ -4465,6 +4470,7 @@ impl Bot {
                     | file::Act::Hold(..)
                     // A site works its own pit: the basin is dug on purpose.
                     | file::Act::Site(_)
+                    | file::Act::Basin(_)
             )
         ) || waiting_is_not_stuck(act, eye_wet(s));
         if s.screen != Screen::Playing || on_purpose {
@@ -4580,6 +4586,7 @@ impl Bot {
                     | file::Act::Mine(..)
                     | file::Act::Drink(..)
                     | file::Act::Site(_)
+                    | file::Act::Basin(_)
             )
         );
         let below = pit_below(
@@ -5066,6 +5073,7 @@ fn run(
         Act::Repair => station(bot, Material::Workbench, REPAIR, 1, s, out),
         Act::UseAt(name) => use_at(bot, name, s, out),
         Act::Site(max_s) => site(bot, *max_s, s, out),
+        Act::Basin(max_s) => basin(bot, *max_s, s, out),
         // Stand on the yard's origin cell: the aerial view looks down on the
         // feet, so its aim is the origin.
         // A new plan for the cell the aerial view aims at, and where the bot
@@ -8041,8 +8049,203 @@ fn level(bot: &mut Bot, raise: bool, s: &Sight, out: &mut Intent) -> Status {
     Status::Running
 }
 
+/// A walk-out stair's cells in a basin: the dig cells within 1.5 m of the
+/// basin's long axis, by their rank from its `end` (0 at the end), each a
+/// cell's spacing on. The cell of rank `r` keeps the layers at or under
+/// `top - r` until the rest is dug.
+fn stair_rank(at: Vec3, end: Vec3, axis: Vec3, up: Vec3) -> Option<u16> {
+    let off = tangent(at - end, up);
+    let along = off.dot(axis);
+    let side = (off - axis * along).length();
+    (side < 1.5 && along > -1.0).then(|| (along / 2.833).round().max(0.0) as u16)
+}
+
+/// The `Basin` act (`vehicle-yards`, "Plan: the bot's basin dig").
+fn basin(bot: &mut Bot, max_s: f32, s: &Sight, out: &mut Intent) -> Status {
+    super::construction::BOT_BASIN.store(true, std::sync::atomic::Ordering::Relaxed);
+    if bot.act_s > max_s {
+        return Status::Done;
+    }
+    if s.screen != Screen::Playing {
+        if (bot.act_s % 0.6) < s.dt * 1.5 {
+            out.taps.push(KeyCode::Escape);
+        }
+        return Status::Running;
+    }
+    // A tree being felled: the chop act's own walk and strokes, until the
+    // axe has had its logs.
+    if matches!(bot.goal, Some(Goal::Tree(_))) {
+        let _ = chop(bot, &Until::Times(u32::MAX), s, out);
+        return Status::Running;
+    }
+    let digs = super::construction::YARD_DIGS
+        .lock()
+        .map(|d| d.clone())
+        .unwrap_or_default();
+    // The basin's shape, once: its top layer and its long axis from one end.
+    if bot.basin_shape.is_none() && !digs.is_empty() {
+        let top = digs.iter().map(|d| d.1).max().unwrap_or(0);
+        let mut far = (digs[0].2, digs[0].2, 0.0f32);
+        for a in &digs {
+            for b in &digs {
+                let d = tangent(a.2 - b.2, s.up).length();
+                if d > far.2 {
+                    far = (a.2, b.2, d);
+                }
+            }
+        }
+        let axis = tangent(far.1 - far.0, s.up).normalize_or(s.heading);
+        info!("showcase: basin: top layer {top}, {:.0} m long", far.2);
+        bot.basin_shape = Some((top, far.0, axis));
+    }
+    let Some((top, end, axis)) = bot.basin_shape else {
+        if bot.act_s > 3.0 {
+            info!("showcase: basin: nothing to dig");
+            return Status::Done;
+        }
+        return Status::Running;
+    };
+    let kept =
+        |d: &(u32, u16, Vec3)| stair_rank(d.2, end, axis, s.up).is_some_and(|r| d.1 + r <= top);
+    let live: Vec<_> = digs
+        .iter()
+        .copied()
+        .filter(|d| !bot.level_skip.contains(&d.0))
+        .collect();
+    let open: Vec<_> = live.iter().copied().filter(|d| !kept(d)).collect();
+    // The stair last, from the top down, once the rest is gone.
+    let pool = if open.is_empty() { live.clone() } else { open };
+    let Some(high) = pool.iter().map(|d| d.1).max() else {
+        // All dug: out by a step cut beyond the yard's end.
+        let rim = planet_radius() + pbd_core::column::layer_altitude(usize::from(top) + 1);
+        if s.feet.length() < rim - 0.5 && bot.act_s < max_s {
+            if bot.fetch_tool(s, out, Some(Tool::Pickaxe)) {
+                return Status::Running;
+            }
+            bot.steer(s, out, -axis, 0.25);
+            out.lmb = true;
+            out.held.insert(KeyCode::KeyW);
+            if (bot.act_s % 1.0) < s.dt * 1.5 {
+                out.taps.push(KeyCode::Space);
+            }
+            return Status::Running;
+        }
+        info!("showcase: basin: dug, and out");
+        bot.level_skip.clear();
+        return Status::Done;
+    };
+    let target = pool
+        .iter()
+        .copied()
+        .filter(|d| d.1 == high)
+        .min_by(|a, b| a.2.distance(s.feet).total_cmp(&b.2.distance(s.feet)))
+        .expect("a piece of the highest layer");
+    let (cell, layer, _) = target;
+    if bot.level_cell != Some(cell) || bot.basin_layer != layer {
+        bot.level_cell = Some(cell);
+        bot.basin_layer = layer;
+        bot.basin_walk = None;
+        bot.phase = 0;
+        bot.phase_s = 0.0;
+    }
+    let Some(dir) = pbd_core::cell_key::key_direction(cell) else {
+        bot.level_skip.push(cell);
+        return Status::Running;
+    };
+    // A tree standing on the cell: felled first.
+    if let Some(r) = bot.record(s, cell)
+        && pbd_core::flora::grows_tree(
+            &pbd_app::planet::terrain_config().trees,
+            r.spare[0],
+            r.metadata[1],
+        )
+    {
+        let taken: pbd_core::gather::TreeTaken = s
+            .save
+            .records
+            .get(pbd_core::gather::TREE_KIND, u64::from(cell))
+            .and_then(|rec| rec.read())
+            .unwrap_or_default();
+        if taken.logs < s.gather.0.axe_logs && !bot.gave_up.contains(&cell) {
+            info!("showcase: basin: felling the tree on cell {cell}");
+            bot.goal = Some(Goal::Tree(cell));
+            bot.phase = 0;
+            bot.phase_s = 0.0;
+            return Status::Running;
+        }
+    }
+    let centre =
+        dir * (planet_radius() + pbd_core::column::layer_altitude(usize::from(layer)) + 0.5);
+    if bot.phase_s > 45.0 {
+        warn!("showcase: basin: cell {cell} layer {layer} left for now");
+        bot.level_skip.push(cell);
+        bot.level_cell = None;
+        return Status::Running;
+    }
+    let off = tangent(centre - s.feet, s.up).length();
+    // Never in the cell being dug: a pace off it.
+    if off < 1.1 {
+        let away = tangent(s.feet - centre, s.up).normalize_or(-s.heading);
+        bot.steer(s, out, -away, -0.7);
+        out.held.insert(KeyCode::KeyS);
+        return Status::Running;
+    }
+    if off > 2.6 {
+        // No nearer in a few seconds (a wall, a ledge, the basin's side):
+        // the get-out without a pillar, a step cut toward it and walked
+        // up, as a player does (owner, 2026-12-04: "dude you are stuck,
+        // escape routine"; the bot had walked at a wall for 167 s).
+        let (anchor, since) = *bot.basin_walk.get_or_insert((off, s.now));
+        if anchor - off > 1.0 {
+            bot.basin_walk = Some((off, s.now));
+        } else if s.now - since > 4.0 {
+            if (s.now - since) as u32 % 2 == 0
+                && (s.now - since) - ((s.now - since).floor()) < s.dt * 1.5
+            {
+                warn!(
+                    "showcase: basin: no nearer in {:.0} s; cutting a step",
+                    s.now - since
+                );
+            }
+            if bot.fetch_tool(s, out, Some(Tool::Pickaxe)) {
+                return Status::Running;
+            }
+            let rise = (centre - s.feet).dot(s.up);
+            bot.steer(s, out, centre - s.feet, if rise > 0.5 { 0.3 } else { -0.2 });
+            out.lmb = true;
+            out.held.insert(KeyCode::KeyW);
+            if (bot.phase_s % 1.0) < s.dt * 1.5 {
+                out.taps.push(KeyCode::Space);
+            }
+            if s.now - since > 20.0 {
+                warn!("showcase: basin: cell {cell} out of reach; another first");
+                bot.level_skip.push(cell);
+                bot.basin_walk = None;
+            }
+            return Status::Running;
+        }
+        let _ = bot.walk_to(s, out, centre, 2.0);
+        return Status::Running;
+    }
+    bot.basin_walk = None;
+    let solid = digging::material_of(s.fine, s.save, (cell, usize::from(layer)))
+        .is_some_and(|m| m != Material::Air && !m.is_water());
+    bot.aim_at(s, out, centre);
+    if solid {
+        if bot.fetch_tool(s, out, Some(Tool::Pickaxe)) {
+            return Status::Running;
+        }
+        out.lmb = true;
+    } else if (bot.phase_s % 0.5) < s.dt * 1.5 {
+        // Open already: marked dug with F.
+        out.taps.push(KeyCode::KeyF);
+    }
+    Status::Running
+}
+
 /// The `Site` act: the construction site near built as a player builds it.
 fn site(bot: &mut Bot, max_s: f32, s: &Sight, out: &mut Intent) -> Status {
+    super::construction::BOT_SITE.store(true, std::sync::atomic::Ordering::Relaxed);
     if bot.act_s > max_s {
         info!("showcase: site: {max_s:.0} s spent");
         return Status::Done;

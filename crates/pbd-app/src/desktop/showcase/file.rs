@@ -292,6 +292,11 @@ pub enum Act {
     /// cells over it with the tool in hand), cell by cell, as a player
     /// levels a site: the cells `PBD_YARD_FIND` chose.
     Level(String),
+    /// Dig a shipyard's basin for up to this many seconds (`vehicle-yards`,
+    /// "Plan: the bot's basin dig"): layer by layer from the top, a stair
+    /// left at one end to walk out by, trees felled first, the stair dug
+    /// last, and out by a step cut beyond the yard's end.
+    Basin(f32),
 }
 
 /// Where the showcases live.
