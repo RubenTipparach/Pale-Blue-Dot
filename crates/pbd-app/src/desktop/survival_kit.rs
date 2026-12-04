@@ -143,9 +143,14 @@ pub fn give_yard_kit(
     hotbar: Option<ResMut<Hotbar>>,
     save: Option<ResMut<pbd_app::saves::WorldSave>>,
     time: Res<Time>,
+    sites: Option<Res<pbd_app::construction::Sites>>,
+    builds: Option<Res<pbd_app::builds::Builds>>,
+    data: Option<Res<pbd_app::construction::PlannerData>>,
     mut done: Local<Option<(u64, f32)>>,
 ) {
-    let (Some(mut hotbar), Some(mut save)) = (hotbar, save) else {
+    let (Some(mut hotbar), Some(mut save), Some(sites), Some(builds), Some(data)) =
+        (hotbar, save, sites, builds, data)
+    else {
         return;
     };
     let Some(kit) = launch.yard_kit.as_deref() else {
@@ -207,50 +212,59 @@ pub fn give_yard_kit(
                 slots.give(item, 1);
             }
         }
-        let crate_at = save
-            .records
-            .of_kind(pbd_app::construction::SUPPLY_KIND)
-            .filter_map(|r| r.read::<pbd_app::construction::Supply>())
-            .next();
-        if let Some(c) = crate_at {
+        // The site with a crate, and what its unbuilt pieces still need.
+        let site = sites.by_id.iter().find_map(|(id, shown)| {
+            pbd_app::construction::supply_of(&save, *id).map(|c| (c, shown))
+        });
+        if let Some((c, shown)) = site {
+            let need = pbd_core::building::site::still_needed(
+                &shown.charted,
+                &builds.pieces,
+                data.costs_for(shown.body.bill),
+                &data.tun,
+            )
+            .unwrap_or_default();
             let mut hold = pbd_app::chests::read(&save, c.cell, c.layer);
-            // One stack of each good, in the kit's order (stage 2's gravel,
-            // cement and iron before the ship's parts): a crate holds 20
-            // stacks, and eight of stone had left no room for gravel
-            // (2026-12-04, "needs 2 gravel" for every dock floor).
-            let goods: Vec<(Item, u16)> = items
-                .iter()
-                .copied()
-                .filter(|(i, _)| matches!(i, Item::Good(_)) && *i != dirt && !item_is_tool(*i))
-                .collect();
+            // The whole bill, once (2026-12-04: the first line read 30 of
+            // 80): every good the unbuilt pieces need, the ones the kit
+            // lacks too, in full stacks while slots last; past twenty
+            // stacks the rest rides on its good's last stack (a playtest
+            // crate, never a player's). The pack's copies move in.
             for slot in hold.slots.iter_mut() {
-                if slot
-                    .as_ref()
-                    .is_some_and(|s| goods.iter().any(|(i, _)| *i == s.item))
-                {
-                    *slot = None;
-                }
+                *slot = None;
             }
-            for (item, n) in goods {
-                let carried = u16::try_from(slots.count(item)).unwrap_or(u16::MAX);
-                if carried > 0 {
-                    slots.take_item(item, carried);
-                }
-                // The yard's bill is mostly stone (about 700) and planks:
-                // more stacks of those, one of the rest.
-                let stacks = if Some(item) == pbd_core::station::item_named("stone") {
-                    7
-                } else if Some(item) == pbd_core::station::item_named("planks") {
-                    2
-                } else {
-                    1
+            for (name, n) in &need {
+                let Some(item) = pbd_core::station::item_named(name) else {
+                    warn!("--yard-kit: no item {name}");
+                    continue;
                 };
-                for _ in 0..stacks {
+                let carried = slots.count(item);
+                if carried > 0 && !item_is_tool(item) && item != dirt {
+                    slots.take_item(item, u16::try_from(carried).unwrap_or(u16::MAX));
+                }
+                let limit = u32::from(item.stack_limit().max(1));
+                let mut left = *n;
+                while left > 0 {
+                    let take = left.min(limit);
                     if let Some(slot) = hold.slots.iter_mut().find(|s| s.is_none()) {
-                        *slot = Some(pbd_core::inventory::Stack::new(item, n));
+                        *slot = Some(pbd_core::inventory::Stack::new(item, take as u16));
+                        left -= take;
+                    } else if let Some(st) = hold
+                        .slots
+                        .iter_mut()
+                        .rev()
+                        .flatten()
+                        .find(|st| st.item == item)
+                    {
+                        st.count = u16::try_from(u32::from(st.count) + left).unwrap_or(u16::MAX);
+                        left = 0;
+                    } else {
+                        warn!("--yard-kit: crate full before {name}");
+                        left = 0;
                     }
                 }
             }
+            info!("YARD_KIT crate stocked with the bill: {need:?}");
             pbd_app::chests::store(&mut save, c.cell, c.layer, &hold, &slots);
             FILLED.store(true, std::sync::atomic::Ordering::Relaxed);
         }

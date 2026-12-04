@@ -4558,7 +4558,9 @@ impl Bot {
                     | file::Act::Basin(_)
             )
         ) || waiting_is_not_stuck(act, eye_wet(s));
-        if s.screen != Screen::Playing || on_purpose {
+        // A site's own standstill starts the routine; let it run to the end.
+        let site_unstick = matches!(act, Some(file::Act::Site(_))) && self.unstick.is_some();
+        if s.screen != Screen::Playing || (on_purpose && !site_unstick) {
             self.unstick = None;
             self.surf_anchor = None;
             self.held_anchor = None;
@@ -8687,7 +8689,19 @@ fn site(bot: &mut Bot, max_s: f32, s: &Sight, out: &mut Intent) -> Status {
             let off = tangent(tick - s.feet, s.up).length();
             if off < 2.6 || bot.walk_to(s, out, tick, 2.4) == Walked::There {
                 bot.next_phase();
-            } else if bot.phase_s > 10.0 && (rise > 1.2 || bot.think_anchor.is_some_and(|(at, t)| s.now - t > 4.0 && tangent(s.feet - at, s.up).length() < 0.3)) {
+            } else if bot.phase_s > 10.0
+                && rise <= 1.2
+                && bot.unstick.is_none()
+                && bot.think_anchor.is_some_and(|(at, t)| s.now - t > 4.0 && tangent(s.feet - at, s.up).length() < 0.3)
+            {
+                // Standing still with the piece level or below: the shared
+                // get-out routine (pillar, step, dig up), then replan. Never a
+                // tunnel cut at any height (875486fd dug into hillsides).
+                warn!("showcase: site: still 4 s short of the piece; getting out");
+                let alt = s.feet.length() - planet_radius();
+                bot.start_unstick(StuckBy::Held, s, alt);
+                bot.goal = None;
+            } else if bot.phase_s > 10.0 && rise > 1.2 {
                 // Walled in below it (the basin's side): cut a stair up the
                 // wall toward it, as a player does; a pillar would fill the
                 // basin it is digging.

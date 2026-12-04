@@ -1399,4 +1399,22 @@ screenshots); how it looks and plays is the desktop session's (11.5).
     (`contact.finest_cell`) before digesting the field there.
   - **The fix.** The probe cells are looked up once per fine set and
     reused. The digest is the same check on the same cells, so the
-    picture is unchanged.
+    picture is unchanged.- **Site: a standstill runs the get-out routine, never a tunnel
+  (2026-12-04).** `875486fd` made the `Site` act, still for 4 s, cut toward
+  its piece at any height, and it tunnelled into hillsides.
+  - Still 4 s with the piece no more than 1.2 m above the feet: the shared
+    get-out routine (`unstick_watch`, `StuckBy::Held`: pillar, step, dig
+    up), then a replan from where it ends up.
+  - A piece more than 1.2 m above: the step cut up toward it, as before.
+  - Blocks it places inside the site are scaffolding (building-planner,
+    "Blocks as scaffolding") and are left until the yard completes.
+- **The yard kit stocks the whole bill (2026-12-04).** The panel's first
+  line read 30 of 80: the crate held a fixed seven stacks of stone and two
+  of planks, and nothing the kit list lacked.
+  - `--yard-kit yard` now fills the site's crate once with
+    `site::still_needed` (every good the unbuilt pieces need), full stacks
+    while its twenty slots last, the rest riding on that good's last stack.
+    It is a measurement crate, never a player's.
+  - The pack keeps its tools and one stack of dirt; building goods never go
+    in it (owner: "not sitting in my damn inventory"). Spoil over half the
+    pack goes to the crate (unchanged).
