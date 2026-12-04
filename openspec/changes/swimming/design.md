@@ -352,9 +352,15 @@ Fix: before the sweep, a body that has no headroom where it stands (at its
 centre or over its footprint, the lowest ceiling less than a body over the
 highest floor; the sweep refuses every step into such a place, so a body is
 only ever put there),
-or whose feet are sunk more than a step below that floor, is lifted to the
-nearest open standing point straight above it: the first height whose floor
-is at or under the feet with a body's room over it, searched up to 64 m.
-Its fall is taken off. This also covers a saved pose inside solid ground.
-It is logged as `WALKER_FREED` with the before and after radii. Tested by
-`a_walker_with_no_headroom_is_lifted_to_open_ground`.
+or whose feet are sunk more than a step below that floor, is pushed to the
+nearest open standing spot: sideways (up to 4 m, in eight headings at
+0.5 m steps) or up (0.25 m steps, up to 64 m), whichever push is shortest,
+a spot whose floor is within a step under the probed feet with a body's
+room over it and the footprint's. Its fall is taken off. This also covers a
+saved pose inside solid ground and a site piece built over the player
+(owner, 2026-12-04: "stand clear should not be a thing", "it should just
+build and push player"; `vehicle-yards`, "Build and push"). It is logged as
+`PLAYER_PUSHED` with the distance. Tested by
+`a_walker_with_no_headroom_is_lifted_to_open_ground` and
+`pushes_are_tried_shortest_first`; a piece built round the player is for
+the desktop session's playtest.

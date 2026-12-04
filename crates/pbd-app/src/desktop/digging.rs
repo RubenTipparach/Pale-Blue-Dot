@@ -63,6 +63,13 @@ fn refusal_line(why: Refusal) -> Option<pbd_core::locale::Localized> {
     }
 }
 
+/// F held on a site's dig piece with the tool its block takes, and the hand
+/// that holds it (`vehicle-yards` design 10b): set by the site's F each
+/// frame, read here as that hand's button held, so the dig is this file's
+/// own (its strokes, drops and durable save).
+#[derive(Resource, Default)]
+pub struct SiteDig(pub Option<pbd_core::inventory::Hand>);
+
 /// The block being broken and how far along it is (`pbd_core::dig`), kept
 /// between frames because breaking is a hold. The crack overlay reads
 /// `progress`.
@@ -832,13 +839,16 @@ pub fn dig_and_place(
         ),
     ),
     // A shipyard's dig pieces (`vehicle-yards` design 10).
-    (yard_sites, mut yard_builds, ship_claim): (
+    (yard_sites, mut yard_builds, ship_claim, site_dig): (
         Option<Res<pbd_app::construction::Sites>>,
         Option<ResMut<pbd_app::builds::Builds>>,
         // The ray is on a laid ship (`vehicle-yards` design 14): its own.
         Option<Res<super::ship_breaking::ShipClaim>>,
+        // F held on a site's dig piece: its hand's button (design 10b).
+        Option<Res<SiteDig>>,
     ),
 ) {
+    let site_dig = site_dig.and_then(|d| d.0);
     let broken = broken.is_some_and(|b| b.0);
     let regrow_settings = regrow.as_deref().map_or_else(Default::default, |r| r.0);
     if let Some(ground) = ground.as_mut() {
@@ -857,14 +867,18 @@ pub fn dig_and_place(
     // button a tool picked on the hotbar, the right button the tool slot's
     // tool.
     let hands = tools.hands(Some(&*slots));
-    let hand = hands.working(
-        buttons.pressed(MouseButton::Left),
-        buttons.pressed(MouseButton::Right),
-    );
+    let hand = site_dig.unwrap_or_else(|| {
+        hands.working(
+            buttons.pressed(MouseButton::Left),
+            buttons.pressed(MouseButton::Right),
+        )
+    });
     let button = match hand {
         pbd_core::inventory::Hand::Left => MouseButton::Left,
         pbd_core::inventory::Hand::Right => MouseButton::Right,
     };
+    // The working hand's button held, or F held on a site's dig piece.
+    let pressed = buttons.pressed(button) || site_dig.is_some();
     // The walker has the pointer, and a digger is in hand (bare hands or a
     // digging tool; the rod casts).
     let captured = walking
@@ -896,17 +910,11 @@ pub fn dig_and_place(
                     ..was
                 }
             }
-            None if captured
-                && a_digger
-                && buttons.pressed(button)
-                && mining.meets != Meets::Breaks =>
-            {
-                DigBeat {
-                    working: true,
-                    meets: mining.meets,
-                    ..DigBeat::default()
-                }
-            }
+            None if captured && a_digger && pressed && mining.meets != Meets::Breaks => DigBeat {
+                working: true,
+                meets: mining.meets,
+                ..DigBeat::default()
+            },
             None => DigBeat::default(),
         };
         if was != beat {
@@ -992,7 +1000,7 @@ pub fn dig_and_place(
             .map(|(tool, tier)| Digger::Tool(tool, tier))
     };
     // A tree's trunk nearer than the ground is worked for a log (decision 3).
-    if buttons.pressed(button)
+    if pressed
         && digger.is_some()
         && let Some(tree) = tree_or_snag_on_ray(
             &fine,
@@ -1164,7 +1172,7 @@ pub fn dig_and_place(
         note.say(time.elapsed_secs(), why.text());
     }
     let rooted = rooted || yard_held.is_some();
-    let held = buttons.pressed(button) && digger.is_some() && !rooted;
+    let held = pressed && digger.is_some() && !rooted;
     let secs = match digger {
         // Keen (`cooking` design S5): a break takes its time over the
         // effect's strength while it runs.
@@ -2171,7 +2179,7 @@ fn occupies(fine: &PlanetFine, contact: &PlanetContact, eye: Vec3, place: Sample
 /// Whether the player's body, its eye at `eye`, is in any of `blocks`
 /// (cell, layer): the two layers under the eye, in the cells its footprint
 /// touches. A block placed or a site piece built there would be built
-/// through the player (`site.stand_clear`).
+/// through the player.
 pub(crate) fn body_in(contact: &PlanetContact, eye: Vec3, blocks: &[(u32, usize)]) -> bool {
     let altitude = eye.length() - planet_radius();
     let Some(head) = column::layer_at(altitude) else {
@@ -2842,6 +2850,7 @@ mod felled_tree_tests {
             .init_resource::<ButtonInput<MouseButton>>()
             .init_resource::<Aim>()
             .init_resource::<Mining>()
+            .init_resource::<SiteDig>()
             .init_resource::<NearField>()
             .init_resource::<Drops>()
             .init_resource::<pbd_app::config::DigConfig>()

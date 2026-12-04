@@ -2328,11 +2328,7 @@ impl Bot {
     /// The tool that cuts a block fastest: the shovel for earth, the
     /// pickaxe for stone, rock and ore.
     fn tool_for(material: Material) -> Option<Tool> {
-        if matches!(material, Material::Stone | Material::Rock | Material::Ore) {
-            Some(Tool::Pickaxe)
-        } else {
-            Some(Tool::Shovel)
-        }
+        Some(Tool::for_material(material))
     }
 
     /// Trapped: in a pit, or the feet more than `TRAPPED_BELOW_M` under the
@@ -12383,6 +12379,7 @@ mod tests {
             .init_resource::<crate::desktop::furniture::StoreView>()
             .init_resource::<Aim>()
             .init_resource::<digging::Mining>()
+            .init_resource::<digging::SiteDig>()
             .init_resource::<Screen>()
             .init_resource::<pbd_app::planet::NearField>()
             .init_resource::<pbd_app::fish::ToolSlot>()

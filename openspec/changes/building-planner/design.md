@@ -1042,3 +1042,43 @@ the section above refuses only a built piece's cell and lets a dig cell
 take one. The mockup's rule is the brief's (recommendation taken, ask only
 with screenshots); the dig-cell case stays as written above. Screenshots:
 `docs/screenshots/scaffolding/`, rendered on the desktop's GPU.
+
+## One rule: F with the tool in hand (proposed, owner, 2026-12-04)
+
+The owner: "simplify build system". Written up, not built.
+
+**The rule.** F on any site piece uses the tool in the hand:
+- the hammer builds wood pieces, the mallet stone pieces;
+- the shovel digs earth, the pickaxe rock (`Tool::for_material`,
+  `vehicle-yards` 10b);
+- the wrong tool or none: one short line, "Needs a hammer", "Needs a
+  mallet", "Needs a shovel", "Needs a pickaxe";
+- no other refusal but the stage order and the goods a piece costs.
+
+**Every special case in `desktop::construction::strike` today, and what
+becomes of it:**
+
+| Today | Becomes |
+| --- | --- |
+| `best_striker`: the best hammer or mallet anywhere on the hotbar, not broken | **Goes.** The held tool only; a broken one is "Needs a hammer" (`survival::striker_broken` still asked of the held one). |
+| `site.needs_hammer` / `site.needs_mallet` | **Stays**, as the rule's "Needs a X". |
+| `SiteTool` per piece (`costs.tool_of`, hammer by default) | **Stays**: it names which tool a piece takes. |
+| Dig pieces: F with the right tool drives the left-click dig (`SiteDig`, 10b) | **Folds in**: the dig piece's tool is `Tool::for_material` of its block. |
+| Dig piece over an open cell (air, water, lamp) marked dug on the press (`place_with_hands`) | **Folds in**: an open dig piece needs no tool and is marked on the first stroke with whatever is held. |
+| `shipyard.needs_shovel` / `needs_pickaxe` | **Stays**, the same line. |
+| `Act::Fill`: furniture set in its slot by hand on the press | **Stays apart**: furniture is carried, not struck; no tool. The one exception. |
+| `Act::TakeDown`: marked pieces struck down, goods refunded | **Folds in**: the same tool as builds it; `build.needed_by` (a piece another stands on) **stays**, it is structural, not a refusal of the tool. |
+| Held stages (`target.held`, `yard::may_build_in`, `Refused::*`) | **Stays**: the stage order. |
+| Stand clear (`site.stand_clear`, `body_in`) | **Gone** (2026-12-04): built, the player pushed out (`PLAYER_PUSHED`). |
+| Yard dig refused in `dig_and_place` (`yard_dig_refused`) | **Stays**: the stage order, said on the press. |
+| Town land (`digging.town_land`) and under a standing tree (`farm.tree_first`), on dig pieces | **Stays**: they are the dig's rules, a dig piece is a dig. |
+| Goods short (`site.needs`), crate then pack | **Stays**: a cost, not a tool refusal. |
+| Town-growth node strike (`growth.strike`, paid from the town stash) | **Stays**: who pays, not how F works. |
+| Well shaft dug as it is struck (`DigShaft`) | **Stays** as a result of building that piece. |
+| Strokes counted to `need`, reset when the aim leaves | **Stays**: the hammer's beat (`building::hammer`). |
+| Bot: `BOT_WANT` / `wanted_piece`, `plan_next` targets | **Stays**: targeting, not the rule. Its tool choice becomes "the piece's tool", one call. |
+
+**Tasks when built:** drop `best_striker` from the strike for the held
+tool; make the open dig piece a stroke; one `needs_line(tool)` for all four
+lines; app tests for each row that changes.
+

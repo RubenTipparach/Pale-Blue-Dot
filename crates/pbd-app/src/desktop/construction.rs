@@ -1106,7 +1106,13 @@ pub(super) fn aimed_or_nearest(
                             )
                             .err()
                         });
-                        consider(piece, Act::Build, held);
+                        // A dig piece is dug, not built (`vehicle-yards`
+                        // design 10b): F names it so.
+                        let act = match piece.shape {
+                            Shape::Yard { part, .. } if part.dug() => Act::Dig,
+                            _ => Act::Build,
+                        };
+                        consider(piece, act, held);
                     }
                 }
             }
@@ -1196,11 +1202,7 @@ pub fn strike(
     walking: Option<Res<pbd_app::walking::WalkingReadout>>,
     cameras: Query<(&GlobalTransform, &Camera), With<Camera3d>>,
     frame: Option<Res<PlanetRenderFrame>>,
-    (fine, mut save, contact): (
-        Option<Res<PlanetFine>>,
-        Option<ResMut<WorldSave>>,
-        Option<Res<PlanetContact>>,
-    ),
+    (fine, mut save): (Option<Res<PlanetFine>>, Option<ResMut<WorldSave>>),
     (sites, mut builds, data): (Res<Sites>, ResMut<Builds>, Res<PlannerData>),
     mut hotbar: ResMut<Hotbar>,
     mut interact: ResMut<Interact>,
@@ -1212,10 +1214,18 @@ pub fn strike(
         MessageWriter<DigShaft>,
         GrowthStrike,
     ),
-    mut cache: Local<GroundCache>,
-    mut next_at: Local<f32>,
+    (mut cache, mut next_at): (Local<GroundCache>, Local<f32>),
+    // F on a dig piece digs as the left button does (`vehicle-yards` 10b).
+    (tools, mut site_dig): (
+        Option<Res<pbd_app::fish::ToolSlot>>,
+        Option<ResMut<super::digging::SiteDig>>,
+    ),
 ) {
     use pbd_core::building::hammer::best_striker;
+    // Set again below each frame F digs a dig piece; off otherwise.
+    if let Some(dig) = site_dig.as_deref_mut() {
+        dig.0 = None;
+    }
     let tun = &data.tun;
     let idle = |striking: &mut Striking, shown: &mut pbd_app::construction::SiteStrike| {
         striking.strokes = 0;
@@ -1362,48 +1372,59 @@ pub fn strike(
         }
         return;
     }
-    // A piece is never built through the player's own body: a slab laid
-    // over the feet left the walker inside it (`yard-cp`, 2026-12-04).
-    if target.act == Act::Build
-        && let Some(contact) = contact.as_deref()
-    {
-        let blocks: Vec<(u32, usize)> = target
-            .piece
-            .shape
-            .filled_blocks()
-            .into_iter()
-            .map(|(c, l)| (c, usize::from(l)))
-            .collect();
-        if super::digging::body_in(contact, eye, &blocks) {
-            idle(&mut striking, &mut shown);
-            if keys.just_pressed(KeyCode::KeyF) {
-                info!("SITE {} refused: stand clear", target.site);
-                note.say(now, tr("site.stand_clear"));
-            }
-            return;
-        }
-    }
-    // A shipyard's dig piece is dug with the pick, as any cell is; one whose
-    // cell is already open (a cave, an earlier dig) is marked done with F.
+    // A shipyard's dig piece is dug by holding F with the tool its block
+    // takes, the shovel for earth and the pickaxe for stone, rock and ore
+    // (owner, 2026-12-04: "F should just use those tools if equipped").
+    // The dig itself is the left button's own (`digging::dig_and_place`,
+    // driven by `SiteDig`): its strokes, drops and durable save, and the
+    // piece recorded dug when the cell clears. One whose cell is already
+    // open (a cave, an earlier dig) is marked done with F.
     if let Shape::Yard {
         cell, layer, part, ..
     } = target.piece.shape
         && part.dug()
     {
         idle(&mut striking, &mut shown);
-        if keys.just_pressed(KeyCode::KeyF) {
-            let open = super::digging::material_of(&fine, save, (cell, usize::from(layer)))
-                .is_some_and(|m| m == Material::Air || m.is_water() || m.is_lamp());
-            if open {
-                if builds.place_with_hands(save, target.piece.clone(), &hotbar.0) {
-                    info!(
-                        "SHIPYARD {} open cell {cell} layer {layer} marked dug",
-                        target.site
-                    );
-                }
-            } else {
-                note.say(now, tr("shipyard.dig_with_pick"));
+        let block = super::digging::material_of(&fine, save, (cell, usize::from(layer)));
+        let open = block.is_some_and(|m| m == Material::Air || m.is_water() || m.is_lamp());
+        if open {
+            if keys.just_pressed(KeyCode::KeyF)
+                && builds.place_with_hands(save, target.piece.clone(), &hotbar.0)
+            {
+                info!(
+                    "SHIPYARD {} open cell {cell} layer {layer} marked dug",
+                    target.site
+                );
             }
+            return;
+        }
+        let Some(m) = block else {
+            return;
+        };
+        let want = pbd_core::inventory::Tool::for_material(m);
+        // Either hand's tool: the hotbar's in the left, the tool slot's in
+        // the right (`dual-wield`).
+        let hand = tools.as_deref().and_then(|tools| {
+            let hands = tools.hands(Some(&*hotbar));
+            [
+                pbd_core::inventory::Hand::Left,
+                pbd_core::inventory::Hand::Right,
+            ]
+            .into_iter()
+            .find(|h| hands.digging(*h, &tools.0).map(|(t, _)| t) == Some(want))
+        });
+        if let Some(hand) = hand {
+            if let Some(dig) = site_dig.as_deref_mut() {
+                dig.0 = Some(hand);
+            }
+        } else if keys.just_pressed(KeyCode::KeyF) {
+            note.say(
+                now,
+                match want {
+                    pbd_core::inventory::Tool::Pickaxe => tr("shipyard.needs_pickaxe"),
+                    _ => tr("shipyard.needs_shovel"),
+                },
+            );
         }
         return;
     }

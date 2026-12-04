@@ -1255,6 +1255,7 @@ interact:
     board: "Board {thing}"
     steer: "Steer {thing}"
     build: "Build {thing}"
+    dig: "Dig {thing}"
     check: "Check {thing}"
     switch_on: "Switch on the {thing}"
     switch_off: "Switch off the {thing}"
@@ -2702,7 +2703,8 @@ shipyard:
     dig_first: Dig it out first
     floor_first: Lay the floor first
     rails_first: Lay the rails first
-  dig_with_pick: Dig it with a pickaxe
+  needs_shovel: Needs a shovel
+  needs_pickaxe: Needs a pickaxe
   stage:
     clear: "Clear the dig site {built}/{total}"
     structure: "Build the yard {built}/{total}"
@@ -3404,7 +3406,6 @@ site:
     taken: Something is already here
   scaffold_needs: Needs planks and rope for the scaffolding
   set_out: Set out
-  stand_clear: Stand clear
   stroke: "{n} of {of}"
   to_take_down: "{count} to take down"
 sites:

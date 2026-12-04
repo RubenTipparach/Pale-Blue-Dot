@@ -2310,6 +2310,7 @@ pub fn run(args: &[String]) {
     })
     .init_resource::<digging::Aim>()
     .init_resource::<digging::Mining>()
+    .init_resource::<digging::SiteDig>()
     .insert_resource(ClearColor(if std::env::var("PBD_NO_SKY").is_ok() {
         // The hole detector's background: nothing in the palette is near it,
         // so a magenta pixel is a pixel with no world behind it.

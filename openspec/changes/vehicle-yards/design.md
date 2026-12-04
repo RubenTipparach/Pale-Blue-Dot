@@ -1775,12 +1775,13 @@ The walker frozen at `yard-cp` stood inside a site piece's slab: the piece
 was built while the bot's body was in its block, and the dry run had chosen
 that very block as the stand. Two rules now:
 
-- **Stand clear.** F on a site piece whose filled blocks
-  (`Shape::filled_blocks`: a floor's block under its line, a rampart's,
-  tower's or aqueduct's column, a yard piece in its own cell that is not dug,
-  the scaffolding or the gantry) take in the player's body (the two layers
-  under the eye, in the cells the footprint touches, the rule a placed block
-  already had) is refused with `site.stand_clear`, "Stand clear".
+- **Build and push (replaces "Stand clear", owner, 2026-12-04: "stand clear
+  should not be a thing", "it should just build and push player").** F on a
+  site piece over the player's body builds it. The walker, finding no room
+  where it stands on its next tick, is pushed to the nearest open standing
+  spot, sideways or up, whichever push is shortest (`walking::free_standing`,
+  `swimming` 6.4), logged `PLAYER_PUSHED` with the distance. The refusal and
+  its key `site.stand_clear` are gone.
 - **The dry run's stands.** A stand is never one whose body blocks the piece
   fills, and every built piece's filled blocks are solid for the stands and
   routes of the steps after it
@@ -1788,3 +1789,29 @@ that very block as the stand. Two rules now:
 
 The walker's footprint rescue (`swimming`, the same date) stays, for saves
 like `yard-cp` that already hold a body inside a piece.
+
+## 10b. A dig piece is dug with F and the right tool (owner, 2026-12-04)
+
+The owner: "rock = pickaxe, sand/soil = shovel", and "F should just use
+those tools if equipped". Before, F on a shipyard dig piece only marked an
+already open cell dug and otherwise said "Dig it with a pickaxe"; the cell
+was dug with the mouse.
+
+- **One tool rule.** `pbd_core::inventory::Tool::for_material(material)`: the
+  pickaxe for stone, rock and ore, the shovel for everything else (soil,
+  dirt, sand, gravel). The bot's `tool_for` and its build step call it; there
+  is no second copy. Pinned by `rock_takes_the_pickaxe_and_earth_the_shovel`.
+- **F digs with the game's own dig.** Held F on a dig piece whose block's
+  tool is in either hand sets `digging::SiteDig` to that hand, and
+  `dig_and_place` reads it as that hand's button held: the same break time,
+  stroke beat, crack overlay, drops, finds and durable edit as a click, and
+  `record_yard_dig` marks the piece dug when the cell clears. No parallel
+  dig. An open cell is still marked dug on the press.
+- **The wrong tool or none.** The press says `shipyard.needs_shovel`
+  ("Needs a shovel") or `shipyard.needs_pickaxe` ("Needs a pickaxe");
+  `shipyard.dig_with_pick` is gone.
+- **The prompt.** A dig piece is offered as `Act::Dig`, "Dig {thing}"
+  (`interact.act.dig`), not "Build".
+- **The bot** holds F at the stand with the tool `Tool::for_material` names, the
+  input a player now uses, not the left button.
+

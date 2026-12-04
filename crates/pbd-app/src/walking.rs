@@ -2332,14 +2332,49 @@ fn centre_stand(
 /// How far up [`free_standing`] looks for room, m.
 const FREE_SEARCH_M: f64 = 64.0;
 
-/// Where a trapped body is lifted to, as the radius of its centre, or `None`
-/// where it is not trapped. Trapped is no room for a body where it stands
-/// (a pocket one cell high under an overhang, which refuses every step as a
-/// passage too low and leaves nothing to slide along), or the feet sunk more
-/// than a step into the ground (a pose saved or put inside solid). Either
-/// way no input moves it, and a player is never frozen (`swimming`, found
-/// 2026-12-04): it goes to the nearest open standing point straight above.
-fn free_standing(terrain: &PlanetContact, meets: Meets, at: DVec3, reach: f32) -> Option<f64> {
+/// How far sideways [`free_standing`] looks for room, m, and its step.
+const PUSH_SIDE_M: f64 = 4.0;
+const PUSH_SIDE_STEP_M: f64 = 0.5;
+
+/// The pushes [`free_standing`] tries, as (sideways, up) in metres along
+/// the tangent directions and the up axis, shortest first: straight up,
+/// and eight headings round the body at each sideways step and each rise.
+fn push_offsets() -> Vec<(f64, f64, f64)> {
+    let mut out = Vec::new();
+    let mut up = 0.0;
+    while up <= FREE_SEARCH_M {
+        let mut side = 0.0;
+        while side <= PUSH_SIDE_M {
+            let headings = if side == 0.0 { 1 } else { 8 };
+            for k in 0..headings {
+                let a = f64::from(k) / f64::from(headings) * std::f64::consts::TAU;
+                let (east, north) = (a.cos() * side, a.sin() * side);
+                if side > 0.0 || up > 0.0 {
+                    out.push((east, north, up));
+                }
+            }
+            side += PUSH_SIDE_STEP_M;
+        }
+        up += 0.25;
+    }
+    out.sort_by(|a, b| {
+        let da = a.0 * a.0 + a.1 * a.1 + a.2 * a.2;
+        let db = b.0 * b.0 + b.1 * b.1 + b.2 * b.2;
+        da.total_cmp(&db)
+    });
+    out
+}
+
+/// Where a trapped body is pushed to, as its new centre, or `None` where it
+/// is not trapped. Trapped is no room for a body where it stands (a pocket
+/// one cell high under an overhang, which refuses every step as a passage
+/// too low and leaves nothing to slide along, or a site piece built round
+/// it), or the feet sunk more than a step into the ground (a pose saved or
+/// put inside solid). Either way no input moves it, and a player is never
+/// frozen (`swimming`, found 2026-12-04). It goes to the nearest open
+/// standing spot, sideways or up, whichever push is shortest (owner,
+/// 2026-12-04: "it should just build and push player").
+fn free_standing(terrain: &PlanetContact, meets: Meets, at: DVec3, reach: f32) -> Option<DVec3> {
     let radius = at.length();
     let feet = radius - f64::from(HALF_HEIGHT);
     let (floor, ceiling) = centre_stand(terrain, meets, at, reach);
@@ -2355,19 +2390,24 @@ fn free_standing(terrain: &PlanetContact, meets: Meets, at: DVec3, reach: f32) -
         return None;
     }
     let up = at / radius;
-    let mut probe = feet;
-    while probe < feet + FREE_SEARCH_M {
-        probe += 0.25;
-        let point = up * (probe + f64::from(HALF_HEIGHT));
+    let east = up.any_orthonormal_vector();
+    let north = up.cross(east);
+    for (e, n, rise) in push_offsets() {
+        let probe = feet + rise;
+        let dir = (up * radius + east * e + north * n).normalize();
+        let point = dir * (probe + f64::from(HALF_HEIGHT));
         let (floor, ceiling) = centre_stand(terrain, meets, point, reach);
         let fp = footprint_in(terrain, meets, point, reach);
         let floor = floor.max(fp.support_precise);
+        // A spot to stand on: ground within a step under the probed feet,
+        // not a drop, and room for the body over it.
         if floor <= probe + 0.01
-            && floor > feet + 0.1
+            && floor >= probe - f64::from(reach.max(0.1))
+            && floor > 0.0
             && headroom(floor as f32, ceiling)
             && headroom(fp.support, fp.ceiling)
         {
-            return Some(floor + f64::from(HALF_HEIGHT + CONTACT_SKIN));
+            return Some(dir * (floor + f64::from(HALF_HEIGHT + CONTACT_SKIN)));
         }
     }
     None
@@ -2733,16 +2773,16 @@ fn resolve_ground(
             world_point(o, ground.previous),
             config.step_height,
         ) {
-            let from = o.radius_at(ground.previous);
-            let lifted = o.with_radius(ground.previous, to);
-            let rise = lifted - ground.previous;
+            let from = world_point(o, ground.previous);
+            let pushed = o.to_local(pbd_core::world_frame::WorldPos::new(o.frame, to));
+            let shift = pushed - ground.previous;
             info!(
-                "WALKER_FREED from radius {from:.2} to {to:.2} ({:.2} m up)",
-                to - from
+                "PLAYER_PUSHED {:.2} m (from {from:?} to {to:?})",
+                from.distance(to)
             );
-            ground.previous = lifted;
-            position.0 += rise;
-            let up = o.up_at(lifted);
+            ground.previous = pushed;
+            position.0 += shift;
+            let up = o.up_at(pushed);
             let down = velocity.0.dot(up).min(0.0);
             velocity.0 -= up * down;
         }
@@ -4166,6 +4206,21 @@ mod tests {
         }
         let moved = app.world().get::<Position>(body).unwrap().0.distance(start);
         assert!(moved > 0.5, "the freed walker moved only {moved:.2} m");
+    }
+
+    /// The pushes out of a piece are tried shortest first, sideways and up
+    /// alike (owner, 2026-12-04: "it should just build and push player").
+    #[test]
+    fn pushes_are_tried_shortest_first() {
+        let pushes = push_offsets();
+        let len = |p: &(f64, f64, f64)| (p.0 * p.0 + p.1 * p.1 + p.2 * p.2).sqrt();
+        assert!(
+            (len(&pushes[0]) - 0.25).abs() < 1e-9,
+            "first push {:?}",
+            pushes[0]
+        );
+        assert!(pushes.windows(2).all(|w| len(&w[0]) <= len(&w[1]) + 1e-9));
+        assert!(pushes.iter().any(|p| p.2 == 0.0), "no sideways push");
     }
 
     /// A walker standing in the open is never lifted.

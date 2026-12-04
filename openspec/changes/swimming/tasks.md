@@ -134,4 +134,4 @@ shallow water".
       four-layer water beside a higher reach, holding the swim control,
       brings its eyes over the surface (fails before).
 - [ ] 6.3 The owner swims up from a river's bed in the running game.
-- [x] 6.4 A body with no headroom or sunk in the ground is lifted to open ground (found 2026-12-04 at `yard-cp`; `a_walker_with_no_headroom_is_lifted_to_open_ground`).
+- [x] 6.4 A body with no headroom or sunk in the ground is lifted to open ground (found 2026-12-04 at `yard-cp`; `a_walker_with_no_headroom_is_lifted_to_open_ground`). Since 2026-12-04 it is pushed to the nearest open spot, sideways or up (`PLAYER_PUSHED`; `pushes_are_tried_shortest_first`; not yet built).

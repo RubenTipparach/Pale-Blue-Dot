@@ -58,11 +58,29 @@ pub(super) fn act(bot: &mut Bot, goal: &str, s: &Sight, out: &mut Intent) -> Sta
     }
     // A planned breath (bot-pathfinding 9.7): straight up to the air,
     // breathe until the breath is full, then on to the next stand.
-    if let Some((_, _, step)) = crate::desktop::bot_build::plan_surface() {
+    if let Some((cell, layer, step)) = crate::desktop::bot_build::plan_surface() {
         static OUT_SINCE: std::sync::Mutex<Option<(usize, f32)>> = std::sync::Mutex::new(None);
         let mut since = OUT_SINCE.lock().unwrap_or_else(|e| e.into_inner());
-        if super::eye_wet(s) {
-            *since = None;
+        static BREATHED: std::sync::Mutex<Option<usize>> = std::sync::Mutex::new(None);
+        let mut breathed = BREATHED.lock().unwrap_or_else(|e| e.into_inner());
+        if *breathed == Some(step) {
+            // Sinking back to the stand: no keys, to the cell's middle.
+            if feet_block(s).is_some_and(|b| b.0 == cell && b.1 <= layer) {
+                *breathed = None;
+                crate::desktop::bot_build::surfaced(step);
+            } else if let Some(dir) = pbd_core::cell_key::key_direction(cell) {
+                let off = tangent(
+                    dir * planet_radius() - s.feet.normalize() * planet_radius(),
+                    s.up,
+                );
+                if off.length() > 0.4 {
+                    bot.steer(s, out, off, 0.0);
+                    out.held.insert(bevy::prelude::KeyCode::KeyW);
+                }
+            }
+            return Status::Running;
+        }
+        if super::eye_wet(s) && since.is_none() {
             out.held.insert(bevy::prelude::KeyCode::Space);
             return Status::Running;
         }
@@ -77,8 +95,12 @@ pub(super) fn act(bot: &mut Bot, goal: &str, s: &Sight, out: &mut Intent) -> Sta
         // Held at the top so the body stays out while the breath refills.
         out.held.insert(bevy::prelude::KeyCode::Space);
         if s.now - t0 > pbd_app::survival::rules().breath.refill_s + 1.0 {
+            // Breathed: back down to the stand it came up from, its own
+            // waypoint, before the step is done: the next step's path
+            // starts there (bot-pathfinding 9.10).
             *since = None;
-            crate::desktop::bot_build::surfaced(step);
+            *breathed = Some(step);
+            out.held.remove(&bevy::prelude::KeyCode::Space);
         }
         return Status::Running;
     }
@@ -96,32 +118,53 @@ pub(super) fn act(bot: &mut Bot, goal: &str, s: &Sight, out: &mut Intent) -> Sta
     let Some(stand) = stand else {
         return Status::Running;
     };
-    let _ = stand;
     let Some((at, dug)) = crate::desktop::bot_build::plan_next() else {
         return Status::Running;
     };
+    // Held at the stand while striking (bot-pathfinding 9.10): a stand in
+    // water is kept by Space only while the feet are under its line; the
+    // walker has no buoyancy and sank away from a stand at the surface.
+    let feet_alt = s.feet.length() - planet_radius() - pbd_app::walking::HALF_HEIGHT;
+    if super::feet_wet(s) && feet_alt < pbd_core::column::layer_altitude(usize::from(stand.1)) + 0.1
+    {
+        out.held.insert(bevy::prelude::KeyCode::Space);
+    }
     let lined_up = bot.aim_at(s, out, at);
     // The reach detector's clock starts once the aim is on the planned
     // piece's point: F read while the look is still turning names whatever
     // it passes over (bot-pathfinding 9.9).
     crate::desktop::bot_build::at_stand(lined_up);
     if dug {
-        // A dig piece is struck out with the pick, at its own block.
-        let want = super::tool_named("pickaxe").flatten();
-        if s.tools.held() != want {
+        // A dig piece is dug by holding F with the tool its block takes,
+        // as a player does: the shovel for earth, the pickaxe for stone,
+        // rock and ore (owner, 2026-12-04: "rock = pickaxe, sand/soil =
+        // shovel", "F should just use those tools if equipped").
+        let want = s
+            .aim
+            .and_then(|t| {
+                crate::desktop::digging::material_of(s.fine, s.save, (t.dig.cell, t.dig.layer))
+            })
+            .map_or(
+                pbd_core::inventory::Tool::Shovel,
+                pbd_core::inventory::Tool::for_material,
+            );
+        if s.tools.held() != Some(want) {
             if !bot
                 .injected
                 .iter()
                 .any(|a| matches!(a, super::file::Act::Hand(_)))
             {
-                bot.injected
-                    .push_front(super::file::Act::Hand("pickaxe".into()));
+                let name = match want {
+                    pbd_core::inventory::Tool::Pickaxe => "pickaxe",
+                    _ => "shovel",
+                };
+                bot.injected.push_front(super::file::Act::Hand(name.into()));
                 bot.injected_started = false;
             }
             return Status::Running;
         }
         if lined_up {
-            out.lmb = true;
+            out.held.insert(bevy::prelude::KeyCode::KeyF);
         }
         return Status::Running;
     }
@@ -134,7 +177,8 @@ pub(super) fn act(bot: &mut Bot, goal: &str, s: &Sight, out: &mut Intent) -> Sta
 }
 
 /// Whether the feet are within the walk's tolerance of the planned
-/// segment from `a` to `b`: 1.6 m off the line between their middles, and
+/// segment from `a` to `b`: 2.5 m (a cell) off the line between their
+/// middles (in water the current drifts a swimmer while it turns), and
 /// within 2 layers of either (bot-pathfinding 9.10).
 fn near_segment(
     s: &Sight,
@@ -155,7 +199,7 @@ fn near_segment(
     let off = (p - (pa + ab * t)).length();
     let layer = feet_layer(s.feet.length() - r).map_or(i32::MAX, i32::from);
     let within = |l: u16| (layer - i32::from(l)).abs() <= 2;
-    off <= 1.6 && (within(a.1) || within(b.1))
+    off <= 2.5 && (within(a.1) || within(b.1))
 }
 
 /// The bot's feet as a block: its cell and layer.
@@ -266,7 +310,7 @@ fn follow(
             return Some(Status::Running);
         }
         // Off by the cells, but within the tolerance of the planned segment
-        // (1.6 m to either side, 2 layers): a drop off a ledge or a corner
+        // (2.5 m to either side, 2 layers): a drop off a ledge or a corner
         // crossed lands a body in the cell beside the line for a moment.
         Along::Off(k) if k > 0 && k < path.len() && near_segment(s, path[k - 1], path[k]) => {
             *at_lock = Some((step, k));
@@ -329,7 +373,11 @@ fn follow(
     // The walker has no buoyancy: in water, Space held keeps the body at
     // the planned level (the route model's swimmer floats at the top);
     // only a planned descent lets it go (bot-pathfinding 9.10).
-    if wet && next.1 >= here.1 {
+    // Only while the feet are under the waypoint's line: held on, the swim
+    // thrust lifted the body past it to the surface (step 4 at `yard-cp`).
+    let feet_alt = s.feet.length() - planet_radius() - pbd_app::walking::HALF_HEIGHT;
+    let line = pbd_core::column::layer_altitude(usize::from(next.1));
+    if wet && next.1 >= here.1 && feet_alt < line + 0.1 {
         out.held.insert(bevy::prelude::KeyCode::Space);
     }
     // Down through water is a dive: look down along the way and swim.
@@ -342,7 +390,7 @@ fn follow(
             bot.steer(s, out, off, 0.0);
             out.held.insert(bevy::prelude::KeyCode::KeyW);
         }
-        if next.1 > here.1 {
+        if next.1 > here.1 && feet_alt < line + 0.1 {
             out.held.insert(bevy::prelude::KeyCode::Space);
         }
         return Some(Status::Running);

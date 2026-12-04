@@ -110,3 +110,9 @@ judged against what they would cost.
 - [ ] 6.1 The aircraft record with livery; the hangar's workbench and door; an airship built only in a hangar whose bay clears its length and envelope (design 7). Verify: format tests, and a span-too-wide refusal.
 - [ ] 6.2 Parts to foils through the Kestrel's model. Verify: core tests that wing cells change the stall by `sqrt(S / (S + 2))`, and that a helicopter with no tail rotor is refused.
 - [ ] 6.3 Frame cost of ships and aircraft with many cells. Verify: `tools/perf_suite.py` on the owner's hardware (not in a cloud session).
+
+## 10b. F digs a dig piece with the right tool (design 10b)
+
+- [ ] 10b.1 `Tool::for_material` shared by the site's F and the bot; F held with the block's tool drives `dig_and_place` through `SiteDig`; "Needs a shovel" / "Needs a pickaxe"; `Act::Dig` "Dig {thing}"; the bot holds F. Verify: `rock_takes_the_pickaxe_and_earth_the_shovel`, the locale test, fmt and clippy (written 2026-12-04 while the owner played; not yet built).
+- [ ] 10b.2 "Stand clear" removed: a piece built over the player builds and the walker is pushed to the nearest open spot (`PLAYER_PUSHED`). Verify: `pushes_are_tried_shortest_first`, `a_walker_with_no_headroom_is_lifted_to_open_ground`; the push off a built slab for the desktop session's playtest.
+- [ ] 10b.3 Dig a yard basin with F, shovel and pickaxe, in the game. For the desktop session's playtest.
