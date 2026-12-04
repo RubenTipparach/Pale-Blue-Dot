@@ -1146,6 +1146,9 @@ pub fn rimmed(cfg: &TerrainConfig, d: Vec3, surface_m: f32) -> bool {
 }
 
 #[cfg(test)]
+mod mouths;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
