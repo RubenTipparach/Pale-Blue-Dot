@@ -407,7 +407,7 @@ pub fn show(
     typed: &mut Query<&mut Text, (With<DialogTyped>, Without<DialogName>)>,
     rest: &mut Query<(&mut TextSpan, Has<DialogFull>), Or<(With<DialogRest>, With<DialogFull>)>>,
     sfx: &mut Sfx,
-    eye: Vec3,
+    _eye: Vec3,
 ) -> Option<usize> {
     let on = t.and_then(|t| line_at(lines, t)).filter(|(_, n)| *n >= 1);
     let typing = on.and_then(|(l, n)| (n < l.len()).then_some(l.who));
@@ -416,7 +416,7 @@ pub fn show(
         sfx.keep(
             ("intro_talk", index),
             "talk",
-            Where::At(eye),
+            Where::Menu,
             0.0,
             PITCH[who],
         );

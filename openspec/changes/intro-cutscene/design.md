@@ -4181,6 +4181,11 @@ also needs Fire and is a trunk leaf.
       so a hidden copy of the whole line (`DialogFull`) is laid out in the
       flow and sizes the box, and the typed text lies over it at the same
       width. Stills: `docs/screenshots/intro-cutscene-44/dialog-bar-measured-*.png`.
+    - *The teletype silent in space* (owner: "some of the teletype text in
+      space is silent"): the `talk` cue was a placed effect at the eye, and
+      the effects bus is scaled by the air density at the eye
+      (`audio::mix_frame`), so in space it was muted. It is an interface
+      sound and is now on the menus bus, unplaced, heard the same anywhere.
 
 45. **Metropoline's traffic flies level (owner, 2026-12-04, on the final
     take, among the towers while Quo says "One down side is the atmosphere
