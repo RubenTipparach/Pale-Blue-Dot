@@ -5830,6 +5830,142 @@ also needs Fire and is a trunk leaf.
       cutscene sees it); the end caps are plain plating; the screens' light
       on Zib and Quo is faint by design.
 
+58. **The tree line: forests that thin into the open (owner, 2026-12-04,
+    on take 5, Sequoia from a few km up at 1:20 to 1:24: "can we blend
+    the tree line better for planets?").** The rust canopy ends on hard,
+    ragged hex-cell edges against the tan beach and the teal shallows:
+    a cell is fully dense or it has none, and the edge reads as a
+    stair-stepped blob outline. Written before the code.
+    - *Seen* (the Mac, M4 Max, the `fast` build of `claude/phase-2-1` at
+      `cfc146ad`, 1600 by 900 points, `PBD_INTRO_FROM=68 PBD_SHOTS_NO_UI=1
+      PBD_INTRO_SHOTS` at 70 to 80 s): the owner's frame is the cutscene's
+      75 s. At 74 s the far sphere and the terrain tier past the trees'
+      reach show the ground only (tan and olive); at 75 s the fine tiers'
+      trees (near models and the far billboards) cover the land in rust
+      crowns, and every forest's rim follows the coast's hex cells.
+    - *Measured* (`crates/pbd-core/examples/forest_edges.rs`, a measurement
+      instrument: 1,500 transects of 80 cells at the finest cell's width
+      over each world, the tree table's density per cell, every step of 20
+      or more in 256 across one cell, and which biomes and tops it falls
+      between):
+      - **Sequoia (1003, 2.12 m cells; density per 256: beach 6, fields
+        34, jungle 60, swamp 34)**: land 43 % fields, 34 % jungle, 9 %
+        beach, 9 % swamp. Of the steps, 27 % are beach sand to fields
+        grass (6 to 34), 14 % swamp to jungle, 8 % fields to jungle, 4 %
+        beach to jungle (6 to 60); a third are a swamp's own mud and pools
+        against its moss. With the giant crowns (9 m across, about 16
+        cells) fields and jungle are both a closed canopy, so the edge the
+        eye sees is the **coast**: the beach's top, sea level + 2 m, a 1 m
+        contour on hex cells.
+      - **Solaria (3004, 2.83 m; beach 20, fields 110, jungle 170, swamp
+        80)**: 87 % of its land at 40 in 256 or more; steps swamp to
+        jungle (13 %, a jump of 90), beach to fields (6 %, 91), fields to
+        jungle (5 %, 60).
+      - **The home planet (Tenebris 17; beach 15, fields 82, jungle 141,
+        swamp 67)**: beach to fields 14 % (68), swamp to jungle 12 % (74),
+        fields to jungle 6 % (59), desert to fields 5 %.
+      - Necromoria and Metropoline have no trees (density nought), so they
+        have no tree line.
+      - How wide a band is in cells: inland of a beach the ground rises a
+        median 2, 4, 6, 7 m at 1, 2, 3, 4 cells (Sequoia; Solaria and
+        Tenebris alike), the flattest quarter 1 to 3 m; across a fields and
+        jungle edge the moisture moves 0.0013 to 0.0018 a cell (median), so
+        0.006 of moisture is about four cells.
+    - *What makes it a hard edge* (each in the code):
+      1. **Density is a per-biome constant** (`TreeTable::density`, the
+         foliage pass's `plant_means[biome].w`): a cell rolls its tree
+         against its own biome's number, so the density steps where the
+         biome does, in one cell.
+      2. **The biome boundary is a threshold** of a smooth field: the beach
+         is `surface < sea + beach_band_m` on the floored 1 m height, the
+         jungle `moisture > wet_above`, the coastal swamp a height under
+         `coast_m` of its wetness (`planet_gen::biome_at`). The line is a
+         contour, and on hex cells a contour is a stair.
+      3. **No ecotone**: nothing thins a forest toward its rim or puts a
+         tree past it; the beach's own few (6 in 256 on Sequoia) are its
+         only outliers.
+      4. **The ground steps with it**: the top's tile is the biome's, so
+         under the canopy's rim the forest floor meets the sand in one cell
+         too.
+      5. **The far tiers inherit it**: a coarse record's billboards roll
+         the finest cells it covers against the coarse record's word, one
+         biome for up to 64 cells (17 m on Sequoia), so the far forest's rim
+         is a coarser stair of the same edge. The far sphere bakes the
+         ground per texel (44 m) with no trees at all.
+    - *The plan: Sequoia v4 (1004) and Solaria v5 (3005).* One function in
+      `pbd_core::forest_edge` decides, per cell, the tree density the cell
+      stands at and the band it is in, from the world's own fields (the
+      same height, moisture and swamp terms the biome is a threshold of)
+      and a noise, written into the record, so the near and far tiers read
+      one answer (`lods-share-one-look`):
+      - **The coast band**: the cell's height over the beach's top plus a
+        wander noise (two octaves, 26 m and 9 m, +-1.4 m) sets where it
+        lies across a band from 2.5 m below the beach's top to 4 m over it;
+        its density eases (smoothstep) from the beach's to the inland's. On
+        the beach the inland is the biome the place would be just over the
+        beach (`biome_at` at the beach's top). The forest thins over its
+        first two to four cells and the beach's top cells stand outliers.
+      - **The wet band**: between fields and jungle, the moisture over
+        `wet_above` plus the wander noise (+-0.004), over +-0.006, eases the
+        fields' density into the jungle's.
+      - **The swamp band**: a coastal swamp's own coordinate (its height
+        over the sea less `coast_m` times its wetness) over +-3 m eases the
+        swamp's density into the land beside it. A river's swamp keeps its
+        own.
+      - **Outliers are saplings**: a tree a cell stands only because of the
+        band (its roll is over its own biome's density) is drawn at 0.6 of
+        its size, near and far (the size is decided from the record's word
+        and the tree's roll, in `tree_frame` and `tree_kit::pick_word_in`),
+        so past the rim young trees stand. Species stay the cell's own mix:
+        on Sequoia's beach that is the spire, the young redwood.
+      - **The ground across the band**: a cell in the band takes up to half
+        of the other side's ground colour, by how far into the band it is
+        (none at the band's ends, the most at the line): its own texels,
+        its colour moved toward the other biome's ground tile mean, in
+        linear light. Under the forest's rim the floor shades toward the
+        sand, and the sand by the trees toward the floor.
+      - **The far sphere** bakes the same: each texel's ground colour moved
+        toward the other side's by the same weight, from the same function,
+        so the band reads from orbit as it does from the air.
+      - **The record** carries it in bits it has free off the mountains:
+        bits 17 to 20 are the tree line's thinning on a Mountains cell
+        (`mountain-ground` design 12) and nought on every other cell of
+        every world. On a cell whose biome is not Mountains they become the
+        band's density level (nought: the table's density; 1 to 15: one of
+        fifteen densities, 0 to 175 in 256, finer at the low end), and bits
+        21 to 23 (krummholz, scree and flat, read only on a Mountains cell)
+        the band's other biome. The krummholz test reads the biome first. A
+        world without the band writes nought there, as today.
+      - **Saves**: no save names a world that is not Tenebris; still, the
+        changed worlds are new ids beside the old (CLAUDE.md, "Saved games
+        survive every change"). 1003 and 3004 are carried unchanged: their
+        words have nought in the band's bits. 1004 is 1003's ground and 3005
+        is 3004's, cell for cell (their top digests are the old ones'),
+        each with `forest_edge: Some(..)`, and a digest of the band's levels
+        over the sphere pins each. `intro_worlds.ron`, `world_looks.ron`,
+        `solaria_towns.ron` and `aubade.ron` (Sequoia) name the new ids.
+      - **The home planet** does not change now. Its edges are measured
+        above and the same band suits it; it would come as generator
+        version 18 for new worlds only (17 carried and pinned), with its
+        climate files and the version's tests, once the owner has seen the
+        band on the two cutscene worlds (recommendation taken, ask only
+        with screenshots).
+      - *Not in this*: the far sphere and the terrain tier past the trees'
+        reach show no canopy at all, so the forest's rust appears only when
+        the fine tiers' trees come in (74 to 75 s). A canopy colour on the
+        far sphere and the far ground by the band's cover would make them
+        meet; it changes how every forested world looks from orbit, so it
+        is put to the owner with stills, not built here.
+    - *Check*: unit tests of the band (the density eases across each band;
+      interior cells keep the table's; the level encoding round-trips; the
+      krummholz is never read off a band's bits; a sapling only past the
+      edge); the shaders' copies held to the Rust by tests; the old ids'
+      words unchanged; digests. Stills at the owner's 75 s and through the
+      Sequoia descent (70 to 80 s), Solaria from high up and low (200 to
+      212 s), before and after, on one contact sheet in
+      `docs/screenshots/intro-engine/`; the frame cost of the Sequoia pass
+      (`--frame-log`, old and new in one sitting).
+
 ## Open questions (recommendations taken, ask only with screenshots)
 
 - Bedroll recipe: 6 fibre (recommended) or fibre and a hide.
