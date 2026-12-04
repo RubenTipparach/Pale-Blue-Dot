@@ -133,6 +133,31 @@ pub(super) fn act(bot: &mut Bot, goal: &str, s: &Sight, out: &mut Intent) -> Sta
     Status::Running
 }
 
+/// Whether the feet are within the walk's tolerance of the planned
+/// segment from `a` to `b`: 1.6 m off the line between their middles, and
+/// within 2 layers of either (bot-pathfinding 9.10).
+fn near_segment(
+    s: &Sight,
+    a: pbd_core::bot_plan::dry::Block,
+    b: pbd_core::bot_plan::dry::Block,
+) -> bool {
+    let (Some(da), Some(db)) = (
+        pbd_core::cell_key::key_direction(a.0),
+        pbd_core::cell_key::key_direction(b.0),
+    ) else {
+        return false;
+    };
+    let r = planet_radius();
+    let (pa, pb) = (da * r, db * r);
+    let p = s.feet.normalize() * r;
+    let ab = pb - pa;
+    let t = ((p - pa).dot(ab) / ab.length_squared().max(1e-6)).clamp(0.0, 1.0);
+    let off = (p - (pa + ab * t)).length();
+    let layer = feet_layer(s.feet.length() - r).map_or(i32::MAX, i32::from);
+    let within = |l: u16| (layer - i32::from(l)).abs() <= 2;
+    off <= 1.6 && (within(a.1) || within(b.1))
+}
+
 /// The bot's feet as a block: its cell and layer.
 fn feet_block(s: &Sight) -> Option<pbd_core::bot_plan::dry::Block> {
     let cell = s.contact.finest_key(s.up)?;
@@ -228,6 +253,25 @@ fn follow(
             *at_lock = Some((step, k + 1));
             (path[k], true)
         }
+        // In water under a waypoint in its own cell (a drop into the water
+        // carries the body down past the surface): rise back to it, Space
+        // held, as a planned breath's sink comes back down.
+        Along::Off(k)
+            if wet
+                && (k.saturating_sub(1)..=k.min(path.len() - 1))
+                    .any(|j| path[j].0 == here.0 && path[j].1 > here.1) =>
+        {
+            out.held.insert(bevy::prelude::KeyCode::Space);
+            *at_lock = Some((step, k));
+            return Some(Status::Running);
+        }
+        // Off by the cells, but within the tolerance of the planned segment
+        // (1.6 m to either side, 2 layers): a drop off a ledge or a corner
+        // crossed lands a body in the cell beside the line for a moment.
+        Along::Off(k) if k > 0 && k < path.len() && near_segment(s, path[k - 1], path[k]) => {
+            *at_lock = Some((step, k));
+            (path[k], false)
+        }
         Along::Off(k) => {
             let w = path[k.min(path.len() - 1)];
             *at_lock = None;
@@ -282,6 +326,12 @@ fn follow(
     if sinking {
         return Some(Status::Running);
     }
+    // The walker has no buoyancy: in water, Space held keeps the body at
+    // the planned level (the route model's swimmer floats at the top);
+    // only a planned descent lets it go (bot-pathfinding 9.10).
+    if wet && next.1 >= here.1 {
+        out.held.insert(bevy::prelude::KeyCode::Space);
+    }
     // Down through water is a dive: look down along the way and swim.
     let pitch = if next.1 < here.1 && wet { -1.0 } else { 0.0 };
     // A swim down or up in one cell: to the cell's middle first, then sink
@@ -297,7 +347,14 @@ fn follow(
         }
         return Some(Status::Running);
     }
-    bot.steer(s, out, tangent(at - s.feet, s.up), pitch);
+    let toward = tangent(at - s.feet, s.up);
+    bot.steer(s, out, toward, pitch);
+    // Forward only once facing the waypoint (within 20 degrees): walking on
+    // while still turning carried the body out of the planned corridor.
+    let facing = toward.normalize_or_zero().dot(s.heading) > 20f32.to_radians().cos();
+    if !facing {
+        return Some(Status::Running);
+    }
     out.held.insert(bevy::prelude::KeyCode::KeyW);
     if next.1 > here.1 && (bot.act_s % 0.5) < s.dt * 1.5 {
         out.taps.push(bevy::prelude::KeyCode::Space);

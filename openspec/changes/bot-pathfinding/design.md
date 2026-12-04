@@ -651,3 +651,15 @@ reacting. Now:
   searches: the route builder in `showcase/build.rs` is deleted.
 Test: `the_walk_consumes_the_plans_path` (the follower's rule, and the dry
 run keeping a step's path from the start).
+
+Run notes for 9.10 (2026-12-04): to follow the plan's path the walk also
+- starts the plan from the feet once they have held one block for a
+  second (a load's rescue lift settles first);
+- counts the feet on the path within 1.6 m of the planned segment and 2
+  layers (a drop off a ledge lands beside the line);
+- presses forward only once facing the waypoint within 20 degrees;
+- holds Space in water unless the next waypoint is lower (the walker has
+  no buoyancy; the route model's swimmer floats at the top), and rises back
+  to a waypoint over it in its own cell after a drop into the water.
+With these the caisson gate (step 2) was built on `yard-cp`: the first
+piece of the planned build.

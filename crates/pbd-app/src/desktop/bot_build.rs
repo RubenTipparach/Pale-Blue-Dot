@@ -266,17 +266,28 @@ fn set_next(next: Option<(Vec3, bool)>) {
 type Aimed = (u64, &'static str, Option<&'static str>);
 static AIMED: Mutex<Option<Aimed>> = Mutex::new(None);
 
-/// The bot's feet block, as the act last saw it: where the plan starts.
-static FEET: Mutex<Option<pbd_core::bot_plan::dry::Block>> = Mutex::new(None);
+/// The bot's feet block, as the act last saw it, and since when it has
+/// been that block: where the plan starts, once settled.
+static FEET: Mutex<Option<(pbd_core::bot_plan::dry::Block, std::time::Instant)>> = Mutex::new(None);
 
 pub fn set_feet(b: Option<pbd_core::bot_plan::dry::Block>) {
     if let Ok(mut f) = FEET.lock() {
-        *f = b;
+        *f = match (b, *f) {
+            (Some(b), Some((had, t))) if had == b => Some((had, t)),
+            (Some(b), _) => Some((b, std::time::Instant::now())),
+            (None, _) => None,
+        };
     }
 }
 
+/// The feet's block once it has held a second: a load's rescue lift or a
+/// fall settles first, so the plan starts where the bot really stands.
 fn bot_feet() -> Option<pbd_core::bot_plan::dry::Block> {
-    FEET.lock().ok().and_then(|f| *f)
+    FEET.lock()
+        .ok()
+        .and_then(|f| *f)
+        .filter(|(_, t)| t.elapsed().as_secs_f32() >= 1.0)
+        .map(|(b, _)| b)
 }
 
 /// The plan's piece in hand, by id (bot-pathfinding 9.6).
