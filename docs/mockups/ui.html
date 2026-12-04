@@ -6,7 +6,7 @@
 <title>Stone and Timber</title>
 <meta name="description" content="Pale Blue Dot's desktop UI: rock and slate-blue stone in play, carved oak for the out-of-play menus, each drawn, rendered in Blender and pixelated, or smooth; a walkable three.js demo with every menu working.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@400;600&family=VT323&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=VT323&display=swap">
 <style id="lookvars"></style>
 <style>
 /* Tokens: the kit's colours (tools/art/ui_art.py, every one Sweaft-64). The game UI has one look by
@@ -20,7 +20,7 @@
   --rune: #84e3b5; --rune-dim: #53998b;
   --page: #010e1a; --page-2: #011c34; --page-line: #1f3b52; --page-text: #bfcad7; --page-dim: #92a3b2;
   --s: 2; --k: 1; --m: 1; --ir: pixelated;
-  --display: "Pixelify Sans", "VT323", ui-monospace, monospace;
+  --display: "VT323", ui-monospace, monospace;
   --body: "VT323", ui-monospace, monospace;
   color-scheme: dark;
 }
@@ -230,6 +230,10 @@ dialog.infomodal .mbody .ask, dialog.infomodal .mbody p { max-width: none; }
 .playwrap .stage.full { position: absolute; left: 0; top: 0; width: 100vw; height: 100vh; height: 100dvh; }
 .playwrap .stage.full.rot { width: 100vh; width: 100dvh; height: 100vw; height: 100dvw; transform: rotate(90deg) translateY(-100%); transform-origin: top left; }
 
+.screenspick { display: flex; align-items: center; gap: 8px; margin: 6px 0 10px; font: 18px var(--body); color: var(--page-text); }
+.screenspick select { font: 18px var(--body); min-height: 40px; background: var(--page-2); color: var(--page-text); border: 1px solid var(--page-line); padding: 4px 8px; }
+.screensbox { max-width: 100%; overflow: hidden; }
+.screensbox canvas { display: block; width: 100%; max-width: 1600px; height: auto; image-rendering: pixelated; background: #010e1a; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 @media (max-width: 480px) { header.top h1 { font-size: 24px; } header.top p { font-size: 15px; } p.note { font-size: 15px; } nav.tabs a { font-size: 14px; padding: 10px 6px 8px; } }
 </style>
@@ -244,6 +248,8 @@ dialog.infomodal .mbody .ask, dialog.infomodal .mbody p { max-width: none; }
     <div class="lookprev" aria-hidden="true" title="What the look changes: the rock panels, slots and plaques"><div class="nine p-rock face" data-rock="kit-128" style="--s:1;width:128px;height:64px;display:flex;align-items:center;justify-content:center;gap:6px"><span style="--s:1;width:24px;height:24px;display:inline-block;background:var(--i-slot-selected) 0 0/100% 100%;image-rendering:var(--ir)"></span><span style="--s:1;width:24px;height:24px;display:inline-block;background:var(--i-slot-idle) 0 0/100% 100%;image-rendering:var(--ir)"></span></div></div>
     <span class="looktoast" id="lookToast" role="status" aria-live="polite"></span>
     <span class="info">Drawn: pixel by pixel (<code>ui_art.py</code>). Rendered: modelled in Blender, Cycles on the CPU (no GPU here), reduced to the same pixels and palette. Smooth: the 8x render itself, sampled linear (breaks the nearest-sampling rule: a question, not a decision).</span></div>
+  <p class="info">Version 2 (2026-12-04): a Screens tab, the game's pack and craft panel, goals tracker and key prompt, workbench and pause menu laid out from the kit's pieces as the game draws them after the UI cleanup, with the cross-marks at the frames' corners healed (<code>ui-cleanup</code> design 10). The page's titles are set in VT323 now (Pixelify Sans is banned).</p>
+
 </header>
 <nav class="tabs" role="tablist" aria-label="Screens">
   <a href="#play" role="tab"><span>Play</span></a>
@@ -256,6 +262,7 @@ dialog.infomodal .mbody .ask, dialog.infomodal .mbody p { max-width: none; }
   <a href="#station" role="tab"><span>Station</span></a>
   <a href="#talk" role="tab"><span>Talk</span></a>
   <a href="#loading" role="tab"><span>Loading</span></a>
+  <a href="#screens" role="tab"><span>Screens</span></a>
 </nav>
 <main>
 
@@ -367,7 +374,21 @@ dialog.infomodal .mbody .ask, dialog.infomodal .mbody p { max-width: none; }
   <div class="row" id="loadingScenes"></div>
 </section>
 
+<!-- ================================ SCREENS (ui-cleanup) ================================ -->
+<section class="tab" id="screens" role="tabpanel">
+  <h2>The game's screens</h2>
+  <p class="note">Version 2 (2026-12-04, <code>ui-cleanup</code> design 10). The owner, on the stone frame: <em>"you still have the ugly lines breaking up the stone frame"</em>, <em>"and its all messy looking"</em>, <em>"you can just improve the ui and render as html"</em>, <em>"then fix it in engine"</em>; on a crop of its corner: <em>"these lines need to go"</em>, <em>"not the frame design, I like the frame design"</em>, <em>"DO NOT CHANGE ANYTHING ELSE ON THE FRAME"</em>.</p>
+  <p class="note">What changed: the short dark cross-marks a little way in from each corner are gone. On the stone frame they were the quoin joints (a cut across the moulding at 12.5 and 35.5 native px); on the plaques, the tooltip, the lintel, the compass and the shut oak tab, a step the render drew where a corner slice meets its side. Each is healed by continuing the grooves and the bevel straight through (<code>tools/art/ui_kit_finish.py</code>); every other texel of every piece is as it was. Nothing else on the frame changed: its design, colours, bevels, grooves, brackets, size, slices and insets.</p>
+  <p class="note">How it is drawn: a canvas at UI scale 2 (a 1600 x 900 window, 800 x 450 native), from the game's own pieces baked as the game bakes them (Catmull-Rom from the 8x render to 2 texels a native pixel, the outer native pixel of a sliced piece cleared; <code>tools/art/ui_slice_check.py --export</code>), 9-sliced as Bevy slices them (corners native, detailed sides tiled from the start and the last tile cut, plain sides and centres stretched). Sizes, insets and gaps are the code's: the pack 270 x 160 and its craft panel 210 wide, padded by the inset and a step (15), the 16 px close at the inset, the title board's row as tall as the close; the tracker 150 to 200 wide at 6, 62, its words wrapped at 134; the workbench as wide as the pack's rock (268), ten wells a row; the pause menu's oak frame 120 wide. Words from <code>assets/locale/locale_en.yaml</code>. The backdrops are stills from the Play tab, not the game. Only the new pieces are shown, no comparison.</p>
+  <p class="note">Also found while laying the pack out: the craft panel's craft row was placed 11 px too high since the title board started reserving the close's height, so it covered the last recipe. Fixed in the game (<code>menu::TITLE_ROW</code>), and drawn fixed here.</p>
+  <div class="screenspick"><label for="screensPick">Screen</label> <select id="screensPick">
+    <option value="pack">Pack and craft</option><option value="tracker">Goals tracker and key prompt</option><option value="bench">Workbench</option><option value="pause">Pause menu</option></select></div>
+  <div class="screensbox"><canvas id="screensCanvas" width="1600" height="900" aria-label="The game's screen at UI scale 2"></canvas></div>
+</section>
+
 </main>
+<script>window.PBD_SCREENS_LOCALE = {"missions.tab.pack": "PACK  I", "missions.tab.missions": "MISSIONS  O", "missions.tab.map": "MAP  M", "missions.tab.guide": "GUIDE  J", "missions.tab.menu": "MENU  ESC", "pack.pack": "PACK", "pack.hotbar": "HOTBAR", "craft.title": "CRAFT", "craft.craft": "CRAFT", "craft.workbench": "WORKBENCH", "interact.key": "F", "interact.act.open": "Open {thing}", "menu.paused": "PAUSED", "menu.resume": "RESUME", "menu.saves": "SAVES", "menu.settings": "SETTINGS", "menu.main_menu": "MAIN MENU", "menu.quit": "QUIT", "mission.stone-tools": {"title": "Stone tools", "objective": ["Make a stone pickaxe", "Make a stone shovel"]}, "mission.flock": {"title": "A mixed herd", "objective": ["Tame a woolback or plodder", "Collect wool or milk"]}, "craft.queue": "QUEUE"};</script>
+<script src="ui/screens.js"></script>
 <script src="ui/game-ui.js"></script>
 </body>
 </html>

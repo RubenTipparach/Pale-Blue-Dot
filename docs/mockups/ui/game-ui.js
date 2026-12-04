@@ -751,6 +751,7 @@
   const state = { hud: 'after', pack: 'after', menu: 'after', map: 'after', station: 'forge', talk: 'talk', loading: 'after' };
   const UIS = {};
   const R = {
+    screens() { if (window.PBDScreens) window.PBDScreens.open(); },
     hud() {
       const box = document.getElementById('hudScenes'); box.innerHTML = '';
       for (const [bg, lab, sel, head, town] of [['ui/game/day-desert.jpg', 'Noon, the desert', 6, 0, 'Tahal  2.2 km'], ['ui/game/night-dunmouth.jpg', 'Night, Dunmouth', 4, 120, 'Dunmouth  80 m']]) {
