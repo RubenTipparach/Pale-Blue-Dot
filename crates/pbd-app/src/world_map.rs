@@ -181,6 +181,11 @@ impl Palette {
     /// tile, or its earth for dirt, its stone for stone and rock and ore;
     /// sand from the beach's sheet, or the desert's in a desert; snow from
     /// the tundra's. As the mockup painted it.
+    /// A biome's ground tile's mean (its sheet's (0,0)), sRGB 0..255.
+    pub fn biome_ground(&self, biome: Biome) -> [f32; 3] {
+        self.ground[biome as usize]
+    }
+
     pub fn ground_colour(&self, texel: &Texel) -> [f32; 3] {
         let b = texel.biome as usize;
         match texel.top {

@@ -80,11 +80,11 @@ fn main() {
                     dm.push((m0 - m1).abs());
                 }
                 if prev.1 == Biome::Beach && cur.1 != Biome::Beach && cur.1 != Biome::Ocean {
-                    for j in 0..8 {
+                    for (j, r) in rise.iter_mut().enumerate() {
                         let a2 = (k + j) as f32 * cell;
                         let q = (d * a2.cos() + t * a2.sin()).normalize();
                         let h = pbd_core::column::natural_surface_m(&cfg, q).floor();
-                        rise[j].push(h - cfg.sea_level_m - cfg.beach_band_m);
+                        r.push(h - cfg.sea_level_m - cfg.beach_band_m);
                     }
                 }
                 if jump.abs() >= 20 {

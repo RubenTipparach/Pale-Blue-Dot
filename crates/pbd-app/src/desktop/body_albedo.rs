@@ -149,6 +149,46 @@ fn meadow(cfg: &TerrainConfig, direction: Vec3, t: &pbd_core::map::Texel, c: [f3
     std::array::from_fn(|k| to_srgb(to_linear(c[k]) * s[k]))
 }
 
+/// A ground's colour in a forest edge's band (`intro-cutscene` design 58):
+/// moved toward the band's other side's ground by the weight the terrain
+/// draws it with near (`pbd_core::forest_edge::ground_weight` on the
+/// record's level), as a ratio of the two biomes' ground tiles' means, in
+/// linear light.
+fn edge(
+    cfg: &TerrainConfig,
+    direction: Vec3,
+    t: &pbd_core::map::Texel,
+    palette: &Palette,
+    c: [f32; 3],
+) -> [f32; 3] {
+    use pbd_core::terrain::Material;
+    if cfg.forest_edge.is_none()
+        || !matches!(
+            t.top,
+            Material::Grass | Material::DryGrass | Material::JungleGrass | Material::Sand
+        )
+    {
+        return c;
+    }
+    let surface = t.altitude_m + cfg.sea_level_m;
+    let Some(band) = pbd_core::forest_edge::band(cfg, direction.normalize(), surface, t.biome)
+    else {
+        return c;
+    };
+    let density = |b: pbd_core::planet_gen::Biome| cfg.trees.density[b as usize] as f32;
+    let level = pbd_core::flora::EDGE_LEVELS[pbd_core::flora::edge_level(band.density) as usize];
+    let w =
+        pbd_core::forest_edge::ground_weight(density(t.biome), density(band.other), level as f32);
+    let (mine, theirs) = (
+        palette.biome_ground(t.biome),
+        palette.biome_ground(band.other),
+    );
+    std::array::from_fn(|k| {
+        let ratio = to_linear(theirs[k]) / to_linear(mine[k]).max(0.02);
+        to_srgb(to_linear(c[k]) * (1.0 + (ratio - 1.0) * w))
+    })
+}
+
 /// A world's far map, `w` by `h`, RGBA sRGB, row by row from the north.
 pub fn bake(generator: u32, w: u32, h: u32) -> Result<Vec<u8>, String> {
     let cfg = TerrainConfig::for_generator(generator)
@@ -180,7 +220,8 @@ pub fn bake(generator: u32, w: u32, h: u32) -> Result<Vec<u8>, String> {
                             to_srgb(src.shallow[c] + (src.deep[c] - src.shallow[c]) * k)
                         })
                     } else {
-                        meadow(cfg, direction, &t, palette.ground_colour(&t))
+                        let c = meadow(cfg, direction, &t, palette.ground_colour(&t));
+                        edge(cfg, direction, &t, palette, c)
                     };
                     px[..3].copy_from_slice(&c.map(|v| v.round().clamp(0.0, 255.0) as u8));
                     px[3] = 255;
