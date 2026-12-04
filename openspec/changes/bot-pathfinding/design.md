@@ -1,0 +1,380 @@
+# Design: bot pathfinding and planning
+
+## 1. What the other bots do (read from source, 2026-12-03)
+
+Read at the default branch of each repository on 2026-12-03 unless noted.
+
+### mineflayer-pathfinder (PrismarineJS/mineflayer-pathfinder, master)
+
+- `lib/astar.js`: plain A* over block positions. `constructor(start,
+  movements, goal, timeout, tickTimeout = 40, searchRadius = -1)` (line 34).
+  It keeps `bestNode`, the node nearest the goal by heuristic (line 49), and
+  `compute()` returns `'partial'` with the best node when the tick's
+  `tickTimeout` ms run out (line 71) and `'timeout'` past the total
+  `timeout` (line 73). `searchRadius` caps cost as `h(start) + radius`
+  (lines 51, 95). So a search is sliced over ticks and always yields a path
+  toward the goal.
+- `index.js`: `thinkTimeout = 5000` ms, `tickTimeout = 40` ms per tick
+  (lines 38-39). The bot starts walking the partial path while the search
+  continues (`while (result.status === 'partial')`, line 96;
+  `astartTimedout`, 458/479). `resetPath(reason)` (line 122) is called on
+  `goal_updated` (145), `movements_updated` (150), a `blockUpdate` on the
+  path (408-411), `chunk_loaded` (424), `goal_moved` (448), `dig_error`
+  (504), `no_scaffolding_blocks` (545), `place_error` (573) and `stuck`
+  (645). Every failure is a replan with a named reason.
+- `lib/movements.js`: one class holds the rules and costs: `canDig`,
+  `digCost = 1`, `placeCost = 1`, `liquidCost = 1` (lines 23-26),
+  `allow1by1towers` (31), `allowParkour` (33), `blocksToAvoid` (fire,
+  cobweb, lava; 49-53), `scafoldingBlocks` (dirt, cobblestone; 79-81,
+  counted in the inventory at 147/158), `maxDropDown = 4` (111). A block's
+  dig cost uses the best tool in the inventory; a move that needs a place
+  is refused when no scaffolding block is held. Moves: forward, diagonal,
+  jump up, drop down, parkour, tower (place under feet), dig down.
+- Goals (`lib/goals.js`, read from the README's API list, line numbers not
+  taken): `GoalBlock` (stand in it), `GoalNear` (within a range),
+  `GoalGetToBlock` (adjacent, to interact), `GoalLookAtBlock`, `GoalXZ`,
+  `GoalY`, `GoalFollow` (moving target), `GoalInvert`, `GoalCompositeAny`
+  and `GoalCompositeAll`. A goal is a heuristic plus `isEnd`.
+
+### Baritone (cabaletta/baritone, branch 1.19.4)
+
+- `pathing/calc/AbstractNodeCostSearch.java`: A* that keeps
+  `bestSoFar[COEFFICIENTS.length]` (line 57) for
+  `COEFFICIENTS = {1.5, 2, 2.5, 3, 4, 5, 10}` (69): the best node under
+  each weighting of `h` against `g`. When time runs out, the best of these
+  more than `MIN_DIST_PATH = 5` blocks from the start (74, 190-196) is the
+  partial path. The search runs on its own thread (`isFinished` is
+  `volatile`, 59).
+- `pathing/movement/Moves.java`: the move set as an enum, `DOWNWARD`
+  (31), `PILLAR` (43), `TRAVERSE_*` (55-91), `ASCEND_*` (103-139),
+  `DESCEND_*` (151-205, which become FALL for long drops),
+  `DIAGONAL_*` (223-265), `PARKOUR_*` (279-315, up to 4 blocks). Each
+  computes its cost from the blocks it must break (with the best tool) and
+  place, and returns infinity when impossible.
+- Segmented paths: a path is planned to a segment's end and the next
+  segment planned while the first is walked (`PathingBehavior`, not
+  line-referenced here). Recalculation happens when a movement fails or the
+  world changes on the path.
+- Backtrack cost favoring (`utils/pathing/Favoring.java`,
+  `Settings.backtrackCostFavoringCoefficient`, read from the settings docs):
+  positions on the previous path are made cheaper, so a replan sticks to the
+  old route instead of flipping between two near-equal ones. This is what
+  stops the back and forth.
+- Processes (`process/MineProcess.java`, `BuilderProcess.java`, read at
+  class level): each process turns a task into goals. MineProcess keeps
+  known ore positions and makes a `GoalComposite` of them; BuilderProcess
+  compares the schematic with the world, chooses placements whose support
+  exists (a block is placeable only against a solid face), and paths to
+  where it can reach them. Only one process has control at a time, by
+  priority.
+
+### Mindcraft and Voyager (LLM agents on mineflayer)
+
+- Mindcraft (`kolbytn/mindcraft`, `src/agent/library/skills.js`): skills
+  such as `goToPosition`, `collectBlock`, `placeBlock`, `craftRecipe` are
+  JavaScript functions over mineflayer-pathfinder goals; each returns or
+  logs a plain message ("Don't have the right tools", "Cannot reach") that
+  goes back to the model. Line numbers not taken: the file moves often.
+- Voyager (`MineDojo/Voyager`, paper and `voyager/agents/`): a curriculum
+  proposes a task, the action agent writes code over primitive skills, the
+  game's chat errors and inventory go back as feedback, and a critic checks
+  the result; working code joins a skill library. Verified from the README
+  and paper; not line-referenced.
+- The lesson we take is not the LLM: it is that each skill reports a
+  reason, and the layer above reads the reason and chooses differently.
+
+### Minetest / Luanti
+
+- `src/pathfinder.cpp` (luanti-org/luanti, master): `class Pathfinder`
+  (line 165), constructed with `max_jump` and `max_drop` (177-185), A*
+  (`PA_DIJKSTRA` and A* variants) over node positions on the surface,
+  exposed to Lua as `minetest.find_path(pos1, pos2, searchdistance,
+  max_jump, max_drop, algorithm)`. It walks only: no dig, no place.
+- mobs_redo (`TenPlus1/mobs_redo` on Codeberg, `api.lua`) calls
+  `find_path` when a mob is stuck chasing, and can dig or place a block
+  ("pathfinding = 2") as a special case. Verified from the mod's docs;
+  line numbers not taken.
+- So Minetest's own pathing is weaker than ours already; mobs look smart
+  because their goals are short.
+
+### What we take
+
+| They do | We have | Take |
+| --- | --- | --- |
+| Every move costed in one A* | walk, drop, dig in `path.rs`; pillar, leap, bridge outside it on timers | moves into the search (2) |
+| Partial path, per-tick budget | 15 ms cap, then nearest state | budget per frame, sliced (2.6) |
+| Replan on a named reason | timers, `stuck_s` | sense events (3) |
+| Backtrack favouring | nothing | favour last path (2.7) |
+| Goals: near, at, reach | ad hoc distances per act | goal types (5) |
+| Processes / preconditions | scripted act order | task planner (4) |
+
+### Privileged access against player inputs (owner: "minetest cheats a bit")
+
+| Bot | Smart because of player inputs | Smart because of privileged access |
+| --- | --- | --- |
+| mineflayer-pathfinder | all moves: it is a client sending walk, look, dig, place packets | none for actions; reads chunks a client receives |
+| Baritone | all moves; runs in the client, presses the player's keys | none for actions; reads the client's loaded world, can cache seen chunks |
+| Mindcraft / Voyager | skills over mineflayer | Voyager's set-up uses server commands (`/give`, `/tp`, clear inventory) between tasks; some Mindcraft modes allow `/` commands |
+| Luanti `find_path` and mobs | walking along the path | mobs and NPC mods move by setting the object's position, dig and place with `minetest.set_node`/`remove_node`, WorldEdit-based builders paste schematics, all read the map directly |
+
+We copy only the left column for acting: the bot walks, looks, clicks, presses
+F and picks the hotbar (CLAUDE.md demos rule). Reading is fine and is the
+right column's only part we keep: terrain columns and edits, the site's plan
+and rules, refusal keys, what a client sees. We cannot copy schematic pasting,
+teleporting, `set_node` or `/give`: a plan step that needs them does not exist.
+
+## 2. Route search (phase 1)
+
+### 2.1 State and neighbours
+
+A state is `(cell, layer)`: a finest cell key and the layer the feet stand
+in (1 m layers from `column::BASE_M`). Neighbours come from the topology's
+explicit tables: 6, or 5 at the twelve pentagons. The `Ground` trait in
+`path.rs` already asks for `neighbours(cell)`; it stays, so tests give small
+hand-built grids including a pentagon. Cell centre spacing is about 2.83 m;
+the heuristic is great-circle distance in metres plus layer difference, which
+is admissible because every move costs at least its distance.
+
+### 2.2 Moves and costs (metres of walking equivalent)
+
+| Move | Needs | Cost |
+| --- | --- | --- |
+| Walk | neighbour's feet and head open, floor solid, rise 0 | spacing |
+| Step up 1 | as walk, rise 1, head room over own cell | spacing + 1 |
+| Drop | fall of 1..=`max_drop` (3) layers, landing solid | spacing + 0.5 per layer |
+| Jump gap | one cell open to below `max_drop`, the next standable at the same or lower layer | 2 x spacing + 2 |
+| Dig through | each block in feet/head of the target, by material and the best tool held | spacing + sum(dig time x 4) |
+| Bridge | a placeable block in the pack, target floor open | spacing + `place_cost` (3) |
+| Pillar | a placeable block, head room above, in the same cell | `place_cost` + 1 per layer |
+| Swim | water at the feet; deep only if the goal is across | spacing x 2 |
+
+Dig time is the game's own (`pbd_core::dig` hardness and tool tier), the
+same numbers the player's dig takes, so the plan and the act agree. A move
+whose block the held tools cannot break is not offered (as Baritone returns
+infinity). Places are counted along the path: a path needing more blocks
+than the pack holds is cut at the last place it can afford, and the plan
+adds "get blocks" before it (4).
+
+### 2.3 Forbidden cells
+
+Never dug, never placed into:
+- a site's plan cells that are not yet built (it would dig its own job) and
+  its built pieces;
+- a site's scaffolding: blocks the bot placed inside a site are marked
+  scaffolding (owner's rule) and may be dug only by the site's own clear-up
+  step;
+- stations, lamps, chests, crops, fences: `Block::Never` today;
+- water deeper than the wade limit unless the move is Swim and the goal
+  allows it;
+- cells outside loaded columns.
+
+### 2.4 Goals
+
+`Goal` is a heuristic and an `is_end(state)`:
+`At(cell, layer)`, `Near(point, r)`, `Reach(cell, layer)` (stand where the
+block is within the hand's reach and in line of sight, for dig, place, F),
+`Any(Vec<Goal>)`. Phase 1 builds `At` and `Reach`; the rest in phase 2.
+
+### 2.5 Plan output
+
+A plan is its steps (as today), each with the move kind and its digs and
+places. The follower does them in order: aim, right tool or block in hand,
+act, step in.
+
+### 2.6 Budget and threads
+
+The search expands at most N states per frame (start N = 2000, measured on
+the desktop) and resumes the next frame, like mineflayer's `tickTimeout`.
+After 0.5 s with no arrival it returns the best partial path (Baritone's
+coefficient set, at least 5 m from the start) and the bot walks it while the
+search goes on from its end. Phase 2 moves it to a worker thread on a
+`GroundSnapshot` (`bot-path-planner` 14.2, 14.3). Target: the bot never adds
+more than 1 ms to a frame (60 fps rule).
+
+### 2.7 Favouring the last path
+
+States on the previous plan cost 0.5 x on a replan (Baritone's backtrack
+favouring), so a replan keeps the route it had unless something changed
+on it.
+
+### 2.8 Replans
+
+On a sense event (3) that names the step's cell, on an edit to a cell the
+plan crosses (phase 2: watch the edit log), or when a step's progress check
+fails (no metres closed in 3 s). Never on a bare timer.
+
+## 3. Reading the game: `BotSense` (phase 1)
+
+### 3.1 The event
+
+Every place the game shows the player a prompt, refusal or hint also sends
+`BotSense { key: &'static str, args, cell: Option<CellKey>, at: f64 }`: the
+locale key it passed to `tr`/`tr_with`, its named arguments, and the cell it
+concerns. The shown text is unchanged; the bot reads the key, never the
+English, so a translation cannot break it. Sources: the F prompt
+(`Interact::now`, `interact.act.*`), placement and dig refusals
+(`digging.rs`: no room above, out of reach, wrong tool), the building
+planner's site checks (`Build the gate first`, missing materials), crafting
+and station refusals, pack full.
+
+The game already has the keys; the change is a one-line send next to each
+`tr` that a refusal uses. A test lists every `tr` key under the refusal
+prefixes and fails if one has no reaction row (3.2), so a new refusal cannot
+be silently ignored.
+
+### 3.2 Reactions
+
+A table in RON (`assets/config/bot_sense.ron`) maps a key or prefix to a
+reaction:
+- `Replan(reason)`: the route (no room above, out of reach);
+- `Need(item | tool)`: adds a step to the task plan (wrong tool, missing
+  material, no block to place);
+- `Prereq(from args)`: the site names the piece first; the task planner
+  reorders (4);
+- `Skip(cell, s)`: the target is refused for now; mark it forbidden for a
+  while;
+- `Done`: the F prompt offers the act the step wants; press F.
+
+This replaces the Site-only reading the shipyard work is adding inside
+`Site`, and the `NO_ROOM_ABOVE` atomic. They move onto `BotSense` in the
+same commit that builds it.
+
+## 4. Task planner (phase 1)
+
+### 4.0 Headline: one command, the whole plan up front (owner, 2026-12-03)
+
+"if I say 'build a shipyard' the bot should have its moves planned out
+exactly". `Build("shipyard")` runs the planner to the end before any input:
+site placement (the planner's own placement check), levelling cells, trees to
+fell, every piece in buildable order, deposits and when, tools, scaffolding,
+the route to each work spot (route searches run in the plan phase, budgeted),
+and the final hammer. The plan is a numbered list in the readout and in
+`target/bot/plan-<goal>.txt`; `--bot-plan-only` writes it and stops, so it can
+be checked first. Execution follows it; only a surprise (a `BotSense`
+refusal, an edit on a planned cell, a blocked route) replans from that step,
+and the diff of steps is logged and shown. A unit test plans the shipyard on
+a fixture world and replays the plan through the site's rule functions,
+asserting no refusal.
+
+### 4.0a Resources and test allowances (owner: "for specific tests it can request basic resources")
+
+The plan lists every resource it needs (site bill, recipes, tools) and its
+source: in the crate, in the pack, gathered (a sub-plan of Fell, Mine, Dig
+steps) or crafted (a Craft step and its inputs, recursively).
+
+A test run may declare an allowance, e.g. `basic: [stone, planks, gravel,
+logs, rope], tools: [pickaxe, axe, shovel, hammer, mallet]`. For a good on
+the allowance the planner may issue `Request(good, count, crate|pack)` in
+place of the gather sub-plan, sized to the shortfall and never into a full
+pack. Each request is a numbered plan step, a log line (`REQUEST 656 stone
+into the crate (test allowance)`), a readout line and a video caption. A
+request only supplies goods: it never builds, places, moves the player or
+changes the world. With no allowance (a gameplay demo) every good is
+gathered or crafted by inputs. This replaces `--yard-kit`'s fixed fills.
+
+Example allowances:
+- **Shipyard test**: `basic: [stone, planks, gravel, logs, rope, iron,
+  cement], tools: [pickaxe, axe, shovel, hammer, mallet]`. Smelted goods
+  (iron, cement) are requested, so the shipyard test does no smelting.
+- **Smelting test**, separate: allowance `tools: [pickaxe, shovel]` only;
+  the plan does the smelting chains itself (mine ore and fuel, build or reach
+  the furnace, smelt iron, burn and mix cement) through inputs, with no
+  `Request` of a smelted good.
+
+Hard rule beside it: no build tools, no teleport, no set-node, no state set
+behind the player's back. A request of goods under a declared test allowance
+is the only exception, and it is always shown.
+
+### 4.1 Shape
+
+A goal-oriented planner in the GOAP and HTN family, kept small:
+- **World facts** read from the game each plan: pack and crate contents,
+  tools held, site stage and built pieces, known trees and stones near.
+- **Actions** the bot already knows, each with preconditions and effects
+  taken from the game's own data: `Fell(tree) -> logs`, `Mine(block) ->
+  stone`, `Craft(recipe)` (the recipe table), `Deposit(crate, item)`,
+  `Take(crate, item)`, `Build(site, piece)` (needs the piece's
+  prerequisites from the site's stage data, and its bill in the pack),
+  `Clear(cell)`, `GoTo(goal)`.
+- **Methods** (HTN) for the big goals: "build the shipyard" expands to its
+  stages in the site's own order; each stage to its pieces, each piece to
+  "have its bill" then `Build`.
+
+Expansion is backward from the goal: a precondition unmet adds the action
+that meets it, cheapest first by route distance and dig cost; a plan is a
+list ordered by dependencies. Search is bounded (depth 12, 500 nodes) and
+plain Rust, deterministic for a given state.
+
+### 4.2 Same data as the refusals
+
+Preconditions are read from the functions the game uses to refuse: the
+site's `can_build(piece)` that returns "Build the gate first" returns the
+same prerequisite as data to the planner. One implementation of the rule
+(CLAUDE.md, "one authoritative implementation"). Where a refusal has no
+such function yet, the function is extracted from the refusal code first.
+
+### 4.3 Running it
+
+The plan is a checklist shown in the bot readout (`think.rs`): done, now,
+next. Each step is a route search to its goal (2) and one act. A step's
+success is its effect seen in the world facts. A failure or a `BotSense`
+reaction replans from the facts now; the same step with the same target is
+never tried twice in a row (it goes on a short skip list), which is what
+ends the back and forth.
+
+### 4.4 Example: fell a tree and stock the crate
+
+Facts: pack has an axe, crate needs 20 logs, trees at 30 m and 80 m.
+Plan: GoTo(Reach tree A) -> Fell A -> (pack full?) GoTo(Reach crate) ->
+Deposit logs -> GoTo(Reach tree B) -> ... until 20. A refusal "pack full"
+inserts the deposit early.
+
+## 5. Acts as goal + action (phase 2)
+
+Site, Fell, Mine, Deposit, Fish, Till each become a planner action whose
+route is a `Goal` (`Reach` for most, `Near` for fish) and whose act is the
+existing hand code. Their own walking, stuck clocks and get-out calls go.
+
+## 6. What it replaces
+
+- The stuck watch's timed escalations (`stuck_s > 1.5/3/4/6/10`) and
+  `stuck_at`: replaced by progress checks and replans (2.8).
+- `dig_through`, `Through`, `blocked_here`: dig moves in the search
+  (`bot-path-planner` 3.2).
+- Pillar, Leap, step and bridge as separate acts: moves in the search.
+- The get-out routine stays as the last fallback when the search finds no
+  path at all (CLAUDE.md, "A bot is never stuck"); it is the plan's Pillar
+  and Dig moves run in place, not a separate rule set.
+- `NO_ROOM_ABOVE` and the Site refusal reading: `BotSense`.
+
+## 7. Tests
+
+Unit tests in `path.rs` on hand-built grounds, including a pentagon:
+- around a pentagon: a route that crosses a 5-neighbour cell has the right
+  length and never steps to a sixth neighbour;
+- out of a pit 4 deep with blocks in the pack: pillar; with none: stair cut;
+- over a 1-cell gap: jump; a 2-cell gap with a block: bridge;
+- up a 3-block cliff with placement: steps placed; without: dig a stair;
+- scaffolding and plan cells never dug; a station never dug;
+- the budget: a search over N expansions returns partial, and resumes to the
+  same plan as one unbounded run;
+- favouring: a replan with an equal alternative keeps the old route.
+`sense.rs`: every refusal key has a reaction row; a reaction table test.
+`plan.rs`: the shipyard plan orders the gate first from the site data; a
+"pack full" event inserts a deposit; a failed step is not retried.
+Showcase gate (desktop session): the shipyard run from a fresh camp to the
+finished yard with no `SHOWCASE_STALL` and no step repeated more than twice,
+the checklist on screen; F3 shows no frame over 16.7 ms from the bot.
+
+## 8. Recommendations taken (ask only with screenshots)
+
+- No LLM; a fixed planner over known actions. Recommendation taken (ask
+  only with screenshots).
+- Costs in metres of walking, `place_cost` 3, dig at 4 x dig seconds, drop
+  max 3, jump gap 1 cell. Recommendation taken (ask only with screenshots).
+- Keys, not text, are what the bot reads. Recommendation taken (ask only
+  with screenshots).
+- The get-out routine stays as the last fallback. Recommendation taken (ask
+  only with screenshots).
+- The checklist in the console readout, not on the game screen (notes stay
+  out of the game). Recommendation taken (ask only with screenshots).
