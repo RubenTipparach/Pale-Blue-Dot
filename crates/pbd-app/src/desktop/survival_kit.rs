@@ -200,6 +200,13 @@ pub fn give_yard_kit(
         if short > 0 {
             slots.give(dirt, short);
         }
+        // The site's tools in the pack: the mallet for stone, the hammer
+        // for wood (2026-12-04: no hammer, and "build scaffolding" sat on F).
+        for (item, _) in items.iter().copied().filter(|(i, _)| item_is_tool(*i)) {
+            if slots.count(item) == 0 {
+                slots.give(item, 1);
+            }
+        }
         let crate_at = save
             .records
             .of_kind(pbd_app::construction::SUPPLY_KIND)
@@ -207,35 +214,30 @@ pub fn give_yard_kit(
             .next();
         if let Some(c) = crate_at {
             let mut hold = pbd_app::chests::read(&save, c.cell, c.layer);
-            for (item, n) in items
+            // One stack of each good, in the kit's order (stage 2's gravel,
+            // cement and iron before the ship's parts): a crate holds 20
+            // stacks, and eight of stone had left no room for gravel
+            // (2026-12-04, "needs 2 gravel" for every dock floor).
+            let goods: Vec<(Item, u16)> = items
                 .iter()
                 .copied()
-                .filter(|(i, _)| matches!(i, Item::Good(_)))
-            {
-                if item == dirt || item_is_tool(item) {
-                    continue;
+                .filter(|(i, _)| matches!(i, Item::Good(_)) && *i != dirt && !item_is_tool(*i))
+                .collect();
+            for slot in hold.slots.iter_mut() {
+                if slot
+                    .as_ref()
+                    .is_some_and(|s| goods.iter().any(|(i, _)| *i == s.item))
+                {
+                    *slot = None;
                 }
-                // Out of the pack first, then the crate topped up.
+            }
+            for (item, n) in goods {
                 let carried = u16::try_from(slots.count(item)).unwrap_or(u16::MAX);
-                if carried > 0 && !item_is_tool(item) {
+                if carried > 0 {
                     slots.take_item(item, carried);
                 }
-                let have = pbd_app::construction::hold_count(&hold, item);
-                let mut want = u32::from(n).saturating_sub(have);
-                for slot in hold.slots.iter_mut() {
-                    if want == 0 {
-                        break;
-                    }
-                    if slot.is_none() {
-                        let k = want.min(u32::from(n)) as u16;
-                        *slot = Some(pbd_core::inventory::Stack::new(item, k));
-                        want -= u32::from(k);
-                    }
-                }
-                // What a full crate cannot take, once, in the pack (a crate
-                // holds 20 stacks; a shipyard's bill is more).
-                if want > 0 {
-                    slots.give(item, want as u16);
+                if let Some(slot) = hold.slots.iter_mut().find(|s| s.is_none()) {
+                    *slot = Some(pbd_core::inventory::Stack::new(item, n));
                 }
             }
             pbd_app::chests::store(&mut save, c.cell, c.layer, &hold, &slots);

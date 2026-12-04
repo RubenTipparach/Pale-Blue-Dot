@@ -27,6 +27,7 @@
 pub mod control;
 pub mod file;
 pub mod path;
+pub mod think;
 
 use super::digging::{self, Aim};
 use super::menu::Screen;
@@ -590,6 +591,8 @@ struct Bot {
     level_skip: Vec<u32>,
     /// The queued act at the front has begun (its clock reset).
     injected_started: bool,
+    /// Where the feet were, and when, for the readout's progress.
+    think_anchor: Option<(Vec3, f32)>,
     /// Where the bot stood, its heading and pitch, when the plan was aimed.
     level_pose: Option<(Vec3, Vec3, f32)>,
     /// The plan the wide search found, kept while the aim is measured.
@@ -3719,6 +3722,7 @@ pub fn drive(
                 "do" => match command.body["act"].as_str().map(ron::from_str::<file::Act>) {
                     Some(Ok(act)) => {
                         info!("BOT_CONTROL do {act:?}");
+                        think::note(format!("queued {act:?}"));
                         bot.injected.push_back(act);
                         bot.reset_act(&sight);
                         serde_json::json!({"ok": true, "queued": bot.injected.len()})
@@ -3850,6 +3854,62 @@ pub fn drive(
         );
         set_caption(&mut captions, &caption);
     }
+    // The bot's thinking in the run's console, three times a second.
+    if (bot.shot_s / 0.33).floor() != ((bot.shot_s + dt) / 0.33).floor() {
+        let act_now = bot
+            .injected
+            .front()
+            .map(|a| format!("{a:?} (queued)"))
+            .or_else(|| shot.acts.get(bot.act).map(|a| format!("{a:?}")))
+            .unwrap_or_default();
+        let queue: Vec<String> = bot
+            .injected
+            .iter()
+            .skip(1)
+            .map(|a| format!("{a:?}"))
+            .collect();
+        let aim = sight.aim.map(|t| {
+            format!(
+                "cell {} layer {} {:.1} m",
+                t.dig.cell,
+                t.dig.layer,
+                bot.goal_distance(&sight)
+            )
+        });
+        let moved = bot
+            .think_anchor
+            .map_or(0.0, |(at, _)| tangent(sight.feet - at, sight.up).length());
+        if bot.think_anchor.is_none_or(|(_, t)| sight.now - t > 5.0) {
+            bot.think_anchor = Some((sight.feet, sight.now));
+        }
+        think::draw(&[
+            format!("goal   {}", shot.caption),
+            format!("act    {act_now}"),
+            format!(
+                "phase  {}  {:.0} s   act {:.0} s   shot {:.0} s",
+                bot.phase, bot.phase_s, bot.act_s, bot.shot_s
+            ),
+            format!("queue  {queue:?}"),
+            format!("target {:?}", bot.goal),
+            format!("aim    {aim:?}"),
+            format!(
+                "F      {:?}",
+                w.interact
+                    .as_deref()
+                    .and_then(|i| i.now.as_ref())
+                    .map(|o| o.words())
+            ),
+            format!(
+                "tool   {:?}   screen {:?}",
+                sight.tools.held(),
+                sight.screen
+            ),
+            format!(
+                "stuck  moved {moved:.1} m in 5 s   get-out {:?}",
+                bot.unstick.map(|u| u.by)
+            ),
+        ]);
+    }
     // Where the bot is in its acts, every ten seconds, so a stall can be
     // read off the log.
     if (bot.shot_s / 10.0).floor() != ((bot.shot_s + dt) / 10.0).floor() {
@@ -3925,12 +3985,14 @@ pub fn drive(
             Status::Running => {}
             Status::Done => {
                 info!("BOT_CONTROL done {act:?}");
+                think::note(format!("done {act:?}"));
                 bot.injected.pop_front();
                 bot.reset_act(&sight);
                 bot.injected_started = false;
             }
             Status::Fail(why) => {
                 warn!("BOT_CONTROL failed {act:?}: {why}");
+                think::note(format!("failed {act:?}: {why}"));
                 bot.injected.pop_front();
                 bot.reset_act(&sight);
                 bot.injected_started = false;
@@ -4635,7 +4697,16 @@ impl Bot {
         }
     }
 
+    /// How far the goal's point is from the feet (the readout).
+    fn goal_distance(&self, s: &Sight) -> f32 {
+        match self.goal {
+            Some(Goal::Point(at, _)) => at.distance(s.feet),
+            _ => 0.0,
+        }
+    }
+
     fn start_unstick(&mut self, by: StuckBy, s: &Sight, alt: f32) {
+        think::note(format!("stuck ({by:?}): get-out"));
         self.unstick = Some(Unstick {
             by,
             since: s.now,
@@ -8584,7 +8655,7 @@ fn site(bot: &mut Bot, max_s: f32, s: &Sight, out: &mut Intent) -> Status {
     // so dig down through the floor, or build up, first.
     let rise = (tick - s.feet).dot(s.up);
     if bot.phase > 0 && tangent(tick - s.feet, s.up).length() < 3.0 {
-        if rise < -2.5 {
+        if rise < -2.5 && bot.phase_s < 20.0 {
             if bot.fetch_tool(s, out, Some(Tool::Pickaxe)) {
                 return Status::Running;
             }
@@ -8597,6 +8668,16 @@ fn site(bot: &mut Bot, max_s: f32, s: &Sight, out: &mut Intent) -> Status {
             bot.phase = 0;
             bot.phase_s = 16.0;
         }
+    }
+    // No phase runs for ever (2026-12-04: five minutes digging down
+    // under a piece in the sea cut): replan from where it stands.
+    if bot.phase_s > 90.0 {
+        warn!("showcase: site: 90 s on one piece; replanning");
+        think::note("site: 90 s on one piece, replanning");
+        bot.goal = None;
+        bot.phase = 0;
+        bot.phase_s = 0.0;
+        return Status::Running;
     }
     match bot.phase {
         0 => {
@@ -8668,12 +8749,27 @@ fn site(bot: &mut Bot, max_s: f32, s: &Sight, out: &mut Intent) -> Status {
             }
         }
         _ => {
+            // Standing where the piece goes: F offers nothing from inside it
+            // (2026-12-04, "next piece 0 m" for 30 s): step off it first.
+            if tangent(tick - s.feet, s.up).length() < 1.6 && bot.phase_s < 25.0 && !s.f_offer {
+                let away = tangent(s.feet - tick, s.up).normalize_or(-s.heading);
+                bot.steer(s, out, -away, 0.0);
+                out.held.insert(KeyCode::KeyS);
+                return Status::Running;
+            }
             bot.aim_at(s, out, tick);
             if s.f_offer {
                 out.held.insert(KeyCode::KeyF);
             }
             if bot.phase_s > 30.0 {
-                return Status::Fail("a piece would not build".into());
+                warn!(
+                    "showcase: site: piece at {tick:?} would not build (F offer {}); replanning",
+                    s.f_offer
+                );
+                think::note("site: piece would not build, replanning");
+                bot.goal = None;
+                bot.phase = 0;
+                bot.phase_s = 0.0;
             }
         }
     }
