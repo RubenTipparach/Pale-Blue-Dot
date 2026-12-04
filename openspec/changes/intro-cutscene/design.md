@@ -4159,9 +4159,14 @@ also needs Fire and is a trunk leaf.
       middle or the lie between frames).
     - *The dialog bar*: section 38 raised the letters to 40 UI units
       (80 px at 1080p), and the bar is as tall as its line's rows, so it
-      grew to over half the screen. The letters go to 22 units and the bar
-      keeps one height for every line (the name and three rows), so it
-      neither covers the scene nor changes size between lines.
+      grew to over half the screen. The letters go to 15 units and the bar
+      keeps one height for every line (the name and two rows, the longest
+      line's 185 letters taking two), so it neither covers the scene nor
+      changes size between lines. (A first cut at 22 units and three rows,
+      a quarter of the screen, was still too big: "dialog bar should be
+      50% of that size", "its too big still covers too much of the game",
+      "smaller text", "more padding on left and right too".) The bar
+      stands 14% in from each side, with more room inside its frame.
 
 45. **Metropoline's traffic flies level (owner, 2026-12-04, on the final
     take, among the towers while Quo says "One down side is the atmosphere

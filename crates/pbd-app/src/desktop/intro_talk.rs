@@ -228,20 +228,25 @@ pub struct DialogTyped;
 #[derive(Component)]
 pub struct DialogRest;
 
-/// The bar's margins, per cent of the screen (M41's 4%).
+/// The bar's margin from the bottom, per cent of the screen (M41's 4%).
 const MARGIN_PCT: f32 = 4.0;
+
+/// The bar's margins from the sides, per cent of the screen (design 44:
+/// the owner, "more padding on left and right too").
+const SIDE_PCT: f32 = 14.0;
 
 /// The bar's padding inside its frame, native pixels: the frame's border
 /// and a little air, no more.
-const PAD: f32 = 10.0;
+const PAD: f32 = 6.0;
 
 /// The bar's letters, VT323 at this size in UI units (design 44: 40 made
-/// the bar cover half the screen; 1080p has a UI scale of 2).
-const TEXT_PT: f32 = 22.0;
+/// the bar cover half the screen, 22 still a quarter; 1080p has a UI
+/// scale of 2). The longest line (185 letters) takes two rows.
+const TEXT_PT: f32 = 15.0;
 
-/// The bar's one height, UI units: the name and three rows at VT323's line
+/// The bar's one height, UI units: the name and two rows at VT323's line
 /// height, and the padding, so it never changes size between lines.
-const BAR_H: f32 = TEXT_PT * 1.2 * 4.0 + 2.0 * PAD + 4.0;
+const BAR_H: f32 = TEXT_PT * 1.2 * 3.0 + 2.0 * PAD + 4.0;
 
 /// The bar: low across the bottom of the screen (M41's: 4% from the sides
 /// and the bottom), the stone frame, one height for every line, hidden
@@ -251,8 +256,8 @@ pub fn spawn_bar(commands: &mut Commands, kit: &UiKit) -> Entity {
         .spawn((
             Node {
                 position_type: PositionType::Absolute,
-                left: Val::Percent(MARGIN_PCT),
-                right: Val::Percent(MARGIN_PCT),
+                left: Val::Percent(SIDE_PCT),
+                right: Val::Percent(SIDE_PCT),
                 bottom: Val::Percent(MARGIN_PCT),
                 justify_content: JustifyContent::Center,
                 ..default()
@@ -267,7 +272,7 @@ pub fn spawn_bar(commands: &mut Commands, kit: &UiKit) -> Entity {
                 .insert(Node {
                     width: Val::Percent(100.0),
                     height: px_val(BAR_H),
-                    padding: UiRect::axes(px_val(PAD + 4.0), px_val(PAD)),
+                    padding: UiRect::axes(px_val(PAD + 12.0), px_val(PAD)),
                     flex_direction: FlexDirection::Column,
                     row_gap: px_val(1.0),
                     ..default()
