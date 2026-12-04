@@ -622,15 +622,16 @@ now." Written up in the design before code.
   changes, the saucer's box brightness) and the same route with
   `PBD_INTRO_TRACE=1` (the stars' error on screen, everything that lights
   the saucer); causes in design 53.
-- [ ] 53.2 `stars.wgsl` draws each star at infinity on the far plane;
+- [x] 53.2 `stars.wgsl` draws each star at infinity on the far plane;
   `center_stars` and `STARS_HELD_M` go; a GPU test holds a star's screen
   place independent of the eye's position and its depth 0.
-- [ ] 53.3 `field_light::SceneLit` (Bevy's own picture through the
+- [x] 53.3 `field_light::SceneLit` (Bevy's own picture through the
   field's fades); the far saucer field-lit in it; the copies cross-fade
-  over `SAUCER_SWAP_S` with `CrossFaded`.
-- [ ] 53.4 The far copy's sun share and, in the voyage, the key light's
+  over `SAUCER_SWAP_S`, the far one through `CrossFaded` over the whole
+  near one; `FieldRows::rebind` reaches every field-lit material.
+- [x] 53.4 The far copy's sun share and, in the voyage, the key light's
   direction and colour eased (`SAUCER_EASE_S`); `shade_saucer` after the
   ease; unit tests of the swap and the eases.
-- [ ] 53.5 A new take scanned: no one-frame change of the field, the trace's
+- [x] 53.5 A new take scanned: no one-frame change of the field, the trace's
   star error 0, no step in the saucer's box; before and after stills.
 - [ ] 53.6 The owner's look at it.

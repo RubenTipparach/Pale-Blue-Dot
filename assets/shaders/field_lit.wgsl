@@ -443,6 +443,14 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     let out = deferred_output(in, pbr_input);
 #else
     var out: FragmentOutput;
+    // Bevy's own picture (`SceneLit`, `intro-cutscene` design 53: the far
+    // saucer, lit by the scene's key light and its hull lamp), the field
+    // only fading it (above).
+    if field.look.x < -0.5 {
+        out.color = apply_pbr_lighting(pbr_input);
+        out.color = main_pass_post_lighting_processing(pbr_input, out.color);
+        return out;
+    }
     let span = max(field.high.xyz - field.low.xyz, vec3<f32>(1e-3));
     let t = clamp((in.world_position.xyz - field.low.xyz) / span, vec3<f32>(0.0), vec3<f32>(1.0));
     var sky = blend(field.sky, t);

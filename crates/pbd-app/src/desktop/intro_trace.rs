@@ -1,7 +1,9 @@
 //! MEASUREMENT (`intro-cutscene` design 53): `PBD_INTRO_TRACE=1` logs one
 //! `INTRO_TRACE` line a frame while the cutscene drives, after the transforms
 //! are propagated: the stars' error on screen (how far a star stands from
-//! where the camera's own turn in the system frame alone would put it), and
+//! where the camera's frame turn alone would put it; before design 53 the
+//! field's 180 km shell stood up to 8 km off the eye, and this read its
+//! parallax), and
 //! everything that lights the saucer (which copy is shown, the key light's
 //! direction, colour and lux, the exposure, the far copy's colour, the hull
 //! lamp, the near copy's sun share) with the saucer's place and size on the
@@ -18,15 +20,7 @@ fn on() -> bool {
 
 /// Test directions in the system frame, as the star mesh's local places
 /// are (`scene`'s field, turned by its transform's rotation).
-const PROBES: [Vec3; 4] = [
-    Vec3::X,
-    Vec3::Y,
-    Vec3::Z,
-    Vec3::new(0.6, -0.48, 0.64),
-];
-
-/// The star shell's radius the field is laid on, m (`scene::spawn`).
-const SHELL_M: f32 = 180_000.0;
+const PROBES: [Vec3; 4] = [Vec3::X, Vec3::Y, Vec3::Z, Vec3::new(0.6, -0.48, 0.64)];
 
 #[allow(clippy::type_complexity, clippy::too_many_arguments)]
 pub fn trace(
@@ -35,11 +29,27 @@ pub fn trace(
     cameras: Query<(&Camera, &GlobalTransform, Option<&bevy::camera::Exposure>), With<Camera3d>>,
     stars: Query<&GlobalTransform, With<super::scene::Stars>>,
     saucers: Query<&GlobalTransform, With<super::intro::IntroSaucer>>,
-    near: Query<(&InheritedVisibility, Option<&pbd_app::field_light::SunSeen>), With<super::intro_models::SaucerNear>>,
-    parts: Query<&MeshMaterial3d<StandardMaterial>, With<super::intro_models::SaucerPart>>,
+    near: Query<
+        (&InheritedVisibility, Option<&pbd_app::field_light::SunSeen>),
+        With<super::intro_models::SaucerNear>,
+    >,
+    parts: Query<
+        (
+            Option<&MeshMaterial3d<StandardMaterial>>,
+            Option<&MeshMaterial3d<pbd_app::field_light::FieldLitMaterial>>,
+        ),
+        With<super::intro_models::SaucerPart>,
+    >,
     lamps: Query<&PointLight, With<super::intro_models::HullLamp>>,
+    (cross, far_shown): (
+        Query<&pbd_app::field_light::CrossFaded, With<super::intro_models::SaucerPart>>,
+        Query<&InheritedVisibility, With<super::intro_models::SaucerFar>>,
+    ),
     key: Query<(&DirectionalLight, &GlobalTransform), With<super::scene::SunLight>>,
-    materials: Res<Assets<StandardMaterial>>,
+    (materials, lit_materials): (
+        Res<Assets<StandardMaterial>>,
+        Res<Assets<pbd_app::field_light::FieldLitMaterial>>,
+    ),
 ) {
     if !on() || !intro.driving() {
         return;
@@ -49,19 +59,15 @@ pub fn trace(
     };
     let t = intro.shown_t();
     let now = now.0.as_ref();
-    // The stars: each probe's direction from the eye as drawn, against the
-    // direction the camera's turn in the system frame alone gives it.
-    let cam_rot = eye.rotation();
+    // The stars (`stars.wgsl` draws each at infinity, its direction turned by
+    // the field's rotation alone): each probe's direction as drawn, against
+    // the direction the camera's frame turn gives it in the system frame.
     let turn = now.map_or(Quat::IDENTITY, |n| n.turn.as_quat());
     let mut err = 0.0_f32;
     if let Some(field) = stars.iter().next() {
         for s in PROBES {
-            let local = s.normalize() * SHELL_M;
-            let world = field.transform_point(local);
-            let drawn = cam_rot.inverse() * (world - eye.translation()).normalize();
-            // at infinity in the field's turn: translation plays no part
-            let ideal = cam_rot.inverse() * (field.rotation() * s.normalize());
-            err = err.max(drawn.angle_between(ideal).to_degrees());
+            let drawn = field.rotation() * s.normalize();
+            err = err.max(drawn.angle_between(turn * s.normalize()).to_degrees());
         }
     }
     let field_rot = stars.iter().next().map_or(Quat::IDENTITY, |f| f.rotation());
@@ -85,16 +91,26 @@ pub fn trace(
     let k = parts
         .iter()
         .next()
-        .and_then(|m| materials.get(&m.0))
+        .and_then(|(standard, lit)| {
+            lit.and_then(|m| lit_materials.get(&m.0).map(|m| &m.base))
+                .or_else(|| standard.and_then(|m| materials.get(&m.0)))
+        })
         .map_or(Vec3::ZERO, |m| {
             let c = m.base_color.to_linear();
             Vec3::new(c.red, c.green, c.blue)
         });
     let lamp = lamps.iter().next().map_or(0.0, |l| l.intensity);
-    let (lux, col, dir) = key.iter().next().map_or((0.0, Vec3::ZERO, Vec3::ZERO), |(l, g)| {
-        let c = l.color.to_linear();
-        (l.illuminance, Vec3::new(c.red, c.green, c.blue), -g.forward().as_vec3())
-    });
+    let (lux, col, dir) = key
+        .iter()
+        .next()
+        .map_or((0.0, Vec3::ZERO, Vec3::ZERO), |(l, g)| {
+            let c = l.color.to_linear();
+            (
+                l.illuminance,
+                Vec3::new(c.red, c.green, c.blue),
+                -g.forward().as_vec3(),
+            )
+        });
     // the key light toward the camera from the saucer: + lights the side seen
     let facing = saucers.iter().next().map_or(0.0, |s| {
         dir.dot((eye.translation() - s.translation()).normalize_or_zero())
@@ -103,10 +119,15 @@ pub fn trace(
     let dir_sys = turn.inverse() * dir;
     let ex = exposure.copied().unwrap_or_default().exposure();
     info!(
-        "INTRO_TRACE t={t:.3} visit={:?} parked={} near={near_on} seen={} k=({:.4},{:.4},{:.4}) lux={lux:.0} col=({:.3},{:.3},{:.3}) dir_sys=({:.3},{:.3},{:.3}) facing={facing:.3} lamp={lamp:.0} ex={ex:.4} saucer=({sx:.0},{sy:.0},{spx:.1}) star_err={err:.4} field_vs_turn={field_vs_turn:.3}",
+        "INTRO_TRACE t={t:.3} visit={:?} parked={} near={near_on} far={} cross={:?} seen={} k=({:.4},{:.4},{:.4}) lux={lux:.0} col=({:.3},{:.3},{:.3}) dir_sys=({:.3},{:.3},{:.3}) facing={facing:.3} lamp={lamp:.0} ex={ex:.4} saucer=({sx:.0},{sy:.0},{spx:.1}) star_err={err:.4} field_vs_turn={field_vs_turn:.3}",
         now.and_then(|n| n.visit),
         now.is_some_and(|n| n.parked),
-        seen.map_or("-".to_string(), |s| format!("({:.3},{:.3},{:.3})", s.x, s.y, s.z)),
+        far_shown.iter().next().is_some_and(|v| v.get()),
+        cross.iter().next(),
+        seen.map_or("-".to_string(), |s| format!(
+            "({:.3},{:.3},{:.3})",
+            s.x, s.y, s.z
+        )),
         k.x,
         k.y,
         k.z,

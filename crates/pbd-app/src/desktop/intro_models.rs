@@ -31,9 +31,19 @@ pub struct PartRow {
     pub height_m: f32,
 }
 
-/// One of the saucer's parts, shaded by the planet's shadow (design 23l).
+/// One of the far saucer's parts, shaded by the planet's shadow (design 23l).
 #[derive(Component)]
 pub struct SaucerPart;
+
+/// One of the near saucer's parts (design 53).
+#[derive(Component)]
+pub struct SaucerNearPart;
+
+/// The far saucer's depth bias (Bevy's constant units): in a cross-fade
+/// both copies are drawn in one place, the near one whole and the far one
+/// through the screen-door mask over it, so the far one must win where it
+/// draws (design 53).
+pub const SAUCER_FAR_DEPTH_BIAS: f32 = 100.0;
 
 /// The saucer's own lamp over its hull, dimmed with the sun's light on it.
 #[derive(Component)]
@@ -99,8 +109,9 @@ pub struct SaucerFar;
 /// Spawn the saucer's parts under `root`, twice: once lit as the terrain is
 /// ([`SaucerNear`], `LitByField` and `LitLikeTerrain`: the terrain's sun with
 /// its shadows, the sky's fill and the lamps of the light field, the
-/// belly's light among them) and once by the scene's sun ([`SaucerFar`]);
-/// `shade_saucer` shows one. In each, the ring's parts go under a
+/// belly's light among them) and once by the scene's sun ([`SaucerFar`],
+/// `SceneLit`); `shade_saucer` shows one, and both while one cross-fades
+/// into the other (design 53). In each, the ring's parts go under a
 /// [`SaucerRing`] child. Only the glow maps glow (the rim's lamps, the
 /// dome's portholes and cap, the belly round the well) and the well's
 /// ceiling the beam's mint; near, they are its own lights
@@ -130,6 +141,10 @@ pub fn spawn_saucer(
     let far = commands
         .spawn((
             SaucerFar,
+            // Bevy's own picture, through the field's cross-fade with the
+            // near copy (design 53)
+            pbd_app::field_light::LitByField,
+            pbd_app::field_light::SceneLit,
             Transform::default(),
             Visibility::Inherited,
             ChildOf(root),
@@ -168,6 +183,12 @@ pub fn spawn_saucer(
                 if row.glow.is_some() { 2.0 } else { 0.0 },
                 None,
             );
+            if shaded {
+                // drawn a hair nearer than the near copy in the same place,
+                // so where it keeps its share of a cross-fade it is the one
+                // seen (design 53); a constant, so its pipeline is warmed
+                look.depth_bias = SAUCER_FAR_DEPTH_BIAS;
+            }
             if row.model == "saucer_well" {
                 look.emissive = LinearRgba::rgb(1.4, 2.6, 2.1);
                 if !shaded {
@@ -188,7 +209,10 @@ pub fn spawn_saucer(
             ));
             if shaded {
                 part.insert(SaucerPart);
-            } else if row.model == "saucer_rim" {
+            } else {
+                part.insert(SaucerNearPart);
+            }
+            if !shaded && row.model == "saucer_rim" {
                 // the rim's lamps run round it (design 34)
                 part.insert(pbd_app::field_light::RunningLights);
             }

@@ -2732,9 +2732,6 @@ pub fn run(args: &[String]) {
             intro_camp::place
                 .after(intro::settle)
                 .before(bevy::transform::TransformSystems::Propagate),
-            scene::center_stars
-                .after(intro::settle)
-                .before(bevy::transform::TransformSystems::Propagate),
             // the stars in the cutscene's turn, after it places the camera
             // (`intro-cutscene` design 39)
             intro::turn_stars
@@ -2743,13 +2740,21 @@ pub fn run(args: &[String]) {
             intro::lights
                 .after(talk::talk_light)
                 .before(pbd_app::carried_light::gather),
-            intro::shade_saucer.after(intro::settle),
+            // the key light eased after every writer, then the saucer's
+            // light from it, its cross-fade in place before the field reads
+            // it (`intro-cutscene` design 53)
+            intro::ease_key_light
+                .after(intro_worlds::place)
+                .before(bevy::transform::TransformSystems::Propagate),
+            intro::shade_saucer
+                .after(intro::settle)
+                .after(intro::ease_key_light)
+                .before(bevy::transform::TransformSystems::Propagate),
             // MEASUREMENT (`intro-cutscene` design 53): `PBD_INTRO_TRACE=1`
             intro_trace::trace.after(bevy::transform::TransformSystems::Propagate),
             intro::publish_lookahead.after(intro::settle),
             intro_worlds::place
                 .after(intro::settle)
-                .after(scene::center_stars)
                 .before(bevy::transform::TransformSystems::Propagate),
             // The far worlds in their own colours, and their fixed-time
             // cross-fade with the engine's planet (design 31).

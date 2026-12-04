@@ -5231,13 +5231,19 @@ also needs Fire and is a trunk leaf.
       - The copies cross-fade over `SAUCER_SWAP_S`, 1.5 s, through the
         screen-door mask the engine's cross-fades use (`CrossFaded`,
         `townsfolk` 15.3): the share of the far copy runs linearly in
-        time toward 1 above 600 m and toward 0 under it, the near copy
-        keeping the pixels the far one does not, both drawn while it runs.
-        For that the far copy is field-lit too, in a new plain mode
-        (`field_light::SceneLit`, its row's `look.x` -1): Bevy's own
+        time toward 1 above 600 m and toward 0 under it, both drawn while
+        it runs. For that the far copy is field-lit too, in a new plain
+        mode (`field_light::SceneLit`, its row's `look.x` -1): Bevy's own
         picture of it (the key light, the hull lamp) exactly as today,
         only taking the field's fades. Its colour is now set on its
-        field-lit material's base.
+        field-lit material's base. *As built:* the near copy is drawn
+        whole under the far one, and only the far one goes through the
+        mask (`CrossFaded::Coming`), a constant depth bias
+        (`SAUCER_FAR_DEPTH_BIAS`, so its pipeline is warmed with it)
+        making it the one seen where it draws. The complementary mask on
+        the near copy (`Leaving`) was tried first and its hull drew
+        nothing at all through it in the game, for a reason not found;
+        the bias needs no mask on the near copy.
       - The far copy's sun share eases toward the share where it is, with
         a time constant of `SAUCER_EASE_S`, 0.4 s: a step in it becomes a
         ramp of about a second and a half, and an eclipse's own ramp is
@@ -5250,7 +5256,28 @@ also needs Fire and is a trunk leaf.
         round to the next star over about a second and a half. Its lux is
         not eased: the far copy's colour cancels it, and the cabin's seal
         must stay a cut. Outside the voyage (the camp, the cabin, play) it
-        is set as it was.
+        is set as it was. *Found building it:* the ease has to run in the
+        system frame (the render frame turns under the light at a visit's
+        edge, and an ease in render space read as a 20 to 115 degree jump
+        there), and while parked its target is the star from the camera
+        worked out in the ease itself (`intro_worlds::key_star`, which
+        `place` now uses too), not the light as the sky left it: the sky
+        clock is set for a visited world a frame after its visit begins,
+        and that one stale frame of the sky's sun was a target 100 degrees
+        off.
+      - *Found in the first take after it:* from Sequoia on, the near
+        saucer's hull drew half dithered or not at all (only its unlit
+        well showed). The field's rows buffer doubles when it outgrows
+        itself, and `FieldRows::rebind` gave the new buffer only to the
+        materials still in its shared map, which forgets a material once
+        its base `StandardMaterial` is gone, while its meshes still draw
+        with it. The saucer's parts (whose bases go when the field takes
+        them) kept reading the old buffer, no longer written, and drew
+        whatever fades a dead row held. The far copy's twenty-odd rows made
+        the buffer cross a doubling during the voyage. `rebind` now gives
+        the buffers to every field-lit material alive; a test
+        (`a_grown_buffer_reaches_every_material`) pins it. This was latent
+        for any field-lit mesh whose base is dropped.
       - `shade_saucer` runs after the key light is eased, so its colour
         and the lux it cancels are the same frame's.
       - The saucer stays lit by the system's real sun: the share past the
@@ -5269,6 +5296,45 @@ also needs Fire and is a trunk leaf.
       rounding; the saucer's box brightness with no frame-to-frame step
       at the swaps, the eclipses and the system changes; before and after
       stills at the swaps and a hand-over.
+    - *Measured on take 4* (the Mac, M4 Max, `fast` build, 1600 x 900
+      point window filmed at 1080p60, `PBD_INTRO_TRACE=1`;
+      `output/videos/pale-blue-dot-intro-cutscene-take4-1080p60.mp4`, kept
+      local):
+      - *Stars.* The trace's error through the voyage (9,662 frames, 53.5
+        to 222 s): 2.19 degrees mean, 2.55 max before; 0.0000 after. The
+        take's correlation between consecutive frames at the hand-overs
+        and visit edges: 62.38 s 0.12 before, 0.90 after; 66.52 s 0.13,
+        0.74; 220.58 s 0.40, 0.66. The other edges (106.7, 116.7, 141.1,
+        175.5 s) fall in the dust legs, where the moving streaks keep the
+        correlation low in both takes; there the stars themselves stand
+        still frame to frame after (the overlay stills). No one-frame
+        change of the field is left at any edge.
+      - *Saucer.* The trace's frame-to-frame steps through the voyage:
+        before, 9 instant copy swaps, 3 key-light flips of 180 degrees
+        with their colour, 6 visit-edge turns of 3 to 8 degrees, 3 colour
+        lags of a frame and 3 sun-share steps of 0.1 to 0.6 s; after,
+        none: the swaps run 1.5 s, the light turns at most 7.6 degrees a
+        frame (the ease's first frame of a whole flip), the colour and
+        share move a few hundredths a frame and the colour cancels the
+        lux in the same frame. The box's brightness off the take has one
+        step left past 25%, at 66.5 s, which is the planet behind the
+        saucer (Sequoia's far sphere handing over to the live world,
+        design 31), not the saucer; at 171.0 s, the owner's lit-to-dark,
+        the box falls 44 to 7 in one frame before and over 1.5 s after.
+      - *Seen, not measured.* Under Metropoline at night the near copy is
+        now dark like the far one (before it was a pale teal there): it is
+        the same field light it always had, but it now reads the rows
+        buffer that is written (the rebind fix), so what it showed before
+        may have been a dead row's. Left for the owner's eye.
+      - *Stills*: `docs/screenshots/intro-engine/stars-at-infinity-before-after.jpg`
+        (consecutive frames overlaid, red then green, yellow where a star
+        stands still), `saucer-light-eased-before-after.jpg` (Sequoia's
+        descent, the climb out of Metropoline's shadow, a change of
+        system) and `saucer-light-before-after-plot.png` (the box's
+        brightness through the take).
+      - The frame cost was not measured (no `perf_suite` sitting): the
+        stars are the same quads, the far saucer gains a field row per
+        part and is drawn with the near one only during a 1.5 s swap.
 
 ## Open questions (recommendations taken, ask only with screenshots)
 
