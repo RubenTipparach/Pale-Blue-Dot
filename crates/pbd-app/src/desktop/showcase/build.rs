@@ -72,8 +72,37 @@ pub(super) fn act(bot: &mut Bot, goal: &str, s: &Sight, out: &mut Intent) -> Sta
 /// The bot's feet as a block: its cell and layer.
 fn feet_block(s: &Sight) -> Option<pbd_core::bot_plan::dry::Block> {
     let cell = s.contact.finest_key(s.up)?;
-    let layer = pbd_core::column::layer_at(s.feet.length() - planet_radius() + 0.2)?;
-    Some((cell, u16::try_from(layer).ok()?))
+    let layer = feet_layer(s.feet.length() - planet_radius())?;
+    Some((cell, layer))
+}
+
+/// The layer the feet are in, from the altitude of the body's CENTRE, which
+/// is what `Sight::feet` holds (the walker's `Position` is the capsule's
+/// middle): the feet are [`pbd_app::walking::HALF_HEIGHT`] under it. Read
+/// from the centre, every block came out one layer high, and a swimmer on
+/// the basin floor waited to sink into the layer it was already in
+/// (bot-pathfinding 9.3). The 0.2 m takes a foot resting a skin over a
+/// layer's line, or a step's rounding, into that layer.
+fn feet_layer(centre_altitude: f32) -> Option<u16> {
+    let feet = centre_altitude - pbd_app::walking::HALF_HEIGHT;
+    u16::try_from(pbd_core::column::layer_at(feet + 0.2)?).ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::feet_layer;
+    use pbd_app::walking::HALF_HEIGHT;
+    use pbd_core::column::layer_altitude;
+
+    /// A body standing on the line under layer 138 (its centre a body's
+    /// half and a skin over it) is in layer 138, not 139.
+    #[test]
+    fn the_feet_layer_is_read_at_the_feet_not_the_centre() {
+        for layer in [10usize, 138, 145] {
+            let centre = layer_altitude(layer) + HALF_HEIGHT + 0.015;
+            assert_eq!(feet_layer(centre), Some(layer as u16));
+        }
+    }
 }
 
 /// Walk the planned route toward `stand`: `None` once there, else the act's

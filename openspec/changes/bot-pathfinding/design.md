@@ -476,3 +476,18 @@ at that layer. The treading rule (`walking::treads`: only from a grounded
 wade, and only while the bed is within the wading depth) does not apply in
 the basin's 5 layers of water, so the route model's stand on the flooded
 floor is a place the walker can hold.
+
+### 9.3 The bot read its own block one layer high (found 2026-12-04)
+
+9.2's centring did not move the stop. Measured with a footprint trace
+(support and ceiling at all five footprint points, and their source):
+the walker stood on the basin's terrain bed, feet at -6.99 m, support
+-0.01 m at every point, from the terrain, no piece, water 7.0 m deep.
+The walker was right. The bot was not: `feet_block` took the layer from
+`Sight::feet`, which is the walker's `Position`, the capsule's CENTRE,
+0.9 m over the feet. Every block the walk's route read came out one layer
+high, so on the floor at 138 it thought it was at 139 and waited to sink.
+
+Fix: `feet_layer` takes the centre's altitude less `HALF_HEIGHT`
+(`the_feet_layer_is_read_at_the_feet_not_the_centre`). The swim centring of
+9.2 stays: it is right on its own, but it was not this stop's cause.
