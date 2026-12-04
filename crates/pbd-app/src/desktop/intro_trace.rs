@@ -141,35 +141,34 @@ pub fn trace(
 }
 
 /// MEASUREMENT (`intro-cutscene` design 55): with `PBD_INTRO_TRACE=1`, one
-/// `INTRO_VORTEX` line every fifth of a second in the vortex: every light
-/// that can reach its flyers (the key light's lux and its direction in the
-/// tunnel's frame; Bevy's ambient; each warp light's lux at each flyer) and
-/// the exposure, with each flyer's era and place in the tunnel.
-/// `PBD_VORTEX_OFF=<terms>` (any of `sun`, `ambient`, `eye`, `core`,
-/// `fill`, comma-separated) takes those terms away while the vortex plays,
-/// so a still can be shot one term off. Changes nothing drawn unless that is
-/// set.
+/// `INTRO_VORTEX` line every fifth of a second in the vortex: whether the
+/// view is sealed, the world's lights that could reach the flyers (the key
+/// light's lux and its direction in the tunnel's frame; Bevy's ambient) and
+/// the exposure; and each flyer's era and place in the tunnel with its warp
+/// lights (the core's key and the streaks' fill: colour times power, how far
+/// and whether it faces the eye). `PBD_VORTEX_OFF=<terms>` (any of `sun`,
+/// `ambient`, comma-separated) takes those terms away while the vortex
+/// plays, so a still can be shot one term off. Changes nothing drawn unless
+/// that is set.
 #[allow(clippy::type_complexity, clippy::too_many_arguments)]
 pub fn trace_vortex(
     intro: Res<super::intro::IntroCutscene>,
     cameras: Query<(&Camera, &GlobalTransform, Option<&bevy::camera::Exposure>), With<Camera3d>>,
     roots: Query<&GlobalTransform, With<super::intro::IntroVortex>>,
     flyers: Query<(
+        Entity,
         &super::intro_vortex::Flyer,
         &GlobalTransform,
         &InheritedVisibility,
     )>,
-    mut warp: Query<(
-        &super::intro_vortex::WarpLight,
-        &mut PointLight,
-        &GlobalTransform,
+    parts: Query<(
+        &super::intro_vortex::FlyerPart,
+        &pbd_app::field_light::LightRows,
     )>,
     mut key: Query<(&mut DirectionalLight, &GlobalTransform), With<super::scene::SunLight>>,
     mut ambient: ResMut<GlobalAmbientLight>,
-    looks: Query<(&MeshMaterial3d<StandardMaterial>, &ChildOf)>,
-    parents: Query<&ChildOf>,
-    is_flyer: Query<(), With<super::intro_vortex::Flyer>>,
-    mut materials: ResMut<Assets<StandardMaterial>>,
+    sealed: Res<pbd_app::field_light::SealedView>,
+    frame: Res<pbd_app::planet::PlanetRenderFrame>,
     mut last: Local<f64>,
 ) {
     let Some(super::intro_shots::After::Vortex { era, t, .. }) =
@@ -187,21 +186,6 @@ pub fn trace_vortex(
     }
     if off("ambient") {
         ambient.brightness = 0.0;
-    }
-    for (w, mut l, _) in &mut warp {
-        if (w.core && off("core")) || (!w.core && off("eye")) {
-            l.intensity = 0.0;
-        }
-    }
-    if off("fill") {
-        for (look, parent) in &looks {
-            let under = std::iter::once(parent.parent())
-                .chain(parents.iter_ancestors(parent.parent()))
-                .any(|e| is_flyer.contains(e));
-            if under && let Some(m) = materials.get_mut(&look.0) {
-                m.emissive = LinearRgba::BLACK;
-            }
-        }
     }
     if !on() || (t - *last).abs() < 0.2 {
         return;
@@ -221,20 +205,20 @@ pub fn trace_vortex(
     let sun_dir = turn.inverse() * sun_world;
     let a = ambient.color.to_linear();
     info!(
-        "INTRO_VORTEX t={t:.2} era={era} ex={ex:.5} sun_lux={lux:.0} sun_dir_tunnel=({:.2},{:.2},{:.2}) ambient={:.1}x({:.3},{:.3},{:.3})",
-        sun_dir.x, sun_dir.y, sun_dir.z, ambient.brightness, a.red, a.green, a.blue
+        "INTRO_VORTEX t={t:.2} era={era} sealed={} ex={ex:.5} sun_lux={lux:.0} sun_dir_tunnel=({:.2},{:.2},{:.2}) ambient={:.1}x({:.3},{:.3},{:.3})",
+        sealed.0, sun_dir.x, sun_dir.y, sun_dir.z, ambient.brightness, a.red, a.green, a.blue
     );
-    for (f, at, shown) in &flyers {
+    // the rows are in the planet's frame: the render frame's centre added back
+    let centre = frame.center.as_vec3();
+    for (entity, f, at, shown) in &flyers {
         if !shown.get() {
             continue;
         }
         let p = at.translation();
         let local = turn.inverse() * (p - root.translation());
-        // the sun's facing toward the eye: + lights the side the eye sees
         let to_eye = (eye.translation() - p).normalize_or_zero();
-        let sun_to_eye = sun_world.dot(to_eye);
         info!(
-            "INTRO_VORTEX_FLYER era={} k={} size={:.1} at=({:.1},{:.1},{:.1}) eye_d={:.1} sun_toward_eye={sun_to_eye:.2}",
+            "INTRO_VORTEX_FLYER era={} k={} size={:.1} at=({:.1},{:.1},{:.1}) eye_d={:.1}",
             f.era,
             f.k,
             f.size,
@@ -243,14 +227,17 @@ pub fn trace_vortex(
             local.z,
             eye.translation().distance(p),
         );
-        for (w, l, g) in &warp {
-            let d = g.translation().distance(p).max(0.1);
-            let window = (1.0 - (d / l.range).powi(4)).clamp(0.0, 1.0).powi(2);
-            let lux = l.intensity / (4.0 * std::f32::consts::PI * d * d) * window;
-            let faces = (g.translation() - p).normalize_or_zero().dot(to_eye);
+        let Some((_, rows)) = parts.iter().find(|(part, _)| part.0 == entity) else {
+            continue;
+        };
+        for (k, row) in rows.0.iter().enumerate() {
+            let light = row.at.truncate() + centre;
+            let d = light.distance(p);
+            let faces = (light - p).normalize_or_zero().dot(to_eye);
+            let c = row.colour;
             info!(
-                "INTRO_VORTEX_LAMP era={} k={} core={} lux={lux:.0} d={d:.1} toward_eye={faces:.2}",
-                f.era, f.k, w.core
+                "INTRO_VORTEX_LIGHT era={} k={} light={k} rgb=({:.3},{:.3},{:.3}) d={d:.1} toward_eye={faces:.2}",
+                f.era, f.k, c.x, c.y, c.z
             );
         }
     }

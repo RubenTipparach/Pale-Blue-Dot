@@ -162,6 +162,25 @@ impl RoomLights {
     }
 }
 
+/// Room lights given straight as rows, on a mesh beside or instead of a
+/// building's [`RoomLights`] (whose colours are its fires' and candles'):
+/// the intro's vortex lights its flyers with the core and the streaks this
+/// way (`intro-cutscene` design 55). Read as [`RoomLights`] are, at most
+/// [`MAX_ROOM_LIGHTS`] after them.
+#[derive(Component, Clone, Debug, Default, PartialEq)]
+pub struct LightRows(pub Vec<LightRow>);
+
+/// A mesh's room lights as the shader reads them: its building's, then the
+/// rows it is given, at most [`MAX_ROOM_LIGHTS`].
+fn room_rows(room: Option<&RoomLights>, rows: Option<&LightRows>) -> Vec<LightRow> {
+    let mut out = room.map(RoomLights::pack).unwrap_or_default();
+    if let Some(rows) = rows {
+        out.extend(rows.0.iter().copied());
+    }
+    out.truncate(MAX_ROOM_LIGHTS);
+    out
+}
+
 /// How far a field-lit thing has faded out, 0 drawn whole to 1 gone, on it
 /// or on its parent: a town standing up or dropped at the edge of its range
 /// (`cities-in-the-world` slice 4a). It is drawn through the terrain's own
@@ -817,6 +836,7 @@ fn take_the_field(
             Entity,
             &MeshMaterial3d<StandardMaterial>,
             Option<&RoomLights>,
+            Option<&LightRows>,
         ),
         Added<MeshMaterial3d<StandardMaterial>>,
     >,
@@ -841,7 +861,7 @@ fn take_the_field(
         return;
     };
     let mut grown = false;
-    for (entity, material, room_lights) in &added {
+    for (entity, material, room_lights, light_rows) in &added {
         let marked = std::iter::once(entity)
             .chain(parents.iter_ancestors(entity))
             .any(|at| roots.contains(at));
@@ -882,10 +902,10 @@ fn take_the_field(
             0.0
         };
         let handle = rows.shared(&material.0, base, &shadows, &mut lit);
-        let lights = room_lights.map(RoomLights::pack).unwrap_or_default();
+        let lights = room_rows(room_lights, light_rows);
         // A mesh that carries room lights may gain some (a craft's lantern),
         // so it keeps room for all of them.
-        let cap = if room_lights.is_some() {
+        let cap = if room_lights.is_some() || light_rows.is_some() {
             MAX_ROOM_LIGHTS as u32
         } else {
             0
@@ -1467,16 +1487,23 @@ fn light_from_the_field(
 type ChangedRoomLights<'w, 's> = Query<
     'w,
     's,
-    (Entity, &'static RoomLights),
-    (Changed<RoomLights>, With<MeshMaterial3d<FieldLitMaterial>>),
+    (
+        Entity,
+        Option<&'static RoomLights>,
+        Option<&'static LightRows>,
+    ),
+    (
+        Or<(Changed<RoomLights>, Changed<LightRows>)>,
+        With<MeshMaterial3d<FieldLitMaterial>>,
+    ),
 >;
 
 fn repack_room_lights(meshes: ChangedRoomLights, mut rows: ResMut<FieldRows>) {
-    for (entity, lights) in &meshes {
+    for (entity, room, given) in &meshes {
         let Some(slot) = rows.slots.get(&entity).copied() else {
             continue;
         };
-        let mut packed = lights.pack();
+        let mut packed = room_rows(room, given);
         packed.truncate(slot.cap as usize);
         rows.set_lights(slot.first, &packed);
         let mut row = rows.rows[slot.row as usize];
@@ -2293,6 +2320,59 @@ mod tests {
             .advance_by(std::time::Duration::from_secs(5));
         lit.run((), &mut world).unwrap();
         assert_eq!(fade(&world, wall).y, 1.0);
+    }
+
+    /// Rows given straight (`LightRows`, `intro-cutscene` design 55): packed
+    /// into the mesh's slot when it takes the field, rewritten when they
+    /// change, never more than the shader reads.
+    #[test]
+    fn rows_given_straight_are_packed_and_follow_their_changes() {
+        let mut world = World::new();
+        let mut standard = Assets::<StandardMaterial>::default();
+        let look = standard.add(StandardMaterial::default());
+        world.insert_resource(standard);
+        world.insert_resource(Assets::<FieldLitMaterial>::default());
+        let mut buffers = Assets::<ShaderStorageBuffer>::default();
+        let rows = FieldRows::new(&mut buffers);
+        world.insert_resource(buffers);
+        world.insert_resource(rows);
+        world.insert_resource(crate::planet::shadow::SunShadowMaps {
+            map: Handle::default(),
+            cascades: Handle::default(),
+        });
+        let light = |x: f32| LightRow {
+            at: Vec4::new(x, 0.0, 0.0, 12.0),
+            colour: Vec4::new(0.2, 0.3, 1.0, 0.0),
+            span: Vec4::new(-1.0e3, 1.0e3, 0.0, 0.0),
+        };
+        let root = world.spawn((LitByField, LitLikeTerrain)).id();
+        let mesh = world
+            .spawn((
+                MeshMaterial3d(look.clone()),
+                LightRows(vec![light(1.0), light(2.0)]),
+                ChildOf(root),
+            ))
+            .id();
+        let mut take = IntoSystem::into_system(take_the_field);
+        take.initialize(&mut world);
+        take.run((), &mut world).unwrap();
+        world.flush();
+        {
+            let rows = world.resource::<FieldRows>();
+            assert_eq!(rows.row(mesh).expect("a row").lights.y, 2.0);
+            assert_eq!(rows.room_lights(mesh), &[light(1.0), light(2.0)][..]);
+        }
+        // moved and one fewer: the slot is rewritten and the count follows
+        world.entity_mut(mesh).insert(LightRows(vec![light(5.0)]));
+        let mut repack = IntoSystem::into_system(repack_room_lights);
+        repack.initialize(&mut world);
+        repack.run((), &mut world).unwrap();
+        let rows = world.resource::<FieldRows>();
+        assert_eq!(rows.row(mesh).expect("a row").lights.y, 1.0);
+        assert_eq!(rows.room_lights(mesh)[0], light(5.0));
+        // never more than the shader reads
+        let many = room_rows(None, Some(&LightRows(vec![light(0.0); 40])));
+        assert_eq!(many.len(), MAX_ROOM_LIGHTS);
     }
 
     /// Over a world (`intro-cutscene` design 31): an `Aloft` root's meshes

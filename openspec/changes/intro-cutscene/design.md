@@ -5560,6 +5560,39 @@ also needs Fire and is a trunk leaf.
       behind the islands (the room light's 0.3 share and the fill keep it
       legible, but it is a backlit look by design), and the strength of
       the key's fall-off along the tunnel.
+    - **Built and checked** (the Mac, M4 Max, `fast` builds, 1600 x 900
+      points, `PBD_INTRO_FROM=225`, `PBD_SHOTS_NO_UI=1`, the same twelve
+      times; "before" is `af445d42` with the instrument). As planned, with
+      these values and findings:
+      - *The values* (`intro_vortex.rs`): each warp light 6 m from the
+        flyer, reaching 12 m; the key `2.0 / (1 + (d / 25)^2)` normalised
+        to 2.0 at 35 m from the core (about 2.5 times that leaving the
+        core, half of it past the eye); the fill 0.8, set out from the
+        axis and half as far toward the eye, so the camera's side is the
+        cool one. A first pass at 1.3 and 0.35 left a near car at Y
+        0.011, legible only as a silhouette; raised once.
+      - *The trace after*: `sealed=true`, Bevy's ambient 0, and each
+        flyer's two rows 6.0 m from it in the planet's frame (the f64 camp
+        frame and the render frame agree), the key facing away from the
+        eye (-0.88 to -0.98), the fill partly toward it.
+      - *The patches, before / after*: the cart island's grass top Y 0.850
+        saturation 0.33 / Y 0.057 saturation 0.67 (its texture's own green,
+        the eye lamp's wash gone; with the eye lamp alone off it was 0.053,
+        0.89); its camera-side dirt 0.559, 0.48 / 0.025, 0.69, darker than
+        the top, as a face turned from both lights; the windmill's sail,
+        facing the eye, 0.719 cream / 0.148 in the streaks' blue (sRGB
+        67, 99, 131); the near car's body 0.685 pale mint / 0.019 its own
+        deep green. Mid-tunnel the islands nearest the core are the
+        brightest, warm on the faces toward it.
+      - *The held tools* (era 0) now take the fill and the key: the sword
+        that passed the eye white is violet on its camera side.
+      - *Stills*: `docs/screenshots/intro-engine/vortex-light-before-after.jpg`
+        (every era, its flyer close and mid-tunnel, before and after) and
+        `vortex-light-terms.jpg` (the before's one-term-off breakdown: every
+        term, the terrain's sun off, the eye lamp off, and the after).
+      - The frame cost was not measured (no `perf_suite` sitting): the
+        flyers trade Bevy's two point lights for two room-light rows a
+        mesh in the field pass, at most some 60 meshes for 17 s.
 
 56. **Metropoline's haze over the sea and from orbit, and a liner through
     the saucer (owner, 2026-12-04, on take 4: at about 157 s "I dont really

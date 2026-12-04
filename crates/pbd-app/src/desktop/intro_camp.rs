@@ -274,9 +274,10 @@ pub fn in_cabin(intro: &IntroCutscene) -> bool {
 
 /// Seal the cabin from the world while the camera is in it (design 30): no
 /// outside light (the field's sky and lamps, Bevy's ambient and its sun)
-/// and no outside sound (the beds and the world's placed loops); the
-/// vortex is sealed from the world's sound too. The sun is given back as
-/// the game has it when the camera leaves.
+/// and no outside sound (the beds and the world's placed loops). The
+/// vortex is sealed from the world's sound and its light too (design 55):
+/// its flyers are lit by the core and the streaks alone. The sun is given
+/// back as the game has it when the camera leaves the cabin.
 pub fn seal(
     intro: Res<IntroCutscene>,
     mut view: ResMut<pbd_app::field_light::SealedView>,
@@ -288,8 +289,8 @@ pub fn seal(
     let quiet = cabin
         || (intro.state == IntroState::Playing
             && matches!(intro.after_shot(), Some(shots::After::Vortex { .. })));
-    if view.0 != cabin {
-        view.0 = cabin;
+    if view.0 != quiet {
+        view.0 = quiet;
     }
     if let Some(mut env) = env
         && env.sealed != quiet
