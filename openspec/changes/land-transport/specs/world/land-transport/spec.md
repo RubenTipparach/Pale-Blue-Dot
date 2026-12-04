@@ -4,9 +4,8 @@
 
 Carts, wagons, ridden horses, cars and trucks on the road cells, and trains
 on track laid on the hex grid: how each sits on what it runs on, and how each
-is stored. Proposed for phase 5, but for the hand cart, the horse cart and
-wheels off the road, which are phase 3 (owner, 2026-11-22); nothing here is
-built.
+is stored. The carts are phase 3 (owner, 2026-11-22); track, stations and
+steam trains were asked for on 2026-12-04; cars and trucks wait.
 
 ## ADDED Requirements
 
@@ -66,33 +65,82 @@ cell. It SHALL NOT stall there.
 - **WHEN** a horse and cart go up a road climbing a layer a cell
 - **THEN** they keep moving, at about 70% of their pace on the flat
 
-### Requirement: Track lies on the hex grid
+### Requirement: Track lies on the planet's cells
 
-A straight piece of track SHALL run from cell centre to cell centre along
-one of the six hex directions. A curve SHALL turn 60° from one cell centre to
-another, `k` cells along the old heading and `k` along the new, with a radius
-of `k * sqrt(3) * 2.833 m`; `k` SHALL be 2 or 3.
+A track SHALL be a chain of cells, each across a side of the one before
+it. At each cell it SHALL go straight on or bend 60 degrees; a sharper
+turn and a pentagon cell SHALL be refused. Bends SHALL stand at least four
+cells apart, and each SHALL be rounded by an arc tangent to both straights
+reaching two or three cells to each side of the bend cell.
 
 #### Scenario: A loop closes
 
-- **WHEN** six curves of the same `k` are laid with straights of lengths
-  a, b, c, a, b, c between them
-- **THEN** the last curve ends on the first straight's starting cell centre,
-  heading along it
+- **WHEN** six 60 degree bends are laid the same way round with straights
+  of at least four cells between them
+- **THEN** the last cell meets the first and the track is one closed loop
 
-### Requirement: Track climbs gently on a bed of whole cells
+#### Scenario: A turn too sharp
 
-Track SHALL climb no steeper than one layer over six cells. It SHALL lie on a
-ballast bed whose top follows the grade; the cells under the bed SHALL be cut
-down to, or filled up to, the layer below the bed, as stored cell edits
-naming their author, and the bed's bank SHALL make up the part of a layer
-between.
+- **WHEN** the player lays track onto a cell 120 degrees off the track's
+  heading
+- **THEN** it is refused and the good stays in the pack
 
-#### Scenario: A grade across a terrace
+### Requirement: Track climbs gently on a banked bed
 
-- **WHEN** track is laid up a one-layer terrace over six cells
-- **THEN** the low half runs on an embankment and the high half in a cutting,
-  and every terrain cell under it is a whole number of layers tall
+A track's rail SHALL be nowhere under the ground it was laid on and
+nowhere steeper than one layer over eight cells. Its ballast bed SHALL
+make up the difference as a bank no higher than 3 m; a lay that would need
+a higher bank SHALL be refused. Laying or taking up track SHALL NOT edit
+terrain cells.
+
+#### Scenario: A grade up a terrace
+
+- **WHEN** track is laid across a one-layer step in the ground
+- **THEN** the rail climbs it over eight cells on a bank, and no terrain
+  cell has changed
+
+### Requirement: Track is laid from the pack and taken up again
+
+Track SHALL be a good, laid one cell at a time at a track's end or on
+free dry ground, and taken up one cell at a time from a track's end with
+the good given back. A cell a car stands on SHALL NOT be taken up.
+
+#### Scenario: Laid and taken up
+
+- **WHEN** the player lays four cells of track and takes the last up
+- **THEN** the track is three cells and one track good is back in the pack
+
+### Requirement: A station is a planner building and a platform
+
+The building planner SHALL offer a `station` preset. A cell beside a
+straight track cell whose top stands 0.6 to 1.4 m over the rail SHALL be
+a platform cell, drawn with a timber edge reaching toward the cars. A
+station SHALL use no electricity.
+
+#### Scenario: A platform beside the track
+
+- **WHEN** the player raises the ground beside a straight track by a layer
+- **THEN** a timber edge is drawn along it at the height of a car's floor
+
+### Requirement: A train is driven on steam
+
+A tank engine, a coach and a wagon SHALL each be made as a good and set
+on a track, coupling to a train's end within reach. A train SHALL be
+driven from the engine's footplate and SHALL move only while its tender
+has fire and water, by the fuel rule of `steam-and-coal-power`. It SHALL
+stop at an open track's end, and couple to a standing train it meets.
+Stepping down SHALL change who is aboard, never whether the train exists.
+
+#### Scenario: No steam
+
+- **WHEN** the regulator is opened on an engine whose tender has no fire
+- **THEN** the train does not move
+
+#### Scenario: A wagon left in a siding
+
+- **WHEN** the player uncouples a loaded wagon, drives off and reopens
+  the world
+- **THEN** the wagon stands where it was left with its load
 
 ### Requirement: Vehicles, trains and track are stored
 

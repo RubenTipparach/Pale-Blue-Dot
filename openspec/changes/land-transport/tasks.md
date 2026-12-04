@@ -1,8 +1,8 @@
 # Tasks: land-transport
 
 Phase 5, but for the hand cart and the horse cart, which are phase 3 (owner,
-2026-11-22; section 5). Sections 1 and 5.1 are work now; the rest waits for
-the owner to look at M38 version 2 and ask.
+2026-11-22; section 5), and track, stations and steam trains, asked for on
+2026-12-04 (section 3). Section 2 waits for the owner to ask.
 
 ## 1. The mockup and the plan
 
@@ -30,14 +30,53 @@ the owner to look at M38 version 2 and ask.
 - [ ] 2.5 Passing places on the world's roads (design 2), as a new road
       generator version so existing worlds keep theirs.
 
-## 3. Track and trains (waits for phase 5)
+## 3. Track, stations and steam trains (owner, 2026-12-04: "next up train stations, train tracks, advancved smelting, steam power, and coal power", "implemenrt it")
 
-- [ ] 3.1 Track pieces: straights and `k = 2`, `k = 3` curves on the grid
-      (design 4), with a test that six curves and matching straights close.
-- [ ] 3.2 The bed's cut and fill as cell edits (design 5), with a test of a
-      grade over a terrace.
-- [ ] 3.3 Platforms (design 6).
-- [ ] 3.4 The tank engine, coach and wagon; trains as records (design 8).
+Design 15 to 24. Supersedes the four tasks this section held (track
+pieces, cut and fill, platforms, the three cars).
+
+- [x] 3.1 The write-up: design 15 to 24, the spec delta, these tasks.
+      Verify: `openspec validate --all`.
+- [ ] 3.2 `pbd_core::rail::track`: the chain-of-cells rule (straight or
+      60 degrees, no pentagon, bends four cells apart), the rounded centre
+      line, the derived grade and bank, the record. Verify: core tests
+      that a hexagon of six bends closes, a sharp turn, a pentagon and a
+      close bend are refused, a terrace is climbed at one in eight, a bank
+      over 3 m is refused, the arc's radius is near 9.8 m, and the record
+      reads back.
+- [ ] 3.3 `pbd_core::rail::train`: cars and trains as records, the
+      kinematic step (regulator, load, grade, no steam), the buffer stop,
+      coupling on meeting, uncoupling, the tender by `steam::Tender`.
+      Verify: core tests of each.
+- [ ] 3.4 The goods, recipes, values, names and icons (`rail-track`,
+      `rail-wheel`, `wagon`, `coach`, `tank-engine`). Verify: the recipe
+      book, goods, values, trade and locale tests.
+- [ ] 3.5 `tools/art/rail_models.py` bakes the engine, coach, wagon, the
+      two wheels and the buffer stop into `rail_props.glb`. Verify: its
+      `--check`, and a model test that every part reads, is textured and
+      has whole normals.
+- [ ] 3.6 The app: laying and taking up track, its span drawn lit as the
+      terrain is, platforms' edges. Verify: app tests that a laid track
+      is in the save and back on reopening, and that a refused lay keeps
+      the good.
+- [ ] 3.7 The app: setting cars down, boarding, driving, stoking and
+      filling, the wagon's hold, coupling and uncoupling, taking a car
+      up. Verify: app tests that a train left with a loaded wagon is where
+      it was on reopening, that stepping down keeps the record, that a
+      stoke takes the fuel and a fill gives the bucket back.
+- [ ] 3.8 The `station` preset in the building planner. Verify: the
+      preset tests.
+- [ ] 3.9 An old save opens unchanged. Verify: an app test that a save
+      with no rail record reads the same records after the rail systems
+      have run.
+- [ ] 3.10 A Rail branch of the infrastructure missions (design 24),
+      after the Steam branch lands.
+- [ ] 3.11 Switches and sidings off one track; signals. Not designed
+      (design 16); wait for a mockup.
+- [ ] 3.12 How it looks and plays: the track's span, the three cars, the
+      wheels turning, a train driven round a loop and up a grade, a
+      platform's edge, by day and at night; a train seen moving by a
+      joined player. For the desktop session's playtest.
 
 ## 4. Verification (waits for phase 5)
 

@@ -16,9 +16,10 @@ and cars mockup?"). It runs on the roads phase 3 builds (`townsfolk` design
 - a timber bridge is a plank deck on posts whose top is the road's height;
 - lamps stand by the roads near towns.
 
-**Status: nothing is built.** The hand cart and the horse cart are phase 3
-(decisions 9 and 10, owner 2026-11-22); the rest is phase 5, which starts
-when the owner asks. The mockup
+**Status:** the hand cart and the horse cart are built (decisions 9 to
+14, owner 2026-11-22); track, stations and steam trains are being built
+(decisions 15 to 24, owner 2026-12-04); cars, trucks and the covered wagon
+wait for the owner to ask. The mockup
 is M38, `docs/mockups/land-transport.html`. Every choice below that is not
 the owner's own word is marked **recommendation taken (ask only with
 screenshots)**: CLAUDE.md's rule is that a question goes to the owner only
@@ -495,6 +496,239 @@ with screenshots).
   cell, and stands beside the walker, following (recommendation taken).
 - **Missions:** a `ride` event (metres ridden, `ride` key) is raised so a
   town mission can count it; no mission is added to the tree now.
+
+## Track, stations and steam trains (owner, 2026-12-04)
+
+**The owner, 2026-12-04:** "next up train stations, train tracks, advancved
+smelting, steam power, and coal power", then "implemenrt it", and the
+correction: "no electrical stuff yet, still mechanical, but steam adds a
+layer of efficiency to that which is dependent of water or wind".
+
+What is the owner's: train tracks, train stations and the trains on them
+are built now, and nothing about them is electric. **Everything else in
+decisions 15 to 24 is recommendation taken (ask only with screenshots)**:
+every rule, number, name and recipe. Cars, trucks and the covered wagon
+stay where they were, waiting for a request. Steam, coal power and advanced
+smelting are `steam-and-coal-power`, written the same day by another
+session; decision 20 uses its fuel rule and adds none.
+
+### 15. Not gated, and not electric
+
+`steam-and-coal-power` design 1 keeps `phases.ron` at `now: 4` and leaves
+steam ungated, because `now: 5` would offer the dynamo, wires and motors
+the owner has said are not yet. Track and trains follow it: their recipes
+are offered in a build that plays phase 4, and nothing is added to the
+gate's `later` list. No recipe here takes copper wire, a dynamo or a
+motor. There are no electric signals, lamps or powered rails: a station is
+lit by the lantern blocks the game has, and the engine burns coal.
+
+### 16. Track on the planet's own cells
+
+Decision 4 drew track on a flat hex grid. The planet is a Goldberg sphere:
+its cells vary about 9% in size and twelve are pentagons, so "k cells
+along one of six headings" cannot be laid as fixed pieces. The same curves
+come out of a rule on the cells:
+
+- **A track is a chain of cells**, each across a side of the one before
+  it. Its centre line runs through the cell centres.
+- **At each cell the line goes straight on or bends 60 degrees.** Straight
+  on is the side opposite the one it came in by (the neighbour whose
+  centre is nearest the heading); a 60 degree bend is the side next to
+  that. A sharper turn is refused. **A pentagon is refused** (it has no
+  opposite side); the track goes round it.
+- **Bends stand at least four cells apart**, and at least two from an end
+  of an open track. Each bend is then rounded by an arc tangent to both
+  straights that starts `k` cells before the bend cell and ends `k` after,
+  with `k` the most the straights on both sides allow, up to 3: decision
+  4's `k = 2` (9.8 m) and `k = 3` (14.7 m) curves, laid without choosing a
+  piece. The arc leaves the bend cell's centre by about 1.5 m, so the bed
+  runs over the cells inside the bend, as decision 4 says a curve does.
+- **A loop closes** when the next cell is the track's own first cell and
+  the two turns at the join pass the same rules.
+- **No switches yet.** A track is one line or one loop. A siding is a
+  second track. Decision 4 left switches out of the mockup; they wait for
+  one.
+- **No signals.** One train is driven at a time by a player on its
+  footplate, and trains on one track stop short of each other.
+
+**Laying it.** `rail-track` is a good (stack 99). The place button with it
+in hand, aimed at dry ground: a cell across a side of a track's end
+extends that track; a cell next to no track starts a new one. A cell that
+holds track already, a wet cell, a pentagon, a turn too sharp, a bend too
+soon and a bank too high (decision 17) are each refused with a short
+line. The dig button held on a track's end cell takes that cell up and
+gives the good back; a cell a car stands on is not taken up.
+
+**The record.** `rail-track <id>`, schema 1: `base` (the index of its
+first cell, so a cell added at the start does not renumber the others),
+`cells` (keys, in order), `tops` (each cell's ground over the sea, m, as
+it was when laid), `closed`, `gone`. Ids count up from 1 past every id the
+records have held. A place on a track is `u`, a cell index with a
+fraction: it stays true when the track grows at either end.
+
+**Drawn** as a span generated in code, as roads and bridges are
+(CLAUDE.md lists rails and cart track among what is generated): a ballast
+bed 2.2 m wide in `gravel`, sleepers 1.8 m in `timber` every 0.7 m, two
+rails a metre apart in `iron`, their running faces smooth along the
+curve. One mesh set a track, rebuilt when it changes, its root carrying
+`LitByField` and `LitLikeTerrain`. A buffer stop (baked, decision 21)
+stands at each end of an open track.
+
+### 17. Grades: the bed banks up, the player cuts
+
+Decision 5 had the track tool cut and fill terrain cells. Built instead:
+
+- **The rail's height is derived** from the stored tops: the lowest line
+  that is nowhere under the ground it was laid on and nowhere steeper than
+  one layer over eight cells (decision 5's default; one grade, not two):
+  `h(i) = max over j of (top(j) - |i - j| / 8)`.
+- **The bed makes up the difference** as a ballast bank under the
+  sleepers, up to `max_bank_m` (3 m). A lay that would need a higher bank
+  anywhere is refused ("Bank too high").
+- **A cutting is dug by the player** with the game's own digging before
+  the track is laid through it. Nothing is cut or filled by the track
+  tool, so laying track never edits terrain, and taking it up leaves the
+  ground as the player made it.
+
+So a one-layer terrace is climbed on an eight-cell bank, and a hill is
+crossed by digging a cutting first. Decision 5's embankments of whole
+filled cells are not built.
+
+### 18. Stations
+
+- **A platform is ground beside the track.** A cell across a side of a
+  straight track cell whose top stands 0.6 to 1.4 m over the rail there is
+  a platform cell. The track's span draws the timber edge of decision 6
+  along it, reaching to 0.2 m from a car's side. The player builds the
+  platform itself from any blocks, a layer over the bed. Platforms are on
+  straights only (decision 6).
+- **The station house is a building-planner preset**, `station`: timber,
+  a gable roof, two doors, four windows, slots for two benches and a
+  table, at the planner's three sizes. It is drawn, set out and built
+  piece by piece as every preset is (`building-planner`).
+- **Its lamps are lantern blocks**, set by the player. Nothing electric.
+- **A station does nothing to a train.** A train may be boarded, loaded
+  and stoked anywhere it stands; the platform is where that is level with
+  the door. Named stops and timetables wait for worked trains (hired
+  crews are the roadmap's later).
+
+### 19. The train
+
+- **Three cars**, each a good (stack 1) set on a track with the place
+  button aimed at it: the `tank-engine` (5.1 m), the `coach` (4.6 m) and
+  the `wagon` (4.0 m), decision 1's sizes. Set down within reach of a
+  standing train's end, a car couples to it; elsewhere it stands as a
+  train of one.
+- **Records** (decision 8): a `rail-car <id>` holds its kind; a
+  `train <id>` holds its track, its place `u` (its middle), which way it
+  faces along the track, its cars' ids in order from the front, and its
+  tender. Car and train ids come from the fleet's counter, so a wagon's
+  hold is the boats' and carts' own `hold <id>` record. Setting a car down
+  writes its record, the train and the slots without the good in one
+  line; taking it up writes them back in one line.
+- **Holds**: a wagon 24 slots, opened in the pack beside it as a cart's
+  is. A coach and an engine have none.
+- **Boarding.** F at the engine's cab takes the footplate (the prompt is
+  "Drive Tank engine"); F at a coach boards it as a passenger. The walker
+  is carried, its camera its own and its mouse look raw. F again steps
+  down beside the car. Stepping down changes who is aboard, never whether
+  the train exists.
+- **Driving.** From the footplate W opens the regulator forward and S
+  back; with neither the train slows to a stand. Its speed eases to the
+  regulator's share of its top speed, 12 m/s on the level, less 4% a car
+  behind the engine (never under half) and times 0.6 up a grade. It needs
+  steam (decision 20): with none it rolls to a stand and the line reads
+  "No steam". It is kinematic, in `pbd-core` (`rail::train`): a pure
+  function of the track, the place and the time step, so single player
+  and a host agree.
+- **Ends and meetings.** A train stops with its end car at an open
+  track's buffer stop. Run into a standing train on its track, it stops
+  and **couples** to it. F at the gap between two cars of a standing
+  train **uncouples** there: one record becomes two in one line.
+- **Taking a car up**: the dig button held on the end car of a standing
+  train, its hold empty and nobody aboard. An engine taken up loses the
+  fire and water in its tender.
+- **On the car's own wheels**: each car stands on two axle points on the
+  line, its yaw and pitch from the line between them (decision 3), so it
+  leans into a grade and swings through a curve. Wheels turn by the
+  distance run, by a transform on each wheel's own mesh.
+
+### 20. Steam: the other change's rule
+
+`steam-and-coal-power` design 2 is the one fuel rule
+(`pbd_core::steam`): the fuels' heats in `steam.ron` (log, charcoal,
+coal, coke), a bucket of water worth `bucket_s`, and `steam::Tender`,
+fire and water kept as seconds from a checkpoint with `tender.fuel_s` and
+`tender.water_s` as the most it holds. A locomotive's tender is that
+`Tender`, stored in its train's record; this change adds no fuel, no heat
+and no number of its own.
+
+- **Stoke**: F at the engine with a fuel in hand puts one in the firebox
+  ("Stoke Tank engine"). **Fill**: F with a `water-bucket` in hand pours
+  it in and gives the `bucket` back. Each is one stored line, the train
+  and the slots together.
+- **It steams while it has fire and water**, and the fire burns whether
+  or not the train moves, as that design says of every boiler: world time
+  only, so nothing burns while the game is closed (CLAUDE.md).
+- A water crane and a coaling stage at a station wait for the aqueduct
+  feed that design names as the later answer to buckets.
+
+### 21. Models
+
+Baked by `tools/art/rail_models.py` into
+`assets/models/props/rail_props.glb` with its table `rail_props.ron`
+(`--check` holds the files to the script): the tank engine's body after
+M38's `locoCar` (the boiler, smokebox, chimney and dome turned and
+smooth, the tanks, cab and frames chamfered blocks grown into each
+other), the coach, the open wagon, a driving wheel and a carrying wheel
+as their own meshes (so a wheel turns by its transform), and the buffer
+stop. Textured from the settlement set (`iron`, `plank`, `boards`,
+`timber` and M38's paints `lt_*`), sampled nearest, the spokes, bands and
+panel lines painted in the texture. Each car's root carries `LitByField`
+and `LitLikeTerrain`. The engine's lamp is not lit yet: a carried light
+in the cell field waits with the cart's lantern (decision 7).
+
+### 22. Recipes and goods
+
+At the workbench. No recipe takes nails or anything electric.
+
+| code | secs | inputs | outputs |
+| --- | ---: | --- | --- |
+| `rail-track` | 6 | 2 iron ingot, 2 planks, 2 gravel | 4 rail track |
+| `rail-wheel` | 6 | 2 steel ingot | 2 rail wheels |
+| `wagon` | 10 | 4 rail wheels, 12 planks, 4 iron ingot | 1 wagon |
+| `coach` | 12 | 4 rail wheels, 16 planks, 4 iron ingot, 2 glass | 1 coach |
+| `tank-engine` | 20 | 6 rail wheels, 8 steel plate, 8 iron ingot, 1 steam boiler, 4 planks | 1 tank engine |
+
+The engine takes the `steam boiler` block of `steam-and-coal-power`
+design 4: a locomotive is a boiler on wheels. The cars are made, not sold
+by a trader (as the carts are). Values in `values.ron` by their inputs.
+
+### 23. Saves and multiplayer
+
+- **Three record kinds are added** (`rail-track`, `rail-car`, `train`,
+  each schema 1) and nothing else. No block, no material code, no
+  generation change, no generator version, no change to any record a save
+  holds. A save from before them holds none and opens unchanged, and a
+  record a later schema wrote is left in the save as it was.
+- **No protocol change** (12 stays). Every change is a record written
+  through the save's one durable path, by the rules in `pbd-core`
+  (`rail`), run by the host. A moving train is written when it comes to
+  rest, as a cart is; showing a train in motion to a joined player is
+  left for the multiplayer session, with the carts' same gap.
+- **All positions are body-local `f64`** with the frame named, up taken
+  from the point before any cast; the app's file is on
+  `tests/origin_guard.rs`.
+
+### 24. Missions
+
+A Rail branch (lay track, set an engine on it, raise steam, drive, haul
+a load) is not written into the tree in this step: the Steam branch it
+would hang from is being added by the other session the same day, and
+the two would edit one file's append-only ids at once. The events it
+needs are raised now (`Place` with `rail-track` and each car's code,
+`Travel` with `train`, `haul` with `train`), so the branch is config
+only when it is added.
 
 ## Risks / Trade-offs
 
