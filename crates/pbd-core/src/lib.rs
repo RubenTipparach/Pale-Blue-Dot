@@ -7,6 +7,7 @@ pub mod atmosphere;
 pub mod audio;
 pub mod automation;
 pub mod beaver;
+pub mod bot_plan;
 pub mod bounce;
 pub mod building;
 pub mod cell_key;

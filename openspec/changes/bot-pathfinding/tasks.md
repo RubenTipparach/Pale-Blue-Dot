@@ -2,7 +2,7 @@
 
 ## 1. Phase 1: route search, reading the game, a task planner (the owner's minimum)
 
-- [ ] 1.00 Deterministic planner and stuck detectors with diagnoses (design 4.0b); tests: same input same plan, a seeded gate-first mismatch gives the right diagnosis.
+- [x] 1.00 Deterministic planner and stuck detectors with diagnoses (design 4.0b); tests: same input same plan, a seeded gate-first mismatch gives the right diagnosis.
 - [ ] 1.0 Headline (design 4.0): `Build(goal)` plans the whole task before any input; numbered plan in the readout and `target/bot/plan-<goal>.txt`; `--bot-plan-only`; replan only on a surprise with the diff shown; a unit test that plans the shipyard on a fixture world and replays it through the site rules with no refusal.
 - [ ] 1.0a Resources (design 4.0a): every need listed with its source; test allowances; `Request` steps logged, shown and captioned; `--yard-kit` fixed fills replaced; tests that a run with no allowance has no `Request`.
 - [ ] 1.0b Tests of design 4.0a's examples: the shipyard plan with iron and cement on its allowance (no smelting steps), and a separate smelting plan that smelts iron and makes cement itself with no `Request` of a smelted good.
