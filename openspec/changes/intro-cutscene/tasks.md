@@ -640,15 +640,15 @@ now." Written up in the design before code.
 
 - [x] 54.1 Measured the pass's green spread (200 to 212 s) against
   Sequoia's descent and the home planet's tiles; causes in design 54.
-- [ ] 54.2 `pbd_core::meadows`: the shade by biome, height and noise, the
+- [x] 54.2 `pbd_core::meadows`: the shade by biome, height and noise, the
   wildflower cell, the per-plant tint; `TerrainConfig::meadows`; Solaria
   v4 (3004) beside 3003 with its digest test.
-- [ ] 54.3 The shader: the same shade on the ground, the tufts and plants,
+- [x] 54.3 The shader: the same shade on the ground, the tufts and plants,
   the trees in every tier, and the flowered cells, behind `flora_world.w`;
   a test holds its constants and formula to the Rust.
-- [ ] 54.4 The far sphere's bake takes the shade; `intro_worlds.ron`,
+- [x] 54.4 The far sphere's bake takes the shade; `intro_worlds.ron`,
   `world_looks.ron`, `solaria_towns.ron` and the rings name 3004.
-- [ ] 54.5 Before and after stills (200, 205, 208, 211 s, a tree stand
+- [x] 54.5 Before and after stills (200, 205, 208, 211 s, a tree stand
   close crop), the green spread re-measured, the frame cost on the pass.
 - [ ] 54.6 The owner's look at it.
 

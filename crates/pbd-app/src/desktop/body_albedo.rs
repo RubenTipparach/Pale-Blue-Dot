@@ -121,6 +121,34 @@ fn to_srgb(l: f32) -> f32 {
         }
 }
 
+fn to_linear(s: f32) -> f32 {
+    let s = (s / 255.0).max(0.0);
+    if s <= 0.040_45 {
+        s / 12.92
+    } else {
+        ((s + 0.055) / 1.055).powf(2.4)
+    }
+}
+
+/// A green top's colour under a garden world's meadows (`intro-cutscene`
+/// design 54): `pbd_core::meadows`' shade at the texel's place, in linear
+/// light, as the terrain draws it near. The wildflower cells are left out:
+/// the flowered meadow's mean is within 5 % of the meadow's.
+fn meadow(cfg: &TerrainConfig, direction: Vec3, t: &pbd_core::map::Texel, c: [f32; 3]) -> [f32; 3] {
+    use pbd_core::terrain::Material;
+    if cfg.meadows.is_none()
+        || !matches!(
+            t.top,
+            Material::Grass | Material::DryGrass | Material::JungleGrass
+        )
+    {
+        return c;
+    }
+    let p = direction.normalize() * cfg.radius_m;
+    let s = pbd_core::meadows::shade_for(cfg.meadows, p, t.altitude_m + cfg.sea_level_m, t.biome);
+    std::array::from_fn(|k| to_srgb(to_linear(c[k]) * s[k]))
+}
+
 /// A world's far map, `w` by `h`, RGBA sRGB, row by row from the north.
 pub fn bake(generator: u32, w: u32, h: u32) -> Result<Vec<u8>, String> {
     let cfg = TerrainConfig::for_generator(generator)
@@ -143,7 +171,8 @@ pub fn bake(generator: u32, w: u32, h: u32) -> Result<Vec<u8>, String> {
                 let first = k as u32 * rows_each;
                 for (i, px) in part.chunks_exact_mut(4).enumerate() {
                     let (col, row) = (i as u32 % w, first + i as u32 / w);
-                    let t = pbd_core::map::base_texel(cfg, texel_direction(col, row, w, h));
+                    let direction = texel_direction(col, row, w, h);
+                    let t = pbd_core::map::base_texel(cfg, direction);
                     let c = if t.sea {
                         let depth = (cfg.sea_level_m - t.altitude_m).max(0.0);
                         let k = 1.0 - (-depth / src.shallow_depth_m.max(0.1)).exp();
@@ -151,7 +180,7 @@ pub fn bake(generator: u32, w: u32, h: u32) -> Result<Vec<u8>, String> {
                             to_srgb(src.shallow[c] + (src.deep[c] - src.shallow[c]) * k)
                         })
                     } else {
-                        palette.ground_colour(&t)
+                        meadow(cfg, direction, &t, palette.ground_colour(&t))
                     };
                     px[..3].copy_from_slice(&c.map(|v| v.round().clamp(0.0, 255.0) as u8));
                     px[3] = 255;
@@ -428,6 +457,44 @@ mod tests {
         // the mint (42, 102, 85) the old hand-drawn map gave it
         let deep = src.deep.map(|c| to_srgb(c).round() as u8);
         assert!(deep[1] < 60, "{deep:?}");
+    }
+
+    /// Design 54: Solaria v4's far map wears its meadows' shade on its green
+    /// tops, as the terrain draws them near, and nothing else of v3's map
+    /// moves (its sea, its stone, its sand).
+    #[test]
+    fn solaria_v4_far_map_wears_its_meadows() {
+        let (w, h) = (96, 48);
+        let (v3, v4) = (bake(3003, w, h).unwrap(), bake(3004, w, h).unwrap());
+        let cfg = TerrainConfig::for_generator(3004).unwrap();
+        let (mut green, mut moved) = (0, 0);
+        let mut hues = Vec::new();
+        for row in 0..h {
+            for col in 0..w {
+                let t = pbd_core::map::base_texel(&cfg, texel_direction(col, row, w, h));
+                let i = ((row * w + col) * 4) as usize;
+                let is_green = !t.sea
+                    && matches!(
+                        t.top,
+                        pbd_core::terrain::Material::Grass
+                            | pbd_core::terrain::Material::DryGrass
+                            | pbd_core::terrain::Material::JungleGrass
+                    )
+                    && pbd_core::meadows::biome_wet(t.biome).is_some();
+                if is_green {
+                    green += 1;
+                    moved += usize::from(v3[i..i + 3] != v4[i..i + 3]);
+                    let [r, g, b] = [v4[i], v4[i + 1], v4[i + 2]].map(f32::from);
+                    hues.push((g - r) / (g - b).max(1.0));
+                } else {
+                    assert_eq!(v3[i..i + 3], v4[i..i + 3], "texel {col},{row}");
+                }
+            }
+        }
+        assert!(green > 200 && moved * 10 > green * 9, "{moved} of {green}");
+        hues.sort_by(f32::total_cmp);
+        let spread = hues[hues.len() * 9 / 10] - hues[hues.len() / 10];
+        assert!(spread > 0.15, "the greens spread: {spread}");
     }
 
     /// A far world is lit with the terrain's own numbers (`far_body.wgsl`),

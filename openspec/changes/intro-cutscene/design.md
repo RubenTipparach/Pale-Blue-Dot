@@ -5445,6 +5445,52 @@ also needs Fire and is a trunk leaf.
       sheet in `docs/screenshots/intro-engine/`; the green spread
       re-measured by the same script; the frame cost on the Solaria pass
       (`--frame-log`, old and new in one sitting).
+    - *Built* (tuned on the stills; the plan's numbers moved, these are
+      what shipped, `pbd_core::meadows` and its port):
+      - Solaria's green land, sampled on 6,000 points: jungle 52 %, fields
+        33 %, swamp 10 %; their wetness medians 0.74, 0.41 and 0.68 (the
+        biome terms +0.45, +0.12 and +0.30; height dries by 0.30 at 70 m,
+        the ground under 8 m up to 0.12 wetter).
+      - The noises at 300 m and 90 m (weights 0.55 and 0.45): at 520 m and
+        140 m a 300 m view held one patch. The patch value +-12 % at 30 m.
+      - The stops: dry (2.10, 0.92, 1.40), about sRGB (159, 165, 44) on the
+        lime; woods (0.42, 0.62, 1.10), about (75, 139, 38). A crown takes
+        0.6 of its place's shade, so a dry ridge's trees go olive rather
+        than gold.
+      - Each tree its own value +-18 % and hue nudge +-14 % (by its seed,
+        the same seed near and far); tufts, blades and bushes the same.
+      - Wildflower cells in any drier green meadow, thinning as the meadow
+        wets from 0.50 to 0.62 so a patch fades rather than stops; the
+        patch noise 90 m, filling over 0.55 to 0.75, at most 85 % of its
+        cells.
+      - Not on the far sphere: the flowered cells (the flowered tile's mean
+        is within 5 % of the meadow's).
+    - *Measured after* (the same script, the same moments, 3003 against
+      3004): block hue spread 3.4 to **7.3 degrees** at 205 s, 6.7 to 10.0
+      at 208, 6.2 to 9.1 at 211, 8 to 16.5 at 200 (from orbit); block value
+      spread 0.060 to 0.070, 0.086 to 0.099, 0.073 to 0.093. The far
+      hillside alone (211 s, its top quarter): hue spread 6.0 to 8.5.
+      Still under Sequoia's 25 to 34: Solaria stays a vibrant yellow-green
+      world by the owner's word, so its greens spread within that hue, not
+      across to Sequoia's rust and teal.
+    - *Frame cost* (the Mac M4 Max, `fast`, 1600 x 900 points, the pass
+      from 198 s, the frames between the stills at 200 and 214 s, old and
+      new interleaved four times): median wall 17.0 / 17.2 ms before
+      against 17.7 / 17.6 after on the last pairs (two earlier pairs 19.1 /
+      17.0 against 18.6 / 17.3); p95 and p99 swing 26 to 76 ms between runs
+      of the same binary. Other sessions' games and builds ran throughout,
+      so this is a check, not a benchmark: the shade is a few value-noise
+      lookups on the green fragments, under a millisecond if anything.
+      No GPU pass times (the frame log has none on this Mac).
+    - *Stills*: `docs/screenshots/intro-engine/solaria-greens-before-after.jpg`
+      (200, 205, 208, 211 s) and `solaria-greens-trees-before-after.jpg`
+      (near trees at 205 s, the far forest's billboards at 211 s). The
+      garden ring's hull at 200 s is lit in some runs and dark in others,
+      before and after alike (its brightness over 12 runs: 66 or 172); not
+      this change.
+    - *For the owner*: whether the dry ridges' olive crowns read as dry
+      summer or as autumn; whether the greens should spread further (the
+      stops and the per-tree range are the knobs).
 
 55. **The vortex's islands lit by the vortex (owner, 2026-12-04, on take
     4 at 3:50 to 4:15: "lighting for the vortex stuff is kinda weird").**

@@ -167,6 +167,10 @@ pub struct TerrainConfig {
     /// ecumenopolis): every dry top paved, every lot built on
     /// ([`crate::ecumenopolis`]). `None` everywhere but Metropoline v4.
     pub ecumenopolis: Option<crate::ecumenopolis::Ecumenopolis>,
+    /// A garden world's greens from its own ground (`intro-cutscene`
+    /// design 54, [`crate::meadows`]): drawn, never in the ground. `None`
+    /// everywhere but Solaria v4.
+    pub meadows: Option<crate::meadows::Meadows>,
 }
 
 /// A city world's cities (`intro-cutscene` design 23y): the site survey
@@ -504,6 +508,7 @@ impl TerrainConfig {
         cities: None,
         farms: None,
         ecumenopolis: None,
+        meadows: None,
     };
 }
 
@@ -608,8 +613,11 @@ pub mod worlds {
     /// Metropoline with more sea (design 52): v4 at a lower land bias, about
     /// 46 % of it sea where v4 had 30 %.
     pub const METROPOLINE_V5: u32 = 4_005;
+    /// Solaria with its greens from its own ground (design 54): v3's ground,
+    /// flora and farms, cell for cell, and its meadows' shade.
+    pub const SOLARIA_V4: u32 = 3_004;
     /// Every world generator this build carries.
-    pub const ALL: [u32; 14] = [
+    pub const ALL: [u32; 15] = [
         SEQUOIA_V1,
         NECROMORIA_V1,
         SOLARIA_V1,
@@ -624,6 +632,7 @@ pub mod worlds {
         SOLARIA_V3,
         METROPOLINE_V4,
         METROPOLINE_V5,
+        SOLARIA_V4,
     ];
 }
 
@@ -788,6 +797,15 @@ impl TerrainConfig {
         ..Self::SOLARIA_V2
     };
 
+    /// Solaria v4 (design 54, the owner: "the green is also kinda too
+    /// uniform"): v3's ground, flora and farms, cell for cell, with its
+    /// meadows' shade by biome, height and patch, its wildflower cells and
+    /// each plant's own green (`crate::meadows`).
+    pub const SOLARIA_V4: Self = Self {
+        meadows: Some(crate::meadows::Meadows::SOLARIA),
+        ..Self::SOLARIA_V3
+    };
+
     /// Metropoline v3: v2's ground with its cities (design 23y).
     pub const METROPOLINE_V3: Self = Self {
         cities: Some(Cities::METROPOLINE),
@@ -833,6 +851,7 @@ impl TerrainConfig {
             worlds::SOLARIA_V3 => Some(Self::SOLARIA_V3),
             worlds::METROPOLINE_V4 => Some(Self::METROPOLINE_V4),
             worlds::METROPOLINE_V5 => Some(Self::METROPOLINE_V5),
+            worlds::SOLARIA_V4 => Some(Self::SOLARIA_V4),
             _ => None,
         })
     }
@@ -1792,9 +1811,27 @@ mod tests {
             }
         }
         assert_eq!(top_digest(&v5, 2_000), METROPOLINE_V5_TOP_DIGEST);
+        // Solaria v4 (design 54): v3 with its meadows' shade, nothing in the
+        // ground moved (`farms::tests` pins its top blocks to v3's digest,
+        // `meadows::tests` its shade); only it has meadows.
+        let s4 = TerrainConfig::SOLARIA_V4;
+        assert_eq!(TerrainConfig::for_generator(worlds::SOLARIA_V4), Some(s4));
+        assert_eq!(TerrainConfig::for_version(worlds::SOLARIA_V4), None);
+        assert_eq!(
+            TerrainConfig {
+                meadows: None,
+                ..s4
+            },
+            TerrainConfig::SOLARIA_V3
+        );
+        for id in worlds::ALL {
+            let cfg = TerrainConfig::for_generator(id).unwrap();
+            assert_eq!(cfg.meadows.is_some(), id == worlds::SOLARIA_V4, "{id}");
+        }
         for v in 4..=crate::terrain::GENERATOR_VERSION {
             assert!(TerrainConfig::for_version(v).is_none_or(|c| c.cities.is_none()));
             assert!(TerrainConfig::for_version(v).is_none_or(|c| c.ecumenopolis.is_none()));
+            assert!(TerrainConfig::for_version(v).is_none_or(|c| c.meadows.is_none()));
             if let Some(cfg) = TerrainConfig::for_version(v) {
                 assert_eq!(cfg.flora, crate::flora_kit::FloraKit::Tenebris);
             }
