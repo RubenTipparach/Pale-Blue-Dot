@@ -245,7 +245,9 @@ impl Sim<'_, '_> {
             if !area.contains(&n) || self.world.pieces.walled(c, n, l) {
                 continue;
             }
-            let along = self.passes((c, l), (n, l));
+            // The walker is asked only of a move the blocks allow.
+            let open_along = self.open((n, l)) && self.open((n, l + 1));
+            let along = open_along && self.passes((c, l), (n, l));
             if along && self.standable((n, l)) {
                 next.push((n, l));
             }

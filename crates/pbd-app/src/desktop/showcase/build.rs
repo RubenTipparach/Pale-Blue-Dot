@@ -192,8 +192,17 @@ fn follow(
         .as_ref()
         .is_some_and(|(to, path)| *to == stand && path.contains(&here));
     if !on {
+        // The walker's contact column first, the save where it is not loaded.
+        let material = |c: u32, l: u16| {
+            s.walk
+                .as_ref()
+                .and_then(|w| w.block_material(c, l))
+                .or_else(|| {
+                    crate::desktop::digging::material_of(s.fine, s.save, (c, usize::from(l)))
+                })
+        };
         let solid = |(c, l): pbd_core::bot_plan::dry::Block| {
-            crate::desktop::digging::material_of(s.fine, s.save, (c, usize::from(l))).map(|m| {
+            material(c, l).map(|m| {
                 (m != pbd_core::terrain::Material::Air && !m.is_water())
                     || s.walk.as_ref().is_some_and(|w| w.piece_solid(c, l))
             })
@@ -201,10 +210,8 @@ fn follow(
         let passes = |a: pbd_core::bot_plan::dry::Block, b: pbd_core::bot_plan::dry::Block| {
             s.walk.as_ref().is_none_or(|w| w.passes(a, b).is_ok())
         };
-        let water = |(c, l): pbd_core::bot_plan::dry::Block| {
-            crate::desktop::digging::material_of(s.fine, s.save, (c, usize::from(l)))
-                .is_some_and(|m| m.is_water())
-        };
+        let water =
+            |(c, l): pbd_core::bot_plan::dry::Block| material(c, l).is_some_and(|m| m.is_water());
         let across = |a: u32, b: u32| match (pbd_core::roads::centre(a), pbd_core::roads::centre(b))
         {
             (Some(a), Some(b)) => a.angle_between(b) * planet_radius(),

@@ -427,19 +427,47 @@ pub fn plan_and_watch(
             Some(fine) => {
                 // The walker's own world (bot-pathfinding 9.8): the terrain
                 // and every piece it collides with, by the walker's sweep.
+                // The block's material as the walker's contact column has it,
+                // the save's where the column is not loaded (9.9).
+                let material = |c: u32, l: u16| {
+                    walk.as_ref()
+                        .and_then(|w| w.block_material(c, l))
+                        .or_else(|| super::digging::material_of(fine, &save, (c, usize::from(l))))
+                };
                 let solid = |(c, l): pbd_core::bot_plan::dry::Block| {
-                    super::digging::material_of(fine, &save, (c, usize::from(l))).map(|m| {
+                    material(c, l).map(|m| {
                         (m != Material::Air && !m.is_water())
                             || walk.as_ref().is_some_and(|w| w.piece_solid(c, l))
                     })
                 };
+                // Every refused edge with the walker's reason, by kind (a
+                // measurement for bot-pathfinding 9.9).
+                let refused: std::cell::RefCell<BTreeMap<&'static str, (usize, String)>> =
+                    Default::default();
                 let passes = |a: pbd_core::bot_plan::dry::Block,
                               b: pbd_core::bot_plan::dry::Block| {
-                    walk.as_ref().is_none_or(|w| w.passes(a, b).is_ok())
+                    match walk.as_ref().map(|w| w.passes(a, b)) {
+                        Some(Err(why)) => {
+                            let kind = if why.contains("inside a piece true") {
+                                "inside a piece"
+                            } else if why.contains("ceiling Some") {
+                                "under a ceiling"
+                            } else {
+                                "a rise or edge"
+                            };
+                            let mut r = refused.borrow_mut();
+                            let e = r.entry(kind).or_insert((
+                                0,
+                                format!("{}/{} -> {}/{}: {why}", a.0, a.1, b.0, b.1),
+                            ));
+                            e.0 += 1;
+                            false
+                        }
+                        _ => true,
+                    }
                 };
                 let water = |(c, l): pbd_core::bot_plan::dry::Block| {
-                    crate::desktop::digging::material_of(fine, &save, (c, usize::from(l)))
-                        .is_some_and(|m| m.is_water())
+                    material(c, l).is_some_and(|m| m.is_water())
                 };
                 let across =
                     |a: u32, b: u32| match (pbd_core::roads::centre(a), pbd_core::roads::centre(b))
@@ -495,7 +523,12 @@ pub fn plan_and_watch(
                 info!("BOT_PLAN {breaths} breaths planned");
                 run.stands =
                     pbd_core::bot_plan::dry::stands(&plan, &pieces, &builds.pieces, None, &world);
-                pbd_core::bot_plan::dry::dry_run(&plan, &pieces, &builds.pieces, None, &world)
+                let out =
+                    pbd_core::bot_plan::dry::dry_run(&plan, &pieces, &builds.pieces, None, &world);
+                for (kind, (n, eg)) in refused.borrow().iter() {
+                    info!("BOT_PLAN refused edges: {n} {kind}, e.g. {eg}");
+                }
+                out
             }
             None => vec![pbd_core::bot_plan::dry::Failure {
                 step: 0,
