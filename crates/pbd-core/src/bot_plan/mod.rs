@@ -60,7 +60,13 @@ pub enum Act {
     /// gather planner; a stall until it is).
     Gather { good: String, count: u32 },
     /// Walk to stand within reach of a cell's layer.
-    Reach { cell: u32, layer: u16 },
+    /// `from`: the cell stood in to strike it, where that is not its own
+    /// (an edge piece such as the gate, struck from the dug basin).
+    Reach {
+        cell: u32,
+        layer: u16,
+        from: Option<u32>,
+    },
     /// Strike a dig piece out with the pickaxe.
     Dig { piece: u64, cell: u32, layer: u16 },
     /// Strike a piece up with its tool.
@@ -134,7 +140,16 @@ pub fn describe(act: &Act) -> String {
             format!("REQUEST {count} {good} into {into} (test allowance)")
         }
         Act::Gather { good, count } => format!("GATHER {count} {good}"),
-        Act::Reach { cell, layer } => format!("reach {cell}/{layer}"),
+        Act::Reach {
+            cell,
+            layer,
+            from: None,
+        } => format!("reach {cell}/{layer}"),
+        Act::Reach {
+            cell,
+            layer,
+            from: Some(from),
+        } => format!("reach {cell}/{layer} from {from}/{layer}"),
         Act::Dig { piece, cell, layer } => format!("dig {cell}/{layer} (piece {piece:x})"),
         Act::Build {
             piece,
@@ -301,14 +316,21 @@ pub fn plan_site(job: &SiteJob) -> Result<Plan, PlanError> {
         .collect();
     for (p, tool) in struck {
         let Shape::Yard {
-            cell, layer, part, ..
+            cell,
+            across,
+            layer,
+            part,
         } = p.shape
         else {
             continue;
         };
         out.push(Step {
             n: 0,
-            act: Act::Reach { cell, layer },
+            act: Act::Reach {
+                cell,
+                layer,
+                from: (across != cell).then_some(across),
+            },
             expect: Expect::default(),
         });
         let act = if part.dug() {

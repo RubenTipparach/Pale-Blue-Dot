@@ -1436,3 +1436,30 @@ screenshots); how it looks and plays is the desktop session's (11.5).
   - A refused piece is never struck again while its refusal shows. Each
     one goes in the readout: "game says: build the gate first, going to the
     gate".
+- **Build(shipyard), run74: stalled on step 3, the gate (2026-12-04).**
+  `BOT_STUCK step=3 act="build caisson-gate at 1326167586/138 with hammer"
+  detector=no-change expected="piece of step 3 standing" observed="not
+  standing after 180 s"`.
+  - **Cause.** The gate is an edge piece on the basin's floor (layer 138):
+    its own cell is the seaward bank, still solid to the top (its sea-cut
+    digs wait on the gate), and its other side (`across`) is the dug basin.
+    The act walked to the piece's reference by distance along the ground
+    only, so it stood on the bank's top, 7 m over the gate, where F reaches
+    nothing.
+  - **Fix.** Each planned piece has a stand point. An edge piece (`across`
+    not its own cell) is struck from the `across` cell at the piece's
+    layer, inside the dug basin. Any other piece is struck from beside its
+    own place. The act walks to the stand point, and counts it reached only
+    within a metre along the ground and a metre and a half in height. It
+    then aims at the piece.
+  - **Caught sooner (coordinator, 2026-12-04).**
+    - *At plan time:* each reach step names its stand point ("reach
+      1326167586/138 from <across>/138"). The plan should also check that
+      the route reaches the stand and that F there reaches the piece,
+      height included, and refuse an unreachable stand as a plan error
+      before the bot moves. The stand is named now. The route and reach
+      check is planned (`bot-pathfinding`), not built.
+    - *The reach detector (built):* at the stand point, F must aim the
+      planned piece with the planned verb within 5 s. Otherwise BOT_STUCK
+      (`prompt-mismatch`) names the stand point and what F showed. The 180 s
+      no-change detector stays as the last net.

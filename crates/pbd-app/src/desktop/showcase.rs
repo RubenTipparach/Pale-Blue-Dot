@@ -8714,6 +8714,21 @@ fn site(bot: &mut Bot, max_s: f32, s: &Sight, out: &mut Intent) -> Status {
     }
     match bot.phase {
         0 => {
+            // A planned edge piece is struck from its stand point (run74).
+            if let Some(stand) = super::bot_build::plan_stand() {
+                let off = tangent(stand - s.feet, s.up).length();
+                let up = (stand - s.feet).dot(s.up);
+                // Reached in height too: the walk alone counts the ground's
+                // distance, and stood on the bank 7 m over the gate.
+                let there = off < 1.0 && up.abs() < 1.5;
+                super::bot_build::at_stand(there);
+                if there {
+                    bot.next_phase();
+                } else {
+                    let _ = bot.walk_to(s, out, stand, 0.5);
+                }
+                return Status::Running;
+            }
             let off = tangent(tick - s.feet, s.up).length();
             // F reaches about four metres: near enough, and near its
             // height, is there (2026-12-04: held 3.3 m off by the crate,

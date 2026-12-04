@@ -49,7 +49,52 @@ pub fn plan_next() -> Option<(Vec3, bool)> {
     NEXT.lock().ok().and_then(|n| *n)
 }
 
+/// Where the bot stands to strike the plan's next piece: an edge piece
+/// (a gate) from its `across` cell at its layer, inside the dug basin, not
+/// on the solid bank over it (run74, step 3).
+static STAND: Mutex<Option<Vec3>> = Mutex::new(None);
+
+/// When the act reached the stand point of the piece in hand (the reach
+/// detector: F must offer the planned verb on it within `REACH_S`).
+pub static AT_STAND: Mutex<Option<std::time::Instant>> = Mutex::new(None);
+
+/// Seconds at the stand point before F must offer the planned act.
+const REACH_S: f32 = 5.0;
+
+pub fn at_stand(there: bool) {
+    if let Ok(mut a) = AT_STAND.lock() {
+        match (there, a.is_some()) {
+            (true, false) => *a = Some(std::time::Instant::now()),
+            (false, true) => *a = None,
+            _ => {}
+        }
+    }
+}
+
+pub fn plan_stand() -> Option<Vec3> {
+    STAND.lock().ok().and_then(|n| *n)
+}
+
+fn stand_of(piece: &pbd_core::building::Piece) -> Option<Vec3> {
+    let pbd_core::building::Shape::Yard {
+        cell, across, layer, ..
+    } = piece.shape
+    else {
+        return None;
+    };
+    if across == cell {
+        return None;
+    }
+    let d = pbd_core::cell_key::key_direction(across)?;
+    Some(d * (pbd_app::planet::planet_radius() + pbd_core::column::layer_altitude(usize::from(layer)) + 0.5))
+}
+
 fn set_next(next: Option<(Vec3, bool)>) {
+    if next.is_none()
+        && let Ok(mut st) = STAND.lock()
+    {
+        *st = None;
+    }
     if let Ok(mut n) = NEXT.lock() {
         *n = next;
     }
@@ -295,12 +340,14 @@ pub fn plan_and_watch(
     let (step, next_piece) = piece_steps[next];
     // The tick the act walks to and strikes: this piece, by its own place.
     let dug = matches!(step.act, Act::Dig { .. });
-    let at = pieces
-        .iter()
-        .find(|p| p.id() == next_piece)
-        .and_then(super::build_mode::reference);
+    let piece = pieces.iter().find(|p| p.id() == next_piece);
+    let at = piece.and_then(super::build_mode::reference);
     set_next(at.map(|a| (a, dug)));
+    if let Ok(mut st) = STAND.lock() {
+        *st = piece.and_then(stand_of);
+    }
     if run.at.0 != step.n {
+        at_stand(false);
         run.at = (step.n, now);
     }
     // A piece ahead of the step in hand already standing: the world went
@@ -337,6 +384,46 @@ pub fn plan_and_watch(
         };
         stall(&mut run, d);
         return;
+    }
+    // The reach detector: at the stand point REACH_S, F must aim the
+    // planned piece with the planned verb.
+    let stood = AT_STAND
+        .lock()
+        .ok()
+        .and_then(|a| *a)
+        .map_or(0.0, |t| t.elapsed().as_secs_f32());
+    if stood > REACH_S && !matches!(step.act, Act::Dig { .. }) {
+        let seen = AIMED.lock().ok().and_then(|r| *r);
+        let fine = seen.is_some_and(|(p, verb, refused)| {
+            p == next_piece
+                && refused.is_none()
+                && step
+                    .expect
+                    .prompt
+                    .as_ref()
+                    .is_none_or(|w| *w == format!("interact.act.{verb}"))
+        });
+        if !fine {
+            let observed = match seen {
+                None => "F offers nothing".to_string(),
+                Some((p, verb, refused)) if p != next_piece => {
+                    format!("F aims piece {p:x} ({verb}, refused {refused:?})")
+                }
+                Some((_, verb, refused)) => format!("F offers {verb}, refused {refused:?}"),
+            };
+            let stand = plan_stand()
+                .map_or("its own place".to_string(), |v| format!("{:.1},{:.1},{:.1}", v.x, v.y, v.z));
+            let d = Diagnosis {
+                step: step.n,
+                act: describe(&step.act),
+                detector: Detector::PromptMismatch,
+                expected: format!("F on piece {next_piece:x} within {REACH_S:.0} s at the stand point {stand}"),
+                observed,
+                cause: "the stand point does not reach the piece, or another piece is in the aim".into(),
+            };
+            stall(&mut run, d);
+            return;
+        }
     }
     // F offers another act on the planned piece than the plan predicts.
     if let (Some(want), Some((_, verb, None))) = (&step.expect.prompt, aimed) {
