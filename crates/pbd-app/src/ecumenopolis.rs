@@ -849,6 +849,35 @@ pub fn sync(world: &mut World) {
                 ));
             }
         }
+        // MEASUREMENT (design 51): `PBD_CITY_HOLES=1` logs the chunks in the
+        // near reach that neither tier draws, and the near ones still fading
+        // in from nothing (no far silhouettes under them)
+        if std::env::var_os("PBD_CITY_HOLES").is_some() {
+            let in_reach: Vec<Key> = cells
+                .iter()
+                .filter(|c| (c.cell.direction * radius).distance(eye) <= SHOWN_M)
+                .map(|c| key_of(canonical(c.point)))
+                .collect();
+            let holes = in_reach
+                .iter()
+                .filter(|k| !city.shown.contains_key(k) && !city.far_shown.contains_key(k))
+                .count();
+            let mut fading = 0;
+            let mut roots = world.query::<(&ChunkRoot, &Faded)>();
+            for k in &in_reach {
+                if let Some(&e) = city.shown.get(k)
+                    && let Ok((root, faded)) = roots.get(world, e)
+                    && !root.swapping
+                    && faded.0 > 0.01
+                {
+                    fading += 1;
+                }
+            }
+            info!(
+                "CITY_HOLES {holes} bare, {fading} fading in from nothing, of {} in the near reach",
+                in_reach.len()
+            );
+        }
         // Leaving: a near chunk out of reach (kept while its far silhouettes
         // are laid to take over from it, if it is still in the far reach), a
         // far one out of reach.

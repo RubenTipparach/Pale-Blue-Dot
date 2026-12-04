@@ -4745,6 +4745,102 @@ also needs Fire and is a trunk leaf.
       script drops them; the commit keeps the manifest as it was and only
       the glass glow map changes. Left for the scripts' owner.
 
+51. **Metropoline's city lands as Sequoia's trees do (owner, 2026-12-04, on
+    design 50's after stills: a far band, a dark empty gap, then the near
+    city at 157.0 s, "the same issue, just less obvious" at 157.4 s; "as
+    we zoom in there's a stripe pattern of buildings popping in and out,
+    why?"; and "why aren't buildings on this planet working the same way
+    TREES worked on Sequoia").** The city's own hand-over scheme is the
+    cause of the gap, the stripes and the two looks. It is replaced by the
+    trees' scheme (design 41 and 49).
+    - *Measured* (the Mac, the `fast` build of design 50 with two
+      measurement switches, the descent filmed from the game's own window
+      at 60 fps with `tools/record_game_mac.py`, `PBD_INTRO_FROM=148`,
+      `PBD_SHOTS_NO_UI=1`):
+      - `PBD_CITY_HOLES=1` logs, every look (0.25 s), the chunks in the
+        near reach that neither tier draws: 0 in all 66 looks of the
+        descent, with 21 to 78 chunks in reach. So the gap is not missing
+        chunks.
+      - The gap at 1:1 (157.0 s): a regular grid of single lit pixels,
+        eight screen pixels apart, square to the screen and not to the
+        ground. That is the screen-door at a share of a few per cent: a
+        chunk that has just been laid, fading in from nothing (`Faded` 1
+        to 0 over 0.8 s), not the terrain's painted night lights, which
+        lie in perspective on the ground.
+      - The city's scheme lays chunks one at a time, nearest first, up to
+        12 far and 6 near at once, and each fades in from nothing the
+        moment it is laid unless a far one stands under it. At the
+        arrival the far reach (6 km) holds about a thousand chunks; laid
+        at about 4 ms each, the far tier takes over a second to fill, and
+        the camera dives through it meanwhile. So the city comes in as a
+        succession of patches, nearest first, each mid-fade: strips of
+        buildings half drawn beside strips whole, changing every frame
+        (the stripes), and at 157.0 s a ring of chunks just laid, a few
+        per cent drawn, between the far band and the near city (the gap).
+        Per frame, the screen's bare dark area with that grid in it
+        (8 px blocks, mean luminance under 20, two or more lit pixels;
+        960 by 540): a mean of 50,300 pixels in the second about 157 s
+        (peak 77,900), 6,400 in the next, under 1,300 once the city has
+        stood a second.
+      - A second fault, from the code: a chunk that takes over from
+        another (`over`) is spawned with its meshes bare, and its
+        `CrossFaded::Coming` is first set by the next frame's hand-over
+        pass, so for one frame it is drawn whole on top of the one it
+        replaces, then drops to nothing and dissolves in: a building that
+        pops in for a frame and out again.
+    - *Why the trees do not do this.* Sequoia's trees are drawn by the
+      terrain's sets (`planet::trees`): a set is planned for the eye,
+      laid whole, and lands at once with its one timed dissolve; while it
+      is being laid the set before stands, untouched, and the coarsest
+      level (the billboards of every coarse record, design 41) is always
+      there under the finer ones. A tree is drawn by exactly one level at
+      a time on the band's hard line, which does not move while a set
+      stands (design 49); a tree changes level only at a landing, through
+      its dissolve: a moment, never a place. The city had none of it: no
+      set, a per-chunk fade on the chunk's own clock, and a tier that
+      comes in patch by patch.
+    - *Why the trees' code cannot carry the buildings.* The trees are
+      instances placed per record on the GPU by the terrain's cull from a
+      species kit, one mesh per species; a city chunk is hundreds of baked
+      buildings merged on a thread into one mesh per texture, from the
+      lots of `pbd_core::ecumenopolis`, with no record or species behind
+      it. So the city mirrors the trees' scheme on its own chunks, rule for
+      rule:
+      1. **Sets.** Every look, the city plans a set for the eye: each
+         chunk in reach and the tier that draws it (near within
+         `SHOWN_M`, far out to `FAR_M`, with the margins as before). The
+         chunks the set needs and no tier stands with are laid on
+         threads, held, not shown.
+      2. **The set before stands while the next is laid.** Nothing is
+         spawned, faded or removed while a set is being laid; no chunk
+         changes tier on a distance line.
+      3. **A set lands whole, with one timed dissolve.** When every cut
+         of the set is laid, they all land in one frame: a near chunk
+         over its far silhouettes (or a far one over a near chunk leaving)
+         cross-fades with it over 0.8 s; a chunk with nothing under it
+         fades in over the same 0.8 s; a chunk the set no longer holds
+         fades out over them. Then the next set is planned. The city
+         arrives as one dissolve, not patch by patch.
+      4. **One tier at a time.** Outside a landing's dissolve every chunk
+         is drawn by exactly one tier, and the far tier keeps a chunk until
+         the set that carries its near chunk has landed.
+      5. **No frame drawn whole by mistake.** A chunk that takes over is
+         spawned with its `CrossFaded::Coming(0)` on every mesh, and the
+         one it replaces gets `CrossFaded::Leaving(0)` at once.
+    - *What stays as it was*: the near and far reaches (1.8 and 6 km), the
+      far tier's sections (design 50), the 0.8 s fade, the threads. Past
+      `FAR_M` the city is the terrain's painted night lights, as before
+      (design 28): no tier there, so nothing changes level there.
+    - *Tests*: `a_set_lands_whole` (a plan whose cuts are not all laid
+      spawns nothing; when the last is laid all land in one call, each
+      over what it replaces with a cross-fade at 0), `a_hand_over_is_never_drawn_whole`
+      (the coming meshes carry `Coming(0)` on the frame they are spawned).
+    - *Check*: the descent filmed at 60 fps before and after (a
+      measurement, not shown), every frame from 150 to 162 s scored for
+      the bare area above and for buildings appearing or vanishing (8 px
+      blocks most of whose pixels change by more than 40 and change back
+      on the next frame); stills at 157.0 and 157.4 s; no video.
+
 ## Open questions (recommendations taken, ask only with screenshots)
 
 - Bedroll recipe: 6 fibre (recommended) or fibre and a hide.

@@ -575,3 +575,14 @@ now." Written up in the design before code.
 - [x] 50.4 Stills at 157.0 and 157.4 s before and after, and a seam crop
   (`docs/screenshots/intro-engine/metropoline-tiers-same.jpg`).
 - [ ] 50.5 The owner's look at it.
+
+## 51. Metropoline's city lands as the trees do (design 51)
+
+- [ ] 51.1 Sets: planned for the eye, laid whole and held, landed in one
+  frame with one timed dissolve; the set before stands meanwhile;
+  `a_set_lands_whole`.
+- [ ] 51.2 A hand-over spawned with its cross-fade at 0;
+  `a_hand_over_is_never_drawn_whole`.
+- [ ] 51.3 Frame-by-frame counts 150 to 162 s before and after (bare
+  area, buildings popping), the frame cost, stills at 157.0 and 157.4 s.
+- [ ] 51.4 The owner's look at it.
