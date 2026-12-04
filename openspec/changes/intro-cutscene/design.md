@@ -3739,6 +3739,77 @@ also needs Fire and is a trunk leaf.
       sun on it, no longer darkened. The full cutscene is the main session's
       take (38.4).
 
+42. **The pee break at the water's edge, on the water the game draws**
+    (the owner, 2026-12-03, on the full take at 1:29: "also beach or river
+    bank, common man!"; in round 6: "Find a better location on Sequoia for
+    peeing. We had the alien pee next a stream"; and on the trickle's
+    sound: "yea the sound fx is water pouring on water").
+    - *What the take showed.* Quo on a dry grass slope of hex terraces,
+      the nearest water (the sea) 30 m and more away behind trees. The log:
+      `INTRO_PLANET sequoia: ground 12.4 m at the bank, wet false`.
+    - *The cause, measured.* `Landing::pee_frame` (design 29) returned
+      `None` for the sun the game holds at the start of a fresh world
+      (`[-0.764, 0.347, 0.544]` in the planet frame), so the plan fell back
+      to `planet_frame`'s ground search, which only scores the spot dry
+      and puts no water near it. An instrument line
+      (`INTRO_PLANET sequoia: pee break by ...`) showed `the fallback` for
+      that sun, and a sweep of 72 suns found 3 with no stream bank at all
+      (rivers are few on Sequoia, 364 river cells, and design 29 ranks
+      only reaches in a 45 degree band). Every stream bank the search did
+      find stood 50 to 85 m up; 12.4 m was never one. A second gap made
+      it fragile even where it found one: it tested the water with
+      `rivers::floods` at the exact points 1.55 m ahead and under Quo,
+      where the game draws each finest cell (2.8 m across) whole, from the
+      water at its centre, so a point could read wet while its cell is
+      drawn dry, or the reverse. The kit's spot, turn and the trickle's
+      placement were applied as planned (the trickle and Quo stand where
+      the frame puts them); the frame was simply chosen without water.
+    - *The fix.*
+      - `cell_key::nearest(direction, level)`: the finest cell a direction
+        falls in, by walking down the same subdivision `cell_key::direction`
+        climbs (the child triangle holding it at each level, then the
+        nearest of the last triangle's corners). Its test: a lattice point
+        is found back from a little off it, and no neighbour is nearer.
+      - `intro::drawn_at(cfg, d)`: what the game draws there, from that
+        cell's centre: the ground's top (`column::surface_m`) and the
+        water over it, the river's (`rivers::flood_top`, the sources the
+        column tier is filled with) or the sea's (every layer from the
+        ground's top to sea level, `column::generate_solid`).
+      - `pee_frame` takes candidates from two sources: the river reaches
+        as before, and the sea's shore, found round circles about the sun
+        where the star keeps its angle to the spot (nearest first, every
+        25 m, out to 20 degrees off), wherever the ground crosses sea
+        level, with the way inland from the ground's slope. Along each,
+        Quo moves out from the water until his cell is dry land, and the
+        candidate is kept only on drawn cells: his cell dry and not under
+        the sea, the six cells behind him dry, his trickle's cell (1.55 m
+        ahead, `PEE_SPLASH_M`) water at his feet or up to 2 m under them
+        (`PEE_DROP_M`), and at least two of five points 3 to 6 m in front
+        of him water, so the water fills the frame past him. The best: the
+        time of day moved least, the most water in front, few trees, the
+        drop nearest a metre, a stream near 5 m wide, low ground under the
+        saucer. The saucer's run may now pass over the sea (the beach's).
+      - The lift stands his feet on his cell's drawn top, not the smooth
+        altitude (they differ by up to a metre).
+      - `intro::pee_drop` gives the water's depth under his feet for the
+        frame chosen; the plan keeps it in the visit's frame, and the
+        trickle falls to it and its rings float on it (they floated at a
+        fixed 1.97 m under his feet, under the water when it was nearer).
+    - *Recommendation taken (ask only with screenshots).* A river bank and
+      a beach are scored alike; on Sequoia the beach wins at most times of
+      day (3 of 73 suns pick a river bank) because the sea fills more of
+      the frame in front of him. Stated here so a preference for streams
+      can be put back as a weight.
+    - *Checks.* `the_pee_break_is_at_the_waters_edge` (replacing
+      `the_pee_break_is_on_a_stream_bank`) runs the take's sun and 72
+      others and asserts on `drawn_at` for each: a frame found, his cell
+      dry and his feet on its top, dry behind him, the trickle's cell
+      water within 2 m under him and `pee_drop` agreeing, water in front.
+      `nearest_finds_the_cell_a_direction_falls_in` pins the cell lookup.
+      The search takes 45 to 480 ms in the test build, once, at the plan.
+      Before and after stills of the pee break and one BEFORE | AFTER
+      video on Drive.
+
 ## Open questions (recommendations taken, ask only with screenshots)
 
 - Bedroll recipe: 6 fibre (recommended) or fibre and a hide.

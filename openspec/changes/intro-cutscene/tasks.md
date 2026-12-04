@@ -399,3 +399,17 @@ now." Written up in the design before code.
   `every_tier_wears_the_same_material`.
 - [x] 39.3 Before-and-after stills of both moments, and one short
   BEFORE | AFTER video on Drive.
+
+## 42. The pee break at the water's edge, on the water the game draws (design 42)
+
+- [x] 42.1 Measured: the take's sun found no stream bank and fell back to
+  the dry ground search; 3 of 72 suns found none.
+- [x] 42.2 `cell_key::nearest` and `intro::drawn_at`: the finest cell a
+  point falls in and the ground and water drawn there; their tests.
+- [x] 42.3 `pee_frame` searches river banks and sea beaches, checked on the
+  drawn cells; his feet on his cell's top; `the_pee_break_is_at_the_waters_edge`
+  over the take's sun and 72 others.
+- [x] 42.4 The trickle falls to the water under his feet and its rings float
+  on it (`pee_drop`).
+- [ ] 42.5 Before and after stills of the pee break, and one BEFORE | AFTER
+  video on Drive.

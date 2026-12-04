@@ -198,6 +198,9 @@ pub struct VisitFrame {
     /// When the camera is near it, s into the voyage.
     pub from: f64,
     pub to: f64,
+    /// The pee break's water under Quo's feet, m (design 42): where his
+    /// trickle ends and its rings float. Only Sequoia's has one.
+    pub pee_drop: f64,
 }
 
 impl VisitFrame {
@@ -546,10 +549,11 @@ fn plan(live: &mut LivePlanet, intro: &IntroCutscene, sun: DVec3) {
                 .expect("a carried generator");
             let spot = (k == 0).then_some(voyage.spot);
             let star = voyage.bodies[l.star].center;
-            // design 29: the pee break on a real stream's bank, the ground's
-            // search only where no bank fits
-            let (turn, lift) = spot
-                .and_then(|s| l.pee_frame(star, sun, &cfg, s))
+            // design 29 and 42: the pee break at the water's edge, a river's
+            // bank or a beach, on the water the game draws; the ground's
+            // search only where none fits
+            let pee = spot.and_then(|s| l.pee_frame(star, sun, &cfg, s));
+            let (turn, lift) = pee
                 .or_else(|| far_target_frame(l, star, sun, &cfg))
                 .unwrap_or_else(|| l.planet_frame(star, sun, &cfg, spot));
             let at = spot.unwrap_or(DVec3::ZERO);
@@ -563,6 +567,24 @@ fn plan(live: &mut LivePlanet, intro: &IntroCutscene, sun: DVec3) {
                 if spot.is_some() { "bank" } else { "run" },
                 pbd_core::planet_gen::fresh_water_at(&cfg, ground)
             );
+            // how far under his feet the trickle meets the water it lands in
+            let pee_drop = spot.and_then(|s| pbd_core::intro::pee_drop(l, turn, &cfg, s));
+            if let Some(s) = spot {
+                let splash = (turn
+                    * (l.kit_point(s.x, 0.0, s.z - pbd_core::intro::PEE_SPLASH_M) - l.center))
+                    .normalize()
+                    .as_vec3();
+                info!(
+                    "INTRO_PLANET {}: pee break {}, sun {sun:.3}, the water {} under his feet",
+                    l.id,
+                    match (pee.is_some(), pbd_core::rivers::flood_top(&cfg, splash)) {
+                        (false, _) => "on the ground's search (no water's edge)",
+                        (true, Some(_)) => "on a river bank",
+                        (true, None) => "on a beach",
+                    },
+                    pee_drop.map_or("none".to_string(), |d| format!("{d:.1} m")),
+                );
+            }
             VisitFrame {
                 landing: k,
                 sys: l.sys,
@@ -572,6 +594,7 @@ fn plan(live: &mut LivePlanet, intro: &IntroCutscene, sun: DVec3) {
                 lift,
                 from,
                 to,
+                pee_drop: pee_drop.unwrap_or(1.0),
             }
         })
         .collect();

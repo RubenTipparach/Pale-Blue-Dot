@@ -695,19 +695,27 @@ pub fn place(
     let kit_turn = (now.turn * seq.kit_turn()).as_quat();
     // (a visit's lift moves the whole frame, so the offsets round the camera keep it)
     let in_kit = |local: Vec3| root + kit_turn * local;
+    // the water under his feet where the trickle lands (design 42): it
+    // falls to it and its rings float on it
+    let drop = intro
+        .live
+        .visit
+        .filter(|f| f.landing == 0)
+        .map_or(1.0, |f| f.pee_drop) as f32;
+    let splash = pbd_core::intro::PEE_SPLASH_M as f32;
     for (Trickle(i), mut t, mut vis) in trickles.iter_mut() {
         set(&mut vis, go > 0.0);
         let k = ((*i as f64 / 16.0) + v * 1.6).rem_euclid(1.0) as f32;
         t.translation = in_kit(Vec3::new(
             spot.x + (*i as f32).sin() * 0.02,
-            spot.y + 0.8 + k * 0.35 - k * k * 2.2,
-            spot.z - 0.25 - k * 1.3,
+            spot.y + 0.8 + k * 0.35 - k * k * (1.15 + drop),
+            spot.z - 0.25 - k * (splash - 0.25),
         ));
     }
     for (Ripple(i), mut t, mut vis, material) in ripples.iter_mut() {
         set(&mut vis, go > 0.0);
         let k = (v * 0.7 + *i as f64 * 0.5).rem_euclid(1.0) as f32;
-        t.translation = in_kit(Vec3::new(spot.x, -0.97, spot.z - 1.55));
+        t.translation = in_kit(Vec3::new(spot.x, spot.y - drop + 0.03, spot.z - splash));
         t.rotation = kit_turn * Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2);
         t.scale = Vec3::splat(0.15 + k * 0.9);
         if let Some(m) = materials.get_mut(&material.0) {

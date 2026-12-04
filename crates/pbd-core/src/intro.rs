@@ -569,18 +569,21 @@ impl Landing {
         Some(self.lifted(turn, cfg, None))
     }
 
-    /// Sequoia's pee break on a stream's bank (design 29): the turn that
-    /// puts Quo's spot (`spot`, the kit's frame) on the bank of one of the
-    /// world's real rivers (`crate::rivers`, the drainage its ground is
-    /// carved by and its water stands in, not the noise channel), a metre
-    /// back from the water's edge, with the kit's ahead (its -z, the way the
-    /// camera looks past him) square across the stream, so the stream runs
-    /// across the frame in front of him. Of the reaches whose turn puts the
-    /// star within 30 degrees of `sun`, the best: dry land under him and
-    /// behind him, the water where the trickle lands, a stream 2 to 10 m
-    /// wide whose water lies a little under the bank, few trees on the bank
-    /// and under the camera, land under the saucer's run, the time of day
-    /// moved least. `None` for a world with no rivers, or none that fits.
+    /// Sequoia's pee break at the water's edge (design 29, design 42): the
+    /// turn that stands Quo's spot (`spot`, the kit's frame) on a bank of
+    /// one of the world's real rivers (`crate::rivers`) or on a sea beach,
+    /// with the kit's ahead (its -z, the way the camera looks past him)
+    /// out over the water, square to its edge or up to 40 degrees off it.
+    /// Every candidate is checked on what the game draws there
+    /// ([`drawn_at`]: the finest cell each point falls in, its ground's top
+    /// and the river's or the sea's water over it): Quo's cell dry land,
+    /// the cells behind him dry, the cell his trickle lands in
+    /// ([`PEE_SPLASH_M`] ahead) water at his feet or up to [`PEE_DROP_M`] under them, and water
+    /// across the frame in front of him. Of those whose turn puts the star
+    /// within [`PEE_TILT_DEG`] of `sun`, the best: the time of day moved
+    /// least, the most water in front, few trees on the bank and under the
+    /// camera, low ground under the saucer. `None` only for a world with no
+    /// water in reach. The lift stands his feet on his cell's drawn top.
     pub fn pee_frame(
         &self,
         star: DVec3,
@@ -589,8 +592,6 @@ impl Landing {
         spot: DVec3,
     ) -> Option<(DQuat, f64)> {
         use crate::planet_gen::{Biome, biome_at, surface_altitude};
-        let settings = cfg.rivers.as_ref()?;
-        let map = crate::rivers::map(cfg, settings);
         let r = f64::from(cfg.radius_m);
         let a = (star - self.center).normalize();
         let b = sun.normalize();
@@ -601,153 +602,222 @@ impl Landing {
         let star_from_spot = a.angle_between(s0);
         let step = |d: DVec3, t: DVec3, m: f64| (d * r + t * m).normalize();
         let tangent = |d: DVec3, t: DVec3| (t - d * t.dot(d)).normalize_or_zero();
-        let wet = |d: DVec3| crate::rivers::floods(cfg, d.as_vec3());
         let alt = |d: DVec3| f64::from(surface_altitude(cfg, d.as_vec3()));
-        let sea = f64::from(cfg.sea_level_m);
-        let across = |d: DVec3| crate::rivers::at(cfg, d.as_vec3()).map(|h| h.across_m);
-        // The candidates, cheap first: a point on a reach's line, the way out
-        // to one bank, and the turn that stands Quo there looking back across.
-        // (the error, the line's point, the way out to the bank, the half width, the yaw)
-        let mut found: Vec<(f64, DVec3, DVec3, f32, f64)> = Vec::new();
+        let drawn = |d: DVec3| {
+            let (g, w) = drawn_at(cfg, d.as_vec3());
+            (f64::from(g), w.map(f64::from))
+        };
         let turn_at = |bank: DVec3, out: DVec3, yaw: f64| {
             let ahead = DQuat::from_axis_angle(bank, yaw) * tangent(bank, -out);
             DQuat::from_mat3(&(frame(bank, ahead) * sys_t)).normalize()
         };
-        for k in map.rivers() {
-            let Some(down) = map.down(k) else {
-                continue;
-            };
-            let hw = map.half_width(k);
-            if !(1.0..=6.0).contains(&hw) {
-                continue;
+        // The candidates: a point at the water's edge, the way out over the
+        // water, the yaw that puts the star nearest the sun and its cost.
+        // (the cost, the edge's point, the way out, the yaw, a river's half width)
+        let mut found: Vec<(f64, DVec3, DVec3, f64, Option<f32>)> = Vec::new();
+        let mut push = |line: DVec3, out: DVec3, hw: Option<f32>| {
+            let best = [0.0_f64, 10.0, -10.0, 20.0, -20.0, 30.0, -30.0, 40.0, -40.0]
+                .into_iter()
+                .map(|y| {
+                    let err = (turn_at(line, out, y.to_radians()) * a)
+                        .angle_between(b)
+                        .to_degrees();
+                    (err + y.abs() * 0.25, err, y)
+                })
+                .min_by(|x, y| x.0.total_cmp(&y.0));
+            if let Some((cost, err, yaw)) = best
+                && err <= PEE_TILT_DEG
+            {
+                found.push((cost, line, out, yaw.to_radians(), hw));
             }
-            let (c0, ..) = map.describe(k);
-            let (c1, ..) = map.describe(down);
-            let (c0, c1) = (c0.as_dvec3(), c1.as_dvec3());
-            // along the reach every 10 m: its bends turn its banks every way
-            let n = ((c0.angle_between(c1) * r / 10.0).ceil() as usize).max(1);
-            for i in 0..n {
-                let p = c0.lerp(c1, (i as f64 + 0.5) / n as f64).normalize();
-                // the sun's angle from the spot is kept by every turn's twist
-                if (star_from_spot - b.angle_between(p)).abs() > PEE_TILT_DEG.to_radians() {
-                    continue;
-                }
-                let Some(here) = crate::rivers::at(cfg, p.as_vec3()) else {
+        };
+        let within =
+            |p: DVec3| (star_from_spot - b.angle_between(p)).abs() <= PEE_TILT_DEG.to_radians();
+        // A river's reaches, every 10 m along each: its line, out to either bank.
+        if let Some(settings) = cfg.rivers.as_ref() {
+            let map = crate::rivers::map(cfg, settings);
+            let across = |d: DVec3| crate::rivers::at(cfg, d.as_vec3()).map(|h| h.across_m);
+            for k in map.rivers() {
+                let Some(down) = map.down(k) else {
                     continue;
                 };
-                let flow = tangent(p, here.upstream.as_dvec3());
-                if flow == DVec3::ZERO {
+                let hw = map.half_width(k);
+                if !(1.0..=6.0).contains(&hw) {
                     continue;
                 }
-                let side = flow.cross(p).normalize();
-                let m = f64::from(here.across_m);
-                let line = [step(p, side, m), step(p, side, -m)]
-                    .into_iter()
-                    .filter_map(|q| across(q).map(|x| (x, q)))
-                    .min_by(|x, y| x.0.total_cmp(&y.0));
-                let Some((miss, line)) = line else {
-                    continue;
-                };
-                if miss > 1.0 {
-                    continue;
-                }
-                for sgn in [1.0, -1.0] {
-                    let out = tangent(line, side * sgn);
-                    let bank = step(line, out, f64::from(here.half_width_m) + 1.0);
-                    // square across the stream, or up to 40 degrees off it
-                    let best_yaw = [0.0_f64, 10.0, -10.0, 20.0, -20.0, 30.0, -30.0, 40.0, -40.0]
+                let (c0, ..) = map.describe(k);
+                let (c1, ..) = map.describe(down);
+                let (c0, c1) = (c0.as_dvec3(), c1.as_dvec3());
+                let n = ((c0.angle_between(c1) * r / 10.0).ceil() as usize).max(1);
+                for i in 0..n {
+                    let p = c0.lerp(c1, (i as f64 + 0.5) / n as f64).normalize();
+                    if !within(p) {
+                        continue;
+                    }
+                    let Some(here) = crate::rivers::at(cfg, p.as_vec3()) else {
+                        continue;
+                    };
+                    let flow = tangent(p, here.upstream.as_dvec3());
+                    if flow == DVec3::ZERO {
+                        continue;
+                    }
+                    let side = flow.cross(p).normalize();
+                    let m = f64::from(here.across_m);
+                    let line = [step(p, side, m), step(p, side, -m)]
                         .into_iter()
-                        .map(|y| {
-                            let err = (turn_at(bank, out, y.to_radians()) * a)
-                                .angle_between(b)
-                                .to_degrees();
-                            (err + y.abs() * 0.25, err, y)
-                        })
+                        .filter_map(|q| across(q).map(|x| (x, q)))
                         .min_by(|x, y| x.0.total_cmp(&y.0));
-                    if let Some((cost, err, yaw)) = best_yaw
-                        && err <= PEE_TILT_DEG
-                    {
-                        found.push((cost, line, out, here.half_width_m, yaw.to_radians()));
+                    let Some((miss, line)) = line else {
+                        continue;
+                    };
+                    if miss > 1.0 || !crate::rivers::floods(cfg, line.as_vec3()) {
+                        continue;
+                    }
+                    for sgn in [1.0, -1.0] {
+                        push(line, tangent(line, side * sgn), Some(here.half_width_m));
                     }
                 }
             }
         }
-        found.sort_by(|x, y| x.0.total_cmp(&y.0));
-        let mut best: Option<(f64, DQuat)> = None;
-        for (err, line, out, hw, yaw) in found.into_iter().take(800) {
-            if !wet(line) {
+        // The sea's shore: round circles about the sun where the star keeps
+        // its angle to the spot, nearest first, every 25 m, wherever the
+        // ground crosses the sea's level; out is down the ground's slope.
+        let sea = f64::from(cfg.sea_level_m);
+        let e1 = b.any_orthonormal_vector();
+        let e2 = b.cross(e1);
+        let slope_out = |p: DVec3| {
+            let u = p.any_orthonormal_vector();
+            let v = p.cross(u);
+            let down = (0..8)
+                .map(|k| {
+                    let t = f64::from(k) * std::f64::consts::TAU / 8.0;
+                    let dir = u * t.cos() + v * t.sin();
+                    dir * -(alt(step(p, dir, 8.0)) - sea)
+                })
+                .sum::<DVec3>();
+            tangent(p, down)
+        };
+        let mut shores = 0;
+        for o in [
+            0.0, 4.0, -4.0, 8.0, -8.0, 12.0, -12.0, 16.0, -16.0, 20.0, -20.0,
+        ] {
+            let th = star_from_spot + f64::to_radians(o);
+            if !(0.01..std::f64::consts::PI - 0.01).contains(&th) {
                 continue;
             }
-            // the water's edge, out from the line until the ground is dry
-            let Some(edge) = (0..40)
-                .map(|i| f64::from(hw) * 0.5 + 0.25 * f64::from(i))
-                .find(|&m| !wet(step(line, out, m)))
-            else {
+            let n = ((std::f64::consts::TAU * r * th.sin()) / 25.0).ceil() as usize;
+            let at = |i: usize| {
+                let f = std::f64::consts::TAU * i as f64 / n as f64;
+                (b * th.cos() + (e1 * f.cos() + e2 * f.sin()) * th.sin()).normalize()
+            };
+            let mut last = alt(at(0)) >= sea;
+            for i in 1..=n {
+                let p = at(i % n);
+                let land = alt(p) >= sea;
+                if land != last {
+                    // out from the water to the land, as a river's line to its bank
+                    let out = -slope_out(p);
+                    if out != DVec3::ZERO {
+                        push(p, out, None);
+                        shores += 1;
+                    }
+                }
+                last = land;
+            }
+            if shores >= 200 {
+                break;
+            }
+        }
+        found.sort_by(|x, y| x.0.total_cmp(&y.0));
+        let mut best: Option<(f64, DQuat, f64)> = None;
+        for (err, line, out, yaw, hw) in found.into_iter().take(1200) {
+            // Quo out along the way out from the edge's point to the last
+            // dry cell, with his trickle in the water's cell
+            let start = if hw.is_some() { 0.0 } else { -6.0 };
+            let Some((turn, ground, top)) = (0..96).find_map(|i| {
+                let bank = step(line, out, start + 0.25 * f64::from(i));
+                let turn = turn_at(bank, out, yaw);
+                let at = |x: f64, z: f64| {
+                    (turn * (self.kit_point(spot.x + x, 0.0, spot.z + z) - self.center)).normalize()
+                };
+                let (ground, wet) = drawn(at(0.0, 0.0));
+                let (_, top) = drawn(at(0.0, -PEE_SPLASH_M));
+                (wet.is_none() && ground >= sea).then_some((turn, ground, top?))
+            }) else {
                 continue;
             };
-            if !(1.0..=6.0).contains(&edge) {
-                continue;
-            }
-            let bank = step(line, out, edge + 0.8);
-            let turn = turn_at(bank, out, yaw);
             let at = |x: f64, z: f64| {
                 (turn * (self.kit_point(spot.x + x, 0.0, spot.z + z) - self.center)).normalize()
             };
-            let ground = alt(at(0.0, 0.0));
-            // dry land under him and behind him
+            if crate::settlement::ground::top(cfg, at(0.0, 0.0).as_vec3()).is_some() {
+                continue;
+            }
+            // the water at his feet or a little under them, where the
+            // trickle ends
+            let drop = ground - top;
+            if !(-0.01..=PEE_DROP_M).contains(&drop) {
+                continue;
+            }
+            // dry behind him
             let dry = [-1.5, 0.0, 1.5]
                 .into_iter()
-                .flat_map(|x| [-0.4, 0.0, 1.5, 3.0].map(|z| at(x, z)))
-                .all(|d| !wet(d) && alt(d) > sea + 0.3);
+                .flat_map(|x| [1.5, 3.0].map(|z| at(x, z)))
+                .all(|d| drawn(d).1.is_none());
             if !dry {
                 continue;
             }
-            // the trickle lands in the water (`intro_worlds`: 1.55 m ahead)
-            let splash = at(0.0, -1.55);
-            let Some(top) = crate::rivers::flood_top(cfg, splash.as_vec3()) else {
-                continue;
-            };
-            // the camera's ground under it, 6.5 m behind him and 8 m up
-            if alt(at(1.5, 6.5)) > ground + 5.0 {
+            // water across the frame in front of him
+            let ahead = [
+                (0.0, -3.0),
+                (-1.5, -3.0),
+                (1.5, -3.0),
+                (0.0, -4.5),
+                (0.0, -6.0),
+            ]
+            .into_iter()
+            .filter(|&(x, z)| drawn(at(x, z)).1.is_some())
+            .count();
+            if ahead < 2 {
                 continue;
             }
-            // land under the saucer's run, not the sea
+            // the camera's ground under it, 6.5 m behind him and 8 m up
+            if drawn(at(1.5, 6.5)).0 > ground + 5.0 {
+                continue;
+            }
+            // the ground under the saucer's run, low under the flight
             let half = self.length_m * 0.5 + 40.0;
-            let run: Vec<f64> = (0..=24)
+            let high = (0..=24)
                 .map(|i| {
                     alt(at(
                         -spot.x - half + 2.0 * half * f64::from(i) / 24.0,
                         -spot.z,
                     ))
+                    .max(sea)
                 })
-                .collect();
-            if run.iter().any(|&h| h < 0.5) {
-                continue;
-            }
-            let high = run.iter().copied().fold(f64::MIN, f64::max) - ground;
+                .fold(f64::MIN, f64::max)
+                - ground;
             let trees = [at(0.0, 0.0), at(0.0, 3.0), at(1.5, 6.5)]
                 .into_iter()
                 .map(|d| {
                     let h = surface_altitude(cfg, d.as_vec3());
                     let biome = biome_at(cfg, d.as_vec3(), h);
                     if biome == Biome::Ocean {
-                        255.0
+                        0.0
                     } else {
                         f64::from(cfg.trees.density[biome as usize])
                     }
                 })
                 .sum::<f64>();
-            let drop = ground - f64::from(top);
-            let score = -err * 1.5
+            let score = -err * 1.5 + ahead as f64 * 4.0
                 - trees / 256.0 * 40.0
-                - (drop - 1.0).abs() * 6.0
-                - (f64::from(hw) - 2.5).abs() * 2.0
+                - hw.map_or(0.0, |hw| (f64::from(hw) - 2.5).abs() * 2.0)
+                - (drop - 1.0).abs() * 3.0
                 - (high - (self.over_m - 18.0)).max(0.0) * 10.0;
-            if best.is_none_or(|(s, _)| score > s) {
-                best = Some((score, turn));
+            if best.is_none_or(|(s, ..)| score > s) {
+                best = Some((score, turn, ground));
             }
         }
-        best.map(|(_, turn)| self.lifted(turn, cfg, Some(spot)))
+        best.map(|(_, turn, ground)| (turn, ground - spot.y))
     }
 
     /// The run brought over a sight (design 29): the turn that puts the
@@ -910,6 +980,53 @@ pub const SIGHT_UP_M: f64 = 16.0;
 /// How far the pee break may move Sequoia's time of day to find a stream
 /// bank, degrees (design 29): rivers are few on an archipelago.
 pub const PEE_TILT_DEG: f64 = 45.0;
+
+/// How far ahead of Quo's spot his trickle lands, m (`intro_worlds`'s drops
+/// and rings, the kit's -z): the point [`Landing::pee_frame`] holds in water.
+pub const PEE_SPLASH_M: f64 = 1.55;
+
+/// The most the water may lie under Quo's feet at the pee break, m (design
+/// 42): his cell's top over the water's surface where the trickle lands, 0
+/// on a beach level with the sea, 1 on a bank a layer over the water.
+pub const PEE_DROP_M: f64 = 2.0;
+
+/// How far the water lies under Quo's feet at the pee break, m (design 42):
+/// his cell's drawn top less the water's surface in his trickle's cell,
+/// for the frame `turn` [`Landing::pee_frame`] gave. What the trickle
+/// falls and its rings float at; `None` if no water is drawn there.
+pub fn pee_drop(
+    landing: &Landing,
+    turn: DQuat,
+    cfg: &crate::planet_gen::TerrainConfig,
+    spot: DVec3,
+) -> Option<f64> {
+    let at = |z: f64| {
+        (turn * (landing.kit_point(spot.x, 0.0, spot.z + z) - landing.center))
+            .normalize()
+            .as_vec3()
+    };
+    let (ground, _) = drawn_at(cfg, at(0.0));
+    let (_, top) = drawn_at(cfg, at(-PEE_SPLASH_M));
+    top.map(|t| f64::from(ground - t))
+}
+
+/// What the game draws where `d` falls (design 42): the finest cell it falls
+/// in ([`crate::cell_key::nearest`], the point that column is generated
+/// at), its ground's top (`column::surface_m`, a town's terrace included)
+/// and the water's surface over it, if any: a river's
+/// ([`crate::rivers::flood_top`], the sources the column tier is filled
+/// with) or the sea's, which stands in every layer from the ground's top up
+/// to sea level. Metres over the radius.
+pub fn drawn_at(cfg: &crate::planet_gen::TerrainConfig, d: glam::Vec3) -> (f32, Option<f32>) {
+    let cell = crate::cell_key::direction(crate::cell_key::nearest(d, cfg.finest_level));
+    let ground = crate::column::surface_m(cfg, cell);
+    if crate::settlement::ground::top(cfg, cell).is_some() {
+        return (ground, None);
+    }
+    let water = crate::rivers::flood_top(cfg, cell)
+        .or((ground < cfg.sea_level_m).then_some(cfg.sea_level_m));
+    (ground, water)
+}
 
 /// The landing frame (M41's `frameOf`): up faces the way in (`din` is the
 /// way the saucer travels in), leaning a little sideways; `t` leans the way
@@ -2440,48 +2557,90 @@ mod tests {
         }
     }
 
-    /// Sequoia's pee break is on a real stream's bank (design 29): dry
-    /// ground under Quo, and the stream's water where his trickle lands,
-    /// inside a river of the world's own drainage, for any time of day.
+    /// Sequoia's pee break is at the water's edge (design 29, design 42),
+    /// checked on what the game draws (`drawn_at`, the finest cell each
+    /// point falls in): his cell dry land with his feet on its top, the
+    /// cells behind him dry, his trickle's cell water at most
+    /// two metres under his feet, water in front of him, at every time of day. The sun the
+    /// take of 2026-12-03 found no stream for (design 42) is one of them.
     #[test]
-    fn the_pee_break_is_on_a_stream_bank() {
+    fn the_pee_break_is_at_the_waters_edge() {
         let v = voyage();
         let l = &v.landings[0];
         let cfg = crate::planet_gen::TerrainConfig::for_generator(l.generator).unwrap();
-        for sun in [
-            DVec3::new(0.3, 0.5, -0.8),
-            DVec3::new(-0.9, 0.1, 0.2),
-            DVec3::new(0.0, 0.2, 1.0),
-        ] {
+        let star = (v.bodies[l.star].center - l.center).normalize();
+        let mut suns = vec![DVec3::new(-0.764, 0.347, 0.544)];
+        for i in 0..12 {
+            for j in 0..6 {
+                let th = f64::from(i) * 30f64.to_radians();
+                let ph = (f64::from(j) * 30.0 - 75.0).to_radians();
+                suns.push(DVec3::new(
+                    th.cos() * ph.cos(),
+                    ph.sin(),
+                    th.sin() * ph.cos(),
+                ));
+            }
+        }
+        let (mut rivers, mut slowest) = (0, 0.0_f64);
+        for sun in suns {
+            let sun = sun.normalize();
             let began = std::time::Instant::now();
-            let (turn, _) = l
-                .pee_frame(v.bodies[l.star].center, sun.normalize(), &cfg, v.spot)
-                .expect("a stream bank");
-            let at = |z: f64| {
-                (turn * (l.kit_point(v.spot.x, 0.0, v.spot.z + z) - l.center))
+            let (turn, lift) = l
+                .pee_frame(v.bodies[l.star].center, sun, &cfg, v.spot)
+                .unwrap_or_else(|| panic!("no water's edge for the sun at {sun:.3}"));
+            slowest = slowest.max(began.elapsed().as_secs_f64());
+            let at = |x: f64, z: f64| {
+                (turn * (l.kit_point(v.spot.x + x, 0.0, v.spot.z + z) - l.center))
                     .normalize()
                     .as_vec3()
             };
-            let star = (v.bodies[l.star].center - l.center).normalize();
+            assert!((turn * star).angle_between(sun) <= (PEE_TILT_DEG + 0.5).to_radians());
+            let (ground, wet) = drawn_at(&cfg, at(0.0, 0.0));
+            assert!(wet.is_none(), "{sun:.3}: dry under him");
+            assert!(ground >= cfg.sea_level_m, "{sun:.3}: over the sea");
             assert!(
-                (turn * star).angle_between(sun.normalize()) <= (PEE_TILT_DEG + 0.5).to_radians()
+                (lift + v.spot.y - f64::from(ground)).abs() < 1e-6,
+                "{sun:.3}: his feet on his cell's top"
             );
+            for x in [-1.5, 0.0, 1.5] {
+                for z in [1.5, 3.0] {
+                    assert!(drawn_at(&cfg, at(x, z)).1.is_none(), "{sun:.3}: dry behind");
+                }
+            }
+            let splash = at(0.0, -PEE_SPLASH_M);
+            let top = drawn_at(&cfg, splash)
+                .1
+                .unwrap_or_else(|| panic!("{sun:.3}: the trickle lands on dry ground"));
             assert!(
-                !crate::planet_gen::fresh_water_at(&cfg, at(0.0)),
-                "dry under him"
+                (0.0..=PEE_DROP_M as f32).contains(&(ground - top))
+                    && pee_drop(l, turn, &cfg, v.spot) == Some(f64::from(ground - top)),
+                "{sun:.3}: the water {} m under him",
+                ground - top
             );
-            assert!(crate::planet_gen::surface_altitude(&cfg, at(0.0)) > cfg.sea_level_m);
-            let splash = at(-1.55);
-            assert!(crate::rivers::floods(&cfg, splash), "the water ahead");
-            let here = crate::rivers::at(&cfg, splash).expect("a river");
-            assert!(here.across_m < here.half_width_m + 4.0, "in the stream");
+            let ahead = [
+                (0.0, -3.0),
+                (-1.5, -3.0),
+                (1.5, -3.0),
+                (0.0, -4.5),
+                (0.0, -6.0),
+            ]
+            .into_iter()
+            .filter(|&(x, z)| drawn_at(&cfg, at(x, z)).1.is_some())
+            .count();
+            assert!(ahead >= 2, "{sun:.3}: water in front of him");
+            let river = crate::rivers::flood_top(&cfg, splash).is_some();
+            rivers += usize::from(river);
             eprintln!(
-                "bank: {:.1} m up, stream {:.1} m wide, in {:.0} ms",
-                crate::planet_gen::surface_altitude(&cfg, at(0.0)),
-                2.0 * here.half_width_m,
+                "{sun:.3}: {} {:.0} m up, {ahead} of 5 ahead wet, in {:.0} ms",
+                if river { "river bank" } else { "beach" },
+                ground,
                 began.elapsed().as_secs_f64() * 1e3
             );
         }
+        eprintln!(
+            "{rivers} river banks of 73, slowest {:.0} ms",
+            slowest * 1e3
+        );
     }
 
     /// Necromoria's run passes over its densest ruins and Solaria's over a
