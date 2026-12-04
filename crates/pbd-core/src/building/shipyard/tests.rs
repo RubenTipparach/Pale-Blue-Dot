@@ -499,6 +499,43 @@ fn a_finished_yard_cuts_its_floor_walls_rails_and_props() {
     );
 }
 
+/// No dock wall's top lies in the coping ground's plane: the ground's top
+/// is the bottom of the coping layer, and a wall top flush with it
+/// z-fights where the wall reaches back into the coping (the owner's "z
+/// fighting" at the yard, 2026-12-04). It stands `FLOOR_LIFT_M` over it.
+#[test]
+fn dock_wall_tops_clear_the_coping_ground() {
+    use crate::building::cut::{FLOOR_LIFT_M, cut};
+    let (patch, pieces) = the_pieces(0);
+    let cells = Cells::new(&patch);
+    let kits = crate::building::tests::kits();
+    let p = preset();
+    let mut tops = 0;
+    // Each wall cut in its own cell's frame, so the frame's plane is the
+    // ground's tangent there and the heights compare straight.
+    for wall in pieces.iter().filter(|q| part(q) == Part::DockWall) {
+        let Shape::Yard { cell, layer, .. } = wall.shape else {
+            unreachable!()
+        };
+        let ground_r = 300.0
+            + crate::column::layer_altitude((layer + p.basin_layers + p.coping_layers) as usize);
+        let c = cut(&cells, cell, &[wall], &kits, &|_| 2.0, 300.0).unwrap();
+        let stone = &c.meshes["stone"];
+        for (v, n) in stone.positions.iter().zip(&stone.normals) {
+            let (v, n) = (glam::Vec3::from(*v), glam::Vec3::from(*n));
+            let over = v.length() - ground_r;
+            if n.dot(v.normalize()) > 0.99 && over.abs() < 0.5 {
+                tops += 1;
+                assert!(
+                    over > FLOOR_LIFT_M * 0.5,
+                    "a wall top {over} m from the coping ground"
+                );
+            }
+        }
+    }
+    assert!(tops > 0, "the walls' tops were found");
+}
+
 /// The last crane rail on each long coping stops at the coping's edge: no
 /// rail out over the mouth (the coordinator, 2026-12-03, from the Yards
 /// mockup: it ran on to the mouth cell's middle).

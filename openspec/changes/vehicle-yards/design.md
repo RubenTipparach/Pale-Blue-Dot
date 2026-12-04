@@ -1815,3 +1815,30 @@ was dug with the mouse.
 - **The bot** holds F at the stand with the tool `Tool::for_material` names, the
   input a player now uses, not the left button.
 
+
+## The dock wall's top z-fights the coping ground (owner, 2026-12-04)
+
+The owner, at night at their yard (`yard-cp`, about 45.915 S 3.008 E):
+"z fighting", a speckled patch of stone and dark ground where the dock
+wall meets the coping.
+
+**Cause.** The coping is dug down to its layer `top`, so the ground's
+top there is `layer_altitude(top)`, the bottom of that layer
+(`column::layer_altitude`). A dock wall (`cut_yard.rs`, design 10) is
+three stepped prisms, and the top step's top was cut at exactly the same
+height, `plan_y(cell, top)`, and reaches `WALL_BACK_M` (0.6 m), plus 0.3 m
+past each corner, back over the coping cell. Over that strip the wall's
+stone cap and the terrain's top face are one plane, up-facing both, and
+the depth test picks between them per pixel. Ruled out: the water (the
+basin's water stands at sea level, a layer under the coping), the dug
+cell's side faces (the wall's face stands 0.05 m or more in front of the
+cell edge), and a ghost drawn over the built piece (the ghost is the
+site's, and goes when the piece is built).
+
+**Fix, at the source.** The top step's top stands `FLOOR_LIFT_M` (0.03 m)
+over the coping ground: the same lift, for the same reason, as the dock
+floor's top over the basin's dug floor. The lower steps are unchanged;
+the top step is 3 cm taller, which is all that changes in the picture. No
+depth bias. Test: `shipyard::tests::dock_wall_tops_clear_the_coping_ground`
+(every up-facing wall vertex near the coping height stands over it by
+more than half the lift; it fails on the flush top).

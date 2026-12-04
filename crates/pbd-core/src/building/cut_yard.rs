@@ -101,7 +101,16 @@ impl Cutter<'_> {
                 // angle close.
                 let along = (b - a).normalize_or_zero() * 0.3;
                 for (k, step) in STEPS_M.iter().enumerate() {
-                    let (y0, y1) = (y + rise * k as f32, y + rise * (k + 1) as f32);
+                    let y0 = y + rise * k as f32;
+                    // The top step's top reaches WALL_BACK_M into the
+                    // coping, whose ground's top is exactly `y_top`: lifted
+                    // as the dock floor is, so the two faces never share a
+                    // plane and fight (the owner's "z fighting", 2026-12-04).
+                    let y1 = if k + 1 == STEPS_M.len() {
+                        y_top + FLOOR_LIFT_M
+                    } else {
+                        y + rise * (k + 1) as f32
+                    };
                     let quad = [
                         a - along - out * step,
                         b + along - out * step,
