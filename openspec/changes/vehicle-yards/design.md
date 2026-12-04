@@ -1388,4 +1388,15 @@ screenshots); how it looks and plays is the desktop session's (11.5).
     the no-look search only reads pieces within 15 m.
   - The F aim reads ground only near the eye (it was 2 ms a frame).
   - A `cargo build` beside the game made it worse in the owner's last
-    view; builds no longer run while a game is open.
+    view; builds no longer run while a game is open.- **Stutter while the yard is built (owner: "theres a lot of stutter",
+  run62).** Over the last 1500 frames: wall p50 16.8 ms, p99 341 ms, max
+  1994 ms. The spikes were all main-thread CPU.
+  - **The trigger.** Every built piece is an edit, so the light field's
+    version moved about once a second.
+  - **The cost.** On each move the town-outside bake re-checked whether its
+    five towns' light had changed (`bake_town_outsides`, "town bake kept:
+    5 towns": 125 to 528 ms). It looked up every probe's finest cell again
+    (`contact.finest_cell`) before digesting the field there.
+  - **The fix.** The probe cells are looked up once per fine set and
+    reused. The digest is the same check on the same cells, so the
+    picture is unchanged.

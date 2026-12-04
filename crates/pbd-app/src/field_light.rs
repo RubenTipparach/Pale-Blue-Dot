@@ -1357,6 +1357,10 @@ pub struct BakedField {
     /// leaves the bake as it is.
     probes: Vec<(Vec3, u16)>,
     digest: Option<u64>,
+    /// The probes' finest cells under one set (its pointer): looked up once a
+    /// set, not on every light change (the shipyard playtest: 130 ms a
+    /// change for five towns' probes, a change a second while building).
+    probe_cells: Option<(usize, Vec<(Option<usize>, u16)>)>,
 }
 
 impl BakedField {
@@ -1564,7 +1568,21 @@ fn bake_town_outsides(
         if let (BakeSource::Field(..), Some(digest)) = (want, state.digest)
             && matches!(state.baked, Some(BakeSource::Field(..)))
             && !state.probes.is_empty()
-            && probes_digest(&fine, &contact, &state.probes) == digest
+            && {
+                let set = std::sync::Arc::as_ptr(&fine.set) as usize;
+                if state.probe_cells.as_ref().is_none_or(|(s, _)| *s != set) {
+                    let at = state
+                        .probes
+                        .iter()
+                        .map(|&(dir, lo)| (contact.finest_cell(dir), lo))
+                        .collect();
+                    state.probe_cells = Some((set, at));
+                }
+                state
+                    .probe_cells
+                    .as_ref()
+                    .is_some_and(|(_, at)| fine.set.columns.light_digest(at) == digest)
+            }
         {
             state.baked = Some(want);
             state.pending = None;
@@ -1663,6 +1681,7 @@ fn bake_town_outsides(
             });
             state.digest = Some(probes_digest(&fine, &contact, &probes));
             state.probes = probes;
+            state.probe_cells = None;
             state.pending = None;
             log_bake_change(frame, false, uv_1(m), &done);
             if let Some(m) = meshes.get_mut(&mesh.0) {
