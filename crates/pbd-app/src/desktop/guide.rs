@@ -32,7 +32,7 @@ use pbd_app::config::{FarmConfig, FaunaConfig};
 use pbd_app::fish::{Body, guide_facts};
 use pbd_app::hotbar::Hotbar;
 use pbd_app::saves::WorldSave;
-use pbd_app::ui_kit::{self, KitPiece, KitText, Plaque, Set, UiKit, plaque, plaque_label};
+use pbd_app::ui_kit::{self, KitText, Plaque, Set, UiKit, plaque, plaque_label};
 use pbd_core::farming::{Climate, Crop, FarmSettings, sprouts_seed};
 use pbd_core::fauna::Origin;
 use pbd_core::inventory::Item;
@@ -124,8 +124,6 @@ const THUMB_H: f32 = 120.0;
 fn groove(parent: &mut ChildSpawnerCommands, kit: &UiKit, pane: Pane) {
     parent
         .spawn((
-            kit.nine(Set::Stone, "slider-track"),
-            KitPiece("slider-track".into()),
             Node {
                 width: px(8),
                 flex_shrink: 0.0,
@@ -137,6 +135,7 @@ fn groove(parent: &mut ChildSpawnerCommands, kit: &UiKit, pane: Pane) {
             GuideTrack(pane),
         ))
         .with_children(|groove| {
+            groove.spawn(ui_kit::on_end(kit, Set::Stone, "slider-track"));
             groove.spawn((
                 kit.whole(Set::Oak, "slider-knob"),
                 Node {

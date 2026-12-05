@@ -1975,6 +1975,10 @@ fn spawn_saves(commands: &mut Commands, kit: &UiKit) {
                                 Node {
                                     flex_direction: FlexDirection::Column,
                                     flex_grow: 1.0,
+                                    // Shrinks to leave the groove its room
+                                    // inside the frame, however wide a row.
+                                    flex_basis: px(0),
+                                    min_width: px(0),
                                     row_gap: px(3),
                                     max_height: px(WORLDS_LIST_HEIGHT),
                                     overflow: Overflow::scroll_y(),
@@ -1986,8 +1990,6 @@ fn spawn_saves(commands: &mut Commands, kit: &UiKit) {
                                 SaveList,
                             ));
                             well.spawn((
-                                kit.nine(Set::Stone, "slider-track"),
-                                KitPiece("slider-track".into()),
                                 Node {
                                     width: px(8),
                                     flex_shrink: 0.0,
@@ -1999,6 +2001,7 @@ fn spawn_saves(commands: &mut Commands, kit: &UiKit) {
                                 WorldsTrack,
                             ))
                             .with_children(|groove| {
+                                groove.spawn(ui_kit::on_end(kit, Set::Stone, "slider-track"));
                                 groove.spawn((
                                     kit.whole(Set::Oak, "slider-knob"),
                                     Node {
@@ -2061,6 +2064,14 @@ fn draw_order(slots: &[Slot], playing: Option<&String>) -> Vec<usize> {
     open.into_iter()
         .chain((0..slots.len()).filter(|row| Some(*row) != open))
         .collect()
+}
+
+/// Whether another world in the list has `row`'s name.
+fn shares_name(slots: &[Slot], row: usize) -> bool {
+    slots
+        .iter()
+        .enumerate()
+        .any(|(other, slot)| other != row && slot.file.name == slots[row].file.name)
 }
 
 /// Draw the list. Rebuilt rather than updated, because the list changes SHAPE
@@ -2242,6 +2253,12 @@ pub fn rebuild_saves(
                             .with_children(|under| {
                                 under.spawn(note(since(slot.file.played_unix_s), ui_kit::TEXT_DIM));
                                 under.spawn(note(mode.name().into(), ui_kit::TEXT_DIM));
+                                // Two worlds of one name (a copied save
+                                // keeps the name it was saved under) are
+                                // told apart by their folders.
+                                if shares_name(&index.slots, row) {
+                                    under.spawn(note(slot.id.clone(), ui_kit::TEXT_DIM));
+                                }
                             });
                     });
                     if here {

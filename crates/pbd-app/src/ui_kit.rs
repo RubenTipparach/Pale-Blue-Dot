@@ -814,6 +814,72 @@ pub fn follow_window(
 #[derive(Component, Clone, Debug)]
 pub struct KitPiece(pub String);
 
+/// A lying kit piece stood on end (`ui-cleanup` design 12): drawn as a
+/// child of an upright node, laid out as long as its parent is tall and
+/// turned a quarter round its middle, so its own end caps cap the top and
+/// bottom. A lying piece drawn straight into a tall node showed its long
+/// side stretched into a flat box, and [`hold_slice_minimums`] widened the
+/// node to the piece's length.
+#[derive(Component, Clone, Debug)]
+pub struct OnEnd;
+
+/// `set`'s lying 9-slice `piece` on end, filling its parent: spawn it as
+/// the parent's first child, so the parent's other children draw over it.
+pub fn on_end(kit: &UiKit, set: Set, piece: &str) -> impl Bundle {
+    (
+        kit.nine(set, piece),
+        KitPiece(set.key(piece)),
+        Node {
+            position_type: PositionType::Absolute,
+            ..default()
+        },
+        UiTransform {
+            rotation: Rot2::degrees(90.0),
+            ..default()
+        },
+        OnEnd,
+    )
+}
+
+/// Where a piece on end sits in a parent `size` (native px): its layout box
+/// (left, top, width, height) before the quarter turn, centred on the
+/// parent's, so after the turn it covers the parent exactly.
+pub fn on_end_box(size: Vec2) -> (f32, f32, f32, f32) {
+    (
+        (size.x - size.y) / 2.0,
+        (size.y - size.x) / 2.0,
+        size.y,
+        size.x,
+    )
+}
+
+/// Keep every piece on end the length of its parent.
+pub fn stand_on_end(
+    parents: Query<&ComputedNode>,
+    mut ends: Query<(&ChildOf, &mut Node), With<OnEnd>>,
+) {
+    for (parent, mut node) in &mut ends {
+        let Ok(computed) = parents.get(parent.parent()) else {
+            continue;
+        };
+        let (left, top, width, height) =
+            on_end_box(computed.size() * computed.inverse_scale_factor());
+        let want = (px(left), px(top), px(width), px(height));
+        if (node.left, node.top, node.width, node.height) != want
+            || node.min_width != Val::Auto
+            || node.min_height != Val::Auto
+        {
+            node.left = want.0;
+            node.top = want.1;
+            node.width = want.2;
+            node.height = want.3;
+            // A short parent holds no minimum of the lying piece's length.
+            node.min_width = Val::Auto;
+            node.min_height = Val::Auto;
+        }
+    }
+}
+
 /// A key's stone glyph (owner, 2026-11-16: "make some stone button glyphs
 /// ... to go with the controls prompt"): the kit's own stone button, 9-sliced
 /// to the key's name and with it carved in, as a stone plaque's label is.
@@ -1597,6 +1663,7 @@ impl Plugin for UiKitPlugin {
                     show_tooltip,
                     draw_kit_text,
                     hold_slice_minimums,
+                    stand_on_end,
                 )
                     .chain()
                     .before(UiSystems::Prepare)
@@ -2075,6 +2142,16 @@ mod tests {
         }
         let font = font_image(decode(&dir.join("fonts/kit-font.png")));
         assert_eq!(font.sampler, ImageSampler::nearest(), "the pixel font");
+    }
+
+    /// A lying piece stood on end in an 8 x 270 groove is laid out 270 x 8
+    /// about the groove's middle, so the quarter turn covers the groove.
+    #[test]
+    fn a_piece_on_end_covers_its_parent_after_the_turn() {
+        let (left, top, w, h) = on_end_box(Vec2::new(8.0, 270.0));
+        assert_eq!((w, h), (270.0, 8.0));
+        assert_eq!(left + w / 2.0, 4.0, "centred across");
+        assert_eq!(top + h / 2.0, 135.0, "centred down");
     }
 
     /// A window grown a step re-bakes the kit, and every 9-slice of it takes

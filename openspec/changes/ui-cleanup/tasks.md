@@ -243,3 +243,12 @@ after screenshots goes with the after shots alone.
 ## 12. The close on the corner (design 12)
 
 - [x] 12.1 `close_corner` stands the X on the frame's top-right corner, `CLOSE_OUT` past its edges; the pack test pins it.
+
+## 13. Scroll grooves on end (design 13)
+
+- [x] 13.1 `ui_kit::on_end` / `stand_on_end`: a lying piece stood on end in its parent; `on_end_box` is tested.
+- [x] 13.2 The worlds list, the guide's panes and `scroll_list::bar` draw their groove on end; the worlds list shrinks to leave it room.
+- [x] 13.3 A world whose name another shares shows its folder.
+- [ ] 13.4 The pump house's gauge, with its rework (`vehicle-yards` 17).
+- [ ] 13.5 A sliced grip piece, so the grip's length can follow the shown share.
+- [ ] 13.6 For the desktop session's screenshots: the worlds list with more than ten worlds.
