@@ -739,3 +739,16 @@ now." Written up in the design before code.
   game and Main menu were not clicked through in the game (no pointer
   driving); the arming from the title and the abandon are App tests.
 - [ ] 59.7 The owner's look at it.
+
+## 60. A colourful warp between the worlds (design 60)
+
+- [ ] 60.1 The warp table: strength (jump and cruise tiers, blurred),
+  bloom, the field's phase, streak length; unit tests for continuity.
+- [ ] 60.2 Streaks that stream in the travel frame, coloured from the
+  destination's palette, with a soft painted glow.
+- [ ] 60.3 The tunnel wash, the glow ahead, the entry bloom.
+- [ ] 60.4 The warp's light on the far saucer's hull.
+- [ ] 60.5 fmt, clippy, `openspec validate --all`; the frame cost on a
+  jump before and after in one sitting.
+- [ ] 60.6 Before and after stills of each leg; one clip of a leg.
+- [ ] 60.7 The owner's look at it.

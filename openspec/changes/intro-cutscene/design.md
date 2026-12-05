@@ -6291,6 +6291,115 @@ also needs Fire and is a trunk leaf.
       `opening-after-skip.jpg`). The hint sits over the dialog bar's right
       end whether a line is up or not, so it never covers the words.
 
+60. **A colourful warp between the worlds (owner, 2026-12-05, after take
+    6: "If you can touch up the warp segments for the ship to something
+    more colorful and pretty that would be nice").** Written before the
+    code.
+    - *Today, looked at frame by frame* (take 6, and the voyage's own
+      speeds printed off `Voyage::ship_at` at 0.5 s steps; times are the
+      cutscene's clock, the voyage's plus 33 s):
+      - Two kinds of space leg. **The jumps between systems** (105.6 to
+        117.5 to Necromoria, 140.3 to 152 to Metropoline, 174.7 to 186.5
+        to Solaria): the speed climbs from 10^3 to 10^16.7 m/s and back,
+        and the dust (`intro_worlds`, 160 white boxes 0.25 m thick, up to
+        220 m long, one shared additive material) is drawn while the speed
+        is past 10^4.7. **The cruises inside a system** (59 to 66 out to
+        Sequoia, 102 to 105.5 out of it, 137 to 140.5, 171 to 175, 217 to
+        222 out of the others): 10^3 to 10^4.1 m/s, between three and
+        twelve radii off the nearest body; nothing is drawn there but the
+        stars, the saucer and a distant world: the near-black stretches.
+      - *Entry*: the dust's opacity is the speed's log from 4.7 to 5.9,
+        crossed in about half a second, so the lines are simply there at
+        full length (106.3 s: nothing; 106.8 s: 220 m lines).
+      - *Cruise*: past 10^5 m/s the camera moves more than the field's
+        600 m in a frame, so each frame's streaks are a fresh random set:
+        the lines flicker in place frame to frame rather than stream past
+        (four consecutive frames at 110 s share no line). White on black,
+        one width, one brightness, no colour.
+      - *Exit*: the same half second the other way.
+      - The saucer in a leg is the far copy, lit by the system's star
+        (design 53) and its hull lamp; nothing of the warp touches it.
+    - *The plan* (`desktop/intro_warp.rs`; the dust moves there from
+      `intro_worlds`). Render side only, nothing saved, nothing of the
+      route or its timing changes:
+      1. **One warp strength from the route, smoothed in time.** A table
+         built once per voyage at 1/30 s steps: the *jump* tier (the
+         speed's log from 4.6 to 7.0, so it only rises on the jumps) and a
+         faint *cruise* tier (log 3.3 to 4.0, at most 0.35, and only past
+         2.5 radii off the nearest body, none under 1.0, so it never shows
+         in a world's air or over its ground). Both are blurred in time
+         (two passes of a 0.8 s box), so entry and exit are fades of about
+         1.5 s and never a step (design 10: a fade is a moment in time),
+         read by linear interpolation. The strength is the larger of the
+         two.
+      2. **Streaks that stream, not flicker.** The field is laid in the
+         travel direction's own frame and moves along it at a *shown*
+         speed (40 m/s in a cruise up to 1,400 m/s at full jump), its
+         phase the time integral of that speed in the same table, so it
+         is a continuous function of the clock: each streak flows past the
+         saucer and out of the screen. On entry the streaks grow from
+         short dashes (4 m) to long lines (150 m) as the jump tier rises
+         and shrink back on exit: the classic stretch into the jump.
+         `dust_clear_of_eye` (design 43) still hides one through the eye.
+      3. **Colour from the leg's destination.** Each world has a
+         three-colour warp palette, in its own colours: Sequoia rust,
+         teal and pale gold; Necromoria crimson, violet and ember;
+         Metropoline amber, electric blue and warm white; Solaria green,
+         mint and gold; home (Tenebris, after the last world) blue, cyan
+         and white. A leg takes its next landing's palette, eased in over
+         2 s after the last world's run ends (when the strength is 0
+         anyway). Each streak takes one of the three by a hash, and a
+         brightness by another (0.5 to 1), so the field has depth: dim
+         streaks read as far. Six shared materials (three colours, two
+         brightnesses), not one per streak.
+      4. **Soft glow.** A streak is two crossed quads with a painted
+         falloff (`warp_streak` texture, built at spawn): a bright core a
+         fifth of its width, a soft glow to its edges, brightest at the
+         head and fading along the tail. Drawn additive and unlit, in HDR
+         past 1, so the core reads near white and the glow in the
+         palette's colour, as the vortex's streaks do (design 33); no new
+         post pass.
+      5. **A tunnel wash.** Two shells round the camera (300 and 450 m,
+         inside the field and the saucer far behind none of it, so
+         additive over the stars at infinity, design 53, which stay put):
+         a lat-long tube along the travel direction with a tileable
+         nebula texture (fBm value noise, built at spawn) scrolling along
+         it with the field's phase (`uv_transform`), each shell in one of
+         the palette's colours, its vertex alpha nothing straight ahead
+         and behind and most on the walls round the saucer. Faint: at
+         most 0.22 at full jump, 0.08 in a cruise. And a glow ahead, the
+         stars' halo texture on a quad 500 m down the travel direction,
+         the palette's pale colour, where the streaks come from.
+      6. **A colour bloom on entry, a fade on exit.** While the jump tier
+         rises the wash and the glow ahead brighten and whiten by
+         `4 f (1 - f)` (f the jump tier): a bloom that peaks halfway in
+         and is gone when the jump is at full. The flag "rising" changes
+         only where f is 0 or 1 (a cruise never reaches the jump tier;
+         a jump's plateau lasts seconds), so the bloom is continuous too.
+         The exit is the strength's own fade, no flash.
+      7. **The warp's light on the hull.** A soft point light, a child of
+         the far saucer beside its hull lamp (design 34), in the palette's
+         middle colour, its intensity the strength (and the bloom), so the
+         hull takes the tunnel's colour through Bevy's own picture of the
+         far copy (`SceneLit`, design 53), the existing path. The near
+         copy is never shown in a leg (the far copy is, past 600 m over a
+         world). Out of a leg the light is 0.
+      - Pixel-art fit: the palettes are a few flat colours per leg, the
+        wash is faint and slow, the streaks are clean lines; no rainbow.
+      - Recommendation taken (ask only with screenshots): the palettes,
+        the cruise tier's strength and the shown speeds are mine; the
+        owner judges them on the stills and the clip.
+    - *Tests*: the table's strength, bloom, phase, length and palette
+      never step between frames at 60 fps over the whole voyage (each
+      bounded per frame), are 0 at the camp and in the visits' low runs,
+      reach full in each jump; the palette for a leg is its destination's
+      and its blend runs only after a world's run; a streak's colour
+      always comes from its leg's palette.
+    - *Proof*: before and after stills of each leg's entry, cruise and
+      exit (`docs/screenshots/intro-engine/warp-before-after.jpg`), one
+      clip of a leg after (`pale-blue-dot-warp-leg-1080p60.mp4`), and the
+      frame cost on a jump before and after in one sitting.
+
 ## Open questions (recommendations taken, ask only with screenshots)
 
 - Bedroll recipe: 6 fibre (recommended) or fibre and a hide.
