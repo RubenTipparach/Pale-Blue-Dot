@@ -1395,6 +1395,8 @@ intro:
     question: "Caveman, we are now going to bestow upon you the knowledge of multiple generations of your people from other dimensions and timelines. You do what you will with this knowledge..... Good luck!"
     goodbye: "We'll be keeping an eye on you!"
   hint: "Press O to open missions at any time, and pick any available missions you like to unlock new gear!"
+  # The skip hint under the cutscene (`intro-cutscene` design 59).
+  skip_hint: "Hold Space to skip"
 inventory:
   fish: fish
 item:

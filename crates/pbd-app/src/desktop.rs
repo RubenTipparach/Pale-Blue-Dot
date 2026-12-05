@@ -602,6 +602,27 @@ pub struct Launch {
 }
 
 impl Launch {
+    /// Whether a new world opened by this run plays the intro cutscene as
+    /// its opening (`intro-cutscene` design 59): a run for play, not a
+    /// scripted one (a capture, a showcase, a joined game, a flight or walk
+    /// script, a frame log) nor one that says what the intro is already.
+    fn plays_opening(&self) -> bool {
+        self.capture.is_none()
+            && self.showcase.is_none()
+            && self.join.is_none()
+            && self.frame_log.is_none()
+            && !self.route
+            && !self.tour
+            && self.stroll.is_none()
+            && self.walk_distance.is_none()
+            && self.coast_walk.is_none()
+            && self.stand.is_none()
+            && !self.walk_river
+            && !self.intro
+            && !self.intro_done
+            && !self.cutscene_done
+    }
+
     fn parse(args: &[String]) -> Self {
         let mut result = Self {
             capture: None,
@@ -2681,15 +2702,17 @@ pub fn run(args: &[String]) {
                 .run_if(resource_exists::<pbd_app::drops::Drops>),
         ),
     )
-    // The intro cutscene (`intro-cutscene` design 23): `--intro` for now.
+    // The intro cutscene (`intro-cutscene` design 23): a new world's opening
+    // (design 59), the first sleep in an older world, or `--intro`.
     .init_resource::<intro::IntroNow>()
     .insert_resource(intro::IntroCutscene::armed(
         launch.intro,
         launch.cutscene_done,
     ))
+    .insert_resource(intro::OpeningAllowed(launch.plays_opening()))
     .add_systems(
         PreUpdate,
-        intro::skip
+        intro::input
             .before(menu::capture_rebind)
             .after(bevy::input::InputSystems)
             .after(pbd_app::controls::remap_keys),
@@ -2705,8 +2728,12 @@ pub fn run(args: &[String]) {
     .add_systems(
         Update,
         (
+            // a new world's opening, armed the frame the loading screen
+            // lifts (`intro-cutscene` design 59)
+            intro::arm_opening,
             intro::start,
             intro::save_roots,
+            intro::abandon,
             intro_planet::drive,
             intro::advance,
             intro::spin_ring,
@@ -2724,6 +2751,13 @@ pub fn run(args: &[String]) {
             intro_camp::clear,
         )
             .chain()
+            .after(pbd_app::loading::warm)
+            .run_if(pbd_app::loading::ready),
+    )
+    .add_systems(
+        Update,
+        (intro::show_skip_hint, intro::raise_menus)
+            .after(intro::finish)
             .run_if(pbd_app::loading::ready),
     )
     .add_systems(
@@ -3491,6 +3525,18 @@ fn load_world(world: &mut World) {
         // a request waits for it.
         return;
     }
+    // A cutscene left for a load ends first and puts the world back
+    // (`intro-cutscene` design 59): the load waits the frame that takes.
+    if world
+        .get_resource::<intro::IntroCutscene>()
+        .is_some_and(intro::IntroCutscene::driving)
+    {
+        return;
+    }
+    // A new world whose opening is owed keeps no pose, so it is new again.
+    let owed = world
+        .get_resource::<intro::IntroCutscene>()
+        .is_some_and(|i| i.owed);
     let Some(slot) = world.resource_mut::<menu::LoadRequest>().0.take() else {
         return;
     };
@@ -3524,7 +3570,7 @@ fn load_world(world: &mut World) {
     let ships = pbd_app::ships::put_away(world);
     let root = {
         let mut open = world.resource_mut::<WorldSave>();
-        if let Some(pose) = pose {
+        if let Some(pose) = pose.filter(|_| !owed) {
             open.snapshot(pose, seconds);
         }
         if let Some(bytes) = weather {
@@ -3713,7 +3759,9 @@ fn autosave(
 ) {
     // Never while the intro cutscene has the walker (`intro-cutscene` design
     // 35): its worlds push the body about; it writes the camp at its end.
-    if intro.is_some_and(|i| i.driving()) {
+    // Nor while a new world's opening is owed (design 59), so a world left
+    // before it ends is still new when it is opened again.
+    if intro.is_some_and(|i| i.holds_pose()) {
         return;
     }
     let opening = screen.is_changed() && *screen != menu::Screen::Playing;

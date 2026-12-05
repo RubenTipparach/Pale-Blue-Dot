@@ -72,7 +72,8 @@ pub enum Screen {
     /// A town's plan (`town-growth` 4.1), from its board or the map.
     TownPlan,
     /// The intro cutscene playing (`intro-cutscene` design 23g): every input
-    /// held; only Escape, which skips it, is read.
+    /// held; Space held skips it and Escape opens the pause menu over it,
+    /// which steps back to it (design 59).
     Cutscene,
     /// A finished shipyard's pump house or gantry crane, opened with F on
     /// it (`vehicle-yards` design 11).
@@ -126,8 +127,8 @@ impl Screen {
             Screen::Trade | Screen::Board => Screen::Talk,
             // Only Wake up leaves it.
             Screen::Dead => Screen::Dead,
-            // The cutscene's own skip answers Escape (`intro::skip`).
-            Screen::Cutscene => Screen::Cutscene,
+            // The pause menu over the cutscene, paused (`intro-cutscene` 59).
+            Screen::Cutscene => Screen::Pause,
             Screen::Settings | Screen::Saves | Screen::Multiplayer => Screen::Pause,
         }
     }
@@ -1044,8 +1045,11 @@ pub fn hide_hud_on_title(
     screen: Res<Screen>,
     front: Res<FrontDoor>,
     mut hud: Query<&mut Visibility, With<InPlayHud>>,
+    intro: Option<Res<super::intro::IntroCutscene>>,
 ) {
-    let want = if on_front_door(*screen, *front) || *screen == Screen::Cutscene {
+    // and under the pause menu over it (`intro-cutscene` design 59)
+    let under = intro.is_some_and(|i| i.paused(*screen));
+    let want = if on_front_door(*screen, *front) || *screen == Screen::Cutscene || under {
         Visibility::Hidden
     } else {
         Visibility::Inherited
@@ -2248,6 +2252,16 @@ pub(super) fn small(
         .id()
 }
 
+/// Back to play is back to the cutscene while one is paused under the menu
+/// (`intro-cutscene` design 59).
+pub(super) fn under_cutscene(next: Screen, intro: Option<&super::intro::IntroCutscene>) -> Screen {
+    if next == Screen::Playing && intro.is_some_and(super::intro::IntroCutscene::driving) {
+        Screen::Cutscene
+    } else {
+        next
+    }
+}
+
 /// `Escape` steps back one screen, and is CONSUMED.
 ///
 /// It runs in `PreUpdate` after the input systems and before
@@ -2260,13 +2274,14 @@ pub fn toggle(
     mut screen: ResMut<Screen>,
     front: Res<FrontDoor>,
     save: Option<Res<WorldSave>>,
+    intro: Option<Res<super::intro::IntroCutscene>>,
 ) {
     if !keys.just_pressed(KeyCode::Escape) {
         return;
     }
     keys.clear_just_pressed(KeyCode::Escape);
     let has_world = save.as_ref().is_some_and(|save| save.slot().is_some());
-    let next = screen.back(front.0, has_world);
+    let next = under_cutscene(screen.back(front.0, has_world), intro.as_deref());
     if next != *screen {
         *screen = next;
     }
@@ -2312,6 +2327,7 @@ pub fn name_input(
 /// `LoadRequest` rather than acting here, because a press cannot borrow the
 /// planet, the tier, the walker and the hotbar at once - and because a list
 /// that is read to draw and read again to act is two lists.
+#[allow(clippy::too_many_arguments)]
 pub fn press(
     mut screen: ResMut<Screen>,
     mut exit: MessageWriter<AppExit>,
@@ -2320,6 +2336,7 @@ pub fn press(
     rows: Query<(&Interaction, &MenuAction), Changed<Interaction>>,
     mut forcing: ResMut<pbd_app::weather::StormForcing>,
     mut overlay: ResMut<pbd_app::overlay::OverlayMode>,
+    intro: Option<Res<super::intro::IntroCutscene>>,
 ) {
     let SavesPage {
         index,
@@ -2356,7 +2373,7 @@ pub fn press(
             MenuAction::Overlay(row) => overlay.0 = super::overlay_ui::mode_for(row),
             MenuAction::Resume => {
                 front.0 = false;
-                *screen = Screen::Playing;
+                *screen = under_cutscene(Screen::Playing, intro.as_deref());
             }
             MenuAction::Settings => *screen = Screen::Settings,
             MenuAction::Multiplayer => *screen = Screen::Multiplayer,
@@ -2381,7 +2398,7 @@ pub fn press(
             }
             MenuAction::Back => {
                 let has_world = save.as_ref().is_some_and(|s| s.slot().is_some());
-                *screen = screen.back(front.0, has_world);
+                *screen = under_cutscene(screen.back(front.0, has_world), intro.as_deref());
             }
             MenuAction::Quit => {
                 exit.write(AppExit::Success);
