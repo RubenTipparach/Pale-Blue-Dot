@@ -6248,9 +6248,9 @@ also needs Fire and is a trunk leaf.
       Space too; it stays 3 s after the last press and fades over 0.5 s
       (the owner: "it should disappear after 3 seconds of no key press").
       It sits in the screen's bottom-right corner, 8 units from the edges
-      (the owner: "Space to skip should be on the corner"), at 12 pt, and
-      the dialog bar stands 52 units up so the two never overlap at any
-      window width.
+      (the owner: "Space to skip should be on the corner"), at 12 pt,
+      drawn over the dialog bar where they meet; the bar keeps its place
+      (the owner: "Draw it on top of dialog, don't move dialog position").
       Over the dialog bar's right end, clear of it: a stone frame of the UI kit
       (`Set::Stone` "frame", no outline), the words "Hold Space to skip" in
       the dialog bar's VT323 at its size and colours, and under them the

@@ -683,8 +683,9 @@ const HINT_EDGE: f32 = 8.0;
 
 /// "Hold Space to skip" in a small stone frame in the screen's bottom-right
 /// corner (the owner: "Space to skip should be on the corner"), its bar
-/// under the words; hidden until a press (design 59). The dialog bar stands
-/// clear above it (`intro_talk::BAR_BOTTOM`). Gone with the cutscene's UI.
+/// under the words; hidden until a press (design 59). Drawn over the
+/// dialog bar where they meet (the owner: "Draw it on top of dialog, don't
+/// move dialog position"). Gone with the cutscene's UI.
 fn spawn_skip_hint(commands: &mut Commands, kit: &pbd_app::ui_kit::UiKit) {
     use pbd_app::ui_kit::{self as ui, Set};
     let clear = Color::WHITE.with_alpha(0.0);
