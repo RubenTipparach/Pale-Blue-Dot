@@ -436,36 +436,3 @@ fn the_sleeper_tips_upright_without_a_jump() {
         was = now;
     }
 }
-
-/// 16.1 (design "Eyes with a rim"): the kit's white is drawn on two
-/// swatches, the white's and the rim's ink, and its card shows the rim too.
-#[test]
-fn the_kits_white_carries_the_rims_swatch() {
-    let colours = look::swatches([]);
-    let (_, swatch) = atlas_pixels(&colours);
-    let kit = Kit {
-        swatch: swatch.clone(),
-        solid: Handle::default(),
-        masked: Handle::default(),
-        card: Handle::default(),
-        white: Handle::default(),
-        pupil: Handle::default(),
-        glint: Handle::default(),
-        lash: Handle::default(),
-        arc: Handle::default(),
-        mouths: HashMap::new(),
-    };
-    let mesh = kit.mesh(&figure::eye_white());
-    let Some(bevy::mesh::VertexAttributeValues::Float32x2(uvs)) =
-        mesh.attribute(Mesh::ATTRIBUTE_UV_0)
-    else {
-        panic!("uvs");
-    };
-    let used: std::collections::BTreeSet<[u32; 2]> =
-        uvs.iter().map(|uv| uv.map(f32::to_bits)).collect();
-    let want: std::collections::BTreeSet<[u32; 2]> = [figure::WHITE, figure::EYE_RIM]
-        .iter()
-        .map(|c| swatch[c].map(f32::to_bits))
-        .collect();
-    assert_eq!(used, want);
-}

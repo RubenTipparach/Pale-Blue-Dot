@@ -2716,18 +2716,6 @@ townsfolk figures with `look::alien`'s look, drawn by this same code.
   townsfolk face to face in Linenleigh and Holbrook, before and after, with
   a close crop of the eyes, on one contact sheet in
   `docs/screenshots/townsfolk/`. No video and no retake of the cutscene.
-- **As built** (2026-12-05, tasks 16.1 to 16.3), as planned:
-  `figure::eye_white` is the white and its band in one mesh, `EYE_RIM`
-  (`LASH`), `EYE_RIM_IN` 4 mm, `EYE_RIM_OUT` 7 mm, the lid `LID_W` wide
-  with its top at `LID_TOP`; `bake_tile` draws the band at least a texel
-  wide (on the card a rim is one texel all round, the lash line's ink
-  joining it under the lid). A figure has 24 more triangles. Shots on the
-  Mac's GPU, before and after from the same build with only this change:
-  `docs/screenshots/townsfolk/eyes-rim-before-after.jpg` (the cabin at 24
-  and 27 s, a close crop of the aliens' eyes, Holbrook's smith neutral,
-  surprised and sleepy with a crop of the eyes, Linenleigh's innkeeper).
-  The cabin's two takes differ in the aliens' expression at 24 s because
-  their faces' live layers run on the frame clock, not because of the rim.
 
 ## Risks / Trade-offs
 

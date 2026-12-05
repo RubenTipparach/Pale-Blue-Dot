@@ -1099,7 +1099,7 @@ fn setup(
         mouths: HashMap::new(),
     };
     let (wr, pr) = (figure::WR, figure::PR);
-    kit.white = meshes.add(kit.mesh(&figure::eye_white()));
+    kit.white = meshes.add(kit.mesh(&figure::disc(wr, figure::WHITE)));
     kit.pupil = meshes.add(kit.mesh(&figure::disc(pr, figure::PUPIL)));
     kit.glint = meshes.add(kit.mesh(&figure::disc(figure::GR, figure::GLINT)));
     kit.lash = meshes.add(kit.mesh(&figure::quad(2.04 * wr, 0.01, -0.005, figure::LASH)));
@@ -1121,7 +1121,7 @@ struct Parts {
     legs: [Entity; 2],
     arms: [Entity; 2],
     head: Entity,
-    /// Per eye: the white with its rim, the pupil, the catch-light, the lid, the lash
+    /// Per eye: the white, the pupil, the catch-light, the lid, the lash
     /// line and the happy arc.
     eyes: [[Entity; 6]; 2],
     brows: [Entity; 2],
@@ -1215,7 +1215,8 @@ fn spawn_figure(
     let legs = [0, 1].map(|i| part(own(meshes, &figure.legs[i]), false));
     let arms = [0, 1].map(|i| part(own(meshes, &figure.arms[i]), false));
     let head = part(own(meshes, &figure.head), false);
-    let lid = own(meshes, &figure::quad(figure::LID_W, 1.0, -1.0, figure.skin));
+    let wr = figure::WR;
+    let lid = own(meshes, &figure::quad(2.19 * wr, 1.0, -1.0, figure.skin));
     let brow = own(meshes, &figure::quad(0.1, 0.026, -0.013, figure.brow));
     let blushes = figure.blush.map(|c| own(meshes, &figure::disc(1.0, c)));
     let eyes = [0, 1].map(|_| {
@@ -1349,10 +1350,8 @@ fn pose_parts(
         out.push((
             base + 3,
             (open && lh > 0.003).then(|| {
-                // From over the rim (design "Eyes with a rim") down to
-                // where the lid's share puts its edge.
-                eye * t(Vec3::new(0.0, figure::LID_TOP, 0.005))
-                    * Affine3A::from_scale(Vec3::new(1.0, lh + figure::LID_TOP - 0.913 * wr, 1.0))
+                eye * t(Vec3::new(0.0, 0.913 * wr, 0.005))
+                    * Affine3A::from_scale(Vec3::new(1.0, lh, 1.0))
             }),
         ));
         out.push((

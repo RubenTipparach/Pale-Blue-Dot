@@ -525,8 +525,7 @@ fn the_beard_is_soft_shaded() {
 }
 
 /// The figure is the Faces tab's: its block head, its height, and about
-/// its triangles (the hero's 734, face included, since decision 38's ears;
-/// 758 since the eyes' rims, design "Eyes with a rim").
+/// its triangles (the hero's 734, face included, since decision 38's ears).
 #[test]
 fn the_figure_is_the_faces_tabs() {
     let hero = Look {
@@ -552,7 +551,7 @@ fn the_figure_is_the_faces_tabs() {
     let f = Figure::of(&hero);
     assert!((f.height_m() - 1.545).abs() < 0.01, "{}", f.height_m());
     let tris = f.triangles() + FACE_TRIANGLES;
-    assert!((740..=775).contains(&tris), "{tris} triangles");
+    assert!((715..=750).contains(&tris), "{tris} triangles");
     // The head block alone: 0.5 wide, 0.6 tall, 0.45 deep.
     let block = figure::block(HW, HH, HD, figure::HC, 0.0, Default::default(), 0);
     let (mut lo, mut hi) = (Vec3::splat(f32::MAX), Vec3::splat(f32::MIN));
@@ -891,39 +890,4 @@ fn an_old_saves_known_town_keeps_its_people() {
     );
     // A world already on the new generator keeps its own.
     assert_eq!(first_roll(30, false), 30);
-}
-
-/// 16.1 (design "Eyes with a rim"): the near white is one piece, white
-/// inside and the rim's ink in its band.
-#[test]
-fn the_near_white_carries_its_rim_and_the_lid_covers_it() {
-    let w = figure::eye_white();
-    assert_eq!(w.positions.len(), 3 * (6 + 12));
-    let mut colours = std::collections::BTreeSet::new();
-    let r = |p: &[f32; 3]| (p[0] * p[0] + p[1] * p[1]).sqrt();
-    for (tri, cs) in w.positions.chunks(3).zip(w.colours.chunks(3)) {
-        assert!(cs.iter().all(|c| *c == cs[0]), "one colour a triangle");
-        colours.insert(cs[0]);
-        let far = tri.iter().map(r).fold(0.0f32, f32::max);
-        let near = tri.iter().map(r).fold(f32::MAX, f32::min);
-        if cs[0] == figure::WHITE {
-            assert!(far <= figure::WR - figure::EYE_RIM_IN + 1e-6, "{far}");
-        } else {
-            assert_eq!(cs[0], figure::EYE_RIM);
-            assert!(near >= figure::WR - figure::EYE_RIM_IN - 1e-6, "{near}");
-            assert!(far <= figure::EYE_OUTER + 1e-6, "{far}");
-        }
-        assert!(
-            tri.iter().all(|p| p[2] == 0.0),
-            "flat, at the white's depth"
-        );
-    }
-    assert_eq!(
-        colours.into_iter().collect::<Vec<_>>(),
-        vec![figure::EYE_RIM, figure::WHITE]
-    );
-    // The lid covering the rim and the rims clear of each other are
-    // checked where the constants are (`figure`, at compile time).
-    // The rim's ink is a colour every figure has a swatch for.
-    assert!(figure::FACE_COLOURS.contains(&figure::EYE_RIM));
 }

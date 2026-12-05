@@ -22,7 +22,6 @@ print_where_to_stand_for_the_townsfolk_shots --nocapture`.
 | `forge-day.jpg` | the same, `--time 11` | The smithy by day: the stepped stone forge with its hood into the chimney, the fire's tongues, the waisted anvil with its horn, the smith, under the shingled roof on its posts. |
 | `market-day.jpg` | `--walk --at 29.702875 9.150705 --yaw 24.2 --pitch -6 --time 11` | Linenleigh's market street by day: a stallholder at her post looking at the player, two walkers down the lane, and a townswoman in red with her braid, each with their own build, head, hair and clothes from the seed. |
 | `face-<expression>.jpg` | `PBD_TOWNSFOLK_EXPRESSION=<expression>`, as `smith-face` | The smith held in surprised, sleepy, delighted, worried, cross and thinking. |
-| `eyes-rim-before-after.jpg` | `PBD_SHOTS_NO_UI=1 PBD_INTRO_FROM=19 PBD_INTRO_SHOTS=<dir>,24,27 --intro`; the smith as `smith-face` (and `PBD_TOWNSFOLK_EXPRESSION=surprised`, `sleepy`), the innkeeper as `beard-goatee`, all `--time 11` | Design "Eyes with a rim" (task 16.3): before and after the ink rim round every eye's white, Zib and Quo in the cabin and townsfolk face to face, with close crops of the eyes. The Mac's GPU. |
 
 Ashenham, the first walled town by id, stands in water on today's ground
 (its lanes are flooded to its people's waists); the market shot was moved to
