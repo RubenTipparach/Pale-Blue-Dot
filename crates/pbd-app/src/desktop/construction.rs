@@ -1986,22 +1986,57 @@ fn yard_staging(
         return Vec::new();
     };
     let cells = Cells::new(&site.patch);
-    let bays: Vec<Bay> = site
+    let built_bays: Vec<&Piece> = site
         .charted
         .iter()
         .map(|(_, p)| p)
         .filter(|p| built(p))
+        .collect();
+    let bays: Vec<Bay> = built_bays
+        .iter()
         .flat_map(|p| laid.bays(p.shape.cells()[0]))
         .collect();
     if bays.is_empty() {
         return Vec::new();
     }
     let floor = preset.floor(plan.sea);
-    preset
+    // The upright ladder from the floor to the coping, off the bay the one
+    // rule picks (the bot's route model reads the same), and each walk's
+    // stair ladder off another bay, so none stands in another
+    // (`vehicle-yards` design 10, "The staging's ladder").
+    let upright = pbd_core::building::scaffold::staging_ladder_bay(built_bays.iter().copied())
+        .and_then(|(cell, _)| laid.bays(cell).into_iter().next());
+    let others: Vec<usize> = (0..bays.len())
+        .filter(|&n| Some(bays[n]) != upright)
+        .collect();
+    let mut out: Vec<_> = preset
         .walks(plan.sea)
         .into_iter()
-        .filter_map(|walk| scaffold(&cells, origin, &bays, floor, walk, planet_radius()))
-        .collect()
+        .enumerate()
+        .filter_map(|(k, walk)| {
+            pbd_core::building::scaffold::scaffold_laddered(
+                &cells,
+                origin,
+                &bays,
+                floor,
+                walk,
+                planet_radius(),
+                others.get(k).copied(),
+            )
+        })
+        .collect();
+    if let Some(bay) = upright {
+        out.extend(pbd_core::building::scaffold::staging_ladder(
+            &cells,
+            origin,
+            bay,
+            floor,
+            preset.top(plan.sea),
+            planet_radius(),
+            0.0,
+        ));
+    }
+    out
 }
 
 /// Apply a change saved in the planner (design 7): the new plan charted

@@ -55,6 +55,10 @@ pub struct PieceBlocks {
     solid: BTreeSet<Block>,
     /// (lower cell, higher cell) to the layers walled between them.
     walls: BTreeMap<(u32, u32), BTreeSet<u16>>,
+    /// Blocks a body may hang in on a shipyard staging's upright ladder
+    /// (`vehicle-yards` design 10, "The staging's ladder"): a climb between
+    /// two of them is asked of the walker's own grip, through `passes`.
+    ladder: BTreeSet<Block>,
 }
 
 impl PieceBlocks {
@@ -66,6 +70,14 @@ impl PieceBlocks {
         // `cut_yard` cuts them.
         let coping =
             crate::building::shipyard::shipped().map_or(8, |p| p.basin_layers + p.coping_layers);
+        let built: Vec<&Piece> = built.into_iter().collect();
+        // The staging's ladder: from over its bay's block to the coping.
+        if let Some((cell, layer)) =
+            crate::building::scaffold::staging_ladder_bay(built.iter().copied())
+        {
+            out.ladder
+                .extend((layer + 1..=layer + coping).map(|l| (cell, l)));
+        }
         for p in built {
             out.solid.extend(p.shape.filled_blocks());
             let (a, b, from, to) = match p.shape {
@@ -106,6 +118,11 @@ impl PieceBlocks {
 
     pub fn solid(&self, b: Block) -> bool {
         self.solid.contains(&b)
+    }
+
+    /// Whether a body may hang in `b` on a ladder.
+    pub fn ladder(&self, b: Block) -> bool {
+        self.ladder.contains(&b)
     }
 
     /// Whether a body with its feet at `layer` is walled off between `a`
@@ -219,6 +236,11 @@ impl Sim<'_, '_> {
         if changed(a.0) || changed(b.0) {
             return true;
         }
+        self.asked(a, b)
+    }
+
+    /// The walker's answer for a move, cached, whatever the plan has dug.
+    fn asked(&self, a: Block, b: Block) -> bool {
         if let Some(&p) = self.passed.borrow().get(&(a, b)) {
             return p;
         }
@@ -276,6 +298,20 @@ impl Sim<'_, '_> {
                 if self.standable((n, d)) {
                     next.push((n, d));
                 }
+            }
+        }
+        // Up or down a ladder a layer at a time, where the walker's own grip
+        // holds a body at both (asked of the walker itself, never of the
+        // plan's digs: a ladder is a piece, not a hole).
+        for m in [l.checked_add(1), l.checked_sub(1)].into_iter().flatten() {
+            let to = (c, m);
+            if self.world.pieces.ladder((c, l))
+                && self.world.pieces.ladder(to)
+                && self.open(to)
+                && self.open((c, m + 1))
+                && self.asked((c, l), to)
+            {
+                next.push(to);
             }
         }
         // Down through water, one layer at a time: a dive.
@@ -1128,6 +1164,60 @@ mod stand_clear_tests {
         }
         let up = walk_path(&world, (3, 5), (5, 10), &[5], 9).expect("a way back up");
         assert!(up.windows(2).all(|w| w[1].1 <= w[0].1 + 1), "{up:?}");
+    }
+
+    /// `vehicle-yards` design 10, "The staging's ladder": out of a dry
+    /// basin whose walls no step climbs, the route goes up the staging's
+    /// ladder a layer at a time onto the coping, and only where the walker
+    /// itself grips the ladder (`passes` on one cell).
+    #[test]
+    fn a_route_climbs_out_of_the_basin_by_the_staging_ladder() {
+        let coping =
+            crate::building::shipyard::shipped().map_or(8, |p| p.basin_layers + p.coping_layers);
+        let top = 5 + coping;
+        let solid = move |(c, l): Block| Some(if c >= 5 { l < top } else { l < 5 });
+        let water = |_: Block| false;
+        let (_, _, neighbours, across) = basin();
+        let bay = Piece::new(
+            crate::building::shipyard::YARD_KIT,
+            Shape::Yard {
+                cell: 4,
+                across: 4,
+                layer: 5,
+                part: Part::Scaffold,
+            },
+        );
+        let laddered = PieceBlocks::of([&bay]);
+        let none = PieceBlocks::default();
+        macro_rules! world {
+            ($pieces:expr, $passes:expr) => {
+                World {
+                    solid: &solid,
+                    water: &water,
+                    neighbours: &neighbours,
+                    across_m: &across,
+                    reach_m: 4.5,
+                    pieces: $pieces,
+                    breath_s: 0.0,
+                    strike_s: &|_| 0.0,
+                    passes: $passes,
+                }
+            };
+        }
+        let any = |_: Block, _: Block| true;
+        let no_grip = |a: Block, b: Block| a.0 != b.0;
+        let path =
+            walk_path(&world!(&laddered, &any), (2, 5), (6, top), &[4], 9).expect("up the ladder");
+        let climbs = path
+            .windows(2)
+            .filter(|w| w[0].0 == 4 && w[1].0 == 4 && w[1].1 == w[0].1 + 1)
+            .count();
+        // Up the ladder from over the bay's block to the coping's lip (the
+        // last layer may be a step up onto it).
+        assert!(climbs + 2 >= usize::from(coping), "{path:?}");
+        // No ladder, no way out; and none where the walker does not grip it.
+        assert!(walk_path(&world!(&none, &any), (2, 5), (6, top), &[4], 9).is_none());
+        assert!(walk_path(&world!(&laddered, &no_grip), (2, 5), (6, top), &[4], 9).is_none());
     }
 
     /// bot-pathfinding 9: a piece reached from a dry stand on the rim and

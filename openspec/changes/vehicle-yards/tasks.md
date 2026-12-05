@@ -143,4 +143,11 @@ judged against what they would cost.
 - [ ] 21.6 Follow-on, after the ladder lands: a built mast is a `Surface::Ladder` on the deck path.
 - [ ] 21.7 Later: the bot planner's "work crane" move.
 - [ ] 21.8 Building a sloop's mast and sails from the crane, played. For the desktop session's playtest.
+
+## 20. Climbing out of the basin by the staging's ladder (design 20; the owner, 2026-12-05: "I should also be able to climb out the ladder portion of the yard too")
+
+- [x] 20.1 `Surface::Ladder` and `Surface::grip`; the walker's `ladder_step` (toward climbs, away climbs down, Space lets go or steps off at the top, the water too); a ladder climb spends stamina in Survival. Verify: `a_walker_climbs_an_upright_ladder_onto_the_top_and_back_down`, `a_swimmer_climbs_out_of_the_water_by_a_ladder`.
+- [x] 20.2 The staging's upright ladder, floor to coping (`scaffold::staging_ladder`, `staging_ladder_bay`), and each walk's flight off its own bay (`scaffold_laddered`). Verify: the planner's scaffold tests.
+- [x] 20.3 The route model climbs the ladder through the walker's `passes`. Verify: `a_route_climbs_out_of_the_basin_by_the_staging_ladder`, `the_route_models_ladder_climbs_are_the_walkers_grip`.
+- [ ] 20.4 Climbing out of the basin, dry and flooded, and the bot taking the ladder, played. For the desktop session's playtest.
 - [x] 20.5 A scaffold's boards are one-way platforms (`Surface::Platform`): jumped up through, landed and stood on, walked off. Verify: `a_walker_jumps_up_through_a_platform_lands_on_it_and_walks_off_it`, `the_route_models_ladder_climbs_are_the_walkers_grip`, `scaffolding_rings_the_storey`.

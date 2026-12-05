@@ -702,10 +702,14 @@ fn scaffolding_rings_the_storey() {
             "{tex}"
         );
     }
+    // The boards are one-way platforms (`vehicle-yards` design 20).
     let boards = solids
-        .solids
+        .surfaces
         .iter()
-        .filter(|s| (s.y1 - 3.0).abs() < 1e-3)
+        .filter(|s| {
+            matches!(s, crate::settlement::pieces::Surface::Platform { top, .. }
+                if (top - 3.0).abs() < 1e-3)
+        })
         .count();
     assert_eq!(boards, bays.len());
     let poles = &meshes["poles"];
@@ -777,11 +781,12 @@ fn the_scaffold_is_climbed_by_its_ladder_bay() {
         tops.iter().any(|&(_, t)| (t - 3.0).abs() < 1e-3),
         "{tops:?}"
     );
+    // A board is a one-way platform (`vehicle-yards` design 20).
     let on_board = |p: glam::Vec2| {
         solids
-            .solids
-            .iter()
-            .any(|s| (s.y1 - 3.0).abs() < 1e-3 && s.covers(p.x, p.y, 0.0))
+            .stand_in(glam::Vec3::new(p.x, 3.0, p.y), 0.01)
+            .0
+            .is_some_and(|t| (t - 3.0).abs() < 1e-3)
     };
     assert!(on_board(head + dir * 0.1), "a board just past its head");
     assert!(!on_board(foot), "its foot is off the boards");

@@ -60,6 +60,21 @@ pub fn scaffold(
     floor: u16,
     radius_m: f32,
 ) -> Option<(Meshes, BuildingSolids)> {
+    scaffold_laddered(cells, anchor, bays, ground, floor, radius_m, Some(0))
+}
+
+/// [`scaffold`] with its ladder bay off the bay numbered `ladder_bay` in
+/// `bays`, or none: a shipyard's staging puts each walk's off a different
+/// bay, so no flight stands inside another's (`vehicle-yards` design 10).
+pub fn scaffold_laddered(
+    cells: &Cells,
+    anchor: u32,
+    bays: &[Bay],
+    ground: u16,
+    floor: u16,
+    radius_m: f32,
+    ladder_bay: Option<usize>,
+) -> Option<(Meshes, BuildingSolids)> {
     let frame = frame_at(cells, anchor, ground, radius_m)?;
     let floor_y = layer_altitude(usize::from(floor)) - layer_altitude(usize::from(ground));
     let mut meshes = Meshes::new();
@@ -87,13 +102,14 @@ pub fn scaffold(
             floor_y - BOARD_M,
             floor_y,
         );
-        solids.push(Solid {
+        // A one-way platform (`vehicle-yards` design 20): stood on from
+        // above, jumped up through from below.
+        surfaces.push(Surface::Platform {
             outline: ccw(quad.to_vec()),
-            y0: floor_y - BOARD_M,
-            y1: floor_y,
+            top: floor_y,
         });
         // The ladder bay: off the first bay, straight out from the boards.
-        if n == 0 && floor_y > LADDER_RISE_M {
+        if Some(n) == ladder_bay && floor_y > LADDER_RISE_M {
             reach = reach
                 .max(ladder(&mut meshes, &mut surfaces, &frame, mid, out, floor_y).length() + 1.0);
         }
@@ -146,6 +162,76 @@ pub fn scaffold(
             frame,
             reach_m: reach,
             solids,
+            roof_plan: Vec::new(),
+            surfaces,
+            doors: Vec::new(),
+            rooms: Meshes::new(),
+            lights: Vec::new(),
+            top_m: 0.0,
+            furniture: Vec::new(),
+        },
+    ))
+}
+
+/// Which built staging bay carries a shipyard's upright ladder: the
+/// `(cell, layer)` of the built `Scaffold` piece with the lowest cell. The
+/// one rule the cut and the bot's route model both read.
+pub fn staging_ladder_bay<'p>(
+    built: impl IntoIterator<Item = &'p super::Piece>,
+) -> Option<(u32, u16)> {
+    built
+        .into_iter()
+        .filter_map(|p| match p.shape {
+            super::Shape::Yard {
+                cell,
+                layer,
+                part: super::shipyard::Part::Scaffold,
+                ..
+            } => Some((cell, layer)),
+            _ => None,
+        })
+        .min()
+}
+
+/// A shipyard staging's upright ladder (`vehicle-yards` design 10, "The
+/// staging's ladder"): on `bay`'s boards' outer edge, from the dock floor
+/// at `ground` to the coping at `top`, stepped off onto the coping behind
+/// the wall. `shift_m` moves it along the edge, clear of a flight off the
+/// same bay. Its meshes and its surfaces in a frame at `anchor`.
+pub fn staging_ladder(
+    cells: &Cells,
+    anchor: u32,
+    bay: Bay,
+    ground: u16,
+    top: u16,
+    radius_m: f32,
+    shift_m: f32,
+) -> Option<(Meshes, BuildingSolids)> {
+    let frame = frame_at(cells, anchor, ground, radius_m)?;
+    let top_y = layer_altitude(usize::from(top)) - layer_altitude(usize::from(ground));
+    let (a, b) = cells.edge(bay.inside, bay.outside)?;
+    let inside = frame.plane(cells.cell(bay.inside)?.direction);
+    let (pa, pb) = (frame.plane(a), frame.plane(b));
+    let mid = (pa + pb) * 0.5 + (pa - pb).normalize_or(Vec2::X) * shift_m;
+    let out = (mid - inside).normalize_or(Vec2::X);
+    let at = mid + out * BOARD_OUT_M;
+    let mut meshes = Meshes::new();
+    let mut surfaces = Vec::new();
+    upright_ladder(
+        &mut meshes,
+        &mut surfaces,
+        &frame,
+        at,
+        out,
+        top_y,
+        mid - out * 0.4,
+    );
+    Some((
+        meshes,
+        BuildingSolids {
+            frame,
+            reach_m: at.length() + 1.0,
+            solids: Vec::new(),
             roof_plan: Vec::new(),
             surfaces,
             doors: Vec::new(),
@@ -292,6 +378,64 @@ fn post(buf: &mut MeshBuf, frame: &Frame, at: Vec2, y0: f32, y1: f32, r0: f32, r
             [Vec2::ZERO, d0 * r1, d1 * r1],
             Vec3::Y,
         );
+    }
+}
+
+/// An upright ladder's half width, its rungs' spacing and thickness, its
+/// rails' radius and how far they stand over its top as hand holds, metres
+/// (`vehicle-yards` design 10, "The staging's ladder").
+pub const UPRIGHT_HALF_M: f32 = 0.25;
+pub const RUNG_EVERY_M: f32 = 0.3;
+pub const RUNG_M: f32 = 0.045;
+pub const RAIL_R_M: f32 = 0.04;
+pub const RAIL_OVER_M: f32 = 0.9;
+
+/// An upright ladder (`vehicle-yards` design 10, "The staging's ladder"):
+/// two poles for rails standing on the ground on the plan line through
+/// `at`, rungs of plank between them up to `top`, climbed from the side
+/// `face` points to and stepped off at the top onto `landing`. Its
+/// [`Surface::Ladder`] is what the walker grips.
+pub fn upright_ladder(
+    meshes: &mut Meshes,
+    surfaces: &mut Vec<Surface>,
+    frame: &Frame,
+    at: Vec2,
+    face: Vec2,
+    top: f32,
+    landing: Vec2,
+) {
+    surfaces.push(Surface::Ladder {
+        at,
+        face,
+        half_width: UPRIGHT_HALF_M,
+        bottom: 0.0,
+        top,
+        landing,
+    });
+    let side = Vec2::new(-face.y, face.x);
+    let poles = meshes.entry("poles".into()).or_default();
+    for s in [-1.0f32, 1.0] {
+        post(
+            poles,
+            frame,
+            at + side * (s * UPRIGHT_HALF_M),
+            0.0,
+            top + RAIL_OVER_M,
+            RAIL_R_M * 1.2,
+            RAIL_R_M,
+        );
+    }
+    let planks = meshes.entry("plank".into()).or_default();
+    let mut y = RUNG_EVERY_M;
+    while y < top + RAIL_OVER_M * 0.5 {
+        let quad = [
+            at - side * UPRIGHT_HALF_M - face * RUNG_M,
+            at + side * UPRIGHT_HALF_M - face * RUNG_M,
+            at + side * UPRIGHT_HALF_M + face * RUNG_M,
+            at - side * UPRIGHT_HALF_M + face * RUNG_M,
+        ];
+        slab(planks, frame, &quad, y - RUNG_M, y);
+        y += RUNG_EVERY_M;
     }
 }
 

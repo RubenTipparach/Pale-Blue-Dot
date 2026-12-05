@@ -2464,6 +2464,72 @@ the crane raises the hook to a mast layer's reach, from the floor it does
 not), `the_gantry_stays_on_its_rails` (every lever, every place inside
 its travel), `the_gantry_runs_its_rails_and_stops_at_the_ends`, and the
 dock record's old-save read.
+## 20. Climbing out of the basin: the staging's ladder (owner, 2026-12-05)
+
+The owner: "I should also be able to climb out the ladder portion of the
+yard too", pointing from the basin floor at the staging: the poles, the
+board walks at two heights and the slanted ladders between them.
+
+**What was there.** The staging is the planner's scaffold
+(`building::scaffold`), cut once per board walk (`YardPreset::walks`,
+every `walk_layers` = 3 from the floor: walks at 3 m and 6 m, the coping
+at 8 m). Each walk's cut put its stair ladder (`Surface::Flight`, 0.25 m
+rises on 0.22 m runs) off the *same* first bay, from the dock floor up to
+that walk. A flight is boxed down to its base, so the 6 m ladder's box
+swallowed the 3 m one: only the 6 m walk was reachable, and nothing at all
+went from it to the coping, 2 m higher. The dock wall's three steps rise
+2.7 m each. The basin could not be left on foot; no ladder in the game was
+climbable as a ladder, only walked as a steep stair. There was no rope,
+vine or ladder climbing anywhere (searched "ladder" and "climb": the water
+climb of `swimming` 4 and the scaffold's flight are all there is).
+
+**What changes.**
+
+- **An upright ladder, `Surface::Ladder`.** A surface that holds no
+  floor: its rails' plan line (`at`), the side it is climbed from
+  (`face`), its half width, its feet's span (`bottom`, `top`) and the
+  `landing` stepped off onto at the top. `Surface::grip` is the one rule
+  of who holds it: a body whose feet are within 0.35 m of the held line
+  (0.35 m out from the rails), across its width, its feet from half a metre
+  under its foot to its top; at the top it is also taken hold of from the
+  landing behind it, to climb down. The walker (`walking::ladder_step`)
+  and the bot's route model (`WalkQuery::passes`) both ask it.
+- **The walker on a ladder.** Moving toward the ladder's face climbs,
+  away from it climbs down, at 1.6 m/s: a walker on the ground facing it
+  and pressing W walks up it, and one on the landing walking out over it
+  goes down it. Held, the body is placed on the ladder each tick, its
+  speed nought and counted as standing, so no fall is read off it. At the
+  top it steps off onto the landing with the water climb's eased rise and
+  step (`Climb`); Space near the top does the same, and Space lower down
+  lets go. Going down, it lets go where the feet meet a floor or the
+  ground. It works the same from the water: a swimmer pressing toward a
+  ladder takes hold and climbs out, which is how a flooded basin, whose
+  walls no swimmer climbs, is left.
+- **Survival.** Climbing a ladder costs stamina as any climb does
+  (`stamina.spend.climb_pts_per_m`): the survival tick counts every metre
+  risen on a ladder, where a step up counts only rises over 0.2 m a tick. A
+  winded climber (`survival-mode` design 12, `can_climb_out` off) hangs on
+  and can only go down.
+- **The staging gets one upright ladder, floor to coping.** Off the board
+  walks' outer edge of the built bay with the lowest cell
+  (`scaffold::staging_ladder_bay`, the one rule the cut and the route model
+  read), its rails two poles and its rungs plank, in the scaffold's own
+  textures, stepped off onto the dock wall's top behind it
+  (`scaffold::staging_ladder`). Each walk's stair ladder now goes off a
+  different bay (`scaffold_laddered`), so no flight stands inside another,
+  and none off the upright ladder's bay.
+- **The bot.** `PieceBlocks` knows the ladder's blocks (over the bay's
+  block, up to the coping); the route model moves a layer up or down
+  between two of them only where the walker itself says it holds there
+  (`passes` asked on one cell, never short-cut by the plan's digs), and
+  off the top onto the landing where `passes` says so. So a route out of
+  the basin goes up the ladder, and the route model and the walker agree.
+  Driving the bot's keys up a ladder (facing it and holding W) is the
+  desktop's playtest.
+
+Recommendation taken (ask only with screenshots): one upright ladder per
+yard, rather than one per bay; pressing away climbs down rather than
+letting go, so a ladder can be gone down at all, with Space to let go.
 
 **One-way platforms (owner, 2026-12-05).** "Like old school nintendo
 games, you can jump up and your head would go through a platform but your

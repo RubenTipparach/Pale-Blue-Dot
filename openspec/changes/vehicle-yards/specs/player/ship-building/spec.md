@@ -266,3 +266,26 @@ before sites SHALL open unchanged.
 
 - **WHEN** Flood is pressed at the pump house with a ship site in the dock
 - **THEN** it is refused with "Finish the ship first"
+
+### Requirement: The basin is climbed out of by the staging's ladder
+
+A built shipyard staging SHALL carry an upright ladder from the dock floor
+to the coping. A walker pressing toward it SHALL climb it and step off onto
+the coping at its top, a walker walking out over its top SHALL climb down
+it, and a swimmer SHALL climb out of a flooded basin by it. The bot's route
+model SHALL climb it only where the walker's own grip holds the body.
+
+#### Scenario: Up the ladder onto the coping
+
+- **WHEN** a walker at the ladder's foot faces it and holds forward
+- **THEN** it climbs to the top and stands on the coping, never in the air
+
+#### Scenario: Out of the water
+
+- **WHEN** a swimmer in a flooded basin presses toward the ladder
+- **THEN** it takes hold and climbs out onto the coping
+
+#### Scenario: The route model agrees with the walker
+
+- **WHEN** the route model plans a way out of the basin
+- **THEN** it goes up the ladder a layer at a time, and not where the walker does not grip it
