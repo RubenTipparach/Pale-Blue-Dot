@@ -934,7 +934,7 @@ pub fn spawn(
             },
             GlobalZIndex(9),
             Panel(Screen::Map),
-            BackgroundColor(Color::srgb(0.03, 0.07, 0.13)),
+            BackgroundColor(ui_kit::BACKDROP),
         ))
         .with_children(|root| {
             root.spawn((
@@ -1140,7 +1140,7 @@ fn legend(
             width: px(196),
             flex_direction: FlexDirection::Column,
             row_gap: px(2),
-            padding: UiRect::all(px(14)),
+            padding: kit.panel_padding(Set::Stone),
             ..default()
         },
         FocusPolicy::Block,
@@ -1148,14 +1148,6 @@ fn legend(
     ))
     .with_children(|panel| {
         menu::lintel(panel, kit, tr("map.title"));
-        panel.spawn((
-            Text::new(tr("map.help")),
-            TextFont {
-                font_size: 9.0,
-                ..default()
-            },
-            TextColor(ui_kit::TEXT_DIM),
-        ));
         heading(panel, tr("map.overlay"));
         panel.spawn(wrap.clone()).with_children(|row| {
             button(

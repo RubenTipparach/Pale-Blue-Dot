@@ -1278,8 +1278,27 @@ pub fn words_in_code() -> String {
     msg
 }
 
+/// Whether a line types a key where it should name an act: a capital alone
+/// in brackets ("(F)") or after "Press " ("Press F to ..."), which a rebind
+/// would not follow.
+pub fn names_a_typed_key(text: &str) -> bool {
+    let b = text.as_bytes();
+    if b.windows(3)
+        .any(|w| w[0] == b'(' && w[1].is_ascii_uppercase() && w[2] == b')')
+    {
+        return true;
+    }
+    text.match_indices("Press ").any(|(i, _)| {
+        let mut after = text[i + 6..].chars();
+        matches!(
+            (after.next(), after.next()),
+            (Some(a), next) if a.is_ascii_uppercase() && next.is_none_or(|n| !n.is_ascii_alphanumeric())
+        )
+    })
+}
+
 /// Keys used in code missing from the file, keys in the file used nowhere,
-/// and placeholder mismatches; empty when they agree.
+/// placeholder mismatches and keys typed into a line; empty when they agree.
 pub fn keys_disagree() -> String {
     let yaml = match std::fs::read_to_string(root().join("assets/locale/locale_en.yaml")) {
         Ok(y) => y,
@@ -1314,6 +1333,19 @@ pub fn keys_disagree() -> String {
         }
     }
     for key in locale.keys() {
+        let texts: Vec<&String> = match locale.get(key) {
+            Some(pbd_core::locale::Entry::Text(t)) => vec![t],
+            Some(pbd_core::locale::Entry::Plural(forms)) => forms.values().collect(),
+            None => Vec::new(),
+        };
+        if texts.iter().any(|t| names_a_typed_key(t)) {
+            let _ = writeln!(
+                msg,
+                "  assets/locale/locale_en.yaml: key \"{key}\" types a key into its text \
+                 (\"(F)\", \"Press F\"); name it with {{key:<act>}} so a rebind shows \
+                 (ui-cleanup design 4.5)"
+            );
+        }
         if !used.contains(key) && !DATA_PREFIXES.iter().any(|p| key.starts_with(p)) {
             let _ = writeln!(
                 msg,

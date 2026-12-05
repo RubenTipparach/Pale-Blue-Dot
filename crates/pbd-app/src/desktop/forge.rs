@@ -43,6 +43,11 @@ use pbd_core::locale::{tr, tr_with};
 #[derive(Component)]
 pub struct StationPanel(pub &'static str);
 
+/// A forge recipe row's pitch, native px: its plaque and the gap under it.
+const FORGE_ROW: f32 = 26.0;
+/// The forge's rows shown before its list scrolls with the wheel.
+const FORGE_ROWS_SHOWN: f32 = 7.0;
+
 /// The panel. Built for the forge's recipes; another station's panel is the
 /// same with its own rows.
 pub fn spawn(
@@ -52,7 +57,10 @@ pub fn spawn(
     recipes: Res<Recipes>,
 ) {
     let kit = &*kit;
-    let (rock, (w, h)) = kit.rock("pack");
+    // As wide as the pack's rock; the stone frame round a list that
+    // scrolls past `FORGE_ROWS_SHOWN` rows (`ui-cleanup` design 1.2 D, 3.9:
+    // fourteen rows in the rock's 152 px fell out of it).
+    let (w, _) = kit.slices.rock_panels["pack"];
     let atlas = icons.atlas.clone();
     let bar = kit.nine(Set::Stone, "bar");
     let fill = kit.whole(Set::Stone, "fill-progress");
@@ -61,11 +69,11 @@ pub fn spawn(
         .with_children(|layer| {
             layer
                 .spawn((
-                    rock,
+                    kit.nine(Set::Stone, "frame"),
+                    ui_kit::KitPiece("frame".into()),
                     Node {
-                        width: px(w),
-                        height: px(h),
-                        padding: UiRect::all(px(14)),
+                        width: px(w as f32),
+                        padding: kit.panel_padding(Set::Stone),
                         flex_direction: FlexDirection::Column,
                         ..default()
                     },
@@ -73,82 +81,96 @@ pub fn spawn(
                 ))
                 .with_children(|panel| {
                     menu::lintel(panel, kit, tr("forge.title"));
-                    for recipe in recipes.0.at("forge") {
-                        panel
-                            .spawn(Node {
-                                align_items: AlignItems::Center,
-                                margin: UiRect::bottom(px(4)),
-                                column_gap: px(3),
+                    panel
+                        .spawn((
+                            Node {
+                                flex_direction: FlexDirection::Column,
+                                flex_shrink: 0.0,
+                                max_height: px(FORGE_ROWS_SHOWN * FORGE_ROW),
+                                overflow: Overflow::scroll_y(),
                                 ..default()
-                            })
-                            .with_children(|row| {
-                                row.spawn((
-                                    ui_kit::plaque(kit, Set::Stone, 74.0),
-                                    RecipePlaque(recipe.code.clone()),
-                                ))
-                                .with_children(|p| {
-                                    p.spawn(ui_kit::plaque_label(Set::Stone, recipe.name()));
-                                });
-                                let item = |row: &mut ChildSpawnerCommands,
-                                            (it, n): (Item, u16),
-                                            need: bool| {
+                            },
+                            ScrollPosition::default(),
+                            menu::WheelScrolls,
+                        ))
+                        .with_children(|list| {
+                            for recipe in recipes.0.at("forge") {
+                                list.spawn(Node {
+                                    align_items: AlignItems::Center,
+                                    margin: UiRect::bottom(px(4)),
+                                    column_gap: px(3),
+                                    ..default()
+                                })
+                                .with_children(|row| {
                                     row.spawn((
-                                        ImageNode {
-                                            image: atlas.clone(),
-                                            color: Color::NONE,
-                                            ..default()
-                                        },
-                                        Node {
-                                            width: px(16),
-                                            height: px(16),
-                                            flex_shrink: 0.0,
-                                            ..default()
-                                        },
-                                        RecipeIcon(it, n),
-                                        super::craft::LockTint(recipe.code.clone()),
+                                        ui_kit::plaque(kit, Set::Stone, 74.0),
+                                        RecipePlaque(recipe.code.clone()),
                                     ))
-                                    .with_children(|icon| {
-                                        let mut count = icon.spawn((
-                                            KitText::new(
-                                                Localized::verbatim(super::craft::need_count(
-                                                    need, n,
-                                                )),
-                                                ui_kit::LABEL,
-                                            )
-                                            .outline(ui_kit::INK),
-                                            Node {
-                                                position_type: PositionType::Absolute,
-                                                bottom: px(-3),
-                                                right: px(-2),
-                                                ..default()
-                                            },
-                                        ));
-                                        if need {
-                                            count.insert(super::craft::NeedCount(it, n));
-                                        }
+                                    .with_children(|p| {
+                                        p.spawn(ui_kit::plaque_label(Set::Stone, recipe.name()));
                                     });
-                                };
-                                for &input in &recipe.inputs {
-                                    item(row, input, true);
-                                }
-                                row.spawn(
-                                    KitText::new(Localized::verbatim("→"), ui_kit::TEXT)
-                                        .shadow(ui_kit::INK),
-                                );
-                                for &output in &recipe.outputs {
-                                    item(row, output, false);
-                                }
-                                row.spawn((
-                                    KitText::new(Localized::empty(), ui_kit::LABEL_DIM)
-                                        .shadow(ui_kit::INK),
-                                    Node {
-                                        display: Display::None,
-                                        ..default()
-                                    },
-                                    super::craft::LockLine(recipe.code.clone()),
-                                ));
-                            });
-                    }
+                                    let item =
+                                        |row: &mut ChildSpawnerCommands,
+                                         (it, n): (Item, u16),
+                                         need: bool| {
+                                            row.spawn((
+                                                ImageNode {
+                                                    image: atlas.clone(),
+                                                    color: Color::NONE,
+                                                    ..default()
+                                                },
+                                                Node {
+                                                    width: px(16),
+                                                    height: px(16),
+                                                    flex_shrink: 0.0,
+                                                    ..default()
+                                                },
+                                                RecipeIcon(it, n),
+                                                super::craft::LockTint(recipe.code.clone()),
+                                            ))
+                                            .with_children(|icon| {
+                                                let mut count = icon.spawn((
+                                                    KitText::new(
+                                                        Localized::verbatim(
+                                                            super::craft::need_count(need, n),
+                                                        ),
+                                                        ui_kit::LABEL,
+                                                    )
+                                                    .outline(ui_kit::INK),
+                                                    Node {
+                                                        position_type: PositionType::Absolute,
+                                                        bottom: px(-3),
+                                                        right: px(-2),
+                                                        ..default()
+                                                    },
+                                                ));
+                                                if need {
+                                                    count.insert(super::craft::NeedCount(it, n));
+                                                }
+                                            });
+                                        };
+                                    for &input in &recipe.inputs {
+                                        item(row, input, true);
+                                    }
+                                    row.spawn(
+                                        KitText::new(Localized::verbatim("→"), ui_kit::TEXT)
+                                            .shadow(ui_kit::INK),
+                                    );
+                                    for &output in &recipe.outputs {
+                                        item(row, output, false);
+                                    }
+                                    row.spawn((
+                                        KitText::new(Localized::empty(), ui_kit::LABEL_DIM)
+                                            .shadow(ui_kit::INK),
+                                        Node {
+                                            display: Display::None,
+                                            ..default()
+                                        },
+                                        super::craft::LockLine(recipe.code.clone()),
+                                    ));
+                                });
+                            }
+                        });
                     // The queue's line and its bar, centred in the space under the
                     // recipes rather than sat on the panel's bottom rim (owner,
                     // 2026-11-26: "progress bar should be a little more vertically

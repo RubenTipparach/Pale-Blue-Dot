@@ -973,7 +973,7 @@ fn spawn_side(layer: &mut ChildSpawnerCommands, kit: &UiKit) {
                 top: px(34),
                 width: px(SIDE_W),
                 max_height: percent(88),
-                padding: UiRect::all(px(14)),
+                padding: kit.panel_padding(Set::Stone),
                 flex_direction: FlexDirection::Column,
                 row_gap: px(3),
                 display: Display::None,
@@ -990,10 +990,10 @@ fn spawn_side(layer: &mut ChildSpawnerCommands, kit: &UiKit) {
             })
             .with_children(|head| {
                 head.spawn((body("", 13.0, ui_kit::TITLE), SideText::Title));
-                head.spawn((ui_kit::plaque(kit, Set::Stone, 18.0), SideClose))
-                    .with_children(|p| {
-                        p.spawn(ui_kit::plaque_label(Set::Stone, tr("mission_tree.close")));
-                    });
+                head.spawn((
+                    ui_kit::close_button(kit, Set::Stone, Node::default()),
+                    SideClose,
+                ));
             });
             side.spawn((body("", 9.0, ui_kit::LABEL_DIM), SideText::Sub));
             for (heading, text) in [
@@ -2013,6 +2013,7 @@ mod tests {
                     focus: false,
                     disabled: false,
                     latched: false,
+                    close: false,
                 },
                 Node::default(),
             ))

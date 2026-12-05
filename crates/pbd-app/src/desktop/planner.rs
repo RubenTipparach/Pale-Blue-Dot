@@ -661,7 +661,6 @@ pub enum PlanButton {
     SetOut,
     SaveChange,
     Cancel,
-    Close,
 }
 
 /// The containers the panel rebuilds when the plan changes.
@@ -766,7 +765,7 @@ pub fn spawn(
                 .spawn((
                     kit.nine(Set::Stone, "frame"),
                     Node {
-                        padding: UiRect::all(px(12)),
+                        padding: kit.panel_padding(Set::Stone),
                         flex_direction: FlexDirection::Column,
                         ..default()
                     },
@@ -1294,15 +1293,6 @@ pub fn refresh(
                             false,
                             !ok,
                         );
-                        button(
-                            col,
-                            kit,
-                            tr("planner.close"),
-                            PlanButton::Close,
-                            176.0,
-                            false,
-                            false,
-                        );
                     }
                 });
             }
@@ -1764,7 +1754,7 @@ pub fn press(
                     change.0 = Some((id, planner.plan.clone()));
                 }
             }
-            PlanButton::Cancel | PlanButton::Close => {
+            PlanButton::Cancel => {
                 planner.editing = None;
                 *screen = Screen::Playing;
             }

@@ -87,7 +87,7 @@ pub fn spawn(mut commands: Commands, mut images: ResMut<Assets<Image>>, kit: Res
                 right: px(6),
                 flex_direction: FlexDirection::Column,
                 row_gap: px(2),
-                padding: UiRect::all(px(14)),
+                padding: kit.panel_padding(Set::Stone),
                 display: Display::None,
                 ..default()
             },

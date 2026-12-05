@@ -37,7 +37,8 @@ the art (design 1):
 
 ## What changes
 
-A write-up first, as CLAUDE.md asks; no source changes in this step.
+A write-up first, as CLAUDE.md asks; approved for build by the owner on
+2026-12-04 ("I want you to send it").
 
 - **The owner's three notes first**, each fixed once in the kit so every panel
   gets it (design 1, tasks 1 to 3): one close button, seamless 9-slices, and a
@@ -50,8 +51,9 @@ A write-up first, as CLAUDE.md asks; no source changes in this step.
   px tall), or scrolls (design 4.7).
 - **Game text** that breaks CLAUDE.md's rules (explaining colons, design
   references, keys typed into sentences) is rewritten plain (design 3.8).
-- **A before-screenshot of every screen** from the desktop session, named, so
-  the owner can review the whole set at once (tasks 0).
+- **An after-screenshot of every changed screen** from the desktop session,
+  named, so the owner can review the new screens at once (tasks 0.3; the
+  owner, 2026-12-04: "show me only new stuff. No comparison needed").
 
 Every visual decision beyond the owner's words is a recommendation taken (ask
 only with screenshots), and is marked so in the design. Anything that needs the

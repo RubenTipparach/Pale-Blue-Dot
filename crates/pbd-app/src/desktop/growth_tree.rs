@@ -113,15 +113,31 @@ pub fn spawn(mut commands: Commands, kit: Res<UiKit>) {
             layer
                 .spawn((
                     kit.nine(Set::Stone, "frame"),
+                    ui_kit::KitPiece("frame".into()),
                     Node {
-                        padding: UiRect::all(px(12)),
+                        padding: kit.panel_padding(Set::Stone),
                         flex_direction: FlexDirection::Column,
                         max_width: percent(100),
                         ..default()
                     },
                 ))
                 .with_children(|panel| {
-                    menu::lintel(panel, kit, tr("town_growth.tree.title"));
+                    // The tree's own X shuts the tree, back to the plan
+                    // (`ui-cleanup` design 1.1: no CLOSE plaque on the card).
+                    panel.spawn((
+                        ui_kit::close_button(
+                            kit,
+                            Set::Stone,
+                            ui_kit::close_corner(kit, Set::Stone),
+                        ),
+                        GrowthButton::Close,
+                    ));
+                    menu::title_board(
+                        panel,
+                        kit,
+                        pbd_app::ui_kit::Set::Stone,
+                        tr("town_growth.tree.title"),
+                    );
                     panel
                         .spawn(Node {
                             column_gap: px(8),
@@ -245,7 +261,6 @@ fn spawn_side(
     if !note.is_empty() {
         text(side, note.clone(), ui_kit::TITLE);
     }
-    button(side, kit, tr("town_growth.card.close"), GrowthButton::Close);
 }
 
 /// TREE pressed: the tree opens over the plan.
@@ -356,10 +371,7 @@ pub fn refresh(
             .and_then(|id| cards.iter().flatten().find(|c| &c.id == id));
         commands.entity(side).with_children(|s| match selected {
             Some(card) => spawn_side(s, kit, &save, (site, kind), day, card, &view.note),
-            None => {
-                text(s, tr("town_growth.card.pick"), ui_kit::TEXT_DIM);
-                button(s, kit, tr("town_growth.card.close"), GrowthButton::Close);
-            }
+            None => text(s, tr("town_growth.card.pick"), ui_kit::TEXT_DIM),
         });
     }
 }

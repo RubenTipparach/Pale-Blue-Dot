@@ -2451,6 +2451,8 @@ pub fn run(args: &[String]) {
         PostUpdate,
         menu::one_close_x.after(bevy::ui::UiSystems::Layout),
     )
+    .add_systems(PreStartup, pbd_app::controls::publish_key_names)
+    .add_systems(PreUpdate, pbd_app::controls::publish_key_names)
     .add_systems(
         PostStartup,
         (

@@ -396,7 +396,7 @@ pub struct Shown(Option<(u64, usize, u32)>);
 /// built again while it types, so the words neither blink nor move from
 /// one row to the next (design 30). The bar is shown from its first typed
 /// character, never empty.
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn show(
     lines: &[Line],
     t: Option<f64>,
