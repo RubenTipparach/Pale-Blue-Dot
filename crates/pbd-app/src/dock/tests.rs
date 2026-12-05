@@ -211,9 +211,9 @@ fn the_pump_house_works_the_dock_and_it_comes_back() {
         rates,
         PumpDrive::default()
     ));
-    // A hand at the pump (design 17): the stroke is allowed, and twelve
-    // strokes lift half the top layer (50 cells over 24 strokes), the
-    // frame's time not counting.
+    // A hand at the pump (design 17; the owner: "each lever pull should
+    // drain a layer"): the pull is allowed, and one pull lifts the whole
+    // top layer, its 50 cells; the gauge falls a layer a pull.
     assert_eq!(
         {
             let m = material(&save);
@@ -223,7 +223,7 @@ fn the_pump_house_works_the_dock_and_it_comes_back() {
     );
     let hand = PumpDrive {
         hand: true,
-        strokes: 12,
+        strokes: 1,
         share: 0.0,
     };
     assert!(!dock::needs_work(
@@ -232,21 +232,22 @@ fn the_pump_house_works_the_dock_and_it_comes_back() {
         rates,
         hand
     ));
+    assert_eq!(wet_layers(&yard, &material(&save)), 7);
     let m = material(&save);
     let taken = work_water(&mut save, &yard, Works::Drain, hand, 0.0, &mut carry, &m);
-    assert_eq!(taken.len(), 25);
+    assert_eq!(taken.len(), 50);
     assert!(
         taken
             .iter()
             .all(|e| e.layer == sea - 1 && e.material == Material::Air)
     );
-    assert_eq!(wet_layers(&yard, &material(&save)), 7);
-    // Twelve more empty the top layer: the readout falls a layer.
+    assert_eq!(wet_layers(&yard, &material(&save)), 6);
+    // The next pull, the next layer down.
     let m = material(&save);
     let taken = work_water(&mut save, &yard, Works::Drain, hand, 0.0, &mut carry, &m);
-    assert_eq!(taken.len(), 25);
-    assert_eq!(wet_layers(&yard, &material(&save)), 6);
-    // A mill's share through the interface (design 16): its whole share,
+    assert_eq!(taken.len(), 50);
+    assert!(taken.iter().all(|e| e.layer == sea - 2));
+    assert_eq!(wet_layers(&yard, &material(&save)), 5); // A mill's share through the interface (design 16): its whole share,
     // four a second; the shafts will set it.
     let mut drives = DockDrives::default();
     drives.set_share(id, 1.0);
@@ -265,7 +266,7 @@ fn the_pump_house_works_the_dock_and_it_comes_back() {
     drives.set_share(id, 0.0);
     assert_eq!(drives.drive(id), PumpDrive::default());
     let water = yard.water(&material(&save));
-    assert_eq!((water.wet, water.cells), (350 - 51, 350));
+    assert_eq!((water.wet, water.cells), (350 - 101, 350));
     assert_eq!(state_of(&yard, &save, &material(&save)), State::Draining);
     save.drain();
     drop(save);
@@ -284,7 +285,7 @@ fn the_pump_house_works_the_dock_and_it_comes_back() {
     builds.follow_save(&reopened);
     let yard = Yard::of(&sites, &data.presets, id).unwrap();
     assert_eq!(dock_of(&reopened, id).works, Works::Drain);
-    assert_eq!(yard.water(&material(&reopened)).wet, 299);
+    assert_eq!(yard.water(&material(&reopened)).wet, 249);
     assert!(yard.working(&builds.pieces));
     assert_eq!(
         state_of(&yard, &reopened, &material(&reopened)),

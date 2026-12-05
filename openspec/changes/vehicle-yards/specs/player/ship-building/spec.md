@@ -97,13 +97,15 @@ A shipyard's dock SHALL let the sea in through its gate's sluices at
 water's own flow, and its gate SHALL open only once the basin is full to the
 sea's level, else "Flood the dock first". Draining SHALL take water only while
 something works the pump: the player's strokes by hand, or a mechanical
-source's share of `pump_cells_per_s`. Each hand stroke, held F at the pump house
-on the hammer's beat, SHALL lift a basin layer's cells over
+source's share of `pump_cells_per_s`. Each hand stroke, a press of F at the pump
+house that pushes its lever down over `lever_down_s`, SHALL lift a basin layer's cells over
 `hand_strokes_per_layer` out of the basin's own water cells, the top layer
-first, journaled through the durable path, and the pump house SHALL show the
-water left in layers. A stroke SHALL be refused with the gate open, "Shut the
+first, journaled through the durable path; holding F on SHALL give no more,
+and the lever SHALL rise over `lever_rise_s` once F is let go, so each stroke
+is a press, a release and a press. The pump house SHALL show the water left in
+layers, as words and as a gauge. A stroke SHALL be refused with the gate open, "Shut the
 gate first", or with the basin dry, "The dock is dry". With nothing working it,
-nothing SHALL drain and the pump house SHALL say "Hold F at the pump". A ship
+nothing SHALL drain and the pump house SHALL say "Press F to pump". A ship
 SHALL be laid down only in a dry dock.
 
 #### Scenario: The dock fills over time
@@ -115,15 +117,21 @@ SHALL be laid down only in a dry dock.
 #### Scenario: Nobody at the pump
 
 - **WHEN** a flooded dock is told to drain and nothing works its pump
-- **THEN** no water leaves it, and the panel says "Hold F at the pump"
+- **THEN** no water leaves it, and the panel says "Press F to pump"
 
 #### Scenario: Pumped by hand
 
-- **WHEN** the player holds F at the pump house of a flooded dock with its gate
-  shut
+- **WHEN** the player presses and releases F at the pump house of a flooded dock
+  with its gate shut
 - **THEN** each stroke lifts a layer's cells over `hand_strokes_per_layer`, the
   top layer first, and the readout falls a layer each `hand_strokes_per_layer`
   strokes
+
+#### Scenario: Holding F is one stroke
+
+- **WHEN** the player holds F down at the pump house
+- **THEN** the lever goes down and lifts one stroke's water, and nothing more
+  moves until F is let go and pressed again
 
 #### Scenario: A stroke against an open gate
 

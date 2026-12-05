@@ -366,6 +366,59 @@ pub fn hand_stroke(working: bool, works: Works, water: Water) -> Result<Works, R
     }
 }
 
+/// The hand pump's lever (design 17, the owner: "hold pump to squeeze the
+/// pump down, let go of F for the lever to go up and press F again to push
+/// it down"): `down` from 0 (up) to 1 (down). Held, an armed lever goes
+/// down over `down_s` and lands a stroke at the bottom; held on there it
+/// does nothing more. Let go, it rises over `rise_s` and is armed again, so
+/// a press before it is fully up pushes down from where it is.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PumpLever {
+    pub down: f32,
+    pub armed: bool,
+}
+
+impl Default for PumpLever {
+    fn default() -> Self {
+        PumpLever {
+            down: 0.0,
+            armed: true,
+        }
+    }
+}
+
+impl PumpLever {
+    /// One frame of `dt` s; whether a stroke landed (the lever reached the
+    /// bottom).
+    pub fn step(&mut self, held: bool, dt: f32, down_s: f32, rise_s: f32) -> bool {
+        let dt = if dt.is_finite() { dt.max(0.0) } else { 0.0 };
+        if !held {
+            self.armed = true;
+            self.down = (self.down - dt / rise_s.max(1e-3)).max(0.0);
+            return false;
+        }
+        if !self.armed {
+            return false;
+        }
+        self.down = (self.down + dt / down_s.max(1e-3)).min(1.0);
+        if self.down >= 1.0 {
+            self.armed = false;
+            return true;
+        }
+        false
+    }
+}
+
+/// How full the basin is, 0 to 1, by layers holding water out of `layers`:
+/// the panel's gauge.
+pub fn gauge(wet_layers: usize, layers: usize) -> f32 {
+    if layers == 0 {
+        0.0
+    } else {
+        (wet_layers.min(layers) as f32) / layers as f32
+    }
+}
+
 /// How many layers of the basin hold any water: what the pump's readout
 /// says ("Water 5 layers").
 pub fn wet_layers(wet: impl IntoIterator<Item = (u32, u16)>) -> usize {

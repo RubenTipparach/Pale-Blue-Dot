@@ -2196,3 +2196,55 @@ underwater tint and the sea's sheet already follow the columns
 (`dry-holes`); over a drained basin they were drawing the leaked water.
 Stills of the basin before and after are owed by the desktop once the game
 is closed.
+
+### The gauge and the lever (owner, 2026-12-05)
+
+The owner played the panel (DRAINING, "Water 6 layers", the five buttons,
+"Hold F at the pump") and asked for two changes, in the UI only, with no
+hand animation: a gauge of the basin's water, and "I need to hold pump to
+squeeze the pump down, let go of F for the lever to go up and press F again
+to push it down". So the hammer-beat repeat of point 2 above is replaced:
+
+1. **A press-and-release lever** (`dock::PumpLever`, one rule in core).
+   F held at the open pump house (or the Pump plaque held) pushes the lever
+   down over `lever_down_s`; at the bottom one stroke lands and lifts its
+   water. Held on there it does nothing more: the lever is spent until F is
+   let go. Let go, it rises over `lever_rise_s` and is armed again, so a
+   press before it is fully up pushes down from where it is. The panel's
+   F that opened it counts as the first press.
+2. **The times in RON** (`blueprints.ron`, recommendation taken, ask only
+   with screenshots): `lever_down_s` **0.35**, `lever_rise_s` **0.25**,
+   `hand_strokes_per_layer` still **24**. At a steady rhythm a stroke is
+   0.6 s, so the 7-deep basin's 168 strokes take about 100 s, inside the
+   60 to 120 s asked for; the water per stroke is unchanged.
+3. **The gauge**: a column beside the buttons, the kit's `scroll-track`
+   well filled from the bottom with its `fill-breath` water fill to the
+   basin's wet layers over its layers (`dock::gauge`), in whole native
+   pixels (68 px of fill at full), read four times a second with the
+   "Water N layers" line, so it falls and rises live.
+4. **The lever**: a second `scroll-track` slot beside the gauge with the
+   kit's `slider-knob` as the handle, moved down and up with the lever, in
+   whole native pixels. No new art: the kit's pieces fit.
+5. **The footer** says "Press F to pump" (`dock.needs_work`) when the dock
+   drains and nothing works it.
+6. Stamina is still one `Burst::PumpStroke` a stroke in Survival.
+
+Tests: core `a_stroke_needs_a_press_a_release_and_a_press` (holding gives
+one stroke, a release re-arms, a press mid-rise goes down from there, one
+stroke a press-and-release cycle) and `the_gauge_reads_the_wet_layers`, and
+the shipped basin's time now from the lever's times; the desktop's
+`f_pushes_the_lever_down_and_letting_go_lets_it_rise` (the lever down and
+held, then risen, and the handle and gauge at whole pixels).
+
+**A pull drains a layer (owner, 2026-12-05: "each lever pull should drain
+a layer").** `hand_strokes_per_layer` is **1**: one full pull, the lever to
+the bottom, lifts the basin's top layer, all its cells at once, and the
+gauge falls a layer. The 7-deep basin is 7 pulls; the 60 to 120 s target of
+point 2 is dropped, and the lever's times (`lever_down_s` 0.35,
+`lever_rise_s` 0.25) set only the feel. A pull lifts a layer's worth of
+cells from the top down, so after a mill's share has taken part of the top
+layer, a pull finishes it and takes the rest from the layer under it.
+Survival: `pump_stroke_pts` **5.0** a pull, a hard effort now that each one
+moves a layer (recommendation taken, ask only with screenshots). The app
+test now has one pull lift the 50 cells of the top layer and the next the
+layer under it, the readout falling 7, 6, 5.

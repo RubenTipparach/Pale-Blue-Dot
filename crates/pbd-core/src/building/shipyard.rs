@@ -186,6 +186,12 @@ pub struct YardPreset {
     /// this many.
     #[serde(default)]
     pub hand_strokes_per_layer: u32,
+    /// The hand pump's lever, seconds: pushed down with F held, and rising
+    /// back up when F is let go (design 17).
+    #[serde(default)]
+    pub lever_down_s: f32,
+    #[serde(default)]
+    pub lever_rise_s: f32,
     /// Water cells the gate's sluices let in a second while flooding
     /// (design 16).
     #[serde(default)]
@@ -244,6 +250,8 @@ impl YardPreset {
         let positive = [
             ("pump_cells_per_s", self.pump_cells_per_s),
             ("fill_cells_per_s", self.fill_cells_per_s),
+            ("lever_down_s", self.lever_down_s),
+            ("lever_rise_s", self.lever_rise_s),
             ("gantry_along_m_s", self.gantry_along_m_s),
             ("gantry_across_m_s", self.gantry_across_m_s),
             ("aerial_height_m", self.aerial_height_m),

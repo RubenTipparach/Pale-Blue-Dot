@@ -78,8 +78,8 @@
             climb_pts_per_m: 1.5,
             spear_throw_pts: 4.0,
             // A stroke of a dock's hand pump (`vehicle-yards` design 17):
-            // a little, like other work.
-            pump_stroke_pts: 0.5,
+            // a pull drains a whole layer, so it costs as a hard effort does.
+            pump_stroke_pts: 5.0,
         ),
     ),
     // Design 15. At comfort a full bar empties in `comfort_empty_min`

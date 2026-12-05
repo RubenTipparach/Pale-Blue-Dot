@@ -328,7 +328,7 @@ fn the_pump_needs_a_hand_or_power() {
     assert!(!needs_work(Works::Drain, PART, rates, half));
     assert!(!needs_work(Works::Drain, DRY, rates, none), "nothing to do");
     assert!(!needs_work(Works::Shut, PART, rates, none), "not told to");
-    assert_eq!(tr("dock.needs_work").to_string(), "Hold F at the pump");
+    assert!(tr("dock.needs_work").to_string().ends_with("to pump"));
     // A second with nothing at the pump takes nothing.
     let mut carry = 0.0;
     assert_eq!(pumped(pump_rate(rates, none), 1.0, &mut carry), 0);
@@ -422,17 +422,76 @@ fn strokes_drop_the_level_layer_by_layer() {
     // The pumped cells are not renewed by the rule behind a shut gate.
     settle(&mut row, Works::Drain);
     assert!(row.water().dry());
-    // The shipped basin at the hammer's half-second beat.
+    // The shipped basin (the owner, 2026-12-05: "each lever pull should
+    // drain a layer"): a pull a layer, so the 7-deep basin is 7 pulls.
     let preset = crate::building::presets::Presets::shipped()
         .yard("shipyard")
         .unwrap()
         .clone();
-    let strokes = u32::from(preset.basin_layers) * preset.hand_strokes_per_layer;
-    let secs = strokes as f32 * 0.5;
+    assert_eq!(preset.hand_strokes_per_layer, 1);
+    assert_eq!(stroke_cells(50, preset.hand_strokes_per_layer), 50.0);
+    assert!(preset.lever_down_s > 0.0 && preset.lever_rise_s > 0.0);
+}
+/// Design 17 (the owner: "hold pump to squeeze the pump down, let go of F
+/// for the lever to go up and press F again"): a press holds the lever
+/// down to one stroke; holding on gives no more; a release lets it rise and
+/// re-arms it; a press before it is fully up pushes down from where it is.
+#[test]
+fn a_stroke_needs_a_press_a_release_and_a_press() {
+    let (down_s, rise_s, dt) = (0.35, 0.25, 0.05);
+    let mut lever = PumpLever::default();
+    let mut strokes = 0;
+    // Held for three seconds: one stroke, the lever at the bottom.
+    for _ in 0..60 {
+        strokes += u32::from(lever.step(true, dt, down_s, rise_s));
+    }
+    assert_eq!(strokes, 1, "holding gives one stroke");
+    assert_eq!(lever.down, 1.0);
+    // Let go a tenth of a second: part way up, armed again.
+    for _ in 0..2 {
+        assert!(!lever.step(false, dt, down_s, rise_s));
+    }
     assert!(
-        (60.0..=120.0).contains(&secs),
-        "{strokes} strokes, {secs} s"
+        lever.armed && lever.down > 0.5 && lever.down < 1.0,
+        "{lever:?}"
     );
+    // Pressed again from there: down sooner than from the top.
+    let mut frames = 0;
+    while !lever.step(true, dt, down_s, rise_s) {
+        frames += 1;
+        assert!(frames < 7, "from where it is");
+    }
+    assert!(frames < 6, "{frames}");
+    // Let go fully: up again in its rise time.
+    for _ in 0..6 {
+        lever.step(false, dt, down_s, rise_s);
+    }
+    assert_eq!(lever.down, 0.0);
+    // Press, release, press, release...: one stroke a cycle.
+    let mut n = 0;
+    for _ in 0..10 {
+        for _ in 0..8 {
+            n += u32::from(lever.step(true, dt, down_s, rise_s));
+        }
+        for _ in 0..6 {
+            n += u32::from(lever.step(false, dt, down_s, rise_s));
+        }
+    }
+    assert_eq!(n, 10);
+}
+
+/// The gauge: the basin's layers holding water over its layers.
+#[test]
+fn the_gauge_reads_the_wet_layers() {
+    assert_eq!(gauge(7, 7), 1.0);
+    assert_eq!(gauge(0, 7), 0.0);
+    assert!((gauge(6, 7) - 6.0 / 7.0).abs() < 1e-6);
+    assert_eq!(gauge(9, 7), 1.0, "never over full");
+    assert_eq!(gauge(3, 0), 0.0);
+    let mut row = Row::new();
+    sluice(&mut row, 5.0, 2);
+    let layers = usize::from(SEA - FLOOR);
+    assert_eq!(gauge(wet_layers(row.wet()), layers), 0.5, "two of four");
 }
 
 /// The shipped shipyard's rates: the sluices and a mill's whole share each

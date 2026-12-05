@@ -39,6 +39,10 @@ pub struct DockPanel {
     /// The gantry's place while the panel is open, and whether it moved.
     pub place: Option<Place>,
     pub moved: bool,
+    /// The pump's lever (design 17).
+    pub lever: pbd_core::building::dock::PumpLever,
+    /// The basin's water, 0 to 1 of its layers: the gauge.
+    pub gauge: f32,
 }
 
 /// The gantry's places as drawn: each site's, read from its record when
@@ -65,6 +69,28 @@ pub struct DockSaid;
 pub struct DockWater;
 #[derive(Component)]
 pub struct PumpRow;
+/// The gauge's fill, its height the basin's water (design 17).
+#[derive(Component)]
+pub struct GaugeFill;
+/// The lever's handle, down its slot with the stroke (design 17).
+#[derive(Component)]
+pub struct LeverKnob;
+
+/// The gauge's and the lever slot's size, and the handle's, native px.
+const GAUGE_W: f32 = 12.0;
+const GAUGE_H: f32 = 72.0;
+const KNOB_W: f32 = 16.0;
+const KNOB_H: f32 = 12.0;
+
+/// The gauge's fill height, whole native px, for `full` (0 to 1).
+pub fn gauge_px(full: f32) -> f32 {
+    ((GAUGE_H - 4.0) * full.clamp(0.0, 1.0)).round()
+}
+
+/// The lever handle's top in its slot, whole native px, for `down`.
+pub fn knob_px(down: f32) -> f32 {
+    ((GAUGE_H - KNOB_H) * down.clamp(0.0, 1.0)).round()
+}
 #[derive(Component)]
 pub struct GantryRow;
 
@@ -111,17 +137,73 @@ pub fn spawn(mut commands: Commands, kit: Res<UiKit>) {
                         flex_wrap: FlexWrap::Wrap,
                         ..default()
                     };
-                    panel.spawn((grid, PumpRow)).with_children(|row| {
-                        for action in Action::ALL {
-                            button(row, kit, action.text(), DockButton::Act(action));
-                        }
-                        row.spawn(Node {
-                            grid_column: GridPlacement::span(2),
-                            justify_content: JustifyContent::Center,
-                            ..default()
-                        })
-                        .with_children(|wide| {
-                            button(wide, kit, tr("dock.pump"), DockButton::Pump);
+                    // The pump's row: the basin's gauge and the lever, from
+                    // the kit's track, fill and knob pieces, then the
+                    // buttons (design 17).
+                    let pump = Node {
+                        column_gap: px(8),
+                        align_items: AlignItems::FlexStart,
+                        ..default()
+                    };
+                    panel.spawn((pump, PumpRow)).with_children(|pump| {
+                        pump.spawn((
+                            kit.nine(Set::Stone, "scroll-track"),
+                            Node {
+                                width: px(GAUGE_W),
+                                height: px(GAUGE_H),
+                                flex_direction: FlexDirection::Column,
+                                justify_content: JustifyContent::FlexEnd,
+                                padding: UiRect::all(px(2)),
+                                flex_shrink: 0.0,
+                                ..default()
+                            },
+                        ))
+                        .with_children(|well| {
+                            well.spawn((
+                                kit.nine(Set::Stone, "fill-breath"),
+                                Node {
+                                    width: percent(100.0),
+                                    height: px(0),
+                                    ..default()
+                                },
+                                GaugeFill,
+                            ));
+                        });
+                        pump.spawn((
+                            kit.nine(Set::Stone, "scroll-track"),
+                            Node {
+                                width: px(GAUGE_W),
+                                height: px(GAUGE_H),
+                                flex_shrink: 0.0,
+                                ..default()
+                            },
+                        ))
+                        .with_children(|slot| {
+                            slot.spawn((
+                                kit.whole(Set::Stone, "slider-knob"),
+                                Node {
+                                    position_type: PositionType::Absolute,
+                                    left: px(-2),
+                                    top: px(0),
+                                    width: px(KNOB_W),
+                                    height: px(KNOB_H),
+                                    ..default()
+                                },
+                                LeverKnob,
+                            ));
+                        });
+                        pump.spawn(grid).with_children(|row| {
+                            for action in Action::ALL {
+                                button(row, kit, action.text(), DockButton::Act(action));
+                            }
+                            row.spawn(Node {
+                                grid_column: GridPlacement::span(2),
+                                justify_content: JustifyContent::Center,
+                                ..default()
+                            })
+                            .with_children(|wide| {
+                                button(wide, kit, tr("dock.pump"), DockButton::Pump);
+                            });
                         });
                     });
                     panel.spawn((row, GantryRow)).with_children(|row| {
@@ -257,6 +339,8 @@ pub fn open(
         said: None,
         place,
         moved: false,
+        lever: Default::default(),
+        gauge: 0.0,
     };
     *screen = Screen::Dock;
     info!(
@@ -306,27 +390,19 @@ pub fn press(
     }
 }
 
-/// How many strokes land between `from` and `to` seconds of a hold: the
-/// first at `first_s`, then one every `beat_s` (the hammer's beat,
-/// `building_planner.ron`).
-pub fn strokes_between(from: f32, to: f32, first_s: f32, beat_s: f32) -> u32 {
-    let by = |t: f32| {
-        if t < first_s {
-            0
-        } else {
-            ((t - first_s) / beat_s.max(0.05)).floor() as u32 + 1
-        }
-    };
-    by(to).saturating_sub(by(from))
-}
+/// The lever's times when no yard is read (a bare test app): the shipped
+/// preset's.
+const LEVER_S: (f32, f32) = (0.35, 0.25);
 
-/// A hand at the pump (design 16, 17): while the pump house panel is open,
-/// the use key or the Pump plaque held works the pump by hand, a stroke on
-/// the hammer's beat. F pressed on the pump house opens the panel, so held
-/// on from there it pumps. Each stroke the core allows is handed to the
-/// pump ([`pbd_app::dock::DockDrives`]'s strokes) and costs a little
-/// stamina in Survival; a refused one says why ("Shut the gate first", "The
-/// dock is dry").
+/// A hand at the pump (design 16, 17; the owner: "hold pump to squeeze the
+/// pump down, let go of F for the lever to go up and press F again to push
+/// it down"): while the pump house panel is open, F or the Pump plaque held
+/// pushes the lever down over `lever_down_s`, and at the bottom a stroke
+/// lands; held on there it does nothing more. Let go, the lever rises over
+/// `lever_rise_s`. Each stroke the core allows is handed to the pump
+/// ([`pbd_app::dock::DockDrives`]'s strokes) and costs a little stamina in
+/// Survival; a refused one says why ("Shut the gate first", "The dock is
+/// dry").
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn hand_at_pump(
     screen: Res<Screen>,
@@ -341,7 +417,6 @@ pub fn hand_at_pump(
     ),
     (fine, save): (Option<Res<PlanetFine>>, Option<ResMut<WorldSave>>),
     mut drives: ResMut<pbd_app::dock::DockDrives>,
-    mut held_s: Local<Option<f32>>,
 ) {
     let held = *screen == Screen::Dock
         && !panel.gantry
@@ -353,24 +428,21 @@ pub fn hand_at_pump(
     if drives.hands != now {
         drives.hands = now;
     }
-    let (true, Some(site)) = (held, panel.site) else {
-        *held_s = None;
+    let Some(site) = panel.site.filter(|_| !panel.gantry) else {
         return;
     };
-    let (Some(sites), Some(data), Some(builds), Some(fine), Some(mut save)) =
-        (sites, data, builds, fine, save)
-    else {
-        return;
+    let yard = match (sites.as_deref(), data.as_deref()) {
+        (Some(s), Some(d)) => Yard::of(s, &d.presets, site),
+        _ => None,
     };
-    let tun = &data.tun;
-    let from = held_s.unwrap_or(0.0);
-    let to = from + time.delta_secs();
-    *held_s = Some(to);
-    let landed = strokes_between(from, to, tun.first_stroke_s, tun.stroke_s);
-    if landed == 0 {
+    let (down_s, rise_s) = yard
+        .as_ref()
+        .map_or(LEVER_S, |y| (y.preset.lever_down_s, y.preset.lever_rise_s));
+    if !panel.lever.step(held, time.delta_secs(), down_s, rise_s) {
         return;
     }
-    let Some(yard) = Yard::of(&sites, &data.presets, site) else {
+    // The lever reached the bottom: one stroke.
+    let (Some(yard), Some(builds), Some(fine), Some(mut save)) = (yard, builds, fine, save) else {
         return;
     };
     let basin = yard.basin();
@@ -384,13 +456,11 @@ pub fn hand_at_pump(
     let read = move |c: u32, l: u16| materials.get(&(c, l)).copied();
     match pbd_app::dock::hand_stroke(&mut save, &yard, &builds.pieces, &read) {
         Ok(()) => {
-            *drives.strokes.entry(site).or_insert(0) += landed;
+            *drives.strokes.entry(site).or_insert(0) += 1;
             panel.said = None;
-            for _ in 0..landed {
-                let _ = save.survival_act(pbd_server::survival::Act::Burst(
-                    pbd_core::survival::stamina::Burst::PumpStroke,
-                ));
-            }
+            let _ = save.survival_act(pbd_server::survival::Act::Burst(
+                pbd_core::survival::stamina::Burst::PumpStroke,
+            ));
         }
         Err(why) => panel.said = Some(why.text()),
     }
@@ -544,10 +614,38 @@ pub fn paint(
         Localized::empty()
     } else {
         let layers = pbd_app::dock::wet_layers(&yard, &read);
+        panel.gauge =
+            pbd_core::building::dock::gauge(layers, usize::from(yard.preset.basin_layers));
         ui_kit::tr_with("dock.water", &[("count", &layers)])
     };
     for mut t in &mut texts.p3() {
         set(&mut t, water.clone());
+    }
+}
+
+/// The gauge filled to the basin's water and the lever's handle where the
+/// stroke has it, in whole native pixels (design 17).
+#[allow(clippy::type_complexity)]
+pub fn paint_pump(
+    screen: Res<Screen>,
+    panel: Res<DockPanel>,
+    mut fills: Query<&mut Node, (With<GaugeFill>, Without<LeverKnob>)>,
+    mut knobs: Query<&mut Node, (With<LeverKnob>, Without<GaugeFill>)>,
+) {
+    if *screen != Screen::Dock || panel.gantry {
+        return;
+    }
+    let fill = px(gauge_px(panel.gauge));
+    for mut node in &mut fills {
+        if node.height != fill {
+            node.height = fill;
+        }
+    }
+    let top = px(knob_px(panel.lever.down));
+    for mut node in &mut knobs {
+        if node.top != top {
+            node.top = top;
+        }
     }
 }
 
@@ -758,6 +856,7 @@ pub fn plugin(app: &mut App) {
                 paint,
                 show,
             )
+                paint_pump,
                 .chain()
                 .run_if(resource_exists::<PlannerData>)
                 .run_if(resource_exists::<Sites>),
@@ -790,25 +889,45 @@ mod tests {
             .collect()
     }
 
-    /// `vehicle-yards` 17: strokes land on the hammer's beat, the first at
-    /// `first_s` and one every `beat_s` after, however the frames fall.
+    /// `vehicle-yards` 17: F held at the open pump house pushes the lever
+    /// down and it stays down; let go, it rises. The handle and the gauge
+    /// are drawn at whole native pixels.
     #[test]
-    fn strokes_land_on_the_hammers_beat() {
-        assert_eq!(strokes_between(0.0, 0.2, 0.23, 0.5), 0);
-        assert_eq!(strokes_between(0.2, 0.25, 0.23, 0.5), 1, "the first");
-        assert_eq!(strokes_between(0.25, 0.7, 0.23, 0.5), 0);
-        assert_eq!(strokes_between(0.7, 0.75, 0.23, 0.5), 1, "a beat on");
-        // Ten seconds in frames of a sixtieth: the same as in one step.
-        let mut t = 0.0f32;
-        let mut n = 0;
-        for _ in 0..600 {
-            n += strokes_between(t, t + 1.0 / 60.0, 0.23, 0.5);
-            t += 1.0 / 60.0;
+    fn f_pushes_the_lever_down_and_letting_go_lets_it_rise() {
+        let mut app = app();
+        app.world_mut().resource_mut::<DockPanel>().site = Some(7);
+        *app.world_mut().resource_mut::<Screen>() = Screen::Dock;
+        let step = |app: &mut App| {
+            app.world_mut()
+                .resource_mut::<Time>()
+                .advance_by(std::time::Duration::from_millis(50));
+            app.update();
+        };
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .press(KeyCode::KeyF);
+        for _ in 0..40 {
+            step(&mut app);
         }
-        assert_eq!(n, strokes_between(0.0, t, 0.23, 0.5));
-        assert_eq!(n, 20);
+        let lever = app.world().resource::<DockPanel>().lever;
+        assert_eq!(lever.down, 1.0, "down and held there");
+        assert!(!lever.armed, "no second stroke while held");
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .release(KeyCode::KeyF);
+        for _ in 0..10 {
+            step(&mut app);
+        }
+        let lever = app.world().resource::<DockPanel>().lever;
+        assert_eq!(lever.down, 0.0, "risen");
+        assert!(lever.armed);
+        for (v, want) in [(0.0, 0.0), (1.0, 60.0), (0.5, 30.0), (2.0, 60.0)] {
+            assert_eq!(knob_px(v), want);
+        }
+        assert_eq!(gauge_px(1.0), 68.0);
+        assert_eq!(gauge_px(6.0 / 7.0), (68.0f32 * 6.0 / 7.0).round());
+        assert_eq!(gauge_px(6.0 / 7.0).fract(), 0.0);
     }
-
     #[test]
     fn the_use_key_held_at_the_open_pump_house_works_the_pump() {
         let mut app = app();

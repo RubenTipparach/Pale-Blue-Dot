@@ -77,15 +77,19 @@
     // let in `fill_cells_per_s` cells a second (the 350-cell basin in about
     // 70 s); the pump takes `pump_cells_per_s` with a mill's whole share
     // (about 90 s). By hand (design 17; the owner, 2026-12-04: "players can
-    // manually pump out the water themselves") each stroke of F, on the
-    // hammer's beat (`stroke_s`, 0.5 s), lifts a layer's cells over
-    // `hand_strokes_per_layer`: 24 strokes a 50-cell layer, about 2 cells a
-    // stroke, so the 7-deep basin empties in 168 strokes, about 85 s.
+    // manually pump out the water themselves", "hold pump to squeeze the
+    // pump down, let go of F for the lever to go up and press F again")
+    // each stroke is a press of F: the lever goes down over `lever_down_s`
+    // and lifts `1 / hand_strokes_per_layer` of a layer at the
+    // bottom; let go, it rises over `lever_rise_s`. The owner, 2026-12-05:
+    // "each lever pull should drain a layer": 1, so the 7-deep basin is 7
+    // pulls. The lever's times set the feel.
     // Recommendation taken (ask only with screenshots).
     yards: [
         (id: "shipyard", kind: Shipyard, basin_cells: 10, basin_rows: 5, basin_layers: 7,
             coping_layers: 1, walk_layers: 3, pump_cells_per_s: 4.0,
-            hand_strokes_per_layer: 24, fill_cells_per_s: 5.0, lamp_every_cells: 4,
+            hand_strokes_per_layer: 1, lever_down_s: 0.35, lever_rise_s: 0.25,
+            fill_cells_per_s: 5.0, lamp_every_cells: 4,
             gantry_along_m_s: 1.5, gantry_across_m_s: 1.0, aerial_height_m: 30.0,
             aerial_reach_m: 50.0, aerial_pitch_deg: 55.0),
         // The hangar and the airship hangar (design 13), the sizes M6's

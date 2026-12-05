@@ -2910,7 +2910,7 @@ dock:
     flood_first: Flood the dock first
     shut: The gate is shut
     ship_unbuilt: Finish the ship first
-  needs_work: Hold F at the pump
+  needs_work: "Press {key:interact} to pump"
   pump: Pump
   water:
     one: "Water {count} layer"
