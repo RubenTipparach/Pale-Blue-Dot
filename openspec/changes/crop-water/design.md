@@ -213,6 +213,48 @@ answer, and the hint fell back to the bare "is growing". Now that case says
 the time it takes kept watered, `(1 - progress) x span`, in the same "ripe in
 N game hours" line; a crop already dry still shows the needs-water line.
 
+### 11. The bucket in hand on F (owner, 2026-12-05)
+
+The owner, from play: "when I have bucket selected, F should be for
+watering it (without dumping whole bucket)". The frame: a sown wheat plot
+at night, the bucket the selected hotbar slot, the prompt "F Check wheat
+Needs water 23h left", and the shovel drawn in the hand.
+
+**Finding.** F's watering (`crop-watering` 1, `Act::Water`) is offered only
+when the selected slot is a *bucket of water*. A full bucket aimed at a dry
+crop offers "Water wheat" and takes a tenth of the bucket (pinned by the
+test below, through the real offer and F path). An *empty* bucket, or a
+bucket of sea water, fell through every watering arm to the crop's own
+`Check` line, so the prompt never said why F would not water: the owner's
+frame is the empty bucket (a right-click pour empties the whole bucket and
+swaps it for an empty one, which is "dumping the whole bucket"). The drawn
+shovel is a second finding: a bucket has no held model, and by
+`dual-wield` design 0 the tool slot's tool is the one in hand when the
+selected hotbar item is not a tool, a weapon or a light; the shovel is in
+the tool slot, so it is drawn and the left button still digs with it.
+
+**Fix.**
+- With any bucket selected and the eye on a crop that can take water
+  (growing, not ripe, moisture under full), F's prompt is "Water {crop}":
+  - a bucket of water: the detail is the waterings left in it, "{n} left"
+    (`farm.waterings_left`); F waters, a tenth of the bucket, as now;
+  - an empty bucket: the detail is "The bucket is empty"; F says it and
+    changes nothing;
+  - a bucket of sea water: the detail is "Salt water"; F says it, as now.
+- A full bucket waters `bucket_waterings` (10, in `farming.ron`, already
+  defined by `crop-watering` 3) crops; sips drunk share it. The right
+  button's pour keeps its own input and still pours the whole bucket.
+- Bare tilled ground takes no water: moisture lives on a crop's plot, and a
+  sowing starts at `sown_moisture`. Recommendation taken (ask only with
+  screenshots).
+- The hand: a bucket in hand is a baked model the owner has not seen, so it
+  is not invented here ("Use approved models"; "Models are baked"). The
+  held bucket (wood staves and iron bands in the settlement set, water
+  showing while full, a glTF from a bake script in `tools/art/`) is drawn
+  in a mockup beside today's hand first; until it is approved the hand
+  keeps drawing the tool slot's tool, which is the tool the left button
+  works. Task 5.4.
+
 ## Risks / Trade-offs
 
 - **Crops can now be lost.** A field left alone withers in a little over two

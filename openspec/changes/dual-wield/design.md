@@ -125,6 +125,40 @@ click, as before; beside a tool (dual) it claims only while its own left
 button is down or its swing runs on, so the tool's aim shows and the right
 button digs. Pinned by `a_weapon_beside_a_tool_leaves_the_tools_button_to_dig`.
 
+### 3c. A light beside a tool leaves the tool on the left button (owner, 2026-12-05)
+
+The owner, underground with the torch selected (drawn lit in the left hand)
+and the pickaxe in the tool slot (drawn in the right): "why can't I mine
+and hold torch at same time? fix it".
+
+**Finding.** `held::left_handed` (a weapon or a light) was the one predicate
+for both the drawing and the buttons, so a torch beside a tool made the hands
+*dual*: the left button worked the left hand, and a torch has no work, so
+left click did nothing; the right button dug with the pickaxe. And the
+right button is also the torch's place input, but a held right button that
+digs returns before placing (`dig_and_place`), so on diggable ground the
+torch could not be placed at all.
+
+**Fix.** The drawing and the buttons get separate predicates:
+- `held::left_handed` (a weapon or a light) still says which hotbar item is
+  drawn in the left hand beside a tool. Unchanged: the torch is drawn in the
+  left, the pickaxe in the right.
+- `held::works_left` (a weapon only) says which make the *buttons* dual. A
+  light is held, not worked, so a light beside a tool is not dual for the
+  buttons: the left button works the tool slot's tool (mines at its tier's
+  speed, as with nothing selected), and the right button places the torch,
+  as for any hotbar block. With a weapon beside a tool the buttons stay as
+  design 0 and 3b. With the torch selected and the tool slot empty, the
+  torch is in the right hand and the left button digs bare, as before.
+  Recommendation taken (ask only with screenshots); it keeps the owner's
+  design 0 rule ("the buttons CHANGE ONLY WHEN DUAL WEILD ACTIVE") with a
+  light no longer counted as wielded.
+- Tests: `Hands` with a torch and a pickaxe digs on the left button and
+  places on the right; the drawing's hand and the button's tool agree for
+  a torch, a spear and a block; an app test holds the left button with a
+  torch selected and a shovel in the slot and digs, and a right click places
+  the torch.
+
 ### 4. Lights and weapons
 
 A light or weapon in the item slot is held in the right hand today only when

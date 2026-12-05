@@ -113,3 +113,12 @@ with screenshots):
       none withered, for the desktop session's playtest.
 - [ ] 4.2 Screenshots of the four soil bands and a withered crop, day and
       night, for the desktop session's playtest.
+
+## 5. The bucket in hand on F (design 11)
+- [ ] 5.1 Any bucket on a crop that takes water offers "Water {crop}": the
+      waterings left, "The bucket is empty", or "Salt water" as its detail.
+- [ ] 5.2 App test: F with a full bucket waters one plot and leaves water in
+      the bucket; ten waterings empty it; an empty bucket refuses plainly.
+- [ ] 5.3 Stills: the prompt with a full bucket, after watering, the empty
+      bucket (for the desktop session's playtest if not taken here).
+- [ ] 5.4 A held bucket: mockup beside today's hand, then a baked glTF.

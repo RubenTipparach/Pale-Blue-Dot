@@ -12,6 +12,12 @@
 - [ ] 1a.4 The bot follows the mapping (`showcase.rs`, another commit)
 - [ ] 1a.5 Play it (for the desktop session's playtest)
 
+## 1b. A light beside a tool (design 3c, owner 2026-12-05)
+
+- [ ] 1b.1 `held::works_left` (weapons) puts the buttons; `left_handed` still draws
+- [ ] 1b.2 Tests: torch + pickaxe mines on the left button, places on the right
+- [ ] 1b.3 Stills underground, torch in the left, pickaxe working (desktop playtest if not taken here)
+
 ## 2. Readers
 
 - [x] 2.1 Route the rule readers through `Hands` (design 3a lists what is moved and what is not yet)
