@@ -677,3 +677,12 @@ plan's stand it looks toward the planned piece and holds F, as a player does.
 The watch's detectors are unchanged and still diagnose a piece struck off the
 plan, an unpredicted refusal, or a stand that does not reach. The dry run and
 the walk along the plan's own path (9.10) are unchanged.
+
+Proved on `yard-cp` (2026-12-04, desktop, `fast` build): the act walked to
+each of the yard's last five keel blocks and built them with F held, the yard
+going from 162/167 to done in about 25 s; the panel moved on to "Build the
+scaffolding". Still open: past the yard, step 17 (a yard scaffold) stalls on
+the reach detector with "F offers nothing" while the game shows "Build
+scaffolding" on screen; the detector reads the aimed piece from a feed that
+is empty while F is held, and is to be fed from the same prompt the HUD
+draws.
