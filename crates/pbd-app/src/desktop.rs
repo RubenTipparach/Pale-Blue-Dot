@@ -2809,6 +2809,7 @@ pub fn run(args: &[String]) {
                 intro::star_disc,
                 intro_fade::dress,
                 body_albedo::take_bakes,
+                body_albedo::light_far_bodies,
                 intro_fade::orient,
                 intro_fade::cross_fade,
             )

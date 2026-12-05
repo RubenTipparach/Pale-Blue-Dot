@@ -58,6 +58,21 @@ pub fn fade_at(visits: &[(f64, f64)], v: f64, fade_s: f64) -> Option<(usize, f64
     })
 }
 
+/// MEASUREMENT (`intro-cutscene` design 58): `PBD_FAR_HOLD=<share>` holds
+/// the fade sphere over the engine's planet at that share gone (0 whole, 1
+/// gone) for the whole of every visit, so the far sphere and the terrain
+/// can be shot from the same place at the same moment.
+fn far_hold() -> Option<f64> {
+    static ON: std::sync::OnceLock<Option<f64>> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| {
+        std::env::var("PBD_FAR_HOLD")
+            .ok()
+            .and_then(|s| s.trim().parse::<f64>().ok())
+            .filter(|s| s.is_finite())
+            .map(|s| s.clamp(0.0, 1.0))
+    })
+}
+
 /// The rotation that lays a map baked by `body_albedo` on Bevy's UV sphere
 /// (its pole +Z) over the planet frame's ground (its pole +Y).
 fn pole_up() -> Quat {
@@ -174,11 +189,14 @@ pub fn cross_fade(
             let visits: Vec<(f64, f64)> = (0..voyage.landings.len())
                 .map(|i| live.visit_frame(i).map_or((-1.0, -1.0), |f| (f.from, f.to)))
                 .collect();
-            let (at, share) = fade_at(
-                &visits,
-                now.v,
-                f64::from(scatter.as_ref().map_or(1.0, |s| s.lod_fade_s)),
-            )?;
+            let (at, share) = match far_hold() {
+                Some(held) => (k, held),
+                None => fade_at(
+                    &visits,
+                    now.v,
+                    f64::from(scatter.as_ref().map_or(1.0, |s| s.lod_fade_s)),
+                )?,
+            };
             (at == k).then(|| {
                 (
                     k,

@@ -2526,7 +2526,7 @@ fn canopy_ground(albedo: vec3<f32>, input: VertexOut, code: u32) -> vec3<f32> {
 // lit and shaded sides, each other's shadows), which the ground's flat
 // light does not have, and the share of the light the shade between them
 // takes (measured, design 58).
-const CANOPY_SHADE: f32 = 0.3;
+const CANOPY_SHADE: f32 = 0.55;
 const CANOPY_GAP_SHADE: f32 = 0.7;
 
 // Which sheet a biome draws from, as the app packed it.

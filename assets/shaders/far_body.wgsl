@@ -51,6 +51,35 @@
 // draws it on the live planet, here through a flat layer along the view.
 @group(#{MATERIAL_BIND_GROUP}) @binding(105) var<uniform> fog: vec4<f32>;
 @group(#{MATERIAL_BIND_GROUP}) @binding(106) var<uniform> fog_colour: vec4<f32>;
+// The sky's light on level ground, clear (0..8) then under a full deck
+// (9..17), at nine heights of the sun from FAR_SKY_E.x to .y; and x the
+// cloud's shadow on the sun, y the overcast's dimming of the sky, z one once
+// set (`intro-cutscene` design 58: the terrain's own terms).
+@group(#{MATERIAL_BIND_GROUP}) @binding(107) var<uniform> sky: array<vec4<f32>, 18>;
+@group(#{MATERIAL_BIND_GROUP}) @binding(108) var<uniform> light: vec4<f32>;
+const FAR_SKY_E = vec2<f32>(-0.25, 1.0);
+// `planet_surface.wgsl`'s `sun_air` (`pbd_core::sky_light::sun_air`): the sun
+// after the air it came through at its height over the ground (a test holds
+// the constants).
+const SKY_TAU = vec3<f32>(0.040, 0.100, 0.240);
+const SKY_TAU_M = 0.07;
+const SUN_NORM = vec3<f32>(0.880787, 0.821865, 0.699257);
+fn airmass(e: f32) -> f32 {
+    let h = asin(clamp(e, 0.0, 1.0));
+    return 1.0/(sin(h) + 0.50572*pow(h*57.29578 + 6.07995, -1.6364));
+}
+fn sun_air(e: f32) -> vec3<f32> {
+    let t = exp(-(SKY_TAU + SKY_TAU_M)*airmass(e));
+    return t/SUN_NORM*SUN_NOW*smoothstep(-0.02, 0.01, e);
+}
+fn sky_fill(e: f32, deck: f32) -> vec3<f32> {
+    let x = clamp((e - FAR_SKY_E.x)/(FAR_SKY_E.y - FAR_SKY_E.x), 0.0, 1.0)*8.0;
+    let k = min(u32(floor(x)), 7u);
+    let t = x - f32(k);
+    let clear = mix(sky[k].rgb, sky[k + 1u].rgb, t);
+    let full = mix(sky[9u + k].rgb, sky[10u + k].rgb, t);
+    return mix(clear, full, deck);
+}
 // How much of the city's glow the fog takes at night (`water.wgsl`'s).
 const WORLD_FOG_CITY: f32 = 0.35;
 
@@ -96,12 +125,28 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
         facing = dot(pbr_input.N, normalize(key.direction_to_light));
         sun = SUN_NOW * tint * max(facing, 0.0) * look.y;
     }
+    // `intro-cutscene` design 58: lit as the ground under it is, the sun
+    // after its air, cut by the cloud over the place, and the sky's light by
+    // the deck there (`planet_surface.wgsl`'s cap: `sun_air`, `cloud_sun`,
+    // `sh_irradiance`).
+    var fill = vec3<f32>(0.0);
+    if light.z > 0.5 && light.z < 1.5 && lights.n_directional_lights > 0u {
+        let key = lights.directional_lights[0];
+        let c = key.color.rgb;
+        let tint = c / max(max(c.r, c.g), max(c.b, 1e-6));
+        var cover = 0.0;
+        if clouds.x > 0.5 {
+            cover = clamp(textureSample(cloud_map, cloud_sampler, in.uv).r, 0.0, 1.0);
+        }
+        sun = sun_air(facing) * tint * max(facing, 0.0) * look.y * (1.0 - light.x*cover);
+        fill = sky_fill(facing, cover) * look.y;
+    }
     // a night side's lit windows and its sea's lights (design 52: its night
     // map, baked from its own ground as the terrain's painted night field
     // draws it, `body_albedo::bake_night`), by the night's share as the
     // terrain pass burns them
     let night = 1.0 - smoothstep(-0.12, 0.06, facing);
-    var colour = albedo * (sun + AMBIENT_FLOOR) + pbr_input.material.emissive.rgb * night;
+    var colour = albedo * (sun + fill + AMBIENT_FLOOR) + pbr_input.material.emissive.rgb * night;
     if clouds.x > 0.5 {
         let cloud = textureSample(cloud_map, cloud_sampler, in.uv);
         let cover = clamp(cloud.r, 0.0, 1.0);

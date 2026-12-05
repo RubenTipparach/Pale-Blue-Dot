@@ -6104,6 +6104,99 @@ also needs Fire and is a trunk leaf.
         yet (the cutscene's worlds are evergreen); the 73.5 s hand-over
         step above.
 
+    - **The whole planet darkening on the way down (coordinator, on the
+      far-canopy numbers: the planet darkens by about a fifth at 73.2 to
+      73.5 s; "lods-share-one-look").** Measured term by term before the
+      fix; three causes, none of them the far sphere's own hand-over:
+      - *Found*: the far sphere gives way to the terrain at **66.6 to 67.6 s**
+        on Sequoia (`INTRO_FAR_FADE`; Necromoria 116.8 to 117.8, Metropoline
+        151.6 to 152.6, Solaria 185.9 to 186.9; the departures 105.7, 140.3,
+        174.6, 219.8 s), so at 73.5 s there is no sphere left. At 73.3 to
+        73.5 s the log has `Weather here: cover 0.31` then `cover 1.00`: the
+        camera, 3.2 km up, crossed a cloud cell's edge in the weather field
+        and the **cover under the camera** (`Weather::cover`), which the
+        sea's sun (`planet_water`: `1 - cover x 0.85`), the sky's dome and
+        its scatter (`dome_air`) and the terrain's haze read for the whole
+        frame, jumped from a third to a full deck. The sea's green 98 to 81,
+        the sand's red 213 to 132, the clouds and the limb greyed.
+      - *Fix 1, the cover over the eye*: the cover the whole frame is lit
+        under is the cover **over** the camera: all of it under the clouds'
+        base, none over their tops (300 m and 750 m), eased through the
+        layer (`weather::above_deck_share`). Over the deck the planet is lit
+        as the far sphere is, with no deck over it; under the clouds nothing
+        changes. Measured after (0.1 s stills, 73.0 to 74.0 s): the sand's
+        luminance 187 to 195, rising with the view, no drop; the sea 89, 88,
+        89, 88, 85, 82, 86, 90 (a dip of 4 % a still).
+      - *Then a second step at 74.6 s* (once the first was gone): frame
+        109 to 77, the sea 105 to 86. The atmosphere's veil over the ground
+        (`sky_atmosphere.wgsl`, the column drawn on the shell's front face
+        from outside, `high-haze`) comes in over the first **200 m** over the
+        shell's top (the owner's "transition to it over 200 m", set for a
+        climb), and from inside it is not drawn at all. The saucer falls
+        through the shell's top at 400 to 800 m/s, so the 200 m went by
+        between two frames and the veil went off in one.
+      - *Fix 2, the veil by time*: the climb the hand-over takes is at least
+        what the eye covers in a second (`sky::HandoverBand`, `HANDOVER_S`
+        1 s, held while falling and let down over 3 s at rest, a world's
+        swap not counted as a rate; `sky.city.w` to the shader's
+        `handover_m()`): the owner's 200 m at a walker's or a flier's pace,
+        a second of the saucer's fall. Measured (0.1 s stills, 74.3 to 74.8
+        s): the frame 99, 105, 109, 77, 77, 83 with fix 1 alone; 61, 63, 65,
+        68, 76, 83 with both, the veil thinning over the second before the
+        shell instead of in the frame at it.
+      - *Fix 3, the far sphere lit as the ground is*: `far_body.wgsl` lit its
+        map by the star alone (`SUN_NOW`) over an ambient floor, where the
+        terrain takes the sun after its air (`sun_air` at the place's sun
+        height), cut by the cloud over the place (`cloud_shadow` 0.8 of the
+        cloud map's cover), and the sky's light (`sh_irradiance` of the sky's
+        SH, clear to the deck by the cover). The sphere now takes the same
+        three: the sun's air line for line, the cloud from its own cloud
+        map, and the sky's light on level ground from the planet's table at
+        nine sun heights (`planet::far_sky_fill`, clear and under the deck).
+        Measured at one moment with both drawn (`PBD_FAR_HOLD`, a
+        measurement switch holding the fade sphere over the planet at a
+        share, 0 whole, 1 gone): the land, terrain over sphere in linear
+        light, 0.93 / 0.91 / 0.89 before and **1.00 / 0.99 / 0.99** after at
+        73.5 s; 0.78 / 0.80 / 0.90 before and 0.90 / 0.94 / 1.04 after at
+        74.4 s.
+      - *The canopy's shade re-measured* (fix 1 lit the ground over the deck
+        by the clear sky, where `CANOPY_SHADE` 0.3 had been set under the
+        deck the wrong cover gave): 0.55, so the canopy region's luminance
+        runs 50, 49, 50 into the trees' 54, 56, 58, 62 over 74.3 to 74.9 s
+        (0.1 s stills), no step.
+      - *The +15 % at 75.0 s near the saucer*: in the 0.25 s stills the
+        camera pitches toward the horizon there (the limb's bright air fills
+        more of the frame), and at 74.75 s a few sea cells by the saucer are
+        drawn near black (dark hexagons in the shallows) until the fine set
+        landing at 75.1 s replaces them. Neither is the trees or the canopy.
+        The dark cells are left for their own look (a far tier's sea cells
+        before their set lands).
+      - *Per world* (`docs/screenshots/intro-engine/world-handovers-before-after.jpg`:
+        every hand-over every 0.25 s, before (`PBD_HANDOVER_OLD=1`, a
+        measurement switch: the three fixes off) and after, each still with
+        the mean luminance of its surface, the frame without space and
+        cloud): the largest frame-to-frame step in the Sequoia descent goes
+        from **28 % at 73.2 to 73.5 s** to 18 % at 75.8 to 76.0 s (the sun's
+        glint on the sea as the view turns, in both); Metropoline's and
+        Solaria's departures and Necromoria's arrival keep steps of 40 to
+        66 % that are their cuts (the warp's lines ending, the camera cut
+        to the aboard shot), the same before and after; the home planet at
+        its departure (28 to 31 s) and its morning (224 to 232 s) moves 1 %
+        at most. Necromoria has no air: none of the three fixes touches it.
+      - *Left*: during the fade (66.6 to 67.6 s on Sequoia, the world a
+        disc a few hundred pixels across) the fade sphere's sea is under the
+        atmosphere's veil and the live sea is not (the water pass draws over
+        the veil), so the sea goes olive to teal across the dissolve. The
+        fix is the sea and the veil drawn alike, sphere and terrain: the
+        live sea taking the veil, or the fade sphere's sea left to the live
+        water; both change the sea's look from orbit on every world with
+        air, so it is put to the owner with stills, not built here.
+      - *Saves and worlds*: nothing generated moves; the cover change is how
+        the weather lights the frame over the clouds (every world, the home
+        planet too: from above the deck it is lit as under no deck), the
+        veil's band is the hand-over's pace, and the far sphere's lighting
+        is drawn.
+
 59. **In the game: the opening of a new world, hold Space to skip, Esc
     pauses (owner, 2026-12-04: "Integrate with the game. Hold space to
     skip, esc brings up menu. If people press a button show hold space to

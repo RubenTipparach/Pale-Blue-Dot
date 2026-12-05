@@ -3687,3 +3687,23 @@ fn terrain_off_defs() -> Vec<bevy::shader::ShaderDefVal> {
         .map(|p| format!("TERRAIN_OFF_{}", p.to_uppercase()).into())
         .collect()
 }
+
+/// The sky's light on level ground under a clear sky and under a full deck,
+/// at nine heights of the sun over it (`FAR_SKY_E`), rgb (`intro-cutscene`
+/// design 58): the terrain's `sh_irradiance` on a cap, for the far sphere,
+/// which is lit as the ground under it is. Clear first, then the deck.
+pub fn far_sky_fill() -> [Vec4; 18] {
+    std::array::from_fn(|i| {
+        let (half, k) = (i / 9, i % 9);
+        let e = FAR_SKY_E.0 + (FAR_SKY_E.1 - FAR_SKY_E.0) * k as f32 / 8.0;
+        let pair = sky_sh_pair(e);
+        let c: [[f32; 3]; 9] = std::array::from_fn(|j| pair[half * 9 + j].truncate().to_array());
+        Vec3::from_array(pbd_core::sky_light::sh_irradiance(&c, [0.0, 1.0, 0.0]))
+            .max(Vec3::ZERO)
+            .extend(e)
+    })
+}
+
+/// The sun heights [`far_sky_fill`] is taken at, its first and its last
+/// (sines; `far_body.wgsl`'s `FAR_SKY_E`).
+pub const FAR_SKY_E: (f32, f32) = (-0.25, 1.0);

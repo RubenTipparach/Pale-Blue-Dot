@@ -710,6 +710,12 @@ now." Written up in the design before code.
   far sphere wear their crowns' colour and cover; the trees' reach
   dissolves by time; 0.25 s stills of each arrival before and after, the
   forests' colour measured per frame.
+- [x] 58.8 The planet's darkening on the way down: the cover over the
+  eye (none over the deck), the veil's hand-over by time, the far sphere
+  lit by the sun's air, the cloud and the sky as the terrain is; every
+  world's hand-overs shot every 0.25 s before and after.
+- [ ] 58.9 The sea under the veil on the fade sphere against the live sea
+  (olive to teal across the dissolve): for the owner, with stills.
 - [ ] 58.6 The owner's look at it, and whether the home planet takes it
   (version 18) and the far sphere a canopy colour.
 

@@ -1756,7 +1756,7 @@ pub fn canopy(
 /// between them takes (`intro-cutscene` design 58, measured on the
 /// approach's stills; `planet_surface.wgsl`'s `CANOPY_SHADE`,
 /// `CANOPY_GAP_SHADE`).
-pub const CANOPY_SHADE: f32 = 0.3;
+pub const CANOPY_SHADE: f32 = 0.55;
 pub const CANOPY_GAP_SHADE: f32 = 0.7;
 
 /// A ground's colour under its canopy where the trees are not drawn, in
