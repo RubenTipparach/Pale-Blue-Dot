@@ -1,0 +1,87 @@
+# Design
+
+## 1. Detecting the fast profile
+
+`[profile.fast]` inherits `release`: it has no `debug_assertions`, and
+Cargo's `PROFILE` variable says `release` for it. A cargo feature cannot be
+switched on by a profile. What does differ is the output directory:
+`target/fast/...`. `build.rs` sets the `pbd_fast` cfg when a component of
+`OUT_DIR` is `fast`, and declares it with `rustc-check-cfg`. This is the one
+reliable signal and costs nothing at run time.
+
+`debug_mode::COMPILED = cfg!(pbd_fast)`; `debug_mode::init(args)` runs once
+in `main` and applies `--debug` / `--no-debug` (the last one wins). A
+release build is never in debug mode unless `--debug` is passed. Tests never
+call `init`, so they are not in debug mode even in a fast build, and the rules
+are tested through explicit `_as(.., free)` forms rather than the global.
+
+## 2. Free building, in the one place costs are paid
+
+Every build cost goes through three functions in `construction.rs`
+(`take_goods`, `take_from_hold`, `give_goods`) or `ships::lay_down`. In
+debug mode:
+
+- `take_goods` and `take_from_hold` return the pack or crate unchanged and
+  never report a shortfall;
+- `give_goods` (a scaffold taken down) gives nothing back, since nothing
+  was taken, so debug mode never makes stock;
+- `lay_down` answers every "have" with plenty and takes no block.
+
+What is written to the save is the pack and crate as they were, so a save
+made in debug mode holds no stock the player did not have. The builder's
+palette shows `debug_mode::STOCK` (99) for each block through
+`debug_mode::shown`, which is the same flag the rule reads.
+
+## 3. The hex grid
+
+The ship's cells are axial hexes; the grid shows them pointy-top, rows
+across, odd rows half a well along, as `cell_at` already mapped them (row 2
+is axial row 0). This matches `hex_ship::deck::outline`, whose corners are
+at 30 degrees plus multiples of 60 (pointy along the rows).
+
+The wells are a new kit piece, 24 x 28 native px, drawn flat in the stone
+slot's tones with the kit's ink 1 px outline by `tools/art/ui_hex_slot.py`:
+`slot-hex-idle`, `slot-hex-hover`, `slot-hex-filled`. The slanted rows'
+half widths are `round(12 (d + 0.5) / 7)`, so neighbours add to 12 and the
+wells tessellate at 24 across and 21 down.
+
+The grid is one node holding absolutely placed wells; its
+`RelativeCursorPosition` is turned to fractional axial coordinates
+(x = 24 (q + r/2), y = 21 r) and cube-rounded (`ship_builder::hex_at`), so a
+click in a well's pointed tip goes to that hex, never to the square
+round its neighbour.
+
+## 4. The panel's fit
+
+Every well and slot is drawn at its native size (24 px; the old 26 px
+stretched it), at the kit's whole-number UI scale. The frame has no fixed
+width and fits its content: the two navigation rows side by side, the grid
+with the palette under it in rows of twelve, the preview to the right, the
+checks and Lay below. The frame itself is the shared nine-slice, whose
+crisp edges are the UI cleanup's.
+
+## 5. The preview
+
+The design is meshed by `ships::design_meshes`, the function a ship afloat
+is drawn with (no second mesher), and rasterised on the CPU into a 112 px
+image shown at its own size beside the grid (`desktop/ship_preview.rs`).
+
+Not a second `Camera3d`: some 120 queries in 70 files read every `Camera3d`
+(the render scale retargets them, the sky, water, cloud and light passes
+attach to them), and a builder preview must take none of that. A small
+z-buffered orthographic rasteriser with nearest texels is a few hundred
+triangles at 112 x 112, run only when the design, the turn or a texture it
+waited on changes, and only while the builder is open.
+
+Lit by a fixed studio light (a key from the upper left over an ambient
+floor, on the mesh's own normals), not the field: the preview is UI, not a
+place in the world; there is no ground or cell light to take, and an
+inventory icon likewise keeps its own look. The textures are the ships' own
+settlement textures.
+
+The viewer turns it by dragging across it; it never turns on its own.
+
+## 6. A still
+
+`--menu ship-builder` opens the builder with no yard and the first preset in
+hand, for a capture; Lay finds no yard there and does nothing.

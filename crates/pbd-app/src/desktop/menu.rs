@@ -753,6 +753,7 @@ pub fn opening_screen(menu: Option<&str>, world_named: bool, capture: bool) -> S
         Some("guide") => Screen::Guide,
         Some("missions") => Screen::Missions,
         Some("breeding") => Screen::Breeding,
+        Some("ship-builder") => Screen::ShipBuilder,
         _ if !world_named && !capture => Screen::Title,
         _ => Screen::Playing,
     }

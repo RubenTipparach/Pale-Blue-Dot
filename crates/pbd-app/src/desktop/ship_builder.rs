@@ -8,8 +8,10 @@
 
 use super::farm::FarmNote;
 use super::menu::{self, Panel, Screen};
+use super::ship_preview::{PREVIEW_PX, PreviewView, ShipPreview};
 use super::slots::ItemIcons;
 use bevy::prelude::*;
+use bevy::ui::RelativeCursorPosition;
 use pbd_app::construction::{PlannerData, Sites};
 use pbd_app::dock::{Reader as Cells, Yard};
 use pbd_app::hotbar::Hotbar;
@@ -33,8 +35,23 @@ const COLUMNS: i32 = 13;
 const ROWS: i32 = 5;
 /// The checks shown, failing first.
 const CHECK_LINES: usize = 6;
-/// A grid cell's and a palette well's size, pixels.
-const CELL_PX: f32 = 26.0;
+/// A hex well's size, native pixels (`slot-hex-*`, drawn at its own size),
+/// and the grid's spacing: 24 across, 21 down, odd rows 12 along, so the
+/// wells tessellate as the cells do.
+const HEX_W: f32 = 24.0;
+const HEX_H: f32 = 28.0;
+const HEX_DOWN: f32 = 21.0;
+/// Where a block's 16 px icon sits in a hex well.
+const HEX_ICON: (f32, f32) = (4.0, 6.0);
+/// The grid's size, native pixels.
+const GRID_W: f32 = COLUMNS as f32 * HEX_W + HEX_W * 0.5;
+const GRID_H: f32 = (ROWS - 1) as f32 * HEX_DOWN + HEX_H;
+/// A palette well (`slot-*`, drawn at its own size) and how many to a row.
+const SLOT_PX: f32 = 24.0;
+const PALETTE_ROW: usize = 12;
+/// The site a draft opened without a yard is kept under (`--menu
+/// ship-builder`, for a still): Lay finds no yard there and does nothing.
+const NO_YARD: u64 = u64::MAX;
 
 /// The design in hand at one yard: the preset it came from, if any, and
 /// its cells.
@@ -52,6 +69,8 @@ pub struct BuilderPanel {
     pub layer: i32,
     pub block: Option<Block>,
     pub said: Option<Localized>,
+    /// The grid cell under the cursor, by column and row.
+    pub hover: Option<(i32, i32)>,
 }
 
 impl BuilderPanel {
@@ -67,8 +86,6 @@ pub enum BuilderButton {
     Design(i8),
     /// The layer down or up (-1, 1).
     Layer(i8),
-    /// A cell of the shown layer, by its column and row.
-    Cell(i32, i32),
     Pick(Block),
     Lay,
 }
@@ -79,6 +96,12 @@ pub struct DesignName;
 pub struct LayerName;
 #[derive(Component)]
 pub struct CellIcon(i32, i32);
+/// A hex well of the grid, by column and row.
+#[derive(Component)]
+pub struct HexWell(i32, i32);
+/// The hex grid: clicks and the cursor map through hex coordinates.
+#[derive(Component)]
+pub struct HexGrid;
 #[derive(Component)]
 pub struct PickCount(Block);
 #[derive(Component)]
@@ -93,8 +116,46 @@ pub fn cell_at(col: i32, row: i32, layer: i32) -> ShipCell {
     ShipCell::new(col - (rr - (rr & 1)) / 2, rr, layer)
 }
 
+/// A hex well's top left in the grid, native pixels.
+fn well_at(col: i32, row: i32) -> Vec2 {
+    Vec2::new(
+        col as f32 * HEX_W + if row & 1 == 1 { HEX_W * 0.5 } else { 0.0 },
+        row as f32 * HEX_DOWN,
+    )
+}
+
+/// The grid cell (column, row) under a point of the grid, native pixels
+/// from its top left: the point taken to fractional axial coordinates (a
+/// well's centre at x = 24 (q + r / 2), y = 21 r) and rounded as a cube,
+/// so the nearest hex centre wins, never a square's corner.
+pub fn hex_at(p: Vec2) -> Option<(i32, i32)> {
+    let x = p.x - HEX_W * 0.5;
+    let y = p.y - HEX_H * 0.5;
+    let r = y / HEX_DOWN;
+    let q = x / HEX_W - r * 0.5;
+    let s = -q - r;
+    let (mut rq, mut rr, rs) = (q.round(), r.round(), s.round());
+    let (dq, dr, ds) = ((rq - q).abs(), (rr - r).abs(), (rs - s).abs());
+    if dq > dr && dq > ds {
+        rq = -rr - rs;
+    } else if dr > ds {
+        rr = -rq - rs;
+    }
+    let row = rr as i32;
+    // Back from axial: an odd row's wells sit half a well along, so its
+    // column is q + floor(r / 2).
+    let col = rq as i32 + row.div_euclid(2);
+    ((0..ROWS).contains(&row) && (0..COLUMNS).contains(&col)).then_some((col, row))
+}
+
+/// The grid cell under a cursor read off the grid node (centred, -0.5 to
+/// 0.5 across).
+fn grid_hex(normalized: Vec2) -> Option<(i32, i32)> {
+    hex_at((normalized + Vec2::splat(0.5)) * Vec2::new(GRID_W, GRID_H))
+}
+
 /// Build the panel, hidden. `PostStartup`.
-pub fn spawn(mut commands: Commands, kit: Res<UiKit>) {
+pub fn spawn(mut commands: Commands, kit: Res<UiKit>, preview: Res<ShipPreview>) {
     let kit = &*kit;
     commands
         .spawn((menu::layer(), GlobalZIndex(10), Panel(Screen::ShipBuilder)))
@@ -106,7 +167,6 @@ pub fn spawn(mut commands: Commands, kit: Res<UiKit>) {
                         padding: UiRect::all(px(12)),
                         flex_direction: FlexDirection::Column,
                         row_gap: px(6),
-                        max_width: px(560),
                         ..default()
                     },
                 ))
@@ -115,118 +175,72 @@ pub fn spawn(mut commands: Commands, kit: Res<UiKit>) {
                     let row = Node {
                         column_gap: px(6),
                         align_items: AlignItems::Center,
-                        flex_wrap: FlexWrap::Wrap,
                         ..default()
                     };
-                    panel.spawn(row.clone()).with_children(|r| {
-                        button(r, kit, tr("ship.builder.prev"), BuilderButton::Design(-1));
-                        r.spawn((
-                            KitText::new(Localized::empty(), ui_kit::TEXT).shadow(ui_kit::INK),
-                            DesignName,
-                        ));
-                        button(r, kit, tr("ship.builder.next"), BuilderButton::Design(1));
-                    });
-                    panel.spawn(row.clone()).with_children(|r| {
-                        button(r, kit, tr("ship.builder.down"), BuilderButton::Layer(-1));
-                        r.spawn((
-                            KitText::new(Localized::empty(), ui_kit::TEXT).shadow(ui_kit::INK),
-                            LayerName,
-                        ));
-                        button(r, kit, tr("ship.builder.up"), BuilderButton::Layer(1));
-                    });
-                    // The grid, its odd rows half a cell along.
                     panel
                         .spawn(Node {
-                            flex_direction: FlexDirection::Column,
-                            row_gap: px(1),
+                            column_gap: px(16),
                             ..default()
                         })
-                        .with_children(|grid| {
-                            for row in 0..ROWS {
-                                grid.spawn(Node {
-                                    column_gap: px(1),
-                                    margin: UiRect::left(px(if row % 2 == 1 {
-                                        CELL_PX * 0.5
-                                    } else {
-                                        0.0
-                                    })),
-                                    ..default()
-                                })
-                                .with_children(|r| {
-                                    for col in 0..COLUMNS {
-                                        r.spawn((
-                                            Button,
-                                            kit.nine(Set::Stone, "slot-idle"),
-                                            Node {
-                                                width: px(CELL_PX),
-                                                height: px(CELL_PX),
-                                                padding: UiRect::all(px(3)),
-                                                ..default()
-                                            },
-                                            BuilderButton::Cell(col, row),
-                                        ))
-                                        .with_children(
-                                            |c| {
-                                                c.spawn((
-                                                    ImageNode::default(),
-                                                    Node {
-                                                        width: percent(100.0),
-                                                        height: percent(100.0),
-                                                        ..default()
-                                                    },
-                                                    Visibility::Hidden,
-                                                    CellIcon(col, row),
-                                                ));
-                                            },
-                                        );
-                                    }
-                                });
-                            }
+                        .with_children(|r| {
+                            r.spawn(row.clone()).with_children(|r| {
+                                button(r, kit, tr("ship.builder.prev"), BuilderButton::Design(-1));
+                                r.spawn((
+                                    KitText::new(Localized::empty(), ui_kit::TEXT)
+                                        .shadow(ui_kit::INK),
+                                    DesignName,
+                                ));
+                                button(r, kit, tr("ship.builder.next"), BuilderButton::Design(1));
+                            });
+                            r.spawn(row.clone()).with_children(|r| {
+                                button(r, kit, tr("ship.builder.down"), BuilderButton::Layer(-1));
+                                r.spawn((
+                                    KitText::new(Localized::empty(), ui_kit::TEXT)
+                                        .shadow(ui_kit::INK),
+                                    LayerName,
+                                ));
+                                button(r, kit, tr("ship.builder.up"), BuilderButton::Layer(1));
+                            });
                         });
-                    // The palette: every block, with the pack's count.
                     panel
                         .spawn(Node {
-                            column_gap: px(2),
-                            row_gap: px(2),
-                            flex_wrap: FlexWrap::Wrap,
+                            column_gap: px(12),
+                            align_items: AlignItems::FlexStart,
                             ..default()
                         })
-                        .with_children(|p| {
-                            for block in Block::ALL {
-                                p.spawn((
-                                    Button,
-                                    kit.nine(Set::Stone, "slot-idle"),
+                        .with_children(|body| {
+                            body.spawn(Node {
+                                flex_direction: FlexDirection::Column,
+                                row_gap: px(8),
+                                ..default()
+                            })
+                            .with_children(|left| {
+                                hex_grid(left, kit);
+                                palette(left, kit);
+                            });
+                            // The 3D preview of the design, turned by dragging.
+                            body.spawn((
+                                Button,
+                                PreviewView,
+                                RelativeCursorPosition::default(),
+                                // The slot well's own floor: nothing stretched.
+                                BackgroundColor(Color::srgb_u8(0x0f, 0x15, 0x1e)),
+                                Node {
+                                    padding: UiRect::all(px(4)),
+                                    ..default()
+                                },
+                            ))
+                            .with_children(|v| {
+                                let side = PREVIEW_PX as f32;
+                                v.spawn((
+                                    ImageNode::new(preview.image.clone()),
                                     Node {
-                                        width: px(CELL_PX + 8.0),
-                                        height: px(CELL_PX + 8.0),
-                                        padding: UiRect::all(px(3)),
+                                        width: px(side),
+                                        height: px(side),
                                         ..default()
                                     },
-                                    BuilderButton::Pick(block),
-                                ))
-                                .with_children(|c| {
-                                    c.spawn((
-                                        ImageNode::default(),
-                                        Node {
-                                            width: percent(100.0),
-                                            height: percent(100.0),
-                                            ..default()
-                                        },
-                                        CellIcon(-1, block as i32),
-                                    ));
-                                    c.spawn((
-                                        KitText::new(Localized::empty(), ui_kit::TEXT)
-                                            .shadow(ui_kit::INK),
-                                        Node {
-                                            position_type: PositionType::Absolute,
-                                            right: px(1),
-                                            bottom: px(0),
-                                            ..default()
-                                        },
-                                        PickCount(block),
-                                    ));
-                                });
-                            }
+                                ));
+                            });
                         });
                     for i in 0..CHECK_LINES {
                         panel.spawn((
@@ -242,6 +256,105 @@ pub fn spawn(mut commands: Commands, kit: Res<UiKit>) {
                         ));
                     });
                 });
+        });
+}
+
+/// The hex grid: wells placed at the hex spacing, each at its own size, and
+/// the cursor read off the whole grid.
+fn hex_grid(parent: &mut ChildSpawnerCommands, kit: &UiKit) {
+    parent
+        .spawn((
+            Button,
+            HexGrid,
+            RelativeCursorPosition::default(),
+            Node {
+                width: px(GRID_W),
+                height: px(GRID_H),
+                ..default()
+            },
+        ))
+        .with_children(|grid| {
+            for row in 0..ROWS {
+                for col in 0..COLUMNS {
+                    let at = well_at(col, row);
+                    grid.spawn((
+                        kit.whole(Set::Stone, "slot-hex-idle"),
+                        Node {
+                            position_type: PositionType::Absolute,
+                            left: px(at.x),
+                            top: px(at.y),
+                            width: px(HEX_W),
+                            height: px(HEX_H),
+                            ..default()
+                        },
+                        HexWell(col, row),
+                    ))
+                    .with_children(|c| {
+                        c.spawn((
+                            ImageNode::default(),
+                            Node {
+                                position_type: PositionType::Absolute,
+                                left: px(HEX_ICON.0),
+                                top: px(HEX_ICON.1),
+                                width: px(16),
+                                height: px(16),
+                                ..default()
+                            },
+                            Visibility::Hidden,
+                            CellIcon(col, row),
+                        ));
+                    });
+                }
+            }
+        });
+}
+
+/// The palette under the grid: every block with the pack's count, in rows
+/// of twelve wells at their own size.
+fn palette(parent: &mut ChildSpawnerCommands, kit: &UiKit) {
+    parent
+        .spawn(Node {
+            width: px(PALETTE_ROW as f32 * (SLOT_PX + 2.0) - 2.0),
+            column_gap: px(2),
+            row_gap: px(2),
+            flex_wrap: FlexWrap::Wrap,
+            ..default()
+        })
+        .with_children(|p| {
+            for block in Block::ALL {
+                p.spawn((
+                    Button,
+                    kit.whole(Set::Stone, "slot-idle"),
+                    Node {
+                        width: px(SLOT_PX),
+                        height: px(SLOT_PX),
+                        padding: UiRect::all(px(4)),
+                        ..default()
+                    },
+                    BuilderButton::Pick(block),
+                ))
+                .with_children(|c| {
+                    c.spawn((
+                        ImageNode::default(),
+                        Node {
+                            width: px(16),
+                            height: px(16),
+                            ..default()
+                        },
+                        CellIcon(-1, block as i32),
+                    ));
+                    c.spawn((
+                        KitText::new(Localized::empty(), ui_kit::TEXT).shadow(ui_kit::INK),
+                        Node {
+                            position_type: PositionType::Absolute,
+                            right: px(1),
+                            bottom: px(0),
+                            ..default()
+                        },
+                        PickCount(block),
+                    ));
+                });
+            }
         });
 }
 
@@ -338,6 +451,7 @@ pub fn open(
 pub fn press(
     screen: Res<Screen>,
     buttons: Query<(&Interaction, &BuilderButton), Changed<Interaction>>,
+    grid: Query<(&Interaction, &RelativeCursorPosition), (With<HexGrid>, Changed<Interaction>)>,
     mut panel: ResMut<BuilderPanel>,
     (sites, data, builds): (Res<Sites>, Res<PlannerData>, Res<pbd_app::builds::Builds>),
     fine: Option<Res<PlanetFine>>,
@@ -353,6 +467,32 @@ pub fn press(
         return;
     };
     let presets = ships.config.presets.len();
+    // A click on the grid, mapped to the hex it falls in.
+    for (interaction, cursor) in &grid {
+        if *interaction != Interaction::Pressed {
+            continue;
+        }
+        let Some((col, row)) = cursor.normalized.and_then(grid_hex) else {
+            continue;
+        };
+        panel.said = None;
+        let cell = cell_at(col, row, panel.layer);
+        let block = panel.block;
+        if let Some(d) = panel.draft() {
+            match (d.design.at(cell), block) {
+                (Some(was), Some(b)) if was != b => {
+                    d.design.cells.insert(cell, b);
+                }
+                (Some(_), _) => {
+                    d.design.cells.remove(&cell);
+                }
+                (None, Some(b)) => {
+                    d.design.cells.insert(cell, b);
+                }
+                (None, None) => {}
+            }
+        }
+    }
     for (interaction, button) in &buttons {
         if *interaction != Interaction::Pressed {
             continue;
@@ -378,24 +518,6 @@ pub fn press(
             }
             BuilderButton::Pick(block) => {
                 panel.block = (panel.block != Some(block)).then_some(block);
-            }
-            BuilderButton::Cell(col, row) => {
-                let cell = cell_at(col, row, panel.layer);
-                let block = panel.block;
-                if let Some(d) = panel.draft() {
-                    match (d.design.at(cell), block) {
-                        (Some(was), Some(b)) if was != b => {
-                            d.design.cells.insert(cell, b);
-                        }
-                        (Some(_), _) => {
-                            d.design.cells.remove(&cell);
-                        }
-                        (None, Some(b)) => {
-                            d.design.cells.insert(cell, b);
-                        }
-                        (None, None) => {}
-                    }
-                }
             }
             BuilderButton::Lay => {
                 let (Some(fine), Some(save)) = (fine.as_deref(), save.as_deref_mut()) else {
@@ -450,8 +572,11 @@ pub fn paint(
         Query<&mut KitText, With<BuilderSaid>>,
         Query<(&mut KitText, &PickCount)>,
     )>,
-    mut cells: Query<(&CellIcon, &mut ImageNode, &mut Visibility)>,
+    mut cells: Query<(&CellIcon, &mut ImageNode, &mut Visibility), Without<HexWell>>,
     mut wells: Query<(&BuilderButton, &mut BackgroundColor)>,
+    mut hexes: Query<(&HexWell, &mut ImageNode), Without<CellIcon>>,
+    grid: Query<&RelativeCursorPosition, With<HexGrid>>,
+    kit: Res<UiKit>,
 ) {
     if *screen != Screen::ShipBuilder {
         if *screen == Screen::Playing {
@@ -459,6 +584,32 @@ pub fn paint(
         }
         return;
     }
+    if panel.site.is_none() {
+        // Opened with no yard (`--menu ship-builder`, a still): the first
+        // preset in hand, and Lay finds no yard.
+        panel.site = Some(NO_YARD);
+        let design = ships
+            .config
+            .presets
+            .first()
+            .and_then(|p| ships.config.preset(&p.id));
+        if let (Some(design), Some(d)) = (design, panel.draft()) {
+            *d = Draft {
+                preset: Some(0),
+                design,
+            };
+        }
+        panel.layer = panel
+            .draft()
+            .and_then(|d| d.design.layers())
+            .map_or(0, |l| l.0);
+    }
+    panel.hover = grid
+        .iter()
+        .filter(|c| c.cursor_over)
+        .find_map(|c| c.normalized)
+        .and_then(grid_hex);
+    let hover = panel.hover;
     let Some(icons) = icons else {
         return;
     };
@@ -510,7 +661,8 @@ pub fn paint(
         set(&mut t, said.clone().unwrap_or_else(Localized::empty));
     }
     for (mut t, pick) in &mut texts.p4() {
-        let n = hotbar.0.count(Item::Good(pick.0.good()));
+        // Debug mode (`debug-mode`) shows its free stock.
+        let n = pbd_app::debug_mode::shown(hotbar.0.count(Item::Good(pick.0.good())));
         set(&mut t, tr_with("ship.builder.have", &[("count", &n)]));
     }
     let icon = |b: Block| {
@@ -534,6 +686,34 @@ pub fn paint(
                 *shown = Visibility::Inherited;
             }
             None => *shown = Visibility::Hidden,
+        }
+    }
+    for (well, mut image) in &mut hexes {
+        let filled = draft.design.at(cell_at(well.0, well.1, layer)).is_some();
+        let piece = if hover == Some((well.0, well.1)) {
+            "slot-hex-hover"
+        } else if filled {
+            "slot-hex-filled"
+        } else {
+            "slot-hex-idle"
+        };
+        let want = kit.image(&Set::Stone.key(piece));
+        if image.image != want {
+            image.image = want;
+        }
+    }
+    for (well, mut image) in &mut hexes {
+        let filled = draft.design.at(cell_at(well.0, well.1, layer)).is_some();
+        let piece = if hover == Some((well.0, well.1)) {
+            "slot-hex-hover"
+        } else if filled {
+            "slot-hex-filled"
+        } else {
+            "slot-hex-idle"
+        };
+        let want = kit.image(&Set::Stone.key(piece));
+        if image.image != want {
+            image.image = want;
         }
     }
     for (button, mut colour) in &mut wells {
@@ -566,4 +746,28 @@ pub fn plugin(app: &mut App) {
                 .run_if(resource_exists::<PlannerData>)
                 .run_if(resource_exists::<Sites>),
         );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Every well's centre maps back to its own cell, a point just inside a
+    /// pointed tip goes to the hex it is in (not the square round it), and
+    /// a point off the grid to none.
+    #[test]
+    fn the_cursor_maps_through_hex_coordinates() {
+        for row in 0..ROWS {
+            for col in 0..COLUMNS {
+                let centre = well_at(col, row) + Vec2::new(HEX_W, HEX_H) * 0.5;
+                assert_eq!(hex_at(centre), Some((col, row)), "{col},{row}");
+            }
+        }
+        // Row 1's well 0 has its top tip at x 24; the top-left corner of
+        // its square (x 13, y 22) lies in row 0's well 0.
+        assert_eq!(hex_at(Vec2::new(13.0, 22.0)), Some((0, 0)));
+        assert_eq!(hex_at(Vec2::new(24.0, 22.0)), Some((0, 1)));
+        assert_eq!(hex_at(Vec2::new(-30.0, 5.0)), None);
+        assert_eq!(hex_at(Vec2::new(5.0, GRID_H + 30.0)), None);
+    }
 }

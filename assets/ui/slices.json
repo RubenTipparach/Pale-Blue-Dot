@@ -360,6 +360,21 @@
    "w": 12,
    "h": 12,
    "note": "brass arrow pointing right, turned in play (tools/art/ui_arrow.py)"
+  },
+  "slot-hex-idle": {
+   "w": 24,
+   "h": 28,
+   "note": "ship builder hex cell, idle, 16 px icon at 4,6 (tools/art/ui_hex_slot.py)"
+  },
+  "slot-hex-hover": {
+   "w": 24,
+   "h": 28,
+   "note": "ship builder hex cell, hover, 16 px icon at 4,6 (tools/art/ui_hex_slot.py)"
+  },
+  "slot-hex-filled": {
+   "w": 24,
+   "h": 28,
+   "note": "ship builder hex cell, filled, 16 px icon at 4,6 (tools/art/ui_hex_slot.py)"
   }
  },
  "contrast": {

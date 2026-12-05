@@ -308,7 +308,16 @@ pub fn store_blueprint(save: &mut WorldSave, id: Option<u64>, body: &BlueprintBo
 }
 
 /// `carried` with `goods` taken out, or the first good it lacks and how many.
+/// In debug mode (`debug-mode`) nothing is taken and nothing lacks.
 pub fn take_goods(carried: &Slots, goods: &Goods) -> Result<Slots, (String, u32)> {
+    take_goods_as(carried, goods, crate::debug_mode::on())
+}
+
+/// [`take_goods`], free when `free`.
+pub fn take_goods_as(carried: &Slots, goods: &Goods, free: bool) -> Result<Slots, (String, u32)> {
+    if free {
+        return Ok(carried.clone());
+    }
     let mut after = carried.clone();
     for (name, n) in goods {
         let Some(item) = pbd_core::station::item_named(name) else {
@@ -322,7 +331,16 @@ pub fn take_goods(carried: &Slots, goods: &Goods) -> Result<Slots, (String, u32)
 }
 
 /// `carried` with `goods` given back, or `None` where the pack has no room.
+/// In debug mode nothing comes back, as nothing was taken.
 pub fn give_goods(carried: &Slots, goods: &Goods) -> Option<Slots> {
+    give_goods_as(carried, goods, crate::debug_mode::on())
+}
+
+/// [`give_goods`], nothing given when `free`.
+pub fn give_goods_as(carried: &Slots, goods: &Goods, free: bool) -> Option<Slots> {
+    if free {
+        return Some(carried.clone());
+    }
     let mut after = carried.clone();
     for (name, n) in goods {
         let Some(item) = pbd_core::station::item_named(name) else {
@@ -1259,6 +1277,21 @@ mod tests {
         let back = give_goods(&after, &need).unwrap();
         assert_eq!(back, carried);
     }
+
+    /// Debug mode (`debug-mode`): an empty pack or crate pays any bill and
+    /// stays as it was, so nothing fake is written to the save, and taking
+    /// a scaffold down gives nothing back.
+    #[test]
+    fn debug_mode_pays_every_bill_and_takes_nothing() {
+        let empty = Slots::default();
+        let need: Goods = vec![("planks".into(), 40), ("stone".into(), 12)];
+        assert!(take_goods_as(&empty, &need, false).is_err());
+        assert_eq!(take_goods_as(&empty, &need, true).unwrap(), empty);
+        assert_eq!(give_goods_as(&empty, &need, true).unwrap(), empty);
+        let hold = pbd_core::vehicle::hold::Hold::sized(4);
+        assert!(take_from_hold_as(&hold, &need, false).is_err());
+        assert_eq!(take_from_hold_as(&hold, &need, true).unwrap(), hold);
+    }
 }
 
 /// A block just placed at `cell`, `layer`, marked as scaffolding of every
@@ -1379,10 +1412,23 @@ pub fn hold_count(hold: &pbd_core::vehicle::hold::Hold, item: pbd_core::inventor
 }
 
 /// `hold` with `goods` taken out, or the first good it lacks and how many.
+/// In debug mode nothing is taken and nothing lacks.
 pub fn take_from_hold(
     hold: &pbd_core::vehicle::hold::Hold,
     goods: &Goods,
 ) -> Result<pbd_core::vehicle::hold::Hold, (String, u32)> {
+    take_from_hold_as(hold, goods, crate::debug_mode::on())
+}
+
+/// [`take_from_hold`], free when `free`.
+pub fn take_from_hold_as(
+    hold: &pbd_core::vehicle::hold::Hold,
+    goods: &Goods,
+    free: bool,
+) -> Result<pbd_core::vehicle::hold::Hold, (String, u32)> {
+    if free {
+        return Ok(hold.clone());
+    }
     let mut after = hold.clone();
     for (name, n) in goods {
         let Some(item) = pbd_core::station::item_named(name) else {

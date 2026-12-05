@@ -62,6 +62,7 @@ mod scroll_list;
 mod sea_gather;
 mod ship_breaking;
 mod ship_builder;
+mod ship_preview;
 mod showcase;
 mod site_markers;
 mod slots;
@@ -1212,8 +1213,9 @@ impl Launch {
                                 | "guide"
                                 | "missions"
                                 | "breeding"
+                                | "ship-builder"
                         ),
-                        "--menu takes title, pause, settings, saves, multiplayer, pack, map, guide, missions or breeding"
+                        "--menu takes title, pause, settings, saves, multiplayer, pack, map, guide, missions, breeding or ship-builder"
                     );
                     result.menu = Some(screen.clone());
                 }
@@ -1531,6 +1533,8 @@ impl Launch {
                     );
                     result.stroll_leg = Some(seconds);
                 }
+                // Read by `pbd_app::debug_mode::init` before this.
+                "--debug" | "--no-debug" => {}
                 "--no-audio" => result.audio.off = true,
                 "--audio-log" => result.audio.log = true,
                 "--audio-wav" => {
@@ -2143,6 +2147,7 @@ pub fn run(args: &[String]) {
     .add_plugins(pbd_app::dock::plugin)
     .add_plugins(dock::plugin)
     .add_plugins(ship_builder::plugin)
+    .add_plugins(ship_preview::plugin)
     .add_plugins(ship_breaking::plugin)
     .add_plugins(hangar_screen::plugin)
     .add_plugins(power::plugin)

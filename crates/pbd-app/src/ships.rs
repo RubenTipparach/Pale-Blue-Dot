@@ -288,11 +288,19 @@ pub fn lay_down(
         dry,
         occupied,
     };
-    let have = |b: pbd_core::vehicle::hex_ship::Block| carried.count(Item::Good(b.good()));
+    // Debug mode (`debug-mode`): every block is had and none is taken.
+    let free = crate::debug_mode::on();
+    let have = |b: pbd_core::vehicle::hex_ship::Block| {
+        if free {
+            u32::MAX
+        } else {
+            carried.count(Item::Good(b.good()))
+        }
+    };
     let bill = lay::check_lay(&ships.config, design, berth, &have)?;
     let pose = lay_pose(yard, design).ok_or(Refused::Unfinished)?;
     let mut after = carried.clone();
-    for (block, n) in &bill {
+    for (block, n) in bill.iter().filter(|_| !free) {
         let taken = after.take_item(Item::Good(block.good()), *n as u16);
         debug_assert!(taken);
     }
@@ -397,14 +405,20 @@ pub fn spawn_ships(world: &mut World) {
     ships.spawned = true;
 }
 
+/// The meshes a design's cells are drawn with, by texture: one mesher for
+/// a ship afloat and the builder's preview (`debug-mode`, the preview).
+pub fn design_meshes(config: &ShipConfig, design: &ShipDesign) -> Meshes {
+    let repeats = crate::towns::load_repeats();
+    deck::mesh(config, design, &|name| {
+        repeats.get(name).copied().unwrap_or(2.0)
+    })
+}
+
 /// A ship's entity, drawn from its cells.
 pub fn spawn_ship(world: &mut World, ship: HexShip) -> Entity {
     let meshes = {
         let config = world.resource::<Ships>().config.clone();
-        let repeats = crate::towns::load_repeats();
-        deck::mesh(&config, &ship.design, &|name| {
-            repeats.get(name).copied().unwrap_or(2.0)
-        })
+        design_meshes(&config, &ship.design)
     };
     let root = world
         .spawn((
