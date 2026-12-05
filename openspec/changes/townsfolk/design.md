@@ -2645,6 +2645,16 @@ DRAW_M (60 m).
   and whether 20 m hides it on the owner's GPU, is not measured here
   (lavapipe): task 15.4 is the desktop's.
 
+## Eyes with a rim: tried and parked (owner, 2026-12-05)
+
+The owner asked for "a border around" the aliens' and townsfolk's eyes. An ink
+rim round each eye white (the lash line's colour, near and on the far card)
+was built and shown on stills; the owner rejected it: "no, dont do that lol,
+they look like eyeliner now. lets fork this for later?". It is reverted here
+and kept whole on the branch `claude/eyes-rim-parked` (commit `f4ec6705`, its
+write-up `b391e561`) for a later try (a lighter or skin-toned rim, or a rim
+on the aliens only, would be the next things to show).
+
 ## Risks / Trade-offs
 
 - [Moving solids in a contact index built for static pieces] → A person's
