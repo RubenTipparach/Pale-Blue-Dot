@@ -1510,7 +1510,24 @@ fn harvest(
                     )
                     .to_string()
                 }
-                (None, None) => tr_with("farm.growing", &[("crop", &row.name())]).to_string(),
+                // no answer from the water as it is (it would dry first):
+                // the time it takes kept watered (`crop-water` design 10)
+                (None, None) => match growth {
+                    Some(g) => {
+                        let left_h = f64::from(1.0 - g.progress.clamp(0.0, 1.0))
+                            * farm.0.span_s(crop)
+                            / farming::water::HOUR_S;
+                        tr_with(
+                            "farm.ripe_in",
+                            &[
+                                ("crop", &row.name()),
+                                ("hours", &format!("{:.0}", left_h.ceil().max(1.0))),
+                            ],
+                        )
+                        .to_string()
+                    }
+                    None => tr_with("farm.growing", &[("crop", &row.name())]).to_string(),
+                },
             };
             note.say(wall_s, said);
             return;

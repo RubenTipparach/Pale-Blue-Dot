@@ -204,6 +204,15 @@ water", `guide.plant.water_best` "Water: best at {low} to {high}%",
 `guide.plant.water_dry` "Dry for a day, it withers". `farm.watered`
 "Watered {crop}" stays.
 
+### 10. The time left, always (owner, 2026-12-05)
+
+The owner: "before it said exactly what time it takes" (on a turnip whose
+hint read only "Turnip is growing"). `Plot::ripe_in_s` answers from the
+plot's water as it is, so a crop that will dry before it ripens has no
+answer, and the hint fell back to the bare "is growing". Now that case says
+the time it takes kept watered, `(1 - progress) x span`, in the same "ripe in
+N game hours" line; a crop already dry still shows the needs-water line.
+
 ## Risks / Trade-offs
 
 - **Crops can now be lost.** A field left alone withers in a little over two
