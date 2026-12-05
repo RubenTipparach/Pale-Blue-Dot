@@ -65,3 +65,21 @@
       default world's river cell 132069; on version 16 too). The swamp
       reads the river's lattice level, 30 m, where its water is at the
       sea's. Not this change's.
+
+## 7. Where a river meets the sea (design 9, the owner 2026-12-05)
+- [x] The instruments: `a_mouth_s_profile`, `some_mouths`,
+      `river_tier_tests::a_mouth_s_water` (design 9.1).
+- [x] Measured at the owner's mouth (`--at 13.620 8.303`) and two others
+      (design 9.2).
+- [ ] (a1) On the sea's layer, a top's corner touching an open sea top is
+      drawn at the sea's level; no side face over open sea at no height;
+      corners a fall touches left as they are.
+- [ ] (a1) Tests: a tongue's drawn top comes down to the sea's top at every
+      edge it shares with open sea; no side face stands over open sea on
+      the sea's layer; a fall's corners are unchanged.
+- [ ] Before-and-after stills at the owner's mouth and two others.
+- [ ] (a2) Foam where a river runs into the sea: with the mockup of 9.4,
+      if the owner wants it.
+- [ ] (a3) An estuary bed (version 18): planned, waits on the desktop's
+      screenshots after (a1).
+- [ ] (b) A mouth's fall: a mockup first, only on the owner's ask.

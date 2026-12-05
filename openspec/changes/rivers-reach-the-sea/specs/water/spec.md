@@ -30,3 +30,15 @@ than a layer over that water.
 #### Scenario: At a mouth
 - **WHEN** the last column of a version 17 river's channel is read
 - **THEN** its water stands at the sea's level and a neighbouring column is the sea's own water
+
+### Requirement: A river's water meets the sea's top in one surface
+Water drawn on the sea's layer (the first layer over the sea's level) SHALL
+come down to the sea's level at every edge it shares with the sea's open
+top, so a river's spill over the sea and the sea's top meet with no step and
+no face standing over the sea. Corners that falling water touches are drawn
+by the waterfall rule. This is drawing: the rule's water is not changed, and
+it holds for worlds of every generator version.
+
+#### Scenario: A fall's spill over the sea
+- **WHEN** flowing water stands on the sea's layer beside the sea's open top
+- **THEN** its drawn top is at the sea's level along that edge, and no side face stands over the sea there

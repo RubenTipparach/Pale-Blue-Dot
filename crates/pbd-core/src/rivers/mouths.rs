@@ -602,3 +602,127 @@ fn how_long_the_map_takes() {
         );
     }
 }
+
+/// The instrument of `rivers-reach-the-sea` design 9: a river's last cells
+/// and its mouth at a place, along its line, as the generator makes them.
+/// `PBD_MOUTH_AT="lat lon"` (degrees), `PBD_MOUTH_VERSION` (17). Prints the
+/// course's last cells (level, half width, ceilings) and every half cell
+/// along the line from six cells up to 40 m past the mouth: the ground
+/// without the river, the ground with it, the river's water top, and
+/// whether the ground without the river is under the sea.
+#[test]
+#[ignore = "a measurement"]
+fn a_mouth_s_profile() {
+    let version = std::env::var("PBD_MOUTH_VERSION")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(17);
+    let at: Vec<f32> = std::env::var("PBD_MOUTH_AT")
+        .unwrap_or_else(|_| "-13.620 8.303".into())
+        .split_whitespace()
+        .filter_map(|v| v.parse().ok())
+        .collect();
+    let cfg = TerrainConfig::for_version(version).expect("the version");
+    let settings = cfg.rivers.expect("rivers");
+    let map = super::map(&cfg, &settings);
+    let d = crate::geo::direction(crate::geo::LatLon {
+        lat: at[0].to_radians(),
+        lon: at[1].to_radians(),
+    });
+    let course = map.course(d, 4);
+    assert!(!course.is_empty(), "no river near");
+    let n = course.len();
+    eprintln!("COURSE {} cells", n);
+    let from = n.saturating_sub(8);
+    for (i, s) in course.iter().enumerate().skip(from) {
+        let ll = crate::geo::lat_lon(s.centre);
+        let (k, _) = (0..map.nodes.len())
+            .map(|k| (k, map.centre(k).angle_between(s.centre)))
+            .fold((0, f32::MAX), |b, x| if x.1 < b.1 { x } else { b });
+        let ceil = map.ceilings.get(&(k as u32)).copied();
+        eprintln!(
+            "CELL {i} {:.4} {:.4} level {} hw {:.1} river {} ceilings {:?}",
+            ll.lat.to_degrees(),
+            ll.lon.to_degrees(),
+            s.level,
+            s.half_width_m,
+            s.river,
+            ceil
+        );
+    }
+    // Along the line, half a cell at a time.
+    let sea = cfg.sea_level_m;
+    let pts: Vec<Vec3> = course[from..].iter().map(|s| s.centre).collect();
+    let last = *pts.last().unwrap();
+    let dir = (last - pts[pts.len() - 2]).normalize();
+    let mut line = Vec::new();
+    for w in pts.windows(2) {
+        let len = w[0].angle_between(w[1]) * cfg.radius_m;
+        let steps = (len / STEP_M).ceil() as usize;
+        for s in 0..steps {
+            line.push(w[0].lerp(w[1], s as f32 / steps as f32).normalize());
+        }
+    }
+    for s in 0..30 {
+        line.push((last + dir * (s as f32 * STEP_M / cfg.radius_m)).normalize());
+    }
+    let mut metres = 0.0;
+    let mut prev = line[0];
+    for p in line {
+        metres += (p - prev).length() * cfg.radius_m;
+        prev = p;
+        // The line's wander: the deepest column within 8 m across.
+        let east = Vec3::Y.cross(p).normalize_or(Vec3::X);
+        let north = p.cross(east);
+        let mut best: Option<(Col, f32, f32)> = None;
+        for a in -6..=6 {
+            for b in -6..=6 {
+                let q = (p + (east * a as f32 + north * b as f32) * (STEP_M / cfg.radius_m))
+                    .normalize();
+                let c = column(&cfg, &settings, map, q);
+                let base = planet_gen::surface_altitude_unrivered(&cfg, q) - sea;
+                if best.is_none_or(|(o, _, _)| c.floor < o.floor) {
+                    best = Some((c, base, (a * a + b * b) as f32));
+                }
+            }
+        }
+        let (c, base, _) = best.unwrap();
+        let ll = crate::geo::lat_lon(p);
+        eprintln!(
+            "AT {metres:6.1} m {:.5} {:.5} base {base:6.2} floor {:3} surface {:?} river {} natural {}",
+            ll.lat.to_degrees(),
+            ll.lon.to_degrees(),
+            c.floor,
+            c.surface,
+            c.river,
+            c.natural
+        );
+    }
+}
+
+/// Mouths of a world for design 9's screenshots: every 15th mouth, at its
+/// last river cell's centre (as `--at` takes it), with that cell's and the
+/// cell above's ceilings: how its water comes down to the sea.
+#[test]
+#[ignore = "a measurement"]
+fn some_mouths() {
+    let version = std::env::var("PBD_MOUTH_VERSION")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(17);
+    let cfg = TerrainConfig::for_version(version).expect("the version");
+    let settings = cfg.rivers.expect("rivers");
+    let map = super::map(&cfg, &settings);
+    for k in mouths(map).into_iter().step_by(15) {
+        let ll = crate::geo::lat_lon(map.centre(k));
+        let up = (0..map.nodes.len()).find(|&u| map.nodes[u].river && map.down(u) == Some(k));
+        eprintln!(
+            "MOUTH {k} --at {:.4} {:.4} hw {:.1} up {:?} last {:?}",
+            ll.lat.to_degrees(),
+            ll.lon.to_degrees(),
+            map.half_width(k),
+            up.and_then(|u| map.ceilings.get(&(u as u32))),
+            map.ceilings.get(&(k as u32)),
+        );
+    }
+}

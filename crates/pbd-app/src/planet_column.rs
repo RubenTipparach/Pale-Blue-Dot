@@ -4781,6 +4781,100 @@ mod river_tier_tests {
                 .collect::<Vec<_>>()
         );
     }
+
+    /// The instrument of `rivers-reach-the-sea` design 9: a river mouth's
+    /// water as a fresh tier settles and the mesher draws it, round
+    /// `PBD_MOUTH_AT="lat lon"` (degrees, `--at`'s), out to `PBD_MOUTH_R`
+    /// metres (40). Per wet cell: east and north of the anchor, m; its top
+    /// water layer over the sea's (0 is the first layer over it); what it is
+    /// (S a source, a digit a flowing level, V falling); its top as drawn, m
+    /// over the sea (`water_flow::drawn_top_m`; the sea's own top is the
+    /// sheet's, 0); and its ground's top layer. Then the steps: wet
+    /// neighbours whose drawn tops differ by over 0.3 m.
+    #[test]
+    #[ignore = "a measurement"]
+    fn a_mouth_s_water() {
+        let at: Vec<f32> = std::env::var("PBD_MOUTH_AT")
+            .unwrap_or_else(|_| "13.620 8.303".into())
+            .split_whitespace()
+            .filter_map(|v| v.parse().ok())
+            .collect();
+        let reach: f32 = std::env::var("PBD_MOUTH_R")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(40.0);
+        let anchor = pbd_core::geo::direction(pbd_core::geo::LatLon {
+            lat: at[0].to_radians(),
+            lon: at[1].to_radians(),
+        });
+        let set = lod::generate_fine(anchor, &ColumnSettings::default(), &Edits::new());
+        let tier = &set.columns;
+        let sea = sea_layer();
+        let sea_m = column::layer_altitude(sea);
+        let east = Vec3::Y.cross(anchor).normalize_or(Vec3::X);
+        let north = anchor.cross(east);
+        let r = planet_radius();
+        let mut listed = vec![false; tier.columns.len()];
+        for (i, &slot) in tier.slots.iter().enumerate() {
+            if slot != usize::MAX {
+                listed[slot] = sheet_listed(&set.levels[3][i]);
+            }
+        }
+        let mut surface: Vec<Option<f32>> = vec![None; tier.columns.len()];
+        for slot in 0..tier.columns.len() {
+            let c = tier.centres[slot];
+            let (x, y) = (c.dot(east) * r, c.dot(north) * r);
+            if x.hypot(y) > reach || tier.rim(slot) {
+                continue;
+            }
+            let col = &tier.columns[slot];
+            let Some(top) = (1..LAYERS - 1)
+                .rev()
+                .find(|&l| col.material(l).is_water() && !col.material(l + 1).is_water())
+            else {
+                continue;
+            };
+            let kind = match col.material(top).flow() {
+                None => 'S',
+                Some((_, true)) => 'V',
+                Some((level, false)) => char::from_digit(u32::from(level), 10).unwrap_or('?'),
+            };
+            let drawn = if top + 1 == sea && listed[slot] {
+                Some(0.0)
+            } else {
+                crate::water_flow::drawn_top_m(tier, slot, top).map(|t| t - sea_m)
+            };
+            let ground = (0..LAYERS).rev().find(|&l| col.solid(l)).unwrap_or(0);
+            eprintln!(
+                "WET {slot:6} {x:7.1} {y:7.1} top {:3} {kind} drawn {:?} ground {:3} listed {}",
+                top as i64 - sea as i64,
+                drawn.map(|d| (d * 100.0).round() / 100.0),
+                ground as i64 - sea as i64,
+                listed[slot]
+            );
+            surface[slot] = drawn;
+        }
+        let mut steps = std::collections::BTreeMap::<i32, usize>::new();
+        let mut onto_sheet = 0;
+        for slot in 0..tier.columns.len() {
+            let Some(a) = surface[slot] else { continue };
+            for n in tier.sides_of(slot).into_iter().flatten() {
+                let Some(b) = surface[n].filter(|_| n > slot) else {
+                    continue;
+                };
+                let tenths = ((a - b).abs() * 10.0).round() as i32;
+                if tenths > 3 {
+                    *steps.entry(tenths).or_default() += 1;
+                    if a == 0.0 || b == 0.0 {
+                        onto_sheet += 1;
+                    }
+                }
+            }
+        }
+        eprintln!(
+            "STEPS between wet neighbours, tenths of a metre: {steps:?}; onto the sea's sheet {onto_sheet}"
+        );
+    }
 }
 
 /// A measurement instrument for `river-cache` (design 1): what a world's
