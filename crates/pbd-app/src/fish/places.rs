@@ -1066,15 +1066,19 @@ fn floe(origin: Vec3, axes: (Vec3, Vec3, Vec3), r: f32, above: f32, out: &mut Ve
 /// hauled out on a floe. Positions are the tile's (its anchor taken off).
 #[derive(Clone, Copy, Debug)]
 enum Ambient {
+    /// `tall`: how much of its natural height the cloud's bob keeps, to
+    /// fit its water column ([`cloud_band`]); 1 in open water.
     Anthias {
         at: Vec3,
         up: Vec3,
         seed: u32,
+        tall: f32,
     },
     Clowns {
         at: Vec3,
         up: Vec3,
         seed: u32,
+        tall: f32,
     },
     Smoke {
         at: Vec3,
@@ -1345,6 +1349,47 @@ fn floe_floats(
     })
 }
 
+/// How far under the sea's mean surface a reef fish keeps, m: the cloud's
+/// topmost fish, at the top of its bob (`ocean-environments` B32).
+pub const REEF_FISH_UNDER_M: f32 = 0.3;
+/// How far over the bed a reef fish keeps, m.
+const REEF_FISH_OVER_BED_M: f32 = 0.25;
+/// The thinnest column a cloud is laid in, m.
+const REEF_FISH_MIN_ROOM_M: f32 = 0.4;
+/// An anthias cloud's centre over its rock where there is room, m, and how
+/// far its fish swim under and over that centre (the bob's middle from
+/// -0.6 to 1.4 m and its 0.3 m reach).
+const ANTHIAS_OVER_ROCK_M: f32 = 1.6;
+const ANTHIAS_SPAN_M: (f32, f32) = (0.9, 1.7);
+/// The clownfish over their anemone, and their bob.
+const CLOWNS_OVER_ROCK_M: f32 = 0.8;
+const CLOWNS_SPAN_M: (f32, f32) = (0.06, 0.06);
+
+/// Where a fish cloud goes in the water over a rock (`ocean-environments`
+/// B32): `bed`, `rock` (the top of the piece it swims over) and `surface`
+/// radii in the column, `over` the cloud's natural height over the rock
+/// and `span` how far its fish swim under and over its centre. The centre's radius and the share of its height the
+/// cloud keeps, so that every fish stays a quarter metre off the bed and
+/// [`REEF_FISH_UNDER_M`] under the surface; `None` where the column is too
+/// thin for a cloud.
+fn cloud_band(
+    bed: f32,
+    rock: f32,
+    surface: f32,
+    over: f32,
+    span: (f32, f32),
+) -> Option<(f32, f32)> {
+    let lo = bed + REEF_FISH_OVER_BED_M;
+    let hi = surface - REEF_FISH_UNDER_M;
+    let room = hi - lo;
+    if room < REEF_FISH_MIN_ROOM_M {
+        return None;
+    }
+    let tall = (room / (span.0 + span.1)).min(1.0);
+    let centre = (rock + over).clamp(lo + span.0 * tall, hi - span.1 * tall);
+    Some((centre, tall))
+}
+
 fn build_tile(
     pieces: &[Piece],
     packed: bool,
@@ -1443,15 +1488,24 @@ fn build_tile(
                 } else {
                     lay(shape, origin, axes, scale, tint, &mut out.pieces);
                 }
-                if kind == Kind::Hero {
+                if kind == Kind::Hero
+                    && let Some((centre, tall)) = cloud_band(
+                        ground,
+                        ground + p.over,
+                        sea_radius,
+                        CLOWNS_OVER_ROCK_M,
+                        CLOWNS_SPAN_M,
+                    )
+                {
                     out.ambient.push(Ambient::Clowns {
-                        at: origin + p.dir * 0.8,
+                        at: origin + p.dir * (centre - ground - p.over),
                         up: p.dir,
                         seed: seed ^ i as u32,
+                        tall,
                     });
                 }
                 if !matches!(kind, Kind::Chimney | Kind::Mat | Kind::Mussels) {
-                    reef.push((origin, p.dir));
+                    reef.push((origin, p.dir, ground, ground + p.over));
                 }
                 if kind == Kind::Chimney {
                     // The mouth's glow, drawn unlit, and its plume.
@@ -1472,12 +1526,17 @@ fn build_tile(
     }
     // A cloud of anthias over one packed reef tile in two.
     if packed && !reef.is_empty() && hh(seed as i64, 71) < 0.5 {
-        let (at, up) = reef[reef.len() / 2];
-        out.ambient.push(Ambient::Anthias {
-            at: at + up * 1.6,
-            up,
-            seed,
-        });
+        let (at, up, bed, rock) = reef[reef.len() / 2];
+        if let Some((centre, tall)) =
+            cloud_band(bed, rock, sea_radius, ANTHIAS_OVER_ROCK_M, ANTHIAS_SPAN_M)
+        {
+            out.ambient.push(Ambient::Anthias {
+                at: at + up * (centre - rock),
+                up,
+                seed,
+                tall,
+            });
+        }
     }
     out
 }
@@ -1535,14 +1594,14 @@ fn ambient(
     };
     for a in list.iter_mut() {
         match *a {
-            Ambient::Anthias { at, up, seed } => {
+            Ambient::Anthias { at, up, seed, tall } => {
                 let (e, n) = frame_tangents(up);
                 for k in 0..40u32 {
                     let r = |s: i64| hh(i64::from(k), i64::from(seed) ^ s);
                     let radius = 1.5 + 3.5 * r(1);
                     let speed = (0.25 + 0.2 * r(2)) * if r(3) < 0.5 { 1.0 } else { -1.0 };
                     let a0 = r(4) * TAU + t * speed;
-                    let h = (r(5) - 0.3) * 2.0 + 0.3 * (t * 0.7 + r(6) * 6.0).sin();
+                    let h = ((r(5) - 0.3) * 2.0 + 0.3 * (t * 0.7 + r(6) * 6.0).sin()) * tall;
                     let pos = at + (e * a0.cos() * radius + n * a0.sin() * radius * 0.7) + up * h;
                     let along = (-e * a0.sin() + n * a0.cos() * 0.7) * speed.signum();
                     fish(
@@ -1559,13 +1618,13 @@ fn ambient(
                     );
                 }
             }
-            Ambient::Clowns { at, up, seed } => {
+            Ambient::Clowns { at, up, seed, tall } => {
                 let (e, n) = frame_tangents(up);
                 for k in 0..2u32 {
                     let a0 = t * 0.3 + k as f32 * PI + hh(i64::from(seed), 3) * TAU;
                     let pos = at
                         + (e * a0.cos() + n * a0.sin()) * 0.45
-                        + up * (0.06 * (t * 1.3 + k as f32).sin());
+                        + up * (0.06 * tall * (t * 1.3 + k as f32).sin());
                     let along = -e * a0.sin() + n * a0.cos();
                     fish(
                         "darter",
@@ -2154,7 +2213,7 @@ impl Swimmer {
 /// pair of clownfish (the CPU's `ambient`, kept to the letter).
 fn swimmers(a: &Ambient) -> Option<(&'static str, Vec<Swimmer>)> {
     match *a {
-        Ambient::Anthias { seed, .. } => Some((
+        Ambient::Anthias { seed, tall, .. } => Some((
             "anthias",
             (0..40u32)
                 .map(|k| {
@@ -2164,9 +2223,9 @@ fn swimmers(a: &Ambient) -> Option<(&'static str, Vec<Swimmer>)> {
                         radius: 1.5 + 3.5 * r(1),
                         start: r(4) * TAU,
                         speed,
-                        bob_mid: (r(5) - 0.3) * 2.0,
+                        bob_mid: (r(5) - 0.3) * 2.0 * tall,
                         squash: 0.7,
-                        bob_reach: 0.3,
+                        bob_reach: 0.3 * tall,
                         bob_rate: 0.7,
                         bob_phase: r(6) * 6.0,
                         wave_phase: r(8) * TAU,
@@ -2175,7 +2234,7 @@ fn swimmers(a: &Ambient) -> Option<(&'static str, Vec<Swimmer>)> {
                 })
                 .collect(),
         )),
-        Ambient::Clowns { seed, .. } => Some((
+        Ambient::Clowns { seed, tall, .. } => Some((
             "darter",
             (0..2u32)
                 .map(|k| Swimmer {
@@ -2184,7 +2243,7 @@ fn swimmers(a: &Ambient) -> Option<(&'static str, Vec<Swimmer>)> {
                     speed: 0.3,
                     bob_mid: 0.0,
                     squash: 1.0,
-                    bob_reach: 0.06,
+                    bob_reach: 0.06 * tall,
                     bob_rate: 1.3,
                     bob_phase: k as f32,
                     wave_phase: k as f32 * 2.0,
@@ -2657,8 +2716,10 @@ fn lay_tile(
         | Ambient::Smoke { at, .. }
         | Ambient::Seal { at, .. }) = a;
         let (lat, lon) = pbd_core::geo::lat_lon(*at + anchor).degrees();
+        let over_sea = (*at + anchor).length() - sea_radius;
+        let bed_over_sea = bed((*at + anchor).normalize_or(Vec3::Y)) - sea_radius;
         debug!(
-            "sea ambient {} at --at {lat:.4} {lon:.4}",
+            "sea ambient {} at --at {lat:.4} {lon:.4}, {over_sea:.2} m over the sea, bed {bed_over_sea:.2}",
             match a {
                 Ambient::Anthias { .. } => "anthias",
                 Ambient::Clowns { .. } => "clownfish",
@@ -3693,6 +3754,7 @@ mod sway_tests {
             at: Vec3::ZERO,
             up: Vec3::Y,
             seed: 7,
+            tall: 1.0,
         };
         let (_, fish) = swimmers(&a).unwrap();
         assert_eq!(fish.len(), 40);
@@ -3713,6 +3775,117 @@ mod sway_tests {
         }
         let (mesh, ..) = cloud_mesh(&a, [1.0; 3]).unwrap();
         assert!(mesh.attribute(ATTRIBUTE_FISH[3]).is_some());
+    }
+
+    /// Design B32: a cloud keeps its natural height where the water is
+    /// deep, comes down under a near surface, is squeezed into a shallow
+    /// column and is not laid in a thin one.
+    #[test]
+    fn cloud_band_fits_the_cloud_into_its_water() {
+        let span = ANTHIAS_SPAN_M;
+        let fits = |bed: f32, surface: f32, (centre, tall): (f32, f32)| {
+            centre + span.1 * tall <= surface - REEF_FISH_UNDER_M + 1e-4
+                && centre - span.0 * tall >= bed + REEF_FISH_OVER_BED_M - 1e-4
+        };
+        // 8 m of water: as before, 1.6 m over the rock, its full height.
+        let deep = cloud_band(992.0, 992.0, 1000.0, ANTHIAS_OVER_ROCK_M, span).unwrap();
+        assert_eq!(deep, (993.6, 1.0));
+        // 3.5 m: its full height, lowered under the surface.
+        let mid = cloud_band(996.5, 996.5, 1000.0, ANTHIAS_OVER_ROCK_M, span).unwrap();
+        assert_eq!(mid.1, 1.0);
+        assert!(mid.0 < 996.5 + ANTHIAS_OVER_ROCK_M);
+        assert!(fits(996.5, 1000.0, mid));
+        // The owner's 1.5 m: squeezed, under the surface.
+        let shallow = cloud_band(998.5, 998.5, 1000.0, ANTHIAS_OVER_ROCK_M, span).unwrap();
+        assert!(shallow.1 < 1.0);
+        assert!(fits(998.5, 1000.0, shallow));
+        // 0.6 m, and dry rock: none.
+        assert_eq!(
+            cloud_band(999.4, 999.4, 1000.0, ANTHIAS_OVER_ROCK_M, span),
+            None
+        );
+        assert_eq!(
+            cloud_band(1000.5, 1000.5, 1000.0, ANTHIAS_OVER_ROCK_M, span),
+            None
+        );
+    }
+
+    /// Design B32 (owner, 2026-12-05: "reef fish at the wrong height"):
+    /// every fish of every reef cloud and every clownfish round the owner's
+    /// beach and two more reefs, on generators 16 and 17, at every moment
+    /// of its orbit, swims at least `REEF_FISH_UNDER_M` under the sea's
+    /// surface. The fish is placed as the game draws it: the tile's root at
+    /// the planet's centre plus its anchor in `f64` against an origin by the
+    /// eye, so a far-moved origin (a rebase) does not lift it either.
+    #[test]
+    fn a_reef_cloud_is_under_the_sea() {
+        use bevy::math::DVec3;
+        let offset = crate::config::WaterSettings::default().depth_offset_m;
+        let mut clouds = 0;
+        let mut shallow = 0;
+        for version in [16, 17] {
+            let cfg = TerrainConfig::for_version(version).unwrap();
+            let radius = cfg.radius_m;
+            let sea_radius = radius - offset;
+            let bed = |d: Vec3| radius + pbd_core::column::surface_m(&cfg, d);
+            for (lat, lon) in [(13.832f32, 9.921f32), (13.55, 10.1), (12.985, 95.043)] {
+                let eye = pbd_core::geo::direction(pbd_core::geo::LatLon {
+                    lat: lat.to_radians(),
+                    lon: lon.to_radians(),
+                });
+                for key in wanted_tiles(eye, radius).into_keys() {
+                    let pieces = plan(&cfg, key);
+                    if pieces.is_empty() {
+                        continue;
+                    }
+                    let anchor = tile_centre(key, radius) * sea_radius;
+                    let built = build_tile(
+                        &pieces,
+                        true,
+                        anchor,
+                        bed,
+                        sea_radius,
+                        UnderWater::of(None),
+                        key.1 as u32 ^ key.2 as u32,
+                    );
+                    for a in &built.ambient {
+                        let (Ambient::Anthias { at, up, tall, .. }
+                        | Ambient::Clowns { at, up, tall, .. }) = *a
+                        else {
+                            continue;
+                        };
+                        clouds += 1;
+                        shallow += usize::from(tall < 1.0);
+                        let (_, fish) = swimmers(a).unwrap();
+                        let (e, n) = frame_tangents(up);
+                        let turn = Mat3::from_cols(e, up, -n);
+                        // Two origins: by the eye, and 3 km off along the
+                        // sea (as after a rebase on a flight).
+                        let planet = DVec3::new(0.0, 0.0, 0.0);
+                        for origin in [
+                            (eye * radius).as_dvec3(),
+                            (eye * radius).as_dvec3() + DVec3::new(3000.0, -1200.0, 800.0),
+                        ] {
+                            let root = (planet - origin + anchor.as_dvec3()).as_vec3();
+                            for f in &fish {
+                                for step in 0..24 {
+                                    let (centre, _) = f.at(step as f32 * 1.7);
+                                    let local = root + at + turn * centre;
+                                    let r = (origin + local.as_dvec3() - planet).length() as f32;
+                                    assert!(
+                                        r <= sea_radius - REEF_FISH_UNDER_M + 0.01,
+                                        "generator {version}, tile {key:?}: a fish {:.2} m over the sea",
+                                        r - sea_radius
+                                    );
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        assert!(clouds > 10, "{clouds} clouds sampled");
+        assert!(shallow > 0, "some over shallow rock: {shallow}");
     }
 
     /// The shader's distances are the ones the CPU used.

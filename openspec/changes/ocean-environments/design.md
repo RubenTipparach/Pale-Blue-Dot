@@ -3045,6 +3045,51 @@ a pixel wide is not a mirror. Before and after:
 `docs/screenshots/fishing-line-glints/fishing-line-glints-before-after.png`
 (the few dots left at the float are there with reflections off too).
 
+### B32. Reef fish in the air over a shallow reef (owner, 2026-12-05)
+
+The owner, on a beach at 13.832S 9.921E with a rod, mid-morning: "reef
+fish at the wrong height". Dozens of small orange and red fish hung over the
+sea in a band from the horizon up, across the whole view, with a few under
+the surface close in.
+
+**Measured** (`--at 13.832 9.921 --yaw 90 --time 10`, generator 17, the
+Mac; a debug line on each tile's fish clouds gives the cloud's height over
+the sea's mean surface and the bed's, and a trace on each school's creature
+gives its height). Every one of the sixteen anthias clouds round the spot
+was centred 1.6 m over its reef rock whatever the water's depth: over a bed
+1.5 m down the cloud's centre was 0.10 m *over* the sea; over 2.5 m, 0.9 m
+under; over 6.5 m, 4.9 m under. A cloud's forty fish bob from 0.9 m under
+its centre to 1.7 m over it (`bob_mid` from -0.6 to 1.4 m and a 0.3 m bob),
+so over the shallow rock they swam up to 1.8 m into the air. From an eye
+2.2 m over the sea, a fish 1.8 m up and 20 to 50 m off is drawn at or above
+the horizon, which is what the owner saw. The schools of `fish.rs` (the
+minnows, the eels, the turtle) measured 0.3 to 0.4 m under the surface:
+they are clamped to the water by `School::step` and were not the fault.
+Ruled out: the far LOD (the clouds are laid only within 52 m, and there is
+no far tier of fish), the frame (the tile's root is put at the planet
+centre plus its anchor in `f64` every frame, so a rebase cannot move it),
+the shader (`fish_vertex.wgsl` keeps the orbit the CPU's `ambient` had) and
+the generator (the depth rule is the cloud's own; the more reef of
+generator 16 (B30) put more of it in shallow water, which is why it is seen
+now).
+
+**Fix.** A cloud is laid in its water column, never over it:
+`cloud_band(bed, surface)` takes the column at the rock, a quarter metre off
+the bed and `REEF_FISH_UNDER_M` (0.3 m) under the sea's mean surface, and
+fits the cloud's whole bob into it: centred 1.6 m over the rock where there
+is room, lowered where the surface is near, and squeezed in height (the
+`tall` each swimmer's bob middle and reach are scaled by) where the column
+is shallower than the cloud's 2.6 m. A column under 0.4 m keeps no cloud.
+The clownfish over the big anemone take the same band. Tests: every
+swimmer of every cloud laid on sampled reef tiles of generators 16 and 17,
+at every moment of its orbit, is at least 0.3 m under the surface and over
+the bed; and the cloud's place is planet-centred, so a moved origin moves
+nothing (`fish::places::sway_tests::a_reef_cloud_is_under_the_sea`,
+`cloud_band_fits_the_cloud_into_its_water`; the first fails on the old
+placement, a fish 0.16 m over the sea on generator 16). Before and after
+at the owner's spot, generators 17 and 16 (the Mac's GPU):
+`docs/screenshots/reef-fish-height/reef-fish-height-before-after.png`.
+
 ## Owner direction: tropical reef fish, whales, deep squid (2026-11-28)
 
 The owner, on the fish coverage: "We may need to define tropical fish and

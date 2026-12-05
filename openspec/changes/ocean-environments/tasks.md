@@ -143,3 +143,10 @@ against what it would cost.
 
 - [ ] 21.1 Powered lamps and glowing mushrooms, held or placed, light the cells round them under water through the cell light field, as on land; open flames go out (recommendation taken, ask only with screenshots)
 - [ ] 21.2 Captures at 40, 90 and 140 m with a held lamp and a held mushroom, by day and at night
+
+## 22. Reef fish in the air over a shallow reef (owner, 2026-12-05; design B32)
+
+- [x] 22.1 Measure each fish cloud's height against the sea's surface at the owner's spot (13.832S 9.921E). (Clouds 1.6 m over the rock whatever the depth: 0.1 m over the sea over 1.5 m of water, fish to 1.8 m into the air; schools in the water.)
+- [x] 22.2 Lay a cloud, and the clownfish, in their water column: lowered and squeezed to fit under the surface, none in water under 0.4 m. Tests on sampled reef tiles of generators 16 and 17 at every moment of the orbit.
+- [x] 22.3 Before and after stills at the owner's spot, generators 17 and 16 (the Mac's GPU): `docs/screenshots/reef-fish-height/reef-fish-height-before-after.png`.
+- [ ] 22.4 The owner's look on the desktop at the same spot (for the desktop session's playtest).

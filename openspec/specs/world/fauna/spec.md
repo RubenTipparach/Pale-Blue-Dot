@@ -232,3 +232,25 @@ motion SHALL be drawn only: nothing in the game reads it back.
   mockup pastes in, and a value off the mockup's sliders is refused
   (`critters::tests::the_shipped_motion_is_the_defaults_and_validates`,
   `critters::tests::a_block_tuned_on_the_page_pastes_in_and_a_bad_one_is_refused`)
+
+### Requirement: Reef fish swim in the water over their reef
+
+A reef tile's fish clouds (the anthias) and the clownfish over the big
+anemone SHALL be laid in the water column at their rock: every fish, at
+every moment of its orbit and bob, at least 0.3 m under the sea's mean
+surface and a quarter metre off the bed. A cloud over shallow rock SHALL be
+lowered and squeezed in height to fit; a column under 0.4 m SHALL hold no
+cloud (`ocean-environments` design B32).
+
+#### Scenario: A shallow reef's cloud stays under the surface
+- **WHEN** the reef tiles round 13.832S 9.921E and two more reefs are laid
+  on generators 16 and 17, and each cloud's fish are swum through their
+  orbits, drawn from an origin by the eye and one 3 km off
+- **THEN** no fish is less than 0.3 m under the sea
+  (`fish::places::sway_tests::a_reef_cloud_is_under_the_sea`)
+
+#### Scenario: The band
+- **WHEN** a cloud is placed over 8, 3.5, 1.5 and 0.6 m of water and over dry rock
+- **THEN** it keeps its 1.6 m over the rock and full height at 8 m, is lowered at
+  3.5 m, squeezed at 1.5 m, and none is laid at 0.6 m or on dry rock
+  (`fish::places::sway_tests::cloud_band_fits_the_cloud_into_its_water`)
