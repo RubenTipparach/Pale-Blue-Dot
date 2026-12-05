@@ -26,6 +26,7 @@ use pbd_core::vehicle::hex_ship::Block;
 use pbd_core::vehicle::hex_ship::ShipCell;
 use pbd_core::vehicle::hex_ship::afloat::{Afloat, Env, Helm};
 use pbd_core::vehicle::hex_ship::breaking::{self, PlaceRefused, ShipEdit};
+use pbd_core::vehicle::hex_ship::build::{NotStruck, ShipSite};
 use pbd_core::vehicle::hex_ship::float::Surface;
 use pbd_core::vehicle::hex_ship::lay::{self, Berth, Refused};
 use pbd_core::vehicle::hex_ship::record::{SHIP_RECORD_VERSION, ShipFile, ShipPose, ShipRecord};
@@ -59,6 +60,10 @@ pub struct Ships {
     pub held: Vec<ShipRecord>,
     /// Ships just laid down, written and waiting to be put in the world.
     pub laid: Vec<ShipRecord>,
+    /// Ships being built in a dock, layer by layer (design 18).
+    pub sites: Vec<ShipSite>,
+    /// Bumped by every change to `sites`, for their ghosts.
+    pub sites_rev: u64,
     pub spawned: bool,
     pub dirty: bool,
 }
@@ -70,6 +75,8 @@ impl Default for Ships {
             next_id: 1,
             held: Vec::new(),
             laid: Vec::new(),
+            sites: Vec::new(),
+            sites_rev: 0,
             spawned: false,
             dirty: false,
         }
@@ -136,6 +143,7 @@ impl Ships {
             version: SHIP_RECORD_VERSION,
             next_id: self.next_id.max(top),
             ships: out,
+            sites: self.sites.clone(),
         }
     }
 }
@@ -312,6 +320,7 @@ pub fn lay_down(
         version: SHIP_RECORD_VERSION,
         next_id: id + 1,
         ships: existing.to_vec(),
+        sites: ships.sites.clone(),
     };
     file.ships.extend(ships.held.iter().cloned());
     file.ships.push(record.clone());
@@ -329,6 +338,197 @@ pub fn lay_down(
         id,
         record,
     })
+}
+
+/// Set `design` out in `yard`'s dock as a ship to build (`vehicle-yards`
+/// design 18): the yard, the dock and the design checked as laying down
+/// checks them, but nothing taken from the pack; every layer is a ghost
+/// struck later. A yard with a ship already being built takes the new
+/// design over it: the layers it keeps stay built, the rest are ghosts
+/// again and the blocks of any built layer it drops go back to the pack.
+/// Written through the durable path; the pack after, and the site.
+#[allow(clippy::too_many_arguments)]
+pub fn set_out(
+    save: &mut WorldSave,
+    ships: &mut Ships,
+    existing: &[ShipRecord],
+    yard: &Yard,
+    built: &BTreeMap<u64, Piece>,
+    dry: bool,
+    design: &ShipDesign,
+    carried: &Slots,
+) -> Result<(Slots, ShipSite), Refused> {
+    let tops = keel_tops(yard);
+    let occupied = existing.iter().chain(&ships.held).any(|r| {
+        let p = DVec3::from(r.position);
+        tops.iter()
+            .any(|k| (p - k.up * p.dot(k.up)).length() < DOCK_REACH_M)
+    });
+    let at = ships.sites.iter().position(|s| s.yard == yard.id);
+    // A ship being built keeps its dock dry: its own design changes
+    // without draining it again.
+    let berth = Berth {
+        working: yard.working(built),
+        dry: dry || at.is_some(),
+        occupied,
+    };
+    lay::check_lay(&ships.config, design, berth, &|_| u32::MAX)?;
+    let pose = lay_pose(yard, design).ok_or(Refused::Unfinished)?;
+    let mut after = carried.clone();
+    let site = match at {
+        Some(i) => {
+            let mut site = ships.sites[i].clone();
+            for (block, n) in site.redesign(design, pose) {
+                // Debug mode took nothing, so gives nothing back.
+                if crate::debug_mode::on() {
+                    continue;
+                }
+                let left = after.give(Item::Good(block.good()), n as u16);
+                if left > 0 {
+                    return Err(Refused::PackFull);
+                }
+            }
+            site
+        }
+        None => ShipSite::new(yard.id, &ships.config, design, pose),
+    };
+    let mut sites = ships.sites.clone();
+    match at {
+        Some(i) => sites[i] = site.clone(),
+        None => sites.push(site.clone()),
+    }
+    if !write_sites(save, ships, existing, sites, None, &after, carried) {
+        return Err(Refused::Unfinished);
+    }
+    Ok((after, site))
+}
+
+/// The ships file with `sites` (and a ship just finished) written with the
+/// pack after it. The pack goes back as it was if the file is refused.
+fn write_sites(
+    save: &mut WorldSave,
+    ships: &mut Ships,
+    existing: &[ShipRecord],
+    sites: Vec<ShipSite>,
+    finished: Option<&ShipRecord>,
+    after: &Slots,
+    carried: &Slots,
+) -> bool {
+    let mut file = ShipFile {
+        version: SHIP_RECORD_VERSION,
+        next_id: ships
+            .next_id
+            .max(existing.iter().map(|r| r.id + 1).max().unwrap_or(1)),
+        ships: existing.to_vec(),
+        sites: sites.clone(),
+    };
+    file.ships.extend(ships.held.iter().cloned());
+    if let Some(r) = finished {
+        file.next_id = file.next_id.max(r.id + 1);
+        file.ships.push(r.clone());
+    }
+    file.ships.sort_by_key(|r| r.id);
+    if !save.record_pack(after) {
+        return false;
+    }
+    if !save.snapshot_ships(&file) {
+        save.record_pack(carried);
+        return false;
+    }
+    ships.next_id = file.next_id;
+    ships.sites = sites;
+    ships.sites_rev += 1;
+    true
+}
+
+/// What striking a ship's layer did.
+#[derive(Debug, PartialEq)]
+pub enum Struck {
+    /// The layer stands; layers are left.
+    Layer,
+    /// The last layer: the ship, in the world from its record.
+    Ship(u64),
+}
+
+/// Strike `layer` of the ship being built at `yard` finished (design
+/// 18), its blocks already taken into `after`: the order rule, then the
+/// site, or the ship it becomes with its last layer, written with the pack
+/// through the durable path.
+pub fn strike_layer(
+    save: &mut WorldSave,
+    ships: &mut Ships,
+    existing: &[ShipRecord],
+    yard: u64,
+    layer: i32,
+    after: &Slots,
+    carried: &Slots,
+) -> Result<Struck, NotStruck> {
+    let Some(i) = ships.sites.iter().position(|s| s.yard == yard) else {
+        return Err(NotStruck::NoLayer);
+    };
+    let mut site = ships.sites[i].clone();
+    site.strike(layer)?;
+    let mut sites = ships.sites.clone();
+    let id = ships
+        .next_id
+        .max(existing.iter().map(|r| r.id + 1).max().unwrap_or(1));
+    let finished = site.complete(id, &ships.config, FRAME);
+    if finished.is_some() {
+        sites.remove(i);
+    } else {
+        sites[i] = site;
+    }
+    if !write_sites(
+        save,
+        ships,
+        existing,
+        sites,
+        finished.as_ref(),
+        after,
+        carried,
+    ) {
+        return Err(NotStruck::NoLayer);
+    }
+    Ok(match finished {
+        Some(record) => {
+            ships.laid.push(record);
+            Struck::Ship(id)
+        }
+        None => Struck::Layer,
+    })
+}
+
+/// A ship-frame point of a site, in the body's frame.
+pub fn site_point(site: &ShipSite, p: DVec3) -> DVec3 {
+    let pose = site.pose();
+    pose.position + pose.orientation * p
+}
+
+/// A cell's middle on a site, the body's frame.
+pub fn site_cell(site: &ShipSite, c: ShipCell) -> DVec3 {
+    site_point(site, float::cell_foot(c) + DVec3::Y * 0.5)
+}
+
+/// The middle of a site's layer, the body's frame: where its marker and
+/// the compass's tick point.
+pub fn site_layer_middle(site: &ShipSite, layer: i32) -> Option<DVec3> {
+    let cells: Vec<ShipCell> = site
+        .cells
+        .iter()
+        .filter(|(c, _)| c.layer == layer)
+        .map(|(c, _)| *c)
+        .collect();
+    let n = cells.len() as f64;
+    (n > 0.0).then(|| cells.iter().map(|c| site_cell(site, *c)).sum::<DVec3>() / n)
+}
+
+/// Whether a ship is being built in yard `yard`'s dock, as the ships file
+/// in the save holds it: its dock is not flooded round the ghosts
+/// (design 18).
+pub fn building_in(save: &WorldSave, yard: u64) -> bool {
+    save.ships
+        .as_ref()
+        .is_some_and(|f| f.sites.iter().any(|s| s.yard == yard))
 }
 
 /// The water over a body-frame point, as a ship floats on it: the column
@@ -400,8 +600,10 @@ pub fn spawn_ships(world: &mut World) {
         }
     }
     let mut ships = world.resource_mut::<Ships>();
-    ships.next_id = next_id.max(file.map_or(1, |f| f.next_id));
+    ships.next_id = next_id.max(file.as_ref().map_or(1, |f| f.next_id));
     ships.held = held;
+    ships.sites = file.map(|f| f.sites.clone()).unwrap_or_default();
+    ships.sites_rev += 1;
     ships.spawned = true;
 }
 
@@ -434,7 +636,8 @@ pub fn spawn_ship(world: &mut World, ship: HexShip) -> Entity {
     root
 }
 
-fn draw_cells(world: &mut World, root: Entity, meshes: &Meshes) {
+/// A design's cells drawn under `root` in the town's lit materials.
+pub fn draw_cells(world: &mut World, root: Entity, meshes: &Meshes) {
     let parts: Vec<(Mesh, Handle<Image>)> = {
         let assets = world.resource::<AssetServer>();
         meshes
@@ -658,6 +861,8 @@ pub fn put_away(world: &mut World) -> Option<ShipFile> {
         ships.spawned = false;
         ships.dirty = false;
         ships.held.clear();
+        ships.sites.clear();
+        ships.sites_rev += 1;
         ships.next_id = 1;
     }
     if let Some(mut decks) = world.get_resource_mut::<ShipDecks>() {

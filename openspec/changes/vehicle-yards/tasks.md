@@ -124,3 +124,9 @@ judged against what they would cost.
 - [ ] 10b.2 "Stand clear" removed: a piece built over the player builds and the walker is pushed to the nearest open spot (`PLAYER_PUSHED`). Verify: `pushes_are_tried_shortest_first`, `a_walker_with_no_headroom_is_lifted_to_open_ground`; the push off a built slab for the desktop session's playtest.
 - [ ] 10b.3 Dig a yard basin with F, shovel and pickaxe, in the game. For the desktop session's playtest.
 - [ ] 10b.4 Any tool carried (owner, 2026-12-04: "any tool in inventory"): F digs with the best unbroken shovel or pickaxe carried, shown in hand while it strikes; the bot only holds F (`building-planner`, "One rule"). Verify: build, tests, clippy; in-game for the desktop playtest.
+
+## 18. A ship hammered together layer by layer (design 18; the owner, 2026-12-05)
+
+- [x] 18.1 `hex_ship::build`: `ShipSite`, one piece per layer, the order rule (`may_strike`), the layer's tool, bill and strokes (`ships.ron` `build`), `redesign`, `complete`; `ShipFile::sites`. Verify: `a_confirmed_design_is_one_piece_per_layer`, `layers_are_struck_from_the_keel_up_and_only_the_lowest`, `a_half_built_ship_is_no_ship_and_the_last_layer_makes_one`, `a_layers_bill_is_its_blocks_and_strokes_grow_with_it`, `a_redesign_keeps_the_unchanged_layers_built`.
+- [x] 18.2 The builder's Lay down sets the design out (`ships::set_out`); F strikes the lowest layer (`desktop::ship_site`), the marker and the tick on it; the last layer makes the ship (`ships::strike_layer`); the dock refuses to flood round a site. Verify: `a_design_is_set_out_and_struck_layer_by_layer_into_a_ship`.
+- [ ] 18.3 Hammering a ship together in the dock, played. For the desktop session's playtest.

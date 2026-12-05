@@ -2908,6 +2908,7 @@ dock:
     dry: The dock is dry
     flood_first: Flood the dock first
     shut: The gate is shut
+    ship_unbuilt: Finish the ship first
   needs_work: Hold F at the pump
   pump: Pump
   water:
@@ -2921,7 +2922,6 @@ ship:
     up: Up
     down: Down
     lay: Lay down
-    laid: Laid down
     have:
       one: "{count}"
       other: "{count}"
@@ -2934,6 +2934,12 @@ ship:
     battery: Electric launch
     trader: Trader
     threemaster: Three-master
+  site:
+    layer_below: Finish the layer below
+    built: Already built
+    layer: "Ship layer {layer}"
+    set_out: Set out in the dock
+    done: Ship finished
   fixed: Change ship blocks in a shipyard
   taken: That cell is taken
   loose: Must touch the ship

@@ -2038,3 +2038,77 @@ the UI kit test that a rescale re-slices a marked and an unmarked panel.
 How it plays and the panel's before-and-after stills are the desktop
 session's (the game was open for the owner's playtest while this was
 written).
+
+## 18. A ship is hammered together in the dock, one layer at a time (owner, 2026-12-05)
+
+The owner: "player still has to go hammer the boat together", then "hammering
+boat: 1 layer at a time" and "only when the lowest layer is complete does the
+game allow you to hammer the next one".
+
+**How it worked.** Lay down in the builder (`pbd_app::ships::lay_down`) took
+the whole bill of blocks from the pack (none in debug mode) and wrote the
+finished ship record on the keel blocks at once. Nothing was struck.
+
+**How it works now.** Lay down sets the design out as a ship site
+(`pbd_core::vehicle::hex_ship::build::ShipSite`, `pbd_app::ships::set_out`):
+the same yard, dock-dry, occupancy and design checks as before, but nothing
+taken from the pack. Each layer of the design is one piece:
+
+- **Order.** Layers are struck from the keel up. Only the lowest unbuilt
+  layer may be struck (`build::may_strike`); F on any layer above it says
+  "Finish the layer below" (`ship.site.layer_below`). Nothing ever floats:
+  a layer is struck only on a finished layer under it.
+- **Tool.** By the layer's material, as every site piece (`hammers` design
+  0): the mallet where most of its cells are stone blocks (a block whose
+  recipe's largest input is stone, the ballast), a hammer otherwise
+  (`build::layer_tool`); the best unbroken one carried, `hammer::best_striker`.
+- **Strokes.** `ships.ron` `build: (layer_strokes: 2, cells_per_stroke: 6)`:
+  two strokes and one more for each six cells, times the tool's share in
+  `building_planner.ron` (`hammer_strokes`) through `hammer::strokes_for`, on
+  the site's own beat (`first_stroke_s`, `stroke_s`) and `StrikeClock`.
+- **Materials.** The layer's full bill of blocks, from the yard's supply
+  crate first and the pack for the rest (`supply_of`, `split_goods`,
+  `take_from_hold`, `take_goods`, free in debug mode), taken on the placing
+  stroke only.
+- **Shown.** The built layers drawn as the ship's own cells (lit as the
+  terrain is); the lowest unbuilt layer in the sites' ready ghost and the
+  rest in their waiting ghost, the same materials, dimmed and pulsed with
+  every site's. The hammer marker and the compass's NEXT PIECE tick point
+  at the lowest unbuilt layer's middle only.
+- **Complete.** Striking the last layer removes the site and writes the
+  ship's record in the same write (`ships::strike_layer`): the ship enters
+  the world as a laid-down one did, resting on the keel blocks, ready to
+  float when the dock floods.
+- **Not a ship before.** A site is not a `HexShip`: it is not stepped,
+  floated, walked as a deck or boarded. **The dock refuses to flood while
+  a ship is being built in it** (`dock::Refused::ShipUnbuilt`, "Finish the
+  ship first"), the simpler of the two rules (no water round ghosts, no
+  half a hull to float). Recommendation taken (ask only with screenshots).
+- **Changed mid-build.** Lay down again with a site in the dock takes the
+  new design over it (`ShipSite::redesign`): the built layers that the new
+  design keeps cell for cell, from the lowest up, stay built; the first
+  changed layer and every one above are ghosts again, and the blocks of any
+  built layer no longer standing go back to the pack (none in debug mode,
+  which took none), refused with "No room in the pack" if they do not fit.
+  The same shape as a building-planner site edited mid-build.
+- **Durable.** Sites are kept in the ships file beside the ships
+  (`ShipFile::sites`, `#[serde(default)]`, skipped when empty), written whole
+  with the pack's line through `WorldSave::record_pack` and `snapshot_ships`
+  at every set-out and every struck layer. A ships file from before has no
+  sites and reads unchanged; a ship already laid down whole in an old save
+  stays a ship.
+
+**Why not a planet `Piece`.** Building-site pieces are keyed on the planet's
+cells (`Shape`, charted on a `Patch`), and the ship's cells are in its own
+frame, turned along the keel line. The ship site reuses the site system's
+rules and resources (striker, strokes, clock, goods, supply crate, wear, the
+shown stroke, the ghost materials, the markers and the tick) and keeps only
+its aim (a ray against its own cells) and its record of its own. The
+construction strike runs first; the ship site's strike acts only when no
+planet piece is aimed.
+
+Tests: `build_tests` in `hex_ship::build` (one piece per layer, the
+order rule, a half-built site is no ship and the last layer makes one, the
+bill and strokes, a redesign), `ships::tests` (set out, struck to a ship,
+the dock refusing to flood), the locale test. In-game feel for the desktop
+session's playtest.

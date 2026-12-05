@@ -201,6 +201,7 @@ pub fn choose(
     cameras: Query<(&GlobalTransform, &Camera), With<Camera3d>>,
     frame: Option<Res<PlanetRenderFrame>>,
     mut marked: ResMut<Marked>,
+    ships: Option<Res<pbd_app::ships::Ships>>,
 ) {
     let now = time.elapsed_secs();
     if now < marked.next_s {
@@ -213,6 +214,14 @@ pub fn choose(
         return;
     };
     let eye = pbd_app::render_origin::local_of(frame.as_deref(), camera.translation());
+    // A ship being hammered together: its lowest unbuilt layer only
+    // (`vehicle-yards` design 18).
+    if let Some(at) = ships
+        .as_deref()
+        .and_then(|s| super::ship_site::marker(s, eye, m.range_m))
+    {
+        marked.pieces.push(at);
+    }
     let place = |p: &Piece| {
         (!matches!(p.shape, Shape::Furniture { .. }))
             .then(|| reference(p))

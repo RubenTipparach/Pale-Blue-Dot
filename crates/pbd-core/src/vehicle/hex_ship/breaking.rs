@@ -509,6 +509,7 @@ mod tests {
             version: super::super::record::SHIP_RECORD_VERSION,
             next_id: 2,
             ships: vec![r.clone()],
+            sites: Vec::new(),
         };
         let back = read(&ron::to_string(&file).unwrap()).unwrap();
         assert_eq!(back.ships[0].edits, r.edits);

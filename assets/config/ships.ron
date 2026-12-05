@@ -96,6 +96,9 @@
     // times, for the tool in hand, times this. In the dock it is the wood
     // row as it is.
     breaking: (time_factor: 10.0),
+    // A layer struck in the dock (design 11.5): this many strokes, and one
+    // more for each `cells_per_stroke` cells in it, times the tool's share.
+    build: (layer_strokes: 2, cells_per_stroke: 6),
     // The builder's presets. A layer is five offset rows of cells, bow to
     // the right; the middle row (2) is unshifted and rows an odd step from it
     // sit half a cell toward the bow, as the world's rows do.

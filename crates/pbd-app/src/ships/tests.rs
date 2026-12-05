@@ -400,3 +400,108 @@ fn a_ship_takes_blocks_in_the_shipyard_and_not_out_of_it() {
     assert_eq!(file.ships[0].edits.len(), 2);
     let _ = std::fs::remove_dir_all(&root);
 }
+
+/// Design 18: Lay down sets a site out (nothing taken), F strikes its
+/// layers from the keel up, a half-built site is no ship and the dock will
+/// not flood round it, and the last layer makes the ship, all through the
+/// durable path; an older ships file reads with no sites.
+#[test]
+fn a_design_is_set_out_and_struck_layer_by_layer_into_a_ship() {
+    use pbd_core::building::dock::{Action, Refused as DockRefused};
+    use pbd_core::vehicle::hex_ship::build::NotStruck;
+    let (mut save, root, slot, sites, builds, id) = finished_yard("site");
+    let data = load();
+    let yard = Yard::of(&sites, &data.presets, id).unwrap();
+    let mut ships = Ships::default();
+    let design = ships.config.preset("sloop").unwrap();
+    let carried = pack(&lay::bill(&design), None);
+    let (after, site) = super::set_out(
+        &mut save,
+        &mut ships,
+        &[],
+        &yard,
+        &builds.pieces,
+        true,
+        &design,
+        &carried,
+    )
+    .expect("set out");
+    assert_eq!(after, carried, "setting out takes nothing");
+    let layers = site.layers();
+    assert!(layers.len() >= 2);
+    assert_eq!(ships.sites.len(), 1);
+    assert!(ships.laid.is_empty(), "a site is no ship");
+    assert!(building_in(&save, id));
+    // The dock is not flooded round the ghosts.
+    let material = |_: u32, _: u16| Some(Material::Air);
+    assert_eq!(
+        crate::dock::act(&mut save, &yard, &builds.pieces, Action::Flood, &material),
+        Err(DockRefused::ShipUnbuilt)
+    );
+    // Only the lowest layer is struck.
+    assert_eq!(
+        strike_layer(
+            &mut save,
+            &mut ships,
+            &[],
+            id,
+            layers[1],
+            &carried,
+            &carried
+        ),
+        Err(NotStruck::LayerBelow)
+    );
+    let mut pack_now = carried.clone();
+    for (i, &l) in layers.iter().enumerate() {
+        let mut after = pack_now.clone();
+        for (good, n) in pbd_core::vehicle::hex_ship::build::layer_bill(&site.design(), l) {
+            let item = pbd_core::station::item_named(&good).unwrap();
+            assert!(after.take_item(item, n as u16), "{good}");
+        }
+        let struck =
+            strike_layer(&mut save, &mut ships, &[], id, l, &after, &pack_now).expect("struck");
+        pack_now = after;
+        if i + 1 < layers.len() {
+            assert_eq!(struck, Struck::Layer);
+            assert!(ships.laid.is_empty(), "half built is no ship");
+            assert_eq!(ships.sites[0].built as usize, i + 1);
+        } else {
+            assert!(matches!(struck, Struck::Ship(_)));
+        }
+    }
+    assert!(ships.sites.is_empty());
+    assert_eq!(ships.laid.len(), 1);
+    let (made, _) = ships.laid[0].open(&ships.config).unwrap();
+    assert_eq!(made, design);
+    for b in lay::bill(&design).keys() {
+        assert_eq!(pack_now.count(Item::Good(b.good())), 0, "{b:?} spent");
+    }
+    // Written: the ship, no site, after a reload.
+    assert_eq!(
+        save.ships.as_ref().map(|f| f.ships.len()),
+        Some(1),
+        "in memory"
+    );
+    // Every line down: a strike a layer is a pack line and a ships file,
+    // each made durable, more than one drain's wait on a busy disk.
+    for _ in 0..30 {
+        save.drain();
+        if save.pending() == 0 {
+            break;
+        }
+    }
+    assert_eq!(save.pending(), 0, "the writer caught up");
+    let back = WorldSave::open(root.clone(), slot);
+    let file = back.ships.clone().expect("a ships file");
+    assert_eq!(file.ships.len(), 1);
+    assert!(file.sites.is_empty());
+    assert!(!building_in(&back, id));
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn a_ships_file_from_before_sites_reads_with_none() {
+    let text = "(version: 1, next_id: 1, ships: [])";
+    let file: ShipFile = ron::from_str(text).unwrap();
+    assert!(file.sites.is_empty());
+}

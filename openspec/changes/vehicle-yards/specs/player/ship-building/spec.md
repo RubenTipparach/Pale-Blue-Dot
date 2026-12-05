@@ -224,3 +224,38 @@ SHALL float on its cells as they are; breaking its last cell SHALL remove it.
 - **WHEN** a hull cell beside a hold is broken below the waterline
 - **THEN** that hold floods and the ship sits deeper, or sinks to the bottom
   if what is left cannot hold its weight
+
+### Requirement: A ship is hammered together in the dock one layer at a time
+
+Confirming a design in the ship builder SHALL set it out in the yard's dry
+dock as a ship site, taking nothing from the pack, with one ghost piece for
+each layer of the design. F with the layer's tool (the mallet for a mostly
+stone layer, a hammer otherwise) SHALL strike only the lowest unbuilt layer,
+taking that layer's blocks from the yard's supply crate and the pack on its
+last stroke; F on a layer above it SHALL be refused with "Finish the layer
+below". Striking the last layer SHALL make the ship, written in the same
+durable write. A site SHALL NOT be a ship: it is not floated or boarded, and
+the dock SHALL refuse to flood while one is in it. Laying down again with a
+site in the dock SHALL keep the built layers the new design keeps and make
+the rest ghosts again, their blocks back in the pack. A ships file written
+before sites SHALL open unchanged.
+
+#### Scenario: A confirmed design is one piece per layer
+
+- **WHEN** a preset is laid down in a finished, dry yard
+- **THEN** a ship site with one unbuilt piece per layer is written, the pack unchanged, and no ship exists
+
+#### Scenario: Layers are struck from the keel up
+
+- **WHEN** F is held on the second layer while the lowest is unbuilt
+- **THEN** it is refused with "Finish the layer below", and the lowest layer is the one marked
+
+#### Scenario: The last layer makes the ship
+
+- **WHEN** every layer has been struck
+- **THEN** the site is gone and a ship with the design's cells rests on the keel blocks
+
+#### Scenario: The dock is not flooded round a half-built ship
+
+- **WHEN** Flood is pressed at the pump house with a ship site in the dock
+- **THEN** it is refused with "Finish the ship first"

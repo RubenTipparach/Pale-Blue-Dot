@@ -12,6 +12,7 @@
 
 pub mod afloat;
 pub mod breaking;
+pub mod build;
 pub mod checks;
 pub mod deck;
 pub mod float;
@@ -276,6 +277,9 @@ pub struct ShipConfig {
     /// How a laid ship's block is broken (design 14).
     #[serde(default)]
     pub breaking: breaking::BreakingSpec,
+    /// How a layer is struck in the dock (design 18).
+    #[serde(default)]
+    pub build: build::BuildSpec,
     pub presets: Vec<PresetSpec>,
 }
 
@@ -288,6 +292,7 @@ impl ShipConfig {
     }
 
     pub fn validate(&self) -> Result<(), String> {
+        self.build.validate()?;
         for b in Block::ALL {
             let n = self.blocks.iter().filter(|s| s.block == b).count();
             if n != 1 {

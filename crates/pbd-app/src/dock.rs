@@ -312,6 +312,11 @@ pub fn act(
     material: &impl Fn(u32, u16) -> Option<Material>,
 ) -> Result<Works, Refused> {
     yard.pump_ready(built)?;
+    // A half-built ship is no ship: the dock is not flooded round it
+    // (design 18; recommendation taken, ask only with screenshots).
+    if action == Action::Flood && crate::ships::building_in(save, yard.id) {
+        return Err(Refused::ShipUnbuilt);
+    }
     let mut body = dock_of(save, yard.id);
     let works = dock::act(true, body.works, yard.water(material), action)?;
     body.works = works;

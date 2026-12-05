@@ -3,8 +3,9 @@
 //! one layer of hex cells at a time (click to lay the chosen block, again
 //! to clear it), the palette of blocks with the pack's count of each, the
 //! core's checks in words, the design picked from a drop-down of the
-//! presets (`debug-mode` design 7), and Lay down, which takes the blocks and writes
-//! the ship's record (`pbd_app::ships::lay_down`). The design in hand lives
+//! presets (`debug-mode` design 7), and Lay down, which sets the design out in
+//! the dock as a ship to hammer together layer by layer
+//! (`pbd_app::ships::set_out`). The design in hand lives
 //! while the game runs, by yard.
 
 use super::farm::FarmNote;
@@ -653,7 +654,9 @@ pub fn press(
                 };
                 let design = panel.draft().map(|d| d.design.clone()).unwrap_or_default();
                 let existing: Vec<_> = afloat.iter().map(|s| s.record(&ships.config)).collect();
-                match pbd_app::ships::lay_down(
+                // Set out as a site, its layers hammered together in the
+                // dock (`vehicle-yards` design 18).
+                match pbd_app::ships::set_out(
                     save,
                     &mut ships,
                     &existing,
@@ -663,11 +666,14 @@ pub fn press(
                     &design,
                     &hotbar.0,
                 ) {
-                    Ok(laid) => {
-                        info!("SHIP {} laid down at site {site}", laid.id);
-                        hotbar.0 = laid.carried;
-                        ships.laid.push(laid.record);
-                        panel.said = Some(tr("ship.builder.laid"));
+                    Ok((carried, laid)) => {
+                        info!(
+                            "SHIP site set out at site {site}: {} layers, {} built",
+                            laid.layers().len(),
+                            laid.built
+                        );
+                        hotbar.0 = carried;
+                        panel.said = Some(tr("ship.site.set_out"));
                     }
                     Err(why) => panel.said = Some(why.text()),
                 }

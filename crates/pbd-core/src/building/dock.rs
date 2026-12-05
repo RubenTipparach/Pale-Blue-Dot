@@ -177,6 +177,9 @@ pub enum Refused {
     Dry,
     FloodFirst,
     Shut,
+    /// A ship is being built in the dock (`vehicle-yards` design 18): it
+    /// is not flooded round the ghosts of its layers.
+    ShipUnbuilt,
 }
 
 impl Refused {
@@ -191,6 +194,7 @@ impl Refused {
             Refused::Dry => "dock.refused.dry",
             Refused::FloodFirst => "dock.refused.flood_first",
             Refused::Shut => "dock.refused.shut",
+            Refused::ShipUnbuilt => "dock.refused.ship_unbuilt",
         }
     }
 
