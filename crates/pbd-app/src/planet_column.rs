@@ -4832,6 +4832,12 @@ mod river_tier_tests {
                 .rev()
                 .find(|&l| col.material(l).is_water() && !col.material(l + 1).is_water())
             else {
+                let ground = (0..LAYERS).rev().find(|&l| col.solid(l)).unwrap_or(0);
+                eprintln!(
+                    "DRY {slot:6} {x:7.1} {y:7.1} ground {:3} listed {}",
+                    ground as i64 - sea as i64,
+                    listed[slot]
+                );
                 continue;
             };
             let kind = match col.material(top).flow() {
@@ -4845,8 +4851,33 @@ mod river_tier_tests {
                 crate::water_flow::drawn_top_m(tier, slot, top).map(|t| t - sea_m)
             };
             let ground = (0..LAYERS).rev().find(|&l| col.solid(l)).unwrap_or(0);
+            // Round a cell on the sea's layer, what each side holds on it:
+            // `#` ground, `~` open water under air, `.` air over ground, a
+            // flowing level, `S` a source, `V` falling, `-` off the tier.
+            let round: String = tier
+                .sides_of(slot)
+                .iter()
+                .map(|s| {
+                    let Some(n) = *s else { return '-' };
+                    let (m, under) = (
+                        tier.columns[n].material(top),
+                        tier.columns[n].material(top - 1),
+                    );
+                    if tier.columns[n].solid(top) {
+                        '#'
+                    } else if m == Material::Air {
+                        if under.is_water() { '~' } else { '.' }
+                    } else {
+                        match m.flow() {
+                            None => 'S',
+                            Some((_, true)) => 'V',
+                            Some((l, false)) => char::from_digit(u32::from(l), 10).unwrap_or('?'),
+                        }
+                    }
+                })
+                .collect();
             eprintln!(
-                "WET {slot:6} {x:7.1} {y:7.1} top {:3} {kind} drawn {:?} ground {:3} listed {}",
+                "WET {slot:6} {x:7.1} {y:7.1} top {:3} {kind} drawn {:?} ground {:3} listed {} round {round}",
                 top as i64 - sea as i64,
                 drawn.map(|d| (d * 100.0).round() / 100.0),
                 ground as i64 - sea as i64,

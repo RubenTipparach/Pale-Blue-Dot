@@ -71,15 +71,21 @@
       `river_tier_tests::a_mouth_s_water` (design 9.1).
 - [x] Measured at the owner's mouth (`--at 13.620 8.303`) and two others
       (design 9.2).
-- [ ] (a1) On the sea's layer, a top's corner touching an open sea top is
-      drawn at the sea's level; no side face over open sea at no height;
-      corners a fall touches left as they are.
-- [ ] (a1) Tests: a tongue's drawn top comes down to the sea's top at every
-      edge it shares with open sea; no side face stands over open sea on
-      the sea's layer; a fall's corners are unchanged.
-- [ ] Before-and-after stills at the owner's mouth and two others.
-- [ ] (a2) Foam where a river runs into the sea: with the mockup of 9.4,
-      if the owner wants it.
+- [x] (a1) On the sea's layer, a top's corner touching an open sea top is
+      drawn at the sea's level; no side face of no height; corners a fall
+      touches left as they are (`water_flow::drawn_corner`,
+      `open_sea_top`).
+- [x] (a1) Test `water_flow::tests::a_river_s_spill_over_the_sea_comes_down_to_it_at_the_seam`
+      (fails without the change: the seam's corners at 0.69 of a layer).
+- [x] (a1) Measured after (design 9.5).
+- [x] Before-and-after stills at the owner's mouth (four views) and two
+      others, `docs/screenshots/rivers-reach-the-sea/*-before-after.jpg`
+      (the Mac, GPU).
+- [ ] For the desktop session's playtest: the owner's mouth walked, the
+      spill's tip and the bay.
+- [ ] (b) The staircase of pools at a mouth and how a fall meets the sea:
+      a new tab of M31 (Waterfall Look) running `water.wgsl`'s terms beside
+      today's look; the game waits for the owner's approval (design 9.4).
+- [ ] (a2) Foam where a river runs into the sea: with (b)'s mockup.
 - [ ] (a3) An estuary bed (version 18): planned, waits on the desktop's
       screenshots after (a1).
-- [ ] (b) A mouth's fall: a mockup first, only on the owner's ask.

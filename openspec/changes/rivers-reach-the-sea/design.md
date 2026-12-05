@@ -298,24 +298,35 @@ the sea's level to the sea cell. In the fine set round the spot (40 m):
 | The fall's runs and pools (layers 3 to 18) | 16 | 3.6 to 18.5 m |
 | **Flowing water on the sea's layer, levels 6 down to 0** | **13** | **0.91 down to 0.07 m** |
 
-The 13 are the "stacked sheets". Where the fall lands on the sea's water the
-liquid rule spreads it as flowing water over the sea's top layer, a level
-less a cell (Luanti's rule, kept): a tongue of river water seven cells long
-and two or three wide, standing up to 0.9 m over the sea beside it. The
-mesher draws it as Luanti draws flowing water:
+So, walking up the river from the sea, the owner's "sheets at different
+levels stepping down" are:
 
-- a corner's level is the mean of the flowing cells round it, so along the
-  tongue's long sides, where two tongue cells and one open-sea cell meet,
-  the corner stands as high as the tongue: its edge is cut straight down to
-  the sea's top, a translucent skirt 0.3 to 0.9 m tall;
-- only where two of a corner's three cells are open (the tongue's tip) does
-  it come down to the floor;
-- the sea's sheet beside it is at 0, so the tongue reads as a second plane
-  laid over the sea, cut square.
+1. **The fall's pools**, the river's own levels at the coast: +18, +10, +5
+   and +3 m in 15 m, flat pools with white falling faces between. The
+   river's ceilings step that fast because the canyon's rim falls away
+   under them as the river nears the sea (each sample is the lowest bank
+   less a layer). This is the waterfall's look and the generator's levels,
+   not the seam.
+2. **The spill, a tongue** (the 13 cells). Where the fall lands on the sea's
+   water the liquid rule spreads it as flowing water over the sea's top
+   layer, a level less a cell (Luanti's rule, kept): a ramp of river water
+   one or two cells wide and seven long, from 0.91 m over the sea at the
+   fall's foot down to 0.07 m at its tip. Its sides are the canyon's ground
+   (one layer or more over the sea; what each cell has round it, read by the
+   instrument), so it meets the sea's open top only at its tip.
+3. **The sea** at 0, listed over the bay the canyon opens into.
+
+The mesher draws the tongue as Luanti draws flowing water: a corner's level
+is the mean of the flowing cells round it, coming down to the floor (2 cm)
+only where two of its three cells are open. So wherever a tongue cell and
+two of its own sit round a corner on the sea's open top, the corner stands
+as high as the tongue and its edge drops straight to the sea: a translucent
+skirt. At the owner's mouth that is the tip only (0.07 m); at a wider spill
+it is the whole of its open side (below).
 
 Pairs of wet neighbours whose drawn tops differ by over 0.3 m: 18 at the
-owner's mouth (the falls' 1.9 to 7.6 m, and 0.9 and 1.0 m steps off the
-tongue, three of them straight onto the sea's top).
+owner's mouth, all of them the fall's (1.9 to 7.6 m) bar two of 0.9 and
+1.0 m at the fall's foot.
 
 **Two other mouths** of the default world, the same instrument at 60 m:
 
@@ -324,7 +335,9 @@ tongue, three of them straight onto the sea's top).
 | -50.25 -22.25 | `[-1, -1, -1, -2, -4, ...]`, a fall beside it | 21 | 36 (9) |
 | 17.25 41.75 | `[19, 16, 7, 1, 0, -2, -4, -4]` | 17 | 147 (33) |
 
-Every tongue has the same shape: levels 6 to 0, drawn 0.9 to 0.07 m.
+Every tongue has the same shape: levels 6 to 0, drawn 0.9 to 0.07 m, and at
+both it runs in a slot of the coast's ground and meets the open sea at its
+tip. The steps counted are, again, the falls' and the slot's ground.
 
 **Where the rivers' water comes down to the sea.** Of every 15th mouth of
 the default world (15 mouths), 10 are wholly at the sea's level for their
@@ -333,9 +346,9 @@ the lake on, design 5.2: their water is the sea's own, one surface
 already), and 5 come down to it by a fall of 7 to 33 m in their last reach:
 a coast of cliffs, or a noise channel's canyon. None steps down a coastal
 plain metre by metre. So the steps the owner saw are not the river's levels
-easing down too fast: its levels already meet the sea's (design 7), and
-where they fall, they fall. What steps is the fall's spill as it is drawn
-over the sea.
+easing down a plain too fast: its levels already meet the sea's (design 7).
+Where they fall at the coast they fall as a staircase of pools, and that
+staircase is what reads as stacked sheets.
 
 **The sand.** The blocky sand between the sheets is the channel's bed and
 banks at whole-metre layers: a cell of ground at 0 to 1 m standing in the
@@ -344,7 +357,8 @@ sea-level channel by the fall's foot. Generation, not drawing.
 **Not the cause.** No cell measured has two surfaces drawn over it: the
 sea's sheet is not listed over the tongue (on every tongue cell at the three
 mouths), so the sea's top under it is not drawn too. The "stacked" look is
-the tongue's skirt standing over the sea's top beside it.
+the staircase of pools, the tongue's ramp, and the bed's whole-metre blocks
+seen through the clear water.
 
 ### 9.3 The plan, part (a): built after this write-up
 
@@ -392,10 +406,32 @@ screenshots after (a1) say whether the sand still reads badly.
 
 The fall upstream of the owner's mouth, and the falls at the five mouths of
 fifteen that drop off a cliff, are the waterfall rule's: their froth, lip,
-foot, splash and mist. Nothing in (a) changes them. If the owner wants a
-mouth's fall to read differently (a cascade into a lagoon, the foot's splash
-running out into the sea, foam carried out across the seam), it is built in
-a mockup first, running `water.wgsl`'s terms beside today's look (the fall
-look of `dc0c5cb`), and the game waits for the owner's approval. None is
-made with this change: the seam the owner described is the tongue's, drawing
-at the sea's level, not falling water.
+foot, splash and mist. Nothing in (a) changes them.
+
+Measured, the staircase of pools (9.2, item 1) is most of what the owner
+saw, so (b) is needed for the mouth to read well, and it is two things:
+- **Where the river's levels step** (generation, a version beside 17): a
+  river that meets a sea-level canyon could cut its last reach down to the
+  canyon's floor and fall once, or run its drop as rapids over more cells,
+  instead of four pools in 15 m. Either changes which falls a mouth has.
+- **How such a fall meets the sea** (the look): the foot's churn and foam
+  carried out across the spill into the sea, the spill's top streaked with
+  foam (a2).
+
+Both are built in a mockup first, running `water.wgsl`'s terms beside
+today's look (the fall look of `dc0c5cb`), and the game waits for the
+owner's approval. Not made in this step: it is the next one, as a new tab
+of M31 (Waterfall Look, `waterfall.html`), which already runs the game's
+fall terms (CLAUDE.md, "Update the existing artifact").
+
+### 9.5 What (a1) changed, measured
+
+The same instrument after (a1), at the three mouths: every tongue's tip,
+where it meets the sea's open top, is drawn 0.04 to 0.06 m (was 0.07 to
+0.09), its edge there at the sea's level and with no side face; the cells
+inside the slot are unchanged (their corners are round the tongue's own
+cells and the canyon's ground, which (a1) leaves). The counts of steps over
+0.3 m are unchanged at all three (18, 36 and 147): those are the falls and
+the slot's ground. So (a1) removes the skirt where a spill meets open sea,
+which the stills show at a spill wider than its slot (the owner's mouth,
+looking west), and does not touch the staircase, which is (b).

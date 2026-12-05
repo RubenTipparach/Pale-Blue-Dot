@@ -940,11 +940,22 @@ fn near_fall(tier: &ColumnTier, n: usize, layer: usize) -> bool {
             && is_falling(m(layer - 1)))
 }
 
+/// Whether cell `n` is the sea's open top on `layer`: nothing on the layer
+/// (no ground, no water) and water under it, the sea's surface at the
+/// layer's floor.
+fn open_sea_top(tier: &ColumnTier, n: usize, layer: usize) -> bool {
+    layer > 0
+        && material_in(tier, n, layer) == Material::Air
+        && material_in(tier, n, layer - 1).is_water()
+}
+
 /// A drawn top's corner, a fraction of its layer, from its rule level
 /// `level` and its three cells round it ([`STILL_DROP`]): the level itself
 /// where a fall touches any of them or the water is within a layer of the
 /// sea's level (so a river mouth meets the sea's sheet, and reads as the
-/// river's, not the sea's),
+/// river's, not the sea's), except that on the sea's layer a corner the
+/// sea's open top touches is at the sea's level (`open_sea_top`), so water
+/// spilled over the sea comes down to it with no skirt,
 /// else `STILL_DROP` lower, into the water under it where there is water
 /// under it, and never under the floor (a hair over it) where there is not.
 /// The same drop for every corner keeps every top's shape and every step
@@ -957,7 +968,23 @@ fn drawn_corner(
     layer: usize,
     level: f32,
 ) -> f32 {
-    if layer <= sea_layer() || cells.iter().flatten().any(|&n| near_fall(tier, n, layer)) {
+    let sea = sea_layer();
+    if cells.iter().flatten().any(|&n| near_fall(tier, n, layer)) {
+        return level;
+    }
+    // On the sea's layer, a corner the sea's open top touches is drawn at
+    // the sea's level, the sheet's height (`rivers-reach-the-sea` design
+    // 9.3, a1): a river's spill over the sea comes down to it at every edge
+    // it shares with it, with no skirt and no step at the seam.
+    if layer == sea
+        && cells
+            .iter()
+            .flatten()
+            .any(|&n| open_sea_top(tier, n, layer))
+    {
+        return 0.0;
+    }
+    if layer <= sea {
         return level;
     }
     if layer > 0 && material_in(tier, slot, layer - 1).is_water() {
@@ -1252,6 +1279,11 @@ fn cell_pieces(
         };
         if sheet && layer + 1 == sea {
             // The sea's side at its surface is the sheet's lip.
+            continue;
+        }
+        if top_a <= bottom_a + 1e-4 && top_z <= bottom_z + 1e-4 {
+            // No height: a top come down to the sea's level at its edge
+            // over the sea (`drawn_corner`) has no side there.
             continue;
         }
         let normal = f.side_normal(s);
@@ -2196,6 +2228,102 @@ mod tests {
             })
             .collect();
         assert_eq!(&fall[..], &unscaled[..], "the fall's top as it was");
+    }
+
+    /// The ring under the sea: ground to three layers under the sea's
+    /// layer, the sea's water on it (two layers, its top at the sea's
+    /// level), and over that what `wet` says.
+    fn sea_ring(wet: &[(usize, usize, Material)]) -> ColumnTier {
+        let sea = sea_layer();
+        let columns = (0..7)
+            .map(|slot| {
+                let mut column = pbd_core::column::Column::bedrock();
+                for layer in 1..sea - 2 {
+                    column.set(layer, Material::Stone);
+                }
+                column.set(sea - 2, Material::Water);
+                column.set(sea - 1, Material::Water);
+                for &(s, layer, m) in wet {
+                    if s == slot {
+                        column.set(layer, m);
+                    }
+                }
+                column
+            })
+            .collect();
+        ColumnTier::for_tests(columns, &ring_sides())
+    }
+
+    /// `rivers-reach-the-sea` design 9.3 (a1), the owner 2026-12-05: "where
+    /// river meets ocean can be done better". A river's spill over the sea
+    /// (flowing water on the sea's layer, what a fall leaves where it lands
+    /// on the sea) is drawn down to the sea's level at every corner the
+    /// sea's open top touches, so it meets the sea in one surface; it has no
+    /// side face standing over the sea; and a corner a fall touches is drawn
+    /// as it was.
+    #[test]
+    fn a_river_s_spill_over_the_sea_comes_down_to_it_at_the_seam() {
+        let sea = sea_layer();
+        let cells = ring_cells();
+        // A tongue: slots 0, 1 and 2 flowing on the sea's layer, the rest
+        // the sea's open top. Slot 0's corner `i` is round slots `i` and
+        // `i + 1` (its sides `i - 1` and `i`): corner 1 is between the
+        // tongue's own cells, every other corner touches the open sea.
+        let spill = Material::flowing(5, false);
+        let tongue = [(0, sea, spill), (1, sea, spill), (2, sea, spill)];
+        let tier = sea_ring(&tongue);
+        let levels = top_levels(&tier, &CellFrame::of(&tier, 0, &cells[0]), 0, sea);
+        let within = corner_level(&[side(spill, false); 3]);
+        assert!((levels[1] - within).abs() < 1e-6, "{levels:?}");
+        for i in [0, 2, 3, 4, 5] {
+            assert_eq!(levels[i], 0.0, "corner {i} on the open sea: {levels:?}");
+        }
+        // Before this, the seam's corners stood at the tongue's mean: a
+        // skirt as tall as the tongue over the sea beside it.
+        assert!(within > 0.5, "{within}");
+        // The drawn top is the corners' mean, and the eye reads that.
+        let drawn = drawn_top_m(&tier, 0, sea).expect("a top");
+        let mean = levels.iter().sum::<f32>() / 6.0;
+        assert!((drawn - column::layer_altitude(sea) - mean).abs() < 1e-4);
+        // No side face over the sea: every face the mesh draws is a top.
+        let made = mesh(&tier, None);
+        let tops = made.vertices.iter().filter(|v| v.kind == KIND_TOP).count();
+        assert!(tops > 0, "the tongue and the sea are drawn");
+        let faces: Vec<_> = made
+            .vertices
+            .iter()
+            .filter(|v| v.kind != KIND_TOP)
+            .map(|v| v.position)
+            .collect();
+        assert!(
+            faces.is_empty(),
+            "faces over the sea: {:?}",
+            &faces[..faces.len().min(6)]
+        );
+        // The tongue's tops and the sea's own meet at its edges: no top
+        // vertex of the tongue on the ring's open side is over the sea.
+        let sea_m = RADIUS + column::layer_altitude(sea);
+        let lowest = made
+            .vertices
+            .iter()
+            .filter(|v| v.kind == KIND_TOP)
+            .map(|v| v.position.length() - sea_m)
+            .fold(f32::MAX, f32::min);
+        assert!(
+            lowest.abs() < 1e-3,
+            "the seam stands {lowest} m off the sea"
+        );
+        // A fall landing on slot 1 (falling water over its spill): the
+        // corners round slot 1 are the waterfall rule's, drawn as before.
+        let falling = Material::flowing(7, true);
+        let mut foot = tongue.to_vec();
+        foot.push((1, sea + 1, falling));
+        let tier = sea_ring(&foot);
+        let levels = top_levels(&tier, &CellFrame::of(&tier, 0, &cells[0]), 0, sea);
+        // Corner 0 is round slots 6 (open) and 1 (the foot); corner 2 round
+        // slots 2 and 3 (open), which no fall touches.
+        assert!(levels[0] > 0.5, "a fall's corner kept: {levels:?}");
+        assert_eq!(levels[2], 0.0, "{levels:?}");
     }
 
     /// A fall's foot carries what the proposed mist rule and the pool's
