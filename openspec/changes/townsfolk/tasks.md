@@ -155,8 +155,8 @@ towns mockup is on the roadmap (the owner, 2026-09-27).
 
 ## 16. Eyes with a rim (owner, 2026-12-05: "the aliens' eyes could use a border around them? ... NPC eyes could use border too in general")
 
-- [ ] 16.1 The white's disc one mesh with a `LASH` ink band from `EYE_RIM_IN` (4 mm) inside its edge to `EYE_RIM_OUT` (7 mm) outside, and the lid widened and raised to the band's outer edge (design "Eyes with a rim"). Verify: `pbd-core` tests that the near white is white inside and ink in the band and the lid reaches the band's edge.
-- [ ] 16.2 The far card draws the same rim, at least one texel wide. Verify: a test that every open expression's tile carries the rim on each eye and no white texel touches bare head.
-- [ ] 16.3 Before and after screenshots of the aliens in the cabin and townsfolk in a town, with a close crop of the eyes, on a contact sheet in `docs/screenshots/townsfolk/`.
+- [x] 16.1 The white's disc one mesh with a `LASH` ink band from `EYE_RIM_IN` (4 mm) inside its edge to `EYE_RIM_OUT` (7 mm) outside, and the lid widened and raised to the band's outer edge (design "Eyes with a rim"). Verify: `pbd-core` tests that the near white is white inside and ink in the band and the lid reaches the band's edge. Built 2026-12-05: `figure::eye_white`, `EYE_RIM`, `LID_W`, `LID_TOP` (compile-time checks that the lid covers the rim and two rims never meet); tests `townsfolk::tests::the_near_white_carries_its_rim_and_the_lid_covers_it` and, in the game, `townsfolk::tests::the_kits_white_carries_the_rims_swatch`.
+- [x] 16.2 The far card draws the same rim, at least one texel wide. Verify: a test that every open expression's tile carries the rim on each eye and no white texel touches bare head. Built 2026-12-05: `face_card::tests::every_open_eye_on_the_card_has_its_rim` (a townsperson's look and Quo's).
+- [x] 16.3 Before and after screenshots of the aliens in the cabin and townsfolk in a town, with a close crop of the eyes, on a contact sheet in `docs/screenshots/townsfolk/`. Taken 2026-12-05 on the Mac (M4 Max, GPU): `docs/screenshots/townsfolk/eyes-rim-before-after.jpg`.
 - [ ] 16.4 The owner's look at the screenshots.
 

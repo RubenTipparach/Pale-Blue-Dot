@@ -119,7 +119,7 @@ fn cell_at(
 /// of the topmost piece over its middle, or none where no piece is. The
 /// pieces, their places, sizes and colours are the kit's (`pose_parts` in
 /// the game's `townsfolk`), drawn in the order they stand off the head:
-/// blush, mouth, whites, brows, happy arcs, pupils, catch-lights, lids,
+/// blush, mouth, whites in their rims, brows, happy arcs, pupils, catch-lights, lids,
 /// lash lines.
 pub fn bake_tile(pose: &FacePose, who: &CardLook, px: usize) -> Vec<Option<u32>> {
     let atlas = face::mouth_atlas();
@@ -147,6 +147,13 @@ pub fn bake_tile(pose: &FacePose, who: &CardLook, px: usize) -> Vec<Option<u32>>
         [(p[0] - e[0]) / es, (p[1] - e[1]) / es]
     };
     let open = !pose.arcs;
+    let (sx, sy) = (CARD_W / px as f32, (CARD_Y[1] - CARD_Y[0]) / px as f32);
+    // The rim's outer edge in the eye's own space: the near rim's, or one
+    // texel out from the white where a texel is wider (design "Eyes with a
+    // rim"), so every row and column across the eye's edge meets it.
+    let rim_out = figure::EYE_RIM_OUT.max(1.02 * sx.max(sy) / es);
+    let (white_r, outer_r) = (wr - figure::EYE_RIM_IN, wr + rim_out);
+    let lid_top = 0.913 * outer_r;
     let texel = |p: [f32; 2]| -> Option<u32> {
         let mut out = None;
         // The blush, at the level nearest the face's.
@@ -172,9 +179,13 @@ pub fn bake_tile(pose: &FacePose, who: &CardLook, px: usize) -> Vec<Option<u32>>
         }
         for (i, s) in sides {
             let q = in_eye(s, p);
-            // The white.
-            if open && in_hexagon([q[0] / wr, q[1] / wr]) {
-                out = Some(figure::WHITE);
+            // The white in its rim.
+            if open && in_hexagon([q[0] / outer_r, q[1] / outer_r]) {
+                out = Some(if in_hexagon([q[0] / white_r, q[1] / white_r]) {
+                    figure::WHITE
+                } else {
+                    figure::EYE_RIM
+                });
             }
             // The brow: a bar turned by its tilt.
             let by = figure::BROW_Y + pose.brow_y[i] + (es - 1.0) * 0.065;
@@ -204,10 +215,11 @@ pub fn bake_tile(pose: &FacePose, who: &CardLook, px: usize) -> Vec<Option<u32>>
                 if in_hexagon([(q[0] - g[0]) / figure::GR, (q[1] - g[1]) / figure::GR]) {
                     out = Some(figure::GLINT);
                 }
-                // The lid, down from the white's top by its share.
+                // The lid, from over the rim down to where its share puts
+                // its edge.
                 if lh > 0.003
-                    && q[0].abs() <= 1.095 * wr
-                    && q[1] <= 0.913 * wr
+                    && q[0].abs() <= 1.095 * outer_r
+                    && q[1] <= lid_top
                     && q[1] >= 0.913 * wr - lh
                 {
                     out = Some(who.skin);
@@ -220,7 +232,6 @@ pub fn bake_tile(pose: &FacePose, who: &CardLook, px: usize) -> Vec<Option<u32>>
         }
         out
     };
-    let (sx, sy) = (CARD_W / px as f32, (CARD_Y[1] - CARD_Y[0]) / px as f32);
     let mut tile = Vec::with_capacity(px * px);
     for j in 0..px {
         for i in 0..px {
@@ -360,6 +371,69 @@ mod tests {
         }
     }
 
+    /// 16.2 (design "Eyes with a rim"): every open expression's card rings
+    /// each eye with the rim's ink, below the eye as well as at its sides,
+    /// and no white texel meets bare head or blush; Delighted's arcs have
+    /// no white. On a townsperson's look and the aliens'.
+    #[test]
+    fn every_open_eye_on_the_card_has_its_rim() {
+        let alien = look::alien(1);
+        let looks = [who(), CardLook::of(&alien, &Figure::of(&alien))];
+        for who in looks {
+            for e in Expression::ALL {
+                let tile = bake_tile(&resting_pose(e), &who, TILE_PX);
+                let open = !e.params().arcs;
+                let n = TILE_PX as i32;
+                let at = |i: i32, j: i32| -> Option<u32> {
+                    if i < 0 || j < 0 || i >= n || j >= n {
+                        None
+                    } else {
+                        tile[j as usize * TILE_PX + i as usize]
+                    }
+                };
+                let eye = |c: Option<u32>| {
+                    c.is_some_and(|c| [figure::WHITE, figure::PUPIL, figure::GLINT].contains(&c))
+                };
+                let (mut rim, mut rim_below, mut whites) = ([0usize; 2], [false; 2], [0usize; 2]);
+                for j in 0..n {
+                    for i in 0..n {
+                        let side = usize::from(i >= n / 2);
+                        if at(i, j) == Some(figure::EYE_RIM) {
+                            rim[side] += 1;
+                        }
+                        if at(i, j) != Some(figure::WHITE) {
+                            continue;
+                        }
+                        whites[side] += 1;
+                        for (di, dj) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
+                            let c = at(i + di, j + dj);
+                            assert!(
+                                c.is_some_and(|c| !who.blush.contains(&c)),
+                                "{e:?}: the white at ({i}, {j}) meets {c:?}"
+                            );
+                        }
+                        // Straight down through the eye, then the rim.
+                        let mut k = j + 1;
+                        while eye(at(i, k)) {
+                            k += 1;
+                        }
+                        if at(i, k) == Some(figure::EYE_RIM) {
+                            rim_below[side] = true;
+                        }
+                    }
+                }
+                for side in 0..2 {
+                    if open {
+                        assert!(rim[side] >= 10, "{e:?}: {} rim texels", rim[side]);
+                        assert!(rim_below[side], "{e:?}: no rim under eye {side}");
+                    } else {
+                        assert_eq!(whites[side], 0, "{e:?}: arcs, no white");
+                    }
+                }
+            }
+        }
+    }
+
     /// A look at the tiles, for whoever is changing the bake:
     /// `cargo test -p pbd-core face_card::tests::show -- --ignored --nocapture`.
     #[test]
@@ -375,9 +449,9 @@ mod tests {
                     .map(|c| match *c {
                         None => '.',
                         Some(figure::WHITE) => 'o',
+                        Some(figure::EYE_RIM) => '-',
                         Some(figure::PUPIL) => '#',
                         Some(figure::GLINT) => '*',
-                        Some(figure::LASH) => '-',
                         Some(c) if c == who.skin => 's',
                         Some(c) if c == who.brow => '=',
                         Some(c) if who.blush.contains(&c) => 'b',

@@ -41,6 +41,28 @@ pub const WHITE: u32 = 0xf6f3ea;
 pub const PUPIL: u32 = 0x23203a;
 pub const GLINT: u32 = 0xffffff;
 pub const LASH: u32 = 0x3a2a26;
+/// The rim round each eye's white (`townsfolk` design "Eyes with a rim";
+/// owner 2026-12-05: "the aliens' eyes could use a border around them? ...
+/// NPC eyes could use border too in general"): the lash line's ink, in a
+/// band from [`EYE_RIM_IN`] inside the white's edge to [`EYE_RIM_OUT`]
+/// outside it, m at eye scale 1. Part of the eye's own shape
+/// ([`eye_white`]), not a ring laid on it.
+pub const EYE_RIM: u32 = LASH;
+pub const EYE_RIM_IN: f32 = 0.004;
+pub const EYE_RIM_OUT: f32 = 0.007;
+/// The eye's outer edge, the rim's: what the lid covers.
+pub const EYE_OUTER: f32 = WR + EYE_RIM_OUT;
+/// The lid's width and its top, over the rim as well as the white.
+pub const LID_W: f32 = 2.19 * EYE_OUTER;
+pub const LID_TOP: f32 = 0.913 * EYE_OUTER;
+// The lid reaches the rim's corners and over its top (a six-sided outline's
+// top is sqrt(3)/2 of its radius), and two rims never meet at the nose: the
+// whites keep 8 mm off the face's middle at the largest eye scale, 1.08.
+const _: () = {
+    assert!(LID_W / 2.0 >= EYE_OUTER);
+    assert!(LID_TOP >= 0.8661 * EYE_OUTER);
+    assert!(EYE_RIM_OUT * 1.08 < 0.008);
+};
 /// A guard's spear shaft: the towns mockup's timber.
 pub const SPEAR: u32 = 0x6b4a2e;
 /// The stockings under a skirt or a dress (`player-character` design 9).
@@ -268,6 +290,30 @@ pub fn disc(r: f32, colour: u32) -> Part {
             ],
             Vec3::Z,
             colour,
+        );
+    }
+    g
+}
+
+/// An eye's white with its rim, one six-sided piece of two colours facing
+/// +z: [`WHITE`] out to `WR - EYE_RIM_IN`, then [`EYE_RIM`] out to
+/// [`EYE_OUTER`], the band six quads sharing the white's corners.
+pub fn eye_white() -> Part {
+    let mut g = disc(WR - EYE_RIM_IN, WHITE);
+    let corner = |r: f32, k: usize| {
+        let a = k as f32 * std::f32::consts::PI / 3.0;
+        Vec3::new(r * a.cos(), r * a.sin(), 0.0)
+    };
+    for k in 0..6 {
+        g.face(
+            &[
+                corner(WR - EYE_RIM_IN, k),
+                corner(EYE_OUTER, k),
+                corner(EYE_OUTER, k + 1),
+                corner(WR - EYE_RIM_IN, k + 1),
+            ],
+            Vec3::Z,
+            EYE_RIM,
         );
     }
     g
@@ -999,5 +1045,6 @@ fn default_block() -> BlockOpts {
 
 /// The triangles the face's pieces add while every one is shown (the
 /// mockup's count: whites, pupils, catch-lights and blush six each a side,
-/// lids, lash lines and brows two each, the mouth two).
-pub const FACE_TRIANGLES: usize = 2 * (6 + 6 + 6 + 6 + 2 + 2 + 2) + 2;
+/// lids, lash lines and brows two each, the mouth two), and each white's
+/// rim twelve (design "Eyes with a rim").
+pub const FACE_TRIANGLES: usize = 2 * (6 + 12 + 6 + 6 + 6 + 2 + 2 + 2) + 2;
