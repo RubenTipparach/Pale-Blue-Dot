@@ -2691,6 +2691,15 @@ pub fn scripted(
     if refresh.in_flight_s().is_some() {
         return;
     }
+    // `--hold`'s item is in hand first, so a held seed is sown below.
+    if launch
+        .hold
+        .as_deref()
+        .and_then(pbd_core::station::item_named)
+        .is_some_and(|item| slots.0.held().map(|s| s.item) != Some(item))
+    {
+        return;
+    }
     let Some((transform, _)) = cameras.iter().find(|(_, c)| c.is_active) else {
         return;
     };
@@ -2803,6 +2812,9 @@ pub fn scripted(
                 // the planting rule, its note said (`crop-climate` 3.1).
                 if let Some(held) = held_seed(Some(&slots)) {
                     let sown = plant(world!(), cell, top, held, &mut note, wall_s, &mut planted);
+                    // Held for the still, which is taken seconds later.
+                    let said = note.text.clone();
+                    note.say_for(wall_s, said, 600.0);
                     info!(
                         "scripted farm: sowing a held {} on cell {cell}: {}",
                         held.name(),

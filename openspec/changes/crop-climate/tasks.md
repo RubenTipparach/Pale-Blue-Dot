@@ -12,7 +12,7 @@
       climate, documented as generation.
 - [x] 1.3 Tests: the owner's spot grows chili; no chili seed or wild chili
       and chili refused in fields and tundra; both found and accepted in a
-      desert and a jungle; for every carried version and crop, every seed
+      jungle, accepted in a desert; for every carried version and crop, every seed
       found and every wild plant grows at its place and is accepted.
 
 ## 2. Server and app
@@ -26,7 +26,7 @@
       tests, `openspec validate --all`.
 
 ## 3. Shown
-- [ ] 3.1 Stills: the owner's spot (the planting prompt over a tropical
+- [x] 3.1 Stills (`docs/screenshots/crop-climate/`): the owner's spot (the planting prompt over a tropical
       swamp plot), a fields place with no chili, a hot place with chillies.
       For the desktop session's playtest where a cloud or headless capture
       cannot show it. The capture's `--farm` sows a `--hold` seed on its
@@ -35,3 +35,5 @@
   (`sand-tiles` design 5 keeps the column's sand), which turns up no seed
   and grows no wild plant, so no chili seed is found in a desert; only dug
   and placed desert sand is `DesertSand`.
+- [ ] 3.2 For the desktop session's playtest: the owner plants chili on
+      the swamp plot by Huatzico, and a close still of a wild chili.
