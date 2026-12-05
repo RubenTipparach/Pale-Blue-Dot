@@ -2917,8 +2917,6 @@ ship:
   builder:
     title: Ship builder
     blank: Empty design
-    prev: Back
-    next: Next
     layer: "Layer {layer}"
     up: Up
     down: Down

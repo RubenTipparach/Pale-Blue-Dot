@@ -5588,7 +5588,7 @@ fn run(
             Status::Done
         }
         // The pump house's buttons and the ship builder's, pressed as the
-        // pointer presses them (`Dock:Flood`, `Builder:Lay`, `Builder:Next`).
+        // pointer presses them (`Dock:Flood`, `Builder:Lay`, `Builder:Drop`, `Builder:Entry2`).
         Act::Tap(key) if key.starts_with("Dock:") || key.starts_with("Builder:") => {
             use super::dock::DockButton;
             use super::ship_builder::BuilderButton;
@@ -5599,8 +5599,12 @@ fn run(
                 "Dock:OpenGate" => Click::Dock(DockButton::Act(Action::OpenGate)),
                 "Dock:ShutGate" => Click::Dock(DockButton::Act(Action::ShutGate)),
                 "Builder:Lay" => Click::Builder(BuilderButton::Lay),
-                "Builder:Next" => Click::Builder(BuilderButton::Design(1)),
-                "Builder:Prev" => Click::Builder(BuilderButton::Design(-1)),
+                "Builder:Drop" => Click::Builder(BuilderButton::Drop),
+                // An entry of the open design list: `Builder:Entry2`.
+                k if k.starts_with("Builder:Entry") => match k["Builder:Entry".len()..].parse() {
+                    Ok(i) => Click::Builder(BuilderButton::Entry(i)),
+                    Err(_) => return Status::Fail(format!("no button named {key}")),
+                },
                 _ => return Status::Fail(format!("no button named {key}")),
             };
             out.click = Some(click);

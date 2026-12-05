@@ -87,3 +87,35 @@ The viewer turns it by dragging across it; it never turns on its own.
 hand, for a capture; Lay finds no yard there and does nothing. It needs
 `--walk`: a still with no walking leaves the ships out, and the builder's
 systems wait for `Ships`.
+
+## 7. The design drop-down
+
+The owner, 2026-12-05: "make a drop down for presets". The design was
+picked with Back and Next round its name; that walks every design in turn
+to reach one. It becomes a drop-down, and Back and Next go.
+
+- **The button** is a stone plaque with the design's name and the kit's
+  arrow (`tools/art/ui_arrow.py`, drawn pointing right) turned to point
+  down. Nothing new is drawn.
+- **The list** is every design the buttons cycled through, in the same
+  order: Empty design, then each preset. There are no saved designs yet;
+  when there are, they join the end of this list. Each entry is a plaque;
+  the current design's is held down (latched), and the keyboard's
+  highlight is the plaque's focus piece.
+- **Picking** an entry takes that design (as Next landing on it did: the
+  draft replaced, the layer set to its lowest) and shuts the list. Esc, a
+  click anywhere off the list or the button again shuts it and changes
+  nothing; that click does nothing else (it does not lay a cell).
+- **Keys** while it is open: Up and Down move the highlight, Enter picks,
+  Esc shuts. They are read in `PreUpdate` before the menu's own Escape, so
+  Esc shuts the list and not the builder.
+- **Above the panel, inside its layer.** The list hangs from the button,
+  placed absolutely, and the top row it is in carries a local `ZIndex`
+  over its siblings, so it draws over the grid and the preview but stays
+  inside the builder's own stacking (no new `GlobalZIndex`).
+- **Long lists scroll**: past six entries the list is a scroll box, kept
+  scrolled to the highlight; the wheel moves the highlight.
+- **Shared.** No screen had a drop-down (settings, saves and the menu use
+  plaques and steppers). The open, highlight and pick rules are
+  `ui_kit::DropList`, engine-free and tested, for the next screen that
+  needs one; the builder owns its nodes.

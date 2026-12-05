@@ -35,3 +35,17 @@ changes.
 #### Scenario: A placed cell shows
 - **WHEN** a block is laid on the grid
 - **THEN** the preview is drawn again with it
+
+### Requirement: The ship builder picks its design from a drop-down
+The ship builder SHALL show the current design's name on a drop-down
+button whose list holds every design in order, the current one marked;
+picking an entry SHALL take that design and shut the list, and Esc or a
+click off the list SHALL shut it and change nothing.
+
+#### Scenario: Picking a preset
+- **WHEN** the list is open and an entry is clicked, or highlighted with the arrow keys and Enter pressed
+- **THEN** that design is in hand and the list is shut
+
+#### Scenario: Dismissing the list
+- **WHEN** the list is open and Esc is pressed or the click falls off it
+- **THEN** the list shuts and the design is unchanged

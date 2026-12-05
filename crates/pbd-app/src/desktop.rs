@@ -1261,8 +1261,9 @@ impl Launch {
                                 | "missions"
                                 | "breeding"
                                 | "ship-builder"
+                                | "ship-builder-list"
                         ),
-                        "--menu takes title, pause, settings, saves, multiplayer, pack, map, guide, missions, breeding or ship-builder"
+                        "--menu takes title, pause, settings, saves, multiplayer, pack, map, guide, missions, breeding, ship-builder or ship-builder-list"
                     );
                     result.menu = Some(screen.clone());
                 }
@@ -2509,6 +2510,7 @@ pub fn run(args: &[String]) {
         (
             menu::capture_rebind,
             menu::name_input,
+            ship_builder::list_keys,
             join_ui::address_input,
             chat_ui::input,
             menu::toggle,

@@ -2,7 +2,8 @@
 //! task 5.6): F on the office opens it. A design from a preset or empty,
 //! one layer of hex cells at a time (click to lay the chosen block, again
 //! to clear it), the palette of blocks with the pack's count of each, the
-//! core's checks in words, and Lay down, which takes the blocks and writes
+//! core's checks in words, the design picked from a drop-down of the
+//! presets (`debug-mode` design 7), and Lay down, which takes the blocks and writes
 //! the ship's record (`pbd_app::ships::lay_down`). The design in hand lives
 //! while the game runs, by yard.
 
@@ -10,6 +11,7 @@ use super::farm::FarmNote;
 use super::menu::{self, Panel, Screen};
 use super::ship_preview::{PREVIEW_PX, PreviewView, ShipPreview};
 use super::slots::ItemIcons;
+use bevy::input::mouse::MouseWheel;
 use bevy::prelude::*;
 use bevy::ui::RelativeCursorPosition;
 use pbd_app::construction::{PlannerData, Sites};
@@ -52,6 +54,11 @@ const PALETTE_ROW: usize = 12;
 /// The site a draft opened without a yard is kept under (`--menu
 /// ship-builder`, for a still): Lay finds no yard there and does nothing.
 const NO_YARD: u64 = u64::MAX;
+/// The design drop-down: its plaques' width, the rows shown before it
+/// scrolls, and a row's pitch (a 22 px plaque and a 2 px gap).
+const DROP_W: f32 = 120.0;
+const DROP_ROWS: usize = 6;
+const DROP_PITCH: f32 = 24.0;
 
 /// The design in hand at one yard: the preset it came from, if any, and
 /// its cells.
@@ -71,6 +78,8 @@ pub struct BuilderPanel {
     pub said: Option<Localized>,
     /// The grid cell under the cursor, by column and row.
     pub hover: Option<(i32, i32)>,
+    /// The design drop-down.
+    pub drop: ui_kit::DropList,
 }
 
 impl BuilderPanel {
@@ -82,8 +91,10 @@ impl BuilderPanel {
 
 #[derive(Component, Clone, Copy, PartialEq, Eq, Debug)]
 pub enum BuilderButton {
-    /// The previous or next design (-1, 1).
-    Design(i8),
+    /// The design drop-down's button.
+    Drop,
+    /// An entry of the design list, by `designs` index.
+    Entry(usize),
     /// The layer down or up (-1, 1).
     Layer(i8),
     Pick(Block),
@@ -94,6 +105,10 @@ pub enum BuilderButton {
 pub struct DesignName;
 #[derive(Component)]
 pub struct LayerName;
+/// The design list under the drop-down's button, and how many entries it
+/// was built with.
+#[derive(Component)]
+pub struct DropBox(usize);
 #[derive(Component)]
 pub struct CellIcon(i32, i32);
 /// A hex well of the grid, by column and row.
@@ -108,6 +123,44 @@ pub struct PickCount(Block);
 pub struct CheckLine(usize);
 #[derive(Component)]
 pub struct BuilderSaid;
+
+/// How many designs the drop-down lists: Empty, then every preset (the
+/// order Back and Next cycled through).
+fn designs(ships: &Ships) -> usize {
+    ships.config.presets.len() + 1
+}
+
+/// A draft's place in the design list.
+fn listed(draft: &Draft) -> usize {
+    draft.preset.map_or(0, |p| p + 1)
+}
+
+/// The preset a design list entry stands for (none for Empty, or past the
+/// presets).
+fn entry_preset(index: usize, presets: usize) -> Option<usize> {
+    index.checked_sub(1).filter(|&p| p < presets)
+}
+
+/// A design list entry's name.
+fn design_name(ships: &Ships, index: usize) -> Localized {
+    match entry_preset(index, ships.config.presets.len()) {
+        Some(p) => tr(&format!("ship.preset.{}", ships.config.presets[p].id)),
+        None => tr("ship.builder.blank"),
+    }
+}
+
+/// Take design `index` in hand, on its lowest layer.
+fn take_design(panel: &mut BuilderPanel, ships: &Ships, index: usize) {
+    let preset = entry_preset(index, ships.config.presets.len());
+    let design = preset
+        .and_then(|p| ships.config.preset(&ships.config.presets[p].id))
+        .unwrap_or_default();
+    let layer = design.layers().map_or(0, |l| l.0);
+    if let Some(d) = panel.draft() {
+        *d = Draft { preset, design };
+    }
+    panel.layer = layer;
+}
 
 /// The cell a grid button stands for on `layer`: row 2 is axial row 0, and
 /// an odd row sits half a cell toward the bow, as the presets' rows do.
@@ -177,21 +230,19 @@ pub fn spawn(mut commands: Commands, kit: Res<UiKit>, preview: Res<ShipPreview>)
                         align_items: AlignItems::Center,
                         ..default()
                     };
+                    // The top row draws over the rows after it, so the
+                    // design list hanging from it lies over the grid and
+                    // the preview, inside the panel's own layer.
                     panel
-                        .spawn(Node {
-                            column_gap: px(16),
-                            ..default()
-                        })
+                        .spawn((
+                            Node {
+                                column_gap: px(16),
+                                ..default()
+                            },
+                            ZIndex(1),
+                        ))
                         .with_children(|r| {
-                            r.spawn(row.clone()).with_children(|r| {
-                                button(r, kit, tr("ship.builder.prev"), BuilderButton::Design(-1));
-                                r.spawn((
-                                    KitText::new(Localized::empty(), ui_kit::TEXT)
-                                        .shadow(ui_kit::INK),
-                                    DesignName,
-                                ));
-                                button(r, kit, tr("ship.builder.next"), BuilderButton::Design(1));
-                            });
+                            design_drop(r, kit);
                             r.spawn(row.clone()).with_children(|r| {
                                 button(r, kit, tr("ship.builder.down"), BuilderButton::Layer(-1));
                                 r.spawn((
@@ -257,6 +308,57 @@ pub fn spawn(mut commands: Commands, kit: Res<UiKit>, preview: Res<ShipPreview>)
                     });
                 });
         });
+}
+
+/// The design drop-down: a plaque with the design's name and the kit's
+/// arrow turned down, and the list under it, hidden until it opens. The
+/// list's entries are made when it opens (`paint`), from the presets.
+fn design_drop(parent: &mut ChildSpawnerCommands, kit: &UiKit) {
+    parent.spawn(Node::default()).with_children(|w| {
+        w.spawn((ui_kit::plaque(kit, Set::Stone, DROP_W), BuilderButton::Drop))
+            .with_children(|b| {
+                b.spawn((
+                    ui_kit::plaque_label(Set::Stone, Localized::empty()),
+                    DesignName,
+                ));
+                // Drawn pointing right; turned to point down.
+                b.spawn((
+                    kit.whole(Set::Stone, "arrow"),
+                    Node {
+                        width: px(12),
+                        height: px(12),
+                        margin: UiRect {
+                            left: px(6),
+                            top: px(-3),
+                            ..default()
+                        },
+                        ..default()
+                    },
+                    UiTransform {
+                        rotation: Rot2::radians(std::f32::consts::FRAC_PI_2),
+                        ..default()
+                    },
+                ));
+            });
+        let pad = kit.inset(Set::Stone) + ui_kit::S1;
+        w.spawn((
+            kit.nine(Set::Stone, "frame"),
+            Node {
+                position_type: PositionType::Absolute,
+                top: px(24),
+                left: px(0),
+                flex_direction: FlexDirection::Column,
+                row_gap: px(DROP_PITCH - 22.0),
+                padding: kit.panel_padding(Set::Stone),
+                max_height: px(DROP_ROWS as f32 * DROP_PITCH + 2.0 * pad),
+                overflow: Overflow::scroll_y(),
+                ..default()
+            },
+            ScrollPosition::default(),
+            Visibility::Hidden,
+            DropBox(0),
+        ));
+    });
 }
 
 /// The hex grid: wells placed at the hex spacing, each at its own size, and
@@ -449,6 +551,7 @@ pub fn open(
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn press(
     screen: Res<Screen>,
+    mouse: Res<ButtonInput<MouseButton>>,
     buttons: Query<(&Interaction, &BuilderButton), Changed<Interaction>>,
     grid: Query<(&Interaction, &RelativeCursorPosition), (With<HexGrid>, Changed<Interaction>)>,
     mut panel: ResMut<BuilderPanel>,
@@ -465,7 +568,37 @@ pub fn press(
     let Some(site) = panel.site else {
         return;
     };
-    let presets = ships.config.presets.len();
+    let len = designs(&ships);
+    // The drop-down first: while its list is open, a click anywhere else
+    // only shuts it.
+    let was_open = panel.drop.open;
+    let mut on_drop = false;
+    for (interaction, button) in &buttons {
+        if *interaction != Interaction::Pressed {
+            continue;
+        }
+        match *button {
+            BuilderButton::Drop => {
+                on_drop = true;
+                let chosen = panel.draft().map_or(0, |d| listed(d));
+                panel.drop.toggle(chosen);
+            }
+            BuilderButton::Entry(i) => {
+                on_drop = true;
+                if let Some(i) = panel.drop.pick(i, len) {
+                    panel.said = None;
+                    take_design(&mut panel, &ships, i);
+                }
+            }
+            _ => {}
+        }
+    }
+    if was_open {
+        if !on_drop && mouse.just_pressed(MouseButton::Left) {
+            panel.drop.close();
+        }
+        return;
+    }
     // A click on the grid, mapped to the hex it falls in.
     for (interaction, cursor) in &grid {
         if *interaction != Interaction::Pressed {
@@ -498,20 +631,7 @@ pub fn press(
         }
         panel.said = None;
         match *button {
-            BuilderButton::Design(step) => {
-                // Empty, then each preset, round again.
-                let at = panel.draft().map_or(0, |d| d.preset.map_or(0, |p| p + 1));
-                let next = (at as i32 + i32::from(step)).rem_euclid(presets as i32 + 1) as usize;
-                let preset = next.checked_sub(1);
-                let design = preset
-                    .and_then(|p| ships.config.preset(&ships.config.presets[p].id))
-                    .unwrap_or_default();
-                let layer = design.layers().map_or(0, |l| l.0);
-                if let Some(d) = panel.draft() {
-                    *d = Draft { preset, design };
-                }
-                panel.layer = layer;
-            }
+            BuilderButton::Drop | BuilderButton::Entry(_) => {}
             BuilderButton::Layer(step) => {
                 panel.layer = (panel.layer + i32::from(step)).clamp(-1, 24);
             }
@@ -576,6 +696,13 @@ pub fn paint(
     mut hexes: Query<(&HexWell, &mut ImageNode), Without<CellIcon>>,
     grid: Query<&RelativeCursorPosition, With<HexGrid>>,
     kit: Res<UiKit>,
+    mut commands: Commands,
+    launch: Option<Res<super::Launch>>,
+    mut drop_box: Query<
+        (Entity, &mut DropBox, &mut Visibility, &mut ScrollPosition),
+        Without<CellIcon>,
+    >,
+    mut entries: Query<(&BuilderButton, &mut ui_kit::Plaque)>,
 ) {
     if *screen != Screen::ShipBuilder {
         if *screen == Screen::Playing {
@@ -602,6 +729,10 @@ pub fn paint(
             .draft()
             .and_then(|d| d.design.layers())
             .map_or(0, |l| l.0);
+        // `--menu ship-builder-list`: the design list open, for a still.
+        if launch.is_some_and(|l| l.menu.as_deref() == Some("ship-builder-list")) {
+            panel.drop.toggle(0);
+        }
     }
     panel.hover = grid
         .iter()
@@ -623,10 +754,57 @@ pub fn paint(
             text.text = to;
         }
     };
-    let name = match draft.preset {
-        Some(p) => tr(&format!("ship.preset.{}", ships.config.presets[p].id)),
-        None => tr("ship.builder.blank"),
-    };
+    let name = design_name(&ships, listed(&draft));
+    // The design list: shown while open, its entries made on first open
+    // (and again if the presets change), the current one held down and
+    // the highlight in focus, scrolled to keep the highlight in view.
+    let len = designs(&ships);
+    let drop = panel.drop;
+    for (entity, mut built, mut shown, mut scroll) in &mut drop_box {
+        let want = if drop.open {
+            Visibility::Inherited
+        } else {
+            Visibility::Hidden
+        };
+        if *shown != want {
+            *shown = want;
+        }
+        if drop.open && built.0 != len {
+            built.0 = len;
+            commands
+                .entity(entity)
+                .despawn_related::<Children>()
+                .with_children(|list| {
+                    for i in 0..len {
+                        list.spawn((
+                            ui_kit::plaque(&kit, Set::Stone, DROP_W),
+                            BuilderButton::Entry(i),
+                        ))
+                        .with_children(|b| {
+                            b.spawn(ui_kit::plaque_label(Set::Stone, design_name(&ships, i)));
+                        });
+                    }
+                });
+        }
+        if drop.open {
+            let top = drop.highlight as f32 * DROP_PITCH;
+            let room = DROP_ROWS as f32 * DROP_PITCH;
+            let y = scroll.0.y.min(top).max(top + DROP_PITCH - room);
+            if scroll.0.y != y {
+                scroll.0.y = y;
+            }
+        }
+    }
+    let chosen = listed(&draft);
+    for (button, mut plaque) in &mut entries {
+        if let BuilderButton::Entry(i) = *button {
+            let (latched, focus) = (i == chosen, drop.open && i == drop.highlight);
+            if plaque.latched != latched || plaque.focus != focus {
+                plaque.latched = latched;
+                plaque.focus = focus;
+            }
+        }
+    }
     for mut t in &mut texts.p0() {
         set(&mut t, name.clone());
     }
@@ -711,6 +889,49 @@ pub fn paint(
     }
 }
 
+/// The design list's keys while it is open: Up and Down move the
+/// highlight (the wheel too), Enter picks, Escape shuts it. `PreUpdate`,
+/// before the menu's own Escape, so Escape shuts the list, not the builder.
+pub fn list_keys(
+    mut keys: ResMut<ButtonInput<KeyCode>>,
+    mut wheel: MessageReader<MouseWheel>,
+    screen: Res<Screen>,
+    panel: Option<ResMut<BuilderPanel>>,
+    ships: Option<Res<Ships>>,
+) {
+    let turned: f32 = wheel.read().map(|w| w.y).sum();
+    let (Some(mut panel), Some(ships)) = (panel, ships) else {
+        return;
+    };
+    if *screen != Screen::ShipBuilder || !panel.drop.open {
+        return;
+    }
+    let len = designs(&ships);
+    if keys.just_pressed(KeyCode::Escape) {
+        keys.clear_just_pressed(KeyCode::Escape);
+        panel.drop.close();
+        return;
+    }
+    if keys.just_pressed(KeyCode::ArrowDown) {
+        panel.drop.step(1, len);
+    }
+    if keys.just_pressed(KeyCode::ArrowUp) {
+        panel.drop.step(-1, len);
+    }
+    if turned != 0.0 {
+        panel.drop.step(-(turned.signum() as i32), len);
+    }
+    if keys.just_pressed(KeyCode::Enter) || keys.just_pressed(KeyCode::NumpadEnter) {
+        keys.clear_just_pressed(KeyCode::Enter);
+        keys.clear_just_pressed(KeyCode::NumpadEnter);
+        let at = panel.drop.highlight;
+        if let Some(i) = panel.drop.pick(at, len) {
+            panel.said = None;
+            take_design(&mut panel, &ships, i);
+        }
+    }
+}
+
 /// The builder's systems.
 pub fn plugin(app: &mut App) {
     app.init_resource::<BuilderPanel>()
@@ -750,5 +971,22 @@ mod tests {
         assert_eq!(hex_at(Vec2::new(24.0, 22.0)), Some((0, 1)));
         assert_eq!(hex_at(Vec2::new(-30.0, 5.0)), None);
         assert_eq!(hex_at(Vec2::new(5.0, GRID_H + 30.0)), None);
+    }
+
+    /// The design list is Empty then every preset, in the order Back and
+    /// Next cycled through, and an entry maps back to the draft's place.
+    #[test]
+    fn the_design_list_is_empty_then_the_presets() {
+        assert_eq!(entry_preset(0, 5), None);
+        assert_eq!(entry_preset(1, 5), Some(0));
+        assert_eq!(entry_preset(5, 5), Some(4));
+        assert_eq!(entry_preset(6, 5), None);
+        for i in 0..6 {
+            let draft = Draft {
+                preset: entry_preset(i, 5),
+                design: ShipDesign::default(),
+            };
+            assert_eq!(listed(&draft), i);
+        }
     }
 }

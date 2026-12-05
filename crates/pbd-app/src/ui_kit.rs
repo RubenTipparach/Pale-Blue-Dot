@@ -1596,8 +1596,74 @@ impl Plugin for UiKitPlugin {
     }
 }
 
+/// A drop-down's rules (`debug-mode` design 7): shut, or open with one
+/// entry highlighted. The caller owns the entries, their nodes and which
+/// one is chosen; this decides what a click or a key does.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct DropList {
+    pub open: bool,
+    /// The entry the keys are on.
+    pub highlight: usize,
+}
+
+impl DropList {
+    /// The button pressed: open on the chosen entry, or shut.
+    pub fn toggle(&mut self, chosen: usize) {
+        self.open = !self.open;
+        self.highlight = chosen;
+    }
+
+    /// Shut, choosing nothing (Esc, a click off the list).
+    pub fn close(&mut self) {
+        self.open = false;
+    }
+
+    /// Move the highlight `by` entries, held inside the `len` entries.
+    pub fn step(&mut self, by: i32, len: usize) {
+        if !self.open || len == 0 {
+            return;
+        }
+        self.highlight = (self.highlight as i32 + by).clamp(0, len as i32 - 1) as usize;
+    }
+
+    /// Pick entry `at` of `len` (a click, or Enter on the highlight): it
+    /// is the choice if it exists, and the list shuts either way.
+    pub fn pick(&mut self, at: usize, len: usize) -> Option<usize> {
+        let was = self.open;
+        self.open = false;
+        (was && at < len).then_some(at)
+    }
+}
+
 #[cfg(test)]
 mod tests {
+    /// The drop-down opens on the chosen entry, steps inside its entries,
+    /// picks and shuts; a shut list picks nothing.
+    #[test]
+    fn a_drop_list_opens_steps_and_picks() {
+        let mut d = DropList::default();
+        assert_eq!(d.pick(0, 3), None);
+        d.toggle(2);
+        assert!(d.open);
+        assert_eq!(d.highlight, 2);
+        d.step(1, 3);
+        assert_eq!(d.highlight, 2);
+        d.step(-5, 3);
+        assert_eq!(d.highlight, 0);
+        d.step(1, 3);
+        assert_eq!(d.pick(d.highlight, 3), Some(1));
+        assert!(!d.open);
+        d.toggle(0);
+        d.close();
+        assert!(!d.open);
+        d.toggle(0);
+        d.toggle(0);
+        assert!(!d.open);
+        d.toggle(0);
+        assert_eq!(d.pick(7, 3), None);
+        assert!(!d.open);
+    }
+
     use super::*;
 
     fn slices() -> Slices {

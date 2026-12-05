@@ -1523,7 +1523,7 @@ screenshots); how it looks and plays is the desktop session's (11.5).
   - **Bot inputs added:** `Site(seconds)`, which works a construction site
     piece by piece with F held (and the pick on a piece F will not take);
     `Tap("Dock:Flood|Drain|OpenGate|ShutGate")`; and
-    `Tap("Builder:Lay|Next|Prev")`. The yard kit carries a mallet and an
+    `Tap("Builder:Lay|Drop|Entry<n>")`. The yard kit carries a mallet and an
     iron hammer. None of these has run yet.- **Third sitting (2026-12-03).**
   - **Bug, fixed: `--spawn coast` and `--spawn beach` landed 40 to 60 m up.**
     The cause was not `surface_m`. A measurement test at the coast spawn's

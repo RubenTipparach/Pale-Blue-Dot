@@ -33,3 +33,11 @@
       (`--capture <abs path> --walk --menu ship-builder --frames 240`). No
       before still: the old build had no way to open the builder without a
       finished yard; the owner's own screenshot stands for it.
+
+## 7. Design drop-down
+- [x] 7.1 `ui_kit::DropList` (open, highlight, pick); test
+      `ui_kit::tests::a_drop_list_opens_steps_and_picks`.
+- [x] 7.2 The builder's Back and Next replaced by the drop-down: the
+      button, the list over the panel, clicks, Esc, Up, Down, Enter.
+- [x] 7.3 The still with the list open (`--menu ship-builder-list`):
+      `docs/screenshots/debug-mode/ship-builder-drop-down.png`, RTX 3070.
